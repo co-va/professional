@@ -1365,9 +1365,22 @@
  .v2-app--workspace .stock-supplier-catalog-q [data-v2-q-header-content] .people-desktop-tools>.field{gap:0;margin:0}
  .v2-app--workspace .stock-supplier-catalog-q [data-v2-q-header-content] .inventory-counterparty-selection-actions[hidden]{display:none!important}
  .v2-app--workspace .stock-supplier-catalog-q [data-v2-q-header-content] .inventory-counterparty-selection-actions{position:static;padding:0;min-height:0;background:transparent}
- .v2-app--workspace .stock-supplier-catalog-q [data-stock-supplier-count]{flex:0 0 auto;text-align:right;margin:8px 0 0;font-variant-numeric:tabular-nums}
- .v2-app--workspace .stock-supplier-catalog-q [data-stock-supplier-products] .ui-data-table--compact table{width:max-content;min-width:100%;table-layout:auto}
- .v2-app--workspace .stock-supplier-catalog-q [data-stock-supplier-products] .ui-data-table--compact :is(thead th,tbody tr:not([data-table-group-level])>td){white-space:nowrap;overflow-wrap:normal;word-break:normal;line-height:16px}
- .v2-app--workspace .stock-supplier-catalog-q [data-stock-supplier-products] .ui-data-table--compact td>button:not(.ui-compact-button){white-space:nowrap;overflow-wrap:normal;word-break:normal;line-height:16px}
+ .v2-app--workspace .stock-supplier-catalog-q [data-stock-supplier-count]{font-weight:650;font-variant-numeric:tabular-nums;min-width:24px;text-align:right;margin:0}
+ .v2-app--workspace .stock-supplier-catalog-q [data-stock-supplier-total]{white-space:nowrap;font-size:13px;font-variant-numeric:tabular-nums}
+ .v2-app--workspace .stock-supplier-catalog-q [data-stock-supplier-products] .ui-data-table--compact table{width:100%;min-width:0;table-layout:fixed}
+ .v2-app--workspace .stock-supplier-catalog-q [data-stock-supplier-products] .ui-data-table--compact :is(thead th,tbody tr:not([data-table-group-level])>td){padding:3px 4px;white-space:pre-line;overflow-wrap:anywhere;line-height:13px;overflow:hidden}
+ .v2-app--workspace .stock-supplier-catalog-q [data-stock-supplier-products] :is(th,td)[data-table-column="sku"]{width:108px}
+ .v2-app--workspace .stock-supplier-catalog-q [data-stock-supplier-products] :is(th,td)[data-table-column="unit"]{width:59px;text-align:center}
+ .v2-app--workspace .stock-supplier-catalog-q [data-stock-supplier-products] :is(th,td)[data-table-column="availability"]{width:62px;text-align:center}
+ .v2-app--workspace .stock-supplier-catalog-q [data-stock-supplier-products] :is(th,td)[data-table-column="price"]{width:84px;text-align:right}
+ .v2-app--workspace .stock-supplier-catalog-q [data-stock-supplier-products] :is(th,td)[data-table-column="quantity"]{width:56px;text-align:center}
+ .v2-app--workspace .stock-supplier-catalog-q [data-stock-supplier-products] :is(th,td)[data-table-column="total"]{width:86px;text-align:right}
+ .v2-app--workspace .stock-supplier-catalog-q .stock-supplier-name,.v2-app--workspace .stock-supplier-catalog-q .stock-supplier-name>button{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;max-height:28px;line-height:14px;white-space:normal;overflow:hidden;text-align:left;overflow-wrap:anywhere}
+ .v2-app--workspace .stock-supplier-catalog-q .stock-supplier-name>button{width:100%;padding:0;font:inherit;color:inherit;background:transparent;border:0}
+ .v2-app--workspace .stock-supplier-catalog-q .stock-supplier-cell-stack{display:flex;flex-direction:column;line-height:12px;font-variant-numeric:tabular-nums}
+ .v2-app--workspace .stock-supplier-catalog-q .stock-supplier-cell-stack>span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ .v2-app--workspace .stock-supplier-catalog-q [data-table-column="quantity"]>.field{margin:0;gap:0;min-width:0}
+ .v2-app--workspace .stock-supplier-catalog-q [data-table-column="quantity"]>.field>span:empty{display:none}
+ .v2-app--workspace .stock-supplier-catalog-q [data-stock-supplier-quantity]{box-sizing:border-box;width:100%;min-width:0;height:28px;min-height:28px;padding:2px 3px;border-radius:0;text-align:center;font-size:13px}
  .v2-app--workspace .stock-supplier-catalog-q [data-stock-supplier-products] .ui-data-table--compact tr[data-table-group-level] .dds-table-disclosure>summary{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 }
