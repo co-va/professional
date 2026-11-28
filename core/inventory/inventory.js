@@ -45,6 +45,8 @@ import { openInventoryStorageLocations, reconcileLegacyInventoryStorage } from '
 import { openInventoryTransfer } from './movement-transfer.js';
 import { renderStockBrandList, buildStockCatalogGroups, stockRootCriterion, stockNestedCriteria } from './stock-catalog.js';
 import { stockGroupTree, sortedStockChildren, stockGroupValue } from './grouping.js';
+import { serviceTree, SERVICE_GROUP_PREFIX } from '../service/catalog-view.js';
+import { getProfile } from '../profile/data.js';
 import { planInventoryPositionReorder, planInventoryMoveToEnd } from './position-reorder-plan.js';
 import { catalogDisclosure } from './catalog-ui.js';
 import { INVENTORY_TOTAL_SCOPE, inventoryDisplayBalance,
@@ -847,12 +849,37 @@ function stockListMarkup(manufacturer, query = '', rowsProvider = null, expanded
 
 // Desktop shares the DDS native table disclosure presentation. The existing
 // stock criteria tree still owns membership, configured order and item identity.
-function applyStockTableHierarchy(host,items,criteria,expanded,selected,allowReorder){
+function stockDesktopGroupingKey(){
+  const profile=getProfile(),id=profile.platformAccountId||profile.id;
+  return id?'professional.inventory.grouping.v1:'+id:'';
+}
+function readStockDesktopGrouping(){
+  try{const key=stockDesktopGroupingKey(),value=key?JSON.parse(localStorage.getItem(key)||'null'):null;if(typeof value?.groupGroups==='boolean'&&typeof value.groupValues==='boolean')return value;}catch{}
+  return {groupGroups:true,groupValues:true};
+}
+function saveStockDesktopGrouping(state){
+  try{const key=stockDesktopGroupingKey();if(key)localStorage.setItem(key,JSON.stringify(state));}catch{}
+}
+function stockDesktopTree(items,levels,grouping){
+  const known=levels.map(group=>({...group,values:[...(group.values||[])]}));
+  const decorated=items.map(item=>{
+    const groupValues={};
+    for(const group of known){
+      const value=stockGroupValue(item,group);if(!value)continue;
+      let entry=group.legacyField?group.values.find(v=>v.name===value):group.values.find(v=>v.id===item.criteriaValues?.[group.id]);
+      if(!entry&&group.legacyField){entry={id:'legacy:'+value,name:value};group.values.push(entry);}
+      if(entry)groupValues[group.id]=entry.id;
+    }
+    return {...item,groupValues};
+  });
+  return serviceTree(decorated,known,grouping);
+}
+function applyStockTableHierarchy(host,items,levels,expanded,selected,grouping){
   const body=host?.querySelector('tbody');
   const membership=new Map();
   if(!body)return membership;
   const byId=new Map([...body.querySelectorAll('[data-stock-item-check]')].map(control=>[String(control.dataset.stockItemCheck),control.closest('tr')]));
-  const tree=stockGroupTree(items.filter(item=>byId.has(String(item.itemId))),criteria);
+  const {tree,criteria}=stockDesktopTree(items.filter(item=>byId.has(String(item.itemId))),levels,grouping);
   const width=host.querySelector('thead tr').cells.length;
   const doc=body.ownerDocument,fragment=doc.createDocumentFragment(),disclosures=[];
   body.classList.add('list-entries');
@@ -861,7 +888,7 @@ function applyStockTableHierarchy(host,items,criteria,expanded,selected,allowReo
     const sole=children.length===1&&node.direct.length===0;
     for(const child of children){
       const tr=doc.createElement('tr');
-      tr.dataset.tableGroupLevel=ancestors.length?'value':'group';
+      tr.dataset.tableGroupLevel=child.group.id.startsWith(SERVICE_GROUP_PREFIX)?'group':'value';
       const ids=child.items.map(item=>String(item.itemId));
       membership.set(child.key,ids);
       const selection=doc.createElement('td');selection.dataset.tableColumn='select';
@@ -873,14 +900,6 @@ function applyStockTableHierarchy(host,items,criteria,expanded,selected,allowReo
       summary.textContent=child.value;details.append(summary);heading.append(details);
       const count=doc.createElement('td');count.dataset.stockGroupCount='';
       count.textContent=ids.length+' поз.';
-      const value=child.group.values?.find(v=>v.id===child.valueId||v.name===child.value);
-      if(allowReorder&&!ancestors.length&&value?.id){
-        tr.dataset.stockCategory='';tr.dataset.reorderId=value.id;
-        const handle=doc.createElement('span');handle.className='list-entry__reorder-handle';
-        handle.dataset.reorderHandle='';handle.tabIndex=0;handle.setAttribute('role','button');
-        handle.setAttribute('aria-label','Переместить группу '+child.value);
-        handle.textContent='⋮⋮';count.append(handle);
-      }
       tr.append(selection,heading,count);fragment.append(tr);
       const entry={tr,details,ancestors,leaves:[]};disclosures.push(entry);
       append(child,[...ancestors,entry]);
@@ -922,7 +941,7 @@ function stockSortOptions(level) {
   ];
 }
 
-function openStockControls(trigger, level, manufacturer, onChange, mode = 'sort', rowsProvider = null) {
+function openStockControls(trigger, level, manufacturer, onChange, mode = 'sort', rowsProvider = null, grouping = null) {
   const sortKey = level === 'manufacturers' ? 'manufacturersSort' : 'itemsSort';
   const isFilter = level === 'items' && mode === 'filter';
   const currentItems = typeof rowsProvider === 'function' ? rowsProvider()
@@ -1001,7 +1020,10 @@ function openStockControls(trigger, level, manufacturer, onChange, mode = 'sort'
     + '</div>';
   const desktop=inventoryDesktop(trigger);
   if(desktop&&mode==='sort'){
-    inventoryDesktopSort(trigger,stockSortOptions(level),STOCK_VIEW[sortKey],value=>{saveInventorySortMode(sortKey,value);onChange?.();});
+    inventoryDesktopSort(trigger,stockSortOptions(level),STOCK_VIEW[sortKey],value=>{saveInventorySortMode(sortKey,value);onChange?.();},grouping?{
+      items:[{label:'По группам',checked:grouping.groupGroups,data:'data-stock-group-groups',aria:'Группировать по группам'},{label:'По значениям',checked:grouping.groupValues,data:'data-stock-group-values',aria:'Группировать по значениям'}],
+      onChange:(index,checked)=>{grouping[index===0?'groupGroups':'groupValues']=checked;saveStockDesktopGrouping(grouping);onChange?.();}
+    }:null);
     return;
   }
   const modalRoot = mountModal(trigger, modal(content, {
@@ -1058,6 +1080,7 @@ function openManufacturerStock(root, manufacturer, groupContext = null) {
       .find(entry => entry.name === manufacturer)?.items || []
     : null;
   const expandedStockGroups = new Map();
+  const desktopGrouping=readStockDesktopGrouping();
   // One selection drives both actions; no separate stock mutation owner.
   const selectedStockItems = new Set();
   const desktop=inventoryDesktop(root);
@@ -1246,15 +1269,15 @@ function openManufacturerStock(root, manufacturer, groupContext = null) {
     const reorderGroup = topNodes.length > 1 &&
       topNodes.every(node=>node.group.id===topNodes[0].group.id)
       ? topNodes[0].group : null;
-    const allowCategoryReorder = !query.trim() && !hasStockFilters(STOCK_VIEW.itemsFilters)
+    const allowCategoryReorder = !desktop && !query.trim() && !hasStockFilters(STOCK_VIEW.itemsFilters)
       && STOCK_VIEW.itemsSort==='position-asc' && Boolean(reorderGroup);
     if (listHost) listHost.innerHTML = stockListMarkup(
       manufacturer, query, rowsProvider, expandedStockGroups, selectedStockItems,
       allowCategoryReorder, desktop);
     if(desktop){
-      // Search/filter previously flattened the stock list; keep that contract.
-      desktopMembership=!query.trim()&&!hasStockFilters(STOCK_VIEW.itemsFilters)
-        ? applyStockTableHierarchy(listHost,sortItems(allRows,STOCK_VIEW.itemsSort),nestedCriteria,expandedStockGroups,selectedStockItems,allowCategoryReorder)
+      // Like Service, grouping switches are independent of search and filter.
+      desktopMembership=desktopGrouping.groupGroups||desktopGrouping.groupValues
+        ? applyStockTableHierarchy(listHost,sortItems(allRows,STOCK_VIEW.itemsSort),nestedCriteria,expandedStockGroups,selectedStockItems,desktopGrouping)
         : new Map();
     }
     listHost?.querySelectorAll('[data-stock-item-check]').forEach(check=>
@@ -1339,7 +1362,7 @@ function openManufacturerStock(root, manufacturer, groupContext = null) {
     });
   });
   searchRow?.querySelector('[data-inventory-company-filter]')?.addEventListener('click',event=>openStockControls(event.currentTarget,'items',manufacturer,renderList,'filter',rowsProvider));
-  searchRow?.querySelector('[data-inventory-company-sort]')?.addEventListener('click',event=>openStockControls(event.currentTarget,'items',manufacturer,renderList,'sort',rowsProvider));
+  searchRow?.querySelector('[data-inventory-company-sort]')?.addEventListener('click',event=>openStockControls(event.currentTarget,'items',manufacturer,renderList,'sort',rowsProvider,desktopGrouping));
   (searchRow?.querySelector('[data-inventory-add-item]')||layer.querySelector('[data-inventory-add-item]'))?.addEventListener('click', () => {
     const first=groupContext?.criteria?.[0];
     const value=first?.values?.find(entry=>entry.name===manufacturer);
@@ -2687,7 +2710,7 @@ function renderStock(root) {
     select({label:'Поставщик',name:'supplier',value:state.supplier,options:[{value:'',label:'Все'},...stockFilterOptions(scopeRows(),stockSupplierNames).map(value=>({value,label:value}))]})+
     select({label:'Использование',name:'usage',value:state.usage,options:[{value:'',label:'Любое'},{value:'consume',label:'Расход'},{value:'sale',label:'Продажа'},{value:'both',label:'Расход и продажа'},{value:'track',label:'Только учёт'}]})+'</div>',value=>{filters=value;refresh();}));
   h?.querySelector('[data-inventory-desktop-view]')?.addEventListener('click',()=>openInventoryProductAppearanceQ(getInventoryItems()[0]?.itemId||'',()=>renderStock(root),STOCK_VIEW.storageScope));
-  h?.querySelector('[data-inventory-desktop-groups]')?.addEventListener('click',()=>openInventoryClassificationGroups(refresh));
+  h?.querySelector('[data-inventory-desktop-groups]')?.addEventListener('click',()=>openInventoryClassificationGroups(refresh,{desktop:true}));
   h?.querySelector('[data-inventory-desktop-storage]')?.addEventListener('click',()=>openInventoryStorageLocations(()=>renderStock(root)));
   h?.querySelector('[data-inventory-desktop-excel]')?.addEventListener('click',event=>{const anchor=event.currentTarget;void import('./excel-v2.js').then(m=>m.openInventoryStockExcel(anchor));});
   (h?.querySelector('[data-inventory-add-item]')||root.querySelector('[data-inventory-add-item]'))?.addEventListener('click',()=>
