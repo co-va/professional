@@ -10,6 +10,7 @@ import {
 import { escapeHtml } from '../../ui/utils/escape-html.js';
 import { compactCheck } from '../../ui/selection/check-list.js';
 import { apiRequest, getAuthToken } from '../auth.js';
+import { getProfile } from '../profile/data.js';
 import { getInventoryItems, getInventoryOrders } from './data.js';
 import { catalogDisclosure } from './catalog-ui.js';
 import { invalidateInventoryNavigationCache, loadInventory, createInventoryItem, createInventoryPurchaseOrder } from './service.js';
@@ -378,20 +379,40 @@ function openStockSupplierInfo(anchor){
     '<p>Цвет показывает связь с карточкой склада, а не количество товара в остатках.</p>'+
     '<p><strong>Столбцы</strong></p><p>Пиктограмма таблицы слева от поиска позволяет выбирать отображаемые данные. Оставьте хотя бы одно название. Краткое название берётся из карточки склада, а при его отсутствии отображается название поставщика. Примечание — текст из данных поставщика.</p>'+
     '<p><strong>Единицы</strong></p><p>Количество внутри упаковки отображается при наличии данных. Если товар учитывается упаковками, количество штук внутри указывать не обязательно.</p>'+
-    '<p><strong>Заказ</strong></p><p>Количество можно заполнить заранее. Галочка включает позицию в текущий заказ. При снятии галочки количество остаётся черновиком. После подтверждения заказа очищаются только заказанные позиции.</p></div>',
+    '<p><strong>Заказ</strong></p><p>Количество можно заполнить заранее. Галочка включает позицию в текущий заказ. При снятии галочки количество остаётся черновиком. После подтверждения заказа очищаются только заказанные позиции. Остальные количества сохраняются в этом браузере.</p></div>',
     {title:'Информация',variant:'x',surface:'app'}));
 }
 
-// Draft quantities are deliberately independent of the current selection.
-// They survive closing and reopening a brand within the authenticated session.
-function stockSupplierDraft(cache,companyId,brand,rows){
+// Drafts contain only catalog row IDs and quantities, never supplier prices,
+// names, credentials or selection. Storage is isolated by authenticated profile.
+function stockSupplierDraftKey(companyId,brand){
+  const profile=getProfile(),id=profile.platformAccountId||profile.id;
+  return id?'professional.inventory.supplier-draft.v1:'+JSON.stringify([String(id),String(companyId),String(brand)]):'';
+}
+function stockSupplierDraft(cache,companyId,brand,rows,storageKey=''){
   const drafts=cache.stockSupplierDrafts ||= new Map();
   const key=JSON.stringify([String(companyId),String(brand)]);
   let draft=drafts.get(key);
-  if(!draft){draft=new Map();drafts.set(key,draft);}
+  if(!draft){
+    draft=new Map();
+    if(storageKey)try{
+      const stored=JSON.parse(localStorage.getItem(storageKey)||'[]');
+      if(Array.isArray(stored))for(const pair of stored){
+        if(Array.isArray(pair)&&pair.length===2&&typeof pair[0]==='string'&&stockSupplierOrderQuantity(pair[1])>0)draft.set(pair[0],String(pair[1]));
+      }
+    }catch{}
+    drafts.set(key,draft);
+  }
   const valid=new Set(rows.map(row=>String(row.id)));
   for(const id of draft.keys())if(!valid.has(id))draft.delete(id);
   return draft;
+}
+function stockSupplierPersistDraft(key,quantities){
+  if(!key)return;
+  try{
+    const valid=[...quantities].filter(([,value])=>stockSupplierOrderQuantity(value)>0);
+    if(valid.length)localStorage.setItem(key,JSON.stringify(valid));else localStorage.removeItem(key);
+  }catch{}
 }
 function stockSupplierSetQuantity(quantities,selected,id,raw){
   const value=String(raw??'');
@@ -607,7 +628,8 @@ function openStockSupplierBrand(company,brand,categories,onLinked) {
   ));
   if(!layer)return;
   const desktop=inventoryDesktop(layer);
-  if(desktop)quantities=stockSupplierDraft(cache,company.id,brand,allRows);
+  const draftKey=desktop?stockSupplierDraftKey(company.id,brand):'';
+  if(desktop)quantities=stockSupplierDraft(cache,company.id,brand,allRows,draftKey);
   const host=layer.querySelector('[data-stock-supplier-products]');
   const actions=layer.querySelector('.inventory-counterparty-selection-actions');
   const create=layer.querySelector('[data-stock-supplier-create-selected]');
@@ -724,7 +746,7 @@ function openStockSupplierBrand(company,brand,categories,onLinked) {
       if(busy||orderUncertain)return;
       const id=String(input.dataset.stockSupplierQuantity);
       stockSupplierSetQuantity(quantities,selected,id,input.value);
-      sync();
+      stockSupplierPersistDraft(draftKey,quantities);sync();
     }));
     if(desktop)host.querySelectorAll('[data-company-product]').forEach(node=>{
       node.closest('tr')?.addEventListener('click',event=>{
@@ -750,7 +772,7 @@ function openStockSupplierBrand(company,brand,categories,onLinked) {
       await applyStockSupplierSelection(company,rows,new Map(quantities),pending,(id,itemId)=>{
         linked.add(id);statuses.set(id,{status:'linked',itemId});
       },()=>{orderAttempt=true;});
-      stockSupplierClearSubmitted(quantities,selected,rows.map(row=>String(row.id)));pending.clear();render();
+      stockSupplierClearSubmitted(quantities,selected,rows.map(row=>String(row.id)));stockSupplierPersistDraft(draftKey,quantities);pending.clear();render();
       onLinked?.();
     }catch(error){
       errorHost.hidden=false;
