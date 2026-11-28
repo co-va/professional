@@ -26,6 +26,9 @@ export const GROUP_ICON = '<svg viewBox="0 0 24 24" width="20" height="20" fill=
 
 // Approved Service Z2 H actions; same outline geometry as the existing toolbar icons.
 export const WORKPLACE_ADD_ICON = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 0 1 16 0Z"/><path d="M9 10h6m-3-3v6"/></svg>';
+export const STORAGE_ICON = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 2 9 5v10l-9 5-9-5V7l9-5ZM3 7l9 5 9-5M12 12v10M7.5 4.5l9 5"/></svg>';
+export const STORAGE_TOTAL_ICON = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 2 4.5 2.5v5L12 12 7.5 9.5v-5L12 2ZM7.5 4.5 12 7l4.5-2.5M12 7v5M6 12l4.5 2.5v5L6 22l-4.5-2.5v-5L6 12Zm-4.5 2.5L6 17l4.5-2.5M6 17v5m12-10 4.5 2.5v5L18 22l-4.5-2.5v-5L18 12Zm-4.5 2.5L18 17l4.5-2.5M18 17v5"/></svg>';
+export const STORAGE_ADD_ICON = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 2 8 4.5v5L9 16l-8-4.5v-5L9 2ZM1 6.5 9 11l8-4.5M9 11v5m-4-11.75 8 4.5M19 14v8m-4-4h8"/></svg>';
 export const CONSUMABLES_ICON = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 7-7.5-4.5L1 7l7.5 4.5L12 7Zm0 0 7.5-4.5L23 7l-7.5 4.5L12 7ZM3.5 8.5v9L12 22l8.5-4.5v-9M12 12v10"/></svg>';
 
 // Program duplication creates a new entity; it is not clipboard copy.
@@ -53,8 +56,8 @@ export function button(label, { className = '', data = '', type = 'button', aria
 // Kind changes presentation only; data/aria remain owned by the caller.
 const SETTINGS_ICON = '<svg class="mini-card__record-action-icon" viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.5 2.5h3l.6 2.2 2.1.9 2-.9 2.1 2.1-.9 2 .9 2.1 2.2.6v3l-2.2.6-.9 2.1.9 2-2.1 2.1-2-.9-2.1.9-.6 2.2h-3l-.6-2.2-2.1-.9-2 .9-2.1-2.1.9-2-.9-2.1-2.2-.6v-3l2.2-.6.9-2.1-.9-2 2.1-2.1 2 .9 2.1-.9Z"/><circle cx="12" cy="12" r="3"/></svg>';
 export function compactButton({ kind = 'add', symbol = '', className = '', data = '', aria = '', disabled = false } = {}) {
-  const variant = ['add', 'remove', 'info', 'copy', 'settings', 'repeat', 'card', 'previous', 'next', 'document', 'history', 'payment', 'filter', 'sort', 'group'].includes(kind) ? kind : 'info';
-  const labels = { add: 'Добавить', remove: 'Удалить', info: 'Информация', copy: 'Скопировать', settings: 'Настроить', repeat: 'Повторить', card: 'Действие карты', previous: 'Предыдущая дата', next: 'Следующая дата', document: 'Документы', history: 'История', payment: 'Платёж / Возврат', filter: 'Фильтр', sort: 'Сортировка', group: 'Группы' };
+  const variant = ['add', 'remove', 'info', 'copy', 'settings', 'repeat', 'card', 'previous', 'next', 'document', 'history', 'payment', 'filter', 'sort', 'group', 'storage', 'edit'].includes(kind) ? kind : 'info';
+  const labels = { add: 'Добавить', remove: 'Удалить', info: 'Информация', copy: 'Скопировать', settings: 'Настроить', repeat: 'Повторить', card: 'Действие карты', previous: 'Предыдущая дата', next: 'Следующая дата', document: 'Документы', history: 'История', payment: 'Платёж / Возврат', filter: 'Фильтр', sort: 'Сортировка', group: 'Группы', storage: 'Склад', edit: 'Редактировать' };
   const copyIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="11" height="11" rx="2"></rect><path d="M16 8V7a2 2 0 0 0-2-2H7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h1"></path></svg><span class="small-action-button__done" aria-hidden="true">✓</span>';
   const glyph = variant === 'add' ? '+' : variant === 'remove' ? '×'
     : variant === 'info' ? '<span class="small-action-button__info" aria-hidden="true">i</span>'
@@ -62,6 +65,8 @@ export function compactButton({ kind = 'add', symbol = '', className = '', data 
     : variant === 'filter' ? '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4h18l-7 8v6l-4 2v-8z"/></svg>'
     : variant === 'sort' ? '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4v16m-3-3 3 3 3-3M10 5h11M10 10h8M10 15h5"/></svg>'
     : variant === 'group' ? GROUP_ICON
+    : variant === 'storage' ? STORAGE_ICON
+    : variant === 'edit' ? '✎'
     : variant === 'document' ? '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M8 13h8M8 17h8"/></svg>'
     : variant === 'payment' ? '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="5" width="19" height="14" rx="2"/><path d="M3 9h18M6 15h5"/></svg>'
     : variant === 'history' ? '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 1 2.6 6.4M3 12V5m0 7h7M12 7v5l3 2"/></svg>'

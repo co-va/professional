@@ -1342,3 +1342,14 @@
  .v2-app--workspace .inventory-orders-section,.v2-app--workspace .inventory-orders-section>.v2-section__content{display:flex;flex-direction:column;flex:1 1 auto;min-height:0;min-width:0}
  .v2-app--workspace .inventory-orders-section{margin-bottom:0}
 }
+
+/* Desktop storage picker: shared Compact geometry and action menu rows.
+   Only this menu combines the scope selection and independent pencil. */
+@media (min-width:768px) and (min-height:600px){
+ .inventory-storage-picker .inventory-storage-picker-add{border-bottom:1px solid var(--border)}
+ .inventory-storage-picker .inventory-storage-choice-row{display:flex;align-items:center;gap:4px;padding-right:6px}
+ .inventory-storage-picker .inventory-storage-choice-row>.ui-button{flex:1 1 auto;min-width:0}
+ .inventory-storage-picker .inventory-storage-choice-row+.inventory-storage-choice-row{border-top:1px solid var(--border)}
+ .inventory-storage-picker .inventory-storage-selected{margin-left:auto}
+ .inventory-storage-picker .ui-compact-button--edit{font-size:20px;color:var(--text);border:0;background:transparent}
+}
