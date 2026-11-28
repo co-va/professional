@@ -1358,11 +1358,16 @@
 @media (min-width:768px) and (min-height:600px){
  .v2-app--workspace>.v2-layer-portal.is-q>.v2-layer-backdrop[data-v2-q="true"]>.v2-layer--standard.stock-supplier-catalog-q{--v2-desktop-q-width:780px;--v2-desktop-q-max-width:85%}
  .v2-app--workspace .stock-supplier-catalog-q>[data-v2-q-body]{display:flex;flex-direction:column;overflow:hidden}
- .v2-app--workspace .stock-supplier-catalog-q [data-stock-supplier-products]{display:flex;flex-direction:column;min-height:0;min-width:0;flex:1 1 auto;overflow:hidden}
+ .v2-app--workspace .stock-supplier-catalog-q [data-stock-supplier-products]{display:flex;flex-direction:column;min-height:0;min-width:0;flex:0 1 auto;overflow:hidden}
  .v2-app--workspace .stock-supplier-catalog-q [data-stock-supplier-products]>.ui-data-table--compact{flex:0 1 auto;min-height:0;max-height:100%;overflow:auto}
  .v2-app--workspace .stock-supplier-catalog-q [data-stock-supplier-products]>.ui-data-table--compact table{border-collapse:separate;border-spacing:0}
  .v2-app--workspace .stock-supplier-catalog-q [data-stock-supplier-products]>.ui-data-table--compact thead th{position:sticky;top:0;z-index:2;background:var(--desktop-table-header-bg)}
  .v2-app--workspace .stock-supplier-catalog-q [data-v2-q-header-content] .people-desktop-tools>.field{gap:0;margin:0}
  .v2-app--workspace .stock-supplier-catalog-q [data-v2-q-header-content] .inventory-counterparty-selection-actions[hidden]{display:none!important}
  .v2-app--workspace .stock-supplier-catalog-q [data-v2-q-header-content] .inventory-counterparty-selection-actions{position:static;padding:0;min-height:0;background:transparent}
+ .v2-app--workspace .stock-supplier-catalog-q [data-stock-supplier-count]{flex:0 0 auto;text-align:right;margin:8px 0 0;font-variant-numeric:tabular-nums}
+ .v2-app--workspace .stock-supplier-catalog-q [data-stock-supplier-products] .ui-data-table--compact table{width:max-content;min-width:100%;table-layout:auto}
+ .v2-app--workspace .stock-supplier-catalog-q [data-stock-supplier-products] .ui-data-table--compact :is(thead th,tbody tr:not([data-table-group-level])>td){white-space:nowrap;overflow-wrap:normal;word-break:normal;line-height:16px}
+ .v2-app--workspace .stock-supplier-catalog-q [data-stock-supplier-products] .ui-data-table--compact td>button:not(.ui-compact-button){white-space:nowrap;overflow-wrap:normal;word-break:normal;line-height:16px}
+ .v2-app--workspace .stock-supplier-catalog-q [data-stock-supplier-products] .ui-data-table--compact tr[data-table-group-level] .dds-table-disclosure>summary{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 }

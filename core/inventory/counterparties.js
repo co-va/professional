@@ -1,10 +1,10 @@
-import {inventoryDesktop,inventoryDesktopHeader,inventoryTable,inventoryRowButton,bindInventoryTableRows} from './desktop.js';
+import {inventoryDesktop,inventoryDesktopHeader,inventoryTable,inventoryRowButton} from './desktop.js';
 import {DATA_EXCHANGE_ICON,VIEW_ICON} from '../../ui/buttons/index.js';
 import {bindDesktopRailControls} from '../../ui/v2/horizontal-affordance.js';
 import {
   actionBlock, button, emptyState, field, modal, mountModal, openNotice,
   page, select, list, v2ListEntries, v2ListEntry, v2Section, workspaceHeaderContext,
-  mountV2ZLayer, v2ZLayer, openSharedProfileSettingsMenu,
+  mountV2ZLayer, v2ZLayer, v2ZBodySections, openSharedProfileSettingsMenu,
   entityVisualCard, entityCardStack, entityCardRail, openEntityCardAppearanceQ, normalizeEntityCardAppearance,
 } from '../../ui/ui.js';
 import { escapeHtml } from '../../ui/utils/escape-html.js';
@@ -241,13 +241,16 @@ export async function openSupplierCatalogCreation(onSaved = () => {}, onManual =
     .filter(company => Array.isArray(company.priceLists)
       && company.priceLists.some(entry => entry.parserStatus === 'READY'));
   const layer = mountModal(document.body, modal(
-    (suppliers.length ? suppliers.map((company,index) =>
+    (suppliers.length ? v2ZBodySections(suppliers.map((company,index) =>
       '<section data-stock-supplier-section="'+index+'">' +
-      entityCardStack([entityVisualCard({
-        appearance: counterpartyCardAppearance(), fields: counterpartyCardFields(company),
-        interactive: false,
-      })]) + '<div data-stock-supplier-brands>'+emptyState('Ассортимент','Загружаем…')+'</div></section>'
-    ).join('') : emptyState('Контрагенты', 'Нет загруженных прайсов.')) +
+      v2ZBodySections([
+        entityCardStack([entityVisualCard({
+          appearance: counterpartyCardAppearance(), fields: counterpartyCardFields(company),
+          interactive: false,
+        })]),
+        '<div data-stock-supplier-brands>'+emptyState('Ассортимент','Загружаем…')+'</div>',
+      ]) + '</section>'
+    )) : emptyState('Контрагенты', 'Нет загруженных прайсов.')) +
     (onManual ? actionBlock(button('Своя позиция', {
       variant: 'secondary', data: 'data-stock-create-manual' })) : ''),
     { title: 'Контрагенты', variant: 'q', surface: 'app' },
@@ -266,21 +269,14 @@ export async function openSupplierCatalogCreation(onSaved = () => {}, onManual =
       const entries=await loadStockSupplierEntries(company,current);
       if(!entries||!current())return;
       const brands=catalogBrands(entries);
-      host.innerHTML=entries.length
-        ? (inventoryDesktop(layer)
-          ? inventoryTable([...brands],[
-            {key:'name',label:'Производитель',render:([brand])=>inventoryRowButton(brand,'data-company-brand',brand)},
-            {key:'count',label:'Позиций',narrow:true,render:([,categories])=>String([...categories.values()].reduce((sum,rows)=>sum+rows.length,0))},
-          ],'Производители')
-          : catalogGroupsMarkup(brands))
+      host.innerHTML=entries.length ? catalogGroupsMarkup(brands)
         : emptyState('Ассортимент','Нет товаров.');
       const open=node=>{
         const brand=node.dataset.companyBrand;
         const categories=brands.get(brand);
         if(categories)openStockSupplierBrand(company,brand,categories,onSaved);
       };
-      if(inventoryDesktop(layer))bindInventoryTableRows(host,'[data-company-brand]',open);
-      else host.querySelectorAll('[data-company-brand]').forEach(node=>node.addEventListener('click',()=>open(node)));
+      host.querySelectorAll('[data-company-brand]').forEach(node=>node.addEventListener('click',()=>open(node)));
     } catch(error) {
       if(current())host.innerHTML=emptyState('Ассортимент недоступен',errText(error));
     }
@@ -314,18 +310,25 @@ async function loadStockSupplierEntries(company,current) {
 function stockSupplierTable(company,categories,selected,linked,matched,statuses) {
   const rows=[...categories.values()].flat();
   const names=new Map(getInventoryItems().map(item=>[String(item.itemId),item.name]));
-  const name=row=>names.get(String(statuses.get(String(row.id))?.itemId||matched.get(String(row.id))))||row.name;
+  const shortName=row=>names.get(String(statuses.get(String(row.id))?.itemId||matched.get(String(row.id))))||row.shortName||'—';
+  const value=raw=>escapeHtml(raw==null||raw===''?'—':String(raw));
   return inventoryTable(rows,[
     {key:'select',label:'',narrow:true,render:row=>compactCheck({checked:selected.has(String(row.id)),aria:'Выбрать позицию '+row.name,data:'data-company-product-check="'+escapeHtml(row.id)+'"'})},
-    {key:'name',label:'Наименование',render:row=>inventoryRowButton(name(row),'data-company-product',row.id)},
+    {key:'name',label:'Наименование',render:row=>inventoryRowButton(row.name,'data-company-product',row.id)},
+    {key:'shortName',label:'Короткое название',render:row=>value(shortName(row))},
     {key:'sku',label:'Артикул',narrow:true,render:row=>{
       const id=String(row.id),label=linked.has(id)?'Связан с карточкой склада':matched.has(id)?'Совпадает артикул; связь не подтверждена':'Не найдено совпадений с карточками склада';
       return '<span title="'+escapeHtml(label)+'" aria-label="'+escapeHtml(label)+'" style="color:'+(linked.has(id)?'#37B24D':matched.has(id)?'#F6D32D':'#A8AAAC')+'">●</span> '+escapeHtml(row.supplierSku||'—');
     }},
-    {key:'availability',label:'Наличие',narrow:true,render:row=>escapeHtml(supplierAvailability(row.supplierAvailable))},
+    {key:'barcode',label:'Штрихкод',narrow:true,render:row=>value(row.barcode)},
+    {key:'unit',label:'Ед.',narrow:true,render:row=>value(row.unit)},
+    {key:'packageQuantity',label:'В упаковке',narrow:true,render:row=>value(row.packageQuantity)},
+    {key:'availability',label:'Наличие',narrow:true,render:row=>row.supplierAvailable===true?'Да':row.supplierAvailable===false?'Нет':'—'},
     {key:'price',label:'Цена',narrow:true,render:row=>escapeHtml(money(row.listPrice))},
     {key:'discount',label:'Скидка',narrow:true,render:row=>escapeHtml(supplierDiscount(row,company))},
     {key:'effective',label:'Со скидкой',narrow:true,render:row=>escapeHtml(money(supplierEffectivePrice(row,company)))},
+    {key:'retail',label:'РРЦ',narrow:true,render:row=>escapeHtml(money(row.retailPrice))},
+    {key:'note',label:'Примечание',render:row=>value(row.supplierNote)},
   ],'Каталог');
 }
 
@@ -369,6 +372,7 @@ function openStockSupplierBrand(company,brand,categories,onLinked) {
   }
   const layer=mountModal(document.body,modal(
     '<div data-stock-supplier-products></div>'+
+    '<p class="ui-list__secondary" data-stock-supplier-count hidden></p>'+
     actionBlock(button('Создать карточку',{data:'data-stock-supplier-create-selected'}),
       {className:'inventory-counterparty-selection-actions'}),
     {title:brand,variant:'q',surface:'app',className:'stock-supplier-catalog-q'}
@@ -378,6 +382,7 @@ function openStockSupplierBrand(company,brand,categories,onLinked) {
   const host=layer.querySelector('[data-stock-supplier-products]');
   const actions=layer.querySelector('.inventory-counterparty-selection-actions');
   const create=layer.querySelector('[data-stock-supplier-create-selected]');
+  const count=layer.querySelector('[data-stock-supplier-count]');
   let search=null,visibleCategories=categories;
   if(desktop){
     const header=layer.querySelector('[data-v2-q-header-content]');
@@ -407,7 +412,8 @@ function openStockSupplierBrand(company,brand,categories,onLinked) {
       else actions.setAttribute('data-ui-action-hidden','');
       if(desktop)actions.hidden=!selected.size;
     }
-    if(create)create.textContent='Создать карточку · '+selected.size;
+    if(count){count.hidden=!desktop||!selected.size;count.textContent='Выбрано: '+selected.size;}
+    if(create)create.textContent=desktop?'Применить':'Создать карточку · '+selected.size;
   };
   const render=()=>{
     const needle=String(search?.value||'').trim().toLocaleLowerCase('ru-RU');
