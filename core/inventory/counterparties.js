@@ -328,15 +328,15 @@ function stockSupplierTable(company,categories,selected,linked,matched,statuses,
   const price=row=>value(money(row));
   return inventoryTable(rows,[
     {key:'select',label:'',narrow:true,render:row=>compactCheck({checked:selected.has(String(row.id)),aria:'Выбрать позицию '+row.name,data:'data-company-product-check="'+escapeHtml(row.id)+'"'})},
-    ...(columns.shortName?[{key:'shortName',label:'Краткое название',render:row=>nameCell(row,shortName(row),true)}]:[]),
-    ...(columns.name?[{key:'name',label:'Название поставщика',render:row=>nameCell(row,row.name||'—',!columns.shortName)}]:[]),
+    ...(columns.shortName?[{key:'shortName',label:'Краткое\nназвание',render:row=>nameCell(row,shortName(row),true)}]:[]),
+    ...(columns.name?[{key:'name',label:'Название\nпоставщика',render:row=>nameCell(row,row.name||'—',!columns.shortName)}]:[]),
     {key:'sku',label:'Артикул\nШтрихкод',render:row=>{
       const id=String(row.id),label=linked.has(id)?'Связан с карточкой склада':matched.has(id)?'Совпадает артикул; связь не подтверждена':'Не найдено совпадений с карточками склада';
       return stack('<span title="'+escapeHtml(label)+'" aria-label="'+escapeHtml(label)+'" style="color:'+(linked.has(id)?'#37B24D':matched.has(id)?'#F6D32D':'#A8AAAC')+'">●</span> '+value(row.supplierSku),value(row.barcode));
     }},
-    {key:'unit',label:'Ед.\nВ упаковке',render:row=>stack(value(row.unit),value(row.packageQuantity))},
+    {key:'unit',label:'Ед.\nУпак.',render:row=>stack(value(row.unit),value(row.packageQuantity))},
     {key:'availability',label:'Наличие',render:row=>row.supplierAvailable===true?'Да':row.supplierAvailable===false?'Нет':'—'},
-    {key:'price',label:'Цена\nЗакупка\nРРЦ',render:row=>stack(price(row.listPrice),price(supplierEffectivePrice(row,company)),price(row.retailPrice))},
+    {key:'price',label:'Цена',render:row=>stack(price(row.listPrice),'<span class="stock-supplier-calculated-price">'+price(supplierEffectivePrice(row,company))+'</span>')},
     {key:'quantity',label:'Заказ',render:row=>field({name:'stockSupplierQuantity-'+String(row.id),type:'number',min:'0',max:'100000',step:'1',inputmode:'numeric',value:quantities.get(String(row.id))??'',data:'data-stock-supplier-quantity="'+escapeHtml(row.id)+'" aria-label="'+escapeHtml('Количество: '+row.name)+'"'})},
     {key:'total',label:'Сумма',render:row=>'<span data-stock-supplier-line-total="'+escapeHtml(row.id)+'">'+price(stockSupplierLineTotal(row,company,stockSupplierOrderQuantity(quantities.get(String(row.id)))))+'</span>'},
     ...(columns.note?[{key:'note',label:'Примечание',render:row=>nameCell(row,row.supplierNote||'—',false)}]:[]),
@@ -476,7 +476,7 @@ function openStockSupplierBrand(company,brand,categories,onLinked) {
   }
   const layer=mountModal(document.body,modal(
     '<div data-stock-supplier-products></div>'+
-    '<p class="ui-list__secondary" data-stock-supplier-count hidden></p>'+
+    '<output data-stock-supplier-count aria-label="Количество выбранных позиций" aria-live="polite" hidden>0</output>'+
     '<p class="form-error" data-stock-supplier-error role="alert" hidden></p>'+
     actionBlock(button('Создать карточку',{data:'data-stock-supplier-create-selected'}),
       {className:'inventory-counterparty-selection-actions'}),
@@ -497,25 +497,25 @@ function openStockSupplierBrand(company,brand,categories,onLinked) {
       const toolbar=header.ownerDocument.createElement('div');
       toolbar.className='people-desktop-tools';
       toolbar.setAttribute('data-v2-layer-gesture-ignore','');
-      toolbar.innerHTML=field({name:'stockSupplierSearch',type:'search',autocomplete:'off',placeholder:'Поиск',data:'aria-label="Поиск по наименованию, артикулу или категории"'});
+      toolbar.innerHTML=button('Столбцы',{variant:'secondary',data:'data-stock-supplier-view title="Столбцы таблицы"',aria:'Столбцы таблицы'})+
+        field({name:'stockSupplierSearch',type:'search',autocomplete:'off',placeholder:'Поиск',data:'aria-label="Поиск по наименованию, артикулу или категории"'});
       toolbar.querySelector('.field > span:empty')?.remove();
       search=toolbar.querySelector('[name="stockSupplierSearch"]');
       const right=header.ownerDocument.createElement('div');
       right.className='people-desktop-actions people-desktop-actions--right';
-      const info=header.ownerDocument.createElement('span');
-      info.textContent='Скидка: '+supplierDiscount({},company);
-      right.append(info);
-      right.insertAdjacentHTML('beforeend',button(VIEW_ICON,{variant:'secondary',className:'v2-desktop-tool-icon',data:'data-stock-supplier-view',aria:'Вид'}));
       if(actions){right.append(actions);actions.style.margin='0';}
-      totalHost=header.ownerDocument.createElement('strong');
-      totalHost.setAttribute('data-stock-supplier-total','');
-      totalHost.hidden=true;
-      right.append(totalHost,count);
       toolbar.append(right);header.append(toolbar);
-      right.querySelector('[data-stock-supplier-view]')?.addEventListener('click',event=>{
+      const totals=header.ownerDocument.createElement('div');
+      totals.className='v2-desktop-tool-row';
+      totals.setAttribute('data-desktop-q-secondary-tools','');
+      totals.innerHTML='<div class="v2-desktop-tool-context"><output data-stock-supplier-total aria-label="Сумма заказа" aria-live="polite"></output></div><div class="v2-desktop-tool-actions"></div>';
+      totalHost=totals.querySelector('[data-stock-supplier-total]');
+      totals.querySelector('.v2-desktop-tool-actions').append(count);
+      header.append(totals);
+      toolbar.querySelector('[data-stock-supplier-view]')?.addEventListener('click',event=>{
         const popup=mountModal(event.currentTarget,modal('<div class="sort-grouping-options">'+[
           ['shortName','Краткое название'],['name','Название поставщика'],['note','Примечание']
-        ].map(([key,label])=>compactCheck({label,checked:columns[key],data:'data-stock-supplier-column="'+key+'"'})).join('')+'</div>',{variant:'x',title:'Вид',surface:'app',className:'people-action-popup people-sort-popup'}));
+        ].map(([key,label])=>compactCheck({label,checked:columns[key],data:'data-stock-supplier-column="'+key+'"'})).join('')+'</div>',{variant:'x',title:'Столбцы',surface:'app',className:'people-action-popup people-sort-popup'}));
         popup?.querySelectorAll('[data-stock-supplier-column]').forEach(input=>input.addEventListener('change',()=>{
           const key=input.dataset.stockSupplierColumn;
           if(key!=='note'&&!input.checked&&!columns[key==='name'?'shortName':'name']){input.checked=true;return;}
@@ -543,8 +543,7 @@ function openStockSupplierBrand(company,brand,categories,onLinked) {
     const invalid=[...selected].some(id=>!Number.isFinite(stockSupplierOrderQuantity(quantities.get(id))));
     if(totalHost){
       const sums=ordering.map(id=>stockSupplierLineTotal(byId.get(id),company,stockSupplierOrderQuantity(quantities.get(id))));
-      totalHost.hidden=!ordering.length;
-      totalHost.textContent=sums.some(sum=>sum==null)?'Итого: —':'Итого: '+money(Math.round(sums.reduce((a,b)=>a+b,0)*100)/100);
+      totalHost.textContent=sums.some(sum=>sum==null)?'—':money(Math.round(sums.reduce((a,b)=>a+b,0)*100)/100);
     }
     if(create){
       create.textContent=desktop?(ordering.length?'Заказ':'Применить'):'Создать карточку · '+selected.size;
