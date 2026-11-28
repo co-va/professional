@@ -354,7 +354,7 @@ function stockSupplierUnit(raw) {
   if(['мл','ml'].includes(unit))return 'мл';
   return '';
 }
-async function applyStockSupplierSelection(company,rows,quantities,pending,onProgress) {
+async function applyStockSupplierSelection(company,rows,quantities,pending,onProgress,onOrderAttempt) {
   const token=getAuthToken();
   const ensureSession=()=>{if(getAuthToken()!==token)throw new Error('Сеанс изменился. Откройте каталог повторно.');};
   await loadInventory();ensureSession();
@@ -389,7 +389,6 @@ async function applyStockSupplierSelection(company,rows,quantities,pending,onPro
     const price=supplierEffectivePrice(row,company);
     if(quantity>0){
       if(price==null||!Number.isFinite(price)||price<0||price>100000000)throw new Error('Укажите цену закупки: '+row.name);
-      if(row.supplierAvailable===false)throw new Error('Нет в наличии: '+row.name);
       if(item){
         const offer=item.supplierOffers?.find(entry=>String(entry.counterpartyId)===String(company.id)&&String(entry.catalogItemId)===id);
         const offered=Number(offer?.unitsPerOffer??(hasSize?size:0));
@@ -427,6 +426,7 @@ async function applyStockSupplierSelection(company,rows,quantities,pending,onPro
   if(lines.length){
     ensureSession();
     const previous=new Set(getInventoryOrders().map(order=>String(order.orderId)));
+    onOrderAttempt();
     await createInventoryPurchaseOrder({supplier:company.name,note:'',lines});
     ensureSession();
     const created=getInventoryOrders().filter(order=>!previous.has(String(order.orderId)));
@@ -476,8 +476,8 @@ function openStockSupplierBrand(company,brand,categories,onLinked) {
   }
   const layer=mountModal(document.body,modal(
     '<div data-stock-supplier-products></div>'+
-    '<p class="ui-list__secondary" data-stock-supplier-count hidden>0</p>'+
-    '<p class="form-error" data-stock-supplier-error role="alert"></p>'+
+    '<p class="ui-list__secondary" data-stock-supplier-count hidden></p>'+
+    '<p class="form-error" data-stock-supplier-error role="alert" hidden></p>'+
     actionBlock(button('Создать карточку',{data:'data-stock-supplier-create-selected'}),
       {className:'inventory-counterparty-selection-actions'}),
     {title:brand,variant:'q',surface:'app',className:'stock-supplier-catalog-q'}
@@ -538,6 +538,7 @@ function openStockSupplierBrand(company,brand,categories,onLinked) {
       if(desktop)actions.hidden=!selected.size;
     }
     if(count){count.hidden=!desktop;count.textContent=String(selected.size);}
+    if(!desktop){if(create)create.textContent='Создать карточку · '+selected.size;return;}
     const ordering=[...selected].filter(id=>stockSupplierOrderQuantity(quantities.get(id))>0);
     const invalid=[...selected].some(id=>!Number.isFinite(stockSupplierOrderQuantity(quantities.get(id))));
     if(totalHost){
@@ -558,7 +559,8 @@ function openStockSupplierBrand(company,brand,categories,onLinked) {
   };
   const render=()=>{
     const needle=String(search?.value||'').trim().toLocaleLowerCase('ru-RU');
-    const visible=needle?allRows.filter(row=>[row.name,row.shortName,row.supplierSku,row.category,row.barcode].some(value=>String(value||'').toLocaleLowerCase('ru-RU').includes(needle))):allRows;
+    const names=new Map(getInventoryItems().map(item=>[String(item.itemId),item.name]));
+    const visible=needle?allRows.filter(row=>[row.name,row.shortName,names.get(String(statuses.get(String(row.id))?.itemId||matched.get(String(row.id)))),row.supplierSku,row.category,row.barcode].some(value=>String(value||'').toLocaleLowerCase('ru-RU').includes(needle))):allRows;
     visibleCategories=needle?new Map([...categories].map(([key,rows])=>[key,rows.filter(row=>visible.includes(row))]).filter(([,rows])=>rows.length)):categories;
     host.innerHTML=visible.length?(desktop?stockSupplierTable(company,visibleCategories,selected,linked,matched,statuses,quantities,columns):
       catalogCategoryRowsMarkup(visibleCategories,selected,linked,matched,statuses)):emptyState('Товары не найдены','Измените поиск.');
@@ -567,7 +569,7 @@ function openStockSupplierBrand(company,brand,categories,onLinked) {
       if(busy||orderUncertain)return;
       (visibleCategories.get(input.dataset.companyCategoryCheck)||[]).forEach(row=>{
         const id=String(row.id);if(input.checked)selected.add(id);else{selected.delete(id);quantities.delete(id);}
-      });render();
+      });if(desktop)render();else sync();
     }));
     host.querySelectorAll('[data-company-product-check]').forEach(input=>input.addEventListener('change',()=>{
       if(busy||orderUncertain)return;
@@ -598,16 +600,16 @@ function openStockSupplierBrand(company,brand,categories,onLinked) {
     const rows=allRows.filter(row=>selected.has(String(row.id)));
     if(!rows.length)return;
     if(!desktop){void openSelectedCatalogCards(company,rows,()=>{selected.clear();sync();onLinked();});return;}
-    busy=true;errorHost.textContent='';sync();
+    busy=true;errorHost.textContent='';errorHost.hidden=true;sync();
     let orderAttempt=false;
     try{
       await applyStockSupplierSelection(company,rows,new Map(quantities),pending,(id,itemId)=>{
         linked.add(id);statuses.set(id,{status:'linked',itemId});
-        if(rows.every(row=>linked.has(String(row.id)))&&rows.some(row=>stockSupplierOrderQuantity(quantities.get(String(row.id)))>0))orderAttempt=true;
-      });
+      },()=>{orderAttempt=true;});
       selected.clear();quantities.clear();pending.clear();render();
       onLinked?.();
     }catch(error){
+      errorHost.hidden=false;
       if(orderAttempt){orderUncertain=true;errorHost.textContent=errText(error)+' Проверьте «Заказы» перед повторным открытием.';}
       else errorHost.textContent=errText(error);
       onLinked?.();

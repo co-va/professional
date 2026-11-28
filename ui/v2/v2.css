@@ -1366,9 +1366,12 @@
  .v2-app--workspace .stock-supplier-catalog-q [data-v2-q-header-content] .inventory-counterparty-selection-actions[hidden]{display:none!important}
  .v2-app--workspace .stock-supplier-catalog-q [data-v2-q-header-content] .inventory-counterparty-selection-actions{position:static;padding:0;min-height:0;background:transparent}
  .v2-app--workspace .stock-supplier-catalog-q [data-stock-supplier-count]{font-weight:650;font-variant-numeric:tabular-nums;min-width:24px;text-align:right;margin:0}
+ .v2-app--workspace .stock-supplier-catalog-q [data-stock-supplier-create-selected]:not(:disabled){background:var(--v2-base);border-color:var(--v2-base);color:var(--white)}
+ .v2-app--workspace .stock-supplier-catalog-q [data-v2-q-header-content] .people-desktop-actions--right{flex-wrap:nowrap;gap:6px;min-width:0}
+ .v2-app--workspace .stock-supplier-catalog-q [data-stock-supplier-view]{display:grid;place-items:center;min-width:var(--h-tools);width:var(--h-tools);padding:0}
  .v2-app--workspace .stock-supplier-catalog-q [data-stock-supplier-total]{white-space:nowrap;font-size:13px;font-variant-numeric:tabular-nums}
  .v2-app--workspace .stock-supplier-catalog-q [data-stock-supplier-products] .ui-data-table--compact table{width:100%;min-width:0;table-layout:fixed}
- .v2-app--workspace .stock-supplier-catalog-q [data-stock-supplier-products] .ui-data-table--compact :is(thead th,tbody tr:not([data-table-group-level])>td){padding:3px 4px;white-space:pre-line;overflow-wrap:anywhere;line-height:13px;overflow:hidden}
+ .v2-app--workspace .stock-supplier-catalog-q [data-stock-supplier-products] .ui-data-table--compact :is(thead th,tbody tr:not([data-table-group-level])>td){padding:3px 4px;white-space:pre-line;overflow-wrap:anywhere;line-height:12px;overflow:hidden}
  .v2-app--workspace .stock-supplier-catalog-q [data-stock-supplier-products] :is(th,td)[data-table-column="sku"]{width:108px}
  .v2-app--workspace .stock-supplier-catalog-q [data-stock-supplier-products] :is(th,td)[data-table-column="unit"]{width:59px;text-align:center}
  .v2-app--workspace .stock-supplier-catalog-q [data-stock-supplier-products] :is(th,td)[data-table-column="availability"]{width:62px;text-align:center}
