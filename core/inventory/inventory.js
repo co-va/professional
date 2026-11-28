@@ -1364,14 +1364,14 @@ function openManufacturerStock(root, manufacturer, groupContext = null) {
   });
   searchRow?.querySelector('[data-inventory-company-filter]')?.addEventListener('click',event=>openStockControls(event.currentTarget,'items',manufacturer,renderList,'filter',rowsProvider));
   searchRow?.querySelector('[data-inventory-company-sort]')?.addEventListener('click',event=>openStockControls(event.currentTarget,'items',manufacturer,renderList,'sort',rowsProvider,desktopGrouping));
-  (searchRow?.querySelector('[data-inventory-add-item]')||layer.querySelector('[data-inventory-add-item]'))?.addEventListener('click', () => {
+  (searchRow?.querySelector('[data-inventory-add-item]')||layer.querySelector('[data-inventory-add-item]'))?.addEventListener('click', event => {
     const first=groupContext?.criteria?.[0];
     const value=first?.values?.find(entry=>entry.name===manufacturer);
     const defaults=first?.legacyField
       ? { [first.legacyField]:value?.name || '' }
       : first && value ? { criteriaValues:{[first.id]:value.id} }
       : { manufacturer:manufacturer===EMPTY_MANUFACTURER?'':manufacturer };
-    openStockCreateOptions(root,renderList,defaults);
+    openStockCreateOptions(root,renderList,defaults,event.currentTarget);
   });
   renderList();
   notifyContext();
@@ -2573,14 +2573,21 @@ function openInventoryAuditCriteria(root, {
 }
 
 
-function openStockCreateOptions(root, onChanged, defaults = {}) {
-  const layer = mountModal(document.body, modal(
-    actionBlock(
+function openStockCreateOptions(root, onChanged, defaults = {}, anchor = null) {
+  const desktop = inventoryDesktop(root) && anchor;
+  const content = desktop
+    ? '<div class="people-action-menu">' +
+      button('Создать позицию', { variant: 'secondary', data: 'data-stock-create-manual' }) +
+      button('Из прайса поставщика', { variant: 'secondary', data: 'data-stock-create-supplier' }) +
+      '</div>'
+    : actionBlock(
       button('+ Позиция', { data: 'data-stock-create-manual' }) +
       button('Из прайса', { variant: 'secondary', data: 'data-stock-create-supplier' }),
       { className: 'stock-create-actions' },
-    ),
-    { title: 'Добавить', variant: 'x', xRole: 'action', surface: 'app' },
+    );
+  const layer = mountModal(desktop ? anchor : document.body, modal(content,
+    { title: 'Добавить', variant: 'x', xRole: 'action', surface: 'app',
+      className: desktop ? 'people-action-popup' : '' },
   ));
   if (!layer) return;
   layer.querySelector('[data-stock-create-manual]')?.addEventListener('click', () => {
@@ -2727,8 +2734,8 @@ function renderStock(root) {
     onChanged:()=>{syncStoragePicker();refresh();}
   }));
   h?.querySelector('[data-inventory-desktop-excel]')?.addEventListener('click',event=>{const anchor=event.currentTarget;void import('./excel-v2.js').then(m=>m.openInventoryStockExcel(anchor));});
-  (h?.querySelector('[data-inventory-add-item]')||root.querySelector('[data-inventory-add-item]'))?.addEventListener('click',()=>
-    openStockCreateOptions(root,()=>renderStock(root)));
+  (h?.querySelector('[data-inventory-add-item]')||root.querySelector('[data-inventory-add-item]'))?.addEventListener('click',event=>
+    openStockCreateOptions(root,()=>renderStock(root),{},event.currentTarget));
   refresh();
   // Historical gaps and missing ranks are repaired once through a dedicated
   // capability. Never call old Core's "clear" endpoint: it wrote actual 0s.
