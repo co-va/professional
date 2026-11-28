@@ -1370,6 +1370,9 @@
  .v2-app--workspace .stock-supplier-catalog-q [data-stock-supplier-create-selected]{width:var(--v2-desktop-q-button-width);min-width:var(--v2-desktop-q-button-width);max-width:var(--v2-desktop-q-button-width)}
  .v2-app--workspace .stock-supplier-catalog-q [data-v2-q-header-content] .people-desktop-actions--right{flex-wrap:nowrap;flex:0 0 auto;margin-left:auto}
  .v2-app--workspace .stock-supplier-catalog-q [data-stock-supplier-view]{color:var(--v2-base);background:transparent;border:0}
+ .v2-app--workspace .stock-supplier-catalog-q .people-desktop-query-tools{flex:0 0 auto;flex-wrap:nowrap;gap:6px}
+ .v2-app--workspace .stock-supplier-catalog-q .people-desktop-query-tools>.ui-compact-button{color:var(--v2-base);border-color:var(--v2-base);background:transparent}
+ .v2-app--workspace .stock-supplier-catalog-q .people-desktop-query-tools>.ui-compact-button[aria-pressed="true"]{background:var(--v2-base);color:var(--white)}
  .v2-app--workspace .stock-supplier-catalog-q [data-v2-q-header-content]>[data-desktop-q-secondary-tools]{display:flex;align-items:center;justify-content:space-between;gap:12px;align-self:end;margin-bottom:4px}
  .v2-app--workspace .stock-supplier-catalog-q :is([data-stock-supplier-count],[data-stock-supplier-total]){font-weight:650;font-size:16px;line-height:20px;font-variant-numeric:tabular-nums;white-space:nowrap;margin:0}
  .v2-app--workspace .stock-supplier-catalog-q [data-stock-supplier-count]{text-align:left}
