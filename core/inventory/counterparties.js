@@ -2,7 +2,7 @@ import {inventoryDesktop,inventoryDesktopHeader,inventoryTable,inventoryRowButto
 import {DATA_EXCHANGE_ICON,VIEW_ICON} from '../../ui/buttons/index.js';
 import {bindDesktopRailControls} from '../../ui/v2/horizontal-affordance.js';
 import {
-  actionBlock, button, emptyState, field, modal, mountModal, openNotice,
+  actionBlock, button, compactButton, emptyState, field, modal, mountModal, openNotice,
   page, select, list, v2ListEntries, v2ListEntry, v2Section, workspaceHeaderContext,
   mountV2ZLayer, v2ZLayer, v2ZBodySections, openSharedProfileSettingsMenu,
   entityVisualCard, entityCardStack, entityCardRail, openEntityCardAppearanceQ, normalizeEntityCardAppearance,
@@ -497,7 +497,7 @@ function openStockSupplierBrand(company,brand,categories,onLinked) {
       const toolbar=header.ownerDocument.createElement('div');
       toolbar.className='people-desktop-tools';
       toolbar.setAttribute('data-v2-layer-gesture-ignore','');
-      toolbar.innerHTML=button('Столбцы',{variant:'secondary',data:'data-stock-supplier-view title="Столбцы таблицы"',aria:'Столбцы таблицы'})+
+      toolbar.innerHTML=compactButton({kind:'columns',data:'data-stock-supplier-view title="Столбцы таблицы" aria-haspopup="dialog"',aria:'Столбцы таблицы'})+
         field({name:'stockSupplierSearch',type:'search',autocomplete:'off',placeholder:'Поиск',data:'aria-label="Поиск по наименованию, артикулу или категории"'});
       toolbar.querySelector('.field > span:empty')?.remove();
       search=toolbar.querySelector('[name="stockSupplierSearch"]');
@@ -508,9 +508,9 @@ function openStockSupplierBrand(company,brand,categories,onLinked) {
       const totals=header.ownerDocument.createElement('div');
       totals.className='v2-desktop-tool-row';
       totals.setAttribute('data-desktop-q-secondary-tools','');
-      totals.innerHTML='<div class="v2-desktop-tool-context"><output data-stock-supplier-total aria-label="Сумма заказа" aria-live="polite"></output></div><div class="v2-desktop-tool-actions"></div>';
+      totals.innerHTML='<div class="v2-desktop-tool-context"></div><div class="v2-desktop-tool-actions"><output data-stock-supplier-total aria-label="Сумма заказа" aria-live="polite"></output></div>';
       totalHost=totals.querySelector('[data-stock-supplier-total]');
-      totals.querySelector('.v2-desktop-tool-actions').append(count);
+      totals.querySelector('.v2-desktop-tool-context').append(count);
       header.append(totals);
       toolbar.querySelector('[data-stock-supplier-view]')?.addEventListener('click',event=>{
         const popup=mountModal(event.currentTarget,modal('<div class="sort-grouping-options">'+[
