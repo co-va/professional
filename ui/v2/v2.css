@@ -1333,10 +1333,10 @@
    auto-column constraints and preserve the existing table row group for drag. */
 @media (min-width:768px) and (min-height:600px){
  .v2-app--workspace [data-inventory-table].ui-data-table--compact table{width:100%;table-layout:auto}
- .v2-app--workspace [data-inventory-company-list] [data-stock-group-count]{white-space:nowrap;text-align:right;font-variant-numeric:tabular-nums}
+ .v2-app--workspace :is([data-inventory-company-list],[data-stock-supplier-products]) [data-stock-group-count]{white-space:nowrap;text-align:right;font-variant-numeric:tabular-nums}
  .v2-app--workspace [data-inventory-company-list] [data-stock-group-count]>.list-entry__reorder-handle{display:inline-grid;vertical-align:middle;height:var(--ui-compact-size);margin:0}
- .v2-app--workspace [data-inventory-company-list] [data-table-column="select"]{width:36px;min-width:36px;padding:0 4px;text-align:center}
- .v2-app--workspace .v2-front>.v2-z [data-inventory-table].ui-data-table--compact thead th{white-space:nowrap;overflow-wrap:normal;word-break:normal}
+ .v2-app--workspace :is([data-inventory-company-list],[data-stock-supplier-products]) [data-table-column="select"]{width:36px;min-width:36px;padding:0 4px;text-align:center}
+ .v2-app--workspace [data-inventory-table].ui-data-table--compact thead th{white-space:nowrap;overflow-wrap:normal;word-break:normal}
  .v2-app--workspace [data-inventory-table].ui-data-table--compact :is(th,td)[data-table-column="drag"]{width:36px;min-width:36px;padding:0;text-align:center}
  .v2-app--workspace [data-inventory-table].ui-data-table--compact :is(th,td)[data-table-narrow]:not([data-table-column="drag"],[data-table-column="select"]){white-space:nowrap;overflow-wrap:normal;word-break:normal}
  .v2-app--workspace .inventory-orders-section,.v2-app--workspace .inventory-orders-section>.v2-section__content{display:flex;flex-direction:column;flex:1 1 auto;min-height:0;min-width:0}
@@ -1352,4 +1352,17 @@
  .inventory-storage-picker .inventory-storage-choice-row+.inventory-storage-choice-row{border-top:1px solid var(--border)}
  .inventory-storage-picker .inventory-storage-selected{margin-left:auto}
  .inventory-storage-picker .ui-compact-button--edit{font-size:20px;color:var(--text);border:0;background:transparent}
+}
+
+/* Stock supplier Q: use the common Q header and native compact table viewport. */
+@media (min-width:768px) and (min-height:600px){
+ .v2-app--workspace>.v2-layer-portal.is-q>.v2-layer-backdrop[data-v2-q="true"]>.v2-layer--standard.stock-supplier-catalog-q{--v2-desktop-q-width:780px;--v2-desktop-q-max-width:85%}
+ .v2-app--workspace .stock-supplier-catalog-q>[data-v2-q-body]{display:flex;flex-direction:column;overflow:hidden}
+ .v2-app--workspace .stock-supplier-catalog-q [data-stock-supplier-products]{display:flex;flex-direction:column;min-height:0;min-width:0;flex:1 1 auto;overflow:hidden}
+ .v2-app--workspace .stock-supplier-catalog-q [data-stock-supplier-products]>.ui-data-table--compact{flex:0 1 auto;min-height:0;max-height:100%;overflow:auto}
+ .v2-app--workspace .stock-supplier-catalog-q [data-stock-supplier-products]>.ui-data-table--compact table{border-collapse:separate;border-spacing:0}
+ .v2-app--workspace .stock-supplier-catalog-q [data-stock-supplier-products]>.ui-data-table--compact thead th{position:sticky;top:0;z-index:2;background:var(--desktop-table-header-bg)}
+ .v2-app--workspace .stock-supplier-catalog-q [data-v2-q-header-content] .people-desktop-tools>.field{gap:0;margin:0}
+ .v2-app--workspace .stock-supplier-catalog-q [data-v2-q-header-content] .inventory-counterparty-selection-actions[hidden]{display:none!important}
+ .v2-app--workspace .stock-supplier-catalog-q [data-v2-q-header-content] .inventory-counterparty-selection-actions{position:static;padding:0;min-height:0;background:transparent}
 }
