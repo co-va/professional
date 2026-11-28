@@ -277,6 +277,17 @@ async function openStockSupplierCatalog(company, { onLinked = () => {} } = {}) {
   if (!layer) return;
   const host = layer.querySelector('[data-stock-supplier-brands]');
   const search = layer.querySelector('[name="stockSupplierSearch"]');
+  // Desktop Q uses the shared fixed header tool row. Move the original
+  // search field out of the scrollable list; retain its node and handlers.
+  if (inventoryDesktop(layer)) {
+    const header = layer.querySelector('[data-v2-q-header-content]');
+    const searchField = search?.closest('.field');
+    if (header && searchField) {
+      searchField.querySelector('span:empty')?.remove();
+      searchField.classList.add('people-history-search');
+      header.append(searchField);
+    }
+  }
   let entries = [];
   let loaded = false;
   let matchedCatalogItems = new Map();

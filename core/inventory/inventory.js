@@ -2577,8 +2577,8 @@ function openStockCreateOptions(root, onChanged, defaults = {}, anchor = null) {
   const desktop = inventoryDesktop(root) && anchor;
   const content = desktop
     ? '<div class="people-action-menu">' +
-      button('Создать позицию', { variant: 'secondary', data: 'data-stock-create-manual' }) +
-      button('Из прайса поставщика', { variant: 'secondary', data: 'data-stock-create-supplier' }) +
+      button('Позиция', { variant: 'secondary', data: 'data-stock-create-manual' }) +
+      button('Каталог', { variant: 'secondary', data: 'data-stock-create-supplier' }) +
       '</div>'
     : actionBlock(
       button('+ Позиция', { data: 'data-stock-create-manual' }) +
