@@ -3,12 +3,12 @@
 import { actionBlock, button, compactButton, field, modal, mountModal, select, twoColumnLayout } from '../../ui/ui.js';
 import { escapeHtml } from '../../ui/utils/escape-html.js';
 import { getInventoryItem, getInventoryItems, getInventoryStorageLocations } from './data.js';
-import { transferInventoryStock } from './service.js';
+import { transferInventoryStock, unassignInventoryStorageItems } from './service.js';
 import { inventoryDesktop, inventoryTable, inventoryDesktopSort, inventoryDesktopFilter } from './desktop.js';
 import { compactCheck } from '../../ui/selection/check-list.js';
 import { getAuthToken as getInventorySupplierAuthToken } from '../auth.js';
 import { inventoryItemBelongsToStorage } from './stock-targets.js';
-import { moveDesktopQTool } from '../../ui/v2/z-layout.js';
+import { moveDesktopQTool, pinDesktopQDanger } from '../../ui/v2/z-layout.js';
 
 const EPS = 0.000001;
 const locations = () => getInventoryStorageLocations().filter(item => item && !item.archivedAt);
@@ -65,16 +65,17 @@ function transferQuantityField(item,index,desktop=false,value='') {
       step:pieceUnit(unit)?'1':'0.001',inputmode:'decimal',autocomplete:'off'})+
     '<span class="inventory-editor-number__suffix">'+escapeHtml(unit)+'</span></div>';
 }
-function compactTransferRow(item, index, from, desktopReceiptUnits = false) {
+function compactTransferRow(item, index, from, checked=false, value='') {
   const balance = stockAt(item, from);
   // Shared Inventory / Audit geometry: name and balance on the left,
   // editable numerical quantity on the right. Never render V2 cards here.
-  return '<div class="data-edit-row inventory-transfer-row" data-inventory-transfer-row="' + index + '">' +
+  return '<div class="data-edit-row inventory-transfer-row inventory-transfer-mobile-row" data-inventory-transfer-row="' + index + '">' +
+    '<div class="inventory-transfer-mobile-name">'+compactCheck({data:'data-transfer-check="'+escapeHtml(item.itemId)+'"',aria:'Выбрать '+item.name,checked})+
     '<div class="data-edit-row__name inventory-transfer-row__name">' +
       '<strong title="' + escapeHtml(item.name) + '">' + escapeHtml(item.name) + '</strong>' +
-      '<small>Остаток: ' + quantityLabel(balance) + ' ' + escapeHtml(item.unit || '') + '</small>' +
-    '</div>' +
-    transferQuantityField(item,index,desktopReceiptUnits) +
+      '<small>Остаток: ' + quantityLabel(balance) + ' ' + escapeHtml(displayUnit(item.unit)) + '</small>' +
+    '</div></div>' +
+    transferQuantityField(item,index,true,value) +
   '</div>';
 }
 
@@ -85,7 +86,7 @@ export function openInventoryTransfer(onSaved = () => {}, {
   const stock = getInventoryItems();
   const selected = [...new Set(selectedItemIds)].map(id => getInventoryItem(id)).filter(Boolean);
   const batch = selected.length > 0;
-  const workbench=desktop&&batch;
+  const workbench=batch;
   const chosen=new Set(),drafts=new Map();
   let filters={availability:'',unit:'',category:'',productType:''},sort='original',query='';
   const token=getInventorySupplierAuthToken();
@@ -112,12 +113,12 @@ export function openInventoryTransfer(onSaved = () => {}, {
   let submittedPayload = null;
 
   const markup = '<form class="form-grid" data-inventory-transfer-form>' +
-      select({ label: desktop?'Из склада':'Из места', name: 'fromLocationId', value: fromDefault, className:desktop?'stock-desktop-select':'',
+      select({ label: 'Из склада', name: 'fromLocationId', value: fromDefault, className:desktop?'stock-desktop-select':'',
         options: [{ value: '', label: 'Выберите исходный склад' }, ...places] }) +
-      select({ label: desktop?'В склад':'В место', name: 'toLocationId', value: toDefault, className:desktop?'stock-desktop-select':'',
+      select({ label: 'В склад', name: 'toLocationId', value: toDefault, className:desktop?'stock-desktop-select':'',
         options: [{ value: '', label: 'Выберите склад назначения' }, ...places] }) +
       (batch
-        ? (desktop?'<output class="inventory-transfer-count" aria-label="Всего позиций: '+selected.length+'; выбрано: 0" aria-live="polite">'+selected.length+' / 0</output>':'<p class="ui-list__secondary">Выбрано позиций: ' + selected.length + '</p>') +
+        ? '<output class="inventory-transfer-count" aria-label="Всего позиций: '+selected.length+'; выбрано: 0" aria-live="polite">'+selected.length+' / 0</output>' +
           '<div data-inventory-transfer-rows></div>' +
           '<p class="ui-list__secondary">Без количества — только карточка в другом складе. С количеством — перемещение остатка.</p>'
         : select({ label: 'Товар', name: 'itemId', value: '',
@@ -134,10 +135,11 @@ export function openInventoryTransfer(onSaved = () => {}, {
           ) +
           '<p class="ui-list__secondary" data-inventory-transfer-unit></p>') +
       '<p class="form-error" role="alert" data-inventory-transfer-error></p>' +
+      (batch?'<p class="ui-list__secondary" role="status" data-inventory-transfer-result hidden></p>':'') +
       '<div data-inventory-transfer-actions hidden>' +
         actionBlock(button('Применить', { type: 'submit' })) +
       '</div>' +
-    '</form>';
+    '</form>'+ (batch?actionBlock(button('Удалить',{variant:'danger',data:'data-transfer-unassign data-ui-keyboard-action="auxiliary"',disabled:true}),{className:'inventory-transfer-delete-footer'}):'');
   const host = existingLayer?.isConnected ? existingLayer : mountModal(document.body, modal(
     markup, { title: 'Перемещение', variant: 'q', surface: 'app' },
   ));
@@ -154,6 +156,10 @@ export function openInventoryTransfer(onSaved = () => {}, {
   const rowsHost = form.querySelector('[data-inventory-transfer-rows]');
   const actions = form.querySelector('[data-inventory-transfer-actions]');
   const submit = actions.querySelector('[type="submit"]');
+  const result=form.querySelector('[data-inventory-transfer-result]');
+  const remove=host.querySelector('[data-transfer-unassign]');
+  const removeFooter=remove?.parentElement;
+  if(removeFooter){removeFooter.hidden=true;if(desktop)pinDesktopQDanger(remove);}
   let headerSelectors=null,search=null,filterButton=null,sortButton=null;
   if(desktop){
     // Use the canonical Q action owner, then put the two filters in the
@@ -215,13 +221,13 @@ export function openInventoryTransfer(onSaved = () => {}, {
     if(workbench){
       for(const id of chosen){const item=getInventoryItem(id);if(!item||!matchesSource(item)){chosen.delete(id);drafts.delete(id);}}
       const scroll=rowsHost.querySelector('.ui-data-table')?.scrollTop||0;
-      rowsHost.innerHTML=inventoryTable(visibleRows(),[
+      rowsHost.innerHTML=desktop?inventoryTable(visibleRows(),[
         {key:'select',label:'',narrow:true,header:()=>compactCheck({data:'data-transfer-all',aria:'Выбрать все показанные позиции'}),render:row=>compactCheck({data:'data-transfer-check="'+escapeHtml(row.item.itemId)+'"',aria:'Выбрать '+row.item.name,checked:chosen.has(String(row.item.itemId))})},
         {key:'name',label:'Наименование',render:row=>'<span title="'+escapeHtml(row.item.name)+'">'+escapeHtml(row.item.name)+'</span>'},
         {key:'balance',label:'Остаток',narrow:true,render:row=>escapeHtml(quantityLabel(stockAt(row.item,currentSource()))+' '+displayUnit(row.item.unit))},
         {key:'quantity',label:'Количество',narrow:true,render:row=>transferQuantityField(row.item,row.index,true,drafts.get(String(row.item.itemId))||'')}
-      ],'Перемещение');
-      rowsHost.querySelector('.ui-data-table').scrollTop=scroll;
+      ],'Перемещение'):'<div class="inventory-transfer-mobile-select-all">'+compactCheck({label:'Выбрать все',data:'data-transfer-all'})+'</div>'+visibleRows().map(({item,index})=>compactTransferRow(item,index,currentSource(),chosen.has(String(item.itemId)),drafts.get(String(item.itemId))||'')).join('');
+      const table=rowsHost.querySelector('.ui-data-table');if(table)table.scrollTop=scroll;
       syncChecks();return;
     }
     const remembered=readBatch().map(row=>row.input);
@@ -292,7 +298,15 @@ export function openInventoryTransfer(onSaved = () => {}, {
     // Keep the primary action visible; readiness only controls activation.
     actions.hidden = false;
     submit.disabled = !ready;
-    if(workbench){for(const node of [...form.querySelectorAll('input,button'),...headerSelectors?.querySelectorAll('button')||[],search,filterButton,sortButton].filter(Boolean))node.disabled=pending;syncChecks();}
+    if(workbench){
+      for(const node of [...form.querySelectorAll('input,button'),...headerSelectors?.querySelectorAll('button')||[],search,filterButton,sortButton].filter(Boolean))if(node!==submit)node.disabled=pending;
+      if(removeFooter){
+        const canRemove=validLocation(from)&&!to&&chosen.size>0;
+        removeFooter.hidden=!canRemove;
+        remove.disabled=pending||!canRemove||Boolean(submittedPayload);
+      }
+      syncChecks();
+    }
     if (message || problem) error.textContent = problem;
     else error.textContent = '';
     return ready;
@@ -343,6 +357,48 @@ export function openInventoryTransfer(onSaved = () => {}, {
     owner.addEventListener('input',onInput);
   }
 
+  remove?.addEventListener('click',()=>{
+    if(pending||remove.disabled||currentDestination())return;
+    const source=currentSource(),ids=readBatch().map(row=>String(row.item.itemId));
+    if(!validLocation(source)||!ids.length)return;
+    const warehouse=places.find(place=>place.value===source)?.label||'';
+    const dialog=mountModal(document.body,modal(
+      '<p>Удалить выбранные позиции со склада «'+escapeHtml(warehouse)+'»? Позиции с остатками останутся. Карточки товаров и другие склады сохранятся.</p>'+
+      '<p class="form-error" role="alert" data-transfer-unassign-error></p>'+
+      actionBlock(button('Удалить',{variant:'critical',data:'data-transfer-unassign-confirm'})+button('Отмена',{variant:'secondary',data:'data-transfer-unassign-cancel'})),
+      {title:'Удаление',variant:'x',xRole:'action',surface:'app'}));
+    if(!dialog)return;
+    const confirm=dialog.querySelector('[data-transfer-unassign-confirm]');
+    const cancel=dialog.querySelector('[data-transfer-unassign-cancel]');
+    const problem=dialog.querySelector('[data-transfer-unassign-error]');
+    cancel.addEventListener('click',()=>dialog.v2Close?.());
+    confirm.addEventListener('click',async()=>{
+      if(pending||currentSource()!==source||currentDestination()||token!==getInventorySupplierAuthToken())return;
+      pending=true;confirm.disabled=true;cancel.disabled=true;validate();
+      const removed=[],retained=[];
+      try{
+        // Core accepts at most 500 IDs; each response is authoritative.
+        for(let i=0;i<ids.length;i+=500){
+          const report=await unassignInventoryStorageItems(source,ids.slice(i,i+500));
+          removed.push(...report.removedItemIds);retained.push(...report.retainedItemIds);
+          for(const id of report.removedItemIds){chosen.delete(String(id));drafts.delete(String(id));}
+          if(token!==getInventorySupplierAuthToken())return;
+        }
+        dialog.v2Close?.();
+        if(result){result.hidden=false;result.textContent='Удалено: '+removed.length+'. Осталось: '+retained.length+'.';}
+      }catch(cause){
+        // If a later batch fails, already confirmed deletions stay committed.
+        if(problem)problem.textContent=(removed.length?'Удалено: '+removed.length+'. ':'')+(cause?.message||'Не удалось удалить позиции со склада.');
+        confirm.disabled=true;cancel.disabled=false;
+      }finally{
+        pending=false;
+        if(host.isConnected&&token===getInventorySupplierAuthToken()){
+          if(removed.length||retained.length)onSaved();
+          if(host.isConnected){renderBatch();validate();}
+        }
+      }
+    });
+  });
   form.addEventListener('submit', async event => {
     event.preventDefault();
     if (pending || !validate({ message: true })) return;

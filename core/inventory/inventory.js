@@ -1901,10 +1901,7 @@ function openManufacturerStock(root, manufacturer, groupContext = null) {
             ids, onSaved: renderList, keepOpen: true, existingLayer: choice,
           });
         } else if (action === 'transfer') {
-          openInventoryTransfer(() => {
-            renderList();
-            showSelection('Перемещение выполнено.');
-          }, {
+          openInventoryTransfer(renderList, {
             selectedItemIds: ids,
             fromLocationId: STOCK_VIEW.storageScope === INVENTORY_TOTAL_SCOPE
               ? '' : STOCK_VIEW.storageScope,
