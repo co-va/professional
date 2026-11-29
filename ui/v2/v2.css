@@ -1439,6 +1439,22 @@
  .v2-app--workspace [data-inventory-company-list] .stock-counterparty-picker>span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis}
  .v2-app--workspace [data-inventory-company-list] .stock-inline-cell :is(.ui-select__selection,.ui-select__text,.ui-select__value){min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
  .v2-app--workspace [data-inventory-company-list] .stock-inline-cell>.field>input:not([type="hidden"]){border:1px solid rgba(65,72,79,.14);color:var(--desktop-table-header-ink);background:transparent}
+ .v2-app--workspace [data-inventory-company-list] .stock-table-storage-names{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;text-overflow:ellipsis;white-space:normal;overflow-wrap:anywhere;line-height:16px;max-height:32px;min-width:0}
+ .v2-app--workspace .inventory-transfer-desktop-q .inventory-transfer-selectors{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;align-items:end;height:auto;min-width:0}
+ .v2-app--workspace .inventory-transfer-desktop-q .inventory-transfer-selectors>.ui-select{gap:2px;min-width:0}
+ .v2-app--workspace .inventory-transfer-desktop-q .inventory-transfer-selectors>.ui-select>span{font-size:12px;line-height:14px}
+ .v2-app--workspace .inventory-transfer-desktop-q .inventory-transfer-selectors .ui-select__control{width:100%;min-width:0}
+ .v2-app--workspace .inventory-transfer-desktop-q .inventory-transfer-apply:not(:disabled){background:var(--v2-base);border-color:var(--v2-base);color:var(--white)}
+ .v2-app--workspace .inventory-transfer-desktop-q .inventory-transfer-count{font-size:13px;font-variant-numeric:tabular-nums;color:var(--text-secondary)}
+ .v2-app--workspace .inventory-transfer-desktop-q [data-inventory-transfer-rows]>.ui-data-table{border:1px solid var(--border);border-radius:14px;overflow:auto;background:var(--white)}
+ .v2-app--workspace .inventory-transfer-desktop-q [data-inventory-transfer-rows] table{width:100%;table-layout:fixed;border-collapse:separate;border-spacing:0}
+ .v2-app--workspace .inventory-transfer-desktop-q [data-inventory-transfer-rows] th{position:sticky;top:0;z-index:2}
+ .v2-app--workspace .inventory-transfer-desktop-q [data-inventory-transfer-rows] td{box-sizing:border-box;height:var(--h-list-row);padding:4px 6px;vertical-align:middle;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px}
+ .v2-app--workspace .inventory-transfer-desktop-q [data-inventory-transfer-rows] :is(th,td)[data-table-column="balance"]{width:78px;text-align:right}
+ .v2-app--workspace .inventory-transfer-desktop-q [data-inventory-transfer-rows] :is(th,td)[data-table-column="quantity"]{width:102px}
+ .v2-app--workspace .inventory-transfer-desktop-q [data-inventory-transfer-rows] .inventory-editor-number{min-width:0;width:100%}
+ .v2-app--workspace .inventory-transfer-desktop-q [data-inventory-transfer-rows] .inventory-editor-number .field{min-width:0}
+ .v2-app--workspace .inventory-transfer-desktop-q [data-inventory-transfer-rows] input[type="number"]{box-sizing:border-box;width:100%;min-width:0;height:28px;min-height:28px;max-height:28px;padding:2px 4px;font-size:13px;border:1px solid rgba(65,72,79,.14);background:transparent}
  .v2-app--workspace [data-inventory-company-list] .stock-table-stack{display:flex;flex-direction:column;justify-content:center;line-height:16px;white-space:nowrap;min-width:0}
  .v2-app--workspace [data-inventory-company-list] thead .stock-table-header{display:flex;flex-direction:column;justify-content:center;white-space:nowrap;color:inherit;font:inherit;line-height:16px}
  .v2-app--workspace [data-inventory-company-list] thead .stock-table-header span{font:inherit;color:inherit}

@@ -1158,7 +1158,10 @@ function stockTableSpecialCell(item,column,edit){
   const key=column.key;
   if(!['storageLocations','unit','grossWeight','tareWeight','canConsume','supplierNames','price','basePrice','salePrice','balance'].includes(key))return null;
   const preview=stockTablePreview(item,edit),content=stockTableContent(preview);
-  if(key==='storageLocations')return escapeHtml(column.value(item));
+  if(key==='storageLocations'){
+    const value=String(column.value(item)||'');
+    return '<span class="stock-table-storage-names" title="'+escapeHtml(value)+'">'+escapeHtml(value)+'</span>';
+  }
   if(key==='unit')return edit?.active?stockTableCellEditor(item,{key:'consumeUnit',label:'Ед. учёта'},edit)??escapeHtml(content.unit):escapeHtml(content.unit);
   if(key==='grossWeight'){
     if(preview.receiptUnit==='уп.')return '<span data-stock-calculated="pack">'+escapeHtml(stockTableMeasureText(content.net,'шт.'))+'</span>';
@@ -1222,7 +1225,7 @@ function stockDesktopItemTable(rows,selected,columns,edit=null){
     ]:[]),
     ...(!edit?.active&&!edit?.audit?[{key:'edit',label:'',narrow:true,render:item=>compactButton({kind:'edit',className:'people-table-edit',data:'data-inventory-item="'+escapeHtml(item.itemId)+'"',aria:'Редактировать '+item.name})}]:[]),
   ];
-  const widths={drag:36,select:44,edit:36,position:62,sku:142,name:180,catalogName:240,classification:154,storageLocations:88,receiptUnit:88,packageQuantity:76,grossWeight:118,tareWeight:98,unit:76,consumeQuantity:76,canConsume:84,supplierNames:200,price:108,basePrice:110,salePrice:118,targetStock:120,minStock:120,balance:100,completion:80,auditCount:92,auditWeight:92};
+  const widths={drag:36,select:44,edit:36,position:62,sku:142,name:180,catalogName:240,classification:154,storageLocations:136,receiptUnit:88,packageQuantity:76,grossWeight:118,tareWeight:98,unit:76,consumeQuantity:76,canConsume:84,supplierNames:200,price:108,basePrice:110,salePrice:118,targetStock:120,minStock:120,balance:100,completion:80,auditCount:92,auditWeight:92};
   const total=tableColumns.reduce((sum,c)=>sum+(widths[c.key]||144),0);
   const flexible=['name','catalogName','supplierNames'].find(key=>tableColumns.some(c=>c.key===key));
   const colgroup='<colgroup>'+tableColumns.map(c=>'<col'+(c.key===flexible?'':' style="width:'+(widths[c.key]||144)+'px"')+'>').join('')+'</colgroup>';
