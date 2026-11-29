@@ -6,7 +6,7 @@ import { getInventoryItem, getInventoryItems, getInventoryStorageLocations } fro
 import { transferInventoryStock } from './service.js';
 import { inventoryDesktop, inventoryTable, inventoryDesktopSort, inventoryDesktopFilter } from './desktop.js';
 import { compactCheck } from '../../ui/selection/check-list.js';
-import { getInventorySupplierAuthToken } from './service.js';
+import { getAuthToken as getInventorySupplierAuthToken } from '../auth.js';
 import { inventoryItemBelongsToStorage } from './stock-targets.js';
 import { moveDesktopQTool } from '../../ui/v2/z-layout.js';
 
