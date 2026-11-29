@@ -283,10 +283,12 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
   const markup = direct?'<div class="form-grid inventory-order-seed-form" data-inventory-order-review>'+
     select({label:'Поставщик',name:'orderSeedSupplier',value:'',className:'stock-desktop-select',searchable:true,
       options:[{value:'',label:'Не выбран'},...directSuppliers.map(value=>({value,label:value}))]})+
-    '<output data-inventory-order-selection-count></output>'+
+    '<div class="inventory-order-seed-summary" data-inventory-order-seed-summary aria-live="polite">'+
+      '<div class="inventory-order-seed-counts"><output data-inventory-order-selection-count></output><output data-inventory-order-quantity-total></output></div>'+
+      '<div class="inventory-order-seed-money"><output data-inventory-order-total></output><small data-inventory-order-unpriced hidden></small></div>'+
+    '</div>'+
     '<p data-inventory-order-empty hidden>Позиций нет.</p>'+
     '<div data-inventory-order-seed-table>'+directTable()+'</div>'+
-    '<p data-inventory-order-total></p>'+
     '<p class="form-error" role="status" data-inventory-order-selection-error></p>'+
     actionBlock(button('Сформировать',{data:'data-inventory-order-create'}))+
     '</div>':'<div class="form-grid" data-inventory-order-review>' +
@@ -321,6 +323,8 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
   const excludedCount = layer.querySelector('[data-inventory-order-excluded-count]');
   const includedCount = layer.querySelector('[data-inventory-order-selection-count]');
   const totalHost = layer.querySelector('[data-inventory-order-total]');
+  const quantityTotalHost=layer.querySelector('[data-inventory-order-quantity-total]');
+  const unpricedHost=layer.querySelector('[data-inventory-order-unpriced]');
   const empty = layer.querySelector('[data-inventory-order-empty]');
   const search = layer.querySelector('[data-inventory-order-catalog-search]');
   const submit = layer.querySelector('[data-inventory-order-create]');
@@ -329,7 +333,11 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
   const supplierControl=layer.querySelector('[name="orderSeedSupplier"]');
   if(direct){
     layer.querySelector('.v2-layer--standard')?.classList.add('inventory-order-seed-q');
-    moveDesktopQTool(submit);
+    if(moveDesktopQTool(submit)&&header){
+      const summary=layer.querySelector('[data-inventory-order-seed-summary]');
+      summary.setAttribute('data-desktop-q-secondary-tools','');
+      header.append(summary);
+    }
     submit.classList.add('inventory-order-seed-save');
   }
 
@@ -337,9 +345,11 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
   // No local row renderer, UI toolkit copy, or extra selection dialog.
   const sync = () => {
     const total = selected.size;
-    includedCount.textContent = direct?String(total):'В заказе: ' + total;
+    includedCount.textContent = direct?amount(total)+' поз.':'В заказе: ' + total;
     let priced = 0;
     let amountTotal = 0;
+    let quantityTotal=0;
+    let invalidQuantities=0;
     for (const item of rows) {
       const index = indexByItem.get(item.itemId);
       const marker=layer.querySelector('[data-inventory-order-row="' + index + '"]');
@@ -363,16 +373,26 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
       const inputQty = priceHost?.querySelector('[name="orderPackages-' + index + '"]');
       const quantity = Number(inputQty?.value);
       const lineTotal=priceHost?.querySelector('[data-inventory-order-line-total]');
-      const valid= value!=null&&Number.isFinite(value)&&Number.isSafeInteger(quantity)&&quantity>=1&&quantity<=100000;
+      const quantityValid=Number.isSafeInteger(quantity)&&quantity>=1&&quantity<=100000;
+      if(quantityValid)quantityTotal+=quantity;else invalidQuantities++;
+      const valid= value!=null&&Number.isFinite(value)&&quantityValid;
       if(lineTotal)lineTotal.textContent=valid?amount(value*quantity):'—';
       if (!valid) continue;
       priced += 1;
       amountTotal += value * quantity;
     }
     const missing = total - priced;
-    totalHost.textContent = missing
-      ? 'Известная сумма: ' + rubles(amountTotal) + ' · без цены: ' + missing + ' поз.'
-      : 'Итого: ' + rubles(amountTotal);
+    if(direct){
+      quantityTotalHost.textContent=invalidQuantities?'— ед.':amount(quantityTotal)+' ед.';
+      totalHost.textContent=priced||!total?rubles(amountTotal):'— ₽';
+      unpricedHost.hidden=!missing;
+      unpricedHost.textContent=missing?(invalidQuantities?'Проверьте количество':'Без цены: '+missing+' поз.'):'';
+      totalHost.setAttribute('aria-label',(missing?'Известная сумма: ':'Итого: ')+totalHost.textContent);
+    }else{
+      totalHost.textContent = missing
+        ? 'Известная сумма: ' + rubles(amountTotal) + ' · без цены: ' + missing + ' поз.'
+        : 'Итого: ' + rubles(amountTotal);
+    }
     if(excludedCount)excludedCount.textContent = 'Исключено: ' + (rows.length - total);
     empty.hidden = total !== 0;
     submit.disabled = saving || total === 0 || total>500;
