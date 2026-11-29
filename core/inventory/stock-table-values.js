@@ -8,6 +8,12 @@ const number=value=>value==null||value===''||!Number.isFinite(Number(value))?nul
 const positive=value=>number(value)>0?Number(value):null;
 const moneyRound=value=>Math.round((value+Number.EPSILON)*100)/100;
 export const stockTablePrimaryOffer=item=>(item.supplierOffers||[]).find(offer=>item.primaryOfferId&&String(offer.offerId)===String(item.primaryOfferId))||null;
+// Legacy receipt default, identical to the card; no write on display.
+export function stockTableReceiptUnit(item){
+  if(['шт.','уп.'].includes(item.receiptUnit))return item.receiptUnit;
+  if(item.unit==='уп.')return 'уп.';
+  return ['г','гр','гр.','грамм','граммы','мл','шт.'].includes(item.unit)?'шт.':'';
+}
 export function stockTableExpenseUnit(item){
   if(item.receiptUnit==='уп.')return 'шт.';
   return ['г','мл','шт.'].find(unit=>unit===item.consumeUnit)

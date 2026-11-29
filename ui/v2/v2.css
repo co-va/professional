@@ -1429,7 +1429,11 @@
  .v2-app--workspace [data-inventory-company-list] .stock-item-identifiers>span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
  .v2-app--workspace [data-inventory-company-list] .stock-identifier-barcode{color:var(--text-secondary)}
  .v2-app--workspace [data-inventory-company-list] .stock-identifier-barcode:empty{display:none}
- .v2-app--workspace [data-inventory-company-list] .stock-table-classification .stock-inline-cell .ui-select button{height:18px;min-height:18px;max-height:18px;line-height:16px;padding-block:0}
+ .v2-app--workspace [data-inventory-company-list] .stock-table-fixed tbody tr:not([data-table-group-level])>td{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-height:var(--h-list-row)}
+ .v2-app--workspace [data-inventory-company-list] .stock-inline-cell .ui-select__control,.v2-app--workspace [data-inventory-company-list] .stock-counterparty-picker{box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;width:100%;min-width:0;height:28px;min-height:28px;max-height:28px;padding:0 6px;border:1px solid var(--desktop-table-header-ink);border-radius:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--desktop-table-header-ink);font-size:13px;background:transparent}
+ .v2-app--workspace [data-inventory-company-list] .stock-counterparty-picker>span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis}
+ .v2-app--workspace [data-inventory-company-list] .stock-inline-cell :is(.ui-select__selection,.ui-select__text,.ui-select__value){min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ .v2-app--workspace [data-inventory-company-list] .stock-inline-cell>.field>input:not([type="hidden"]){border:1px solid var(--desktop-table-header-ink);color:var(--desktop-table-header-ink)}
  .v2-app--workspace [data-inventory-company-list] .stock-table-stack{display:flex;flex-direction:column;justify-content:center;line-height:16px;white-space:nowrap;min-width:0}
  .v2-app--workspace [data-inventory-company-list] thead .stock-table-header{display:flex;flex-direction:column;justify-content:center;white-space:nowrap;color:inherit;font:inherit;line-height:16px}
  .v2-app--workspace [data-inventory-company-list] thead .stock-table-header span{font:inherit;color:inherit}

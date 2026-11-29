@@ -343,7 +343,6 @@ export function openStockItemQEditor(itemId = '', defaults = {}, onSaved = () =>
     '<div data-stock-groups></div>' +
     '<div class="inventory-editor-row">' +
       field({ label: 'Артикул', name: 'sku', value: original.sku }) +
-      field({ label: 'Штрихкод', name: 'barcode', value: original.barcode }) +
     '</div></div>';
   const consumption = '<div class="inventory-editor-group">' +
     '<div data-stock-content-fields></div>' +
@@ -556,7 +555,7 @@ export function openStockItemQEditor(itemId = '', defaults = {}, onSaved = () =>
         patch.packageQuantity = packNow;
       if (!purchase.locked && !same(priceNow, optionalFinite(originalPrice)))
         patch.referencePrice = priceNow;
-      for (const key of ['manufacturer', 'sku', 'barcode']) {
+      for (const key of ['manufacturer', 'sku']) {
         if (read(key) !== original[key]) patch[key] = read(key);
       }
       const pos = read('position');
