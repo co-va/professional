@@ -1339,7 +1339,7 @@ function openManufacturerStock(root, manufacturer, groupContext = null) {
     {kind:'filter',data:'data-inventory-company-filter',aria:'Фильтр'},
     {kind:'sort',data:'data-inventory-company-sort',aria:'Сортировка'},
     {kind:'edit',data:'data-stock-table-edit',aria:'Редактировать таблицу'},
-    {kind:'bulk',data:'data-stock-selected-action',aria:'Операции с выбранными позициями'},
+    {kind:'bulk',data:'data-stock-selected-action',aria:'Действия'},
     {label:'+',className:'v2-desktop-tool-primary',data:'data-inventory-add-item',aria:'Добавить позицию'},
   ],{leading:compactButton({kind:'columns',data:'data-inventory-company-columns title="Столбцы таблицы" aria-haspopup="dialog"',aria:'Столбцы таблицы'})}):setV2ZHeaderRows(layer, [stockSearchField('', 'data-inventory-company-search')])[0];
   const searchInput = searchRow?.querySelector('[data-inventory-company-search]') || null;
@@ -1473,7 +1473,7 @@ function openManufacturerStock(root, manufacturer, groupContext = null) {
         '<div class="modal-title"><h2>Действия</h2></div>' +
         select({ label: '', name: 'stockSelectedActionPicker', value: '', options }) +
         '<p class="ui-list__secondary">Выбрано позиций: ' + ids.length + '</p>',
-      { title: desktop?'Операции':'Действия', variant: 'x', xRole: desktop?'action':'picker', surface: 'app', ...(desktop?{className:'people-action-popup people-sort-popup'}:{}) },
+      { title: 'Действия', variant: 'x', xRole: desktop?'action':'picker', surface: 'app', ...(desktop?{className:'people-action-popup people-sort-popup'}:{}) },
     ));
     if (!chooser) return;
     const openWorkspace = initialAction => {
