@@ -291,8 +291,8 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
       '<div class="inventory-order-seed-counts"><output data-inventory-order-selection-count></output><output data-inventory-order-quantity-total></output></div>'+
       '<div class="inventory-order-seed-money"><output data-inventory-order-total></output><small data-inventory-order-unpriced hidden></small></div>'+
     '</div>'+
-    '<p data-inventory-order-empty hidden>Позиций нет.</p>'+
     '<div data-inventory-order-seed-table>'+directTable()+'</div>'+
+    '<p data-inventory-order-empty hidden>Позиций нет.</p>'+
     '<p class="form-error" role="status" data-inventory-order-selection-error></p>'+
     '<p class="ui-list__secondary" role="status" data-order-seed-result hidden></p>'+
     actionBlock(button('Сформировать',{data:'data-inventory-order-create'}))+
@@ -340,11 +340,7 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
   const supplierControl=layer.querySelector('[name="orderSeedSupplier"]');
   if(direct){
     layer.querySelector('.v2-layer--standard')?.classList.add('inventory-order-seed-q');
-    if(moveDesktopQTool(submit)&&header){
-      const summary=layer.querySelector('[data-inventory-order-seed-summary]');
-      summary.setAttribute('data-desktop-q-secondary-tools','');
-      header.append(summary);
-    }
+    moveDesktopQTool(submit);
     submit.classList.add('inventory-order-seed-save');
   }
 
