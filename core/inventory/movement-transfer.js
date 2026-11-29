@@ -115,7 +115,7 @@ export function openInventoryTransfer(onSaved = () => {}, {
       select({ label: desktop?'В склад':'В место', name: 'toLocationId', value: toDefault, className:desktop?'stock-desktop-select':'',
         options: [{ value: '', label: 'Выберите склад назначения' }, ...places] }) +
       (batch
-        ? (desktop?'<output class="inventory-transfer-count" aria-label="Количество выбранных позиций" aria-live="polite">0</output>':'<p class="ui-list__secondary">Выбрано позиций: ' + selected.length + '</p>') +
+        ? (desktop?'<output class="inventory-transfer-count" aria-label="Всего позиций: '+selected.length+'; выбрано: 0" aria-live="polite">'+selected.length+' / 0</output>':'<p class="ui-list__secondary">Выбрано позиций: ' + selected.length + '</p>') +
           '<div data-inventory-transfer-rows></div>' +
           '<p class="ui-list__secondary">Без количества — только карточка в другом складе. С количеством — перемещение остатка.</p>'
         : select({ label: 'Товар', name: 'itemId', value: '',
@@ -203,11 +203,15 @@ export function openInventoryTransfer(onSaved = () => {}, {
     const all=rowsHost.querySelector('[data-transfer-all]');
     const count=checks.filter(check=>check.checked).length;
     if(all){all.checked=checks.length>0&&count===checks.length;all.indeterminate=count>0&&count<checks.length;all.disabled=pending||!checks.length;}
-    const counter=form.querySelector('.inventory-transfer-count');counter.textContent=String(chosen.size);counter.setAttribute('aria-label','Выбрано позиций: '+chosen.size+' из '+selected.length);
+    const counter=form.querySelector('.inventory-transfer-count');
+    const total=selected.filter(row=>liveItem(row)).length;
+    counter.textContent=total+' / '+chosen.size;
+    counter.setAttribute('aria-label','Всего позиций: '+total+'; выбрано: '+chosen.size);
   };
   const renderBatch = () => {
     if (!batch || !rowsHost) return;
     if(workbench){
+      for(const id of chosen)if(!getInventoryItem(id)){chosen.delete(id);drafts.delete(id);}
       const scroll=rowsHost.querySelector('.ui-data-table')?.scrollTop||0;
       rowsHost.innerHTML=inventoryTable(visibleRows(),[
         {key:'select',label:'',narrow:true,header:()=>compactCheck({data:'data-transfer-all',aria:'Выбрать все показанные позиции'}),render:row=>compactCheck({data:'data-transfer-check="'+escapeHtml(row.item.itemId)+'"',aria:'Выбрать '+row.item.name,checked:chosen.has(String(row.item.itemId))})},

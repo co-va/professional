@@ -1720,7 +1720,7 @@ function openManufacturerStock(root, manufacturer, groupContext = null) {
         button('Удалить', { variant: 'delete-outline', data: 'data-stock-selected-delete' })
       )}
     </div>`}
-    ${desktop?'<output class="stock-table-selection-count" data-stock-selected-count aria-label="Выбрано позиций: 0" aria-live="polite">0</output>':''}
+    ${desktop?'<output class="stock-table-selection-count" data-stock-selected-count aria-label="Всего позиций: 0; выбрано: 0" aria-live="polite">0 / 0</output>':''}
     <div data-inventory-company-list${desktop?' data-inventory-desktop-table':''}>${stockListMarkup(manufacturer, '', rowsProvider, expandedStockGroups, selectedStockItems, false, desktop, desktopColumns)}</div>
     ${desktop?actionBlock(button('Удалить',{variant:'danger',disabled:true,data:'data-stock-selected-delete data-ui-keyboard-action="auxiliary" hidden'}),{className:'v2-desktop-danger-footer stock-selection-danger-footer'}):''}`;
   const layer = mountV2ZLayer(root, v2ZLayer(markup, { className: 'inventory-manufacturer-z' }), { stack: true });
@@ -1793,8 +1793,12 @@ function openManufacturerStock(root, manufacturer, groupContext = null) {
     if (selectionActions) selectionActions.hidden = tableEdit.active||!selectedStockItems.size;
     const counter=selectedCount();
     if(counter){
-      counter.textContent=String(selectedStockItems.size);
-      if(desktop)counter.setAttribute('aria-label','Выбрано позиций: '+selectedStockItems.size);
+      if(desktop){
+        const all=rowsProvider?.()||getInventoryItems().filter(item=>manufacturerName(item)===manufacturer);
+        const total=new Set(all.map(item=>String(item.itemId))).size;
+        counter.textContent=total+' / '+selectedStockItems.size;
+        counter.setAttribute('aria-label','Всего позиций: '+total+'; выбрано: '+selectedStockItems.size);
+      }else counter.textContent=String(selectedStockItems.size);
     }
     if(desktop&&editButton)editButton.hidden=stockTableDirty(tableEdit)&&!selectedStockItems.size;
     syncDelete();

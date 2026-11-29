@@ -1453,7 +1453,10 @@
  .v2-app--workspace .inventory-transfer-desktop-q [data-inventory-transfer-rows] :is(th,td)[data-table-column="select"]{width:36px;text-align:center;padding:0 2px}
  .v2-app--workspace .inventory-transfer-desktop-q [data-inventory-transfer-rows] .ui-compact-check{display:inline-grid;place-items:center;min-width:0;width:24px;padding:0;gap:0}
  .v2-app--workspace .inventory-transfer-desktop-q [data-inventory-transfer-rows] .ui-compact-check__label:empty{display:none}
- .v2-app--workspace .inventory-transfer-desktop-q .inventory-transfer-count{font-size:13px;font-variant-numeric:tabular-nums;color:var(--text-secondary)}
+ .v2-app--workspace .inventory-transfer-desktop-q [data-inventory-transfer-form]{row-gap:0}
+ .v2-app--workspace .inventory-transfer-desktop-q .inventory-transfer-count{display:block;justify-self:start;margin:12px 0 6px;padding:0 4px;font-size:13px;line-height:18px;font-variant-numeric:tabular-nums;color:var(--text-secondary)}
+ .v2-app--workspace .inventory-transfer-desktop-q [data-inventory-transfer-rows]+.ui-list__secondary{margin-top:12px}
+ .v2-app--workspace .inventory-transfer-desktop-q [data-inventory-transfer-error]:not(:empty){margin-top:8px}
  .v2-app--workspace .inventory-transfer-desktop-q [data-inventory-transfer-rows]>.ui-data-table{border:1px solid var(--border);border-radius:14px;overflow:auto;background:var(--white)}
  .v2-app--workspace .inventory-transfer-desktop-q [data-inventory-transfer-rows] table{width:100%;table-layout:fixed;border-collapse:separate;border-spacing:0}
  .v2-app--workspace .inventory-transfer-desktop-q [data-inventory-transfer-rows] th{position:sticky;top:0;z-index:2}
