@@ -816,9 +816,9 @@ function openStockDesktopColumns(anchor,state,onChange){
 // Inline editing is a presentation of the existing stock item owner.
 // Changes are drafts, keyed by immutable item and criterion IDs.
 function stockTableEditState(){
-  return {active:false,busy:false,changes:new Map(),order:null,originalOrder:null,drag:false};
+  return {active:false,busy:false,changes:new Map(),originalOrder:null,drag:false};
 }
-function stockTableDirty(edit){return Boolean(edit.changes.size||edit.order);}
+function stockTableDirty(edit){return Boolean(edit.changes.size);}
 function stockTableField(item,key,criteria=inventoryCriterionGroups()){
   if(key.startsWith('criterion:')){
     const group=criteria.find(g=>'criterion:'+g.id===key);
@@ -855,7 +855,7 @@ function stockTableReadDraft(edit,item,key,field){
 }
 function stockTableCellEditor(item,column,edit){
   const key=column.key,meta=stockTableField(item,key);
-  if(!meta||key==='position'&&edit.order)return null;
+  if(!meta)return null;
   const id=String(item.itemId),value=stockTableReadDraft(edit,item,key,meta);
   const aria=column.label+': '+item.name;
   const name='stock-inline-'+id+'-'+key;
@@ -888,11 +888,6 @@ function stockTableMergeGroupedOrder(full,visible,original,groupKey){
   let next=full;
   for(const ids of groups.values())next=stockTableMergeOrder(next,ids);
   return next;
-}
-function stockTableSortDraft(items,edit){
-  if(!edit?.order||STOCK_VIEW.itemsSort!=='position-asc')return items;
-  const ranks=new Map(edit.order.map((id,index)=>[id,index+1]));
-  return [...items].sort((a,b)=>(ranks.get(String(a.itemId))??Infinity)-(ranks.get(String(b.itemId))??Infinity));
 }
 function stockTablePatch(item,changes,criteria){
   const patch={},positions=[];
@@ -942,21 +937,14 @@ function stockTablePrepareSave(edit,items,criteria,manufacturer){
       throw new Error('Название занято другой карточкой: '+name+'. Сначала сохраните её новое название.');
   }
   let order=null;
-  if(edit.order||positions.length){
+  if(positions.length){
     if(updates.some(row=>Object.prototype.hasOwnProperty.call(row.patch,'manufacturer')))
       throw new Error('Смену производителя и перестановку сохраните отдельно.');
     const current=stockTableOrder(items,manufacturer);
-    if(edit.originalOrder&&JSON.stringify(current)!==JSON.stringify(edit.originalOrder)&&JSON.stringify(current)!==JSON.stringify(edit.order))
+    if(edit.originalOrder&&JSON.stringify(current)!==JSON.stringify(edit.originalOrder))
       throw new Error('Порядок позиций изменился. Откройте список заново.');
-    if(edit.order){
-      if(positions.length)throw new Error('Сначала сохраните перестановку строк.');
-      if(current.length!==edit.order.length||new Set(edit.order).size!==current.length||edit.order.some(id=>!current.includes(id)))
-        throw new Error('Состав производителя изменился.');
-      order={manufacturer,itemIds:edit.order};
-    }else{
-      order=planInventoryPositionReorder(items,positions);
-      if(!order)throw new Error('Проверьте порядковые номера: они должны быть уникальными и в пределах списка.');
-    }
+    order=planInventoryPositionReorder(items,positions);
+    if(!order)throw new Error('Проверьте порядковые номера: они должны быть уникальными и в пределах списка.');
   }
   return {updates,order};
 }
@@ -985,7 +973,7 @@ async function stockTableSave(edit,manufacturer){
   if(plan.order){
     ensure();await reorderInventoryItemsBatch([plan.order]);ensure();
     for(const [id,row] of edit.changes){row.delete('position');if(!row.size)edit.changes.delete(id);}
-    edit.order=null;edit.originalOrder=null;
+    edit.originalOrder=null;
   }
 }
 
@@ -993,12 +981,14 @@ function stockDesktopItemTable(rows,selected,columns,edit=null){
   const visible=stockVisibleColumns(stockDesktopColumns(),columns);
   const opener=visible.find(column=>column.key==='name')||visible[0];
   return inventoryTable(rows,[
-    {key:'select',label:'',narrow:true,render:item=>edit?.active&&edit.drag
+    {key:'select',label:'',narrow:true,
+      header:()=>compactCheck({disabled:Boolean(edit?.active),checked:rows.length>0&&rows.every(item=>selected.has(String(item.itemId))),aria:'Выбрать все позиции таблицы',data:'data-stock-select-all'}),
+      render:item=>compactCheck({disabled:Boolean(edit?.active),checked:selected.has(String(item.itemId)),aria:'Выбрать '+item.name,data:'data-stock-item-check="'+escapeHtml(item.itemId)+'"'})},
+    ...(STOCK_VIEW.itemsSort==='position-asc'?[{key:'drag',label:'',narrow:true,render:item=>edit?.drag
       ?'<span class="list-entry__reorder-handle" data-reorder-handle data-stock-edit-drag="'+escapeHtml(item.itemId)+'" role="button" tabindex="0" aria-label="Переместить '+escapeHtml(item.name)+'"><span aria-hidden="true">⋮⋮</span></span>'
-        +'<span hidden>'+compactCheck({disabled:true,checked:selected.has(String(item.itemId)),aria:'Выбрать '+item.name,data:'data-stock-item-check="'+escapeHtml(item.itemId)+'"'})+'</span>'
-      :compactCheck({disabled:Boolean(edit?.active),checked:selected.has(String(item.itemId)),aria:'Выбрать '+item.name,data:'data-stock-item-check="'+escapeHtml(item.itemId)+'"'})},
+      :''}]:[]),
     ...visible.map(column=>({key:column.key,label:column.label,narrow:column.narrow,render:item=>{
-      const value=column.key==='position'&&edit?.order?String(edit.order.indexOf(String(item.itemId))+1):String(column.value(item)??'');
+      const value=String(column.value(item)??'');
       if(edit?.active)return stockTableCellEditor(item,column,edit)??'<span class="stock-inline-readonly">'+escapeHtml(value||'—')+'</span>';
       return column===opener?inventoryRowButton(value||'—','data-inventory-item',item.itemId):escapeHtml(value||'—');
     }})),
@@ -1014,11 +1004,11 @@ function stockListMarkup(manufacturer, query = '', rowsProvider = null, expanded
     ? rowsProvider() : getInventoryItems().filter(item => manufacturerName(item) === manufacturer);
   const classificationGroups = getInventoryClassificationGroups();
   const storageLocations = getInventoryStorageLocations();
-  const items = stockTableSortDraft(sortItems(group.filter(item => {
+  const items = sortItems(group.filter(item => {
     if (!matchesType(item, STOCK_VIEW.itemsType, desktop)
       || !matchesStockFilters(item, STOCK_VIEW.itemsFilters, classificationGroups, storageLocations,{exactType:desktop})) return false;
     return !needle || itemSearchText(item).includes(needle);
-  }), STOCK_VIEW.itemsSort, desktop),edit);
+  }), STOCK_VIEW.itemsSort, desktop);
   if (!items.length) return emptyState('Ничего не найдено', 'Измените поиск или фильтр.');
 
   const itemRow = item => {
@@ -1340,6 +1330,7 @@ function openManufacturerStock(root, manufacturer, groupContext = null) {
         button('Удалить', { variant: 'delete-outline', data: 'data-stock-selected-delete' })
       )}
     </div>`}
+    ${desktop?'<output class="stock-table-selection-count" data-stock-selected-count aria-live="polite">Выбрано: 0</output>':''}
     <div data-inventory-company-list${desktop?' data-inventory-desktop-table':''}>${stockListMarkup(manufacturer, '', rowsProvider, expandedStockGroups, selectedStockItems, false, desktop, desktopColumns)}</div>
     ${desktop?actionBlock(button('Удалить',{variant:'danger',disabled:true,data:'data-stock-selected-delete data-ui-keyboard-action="auxiliary" hidden'}),{className:'v2-desktop-danger-footer stock-selection-danger-footer'}):''}`;
   const layer = mountV2ZLayer(root, v2ZLayer(markup, { className: 'inventory-manufacturer-z' }), { stack: true });
@@ -1350,7 +1341,7 @@ function openManufacturerStock(root, manufacturer, groupContext = null) {
     {kind:'edit',data:'data-stock-table-edit',aria:'Редактировать таблицу'},
     {kind:'bulk',data:'data-stock-selected-action',aria:'Операции с выбранными позициями'},
     {label:'+',className:'v2-desktop-tool-primary',data:'data-inventory-add-item',aria:'Добавить позицию'},
-  ],{leading:compactButton({kind:'columns',data:'data-inventory-company-columns title="Столбцы таблицы" aria-haspopup="dialog"',aria:'Столбцы таблицы'}),context:'<span data-stock-selected-count aria-label="Выбрано позиций: 0" role="status" aria-live="polite">0</span>'}):setV2ZHeaderRows(layer, [stockSearchField('', 'data-inventory-company-search')])[0];
+  ],{leading:compactButton({kind:'columns',data:'data-inventory-company-columns title="Столбцы таблицы" aria-haspopup="dialog"',aria:'Столбцы таблицы'})}):setV2ZHeaderRows(layer, [stockSearchField('', 'data-inventory-company-search')])[0];
   const searchInput = searchRow?.querySelector('[data-inventory-company-search]') || null;
 
   const listHost = layer.querySelector('[data-inventory-company-list]');
@@ -1378,7 +1369,7 @@ function openManufacturerStock(root, manufacturer, groupContext = null) {
     const dirty=stockTableDirty(tableEdit);
     if(editButton){editButton.hidden=dirty;editButton.disabled=tableEdit.busy;editButton.setAttribute('aria-pressed',String(tableEdit.active));}
     if(saveButton){saveButton.hidden=!dirty;saveButton.disabled=tableEdit.busy;}
-    if(addButton)addButton.disabled=tableEdit.active;
+    if(addButton)addButton.disabled=tableEdit.active||tableEdit.busy;
     if(desktop&&bulkButton)bulkButton.disabled=tableEdit.active||tableEdit.busy||!selectedStockItems.size;
     syncDelete();
     if(searchInput)searchInput.disabled=tableEdit.busy;
@@ -1399,13 +1390,20 @@ function openManufacturerStock(root, manufacturer, groupContext = null) {
       check.checked = rows.length > 0 && chosen === rows.length;
       check.indeterminate = chosen > 0 && chosen < rows.length;
     });
+    const all=listHost?.querySelector('[data-stock-select-all]');
+    if(all){
+      const rows=[...listHost.querySelectorAll('[data-stock-item-check]')];
+      const chosen=rows.filter(row=>selectedStockItems.has(String(row.dataset.stockItemCheck))).length;
+      all.checked=rows.length>0&&chosen===rows.length;
+      all.indeterminate=chosen>0&&chosen<rows.length;
+    }
   };
   const syncSelected = () => {
     for (const id of selectedStockItems) if (!getInventoryItem(id)) selectedStockItems.delete(id);
     if (selectionActions) selectionActions.hidden = tableEdit.active||!selectedStockItems.size;
     const counter=selectedCount();
     if(counter){
-      counter.textContent=String(selectedStockItems.size);
+      counter.textContent=desktop?'Выбрано: '+selectedStockItems.size:String(selectedStockItems.size);
       if(desktop)counter.setAttribute('aria-label','Выбрано позиций: '+selectedStockItems.size);
     }
     if(desktop&&bulkButton)bulkButton.disabled=tableEdit.active||tableEdit.busy||!selectedStockItems.size;
@@ -1549,7 +1547,7 @@ function openManufacturerStock(root, manufacturer, groupContext = null) {
   let disposeTableReorder=()=>{};
   const renderList = () => {
     disposeTableReorder();
-    tableEdit.drag=desktop&&tableEdit.active&&!tableEdit.busy&&STOCK_VIEW.itemsSort==='position-asc';
+    tableEdit.drag=desktop&&!tableEdit.active&&!tableEdit.busy&&STOCK_VIEW.itemsSort==='position-asc';
     syncSelected();
     disposeCategoryPreview();
     disposeCategoryReorder();
@@ -1569,33 +1567,39 @@ function openManufacturerStock(root, manufacturer, groupContext = null) {
     if(desktop){
       // Group actual values; filtering still limits membership to table rows.
       desktopMembership=desktopGrouping.grouped
-        ? applyStockTableHierarchy(listHost,stockTableSortDraft(sortItems(allRows,STOCK_VIEW.itemsSort,true),tableEdit),nestedCriteria,expandedStockGroups,selectedStockItems)
+        ? applyStockTableHierarchy(listHost,sortItems(allRows,STOCK_VIEW.itemsSort,true),nestedCriteria,expandedStockGroups,selectedStockItems)
         : new Map();
     }
     if(tableEdit.active){
       listHost?.querySelectorAll('[data-stock-group-check]').forEach(check=>check.disabled=true);
-      if(tableEdit.drag){
-        const body=listHost?.querySelector('tbody');
-        if(body){
-          body.classList.add('list-entries');
-          body.querySelectorAll('[data-stock-edit-drag]').forEach(handle=>{handle.closest('tr').dataset.reorderId=handle.dataset.stockEditDrag;});
-          const original=[...body.querySelectorAll('tr[data-reorder-id]')].map(row=>row.dataset.reorderId);
-          const groupKey=id=>JSON.stringify(stockGroupPath(getInventoryItem(id),nestedCriteria).map(({group,valueId})=>[group.id,valueId]));
-          disposeTableReorder=initV2ListReorder(body,{selector:'tr[data-reorder-id]:not([hidden])',onReorder:ids=>{
-            if(tableEdit.busy||!tableEdit.active)throw new Error('Редактирование недоступно.');
-            if([...tableEdit.changes.values()].some(row=>row.has('position')||row.has('criterion:manufacturer')))throw new Error('Сначала сохраните изменение номера или производителя.');
+      syncGroupChecks();syncTableEdit();return;
+    }
+    if(tableEdit.drag){
+      const body=listHost?.querySelector('tbody');
+      if(body){
+        body.classList.add('list-entries');
+        body.querySelectorAll('[data-stock-edit-drag]').forEach(handle=>{handle.closest('tr').dataset.reorderId=handle.dataset.stockEditDrag;});
+        const original=[...body.querySelectorAll('tr[data-reorder-id]')].map(row=>row.dataset.reorderId);
+        const initialOrder=stockTableOrder(getInventoryItems(),actualManufacturer);
+        const groupKey=id=>JSON.stringify(stockGroupPath(getInventoryItem(id),nestedCriteria).map(({group,valueId})=>[group.id,valueId]));
+        disposeTableReorder=initV2ListReorder(body,{selector:'tr[data-reorder-id]:not([hidden])',onReorder:async ids=>{
+          if(tableEdit.busy||tableEdit.active)throw new Error('Перестановка недоступна.');
+          const token=getInventorySupplierAuthToken();
+          tableEdit.busy=true;syncTableEdit();
+          try{
+            await loadInventory();
+            if(token!==getInventorySupplierAuthToken())throw new Error('Сеанс изменился.');
             const current=stockTableOrder(getInventoryItems(),actualManufacturer);
-            tableEdit.originalOrder??=current;
+            if(JSON.stringify(current)!==JSON.stringify(initialOrder))throw new Error('Порядок позиций изменился. Повторите перестановку.');
             const next=desktopGrouping.grouped
-              ?stockTableMergeGroupedOrder(tableEdit.order||current,ids,original,groupKey)
-              :stockTableMergeOrder(tableEdit.order||current,ids);
-            tableEdit.order=JSON.stringify(next)===JSON.stringify(tableEdit.originalOrder)?null:next;
-            if(!tableEdit.order)tableEdit.originalOrder=null;
-            renderList();
-          },onError:error=>{renderList();openNotice({title:'Порядок позиций',message:error?.message||'Не удалось переместить строку.'});}});
-        }
+              ?stockTableMergeGroupedOrder(current,ids,original,groupKey)
+              :stockTableMergeOrder(current,ids);
+            if(JSON.stringify(next)!==JSON.stringify(current))
+              await reorderInventoryItemsBatch([{manufacturer:actualManufacturer,itemIds:next}]);
+            if(token!==getInventorySupplierAuthToken())throw new Error('Сеанс изменился.');
+          }finally{tableEdit.busy=false;if(layer.isConnected)renderList();}
+        },onError:error=>{if(layer.isConnected)renderList();openNotice({title:'Порядок позиций',message:error?.message||'Не удалось переместить строку.'});}});
       }
-      syncTableEdit();return;
     }
     syncTableEdit();
     if(!desktop){
@@ -1678,8 +1682,9 @@ function openManufacturerStock(root, manufacturer, groupContext = null) {
     if(check.hasAttribute('data-stock-item-check')){
       const id=String(check.dataset.stockItemCheck);
       if(check.checked)selectedStockItems.add(id);else selectedStockItems.delete(id);
-    }else if(check.hasAttribute('data-stock-group-check')){
-      for(const row of groupRows(check)){
+    }else if(check.hasAttribute('data-stock-group-check')||check.hasAttribute('data-stock-select-all')){
+      const rows=check.hasAttribute('data-stock-select-all')?[...listHost.querySelectorAll('[data-stock-item-check]')]:groupRows(check);
+      for(const row of rows){
         const id=String(row.dataset.stockItemCheck);
         if(check.checked)selectedStockItems.add(id);else selectedStockItems.delete(id);
         row.checked=check.checked;
@@ -1727,7 +1732,7 @@ function openManufacturerStock(root, manufacturer, groupContext = null) {
   searchRow?.querySelector('[data-inventory-company-filter]')?.addEventListener('click',event=>openStockControls(event.currentTarget,'items',manufacturer,renderList,'filter',rowsProvider));
   searchRow?.querySelector('[data-inventory-company-sort]')?.addEventListener('click',event=>openStockControls(event.currentTarget,'items',manufacturer,renderList,'sort',rowsProvider,desktopGrouping));
   (searchRow?.querySelector('[data-inventory-add-item]')||layer.querySelector('[data-inventory-add-item]'))?.addEventListener('click', event => {
-    if(tableEdit.active)return;
+    if(tableEdit.active||tableEdit.busy)return;
     const first=groupContext?.criteria?.[0];
     const value=first?.values?.find(entry=>entry.name===manufacturer);
     const defaults=first?.legacyField
