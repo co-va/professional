@@ -1442,7 +1442,7 @@
  .v2-app--workspace [data-inventory-company-list] .stock-table-storage-names{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;text-overflow:ellipsis;white-space:normal;overflow-wrap:anywhere;line-height:16px;max-height:32px;min-width:0}
  .v2-app--workspace .inventory-order-seed-q .inventory-order-seed-save:not(:disabled){background:var(--v2-base);border-color:var(--v2-base);color:var(--white)}
  .v2-app--workspace .inventory-order-seed-q .inventory-order-seed-summary{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;margin:0}
- .v2-app--workspace .inventory-order-seed-q :is(.inventory-order-seed-counts,.inventory-order-seed-money){display:flex;align-items:center;gap:8px;min-width:0;font-weight:650;font-size:16px;line-height:20px;font-variant-numeric:tabular-nums;white-space:nowrap}
+ .v2-app--workspace .inventory-order-seed-q :is(.inventory-order-seed-counts,.inventory-order-seed-money){display:flex;align-items:center;gap:12px;min-width:0;font-weight:650;font-size:13px;line-height:20px;font-variant-numeric:tabular-nums;white-space:nowrap}
  .v2-app--workspace .inventory-order-seed-q .inventory-order-seed-money{flex-direction:column;align-items:flex-end;gap:0;text-align:right}
  .v2-app--workspace .inventory-order-seed-q [data-inventory-order-unpriced]{font-size:11px;line-height:14px;font-weight:400;color:var(--text-secondary)}
  .v2-app--workspace .inventory-order-seed-q [data-inventory-order-unpriced][hidden]{display:none}
@@ -1450,6 +1450,9 @@
  .v2-app--workspace .inventory-order-seed-q table{width:100%;min-width:0;table-layout:fixed;border-collapse:separate;border-spacing:0}
  .v2-app--workspace .inventory-order-seed-q th{position:sticky;top:0;z-index:2;font-size:12px}
  .v2-app--workspace .inventory-order-seed-q td{box-sizing:border-box;height:var(--h-list-row);padding:4px 5px;vertical-align:middle;font-size:13px}
+ .v2-app--workspace .inventory-order-seed-q :is(th,td)[data-table-column="select"]{width:36px;text-align:center;padding:0 2px}
+ .v2-app--workspace .inventory-order-seed-q [data-table-column="select"] .ui-compact-check{display:inline-grid;place-items:center;min-width:0;width:24px;padding:0;gap:0}
+ .v2-app--workspace .inventory-order-seed-q [data-table-column="select"] .ui-compact-check__label:empty{display:none}
  .v2-app--workspace .inventory-order-seed-q :is(th,td)[data-table-column="quantity"]{width:60px;text-align:right}
  .v2-app--workspace .inventory-order-seed-q :is(th,td)[data-table-column="price"],.v2-app--workspace .inventory-order-seed-q :is(th,td)[data-table-column="total"]{width:76px;text-align:right}
  .v2-app--workspace .inventory-order-seed-q .inventory-order-seed-name{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;max-height:32px;line-height:16px;white-space:normal;overflow:hidden;overflow-wrap:anywhere}

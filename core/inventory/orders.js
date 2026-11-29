@@ -217,6 +217,9 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
   let currentMode = mode;
   const recommendations = currentMode === 'all' ? [] : inventoryOrderSuggestions(currentMode);
   const { suggestionById, selected } = initialOrderLines(catalog, recommendations, manufacturerFilter, existing, seedItemIds);
+  // Outstanding rows and next supplier selection are independent.
+  const chosen=new Set();
+  const orderIncludes=item=>selected.has(item.itemId)&&(!direct||chosen.has(item.itemId));
   const manuallyChanged = new Set((existing?.lines || []).map(line => line.itemId));
   const rows = sortedItems(catalog.map(item => ({
     ...item,
@@ -275,6 +278,7 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
   const includedRows = direct?'':rows.map((item, index) => selected.has(item.itemId) ? rowMarkup(item, index) : '').join('');
   const excludedRows = direct?'':rows.map((item, index) => !selected.has(item.itemId) ? rowMarkup(item, index) : '').join('');
   const directTable=()=>inventoryTable(rows.map((item,index)=>({item,index})),[
+    {key:'select',label:'',narrow:true,header:()=>compactCheck({data:'data-order-seed-all',aria:'Выбрать все оставшиеся позиции'}),render:({item,index})=>compactCheck({data:'data-order-seed-check="'+index+'"',aria:'Включить в заказ '+item.name})},
     {key:'name',label:'Наименование',render:({item,index})=>'<span class="inventory-order-seed-name" data-inventory-order-row="'+index+'" title="'+escapeHtml(item.name)+'">'+escapeHtml(item.name)+'</span>'},
     {key:'quantity',label:'Кол-во',narrow:true,render:({item,index})=>field({label:'',name:'orderPackages-'+index,type:'number',min:'1',max:'100000',step:'1',inputmode:'numeric',value:String(selected.get(item.itemId)||1),aria:'Количество '+item.name})},
     {key:'price',label:'Цена',narrow:true,render:({item,index})=>field({label:'',name:'orderPrice-'+index,type:'number',min:'0',max:'100000000',step:'0.01',inputmode:'decimal',value:'',placeholder:'—',aria:'Цена '+item.name})},
@@ -290,6 +294,7 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
     '<p data-inventory-order-empty hidden>Позиций нет.</p>'+
     '<div data-inventory-order-seed-table>'+directTable()+'</div>'+
     '<p class="form-error" role="status" data-inventory-order-selection-error></p>'+
+    '<p class="ui-list__secondary" role="status" data-order-seed-result hidden></p>'+
     actionBlock(button('Сформировать',{data:'data-inventory-order-create'}))+
     '</div>':'<div class="form-grid" data-inventory-order-review>' +
     '<p data-inventory-order-selection-count></p>' +
@@ -330,6 +335,8 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
   const submit = layer.querySelector('[data-inventory-order-create]');
   const errorHost = layer.querySelector('[data-inventory-order-selection-error]');
   let saving = false;
+  let unconfirmed=false;
+  const directResult=layer.querySelector('[data-order-seed-result]');
   const supplierControl=layer.querySelector('[name="orderSeedSupplier"]');
   if(direct){
     layer.querySelector('.v2-layer--standard')?.classList.add('inventory-order-seed-q');
@@ -341,19 +348,54 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
     submit.classList.add('inventory-order-seed-save');
   }
 
+  const syncDirect=()=>{
+    const all={count:0,quantity:0,money:0,priced:0,invalid:0};
+    const checked={count:0,quantity:0,money:0,priced:0,invalid:0};
+    const accumulate=(totals,quantity,price,validQuantity,validPrice)=>{
+      totals.count++;
+      if(validQuantity)totals.quantity+=quantity;else totals.invalid++;
+      if(validQuantity&&validPrice){totals.money+=Math.round(price*100)*quantity;totals.priced++;}
+    };
+    for(const [index,item] of rows.entries()){
+      if(!selected.has(item.itemId))continue;
+      const row=layer.querySelector('[data-inventory-order-row="'+index+'"]')?.closest('tr');
+      const quantity=Number(row?.querySelector('[name="orderPackages-'+index+'"]')?.value);
+      const price=orderPriceInput(row?.querySelector('[name="orderPrice-'+index+'"]')?.value);
+      const q=Number.isSafeInteger(quantity)&&quantity>=1&&quantity<=100000;
+      const p=price!=null&&Number.isFinite(price);
+      accumulate(all,quantity,price,q,p);
+      if(chosen.has(item.itemId))accumulate(checked,quantity,price,q,p);
+      const lineTotal=row?.querySelector('[data-inventory-order-line-total]');
+      if(lineTotal)lineTotal.textContent=q&&p?amount(Math.round(price*100)*quantity/100):'—';
+    }
+    const units=t=>t.invalid?'—':amount(t.quantity);
+    // Unknown prices never masquerade as zero. A known partial sum is a
+    // lower bound, so retain the numerical fraction without extra headings.
+    const money=t=>!t.count?'0':!t.priced?'—':(t.priced<t.count?'≥':'')+amount(t.money/100);
+    includedCount.textContent=amount(all.count)+' / '+amount(checked.count);
+    quantityTotalHost.textContent=units(all)+' / '+units(checked);
+    totalHost.textContent=money(all)+' / '+money(checked);
+    includedCount.setAttribute('aria-label','Позиции, всего / выбрано: '+includedCount.textContent);
+    quantityTotalHost.setAttribute('aria-label','Количество, всего / выбрано: '+quantityTotalHost.textContent);
+    totalHost.setAttribute('aria-label','Сумма, всего / выбрано: '+totalHost.textContent+' ₽. Знак ≥ означает известную часть суммы.');
+    unpricedHost.hidden=true;
+    empty.hidden=all.count!==0;
+    submit.disabled=saving||unconfirmed||!supplier||!checked.count||checked.count>500||checked.invalid>0;
+    for(const control of layer.querySelectorAll('[data-inventory-order-review] input,[data-inventory-order-review] .ui-select__control'))control.disabled=saving||unconfirmed;
+    const selectAll=layer.querySelector('[data-order-seed-all]');
+    if(selectAll){selectAll.checked=all.count>0&&checked.count===all.count;selectAll.indeterminate=checked.count>0&&checked.count<all.count;selectAll.disabled=saving||unconfirmed||!all.count;}
+    for(const check of layer.querySelectorAll('[data-order-seed-check]'))check.checked=chosen.has(rows[Number(check.dataset.orderSeedCheck)]?.itemId);
+  };
   // Moving existing nodes preserves any edited quantities and iOS focus.
-  // No local row renderer, UI toolkit copy, or extra selection dialog.
   const sync = () => {
+    if(direct){syncDirect();return;}
     const total = selected.size;
-    includedCount.textContent = direct?amount(total)+' поз.':'В заказе: ' + total;
+    includedCount.textContent = 'В заказе: ' + total;
     let priced = 0;
     let amountTotal = 0;
-    let quantityTotal=0;
-    let invalidQuantities=0;
-    for (const item of rows) {
+     for (const item of rows) {
       const index = indexByItem.get(item.itemId);
-      const marker=layer.querySelector('[data-inventory-order-row="' + index + '"]');
-      const priceHost = direct?marker?.closest('tr'):marker;
+      const priceHost=layer.querySelector('[data-inventory-order-row="' + index + '"]');
       const difference = priceHost?.querySelector('[data-inventory-order-price-difference]');
       const value = orderPriceInput(priceHost?.querySelector('[name="orderPrice-' + index + '"]')?.value);
       const quote = quoteFor(item);
@@ -372,33 +414,18 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
       if (!selected.has(item.itemId)) continue;
       const inputQty = priceHost?.querySelector('[name="orderPackages-' + index + '"]');
       const quantity = Number(inputQty?.value);
-      const lineTotal=priceHost?.querySelector('[data-inventory-order-line-total]');
-      const quantityValid=Number.isSafeInteger(quantity)&&quantity>=1&&quantity<=100000;
-      if(quantityValid)quantityTotal+=quantity;else invalidQuantities++;
-      const valid= value!=null&&Number.isFinite(value)&&quantityValid;
-      if(lineTotal)lineTotal.textContent=valid?amount(value*quantity):'—';
+      const valid= value!=null&&Number.isFinite(value)&&Number.isSafeInteger(quantity)&&quantity>=1&&quantity<=100000;
       if (!valid) continue;
       priced += 1;
       amountTotal += value * quantity;
     }
     const missing = total - priced;
-    if(direct){
-      quantityTotalHost.textContent=invalidQuantities?'— ед.':amount(quantityTotal)+' ед.';
-      totalHost.textContent=priced||!total?rubles(amountTotal):'— ₽';
-      unpricedHost.hidden=!missing;
-      unpricedHost.textContent=missing?(invalidQuantities?'Проверьте количество':'Без цены: '+missing+' поз.'):'';
-      totalHost.setAttribute('aria-label',(missing?'Известная сумма: ':'Итого: ')+totalHost.textContent);
-    }else{
-      totalHost.textContent = missing
-        ? 'Известная сумма: ' + rubles(amountTotal) + ' · без цены: ' + missing + ' поз.'
-        : 'Итого: ' + rubles(amountTotal);
-    }
+    totalHost.textContent = missing
+      ? 'Известная сумма: ' + rubles(amountTotal) + ' · без цены: ' + missing + ' поз.'
+      : 'Итого: ' + rubles(amountTotal);
     if(excludedCount)excludedCount.textContent = 'Исключено: ' + (rows.length - total);
     empty.hidden = total !== 0;
     submit.disabled = saving || total === 0 || total>500;
-    if(direct){
-      for(const input of layer.querySelectorAll('[data-inventory-order-review] input,[data-inventory-order-review] .ui-select__control'))input.disabled=saving;
-    }
   };
   const updateSearch = () => {
     const term = String(search?.value || '').trim().toLocaleLowerCase('ru-RU');
@@ -414,6 +441,15 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
     }
   };
   layer.querySelector('[data-inventory-order-review]')?.addEventListener('change', event => {
+    if(direct&&event.target.matches('[data-order-seed-check],[data-order-seed-all]')){
+      if(saving||unconfirmed)return;
+      const check=event.target;
+      const ids=check.matches('[data-order-seed-all]')?[...selected.keys()]:[rows[Number(check.dataset.orderSeedCheck)]?.itemId];
+      for(const id of ids){if(!selected.has(id))continue;if(check.checked)chosen.add(id);else chosen.delete(id);}
+      if(chosen.size>500)errorHost.textContent='В одном заказе не более 500 позиций.';
+      else errorHost.textContent='';
+      sync();return;
+    }
     const check = event.target.closest?.('[data-inventory-order-include]');
     if (!check || saving) return;
     const index = Number(check.dataset.inventoryOrderInclude);
@@ -511,7 +547,7 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
   });
   search?.addEventListener('input', updateSearch);
   supplierControl?.addEventListener('change',()=>{
-    if(saving)return;
+    if(saving||unconfirmed)return;
     const next=String(supplierControl.value||'').trim();
     if(next===supplier)return;
     supplier=next;
@@ -523,11 +559,11 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
     sync();
   });
   submit?.addEventListener('click', async () => {
-    if (saving || !selected.size || selected.size>500) return;
+    if (saving || unconfirmed || (direct?(!chosen.size||chosen.size>500||!supplier):(!selected.size||selected.size>500))) return;
     const lines = [];
     errorHost.textContent = '';
     for (const item of rows) {
-      if (!selected.has(item.itemId)) continue;
+      if (!orderIncludes(item)) continue;
       const index = indexByItem.get(item.itemId);
       const input = layer.querySelector('[name="orderPackages-' + index + '"]');
       const quantity = Number(String(input?.value || '').replace(',', '.'));
@@ -561,17 +597,31 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
       else await createInventoryPurchaseOrder(payload);
       const created = existing ? null
         : getInventoryOrders().find(order => !previousIds.has(order.orderId));
-      layer.v2Close?.();
-      onSaved(created?.orderId || '');
+      if(direct){
+        const matches=getInventoryOrders().filter(order=>!previousIds.has(order.orderId)&&order.status==='formed'&&String(order.supplier||'')===supplier&&order.lines?.length===lines.length&&lines.every(line=>order.lines.some(saved=>String(saved.itemId)===String(line.itemId)&&Number(saved.packages)===line.packages&&Math.abs(Number(saved.packPrice)-line.packPrice)<0.011&&(!line.offerId||String(saved.offerId)===String(line.offerId)))));
+        if(matches.length!==1)throw new Error('Создание заказа не подтверждено полностью.');
+        for(const line of lines){
+          selected.delete(line.itemId);chosen.delete(line.itemId);
+          layer.querySelector('[data-inventory-order-row="'+indexByItem.get(line.itemId)+'"]')?.closest('tr')?.remove();
+        }
+        directResult.hidden=false;
+        directResult.textContent='Заказ № '+orderNumber(matches[0].orderId)+' сформирован · '+lines.length+' поз.';
+        onSaved(matches[0].orderId);
+        if(!selected.size)layer.v2Close?.();
+      }else{
+        layer.v2Close?.();
+        onSaved(created?.orderId || '');
+      }
     } catch (error) {
-      errorHost.textContent = error instanceof Error ? error.message : 'Не удалось сохранить заказ.';
+      if(direct)unconfirmed=true;
+      errorHost.textContent = (error instanceof Error ? error.message : 'Не удалось сохранить заказ.')+(direct?' Проверьте раздел «Заказы» перед повторным оформлением.':'');
     } finally {
       saving = false;
       if (layer.isConnected) sync();
     }
   });
   sync();
-  if(direct&&selected.size>500)errorHost.textContent='В одном заказе не более 500 позиций.';
+  if(direct&&selected.size>500)errorHost.textContent='Выбирайте не более 500 позиций на один заказ.';
   return layer;
 }
 
@@ -626,8 +676,7 @@ export async function openInventoryOrderFromSelection(root, selectedItemIds = []
   const ids = [...new Set(selectedItemIds.map(String))].filter(id => Boolean(getInventoryItem(id)));
   if (!ids.length) return openNotice({ title: 'Заказ', message: 'Выберите позиции для заказа.' });
   if(!inventoryDesktop(root))return openInventoryOrderSelection(root,null,onSaved,ids);
-  if(ids.length>500)return openNotice({title:'Заказ',message:'В одном заказе не более 500 позиций.'});
-  // Known counterparties are the same catalog as Orders; current offer names
+   // Known counterparties are the same catalog as Orders; current offer names
   // are a fallback if the counterparty read is temporarily unavailable.
   const fallback=getInventoryItems().flatMap(item=>[item.supplier,...(item.supplierOffers||[]).map(offer=>offer.supplier)]);
   let companies=[];
