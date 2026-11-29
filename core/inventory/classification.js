@@ -8,7 +8,6 @@ import { escapeHtml } from '../../ui/utils/escape-html.js';
 import { openInventoryClassificationRecovery } from './classification-recovery.js';
 import { moveDesktopQTool } from '../../ui/v2/z-layout.js';
 import { groupValuesMarkup,groupValueDraft,groupEditorActions,confirmGroupRemoval,renderGroupValues,renderGroupDirectory } from '../../ui/groups/group-values.js';
-import { DATA_EXCHANGE_ICON } from '../../ui/buttons/index.js';
 
 // Only these three legacy keys retain the existing InventoryItem columns.
 // User-facing names and all additional groups are read from Core.
@@ -85,17 +84,16 @@ export function classificationOptions(value = '') {
 function openDesktopInventoryGroups(onSaved){
   const q=mountModal(document.body,modal(
     '<output data-service-group-count aria-label="Количество групп" aria-live="polite"></output><div data-desktop-group-content></div><p class="form-error" role="alert" data-inventory-group-error></p>'+
-    button(DATA_EXCHANGE_ICON,{variant:'secondary',className:'v2-desktop-tool-icon',data:'data-inventory-recovery title="Восстановить из таблицы"',aria:'Восстановить из таблицы'})+
     compactButton({kind:'add',className:'v2-desktop-tool-primary',data:'data-inventory-group-add title="Добавить группу"',aria:'Добавить группу'}),
     {title:'Группы',variant:'q',surface:'app',className:'desktop-service-groups-q'}));
   if(!q)return null;
-  const host=q.querySelector('[data-desktop-group-content]'),count=q.querySelector('[data-service-group-count]'),add=q.querySelector('[data-inventory-group-add]'),recovery=q.querySelector('[data-inventory-recovery]'),error=q.querySelector('[data-inventory-group-error]');
-  moveDesktopQTool(recovery);moveDesktopQTool(add);
+  const host=q.querySelector('[data-desktop-group-content]'),count=q.querySelector('[data-service-group-count]'),add=q.querySelector('[data-inventory-group-add]'),error=q.querySelector('[data-inventory-group-error]');
+  moveDesktopQTool(add);
   let current=getInventoryCriteria()||[],busy=false,dispose=()=>{};
   const collapsed=new Set();
   const fresh=id=>current.find(group=>group.id===id);
   const fail=cause=>{error.textContent=cause?.message||'Не удалось сохранить.';openNotice({title:'Группы',message:error.textContent});};
-  const sync=()=>{add.disabled=busy;recovery.disabled=busy;host.querySelectorAll('[data-desktop-group-row-delete]').forEach(control=>control.disabled=busy);};
+  const sync=()=>{add.disabled=busy;host.querySelectorAll('[data-desktop-group-row-delete]').forEach(control=>control.disabled=busy);};
   const update=rows=>{current=rows;render();onSaved();};
   const confirmRemoveGroup=(id,after=()=>{})=>{
     const group=fresh(id);if(busy||!group||isFixedManufacturerCriterion(group))return;
@@ -205,7 +203,6 @@ function openDesktopInventoryGroups(onSaved){
     sync();
   }
   add.addEventListener('click',()=>openEditor());
-  recovery.addEventListener('click',()=>{if(!busy)openInventoryClassificationRecovery(()=>update(getInventoryCriteria()||[]));});
   const close=q.v2Close?.bind(q);if(close)q.v2Close=()=>{if(!busy){dispose();close();}};
   if(current.length)render();else host.innerHTML=emptyState('Загружаем группы…');
   busy=true;sync();
