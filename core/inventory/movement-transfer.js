@@ -80,12 +80,12 @@ function compactTransferRow(item, index, from, checked=false, value='') {
 }
 
 export function openInventoryTransfer(onSaved = () => {}, {
-  selectedItemIds = [], fromLocationId = '', existingLayer = null,
+  selectedItemIds = [], fromLocationId = '', existingLayer = null, fromMovementJournal=false,
 } = {}) {
   const desktop=inventoryDesktop(document.querySelector('[data-v2-app]'));
   const stock = getInventoryItems();
   const selected = [...new Set(selectedItemIds)].map(id => getInventoryItem(id)).filter(Boolean);
-  const batch = selected.length > 0;
+  const batch = selected.length > 0 || fromMovementJournal;
   const workbench=batch;
   const chosen=new Set(),drafts=new Map();
   let filters={availability:'',unit:'',category:'',productType:''},sort='original',query='';
@@ -106,7 +106,7 @@ export function openInventoryTransfer(onSaved = () => {}, {
   const places = options();
   const validLocation = id => places.some(place => place.value === id);
   const fromDefault = validLocation(fromLocationId) ? fromLocationId
-    : batch ? inferredSource(selected, places) : '';
+    : batch&&!fromMovementJournal ? inferredSource(selected, places) : '';
   const toDefault = '';
   let transferId = globalThis.crypto?.randomUUID?.() || '';
   let pending = false;
@@ -120,7 +120,7 @@ export function openInventoryTransfer(onSaved = () => {}, {
       (batch
         ? '<output class="inventory-transfer-count" aria-label="Всего позиций: '+selected.length+'; выбрано: 0" aria-live="polite">'+selected.length+' / 0</output>' +
           '<div data-inventory-transfer-rows></div>' +
-          '<p class="ui-list__secondary">Без количества — только карточка в другом складе. С количеством — перемещение остатка.</p>'
+          (fromMovementJournal?'':'<p class="ui-list__secondary">Без количества — только карточка в другом складе. С количеством — перемещение остатка.</p>')
         : select({ label: 'Товар', name: 'itemId', value: '',
             options: [{ value: '', label: 'Выбрать товар' },
               ...stock.map(item => ({
@@ -139,7 +139,7 @@ export function openInventoryTransfer(onSaved = () => {}, {
       '<div data-inventory-transfer-actions hidden>' +
         actionBlock(button('Применить', { type: 'submit' })) +
       '</div>' +
-    '</form>'+ (batch?actionBlock(button('Удалить',{variant:'danger',data:'data-transfer-unassign data-ui-keyboard-action="auxiliary"',disabled:true}),{className:'inventory-transfer-delete-footer'}):'');
+    '</form>'+ (batch&&!fromMovementJournal?actionBlock(button('Удалить',{variant:'danger',data:'data-transfer-unassign data-ui-keyboard-action="auxiliary"',disabled:true}),{className:'inventory-transfer-delete-footer'}):'');
   const host = existingLayer?.isConnected ? existingLayer : mountModal(document.body, modal(
     markup, { title: 'Перемещение', variant: 'q', surface: 'app' },
   ));
@@ -268,7 +268,8 @@ export function openInventoryTransfer(onSaved = () => {}, {
       if(workbench&&chosen.size>500)problem='За один раз можно выбрать не более 500 позиций.';
       for (const { item, input } of readBatch()) {
         if(problem)break;
-        if (!input || input === '0') continue; // This row only assigns the card.
+        if(fromMovementJournal&&!(Number(input.replace(',','.'))>0)){problem='Укажите количество для «'+item.name+'».';break;}
+        if (!input || input === '0') continue; // Stock selection can assign the card.
         const quantity = Number(input.replace(',', '.'));
         const stockUnit = String(item.unit || '');
         if (!stockUnit || !Number.isFinite(quantity) || quantity < 0 ||
@@ -430,7 +431,7 @@ export function openInventoryTransfer(onSaved = () => {}, {
       return;
     }
     const candidate = { transferId, fromLocationId: from || 'primary',
-      toLocationId: to, lines, ...(batch ? { assignmentItemIds } : {}) };
+      toLocationId: to, lines, ...(batch&&!fromMovementJournal ? { assignmentItemIds } : {}) };
     if (submittedPayload && JSON.stringify(submittedPayload) !== JSON.stringify(candidate)) {
       error.textContent = 'Предыдущая попытка не подтверждена. Откройте перенос заново.';
       return;

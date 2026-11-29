@@ -27,6 +27,7 @@ import {
 } from '../../ui/ui.js';
 import { escapeHtml } from '../../ui/utils/escape-html.js';
 import { compactCheck } from '../../ui/selection/check-list.js';
+import { moveDesktopQTool } from '../../ui/v2/z-layout.js';
 import { canUseCapability } from '../access.js';
 import '../../ui/page/page.js';
 import {
@@ -219,6 +220,72 @@ function movementSubtitle(movement = {}) {
   return [movement.procedureKey, movement.note].filter(Boolean).join(' · ');
 }
 
+// Desktop document context; internal procedure IDs are not notes.
+function movementLocationLabel(id) {
+  const place=getInventoryStorageLocations().find(row=>String(row.locationId)===String(id));
+  return storageName(place)||(id==='primary'?'Не распределено':'');
+}
+function movementDesktopStatus(movement) {
+  if(movement.kind==='TRANSFER'){
+    const names=direction=>[...new Set((movement.lines||[]).filter(line=>line.direction===direction)
+      .map(line=>movementLocationLabel(line.storageLocationId||'primary')).filter(Boolean))].join(', ');
+    const from=names('OUT'),to=names('IN');
+    return from&&to?from+' → '+to:from||to;
+  }
+  if(movement.kind==='CONSUMPTION'&&(movement.sourceType==='record'||movement.recordId||String(movement.note||'').trim()==='Расход по записи'))return 'По записи';
+  if(movement.sourceType==='inventory-purchase-order')return 'По заказу';
+  return '';
+}
+function movementDesktopNote(movement) {
+  const note=String(movement.note||'').trim();
+  if((movement.kind==='CONSUMPTION'&&/^Расход по записи$/i.test(note))||
+    (movement.kind==='ADJUSTMENT'&&/^Инвентаризация фактических остатков$/i.test(note))||
+    (movement.kind==='TRANSFER'&&/^(Перемещение(?: из карточки товаров?)?|Из карточки товаров?)$/i.test(note)))return '';
+  return note;
+}
+const movementDesktopSortOptions=[
+  {value:'position',label:'По порядку'},
+  {value:'name-asc',label:'Наименование: А–Я'},
+  {value:'name-desc',label:'Наименование: Я–А'},
+  {value:'balance-asc',label:'Остаток: по возрастанию'},
+  {value:'balance-desc',label:'Остаток: по убыванию'},
+];
+function movementDesktopItemSort(a,b,mode) {
+  if(mode==='name-asc'||mode==='name-desc')return String(a.name||'').localeCompare(String(b.name||''),'ru',{numeric:true})*(mode==='name-asc'?1:-1);
+  if(mode==='balance-asc'||mode==='balance-desc')return (Number(a.balance||0)-Number(b.balance||0))*(mode==='balance-asc'?1:-1);
+  return inventoryPositionComparator(a,b);
+}
+function movementDesktopQuery(layer,action,search,filters,values,render,getSort,setSort) {
+  if(!moveDesktopQTool(action))return;
+  action.classList.add('inventory-movement-primary');
+  const header=layer.querySelector('[data-v2-q-header-content]');
+  const tools=header.ownerDocument.createElement('div');
+  tools.className='people-desktop-tools inventory-movement-query';
+  tools.setAttribute('data-desktop-q-secondary-tools','');
+  tools.setAttribute('data-v2-layer-gesture-ignore','');
+  const fieldNode=search?.closest('.field')||search;
+  if(fieldNode){const wrapper=fieldNode.closest('.ui-search-field');tools.append(fieldNode);if(wrapper&&!wrapper.children.length)wrapper.remove();}
+  tools.insertAdjacentHTML('beforeend',compactButton({kind:'filter',data:'data-movement-desktop-filter title="Фильтр" aria-pressed="false"',aria:'Фильтр'})+
+    compactButton({kind:'sort',data:'data-movement-desktop-sort title="Сортировка" aria-pressed="false"',aria:'Сортировка'}));
+  header.append(tools);
+  tools.querySelector('[data-movement-desktop-filter]').addEventListener('click',event=>inventoryDesktopFilter(event.currentTarget,values,state=>'<div class="form-grid">'+filters.map(({key,label,options})=>select({name:key,label,value:state[key],options})).join('')+'</div>',next=>{Object.assign(values,next);render();}));
+  tools.querySelector('[data-movement-desktop-sort]').addEventListener('click',event=>inventoryDesktopSort(event.currentTarget,movementDesktopSortOptions,getSort(),value=>{setSort(value);render();}));
+}
+function movementDesktopSelectionTable(items,selected,attribute,allAttribute) {
+  return inventoryTable(items,[
+    {key:'select',label:'',narrow:true,header:()=>compactCheck({data:allAttribute,aria:'Выбрать все показанные позиции'}),render:item=>compactCheck({data:attribute+'="'+escapeHtml(item.itemId)+'"',checked:selected.has(item.itemId),aria:'Выбрать '+item.name})},
+    {key:'sku',label:'Артикул / штрихкод',render:item=>'<div class="stock-supplier-cell-stack">'+[item.sku,item.barcode].filter(Boolean).map(value=>'<span>'+escapeHtml(value)+'</span>').join('')+'</div>'},
+    {key:'name',label:'Наименование',render:item=>escapeHtml(item.name||'')},
+    {key:'manufacturer',label:'Производитель',render:item=>escapeHtml(manufacturerName(item))},
+    {key:'balance',label:'Остаток',narrow:true,render:item=>escapeHtml(numberText(item.balance)+' '+(item.unit||''))}
+  ],'Позиции');
+}
+function movementDesktopQAction(layer,action,form) {
+  if(!action)return;
+  if(form){form.id='inventory-movement-form-'+(globalThis.crypto?.randomUUID?.()||String(Date.now()));action.setAttribute('form',form.id);}
+  if(moveDesktopQTool(action))action.classList.add('inventory-movement-primary');
+}
+
 function movementMoment(value) {
   const parts = shortDateTimeParts(value || '');
   return [parts.date, parts.time].filter(Boolean).join(' · ');
@@ -341,6 +408,7 @@ function movementNoteLabel(kind) {
 function openMovementEditor(root, movementId = '', kind = 'CONSUMPTION', { record = null, onSaved = null } = {}) {
   const movement = movementId ? getInventoryMovement(movementId) : null;
   const correcting = Boolean(movement);
+  const desktop=inventoryDesktop(root);
   // Canonical movement retries must never create a second stock fact.
   const movementRequestId = correcting ? '' : (globalThis.crypto?.randomUUID?.() || '');
   if (correcting && movement.kind === 'ADJUSTMENT'
@@ -360,18 +428,19 @@ function openMovementEditor(root, movementId = '', kind = 'CONSUMPTION', { recor
 
   // Q1: the operation selector lives in the Q header, not in the scrollable body.
   const availableFilters = inventoryAuditFilters(getInventoryItems());
+  let desktopSort='position', visibleItems=[];
   const filterValues = Object.fromEntries(availableFilters.map(({ key }) => [key, '']));
-  const selectionMarkup = `${workspaceHeaderContext({
+  const selectionMarkup = `${desktop?'':workspaceHeaderContext({
     title: 'Движение',
     v: { data: 'data-inventory-movement-v', aria: 'Фильтр материалов' },
   })}<div class="form-grid" data-inventory-movement-selection>
     ${recordLabel ? `<p>${escapeHtml(recordLabel)}</p>` : ''}
     ${stockSearchField('', 'data-inventory-movement-search')}
-    <p data-inventory-movement-count></p>
+    <p data-inventory-movement-count aria-live="polite"></p>
     <div data-inventory-movement-choices></div>
     ${actionBlock(button('Продолжить', { data: 'data-inventory-movement-next', disabled: !selected.size }))}
   </div>`;
-  const selectionLayer = mountModal(root, modal(selectionMarkup, { variant: 'q' }));
+  const selectionLayer = mountModal(root, modal(selectionMarkup, { variant: 'q', ...(desktop?{title:'Движение',className:'inventory-movement-desktop-q'}:{}) }));
   if (!selectionLayer) return;
   const header = selectionLayer.querySelector('[data-v2-q-header-content]');
   if (header) {
@@ -389,27 +458,38 @@ function openMovementEditor(root, movementId = '', kind = 'CONSUMPTION', { recor
           ? [{ value: 'ADJUSTMENT', label: 'Инвентаризация' }] : []),
       ],
     }) : `<h2 class="v2-q-title">${escapeHtml(movementTitle({ kind: actualKind }))}</h2>`;
-    header.innerHTML = operationControl;
+    if(desktop){if(!correcting&&!kind)selectionLayer.querySelector('[data-inventory-movement-selection]').insertAdjacentHTML('afterbegin',operationControl);}
+    else header.innerHTML = operationControl;
   }
   const choiceHost = selectionLayer.querySelector('[data-inventory-movement-choices]');
   const search = selectionLayer.querySelector('[data-inventory-movement-search]');
   const countHost = selectionLayer.querySelector('[data-inventory-movement-count]');
   const nextButton = selectionLayer.querySelector('[data-inventory-movement-next]');
 
+  const eligibleItems=()=>getInventoryItems().filter(item=>actualKind!=='CONSUMPTION'||item.canConsume!==false).filter(item=>actualKind!=='SALE'||item.canSell===true);
+  const syncDesktopSelection=()=>{
+    countHost.textContent=eligibleItems().length+' / '+selected.size;
+    nextButton.disabled=!actualKind||!selected.size;
+    const all=choiceHost.querySelector('[data-movement-select-all]');
+    if(all){const count=visibleItems.filter(item=>selected.has(item.itemId)).length;all.checked=visibleItems.length>0&&count===visibleItems.length;all.indeterminate=count>0&&count<visibleItems.length;all.disabled=!visibleItems.length;}
+  };
   const renderChoices = () => {
     if (!actualKind) {
-      choiceHost.innerHTML = '';
-      countHost.textContent = 'Выберите операцию';
+      visibleItems=[];
+      choiceHost.innerHTML = desktop?movementDesktopSelectionTable([],selected,'data-inventory-movement-item','data-movement-select-all'):'';
+      if(desktop){const all=choiceHost.querySelector('[data-movement-select-all]');if(all)all.disabled=true;}
+      countHost.textContent = desktop?'0 / 0':'Выберите операцию';
       nextButton.disabled = true;
       return;
     }
     const query = normalizedSearch(search?.value);
-    const items = getInventoryItems()
+    const items = eligibleItems()
       .filter(item => availableFilters.every(({ key }) => !filterValues[key] || String(item[key] ?? '').trim() === filterValues[key]))
       .filter(item => actualKind !== 'CONSUMPTION' || item.canConsume !== false)
       .filter(item => actualKind !== 'SALE' || item.canSell === true)
       .filter(item => !query || `${manufacturerName(item)} ${itemSearchText(item)}`.toLocaleLowerCase('ru-RU').includes(query))
-      .sort(inventoryPositionComparator);
+      .sort((a,b)=>desktop?movementDesktopItemSort(a,b,desktopSort):inventoryPositionComparator(a,b));
+    if(desktop){visibleItems=items;choiceHost.innerHTML=movementDesktopSelectionTable(items,selected,'data-inventory-movement-item','data-movement-select-all');syncDesktopSelection();return;}
     choiceHost.innerHTML = items.length
       ? items.map(item => compactCheck({
           label: `${manufacturerName(item)} · ${item.name} (${numberText(item.balance)} ${item.unit})`,
@@ -424,12 +504,12 @@ function openMovementEditor(root, movementId = '', kind = 'CONSUMPTION', { recor
     if (event.target.matches?.('[name="movementKind"]')) {
       if (event.target.value === 'TRANSFER') {
         selectionLayer.v2Close?.();
-        openInventoryTransfer(() => renderMovements(root));
+        openInventoryTransfer(() => renderMovements(root),desktop?{selectedItemIds:getInventoryItems().map(item=>item.itemId),fromMovementJournal:true}:{});
         return;
       }
       if (event.target.value === 'ADJUSTMENT' && canUseCapability('inventory.stocktake.access')) {
         selectionLayer.v2Close?.();
-        openInventoryAuditSelection(root, { onSaved: () => renderMovements(root) });
+        openInventoryAuditSelection(root, { onSaved: () => renderMovements(root), movementDesktop:desktop });
         return;
       }
       actualKind = ['RECEIPT', 'CONSUMPTION', 'WRITE_OFF', 'RETURN'].includes(event.target.value)
@@ -442,12 +522,13 @@ function openMovementEditor(root, movementId = '', kind = 'CONSUMPTION', { recor
       renderChoices();
       return;
     }
+    if(desktop&&event.target.matches?.('[data-movement-select-all]')){visibleItems.forEach(item=>event.target.checked?selected.add(item.itemId):selected.delete(item.itemId));renderChoices();return;}
     const input = event.target.closest?.('[data-inventory-movement-item]');
     if (!input) return;
     if (input.checked) selected.add(input.dataset.inventoryMovementItem);
     else selected.delete(input.dataset.inventoryMovementItem);
-    countHost.textContent = `Выбрано ${selected.size}`;
-    nextButton.disabled = selected.size === 0;
+    if(desktop)syncDesktopSelection();else {countHost.textContent = `Выбрано ${selected.size}`;
+    nextButton.disabled = selected.size === 0;}
   });
   search?.addEventListener('input', renderChoices);
   selectionLayer.querySelector('[data-inventory-movement-v]')?.addEventListener('click', () => {
@@ -461,6 +542,8 @@ function openMovementEditor(root, movementId = '', kind = 'CONSUMPTION', { recor
     });
   });
 
+  if(desktop)movementDesktopQuery(selectionLayer,nextButton,search,availableFilters,filterValues,renderChoices,()=>desktopSort,value=>{desktopSort=value;});
+
   // Second enter amounts for the selected items only. Q2 can close back to Q1.
   nextButton.addEventListener('click', () => {
     if (!actualKind || !selected.size) return;
@@ -473,7 +556,7 @@ function openMovementEditor(root, movementId = '', kind = 'CONSUMPTION', { recor
       return;
     }
     // Match inventoryAuditInput: one item heading with balance, then compact inputs.
-    const rowMarkup = rows.map(({ item, previous }) => {
+    const editorRows = rows.map(({ item, previous }) => {
       const outgoing = previous?.direction ? previous.direction === 'OUT'
         : ['CONSUMPTION', 'SALE', 'WRITE_OFF'].includes(actualKind);
       const containers = previous?.containerDelta == null ? '' : Math.abs(Number(previous.containerDelta));
@@ -506,6 +589,7 @@ function openMovementEditor(root, movementId = '', kind = 'CONSUMPTION', { recor
         value: containers, type: 'number', min: '0', step: '1', inputmode: 'numeric',
       }) : '';
       const balance = `${numberText(item.balance)} ${item.unit}`;
+      if(desktop)return {item,previous,inputUnit,balance,quantityInput,containerInput};
       return `<section data-inventory-movement-row data-item-id="${escapeHtml(item.itemId)}"
           data-row-direction="${escapeHtml(previous?.direction || '')}"
           data-quantity-unit="${escapeHtml(inputUnit)}">
@@ -514,7 +598,13 @@ function openMovementEditor(root, movementId = '', kind = 'CONSUMPTION', { recor
           ? twoColumnLayout(quantityInput, containerInput, { ariaLabel: `Количество и тара: ${item.name}` })
           : quantityInput}
       </section>`;
-    }).join('');
+    });
+    const rowMarkup=desktop?inventoryTable(editorRows,[
+      {key:'name',label:'Наименование',render:row=>escapeHtml(row.item.name)},
+      {key:'balance',label:'Остаток',narrow:true,render:row=>escapeHtml(row.balance)},
+      {key:'quantity',label:'Количество',render:row=>'<div class="inventory-editor-number">'+row.quantityInput+'<span class="inventory-editor-number__suffix">'+escapeHtml(row.inputUnit)+'</span></div>'},
+      ...(editorRows.some(row=>row.containerInput)?[{key:'containers',label:'Тюбики, шт.',render:row=>row.containerInput}]:[])
+    ],'Позиции движения'):editorRows.join('');
     // This selector belongs to Movements, not the Stock card or Orders.
     // A record's workplace may preselect a location only on an exact match.
     const places = inventoryLocations();
@@ -540,15 +630,21 @@ function openMovementEditor(root, movementId = '', kind = 'CONSUMPTION', { recor
         name: 'occurredDate', type: 'date', value: inventoryToday(),
       }) : ''}
       ${field({ label: movementNoteLabel(actualKind), name: 'note', value: movement?.note || '' })}
+      ${desktop?'<p class="inventory-movement-count">'+rows.length+'</p>':''}
       ${rowMarkup}
       <div class="form-error" data-inventory-movement-error role="alert"></div>
       ${actionBlock(button(correcting ? 'Исправить' : 'Сохранить', { type: 'submit', data: 'data-inventory-movement-save' }))}
     </form>`;
-    const editorLayer = mountModal(selectionLayer, modal(editorMarkup, { title: movementTitle({ kind: actualKind }), variant: 'q' }));
+    const editorLayer = mountModal(selectionLayer, modal(editorMarkup, { title: movementTitle({ kind: actualKind }), variant: 'q', ...(desktop?{className:'inventory-movement-desktop-q'}:{}) }));
     if (!editorLayer) return;
     const form = editorLayer.querySelector('[data-inventory-movement-form]');
     const errorHost = editorLayer.querySelector('[data-inventory-movement-error]');
     const saveButton = editorLayer.querySelector('[data-inventory-movement-save]');
+    if(desktop){
+      const tableRows=form.querySelectorAll('tbody tr');
+      editorRows.forEach((row,index)=>{const tr=tableRows[index];if(tr){tr.setAttribute('data-inventory-movement-row','');tr.dataset.itemId=row.item.itemId;tr.dataset.rowDirection=row.previous?.direction||'';tr.dataset.quantityUnit=row.inputUnit;}});
+      movementDesktopQAction(editorLayer,saveButton,form);
+    }
     form.addEventListener('submit', async event => {
       event.preventDefault();
       if (saveButton.disabled) return;
@@ -2229,7 +2325,30 @@ function movementJournalMarkup() {
 function openMovementDetails(root, movementId) {
   const movement = getInventoryMovement(movementId);
   if (!movement) return;
-  // The journal is the V2 list. An opened movement is a detail card, never a second list.
+  if(inventoryDesktop(root)){
+    const physicalAudit=movement.kind==='ADJUSTMENT'&&movement.lines?.some(line=>line.actualContainerCount!=null);
+    const canCorrect=!physicalAudit&&!['TRANSFER','SUPPLIER_RETURN'].includes(movement.kind)&&movement.sourceType!=='inventory-purchase-order';
+    const status=movementDesktopStatus(movement),note=movementDesktopNote(movement);
+    const lines=movement.lines||[];
+    const markup='<div class="form-grid">'+
+      '<div>'+escapeHtml(movementMoment(movement.occurredAt))+'</div>'+
+      (status?'<div>'+escapeHtml(status)+'</div>':'')+
+      (movement.personUei?'<div>Код клиента: '+escapeHtml(movement.personUei)+'</div>':'')+
+      (note?'<div>Примечание: '+escapeHtml(note)+'</div>':'')+
+      '<p class="inventory-movement-count">'+lines.length+'</p>'+
+      inventoryTable(lines,[
+        {key:'name',label:'Наименование',render:line=>escapeHtml(line.name||getInventoryItem(line.itemId)?.name||'Позиция')},
+        {key:'storage',label:'Склад',render:line=>escapeHtml(movementLocationLabel(line.storageLocationId||'primary'))},
+        {key:'quantity',label:'Количество',narrow:true,render:line=>escapeHtml(movementSign(line)+numberText(line.quantity)+' '+(line.unit||getInventoryItem(line.itemId)?.unit||''))}
+      ],'Движение')+
+      (canCorrect?actionBlock(button('Исправить',{data:'data-inventory-movement-correct'})):'')+'</div>';
+    const layer=mountModal(root,modal(markup,{title:movementTitle({...movement,personUei:''}),variant:'q',className:'inventory-movement-desktop-q'}));
+    const action=layer?.querySelector('[data-inventory-movement-correct]');
+    movementDesktopQAction(layer,action);
+    action?.addEventListener('click',()=>{layer.v2Close?.();openMovementEditor(root,movementId);});
+    return;
+  }
+  // Mobile keeps the existing detail card.
   const lines = details((movement.lines || []).map(line => ({
     left: [line.name || getInventoryItem(line.itemId)?.name || 'Позиция',
       ['TRANSFER', 'SUPPLIER_RETURN'].includes(movement.kind) ? storageName(inventoryLocations().find(
@@ -2288,7 +2407,7 @@ function inventoryAuditFilters(items, manufacturer = '') {
   }).filter(filter => filter.options.length > 2);
 }
 
-function openInventoryAuditSelection(root, { manufacturer = '', onSaved = () => {} } = {}) {
+function openInventoryAuditSelection(root, { manufacturer = '', onSaved = () => {}, movementDesktop=false } = {}) {
   const ids = [...new Set(inventoryAuditScope({ manufacturer }))];
   if (!ids.length) {
     openNotice({ title: 'Инвентаризация', message: 'В текущей выборке нет позиций.' });
@@ -2296,7 +2415,8 @@ function openInventoryAuditSelection(root, { manufacturer = '', onSaved = () => 
   }
   const availableFilters = inventoryAuditFilters(inventoryAuditItems(ids), manufacturer);
   const filterValues = Object.fromEntries(availableFilters.map(({ key }) => [key, '']));
-  const markup = `${workspaceHeaderContext({
+  let desktopSort='position';
+  const markup = `${movementDesktop?'':workspaceHeaderContext({
     title: 'Инвентаризация',
     v: { data: 'data-inventory-audit-v', aria: 'Фильтры инвентаризации' },
   })}<div class="form-grid" data-inventory-audit-selection>
@@ -2321,17 +2441,17 @@ function openInventoryAuditSelection(root, { manufacturer = '', onSaved = () => 
         { ariaLabel: 'Какие данные и на что изменить' },
       )}
     </div>
-    ${compactCheck({ label: 'Выбрать все показанные', data: 'data-inventory-audit-all' })}
+    ${movementDesktop?'':compactCheck({ label: 'Выбрать все показанные', data: 'data-inventory-audit-all' })}
     <p data-inventory-audit-count>Выбрано 0 из ${ids.length}</p>
     <div data-inventory-audit-list></div>
     <p class="form-error" role="status" data-inventory-audit-status></p>
     ${actionBlock(button('Продолжить', { data: 'data-inventory-audit-next' }))}
   </div>`;
   // Q header owns search; V remains in the existing shared workspace context.
-  const layer = mountModal(root, modal(markup, { variant: 'q' }));
+  const layer = mountModal(root, modal(markup, { variant: 'q', ...(movementDesktop?{title:'Инвентаризация',className:'inventory-movement-desktop-q'}:{}) }));
   if (!layer) return null;
   const header = layer.querySelector('[data-v2-q-header-content]');
-  if (header) header.innerHTML = stockSearchField('', 'data-inventory-audit-search');
+  if (header){if(movementDesktop)layer.querySelector('[data-inventory-audit-selection]').insertAdjacentHTML('afterbegin',stockSearchField('', 'data-inventory-audit-search'));else header.innerHTML = stockSearchField('', 'data-inventory-audit-search');}
   const search = layer.querySelector('[data-inventory-audit-search]');
   const list = layer.querySelector('[data-inventory-audit-list]');
   const all = layer.querySelector('[data-inventory-audit-all]');
@@ -2350,14 +2470,16 @@ function openInventoryAuditSelection(root, { manufacturer = '', onSaved = () => 
   const isData = () => kindSelector?.value === 'data';
   const isCommon = () => isData() && Boolean(checkbox?.checked);
   const sync = () => {
-    if (count) count.textContent = `Выбрано ${selected.size} из ${ids.length}`;
+    if (count) count.textContent = movementDesktop?ids.length+' / '+selected.size:`Выбрано ${selected.size} из ${ids.length}`;
     if (next) {
       next.disabled = busy || !selected.size;
-      next.textContent = `Продолжить · ${selected.size}`;
+      next.textContent = movementDesktop?'Продолжить':`Продолжить · ${selected.size}`;
     }
-    if (all) {
-      all.checked = visible.length > 0 && visible.every(id => selected.has(id));
-      all.disabled = busy || !visible.length;
+    const selectAll=movementDesktop?list?.querySelector('[data-inventory-audit-all]'):all;
+    if (selectAll) {
+      if(movementDesktop)selectAll.indeterminate=visible.some(id=>selected.has(id))&&!visible.every(id=>selected.has(id));
+      selectAll.checked = visible.length > 0 && visible.every(id => selected.has(id));
+      selectAll.disabled = busy || !visible.length;
     }
   };
   const render = () => {
@@ -2365,8 +2487,9 @@ function openInventoryAuditSelection(root, { manufacturer = '', onSaved = () => 
     const items = inventoryAuditItems(ids).filter(item =>
       (!needle || `${manufacturerName(item)} ${itemSearchText(item)}`.toLocaleLowerCase('ru-RU').includes(needle))
       && availableFilters.every(({ key }) => !filterValues[key] || String(item[key] ?? '').trim() === filterValues[key]))
-      .sort(inventoryPositionComparator);
+      .sort((a,b)=>movementDesktop?movementDesktopItemSort(a,b,desktopSort):inventoryPositionComparator(a,b));
     visible = items.map(item => item.itemId);
+    if(movementDesktop){list.innerHTML=movementDesktopSelectionTable(items,selected,'data-inventory-audit-item','data-inventory-audit-all');sync();return;}
     if (list) list.innerHTML = items.length
       ? items.map(item => compactCheck({
         label: inventoryAuditItemLabel(item, !manufacturer),
@@ -2400,6 +2523,7 @@ function openInventoryAuditSelection(root, { manufacturer = '', onSaved = () => 
   fieldSelector?.addEventListener('change', renderValue);
   checkbox?.addEventListener('change', syncValue);
   list?.addEventListener('change', event => {
+    if(movementDesktop&&event.target.matches?.('[data-inventory-audit-all]')){if(!busy){visible.forEach(id=>event.target.checked?selected.add(id):selected.delete(id));render();}return;}
     const input = event.target.closest?.('[data-inventory-audit-item]');
     if (!input || busy) return;
     if (input.checked) selected.add(input.dataset.inventoryAuditItem);
@@ -2421,6 +2545,7 @@ function openInventoryAuditSelection(root, { manufacturer = '', onSaved = () => 
       actions: [{ id: 'filter', label: 'Фильтр', onSelect: openAuditFilter }],
     });
   });
+  if(movementDesktop)movementDesktopQuery(layer,next,search,availableFilters,filterValues,render,()=>desktopSort,value=>{desktopSort=value;});
   next?.addEventListener('click', async () => {
     if (busy || !selected.size) return;
     const dataMode = isData();
@@ -2430,6 +2555,7 @@ function openInventoryAuditSelection(root, { manufacturer = '', onSaved = () => 
       : '';
     openInventoryAuditCriteria(layer, {
       mode: dataMode ? 'data' : 'stock',
+      movementDesktop,
       ids: [...selected],
       fieldName: fieldSelector?.value || 'category',
       ...(dataMode ? { keepOpen: true, initialCommon: common, initialCommonValue } : {}),
@@ -2836,7 +2962,7 @@ async function applyInventoryAuditDataChanges(layer, { items, definition, perIte
 function openInventoryAuditCriteria(root, {
   mode, ids = [], fieldName = 'category', onSaved = () => {},
   keepOpen = false, initialCommon = false, initialCommonValue = '',
-  existingLayer = null,
+  existingLayer = null, movementDesktop=false,
 } = {}) {
   const items = inventoryAuditItems(ids);
   if (!items.length) return openNotice({ title: 'Инвентаризация', message: 'Позиции не найдены.' });
@@ -2869,7 +2995,7 @@ function openInventoryAuditCriteria(root, {
   </form>`;
   const layer = existingLayer?.isConnected ? existingLayer : mountModal(root, modal(markup, {
     title: isData ? 'Изменить данные' : 'Инвентаризация остатков',
-    variant: 'q',
+    variant: 'q', ...(movementDesktop?{className:'inventory-movement-desktop-q'}:{}),
   }));
   if (!layer) return null;
   if (existingLayer) {
@@ -2884,15 +3010,41 @@ function openInventoryAuditCriteria(root, {
   const knownContainers = new Map(items.map(item => [item.itemId, item.containerCount == null ? null : Number(item.containerCount)]));
   let saving = false;
   const includedIds = new Set(items.map(item => item.itemId));
-  const activeList = form.querySelector('[data-inventory-audit-active]');
+  let activeList = form.querySelector('[data-inventory-audit-active]');
   const excludedGroup = form.querySelector('[data-inventory-audit-excluded]');
-  const excludedList = form.querySelector('[data-inventory-audit-excluded-list]');
+  let excludedList = form.querySelector('[data-inventory-audit-excluded-list]');
   const excludedCount = form.querySelector('[data-inventory-audit-excluded-count]');
   const includedCount = form.querySelector('[data-inventory-audit-included-count]');
   const dataMode = form.querySelector('[data-inventory-data-common]');
   const commonHost = form.querySelector('[data-inventory-audit-data-common]');
   const individualHost = form.querySelector('[data-inventory-audit-data-individual]');
   const dataActions = form.querySelector('[data-inventory-audit-actions]');
+  if(movementDesktop){
+    movementDesktopQAction(layer,submit,form);
+    if(!isData){
+      const original=[...activeList.children];
+      const columns=[
+        {key:'select',label:'',narrow:true,render:()=>''},
+        {key:'name',label:'Наименование',render:()=>''},
+        {key:'balance',label:'Остаток',render:()=>''},
+        {key:'quantity',label:'Фактически',render:()=>''}
+      ];
+      activeList.innerHTML=inventoryTable(items,columns,'Инвентаризация');
+      excludedList.innerHTML=inventoryTable(items,columns,'Исключённые позиции');
+      activeList=activeList.querySelector('tbody');
+      excludedList=excludedList.querySelector('tbody');
+      excludedList.replaceChildren();
+      [...activeList.children].forEach((tr,index)=>{
+        const row=original[index],heading=row.querySelector('[data-inventory-audit-heading]');
+        tr.dataset.inventoryAuditRow=String(index);
+        tr.cells[0].append(heading.querySelector('.ui-compact-check'));
+        tr.cells[1].append(heading.querySelector('strong'));
+        tr.cells[2].append(heading.querySelector('[data-inventory-audit-result]'));
+        tr.cells[3].append(row.querySelector('[data-inventory-audit-fields]'));
+      });
+      includedCount.textContent=items.length+' / '+items.length;
+    }
+  }
   let dataCommonTouched = false;
   let dataInitial = '';
   let dataUniform = true;
@@ -3155,7 +3307,7 @@ function openInventoryAuditCriteria(root, {
     excludedGroup.hidden = excluded === 0;
     if (!excluded) excludedGroup.open = false;
     excludedCount.textContent = `Исключено: ${excluded}`;
-    includedCount.textContent = `В инвентаризации: ${includedIds.size} из ${items.length}`;
+    includedCount.textContent = movementDesktop?items.length+' / '+includedIds.size:`В инвентаризации: ${includedIds.size} из ${items.length}`;
     const preview = calculate();
     status.textContent = preview.invalid ? 'Проверьте введённые значения.' : '';
   }
@@ -3374,7 +3526,7 @@ function openInventoryAuditCriteria(root, {
         if (keepOpen && existingLayer) {
           onSaved();
           openInventoryAuditCriteria(root, {
-            mode: 'stock', ids, onSaved, keepOpen: true, existingLayer: layer,
+            mode: 'stock', ids, onSaved, keepOpen: true, existingLayer: layer, movementDesktop,
           });
           const resultStatus = layer.querySelector('[data-inventory-audit-status]');
           if (resultStatus) resultStatus.textContent = 'Остатки сохранены.';
@@ -3598,14 +3750,15 @@ function renderMovements(root) {
     let filters={kind:'',client:''},sort='recent';
     const refresh=()=>{
       const term=normalizedSearch(search?.value||'');
-      const rows=getInventoryMovements().filter(m=>(!filters.kind||m.kind===filters.kind)&&(!filters.client||String(m.personUei||'')===filters.client)&&(!term||normalizedSearch([movementTitle({...m,personUei:''}),m.personUei,movementSubtitle(m),movementMoment(m.occurredAt),...(m.lines||[]).map(l=>l.name||getInventoryItem(l.itemId)?.name||'')].join(' ')).includes(term)));
+      const rows=getInventoryMovements().filter(m=>(!filters.kind||m.kind===filters.kind)&&(!filters.client||String(m.personUei||'')===filters.client)&&(!term||normalizedSearch([movementTitle({...m,personUei:''}),m.personUei,movementDesktopStatus(m),movementDesktopNote(m),movementMoment(m.occurredAt),...(m.lines||[]).map(l=>l.name||getInventoryItem(l.itemId)?.name||'')].join(' ')).includes(term)));
       rows.sort((a,b)=>sort==='count'?((b.lines||[]).length-(a.lines||[]).length):sort==='oldest'?new Date(a.occurredAt)-new Date(b.occurredAt):new Date(b.occurredAt)-new Date(a.occurredAt));
       host.innerHTML=rows.length?inventoryTable(rows,[
         {key:'date',label:'Дата / время',render:m=>escapeHtml(movementMoment(m.occurredAt))},
         {key:'movement',label:'Операция',render:m=>inventoryRowButton(movementTitle({...m,personUei:''}),'data-inventory-movement',m.movementId)},
         {key:'person',label:'Код клиента',render:m=>escapeHtml(m.personUei||'')},
         {key:'count',label:'Позиций',narrow:true,render:m=>String((m.lines||[]).length)},
-        {key:'note',label:'Примечание',render:m=>escapeHtml(movementSubtitle(m))},
+        {key:'status',label:'Статус',render:m=>escapeHtml(movementDesktopStatus(m))},
+        {key:'note',label:'Примечание',render:m=>escapeHtml(movementDesktopNote(m))},
       ],'Движения'):emptyState('Движений не найдено');
       bindInventoryTableRows(host,'[data-inventory-movement]',control=>openMovementDetails(root,control.dataset.inventoryMovement));
     };
