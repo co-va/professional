@@ -1406,3 +1406,21 @@
  .v2-app--workspace .stock-supplier-catalog-q [data-table-column="quantity"]>.field>input[data-stock-supplier-quantity]{box-sizing:border-box;width:44px;min-width:0;height:24px;min-height:24px;max-height:24px;padding:1px 3px;border-radius:0;text-align:center;font-size:16px;font-weight:650;line-height:20px}
  .v2-app--workspace .stock-supplier-catalog-q [data-stock-supplier-products] .ui-data-table--compact tr[data-table-group-level] .dds-table-disclosure>summary{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 }
+
+/* Stock desktop: the edit/save state occupies one existing toolbar slot. */
+@media (min-width:768px) and (min-height:600px){
+ .v2-app--workspace .stock-table-edit-slot{display:flex;align-items:center;flex:0 0 auto}
+ .v2-app--workspace .stock-table-edit-slot>[hidden]{display:none!important}
+ .v2-app--workspace [data-stock-table-edit]{color:var(--desktop-h-secondary-ink);background:transparent;border:1px solid var(--desktop-h-secondary-ink);border-radius:6px}
+ .v2-app--workspace [data-stock-table-edit][aria-pressed="true"]{color:var(--v2-base);background:var(--desktop-h-secondary-ink);border-color:var(--desktop-h-secondary-ink)}
+ .v2-app--workspace [data-inventory-company-list] .stock-inline-cell{min-width:0;width:100%}
+ .v2-app--workspace [data-inventory-company-list] .stock-inline-cell>.field{gap:0;margin:0;min-width:0}
+ .v2-app--workspace [data-inventory-company-list] .stock-inline-cell>.field>span:empty{display:none}
+ .v2-app--workspace [data-inventory-company-list] .stock-inline-cell>.field>input:not([type="hidden"]){box-sizing:border-box;width:100%;height:28px;min-height:28px;max-height:28px;padding:2px 4px;border-radius:0;font-size:13px;line-height:18px}
+ .v2-app--workspace [data-inventory-company-list] .stock-inline-cell .ui-select button{box-sizing:border-box;height:28px;min-height:28px;max-height:28px;padding:0 6px;font-size:13px}
+ .v2-app--workspace [data-inventory-company-list] .stock-inline-readonly{color:var(--text-secondary)}
+ .v2-app--workspace [data-inventory-company-list] [data-stock-edit-drag]{width:var(--ui-compact-size);height:var(--ui-compact-size);margin:0 auto}
+ .v2-app--workspace [data-inventory-company-list] tr.is-reordering{position:relative;z-index:4;transform:translateY(var(--list-entry-drag-y,0px));pointer-events:none;background:var(--white)}
+ .v2-app--workspace [data-inventory-company-list] tr.is-reorder-target-before>td{box-shadow:inset 0 2px var(--text)}
+ .v2-app--workspace [data-inventory-company-list] tr.is-reorder-target-after>td{box-shadow:inset 0 -2px var(--text)}
+}
