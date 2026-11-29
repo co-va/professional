@@ -1211,14 +1211,14 @@ function stockDesktopItemTable(rows,selected,columns,edit=null){
     {key:'select',label:'',narrow:true,
       header:()=>compactCheck({checked:rows.length>0&&rows.every(item=>selected.has(String(item.itemId))),aria:'Выбрать все позиции таблицы',data:'data-stock-select-all'}),
       render:item=>compactCheck({checked:selected.has(String(item.itemId)),aria:'Выбрать '+item.name,data:'data-stock-item-check="'+escapeHtml(item.itemId)+'"'})},
-    ...visible.map(column=>({key:column.key,label:edit?.active&&column.key==='salePrice'?'Наценка':edit?.active&&column.key==='sku'?'Артикул':column.label,header:edit?.active&&['salePrice','sku'].includes(column.key)?undefined:column.header,narrow:column.narrow,render:item=>{
+    ...visible.flatMap(column=>edit?.active&&column.key==='classification'?stockTableClassificationGroups().map(group=>({key:'criterion:'+group.id,label:group.name,render:item=>stockTableCellEditor(item,{key:'criterion:'+group.id,label:group.name},edit)||''})):[{key:column.key,label:edit?.active&&column.key==='salePrice'?'Наценка':edit?.active&&column.key==='sku'?'Артикул':column.label,header:edit?.active&&['salePrice','sku'].includes(column.key)?undefined:column.header,narrow:column.narrow,render:item=>{
       if(column.key==='sku')return stockTableIdentifiers(item,column,edit,false);
       if(column.key==='classification')return stockTableClassification(item,edit);
       const special=stockTableSpecialCell(item,column,edit);if(special!==null)return special;
       const value=String(column.value(item)??'');
       if(edit?.active)return stockTableCellEditor(item,column,edit)??'<span class="stock-inline-readonly">'+escapeHtml(value)+'</span>';
       return escapeHtml(value);
-    }})),
+    }}]),
     ...(edit?.audit?[
       {key:'auditCount',label:'Шт./Уп.',narrow:true,render:item=>stockTableAuditCell(item,'count',edit)},
       {key:'auditWeight',label:'Вес/шт.',narrow:true,render:item=>stockTableAuditCell(item,'amount',edit)},
@@ -1360,7 +1360,7 @@ function stockTableCommonValueX(anchor,ids,edit,onChange){
     }
     const fresh=ids.map(getInventoryItem);
     const metas=fresh.map(item=>item&&stockTableField(item,key,inventoryCriterionGroups(),stockTableDraftContext(item,edit.changes.get(String(item.itemId)))));
-    if(metas.some(meta=>!meta))return openNotice({title:'Действия',message:'Характеристика больше недоступна.'});
+    if(metas.some(meta=>!meta))return openNotice({title:'Редактор',message:'Характеристика больше недоступна.'});
     try{
       const meta=metas[0];
       if(meta.kind==='criterion'){
@@ -1378,7 +1378,7 @@ function stockTableCommonValueX(anchor,ids,edit,onChange){
       });
       fresh.forEach((item,index)=>stockTableSetEdit(edit,String(item.itemId),key,metas[index].value,value));
       popup.v2Close?.();onChange();
-    }catch(error){openNotice({title:'Действия',message:error.message});}
+    }catch(error){openNotice({title:'Редактор',message:error.message});}
   });
   render();
 }
