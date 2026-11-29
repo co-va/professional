@@ -1445,6 +1445,14 @@
  .v2-app--workspace .inventory-transfer-desktop-q .inventory-transfer-selectors>.ui-select>span{font-size:12px;line-height:14px}
  .v2-app--workspace .inventory-transfer-desktop-q .inventory-transfer-selectors .ui-select__control{width:100%;min-width:0}
  .v2-app--workspace .inventory-transfer-desktop-q .inventory-transfer-apply:not(:disabled){background:var(--v2-base);border-color:var(--v2-base);color:var(--white)}
+ .v2-app--workspace .inventory-transfer-desktop-q .desktop-q-toolbar:has(.inventory-transfer-query)::before{display:none}
+ .v2-app--workspace .inventory-transfer-desktop-q .inventory-transfer-query{display:flex;align-items:center;gap:6px;flex:1 1 0;min-width:0;margin-right:auto}
+ .v2-app--workspace .inventory-transfer-desktop-q .inventory-transfer-query>.field{flex:1 1 0;min-width:48px;max-width:300px;gap:0;margin:0}
+ .v2-app--workspace .inventory-transfer-desktop-q .inventory-transfer-query>.field>span:empty{display:none}
+ .v2-app--workspace .inventory-transfer-desktop-q .inventory-transfer-query>.field>input{width:100%;min-width:0;height:36px;min-height:36px;max-height:36px;font-size:13px;border-radius:10px}
+ .v2-app--workspace .inventory-transfer-desktop-q [data-inventory-transfer-rows] :is(th,td)[data-table-column="select"]{width:36px;text-align:center;padding:0 2px}
+ .v2-app--workspace .inventory-transfer-desktop-q [data-inventory-transfer-rows] .ui-compact-check{display:inline-grid;place-items:center;min-width:0;width:24px;padding:0;gap:0}
+ .v2-app--workspace .inventory-transfer-desktop-q [data-inventory-transfer-rows] .ui-compact-check__label:empty{display:none}
  .v2-app--workspace .inventory-transfer-desktop-q .inventory-transfer-count{font-size:13px;font-variant-numeric:tabular-nums;color:var(--text-secondary)}
  .v2-app--workspace .inventory-transfer-desktop-q [data-inventory-transfer-rows]>.ui-data-table{border:1px solid var(--border);border-radius:14px;overflow:auto;background:var(--white)}
  .v2-app--workspace .inventory-transfer-desktop-q [data-inventory-transfer-rows] table{width:100%;table-layout:fixed;border-collapse:separate;border-spacing:0}

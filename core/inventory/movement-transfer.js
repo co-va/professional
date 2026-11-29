@@ -1,11 +1,13 @@
 // E «Движения» owns the only transfer editor. «Остатки» passes its
 // selection to this editor; Core is the sole owner of quantities/movements.
-import { actionBlock, button, field, modal, mountModal, select, twoColumnLayout } from '../../ui/ui.js';
+import { actionBlock, button, compactButton, field, modal, mountModal, select, twoColumnLayout } from '../../ui/ui.js';
 import { escapeHtml } from '../../ui/utils/escape-html.js';
 import { getInventoryItem, getInventoryItems, getInventoryStorageLocations } from './data.js';
 import { transferInventoryStock } from './service.js';
-import { stockTableReceiptUnit } from './stock-table-values.js';
-import { inventoryDesktop, inventoryTable } from './desktop.js';
+import { inventoryDesktop, inventoryTable, inventoryDesktopSort, inventoryDesktopFilter } from './desktop.js';
+import { compactCheck } from '../../ui/selection/check-list.js';
+import { getInventorySupplierAuthToken } from './service.js';
+import { inventoryItemBelongsToStorage } from './stock-targets.js';
 import { moveDesktopQTool } from '../../ui/v2/z-layout.js';
 
 const EPS = 0.000001;
@@ -54,11 +56,13 @@ function inferredSource(items, places) {
   return candidates.size === 1 ? [...candidates][0] : '';
 }
 
-function transferQuantityField(item,index,desktopReceiptUnits=false) {
-  const unit=desktopReceiptUnits?stockTableReceiptUnit(item):String(item.unit||'шт.');
+function displayUnit(value){const raw=String(value||'').trim();return /^(г|гр\.?|грамм(?:ы|ов)?|gr)$/i.test(raw)?'г':raw;}
+const pieceUnit=value=>/^(шт\.?|уп\.?|pcs)$/i.test(String(value||''));
+function transferQuantityField(item,index,desktop=false,value='') {
+  const unit=desktop?displayUnit(item.unit):String(item.unit||'шт.');
   return '<div class="inventory-editor-number">'+
-    field({label:'',name:'transferQuantity-'+index,value:'',placeholder:'—',type:'number',min:'0',
-      step:['шт.','уп.'].includes(unit)?'1':'0.001',inputmode:'decimal',autocomplete:'off'})+
+    field({label:'',name:'transferQuantity-'+index,value,placeholder:'—',type:'number',min:'0',
+      step:pieceUnit(unit)?'1':'0.001',inputmode:'decimal',autocomplete:'off'})+
     '<span class="inventory-editor-number__suffix">'+escapeHtml(unit)+'</span></div>';
 }
 function compactTransferRow(item, index, from, desktopReceiptUnits = false) {
@@ -75,18 +79,33 @@ function compactTransferRow(item, index, from, desktopReceiptUnits = false) {
 }
 
 export function openInventoryTransfer(onSaved = () => {}, {
-  selectedItemIds = [], fromLocationId = '', existingLayer = null, desktopReceiptUnits = false,
+  selectedItemIds = [], fromLocationId = '', existingLayer = null,
 } = {}) {
   const desktop=inventoryDesktop(document.querySelector('[data-v2-app]'));
   const stock = getInventoryItems();
   const selected = [...new Set(selectedItemIds)].map(id => getInventoryItem(id)).filter(Boolean);
   const batch = selected.length > 0;
+  const workbench=desktop&&batch;
+  const chosen=new Set(),drafts=new Map();
+  let filters={availability:'',unit:'',category:'',productType:''},sort='original',query='';
+  const token=getInventorySupplierAuthToken();
+  const liveItem=row=>getInventoryItem(row.itemId);
+  const filterOptions=key=>[...new Set(selected.map(row=>String(liveItem(row)?.[key]||'')).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ru'));
+  const matchesSource=item=>!fromSource()||inventoryItemBelongsToStorage(item,fromSource());
+  let fromSource=()=>fromDefault;
+  const visibleRows=()=>{
+    const needle=query.trim().toLocaleLowerCase('ru');
+    const rows=selected.map((row,index)=>({item:liveItem(row),index})).filter(({item})=>item&&(!needle||[item.name,item.sku,item.barcode,item.manufacturer,item.category,item.productType].some(v=>String(v||'').toLocaleLowerCase('ru').includes(needle)))&&(!filters.availability||(filters.availability==='positive'?stockAt(item,fromSource())>EPS:filters.availability==='assigned'?matchesSource(item):stockAt(item,fromSource())<=EPS))&&(!filters.unit||displayUnit(item.unit)===filters.unit)&&(!filters.category||item.category===filters.category)&&(!filters.productType||item.productType===filters.productType));
+    if(sort==='name-asc'||sort==='name-desc')rows.sort((a,b)=>a.item.name.localeCompare(b.item.name,'ru',{numeric:true})*(sort==='name-asc'?1:-1));
+    if(sort==='balance-asc'||sort==='balance-desc')rows.sort((a,b)=>(stockAt(a.item,fromSource())-stockAt(b.item,fromSource()))*(sort==='balance-asc'?1:-1));
+    return rows;
+  };
   const places = options();
   const validLocation = id => places.some(place => place.value === id);
   const fromDefault = validLocation(fromLocationId) ? fromLocationId
     : batch ? inferredSource(selected, places) : '';
   const toDefault = '';
-  const transferId = globalThis.crypto?.randomUUID?.() || '';
+  let transferId = globalThis.crypto?.randomUUID?.() || '';
   let pending = false;
   let submittedPayload = null;
 
@@ -96,9 +115,9 @@ export function openInventoryTransfer(onSaved = () => {}, {
       select({ label: desktop?'В склад':'В место', name: 'toLocationId', value: toDefault, className:desktop?'stock-desktop-select':'',
         options: [{ value: '', label: 'Выберите склад назначения' }, ...places] }) +
       (batch
-        ? (desktop?'<output class="inventory-transfer-count" aria-label="Количество позиций: '+selected.length+'">'+selected.length+'</output>':'<p class="ui-list__secondary">Выбрано позиций: ' + selected.length + '</p>') +
+        ? (desktop?'<output class="inventory-transfer-count" aria-label="Количество выбранных позиций" aria-live="polite">0</output>':'<p class="ui-list__secondary">Выбрано позиций: ' + selected.length + '</p>') +
           '<div data-inventory-transfer-rows></div>' +
-          (desktopReceiptUnits?'<p class="ui-list__secondary">Количество в единицах прихода (шт./уп.). Без количества карточка добавляется на склад назначения; исходная принадлежность сохраняется.</p>':'<p class="ui-list__secondary">Без количества — только карточка в другом складе. С количеством — перемещение остатка.</p>')
+          '<p class="ui-list__secondary">Без количества — только карточка в другом складе. С количеством — перемещение остатка.</p>'
         : select({ label: 'Товар', name: 'itemId', value: '',
             options: [{ value: '', label: 'Выбрать товар' },
               ...stock.map(item => ({
@@ -133,7 +152,7 @@ export function openInventoryTransfer(onSaved = () => {}, {
   const rowsHost = form.querySelector('[data-inventory-transfer-rows]');
   const actions = form.querySelector('[data-inventory-transfer-actions]');
   const submit = actions.querySelector('[type="submit"]');
-  let headerSelectors=null;
+  let headerSelectors=null,search=null,filterButton=null,sortButton=null;
   if(desktop){
     // Use the canonical Q action owner, then put the two filters in the
     // existing secondary header row. The same form remains the submit owner.
@@ -157,30 +176,51 @@ export function openInventoryTransfer(onSaved = () => {}, {
         headerSelectors.append(wrapper);
       }
       header.append(headerSelectors);
+      if(workbench){
+        const toolbar=header.querySelector('.desktop-q-toolbar');
+        const tools=document.createElement('div');tools.className='inventory-transfer-query people-desktop-tools';
+        tools.innerHTML=field({name:'transferSearch',type:'search',placeholder:'Поиск',aria:'Поиск'})+
+          compactButton({kind:'filter',data:'data-transfer-filter title="Фильтр" aria-pressed="false"',aria:'Фильтр'})+
+          compactButton({kind:'sort',data:'data-transfer-sort title="Сортировка" aria-pressed="false"',aria:'Сортировка'});
+        toolbar.prepend(tools);
+        search=tools.querySelector('input');filterButton=tools.querySelector('[data-transfer-filter]');sortButton=tools.querySelector('[data-transfer-sort]');
+      }
       if(!actions.children.length)actions.remove();
     }
   }
 
   const currentSource = () => String(form.elements.namedItem('fromLocationId')?.value || '');
   const currentDestination = () => String(form.elements.namedItem('toLocationId')?.value || '');
-  const readBatch = () => selected.map((item, index) => ({
-    item,
-    input: String(form.elements.namedItem('transferQuantity-' + index)?.value ?? '').trim(),
-  }));
+  fromSource=currentSource;
+  const readBatch = () => selected.map((original, index) => ({
+    item: workbench?liveItem(original):original,
+    input: workbench?(drafts.get(String(original.itemId))||''):String(form.elements.namedItem('transferQuantity-' + index)?.value ?? '').trim(),
+  })).filter(row=>row.item&&(!workbench||chosen.has(String(row.item.itemId))));
+  const syncChecks=()=>{
+    if(!workbench)return;
+    const checks=[...rowsHost.querySelectorAll('[data-transfer-check]')];
+    for(const check of checks)check.checked=chosen.has(check.dataset.transferCheck);
+    const all=rowsHost.querySelector('[data-transfer-all]');
+    const count=checks.filter(check=>check.checked).length;
+    if(all){all.checked=checks.length>0&&count===checks.length;all.indeterminate=count>0&&count<checks.length;all.disabled=pending||!checks.length;}
+    const counter=form.querySelector('.inventory-transfer-count');counter.textContent=String(chosen.size);counter.setAttribute('aria-label','Выбрано позиций: '+chosen.size+' из '+selected.length);
+  };
   const renderBatch = () => {
     if (!batch || !rowsHost) return;
-    const remembered = readBatch().map(row => row.input);
-    rowsHost.innerHTML = desktop
-      ?inventoryTable(selected.map((item,index)=>({item,index})),[
+    if(workbench){
+      const scroll=rowsHost.querySelector('.ui-data-table')?.scrollTop||0;
+      rowsHost.innerHTML=inventoryTable(visibleRows(),[
+        {key:'select',label:'',narrow:true,header:()=>compactCheck({data:'data-transfer-all',aria:'Выбрать все показанные позиции'}),render:row=>compactCheck({data:'data-transfer-check="'+escapeHtml(row.item.itemId)+'"',aria:'Выбрать '+row.item.name,checked:chosen.has(String(row.item.itemId))})},
         {key:'name',label:'Наименование',render:row=>'<span title="'+escapeHtml(row.item.name)+'">'+escapeHtml(row.item.name)+'</span>'},
-        {key:'balance',label:'Остаток',narrow:true,render:row=>escapeHtml(quantityLabel(stockAt(row.item,currentSource()))+' '+(row.item.unit||''))},
-        {key:'quantity',label:'Количество',narrow:true,render:row=>transferQuantityField(row.item,row.index,desktopReceiptUnits)}
-      ],'Перемещение') : selected.map((item, index) =>
-      compactTransferRow(item, index, currentSource(), desktopReceiptUnits)).join('');
-    remembered.forEach((value, index) => {
-      const input = form.elements.namedItem('transferQuantity-' + index);
-      if (input) input.value = value;
-    });
+        {key:'balance',label:'Остаток',narrow:true,render:row=>escapeHtml(quantityLabel(stockAt(row.item,currentSource()))+' '+displayUnit(row.item.unit))},
+        {key:'quantity',label:'Количество',narrow:true,render:row=>transferQuantityField(row.item,row.index,true,drafts.get(String(row.item.itemId))||'')}
+      ],'Перемещение');
+      rowsHost.querySelector('.ui-data-table').scrollTop=scroll;
+      syncChecks();return;
+    }
+    const remembered=readBatch().map(row=>row.input);
+    rowsHost.innerHTML=selected.map((item,index)=>compactTransferRow(item,index,currentSource())).join('');
+    remembered.forEach((value,index)=>{const input=form.elements.namedItem('transferQuantity-'+index);if(input)input.value=value;});
   };
   const updateSingleUnit = () => {
     if (batch) return;
@@ -209,10 +249,10 @@ export function openInventoryTransfer(onSaved = () => {}, {
       for (const { item, input } of readBatch()) {
         if (!input || input === '0') continue; // This row only assigns the card.
         const quantity = Number(input.replace(',', '.'));
-        const stockUnit = desktopReceiptUnits ? stockTableReceiptUnit(item) : String(item.unit || '');
+        const stockUnit = String(item.unit || '');
         if (!stockUnit || !Number.isFinite(quantity) || quantity < 0 ||
             Math.round(quantity * 1000) / 1000 !== quantity ||
-            (['шт.', 'уп.'].includes(stockUnit) && !Number.isSafeInteger(quantity))) {
+            (pieceUnit(stockUnit) && !Number.isSafeInteger(quantity))) {
           problem = 'Проверьте количество для «' + item.name + '».';
           break;
         }
@@ -220,7 +260,7 @@ export function openInventoryTransfer(onSaved = () => {}, {
           problem = 'Выберите исходный склад для перемещения количества.';
           break;
         }
-        if ((stockUnit === item.unit && quantity > stockAt(item, from) + EPS) || (stockUnit !== item.unit && stockAt(item, from) <= EPS)) {
+        if (quantity > stockAt(item, from) + EPS) {
           problem = 'Недостаточный остаток: ' + item.name + '.';
           break;
         }
@@ -236,7 +276,7 @@ export function openInventoryTransfer(onSaved = () => {}, {
       }
     }
     const ready = !pending && validLocation(to) && (!from || from !== to) &&
-      (batch ? !problem : validLocation(from) &&
+      (batch ? !problem&&(!workbench||chosen.size>0&&validLocation(from)&&readBatch().length===chosen.size) : validLocation(from) &&
         Boolean(getInventoryItem(form.elements.namedItem('itemId')?.value)) &&
         Number(form.elements.namedItem('quantity')?.value) > 0 &&
         transferUnits(getInventoryItem(form.elements.namedItem('itemId')?.value))
@@ -244,19 +284,49 @@ export function openInventoryTransfer(onSaved = () => {}, {
     // Keep the primary action visible; readiness only controls activation.
     actions.hidden = false;
     submit.disabled = !ready;
+    if(workbench){for(const node of [...form.querySelectorAll('input,button'),...headerSelectors?.querySelectorAll('button')||[],search,filterButton,sortButton].filter(Boolean))node.disabled=pending;syncChecks();}
     if (message || problem) error.textContent = problem;
     else error.textContent = '';
     return ready;
   }
 
+  let previousSource=currentSource();
   const onChange=event=>{
+    if(workbench&&event.target.matches('[data-transfer-check],[data-transfer-all]')){
+      const check=event.target;
+      const ids=check.matches('[data-transfer-all]')?visibleRows().map(row=>String(row.item.itemId)):[check.dataset.transferCheck];
+      for(const id of ids){if(check.checked)chosen.add(id);else chosen.delete(id);}
+      validate();return;
+    }
     if (event.target.name === 'fromLocationId') {
+      if(workbench&&previousSource!==currentSource()){drafts.clear();previousSource=currentSource();}
       renderBatch();
       updateSingleUnit();
     } else if (event.target.name === 'itemId') updateSingleUnit();
     validate();
   };
-  const onInput=event=>{if(event.target.matches('input, select'))validate();};
+  const onInput=event=>{
+    if(workbench&&event.target.name?.startsWith('transferQuantity-')){
+      const index=Number(event.target.name.slice('transferQuantity-'.length)),item=selected[index];
+      if(item)drafts.set(String(item.itemId),event.target.value);
+    }
+    if(event.target.matches('input, select'))validate();
+  };
+  if(workbench){
+    const refresh=()=>{renderBatch();validate();};
+    search?.addEventListener('input',()=>{query=search.value;refresh();});
+    sortButton?.addEventListener('click',()=>inventoryDesktopSort(sortButton,[
+      {value:'original',label:'Исходный порядок'},{value:'name-asc',label:'Наименование: А–Я'},{value:'name-desc',label:'Наименование: Я–А'},
+      {value:'balance-asc',label:'Остаток: по возрастанию'},{value:'balance-desc',label:'Остаток: по убыванию'}
+    ],sort,value=>{sort=value;sortButton.setAttribute('aria-pressed',String(sort!=='original'));refresh();}));
+    const choice=(name,label,values,current)=>select({name,label,value:current,options:[{value:'',label:'Все'},...values]});
+    filterButton?.addEventListener('click',()=>inventoryDesktopFilter(filterButton,filters,state=>
+      choice('availability','Остаток',[{value:'positive',label:'Есть остаток'},{value:'zero',label:'Нет остатка'},{value:'assigned',label:'На исходном складе'}],state.availability)+
+      choice('unit','Единица',[...new Set(filterOptions('unit').map(displayUnit))].map(value=>({value,label:value})),state.unit)+
+      choice('category','Категория',filterOptions('category').map(value=>({value,label:value})),state.category)+
+      choice('productType','Тип',filterOptions('productType').map(value=>({value,label:value})),state.productType),
+      value=>{filters=value;refresh();}));
+  }
   for(const owner of [form,headerSelectors].filter(Boolean)){
     owner.addEventListener('change',onChange);
     owner.addEventListener('input',onInput);
@@ -269,9 +339,9 @@ export function openInventoryTransfer(onSaved = () => {}, {
     let lines = [];
     let assignmentItemIds = [];
     if (batch) {
-      assignmentItemIds = selected.map(item => item.itemId);
+      assignmentItemIds = readBatch().map(row=>row.item.itemId);
       lines = readBatch().filter(row => Number(row.input) > 0).map(row => ({
-        itemId: row.item.itemId, quantity: Number(row.input), unit: desktopReceiptUnits ? stockTableReceiptUnit(row.item) : row.item.unit,
+        itemId: row.item.itemId, quantity: Number(row.input), unit: row.item.unit,
       }));
     } else {
       const itemId = String(form.elements.namedItem('itemId')?.value || '');
@@ -296,12 +366,20 @@ export function openInventoryTransfer(onSaved = () => {}, {
     validate();
     try {
       await transferInventoryStock(submittedPayload);
-      if (!existingLayer) host.v2Close?.();
-      onSaved();
+      if(workbench){
+        if(!host.isConnected||token!==getInventorySupplierAuthToken())return;
+        for(const id of assignmentItemIds){chosen.delete(String(id));drafts.delete(String(id));}
+        submittedPayload=null;transferId=globalThis.crypto?.randomUUID?.()||'';
+        pending=false;onSaved();
+        if(host.isConnected){renderBatch();validate();}
+      }else{
+        if (!existingLayer) host.v2Close?.();
+        onSaved();
+      }
     } catch (cause) {
-      error.textContent = cause instanceof Error ? cause.message : 'Не удалось переместить товар.';
       pending = false;
       validate();
+      error.textContent = cause instanceof Error ? cause.message : 'Не удалось переместить товар.';
     }
   });
   if (batch) renderBatch();

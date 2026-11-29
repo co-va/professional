@@ -1924,7 +1924,7 @@ function openManufacturerStock(root, manufacturer, groupContext = null) {
     };
     chooser.querySelectorAll('[data-stock-bulk-choice]').forEach(control=>control.addEventListener('click',()=>{
       const action=control.dataset.stockBulkChoice;chooser.v2Close?.();
-      if(action==='transfer')openInventoryTransfer(renderList,{desktopReceiptUnits:true,selectedItemIds:ids,fromLocationId:STOCK_VIEW.storageScope===INVENTORY_TOTAL_SCOPE?'':STOCK_VIEW.storageScope});
+      if(action==='transfer')openInventoryTransfer(renderList,{selectedItemIds:ids,fromLocationId:STOCK_VIEW.storageScope===INVENTORY_TOTAL_SCOPE?'':STOCK_VIEW.storageScope});
       else if(action==='order')openInventoryOrderFromSelection(layer,ids,renderList);
     }));
     chooser.querySelector('[name="stockSelectedActionPicker"]')?.addEventListener('change', event => {
