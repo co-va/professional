@@ -778,7 +778,7 @@ function stockDesktopColumns(criteria=inventoryCriterionGroups()){
     {key:'grossWeight',label:'Масса брутто / нетто',header:()=>'<span class="stock-table-stack"><span>Масса</span><small>Брутто / Нетто</small></span>',value:item=>withUnit(stockTableContent(item).gross,stockTableContent(item).unit)},
     {key:'tareWeight',label:'Масса тары',narrow:true,value:item=>withUnit(stockTableContent(item).tare,'г')},
     {key:'unit',label:'Ед. учёта',narrow:true,value:item=>stockTableExpenseUnit(item)},
-    {key:'consumeQuantity',label:'Количество расхода',value:item=>withUnit(item.consumeQuantity??1,stockTableExpenseUnit(item))},
+    {key:'consumeQuantity',label:'Кол-во расхода',narrow:true,header:()=>'<span class="stock-table-stack"><span>Кол-во</span><small>расхода</small></span>',value:item=>withUnit(item.consumeQuantity??1,stockTableExpenseUnit(item))},
     {key:'canConsume',label:'Расход / Продажа',narrow:true,value:item=>''},
     {key:'supplierNames',label:'Контрагент',default:true,value:item=>[...new Set(stockSupplierNames(item))].join(', ')},
     {key:'price',label:'Цена',narrow:true,default:true,value:item=>price(stockTableCatalogQuote(item).full)},

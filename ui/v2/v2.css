@@ -1440,6 +1440,9 @@
  .v2-app--workspace [data-inventory-company-list] .stock-counterparty-match{width:7px;height:7px;border-radius:50%;background:var(--text-secondary);flex:none}
  .v2-app--workspace [data-inventory-company-list] .stock-counterparty-match.is-match{background:#39805F}
  .v2-app--workspace [data-inventory-company-list] :is(th,td):is([data-table-column="auditCount"],[data-table-column="auditWeight"]){box-sizing:border-box;width:92px;min-width:92px;max-width:92px}
+ .v2-app--workspace [data-inventory-company-list] :is(th,td)[data-table-column="consumeQuantity"]{box-sizing:border-box;width:76px;min-width:76px;max-width:76px;padding-inline:6px;text-align:center}
+ .v2-app--workspace [data-inventory-company-list] td[data-table-column="consumeQuantity"] .stock-inline-cell{width:60px;max-width:100%;margin-inline:auto}
+ .v2-app--workspace [data-inventory-company-list] td[data-table-column="consumeQuantity"] .stock-inline-cell>.field>input:not([type="hidden"]){width:100%;max-width:60px;text-align:center}
  .v2-app--workspace [data-inventory-company-list] .stock-item-identifiers .stock-inline-cell>.field>input:not([type="hidden"]){height:18px;min-height:18px;max-height:18px;padding:0 3px;line-height:16px}
  .v2-app--workspace [data-inventory-company-list] :is(th,td)[data-table-column="select"]{padding:0 4px;text-align:center}
  .v2-app--workspace [data-inventory-company-list] .ui-check-input:indeterminate+.ui-compact-check__mark::after{content:"−";font-weight:750;color:var(--text)}
