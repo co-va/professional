@@ -1340,7 +1340,8 @@ function openManufacturerStock(root, manufacturer, groupContext = null) {
         button('Удалить', { variant: 'delete-outline', data: 'data-stock-selected-delete' })
       )}
     </div>`}
-    <div data-inventory-company-list${desktop?' data-inventory-desktop-table':''}>${stockListMarkup(manufacturer, '', rowsProvider, expandedStockGroups, selectedStockItems, false, desktop, desktopColumns)}</div>`;
+    <div data-inventory-company-list${desktop?' data-inventory-desktop-table':''}>${stockListMarkup(manufacturer, '', rowsProvider, expandedStockGroups, selectedStockItems, false, desktop, desktopColumns)}</div>
+    ${desktop?actionBlock(button('Удалить',{variant:'danger',data:'data-stock-selected-delete data-ui-keyboard-action="auxiliary"'}),{className:'v2-desktop-danger-footer stock-selection-danger-footer'}).replace('class="profile-actions','hidden class="profile-actions'):''}`;
   const layer = mountV2ZLayer(root, v2ZLayer(markup, { className: 'inventory-manufacturer-z' }), { stack: true });
   if (!layer) return;
   const searchRow = desktop?inventoryDesktopHeader(layer,manufacturer,stockSearchField('', 'data-inventory-company-search'),[
@@ -1365,15 +1366,19 @@ function openManufacturerStock(root, manufacturer, groupContext = null) {
     saveButton=slot.querySelector('[data-stock-table-save]');
   }
   const addButton=searchRow?.querySelector('[data-inventory-add-item]');
-  if(desktop&&addButton)addButton.insertAdjacentHTML('afterend',button('Удалить',{variant:'danger',data:'data-stock-selected-delete hidden'}));
-  const deleteButton=(desktop?searchRow:layer)?.querySelector('[data-stock-selected-delete]');
+  const deleteButton=layer.querySelector('[data-stock-selected-delete]');
+  const deleteFooter=desktop?deleteButton?.closest('.v2-desktop-danger-footer'):null;
+  const syncDelete=()=>{
+    if(deleteFooter)deleteFooter.hidden=tableEdit.active||!selectedStockItems.size;
+    if(desktop&&deleteButton)deleteButton.disabled=tableEdit.busy||tableEdit.active||!selectedStockItems.size;
+  };
   const syncTableEdit=()=>{
     const dirty=stockTableDirty(tableEdit);
     if(editButton){editButton.hidden=dirty;editButton.disabled=tableEdit.busy;editButton.setAttribute('aria-pressed',String(tableEdit.active));}
     if(saveButton){saveButton.hidden=!dirty;saveButton.disabled=tableEdit.busy;}
     if(addButton)addButton.disabled=tableEdit.active;
     if(desktop&&bulkButton)bulkButton.disabled=tableEdit.active||tableEdit.busy||!selectedStockItems.size;
-    if(desktop&&deleteButton){deleteButton.hidden=tableEdit.active||!selectedStockItems.size;deleteButton.disabled=tableEdit.busy;}
+    syncDelete();
     if(searchInput)searchInput.disabled=tableEdit.busy;
     searchRow?.querySelectorAll('[data-inventory-company-columns],[data-inventory-company-filter],[data-inventory-company-sort]').forEach(control=>control.disabled=tableEdit.busy);
     if(listHost)listHost.inert=tableEdit.busy;
@@ -1398,7 +1403,7 @@ function openManufacturerStock(root, manufacturer, groupContext = null) {
     if (selectionActions) selectionActions.hidden = tableEdit.active||!selectedStockItems.size;
     if (selectedCount){selectedCount.textContent=String(selectedStockItems.size);if(desktop)selectedCount.hidden=tableEdit.active||!selectedStockItems.size;}
     if(desktop&&bulkButton)bulkButton.disabled=tableEdit.active||tableEdit.busy||!selectedStockItems.size;
-    if(desktop&&deleteButton){deleteButton.hidden=tableEdit.active||!selectedStockItems.size;deleteButton.disabled=tableEdit.busy;}
+    syncDelete();
   };
   const deleteSelected = () => {
     if(tableEdit.active||tableEdit.busy||!selectedStockItems.size)return;
