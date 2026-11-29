@@ -752,22 +752,25 @@ function initStockCategoryDragPreview(sequence) {
 
 // Column definitions are based on the actual stock card and configured
 // criterion IDs, never on a row's contents or the name of an imported header.
+function stockTableClassificationGroups(criteria=inventoryCriterionGroups()){
+  return ['category','productType'].map(key=>criteria.find(group=>(group.legacyField||group.id)===key)).filter(Boolean);
+}
 function stockDesktopColumns(criteria=inventoryCriterionGroups()){
   const raw=value=>String(value??'');
   const numeric=value=>value==null||value===''||!Number.isFinite(Number(value))?'':numberText(value);
   const price=value=>value==null||value===''||!Number.isFinite(Number(value))?'':moneyText(value);
   const withUnit=(value,unit)=>{const n=numeric(value);return n===''?'':[n,unit].filter(Boolean).join(' ');};
-  const priority=['category','productType'];
-  const rank=group=>{const index=priority.indexOf(group.legacyField||group.id);return index<0?priority.length:index;};
+  const classification=stockTableClassificationGroups(criteria);
   // Legacy place is covered by the real warehouse column. Custom criteria
   // remain untouched in Core and in the grouping editor.
-  const groups=criteria.filter(group=>(group.legacyField||group.id)!=='manufacturer'&&!['место','склад','склады','место хранения'].includes(String(group.name).trim().toLowerCase()))
-    .sort((a,b)=>rank(a)-rank(b)).map(group=>({key:'criterion:'+group.id,label:group.name,default:group.legacyField==='productType'||group.id==='productType',value:item=>stockGroupValue(item,group)}));
+  const groups=criteria.filter(group=>!['manufacturer','category','productType'].includes(group.legacyField||group.id)&&!['место','склад','склады','место хранения'].includes(String(group.name).trim().toLowerCase()))
+    .map(group=>({key:'criterion:'+group.id,label:group.name,value:item=>stockGroupValue(item,group)}));
   return [
     {key:'position',label:'№',narrow:true,default:true,value:item=>Number(item.position)>0?String(item.position):''},
     {key:'sku',label:'Артикул / Штрихкод',default:true,value:item=>[raw(item.sku),raw(item.barcode)].filter(Boolean).join(' / ')},
     {key:'name',label:'Наименование',default:true,value:item=>raw(item.name)},
     {key:'catalogName',label:'Наименование поставщика',value:item=>raw(item.catalogName)},
+    ...(classification.length?[{key:'classification',label:'Категория / Тип',default:true,value:item=>classification.map(group=>stockGroupValue(item,group)).filter(Boolean).join(' / ')}]:[]),
     ...groups,
     {key:'storageLocations',label:'Склад',header:()=>'<span title="Склад" aria-label="Склад">'+STORAGE_ICON+'</span>',narrow:true,value:item=>inventoryLocations().filter(place=>inventoryItemBelongsToStorage(item,place.locationId)).map(storageName).filter(Boolean).join(', ')},
     {key:'receiptUnit',label:'Ед.',narrow:true,value:item=>raw(item.receiptUnit)},
@@ -797,6 +800,10 @@ function readStockDesktopColumns(){
 }
 function stockColumnEnabled(column,state){
   const aliases={sku:['barcode'],grossWeight:['nominalQuantity','nominalUnit'],canConsume:['canSell'],supplierNames:['supplier'],salePrice:['saleMarkup']};
+  if(column.key==='classification'&&state.classification===undefined){
+    const keys=stockTableClassificationGroups().map(group=>'criterion:'+group.id);
+    if(keys.some(key=>state[key]!==undefined))return keys.some(key=>state[key]===true);
+  }
   if(aliases[column.key]?.some(key=>state[key]===true))return true;
   return state[column.key]??Boolean(column.default);
 }
@@ -823,7 +830,7 @@ function openStockDesktopColumns(anchor,state,onChange,edit=null){
 // Inline editing is a presentation of the existing stock item owner.
 // Changes are drafts, keyed by immutable item and criterion IDs.
 function stockTableEditState(){
-  return {active:false,busy:false,changes:new Map(),originalOrder:null,drag:false,audit:false,auditDrafts:new Map()};
+  return {active:false,busy:false,changes:new Map(),originalOrder:null,drag:false,audit:false,auditDrafts:new Map(),catalogBarcodes:new Map()};
 }
 function stockTableDirty(edit){return Boolean(edit.changes.size);}
 function stockTableAuditDirty(edit){return Boolean(edit.auditDrafts.size);}
@@ -903,6 +910,7 @@ function stockTableCellEditor(item,column,edit){
     ?select({name,value,options:meta.options,aria})
     :field({name,value,type:meta.kind==='text'?'text':'number',autocomplete:'off',
         ...(meta.kind==='integer'?{min:'1',step:'1',inputmode:'numeric'}:meta.kind==='decimal'?{min:'0',step:'any',inputmode:'decimal'}:{}),
+        ...(key==='barcode'&&!value?{placeholder:stockTableLinkedBarcode(item,edit)}:{}),
         data:'aria-label="'+escapeHtml(aria)+'"'});
   return '<div class="stock-inline-cell" data-stock-inline-key="'+escapeHtml(key)+'" data-stock-inline-id="'+escapeHtml(id)+'">'+control+'</div>';
 }
@@ -1089,13 +1097,30 @@ async function stockTableSave(edit,manufacturer){
   }
 }
 
+function stockTableCatalogLinkKey(item){
+  const offer=stockTablePrimaryOffer(item);
+  return offer?.counterpartyId&&offer?.catalogItemId?JSON.stringify([String(item.itemId),String(offer.offerId),String(offer.counterpartyId),String(offer.catalogItemId)]):'';
+}
+function stockTableLinkedBarcode(item,edit){
+  const key=stockTableCatalogLinkKey(item);
+  if(!key)return '';
+  return String(stockTablePrimaryOffer(item)?.barcode||stockTablePrimaryOffer(item)?.supplierBarcode||edit?.catalogBarcodes.get(key)||'').trim();
+}
 function stockTableIdentifiers(item,column,edit,open){
   if(edit?.active)return '<div class="stock-item-identifiers">'+
     stockTableCellEditor(item,{key:'sku',label:'Артикул'},edit)+stockTableCellEditor(item,{key:'barcode',label:'Штрихкод'},edit)+'</div>';
+  const own=String(item.barcode??'').trim(),key=stockTableCatalogLinkKey(item),barcode=own||stockTableLinkedBarcode(item,edit);
   const content='<div class="stock-item-identifiers">'+
     (item.sku?'<span class="stock-identifier-sku">'+escapeHtml(item.sku)+'</span>':'')+
-    (item.barcode?'<span class="stock-identifier-barcode">'+escapeHtml(item.barcode)+'</span>':'')+'</div>';
+    (barcode||key?'<span class="stock-identifier-barcode"'+(!own&&key?' data-stock-catalog-barcode="'+escapeHtml(key)+'" title="Штрихкод из каталога"':'')+'>'+escapeHtml(barcode)+'</span>':'')+'</div>';
   return open?'<button type="button" data-inventory-item="'+escapeHtml(item.itemId)+'" aria-label="'+escapeHtml(item.name)+'">'+content+'</button>':content;
+}
+function stockTableClassification(item,edit){
+  const groups=stockTableClassificationGroups();
+  if(edit?.active)return '<div class="stock-item-identifiers stock-table-classification">'+groups.map(group=>stockTableCellEditor(item,{key:'criterion:'+group.id,label:group.name},edit)||'').join('')+'</div>';
+  const category=groups.find(group=>(group.legacyField||group.id)==='category');
+  const type=groups.find(group=>(group.legacyField||group.id)==='productType');
+  return stockTableStack(category?stockGroupValue(item,category):'',type?stockGroupValue(item,type):'');
 }
 function stockTableStack(first='',second='',title=''){
   return '<span class="stock-table-stack"'+(title?' title="'+escapeHtml(title)+'"':'')+'>'+(first?'<span>'+escapeHtml(first)+'</span>':'')+(second?'<small>'+escapeHtml(second)+'</small>':'')+'</span>';
@@ -1158,7 +1183,7 @@ function stockTableSpecialCell(item,column,edit){
   return null;
 }
 function stockDesktopItemTable(rows,selected,columns,edit=null){
-  const definitions=stockDesktopColumns().filter(column=>!edit?.grouped||!column.key.startsWith('criterion:'));
+  const definitions=stockDesktopColumns().filter(column=>!edit?.grouped||column.key!=='classification'&&!column.key.startsWith('criterion:'));
   const visible=stockVisibleColumns(definitions,columns);
   const opener=visible.find(column=>column.key==='name')||visible.find(column=>['sku','catalogName','position'].includes(column.key));
   return inventoryTable(rows,[
@@ -1170,6 +1195,7 @@ function stockDesktopItemTable(rows,selected,columns,edit=null){
       render:item=>compactCheck({checked:selected.has(String(item.itemId)),aria:'Выбрать '+item.name,data:'data-stock-item-check="'+escapeHtml(item.itemId)+'"'})},
     ...visible.map(column=>({key:column.key,label:edit?.active&&column.key==='salePrice'?'Наценка':column.label,header:column.header,narrow:column.narrow,render:item=>{
       if(column.key==='sku')return stockTableIdentifiers(item,column,edit,column===opener&&!edit?.audit);
+      if(column.key==='classification')return stockTableClassification(item,edit);
       const special=stockTableSpecialCell(item,column,edit);if(special!==null)return special;
       const value=String(column.value(item)??'');
       if(edit?.active)return stockTableCellEditor(item,column,edit)??'<span class="stock-inline-readonly">'+escapeHtml(value)+'</span>';
@@ -1240,7 +1266,7 @@ async function stockTableSaveAudit(edit){
   edit.auditDrafts.clear();
 }
 function stockTableCommonFields(items,edit){
-  const available=[...stockDesktopColumns().filter(column=>column.key.startsWith('criterion:')||['receiptUnit','packageQuantity','tareWeight','consumeQuantity','price','minStock','targetStock'].includes(column.key)),
+  const available=[...stockTableClassificationGroups().map(group=>({key:'criterion:'+group.id,label:group.name})),...stockDesktopColumns().filter(column=>column.key.startsWith('criterion:')||['receiptUnit','packageQuantity','tareWeight','consumeQuantity','price','minStock','targetStock'].includes(column.key)),
     {key:'contentAmount',label:'Масса брутто'},{key:'consumeUnit',label:'Ед. учёта'},{key:'canConsume',label:'Расход'},{key:'canSell',label:'Продажа'},{key:'saleMarkup',label:'Наценка'},{key:'saleMarkupMode',label:'Ед. наценки'}];
   return available.filter(column=>{
     const metas=items.map(item=>stockTableField(item,column.key,inventoryCriterionGroups(),stockTableDraftContext(item,edit.changes.get(String(item.itemId)))));
@@ -1870,6 +1896,32 @@ function openManufacturerStock(root, manufacturer, groupContext = null) {
   let disposeCategoryReorder = () => {};
   let disposeCategoryPreview = () => {};
   let disposeTableReorder=()=>{};
+  // Resolve only exact persisted catalog links, without writing stock data or
+  // rebuilding the table when the read completes. One request per counterparty.
+  const pendingCatalogBarcodes=new Set();
+  const refreshCatalogBarcodes=items=>{
+    const token=getInventorySupplierAuthToken();
+    const pending=items.filter(item=>{
+      const key=stockTableCatalogLinkKey(item);
+      return key&&!String(item.barcode??'').trim()&&!stockTableLinkedBarcode(item,tableEdit)&&!tableEdit.catalogBarcodes.has(key)&&!pendingCatalogBarcodes.has(key);
+    });
+    if(!pending.length)return;
+    const keys=new Map(pending.map(item=>[String(item.itemId),stockTableCatalogLinkKey(item)]));
+    for(const key of keys.values())pendingCatalogBarcodes.add(key);
+    void import('./counterparties.js').then(({loadLinkedSupplierBarcodes})=>loadLinkedSupplierBarcodes(pending)).then(values=>{
+      if(!layer.isConnected||token!==getInventorySupplierAuthToken())return;
+      for(const [id,key] of keys){
+        const item=getInventoryItem(id);if(!item||stockTableCatalogLinkKey(item)!==key)continue;
+        tableEdit.catalogBarcodes.set(key,values.get(id)||'');
+      }
+      listHost?.querySelectorAll('[data-stock-catalog-barcode]').forEach(node=>{
+        const value=tableEdit.catalogBarcodes.get(node.dataset.stockCatalogBarcode);
+        if(value)node.textContent=value;
+      });
+    }).catch(error=>console.warn('Inventory catalog barcode read failed',error)).finally(()=>{
+      for(const key of keys.values())pendingCatalogBarcodes.delete(key);
+    });
+  };
   const renderList = () => {
     disposeTableReorder();
     tableEdit.drag=desktop&&!tableEdit.active&&!tableEdit.busy&&!stockTableAuditDirty(tableEdit)&&STOCK_VIEW.itemsSort==='position-asc';
@@ -1895,6 +1947,7 @@ function openManufacturerStock(root, manufacturer, groupContext = null) {
       desktopMembership=desktopGrouping.grouped
         ? applyStockTableHierarchy(listHost,sortItems(allRows,STOCK_VIEW.itemsSort,true),nestedCriteria,expandedStockGroups,selectedStockItems)
         : new Map();
+      if(!tableEdit.active&&stockColumnEnabled({key:'sku',default:true},desktopColumns))refreshCatalogBarcodes(allRows);
     }
     if(tableEdit.active){
       syncGroupChecks();syncTableEdit();return;

@@ -2106,12 +2106,14 @@ export async function loadLinkedSupplierBarcodes(items){
   const token=getAuthToken(),catalogs=new Map(),values=new Map();
   for(const item of items){
     if(String(item.barcode||'').trim())continue;
-    const offer=item.supplierOffers?.find(row=>String(row.offerId)===String(item.primaryOfferId)&&row.counterpartyId&&row.catalogItemId);
+    const offer=item.supplierOffers?.find(row=>item.primaryOfferId&&String(row.offerId)===String(item.primaryOfferId)&&row.counterpartyId&&row.catalogItemId);
     if(!offer)continue;
+    const direct=String(offer.barcode??offer.supplierBarcode??'').trim();
+    if(direct){values.set(String(item.itemId),direct);continue;}
     const key=String(offer.counterpartyId);
-    if(!catalogs.has(key))catalogs.set(key,await supplierCatalogRows({id:key}));
+    if(!catalogs.has(key))catalogs.set(key,supplierCatalogRows({id:key}));
+    const matches=(await catalogs.get(key)).filter(row=>String(row.id)===String(offer.catalogItemId));
     if(token!==getAuthToken())throw new Error('Сеанс изменился.');
-    const matches=catalogs.get(key).filter(row=>String(row.id)===String(offer.catalogItemId));
     if(matches.length!==1)continue;
     const barcode=String(matches[0].barcode??'').trim();
     if(barcode)values.set(String(item.itemId),barcode);
