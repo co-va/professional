@@ -90,12 +90,14 @@ export function openInventoryTransfer(onSaved = () => {}, {
   let filters={availability:'',unit:'',category:'',productType:''},sort='original',query='';
   const token=getInventorySupplierAuthToken();
   const liveItem=row=>getInventoryItem(row.itemId);
-  const filterOptions=key=>[...new Set(selected.map(row=>String(liveItem(row)?.[key]||'')).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ru'));
+  const filterOptions=key=>[...new Set(sourceRows().map(({item})=>String(item[key]||'')).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ru'));
   const matchesSource=item=>!fromSource()||inventoryItemBelongsToStorage(item,fromSource());
   let fromSource=()=>fromDefault;
+  // The initial selection is the pool, never permission to transfer from another warehouse.
+  const sourceRows=()=>selected.map((row,index)=>({item:liveItem(row),index})).filter(({item})=>item&&matchesSource(item));
   const visibleRows=()=>{
     const needle=query.trim().toLocaleLowerCase('ru');
-    const rows=selected.map((row,index)=>({item:liveItem(row),index})).filter(({item})=>item&&(!needle||[item.name,item.sku,item.barcode,item.manufacturer,item.category,item.productType].some(v=>String(v||'').toLocaleLowerCase('ru').includes(needle)))&&(!filters.availability||(filters.availability==='positive'?stockAt(item,fromSource())>EPS:filters.availability==='assigned'?matchesSource(item):stockAt(item,fromSource())<=EPS))&&(!filters.unit||displayUnit(item.unit)===filters.unit)&&(!filters.category||item.category===filters.category)&&(!filters.productType||item.productType===filters.productType));
+    const rows=sourceRows().filter(({item})=>(!needle||[item.name,item.sku,item.barcode,item.manufacturer,item.category,item.productType].some(v=>String(v||'').toLocaleLowerCase('ru').includes(needle)))&&(!filters.availability||(filters.availability==='positive'?stockAt(item,fromSource())>EPS:filters.availability==='assigned'?matchesSource(item):stockAt(item,fromSource())<=EPS))&&(!filters.unit||displayUnit(item.unit)===filters.unit)&&(!filters.category||item.category===filters.category)&&(!filters.productType||item.productType===filters.productType));
     if(sort==='name-asc'||sort==='name-desc')rows.sort((a,b)=>a.item.name.localeCompare(b.item.name,'ru',{numeric:true})*(sort==='name-asc'?1:-1));
     if(sort==='balance-asc'||sort==='balance-desc')rows.sort((a,b)=>(stockAt(a.item,fromSource())-stockAt(b.item,fromSource()))*(sort==='balance-asc'?1:-1));
     return rows;
@@ -195,7 +197,7 @@ export function openInventoryTransfer(onSaved = () => {}, {
   const readBatch = () => selected.map((original, index) => ({
     item: workbench?liveItem(original):original,
     input: workbench?(drafts.get(String(original.itemId))||''):String(form.elements.namedItem('transferQuantity-' + index)?.value ?? '').trim(),
-  })).filter(row=>row.item&&(!workbench||chosen.has(String(row.item.itemId))));
+  })).filter(row=>row.item&&(!workbench||(matchesSource(row.item)&&chosen.has(String(row.item.itemId)))));
   const syncChecks=()=>{
     if(!workbench)return;
     const checks=[...rowsHost.querySelectorAll('[data-transfer-check]')];
@@ -204,14 +206,14 @@ export function openInventoryTransfer(onSaved = () => {}, {
     const count=checks.filter(check=>check.checked).length;
     if(all){all.checked=checks.length>0&&count===checks.length;all.indeterminate=count>0&&count<checks.length;all.disabled=pending||!checks.length;}
     const counter=form.querySelector('.inventory-transfer-count');
-    const total=selected.filter(row=>liveItem(row)).length;
+    const total=sourceRows().length;
     counter.textContent=total+' / '+chosen.size;
     counter.setAttribute('aria-label','Всего позиций: '+total+'; выбрано: '+chosen.size);
   };
   const renderBatch = () => {
     if (!batch || !rowsHost) return;
     if(workbench){
-      for(const id of chosen)if(!getInventoryItem(id)){chosen.delete(id);drafts.delete(id);}
+      for(const id of chosen){const item=getInventoryItem(id);if(!item||!matchesSource(item)){chosen.delete(id);drafts.delete(id);}}
       const scroll=rowsHost.querySelector('.ui-data-table')?.scrollTop||0;
       rowsHost.innerHTML=inventoryTable(visibleRows(),[
         {key:'select',label:'',narrow:true,header:()=>compactCheck({data:'data-transfer-all',aria:'Выбрать все показанные позиции'}),render:row=>compactCheck({data:'data-transfer-check="'+escapeHtml(row.item.itemId)+'"',aria:'Выбрать '+row.item.name,checked:chosen.has(String(row.item.itemId))})},
@@ -250,7 +252,9 @@ export function openInventoryTransfer(onSaved = () => {}, {
     if (!validLocation(to)) problem = '';
     else if (from && from === to) problem = 'Склады должны отличаться.';
     else if (batch) {
+      if(workbench&&chosen.size>500)problem='За один раз можно выбрать не более 500 позиций.';
       for (const { item, input } of readBatch()) {
+        if(problem)break;
         if (!input || input === '0') continue; // This row only assigns the card.
         const quantity = Number(input.replace(',', '.'));
         const stockUnit = String(item.unit || '');
@@ -303,13 +307,16 @@ export function openInventoryTransfer(onSaved = () => {}, {
       validate();return;
     }
     if (event.target.name === 'fromLocationId') {
-      if(workbench&&previousSource!==currentSource()){drafts.clear();previousSource=currentSource();}
+      if(workbench&&previousSource!==currentSource()){chosen.clear();drafts.clear();previousSource=currentSource();}
       renderBatch();
       updateSingleUnit();
     } else if (event.target.name === 'itemId') updateSingleUnit();
     validate();
   };
   const onInput=event=>{
+    // Native checkbox input fires before change. Do not reconcile the old Set
+    // against the new native checked state until onChange records the choice.
+    if(workbench&&event.target.matches('[data-transfer-check],[data-transfer-all]'))return;
     if(workbench&&event.target.name?.startsWith('transferQuantity-')){
       const index=Number(event.target.name.slice('transferQuantity-'.length)),item=selected[index];
       if(item)drafts.set(String(item.itemId),event.target.value);
@@ -325,7 +332,7 @@ export function openInventoryTransfer(onSaved = () => {}, {
     ],sort,value=>{sort=value;sortButton.setAttribute('aria-pressed',String(sort!=='original'));refresh();}));
     const choice=(name,label,values,current)=>select({name,label,value:current,options:[{value:'',label:'Все'},...values]});
     filterButton?.addEventListener('click',()=>inventoryDesktopFilter(filterButton,filters,state=>
-      choice('availability','Остаток',[{value:'positive',label:'Есть остаток'},{value:'zero',label:'Нет остатка'},{value:'assigned',label:'На исходном складе'}],state.availability)+
+      choice('availability','Остаток',[{value:'positive',label:'Есть остаток'},{value:'zero',label:'Нет остатка'}],state.availability)+
       choice('unit','Единица',[...new Set(filterOptions('unit').map(displayUnit))].map(value=>({value,label:value})),state.unit)+
       choice('category','Категория',filterOptions('category').map(value=>({value,label:value})),state.category)+
       choice('productType','Тип',filterOptions('productType').map(value=>({value,label:value})),state.productType),
