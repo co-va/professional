@@ -755,6 +755,10 @@ function initStockCategoryDragPreview(sequence) {
 function stockTableClassificationGroups(criteria=inventoryCriterionGroups()){
   return ['category','productType'].map(key=>criteria.find(group=>(group.legacyField||group.id)===key)).filter(Boolean);
 }
+// A wrapped heading retains its typography; mute only independent secondary data labels.
+function stockTableHeader(first,second='',secondary=false){
+  return '<span class="stock-table-header"><span>'+escapeHtml(first)+'</span>'+(second?'<span'+(secondary?' class="stock-table-header-secondary"':'')+'>'+escapeHtml(second)+'</span>':'')+'</span>';
+}
 function stockDesktopColumns(criteria=inventoryCriterionGroups()){
   const raw=value=>String(value??'');
   const numeric=value=>value==null||value===''||!Number.isFinite(Number(value))?'':numberText(value);
@@ -767,23 +771,23 @@ function stockDesktopColumns(criteria=inventoryCriterionGroups()){
     .map(group=>({key:'criterion:'+group.id,label:group.name,value:item=>stockGroupValue(item,group)}));
   return [
     {key:'position',label:'№',narrow:true,default:true,value:item=>Number(item.position)>0?String(item.position):''},
-    {key:'sku',label:'Артикул / Штрихкод',default:true,value:item=>[raw(item.sku),raw(item.barcode)].filter(Boolean).join(' / ')},
+    {key:'sku',label:'Артикул / Штрихкод',header:()=>stockTableHeader('Артикул /','Штрихкод',true),default:true,value:item=>[raw(item.sku),raw(item.barcode)].filter(Boolean).join(' / ')},
     {key:'name',label:'Наименование',default:true,value:item=>raw(item.name)},
     {key:'catalogName',label:'Наименование поставщика',value:item=>raw(item.catalogName)},
-    ...(classification.length?[{key:'classification',label:'Категория / Тип',default:true,value:item=>classification.map(group=>stockGroupValue(item,group)).filter(Boolean).join(' / ')}]:[]),
+    ...(classification.length?[{key:'classification',label:'Категория / Тип',header:()=>stockTableHeader('Категория /','Тип',true),default:true,value:item=>classification.map(group=>stockGroupValue(item,group)).filter(Boolean).join(' / ')}]:[]),
     ...groups,
     {key:'storageLocations',label:'Склад',header:()=>'<span title="Склад" aria-label="Склад">'+STORAGE_ICON+'</span>',narrow:true,value:item=>inventoryLocations().filter(place=>inventoryItemBelongsToStorage(item,place.locationId)).map(storageName).filter(Boolean).join(', ')},
     {key:'receiptUnit',label:'Ед.',narrow:true,value:item=>raw(item.receiptUnit)},
     {key:'packageQuantity',label:'Кол-во',narrow:true,value:item=>item.receiptUnit==='уп.'?numeric(stockPackPieces(item)):''},
-    {key:'grossWeight',label:'Масса брутто / нетто',header:()=>'<span class="stock-table-stack"><span>Масса</span><small>Брутто / Нетто</small></span>',value:item=>withUnit(stockTableContent(item).gross,stockTableContent(item).unit)},
+    {key:'grossWeight',label:'Масса брутто / нетто',header:()=>'<span class="stock-table-header"><span>Масса</span><span>Брутто / <span class="stock-table-header-secondary">Нетто</span></span></span>',value:item=>withUnit(stockTableContent(item).gross,stockTableContent(item).unit)},
     {key:'tareWeight',label:'Масса тары',narrow:true,value:item=>withUnit(stockTableContent(item).tare,'г')},
     {key:'unit',label:'Ед. учёта',narrow:true,value:item=>stockTableExpenseUnit(item)},
-    {key:'consumeQuantity',label:'Кол-во расхода',narrow:true,header:()=>'<span class="stock-table-stack"><span>Кол-во</span><small>расхода</small></span>',value:item=>withUnit(item.consumeQuantity??1,stockTableExpenseUnit(item))},
-    {key:'canConsume',label:'Расход / Продажа',narrow:true,header:()=>'<span class="stock-table-stack"><span>Расход /</span><small>Продажа</small></span>',value:item=>''},
+    {key:'consumeQuantity',label:'Кол-во расхода',narrow:true,header:()=>stockTableHeader('Кол-во','расхода'),value:item=>withUnit(item.consumeQuantity??1,stockTableExpenseUnit(item))},
+    {key:'canConsume',label:'Расход / Продажа',narrow:true,header:()=>stockTableHeader('Расход /','Продажа'),value:item=>''},
     {key:'supplierNames',label:'Контрагент',default:true,value:item=>[...new Set(stockSupplierNames(item))].join(', ')},
     {key:'price',label:'Цена',narrow:true,default:true,value:item=>price(stockTableCatalogQuote(item).full)},
     {key:'basePrice',label:'Себестоимость',narrow:true,value:item=>{const cost=stockTableReplacementUnitCost(item);return cost?price(cost.value)+'/'+cost.unit:'';}},
-    {key:'salePrice',label:'Цена продажи',narrow:true,header:()=>'<span class="stock-table-stack"><span>Цена</span><small>Продажа</small></span>',value:item=>item.canSell===true?price(item.salePrice):''},
+    {key:'salePrice',label:'Цена продажи',narrow:true,header:()=>stockTableHeader('Цена','Продажа'),value:item=>item.canSell===true?price(item.salePrice):''},
     {key:'targetStock',label:'Желаемый остаток',value:item=>withUnit(inventoryStockThresholdInput(item,item.targetStock),item.thresholdUnit||item.receiptUnit||item.unit)},
     {key:'minStock',label:'Критический остаток',value:item=>withUnit(inventoryStockThresholdInput(item,item.minStock),item.thresholdUnit||item.receiptUnit||item.unit)},
     {key:'balance',label:'Остаток',narrow:true,default:true,value:item=>{const b=stockTableBalanceValues(item,STOCK_VIEW.storageScope);return withUnit(b.quantity,b.unit);}},
