@@ -110,6 +110,12 @@ async function loadCompanies({ force = false } = {}) {
     if (state.inFlight === promise) state.inFlight = null;
   }
 }
+// Reuse the authenticated counterparty catalog for purchase order selection.
+export async function loadInventoryOrderSupplierNames() {
+  const companies=await loadCompanies();
+  return [...new Set(companies.map(company=>String(company.name||'').trim()).filter(Boolean))]
+    .sort((a,b)=>a.localeCompare(b,'ru'));
+}
 async function importExcel(action, file, fields = {}) {
   const token = getAuthToken();
   const data = new FormData();

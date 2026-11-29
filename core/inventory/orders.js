@@ -8,6 +8,7 @@ import {
 import { canUseCapability } from '../access.js';
 import { VIEW_ICON, DATA_EXCHANGE_ICON } from '../../ui/buttons/index.js';
 import { compactCheck } from '../../ui/selection/check-list.js';
+import { moveDesktopQTool } from '../../ui/v2/z-layout.js';
 import { escapeHtml } from '../../ui/utils/escape-html.js';
 import {
   getInventoryItem, getInventoryItems, getInventoryOrder, getInventoryOrders,
@@ -208,8 +209,11 @@ function initialOrderLines(catalog, recommendations, manufacturerFilter = '', ex
   return { suggestionById, selected };
 }
 
-function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufacturerFilter = '', sorting = 'position' } = {}, existing = null, onSaved = () => {}, seedItemIds = []) {
-  const catalog = getInventoryItems();
+function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufacturerFilter = '', sorting = 'position', directSuppliers = null } = {}, existing = null, onSaved = () => {}, seedItemIds = []) {
+  const direct=Array.isArray(directSuppliers)&&seedItemIds.length>0&&!existing;
+  const seed=new Set(seedItemIds.map(String));
+  const catalog = getInventoryItems().filter(item=>!direct||seed.has(String(item.itemId)));
+  const quoteFor=item=>direct&&!supplier?null:orderSupplierQuote(item,supplier);
   let currentMode = mode;
   const recommendations = currentMode === 'all' ? [] : inventoryOrderSuggestions(currentMode);
   const { suggestionById, selected } = initialOrderLines(catalog, recommendations, manufacturerFilter, existing, seedItemIds);
@@ -226,7 +230,7 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
     const quantity = selected.get(item.itemId) || (item.suggestedQuantity > 0 ? suggestedPacks(item) : 1);
     const label = orderItemLabel(item);
     const oldLine = existingByItem.get(item.itemId);
-    const quote = orderSupplierQuote(item, supplier);
+    const quote = quoteFor(item);
     const oldPrice = oldLine?.packPrice == null ? null : Number(oldLine.packPrice);
     // When revisiting a formed order, never silently replace its saved
     // invoice price with a newly imported supplier price. The explicit
@@ -268,9 +272,24 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
       '</div>' +
       '</section>';
   };
-  const includedRows = rows.map((item, index) => selected.has(item.itemId) ? rowMarkup(item, index) : '').join('');
-  const excludedRows = rows.map((item, index) => !selected.has(item.itemId) ? rowMarkup(item, index) : '').join('');
-  const markup = '<div class="form-grid" data-inventory-order-review>' +
+  const includedRows = direct?'':rows.map((item, index) => selected.has(item.itemId) ? rowMarkup(item, index) : '').join('');
+  const excludedRows = direct?'':rows.map((item, index) => !selected.has(item.itemId) ? rowMarkup(item, index) : '').join('');
+  const directTable=()=>inventoryTable(rows.map((item,index)=>({item,index})),[
+    {key:'name',label:'Наименование',render:({item,index})=>'<span class="inventory-order-seed-name" data-inventory-order-row="'+index+'" title="'+escapeHtml(item.name)+'">'+escapeHtml(item.name)+'</span>'},
+    {key:'quantity',label:'Кол-во',narrow:true,render:({item,index})=>field({label:'',name:'orderPackages-'+index,type:'number',min:'1',max:'100000',step:'1',inputmode:'numeric',value:String(selected.get(item.itemId)||1),aria:'Количество '+item.name})},
+    {key:'price',label:'Цена',narrow:true,render:({item,index})=>field({label:'',name:'orderPrice-'+index,type:'number',min:'0',max:'100000000',step:'0.01',inputmode:'decimal',value:'',placeholder:'—',aria:'Цена '+item.name})},
+    {key:'total',label:'Сумма',narrow:true,render:({index})=>'<span data-inventory-order-line-total="'+index+'">—</span>'}
+  ],'Заказ');
+  const markup = direct?'<div class="form-grid inventory-order-seed-form" data-inventory-order-review>'+
+    select({label:'Поставщик',name:'orderSeedSupplier',value:'',className:'stock-desktop-select',searchable:true,
+      options:[{value:'',label:'Не выбран'},...directSuppliers.map(value=>({value,label:value}))]})+
+    '<output data-inventory-order-selection-count></output>'+
+    '<p data-inventory-order-empty hidden>Позиций нет.</p>'+
+    '<div data-inventory-order-seed-table>'+directTable()+'</div>'+
+    '<p data-inventory-order-total></p>'+
+    '<p class="form-error" role="status" data-inventory-order-selection-error></p>'+
+    actionBlock(button('Сформировать',{data:'data-inventory-order-create'}))+
+    '</div>':'<div class="form-grid" data-inventory-order-review>' +
     '<p data-inventory-order-selection-count></p>' +
     '<p data-inventory-order-empty' + (selected.size ? ' hidden' : '') + '>Позиций нет. Добавьте из каталога.</p>' +
     '<details data-inventory-order-excluded' + (currentMode === 'all' ? ' open' : '') + '>' +
@@ -288,12 +307,12 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
       data: 'data-inventory-order-create',
     })) +
     '</div>';
-  const layer = mountModal(root, modal(markup, { variant: 'q' }));
+  const layer = mountModal(root, modal(markup, direct?{variant:'q',title:'Заказ',surface:'app'}:{variant:'q'}));
   if (!layer) return null;
   // Q header owns one existing shared Select: switch category in place,
   // without closing or reopening Q2 or discarding typed quantities.
   const header = layer.querySelector('[data-v2-q-header-content]');
-  if (header) header.innerHTML = select({
+  if (header&&!direct) header.innerHTML = select({
     label: '', name: 'orderReviewMode', value: currentMode, options: ORDER_MODES,
   });
   const activeList = layer.querySelector('[data-inventory-order-active]');
@@ -307,20 +326,27 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
   const submit = layer.querySelector('[data-inventory-order-create]');
   const errorHost = layer.querySelector('[data-inventory-order-selection-error]');
   let saving = false;
+  const supplierControl=layer.querySelector('[name="orderSeedSupplier"]');
+  if(direct){
+    layer.querySelector('.v2-layer--standard')?.classList.add('inventory-order-seed-q');
+    moveDesktopQTool(submit);
+    submit.classList.add('inventory-order-seed-save');
+  }
 
   // Moving existing nodes preserves any edited quantities and iOS focus.
   // No local row renderer, UI toolkit copy, or extra selection dialog.
   const sync = () => {
     const total = selected.size;
-    includedCount.textContent = 'В заказе: ' + total;
+    includedCount.textContent = direct?String(total):'В заказе: ' + total;
     let priced = 0;
     let amountTotal = 0;
     for (const item of rows) {
       const index = indexByItem.get(item.itemId);
-      const priceHost = layer.querySelector('[data-inventory-order-row="' + index + '"]');
+      const marker=layer.querySelector('[data-inventory-order-row="' + index + '"]');
+      const priceHost = direct?marker?.closest('tr'):marker;
       const difference = priceHost?.querySelector('[data-inventory-order-price-difference]');
       const value = orderPriceInput(priceHost?.querySelector('[name="orderPrice-' + index + '"]')?.value);
-      const quote = orderSupplierQuote(item, supplier);
+      const quote = quoteFor(item);
       if (difference) {
         const delta = value == null || !Number.isFinite(value) || quote?.price == null
           ? null : Math.round((value - quote.price) * 100) / 100;
@@ -336,7 +362,10 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
       if (!selected.has(item.itemId)) continue;
       const inputQty = priceHost?.querySelector('[name="orderPackages-' + index + '"]');
       const quantity = Number(inputQty?.value);
-      if (value == null || !Number.isFinite(value) || !Number.isFinite(quantity) || quantity < 1) continue;
+      const lineTotal=priceHost?.querySelector('[data-inventory-order-line-total]');
+      const valid= value!=null&&Number.isFinite(value)&&Number.isSafeInteger(quantity)&&quantity>=1&&quantity<=100000;
+      if(lineTotal)lineTotal.textContent=valid?amount(value*quantity):'—';
+      if (!valid) continue;
       priced += 1;
       amountTotal += value * quantity;
     }
@@ -344,9 +373,12 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
     totalHost.textContent = missing
       ? 'Известная сумма: ' + rubles(amountTotal) + ' · без цены: ' + missing + ' поз.'
       : 'Итого: ' + rubles(amountTotal);
-    excludedCount.textContent = 'Исключено: ' + (rows.length - total);
+    if(excludedCount)excludedCount.textContent = 'Исключено: ' + (rows.length - total);
     empty.hidden = total !== 0;
-    submit.disabled = saving || total === 0;
+    submit.disabled = saving || total === 0 || total>500;
+    if(direct){
+      for(const input of layer.querySelectorAll('[data-inventory-order-review] input,[data-inventory-order-review] .ui-select__control'))input.disabled=saving;
+    }
   };
   const updateSearch = () => {
     const term = String(search?.value || '').trim().toLocaleLowerCase('ru-RU');
@@ -408,7 +440,7 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
     for (const item of rows) {
       if (!selected.has(item.itemId)) continue;
       const index = indexByItem.get(item.itemId);
-      const quote = orderSupplierQuote(item, supplier);
+      const quote = quoteFor(item);
       const price = layer.querySelector('[name="orderPrice-' + index + '"]');
       if (price && quote?.price != null) price.value = String(quote.price);
     }
@@ -458,8 +490,20 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
     sync();
   });
   search?.addEventListener('input', updateSearch);
+  supplierControl?.addEventListener('change',()=>{
+    if(saving)return;
+    const next=String(supplierControl.value||'').trim();
+    if(next===supplier)return;
+    supplier=next;
+    for(const item of rows){
+      const price=layer.querySelector('[name="orderPrice-'+indexByItem.get(item.itemId)+'"]');
+      const quote=quoteFor(item);
+      if(price)price.value=quote?.price==null&&quote?.expectedPrice==null?'':String(quote.price??quote.expectedPrice);
+    }
+    sync();
+  });
   submit?.addEventListener('click', async () => {
-    if (saving || !selected.size) return;
+    if (saving || !selected.size || selected.size>500) return;
     const lines = [];
     errorHost.textContent = '';
     for (const item of rows) {
@@ -478,7 +522,7 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
         errorHost.textContent = 'Проверьте цену позиции: ' + item.name;
         return;
       }
-      const quote = orderSupplierQuote(item, supplier);
+      const quote = quoteFor(item);
       const old = existingByItem.get(item.itemId);
       // An unknown price is explicitly zero until the invoice arrives. Never
       // substitute an offer from another supplier via the server primary offer.
@@ -507,6 +551,7 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
     }
   });
   sync();
+  if(direct&&selected.size>500)errorHost.textContent='В одном заказе не более 500 позиций.';
   return layer;
 }
 
@@ -555,11 +600,21 @@ function openInventoryOrderSelection(root, existing = null, onSaved = () => {}, 
   return criteria;
 }
 
-// Reuse the existing Q1/Q2 order workflow with the current stock selection.
-export function openInventoryOrderFromSelection(root, selectedItemIds = [], onSaved = () => {}) {
+// Already selected Desktop stock positions go directly to the existing order
+// review/save owner. Criteria are only for a new selection from the catalog.
+export async function openInventoryOrderFromSelection(root, selectedItemIds = [], onSaved = () => {}) {
   const ids = [...new Set(selectedItemIds.map(String))].filter(id => Boolean(getInventoryItem(id)));
   if (!ids.length) return openNotice({ title: 'Заказ', message: 'Выберите позиции для заказа.' });
-  return openInventoryOrderSelection(root, null, onSaved, ids);
+  if(!inventoryDesktop(root))return openInventoryOrderSelection(root,null,onSaved,ids);
+  if(ids.length>500)return openNotice({title:'Заказ',message:'В одном заказе не более 500 позиций.'});
+  // Known counterparties are the same catalog as Orders; current offer names
+  // are a fallback if the counterparty read is temporarily unavailable.
+  const fallback=getInventoryItems().flatMap(item=>[item.supplier,...(item.supplierOffers||[]).map(offer=>offer.supplier)]);
+  let companies=[];
+  try{const {loadInventoryOrderSupplierNames}=await import('./counterparties.js');companies=await loadInventoryOrderSupplierNames();}catch{}
+  if(!root.isConnected)return null;
+  const directSuppliers=[...new Set([...companies,...fallback].map(value=>String(value||'').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ru'));
+  return openInventoryOrderReview(root,{mode:'all',directSuppliers},null,onSaved,ids);
 }
 
 // A supplier invoice arrives after a purchase order was already formed.
