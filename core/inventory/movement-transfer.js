@@ -146,7 +146,7 @@ export function openInventoryTransfer(onSaved = () => {}, {
       sheet?.classList.add('inventory-transfer-desktop-q');
       submit.classList.add('inventory-transfer-apply');
       headerSelectors=document.createElement('div');
-      headerSelectors.className='desktop-q-toolbar inventory-transfer-selectors';
+      headerSelectors.className='inventory-transfer-selectors';
       headerSelectors.setAttribute('data-desktop-q-secondary-tools','');
       headerSelectors.setAttribute('data-v2-layer-gesture-ignore','');
       for(const name of ['fromLocationId','toLocationId']){
