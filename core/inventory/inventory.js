@@ -779,11 +779,11 @@ function stockDesktopColumns(criteria=inventoryCriterionGroups()){
     {key:'tareWeight',label:'Масса тары',narrow:true,value:item=>withUnit(stockTableContent(item).tare,'г')},
     {key:'unit',label:'Ед. учёта',narrow:true,value:item=>stockTableExpenseUnit(item)},
     {key:'consumeQuantity',label:'Кол-во расхода',narrow:true,header:()=>'<span class="stock-table-stack"><span>Кол-во</span><small>расхода</small></span>',value:item=>withUnit(item.consumeQuantity??1,stockTableExpenseUnit(item))},
-    {key:'canConsume',label:'Расход / Продажа',narrow:true,value:item=>''},
+    {key:'canConsume',label:'Расход / Продажа',narrow:true,header:()=>'<span class="stock-table-stack"><span>Расход /</span><small>Продажа</small></span>',value:item=>''},
     {key:'supplierNames',label:'Контрагент',default:true,value:item=>[...new Set(stockSupplierNames(item))].join(', ')},
     {key:'price',label:'Цена',narrow:true,default:true,value:item=>price(stockTableCatalogQuote(item).full)},
     {key:'basePrice',label:'Себестоимость',narrow:true,value:item=>{const cost=stockTableReplacementUnitCost(item);return cost?price(cost.value)+'/'+cost.unit:'';}},
-    {key:'salePrice',label:'Цена продажи',narrow:true,value:item=>item.canSell===true?price(item.salePrice):''},
+    {key:'salePrice',label:'Цена продажи',narrow:true,header:()=>'<span class="stock-table-stack"><span>Цена</span><small>Продажа</small></span>',value:item=>item.canSell===true?price(item.salePrice):''},
     {key:'targetStock',label:'Желаемый остаток',value:item=>withUnit(inventoryStockThresholdInput(item,item.targetStock),item.thresholdUnit||item.receiptUnit||item.unit)},
     {key:'minStock',label:'Критический остаток',value:item=>withUnit(inventoryStockThresholdInput(item,item.minStock),item.thresholdUnit||item.receiptUnit||item.unit)},
     {key:'balance',label:'Остаток',narrow:true,default:true,value:item=>{const b=stockTableBalanceValues(item,STOCK_VIEW.storageScope);return withUnit(b.quantity,b.unit);}},
@@ -1193,7 +1193,7 @@ function stockDesktopItemTable(rows,selected,columns,edit=null){
     {key:'select',label:'',narrow:true,
       header:()=>compactCheck({checked:rows.length>0&&rows.every(item=>selected.has(String(item.itemId))),aria:'Выбрать все позиции таблицы',data:'data-stock-select-all'}),
       render:item=>compactCheck({checked:selected.has(String(item.itemId)),aria:'Выбрать '+item.name,data:'data-stock-item-check="'+escapeHtml(item.itemId)+'"'})},
-    ...visible.map(column=>({key:column.key,label:edit?.active&&column.key==='salePrice'?'Наценка':column.label,header:column.header,narrow:column.narrow,render:item=>{
+    ...visible.map(column=>({key:column.key,label:edit?.active&&column.key==='salePrice'?'Наценка':column.label,header:edit?.active&&column.key==='salePrice'?undefined:column.header,narrow:column.narrow,render:item=>{
       if(column.key==='sku')return stockTableIdentifiers(item,column,edit,column===opener&&!edit?.audit);
       if(column.key==='classification')return stockTableClassification(item,edit);
       const special=stockTableSpecialCell(item,column,edit);if(special!==null)return special;
