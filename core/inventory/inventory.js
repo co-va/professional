@@ -45,7 +45,7 @@ import { classificationOptions, openInventoryClassificationGroups,
 import { openInventoryStorageLocations, openInventoryStoragePicker, inventoryStorageChoices, reconcileLegacyInventoryStorage } from './storage.js';
 import { openInventoryTransfer } from './movement-transfer.js';
 import { renderStockBrandList, buildStockCatalogGroups, stockRootCriterion, stockNestedCriteria } from './stock-catalog.js';
-import { stockGroupTree, sortedStockChildren, stockGroupValue } from './grouping.js';
+import { stockGroupTree, sortedStockChildren, stockGroupValue, stockGroupPath } from './grouping.js';
 import { getProfile } from '../profile/data.js';
 import { planInventoryPositionReorder, planInventoryMoveToEnd } from './position-reorder-plan.js';
 import { catalogDisclosure } from './catalog-ui.js';
@@ -876,6 +876,19 @@ function stockTableMergeOrder(full,visible){
   let index=0;
   return full.map(id=>ids.has(id)?visible[index++]:id);
 }
+function stockTableMergeGroupedOrder(full,visible,original,groupKey){
+  const wanted=new Set(visible);
+  const before=original.filter(id=>wanted.has(id));
+  if(before.length!==visible.length||wanted.size!==visible.length||visible.some(id=>!full.includes(id)))
+    throw new Error('Состав списка изменился.');
+  if(visible.some((id,index)=>groupKey(id)!==groupKey(before[index])))
+    throw new Error('Для переноса в другую группу измените её значение в таблице.');
+  const groups=new Map();
+  for(const id of visible){const key=groupKey(id);if(!groups.has(key))groups.set(key,[]);groups.get(key).push(id);}
+  let next=full;
+  for(const ids of groups.values())next=stockTableMergeOrder(next,ids);
+  return next;
+}
 function stockTableSortDraft(items,edit){
   if(!edit?.order||STOCK_VIEW.itemsSort!=='position-asc')return items;
   const ranks=new Map(edit.order.map((id,index)=>[id,index+1]));
@@ -1357,6 +1370,7 @@ function openManufacturerStock(root, manufacturer, groupContext = null) {
     if(addButton)addButton.disabled=tableEdit.active;
     if(searchInput)searchInput.disabled=tableEdit.busy;
     searchRow?.querySelectorAll('[data-inventory-company-columns],[data-inventory-company-filter],[data-inventory-company-sort]').forEach(control=>control.disabled=tableEdit.busy);
+    if(listHost)listHost.inert=tableEdit.busy;
     listHost?.querySelectorAll('.stock-inline-cell input,.stock-inline-cell button').forEach(control=>control.disabled=tableEdit.busy);
   };
   let desktopMembership=new Map();
@@ -1510,7 +1524,7 @@ function openManufacturerStock(root, manufacturer, groupContext = null) {
   let disposeTableReorder=()=>{};
   const renderList = () => {
     disposeTableReorder();
-    tableEdit.drag=desktop&&tableEdit.active&&!tableEdit.busy&&!desktopGrouping.grouped&&STOCK_VIEW.itemsSort==='position-asc'&&!groupContext;
+    tableEdit.drag=desktop&&tableEdit.active&&!tableEdit.busy&&STOCK_VIEW.itemsSort==='position-asc';
     syncSelected();
     disposeCategoryPreview();
     disposeCategoryReorder();
@@ -1540,12 +1554,16 @@ function openManufacturerStock(root, manufacturer, groupContext = null) {
         if(body){
           body.classList.add('list-entries');
           body.querySelectorAll('[data-stock-edit-drag]').forEach(handle=>{handle.closest('tr').dataset.reorderId=handle.dataset.stockEditDrag;});
-          disposeTableReorder=initV2ListReorder(body,{selector:'tr[data-reorder-id]',onReorder:ids=>{
+          const original=[...body.querySelectorAll('tr[data-reorder-id]')].map(row=>row.dataset.reorderId);
+          const groupKey=id=>JSON.stringify(stockGroupPath(getInventoryItem(id),nestedCriteria).map(({group,valueId})=>[group.id,valueId]));
+          disposeTableReorder=initV2ListReorder(body,{selector:'tr[data-reorder-id]:not([hidden])',onReorder:ids=>{
             if(tableEdit.busy||!tableEdit.active)throw new Error('Редактирование недоступно.');
             if([...tableEdit.changes.values()].some(row=>row.has('position')||row.has('criterion:manufacturer')))throw new Error('Сначала сохраните изменение номера или производителя.');
             const current=stockTableOrder(getInventoryItems(),actualManufacturer);
             tableEdit.originalOrder??=current;
-            const next=stockTableMergeOrder(tableEdit.order||current,ids);
+            const next=desktopGrouping.grouped
+              ?stockTableMergeGroupedOrder(tableEdit.order||current,ids,original,groupKey)
+              :stockTableMergeOrder(tableEdit.order||current,ids);
             tableEdit.order=JSON.stringify(next)===JSON.stringify(tableEdit.originalOrder)?null:next;
             if(!tableEdit.order)tableEdit.originalOrder=null;
             renderList();
