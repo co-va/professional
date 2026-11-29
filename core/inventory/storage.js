@@ -45,6 +45,10 @@ export function reconcileLegacyInventoryStorage() {
     for (const {name,items} of groups) {
       let site=existingSite(name);
       if (!site) {
+        // Explicit archive takes priority over legacy Excel labels. Otherwise
+        // opening Stock silently recreates a warehouse the owner deleted.
+        const archived=getInventoryStorageLocations().some(place=>place.archivedAt&&String(place.name||'').trim().toLocaleLowerCase('ru-RU')===name.toLocaleLowerCase('ru-RU'));
+        if(archived)continue;
         await createInventoryStorageLocation({name});
         site=existingSite(name);
         if(!site)throw new Error('Не удалось восстановить склад «'+name+'».');

@@ -4,6 +4,7 @@ import { actionBlock, button, field, modal, mountModal, select, twoColumnLayout 
 import { escapeHtml } from '../../ui/utils/escape-html.js';
 import { getInventoryItem, getInventoryItems, getInventoryStorageLocations } from './data.js';
 import { transferInventoryStock } from './service.js';
+import { stockTableReceiptUnit } from './stock-table-values.js';
 
 const EPS = 0.000001;
 const locations = () => getInventoryStorageLocations().filter(item => item && !item.archivedAt);
@@ -51,15 +52,15 @@ function inferredSource(items, places) {
   return candidates.size === 1 ? [...candidates][0] : '';
 }
 
-function compactTransferRow(item, index, from) {
+function compactTransferRow(item, index, from, desktopReceiptUnits = false) {
   const balance = stockAt(item, from);
-  const unit = String(item.unit || 'шт.');
+  const unit = desktopReceiptUnits ? stockTableReceiptUnit(item) : String(item.unit || 'шт.');
   // Shared Inventory / Audit geometry: name and balance on the left,
   // editable numerical quantity on the right. Never render V2 cards here.
   return '<div class="data-edit-row inventory-transfer-row" data-inventory-transfer-row="' + index + '">' +
     '<div class="data-edit-row__name inventory-transfer-row__name">' +
       '<strong title="' + escapeHtml(item.name) + '">' + escapeHtml(item.name) + '</strong>' +
-      '<small>Остаток: ' + quantityLabel(balance) + ' ' + escapeHtml(unit) + '</small>' +
+      '<small>Остаток: ' + quantityLabel(balance) + ' ' + escapeHtml(item.unit || '') + '</small>' +
     '</div>' +
     '<div class="inventory-editor-number">' +
       field({ label: '', name: 'transferQuantity-' + index,
@@ -72,7 +73,7 @@ function compactTransferRow(item, index, from) {
 }
 
 export function openInventoryTransfer(onSaved = () => {}, {
-  selectedItemIds = [], fromLocationId = '', existingLayer = null,
+  selectedItemIds = [], fromLocationId = '', existingLayer = null, desktopReceiptUnits = false,
 } = {}) {
   const stock = getInventoryItems();
   const selected = [...new Set(selectedItemIds)].map(id => getInventoryItem(id)).filter(Boolean);
@@ -94,7 +95,7 @@ export function openInventoryTransfer(onSaved = () => {}, {
       (batch
         ? '<p class="ui-list__secondary">Выбрано позиций: ' + selected.length + '</p>' +
           '<div data-inventory-transfer-rows></div>' +
-          '<p class="ui-list__secondary">Без количества — только карточка в другом складе. С количеством — перемещение остатка.</p>'
+          (desktopReceiptUnits?'<p class="ui-list__secondary">Количество в единицах прихода (шт./уп.). Без количества карточка добавляется на склад назначения; исходная принадлежность сохраняется.</p>':'<p class="ui-list__secondary">Без количества — только карточка в другом складе. С количеством — перемещение остатка.</p>')
         : select({ label: 'Товар', name: 'itemId', value: '',
             options: [{ value: '', label: 'Выбрать товар' },
               ...stock.map(item => ({
@@ -140,7 +141,7 @@ export function openInventoryTransfer(onSaved = () => {}, {
     if (!batch || !rowsHost) return;
     const remembered = readBatch().map(row => row.input);
     rowsHost.innerHTML = selected.map((item, index) =>
-      compactTransferRow(item, index, currentSource())).join('');
+      compactTransferRow(item, index, currentSource(), desktopReceiptUnits)).join('');
     remembered.forEach((value, index) => {
       const input = form.elements.namedItem('transferQuantity-' + index);
       if (input) input.value = value;
@@ -173,8 +174,8 @@ export function openInventoryTransfer(onSaved = () => {}, {
       for (const { item, input } of readBatch()) {
         if (!input || input === '0') continue; // This row only assigns the card.
         const quantity = Number(input.replace(',', '.'));
-        const stockUnit = String(item.unit || '');
-        if (!Number.isFinite(quantity) || quantity < 0 ||
+        const stockUnit = desktopReceiptUnits ? stockTableReceiptUnit(item) : String(item.unit || '');
+        if (!stockUnit || !Number.isFinite(quantity) || quantity < 0 ||
             Math.round(quantity * 1000) / 1000 !== quantity ||
             (['шт.', 'уп.'].includes(stockUnit) && !Number.isSafeInteger(quantity))) {
           problem = 'Проверьте количество для «' + item.name + '».';
@@ -184,7 +185,7 @@ export function openInventoryTransfer(onSaved = () => {}, {
           problem = 'Выберите исходный склад для перемещения количества.';
           break;
         }
-        if (quantity > stockAt(item, from) + EPS) {
+        if ((stockUnit === item.unit && quantity > stockAt(item, from) + EPS) || (stockUnit !== item.unit && stockAt(item, from) <= EPS)) {
           problem = 'Недостаточный остаток: ' + item.name + '.';
           break;
         }
@@ -233,7 +234,7 @@ export function openInventoryTransfer(onSaved = () => {}, {
     if (batch) {
       assignmentItemIds = selected.map(item => item.itemId);
       lines = readBatch().filter(row => Number(row.input) > 0).map(row => ({
-        itemId: row.item.itemId, quantity: Number(row.input), unit: row.item.unit,
+        itemId: row.item.itemId, quantity: Number(row.input), unit: desktopReceiptUnits ? stockTableReceiptUnit(row.item) : row.item.unit,
       }));
     } else {
       const itemId = String(form.elements.namedItem('itemId')?.value || '');

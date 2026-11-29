@@ -901,12 +901,9 @@ function stockTableSetEdit(edit,id,key,initial,value){
 function stockTableReadDraft(edit,item,key,field){
   return edit.changes.get(String(item.itemId))?.get(key)?.value??field.value;
 }
-// Native desktop dropdown: no nested X picker; shared field geometry.
-function stockDesktopSelect({name,label='',value='',options=[],aria='',required=false}){
-  return '<label class="field stock-desktop-select">'+(label?'<span>'+escapeHtml(label)+'</span>':'')+
-    '<select name="'+escapeHtml(name)+'" aria-label="'+escapeHtml(aria||label)+'"'+(required?' required':'')+'>'+
-    options.map(option=>'<option value="'+escapeHtml(option.value)+'"'+(String(option.value)===String(value)?' selected':'')+'>'+escapeHtml(option.label)+'</option>').join('')+
-    '</select></label>';
+// Use the approved Contacts anchored selector presentation, not Safari's native menu.
+function stockDesktopSelect({name,label='',value='',options=[],aria=''}){
+  return select({name,label,value,options,aria:aria||label,className:'stock-desktop-select'});
 }
 function stockTableCellEditor(item,column,edit){
   const key=column.key,context=stockTableDraftContext(item,edit.changes.get(String(item.itemId))),meta=stockTableField(item,key,inventoryCriterionGroups(),context);
@@ -1924,7 +1921,7 @@ function openManufacturerStock(root, manufacturer, groupContext = null) {
     };
     chooser.querySelectorAll('[data-stock-bulk-choice]').forEach(control=>control.addEventListener('click',()=>{
       const action=control.dataset.stockBulkChoice;chooser.v2Close?.();
-      if(action==='transfer')openInventoryTransfer(renderList,{selectedItemIds:ids,fromLocationId:STOCK_VIEW.storageScope===INVENTORY_TOTAL_SCOPE?'':STOCK_VIEW.storageScope});
+      if(action==='transfer')openInventoryTransfer(renderList,{desktopReceiptUnits:true,selectedItemIds:ids,fromLocationId:STOCK_VIEW.storageScope===INVENTORY_TOTAL_SCOPE?'':STOCK_VIEW.storageScope});
       else if(action==='order')openInventoryOrderFromSelection(layer,ids,renderList);
     }));
     chooser.querySelector('[name="stockSelectedActionPicker"]')?.addEventListener('change', event => {
