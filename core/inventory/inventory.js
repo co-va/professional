@@ -2404,7 +2404,7 @@ function inventoryAuditFilters(items, manufacturer = '') {
   }).filter(filter => filter.options.length > 2);
 }
 
-function openInventoryAuditSelection(root, { manufacturer = '', onSaved = () => {} } = {}) {
+function openInventoryAuditSelection(root, { manufacturer = '', onSaved = () => {}, movementDesktop=false } = {}) {
   const ids = [...new Set(inventoryAuditScope({ manufacturer }))];
   if (!ids.length) {
     openNotice({ title: 'Инвентаризация', message: 'В текущей выборке нет позиций.' });
@@ -2412,7 +2412,8 @@ function openInventoryAuditSelection(root, { manufacturer = '', onSaved = () => 
   }
   const availableFilters = inventoryAuditFilters(inventoryAuditItems(ids), manufacturer);
   const filterValues = Object.fromEntries(availableFilters.map(({ key }) => [key, '']));
-  const markup = `${workspaceHeaderContext({
+  let desktopSort='position';
+  const markup = `${movementDesktop?'':workspaceHeaderContext({
     title: 'Инвентаризация',
     v: { data: 'data-inventory-audit-v', aria: 'Фильтры инвентаризации' },
   })}<div class="form-grid" data-inventory-audit-selection>
@@ -2437,17 +2438,17 @@ function openInventoryAuditSelection(root, { manufacturer = '', onSaved = () => 
         { ariaLabel: 'Какие данные и на что изменить' },
       )}
     </div>
-    ${compactCheck({ label: 'Выбрать все показанные', data: 'data-inventory-audit-all' })}
+    ${movementDesktop?'':compactCheck({ label: 'Выбрать все показанные', data: 'data-inventory-audit-all' })}
     <p data-inventory-audit-count>Выбрано 0 из ${ids.length}</p>
     <div data-inventory-audit-list></div>
     <p class="form-error" role="status" data-inventory-audit-status></p>
     ${actionBlock(button('Продолжить', { data: 'data-inventory-audit-next' }))}
   </div>`;
   // Q header owns search; V remains in the existing shared workspace context.
-  const layer = mountModal(root, modal(markup, { variant: 'q' }));
+  const layer = mountModal(root, modal(markup, { variant: 'q', ...(movementDesktop?{title:'Инвентаризация',className:'inventory-movement-desktop-q'}:{}) }));
   if (!layer) return null;
   const header = layer.querySelector('[data-v2-q-header-content]');
-  if (header) header.innerHTML = stockSearchField('', 'data-inventory-audit-search');
+  if (header){if(movementDesktop)layer.querySelector('[data-inventory-audit-selection]').insertAdjacentHTML('afterbegin',stockSearchField('', 'data-inventory-audit-search'));else header.innerHTML = stockSearchField('', 'data-inventory-audit-search');}
   const search = layer.querySelector('[data-inventory-audit-search]');
   const list = layer.querySelector('[data-inventory-audit-list]');
   const all = layer.querySelector('[data-inventory-audit-all]');
@@ -2466,14 +2467,16 @@ function openInventoryAuditSelection(root, { manufacturer = '', onSaved = () => 
   const isData = () => kindSelector?.value === 'data';
   const isCommon = () => isData() && Boolean(checkbox?.checked);
   const sync = () => {
-    if (count) count.textContent = `Выбрано ${selected.size} из ${ids.length}`;
+    if (count) count.textContent = movementDesktop?ids.length+' / '+selected.size:`Выбрано ${selected.size} из ${ids.length}`;
     if (next) {
       next.disabled = busy || !selected.size;
-      next.textContent = `Продолжить · ${selected.size}`;
+      next.textContent = movementDesktop?'Продолжить':`Продолжить · ${selected.size}`;
     }
-    if (all) {
-      all.checked = visible.length > 0 && visible.every(id => selected.has(id));
-      all.disabled = busy || !visible.length;
+    const selectAll=movementDesktop?list?.querySelector('[data-inventory-audit-all]'):all;
+    if (selectAll) {
+      if(movementDesktop)selectAll.indeterminate=visible.some(id=>selected.has(id))&&!visible.every(id=>selected.has(id));
+      selectAll.checked = visible.length > 0 && visible.every(id => selected.has(id));
+      selectAll.disabled = busy || !visible.length;
     }
   };
   const render = () => {
@@ -2481,8 +2484,9 @@ function openInventoryAuditSelection(root, { manufacturer = '', onSaved = () => 
     const items = inventoryAuditItems(ids).filter(item =>
       (!needle || `${manufacturerName(item)} ${itemSearchText(item)}`.toLocaleLowerCase('ru-RU').includes(needle))
       && availableFilters.every(({ key }) => !filterValues[key] || String(item[key] ?? '').trim() === filterValues[key]))
-      .sort(inventoryPositionComparator);
+      .sort((a,b)=>movementDesktop?movementDesktopItemSort(a,b,desktopSort):inventoryPositionComparator(a,b));
     visible = items.map(item => item.itemId);
+    if(movementDesktop){list.innerHTML=movementDesktopSelectionTable(items,selected,'data-inventory-audit-item','data-inventory-audit-all');sync();return;}
     if (list) list.innerHTML = items.length
       ? items.map(item => compactCheck({
         label: inventoryAuditItemLabel(item, !manufacturer),
@@ -2516,6 +2520,7 @@ function openInventoryAuditSelection(root, { manufacturer = '', onSaved = () => 
   fieldSelector?.addEventListener('change', renderValue);
   checkbox?.addEventListener('change', syncValue);
   list?.addEventListener('change', event => {
+    if(movementDesktop&&event.target.matches?.('[data-inventory-audit-all]')){if(!busy){visible.forEach(id=>event.target.checked?selected.add(id):selected.delete(id));render();}return;}
     const input = event.target.closest?.('[data-inventory-audit-item]');
     if (!input || busy) return;
     if (input.checked) selected.add(input.dataset.inventoryAuditItem);
@@ -2537,6 +2542,7 @@ function openInventoryAuditSelection(root, { manufacturer = '', onSaved = () => 
       actions: [{ id: 'filter', label: 'Фильтр', onSelect: openAuditFilter }],
     });
   });
+  if(movementDesktop)movementDesktopQuery(layer,next,search,availableFilters,filterValues,render,()=>desktopSort,value=>{desktopSort=value;});
   next?.addEventListener('click', async () => {
     if (busy || !selected.size) return;
     const dataMode = isData();
@@ -2546,6 +2552,7 @@ function openInventoryAuditSelection(root, { manufacturer = '', onSaved = () => 
       : '';
     openInventoryAuditCriteria(layer, {
       mode: dataMode ? 'data' : 'stock',
+      movementDesktop,
       ids: [...selected],
       fieldName: fieldSelector?.value || 'category',
       ...(dataMode ? { keepOpen: true, initialCommon: common, initialCommonValue } : {}),
@@ -2952,7 +2959,7 @@ async function applyInventoryAuditDataChanges(layer, { items, definition, perIte
 function openInventoryAuditCriteria(root, {
   mode, ids = [], fieldName = 'category', onSaved = () => {},
   keepOpen = false, initialCommon = false, initialCommonValue = '',
-  existingLayer = null,
+  existingLayer = null, movementDesktop=false,
 } = {}) {
   const items = inventoryAuditItems(ids);
   if (!items.length) return openNotice({ title: 'Инвентаризация', message: 'Позиции не найдены.' });
@@ -2985,7 +2992,7 @@ function openInventoryAuditCriteria(root, {
   </form>`;
   const layer = existingLayer?.isConnected ? existingLayer : mountModal(root, modal(markup, {
     title: isData ? 'Изменить данные' : 'Инвентаризация остатков',
-    variant: 'q',
+    variant: 'q', ...(movementDesktop?{className:'inventory-movement-desktop-q'}:{}),
   }));
   if (!layer) return null;
   if (existingLayer) {
@@ -3000,15 +3007,41 @@ function openInventoryAuditCriteria(root, {
   const knownContainers = new Map(items.map(item => [item.itemId, item.containerCount == null ? null : Number(item.containerCount)]));
   let saving = false;
   const includedIds = new Set(items.map(item => item.itemId));
-  const activeList = form.querySelector('[data-inventory-audit-active]');
+  let activeList = form.querySelector('[data-inventory-audit-active]');
   const excludedGroup = form.querySelector('[data-inventory-audit-excluded]');
-  const excludedList = form.querySelector('[data-inventory-audit-excluded-list]');
+  let excludedList = form.querySelector('[data-inventory-audit-excluded-list]');
   const excludedCount = form.querySelector('[data-inventory-audit-excluded-count]');
   const includedCount = form.querySelector('[data-inventory-audit-included-count]');
   const dataMode = form.querySelector('[data-inventory-data-common]');
   const commonHost = form.querySelector('[data-inventory-audit-data-common]');
   const individualHost = form.querySelector('[data-inventory-audit-data-individual]');
   const dataActions = form.querySelector('[data-inventory-audit-actions]');
+  if(movementDesktop){
+    movementDesktopQAction(layer,submit,form);
+    if(!isData){
+      const original=[...activeList.children];
+      const columns=[
+        {key:'select',label:'',narrow:true,render:()=>''},
+        {key:'name',label:'Наименование',render:()=>''},
+        {key:'balance',label:'Остаток',render:()=>''},
+        {key:'quantity',label:'Фактически',render:()=>''}
+      ];
+      activeList.innerHTML=inventoryTable(items,columns,'Инвентаризация');
+      excludedList.innerHTML=inventoryTable(items,columns,'Исключённые позиции');
+      activeList=activeList.querySelector('tbody');
+      excludedList=excludedList.querySelector('tbody');
+      excludedList.replaceChildren();
+      [...activeList.children].forEach((tr,index)=>{
+        const row=original[index],heading=row.querySelector('[data-inventory-audit-heading]');
+        tr.dataset.inventoryAuditRow=String(index);
+        tr.cells[0].append(heading.querySelector('.ui-compact-check'));
+        tr.cells[1].append(heading.querySelector('strong'));
+        tr.cells[2].append(heading.querySelector('[data-inventory-audit-result]'));
+        tr.cells[3].append(row.querySelector('[data-inventory-audit-fields]'));
+      });
+      includedCount.textContent=items.length+' / '+items.length;
+    }
+  }
   let dataCommonTouched = false;
   let dataInitial = '';
   let dataUniform = true;
@@ -3271,7 +3304,7 @@ function openInventoryAuditCriteria(root, {
     excludedGroup.hidden = excluded === 0;
     if (!excluded) excludedGroup.open = false;
     excludedCount.textContent = `Исключено: ${excluded}`;
-    includedCount.textContent = `В инвентаризации: ${includedIds.size} из ${items.length}`;
+    includedCount.textContent = movementDesktop?items.length+' / '+includedIds.size:`В инвентаризации: ${includedIds.size} из ${items.length}`;
     const preview = calculate();
     status.textContent = preview.invalid ? 'Проверьте введённые значения.' : '';
   }
@@ -3490,7 +3523,7 @@ function openInventoryAuditCriteria(root, {
         if (keepOpen && existingLayer) {
           onSaved();
           openInventoryAuditCriteria(root, {
-            mode: 'stock', ids, onSaved, keepOpen: true, existingLayer: layer,
+            mode: 'stock', ids, onSaved, keepOpen: true, existingLayer: layer, movementDesktop,
           });
           const resultStatus = layer.querySelector('[data-inventory-audit-status]');
           if (resultStatus) resultStatus.textContent = 'Остатки сохранены.';
