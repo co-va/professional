@@ -1445,8 +1445,10 @@
  .v2-app--workspace .inventory-transfer-desktop-q .inventory-transfer-selectors>.ui-select>span{font-size:12px;line-height:14px}
  .v2-app--workspace .inventory-transfer-desktop-q .inventory-transfer-selectors .ui-select__control{width:100%;min-width:0}
  .v2-app--workspace .inventory-transfer-desktop-q .inventory-transfer-apply:not(:disabled){background:var(--v2-base);border-color:var(--v2-base);color:var(--white)}
- .v2-app--workspace .inventory-transfer-desktop-q .desktop-q-toolbar:has(.inventory-transfer-query)::before{display:none}
- .v2-app--workspace .inventory-transfer-desktop-q .inventory-transfer-query{display:flex;align-items:center;gap:6px;flex:1 1 0;min-width:0;margin-right:auto}
+ .v2-app--workspace .inventory-transfer-desktop-q .inventory-transfer-query{display:flex;align-items:center;gap:6px;min-width:0;width:100%}
+ .v2-app--workspace .inventory-transfer-desktop-q .inventory-transfer-query>[data-transfer-filter]{margin-left:auto}
+ .v2-app--workspace .inventory-transfer-desktop-q [data-inventory-transfer-form]>.inventory-transfer-selectors{margin:0 0 8px}
+ .v2-app--workspace .inventory-transfer-desktop-q [data-inventory-transfer-form]>.inventory-transfer-selectors .ui-select__control{box-sizing:border-box;height:var(--v2-desktop-q-button-height);min-height:var(--v2-desktop-q-button-height);max-height:var(--v2-desktop-q-button-height)}
  .v2-app--workspace .inventory-transfer-desktop-q .inventory-transfer-query>.field{flex:1 1 0;min-width:48px;max-width:300px;gap:0;margin:0}
  .v2-app--workspace .inventory-transfer-desktop-q .inventory-transfer-query>.field>span:empty{display:none}
  .v2-app--workspace .inventory-transfer-desktop-q .inventory-transfer-query>.field>input{width:100%;min-width:0;height:36px;min-height:36px;max-height:36px;font-size:13px;border-radius:10px}

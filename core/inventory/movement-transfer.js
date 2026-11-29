@@ -162,8 +162,8 @@ export function openInventoryTransfer(onSaved = () => {}, {
   if(removeFooter){removeFooter.hidden=true;if(desktop)pinDesktopQDanger(remove);}
   let headerSelectors=null,search=null,filterButton=null,sortButton=null;
   if(desktop){
-    // Use the canonical Q action owner, then put the two filters in the
-    // existing secondary header row. The same form remains the submit owner.
+    // Keep the standard Q action row, use the standard secondary row for
+    // search/filter/sort, and start the batch body with warehouse selectors.
     form.id='inventory-transfer-'+(transferId||String(Date.now()));
     submit.setAttribute('form',form.id);
     actions.hidden=false;
@@ -172,25 +172,32 @@ export function openInventoryTransfer(onSaved = () => {}, {
       const header=host.querySelector('[data-v2-q-header-content]');
       sheet?.classList.add('inventory-transfer-desktop-q');
       submit.classList.add('inventory-transfer-apply');
-      headerSelectors=document.createElement('div');
-      headerSelectors.className='inventory-transfer-selectors';
-      headerSelectors.setAttribute('data-desktop-q-secondary-tools','');
-      headerSelectors.setAttribute('data-v2-layer-gesture-ignore','');
+      const warehouseSelectors=document.createElement('div');
+      warehouseSelectors.className='inventory-transfer-selectors';
+      warehouseSelectors.setAttribute('data-v2-layer-gesture-ignore','');
+      if(workbench){
+        // Keep inputs in their original form; events bubble exactly once.
+        form.prepend(warehouseSelectors);
+      }else{
+        headerSelectors=warehouseSelectors;
+        headerSelectors.setAttribute('data-desktop-q-secondary-tools','');
+        header.append(headerSelectors);
+      }
       for(const name of ['fromLocationId','toLocationId']){
         const input=form.elements.namedItem(name);
         const wrapper=input?.closest('.ui-select');
         if(!wrapper)continue;
-        input.setAttribute('form',form.id);
-        headerSelectors.append(wrapper);
+        if(!workbench)input.setAttribute('form',form.id);
+        warehouseSelectors.append(wrapper);
       }
-      header.append(headerSelectors);
       if(workbench){
-        const toolbar=header.querySelector('.desktop-q-toolbar');
         const tools=document.createElement('div');tools.className='inventory-transfer-query people-desktop-tools';
+        tools.setAttribute('data-desktop-q-secondary-tools','');
+        tools.setAttribute('data-v2-layer-gesture-ignore','');
         tools.innerHTML=field({name:'transferSearch',type:'search',placeholder:'Поиск',aria:'Поиск'})+
           compactButton({kind:'filter',data:'data-transfer-filter title="Фильтр" aria-pressed="false"',aria:'Фильтр'})+
           compactButton({kind:'sort',data:'data-transfer-sort title="Сортировка" aria-pressed="false"',aria:'Сортировка'});
-        toolbar.prepend(tools);
+        header.append(tools);
         search=tools.querySelector('input');filterButton=tools.querySelector('[data-transfer-filter]');sortButton=tools.querySelector('[data-transfer-sort]');
       }
       if(!actions.children.length)actions.remove();
