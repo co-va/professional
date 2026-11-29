@@ -232,13 +232,15 @@ function movementDesktopStatus(movement) {
     const from=names('OUT'),to=names('IN');
     return from&&to?from+' → '+to:from||to;
   }
-  if(movement.kind==='CONSUMPTION'&&(movement.sourceType==='record'||movement.recordId||movement.note==='Расход по записи'))return 'По записи';
+  if(movement.kind==='CONSUMPTION'&&(movement.sourceType==='record'||movement.recordId||String(movement.note||'').trim()==='Расход по записи'))return 'По записи';
   if(movement.sourceType==='inventory-purchase-order')return 'По заказу';
   return '';
 }
 function movementDesktopNote(movement) {
   const note=String(movement.note||'').trim();
-  if(/^(Расход по записи|Инвентаризация фактических остатков|Перемещение из карточки товаров?|Перемещение)$/i.test(note))return '';
+  if((movement.kind==='CONSUMPTION'&&/^Расход по записи$/i.test(note))||
+    (movement.kind==='ADJUSTMENT'&&/^Инвентаризация фактических остатков$/i.test(note))||
+    (movement.kind==='TRANSFER'&&/^(Перемещение(?: из карточки товаров?)?|Из карточки товаров?)$/i.test(note)))return '';
   return note;
 }
 const movementDesktopSortOptions=[
@@ -262,7 +264,7 @@ function movementDesktopQuery(layer,action,search,filters,values,render,getSort,
   tools.setAttribute('data-desktop-q-secondary-tools','');
   tools.setAttribute('data-v2-layer-gesture-ignore','');
   const fieldNode=search?.closest('.field')||search;
-  if(fieldNode)tools.append(fieldNode);
+  if(fieldNode){const wrapper=fieldNode.closest('.ui-search-field');tools.append(fieldNode);if(wrapper&&!wrapper.children.length)wrapper.remove();}
   tools.insertAdjacentHTML('beforeend',compactButton({kind:'filter',data:'data-movement-desktop-filter title="Фильтр" aria-pressed="false"',aria:'Фильтр'})+
     compactButton({kind:'sort',data:'data-movement-desktop-sort title="Сортировка" aria-pressed="false"',aria:'Сортировка'}));
   header.append(tools);
@@ -475,6 +477,7 @@ function openMovementEditor(root, movementId = '', kind = 'CONSUMPTION', { recor
     if (!actualKind) {
       visibleItems=[];
       choiceHost.innerHTML = desktop?movementDesktopSelectionTable([],selected,'data-inventory-movement-item','data-movement-select-all'):'';
+      if(desktop){const all=choiceHost.querySelector('[data-movement-select-all]');if(all)all.disabled=true;}
       countHost.textContent = desktop?'0 / 0':'Выберите операцию';
       nextButton.disabled = true;
       return;
