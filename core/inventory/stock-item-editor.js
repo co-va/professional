@@ -550,8 +550,8 @@ export function openStockItemQEditor(itemId = '', defaults = {}, onSaved = () =>
       const priceNow = purchase.locked ? null : optionalAmount(read('purchasePrice'), 'Закупка');
       const patch = {};
       if (name !== original.name) patch.name = name;
-      if (receiptNow !== originalReceipt) patch.receiptUnit = receiptNow;
-      if (receiptNow !== originalReceipt || receiptNow === 'уп.' && packNow != null
+      if (receiptNow !== originalReceipt || !item.receiptUnit) patch.receiptUnit = receiptNow;
+      if (receiptNow !== originalReceipt || !item.receiptUnit || receiptNow === 'уп.' && packNow != null
           && String(packNow) !== String(originalCount))
         patch.packageQuantity = packNow;
       if (!purchase.locked && !same(priceNow, optionalFinite(originalPrice)))

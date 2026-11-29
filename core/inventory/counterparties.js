@@ -2101,6 +2101,24 @@ async function supplierCatalogRows(company) {
   return entries;
 }
 
+// Exact persisted catalog link only. Do not guess by SKU/name or overwrite stock data.
+export async function loadLinkedSupplierBarcodes(items){
+  const token=getAuthToken(),catalogs=new Map(),values=new Map();
+  for(const item of items){
+    if(String(item.barcode||'').trim())continue;
+    const offer=item.supplierOffers?.find(row=>String(row.offerId)===String(item.primaryOfferId)&&row.counterpartyId&&row.catalogItemId);
+    if(!offer)continue;
+    const key=String(offer.counterpartyId);
+    if(!catalogs.has(key))catalogs.set(key,await supplierCatalogRows({id:key}));
+    if(token!==getAuthToken())throw new Error('Сеанс изменился.');
+    const matches=catalogs.get(key).filter(row=>String(row.id)===String(offer.catalogItemId));
+    if(matches.length!==1)continue;
+    const barcode=String(matches[0].barcode??'').trim();
+    if(barcode)values.set(String(item.itemId),barcode);
+  }
+  return values;
+}
+
 function uniqueSupplierMatches(item, rows, companyId) {
   const sku = supplierMatchKey(item?.sku);
   if (!item?.itemId || !sku) return [];
