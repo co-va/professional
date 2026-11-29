@@ -1341,7 +1341,7 @@ function openManufacturerStock(root, manufacturer, groupContext = null) {
       )}
     </div>`}
     <div data-inventory-company-list${desktop?' data-inventory-desktop-table':''}>${stockListMarkup(manufacturer, '', rowsProvider, expandedStockGroups, selectedStockItems, false, desktop, desktopColumns)}</div>
-    ${desktop?actionBlock(button('Удалить',{variant:'danger',data:'data-stock-selected-delete data-ui-keyboard-action="auxiliary"'}),{className:'v2-desktop-danger-footer stock-selection-danger-footer'}).replace('class="profile-actions','hidden class="profile-actions'):''}`;
+    ${desktop?actionBlock(button('Удалить',{variant:'danger',disabled:true,data:'data-stock-selected-delete data-ui-keyboard-action="auxiliary" hidden'}),{className:'v2-desktop-danger-footer stock-selection-danger-footer'}):''}`;
   const layer = mountV2ZLayer(root, v2ZLayer(markup, { className: 'inventory-manufacturer-z' }), { stack: true });
   if (!layer) return;
   const searchRow = desktop?inventoryDesktopHeader(layer,manufacturer,stockSearchField('', 'data-inventory-company-search'),[
@@ -1350,12 +1350,12 @@ function openManufacturerStock(root, manufacturer, groupContext = null) {
     {kind:'edit',data:'data-stock-table-edit',aria:'Редактировать таблицу'},
     {kind:'bulk',data:'data-stock-selected-action',aria:'Операции с выбранными позициями'},
     {label:'+',className:'v2-desktop-tool-primary',data:'data-inventory-add-item',aria:'Добавить позицию'},
-  ],{leading:compactButton({kind:'columns',data:'data-inventory-company-columns title="Столбцы таблицы" aria-haspopup="dialog"',aria:'Столбцы таблицы'}),context:'<output data-stock-selected-count aria-label="Выбрано позиций" aria-live="polite" hidden>0</output>'}):setV2ZHeaderRows(layer, [stockSearchField('', 'data-inventory-company-search')])[0];
+  ],{leading:compactButton({kind:'columns',data:'data-inventory-company-columns title="Столбцы таблицы" aria-haspopup="dialog"',aria:'Столбцы таблицы'}),context:'<span data-stock-selected-count aria-label="Выбрано позиций: 0" role="status" aria-live="polite">0</span>'}):setV2ZHeaderRows(layer, [stockSearchField('', 'data-inventory-company-search')])[0];
   const searchInput = searchRow?.querySelector('[data-inventory-company-search]') || null;
 
   const listHost = layer.querySelector('[data-inventory-company-list]');
   const selectionActions = layer.querySelector('[data-stock-selected-actions]');
-  const selectedCount = (desktop?searchRow:layer)?.querySelector('[data-stock-selected-count]');
+  const selectedCount = ()=>layer.querySelector('[data-stock-selected-count]');
   const bulkButton=(desktop?searchRow:layer)?.querySelector('[data-stock-selected-action]');
   const editButton=searchRow?.querySelector('[data-stock-table-edit]');
   let saveButton=null;
@@ -1367,10 +1367,12 @@ function openManufacturerStock(root, manufacturer, groupContext = null) {
   }
   const addButton=searchRow?.querySelector('[data-inventory-add-item]');
   const deleteButton=layer.querySelector('[data-stock-selected-delete]');
-  const deleteFooter=desktop?deleteButton?.closest('.v2-desktop-danger-footer'):null;
   const syncDelete=()=>{
-    if(deleteFooter)deleteFooter.hidden=tableEdit.active||!selectedStockItems.size;
-    if(desktop&&deleteButton)deleteButton.disabled=tableEdit.busy||tableEdit.active||!selectedStockItems.size;
+    if(desktop&&deleteButton){
+      const available=!tableEdit.active&&selectedStockItems.size>0;
+      deleteButton.hidden=!available;
+      deleteButton.disabled=!available||tableEdit.busy;
+    }
   };
   const syncTableEdit=()=>{
     const dirty=stockTableDirty(tableEdit);
@@ -1401,7 +1403,11 @@ function openManufacturerStock(root, manufacturer, groupContext = null) {
   const syncSelected = () => {
     for (const id of selectedStockItems) if (!getInventoryItem(id)) selectedStockItems.delete(id);
     if (selectionActions) selectionActions.hidden = tableEdit.active||!selectedStockItems.size;
-    if (selectedCount){selectedCount.textContent=String(selectedStockItems.size);if(desktop)selectedCount.hidden=tableEdit.active||!selectedStockItems.size;}
+    const counter=selectedCount();
+    if(counter){
+      counter.textContent=String(selectedStockItems.size);
+      if(desktop)counter.setAttribute('aria-label','Выбрано позиций: '+selectedStockItems.size);
+    }
     if(desktop&&bulkButton)bulkButton.disabled=tableEdit.active||tableEdit.busy||!selectedStockItems.size;
     syncDelete();
   };
@@ -1592,26 +1598,28 @@ function openManufacturerStock(root, manufacturer, groupContext = null) {
       syncTableEdit();return;
     }
     syncTableEdit();
-    listHost?.querySelectorAll('[data-stock-item-check]').forEach(check=>
-      check.addEventListener('change',()=>{
-        const id=String(check.dataset.stockItemCheck);
-        if(check.checked)selectedStockItems.add(id);
-        else selectedStockItems.delete(id);
-        syncSelected();
-        syncGroupChecks();
-      }));
-    listHost?.querySelectorAll('[data-stock-group-check]').forEach(check =>
-      check.addEventListener('change', () => {
-        const rows = groupRows(check);
-        rows.forEach(row => {
-          const id = String(row.dataset.stockItemCheck);
-          if (check.checked) selectedStockItems.add(id);
+    if(!desktop){
+      listHost?.querySelectorAll('[data-stock-item-check]').forEach(check=>
+        check.addEventListener('change',()=>{
+          const id=String(check.dataset.stockItemCheck);
+          if(check.checked)selectedStockItems.add(id);
           else selectedStockItems.delete(id);
-          row.checked = check.checked;
-        });
-        syncSelected();
-        syncGroupChecks();
-      }));
+          syncSelected();
+          syncGroupChecks();
+        }));
+      listHost?.querySelectorAll('[data-stock-group-check]').forEach(check =>
+        check.addEventListener('change', () => {
+          const rows = groupRows(check);
+          rows.forEach(row => {
+            const id = String(row.dataset.stockItemCheck);
+            if (check.checked) selectedStockItems.add(id);
+            else selectedStockItems.delete(id);
+            row.checked = check.checked;
+          });
+          syncSelected();
+          syncGroupChecks();
+        }));
+    }
     syncGroupChecks();
     if (allowCategoryReorder && listHost) {
       disposeCategoryReorder=initV2ListReorder(listHost,{
@@ -1661,6 +1669,24 @@ function openManufacturerStock(root, manufacturer, groupContext = null) {
       }));
   };
 
+  // One delegated selection handler survives all table redraws, including
+  // grouping, column changes and search. Selection does not redraw the table.
+  if(desktop)listHost?.addEventListener('change',event=>{
+    if(tableEdit.active||tableEdit.busy)return;
+    const check=event.target;
+    if(!check?.matches?.('input[type="checkbox"]')||check.disabled)return;
+    if(check.hasAttribute('data-stock-item-check')){
+      const id=String(check.dataset.stockItemCheck);
+      if(check.checked)selectedStockItems.add(id);else selectedStockItems.delete(id);
+    }else if(check.hasAttribute('data-stock-group-check')){
+      for(const row of groupRows(check)){
+        const id=String(row.dataset.stockItemCheck);
+        if(check.checked)selectedStockItems.add(id);else selectedStockItems.delete(id);
+        row.checked=check.checked;
+      }
+    }else return;
+    syncSelected();syncGroupChecks();
+  },true);
   const onTableInput=event=>{
     if(!tableEdit.active||tableEdit.busy)return;
     const control=event.target;
