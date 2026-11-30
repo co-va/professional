@@ -228,23 +228,24 @@ function movementLocationLabel(id) {
 // The persisted Core movement kind and document cardinality are unchanged.
 function movementDesktopOperation(movement={}) {
   if(['RECEIPT','RETURN'].includes(movement.kind))return 'Приход';
-  if(['CONSUMPTION','SALE','WRITE_OFF','SUPPLIER_RETURN'].includes(movement.kind))return 'Расход';
+  if(['CONSUMPTION','SALE','WRITE_OFF','SUPPLIER_RETURN'].includes(movement.kind))return 'Списание';
   if(movement.kind==='TRANSFER')return 'Перемещение';
   if(['ADJUSTMENT','CORRECTION'].includes(movement.kind)){
     const directions=new Set((movement.lines||[]).filter(line=>Number(line.quantity)>0).map(line=>line.direction));
     if(directions.size===1&&directions.has('IN'))return 'Приход';
-    if(directions.size===1&&directions.has('OUT'))return 'Расход';
+    if(directions.size===1&&directions.has('OUT'))return 'Списание';
     return 'Корректировка';
   }
   return movementTitle({...movement,personUei:''});
 }
 function movementDesktopStatus(movement) {
   if(movement.kind==='SALE')return 'Продажа';
-  if(movement.kind==='WRITE_OFF')return 'Списание';
+  if(movement.kind==='WRITE_OFF')return 'Без дохода';
   if(movement.kind==='ADJUSTMENT')return 'Инвентаризация';
   if(movement.kind==='RETURN')return 'Возврат';
   if(movement.kind==='SUPPLIER_RETURN')return 'Возврат поставщику';
   if(movement.kind==='CONSUMPTION'&&(movement.sourceType==='record'||movement.recordId||String(movement.note||'').trim()==='Расход по записи'))return 'Запись';
+  if(movement.kind==='CONSUMPTION')return 'Расход';
   if(movement.kind==='RECEIPT'&&movement.sourceType==='inventory-purchase-order')return 'Заказ';
   return '';
 }
@@ -587,9 +588,9 @@ function openMovementItemPicker(layer,{kind,existing,warehouse,onApply}){
 }
 function openDesktopMovementDocument(root,{movement,kind,record,onSaved,movementRequestId}){
   const correcting=Boolean(movement);
-  let actualKind=kind||'',busy=false;
+  let actualKind=kind||'',busy=false,direction=kind==='RECEIPT'?'RECEIPT':kind?'OUT':'';
   const drafts=new Map(),initialRows=new Map();
-  const draftKey=()=>actualKind==='WRITE_OFF'?'CONSUMPTION':actualKind;
+  const draftKey=()=>actualKind==='WRITE_OFF'||actualKind==='CONSUMPTION'||direction==='OUT'&&!actualKind?'CONSUMPTION':actualKind;
   for(const line of movement?.lines||[])initialRows.set(line.itemId,{quantity:String(line.quantity??''),unit:getInventoryItem(line.itemId)?.unit||line.unit||'',containers:line.containerDelta==null?'':String(Math.abs(Number(line.containerDelta))),direction:line.direction||''});
   if(actualKind)drafts.set(draftKey(),initialRows);
   const activeRows=()=>{const key=draftKey();if(!drafts.has(key))drafts.set(key,new Map());return drafts.get(key);};
@@ -600,7 +601,7 @@ function openDesktopMovementDocument(root,{movement,kind,record,onSaved,movement
   const initialPlace=recordedPlace?.locationId||(record?'':scopedPlace?.locationId||'');
   const recordLabel=[record?.personUei,record?.personName].filter(Boolean).join(' · ');
   const markup='<form class="form-grid inventory-movement-document-form" data-inventory-movement-form>'+
-    (!kind&&!correcting?select({name:'movementKind',label:'Операция',value:'',options:[{value:'',label:'Не выбрано'},{value:'RECEIPT',label:'Приход'},{value:'CONSUMPTION',label:'Расход'}]}):'')+
+    (!kind&&!correcting?select({name:'movementKind',label:'Направление',value:'',options:[{value:'',label:'Не выбрано'},{value:'RECEIPT',label:'Приход'},{value:'OUT',label:'Списание'}]}):'')+
     (!kind&&!correcting?'<div data-movement-status-host hidden></div>':'')+
     (recordLabel?'<p>'+escapeHtml(recordLabel)+'</p>':'')+
     (!correcting?select({label:'Склад',name:'storageLocationId',value:initialPlace,options:[{value:'',label:'Не выбрано'},...places.map(place=>({value:place.locationId,label:storageName(place)}))]}):'')+
@@ -617,7 +618,7 @@ function openDesktopMovementDocument(root,{movement,kind,record,onSaved,movement
   const form=layer.querySelector('[data-inventory-movement-form]'),host=form.querySelector('[data-movement-document-table]');
   const add=form.querySelector('[data-movement-document-add]'),save=form.querySelector('[data-inventory-movement-save]'),errorHost=form.querySelector('[data-inventory-movement-error]');
   const count=form.querySelector('[data-movement-document-count]'),supplierHost=form.querySelector('[data-movement-supplier-host]'),statusHost=form.querySelector('[data-movement-status-host]');
-  const renderStatus=()=>{if(!statusHost)return;statusHost.hidden=!['CONSUMPTION','WRITE_OFF'].includes(actualKind);statusHost.innerHTML=statusHost.hidden?'':select({label:'Статус',name:'movementStatus',value:actualKind==='WRITE_OFF'?'WRITE_OFF':'',options:[{value:'',label:'Не выбрано'},{value:'WRITE_OFF',label:'Списание'}]});};
+  const renderStatus=()=>{if(!statusHost)return;statusHost.hidden=direction!=='OUT';statusHost.innerHTML=statusHost.hidden?'':select({label:'Назначение',name:'movementStatus',value:actualKind,options:[{value:'',label:'Не выбрано'},{value:'CONSUMPTION',label:'Расход'},{value:'WRITE_OFF',label:'Без дохода'}]});};
   const reconcileUnits=()=>{for(const [id,draft] of activeRows()){const item=getInventoryItem(id);if(!item)continue;const units=movementInputUnits(item,actualKind,correcting);if(!units.includes(draft.unit)){draft.unit=units[0]||item.unit;draft.quantity='';draft.containers='';}}};
   movementDesktopQAction(layer,save,form);
   let supplierNames=[],supplierValue='',supplierLoading=false,supplierError='';
@@ -625,9 +626,10 @@ function openDesktopMovementDocument(root,{movement,kind,record,onSaved,movement
   const renderSupplier=()=>{
     supplierHost.hidden=actualKind!=='RECEIPT'||correcting;
     if(supplierHost.hidden)return;
-    supplierHost.innerHTML='<div class="inventory-movement-supplier-line">'+select({label:'Поставщик',name:'supplier',value:supplierValue,
+    supplierHost.innerHTML='<div class="inventory-movement-counterparty-heading"><span>Контрагент</span>'+
+      (canUseCapability('inventory.counterparties.access')?compactButton({kind:'add',data:'data-movement-create-supplier',aria:'Создать контрагента',disabled:supplierLoading||busy}):'')+'</div>'+
+      select({name:'supplier',aria:'Контрагент',value:supplierValue,
       options:[{value:'',label:supplierLoading?'Загрузка…':'Не выбрано'},...supplierNames.map(name=>({value:name,label:name}))],searchable:true})+
-      (canUseCapability('inventory.counterparties.access')?compactButton({kind:'add',data:'data-movement-create-supplier',aria:'Создать контрагента'}):'')+'</div>'+
       (supplierError?'<p class="form-error">'+escapeHtml(supplierError)+'</p>':'');
   };
   const loadSuppliers=async preferred=>{
@@ -643,11 +645,11 @@ function openDesktopMovementDocument(root,{movement,kind,record,onSaved,movement
     }catch(error){supplierError=error?.message||'Не удалось загрузить поставщиков.';}
     finally{supplierLoading=false;if(layer.isConnected)renderSupplier();}
   };
-  const sync=()=>{add.disabled=busy||!actualKind;save.disabled=busy||!actualKind||!activeRows().size;count.textContent=String(activeRows().size);};
+  const sync=()=>{add.disabled=busy||!actualKind;save.disabled=busy||!actualKind||!activeRows().size;count.textContent=String(actualKind?activeRows().size:0);};
   const showContainers=(item,draft)=>isWeighedInventoryItem(item)&&(item.receiptUnit==='шт.'||Boolean(inventoryPackPieceCount(item)))&&
     (['RETURN','WRITE_OFF'].includes(actualKind)||draft.containers!=='');
   const render=()=>{
-    const rows=[...activeRows()].map(([id,draft])=>({item:getInventoryItem(id),draft})).filter(row=>row.item);
+    const rows=actualKind?[...activeRows()].map(([id,draft])=>({item:getInventoryItem(id),draft})).filter(row=>row.item):[];
     const hasContainers=rows.some(({item,draft})=>showContainers(item,draft));
     host.innerHTML=inventoryTable(rows,[
       {key:'name',label:'Наименование',render:row=>movementItemName(row.item)},
@@ -691,10 +693,10 @@ function openDesktopMovementDocument(root,{movement,kind,record,onSaved,movement
   host.addEventListener('input',capture);host.addEventListener('change',capture);
   form.addEventListener('change',event=>{
     if(event.target.name==='movementKind'){
-      actualKind=event.target.value;errorHost.textContent='';reconcileUnits();renderStatus();renderSupplier();render();
+      direction=event.target.value;actualKind=direction==='RECEIPT'?'RECEIPT':'';errorHost.textContent='';if(actualKind)reconcileUnits();renderStatus();renderSupplier();render();
       if(actualKind==='RECEIPT'&&!supplierNames.length)void loadSuppliers();
     }
-    if(event.target.name==='movementStatus'&&['CONSUMPTION','WRITE_OFF'].includes(actualKind)){actualKind=event.target.value==='WRITE_OFF'?'WRITE_OFF':'CONSUMPTION';reconcileUnits();errorHost.textContent='';render();}
+    if(event.target.name==='movementStatus'&&direction==='OUT'){actualKind=['CONSUMPTION','WRITE_OFF'].includes(event.target.value)?event.target.value:'';if(actualKind)reconcileUnits();errorHost.textContent='';render();}
     if(event.target.name==='supplier')supplierValue=event.target.value;
   });
   supplierHost.addEventListener('click',async event=>{
