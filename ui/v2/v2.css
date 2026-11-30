@@ -1565,7 +1565,7 @@
 /* Desktop movement document: only selected positions in Q; catalog in X. */
 @media (min-width:768px) and (min-height:600px){
  .v2-app--workspace .inventory-movement-document-q .inventory-movement-document-form{gap:10px;min-width:0}
- .v2-app--workspace .inventory-movement-document-q [data-movement-supplier-host][hidden]{display:none}
+ .v2-app--workspace .inventory-movement-document-q :is([data-movement-supplier-host],[data-movement-status-host])[hidden]{display:none}
  .v2-app--workspace .inventory-movement-document-q .inventory-movement-supplier-line{display:flex;align-items:end;gap:8px;min-width:0}
  .v2-app--workspace .inventory-movement-document-q .inventory-movement-supplier-line>.ui-select{flex:1;min-width:0}
  .v2-app--workspace .inventory-movement-document-q .inventory-movement-count{margin:2px 0 0}
