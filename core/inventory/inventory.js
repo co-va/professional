@@ -224,23 +224,44 @@ function movementLocationLabel(id) {
   const place=getInventoryStorageLocations().find(row=>String(row.locationId)===String(id));
   return storageName(place)||(id==='primary'?'Не распределено':'');
 }
-function movementDesktopStatus(movement) {
-  if(movement.kind==='TRANSFER'){
-    const names=direction=>[...new Set((movement.lines||[]).filter(line=>line.direction===direction)
-      .map(line=>movementLocationLabel(line.storageLocationId||'primary')).filter(Boolean))].join(', ');
-    const from=names('OUT'),to=names('IN');
-    return from&&to?from+' → '+to:from||to;
+// Operation is the physical stock effect; status explains its origin.
+// The persisted Core movement kind and document cardinality are unchanged.
+function movementDesktopOperation(movement={}) {
+  if(['RECEIPT','RETURN'].includes(movement.kind))return 'Приход';
+  if(['CONSUMPTION','SALE','WRITE_OFF','SUPPLIER_RETURN'].includes(movement.kind))return 'Расход';
+  if(movement.kind==='TRANSFER')return 'Перемещение';
+  if(['ADJUSTMENT','CORRECTION'].includes(movement.kind)){
+    const directions=new Set((movement.lines||[]).filter(line=>Number(line.quantity)>0).map(line=>line.direction));
+    if(directions.size===1&&directions.has('IN'))return 'Приход';
+    if(directions.size===1&&directions.has('OUT'))return 'Расход';
+    return 'Корректировка';
   }
+  return movementTitle({...movement,personUei:''});
+}
+function movementDesktopStatus(movement) {
+  if(movement.kind==='SALE')return 'Продажа';
+  if(movement.kind==='WRITE_OFF')return 'Списание';
+  if(movement.kind==='ADJUSTMENT')return 'Инвентаризация';
+  if(movement.kind==='RETURN')return 'Возврат';
+  if(movement.kind==='SUPPLIER_RETURN')return 'Возврат поставщику';
   if(movement.kind==='CONSUMPTION'&&(movement.sourceType==='record'||movement.recordId||String(movement.note||'').trim()==='Расход по записи'))return 'Запись';
-  if(movement.sourceType==='inventory-purchase-order')return 'Заказ';
+  if(movement.kind==='RECEIPT'&&movement.sourceType==='inventory-purchase-order')return 'Заказ';
   return '';
 }
+function movementTransferRoute(movement) {
+  if(movement.kind!=='TRANSFER')return '';
+  const names=direction=>[...new Set((movement.lines||[]).filter(line=>line.direction===direction)
+    .map(line=>movementLocationLabel(line.storageLocationId||'primary')).filter(Boolean))].join(', ');
+  const from=names('OUT'),to=names('IN');
+  return from&&to?from+' → '+to:from||to;
+}
 function movementDesktopNote(movement) {
-  const note=String(movement.note||'').trim();
+  let note=String(movement.note||'').trim();
   if((movement.kind==='CONSUMPTION'&&/^Расход по записи$/i.test(note))||
     (movement.kind==='ADJUSTMENT'&&/^Инвентаризация фактических остатков$/i.test(note))||
-    (movement.kind==='TRANSFER'&&(/^(Перемещение(?: из карточки товаров?)?|Из карточки товаров?)$/i.test(note)||/^Восстановление исходного склада «[^»]+» из карточек товаров$/i.test(note))))return '';
-  return note;
+    (movement.kind==='TRANSFER'&&(/^(Перемещение(?: из карточки товаров?)?|Из карточки товаров?)$/i.test(note)||/^Восстановление исходного склада «[^»]+» из карточек товаров$/i.test(note))))note='';
+  const route=movementTransferRoute(movement);
+  return [route,note===route?'':note].filter(Boolean).join(' · ');
 }
 const movementDesktopSortOptions=[
   {value:'position',label:'По порядку'},
@@ -559,7 +580,7 @@ function openMovementItemPicker(layer,{kind,existing,warehouse,onApply}){
   });
   search.addEventListener('input',render);
   popup.querySelector('[data-movement-picker-filter]').addEventListener('click',event=>inventoryDesktopFilter(event.currentTarget,filters,state=>'<div class="form-grid">'+availableFilters.map(({key,label,options})=>select({name:key,label,value:state[key],options})).join('')+'</div>',next=>{filters=next;render();}));
-  popup.querySelector('[data-movement-picker-sort]').addEventListener('click',event=>inventoryDesktopSort(event.currentTarget,movementDesktopSortOptions,sort,value=>{sort=value;event.currentTarget?.setAttribute('aria-pressed',String(sort!=='name-asc'));render();}));
+  popup.querySelector('[data-movement-picker-sort]').addEventListener('click',event=>{const anchor=event.currentTarget;inventoryDesktopSort(anchor,movementDesktopSortOptions,sort,value=>{sort=value;anchor.setAttribute('aria-pressed',String(sort!=='name-asc'));render();});});
   popup.querySelector('[data-movement-picker-cancel]').addEventListener('click',()=>popup.v2Close?.());
   apply.addEventListener('click',()=>{if(!selected.size||!layer.isConnected)return;onApply([...selected]);popup.v2Close?.();});
   render();
@@ -568,9 +589,10 @@ function openDesktopMovementDocument(root,{movement,kind,record,onSaved,movement
   const correcting=Boolean(movement);
   let actualKind=kind||'',busy=false;
   const drafts=new Map(),initialRows=new Map();
+  const draftKey=()=>actualKind==='WRITE_OFF'?'CONSUMPTION':actualKind;
   for(const line of movement?.lines||[])initialRows.set(line.itemId,{quantity:String(line.quantity??''),unit:getInventoryItem(line.itemId)?.unit||line.unit||'',containers:line.containerDelta==null?'':String(Math.abs(Number(line.containerDelta))),direction:line.direction||''});
-  if(actualKind)drafts.set(actualKind,initialRows);
-  const activeRows=()=>{if(!drafts.has(actualKind))drafts.set(actualKind,new Map());return drafts.get(actualKind);};
+  if(actualKind)drafts.set(draftKey(),initialRows);
+  const activeRows=()=>{const key=draftKey();if(!drafts.has(key))drafts.set(key,new Map());return drafts.get(key);};
   const places=inventoryLocations();
   const recordedPlace=places.find(place=>String(place.locationId)===String(record?.workplaceKey||'')||
     (!place.isPrimary&&normalizedSearch(storageName(place))===normalizedSearch(record?.workplaceKey)));
@@ -578,7 +600,8 @@ function openDesktopMovementDocument(root,{movement,kind,record,onSaved,movement
   const initialPlace=recordedPlace?.locationId||(record?'':scopedPlace?.locationId||'');
   const recordLabel=[record?.personUei,record?.personName].filter(Boolean).join(' · ');
   const markup='<form class="form-grid inventory-movement-document-form" data-inventory-movement-form>'+
-    (!kind&&!correcting?select({name:'movementKind',label:'Операция',value:'',options:[{value:'',label:'Не выбрано'},{value:'RECEIPT',label:'Приход'},{value:'CONSUMPTION',label:'Расход'},{value:'WRITE_OFF',label:'Списание'}]}):'')+
+    (!kind&&!correcting?select({name:'movementKind',label:'Операция',value:'',options:[{value:'',label:'Не выбрано'},{value:'RECEIPT',label:'Приход'},{value:'CONSUMPTION',label:'Расход'}]}):'')+
+    (!kind&&!correcting?'<div data-movement-status-host hidden></div>':'')+
     (recordLabel?'<p>'+escapeHtml(recordLabel)+'</p>':'')+
     (!correcting?select({label:'Склад',name:'storageLocationId',value:initialPlace,options:[{value:'',label:'Не выбрано'},...places.map(place=>({value:place.locationId,label:storageName(place)}))]}):'')+
     '<div data-movement-supplier-host hidden></div>'+
@@ -589,11 +612,13 @@ function openDesktopMovementDocument(root,{movement,kind,record,onSaved,movement
     '<p class="form-error" data-inventory-movement-error role="alert"></p>'+
     compactButton({kind:'add',data:'data-movement-document-add title="Добавить позиции"',aria:'Добавить позиции',disabled:!actualKind})+
     actionBlock(button(correcting?'Исправить':'Сохранить',{type:'submit',data:'data-inventory-movement-save',disabled:!actualKind||!initialRows.size}))+'</form>';
-  const layer=mountModal(root,modal(markup,{title:kind?movementTitle({kind}):'Движение',variant:'q',className:'inventory-movement-desktop-q inventory-movement-document-q'}));
+  const layer=mountModal(root,modal(markup,{title:kind?movementDesktopOperation(movement||{kind}):'Движение',variant:'q',className:'inventory-movement-desktop-q inventory-movement-document-q'}));
   if(!layer)return;
   const form=layer.querySelector('[data-inventory-movement-form]'),host=form.querySelector('[data-movement-document-table]');
   const add=form.querySelector('[data-movement-document-add]'),save=form.querySelector('[data-inventory-movement-save]'),errorHost=form.querySelector('[data-inventory-movement-error]');
-  const count=form.querySelector('[data-movement-document-count]'),supplierHost=form.querySelector('[data-movement-supplier-host]');
+  const count=form.querySelector('[data-movement-document-count]'),supplierHost=form.querySelector('[data-movement-supplier-host]'),statusHost=form.querySelector('[data-movement-status-host]');
+  const renderStatus=()=>{if(!statusHost)return;statusHost.hidden=!['CONSUMPTION','WRITE_OFF'].includes(actualKind);statusHost.innerHTML=statusHost.hidden?'':select({label:'Статус',name:'movementStatus',value:actualKind==='WRITE_OFF'?'WRITE_OFF':'',options:[{value:'',label:'Не выбрано'},{value:'WRITE_OFF',label:'Списание'}]});};
+  const reconcileUnits=()=>{for(const [id,draft] of activeRows()){const item=getInventoryItem(id);if(!item)continue;const units=movementInputUnits(item,actualKind,correcting);if(!units.includes(draft.unit)){draft.unit=units[0]||item.unit;draft.quantity='';draft.containers='';}}};
   if(moveDesktopQTool(add))add.classList.add('v2-desktop-tool-primary');
   movementDesktopQAction(layer,save,form);
   let supplierNames=[],supplierValue='',supplierLoading=false,supplierError='';
@@ -667,9 +692,10 @@ function openDesktopMovementDocument(root,{movement,kind,record,onSaved,movement
   host.addEventListener('input',capture);host.addEventListener('change',capture);
   form.addEventListener('change',event=>{
     if(event.target.name==='movementKind'){
-      actualKind=event.target.value;errorHost.textContent='';renderSupplier();render();
+      actualKind=event.target.value;errorHost.textContent='';reconcileUnits();renderStatus();renderSupplier();render();
       if(actualKind==='RECEIPT'&&!supplierNames.length)void loadSuppliers();
     }
+    if(event.target.name==='movementStatus'&&['CONSUMPTION','WRITE_OFF'].includes(actualKind)){actualKind=event.target.value==='WRITE_OFF'?'WRITE_OFF':'CONSUMPTION';reconcileUnits();errorHost.textContent='';render();}
     if(event.target.name==='supplier')supplierValue=event.target.value;
   });
   supplierHost.addEventListener('click',async event=>{
@@ -679,7 +705,7 @@ function openDesktopMovementDocument(root,{movement,kind,record,onSaved,movement
   });
   bindMovementSubmit({form,saveButton:save,errorHost,root,movement,record,movementRequestId,getKind:()=>actualKind,
     close:()=>layer.v2Close?.(),onSaved,setBusy:value=>{busy=value;for(const control of form.querySelectorAll('input,button,textarea'))control.disabled=value;sync();}});
-  renderSupplier();render();if(actualKind==='RECEIPT'&&!correcting)void loadSuppliers();
+  renderStatus();renderSupplier();render();if(actualKind==='RECEIPT'&&!correcting)void loadSuppliers();
   notifyContext();return layer;
 }
 
@@ -2498,7 +2524,7 @@ function openMovementDetails(root, movementId) {
         {key:'quantity',label:'Количество',narrow:true,render:line=>escapeHtml(movementSign(line)+numberText(line.quantity)+' '+(line.unit||getInventoryItem(line.itemId)?.unit||''))}
       ],'Движение')+
       (canCorrect?actionBlock(button('Исправить',{data:'data-inventory-movement-correct'})):'')+'</div>';
-    const layer=mountModal(root,modal(markup,{title:movementTitle({...movement,personUei:''}),variant:'q',className:'inventory-movement-desktop-q'}));
+    const layer=mountModal(root,modal(markup,{title:movementDesktopOperation(movement),variant:'q',className:'inventory-movement-desktop-q'}));
     const action=layer?.querySelector('[data-inventory-movement-correct]');
     movementDesktopQAction(layer,action);
     action?.addEventListener('click',()=>{layer.v2Close?.();openMovementEditor(root,movementId);});
@@ -3870,14 +3896,14 @@ function renderMovements(root) {
   const host=root.querySelector('[data-inventory-desktop-table]');
   if(host){
     const search=header?.querySelector('[data-inventory-movement-search]');
-    let filters={kind:'',client:''},sort='recent';
+    let filters={kind:'',status:'',client:''},sort='recent';
     const refresh=()=>{
       const term=normalizedSearch(search?.value||'');
-      const rows=getInventoryMovements().filter(m=>(!filters.kind||m.kind===filters.kind)&&(!filters.client||String(m.personUei||'')===filters.client)&&(!term||normalizedSearch([movementTitle({...m,personUei:''}),m.personUei,movementDesktopStatus(m),movementDesktopNote(m),movementMoment(m.occurredAt),...(m.lines||[]).map(l=>l.name||getInventoryItem(l.itemId)?.name||'')].join(' ')).includes(term)));
+      const rows=getInventoryMovements().filter(m=>(!filters.kind||movementDesktopOperation(m)===filters.kind)&&(!filters.status||(filters.status==='__none__'?!movementDesktopStatus(m):movementDesktopStatus(m)===filters.status))&&(!filters.client||String(m.personUei||'')===filters.client)&&(!term||normalizedSearch([movementDesktopOperation(m),m.personUei,movementDesktopStatus(m),movementDesktopNote(m),movementMoment(m.occurredAt),...(m.lines||[]).map(l=>l.name||getInventoryItem(l.itemId)?.name||'')].join(' ')).includes(term)));
       rows.sort((a,b)=>sort==='count'?((b.lines||[]).length-(a.lines||[]).length):sort==='oldest'?new Date(a.occurredAt)-new Date(b.occurredAt):new Date(b.occurredAt)-new Date(a.occurredAt));
       host.innerHTML=rows.length?inventoryTable(rows,[
         {key:'date',label:'Дата / время',render:m=>escapeHtml(movementMoment(m.occurredAt))},
-        {key:'movement',label:'Операция',render:m=>inventoryRowButton(movementTitle({...m,personUei:''}),'data-inventory-movement',m.movementId)},
+        {key:'movement',label:'Операция',render:m=>inventoryRowButton(movementDesktopOperation(m),'data-inventory-movement',m.movementId)},
         {key:'person',label:'Код клиента',render:m=>escapeHtml(m.personUei||'')},
         {key:'count',label:'Позиций',narrow:true,render:m=>String((m.lines||[]).length)},
         {key:'status',label:'Статус',render:m=>escapeHtml(movementDesktopStatus(m))},
@@ -3888,7 +3914,8 @@ function renderMovements(root) {
     search?.addEventListener('input',refresh);
     header?.querySelector('[data-inventory-movement-sort]')?.addEventListener('click',event=>inventoryDesktopSort(event.currentTarget,[{value:'recent',label:'Сначала новые'},{value:'oldest',label:'Сначала старые'},{value:'count',label:'Больше позиций сначала'}],sort,value=>{sort=value;refresh();}));
     header?.querySelector('[data-inventory-movement-filter]')?.addEventListener('click',event=>inventoryDesktopFilter(event.currentTarget,filters,state=>'<div class="form-grid">'+
-      select({label:'Операция',name:'kind',value:state.kind,options:[{value:'',label:'Все'},...stockFilterOptions(getInventoryMovements(),m=>m.kind).map(value=>({value,label:movementTitle({kind:value})}))]})+
+      select({label:'Операция',name:'kind',value:state.kind,options:[{value:'',label:'Все'},...stockFilterOptions(getInventoryMovements(),movementDesktopOperation).map(value=>({value,label:value}))]})+
+      select({label:'Статус',name:'status',value:state.status,options:[{value:'',label:'Все'},{value:'__none__',label:'Не выбрано'},...stockFilterOptions(getInventoryMovements(),movementDesktopStatus).map(value=>({value,label:value}))]})+
       select({label:'Код клиента',name:'client',value:state.client,options:[{value:'',label:'Все'},...stockFilterOptions(getInventoryMovements(),m=>m.personUei).map(value=>({value,label:value}))]})+'</div>',value=>{filters=value;refresh();}));
     refresh();
   }else root.querySelectorAll('[data-inventory-movement]').forEach(control=>control.addEventListener('click',()=>openMovementDetails(root,control.dataset.inventoryMovement)));
