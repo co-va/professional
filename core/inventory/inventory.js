@@ -607,10 +607,10 @@ function openDesktopMovementDocument(root,{movement,kind,record,onSaved,movement
     '<div data-movement-supplier-host hidden></div>'+
     (!correcting?field({label:'Дата операции',name:'occurredDate',type:'date',value:inventoryToday()}):'')+
     field({label:'Примечание',name:'note',value:movement?.note||''})+
-    '<div class="inventory-movement-count" data-movement-document-count></div>'+
+    '<div class="inventory-movement-positions-tools"><div class="inventory-movement-count" data-movement-document-count></div>'+
+    compactButton({kind:'add',data:'data-movement-document-add title="Добавить позиции"',aria:'Добавить позиции',disabled:!actualKind})+'</div>'+
     '<div data-movement-document-table></div>'+
     '<p class="form-error" data-inventory-movement-error role="alert"></p>'+
-    compactButton({kind:'add',data:'data-movement-document-add title="Добавить позиции"',aria:'Добавить позиции',disabled:!actualKind})+
     actionBlock(button(correcting?'Исправить':'Сохранить',{type:'submit',data:'data-inventory-movement-save',disabled:!actualKind||!initialRows.size}))+'</form>';
   const layer=mountModal(root,modal(markup,{title:kind?movementDesktopOperation(movement||{kind}):'Движение',variant:'q',className:'inventory-movement-desktop-q inventory-movement-document-q'}));
   if(!layer)return;
@@ -619,7 +619,6 @@ function openDesktopMovementDocument(root,{movement,kind,record,onSaved,movement
   const count=form.querySelector('[data-movement-document-count]'),supplierHost=form.querySelector('[data-movement-supplier-host]'),statusHost=form.querySelector('[data-movement-status-host]');
   const renderStatus=()=>{if(!statusHost)return;statusHost.hidden=!['CONSUMPTION','WRITE_OFF'].includes(actualKind);statusHost.innerHTML=statusHost.hidden?'':select({label:'Статус',name:'movementStatus',value:actualKind==='WRITE_OFF'?'WRITE_OFF':'',options:[{value:'',label:'Не выбрано'},{value:'WRITE_OFF',label:'Списание'}]});};
   const reconcileUnits=()=>{for(const [id,draft] of activeRows()){const item=getInventoryItem(id);if(!item)continue;const units=movementInputUnits(item,actualKind,correcting);if(!units.includes(draft.unit)){draft.unit=units[0]||item.unit;draft.quantity='';draft.containers='';}}};
-  if(moveDesktopQTool(add))add.classList.add('v2-desktop-tool-primary');
   movementDesktopQAction(layer,save,form);
   let supplierNames=[],supplierValue='',supplierLoading=false,supplierError='';
   const warehouse=()=>String(form.elements.namedItem('storageLocationId')?.value||'');
