@@ -18,11 +18,24 @@ try {
   const operationalReady = new Promise(resolve => { releaseOperational = resolve; });
   // All account calls are synthetic. Never send a real token or mutate Core.
   const smokeWallets=Array.from({length:6},(_,i)=>({id:'smoke-wallet-'+i,name:'Тестовый кошелёк '+(i+1),photo:''}));
+  // Dedicated inventory fixture. No real account data or Core writes.
+  const smokeStock={items:[
+    {itemId:'smoke-stock-a',name:'Тестовый краситель',manufacturer:'Тест',unit:'г',balance:120,position:1,canConsume:true,receiptUnit:'шт.',consumeUnit:'г',packageQuantity:60,conversionRules:[{unit:'шт.',stockPerUnit:60}],locationBalances:[{locationId:'smoke-storage',balance:120}]},
+    {itemId:'smoke-stock-b',name:'Тестовый оксидант',manufacturer:'Тест',unit:'мл',balance:200,position:2,canConsume:true,consumeUnit:'мл',locationBalances:[{locationId:'smoke-storage',balance:200}]}
+  ],movements:[],lots:[],orders:[],storageLocations:[{locationId:'primary',name:'Не распределено',isPrimary:true},{locationId:'smoke-storage',name:'Тестовый склад',isPrimary:false}],classificationGroups:[]};
+  let movementWrite=null;
   await page.route('**/*',async r=>{
     const url=new URL(r.request().url());
     if(isApi(url.href)) {
-      const body=url.pathname.endsWith('/auth/me')?{account:{id:'preview-smoke',email:'preview@example.invalid'},tenantId:'preview-smoke'}:
-        url.pathname.endsWith('/saas-access/me')?{tenantId:'preview-smoke',status:'ACTIVE',commercialMode:'LIVE',capabilities:['profile.access','workplaces.access','journal.day.access','journal.month.access','timetable.access','loyalty.deposit.access','loyalty.personal_account.access','finance.cash.access','finance.income_expense.access'].map(key=>({key,valueType:'BOOLEAN',enabled:true}))}:
+      if(url.pathname.endsWith('/inventory/movements')&&r.request().method()==='POST'){
+        movementWrite=r.request().postDataJSON();
+        return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(smokeStock)});
+      }
+      const body=url.pathname.endsWith('/inventory/counterparties')?[{id:'smoke-company',name:'Тестовый контрагент',kind:'SUPPLIER'}]:
+        url.pathname.endsWith('/inventory')?smokeStock:
+        url.pathname.endsWith('/inventory/criteria')?[]:
+        url.pathname.endsWith('/auth/me')?{account:{id:'preview-smoke',email:'preview@example.invalid'},tenantId:'preview-smoke'}:
+        url.pathname.endsWith('/saas-access/me')?{tenantId:'preview-smoke',status:'ACTIVE',commercialMode:'LIVE',capabilities:['profile.access','workplaces.access','journal.day.access','journal.month.access','timetable.access','loyalty.deposit.access','loyalty.personal_account.access','finance.cash.access','finance.income_expense.access','inventory.stock.access','inventory.movements.access','inventory.counterparties.access'].map(key=>({key,valueType:'BOOLEAN',enabled:true}))}:
         url.pathname.endsWith('/auxiliary-state/wallets/recover')?{wallets:smokeWallets,recovered:[]}:
         url.pathname.endsWith('/auxiliary-state/finance')||url.pathname.endsWith('/auxiliary-state')?{wallets:smokeWallets,investments:[],loans:[]}:
         url.pathname.endsWith('/auxiliary-state/loyalty')?{wallets:smokeWallets,depositPrograms:Array.from({length:4},(_,i)=>({id:'smoke-program-'+i,name:'Тестовый депозит '+(i+1),amount:10000,amountMode:'fixed',status:'active',termMode:'indefinite'}))}:
@@ -93,6 +106,66 @@ try {
   await page.waitForFunction(()=>document.querySelector('.v2-app--workspace')?.dataset.v2DesktopSurface==='journal');
   assert.equal(await journalBody.evaluate(node=>getComputedStyle(node).borderTopLeftRadius),'34px','Return to Journal restores Z body');
   console.log('PASS: Journal-only Desktop Z; non-Journal H; Mobile Z preserved');
+  // Run the real compiled movement UI before unrelated finance assertions.
+  await shell.locator('[data-v2-root-item="inventory"]').click({timeout:15000});
+  await shell.locator('[data-v2-secondary-item="movements"]').click({timeout:15000});
+  await page.locator('[data-inventory-add-movement]').click({timeout:20000});
+  const movementQ=page.locator('.inventory-movement-document-q');
+  const movementAdd=movementQ.locator('[data-movement-document-add]');
+  const movementSave=movementQ.locator('[data-inventory-movement-save]');
+  await movementQ.waitFor({state:'visible'});
+  assert.equal(await movementSave.isDisabled(),true,'Empty document cannot be saved');
+  assert.equal(await movementAdd.isEnabled(),true,'Add positions before selecting direction');
+  assert.equal(await movementQ.locator('[data-movement-status-host]').isVisible(),true,'Purpose visible initially');
+  const selectMovement=async(name,value)=>{
+    await movementQ.locator('[name="'+name+'"]').locator('..').locator('[data-ui-select-trigger]').click();
+    await page.locator('[data-ui-selector] [data-ui-select-option][data-value="'+value+'"]').click({timeout:10000});
+  };
+  const pickMovement=async(id)=>{
+    await movementAdd.click();
+    const picker=page.locator('.inventory-movement-picker-x');
+    await picker.waitFor({state:'visible'});
+    const check=picker.locator('[data-movement-picker-item="'+id+'"]');
+    await check.locator('..').click({timeout:10000});
+    await picker.locator('[data-movement-picker-apply]').click();
+    await picker.waitFor({state:'detached'});
+  };
+  await pickMovement('smoke-stock-a');
+  assert.equal(await movementQ.locator('[data-movement-document-count]').textContent(),'1');
+  await selectMovement('movementKind','RECEIPT');
+  await movementQ.locator('[data-movement-create-supplier]').waitFor({state:'visible'});
+  await page.waitForFunction(()=>document.querySelector('[data-movement-create-supplier]')?.disabled===false);
+  await selectMovement('supplier','Тестовый контрагент');
+  assert.equal(await movementQ.locator('[name="supplier"]').inputValue(),'Тестовый контрагент');
+  await movementQ.locator('[data-movement-create-supplier]').click();
+  const companyQ=page.locator('[data-counterparty-form]');
+  await companyQ.waitFor({state:'visible'});
+  await companyQ.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await movementQ.locator('[data-date-picker-open]').click();
+  const movementCalendar=page.locator('[data-date-picker-calendar]');
+  await movementCalendar.locator('.calendar__grid').waitFor({state:'visible'});
+  await movementCalendar.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await selectMovement('movementKind','OUT');
+  await selectMovement('movementStatus','CONSUMPTION');
+  assert.equal(await movementQ.locator('[data-movement-document-count]').textContent(),'1','Direction keeps draft positions');
+  await pickMovement('smoke-stock-b');
+  assert.equal(await movementQ.locator('[data-movement-document-count]').textContent(),'2');
+  await movementQ.locator('[data-movement-remove="smoke-stock-b"]').click();
+  assert.equal(await movementQ.locator('[data-movement-document-count]').textContent(),'1');
+  await selectMovement('storageLocationId','smoke-storage');
+  await movementQ.locator('[name="quantity-smoke-stock-a"]').fill('30');
+  await movementQ.locator('[name="note"]').fill('Тестовое списание');
+  await movementSave.click();
+  await movementQ.waitFor({state:'detached',timeout:15000});
+  assert.equal(movementWrite?.kind,'CONSUMPTION');
+  assert.equal(movementWrite?.note,'Тестовое списание');
+  assert.equal(movementWrite?.lines?.length,1);
+  assert.equal(movementWrite?.lines?.[0]?.quantity,30);
+  assert.equal(movementWrite?.lines?.[0]?.storageLocationId,'smoke-storage');
+  assert.equal(errors.length,0,errors.join('\n'));
+  console.log('PASS: Desktop movement direction, purpose, counterparty selector and add, shared calendar, repeated X position selection, removal and synthetic save');
+  await shell.locator('[data-v2-root-item="journal"]').click({timeout:15000});
+  await page.waitForFunction(()=>document.querySelector('.v2-app--workspace')?.dataset.v2DesktopSurface==='journal');
   await page.setViewportSize({width:1024,height:768});
   await shell.locator('[data-v2-root-item="finance"]').click({timeout:15000});
   const cashTools=surface.locator('[data-v2-z-header] [data-cash-desktop-tools]');
