@@ -185,6 +185,8 @@ function counterpartyFieldMismatch(input, stored) {
   return '';
 }
 
+export function openInventoryCounterpartyCreation(onSaved){return openCompanyEditor(null,onSaved);}
+
 function openCompanyEditor(company, onSaved) {
   const layer = mountModal(document.body, modal(companyForm(company), {
     title: company?.id ? 'Контрагент' : 'Новый контрагент', variant: 'q', surface: 'app',
