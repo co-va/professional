@@ -614,9 +614,6 @@ function companyCatalogCategoryLabel(key) {
   const [brand,category]=JSON.parse(key);
   return [brand,category].filter(Boolean).join(' / ');
 }
-function companyCatalogGroupRows(categories,brand) {
-  return [...categories].filter(([key])=>key&&JSON.parse(key)[0]===brand).flatMap(([,rows])=>rows);
-}
 // Company catalog uses the same semantic hierarchy as Desktop order Q.
 const companyCatalogLevels=(category=true,type=true)=>[
   {id:'manufacturer',legacyField:'manufacturer'},
@@ -672,7 +669,7 @@ function stockSupplierVisibleCategories(categories,{needle='',filters={},sort='s
   const result=new Map();
   for(const [category,rows] of categories){
     const visible=rows.filter(row=>{
-      const searchable=[row.name,row.shortName,nameFor(row),row.supplierSku,row.barcode,category];
+      const searchable=[row.name,row.shortName,nameFor(row),row.supplierSku,row.barcode,row.brand,row.manufacturer,row.category,row.productType,category];
       return (!needle||searchable.some(value=>String(value||'').toLocaleLowerCase('ru-RU').includes(needle)))&&stockSupplierMatchesFilters(row,category,filters,linked,matched,company);
     });
     if(visible.length)result.set(category,stockSupplierSortRows(visible,sort,nameFor,company));
@@ -687,7 +684,7 @@ function stockSupplierFilterFields(categories,state,companyWide=false){
   const fieldFor=(label,name,options)=>select({label,name,value:state[name],options});
   return '<div class="form-grid">'+
     fieldFor('Наличие','availability',[all,{value:'yes',label:'Да'},{value:'no',label:'Нет'},{value:'unknown',label:'Не указано'}])+
-    fieldFor('Группа','category',[all,...[...categories.keys()].filter(Boolean).map(value=>({value,label:companyWide?companyCatalogCategoryLabel(value):value}))])+
+    fieldFor(companyWide?'Категория':'Группа','category',[all,...[...categories.keys()].filter(Boolean).map(value=>({value,label:companyWide?companyCatalogCategoryLabel(value):value}))])+
     fieldFor('Связь со складом','link',[all,{value:'linked',label:'Связано'},{value:'matched',label:'Совпадение артикула'},{value:'unlinked',label:'Не связано'}])+
     [['Артикул','sku'],['Штрихкод','barcode'],['Единица','unit'],['В упаковке','packageQuantity'],['Цена','price'],['Закупочная цена','purchase'],['Примечание','note']].map(([label,name])=>fieldFor(label,name,presence)).join('')+'</div>';
 }
@@ -787,6 +784,7 @@ function openStockSupplierBrand(company,brand,categories,onLinked,{zLayer=null,z
       totals.setAttribute('data-desktop-q-secondary-tools','');
       totals.innerHTML='<div class="v2-desktop-tool-context"></div><div class="v2-desktop-tool-actions"><output data-stock-supplier-total aria-label="Сумма заказа" aria-live="polite"></output></div>';
       totalHost=totals.querySelector('[data-stock-supplier-total]');
+      if(hiddenCatalog)totalHost.hidden=true;
       totals.querySelector('.v2-desktop-tool-context').append(count);
       header.append(totals);
       toolbar.querySelector('[data-stock-supplier-filter]')?.addEventListener('click',event=>{
@@ -836,7 +834,7 @@ function openStockSupplierBrand(company,brand,categories,onLinked,{zLayer=null,z
     if(!desktop){if(create)create.textContent='Создать карточку · '+selected.size;return;}
     const ordering=[...selected].filter(id=>stockSupplierOrderQuantity(quantities.get(id))>0);
     const invalid=[...selected].some(id=>!Number.isFinite(stockSupplierOrderQuantity(quantities.get(id)))||(nameEdits.has(id)&&!nameEdits.get(id).name.trim()));
-    if(totalHost){
+    if(totalHost&&!hiddenCatalog){
       const sums=ordering.map(id=>stockSupplierLineTotal(byId.get(id),company,stockSupplierOrderQuantity(quantities.get(id))));
       totalHost.textContent=sums.some(sum=>sum==null)?'—':money(Math.round(sums.reduce((a,b)=>a+b,0)*100)/100);
     }
@@ -862,7 +860,7 @@ function openStockSupplierBrand(company,brand,categories,onLinked,{zLayer=null,z
       layer.querySelector('[data-stock-supplier-sort]')?.setAttribute('aria-pressed',String(sort!=='source'||(companyWide?(!groupCategories||!groupTypes):!grouped)));
     }
     host.innerHTML=visible.length?(desktop?stockSupplierTable(company,visibleCategories,selected,linked,matched,statuses,quantities,columns,nameEdits,hiddenCatalog):
-      catalogCategoryRowsMarkup(visibleCategories,selected,linked,matched,statuses)):emptyState('Товары не найдены','Измените поиск или фильтры.');
+      catalogCategoryRowsMarkup(visibleCategories,selected,linked,matched,statuses)):emptyState(hiddenCatalog&&!allRows.length?'Скрытых позиций нет':'Товары не найдены',hiddenCatalog&&!allRows.length?'':'Измените поиск или фильтры.');
     if(desktop){if(companyWide)groupMembership=groupCompanyCatalogTable(host,stockSupplierSortRows(visible,sort,nameFor,company),selected,expanded,groupCategories,groupTypes);else groupStockSupplierTable(host,visibleCategories,selected,expanded);}
     if(companyWide)host.querySelectorAll('[data-company-hierarchy-check]').forEach(input=>input.addEventListener('change',()=>{if(busy||orderUncertain)return;for(const id of groupMembership.get(input.dataset.companyHierarchyCheck)||[]){if(input.checked)selected.add(id);else selected.delete(id);}sync();}));
     host.querySelector('[data-stock-supplier-select-all]')?.addEventListener('change',event=>{
@@ -1807,7 +1805,7 @@ async function openCompany(companyId, root, onChanged = () => {}, { initialCompa
   if (!company) return openNotice({ title: 'Контрагент', message: 'Компания не найдена.' });
   const markup = workspaceHeaderContext({
     title: company.name,
-    v: { data: 'data-company-actions', aria: 'Действия контрагента' },
+    ...(inventoryDesktop(root)?{}:{v:{data:'data-company-actions',aria:'Действия контрагента'}}),
   }) + '<div data-counterparty-detail></div>';
   const layer = mountV2ZLayer(root, v2ZLayer(markup), { stack: true });
   if (!layer) return null;
@@ -1839,10 +1837,11 @@ async function openCompany(companyId, root, onChanged = () => {}, { initialCompa
   const openExcludedCatalogItems = async () => {
     let entries = [];
     try {
-      const first = await json(excludedPath + '&skip=0');
+      const first = await json(excludedPath + '&skip=0&take=500');
       entries = Array.isArray(first.items) ? [...first.items] : [];
-      for (let skip = 100; skip < (Number(first.count) || 0); skip += 100) {
-        const page = await json(excludedPath + '&skip=' + skip);
+      const pageSize=Math.max(1,Math.min(500,Number(first.pageSize)||100));
+      for (let skip = pageSize; skip < (Number(first.count) || 0); skip += pageSize) {
+        const page = await json(excludedPath + '&skip=' + skip+'&take=500');
         entries.push(...(Array.isArray(page.items) ? page.items : []));
       }
     } catch (error) {
