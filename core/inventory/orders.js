@@ -659,6 +659,15 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
     saving = true;
     sync();
     try {
+      if(fullCatalog){
+        const {loadInventoryOrderCompanies}=await import('./counterparties.js');
+        const normalize=value=>String(value||'').trim().replace(/\s+/g,' ').toLocaleLowerCase('ru-RU');
+        const matches=(await loadInventoryOrderCompanies()).filter(company=>normalize(company.name)===normalize(supplier));
+        if(matches.length!==1){
+          errorHost.textContent='Выбранный контрагент отсутствует или название неоднозначно. Выберите существующего контрагента.';
+          return;
+        }
+      }
       const payload = { supplier, note: existing?.note || '', lines };
       const previousIds = new Set(getInventoryOrders().map(order => order.orderId));
       if (existing) await updateInventoryPurchaseOrder(existing.orderId, payload);
