@@ -744,7 +744,10 @@ try {
   assert.equal(await programDetail.locator('[data-deposit-program-settings]').count(),0,'Desktop program has no V source');
   for(const action of ['code','copy','fund','delete']) assert.equal(await programDetail.locator(`[data-deposit-program-action="${action}"]`).count(),1);
   assert.equal(await programDetail.locator('[data-deposit-program-visible]').count(),0,'Visibility is per issued card, not a Desktop toolbar switch');
-  assert.equal(await programDetail.locator('[data-deposit-program-action="delete"] svg').count(),1,'Delete uses trash icon');
+  const programDelete=programDetail.locator('.v2-desktop-danger-footer [data-deposit-program-action="delete"]');
+  assert.equal(await programDelete.count(),1,'Delete belongs to the single bottom danger footer');
+  assert.equal(await programDelete.textContent(),'Удалить','Delete uses the approved text action');
+  assert.equal(await programDetail.locator('[data-v2-z-header] [data-deposit-program-action="delete"]').count(),0,'No delete in the top toolbar');
   assert.equal(await programDetail.locator('[data-deposit-program-action="delete"]').getAttribute('aria-label'),'Удалить программу');
   assert.equal(await programDetail.locator('.v2-section__title').evaluate(node=>getComputedStyle(node).color),await shell.locator('.v2-desktop-toolbar-context>span').first().evaluate(node=>getComputedStyle(node).color),'Section caption uses H secondary ink');
   const issuedHeaders=programDetail.locator('.ui-data-table th');
