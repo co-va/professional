@@ -1572,16 +1572,22 @@ function openInventoryOrderZ(root, orderId) {
       });
       const tool=(label,data,aria,className='')=>button(label,{variant:'secondary',className,
         data:data+' title="'+escapeHtml(aria)+'"',aria});
+      // Same building glyph as the Counterparties navigation item (card-deck.js).
+      // The navigation renderer is private; only the existing path is reused here.
+      const companyIcon='<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21V5h12v16M15 10h6v11M1 21h22M7 9h4M7 13h4M7 17h4M18 14h1M18 17h1"/></svg>';
+      const exportTool=tool(DATA_EXCHANGE_ICON,'data-order-z-export','Выгрузить / поделиться','people-desktop-icon');
       const [header]=setV2ZHeaderRows(layer,[
         '<section data-people-desktop-toolbar><div class="people-desktop-tools"><div class="people-desktop-actions people-desktop-actions--right">'+
-        (formed?icon('profile','data-order-link-open','Контрагент',true)+
-          icon('edit','data-order-z-edit','Редактировать')+
-          tool('+','data-order-z-add','Добавить позиции','people-desktop-icon people-desktop-add')+
-          tool('Оплатить','data-order-z-pay','Оплатить'):'')+
-        (order.status==='paid'?tool('Получен','data-order-z-receive','Получен'):'')+
-        (order.status==='received'?icon('repeat','data-order-z-return','Вернуть поставщику')+
-          (outstanding>0.009?icon('payment','data-order-z-refund','Возврат денег'):''):'')+
-        tool(DATA_EXCHANGE_ICON,'data-order-z-export','Выгрузить / поделиться','people-desktop-icon')+
+        (formed
+          ?tool('Оплатить','data-order-z-pay','Оплатить','people-desktop-add')+
+            exportTool+
+            (!linked?tool(companyIcon,'data-order-link-open','Указать контрагента','people-desktop-icon'):'')+
+            icon('bulk','data-order-z-edit','Редактор')+
+            tool('+','data-order-z-add','Добавить позиции','people-desktop-icon people-desktop-add')
+          :(order.status==='paid'?tool('Получен','data-order-z-receive','Получен'):'')+
+            (order.status==='received'?icon('repeat','data-order-z-return','Вернуть поставщику')+
+              (outstanding>0.009?icon('payment','data-order-z-refund','Возврат денег'):''):'')+
+            exportTool)+
         '</div></div></section>',
       ],{desktopTitle:title});
       const bind=(selector,action,disabled=false)=>{
