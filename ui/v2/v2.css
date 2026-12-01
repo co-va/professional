@@ -1348,8 +1348,7 @@
  .v2-app--workspace .inventory-counterparty-order-panel{position:relative;min-width:0;min-height:0}
  .v2-app--workspace .inventory-counterparty-order-panel>:is([data-counterparty-orders],[data-counterparty-unassigned-orders]){position:absolute;inset:0;min-width:0;min-height:0;display:flex;flex-direction:column;justify-content:flex-start}
  .v2-app--workspace .inventory-counterparty-order-panel [data-inventory-table]{flex:0 1 auto;min-height:0;min-width:0;max-height:100%;overflow:auto;overscroll-behavior:contain}
- /* Display only whole 44px rows under the 32px header (plus frame).
-    On browsers without round(), the measured cap applied by JS is equivalent. */
+ /* The card-height viewport is capped to whole rows by the band controller. */
  .v2-app--workspace .inventory-counterparty-order-panel [data-inventory-table] table{width:100%;min-width:510px;table-layout:fixed;border-collapse:separate;border-spacing:0}
  .v2-app--workspace .v2-front>.v2-z .inventory-counterparty-order-panel [data-inventory-table].ui-data-table--compact thead tr{height:32px;min-height:32px}
  .v2-app--workspace .v2-front>.v2-z:has([data-people-desktop-toolbar]) .inventory-counterparty-order-panel [data-inventory-table].ui-data-table--compact thead th{position:sticky;top:0;z-index:2;height:32px;min-height:32px;padding:4px 6px;white-space:nowrap;background:var(--desktop-table-header-bg)}
@@ -1361,7 +1360,9 @@
  .v2-app--workspace .inventory-counterparty-order-panel [data-inventory-table] :is(th,td)[data-table-column="total"]{width:14%;text-align:right}
  .v2-app--workspace .inventory-counterparty-order-panel [data-inventory-table] :is(th,td)[data-table-column="note"]{width:16%}
  .v2-app--workspace .inventory-counterparty-order-empty{display:flex;align-items:center;justify-content:center;min-height:76px;box-sizing:border-box;border:1px solid var(--border);border-radius:var(--radius-control,14px);background:var(--white);color:var(--text);padding:16px;text-align:center}
- .v2-app--workspace .inventory-counterparty-unassigned-label{aspect-ratio:338/213;display:grid;place-items:center;min-width:0;color:var(--desktop-h-secondary-ink)}
+ .v2-app--workspace .inventory-counterparty-repair{display:flex;flex-direction:column;gap:8px;min-width:0}
+ .v2-app--workspace .inventory-counterparty-unassigned-label{color:var(--desktop-h-secondary-ink);font-weight:650}
+ .v2-app--workspace .inventory-counterparty-repair [data-inventory-table]{max-height:210px;overflow:auto}
  .v2-app--workspace [data-inventory-order-z-lines]>.ui-data-table--compact{max-width:100%;overflow:auto}
  .v2-app--workspace [data-inventory-order-z-lines]>.ui-data-table--compact table{min-width:520px;width:100%;table-layout:fixed}
  .v2-app--workspace [data-inventory-order-z-lines] :is(th,td)[data-table-column="name"]{width:40%;white-space:normal;overflow-wrap:normal;word-break:normal}
