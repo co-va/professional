@@ -1352,16 +1352,18 @@ function openInventoryOrderZ(root, orderId) {
     try{const module=await import('./counterparties.js');companies=await module.loadInventoryOrderCompanies();}
     catch(error){return openNotice({title:'Контрагент',message:String(error.message||error)});}
     if(!layer.isConnected)return;
+    const selectedCompany=companies.find(company=>String(company.name||'').trim()===String(saved.supplier||'').trim());
     const popup=mountModal(layer,modal('<div class="form-grid">'+
-      select({label:'Контрагент',name:'orderLinkCompany',value:companies.length===1?String(companies[0].id):'',options:[{value:'',label:'Выберите контрагента'},...companies.map(company=>({value:String(company.id),label:company.name}))]})+
+      select({label:'Контрагент',name:'orderLinkCompany',value:selectedCompany?String(selectedCompany.id):companies.length===1?String(companies[0].id):'',options:[{value:'',label:'Выберите контрагента'},...companies.map(company=>({value:String(company.id),label:company.name}))]})+
       '<p class="form-error" data-order-link-error role="alert"></p>'+
       actionBlock(button('Сохранить',{data:'data-order-link-save'}))+'</div>',{variant:'q',title:'Контрагент'}));
     const submit=popup?.querySelector('[data-order-link-save]');
     if(desktop)moveDesktopQTool(submit);
     submit?.addEventListener('click',async()=>{
       const company=companies.find(row=>String(row.id)===popup.querySelector('[name="orderLinkCompany"]')?.value);
-      if(!company)return;
       const errorHost=popup.querySelector('[data-order-link-error]');
+      if(!company){errorHost.textContent='Выберите контрагента.';return;}
+      errorHost.textContent='';
       submit.disabled=true;
       try{
         await loadInventory();
