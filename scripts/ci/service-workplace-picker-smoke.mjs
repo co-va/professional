@@ -18,7 +18,8 @@ const snapshot = new Function(moduleSource(signature) +
   'return { procedureEditorSignature, rebaseWorkplaceAssignmentSignature };')();
 
 assert.match(selection, /data-service-workplace-add/);
-assert.match(selection, /\+ Рабочее пространство/);
+assert.match(selection, /return button\(WORKPLACE_ADD_ICON, \{[\s\S]*?aria: 'Добавить рабочее пространство'/);
+assert.match(read('ui/buttons/index.js'), /export const WORKPLACE_ADD_ICON =/);
 assert.match(selection, /data-service-workplace-choose/);
 assert.match(selection, /data-service-workplace-prices/);
 assert.match(selection, /sharedList\(\{ className: 'ui-list--dense', items: read\(\)/);

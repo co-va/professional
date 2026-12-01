@@ -110,7 +110,7 @@ assert.equal(didClose, true);
 assert.equal(didRefresh, true);
 
 const verifierStart = service.indexOf('function verifyPurchaseOrderLines(');
-const verifierEnd = service.indexOf('export async function updateInventoryPurchaseOrder(', verifierStart);
+const verifierEnd = service.indexOf('export function legacyOrderAssociationPayload(', verifierStart);
 assert.ok(verifierStart > 0 && verifierEnd > verifierStart);
 const verify = new Function('verifyOrderState', service.slice(verifierStart, verifierEnd) +
   '\nreturn verifyPurchaseOrderLines;')(

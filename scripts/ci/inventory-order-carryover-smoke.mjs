@@ -93,7 +93,7 @@ assert.ok(catalog.some(item=>item.itemId==='additional'),
 // Execute the real open-order Z2 V click handler, not just a text search:
 // the list's V belongs to sorting/filtering; the document's V owns transfer.
 const zStart = code.indexOf('function openInventoryOrderZ(');
-const zEnd = code.indexOf('export function renderInventoryOrders(', zStart);
+const zEnd = code.indexOf('export async function renderInventoryOrders(', zStart);
 assert.ok(zStart > 0 && zEnd > zStart);
 const zSource = code.slice(zStart,zEnd);
 for (const status of ['formed', 'paid', 'received']) {
@@ -112,6 +112,7 @@ for (const status of ['formed', 'paid', 'received']) {
     return null;
   }};
   const mocks = {
+    inventoryDesktop: () => false, // Carryover remains a Mobile-only action.
     getInventoryOrder: () => order,
     getInventorySupplierClaims: () => [],
     workspaceHeaderContext: context => {

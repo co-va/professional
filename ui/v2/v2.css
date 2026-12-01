@@ -1669,7 +1669,7 @@
 
 /* Movement register: shared compact geometry, stable widths and two-line identity. */
 @media (min-width:768px) and (min-height:600px){
- .v2-app--workspace [data-inventory-movement-register] table{width:100%;min-width:760px;table-layout:fixed}
+ .v2-app--workspace [data-inventory-movement-register] [data-inventory-table].ui-data-table--compact table{width:100%;min-width:760px;table-layout:fixed}
  .v2-app--workspace [data-inventory-movement-register] :is(th,td){box-sizing:border-box;padding-inline:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
  .v2-app--workspace [data-inventory-movement-register] tbody td{height:var(--h-list-row);padding-block:4px;line-height:16px;vertical-align:middle}
  .v2-app--workspace [data-inventory-movement-register] :is(th,td)[data-table-column="date"]{width:11%;font-variant-numeric:tabular-nums}

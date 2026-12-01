@@ -211,6 +211,7 @@ function counterpartyFieldMismatch(input, stored) {
 
 export function openInventoryCounterpartyCreation(onSaved){return openCompanyEditor(null,onSaved);}
 
+let companyFormSequence=0;
 function openCompanyEditor(company, onSaved) {
   const layer = mountModal(document.body, modal(companyForm(company), {
     title: company?.id ? 'Контрагент' : 'Новый контрагент', variant: 'q', surface: 'app',
@@ -219,7 +220,8 @@ function openCompanyEditor(company, onSaved) {
   const save = form?.querySelector('[data-counterparty-apply]');
   if(!form||!save)return layer;
   if(inventoryDesktop(layer)){
-    form.id ||= 'counterparty-form-'+crypto.randomUUID();
+    // This is a DOM form ID, not a transaction ID: no secure-context requirement.
+    if(!form.id){do {form.id='counterparty-form-'+(++companyFormSequence);} while(form.ownerDocument.getElementById(form.id)!==form);}
     save.setAttribute('form',form.id);
     moveDesktopQTool(save);
   }
