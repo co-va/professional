@@ -1,7 +1,8 @@
 // Inventory Desktop presentation only; existing shared UI owns geometry.
 import {button,compactButton,dataTable,escapeHtml,modal,mountModal,setV2ZHeaderRows} from '../../ui/ui.js';
 import {isV2DesktopWorkspace} from '../../ui/v2/geometry.js';
-import {sortGroupingSection} from '../../ui/selection/check-list.js';
+import {compactCheck,sortGroupingSection} from '../../ui/selection/check-list.js';
+import {stockGroupTree,sortedStockChildren} from './grouping.js';
 export const inventoryDesktop=root=>isV2DesktopWorkspace(root?.closest('[data-v2-app]'));
 export function inventoryDesktopHeader(root,title,left='',actions=[],{context='',leading=''}={}){
  if(!inventoryDesktop(root))return null;
@@ -54,4 +55,56 @@ export function bindInventoryTableRows(host,selector,open){
    open(button);
   });
  });
+}
+
+// Shared native table hierarchy, originally owned by the stock table.
+export function applyInventoryTableHierarchy(host,items,levels,expanded,selected,{rowSelector='[data-stock-item-check]',rowId=control=>control.dataset.stockItemCheck,groupAttribute='data-stock-group-check',openAll=false}={}){
+  const body=host?.querySelector('tbody');
+  const membership=new Map();
+  if(!body)return membership;
+  const byId=new Map([...body.querySelectorAll(rowSelector)].map(control=>[String(rowId(control)),control.closest('tr')]));
+  const criteria=levels,tree=stockGroupTree(items.filter(item=>byId.has(String(item.itemId))),criteria);
+  const width=host.querySelector('thead tr').cells.length;
+  const hasDrag=Boolean(host.querySelector('thead [data-table-column="drag"]'));
+  const doc=body.ownerDocument,fragment=doc.createDocumentFragment(),disclosures=[];
+  body.classList.add('list-entries');
+  const append=(node,ancestors=[])=>{
+    const children=sortedStockChildren(node,criteria);
+    const sole=children.length===1&&node.direct.length===0;
+    for(const child of children){
+      const tr=doc.createElement('tr');
+      tr.dataset.tableGroupLevel=ancestors.length?'value':'group';
+      const ids=child.items.map(item=>String(item.itemId));
+      membership.set(child.key,ids);
+      const selection=doc.createElement('td');selection.dataset.tableColumn='select';
+      selection.innerHTML=compactCheck({checked:ids.every(id=>selected.has(id)),aria:'Выбрать все позиции группы '+child.value,data:groupAttribute+'="'+escapeHtml(child.key)+'"'});
+      const heading=doc.createElement('td');heading.colSpan=Math.max(1,width-2-Number(hasDrag));
+      const details=doc.createElement('details');details.className='dds-table-disclosure';
+      details.open=expanded.has(child.key)?expanded.get(child.key):openAll||sole;
+      const summary=doc.createElement('summary');summary.className='inventory-editor-summary';
+      summary.textContent=child.value;summary.style.paddingLeft=(12+Math.min(ancestors.length,8)*20)+'px';details.append(summary);heading.append(details);
+      const count=doc.createElement('td');count.dataset.stockGroupCount='';
+      count.textContent=ids.length+' поз.';
+      if(hasDrag){const blank=doc.createElement('td');blank.dataset.tableColumn='drag';tr.append(blank);}
+      tr.append(selection,heading);
+      if(width>2+Number(hasDrag))tr.append(count);else summary.textContent=child.value+' · '+ids.length+' поз.';
+      fragment.append(tr);
+      const entry={tr,details,ancestors,leaves:[]};disclosures.push(entry);
+      append(child,[...ancestors,entry]);
+      details.addEventListener('toggle',()=>{expanded.set(child.key,details.open);sync();});
+    }
+    for(const item of node.direct){
+      const row=byId.get(String(item.itemId));
+      if(!row)continue;
+      if(ancestors.length)ancestors[ancestors.length-1].leaves.push(row);
+      fragment.append(row);
+    }
+  };
+  const sync=()=>{for(const entry of disclosures){
+    const hidden=entry.ancestors.some(parent=>!parent.details.open);
+    entry.tr.hidden=hidden;
+    for(const row of entry.leaves)row.hidden=hidden||!entry.details.open;
+  }};
+  append(tree);body.append(fragment);sync();
+  return membership;
 }
