@@ -1551,6 +1551,13 @@
  .v2-app--workspace .inventory-movement-desktop-q [data-inventory-table] :is(th,td)[data-table-column="quantity"]{width:116px}
  .v2-app--workspace .inventory-movement-desktop-q [data-movement-detail-count]{font-size:15px;font-weight:650;color:var(--text)}
  .v2-app--workspace .inventory-movement-desktop-q [data-movement-group-count]{text-align:right;font-size:13px;font-weight:650;font-variant-numeric:tabular-nums;white-space:nowrap}
+ /* Stocktake history: readable before/after balances and independent piece counts. */
+ .v2-app--workspace .inventory-movement-audit-detail-q [data-inventory-table].ui-data-table--compact :is(th,td)[data-table-column="name"]{width:34%}
+ .v2-app--workspace .inventory-movement-audit-detail-q [data-inventory-table].ui-data-table--compact :is(th,td):is([data-table-column="expected"],[data-table-column="actual"],[data-table-column="quantity"]){width:22%;text-align:right;font-variant-numeric:tabular-nums}
+ .v2-app--workspace .inventory-movement-audit-detail-q [data-inventory-table].ui-data-table--compact :is(thead th,thead th>div,thead th>span,tbody tr:not([data-table-group-level])>td){white-space:normal;overflow-wrap:anywhere;word-break:normal;text-overflow:clip;overflow:visible}
+ .v2-app--workspace .inventory-movement-audit-detail-q [data-inventory-table].ui-data-table--compact :is(thead th,tbody tr:not([data-table-group-level])>td){padding-inline:6px;line-height:16px}
+ .v2-app--workspace .inventory-movement-audit-detail-q .inventory-audit-value-line{display:block;white-space:normal;overflow-wrap:anywhere;line-height:16px}
+
  .v2-app--workspace .inventory-movement-desktop-q [data-inventory-table] :is(th,td)[data-table-column="containers"]{width:80px}
  .v2-app--workspace .inventory-movement-desktop-q [data-inventory-table] :is(th,td)[data-table-column="manufacturer"]{width:105px}
  .v2-app--workspace .inventory-movement-desktop-q [data-inventory-table] :is(th,td)[data-table-column="sku"]{width:105px}
