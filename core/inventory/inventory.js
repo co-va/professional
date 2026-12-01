@@ -2548,6 +2548,57 @@ function movementJournalMarkup() {
   })));
 }
 
+// Read-only recipe presentation. Core aggregates consumption by procedure and
+// item. Only show the saved recipe when the entire quantity vector matches
+// a single original movement; never split corrections or use service templates.
+function movementRecipeGroups(movement, record, movements) {
+  if (movement.kind !== 'CONSUMPTION' || movement.sourceType !== 'record-consumption' || record?.consumablesPosted !== true) return null;
+  const recordId = movementDisplayRecordId(movement);
+  const procedureId = String(movement.procedureKey || '');
+  if (!recordId || !procedureId || String(record.id) !== recordId) return null;
+  const related = movements.filter(row => row.sourceType === 'record-consumption' &&
+    movementDisplayRecordId(row) === recordId && String(row.procedureKey || '') === procedureId);
+  if (related.length !== 1 || related[0].movementId !== movement.movementId) return null;
+  const templates = (Array.isArray(record.consumableTemplates) ? record.consumableTemplates : []).filter(row => String(row.procedureId) === procedureId);
+  if (templates.length !== 1 || !Array.isArray(templates[0].groups)) return null;
+  // Only unit aliases and intrinsic metric conversions are safe historically.
+  // Packaging / density / current inventory conversion rules may have changed.
+  const unit = value => {
+    const raw = String(value || '').trim().toLocaleLowerCase('ru-RU');
+    const aliases = [['г','гр','гр.','грамм','граммы'],['мл','миллилитр','миллилитры'],
+      ['шт.','шт','штука','штуки'],['уп.','уп','упаковка','упаковки','пачка','пачки'],
+      ['кг','килограмм','килограммы'],['л','литр','литры'],['м','метр','метры'],
+      ['см','сантиметр','сантиметры'],['м²','кв.м','кв. м'],['пара','пары','пар'],
+      ['компл.','комплект','комплекты']];
+    return aliases.find(values => values.includes(raw))?.[0] || '';
+  };
+  const metric = {'кг>г':1000,'г>кг':0.001,'л>мл':1000,'мл>л':0.001,'м>см':100,'см>м':0.01};
+  const source = new Map(), expected = new Map();
+  for (const line of movement.lines || []) {
+    const id = String(line.itemId || ''), qty = Number(line.quantity);
+    if (!id || source.has(id) || line.direction !== 'OUT' || !(qty > 0) || !Number.isFinite(qty) || !unit(line.unit)) return null;
+    source.set(id, line);
+  }
+  const groups = [];
+  for (const group of templates[0].groups) {
+    if (!Array.isArray(group.items)) return null;
+    const rows = [];
+    for (const entry of group.items) {
+      const id = String(entry.itemId || ''), line = source.get(id);
+      const from = unit(entry.unit), to = unit(line?.unit);
+      const factor = from && to ? (from === to ? 1 : metric[from + '>' + to]) : null;
+      const qty = Math.round(Number(entry.quantity) * factor * 1000) / 1000;
+      if (!line || !factor || !(qty > 0) || !Number.isFinite(qty)) return null;
+      expected.set(id, (expected.get(id) || 0) + qty);
+      rows.push({...line, quantity: qty});
+    }
+    if (rows.length) groups.push({name:String(group.name || '').trim(),rows});
+  }
+  if (!groups.some(group => group.name) || source.size !== expected.size ||
+      [...source].some(([id,line]) => !expected.has(id) || Math.abs(Number(line.quantity) - expected.get(id)) > 0.000001)) return null;
+  return groups;
+}
+
 function openMovementDetails(root, movementId) {
   const movement = getInventoryMovement(movementId);
   if (!movement) return;
@@ -2556,8 +2607,18 @@ function openMovementDetails(root, movementId) {
     const canCorrect=!physicalAudit&&!['TRANSFER','SUPPLIER_RETURN'].includes(movement.kind)&&movement.sourceType!=='inventory-purchase-order'&&!(movement.lines||[]).some(line=>(line.storageLocationId||'primary')!=='primary');
     const status=movementDesktopStatus(movement),note=movementDesktopNote(movement);
     const recordId=movementDisplayRecordId(movement);
-    const display=movementDisplayContext(movement,getAllPeople(),getProcedures(),recordId?getRecordRow(recordId):null,getInventoryOrders());
+    const record=recordId?getRecordRow(recordId):null;
+    const display=movementDisplayContext(movement,getAllPeople(),getProcedures(),record,getInventoryOrders());
     const lines=movement.lines||[];
+    const columns=[
+      {key:'name',label:'Наименование',render:line=>escapeHtml(line.name||getInventoryItem(line.itemId)?.name||'Позиция')},
+      ...(movement.kind==='TRANSFER'?[{key:'storage',label:'Склад',render:line=>escapeHtml(movementLocationLabel(line.storageLocationId||'primary'))}]:[]),
+      {key:'quantity',label:'Кол-во',narrow:true,render:line=>escapeHtml(movementSign(line)+numberText(line.quantity)+' '+(line.unit||getInventoryItem(line.itemId)?.unit||''))}
+    ];
+    const recipe=movementRecipeGroups(movement,record,getInventoryMovements());
+    const movementTable=recipe
+      ? '<div data-movement-recipe-groups>'+recipe.map(group=>catalogDisclosure(group.name||'Без группы',inventoryTable(group.rows,columns,'Движение')).replace('<details>','<details open>')).join('')+'</div>'
+      : inventoryTable(lines,columns,'Движение');
     const markup='<div class="form-grid">'+
       '<div>'+escapeHtml(movementMoment(movement.occurredAt))+'</div>'+
       (status?'<div>'+escapeHtml(status)+'</div>':'')+
@@ -2565,11 +2626,7 @@ function openMovementDetails(root, movementId) {
       (display.procedure?'<div>'+escapeHtml(display.procedure)+'</div>':'')+
       (note?'<div>Примечание: '+escapeHtml(note)+'</div>':'')+
       '<p class="inventory-movement-count">'+lines.length+'</p>'+
-      inventoryTable(lines,[
-        {key:'name',label:'Наименование',render:line=>escapeHtml(line.name||getInventoryItem(line.itemId)?.name||'Позиция')},
-        {key:'storage',label:'Склад',render:line=>escapeHtml(movementLocationLabel(line.storageLocationId||'primary'))},
-        {key:'quantity',label:'Количество',narrow:true,render:line=>escapeHtml(movementSign(line)+numberText(line.quantity)+' '+(line.unit||getInventoryItem(line.itemId)?.unit||''))}
-      ],'Движение')+
+      movementTable+
       (canCorrect?actionBlock(button('Исправить',{data:'data-inventory-movement-correct'})):'')+'</div>';
     const layer=mountModal(root,modal(markup,{title:movementDesktopOperation(movement),variant:'q',className:'inventory-movement-desktop-q'}));
     const action=layer?.querySelector('[data-inventory-movement-correct]');
