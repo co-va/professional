@@ -113,6 +113,15 @@ try {
   const movementRegister=page.locator('[data-inventory-movement-register]');
   await movementRegister.locator('tbody tr').first().waitFor({timeout:20000});
   assert.deepEqual(await movementRegister.locator('thead th').evaluateAll(nodes=>nodes.map(n=>n.dataset.tableColumn)),['date','person','movement','status','count','note']);
+  const registerWidths=await movementRegister.locator('thead th').evaluateAll(nodes=>{
+    const total=nodes.reduce((sum,node)=>sum+node.getBoundingClientRect().width,0);
+    return nodes.map(node=>({key:node.dataset.tableColumn,share:node.getBoundingClientRect().width/total,padding:parseFloat(getComputedStyle(node).paddingLeft)}));
+  });
+  const expectedShares=[.11,.24,.17,.17,.09,.22];
+  registerWidths.forEach((column,index)=>{
+    assert.ok(Math.abs(column.share-expectedShares[index])<.025,'Proportional register column '+column.key+': '+column.share);
+    assert.ok(column.padding>=12,'Readable column spacing '+column.key);
+  });
   assert.equal(await movementRegister.locator('tbody tr').first().locator('[data-table-column="date"] .inventory-movement-cell-line').count(),2);
   assert.equal(await movementRegister.locator('tbody [data-table-column="person"] .inventory-movement-cell-line').first().textContent(),'T003');
   assert.equal(await movementRegister.locator('tbody tr').count(),2,'One record expense and one order receipt');
@@ -140,9 +149,18 @@ try {
   assert.deepEqual(await recipe.locator('tbody [data-table-column="quantity"]').allTextContents(),['−10 г','−20 г','−5 мл']);
   assert.equal(await detailQ.locator('[data-movement-detail-count]').textContent(),'3');
   assert.deepEqual(await recipe.locator('[data-movement-group-count]').allTextContents(),['2','1','1','1']);
+  assert.deepEqual(await recipe.locator('details').evaluateAll(nodes=>nodes.map(node=>node.open)),[true,false,false,true],'Procedures open, recipe subgroups closed initially');
+  const materialRows=recipe.locator('tbody tr:not([data-table-group-level])');
+  assert.equal(await materialRows.first().isVisible(),false);
+  assert.equal(await materialRows.nth(1).isVisible(),false);
+  assert.equal(await materialRows.last().isVisible(),true);
   await recipe.locator('summary').nth(1).click();
-  await recipe.locator('tbody tr:not([data-table-group-level])').first().waitFor({state:'hidden'});
-  assert.equal(await recipe.locator('tbody tr:not([data-table-group-level])').nth(1).isVisible(),true);
+  await materialRows.first().waitFor({state:'visible'});
+  assert.equal(await materialRows.nth(1).isVisible(),false);
+  await recipe.locator('summary').nth(1).click();
+  await materialRows.first().waitFor({state:'hidden'});
+  await recipe.locator('summary').nth(2).click();
+  await materialRows.nth(1).waitFor({state:'visible'});
   await recipe.locator('summary').first().click();
   await recipe.locator('tbody tr:not([data-table-group-level])').nth(1).waitFor({state:'hidden'});
   assert.equal(await recipe.locator('summary').nth(1).isVisible(),false);
