@@ -44,6 +44,11 @@ try {
   smokeStock.movements.push({movementId:'smoke-audit-estimate',kind:'ADJUSTMENT',sourceType:'inventory-count',occurredAt:'2026-01-04T10:01:00Z',lines:[
       {itemId:'smoke-stock-a',unit:'г',direction:'IN',quantity:1,expectedQuantity:59,actualQuantity:60,actualContainerCount:1}
     ]});
+  smokeStock.orders.push(...Array.from({length:7},(_,i)=>({orderId:'smoke-band-order-'+i,supplier:'Тестовый контрагент',status:'formed',createdAt:'2026-01-'+String(i+10).padStart(2,'0')+'T10:00:00Z',total:100+i,lines:[]})),
+    {orderId:'smoke-other-order',supplier:'Второй контрагент',status:'formed',createdAt:'2026-01-20T10:00:00Z',total:900,lines:[]});
+  const companyCatalogRows=[{id:'smoke-catalog-a',name:'Крем',brand:'Марка А',category:'Красители',unit:'шт.',listPrice:100},
+    {id:'smoke-catalog-b',name:'Гель',brand:'Марка А',category:'Уход',unit:'шт.',listPrice:200},
+    {id:'smoke-catalog-c',name:'Крем другой марки',brand:'Марка Б',category:'Красители',unit:'шт.',listPrice:300}];
   let movementWrite=null;
   await page.route('**/*',async r=>{
     const url=new URL(r.request().url());
@@ -52,11 +57,13 @@ try {
         movementWrite=r.request().postDataJSON();
         return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(smokeStock)});
       }
-      const body=url.pathname.endsWith('/inventory/counterparties')?[{id:'smoke-company',name:'Тестовый контрагент',kind:'SUPPLIER'}]:
+      const body=url.pathname.endsWith('/inventory/counterparties')?[{id:'smoke-company',name:'Тестовый контрагент',kind:'SUPPLIER'},{id:'smoke-company-2',name:'Второй контрагент',kind:'SUPPLIER'}]:
+        url.pathname.endsWith('/inventory/counterparties/smoke-company/catalog')?{items:companyCatalogRows,count:3,pageSize:500}:
+        url.pathname.endsWith('/inventory/counterparties/smoke-company/catalog/link-status')?{statuses:[]}:
         url.pathname.endsWith('/inventory')?smokeStock:
         url.pathname.endsWith('/inventory/criteria')?[]:
         url.pathname.endsWith('/auth/me')?{account:{id:'preview-smoke',email:'preview@example.invalid'},tenantId:'preview-smoke'}:
-        url.pathname.endsWith('/saas-access/me')?{tenantId:'preview-smoke',status:'ACTIVE',commercialMode:'LIVE',capabilities:['profile.access','workplaces.access','journal.day.access','journal.month.access','timetable.access','loyalty.deposit.access','loyalty.personal_account.access','finance.cash.access','finance.income_expense.access','inventory.stock.access','inventory.movements.access','inventory.counterparties.access'].map(key=>({key,valueType:'BOOLEAN',enabled:true}))}:
+        url.pathname.endsWith('/saas-access/me')?{tenantId:'preview-smoke',status:'ACTIVE',commercialMode:'LIVE',capabilities:['profile.access','workplaces.access','journal.day.access','journal.month.access','timetable.access','loyalty.deposit.access','loyalty.personal_account.access','finance.cash.access','finance.income_expense.access','inventory.stock.access','inventory.movements.access','inventory.counterparties.access','inventory.order.access'].map(key=>({key,valueType:'BOOLEAN',enabled:true}))}:
         url.pathname.endsWith('/auxiliary-state/wallets/recover')?{wallets:smokeWallets,recovered:[]}:
         url.pathname.endsWith('/auxiliary-state/finance')||url.pathname.endsWith('/auxiliary-state')?{wallets:smokeWallets,investments:[],loans:[]}:
         url.pathname.endsWith('/auxiliary-state/loyalty')?{wallets:smokeWallets,depositPrograms:Array.from({length:4},(_,i)=>({id:'smoke-program-'+i,name:'Тестовый депозит '+(i+1),amount:10000,amountMode:'fixed',status:'active',termMode:'indefinite'}))}:
@@ -130,6 +137,38 @@ try {
   console.log('PASS: Journal-only Desktop Z; non-Journal H; Mobile Z preserved');
   // Run the real compiled movement UI before unrelated finance assertions.
   await shell.locator('[data-v2-root-item="inventory"]').click({timeout:15000});
+  await shell.locator('[data-v2-secondary-item="orders"]').click({timeout:15000});
+  const bands=page.locator('[data-counterparty-order-bands] [data-counterparty-band]');
+  await bands.last().waitFor({state:'visible',timeout:20000});
+  assert.equal(await bands.count(),2);
+  const band=bands.filter({has:page.locator('[data-counterparty-open="smoke-company"]')});
+  const other=bands.filter({has:page.locator('[data-counterparty-open="smoke-company-2"]')});
+  const orderTable=band.locator('[data-inventory-table]');
+  assert.equal(await orderTable.locator('[data-inventory-order]').count(),8);
+  assert.equal(await other.locator('[data-inventory-order]').count(),1);
+  assert.equal(await orderTable.locator('[data-inventory-order="smoke-other-order"]').count(),0);
+  assert.equal(await orderTable.locator('[data-inventory-order]').first().getAttribute('data-inventory-order'),'smoke-band-order-6');
+  const box=await band.evaluate(node=>{const card=node.querySelector('.entity-visual-card').getBoundingClientRect(),table=node.querySelector('[data-inventory-table]'),rect=table.getBoundingClientRect();return {cardHeight:card.height,tableHeight:rect.height,cardTop:card.top,tableTop:rect.top,cardRight:card.right,tableLeft:rect.left,scrollHeight:table.scrollHeight,clientHeight:table.clientHeight,headerHeight:table.querySelector('thead').getBoundingClientRect().height,rowHeight:table.querySelector('tbody tr').getBoundingClientRect().height};});
+  assert.ok(Math.abs(box.cardHeight-box.tableHeight)<=2,'Order table may not exceed card height');
+  assert.ok(Math.abs(box.cardTop-box.tableTop)<=2&&box.tableLeft>box.cardRight,'Card and orders on the same horizontal band');
+  assert.ok(box.scrollHeight>box.clientHeight,'All orders retained in a scrolling table');
+  assert.ok((box.clientHeight-box.headerHeight)/box.rowHeight>=3.8&&(box.clientHeight-box.headerHeight)/box.rowHeight<=5.1,'Approximately four to five rows visible');
+  const before=await orderTable.locator('thead th').first().evaluate(node=>node.getBoundingClientRect().top);
+  await orderTable.evaluate(node=>{node.scrollTop=node.scrollHeight;});
+  await page.waitForFunction(()=>document.querySelector('[data-counterparty-orders="smoke-company"] [data-inventory-table]')?.scrollTop>0);
+  assert.ok(Math.abs((await orderTable.locator('thead th').first().evaluate(node=>node.getBoundingClientRect().top))-before)<=2,'Header fixed during independent scrolling');
+  assert.equal(await other.locator('[data-inventory-table]').evaluate(node=>node.scrollTop),0,'Other company stays in place');
+  await band.locator('[data-counterparty-open]').click();
+  const catalog=page.locator('[data-v2-z-layer].stock-supplier-catalog-z');
+  await catalog.waitFor({state:'visible',timeout:20000});
+  assert.equal(await catalog.locator('[data-stock-supplier-products] table').count(),1);
+  assert.equal(await catalog.locator('[data-company-product-check]').count(),3);
+  assert.deepEqual(await catalog.locator('tr[data-table-group-level="group"] summary').allTextContents(),['Марка А','Марка Б']);
+  assert.deepEqual(await catalog.locator('tr[data-table-group-level="value"] summary').allTextContents(),['Красители','Уход','Красители']);
+  assert.equal(await page.locator('.stock-supplier-catalog-q').count(),0,'Company catalog is Z, not Q');
+  await catalog.evaluate(node=>node.v2Close?.());
+  await catalog.waitFor({state:'detached'});
+  console.log('PASS: counterparty bands, newest orders, bounded independent scroll and sticky header, full grouped catalog Z');
   await shell.locator('[data-v2-secondary-item="movements"]').click({timeout:15000});
   const movementRegister=page.locator('[data-inventory-movement-register]');
   await movementRegister.locator('tbody tr').first().waitFor({timeout:20000});
