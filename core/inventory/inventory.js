@@ -233,36 +233,42 @@ function movementLocationLabel(id) {
 // Operation is the physical stock effect; status explains its origin.
 // The persisted Core movement kind and document cardinality are unchanged.
 // Stocktake is one document regardless of the signs of its ledger entries.
+function movementAuditContainerDelta(line) {
+  if(line.expectedContainerCount!=null&&line.actualContainerCount!=null)
+    return Number(line.actualContainerCount)-Number(line.expectedContainerCount);
+  if(line.containerDelta!=null)return Number(line.containerDelta);
+  return null;
+}
 function movementAuditGroups(lines) {
   const groups=[
-    {name:'Без расхождений',rows:[],children:[]},
     {name:'Излишки',rows:[],children:[]},
     {name:'Недостача',rows:[],children:[]},
-    {name:'Изменение количества упаковок',rows:[],children:[]},
-    {name:'Нет данных сверки',rows:[],children:[]},
+    {name:'Уточнение количества упаковок',rows:[],children:[]},
   ];
   for(const line of lines){
     const quantity=Number(line.quantity);
     const delta=line.direction==='OUT'?-quantity:quantity;
-    const before=line.expectedContainerCount,after=line.actualContainerCount;
-    const physicalChanged=after!=null&&(before==null||Number(before)!==Number(after))||Number(line.containerDelta||0)!==0;
-    const measured=line.expectedQuantity!=null&&line.actualQuantity!=null;
-    let index=4;
-    if(Number.isFinite(delta)&&delta>0.000001)index=1;
-    else if(Number.isFinite(delta)&&delta< -0.000001)index=2;
-    else if(physicalChanged)index=3;
-    else if(measured&&Number.isFinite(delta))index=0;
-    groups[index].rows.push(line);
+    const containers=movementAuditContainerDelta(line);
+    if(Number.isFinite(delta)&&delta>0.000001)groups[0].rows.push(line);
+    else if(Number.isFinite(delta)&&delta< -0.000001)groups[1].rows.push(line);
+    else if(containers>0)groups[0].rows.push(line);
+    else if(containers<0)groups[1].rows.push(line);
+    else if(line.actualContainerCount!=null&&line.expectedContainerCount==null&&containers==null)groups[2].rows.push(line);
   }
   return groups.filter(group=>group.rows.length);
 }
 function movementAuditValue(line,key) {
-  if(line[key]==null)return '';
-  return numberText(line[key])+' '+(line.unit||getInventoryItem(line.itemId)?.unit||'');
+  const values=[];
+  if(line[key]!=null)values.push(numberText(line[key])+' '+(line.unit||getInventoryItem(line.itemId)?.unit||''));
+  const containers=line[key==='expectedQuantity'?'expectedContainerCount':'actualContainerCount'];
+  if(containers!=null)values.push(numberText(containers)+' уп.');
+  return values.join(' · ');
 }
 function movementAuditDifference(line) {
-  const quantity=Number(line.quantity);
-  return (quantity===0?'':movementSign(line))+numberText(quantity)+' '+(line.unit||getInventoryItem(line.itemId)?.unit||'');
+  const quantity=Number(line.quantity),containers=movementAuditContainerDelta(line),values=[];
+  if(quantity!==0)values.push(movementSign(line)+numberText(quantity)+' '+(line.unit||getInventoryItem(line.itemId)?.unit||''));
+  if(containers)values.push((containers>0?'+':'−')+numberText(Math.abs(containers))+' уп.');
+  return values.join(' · ');
 }
 function movementDesktopOperation(movement={}) {
   if(movement.kind==='ADJUSTMENT')return 'Корректировка';
