@@ -40,7 +40,7 @@ import { getWallets } from '../cash/data.js';
 import { financeLocalDateValue, financeOccurredAtForDate } from '../date.js';
 import { cancelFinanceOperation, correctFinanceOperation, hardDeleteFinanceOperation } from '../service.js';
 import { getLedgerEntries } from '../read.js';
-import { desktopDocuments } from './documents.js';
+import { desktopDocuments, operationTotal } from './documents.js';
 import { ddsRegistryParts } from './registry-parts.js';
 import { articleCellText } from './article-view.js';
 import { openFinanceArticlesQ } from './articles.js';
@@ -93,27 +93,6 @@ function personText(item) {
   return [item?.person?.name, item?.person?.surname].filter(Boolean).join(' ').trim();
 }
 
-function operationGroupsFromLedger(movements = []) {
-  const groups = new Map();
-  (Array.isArray(movements) ? movements : []).forEach((item) => {
-    const id = String(item?.operationId || '').trim();
-    if (!id || item?.operationKind === 'cancel') return;
-    if (!groups.has(id)) groups.set(id, []);
-    groups.get(id).push(item);
-  });
-  return [...groups.values()];
-}
-
-function operationTotal(entries = []) {
-  const rows = Array.isArray(entries) ? entries : [];
-  const declared = Math.max(0, Number(rows[0]?.operationTotal) || 0);
-  if (declared > 0) return declared;
-  if (rows[0]?.operationKind === 'transfer') {
-    return Math.max(0, ...rows.map((item) => Math.max(0, Number(item?.amount) || 0)));
-  }
-  return rows.reduce((sum, item) => sum + Math.max(0, Number(item?.amount) || 0), 0);
-}
-
 function operationDisplayAmount(entries = []) {
   const rows = Array.isArray(entries) ? entries : [];
   const total = operationTotal(rows);
@@ -140,21 +119,6 @@ function operationListSubtitle(entries = []) {
     first?.workplace || '',
     wallets.join(' + '),
   ].filter(Boolean).join(' · ');
-}
-
-function operationListEntry(entries = []) {
-  const first = entries[0] || {};
-  const id = String(first?.operationId || '');
-  return v2ListEntry({
-    title: operationName(first),
-    subtitle: operationListSubtitle(entries),
-    rightTop: operationDisplayAmount(entries),
-    rightBottom: operationMoment(first),
-    interactive: Boolean(id),
-    initial: '',
-    data: id ? `data-finance-operation="${id}"` : '',
-    aria: id ? `Открыть финансовую операцию ${operationName(first)}` : '',
-  });
 }
 
 function openCancellationInfo(root) {
@@ -261,10 +225,12 @@ function reopenCorrectedOperation(root, operationLayer, correctionLayer, operati
   operationLayer?.v2Close?.();
   renderDDS(root);
   const movements = [...getLedgerEntries()].reverse();
-  openFinanceOperation(root, movements, operationId);
+  const document=desktopDocuments(readFinanceState().operations,movements).find(doc=>String(doc.id)===String(operationId));
+  openFinanceOperation(root, movements, operationId, document);
 }
 
-function openPaymentCorrectionX(root, operationLayer, operation) {
+function openPaymentCorrection(root, operationLayer, operation) {
+  const desktop=financeDesktop(root);
   const data = operation.data || {};
   const initialAllocations = Array.isArray(data.allocations) ? data.allocations : [];
   const serviceAmount = Math.max(0, Number(data.serviceAmount) || 0);
@@ -286,13 +252,20 @@ function openPaymentCorrectionX(root, operationLayer, operation) {
   const summary = readOnlyReceipt({groups:[[
     {label:'В счёт услуг',value:formatMoney(serviceAmount),strong:true},
   ]]});
-  const content = `<div class="compact-form record-payment-entry-x" data-dds-payment-correction>
+  const content = `<div class="compact-form${desktop?' record-payment-entry-x':''}" data-dds-payment-correction>
     ${summary}
     ${paymentMethods({wallets,total:serviceAmount,initialAllocations,showAction:false,showTotal:false})}
     <div data-dds-payment-summary></div>
     ${actionBlock(button('Сохранить',{data:'data-dds-payment-save',disabled:true}))}
   </div>`;
-  const layer = mountModal(root,modal(content,{title:'Исправить оплату',variant:'x',surface:'app',className:'modal--form-sheet'}));
+  // Same correction controller; only the existing X / Z presentation differs.
+  let layer;
+  if(desktop) layer=mountModal(root,modal(content,{title:'Исправить оплату',variant:'x',surface:'app',className:'modal--form-sheet'}));
+  else {
+    operationLayer.v2Close?.();
+    layer=mountV2ZLayer(root,v2ZLayer('',{className:'finance-dds-correction-z'}),{stack:true});
+    if(layer)layer.innerHTML=workspaceHeaderContext({title:'Корректировка · Оплата услуги'})+content;
+  }
   if(!layer)return null;
   const host=layer.querySelector('[data-dds-payment-correction]');
   const method=host.querySelector('[data-payment-methods]');
@@ -330,81 +303,8 @@ function openPaymentCorrectionX(root, operationLayer, operation) {
     }catch(error){openNotice({message:String(error?.message||'Не удалось исправить оплату')});}
     finally{pending=false;if(submit.isConnected)submit.disabled=!canSave();}
   });
+  if(desktop)operationLayer.v2Close?.();
   return layer;
-}
-
-function renderPaymentCorrection(root, operation, { onSaved = null } = {}) {
-  const data = operation?.data && typeof operation.data === 'object' ? operation.data : {};
-  const allocations = Array.isArray(data.allocations) ? data.allocations.slice(0, 2) : [];
-  const wallets = correctionWalletOptions();
-  const serviceAmount = Math.max(0, Number(data.serviceAmount) || 0);
-  const rows = [0, 1].map((index) => {
-    const allocation = allocations[index] || {};
-    return `${select({
-      label: `Кошелёк ${index + 1}`,
-      name: `allocationWallet${index + 1}`,
-      value: allocation.walletId || '',
-      options: [{ value: '', label: '—' }, ...wallets],
-    })}${field({
-      label: `Сумма ${index + 1}`,
-      name: `allocationAmount${index + 1}`,
-      type: 'number',
-      inputmode: 'decimal',
-      value: allocation.amount || '',
-      placeholder: '0',
-      data: 'min="0" step="0.01"',
-    })}`;
-  }).join('');
-
-  root.innerHTML = `${workspaceHeaderContext({
-    title: 'Корректировка · Оплата услуги',
-  })}
-    <form class="compact-form" data-finance-payment-correction-form novalidate>
-      <div class="payment-total"><span>Сумма услуг</span><strong>${formatMoney(serviceAmount)}</strong></div>
-      ${rows}
-    </form>
-    ${actionBlock(button('Сохранить', {
-      data: 'data-finance-payment-correction-save',
-      aria: 'Сохранить корректировку оплаты',
-    }))}`;
-  root.querySelector('[data-finance-payment-correction-form]')?.addEventListener('submit', async (event) => {
-    event.preventDefault();
-    const formElement = event.currentTarget;
-    const validation = formValidationMessage(formElement);
-    if (validation) {
-      openNotice({ message: validation });
-      return;
-    }
-    const form = new FormData(formElement);
-    const walletRows = [1, 2].map((index) => {
-      const walletId = String(form.get(`allocationWallet${index}`) || '');
-      const amount = Math.max(0, Number(form.get(`allocationAmount${index}`) || 0));
-      const wallet = getWallets().find((item) => String(item.id) === walletId);
-      return { walletId, walletName: wallet?.name || '', amount };
-    }).filter((item) => item.walletId && item.amount > 0);
-    const allocated = walletRows.reduce((sum, item) => sum + item.amount, 0);
-    if (!walletRows.length || allocated + 0.009 < serviceAmount) {
-      openNotice({ message: 'Сумма по кошелькам не может быть меньше суммы услуг.' });
-      return;
-    }
-    const occurredAt = operation?.occurredAt || '';
-    try {
-      await correctFinanceOperation(operation.operationId, {
-        allocations: walletRows,
-        serviceAmount,
-        tips: Math.max(0, allocated - serviceAmount),
-        occurredAt,
-      });
-      onSaved?.();
-    } catch (error) {
-      openNotice({ message: String(error?.message || 'Не удалось скорректировать оплату') });
-    }
-  });
-  root.querySelector('[data-finance-payment-correction-save]')?.addEventListener('click', () => {
-    root.querySelector('[data-finance-payment-correction-form]')?.requestSubmit();
-  });
-  financeZSave(root, '[data-finance-payment-correction-save]', 'Корректировка · Оплата услуги');
-  return true;
 }
 
 function renderRefundCorrection(root, operation, { onSaved = null } = {}) {
@@ -488,11 +388,7 @@ function openOperationCorrection(root, operationLayer, entries) {
     openNotice({ message: 'Операция не найдена.' });
     return;
   }
-  if (financeDesktop(root) && operation.kind === 'payment') {
-    const layer = openPaymentCorrectionX(root, operationLayer, operation);
-    if (layer) operationLayer.v2Close?.();
-    return layer;
-  }
+  if (operation.kind === 'payment') return openPaymentCorrection(root, operationLayer, operation);
   operationLayer.v2Close?.();
   if (financeDesktop(root) && (operation.kind === 'manual-income' || operation.kind === 'manual-expense')) {
     return openIncomeExpenseQ(root, operation.kind === 'manual-income' ? 'IN' : 'OUT', {
@@ -509,8 +405,6 @@ function openOperationCorrection(root, operationLayer, entries) {
     rendered = renderIncomeExpenseOperation(layer, 'OUT', { operation, onSaved });
   } else if (SPECIAL_FINANCE_ACTIONS.some((item) => item.id === operation.kind)) {
     rendered = renderSpecialFinanceOperation(layer, operation.kind, { operation, onSaved });
-  } else if (operation.kind === 'payment') {
-    rendered = renderPaymentCorrection(layer, operation, { onSaved });
   } else if (operation.kind === 'refund') {
     rendered = renderRefundCorrection(layer, operation, { onSaved });
   }
@@ -574,7 +468,6 @@ function openDDSSettings(root, movements, registryRows=null) {
 
 function renderDDS(root) {
   const movements = [...getLedgerEntries()].reverse();
-  const groupedOperations = operationGroupsFromLedger(movements);
   const people = getAllPeople();
   const desktop = financeDesktop(root);
   const catalog=getFinanceArticles(),canonical=getFinanceArticleCatalog();
@@ -608,26 +501,26 @@ function renderDDS(root) {
     return {...row,cashIn:f?.cashUnknown?null:sum('IN'),cashOut:f?.cashUnknown?null:sum('OUT'),depositPrincipal:f?.principal??null,personal:f?.personal??null,bonus:f?.bonus??null,depositNet:f?.depositNet??null,grossAmount:f?.discount?.grossAmount??null,benefitGranted:f?.discountUnknown?null:f?.conditionalGranted??null,benefitReversed:f?.discountUnknown?null:f?.conditionalReversed??null,benefitWrittenOff:f?.conditionalWrittenOff??null,bonusUsed:f?.bonusUnknown?null:f?.bonusUsed??null,bonusRestored:f?.bonusUnknown?null:f?.bonusRestored??null,documentAmount:operationTotal(doc.entries.length?doc.entries:[doc.first]),uncertainty:[...(f?.cashUnknown?['Кошелёк не определён']:[]),...(f?.principal===null?['Денежная часть не определена']:[]),...(f?.bonus===null?['Бонусная часть не определена']:[])].join('; ')};
   });
   // Article rows share the original document ID; receipts and export remain document-based.
-  const desktopRows=documents.flatMap((document,n)=>{
+  const movementRows=documents.flatMap((document,n)=>{
     const base=rows[n];
     return ddsRegistryParts(document,catalog,canonical).map(part=>{
       const title=desktopOperationDirection(part.direction);
-      const bonus=part.bonus==null?'':part.bonus===0?(Array.isArray(canonical)?'0':''):(part.bonus>0?'+':'−')+new Intl.NumberFormat('ru-RU',{maximumFractionDigits:2}).format(Math.abs(part.bonus));
+      const bonus=part.bonus===null?'Не определено':part.bonus===undefined?'':part.bonus===0?(Array.isArray(canonical)?'0':''):(part.bonus>0?'+':'−')+new Intl.NumberFormat('ru-RU',{maximumFractionDigits:2}).format(Math.abs(part.bonus));
       return {...base,id:part.id,documentId:part.documentId,articleId:part.articleId,article:part.article,articleValue:part.articleValue||'',articleValueId:part.articleValueId||'',position:part.position||'',positionId:part.positionId||'',articles:part.article?[part.article]:[],canonicalArticle:Array.isArray(canonical),part,
         direction:part.direction,walletId:(()=>{try{const key=JSON.parse(part.partKey)[3];return typeof key==='string'&&key.startsWith('wallet:')?key.slice(7):'';}catch{return '';}})(),title,displayTitle:base.status==='Отменена'?title+' · Отменена':title,
         wallet:part.direction==='transfer'?part.sources.join(' → '):part.sources.join(' + '),wallets:part.sources,sourcePosition:[part.direction==='transfer'?part.sources.join(' → '):part.sources.join(' + '),part.position].filter(Boolean).join(' · '),
-        amount:part.money==null||part.money===0?'':formatMoney(part.money,{signed:part.direction!=='transfer'}),
+        amount:part.money===null?'Не определено':part.money===0?'':formatMoney(part.money,{signed:part.direction!=='transfer'}),
         value:part.money??0,bonus,bonusValue:part.bonus??0};
     });
   });
   const exportedDocuments=new Set();
-  const registryRows=Array.isArray(canonical)?desktopRows.map(row=>{
+  const registryRows=Array.isArray(canonical)?movementRows.map(row=>{
     const part=row.part,doc=byId.get(row.documentId);
     const first=!exportedDocuments.has(row.documentId);exportedDocuments.add(row.documentId);
     return {...row,registryRowId:row.id,id:row.documentId,article:articleCellText(row.article,row.articleValue),...part.meta,bonus:part.bonus??null,documentAmount:first?operationTotal(doc.entries.length?doc.entries:[doc.first]):null,uncertainty:[...(!row.articleId?['Статья не установлена']:[]),...(part.money===null?['Денежная часть не определена']:[]),...(part.bonus===null?['Бонусная часть не определена']:[])].join('; ')};
   }):legacyRegistryRows;
-  const desktopRowById=new Map(desktopRows.map(row=>[row.id,row]));
-  const mobileRows=[...(Array.isArray(canonical)?desktopRows:rows)].sort((a,b)=>String(b.occurredAt).localeCompare(String(a.occurredAt))||a.id.localeCompare(b.id));
+  const movementRowById=new Map(movementRows.map(row=>[row.id,row]));
+  const mobileRows=[...movementRows].sort((a,b)=>String(b.occurredAt).localeCompare(String(a.occurredAt))||a.id.localeCompare(b.id));
   const operations = desktop ? '<div data-dds-history>'+walletHistoryBody(true)+'</div>'
     : mobileRows.length ? v2ListEntries(mobileRows.map(row=>v2ListEntry({title:row.article||row.displayTitle,subtitle:[row.articleValue,row.displayTitle,row.person,row.wallet,row.position].filter(Boolean).join(' · '),rightTop:row.amount,rightBottom:[row.date,row.bonus&&row.bonus!=='—'?'Бонусы: '+row.bonus:''].filter(Boolean).join(' · '),interactive:true,initial:'',data:'data-finance-operation="'+(row.documentId||row.id)+'"',aria:'Открыть финансовый документ'}))) : emptyState('Все операции','Финансовых операций пока нет.');
   const settingsItems = availableDDSSettings();
@@ -642,8 +535,8 @@ function renderDDS(root) {
   });
 
   root.innerHTML = `${headerContext}${operations}`;
-  if (desktop) bindWalletHistory(root, {name:'Движения денежных средств'}, desktopRows, {
-    dds:true, open:id=>{const documentId=desktopRowById.get(id)?.documentId;if(documentId)openFinanceOperation(root,movements,documentId,byId.get(documentId));}, actions:[
+  if (desktop) bindWalletHistory(root, {name:'Движения денежных средств'}, movementRows, {
+    dds:true, open:id=>{const documentId=movementRowById.get(id)?.documentId;if(documentId)openFinanceOperation(root,movements,documentId,byId.get(documentId));}, actions:[
     { label: DATA_EXCHANGE_ICON, className: 'people-desktop-icon', aria: 'Excel — загрузка и выгрузка', run: (anchor, selectedRows) => {
       const ids=new Set(selectedRows.map(row=>row.documentId||row.id));
       const selected=new Set(selectedRows.map(row=>row.id));
