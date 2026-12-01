@@ -59,6 +59,16 @@ export function loyaltyDocumentFacts(operation={},entries=[]){
  const bonusRestored=allocations.reduce((sum,a)=>sum+cents(a.accounting?a.accounting.benefitRestored:kind==='refund'?a.bonus:0),0)/100;
  return {kind,article,benefitArticle,discount,discountUnknown,allocations,walletId:String(data.walletId||''),walletName:String(data.walletName||''),depositSourceId:String(operation.source?.id||''),programName:String(data.programName||''),priceDepositId:String(data.priceCondition?.depositId||''),priceDepositName:String(data.depositDiscount?.programName||data.priceCondition?.name||data.priceCondition?.programName||''),personal:direction*personal,principal,bonus,bonusUnknown,cash,cashUnknown,sources,internal:allocations.length>0||personal>0,amount:money(data.total??data.amount),hasBonus:bonusUnknown||bonus===null||bonus!==0,conditionalGranted:grant,conditionalReversed:reversed,conditionalWrittenOff:data.conditionalBenefitWrittenOff==null?null:money(data.conditionalBenefitWrittenOff),bonusUsed,bonusRestored,depositNet:direction*allocations.reduce((sum,a)=>sum+cents(a.amount),0)/100};
 }
+export function operationTotal(entries = []) {
+  const rows = Array.isArray(entries) ? entries : [];
+  const declared = Math.max(0, Number(rows[0]?.operationTotal) || 0);
+  if (declared > 0) return declared;
+  if (rows[0]?.operationKind === 'transfer') {
+    return Math.max(0, ...rows.map((item) => Math.max(0, Number(item?.amount) || 0)));
+  }
+  return rows.reduce((sum, item) => sum + Math.max(0, Number(item?.amount) || 0), 0);
+}
+
 export function desktopDocuments(operations,ledger){
  const groups=new Map();
  for(const entry of ledger){if(!entry.operationId||entry.operationKind==='cancel')continue;if(!groups.has(entry.operationId))groups.set(entry.operationId,[]);groups.get(entry.operationId).push(entry);}

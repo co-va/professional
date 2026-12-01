@@ -5,7 +5,7 @@ import { getFinanceOperation, getFinanceArticleCatalog } from './data.js';
 import { registeredLedgerArticle, registeredRoute } from './dds/article-view.js';
 import { getLedgerEntries } from './read.js';
 import { depositArticleLabel, isDepositCashDocument } from './dds/classification.js';
-import { loyaltyDocumentFacts } from './dds/documents.js';
+import { loyaltyDocumentFacts, operationTotal } from './dds/documents.js';
 
 function formatMoney(value = 0, { signed = false } = {}) {
   return formatSignedMoney(value, signed);
@@ -16,15 +16,6 @@ function walletText(item) {
 }
 function personText(item) {
   return [item?.person?.name, item?.person?.surname].filter(Boolean).join(' ').trim();
-}
-function operationTotal(entries = []) {
-  const rows = Array.isArray(entries) ? entries : [];
-  const declared = Math.max(0, Number(rows[0]?.operationTotal) || 0);
-  if (declared > 0) return declared;
-  if (rows[0]?.operationKind === 'transfer') {
-    return Math.max(0, ...rows.map((item) => Math.max(0, Number(item?.amount) || 0)));
-  }
-  return rows.reduce((sum, item) => sum + Math.max(0, Number(item?.amount) || 0), 0);
 }
 function operationReceiptItems(entries = []) {
   const rows = Array.isArray(entries) ? entries : [];
@@ -188,17 +179,17 @@ function loyaltyOtherGroups(first,data,facts){
  return [identity,details,[{label:'Итого',value:formatMoney(facts.amount||Math.abs(facts.cash)),strong:true}]];
 }
 // Use the historical operation snapshot, not the current price list or record.
-export function financeReceipt(operationId, title, { entries = [], wallet = null, desktop = false, document = null } = {}) {
+export function financeReceipt(operationId, title, { entries = [], wallet = null, document = null } = {}) {
   const id = String(operationId || '');
   const all = getLedgerEntries().filter(item => String(item.operationId || '') === id);
   const rows = all.length ? all : entries;
   const first = rows[0] || document?.first || {};
   const operation=getFinanceOperation(id);
   const data = operation?.data || {};
-  const facts=(desktop||document)?(document?.facts||(operation?loyaltyDocumentFacts(operation,rows):null)):null;
+  const facts=document?.facts||(operation?loyaltyDocumentFacts(operation,rows):null);
   const receiptRows=rows.length?rows:[first];
   const when = shortDateTimeParts(first.occurredAt || '');
-  if((desktop||document)&&isDepositCashDocument(first))return readOnlyReceipt({groups:depositCashGroups(receiptRows,data,facts)});
+  if(isDepositCashDocument(first))return readOnlyReceipt({groups:depositCashGroups(receiptRows,data,facts)});
   if(facts&&first.operationKind!=='payment'&&!(wallet&&first.operationKind==='refund'))return readOnlyReceipt({groups:loyaltyOtherGroups(first,data,facts)});
   const walletEntries=wallet?(wallet.id?receiptRows.filter(e=>e.walletId===wallet.id):entries):[];
   const groups = first.operationKind === 'payment'||(wallet&&first.operationKind==='refund') ? paymentGroups(receiptRows,data,{ walletOnly: Boolean(wallet),walletEntries,facts }) : [];

@@ -4217,12 +4217,12 @@ function renderMovements(root) {
       ],'Движения'):emptyState('Движений не найдено');
       bindInventoryTableRows(host,'[data-inventory-movement]',control=>openMovementDetails(root,control.dataset.inventoryMovement));
     };
-    const movementClientOptions=()=>{const people=getAllPeople(),procedures=getProcedures(),orders=getInventoryOrders(),records=new Map(getRecordRows().map(r=>[String(r.id),r]));return stockFilterOptions(getInventoryMovements(),m=>{const d=movementDisplayContext(m,people,procedures,records.get(movementDisplayRecordId(m)),orders);return [d.code,d.name].filter(Boolean).join(' · ');}).map(value=>({value,label:value}));};
+    const movementClientOptions=()=>stockFilterOptions(currentMovementDocuments(),m=>[m.display.code,m.display.name].filter(Boolean).join(' · ')).map(value=>({value,label:value}));
     search?.addEventListener('input',refresh);
     header?.querySelector('[data-inventory-movement-sort]')?.addEventListener('click',event=>inventoryDesktopSort(event.currentTarget,[{value:'recent',label:'Сначала новые'},{value:'oldest',label:'Сначала старые'},{value:'count',label:'Больше позиций сначала'}],sort,value=>{sort=value;refresh();}));
     header?.querySelector('[data-inventory-movement-filter]')?.addEventListener('click',event=>inventoryDesktopFilter(event.currentTarget,filters,state=>'<div class="form-grid">'+
-      select({label:'Операция',name:'kind',value:state.kind,options:[{value:'',label:'Все'},...stockFilterOptions(getInventoryMovements(),movementDesktopOperation).map(value=>({value,label:value}))]})+
-      select({label:'Статус',name:'status',value:state.status,options:[{value:'',label:'Все'},{value:'__none__',label:'Не выбрано'},...stockFilterOptions(getInventoryMovements(),movementDesktopStatus).map(value=>({value,label:value}))]})+
+      select({label:'Операция',name:'kind',value:state.kind,options:[{value:'',label:'Все'},...stockFilterOptions(currentMovementDocuments(),movementDesktopOperation).map(value=>({value,label:value}))]})+
+      select({label:'Статус',name:'status',value:state.status,options:[{value:'',label:'Все'},{value:'__none__',label:'Не выбрано'},...stockFilterOptions(currentMovementDocuments(),movementDesktopStatus).map(value=>({value,label:value}))]})+
       select({label:'Клиент / контрагент',name:'client',value:state.client,options:[{value:'',label:'Все'},...movementClientOptions()]})+'</div>',value=>{filters=value;refresh();}));
     refresh();
   }else root.querySelectorAll('[data-inventory-movement]').forEach(control=>control.addEventListener('click',()=>openMovementDetails(root,control.dataset.inventoryMovement)));
@@ -4249,7 +4249,7 @@ export async function renderInventory(root, section = 'stock') {
         import('../runtime/business-state.js').then(({loadBusinessState})=>loadBusinessState())
           .catch(error=>console.warn('Movement identity context unavailable',error)),
       ]:[]),
-      ...(section === 'stock' || (section === 'movements' && inventoryDesktop(root)) ? [
+      ...(section === 'stock' || section === 'movements' ? [
         // Older Core builds may not yet have deployed the criteria migration.
         // Never make the entire stock catalog disappear in that case.
         loadInventoryCriteria().catch(error=>{
