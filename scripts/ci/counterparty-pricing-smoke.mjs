@@ -23,7 +23,7 @@ assert.match(source, /class="inventory-editor-number__suffix" aria-hidden="true"
 assert.match(source, /input\.discountPercent = discount;/,
   'Counterparty edit sends the validated percentage to Core');
 const mismatchSource = source.slice(source.indexOf('function counterpartyFieldMismatch('),
-  source.indexOf('function openCompanyEditor('));
+  source.indexOf('export function openInventoryCounterpartyCreation('));
 const counterpartyFieldMismatch = new Function(mismatchSource +
   '\nreturn counterpartyFieldMismatch;')();
 const savedCompany = {
@@ -123,7 +123,7 @@ assert.doesNotMatch(source, /purchasePriceSample|listPriceSample|openSupplierAgr
   'Obsolete sample-price calculator and its separate Q must not return');
 assert.doesNotMatch(source, /id: 'discount'/,
   'Agreement discount is in the company editor rather than a separate menu');
-assert.match(source, /id: 'excluded', label: 'Скрытые'/,
+assert.match(source, /id:\s*'excluded',\s*label:\s*'Скрытые'/,
   'Excluded offers remain in the selected counterparty V');
 assert.match(source, /const excludedPath = '\/'\+urlId\(companyId\)\+'\/catalog\?excluded=true'/,
   'Excluded offers are queried separately by counterparty');
@@ -131,16 +131,19 @@ assert.match(source, /rowIds: ids, excluded: true/,
   'Exclusions are stored using Core selection endpoint');
 assert.match(source, /openCounterpartyFiles\(currentCompanies\)/,
   'Upload history is global and grouped by counterparty');
-const supplierMenu = source.slice(source.indexOf("layer.querySelector('[data-company-actions]')"),
+const supplierMenu = source.slice(source.indexOf("const openCompanyActions="),
   source.indexOf('  // No second GET to open a company already present in the source list.', source.indexOf("layer.querySelector('[data-company-actions]')")));
-assert.match(supplierMenu, /id: 'edit', label: 'Редактировать', variant: 'primary'/,
+assert.match(supplierMenu, /id:\s*'edit',\s*label:\s*'Редактировать',\s*variant:\s*'primary'/,
   'Edit is the primary action within each counterparty');
-assert.match(supplierMenu, /id: 'excluded', label: 'Скрытые'/,
+assert.match(supplierMenu, /id:\s*'excluded',\s*label:\s*'Скрытые'/,
   'Only excluded positions remain in supplier V beside editing');
+assert.match(source,/data-company-hidden title="Скрытые позиции"/);
+assert.match(source,/data-company-profile title="Профиль контрагента"/);
+assert.match(source,/openCounterpartyExcelMenu\(anchor,\{company,/);
 assert.doesNotMatch(supplierMenu, /id: 'excel'|id: 'upload'|id: 'history'|id: 'template'/,
   'Supplier V must not contain any Excel operation');
 const globalMenu = source.slice(source.indexOf("root.querySelector('[data-counterparty-view-menu]')"),
-  source.indexOf("root.querySelector('[data-counterparty-add]')"));
+  source.indexOf("root.querySelector('[data-counterparty-add]')", source.indexOf("root.querySelector('[data-counterparty-view-menu]')")));
 assert.match(globalMenu, /id: 'appearance', label: 'Вид'/,
   'Global V retains View');
 assert.match(globalMenu, /id: 'excel', label: 'Excel'/,
@@ -158,7 +161,7 @@ assert.match(source, /counterpartyId = chosenCompany\(\)/,
   'User must choose an existing supplier or enter a name');
 assert.match(source, /importExcel\('', file,/,
   'Global import must use the Core global upload endpoint');
-assert.doesNotMatch(source, /openImportGuidance|data-counterparty-pick-file|openImport\(company/,
+assert.doesNotMatch(source, /openImportGuidance|data-counterparty-pick-file|openImport\(company\s*,/,
   'Old supplier-scoped upload flow must be absent');
 assert.doesNotMatch(source, /data-company-excluded-open|removedCount/,
   'No duplicate restore action in the supplier catalog surface');
@@ -425,7 +428,7 @@ assert.match(source, /catalogCache\.clear\(\)/,
 assert.match(source, /catalogCache\?\.delete\(key\)/,
   'Editing or hiding supplier products must bypass the previous catalog snapshot');
 const companyPart = source.slice(source.indexOf('async function openCompany('),
-  source.indexOf('export async function openSupplierAssociation('));
+  source.indexOf('// A compact X selects an existing counterparty.', source.indexOf('async function openCompany(')));
 assert.match(companyPart, /for \(let skip = pageSize; skip < count; skip \+= pageSize \* parallel\)/,
   'Catalog pages load in bounded batches, not one-by-one');
 assert.match(companyPart, /renderCatalog\(entries, list\);[\s\S]*?await statusesPromise/,
@@ -484,14 +487,14 @@ function mockSupplierLayer() {
 const mockOpenCompany = new Function('json', 'workspaceHeaderContext',
   'mountV2ZLayer', 'v2ZLayer', 'v2Section', 'counterpartyInformation', 'emptyState',
   'catalogBrands', 'catalogGroupsMarkup', 'urlId', 'escapeHtml', 'openNotice',
-  'getInventoryItems', 'loadInventory', 'currentCompanyCache', 'getAuthToken', companyPart + '\nreturn openCompany;')(
+  'getInventoryItems', 'loadInventory', 'currentCompanyCache', 'getAuthToken', 'inventoryDesktop', companyPart + '\nreturn openCompany;')(
   mockCatalogJson, ({ title }) => title, mockSupplierLayer, content => content,
   (title, content) => '<section>' + title + ': ' + content + '</section>',
   company => company.contactName, () => '<LOADING>',
   entries => new Map([['BRAND', new Map([['', entries]])]]),
   brands => '<READY>' + brands.size,
   value => value, value => value, () => null, () => [],
-  async () => { stockReads++; }, () => mockState, () => mockState.token);
+  async () => { stockReads++; }, () => mockState, () => mockState.token, () => false);
 const supplierForCache = { id: 'test-company', name: 'Supplier', contactName: 'Svetlana' };
 const tickCatalog = async () => { for (let n = 0; n < 50; n++) await Promise.resolve(); };
 deferStatuses = {};

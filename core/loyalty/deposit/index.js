@@ -1,5 +1,5 @@
 import { dataTable, setSharedActionVisible } from '../../../ui/page/page.js';
-import { DATA_EXCHANGE_ICON, TRASH_ICON, VIEW_ICON } from '../../../ui/buttons/index.js';
+import { DATA_EXCHANGE_ICON, VIEW_ICON, PROGRAM_DUPLICATE_ICON } from '../../../ui/buttons/index.js';
 import { moveDesktopQTool } from '../../../ui/v2/z-layout.js';
 import { isV2DesktopWorkspace } from '../../../ui/v2/geometry.js';
 import { compactCheck } from '../../../ui/selection/check-list.js';
@@ -36,6 +36,7 @@ import {
   workspaceHeaderContext,
 } from '../../../ui/ui.js';
 import { getFinanceOperation, getWallets, refreshFinanceState } from '../../finance/index.js';
+import { financeDesktop, financeQSubmit } from '../../finance/desktop.js';
 import { readOnlyReceipt } from '../../../ui/receipt/index.js';
 import { getProfile } from '../../profile/data.js';
 import { getAllPeople } from '../../people/data.js';
@@ -332,10 +333,12 @@ async function openDepositHistoryEvent(root, item, { deposit = null, onSaved = (
   const operation = await resolveHistoryOperation(item);
   const funding = deposit && item?.kind === 'deposit-funding' && String(item?.operationId || '');
   const allowDelete = funding && fundingEntries(deposit).length > 1;
-  const actions = funding ? actionBlock([
-    button('Корректировать', { variant: 'secondary', data: 'data-deposit-history-correct' }),
-    ...(allowDelete ? [button('Удалить платёж', { variant: 'danger', data: 'data-deposit-history-delete' })] : []),
-  ].join('')) : '';
+  const desktop = financeDesktop(root);
+  const correction = funding ? button('Корректировать', { variant: desktop ? 'primary' : 'secondary', data: 'data-deposit-history-correct' }) : '';
+  const remove = allowDelete ? button(desktop ? 'Удалить' : 'Удалить платёж', { variant: 'danger', data: 'data-deposit-history-delete' }) : '';
+  const actions = !funding ? '' : desktop
+    ? '<div class="modal-actions finance-receipt-actions finance-receipt-actions--dds">' + remove + correction + '</div>'
+    : actionBlock(correction + remove);
   const layer = mountModal(root, modal(historyEventMarkup(item, operation) + actions, {
     variant: funding ? 'x' : 's',
     surface: 'app',
@@ -804,11 +807,11 @@ async function openPaymentsQ(root, deposit, { onSaved = () => {}, operationId: s
     ]);
     initDatePickers(host);
     host.querySelectorAll('[data-deposit-payment-form]').forEach((form) => {
+      const submit = form.querySelector('button[type="submit"]');
       form.addEventListener('submit', async (event) => {
         event.preventDefault();
         const values = formObject(form);
         const errorNode = form.querySelector('[data-deposit-payment-error]');
-        const submit = form.querySelector('button[type="submit"]');
         const wallet = wallets.find((item) => String(item?.id) === String(values.walletId));
         const amount = Math.max(0, Number(String(values.amount || '0').replace(',', '.')) || 0);
         if (!wallet || amount <= 0) {
@@ -869,6 +872,8 @@ async function openPaymentsQ(root, deposit, { onSaved = () => {}, operationId: s
           layer.v2Close?.();
         }
       });
+      // Keep the original submit control and its in-flight lock in Q H.
+      if (selectedOperationId) financeQSubmit(layer, form);
     });
   };
 
@@ -1000,15 +1005,16 @@ function bindProgramVisibility(control, save, title) {
 function bindDesktopProgramTools(layer, program, settings) {
   const toolsMarkup = `<div class="v2-desktop-tool-row" data-deposit-program-toolbar>
     <div class="v2-desktop-tool-actions">
-      ${button('Код · ' + escapeHtml(programUei(program) || '----'), { variant: 'secondary', data: 'data-deposit-program-action="code"', aria: 'Изменить код программы' })}
-      ${button('Создать копию', { variant: 'secondary', data: 'data-deposit-program-action="copy"' })}
-      ${button(TRASH_ICON, { variant: 'danger', className: 'v2-desktop-tool-icon', data: 'data-deposit-program-action="delete" title="Удалить программу"', aria: 'Удалить программу' })}
+      ${button(PROGRAM_DUPLICATE_ICON, { variant: 'secondary', className: 'v2-desktop-tool-icon v2-desktop-tool-icon--unfilled', data: 'data-deposit-program-action="copy" title="Дублирование программы"', aria: 'Дублирование программы' })}
+      ${button(escapeHtml(programUei(program) || 'Код'), { variant: 'secondary', data: 'data-deposit-program-action="code"', aria: 'Изменить код программы' })}
       ${button('+', { variant: 'secondary', className: 'v2-desktop-tool-primary', data: 'data-deposit-program-action="fund" title="Оформить карту"', aria: 'Оформить карту' })}
     </div>
   </div>`;
   const [tools] = setV2ZHeaderRows(layer, [toolsMarkup], { desktopTitle: settings.title });
-  if (!tools) return;
-  tools.querySelectorAll('[data-deposit-program-action]').forEach(control => {
+  const controls = [...(tools?.querySelectorAll('[data-deposit-program-action]') || [])];
+  const remove = layer.querySelector('[data-deposit-program-action="delete"]');
+  if (remove) controls.push(remove);
+  controls.forEach(control => {
     control.addEventListener('click', () => {
       const action = settings.actions.find(item => item.id === control.dataset.depositProgramAction);
       if (!action) return;
@@ -1194,7 +1200,7 @@ async function openDepositQ(root, depositId, onChanged = () => {}) {
       }),
       personDepositCard(deposit, { interactive: true, summary: true }),
       v2Section('История', historyListMarkup(deposit, items)),
-      desktop ? actionBlock(button('Удалить карту', {
+      desktop ? actionBlock(button('Удалить', {
         variant: 'danger', data: 'data-deposit-instance-delete data-ui-keyboard-action="auxiliary"',
       })) : '',
     ]);
@@ -1242,6 +1248,10 @@ async function openProgramLayer(root, programId, { person = null, onChanged = ()
       v2Section('Оформленные депозиты', issuedList(issued, desktop, program), {
         accessory: desktop ? '<output data-deposit-count aria-live="polite"></output>' : '',
       }),
+      desktop ? actionBlock(
+        button('Удалить', { variant: 'danger', data: 'data-deposit-program-action="delete" data-ui-keyboard-action="auxiliary" title="Удалить программу"', aria: 'Удалить программу' }),
+        { className: 'v2-desktop-danger-footer' },
+      ) : '',
     ]);
     if (desktop) {
       const counter = layer.querySelector('[data-deposit-count]');

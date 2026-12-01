@@ -37,7 +37,7 @@ assert.match(workspace, /function allowedRootItems\(wide = false\)\s*\{[\s\S]*?\
 assert.match(workspace, /function sectionAllowed\(section\)/);
 assert.match(workspace, /canUseCapability\(item\.capability\)/);
 assert.match(workspace, /if \(section === 'finance'\) return financeNavigationItems\(\)/);
-assert.match(workspace, /if \(section === 'inventory'\) return inventoryNavigationItems\(\)/);
+assert.match(workspace, /if \(section === 'inventory'\) return inventoryNavigationItems\(Boolean\(window\.matchMedia\?\.\(V2_DESKTOP_MEDIA\)\.matches\)\)/);
 assert.match(workspace, /if \(section === 'loyalty'\) return loyaltyNavigationItems\(\)/);
 assert.match(workspace, /if \(section === 'settings'\) return settingsNavigationItems\(\)/);
 assert.match(workspace, /onAccessChanged: async \(\) => \{\s*await loadAccess\(\)/);

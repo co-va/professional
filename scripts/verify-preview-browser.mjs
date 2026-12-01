@@ -18,18 +18,69 @@ try {
   const operationalReady = new Promise(resolve => { releaseOperational = resolve; });
   // All account calls are synthetic. Never send a real token or mutate Core.
   const smokeWallets=Array.from({length:6},(_,i)=>({id:'smoke-wallet-'+i,name:'Тестовый кошелёк '+(i+1),photo:''}));
+  // Dedicated inventory fixture. No real account data or Core writes.
+  const smokeStock={items:[
+    {itemId:'smoke-stock-a',name:'Тестовый краситель',manufacturer:'Тест',unit:'г',balance:120,position:1,supplier:'Тестовый контрагент',minStock:1,targetStock:3,canConsume:true,receiptUnit:'шт.',consumeUnit:'г',packageQuantity:60,conversionRules:[{unit:'шт.',stockPerUnit:60}],locationBalances:[{locationId:'smoke-storage',balance:120}]},
+    {itemId:'smoke-stock-b',name:'Тестовый оксидант',manufacturer:'Тест',unit:'мл',balance:200,position:2,supplier:'Второй контрагент',minStock:2,targetStock:4,canConsume:false,consumeUnit:'мл',locationBalances:[{locationId:'smoke-storage',balance:200}]}
+  ],movements:[{movementId:'smoke-record-movement',kind:'CONSUMPTION',sourceType:'record-consumption',sourceId:'smoke-recipe-record',recordId:'smoke-recipe-record',personKey:'smoke-movement-person',personUei:'T003',procedureKey:'smoke-movement-procedure',occurredAt:'2026-01-02T10:00:00Z',lines:[{itemId:'smoke-stock-a',name:'Тестовый краситель',unit:'г',direction:'OUT',quantity:30}],note:'Расход по записи'},{movementId:'smoke-haircut-movement',kind:'CONSUMPTION',sourceType:'record-consumption',sourceId:'smoke-recipe-record',recordId:'smoke-recipe-record',personKey:'smoke-movement-person',personUei:'T003',procedureKey:'smoke-haircut',occurredAt:'2026-01-02T10:00:00Z',lines:[{itemId:'smoke-stock-b',name:'Тестовый оксидант',unit:'мл',direction:'OUT',quantity:5}],note:'Расход по записи'},{movementId:'smoke-order-receipt',kind:'RECEIPT',sourceType:'inventory-purchase-order',sourceId:'12345678-9abc-4def-8123-123456789abc',occurredAt:'2026-01-01T10:00:00Z',lines:[{itemId:'smoke-stock-a',direction:'IN',quantity:60}],note:'Приход по заказу'}],lots:[],orders:[{orderId:'12345678-9abc-4def-8123-123456789abc',supplier:'Тестовый контрагент',status:'received',createdAt:'2026-01-01T10:00:00Z',receiptMovementId:'smoke-order-receipt',lines:[]}],storageLocations:[{locationId:'primary',name:'Не распределено',isPrimary:true},{locationId:'smoke-storage',name:'Тестовый склад',isPrimary:false}],classificationGroups:[]};
+  const legacyTransferNote='Восстановление исходного склада «Тестовый склад» из карточек товаров';
+  const transferFixture=(movementId,itemId,quantity,unit,note,seconds)=>({
+    movementId,kind:'TRANSFER',sourceType:'inventory-storage-transfer',sourceId:movementId,
+    occurredAt:'2026-01-03T10:00:'+seconds+'Z',note,
+    lines:['OUT','IN'].map(direction=>({itemId,quantity,unit,direction,storageLocationId:direction==='OUT'?'primary':'smoke-storage'})),
+  });
+  smokeStock.movements.push(transferFixture('smoke-restore-a','smoke-stock-a',30,'г',legacyTransferNote,'03'),
+    transferFixture('smoke-restore-b','smoke-stock-b',40,'мл',legacyTransferNote,'12'),
+    transferFixture('smoke-manual-transfer','smoke-stock-a',10,'г','Перемещение','20'));
+  smokeStock.movements.push(
+    {movementId:'smoke-audit-mixed',kind:'ADJUSTMENT',sourceType:'inventory-count',occurredAt:'2026-01-04T10:00:00Z',lines:[
+      {itemId:'smoke-stock-a',unit:'г',direction:'IN',quantity:5,expectedQuantity:20,actualQuantity:25,expectedContainerCount:1,actualContainerCount:2,containerDelta:1},
+      {itemId:'smoke-stock-b',unit:'мл',direction:'OUT',quantity:3,expectedQuantity:20,actualQuantity:17},
+      {itemId:'smoke-stock-a',unit:'г',direction:'IN',quantity:0,expectedQuantity:10,actualQuantity:10},
+    ]},
+    {movementId:'smoke-audit-plus',kind:'ADJUSTMENT',sourceType:'inventory-count',occurredAt:'2026-01-04T10:00:00Z',lines:[
+      {itemId:'smoke-stock-a',unit:'г',direction:'IN',quantity:0,expectedQuantity:20,actualQuantity:20,expectedContainerCount:2,actualContainerCount:3,containerDelta:1},
+    ]});
+  smokeStock.movements.push({movementId:'smoke-audit-estimate',kind:'ADJUSTMENT',sourceType:'inventory-count',occurredAt:'2026-01-04T10:01:00Z',lines:[
+      {itemId:'smoke-stock-a',unit:'г',direction:'IN',quantity:1,expectedQuantity:59,actualQuantity:60,actualContainerCount:1}
+    ]});
+  smokeStock.orders.push(...Array.from({length:7},(_,i)=>({orderId:'smoke-band-order-'+i,supplier:'Тестовый контрагент',status:'formed',createdAt:'2026-01-'+String(i+10).padStart(2,'0')+'T10:00:00Z',total:100+i,lines:[]})),
+    {orderId:'smoke-other-order',supplier:'Второй контрагент',status:'formed',createdAt:'2026-01-20T10:00:00Z',total:900,lines:[]});
+  smokeStock.orders.push({orderId:'smoke-legacy-order',supplier:'',status:'formed',createdAt:'2026-01-21T10:00:00Z',total:200,lines:[{itemId:'smoke-stock-a',name:'Тестовый краситель',manufacturer:'Тест',unit:'г',packageSize:60,packages:2,packPrice:100,offerId:''}]});
+  const companyCatalogRows=[{id:'smoke-catalog-a',name:'Крем',brand:'Марка А',category:'Красители',unit:'шт.',listPrice:100},
+    {id:'smoke-catalog-b',name:'Гель',brand:'Марка А',category:'Уход',productType:'Гель для ухода',unit:'шт.',listPrice:200},
+    {id:'smoke-catalog-c',name:'Крем другой марки',brand:'Марка Б',category:'Красители',unit:'шт.',listPrice:300}];
+  let movementWrite=null,orderAssociationWrite=null;
   await page.route('**/*',async r=>{
     const url=new URL(r.request().url());
     if(isApi(url.href)) {
-      const body=url.pathname.endsWith('/auth/me')?{account:{id:'preview-smoke',email:'preview@example.invalid'},tenantId:'preview-smoke'}:
-        url.pathname.endsWith('/saas-access/me')?{tenantId:'preview-smoke',status:'ACTIVE',commercialMode:'LIVE',capabilities:['profile.access','workplaces.access','journal.day.access','journal.month.access','timetable.access','loyalty.deposit.access','loyalty.personal_account.access','finance.cash.access','finance.income_expense.access'].map(key=>({key,valueType:'BOOLEAN',enabled:true}))}:
+      if(url.pathname.endsWith('/inventory/orders/smoke-legacy-order')&&r.request().method()==='PUT'){
+        orderAssociationWrite=r.request().postDataJSON();
+        smokeStock.orders.find(row=>row.orderId==='smoke-legacy-order').supplier=orderAssociationWrite.supplier;
+        return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(smokeStock)});
+      }
+      if(url.pathname.endsWith('/inventory/movements')&&r.request().method()==='POST'){
+        movementWrite=r.request().postDataJSON();
+        return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(smokeStock)});
+      }
+      const body=url.pathname.endsWith('/inventory/counterparties')?[{id:'smoke-company',name:'Тестовый контрагент',kind:'SUPPLIER'},{id:'smoke-company-2',name:'Второй контрагент',kind:'SUPPLIER'},{id:'smoke-company-3',name:'Без заказов',kind:'STORE'}]:
+        url.pathname.endsWith('/inventory/counterparties/smoke-company/catalog')?(url.searchParams.get('excluded')==='true'?{items:[{id:'smoke-hidden-catalog',name:'Скрытый краситель',brand:'Марка А',category:'Красители',unit:'шт.',listPrice:100}],count:1,pageSize:500}:{items:companyCatalogRows,count:3,pageSize:500}):
+        url.pathname.endsWith('/inventory/counterparties/smoke-company/catalog/link-status')?{statuses:[{catalogItemId:'smoke-catalog-a',status:'linked',itemId:'smoke-stock-a'},{catalogItemId:'smoke-catalog-b',status:'unlinked'},{catalogItemId:'smoke-catalog-c',status:'unlinked'}]}:
+        url.pathname.endsWith('/inventory/counterparties/smoke-company-2/catalog')?{items:[{id:'smoke-catalog-d',name:'Оксидант компании 2',brand:'Марка В',category:'Оксиданты',unit:'шт.',listPrice:150}],count:1,pageSize:500}:
+        url.pathname.endsWith('/inventory/counterparties/smoke-company-2/catalog/link-status')?{statuses:[{catalogItemId:'smoke-catalog-d',status:'linked',itemId:'smoke-stock-b'}]}:
+        url.pathname.endsWith('/inventory')?smokeStock:
+        url.pathname.endsWith('/inventory/criteria')?[]:
+        url.pathname.endsWith('/auth/me')?{account:{id:'preview-smoke',email:'preview@example.invalid'},tenantId:'preview-smoke'}:
+        url.pathname.endsWith('/profile')?{profile:{id:'preview-smoke-profile',platformAccountId:'preview-smoke'}}:
+        url.pathname.endsWith('/saas-access/me')?{tenantId:'preview-smoke',status:'ACTIVE',commercialMode:'LIVE',capabilities:['profile.access','workplaces.access','journal.day.access','journal.month.access','timetable.access','loyalty.deposit.access','loyalty.personal_account.access','finance.cash.access','finance.income_expense.access','inventory.stock.access','inventory.movements.access','inventory.counterparties.access','inventory.order.access'].map(key=>({key,valueType:'BOOLEAN',enabled:true}))}:
         url.pathname.endsWith('/auxiliary-state/wallets/recover')?{wallets:smokeWallets,recovered:[]}:
         url.pathname.endsWith('/auxiliary-state/finance')||url.pathname.endsWith('/auxiliary-state')?{wallets:smokeWallets,investments:[],loans:[]}:
         url.pathname.endsWith('/auxiliary-state/loyalty')?{wallets:smokeWallets,depositPrograms:Array.from({length:4},(_,i)=>({id:'smoke-program-'+i,name:'Тестовый депозит '+(i+1),amount:10000,amountMode:'fixed',status:'active',termMode:'indefinite'}))}:
         url.pathname.endsWith('/loyalty/deposits/smoke-issued-1/settings')?{depositId:'smoke-issued-1',visibleToPersonOverride:r.request().postDataJSON()?.visibleToPerson}:
         url.pathname.endsWith('/loyalty/deposits')?[{depositId:'smoke-issued-1',programId:'smoke-program-0',programName:'Тестовый депозит 1',person:{key:'smoke-person',name:'Тестовый клиент',uei:'T001'},status:'active',balance:10000,fundedAmount:10000,cardSequence:1,fundedAt:'2026-01-01T10:00:00Z',terms:{amount:10000,amountMode:'fixed',termMode:'indefinite'},history:[{operationId:'smoke-funding',kind:'deposit-funding',direction:'in',amount:10000,occurredAt:'2026-01-01T10:00:00Z',recordedAt:'2026-01-02T10:00:00Z',origin:'application',walletName:'Наличные',recordId:'smoke-record'}]},{depositId:'smoke-issued-debt',programId:'smoke-program-0',programName:'Тестовый депозит 1',person:{key:'smoke-debt-person',name:'Долг'},status:'active',balance:20000,fundedAmount:20000,cardSequence:2,fundedAt:'2025-01-01T10:00:00Z',terms:{amount:50000,amountMode:'fixed',termMode:'dated',termStartDate:'2025-01-01',termEndDate:'2099-12-31'},history:[]},{depositId:'smoke-issued-future',programId:'smoke-program-0',programName:'Тестовый депозит 1',person:{key:'smoke-future-person',name:'Будущая карта'},status:'active',balance:20000,fundedAmount:20000,cardSequence:3,fundedAt:'2025-01-01T10:00:00Z',terms:{amount:50000,amountMode:'fixed',termMode:'dated',termStartDate:'2099-01-01',termEndDate:'2099-12-31'},history:[]}]:
         url.pathname.endsWith('/loyalty/personal-accounts')?[{personKey:'smoke-person',hasActivity:true,balance:0,debtTotal:0,movements:[{id:'smoke-event',kind:'funding',amount:100,occurredAt:'2026-01-01T10:00:00Z'}],debts:[]}]:
-        url.pathname.endsWith('/business-state/operational')?{procedures:[],days:[]}:
+        url.pathname.endsWith('/business-state/journal')?{records:[{id:'smoke-recipe-record',date:'2026-01-02',from:'10:00',to:'11:00',person:{key:'smoke-movement-person',uei:'T003',name:'Тестовый клиент'},procedures:[{id:'smoke-movement-procedure',name:'Тестовая процедура'},{id:'smoke-haircut',name:'Стрижка'}],consumablesPosted:true,consumableTemplates:[{procedureId:'smoke-movement-procedure',groups:[{name:'Корни',items:[{itemId:'smoke-stock-a',quantity:10,unit:'г'}]},{name:'Своя формула',items:[{itemId:'smoke-stock-a',quantity:20,unit:'г'}]}]}]}],recordEvents:[],people:[]}:
+        url.pathname.endsWith('/business-state/operational')?{procedures:[{id:'smoke-movement-procedure',name:'Тестовая процедура'}],days:[]}:
         url.pathname.endsWith('/auth/email-verification/status')?{email:'preview@example.invalid',verified:true}:{};
       if (url.pathname.endsWith('/business-state/operational')) await operationalReady;
       return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(body)});
@@ -93,6 +144,487 @@ try {
   await page.waitForFunction(()=>document.querySelector('.v2-app--workspace')?.dataset.v2DesktopSurface==='journal');
   assert.equal(await journalBody.evaluate(node=>getComputedStyle(node).borderTopLeftRadius),'34px','Return to Journal restores Z body');
   console.log('PASS: Journal-only Desktop Z; non-Journal H; Mobile Z preserved');
+  // Run the real compiled movement UI before unrelated finance assertions.
+  await shell.locator('[data-v2-root-item="inventory"]').click({timeout:15000});
+  await shell.locator('[data-v2-secondary-item="orders"]').click({timeout:15000});
+  const bands=page.locator('[data-counterparty-order-bands] [data-counterparty-band]');
+  await bands.last().waitFor({state:'visible',timeout:20000});
+  assert.equal(await bands.count(),3);
+  const band=bands.filter({has:page.locator('[data-counterparty-open="smoke-company"]')});
+  const other=bands.filter({has:page.locator('[data-counterparty-open="smoke-company-2"]')});
+  const orderTable=band.locator('[data-inventory-table]');
+  assert.equal(await orderTable.locator('[data-inventory-order]').count(),8);
+  assert.equal(await other.locator('[data-inventory-order]').count(),1);
+  assert.equal(await orderTable.locator('[data-inventory-order="smoke-other-order"]').count(),0);
+  assert.equal(await orderTable.locator('[data-inventory-order]').first().getAttribute('data-inventory-order'),'smoke-band-order-6');
+  const box=await band.evaluate(node=>{const card=node.querySelector('.entity-visual-card').getBoundingClientRect(),table=node.querySelector('[data-inventory-table]'),rect=table.getBoundingClientRect();return {cardHeight:card.height,tableHeight:rect.height,cardTop:card.top,tableTop:rect.top,cardRight:card.right,tableLeft:rect.left,scrollHeight:table.scrollHeight,clientHeight:table.clientHeight,headerHeight:table.querySelector('thead').getBoundingClientRect().height,rowHeight:table.querySelector('tbody tr').getBoundingClientRect().height};});
+  assert.ok(box.tableHeight<=box.cardHeight+2,'Order table may not exceed card height: '+JSON.stringify(box));
+  assert.ok(Math.abs(box.cardTop-box.tableTop)<=2&&box.tableLeft>box.cardRight,'Card and orders on the same horizontal band');
+  assert.ok(box.scrollHeight>box.clientHeight,'All orders retained in a scrolling table');
+  const wholeRows=(box.clientHeight-box.headerHeight)/box.rowHeight;
+  assert.ok(wholeRows>=2.95&&wholeRows<=5.05&&Math.abs(wholeRows-Math.round(wholeRows))<.08,'At least three whole order rows, no clipped next row: '+JSON.stringify(box));
+  const short=await other.locator('[data-inventory-table]').evaluate(node=>({height:node.getBoundingClientRect().height,full:node.querySelector('table').getBoundingClientRect().height,scroll:node.scrollHeight,client:node.clientHeight}));
+  assert.ok(Math.abs(short.height-short.full)<=4&&short.scroll<=short.client+1,'One order has natural height without fake scroll: '+JSON.stringify(short));
+  const empty=bands.filter({has:page.locator('[data-counterparty-open="smoke-company-3"]')}).locator('.inventory-counterparty-order-empty');
+  assert.equal(await empty.textContent(),'Заказов пока нет');
+  assert.ok(await empty.evaluate(node=>parseFloat(getComputedStyle(node).borderRadius)>0),'Rounded empty panel');
+  assert.ok(await bands.evaluateAll(nodes=>nodes[1].getBoundingClientRect().top-nodes[0].getBoundingClientRect().bottom>=30),'Band spacing');
+  const before=await orderTable.locator('thead th').first().evaluate(node=>node.getBoundingClientRect().top);
+  await orderTable.evaluate(node=>{node.scrollTop=node.scrollHeight;});
+  await page.waitForFunction(()=>document.querySelector('[data-counterparty-orders="smoke-company"] [data-inventory-table]')?.scrollTop>0);
+  assert.ok(Math.abs((await orderTable.locator('thead th').first().evaluate(node=>node.getBoundingClientRect().top))-before)<=2,'Header fixed during independent scrolling');
+  assert.equal(await other.locator('[data-inventory-table]').evaluate(node=>node.scrollTop),0,'Other company stays in place');
+  await page.locator('[data-counterparty-unassigned-orders] [data-inventory-order="smoke-legacy-order"]').click();
+  const legacyDocument=page.locator('[data-inventory-order-z-lines]');
+  await legacyDocument.waitFor({state:'visible'});
+  assert.equal(await legacyDocument.locator('table').count(),1);
+  const orderZ=legacyDocument.locator('xpath=ancestor::*[@data-v2-z-layer][1]');
+  const orderTools=()=>orderZ.locator('[data-v2-z-header-content] .people-desktop-actions button').evaluateAll(nodes=>nodes.filter(node=>!node.hidden).map(node=>Array.from(node.attributes).find(a=>a.name.startsWith('data-order-z-'))?.name));
+  assert.deepEqual(await orderTools(),['data-order-z-export','data-order-z-edit','data-order-z-add'],'Legacy toolbar: no payment or separate counterparty');
+  assert.equal(await orderZ.locator('[data-order-link-open]').count(),0);
+  assert.equal(await orderZ.locator('[data-order-z-menu],[data-inventory-order-z-menu]').count(),0);
+  assert.ok(await orderZ.locator('[data-order-z-edit]').evaluate(node=>node.classList.contains('ui-compact-button--bulk')));
+  assert.equal(await orderZ.locator('[data-order-z-edit]').evaluate(node=>getComputedStyle(node).backgroundColor),'rgb(255, 255, 255)','Inactive editor is white');
+  await orderZ.locator('[data-order-z-edit]').click();
+  const linkSave=page.locator('[data-order-link-save]');
+  await linkSave.waitFor({state:'visible'});
+  await page.locator('[name="orderLinkCompany"]').locator('..').locator('[data-ui-select-trigger]').click();
+  await page.locator('[data-ui-selector] [data-ui-select-option][data-value="smoke-company"]').click();
+  await linkSave.click();
+  await linkSave.waitFor({state:'detached',timeout:15000});
+  assert.equal(orderAssociationWrite?.supplier,'Тестовый контрагент');
+  assert.deepEqual(orderAssociationWrite?.lines,[{itemId:'smoke-stock-a',packages:2,packPrice:100}]);
+  await legacyDocument.locator('[name="orderZ-packages-0"]').waitFor({state:'visible'});
+  assert.equal(await legacyDocument.locator('[name="orderZ-packages-0"]').inputValue(),'2','Editor resumes after confirmed association');
+  assert.equal(await legacyDocument.locator('[name="orderZ-packPrice-0"]').inputValue(),'100');
+  assert.deepEqual(await orderTools(),['data-order-z-pay','data-order-z-export','data-order-z-edit','data-order-z-add'],'Linked toolbar: payment appears, no duplicate supplier action');
+  assert.equal(await orderZ.locator('[data-order-z-pay]').isEnabled(),false,'Payment disabled while editing');
+  assert.equal(await orderZ.locator('[data-order-z-add]').evaluate(node=>getComputedStyle(node).backgroundColor),'rgb(224, 214, 214)');
+  assert.equal(await orderZ.locator('[data-order-z-pay]').evaluate(node=>getComputedStyle(node).backgroundColor),'rgb(224, 214, 214)');
+  assert.equal(await orderZ.locator('[data-order-z-edit]').getAttribute('aria-pressed'),'true');
+  assert.equal(await orderZ.locator('[data-order-z-edit]').evaluate(node=>getComputedStyle(node).backgroundColor),'rgb(224, 214, 214)','Active editor uses the Stock active state');
+  await orderZ.locator('[data-order-z-edit]').click();
+  assert.equal(await legacyDocument.locator('[name="orderZ-packages-0"]').count(),0);
+  assert.equal(await orderZ.locator('[data-order-z-edit]').evaluate(node=>getComputedStyle(node).backgroundColor),'rgb(255, 255, 255)','Editor returns to white');
+  assert.ok(await orderZ.locator('[data-order-z-pay]').isEnabled());
+  await legacyDocument.evaluate(node=>node.closest('[data-v2-z-layer]')?.v2Close?.());
+  await legacyDocument.waitFor({state:'detached'});
+  await page.locator('[data-counterparty-unassigned]').waitFor({state:'detached'});
+  assert.equal(await band.locator('[data-inventory-order="smoke-legacy-order"]').count(),1);
+  console.log('PASS: natural short and rounded empty tables; whole rows and legacy assignment with unchanged quantities and prices');
+  await band.locator('[data-counterparty-open]').click();
+  const catalog=page.locator('[data-v2-z-layer].stock-supplier-catalog-z');
+  await catalog.waitFor({state:'visible',timeout:20000});
+  assert.equal(await catalog.locator('[data-stock-supplier-products] table').count(),1);
+  assert.equal(await catalog.locator('[data-company-product-check]').count(),3);
+  assert.deepEqual(await catalog.locator('tr[data-table-group-level="system"] summary').allTextContents(),['Марка А','Марка Б']);
+  assert.deepEqual(await catalog.locator('tr[data-table-group-level="group"] summary').allTextContents(),['Красители','Уход','Красители']);
+  assert.deepEqual(await catalog.locator('tr[data-table-group-level="value"] summary').allTextContents(),['Гель для ухода']);
+  assert.equal(await page.locator('.stock-supplier-catalog-q').count(),0,'Company catalog is Z, not Q');
+  assert.equal(await catalog.locator('[data-company-z-actions],[data-company-actions]:visible').count(),0);
+  assert.ok(await catalog.locator('[data-company-profile]').isVisible());
+  assert.ok(await catalog.locator('[data-company-hidden]').isVisible());
+  for(const key of ['view','filter','sort']){
+    const tool=catalog.locator('[data-stock-supplier-'+key+']');
+    assert.ok(await tool.isVisible(),key+' visible in Z2');
+    assert.equal(await tool.evaluate(node=>getComputedStyle(node).color),'rgb(224, 214, 214)',key+' has contrast against H');
+  }
+  const catalogSearch=catalog.locator('[name="stockSupplierSearch"]');
+  assert.ok(await catalogSearch.isVisible());
+  assert.equal(await catalogSearch.evaluate(node=>getComputedStyle(node,'::placeholder').color),'rgb(65, 72, 79)');
+  assert.ok(await catalog.locator('[data-company-upload]').isVisible());
+
+  const companyAction=catalog.locator('[data-company-catalog-selection-actions]');
+  const catalogApply=catalog.locator('[data-stock-supplier-create-selected]');
+  assert.equal(await companyAction.isVisible(),false);
+  assert.equal(await catalogApply.isVisible(),false);
+  await catalog.locator('[data-company-product-check]').first().check();
+  assert.ok(await companyAction.isVisible());
+  assert.ok(await catalogApply.isVisible());
+  assert.equal(await catalogApply.evaluate(node=>getComputedStyle(node).backgroundColor),'rgb(224, 214, 214)');
+  await companyAction.click();
+  const choiceMenu=page.locator('[data-company-catalog-choice="hide"]');
+  assert.ok(await choiceMenu.isVisible());
+  await choiceMenu.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await catalog.locator('[data-company-product-check]').first().uncheck();
+  assert.equal(await companyAction.isVisible(),false);
+  await catalog.locator('[data-company-profile]').click();
+  const profileEditor=page.locator('[data-counterparty-form]');
+  await profileEditor.waitFor({state:'visible'});
+  assert.equal(await profileEditor.locator('[name="name"]').inputValue(),'Тестовый контрагент');
+  await profileEditor.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await profileEditor.waitFor({state:'detached'});
+  await catalog.locator('[data-company-hidden]').click();
+  const hiddenCatalog=page.locator('.stock-supplier-catalog-q');
+  await hiddenCatalog.waitFor({state:'visible'});
+  assert.equal(await hiddenCatalog.locator('[data-company-product-check]').count(),1);
+  assert.equal(await hiddenCatalog.locator('[data-stock-supplier-quantity],[data-stock-supplier-name]').count(),0);
+  await hiddenCatalog.locator('[data-company-product-check]').check();
+  assert.equal(await hiddenCatalog.locator('[data-stock-supplier-create-selected]').textContent(),'Восстановить');
+  await hiddenCatalog.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await hiddenCatalog.waitFor({state:'detached'});
+  await catalog.evaluate(node=>node.v2Close?.());
+  await catalog.waitFor({state:'detached'});
+  console.log('PASS: counterparty bands, newest orders, bounded independent scroll and sticky header, full grouped catalog Z');
+  // Counterparty creation uses the same Q sections and primary action as Profile.
+  await page.locator('[data-inventory-add-order]').click();
+  await page.locator('[data-inventory-add-counterparty-choice]').click();
+  const companyForm=page.locator('[data-counterparty-form]');
+  await companyForm.waitFor({state:'visible'});
+  const companyCreationQ=companyForm.locator('xpath=ancestor::*[contains(concat(" ",normalize-space(@class)," ")," v2-layer--standard ")][1]');
+  const companySave=companyCreationQ.locator('[data-v2-q-header] .desktop-q-toolbar [data-counterparty-apply]');
+  assert.ok(await companySave.isVisible(),'Counterparty apply belongs to the standard Q action row');
+  assert.equal(await companySave.getAttribute('form'),await companyForm.getAttribute('id'));
+  assert.equal(await companyForm.locator('[data-counterparty-apply]').count(),0);
+  assert.ok(await companyForm.getByText('Данные компании',{exact:true}).isVisible());
+  assert.ok(await companyForm.getByText('Контактные данные',{exact:true}).isVisible());
+  assert.equal(await companyForm.locator('textarea[name="note"]').count(),1);
+  assert.equal(await companyForm.locator('[name="manufacturer"]').count(),0);
+  assert.equal(await companyForm.locator('[name="contactName"]').count(),1);
+  await companyCreationQ.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await companyForm.waitFor({state:'detached'});
+  console.log('PASS: Counterparty Q reuses Profile form sections and primary toolbar');
+
+  // Desktop order uses the existing Movement controls and a supplier-scoped list.
+  await page.locator('[data-inventory-add-order]').click();
+  await page.locator('[data-inventory-add-order-choice]').click();
+  const orderQ=page.locator('.inventory-order-seed-q');
+  await orderQ.waitFor({state:'visible',timeout:15000});
+  assert.equal(await page.locator('[data-inventory-order-criteria]').count(),0);
+  assert.equal(await orderQ.locator('[data-inventory-order-seed-table] table').count(),1);
+  assert.equal(await orderQ.locator('.inventory-movement-counterparty-heading .ui-compact-button[data-order-new-counterparty]').count(),1);
+  assert.equal(await orderQ.locator('[name="orderCatalogSort"]').count(),0);
+  assert.equal(await orderQ.locator('[data-order-catalog-filter].ui-compact-button').count(),1);
+  assert.equal(await orderQ.locator('[data-order-catalog-sort].ui-compact-button').count(),1);
+  assert.equal(await orderQ.locator('[name="orderCatalogNote"]').count(),1);
+  const orderHeader=orderQ.locator('[data-v2-q-header]');
+  const orderBody=orderQ.locator('[data-v2-q-body]');
+  assert.ok(await orderHeader.locator('.desktop-q-toolbar [data-inventory-order-create]').isVisible(),'Form order is in primary Q toolbar');
+  const orderQuery=orderHeader.locator('[data-desktop-q-secondary-tools]');
+  for(const key of ['search','filter','sort'])assert.ok(await orderQuery.locator('[data-order-catalog-'+key+']').isVisible(),key+' in standard secondary Q toolbar');
+  assert.equal(await orderBody.locator('[data-order-catalog-search],[data-order-catalog-filter],[data-order-catalog-sort],[data-inventory-order-create]').count(),0,'No duplicate body tools');
+  const qGeometry=await orderQ.evaluate(node=>{
+    const rect=node.getBoundingClientRect();
+    const header=node.querySelector('[data-v2-q-header]');
+    const body=node.querySelector('[data-v2-q-body]');
+    const search=header.querySelector('[data-order-catalog-search]').getBoundingClientRect();
+    const action=header.querySelector('[data-inventory-order-create]').getBoundingClientRect();
+    const sort=header.querySelector('[data-order-catalog-sort]').getBoundingClientRect();
+    const form=body.querySelector('[data-inventory-order-review]').getBoundingClientRect();
+    return {actionHeight:action.height,searchHeight:search.height,searchLeft:search.left,sortLeft:sort.left,actionTop:action.top,searchTop:search.top,bodyTop:form.top-rect.top};
+  });
+  assert.equal(qGeometry.actionHeight,36);
+  assert.equal(qGeometry.searchHeight,36);
+  assert.ok(qGeometry.searchLeft<qGeometry.sortLeft&&qGeometry.actionTop<qGeometry.searchTop,'Standard two tool rows');
+  assert.ok(Math.abs(qGeometry.bodyTop-166)<=4,'Common Q body baseline: '+JSON.stringify(qGeometry));
+  const pickOrderOption=async(name,value)=>{
+    await orderQ.locator('[name="'+name+'"]').locator('..').locator('[data-ui-select-trigger]').click();
+    await page.locator('[data-ui-selector] [data-ui-select-option]').filter({hasText:value}).first().click();
+  };
+  assert.equal(await orderQ.locator('tbody tr:not([data-table-group-level]):visible').count(),2,'No counterparty: whole stock');
+  const producerHost=orderQ.locator('[data-order-manufacturer-host]');
+  assert.equal(await producerHost.locator('.ui-select > span').filter({hasText:/^Производитель$/}).count(),0,'No redundant producer heading');
+  assert.ok(await producerHost.locator('[data-ui-select-trigger]').isEnabled(),'Producer selection available without counterparty');
+  await pickOrderOption('orderCatalogManufacturer','Тест');
+  assert.equal(await producerHost.locator('[name="orderCatalogManufacturer"]').inputValue(),'Тест');
+  assert.equal(await orderQ.locator('tbody tr:not([data-table-group-level]):visible').count(),2);
+  await pickOrderOption('orderCatalogManufacturer','Производитель не выбран');
+
+  await pickOrderOption('orderCatalogMode','Минимальный остаток');
+  assert.equal(await orderQ.locator('tbody tr:not([data-table-group-level]):visible').count(),1,'Threshold applies to whole stock');
+  await pickOrderOption('orderCatalogMode','Каталог');
+  assert.equal(await orderQ.locator('tbody tr:not([data-table-group-level]):visible').count(),2);
+  assert.ok(await orderQ.locator('[data-inventory-order-create]').isDisabled());
+  await pickOrderOption('orderSeedSupplier','Тестовый контрагент');
+  await orderQ.locator('tbody tr:not([data-table-group-level]):visible').filter({hasText:'Крем другой марки'}).waitFor({state:'visible'});
+  assert.equal(await orderQ.locator('tbody tr:not([data-table-group-level]):visible').count(),3,'Company catalog includes both linked and unlinked goods, not stock subset');
+  assert.deepEqual(await orderQ.locator('tr[data-table-group-level="system"] summary').allTextContents(),['Марка А','Марка Б']);
+  assert.deepEqual(await orderQ.locator('tr[data-table-group-level="group"] summary').allTextContents(),['Красители','Уход','Красители']);
+  assert.deepEqual(await orderQ.locator('tr[data-table-group-level="value"] summary').allTextContents(),['Гель для ухода']);
+  const groupColors=await orderQ.locator('tr[data-table-group-level] td:has(>details)').evaluateAll(cells=>Object.fromEntries(cells.map(cell=>[cell.closest('tr').dataset.tableGroupLevel,[getComputedStyle(cell).backgroundColor,getComputedStyle(cell).color]])));
+  assert.deepEqual(groupColors.system,['rgb(146, 125, 125)','rgb(255, 255, 255)']);
+  assert.deepEqual(groupColors.group,['rgb(205, 186, 186)','rgb(65, 72, 79)']);
+  assert.deepEqual(groupColors.value,['rgb(239, 229, 229)','rgb(65, 72, 79)']);
+  await orderQ.locator('[data-order-catalog-sort]').click();
+  const grouping=page.locator('[data-order-grouping-groups]');
+  const groupingValues=page.locator('[data-order-grouping-values]');
+  await grouping.waitFor({state:'visible'});
+  assert.ok(await grouping.isChecked()&&await groupingValues.isChecked(),'Both grouping levels enabled by default');
+  assert.equal(await grouping.getAttribute('aria-label'),'Группировать по категориям');
+  assert.equal(await groupingValues.getAttribute('aria-label'),'Группировать по типам');
+  assert.deepEqual(await page.locator('[data-inventory-sort-choice]').allTextContents(),['По порядку','В обратном порядке','Название А—Я','Название Я—А']);
+  await groupingValues.uncheck();
+  assert.deepEqual(await orderQ.locator('tr[data-table-group-level="system"] summary').allTextContents(),['Марка А','Марка Б']);
+  assert.deepEqual(await orderQ.locator('tr[data-table-group-level="group"] summary').allTextContents(),['Красители','Уход','Красители']);
+  await grouping.uncheck();
+  assert.deepEqual(await orderQ.locator('tr[data-table-group-level] summary').allTextContents(),['Марка А','Марка Б'],'Manufacturer grouping remains when both switches are off');
+  await groupingValues.check();
+  assert.deepEqual(await orderQ.locator('tr[data-table-group-level="system"] summary').allTextContents(),['Марка А','Марка Б']);
+  assert.deepEqual(await orderQ.locator('tr[data-table-group-level="value"] summary').allTextContents(),['Гель для ухода'],'Type-only grouping excludes categories');
+  await grouping.check();
+  assert.deepEqual(await orderQ.locator('tr[data-table-group-level="group"] summary').allTextContents(),['Красители','Уход','Красители']);
+  await page.locator('[data-inventory-sort-choice="position-asc"]').click();
+
+  const groupA=orderQ.locator('tr[data-table-group-level="system"]').filter({hasText:'Марка А'});
+  await groupA.locator('[data-order-group-check]').check();
+  assert.equal(await orderQ.locator('[data-order-seed-check]:checked').count(),2);
+  await groupA.locator('[data-order-group-check]').uncheck();
+  await groupA.locator('summary').click();
+  // Native details dispatches toggle asynchronously; assert the settled DOM,
+  // not the instant before the existing shared hierarchy listener runs.
+  const visibleOrderRows=orderQ.locator('tbody tr:not([data-table-group-level]):visible');
+  await page.waitForFunction(()=>document.querySelector('.inventory-order-seed-q')?.querySelectorAll('tbody tr:not([data-table-group-level]):not([hidden])').length===1);
+  assert.equal(await visibleOrderRows.count(),1);
+  assert.equal(await groupA.locator('details').evaluate(node=>node.open),false);
+  await groupA.locator('summary').click();
+  await page.waitForFunction(()=>document.querySelector('.inventory-order-seed-q')?.querySelectorAll('tbody tr:not([data-table-group-level]):not([hidden])').length===3);
+  assert.equal(await visibleOrderRows.count(),3);
+  assert.equal(await groupA.locator('details').evaluate(node=>node.open),true);
+
+  assert.equal(await orderQ.locator('[data-inventory-order-balance]').filter({hasText:'Остаток не связан'}).count(),2);
+  const firstOrderRow=orderQ.locator('tbody tr:not([data-table-group-level])').filter({hasText:'Тестовый краситель'});
+  assert.equal(await firstOrderRow.locator('input[name^="orderPackages-"]').inputValue(),'');
+  assert.equal(await firstOrderRow.locator('[data-inventory-order-balance]').count(),1);
+  await firstOrderRow.locator('input[name^="orderPackages-"]').fill('3');
+  const deferredRow=orderQ.locator('tbody tr:not([data-table-group-level])').filter({hasText:'Гель'});
+  await deferredRow.locator('input[name^="orderPackages-"]').fill('1');
+  assert.ok(await deferredRow.locator('[data-order-seed-check]').isChecked());
+  await deferredRow.locator('[data-order-seed-check]').uncheck();
+  assert.equal(await deferredRow.locator('input[name^="orderPackages-"]').inputValue(),'1');
+
+  await pickOrderOption('orderCatalogManufacturer','Марка Б');
+  assert.equal(await orderQ.locator('tbody tr:not([data-table-group-level]):visible').count(),1);
+  assert.deepEqual(await orderQ.locator('tr[data-table-group-level] summary').allTextContents(),['Красители'],'Selected manufacturer never repeats as group');
+  assert.equal(await orderQ.locator('tr[data-table-group-level="system"]').count(),0);
+  assert.deepEqual(await orderQ.locator('tr[data-table-group-level="group"] summary').allTextContents(),['Красители']);
+  await orderQ.locator('[data-order-catalog-sort]').click();
+  await grouping.uncheck();
+  await groupingValues.uncheck();
+  assert.equal(await orderQ.locator('tr[data-table-group-level]').count(),0,'Selected manufacturer and both switches off yields flat rows');
+  await grouping.check();
+  await groupingValues.check();
+  await page.locator('[data-inventory-sort-choice="position-asc"]').click();
+  await pickOrderOption('orderCatalogMode','Минимальный остаток');
+  assert.equal(await orderQ.locator('tbody tr:not([data-table-group-level]):visible').count(),0,'Unlinked company product has no verified stock threshold');
+  await pickOrderOption('orderCatalogManufacturer','Марка А');
+  assert.equal(await orderQ.locator('tbody tr:not([data-table-group-level]):visible').count(),1,'Company and manufacturer and threshold intersect');
+  assert.ok(await firstOrderRow.isVisible());
+  assert.equal(await firstOrderRow.locator('input[name^="orderPackages-"]').inputValue(),'3');
+  await pickOrderOption('orderCatalogMode','Критический остаток');
+  assert.equal(await orderQ.locator('tbody tr:not([data-table-group-level]):visible').count(),0,'Above critical threshold');
+  await pickOrderOption('orderCatalogMode','Каталог');
+  assert.equal(await orderQ.locator('tbody tr:not([data-table-group-level]):visible').count(),2);
+  assert.equal(await firstOrderRow.locator('input[name^="orderPackages-"]').inputValue(),'3');
+  await pickOrderOption('orderSeedSupplier','Второй контрагент');
+  await orderQ.locator('tbody tr:not([data-table-group-level]):visible').filter({hasText:'Тестовый оксидант'}).waitFor({state:'visible'});
+  assert.equal(await orderQ.locator('tbody tr:not([data-table-group-level]):visible').count(),1);
+  assert.equal(await orderQ.locator('tbody tr:not([data-table-group-level]):visible input[name^="orderPackages-"]').inputValue(),'');
+  await pickOrderOption('orderSeedSupplier','Не выбран');
+  assert.equal(await orderQ.locator('tbody tr:not([data-table-group-level]):visible').count(),2,'Clearing counterparty returns the warehouse catalog');
+  await pickOrderOption('orderSeedSupplier','Тестовый контрагент');
+  await firstOrderRow.waitFor({state:'visible'});
+  assert.equal(await deferredRow.locator('input[name^="orderPackages-"]').inputValue(),'1','Deferred quantity survives changing counterparty');
+  assert.equal(await deferredRow.locator('[data-order-seed-check]').isChecked(),false);
+  await pickOrderOption('orderSeedSupplier','Не выбран');
+
+  assert.ok(await producerHost.locator('[data-ui-select-trigger]').isEnabled());
+  await pickOrderOption('orderCatalogManufacturer','Тест');
+  assert.equal(await producerHost.locator('[name="orderCatalogManufacturer"]').inputValue(),'Тест','Producer options return to warehouse source');
+
+  assert.equal(await page.locator('.inventory-order-seed-q').count(),1);
+  await orderQ.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await orderQ.waitFor({state:'detached'});
+  await page.locator('[data-inventory-add-order]').click();
+  await page.locator('[data-inventory-add-order-choice]').click();
+  await orderQ.waitFor({state:'visible'});
+  await pickOrderOption('orderSeedSupplier','Тестовый контрагент');
+  await deferredRow.waitFor({state:'visible'});
+  assert.equal(await deferredRow.locator('input[name^="orderPackages-"]').inputValue(),'1','Deferred quantity survives closing and reopening Q');
+  assert.equal(await deferredRow.locator('[data-order-seed-check]').isChecked(),false);
+  await orderQ.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await orderQ.waitFor({state:'detached'});
+  console.log('PASS: single order Q; standard controls, supplier scope, blank purchase quantities and threshold view');
+  await shell.locator('[data-v2-secondary-item="movements"]').click({timeout:15000});
+  const movementRegister=page.locator('[data-inventory-movement-register]');
+  await movementRegister.locator('tbody tr').first().waitFor({timeout:20000});
+  assert.deepEqual(await movementRegister.locator('thead th').evaluateAll(nodes=>nodes.map(n=>n.dataset.tableColumn)),['date','person','movement','status','count','note']);
+  const registerWidths=await movementRegister.locator('thead th').evaluateAll(nodes=>{
+    const total=nodes.reduce((sum,node)=>sum+node.getBoundingClientRect().width,0);
+    return nodes.map(node=>({key:node.dataset.tableColumn,share:node.getBoundingClientRect().width/total,padding:parseFloat(getComputedStyle(node).paddingLeft)}));
+  });
+  const expectedShares=[.11,.24,.17,.17,.09,.22];
+  registerWidths.forEach((column,index)=>{
+    assert.ok(Math.abs(column.share-expectedShares[index])<.025,'Proportional register column '+column.key+': '+column.share);
+    assert.ok(column.padding>=12,'Readable column spacing '+column.key);
+  });
+  assert.equal(await movementRegister.locator('tbody tr').first().locator('[data-table-column="date"] .inventory-movement-cell-line').count(),2);
+  const expenseRow=movementRegister.locator('tbody tr').filter({has:page.locator('[data-inventory-movement="smoke-record-movement"]')});
+  assert.equal(await expenseRow.locator('[data-table-column="person"] .inventory-movement-cell-line').first().textContent(),'T003');
+  assert.equal(await movementRegister.locator('tbody tr').count(),7,'Three separate stocktakes, record, receipt, combined recovery, independent transfer');
+  assert.equal(await expenseRow.locator('[data-table-column="count"]').textContent(),'3','Count displayed recipe positions including both procedures');
+  assert.equal(await expenseRow.locator('[data-table-column="status"]').textContent(),'Запись');
+  const restoreRow=movementRegister.locator('tbody tr').filter({has:page.locator('[data-inventory-movement="smoke-restore-a"]')});
+  assert.equal(await restoreRow.locator('[data-table-column="count"]').textContent(),'2','Two products, not four ledger legs');
+  assert.equal(await movementRegister.locator('[data-inventory-movement="smoke-restore-b"]').count(),0);
+  assert.equal(await movementRegister.locator('[data-inventory-movement="smoke-manual-transfer"]').count(),1);
+  await restoreRow.locator('[data-inventory-movement]').click();
+  const transferQ=page.locator('.inventory-movement-desktop-q');
+  await transferQ.waitFor({state:'visible'});
+  assert.equal(await transferQ.locator('[data-movement-detail-count]').textContent(),'2');
+  assert.equal(await transferQ.locator('table').count(),1);
+  assert.equal(await transferQ.locator('[data-table-column="storage"]').count(),0);
+  assert.equal(await transferQ.locator('summary').first().textContent(),'Тест');
+  assert.equal(await transferQ.locator('details').first().evaluate(node=>node.open),false);
+  await transferQ.locator('summary').first().click();
+  assert.deepEqual(await transferQ.locator('tbody [data-table-column="quantity"]').allTextContents(),['30 г','40 мл']);
+  await transferQ.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await transferQ.waitFor({state:'detached'});
+  console.log('PASS: restoration batch projection, independent transfer, one row per item, Stock grouping');
+  const auditRow=id=>movementRegister.locator('tbody tr').filter({has:page.locator('[data-inventory-movement="'+id+'"]')});
+  for(const id of ['smoke-audit-mixed','smoke-audit-plus']){
+    assert.equal(await auditRow(id).locator('[data-table-column="movement"]').textContent(),'Корректировка');
+    assert.equal(await auditRow(id).locator('[data-table-column="status"]').textContent(),'Инвентаризация');
+  }
+  assert.equal(await auditRow('smoke-audit-mixed').locator('[data-table-column="count"]').textContent(),'2');
+  await auditRow('smoke-audit-mixed').locator('[data-inventory-movement]').click();
+  const auditQ=page.locator('.inventory-movement-desktop-q');
+  await auditQ.waitFor({state:'visible'});
+  assert.equal(await auditQ.locator('table').count(),1);
+  assert.deepEqual(await auditQ.locator('thead th').evaluateAll(nodes=>nodes.map(n=>n.dataset.tableColumn)),['name','expected','actual','quantity']);
+  assert.deepEqual(await auditQ.locator('summary').allTextContents(),['Излишки','Недостача']);
+  assert.deepEqual(await auditQ.locator('[data-movement-group-count]').allTextContents(),['1','1']);
+  assert.deepEqual(await auditQ.locator('thead th').allTextContents(),['Наименование','Остаток до','Остаток после','Разница']);
+  const auditValues=auditQ.locator('tbody [data-table-column="quantity"] .inventory-audit-value-line');
+  assert.deepEqual(await auditValues.allTextContents(),['+5 г','+1 шт.','−3 мл']);
+  assert.deepEqual(await auditQ.locator('tbody [data-table-column="actual"] .inventory-audit-value-line').allTextContents(),['25 г','2 шт.','17 мл']);
+  assert.deepEqual(await auditQ.locator('tbody [data-table-column="expected"] .inventory-audit-value-line').allTextContents(),['20 г','1 шт.','20 мл']);
+  const auditNameHeader=auditQ.locator('thead th[data-table-column="name"]');
+  assert.equal(await auditNameHeader.evaluate(node=>getComputedStyle(node).whiteSpace),'nowrap');
+  assert.ok(await auditNameHeader.evaluate(node=>node.scrollWidth<=node.clientWidth+1),'Entire name heading fits');
+  await auditQ.locator('summary').first().click();
+  await auditValues.first().waitFor({state:'visible'});
+  assert.equal(await auditValues.first().evaluate(node=>getComputedStyle(node).display),'block');
+  assert.equal(await auditValues.first().evaluate(node=>getComputedStyle(node.closest('td')).textOverflow),'clip');
+  assert.equal(await auditQ.locator('[data-movement-detail-count]').textContent(),'2');
+  await auditQ.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await auditQ.waitFor({state:'detached'});
+  await auditRow('smoke-audit-plus').locator('[data-inventory-movement]').click();
+  await auditQ.waitFor({state:'visible'});
+  assert.deepEqual(await auditQ.locator('summary').allTextContents(),['Излишки']);
+  assert.deepEqual(await auditQ.locator('tbody [data-table-column="quantity"]').allTextContents(),['+1 шт.']);
+  await auditQ.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await auditQ.waitFor({state:'detached'});
+  await auditRow('smoke-audit-estimate').locator('[data-inventory-movement]').click();
+  await auditQ.waitFor({state:'visible'});
+  assert.deepEqual(await auditQ.locator('tbody [data-table-column="expected"] .inventory-audit-value-line').allTextContents(),['59 г','≈ 1 шт.']);
+  assert.deepEqual(await auditQ.locator('tbody [data-table-column="actual"] .inventory-audit-value-line').allTextContents(),['60 г','1 шт.']);
+  assert.deepEqual(await auditQ.locator('tbody [data-table-column="quantity"] .inventory-audit-value-line').allTextContents(),['+1 г']);
+  await auditQ.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await auditQ.waitFor({state:'detached'});
+  console.log('PASS: independent stocktake documents, discrepancy-only groups, unchanged rows omitted and container-only difference');
+  const orderRow=movementRegister.locator('tbody tr').filter({has:page.locator('[data-inventory-movement="smoke-order-receipt"]')});
+  assert.deepEqual(await orderRow.locator('[data-table-column="person"] .inventory-movement-cell-line').allTextContents(),['№ 123456789ABC','Тестовый контрагент']);
+  await page.locator('[data-inventory-movement-search]').fill('123456789ABC');
+  assert.equal(await movementRegister.locator('tbody tr').count(),1);
+  await page.locator('[data-inventory-movement-search]').fill('Тестовый контрагент');
+  assert.equal(await movementRegister.locator('tbody tr').count(),1);
+  await page.locator('[data-inventory-movement-search]').fill('Тестовая процедура');
+  assert.equal(await movementRegister.locator('tbody tr').count(),1);
+  await page.locator('[data-inventory-movement-search]').fill('Стрижка');
+  assert.equal(await movementRegister.locator('tbody tr').count(),1,'Find nested procedure');
+  await page.locator('[data-inventory-movement-search]').fill('');
+  await movementRegister.locator('[data-inventory-movement="smoke-record-movement"]').click();
+  const detailQ=page.locator('.inventory-movement-desktop-q');
+  const recipe=detailQ.locator('[data-movement-recipe-groups]');
+  await recipe.waitFor({state:'visible'});
+  assert.equal(await recipe.locator('table').count(),1,'One table for all recipe groups');
+  assert.equal(await recipe.locator('thead').count(),1,'One header for all recipe groups');
+  assert.deepEqual(await recipe.locator('tbody tr[data-table-group-level] summary').allTextContents(),['Тестовая процедура','Корни','Своя формула','Стрижка']);
+  assert.equal(await recipe.locator('[data-table-column="storage"]').count(),0);
+  assert.deepEqual(await recipe.locator('tbody [data-table-column="quantity"]').allTextContents(),['−10 г','−20 г','−5 мл']);
+  assert.equal(await detailQ.locator('[data-movement-detail-count]').textContent(),'3');
+  assert.deepEqual(await recipe.locator('[data-movement-group-count]').allTextContents(),['2','1','1','1']);
+  assert.deepEqual(await recipe.locator('details').evaluateAll(nodes=>nodes.map(node=>node.open)),[true,false,false,true],'Procedures open, recipe subgroups closed initially');
+  const materialRows=recipe.locator('tbody tr:not([data-table-group-level])');
+  assert.equal(await materialRows.first().isVisible(),false);
+  assert.equal(await materialRows.nth(1).isVisible(),false);
+  assert.equal(await materialRows.last().isVisible(),true);
+  await recipe.locator('summary').nth(1).click();
+  await materialRows.first().waitFor({state:'visible'});
+  assert.equal(await materialRows.nth(1).isVisible(),false);
+  await recipe.locator('summary').nth(1).click();
+  await materialRows.first().waitFor({state:'hidden'});
+  await recipe.locator('summary').nth(2).click();
+  await materialRows.nth(1).waitFor({state:'visible'});
+  await recipe.locator('summary').first().click();
+  await recipe.locator('tbody tr:not([data-table-group-level])').nth(1).waitFor({state:'hidden'});
+  assert.equal(await recipe.locator('summary').nth(1).isVisible(),false);
+  assert.equal(await recipe.locator('tbody tr:not([data-table-group-level])').last().isVisible(),true);
+  await recipe.locator('summary').first().click();
+  await recipe.locator('tbody tr:not([data-table-group-level])').nth(1).waitFor({state:'visible'});
+  assert.equal(await recipe.locator('tbody tr:not([data-table-group-level])').first().isVisible(),false);
+  console.log('PASS: one expense per record, one table, nested procedure and custom recipe groups, counts and independent collapse');
+  await detailQ.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await detailQ.waitFor({state:'detached'});
+  await page.locator('[data-inventory-add-movement]').click({timeout:20000});
+  const movementQ=page.locator('.inventory-movement-document-q');
+  const movementAdd=movementQ.locator('[data-movement-document-add]');
+  const movementSave=movementQ.locator('[data-inventory-movement-save]');
+  await movementQ.waitFor({state:'visible'});
+  assert.equal(await movementSave.isDisabled(),true,'Empty document cannot be saved');
+  assert.equal(await movementAdd.isEnabled(),true,'Add positions before selecting direction');
+  assert.equal(await movementQ.locator('[data-movement-status-host], [name="movementStatus"]').count(),0,'No purpose selector');
+  const selectMovement=async(name,value)=>{
+    await movementQ.locator('[name="'+name+'"]').locator('..').locator('[data-ui-select-trigger]').click();
+    await page.locator('[data-ui-selector] [data-ui-select-option][data-value="'+value+'"]').click({timeout:10000});
+  };
+  const pickMovement=async(id)=>{
+    await movementAdd.click();
+    const picker=page.locator('.inventory-movement-picker-x');
+    await picker.waitFor({state:'visible'});
+    const check=picker.locator('[data-movement-picker-item="'+id+'"]');
+    await check.locator('..').click({timeout:10000});
+    await picker.locator('[data-movement-picker-apply]').click();
+    await picker.waitFor({state:'detached'});
+  };
+  await pickMovement('smoke-stock-a');
+  assert.equal(await movementQ.locator('[data-movement-document-count]').textContent(),'1');
+  await selectMovement('movementKind','RECEIPT');
+  await movementQ.locator('[data-movement-create-supplier]').waitFor({state:'visible'});
+  await page.waitForFunction(()=>document.querySelector('[data-movement-create-supplier]')?.disabled===false);
+  await selectMovement('supplier','Тестовый контрагент');
+  assert.equal(await movementQ.locator('[name="supplier"]').inputValue(),'Тестовый контрагент');
+  await movementQ.locator('[data-movement-create-supplier]').click();
+  const companyQ=page.locator('[data-counterparty-form]');
+  await companyQ.waitFor({state:'visible'});
+  await companyQ.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await movementQ.locator('[data-date-picker-open]').click();
+  const movementCalendar=page.locator('[data-date-picker-calendar]');
+  await movementCalendar.locator('.calendar__grid').waitFor({state:'visible'});
+  await movementCalendar.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await selectMovement('movementKind','OUT');
+  assert.equal(await movementQ.locator('[data-movement-status-host], [name="movementStatus"]').count(),0,'No purpose after choosing write-off');
+  assert.equal(await movementQ.locator('[data-movement-document-count]').textContent(),'1','Direction keeps draft positions');
+  await pickMovement('smoke-stock-b');
+  assert.equal(await movementQ.locator('[data-movement-document-count]').textContent(),'2');
+  await movementQ.locator('[data-movement-remove="smoke-stock-b"]').click();
+  assert.equal(await movementQ.locator('[data-movement-document-count]').textContent(),'1');
+  await selectMovement('storageLocationId','smoke-storage');
+  await movementQ.locator('[name="quantity-smoke-stock-a"]').fill('30');
+  await movementQ.locator('[name="note"]').fill('Тестовое списание');
+  await movementSave.click();
+  await movementQ.waitFor({state:'detached',timeout:15000});
+  assert.equal(movementWrite?.kind,'WRITE_OFF');
+  assert.equal(movementWrite?.sourceType,'manual');
+  assert.ok(!movementWrite?.recordId,'Manual write-off has no record linkage');
+  assert.equal(movementWrite?.note,'Тестовое списание');
+  assert.equal(movementWrite?.lines?.length,1);
+  assert.equal(movementWrite?.lines?.[0]?.quantity,30);
+  assert.equal(movementWrite?.lines?.[0]?.storageLocationId,'smoke-storage');
+  assert.equal(errors.length,0,errors.join('\n'));
+  console.log('PASS: Desktop movement direction, no redundant purpose, counterparty selector and add, shared calendar, repeated X position selection, removal and synthetic save');
+  await shell.locator('[data-v2-root-item="journal"]').click({timeout:15000});
+  await page.waitForFunction(()=>document.querySelector('.v2-app--workspace')?.dataset.v2DesktopSurface==='journal');
   await page.setViewportSize({width:1024,height:768});
   await shell.locator('[data-v2-root-item="finance"]').click({timeout:15000});
   const cashTools=surface.locator('[data-v2-z-header] [data-cash-desktop-tools]');
@@ -113,8 +645,9 @@ try {
   assert.equal(await walletPrev.isDisabled(),true,'Wallet rail returned to start');
   const cashView=cashTools.locator('[data-cash-desktop-view]');
   const cashOp=cashTools.locator('[data-cash-desktop-operations]');
-  assert.equal(await cashView.textContent(),'Вид','Standard text appearance action');
-  assert.equal(await cashView.locator('svg').count(),0);
+  assert.equal(await cashView.getAttribute('aria-label'),'Вид','Canonical appearance action');
+  assert.equal(await cashView.textContent(),'','Appearance uses the approved icon');
+  assert.equal(await cashView.locator('svg').count(),1);
   assert.equal(await cashOp.textContent(),'','Finance operations remains icon-only');
   const viewStyle=node=>{const r=node.getBoundingClientRect();const s=getComputedStyle(node);return {width:r.width,height:r.height,border:s.border,borderRadius:s.borderRadius,background:s.backgroundColor,color:s.color,fontSize:s.fontSize,padding:s.padding};};
   const cashViewStyle=await cashView.evaluate(viewStyle);
@@ -211,7 +744,10 @@ try {
   assert.equal(await programDetail.locator('[data-deposit-program-settings]').count(),0,'Desktop program has no V source');
   for(const action of ['code','copy','fund','delete']) assert.equal(await programDetail.locator(`[data-deposit-program-action="${action}"]`).count(),1);
   assert.equal(await programDetail.locator('[data-deposit-program-visible]').count(),0,'Visibility is per issued card, not a Desktop toolbar switch');
-  assert.equal(await programDetail.locator('[data-deposit-program-action="delete"] svg').count(),1,'Delete uses trash icon');
+  const programDelete=programDetail.locator('.v2-desktop-danger-footer [data-deposit-program-action="delete"]');
+  assert.equal(await programDelete.count(),1,'Delete belongs to the single bottom danger footer');
+  assert.equal(await programDelete.textContent(),'Удалить','Delete uses the approved text action');
+  assert.equal(await programDetail.locator('[data-v2-z-header] [data-deposit-program-action="delete"]').count(),0,'No delete in the top toolbar');
   assert.equal(await programDetail.locator('[data-deposit-program-action="delete"]').getAttribute('aria-label'),'Удалить программу');
   assert.equal(await programDetail.locator('.v2-section__title').evaluate(node=>getComputedStyle(node).color),await shell.locator('.v2-desktop-toolbar-context>span').first().evaluate(node=>getComputedStyle(node).color),'Section caption uses H secondary ink');
   const issuedHeaders=programDetail.locator('.ui-data-table th');
@@ -302,10 +838,10 @@ try {
   for(const tool of compactTools){assert.equal(tool.width,28,'Q compact width');assert.equal(tool.height,28,'Q compact height');assert.equal(tool.border,'0px','Unframed Q icon');assert.equal(tool.background,'rgba(0, 0, 0, 0)','Transparent Q icon');}
   assert.deepEqual(compactTools[0],compactTools[1],'Help and settings share geometry and style');
   const glyphs=await personalTools.evaluate(row=>['[data-personal-account-info]','[data-personal-account-limit]'].map(selector=>{const el=row.querySelector(selector);const glyph=el.firstElementChild;const a=el.getBoundingClientRect();const b=glyph.getBoundingClientRect();const s=getComputedStyle(glyph);return {width:b.width,height:b.height,dx:(b.left+b.width/2)-(a.left+a.width/2),dy:(b.top+b.height/2)-(a.top+a.height/2),border:parseFloat(s.borderTopWidth),radius:parseFloat(s.borderTopLeftRadius),color:s.color};}));
-  assert.equal(glyphs[0].width,20,'Info outline matches visible gear contour');
-  assert.equal(glyphs[0].height,20,'Square info outline');
-  assert.equal(glyphs[1].width,23,'Existing gear SVG viewport unchanged');
-  assert.equal(glyphs[1].height,23,'Existing gear SVG viewport unchanged');
+  assert.ok(Math.abs(glyphs[0].width-20)<0.1,'Info outline matches visible gear contour: width, subpixel tolerance');
+  assert.ok(Math.abs(glyphs[0].height-20)<0.1,'Info outline matches visible gear contour: height, subpixel tolerance');
+  assert.ok(Math.abs(glyphs[1].width-23)<0.1,'Existing gear SVG viewport unchanged: width, subpixel tolerance');
+  assert.ok(Math.abs(glyphs[1].height-23)<0.1,'Existing gear SVG viewport unchanged: height, subpixel tolerance');
   for(const glyph of glyphs)assert.ok(Math.abs(glyph.dx)<1&&Math.abs(glyph.dy)<1,'Centered glyph');
   assert.ok(glyphs[0].border>0&&glyphs[0].radius>0,'Info rounded outline');
   assert.equal(glyphs[0].color,glyphs[1].color,'Matching glyph color');

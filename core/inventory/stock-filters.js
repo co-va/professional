@@ -30,7 +30,7 @@ const supplierNames = item => [
 const usageCode = item => item.canConsume !== false && item.canSell === true ? 'both'
   : item.canConsume !== false ? 'consume' : item.canSell === true ? 'sale' : 'track';
 
-export function matchesStockFilters(item = {}, filters = {}, classificationGroups = [], storageLocations = []) {
+export function matchesStockFilters(item = {}, filters = {}, classificationGroups = [], storageLocations = [], {exactType=false}={}) {
   if (filters.group) {
     const byId = new Map(classificationGroups.map(group => [String(group.groupId), group]));
     let id = String(item.classificationGroupId || '');
@@ -43,7 +43,7 @@ export function matchesStockFilters(item = {}, filters = {}, classificationGroup
     }
     if (!belongs) return false;
   }
-  const typeValue = isPresence(filters.type) ? item.productType : item.productType || item.category;
+  const typeValue = exactType || isPresence(filters.type) ? item.productType : item.productType || item.category;
   if (!matchesChoice(typeValue, filters.type)) return false;
   if (!matchesChoice(item.category, filters.category)) return false;
   if (filters.location) {

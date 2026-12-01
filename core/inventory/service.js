@@ -346,13 +346,19 @@ function verifyOrderState(payload, orderId, statuses = []) {
 }
 
 export async function createInventoryPurchaseOrder(value) {
+  if(!String(value?.supplier||'').trim())throw Error('Выберите контрагента.');
+  const token=getAuthToken();
+  const {ensureInventoryOrderSupplier}=await import('./counterparties.js');
+  const company=await ensureInventoryOrderSupplier(value.supplier);
+  if(getAuthToken()!==token)throw Error('Сеанс изменился.');
+  const requested={...value,supplier:company.name};
   const previousIds = new Set((getInventorySnapshot()?.orders || []).map(order => order.orderId));
   return inventoryRequest('/orders', {
-    method: 'POST', body: JSON.stringify(value),
+    method: 'POST', body: JSON.stringify(requested),
     verifySnapshot: payload => {
-      if (!requireOrderResponse(payload).some(order => !previousIds.has(order.orderId))) {
-        throw new Error('Сервер не подтвердил создание заказа.');
-      }
+      const created=requireOrderResponse(payload).filter(order => !previousIds.has(order.orderId)&&order.supplier===company.name);
+      if (created.length!==1) throw new Error('Сервер не подтвердил создание заказа с контрагентом. Проверьте заказы перед повтором.');
+      verifyPurchaseOrderLines(payload,created[0].orderId,requested);
     },
   });
 }
@@ -360,6 +366,8 @@ export async function createInventoryPurchaseOrder(value) {
 
 function verifyPurchaseOrderLines(payload, orderId, requested) {
   const saved = verifyOrderState(payload, orderId, ['formed']);
+  if(requested?.supplier!=null&&String(saved.supplier||'')!==String(requested.supplier))
+    throw Error('Сервер не подтвердил контрагента заказа.');
   const expected = Array.isArray(requested?.lines) ? requested.lines : [];
   const actual = Array.isArray(saved.lines) ? saved.lines : [];
   if (expected.length !== actual.length) {
@@ -377,7 +385,52 @@ function verifyPurchaseOrderLines(payload, orderId, requested) {
     }
   }
 }
+// The existing Core PUT rebuilds order lines from current stock metadata.
+// Only use it to repair a legacy formed order when the original immutable
+// line facts can be reproduced. Otherwise a dedicated Core metadata endpoint
+// is required. Never rewrite a paid or received order using this route.
+export function legacyOrderAssociationPayload(order,companyName,items=getInventoryItems()){
+  if(order?.status!=='formed'||!String(companyName||'').trim())throw Error('Нельзя изменить контрагента этого заказа.');
+  const byId=new Map(items.map(item=>[String(item.itemId),item]));
+  const lines=order.lines||[];
+  if(!lines.length)throw Error('В заказе нет позиций.');
+  const mismatch=()=>{throw Error('Карточки товаров изменились. Для привязки без изменения состава заказа требуется отдельная операция Core.');};
+  const payloadLines=lines.map(line=>{
+    const item=byId.get(String(line.itemId));
+    if(!item)mismatch();
+    const unit=String(item.unit||'').trim()||'шт.';
+    const weighted=['г','гр','гр.','грамм','граммы'].includes(unit.toLocaleLowerCase('ru-RU'));
+    const size=Number(item.packageQuantity)>0?Number(item.packageQuantity):(weighted?0:1);
+    const offerId=String(line.offerId||item.primaryOfferId||'');
+    const offer=offerId?(item.supplierOffers||[]).find(row=>String(row.offerId)===offerId&&row.isActive!==false):null;
+    const savedOffer=offer?offerId:'';
+    if(String(line.name||'').trim()!==String(item.name||'').trim()||
+      String(line.manufacturer||'').trim()!==String(item.manufacturer||'').trim()||
+      line.unit!==unit||Number(line.packageSize)!==size||String(line.offerId||'')!==savedOffer||
+      (offer&&String(offer.supplier||'').trim()&&String(offer.supplier).trim()!==String(companyName).trim())||
+      !Number.isSafeInteger(Number(line.packages))||Number(line.packages)<1||
+      !Number.isFinite(Number(line.packPrice))||Number(line.packPrice)<0)mismatch();
+    return {itemId:line.itemId,packages:Number(line.packages),packPrice:Number(line.packPrice),...(line.offerId?{offerId:line.offerId}:{})};
+  });
+  return {supplier:companyName,note:order.note||'',lines:payloadLines};
+}
+export async function verifyLegacyOrderAssociation(order,companyName){
+  const payload=legacyOrderAssociationPayload(order,companyName);
+  return inventoryRequest(purchaseOrderPath(order.orderId),{
+    method:'PUT',body:JSON.stringify(payload),
+    verifySnapshot:response=>{
+      verifyPurchaseOrderLines(response,order.orderId,payload);
+      const saved=verifyOrderState(response,order.orderId,['formed']);
+      for(const [index,line] of saved.lines.entries()){
+        const before=order.lines[index];
+        if(['itemId','name','manufacturer','unit','offerId'].some(key=>String(line[key]||'')!==String(before[key]||''))||
+          Number(line.packageSize)!==Number(before.packageSize))throw Error('Core не подтвердил неизменность состава. Не повторяйте операцию без проверки.');
+      }
+    },
+  });
+}
 export async function updateInventoryPurchaseOrder(orderId, value) {
+  if(!String(value?.supplier||'').trim())throw Error('Сначала укажите контрагента заказа.');
   return inventoryRequest(purchaseOrderPath(orderId), {
     method: 'PUT', body: JSON.stringify(value),
     verifySnapshot: payload => verifyPurchaseOrderLines(payload, orderId, value),
@@ -508,6 +561,24 @@ export function updateInventoryStorageLocation(locationId, value) {
   return inventoryRequest('/storage-locations/' + encodeURIComponent(String(locationId)), {
     method: 'PUT', body: JSON.stringify(value),
   });
+}
+
+export async function unassignInventoryStorageItems(locationId,itemIds) {
+  let result=null;
+  await inventoryRequest('/storage-locations/'+encodeURIComponent(locationId)+'/unassign-items',{
+    method:'POST',body:JSON.stringify({itemIds}),
+    verifySnapshot:payload=>{
+      const report=payload?.storageUnassignment;
+      if(!Array.isArray(payload?.items)||!Array.isArray(report?.removedItemIds)||!Array.isArray(report?.retainedItemIds))
+        throw new Error('Сервер не подтвердил удаление позиций со склада.');
+      const returned=[...report.removedItemIds,...report.retainedItemIds].map(String);
+      if(returned.length!==itemIds.length||new Set(returned).size!==returned.length||returned.some(id=>!itemIds.includes(id)))
+        throw new Error('Сервер вернул неполный результат удаления.');
+      result=report;
+    }
+  });
+  if(!result)throw new Error('Сеанс изменился. Откройте склад заново.');
+  return result;
 }
 
 export function transferInventoryStock(value) {

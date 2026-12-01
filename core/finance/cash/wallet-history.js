@@ -209,23 +209,22 @@ function applyDDSHierarchy(host,groups,collapsed){
   const td=doc.createElement('td');td.colSpan=width;
   const details=doc.createElement('details');details.className='dds-table-disclosure';details.open=!collapsed.has(id);
   const summary=doc.createElement('summary');summary.className='inventory-editor-summary';
-  const marker=doc.createElement('span');marker.className='dds-group-marker';marker.setAttribute('aria-hidden','true');
-  const label=doc.createElement('span');label.textContent=group.label;
-  summary.append(marker,label);details.append(summary);td.append(details);tr.append(td);fragment.append(tr);
-  const node={tr,details,marker,ancestors,leaves:[]};disclosures.push(node);
+  summary.textContent=group.label;
+  details.append(summary);td.append(details);tr.append(td);fragment.append(tr);
+  const node={tr,details,ancestors,leaves:[]};disclosures.push(node);
   if(group.children?.length)group.children.forEach(child=>append(child,[...ancestors,node]));
   else for(const row of group.rows){const member=byId.get(row.id);if(member){node.leaves.push(member);fragment.append(member);}}
   details.addEventListener('toggle',()=>{if(details.open)collapsed.delete(id);else collapsed.add(id);sync();});
  };
  const sync=()=>{for(const node of disclosures){
   const hidden=node.ancestors.some(parent=>!parent.details.open);
-  node.tr.hidden=hidden;node.marker.textContent=node.details.open?'▾':'▸';
+  node.tr.hidden=hidden;
   for(const row of node.leaves)row.hidden=hidden||!node.details.open;
  }};
  groups.forEach(group=>append(group));body.append(fragment);sync();
 }
 
-export function bindWalletHistory(layer,wallet,rows,{open,settings,dds=false,actions=[]}) {
+export function bindWalletHistory(layer,wallet,rows,{open,dds=false,actions=[]}) {
   const stateKey=dds?'ddsHistoryState':'walletHistoryState';
   const state=layer[stateKey] ||= {query:'',filters:dds?ddsFilters():emptyFilters(),sort:'dateDesc',...(dds?readDDSGrouping():{}),selected:new Set()};
   const tools=actions.filter(Boolean);
@@ -240,7 +239,7 @@ export function bindWalletHistory(layer,wallet,rows,{open,settings,dds=false,act
     +'</div><div class="people-desktop-actions people-desktop-actions--right">'
     +(dds?tools.map((action,index)=>button(action.label,{variant:'secondary',className:action.className||'',aria:action.aria||'',data:'data-dds-history-action="'+index+'" title="'+escapeHtml(action.aria||'')+'"'})).join('')
       :button(DATA_EXPORT_ICON,{variant:'secondary',className:'people-desktop-icon',data:'data-wallet-export title="Выгрузить в Excel"',aria:'Выгрузить в Excel'})
-        +(settings?button('Удалить',{variant:'secondary',data:'data-wallet-settings',aria:'Удалить кассу'}):''))
+        )
     +'</div></div></section>',
   ],{desktopTitle:wallet.name,desktopAccessory:dds?walletCountMarkup:''});
   const host=layer.querySelector('[data-wallet-history-host]');
@@ -310,7 +309,6 @@ export function bindWalletHistory(layer,wallet,rows,{open,settings,dds=false,act
   toolbar.querySelectorAll('[data-dds-history-action]').forEach(control=>control.addEventListener('click',()=>{
     tools[Number(control.dataset.ddsHistoryAction)]?.run(control,walletSelection(visible,state.selected).exportRows);
   }));
-  toolbar.querySelector('[data-wallet-settings]')?.addEventListener('click',()=>settings?.());
   exportControl?.addEventListener('click',()=>{
     if(busy)return;const result=walletSelection(visible,state.selected);
     if(!result.exportRows.length)return;

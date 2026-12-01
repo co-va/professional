@@ -43,7 +43,9 @@ for (const [filter, expected] of cases) {
  assert.deepEqual(items.map(item=>matchesStockFilters(item,{...emptyStockFilters(),...filter})),expected,
    'Filter mismatch '+JSON.stringify(filter));
 }
-assert.match(ui,/matchesStockFilters\(item, STOCK_VIEW\.itemsFilters, classificationGroups, storageLocations\)/);
+assert.match(ui,/matchesStockFilters\(item, STOCK_VIEW\.itemsFilters, classificationGroups, storageLocations,\{exactType:desktop\}\)/);
+assert.equal(matchesStockFilters({category:'Красители'}, {type:'Красители'}),true,'Mobile keeps legacy category fallback');
+assert.equal(matchesStockFilters({category:'Красители'}, {type:'Красители'},[],[],{exactType:true}),false,'Desktop must not conflate category and type');
 const nested = [
   {groupId:'parent',parentGroupId:'',name:'Краски'},
   {groupId:'child',parentGroupId:'parent',name:'Окислители'},
@@ -57,7 +59,7 @@ assert.equal(matchesStockFilters({classificationGroupId:'other'}, {group:'parent
 assert.ok(ui.includes("name:'inventoryFilterGroup'"), 'Core groups are selectable in Stock filter');
 assert.match(ui,/data-inventory-stock-filter-action/);
 assert.match(ui,/itemsFilters: emptyStockFilters\(\)/);
-const uiFilters = ui.slice(ui.indexOf('function openStockControls('),ui.indexOf('function bindManufacturerCards('));
+const uiFilters = ui.slice(ui.indexOf('function openStockControls('),ui.indexOf('function openManufacturerStock('));
 assert.doesNotMatch(uiFilters, /field\(\{label:'(?:Наименование|Артикул|Штрихкод|Порядковый №|Минимум|Цель|Упаковка|Брутто)/);
 assert.match(uiFilters, /name:'inventoryFilterSku', value:draft.sku, options:presenceOptions/);
 const search = ui.slice(ui.indexOf('function itemSearchText('),ui.indexOf('function manufacturerName('));

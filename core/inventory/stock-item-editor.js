@@ -226,7 +226,7 @@ export function supplierPurchase(item) {
     : item?.referencePrice ?? '' };
 }
 
-function packPieces(item) {
+export function stockPackPieces(item) {
   if (item?.receiptUnit !== 'уп.') return '';
   if (item.unit === 'шт.' && Number.isSafeInteger(Number(item.packageQuantity))
       && Number(item.packageQuantity) > 0) return item.packageQuantity;
@@ -239,7 +239,7 @@ function packPieces(item) {
 }
 
 function consumptionContents(item) {
-  if (item?.receiptUnit === 'уп.') return { quantity: packPieces(item), unit: 'шт.', tare: '' };
+  if (item?.receiptUnit === 'уп.') return { quantity: stockPackPieces(item), unit: 'шт.', tare: '' };
   const unit = ['г', 'мл', 'шт.'].includes(item?.nominalUnit) ? item.nominalUnit
     : ['г', 'мл', 'шт.'].includes(item?.consumeUnit) ? item.consumeUnit
     : item?.grossWeight != null ? 'г' : 'г';
@@ -253,6 +253,23 @@ function netContents(gross, tare, unit) {
   if (unit !== 'г' || tare == null) return gross;
   if (tare > gross) return null;
   return Math.round((gross - tare) * 1000) / 1000;
+}
+
+// One owner for coupled content quantities, physical weights and conversions.
+export function stockContentPatch(item,gross,tare,unit){
+  if(!['г','мл','шт.'].includes(unit))throw new Error('Выберите единицу содержимого.');
+  if(gross!=null&&(!Number.isFinite(gross)||gross<=0))throw new Error('Проверьте количество содержимого.');
+  if(tare!=null&&(!Number.isFinite(tare)||tare<0))throw new Error('Проверьте массу тары.');
+  if(unit==='г'&&gross!=null&&tare!=null&&tare>=gross)throw new Error('Масса тары должна быть меньше массы брутто.');
+  const net=netContents(gross,tare,unit);
+  const patch={nominalQuantity:net,nominalUnit:net==null?null:unit};
+  if(unit==='г'){patch.grossWeight=gross;patch.tareWeight=gross==null?null:tare??0;}
+  if(item.unit==='шт.'){
+    const prev=Array.isArray(item.conversionRules)?item.conversionRules:[];
+    patch.conversionRules=[...prev.filter(rule=>!['г','мл'].includes(rule.unit)),
+      ...(net!=null&&net>0&&unit!=='шт.'?[{unit,stockPerUnit:1/net}]:[])];
+  }
+  return patch;
 }
 
 function supplierLinkedText(item) {
@@ -284,7 +301,7 @@ export function openStockItemQEditor(itemId = '', defaults = {}, onSaved = () =>
   };
   const receipt = item.receiptUnit || 'шт.';
   const purchase = supplierPurchase(item);
-  const count = packPieces(item);
+  const count = stockPackPieces(item);
   const contents = consumptionContents(item);
   const accounting = stockItemMetrics(item, getInventorySnapshot(), stockScope);
   const allGroups = inventoryCriterionGroups();
@@ -326,7 +343,6 @@ export function openStockItemQEditor(itemId = '', defaults = {}, onSaved = () =>
     '<div data-stock-groups></div>' +
     '<div class="inventory-editor-row">' +
       field({ label: 'Артикул', name: 'sku', value: original.sku }) +
-      field({ label: 'Штрихкод', name: 'barcode', value: original.barcode }) +
     '</div></div>';
   const consumption = '<div class="inventory-editor-group">' +
     '<div data-stock-content-fields></div>' +
@@ -533,13 +549,13 @@ export function openStockItemQEditor(itemId = '', defaults = {}, onSaved = () =>
       const priceNow = purchase.locked ? null : optionalAmount(read('purchasePrice'), 'Закупка');
       const patch = {};
       if (name !== original.name) patch.name = name;
-      if (receiptNow !== originalReceipt) patch.receiptUnit = receiptNow;
-      if (receiptNow !== originalReceipt || receiptNow === 'уп.' && packNow != null
+      if (receiptNow !== originalReceipt || !item.receiptUnit) patch.receiptUnit = receiptNow;
+      if (receiptNow !== originalReceipt || !item.receiptUnit || receiptNow === 'уп.' && packNow != null
           && String(packNow) !== String(originalCount))
         patch.packageQuantity = packNow;
       if (!purchase.locked && !same(priceNow, optionalFinite(originalPrice)))
         patch.referencePrice = priceNow;
-      for (const key of ['manufacturer', 'sku', 'barcode']) {
+      for (const key of ['manufacturer', 'sku']) {
         if (read(key) !== original[key]) patch[key] = read(key);
       }
       const pos = read('position');
@@ -574,27 +590,13 @@ export function openStockItemQEditor(itemId = '', defaults = {}, onSaved = () =>
             ? optionalAmount(read('tareQuantity'), 'Масса тары') : null;
           if (unit === 'г' && gross != null && tare != null && tare >= gross)
             throw new Error('Масса тары должна быть меньше массы брутто.');
-          const net = netContents(gross, tare, unit);
           const grossEdited = read('grossQuantity') !== original.grossQuantity;
           const unitEdited = unit !== original.grossUnit;
           const tareEdited = unit === 'г' && read('tareQuantity') !== original.tareQuantity;
           if (grossEdited || unitEdited || tareEdited) {
             // Gross/tare are physical gram weights. For ml/pieces only the
             // nominal amount/unit is recorded; never store millilitres as grams.
-            if (unit === 'г') {
-              patch.grossWeight = gross;
-              patch.tareWeight = gross == null ? null : tare ?? 0;
-            }
-            patch.nominalQuantity = net;
-            patch.nominalUnit = net == null ? null : unit;
-            if (item.unit === 'шт.') {
-              const prev = Array.isArray(item.conversionRules) ? item.conversionRules : [];
-              patch.conversionRules = [
-                ...prev.filter(rule => !['г', 'мл'].includes(rule.unit)),
-                ...(net != null && net > 0 && unit !== 'шт.'
-                  ? [{ unit, stockPerUnit: 1 / net }] : []),
-              ];
-            }
+            Object.assign(patch,stockContentPatch(item,gross,tare,unit));
           }
         }
       }

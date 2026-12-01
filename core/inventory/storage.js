@@ -1,6 +1,9 @@
-import { actionBlock, button, emptyState, field, list, modal, mountModal} from '../../ui/ui.js';
+import { actionBlock, button, compactButton, emptyState, escapeHtml, field, list, modal, mountModal} from '../../ui/ui.js';
 import { getInventoryItem, getInventoryItems, getInventoryStorageLocations } from './data.js';
 import { createInventoryStorageLocation, updateInventoryStorageLocation, transferInventoryStock } from './service.js';
+
+import { STORAGE_ICON, STORAGE_TOTAL_ICON, STORAGE_ADD_ICON } from '../../ui/buttons/index.js';
+import { INVENTORY_TOTAL_SCOPE } from './stock-targets.js';
 
 const locations = () => getInventoryStorageLocations().filter(item => item && !item.archivedAt);
 // Legacy Excel inventories already had a warehouse for every position in
@@ -42,6 +45,10 @@ export function reconcileLegacyInventoryStorage() {
     for (const {name,items} of groups) {
       let site=existingSite(name);
       if (!site) {
+        // Explicit archive takes priority over legacy Excel labels. Otherwise
+        // opening Stock silently recreates a warehouse the owner deleted.
+        const archived=getInventoryStorageLocations().some(place=>place.archivedAt&&String(place.name||'').trim().toLocaleLowerCase('ru-RU')===name.toLocaleLowerCase('ru-RU'));
+        if(archived)continue;
         await createInventoryStorageLocation({name});
         site=existingSite(name);
         if(!site)throw new Error('Не удалось восстановить склад «'+name+'».');
@@ -95,10 +102,17 @@ export function openInventoryStorageLocations(onSaved = () => {}) {
       node.addEventListener('click', () => edit(node.dataset.inventoryStorageEdit)));
 
   };
-  const edit = (locationId = '') => {
+  const edit = locationId => openInventoryStorageEditor(locationId,()=>{display();onSaved();});
+  host.querySelector('[data-inventory-storage-add]')?.addEventListener('click', () => edit());
+  display();
+  return host;
+}
+
+
+export function openInventoryStorageEditor(locationId = '', onSaved = () => {}, anchor = document.body) {
     const current = locations().find(place => place.locationId === locationId);
     const initialName = String(current?.name || '').trim();
-    const window = mountModal(document.body, modal(
+    const window = mountModal(anchor, modal(
       '<form class="compact-form" data-inventory-storage-form>' +
       field({ label: 'Название', name: 'name', value: initialName, required: true }) +
       '<p class="form-error" role="alert" data-inventory-storage-error></p>' +
@@ -142,7 +156,6 @@ export function openInventoryStorageLocations(onSaved = () => {}) {
           deleting ? { archived: true } : { name });
         else await createInventoryStorageLocation({ name });
         window.v2Close?.();
-        display();
         onSaved();
       } catch (error) {
         status.textContent = error instanceof Error ? error.message : 'Не удалось сохранить склад.';
@@ -152,9 +165,34 @@ export function openInventoryStorageLocations(onSaved = () => {}) {
       }
     });
     refreshAction();
-  };
-  host.querySelector('[data-inventory-storage-add]')?.addEventListener('click', () => edit());
-  display();
-  return host;
+    return window;
 }
 
+// Desktop combined scope picker: the aggregate is a view, never a storage ID.
+export function inventoryStorageChoices(){
+  return [{value:INVENTORY_TOTAL_SCOPE,label:'Остатки',icon:STORAGE_TOTAL_ICON},...locations().filter(place=>!place.isPrimary).map(place=>({value:place.locationId,label:place.name,icon:STORAGE_ICON}))];
+}
+export function inventoryStoragePickerMarkup(scope,choices=inventoryStorageChoices()){
+  const row=choice=>'<div class="people-action-menu inventory-storage-choice-row">'+
+    button(choice.icon+'<span>'+escapeHtml(choice.label)+'</span>'+(choice.value===scope?'<span class="inventory-storage-selected" aria-hidden="true">✓</span>':''),{variant:'secondary',data:'data-inventory-storage-choice="'+escapeHtml(choice.value)+'" aria-pressed="'+(choice.value===scope)+'"',aria:choice.label})+
+    (choice.value===INVENTORY_TOTAL_SCOPE?'':compactButton({kind:'edit',data:'data-inventory-storage-pencil="'+escapeHtml(choice.value)+'" title="Редактировать склад"',aria:'Редактировать '+choice.label}))+'</div>';
+  return '<div class="inventory-storage-picker"><div class="people-action-menu inventory-storage-picker-add">'+button(STORAGE_ADD_ICON+'<span>Склад</span>',{variant:'secondary',data:'data-inventory-storage-create title="Добавить склад"',aria:'Добавить склад'})+'</div>'+choices.map(row).join('')+'</div>';
+}
+export function openInventoryStoragePicker(anchor,{scope=()=>INVENTORY_TOTAL_SCOPE,onSelect=()=>{},onChanged=()=>{}}={}){
+  if(!anchor?.isConnected)return null;
+  const popup=mountModal(anchor,modal(inventoryStoragePickerMarkup(scope()),{title:'Склад',variant:'x',xRole:'action',surface:'app',className:'people-action-popup inventory-storage-picker-x'}));
+  if(!popup)return null;
+  popup.querySelectorAll('[data-inventory-storage-choice]').forEach(control=>control.addEventListener('click',()=>{
+    const value=control.dataset.inventoryStorageChoice;
+    if(!inventoryStorageChoices().some(choice=>choice.value===value))return;
+    onSelect(value);popup.v2Close?.();
+  }));
+  const edit=id=>{
+    if(id&&!inventoryStorageChoices().some(choice=>choice.value===id&&id!==INVENTORY_TOTAL_SCOPE))return;
+    popup.v2Close?.();
+    openInventoryStorageEditor(id,()=>{onChanged();if(anchor.isConnected)openInventoryStoragePicker(anchor,{scope,onSelect,onChanged});},anchor);
+  };
+  popup.querySelector('[data-inventory-storage-create]')?.addEventListener('click',()=>edit(''));
+  popup.querySelectorAll('[data-inventory-storage-pencil]').forEach(control=>control.addEventListener('click',()=>edit(control.dataset.inventoryStoragePencil)));
+  return popup;
+}

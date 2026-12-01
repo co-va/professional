@@ -83,6 +83,33 @@ for (const entry of metadata.entries) {
   entries.set(entry.sha,{original:records[0],replacement});
 }
 
+// Exact third historical batch: repair invalid criterion vocabulary only.
+const decemberCutoff = '55263bac1173511904348a8f6e2ffbc5dc78f2cc';
+const december = JSON.parse(readFileSync(new URL('./legacy-evidence-20261201.json', import.meta.url), 'utf8'));
+assert.equal(december.version, 1);
+assert.equal(december.cutoff, decemberCutoff);
+assert.equal(december.entries.length, 49, 'Fixed historical criterion correction batch');
+git(['merge-base','--is-ancestor',decemberCutoff,head]);
+for (const entry of december.entries) {
+  assert.ok(sha.test(entry.sha) && !entries.has(entry.sha), 'Unique exact historical SHA required');
+  assert.ok(Array.isArray(entry.to) && entry.to.length && new Set(entry.to).size === entry.to.length);
+  git(['merge-base','--is-ancestor',entry.sha,decemberCutoff]);
+  const original = git(['show','-s','--format=%B',entry.sha]);
+  const records = original.split(/\r?\n/).filter(line => line.startsWith(prefix));
+  assert.equal(records.length, 1, entry.sha + ': exactly one immutable evidence line required');
+  assert.equal(records[0], entry.original, entry.sha + ': immutable evidence mismatch');
+  assert.throws(() => parseEvidence(original), entry.sha + ': valid records must never be rewritten');
+  const record = JSON.parse(records[0].slice(prefix.length));
+  for (const criterion of record.criteria) {
+    let valid = false;
+    try { parseEvidence(prefix + JSON.stringify({...record,criteria:[criterion]})); valid = true; } catch {}
+    if (valid) assert.ok(entry.to.includes(criterion), entry.sha + ': valid historical criterion removed');
+  }
+  const replacement = prefix + JSON.stringify({...record,criteria:entry.to});
+  assert.equal(parseEvidence(replacement).length, 1, entry.sha + ': corrected metadata must pass original parser');
+  entries.set(entry.sha,{original:records[0],replacement});
+}
+
 const ancestor = git(['merge-base',base,head]).trim();
 const files = git(['diff','--name-only','--no-renames','-z',ancestor,head]).split('\0').filter(Boolean);
 const applied = [];
