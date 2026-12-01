@@ -239,6 +239,14 @@ try {
     await page.locator('[data-ui-selector] [data-ui-select-option]').filter({hasText:value}).first().click();
   };
   assert.equal(await orderQ.locator('tbody tr:not([data-table-group-level]):visible').count(),2,'No counterparty: whole stock');
+  const producerHost=orderQ.locator('[data-order-manufacturer-host]');
+  assert.equal(await producerHost.locator('.ui-select > span').filter({hasText:/^Производитель$/}).count(),0,'No redundant producer heading');
+  assert.ok(await producerHost.locator('[data-ui-select-trigger]').isEnabled(),'Producer selection available without counterparty');
+  await pickOrderOption('orderCatalogManufacturer','Тест');
+  assert.equal(await producerHost.locator('[name="orderCatalogManufacturer"]').inputValue(),'Тест');
+  assert.equal(await orderQ.locator('tbody tr:not([data-table-group-level]):visible').count(),2);
+  await pickOrderOption('orderCatalogManufacturer','Производитель не выбран');
+
   await pickOrderOption('orderCatalogMode','Минимальный остаток');
   assert.equal(await orderQ.locator('tbody tr:not([data-table-group-level]):visible').count(),1,'Threshold applies to whole stock');
   await pickOrderOption('orderCatalogMode','Каталог');
@@ -293,6 +301,10 @@ try {
   assert.equal(await orderQ.locator('tbody tr:not([data-table-group-level]):visible input[name^="orderPackages-"]').inputValue(),'');
   await pickOrderOption('orderSeedSupplier','Не выбран');
   assert.equal(await orderQ.locator('tbody tr:not([data-table-group-level]):visible').count(),2,'Clearing counterparty returns the warehouse catalog');
+  assert.ok(await producerHost.locator('[data-ui-select-trigger]').isEnabled());
+  await pickOrderOption('orderCatalogManufacturer','Тест');
+  assert.equal(await producerHost.locator('[name="orderCatalogManufacturer"]').inputValue(),'Тест','Producer options return to warehouse source');
+
   assert.equal(await page.locator('.inventory-order-seed-q').count(),1);
   await orderQ.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await orderQ.waitFor({state:'detached'});
