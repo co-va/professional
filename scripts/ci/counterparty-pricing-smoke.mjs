@@ -23,7 +23,7 @@ assert.match(source, /class="inventory-editor-number__suffix" aria-hidden="true"
 assert.match(source, /input\.discountPercent = discount;/,
   'Counterparty edit sends the validated percentage to Core');
 const mismatchSource = source.slice(source.indexOf('function counterpartyFieldMismatch('),
-  source.indexOf('function openCompanyEditor('));
+  source.indexOf('export function openInventoryCounterpartyCreation('));
 const counterpartyFieldMismatch = new Function(mismatchSource +
   '\nreturn counterpartyFieldMismatch;')();
 const savedCompany = {

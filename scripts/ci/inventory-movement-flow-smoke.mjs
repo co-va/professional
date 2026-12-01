@@ -24,7 +24,9 @@ assert.doesNotMatch(editorSource, /title: 'Количество'/, 'No generic c
 assert.doesNotMatch(editorSource, /Убрано пустых тюбиков/, 'Ordinary consumption does not demand empty tube counts');
 assert.match(editorSource, /canUseCapability\('inventory.stocktake.access'\)/, 'Stocktake belongs to the capability-gated movement selector');
 assert.doesNotMatch(editorSource, /function movementEditorRow\(|searchableSelect\(/, 'No obsolete per-item dropdown forms');
-assert.ok(editorSource.indexOf('data-inventory-movement-selection') < editorSource.indexOf('data-inventory-movement-row'), 'Select items before quantities');
+const mobileSource=editorSource.slice(editorSource.indexOf('function openMovementEditor('));
+assert.ok(mobileSource.indexOf('data-inventory-movement-selection')>=0&&mobileSource.indexOf('data-inventory-movement-selection') < mobileSource.indexOf('data-inventory-movement-row'), 'Mobile selects items before quantities');
+assert.match(mobileSource,/if\(inventoryDesktop\(root\)\)return openDesktopMovementDocument\(/,'Desktop uses one document instead of the two Mobile Qs');
 assert.match(editorSource, /class="field-inline-label"/, 'Movement rows use stocktake item heading and balance');
 assert.doesNotMatch(editorSource, /<div class="two-column-layout" data-inventory-movement-row/, 'No oversized mosaic layout');
 
@@ -58,6 +60,7 @@ for (const kind of ['RECEIPT', 'CONSUMPTION', 'WRITE_OFF', 'RETURN']) {
   const error = { textContent: '' };
   const save = { disabled: false };
   const deps = {
+    inventoryDesktop: () => false,
     getInventoryMovement: () => null,
     select: ({name}) => name==='movementKind'?'<operation-selector>':'<stock-selector>',
     workspaceHeaderContext: ({ v }) => '<shared-context ' + (v?.data || '') + '>',

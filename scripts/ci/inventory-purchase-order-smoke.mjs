@@ -67,7 +67,7 @@ assert.deepEqual(data.getInventoryOrders(), []);
 // Z1 must be a list of persisted order documents, not the automatic
 // replenishment suggestions from InventoryItem. Test the rendered result.
 const listStart = orderSource.indexOf('function orderListMarkup(');
-const listEnd = orderSource.indexOf('function refreshOrderList(', listStart);
+const listEnd = orderSource.indexOf('export function renderCounterpartyOrders(', listStart);
 assert.ok(listStart >= 0 && listEnd > listStart, 'Missing Orders Z1 document list');
 const makeOrderList = (orders) => new Function(
   'getInventoryOrders', 'emptyState', 'v2ListEntries', 'v2ListEntry',
@@ -216,10 +216,10 @@ assert.deepEqual(supplierFormat.supplierOrderLine({itemId:'removed',name:'8A',pa
   title:'8A',secondary:'',right:['1 шт.'],interactive:false,
 });
 const z2Code = orderSource.slice(orderSource.indexOf('function openInventoryOrderZ('),
-  orderSource.indexOf('export function renderInventoryOrders'));
+  orderSource.indexOf('export async function renderInventoryOrders'));
 assert.match(z2Code, /order.lines.map\(supplierOrderLine\)/);
-assert.match(z2Code, /className: 'ui-list--dense'/);
-assert.match(z2Code, /title: 'Заказ № ' \+ orderNumber\(orderId\)/);
+assert.match(z2Code, /className:\s*'ui-list--dense'/);
+assert.match(z2Code, /(?:const title=|title:\s*)'Заказ № ' \+ orderNumber\(orderId\)/);
 assert.match(z2Code, /Всего .* шт\./);
 assert.match(z2Code, /id: 'edit', label: 'Корректировать заказ'/);
 assert.match(z2Code, /openInventoryOrderReview\(layer, \{/);

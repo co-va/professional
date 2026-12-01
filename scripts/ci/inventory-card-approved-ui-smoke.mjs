@@ -22,7 +22,10 @@ assert.match(form,/label: 'Производитель'/);
 assert.match(form,/label: '№ позиции'/);
 assert.match(form,/data-stock-groups/);
 assert.match(form,/label: 'Артикул'/);
-assert.match(form,/label: 'Штрихкод'/);
+// Manual stock cards must not overwrite supplier-owned barcodes.
+assert.doesNotMatch(form,/field\(\{[^}]*name:\s*['"]barcode['"]/);
+assert.match(inventory,/stockTableLinkedBarcode/);
+assert.match(inventory,/label:'Артикул \/ Штрихкод'/);
 const sections=['Позиция','Классификация','Расход','Продажа','Запас и контроль','Учёт'];
 const indices=sections.map(label=>form.indexOf("panel('"+label+"'"));
 assert.ok(indices.every((index,i)=>index>=0&&(!i||index>indices[i-1])), 'Six approved sections in order');
@@ -70,7 +73,7 @@ console.log('PASS: compact inventory receipt/nominal/consumption UI and Core gro
 
 // Regression: the bulk editor and the Q use the exact same price/lock
 // contract, including a linked supplier with an absent or zero price.
-const purchaseCode=form.slice(form.indexOf('function supplierPurchase('),form.indexOf('function packPieces('));
+const purchaseCode=form.slice(form.indexOf('function supplierPurchase('),form.indexOf('export function stockPackPieces('));
 const purchase=new Function(purchaseCode+'\nreturn supplierPurchase;')();
 assert.deepEqual(purchase({referencePrice: 120}),{locked:false,value:120});
 assert.deepEqual(purchase({referencePrice:120,primaryOfferId:'o',basePriceSource:'primary-offer',basePrice:0}),{locked:true,value:0});
