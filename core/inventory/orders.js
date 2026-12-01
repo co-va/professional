@@ -428,12 +428,14 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
   const catalogMode=layer.querySelector('[name="orderCatalogMode"]');
   const manufacturerHost=layer.querySelector('[data-order-manufacturer-host]');
   let catalogSorting=sorting==='name'?'name-asc':'position-asc';
-  let catalogGrouped=true,groupMembership=new Map();
+  let groupGroups=true,groupValues=true,groupMembership=new Map();
   const expandedGroups=new Map();
   const groupingLevels=()=>{
-    if(supplier)return [{id:'manufacturer',legacyField:'manufacturer'},{id:'category',legacyField:'category'},{id:'productType',legacyField:'productType'}];
-    const criteria=inventoryCriterionGroups();
-    return [stockRootCriterion(criteria),...stockNestedCriteria(criteria)];
+    const criteria=supplier?[{id:'manufacturer',legacyField:'manufacturer'},{id:'category',legacyField:'category'},{id:'productType',legacyField:'productType'}]:inventoryCriterionGroups();
+    return [
+      ...(groupGroups?[stockRootCriterion(criteria)]:[]),
+      ...(groupValues?stockNestedCriteria(criteria):[]),
+    ];
   };
   let catalogFilters={category:'',productType:''};
   const supplierCatalog=()=>rows;
@@ -462,7 +464,7 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
     }
     const ordered=sortOrderCatalogRows(rows,catalogSorting);
     for(const item of ordered){const row=catalogRow(indexByItem.get(item.itemId));if(row)row.parentElement.append(row);}
-    groupMembership=catalogGrouped?applyInventoryTableHierarchy(tableHost,ordered.filter(item=>visibleIds.has(item.itemId)),groupingLevels(),expandedGroups,chosen,{rowSelector:'[data-order-seed-check]',rowId:control=>rows[Number(control.dataset.orderSeedCheck)]?.itemId,groupAttribute:'data-order-group-check',openAll:true}):new Map();
+    groupMembership=(groupGroups||groupValues)?applyInventoryTableHierarchy(tableHost,ordered.filter(item=>visibleIds.has(item.itemId)),groupingLevels(),expandedGroups,chosen,{rowSelector:'[data-order-seed-check]',rowId:control=>rows[Number(control.dataset.orderSeedCheck)]?.itemId,groupAttribute:'data-order-group-check',openAll:true}):new Map();
   };
   const syncDirect=()=>{
     const all={count:0,quantity:0,money:0,priced:0,invalid:0};
@@ -679,7 +681,17 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
     catalogSearch?.addEventListener('input',()=>{filterCatalog();sync();});
     layer.querySelector('[data-order-catalog-filter]')?.addEventListener('click',event=>inventoryDesktopFilter(event.currentTarget,catalogFilters,state=>'<div class="form-grid">'+
       [['category','Категория'],['productType','Тип']].map(([key,label])=>select({name:key,label,value:state[key],options:[{value:'',label:'Все'},...[...new Set(supplierCatalog().map(item=>String(item[key]||'')).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ru')).map(value=>({value,label:value}))]})).join('')+'</div>',next=>{catalogFilters=next;filterCatalog();sync();}));
-    layer.querySelector('[data-order-catalog-sort]')?.addEventListener('click',event=>{const anchor=event.currentTarget;inventoryDesktopSort(anchor,ORDER_CATALOG_SORT_OPTIONS,catalogSorting,value=>{catalogSorting=value;anchor.setAttribute('aria-pressed',String(value!=='position-asc'||!catalogGrouped));filterCatalog();sync();},{items:[{label:'По группам',checked:catalogGrouped,data:'data-order-grouping',aria:'Группировать по группам'}],onChange:(_index,checked)=>{catalogGrouped=checked;anchor.setAttribute('aria-pressed',String(catalogSorting!=='position-asc'||!catalogGrouped));filterCatalog();sync();}});});
+    layer.querySelector('[data-order-catalog-sort]')?.addEventListener('click',event=>{
+      const anchor=event.currentTarget;
+      const update=()=>{anchor.setAttribute('aria-pressed',String(catalogSorting!=='position-asc'||!groupGroups||!groupValues));filterCatalog();sync();};
+      inventoryDesktopSort(anchor,ORDER_CATALOG_SORT_OPTIONS,catalogSorting,value=>{catalogSorting=value;update();},{
+        items:[
+          {label:'По группам',checked:groupGroups,data:'data-order-grouping-groups',aria:'Группировать по группам'},
+          {label:'По значениям',checked:groupValues,data:'data-order-grouping-values',aria:'Группировать по значениям'}
+        ],
+        onChange:(index,checked)=>{if(index===0)groupGroups=checked;else if(index===1)groupValues=checked;update();}
+      });
+    });
   }
   const rememberSource=()=>{
     if(sourceLoading)return;
