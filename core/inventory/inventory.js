@@ -2621,7 +2621,7 @@ function movementDocumentGroups(members,record,all,people,procedures,orders) {
     const group=byProcedure.get(key);
     const recipe=group.length===1?movementRecipeGroups(group[0],record,all):null;
     const name=movementDisplayContext(group[0],people,procedures,record,orders).procedure||'Без процедуры';
-    result.push({name,rows:recipe?[]:group.flatMap(m=>m.lines||[]),children:recipe||[]});
+    result.push({name,rows:recipe?recipe.filter(section=>!section.name).flatMap(section=>section.rows):group.flatMap(m=>m.lines||[]),children:recipe?recipe.filter(section=>section.name):[]});
   }
   return result;
 }
