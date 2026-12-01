@@ -46,7 +46,7 @@ const DESKTOP_ORDER_MODES = [
   {value:'minimum',label:'Критический остаток'},
 ];
 const normalizeOrderName=value=>String(value||'').trim().replace(/\s+/g,' ').toLocaleLowerCase('ru-RU');
-const belongsToOrderSupplier=(item,supplier)=>Boolean(supplier)&&(
+const belongsToOrderSupplier=(item,supplier)=>!supplier||(
   normalizeOrderName(item.supplier)===normalizeOrderName(supplier)||
   (item.supplierOffers||[]).some(offer=>normalizeOrderName(offer.supplier)===normalizeOrderName(supplier)));
 const orderThresholdMatches=(item,mode)=>{
@@ -397,7 +397,7 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
   const supplierCatalog=()=>rows.filter(item=>belongsToOrderSupplier(item,supplier));
   const refreshManufacturer=()=>{
     if(!manufacturerHost)return;
-    const names=[...new Set(supplierCatalog().map(manufacturer))].sort((a,b)=>a.localeCompare(b,'ru'));
+    const names=supplier?[...new Set(supplierCatalog().map(manufacturer))].sort((a,b)=>a.localeCompare(b,'ru')):[];
     manufacturerHost.innerHTML=select({label:'Производитель',name:'orderCatalogManufacturer',value:'',disabled:!supplier,
       options:[{value:'',label:'Все производители'},...names.map(value=>({value,label:value}))]});
   };
@@ -450,11 +450,11 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
     quantityTotalHost.setAttribute('aria-label','Количество, всего / выбрано: '+quantityTotalHost.textContent);
     totalHost.setAttribute('aria-label','Сумма, всего / выбрано: '+totalHost.textContent+' ₽. Знак ≥ означает известную часть суммы.');
     unpricedHost.hidden=true;
-    empty.hidden=all.count!==0;
-    if(fullCatalog)empty.textContent=supplier?'Нет связанных складских позиций по выбранным условиям.':'Выберите контрагента.';
+    empty.hidden=fullCatalog?visibleIds.size!==0:all.count!==0;
+    if(fullCatalog)empty.textContent='Нет позиций по выбранным условиям.';
     submit.disabled=saving||unconfirmed||!supplier||!checked.count||checked.count>500||checked.invalid>0;
     for(const control of layer.querySelectorAll('[data-inventory-order-review] input,[data-inventory-order-review] .ui-select__control'))control.disabled=saving||unconfirmed;
-    if(fullCatalog&&!supplier)for(const control of manufacturerHost?.querySelectorAll('input,button')||[])control.disabled=true;
+    if(fullCatalog&&!supplier)for(const control of manufacturerHost?.querySelectorAll('input,button,select')||[])control.disabled=true;
     const selectAll=layer.querySelector('[data-order-seed-all]');
     if(selectAll){const scope=fullCatalog?[...visibleIds]:[...selected.keys()];const count=scope.filter(id=>chosen.has(id)).length;selectAll.checked=scope.length>0&&count===scope.length;selectAll.indeterminate=count>0&&count<scope.length;selectAll.disabled=saving||unconfirmed||!scope.length;}
     for(const check of layer.querySelectorAll('[data-order-seed-check]'))check.checked=chosen.has(rows[Number(check.dataset.orderSeedCheck)]?.itemId);
@@ -741,6 +741,7 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
       if (layer.isConnected) sync();
     }
   });
+  if(fullCatalog)refreshManufacturer();
   filterCatalog();
   sync();
   if(direct&&!fullCatalog&&selected.size>500)errorHost.textContent='Выбирайте не более 500 позиций на один заказ.';
