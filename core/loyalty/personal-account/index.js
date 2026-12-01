@@ -406,6 +406,7 @@ function renderDetail(layer, root, person, account, onChanged = () => {}) {
     header.closest('.v2-layer--standard')?.classList.remove('desktop-q-fixed-tools');
   }
   const debts = outstandingDebts(account);
+  const canWithdraw = Number(account?.balance || 0) > 0.009;
   host.innerHTML = page([
     loyaltyHeader(personLabel(person), { settings: !desktop, settingsData: 'data-personal-account-actions' }),
     personalAccountVisualCard({
@@ -414,7 +415,7 @@ function renderDetail(layer, root, person, account, onChanged = () => {}) {
     }),
     debts.length ? v2Section('Задолженности', debtList(debts)) : '',
     v2Section('История', historyRail(account || {})),
-    desktop && Number(account?.balance || 0) > 0.009 ? actionBlock(button('Возврат', {
+    desktop && canWithdraw ? actionBlock(button('Возврат', {
       variant: 'danger', data: 'data-personal-account-withdraw data-ui-keyboard-action="auxiliary"',
     })) : '',
   ]);
@@ -432,7 +433,7 @@ function renderDetail(layer, root, person, account, onChanged = () => {}) {
   } else host.querySelector('[data-personal-account-actions]')?.addEventListener('click', () => {
     const actions = [
       { id: 'fund', label: 'Пополнить', onSelect: () => openMoneyX(root, person, account, 'fund', refresh) },
-      { id: 'withdraw', label: 'Вернуть деньги', onSelect: () => openMoneyX(root, person, account, 'withdraw', refresh) },
+      ...(canWithdraw ? [{ id: 'withdraw', label: 'Вернуть деньги', onSelect: () => openMoneyX(root, person, account, 'withdraw', refresh) }] : []),
       { id: 'settings', label: 'Настройки', onSelect: () => openSettingsX(root, person, account, refresh) },
     ];
     openLoyaltySettingsMenu({
@@ -514,11 +515,23 @@ export async function renderPersonalAccount(root) {
 
   if (!root.isConnected) return;
   const desktop = isV2DesktopWorkspace(root.closest('[data-v2-app]'));
+  // Both presentations include accounts with historical activity, even at zero balance.
   const values = accounts
-    .filter(account => desktop
-      ? account.hasActivity === true || Boolean(account.movements?.length || account.debts?.length) || Number(account.balance || 0) > 0.009 || Number(account.debtTotal || 0) > 0.009
-      : Number(account?.balance || 0) > 0.009 || Number(account?.debtTotal || 0) > 0.009)
+    .filter(account => account.hasActivity === true || Boolean(account.movements?.length || account.debts?.length) || Number(account.balance || 0) > 0.009 || Number(account.debtTotal || 0) > 0.009)
     .map((account) => ({ account, person: accountPerson(account, people) }));
+  let openingAccount = false;
+  const openAccount = async (id) => {
+    if (openingAccount) return;
+    const item = values.find(({ person }) => personKey(person) === String(id || ''));
+    if (!item) return;
+    openingAccount = true;
+    try {
+      const detail = await openPersonalAccountForPerson(root, item.person, item.account, () => renderPersonalAccount(root));
+      if (!detail) openNotice({ title: 'Личный счёт', message: 'Не удалось открыть Личный счёт.' });
+    } catch (error) {
+      openNotice({ title: 'Личный счёт', message: error instanceof Error ? error.message : 'Не удалось открыть Личный счёт.' });
+    } finally { openingAccount = false; }
+  };
   if (desktop) {
     const rows = values.map(({ account, person }) => {
       const display = personDisplay(person);
@@ -546,21 +559,9 @@ export async function renderPersonalAccount(root) {
       const item = values.find(({ person }) => personKey(person) === control.dataset.personalAccountRowVisible);
       if (item) bindAccountVisibility(control, item.person, saved => { item.account = saved; });
     });
-    let openingAccount = false;
     root.querySelectorAll('[data-personal-account-person]').forEach(node => {
       const row = node.closest('tr');
-      const open = async () => {
-        if (openingAccount) return;
-        const item = values.find(({ person }) => personKey(person) === node.dataset.personalAccountPerson);
-        if (!item) return;
-        openingAccount = true;
-        try {
-          const detail = await openPersonalAccountForPerson(root, item.person, item.account, () => renderPersonalAccount(root));
-          if (!detail) openNotice({ title: 'Личный счёт', message: 'Не удалось открыть Личный счёт.' });
-        } catch (error) {
-          openNotice({ title: 'Личный счёт', message: error instanceof Error ? error.message : 'Не удалось открыть Личный счёт.' });
-        } finally { openingAccount = false; }
-      };
+      const open = () => openAccount(node.dataset.personalAccountPerson);
       if (row) {
         row.dataset.personalAccountOpenRow = node.dataset.personalAccountPerson;
         row.addEventListener('click', event => {
@@ -580,7 +581,7 @@ export async function renderPersonalAccount(root) {
         data: `data-personal-account-person="${personKey(person)}"`,
         aria: `Открыть Личный счёт ${personLabel(person)}`,
       })))
-    : emptyState('Активных Личных счетов пока нет', 'Здесь появятся контакты с денежным остатком или задолженностью.');
+    : emptyState('Личных счетов с движениями пока нет', 'Здесь появятся клиенты после операций по личному счёту.');
 
   root.innerHTML = page([
     loyaltyHeader('Личный счёт', { settings: true }),
@@ -600,10 +601,7 @@ export async function renderPersonalAccount(root) {
     onSaved: () => renderPersonalAccount(root),
   });
   root.querySelectorAll('[data-personal-account-person]').forEach((node) => {
-    node.addEventListener('click', () => {
-      const item = values.find(({ person }) => personKey(person) === String(node.dataset.personalAccountPerson || ''));
-      if (item) openPersonalAccountForPerson(root, item.person, item.account);
-    });
+    node.addEventListener('click', () => openAccount(node.dataset.personalAccountPerson));
   });
   notifyLoyaltyContext();
 }
