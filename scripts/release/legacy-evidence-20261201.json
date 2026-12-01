@@ -1,0 +1,385 @@
+{
+  "version": 1,
+  "cutoff": "55263bac1173511904348a8f6e2ffbc5dc78f2cc",
+  "entries": [
+    {
+      "sha": "6e0a9baf7c5daeb37fd3030f1c5e1b8e508c3280",
+      "original": "Operational-Evidence: {\"kind\":\"candidate\",\"files\":[\"core/inventory/inventory.js\"],\"criteria\":[\"inventory.returns\",\"shared.modal\"],\"result\":\"Desktop read-only details reuse catalogDisclosure for saved record recipe groups only when a single original movement matches all material quantities; hide stock column except transfer; no changes to registry, Excel or Mobile\",\"remaining\":\"Browser acceptance, immutable recipe attribution in Core for revised or split movements\",\"checks\":[\"Isolated actual helper: group split, equal totals, correction/multiple movement and mismatch rejection, posted guard PASS\"]}",
+      "to": [
+        "inventory.returns",
+        "inventory.supply",
+        "inventory.stock"
+      ]
+    },
+    {
+      "sha": "803066785636a964cf857059985b29393c07301a",
+      "original": "Operational-Evidence: {\"kind\":\"candidate\",\"files\":[\"core/inventory/inventory.js\",\"core/inventory/stock-item-editor.js\",\"core/inventory/stock-table-values.js\",\"ui/v2/v2.css\",\"PROJECT_STATE.md\"],\"criteria\":[\"shared.list\",\"shared.modal\",\"start-plus.release\"],\"result\":\"Both receipt choices, visible field borders and stable widths, separate category/type editors, supplier association, barcode read-only in manual editors, joint metadata and audit save with prevalidation.\",\"checks\":[\"V8 syntax for three modules\",\"8 structural checks\",\"5 isolated model checks\"],\"remaining\":\"Browser and real API not verified; legacy receipt fallback is not imported data; metadata and movement requests are not atomic.\"}",
+      "to": [
+        "inventory.supply",
+        "inventory.stock",
+        "inventory.count"
+      ]
+    },
+    {
+      "sha": "f2cb636f35bf173cecc863b2488238a8f0840e90",
+      "original": "Operational-Evidence: {\"kind\":\"candidate\",\"files\":[\"core/inventory/inventory.js\",\"ui/v2/v2.css\",\"PROJECT_STATE.md\"],\"criteria\":[\"shared.list\",\"start-plus.release\"],\"result\":\"Separate heading typography from secondary cell values; mute only secondary data labels.\",\"checks\":[\"V8 syntax\",\"7 structural checks\"],\"remaining\":\"Browser visual verification pending.\"}",
+      "to": [
+        "inventory.stock"
+      ]
+    },
+    {
+      "sha": "9ce3ea449f98cd0962ba0b8fea75272a7e6c7d2f",
+      "original": "Operational-Evidence: {\"kind\":\"candidate\",\"files\":[\"core/inventory/inventory.js\",\"ui/v2/v2.css\",\"PROJECT_STATE.md\"],\"criteria\":[\"shared.list\",\"start-plus.release\"],\"result\":\"Two-line headers and compact column widths; existing markup editor preserved.\",\"checks\":[\"V8 syntax\",\"5 structural checks\"],\"remaining\":\"Browser geometry not verified.\"}",
+      "to": [
+        "inventory.stock"
+      ]
+    },
+    {
+      "sha": "fa26adc20bf29189d0bc555c9086a464807c2387",
+      "original": "Operational-Evidence: {\"kind\":\"candidate\",\"files\":[\"core/inventory/inventory.js\",\"ui/v2/v2.css\",\"PROJECT_STATE.md\"],\"criteria\":[\"shared.list\",\"start-plus.release\"],\"result\":\"Two-line abbreviated heading; 76px column and 60px numeric input, scoped to stock table.\",\"checks\":[\"V8 syntax\",\"3 structural checks\"],\"remaining\":\"Browser geometry not verified.\"}",
+      "to": [
+        "inventory.stock",
+        "inventory.returns"
+      ]
+    },
+    {
+      "sha": "b9630eed5e4b55ccb23f32a289fe41aae4617ea3",
+      "original": "Operational-Evidence: {\"kind\":\"candidate\",\"files\":[\"core/inventory/inventory.js\",\"core/inventory/counterparties.js\",\"ui/v2/v2.css\",\"PROJECT_STATE.md\"],\"criteria\":[\"shared.list\",\"shared.modal\",\"start-plus.release\"],\"result\":\"Exact read-only linked barcode fallback; combined category and type cell with independent editors; prices untouched.\",\"checks\":[\"V8 parsed both modified modules\",\"6 isolated model and source checks\"],\"remaining\":\"Browser and real CHI catalog not verified.\"}",
+      "to": [
+        "inventory.supply",
+        "inventory.stock"
+      ]
+    },
+    {
+      "sha": "25a3040be85006020cedab884c87c5828bcaf256",
+      "original": "Operational-Evidence: {\"kind\":\"candidate\",\"files\":[\"core/inventory/inventory.js\",\"ui/v2/v2.css\",\"PROJECT_STATE.md\",\"core/inventory/stock-table-values.js\"],\"criteria\":[\"shared.modal\",\"shared.list\",\"start-plus.release\"],\"result\":\"Approved stock column layout; canonical warehouse icon; receipt and expense unit editing; compact dual-line mass, catalog price and balance; replacement unit cost before discount; shared draft and stock content logic.\",\"checks\":[\"V8 parsed 2 modules\",\"14 isolated model tests\",\"2 structural checks\"],\"remaining\":\"Browser, CI, real API acceptance; stocktake remains total-scope and existing movement semantics.\"}",
+      "to": [
+        "inventory.supply",
+        "inventory.stock",
+        "inventory.count"
+      ]
+    },
+    {
+      "sha": "2baf27fb10ae842ba17bda19ae78d418ef3f6bfd",
+      "original": "Operational-Evidence: {\"kind\":\"candidate\",\"files\":[\"core/inventory/inventory.js\",\"core/inventory/counterparties.js\",\"core/inventory/stock-item-editor.js\",\"PROJECT_STATE.md\"],\"criteria\":[\"shared.modal\",\"shared.list\",\"start-plus.release\"],\"result\":\"Editable receipt and product quantities; shared card conversion helper; explicit linked barcode draft fill; persist missing receipt on card save.\",\"checks\":[\"V8 parsed three modules\",\"7 isolated model checks\"],\"remaining\":\"Browser and real API acceptance pending.\"}",
+      "to": [
+        "inventory.supply",
+        "inventory.stock"
+      ]
+    },
+    {
+      "sha": "b17cfca3506104aa8bb1a3acbff18300ad810b09",
+      "original": "Operational-Evidence: {\"kind\":\"candidate\",\"files\":[\"core/inventory/inventory.js\",\"ui/v2/v2.css\",\"core/inventory/stock-item-editor.js\",\"PROJECT_STATE.md\"],\"criteria\":[\"shared.modal\",\"shared.list\",\"start-plus.release\"],\"result\":\"Numeric count; combined identifiers; preliminary logical column order; common product quantities using card conversion helper; drag handle independent of enabled audit columns.\",\"checks\":[\"V8 parsed both modified modules\",\"3 content helper cases\",\"5 source checks\"],\"remaining\":\"Browser, actual gesture and real API acceptance; exact legacy Excel unavailable.\"}",
+      "to": [
+        "inventory.supply",
+        "inventory.stock",
+        "inventory.count"
+      ]
+    },
+    {
+      "sha": "71f60902d7de9c4b72e4fff0e9c38d083ece415d",
+      "original": "Operational-Evidence: {\"kind\":\"candidate\",\"files\":[\"core/inventory/inventory.js\",\"PROJECT_STATE.md\"],\"criteria\":[\"shared.modal\",\"shared.list\",\"start-plus.release\"],\"result\":\"Contextual Actions, common value X, stocktake columns and shared movement line calculation; desktop table only.\",\"checks\":[\"V8 syntax\",\"5 model checks\",\"5 source checks\"],\"remaining\":\"Browser and real API acceptance; location-scoped stocktake not supported by existing contract.\"}",
+      "to": [
+        "inventory.stock",
+        "inventory.count",
+        "inventory.returns"
+      ]
+    },
+    {
+      "sha": "1b85d75b68e67d10c9f896eec87a364e565d658d",
+      "original": "Operational-Evidence: {\"kind\":\"candidate\",\"files\":[\"core/inventory/inventory.js\",\"PROJECT_STATE.md\"],\"criteria\":[\"shared.modal\",\"shared.list\",\"start-plus.release\"],\"result\":\"Existing Actions icon and X use the approved label; existing four actions unchanged.\",\"checks\":[\"V8 parsed modified module\"],\"remaining\":\"Visual acceptance pending.\"}",
+      "to": [
+        "inventory.stock"
+      ]
+    },
+    {
+      "sha": "21eab207c157827ec28860b9fb70d73cac9bfc58",
+      "original": "Operational-Evidence: {\"kind\":\"candidate\",\"files\":[\"core/inventory/inventory.js\",\"ui/v2/v2.css\",\"PROJECT_STATE.md\"],\"criteria\":[\"shared.modal\",\"shared.list\",\"start-plus.release\"],\"result\":\"Counter above table, select-all with indeterminate state, standard action colors, immediate acknowledged reorder outside inline edit; numeric positions remain editable.\",\"checks\":[\"V8 parsed modified module\",\"3 reorder scenarios\",\"6 structural checks\"],\"remaining\":\"Browser, iPad and live API acceptance pending.\"}",
+      "to": [
+        "inventory.supply",
+        "inventory.stock",
+        "inventory.count"
+      ]
+    },
+    {
+      "sha": "5cdf168486e84e27051b6df72b7a0887b518b5cf",
+      "original": "Operational-Evidence: {\"kind\":\"candidate\",\"files\":[\"core/inventory/inventory.js\",\"ui/v2/v2.css\",\"PROJECT_STATE.md\"],\"criteria\":[\"shared.modal\",\"shared.list\",\"start-plus.release\"],\"result\":\"Stable H footer below table, current counter node updated on delegated row/group selection.\",\"remaining\":\"Live browser visual acceptance.\",\"checks\":[\"V8 parsed modified module; 7 selection states, edit guard and six structural assertions passed.\"]}",
+      "to": [
+        "inventory.stock",
+        "inventory.count"
+      ]
+    },
+    {
+      "sha": "35cf10c817ef68464b0b157d0cfa5ff22ce646af",
+      "original": "Operational-Evidence: {\"kind\":\"candidate\",\"files\":[\"core/inventory/inventory.js\",\"ui/v2/v2.css\",\"PROJECT_STATE.md\"],\"criteria\":[\"shared.modal\",\"shared.list\",\"start-plus.release\"],\"result\":\"Move selected stock delete from toolbar to shared danger footer below scrollable table; preserve selected-only confirmation and mobile.\",\"remaining\":\"Live browser visual acceptance.\",\"checks\":[\"V8 parsed modified module; 10 structural checks passed.\"]}",
+      "to": [
+        "inventory.stock"
+      ]
+    },
+    {
+      "sha": "688909b5f908309df342b8aa14e0880228b7fb57",
+      "original": "Operational-Evidence: {\"kind\":\"candidate\",\"files\":[\"core/inventory/inventory.js\",\"ui/buttons/index.js\",\"ui/v2/v2.css\",\"PROJECT_STATE.md\"],\"criteria\":[\"shared.modal\",\"shared.list\",\"start-plus.release\"],\"result\":\"Existing inline edit/save slot retained, passive white; shared bulk glyph and compact right-side conditional delete with confirmation; mobile preserved.\",\"remaining\":\"Live browser and server write acceptance; owner to decide bulk action list.\",\"checks\":[\"V8 parsed both modified modules; 12 structural assertions passed.\"]}",
+      "to": [
+        "inventory.stock"
+      ]
+    },
+    {
+      "sha": "cdae57f180395990d25ffcd1fc5bc7300d6a450f",
+      "original": "Operational-Evidence: {\"kind\":\"candidate\",\"files\":[\"core/inventory/inventory.js\",\"PROJECT_STATE.md\"],\"criteria\":[\"shared.list\",\"start-plus.release\"],\"result\":\"Allow shared drag within actual criterion group or flat position sort; merge only visible slots, preserve hidden rows, block cross-group implicit reassignment.\",\"remaining\":\"Live pointer and server acceptance.\",\"checks\":[\"V8 parsed complete module; six additional ordering assertions passed.\"]}",
+      "to": [
+        "inventory.supply",
+        "inventory.stock"
+      ]
+    },
+    {
+      "sha": "759ae1e47d1bf43bb98e95179285d89abfb9c982",
+      "original": "Operational-Evidence: {\"kind\":\"candidate\",\"files\":[\"core/inventory/inventory.js\",\"ui/v2/v2.css\",\"PROJECT_STATE.md\"],\"criteria\":[\"shared.modal\",\"shared.list\",\"start-plus.release\"],\"result\":\"Existing manufacturer table switches between reading and safe inline edits; one edit/save slot; existing metadata and reorder owners; no direct stock adjustments.\",\"remaining\":\"Live browser and API acceptance; compound conversion fields remain in stock card; drag available in flat rank order.\",\"checks\":[\"V8 parsed complete modified module; 14 isolated state, validation and ordering checks passed.\"]}",
+      "to": [
+        "inventory.supply",
+        "inventory.stock"
+      ]
+    },
+    {
+      "sha": "c4bab66a2b9b330ca32fe99dd86fd7299f7ac559",
+      "original": "Operational-Evidence: {\"kind\":\"candidate\",\"files\":[\"core/inventory/inventory.js\",\"core/inventory/stock-filters.js\",\"PROJECT_STATE.md\"],\"criteria\":[\"shared.modal\",\"shared.list\",\"start-plus.release\"],\"result\":\"Shared columns pictogram inside manufacturer only; optional stock and criterion columns; exact Desktop type matching; future import guard requirements recorded.\",\"remaining\":\"Live browser and future import server verification.\",\"checks\":[\"V8 parsed both modified modules; 13 isolated assertions passed.\"]}",
+      "to": [
+        "inventory.stock"
+      ]
+    },
+    {
+      "sha": "585cbd9b37a21991ef16ae6af2ab5e8fd6199260",
+      "original": "Operational-Evidence: {\"kind\":\"candidate\",\"files\":[\"core/inventory/inventory.js\",\"core/inventory/classification.js\",\"ui/v2/v2.css\",\"PROJECT_STATE.md\"],\"criteria\":[\"shared.modal\",\"shared.list\",\"start-plus.release\"],\"result\":\"Desktop stock uses native value-only hierarchy; one grouping switch; remove recovery button from Desktop group directory; outline columns control.\",\"remaining\":\"Live browser and owner visual acceptance.\",\"checks\":[\"V8 parsed both modified modules; nine isolated assertions passed.\"]}",
+      "to": [
+        "inventory.stock"
+      ]
+    },
+    {
+      "sha": "b6501874b2028d20872f030b1c3a101bad6d2e54",
+      "original": "Operational-Evidence: {\"kind\":\"candidate\",\"files\":[\"core/inventory/counterparties.js\",\"ui/v2/v2.css\",\"PROJECT_STATE.md\"],\"criteria\":[\"shared.modal\",\"shared.list\",\"start-plus.release\"],\"result\":\"Native header check for filtered rows, inline two-line name editing, existing item update or new card creation on selected apply; supplier name and matching unchanged.\",\"remaining\":\"Live browser and actual inventory write acceptance.\",\"checks\":[\"V8 parsed complete modified module; structural checks passed.\"]}",
+      "to": [
+        "inventory.supply",
+        "inventory.stock"
+      ]
+    },
+    {
+      "sha": "bd04b4fc99bfb3529d52d66c10f0b6126c4b2ef8",
+      "original": "Operational-Evidence: {\"kind\":\"candidate\",\"files\":[\"core/inventory/counterparties.js\",\"PROJECT_STATE.md\"],\"criteria\":[\"shared.modal\",\"shared.list\",\"start-plus.release\"],\"result\":\"Persist only valid draft quantity by current profile and catalog row; restore unchecked; clear submitted rows after confirmed success.\",\"remaining\":\"Live browser and actual order acceptance; no cross-device draft sync.\",\"checks\":[\"V8 parsed complete modified module; six isolated restoration and isolation assertions passed.\"]}",
+      "to": [
+        "inventory.supply"
+      ]
+    },
+    {
+      "sha": "1d62048ceae7adf69768dfeb8bd1da31488a41bb",
+      "original": "Operational-Evidence: {\"kind\":\"candidate\",\"files\":[\"core/inventory/counterparties.js\",\"ui/v2/v2.css\"],\"criteria\":[\"shared.modal\",\"shared.list\",\"start-plus.release\"],\"result\":\"Optional catalog columns, info legend, unit display and whole-package intake without inferred piece count; unselected quantities retained across catalog reopens in current session, selected quantities cleared on success only.\",\"remaining\":\"Live browser, actual package receipt and order persistence, durable drafts across logout/reload not implemented.\",\"checks\":[\"V8 parsed complete modified module; 19 isolated assertions passed.\"]}",
+      "to": [
+        "inventory.supply",
+        "inventory.count"
+      ]
+    },
+    {
+      "sha": "8620756bb43452c92c8733d2354ac18bf311805c",
+      "original": "Operational-Evidence: {\"kind\":\"candidate\",\"files\":[\"core/inventory/counterparties.js\",\"ui/v2/v2.css\",\"PROJECT_STATE.md\"],\"criteria\":[\"shared.modal\",\"shared.list\",\"start-plus.release\"],\"result\":\"Shared filter and sort X controls next to search; stable selected IDs and quantities; no order logic changes.\",\"remaining\":\"Live browser and owner visual acceptance.\",\"checks\":[\"V8 parsed modified module; 16 isolated filter/sort assertions passed.\"]}",
+      "to": [
+        "inventory.supply"
+      ]
+    },
+    {
+      "sha": "242e7b928f6b1a36adf9af3e734cd6d80d3f1e15",
+      "original": "Operational-Evidence: {\"kind\":\"candidate\",\"files\":[\"core/inventory/counterparties.js\",\"ui/v2/v2.css\",\"ui/buttons/index.js\",\"PROJECT_STATE.md\"],\"criteria\":[\"shared.modal\",\"shared.list\",\"start-plus.release\"],\"result\":\"Count left, total right above supplier table; rightmost order action preserved; new columns glyph in existing Compact factory, no other icon changed.\",\"remaining\":\"Live browser and owner visual acceptance.\",\"checks\":[\"V8 parsed both modified JS modules; 11 actual-source markup and CSS assertions passed.\"]}",
+      "to": [
+        "inventory.supply",
+        "inventory.count"
+      ]
+    },
+    {
+      "sha": "e073d42f54cd656facc3ae9b79720a479d3231ba",
+      "original": "Operational-Evidence: {\"kind\":\"candidate\",\"files\":[\"core/inventory/counterparties.js\",\"ui/v2/v2.css\",\"PROJECT_STATE.md\"],\"criteria\":[\"shared.modal\",\"shared.list\",\"start-plus.release\"],\"result\":\"Rightmost primary action, shared secondary Q row for totals/count, readable headers, two prices, compact quantity, explicit Columns control; existing order logic unchanged.\",\"remaining\":\"Live browser and owner visual acceptance.\",\"checks\":[\"Complete JS parsed in V8; eight actual-source markup and CSS assertions passed.\"]}",
+      "to": [
+        "inventory.supply",
+        "inventory.count"
+      ]
+    },
+    {
+      "sha": "07a7cdec2464dfa50b298aff9d07b09ab1d28160",
+      "original": "Operational-Evidence: {\"kind\":\"candidate\",\"files\":[\"core/inventory/counterparties.js\",\"ui/v2/v2.css\",\"PROJECT_STATE.md\"],\"criteria\":[\"shared.modal\",\"shared.list\",\"start-plus.release\"],\"result\":\"Scoped supplier Q row/header sizing, primary H color, selection and order guards, search and Mobile isolation; no Core/User/main changes.\",\"remaining\":\"Live iPad geometry, actual order persistence, staging smoke; prior unrelated appearance assertion failed.\",\"checks\":[\"V8 parsed complete modified module; seven isolated assertions against actual intake code with mocked inventory and order API passed.\"]}",
+      "to": [
+        "inventory.supply"
+      ]
+    },
+    {
+      "sha": "13aff083d960d1fd473460c0170333c968c7cce4",
+      "original": "Operational-Evidence: {\"kind\":\"candidate\",\"files\":[\"core/inventory/counterparties.js\",\"ui/v2/v2.css\"],\"criteria\":[\"shared.modal\",\"shared.list\",\"start-plus.release\"],\"result\":\"Compact supplier catalog with optional titles, stacked IDs/units/prices, live quantity/line and total prices, header count and Apply/Order; existing Core card/link/order APIs reused without changing Core or Mobile.\",\"remaining\":\"Browser geometry, supplier and order API acceptance, complete CI; ambiguous or missing source data deliberately blocked.\",\"checks\":[\"Modified JS parsed in V8; five actual-source quantity and discounted line-total assertions passed.\"]}",
+      "to": [
+        "inventory.supply",
+        "inventory.count"
+      ]
+    },
+    {
+      "sha": "4b04dc155dfbf50608795ced3ffe5dc8a7a39c92",
+      "original": "Operational-Evidence: {\"kind\":\"candidate\",\"files\":[\"core/inventory/counterparties.js\",\"ui/v2/v2.css\"],\"criteria\":[\"shared.modal\",\"shared.list\",\"start-plus.release\"],\"result\":\"Supplier Q manufacturer V2 rows with shared section gaps; desktop catalog uses nowrap table horizontal scroll and shared row metrics; barcode, unit, packaging, retail, note, short title added, availability Да/Нет/—, selection count below table and Apply label. Existing write flow retained pending approved direct catalog intake/order implementation.\",\"checks\":[\"JS syntax parsed; actual column rendering for barcode and three availability states mocked.\"],\"remaining\":\"Live visual row height checks; direct selection add and order quantities need safe server-backed flow.\"}",
+      "to": [
+        "inventory.supply",
+        "inventory.count"
+      ]
+    },
+    {
+      "sha": "7c0a57f6a90847064c47c1db7dd8c740bed87497",
+      "original": "Operational-Evidence: {\"kind\":\"candidate\",\"files\":[\"core/inventory/counterparties.js\",\"ui/v2/v2.css\"],\"criteria\":[\"shared.modal\",\"shared.list\",\"start-plus.release\"],\"result\":\"Stock + Catalog Q combines supplier cards and manufacturer choices; second Q has catalog, desktop native compact table and fixed toolbar search only >10; mobile product renderer preserved. Existing create/link workflow remains pending separate business-rule implementation.\",\"checks\":[\"JS syntax parsed; catalog table model mocked for two groups and persisted stock title; unchanged existing mutation functions verified.\"],\"remaining\":\"Live Desktop/Mobile visual checks, separate add/order business logic and duplicate prevention.\"}",
+      "to": [
+        "inventory.supply",
+        "inventory.stock"
+      ]
+    },
+    {
+      "sha": "7d085c909036504ea6c39a8efeab0ee3c54bf251",
+      "original": "Operational-Evidence: {\"kind\":\"candidate\",\"files\":[\"core/inventory/inventory.js\",\"core/inventory/counterparties.js\"],\"criteria\":[\"shared.modal\",\"shared.list\",\"start-plus.release\"],\"result\":\"Desktop plus choices Позиция and Каталог. Manufacturer Q moves original search field to shared fixed header; list remains in body. No CSS additions or business handlers changed; mobile unchanged.\",\"checks\":[\"JS sources parsed; mock verifies original field moves only on Desktop; existing catalog loading/search/selection block byte-identical.\"],\"remaining\":\"MacBook visual verification and live search.\"}",
+      "to": [
+        "inventory.supply",
+        "inventory.stock"
+      ]
+    },
+    {
+      "sha": "cab3cd4c4cbe08c2ac29b4d6c1f54048bd6770c5",
+      "original": "Operational-Evidence: {\"kind\":\"candidate\",\"files\":[\"core/inventory/inventory.js\"],\"criteria\":[\"shared.modal\",\"shared.list\",\"start-plus.release\"],\"result\":\"Desktop Z1/Z2 stock + opens standard anchored action menu, two rows: Создать позицию, Из прайса поставщика. Existing manual and supplier creation handlers and mobile markup retained.\",\"checks\":[\"JS syntax parsed; mock Desktop anchored menu, manufacturer defaults and original Mobile branch checked.\"],\"remaining\":\"Preview visual and real creation checks.\"}",
+      "to": [
+        "inventory.supply",
+        "inventory.stock"
+      ]
+    },
+    {
+      "sha": "c91093361a13c2f6026fa6ba404bc4ef4c42db2e",
+      "original": "Operational-Evidence: {\"kind\":\"candidate\",\"files\":[\"ui/buttons/index.js\",\"core/inventory/desktop.js\",\"core/inventory/storage.js\",\"core/inventory/inventory.js\",\"ui/v2/v2.css\"],\"criteria\":[\"shared.list\",\"shared.modal\",\"start-plus.release\"],\"result\":\"Closed box Compact at left of search. One X picker: top warehouse-plus action, divider, aggregate Остатки with three boxes, named warehouse rows with closed box and pencil. Existing editor and APIs reused; mobile directory and scope selector retained. Total and primary IDs not changed, Desktop technical scope hidden, no storage mutation.\",\"checks\":[\"All four JS sources parsed, old desktop storage button removed, existing Consumables icon byte-identical, Mobile editor callback retained.\"],\"remaining\":\"Live preview/iPad visual and actual storage mutation validation.\"}",
+      "to": [
+        "inventory.stock"
+      ]
+    },
+    {
+      "sha": "4a1ef8ca5b190132bd447c39a30281f7d0e4a4da",
+      "original": "Operational-Evidence: {\"kind\":\"candidate\",\"files\":[\"core/inventory/classification.js\",\"ui/groups/group-values.js\",\"core/inventory/inventory.js\",\"core/inventory/desktop.js\"],\"criteria\":[\"shared.list\",\"shared.modal\",\"start-plus.release\"],\"result\":\"Inventory Desktop Groups Q reuses renderGroupDirectory and groupValuesMarkup/groupEditorActions X; immutable manufacturer remains first and only its values editable; same Inventory APIs, selection and recovery retained. Manufacturer Z2 uses Service pure grouping algorithm with independent group/value switches; configured order managed in shared group editor. Optional canReorder defaults true for previous consumers.\",\"checks\":[\"All four JS sources parsed; exact shared factory use inspected.\"],\"remaining\":\"Live preview visual, browser interaction and real API mutation verification; no readiness acceptance asserted.\"}",
+      "to": [
+        "inventory.supply",
+        "inventory.stock"
+      ]
+    },
+    {
+      "sha": "7f3e7b690be96898c4bf4941ac5c99d84e705261",
+      "original": "Operational-Evidence: {\"kind\":\"candidate\",\"files\":[\"core/inventory/index.js\",\"core/inventory/desktop.js\",\"core/inventory/orders.js\",\"ui/v2/v2.css\"],\"criteria\":[\"inventory.stock\",\"inventory.movements\",\"inventory.order\",\"inventory.counterparties\",\"inventory.consumption_groups\"],\"result\":\"Scoped inventory table header nowrap prevents letter wrapping; reuse existing native tbody row-group override for drag; standard V2 sections restore approved gap/margins. Combined E label Контрагенты, H Заказы, separate mobile unchanged. Other tables and shared metrics unchanged.\",\"checks\":[\"JS syntax, mocked Desktop/Mobile nav and table scope.\"],\"remaining\":\"Live preview visual check on iPad; no inventory data mutation.\"}",
+      "to": [
+        "inventory.stock",
+        "inventory.supply"
+      ]
+    },
+    {
+      "sha": "7c144990a162eef1a4cf02eb332a4ce78108584f",
+      "original": "Operational-Evidence: {\"kind\":\"candidate\",\"files\":[\"core/inventory/inventory.js\",\"core/inventory/stock-catalog.js\",\"core/inventory/consumption-groups.js\"],\"criteria\":[\"inventory.stock\",\"inventory.movements\",\"inventory.consumption_groups\"],\"result\":\"Shared Desktop search/filter/sort toolbar for stock, movements and consumption groups; existing table factories and data owners retained. Stock root search and filter do not mutate stock or reorder filtered groups. Existing stock sublist filter X uses accepted menu class and sort menu.\",\"checks\":[\"All three changed JS sources parsed.\"],\"remaining\":\"Live preview visual and functional acceptance. Filter fields are candidate choices from existing data models; Z2 grouped table geometry and nested Q/X not yet accepted.\"}",
+      "to": [
+        "inventory.stock",
+        "inventory.supply",
+        "inventory.returns"
+      ]
+    },
+    {
+      "sha": "3d2b7af7d0df9aec3d8e0454739fceefdba80075",
+      "original": "Operational-Evidence: {\"kind\":\"candidate\",\"files\":[\"core/inventory/index.js\",\"professional/workspace.js\",\"core/inventory/orders.js\",\"core/inventory/counterparties.js\",\"core/inventory/desktop.js\",\"core/inventory/inventory.js\"],\"criteria\":[\"inventory.order\",\"inventory.counterparties\"],\"result\":\"Desktop shared order list and existing card rail; one plus with Заказ / Контрагент choice. Existing approved View and Exchange icons, Contacts query toolbar, immediate order filter/sort. Mobile and individual capabilities preserved.\",\"checks\":[\"Six JS sources parsed; mocked Desktop/Mobile and restricted navigation checks.\"],\"remaining\":\"Live preview visual and integration checks; Stock, Movements and Consumption Groups to align next.\"}",
+      "to": [
+        "inventory.supply",
+        "inventory.stock",
+        "inventory.count",
+        "config.visibility"
+      ]
+    },
+    {
+      "sha": "5c734681b192c231aa9f7db0eefb90f3265bf973",
+      "original": "Operational-Evidence: {\"kind\":\"candidate\",\"files\":[\"core/service/workplace-selection.js\"],\"criteria\":[\"service.catalog\"],\"result\":\"Desktop label Снять; existing danger style, removal behavior and confirmation retained.\",\"checks\":[\"JS syntax; four rendered detail cases plus simple and unchanged save payload verified.\"],\"remaining\":\"Live preview visual check; no real financial operation submitted.\"}",
+      "to": [
+        "catalog.prof"
+      ]
+    },
+    {
+      "sha": "1bb86952fdfd4a23adebeeaf9211a710ec55c364",
+      "original": "Operational-Evidence: {\"kind\":\"candidate\",\"files\":[\"core/service/products/products.js\"],\"criteria\":[\"service.catalog\"],\"result\":\"Desktop label Снять; existing danger style, removal behavior and confirmation retained.\",\"checks\":[\"JS syntax; four rendered detail cases plus simple and unchanged save payload verified.\"],\"remaining\":\"Live preview visual check; no real financial operation submitted.\"}",
+      "to": [
+        "catalog.prof"
+      ]
+    },
+    {
+      "sha": "81a355be19df889697f1ca2a8ee9b52110ddc808",
+      "original": "Operational-Evidence: {\"kind\":\"candidate\",\"files\":[\"core/finance/dds/income-expense.js\"],\"criteria\":[\"finance.dds\"],\"result\":\"Desktop detailed income/expense: position/quantity/price one grid row; Compact plus in section header and red transparent remove at input level; scoped Q width 600px max 75% only detailed mode; mobile and existing save contract unchanged.\",\"checks\":[\"JS syntax; four rendered detail cases plus simple and unchanged save payload verified.\"],\"remaining\":\"Live preview visual check; no real financial operation submitted.\"}",
+      "to": [
+        "finance.prof"
+      ]
+    },
+    {
+      "sha": "48515770d0b5641de36f7eed8902e1cc9ec9b652",
+      "original": "Operational-Evidence: {\"kind\":\"candidate\",\"files\":[\"ui/v2/v2.css\"],\"criteria\":[\"finance.dds\"],\"result\":\"Desktop detailed income/expense: position/quantity/price one grid row; Compact plus in section header and red transparent remove at input level; scoped Q width 600px max 75% only detailed mode; mobile and existing save contract unchanged.\",\"checks\":[\"JS syntax; four rendered detail cases plus simple and unchanged save payload verified.\"],\"remaining\":\"Live preview visual check; no real financial operation submitted.\"}",
+      "to": [
+        "finance.prof"
+      ]
+    },
+    {
+      "sha": "24c1ce1564ba7f1c241b13873e9164d4ec04dd1f",
+      "original": "Operational-Evidence: {\"kind\":\"candidate\",\"files\":[\"ui/payment/payment.css\"],\"criteria\":[\"finance.dds\"],\"result\":\"Desktop detailed income/expense: position/quantity/price one grid row; Compact plus in section header and red transparent remove at input level; scoped Q width 600px max 75% only detailed mode; mobile and existing save contract unchanged.\",\"checks\":[\"JS syntax; four rendered detail cases plus simple and unchanged save payload verified.\"],\"remaining\":\"Live preview visual check; no real financial operation submitted.\"}",
+      "to": [
+        "finance.prof"
+      ]
+    },
+    {
+      "sha": "282dbf33c37cdd761c8a151f748d7c2487e55476",
+      "original": "Operational-Evidence: {\"kind\":\"candidate\",\"files\":[\"core/people/contact-import-review.js\"],\"criteria\":[\"people.import-export\"],\"result\":\"Desktop history and grouped review use shared dataTable and native group disclosure, inline decision/candidate/manual fields and group selection, one fixed header Apply with disabled and busy states. Existing endpoint and decision payload preserved through shared validation; Mobile retains X review interaction.\",\"checks\":[\"JS syntax; ten decision payload and invalid input cases verified; shared select/field data attributes inspected.\"],\"remaining\":\"Preview visual verification, real import and partial-error scenario not executed; verify table width and inline editing.\"}",
+      "to": [
+        "contacts.prof",
+        "integration.transfer"
+      ]
+    },
+    {
+      "sha": "267c50dd9d69f31cd8bd9601f2616db3c5b4dd0d",
+      "original": "Operational-Evidence: {\"kind\":\"candidate\",\"files\":[\"core/people/excel.js\"],\"criteria\":[\"people.import-export\"],\"result\":\"Desktop export uses standard selector Excel/CSV, retains existing filtered rows and formats. Template download requires X confirmation; upload and Mobile unchanged.\",\"checks\":[\"JS syntax; mock confirmed no download until confirmation and no download on cancel.\"],\"remaining\":\"Live preview visual verification and actual browser download.\"}",
+      "to": [
+        "contacts.prof",
+        "integration.transfer"
+      ]
+    },
+    {
+      "sha": "25091f5dd1d9ee11fb3162aa9465404d15e6dc94",
+      "original": "Operational-Evidence: {\"kind\":\"candidate\",\"files\":[\"core/service/products/products.js\"],\"criteria\":[\"service.catalog\"],\"result\":\"Desktop Q service/product/deposit card deletion label is Удалить; preserve existing danger style, handlers, confirmation wording, mobile, stock unpublishing and workplace removal.\",\"checks\":[\"All three JS sources passed syntax check; Desktop/mobile label and pin behavior checked with mock.\"],\"remaining\":\"Preview visual verification; other Q control proposals not implemented.\"}",
+      "to": [
+        "catalog.prof"
+      ]
+    },
+    {
+      "sha": "779f7a7d80f9eaecf335459d4d86b89c6973687c",
+      "original": "Operational-Evidence: {\"kind\":\"candidate\",\"files\":[\"core/service/procedures/form.js\"],\"criteria\":[\"service.catalog\"],\"result\":\"Desktop Q service/product/deposit card deletion label is Удалить; preserve existing danger style, handlers, confirmation wording, mobile, stock unpublishing and workplace removal.\",\"checks\":[\"All three JS sources passed syntax check; Desktop/mobile label and pin behavior checked with mock.\"],\"remaining\":\"Preview visual verification; other Q control proposals not implemented.\"}",
+      "to": [
+        "catalog.prof"
+      ]
+    },
+    {
+      "sha": "db6f0cb00b35d1cc11b9e19bb5916517d71473ff",
+      "original": "Operational-Evidence: {\"kind\":\"candidate\",\"files\":[\"core/service/procedures/procedures.js\"],\"criteria\":[\"service.catalog\"],\"result\":\"White consumables action precedes beige workplace add in the right-aligned Desktop H toolbar. Existing colors, icons, handlers and Mobile unchanged.\",\"checks\":[\"Syntax and exact single-line replacement checked.\"],\"remaining\":\"Owner visual check after preview deployment.\"}",
+      "to": [
+        "catalog.prof"
+      ]
+    },
+    {
+      "sha": "107df855ae1134831ec4b0d0da51141124279373",
+      "original": "Operational-Evidence: {\"kind\":\"candidate\",\"files\":[\"core/service/procedures/procedures.js\"],\"criteria\":[\"service.catalog\"],\"result\":\"Owner-approved pin with plus for add workplace (beige) and open package for consumables (white); reuse existing H button classes and 20px shared SVG geometry. Mobile and action handlers unchanged.\",\"remaining\":\"Live preview visual verification.\",\"checks\":[\"All three changed JS sources compiled; existing H classes, action selectors and mobile label statically verified.\"]}",
+      "to": [
+        "catalog.prof"
+      ]
+    },
+    {
+      "sha": "9066ee2897c6252b600a6d66e1526e8f1063d2cc",
+      "original": "Operational-Evidence: {\"kind\":\"candidate\",\"files\":[\"core/service/workplace-selection.js\"],\"criteria\":[\"service.catalog\"],\"result\":\"Owner-approved pin with plus for add workplace (beige) and open package for consumables (white); reuse existing H button classes and 20px shared SVG geometry. Mobile and action handlers unchanged.\",\"remaining\":\"Live preview visual verification.\",\"checks\":[\"All three changed JS sources compiled; existing H classes, action selectors and mobile label statically verified.\"]}",
+      "to": [
+        "catalog.prof"
+      ]
+    },
+    {
+      "sha": "4595e4d9180ed11684228093c6264b5383af22f5",
+      "original": "Operational-Evidence: {\"kind\":\"candidate\",\"files\":[\"ui/buttons/index.js\"],\"criteria\":[\"service.catalog\"],\"result\":\"Owner-approved pin with plus for add workplace (beige) and open package for consumables (white); reuse existing H button classes and 20px shared SVG geometry. Mobile and action handlers unchanged.\",\"remaining\":\"Live preview visual verification.\",\"checks\":[\"All three changed JS sources compiled; existing H classes, action selectors and mobile label statically verified.\"]}",
+      "to": [
+        "catalog.prof"
+      ]
+    }
+  ]
+}
