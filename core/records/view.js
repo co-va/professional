@@ -50,7 +50,8 @@ import { flushBusinessPersistence } from '../business-persistence.js';
 import { getNotesForTarget, hasNotesForTarget } from '../note/index.js';
 import { openProcedureAdjustment, openRecords } from './records.js';
 import { openPersonRecordCreation } from '../people/record-creation.js';
-import { getProcedures } from '../service/procedures/data.js';
+import { getProcedures, hasCurrentProceduresSnapshot } from '../service/procedures/data.js';
+import { loadRecordCreationOperationalState } from '../runtime/operational-state.js';
 import { proceduresForWorkplace, procedureCostForWorkplace, procedureDurationForWorkplace } from '../service/procedures/selection.js';
 import { setRecordLoyaltyProgram } from './program-selection.js';
 
@@ -430,6 +431,38 @@ export function openRecordView(record, {
     });
   };
 
+  let correctionLoading = false;
+  const openCorrection = async (initialStep = '') => {
+    if (correctionLoading) return;
+    correctionLoading = true;
+    try {
+      // A cold Journal can have Record snapshots without a hydrated Service catalog.
+      // Reuse the same operational loader as Journal's creation flow.
+      if (!hasCurrentProceduresSnapshot()) await loadRecordCreationOperationalState();
+      if (!layer.isConnected) return;
+      if (!hasCurrentProceduresSnapshot()) throw new Error('Не удалось загрузить список услуг.');
+      const latest = syncCurrent();
+      if (getRecordPaymentState(latest).hasPayments) {
+        openNotice({ message: 'После оплаты используйте корректировку оплаты.' });
+        return;
+      }
+      openRecords({
+        context: 'professional',
+        record: latest,
+        initialStep,
+        professionalActions: true,
+        onSaved: onProcedureSaved,
+      });
+    } catch (error) {
+      if (layer.isConnected) openNotice({
+        title: 'Запись недоступна',
+        message: String(error?.message || 'Не удалось загрузить рабочие данные.'),
+      });
+    } finally {
+      correctionLoading = false;
+    }
+  };
+
   const openActions = (event) => {
     const trigger = event?.currentTarget;
     const anchor = trigger?.v2DesktopAnchor || (trigger?.matches?.('button') && trigger.getBoundingClientRect().width > 0 ? trigger : null);
@@ -461,25 +494,7 @@ export function openRecordView(record, {
 
     actions.querySelector('[data-record-view-correct]')?.addEventListener('click', () => {
       actions.v2Close?.();
-      const latest = syncCurrent();
-      openRecords({
-        context: 'professional',
-        record: latest,
-        professionalActions: true,
-        onSaved: async (saved) => {
-          currentRecord = saved;
-          render();
-          try {
-            await persistAndRefresh();
-            render();
-          } catch (error) {
-            await refreshRecordsFromServer().catch(() => null);
-            syncCurrent();
-            render();
-            openNotice({ title: 'Не удалось сохранить', message: String(error?.message || 'Сервер не подтвердил изменения.') });
-          }
-        },
-      });
+      void openCorrection();
     });
 
     actions.querySelector('[data-record-view-cancel]')?.addEventListener('click', () => {
@@ -549,13 +564,7 @@ export function openRecordView(record, {
     }));
     menu.querySelector('[data-record-view-add-service]')?.addEventListener('click', () => {
       menu.v2Close?.();
-      openRecords({
-        context: 'professional',
-        record: syncCurrent(),
-        initialStep: 'procedures',
-        professionalActions: true,
-        onSaved: onProcedureSaved,
-      });
+      void openCorrection('procedures');
     });
   };
 
