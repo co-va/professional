@@ -430,11 +430,15 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
   let catalogSorting=sorting==='name'?'name-asc':'position-asc';
   let groupGroups=true,groupValues=true,groupMembership=new Map();
   const expandedGroups=new Map();
-  const groupingLevels=()=>{
+  const groupingLevels=selectedManufacturer=>{
     const criteria=supplier?[{id:'manufacturer',legacyField:'manufacturer'},{id:'category',legacyField:'category'},{id:'productType',legacyField:'productType'}]:inventoryCriterionGroups();
+    const nested=stockNestedCriteria(criteria);
+    const category=nested.filter(group=>(group.legacyField||group.id)==='category');
+    const values=nested.filter(group=>(group.legacyField||group.id)!=='category');
     return [
-      ...(groupGroups?[stockRootCriterion(criteria)]:[]),
-      ...(groupValues?stockNestedCriteria(criteria):[]),
+      ...(!selectedManufacturer?[stockRootCriterion(criteria)]:[]),
+      ...(groupGroups?category:[]),
+      ...(groupValues?values:[]),
     ];
   };
   let catalogFilters={category:'',productType:''};
@@ -464,7 +468,8 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
     }
     const ordered=sortOrderCatalogRows(rows,catalogSorting);
     for(const item of ordered){const row=catalogRow(indexByItem.get(item.itemId));if(row)row.parentElement.append(row);}
-    groupMembership=(groupGroups||groupValues)?applyInventoryTableHierarchy(tableHost,ordered.filter(item=>visibleIds.has(item.itemId)),groupingLevels(),expandedGroups,chosen,{rowSelector:'[data-order-seed-check]',rowId:control=>rows[Number(control.dataset.orderSeedCheck)]?.itemId,groupAttribute:'data-order-group-check',openAll:true}):new Map();
+    const levels=groupingLevels(company);
+    groupMembership=levels.length?applyInventoryTableHierarchy(tableHost,ordered.filter(item=>visibleIds.has(item.itemId)),levels,expandedGroups,chosen,{rowSelector:'[data-order-seed-check]',rowId:control=>rows[Number(control.dataset.orderSeedCheck)]?.itemId,groupAttribute:'data-order-group-check',openAll:true}):new Map();
   };
   const syncDirect=()=>{
     const all={count:0,quantity:0,money:0,priced:0,invalid:0};
