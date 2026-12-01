@@ -40,7 +40,7 @@ import { getWallets } from '../cash/data.js';
 import { financeLocalDateValue, financeOccurredAtForDate } from '../date.js';
 import { cancelFinanceOperation, correctFinanceOperation, hardDeleteFinanceOperation } from '../service.js';
 import { getLedgerEntries } from '../read.js';
-import { desktopDocuments } from './documents.js';
+import { desktopDocuments, operationTotal } from './documents.js';
 import { ddsRegistryParts } from './registry-parts.js';
 import { articleCellText } from './article-view.js';
 import { openFinanceArticlesQ } from './articles.js';
@@ -93,27 +93,6 @@ function personText(item) {
   return [item?.person?.name, item?.person?.surname].filter(Boolean).join(' ').trim();
 }
 
-function operationGroupsFromLedger(movements = []) {
-  const groups = new Map();
-  (Array.isArray(movements) ? movements : []).forEach((item) => {
-    const id = String(item?.operationId || '').trim();
-    if (!id || item?.operationKind === 'cancel') return;
-    if (!groups.has(id)) groups.set(id, []);
-    groups.get(id).push(item);
-  });
-  return [...groups.values()];
-}
-
-function operationTotal(entries = []) {
-  const rows = Array.isArray(entries) ? entries : [];
-  const declared = Math.max(0, Number(rows[0]?.operationTotal) || 0);
-  if (declared > 0) return declared;
-  if (rows[0]?.operationKind === 'transfer') {
-    return Math.max(0, ...rows.map((item) => Math.max(0, Number(item?.amount) || 0)));
-  }
-  return rows.reduce((sum, item) => sum + Math.max(0, Number(item?.amount) || 0), 0);
-}
-
 function operationDisplayAmount(entries = []) {
   const rows = Array.isArray(entries) ? entries : [];
   const total = operationTotal(rows);
@@ -140,21 +119,6 @@ function operationListSubtitle(entries = []) {
     first?.workplace || '',
     wallets.join(' + '),
   ].filter(Boolean).join(' · ');
-}
-
-function operationListEntry(entries = []) {
-  const first = entries[0] || {};
-  const id = String(first?.operationId || '');
-  return v2ListEntry({
-    title: operationName(first),
-    subtitle: operationListSubtitle(entries),
-    rightTop: operationDisplayAmount(entries),
-    rightBottom: operationMoment(first),
-    interactive: Boolean(id),
-    initial: '',
-    data: id ? `data-finance-operation="${id}"` : '',
-    aria: id ? `Открыть финансовую операцию ${operationName(first)}` : '',
-  });
 }
 
 function openCancellationInfo(root) {
@@ -574,7 +538,6 @@ function openDDSSettings(root, movements, registryRows=null) {
 
 function renderDDS(root) {
   const movements = [...getLedgerEntries()].reverse();
-  const groupedOperations = operationGroupsFromLedger(movements);
   const people = getAllPeople();
   const desktop = financeDesktop(root);
   const catalog=getFinanceArticles(),canonical=getFinanceArticleCatalog();
@@ -627,7 +590,7 @@ function renderDDS(root) {
     return {...row,registryRowId:row.id,id:row.documentId,article:articleCellText(row.article,row.articleValue),...part.meta,bonus:part.bonus??null,documentAmount:first?operationTotal(doc.entries.length?doc.entries:[doc.first]):null,uncertainty:[...(!row.articleId?['Статья не установлена']:[]),...(part.money===null?['Денежная часть не определена']:[]),...(part.bonus===null?['Бонусная часть не определена']:[])].join('; ')};
   }):legacyRegistryRows;
   const desktopRowById=new Map(desktopRows.map(row=>[row.id,row]));
-  const mobileRows=[...(Array.isArray(canonical)?desktopRows:rows)].sort((a,b)=>String(b.occurredAt).localeCompare(String(a.occurredAt))||a.id.localeCompare(b.id));
+  const mobileRows=[...desktopRows].sort((a,b)=>String(b.occurredAt).localeCompare(String(a.occurredAt))||a.id.localeCompare(b.id));
   const operations = desktop ? '<div data-dds-history>'+walletHistoryBody(true)+'</div>'
     : mobileRows.length ? v2ListEntries(mobileRows.map(row=>v2ListEntry({title:row.article||row.displayTitle,subtitle:[row.articleValue,row.displayTitle,row.person,row.wallet,row.position].filter(Boolean).join(' · '),rightTop:row.amount,rightBottom:[row.date,row.bonus&&row.bonus!=='—'?'Бонусы: '+row.bonus:''].filter(Boolean).join(' · '),interactive:true,initial:'',data:'data-finance-operation="'+(row.documentId||row.id)+'"',aria:'Открыть финансовый документ'}))) : emptyState('Все операции','Финансовых операций пока нет.');
   const settingsItems = availableDDSSettings();

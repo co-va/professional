@@ -5,7 +5,7 @@ import { getFinanceOperation, getFinanceArticleCatalog } from './data.js';
 import { registeredLedgerArticle, registeredRoute } from './dds/article-view.js';
 import { getLedgerEntries } from './read.js';
 import { depositArticleLabel, isDepositCashDocument } from './dds/classification.js';
-import { loyaltyDocumentFacts } from './dds/documents.js';
+import { loyaltyDocumentFacts, operationTotal } from './dds/documents.js';
 
 function formatMoney(value = 0, { signed = false } = {}) {
   return formatSignedMoney(value, signed);
@@ -16,15 +16,6 @@ function walletText(item) {
 }
 function personText(item) {
   return [item?.person?.name, item?.person?.surname].filter(Boolean).join(' ').trim();
-}
-function operationTotal(entries = []) {
-  const rows = Array.isArray(entries) ? entries : [];
-  const declared = Math.max(0, Number(rows[0]?.operationTotal) || 0);
-  if (declared > 0) return declared;
-  if (rows[0]?.operationKind === 'transfer') {
-    return Math.max(0, ...rows.map((item) => Math.max(0, Number(item?.amount) || 0)));
-  }
-  return rows.reduce((sum, item) => sum + Math.max(0, Number(item?.amount) || 0), 0);
 }
 function operationReceiptItems(entries = []) {
   const rows = Array.isArray(entries) ? entries : [];
