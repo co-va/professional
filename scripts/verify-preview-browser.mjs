@@ -203,6 +203,25 @@ try {
   await catalog.evaluate(node=>node.v2Close?.());
   await catalog.waitFor({state:'detached'});
   console.log('PASS: counterparty bands, newest orders, bounded independent scroll and sticky header, full grouped catalog Z');
+  // Counterparty creation uses the same Q sections and primary action as Profile.
+  await page.locator('[data-inventory-add-order]').click();
+  await page.locator('[data-inventory-add-counterparty-choice]').click();
+  const companyForm=page.locator('[data-counterparty-form]');
+  await companyForm.waitFor({state:'visible'});
+  const companyQ=companyForm.locator('xpath=ancestor::*[contains(concat(" ",normalize-space(@class)," ")," v2-layer--standard ")][1]');
+  const companySave=companyQ.locator('[data-v2-q-header] .desktop-q-toolbar [data-counterparty-apply]');
+  assert.ok(await companySave.isVisible(),'Counterparty apply belongs to the standard Q action row');
+  assert.equal(await companySave.getAttribute('form'),await companyForm.getAttribute('id'));
+  assert.equal(await companyForm.locator('[data-counterparty-apply]').count(),0);
+  assert.ok(await companyForm.getByText('Данные компании',{exact:true}).isVisible());
+  assert.ok(await companyForm.getByText('Контактные данные',{exact:true}).isVisible());
+  assert.equal(await companyForm.locator('textarea[name="note"]').count(),1);
+  assert.equal(await companyForm.locator('[name="manufacturer"]').count(),0);
+  assert.equal(await companyForm.locator('[name="contactName"]').count(),1);
+  await companyQ.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await companyForm.waitFor({state:'detached'});
+  console.log('PASS: Counterparty Q reuses Profile form sections and primary toolbar');
+
   // Desktop order uses the existing Movement controls and a supplier-scoped list.
   await page.locator('[data-inventory-add-order]').click();
   await page.locator('[data-inventory-add-order-choice]').click();
