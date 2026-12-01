@@ -1479,6 +1479,15 @@
  .v2-app--workspace [data-inventory-company-list] .stock-table-storage-names{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;text-overflow:ellipsis;white-space:normal;overflow-wrap:anywhere;line-height:16px;max-height:32px;min-width:0}
  .v2-app--workspace .inventory-order-seed-q .inventory-order-seed-save:not(:disabled){background:var(--v2-base);border-color:var(--v2-base);color:var(--white)}
  .v2-app--workspace .inventory-order-seed-q .inventory-order-seed-form{row-gap:0}
+ .v2-app--workspace .inventory-order-seed-q .inventory-order-catalog-controls{display:grid;gap:8px;min-width:0}
+ .v2-app--workspace .inventory-order-seed-q .inventory-order-counterparty-control{display:flex;align-items:flex-end;gap:8px;min-width:0}
+ .v2-app--workspace .inventory-order-seed-q .inventory-order-counterparty-control>[data-order-supplier-select-host]{flex:1;min-width:0}
+ .v2-app--workspace .inventory-order-seed-q .inventory-order-counterparty-control>[data-order-new-counterparty]{flex:0 0 36px;width:36px;height:36px;min-width:36px;padding:0}
+ .v2-app--workspace .inventory-order-seed-q .inventory-order-catalog-selectors{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;align-items:end;min-width:0}
+ .v2-app--workspace .inventory-order-seed-q .inventory-order-catalog-selectors>.ui-select{min-width:0}
+ .v2-app--workspace .inventory-order-seed-q .inventory-order-catalog-selectors .ui-select__control{width:100%;min-width:0}
+ .v2-app--workspace .inventory-order-seed-q tr[hidden]{display:none}
+
  .v2-app--workspace .inventory-order-seed-q .inventory-order-seed-summary{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;margin:12px 0 6px;padding:0 4px}
  .v2-app--workspace .inventory-order-seed-q :is(.inventory-order-seed-counts,.inventory-order-seed-money){display:flex;align-items:center;gap:12px;min-width:0;font-weight:650;font-size:13px;line-height:20px;font-variant-numeric:tabular-nums;white-space:nowrap}
  .v2-app--workspace .inventory-order-seed-q .inventory-order-seed-money{flex-direction:column;align-items:flex-end;gap:0;text-align:right}
