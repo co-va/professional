@@ -232,11 +232,44 @@ function movementLocationLabel(id) {
 }
 // Operation is the physical stock effect; status explains its origin.
 // The persisted Core movement kind and document cardinality are unchanged.
+// Stocktake is one document regardless of the signs of its ledger entries.
+function movementAuditGroups(lines) {
+  const groups=[
+    {name:'Без расхождений',rows:[],children:[]},
+    {name:'Излишки',rows:[],children:[]},
+    {name:'Недостача',rows:[],children:[]},
+    {name:'Изменение количества упаковок',rows:[],children:[]},
+    {name:'Нет данных сверки',rows:[],children:[]},
+  ];
+  for(const line of lines){
+    const quantity=Number(line.quantity);
+    const delta=line.direction==='OUT'?-quantity:quantity;
+    const before=line.expectedContainerCount,after=line.actualContainerCount;
+    const physicalChanged=after!=null&&(before==null||Number(before)!==Number(after))||Number(line.containerDelta||0)!==0;
+    const measured=line.expectedQuantity!=null&&line.actualQuantity!=null;
+    let index=4;
+    if(Number.isFinite(delta)&&delta>0.000001)index=1;
+    else if(Number.isFinite(delta)&&delta< -0.000001)index=2;
+    else if(physicalChanged)index=3;
+    else if(measured&&Number.isFinite(delta))index=0;
+    groups[index].rows.push(line);
+  }
+  return groups.filter(group=>group.rows.length);
+}
+function movementAuditValue(line,key) {
+  if(line[key]==null)return '';
+  return numberText(line[key])+' '+(line.unit||getInventoryItem(line.itemId)?.unit||'');
+}
+function movementAuditDifference(line) {
+  const quantity=Number(line.quantity);
+  return (quantity===0?'':movementSign(line))+numberText(quantity)+' '+(line.unit||getInventoryItem(line.itemId)?.unit||'');
+}
 function movementDesktopOperation(movement={}) {
+  if(movement.kind==='ADJUSTMENT')return 'Корректировка';
   if(['RECEIPT','RETURN'].includes(movement.kind))return 'Приход';
   if(['CONSUMPTION','SALE','WRITE_OFF','SUPPLIER_RETURN'].includes(movement.kind))return 'Списание';
   if(movement.kind==='TRANSFER')return 'Перемещение';
-  if(['ADJUSTMENT','CORRECTION'].includes(movement.kind)){
+  if(movement.kind==='CORRECTION'){
     const directions=new Set((movement.lines||[]).filter(line=>Number(line.quantity)>0).map(line=>line.direction));
     if(directions.size===1&&directions.has('IN'))return 'Приход';
     if(directions.size===1&&directions.has('OUT'))return 'Списание';
@@ -2711,7 +2744,7 @@ function desktopMovementDocuments(movements,records,people,procedures,orders,ite
     const raw=paired?transfers.flatMap(entry=>entry.rows):m.members.flatMap(member=>member.lines||[]);
     const recipe=movementDocumentGroups(m.members,record,movements,people,procedures,orders);
     const classified=!recipe&&(['RECEIPT','TRANSFER'].includes(m.kind))&&raw.length>1;
-    const groups=recipe||(classified?movementStockGroups(raw,items,criteria):null);
+    const groups=recipe||(m.kind==='ADJUSTMENT'?movementAuditGroups(raw):(classified?movementStockGroups(raw,items,criteria):null));
     const display=movementDisplayContext(m,people,procedures,record,orders);
     const lines=groups?groups.flatMap(movementGroupRows):raw;
     const notes=[...new Set(m.members.map(movementDesktopNote).filter(Boolean))].join(' · ');
@@ -2757,7 +2790,7 @@ function openMovementDetails(root, movementId) {
   const movement = getInventoryMovement(movementId);
   if (!movement) return;
   if(inventoryDesktop(root)){
-    const physicalAudit=movement.kind==='ADJUSTMENT'&&movement.lines?.some(line=>line.actualContainerCount!=null);
+    const physicalAudit=movement.kind==='ADJUSTMENT'&&movement.lines?.some(line=>line.actualContainerCount!=null||line.expectedQuantity!=null&&line.actualQuantity!=null);
     const canCorrect=!isRecordConsumptionDocument(movement)&&!physicalAudit&&!['TRANSFER','SUPPLIER_RETURN'].includes(movement.kind)&&movement.sourceType!=='inventory-purchase-order'&&!(movement.lines||[]).some(line=>(line.storageLocationId||'primary')!=='primary');
     const all=getInventoryMovements();
     const records=new Map(getRecordRows().map(record=>[String(record.id),record]));
@@ -2768,8 +2801,9 @@ function openMovementDetails(root, movementId) {
     const lines=document.lines;
     const columns=[
       {key:'name',label:'Наименование',render:line=>escapeHtml(line.name||getInventoryItem(line.itemId)?.name||'Позиция')},
+      ...(movement.kind==='ADJUSTMENT'?[{key:'expected',label:'Учёт',render:line=>escapeHtml(movementAuditValue(line,'expectedQuantity'))},{key:'actual',label:'Факт',render:line=>escapeHtml(movementAuditValue(line,'actualQuantity'))}]:[]),
       ...(movement.kind==='TRANSFER'&&!document.pairedTransfer?[{key:'storage',label:'Склад',render:line=>escapeHtml(movementLocationLabel(line.storageLocationId||'primary'))}]:[]),
-      {key:'quantity',label:'Кол-во',narrow:true,render:line=>escapeHtml((document.pairedTransfer?'':movementSign(line))+numberText(line.quantity)+' '+(line.unit||getInventoryItem(line.itemId)?.unit||''))}
+      {key:'quantity',label:movement.kind==='ADJUSTMENT'?'Разница':'Кол-во',narrow:true,render:line=>escapeHtml(movement.kind==='ADJUSTMENT'?movementAuditDifference(line):(document.pairedTransfer?'':movementSign(line))+numberText(line.quantity)+' '+(line.unit||getInventoryItem(line.itemId)?.unit||''))}
     ];
     const recipe=document.groups;
     const movementTable=recipe
