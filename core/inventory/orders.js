@@ -45,7 +45,6 @@ const DESKTOP_ORDER_MODES = [
   {value:'target',label:'Минимальный остаток'},
   {value:'minimum',label:'Критический остаток'},
 ];
-const normalizeOrderName=value=>String(value||'').trim().replace(/\s+/g,' ').toLocaleLowerCase('ru-RU');
 
 const orderThresholdMatches=(item,mode)=>{
   if(mode==='all')return true;
@@ -60,7 +59,7 @@ const orderThresholdMatches=(item,mode)=>{
 };
 const orderReceiptUnit=item=>{
   const unit=String(item.receiptUnit||item.unit||'').trim().toLocaleLowerCase('ru-RU').replace(/\.$/,'');
-  return ['уп','упаковка','упаковки','pack','package'].includes(unit)?'уп.':'шт.';
+  return ['уп','упак','упаковка','упаковки','упаковок','pack','package'].includes(unit)?'уп.':'шт.';
 };
 // Match Stocktake's numbered title and actual balance, not the recommendation.
 const orderItemLabel = item => {
@@ -71,9 +70,13 @@ const orderItemLabel = item => {
 const stockQuantity = value => (Number(value) || 0).toLocaleString('ru-RU', {
   maximumFractionDigits: 3,
 }).replaceAll('\u00a0', ' ');
-const orderItemBalance = item => item.orderCatalogRow&&!item.orderStock?'Остаток не связан':isTube(item.orderStock||item)
-  ? `${(item.orderStock||item).containerCount == null ? '— тюб.' : `${stockQuantity((item.orderStock||item).containerCount)} тюб.`} · ${stockQuantity((item.orderStock||item).balance)} ${(item.orderStock||item).unit}`
-  : `${stockQuantity((item.orderStock||item).balance)} ${(item.orderStock||item).unit}`;
+const orderItemBalance = item => {
+  if(item.orderCatalogRow&&!item.orderStock)return 'Остаток не связан';
+  const stock=item.orderStock||item;
+  return isTube(stock)
+    ? `${stock.containerCount == null ? '— тюб.' : `${stockQuantity(stock.containerCount)} тюб.`} · ${stockQuantity(stock.balance)} ${stock.unit}`
+    : `${stockQuantity(stock.balance)} ${stock.unit}`;
+};
 const dateLabel = value => value ? new Date(value).toLocaleDateString('ru-RU') : '';
 const statusLabel = status => ({ formed: 'Сформирован', paid: 'Оплачен', received: 'Получен' }[status] || status);
 export const orderNumber = id => String(id || '').replaceAll('-', '').slice(0, 12).toUpperCase();
@@ -457,6 +460,7 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
     submit.disabled=saving||unconfirmed||sourceLoading||!supplier||(fullCatalog&&!sourceCompany)||!checked.count||checked.count>500||checked.invalid>0;
     for(const control of layer.querySelectorAll('[data-inventory-order-review] input,[data-inventory-order-review] .ui-select__control'))control.disabled=saving||unconfirmed;
     if(fullCatalog&&(!supplier||sourceLoading||!sourceCompany))for(const control of manufacturerHost?.querySelectorAll('input,button,select')||[])control.disabled=true;
+    if(fullCatalog){const add=layer.querySelector('[data-order-new-counterparty]');if(add)add.disabled=saving||unconfirmed;}
     const selectAll=layer.querySelector('[data-order-seed-all]');
     if(selectAll){const scope=fullCatalog?[...visibleIds]:[...selected.keys()];const count=scope.filter(id=>chosen.has(id)).length;selectAll.checked=scope.length>0&&count===scope.length;selectAll.indeterminate=count>0&&count<scope.length;selectAll.disabled=saving||unconfirmed||!scope.length;}
     for(const check of layer.querySelectorAll('[data-order-seed-check]'))check.checked=chosen.has(rows[Number(check.dataset.orderSeedCheck)]?.itemId);
@@ -563,7 +567,10 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
   // Quantity, invoice price and the live total are edited without re-creating the rows.
   layer.querySelector('[data-inventory-order-review]')?.addEventListener('input', event => {
     const match = /^orderPackages-(\d+)$/.exec(String(event.target?.name || ''));
-    if (match && rows[Number(match[1])]) manuallyChanged.add(rows[Number(match[1])].itemId);
+    if (match && rows[Number(match[1])]) {
+      const item=rows[Number(match[1])];manuallyChanged.add(item.itemId);
+      if(fullCatalog&&Number(event.target.value)>0)chosen.add(item.itemId);
+    }
     if (/^order(?:Packages|Price)-\d+$/.test(String(event.target?.name || ''))) sync();
   });
   layer.querySelector('[data-inventory-order-refresh-prices]')?.addEventListener('click', () => {
@@ -679,7 +686,7 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
         const items=result.entries.map(({row,stock,price,status},index)=>({
           itemId:'catalog:'+String(row.id),orderCatalogRow:row,orderCatalogPrice:price,orderStock:stock,orderLinkStatus:status,
           name:stock?.name||row.shortName||row.name||'Без названия',catalogName:row.name,
-          manufacturer:row.manufacturer||'',sku:row.supplierSku,barcode:row.barcode,category:row.category||row.productCategory,productType:row.productType,
+          manufacturer:row.brand||row.manufacturer||'',sku:row.supplierSku,barcode:row.barcode,category:row.category||row.productCategory,productType:row.productType,
           receiptUnit:row.unit||stock?.receiptUnit,unit:row.unit||stock?.unit,position:index+1
         }));
         replaceSource(items,sourceDrafts.get(next));
