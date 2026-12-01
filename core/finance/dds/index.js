@@ -225,10 +225,12 @@ function reopenCorrectedOperation(root, operationLayer, correctionLayer, operati
   operationLayer?.v2Close?.();
   renderDDS(root);
   const movements = [...getLedgerEntries()].reverse();
-  openFinanceOperation(root, movements, operationId);
+  const document=desktopDocuments(readFinanceState().operations,movements).find(doc=>String(doc.id)===String(operationId));
+  openFinanceOperation(root, movements, operationId, document);
 }
 
-function openPaymentCorrectionX(root, operationLayer, operation) {
+function openPaymentCorrection(root, operationLayer, operation) {
+  const desktop=financeDesktop(root);
   const data = operation.data || {};
   const initialAllocations = Array.isArray(data.allocations) ? data.allocations : [];
   const serviceAmount = Math.max(0, Number(data.serviceAmount) || 0);
@@ -250,13 +252,20 @@ function openPaymentCorrectionX(root, operationLayer, operation) {
   const summary = readOnlyReceipt({groups:[[
     {label:'В счёт услуг',value:formatMoney(serviceAmount),strong:true},
   ]]});
-  const content = `<div class="compact-form record-payment-entry-x" data-dds-payment-correction>
+  const content = `<div class="compact-form${desktop?' record-payment-entry-x':''}" data-dds-payment-correction>
     ${summary}
     ${paymentMethods({wallets,total:serviceAmount,initialAllocations,showAction:false,showTotal:false})}
     <div data-dds-payment-summary></div>
     ${actionBlock(button('Сохранить',{data:'data-dds-payment-save',disabled:true}))}
   </div>`;
-  const layer = mountModal(root,modal(content,{title:'Исправить оплату',variant:'x',surface:'app',className:'modal--form-sheet'}));
+  // Same correction controller; only the existing X / Z presentation differs.
+  let layer;
+  if(desktop) layer=mountModal(root,modal(content,{title:'Исправить оплату',variant:'x',surface:'app',className:'modal--form-sheet'}));
+  else {
+    operationLayer.v2Close?.();
+    layer=mountV2ZLayer(root,v2ZLayer('',{className:'finance-dds-correction-z'}),{stack:true});
+    if(layer)layer.innerHTML=workspaceHeaderContext({title:'Корректировка · Оплата услуги'})+content;
+  }
   if(!layer)return null;
   const host=layer.querySelector('[data-dds-payment-correction]');
   const method=host.querySelector('[data-payment-methods]');
@@ -294,81 +303,8 @@ function openPaymentCorrectionX(root, operationLayer, operation) {
     }catch(error){openNotice({message:String(error?.message||'Не удалось исправить оплату')});}
     finally{pending=false;if(submit.isConnected)submit.disabled=!canSave();}
   });
+  if(desktop)operationLayer.v2Close?.();
   return layer;
-}
-
-function renderPaymentCorrection(root, operation, { onSaved = null } = {}) {
-  const data = operation?.data && typeof operation.data === 'object' ? operation.data : {};
-  const allocations = Array.isArray(data.allocations) ? data.allocations.slice(0, 2) : [];
-  const wallets = correctionWalletOptions();
-  const serviceAmount = Math.max(0, Number(data.serviceAmount) || 0);
-  const rows = [0, 1].map((index) => {
-    const allocation = allocations[index] || {};
-    return `${select({
-      label: `Кошелёк ${index + 1}`,
-      name: `allocationWallet${index + 1}`,
-      value: allocation.walletId || '',
-      options: [{ value: '', label: '—' }, ...wallets],
-    })}${field({
-      label: `Сумма ${index + 1}`,
-      name: `allocationAmount${index + 1}`,
-      type: 'number',
-      inputmode: 'decimal',
-      value: allocation.amount || '',
-      placeholder: '0',
-      data: 'min="0" step="0.01"',
-    })}`;
-  }).join('');
-
-  root.innerHTML = `${workspaceHeaderContext({
-    title: 'Корректировка · Оплата услуги',
-  })}
-    <form class="compact-form" data-finance-payment-correction-form novalidate>
-      <div class="payment-total"><span>Сумма услуг</span><strong>${formatMoney(serviceAmount)}</strong></div>
-      ${rows}
-    </form>
-    ${actionBlock(button('Сохранить', {
-      data: 'data-finance-payment-correction-save',
-      aria: 'Сохранить корректировку оплаты',
-    }))}`;
-  root.querySelector('[data-finance-payment-correction-form]')?.addEventListener('submit', async (event) => {
-    event.preventDefault();
-    const formElement = event.currentTarget;
-    const validation = formValidationMessage(formElement);
-    if (validation) {
-      openNotice({ message: validation });
-      return;
-    }
-    const form = new FormData(formElement);
-    const walletRows = [1, 2].map((index) => {
-      const walletId = String(form.get(`allocationWallet${index}`) || '');
-      const amount = Math.max(0, Number(form.get(`allocationAmount${index}`) || 0));
-      const wallet = getWallets().find((item) => String(item.id) === walletId);
-      return { walletId, walletName: wallet?.name || '', amount };
-    }).filter((item) => item.walletId && item.amount > 0);
-    const allocated = walletRows.reduce((sum, item) => sum + item.amount, 0);
-    if (!walletRows.length || allocated + 0.009 < serviceAmount) {
-      openNotice({ message: 'Сумма по кошелькам не может быть меньше суммы услуг.' });
-      return;
-    }
-    const occurredAt = operation?.occurredAt || '';
-    try {
-      await correctFinanceOperation(operation.operationId, {
-        allocations: walletRows,
-        serviceAmount,
-        tips: Math.max(0, allocated - serviceAmount),
-        occurredAt,
-      });
-      onSaved?.();
-    } catch (error) {
-      openNotice({ message: String(error?.message || 'Не удалось скорректировать оплату') });
-    }
-  });
-  root.querySelector('[data-finance-payment-correction-save]')?.addEventListener('click', () => {
-    root.querySelector('[data-finance-payment-correction-form]')?.requestSubmit();
-  });
-  financeZSave(root, '[data-finance-payment-correction-save]', 'Корректировка · Оплата услуги');
-  return true;
 }
 
 function renderRefundCorrection(root, operation, { onSaved = null } = {}) {
@@ -452,11 +388,7 @@ function openOperationCorrection(root, operationLayer, entries) {
     openNotice({ message: 'Операция не найдена.' });
     return;
   }
-  if (financeDesktop(root) && operation.kind === 'payment') {
-    const layer = openPaymentCorrectionX(root, operationLayer, operation);
-    if (layer) operationLayer.v2Close?.();
-    return layer;
-  }
+  if (operation.kind === 'payment') return openPaymentCorrection(root, operationLayer, operation);
   operationLayer.v2Close?.();
   if (financeDesktop(root) && (operation.kind === 'manual-income' || operation.kind === 'manual-expense')) {
     return openIncomeExpenseQ(root, operation.kind === 'manual-income' ? 'IN' : 'OUT', {
@@ -473,8 +405,6 @@ function openOperationCorrection(root, operationLayer, entries) {
     rendered = renderIncomeExpenseOperation(layer, 'OUT', { operation, onSaved });
   } else if (SPECIAL_FINANCE_ACTIONS.some((item) => item.id === operation.kind)) {
     rendered = renderSpecialFinanceOperation(layer, operation.kind, { operation, onSaved });
-  } else if (operation.kind === 'payment') {
-    rendered = renderPaymentCorrection(layer, operation, { onSaved });
   } else if (operation.kind === 'refund') {
     rendered = renderRefundCorrection(layer, operation, { onSaved });
   }
