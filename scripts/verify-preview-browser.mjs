@@ -20,8 +20,8 @@ try {
   const smokeWallets=Array.from({length:6},(_,i)=>({id:'smoke-wallet-'+i,name:'Тестовый кошелёк '+(i+1),photo:''}));
   // Dedicated inventory fixture. No real account data or Core writes.
   const smokeStock={items:[
-    {itemId:'smoke-stock-a',name:'Тестовый краситель',manufacturer:'Тест',unit:'г',balance:120,position:1,canConsume:true,receiptUnit:'шт.',consumeUnit:'г',packageQuantity:60,conversionRules:[{unit:'шт.',stockPerUnit:60}],locationBalances:[{locationId:'smoke-storage',balance:120}]},
-    {itemId:'smoke-stock-b',name:'Тестовый оксидант',manufacturer:'Тест',unit:'мл',balance:200,position:2,canConsume:false,consumeUnit:'мл',locationBalances:[{locationId:'smoke-storage',balance:200}]}
+    {itemId:'smoke-stock-a',name:'Тестовый краситель',manufacturer:'Тест',unit:'г',balance:120,position:1,supplier:'Тестовый контрагент',minStock:1,targetStock:3,canConsume:true,receiptUnit:'шт.',consumeUnit:'г',packageQuantity:60,conversionRules:[{unit:'шт.',stockPerUnit:60}],locationBalances:[{locationId:'smoke-storage',balance:120}]},
+    {itemId:'smoke-stock-b',name:'Тестовый оксидант',manufacturer:'Тест',unit:'мл',balance:200,position:2,supplier:'Второй контрагент',minStock:2,targetStock:4,canConsume:false,consumeUnit:'мл',locationBalances:[{locationId:'smoke-storage',balance:200}]}
   ],movements:[{movementId:'smoke-record-movement',kind:'CONSUMPTION',sourceType:'record-consumption',sourceId:'smoke-recipe-record',recordId:'smoke-recipe-record',personKey:'smoke-movement-person',personUei:'T003',procedureKey:'smoke-movement-procedure',occurredAt:'2026-01-02T10:00:00Z',lines:[{itemId:'smoke-stock-a',name:'Тестовый краситель',unit:'г',direction:'OUT',quantity:30}],note:'Расход по записи'},{movementId:'smoke-haircut-movement',kind:'CONSUMPTION',sourceType:'record-consumption',sourceId:'smoke-recipe-record',recordId:'smoke-recipe-record',personKey:'smoke-movement-person',personUei:'T003',procedureKey:'smoke-haircut',occurredAt:'2026-01-02T10:00:00Z',lines:[{itemId:'smoke-stock-b',name:'Тестовый оксидант',unit:'мл',direction:'OUT',quantity:5}],note:'Расход по записи'},{movementId:'smoke-order-receipt',kind:'RECEIPT',sourceType:'inventory-purchase-order',sourceId:'12345678-9abc-4def-8123-123456789abc',occurredAt:'2026-01-01T10:00:00Z',lines:[{itemId:'smoke-stock-a',direction:'IN',quantity:60}],note:'Приход по заказу'}],lots:[],orders:[{orderId:'12345678-9abc-4def-8123-123456789abc',supplier:'Тестовый контрагент',status:'received',createdAt:'2026-01-01T10:00:00Z',receiptMovementId:'smoke-order-receipt',lines:[]}],storageLocations:[{locationId:'primary',name:'Не распределено',isPrimary:true},{locationId:'smoke-storage',name:'Тестовый склад',isPrimary:false}],classificationGroups:[]};
   const legacyTransferNote='Восстановление исходного склада «Тестовый склад» из карточек товаров';
   const transferFixture=(movementId,itemId,quantity,unit,note,seconds)=>({
@@ -200,35 +200,47 @@ try {
   await catalog.evaluate(node=>node.v2Close?.());
   await catalog.waitFor({state:'detached'});
   console.log('PASS: counterparty bands, newest orders, bounded independent scroll and sticky header, full grouped catalog Z');
-  // New Desktop purchase order: one Q, real company selector, live catalog.
+  // Desktop order uses the existing Movement controls and a supplier-scoped list.
   await page.locator('[data-inventory-add-order]').click();
   await page.locator('[data-inventory-add-order-choice]').click();
   const orderQ=page.locator('.inventory-order-seed-q');
   await orderQ.waitFor({state:'visible',timeout:15000});
-  assert.equal(await page.locator('[data-inventory-order-criteria]').count(),0,'Desktop does not open the criteria Q');
+  assert.equal(await page.locator('[data-inventory-order-criteria]').count(),0);
   assert.equal(await orderQ.locator('[data-inventory-order-seed-table] table').count(),1);
-  assert.equal(await orderQ.locator('[data-order-new-counterparty]').textContent(),'+');
-  assert.ok(await orderQ.locator('[data-v2-q-header] [data-inventory-order-create]').isVisible(),'Form order in Q header');
+  assert.equal(await orderQ.locator('.inventory-movement-counterparty-heading .ui-compact-button[data-order-new-counterparty]').count(),1);
+  assert.equal(await orderQ.locator('[name="orderCatalogSort"]').count(),0);
+  assert.equal(await orderQ.locator('[data-order-catalog-filter].ui-compact-button').count(),1);
+  assert.equal(await orderQ.locator('[data-order-catalog-sort].ui-compact-button').count(),1);
+  assert.equal(await orderQ.locator('[name="orderCatalogNote"]').count(),1);
+  assert.ok(await orderQ.locator('[data-v2-q-header] [data-inventory-order-create]').isVisible());
   const pickOrderOption=async(name,value)=>{
     await orderQ.locator('[name="'+name+'"]').locator('..').locator('[data-ui-select-trigger]').click();
     await page.locator('[data-ui-selector] [data-ui-select-option]').filter({hasText:value}).first().click();
   };
-  await pickOrderOption('orderCatalogMode','Весь каталог');
-  assert.equal(await orderQ.locator('tbody tr:visible').count(),2);
-  assert.ok(await orderQ.locator('[data-inventory-order-create]').isDisabled(),'Order cannot be formed without counterparty');
+  assert.equal(await orderQ.locator('tbody tr:visible').count(),0);
+  assert.ok(await orderQ.locator('[data-inventory-order-create]').isDisabled());
   await pickOrderOption('orderSeedSupplier','Тестовый контрагент');
+  assert.equal(await orderQ.locator('tbody tr:visible').count(),1);
   const firstOrderRow=orderQ.locator('tbody tr').filter({hasText:'Тестовый краситель'});
+  assert.equal(await firstOrderRow.locator('input[name^="orderPackages-"]').inputValue(),'');
+  assert.equal(await firstOrderRow.locator('[data-inventory-order-balance]').count(),1);
   await firstOrderRow.locator('[data-order-seed-check]').check();
   await firstOrderRow.locator('input[name^="orderPackages-"]').fill('3');
-  await pickOrderOption('orderCatalogSort','По названию');
+  await pickOrderOption('orderCatalogMode','Минимальный остаток');
+  assert.ok(await firstOrderRow.isVisible());
   assert.equal(await firstOrderRow.locator('input[name^="orderPackages-"]').inputValue(),'3');
-  await pickOrderOption('orderCatalogMode','Минимум');
-  assert.ok(await firstOrderRow.isVisible(),'Manual selection is retained when calculation changes');
+  await pickOrderOption('orderCatalogMode','Критический остаток');
+  assert.equal(await orderQ.locator('tbody tr:visible').count(),0,'Above critical threshold');
+  await pickOrderOption('orderCatalogMode','Каталог');
   assert.equal(await firstOrderRow.locator('input[name^="orderPackages-"]').inputValue(),'3');
-  assert.equal(await page.locator('.inventory-order-seed-q').count(),1,'One order Q after changes');
+  await pickOrderOption('orderSeedSupplier','Второй контрагент');
+  assert.equal(await orderQ.locator('tbody tr:visible').count(),1);
+  assert.ok(await firstOrderRow.isHidden());
+  assert.equal(await firstOrderRow.locator('input[name^="orderPackages-"]').inputValue(),'');
+  assert.equal(await page.locator('.inventory-order-seed-q').count(),1);
   await orderQ.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await orderQ.waitFor({state:'detached'});
-  console.log('PASS: single Desktop order Q; real company; live calculation and retained quantities');
+  console.log('PASS: single order Q; standard controls, supplier scope, blank purchase quantities and threshold view');
   await shell.locator('[data-v2-secondary-item="movements"]').click({timeout:15000});
   const movementRegister=page.locator('[data-inventory-movement-register]');
   await movementRegister.locator('tbody tr').first().waitFor({timeout:20000});
