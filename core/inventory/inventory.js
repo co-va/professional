@@ -4243,6 +4243,12 @@ export async function renderInventory(root, section = 'stock') {
       // Reuse a confirmed stock read when navigating rapidly among its tabs.
       // Explicit stocktake and correction still force a fresh read.
       loadInventory({ preferRecent: true }),
+      // A direct Mobile entry into Movements must not depend on first opening
+      // Journal (Desktop's calendar already requests the same cached state).
+      ...(section==='movements'&&(canUseCapability('journal.day.access')||canUseCapability('journal.month.access')||canUseCapability('people.access'))?[
+        import('../runtime/business-state.js').then(({loadBusinessState})=>loadBusinessState())
+          .catch(error=>console.warn('Movement identity context unavailable',error)),
+      ]:[]),
       ...(section === 'stock' || (section === 'movements' && inventoryDesktop(root)) ? [
         // Older Core builds may not yet have deployed the criteria migration.
         // Never make the entire stock catalog disappear in that case.
