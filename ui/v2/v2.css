@@ -1407,7 +1407,7 @@
  .v2-app--workspace .stock-supplier-catalog-z [data-stock-supplier-create-selected]:not(:disabled){background:var(--desktop-table-header-bg);border-color:var(--desktop-table-header-bg);color:var(--desktop-table-header-ink)}
  .v2-app--workspace .stock-supplier-catalog-z [data-company-catalog-selection-actions][hidden]{display:none!important}
  .v2-app--workspace .stock-supplier-catalog-z [data-company-profile]{background:transparent;color:var(--v2-base);border-color:var(--white)}
- .v2-app--workspace .stock-supplier-catalog-z [data-company-hidden]{width:auto;min-width:0;padding:0 12px}
+
 
  .v2-app--workspace :is(.stock-supplier-catalog-q,.stock-supplier-catalog-z) [data-stock-supplier-create-selected]{width:var(--v2-desktop-q-button-width);min-width:var(--v2-desktop-q-button-width);max-width:var(--v2-desktop-q-button-width)}
  .v2-app--workspace :is(.stock-supplier-catalog-q,.stock-supplier-catalog-z) :is([data-v2-q-header-content],[data-v2-z-header-content]) .people-desktop-actions--right{flex-wrap:nowrap;flex:0 0 auto;margin-left:auto}
