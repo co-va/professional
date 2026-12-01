@@ -749,7 +749,7 @@ function openStockSupplierBrand(company,brand,categories,onLinked,{zLayer=null,z
       if(zLayer){
         right.innerHTML=compactButton({kind:'bulk',data:'data-company-catalog-selection-actions title="Операции с выбранными позициями" hidden',aria:'Операции с выбранными позициями'})+
           compactButton({kind:'hidden',data:'data-company-hidden title="Скрытые позиции"',aria:'Скрытые позиции'})+
-          button('<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7" cy="8" r="2.2"></circle><path d="M3.8 14.5c.7-2.1 1.8-3.1 3.2-3.1s2.5 1 3.2 3.1M13 7h7M13 12h7M13 17h7"></path></svg>',{variant:'secondary',className:'people-desktop-icon',data:'data-company-profile title="Профиль контрагента"',aria:'Профиль контрагента'});
+          compactButton({kind:'profile',data:'data-company-profile title="Профиль контрагента"',aria:'Профиль контрагента'});
         right.querySelector('[data-company-profile]')?.addEventListener('click',()=>openProfile?.());
         right.querySelector('[data-company-hidden]')?.addEventListener('click',()=>openHidden?.());
         right.querySelector('[data-company-catalog-selection-actions]')?.addEventListener('click',event=>{
