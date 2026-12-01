@@ -2662,7 +2662,7 @@ function applyMovementRecipeHierarchy(host, groups) {
   const append=(group,ancestors=[])=>{
     const tr=doc.createElement('tr');tr.dataset.tableGroupLevel=ancestors.length?'value':'group';
     const heading=doc.createElement('td');heading.colSpan=width-1;
-    const details=doc.createElement('details');details.className='dds-table-disclosure';details.open=true;
+    const details=doc.createElement('details');details.className='dds-table-disclosure';details.open=ancestors.length===0;
     const summary=doc.createElement('summary');summary.className='inventory-editor-summary';
     summary.textContent=group.name||'Без группы';summary.style.paddingLeft=(12+ancestors.length*20)+'px';
     details.append(summary);heading.append(details);
