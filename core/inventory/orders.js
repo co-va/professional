@@ -134,12 +134,12 @@ function sortedItems(items, mode = 'position') {
   });
 }
 
-function orderListMarkup(root, desktop = false) {
+function orderListMarkup(root, desktop = false, companyOrders = null) {
   const status = String(root.dataset.inventoryOrdersStatus || '');
   const supplier = String(root.dataset.inventoryOrdersSupplier || '');
   const sorting = String(root.dataset.inventoryOrdersSort || 'recent');
   const query=desktop?String(root.dataset.inventoryOrdersSearch||'').trim().toLocaleLowerCase('ru'):'';
-  const orders = getInventoryOrders().filter(order =>
+  const orders = (companyOrders||getInventoryOrders()).filter(order =>
     (!status || order.status === status) && (!supplier || order.supplier === supplier)
     &&(!query||[orderNumber(order.orderId),order.supplier,order.note,statusLabel(order.status)].join(' ').toLocaleLowerCase('ru').includes(query)));
   if (!orders.length) return emptyState(
@@ -152,7 +152,7 @@ function orderListMarkup(root, desktop = false) {
   if(desktop)return inventoryTable(orders,[
     {key:'date',label:'Дата',render:order=>escapeHtml(dateLabel(order.createdAt))},
     {key:'order',label:'Заказ',render:order=>inventoryRowButton('№ '+orderNumber(order.orderId),'data-inventory-order',order.orderId)},
-    {key:'supplier',label:'Поставщик'},
+    ...(companyOrders?[]:[{key:'supplier',label:'Поставщик'}]),
     {key:'status',label:'Статус',render:order=>escapeHtml(statusLabel(order.status))},
     {key:'count',label:'Позиций',narrow:true,render:order=>String((order.lines||[]).length)},
     {key:'total',label:'Сумма',narrow:true,render:order=>escapeHtml(order.total==null?'':rubles(order.total))},
@@ -171,7 +171,12 @@ function orderListMarkup(root, desktop = false) {
   })));
 }
 
+export function renderCounterpartyOrders(root,host,orders) {
+  host.innerHTML=orderListMarkup(root,true,orders);
+  bindInventoryTableRows(host,'[data-inventory-order]',node=>openInventoryOrderZ(root,node.dataset.inventoryOrder));
+}
 function refreshOrderList(root) {
+  if(root.counterpartyOrdersRefresh){root.counterpartyOrdersRefresh();return;}
   const host = root.querySelector('[data-inventory-orders-list]');
   if (!host) return;
   host.innerHTML = orderListMarkup(root, inventoryDesktop(root));
@@ -1213,17 +1218,18 @@ export async function renderInventoryOrders(root) {
   const desktop=inventoryDesktop(root);
   const combined=desktop&&canUseCapability('inventory.counterparties.access')&&canUseCapability('inventory.order.access');
   let createCounterparty=null;
+  delete root.counterpartyOrdersRefresh;
+  const title=combined?'Контрагенты':'Заказы';
   root.innerHTML = `${workspaceHeaderContext({
-    title: 'Заказы',
+    title,
     ...(desktop ? {} : {
       v: { data: 'data-inventory-orders-menu', aria: 'Сортировка и фильтр заказов' },
       c: { label: '+', data: 'data-inventory-add-order', aria: 'Сформировать заказ' },
     }),
   })}${combined
-    ? v2Section('Контрагенты','<div data-counterparties-list></div>')+
-      v2Section('Заказы','<div data-inventory-orders-list data-inventory-desktop-table></div>',{className:'inventory-orders-section'})
+    ? '<div data-counterparties-list data-counterparty-order-bands></div>'
     : '<div data-inventory-orders-list'+(desktop?' data-inventory-desktop-table':'')+'></div>'}`;
-  const header=desktop?inventoryDesktopHeader(root,'Заказы',field({name:'inventoryOrdersSearch',type:'search',placeholder:'Поиск',value:root.dataset.inventoryOrdersSearch||'',data:'data-inventory-orders-search'}),[
+  const header=desktop?inventoryDesktopHeader(root,title,field({name:'inventoryOrdersSearch',type:'search',placeholder:'Поиск',value:root.dataset.inventoryOrdersSearch||'',data:'data-inventory-orders-search'}),[
     {kind:'filter',data:'data-inventory-orders-filter',aria:'Фильтр'},
     {kind:'sort',data:'data-inventory-orders-sort',aria:'Сортировка'},
     ...(combined?[
