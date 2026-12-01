@@ -23,6 +23,15 @@ try {
     {itemId:'smoke-stock-a',name:'Тестовый краситель',manufacturer:'Тест',unit:'г',balance:120,position:1,canConsume:true,receiptUnit:'шт.',consumeUnit:'г',packageQuantity:60,conversionRules:[{unit:'шт.',stockPerUnit:60}],locationBalances:[{locationId:'smoke-storage',balance:120}]},
     {itemId:'smoke-stock-b',name:'Тестовый оксидант',manufacturer:'Тест',unit:'мл',balance:200,position:2,canConsume:false,consumeUnit:'мл',locationBalances:[{locationId:'smoke-storage',balance:200}]}
   ],movements:[{movementId:'smoke-record-movement',kind:'CONSUMPTION',sourceType:'record-consumption',sourceId:'smoke-recipe-record',recordId:'smoke-recipe-record',personKey:'smoke-movement-person',personUei:'T003',procedureKey:'smoke-movement-procedure',occurredAt:'2026-01-02T10:00:00Z',lines:[{itemId:'smoke-stock-a',name:'Тестовый краситель',unit:'г',direction:'OUT',quantity:30}],note:'Расход по записи'},{movementId:'smoke-haircut-movement',kind:'CONSUMPTION',sourceType:'record-consumption',sourceId:'smoke-recipe-record',recordId:'smoke-recipe-record',personKey:'smoke-movement-person',personUei:'T003',procedureKey:'smoke-haircut',occurredAt:'2026-01-02T10:00:00Z',lines:[{itemId:'smoke-stock-b',name:'Тестовый оксидант',unit:'мл',direction:'OUT',quantity:5}],note:'Расход по записи'},{movementId:'smoke-order-receipt',kind:'RECEIPT',sourceType:'inventory-purchase-order',sourceId:'12345678-9abc-4def-8123-123456789abc',occurredAt:'2026-01-01T10:00:00Z',lines:[{itemId:'smoke-stock-a',direction:'IN',quantity:60}],note:'Приход по заказу'}],lots:[],orders:[{orderId:'12345678-9abc-4def-8123-123456789abc',supplier:'Тестовый контрагент',status:'received',receiptMovementId:'smoke-order-receipt',lines:[]}],storageLocations:[{locationId:'primary',name:'Не распределено',isPrimary:true},{locationId:'smoke-storage',name:'Тестовый склад',isPrimary:false}],classificationGroups:[]};
+  const legacyTransferNote='Восстановление исходного склада «Тестовый склад» из карточек товаров';
+  const transferFixture=(movementId,itemId,quantity,unit,note,seconds)=>({
+    movementId,kind:'TRANSFER',sourceType:'inventory-storage-transfer',sourceId:movementId,
+    occurredAt:'2026-01-03T10:00:'+seconds+'Z',note,
+    lines:['OUT','IN'].map(direction=>({itemId,quantity,unit,direction,storageLocationId:direction==='OUT'?'primary':'smoke-storage'})),
+  });
+  smokeStock.movements.push(transferFixture('smoke-restore-a','smoke-stock-a',30,'г',legacyTransferNote,'03'),
+    transferFixture('smoke-restore-b','smoke-stock-b',40,'мл',legacyTransferNote,'12'),
+    transferFixture('smoke-manual-transfer','smoke-stock-a',10,'г','Перемещение','20'));
   let movementWrite=null;
   await page.route('**/*',async r=>{
     const url=new URL(r.request().url());
@@ -123,10 +132,28 @@ try {
     assert.ok(column.padding>=12,'Readable column spacing '+column.key);
   });
   assert.equal(await movementRegister.locator('tbody tr').first().locator('[data-table-column="date"] .inventory-movement-cell-line').count(),2);
-  assert.equal(await movementRegister.locator('tbody [data-table-column="person"] .inventory-movement-cell-line').first().textContent(),'T003');
-  assert.equal(await movementRegister.locator('tbody tr').count(),2,'One record expense and one order receipt');
-  assert.equal(await movementRegister.locator('tbody tr').first().locator('[data-table-column="count"]').textContent(),'3','Count displayed recipe positions including both procedures');
-  assert.equal(await movementRegister.locator('tbody tr').first().locator('[data-table-column="status"]').textContent(),'Запись');
+  const expenseRow=movementRegister.locator('tbody tr').filter({has:page.locator('[data-inventory-movement="smoke-record-movement"]')});
+  assert.equal(await expenseRow.locator('[data-table-column="person"] .inventory-movement-cell-line').first().textContent(),'T003');
+  assert.equal(await movementRegister.locator('tbody tr').count(),4,'Record, receipt, combined recovery, independent transfer');
+  assert.equal(await expenseRow.locator('[data-table-column="count"]').textContent(),'3','Count displayed recipe positions including both procedures');
+  assert.equal(await expenseRow.locator('[data-table-column="status"]').textContent(),'Запись');
+  const restoreRow=movementRegister.locator('tbody tr').filter({has:page.locator('[data-inventory-movement="smoke-restore-a"]')});
+  assert.equal(await restoreRow.locator('[data-table-column="count"]').textContent(),'2','Two products, not four ledger legs');
+  assert.equal(await movementRegister.locator('[data-inventory-movement="smoke-restore-b"]').count(),0);
+  assert.equal(await movementRegister.locator('[data-inventory-movement="smoke-manual-transfer"]').count(),1);
+  await restoreRow.locator('[data-inventory-movement]').click();
+  const transferQ=page.locator('.inventory-movement-desktop-q');
+  await transferQ.waitFor({state:'visible'});
+  assert.equal(await transferQ.locator('[data-movement-detail-count]').textContent(),'2');
+  assert.equal(await transferQ.locator('table').count(),1);
+  assert.equal(await transferQ.locator('[data-table-column="storage"]').count(),0);
+  assert.equal(await transferQ.locator('summary').first().textContent(),'Тест');
+  assert.equal(await transferQ.locator('details').first().evaluate(node=>node.open),false);
+  await transferQ.locator('summary').first().click();
+  assert.deepEqual(await transferQ.locator('tbody [data-table-column="quantity"]').allTextContents(),['30 г','40 мл']);
+  await transferQ.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await transferQ.waitFor({state:'detached'});
+  console.log('PASS: restoration batch projection, independent transfer, one row per item, Stock grouping');
   const orderRow=movementRegister.locator('tbody tr').filter({has:page.locator('[data-inventory-movement="smoke-order-receipt"]')});
   assert.deepEqual(await orderRow.locator('[data-table-column="person"] .inventory-movement-cell-line').allTextContents(),['№ 123456789ABC','Тестовый контрагент']);
   await page.locator('[data-inventory-movement-search]').fill('123456789ABC');
