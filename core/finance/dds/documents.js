@@ -1,4 +1,13 @@
 // Read-only shared DDS document projection. Never create ledger entries or mutate balances.
+export function operationTotal(entries = []) {
+  const rows = Array.isArray(entries) ? entries : [];
+  const declared = Math.max(0, Number(rows[0]?.operationTotal) || 0);
+  if (declared > 0) return declared;
+  if (rows[0]?.operationKind === 'transfer') {
+    return Math.max(0, ...rows.map((item) => Math.max(0, Number(item?.amount) || 0)));
+  }
+  return rows.reduce((sum, item) => sum + Math.max(0, Number(item?.amount) || 0), 0);
+}
 const cents=v=>Math.round(Number(v||0)*100);
 const money=v=>Number.isFinite(Number(v))?Math.max(0,cents(v))/100:0;
 const arr=v=>Array.isArray(v)?v:[];

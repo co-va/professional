@@ -4249,7 +4249,7 @@ export async function renderInventory(root, section = 'stock') {
         import('../runtime/business-state.js').then(({loadBusinessState})=>loadBusinessState())
           .catch(error=>console.warn('Movement identity context unavailable',error)),
       ]:[]),
-      ...(section === 'stock' || (section === 'movements' && inventoryDesktop(root)) ? [
+      ...(section === 'stock' || section === 'movements' ? [
         // Older Core builds may not yet have deployed the criteria migration.
         // Never make the entire stock catalog disappear in that case.
         loadInventoryCriteria().catch(error=>{
