@@ -10,6 +10,8 @@ import { VIEW_ICON, DATA_EXCHANGE_ICON } from '../../ui/buttons/index.js';
 import { compactCheck } from '../../ui/selection/check-list.js';
 import { inventoryStockBalanceInThresholdUnits } from './completeness.js';
 import { inventoryCriterionGroups } from './classification.js';
+import { getProfile } from '../profile/data.js';
+import { orderDraftStorageKey,readOrderDraft,writeOrderDraft,remainingOrderDraft } from './order-drafts.js';
 import { stockRootCriterion, stockNestedCriteria } from './stock-catalog.js';
 import { moveDesktopQTool } from '../../ui/v2/z-layout.js';
 import { escapeHtml } from '../../ui/utils/escape-html.js';
@@ -403,6 +405,14 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
   let unconfirmed=false;
   let sourceLoading=false,sourceRevision=0,sourceCompany=null;
   const sourceDrafts=new Map(),pendingCatalogLinks=new Map();
+  const accountId=fullCatalog?String(getProfile().platformAccountId||getProfile().id||''):'';
+  const draftKey=()=>orderDraftStorageKey(accountId,sourceCompany?.id);
+  const draftAccountCurrent=()=>accountId===String(getProfile().platformAccountId||getProfile().id||'');
+  const persistedDraft=()=>draftAccountCurrent()?readOrderDraft(draftKey()):new Map();
+  const saveDraft=draft=>{
+    sourceDrafts.set(supplier,draft);
+    return draftAccountCurrent()&&writeOrderDraft(draftKey(),draft);
+  };
   const directResult=layer.querySelector('[data-order-seed-result]');
   const supplierSelectHost=layer.querySelector('[data-order-supplier-select-host]');
   if(direct){
@@ -576,6 +586,7 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
       for(const id of ids){if(!selected.has(id))continue;if(check.checked)chosen.add(id);else chosen.delete(id);}
       if(chosen.size>500)errorHost.textContent='В одном заказе не более 500 позиций.';
       else errorHost.textContent='';
+      if(fullCatalog)rememberSource();
       sync();return;
     }
     const check = event.target.closest?.('[data-inventory-order-include]');
@@ -618,9 +629,9 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
     const match = /^orderPackages-(\d+)$/.exec(String(event.target?.name || ''));
     if (match && rows[Number(match[1])]) {
       const item=rows[Number(match[1])];manuallyChanged.add(item.itemId);
-      if(fullCatalog&&Number(event.target.value)>0)chosen.add(item.itemId);
+      if(fullCatalog){if(Number(event.target.value)>0)chosen.add(item.itemId);else chosen.delete(item.itemId);}
     }
-    if (/^order(?:Packages|Price)-\d+$/.test(String(event.target?.name || ''))) sync();
+    if (/^order(?:Packages|Price)-\d+$/.test(String(event.target?.name || ''))) {if(fullCatalog)rememberSource();sync();}
   });
   layer.querySelector('[data-inventory-order-refresh-prices]')?.addEventListener('click', () => {
     if (saving) return;
@@ -700,14 +711,16 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
     });
   }
   const rememberSource=()=>{
-    if(sourceLoading)return;
-    const draft=new Map();
+    if(sourceLoading||saving||unconfirmed||(supplier&&!sourceCompany))return null;
+    const draft=new Map(persistedDraft());
     for(const [index,item] of rows.entries()){
       const quantity=layer.querySelector('[name="orderPackages-'+index+'"]')?.value||'';
       const price=layer.querySelector('[name="orderPrice-'+index+'"]')?.value||'';
       if(quantity||chosen.has(item.itemId))draft.set(item.itemId,{quantity,price,checked:chosen.has(item.itemId)});
+      else draft.delete(item.itemId);
     }
-    sourceDrafts.set(supplier,draft);
+    saveDraft(draft);
+    return draft;
   };
   const replaceSource=(items,draft=new Map())=>{
     rows.splice(0,rows.length,...sortOrderCatalogRows(items,catalogSorting));
@@ -735,7 +748,7 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
       catalogFilters={category:'',productType:''};
       layer.querySelector('[data-order-catalog-filter]')?.setAttribute('aria-pressed','false');
       errorHost.textContent='';
-      if(!next){replaceSource(warehouseRows,sourceDrafts.get(''));return;}
+      if(!next){replaceSource(warehouseRows,accountId?persistedDraft():sourceDrafts.get(''));return;}
       replaceSource([]);
       try{
         const {loadInventoryOrderCatalog}=await import('./counterparties.js');
@@ -748,7 +761,7 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
           manufacturer:row.brand||row.manufacturer||'',sku:row.supplierSku,barcode:row.barcode,category:row.category||row.productCategory,productType:row.productType,
           receiptUnit:row.unit||stock?.receiptUnit,unit:row.unit||stock?.unit,position:index+1
         }));
-        replaceSource(items,sourceDrafts.get(next));
+        replaceSource(items,accountId?persistedDraft():sourceDrafts.get(next));
       }catch(error){
         if(request!==sourceRevision||!layer.isConnected)return;
         sourceLoading=false;sourceCompany=null;errorHost.textContent=error?.message||'Не удалось загрузить каталог контрагента.';sync();
@@ -795,13 +808,37 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
         const id=String(item.orderCatalogRow.id);
         orderRows.push(item.orderCatalogRow);quantities.set(id,String(quantity));prices.set(id,price);
       }
+      const draft=rememberSource()||new Map();
+      const submitted=new Set(rows.filter(item=>chosen.has(item.itemId)).map(item=>item.itemId));
+      const key=draftKey();
       saving=true;sync();let attempted=false;
       try{
         const {createInventoryOrderFromCatalog}=await import('./counterparties.js');
         const note=String(layer.querySelector('[name="orderCatalogNote"]')?.value||'').trim();
         if(!pendingCatalogLinks.has(sourceCompany.id))pendingCatalogLinks.set(sourceCompany.id,new Map());
-        const id=await createInventoryOrderFromCatalog(sourceCompany,orderRows,quantities,prices,note,pendingCatalogLinks.get(sourceCompany.id),()=>{attempted=true;});
+        const id=await createInventoryOrderFromCatalog(sourceCompany,orderRows,quantities,prices,note,pendingCatalogLinks.get(sourceCompany.id),()=>{
+          attempted=true;
+          // If the request outcome is unknown, never automatically re-check the same lines.
+          const pending=new Map(draft);
+          for(const itemId of submitted){const entry=pending.get(itemId);if(entry)pending.set(itemId,{...entry,checked:false});}
+          if(draftAccountCurrent())writeOrderDraft(key,pending);
+        });
         if(!id)throw Error('Создание заказа не подтверждено.');
+        const remaining=remainingOrderDraft(draft,submitted);
+        sourceDrafts.set(supplier,remaining);
+        const stored=draftAccountCurrent()&&writeOrderDraft(key,remaining);
+        if(remaining.size&&!stored){
+          // Keep the remaining draft visible if durable browser storage is unavailable.
+          for(const itemId of submitted){
+            chosen.delete(itemId);
+            const index=indexByItem.get(itemId);
+            const input=layer.querySelector('[name="orderPackages-'+index+'"]');
+            if(input)input.value='';
+          }
+          directResult.hidden=false;
+          directResult.textContent='Заказ № '+orderNumber(id)+' сформирован. Черновик остался в текущем окне: сохранение в браузере недоступно.';
+          return;
+        }
         layer.v2Close?.();onSaved(id);
       }catch(error){unconfirmed=attempted;errorHost.textContent=(error?.message||'Не удалось сохранить заказ.')+(attempted?' Проверьте раздел «Заказы» перед повтором.':'');}
       finally{saving=false;if(layer.isConnected)sync();}
@@ -867,7 +904,7 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
       if (layer.isConnected) sync();
     }
   });
-  if(fullCatalog)refreshManufacturer();
+  if(fullCatalog)replaceSource(warehouseRows,accountId?persistedDraft():sourceDrafts.get(''));
   filterCatalog();
   sync();
   if(direct&&!fullCatalog&&selected.size>500)errorHost.textContent='Выбирайте не более 500 позиций на один заказ.';
