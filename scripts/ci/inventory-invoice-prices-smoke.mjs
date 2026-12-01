@@ -117,11 +117,12 @@ const verify = new Function('verifyOrderState', service.slice(verifierStart, ver
     (payload,id) => payload.orders.find(order => order.orderId === id),
   );
 const requested = request.payload;
-verify({orders:[{orderId:'abc',status:'formed',lines:requested.lines}]}, 'abc', requested);
-assert.throws(() => verify({orders:[{orderId:'abc',status:'formed',lines:[
+verify({orders:[{orderId:'abc',status:'formed',supplier:requested.supplier,lines:requested.lines}]}, 'abc', requested);
+assert.throws(() => verify({orders:[{orderId:'abc',status:'formed',supplier:'other-supplier',lines:requested.lines}]}, 'abc', requested), /не подтвердил контрагента/);
+assert.throws(() => verify({orders:[{orderId:'abc',status:'formed',supplier:requested.supplier,lines:[
   {...requested.lines[0],packPrice:1200},requested.lines[1],
 ]}]}, 'abc', requested), /не подтвердил/);
-assert.throws(() => verify({orders:[{orderId:'abc',status:'formed',lines:[
+assert.throws(() => verify({orders:[{orderId:'abc',status:'formed',supplier:requested.supplier,lines:[
   requested.lines[0],
 ]}]}, 'abc', requested), /неполный состав/);
 console.log('PASS: invoice Q, supplier quote, live totals, full line persistence, server verification');

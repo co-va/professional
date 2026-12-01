@@ -63,7 +63,7 @@ const supplierQ = counterparties.slice(counterparties.indexOf('function openCata
   counterparties.indexOf('function catalogItemList('));
 assert.doesNotMatch(supplierQ, /row\.actualPrice|inventoryItem\.update/);
 assert.match(counterparties, /value: 'discountPercent', label: 'Скидка по договору'/);
-assert.match(counterparties, /openCompanyEditor\(company, saved =>/);
+assert.match(counterparties, /openCompanyEditor\(\s*company,\s*saved\s*=>/);
 assert.match(counterparties, /unitsPerOffer/);
 assert.match(classification, /createInventoryCriterion\(name\)/);
 assert.match(classification, /updateInventoryCriterion\(group\.id,patch\)/);

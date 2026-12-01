@@ -155,7 +155,7 @@ assert.equal(existingPlan.selected.has('colour'), false);
 const before = orderSource.indexOf('const packSize =');
 const after = orderSource.indexOf('// Q1 owns selection criteria', before);
 assert.ok(before > 0 && after > before);
-const packs = new Function(orderSource.slice(before, after)
+const packs = new Function(orderSource.slice(before, orderSource.indexOf('const isTube =', before)) + orderSource.slice(orderSource.indexOf('function suggestedPacks('), after)
   + '\nreturn suggestedPacks;')();
 assert.equal(packs({ suggestedQuantity: 5, packageQuantity: 60, unit: 'г' }), 1);
 assert.equal(packs({ suggestedQuantity: 61, packageQuantity: 60, unit: 'г' }), 2);
@@ -260,13 +260,13 @@ assert.match(service, /verifyOrderState/);
 const newCompanyStart = counterpartySource.indexOf('function companyForm(');
 const newCompanyEnd = counterpartySource.indexOf('// Stock can start with a supplier catalog', newCompanyStart);
 assert.ok(newCompanyStart >= 0 && newCompanyEnd > newCompanyStart);
-const newCompanyCode = counterpartySource.slice(newCompanyStart, newCompanyEnd);
+const newCompanyCode = counterpartySource.slice(newCompanyStart, newCompanyEnd).replace(/^export /gm, '');
 let createdCompanyForm = '';
 let onSubmit = null;
 let savedCompany = null;
 let closedCompanyEditor = false;
 const companyFormNode = {
-  querySelector: selector => selector === 'button[type="submit"]'
+  querySelector: selector => selector === '[data-counterparty-apply]'
     ? { disabled: false }
     : selector === '[data-counterparty-error]' ? { textContent: '' } : null,
   addEventListener: (type, fn) => { if (type === 'submit') onSubmit = fn; },
@@ -277,6 +277,9 @@ const companyLayer = {
 };
 const newCompanyHelpers = {
   TYPES: [{ value: 'SUPPLIER', label: 'Поставщик' }],
+  inventoryDesktop:()=>false,
+  v2Section:(_,content)=>content,
+  textareaField:options=>'<textarea name="'+options.name+'"></textarea>',
   field: options => '<input name="' + options.name + '">',
   select: options => '<select name="' + options.name + '"></select>',
   actionBlock: value => value,

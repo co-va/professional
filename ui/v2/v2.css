@@ -1619,7 +1619,7 @@
  .v2-app--workspace .inventory-movement-audit-detail-q .inventory-audit-value-line{display:block;white-space:normal;overflow-wrap:anywhere;line-height:16px}
  .v2-app--workspace .inventory-movement-audit-detail-q [data-inventory-table].ui-data-table--compact table{min-width:300px}
  .v2-app--workspace .inventory-movement-audit-detail-q [data-inventory-table].ui-data-table--compact th[data-table-column="name"]{padding-inline:4px}
- .v2-app--workspace .inventory-movement-audit-detail-q [data-inventory-table].ui-data-table--compact :is(th[data-table-column="name"],th[data-table-column="name"]>div,th[data-table-column="name"]>span){font-size:11px;white-space:nowrap;overflow-wrap:normal;word-break:normal}
+ .v2-app--workspace .inventory-movement-audit-detail-q [data-inventory-table].ui-data-table--compact thead :is(th[data-table-column="name"],th[data-table-column="name"]>div,th[data-table-column="name"]>span){font-size:11px;white-space:nowrap;overflow-wrap:normal;word-break:normal}
 
  .v2-app--workspace .inventory-movement-desktop-q [data-inventory-table] :is(th,td)[data-table-column="containers"]{width:80px}
  .v2-app--workspace .inventory-movement-desktop-q [data-inventory-table] :is(th,td)[data-table-column="manufacturer"]{width:105px}
