@@ -41,6 +41,9 @@ try {
     {movementId:'smoke-audit-plus',kind:'ADJUSTMENT',sourceType:'inventory-count',occurredAt:'2026-01-04T10:00:00Z',lines:[
       {itemId:'smoke-stock-a',unit:'г',direction:'IN',quantity:0,expectedQuantity:20,actualQuantity:20,expectedContainerCount:2,actualContainerCount:3,containerDelta:1},
     ]});
+  smokeStock.movements.push({movementId:'smoke-audit-estimate',kind:'ADJUSTMENT',sourceType:'inventory-count',occurredAt:'2026-01-04T10:01:00Z',lines:[
+      {itemId:'smoke-stock-a',unit:'г',direction:'IN',quantity:1,expectedQuantity:59,actualQuantity:60,actualContainerCount:1}
+    ]});
   let movementWrite=null;
   await page.route('**/*',async r=>{
     const url=new URL(r.request().url());
@@ -143,7 +146,7 @@ try {
   assert.equal(await movementRegister.locator('tbody tr').first().locator('[data-table-column="date"] .inventory-movement-cell-line').count(),2);
   const expenseRow=movementRegister.locator('tbody tr').filter({has:page.locator('[data-inventory-movement="smoke-record-movement"]')});
   assert.equal(await expenseRow.locator('[data-table-column="person"] .inventory-movement-cell-line').first().textContent(),'T003');
-  assert.equal(await movementRegister.locator('tbody tr').count(),6,'Two separate stocktakes, record, receipt, combined recovery, independent transfer');
+  assert.equal(await movementRegister.locator('tbody tr').count(),7,'Three separate stocktakes, record, receipt, combined recovery, independent transfer');
   assert.equal(await expenseRow.locator('[data-table-column="count"]').textContent(),'3','Count displayed recipe positions including both procedures');
   assert.equal(await expenseRow.locator('[data-table-column="status"]').textContent(),'Запись');
   const restoreRow=movementRegister.locator('tbody tr').filter({has:page.locator('[data-inventory-movement="smoke-restore-a"]')});
@@ -180,6 +183,10 @@ try {
   const auditValues=auditQ.locator('tbody [data-table-column="quantity"] .inventory-audit-value-line');
   assert.deepEqual(await auditValues.allTextContents(),['+5 г','+1 шт.','−3 мл']);
   assert.deepEqual(await auditQ.locator('tbody [data-table-column="actual"] .inventory-audit-value-line').allTextContents(),['25 г','2 шт.','17 мл']);
+  assert.deepEqual(await auditQ.locator('tbody [data-table-column="expected"] .inventory-audit-value-line').allTextContents(),['20 г','1 шт.','20 мл']);
+  const auditNameHeader=auditQ.locator('thead th[data-table-column="name"]');
+  assert.equal(await auditNameHeader.evaluate(node=>getComputedStyle(node).whiteSpace),'nowrap');
+  assert.ok(await auditNameHeader.evaluate(node=>node.scrollWidth<=node.clientWidth+1),'Entire name heading fits');
   await auditQ.locator('summary').first().click();
   await auditValues.first().waitFor({state:'visible'});
   assert.equal(await auditValues.first().evaluate(node=>getComputedStyle(node).display),'block');
@@ -191,6 +198,13 @@ try {
   await auditQ.waitFor({state:'visible'});
   assert.deepEqual(await auditQ.locator('summary').allTextContents(),['Излишки']);
   assert.deepEqual(await auditQ.locator('tbody [data-table-column="quantity"]').allTextContents(),['+1 шт.']);
+  await auditQ.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await auditQ.waitFor({state:'detached'});
+  await auditRow('smoke-audit-estimate').locator('[data-inventory-movement]').click();
+  await auditQ.waitFor({state:'visible'});
+  assert.deepEqual(await auditQ.locator('tbody [data-table-column="expected"] .inventory-audit-value-line').allTextContents(),['59 г','≈ 1 шт.']);
+  assert.deepEqual(await auditQ.locator('tbody [data-table-column="actual"] .inventory-audit-value-line').allTextContents(),['60 г','1 шт.']);
+  assert.deepEqual(await auditQ.locator('tbody [data-table-column="quantity"] .inventory-audit-value-line').allTextContents(),['+1 г']);
   await auditQ.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await auditQ.waitFor({state:'detached'});
   console.log('PASS: independent stocktake documents, discrepancy-only groups, unchanged rows omitted and container-only difference');
