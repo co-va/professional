@@ -262,6 +262,18 @@ function movementAuditValue(line,key) {
   if(line[key]!=null)values.push(numberText(line[key])+' '+(line.unit||getInventoryItem(line.itemId)?.unit||''));
   const containers=line[key==='expectedQuantity'?'expectedContainerCount':'actualContainerCount'];
   if(containers!=null)values.push(numberText(containers)+' шт.');
+  else if(key==='expectedQuantity'&&line.expectedQuantity!=null){
+    const item=getInventoryItem(line.itemId);
+    // Historical mass, never today's balance or physical container count.
+    // The existing Stock conversion uses current configured nominal capacity.
+    // Its result is an estimate, not a historically observed count.
+    if(item&&movementUnitLabel(item.unit)===movementUnitLabel(line.unit||item.unit)){
+      const converted=stockTableBalanceValues({...item,unit:movementUnitLabel(item.unit),
+        balance:Number(line.expectedQuantity),containerCount:null});
+      if(converted.count!=null&&converted.countUnit==='шт.')
+        values.push((converted.estimated?'≈ ':'')+numberText(converted.count)+' шт.');
+    }
+  }
   return movementAuditValueLines(values);
 }
 function movementAuditDifference(line) {
