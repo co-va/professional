@@ -46,18 +46,24 @@ try {
     ]});
   smokeStock.orders.push(...Array.from({length:7},(_,i)=>({orderId:'smoke-band-order-'+i,supplier:'Тестовый контрагент',status:'formed',createdAt:'2026-01-'+String(i+10).padStart(2,'0')+'T10:00:00Z',total:100+i,lines:[]})),
     {orderId:'smoke-other-order',supplier:'Второй контрагент',status:'formed',createdAt:'2026-01-20T10:00:00Z',total:900,lines:[]});
+  smokeStock.orders.push({orderId:'smoke-legacy-order',supplier:'',status:'formed',createdAt:'2026-01-21T10:00:00Z',total:200,lines:[{itemId:'smoke-stock-a',name:'Тестовый краситель',manufacturer:'Тест',unit:'г',packageSize:60,packages:2,packPrice:100,offerId:''}]});
   const companyCatalogRows=[{id:'smoke-catalog-a',name:'Крем',brand:'Марка А',category:'Красители',unit:'шт.',listPrice:100},
     {id:'smoke-catalog-b',name:'Гель',brand:'Марка А',category:'Уход',unit:'шт.',listPrice:200},
     {id:'smoke-catalog-c',name:'Крем другой марки',brand:'Марка Б',category:'Красители',unit:'шт.',listPrice:300}];
-  let movementWrite=null;
+  let movementWrite=null,orderAssociationWrite=null;
   await page.route('**/*',async r=>{
     const url=new URL(r.request().url());
     if(isApi(url.href)) {
+      if(url.pathname.endsWith('/inventory/orders/smoke-legacy-order')&&r.request().method()==='PUT'){
+        orderAssociationWrite=r.request().postDataJSON();
+        smokeStock.orders.find(row=>row.orderId==='smoke-legacy-order').supplier=orderAssociationWrite.supplier;
+        return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(smokeStock)});
+      }
       if(url.pathname.endsWith('/inventory/movements')&&r.request().method()==='POST'){
         movementWrite=r.request().postDataJSON();
         return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(smokeStock)});
       }
-      const body=url.pathname.endsWith('/inventory/counterparties')?[{id:'smoke-company',name:'Тестовый контрагент',kind:'SUPPLIER'},{id:'smoke-company-2',name:'Второй контрагент',kind:'SUPPLIER'}]:
+      const body=url.pathname.endsWith('/inventory/counterparties')?[{id:'smoke-company',name:'Тестовый контрагент',kind:'SUPPLIER'},{id:'smoke-company-2',name:'Второй контрагент',kind:'SUPPLIER'},{id:'smoke-company-3',name:'Без заказов',kind:'STORE'}]:
         url.pathname.endsWith('/inventory/counterparties/smoke-company/catalog')?{items:companyCatalogRows,count:3,pageSize:500}:
         url.pathname.endsWith('/inventory/counterparties/smoke-company/catalog/link-status')?{statuses:[]}:
         url.pathname.endsWith('/inventory')?smokeStock:
@@ -140,7 +146,7 @@ try {
   await shell.locator('[data-v2-secondary-item="orders"]').click({timeout:15000});
   const bands=page.locator('[data-counterparty-order-bands] [data-counterparty-band]');
   await bands.last().waitFor({state:'visible',timeout:20000});
-  assert.equal(await bands.count(),2);
+  assert.equal(await bands.count(),3);
   const band=bands.filter({has:page.locator('[data-counterparty-open="smoke-company"]')});
   const other=bands.filter({has:page.locator('[data-counterparty-open="smoke-company-2"]')});
   const orderTable=band.locator('[data-inventory-table]');
@@ -149,15 +155,40 @@ try {
   assert.equal(await orderTable.locator('[data-inventory-order="smoke-other-order"]').count(),0);
   assert.equal(await orderTable.locator('[data-inventory-order]').first().getAttribute('data-inventory-order'),'smoke-band-order-6');
   const box=await band.evaluate(node=>{const card=node.querySelector('.entity-visual-card').getBoundingClientRect(),table=node.querySelector('[data-inventory-table]'),rect=table.getBoundingClientRect();return {cardHeight:card.height,tableHeight:rect.height,cardTop:card.top,tableTop:rect.top,cardRight:card.right,tableLeft:rect.left,scrollHeight:table.scrollHeight,clientHeight:table.clientHeight,headerHeight:table.querySelector('thead').getBoundingClientRect().height,rowHeight:table.querySelector('tbody tr').getBoundingClientRect().height};});
-  assert.ok(Math.abs(box.cardHeight-box.tableHeight)<=2,'Order table may not exceed card height');
+  assert.ok(box.tableHeight<=box.cardHeight+2,'Order table may not exceed card height: '+JSON.stringify(box));
   assert.ok(Math.abs(box.cardTop-box.tableTop)<=2&&box.tableLeft>box.cardRight,'Card and orders on the same horizontal band');
   assert.ok(box.scrollHeight>box.clientHeight,'All orders retained in a scrolling table');
-  assert.ok((box.clientHeight-box.headerHeight)/box.rowHeight>=3.8&&(box.clientHeight-box.headerHeight)/box.rowHeight<=5.1,'Approximately four to five rows visible');
+  const wholeRows=(box.clientHeight-box.headerHeight)/box.rowHeight;
+  assert.ok(wholeRows>=2.95&&wholeRows<=5.05&&Math.abs(wholeRows-Math.round(wholeRows))<.08,'At least three whole order rows, no clipped next row: '+JSON.stringify(box));
+  const short=await other.locator('[data-inventory-table]').evaluate(node=>({height:node.getBoundingClientRect().height,full:node.querySelector('table').getBoundingClientRect().height,scroll:node.scrollHeight,client:node.clientHeight}));
+  assert.ok(Math.abs(short.height-short.full)<=4&&short.scroll<=short.client+1,'One order has natural height without fake scroll: '+JSON.stringify(short));
+  const empty=bands.filter({has:page.locator('[data-counterparty-open="smoke-company-3"]')}).locator('.inventory-counterparty-order-empty');
+  assert.equal(await empty.textContent(),'Заказов пока нет');
+  assert.ok(await empty.evaluate(node=>parseFloat(getComputedStyle(node).borderRadius)>0),'Rounded empty panel');
+  assert.ok(await bands.evaluateAll(nodes=>nodes[1].getBoundingClientRect().top-nodes[0].getBoundingClientRect().bottom>=30),'Band spacing');
   const before=await orderTable.locator('thead th').first().evaluate(node=>node.getBoundingClientRect().top);
   await orderTable.evaluate(node=>{node.scrollTop=node.scrollHeight;});
   await page.waitForFunction(()=>document.querySelector('[data-counterparty-orders="smoke-company"] [data-inventory-table]')?.scrollTop>0);
   assert.ok(Math.abs((await orderTable.locator('thead th').first().evaluate(node=>node.getBoundingClientRect().top))-before)<=2,'Header fixed during independent scrolling');
   assert.equal(await other.locator('[data-inventory-table]').evaluate(node=>node.scrollTop),0,'Other company stays in place');
+  await page.locator('[data-counterparty-unassigned-orders] [data-inventory-order="smoke-legacy-order"]').click();
+  const legacyDocument=page.locator('[data-inventory-order-z-lines]');
+  await legacyDocument.waitFor({state:'visible'});
+  assert.equal(await legacyDocument.locator('table').count(),1);
+  await page.locator('[data-order-link-open]').click();
+  const linkSave=page.locator('[data-order-link-save]');
+  await linkSave.waitFor({state:'visible'});
+  await page.locator('[name="orderLinkCompany"]').locator('..').locator('[data-ui-select-trigger]').click();
+  await page.locator('[data-ui-selector] [data-ui-select-option][data-value="smoke-company"]').click();
+  await linkSave.click();
+  await linkSave.waitFor({state:'detached',timeout:15000});
+  assert.equal(orderAssociationWrite?.supplier,'Тестовый контрагент');
+  assert.deepEqual(orderAssociationWrite?.lines,[{itemId:'smoke-stock-a',packages:2,packPrice:100}]);
+  await legacyDocument.evaluate(node=>node.closest('[data-v2-z-layer]')?.v2Close?.());
+  await legacyDocument.waitFor({state:'detached'});
+  await page.locator('[data-counterparty-unassigned]').waitFor({state:'detached'});
+  assert.equal(await band.locator('[data-inventory-order="smoke-legacy-order"]').count(),1);
+  console.log('PASS: natural short and rounded empty tables; whole rows and legacy assignment with unchanged quantities and prices');
   await band.locator('[data-counterparty-open]').click();
   const catalog=page.locator('[data-v2-z-layer].stock-supplier-catalog-z');
   await catalog.waitFor({state:'visible',timeout:20000});
