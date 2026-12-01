@@ -434,7 +434,7 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
     const criteria=supplier?[{id:'manufacturer',legacyField:'manufacturer'},{id:'category',legacyField:'category'},{id:'productType',legacyField:'productType'}]:inventoryCriterionGroups();
     const nested=stockNestedCriteria(criteria);
     const category=nested.filter(group=>(group.legacyField||group.id)==='category');
-    const values=nested.filter(group=>(group.legacyField||group.id)!=='category');
+    const values=nested.filter(group=>(group.legacyField||group.id)==='productType');
     return [
       ...(!selectedManufacturer?[stockRootCriterion(criteria)]:[]),
       ...(groupGroups?category:[]),
