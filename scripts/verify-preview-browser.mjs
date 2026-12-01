@@ -65,7 +65,9 @@ try {
       }
       const body=url.pathname.endsWith('/inventory/counterparties')?[{id:'smoke-company',name:'Тестовый контрагент',kind:'SUPPLIER'},{id:'smoke-company-2',name:'Второй контрагент',kind:'SUPPLIER'},{id:'smoke-company-3',name:'Без заказов',kind:'STORE'}]:
         url.pathname.endsWith('/inventory/counterparties/smoke-company/catalog')?{items:companyCatalogRows,count:3,pageSize:500}:
-        url.pathname.endsWith('/inventory/counterparties/smoke-company/catalog/link-status')?{statuses:[]}:
+        url.pathname.endsWith('/inventory/counterparties/smoke-company/catalog/link-status')?{statuses:[{catalogItemId:'smoke-catalog-a',status:'linked',itemId:'smoke-stock-a'},{catalogItemId:'smoke-catalog-b',status:'unlinked'},{catalogItemId:'smoke-catalog-c',status:'unlinked'}]}:
+        url.pathname.endsWith('/inventory/counterparties/smoke-company-2/catalog')?{items:[{id:'smoke-catalog-d',name:'Оксидант компании 2',brand:'Марка В',category:'Оксиданты',unit:'шт.',listPrice:150}],count:1,pageSize:500}:
+        url.pathname.endsWith('/inventory/counterparties/smoke-company-2/catalog/link-status')?{statuses:[{catalogItemId:'smoke-catalog-d',status:'linked',itemId:'smoke-stock-b'}]}:
         url.pathname.endsWith('/inventory')?smokeStock:
         url.pathname.endsWith('/inventory/criteria')?[]:
         url.pathname.endsWith('/auth/me')?{account:{id:'preview-smoke',email:'preview@example.invalid'},tenantId:'preview-smoke'}:
@@ -224,23 +226,32 @@ try {
   assert.equal(await orderQ.locator('tbody tr:visible').count(),2);
   assert.ok(await orderQ.locator('[data-inventory-order-create]').isDisabled());
   await pickOrderOption('orderSeedSupplier','Тестовый контрагент');
-  assert.equal(await orderQ.locator('tbody tr:visible').count(),1);
+  await orderQ.locator('tbody tr:visible').filter({hasText:'Крем другой марки'}).waitFor({state:'visible'});
+  assert.equal(await orderQ.locator('tbody tr:visible').count(),3,'Company catalog includes both linked and unlinked goods, not stock subset');
+  assert.equal(await orderQ.locator('[data-inventory-order-balance]').filter({hasText:'Остаток не связан'}).count(),2);
   const firstOrderRow=orderQ.locator('tbody tr').filter({hasText:'Тестовый краситель'});
   assert.equal(await firstOrderRow.locator('input[name^="orderPackages-"]').inputValue(),'');
   assert.equal(await firstOrderRow.locator('[data-inventory-order-balance]').count(),1);
-  await firstOrderRow.locator('[data-order-seed-check]').check();
   await firstOrderRow.locator('input[name^="orderPackages-"]').fill('3');
+  await pickOrderOption('orderCatalogManufacturer','Марка Б');
+  assert.equal(await orderQ.locator('tbody tr:visible').count(),1);
   await pickOrderOption('orderCatalogMode','Минимальный остаток');
+  assert.equal(await orderQ.locator('tbody tr:visible').count(),0,'Unlinked company product has no verified stock threshold');
+  await pickOrderOption('orderCatalogManufacturer','Марка А');
+  assert.equal(await orderQ.locator('tbody tr:visible').count(),1,'Company and manufacturer and threshold intersect');
   assert.ok(await firstOrderRow.isVisible());
   assert.equal(await firstOrderRow.locator('input[name^="orderPackages-"]').inputValue(),'3');
   await pickOrderOption('orderCatalogMode','Критический остаток');
   assert.equal(await orderQ.locator('tbody tr:visible').count(),0,'Above critical threshold');
   await pickOrderOption('orderCatalogMode','Каталог');
+  assert.equal(await orderQ.locator('tbody tr:visible').count(),2);
   assert.equal(await firstOrderRow.locator('input[name^="orderPackages-"]').inputValue(),'3');
   await pickOrderOption('orderSeedSupplier','Второй контрагент');
+  await orderQ.locator('tbody tr:visible').filter({hasText:'Тестовый оксидант'}).waitFor({state:'visible'});
   assert.equal(await orderQ.locator('tbody tr:visible').count(),1);
-  assert.ok(await firstOrderRow.isHidden());
-  assert.equal(await firstOrderRow.locator('input[name^="orderPackages-"]').inputValue(),'');
+  assert.equal(await orderQ.locator('tbody tr:visible input[name^="orderPackages-"]').inputValue(),'');
+  await pickOrderOption('orderSeedSupplier','Не выбран');
+  assert.equal(await orderQ.locator('tbody tr:visible').count(),2,'Clearing counterparty returns the warehouse catalog');
   assert.equal(await page.locator('.inventory-order-seed-q').count(),1);
   await orderQ.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await orderQ.waitFor({state:'detached'});
