@@ -242,12 +242,12 @@ function movementDesktopOperation(movement={}) {
 }
 function movementDesktopStatus(movement) {
   if(movement.kind==='SALE')return 'Продажа';
-  if(movement.kind==='WRITE_OFF')return 'Без дохода';
+  if(movement.kind==='WRITE_OFF')return '';
   if(movement.kind==='ADJUSTMENT')return 'Инвентаризация';
   if(movement.kind==='RETURN')return 'Возврат';
   if(movement.kind==='SUPPLIER_RETURN')return 'Возврат поставщику';
-  if(movement.kind==='CONSUMPTION'&&(movement.sourceType==='record'||movement.recordId||String(movement.note||'').trim()==='Расход по записи'))return 'Запись';
-  if(movement.kind==='CONSUMPTION')return 'Расход';
+  if(movement.kind==='CONSUMPTION'&&(['record','record-consumption'].includes(movement.sourceType)||movement.recordId||String(movement.note||'').trim()==='Расход по записи'))return 'Запись';
+  if(movement.kind==='CONSUMPTION')return '';
   if(movement.kind==='RECEIPT'&&movement.sourceType==='inventory-purchase-order')return 'Заказ';
   return '';
 }
@@ -592,7 +592,7 @@ function openMovementItemPicker(layer,{kind,existing,warehouse,onApply}){
 function openDesktopMovementDocument(root,{movement,kind,record,onSaved,movementRequestId}){
   const correcting=Boolean(movement);
   let actualKind=kind||'',busy=false,direction=kind==='RECEIPT'?'RECEIPT':kind?'OUT':'';
-  // One local selection, independent of direction or purpose. Never hide selected rows.
+  // One local selection, independent of direction. Never hide selected rows.
   const initialRows=new Map();
   for(const line of movement?.lines||[])initialRows.set(line.itemId,{quantity:String(line.quantity??''),unit:getInventoryItem(line.itemId)?.unit||line.unit||'',containers:line.containerDelta==null?'':String(Math.abs(Number(line.containerDelta))),direction:line.direction||''});
   const activeRows=()=>initialRows;
@@ -604,7 +604,6 @@ function openDesktopMovementDocument(root,{movement,kind,record,onSaved,movement
   const recordLabel=[record?.personUei,record?.personName].filter(Boolean).join(' · ');
   const markup='<form class="form-grid inventory-movement-document-form" data-inventory-movement-form>'+
     (!kind&&!correcting?select({name:'movementKind',label:'Направление',value:'',options:[{value:'',label:'Не выбрано'},{value:'RECEIPT',label:'Приход'},{value:'OUT',label:'Списание'}]}):'')+
-    (!kind&&!correcting?'<div data-movement-status-host></div>':'')+
     (recordLabel?'<p>'+escapeHtml(recordLabel)+'</p>':'')+
     (!correcting?select({label:'Склад',name:'storageLocationId',value:initialPlace,options:[{value:'',label:'Не выбрано'},...places.map(place=>({value:place.locationId,label:storageName(place)}))]}):'')+
     '<div data-movement-supplier-host hidden></div>'+
@@ -619,8 +618,7 @@ function openDesktopMovementDocument(root,{movement,kind,record,onSaved,movement
   if(!layer)return;
   const form=layer.querySelector('[data-inventory-movement-form]'),host=form.querySelector('[data-movement-document-table]');
   const add=form.querySelector('[data-movement-document-add]'),save=form.querySelector('[data-inventory-movement-save]'),errorHost=form.querySelector('[data-inventory-movement-error]');
-  const count=form.querySelector('[data-movement-document-count]'),supplierHost=form.querySelector('[data-movement-supplier-host]'),statusHost=form.querySelector('[data-movement-status-host]');
-  const renderStatus=()=>{if(!statusHost)return;statusHost.hidden=direction==='RECEIPT';statusHost.innerHTML=statusHost.hidden?'':select({label:'Назначение',name:'movementStatus',value:direction==='OUT'?actualKind:'',options:[{value:'',label:'Не выбрано'},{value:'CONSUMPTION',label:'Расход'},{value:'WRITE_OFF',label:'Без дохода'}]});const control=statusHost.querySelector('[data-ui-select-trigger]');if(control)control.disabled=direction!=='OUT'||busy;};
+  const count=form.querySelector('[data-movement-document-count]'),supplierHost=form.querySelector('[data-movement-supplier-host]');
   const reconcileUnits=()=>{for(const [id,draft] of activeRows()){const item=getInventoryItem(id);if(!item)continue;const units=movementInputUnits(item,actualKind,correcting);if(!units.includes(draft.unit)||(draft.quantity===''&&!correcting)){draft.unit=units[0]||item.unit;draft.quantity='';draft.containers='';}}};
   movementDesktopQAction(layer,save,form);
   initDatePickers(layer);
@@ -700,20 +698,12 @@ function openDesktopMovementDocument(root,{movement,kind,record,onSaved,movement
     if(busy)return;
     const value=form.querySelector('[name="movementKind"]')?.value;
     if(value===undefined||value===direction)return;
-    direction=value;actualKind=direction==='RECEIPT'?'RECEIPT':'';
-    errorHost.textContent='';if(actualKind)reconcileUnits();renderStatus();renderSupplier();render();
+    direction=value;actualKind=direction==='RECEIPT'?'RECEIPT':direction==='OUT'?'WRITE_OFF':'';
+    errorHost.textContent='';if(actualKind)reconcileUnits();renderSupplier();render();
     if(direction==='RECEIPT'&&!supplierNames.length)void loadSuppliers();
-  };
-  const syncPurpose=()=>{
-    if(busy||direction!=='OUT')return;
-    const value=statusHost?.querySelector('[name="movementStatus"]')?.value;
-    const next=['CONSUMPTION','WRITE_OFF'].includes(value)?value:'';
-    if(next===actualKind)return;
-    actualKind=next;if(actualKind)reconcileUnits();errorHost.textContent='';render();
   };
   const onSelection=event=>{
     if(event.target.name==='movementKind')syncDirection();
-    if(event.target.name==='movementStatus')syncPurpose();
     if(event.target.name==='supplier')supplierValue=event.target.value;
   };
   form.addEventListener('input',onSelection);
@@ -725,7 +715,7 @@ function openDesktopMovementDocument(root,{movement,kind,record,onSaved,movement
   });
   bindMovementSubmit({form,saveButton:save,errorHost,root,movement,record,movementRequestId,getKind:()=>actualKind,
     close:()=>layer.v2Close?.(),onSaved,setBusy:value=>{busy=value;for(const control of form.querySelectorAll('input,button,textarea'))control.disabled=value;sync();}});
-  renderStatus();renderSupplier();render();if(actualKind==='RECEIPT'&&!correcting)void loadSuppliers();
+  renderSupplier();render();if(actualKind==='RECEIPT'&&!correcting)void loadSuppliers();
   notifyContext();return layer;
 }
 
