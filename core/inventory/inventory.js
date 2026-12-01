@@ -253,7 +253,7 @@ function movementAuditGroups(lines) {
   }
   return groups.filter(group=>group.rows.length);
 }
-function movementAuditValue(line,key) {
+function movementAuditValues(line,key) {
   const values=[];
   if(line[key]!=null)values.push(numberText(line[key])+' '+(line.unit||getInventoryItem(line.itemId)?.unit||''));
   const containers=line[key==='expectedQuantity'?'expectedContainerCount':'actualContainerCount'];
@@ -270,14 +270,16 @@ function movementAuditValue(line,key) {
         values.push((converted.estimated?'≈ ':'')+numberText(converted.count)+' шт.');
     }
   }
-  return movementAuditValueLines(values);
+  return values;
 }
-function movementAuditDifference(line) {
+function movementAuditValue(line,key) {return movementAuditValueLines(movementAuditValues(line,key));}
+function movementAuditDifferenceValues(line) {
   const quantity=Number(line.quantity),containers=movementAuditContainerDelta(line),values=[];
   if(quantity!==0)values.push(movementSign(line)+numberText(quantity)+' '+(line.unit||getInventoryItem(line.itemId)?.unit||''));
   if(containers)values.push((containers>0?'+':'−')+numberText(Math.abs(containers))+' шт.');
-  return movementAuditValueLines(values);
+  return values;
 }
+function movementAuditDifference(line) {return movementAuditValueLines(movementAuditDifferenceValues(line));}
 function movementAuditValueLines(values) {
   return values.map(value=>'<span class="inventory-audit-value-line">'+escapeHtml(value)+'</span>').join('');
 }
@@ -2826,20 +2828,12 @@ function openMovementDetails(root, movementId) {
   }
   // Mobile keeps the existing list/detail components, but reads the same document.
   const quantity=line=>numberText(line.quantity)+' '+(line.unit||getInventoryItem(line.itemId)?.unit||'');
-  const auditValues=(line,key,containerKey)=>{
-    const values=[];
-    if(line[key]!=null)values.push(numberText(line[key])+' '+(line.unit||getInventoryItem(line.itemId)?.unit||''));
-    if(line[containerKey]!=null)values.push(numberText(line[containerKey])+' шт.');
-    return values.join(' · ');
-  };
   const mobileRows=rows=>details(rows.map(line=>{
     const name=line.name||getInventoryItem(line.itemId)?.name||'Позиция';
     if(movement.kind==='ADJUSTMENT'){
-      const before=auditValues(line,'expectedQuantity','expectedContainerCount');
-      const after=auditValues(line,'actualQuantity','actualContainerCount');
-      const containers=movementAuditContainerDelta(line);
-      const difference=[Number(line.quantity)!==0?movementSign(line)+quantity(line):'',
-        containers?(containers>0?'+':'−')+numberText(Math.abs(containers))+' шт.':''].filter(Boolean).join(' · ');
+      const before=movementAuditValues(line,'expectedQuantity').join(' · ');
+      const after=movementAuditValues(line,'actualQuantity').join(' · ');
+      const difference=movementAuditDifferenceValues(line).join(' · ');
       return {left:[name,[before,after].filter(Boolean).join(' → ')].filter(Boolean).join(' · '),right:difference||after};
     }
     const place=(!document.pairedTransfer&&['TRANSFER','SUPPLIER_RETURN'].includes(movement.kind))?movementLocationLabel(line.storageLocationId||'primary'):'';
