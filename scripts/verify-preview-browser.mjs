@@ -32,6 +32,15 @@ try {
   smokeStock.movements.push(transferFixture('smoke-restore-a','smoke-stock-a',30,'г',legacyTransferNote,'03'),
     transferFixture('smoke-restore-b','smoke-stock-b',40,'мл',legacyTransferNote,'12'),
     transferFixture('smoke-manual-transfer','smoke-stock-a',10,'г','Перемещение','20'));
+  smokeStock.movements.push(
+    {movementId:'smoke-audit-mixed',kind:'ADJUSTMENT',sourceType:'inventory-count',occurredAt:'2026-01-04T10:00:00Z',lines:[
+      {itemId:'smoke-stock-a',unit:'г',direction:'IN',quantity:5,expectedQuantity:20,actualQuantity:25},
+      {itemId:'smoke-stock-b',unit:'мл',direction:'OUT',quantity:3,expectedQuantity:20,actualQuantity:17},
+      {itemId:'smoke-stock-a',unit:'г',direction:'IN',quantity:0,expectedQuantity:10,actualQuantity:10},
+    ]},
+    {movementId:'smoke-audit-plus',kind:'ADJUSTMENT',sourceType:'inventory-count',occurredAt:'2026-01-04T10:00:00Z',lines:[
+      {itemId:'smoke-stock-a',unit:'г',direction:'IN',quantity:0,expectedQuantity:20,actualQuantity:20,expectedContainerCount:2,actualContainerCount:3,containerDelta:1},
+    ]});
   let movementWrite=null;
   await page.route('**/*',async r=>{
     const url=new URL(r.request().url());
@@ -134,7 +143,7 @@ try {
   assert.equal(await movementRegister.locator('tbody tr').first().locator('[data-table-column="date"] .inventory-movement-cell-line').count(),2);
   const expenseRow=movementRegister.locator('tbody tr').filter({has:page.locator('[data-inventory-movement="smoke-record-movement"]')});
   assert.equal(await expenseRow.locator('[data-table-column="person"] .inventory-movement-cell-line').first().textContent(),'T003');
-  assert.equal(await movementRegister.locator('tbody tr').count(),4,'Record, receipt, combined recovery, independent transfer');
+  assert.equal(await movementRegister.locator('tbody tr').count(),6,'Two separate stocktakes, record, receipt, combined recovery, independent transfer');
   assert.equal(await expenseRow.locator('[data-table-column="count"]').textContent(),'3','Count displayed recipe positions including both procedures');
   assert.equal(await expenseRow.locator('[data-table-column="status"]').textContent(),'Запись');
   const restoreRow=movementRegister.locator('tbody tr').filter({has:page.locator('[data-inventory-movement="smoke-restore-a"]')});
@@ -154,6 +163,30 @@ try {
   await transferQ.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await transferQ.waitFor({state:'detached'});
   console.log('PASS: restoration batch projection, independent transfer, one row per item, Stock grouping');
+  const auditRow=id=>movementRegister.locator('tbody tr').filter({has:page.locator('[data-inventory-movement="'+id+'"]')});
+  for(const id of ['smoke-audit-mixed','smoke-audit-plus']){
+    assert.equal(await auditRow(id).locator('[data-table-column="movement"]').textContent(),'Корректировка');
+    assert.equal(await auditRow(id).locator('[data-table-column="status"]').textContent(),'Инвентаризация');
+  }
+  assert.equal(await auditRow('smoke-audit-mixed').locator('[data-table-column="count"]').textContent(),'2');
+  await auditRow('smoke-audit-mixed').locator('[data-inventory-movement]').click();
+  const auditQ=page.locator('.inventory-movement-desktop-q');
+  await auditQ.waitFor({state:'visible'});
+  assert.equal(await auditQ.locator('table').count(),1);
+  assert.deepEqual(await auditQ.locator('thead th').evaluateAll(nodes=>nodes.map(n=>n.dataset.tableColumn)),['name','expected','actual','quantity']);
+  assert.deepEqual(await auditQ.locator('summary').allTextContents(),['Излишки','Недостача']);
+  assert.deepEqual(await auditQ.locator('[data-movement-group-count]').allTextContents(),['1','1']);
+  assert.deepEqual(await auditQ.locator('tbody [data-table-column="quantity"]').allTextContents(),['+5 г','−3 мл']);
+  assert.equal(await auditQ.locator('[data-movement-detail-count]').textContent(),'2');
+  await auditQ.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await auditQ.waitFor({state:'detached'});
+  await auditRow('smoke-audit-plus').locator('[data-inventory-movement]').click();
+  await auditQ.waitFor({state:'visible'});
+  assert.deepEqual(await auditQ.locator('summary').allTextContents(),['Излишки']);
+  assert.deepEqual(await auditQ.locator('tbody [data-table-column="quantity"]').allTextContents(),['+1 уп.']);
+  await auditQ.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await auditQ.waitFor({state:'detached'});
+  console.log('PASS: independent stocktake documents, discrepancy-only groups, unchanged rows omitted and container-only difference');
   const orderRow=movementRegister.locator('tbody tr').filter({has:page.locator('[data-inventory-movement="smoke-order-receipt"]')});
   assert.deepEqual(await orderRow.locator('[data-table-column="person"] .inventory-movement-cell-line').allTextContents(),['№ 123456789ABC','Тестовый контрагент']);
   await page.locator('[data-inventory-movement-search]').fill('123456789ABC');
