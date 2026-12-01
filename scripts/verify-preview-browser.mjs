@@ -255,8 +255,13 @@ try {
   await pickOrderOption('orderSeedSupplier','Тестовый контрагент');
   await orderQ.locator('tbody tr:not([data-table-group-level]):visible').filter({hasText:'Крем другой марки'}).waitFor({state:'visible'});
   assert.equal(await orderQ.locator('tbody tr:not([data-table-group-level]):visible').count(),3,'Company catalog includes both linked and unlinked goods, not stock subset');
-  assert.deepEqual(await orderQ.locator('tr[data-table-group-level="group"] summary').allTextContents(),['Марка А','Марка Б']);
-  assert.deepEqual(await orderQ.locator('tr[data-table-group-level="value"] summary').allTextContents(),['Красители','Уход','Гель для ухода','Красители']);
+  assert.deepEqual(await orderQ.locator('tr[data-table-group-level="system"] summary').allTextContents(),['Марка А','Марка Б']);
+  assert.deepEqual(await orderQ.locator('tr[data-table-group-level="group"] summary').allTextContents(),['Красители','Уход','Красители']);
+  assert.deepEqual(await orderQ.locator('tr[data-table-group-level="value"] summary').allTextContents(),['Гель для ухода']);
+  const groupColors=await orderQ.locator('tr[data-table-group-level] td:has(>details)').evaluateAll(cells=>Object.fromEntries(cells.map(cell=>[cell.closest('tr').dataset.tableGroupLevel,[getComputedStyle(cell).backgroundColor,getComputedStyle(cell).color]])));
+  assert.deepEqual(groupColors.system,['rgb(146, 125, 125)','rgb(255, 255, 255)']);
+  assert.deepEqual(groupColors.group,['rgb(205, 186, 186)','rgb(65, 72, 79)']);
+  assert.deepEqual(groupColors.value,['rgb(239, 229, 229)','rgb(65, 72, 79)']);
   await orderQ.locator('[data-order-catalog-sort]').click();
   const grouping=page.locator('[data-order-grouping-groups]');
   const groupingValues=page.locator('[data-order-grouping-values]');
@@ -266,18 +271,18 @@ try {
   assert.equal(await groupingValues.getAttribute('aria-label'),'Группировать по типам');
   assert.deepEqual(await page.locator('[data-inventory-sort-choice]').allTextContents(),['По порядку','В обратном порядке','Название А—Я','Название Я—А']);
   await groupingValues.uncheck();
-  assert.deepEqual(await orderQ.locator('tr[data-table-group-level="group"] summary').allTextContents(),['Марка А','Марка Б']);
-  assert.deepEqual(await orderQ.locator('tr[data-table-group-level="value"] summary').allTextContents(),['Красители','Уход','Красители']);
+  assert.deepEqual(await orderQ.locator('tr[data-table-group-level="system"] summary').allTextContents(),['Марка А','Марка Б']);
+  assert.deepEqual(await orderQ.locator('tr[data-table-group-level="group"] summary').allTextContents(),['Красители','Уход','Красители']);
   await grouping.uncheck();
   assert.deepEqual(await orderQ.locator('tr[data-table-group-level] summary').allTextContents(),['Марка А','Марка Б'],'Manufacturer grouping remains when both switches are off');
   await groupingValues.check();
-  assert.deepEqual(await orderQ.locator('tr[data-table-group-level="group"] summary').allTextContents(),['Марка А','Марка Б']);
+  assert.deepEqual(await orderQ.locator('tr[data-table-group-level="system"] summary').allTextContents(),['Марка А','Марка Б']);
   assert.deepEqual(await orderQ.locator('tr[data-table-group-level="value"] summary').allTextContents(),['Гель для ухода'],'Type-only grouping excludes categories');
   await grouping.check();
-  assert.deepEqual(await orderQ.locator('tr[data-table-group-level="value"] summary').allTextContents(),['Красители','Уход','Гель для ухода','Красители']);
+  assert.deepEqual(await orderQ.locator('tr[data-table-group-level="group"] summary').allTextContents(),['Красители','Уход','Красители']);
   await page.locator('[data-inventory-sort-choice="position-asc"]').click();
 
-  const groupA=orderQ.locator('tr[data-table-group-level="group"]').filter({hasText:'Марка А'});
+  const groupA=orderQ.locator('tr[data-table-group-level="system"]').filter({hasText:'Марка А'});
   await groupA.locator('[data-order-group-check]').check();
   assert.equal(await orderQ.locator('[data-order-seed-check]:checked').count(),2);
   await groupA.locator('[data-order-group-check]').uncheck();
@@ -294,6 +299,8 @@ try {
   await pickOrderOption('orderCatalogManufacturer','Марка Б');
   assert.equal(await orderQ.locator('tbody tr:not([data-table-group-level]):visible').count(),1);
   assert.deepEqual(await orderQ.locator('tr[data-table-group-level] summary').allTextContents(),['Красители'],'Selected manufacturer never repeats as group');
+  assert.equal(await orderQ.locator('tr[data-table-group-level="system"]').count(),0);
+  assert.deepEqual(await orderQ.locator('tr[data-table-group-level="group"] summary').allTextContents(),['Красители']);
   await orderQ.locator('[data-order-catalog-sort]').click();
   await grouping.uncheck();
   await groupingValues.uncheck();
