@@ -691,8 +691,8 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
       const update=()=>{anchor.setAttribute('aria-pressed',String(catalogSorting!=='position-asc'||!groupGroups||!groupValues));filterCatalog();sync();};
       inventoryDesktopSort(anchor,ORDER_CATALOG_SORT_OPTIONS,catalogSorting,value=>{catalogSorting=value;update();},{
         items:[
-          {label:'По группам',checked:groupGroups,data:'data-order-grouping-groups',aria:'Группировать по группам'},
-          {label:'По значениям',checked:groupValues,data:'data-order-grouping-values',aria:'Группировать по значениям'}
+          {label:'По категориям',checked:groupGroups,data:'data-order-grouping-groups',aria:'Группировать по категориям'},
+          {label:'По типам',checked:groupValues,data:'data-order-grouping-values',aria:'Группировать по типам'}
         ],
         onChange:(index,checked)=>{if(index===0)groupGroups=checked;else if(index===1)groupValues=checked;update();}
       });
