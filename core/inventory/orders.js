@@ -162,6 +162,24 @@ function sortedItems(items, mode = 'position') {
   });
 }
 
+// Desktop catalog sorting follows the same position/name directions as Stock.
+const ORDER_CATALOG_SORT_OPTIONS=[
+  {value:'position-asc',label:'По порядку'},
+  {value:'position-desc',label:'В обратном порядке'},
+  {value:'name-asc',label:'Название А—Я'},
+  {value:'name-desc',label:'Название Я—А'},
+];
+function sortOrderCatalogRows(items,mode){
+  const byName=(a,b)=>String(a.name||'').localeCompare(String(b.name||''),'ru',{numeric:true,sensitivity:'base'});
+  const rank=item=>Number(item.position)>0?Number(item.position):Number.MAX_SAFE_INTEGER;
+  return [...items].sort((a,b)=>{
+    if(mode==='name-asc')return byName(a,b);
+    if(mode==='name-desc')return byName(b,a);
+    const difference=rank(a)-rank(b);
+    return (mode==='position-desc'?-difference:difference)||byName(a,b);
+  });
+}
+
 function orderListMarkup(root, desktop = false, companyOrders = null, {showSupplier=false}={}) {
   const status = String(root.dataset.inventoryOrdersStatus || '');
   const supplier = String(root.dataset.inventoryOrdersSupplier || '');
@@ -409,7 +427,7 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
 
   const catalogMode=layer.querySelector('[name="orderCatalogMode"]');
   const manufacturerHost=layer.querySelector('[data-order-manufacturer-host]');
-  let catalogSorting=sorting;
+  let catalogSorting=sorting==='name'?'name-asc':'position-asc';
   let catalogGrouped=true,groupMembership=new Map();
   const expandedGroups=new Map();
   const groupingLevels=()=>{
@@ -442,7 +460,7 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
       if(row)row.hidden=!visible;
       if(visible)visibleIds.add(item.itemId);
     }
-    const ordered=sortedItems(rows,catalogSorting);
+    const ordered=sortOrderCatalogRows(rows,catalogSorting);
     for(const item of ordered){const row=catalogRow(indexByItem.get(item.itemId));if(row)row.parentElement.append(row);}
     groupMembership=catalogGrouped?applyInventoryTableHierarchy(tableHost,ordered.filter(item=>visibleIds.has(item.itemId)),groupingLevels(),expandedGroups,chosen,{rowSelector:'[data-order-seed-check]',rowId:control=>rows[Number(control.dataset.orderSeedCheck)]?.itemId,groupAttribute:'data-order-group-check',openAll:true}):new Map();
   };
@@ -661,7 +679,7 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
     catalogSearch?.addEventListener('input',()=>{filterCatalog();sync();});
     layer.querySelector('[data-order-catalog-filter]')?.addEventListener('click',event=>inventoryDesktopFilter(event.currentTarget,catalogFilters,state=>'<div class="form-grid">'+
       [['category','Категория'],['productType','Тип']].map(([key,label])=>select({name:key,label,value:state[key],options:[{value:'',label:'Все'},...[...new Set(supplierCatalog().map(item=>String(item[key]||'')).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ru')).map(value=>({value,label:value}))]})).join('')+'</div>',next=>{catalogFilters=next;filterCatalog();sync();}));
-    layer.querySelector('[data-order-catalog-sort]')?.addEventListener('click',event=>{const anchor=event.currentTarget;inventoryDesktopSort(anchor,[{value:'position',label:'По порядку'},{value:'name',label:'По названию'}],catalogSorting,value=>{catalogSorting=value;anchor.setAttribute('aria-pressed',String(value!=='position'||!catalogGrouped));filterCatalog();sync();},{items:[{label:'По группам',checked:catalogGrouped,data:'data-order-grouping',aria:'Группировать по группам'}],onChange:(_index,checked)=>{catalogGrouped=checked;anchor.setAttribute('aria-pressed',String(catalogSorting!=='position'||!catalogGrouped));filterCatalog();sync();}});});
+    layer.querySelector('[data-order-catalog-sort]')?.addEventListener('click',event=>{const anchor=event.currentTarget;inventoryDesktopSort(anchor,ORDER_CATALOG_SORT_OPTIONS,catalogSorting,value=>{catalogSorting=value;anchor.setAttribute('aria-pressed',String(value!=='position-asc'||!catalogGrouped));filterCatalog();sync();},{items:[{label:'По группам',checked:catalogGrouped,data:'data-order-grouping',aria:'Группировать по группам'}],onChange:(_index,checked)=>{catalogGrouped=checked;anchor.setAttribute('aria-pressed',String(catalogSorting!=='position-asc'||!catalogGrouped));filterCatalog();sync();}});});
   }
   const rememberSource=()=>{
     if(sourceLoading)return;
@@ -674,7 +692,7 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
     sourceDrafts.set(supplier,draft);
   };
   const replaceSource=(items,draft=new Map())=>{
-    rows.splice(0,rows.length,...sortedItems(items,catalogSorting));
+    rows.splice(0,rows.length,...sortOrderCatalogRows(items,catalogSorting));
     indexByItem.clear();selected.clear();chosen.clear();manuallyChanged.clear();
     rows.forEach((item,index)=>{indexByItem.set(item.itemId,index);selected.set(item.itemId,1);});
     layer.querySelector('[data-inventory-order-seed-table]').innerHTML=directTable();
