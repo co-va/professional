@@ -200,6 +200,35 @@ try {
   await catalog.evaluate(node=>node.v2Close?.());
   await catalog.waitFor({state:'detached'});
   console.log('PASS: counterparty bands, newest orders, bounded independent scroll and sticky header, full grouped catalog Z');
+  // New Desktop purchase order: one Q, real company selector, live catalog.
+  await page.locator('[data-inventory-add-order]').click();
+  await page.locator('[data-inventory-add-order-choice]').click();
+  const orderQ=page.locator('.inventory-order-seed-q');
+  await orderQ.waitFor({state:'visible',timeout:15000});
+  assert.equal(await page.locator('[data-inventory-order-criteria]').count(),0,'Desktop does not open the criteria Q');
+  assert.equal(await orderQ.locator('[data-inventory-order-seed-table] table').count(),1);
+  assert.equal(await orderQ.locator('[data-order-new-counterparty]').textContent(),'+');
+  assert.ok(await orderQ.locator('[data-v2-q-header] [data-inventory-order-create]').isVisible(),'Form order in Q header');
+  const pickOrderOption=async(name,value)=>{
+    await orderQ.locator('[name="'+name+'"]').locator('..').locator('[data-ui-select-trigger]').click();
+    await page.locator('[data-ui-selector] [data-ui-select-option]').filter({hasText:value}).first().click();
+  };
+  await pickOrderOption('orderCatalogMode','Весь каталог');
+  assert.equal(await orderQ.locator('tbody tr:visible').count(),2);
+  assert.ok(await orderQ.locator('[data-inventory-order-create]').isDisabled(),'Order cannot be formed without counterparty');
+  await pickOrderOption('orderSeedSupplier','Тестовый контрагент');
+  const firstOrderRow=orderQ.locator('tbody tr').filter({hasText:'Тестовый краситель'});
+  await firstOrderRow.locator('[data-order-seed-check]').check();
+  await firstOrderRow.locator('input[name^="orderPackages-"]').fill('3');
+  await pickOrderOption('orderCatalogSort','По названию');
+  assert.equal(await firstOrderRow.locator('input[name^="orderPackages-"]').inputValue(),'3');
+  await pickOrderOption('orderCatalogMode','Минимум');
+  assert.ok(await firstOrderRow.isVisible(),'Manual selection is retained when calculation changes');
+  assert.equal(await firstOrderRow.locator('input[name^="orderPackages-"]').inputValue(),'3');
+  assert.equal(await page.locator('.inventory-order-seed-q').count(),1,'One order Q after changes');
+  await orderQ.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await orderQ.waitFor({state:'detached'});
+  console.log('PASS: single Desktop order Q; real company; live calculation and retained quantities');
   await shell.locator('[data-v2-secondary-item="movements"]').click({timeout:15000});
   const movementRegister=page.locator('[data-inventory-movement-register]');
   await movementRegister.locator('tbody tr').first().waitFor({timeout:20000});
