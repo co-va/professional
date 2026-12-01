@@ -243,7 +243,7 @@ function movementAuditGroups(lines) {
   const groups=[
     {name:'Излишки',rows:[],children:[]},
     {name:'Недостача',rows:[],children:[]},
-    {name:'Уточнение количества упаковок',rows:[],children:[]},
+    {name:'Уточнение количества штук',rows:[],children:[]},
   ];
   for(const line of lines){
     const quantity=Number(line.quantity);
@@ -261,14 +261,17 @@ function movementAuditValue(line,key) {
   const values=[];
   if(line[key]!=null)values.push(numberText(line[key])+' '+(line.unit||getInventoryItem(line.itemId)?.unit||''));
   const containers=line[key==='expectedQuantity'?'expectedContainerCount':'actualContainerCount'];
-  if(containers!=null)values.push(numberText(containers)+' уп.');
-  return values.join(' · ');
+  if(containers!=null)values.push(numberText(containers)+' шт.');
+  return movementAuditValueLines(values);
 }
 function movementAuditDifference(line) {
   const quantity=Number(line.quantity),containers=movementAuditContainerDelta(line),values=[];
   if(quantity!==0)values.push(movementSign(line)+numberText(quantity)+' '+(line.unit||getInventoryItem(line.itemId)?.unit||''));
-  if(containers)values.push((containers>0?'+':'−')+numberText(Math.abs(containers))+' уп.');
-  return values.join(' · ');
+  if(containers)values.push((containers>0?'+':'−')+numberText(Math.abs(containers))+' шт.');
+  return movementAuditValueLines(values);
+}
+function movementAuditValueLines(values) {
+  return values.map(value=>'<span class="inventory-audit-value-line">'+escapeHtml(value)+'</span>').join('');
 }
 function movementDesktopOperation(movement={}) {
   if(movement.kind==='ADJUSTMENT')return 'Корректировка';
@@ -2714,6 +2717,18 @@ function movementStockGroups(lines,items,criteria) {
   if(tree.direct.length)groups.push({name:'Без группы',rows:tree.direct.map(item=>item.movementLine),children:[]});
   return groups;
 }
+// Reuse the stock hierarchy only when a discrepancy group actually branches.
+// A shared manufacturer/category/type path is not a useful extra folder.
+function movementAuditStockGroups(lines,items,criteria) {
+  return movementAuditGroups(lines).map(group=>{
+    let children=movementStockGroups(group.rows,items,criteria);
+    if(!children)return group;
+    while(children.length===1&&!children[0].rows.length&&children[0].children.length)
+      children=children[0].children;
+    if(children.length<2)return group;
+    return {...group,rows:[],children};
+  });
+}
 function movementGroupNames(group) {
   return [group.name,...(group.children||[]).flatMap(movementGroupNames)];
 }
@@ -2750,7 +2765,7 @@ function desktopMovementDocuments(movements,records,people,procedures,orders,ite
     const raw=paired?transfers.flatMap(entry=>entry.rows):m.members.flatMap(member=>member.lines||[]);
     const recipe=movementDocumentGroups(m.members,record,movements,people,procedures,orders);
     const classified=!recipe&&(['RECEIPT','TRANSFER'].includes(m.kind))&&raw.length>1;
-    const groups=recipe||(m.kind==='ADJUSTMENT'?movementAuditGroups(raw):(classified?movementStockGroups(raw,items,criteria):null));
+    const groups=recipe||(m.kind==='ADJUSTMENT'?movementAuditStockGroups(raw,items,criteria):(classified?movementStockGroups(raw,items,criteria):null));
     const display=movementDisplayContext(m,people,procedures,record,orders);
     const lines=groups?groups.flatMap(movementGroupRows):raw;
     const notes=[...new Set(m.members.map(movementDesktopNote).filter(Boolean))].join(' · ');
@@ -2807,9 +2822,9 @@ function openMovementDetails(root, movementId) {
     const lines=document.lines;
     const columns=[
       {key:'name',label:'Наименование',render:line=>escapeHtml(line.name||getInventoryItem(line.itemId)?.name||'Позиция')},
-      ...(movement.kind==='ADJUSTMENT'?[{key:'expected',label:'Учёт',render:line=>escapeHtml(movementAuditValue(line,'expectedQuantity'))},{key:'actual',label:'Факт',render:line=>escapeHtml(movementAuditValue(line,'actualQuantity'))}]:[]),
+      ...(movement.kind==='ADJUSTMENT'?[{key:'expected',label:'Остаток до',render:line=>movementAuditValue(line,'expectedQuantity')},{key:'actual',label:'Остаток после',render:line=>movementAuditValue(line,'actualQuantity')}]:[]),
       ...(movement.kind==='TRANSFER'&&!document.pairedTransfer?[{key:'storage',label:'Склад',render:line=>escapeHtml(movementLocationLabel(line.storageLocationId||'primary'))}]:[]),
-      {key:'quantity',label:movement.kind==='ADJUSTMENT'?'Разница':'Кол-во',narrow:true,render:line=>escapeHtml(movement.kind==='ADJUSTMENT'?movementAuditDifference(line):(document.pairedTransfer?'':movementSign(line))+numberText(line.quantity)+' '+(line.unit||getInventoryItem(line.itemId)?.unit||''))}
+      {key:'quantity',label:movement.kind==='ADJUSTMENT'?'Разница':'Кол-во',narrow:movement.kind!=='ADJUSTMENT',render:line=>movement.kind==='ADJUSTMENT'?movementAuditDifference(line):escapeHtml((document.pairedTransfer?'':movementSign(line))+numberText(line.quantity)+' '+(line.unit||getInventoryItem(line.itemId)?.unit||''))}
     ];
     const recipe=document.groups;
     const movementTable=recipe
@@ -2824,7 +2839,7 @@ function openMovementDetails(root, movementId) {
       '<p class="inventory-movement-count" data-movement-detail-count>'+lines.length+'</p>'+
       movementTable+
       (canCorrect?actionBlock(button('Исправить',{data:'data-inventory-movement-correct'})):'')+'</div>';
-    const layer=mountModal(root,modal(markup,{title:movementDesktopOperation(movement),variant:'q',className:'inventory-movement-desktop-q'}));
+    const layer=mountModal(root,modal(markup,{title:movementDesktopOperation(movement),variant:'q',className:'inventory-movement-desktop-q'+(movement.kind==='ADJUSTMENT'?' inventory-movement-audit-detail-q':'')}));
     if(recipe)applyMovementRecipeHierarchy(layer?.querySelector('[data-movement-recipe-groups]'),recipe,{stockGrouped:document.stockGrouped});
     const action=layer?.querySelector('[data-inventory-movement-correct]');
     movementDesktopQAction(layer,action);
