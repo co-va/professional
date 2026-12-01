@@ -204,6 +204,16 @@ try {
   assert.equal(await catalog.locator('[data-company-z-actions],[data-company-actions]:visible').count(),0);
   assert.ok(await catalog.locator('[data-company-profile]').isVisible());
   assert.ok(await catalog.locator('[data-company-hidden]').isVisible());
+  for(const key of ['view','filter','sort']){
+    const tool=catalog.locator('[data-stock-supplier-'+key+']');
+    assert.ok(await tool.isVisible(),key+' visible in Z2');
+    assert.equal(await tool.evaluate(node=>getComputedStyle(node).color),'rgb(224, 214, 214)',key+' has contrast against H');
+  }
+  const catalogSearch=catalog.locator('[name="stockSupplierSearch"]');
+  assert.ok(await catalogSearch.isVisible());
+  assert.equal(await catalogSearch.evaluate(node=>getComputedStyle(node,'::placeholder').color),'rgb(65, 72, 79)');
+  assert.ok(await catalog.locator('[data-company-upload]').isVisible());
+
   const companyAction=catalog.locator('[data-company-catalog-selection-actions]');
   const catalogApply=catalog.locator('[data-stock-supplier-create-selected]');
   assert.equal(await companyAction.isVisible(),false);
