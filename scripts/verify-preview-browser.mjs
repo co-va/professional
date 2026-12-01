@@ -22,7 +22,7 @@ try {
   const smokeStock={items:[
     {itemId:'smoke-stock-a',name:'Тестовый краситель',manufacturer:'Тест',unit:'г',balance:120,position:1,canConsume:true,receiptUnit:'шт.',consumeUnit:'г',packageQuantity:60,conversionRules:[{unit:'шт.',stockPerUnit:60}],locationBalances:[{locationId:'smoke-storage',balance:120}]},
     {itemId:'smoke-stock-b',name:'Тестовый оксидант',manufacturer:'Тест',unit:'мл',balance:200,position:2,canConsume:false,consumeUnit:'мл',locationBalances:[{locationId:'smoke-storage',balance:200}]}
-  ],movements:[{movementId:'smoke-record-movement',kind:'CONSUMPTION',sourceType:'record-consumption',personKey:'smoke-movement-person',personUei:'T003',procedureKey:'smoke-movement-procedure',occurredAt:'2026-01-02T10:00:00Z',lines:[{itemId:'smoke-stock-a',direction:'OUT',quantity:30}],note:'Расход по записи'}],lots:[],orders:[],storageLocations:[{locationId:'primary',name:'Не распределено',isPrimary:true},{locationId:'smoke-storage',name:'Тестовый склад',isPrimary:false}],classificationGroups:[]};
+  ],movements:[{movementId:'smoke-record-movement',kind:'CONSUMPTION',sourceType:'record-consumption',personKey:'smoke-movement-person',personUei:'T003',procedureKey:'smoke-movement-procedure',occurredAt:'2026-01-02T10:00:00Z',lines:[{itemId:'smoke-stock-a',direction:'OUT',quantity:30}],note:'Расход по записи'},{movementId:'smoke-order-receipt',kind:'RECEIPT',sourceType:'inventory-purchase-order',sourceId:'12345678-9abc-4def-8123-123456789abc',occurredAt:'2026-01-01T10:00:00Z',lines:[{itemId:'smoke-stock-a',direction:'IN',quantity:60}],note:'Приход по заказу'}],lots:[],orders:[{orderId:'12345678-9abc-4def-8123-123456789abc',supplier:'Тестовый контрагент',status:'received',receiptMovementId:'smoke-order-receipt',lines:[]}],storageLocations:[{locationId:'primary',name:'Не распределено',isPrimary:true},{locationId:'smoke-storage',name:'Тестовый склад',isPrimary:false}],classificationGroups:[]};
   let movementWrite=null;
   await page.route('**/*',async r=>{
     const url=new URL(r.request().url());
@@ -112,10 +112,16 @@ try {
   const movementRegister=page.locator('[data-inventory-movement-register]');
   await movementRegister.locator('tbody tr').first().waitFor({timeout:20000});
   assert.deepEqual(await movementRegister.locator('thead th').evaluateAll(nodes=>nodes.map(n=>n.dataset.tableColumn)),['date','person','procedure','movement','status','count','note']);
-  assert.equal(await movementRegister.locator('tbody [data-table-column="date"] .inventory-movement-cell-line').count(),2);
+  assert.equal(await movementRegister.locator('tbody tr').first().locator('[data-table-column="date"] .inventory-movement-cell-line').count(),2);
   assert.equal(await movementRegister.locator('tbody [data-table-column="person"] .inventory-movement-cell-line').first().textContent(),'T003');
-  assert.equal(await movementRegister.locator('tbody [data-table-column="procedure"]').textContent(),'Тестовая процедура');
-  assert.equal(await movementRegister.locator('tbody [data-table-column="status"]').textContent(),'Запись');
+  assert.equal(await movementRegister.locator('tbody tr').first().locator('[data-table-column="procedure"]').textContent(),'Тестовая процедура');
+  assert.equal(await movementRegister.locator('tbody tr').first().locator('[data-table-column="status"]').textContent(),'Запись');
+  const orderRow=movementRegister.locator('tbody tr').filter({has:page.locator('[data-inventory-movement="smoke-order-receipt"]')});
+  assert.deepEqual(await orderRow.locator('[data-table-column="person"] .inventory-movement-cell-line').allTextContents(),['№ 123456789ABC','Тестовый контрагент']);
+  await page.locator('[data-inventory-movement-search]').fill('123456789ABC');
+  assert.equal(await movementRegister.locator('tbody tr').count(),1);
+  await page.locator('[data-inventory-movement-search]').fill('Тестовый контрагент');
+  assert.equal(await movementRegister.locator('tbody tr').count(),1);
   await page.locator('[data-inventory-movement-search]').fill('Тестовая процедура');
   assert.equal(await movementRegister.locator('tbody tr').count(),1);
   await page.locator('[data-inventory-movement-search]').fill('');
