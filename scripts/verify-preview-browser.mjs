@@ -42,7 +42,7 @@ try {
         url.pathname.endsWith('/loyalty/deposits/smoke-issued-1/settings')?{depositId:'smoke-issued-1',visibleToPersonOverride:r.request().postDataJSON()?.visibleToPerson}:
         url.pathname.endsWith('/loyalty/deposits')?[{depositId:'smoke-issued-1',programId:'smoke-program-0',programName:'Тестовый депозит 1',person:{key:'smoke-person',name:'Тестовый клиент',uei:'T001'},status:'active',balance:10000,fundedAmount:10000,cardSequence:1,fundedAt:'2026-01-01T10:00:00Z',terms:{amount:10000,amountMode:'fixed',termMode:'indefinite'},history:[{operationId:'smoke-funding',kind:'deposit-funding',direction:'in',amount:10000,occurredAt:'2026-01-01T10:00:00Z',recordedAt:'2026-01-02T10:00:00Z',origin:'application',walletName:'Наличные',recordId:'smoke-record'}]},{depositId:'smoke-issued-debt',programId:'smoke-program-0',programName:'Тестовый депозит 1',person:{key:'smoke-debt-person',name:'Долг'},status:'active',balance:20000,fundedAmount:20000,cardSequence:2,fundedAt:'2025-01-01T10:00:00Z',terms:{amount:50000,amountMode:'fixed',termMode:'dated',termStartDate:'2025-01-01',termEndDate:'2099-12-31'},history:[]},{depositId:'smoke-issued-future',programId:'smoke-program-0',programName:'Тестовый депозит 1',person:{key:'smoke-future-person',name:'Будущая карта'},status:'active',balance:20000,fundedAmount:20000,cardSequence:3,fundedAt:'2025-01-01T10:00:00Z',terms:{amount:50000,amountMode:'fixed',termMode:'dated',termStartDate:'2099-01-01',termEndDate:'2099-12-31'},history:[]}]:
         url.pathname.endsWith('/loyalty/personal-accounts')?[{personKey:'smoke-person',hasActivity:true,balance:0,debtTotal:0,movements:[{id:'smoke-event',kind:'funding',amount:100,occurredAt:'2026-01-01T10:00:00Z'}],debts:[]}]:
-        url.pathname.endsWith('/business-state/journal')?{records:[{id:'smoke-recipe-record',date:'2026-01-02',from:'10:00',to:'11:00',person:{key:'smoke-movement-person',uei:'T003',name:'Тестовый клиент'},procedures:[{id:'smoke-movement-procedure',name:'Тестовая процедура'}],consumablesPosted:true,consumableTemplates:[{procedureId:'smoke-movement-procedure',groups:[{name:'Корни',items:[{itemId:'smoke-stock-a',quantity:10,unit:'г'}]},{name:'Длина',items:[{itemId:'smoke-stock-a',quantity:20,unit:'г'}]}]}]}],recordEvents:[],people:[]}:
+        url.pathname.endsWith('/business-state/journal')?{records:[{id:'smoke-recipe-record',date:'2026-01-02',from:'10:00',to:'11:00',person:{key:'smoke-movement-person',uei:'T003',name:'Тестовый клиент'},procedures:[{id:'smoke-movement-procedure',name:'Тестовая процедура'}],consumablesPosted:true,consumableTemplates:[{procedureId:'smoke-movement-procedure',groups:[{name:'Корни',items:[{itemId:'smoke-stock-a',quantity:10,unit:'г'}]},{name:'Своя формула',items:[{itemId:'smoke-stock-a',quantity:20,unit:'г'}]}]}]}],recordEvents:[],people:[]}:
         url.pathname.endsWith('/business-state/operational')?{procedures:[{id:'smoke-movement-procedure',name:'Тестовая процедура'}],days:[]}:
         url.pathname.endsWith('/auth/email-verification/status')?{email:'preview@example.invalid',verified:true}:{};
       if (url.pathname.endsWith('/business-state/operational')) await operationalReady;
@@ -130,12 +130,16 @@ try {
   const detailQ=page.locator('.inventory-movement-desktop-q');
   const recipe=detailQ.locator('[data-movement-recipe-groups]');
   await recipe.waitFor({state:'visible'});
-  assert.deepEqual(await recipe.locator('summary').allTextContents(),['Корни','Длина']);
+  assert.equal(await recipe.locator('table').count(),1,'One table for all recipe groups');
+  assert.equal(await recipe.locator('thead').count(),1,'One header for all recipe groups');
+  assert.deepEqual(await recipe.locator('tbody tr[data-table-group-level] summary').allTextContents(),['Корни','Своя формула']);
   assert.equal(await recipe.locator('[data-table-column="storage"]').count(),0);
   assert.deepEqual(await recipe.locator('tbody [data-table-column="quantity"]').allTextContents(),['−10 г','−20 г']);
   await recipe.locator('summary').first().click();
   assert.equal(await recipe.locator('details').first().evaluate(node=>node.open),false);
   assert.equal(await recipe.locator('details').last().evaluate(node=>node.open),true);
+  await recipe.locator('tbody tr:not([data-table-group-level])').first().waitFor({state:'hidden'});
+  assert.equal(await recipe.locator('tbody tr:not([data-table-group-level])').last().isVisible(),true);
   await detailQ.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await detailQ.waitFor({state:'detached'});
   await page.locator('[data-inventory-add-movement]').click({timeout:20000});
