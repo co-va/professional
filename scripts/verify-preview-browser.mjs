@@ -217,7 +217,11 @@ try {
     await orderQ.locator('[name="'+name+'"]').locator('..').locator('[data-ui-select-trigger]').click();
     await page.locator('[data-ui-selector] [data-ui-select-option]').filter({hasText:value}).first().click();
   };
-  assert.equal(await orderQ.locator('tbody tr:visible').count(),0);
+  assert.equal(await orderQ.locator('tbody tr:visible').count(),2,'No counterparty: whole stock');
+  await pickOrderOption('orderCatalogMode','Минимальный остаток');
+  assert.equal(await orderQ.locator('tbody tr:visible').count(),1,'Threshold applies to whole stock');
+  await pickOrderOption('orderCatalogMode','Каталог');
+  assert.equal(await orderQ.locator('tbody tr:visible').count(),2);
   assert.ok(await orderQ.locator('[data-inventory-order-create]').isDisabled());
   await pickOrderOption('orderSeedSupplier','Тестовый контрагент');
   assert.equal(await orderQ.locator('tbody tr:visible').count(),1);
