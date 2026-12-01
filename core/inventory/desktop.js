@@ -58,7 +58,7 @@ export function bindInventoryTableRows(host,selector,open){
 }
 
 // Shared native table hierarchy, originally owned by the stock table.
-export function applyInventoryTableHierarchy(host,items,levels,expanded,selected,{rowSelector='[data-stock-item-check]',rowId=control=>control.dataset.stockItemCheck,groupAttribute='data-stock-group-check',openAll=false}={}){
+export function applyInventoryTableHierarchy(host,items,levels,expanded,selected,{rowSelector='[data-stock-item-check]',rowId=control=>control.dataset.stockItemCheck,groupAttribute='data-stock-group-check',openAll=false,levelFor=(criterion,depth)=>depth?'value':'group'}={}){
   const body=host?.querySelector('tbody');
   const membership=new Map();
   if(!body)return membership;
@@ -73,7 +73,7 @@ export function applyInventoryTableHierarchy(host,items,levels,expanded,selected
     const sole=children.length===1&&node.direct.length===0;
     for(const child of children){
       const tr=doc.createElement('tr');
-      tr.dataset.tableGroupLevel=ancestors.length?'value':'group';
+      tr.dataset.tableGroupLevel=levelFor(child.group,ancestors.length);
       const ids=child.items.map(item=>String(item.itemId));
       membership.set(child.key,ids);
       const selection=doc.createElement('td');selection.dataset.tableColumn='select';
@@ -91,7 +91,7 @@ export function applyInventoryTableHierarchy(host,items,levels,expanded,selected
       fragment.append(tr);
       const entry={tr,details,ancestors,leaves:[]};disclosures.push(entry);
       append(child,[...ancestors,entry]);
-      details.addEventListener('toggle',()=>{expanded.set(child.key,details.open);sync();});
+      details.addEventListener('toggle',()=>{if(!tr.isConnected)return;expanded.set(child.key,details.open);sync();});
     }
     for(const item of node.direct){
       const row=byId.get(String(item.itemId));
