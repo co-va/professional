@@ -1341,6 +1341,23 @@
  .v2-app--workspace [data-inventory-table].ui-data-table--compact :is(th,td)[data-table-narrow]:not([data-table-column="drag"],[data-table-column="select"]){white-space:nowrap;overflow-wrap:normal;word-break:normal}
  .v2-app--workspace .inventory-orders-section,.v2-app--workspace .inventory-orders-section>.v2-section__content{display:flex;flex-direction:column;flex:1 1 auto;min-height:0;min-width:0}
  .v2-app--workspace .inventory-orders-section{margin-bottom:0}
+ /* Counterparties Z1: the existing company card defines each band's height. */
+ .v2-app--workspace [data-counterparty-order-bands]{display:flex;flex-direction:column;gap:16px;min-width:0;width:100%}
+ .v2-app--workspace .inventory-counterparty-order-band{display:grid;grid-template-columns:min(338px,32%) minmax(0,1fr);align-items:stretch;gap:16px;min-width:0}
+ .v2-app--workspace .inventory-counterparty-order-band>.entity-visual-card{width:100%;max-width:338px;align-self:start;margin:0}
+ .v2-app--workspace .inventory-counterparty-order-panel{position:relative;min-width:0;min-height:0}
+ .v2-app--workspace .inventory-counterparty-order-panel>:is([data-counterparty-orders],[data-counterparty-unassigned-orders]){position:absolute;inset:0;min-width:0;min-height:0;display:flex;flex-direction:column}
+ .v2-app--workspace .inventory-counterparty-order-panel [data-inventory-table]{flex:1 1 auto;min-height:0;min-width:0;max-height:100%;overflow:auto;overscroll-behavior:contain}
+ .v2-app--workspace .inventory-counterparty-order-panel [data-inventory-table] table{width:100%;min-width:480px;table-layout:fixed;border-collapse:separate;border-spacing:0}
+ .v2-app--workspace .inventory-counterparty-order-panel [data-inventory-table] thead th{position:sticky;top:0;z-index:2;height:32px;min-height:32px;background:var(--desktop-table-header-bg)}
+ .v2-app--workspace .inventory-counterparty-order-panel [data-inventory-table] tbody td{height:var(--h-list-row);box-sizing:border-box;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-inline:6px}
+ .v2-app--workspace .inventory-counterparty-order-panel [data-inventory-table] :is(th,td)[data-table-column="date"]{width:86px}
+ .v2-app--workspace .inventory-counterparty-order-panel [data-inventory-table] :is(th,td)[data-table-column="order"]{width:118px}
+ .v2-app--workspace .inventory-counterparty-order-panel [data-inventory-table] :is(th,td)[data-table-column="status"]{width:96px}
+ .v2-app--workspace .inventory-counterparty-order-panel [data-inventory-table] :is(th,td)[data-table-column="count"]{width:54px;text-align:right}
+ .v2-app--workspace .inventory-counterparty-order-panel [data-inventory-table] :is(th,td)[data-table-column="total"]{width:86px;text-align:right}
+ .v2-app--workspace .inventory-counterparty-unassigned-label{aspect-ratio:338/213;display:grid;place-items:center;min-width:0;color:var(--text-secondary)}
+
 }
 
 /* Desktop storage picker: shared Compact geometry and action menu rows.
