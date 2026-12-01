@@ -1346,7 +1346,7 @@ function openInventoryOrderZ(root, orderId) {
 
   // Legacy orders can be repaired through the existing formed-order API only
   // when its recreation of line snapshots is demonstrably lossless.
-  const openSupplierQ=async()=>{
+  const openSupplierQ=async(afterLinked=null)=>{
     const saved=current();if(!saved||saved.status!=='formed')return;
     let companies;
     try{const module=await import('./counterparties.js');companies=await module.loadInventoryOrderCompanies();}
@@ -1373,7 +1373,11 @@ function openInventoryOrderZ(root, orderId) {
         await verifyLegacyOrderAssociation(fresh,company.name);
         popup.v2Close?.();
         saveAndRefresh();
-      }catch(error){errorHost.textContent=String(error.message||error);submit.disabled=false;}
+      }catch(error){errorHost.textContent=String(error.message||error);submit.disabled=false;return;}
+      // Resume only after the existing Core ACK and refreshed order confirm the link.
+      if(desktop&&layer.isConnected&&String(current()?.supplier||'').trim()===String(company.name||'').trim()&&typeof afterLinked==='function'){
+        try{await afterLinked();}catch(error){openNotice({title:'Заказ',message:String(error.message||error)});}
+      }
     });
   };
   const openPayQ = async () => {
@@ -1564,24 +1568,19 @@ function openInventoryOrderZ(root, orderId) {
     if(desktop){
       const formed=order.status==='formed',linked=!!String(order.supplier||'').trim();
       // Same H toolbar/button palette as the accepted Desktop list tools.
-      // Keep all formed-order controls present even for a historical order
-      // without a supplier; inability to save is not a reason to hide tools.
+      // Legacy orders can initiate editing/addition; payment requires a supplier.
       const icon=(kind,data,label,accent=false)=>compactButton({
         kind,className:'ui-button people-desktop-icon'+(accent?' people-desktop-add':''),
         data:data+' title="'+escapeHtml(label)+'"',aria:label,
       });
       const tool=(label,data,aria,className='')=>button(label,{variant:'secondary',className,
         data:data+' title="'+escapeHtml(aria)+'"',aria});
-      // Same building glyph as the Counterparties navigation item (card-deck.js).
-      // The navigation renderer is private; only the existing path is reused here.
-      const companyIcon='<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21V5h12v16M15 10h6v11M1 21h22M7 9h4M7 13h4M7 17h4M18 14h1M18 17h1"/></svg>';
       const exportTool=tool(DATA_EXCHANGE_ICON,'data-order-z-export','Выгрузить / поделиться','people-desktop-icon');
       const [header]=setV2ZHeaderRows(layer,[
         '<section data-people-desktop-toolbar><div class="people-desktop-tools"><div class="people-desktop-actions people-desktop-actions--right">'+
         (formed
-          ?tool('Оплатить','data-order-z-pay','Оплатить','people-desktop-add')+
+          ?(linked?tool('Оплатить','data-order-z-pay','Оплатить','people-desktop-add'):'')+
             exportTool+
-            (!linked?tool(companyIcon,'data-order-link-open','Указать контрагента','people-desktop-icon'):'')+
             icon('bulk','data-order-z-edit','Редактор')+
             tool('+','data-order-z-add','Добавить позиции','people-desktop-icon people-desktop-add')
           :(order.status==='paid'?tool('Получен','data-order-z-receive','Получен'):'')+
@@ -1594,9 +1593,8 @@ function openInventoryOrderZ(root, orderId) {
         const node=header?.querySelector(selector);if(!node)return;
         node.disabled=disabled;node.addEventListener('click',action);
       };
-      bind('[data-order-link-open]',openSupplierQ,!!draft||busy);
-      bind('[data-order-z-add]',linked?openAddQ:openSupplierQ,busy);
-      bind('[data-order-z-pay]',linked?openPayQ:openSupplierQ,!!draft||busy);
+      bind('[data-order-z-add]',()=>linked?openAddQ():openSupplierQ(openAddQ),busy);
+      bind('[data-order-z-pay]',()=>{if(current()?.status==='formed'&&String(current()?.supplier||'').trim())return openPayQ();},!!draft||busy);
       bind('[data-order-z-export]',()=>openInventoryOrderExport(layer,orderId,orderNumber(orderId)),!!draft||busy);
       bind('[data-order-z-receive]',openReceiveQ);
       bind('[data-order-z-return]',returnSupplierAction);
@@ -1610,7 +1608,8 @@ function openInventoryOrderZ(root, orderId) {
         save=slot.querySelector('[data-order-z-save]');
         edit.setAttribute('aria-pressed',String(!!draft));
         edit.disabled=busy;
-        edit.addEventListener('click',()=>{if(busy)return;if(!linked)return openSupplierQ();if(draft){if(dirty())return;draft=null;baseline=null;}else startEdit();showError('');render();});
+        const toggleEditor=()=>{if(busy)return;if(draft){if(dirty())return;draft=null;baseline=null;}else startEdit();showError('');render();};
+        edit.addEventListener('click',()=>{if(busy)return;if(!linked)return openSupplierQ(toggleEditor);toggleEditor();});
         save.addEventListener('click',saveInline);
       }
       const syncEdit=()=>{if(edit)edit.hidden=dirty();if(save){save.hidden=!dirty();save.disabled=busy;}};
