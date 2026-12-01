@@ -689,7 +689,7 @@ function stockSupplierFilterFields(categories,state,companyWide=false){
     [['Артикул','sku'],['Штрихкод','barcode'],['Единица','unit'],['В упаковке','packageQuantity'],['Цена','price'],['Закупочная цена','purchase'],['Примечание','note']].map(([label,name])=>fieldFor(label,name,presence)).join('')+'</div>';
 }
 
-function openStockSupplierBrand(company,brand,categories,onLinked,{zLayer=null,zHost=null,openProfile=null,openHidden=null,knownStatuses=null,onReload=null,hiddenCatalog=false}={}) {
+function openStockSupplierBrand(company,brand,categories,onLinked,{zLayer=null,zHost=null,openProfile=null,openHidden=null,openUpload=null,knownStatuses=null,onReload=null,hiddenCatalog=false}={}) {
   const companyWide=Boolean(zLayer||hiddenCatalog);
   const allRows=[...categories.values()].flat();
   const byId=new Map(allRows.map(row=>[String(row.id),row]));
@@ -748,10 +748,12 @@ function openStockSupplierBrand(company,brand,categories,onLinked,{zLayer=null,z
       right.className='people-desktop-actions people-desktop-actions--right';
       if(zLayer){
         right.innerHTML=compactButton({kind:'bulk',data:'data-company-catalog-selection-actions title="Операции с выбранными позициями" hidden',aria:'Операции с выбранными позициями'})+
+          button(DATA_EXCHANGE_ICON,{variant:'secondary',className:'people-desktop-icon',data:'data-company-upload title="Загрузить каталог"',aria:'Загрузить каталог'})+
           compactButton({kind:'hidden',data:'data-company-hidden title="Скрытые позиции"',aria:'Скрытые позиции'})+
           compactButton({kind:'profile',data:'data-company-profile title="Профиль контрагента"',aria:'Профиль контрагента'});
         right.querySelector('[data-company-profile]')?.addEventListener('click',()=>openProfile?.());
         right.querySelector('[data-company-hidden]')?.addEventListener('click',()=>openHidden?.());
+        right.querySelector('[data-company-upload]')?.addEventListener('click',()=>{if(!busy&&!orderUncertain)openUpload?.();});
         right.querySelector('[data-company-catalog-selection-actions]')?.addEventListener('click',event=>{
           const rows=allRows.filter(row=>selected.has(String(row.id)));
           if(!rows.length||busy||orderUncertain)return;
@@ -1014,7 +1016,7 @@ async function openCatalogRow(company, row, { itemId = '', onLinked = () => {} }
 }
 
 // One global intake for all supplier files; the OS picker opens on a direct tap.
-function openImport(onSaved) {
+function openImport(onSaved, fixedCompany=null) {
   const input = document.createElement('input');
   input.type = 'file';
   input.accept = '.xlsx,.pdf,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
@@ -1024,25 +1026,26 @@ function openImport(onSaved) {
   input.addEventListener('change', () => {
     const file = input.files?.[0] || null;
     cleanup();
-    if (file) openImportPreview(onSaved, file);
+    if (file) openImportPreview(onSaved, file, fixedCompany);
   }, { once: true });
   input.addEventListener('cancel', cleanup, { once: true });
   input.click();
 }
 
-function openImportPreview(onSaved, file) {
+function openImportPreview(onSaved, file, fixedCompany=null) {
   const layer = mountModal(document.body, modal(
     '<div data-counterparty-preview></div><div data-counterparty-target></div>' +
     '<p class="form-error" data-counterparty-import-error role="alert"></p>' +
     actionBlock(button('Загрузить', { data: 'data-counterparty-import-save', disabled: true })),
-    { title: 'Проверка Excel', variant: 'q', surface: 'app' }));
+    { title: fixedCompany?'Загрузить каталог':'Проверка Excel', variant: 'q', surface: 'app' }));
   if (!layer) return;
   const preview = layer.querySelector('[data-counterparty-preview]');
   const target = layer.querySelector('[data-counterparty-target]');
   const errorHost = layer.querySelector('[data-counterparty-import-error]');
   const save = layer.querySelector('[data-counterparty-import-save]');
   let result = null;
-  const chosenCompany = () => String(layer.querySelector('[name="counterpartyId"]')?.value || '');
+  if(inventoryDesktop(layer))moveDesktopQTool(save);
+  const chosenCompany = () => String(fixedCompany?.id||layer.querySelector('[name="counterpartyId"]')?.value || '');
   const proposedName = () => String(layer.querySelector('[name="newCounterpartyName"]')?.value || '').trim();
   const sync = () => {
     const nameField = layer.querySelector('[name="newCounterpartyName"]')?.closest('.field');
@@ -1053,7 +1056,7 @@ function openImportPreview(onSaved, file) {
   const check = async () => {
     preview.textContent = 'Проверяем Excel…';
     try {
-      const [parsed, companies] = await Promise.all([importExcel('/preview', file), loadCompanies()]);
+      const [parsed, companies] = await Promise.all([importExcel('/preview', file), fixedCompany?Promise.resolve([fixedCompany]):loadCompanies()]);
       if (!layer.isConnected) return;
       result = parsed;
       preview.innerHTML = '<p>' + escapeHtml(file.name) + ' · ' + parsed.count + ' поз.</p>' +
@@ -1064,14 +1067,14 @@ function openImportPreview(onSaved, file) {
           rightTop: money(row.listPrice), interactive: false,
         }))) : '');
       const known = Array.isArray(companies) ? companies : [];
-      target.innerHTML = select({
+      target.innerHTML = fixedCompany?'<p>Контрагент: <strong>'+escapeHtml(fixedCompany.name)+'</strong></p>':select({
         label: 'Контрагент', name: 'counterpartyId',
         value: parsed.matchedCounterpartyId || '', searchable: true,
         options: [{ value: '', label: 'Новый контрагент' },
           ...known.map(row => ({ value: row.id, label: row.name }))],
       }) + field({ label: 'Название нового контрагента', name: 'newCounterpartyName',
         value: parsed.supplierName || '' });
-      if (parsed.ambiguousMatch) errorHost.textContent =
+      if (!fixedCompany&&parsed.ambiguousMatch) errorHost.textContent =
         'Есть несколько контрагентов с таким названием. Выберите нужного.';
       if (parsed.status !== 'READY') errorHost.textContent =
         'Сначала исправьте файл. Позиции не загружены.';
@@ -1952,7 +1955,7 @@ async function openCompany(companyId, root, onChanged = () => {}, { initialCompa
   const desktopCompany=inventoryDesktop(layer);
   const renderCatalog = (entries, list) => {
       if(desktopCompany){
-        openStockSupplierBrand(company,company.name,companyCatalogCategories(entries),()=>{catalogCache?.delete(String(companyId));onChanged();root.counterpartyOrdersRefresh?.();},{zLayer:layer,zHost:list,knownStatuses:catalogLinkStatuses,openProfile:openCompanyProfile,openHidden:openExcludedCatalogItems,onReload:()=>showCatalog()});
+        openStockSupplierBrand(company,company.name,companyCatalogCategories(entries),()=>{catalogCache?.delete(String(companyId));onChanged();root.counterpartyOrdersRefresh?.();},{zLayer:layer,zHost:list,knownStatuses:catalogLinkStatuses,openProfile:openCompanyProfile,openHidden:openExcludedCatalogItems,openUpload:()=>openImport(async()=>{catalogCache?.delete(String(companyId));await refresh();await onChanged();},company),onReload:()=>showCatalog()});
         return;
       }
       const brands = catalogBrands(entries);
