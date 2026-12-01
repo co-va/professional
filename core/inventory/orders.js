@@ -3,7 +3,7 @@ import {
   actionBlock, button, compactButton, datePicker, emptyState, field, initDatePickers,
   modal, mountModal, mountV2ZLayer, openNotice, openSharedProfileSettingsMenu,
   select, list, twoColumnLayout, v2ListEntries, v2ListEntry, v2ZLayer,
-  workspaceHeaderContext, v2Section, setV2ZHeaderRows,
+  workspaceHeaderContext, v2Section,
 } from '../../ui/ui.js';
 import { canUseCapability } from '../access.js';
 import { VIEW_ICON, DATA_EXCHANGE_ICON } from '../../ui/buttons/index.js';
@@ -1567,28 +1567,21 @@ function openInventoryOrderZ(root, orderId) {
       escapeHtml(String(claims.length)) + '</p>' : '';
     if(desktop){
       const formed=order.status==='formed',linked=!!String(order.supplier||'').trim();
-      // Same H toolbar/button palette as the accepted Desktop list tools.
-      // Legacy orders can initiate editing/addition; payment requires a supplier.
-      const icon=(kind,data,label,accent=false)=>compactButton({
-        kind,className:'ui-button people-desktop-icon'+(accent?' people-desktop-add':''),
-        data:data+' title="'+escapeHtml(label)+'"',aria:label,
-      });
-      const tool=(label,data,aria,className='')=>button(label,{variant:'secondary',className,
-        data:data+' title="'+escapeHtml(aria)+'"',aria});
-      const exportTool=tool(DATA_EXCHANGE_ICON,'data-order-z-export','Выгрузить / поделиться','people-desktop-icon');
-      const [header]=setV2ZHeaderRows(layer,[
-        '<section data-people-desktop-toolbar><div class="people-desktop-tools"><div class="people-desktop-actions people-desktop-actions--right">'+
-        (formed
-          ?(linked?tool('Оплатить','data-order-z-pay','Оплатить','people-desktop-add'):'')+
-            exportTool+
-            icon('bulk','data-order-z-edit','Редактор')+
-            tool('+','data-order-z-add','Добавить позиции','people-desktop-icon people-desktop-add')
-          :(order.status==='paid'?tool('Получен','data-order-z-receive','Получен'):'')+
-            (order.status==='received'?icon('repeat','data-order-z-return','Вернуть поставщику')+
-              (outstanding>0.009?icon('payment','data-order-z-refund','Возврат денег'):''):'')+
-            exportTool)+
-        '</div></div></section>',
-      ],{desktopTitle:title});
+      // Reuse the same Desktop inventory toolbar as Stock and Counterparties.
+      const exportTool={label:DATA_EXCHANGE_ICON,className:'v2-desktop-tool-icon',data:'data-order-z-export',aria:'Выгрузить / поделиться'};
+      const header=inventoryDesktopHeader(layer,title,'',formed?[
+        ...(linked?[{label:'Оплатить',data:'data-order-z-pay',aria:'Оплатить',className:'people-desktop-add'}]:[]),
+        exportTool,
+        {kind:'bulk',className:'ui-button people-desktop-icon',data:'data-order-z-edit',aria:'Редактор',popup:false},
+        {label:'+',className:'v2-desktop-tool-primary',data:'data-order-z-add',aria:'Добавить позиции'},
+      ]:[
+        ...(order.status==='paid'?[{label:'Получен',data:'data-order-z-receive',aria:'Получен'}]:[]),
+        ...(order.status==='received'?[
+          {kind:'repeat',className:'ui-button people-desktop-icon',data:'data-order-z-return',aria:'Вернуть поставщику'},
+          ...(outstanding>0.009?[{kind:'payment',className:'ui-button people-desktop-icon',data:'data-order-z-refund',aria:'Возврат денег'}]:[]),
+        ]:[]),
+        exportTool,
+      ],{listToolbar:true});
       const bind=(selector,action,disabled=false)=>{
         const node=header?.querySelector(selector);if(!node)return;
         node.disabled=disabled;node.addEventListener('click',action);

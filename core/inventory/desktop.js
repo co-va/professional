@@ -4,15 +4,16 @@ import {isV2DesktopWorkspace} from '../../ui/v2/geometry.js';
 import {compactCheck,sortGroupingSection} from '../../ui/selection/check-list.js';
 import {stockGroupTree,sortedStockChildren} from './grouping.js';
 export const inventoryDesktop=root=>isV2DesktopWorkspace(root?.closest('[data-v2-app]'));
-export function inventoryDesktopHeader(root,title,left='',actions=[],{context='',leading=''}={}){
+export function inventoryDesktopHeader(root,title,left='',actions=[],{context='',leading='',listToolbar=false}={}){
  if(!inventoryDesktop(root))return null;
  const query=actions.filter(a=>['filter','sort'].includes(a.kind));
- const actionMarkup=a=>a.kind?compactButton({kind:a.kind,data:a.data+' title="'+escapeHtml(a.aria||'')+'" aria-haspopup="dialog" aria-pressed="false"',aria:a.aria}):button(a.label,{variant:'secondary',className:a.className||'',data:a.data+' title="'+escapeHtml(a.aria||'')+'"',aria:a.aria||''});
- const right=actions.filter(a=>!query.includes(a)).map(a=>query.length&&!a.kind?actionMarkup({...a,className:a.className?.includes('v2-desktop-tool-primary')?'people-desktop-icon people-desktop-add':a.className?.includes('v2-desktop-tool-icon')?'people-desktop-icon':a.className}):actionMarkup(a)).join('');
+ const useListToolbar=listToolbar||query.length>0;
+ const actionMarkup=a=>a.kind?compactButton({kind:a.kind,className:a.className||'',data:a.data+' title="'+escapeHtml(a.aria||'')+'"'+(a.popup===false?'':' aria-haspopup="dialog"')+' aria-pressed="false"',aria:a.aria}):button(a.label,{variant:'secondary',className:a.className||'',data:a.data+' title="'+escapeHtml(a.aria||'')+'"',aria:a.aria||''});
+ const right=actions.filter(a=>!query.includes(a)).map(a=>useListToolbar&&!a.kind?actionMarkup({...a,className:a.className?.includes('v2-desktop-tool-primary')?'people-desktop-icon people-desktop-add':a.className?.includes('v2-desktop-tool-icon')?'people-desktop-icon':a.className}):actionMarkup(a)).join('');
  const search=left.startsWith('<div class="ui-search-field">')?left.slice('<div class="ui-search-field">'.length,-6):left;
- const html=query.length
+ const html=useListToolbar
   ?'<section data-people-desktop-toolbar><div class="people-desktop-tools">'+(leading?'<div class="people-desktop-actions people-desktop-query-tools">'+leading+'</div>':'')+search+
-    '<div class="people-desktop-actions people-desktop-query-tools">'+query.map(actionMarkup).join('')+'</div>'+
+    (query.length?'<div class="people-desktop-actions people-desktop-query-tools">'+query.map(actionMarkup).join('')+'</div>':'')+
     '<div class="people-desktop-actions people-desktop-actions--right">'+(context?'<div class="v2-desktop-tool-context">'+context+'</div>':'')+right+'</div></div></section>'
   :'<div class="v2-desktop-tool-row"><div class="v2-desktop-tool-context">'+left+'</div><div class="v2-desktop-tool-actions">'+right+'</div></div>';
  const [row]=setV2ZHeaderRows(root,[html],{desktopTitle:title});
