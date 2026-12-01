@@ -743,7 +743,33 @@ function openStockSupplierBrand(company,brand,categories,onLinked,{zLayer=null,z
       search=toolbar.querySelector('[name="stockSupplierSearch"]');
       const right=header.ownerDocument.createElement('div');
       right.className='people-desktop-actions people-desktop-actions--right';
-      if(zLayer){right.innerHTML=compactButton({kind:'settings',data:'data-company-z-actions',aria:'Действия контрагента'});right.querySelector('[data-company-z-actions]')?.addEventListener('click',()=>companyActions?.());}
+      if(zLayer){
+        right.innerHTML=compactButton({kind:'settings',data:'data-company-z-actions',aria:'Действия контрагента'})+
+          button('Действия',{variant:'secondary',data:'data-company-catalog-selection-actions'});
+        right.querySelector('[data-company-z-actions]')?.addEventListener('click',()=>companyActions?.());
+        right.querySelector('[data-company-catalog-selection-actions]')?.addEventListener('click',()=>{
+          const rows=allRows.filter(row=>selected.has(String(row.id)));
+          if(!rows.length||busy||orderUncertain)return;
+          openSharedProfileSettingsMenu({title:'Выбранные позиции',actions:[
+            {id:'details',label:'Карточка товара',onSelect:()=>openCatalogProductDetails(rows[0],statuses.get(String(rows[0].id)),company,()=>onReload?.())},
+            {id:'edit',label:'Групповой редактор',onSelect:()=>openSupplierBulkEditor(company,rows,()=>{selected.clear();onReload?.();onLinked?.();})},
+            {id:'hide',label:'Скрыть',onSelect:()=>{
+              const confirm=mountModal(document.body,modal('<p>Скрыть '+rows.length+' позиций? Их можно восстановить через «Скрытые».</p>'+
+                '<p class="form-error" data-company-exclude-error role="alert"></p>'+
+                actionBlock(button('Скрыть',{variant:'delete-outline',data:'data-company-exclude-apply'})),
+                {title:'Подтверждение скрытия',variant:'x',xRole:'action',surface:'app'}));
+              const submit=confirm?.querySelector('[data-company-exclude-apply]');
+              submit?.addEventListener('click',async()=>{
+                submit.disabled=true;
+                try{
+                  await json('/'+urlId(company.id)+'/catalog/selection',{method:'POST',body:{rowIds:rows.map(row=>String(row.id)),excluded:true}});
+                  confirm.v2Close?.();selected.clear();onLinked?.();onReload?.();
+                }catch(error){confirm.querySelector('[data-company-exclude-error]').textContent=errText(error);submit.disabled=false;}
+              });
+            }},
+          ]});
+        });
+      }
       if(actions){right.append(actions);actions.style.margin='0';}
       toolbar.append(right);header.append(toolbar);
       const totals=header.ownerDocument.createElement('div');
@@ -795,6 +821,7 @@ function openStockSupplierBrand(company,brand,categories,onLinked,{zLayer=null,z
       if(desktop)actions.hidden=!selected.size;
     }
     if(count){count.hidden=!desktop;count.textContent=zLayer?String([...visibleCategories.values()].flat().length)+' / '+selected.size:String(selected.size);}
+    if(zLayer){const control=layer.querySelector('[data-company-catalog-selection-actions]');if(control){control.hidden=!selected.size;control.disabled=busy||orderUncertain||!selected.size;}}
     if(zLayer)host.querySelectorAll('[data-company-brand-check]').forEach(input=>{const rows=companyCatalogGroupRows(visibleCategories,input.dataset.companyBrandCheck);const marked=rows.filter(row=>selected.has(String(row.id))).length;input.checked=rows.length>0&&marked===rows.length;input.indeterminate=marked>0&&marked<rows.length;input.disabled=busy||orderUncertain;});
     if(!desktop){if(create)create.textContent='Создать карточку · '+selected.size;return;}
     const ordering=[...selected].filter(id=>stockSupplierOrderQuantity(quantities.get(id))>0);
@@ -2132,6 +2159,7 @@ async function openCompany(companyId, root, onChanged = () => {}, { initialCompa
   };
   const openCompanyActions=()=>{
     openSharedProfileSettingsMenu({ title: 'Контрагент', actions: [
+      ...(desktopCompany?[{id:'info',label:'Информация',onSelect:()=>mountModal(layer,modal(counterpartyInformation(company),{title:company.name,variant:'q'}))}]:[]),
       { id: 'edit', label: 'Редактировать', variant: 'primary', onSelect: () =>
         openCompanyEditor(company, saved => {
           company = { ...company, ...saved };
