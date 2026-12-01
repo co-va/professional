@@ -1259,16 +1259,18 @@ function openInventoryOrderInvoice(root, orderId, onSaved = () => {}) {
 function openInventoryOrderZ(root, orderId) {
   let order = getInventoryOrder(orderId);
   if (!order) return;
-  const markup = `${workspaceHeaderContext({
-    title: 'Заказ № ' + orderNumber(orderId),
-    v: { data: 'data-inventory-order-z-menu', aria: 'Действия заказа' },
-  })}<div data-inventory-order-z-summary></div>
-    <div data-inventory-order-z-lines></div>`;
+  const desktop=inventoryDesktop(root);
+  const title='Заказ № ' + orderNumber(orderId);
+  const markup = workspaceHeaderContext({
+    title,
+    ...(desktop?{}:{v: { data: 'data-inventory-order-z-menu', aria: 'Действия заказа' }}),
+  })+(desktop
+    ?'<div data-inventory-order-z-lines></div><div data-inventory-order-z-summary hidden></div>'
+    :'<div data-inventory-order-z-summary></div><div data-inventory-order-z-lines></div>');
   const layer = mountV2ZLayer(root, v2ZLayer(markup), { stack: true });
   if (!layer) return;
   const summary = layer.querySelector('[data-inventory-order-z-summary]');
   const itemsList = layer.querySelector('[data-inventory-order-z-lines]');
-  const desktop=inventoryDesktop(layer);
   const current = () => getInventoryOrder(orderId);
   const saveAndRefresh = () => { order = current(); refreshOrderList(root); render(); };
 
@@ -1285,6 +1287,7 @@ function openInventoryOrderZ(root, orderId) {
       '<p class="form-error" data-order-link-error role="alert"></p>'+
       actionBlock(button('Сохранить',{data:'data-order-link-save'}))+'</div>',{variant:'q',title:'Контрагент'}));
     const submit=popup?.querySelector('[data-order-link-save]');
+    if(desktop)moveDesktopQTool(submit);
     submit?.addEventListener('click',async()=>{
       const company=companies.find(row=>String(row.id)===popup.querySelector('[name="orderLinkCompany"]')?.value);
       if(!company)return;
@@ -1483,14 +1486,21 @@ function openInventoryOrderZ(root, orderId) {
       : 'Итого: ' + rubles(order.total);
     const claims=getInventorySupplierClaims(orderId);
     const outstanding=claims.reduce((sum,claim)=>sum+Number(claim.outstanding||0),0);
-    summary.innerHTML = '<p>'+escapeHtml(order.supplier||'Контрагент не указан')+'</p><p>' + escapeHtml(dateLabel(order.createdAt))
-      + ' · Всего ' + escapeHtml(String(units)) + ' шт.</p>'
-      + '<p>' + escapeHtml(priceSummary) + '</p>' +
-      (desktop&&order.status==='formed'?button(order.supplier?'Контрагент':'Указать контрагента',{variant:'secondary',data:'data-order-link-open'}):'') +
-      (claims.length ? '<p>Поставщик должен: <strong>' +
-        escapeHtml(rubles(outstanding)) + '</strong> · Претензий: ' +
-        escapeHtml(String(claims.length)) + '</p>' : '');
+    const claimSummary=claims.length ? '<p>Поставщик должен: <strong>' +
+      escapeHtml(rubles(outstanding)) + '</strong> · Претензий: ' +
+      escapeHtml(String(claims.length)) + '</p>' : '';
     if(desktop){
+      // A Desktop order is a Z2 document. Keep the table in the standard body,
+      // not below an ad hoc summary and full-width action on the H surface.
+      const header=inventoryDesktopHeader(layer,title,'',[
+        ...(order.status==='formed'&&!String(order.supplier||'').trim()
+          ?[{label:'Указать контрагента',data:'data-order-link-open',aria:'Указать контрагента'}]:[]),
+        {label:'Действия',data:'data-inventory-order-z-menu',aria:'Действия заказа'},
+      ]);
+      header?.querySelector('[data-order-link-open]')?.addEventListener('click',openSupplierQ);
+      header?.querySelector('[data-inventory-order-z-menu]')?.addEventListener('click',openOrderActions);
+      summary.hidden=!claims.length;
+      summary.innerHTML=claimSummary;
       itemsList.innerHTML=inventoryTable(order.lines,[
         {key:'name',label:'Наименование',render:line=>escapeHtml(line.name||getInventoryItem(line.itemId)?.name||'Позиция')},
         {key:'sku',label:'Артикул',render:line=>escapeHtml(getInventoryItem(line.itemId)?.sku||getInventoryItem(line.itemId)?.barcode||'')},
@@ -1498,19 +1508,23 @@ function openInventoryOrderZ(root, orderId) {
         {key:'price',label:'Цена',render:line=>escapeHtml(Number(line.packPrice)>0?rubles(line.packPrice):'')},
         {key:'total',label:'Сумма',render:line=>escapeHtml(Number(line.packPrice)>0?rubles(Number(line.packages)*Number(line.packPrice)):'')},
       ],'Заказ');
-    }else itemsList.innerHTML = list({className:'ui-list--dense',items:order.lines.map(supplierOrderLine)});
-    summary.querySelector('[data-order-link-open]')?.addEventListener('click',openSupplierQ);
+    }else{
+      summary.innerHTML='<p>'+escapeHtml(order.supplier||'Контрагент не указан')+'</p><p>'+escapeHtml(dateLabel(order.createdAt))
+        +' · Всего '+escapeHtml(String(units))+' шт.</p><p>'+escapeHtml(priceSummary)+'</p>'+claimSummary;
+      itemsList.innerHTML=list({className:'ui-list--dense',items:order.lines.map(supplierOrderLine)});
+    }
     // Supplier exports remain available after payment or receipt.
   };
 
-  layer.querySelector('[data-inventory-order-z-menu]')?.addEventListener('click', () => {
+  const openOrderActions=()=>{
     const fresh = current();
     if (!fresh) return;
     const exportAction = { id: 'export', label: 'Выгрузить / поделиться',
       onSelect: () => openInventoryOrderExport(layer, orderId, orderNumber(orderId)) };
     const actions = fresh.status === 'formed'
       ? [
-          { id: 'supplier', label: 'Контрагент', onSelect: openSupplierQ },
+          ...(!desktop||String(fresh.supplier||'').trim()
+            ?[{ id: 'supplier', label: 'Контрагент', onSelect: openSupplierQ }]:[]),
           { id: 'edit', label: 'Корректировать заказ', onSelect: () =>
             openInventoryOrderReview(layer, {
               mode: 'target', supplier: fresh.supplier || '', sorting: 'position',
@@ -1538,7 +1552,8 @@ function openInventoryOrderZ(root, orderId) {
       title: 'Заказ № ' + orderNumber(orderId),
       actions,
     });
-  });
+  };
+  if(!desktop)layer.querySelector('[data-inventory-order-z-menu]')?.addEventListener('click',openOrderActions);
   render();
 }
 
