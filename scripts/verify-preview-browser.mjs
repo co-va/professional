@@ -184,6 +184,7 @@ try {
   assert.equal(await orderZ.locator('[data-order-link-open]').count(),0);
   assert.equal(await orderZ.locator('[data-order-z-menu],[data-inventory-order-z-menu]').count(),0);
   assert.ok(await orderZ.locator('[data-order-z-edit]').evaluate(node=>node.classList.contains('ui-compact-button--bulk')));
+  assert.equal(await orderZ.locator('[data-order-z-edit]').evaluate(node=>getComputedStyle(node).backgroundColor),'rgb(255, 255, 255)','Inactive editor is white');
   await orderZ.locator('[data-order-z-edit]').click();
   const linkSave=page.locator('[data-order-link-save]');
   await linkSave.waitFor({state:'visible'});
@@ -200,9 +201,11 @@ try {
   assert.equal(await orderZ.locator('[data-order-z-pay]').isEnabled(),false,'Payment disabled while editing');
   assert.equal(await orderZ.locator('[data-order-z-add]').evaluate(node=>getComputedStyle(node).backgroundColor),'rgb(224, 214, 214)');
   assert.equal(await orderZ.locator('[data-order-z-pay]').evaluate(node=>getComputedStyle(node).backgroundColor),'rgb(224, 214, 214)');
-  assert.equal(await orderZ.locator('[data-order-z-edit]').evaluate(node=>getComputedStyle(node).backgroundColor),'rgb(255, 255, 255)');
+  assert.equal(await orderZ.locator('[data-order-z-edit]').getAttribute('aria-pressed'),'true');
+  assert.equal(await orderZ.locator('[data-order-z-edit]').evaluate(node=>getComputedStyle(node).backgroundColor),'rgb(224, 214, 214)','Active editor uses the Stock active state');
   await orderZ.locator('[data-order-z-edit]').click();
   assert.equal(await legacyDocument.locator('[name="orderZ-packages-0"]').count(),0);
+  assert.equal(await orderZ.locator('[data-order-z-edit]').evaluate(node=>getComputedStyle(node).backgroundColor),'rgb(255, 255, 255)','Editor returns to white');
   assert.ok(await orderZ.locator('[data-order-z-pay]').isEnabled());
   await legacyDocument.evaluate(node=>node.closest('[data-v2-z-layer]')?.v2Close?.());
   await legacyDocument.waitFor({state:'detached'});
@@ -367,9 +370,16 @@ try {
   assert.equal(await orderQ.locator('[data-order-seed-check]:checked').count(),2);
   await groupA.locator('[data-order-group-check]').uncheck();
   await groupA.locator('summary').click();
-  assert.equal(await orderQ.locator('tbody tr:not([data-table-group-level]):visible').count(),1);
+  // Native details dispatches toggle asynchronously; assert the settled DOM,
+  // not the instant before the existing shared hierarchy listener runs.
+  const visibleOrderRows=orderQ.locator('tbody tr:not([data-table-group-level]):visible');
+  await page.waitForFunction(()=>document.querySelector('.inventory-order-seed-q')?.querySelectorAll('tbody tr:not([data-table-group-level]):not([hidden])').length===1);
+  assert.equal(await visibleOrderRows.count(),1);
+  assert.equal(await groupA.locator('details').evaluate(node=>node.open),false);
   await groupA.locator('summary').click();
-  assert.equal(await orderQ.locator('tbody tr:not([data-table-group-level]):visible').count(),3);
+  await page.waitForFunction(()=>document.querySelector('.inventory-order-seed-q')?.querySelectorAll('tbody tr:not([data-table-group-level]):not([hidden])').length===3);
+  assert.equal(await visibleOrderRows.count(),3);
+  assert.equal(await groupA.locator('details').evaluate(node=>node.open),true);
 
   assert.equal(await orderQ.locator('[data-inventory-order-balance]').filter({hasText:'Остаток не связан'}).count(),2);
   const firstOrderRow=orderQ.locator('tbody tr:not([data-table-group-level])').filter({hasText:'Тестовый краситель'});
