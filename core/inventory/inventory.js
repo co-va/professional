@@ -811,7 +811,17 @@ function openMovementEditor(root, movementId = '', kind = 'CONSUMPTION', { recor
   const movement = movementId ? getInventoryMovement(movementId) : null;
   const correcting = Boolean(movement);
   // Canonical movement retries must never create a second stock fact.
-  const movementRequestId = correcting ? '' : (globalThis.crypto?.randomUUID?.() || '');
+  const movementRequestId = correcting ? '' : (() => {
+    const crypto = globalThis.crypto;
+    if (crypto?.randomUUID) return crypto.randomUUID();
+    // Secure random bytes remain available to the local HTTP preview.
+    if (!crypto?.getRandomValues) return '';
+    const bytes = crypto.getRandomValues(new Uint8Array(16));
+    bytes[6] = (bytes[6] & 15) | 64;
+    bytes[8] = (bytes[8] & 63) | 128;
+    const hex = Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+    return [hex.slice(0,8),hex.slice(8,12),hex.slice(12,16),hex.slice(16,20),hex.slice(20)].join('-');
+  })();
   if (correcting && movement.kind === 'ADJUSTMENT'
       && movement.lines?.some(line => line.actualContainerCount != null)) {
     openNotice({ title: 'Инвентаризация', message: 'Для исправления физического пересчёта проведите новую инвентаризацию.' });

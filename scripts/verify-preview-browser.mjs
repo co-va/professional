@@ -645,8 +645,9 @@ try {
   assert.equal(await walletPrev.isDisabled(),true,'Wallet rail returned to start');
   const cashView=cashTools.locator('[data-cash-desktop-view]');
   const cashOp=cashTools.locator('[data-cash-desktop-operations]');
-  assert.equal(await cashView.textContent(),'Вид','Standard text appearance action');
-  assert.equal(await cashView.locator('svg').count(),0);
+  assert.equal(await cashView.getAttribute('aria-label'),'Вид','Canonical appearance action');
+  assert.equal(await cashView.textContent(),'','Appearance uses the approved icon');
+  assert.equal(await cashView.locator('svg').count(),1);
   assert.equal(await cashOp.textContent(),'','Finance operations remains icon-only');
   const viewStyle=node=>{const r=node.getBoundingClientRect();const s=getComputedStyle(node);return {width:r.width,height:r.height,border:s.border,borderRadius:s.borderRadius,background:s.backgroundColor,color:s.color,fontSize:s.fontSize,padding:s.padding};};
   const cashViewStyle=await cashView.evaluate(viewStyle);

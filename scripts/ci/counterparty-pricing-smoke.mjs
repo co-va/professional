@@ -428,7 +428,7 @@ assert.match(source, /catalogCache\.clear\(\)/,
 assert.match(source, /catalogCache\?\.delete\(key\)/,
   'Editing or hiding supplier products must bypass the previous catalog snapshot');
 const companyPart = source.slice(source.indexOf('async function openCompany('),
-  source.indexOf('export async function openSupplierAssociation('));
+  source.indexOf('// A compact X selects an existing counterparty.', source.indexOf('async function openCompany(')));
 assert.match(companyPart, /for \(let skip = pageSize; skip < count; skip \+= pageSize \* parallel\)/,
   'Catalog pages load in bounded batches, not one-by-one');
 assert.match(companyPart, /renderCatalog\(entries, list\);[\s\S]*?await statusesPromise/,
@@ -487,14 +487,14 @@ function mockSupplierLayer() {
 const mockOpenCompany = new Function('json', 'workspaceHeaderContext',
   'mountV2ZLayer', 'v2ZLayer', 'v2Section', 'counterpartyInformation', 'emptyState',
   'catalogBrands', 'catalogGroupsMarkup', 'urlId', 'escapeHtml', 'openNotice',
-  'getInventoryItems', 'loadInventory', 'currentCompanyCache', 'getAuthToken', companyPart + '\nreturn openCompany;')(
+  'getInventoryItems', 'loadInventory', 'currentCompanyCache', 'getAuthToken', 'inventoryDesktop', companyPart + '\nreturn openCompany;')(
   mockCatalogJson, ({ title }) => title, mockSupplierLayer, content => content,
   (title, content) => '<section>' + title + ': ' + content + '</section>',
   company => company.contactName, () => '<LOADING>',
   entries => new Map([['BRAND', new Map([['', entries]])]]),
   brands => '<READY>' + brands.size,
   value => value, value => value, () => null, () => [],
-  async () => { stockReads++; }, () => mockState, () => mockState.token);
+  async () => { stockReads++; }, () => mockState, () => mockState.token, () => false);
 const supplierForCache = { id: 'test-company', name: 'Supplier', contactName: 'Svetlana' };
 const tickCatalog = async () => { for (let n = 0; n < 50; n++) await Promise.resolve(); };
 deferStatuses = {};
