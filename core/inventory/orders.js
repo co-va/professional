@@ -134,7 +134,7 @@ function sortedItems(items, mode = 'position') {
   });
 }
 
-function orderListMarkup(root, desktop = false, companyOrders = null) {
+function orderListMarkup(root, desktop = false, companyOrders = null, {showSupplier=false}={}) {
   const status = String(root.dataset.inventoryOrdersStatus || '');
   const supplier = String(root.dataset.inventoryOrdersSupplier || '');
   const sorting = String(root.dataset.inventoryOrdersSort || 'recent');
@@ -143,8 +143,8 @@ function orderListMarkup(root, desktop = false, companyOrders = null) {
     (!status || order.status === status) && (!supplier || order.supplier === supplier)
     &&(!query||[orderNumber(order.orderId),order.supplier,order.note,statusLabel(order.status)].join(' ').toLocaleLowerCase('ru').includes(query)));
   if (!orders.length) return emptyState(
-    getInventoryOrders().length ? 'Заказы не найдены' : 'Заказов пока нет',
-    getInventoryOrders().length ? 'Измените фильтр.' : 'Нажмите +, чтобы сформировать заказ.',
+    (companyOrders||getInventoryOrders()).length ? 'Заказы не найдены' : 'Заказов пока нет',
+    (companyOrders||getInventoryOrders()).length ? 'Измените фильтр.' : 'Нажмите +, чтобы сформировать заказ.',
   );
   if (sorting === 'oldest') orders.sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt));
   else if (sorting === 'price') orders.sort((a, b) => Number(b.total) - Number(a.total));
@@ -152,7 +152,7 @@ function orderListMarkup(root, desktop = false, companyOrders = null) {
   if(desktop)return inventoryTable(orders,[
     {key:'date',label:'Дата',render:order=>escapeHtml(dateLabel(order.createdAt))},
     {key:'order',label:'Заказ',render:order=>inventoryRowButton('№ '+orderNumber(order.orderId),'data-inventory-order',order.orderId)},
-    ...(companyOrders?[]:[{key:'supplier',label:'Поставщик'}]),
+    ...(companyOrders&&!showSupplier?[]:[{key:'supplier',label:'Поставщик'}]),
     {key:'status',label:'Статус',render:order=>escapeHtml(statusLabel(order.status))},
     {key:'count',label:'Позиций',narrow:true,render:order=>String((order.lines||[]).length)},
     {key:'total',label:'Сумма',narrow:true,render:order=>escapeHtml(order.total==null?'':rubles(order.total))},
@@ -171,12 +171,12 @@ function orderListMarkup(root, desktop = false, companyOrders = null) {
   })));
 }
 
-export function renderCounterpartyOrders(root,host,orders) {
-  host.innerHTML=orderListMarkup(root,true,orders);
+export function renderCounterpartyOrders(root,host,orders,options={}) {
+  host.innerHTML=orderListMarkup(root,true,orders,options);
   bindInventoryTableRows(host,'[data-inventory-order]',node=>openInventoryOrderZ(root,node.dataset.inventoryOrder));
 }
 function refreshOrderList(root) {
-  if(root.counterpartyOrdersRefresh){root.counterpartyOrdersRefresh();return;}
+  if(root.counterpartyOrdersRefresh&&root.querySelector('[data-counterparty-order-bands]')){root.counterpartyOrdersRefresh();return;}
   const host = root.querySelector('[data-inventory-orders-list]');
   if (!host) return;
   host.innerHTML = orderListMarkup(root, inventoryDesktop(root));
