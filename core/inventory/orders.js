@@ -350,7 +350,7 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
     (!fullCatalog&&canUseCapability('inventory.counterparties.access')?button('Новый контрагент',{variant:'secondary',aria:'Новый контрагент',data:'data-order-new-counterparty'}):'')+
     (fullCatalog?'<div class="inventory-order-catalog-selectors">'+
       select({label:'',aria:'Режим каталога',name:'orderCatalogMode',value:currentMode,options:DESKTOP_ORDER_MODES})+
-      '<div data-order-manufacturer-host>'+select({label:'Производитель',name:'orderCatalogManufacturer',value:'',disabled:true,options:[{value:'',label:'Все производители'}]})+'</div>'+
+      '<div data-order-manufacturer-host>'+select({label:'',aria:'Производитель',name:'orderCatalogManufacturer',value:'',options:[{value:'',label:'Производитель не выбран'}]})+'</div>'+
       '</div>'+field({label:'Примечание',name:'orderCatalogNote',value:''})+'</div>':'')+
     '<div class="inventory-order-seed-summary" data-inventory-order-seed-summary aria-live="polite">'+
       '<div class="inventory-order-seed-counts"><output data-inventory-order-selection-count></output><output data-inventory-order-quantity-total></output></div>'+
@@ -439,9 +439,9 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
   const supplierCatalog=()=>rows;
   const refreshManufacturer=()=>{
     if(!manufacturerHost)return;
-    const names=supplier?[...new Set(supplierCatalog().map(manufacturer))].sort((a,b)=>a.localeCompare(b,'ru')):[];
-    manufacturerHost.innerHTML=select({label:'Производитель',name:'orderCatalogManufacturer',value:'',disabled:!supplier,
-      options:[{value:'',label:'Все производители'},...names.map(value=>({value,label:value}))]});
+    const names=[...new Set(supplierCatalog().map(manufacturer))].sort((a,b)=>a.localeCompare(b,'ru',{numeric:true,sensitivity:'base'}));
+    manufacturerHost.innerHTML=select({label:'',aria:'Производитель',name:'orderCatalogManufacturer',value:'',disabled:sourceLoading||Boolean(supplier&&!sourceCompany),
+      options:[{value:'',label:'Производитель не выбран'},...names.map(value=>({value,label:value}))]});
   };
   const catalogSearch=layer.querySelector('[data-order-catalog-search]');
   const catalogRow=index=>layer.querySelector('[data-inventory-order-row="'+index+'"]')?.closest('tr');
@@ -499,7 +499,7 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
     if(fullCatalog)empty.textContent=sourceLoading?'Загрузка каталога…':'Нет позиций по выбранным условиям.';
     submit.disabled=saving||unconfirmed||sourceLoading||!supplier||(fullCatalog&&!sourceCompany)||!checked.count||checked.count>500||checked.invalid>0;
     for(const control of layer.querySelectorAll('[data-inventory-order-review] input,[data-inventory-order-review] .ui-select__control'))control.disabled=saving||unconfirmed;
-    if(fullCatalog&&(!supplier||sourceLoading||!sourceCompany))for(const control of manufacturerHost?.querySelectorAll('input,button,select')||[])control.disabled=true;
+    if(fullCatalog&&(sourceLoading||Boolean(supplier&&!sourceCompany)))for(const control of manufacturerHost?.querySelectorAll('input,button,select')||[])control.disabled=true;
     if(fullCatalog){for(const control of layer.querySelectorAll('[data-order-new-counterparty],[data-order-catalog-search],[data-order-catalog-filter],[data-order-catalog-sort]'))control.disabled=saving||unconfirmed;}
     const selectAll=layer.querySelector('[data-order-seed-all]');
     if(selectAll){const scope=fullCatalog?[...visibleIds]:[...selected.keys()];const count=scope.filter(id=>chosen.has(id)).length;selectAll.checked=scope.length>0&&count===scope.length;selectAll.indeterminate=count>0&&count<scope.length;selectAll.disabled=saving||unconfirmed||!scope.length;}
