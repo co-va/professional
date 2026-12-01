@@ -1549,6 +1549,8 @@
  .v2-app--workspace .inventory-movement-desktop-q :is([data-inventory-movement-selection],[data-inventory-audit-selection])>.ui-select{margin-bottom:0}
  .v2-app--workspace .inventory-movement-desktop-q [data-inventory-table] :is(th,td)[data-table-column="balance"]{width:88px;text-align:right}
  .v2-app--workspace .inventory-movement-desktop-q [data-inventory-table] :is(th,td)[data-table-column="quantity"]{width:116px}
+ .v2-app--workspace .inventory-movement-desktop-q [data-movement-detail-count]{font-size:15px;font-weight:650;color:var(--text)}
+ .v2-app--workspace .inventory-movement-desktop-q [data-movement-group-count]{text-align:right;font-size:13px;font-weight:650;font-variant-numeric:tabular-nums;white-space:nowrap}
  .v2-app--workspace .inventory-movement-desktop-q [data-inventory-table] :is(th,td)[data-table-column="containers"]{width:80px}
  .v2-app--workspace .inventory-movement-desktop-q [data-inventory-table] :is(th,td)[data-table-column="manufacturer"]{width:105px}
  .v2-app--workspace .inventory-movement-desktop-q [data-inventory-table] :is(th,td)[data-table-column="sku"]{width:105px}
@@ -1602,7 +1604,6 @@
  .v2-app--workspace [data-inventory-movement-register] tbody td{height:var(--h-list-row);padding-block:4px;line-height:16px;vertical-align:middle}
  .v2-app--workspace [data-inventory-movement-register] :is(th,td)[data-table-column="date"]{width:86px;font-variant-numeric:tabular-nums}
  .v2-app--workspace [data-inventory-movement-register] :is(th,td)[data-table-column="person"]{width:18%}
- .v2-app--workspace [data-inventory-movement-register] :is(th,td)[data-table-column="procedure"]{width:19%}
  .v2-app--workspace [data-inventory-movement-register] :is(th,td)[data-table-column="movement"]{width:108px}
  .v2-app--workspace [data-inventory-movement-register] :is(th,td)[data-table-column="status"]{width:112px}
  .v2-app--workspace [data-inventory-movement-register] :is(th,td)[data-table-column="count"]{width:62px;text-align:right;font-variant-numeric:tabular-nums}
