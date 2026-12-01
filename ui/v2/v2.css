@@ -1480,11 +1480,10 @@
  .v2-app--workspace .inventory-order-seed-q .inventory-order-seed-save:not(:disabled){background:var(--v2-base);border-color:var(--v2-base);color:var(--white)}
  .v2-app--workspace .inventory-order-seed-q .inventory-order-seed-form{row-gap:0}
  .v2-app--workspace .inventory-order-seed-q .inventory-order-catalog-controls{display:grid;gap:8px;min-width:0}
- .v2-app--workspace .inventory-order-seed-q .inventory-order-counterparty-control{display:flex;align-items:flex-end;gap:8px;min-width:0}
- .v2-app--workspace .inventory-order-seed-q .inventory-order-counterparty-control>[data-order-supplier-select-host]{flex:1;min-width:0}
- .v2-app--workspace .inventory-order-seed-q .inventory-order-counterparty-control>[data-order-new-counterparty]{flex:0 0 36px;width:36px;height:36px;min-width:36px;padding:0}
- .v2-app--workspace .inventory-order-seed-q .inventory-order-catalog-selectors{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;align-items:end;min-width:0}
- .v2-app--workspace .inventory-order-seed-q .inventory-order-catalog-selectors>.ui-select{min-width:0}
+ .v2-app--workspace .inventory-order-seed-q .inventory-order-catalog-selectors{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;align-items:end;min-width:0}
+ .v2-app--workspace .inventory-order-seed-q .inventory-order-catalog-selectors>*{min-width:0}
+ .v2-app--workspace .inventory-order-seed-q [data-inventory-order-balance]{display:block;font-size:11px;line-height:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ .v2-app--workspace .inventory-order-seed-q [data-inventory-order-balance]~*{min-width:0}
  .v2-app--workspace .inventory-order-seed-q .inventory-order-catalog-selectors .ui-select__control{width:100%;min-width:0}
  .v2-app--workspace .inventory-order-seed-q tr[hidden]{display:none}
 
@@ -1624,8 +1623,8 @@
 @media (min-width:768px) and (min-height:600px){
  .v2-app--workspace .inventory-movement-document-q .inventory-movement-document-form{gap:10px;min-width:0}
  .v2-app--workspace .inventory-movement-document-q [data-movement-supplier-host][hidden]{display:none}
- .v2-app--workspace .inventory-movement-document-q .inventory-movement-counterparty-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;margin:0 0 4px;font-size:13px}
- .v2-app--workspace .inventory-movement-document-q .inventory-movement-counterparty-heading>.ui-compact-button{flex:0 0 auto}
+ .v2-app--workspace :is(.inventory-movement-document-q,.inventory-order-seed-q) .inventory-movement-counterparty-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;margin:0 0 4px;font-size:13px}
+ .v2-app--workspace :is(.inventory-movement-document-q,.inventory-order-seed-q) .inventory-movement-counterparty-heading>.ui-compact-button{flex:0 0 auto}
  .v2-app--workspace .inventory-movement-document-q [data-movement-supplier-host]>.ui-select{width:100%;min-width:0;margin:0}
  .v2-app--workspace .inventory-movement-document-q [data-movement-supplier-host]>.ui-select .ui-select__control{width:100%;min-width:0}
  .v2-app--workspace .inventory-movement-document-q .inventory-movement-positions-tools{display:flex;align-items:center;justify-content:space-between;min-width:0;margin:2px 0 -4px}
@@ -1641,9 +1640,9 @@
  .v2-app--workspace .inventory-movement-document-q [data-table-column="remove"] .ui-compact-button{margin:auto}
  .v2-app--workspace .inventory-movement-document-q [data-table-column="name"]{min-width:0;white-space:normal}
  .v2-app--workspace .inventory-movement-picker-x [data-movement-picker]{display:flex;flex-direction:column;gap:8px;min-width:0;min-height:0}
- .v2-app--workspace .inventory-movement-picker-x .inventory-movement-picker-tools{display:flex;gap:6px;min-width:0}
- .v2-app--workspace .inventory-movement-picker-x .inventory-movement-picker-tools>.field{flex:1;min-width:0;margin:0}
- .v2-app--workspace .inventory-movement-picker-x .inventory-movement-picker-tools>.field>span:empty{display:none}
+ .v2-app--workspace :is(.inventory-movement-picker-x,.inventory-order-seed-q) .inventory-movement-picker-tools{display:flex;gap:6px;min-width:0}
+ .v2-app--workspace :is(.inventory-movement-picker-x,.inventory-order-seed-q) .inventory-movement-picker-tools>.field{flex:1;min-width:0;margin:0}
+ .v2-app--workspace :is(.inventory-movement-picker-x,.inventory-order-seed-q) .inventory-movement-picker-tools>.field>span:empty{display:none}
  .v2-app--workspace .inventory-movement-picker-x [data-movement-picker-count]{font-size:13px;font-variant-numeric:tabular-nums;padding:0 4px}
  .v2-app--workspace .inventory-movement-picker-x [data-movement-picker-table]>.ui-data-table{overflow:auto;max-height: min(45vh,420px)}
  .v2-app--workspace .inventory-movement-picker-x [data-inventory-table] th{position:sticky;top:0;z-index:2}
