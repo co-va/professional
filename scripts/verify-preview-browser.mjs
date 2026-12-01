@@ -258,14 +258,21 @@ try {
   assert.deepEqual(await orderQ.locator('tr[data-table-group-level="group"] summary').allTextContents(),['Марка А','Марка Б']);
   assert.deepEqual(await orderQ.locator('tr[data-table-group-level="value"] summary').allTextContents(),['Красители','Уход','Красители']);
   await orderQ.locator('[data-order-catalog-sort]').click();
-  const grouping=page.locator('[data-order-grouping]');
+  const grouping=page.locator('[data-order-grouping-groups]');
+  const groupingValues=page.locator('[data-order-grouping-values]');
   await grouping.waitFor({state:'visible'});
-  assert.ok(await grouping.isChecked(),'Grouping is enabled by default');
+  assert.ok(await grouping.isChecked()&&await groupingValues.isChecked(),'Both grouping levels enabled by default');
   assert.deepEqual(await page.locator('[data-inventory-sort-choice]').allTextContents(),['По порядку','В обратном порядке','Название А—Я','Название Я—А']);
+  await groupingValues.uncheck();
+  assert.deepEqual(await orderQ.locator('tr[data-table-group-level="group"] summary').allTextContents(),['Марка А','Марка Б']);
+  assert.equal(await orderQ.locator('tr[data-table-group-level="value"]').count(),0);
   await grouping.uncheck();
   assert.equal(await orderQ.locator('tr[data-table-group-level]').count(),0);
+  await groupingValues.check();
+  assert.deepEqual(await orderQ.locator('tr[data-table-group-level="group"] summary').allTextContents(),['Красители','Уход']);
   await grouping.check();
   assert.equal(await orderQ.locator('tr[data-table-group-level="group"]').count(),2);
+  assert.deepEqual(await orderQ.locator('tr[data-table-group-level="value"] summary').allTextContents(),['Красители','Уход','Красители']);
   await page.locator('[data-inventory-sort-choice="position-asc"]').click();
 
   const groupA=orderQ.locator('tr[data-table-group-level="group"]').filter({hasText:'Марка А'});
