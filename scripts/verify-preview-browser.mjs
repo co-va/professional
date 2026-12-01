@@ -249,6 +249,17 @@ try {
   assert.equal(await orderQ.locator('tbody tr:not([data-table-group-level]):visible').count(),3,'Company catalog includes both linked and unlinked goods, not stock subset');
   assert.deepEqual(await orderQ.locator('tr[data-table-group-level="group"] summary').allTextContents(),['Марка А','Марка Б']);
   assert.deepEqual(await orderQ.locator('tr[data-table-group-level="value"] summary').allTextContents(),['Красители','Уход','Красители']);
+  await orderQ.locator('[data-order-catalog-sort]').click();
+  const grouping=page.locator('[data-order-grouping]');
+  await grouping.waitFor({state:'visible'});
+  assert.ok(await grouping.isChecked(),'Grouping is enabled by default');
+  assert.deepEqual(await page.locator('[data-inventory-sort-choice]').allTextContents(),['По порядку','В обратном порядке','Название А—Я','Название Я—А']);
+  await grouping.uncheck();
+  assert.equal(await orderQ.locator('tr[data-table-group-level]').count(),0);
+  await grouping.check();
+  assert.equal(await orderQ.locator('tr[data-table-group-level="group"]').count(),2);
+  await page.locator('[data-inventory-sort-choice="position-asc"]').click();
+
   const groupA=orderQ.locator('tr[data-table-group-level="group"]').filter({hasText:'Марка А'});
   await groupA.locator('[data-order-group-check]').check();
   assert.equal(await orderQ.locator('[data-order-seed-check]:checked').count(),2);
@@ -259,7 +270,7 @@ try {
   assert.equal(await orderQ.locator('tbody tr:not([data-table-group-level]):visible').count(),3);
 
   assert.equal(await orderQ.locator('[data-inventory-order-balance]').filter({hasText:'Остаток не связан'}).count(),2);
-  const firstOrderRow=orderQ.locator('tbody tr').filter({hasText:'Тестовый краситель'});
+  const firstOrderRow=orderQ.locator('tbody tr:not([data-table-group-level])').filter({hasText:'Тестовый краситель'});
   assert.equal(await firstOrderRow.locator('input[name^="orderPackages-"]').inputValue(),'');
   assert.equal(await firstOrderRow.locator('[data-inventory-order-balance]').count(),1);
   await firstOrderRow.locator('input[name^="orderPackages-"]').fill('3');
