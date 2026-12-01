@@ -2521,7 +2521,7 @@ export async function renderCounterparties(root,{embedded=false,sharedHeader=nul
         const table=node.querySelector('[data-inventory-table]');if(table)table.scrollTop=scrolls.get(node.dataset.counterpartyOrders)||0;
       }
       if(unassigned.length){
-        host.insertAdjacentHTML('beforeend','<section class="inventory-counterparty-order-band" data-counterparty-unassigned><div class="inventory-counterparty-unassigned-label">Указать контрагента</div><div class="inventory-counterparty-order-panel"><div data-counterparty-unassigned-orders></div></div></section>');
+        host.insertAdjacentHTML('beforeend','<section class="inventory-counterparty-repair" data-counterparty-unassigned><div class="inventory-counterparty-unassigned-label">Указать контрагента</div><div data-counterparty-unassigned-orders></div></section>');
         renderCounterpartyOrders(root,host.querySelector('[data-counterparty-unassigned-orders]'),unassigned,{showSupplier:true});
       }
       if(!visible.length&&!unassigned.length)host.innerHTML=query?emptyState('Контрагенты не найдены'):emptyState('Контрагентов пока нет','Нажмите +, чтобы создать компанию.');
