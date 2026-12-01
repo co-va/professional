@@ -2599,28 +2599,88 @@ function movementRecipeGroups(movement, record, movements) {
   return groups;
 }
 
-// Keep the one shared table and its header. Use the same native disclosure
-// row pattern as applyStockTableHierarchy; no nested tables or new triangle.
+// Desktop documents are read-only projections of physical movements.
+// Group only record consumption OUT facts; never merge returns, corrections,
+// sales, transfers or independent documents into a visit's consumption.
+function isRecordConsumptionDocument(movement) {
+  return movement.kind==='CONSUMPTION'&&movement.sourceType==='record-consumption'&&Boolean(movementDisplayRecordId(movement));
+}
+function movementDocumentGroups(members,record,all,people,procedures,orders) {
+  if(!members.length||!isRecordConsumptionDocument(members[0]))return null;
+  const byProcedure=new Map();
+  for(const movement of members){
+    const key=String(movement.procedureKey||'');
+    if(!byProcedure.has(key))byProcedure.set(key,[]);
+    byProcedure.get(key).push(movement);
+  }
+  const result=[];
+  // Prefer the visit's procedure order; retain unknown/deleted procedures.
+  const order=(record?.procedures||[]).map(row=>String(row.id));
+  const keys=[...new Set([...order,...byProcedure.keys()])].filter(key=>byProcedure.has(key));
+  for(const key of keys){
+    const group=byProcedure.get(key);
+    const recipe=group.length===1?movementRecipeGroups(group[0],record,all):null;
+    const name=movementDisplayContext(group[0],people,procedures,record,orders).procedure||'Без процедуры';
+    result.push({name,rows:recipe?[]:group.flatMap(m=>m.lines||[]),children:recipe||[]});
+  }
+  return result;
+}
+function movementGroupRows(group) {
+  return [...(group.rows||[]),...(group.children||[]).flatMap(movementGroupRows)];
+}
+function desktopMovementDocuments(movements,records,people,procedures,orders) {
+  const documents=[],byRecord=new Map();
+  for(const m of movements){
+    const id=movementDisplayRecordId(m);
+    if(isRecordConsumptionDocument(m)){
+      if(!byRecord.has(id)){
+        const document={...m,members:[]};byRecord.set(id,document);documents.push(document);
+      }
+      byRecord.get(id).members.push(m);
+    }else documents.push({...m,members:[m]});
+  }
+  return documents.map(m=>{
+    const record=records.get(movementDisplayRecordId(m));
+    const groups=movementDocumentGroups(m.members,record,movements,people,procedures,orders);
+    const display=movementDisplayContext(m,people,procedures,record,orders);
+    const lines=groups?groups.flatMap(movementGroupRows):(m.lines||[]);
+    const notes=[...new Set(m.members.map(movementDesktopNote).filter(Boolean))].join(' · ');
+    return {...m,display,groups,lines,notes};
+  });
+}
+
+// One shared table, nested disclosure rows, one count per heading.
+// Keep the existing Stock/DDS triangle and group/value palette.
 function applyMovementRecipeHierarchy(host, groups) {
   const body=host?.querySelector('tbody');
   if(!body)return;
   const rows=[...body.rows];
-  if(rows.length!==groups.reduce((sum,group)=>sum+group.rows.length,0))return;
+  if(rows.length!==groups.flatMap(movementGroupRows).length)return;
   const width=host.querySelector('thead tr').cells.length;
-  const doc=body.ownerDocument,fragment=doc.createDocumentFragment();
+  const doc=body.ownerDocument,fragment=doc.createDocumentFragment(),entries=[];
   let offset=0;
-  for(const group of groups){
-    const tr=doc.createElement('tr');tr.dataset.tableGroupLevel='group';
-    const heading=doc.createElement('td');heading.colSpan=width;
+  const append=(group,ancestors=[])=>{
+    const tr=doc.createElement('tr');tr.dataset.tableGroupLevel=ancestors.length?'value':'group';
+    const heading=doc.createElement('td');heading.colSpan=width-1;
     const details=doc.createElement('details');details.className='dds-table-disclosure';details.open=true;
     const summary=doc.createElement('summary');summary.className='inventory-editor-summary';
-    summary.textContent=group.name||'Без группы';details.append(summary);heading.append(details);tr.append(heading);fragment.append(tr);
-    const leaves=rows.slice(offset,offset+group.rows.length);offset+=leaves.length;
-    for(const row of leaves)fragment.append(row);
-    const sync=()=>{for(const row of leaves)row.hidden=!details.open;};
-    details.addEventListener('toggle',sync);sync();
-  }
-  body.append(fragment);
+    summary.textContent=group.name||'Без группы';summary.style.paddingLeft=(12+ancestors.length*20)+'px';
+    details.append(summary);heading.append(details);
+    const count=doc.createElement('td');count.dataset.movementGroupCount='';count.textContent=String(movementGroupRows(group).length);
+    tr.append(heading,count);fragment.append(tr);
+    const entry={tr,details,ancestors,leaves:[]};entries.push(entry);
+    entry.leaves=rows.slice(offset,offset+(group.rows||[]).length);offset+=entry.leaves.length;
+    for(const row of entry.leaves)fragment.append(row);
+    for(const child of group.children||[])append(child,[...ancestors,entry]);
+    details.addEventListener('toggle',sync);
+  };
+  const sync=()=>{for(const entry of entries){
+    const hidden=entry.ancestors.some(parent=>!parent.details.open);
+    entry.tr.hidden=hidden;
+    for(const row of entry.leaves)row.hidden=hidden||!entry.details.open;
+  }};
+  for(const group of groups)append(group);
+  body.append(fragment);sync();
 }
 
 function openMovementDetails(root, movementId) {
@@ -2628,28 +2688,30 @@ function openMovementDetails(root, movementId) {
   if (!movement) return;
   if(inventoryDesktop(root)){
     const physicalAudit=movement.kind==='ADJUSTMENT'&&movement.lines?.some(line=>line.actualContainerCount!=null);
-    const canCorrect=!physicalAudit&&!['TRANSFER','SUPPLIER_RETURN'].includes(movement.kind)&&movement.sourceType!=='inventory-purchase-order'&&!(movement.lines||[]).some(line=>(line.storageLocationId||'primary')!=='primary');
-    const status=movementDesktopStatus(movement),note=movementDesktopNote(movement);
-    const recordId=movementDisplayRecordId(movement);
-    const record=recordId?getRecordRow(recordId):null;
-    const display=movementDisplayContext(movement,getAllPeople(),getProcedures(),record,getInventoryOrders());
-    const lines=movement.lines||[];
+    const canCorrect=!isRecordConsumptionDocument(movement)&&!physicalAudit&&!['TRANSFER','SUPPLIER_RETURN'].includes(movement.kind)&&movement.sourceType!=='inventory-purchase-order'&&!(movement.lines||[]).some(line=>(line.storageLocationId||'primary')!=='primary');
+    const all=getInventoryMovements();
+    const records=new Map(getRecordRows().map(record=>[String(record.id),record]));
+    const document=desktopMovementDocuments(all,records,getAllPeople(),getProcedures(),getInventoryOrders()).find(row=>row.members.some(member=>member.movementId===movementId));
+    if(!document)return;
+    const status=movementDesktopStatus(document),note=document.notes;
+    const display=document.display;
+    const lines=document.lines;
     const columns=[
       {key:'name',label:'Наименование',render:line=>escapeHtml(line.name||getInventoryItem(line.itemId)?.name||'Позиция')},
       ...(movement.kind==='TRANSFER'?[{key:'storage',label:'Склад',render:line=>escapeHtml(movementLocationLabel(line.storageLocationId||'primary'))}]:[]),
       {key:'quantity',label:'Кол-во',narrow:true,render:line=>escapeHtml(movementSign(line)+numberText(line.quantity)+' '+(line.unit||getInventoryItem(line.itemId)?.unit||''))}
     ];
-    const recipe=movementRecipeGroups(movement,record,getInventoryMovements());
+    const recipe=document.groups;
     const movementTable=recipe
-      ? '<div data-movement-recipe-groups>'+inventoryTable(recipe.flatMap(group=>group.rows),columns,'Движение')+'</div>'
+      ? '<div data-movement-recipe-groups>'+inventoryTable(lines,columns,'Движение')+'</div>'
       : inventoryTable(lines,columns,'Движение');
     const markup='<div class="form-grid">'+
       '<div>'+escapeHtml(movementMoment(movement.occurredAt))+'</div>'+
       (status?'<div>'+escapeHtml(status)+'</div>':'')+
       (display.code||display.name?'<div>'+escapeHtml([display.code,display.name].filter(Boolean).join(' · '))+'</div>':'')+
-      (display.procedure?'<div>'+escapeHtml(display.procedure)+'</div>':'')+
+      (!recipe&&display.procedure?'<div>'+escapeHtml(display.procedure)+'</div>':'')+
       (note?'<div>Примечание: '+escapeHtml(note)+'</div>':'')+
-      '<p class="inventory-movement-count">'+lines.length+'</p>'+
+      '<p class="inventory-movement-count" data-movement-detail-count>'+lines.length+'</p>'+
       movementTable+
       (canCorrect?actionBlock(button('Исправить',{data:'data-inventory-movement-correct'})):'')+'</div>';
     const layer=mountModal(root,modal(markup,{title:movementDesktopOperation(movement),variant:'q',className:'inventory-movement-desktop-q'}));
@@ -4030,17 +4092,16 @@ function renderMovements(root) {
       const term=normalizedSearch(search?.value||'');
       const people=getAllPeople(),procedures=getProcedures(),orders=getInventoryOrders();
       const records=new Map(getRecordRows().map(record=>[String(record.id),record]));
-      const rows=getInventoryMovements().map(m=>({...m,display:movementDisplayContext(m,people,procedures,records.get(movementDisplayRecordId(m)),orders)}))
-        .filter(m=>(!filters.kind||movementDesktopOperation(m)===filters.kind)&&(!filters.status||(filters.status==='__none__'?!movementDesktopStatus(m):movementDesktopStatus(m)===filters.status))&&(!filters.client||[m.display.code,m.display.name].filter(Boolean).join(' · ')===filters.client)&&(!term||normalizedSearch([movementDesktopOperation(m),m.display.code,m.display.name,m.display.procedure,movementDesktopStatus(m),movementDesktopNote(m),movementMoment(m.occurredAt),...(m.lines||[]).map(l=>l.name||getInventoryItem(l.itemId)?.name||'')].join(' ')).includes(term)));
+      const rows=desktopMovementDocuments(getInventoryMovements(),records,people,procedures,orders)
+        .filter(m=>(!filters.kind||movementDesktopOperation(m)===filters.kind)&&(!filters.status||(filters.status==='__none__'?!movementDesktopStatus(m):movementDesktopStatus(m)===filters.status))&&(!filters.client||[m.display.code,m.display.name].filter(Boolean).join(' · ')===filters.client)&&(!term||normalizedSearch([movementDesktopOperation(m),m.display.code,m.display.name,m.display.procedure,...(m.groups||[]).flatMap(group=>[group.name,...group.children.map(child=>child.name)]),movementDesktopStatus(m),m.notes,movementMoment(m.occurredAt),...(m.lines||[]).map(l=>l.name||getInventoryItem(l.itemId)?.name||'')].join(' ')).includes(term)));
       rows.sort((a,b)=>sort==='count'?((b.lines||[]).length-(a.lines||[]).length):sort==='oldest'?new Date(a.occurredAt)-new Date(b.occurredAt):new Date(b.occurredAt)-new Date(a.occurredAt));
       host.innerHTML=rows.length?inventoryTable(rows,[
         {key:'date',label:'Дата / время',render:m=>{const parts=shortDateTimeParts(m.occurredAt||'');return movementTwoLine(parts.date,parts.time);}},
         {key:'person',label:'Клиент / контрагент',render:m=>movementTwoLine(m.display.code,m.display.name)},
-        {key:'procedure',label:'Процедура',render:m=>escapeHtml(m.display.procedure)},
         {key:'movement',label:'Операция',render:m=>inventoryRowButton(movementDesktopOperation(m),'data-inventory-movement',m.movementId)},
         {key:'status',label:'Статус',render:m=>escapeHtml(movementDesktopStatus(m))},
         {key:'count',label:'Позиций',narrow:true,render:m=>String((m.lines||[]).length)},
-        {key:'note',label:'Примечание',render:m=>escapeHtml(movementDesktopNote(m))},
+        {key:'note',label:'Примечание',render:m=>escapeHtml(m.notes)},
       ],'Движения'):emptyState('Движений не найдено');
       bindInventoryTableRows(host,'[data-inventory-movement]',control=>openMovementDetails(root,control.dataset.inventoryMovement));
     };
