@@ -71,6 +71,7 @@ try {
         url.pathname.endsWith('/inventory')?smokeStock:
         url.pathname.endsWith('/inventory/criteria')?[]:
         url.pathname.endsWith('/auth/me')?{account:{id:'preview-smoke',email:'preview@example.invalid'},tenantId:'preview-smoke'}:
+        url.pathname.endsWith('/profile')?{profile:{id:'preview-smoke-profile',platformAccountId:'preview-smoke'}}:
         url.pathname.endsWith('/saas-access/me')?{tenantId:'preview-smoke',status:'ACTIVE',commercialMode:'LIVE',capabilities:['profile.access','workplaces.access','journal.day.access','journal.month.access','timetable.access','loyalty.deposit.access','loyalty.personal_account.access','finance.cash.access','finance.income_expense.access','inventory.stock.access','inventory.movements.access','inventory.counterparties.access','inventory.order.access'].map(key=>({key,valueType:'BOOLEAN',enabled:true}))}:
         url.pathname.endsWith('/auxiliary-state/wallets/recover')?{wallets:smokeWallets,recovered:[]}:
         url.pathname.endsWith('/auxiliary-state/finance')||url.pathname.endsWith('/auxiliary-state')?{wallets:smokeWallets,investments:[],loans:[]}:
@@ -296,6 +297,12 @@ try {
   assert.equal(await firstOrderRow.locator('input[name^="orderPackages-"]').inputValue(),'');
   assert.equal(await firstOrderRow.locator('[data-inventory-order-balance]').count(),1);
   await firstOrderRow.locator('input[name^="orderPackages-"]').fill('3');
+  const deferredRow=orderQ.locator('tbody tr:not([data-table-group-level])').filter({hasText:'Гель'});
+  await deferredRow.locator('input[name^="orderPackages-"]').fill('1');
+  assert.ok(await deferredRow.locator('[data-order-seed-check]').isChecked());
+  await deferredRow.locator('[data-order-seed-check]').uncheck();
+  assert.equal(await deferredRow.locator('input[name^="orderPackages-"]').inputValue(),'1');
+
   await pickOrderOption('orderCatalogManufacturer','Марка Б');
   assert.equal(await orderQ.locator('tbody tr:not([data-table-group-level]):visible').count(),1);
   assert.deepEqual(await orderQ.locator('tr[data-table-group-level] summary').allTextContents(),['Красители'],'Selected manufacturer never repeats as group');
@@ -325,11 +332,26 @@ try {
   assert.equal(await orderQ.locator('tbody tr:not([data-table-group-level]):visible input[name^="orderPackages-"]').inputValue(),'');
   await pickOrderOption('orderSeedSupplier','Не выбран');
   assert.equal(await orderQ.locator('tbody tr:not([data-table-group-level]):visible').count(),2,'Clearing counterparty returns the warehouse catalog');
+  await pickOrderOption('orderSeedSupplier','Тестовый контрагент');
+  await firstOrderRow.waitFor({state:'visible'});
+  assert.equal(await deferredRow.locator('input[name^="orderPackages-"]').inputValue(),'1','Deferred quantity survives changing counterparty');
+  assert.equal(await deferredRow.locator('[data-order-seed-check]').isChecked(),false);
+  await pickOrderOption('orderSeedSupplier','Не выбран');
+
   assert.ok(await producerHost.locator('[data-ui-select-trigger]').isEnabled());
   await pickOrderOption('orderCatalogManufacturer','Тест');
   assert.equal(await producerHost.locator('[name="orderCatalogManufacturer"]').inputValue(),'Тест','Producer options return to warehouse source');
 
   assert.equal(await page.locator('.inventory-order-seed-q').count(),1);
+  await orderQ.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await orderQ.waitFor({state:'detached'});
+  await page.locator('[data-inventory-add-order]').click();
+  await page.locator('[data-inventory-add-order-choice]').click();
+  await orderQ.waitFor({state:'visible'});
+  await pickOrderOption('orderSeedSupplier','Тестовый контрагент');
+  await deferredRow.waitFor({state:'visible'});
+  assert.equal(await deferredRow.locator('input[name^="orderPackages-"]').inputValue(),'1','Deferred quantity survives closing and reopening Q');
+  assert.equal(await deferredRow.locator('[data-order-seed-check]').isChecked(),false);
   await orderQ.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await orderQ.waitFor({state:'detached'});
   console.log('PASS: single order Q; standard controls, supplier scope, blank purchase quantities and threshold view');
