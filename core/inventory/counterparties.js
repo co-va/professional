@@ -11,6 +11,7 @@ import { escapeHtml } from '../../ui/utils/escape-html.js';
 import { compactCheck } from '../../ui/selection/check-list.js';
 import { apiRequest, getAuthToken } from '../auth.js';
 import { getProfile } from '../profile/data.js';
+import { moveDesktopQTool } from '../../ui/v2/z-layout.js';
 import { getInventoryItems, getInventoryOrders } from './data.js';
 import { catalogDisclosure } from './catalog-ui.js';
 import { invalidateInventoryNavigationCache, loadInventory, createInventoryItem, updateInventoryItem, createInventoryPurchaseOrder } from './service.js';
@@ -166,30 +167,36 @@ async function download(path, filename) {
 }
 
 function companyForm(company = {}) {
-  // Creating a company passes null; default arguments only cover undefined.
-  // Normalise before reading fields so the Header + can always open its Q.
   company = company || {};
-  return `<form class="form-grid" data-counterparty-form>
-    ${field({ label: 'Название', name: 'name', value: company.name || '', required: true })}
-    ${select({ label: 'Тип', name: 'kind', value: company.kind || 'SUPPLIER', options: TYPES })}
-    ${field({ label: 'Представитель', name: 'contactName', value: company.contactName || '' })}
-    ${field({ label: 'Телефон', name: 'phone', value: company.phone || '', type: 'tel' })}
-    ${field({ label: 'Email', name: 'email', value: company.email || '', type: 'email' })}
-    ${field({ label: 'Сайт', name: 'website', value: company.website || '' })}
-    ${field({ label: 'Примечание', name: 'note', value: company.note || '' })}
+  const companyData = `<div class="form-grid">
+    ${field({ label: 'Наименование', name: 'name', value: company.name || '', required: true })}
+    ${select({ label: 'Тип контрагента', name: 'kind', value: company.kind || 'SUPPLIER', options: TYPES })}
     <div class="inventory-editor-number" data-counterparty-discount>
       ${field({ label: 'Скидка по договору', name: 'discountPercent', value: company.discountPercent ?? '', type: 'number', min: '0', max: '100', step: '0.01', inputmode: 'decimal' })}
       <span class="inventory-editor-number__suffix" aria-hidden="true">%</span>
     </div>
+    ${textareaField({ label: 'Примечание', name: 'note', value: company.note || '', rows: 3 })}
+  </div>`;
+  const contacts = `<div class="form-grid">
+    ${field({ label: 'Контактное лицо', name: 'contactName', value: company.contactName || '' })}
+    ${field({ label: 'Телефон', name: 'phone', value: company.phone || '', type: 'tel' })}
+    ${field({ label: 'Email', name: 'email', value: company.email || '', type: 'email' })}
+    ${field({ label: 'Сайт', name: 'website', value: company.website || '' })}
+  </div>`;
+  return `<form class="form-grid" data-counterparty-form>
+    <div class="v2-profile-data-grid">
+      ${v2Section('Данные компании', companyData)}
+      ${v2Section('Контактные данные', contacts)}
+    </div>
     <p class="form-error" data-counterparty-error role="alert"></p>
-    ${actionBlock(button('Применить', { type: 'submit' }))}
+    ${actionBlock(button('Применить', { type: 'submit', data: 'data-counterparty-apply' }))}
   </form>`;
 }
 // Check all eight fields from the existing editor against a fresh Core GET.
 function counterpartyFieldMismatch(input, stored) {
   if (!stored || typeof stored !== 'object') return 'контрагент';
   const fields = [
-    ['name', 'Название'], ['kind', 'Тип'], ['contactName', 'Представитель'],
+    ['name', 'Наименование'], ['kind', 'Тип контрагента'], ['contactName', 'Контактное лицо'],
     ['phone', 'Телефон'], ['email', 'Email'], ['website', 'Сайт'],
     ['note', 'Примечание'],
   ];
@@ -209,9 +216,17 @@ function openCompanyEditor(company, onSaved) {
     title: company?.id ? 'Контрагент' : 'Новый контрагент', variant: 'q', surface: 'app',
   }));
   const form = layer?.querySelector('[data-counterparty-form]');
-  form?.addEventListener('submit', async event => {
+  const save = form?.querySelector('[data-counterparty-apply]');
+  if(!form||!save)return layer;
+  if(inventoryDesktop(layer)){
+    form.id ||= 'counterparty-form-'+crypto.randomUUID();
+    save.setAttribute('form',form.id);
+    moveDesktopQTool(save);
+  }
+  let busy=false;
+  form.addEventListener('submit', async event => {
     event.preventDefault();
-    const save = form.querySelector('button[type="submit"]');
+    if(busy)return;
     const error = form.querySelector('[data-counterparty-error]');
     const input = Object.fromEntries(new FormData(form).entries());
     if (!String(input.name || '').trim()) { error.textContent = 'Укажите название'; return; }
@@ -222,6 +237,7 @@ function openCompanyEditor(company, onSaved) {
       return;
     }
     input.discountPercent = discount;
+    busy = true;
     save.disabled = true;
     let created = null;
     try {
@@ -249,7 +265,7 @@ function openCompanyEditor(company, onSaved) {
       } else {
         error.textContent = errText(cause);
       }
-    } finally { save.disabled = false; }
+    } finally { busy = false; save.disabled = false; }
   });
   return layer;
 }
