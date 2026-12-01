@@ -53,7 +53,7 @@ const orderItemBalance = item => isTube(item)
   : `${stockQuantity(item.balance)} ${item.unit}`;
 const dateLabel = value => value ? new Date(value).toLocaleDateString('ru-RU') : '';
 const statusLabel = status => ({ formed: 'Сформирован', paid: 'Оплачен', received: 'Получен' }[status] || status);
-const orderNumber = id => String(id || '').replaceAll('-', '').slice(0, 12).toUpperCase();
+export const orderNumber = id => String(id || '').replaceAll('-', '').slice(0, 12).toUpperCase();
 // Order lines retain their name in Core. Use available catalog article/barcode
 // only as secondary supplier information: never show internal warehouse rank.
 // Canonical dense List rows for a supplier document, not V2 entity cards.
