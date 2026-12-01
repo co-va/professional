@@ -110,6 +110,21 @@ for (const entry of december.entries) {
   entries.set(entry.sha,{original:records[0],replacement});
 }
 
+// Exact metadata-only correction for the Journal hotfix; do not relax the Core parser.
+const journalCorrectionSha = '50982133a0c8e352e3901bf82668afd06dec5958';
+git(['merge-base','--is-ancestor',journalCorrectionSha,head]);
+assert.ok(!entries.has(journalCorrectionSha));
+const journalOriginalMessage = git(['show','-s','--format=%B',journalCorrectionSha]);
+const journalRecords = journalOriginalMessage.split(/\r?\n/).filter(line => line.startsWith(prefix));
+assert.deepEqual(journalRecords, ["Operational-Evidence: {\"kind\":\"implemented\",\"files\":[\"core/records/view.js\"],\"criteria\":[\"journal.record\"],\"result\":\"Both existing correction entry points reuse the operational catalog loader when the Service snapshot is not ready; errors and concurrent opens handled, existing saving and payment guards retained. No UI/CSS or Core changes.\",\"remaining\":\"Live staging browser, authenticated iPhone and actual service replacement persistence not verified.\",\"checks\":[\"Синтаксическая компиляция модуля JS: PASS\",\"cold: PASS\",\"warm: PASS\",\"failure: PASS\",\"unhydrated: PASS\",\"closed: PASS\",\"paid: PASS\",\"parallel: PASS\"]}"], 'Exact immutable Journal evidence required');
+assert.throws(() => parseEvidence(journalOriginalMessage), 'Already valid records must not be rewritten');
+const journalRecord = JSON.parse(journalRecords[0].slice(prefix.length));
+assert.deepEqual(journalRecord.criteria, ['journal.record']);
+assert.deepEqual(journalRecord.files, ['core/records/view.js']);
+const journalReplacement = prefix + JSON.stringify({...journalRecord,criteria:['records.prof']});
+assert.equal(parseEvidence(journalReplacement).length, 1, 'Canonical criterion must pass the original Core parser');
+entries.set(journalCorrectionSha,{original:journalRecords[0],replacement:journalReplacement});
+
 const ancestor = git(['merge-base',base,head]).trim();
 const files = git(['diff','--name-only','--no-renames','-z',ancestor,head]).split('\0').filter(Boolean);
 const applied = [];
