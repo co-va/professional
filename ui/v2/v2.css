@@ -1495,7 +1495,7 @@
  .v2-app--workspace .inventory-order-seed-q [data-inventory-order-seed-table]>.ui-data-table{border:1px solid var(--border);border-radius:14px;overflow:auto;background:var(--white)}
  .v2-app--workspace .inventory-order-seed-q table{width:100%;min-width:0;table-layout:fixed;border-collapse:separate;border-spacing:0}
  .v2-app--workspace .inventory-order-seed-q th{position:sticky;top:0;z-index:2;font-size:12px}
- .v2-app--workspace .inventory-order-seed-q td{box-sizing:border-box;height:var(--h-list-row);padding:4px 5px;vertical-align:middle;font-size:13px}
+ .v2-app--workspace .inventory-order-seed-q tbody tr:not([data-table-group-level])>td{box-sizing:border-box;height:var(--h-list-row);padding:4px 5px;vertical-align:middle;font-size:13px}
  .v2-app--workspace .inventory-order-seed-q :is(th,td)[data-table-column="select"]{width:36px;text-align:center;padding:0 2px}
  .v2-app--workspace .inventory-order-seed-q [data-table-column="select"] .ui-compact-check{display:inline-grid;place-items:center;min-width:0;width:24px;padding:0;gap:0}
  .v2-app--workspace .inventory-order-seed-q [data-table-column="select"] .ui-compact-check__label:empty{display:none}
