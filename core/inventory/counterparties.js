@@ -110,6 +110,23 @@ async function loadCompanies({ force = false } = {}) {
     if (state.inFlight === promise) state.inFlight = null;
   }
 }
+const orderCompanyName=value=>String(value||'').trim().replace(/\s+/g,' ').toLocaleLowerCase('ru-RU');
+export async function loadInventoryOrderCompanies(){return loadCompanies({force:true});}
+// Create a counterparty only from an explicitly entered supplier name, never
+// from a legacy order on read. Verify the persisted company before saving.
+export async function ensureInventoryOrderSupplier(value){
+  const name=String(value||'').trim();
+  if(!name||name.length>160)throw Error('Укажите название контрагента (до 160 символов).');
+  const matches=rows=>rows.filter(row=>orderCompanyName(row.name)===orderCompanyName(name));
+  let found=matches(await loadCompanies({force:true}));
+  if(found.length>1)throw Error('Есть несколько контрагентов с таким названием. Уточните название.');
+  if(found.length===1)return found[0];
+  const created=await json('',{method:'POST',body:{name,kind:'SUPPLIER'}});
+  found=matches(await loadCompanies({force:true}));
+  if(found.length!==1||!created?.id||String(found[0].id)!==String(created.id))
+    throw Error('Создание контрагента не подтверждено. Проверьте карточку перед повтором.');
+  return found[0];
+}
 // Reuse the authenticated counterparty catalog for purchase order selection.
 export async function loadInventoryOrderSupplierNames() {
   const companies=await loadCompanies();
@@ -2477,6 +2494,7 @@ export async function renderCounterparties(root,{embedded=false,sharedHeader=nul
   const {renderCounterpartyOrders}=orderBands?await import('./orders.js'):{};
   const renderCards = () => {
     if (!host?.isConnected) return;
+    host.orderBandObserver?.disconnect();
     const query=embedded?String(header?.querySelector('[data-inventory-orders-search]')?.value||'').trim().toLocaleLowerCase('ru'):'';
     const makeCard=company=>entityVisualCard({
         appearance: counterpartyCardAppearance(),
@@ -2490,7 +2508,7 @@ export async function renderCounterparties(root,{embedded=false,sharedHeader=nul
       // Assign only an exact, unique name; keep unmatched orders accessible.
       const byCompany=new Map(currentCompanies.map(company=>[String(company.id),[]])),unassigned=[];
       for(const order of getInventoryOrders()){
-        const matches=currentCompanies.filter(company=>String(company.name||'').trim()===String(order.supplier||'').trim());
+        const matches=currentCompanies.filter(company=>orderCompanyName(order.supplier)&&orderCompanyName(company.name)===orderCompanyName(order.supplier));
         if(matches.length===1)byCompany.get(String(matches[0].id)).push(order);else unassigned.push(order);
       }
       const matchOrder=order=>[order.orderId,String(order.orderId||'').replaceAll('-',''),order.supplier,order.note].some(value=>String(value||'').toLocaleLowerCase('ru').includes(query));
@@ -2503,10 +2521,32 @@ export async function renderCounterparties(root,{embedded=false,sharedHeader=nul
         const table=node.querySelector('[data-inventory-table]');if(table)table.scrollTop=scrolls.get(node.dataset.counterpartyOrders)||0;
       }
       if(unassigned.length){
-        host.insertAdjacentHTML('beforeend','<section class="inventory-counterparty-order-band" data-counterparty-unassigned><div class="inventory-counterparty-unassigned-label">Заказы без привязки</div><div class="inventory-counterparty-order-panel"><div data-counterparty-unassigned-orders></div></div></section>');
+        host.insertAdjacentHTML('beforeend','<section class="inventory-counterparty-order-band" data-counterparty-unassigned><div class="inventory-counterparty-unassigned-label">Указать контрагента</div><div class="inventory-counterparty-order-panel"><div data-counterparty-unassigned-orders></div></div></section>');
         renderCounterpartyOrders(root,host.querySelector('[data-counterparty-unassigned-orders]'),unassigned,{showSupplier:true});
       }
       if(!visible.length&&!unassigned.length)host.innerHTML=query?emptyState('Контрагенты не найдены'):emptyState('Контрагентов пока нет','Нажмите +, чтобы создать компанию.');
+      // The panel has the exact card height; trim its scroll viewport to
+      // complete rows. Short tables retain natural height and rounded bottom.
+      const fit=()=>{
+        if(!host.isConnected){host.orderBandObserver?.disconnect();return;}
+        for(const band of host.querySelectorAll('.inventory-counterparty-order-band')){
+          const panel=band.querySelector('.inventory-counterparty-order-panel');
+          const table=panel?.querySelector('[data-inventory-table]');
+          const head=table?.querySelector('thead'),row=table?.querySelector('tbody tr');
+          if(!table||!head||!row)continue;
+          const headerHeight=head.getBoundingClientRect().height,rowHeight=row.getBoundingClientRect().height;
+          const available=panel.clientHeight;
+          if(!available||!headerHeight||!rowHeight)continue;
+          const frame=Math.max(0,table.offsetHeight-table.clientHeight);
+          const count=Math.max(1,Math.floor((available-headerHeight-frame+0.01)/rowHeight));
+          table.style.maxHeight=Math.min(available,Math.ceil(headerHeight+frame+count*rowHeight))+'px';
+        }
+      };
+      fit();
+      if(typeof ResizeObserver==='function'){
+        host.orderBandObserver=new ResizeObserver(fit);
+        for(const panel of host.querySelectorAll('.inventory-counterparty-order-panel'))host.orderBandObserver.observe(panel);
+      }
     }else{
       const visible=currentCompanies.filter(company=>!query||String(company.name||'').toLocaleLowerCase('ru').includes(query));
       host.innerHTML=visible.length
@@ -2521,7 +2561,7 @@ export async function renderCounterparties(root,{embedded=false,sharedHeader=nul
       });
     });
   };
-  if(orderBands)root.counterpartyOrdersRefresh=renderCards;
+  if(orderBands)root.counterpartyOrdersRefresh=()=>{if(currentCompanyCache().rows===null)void show(false);else renderCards();};
   const show = async (invalidate = true, prepared = null) => {
     // Create/edit/import invalidates the cached list; navigation does not.
     if (invalidate === true) {
