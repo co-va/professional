@@ -331,11 +331,7 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
     (fullCatalog?'<div class="inventory-order-catalog-selectors">'+
       select({label:'',aria:'Режим каталога',name:'orderCatalogMode',value:currentMode,options:DESKTOP_ORDER_MODES})+
       '<div data-order-manufacturer-host>'+select({label:'Производитель',name:'orderCatalogManufacturer',value:'',disabled:true,options:[{value:'',label:'Все производители'}]})+'</div>'+
-      '<div class="people-desktop-tools inventory-movement-picker-tools">'+
-      field({name:'orderCatalogSearch',type:'search',placeholder:'Поиск',autocomplete:'off',data:'data-order-catalog-search aria-label="Поиск товаров"'})+
-      compactButton({kind:'filter',data:'data-order-catalog-filter aria-pressed="false"',aria:'Фильтр'})+
-      compactButton({kind:'sort',data:'data-order-catalog-sort aria-pressed="false"',aria:'Сортировка'})+'</div></div>'+
-      field({label:'Примечание',name:'orderCatalogNote',value:''})+'</div>':'')+
+      '</div>'+field({label:'Примечание',name:'orderCatalogNote',value:''})+'</div>':'')+
     '<div class="inventory-order-seed-summary" data-inventory-order-seed-summary aria-live="polite">'+
       '<div class="inventory-order-seed-counts"><output data-inventory-order-selection-count></output><output data-inventory-order-quantity-total></output></div>'+
       '<div class="inventory-order-seed-money"><output data-inventory-order-total></output><small data-inventory-order-unpriced hidden></small></div>'+
@@ -390,9 +386,23 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
   const directResult=layer.querySelector('[data-order-seed-result]');
   const supplierSelectHost=layer.querySelector('[data-order-supplier-select-host]');
   if(direct){
-    layer.querySelector('.v2-layer--standard')?.classList.add('inventory-order-seed-q');
-    moveDesktopQTool(submit);
-    submit.classList.add('inventory-order-seed-save');
+    const sheet=layer.querySelector('.v2-layer--standard');
+    sheet?.classList.add('inventory-order-seed-q');
+    // Same Desktop Q owner and two tool rows as the accepted transfer Q.
+    if(moveDesktopQTool(submit)){
+      submit.classList.add('inventory-order-seed-save');
+      if(fullCatalog){
+        const header=layer.querySelector('[data-v2-q-header-content]');
+        const tools=document.createElement('div');
+        tools.className='inventory-transfer-query people-desktop-tools';
+        tools.setAttribute('data-desktop-q-secondary-tools','');
+        tools.setAttribute('data-v2-layer-gesture-ignore','');
+        tools.innerHTML=field({name:'orderCatalogSearch',type:'search',placeholder:'Поиск',aria:'Поиск',autocomplete:'off',data:'data-order-catalog-search'})+
+          compactButton({kind:'filter',data:'data-order-catalog-filter title="Фильтр" aria-pressed="false"',aria:'Фильтр'})+
+          compactButton({kind:'sort',data:'data-order-catalog-sort title="Сортировка" aria-pressed="false"',aria:'Сортировка'});
+        header.append(tools);
+      }
+    }
   }
 
   const catalogMode=layer.querySelector('[name="orderCatalogMode"]');
@@ -460,7 +470,7 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
     submit.disabled=saving||unconfirmed||sourceLoading||!supplier||(fullCatalog&&!sourceCompany)||!checked.count||checked.count>500||checked.invalid>0;
     for(const control of layer.querySelectorAll('[data-inventory-order-review] input,[data-inventory-order-review] .ui-select__control'))control.disabled=saving||unconfirmed;
     if(fullCatalog&&(!supplier||sourceLoading||!sourceCompany))for(const control of manufacturerHost?.querySelectorAll('input,button,select')||[])control.disabled=true;
-    if(fullCatalog){const add=layer.querySelector('[data-order-new-counterparty]');if(add)add.disabled=saving||unconfirmed;}
+    if(fullCatalog){for(const control of layer.querySelectorAll('[data-order-new-counterparty],[data-order-catalog-search],[data-order-catalog-filter],[data-order-catalog-sort]'))control.disabled=saving||unconfirmed;}
     const selectAll=layer.querySelector('[data-order-seed-all]');
     if(selectAll){const scope=fullCatalog?[...visibleIds]:[...selected.keys()];const count=scope.filter(id=>chosen.has(id)).length;selectAll.checked=scope.length>0&&count===scope.length;selectAll.indeterminate=count>0&&count<scope.length;selectAll.disabled=saving||unconfirmed||!scope.length;}
     for(const check of layer.querySelectorAll('[data-order-seed-check]'))check.checked=chosen.has(rows[Number(check.dataset.orderSeedCheck)]?.itemId);
