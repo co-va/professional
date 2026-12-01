@@ -34,7 +34,7 @@ try {
     transferFixture('smoke-manual-transfer','smoke-stock-a',10,'г','Перемещение','20'));
   smokeStock.movements.push(
     {movementId:'smoke-audit-mixed',kind:'ADJUSTMENT',sourceType:'inventory-count',occurredAt:'2026-01-04T10:00:00Z',lines:[
-      {itemId:'smoke-stock-a',unit:'г',direction:'IN',quantity:5,expectedQuantity:20,actualQuantity:25},
+      {itemId:'smoke-stock-a',unit:'г',direction:'IN',quantity:5,expectedQuantity:20,actualQuantity:25,expectedContainerCount:1,actualContainerCount:2,containerDelta:1},
       {itemId:'smoke-stock-b',unit:'мл',direction:'OUT',quantity:3,expectedQuantity:20,actualQuantity:17},
       {itemId:'smoke-stock-a',unit:'г',direction:'IN',quantity:0,expectedQuantity:10,actualQuantity:10},
     ]},
@@ -176,14 +176,21 @@ try {
   assert.deepEqual(await auditQ.locator('thead th').evaluateAll(nodes=>nodes.map(n=>n.dataset.tableColumn)),['name','expected','actual','quantity']);
   assert.deepEqual(await auditQ.locator('summary').allTextContents(),['Излишки','Недостача']);
   assert.deepEqual(await auditQ.locator('[data-movement-group-count]').allTextContents(),['1','1']);
-  assert.deepEqual(await auditQ.locator('tbody [data-table-column="quantity"]').allTextContents(),['+5 г','−3 мл']);
+  assert.deepEqual(await auditQ.locator('thead th').allTextContents(),['Наименование','Остаток до','Остаток после','Разница']);
+  const auditValues=auditQ.locator('tbody [data-table-column="quantity"] .inventory-audit-value-line');
+  assert.deepEqual(await auditValues.allTextContents(),['+5 г','+1 шт.','−3 мл']);
+  assert.deepEqual(await auditQ.locator('tbody [data-table-column="actual"] .inventory-audit-value-line').allTextContents(),['25 г','2 шт.','17 мл']);
+  await auditQ.locator('summary').first().click();
+  await auditValues.first().waitFor({state:'visible'});
+  assert.equal(await auditValues.first().evaluate(node=>getComputedStyle(node).display),'block');
+  assert.equal(await auditValues.first().evaluate(node=>getComputedStyle(node.closest('td')).textOverflow),'clip');
   assert.equal(await auditQ.locator('[data-movement-detail-count]').textContent(),'2');
   await auditQ.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await auditQ.waitFor({state:'detached'});
   await auditRow('smoke-audit-plus').locator('[data-inventory-movement]').click();
   await auditQ.waitFor({state:'visible'});
   assert.deepEqual(await auditQ.locator('summary').allTextContents(),['Излишки']);
-  assert.deepEqual(await auditQ.locator('tbody [data-table-column="quantity"]').allTextContents(),['+1 уп.']);
+  assert.deepEqual(await auditQ.locator('tbody [data-table-column="quantity"]').allTextContents(),['+1 шт.']);
   await auditQ.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await auditQ.waitFor({state:'detached'});
   console.log('PASS: independent stocktake documents, discrepancy-only groups, unchanged rows omitted and container-only difference');
