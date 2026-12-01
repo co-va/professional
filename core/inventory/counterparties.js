@@ -1,5 +1,5 @@
 import {inventoryDesktop,inventoryDesktopHeader,inventoryDesktopFilter,inventoryDesktopSort,inventoryTable,inventoryRowButton,applyInventoryTableHierarchy} from './desktop.js';
-import {DATA_EXCHANGE_ICON,VIEW_ICON} from '../../ui/buttons/index.js';
+import {DATA_EXCHANGE_ICON,VIEW_ICON,desktopExcelActionLabel} from '../../ui/buttons/index.js';
 import {bindDesktopRailControls} from '../../ui/v2/horizontal-affordance.js';
 import {
   actionBlock, button, compactButton, emptyState, field, textareaField, modal, mountModal, openNotice,
@@ -748,12 +748,12 @@ function openStockSupplierBrand(company,brand,categories,onLinked,{zLayer=null,z
       right.className='people-desktop-actions people-desktop-actions--right';
       if(zLayer){
         right.innerHTML=compactButton({kind:'bulk',data:'data-company-catalog-selection-actions title="Операции с выбранными позициями" hidden',aria:'Операции с выбранными позициями'})+
-          button(DATA_EXCHANGE_ICON,{variant:'secondary',className:'people-desktop-icon',data:'data-company-upload title="Загрузить каталог"',aria:'Загрузить каталог'})+
+          button(DATA_EXCHANGE_ICON,{variant:'secondary',className:'people-desktop-icon',data:'data-company-upload title="Обмен данными" aria-haspopup="dialog"',aria:'Обмен данными'})+
           compactButton({kind:'hidden',data:'data-company-hidden title="Скрытые позиции"',aria:'Скрытые позиции'})+
           compactButton({kind:'profile',data:'data-company-profile title="Профиль контрагента"',aria:'Профиль контрагента'});
         right.querySelector('[data-company-profile]')?.addEventListener('click',()=>openProfile?.());
         right.querySelector('[data-company-hidden]')?.addEventListener('click',()=>openHidden?.());
-        right.querySelector('[data-company-upload]')?.addEventListener('click',()=>{if(!busy&&!orderUncertain)openUpload?.();});
+        right.querySelector('[data-company-upload]')?.addEventListener('click',event=>{if(!busy&&!orderUncertain)openUpload?.(event.currentTarget);});
         right.querySelector('[data-company-catalog-selection-actions]')?.addEventListener('click',event=>{
           const rows=allRows.filter(row=>selected.has(String(row.id)));
           if(!rows.length||busy||orderUncertain)return;
@@ -1770,6 +1770,23 @@ async function openSelectedCatalogCards(company, rows, onLinked = () => {}, sugg
   });
 }
 
+// The same compact, anchored Excel menu and canonical pictograms used by
+// Contacts and Stock. Only supported actions appear; no artificial export.
+function openCounterpartyExcelMenu(anchor,{company=null,getCompanies=()=>[],onSaved=()=>{}}={}){
+  const actions=[
+    {id:'import',run:()=>openImport(onSaved,company)},
+    {id:'template',run:()=>download('/template/xlsx','counterparties-template.xlsx')},
+    {id:'history',run:()=>openCounterpartyFiles(company?[company]:getCompanies())},
+  ];
+  const layer=mountModal(anchor,modal('<div class="people-action-menu">'+actions.map(action=>button(desktopExcelActionLabel(action.id),{variant:'secondary',data:'data-counterparty-excel-action="'+action.id+'"'})).join('')+'</div>',{title:'Excel',variant:'x',surface:'app',xRole:'action',className:'people-action-popup'}));
+  for(const action of actions)layer?.querySelector('[data-counterparty-excel-action="'+action.id+'"]')?.addEventListener('click',()=>{
+    layer.v2Close?.();
+    try{Promise.resolve(action.run()).catch(error=>openNotice({title:'Excel',message:errText(error)}));}
+    catch(error){openNotice({title:'Excel',message:errText(error)});}
+  });
+  return layer;
+}
+
 function openCounterpartyFiles(companies = []) {
   const entries = companies.flatMap(company =>
     (Array.isArray(company.priceLists) ? company.priceLists : []).map(file => ({ company, file })));
@@ -1955,7 +1972,7 @@ async function openCompany(companyId, root, onChanged = () => {}, { initialCompa
   const desktopCompany=inventoryDesktop(layer);
   const renderCatalog = (entries, list) => {
       if(desktopCompany){
-        openStockSupplierBrand(company,company.name,companyCatalogCategories(entries),()=>{catalogCache?.delete(String(companyId));onChanged();root.counterpartyOrdersRefresh?.();},{zLayer:layer,zHost:list,knownStatuses:catalogLinkStatuses,openProfile:openCompanyProfile,openHidden:openExcludedCatalogItems,openUpload:()=>openImport(async()=>{catalogCache?.delete(String(companyId));await refresh();await onChanged();},company),onReload:()=>showCatalog()});
+        openStockSupplierBrand(company,company.name,companyCatalogCategories(entries),()=>{catalogCache?.delete(String(companyId));onChanged();root.counterpartyOrdersRefresh?.();},{zLayer:layer,zHost:list,knownStatuses:catalogLinkStatuses,openProfile:openCompanyProfile,openHidden:openExcludedCatalogItems,openUpload:anchor=>openCounterpartyExcelMenu(anchor,{company,onSaved:async()=>{catalogCache?.delete(String(companyId));await refresh();await onChanged();}}),onReload:()=>showCatalog()});
         return;
       }
       const brands = catalogBrands(entries);
@@ -2625,11 +2642,7 @@ export async function renderCounterparties(root,{embedded=false,sharedHeader=nul
     });
   });
   header?.querySelector('[data-counterparty-desktop-view]')?.addEventListener('click',()=>openCounterpartyAppearance(root,currentCompanies[0]||{},renderCards));
-  header?.querySelector('[data-counterparty-desktop-excel]')?.addEventListener('click',()=>openSharedProfileSettingsMenu({title:'Excel',actions:[
-    {id:'upload',label:'Загрузить',onSelect:()=>openImport(show)},
-    {id:'template',label:'Шаблон Excel',onSelect:()=>void download('/template/xlsx','counterparties-template.xlsx').catch(error=>openNotice({title:'Excel',message:errText(error)}))},
-    {id:'history',label:'История загрузок',onSelect:()=>openCounterpartyFiles(currentCompanies)},
-  ]}));
+  header?.querySelector('[data-counterparty-desktop-excel]')?.addEventListener('click',event=>openCounterpartyExcelMenu(event.currentTarget,{getCompanies:()=>currentCompanies,onSaved:show}));
   const create=()=>openCompanyEditor(null,()=>{void show();});
   (header?.querySelector('[data-counterparty-add]')||root.querySelector('[data-counterparty-add]'))?.addEventListener('click',create);
   if(embedded){
