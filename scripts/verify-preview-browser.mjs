@@ -21,7 +21,7 @@ try {
   // Dedicated inventory fixture. No real account data or Core writes.
   const smokeStock={items:[
     {itemId:'smoke-stock-a',name:'Тестовый краситель',manufacturer:'Тест',unit:'г',balance:120,position:1,canConsume:true,receiptUnit:'шт.',consumeUnit:'г',packageQuantity:60,conversionRules:[{unit:'шт.',stockPerUnit:60}],locationBalances:[{locationId:'smoke-storage',balance:120}]},
-    {itemId:'smoke-stock-b',name:'Тестовый оксидант',manufacturer:'Тест',unit:'мл',balance:200,position:2,canConsume:true,consumeUnit:'мл',locationBalances:[{locationId:'smoke-storage',balance:200}]}
+    {itemId:'smoke-stock-b',name:'Тестовый оксидант',manufacturer:'Тест',unit:'мл',balance:200,position:2,canConsume:false,consumeUnit:'мл',locationBalances:[{locationId:'smoke-storage',balance:200}]}
   ],movements:[],lots:[],orders:[],storageLocations:[{locationId:'primary',name:'Не распределено',isPrimary:true},{locationId:'smoke-storage',name:'Тестовый склад',isPrimary:false}],classificationGroups:[]};
   let movementWrite=null;
   await page.route('**/*',async r=>{
@@ -116,7 +116,7 @@ try {
   await movementQ.waitFor({state:'visible'});
   assert.equal(await movementSave.isDisabled(),true,'Empty document cannot be saved');
   assert.equal(await movementAdd.isEnabled(),true,'Add positions before selecting direction');
-  assert.equal(await movementQ.locator('[data-movement-status-host]').isVisible(),true,'Purpose visible initially');
+  assert.equal(await movementQ.locator('[data-movement-status-host], [name="movementStatus"]').count(),0,'No purpose selector');
   const selectMovement=async(name,value)=>{
     await movementQ.locator('[name="'+name+'"]').locator('..').locator('[data-ui-select-trigger]').click();
     await page.locator('[data-ui-selector] [data-ui-select-option][data-value="'+value+'"]').click({timeout:10000});
@@ -146,7 +146,7 @@ try {
   await movementCalendar.locator('.calendar__grid').waitFor({state:'visible'});
   await movementCalendar.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await selectMovement('movementKind','OUT');
-  await selectMovement('movementStatus','CONSUMPTION');
+  assert.equal(await movementQ.locator('[data-movement-status-host], [name="movementStatus"]').count(),0,'No purpose after choosing write-off');
   assert.equal(await movementQ.locator('[data-movement-document-count]').textContent(),'1','Direction keeps draft positions');
   await pickMovement('smoke-stock-b');
   assert.equal(await movementQ.locator('[data-movement-document-count]').textContent(),'2');
@@ -157,13 +157,15 @@ try {
   await movementQ.locator('[name="note"]').fill('Тестовое списание');
   await movementSave.click();
   await movementQ.waitFor({state:'detached',timeout:15000});
-  assert.equal(movementWrite?.kind,'CONSUMPTION');
+  assert.equal(movementWrite?.kind,'WRITE_OFF');
+  assert.equal(movementWrite?.sourceType,'manual');
+  assert.ok(!movementWrite?.recordId,'Manual write-off has no record linkage');
   assert.equal(movementWrite?.note,'Тестовое списание');
   assert.equal(movementWrite?.lines?.length,1);
   assert.equal(movementWrite?.lines?.[0]?.quantity,30);
   assert.equal(movementWrite?.lines?.[0]?.storageLocationId,'smoke-storage');
   assert.equal(errors.length,0,errors.join('\n'));
-  console.log('PASS: Desktop movement direction, purpose, counterparty selector and add, shared calendar, repeated X position selection, removal and synthetic save');
+  console.log('PASS: Desktop movement direction, no redundant purpose, counterparty selector and add, shared calendar, repeated X position selection, removal and synthetic save');
   await shell.locator('[data-v2-root-item="journal"]').click({timeout:15000});
   await page.waitForFunction(()=>document.querySelector('.v2-app--workspace')?.dataset.v2DesktopSurface==='journal');
   await page.setViewportSize({width:1024,height:768});
