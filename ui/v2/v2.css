@@ -1480,7 +1480,7 @@
  .v2-app--workspace .inventory-order-seed-q .inventory-order-seed-save:not(:disabled){background:var(--v2-base);border-color:var(--v2-base);color:var(--white)}
  .v2-app--workspace .inventory-order-seed-q .inventory-order-seed-form{row-gap:0}
  .v2-app--workspace .inventory-order-seed-q .inventory-order-catalog-controls{display:grid;gap:8px;min-width:0}
- .v2-app--workspace .inventory-order-seed-q .inventory-order-catalog-selectors{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;align-items:end;min-width:0}
+ .v2-app--workspace .inventory-order-seed-q .inventory-order-catalog-selectors{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.35fr);gap:8px;align-items:end;min-width:0}
  .v2-app--workspace .inventory-order-seed-q .inventory-order-catalog-selectors>*{min-width:0}
  .v2-app--workspace .inventory-order-seed-q [data-inventory-order-balance]{display:block;font-size:11px;line-height:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
  .v2-app--workspace .inventory-order-seed-q [data-inventory-order-balance]~*{min-width:0}
