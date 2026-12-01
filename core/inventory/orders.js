@@ -430,6 +430,7 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
   let catalogSorting=sorting==='name'?'name-asc':'position-asc';
   let groupGroups=true,groupValues=true,groupMembership=new Map();
   const expandedGroups=new Map();
+  const orderGroupLevel=criterion=>{const key=criterion.legacyField||criterion.id;return key==='manufacturer'?'system':key==='category'?'group':'value';};
   const groupingLevels=selectedManufacturer=>{
     const criteria=supplier?[{id:'manufacturer',legacyField:'manufacturer'},{id:'category',legacyField:'category'},{id:'productType',legacyField:'productType'}]:inventoryCriterionGroups();
     const nested=stockNestedCriteria(criteria);
@@ -469,7 +470,7 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
     const ordered=sortOrderCatalogRows(rows,catalogSorting);
     for(const item of ordered){const row=catalogRow(indexByItem.get(item.itemId));if(row)row.parentElement.append(row);}
     const levels=groupingLevels(company);
-    groupMembership=levels.length?applyInventoryTableHierarchy(tableHost,ordered.filter(item=>visibleIds.has(item.itemId)),levels,expandedGroups,chosen,{rowSelector:'[data-order-seed-check]',rowId:control=>rows[Number(control.dataset.orderSeedCheck)]?.itemId,groupAttribute:'data-order-group-check',openAll:true}):new Map();
+    groupMembership=levels.length?applyInventoryTableHierarchy(tableHost,ordered.filter(item=>visibleIds.has(item.itemId)),levels,expandedGroups,chosen,{rowSelector:'[data-order-seed-check]',rowId:control=>rows[Number(control.dataset.orderSeedCheck)]?.itemId,groupAttribute:'data-order-group-check',openAll:true,levelFor:orderGroupLevel}):new Map();
   };
   const syncDirect=()=>{
     const all={count:0,quantity:0,money:0,priced:0,invalid:0};
@@ -682,7 +683,7 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
       currentMode=catalogMode.value;
       filterCatalog();sync();
     });
-    manufacturerHost?.addEventListener('change',()=>{filterCatalog();sync();});
+    manufacturerHost?.addEventListener('change',event=>{if(event.target.name==='orderCatalogManufacturer'){filterCatalog();sync();}});
     catalogSearch?.addEventListener('input',()=>{filterCatalog();sync();});
     layer.querySelector('[data-order-catalog-filter]')?.addEventListener('click',event=>inventoryDesktopFilter(event.currentTarget,catalogFilters,state=>'<div class="form-grid">'+
       [['category','Категория'],['productType','Тип']].map(([key,label])=>select({name:key,label,value:state[key],options:[{value:'',label:'Все'},...[...new Set(supplierCatalog().map(item=>String(item[key]||'')).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ru')).map(value=>({value,label:value}))]})).join('')+'</div>',next=>{catalogFilters=next;filterCatalog();sync();}));
