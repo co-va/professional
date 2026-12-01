@@ -64,7 +64,7 @@ try {
         return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(smokeStock)});
       }
       const body=url.pathname.endsWith('/inventory/counterparties')?[{id:'smoke-company',name:'Тестовый контрагент',kind:'SUPPLIER'},{id:'smoke-company-2',name:'Второй контрагент',kind:'SUPPLIER'},{id:'smoke-company-3',name:'Без заказов',kind:'STORE'}]:
-        url.pathname.endsWith('/inventory/counterparties/smoke-company/catalog')?{items:companyCatalogRows,count:3,pageSize:500}:
+        url.pathname.endsWith('/inventory/counterparties/smoke-company/catalog')?(url.searchParams.get('excluded')==='true'?{items:[{id:'smoke-hidden-catalog',name:'Скрытый краситель',brand:'Марка А',category:'Красители',unit:'шт.',listPrice:100}],count:1,pageSize:500}:{items:companyCatalogRows,count:3,pageSize:500}):
         url.pathname.endsWith('/inventory/counterparties/smoke-company/catalog/link-status')?{statuses:[{catalogItemId:'smoke-catalog-a',status:'linked',itemId:'smoke-stock-a'},{catalogItemId:'smoke-catalog-b',status:'unlinked'},{catalogItemId:'smoke-catalog-c',status:'unlinked'}]}:
         url.pathname.endsWith('/inventory/counterparties/smoke-company-2/catalog')?{items:[{id:'smoke-catalog-d',name:'Оксидант компании 2',brand:'Марка В',category:'Оксиданты',unit:'шт.',listPrice:150}],count:1,pageSize:500}:
         url.pathname.endsWith('/inventory/counterparties/smoke-company-2/catalog/link-status')?{statuses:[{catalogItemId:'smoke-catalog-d',status:'linked',itemId:'smoke-stock-b'}]}:
@@ -197,9 +197,42 @@ try {
   await catalog.waitFor({state:'visible',timeout:20000});
   assert.equal(await catalog.locator('[data-stock-supplier-products] table').count(),1);
   assert.equal(await catalog.locator('[data-company-product-check]').count(),3);
-  assert.deepEqual(await catalog.locator('tr[data-table-group-level="group"] summary').allTextContents(),['Марка А','Марка Б']);
-  assert.deepEqual(await catalog.locator('tr[data-table-group-level="value"] summary').allTextContents(),['Красители','Уход','Гель для ухода','Красители']);
+  assert.deepEqual(await catalog.locator('tr[data-table-group-level="system"] summary').allTextContents(),['Марка А','Марка Б']);
+  assert.deepEqual(await catalog.locator('tr[data-table-group-level="group"] summary').allTextContents(),['Красители','Уход','Красители']);
+  assert.deepEqual(await catalog.locator('tr[data-table-group-level="value"] summary').allTextContents(),['Гель для ухода']);
   assert.equal(await page.locator('.stock-supplier-catalog-q').count(),0,'Company catalog is Z, not Q');
+  assert.equal(await catalog.locator('[data-company-z-actions],[data-company-actions]:visible').count(),0);
+  assert.ok(await catalog.locator('[data-company-profile]').isVisible());
+  assert.ok(await catalog.locator('[data-company-hidden]').isVisible());
+  const companyAction=catalog.locator('[data-company-catalog-selection-actions]');
+  const catalogApply=catalog.locator('[data-stock-supplier-create-selected]');
+  assert.equal(await companyAction.isVisible(),false);
+  assert.equal(await catalogApply.isVisible(),false);
+  await catalog.locator('[data-company-product-check]').first().check();
+  assert.ok(await companyAction.isVisible());
+  assert.ok(await catalogApply.isVisible());
+  assert.equal(await catalogApply.evaluate(node=>getComputedStyle(node).backgroundColor),'rgb(224, 214, 214)');
+  await companyAction.click();
+  const choiceMenu=page.locator('[data-company-catalog-choice="hide"]');
+  assert.ok(await choiceMenu.isVisible());
+  await choiceMenu.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await catalog.locator('[data-company-product-check]').first().uncheck();
+  assert.equal(await companyAction.isVisible(),false);
+  await catalog.locator('[data-company-profile]').click();
+  const profileEditor=page.locator('[data-counterparty-form]');
+  await profileEditor.waitFor({state:'visible'});
+  assert.equal(await profileEditor.locator('[name="name"]').inputValue(),'Тестовый контрагент');
+  await profileEditor.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await profileEditor.waitFor({state:'detached'});
+  await catalog.locator('[data-company-hidden]').click();
+  const hiddenCatalog=page.locator('.stock-supplier-catalog-q');
+  await hiddenCatalog.waitFor({state:'visible'});
+  assert.equal(await hiddenCatalog.locator('[data-company-product-check]').count(),1);
+  assert.equal(await hiddenCatalog.locator('[data-stock-supplier-quantity],[data-stock-supplier-name]').count(),0);
+  await hiddenCatalog.locator('[data-company-product-check]').check();
+  assert.equal(await hiddenCatalog.locator('[data-stock-supplier-create-selected]').textContent(),'Восстановить');
+  await hiddenCatalog.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await hiddenCatalog.waitFor({state:'detached'});
   await catalog.evaluate(node=>node.v2Close?.());
   await catalog.waitFor({state:'detached'});
   console.log('PASS: counterparty bands, newest orders, bounded independent scroll and sticky header, full grouped catalog Z');
@@ -208,8 +241,8 @@ try {
   await page.locator('[data-inventory-add-counterparty-choice]').click();
   const companyForm=page.locator('[data-counterparty-form]');
   await companyForm.waitFor({state:'visible'});
-  const companyQ=companyForm.locator('xpath=ancestor::*[contains(concat(" ",normalize-space(@class)," ")," v2-layer--standard ")][1]');
-  const companySave=companyQ.locator('[data-v2-q-header] .desktop-q-toolbar [data-counterparty-apply]');
+  const companyCreationQ=companyForm.locator('xpath=ancestor::*[contains(concat(" ",normalize-space(@class)," ")," v2-layer--standard ")][1]');
+  const companySave=companyCreationQ.locator('[data-v2-q-header] .desktop-q-toolbar [data-counterparty-apply]');
   assert.ok(await companySave.isVisible(),'Counterparty apply belongs to the standard Q action row');
   assert.equal(await companySave.getAttribute('form'),await companyForm.getAttribute('id'));
   assert.equal(await companyForm.locator('[data-counterparty-apply]').count(),0);
@@ -218,7 +251,7 @@ try {
   assert.equal(await companyForm.locator('textarea[name="note"]').count(),1);
   assert.equal(await companyForm.locator('[name="manufacturer"]').count(),0);
   assert.equal(await companyForm.locator('[name="contactName"]').count(),1);
-  await companyQ.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await companyCreationQ.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await companyForm.waitFor({state:'detached'});
   console.log('PASS: Counterparty Q reuses Profile form sections and primary toolbar');
 
