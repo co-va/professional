@@ -265,13 +265,12 @@ try {
   assert.deepEqual(await page.locator('[data-inventory-sort-choice]').allTextContents(),['По порядку','В обратном порядке','Название А—Я','Название Я—А']);
   await groupingValues.uncheck();
   assert.deepEqual(await orderQ.locator('tr[data-table-group-level="group"] summary').allTextContents(),['Марка А','Марка Б']);
-  assert.equal(await orderQ.locator('tr[data-table-group-level="value"]').count(),0);
+  assert.deepEqual(await orderQ.locator('tr[data-table-group-level="value"] summary').allTextContents(),['Красители','Уход','Красители']);
   await grouping.uncheck();
-  assert.equal(await orderQ.locator('tr[data-table-group-level]').count(),0);
+  assert.deepEqual(await orderQ.locator('tr[data-table-group-level] summary').allTextContents(),['Марка А','Марка Б'],'Manufacturer grouping remains when both switches are off');
   await groupingValues.check();
-  assert.deepEqual(await orderQ.locator('tr[data-table-group-level="group"] summary').allTextContents(),['Красители','Уход']);
+  assert.deepEqual(await orderQ.locator('tr[data-table-group-level="group"] summary').allTextContents(),['Марка А','Марка Б']);
   await grouping.check();
-  assert.equal(await orderQ.locator('tr[data-table-group-level="group"]').count(),2);
   assert.deepEqual(await orderQ.locator('tr[data-table-group-level="value"] summary').allTextContents(),['Красители','Уход','Красители']);
   await page.locator('[data-inventory-sort-choice="position-asc"]').click();
 
@@ -291,6 +290,14 @@ try {
   await firstOrderRow.locator('input[name^="orderPackages-"]').fill('3');
   await pickOrderOption('orderCatalogManufacturer','Марка Б');
   assert.equal(await orderQ.locator('tbody tr:not([data-table-group-level]):visible').count(),1);
+  assert.deepEqual(await orderQ.locator('tr[data-table-group-level] summary').allTextContents(),['Красители'],'Selected manufacturer never repeats as group');
+  await orderQ.locator('[data-order-catalog-sort]').click();
+  await grouping.uncheck();
+  await groupingValues.uncheck();
+  assert.equal(await orderQ.locator('tr[data-table-group-level]').count(),0,'Selected manufacturer and both switches off yields flat rows');
+  await grouping.check();
+  await groupingValues.check();
+  await page.locator('[data-inventory-sort-choice="position-asc"]').click();
   await pickOrderOption('orderCatalogMode','Минимальный остаток');
   assert.equal(await orderQ.locator('tbody tr:not([data-table-group-level]):visible').count(),0,'Unlinked company product has no verified stock threshold');
   await pickOrderOption('orderCatalogManufacturer','Марка А');
