@@ -463,7 +463,7 @@ function stockSupplierUnit(raw) {
   if(['мл','ml'].includes(unit))return 'мл';
   return '';
 }
-async function applyStockSupplierSelection(company,rows,quantities,pending,onProgress,onOrderAttempt,nameEdits=new Map()) {
+async function applyStockSupplierSelection(company,rows,quantities,pending,onProgress,onOrderAttempt,nameEdits=new Map(),orderOptions={}) {
   const token=getAuthToken();
   const ensureSession=()=>{if(getAuthToken()!==token)throw new Error('Сеанс изменился. Откройте каталог повторно.');};
   await loadInventory();ensureSession();
@@ -500,7 +500,7 @@ async function applyStockSupplierSelection(company,rows,quantities,pending,onPro
       if(status.status!=='linked'&&unit&&stockSupplierUnit(item.unit)!==unit&&!(unit==='уп.'&&stockSupplierUnit(item.unit)==='шт.'&&hasSize))
         throw new Error('Уточните единицы товара: '+row.name);
     }
-    const price=supplierEffectivePrice(row,company);
+    const price=orderOptions.prices?.has(id)?orderOptions.prices.get(id):supplierEffectivePrice(row,company);
     if(quantity>0){
       if(price==null||!Number.isFinite(price)||price<0||price>100000000)throw new Error('Укажите цену закупки: '+row.name);
       if(item){
@@ -546,11 +546,13 @@ async function applyStockSupplierSelection(company,rows,quantities,pending,onPro
     ensureSession();
     const previous=new Set(getInventoryOrders().map(order=>String(order.orderId)));
     onOrderAttempt();
-    await createInventoryPurchaseOrder({supplier:company.name,note:'',lines});
+    await createInventoryPurchaseOrder({supplier:company.name,note:orderOptions.note||'',lines});
     ensureSession();
     const created=getInventoryOrders().filter(order=>!previous.has(String(order.orderId)));
     const same=order=>String(order.supplier||'')===String(company.name||'')&&order.lines?.length===lines.length&&lines.every(line=>order.lines.some(saved=>String(saved.itemId)===String(line.itemId)&&String(saved.offerId)===String(line.offerId)&&Number(saved.packages)===line.packages&&Math.abs(Number(saved.packPrice)-line.packPrice)<0.011));
-    if(!created.some(same))throw new Error('Создание заказа не подтверждено полностью. Проверьте раздел «Заказы» перед повтором.');
+    const verified=created.filter(same);
+    if(verified.length!==1)throw new Error('Создание заказа не подтверждено полностью. Проверьте раздел «Заказы» перед повтором.');
+    return verified[0].orderId;
   }
 }
 
@@ -2224,6 +2226,30 @@ async function supplierCatalogRows(company) {
   if (currentCompanyCache() !== state || getAuthToken() !== state.token) throw new Error('Сеанс изменился.');
   if (state.generation === generation) cache.set(key, { at: Date.now(), entries });
   return entries;
+}
+
+// The Desktop order reads the same complete, paginated company catalog as Z2.
+export async function loadInventoryOrderCatalog(name){
+  const normalize=value=>String(value||'').trim().replace(/\s+/g,' ').toLocaleLowerCase('ru-RU');
+  const companies=(await loadInventoryOrderCompanies()).filter(company=>normalize(company.name)===normalize(name));
+  if(companies.length!==1)throw Error('Контрагент не найден или его название неоднозначно.');
+  const company=companies[0],token=getAuthToken();
+  const [entries,links]=await Promise.all([supplierCatalogRows(company),json('/'+urlId(company.id)+'/catalog/link-status')]);
+  if(getAuthToken()!==token)throw Error('Сеанс изменился.');
+  if(!Array.isArray(links?.statuses))throw Error('Связи каталога не подтверждены.');
+  const statuses=new Map(links.statuses.map(status=>[String(status.catalogItemId),status]));
+  const stock=new Map(getInventoryItems().map(item=>[String(item.itemId),item]));
+  return {company,entries:entries.map(row=>{
+    const status=statuses.get(String(row.id));
+    const item=status?.status==='linked'?stock.get(String(status.itemId)):null;
+    return {row,status,stock:item||null,price:supplierEffectivePrice(row,company)};
+  })};
+}
+// Use the existing catalog ordering owner (including its link verification).
+export async function createInventoryOrderFromCatalog(company,rows,quantities,prices,note,pending,onOrderAttempt){
+  const latest=(await loadInventoryOrderCompanies()).filter(row=>String(row.id)===String(company.id));
+  if(latest.length!==1||latest[0].name!==company.name)throw Error('Контрагент изменился. Откройте заказ повторно.');
+  return applyStockSupplierSelection(latest[0],rows,quantities,pending,()=>{},onOrderAttempt,new Map(),{prices,note});
 }
 
 // Exact persisted catalog link only. Do not guess by SKU/name or overwrite stock data.
