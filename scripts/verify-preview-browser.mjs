@@ -214,7 +214,26 @@ try {
   assert.equal(await orderQ.locator('[data-order-catalog-filter].ui-compact-button').count(),1);
   assert.equal(await orderQ.locator('[data-order-catalog-sort].ui-compact-button').count(),1);
   assert.equal(await orderQ.locator('[name="orderCatalogNote"]').count(),1);
-  assert.ok(await orderQ.locator('[data-v2-q-header] [data-inventory-order-create]').isVisible());
+  const orderHeader=orderQ.locator('[data-v2-q-header]');
+  const orderBody=orderQ.locator('[data-v2-q-body]');
+  assert.ok(await orderHeader.locator('.desktop-q-toolbar [data-inventory-order-create]').isVisible(),'Form order is in primary Q toolbar');
+  const orderQuery=orderHeader.locator('[data-desktop-q-secondary-tools]');
+  for(const key of ['search','filter','sort'])assert.ok(await orderQuery.locator('[data-order-catalog-'+key+']').isVisible(),key+' in standard secondary Q toolbar');
+  assert.equal(await orderBody.locator('[data-order-catalog-search],[data-order-catalog-filter],[data-order-catalog-sort],[data-inventory-order-create]').count(),0,'No duplicate body tools');
+  const qGeometry=await orderQ.evaluate(node=>{
+    const rect=node.getBoundingClientRect();
+    const header=node.querySelector('[data-v2-q-header]');
+    const body=node.querySelector('[data-v2-q-body]');
+    const search=header.querySelector('[data-order-catalog-search]').getBoundingClientRect();
+    const action=header.querySelector('[data-inventory-order-create]').getBoundingClientRect();
+    const sort=header.querySelector('[data-order-catalog-sort]').getBoundingClientRect();
+    const form=body.querySelector('[data-inventory-order-review]').getBoundingClientRect();
+    return {actionHeight:action.height,searchHeight:search.height,searchLeft:search.left,sortLeft:sort.left,actionTop:action.top,searchTop:search.top,bodyTop:form.top-rect.top};
+  });
+  assert.equal(qGeometry.actionHeight,36);
+  assert.equal(qGeometry.searchHeight,36);
+  assert.ok(qGeometry.searchLeft<qGeometry.sortLeft&&qGeometry.actionTop<qGeometry.searchTop,'Standard two tool rows');
+  assert.ok(Math.abs(qGeometry.bodyTop-166)<=4,'Common Q body baseline: '+JSON.stringify(qGeometry));
   const pickOrderOption=async(name,value)=>{
     await orderQ.locator('[name="'+name+'"]').locator('..').locator('[data-ui-select-trigger]').click();
     await page.locator('[data-ui-selector] [data-ui-select-option]').filter({hasText:value}).first().click();
