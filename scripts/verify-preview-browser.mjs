@@ -22,7 +22,7 @@ try {
   const smokeStock={items:[
     {itemId:'smoke-stock-a',name:'Тестовый краситель',manufacturer:'Тест',unit:'г',balance:120,position:1,canConsume:true,receiptUnit:'шт.',consumeUnit:'г',packageQuantity:60,conversionRules:[{unit:'шт.',stockPerUnit:60}],locationBalances:[{locationId:'smoke-storage',balance:120}]},
     {itemId:'smoke-stock-b',name:'Тестовый оксидант',manufacturer:'Тест',unit:'мл',balance:200,position:2,canConsume:false,consumeUnit:'мл',locationBalances:[{locationId:'smoke-storage',balance:200}]}
-  ],movements:[],lots:[],orders:[],storageLocations:[{locationId:'primary',name:'Не распределено',isPrimary:true},{locationId:'smoke-storage',name:'Тестовый склад',isPrimary:false}],classificationGroups:[]};
+  ],movements:[{movementId:'smoke-record-movement',kind:'CONSUMPTION',sourceType:'record-consumption',personKey:'smoke-movement-person',personUei:'T003',procedureKey:'smoke-movement-procedure',occurredAt:'2026-01-02T10:00:00Z',lines:[{itemId:'smoke-stock-a',direction:'OUT',quantity:30}],note:'Расход по записи'}],lots:[],orders:[],storageLocations:[{locationId:'primary',name:'Не распределено',isPrimary:true},{locationId:'smoke-storage',name:'Тестовый склад',isPrimary:false}],classificationGroups:[]};
   let movementWrite=null;
   await page.route('**/*',async r=>{
     const url=new URL(r.request().url());
@@ -42,7 +42,7 @@ try {
         url.pathname.endsWith('/loyalty/deposits/smoke-issued-1/settings')?{depositId:'smoke-issued-1',visibleToPersonOverride:r.request().postDataJSON()?.visibleToPerson}:
         url.pathname.endsWith('/loyalty/deposits')?[{depositId:'smoke-issued-1',programId:'smoke-program-0',programName:'Тестовый депозит 1',person:{key:'smoke-person',name:'Тестовый клиент',uei:'T001'},status:'active',balance:10000,fundedAmount:10000,cardSequence:1,fundedAt:'2026-01-01T10:00:00Z',terms:{amount:10000,amountMode:'fixed',termMode:'indefinite'},history:[{operationId:'smoke-funding',kind:'deposit-funding',direction:'in',amount:10000,occurredAt:'2026-01-01T10:00:00Z',recordedAt:'2026-01-02T10:00:00Z',origin:'application',walletName:'Наличные',recordId:'smoke-record'}]},{depositId:'smoke-issued-debt',programId:'smoke-program-0',programName:'Тестовый депозит 1',person:{key:'smoke-debt-person',name:'Долг'},status:'active',balance:20000,fundedAmount:20000,cardSequence:2,fundedAt:'2025-01-01T10:00:00Z',terms:{amount:50000,amountMode:'fixed',termMode:'dated',termStartDate:'2025-01-01',termEndDate:'2099-12-31'},history:[]},{depositId:'smoke-issued-future',programId:'smoke-program-0',programName:'Тестовый депозит 1',person:{key:'smoke-future-person',name:'Будущая карта'},status:'active',balance:20000,fundedAmount:20000,cardSequence:3,fundedAt:'2025-01-01T10:00:00Z',terms:{amount:50000,amountMode:'fixed',termMode:'dated',termStartDate:'2099-01-01',termEndDate:'2099-12-31'},history:[]}]:
         url.pathname.endsWith('/loyalty/personal-accounts')?[{personKey:'smoke-person',hasActivity:true,balance:0,debtTotal:0,movements:[{id:'smoke-event',kind:'funding',amount:100,occurredAt:'2026-01-01T10:00:00Z'}],debts:[]}]:
-        url.pathname.endsWith('/business-state/operational')?{procedures:[],days:[]}:
+        url.pathname.endsWith('/business-state/operational')?{procedures:[{id:'smoke-movement-procedure',name:'Тестовая процедура'}],days:[]}:
         url.pathname.endsWith('/auth/email-verification/status')?{email:'preview@example.invalid',verified:true}:{};
       if (url.pathname.endsWith('/business-state/operational')) await operationalReady;
       return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(body)});
@@ -109,6 +109,16 @@ try {
   // Run the real compiled movement UI before unrelated finance assertions.
   await shell.locator('[data-v2-root-item="inventory"]').click({timeout:15000});
   await shell.locator('[data-v2-secondary-item="movements"]').click({timeout:15000});
+  const movementRegister=page.locator('[data-inventory-movement-register]');
+  await movementRegister.locator('tbody tr').first().waitFor({timeout:20000});
+  assert.deepEqual(await movementRegister.locator('thead th').evaluateAll(nodes=>nodes.map(n=>n.dataset.tableColumn)),['date','person','procedure','movement','status','count','note']);
+  assert.equal(await movementRegister.locator('tbody [data-table-column="date"] .inventory-movement-cell-line').count(),2);
+  assert.equal(await movementRegister.locator('tbody [data-table-column="person"] .inventory-movement-cell-line').first().textContent(),'T003');
+  assert.equal(await movementRegister.locator('tbody [data-table-column="procedure"]').textContent(),'Тестовая процедура');
+  assert.equal(await movementRegister.locator('tbody [data-table-column="status"]').textContent(),'Запись');
+  await page.locator('[data-inventory-movement-search]').fill('Тестовая процедура');
+  assert.equal(await movementRegister.locator('tbody tr').count(),1);
+  await page.locator('[data-inventory-movement-search]').fill('');
   await page.locator('[data-inventory-add-movement]').click({timeout:20000});
   const movementQ=page.locator('.inventory-movement-document-q');
   const movementAdd=movementQ.locator('[data-movement-document-add]');
