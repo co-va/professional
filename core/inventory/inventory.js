@@ -2599,6 +2599,30 @@ function movementRecipeGroups(movement, record, movements) {
   return groups;
 }
 
+// Keep the one shared table and its header. Use the same native disclosure
+// row pattern as applyStockTableHierarchy; no nested tables or new triangle.
+function applyMovementRecipeHierarchy(host, groups) {
+  const body=host?.querySelector('tbody');
+  if(!body)return;
+  const rows=[...body.rows];
+  if(rows.length!==groups.reduce((sum,group)=>sum+group.rows.length,0))return;
+  const width=host.querySelector('thead tr').cells.length;
+  const doc=body.ownerDocument,fragment=doc.createDocumentFragment();
+  let offset=0;
+  for(const group of groups){
+    const tr=doc.createElement('tr');tr.dataset.tableGroupLevel='group';
+    const heading=doc.createElement('td');heading.colSpan=width;
+    const details=doc.createElement('details');details.className='dds-table-disclosure';details.open=true;
+    const summary=doc.createElement('summary');summary.className='inventory-editor-summary';
+    summary.textContent=group.name||'Без группы';details.append(summary);heading.append(details);tr.append(heading);fragment.append(tr);
+    const leaves=rows.slice(offset,offset+group.rows.length);offset+=leaves.length;
+    for(const row of leaves)fragment.append(row);
+    const sync=()=>{for(const row of leaves)row.hidden=!details.open;};
+    details.addEventListener('toggle',sync);sync();
+  }
+  body.append(fragment);
+}
+
 function openMovementDetails(root, movementId) {
   const movement = getInventoryMovement(movementId);
   if (!movement) return;
@@ -2617,7 +2641,7 @@ function openMovementDetails(root, movementId) {
     ];
     const recipe=movementRecipeGroups(movement,record,getInventoryMovements());
     const movementTable=recipe
-      ? '<div data-movement-recipe-groups>'+recipe.map(group=>catalogDisclosure(group.name||'Без группы',inventoryTable(group.rows,columns,'Движение')).replace('<details>','<details open>')).join('')+'</div>'
+      ? '<div data-movement-recipe-groups>'+inventoryTable(recipe.flatMap(group=>group.rows),columns,'Движение')+'</div>'
       : inventoryTable(lines,columns,'Движение');
     const markup='<div class="form-grid">'+
       '<div>'+escapeHtml(movementMoment(movement.occurredAt))+'</div>'+
@@ -2629,6 +2653,7 @@ function openMovementDetails(root, movementId) {
       movementTable+
       (canCorrect?actionBlock(button('Исправить',{data:'data-inventory-movement-correct'})):'')+'</div>';
     const layer=mountModal(root,modal(markup,{title:movementDesktopOperation(movement),variant:'q',className:'inventory-movement-desktop-q'}));
+    if(recipe)applyMovementRecipeHierarchy(layer?.querySelector('[data-movement-recipe-groups]'),recipe);
     const action=layer?.querySelector('[data-inventory-movement-correct]');
     movementDesktopQAction(layer,action);
     action?.addEventListener('click',()=>{layer.v2Close?.();openMovementEditor(root,movementId);});
