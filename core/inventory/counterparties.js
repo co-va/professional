@@ -1787,17 +1787,32 @@ function openCounterpartyExcelMenu(anchor,{company=null,getCompanies=()=>[],onSa
   return layer;
 }
 
+// Multipart filename parameters can arrive as UTF-8 bytes interpreted as Latin-1.
+// Decode only a reversible, valid UTF-8 sequence; never damage a normal name.
+function displayCatalogFilename(file){
+  const raw=String(file.filename||'').trim();
+  const fallback='Каталог — версия '+file.revision+'.'+(file.format==='pdf'?'pdf':'xlsx');
+  if(!raw)return fallback;
+  if(/[\u00c2-\u00f4][\u0080-\u00bf]/u.test(raw)&&[...raw].every(char=>char.charCodeAt(0)<=255)){
+    try{
+      const decoded=decodeURIComponent([...raw].map(char=>'%'+char.charCodeAt(0).toString(16).padStart(2,'0')).join(''));
+      if(decoded&&!/[\u0000-\u001f\u007f-\u009f\ufffd]/u.test(decoded))return decoded;
+    }catch{}
+  }
+  return /[\u0000-\u001f\u007f-\u009f\ufffd]/u.test(raw)?fallback:raw;
+}
+
 function openCounterpartyFiles(companies = []) {
   const entries = companies.flatMap(company =>
     (Array.isArray(company.priceLists) ? company.priceLists : []).map(file => ({ company, file })));
   const content = entries.length
     ? v2ListEntries(entries.map(({ company, file }, index) => v2ListEntry({
-      title: company.name + ' · ' + file.filename,
+      title: company.name + ' · ' + displayCatalogFilename(file),
       subtitle: 'Версия ' + file.revision + ' · ' +
         new Date(file.createdAt).toLocaleDateString('ru-RU'),
       rightTop: file.parserStatus === 'READY' ? String(file._count?.rows || 0) + ' поз.' : 'Нужен Excel',
       interactive: true, initial: '',
-      data: 'data-company-file-index="' + index + '"', aria: 'Скачать ' + file.filename,
+      data: 'data-company-file-index="' + index + '"', aria: 'Скачать ' + displayCatalogFilename(file),
     }))) : '<p>История загрузок пуста.</p>';
   const layer = mountModal(document.body, modal(content, {
     title: 'История загрузок', variant: 'q', surface: 'app',
