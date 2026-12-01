@@ -1594,3 +1594,19 @@
  .v2-app--workspace .inventory-movement-picker-x [data-inventory-table] .ui-compact-check{display:inline-grid;place-items:center;min-width:0;width:24px;padding:0;gap:0}
  .v2-app--workspace .inventory-movement-picker-x [data-inventory-table] .ui-compact-check__label:empty{display:none}
 }
+
+/* Movement register: shared compact geometry, stable widths and two-line identity. */
+@media (min-width:768px) and (min-height:600px){
+ .v2-app--workspace [data-inventory-movement-register] table{width:100%;min-width:620px;table-layout:fixed}
+ .v2-app--workspace [data-inventory-movement-register] :is(th,td){box-sizing:border-box;padding-inline:6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ .v2-app--workspace [data-inventory-movement-register] tbody td{height:var(--h-list-row);padding-block:4px;line-height:16px;vertical-align:middle}
+ .v2-app--workspace [data-inventory-movement-register] :is(th,td)[data-table-column="date"]{width:86px;font-variant-numeric:tabular-nums}
+ .v2-app--workspace [data-inventory-movement-register] :is(th,td)[data-table-column="person"]{width:18%}
+ .v2-app--workspace [data-inventory-movement-register] :is(th,td)[data-table-column="procedure"]{width:19%}
+ .v2-app--workspace [data-inventory-movement-register] :is(th,td)[data-table-column="movement"]{width:108px}
+ .v2-app--workspace [data-inventory-movement-register] :is(th,td)[data-table-column="status"]{width:112px}
+ .v2-app--workspace [data-inventory-movement-register] :is(th,td)[data-table-column="count"]{width:62px;text-align:right;font-variant-numeric:tabular-nums}
+ .v2-app--workspace [data-inventory-movement-register] .inventory-movement-cell-line{display:block;min-width:0;line-height:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ .v2-app--workspace [data-inventory-movement-register] .inventory-movement-cell-secondary{font-size:12px;color:var(--text-secondary)}
+ .v2-app--workspace [data-inventory-movement-register] td[data-table-column="movement"]>button{display:block;width:100%;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+}
