@@ -2628,8 +2628,58 @@ function movementDocumentGroups(members,record,all,people,procedures,orders) {
 function movementGroupRows(group) {
   return [...(group.rows||[]),...(group.children||[]).flatMap(movementGroupRows)];
 }
-function desktopMovementDocuments(movements,records,people,procedures,orders) {
-  const documents=[],byRecord=new Map();
+// A warehouse transfer has two ledger legs, but one visible product position.
+// Collapse only exact matching pairs; incomplete/irregular history stays intact.
+function movementTransferPositions(movement) {
+  if(movement.kind!=='TRANSFER')return null;
+  const byItem=new Map();
+  for(const line of movement.lines||[]){
+    const id=String(line.itemId||'');
+    if(!id||!['OUT','IN'].includes(line.direction)||!(Number(line.quantity)>0)||!Number.isFinite(Number(line.quantity)))return null;
+    if(!byItem.has(id))byItem.set(id,[]);
+    byItem.get(id).push(line);
+  }
+  if(!byItem.size)return null;
+  const rows=[];let route='';
+  for(const pair of byItem.values()){
+    const out=pair.find(row=>row.direction==='OUT'),incoming=pair.find(row=>row.direction==='IN');
+    if(pair.length!==2||!out||!incoming||Number(out.quantity)!==Number(incoming.quantity)||String(out.unit||'')!==String(incoming.unit||''))return null;
+    const from=String(out.storageLocationId||'primary'),to=String(incoming.storageLocationId||'primary');
+    const key=JSON.stringify([from,to]);
+    if(from===to||route&&route!==key)return null;
+    route=key;rows.push(out);
+  }
+  return {rows,route};
+}
+// Old automatic restoration emitted one document per technical batch without
+// a common operation ID. The owner confirmed same-run grouping for this history.
+// Only its exact machine note, same route/minute and disjoint items qualify.
+// Ordinary transfers never use the time heuristic.
+function legacyTransferBatchKey(movement,positions) {
+  const note=String(movement.note||'').trim();
+  if(!positions||movement.sourceType!=='inventory-storage-transfer'||
+     !/^Восстановление исходного склада «[^»]+» из карточек товаров$/.test(note))return '';
+  const stamp=Date.parse(movement.occurredAt);
+  return Number.isFinite(stamp)?JSON.stringify([note,positions.route,Math.floor(stamp/60000)]):'';
+}
+function movementStockGroups(lines,items,criteria) {
+  const byId=new Map(items.map(item=>[String(item.itemId),item]));
+  const levels=[stockRootCriterion(criteria),...stockNestedCriteria(criteria)];
+  const decorated=lines.map(line=>({...byId.get(String(line.itemId)),movementLine:line}));
+  const tree=stockGroupTree(decorated,levels);
+  const children=node=>sortedStockChildren(node,levels).map(child=>({
+    name:child.value,rows:child.direct.map(item=>item.movementLine),children:children(child),
+  }));
+  const groups=children(tree);
+  if(!groups.length)return null;
+  if(tree.direct.length)groups.push({name:'Без группы',rows:tree.direct.map(item=>item.movementLine),children:[]});
+  return groups;
+}
+function movementGroupNames(group) {
+  return [group.name,...(group.children||[]).flatMap(movementGroupNames)];
+}
+function desktopMovementDocuments(movements,records,people,procedures,orders,items=getInventoryItems(),criteria=inventoryCriterionGroups()) {
+  const documents=[],byRecord=new Map(),legacy=new Map();
   for(const m of movements){
     const id=movementDisplayRecordId(m);
     if(isRecordConsumptionDocument(m)){
@@ -2637,21 +2687,41 @@ function desktopMovementDocuments(movements,records,people,procedures,orders) {
         const document={...m,members:[]};byRecord.set(id,document);documents.push(document);
       }
       byRecord.get(id).members.push(m);
+      continue;
+    }
+    const positions=movementTransferPositions(m),key=legacyTransferBatchKey(m,positions);
+    if(key){
+      if(!legacy.has(key))legacy.set(key,[]);
+      legacy.get(key).push({movement:m,positions});
     }else documents.push({...m,members:[m]});
+  }
+  for(const batch of legacy.values()){
+    const ids=batch.flatMap(entry=>entry.positions.rows.map(line=>String(line.itemId)));
+    if(new Set(ids).size!==ids.length){
+      for(const entry of batch)documents.push({...entry.movement,members:[entry.movement]});
+    }else{
+      const members=batch.map(entry=>entry.movement);
+      documents.push({...members[0],members});
+    }
   }
   return documents.map(m=>{
     const record=records.get(movementDisplayRecordId(m));
-    const groups=movementDocumentGroups(m.members,record,movements,people,procedures,orders);
+    const transfers=m.kind==='TRANSFER'?m.members.map(movementTransferPositions):[];
+    const paired=transfers.length>0&&transfers.every(Boolean);
+    const raw=paired?transfers.flatMap(entry=>entry.rows):m.members.flatMap(member=>member.lines||[]);
+    const recipe=movementDocumentGroups(m.members,record,movements,people,procedures,orders);
+    const classified=!recipe&&(['RECEIPT','TRANSFER'].includes(m.kind))&&raw.length>1;
+    const groups=recipe||(classified?movementStockGroups(raw,items,criteria):null);
     const display=movementDisplayContext(m,people,procedures,record,orders);
-    const lines=groups?groups.flatMap(movementGroupRows):(m.lines||[]);
+    const lines=groups?groups.flatMap(movementGroupRows):raw;
     const notes=[...new Set(m.members.map(movementDesktopNote).filter(Boolean))].join(' · ');
-    return {...m,display,groups,lines,notes};
+    return {...m,display,groups,lines,notes,pairedTransfer:paired,stockGrouped:Boolean(!recipe&&groups)};
   });
 }
 
 // One shared table, nested disclosure rows, one count per heading.
 // Keep the existing Stock/DDS triangle and group/value palette.
-function applyMovementRecipeHierarchy(host, groups) {
+function applyMovementRecipeHierarchy(host, groups, {stockGrouped=false}={}) {
   const body=host?.querySelector('tbody');
   if(!body)return;
   const rows=[...body.rows];
@@ -2662,7 +2732,7 @@ function applyMovementRecipeHierarchy(host, groups) {
   const append=(group,ancestors=[])=>{
     const tr=doc.createElement('tr');tr.dataset.tableGroupLevel=ancestors.length?'value':'group';
     const heading=doc.createElement('td');heading.colSpan=width-1;
-    const details=doc.createElement('details');details.className='dds-table-disclosure';details.open=ancestors.length===0;
+    const details=doc.createElement('details');details.className='dds-table-disclosure';details.open=!stockGrouped&&ancestors.length===0;
     const summary=doc.createElement('summary');summary.className='inventory-editor-summary';
     summary.textContent=group.name||'Без группы';summary.style.paddingLeft=(12+ancestors.length*20)+'px';
     details.append(summary);heading.append(details);
@@ -2698,8 +2768,8 @@ function openMovementDetails(root, movementId) {
     const lines=document.lines;
     const columns=[
       {key:'name',label:'Наименование',render:line=>escapeHtml(line.name||getInventoryItem(line.itemId)?.name||'Позиция')},
-      ...(movement.kind==='TRANSFER'?[{key:'storage',label:'Склад',render:line=>escapeHtml(movementLocationLabel(line.storageLocationId||'primary'))}]:[]),
-      {key:'quantity',label:'Кол-во',narrow:true,render:line=>escapeHtml(movementSign(line)+numberText(line.quantity)+' '+(line.unit||getInventoryItem(line.itemId)?.unit||''))}
+      ...(movement.kind==='TRANSFER'&&!document.pairedTransfer?[{key:'storage',label:'Склад',render:line=>escapeHtml(movementLocationLabel(line.storageLocationId||'primary'))}]:[]),
+      {key:'quantity',label:'Кол-во',narrow:true,render:line=>escapeHtml((document.pairedTransfer?'':movementSign(line))+numberText(line.quantity)+' '+(line.unit||getInventoryItem(line.itemId)?.unit||''))}
     ];
     const recipe=document.groups;
     const movementTable=recipe
@@ -2715,7 +2785,7 @@ function openMovementDetails(root, movementId) {
       movementTable+
       (canCorrect?actionBlock(button('Исправить',{data:'data-inventory-movement-correct'})):'')+'</div>';
     const layer=mountModal(root,modal(markup,{title:movementDesktopOperation(movement),variant:'q',className:'inventory-movement-desktop-q'}));
-    if(recipe)applyMovementRecipeHierarchy(layer?.querySelector('[data-movement-recipe-groups]'),recipe);
+    if(recipe)applyMovementRecipeHierarchy(layer?.querySelector('[data-movement-recipe-groups]'),recipe,{stockGrouped:document.stockGrouped});
     const action=layer?.querySelector('[data-inventory-movement-correct]');
     movementDesktopQAction(layer,action);
     action?.addEventListener('click',()=>{layer.v2Close?.();openMovementEditor(root,movementId);});
@@ -4093,7 +4163,7 @@ function renderMovements(root) {
       const people=getAllPeople(),procedures=getProcedures(),orders=getInventoryOrders();
       const records=new Map(getRecordRows().map(record=>[String(record.id),record]));
       const rows=desktopMovementDocuments(getInventoryMovements(),records,people,procedures,orders)
-        .filter(m=>(!filters.kind||movementDesktopOperation(m)===filters.kind)&&(!filters.status||(filters.status==='__none__'?!movementDesktopStatus(m):movementDesktopStatus(m)===filters.status))&&(!filters.client||[m.display.code,m.display.name].filter(Boolean).join(' · ')===filters.client)&&(!term||normalizedSearch([movementDesktopOperation(m),m.display.code,m.display.name,m.display.procedure,...(m.groups||[]).flatMap(group=>[group.name,...group.children.map(child=>child.name)]),movementDesktopStatus(m),m.notes,movementMoment(m.occurredAt),...(m.lines||[]).map(l=>l.name||getInventoryItem(l.itemId)?.name||'')].join(' ')).includes(term)));
+        .filter(m=>(!filters.kind||movementDesktopOperation(m)===filters.kind)&&(!filters.status||(filters.status==='__none__'?!movementDesktopStatus(m):movementDesktopStatus(m)===filters.status))&&(!filters.client||[m.display.code,m.display.name].filter(Boolean).join(' · ')===filters.client)&&(!term||normalizedSearch([movementDesktopOperation(m),m.display.code,m.display.name,m.display.procedure,...(m.groups||[]).flatMap(movementGroupNames),movementDesktopStatus(m),m.notes,movementMoment(m.occurredAt),...(m.lines||[]).map(l=>l.name||getInventoryItem(l.itemId)?.name||'')].join(' ')).includes(term)));
       rows.sort((a,b)=>sort==='count'?((b.lines||[]).length-(a.lines||[]).length):sort==='oldest'?new Date(a.occurredAt)-new Date(b.occurredAt):new Date(b.occurredAt)-new Date(a.occurredAt));
       host.innerHTML=rows.length?inventoryTable(rows,[
         {key:'date',label:'Дата / время',render:m=>{const parts=shortDateTimeParts(m.occurredAt||'');return movementTwoLine(parts.date,parts.time);}},
@@ -4131,7 +4201,7 @@ export async function renderInventory(root, section = 'stock') {
       // Reuse a confirmed stock read when navigating rapidly among its tabs.
       // Explicit stocktake and correction still force a fresh read.
       loadInventory({ preferRecent: true }),
-      ...(section === 'stock' ? [
+      ...(section === 'stock' || (section === 'movements' && inventoryDesktop(root)) ? [
         // Older Core builds may not yet have deployed the criteria migration.
         // Never make the entire stock catalog disappear in that case.
         loadInventoryCriteria().catch(error=>{
