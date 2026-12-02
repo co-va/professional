@@ -211,3 +211,16 @@
 .record-creation-x-actions>.ui-button{width:auto;min-width:112px;max-width:100%;margin:0;font-size:13px}
 .record-creation-x-actions>.ui-button:not(.ui-button--secondary):not(:disabled){background:var(--v2-base);border-color:var(--v2-base);color:var(--white)}
 .record-creation-x [data-records-calendar]{width:min(100%,320px);margin-inline:auto}
+
+/* Confirmation X: one spacing token above and below the mini-card.
+   Remove the state-view's extra top padding only in this step. */
+.v2-app--workspace>.v2-layer-portal>[data-record-creation-step="confirmation"]>.v2-layer--bottom.record-creation-x:has(.record-confirmation-view__card){
+  --record-confirmation-gap:20px;
+  gap:var(--record-confirmation-gap);
+}
+.record-creation-x>.record-creation-flow:has(.record-confirmation-view__card){
+  gap:var(--record-confirmation-gap,20px);
+}
+.record-creation-x .record-screen--state-view:has(>.record-confirmation-view__card){
+  padding-top:0;
+}
