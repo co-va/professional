@@ -42,7 +42,7 @@ import {
   workspaceHeaderContext,
   openEntityCardAppearanceQ,
 } from '../../ui/ui.js';
-import { ADD_ICON, DATA_EXCHANGE_ICON, VIEW_ICON } from '../../ui/buttons/index.js';
+import { ADD_ICON, BULK_ICON, DATA_EXCHANGE_ICON, VIEW_ICON } from '../../ui/buttons/index.js';
 import { applyUEI, detachUEI, getMembers, getOptions, getUEI, normalizeUEI, listUEIs, persistCurrentUEI } from '../uei.js';
 import { selectionTrigger } from '../../ui/selectors/index.js';
 import { LINK_TYPES, linkTypeOptions } from '../../ui/links/index.js';
@@ -1067,7 +1067,7 @@ export function renderPeople(root, options = {}) {
         ${button(ADD_ICON,{variant:'secondary',className:'people-desktop-icon people-desktop-add',data:'data-people-desktop-add title="Добавить клиента" aria-haspopup="dialog"',aria:'Добавить клиента'})}
       </div>
     </div></section>` : `<div class="ui-header-action-stack" data-people-mobile-toolbar><div class="ui-header-actions">
-      ${compactButton({kind:'bulk',data:'data-people-table-edit aria-pressed="false"',aria:'Редактор'})}
+      ${button(BULK_ICON,{variant:'secondary',data:'data-people-table-edit aria-pressed="false"',aria:'Редактор'})}
       ${button(DATA_EXCHANGE_ICON,{variant:'secondary',data:'data-people-desktop-excel',aria:'Обмен данными'})}
       ${button(VIEW_ICON,{variant:'secondary',data:'data-people-desktop-view',aria:'Вид'})}
       ${button(ADD_ICON,{data:'data-people-desktop-add',aria:'Добавить клиента'})}

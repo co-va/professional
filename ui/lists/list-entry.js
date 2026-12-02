@@ -88,13 +88,14 @@ export function v2ListEntry({
   const classes = ['list-entry', image ? 'has-image' : '', columnMode ? 'list-entry--columns' : '', selectable ? 'is-selectable' : '', selected ? 'is-selected' : '', className].filter(Boolean).join(' ');
 
   if (columnMode) {
+    const leadingSelection=!interactive&&selectionControl?selectionAction:'';
     const content=columnValues.map((column,index)=>`<span class="list-entry__column list-entry__column--${index+1}">${columnLines(column)}</span>`).join('');
     const columnMarkup=!interactive&&columnAction?`<button type="button" class="list-entry__columns list-entry__column-action" ${columnAction.data||''} aria-label="${escapeHtml(columnAction.aria||'Открыть')}">${content}</button>`:`<span class="list-entry__columns">${content}</span>`;
     return `<${tag} class="${classes}"${attrs}${style}>
       <span class="list-entry__background" aria-hidden="true"></span>
       <span class="list-entry__content">
-        ${reorderAction}${swatch}${columnMarkup}
-        ${!interactive?columnEditor:''}${action}${deleteAction}${selectionAction}
+        ${leadingSelection}${reorderAction}${swatch}${columnMarkup}
+        ${!interactive?columnEditor:''}${action}${deleteAction}${leadingSelection?'':selectionAction}
       </span>
     </${tag}>`;
   }

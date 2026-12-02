@@ -1730,18 +1730,17 @@
 /* Contacts mobile: V2 is a three-line projection; the existing editors and checkbox
    keep their canonical controls. Desktop table geometry is not changed. */
 @media (max-width:767px), (max-height:599px){
- .v2-app--workspace [data-people-mobile-toolbar] [data-people-table-edit]{background:var(--white);border-color:var(--white);color:var(--text)}
  .v2-app--workspace [data-people-mobile-toolbar] [data-people-table-edit][aria-pressed="true"]{background:var(--desktop-h-secondary-ink,#E6DFD2);border-color:var(--desktop-h-secondary-ink,#E6DFD2)}
  .v2-app--workspace [data-people-mobile-edit-label]{font-size:14px;font-weight:650;text-align:right}
  .v2-app--workspace [data-people-mobile-edit-label][hidden]{display:none}
- .v2-app--workspace .people-mobile-entry .list-entry__content{grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center}
+ .v2-app--workspace .people-mobile-entry .list-entry__content{grid-template-columns:auto minmax(0,1fr);gap:8px;align-items:center}
  .v2-app--workspace .people-mobile-entry .list-entry__columns{grid-template-columns:minmax(0,1fr);gap:8px}
  .v2-app--workspace .people-mobile-entry--extra .list-entry__columns{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)}
  .v2-app--workspace .people-mobile-entry .list-entry__column-action{padding:0;border:0;background:transparent;color:inherit;text-align:left;font:inherit;cursor:pointer}
  .v2-app--workspace .people-mobile-entry .list-entry__column{grid-template-rows:repeat(3,16px);line-height:16px;gap:2px}
  .v2-app--workspace .people-mobile-entry .list-entry__column--1 .list-entry__column-line:nth-child(2){font-size:14px}
  .v2-app--workspace .people-mobile-entry .list-entry__content>.ui-compact-check{margin:0;min-width:0}
- .v2-app--workspace .people-mobile-entry--editing .list-entry__content{grid-template-columns:minmax(0,1fr) minmax(0,1.15fr) auto}
+ .v2-app--workspace .people-mobile-entry--editing .list-entry__content{grid-template-columns:auto minmax(0,1fr) minmax(0,1.15fr)}
  .v2-app--workspace .people-mobile-entry--editing .stock-inline-cell{min-width:0;width:100%}
  .v2-app--workspace .people-mobile-entry--editing .stock-inline-cell>.field{margin:0;min-width:0;gap:0}
  .v2-app--workspace .people-mobile-entry--editing .stock-inline-cell>.field>span:empty{display:none}
