@@ -1,7 +1,8 @@
-import { button, field, modal, mountModal, openNotice,
+import { button, modal, mountModal, openNotice,
   initV2ListReorder, compactButton } from '../../ui/ui.js';
 import { DATA_EXCHANGE_ICON, BULK_ICON } from '../../ui/buttons/index.js';
 import { inventoryTable } from './desktop.js';
+import { stockHierarchyLevel } from './grouping.js';
 import { getInventoryCriteria, getInventoryItems, getInventoryClassificationGroups } from './data.js';
 import { loadInventoryCriteria, loadInventory, createInventoryCriterion, updateInventoryCriterion,
   createInventoryCriterionValue, updateInventoryCriterionValue,
@@ -191,7 +192,7 @@ export function openInventoryClassificationGroups(onSaved = () => {}){
   }
   function input(row){
     const k=key(row.group.id,row.value?.id??null),d=drafts.get(k),original=row.value?.name??row.group.name;
-    return '<div class="stock-inline-cell">'+field({label:'',name:'criterionName',value:d?.value??original,maxlength:80,autocomplete:'off',data:'data-criterion-input="'+escapeHtml(k)+'" aria-label="'+(row.value?'Значение':'Наименование')+'"'})+'</div>';
+    return '<div class="stock-inline-cell"><input type="text" name="criterionName" maxlength="80" autocomplete="off" value="'+escapeHtml(d?.value??original)+'" data-criterion-input="'+escapeHtml(k)+'" aria-label="'+(row.value?'Значение':'Наименование')+'"></div>';
   }
   function render(){
     if(!q.isConnected)return;
@@ -201,12 +202,15 @@ export function openInventoryClassificationGroups(onSaved = () => {}){
       ...(group.values||[]).map(value=>({group,value,kind:'value',index})),
       ...[...drafts.values()].filter(d=>d.kind==='newValue'&&d.groupId===group.id).map(d=>({group,value:{id:d.valueId,name:''},kind:'newValue',index}))
     ]);
-    for(const d of drafts.values())if(d.kind==='newGroup')rows.push({group:{id:d.groupId,name:'',values:[]},kind:'newGroup',index:groups.length});
+    for(const d of drafts.values())if(d.kind==='newGroup')rows.push({group:{id:d.groupId,name:'',values:[]},kind:'newGroup',index:groups.length+[...drafts.values()].filter(x=>x.kind==='newGroup').findIndex(x=>x===d)});
     const columns=[
-      ...(editing?[{key:'drag',label:'',narrow:true,render:row=>{
-        const can=row.kind==='value'||row.kind==='group'&&!isFixedManufacturerCriterion(row.group);
-        return can?'<span class="list-entry__reorder-handle" data-reorder-handle role="button" tabindex="0" aria-label="Переместить"><span aria-hidden="true">⋮⋮</span></span>':'';
-      }}]:[]),
+      {key:'order',label:'№',narrow:true,render:row=>{
+        const isGroup=row.kind==='group'||row.kind==='newGroup';
+        const can=editing&&(row.kind==='value'||row.kind==='group'&&!isFixedManufacturerCriterion(row.group));
+        const number=isGroup?'<span class="criterion-order-number">'+String(row.index+1)+'</span>':'';
+        const handle=can?'<span class="list-entry__reorder-handle" data-reorder-handle role="button" tabindex="0" aria-label="Переместить"><span aria-hidden="true">⋮⋮</span></span>':'';
+        return '<div class="criterion-order-cell">'+number+handle+'</div>';
+      }},
       {key:'name',label:'Наименование',render:row=>{
         const id=escapeHtml(row.group.id);
         if(row.kind==='newGroup'||row.kind==='newValue')return input(row);
@@ -217,7 +221,7 @@ export function openInventoryClassificationGroups(onSaved = () => {}){
         }
         return editing?input(row):'<span class="desktop-group-table-name">'+escapeHtml(row.value.name)+'</span>';
       }},
-      {key:'values',label:'Значения',render:row=>row.kind==='group'?'<div class="criterion-count">'+String(row.group.values?.length||0)+compactButton({kind:'add',data:'data-criterion-add-value="'+escapeHtml(row.group.id)+'"'+(expanded.has(row.group.id)?'':' hidden'),aria:'Добавить значение'})+'</div>':''},
+      {key:'values',label:'Кол-во',render:row=>row.kind==='group'?'<div class="criterion-count">'+String(row.group.values?.length||0)+compactButton({kind:'add',data:'data-criterion-add-value="'+escapeHtml(row.group.id)+'"'+(expanded.has(row.group.id)?'':' hidden'),aria:'Добавить значение'})+'</div>':''},
       ...(editing?[{key:'delete',label:'',narrow:true,render:row=>(row.kind==='value'||row.kind==='group'&&!isFixedManufacturerCriterion(row.group))?compactButton({kind:'remove',data:'data-criterion-remove="'+escapeHtml(key(row.group.id,row.value?.id??null))+'"',aria:row.kind==='group'?'Удалить группу':'Удалить значение'}):''}]:[]),
     ];
     host.innerHTML='<div class="desktop-table-popup" data-group-directory data-inventory-criteria-table>'+inventoryTable(rows,columns,'Группы')+'</div>';
@@ -226,7 +230,7 @@ export function openInventoryClassificationGroups(onSaved = () => {}){
     rows.forEach((row,index)=>{
       const tr=trs[index],id=row.group.id;
       if(row.kind==='group'){
-        tr.dataset.tableGroupLevel=isFixedManufacturerCriterion(row.group)?'system':'group';
+        tr.dataset.tableGroupLevel=stockHierarchyLevel(isFixedManufacturerCriterion(row.group)?-1:groups.slice(0,row.index).filter(group=>!isFixedManufacturerCriterion(group)).length);
         if(editing&&!isFixedManufacturerCriterion(row.group))tr.dataset.reorderId=id;
         const details=tr.querySelector('details'),plus=tr.querySelector('[data-criterion-add-value]');
         details.addEventListener('toggle',()=>{
@@ -235,7 +239,9 @@ export function openInventoryClassificationGroups(onSaved = () => {}){
           for(const child of children.get(id)||[])child.hidden=!details.open;
           if(plus)plus.hidden=!details.open;
         });
-      }else if(row.kind!=='newGroup'){
+      }else if(row.kind==='newGroup'){
+        tr.dataset.tableGroupLevel=stockHierarchyLevel(groups.filter(group=>!isFixedManufacturerCriterion(group)).length);
+      }else{
         tr.hidden=!expanded.has(id);
         const members=children.get(id)||[];members.push(tr);children.set(id,members);
         tr.dataset.criterionValueGroup=String(row.index);

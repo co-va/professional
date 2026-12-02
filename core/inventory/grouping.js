@@ -60,3 +60,6 @@ export function sortedStockChildren(parent, criteria = []) {
       (orderB < 0 ? Number.MAX_SAFE_INTEGER : orderB) || compare(a.value, b.value);
   });
 }
+
+// The directory previews the same existing palette used by stock hierarchy rows.
+export function stockHierarchyLevel(depth){return depth<0?'system':depth===0?'group':'value';}

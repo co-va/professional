@@ -2,7 +2,7 @@
 import {button,compactButton,dataTable,escapeHtml,modal,mountModal,setV2ZHeaderRows} from '../../ui/ui.js';
 import {isV2DesktopWorkspace} from '../../ui/v2/geometry.js';
 import {compactCheck,sortGroupingSection} from '../../ui/selection/check-list.js';
-import {stockGroupTree,sortedStockChildren} from './grouping.js';
+import {stockGroupTree,sortedStockChildren,stockHierarchyLevel} from './grouping.js';
 export const inventoryDesktop=root=>isV2DesktopWorkspace(root?.closest('[data-v2-app]'));
 export function inventoryDesktopHeader(root,title,left='',actions=[],{context='',leading='',listToolbar=false}={}){
  if(!inventoryDesktop(root))return null;
@@ -59,7 +59,7 @@ export function bindInventoryTableRows(host,selector,open){
 }
 
 // Shared native table hierarchy, originally owned by the stock table.
-export function applyInventoryTableHierarchy(host,items,levels,expanded,selected,{rowSelector='[data-stock-item-check]',rowId=control=>control.dataset.stockItemCheck,groupAttribute='data-stock-group-check',openAll=false,levelFor=(criterion,depth)=>depth?'value':'group'}={}){
+export function applyInventoryTableHierarchy(host,items,levels,expanded,selected,{rowSelector='[data-stock-item-check]',rowId=control=>control.dataset.stockItemCheck,groupAttribute='data-stock-group-check',openAll=false,levelFor=(criterion,depth)=>stockHierarchyLevel(depth)}={}){
   const body=host?.querySelector('tbody');
   const membership=new Map();
   if(!body)return membership;

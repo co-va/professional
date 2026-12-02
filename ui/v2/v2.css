@@ -1891,12 +1891,10 @@
 .v2-app--workspace [data-inventory-criteria-table] .criterion-heading-edit>.dds-table-disclosure{flex:0 0 24px;min-width:0}
 .v2-app--workspace [data-inventory-criteria-table] .criterion-heading-edit>.dds-table-disclosure>summary{padding:4px 0 4px 12px}
 .v2-app--workspace [data-inventory-criteria-table] .stock-inline-cell{flex:1 1 0;min-width:0;width:100%}
-.v2-app--workspace [data-inventory-criteria-table] .stock-inline-cell>.field{gap:0;margin:0;min-width:0}
-.v2-app--workspace [data-inventory-criteria-table] .stock-inline-cell>.field>span:empty{display:none}
 .v2-app--workspace [data-inventory-criteria-table] [data-criterion-input]{box-sizing:border-box;width:100%;min-width:0;height:28px;min-height:28px;max-height:28px;padding:2px 4px;border:1px solid rgba(65,72,79,.14);border-radius:0;font-size:13px;line-height:18px;background:var(--white);color:var(--text)}
 .v2-app--workspace [data-inventory-criteria-table] [data-criterion-input][data-criterion-dirty]{border-color:#111}
 .v2-app--workspace [data-inventory-criteria-table] [data-criterion-value-group] td[data-table-column="name"]{padding-left:32px}
-.v2-app--workspace [data-inventory-criteria-table] .desktop-group-table-name{display:block;width:100%;min-width:0;padding:0;border:0;background:transparent;text-align:left;color:inherit;white-space:normal;overflow-wrap:anywhere}
+.v2-app--workspace [data-inventory-criteria-table] .desktop-group-table-name{display:block;width:100%;min-width:0;padding:0;border:0;background:transparent;text-align:left;color:inherit;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .v2-app--workspace [data-inventory-criteria-table] :is(th,td)[data-table-column="values"]{width:104px;padding-inline:4px;text-align:center;font-variant-numeric:tabular-nums}
 .v2-app--workspace [data-inventory-criteria-table] :is(th,td)[data-table-column="delete"]{width:36px;padding:0;text-align:center}
 .v2-app--workspace [data-inventory-criteria-table] td[data-table-column="delete"]>.ui-compact-button{margin:auto}
@@ -1905,17 +1903,21 @@
  .v2-app--workspace [data-inventory-criteria-table] .ui-data-table--compact :is(th,td){box-sizing:border-box;min-width:0;padding:4px 6px;vertical-align:middle;border-color:var(--border)}
  .v2-app--workspace [data-inventory-criteria-table] .ui-data-table--compact th{background:var(--desktop-table-header-bg);color:var(--desktop-table-header-ink);font-size:12px;font-weight:750}
  .v2-app--workspace [data-inventory-criteria-table] .ui-data-table--compact td{height:var(--h-list-row)}
- .v2-app--workspace [data-inventory-criteria-table] :is(th,td)[data-table-column="drag"],
  .v2-app--workspace [data-inventory-criteria-table] :is(th,td)[data-table-column="delete"]{width:32px;padding:0;text-align:center}
  .v2-app--workspace [data-inventory-criteria-table] :is(th,td)[data-table-column="values"]{width:80px;text-align:center;font-variant-numeric:tabular-nums}
- .v2-app--workspace [data-inventory-criteria-table] tr[data-table-group-level="system"]>td{background:var(--desktop-table-system-bg);color:var(--desktop-table-system-ink)}
- .v2-app--workspace [data-inventory-criteria-table] tr[data-table-group-level="group"]>td{background:var(--desktop-table-group-bg);color:var(--desktop-table-group-ink)}
- .v2-app--workspace [data-inventory-criteria-table] tr[data-table-group-level]>td{height:var(--desktop-table-disclosure-row);padding-block:0;font-weight:750}
  .v2-app--workspace [data-inventory-criteria-table] tr[data-table-group-level]>td:has(>.dds-table-disclosure){padding:0}
  .v2-app--workspace [data-inventory-criteria-table] .list-entry__reorder-handle{width:32px;height:var(--ui-compact-size);margin:auto}
  .v2-app--workspace [data-inventory-criteria-table] tr.is-reordering{position:relative;z-index:4;transform:translateY(var(--list-entry-drag-y,0px));pointer-events:none}
  .v2-app--workspace [data-inventory-criteria-table] tr.is-reorder-target-before>td{box-shadow:inset 0 2px var(--text)}
  .v2-app--workspace [data-inventory-criteria-table] tr.is-reorder-target-after>td{box-shadow:inset 0 -2px var(--text)}
 }
-.v2-app--workspace [data-inventory-criteria-table] .dds-table-disclosure>summary.inventory-editor-summary{display:list-item;box-sizing:border-box;padding-block:4px;font-size:13px;font-weight:750;line-height:21px;cursor:pointer}
-.v2-app--workspace [data-inventory-criteria-table] .criterion-heading-edit>.dds-table-disclosure>summary.inventory-editor-summary{padding:4px 0 4px 12px}
+.v2-app--workspace [data-inventory-criteria-table] .ui-data-table--compact :is(th,td)[data-table-column="order"]{width:64px;min-width:64px;padding:0;text-align:center}
+.v2-app--workspace [data-inventory-criteria-table] .criterion-order-cell{display:flex;align-items:center;justify-content:center;gap:2px;height:var(--ui-compact-size);min-height:0}
+.v2-app--workspace [data-inventory-criteria-table] .criterion-order-number{font-variant-numeric:tabular-nums;min-width:20px;text-align:center}
+.v2-app--workspace [data-inventory-criteria-table] .criterion-order-cell .list-entry__reorder-handle{box-sizing:border-box;flex:0 0 24px;width:24px;min-width:0;height:var(--ui-compact-size);min-height:0;max-height:var(--ui-compact-size);padding:0;margin:0;color:inherit}
+.v2-app--workspace [data-inventory-criteria-table] .ui-data-table--compact tbody tr:not([data-table-group-level])>td{box-sizing:border-box;height:var(--h-list-row);min-height:var(--h-list-row);max-height:var(--h-list-row);padding-block:4px;vertical-align:middle;line-height:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.v2-app--workspace [data-inventory-criteria-table] .ui-data-table--compact tbody tr[data-table-group-level]>td{box-sizing:border-box;height:var(--desktop-table-disclosure-row);min-height:var(--desktop-table-disclosure-row);max-height:var(--desktop-table-disclosure-row);padding-block:0;vertical-align:middle;background:var(--table-level-bg);color:var(--table-level-ink);font-weight:750;line-height:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.v2-app--workspace [data-inventory-criteria-table] .ui-data-table--compact tr[data-table-group-level] .dds-table-disclosure>summary.inventory-editor-summary{display:list-item;box-sizing:border-box;height:calc(var(--desktop-table-disclosure-row) - 1px);min-height:0;max-height:calc(var(--desktop-table-disclosure-row) - 1px);padding:4px 4px 4px 12px;font-size:13px;font-weight:750;line-height:20px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.v2-app--workspace [data-inventory-criteria-table] .ui-data-table--compact tr[data-table-group-level] .criterion-heading-edit>.dds-table-disclosure>summary.inventory-editor-summary{padding:4px 0 4px 12px}
+.v2-app--workspace [data-inventory-criteria-table] .ui-data-table--compact tbody tr[data-table-group-level] .ui-compact-button{box-sizing:border-box;height:var(--ui-compact-size);min-height:0;max-height:var(--ui-compact-size);width:var(--ui-compact-size);min-width:0;max-width:var(--ui-compact-size);padding:0;margin:0 auto}
+.v2-app--workspace [data-inventory-criteria-table] .ui-data-table--compact tbody tr[data-table-group-level] [data-criterion-input]{height:calc(var(--desktop-table-disclosure-row) - 4px);min-height:0;max-height:calc(var(--desktop-table-disclosure-row) - 4px);background:transparent;color:inherit}
