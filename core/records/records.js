@@ -924,16 +924,8 @@ export function openRecords({
     const view = owner.render({
       step: 'confirmation',
       headerActions: true,
-      body: `<div class="record-screen record-screen--state-view"><div role="button" tabindex="0" data-records-correction>${card}</div></div>`,
+      body: `<div class="record-screen record-screen--state-view"><div class="record-confirmation-view__card">${card}</div></div>`,
       action: { label: state.recordId ? 'Сохранить' : 'Подтвердить', data: 'data-records-confirm' },
-    });
-    const correction = view?.body?.querySelector('[data-records-correction]');
-    correction?.addEventListener('click', renderCorrectionMenu);
-    correction?.addEventListener('keydown', (event) => {
-      if (event.key === 'Enter' || event.key === ' ') {
-        event.preventDefault();
-        renderCorrectionMenu();
-      }
     });
     renderFooter(view, {
       '[data-records-confirm]': async (event) => {

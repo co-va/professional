@@ -3,7 +3,6 @@ import { modal, mountModal } from '../modals/index.js';
 import { actionBlock } from '../page/page.js';
 import { timeSlots } from '../time/index.js';
 import { select } from '../selectors/index.js';
-import { v2ZDismissAffordance } from '../v2/z-affordance.js';
 
 const STEP_TITLES = {
   workplace: 'Выбор пространства',
@@ -84,7 +83,7 @@ export function openRecordCreationOwner({
     bodyRoot.innerHTML = flowMarkup();
     layer = bodyRoot;
   } else {
-    const header = '<div data-record-creation-x-header>'+v2ZDismissAffordance()+'<div data-record-creation-x-header-content></div></div>';
+    const header = '<div data-record-creation-x-header><div data-record-creation-x-header-content></div><button type="button" class="v2-layer__close" data-record-creation-close data-v2-layer-close aria-label="Закрыть">×</button></div>';
     layer = mountModal(document.body, modal(header + flowMarkup(), {
       variant: 'x',
       xRole: 'editor',
@@ -142,15 +141,9 @@ export function openRecordCreationOwner({
     };
     inlineDismissControl?.addEventListener('click', inlineDismissHandler, true);
   } else {
-    layer.v2Back = invokeBack;
-    layer.querySelector('[data-record-creation-x-header] > [data-v2-z-dismiss]')?.addEventListener('click', event => {
-      if (handleBackControl(event)) return;
-      event.preventDefault();
-      event.stopPropagation();
-      layer.v2Close?.();
-    });
     layer.v2Close = () => {
-      if (!layer.isConnected) return;
+      if (closed || !layer.isConnected) return;
+      closed = true;
       const cancelled = !committed;
       originalClose();
       if (cancelled) onCancel?.();
@@ -207,19 +200,23 @@ export function openRecordCreationOwner({
     headerHost.querySelector(':scope > [data-record-creation-header-actions]')?.remove();
     const choices = Array.isArray(addChoices) ? addChoices : [];
     let actionsRoot = actionHost;
-    if (headerActions) {
+    const add = choices.length ? select({
+      name:'recordCreationAddChoice', value:'', options:choices,
+      triggerKind:'toolbar-add', aria:'Добавить', pickerTitle:'Добавить',
+      data: inline ? '' : 'data-record-creation-add-above',
+    }) : '';
+    if (inline && headerActions) {
       actionHost.replaceChildren();
       const tools = document.createElement('div');
       tools.className = 'ui-header-actions';
       tools.setAttribute('data-record-creation-header-actions', '');
-      tools.innerHTML = (choices.length ? select({
-        name:'recordCreationAddChoice', value:'', options:choices,
-        triggerKind:'toolbar-add', aria:'Добавить', pickerTitle:'Добавить',
-      }) : '') + secondary + primary;
+      tools.innerHTML = add + secondary + primary;
       if (tools.childElementCount) headerHost.prepend(tools);
       actionsRoot = tools;
     } else {
-      actionHost.innerHTML = secondary || primary ? actionBlock(`${secondary}${primary}`) : '';
+      actionHost.innerHTML = add || secondary || primary
+        ? actionBlock(add + secondary + primary, { className: inline ? '' : 'record-creation-x-actions' })
+        : '';
     }
     return {
       layer,
@@ -241,7 +238,7 @@ export function openRecordCreationOwner({
       return shellHeaderHost;
     },
     setBackHandler(handler = null) {
-      backHandler = typeof handler === 'function' ? handler : null;
+      backHandler = inline && typeof handler === 'function' ? handler : null;
     },
     commit() {
       committed = true;

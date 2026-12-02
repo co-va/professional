@@ -150,9 +150,8 @@
   .v2-app--workspace [data-record-creation-header-actions]>.ui-button{min-width:112px;font-size:13px}
 }
 
-/* X record wizard uses the existing editor sheet and compact calendar.
-   Content determines height; only the inner list/calendar scrolls when necessary.
-   The separate inline Journal owner retains its existing Z geometry. */
+/* X record editor: compact title/close, normal-flow content and bottom actions.
+   Inline Journal Z retains its own header action contract. */
 .v2-app--workspace>.v2-layer-portal>.v2-layer-backdrop>.v2-layer--bottom.record-creation-x{
   display:flex;
   flex-direction:column;
@@ -163,54 +162,64 @@
 }
 .record-creation-x>[data-record-creation-x-header]{
   display:grid;
-  grid-template-columns:var(--ui-compact-size) minmax(0,1fr);
+  grid-template-columns:minmax(0,1fr) var(--ui-compact-size);
   column-gap:8px;
-  row-gap:12px;
-  grid-auto-rows:auto;
   align-items:center;
   flex:0 0 auto;
   min-width:0;
 }
-.record-creation-x [data-record-creation-x-header]>[data-v2-z-dismiss]{
-  position:static!important;
-  transform:none!important;
+.record-creation-x [data-record-creation-x-header]>[data-record-creation-close]{
+  position:static;
+  grid-column:2;
+  grid-row:1;
+  width:var(--ui-compact-size);
+  height:var(--ui-compact-size);
+  margin:0;
+  padding:0;
+  justify-self:end;
+  line-height:1;
+}
+.record-creation-x [data-record-creation-x-header-content]{
   grid-column:1;
   grid-row:1;
-  justify-self:start;
-  width:var(--ui-compact-size)!important;
-  min-width:var(--ui-compact-size)!important;
-  max-width:var(--ui-compact-size)!important;
-  height:var(--ui-compact-size)!important;
-  min-height:var(--ui-compact-size)!important;
-  max-height:var(--ui-compact-size)!important;
-  color:var(--text)!important;
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto;
+  align-items:center;
+  gap:8px;
+  min-width:0;
 }
-.record-creation-x [data-record-creation-x-header-content]{display:contents}
 .record-creation-x [data-record-creation-x-header-content]>[hidden]{display:none!important}
-.record-creation-x [data-record-creation-x-header-content]>:not([hidden]){grid-column:1/-1;min-width:0}
-.record-creation-x [data-record-creation-x-header-content]>[data-record-creation-header-actions]{
-  grid-column:2;
-  grid-row:1;
-  min-height:var(--ui-button-height);
-}
+.record-creation-x [data-record-creation-x-header-content]>[data-record-creation-shell-header]{grid-column:1/-1}
 .record-creation-x [data-record-creation-x-header-content]>[data-record-creation-header-title]{
-  grid-column:2;
-  grid-row:1;
+  grid-column:1;
   height:auto;
-  min-height:var(--ui-button-height);
+  min-height:var(--ui-compact-size);
   max-height:none;
   font-size:18px;
   line-height:1.2;
 }
-.record-creation-x [data-record-creation-x-header-content]:has(>[data-record-creation-header-actions])>[data-record-creation-header-title]{
-  grid-column:1/-1;
-  grid-row:auto;
-  min-height:0;
+.record-creation-x [data-record-creation-x-header-content]>[data-record-creation-step-header]{grid-column:1/-1}
+[data-record-creation-step="date"] .record-creation-x [data-record-creation-step-header]{
+  grid-column:2;
+  width:88px;
 }
-.record-creation-x [data-record-creation-x-header-content]>[data-record-creation-step-header]>.ui-select{margin:0;gap:0}
+.record-creation-x [data-record-creation-step-header]>.ui-select{margin:0;gap:0}
 .record-creation-x>.record-creation-flow{height:auto;min-height:0;flex:0 1 auto;grid-template-rows:minmax(0,1fr) auto;overflow:hidden}
 .record-creation-x .record-creation-flow__body{overflow:auto;min-height:0}
 .record-creation-x .record-screen{min-height:0}
 .record-creation-x [data-record-creation-action]:empty{display:none}
-.record-creation-x [data-record-creation-action]>.modal-actions{margin-top:0}
+.record-creation-x [data-record-creation-action]>.record-creation-x-actions{
+  display:flex;
+  align-items:center;
+  justify-content:flex-end;
+  flex-wrap:wrap;
+  gap:8px;
+  margin:0;
+  padding:0;
+  position:static;
+  background:transparent;
+}
+.record-creation-x-actions>.ui-select{margin:0 auto 0 0;flex:0 0 auto}
+.record-creation-x-actions>.ui-button{width:auto;min-width:112px;max-width:100%;margin:0;font-size:13px}
+.record-creation-x-actions>.ui-button:not(.ui-button--secondary):not(:disabled){background:var(--v2-base);border-color:var(--v2-base);color:var(--white)}
 .record-creation-x [data-records-calendar]{width:min(100%,320px);margin-inline:auto}

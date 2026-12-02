@@ -71,7 +71,7 @@ function mountV2ModalPortal(host, app = null, kind = 'standard', anchor = null) 
       const left = Math.max(8, Math.min(anchorRect.left - appRect.left, appRect.width - width - 8));
       const below = Math.max(0, appRect.bottom - anchorRect.bottom - gap - 8);
       const above = Math.max(0, anchorRect.top - appRect.top - gap - 8);
-      const openAbove = below < 280 && above > below;
+      const openAbove = anchor.matches('[data-record-creation-add-above]') ? above > 0 : below < 280 && above > below;
       portal.style.setProperty('--v2-anchor-left', `${left}px`);
       portal.style.setProperty('--v2-anchor-width', `${width}px`);
       portal.style.setProperty('--v2-anchor-top', openAbove ? 'auto' : `${anchorRect.bottom - appRect.top + gap}px`);
@@ -380,7 +380,10 @@ export function mountV2Layer(html, { root = null } = {}) {
     if (kind === 'top') sheet.style.setProperty('--v2-layer-drag-y', '-110%');
     else if (kind === 'bottom') sheet.style.setProperty('--v2-layer-drag-y', '110%');
     else sheet.style.setProperty('--v2-layer-drag-x', '110%');
-    veilDismissTimer = window.setTimeout(close, 150);
+    veilDismissTimer = window.setTimeout(() => {
+      if (node.dataset.recordCreationX === 'true') node.v2Close?.();
+      else close();
+    }, 150);
   };
 
   const handleOutsidePointerDown = (event) => {
@@ -427,7 +430,7 @@ export function mountV2Layer(html, { root = null } = {}) {
     dismissThroughVeil();
   };
 
-  const requestBack = () => (qLayer || node.dataset.recordCreationX === 'true') && typeof node.v2Back === 'function' && node.v2Back() === true;
+  const requestBack = () => qLayer && typeof node.v2Back === 'function' && node.v2Back() === true;
 
   node.v2Close = close;
   node.remove = close;
