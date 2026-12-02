@@ -586,7 +586,7 @@ function groupStockSupplierTable(host,categories,selected,expanded) {
     if(category){
       const tr=doc.createElement('tr');tr.dataset.tableGroupLevel='group';
       const check=doc.createElement('td');check.dataset.tableColumn='select';
-      check.innerHTML=compactCheck({checked:ids.every(id=>selected.has(id)),aria:'Выбрать все позиции категории '+category,data:'data-company-category-check="'+escapeHtml(category)+'"'});
+      check.innerHTML=compactCheck({checked:ids.every(id=>selected.has(id)),aria:'Выбрать все позиции группы '+category,data:'data-company-category-check="'+escapeHtml(category)+'"'});
       const heading=doc.createElement('td');heading.colSpan=Math.max(1,width-2);
       const details=doc.createElement('details');details.className='dds-table-disclosure';
       details.open=expanded.has(category)?expanded.get(category):named===1;
@@ -686,7 +686,7 @@ function stockSupplierFilterFields(categories,state,companyWide=false){
   const fieldFor=(label,name,options)=>select({label,name,value:state[name],options});
   return '<div class="form-grid">'+
     fieldFor('Наличие','availability',[all,{value:'yes',label:'Да'},{value:'no',label:'Нет'},{value:'unknown',label:'Не указано'}])+
-    fieldFor(companyWide?'Категория':'Группа','category',[all,...[...categories.keys()].filter(Boolean).map(value=>({value,label:companyWide?companyCatalogCategoryLabel(value):value}))])+
+    fieldFor('Группа','category',[all,...[...categories.keys()].filter(Boolean).map(value=>({value,label:companyWide?companyCatalogCategoryLabel(value):value}))])+
     fieldFor('Связь со складом','link',[all,{value:'linked',label:'Связано'},{value:'matched',label:'Совпадение артикула'},{value:'unlinked',label:'Не связано'}])+
     [['Артикул','sku'],['Штрихкод','barcode'],['Единица','unit'],['В упаковке','packageQuantity'],['Цена','price'],['Закупочная цена','purchase'],['Примечание','note']].map(([label,name])=>fieldFor(label,name,presence)).join('')+'</div>';
 }
@@ -740,7 +740,7 @@ function openStockSupplierBrand(company,brand,categories,onLinked,{zLayer=null,z
       toolbar.className='people-desktop-tools';
       toolbar.setAttribute('data-v2-layer-gesture-ignore','');
       toolbar.innerHTML=compactButton({kind:'columns',data:'data-stock-supplier-view title="Столбцы таблицы" aria-haspopup="dialog"',aria:'Столбцы таблицы'})+
-        field({name:'stockSupplierSearch',type:'search',autocomplete:'off',placeholder:'Поиск',data:'aria-label="Поиск по наименованию, артикулу или категории"'})+
+        field({name:'stockSupplierSearch',type:'search',autocomplete:'off',placeholder:'Поиск',data:'aria-label="Поиск по наименованию, артикулу или группе"'})+
         '<div class="people-desktop-actions people-desktop-query-tools">'+
         compactButton({kind:'filter',data:'data-stock-supplier-filter title="Фильтр" aria-haspopup="dialog" aria-pressed="false"',aria:'Фильтр'})+
         compactButton({kind:'sort',data:'data-stock-supplier-sort title="Сортировка" aria-haspopup="dialog" aria-pressed="false"',aria:'Сортировка'})+'</div>';
@@ -797,7 +797,7 @@ function openStockSupplierBrand(company,brand,categories,onLinked,{zLayer=null,z
       toolbar.querySelector('[data-stock-supplier-sort]')?.addEventListener('click',event=>{
         const anchor=event.currentTarget;
         inventoryDesktopSort(anchor,STOCK_SUPPLIER_SORT_OPTIONS,sort,value=>{sort=value;render();},{
-          items:companyWide?[{label:'По категориям',checked:groupCategories},{label:'По типам',checked:groupTypes}]:[{label:'По группам',checked:grouped}],
+          items:companyWide?[{label:'По группам',checked:groupCategories},{label:'По значениям',checked:groupTypes}]:[{label:'По группам',checked:grouped}],
           onChange:(index,checked)=>{if(companyWide){if(index===0)groupCategories=checked;else groupTypes=checked;}else grouped=checked;render();}
         });
       });
@@ -1450,7 +1450,7 @@ function openCatalogProductDetails(row, status = null, company = null, onSaved =
     ['Наименование поставщика', row.name],
     ['Производитель', row.manufacturer || row.brand],
     ['Штрихкод', row.barcode],
-    ['Категория', row.category],
+    ['Группа', row.category],
     ['Наличие', supplierAvailability(row.supplierAvailable)],
     ['Прайсовая цена', money(row.listPrice)],
     ['Скидка', supplierDiscount(row, company)],
@@ -1580,7 +1580,7 @@ function catalogCategoryRowsMarkup(categories, selectedCatalogIds, linkedCatalog
         false, rows.length,
         compactCheck({
           checked: rows.length > 0 && rows.every(row => selectedCatalogIds.has(String(row.id))),
-          aria: 'Выбрать все позиции категории ' + category,
+          aria: 'Выбрать все позиции группы ' + category,
           data: checkAttribute + '="' + escapeHtml(category) + '"',
         }));
       return namedCount === 1 ? section.replace('<details>', '<details open>') : section;

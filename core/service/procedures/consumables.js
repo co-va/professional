@@ -204,7 +204,7 @@ export function openConsumablePicker(selected, onPick, { anchor = null, multiple
     search: [item.name, item.manufacturer, item.sku, ...levels.map(level => stockGroupValue(item, level))], source: item,
   }));
   const filterDefinitions = (groupMode ? [['unit', 'Единица']] : [
-    ['manufacturer', 'Производитель'], ['category', 'Категория'], ['productType', 'Тип'], ['unit', 'Единица'],
+    ['manufacturer', 'Производитель'], ['category', 'Группа'], ['productType', 'Значение'], ['unit', 'Единица'],
   ]).map(([key, label]) => ({
     key, label, options: [{ value: '', label: 'Все' }, ...stockFilterOptions(
       choices().filter(row => !selected.has(row.id)), row => row.source[key]

@@ -164,7 +164,7 @@ export async function updateInventoryItem(itemId, value = {}) {
             && String(saved[key] ?? '') !== String(value[key] ?? ''))
           throw new Error('Не сохранилось поле «' + ({
             name:'Наименование',catalogName:'Полное наименование',
-            manufacturer:'Производитель',category:'Категория',productType:'Тип',
+            manufacturer:'Производитель',category:'Группа',productType:'Значение',
             sku:'Артикул',barcode:'Штрихкод',
           }[key] || key) + '». Обновите склад и повторите.');
       }

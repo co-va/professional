@@ -205,7 +205,7 @@ function stockTypeOptions(manufacturer = '', exactType = false) {
     .map(item=>productTypeText(item,exactType))
     .filter(Boolean))]
     .sort((left, right) => left.localeCompare(right, 'ru', { numeric: true, sensitivity: 'base' }));
-  return [{ value: '', label: 'Все подкатегории' }, ...values.map((value) => ({ value, label: value }))];
+  return [{ value: '', label: 'Все значения' }, ...values.map((value) => ({ value, label: value }))];
 }
 
 function movementTitle(movement = {}) {
@@ -1054,7 +1054,7 @@ function stockSearchField(value = '', data = 'data-inventory-stock-search') {
     value,
     type: 'search',
     autocomplete: 'off',
-    placeholder: 'Название, подкатегория, артикул…',
+    placeholder: 'Название, значение, артикул…',
     data,
   })}</div>`;
 }
@@ -1152,7 +1152,7 @@ function stockDesktopColumns(criteria=inventoryCriterionGroups()){
     {key:'sku',label:'Артикул / Штрихкод',header:()=>stockTableHeader('Артикул /','Штрихкод',true),default:true,value:item=>[raw(item.sku),raw(item.barcode)].filter(Boolean).join(' / ')},
     {key:'name',label:'Наименование',default:true,value:item=>raw(item.name)},
     {key:'catalogName',label:'Наименование поставщика',value:item=>raw(item.catalogName)},
-    ...(classification.length?[{key:'classification',label:'Категория / Тип',header:()=>stockTableHeader('Категория /','Тип',true),default:true,value:item=>classification.map(group=>stockGroupValue(item,group)).filter(Boolean).join(' / ')}]:[]),
+    ...(classification.length?[{key:'classification',label:'Группа / Значение',header:()=>stockTableHeader('Группа /','Значение',true),default:true,value:item=>classification.map(group=>stockGroupValue(item,group)).filter(Boolean).join(' / ')}]:[]),
     ...groups,
     {key:'storageLocations',label:'Склад',header:()=>'<span title="Склад" aria-label="Склад">'+STORAGE_ICON+'</span>',narrow:true,value:item=>inventoryLocations().filter(place=>inventoryItemBelongsToStorage(item,place.locationId)).map(storageName).filter(Boolean).join(', ')},
     {key:'receiptUnit',label:'Ед.',narrow:true,value:item=>({ 'шт.':'Шт.','уп.':'Уп.' }[stockTableReceiptUnit(item)]||'')},
@@ -1232,7 +1232,7 @@ function readStockMobileFields(){
 }
 function openStockMobileFields(anchor,values,onChange){
   let chosen=normalizeStockMobileFields(values);
-  const fixed=['№','Наименование','Артикул / тип'].map(label=>compactCheck({label,checked:true,disabled:true})).join('');
+  const fixed=['№','Наименование','Артикул / значение'].map(label=>compactCheck({label,checked:true,disabled:true})).join('');
   const popup=mountModal(anchor,modal('<div class="sort-grouping-options">'+fixed+'</div><div class="sort-grouping-options">'+stockMobileFieldDefinitions().map(column=>compactCheck({label:column.label,checked:chosen.includes(column.key),disabled:chosen.length>=3&&!chosen.includes(column.key),data:'data-stock-mobile-field="'+escapeHtml(column.key)+'"'})).join('')+'</div>',{variant:'x',title:'Поля списка',surface:'app',className:'people-action-popup people-sort-popup'}));
   const controls=[...(popup?.querySelectorAll('[data-stock-mobile-field]')||[])];
   controls.forEach(control=>control.addEventListener('change',()=>{
@@ -1961,11 +1961,11 @@ function openStockControls(trigger, level, manufacturer, onChange, mode = 'sort'
   let applied = { ...STOCK_VIEW.itemsFilters };
   let draft = { ...applied };
   const fields = isFilter ? [
-    select({label:'Подкатегория', name:'inventoryType', value:draft.type,
+    select({label:'Значение', name:'inventoryType', value:draft.type,
       options:[...stockTypeOptions(manufacturer,desktop).slice(0, 1), ...presence,
         ...stockTypeOptions(manufacturer,desktop).slice(1)]}),
-    select({label:'Категория', name:'inventoryFilterCategory', value:draft.category,
-      options:options('Все категории', item=>item.category)}),
+    select({label:'Группа', name:'inventoryFilterCategory', value:draft.category,
+      options:options('Все группы', item=>item.category)}),
     select({label:'Группа', name:'inventoryFilterGroup', value:draft.group,
       options: [{ value: '', label: 'Все группы' }, ...classificationOptions().slice(1)] }),
     select({label:'Место хранения', name:'inventoryFilterLocation', value:draft.location,
@@ -2419,12 +2419,12 @@ function openManufacturerStock(root, manufacturer, groupContext = null) {
           // The view may hide categories belonging to other manufacturers.
           // Persist the COMPLETE catalog sequence with hidden IDs unchanged.
           const group=inventoryCriterionGroups().find(entry=>entry.id===reorderGroup.id);
-          if (!group) throw new Error('Группа категорий изменилась. Откройте список заново.');
+          if (!group) throw new Error('Группа изменилась. Откройте список заново.');
           const all=group.values.map(entry=>entry.id);
           const visible=new Set(draggedIds);
           if (visible.size!==draggedIds.length
             || draggedIds.some(id=>!all.includes(id)))
-            throw new Error('Порядок категорий изменился. Откройте список заново.');
+            throw new Error('Порядок значений изменился. Откройте список заново.');
           let index=0;
           const merged=all.map(id=>visible.has(id)?draggedIds[index++]:id);
           await reorderInventoryCriterionValues(group.id,merged);
@@ -2906,8 +2906,8 @@ function inventoryAuditItemLabel(item, includeManufacturer = false) {
 function inventoryAuditFilters(items, manufacturer = '') {
   const definitions = [
     ['manufacturer', 'Производитель'],
-    ['productType', 'Подкатегория'],
-    ['category', 'Категория'],
+    ['productType', 'Значение'],
+    ['category', 'Группа'],
     ['supplier', 'Поставщик'],
     ['unit', 'Единица'],
   ];
@@ -3144,8 +3144,8 @@ function inventoryAuditMeasure(item, index, data) {
 
 
 const INVENTORY_AUDIT_EDIT_FIELDS = [
-  { value: 'category', label: 'Категория', kind: 'criterion' },
-  { value: 'productType', label: 'Подкатегория', kind: 'criterion' },
+  { value: 'category', label: 'Группа', kind: 'criterion' },
+  { value: 'productType', label: 'Значение', kind: 'criterion' },
   { value: 'name', label: 'Наименование', kind: 'text' },
   { value: 'manufacturer', label: 'Производитель', kind: 'criterion' },
   { value: 'position', label: 'Порядковый номер', kind: 'integer' },

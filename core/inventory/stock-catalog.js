@@ -15,8 +15,8 @@ import {
 const name = value => String(value || '').trim();
 const baseCriteria = [
   {id:'manufacturer',name:'Производитель',legacyField:'manufacturer'},
-  {id:'category',name:'Категория',legacyField:'category'},
-  {id:'productType',name:'Тип',legacyField:'productType'},
+  {id:'category',name:'Группа',legacyField:'category'},
+  {id:'productType',name:'Значение',legacyField:'productType'},
 ];
 const compare = (a,b) => String(a).localeCompare(String(b),'ru',{numeric:true,sensitivity:'base'});
 const quantity = value => Number(value || 0).toLocaleString('ru-RU',{
@@ -123,7 +123,7 @@ export function openStockCatalogBrand(brand, options = {}) {
     if (!body) return;
     body.innerHTML = '<div class="ui-search-field">' +
       field({label:'Поиск',name:'inventoryStockItemSearch',type:'search',
-        placeholder:'Название, артикул, категория, тип…',autocomplete:'off',
+        placeholder:'Название, артикул, группа, значение…',autocomplete:'off',
         data:'data-stock-catalog-search'}) + '</div>' +
       '<div data-stock-catalog-products></div>' +
       actionBlock(

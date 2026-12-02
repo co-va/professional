@@ -16,8 +16,8 @@ import { inlineSaveMarkup } from '../../ui/lists/inline-editor.js';
 // User-facing names and all additional groups are read from Core.
 const LEGACY = [
   {id:'manufacturer',name:'Производитель',legacyField:'manufacturer'},
-  {id:'category',name:'Категория',legacyField:'category'},
-  {id:'productType',name:'Тип',legacyField:'productType'},
+  {id:'category',name:'Группа',legacyField:'category'},
+  {id:'productType',name:'Значение',legacyField:'productType'},
 ];
 const valueText = value => String(value ?? '').trim();
 const compare = (a,b) => String(a).localeCompare(String(b),'ru',{numeric:true,sensitivity:'base'});

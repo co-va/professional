@@ -7,7 +7,12 @@ if (typeof window !== 'undefined') window.addEventListener('professional:auth-lo
 
 export const getInventoryCriteria = () => criteriaCatalog;
 export function setInventoryCriteriaCatalog(rows = []) {
-  criteriaCatalog = Array.isArray(rows) ? rows : [];
+  criteriaCatalog = Array.isArray(rows) ? rows.map(group => {
+    const field = group.legacyField || group.id;
+    if (field === 'category' && group.name === 'Категория') return {...group,name:'Группа'};
+    if (field === 'productType' && ['Тип','Подкатегория'].includes(group.name)) return {...group,name:'Значение'};
+    return group;
+  }) : [];
   return criteriaCatalog;
 }
 

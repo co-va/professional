@@ -355,8 +355,8 @@ export function openInventoryTransfer(onSaved = () => {}, {
     filterButton?.addEventListener('click',()=>inventoryDesktopFilter(filterButton,filters,state=>
       choice('availability','Остаток',[{value:'positive',label:'Есть остаток'},{value:'zero',label:'Нет остатка'}],state.availability)+
       choice('unit','Единица',[...new Set(filterOptions('unit').map(displayUnit))].map(value=>({value,label:value})),state.unit)+
-      choice('category','Категория',filterOptions('category').map(value=>({value,label:value})),state.category)+
-      choice('productType','Тип',filterOptions('productType').map(value=>({value,label:value})),state.productType),
+      choice('category','Группа',filterOptions('category').map(value=>({value,label:value})),state.category)+
+      choice('productType','Значение',filterOptions('productType').map(value=>({value,label:value})),state.productType),
       value=>{filters=value;refresh();}));
   }
   for(const owner of [form,headerSelectors].filter(Boolean)){

@@ -150,7 +150,7 @@ const STOCK_EDITOR_HELP = {
   groups: {
     title: 'Группы',
     paragraphs: [
-      'Группы нужны для упорядочивания складских позиций. Например: категория «Уход», внутри неё тип «Шампунь».',
+      'Группы нужны для упорядочивания складских позиций. Например: группа «Уход», внутри неё значение «Шампунь».',
       'В первой строке выберите группу и её значение. Нажатие «+» добавляет следующий уровень. Уровней может быть несколько — заполняйте только необходимые.',
       'Пустые строки не создают группировку. Производитель и номер позиции заполняются отдельно.',
     ],
@@ -338,7 +338,7 @@ export function openStockItemQEditor(itemId = '', defaults = {}, onSaved = () =>
     '<div class="stock-position-group-heading"><span>Группы</span>' +
       '<div class="inventory-editor-extra-toggles">' +
         compactButton({ kind: 'add', data: 'data-stock-group-add',
-          aria: 'Добавить подгруппу' }) +
+          aria: 'Добавить группу' }) +
         stockInfoButton('groups', 'Группы') + '</div></div>' +
     '<div data-stock-groups></div>' +
     '<div class="inventory-editor-row">' +

@@ -697,13 +697,13 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
     manufacturerHost?.addEventListener('change',event=>{if(event.target.name==='orderCatalogManufacturer'){filterCatalog();sync();}});
     catalogSearch?.addEventListener('input',()=>{filterCatalog();sync();});
     layer.querySelector('[data-order-catalog-filter]')?.addEventListener('click',event=>inventoryDesktopFilter(event.currentTarget,catalogFilters,state=>'<div class="form-grid">'+
-      [['category','Категория'],['productType','Тип']].map(([key,label])=>select({name:key,label,value:state[key],options:[{value:'',label:'Все'},...[...new Set(supplierCatalog().map(item=>String(item[key]||'')).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ru')).map(value=>({value,label:value}))]})).join('')+'</div>',next=>{catalogFilters=next;filterCatalog();sync();}));
+      [['category','Группа'],['productType','Значение']].map(([key,label])=>select({name:key,label,value:state[key],options:[{value:'',label:'Все'},...[...new Set(supplierCatalog().map(item=>String(item[key]||'')).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ru')).map(value=>({value,label:value}))]})).join('')+'</div>',next=>{catalogFilters=next;filterCatalog();sync();}));
     layer.querySelector('[data-order-catalog-sort]')?.addEventListener('click',event=>{
       const anchor=event.currentTarget;
       const update=()=>{anchor.setAttribute('aria-pressed',String(catalogSorting!=='position-asc'||!groupGroups||!groupValues));filterCatalog();sync();};
       inventoryDesktopSort(anchor,ORDER_CATALOG_SORT_OPTIONS,catalogSorting,value=>{catalogSorting=value;update();},{
         items:[
-          {label:'По категориям',checked:groupGroups,data:'data-order-grouping-groups',aria:'Группировать по категориям'},
+          {label:'По группам',checked:groupGroups,data:'data-order-grouping-groups',aria:'Группировать по группам'},
           {label:'По типам',checked:groupValues,data:'data-order-grouping-values',aria:'Группировать по типам'}
         ],
         onChange:(index,checked)=>{if(index===0)groupGroups=checked;else if(index===1)groupValues=checked;update();}
@@ -939,7 +939,7 @@ function openInventoryOrderSelection(root, existing = null, onSaved = () => {}, 
     }) +
     actionBlock(button('Продолжить', { data: 'data-inventory-order-next' })) +
     '</div>';
-  const criteria = mountModal(root, modal(markup, { variant: 'q', title: 'Критерии' }));
+  const criteria = mountModal(root, modal(markup, { variant: 'q', title: 'Параметры заказа' }));
   if (!criteria) return null;
   const next=criteria.querySelector('[data-inventory-order-next]');
   const supplierField=criteria.querySelector('[name="orderSupplier"]');
