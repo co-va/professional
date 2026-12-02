@@ -1,6 +1,6 @@
 import { button, field, modal, mountModal, openNotice,
   initV2ListReorder, compactButton } from '../../ui/ui.js';
-import { DATA_EXCHANGE_ICON, BULK_ICON } from '../../ui/buttons/index.js';
+import { DATA_EXCHANGE_ICON } from '../../ui/buttons/index.js';
 import { inventoryTable } from './desktop.js';
 import { getInventoryCriteria, getInventoryItems, getInventoryClassificationGroups } from './data.js';
 import { loadInventoryCriteria, loadInventory, createInventoryCriterion, updateInventoryCriterion,
@@ -88,7 +88,7 @@ export function openInventoryClassificationGroups(onSaved = () => {}){
     '<output data-service-group-count aria-label="Количество групп" aria-live="polite"></output><div data-desktop-group-content></div><p class="form-error" role="alert" data-inventory-group-error></p>'+
     inlineSaveMarkup('data-inventory-group-save')+
     button(DATA_EXCHANGE_ICON,{variant:'secondary',data:'data-inventory-criteria-recovery title="Восстановить из таблицы"',aria:'Восстановить из таблицы'})+
-    button(BULK_ICON,{variant:'secondary',data:'data-inventory-criteria-edit aria-pressed="false"',aria:'Редактор'})+
+    compactButton({kind:'edit',data:'data-inventory-criteria-edit aria-pressed="false"',aria:'Редактор'})+
     compactButton({kind:'add',className:'v2-desktop-tool-primary',data:'data-inventory-group-add title="Добавить группу"',aria:'Добавить группу'}),
     {title:'Группы',variant:'q',surface:'app',className:'desktop-service-groups-q inventory-classification-q'}));
   if(!q)return null;
@@ -109,6 +109,7 @@ export function openInventoryClassificationGroups(onSaved = () => {}){
     host.querySelectorAll('input,button').forEach(control=>{control.disabled=busy||(drafts.size>0&&control.hasAttribute('data-criterion-remove'));});
     host.querySelectorAll('[data-criterion-input]').forEach(control=>control.toggleAttribute('data-criterion-dirty',drafts.has(control.dataset.criterionInput)));
     host.toggleAttribute('data-criteria-dirty',drafts.size>0);
+    host.querySelectorAll('[data-reorder-handle]').forEach(handle=>{handle.hidden=busy||drafts.size>0;handle.tabIndex=handle.hidden?-1:0;});
   };
   function update(rows){current=rows;render();onSaved();}
   function startNew(groupId=null){
@@ -190,7 +191,7 @@ export function openInventoryClassificationGroups(onSaved = () => {}){
   }
   function input(row){
     const k=key(row.group.id,row.value?.id??null),d=drafts.get(k),original=row.value?.name??row.group.name;
-    return '<div class="stock-inline-cell">'+field({label:'',name:'criterionName',value:d?.value??original,maxlength:80,autocomplete:'off',data:'data-criterion-input="'+escapeHtml(k)+'"',aria:row.value?'Значение':'Наименование'})+'</div>';
+    return '<div class="stock-inline-cell">'+field({label:'',name:'criterionName',value:d?.value??original,maxlength:80,autocomplete:'off',data:'data-criterion-input="'+escapeHtml(k)+'" aria-label="'+(row.value?'Значение':'Наименование')+'"'})+'</div>';
   }
   function render(){
     if(!q.isConnected)return;
@@ -267,7 +268,7 @@ export function openInventoryClassificationGroups(onSaved = () => {}){
   save.addEventListener('click',saveDrafts);
   recovery.addEventListener('click',()=>{if(!busy&&!drafts.size)openInventoryClassificationRecovery(()=>{current=getInventoryCriteria()||[];render();onSaved();});});
   const close=q.v2Close?.bind(q);if(close)q.v2Close=()=>{if(!busy){dispose();close();}};
-  render();busy=true;sync();
+  busy=true;render();sync();
   void loadInventoryCriteria().then(rows=>{current=rows;render();}).catch(fail).finally(()=>{busy=false;if(q.isConnected)sync();});
   return q;
 }
