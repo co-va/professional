@@ -125,6 +125,35 @@ const journalReplacement = prefix + JSON.stringify({...journalRecord,criteria:['
 assert.equal(parseEvidence(journalReplacement).length, 1, 'Canonical criterion must pass the original Core parser');
 entries.set(journalCorrectionSha,{original:journalRecords[0],replacement:journalReplacement});
 
+
+// Exact fourth historical batch: PR #20 uses UI/closure IDs rather than
+ // the pinned Core catalogue. Keep original statements and final-file checks.
+const contactsCutoff = '7b524990d8d237ea365ea691de03bafb8cb548c2';
+const contacts = JSON.parse(readFileSync(new URL('./legacy-evidence-20261202.json', import.meta.url), 'utf8'));
+assert.equal(contacts.version, 1);
+assert.equal(contacts.cutoff, contactsCutoff);
+assert.equal(contacts.entries.length, 15, 'Fixed historical Contacts criterion correction batch');
+git(['merge-base','--is-ancestor',contactsCutoff,head]);
+for (const entry of contacts.entries) {
+  assert.ok(sha.test(entry.sha) && !entries.has(entry.sha), 'Unique exact historical SHA required');
+  assert.ok(Array.isArray(entry.to) && entry.to.length && new Set(entry.to).size === entry.to.length);
+  git(['merge-base','--is-ancestor',entry.sha,contactsCutoff]);
+  const original = git(['show','-s','--format=%B',entry.sha]);
+  const records = original.split(/\r?\n/).filter(line => line.startsWith(prefix));
+  assert.equal(records.length, 1, entry.sha + ': exactly one immutable evidence line required');
+  assert.equal(records[0], entry.original, entry.sha + ': immutable evidence mismatch');
+  assert.throws(() => parseEvidence(original), entry.sha + ': valid records must never be rewritten');
+  const record = JSON.parse(records[0].slice(prefix.length));
+  for (const criterion of record.criteria) {
+    let valid = false;
+    try { parseEvidence(prefix + JSON.stringify({...record,criteria:[criterion]})); valid = true; } catch {}
+    if (valid) assert.ok(entry.to.includes(criterion), entry.sha + ': valid historical criterion removed');
+  }
+  const replacement = prefix + JSON.stringify({...record,criteria:entry.to});
+  assert.equal(parseEvidence(replacement).length, 1, entry.sha + ': corrected metadata must pass original parser');
+  entries.set(entry.sha,{original:records[0],replacement});
+}
+
 const ancestor = git(['merge-base',base,head]).trim();
 const files = git(['diff','--name-only','--no-renames','-z',ancestor,head]).split('\0').filter(Boolean);
 const applied = [];
