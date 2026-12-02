@@ -1139,7 +1139,6 @@
 .v2-app--workspace .service-consumables-q td[data-table-column="unit"]>.ui-select{width:100%;min-width:0;margin:0}
 .v2-app--workspace .service-consumables-q td[data-table-column="unit"] .ui-select__control{box-sizing:border-box;min-width:0;width:100%;padding:0 15px 0 4px;font-size:12px}
 .v2-app--workspace .service-consumables-q td[data-table-column="unit"] .ui-select__value{min-width:0;white-space:nowrap}
-.v2-app--workspace .service-consumables-q [data-v2-q-header-content]>.desktop-q-toolbar>.desktop-q-action-slot.ui-compact-button--add{display:grid;place-items:center;background:transparent;border:0;border-radius:0;color:#111;flex:0 0 var(--ui-compact-size);width:var(--ui-compact-size);min-width:var(--ui-compact-size);max-width:var(--ui-compact-size);height:var(--ui-compact-size);min-height:var(--ui-compact-size);max-height:var(--ui-compact-size);margin:0;padding:0}
 
 /* All Q tool rows share the same 36px control line. Compact icon glyphs
    keep their original size, but their hit areas align with text buttons. */
@@ -1793,6 +1792,7 @@
 .v2-app--workspace [data-q-compact-header]>[data-v2-q-header]>[data-v2-q-header-content]>.ui-header-actions>.desktop-q-action-slot{position:static;box-sizing:border-box;display:flex;justify-content:flex-end;align-items:center;flex:0 0 auto;width:auto;min-width:0;margin:0;padding:0;gap:0;background:transparent}
 .v2-app--workspace [data-q-compact-header]>[data-v2-q-header]>[data-v2-q-header-content]>.ui-header-actions>.desktop-q-action-slot:is([data-ui-action-hidden],[hidden]){display:none!important}
 .v2-app--workspace [data-q-compact-header] .ui-header-actions>.desktop-q-action-slot>.ui-button{box-sizing:border-box;width:112px;min-width:0;max-width:100%;height:var(--ui-button-height);min-height:var(--ui-button-height);max-height:var(--ui-button-height);margin:0;padding:0 12px;font-size:13px;border-radius:var(--ui-button-radius)}
+.v2-app--workspace .service-consumables-q [data-v2-q-header-content]>.desktop-q-toolbar>.desktop-q-action-slot.ui-compact-button--add{display:grid;place-items:center;background:transparent;border:0;border-radius:0;color:#111;flex:0 0 var(--ui-compact-size);width:var(--ui-compact-size);min-width:var(--ui-compact-size);max-width:var(--ui-compact-size);height:var(--ui-compact-size);min-height:var(--ui-compact-size);max-height:var(--ui-compact-size);margin:0;padding:0}
 .v2-app--workspace [data-q-compact-header] [data-desktop-q-secondary-tools]{min-width:0;width:100%;margin:0}
 .v2-app--workspace [data-q-compact-header] .desktop-inline-group-booking .list-entry__main strong{overflow:hidden;text-overflow:ellipsis}
 
