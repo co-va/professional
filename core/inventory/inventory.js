@@ -4087,7 +4087,7 @@ function renderStock(root) {
   const leading=compactButton({kind:'storage',data:'data-inventory-storage-picker title="Выбрать склад" aria-haspopup="dialog"',aria:'Выбрать склад'});
   const searchMarkup=field({name:'inventoryRootSearch',type:'search',placeholder:'Поиск',autocomplete:'off',data:'data-inventory-root-search'});
   const mobileTools='<div class="ui-header-action-stack"><div class="ui-header-actions">'+
-    actions.filter(action=>!action.kind).map(action=>button(action.label,{variant:'secondary',className:action.data==='data-inventory-add-item'?'people-desktop-add':'',data:action.data,aria:action.aria})).join('')+
+    actions.filter(action=>!action.kind).map(action=>button(action.label,{variant:action.data==='data-inventory-add-item'?'primary':'secondary',data:action.data,aria:action.aria})).join('')+
     '</div><div class="ui-header-query">'+leading+'<div class="ui-search-field">'+searchMarkup+'</div>'+
     actions.filter(action=>action.kind).map(action=>compactButton({kind:action.kind,data:action.data,aria:action.aria})).join('')+'</div></div>';
   const headerRows=desktop?[inventoryDesktopHeader(root,'Остатки',searchMarkup,actions,{leading})].filter(Boolean):setV2ZHeaderRows(root,[mobileTools]);
