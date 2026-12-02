@@ -235,13 +235,11 @@ export function openInventoryClassificationGroups(onSaved = () => {}){
     ]);
     for(const d of drafts.values())if(d.kind==='newGroup')rows.push({group:{id:d.groupId,name:'',values:[]},kind:'newGroup',index:groups.length+[...drafts.values()].filter(x=>x.kind==='newGroup').findIndex(x=>x===d)});
     const columns=[
-      {key:'order',label:'№',narrow:true,render:row=>{
-        const isGroup=row.kind==='group'||row.kind==='newGroup';
-        const can=editing&&(row.kind==='value'||row.kind==='group'&&!isFixedManufacturerCriterion(row.group));
-        const number=isGroup?'<span class="criterion-order-number">'+String(row.index+1)+'</span>':'';
-        const handle=can?'<span class="list-entry__reorder-handle" data-reorder-handle role="button" tabindex="0" aria-label="Переместить"><span aria-hidden="true">⋮⋮</span></span>':'';
-        return '<div class="criterion-order-cell">'+number+handle+'</div>';
-      }},
+      ...(editing?[{key:'drag',label:'',narrow:true,render:row=>{
+        const can=row.kind==='value'||row.kind==='group'&&!isFixedManufacturerCriterion(row.group);
+        return can?'<span class="list-entry__reorder-handle" data-reorder-handle role="button" tabindex="0" aria-label="Переместить"><span aria-hidden="true">⋮⋮</span></span>':'';
+      }}]:[]),
+      {key:'order',label:'№',narrow:true,render:row=>['group','newGroup'].includes(row.kind)?String(row.index+1):''},
       {key:'name',label:'Наименование',render:row=>{
         const id=escapeHtml(row.group.id);
         if(row.kind==='newGroup'||row.kind==='newValue')return input(row);
