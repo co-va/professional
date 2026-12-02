@@ -157,7 +157,7 @@ export function openProcedureEditor(root, existing = null, {
     })}</div>` : '',
   ].join('');
   const layer = mountModal(document.body, modal(body, {
-    title: existing?.name || 'Новая услуга',
+    title: existing?.name || 'Услуга',
     variant: 'q',
     surface: 'app',
     className: 'service-procedure-editor-layer',

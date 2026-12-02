@@ -179,8 +179,11 @@ export function moveDesktopQTool(control, { desktopLabel = '', compactHeader = f
   if (control?.matches?.('.ui-button--danger,.ui-button--critical,.ui-button--delete-outline')) return false;
   const sheet = control?.closest?.('.v2-layer--standard');
   const body = control?.closest?.('[data-v2-q-body]');
-  if (!sheet || !body || !sheet.closest('[data-v2-q="true"]')
-      || (!compactHeader && !isV2DesktopWorkspace(sheet.closest('[data-v2-app]')))) return false;
+  if (!sheet || !body || !sheet.closest('[data-v2-q="true"]')) return false;
+  const desktop = isV2DesktopWorkspace(sheet.closest('[data-v2-app]'));
+  if (!desktop && !compactHeader) return false;
+  // Desktop always uses the canonical title and toolbar rows.
+  compactHeader = compactHeader && !desktop;
   const header = sheet.querySelector(':scope > [data-v2-q-header] > [data-v2-q-header-content]');
   if (!header) return false;
   let row = header.querySelector(':scope > .desktop-q-toolbar');
