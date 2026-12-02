@@ -265,11 +265,11 @@ export async function openProcedureConsumables(procedureId, onSaved = () => {}) 
     catch { return JSON.stringify([rows, norms]); }
   };
   const initial = signature();
-  const panel = '<div data-procedure-consumable-items><p class="ui-list__secondary" data-procedure-consumable-count aria-label="Количество расходников" aria-live="polite"></p><div data-procedure-consumable-table></div></div>' +
-    '<p class="ui-list__secondary" data-procedure-consumable-cost></p>' +
-    '<div class="app-settings-panel">' +
+  const panel = '<div data-procedure-consumable-items><div class="service-consumables-table-tools">' +
+      '<span class="v2-header__counter" data-procedure-consumable-count aria-label="Количество расходников" aria-live="polite">0</span>' +
       compactButton({ kind: 'add', data: 'data-procedure-consumable-add', aria: 'Добавить расходник' }) +
-    '</div>' +
+    '</div><div data-procedure-consumable-table></div></div>' +
+    '<p class="ui-list__secondary" data-procedure-consumable-cost></p>' +
     '<div class="form-error" role="alert" data-procedure-consumable-error></div>' +
     actionBlock(button('Применить', { data: 'data-procedure-consumable-save' }));
   const layer = mountModal(document.body, modal(panel, {
@@ -284,16 +284,7 @@ export async function openProcedureConsumables(procedureId, onSaved = () => {}) 
   const actions = save?.closest('.modal-actions');
   const add = layer.querySelector('[data-procedure-consumable-add]');
   const desktop = isV2DesktopWorkspace(layer.closest('[data-v2-app]'));
-  if (desktop) {
-    moveDesktopQTool(add);
-    moveDesktopQTool(save, { desktopLabel: 'Сохранить' });
-  } else {
-    moveDesktopQTool(save, { compactHeader: true });
-    moveDesktopQTool(add, { compactHeader: true });
-    const toolbar = layer.querySelector('[data-v2-q-header-content] > .desktop-q-toolbar');
-    const heading = toolbar?.querySelector(':scope > .v2-q-title');
-    if (heading) toolbar.after(heading);
-  }
+  moveDesktopQTool(save, { compactHeader: true });
   let saving = false;
   const sync = () => {
     if (costNode) {
