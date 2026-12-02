@@ -850,6 +850,14 @@
 .desktop-export-confirmation .modal-actions>.ui-button:disabled{opacity:.55}
 [data-v2-delete-confirmation] .modal-actions>.v2-confirmation-destructive{background:var(--ui-delete-background);border-color:var(--ui-delete-foreground);color:var(--ui-delete-foreground)}
 [data-v2-delete-confirmation] .modal-actions>.v2-confirmation-destructive:disabled{background:var(--ui-delete-background);border-color:var(--ui-delete-foreground);color:var(--ui-delete-foreground);opacity:.55}
+@media (max-width:767px), (max-height:599px){
+ .v2-app--workspace [data-v2-delete-confirmation] .modal-actions{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .v2-app--workspace [data-v2-delete-confirmation] .modal-actions>.v2-confirmation-destructive{grid-column:1;grid-row:1;min-width:0}
+ .v2-app--workspace [data-v2-delete-confirmation] .modal-actions>.v2-confirmation-safe{grid-column:2;grid-row:1;min-width:0}
+ /* Preserve the explicit document exception already used on Desktop. */
+ .v2-app--workspace [data-v2-delete-confirmation] .document-delete-confirmation .modal-actions>.v2-confirmation-destructive{grid-column:2}
+ .v2-app--workspace [data-v2-delete-confirmation] .document-delete-confirmation .modal-actions>.v2-confirmation-safe{grid-column:1}
+}
 @media (min-width:768px) and (min-height:600px){
  .v2-app--workspace>.v2-layer-portal>.v2-layer-backdrop:is([data-v2-delete-confirmation],:has(>.desktop-export-confirmation))>.v2-layer--bottom{border-radius:14px;padding:28px 32px;width:min(440px,calc(100% - 32px));box-shadow:0 12px 32px rgba(0,0,0,.24);animation:v2-desktop-confirm-in .16s ease-out both;color:#41484F}
  .v2-app--workspace :is([data-v2-delete-confirmation],:has(>.desktop-export-confirmation)) .modal-title{margin-bottom:24px}

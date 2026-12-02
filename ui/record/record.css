@@ -140,3 +140,14 @@
 }
 [data-record-consumption-services] .inventory-editor-panel__body{min-width:0}
 [data-record-consumption-services] .record-consumption-read-list{width:100%}
+
+/* Mobile procedure step: the two auxiliary actions occupy one row;
+   the existing primary action retains its full width and disabled state. */
+@media (max-width:767px), (max-height:599px){
+ .v2-app--workspace [data-record-creation-step="procedures"] [data-record-creation-action]>.modal-actions:has(>[data-records-from-price]):has(>[data-records-add-procedure]){
+   grid-template-columns:repeat(2,minmax(0,1fr));
+ }
+ .v2-app--workspace [data-record-creation-step="procedures"] [data-record-creation-action]>.modal-actions>[data-records-from-price]{grid-column:1;grid-row:1;min-width:0;padding-inline:4px;font-size:13px}
+ .v2-app--workspace [data-record-creation-step="procedures"] [data-record-creation-action]>.modal-actions>[data-records-add-procedure]{grid-column:2;grid-row:1;min-width:0;padding-inline:4px;font-size:13px}
+ .v2-app--workspace [data-record-creation-step="procedures"] [data-record-creation-action]>.modal-actions>[data-records-procedures-next]{grid-column:1/-1}
+}

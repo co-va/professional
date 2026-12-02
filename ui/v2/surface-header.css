@@ -33,20 +33,37 @@
 .ui-header-query>.ui-search-field>.field{min-width:0}
 .ui-header-query>.ui-compact-button{background:transparent;border:0;color:var(--text)}
 
-/* Mobile Z/Q: Back shares the first action row, never the search column.
-   The same dismiss node retains its existing Z/Q and swipe lifecycle. */
+/* Mobile Z/Q: Back occupies its own real grid cell. Only known structural
+   wrappers become layout-transparent; DOM ownership and listeners stay intact.
+   Query controls and all other rows span the complete work area. */
 @media (max-width:767px), (max-height:599px){
   .v2-app--workspace :is([data-v2-z-header],[data-v2-q-header]){
     grid-template-columns:minmax(0,1fr)!important;
     padding-inline:18px!important;
   }
+  .v2-app--workspace [data-v2-z-header]{
+    padding-right:calc(18px + var(--v2-z-viewport-overscan))!important;
+  }
   .v2-app--workspace :is([data-v2-z-header-content],[data-v2-q-header-content]){
-    grid-column:1!important;
+    grid-column:1/-1!important;
     padding-left:0!important;
+    margin-right:0!important;
+    min-width:0;
+  }
+  .v2-app--workspace :is([data-v2-z-header],[data-v2-q-header]):has(>[data-v2-z-dismiss]:not([hidden])){
+    grid-template-columns:var(--ui-compact-size) minmax(0,1fr)!important;
+    grid-template-rows:minmax(var(--ui-button-height),auto);
+    column-gap:8px;
+    row-gap:var(--v2-surface-header-spacing);
+    align-items:center;
   }
   .v2-app--workspace :is([data-v2-z-header],[data-v2-q-header])>[data-v2-z-dismiss]{
-    top:calc(var(--v2-surface-header-spacing) + var(--ui-button-height)/2)!important;
-    left:18px!important;
+    position:static!important;
+    transform:none!important;
+    grid-column:1;
+    grid-row:1;
+    align-self:center;
+    justify-self:start;
     width:var(--ui-compact-size)!important;
     min-width:var(--ui-compact-size)!important;
     max-width:var(--ui-compact-size)!important;
@@ -56,28 +73,37 @@
     color:var(--text)!important;
   }
   .v2-app--workspace :is([data-v2-z-header],[data-v2-q-header])>[data-v2-z-dismiss][hidden]{display:none!important}
-  /* Bring the explicit page actions first, before search and scope controls.
-     The flex/grid children themselves remain mounted, with their listeners. */
-  .v2-app--workspace :is([data-v2-z-header-content],[data-v2-q-header-content])>:is(.ui-header-actions,:has(.ui-header-actions)){order:-1}
-  .v2-app--workspace :is([data-v2-z-header-content],[data-v2-q-header-content]) .ui-header-action-stack>.ui-header-actions{order:-1}
-  .v2-app--workspace :is([data-v2-z-header-content],[data-v2-q-header-content]) .ui-header-actions:not(.ui-header-actions .ui-header-actions){
+  /* With no action row, the first row is Back only. The title, search or
+     selector begins on row two and cannot overlap the return control. */
+  .v2-app--workspace :is([data-v2-z-header],[data-v2-q-header]):has(>[data-v2-z-dismiss]:not([hidden]))>:is([data-v2-z-header-content],[data-v2-q-header-content]){
+    grid-row:2;
+  }
+  .v2-app--workspace :is([data-v2-z-header],[data-v2-q-header]):has(>[data-v2-z-dismiss]:not([hidden]))>:is([data-v2-z-header-content],[data-v2-q-header-content]):empty{
+    display:none!important;
+  }
+  /* Action rows may be direct children (Q), Z header rows, or an explicit
+     action stack. Flatten exactly those layout wrappers, not the controls. */
+  .v2-app--workspace :is([data-v2-z-header],[data-v2-q-header]):has(>[data-v2-z-dismiss]:not([hidden]))>:is([data-v2-z-header-content],[data-v2-q-header-content]):has(>.ui-header-actions,>.ui-header-action-stack>.ui-header-actions,>[data-v2-z-header-row]>.ui-header-actions,>[data-v2-z-header-row]>.ui-header-action-stack>.ui-header-actions){
+    display:contents!important;
+  }
+  .v2-app--workspace :is([data-v2-z-header],[data-v2-q-header]):has(>[data-v2-z-dismiss]:not([hidden])) :is([data-v2-z-header-content],[data-v2-q-header-content])>[data-v2-z-header-row]:has(>.ui-header-actions,>.ui-header-action-stack>.ui-header-actions),
+  .v2-app--workspace :is([data-v2-z-header],[data-v2-q-header]):has(>[data-v2-z-dismiss]:not([hidden])) :is([data-v2-z-header-content],[data-v2-q-header-content])>.ui-header-action-stack:has(>.ui-header-actions),
+  .v2-app--workspace :is([data-v2-z-header],[data-v2-q-header]):has(>[data-v2-z-dismiss]:not([hidden])) :is([data-v2-z-header-content],[data-v2-q-header-content])>[data-v2-z-header-row]>.ui-header-action-stack:has(>.ui-header-actions){
+    display:contents;
+  }
+  .v2-app--workspace :is([data-v2-z-header],[data-v2-q-header]):has(>[data-v2-z-dismiss]:not([hidden])) :is([data-v2-z-header-content],[data-v2-q-header-content])>:not([hidden]),
+  .v2-app--workspace :is([data-v2-z-header],[data-v2-q-header]):has(>[data-v2-z-dismiss]:not([hidden])) :is([data-v2-z-header-content],[data-v2-q-header-content])>[data-v2-z-header-row]>:not([hidden]),
+  .v2-app--workspace :is([data-v2-z-header],[data-v2-q-header]):has(>[data-v2-z-dismiss]:not([hidden])) :is([data-v2-z-header-content],[data-v2-q-header-content]) :is(.ui-header-action-stack) > :not([hidden]){
+    grid-column:1/-1;
+    min-width:0;
+  }
+  .v2-app--workspace :is([data-v2-z-header],[data-v2-q-header]):has(>[data-v2-z-dismiss]:not([hidden])) :is([data-v2-z-header-content],[data-v2-q-header-content]) .ui-header-actions:not(.ui-header-actions .ui-header-actions){
+    grid-column:2;
+    order:-1;
     min-height:var(--ui-button-height);
     justify-content:flex-end;
+    min-width:0;
   }
-  .v2-app--workspace :is([data-v2-z-header],[data-v2-q-header]):has(>[data-v2-z-dismiss]:not([hidden])) .ui-header-actions:not(.ui-header-actions .ui-header-actions){
-    padding-left:calc(var(--ui-compact-size) + 8px);
-    box-sizing:border-box;
-  }
-  /* A search-only, title-only or empty header still needs its own Back row;
-     never let Back cover a field or title. */
-  .v2-app--workspace :is([data-v2-z-header],[data-v2-q-header]):has(>[data-v2-z-dismiss]:not([hidden])):not(:has(:is([data-v2-z-header-content],[data-v2-q-header-content]) .ui-header-actions)){
-    padding-top:calc(2 * var(--v2-surface-header-spacing) + var(--ui-button-height))!important;
-    min-height:calc(2 * var(--v2-surface-header-spacing) + var(--ui-button-height))!important;
-  }
-  .v2-app--workspace :is([data-v2-z-header],[data-v2-q-header]):has(>[data-v2-z-dismiss]:not([hidden])):has(>:is([data-v2-z-header-content],[data-v2-q-header-content]):empty){
-    padding-top:var(--v2-surface-header-spacing)!important;
-  }
-  .v2-app--workspace :is([data-v2-z-header-content],[data-v2-q-header-content]) .ui-header-query{
-    width:100%;
-  }
+  .v2-app--workspace :is([data-v2-z-header-content],[data-v2-q-header-content]) .ui-header-action-stack>.ui-header-actions{order:-1}
+  .v2-app--workspace :is([data-v2-z-header-content],[data-v2-q-header-content]) .ui-header-query{width:100%}
 }
