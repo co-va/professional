@@ -17,7 +17,6 @@ import {
   mountModal,
   mountV2ZLayer,
   openNotice,
-  openSharedProfileSettingsMenu,
   select,
   shortDateTime,
   shortDateTimeParts,
@@ -25,6 +24,7 @@ import {
   v2ListEntry,
   v2ZLayer,
   workspaceHeaderContext,
+  setV2ZHeaderRows,
 } from '../../../ui/ui.js';
 import { financeDesktop, financeZActions, financeZSave, financeHistoryTable, financeTableContact, bindFinanceHistoryTable, openFinanceReceiptX } from '../desktop.js';
 import { financeReceipt } from '../receipt.js';
@@ -437,35 +437,6 @@ function openArticles(root) {
   return openFinanceArticlesQ(root, {onSaved:()=>renderDDS(root)});
 }
 
-function availableDDSSettings() {
-  const items = [{ id: 'excel', label: 'Excel' }];
-  if (canUseCapability('finance.articles.access')) items.push({ id: 'articles', label: 'Статьи' });
-  return items;
-}
-
-function openDDSSettings(root, movements, registryRows=null) {
-  const items = availableDDSSettings();
-  if (!items.length) return;
-  const content = actionBlock(items.map((item) => button(item.label, {
-    variant: 'secondary',
-    data: `data-finance-dds-tool="${item.id}"`,
-  })).join(''));
-  const settings = mountModal(root, modal(content, {
-    title: 'Настройки ДДС',
-    variant: 'x',
-    surface: 'app',
-  }));
-  if (!settings) return;
-  settings.querySelectorAll('[data-finance-dds-tool]').forEach((element) => {
-    element.addEventListener('click', () => {
-      const id = String(element.dataset.financeDdsTool || '');
-      settings.v2Close?.();
-      if (id === 'excel') openDDSExcel(root, movements, {registryRows,onImported:()=>renderDDS(root)});
-      else if (id === 'articles') openArticles(root);
-    });
-  });
-}
-
 function renderDDS(root) {
   const movements = [...getLedgerEntries()].reverse();
   const people = getAllPeople();
@@ -523,15 +494,10 @@ function renderDDS(root) {
   const mobileRows=[...movementRows].sort((a,b)=>String(b.occurredAt).localeCompare(String(a.occurredAt))||a.id.localeCompare(b.id));
   const operations = desktop ? '<div data-dds-history>'+walletHistoryBody(true)+'</div>'
     : mobileRows.length ? v2ListEntries(mobileRows.map(row=>v2ListEntry({title:row.article||row.displayTitle,subtitle:[row.articleValue,row.displayTitle,row.person,row.wallet,row.position].filter(Boolean).join(' · '),rightTop:row.amount,rightBottom:[row.date,row.bonus&&row.bonus!=='—'?'Бонусы: '+row.bonus:''].filter(Boolean).join(' · '),interactive:true,initial:'',data:'data-finance-operation="'+(row.documentId||row.id)+'"',aria:'Открыть финансовый документ'}))) : emptyState('Все операции','Финансовых операций пока нет.');
-  const settingsItems = availableDDSSettings();
   const operationGroups = ['income-expense', 'transfer'];
   const headerContext = workspaceHeaderContext({
     title: 'Движения денежных средств',
-    v: !financeDesktop(root) && settingsItems.length ? {
-      kind: 'settings',
-      data: 'data-finance-dds-settings',
-      aria: 'Настройки ДДС',
-    } : null,
+    v: null,
   });
 
   root.innerHTML = `${headerContext}${operations}`;
@@ -548,7 +514,13 @@ function renderDDS(root) {
       run: anchor => openFinanceOperations(root, { groups: operationGroups, anchor, onSaved: () => renderDDS(root) }),
     } : null,
   ]});
-  else root.querySelector('[data-finance-dds-settings]')?.addEventListener('click', () => openDDSSettings(root, movements, registryRows));
+  else {
+    const markup='<div class="ui-header-actions">'+button(DATA_EXCHANGE_ICON,{variant:'secondary',data:'data-dds-mobile-excel',aria:'Обмен данными'})+(canUseCapability('finance.articles.access')?button(GROUP_ICON,{variant:'secondary',data:'data-dds-mobile-articles',aria:'Статьи'}):'')+'</div>';
+    let [row]=setV2ZHeaderRows(root,[markup]);
+    if(!row){root.insertAdjacentHTML('afterbegin',markup);row=root;}
+    row.querySelector('[data-dds-mobile-excel]')?.addEventListener('click',()=>openDDSExcel(root,movements,{registryRows,onImported:()=>renderDDS(root)}));
+    row.querySelector('[data-dds-mobile-articles]')?.addEventListener('click',()=>openArticles(root));
+  }
   root.querySelectorAll('[data-finance-operation]').forEach((element) => {
     element.addEventListener('click', () => openFinanceOperation(root, movements, element.dataset.financeOperation, byId.get(element.dataset.financeOperation)));
   });

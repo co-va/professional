@@ -183,7 +183,7 @@ export function openPeopleExcelMenu(root, { getRows = () => [], onLoaded = () =>
     { id: 'import', label: 'Загрузка', run: () => chooseAndLoad(root, onLoaded) },
     { id: 'template', label: 'Шаблон', run: () => desktopMenu ? confirmPeopleTemplate(root) : getWorkbook([], true) },
   ];
-  if (desktopMenu) actions.push({id:'history',label:'История загрузок',run:()=>openContactImportBatches(root,{onLoaded})});
+  actions.push({id:'history',label:'История загрузок',run:()=>openContactImportBatches(root,{onLoaded})});
 
   const markup = '<div class="' + (desktopMenu ? 'people-action-menu' : 'modal-actions') + '">'
     + actions.map(action => button(desktopMenu ? desktopExcelActionLabel(action.id, action.label) : action.label, {

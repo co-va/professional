@@ -1,5 +1,7 @@
 import { escapeHtml } from '../utils/escape-html.js';
 
+export const ADD_ICON = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
+
 // Desktop Excel entry uses the same symbol in every business module.
 export const DATA_EXCHANGE_ICON = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3v18m-4-4 4 4 4-4M17 21V3m-4 4 4-4 4 4"/></svg>';
 
@@ -49,6 +51,7 @@ const BUTTON_VARIANTS = {
 export function button(label, { className = '', data = '', type = 'button', aria = '', variant = 'primary', disabled = false } = {}) {
   if (/^назад$/i.test(String(label || '').trim())) return '';
   const variantClass = BUTTON_VARIANTS[variant || 'primary'] ?? BUTTON_VARIANTS.secondary;
+  if (label === '+') { label = ADD_ICON; aria ||= 'Добавить'; }
   const iconOnly = typeof label === 'string' && /^<svg\b[^>]*>[\s\S]*<\/svg>$/.test(label.trim()) && !['danger','critical','delete-outline'].includes(variant);
   return `<button type="${type}" class="ui-button ${variantClass} ${className}${iconOnly ? ' ui-button--icon' : ''}" ${data}${aria ? ` aria-label="${escapeHtml(aria)}"` : ''}${disabled ? ' disabled' : ''}>${label}</button>`;
 }

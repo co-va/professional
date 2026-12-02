@@ -5,7 +5,6 @@ import {
   emptyState,
   field,
   initViewNavigation,
-  openSharedProfileSettingsMenu,
   openNotice,
   page,
   setV2ZHeaderRows,
@@ -97,13 +96,9 @@ export function renderService(root, navigateBack = () => {}) {
     root.innerHTML = page([
       serviceHeaderContext({
         title: 'Сервис',
-        settingsData: desktop ? '' : 'data-service-settings',
+        settingsData: '',
         settingsAria: 'Настройки сервиса',
-        c: desktop ? null : {
-          label: '+',
-          data: 'data-service-add',
-          aria: addAria,
-        },
+        c: null,
       }),
       '<div data-service-catalog></div>',
     ]);
@@ -123,7 +118,11 @@ export function renderService(root, navigateBack = () => {}) {
         ${button(GROUP_ICON,{variant:'secondary',className:'people-desktop-icon',data:'data-service-tool="grouping" title="Группы"',aria:'Группы'})}
         ${button(VIEW_ICON,{variant:'secondary',className:'people-desktop-icon',data:'data-service-tool="appearance" title="Вид"',aria:'Вид'})}
         ${button('+',{variant:'secondary',className:'people-desktop-icon people-desktop-add',data:'data-service-add title="'+addAria+'"',aria:addAria})}
-      </div></div></section>` : navMarkup;
+      </div></div></section> ` : `<div class="ui-header-action-stack">${navMarkup}<div class="ui-header-actions">
+      ${button(GROUP_ICON,{variant:'secondary',data:'data-service-tool="grouping"',aria:'Группы'})}
+      ${button(VIEW_ICON,{variant:'secondary',data:'data-service-tool="appearance"',aria:'Вид'})}
+      ${button('+',{data:'data-service-add',aria:addAria})}
+    </div></div>`;
     const headerRows = setV2ZHeaderRows(root, [toolbar], {
       desktopTitle: desktop ? 'Сервис' : null,
       desktopAccessory: desktop ? '<output data-service-count aria-live="polite">—</output>' : '',
@@ -140,7 +139,6 @@ export function renderService(root, navigateBack = () => {}) {
       root.querySelector('[data-service-catalog]')?.insertAdjacentHTML('beforebegin', toolbar);
     }
 
-    root.querySelector('[data-service-settings]')?.addEventListener('click', () => openSharedProfileSettingsMenu({ title: 'Настройки', actions }));
     navigationRoot.querySelectorAll('[data-service-tool]').forEach(control => {
       const action = actions.find(item => item.id === control.dataset.serviceTool);
       if (action) control.addEventListener('click', action.onSelect);
@@ -173,7 +171,7 @@ export function renderService(root, navigateBack = () => {}) {
       });
     }
 
-    (desktop ? navigationRoot : root).querySelector('[data-service-add]')?.addEventListener('click', async () => {
+    navigationRoot.querySelector('[data-service-add]')?.addEventListener('click', async () => {
       const module = view === 'products' ? await loadProductsModule() : await loadProceduresModule();
       if (!root?.isConnected || version !== renderVersion) return;
       if (view === 'products') void module.openStockSaleCreate(root, { onChanged: renderCurrent });

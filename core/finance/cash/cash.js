@@ -23,7 +23,6 @@ import {
   shortDateTime,
   shortDateTimeParts,
   setV2ZHeaderRows,
-  clearV2ZHeaderRows,
   v2ListEntries,
   v2ListEntry,
   v2Section,
@@ -420,31 +419,7 @@ function openCashAppearanceQ(root) {
   });
 }
 
-function openCashSettings(root) {
-  const groups = ['income-expense', 'transfer'];
-  const actions = cashAppearanceTypeOptions().length
-    ? [{ id: 'appearance', label: 'Вид', onSelect: () => openCashAppearanceQ(root) }]
-    : [];
-  if (financeOperationGroups({ groups }).length) {
-    actions.push({
-      id: 'financial-operations',
-      label: 'Финансовые операции',
-      onSelect: () => openFinanceOperations(root, {
-        groups,
-        onSaved: () => renderList(root),
-      }),
-    });
-  }
-  if (!actions.length) return null;
-  return openSharedProfileSettingsMenu({
-    title: 'Касса',
-    actions,
-  });
-}
-
-
-
-function renderDesktopCashTools(root) {
+function renderCashTools(root, desktop) {
   const groups = ['income-expense', 'transfer'];
   const operationsIcon = FINANCE_OPERATIONS_ICON;
   const tools = [
@@ -452,17 +427,19 @@ function renderDesktopCashTools(root) {
     financeOperationGroups({ groups }).length ? button(operationsIcon, { variant: 'secondary', className: 'v2-desktop-tool-icon', data: 'data-cash-desktop-operations title="Финансовые операции"', aria: 'Финансовые операции' }) : '',
     canCreateCashEntity() ? button('+', { variant: 'secondary', className: 'v2-desktop-tool-primary', data: 'data-cash-desktop-add aria-haspopup="dialog"', aria: 'Добавить' }) : '',
   ].filter(Boolean);
-  const [row] = setV2ZHeaderRows(root, tools.length ? ['<div class="v2-desktop-tool-row"><div class="v2-desktop-tool-actions" data-cash-desktop-tools>' + tools.join('') + '</div></div>'] : [], {
+  const markup=tools.length?'<div class="'+(desktop?'v2-desktop-tool-row':'ui-header-action-stack')+'"><div class="'+(desktop?'v2-desktop-tool-actions':'ui-header-actions')+'" data-cash-desktop-tools>'+tools.join('')+'</div></div>':'';
+  let [row] = setV2ZHeaderRows(root, [markup], {
     desktopTitle: 'Касса',
     desktopAccessory: canUseCapability('finance.cash.access')
       ? '<output data-cash-total aria-label="Общий остаток кошельков" aria-live="polite">' + escapeHtml(formatMoney(getWalletTotalBalance())) + '</output>'
       : '',
   });
+  if(!row&&markup){root.insertAdjacentHTML('afterbegin',markup);row=root;}
   row?.querySelector('[data-cash-desktop-view]')?.addEventListener('click', () => openCashAppearanceQ(root));
   const operations = row?.querySelector('[data-cash-desktop-operations]');
-  operations?.addEventListener('click', () => openFinanceOperations(root, { groups, anchor: operations, onSaved: () => renderList(root) }));
+  operations?.addEventListener('click', () => openFinanceOperations(root, { groups, anchor: desktop?operations:null, onSaved: () => renderList(root) }));
   const add = row?.querySelector('[data-cash-desktop-add]');
-  add?.addEventListener('click', () => openCashCreateMenu(root, { anchor: add }));
+  add?.addEventListener('click', () => openCashCreateMenu(root, { anchor: desktop?add:null }));
 }
 
 function renderList(root) {
@@ -474,20 +451,17 @@ function renderList(root) {
   const canUseInvestments = allowedInvestmentRoles().length > 0;
   const canUseLoans = canUseCapability('finance.special.access');
   root.innerHTML = page([
-    cashContext({ desktop }),
+    cashContext({ desktop:true }),
     canUseWallets ? v2Section('Кошельки', horizontalCards(wallets.map(renderWalletCard), desktop ? 'cash-wallet-rail' : '')) : '',
     canUseInvestments ? v2Section('Инвестиции', horizontalCards(investments.map((item) => renderCashEntityCard(item, 'investment')), desktop ? 'cash-investment-rail' : '')) : '',
     canUseLoans ? v2Section('Займ', horizontalCards(loans.map((item) => renderCashEntityCard(item, 'loan')), desktop ? 'cash-loan-rail' : '')) : '',
   ]);
 
+  renderCashTools(root,desktop);
   if (desktop) {
-    renderDesktopCashTools(root);
     bindDesktopRailControls(root.querySelector('.cash-wallet-rail'), { prefix: 'cash-wallet-rail', label: 'кошелёк' });
     bindDesktopRailControls(root.querySelector('.cash-investment-rail'), { prefix: 'cash-investment-rail', label: 'инвестиция' });
     bindDesktopRailControls(root.querySelector('.cash-loan-rail'), { prefix: 'cash-loan-rail', label: 'займ' });
-  } else {
-    clearV2ZHeaderRows(root);
-    root.querySelector('[data-cash-settings]')?.addEventListener('click', () => openCashSettings(root));
   }
   root.querySelector('[data-cash-create]')?.addEventListener('click', () => openCashCreateMenu(root));
   root.querySelectorAll('[data-wallet]').forEach((element) => {

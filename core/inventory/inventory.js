@@ -4070,13 +4070,14 @@ function renderStock(root) {
     value:STOCK_VIEW.storageScope,options:scopes});
   root.innerHTML = page([
     context('Остатки',{
-      v:desktop?null:{data:'data-inventory-stock-menu',aria:'Настройки остатков'},
-      c:desktop?null:{label:'+',data:'data-inventory-add-item',aria:'Добавить позицию'},
+      v:null,
+      c:null,
     }),
     '<div data-inventory-stock-group-list'+(desktop?' data-inventory-desktop-table':'')+'></div>',
   ]);
   // Z1 owns the scope selector in its Shared Header, not in the scrollable
   // brand list. Keep a visible fallback if the host has not been mounted.
+  const mobileTools='<div class="ui-header-action-stack">'+scopeSelector+'<div class="ui-header-actions">'+button(STORAGE_ICON,{variant:'secondary',data:'data-inventory-mobile-storage',aria:'Склады'})+button(GROUP_ICON,{variant:'secondary',data:'data-inventory-desktop-groups',aria:'Группы'})+button(VIEW_ICON,{variant:'secondary',data:'data-inventory-desktop-view',aria:'Вид'})+button('+',{data:'data-inventory-add-item',aria:'Добавить позицию'})+'</div></div>';
   const headerRows=desktop?[inventoryDesktopHeader(root,'Остатки',field({name:'inventoryRootSearch',type:'search',placeholder:'Поиск',autocomplete:'off',data:'data-inventory-root-search'}),[
     {kind:'filter',data:'data-inventory-root-filter',aria:'Фильтр'},
     {kind:'sort',data:'data-inventory-root-sort',aria:'Сортировка'},
@@ -4084,10 +4085,10 @@ function renderStock(root) {
     {label:GROUP_ICON,className:'v2-desktop-tool-icon',data:'data-inventory-desktop-groups',aria:'Группы'},
     {label:DATA_EXCHANGE_ICON,className:'v2-desktop-tool-icon',data:'data-inventory-desktop-excel',aria:'Excel склада'},
     {label:'+',className:'v2-desktop-tool-primary',data:'data-inventory-add-item',aria:'Добавить позицию'},
-  ],{leading:compactButton({kind:'storage',data:'data-inventory-storage-picker title="Выбрать склад" aria-haspopup="dialog"',aria:'Выбрать склад'})})].filter(Boolean):setV2ZHeaderRows(root,[scopeSelector]);
+  ],{leading:compactButton({kind:'storage',data:'data-inventory-storage-picker title="Выбрать склад" aria-haspopup="dialog"',aria:'Выбрать склад'})})].filter(Boolean):setV2ZHeaderRows(root,[mobileTools]);
   const listHost=root.querySelector('[data-inventory-stock-group-list]');
   if (!desktop&&!headerRows.length) listHost?.insertAdjacentHTML('beforebegin',
-    '<div data-inventory-scope-selector>'+scopeSelector+'</div>');
+    mobileTools);
   const scopeInput=headerRows[0]?.querySelector('[name="inventoryStockScope"]')
     || root.querySelector('[name="inventoryStockScope"]');
   const scopeRows=()=>getInventoryItems().filter(item=>inventoryItemBelongsToStorage(item,STOCK_VIEW.storageScope));
@@ -4126,21 +4127,8 @@ function renderStock(root) {
     STOCK_VIEW.storageScope=event.target.value;
     refresh();
   });
-  root.querySelector('[data-inventory-stock-menu]')?.addEventListener('click',()=>{
-    openSharedProfileSettingsMenu({
-      title:'Настройки остатков',
-      actions:[
-        {id:'groups',label:'Группы',onSelect:()=>
-          openInventoryClassificationGroups(refresh)},
-        {id:'storage',label:'Склады',onSelect:()=>
-          openInventoryStorageLocations(()=>renderStock(root))},
-        {id:'appearance',label:'Вид',onSelect:()=>
-          openInventoryProductAppearanceQ(getInventoryItems()[0]?.itemId || '',
-            ()=>renderStock(root), STOCK_VIEW.storageScope)},
-      ],
-    });
-  });
-  const h=headerRows[0];
+  const h=headerRows[0]||root;
+  h?.querySelector('[data-inventory-mobile-storage]')?.addEventListener('click',()=>openInventoryStorageLocations(()=>renderStock(root)));
   search?.addEventListener('input',refresh);
   h?.querySelector('[data-inventory-root-sort]')?.addEventListener('click',event=>inventoryDesktopSort(event.currentTarget,[{value:'manual',label:'По порядку'},...stockSortOptions('manufacturers')],sort,value=>{sort=value;refresh();}));
   h?.querySelector('[data-inventory-root-filter]')?.addEventListener('click',event=>inventoryDesktopFilter(event.currentTarget,filters,state=>'<div class="form-grid">'+
@@ -4148,7 +4136,7 @@ function renderStock(root) {
     select({label:'Поставщик',name:'supplier',value:state.supplier,options:[{value:'',label:'Все'},...stockFilterOptions(scopeRows(),stockSupplierNames).map(value=>({value,label:value}))]})+
     select({label:'Использование',name:'usage',value:state.usage,options:[{value:'',label:'Любое'},{value:'consume',label:'Расход'},{value:'sale',label:'Продажа'},{value:'both',label:'Расход и продажа'},{value:'track',label:'Только учёт'}]})+'</div>',value=>{filters=value;refresh();}));
   h?.querySelector('[data-inventory-desktop-view]')?.addEventListener('click',()=>openInventoryProductAppearanceQ(getInventoryItems()[0]?.itemId||'',()=>renderStock(root),STOCK_VIEW.storageScope));
-  h?.querySelector('[data-inventory-desktop-groups]')?.addEventListener('click',()=>openInventoryClassificationGroups(refresh,{desktop:true}));
+  h?.querySelector('[data-inventory-desktop-groups]')?.addEventListener('click',()=>openInventoryClassificationGroups(refresh,{desktop}));
   const storagePicker=h?.querySelector('[data-inventory-storage-picker]');
   const syncStoragePicker=()=>{
     if(!storagePicker)return;
@@ -4166,7 +4154,7 @@ function renderStock(root) {
   }));
   h?.querySelector('[data-inventory-desktop-excel]')?.addEventListener('click',event=>{const anchor=event.currentTarget;void import('./excel-v2.js').then(m=>m.openInventoryStockExcel(anchor));});
   (h?.querySelector('[data-inventory-add-item]')||root.querySelector('[data-inventory-add-item]'))?.addEventListener('click',event=>
-    openStockCreateOptions(root,()=>renderStock(root),{},event.currentTarget));
+    openStockCreateOptions(root,()=>renderStock(root),{},desktop?event.currentTarget:null));
   refresh();
   // Historical gaps and missing ranks are repaired once through a dedicated
   // capability. Never call old Core's "clear" endpoint: it wrote actual 0s.
@@ -4190,14 +4178,16 @@ function renderStock(root) {
 function renderMovements(root) {
   const desktop=inventoryDesktop(root);
   root.innerHTML = `${context('Движения', {
-    c: desktop?null:{ label: '+', data: 'data-inventory-add-movement', aria: 'Добавить движение' },
+    c: null,
   })}${desktop?'<div data-inventory-desktop-table data-inventory-movement-register></div>':movementJournalMarkup()}`;
+  const mobileMovementTools='<div class="ui-header-actions">'+button('+',{data:'data-inventory-add-movement',aria:'Добавить движение'})+'</div>';
   const header=desktop?inventoryDesktopHeader(root,'Движения',field({name:'inventoryMovementSearch',type:'search',placeholder:'Поиск',autocomplete:'off',data:'data-inventory-movement-search'}),[
     {kind:'filter',data:'data-inventory-movement-filter',aria:'Фильтр'},
     {kind:'sort',data:'data-inventory-movement-sort',aria:'Сортировка'},
     {label:DATA_EXCHANGE_ICON,className:'v2-desktop-tool-icon',data:'data-inventory-desktop-excel',aria:'Excel движений'},
     {label:'+',className:'v2-desktop-tool-primary',data:'data-inventory-add-movement',aria:'Добавить движение'},
-  ]):null;
+  ]):setV2ZHeaderRows(root,[mobileMovementTools])[0];
+  if(!desktop&&!header)root.insertAdjacentHTML('afterbegin',mobileMovementTools);
   const host=root.querySelector('[data-inventory-desktop-table]');
   if(host){
     const search=header?.querySelector('[data-inventory-movement-search]');

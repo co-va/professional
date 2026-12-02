@@ -42,7 +42,7 @@ import {
   workspaceHeaderContext,
   openEntityCardAppearanceQ,
 } from '../../ui/ui.js';
-import { DATA_EXCHANGE_ICON, VIEW_ICON } from '../../ui/buttons/index.js';
+import { ADD_ICON, DATA_EXCHANGE_ICON, VIEW_ICON } from '../../ui/buttons/index.js';
 import { applyUEI, detachUEI, getMembers, getOptions, getUEI } from '../uei.js';
 import { getTags } from '../../settings/tags/data.js';
 import { openTagEditor } from '../../settings/tags/tags.js';
@@ -54,7 +54,6 @@ import { flushBusinessPersistence, isBusinessServerReady } from '../business-per
 import { bindPersonCreateForm, personCreateForm } from './create.js';
 import { personDisplay } from './presentation.js';
 import { openPeopleExcelMenu } from './excel.js';
-import { openContactImportBatches } from './contact-import-review.js';
 import { personCardAppearance, personCardFields } from './card-presentation.js';
 import { getCurrentPersonHistory, getPersonHistory } from './history.js';
 import { formatPersonVisitDate, buildPersonVisitIndex } from './metadata.js';
@@ -624,13 +623,6 @@ function refreshPeopleList(root) {
   }
 }
 
-function listContext() {
-  return workspaceHeaderContext({
-    title: 'Клиенты',
-    v: { data: 'data-people-list-settings', aria: 'Настройки клиентов' },
-  });
-}
-
 export function renderPeople(root, options = {}) {
   root.peopleOptions = options;
   const wide = isV2DesktopWorkspace(root.closest('[data-v2-app]'));
@@ -638,16 +630,11 @@ export function renderPeople(root, options = {}) {
   root.peopleFinanceReady = false;
   root.peopleMetricsDispose?.();
   root.innerHTML = page([
-    wide ? workspaceHeaderContext({title:'Клиенты'}) : listContext(),
+    workspaceHeaderContext({title:'Клиенты'}),
     `<section><div data-people-list-host></div></section>`,
-    wide ? '' : button('+', {
-      className: 'v2-primary-source-only',
-      data: 'data-add data-v2-primary-action data-v2-primary-label="+"',
-      aria: 'Добавить клиента',
-    }),
   ]);
   const search = field({ name:'peopleSearch', type:'search', placeholder:wide?'Поиск по имени или коду':'Поиск по имени или UEI', autocomplete:'off', data:'data-people-search' });
-  const [searchRow] = setV2ZHeaderRows(root, [wide ? `<section data-people-desktop-toolbar>
+  const toolsMarkup = wide ? `<section data-people-desktop-toolbar>
     <div class="people-desktop-tools">${search}
       <div class="people-desktop-actions people-desktop-query-tools">
         ${compactButton({kind:'filter',data:'data-people-desktop-filter title="Фильтр" aria-haspopup="dialog" aria-pressed="false"'})}
@@ -656,27 +643,35 @@ export function renderPeople(root, options = {}) {
       <div class="people-desktop-actions people-desktop-actions--right">
         ${button(DATA_EXCHANGE_ICON,{variant:'secondary',className:'people-desktop-icon',data:'data-people-desktop-excel title="Обмен данными" aria-haspopup="dialog"',aria:'Обмен данными'})}
         ${button(VIEW_ICON,{variant:'secondary',className:'people-desktop-icon',data:'data-people-desktop-view title="Вид"',aria:'Вид'})}
-        ${button('<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',{variant:'secondary',className:'people-desktop-icon people-desktop-add',data:'data-people-desktop-add title="Добавить клиента" aria-haspopup="dialog"',aria:'Добавить клиента'})}
+        ${button(ADD_ICON,{variant:'secondary',className:'people-desktop-icon people-desktop-add',data:'data-people-desktop-add title="Добавить клиента" aria-haspopup="dialog"',aria:'Добавить клиента'})}
       </div>
-    </div></section>` : `<div class="people-search ui-search-field">${search}</div>`], {
+    </div></section>` : `<div class="ui-header-action-stack"><div class="people-search ui-search-field">${search}</div><div class="ui-header-actions">
+      ${compactButton({kind:'filter',data:'data-people-desktop-filter title="Фильтр" aria-pressed="false"'})}
+      ${compactButton({kind:'sort',data:'data-people-desktop-sort title="Сортировка" aria-pressed="false"'})}
+      ${button(DATA_EXCHANGE_ICON,{variant:'secondary',data:'data-people-desktop-excel',aria:'Обмен данными'})}
+      ${button(VIEW_ICON,{variant:'secondary',data:'data-people-desktop-view',aria:'Вид'})}
+      ${button(ADD_ICON,{data:'data-people-desktop-add',aria:'Добавить клиента'})}
+    </div></div>`;
+  let [searchRow] = setV2ZHeaderRows(root, [toolsMarkup], {
     desktopTitle: wide ? 'Клиенты' : null,
     desktopAccessory: wide ? '<output data-people-count aria-live="polite">—</output>' : '',
   });
+  if (!searchRow) {root.querySelector('[data-people-list-host]')?.insertAdjacentHTML('beforebegin',toolsMarkup); searchRow=root;}
   root.peopleSearchInput = searchRow?.querySelector('[data-people-search]') || null;
   root.peopleCounter = wide ? root.closest('[data-v2-z]')?.querySelector('[data-people-count]') || null : null;
   root.peopleRefreshPresentation = () => refreshPeopleList(root);
-  searchRow?.querySelector('[data-people-desktop-filter]')?.addEventListener('click', event => openFilterSettings(root, event.currentTarget));
+  searchRow?.querySelector('[data-people-desktop-filter]')?.addEventListener('click', event => openFilterSettings(root, wide?event.currentTarget:null));
   searchRow?.querySelector('[data-people-desktop-excel]')?.addEventListener('click', event => openPeopleExcelMenu(root, {
-    anchor:event.currentTarget,
+    anchor:wide?event.currentTarget:null,
     getRows: () => {
       if (currentPeopleFilters().loyaltyMode && (root.peopleLoyaltyLoading || root.peopleLoyaltyError)) throw new Error('Список ещё загружается. Повторите выгрузку после обновления.');
       return visiblePeople(root);
     },
     onLoaded: () => renderPeople(root, options)
   }));
-  searchRow?.querySelector('[data-people-desktop-sort]')?.addEventListener('click', event => openSortSettings(root,event.currentTarget));
+  searchRow?.querySelector('[data-people-desktop-sort]')?.addEventListener('click', event => openSortSettings(root,wide?event.currentTarget:null));
   searchRow?.querySelector('[data-people-desktop-view]')?.addEventListener('click', () => openPeopleAppearanceQ(root,options));
-  searchRow?.querySelector('[data-people-desktop-add]')?.addEventListener('click', event => openAddMenu(root,options,event.currentTarget));
+  searchRow?.querySelector('[data-people-desktop-add]')?.addEventListener('click', event => openAddMenu(root,options,wide?event.currentTarget:null));
   root.peopleLoyaltyLoading=Boolean(currentPeopleFilters().loyaltyMode);
   root.peopleLoyaltyError='';
   refreshPeopleList(root);
@@ -693,8 +688,6 @@ export function renderPeople(root, options = {}) {
     });
   }
   root.peopleSearchInput?.addEventListener('input', () => refreshPeopleList(root));
-  root.querySelector('[data-people-list-settings]')?.addEventListener('click', () => openListSettings(root, options));
-  root.querySelector('[data-add]')?.addEventListener('click', () => openAddMenu(root, options));
   if (wide) {
     const host = root.querySelector('[data-people-list-host]');
     let disposed = false;
@@ -976,60 +969,6 @@ function openFilterSettings(root, anchor = null) {
     });
   }
   updateAction();
-  return layer;
-}
-
-function openListWorkMenu(root, options = {}) {
-  const layer = mountModal(root, modal(`<div class="modal-actions">
-    ${button('Сортировка', { variant: 'secondary', data: 'data-people-sort' })}
-    ${button('Фильтр', { variant: 'secondary', data: 'data-people-filter' })}
-    ${button('Загрузки', { variant: 'secondary', data: 'data-people-uploads' })}
-  </div>`, { title: 'Работа со списками', variant: 'x', surface: 'app', xRole: 'action' }));
-  if (!layer) return null;
-  layer.querySelector('[data-people-sort]')?.addEventListener('click', () => {
-    layer.v2Close?.();
-    openSortSettings(root);
-  });
-  layer.querySelector('[data-people-filter]')?.addEventListener('click', () => {
-    layer.v2Close?.();
-    openFilterSettings(root);
-  });
-  layer.querySelector('[data-people-uploads]')?.addEventListener('click', () => {
-    layer.v2Close?.();
-    openContactImportBatches(root, {
-      onLoaded: () => renderPeople(root, options),
-    });
-  });
-  return layer;
-}
-
-function openListSettings(root, options = {}) {
-  const layer = mountModal(root, modal(`<div class="modal-actions">
-    ${button('Работа со списками', { variant: 'secondary', data: 'data-people-list-work' })}
-    ${button('Вид', { variant: 'secondary', data: 'data-people-appearance' })}
-    ${button('Excel', { variant: 'secondary', data: 'data-people-excel' })}
-  </div>`, { title: 'Клиенты', variant: 'x', surface: 'app', xRole: 'action' }));
-  if (!layer) return null;
-  layer.querySelector('[data-people-list-work]')?.addEventListener('click', () => {
-    layer.v2Close?.();
-    openListWorkMenu(root, options);
-  });
-  layer.querySelector('[data-people-appearance]')?.addEventListener('click', () => {
-    layer.v2Close?.();
-    openPeopleAppearanceQ(root, options);
-  });
-  layer.querySelector('[data-people-excel]')?.addEventListener('click', () => {
-    layer.v2Close?.();
-    openPeopleExcelMenu(root, {
-      getRows: () => {
-        if (currentPeopleFilters().loyaltyMode && (root.peopleLoyaltyLoading || root.peopleLoyaltyError)) {
-          throw new Error('Список ещё загружается. Повторите выгрузку после обновления.');
-        }
-        return visiblePeople(root);
-      },
-      onLoaded: () => renderPeople(root, options),
-    });
-  });
   return layer;
 }
 

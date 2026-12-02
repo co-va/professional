@@ -23,3 +23,8 @@
 :is([data-v2-z-header-content],[data-v2-q-header-content]) .ui-search-field{padding:0}
 :is([data-v2-z-header-content],[data-v2-q-header-content]) .ui-search-divider{display:none!important}
 :is([data-v2-z-header-content],[data-v2-q-header-content]) .segment-control{margin:0}
+/* One mobile Z/Q action row; no per-section button geometry. */
+.ui-header-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;min-width:0;flex-wrap:wrap}
+.ui-header-actions>.ui-compact-button{border:1px solid var(--border);border-radius:var(--ui-button-radius);background:var(--white)}
+.ui-header-actions>.ui-button--icon{flex-shrink:0}
+.ui-header-action-stack{display:grid;gap:8px;min-width:0}
