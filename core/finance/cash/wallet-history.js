@@ -135,7 +135,7 @@ function filterFields(rows, filters, dds = false) {
     +select({label:'Рабочее пространство',name:'workplace',value:filters.workplace,options:choices(rows,'workplace')})
     +select({label:'Операция',name:'direction',value:filters.direction,options:[{value:'',label:'Без фильтра'},{value:'in',label:'Приход'},{value:'out',label:'Расход'},{value:'transfer',label:'Транзакция'}]})
     +(dds?select({label:'Кошелёк',name:'wallet',value:filters.wallet,options:values('wallets')}):'')
-    +select({label:'Статья',name:'article',value:filters.article,options:values('articles')})
+    +select({label:'Группа',name:'article',value:filters.article,options:values('articles')})
     +(dds?select({label:'Статус',name:'status',value:filters.status,options:choices(rows,'status')}):'')
     +'<div class="form-grid form-grid--two">'
     +datePicker({name:'from',label:'',placeholder:'С даты',value:filters.from,allowClear:true,modalSurface:'app'})
@@ -172,7 +172,7 @@ function openFilters(anchor,rows,state,refresh,dds=false) {
 }
 function openSort(anchor,state,refresh,dds=false) {
   const grouping=dds?sortGroupingSection([
-    {label:'По статьям',checked:state.groupArticles,data:'data-dds-group-articles',aria:'Группировать по статьям'},
+    {label:'По группам',checked:state.groupArticles,data:'data-dds-group-articles',aria:'Группировать по группам'},
     {label:'По значениям',checked:state.groupValues,data:'data-dds-group-values',aria:'Группировать по значениям'}
   ]):'';
   const markup='<div class="people-action-menu">'+grouping+(dds?DDS_SORTS:WALLET_SORTS).map(([value,label])=>
@@ -280,7 +280,7 @@ export function bindWalletHistory(layer,wallet,rows,{open,dds=false,actions=[]})
     host.innerHTML=visible.length?financeHistoryTable(visible,dds?'Все операции':'Операции кошелька',[
       {key:'select',label:'',narrow:true,header:()=>check('data-wallet-select-all','Выбрать все видимые операции',visible.every(row=>state.selected.has(row.id))),render:row=>check('data-wallet-select="'+escapeHtml(row.id)+'"','Выбрать операцию '+row.title,state.selected.has(row.id))},
       {key:'date',label:'Дата',narrow:true},{key:'title',label:'Операция',...(dds?{secondaryKey:'wallet',secondaryLabel:'Источник'}:{})},{key:'code',label:'Код',narrow:true},
-      {key:'person',label:'Клиент / контрагент'},{key:'workplace',label:'Рабочее пространство',...(dds?{secondaryKey:'position',secondaryLabel:'Услуга / товар'}:{})},...(dds?(groupArticles&&groupValues?[]:groupArticles?(canonical?[{key:'article',label:'Значение',render:row=>escapeHtml(row.articleValue||'')}]:[]):groupValues?[{key:'article',label:'Статья'}]:[{key:'article',label:'Статья',articleValue:canonical}]):[{key:'article',label:'Статья',articleValue:canonical}]),{key:'amount',label:'Сумма',narrow:true},...(dds?[{key:'bonus',label:'Бонусы',narrow:true}]:[]),
+      {key:'person',label:'Клиент / контрагент'},{key:'workplace',label:'Рабочее пространство',...(dds?{secondaryKey:'position',secondaryLabel:'Услуга / товар'}:{})},...(dds?(groupArticles&&groupValues?[]:groupArticles?(canonical?[{key:'article',label:'Значение',render:row=>escapeHtml(row.articleValue||'')}]:[]):groupValues?[{key:'article',label:'Группа'}]:[{key:'article',label:'Группа',articleValue:canonical}]):[{key:'article',label:'Группа',articleValue:canonical}]),{key:'amount',label:'Сумма',narrow:true},...(dds?[{key:'bonus',label:'Бонусы',narrow:true}]:[]),
     ]):emptyState(rows.length?'Операции не найдены':'Операций пока нет',rows.length?'Измените условия поиска или фильтрации.':(dds?'Финансовые операции появятся здесь.':'Движения по этой кассе появятся здесь.'));
     if(grouped&&visible.length)applyDDSHierarchy(host,groups,state.collapsed);
     if(dds){const viewport=host.querySelector('.ui-data-table--compact');if(viewport){viewport.scrollLeft=state.scrollLeft||0;viewport.scrollTop=state.scrollTop||0;}}

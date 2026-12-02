@@ -135,7 +135,7 @@ async function saveManual(root, direction, onSaved, operation = null, articles =
   const canonicalArticleId=String(data.get('articleId')||''),articleValueId=String(data.get('articleValueId')||'');
   const articleId=manualRawArticle(articles,canonicalArticleId,articleValueId);
   const article=articles.find(a=>a.value===canonicalArticleId);
-  if(!articleId||!wallet){openNotice({message:'Выберите статью, доступное значение и кошелёк.'});return;}
+  if(!articleId||!wallet){openNotice({message:'Выберите группу, доступное значение и кошелёк.'});return;}
   const payload = {
     direction,
     articleId,
@@ -235,7 +235,7 @@ export function renderIncomeExpenseOperation(root, direction, { onSaved = null, 
   const articles=articleOptions(direction,desktopArticles,String(original.articleId||original.lines?.[0]?.articleId||''));
   const wallets = walletOptions();
   if (!articles.length) {
-    openNotice({ message: 'Нет доступных статей для этого типа операции. Проверьте загрузку справочника статей.' });
+    openNotice({ message: 'Нет доступных групп для этого типа операции. Проверьте загрузку справочника групп.' });
     return false;
   }
   if (!wallets.length) {
@@ -251,10 +251,10 @@ export function renderIncomeExpenseOperation(root, direction, { onSaved = null, 
   const detailed = lines.length > 1 || Boolean(String(lines[0]?.lineName || '').trim());
   const mode = detailed ? 'detail' : 'simple';
   const savedIds=new Set(lines.map(l=>String(l.articleId||existing.articleId||'')).filter(Boolean));
-  if(operation&&savedIds.size>1){openNotice({message:'В исходной операции несколько статей или значений. Корректировка такой операции требует отдельной поддержки Core.'});return false;}
+  if(operation&&savedIds.size>1){openNotice({message:'В исходной операции несколько групп или значений. Корректировка такой операции требует отдельной поддержки Core.'});return false;}
   const rawId=String(lines[0]?.articleId||existing.articleId||'');
   const prior=existing.manualArticleClass?{articleId:existing.manualArticleClass.articleId,valueId:existing.manualArticleClass.valueId||''}:manualArticleSelection(articles,rawId);
-  if(operation&&rawId&&!prior.articleId){openNotice({message:'Исходная статья недоступна для корректировки.'});return false;}
+  if(operation&&rawId&&!prior.articleId){openNotice({message:'Исходная группа недоступна для корректировки.'});return false;}
   const articleId=prior.articleId||'';
   const walletId = String(existing.walletId || '');
   const simpleAmount = Number(group.length?group.reduce((n,o)=>n+Number(o.data.total||0),0):existing.total || lines[0]?.total || lines[0]?.unitPrice || 0) || '';
@@ -266,7 +266,7 @@ export function renderIncomeExpenseOperation(root, direction, { onSaved = null, 
   const title = manualOperationTitle(direction, operation);
   (qBody || root).innerHTML = `${qBody ? '' : workspaceHeaderContext({ title })}
     <form class="compact-form" data-finance-manual-form novalidate>
-      ${select({ label: 'Статья', name: 'articleId', value: articleId, options: articles, placeholder:'Выберите статью' })}
+      ${select({ label: 'Группа', name: 'articleId', value: articleId, options: articles, placeholder:'Выберите группу' })}
       <div data-finance-manual-value${articles.find(a=>a.value===articleId)?.values.length?'':' hidden'}>${valueMarkup(articles,articleId,prior.valueId)}</div>
       ${select({ label: 'Ввод', name: 'entryMode', value: mode, options: [{ value: 'simple', label: 'Сумма' }, { value: 'detail', label: 'Детально' }] })}
       ${datePicker({ label: 'Фактическая дата', name: 'occurredDate', value: financeLocalDateValue(operation?.occurredAt || new Date()), required: true, allowClear: false })}

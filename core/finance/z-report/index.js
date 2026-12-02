@@ -65,7 +65,7 @@ function renderReport(root, from, to) {
   }
   const report = getZReport(range);
   const content = report.entries.length || report.loyalty.count
-    ? `${summaryList(report)}${breakdown('По кошелькам', report.byWallet)}${breakdown('По статьям', report.byArticle)}${breakdown('По экономическому смыслу', report.byEconomicType)}`
+    ? `${summaryList(report)}${breakdown('По кошелькам', report.byWallet)}${breakdown('По группам', report.byArticle)}${breakdown('По экономическому смыслу', report.byEconomicType)}`
     : emptyState('Нет движений', 'За выбранный период в ДДС нет операций.');
 
   const desktop = financeDesktop(root);
