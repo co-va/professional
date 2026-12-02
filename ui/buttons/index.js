@@ -24,6 +24,9 @@ export const FINANCE_OPERATIONS_ICON = '<svg viewBox="0 0 24 24" width="20" heig
 
 // Shared desktop toolbar symbols; retain the existing button geometry.
 export const VIEW_ICON = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>';
+// The same gift-box geometry is used by Loyalty navigation and Person programs.
+export const PROGRAMS_ICON_PATH = '<rect x="3" y="8" width="18" height="4" rx="1"/><path d="M5 12v9h14v-9M12 8v13"/><path d="M12 8H7.5A2.5 2.5 0 1 1 10 5.5L12 8Zm0 0h4.5A2.5 2.5 0 1 0 14 5.5L12 8Z"/>';
+export const PROGRAMS_ICON = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + PROGRAMS_ICON_PATH + '</svg>';
 export const GROUP_ICON = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4h8l10 10-7 7L3 10V4Z"/><circle cx="7.5" cy="8.5" r="1"/></svg>';
 
 // Approved Service Z2 H actions; same outline geometry as the existing toolbar icons.
@@ -60,14 +63,15 @@ export function button(label, { className = '', data = '', type = 'button', aria
 // Kind changes presentation only; data/aria remain owned by the caller.
 const SETTINGS_ICON = '<svg class="mini-card__record-action-icon" viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.5 2.5h3l.6 2.2 2.1.9 2-.9 2.1 2.1-.9 2 .9 2.1 2.2.6v3l-2.2.6-.9 2.1.9 2-2.1 2.1-2-.9-2.1.9-.6 2.2h-3l-.6-2.2-2.1-.9-2 .9-2.1-2.1.9-2-.9-2.1-2.2-.6v-3l2.2-.6.9-2.1-.9-2 2.1-2.1 2 .9 2.1-.9Z"/><circle cx="12" cy="12" r="3"/></svg>';
 export function compactButton({ kind = 'add', symbol = '', className = '', data = '', aria = '', disabled = false } = {}) {
-  const variant = ['add', 'remove', 'info', 'copy', 'settings', 'repeat', 'card', 'previous', 'next', 'document', 'history', 'payment', 'filter', 'sort', 'group', 'storage', 'edit', 'columns', 'bulk', 'hidden', 'profile'].includes(kind) ? kind : 'info';
-  const labels = { add: 'Добавить', remove: 'Удалить', info: 'Информация', copy: 'Скопировать', settings: 'Настроить', repeat: 'Повторить', card: 'Действие карты', previous: 'Предыдущая дата', next: 'Следующая дата', document: 'Документы', history: 'История', payment: 'Платёж / Возврат', filter: 'Фильтр', sort: 'Сортировка', group: 'Группы', storage: 'Склад', edit: 'Редактировать', columns: 'Столбцы таблицы', bulk: 'Операции с выбранными позициями', hidden: 'Скрытые позиции', profile: 'Профиль' };
+  const variant = ['add', 'remove', 'info', 'copy', 'settings', 'repeat', 'card', 'previous', 'next', 'document', 'history', 'payment', 'filter', 'sort', 'group', 'storage', 'edit', 'columns', 'bulk', 'hidden', 'profile', 'programs'].includes(kind) ? kind : 'info';
+  const labels = { add: 'Добавить', remove: 'Удалить', info: 'Информация', copy: 'Скопировать', settings: 'Настроить', repeat: 'Повторить', card: 'Действие карты', previous: 'Предыдущая дата', next: 'Следующая дата', document: 'Документы', history: 'История', payment: 'Платёж / Возврат', filter: 'Фильтр', sort: 'Сортировка', group: 'Группы', storage: 'Склад', edit: 'Редактировать', columns: 'Столбцы таблицы', bulk: 'Операции с выбранными позициями', hidden: 'Скрытые позиции', profile: 'Профиль', programs: 'Программы' };
   const copyIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="11" height="11" rx="2"></rect><path d="M16 8V7a2 2 0 0 0-2-2H7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h1"></path></svg><span class="small-action-button__done" aria-hidden="true">✓</span>';
   const glyph = variant === 'add' ? '+' : variant === 'remove' ? '×'
     : variant === 'info' ? '<span class="small-action-button__info" aria-hidden="true">i</span>'
     : variant === 'copy' ? copyIcon
     : variant === 'filter' ? '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4h18l-7 8v6l-4 2v-8z"/></svg>'
     : variant === 'sort' ? '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4v16m-3-3 3 3 3-3M10 5h11M10 10h8M10 15h5"/></svg>'
+    : variant === 'programs' ? PROGRAMS_ICON
     : variant === 'group' ? GROUP_ICON
     : variant === 'columns' ? '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="1"/><path d="M9 4v16M15 4v16M3 9h18"/></svg>'
     : variant === 'bulk' ? '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 6 2 2 4-4M3 13l2 2 4-4M3 20l2 2 4-4M12 6h9M12 13h9M12 20h9"/></svg>'

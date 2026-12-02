@@ -183,7 +183,7 @@ function personHistoryMarkup(items = [], query = '') {
   })));
 }
 
-function personQContext(person, { settings = false, title = name(person) } = {}) {
+function personQContext(person, { title = name(person) } = {}) {
   return workspaceHeaderContext({
     title,
     a: {
@@ -191,7 +191,6 @@ function personQContext(person, { settings = false, title = name(person) } = {})
       image: person.photo || '',
       initials: initials(person),
     },
-    v: settings ? { data: 'data-person-settings', aria: `Настройки ${name(person)}` } : null,
     d: {
       kind: 'chat',
       data: 'data-person-direct-chat',
@@ -315,43 +314,6 @@ export async function openPersonHistoryQ(root, person, options = {}) {
       }
     }
   }
-  return layer;
-}
-
-function openPersonSettings(root, person, options = {}) {
-  const layer = mountModal(root, modal(`<div class="modal-actions">
-    ${button('Документы', { variant: 'secondary', data: 'data-person-settings-documents' })}
-    ${button('История', { variant: 'secondary', data: 'data-person-settings-history' })}
-    ${button('Программы', { variant: 'secondary', data: 'data-person-settings-programs' })}
-    ${button('Записать', { data: 'data-person-settings-record' })}
-    ${button('Удалить', { variant: 'critical', data: 'data-person-settings-delete' })}
-  </div>`, {
-    title: 'Настройки',
-    variant: 'x',
-    surface: 'app',
-    xRole: 'action',
-  }));
-  if (!layer) return null;
-  layer.querySelector('[data-person-settings-documents]')?.addEventListener('click', () => {
-    layer.v2Close?.();
-    openPersonDocuments(root, person);
-  });
-  layer.querySelector('[data-person-settings-history]')?.addEventListener('click', () => {
-    layer.v2Close?.();
-    void openPersonHistoryQ(root, person, options);
-  });
-  layer.querySelector('[data-person-settings-programs]')?.addEventListener('click', () => {
-    layer.v2Close?.();
-    openPersonProgramActions(root, person, { onChanged: options.onProgramChanged });
-  });
-  layer.querySelector('[data-person-settings-record]')?.addEventListener('click', () => {
-    layer.v2Close?.();
-    openPersonRecordCreation({ person });
-  });
-  layer.querySelector('[data-person-settings-delete]')?.addEventListener('click', () => {
-    layer.v2Close?.();
-    confirmDelete(root, person, () => options.onDeleted?.());
-  });
   return layer;
 }
 
@@ -1062,14 +1024,7 @@ function openCreateX(root, options = {}, preset = {}) {
   return layer;
 }
 
-function personContext(person) {
-  return personQContext(person, { settings: true });
-}
-
 function bindPersonContext(root, person, options = {}) {
-  root.querySelector('[data-person-settings]')?.addEventListener('click', () => {
-    openPersonSettings(root, person, options);
-  });
   root.querySelector('[data-person-direct-chat]')?.addEventListener('click', () => {
     options.onDirectChat?.(person.key);
   });
@@ -1088,21 +1043,18 @@ function overviewCard(person) {
   });
 }
 
-function desktopPersonOverviewTools(layer, person, options = {}) {
-  const fullPage = layer.classList.contains('people-desktop-overview-z');
+function personOverviewTools(layer, person, options = {}) {
+  const fullPage = layer.matches('[data-v2-z-layer]');
   const header = fullPage
     ? layer.querySelector(':scope > [data-v2-z-header] > [data-v2-z-header-content]')
     : layer.closest('[data-v2-q="true"]')?.querySelector('[data-v2-q-header-content]');
   if (!header) return;
   const markup = `${fullPage ? '' : '<div class="people-overview-heading"><h2 class="v2-q-title">Клиент</h2></div>'}
-  <div class="people-overview-toolbar" data-v2-layer-gesture-ignore>
-    ${select({ name: 'personOverviewProgram', aria: 'Программы', value: '', options: [
-      { value: '', label: 'Программы' },
-      ...personProgramActionTypes().map(item => ({ value: item.id, label: item.label })),
-    ] })}
-    <div class="people-overview-tools">
+  <div class="people-overview-toolbar ui-header-actions" data-v2-layer-gesture-ignore>
+    <div class="people-overview-tools ui-header-actions">
       ${compactButton({ kind: 'document', data: 'data-person-overview-documents data-v2-anchor-width="520" title="Документы"', aria: 'Документы' })}
       ${compactButton({ kind: 'history', data: 'data-person-overview-history title="История"', aria: 'История' })}
+      ${compactButton({ kind: 'programs', data: 'data-person-overview-programs title="Программы" aria-haspopup="dialog"', aria: 'Программы' })}
       ${button('Записать', { className: 'people-overview-record', data: 'data-person-overview-record' })}
     </div>
   </div>`;
@@ -1110,14 +1062,18 @@ function desktopPersonOverviewTools(layer, person, options = {}) {
   else header.innerHTML = markup;
   header.querySelector('[data-person-overview-documents]')?.addEventListener('click', (event) => openPersonDocuments(layer, person, event.currentTarget));
   header.querySelector('[data-person-overview-history]')?.addEventListener('click', () => void openPersonHistoryQ(layer, person, options));
-  const programInput = header.querySelector('[name="personOverviewProgram"]');
-  programInput?.addEventListener('change', () => {
-    const kind = programInput.value;
-    if (!kind) return;
-    programInput.value = '';
-    const value = header.querySelector('.ui-select__value');
-    if (value) value.textContent = 'Программы';
-    openPersonProgramActions(layer, person, { onChanged: options.onProgramChanged, initialKind: kind });
+  header.querySelector('[data-person-overview-programs]')?.addEventListener('click', (event) => {
+    const kinds = personProgramActionTypes();
+    const menu = mountModal(event.currentTarget, modal(kinds.length
+      ? '<div class="people-action-menu">' + kinds.map(item => button(escapeHtml(item.label), { variant: 'secondary', data: 'data-person-overview-program-kind="'+escapeHtml(item.id)+'"' })).join('') + '</div>'
+      : emptyState('Нет доступных программ', 'Доступные программы появятся здесь.'), {
+      title: 'Программы', variant: 'x', surface: 'app', xRole: 'action', className: 'people-action-popup',
+    }));
+    menu?.querySelectorAll('[data-person-overview-program-kind]').forEach(control => control.addEventListener('click', () => {
+      const kind = control.dataset.personOverviewProgramKind;
+      menu.v2Close?.();
+      openPersonProgramActions(layer, person, { onChanged: options.onProgramChanged, initialKind: kind });
+    }));
   });
   header.querySelector('[data-person-overview-record]')?.addEventListener('click', async (event) => {
     const control = event.currentTarget;
@@ -1137,7 +1093,7 @@ async function renderPersonOverview(layer, baseRoot, key, options = {}) {
   }
   const relationships = await buildPersonRelationshipSections(person);
   if (!layer.isConnected) return;
-  // Mobile retains its existing Z2 and V. The desktop Client list opens Z2 on H.
+  // Both device layouts share the same overview actions; only their surface differs.
   const fullPage = layer.classList.contains('people-desktop-overview-z');
   const desktop = layer.hasAttribute('data-desktop-person-overview');
   const contextOptions = {
@@ -1149,17 +1105,17 @@ async function renderPersonOverview(layer, baseRoot, key, options = {}) {
     },
   };
   layer.innerHTML = page([
-    desktop ? personQContext(person, fullPage ? { title: 'Клиент' } : {}) : personContext(person),
+    personQContext(person, desktop && fullPage ? { title: 'Клиент' } : {}),
     overviewCard(person),
     relationships.markup,
-    desktop ? actionBlock(
+    actionBlock(
       button('Удалить', { variant: 'danger', data: 'data-person-overview-delete data-ui-keyboard-action="auxiliary"' }),
-      { className: fullPage ? 'v2-desktop-danger-footer' : 'people-overview-footer' },
-    ) : '',
+      { className: desktop && fullPage ? 'v2-desktop-danger-footer' : 'people-overview-footer' },
+    ),
   ]);
   setV2ZHeaderRows(layer, []);
   bindPersonContext(layer, person, contextOptions);
-  if (desktop) desktopPersonOverviewTools(layer, person, contextOptions);
+  personOverviewTools(layer, person, contextOptions);
   relationships.bind(layer, (detail) => openPersonRelationshipQ(fullPage ? layer : baseRoot, person, detail, {
     ...options,
     onNativeChanged: () => renderPersonOverview(layer, baseRoot, person.key, options),

@@ -359,6 +359,7 @@ export function mountV2Layer(html, { root = null } = {}) {
   };
   const dismissThroughVeil = () => {
     if (closed) return;
+    const sheet = node.querySelector(':scope > .v2-layer');
     if (isAnchoredPopup()) {
       if (!veilDismissing) {
         veilDismissing = true;
@@ -369,7 +370,6 @@ export function mountV2Layer(html, { root = null } = {}) {
       return;
     }
     if (veilDismissing) return;
-    const sheet = node.querySelector(':scope > .v2-layer');
     if (!sheet) {
       close();
       return;

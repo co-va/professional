@@ -1,4 +1,5 @@
 import { text } from './html.js';
+import { PROGRAMS_ICON_PATH } from '../buttons/index.js';
 
 function v2NavigationIcon(id = '') {
   const key = String(id || '').toLowerCase();
@@ -28,7 +29,7 @@ function v2NavigationIcon(id = '') {
     day: '<rect x="3" y="5" width="18" height="16" rx="2"></rect><path d="M7 3v4M17 3v4M3 10h18"></path>',
     month: '<path d="M5 20V11M10 20V6M15 20V9M20 20V3"></path>',
     list: '<path d="M8 6h13M8 12h13M8 18h13"></path><circle cx="3.5" cy="6" r="1"></circle><circle cx="3.5" cy="12" r="1"></circle><circle cx="3.5" cy="18" r="1"></circle>',
-    loyalty: '<rect x="3" y="8" width="18" height="4" rx="1"/><path d="M5 12v9h14v-9M12 8v13"/><path d="M12 8H7.5A2.5 2.5 0 1 1 10 5.5L12 8Zm0 0h4.5A2.5 2.5 0 1 0 14 5.5L12 8Z"/>',
+    loyalty: PROGRAMS_ICON_PATH,
     inventory: '<path d="M3 7 12 3l9 4v10l-9 4-9-4V7Zm0 0 9 4 9-4M12 11v10M7.5 5l9 4"/>',
     deposit: '<path d="M4 11c0-4 4-6 8-6 3 0 5 1 6 3l3-1v6h-2l-2 3v4h-3v-3H9v3H6v-4c-2-1-3-3-3-5H1M12 8h3"/><circle cx="16" cy="10" r=".5"/>',
     'personal-account': '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M6 16c0-2 1-3 3-3s3 1 3 3M15 10h3M15 14h3"/>',

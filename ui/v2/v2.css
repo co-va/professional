@@ -746,17 +746,18 @@
  .people-card-field-selector .ui-selector__option-main small{flex:0 0 auto;font-size:14px;white-space:nowrap}
 }
 
+/* Person overview shares its right-aligned tools on Mobile and Desktop. */
+.people-overview-toolbar.ui-header-actions{justify-content:flex-end}
+.people-overview-record{width:auto;padding:0 12px;white-space:nowrap;touch-action:manipulation}
+.people-overview-footer>.ui-button{width:min(160px,100%);justify-self:end}
 /* Desktop Person overview: two header rows, shared Q and standard full footer. */
 @media (min-width:768px) and (min-height:600px){
  .v2-app--workspace :is(.people-overview-heading,.desktop-q-heading){height:var(--v2-desktop-q-title-height,68px);display:flex;align-items:center;padding-right:28px}
  .v2-app--workspace :is(.people-overview-toolbar,.desktop-q-toolbar){display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0}
- .v2-app--workspace .people-overview-toolbar>.ui-select{flex:0 1 128px;min-width:94px}
- .v2-app--workspace .people-overview-toolbar .ui-select__control{font-size:13px;padding:0 18px 0 6px;touch-action:manipulation}
- .v2-app--workspace .people-overview-toolbar .ui-select__value{font-size:13px;white-space:nowrap}
- .v2-app--workspace :is(.people-overview-tools,.desktop-q-tools){display:flex;align-items:center;justify-content:flex-end;gap:16px;flex:0 0 auto}
+  .v2-app--workspace :is(.people-overview-tools,.desktop-q-tools){display:flex;align-items:center;justify-content:flex-end;gap:16px;flex:0 0 auto}
  .v2-app--workspace :is(.people-overview-tools,.desktop-q-tools) .ui-compact-button{color:var(--text);border-radius:8px;touch-action:manipulation}
  .v2-app--workspace :is(.people-overview-tools,.desktop-q-tools) .ui-compact-button:hover{background:var(--surface-soft)}
- .v2-app--workspace .people-overview-record{width:auto;height:36px;min-height:36px;max-height:36px;padding:0 12px;border-radius:8px;font-size:13px;white-space:nowrap;touch-action:manipulation}
+ 
 }
 
 /* Shared desktop H grid: the title starts at the left work-area inset,
@@ -780,7 +781,7 @@
 .v2-app--workspace[data-v2-desktop-surface] .v2-front>.v2-z>[data-v2-z-header]>[data-v2-z-header-content]{grid-column:1!important;grid-row:2;min-height:var(--h-tools);justify-content:center;align-self:stretch;margin:0!important;padding:0!important}
 .v2-app--workspace[data-v2-desktop-surface="list"] .v2-front>.v2-z>[data-v2-z-body]{max-width:none;width:100%;align-self:stretch;scrollbar-gutter:auto}
 .v2-app--workspace[data-v2-desktop-surface="journal"] .v2-front>.v2-z:not(.v2-z--layer)>[data-v2-z-header]{width:calc(100% - 2 * var(--h-inset));margin-inline:var(--h-inset)!important;padding:var(--h-top) 0 var(--h-content-gap)!important}
-.v2-app--workspace .people-desktop-overview-z .people-overview-toolbar{justify-content:space-between;flex-wrap:wrap;gap:12px;min-height:var(--h-tools)}
+.v2-app--workspace .people-desktop-overview-z .people-overview-toolbar{justify-content:flex-end;flex-wrap:wrap;gap:12px;min-height:var(--h-tools)}
 .v2-app--workspace .people-desktop-overview-z .people-overview-tools{margin-left:auto;flex-wrap:wrap}
 .v2-app--workspace .people-desktop-overview-z .people-overview-tools .ui-compact-button{color:var(--white)}
 .v2-app--workspace .people-desktop-overview-z .people-overview-record{background:#E0D6D6;color:#41484F;border-color:#E0D6D6;height:36px;min-height:36px}
