@@ -1,5 +1,5 @@
 import {inventoryDesktop,inventoryDesktopHeader,inventoryDesktopFilter,inventoryDesktopSort,inventoryTable,inventoryRowButton,bindInventoryTableRows,applyInventoryTableHierarchy} from './desktop.js';
-import {DATA_EXCHANGE_ICON,GROUP_ICON,VIEW_ICON,STORAGE_ICON} from '../../ui/buttons/index.js';
+import {DATA_EXCHANGE_ICON,GROUP_ICON,VIEW_ICON,STORAGE_ICON,BULK_ICON} from '../../ui/buttons/index.js';
 import {
   actionBlock,
   button,
@@ -30,7 +30,7 @@ import { escapeHtml } from '../../ui/utils/escape-html.js';
 import { compactCheck } from '../../ui/selection/check-list.js';
 import { moveDesktopQTool } from '../../ui/v2/z-layout.js';
 import { canUseCapability } from '../access.js';
-import '../../ui/page/page.js';
+import { setSharedActionVisible } from '../../ui/page/page.js';
 import {
   inventoryItemCompletion, isWeighedInventoryItem, netStocktakeGrams,
   inventoryStockThresholdInput, inventoryStockThresholdStored,
@@ -2037,16 +2037,10 @@ function openManufacturerStock(root, manufacturer, groupContext = null) {
   const desktop=inventoryDesktop(root);
   const markup = `
     ${context(manufacturer)}
-    ${desktop?'':`<div data-stock-selected-actions hidden>
-      <p class="ui-list__secondary">Выбрано: <strong data-stock-selected-count>0</strong></p>
-      ${actionBlock(
-        button('Действия', { data: 'data-stock-selected-action' }) +
-        button('Удалить', { variant: 'delete-outline', data: 'data-stock-selected-delete' })
-      )}
-    </div>`}
+    ${desktop?'':'<output hidden data-workspace-c-counter data-stock-selected-count>0</output>'}
     ${desktop?'<output class="stock-table-selection-count" data-stock-selected-count aria-label="Всего позиций: 0; выбрано: 0" aria-live="polite">0 / 0</output>':''}
     <div data-inventory-company-list${desktop?' data-inventory-desktop-table':''}>${stockListMarkup(manufacturer, '', rowsProvider, expandedStockGroups, selectedStockItems, false, desktop, desktopColumns)}</div>
-    ${desktop?actionBlock(button('Удалить',{variant:'danger',disabled:true,data:'data-stock-selected-delete data-ui-keyboard-action="auxiliary" hidden'}),{className:'v2-desktop-danger-footer stock-selection-danger-footer'}):''}`;
+    ${actionBlock(button('Удалить',{variant:'danger',disabled:true,data:'data-stock-selected-delete data-ui-keyboard-action="auxiliary" hidden'}),{className:desktop?'v2-desktop-danger-footer stock-selection-danger-footer':'people-overview-footer'})}`;
   const layer = mountV2ZLayer(root, v2ZLayer(markup, { className: 'inventory-manufacturer-z' }), { stack: true });
   if (!layer) return;
   const searchRow = desktop?inventoryDesktopHeader(layer,manufacturer,stockSearchField('', 'data-inventory-company-search'),[
@@ -2055,6 +2049,7 @@ function openManufacturerStock(root, manufacturer, groupContext = null) {
     {kind:'bulk',data:'data-stock-selected-action',aria:'Редактор'},
     {label:'+',className:'v2-desktop-tool-primary',data:'data-inventory-add-item',aria:'Добавить позицию'},
   ],{leading:compactButton({kind:'columns',data:'data-inventory-company-columns title="Столбцы таблицы" aria-haspopup="dialog"',aria:'Столбцы таблицы'})}):setV2ZHeaderRows(layer, ['<div class="ui-header-action-stack"><div class="ui-header-actions">'+
+      button(BULK_ICON,{variant:'secondary',data:'data-stock-selected-action disabled',aria:'Редактор'})+
       button('+',{data:'data-inventory-add-item',aria:'Добавить позицию'})+'</div><div class="ui-header-query">'+
       stockSearchField('', 'data-inventory-company-search')+
       compactButton({kind:'filter',data:'data-inventory-company-filter',aria:'Фильтр'})+
@@ -2062,9 +2057,8 @@ function openManufacturerStock(root, manufacturer, groupContext = null) {
   const searchInput = searchRow?.querySelector('[data-inventory-company-search]') || null;
 
   const listHost = layer.querySelector('[data-inventory-company-list]');
-  const selectionActions = layer.querySelector('[data-stock-selected-actions]');
   const selectedCount = ()=>layer.querySelector('[data-stock-selected-count]');
-  const bulkButton=(desktop?searchRow:layer)?.querySelector('[data-stock-selected-action]');
+  const bulkButton=searchRow?.querySelector('[data-stock-selected-action]');
   const editButton=desktop?bulkButton:null;
   let saveButton=null;
   if(editButton){
@@ -2076,10 +2070,11 @@ function openManufacturerStock(root, manufacturer, groupContext = null) {
   const addButton=searchRow?.querySelector('[data-inventory-add-item]');
   const deleteButton=layer.querySelector('[data-stock-selected-delete]');
   const syncDelete=()=>{
-    if(desktop&&deleteButton){
+    if(deleteButton){
       const available=!tableEdit.active&&!stockTableAuditDirty(tableEdit)&&selectedStockItems.size>0;
       deleteButton.hidden=!available;
       deleteButton.disabled=!available||tableEdit.busy;
+      if(!desktop)setSharedActionVisible(deleteButton.closest('.modal-actions'),available);
     }
   };
   const syncTableEdit=()=>{
@@ -2118,15 +2113,13 @@ function openManufacturerStock(root, manufacturer, groupContext = null) {
   };
   const syncSelected = () => {
     for (const id of selectedStockItems) if (!getInventoryItem(id)) selectedStockItems.delete(id);
-    if (selectionActions) selectionActions.hidden = tableEdit.active||!selectedStockItems.size;
+    if(!desktop&&bulkButton)bulkButton.disabled=tableEdit.busy||!selectedStockItems.size;
     const counter=selectedCount();
     if(counter){
-      if(desktop){
-        const all=rowsProvider?.()||getInventoryItems().filter(item=>manufacturerName(item)===manufacturer);
-        const total=new Set(all.map(item=>String(item.itemId))).size;
-        counter.textContent=total+' / '+selectedStockItems.size;
-        counter.setAttribute('aria-label','Всего позиций: '+total+'; выбрано: '+selectedStockItems.size);
-      }else counter.textContent=String(selectedStockItems.size);
+      const all=rowsProvider?.()||getInventoryItems().filter(item=>manufacturerName(item)===manufacturer);
+      const total=new Set(all.map(item=>String(item.itemId))).size;
+      counter.textContent=desktop||selectedStockItems.size?total+' / '+selectedStockItems.size:String(total);
+      counter.setAttribute('aria-label','Всего позиций: '+total+'; выбрано: '+selectedStockItems.size);
     }
     if(desktop&&editButton)editButton.hidden=stockTableDirty(tableEdit)&&!selectedStockItems.size;
     syncDelete();
@@ -2191,12 +2184,9 @@ function openManufacturerStock(root, manufacturer, groupContext = null) {
       { value: 'order', label: 'Создать заказ' },
     ];
     // One short X choice, then a persistent Q for exactly these item IDs.
-    const chooser = mountModal(desktop?event.currentTarget:document.body, modal(
-      desktop?'<div class="people-action-menu">'+options.filter(option=>option.value).map(option=>button(escapeHtml(option.label),{variant:'secondary',data:'data-stock-bulk-choice="'+escapeHtml(option.value)+'"'})).join('')+'</div>':
-        '<div class="modal-title"><h2>Действия</h2></div>' +
-        select({ label: '', name: 'stockSelectedActionPicker', value: '', options }) +
-        '<p class="ui-list__secondary">Выбрано позиций: ' + ids.length + '</p>',
-      { title: desktop?'Редактор':'Действия', variant: 'x', xRole: desktop?'action':'picker', surface: 'app', ...(desktop?{className:'people-action-popup people-sort-popup'}:{}) },
+    const chooser = mountModal(event.currentTarget, modal(
+      '<div class="people-action-menu">'+options.filter(option=>option.value).map(option=>button(escapeHtml(option.label),{variant:'secondary',data:'data-stock-bulk-choice="'+escapeHtml(option.value)+'"'})).join('')+'</div>',
+      { title: 'Редактор', variant: 'x', xRole: 'action', surface: 'app', className:'people-action-popup people-sort-popup' },
     ));
     if (!chooser) return;
     const openWorkspace = initialAction => {
@@ -2253,15 +2243,10 @@ function openManufacturerStock(root, manufacturer, groupContext = null) {
     };
     chooser.querySelectorAll('[data-stock-bulk-choice]').forEach(control=>control.addEventListener('click',()=>{
       const action=control.dataset.stockBulkChoice;chooser.v2Close?.();
+      if(!desktop){openWorkspace(action);return;}
       if(action==='transfer')openInventoryTransfer(renderList,{selectedItemIds:ids,fromLocationId:STOCK_VIEW.storageScope===INVENTORY_TOTAL_SCOPE?'':STOCK_VIEW.storageScope});
       else if(action==='order')openInventoryOrderFromSelection(layer,ids,renderList);
     }));
-    chooser.querySelector('[name="stockSelectedActionPicker"]')?.addEventListener('change', event => {
-      const action = String(event.target.value || '');
-      if (!action) return;
-      chooser.v2Close?.();
-      openWorkspace(action);
-    });
   });
   deleteButton?.addEventListener('click', deleteSelected);
   let disposeCategoryReorder = () => {};
