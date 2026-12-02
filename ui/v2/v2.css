@@ -1857,7 +1857,6 @@
 @media (max-width:767px), (max-height:599px){
  .v2-app--workspace .service-consumables-q .ui-data-table--compact thead{display:none}
  .v2-app--workspace .service-consumables-q .ui-data-table--compact col[data-table-column="drag"]{width:28px}
- .v2-app--workspace .service-consumable-picker--flat .ui-list__item.desktop-table-picker-check{position:relative;cursor:pointer;min-height:var(--h-list-row,44px);justify-items:start;text-align:left}
  .v2-app--workspace .service-consumables-q .ui-data-table--compact :is(th,td,col)[data-table-column="quantity"]{width:64px}
  .v2-app--workspace .service-consumables-q .ui-data-table--compact :is(th,td,col)[data-table-column="unit"]{width:54px}
  .v2-app--workspace .service-consumables-q .ui-data-table--compact :is(th,td,col)[data-table-column="remove"]{width:32px;padding-inline:2px}

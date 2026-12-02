@@ -13,7 +13,7 @@ import { stockGroupValue } from '../../inventory/grouping.js';
 import { catalogDisclosure } from '../../inventory/catalog-ui.js';
 import { stockFilterOptions } from '../../inventory/stock-filters.js';
 import { loadConsumptionGroups } from '../../inventory/consumption-groups.js';
-import { checkControl, compactCheck } from '../../../ui/selection/check-list.js';
+import { checkControl, compactCheck, checkList, initCheckList } from '../../../ui/selection/check-list.js';
 import { loadInventory, loadInventoryCriteria } from '../../inventory/service.js';
 import { commitProcedureConsumables, getProcedures } from './data.js';
 
@@ -237,7 +237,13 @@ export function openConsumablePicker(selected, onPick, { anchor = null, multiple
         escapeHtml(row.id) + '" aria-label="Добавить ' + escapeHtml(row.title) + '">' + text + '</button>';
     };
     membership = new Map();
-    if (stockSelection && !flatMobile) {
+    if (flatMobile && multiple) {
+      host.innerHTML = visible.length ? checkList(visible.map(row => ({
+        value: row.id, label: row.title, secondary: row.secondary, checked: chosen.has(row.id),
+        data: 'data-consumable-check="' + escapeHtml(row.id) + '"',
+      })), { className: 'ui-check-list--dense' }) : emptyState(groupMode ? 'Группы не найдены' : 'Позиции не найдены');
+      initCheckList(host);
+    } else if (stockSelection) {
       host.innerHTML = dataTable({
         compact: true, caption: title,
         columns: [
