@@ -25,7 +25,7 @@ export function serviceTableColumns(kind){
   ['name','Наименование'],['price','Цена'],
   ...(service?[['duration','Время работы']]:[]),
   ['usage','Пространства / Количество'],
-  ...(service?[['minutes','Затрачено времени']]:[]),
+  ...(service?[['minutes','Итог времени']]:[]),
   ['revenue','Доход']
  ];
 }

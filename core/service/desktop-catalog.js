@@ -30,7 +30,7 @@ const priceNumber=item=>{
   if(cost.free)return 0;
   return numberOrMissing(cost.mode==='from'||cost.mode==='from-to'?(cost.from!==''&&cost.from!=null?cost.from:cost.amount):(cost.amount!==''&&cost.amount!=null?cost.amount:cost.from));
 };
-const labels={name:'Наименование',price:'Цена',duration:'Время работы',workplaces:'Число рабочих пространств',count:'Количество выполненных услуг',minutes:'Затрачено времени',revenue:'Доход'};
+const labels={name:'Наименование',price:'Цена',duration:'Время работы',workplaces:'Число рабочих пространств',count:'Количество выполненных услуг',minutes:'Итог времени',revenue:'Доход'};
 const rangeKeys=['price','duration','count','minutes','revenue'];
 const hasRange=range=>Boolean(range&&(key(range.min)!==''||key(range.max)!==''));
 const filtersActive=state=>Boolean(state.group||state.value||state.workplace||rangeKeys.some(k=>hasRange(state.ranges?.[k])));
@@ -86,7 +86,7 @@ export function renderDesktopServiceCatalog(host,{root,toolbar,onChanged,state,k
   const trackWidths={name:['minmax(155px,1fr)',155],price:['minmax(85px,.65fr)',85],duration:['minmax(80px,.45fr)',80],usage:['minmax(130px,.85fr)',130],minutes:['minmax(100px,.65fr)',100],revenue:['minmax(105px,.75fr)',105]};
   const activeRangeKeys=rangeKeys.filter(id=>sortColumns.some(([column])=>column===id));
   const header=columns.map(([id,label])=>{
-    const lines=id==='usage'?['Пространства','/ Количество']:id==='duration'?['Время','работы']:id==='minutes'?['Затрачено','времени']:[label];
+    const lines=id==='usage'?['Пространства','/ Количество']:id==='duration'?['Время','работы']:id==='minutes'?['Итог','времени']:[label];
     const title=id==='usage'?(isServiceKind?'Рабочие пространства / количество выполненных услуг':'Рабочие пространства / количество визитов с товаром'):label;
     return '<span data-service-column="'+id+'" title="'+escapeHtml(title)+'">'+lines.map(line=>'<span>'+escapeHtml(line)+'</span>').join('')+'</span>';
   });
@@ -293,8 +293,8 @@ export function renderDesktopServiceCatalog(host,{root,toolbar,onChanged,state,k
           const subtitleMarkup='<small class="service-mobile-meta">'+escapeHtml(duration)+(duration&&showUsage?' — ':'')+usageMarkup+'</small>';
           const right=mobileEdit?(inlineCell(item,st.editField)||'<span class="service-mobile-readonly">Недоступно</span>'):'<span class="list-entry__right">'+
             (visible('price')?[price.rightTop,price.rightBottom].filter(Boolean).map((v,i)=>'<'+(i?'small':'strong')+'>'+escapeHtml(v)+'</'+(i?'small':'strong')+'>').join(''):'')+
-            (isService&&visible('minutes')?'<small>'+escapeHtml('Затрачено: '+cells.minutes)+'</small>':'')+
-            (visible('revenue')?'<small>'+escapeHtml('Доход: '+cells.revenue)+'</small>':'')+'</span>';
+            (isService&&visible('minutes')?'<small>'+escapeHtml(cells.minutes)+'</small>':'')+
+            (visible('revenue')?'<small>'+escapeHtml(cells.revenue)+'</small>':'')+'</span>';
           let html=v2ListEntry({title,subtitle,omitEmptySubtitle:true,image:isService?procedureCardPhoto(item):productCardPhoto(item),initial:(title||'?').slice(0,1).toUpperCase(),interactive:true,reorderHandle:manual,reorderAria:'Изменить порядок',className:'service-mobile-entry'+(mobileEdit?' service-mobile-entry--editing':''),data:'data-service-position="'+escapeHtml(item.id)+'" data-reorder-id="'+escapeHtml(item.id)+'" data-service-reorder-scope="'+scope+'"',aria:'Открыть '+title});
           if(subtitle)html=html.replace('<small>'+escapeHtml(subtitle)+'</small>',()=>subtitleMarkup);
           html=html.replace(/^<button\b/,'<div role="group"').replace(/ type="button"/,'').replace(/ aria-pressed="[^"]*"/,'').replace(/ aria-label="[^"]*"/,'').replace(/<\/button>\s*$/,'</div>');
@@ -392,7 +392,7 @@ export function renderDesktopServiceCatalog(host,{root,toolbar,onChanged,state,k
   toolbar.querySelector('[data-service-filter]')?.addEventListener('click',e=>{
     const anchor=e.currentTarget;anchor.dataset.v2AnchorWidth='360';
     const none={value:'',label:'Без фильтра'};
-    const rangeLabels={price:'Цена, ₽',duration:'Время работы, мин',count:isServiceKind?'Количество выполненных услуг':'Количество визитов с товаром',minutes:'Затраченное время, мин',revenue:'Доход, ₽'};
+    const rangeLabels={price:'Цена, ₽',duration:'Время работы, мин',count:isServiceKind?'Количество выполненных услуг':'Количество визитов с товаром',minutes:'Итог времени, мин',revenue:'Доход, ₽'};
     const rangeFields=()=>{
       const k=st.rangeMetric||'';
       const range=st.ranges[k]||{};
