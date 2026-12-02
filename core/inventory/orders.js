@@ -1718,42 +1718,10 @@ export async function renderInventoryOrders(root) {
         root.dataset.inventoryOrdersStatus=state.ordersZ1Status;root.dataset.inventoryOrdersSupplier=state.ordersZ1Supplier;refreshOrderList(root);
       });return;
     }
-    const html = `<div class="form-grid">${kind === 'sort'
-      ? select({ label: 'Сортировка', name: 'ordersZ1Sort',
-        value: root.dataset.inventoryOrdersSort || 'recent',
-        options: [{ value: 'recent', label: 'Сначала новые' },
-          { value: 'oldest', label: 'Сначала старые' },
-          { value: 'price', label: 'По сумме' }] })
-      : [
-        select({ label: 'Статус', name: 'ordersZ1Status',
-          value: root.dataset.inventoryOrdersStatus || '',
-          options: [{ value: '', label: 'Все' },
-            { value: 'formed', label: 'Сформирован' },
-            { value: 'paid', label: 'Оплачен' },
-            { value: 'received', label: 'Получен' }] }),
-        select({ label: 'Поставщик', name: 'ordersZ1Supplier',
-          value: root.dataset.inventoryOrdersSupplier || '',
-          options: [{ value: '', label: 'Все' },
-            ...suppliers.map(value => ({ value, label: value }))] }),
-      ].join('')}
-      ${actionBlock(button('Применить', { data: 'data-inventory-orders-apply' }))}</div>`;
     if(kind==='sort'){
       inventoryDesktopSort(anchor,[{value:'recent',label:'Сначала новые'},{value:'oldest',label:'Сначала старые'},{value:'price',label:'По сумме'}],root.dataset.inventoryOrdersSort||'recent',value=>{root.dataset.inventoryOrdersSort=value;refreshOrderList(root);});return;
     }
-    const popup = mountModal(anchor, modal(html, {
-      variant: desktop?'x':'q', title: kind === 'sort' ? 'Сортировка' : 'Фильтр',
-      ...(desktop?{surface:'app',className:'people-action-popup people-filter-popup'}:{}),
-    }));
-    popup?.querySelector('[data-inventory-orders-apply]')?.addEventListener('click', () => {
-      if (kind === 'sort') {
-        root.dataset.inventoryOrdersSort = popup.querySelector('[name="ordersZ1Sort"]')?.value || 'recent';
-      } else {
-        root.dataset.inventoryOrdersStatus = popup.querySelector('[name="ordersZ1Status"]')?.value || '';
-        root.dataset.inventoryOrdersSupplier = popup.querySelector('[name="ordersZ1Supplier"]')?.value || '';
-      }
-      popup.v2Close?.();
-      refreshOrderList(root);
-    });
+
   };
   header?.querySelector('[data-inventory-orders-search]')?.addEventListener('input',event=>{root.dataset.inventoryOrdersSearch=event.target.value;refreshOrderList(root);});
   header?.querySelector('[data-inventory-orders-filter]')?.addEventListener('click',event=>openControls('filter',event.currentTarget));
