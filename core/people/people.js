@@ -1,4 +1,4 @@
-import { inlineDraftValue, setInlineDraft, syncInlineDirtyCells, syncInlineEditor, inlineSaveMarkup, syncInlineSelection } from '../../ui/lists/inline-editor.js';
+import { inlineDraftValue, setInlineDraft, syncInlineDirtyCells, syncInlineEditor, inlineSaveMarkup, syncInlineSelection, mountInlineSave, getInlineSave, removeInlineSave } from '../../ui/lists/inline-editor.js';
 import {sortItems} from './sort.js';
 import {
   actionBlock,
@@ -850,9 +850,9 @@ function syncPeopleDirtyCells(host,edit){
 function syncPeopleTableEdit(root){
   const edit=peopleTableState(root),toolbar=root.peopleToolbar;
   const dirty=edit.drafts.size>0||edit.retryKeys.size>0;
-  const toggle=toolbar?.querySelector('[data-people-table-edit]'),save=root.querySelector('[data-people-table-save]');
-  const selected=Boolean(root.querySelector('[data-people-select]:checked'));
   const host=root.querySelector('[data-people-list-host]');
+  const toggle=toolbar?.querySelector('[data-people-table-edit]'),save=getInlineSave(host);
+  const selected=Boolean(root.querySelector('[data-people-select]:checked'));
   syncInlineEditor({host,save,toggle,active:edit.active,busy:edit.busy,dirty,selected,available:!edit.retryKeys.size,saveAvailable:true,selectedTitle:'Операции с выбранными клиентами',editingAttribute:'data-people-table-editing',dirtyAttribute:'data-people-table-dirty'});
   toolbar?.querySelectorAll('[data-people-desktop-excel],[data-people-desktop-view],[data-people-desktop-add]').forEach(c=>c.disabled=edit.active||edit.busy);
   toolbar?.querySelectorAll('[data-people-columns],[data-people-desktop-filter],[data-people-desktop-sort]').forEach(c=>c.disabled=edit.busy);
@@ -1055,11 +1055,13 @@ function refreshPeopleList(root) {
     if (control && control.getAttribute('aria-pressed') !== String(active)) control.setAttribute('aria-pressed', String(active));
   }
   if (currentPeopleFilters().loyaltyMode && root.peopleLoyaltyLoading) {
+    removeInlineSave(host);
     host.textContent='Загружаем контакты…';
     updateDesktopPeopleCount(root,null);
     return;
   }
   if (currentPeopleFilters().loyaltyMode && root.peopleLoyaltyError) {
+    removeInlineSave(host);
     host.textContent=root.peopleLoyaltyError;
     updateDesktopPeopleCount(root,null);
     return;
@@ -1071,7 +1073,7 @@ function refreshPeopleList(root) {
   const previousTable=desktop?host.querySelector('.ui-data-table--compact'):null;
   const scrollLeft=previousTable?.scrollLeft||0,scrollTop=previousTable?.scrollTop||0;
   host.innerHTML = (desktop ? desktopPeopleTable(root, items, visitIndex) : mobilePeopleList(root,items,query,visitIndex))+inlineSaveMarkup('data-people-table-save');
-  host.querySelector('[data-people-table-save]')?.addEventListener('click',()=>void savePeopleTable(root));
+  mountInlineSave(host)?.addEventListener('click',()=>void savePeopleTable(root));
   if (desktop) {
     const table=host.querySelector('.ui-data-table--compact');
     if(table){table.scrollLeft=scrollLeft;table.scrollTop=scrollTop;}
@@ -1236,6 +1238,7 @@ export function renderPeople(root, options = {}) {
     const dispose = () => {
       if(disposed)return;
       disposed = true; events.forEach(event=>window.removeEventListener(event,invalidate));
+      removeInlineSave(host);
       discardPeopleTableDraft(peopleTableState(root));
       root.peopleSelectedKeys?.clear();
     };

@@ -42,3 +42,24 @@ export function syncInlineSelection(all,total,selected,{disableEmpty=false}={}){
   all.checked=total>0&&selected===total;
   all.indeterminate=selected>0&&!all.checked;
 }
+
+const saveOwners=new WeakMap();
+export function getInlineSave(host){
+  return host?(saveOwners.get(host)||host.querySelector('[data-inline-editor-save]')):null;
+}
+export function removeInlineSave(host){
+  if(!host)return;
+  getInlineSave(host)?.remove();
+  saveOwners.delete(host);
+}
+export function mountInlineSave(host){
+  if(!host)return null;
+  const previous=saveOwners.get(host);
+  const save=host.querySelector('[data-inline-editor-save]');
+  if(previous&&previous!==save)previous.remove();
+  if(!save){saveOwners.delete(host);return null;}
+  const body=host.closest('[data-v2-z-body]');
+  if(body?.parentElement?.matches('[data-v2-z],[data-v2-z-layer]'))body.insertAdjacentElement('afterend',save);
+  saveOwners.set(host,save);
+  return save;
+}

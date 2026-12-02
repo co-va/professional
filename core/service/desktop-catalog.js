@@ -1,4 +1,4 @@
-import { inlineDraftValue, setInlineDraft, syncInlineDirtyCells, syncInlineEditor, inlineSaveMarkup, syncInlineSelection } from '../../ui/lists/inline-editor.js';
+import { inlineDraftValue, setInlineDraft, syncInlineDirtyCells, syncInlineEditor, inlineSaveMarkup, syncInlineSelection, mountInlineSave, removeInlineSave } from '../../ui/lists/inline-editor.js';
 import { selectionTrigger } from '../../ui/selectors/index.js';
 // Desktop and Mobile project one active section of the existing Service catalogue.
 // Keep V2 rows, catalogue disclosure, price format and reorder owner.
@@ -95,13 +95,7 @@ export function renderDesktopServiceCatalog(host,{root,toolbar,onChanged,state,k
   host.innerHTML=(desktop?'<section data-service-desktop-group-list data-service-table-kind="combined" data-service-table-mode="'+kinds[0]+'"><div class="service-desktop-table-track"><div class="service-desktop-group-header"><span aria-hidden="true"></span>'+check('data-service-select-all','Выбрать все позиции')+header.join('')+'<span aria-hidden="true"></span></div><div class="service-desktop-group-body" data-service-group-catalog>'+sectionsMarkup+'</div></div></section>':'<div data-service-mobile-list data-service-group-catalog>'+sectionsMarkup+'</div>')+inlineSaveMarkup('data-service-table-save');
   const sections=[...host.querySelectorAll('[data-service-desktop-section]')];
   const shell=host.querySelector('[data-service-table-kind]');
-  const saveButton=host.querySelector('[data-service-table-save]');
-  // The Z work area owns the persistent action; the catalogue owns its
-  // visibility and save handler. It must not move with the scrolling rows.
-  const surfaceBody=host.closest('[data-v2-z-body]');
-  if(saveButton&&surfaceBody?.parentElement?.matches('[data-v2-z],[data-v2-z-layer]')){
-    surfaceBody.insertAdjacentElement('afterend',saveButton);
-  }
+  const saveButton=mountInlineSave(host);
   const editButton=toolbar.querySelector('[data-service-table-edit]');
   const columnsButton=toolbar.querySelector('[data-service-columns]');
   const syncColumns=()=>{
@@ -502,5 +496,5 @@ export function renderDesktopServiceCatalog(host,{root,toolbar,onChanged,state,k
   });
   refresh();
   void Promise.all([...(isServiceKind?[]:[loadInventory()]),loadAuxiliaryState('service')]).then(()=>{if(disposed)return;ready=true;refresh();return loadServiceStatistics()}).then(()=>{if(disposed)return;statistics=serviceCatalogStatistics(isServiceKind?getProcedures():[],isServiceKind?[]:getProducts());if(!st.editActive)refresh()}).catch(e=>{if(!disposed)console.error('Service statistics unavailable',e)});
-  return ()=>{disposed=true;disposers.forEach(fn=>fn());saveButton?.remove();};
+  return ()=>{disposed=true;disposers.forEach(fn=>fn());removeInlineSave(host);};
 }
