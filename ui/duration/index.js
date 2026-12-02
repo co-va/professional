@@ -22,11 +22,9 @@ function open(host){
   const trigger=host.querySelector('[data-duration-open]');
   const desktop=isV2DesktopWorkspace(host.closest('[data-v2-app]'));
   const title=host.querySelector('.duration-picker__label')?.textContent||'Длительность';
-  // Desktop uses the same anchored picker presentation as the shared selector.
-  // Mobile keeps its original sheet, markup and interaction.
-  const modalRoot=desktop
-    ? mountModal(trigger,modal(content,{title,variant:'x',xRole:'picker',className:'modal--duration-picker-popover'}))
-    : mountModal(document.body,modal(content,{title,variant:'x'}));
+  // Both workspace sizes use the shared anchored picker, not a bottom sheet.
+  if(!desktop&&trigger)trigger.dataset.v2AnchorWidth='240';
+  const modalRoot=mountModal(trigger,modal(content,{title,variant:'x',xRole:'picker',className:'modal--duration-picker-popover'}));
   if(!modalRoot)return;
 
   const {syncColumn}=bindTimeWheel(modalRoot, {'duration-hours':initialHour,'duration-minutes':initialMinute});
