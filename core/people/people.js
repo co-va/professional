@@ -491,20 +491,21 @@ function peopleContactSlots(person,all,field){
 }
 function peopleContactSlot(person,all,key){
   const {field,index}=peopleContactKey(key),slots=peopleContactSlots(person,all,field);
-  return slots[index]||{owner:person.key,index:(person[field]||[]).length+Math.max(0,index-slots.length),value:''};
+  return slots[index]||{owner:person.key,index:Math.max(1,(person[field]||[]).length)+Math.max(0,index-slots.length),value:''};
 }
 function peopleExtraDefinitions(all){
   const primary=getPeople();
   return Object.entries(PEOPLE_CONTACTS).map(([field,meta])=>{
-    const count=Math.max(2,...primary.map(person=>peopleContactSlots(person,all,field).length));
+    const count=primary.reduce((max,person)=>Math.max(max,peopleContactSlots(person,all,field).length),2);
     return {key:field+':extra',label:meta.label,default:false,columns:Array.from({length:count-1},(_,i)=>({key:field+':'+(i+1),label:meta.label+(count>2?' '+(i+1):''),width:meta.width}))};
   });
 }
 function peopleColumnDefinitions(active){
+  const extra=active?new Map(peopleExtraDefinitions(getAllPeople()).map(c=>[c.key.split(':')[0],c])):new Map();
   return [{key:'code',label:'Код',width:72,required:true,default:true},
-    ...(active?PEOPLE_EDIT_COLUMNS.map(c=>({...c,default:true,required:c.key==='name'})):
+    ...(active?PEOPLE_EDIT_COLUMNS.flatMap(c=>[{...c,default:true,required:c.key==='name'},...(extra.has(c.key)?[extra.get(c.key)]:[])]):
       [{key:'name',label:'Клиент',width:210,required:true,default:true},...PEOPLE_EDIT_COLUMNS.filter(c=>!['name','surname','phones'].includes(c.key))]),
-    ...(active?peopleExtraDefinitions(getAllPeople()):[]),...PEOPLE_METRIC_COLUMNS];
+    ...PEOPLE_METRIC_COLUMNS];
 }
 function peopleColumnStorage(active){
   const profile=getProfile(),id=profile.platformAccountId||profile.id;
