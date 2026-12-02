@@ -109,7 +109,7 @@ export function openInventoryClassificationGroups(onSaved = () => {}){
     add.disabled=busy;edit.disabled=busy;
     edit.setAttribute('aria-pressed',String(editing));
     save.hidden=!dirty();save.disabled=busy||[...drafts.values()].some(d=>!valueText(d.value));
-    host.querySelectorAll('input,button').forEach(control=>{control.disabled=busy||(dirty()>0&&control.hasAttribute('data-criterion-remove'));});
+    host.querySelectorAll('input,button').forEach(control=>{control.disabled=busy;});
     host.querySelectorAll('[data-criterion-input]').forEach(control=>control.toggleAttribute('data-criterion-dirty',drafts.has(control.dataset.criterionInput)));
     host.toggleAttribute('data-criteria-dirty',dirty()>0);
     host.querySelectorAll('[data-criterion-color]').forEach(control=>control.toggleAttribute('data-criterion-dirty',colorDrafts.has(control.dataset.criterionColor)));
@@ -124,17 +124,31 @@ export function openInventoryClassificationGroups(onSaved = () => {}){
     drafts.set(k,{groupId:groupId===null?id:groupId,valueId:groupId===null?null:id,kind:groupId===null?'newGroup':'newValue',value:''});
     render();[...host.querySelectorAll('[data-criterion-input]')].find(input=>input.dataset.criterionInput===k)?.focus();
   }
+  function discardRemovedDrafts(groupId,valueId=null){
+    if(valueId!==null){drafts.delete(key(groupId,valueId));return;}
+    for(const [k,d] of drafts)if(d.groupId===groupId)drafts.delete(k);
+    colorDrafts.delete(groupId);
+    expanded.delete(groupId);
+  }
   function removeRow(groupId,valueId=null){
-    if(busy||dirty())return;
+    if(busy||!editing)return;
+    const draft=drafts.get(key(groupId,valueId));
+    if(draft?.kind==='newGroup'||draft?.kind==='newValue'){
+      discardRemovedDrafts(groupId,valueId);render();return;
+    }
     const group=fresh(groupId),value=group?.values?.find(item=>item.id===valueId);
     if(!group||(valueId!==null&&!value)||(valueId===null&&isFixedManufacturerCriterion(group)))return;
     confirmGroupRemoval({title:value?'Удалить значение?':'Удалить группу?',
       message:value?'Значение «'+value.name+'» будет удалено, его назначения в товарах сняты. Товары и остатки сохранятся.':'Группа «'+group.name+'» исчезнет из списка. Товары и остатки сохранятся.',
       onConfirm:async()=>{
-        if(busy||dirty())throw Error('Сначала завершите редактирование.');
+        if(busy)throw Error('Дождитесь завершения операции.');
         busy=true;sync();
-        try{update(value?(await removeInventoryCriterionValueAndAssignments(group,value)).groups:await updateInventoryCriterion(groupId,{archived:true}));}
-        finally{busy=false;sync();}
+        try{
+          const rows=value?(await removeInventoryCriterionValueAndAssignments(group,value)).groups:await updateInventoryCriterion(groupId,{archived:true});
+          if(value?rows.find(g=>g.id===groupId)?.values?.some(v=>v.id===valueId):rows.some(g=>g.id===groupId))throw Error('Сервер не подтвердил удаление.');
+          discardRemovedDrafts(groupId,valueId);
+          update(rows);
+        }finally{busy=false;sync();}
       }});
   }
   async function saveDrafts(){
@@ -240,7 +254,7 @@ export function openInventoryClassificationGroups(onSaved = () => {}){
       }},
       {key:'values',label:'Кол-во',render:row=>row.kind==='group'?'<div class="criterion-count">'+String(row.group.values?.length||0)+compactButton({kind:'add',data:'data-criterion-add-value="'+escapeHtml(row.group.id)+'"'+(expanded.has(row.group.id)?'':' hidden'),aria:'Добавить значение'})+'</div>':''},
       ...(editing?[{key:'color',label:'Цвет',narrow:true,render:row=>['group','newGroup'].includes(row.kind)?'<button type="button" class="criterion-color-trigger" data-ui-toolbar-picker data-v2-anchor-width="300" data-criterion-color="'+escapeHtml(row.group.id)+'" aria-label="Цвет группы"><span style="background:'+colorFor(row.group)+'"></span></button>':''}]:[]),
-      ...(editing?[{key:'delete',label:'',narrow:true,render:row=>(row.kind==='value'||row.kind==='group'&&!isFixedManufacturerCriterion(row.group))?compactButton({kind:'remove',data:'data-criterion-remove="'+escapeHtml(key(row.group.id,row.value?.id??null))+'"',aria:row.kind==='group'?'Удалить группу':'Удалить значение'}):''}]:[]),
+      ...(editing?[{key:'delete',label:'',narrow:true,render:row=>(row.kind==='value'||row.kind==='newValue'||row.kind==='newGroup'||row.kind==='group'&&!isFixedManufacturerCriterion(row.group))?compactButton({kind:'remove',data:'data-criterion-remove="'+escapeHtml(key(row.group.id,row.value?.id??null))+'"',aria:row.kind==='group'||row.kind==='newGroup'?'Удалить группу':'Удалить значение'}):''}]:[]),
     ];
     host.innerHTML='<div class="desktop-table-popup" data-group-directory data-inventory-criteria-table>'+inventoryTable(rows,columns,'Группы')+'</div>';
     const body=host.querySelector('tbody');body.classList.add('list-entries');
