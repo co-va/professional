@@ -41,8 +41,8 @@ export function inventoryDesktopFilter(anchor,values,fields,onChange){
   state={...initial};popup.querySelector('[data-inventory-filter-fields]').innerHTML=fields(state);sync();
  });
 }
-export function inventoryTable(rows,columns,caption){
- return dataTable({compact:true,caption,rows,columns:columns.map(c=>({...c,sortable:false}))})
+export function inventoryTable(rows,columns,caption,{columnLayout=false}={}){
+ return dataTable({compact:true,caption,rows,columnLayout,columns:columns.map(c=>({...c,sortable:false}))})
   .replace('<div class="ui-data-table','<div data-inventory-table class="ui-data-table');
 }
 export function inventoryRowButton(label,attribute,id){

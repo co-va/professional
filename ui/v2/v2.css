@@ -1787,8 +1787,9 @@
    Desktop retains the canonical Q frame and tool positions. */
 .v2-app--workspace [data-q-compact-header]>[data-v2-q-header]>[data-v2-q-header-content]>.ui-header-actions{flex-wrap:nowrap}
 .v2-app--workspace [data-q-compact-header] .ui-header-actions>.v2-q-title{display:block;flex:1 1 0;width:auto;min-width:0;height:var(--ui-button-height);min-height:var(--ui-button-height);max-height:var(--ui-button-height);font-size:14px;line-height:var(--ui-button-height);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.v2-app--workspace [data-q-compact-header]>[data-v2-q-header]>[data-v2-q-header-content]>.ui-header-actions>.desktop-q-action-slot{position:static;box-sizing:border-box;display:flex;justify-content:flex-end;align-items:center;flex:0 0 auto;width:auto;min-width:0;margin:0;padding:0;gap:0;background:transparent}
+.v2-app--workspace [data-q-compact-header]>[data-v2-q-header]>[data-v2-q-header-content]>.ui-header-actions>.desktop-q-action-slot:not(.ui-button){position:static;box-sizing:border-box;display:flex;justify-content:flex-end;align-items:center;flex:0 0 auto;width:auto;min-width:0;margin:0;padding:0;gap:0;background:transparent}
 .v2-app--workspace [data-q-compact-header]>[data-v2-q-header]>[data-v2-q-header-content]>.ui-header-actions>.desktop-q-action-slot:is([data-ui-action-hidden],[hidden]){display:none!important}
+.v2-app--workspace [data-q-compact-header] .ui-header-actions>.desktop-q-action-slot.ui-button:not(.ui-button--icon),
 .v2-app--workspace [data-q-compact-header] .ui-header-actions>.desktop-q-action-slot>.ui-button{box-sizing:border-box;width:max-content;min-width:112px;max-width:none;height:var(--ui-button-height);min-height:var(--ui-button-height);max-height:var(--ui-button-height);margin:0;padding:0 12px;font-size:13px;white-space:nowrap;border-radius:var(--ui-button-radius)}
 .v2-app--workspace [data-q-title-below]>[data-v2-q-header]{align-items:start!important}
 .v2-app--workspace [data-q-title-below]>[data-v2-q-header]>[data-v2-z-dismiss]{align-self:start;margin-top:0}
@@ -1951,9 +1952,19 @@
 
 /* The same directory table on iPhone, with no column header or rounded corners. */
 @media (max-width:767px), (max-height:599px){
- .v2-app--workspace .inventory-classification-q [data-inventory-criteria-table] :is(.ui-data-table,.ui-data-table table,.criterion-color-trigger,.criterion-color-swatch){border-radius:0}
+ .v2-app--workspace .inventory-classification-q [data-inventory-criteria-table] :is(.ui-data-table,.ui-data-table table,.criterion-color-swatch){border-radius:0}
  .v2-app--workspace .inventory-classification-q [data-inventory-criteria-table] .ui-data-table--compact thead{display:none}
- .v2-app--workspace .inventory-classification-q [data-inventory-criteria-table] .ui-data-table--compact tbody td{padding-inline:3px}
+ .v2-app--workspace .inventory-classification-q [data-inventory-criteria-table] .ui-data-table--compact tbody td{box-sizing:border-box;min-width:0;padding-inline:3px;font-size:13px}
+ .v2-app--workspace .inventory-classification-q [data-inventory-criteria-table] col[data-table-column="drag"]{width:24px}
+ .v2-app--workspace .inventory-classification-q [data-inventory-criteria-table] col[data-table-column="order"]{width:24px}
+ .v2-app--workspace .inventory-classification-q [data-inventory-criteria-table] col[data-table-column="values"]{width:46px}
+ .v2-app--workspace .inventory-classification-q [data-inventory-criteria-table] col[data-table-column="color"]{width:54px}
+ .v2-app--workspace .inventory-classification-q [data-inventory-criteria-table] col[data-table-column="delete"]{width:28px}
+ .v2-app--workspace .inventory-classification-q [data-inventory-criteria-table] .ui-data-table--compact td:is([data-table-column="drag"],[data-table-column="order"]){width:24px;min-width:0;padding:0}
+ .v2-app--workspace .inventory-classification-q [data-inventory-criteria-table] .criterion-count:has(>[hidden]){grid-template-columns:1fr}
+ .v2-app--workspace .inventory-classification-q [data-inventory-criteria-table] .criterion-color-trigger{border-radius:var(--ui-button-radius)}
+ .v2-app--workspace .inventory-classification-q [data-inventory-criteria-table] .criterion-color-swatch{border-radius:4px}
+ .v2-app--workspace .inventory-classification-q [data-inventory-criteria-table] .ui-data-table--compact tr[data-table-group-level] .dds-table-disclosure>summary.inventory-editor-summary{padding-left:4px}
  .v2-app--workspace .inventory-classification-q [data-inventory-criteria-table] .ui-data-table--compact td[data-table-column="values"]{width:46px;min-width:46px;padding:0 2px}
  .v2-app--workspace .inventory-classification-q [data-inventory-criteria-table] .criterion-count{grid-template-columns:minmax(0,1fr) 22px;gap:0}
  .v2-app--workspace .inventory-classification-q [data-inventory-criteria-table] .criterion-count>.ui-compact-button{width:22px;min-width:0;max-width:22px}
