@@ -1163,7 +1163,7 @@
 /* Service booking options use the shared Q tool rows, not the form. */
 @media (min-width:768px) and (min-height:600px){
  .v2-app--workspace :is(.desktop-q-toolbar>.desktop-q-online-booking,.desktop-q-toolbar[data-desktop-q-secondary-tools]>.ui-compact-check){order:-1;flex:0 1 auto;min-width:0;height:var(--v2-desktop-q-button-height);max-height:var(--v2-desktop-q-button-height);gap:5px}
- .v2-app--workspace .desktop-q-toolbar>.desktop-q-online-booking .ui-compact-check__label{min-width:0;font-size:12px;line-height:1.15;font-weight:700;white-space:normal;overflow-wrap:normal}
+ .v2-app--workspace .desktop-q-toolbar>.desktop-q-online-booking .ui-compact-check__label{min-width:0;font-size:12px;line-height:1.15;font-weight:700;white-space:nowrap;overflow-wrap:normal}
  .v2-app--workspace .desktop-q-toolbar>.desktop-q-leading-icon:is(.ui-compact-button--settings,.ui-compact-button--info){order:-1;background:transparent;border:0;color:var(--v2-base)}
  /* Match the visible gear contour (~20px), not its 23px SVG viewport. Keep the approved gear untouched. */
  .v2-app--workspace .desktop-q-toolbar>.desktop-q-leading-icon.ui-compact-button--info{position:relative;display:block;align-self:center;appearance:none;-webkit-appearance:none}
@@ -1804,3 +1804,14 @@
 .v2-app--workspace [data-q-compact-header] .ui-header-actions>.desktop-q-action-slot>.ui-button{box-sizing:border-box;width:112px;min-width:0;max-width:100%;height:var(--ui-button-height);min-height:var(--ui-button-height);max-height:var(--ui-button-height);margin:0;padding:0 12px;font-size:13px;border-radius:var(--ui-button-radius)}
 .v2-app--workspace [data-q-compact-header] [data-desktop-q-secondary-tools]{min-width:0;width:100%;margin:0}
 .v2-app--workspace [data-q-compact-header] .desktop-inline-group-booking .list-entry__main strong{overflow:hidden;text-overflow:ellipsis}
+
+/* Service assignment: one stable toolbar, canonical Q close/title and footer. */
+.v2-app--workspace [data-service-workplace-toolbar]>.desktop-q-online-booking{flex:0 0 auto;min-width:max-content;white-space:nowrap;gap:5px;margin:0}
+.v2-app--workspace [data-service-workplace-toolbar]>.desktop-q-online-booking .ui-compact-check__label{font-size:12px;white-space:nowrap;overflow-wrap:normal}
+@media (max-width:767px), (max-height:599px){
+ .v2-app--workspace [data-q-compact-header] [data-service-workplace-toolbar]{height:var(--ui-button-height);min-height:var(--ui-button-height);max-height:var(--ui-button-height);flex-wrap:nowrap;justify-content:space-between;gap:4px}
+ .v2-app--workspace [data-service-workplace-toolbar]>.desktop-q-online-booking{margin-right:auto}
+ .v2-app--workspace [data-service-workplace-toolbar]+.v2-q-title{font-size:16px;white-space:nowrap;text-overflow:ellipsis;display:block;line-height:46px}
+ .v2-app--workspace [data-v2-q-body]>.v2-q-danger-footer--all{left:auto;right:var(--ui-action-inset);width:max-content;margin:0;background:var(--v2-inner-surface)}
+ .v2-app--workspace [data-v2-q-body]>.v2-q-danger-footer--all>.ui-button{box-sizing:border-box;width:160px;min-width:160px;max-width:160px;height:var(--ui-button-height);min-height:var(--ui-button-height);max-height:var(--ui-button-height);margin:0;padding:0 12px;font-size:13px;line-height:1}
+}

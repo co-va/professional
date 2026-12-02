@@ -151,14 +151,10 @@ export function bindServiceWorkplaceAssignments(root, {
       <div class="form-error" role="alert" data-service-workplace-error></div>
       ${overview ? '</div>' : ''}
       <div class="modal-actions">
-        <div data-service-workplace-apply-host${overview && desktopTool ? ' class="modal-actions"' : ''}${isNew ? '' : ' hidden'}>
+        <div data-service-workplace-apply-host${overview ? ' class="modal-actions"' : ''}${isNew ? '' : ' hidden'}>
           ${button('Применить', { data: 'data-service-workplace-apply' })}
         </div>
-        ${!isNew && hasPrice(current.cost) ? button('Отменить', {
-          variant: 'secondary', data: 'data-service-workplace-cancel-price',
-          aria: 'Отменить индивидуальную цену',
-        }) : ''}
-        ${!isNew ? button(desktopTool ? 'Снять' : isProcedure ? 'Убрать из услуги' : 'Убрать из пространства', {
+        ${!isNew ? button('Снять', {
           variant: 'danger', data: 'data-service-workplace-remove', aria: isProcedure ? 'Убрать из услуги' : 'Убрать из пространства',
         }) : ''}
       </div>
@@ -167,20 +163,18 @@ export function bindServiceWorkplaceAssignments(root, {
       variant: overview ? 'q' : 'x', xRole: overview ? '' : 'editor', title: space.name, surface: overview ? 'app' : '',
     }));
     if (!layer) return;
-    if (overview && desktopTool) {
+    if (overview) {
       const primary = layer.querySelector('[data-service-workplace-apply]');
-      const cancel = layer.querySelector('[data-service-workplace-cancel-price]');
       const remove = layer.querySelector('[data-service-workplace-remove]');
       const actions = primary?.closest('[data-service-workplace-apply-host]')?.parentElement;
-      // Move only individual actions; the visibility wrapper travels with Save.
-      if (cancel) moveDesktopQTool(cancel);
-      if (primary) moveDesktopQTool(primary);
+      // Reuse the Q toolbar and move the original Apply visibility wrapper.
+      if (primary) moveDesktopQTool(primary, { compactHeader: true });
       if (remove && actions) {
         const danger = actions.ownerDocument.createElement('div');
         danger.className = 'app-settings-panel';
         actions.before(danger);
         danger.append(remove);
-        pinDesktopQDanger(remove);
+        pinDesktopQDanger(remove, { allViewports: true });
       }
       if (actions && !actions.children.length) actions.remove();
       const header = layer.querySelector('[data-v2-q-header-content]');
@@ -188,8 +182,13 @@ export function bindServiceWorkplaceAssignments(root, {
       const extra = layer.querySelector('.service-workplace-extra');
       const online = extra?.querySelector('.ui-compact-check');
       if (toolbar && online) {
+        toolbar.setAttribute('data-service-workplace-toolbar', '');
         online.classList.add('desktop-q-online-booking');
         toolbar.prepend(online);
+        if (!desktopTool) {
+          const heading = toolbar.querySelector(':scope > .v2-q-title');
+          if (heading) toolbar.after(heading);
+        }
         if (!extra.children.length) extra.remove();
       }
     } else if (desktopTool) {
@@ -210,7 +209,7 @@ export function bindServiceWorkplaceAssignments(root, {
         header.append(close);
         const tools = editor.ownerDocument.createElement('div');
         tools.className = 'desktop-workplace-tools';
-        for (const action of footer.querySelectorAll('[data-service-workplace-apply-host], [data-service-workplace-cancel-price]')) tools.append(action);
+        for (const action of footer.querySelectorAll('[data-service-workplace-apply-host]')) tools.append(action);
         header.after(tools);
         footer.classList.add('desktop-workplace-danger-footer');
         if (!footer.children.length) footer.hidden = true;
@@ -236,7 +235,7 @@ export function bindServiceWorkplaceAssignments(root, {
       const changed = isNew || signature(readValues()) !== originalSignature;
       if (applyHost) applyHost.hidden = !changed;
       if (actions) actions.disabled = saving;
-      layer.querySelectorAll('[data-service-workplace-remove],[data-service-workplace-cancel-price]')
+      layer.querySelectorAll('[data-service-workplace-remove]')
         .forEach((node) => { node.disabled = saving; });
       return changed;
     };
@@ -293,12 +292,6 @@ export function bindServiceWorkplaceAssignments(root, {
       void apply(assignment);
     });
 
-    // Only the price override is cancelled. All other local variations remain.
-    layer.querySelector('[data-service-workplace-cancel-price]')?.addEventListener('click', () => {
-      const next = { ...current };
-      delete next.cost;
-      void apply(next);
-    });
     layer.querySelector('[data-service-workplace-remove]')?.addEventListener('click', () => {
       void apply(null);
     });

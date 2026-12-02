@@ -226,16 +226,17 @@ export function moveDesktopQTool(control, { desktopLabel = '', compactHeader = f
 
 /** Desktop Q destructive footer, using the existing measured modal-actions
  * owner. The original control and its confirmation handler are retained. */
-export function pinDesktopQDanger(control) {
+export function pinDesktopQDanger(control, { allViewports = false } = {}) {
   if (!control?.matches?.('.ui-button--danger,.ui-button--critical,.ui-button--delete-outline')) return false;
   const sheet = control.closest('.v2-layer--standard');
   const body = control.closest('[data-v2-q-body]');
   if (!sheet || !body || !sheet.closest('[data-v2-q="true"]')
-      || !isV2DesktopWorkspace(sheet.closest('[data-v2-app]'))) return false;
+      || (!allViewports && !isV2DesktopWorkspace(sheet.closest('[data-v2-app]')))) return false;
   const footer = control.parentElement;
   if (footer?.parentElement !== body || footer.children.length !== 1) return false;
   footer.classList.remove('app-settings-panel');
   footer.classList.add('modal-actions', 'v2-desktop-danger-footer');
+  if (allViewports) footer.classList.add('v2-q-danger-footer--all');
   control.setAttribute('data-ui-keyboard-action', 'auxiliary');
   return true;
 }
