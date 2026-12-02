@@ -1798,7 +1798,6 @@
 @media (max-width:767px), (max-height:599px){
  .v2-app--workspace [data-q-compact-header] [data-service-workplace-toolbar]{height:var(--ui-button-height);min-height:var(--ui-button-height);max-height:var(--ui-button-height);flex-wrap:nowrap;justify-content:space-between;gap:4px}
  .v2-app--workspace [data-service-workplace-toolbar]>.desktop-q-online-booking{margin-right:auto}
- .v2-app--workspace [data-service-workplace-toolbar]+.v2-q-title{font-size:16px;white-space:nowrap;text-overflow:ellipsis;display:block;line-height:46px}
  .v2-app--workspace [data-v2-q-body]>.v2-q-danger-footer--all{left:auto;right:var(--ui-action-inset);width:max-content;margin:0;background:var(--v2-inner-surface)}
  .v2-app--workspace [data-v2-q-body]>.v2-q-danger-footer--all>.ui-button{box-sizing:border-box;width:160px;min-width:160px;max-width:160px;height:var(--ui-button-height);min-height:var(--ui-button-height);max-height:var(--ui-button-height);margin:0;padding:0 12px;font-size:13px;line-height:1}
 }

@@ -94,10 +94,10 @@ export function bindProcedureEditor(root, {
     busy: () => saving,
   });
 
-  moveDesktopQTool(primary, { compactHeader: true });
+  moveDesktopQTool(primary, { compactHeader: true, titleBelow: true });
   const deleteButton = root.querySelector('[data-procedure-editor-delete]');
   if (deleteButton) {
-    pinDesktopQDanger(deleteButton);
+    pinDesktopQDanger(deleteButton, { allViewports: true });
   }
 
   // The relocated capacity remains associated with the same form.

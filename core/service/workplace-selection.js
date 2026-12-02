@@ -168,7 +168,7 @@ export function bindServiceWorkplaceAssignments(root, {
       const remove = layer.querySelector('[data-service-workplace-remove]');
       const actions = primary?.closest('[data-service-workplace-apply-host]')?.parentElement;
       // Reuse the Q toolbar and move the original Apply visibility wrapper.
-      if (primary) moveDesktopQTool(primary, { compactHeader: true });
+      if (primary) moveDesktopQTool(primary, { compactHeader: true, titleBelow: true });
       if (remove && actions) {
         const danger = actions.ownerDocument.createElement('div');
         danger.className = 'app-settings-panel';
@@ -185,10 +185,6 @@ export function bindServiceWorkplaceAssignments(root, {
         toolbar.setAttribute('data-service-workplace-toolbar', '');
         online.classList.add('desktop-q-online-booking');
         toolbar.prepend(online);
-        if (!desktopTool) {
-          const heading = toolbar.querySelector(':scope > .v2-q-title');
-          if (heading) toolbar.after(heading);
-        }
         if (!extra.children.length) extra.remove();
       }
     } else if (desktopTool) {
