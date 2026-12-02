@@ -291,10 +291,10 @@ export function renderDesktopServiceCatalog(host,{root,toolbar,onChanged,state,k
           const subtitle=[duration,showUsage?cells.usage:''].filter(Boolean).join(' — ');
           const usageMarkup=showUsage?'<span class="service-mobile-usage" title="'+escapeHtml(usageLabel)+'" aria-label="'+escapeHtml(usageLabel)+'">'+WORKPLACES_ICON+'<span>'+escapeHtml(cells.usage)+'</span></span>':'';
           const subtitleMarkup='<small class="service-mobile-meta">'+escapeHtml(duration)+(duration&&showUsage?' — ':'')+usageMarkup+'</small>';
+          const totals=[isService&&visible('minutes')?cells.minutes:'',visible('revenue')?cells.revenue:''].filter(Boolean).join(' / ');
           const right=mobileEdit?(inlineCell(item,st.editField)||'<span class="service-mobile-readonly">Недоступно</span>'):'<span class="list-entry__right">'+
-            (visible('price')?[price.rightTop,price.rightBottom].filter(Boolean).map((v,i)=>'<'+(i?'small':'strong')+'>'+escapeHtml(v)+'</'+(i?'small':'strong')+'>').join(''):'')+
-            (isService&&visible('minutes')?'<small>'+escapeHtml(cells.minutes)+'</small>':'')+
-            (visible('revenue')?'<small>'+escapeHtml(cells.revenue)+'</small>':'')+'</span>';
+            (visible('price')?[price.rightTop,price.rightBottom].filter(Boolean).map((v,i)=>'<'+(i?'small':'strong')+'>'+escapeHtml(v)+'</'+(i?'small':'strong')+'>').join(''):'')+'</span>'+
+            (totals?'<small class="service-mobile-totals">'+escapeHtml(totals)+'</small>':'');
           let html=v2ListEntry({title,subtitle,omitEmptySubtitle:true,image:isService?procedureCardPhoto(item):productCardPhoto(item),initial:(title||'?').slice(0,1).toUpperCase(),interactive:true,reorderHandle:manual,reorderAria:'Изменить порядок',className:'service-mobile-entry'+(mobileEdit?' service-mobile-entry--editing':''),data:'data-service-position="'+escapeHtml(item.id)+'" data-reorder-id="'+escapeHtml(item.id)+'" data-service-reorder-scope="'+scope+'"',aria:'Открыть '+title});
           if(subtitle)html=html.replace('<small>'+escapeHtml(subtitle)+'</small>',()=>subtitleMarkup);
           html=html.replace(/^<button\b/,'<div role="group"').replace(/ type="button"/,'').replace(/ aria-pressed="[^"]*"/,'').replace(/ aria-label="[^"]*"/,'').replace(/<\/button>\s*$/,'</div>');
