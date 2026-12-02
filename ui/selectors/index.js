@@ -1,5 +1,5 @@
 import { escapeHtml } from '../utils/escape-html.js';
-import { compactButton } from '../buttons/index.js';
+import { button, compactButton } from '../buttons/index.js';
 import { modal, mountModal } from '../modals/index.js';
 
 let selectorEventsReady = false;
@@ -194,7 +194,9 @@ export function select({ name = '', label = '', value = '', options = [], aria =
   const triggerAttributes = `data-ui-select-trigger data-input-id="${inputId}" data-options="${optionData}" data-searchable="${searchable ? 'true' : 'false'}" data-allow-custom="${allowCustom ? 'true' : 'false'}" data-placeholder="${escapeHtml(placeholder)}"${pickerTitle ? ` data-picker-title="${escapeHtml(pickerTitle)}"` : ''}${dataAttrs}`;
   if (triggerKind) return `<div class="ui-select ${escapeHtml(className)}">
     <input id="${inputId}" type="hidden" name="${escapeHtml(name)}" value="${escapeHtml(stringValue)}"${dataAttrs}>
-    ${compactButton({ kind: triggerKind, data: triggerAttributes + ' aria-haspopup="dialog"', aria: aria || label })}
+    ${triggerKind === 'toolbar-add'
+      ? button('+', { variant:'secondary', data:triggerAttributes + ' data-ui-toolbar-picker aria-haspopup="dialog"', aria:aria || label })
+      : compactButton({ kind: triggerKind, data: triggerAttributes + ' aria-haspopup="dialog"', aria: aria || label })}
   </div>`;
 
   return `<label class="field ui-select ${escapeHtml(className)}">

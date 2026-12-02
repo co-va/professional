@@ -2,6 +2,7 @@ import { button } from '../buttons/index.js';
 import { modal, mountModal } from '../modals/index.js';
 import { actionBlock } from '../page/page.js';
 import { timeSlots } from '../time/index.js';
+import { select } from '../selectors/index.js';
 
 const STEP_TITLES = {
   workplace: 'Выбор пространства',
@@ -166,6 +167,8 @@ export function openRecordCreationOwner({
     body = '',
     secondaryActions = [],
     action = null,
+    headerActions = false,
+    addChoices = [],
   } = {}) => {
     if (!bodyHost || !actionHost || !headerTitleHost) return null;
     layer.dataset.recordCreationStep = String(step || '');
@@ -192,14 +195,30 @@ export function openRecordCreationOwner({
           variant: action.variant || 'primary',
         })
       : '';
-    actionHost.innerHTML = secondary || primary
-      ? actionBlock(`${secondary}${primary}`)
-      : '';
+    headerHost.querySelector(':scope > [data-record-creation-header-actions]')?.remove();
+    const choices = Array.isArray(addChoices) ? addChoices : [];
+    let actionsRoot = actionHost;
+    if (headerActions) {
+      actionHost.replaceChildren();
+      const tools = document.createElement('div');
+      tools.className = 'ui-header-actions';
+      tools.setAttribute('data-record-creation-header-actions', '');
+      tools.innerHTML = (choices.length ? select({
+        name:'recordCreationAddChoice', value:'', options:choices,
+        triggerKind:'toolbar-add', aria:'Добавить', pickerTitle:'Добавить',
+      }) : '') + secondary + primary;
+      if (tools.childElementCount) headerHost.prepend(tools);
+      actionsRoot = tools;
+    } else {
+      actionHost.innerHTML = secondary || primary ? actionBlock(`${secondary}${primary}`) : '';
+    }
     return {
       layer,
       header: stepHeaderHost,
       body: bodyHost,
-      action: action?.label ? actionHost.querySelector(`[${action.data || 'data-record-creation-primary'}]`) : null,
+      actionsRoot,
+      addChoice: actionsRoot.querySelector('input[name="recordCreationAddChoice"]'),
+      action: action?.label ? actionsRoot.querySelector(`[${action.data || 'data-record-creation-primary'}]`) : null,
     };
   };
 

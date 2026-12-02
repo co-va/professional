@@ -421,7 +421,7 @@ export function openRecords({
 
   const renderFooter = (view, handlers = {}) => {
     for (const [selector, handler] of Object.entries(handlers)) {
-      view?.layer?.querySelector(selector)?.addEventListener('click', handler);
+      (view?.actionsRoot || view?.layer)?.querySelector(selector)?.addEventListener('click', handler);
     }
   };
 
@@ -589,14 +589,15 @@ export function openRecords({
         selected: [...selected.keys()],
         empty: 'Для этого рабочего пространства услуги не настроены.',
       });
-      const secondaryActions = professionalActions ? [
-        { label: 'Добавить из прайса', data: 'data-records-from-price', variant: 'secondary' },
-        { label: '+ Добавить услугу', data: 'data-records-add-procedure', variant: 'secondary' },
+      const addChoices = professionalActions ? [
+        { value: 'price', label: 'Добавить из прайса' },
+        { value: 'procedure', label: 'Добавить услугу' },
       ] : [];
       const view = owner.render({
         step: 'procedures',
         body,
-        secondaryActions,
+        headerActions: true,
+        addChoices,
         action: { label: 'Далее', data: 'data-records-procedures-next', disabled: selected.size === 0 },
       });
       controller?.destroy?.();
@@ -614,13 +615,18 @@ export function openRecords({
           next.forEach((value, key) => selected.set(key, value));
           state.procedures = [...selected.values()];
           view?.body?.querySelector('[data-record-time-conflict]')?.remove();
-          const nextButton = view?.layer?.querySelector('[data-records-procedures-next]');
+          const nextButton = view?.action;
           if (nextButton) nextButton.disabled = selected.size === 0;
         },
       });
+      view?.addChoice?.addEventListener('change', event => {
+        const input = event.currentTarget;
+        const choice = input.value;
+        input.value = '';
+        if (choice === 'price') openFromPrice();
+        else if (choice === 'procedure') openAddProcedure();
+      });
       renderFooter(view, {
-        '[data-records-from-price]': openFromPrice,
-        '[data-records-add-procedure]': openAddProcedure,
         '[data-records-procedures-next]': () => {
           if (!selected.size) return;
           state.procedures = [...selected.values()];
@@ -916,6 +922,7 @@ export function openRecords({
     });
     const view = owner.render({
       step: 'confirmation',
+      headerActions: true,
       body: `<div class="record-screen record-screen--state-view"><div role="button" tabindex="0" data-records-correction>${card}</div></div>`,
       action: { label: state.recordId ? 'Сохранить' : 'Подтвердить', data: 'data-records-confirm' },
     });
