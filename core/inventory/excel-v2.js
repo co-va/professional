@@ -54,14 +54,14 @@ async function downloadWorkbook(path, { method = 'GET', body = null, fallback = 
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-function excelAction(trigger, actions = [], title = 'Excel') {
-  const desktop = isV2DesktopWorkspace(trigger.closest('[data-v2-app]'));
-  const content = actions.map((action) => button(desktop ? desktopExcelActionLabel(action.id, action.label) : action.label, {
+function excelAction(trigger, actions = [], title = 'Excel', {sharedMenu=false}={}) {
+  const anchored = sharedMenu || isV2DesktopWorkspace(trigger.closest('[data-v2-app]'));
+  const content = actions.map((action) => button(anchored ? desktopExcelActionLabel(action.id, action.label) : action.label, {
     type: 'button',
     variant: 'secondary',
     data: `data-inventory-excel-action="${escapeHtml(action.id)}"`,
   })).join('');
-  const modalRoot = mountModal(trigger, modal(desktop ? '<div class="people-action-menu">'+content+'</div>' : content, { title, variant: 'x', ...(desktop ? {surface:'app',xRole:'action',className:'people-action-popup'} : {}) }));
+  const modalRoot = mountModal(trigger, modal(anchored ? '<div class="people-action-menu">'+content+'</div>' : content, { title, variant: 'x', ...(anchored ? {surface:'app',xRole:'action',className:'people-action-popup'} : {}) }));
   actions.forEach((action) => {
     modalRoot?.querySelector(`[data-inventory-excel-action="${CSS.escape(action.id)}"]`)?.addEventListener('click', async () => {
       modalRoot.v2Close?.();
@@ -104,11 +104,7 @@ function replaceContextAction(root, action, onClick) {
 }
 
 export function openInventoryStockExcel(anchor){
-  return excelAction(anchor,[{id:'export',label:'Выгрузить',run:()=>downloadWorkbook('/items/export',{fallback:'ostatki.xlsx'})}]);
-}
-function enhanceStock(root) {
-  if(isV2DesktopWorkspace(root.closest('[data-v2-app]')))return;
-  replaceContextAction(root,{kind:'settings',label:'Excel',aria:'Excel склада'},event=>openInventoryStockExcel(event.currentTarget));
+  return excelAction(anchor,[{id:'export',label:'Выгрузить',run:()=>downloadWorkbook('/items/export',{fallback:'ostatki.xlsx'})}],'Excel',{sharedMenu:true});
 }
 
 function openMovementExport(trigger) {
@@ -245,6 +241,5 @@ export function enhanceInventoryExcel(root, section = 'stock') {
   // Excel may extend Stock and Movements, but must never replace an Order screen.
   if (!root || (section !== 'stock' && section !== 'movements')) return;
   ensureMovementKindListener();
-  if (section === 'stock') enhanceStock(root);
-  else enhanceMovements(root);
+  if (section === 'movements') enhanceMovements(root);
 }
