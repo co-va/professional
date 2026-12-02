@@ -20,7 +20,20 @@ async function loadPersonProgramWorkflow(kind, person) {
   return { module, settings };
 }
 
-export function openPersonProgramActions(root, person, { onChanged = () => {}, initialKind = '', onChoice = null } = {}) {
+// The same E workflows supply the flat list of concrete program choices.
+export async function listPersonProgramChoices(person) {
+  const groups = await Promise.all(personProgramActionTypes().map(async item => {
+    const workflow = await loadPersonProgramWorkflow(item.id, person);
+    if (!workflow) return [];
+    const choices = workflow.settings.direct === true
+      ? [{value:'',label:item.label}]
+      : (workflow.settings.options || []).filter(option=>option?.value && option?.label);
+    return choices.map(option=>({id:item.id+':'+String(option.value),kind:item.id,choice:String(option.value),name:String(option.label),module:workflow.module}));
+  }));
+  return groups.flat();
+}
+
+export function openPersonProgramActions(root, person, { onChanged = () => {}, initialKind = '' } = {}) {
   if (!person?.key) return null;
   const kinds = personProgramActionTypes();
   const initial = kinds.some(item => item.id === initialKind) ? initialKind : '';
@@ -125,7 +138,6 @@ export function openPersonProgramActions(root, person, { onChanged = () => {}, i
     updateAction();
     errorHost.textContent = '';
     try {
-      if(onChoice){const choice={kind,choice:workflow.settings.direct===true?'':selectedChoice,module:workflow.module};layer.v2Close?.();await onChoice(choice);return;}
       const opened = await workflow.module.openPersonProgramChoice(
         root, person, workflow.settings.direct === true ? '' : selectedChoice, onChanged,
       );

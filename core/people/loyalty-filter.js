@@ -44,13 +44,15 @@ export function peopleAssignedPrograms(person={}){
     if(id)result.set(kind+':'+id,{id:kind+':'+id,name:text(program.name)||loyaltyTypeLabel(kind),kind});
   };
   if(allowed.has('deposit')){
-    const catalog=new Map(getDepositPrograms().filter(activeProgram).map(program=>[text(program.id),program]));
+    const catalog=new Map(getDepositPrograms().map(program=>[text(program.id),program]));
     for(const item of getDepositInstances()){
       const owner=item?.person||{};
-      const key=text(owner.key||owner.personKey||owner.id);
+      const key=text(owner.key||owner.personKey||owner.id||item.personKey);
       if(!keys.has(key)||!isActiveDepositAssignment(item))continue;
-      const program=catalog.get(text(item.programId));
-      if(program)add('deposit',program);
+      // Active issued instances survive archival of the offer.
+      const id=text(item.programId);
+      const program=catalog.get(id);
+      if(id)result.set('deposit:'+id,{id:'deposit:'+id,name:text(program?.name)||text(item.programName)||'Депозит',kind:'deposit'});
     }
   }
   for(const key of keys){
