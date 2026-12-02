@@ -61,7 +61,7 @@ export function buildPersonVisitIndex({ finance = false } = {}) {
     if (lifecycle.status === 'cancelled') continue;
     const item = byPerson.get(key) || { count: 0, first: '', last: '', visitCount:0, paidTotal:0, debt:0 };
     item.count++;
-    if (lifecycle.attendance === 'arrived') item.visitCount++;
+    if (lifecycle.attendance === 'arrived') { item.visitCount++; if(!item.firstAttended||date<item.firstAttended)item.firstAttended=date; if(!item.lastAttended||date>item.lastAttended)item.lastAttended=date; }
     if (finance) {
       const movements = movementsByRecord.get(String(row.id)) || [];
       item.paidTotal += calculateSettlementTotals(null, movements).factTotal;
@@ -82,18 +82,20 @@ export function buildPersonVisitIndex({ finance = false } = {}) {
       return value.startsWith('person:') ? value.slice(7) : value.includes(':') ? '' : value;
     }).filter(value => known.has(value)))] : [];
     const keys = linked.length ? linked : [key];
-    let count = 0, first = '', last = '', visitCount = 0, paidTotal = 0, debt = 0;
+    let count = 0, first = '', last = '', visitCount = 0, paidTotal = 0, debt = 0, firstAttended='', lastAttended='';
     for (const id of keys) {
       const item = byPerson.get(id);
       if (!item) continue;
       count += item.count;
       visitCount += item.visitCount;
+      if(item.firstAttended&&(!firstAttended||item.firstAttended<firstAttended))firstAttended=item.firstAttended;
+      if(item.lastAttended&&(!lastAttended||item.lastAttended>lastAttended))lastAttended=item.lastAttended;
       paidTotal += item.paidTotal;
       debt += item.debt;
       if (!first || item.first < first) first = item.first;
       if (!last || item.last > last) last = item.last;
     }
-    index.set(key, { firstVisit: count > 1 ? first : '', lastVisit: last, visitCount, paidTotal:finance ? Math.max(0,Math.round(paidTotal*100)/100) : null, debt:finance ? Math.round(debt*100)/100 : null });
+    index.set(key, { firstAttended:visitCount>1?firstAttended:'',lastAttended,firstVisit: count > 1 ? first : '', lastVisit: last, visitCount, paidTotal:finance ? Math.max(0,Math.round(paidTotal*100)/100) : null, debt:finance ? Math.round(debt*100)/100 : null });
   }
   return index;
 }

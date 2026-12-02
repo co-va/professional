@@ -57,7 +57,9 @@ import { openPeopleExcelMenu } from './excel.js';
 import { personCardAppearance, personCardFields } from './card-presentation.js';
 import { getCurrentPersonHistory, getPersonHistory } from './history.js';
 import { formatPersonVisitDate, buildPersonVisitIndex } from './metadata.js';
-import { checkControl } from '../../ui/selection/check-list.js';
+import { checkControl, compactCheck } from '../../ui/selection/check-list.js';
+import { getProfile } from '../profile/data.js';
+import { normalizePhoneForStorage } from '../phone/index.js';
 import { isV2DesktopWorkspace } from '../../ui/v2/geometry.js';
 import { getRecord, getRecords } from '../record/index.js';
 import { getProcedures, hasCurrentProceduresSnapshot } from '../service/procedures/data.js';
@@ -461,34 +463,215 @@ function listMarkup(items, query = '') {
   }));
 }
 
-function desktopPeopleTable(root, items, visitIndex) {
-  if (!items.length) {
-    const filtered = Boolean(root.peopleSearchInput?.value?.trim()) || Object.values(currentPeopleFilters()).some(Boolean);
-    return filtered
-      ? emptyState('Клиенты не найдены', 'Измените условия поиска или фильтрации.')
-      : emptyState('Клиентов пока нет', 'Добавьте человека кнопкой «+».');
-  }
-  const selected = root.peopleSelectedKeys ||= new Set();
-  const allSelected = items.every(person => selected.has(String(person.key)));
-  const check = (data, aria, checked) => `<label class="ui-compact-check">${checkControl({ data, aria, checked })}</label>`;
-  const columns = [
-    { key: 'select', label: '', narrow: true, sortable: false, header: () => check('data-people-select-all', 'Выбрать все видимые контакты', allSelected), render: row => check(`data-people-select="${escapeHtml(row.key)}"`, `Выбрать ${row.name}`, selected.has(String(row.key))) },
-    { key: 'code', label: 'Код', sortable:false },
-    { key: 'name', label: 'Клиент', sortable:false, render: row => `<div class="people-table-person"><span class="people-table-person__name">${escapeHtml(row.name)}</span>${row.phone ? `<span class="people-table-person__phone">${escapeHtml(row.phone)}</span>` : ''}</div>` },
-    { key:'visitCount', label:'Количество посещений', sortable:false, header:()=>'<span>Количество</span><span>посещений</span>' },
-    { key:'paidTotal', label:'Оплачено', sortable:false, render:row=>row.paidTotal == null ? '—' : escapeHtml(money(row.paidTotal)) },
-    { key:'debt', label:'Задолженность', sortable:false, render:row=>row.debt == null ? '—' : row.debt > 0.009 ? escapeHtml(money(row.debt)) : '' },
-    { key: 'firstVisit', label: 'Первое посещение', sortable: false, header: () => '<span>Первое</span><span>посещение</span>', render: row => escapeHtml(row.firstVisit ? formatPersonVisitDate(row.firstVisit) : '') },
-    { key: 'lastVisit', label: 'Последнее посещение', sortable:false, header: () => '<span>Последнее</span><span>посещение</span>', render: row => escapeHtml(row.lastVisit ? formatPersonVisitDate(row.lastVisit) : '') },
-    { key:'edit',label:'',narrow:true,sortable:false,render:row=>button('✎',{variant:'secondary',className:'ui-compact-button people-table-edit',data:'data-people-row-edit="'+escapeHtml(row.key)+'" title="Редактировать"',aria:'Редактировать клиента '+row.name}) },
-  ];
-  const rows = items.map(person => {
-    const display = personDisplay(person);
-    const metadata = visitIndex.get(String(person.key)) || {};
-    return { key: person.key, code: display.uei, name: display.name, phone: display.phone, firstVisit: metadata.firstVisit || '', lastVisit: metadata.lastVisit || '', visitCount:metadata.visitCount ?? 0, paidTotal:metadata.paidTotal, debt:metadata.debt };
-  });
-  return dataTable({ columns, rows, caption: 'Клиенты', compact: true });
+
+const PEOPLE_EDIT_COLUMNS=[
+  ['name','Имя',150],['surname','Фамилия',150],['phones','Телефон',190],
+  ['gender','Пол',110],['birthDate','Дата рождения',130],['telegrams','Telegram',155],
+  ['emails','Email',190],['links','Ссылки',155],['note','Примечание',200],
+  ['tags','Ярлыки',150],['discountPercent','Скидка %',90],
+].map(([key,label,width])=>({key,label,width}));
+const PEOPLE_METRIC_COLUMNS=[
+  {key:'account',label:'Аккаунт',width:85,default:true},
+  {key:'visitCount',label:'Кол-во посещений',width:82,default:true},
+  {key:'finance',label:'Оплачено / задолженность',width:150,default:true},
+  {key:'visits',label:'Первое / последнее посещение',width:155,default:true},
+];
+function peopleColumnDefinitions(active){
+  return [{key:'code',label:'Код',width:72,required:true,default:true},
+    ...(active?PEOPLE_EDIT_COLUMNS.map(c=>({...c,default:true,required:c.key==='name'})):
+      [{key:'name',label:'Клиент',width:210,required:true,default:true},...PEOPLE_EDIT_COLUMNS.filter(c=>!['name','surname','phones'].includes(c.key))]),
+    ...PEOPLE_METRIC_COLUMNS];
 }
+function peopleColumnStorage(active){
+  const profile=getProfile(),id=profile.platformAccountId||profile.id;
+  return id?'professional.people.columns.v1:'+id+':'+(active?'edit':'view'):'';
+}
+function readPeopleColumns(active){
+  try{const key=peopleColumnStorage(active),v=key?JSON.parse(localStorage.getItem(key)||'{}'):{};return v&&typeof v==='object'&&!Array.isArray(v)?v:{}}catch{return {}}
+}
+function peopleTableState(root){
+  const scope=peopleColumnStorage(false);
+  if(!root.peopleTableEdit||root.peopleTableEdit.scope!==scope)root.peopleTableEdit={scope,active:false,busy:false,drafts:new Map(),retryKeys:new Set(),view:readPeopleColumns(false),edit:readPeopleColumns(true)};
+  return root.peopleTableEdit;
+}
+function peopleVisibleColumns(edit){
+  const settings=edit.active?edit.edit:edit.view;
+  return peopleColumnDefinitions(edit.active).filter(c=>c.required||(settings[c.key]??Boolean(c.default)));
+}
+function openPeopleColumns(root,anchor){
+  const edit=peopleTableState(root),settings=edit.active?edit.edit:edit.view;
+  const layer=mountModal(anchor,modal('<div class="sort-grouping-options">'+peopleColumnDefinitions(edit.active).map(c=>compactCheck({label:c.label,checked:c.required||(settings[c.key]??Boolean(c.default)),disabled:Boolean(c.required),data:'data-people-column="'+escapeHtml(c.key)+'"'})).join('')+'</div>',{variant:'x',title:'Столбцы',surface:'app',className:'people-action-popup people-sort-popup'}));
+  layer?.querySelectorAll('[data-people-column]').forEach(control=>control.addEventListener('change',()=>{
+    settings[control.dataset.peopleColumn]=control.checked;
+    try{const key=peopleColumnStorage(edit.active);if(key)localStorage.setItem(key,JSON.stringify(settings));}catch{}
+    refreshPeopleList(root);
+  }));
+}
+const peopleEqual=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+function peoplePrimaryValue(person,key){
+  if(['phones','emails','telegrams'].includes(key))return String(person[key]?.[0]||'');
+  if(key==='links'||key==='tags')return person[key]||[];
+  if(key==='discountPercent')return String(getPersonPriceCondition(person).sources.find(s=>s.type==='personal')?.percent||'');
+  return String(person[key]||'');
+}
+function peopleDraftValue(edit,person,key){
+  return edit.drafts.get(person.key)?.get(key)?.value??peoplePrimaryValue(person,key);
+}
+function setPeopleDraft(root,person,key,value){
+  const edit=peopleTableState(root);
+  let fields=edit.drafts.get(person.key);
+  const old=fields?.get(key),original=old?old.original:peoplePrimaryValue(person,key);
+  if(peopleEqual(value,original)&&!edit.retryKeys.has(person.key)){
+    fields?.delete(key);if(!fields?.size)edit.drafts.delete(person.key);
+  }else{
+    if(!fields){fields=new Map();edit.drafts.set(person.key,fields);}
+    fields.set(key,{original,value,...(old?.submitted!==undefined?{submitted:old.submitted}:{})});
+  }
+  syncPeopleTableEdit(root);
+}
+function peopleFieldText(key,value){
+  if(key==='gender')return ({female:'Женский',male:'Мужской'})[value]||'';
+  if(key==='tags'){const catalog=getTags();return value.map(id=>catalog.find(t=>t.id===id)?.name||id).join(', ');}
+  if(key==='links')return value.map(l=>l.url).join(', ');
+  if(key==='telegrams'&&isTelegramUserId(value))return telegramDisplay(value);
+  return String(value??'');
+}
+function peopleInlineCell(row,column,edit){
+  const person=row.person,key=column.key,value=peopleDraftValue(edit,person,key);
+  const program=key==='discountPercent'&&getPersonPriceCondition(person).sources.find(s=>s.type==='program');
+  if(program)return escapeHtml(String(program.percent)+'%');
+  if(!edit.active)return escapeHtml(peopleFieldText(key,value));
+  const aria=column.label+': '+row.name,fieldName='people-inline-'+person.key+'-'+key;
+  let control;
+  if(key==='gender')control=select({name:fieldName,value,options:[{value:'',label:'Не указан'},{value:'female',label:'Женский'},{value:'male',label:'Мужской'}],aria});
+  else if(['birthDate','links','tags'].includes(key))control=button(escapeHtml(peopleFieldText(key,value)||'—'),{variant:'secondary',className:'people-table-value',data:'data-people-cell-popup',aria});
+  else if(key==='telegrams'&&isTelegramUserId(value))return escapeHtml(telegramDisplay(value));
+  else control=field({name:fieldName,value,type:key==='discountPercent'?'number':key==='phones'?'tel':key==='emails'?'email':'text',autocomplete:'off',...(key==='discountPercent'?{min:'0',max:'100',step:'any',inputmode:'decimal'}:{}),data:'aria-label="'+escapeHtml(aria)+'"'});
+  const extras=key==='phones'?businessEntries(person,row.all,key).filter(e=>e.value!==person.phones?.[0]):key==='emails'?businessEntries(person,row.all,key).filter(e=>e.value!==person.emails?.[0]):[];
+  const extraLabel=extras.length?'<span class="people-table-person__phone people-table-extra" title="'+escapeHtml(extras.map(e=>e.value).join(', '))+'">'+(key==='phones'?'Доп. телефон: ':'Доп. Email: ')+escapeHtml(extras.map(e=>e.value).join(', '))+'</span>':'';
+  return '<div class="stock-inline-cell" data-people-inline-key="'+escapeHtml(key)+'" data-people-inline-id="'+escapeHtml(person.key)+'">'+control+extraLabel+'</div>';
+}
+function openPeopleCellEditor(root,person,key){
+  const edit=peopleTableState(root),column=PEOPLE_EDIT_COLUMNS.find(c=>c.key===key);
+  if(!column||!edit.active||edit.busy)return;
+  const value=peopleDraftValue(edit,person,key);
+  let markup;
+  if(key==='links')markup=links({links:value,name:'person-links',label:'Ссылки',compact:true,addInHeader:true});
+  else if(key==='tags')markup=tags({tags:getTags(),selected:value,name:'person-tags',allowCreate:true});
+  else if(key==='birthDate')markup=monthDayPicker({label:'Дата рождения',name:'birthDate',value});
+  else return;
+  const layer=mountModal(root,modal('<div class="form-grid">'+markup+'</div>'+actionBlock(button('Применить',{data:'data-people-cell-apply'})),{title:column.label,variant:'q',surface:'app',className:'people-edit-q'}));
+  if(!layer)return;
+  initLinks(layer);initMonthDayPickers(layer);
+  initTags(layer,{onCreate:host=>openTagEditor({onSaved:tag=>{if(layer.isConnected)addTagToSelection(host,tag)}})});
+  layer.querySelector('[data-people-cell-apply]')?.addEventListener('click',()=>{
+    let next;
+    if(key==='links')next=collectLinks(layer,'person-links');
+    else if(key==='tags'){const known=new Set(getTags().map(t=>t.id));next=[...new Set([...value.filter(id=>!known.has(id)),...collectTags(layer,'person-tags')])];}
+    else{next=layer.querySelector('[name="birthDate"]')?.value||'';if(/^\d{4}-\d{2}-\d{2}$/.test(value)&&/^\d{2}-\d{2}$/.test(next))next=value.slice(0,5)+next;}
+    setPeopleDraft(root,person,key,next);layer.v2Close?.();refreshPeopleList(root);
+  });
+}
+function syncPeopleTableEdit(root){
+  const edit=peopleTableState(root),toolbar=root.peopleToolbar;
+  const dirty=edit.drafts.size>0||edit.retryKeys.size>0;
+  const toggle=toolbar?.querySelector('[data-people-table-edit]'),save=toolbar?.querySelector('[data-people-table-save]');
+  if(toggle){toggle.hidden=dirty;toggle.disabled=edit.busy;toggle.setAttribute('aria-pressed',String(edit.active));}
+  if(save){save.hidden=!dirty;save.disabled=edit.busy;}
+  toolbar?.querySelectorAll('[data-people-desktop-excel],[data-people-desktop-view],[data-people-desktop-add]').forEach(c=>c.disabled=edit.active||edit.busy);
+  toolbar?.querySelectorAll('[data-people-columns],[data-people-desktop-filter],[data-people-desktop-sort]').forEach(c=>c.disabled=edit.busy);
+  if(root.peopleSearchInput)root.peopleSearchInput.disabled=edit.busy;
+  const host=root.querySelector('[data-people-list-host]');
+  if(host){host.inert=edit.busy;host.toggleAttribute('data-people-table-editing',edit.active);}
+}
+function applyPeopleTableField(person,key,value){
+  if(['phones','emails','telegrams'].includes(key)){
+    const next=String(value||'').trim();
+    if(key==='phones'&&!normalizePhoneForStorage(next)&&next)throw new Error('Проверьте телефон клиента: '+name(person));
+    if(key==='emails'&&next&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(next))throw new Error('Проверьте Email клиента: '+name(person));
+    if(key==='telegrams'&&isTelegramUserId(person.telegrams?.[0]))throw new Error('Telegram привязан к аккаунту.');
+    const extra=(person[key]||[]).slice(1);
+    person[key]=next?[next,...extra]:extra;
+  }else if(key==='discountPercent'){
+    if(getPersonPriceCondition(person).sources.some(s=>s.type==='program'))throw new Error('Скидка определяется программой: '+name(person));
+    const n=Number(String(value||'0').replace(',','.'));
+    if(!Number.isFinite(n)||n<0||n>100)throw new Error('Скидка должна быть от 0 до 100%.');
+    const before=getPersonPriceCondition(person).sources.find(s=>s.type==='personal')?.percent||0;
+    if(n!==before)person.discountAssignedAt=n>0?new Date().toISOString():'';
+    person.discountPercent=n;
+  }else if(key==='links'||key==='tags')person[key]=value;
+  else{
+    const next=String(value||'').trim();
+    if(key==='name'&&!next)throw new Error('Укажите имя клиента: '+name(person));
+    person[key]=next;
+  }
+}
+async function savePeopleTable(root){
+  const edit=peopleTableState(root);
+  if(edit.busy||!edit.active||(!edit.drafts.size&&!edit.retryKeys.size))return;
+  edit.busy=true;syncPeopleTableEdit(root);
+  try{
+    if(!isBusinessServerReady())throw new Error('Нет соединения с сервером. Изменения не сохранены.');
+    await Promise.all([...edit.drafts].filter(([,fields])=>fields.has('discountPercent')).map(([id])=>listPersonDeposits(id)));
+    const all=getAllPeople(),changed=new Set(edit.retryKeys);
+    for(const [id,fields] of edit.drafts){
+      const person=all.find(p=>p.key===id);
+      if(!person)throw new Error('Клиент больше не доступен.');
+      for(const [key,draft] of fields){
+        const current=peoplePrimaryValue(person,key);
+        if(!peopleEqual(current,draft.original)&&!peopleEqual(current,draft.submitted))throw new Error('Данные клиента изменились: '+name(person));
+        if(!peopleEqual(current,draft.submitted)||!peopleEqual(draft.value,draft.submitted))applyPeopleTableField(person,key,draft.value);
+        changed.add(id);
+      }
+    }
+    savePeople(all,{retryKeys:edit.retryKeys});
+    edit.retryKeys=changed;
+    const submitted=getAllPeople();
+    for(const [id,fields] of edit.drafts){const person=submitted.find(p=>p.key===id);if(person)for(const [key,draft] of fields)draft.submitted=peoplePrimaryValue(person,key);}
+    await flushBusinessPersistence();
+    edit.drafts.clear();edit.retryKeys.clear();edit.active=false;root.peopleVisitIndex=null;
+  }catch(error){openNotice({title:'Редактор клиентов',message:error instanceof Error?error.message:'Не удалось сохранить данные клиентов.'});}
+  finally{edit.busy=false;if(root.isConnected){refreshPeopleList(root);syncPeopleTableEdit(root);}}
+}
+function desktopPeopleTable(root,items,visitIndex){
+  if(!items.length){
+    const filtered=Boolean(root.peopleSearchInput?.value?.trim())||Object.values(currentPeopleFilters()).some(Boolean);
+    return filtered?emptyState('Клиенты не найдены','Измените условия поиска или фильтрации.'):emptyState('Клиентов пока нет','Добавьте человека кнопкой «+».');
+  }
+  const edit=peopleTableState(root),all=getAllPeople(),selected=root.peopleSelectedKeys||=new Set();
+  const allSelected=items.every(person=>selected.has(String(person.key)));
+  const check=(data,aria,checked)=>'<label class="ui-compact-check">'+checkControl({data,aria,checked})+'</label>';
+  const stack=(secondary,primary)=>'<div class="people-table-person">'+(secondary?'<span class="people-table-person__phone">'+escapeHtml(secondary)+'</span>':'')+(primary?'<span class="people-table-person__name">'+escapeHtml(primary)+'</span>':'')+'</div>';
+  const headings=(a,b)=>()=>'<span>'+a+'</span><span>'+b+'</span>';
+  const columns=[{key:'select',label:'',width:44,narrow:true,sortable:false,header:()=>check('data-people-select-all','Выбрать все видимые контакты',allSelected),render:row=>check('data-people-select="'+escapeHtml(row.key)+'"','Выбрать '+row.name,selected.has(String(row.key)))}];
+  for(const column of peopleVisibleColumns(edit)){
+    const c={...column,sortable:false};
+    if(c.key==='code')c.render=row=>escapeHtml(row.code);
+    else if(c.key==='name'&&!edit.active)c.render=row=>'<div class="people-table-person"><span class="people-table-person__name">'+escapeHtml(row.name)+'</span>'+(row.phone?'<span class="people-table-person__phone">'+escapeHtml(row.phone)+'</span>':'')+'</div>';
+    else if(c.key==='account')c.render=row=>row.account?'Да':'Нет';
+    else if(c.key==='visitCount')c.header=headings('Кол-во','посещений');
+    else if(c.key==='finance'){
+      c.header=headings('Оплачено /','задолженность');
+      c.render=row=>'<div class="people-table-person">'+(row.paidTotal==null?'—':'<span class="people-table-person__name">'+escapeHtml(money(row.paidTotal))+'</span>')+(row.debt>0.009?'<span class="people-table-person__phone people-table-debt">'+escapeHtml(money(row.debt))+'</span>':'')+'</div>';
+    }else if(c.key==='visits'){
+      c.header=headings('Первое / последнее','посещение');
+      c.render=row=>stack(row.firstVisit?formatPersonVisitDate(row.firstVisit):'',row.lastVisit?formatPersonVisitDate(row.lastVisit):'');
+    }else c.render=row=>peopleInlineCell(row,c,edit);
+    columns.push(c);
+  }
+  if(!edit.active)columns.push({key:'edit',label:'',width:36,narrow:true,sortable:false,render:row=>compactButton({kind:'edit',className:'people-table-edit',data:'data-people-row-edit="'+escapeHtml(row.key)+'" title="Редактировать"',aria:'Редактировать клиента '+row.name})});
+  const rows=items.map(person=>{
+    const display=personDisplay(person),metadata=visitIndex.get(String(person.key))||{};
+    const identity=new Set(memberPeople(person,all).map(p=>p.key));identity.add(person.key);
+    const account=all.some(p=>identity.has(p.key)&&(p.accounts?.length||p.contactStatus==='registered'));
+    return {person,all,key:person.key,code:display.uei,name:display.name,phone:display.phone,account,
+      firstVisit:metadata.firstAttended||'',lastVisit:metadata.lastAttended||'',visitCount:metadata.visitCount??0,paidTotal:metadata.paidTotal,debt:metadata.debt};
+  });
+  const min=columns.reduce((sum,c)=>sum+c.width,0);
+  const colgroup='<colgroup>'+columns.map(c=>'<col'+(c.key==='name'&&!edit.active?'':' style="width:'+c.width+'px"')+'>').join('')+'</colgroup>';
+  return dataTable({columns,rows,caption:'Клиенты',compact:true}).replace('<table>','<table style="min-width:'+min+'px;table-layout:fixed">'+colgroup);
+}
+
 
 function updateDesktopPeopleCount(root, total, selected = 0) {
   const counter = root.peopleCounter;
@@ -554,6 +737,19 @@ function refreshPeopleList(root) {
   host.innerHTML = desktop ? desktopPeopleTable(root, items, visitIndex) : listMarkup(items, query);
   if (desktop) {
     bindDesktopPeopleTable(root, host, items);
+    const editState=peopleTableState(root);
+    syncPeopleTableEdit(root);
+    if(editState.active){
+      host.querySelectorAll('[data-people-inline-key]').forEach(cell=>{
+        const person=items.find(p=>p.key===cell.dataset.peopleInlineId),key=cell.dataset.peopleInlineKey;
+        if(!person)return;
+        const input=cell.querySelector('input');
+        const changed=()=>{if(input)setPeopleDraft(root,person,key,input.value);};
+        input?.addEventListener('input',changed);input?.addEventListener('change',changed);
+        cell.querySelector('[data-people-cell-popup]')?.addEventListener('click',()=>openPeopleCellEditor(root,person,key));
+      });
+      return;
+    }
     host.querySelectorAll('[data-people-row-edit]').forEach(control=>{
       const row=control.closest('tr');
       if(!row)return;
@@ -597,12 +793,13 @@ export function renderPeople(root, options = {}) {
   ]);
   const search = field({ name:'peopleSearch', type:'search', placeholder:wide?'Поиск по имени или коду':'Поиск по имени или UEI', autocomplete:'off', data:'data-people-search' });
   const toolsMarkup = wide ? `<section data-people-desktop-toolbar>
-    <div class="people-desktop-tools">${search}
+    <div class="people-desktop-tools">${compactButton({kind:"columns",data:"data-people-columns",aria:"Столбцы таблицы"})}${search}
       <div class="people-desktop-actions people-desktop-query-tools">
         ${compactButton({kind:'filter',data:'data-people-desktop-filter title="Фильтр" aria-haspopup="dialog" aria-pressed="false"'})}
         ${compactButton({kind:'sort',data:'data-people-desktop-sort title="Сортировка" aria-haspopup="dialog" aria-pressed="false"'})}
       </div>
       <div class="people-desktop-actions people-desktop-actions--right">
+        <span class="stock-table-edit-slot">${compactButton({kind:"bulk",data:'data-people-table-edit aria-pressed="false"',aria:"Редактор"})}${button("Сохранить",{data:"data-people-table-save hidden"})}</span>
         ${button(DATA_EXCHANGE_ICON,{variant:'secondary',className:'people-desktop-icon',data:'data-people-desktop-excel title="Обмен данными" aria-haspopup="dialog"',aria:'Обмен данными'})}
         ${button(VIEW_ICON,{variant:'secondary',className:'people-desktop-icon',data:'data-people-desktop-view title="Вид"',aria:'Вид'})}
         ${button(ADD_ICON,{variant:'secondary',className:'people-desktop-icon people-desktop-add',data:'data-people-desktop-add title="Добавить клиента" aria-haspopup="dialog"',aria:'Добавить клиента'})}
@@ -620,6 +817,13 @@ export function renderPeople(root, options = {}) {
     desktopAccessory: wide ? '<output data-people-count aria-live="polite">—</output>' : '',
   });
   if (!searchRow) {root.querySelector('[data-people-list-host]')?.insertAdjacentHTML('beforebegin',toolsMarkup); searchRow=root;}
+  root.peopleToolbar=wide?searchRow:null;
+  if(wide){
+    const edit=peopleTableState(root);
+    searchRow?.querySelector('[data-people-columns]')?.addEventListener('click',e=>openPeopleColumns(root,e.currentTarget));
+    searchRow?.querySelector('[data-people-table-edit]')?.addEventListener('click',()=>{if(!edit.busy&&!edit.drafts.size&&!edit.retryKeys.size){edit.active=!edit.active;refreshPeopleList(root);}});
+    searchRow?.querySelector('[data-people-table-save]')?.addEventListener('click',()=>void savePeopleTable(root));
+  }
   root.peopleSearchInput = searchRow?.querySelector('[data-people-search]') || null;
   root.peopleCounter = wide ? root.closest('[data-v2-z]')?.querySelector('[data-people-count]') || null : null;
   root.peopleRefreshPresentation = () => refreshPeopleList(root);
@@ -663,7 +867,7 @@ export function renderPeople(root, options = {}) {
         queued = false;
         if (!current()) return;
         root.peopleVisitIndex = null;
-        refreshPeopleList(root);
+        if(!peopleTableState(root).active)refreshPeopleList(root);
       });
     };
     const events = ['professional:records-changed','professional:dds-changed','professional:people-changed'];
