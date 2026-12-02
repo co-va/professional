@@ -46,6 +46,21 @@ try {
     assert.equal(m.radius,'0px',JSON.stringify(m));
     assert.equal(m.font,'16px',JSON.stringify(m));
   }
+  // Check real field factory, selector search markup, and Desktop/Mobile cascade.
+  for (const viewport of [{width:390,height:844},{width:1280,height:800}]) {
+    await page.setViewportSize(viewport);
+    await page.evaluate(markup=>{
+      document.querySelector('[data-test-search]')?.remove();
+      document.body.insertAdjacentHTML('beforeend',markup);
+    }, '<div data-test-search class="v2-app v2-app--workspace"><div class="people-search ui-search-field">'+field({name:'mobileSearch',type:'search'})+'</div><div class="people-desktop-tools">'+field({name:'desktopSearch',type:'search'})+'</div><div class="ui-selector__search-wrap"><input class="ui-selector__search" type="search" data-ui-selector-search></div>'+field({name:'ordinaryField'})+'</div>');
+    const searchMetrics=await page.locator('[data-test-search] input[type="search"]').evaluateAll(nodes=>nodes.map(n=>({h:n.getBoundingClientRect().height,r:getComputedStyle(n).borderRadius,min:getComputedStyle(n).minHeight,max:getComputedStyle(n).maxHeight})));
+    assert.equal(searchMetrics.length,3);
+    for (const m of searchMetrics) assert.deepEqual(m,{h:36,r:'10px',min:'36px',max:'36px'});
+    const plain=await page.locator('[data-test-search] input[name="ordinaryField"]').evaluate(n=>({h:n.getBoundingClientRect().height,r:getComputedStyle(n).borderRadius}));
+    assert.deepEqual(plain,{h:46,r:'0px'});
+  }
+  await page.locator('[data-test-search]').evaluate(n=>n.remove());
+  await page.setViewportSize({width:390,height:844});
   const marks = await page.locator('.ui-compact-check__mark').evaluateAll(nodes=>nodes.map(n=>({w:n.getBoundingClientRect().width,h:n.getBoundingClientRect().height,r:getComputedStyle(n).borderRadius,bg:getComputedStyle(n).backgroundColor,checked:n.previousElementSibling.checked,content:getComputedStyle(n,'::after').content,font:getComputedStyle(n,'::after').fontSize})));
   assert.equal(marks.length,6);
   for (const mark of marks) {
@@ -60,6 +75,6 @@ try {
   assert.equal(await page.locator('[data-push-test]').isDisabled(),true);
   await page.locator('.app-notification-row').last().evaluate(label=>label.click());
   assert.equal(await page.locator('[data-push-test]').isChecked(),false);
-  console.log('PASS: actual shared inputs and selectors 46px/16px, all six checkbox marks 28px and common behavior');
+  console.log('PASS: inputs and selector triggers 46px; search 36px/10px Mobile and Desktop; six checkbox marks 28px and common behavior');
 } finally { await browser.close(); }
 

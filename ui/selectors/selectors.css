@@ -7,7 +7,7 @@
 .ui-selector{display:grid;min-width:0}
 .ui-selector__wheel{width:100%;min-width:0;border:1px solid var(--border);border-radius:0;background:var(--white);overflow:hidden}
 .ui-selector__search-wrap{padding:10px 12px;border-bottom:1px solid var(--border);background:var(--white)}
-.ui-selector__search{box-sizing:border-box;width:100%;height:var(--ui-selector-control-height);min-height:var(--ui-selector-control-height);max-height:var(--ui-selector-control-height);border:1px solid var(--border);border-radius:0;padding:0 12px;background:var(--white);color:var(--text);font:inherit;font-size:16px;outline:none}
+.ui-selector__search{box-sizing:border-box;width:100%;border:1px solid var(--border);padding:0 12px;background:var(--white);color:var(--text);font:inherit;font-size:16px;outline:none}
 .ui-selector__search:focus{border-color:var(--text-secondary)}
 .ui-selector__viewport{max-width:100%;max-height:min(260px,42vh);overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:none;padding:0 14px}
 .ui-selector__viewport::-webkit-scrollbar{display:none}
@@ -60,7 +60,6 @@
  .v2-app--workspace>.v2-layer-portal.is-anchored>.v2-layer-backdrop[data-v2-x-role="picker"]>.v2-layer--bottom:has(>[data-ui-selector]):not(.people-filter-selector) .ui-selector__option-main{text-align:left}
  .v2-app--workspace>.v2-layer-portal.is-anchored>.v2-layer-backdrop[data-v2-x-role="picker"]>.v2-layer--bottom:has(>[data-ui-selector]):not(.people-filter-selector) .ui-selector__option.is-current,.v2-app--workspace>.v2-layer-portal.is-anchored>.v2-layer-backdrop[data-v2-x-role="picker"]>.v2-layer--bottom:has(>[data-ui-selector]):not(.people-filter-selector) .ui-selector__option:active{background:var(--surface-soft);border-radius:8px}
  .v2-app--workspace>.v2-layer-portal.is-anchored>.v2-layer-backdrop[data-v2-x-role="picker"]>.v2-layer--bottom:has(>[data-ui-selector]):not(.people-filter-selector) .ui-selector__search-wrap{background:transparent;padding:4px 4px 8px}
- .v2-app--workspace>.v2-layer-portal.is-anchored>.v2-layer-backdrop[data-v2-x-role="picker"]>.v2-layer--bottom:has(>[data-ui-selector]):not(.people-filter-selector) .ui-selector__search{border-radius:var(--desktop-selector-radius,8px)}
 }
 
 /* Card field and its grid coordinates are one line for every card type. */

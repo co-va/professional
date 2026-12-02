@@ -565,7 +565,7 @@
 @media (min-width:768px) and (min-height:600px){
  .people-desktop-tools{display:flex;align-items:center;gap:12px}
  .people-desktop-tools>.field{width:min(300px,100%);min-width:180px}
- .people-desktop-tools>.field input[type="search"]{height:36px;min-height:36px;max-height:36px;border-radius:10px;font-size:13px}
+ .people-desktop-tools>.field input[type="search"]{font-size:13px}
  .people-desktop-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
  .people-desktop-actions .ui-button{box-sizing:border-box;width:auto;height:var(--h-tools);min-height:var(--h-tools);max-height:var(--h-tools);padding:0 12px;border-width:1px;border-radius:10px;font-size:13px;line-height:1}
  .v2-app--workspace .v2-front>.v2-z:has([data-people-desktop-toolbar]) [data-people-list-host]{min-height:0}
