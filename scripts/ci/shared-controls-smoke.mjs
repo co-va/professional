@@ -76,6 +76,24 @@ try {
     return {selector:ctrl.getBoundingClientRect().height,radius:getComputedStyle(ctrl).borderRadius,field:field.getBoundingClientRect().height,grid:grid.getBoundingClientRect().height};
   });
   assert.deepEqual(inlineMetric,{selector:36,radius:'10px',field:24,grid:36});
+  const dirtyLinkMetrics=await page.locator('[data-test-people-inline]').evaluate(host=>{
+    const cell=host.querySelector('.stock-inline-cell'),ctrl=cell.querySelector('.ui-select__control'),field=cell.querySelector('input:not([type=hidden])');
+    const measure=n=>({border:getComputedStyle(n).borderTopColor,height:n.getBoundingClientRect().height});
+    const before=[measure(ctrl),measure(field)];
+    cell.setAttribute('data-people-link-url-dirty','');
+    const urlOnly=[measure(ctrl),measure(field)];
+    cell.setAttribute('data-people-link-type-dirty','');
+    const both=[measure(ctrl),measure(field)];
+    cell.removeAttribute('data-people-link-url-dirty');cell.removeAttribute('data-people-link-type-dirty');
+    const reverted=[measure(ctrl),measure(field)];
+    return {before,urlOnly,both,reverted};
+  });
+  assert.equal(dirtyLinkMetrics.urlOnly[0].border,dirtyLinkMetrics.before[0].border);
+  assert.equal(dirtyLinkMetrics.urlOnly[1].border,'rgb(17, 17, 17)');
+  assert.equal(dirtyLinkMetrics.both[0].border,'rgb(17, 17, 17)');
+  assert.equal(dirtyLinkMetrics.both[1].border,'rgb(17, 17, 17)');
+  assert.deepEqual(dirtyLinkMetrics.both.map(x=>x.height),dirtyLinkMetrics.before.map(x=>x.height));
+  assert.deepEqual(dirtyLinkMetrics.reverted,dirtyLinkMetrics.before);
   await page.locator('[data-test-people-inline]').evaluate(n=>n.remove());
   const dateFixture='<div data-test-date-picker class="v2-app v2-app--workspace" style="width:320px"><div class="calendar-picker-content"><div data-date-picker-year>'+select({name:'y',value:'1980',options:['1980']})+select({name:'m',value:'Май',options:['Май']})+'</div>'+calendar({compact:true,month:new Date(1980,4,1)})+'<div class="calendar-picker-actions">'+button('Очистить',{variant:'secondary'})+'</div></div>'+calendar({month:new Date(1980,4,1),renderDateContent:()=> 'Данные'})+datePicker({name:'birthDate',value:'05-20',anchored:true,allowLegacyMonthDay:true})+'</div>';
   await page.evaluate(markup=>document.body.insertAdjacentHTML('beforeend',markup),dateFixture);
