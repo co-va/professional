@@ -57,10 +57,11 @@ function mountV2ModalPortal(host, app = null, kind = 'standard', anchor = null) 
     };
     const wide = isV2DesktopWorkspace(app);
     let geometry = v2ModalPortalGeometry(wide && (kind === 'top' || kind === 'bottom') ? appRect : hostRect, layoutViewport);
-    const anchorRect = wide && kind === 'bottom' && anchor?.isConnected ? anchor.getBoundingClientRect() : null;
+    const anchorRect = kind === 'bottom' && anchor?.isConnected ? anchor.getBoundingClientRect() : null;
     const anchored = Boolean(anchorRect && anchorRect.width > 0 && anchorRect.height > 0);
     portal.classList.toggle('is-anchored', anchored);
     if (anchored) {
+      geometry = v2ModalPortalGeometry(appRect, layoutViewport);
       const gap = 6;
       // An explicit preferred width is presentation metadata, not a second portal.
       const requestedWidth = Number(anchor.dataset.v2AnchorWidth);
@@ -269,7 +270,10 @@ export function mountV2Layer(html, { root = null } = {}) {
   if (!technical) applyXTransitionPolicy(node);
   const app = technical ? null : host.closest?.('[data-v2-app]');
   const active = document.activeElement;
-  const anchor = deletionConfirmation ? null : (root?.matches?.('button') ? root : (kind === 'bottom' && active?.matches?.('.v2-desktop-v') && app?.contains(active) ? active : null));
+  const candidate = root?.matches?.('button') ? root : (kind === 'bottom' && active?.matches?.('.v2-desktop-v') && app?.contains(active) ? active : null);
+  const sheet = node.querySelector(':scope > .v2-layer');
+  const mobilePopup = (candidate?.matches?.('.ui-select__control') && node.dataset.v2XRole === 'picker') || sheet?.matches?.('.people-action-popup,.desktop-q-action-popup');
+  const anchor = deletionConfirmation || !(isV2DesktopWorkspace(app) || (app && mobilePopup)) ? null : candidate;
   const lockedStage = technical ? null : lockV2StageInteraction(app);
   const releaseHeaderLock = technical ? () => {} : lockModalHeader(app);
   const portalOwner = technical ? null : mountV2ModalPortal(host, app, kind, anchor);
@@ -342,6 +346,7 @@ export function mountV2Layer(html, { root = null } = {}) {
 
   const dismissThroughVeil = () => {
     if (closed || veilDismissing) return;
+    if (portalOwner?.portal.classList.contains('is-anchored') && !isV2DesktopWorkspace(app)) { close(); return; }
     const sheet = node.querySelector(':scope > .v2-layer');
     if (!sheet) {
       close();

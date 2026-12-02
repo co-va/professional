@@ -403,9 +403,11 @@
   .v2-app--workspace>.v2-app__stage:has(>[data-sidebar-calendar-initializing]:not([hidden]))>.v2-fe-deck{visibility:hidden}
   .v2-app--workspace .v2-desktop-calendar:not([hidden]){display:block;grid-column:1;grid-row:1;min-width:0;max-height:62dvh;overflow:auto;padding:0 12px 12px;color:var(--white)}
   .v2-app--workspace>.v2-layer-portal>.v2-layer-backdrop>.v2-layer--bottom{top:50%;left:50%;right:auto;bottom:auto;width:min(440px,90%);height:auto;max-height:85%;min-height:0;translate:-50% -50%;border-radius:14px;animation:none}
-  .v2-app--workspace>.v2-layer-portal.is-anchored>.v2-layer-backdrop>.v2-layer--bottom{top:var(--v2-anchor-top,auto);left:var(--v2-anchor-left);right:auto;bottom:var(--v2-anchor-bottom,auto);width:var(--v2-anchor-width);height:auto;max-height:var(--v2-anchor-max-height);min-height:0;translate:none;padding:12px;animation:none;box-shadow:0 12px 32px rgba(0,0,0,.20)}
-  .v2-app--workspace>.v2-layer-portal.is-anchored .v2-layer__gesture-zone{display:none}
+
 }
+.v2-app--workspace>.v2-layer-portal.is-anchored>.v2-layer-backdrop>.v2-layer--bottom{top:var(--v2-anchor-top,auto);left:var(--v2-anchor-left);right:auto;bottom:var(--v2-anchor-bottom,auto);width:var(--v2-anchor-width);height:auto;max-height:var(--v2-anchor-max-height);min-height:0;translate:none;padding:12px;animation:none;box-shadow:0 12px 32px rgba(0,0,0,.20)}
+  .v2-app--workspace>.v2-layer-portal.is-anchored .v2-layer__gesture-zone{display:none}
+
 
 .v2-desktop-list-actions{display:none}
 @media (min-width:768px) and (min-height:600px){
@@ -610,11 +612,13 @@
 }
 
 /* Contacts Desktop: approved compact action card, using the existing X portal.
-   Mobile and all other X presentations retain their original geometry. */
+   Shared anchored menus use the same presentation on Mobile and Desktop. */
 @media (min-width:768px) and (min-height:600px){
  .people-desktop-actions .people-desktop-icon{display:grid;place-items:center;width:var(--ui-button-height);min-width:var(--ui-button-height);padding:0}
  .people-desktop-actions .people-desktop-add{background:#E0D6D6;border-color:#E0D6D6}
- .v2-app--workspace>.v2-layer-portal.is-anchored>.v2-layer-backdrop>.v2-layer--bottom:is(.people-action-popup,.desktop-q-action-popup){
+
+}
+.v2-app--workspace>.v2-layer-portal.is-anchored>.v2-layer-backdrop>.v2-layer--bottom:is(.people-action-popup,.desktop-q-action-popup){
    border-radius:14px;background:var(--white);padding:8px;overflow:auto;
  }
  :is(.people-action-menu,.desktop-q-action-menu){display:grid;gap:0}
@@ -627,7 +631,7 @@
  :is(.people-action-menu,.desktop-q-action-menu)>.ui-button svg{flex:0 0 20px}
  :is(.people-action-menu,.desktop-q-action-menu)>.ui-button:hover,:is(.people-action-menu,.desktop-q-action-menu)>.ui-button:focus-visible{background:var(--surface-soft);outline-offset:-2px}
  .people-action-popup>[data-add-choice-error]:empty{display:none}
-}
+
 
 /* Desktop lists: the table is the only vertical scroll owner. Keep its
    actual header in the same table so columns never drift. */
@@ -666,7 +670,9 @@
  .v2-app--workspace .v2-front>.v2-z:has([data-people-desktop-toolbar],[data-personal-account-list-host]) .people-table-person{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:2px;width:100%;min-width:0;line-height:1.15}
  .people-table-person__name{font-size:13px;font-weight:650;overflow-wrap:anywhere}
   .people-table-person__phone{font-size:12px;font-weight:400;color:var(--text-secondary);white-space:nowrap;font-variant-numeric:tabular-nums}
- .people-sort-popup :is(.people-action-menu,.desktop-q-action-menu)>.ui-button[aria-pressed="true"]{font-weight:750;background:var(--surface-soft);border-radius:8px}
+
+}
+.people-sort-popup :is(.people-action-menu,.desktop-q-action-menu)>.ui-button[aria-pressed="true"]{font-weight:750;background:var(--surface-soft);border-radius:8px}
  .v2-app--workspace>.v2-layer-portal.is-anchored>.v2-layer-backdrop>.v2-layer--bottom.people-filter-popup{padding:16px}
  .people-filter-popup [data-people-filter-fields]>.form-grid{gap:8px}
  .people-filter-popup [data-people-filter-fields] .field.ui-select:has(>span){display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);align-items:center;gap:10px}
@@ -681,7 +687,7 @@
  .people-filter-selector .ui-selector__option{height:auto;min-height:36px;max-height:none;justify-content:flex-start;font-size:13px;text-align:left;padding:8px}
  .people-filter-selector .ui-selector__option-main{text-align:left}
  .people-filter-selector .ui-selector__option.is-current{background:var(--surface-soft);border-radius:8px}
-}
+
 
 /* Desktop Clients: preserve the approved 110px date columns, make Code visible,
    and reserve independent metric columns. Horizontal overflow stays in the table. */
@@ -1680,4 +1686,9 @@
  .v2-app--workspace [data-inventory-movement-register] .inventory-movement-cell-line{display:block;min-width:0;line-height:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
  .v2-app--workspace [data-inventory-movement-register] .inventory-movement-cell-secondary{font-size:12px;color:var(--text-secondary)}
  .v2-app--workspace [data-inventory-movement-register] td[data-table-column="movement"]>button{display:block;width:100%;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+}
+
+@media (max-width:767px), (max-height:599px){
+ .v2-app--workspace>.v2-layer-portal.is-anchored>.v2-layer-backdrop{background:transparent}
+ .v2-app--workspace>.v2-layer-portal.is-anchored>.v2-layer-backdrop>.v2-layer--bottom{border-radius:14px;background:var(--white);transform:none;overscroll-behavior:contain}
 }

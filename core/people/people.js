@@ -661,18 +661,18 @@ export function renderPeople(root, options = {}) {
   root.peopleSearchInput = searchRow?.querySelector('[data-people-search]') || null;
   root.peopleCounter = wide ? root.closest('[data-v2-z]')?.querySelector('[data-people-count]') || null : null;
   root.peopleRefreshPresentation = () => refreshPeopleList(root);
-  searchRow?.querySelector('[data-people-desktop-filter]')?.addEventListener('click', event => openFilterSettings(root, wide?event.currentTarget:null));
+  searchRow?.querySelector('[data-people-desktop-filter]')?.addEventListener('click', event => openFilterSettings(root, event.currentTarget));
   searchRow?.querySelector('[data-people-desktop-excel]')?.addEventListener('click', event => openPeopleExcelMenu(root, {
-    anchor:wide?event.currentTarget:null,
+    anchor:event.currentTarget,
     getRows: () => {
       if (currentPeopleFilters().loyaltyMode && (root.peopleLoyaltyLoading || root.peopleLoyaltyError)) throw new Error('Список ещё загружается. Повторите выгрузку после обновления.');
       return visiblePeople(root);
     },
     onLoaded: () => renderPeople(root, options)
   }));
-  searchRow?.querySelector('[data-people-desktop-sort]')?.addEventListener('click', event => openSortSettings(root,wide?event.currentTarget:null));
+  searchRow?.querySelector('[data-people-desktop-sort]')?.addEventListener('click', event => openSortSettings(root,event.currentTarget));
   searchRow?.querySelector('[data-people-desktop-view]')?.addEventListener('click', () => openPeopleAppearanceQ(root,options));
-  searchRow?.querySelector('[data-people-desktop-add]')?.addEventListener('click', event => openAddMenu(root,options,wide?event.currentTarget:null));
+  searchRow?.querySelector('[data-people-desktop-add]')?.addEventListener('click', event => openAddMenu(root,options,event.currentTarget));
   root.peopleLoyaltyLoading=Boolean(currentPeopleFilters().loyaltyMode);
   root.peopleLoyaltyError='';
   refreshPeopleList(root);
@@ -720,7 +720,7 @@ export function renderPeople(root, options = {}) {
 }
 
 function openSortSettings(root, anchor = null) {
-  if (anchor && isV2DesktopWorkspace(root.closest('[data-v2-app]'))) {
+  if (anchor) {
     const labels = {nameAsc:'Имя — от А до Я',nameDesc:'Имя — от Я до А',ueiAsc:'Код — по возрастанию',ueiDesc:'Код — по убыванию',lastAsc:'Посещение — сначала ранние',lastDesc:'Посещение — сначала недавние'};
     const markup = '<div class="people-action-menu">' + sortOptions().map(option =>
       button(escapeHtml(labels[option.value] || option.label), {variant:'secondary',data:`data-people-sort-choice="${escapeHtml(option.value)}" aria-pressed="${option.value === getPeopleSortMode()}"`})
@@ -810,7 +810,7 @@ function openFilterSettings(root, anchor = null) {
     <div data-people-filter-fields>${peopleFilterFields(draft)}</div>
     <div class="modal-actions" data-people-filter-actions hidden>
       ${button(desktopMenu ? 'Сбросить' : 'Применить', { data: 'data-people-filter-action', variant: desktopMenu ? 'secondary' : 'primary' })}
-    </div>`, { title: 'Фильтр', variant: 'x', surface: 'app', className: desktopMenu ? 'people-action-popup people-filter-popup' : '' }));
+    </div>`, { title: 'Фильтр', variant: 'x', surface: 'app', className: anchor ? 'people-action-popup people-filter-popup' : '' }));
   if (!layer) return null;
   initDatePickers(layer);
   const action = layer.querySelector('[data-people-filter-action]');
@@ -1005,7 +1005,7 @@ function openPeopleAppearanceQ(root, options = {}) {
 
 function openAddMenu(root, options = {}, anchor = null) {
   const allowReal = canUseRealPersonalData();
-  const desktopMenu = Boolean(anchor && isV2DesktopWorkspace(root.closest('[data-v2-app]')));
+  const desktopMenu = Boolean(anchor);
   const layer = mountModal(anchor || root, modal(`<div class="${desktopMenu ? 'people-action-menu' : 'modal-actions'}">
     ${button(desktopMenu ? '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><circle cx="12" cy="9" r="2.5"/><path d="M8 16c0-3 8-3 8 0M2 7h2m-2 5h2m-2 5h2"/></svg><span>Из контактов</span>' : 'Из контакта', { variant: 'secondary', data: 'data-add-from-contacts' })}
     ${button(desktopMenu ? '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="7" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2m4-12v6m-3-3h6"/></svg><span>Внести вручную</span>' : 'Внести вручную', { variant: 'secondary', data: 'data-add-manual' })}
