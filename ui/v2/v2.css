@@ -732,8 +732,22 @@
  .v2-app--workspace [data-people-list-host] .people-table-debt{color:var(--ui-delete-foreground)}
  .v2-app--workspace [data-people-list-host] .people-table-extra{display:block;overflow:hidden;text-overflow:ellipsis;line-height:12px;font-size:10px}
  .v2-app--workspace [data-people-table-editing] .stock-inline-cell:has(.people-table-extra)>.field>input:not([type="hidden"]){height:24px;min-height:24px;max-height:24px}
- .v2-app--workspace [data-people-list-host] .people-table-value{height:var(--ui-compact-size);min-height:var(--ui-compact-size);max-height:var(--ui-compact-size);padding:0 4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}
  .v2-app--workspace [data-people-table-editing] td{cursor:default!important}
+ .v2-app--workspace [data-people-list-host] .ui-data-table--compact th{white-space:nowrap;overflow-wrap:normal;word-break:normal}
+ .v2-app--workspace [data-people-list-host] .ui-data-table--compact th button{white-space:nowrap;overflow-wrap:normal;word-break:normal}
+ .v2-app--workspace [data-people-list-host] :is(th,td)[data-table-column="account"]{text-align:center}
+ .v2-app--workspace [data-people-list-host] .people-account-check{font-size:17px;font-weight:650;line-height:1}
+ .v2-app--workspace [data-people-list-host] .people-repeat-heading{display:flex;align-items:center;justify-content:space-between;gap:4px;min-width:0}
+ .v2-app--workspace [data-people-list-host] .people-repeat-heading .ui-compact-button{flex:0 0 var(--ui-compact-size);padding:0}
+ .v2-app--workspace [data-people-list-host] .people-inline-link{display:grid;grid-template-columns:112px minmax(0,1fr);align-items:center;gap:4px;min-width:0}
+ .v2-app--workspace [data-people-list-host] .people-inline-link>.field{margin:0;gap:0;min-width:0}
+ .v2-app--workspace [data-people-list-host] .people-inline-link>.field>span:empty{display:none}
+ .v2-app--workspace [data-people-list-host] .people-inline-link>.field>input:not([type="hidden"]){box-sizing:border-box;width:100%;height:28px;min-height:28px;max-height:28px;border:1px solid rgba(65,72,79,.14);border-radius:0;padding:2px 4px;background:transparent;font-size:13px}
+ .v2-app--workspace [data-people-table-editing] .ui-data-table--compact tbody tr:not([data-table-group-level])>td{padding-block:3px;height:var(--h-list-row)}
+ .v2-app--workspace [data-people-list-host] .stock-inline-cell .ui-select__control{padding-inline:6px 20px;gap:3px}
+ .v2-app--workspace [data-people-list-host] .stock-inline-cell .ui-select__value{display:block;white-space:nowrap;text-overflow:ellipsis;max-height:18px}
+ .v2-app--workspace .people-birth-popup{min-width:min(300px,calc(100vw - 24px))}
+
  .v2-app--workspace .people-desktop-tools>[data-people-columns]{color:var(--desktop-h-secondary-ink);background:transparent;border:0}
  .v2-app--workspace [data-people-list-host] .ui-data-table--compact tbody td[data-table-column="name"]:focus-visible{outline:2px solid var(--v2-base);outline-offset:-2px}
 }
@@ -1483,7 +1497,7 @@
  .v2-app--workspace :is([data-inventory-company-list],[data-inventory-order-z-lines],[data-people-list-host]) .stock-inline-cell>.field{gap:0;margin:0;min-width:0}
  .v2-app--workspace :is([data-inventory-company-list],[data-inventory-order-z-lines],[data-people-list-host]) .stock-inline-cell>.field>span:empty{display:none}
  .v2-app--workspace :is([data-inventory-company-list],[data-inventory-order-z-lines],[data-people-list-host]) .stock-inline-cell>.field>input:not([type="hidden"]){box-sizing:border-box;width:100%;height:28px;min-height:28px;max-height:28px;padding:2px 4px;border-radius:0;font-size:13px;line-height:18px}
- .v2-app--workspace [data-inventory-company-list] .stock-inline-cell .ui-select button{box-sizing:border-box;padding:0 6px;font-size:13px}
+ .v2-app--workspace :is([data-inventory-company-list],[data-people-list-host]) .stock-inline-cell .ui-select button{box-sizing:border-box;padding:0 6px;font-size:13px}
  .v2-app--workspace .stock-table-edit-slot{gap:8px}
  .v2-app--workspace .stock-table-edit-slot :is([data-stock-table-save],[data-order-z-save],[data-people-table-save]):not(:disabled){background:var(--v2-base);color:var(--white);border-color:var(--white)}
  .v2-app--workspace .stock-common-editor-x .stock-common-apply:not(:disabled){background:var(--v2-base);border-color:var(--v2-base);color:var(--white)}
@@ -1497,9 +1511,9 @@
  .v2-app--workspace [data-inventory-company-list] .stock-identifier-barcode{color:var(--text-secondary)}
  .v2-app--workspace [data-inventory-company-list] .stock-identifier-barcode:empty{display:none}
  .v2-app--workspace [data-inventory-company-list] .stock-table-fixed tbody tr:not([data-table-group-level])>td{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-height:var(--h-list-row)}
- .v2-app--workspace [data-inventory-company-list] .stock-inline-cell .ui-select__control,.v2-app--workspace [data-inventory-company-list] .stock-counterparty-picker{box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;width:100%;min-width:0;padding:0 6px;border:1px solid rgba(65,72,79,.14);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--desktop-table-header-ink);font-size:13px;background:transparent;height:var(--ui-selector-control-height);min-height:var(--ui-selector-control-height);max-height:var(--ui-selector-control-height);border-radius:var(--ui-button-radius)}
+ .v2-app--workspace :is([data-inventory-company-list],[data-people-list-host]) .stock-inline-cell .ui-select__control,.v2-app--workspace [data-inventory-company-list] .stock-counterparty-picker{box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;width:100%;min-width:0;padding:0 6px;border:1px solid rgba(65,72,79,.14);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--desktop-table-header-ink);font-size:13px;background:transparent;height:var(--ui-selector-control-height);min-height:var(--ui-selector-control-height);max-height:var(--ui-selector-control-height);border-radius:var(--ui-button-radius)}
  .v2-app--workspace [data-inventory-company-list] .stock-counterparty-picker>span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis}
- .v2-app--workspace [data-inventory-company-list] .stock-inline-cell :is(.ui-select__selection,.ui-select__text,.ui-select__value){min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ .v2-app--workspace :is([data-inventory-company-list],[data-people-list-host]) .stock-inline-cell :is(.ui-select__selection,.ui-select__text,.ui-select__value){min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
  .v2-app--workspace :is([data-inventory-company-list],[data-inventory-order-z-lines],[data-people-list-host]) .stock-inline-cell>.field>input:not([type="hidden"]){border:1px solid rgba(65,72,79,.14);color:var(--desktop-table-header-ink);background:transparent}
  .v2-app--workspace [data-inventory-company-list] .stock-table-storage-names{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;text-overflow:ellipsis;white-space:normal;overflow-wrap:anywhere;line-height:16px;max-height:32px;min-width:0}
  .v2-app--workspace .inventory-order-seed-q .inventory-order-seed-save:not(:disabled){background:var(--v2-base);border-color:var(--v2-base);color:var(--white)}
