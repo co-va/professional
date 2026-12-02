@@ -144,10 +144,10 @@ export function renderDesktopServiceCatalog(host,{root,toolbar,onChanged,state,k
     if(!editable.includes(id)||(id==='name'&&item.inventoryItemId))return '';
     const val=valueFor(item,id);
     const data='data-service-inline-field="'+id+'" data-service-inline-id="'+escapeHtml(item.id)+'"';
-    if(id==='workplaces')return '<span class="stock-inline-cell"><button type="button" class="ui-select__control service-workplace-trigger" data-service-workplace-editor="'+escapeHtml(item.id)+'" aria-label="'+escapeHtml('Добавить рабочее пространство: '+item.name)+'"><span class="ui-select__value">'+val.length+'</span>'+WORKPLACE_ADD_ICON+'</button></span>';
+    if(id==='workplaces')return '<span class="stock-inline-cell" '+data+'><button type="button" class="ui-select__control service-workplace-trigger" data-service-workplace-editor="'+escapeHtml(item.id)+'" aria-label="'+escapeHtml('Добавить рабочее пространство: '+item.name)+'"><span class="ui-select__value">'+val.length+'</span>'+WORKPLACE_ADD_ICON+'</button></span>';
     if(id==='duration')return '<span class="stock-inline-cell" '+data+'>'+durationPicker({name:'serviceInline_duration',label:'',value:val})+'</span>';
     if(id==='price'&&!item.inventoryItemId&&(val.free||val.mode!=='amount')){
-      return '<span class="stock-inline-cell"><button type="button" class="ui-select__control" data-service-cost-editor="'+escapeHtml(item.id)+'" aria-label="'+escapeHtml('Цена '+item.name)+'"><span class="ui-select__value">'+escapeHtml(Object.values(costListParts(val)).filter(Boolean).join(' ')||'Цена')+'</span><span class="ui-select__chevron" aria-hidden="true">⌄</span></button></span>';
+      return '<span class="stock-inline-cell" '+data+'><button type="button" class="ui-select__control" data-service-cost-editor="'+escapeHtml(item.id)+'" aria-label="'+escapeHtml('Цена '+item.name)+'"><span class="ui-select__value">'+escapeHtml(Object.values(costListParts(val)).filter(Boolean).join(' ')||'Цена')+'</span><span class="ui-select__chevron" aria-hidden="true">⌄</span></button></span>';
     }
     return '<span class="stock-inline-cell" '+data+'>'+field({name:'serviceInline_'+id,value:id==='price'?key(val.amount??val.from):key(val),type:id==='name'?'text':'number',min:id==='name'?undefined:'0',step:id==='price'?'0.01':undefined,inputmode:id==='price'?'decimal':undefined,aria:fieldLabel(id)+' '+item.name})+'</span>';
   };
