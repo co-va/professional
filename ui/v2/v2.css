@@ -1881,15 +1881,13 @@
 .v2-app--workspace [data-v2-z-header] [data-inventory-add-item].ui-button{
  box-sizing:border-box;display:grid;place-items:center;flex:0 0 var(--ui-button-height);width:var(--ui-button-height);min-width:var(--ui-button-height);max-width:var(--ui-button-height);height:var(--ui-button-height);min-height:var(--ui-button-height);max-height:var(--ui-button-height);padding:0;border:1px solid var(--desktop-h-secondary-ink);border-radius:var(--ui-button-radius);background:var(--desktop-h-secondary-ink);color:var(--desktop-table-header-ink)
 }
-.v2-app--workspace .inventory-classification-q [data-v2-q-header] .desktop-q-toolbar>[data-inventory-group-add].ui-compact-button{
- box-sizing:border-box;display:grid;place-items:center;flex:0 0 var(--ui-button-height);width:var(--ui-button-height);min-width:var(--ui-button-height);max-width:var(--ui-button-height);height:var(--ui-button-height);min-height:var(--ui-button-height);max-height:var(--ui-button-height);padding:0;border:1px solid var(--v2-base);border-radius:var(--ui-button-radius);background:var(--v2-base);color:var(--white)
-}
+
 .v2-app--workspace .inventory-classification-q [data-v2-q-header] .desktop-q-toolbar>[data-inventory-criteria-edit].ui-button,
 .v2-app--workspace>.v2-layer-portal.is-q>.v2-layer-backdrop[data-v2-q="true"]>.v2-layer--standard.desktop-q-fixed-tools.inventory-classification-q .desktop-q-toolbar>.desktop-q-action-slot[data-inventory-criteria-edit].ui-button{
  box-sizing:border-box;display:grid;place-items:center;flex:0 0 var(--ui-button-height);width:var(--ui-button-height);min-width:var(--ui-button-height);max-width:var(--ui-button-height);height:var(--ui-button-height);min-height:var(--ui-button-height);max-height:var(--ui-button-height);padding:0;border-radius:var(--ui-button-radius);background:var(--white);border:1px solid var(--border);color:var(--text)
 }
 .v2-app--workspace .inventory-classification-q [data-v2-q-header] .desktop-q-toolbar>[data-inventory-criteria-edit][aria-pressed="true"].ui-button,
-.v2-app--workspace>.v2-layer-portal.is-q>.v2-layer-backdrop[data-v2-q="true"]>.v2-layer--standard.desktop-q-fixed-tools.inventory-classification-q .desktop-q-toolbar>.desktop-q-action-slot[data-inventory-criteria-edit].ui-button[aria-pressed="true"]{background:var(--v2-base);border-color:var(--v2-base);color:var(--white)}
+.v2-app--workspace>.v2-layer-portal.is-q>.v2-layer-backdrop[data-v2-q="true"]>.v2-layer--standard.desktop-q-fixed-tools.inventory-classification-q .desktop-q-toolbar>.desktop-q-action-slot[data-inventory-criteria-edit].ui-button[aria-pressed="true"]{background:var(--desktop-h-secondary-ink);border-color:var(--desktop-h-secondary-ink);color:var(--desktop-table-header-ink)}
 .v2-app--workspace .inventory-classification-q [data-v2-q-header] [data-inventory-group-save].ui-button{background:var(--v2-base);border-color:var(--v2-base);color:var(--white);height:var(--ui-button-height);min-height:var(--ui-button-height);max-height:var(--ui-button-height)}
 .v2-app--workspace .inventory-classification-q [data-v2-q-header] [data-inventory-group-save][hidden]{display:none!important}
 .v2-app--workspace [data-inventory-criteria-table] .ui-data-table--compact table{width:100%;min-width:0;table-layout:fixed;border-collapse:collapse}
@@ -1940,3 +1938,12 @@
 
 .v2-app--workspace tr[data-stock-brand-color]>td,.v2-app--workspace [data-stock-brand-color].list-entry .list-entry__content{background:var(--table-level-bg);color:var(--table-level-ink)}
 .v2-app--workspace [data-stock-brand-color] :is(.inventory-table-row-button,.list-entry__title,.list-entry__right-top){color:var(--table-level-ink)}
+
+/* Directory-level actions stay adjacent to their table, not in the Q toolbar. */
+.v2-app--workspace .inventory-classification-q>[data-v2-q-body]>.inventory-group-table-tools{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:var(--ui-compact-size);margin:0 0 4px;padding:0}
+.v2-app--workspace .inventory-classification-q .inventory-group-table-tools>[data-service-group-count]{width:auto;margin:0;text-align:left;flex:0 1 auto}
+.v2-app--workspace .inventory-classification-q .inventory-group-table-tools>[data-inventory-group-add]{flex:0 0 var(--ui-compact-size);width:var(--ui-compact-size);height:var(--ui-compact-size);min-height:0;padding:0;margin:0;background:transparent;border:0;color:var(--text);font-size:24px}
+.v2-app--workspace .inventory-classification-q>[data-v2-q-body]{gap:0}
+@media (min-width:768px) and (min-height:600px){
+ .v2-app--workspace>.v2-layer-portal.is-q>.v2-layer-backdrop[data-v2-q="true"]>.v2-layer--standard.inventory-classification-q{--v2-desktop-q-content-start:calc(var(--v2-desktop-q-title-height) + var(--v2-desktop-q-tool-height) + 8px)}
+}

@@ -85,17 +85,18 @@ export function classificationOptions(value = '') {
 // The same compact native table and server operations serve both viewports.
 export function openInventoryClassificationGroups(onSaved = () => {}){
   const q=mountModal(document.body,modal(
-    '<output data-service-group-count aria-label="Количество групп" aria-live="polite"></output><div data-desktop-group-content></div><p class="form-error" role="alert" data-inventory-group-error></p>'+
+    '<div class="inventory-group-table-tools"><output data-service-group-count aria-label="Количество групп" aria-live="polite"></output>'+
+    compactButton({kind:'add',data:'data-inventory-group-add title="Добавить группу"',aria:'Добавить группу'})+'</div>'+
+    '<div data-desktop-group-content></div><p class="form-error" role="alert" data-inventory-group-error></p>'+
     button('Сохранить',{className:'desktop-q-h-action',data:'data-inventory-group-save hidden'})+
-    button(BULK_ICON,{variant:'secondary',data:'data-inventory-criteria-edit aria-pressed="false"',aria:'Редактор'})+
-    compactButton({kind:'add',className:'v2-desktop-tool-primary',data:'data-inventory-group-add title="Добавить группу"',aria:'Добавить группу'}),
+    button(BULK_ICON,{variant:'secondary',data:'data-inventory-criteria-edit aria-pressed="false"',aria:'Редактор'}),
     {title:'Группы',variant:'q',surface:'app',className:'desktop-service-groups-q inventory-classification-q'}));
   if(!q)return null;
   const host=q.querySelector('[data-desktop-group-content]'),count=q.querySelector('[data-service-group-count]'),
     add=q.querySelector('[data-inventory-group-add]'),error=q.querySelector('[data-inventory-group-error]'),
     edit=q.querySelector('[data-inventory-criteria-edit]'),
     save=q.querySelector('[data-inventory-group-save]');
-  for(const control of [edit,add,save])moveDesktopQTool(control,{compactHeader:true});
+  for(const control of [edit,save])moveDesktopQTool(control,{compactHeader:true});
   let current=getInventoryCriteria()||[],busy=false,editing=false,dispose=()=>{},serial=0;
   const expanded=new Set(),drafts=new Map();
   const colorDrafts=new Map();
