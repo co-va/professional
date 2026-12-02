@@ -49,7 +49,6 @@
 }
 
 /* Shared anchored selector presentation, independent of viewport. */
- .v2-app--workspace>.v2-layer-portal.is-anchored>.v2-layer-backdrop[data-v2-x-role="picker"]:has(>.v2-layer--bottom:has(>[data-ui-selector])){background:transparent}
  .v2-app--workspace>.v2-layer-portal.is-anchored>.v2-layer-backdrop[data-v2-x-role="picker"]>.v2-layer--bottom:has(>[data-ui-selector]){background:var(--white);border-radius:var(--ui-button-radius);padding:8px}
  .v2-app--workspace>.v2-layer-portal.is-anchored>.v2-layer-backdrop[data-v2-x-role="picker"]>.v2-layer--bottom:has(>[data-ui-selector]) :is([data-ui-selector],.ui-selector__wheel,.ui-selector__viewport){background:transparent;border:0;border-radius:0;box-shadow:none}
  .v2-app--workspace>.v2-layer-portal.is-anchored>.v2-layer-backdrop[data-v2-x-role="picker"]>.v2-layer--bottom:has(>[data-ui-selector]) .ui-selector__viewport{padding:0}

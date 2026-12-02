@@ -132,6 +132,8 @@ function mountV2ModalPortal(host, app = null, kind = 'standard', anchor = null) 
   };
 }
 
+// Keep the modal veil and its interaction locks until rapid dismissal taps settle.
+const ANCHORED_VEIL_SETTLE_MS = 320;
 const modalHeaderLocks = new WeakMap();
 
 function retainModalHeaderTarget(target) {
@@ -344,9 +346,29 @@ export function mountV2Layer(html, { root = null } = {}) {
     if (qLayer) window.dispatchEvent(new CustomEvent('va-tools:v2-context-changed'));
   };
 
+  const isAnchoredPopup = () => Boolean(portalOwner?.portal.classList.contains('is-anchored'));
+  const cancelVeilTimer = () => {
+    if (veilDismissTimer) window.clearTimeout(veilDismissTimer);
+    veilDismissTimer = 0;
+  };
+  const settleAnchoredVeil = () => {
+    cancelVeilTimer();
+    // Never uncover the background while an outside finger is still down.
+    if (veilPointerId != null) return;
+    veilDismissTimer = window.setTimeout(close, ANCHORED_VEIL_SETTLE_MS);
+  };
   const dismissThroughVeil = () => {
-    if (closed || veilDismissing) return;
-    if (portalOwner?.portal.classList.contains('is-anchored') && !isV2DesktopWorkspace(app)) { close(); return; }
+    if (closed) return;
+    if (isAnchoredPopup()) {
+      if (!veilDismissing) {
+        veilDismissing = true;
+        node.classList.add('is-veil-settling');
+        if (sheet) sheet.inert = true;
+      }
+      settleAnchoredVeil();
+      return;
+    }
+    if (veilDismissing) return;
     const sheet = node.querySelector(':scope > .v2-layer');
     if (!sheet) {
       close();
@@ -362,7 +384,11 @@ export function mountV2Layer(html, { root = null } = {}) {
   };
 
   const handleOutsidePointerDown = (event) => {
-    if (closed || technical || !isTopApplicationLayer() || eventIsOwnedByModal(event)) return;
+    if (closed || technical || !isTopApplicationLayer() || (!veilDismissing && eventIsOwnedByModal(event))) return;
+    if (veilDismissing && isAnchoredPopup()) {
+      cancelVeilTimer();
+      event.preventDefault();
+    }
     veilPointerId = event.pointerId;
     veilPointerX = event.clientX;
     veilPointerY = event.clientY;
@@ -384,17 +410,18 @@ export function mountV2Layer(html, { root = null } = {}) {
     resetVeilPointer();
     event.preventDefault();
     event.stopImmediatePropagation();
-    if (shouldDismiss) dismissThroughVeil();
+    if (shouldDismiss || (veilDismissing && isAnchoredPopup())) dismissThroughVeil();
   };
 
   const handleOutsidePointerCancel = (event) => {
     if (closed || technical || veilPointerId == null || event.pointerId !== veilPointerId) return;
     resetVeilPointer();
     event.stopImmediatePropagation();
+    if (veilDismissing && isAnchoredPopup()) settleAnchoredVeil();
   };
 
   const handleOutsideClick = (event) => {
-    if (closed || technical || !isTopApplicationLayer() || eventIsOwnedByModal(event)) return;
+    if (closed || technical || !isTopApplicationLayer() || (!veilDismissing && eventIsOwnedByModal(event))) return;
     event.preventDefault();
     event.stopImmediatePropagation();
     dismissThroughVeil();
