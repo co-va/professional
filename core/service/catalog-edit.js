@@ -1,34 +1,13 @@
-import { procedureVisibleInBooking } from './procedures/selection.js';
-
 // Draft validation for the one Service catalogue editor. Derived statistics and
 // Stock identity are not editable fields. All persistence stays with data owners.
 export function serviceEditFields(kind){
-  return kind==='procedures'?['name','price','duration','booking']:['name','price'];
+  return kind==='procedures'?['name','price','duration']:['name','price'];
 }
 export function serviceDraftValue(item,id){
-  if(id==='booking')return {
-    base:item.visibleInPublicBooking!==false,
-    spaces:(Array.isArray(item.workplaces)?item.workplaces:[]).map(space=>{
-      const id=String(space.workplaceId??space.key??space.id??'');
-      return [id,procedureVisibleInBooking(item,id)];
-    }).sort((a,b)=>a[0].localeCompare(b[0]))
-  };
   if(id==='price')return item.cost||{mode:'amount',amount:'',free:false};
   return String(item[id]??'');
 }
-export function serviceBookingState(value){
-  if(typeof value==='boolean')return value;
-  if(!value)return null;
-  const states=[value.base,...value.spaces.map(([,enabled])=>enabled)];
-  return states.every(Boolean)?true:states.every(enabled=>!enabled)?false:null;
-}
 export function serviceSameValue(id,a,b){
-  if(id==='booking'){
-    if(typeof a==='boolean'||typeof b==='boolean'){
-      return serviceBookingState(a)===serviceBookingState(b);
-    }
-    return JSON.stringify(a)===JSON.stringify(b);
-  }
   if(id==='price'){
     const normalize=cost=>{
       if(!cost)return null;
@@ -54,10 +33,6 @@ export function applyServiceDraft(item,draft,kind,validateCostDefinition){
       const raw=String(value).trim(),duration=Number(raw);
       if(!raw||!Number.isSafeInteger(duration)||duration<0)throw Error('Укажите время работы в минутах: '+item.name);
       next.duration=duration;
-    }else if(id==='booking'){
-      if(typeof value!=='boolean')throw Error('Укажите участие в онлайн-записи.');
-      next.visibleInPublicBooking=value;
-      if(Array.isArray(item.workplaces))next.workplaces=item.workplaces.map(space=>({...space,visibleInPublicBooking:value}));
     }else{
       const cost={...value};
       if(item.inventoryItemId){

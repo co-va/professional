@@ -1265,7 +1265,6 @@
  .v2-app--workspace [data-service-table-kind] [data-service-column="usage"]{grid-column:var(--service-column-usage,6)}
  .v2-app--workspace [data-service-table-kind] [data-service-column="minutes"]{grid-column:var(--service-column-minutes,7)}
  .v2-app--workspace [data-service-table-kind] [data-service-column="revenue"]{grid-column:var(--service-column-revenue,8)}
- .v2-app--workspace [data-service-table-kind] [data-service-column="booking"]{grid-column:var(--service-column-booking,9);text-align:center}
  .v2-app--workspace [data-service-table-kind] .service-desktop-group-header>[data-service-column]{display:grid;align-content:center;line-height:1.2}
  .v2-app--workspace [data-service-table-kind] .service-desktop-group-header>[data-service-column="name"]{grid-column:var(--service-column-name,3);text-align:left}
  .v2-app--workspace [data-service-table-kind] [data-service-column="price"]{grid-column:var(--service-column-price,4)}
@@ -1764,8 +1763,6 @@
 
 /* Service uses the same toolbar, editor controls and list/track owners as Contacts. */
 .v2-app--workspace [data-service-catalog]{position:relative}
-.v2-app--workspace [data-service-catalog] .service-booking-cell{display:grid;place-items:center}
-.v2-app--workspace [data-service-catalog] [data-service-booking-check]:indeterminate+.ui-compact-check__mark::after,.v2-app--workspace [data-service-bulk-booking]:indeterminate+.ui-compact-check__mark::after{content:"−";font-weight:750;color:var(--text)}
 .v2-app--workspace [data-service-table-kind] [data-service-column][hidden]{display:none!important}
 .v2-app--workspace [data-service-inline-field="duration"] .duration-picker__label:empty{display:none}
 .v2-app--workspace [data-service-inline-field="duration"] .duration-picker__button{min-width:0;padding-inline:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px}
