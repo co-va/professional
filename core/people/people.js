@@ -73,7 +73,7 @@ import { getPeopleFilters, getPeopleSortMode, setPeopleFilters, setPeopleSortMod
 import { buildPersonRelationshipSections } from './programs.js';
 import { openPersonProgramActions, personProgramActionTypes } from '../loyalty/person-program-actions.js';
 import { listPersonDeposits } from '../loyalty/deposit/data.js';
-import { peopleHasAssignedDiscount, peopleAssignedPrograms, peopleAssignedProgramCondition, peopleProgramDisplay, peopleProgramOptions, refreshPeopleLoyaltyData } from './loyalty-filter.js';
+import { peopleHasAssignedDiscount, peopleAssignedPrograms, peopleAssignedProgramCondition, peopleProgramOptions, refreshPeopleLoyaltyData } from './loyalty-filter.js';
 import { openPersonRecordCreation } from './record-creation.js';
 import { canUseRealPersonalData } from '../access.js';
 import { isTelegramUserId, loadTelegramUsernames, telegramDisplay } from './telegram-usernames.js';
@@ -559,7 +559,7 @@ function peoplePrimaryValue(person,key,all=getAllPeople()){
   if(peopleContactKey(key))return peopleContactSlot(person,all,key).value;
   if(key==='code')return person.uei||getUEI('person',person.key)||'';
   if(key==='links'||key==='tags')return person[key]||[];
-  if(key==='programs')return peopleProgramDisplay(person);
+  if(key==='programs')return [...peopleAssignedPrograms(person).values()].map(x=>x.name).join(', ');
   if(key==='discountPercent')return String(getPersonPriceCondition(person).sources.find(s=>s.type==='personal')?.percent||'');
   return String(person[key]||'');
 }
