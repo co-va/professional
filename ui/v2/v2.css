@@ -1856,10 +1856,11 @@
 .v2-app--workspace .service-consumables-q [data-procedure-consumable-cost][hidden]{display:none!important}
 @media (max-width:767px), (max-height:599px){
  .v2-app--workspace .service-consumables-q .ui-data-table--compact thead{display:none}
- .v2-app--workspace .service-consumable-picker--flat .ui-data-table--compact thead{display:none}
- .v2-app--workspace .service-consumables-q .ui-data-table--compact :is(th,td)[data-table-column="quantity"]{width:64px}
- .v2-app--workspace .service-consumables-q .ui-data-table--compact :is(th,td)[data-table-column="unit"]{width:54px}
- .v2-app--workspace .service-consumables-q .ui-data-table--compact :is(th,td)[data-table-column="remove"]{width:32px;padding-inline:2px}
+ .v2-app--workspace .service-consumables-q .ui-data-table--compact col[data-table-column="drag"]{width:28px}
+ .v2-app--workspace .service-consumable-picker--flat .ui-list__item.desktop-table-picker-check{position:relative;cursor:pointer;min-height:var(--h-list-row,44px);justify-items:start;text-align:left}
+ .v2-app--workspace .service-consumables-q .ui-data-table--compact :is(th,td,col)[data-table-column="quantity"]{width:64px}
+ .v2-app--workspace .service-consumables-q .ui-data-table--compact :is(th,td,col)[data-table-column="unit"]{width:54px}
+ .v2-app--workspace .service-consumables-q .ui-data-table--compact :is(th,td,col)[data-table-column="remove"]{width:32px;padding-inline:2px}
  .v2-app--workspace .service-consumables-q .desktop-inline-capacity>.field{display:block;margin:0}
  .v2-app--workspace .service-consumables-q .desktop-inline-capacity>.field>span{display:none}
  .v2-app--workspace .service-consumables-q .desktop-inline-capacity input[type="number"]{box-sizing:border-box;width:100%;height:34px;min-height:34px;max-height:34px;padding:4px 6px;font-size:16px;appearance:textfield}

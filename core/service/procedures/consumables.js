@@ -237,7 +237,7 @@ export function openConsumablePicker(selected, onPick, { anchor = null, multiple
         escapeHtml(row.id) + '" aria-label="Добавить ' + escapeHtml(row.title) + '">' + text + '</button>';
     };
     membership = new Map();
-    if (stockSelection) {
+    if (stockSelection && !flatMobile) {
       host.innerHTML = dataTable({
         compact: true, caption: title,
         columns: [
@@ -434,8 +434,7 @@ export async function openProcedureConsumables(procedureId, onSaved = () => {}) 
       }
       return escapeHtml(row.unit || row.units[0] || '—');
     };
-    return dataTable({ compact: true, caption: section.name || 'Расходники',
-      columns: [
+    const columns = [
         ...(editing ? [{ key: 'drag', label: '', sortable: false, narrow: true, render: row => dragHandle('row', row.title) }] : []),
         { key: 'title', label: 'Наименование', sortable: false, render: row =>
           '<span class="service-consumable-title">' + escapeHtml(row.title) + '</span>' +
@@ -444,8 +443,11 @@ export async function openProcedureConsumables(procedureId, onSaved = () => {}) 
         { key: 'unit', label: 'Ед.', sortable: false, narrow: true, render: unit },
         ...(editing ? [{ key: 'remove', label: '', sortable: false, narrow: true, render: row =>
           compactButton({ kind: 'remove', aria: 'Убрать ' + row.title, data: 'data-procedure-remove' + attr(row) }) }] : []),
-      ], rows: entries,
-    });
+      ];
+    const markup = dataTable({ compact: true, caption: section.name || 'Расходники', columns, rows: entries });
+    // Hidden table headers must not own the column geometry on mobile.
+    return desktop ? markup : markup.replace('</caption><thead>', '</caption><colgroup>' +
+      columns.map(column => '<col data-table-column="' + escapeHtml(column.key) + '">').join('') + '</colgroup><thead>');
   };
   function reorderByKeys(values, keys, id) {
     const byId = new Map(values.map(value => [id(value), value]));
