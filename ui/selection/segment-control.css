@@ -27,7 +27,7 @@
   white-space:nowrap;
 }
 .segment-control button.is-active{
-  background:var(--text);
+  background:var(--surface-dark);
   color:var(--white);
   font-weight:650;
 }

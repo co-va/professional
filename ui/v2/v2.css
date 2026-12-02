@@ -67,7 +67,7 @@
 .v2-header__avatar--initials{font-weight:800}
 
 /* C exists only when the current context has an add action. */
-.v2-header__slot--c .v2-header__control{box-sizing:border-box;width:max-content;min-width:42px;height:42px;padding:0 12px;border:1px solid #fff;border-radius:12px;background:#111;color:#fff;white-space:nowrap}
+.v2-header__slot--c .v2-header__control{box-sizing:border-box;width:max-content;min-width:42px;height:42px;padding:0 12px;border:1px solid #fff;border-radius:12px;background:var(--v2-base);color:#fff;white-space:nowrap}
 .v2-header__slot--c .v2-header__control--white{border-color:#111;background:#fff;color:#111}
 .v2-header__slot--c .v2-header__control--danger{border-color:var(--ui-delete-foreground);background:var(--ui-delete-background);color:var(--ui-delete-foreground)}
 .v2-header__slot--c .v2-header__control:disabled{border-color:#B7B7B7;background:var(--v2-disabled);color:#777}
