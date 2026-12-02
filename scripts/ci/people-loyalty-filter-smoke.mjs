@@ -104,3 +104,16 @@ assert.deepEqual(Array.from(filterPeople(persons,{loyaltyMode:'program',loyaltyP
   ['program-person']);
 await helper.refreshPeopleLoyaltyData();
 console.log('People loyalty filter PASS: one selector, conditional program, real assignments and discounts.');
+
+const mobileFields=runInNewContext(sourceBetween('const PEOPLE_EDIT_COLUMNS=','function mobilePeopleFieldStorage(')+'\n({normalizeMobilePeopleFields})');
+assert.deepEqual(Array.from(mobileFields.normalizeMobilePeopleFields(['gender','firstVisit','lastVisit','debt','gender','bad'])),['gender','firstVisit','lastVisit']);
+assert.deepEqual(Array.from(mobileFields.normalizeMobilePeopleFields(['bad','discountPercent','discountPercent'])),['discountPercent']);
+assert.deepEqual(Array.from(mobileFields.normalizeMobilePeopleFields(null)),[]);
+const mobileHeader=read('ui/v2/header.js');
+const mobileWorkspace=read('professional/workspace.js');
+assert.ok(mobileHeader.includes("kind==='counter'&&role==='c'"));
+assert.ok(mobileWorkspace.includes("contextRoot===surface&&!isV2DesktopWorkspace"));
+assert.ok(peopleSource.includes("edit.mobileField=field.key;edit.active=true;"));
+assert.ok(peopleSource.includes("bindPeopleInlineControls(root,host,items)"));
+assert.ok(peopleSource.includes("edit.mobileField=''"));
+console.log('Mobile People field limit, single-field state and C counter source PASS');

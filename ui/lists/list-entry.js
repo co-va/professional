@@ -26,6 +26,9 @@ export function v2ListEntry({
   rightTop = '',
   rightBottom = '',
   columns = [],
+  columnAction = null,
+  columnEditor = '',
+  selectionControl = '',
   image = '',
   initial = '?',
   leadingSwatch = '',
@@ -78,18 +81,20 @@ export function v2ListEntry({
   const reorderAction = reorderHandle
     ? `<span class="list-entry__reorder-handle" data-reorder-handle role="button" tabindex="0" aria-label="${escapeHtml(reorderAria)}"><span aria-hidden="true">⋮⋮</span></span>`
     : '';
-  const selectionAction = selectable
+  const selectionAction = !interactive&&selectionControl ? selectionControl : selectable
     ? `<span class="list-entry__selector" aria-hidden="true"></span>`
     : '';
   const firstLine = overline ? `<strong>${escapeHtml(overline)}</strong>` : '';
   const classes = ['list-entry', image ? 'has-image' : '', columnMode ? 'list-entry--columns' : '', selectable ? 'is-selectable' : '', selected ? 'is-selected' : '', className].filter(Boolean).join(' ');
 
   if (columnMode) {
+    const content=columnValues.map((column,index)=>`<span class="list-entry__column list-entry__column--${index+1}">${columnLines(column)}</span>`).join('');
+    const columnMarkup=!interactive&&columnAction?`<button type="button" class="list-entry__columns list-entry__column-action" ${columnAction.data||''} aria-label="${escapeHtml(columnAction.aria||'Открыть')}">${content}</button>`:`<span class="list-entry__columns">${content}</span>`;
     return `<${tag} class="${classes}"${attrs}${style}>
       <span class="list-entry__background" aria-hidden="true"></span>
       <span class="list-entry__content">
-        ${reorderAction}${swatch}<span class="list-entry__columns">${columnValues.map((column, index) => `<span class="list-entry__column list-entry__column--${index + 1}">${columnLines(column)}</span>`).join('')}</span>
-        ${action}${deleteAction}${selectionAction}
+        ${reorderAction}${swatch}${columnMarkup}
+        ${!interactive?columnEditor:''}${action}${deleteAction}${selectionAction}
       </span>
     </${tag}>`;
   }
