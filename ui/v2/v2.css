@@ -1807,13 +1807,12 @@
 }
 
 /* Shared consumables selection: fixed tools and one scroll owner, on both devices. */
-.v2-app--workspace .desktop-table-popup.service-consumable-picker .desktop-table-picker-tools{flex:0 0 auto;padding-bottom:12px}
 .v2-app--workspace .desktop-table-popup.service-consumable-picker{display:flex;flex-direction:column;min-height:0;overflow:hidden}
 .v2-app--workspace .desktop-table-popup.service-consumable-picker>[data-consumable-choices]{flex:0 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain}
 .v2-app--workspace .desktop-table-popup.service-consumable-picker>.consumable-picker-apply{flex:0 0 auto;position:static;margin:8px 0 0;display:flex;justify-content:flex-end}
 .v2-app--workspace .desktop-table-popup.service-consumable-picker>.consumable-picker-apply[hidden]{display:none!important}
 .v2-app--workspace .desktop-table-popup.service-consumable-picker>.consumable-picker-apply>.ui-button{width:112px;height:36px;min-height:36px;border-radius:10px;font-size:13px}
-.v2-app--workspace .service-consumable-picker .desktop-table-picker-tools{display:flex;align-items:center;gap:8px;min-width:0;margin:0;padding-bottom:12px}
+.v2-app--workspace .service-consumable-picker .desktop-table-picker-tools{display:flex;flex:0 0 auto;align-items:center;gap:8px;min-width:0;margin:0;padding-bottom:12px}
 .v2-app--workspace .service-consumable-picker .desktop-table-picker-tools>.field{flex:1 1 0;min-width:0;margin:0}
 .v2-app--workspace .service-consumable-picker .desktop-table-picker-tools>.field>span:empty{display:none}
 .v2-app--workspace .service-consumable-picker [data-consumable-choices]>.ui-list{gap:0;border-radius:var(--radius-control,14px);overflow:hidden}
@@ -1822,7 +1821,6 @@
 .v2-app--workspace .service-consumables-q [data-procedure-consumable-cost]:not([hidden]){margin:8px 0 0}
 .v2-app--workspace .service-consumables-q [data-procedure-consumable-cost][hidden]{display:none!important}
 @media (max-width:767px), (max-height:599px){
- .v2-app--workspace .service-consumables-q [data-q-compact-header] .desktop-q-toolbar>.ui-compact-button--add,
  .v2-app--workspace .service-consumables-q[data-q-compact-header] .desktop-q-toolbar>.ui-compact-button--add{background:var(--v2-base);border-color:var(--v2-base);color:var(--desktop-h-secondary-ink,#E0D6D6);width:var(--ui-button-height);height:var(--ui-button-height);min-width:var(--ui-button-height);max-width:var(--ui-button-height);min-height:var(--ui-button-height);max-height:var(--ui-button-height);flex:0 0 var(--ui-button-height);margin:0}
  .v2-app--workspace .service-consumables-q[data-q-compact-header] .desktop-q-toolbar+.v2-q-title{font-size:16px}
 }
