@@ -4038,7 +4038,10 @@ function renderStock(root) {
   ]);
   // Z1 owns the scope selector in its Shared Header, not in the scrollable
   // brand list. Keep a visible fallback if the host has not been mounted.
-  const mobileTools='<div class="ui-header-action-stack">'+scopeSelector+'<div class="ui-header-actions">'+button(STORAGE_ICON,{variant:'secondary',data:'data-inventory-mobile-storage',aria:'Склады'})+button(GROUP_ICON,{variant:'secondary',data:'data-inventory-desktop-groups',aria:'Группы'})+button(VIEW_ICON,{variant:'secondary',data:'data-inventory-desktop-view',aria:'Вид'})+button('+',{data:'data-inventory-add-item',aria:'Добавить позицию'})+'</div></div>';
+  const mobileTools='<div class="ui-header-action-stack">'+scopeSelector+'<div class="ui-header-actions">'+button(STORAGE_ICON,{variant:'secondary',data:'data-inventory-mobile-storage',aria:'Склады'})+button(GROUP_ICON,{variant:'secondary',data:'data-inventory-desktop-groups',aria:'Группы'})+button(VIEW_ICON,{variant:'secondary',data:'data-inventory-desktop-view',aria:'Вид'})+button('+',{data:'data-inventory-add-item',aria:'Добавить позицию'})+'</div><div class="ui-header-query">'+
+    '<div class="ui-search-field">'+field({name:'inventoryRootSearch',type:'search',placeholder:'Поиск',autocomplete:'off',data:'data-inventory-root-search'})+'</div>'+
+    compactButton({kind:'filter',data:'data-inventory-root-filter',aria:'Фильтр'})+
+    compactButton({kind:'sort',data:'data-inventory-root-sort',aria:'Сортировка'})+'</div></div>';
   const headerRows=desktop?[inventoryDesktopHeader(root,'Остатки',field({name:'inventoryRootSearch',type:'search',placeholder:'Поиск',autocomplete:'off',data:'data-inventory-root-search'}),[
     {kind:'filter',data:'data-inventory-root-filter',aria:'Фильтр'},
     {kind:'sort',data:'data-inventory-root-sort',aria:'Сортировка'},
@@ -4053,10 +4056,10 @@ function renderStock(root) {
   const scopeInput=headerRows[0]?.querySelector('[name="inventoryStockScope"]')
     || root.querySelector('[name="inventoryStockScope"]');
   const scopeRows=()=>getInventoryItems().filter(item=>inventoryItemBelongsToStorage(item,STOCK_VIEW.storageScope));
-  const search=headerRows[0]?.querySelector('[data-inventory-root-search]');
+  const search=(headerRows[0]||root)?.querySelector('[data-inventory-root-search]');
   let filters={availability:'',supplier:'',usage:''},sort='manual';
-  const visibleRows=()=>scopeRows().filter(item=>!desktop||
-    ((!normalizedSearch(search?.value)||itemSearchText(item).includes(normalizedSearch(search?.value)))&&matchesStockFilters(item,filters,getInventoryClassificationGroups(),getInventoryStorageLocations())));
+  const visibleRows=()=>scopeRows().filter(item=>
+    (!normalizedSearch(search?.value)||itemSearchText(item).includes(normalizedSearch(search?.value)))&&matchesStockFilters(item,filters,getInventoryClassificationGroups(),getInventoryStorageLocations()));
   let disposeBrandReorder=()=>{};
   const refresh=()=>{
     disposeBrandReorder();
@@ -4069,8 +4072,8 @@ function renderStock(root) {
       itemsForView:visibleRows,
       criteria,
       brandValues:first?.values||[],
-      sort:desktop?sort:undefined,
-      onReorder:first&&(!desktop||sort==='manual'&&!normalizedSearch(search?.value)&&!Object.values(filters).some(Boolean)) ? async ids=>{
+      sort,
+      onReorder:first&&sort==='manual'&&!normalizedSearch(search?.value)&&!Object.values(filters).some(Boolean) ? async ids=>{
         await reorderInventoryCriterionValues(first.id,ids);
       } : null,
       onReorderError:error=>{

@@ -8,8 +8,9 @@ export function financeDesktop(root) {
 }
 
 // Existing H toolbar. No new layout or visual primitives.
-export function financeZActions(root, title, actions = []) {
-  if (!financeDesktop(root)) return null;
+export function financeZActions(root, title, actions = [], { allViewports = false } = {}) {
+  const desktop = financeDesktop(root);
+  if (!desktop && !allViewports) return null;
   const items = actions.filter(Boolean);
   const markup = items.map((item, index) => button(item.label, {
     variant: item.variant || 'secondary',
@@ -17,7 +18,9 @@ export function financeZActions(root, title, actions = []) {
     data: 'data-finance-h-action="' + index + '"',
     aria: item.aria || '',
   })).join('');
-  const [row] = setV2ZHeaderRows(root, markup ? ['<div class="v2-desktop-tool-row"><div class="v2-desktop-tool-actions">' + markup + '</div></div>'] : [], { desktopTitle: title });
+  const [row] = setV2ZHeaderRows(root, markup ? [desktop
+    ? '<div class="v2-desktop-tool-row"><div class="v2-desktop-tool-actions">' + markup + '</div></div>'
+    : '<div class="ui-header-actions">' + markup + '</div>'] : [], { desktopTitle: title });
   row?.querySelectorAll('[data-finance-h-action]').forEach(control => {
     control.addEventListener('click', () => items[Number(control.dataset.financeHAction)]?.run(control));
   });
