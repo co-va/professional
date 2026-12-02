@@ -64,6 +64,7 @@ export function bindProcedureEditor(root, {
     adaptDesktopGroupBooking(form, {
       toggleSelector: '[data-procedure-group-toggle]',
       capacitySelector: '[data-procedure-group-capacity]',
+      allViewports: true,
     });
   }
 
@@ -94,7 +95,7 @@ export function bindProcedureEditor(root, {
     busy: () => saving,
   });
 
-  moveDesktopQTool(primary);
+  moveDesktopQTool(primary, { compactHeader: true });
   const deleteButton = root.querySelector('[data-procedure-editor-delete]');
   if (deleteButton) {
     if (isV2DesktopWorkspace(root.closest('[data-v2-app]'))) deleteButton.textContent = 'Удалить';

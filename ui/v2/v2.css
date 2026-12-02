@@ -997,9 +997,8 @@
  .v2-app--workspace>.v2-layer-portal.is-anchored>.v2-layer-backdrop[data-v2-x-role="picker"]>.v2-layer--bottom.service-workplace-picker .ui-list__item:is(:hover,:focus-visible){background:var(--surface-soft);border-radius:8px}
 }
 
-/* Desktop group booking is a single rounded white row: label, input, toggle. */
-@media (min-width:768px) and (min-height:600px){
- .v2-app--workspace :is(.desktop-inline-group-booking, .desktop-workplace-editor .desktop-inline-group-booking){display:block;box-sizing:border-box;border:1px solid var(--border);background:var(--white);box-shadow:none;overflow:hidden;border-radius:14px}
+/* Compact group booking: same existing row in Q on both viewport sizes. */
+.v2-app--workspace :is(.desktop-inline-group-booking, .desktop-workplace-editor .desktop-inline-group-booking){display:block;box-sizing:border-box;border:1px solid var(--border);background:var(--white);box-shadow:none;overflow:hidden;border-radius:14px}
  .v2-app--workspace .desktop-inline-group-booking>.list-entry{height:calc(var(--ui-field-height) - 2px);min-height:calc(var(--ui-field-height) - 2px);max-height:calc(var(--ui-field-height) - 2px);border:0;box-shadow:none;transform:none;background:transparent;overflow:visible}
  .v2-app--workspace .desktop-inline-group-booking .list-entry__background{display:none}
  .v2-app--workspace .desktop-inline-group-booking .list-entry__content{display:grid;box-sizing:border-box;height:100%;min-height:0;max-height:none;grid-template-columns:minmax(0,1fr) minmax(72px,100px) 42px;align-items:center;gap:8px;padding:0 10px;background:transparent}
@@ -1013,7 +1012,6 @@
  .v2-app--workspace .desktop-inline-capacity input[type="number"]{box-sizing:border-box;width:100%;height:36px;min-height:36px;max-height:36px;padding:4px 10px;text-align:left;border-radius:0;font-size:16px;appearance:textfield;-moz-appearance:textfield}
  .v2-app--workspace .desktop-inline-capacity input[type="number"]::-webkit-inner-spin-button,.v2-app--workspace .desktop-inline-capacity input[type="number"]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
  .v2-app--workspace .desktop-inline-capacity input[type="number"]:disabled{opacity:1;color:var(--text);-webkit-text-fill-color:var(--text)}
-}
 /* Desktop Q destructive action follows the accepted Clients Z footer:
    isolated, fixed bottom right, never in the action toolbar. */
 @media (min-width:768px) and (min-height:600px){
@@ -1791,4 +1789,21 @@
  .v2-app--workspace [data-service-mobile-list] .service-mobile-entry .list-entry__content:has(>.service-mobile-totals){row-gap:2px}
  .v2-app--workspace [data-service-mobile-list] .service-mobile-totals{grid-column:-3/-1;justify-self:end;min-width:0;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:right;font-size:13px;line-height:1.1;color:var(--text-secondary)}
  .v2-app--workspace [data-service-mobile-list] .stock-inline-cell{display:block;min-width:0;width:100%}
+}
+
+/* Opt-in titleless Q header. Keep the shared action row and group row on
+   both devices; the Q close / Back affordance remains the frame's owner. */
+.v2-app--workspace [data-q-compact-header]>[data-v2-q-header]>[data-v2-q-header-content]>.ui-header-actions>.desktop-q-action-slot{position:static;box-sizing:border-box;display:flex;justify-content:flex-end;align-items:center;width:auto;min-width:0;margin:0;padding:0;gap:0;background:transparent}
+.v2-app--workspace [data-q-compact-header]>[data-v2-q-header]>[data-v2-q-header-content]>.ui-header-actions>.desktop-q-action-slot:is([data-ui-action-hidden],[hidden]){display:none!important}
+.v2-app--workspace [data-q-compact-header] .ui-header-actions>.desktop-q-action-slot>.ui-button{box-sizing:border-box;width:112px;min-width:0;max-width:100%;height:var(--ui-button-height);min-height:var(--ui-button-height);max-height:var(--ui-button-height);margin:0;padding:0 12px;font-size:13px;border-radius:var(--ui-button-radius)}
+.v2-app--workspace [data-q-compact-header] [data-desktop-q-secondary-tools]{min-width:0;width:100%;margin:0}
+.v2-app--workspace [data-q-compact-header] .desktop-inline-group-booking .list-entry__main strong{overflow:hidden;text-overflow:ellipsis}
+@media (min-width:768px) and (min-height:600px){
+ .v2-app--workspace>.v2-layer-portal.is-q>.v2-layer-backdrop[data-v2-q="true"]>.v2-layer--standard[data-q-compact-header]{--v2-desktop-q-title-height:0px;--v2-desktop-q-tool-height:var(--ui-button-height);--v2-desktop-q-secondary-tool-height:var(--ui-field-height);--v2-desktop-q-header-height:calc(var(--ui-button-height) + var(--ui-field-height) + 3 * var(--v2-surface-header-spacing,12px) + env(safe-area-inset-top));--v2-desktop-q-content-start:calc(var(--ui-button-height) + var(--ui-field-height) + 3 * var(--v2-surface-header-spacing,12px))}
+ .v2-app--workspace>.v2-layer-portal.is-q>.v2-layer-backdrop[data-v2-q="true"]>.v2-layer--standard[data-q-compact-header]>[data-v2-q-header]{padding:calc(env(safe-area-inset-top) + var(--v2-surface-header-spacing,12px)) var(--v2-desktop-q-inset) var(--v2-surface-header-spacing,12px)!important}
+ .v2-app--workspace>.v2-layer-portal.is-q>.v2-layer-backdrop[data-v2-q="true"]>.v2-layer--standard[data-q-compact-header]>[data-v2-q-header]>[data-v2-q-header-content]{grid-template-rows:var(--ui-button-height) var(--ui-field-height);gap:var(--v2-surface-header-spacing,12px)!important;height:auto}
+ .v2-app--workspace>.v2-layer-portal.is-q>.v2-layer-backdrop[data-v2-q="true"]>.v2-layer--standard[data-q-compact-header]>[data-v2-q-header]>[data-v2-q-header-content]>.ui-header-actions{grid-row:1;height:var(--ui-button-height);min-height:var(--ui-button-height);max-height:var(--ui-button-height);padding-right:calc(var(--ui-compact-size) + 8px);justify-content:flex-end}
+ .v2-app--workspace>.v2-layer-portal.is-q>.v2-layer-backdrop[data-v2-q="true"]>.v2-layer--standard[data-q-compact-header]>[data-v2-q-header]>[data-v2-q-header-content]>[data-desktop-q-secondary-tools]{grid-row:2}
+ .v2-app--workspace>.v2-layer-portal.is-q>.v2-layer-backdrop[data-v2-q="true"]>.v2-layer--standard[data-q-compact-header]>[data-v2-q-header]>.v2-desktop-q-close{top:calc(env(safe-area-inset-top) + var(--v2-surface-header-spacing,12px) + var(--ui-button-height)/2);right:var(--v2-desktop-q-inset)}
+ .v2-app--workspace>.v2-layer-portal.is-q>.v2-layer-backdrop[data-v2-q="true"]>.v2-layer--standard[data-q-compact-header]>[data-v2-q-body]{padding-top:0}
 }

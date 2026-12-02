@@ -174,28 +174,34 @@ export function syncV2DesktopZTitle(root, title = '') {
  * Keep its original node, listeners and any existing Save visibility wrapper.
  * Mobile and non-Q surfaces are no-ops; field-local controls stay in place.
  */
-export function moveDesktopQTool(control, { desktopLabel = '' } = {}) {
+export function moveDesktopQTool(control, { desktopLabel = '', compactHeader = false } = {}) {
   // Destructive page actions must remain separate at the bottom right.
   if (control?.matches?.('.ui-button--danger,.ui-button--critical,.ui-button--delete-outline')) return false;
   const sheet = control?.closest?.('.v2-layer--standard');
   const body = control?.closest?.('[data-v2-q-body]');
   if (!sheet || !body || !sheet.closest('[data-v2-q="true"]')
-      || !isV2DesktopWorkspace(sheet.closest('[data-v2-app]'))) return false;
+      || (!compactHeader && !isV2DesktopWorkspace(sheet.closest('[data-v2-app]')))) return false;
   const header = sheet.querySelector(':scope > [data-v2-q-header] > [data-v2-q-header-content]');
   if (!header) return false;
   let row = header.querySelector(':scope > .desktop-q-toolbar');
   if (!row) {
     const heading = header.querySelector(':scope > .v2-q-title');
-    if (!heading) return false;
-    const wrapper = header.ownerDocument.createElement('div');
-    wrapper.className = 'desktop-q-heading';
-    heading.replaceWith(wrapper);
-    wrapper.append(heading);
+    if (compactHeader) {
+      // The dialog keeps its accessible name; only the redundant visible title is removed.
+      heading?.remove();
+      sheet.setAttribute('data-q-compact-header', '');
+    } else {
+      if (!heading) return false;
+      const wrapper = header.ownerDocument.createElement('div');
+      wrapper.className = 'desktop-q-heading';
+      heading.replaceWith(wrapper);
+      wrapper.append(heading);
+    }
     row = header.ownerDocument.createElement('div');
-    row.className = 'desktop-q-toolbar';
+    row.className = compactHeader ? 'desktop-q-toolbar ui-header-actions' : 'desktop-q-toolbar';
     row.setAttribute('data-v2-layer-gesture-ignore', '');
     header.append(row);
-    sheet.classList.add('desktop-q-fixed-tools');
+    if (!compactHeader) sheet.classList.add('desktop-q-fixed-tools');
   }
   const actions = control.closest('.modal-actions');
   // The existing save controller owns this wrapper's visibility and inert
