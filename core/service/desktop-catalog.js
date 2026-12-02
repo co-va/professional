@@ -95,6 +95,12 @@ export function renderDesktopServiceCatalog(host,{root,toolbar,onChanged,state,k
   const sections=[...host.querySelectorAll('[data-service-desktop-section]')];
   const shell=host.querySelector('[data-service-table-kind]');
   const saveButton=host.querySelector('[data-service-table-save]');
+  // The Z work area owns the persistent action; the catalogue owns its
+  // visibility and save handler. It must not move with the scrolling rows.
+  const surfaceBody=host.closest('[data-v2-z-body]');
+  if(saveButton&&surfaceBody?.parentElement?.matches('[data-v2-z],[data-v2-z-layer]')){
+    surfaceBody.insertAdjacentElement('afterend',saveButton);
+  }
   const editButton=toolbar.querySelector('[data-service-table-edit]');
   const columnsButton=toolbar.querySelector('[data-service-columns]');
   const syncColumns=()=>{
@@ -472,5 +478,5 @@ export function renderDesktopServiceCatalog(host,{root,toolbar,onChanged,state,k
   });
   refresh();
   void Promise.all([...(isServiceKind?[]:[loadInventory()]),loadAuxiliaryState('service')]).then(()=>{if(disposed)return;ready=true;refresh();return loadServiceStatistics()}).then(()=>{if(disposed)return;statistics=serviceCatalogStatistics(isServiceKind?getProcedures():[],isServiceKind?[]:getProducts());if(!st.editActive)refresh()}).catch(e=>{if(!disposed)console.error('Service statistics unavailable',e)});
-  return ()=>{disposed=true;disposers.forEach(fn=>fn());};
+  return ()=>{disposed=true;disposers.forEach(fn=>fn());saveButton?.remove();};
 }
