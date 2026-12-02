@@ -94,6 +94,20 @@ try {
     for(const t of metric.tools){assert.equal(t.w,28);assert.equal(t.h,28);assert.ok(Math.abs(t.dy)<0.5);assert.equal(t.bg,'rgba(0, 0, 0, 0)');assert.equal(t.border,'0px');}
   }
   await page.locator('[data-test-mobile-tools]').evaluate(n=>n.remove());
+  // Person overview uses identical left/right action groups at all widths.
+  for(const viewport of [{width:320,height:844},{width:390,height:844},{width:1280,height:800}]){
+    await page.setViewportSize(viewport);
+    const markup='<div data-test-person-tools class="v2-app v2-app--workspace" style="width:'+(viewport.width-60)+'px"><div class="people-desktop-overview-z"><div class="people-overview-toolbar ui-header-actions"><div class="people-overview-tools ui-header-actions">'+compactButton({kind:'document'})+compactButton({kind:'history'})+compactButton({kind:'programs'})+'</div>'+button('Записать',{className:'people-overview-record'})+'</div><div class="people-overview-footer profile-actions modal-actions">'+button('Удалить',{variant:'danger'})+'</div></div></div>';
+    await page.evaluate(html=>{document.querySelector('[data-test-person-tools]')?.remove();document.body.insertAdjacentHTML('beforeend',html);},markup);
+    const m=await page.locator('[data-test-person-tools]').evaluate(host=>{
+      const rect=sel=>host.querySelector(sel).getBoundingClientRect();
+      const t=rect('.people-overview-toolbar'),g=rect('.people-overview-tools'),r=rect('.people-overview-record'),f=rect('.people-overview-footer'),d=rect('.people-overview-footer>.ui-button');
+      return {left:g.left-t.left,right:t.right-r.right,axis:(g.top+g.height/2)-(r.top+r.height/2),deleteRight:f.right-d.right,deleteWidth:d.width,deleteHeight:d.height,overlap:g.right>r.left};
+    });
+    assert.ok(Math.abs(m.left)<0.5&&Math.abs(m.right)<0.5&&Math.abs(m.axis)<0.5,JSON.stringify(m));
+    assert.ok(Math.abs(m.deleteRight)<0.5&&m.deleteWidth===160&&m.deleteHeight===36&&!m.overlap,JSON.stringify(m));
+  }
+  await page.locator('[data-test-person-tools]').evaluate(n=>n.remove());
   await page.setViewportSize({width:390,height:844});
   const marks = await page.locator('.ui-compact-check__mark').evaluateAll(nodes=>nodes.map(n=>({w:n.getBoundingClientRect().width,h:n.getBoundingClientRect().height,r:getComputedStyle(n).borderRadius,bg:getComputedStyle(n).backgroundColor,checked:n.previousElementSibling.checked,content:getComputedStyle(n,'::after').content,font:getComputedStyle(n,'::after').fontSize})));
   assert.equal(marks.length,6);

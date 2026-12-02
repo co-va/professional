@@ -1055,8 +1055,8 @@ function personOverviewTools(layer, person, options = {}) {
       ${compactButton({ kind: 'document', data: 'data-person-overview-documents data-v2-anchor-width="520" title="Документы"', aria: 'Документы' })}
       ${compactButton({ kind: 'history', data: 'data-person-overview-history title="История"', aria: 'История' })}
       ${compactButton({ kind: 'programs', data: 'data-person-overview-programs title="Программы" aria-haspopup="dialog"', aria: 'Программы' })}
-      ${button('Записать', { className: 'people-overview-record', data: 'data-person-overview-record' })}
     </div>
+    ${button('Записать', { className: 'people-overview-record', data: 'data-person-overview-record' })}
   </div>`;
   if (fullPage) setV2ZHeaderRows(layer, [markup], { desktopTitle: 'Клиент' });
   else header.innerHTML = markup;
