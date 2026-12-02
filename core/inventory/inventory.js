@@ -445,7 +445,7 @@ function openInventoryItemFilters(root, availableFilters, values, onApplied) {
     <div data-inventory-filter-form>${fieldsMarkup(draft)}</div>
     <div class="modal-actions" data-inventory-filter-actions hidden>
       ${button('Применить', { data: 'data-inventory-filter-action' })}
-    </div>`, { title: 'Фильтр', variant: 'x', surface: 'app' }));
+    </div>`, { title: 'Фильтр', variant: 'x', surface: 'app', className: 'people-action-popup people-filter-popup' }));
   if (!filterLayer) return;
   const action = filterLayer.querySelector('[data-inventory-filter-action]');
   const actions = filterLayer.querySelector('[data-inventory-filter-actions]');
@@ -1760,11 +1760,11 @@ function stockTableCommonValueX(anchor,ids,edit,onChange){
   render();
 }
 
-function stockListMarkup(manufacturer, query = '', rowsProvider = null, expanded = new Map(), selected = new Set(), allowCategoryReorder = false, desktop = false, columns = {}, edit = null) {
+function stockListMarkup(manufacturer, query = '', rowsProvider = null, expanded = new Map(), selected = new Set(), allowCategoryReorder = false, desktop = false, columns = {}, edit = null, grouped = true) {
   const needle = normalizedSearch(query);
   // Z2 always belongs to its manufacturer. Filtering/searching removes only
   // the nested disclosure presentation, never the manufacturer boundary.
-  const flat = Boolean(needle) || hasStockFilters(STOCK_VIEW.itemsFilters);
+  const flat = !grouped || Boolean(needle) || hasStockFilters(STOCK_VIEW.itemsFilters);
   const group = typeof rowsProvider === 'function'
     ? rowsProvider() : getInventoryItems().filter(item => manufacturerName(item) === manufacturer);
   const classificationGroups = getInventoryClassificationGroups();
@@ -1957,33 +1957,22 @@ function openStockControls(trigger, level, manufacturer, onChange, mode = 'sort'
     select({label:'Упаковка', name:'inventoryFilterPackageQuantity', value:draft.packageQuantity, options:presenceOptions}),
     select({label:'Брутто, г', name:'inventoryFilterGrossWeight', value:draft.grossWeight, options:presenceOptions}),
   ].join('') : '';
-  const content = '<div data-inventory-stock-controls>'
-    + (mode !== 'filter' ? select({
-      label:'Сортировка', name:'inventorySort',
-      value:STOCK_VIEW[sortKey], options:stockSortOptions(level),
-    }) : '')
-    + (isFilter ? '<div class="form-grid">' + fields
-      + '<div class="modal-actions" data-inventory-stock-filter-actions hidden>'
-      + button('Применить', {data:'data-inventory-stock-filter-action'})
-      + '</div></div>' : '')
-    + '</div>';
-  if(desktop&&mode==='sort'){
+  if(mode==='sort'){
     inventoryDesktopSort(trigger,stockSortOptions(level),STOCK_VIEW[sortKey],value=>{saveInventorySortMode(sortKey,value);onChange?.();},grouping?{
       items:[{label:'По группам',checked:grouping.grouped,data:'data-stock-group-groups',aria:'Группировать по группам'}],
       onChange:(_index,checked)=>{grouping.grouped=checked;saveStockDesktopGrouping(grouping);onChange?.();}
     }:null);
     return;
   }
+  if (!isFilter) return;
+  const content = '<div data-inventory-stock-controls><div class="form-grid">' + fields
+    + '<div class="modal-actions" data-inventory-stock-filter-actions hidden>'
+    + button('Применить', {data:'data-inventory-stock-filter-action'})
+    + '</div></div></div>';
   const modalRoot = mountModal(trigger, modal(content, {
-    title:mode === 'filter' ? 'Фильтр' : 'Сортировка',
-    variant:'x',
-    ...(desktop?{surface:'app',className:'people-action-popup people-filter-popup'}:{}),
+    title:'Фильтр', variant:'x', surface:'app', className:'people-action-popup people-filter-popup',
   }));
-  modalRoot?.querySelector('input[name="inventorySort"]')?.addEventListener('change', event => {
-    saveInventorySortMode(sortKey,event.target.value);
-    onChange?.();
-  });
-  if (!isFilter || !modalRoot) return;
+  if (!modalRoot) return;
   const action = modalRoot.querySelector('[data-inventory-stock-filter-action]');
   const actions = modalRoot.querySelector('[data-inventory-stock-filter-actions]');
   const formKeys = Object.keys(emptyStockFilters());
@@ -2039,7 +2028,7 @@ function openManufacturerStock(root, manufacturer, groupContext = null) {
     ${context(manufacturer)}
     ${desktop?'':'<output hidden data-workspace-c-counter data-stock-selected-count>0</output>'}
     ${desktop?'<output class="stock-table-selection-count" data-stock-selected-count aria-label="Всего позиций: 0; выбрано: 0" aria-live="polite">0 / 0</output>':''}
-    <div data-inventory-company-list${desktop?' data-inventory-desktop-table':''}>${stockListMarkup(manufacturer, '', rowsProvider, expandedStockGroups, selectedStockItems, false, desktop, desktopColumns)}</div>
+    <div data-inventory-company-list${desktop?' data-inventory-desktop-table':''}>${stockListMarkup(manufacturer, '', rowsProvider, expandedStockGroups, selectedStockItems, false, desktop, desktopColumns, null, desktopGrouping.grouped)}</div>
     ${actionBlock(button('Удалить',{variant:'danger',disabled:true,data:'data-stock-selected-delete data-ui-keyboard-action="auxiliary" hidden'}),{className:desktop?'v2-desktop-danger-footer stock-selection-danger-footer':'people-overview-footer'})}`;
   const layer = mountV2ZLayer(root, v2ZLayer(markup, { className: 'inventory-manufacturer-z' }), { stack: true });
   if (!layer) return;
@@ -2293,11 +2282,11 @@ function openManufacturerStock(root, manufacturer, groupContext = null) {
     const reorderGroup = topNodes.length > 1 &&
       topNodes.every(node=>node.group.id===topNodes[0].group.id)
       ? topNodes[0].group : null;
-    const allowCategoryReorder = !desktop && !query.trim() && !hasStockFilters(STOCK_VIEW.itemsFilters)
+    const allowCategoryReorder = !desktop && desktopGrouping.grouped && !query.trim() && !hasStockFilters(STOCK_VIEW.itemsFilters)
       && STOCK_VIEW.itemsSort==='position-asc' && Boolean(reorderGroup);
     if (listHost) listHost.innerHTML = stockListMarkup(
       manufacturer, query, rowsProvider, expandedStockGroups, selectedStockItems,
-      allowCategoryReorder, desktop, desktopColumns,tableEdit);
+      allowCategoryReorder, desktop, desktopColumns,tableEdit,desktopGrouping.grouped);
     if(desktop){
       // Group actual values; filtering still limits membership to table rows.
       desktopMembership=desktopGrouping.grouped
