@@ -3,6 +3,7 @@ import { modal, mountModal } from '../modals/index.js';
 import { actionBlock } from '../page/page.js';
 import { timeSlots } from '../time/index.js';
 import { select } from '../selectors/index.js';
+import { v2ZDismissAffordance } from '../v2/z-affordance.js';
 
 const STEP_TITLES = {
   workplace: 'Выбор пространства',
@@ -83,12 +84,15 @@ export function openRecordCreationOwner({
     bodyRoot.innerHTML = flowMarkup();
     layer = bodyRoot;
   } else {
-    layer = mountModal(document.body, modal(flowMarkup(), {
-      variant: 'q',
+    const header = '<div data-record-creation-x-header>'+v2ZDismissAffordance()+'<div data-record-creation-x-header-content></div></div>';
+    layer = mountModal(document.body, modal(header + flowMarkup(), {
+      variant: 'x',
+      xRole: 'editor',
       surface: 'app',
-      title: '',
-      className: 'record-creation-q',
+      title: shellTitle || 'Действие в Журнале',
+      className: 'record-creation-x',
     }));
+    if (layer) layer.dataset.recordCreationX = 'true';
   }
   if (!layer) return null;
   if (!inline) layer.querySelector(':scope > .v2-layer')?.setAttribute('aria-label', shellTitle || 'Действие в Журнале');
@@ -139,7 +143,12 @@ export function openRecordCreationOwner({
     inlineDismissControl?.addEventListener('click', inlineDismissHandler, true);
   } else {
     layer.v2Back = invokeBack;
-    layer.querySelector('[data-modal-close]')?.addEventListener('click', handleBackControl, true);
+    layer.querySelector('[data-record-creation-x-header] > [data-v2-z-dismiss]')?.addEventListener('click', event => {
+      if (handleBackControl(event)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      layer.v2Close?.();
+    });
     layer.v2Close = () => {
       if (!layer.isConnected) return;
       const cancelled = !committed;
@@ -150,7 +159,7 @@ export function openRecordCreationOwner({
 
   const headerHost = inline
     ? inlineHeaderHost
-    : layer.querySelector('[data-v2-q-header-content]');
+    : layer.querySelector('[data-record-creation-x-header-content]');
   const bodyHost = layer.querySelector('[data-record-creation-body]');
   const actionHost = layer.querySelector('[data-record-creation-action]');
   if (headerHost) {

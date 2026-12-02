@@ -427,7 +427,7 @@ export function mountV2Layer(html, { root = null } = {}) {
     dismissThroughVeil();
   };
 
-  const requestBack = () => qLayer && typeof node.v2Back === 'function' && node.v2Back() === true;
+  const requestBack = () => (qLayer || node.dataset.recordCreationX === 'true') && typeof node.v2Back === 'function' && node.v2Back() === true;
 
   node.v2Close = close;
   node.remove = close;

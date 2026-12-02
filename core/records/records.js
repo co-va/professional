@@ -653,7 +653,6 @@ export function openRecords({
       return { value: String(year), label: String(year) };
     });
     const yearHeader = () => select({
-      label: 'Год',
       name: 'recordsCalendarYear',
       value: String(displayedMonth.getFullYear()),
       options: yearOptions,
@@ -682,7 +681,9 @@ export function openRecords({
       initCalendar(calendar, {
         month: displayedMonth,
         selectedValue: state.date || '',
+        compact: true,
         workingDates: dates,
+        isDateDisabled: value => !dates.includes(value),
         onMonthChange: (month) => {
           displayedMonth = month;
           syncYearHeader();
