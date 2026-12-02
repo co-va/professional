@@ -1,11 +1,13 @@
 import {
   actionBlock, button, compactButton, dataTable, emptyState, escapeHtml, field,
-  list, modal, mountModal, openNotice, select,
+  modal, mountModal, openNotice, select,
 } from '../../../ui/ui.js';
 import { setSharedActionVisible } from '../../../ui/page/page.js';
 import { moveDesktopQTool } from '../../../ui/v2/z-layout.js';
 import { isV2DesktopWorkspace } from '../../../ui/v2/geometry.js';
 import { getInventoryItems } from '../../inventory/data.js';
+import { inventoryDesktopFilter, inventoryDesktopSort } from '../../inventory/desktop.js';
+import { stockFilterOptions } from '../../inventory/stock-filters.js';
 import { loadConsumptionGroups } from '../../inventory/consumption-groups.js';
 import { checkControl } from '../../../ui/selection/check-list.js';
 import { loadInventory } from '../../inventory/service.js';
@@ -136,16 +138,15 @@ export function openConsumablePicker(selected, onPick, { anchor = null, multiple
   if (desktop && anchor) anchor.dataset.v2AnchorWidth = '520';
   const title = groupMode ? 'Группы' : 'Позиции';
   const searchField = field({ label: '', name: 'consumableSearch', type: 'search',
-    data: 'aria-label="Поиск"',
-    placeholder: groupMode ? 'Название группы' : 'Название, производитель или артикул' });
-  const panel = (desktop
-    ? '<div class="desktop-table-picker-tools">' + searchField + '</div>'
-    : searchField) +
-    '<div data-consumable-choices></div>' +
+    data: 'aria-label="Поиск"', placeholder: 'Поиск', autocomplete: 'off' });
+  const panel = '<div class="ui-header-query desktop-table-picker-tools">' + searchField +
+    compactButton({ kind: 'filter', data: 'data-consumable-filter aria-pressed="false"', aria: 'Фильтр' }) +
+    compactButton({ kind: 'sort', data: 'data-consumable-sort aria-pressed="false"', aria: 'Сортировка' }) +
+    '</div><div data-consumable-choices></div>' +
     (multiple ? actionBlock(button('Применить', { data: 'data-consumable-picker-apply' }), { className: 'consumable-picker-apply' }) : '');
   const layer = mountModal(desktop && anchor ? anchor : document.body, modal(panel, {
-    title, variant: 'x',
-    ...(desktop ? { className: 'desktop-table-popup service-consumable-picker', surface: 'app', xRole: 'picker' } : {}),
+    title, variant: 'x', surface: 'app', xRole: 'picker',
+    className: 'desktop-table-popup service-consumable-picker',
   }));
   if (!layer) return null;
   const search = layer.querySelector('[name="consumableSearch"]');
@@ -162,13 +163,27 @@ export function openConsumablePicker(selected, onPick, { anchor = null, multiple
   const choices = () => groupMode ? groupRows.map(group => ({
     id: String(group.groupId), title: group.name, secondary: group.unit,
     payload: { groupId: String(group.groupId), name: group.name, unit: group.unit, quantity: null },
-    search: [group.name],
+    search: [group.name], source: group,
   })) : getInventoryItems().map(item => ({
     id: String(item.itemId), title: item.name || 'Позиция',
     secondary: [item.manufacturer, item.sku].filter(Boolean).join(' · '),
     payload: { itemId: String(item.itemId), quantity: null, unit: procedureConsumableUnit(item) },
-    search: [item.name, item.manufacturer, item.sku],
+    search: [item.name, item.manufacturer, item.sku], source: item,
   }));
+  const filterDefinitions = (groupMode ? [['unit', 'Единица']] : [
+    ['manufacturer', 'Производитель'], ['category', 'Категория'], ['productType', 'Тип'], ['unit', 'Единица'],
+  ]).map(([key, label]) => ({
+    key, label, options: [{ value: '', label: 'Все' }, ...stockFilterOptions(
+      choices().filter(row => !selected.has(row.id)), row => row.source[key]
+    ).map(value => ({ value, label: value }))],
+  }));
+  let filters = Object.fromEntries(filterDefinitions.map(({ key }) => [key, '']));
+  let sort = 'manual';
+  const sortOptions = [
+    { value: 'manual', label: 'По порядку' },
+    { value: 'name-asc', label: 'Наименование: А–Я' },
+    { value: 'name-desc', label: 'Наименование: Я–А' },
+  ];
   const choose = (id, checked = true) => {
     const row = choices().find(item => item.id === id);
     if (!row || selected.has(id)) return;
@@ -190,8 +205,11 @@ export function openConsumablePicker(selected, onPick, { anchor = null, multiple
   const render = () => {
     const needle = String(search?.value || '').trim().toLocaleLowerCase('ru-RU');
     const items = choices().filter(item => !selected.has(item.id) &&
-      item.search.some(value => String(value || '').toLocaleLowerCase('ru-RU').includes(needle)));
-    const visible = items.slice(0, 80);
+      item.search.some(value => String(value || '').toLocaleLowerCase('ru-RU').includes(needle)) &&
+      Object.entries(filters).every(([key, value]) => !value || String(item.source[key] ?? '').trim() === value));
+    if (sort !== 'manual') items.sort((a, b) =>
+      a.title.localeCompare(b.title, 'ru', { numeric: true, sensitivity: 'base' }) * (sort === 'name-desc' ? -1 : 1));
+    const visible = items;
     const rowMarkup = row => {
       const text = '<span class="desktop-table-picker-copy"><strong>' + escapeHtml(row.title) + '</strong>' +
         (row.secondary ? '<small>' + escapeHtml(row.secondary) + '</small>' : '') + '</span>';
@@ -207,16 +225,9 @@ export function openConsumablePicker(selected, onPick, { anchor = null, multiple
         render: row => row.id ? rowMarkup(row) : escapeHtml(row.title) }],
       rows: visible.length ? visible : [{ title: groupMode ? 'Группы не найдены' : 'Позиции не найдены' }],
     });
-    else if (multiple) host.innerHTML = visible.length
-      ? '<div class="ui-check-list">' + visible.map(row => rowMarkup(row).replace('desktop-table-picker-item desktop-table-picker-check','ui-check-list__item')).join('') + '</div>'
+    else host.innerHTML = visible.length
+      ? '<div class="ui-list ui-list--dense">' + visible.map(row => rowMarkup(row).replace('desktop-table-picker-item','ui-list__item desktop-table-picker-item')).join('') + '</div>'
       : emptyState(groupMode ? 'Группы не найдены' : 'Позиции не найдены');
-    else host.innerHTML = visible.length ? list({
-      className: 'ui-list--dense',
-      items: visible.map(row => ({ title: row.title, secondary: row.secondary, interactive: true,
-        data: 'data-consumable-pick="' + escapeHtml(row.id) + '"', aria: 'Добавить ' + row.title })),
-    }) : emptyState(groupMode ? 'Группы не найдены' : 'Позиции не найдены');
-    if (items.length > visible.length) host.insertAdjacentHTML('beforeend',
-      '<p class="ui-list__secondary">Показано ' + visible.length + ' из ' + items.length + '</p>');
     host.querySelectorAll('[data-consumable-pick]').forEach(node =>
       node.addEventListener('click', () => choose(node.dataset.consumablePick)));
     host.querySelectorAll('[data-consumable-check]').forEach(input =>
@@ -224,6 +235,18 @@ export function openConsumablePicker(selected, onPick, { anchor = null, multiple
     sync();
   };
   search?.addEventListener('input', render);
+  layer.querySelector('[data-consumable-filter]')?.addEventListener('click', event =>
+    inventoryDesktopFilter(event.currentTarget, filters, state => '<div class="form-grid">' +
+      filterDefinitions.map(({ key, label, options }) => select({ name: key, label, value: state[key], options })).join('') +
+      '</div>', next => { filters = next; render(); }));
+  layer.querySelector('[data-consumable-sort]')?.addEventListener('click', event => {
+    const trigger = event.currentTarget;
+    inventoryDesktopSort(trigger, sortOptions, sort, value => {
+      sort = value;
+      trigger.setAttribute('aria-pressed', String(sort !== 'manual'));
+      render();
+    });
+  });
   render();
   return layer;
 }
@@ -259,8 +282,17 @@ export async function openProcedureConsumables(procedureId, onSaved = () => {}) 
   const save = layer.querySelector('[data-procedure-consumable-save]');
   const actions = save?.closest('.modal-actions');
   const add = layer.querySelector('[data-procedure-consumable-add]');
-  const desktop = moveDesktopQTool(add);
-  if (desktop) moveDesktopQTool(save, { desktopLabel: 'Сохранить' });
+  const desktop = isV2DesktopWorkspace(layer.closest('[data-v2-app]'));
+  if (desktop) {
+    moveDesktopQTool(add);
+    moveDesktopQTool(save, { desktopLabel: 'Сохранить' });
+  } else {
+    moveDesktopQTool(save, { compactHeader: true });
+    moveDesktopQTool(add, { compactHeader: true });
+    const toolbar = layer.querySelector('[data-v2-q-header-content] > .desktop-q-toolbar');
+    const heading = toolbar?.querySelector(':scope > .v2-q-title');
+    if (heading) toolbar.after(heading);
+  }
   let saving = false;
   const sync = () => {
     if (costNode) {
@@ -285,6 +317,11 @@ export async function openProcedureConsumables(procedureId, onSaved = () => {}) 
     if (add) add.disabled = saving;
   };
   const render = () => {
+    if (!rows.length && !norms.length) {
+      host.innerHTML = emptyState('Расходников пока нет');
+      sync();
+      return;
+    }
     const inventory = new Map(getInventoryItems().map(item => [String(item.itemId), item]));
     const groupMap = new Map(stockGroups.map(group => [String(group.groupId), group]));
     if (desktop) {
@@ -333,7 +370,7 @@ export async function openProcedureConsumables(procedureId, onSaved = () => {}) 
               data: (row.kind === 'group' ? 'data-consumable-norm-remove' : 'data-consumable-remove') +
                 '="' + row.index + '"' }) : '' },
         ],
-        rows: entries.length ? entries : [{ title: 'Расходников пока нет' }],
+        rows: entries,
       });
       sync();
       return;
@@ -351,7 +388,7 @@ export async function openProcedureConsumables(procedureId, onSaved = () => {}) 
         compactButton({ kind: 'remove', data: 'data-consumable-norm-remove="' + index + '"', aria: 'Убрать ' + title }) +
         '</div>';
     }).join('');
-    host.innerHTML = rows.length || norms.length ? '<div class="ui-list ui-list--dense">' + normMarkup +
+    host.innerHTML = '<div class="ui-list ui-list--dense">' + normMarkup +
       rows.map((row, index) => {
         const item = inventory.get(String(row.itemId));
         const title = item?.name || 'Позиция недоступна';
@@ -371,10 +408,7 @@ export async function openProcedureConsumables(procedureId, onSaved = () => {}) 
           compactButton({ kind: 'remove', data: 'data-consumable-remove="' + index + '"',
             aria: 'Убрать ' + title }) +
         '</div>';
-      }).join('') + '</div>'
-      : desktop
-        ? list({ className: 'ui-list--dense', items: [{ title: 'Расходников пока нет', className: 'service-consumable-empty-row' }] })
-        : emptyState('Расходников пока нет');
+      }).join('') + '</div>';
     sync();
   };
   host.addEventListener('input', event => {

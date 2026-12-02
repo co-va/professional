@@ -1087,10 +1087,6 @@
 @media (min-width:768px) and (min-height:600px){
  .v2-app--workspace .service-consumables-q [data-procedure-consumable-items]>.ui-list{box-sizing:border-box;border-radius:var(--radius-control,14px);height:auto;min-height:0;gap:0;padding:0;margin:0}
  .v2-app--workspace .service-consumables-q [data-procedure-consumable-items] .ui-list__item{box-sizing:border-box;min-height:var(--h-list-row);padding:4px 12px}
- .v2-app--workspace .service-consumables-q [data-procedure-consumable-items] .service-consumable-empty-row{height:44px;min-height:44px;max-height:44px;flex:0 0 44px}
- .v2-app--workspace .service-consumables-q .service-consumable-empty-row .ui-list__title{color:var(--text-secondary);font-weight:400}
- .v2-app--workspace .service-consumables-q [data-procedure-consumable-cost]:not([hidden]){margin:8px 0 0}
- .v2-app--workspace .service-consumables-q [data-procedure-consumable-cost][hidden]{display:none!important}
 }
 
 /* Shared compact anchored table picker: search and explicit close stay above
@@ -1100,7 +1096,6 @@
  .v2-app--workspace .desktop-table-popup .desktop-table-picker-tools{display:flex;align-items:center;gap:8px;position:sticky;top:0;z-index:2;background:var(--v2-inner-surface,#F5F5F3);padding-bottom:8px}
  .v2-app--workspace .desktop-table-popup .desktop-table-picker-tools>.field{flex:1 1 auto;min-width:0;margin:0}
  .v2-app--workspace .desktop-table-popup .desktop-table-picker-tools>.field>span:empty{display:none}
- .v2-app--workspace .desktop-table-popup.service-consumable-picker .desktop-table-picker-tools{flex:0 0 auto;padding-bottom:12px}
  .v2-app--workspace .desktop-table-popup .ui-data-table--compact td:has(>.desktop-table-picker-item){padding:0}
  .v2-app--workspace .desktop-table-popup .desktop-table-picker-item{box-sizing:border-box;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:2px;min-height:44px;width:100%;padding:4px 10px!important;cursor:pointer;font-size:13px;line-height:16px}
  .v2-app--workspace .desktop-table-popup .desktop-table-picker-item>strong{font-weight:500;overflow-wrap:anywhere;text-align:left}
@@ -1111,11 +1106,6 @@
 /* Shared product/group picker: natural-size popup, persistent search and
    apply; only the result list scrolls, never the whole selection form. */
 @media (min-width:768px) and (min-height:600px){
- .v2-app--workspace .desktop-table-popup.service-consumable-picker{display:flex;flex-direction:column;min-height:0;overflow:hidden}
- .v2-app--workspace .desktop-table-popup.service-consumable-picker>[data-consumable-choices]{flex:0 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain}
- .v2-app--workspace .desktop-table-popup.service-consumable-picker>.consumable-picker-apply{flex:0 0 auto;position:static;margin:8px 0 0;display:flex;justify-content:flex-end}
- .v2-app--workspace .desktop-table-popup.service-consumable-picker>.consumable-picker-apply[hidden]{display:none!important}
- .v2-app--workspace .desktop-table-popup.service-consumable-picker>.consumable-picker-apply>.ui-button{width:112px;height:36px;min-height:36px;border-radius:10px;font-size:13px}
  .v2-app--workspace .desktop-table-popup .desktop-table-picker-check{display:grid;grid-template-columns:var(--ui-compact-size,28px) minmax(0,1fr);align-items:center;gap:10px}
  .v2-app--workspace .desktop-table-popup td:has(.desktop-table-picker-check){padding:0}
  .v2-app--workspace .desktop-table-popup .desktop-table-picker-check .ui-check-input{pointer-events:none}
@@ -1814,4 +1804,25 @@
  .v2-app--workspace [data-service-workplace-toolbar]+.v2-q-title{font-size:16px;white-space:nowrap;text-overflow:ellipsis;display:block;line-height:46px}
  .v2-app--workspace [data-v2-q-body]>.v2-q-danger-footer--all{left:auto;right:var(--ui-action-inset);width:max-content;margin:0;background:var(--v2-inner-surface)}
  .v2-app--workspace [data-v2-q-body]>.v2-q-danger-footer--all>.ui-button{box-sizing:border-box;width:160px;min-width:160px;max-width:160px;height:var(--ui-button-height);min-height:var(--ui-button-height);max-height:var(--ui-button-height);margin:0;padding:0 12px;font-size:13px;line-height:1}
+}
+
+/* Shared consumables selection: fixed tools and one scroll owner, on both devices. */
+.v2-app--workspace .desktop-table-popup.service-consumable-picker .desktop-table-picker-tools{flex:0 0 auto;padding-bottom:12px}
+.v2-app--workspace .desktop-table-popup.service-consumable-picker{display:flex;flex-direction:column;min-height:0;overflow:hidden}
+.v2-app--workspace .desktop-table-popup.service-consumable-picker>[data-consumable-choices]{flex:0 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain}
+.v2-app--workspace .desktop-table-popup.service-consumable-picker>.consumable-picker-apply{flex:0 0 auto;position:static;margin:8px 0 0;display:flex;justify-content:flex-end}
+.v2-app--workspace .desktop-table-popup.service-consumable-picker>.consumable-picker-apply[hidden]{display:none!important}
+.v2-app--workspace .desktop-table-popup.service-consumable-picker>.consumable-picker-apply>.ui-button{width:112px;height:36px;min-height:36px;border-radius:10px;font-size:13px}
+.v2-app--workspace .service-consumable-picker .desktop-table-picker-tools{display:flex;align-items:center;gap:8px;min-width:0;margin:0;padding-bottom:12px}
+.v2-app--workspace .service-consumable-picker .desktop-table-picker-tools>.field{flex:1 1 0;min-width:0;margin:0}
+.v2-app--workspace .service-consumable-picker .desktop-table-picker-tools>.field>span:empty{display:none}
+.v2-app--workspace .service-consumable-picker [data-consumable-choices]>.ui-list{gap:0;border-radius:var(--radius-control,14px);overflow:hidden}
+.v2-app--workspace .service-consumable-picker .ui-list__item.desktop-table-picker-check{display:grid;grid-template-columns:var(--ui-compact-size,28px) minmax(0,1fr);align-items:center;gap:10px;justify-content:start}
+.v2-app--workspace .service-consumables-q [data-procedure-consumable-items]>.empty-state{box-sizing:border-box;width:100%;border-radius:var(--radius-control,14px);overflow:hidden;text-align:center;min-height:120px}
+.v2-app--workspace .service-consumables-q [data-procedure-consumable-cost]:not([hidden]){margin:8px 0 0}
+.v2-app--workspace .service-consumables-q [data-procedure-consumable-cost][hidden]{display:none!important}
+@media (max-width:767px), (max-height:599px){
+ .v2-app--workspace .service-consumables-q [data-q-compact-header] .desktop-q-toolbar>.ui-compact-button--add,
+ .v2-app--workspace .service-consumables-q[data-q-compact-header] .desktop-q-toolbar>.ui-compact-button--add{background:var(--v2-base);border-color:var(--v2-base);color:var(--desktop-h-secondary-ink,#E0D6D6);width:var(--ui-button-height);height:var(--ui-button-height);min-width:var(--ui-button-height);max-width:var(--ui-button-height);min-height:var(--ui-button-height);max-height:var(--ui-button-height);flex:0 0 var(--ui-button-height);margin:0}
+ .v2-app--workspace .service-consumables-q[data-q-compact-header] .desktop-q-toolbar+.v2-q-title{font-size:16px}
 }
