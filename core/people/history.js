@@ -1,6 +1,7 @@
 import { loadHistoryFacts } from '../history/service.js';
 import { getIdentityMemberKeys } from './data.js';
-import { getRecords, recordListStatusClass } from '../record/index.js';
+import { recordListStatusClass } from '../record/index.js';
+import { getPersonRecords } from './metadata.js';
 import { getRecordPaymentState } from '../finance/index.js';
 import { financeHistoryOperation, recordFinanceFromHistoryFacts } from '../finance/read.js';
 
@@ -150,6 +151,25 @@ function recordItem(facts = [], recordId = '') {
   };
 }
 
+// A sale is based on persisted product composition, never on a display label.
+export function personHistoryTypes(item = {}) {
+  if (item.kind === 'record') {
+    const products = arrayValue(item.recordSnapshot?.products ?? item.products);
+    const procedures = arrayValue(item.recordSnapshot?.procedures ?? item.procedures);
+    if (products.length) return procedures.length ? ['record','sale'] : ['sale'];
+    return ['record'];
+  }
+  return item.historyType === 'sale' ? ['sale'] : ['operation'];
+}
+
+export function standaloneHistoryType(operation = {}) {
+  // Loyalty funding, withdrawals and other manual operations are not sales.
+  if (!['payment','refund'].includes(operation.kind)) return 'operation';
+  const data = objectValue(operation.data);
+  const items = [...arrayValue(data.settlement?.items), ...arrayValue(data.lines), ...arrayValue(data.positionMovements)];
+  return items.some(item => item?.sourceType === 'product' || item?.economicType === 'PRODUCT_REVENUE') ? 'sale' : 'operation';
+}
+
 function standaloneFinanceItem(fact = {}) {
   const operation = financeHistoryOperation(fact);
   if (!operation.id || operation.status === 'cancelled' || operation.status === 'deleted' || operation.kind === 'cancel') return null;
@@ -167,6 +187,7 @@ function standaloneFinanceItem(fact = {}) {
   return {
     id: `finance:${operation.id}`,
     kind: 'finance',
+    historyType: standaloneHistoryType(operation),
     occurredAt: operation.occurredAt,
     title,
     subtitle: lines.join(', ') || text(data.financeEntityName || data.workplace || data.note),
@@ -180,9 +201,22 @@ function standaloneFinanceItem(fact = {}) {
 export function projectPersonHistoryFacts(facts = []) {
   const rows = Array.isArray(facts) ? facts : [];
   const deletedIds = deletedRecordIdsFromFacts(rows);
-  const recordIds = [...new Set(rows.map((fact) => text(fact.recordId || (fact.entityType === 'record' ? fact.entityId : ''))).filter(Boolean))];
-  const records = recordIds.filter((recordId) => !deletedIds.has(recordId))
-    .map((recordId) => recordItem(rows, recordId)).filter(Boolean);
+  const recordIds = new Set();
+  const byRecord = new Map();
+  for (const fact of rows) {
+    const id = text(fact.recordId || (fact.entityType === 'record' ? fact.entityId : ''));
+    if (id) recordIds.add(id);
+    const keys = new Set([id,
+      fact.entityType === 'record' ? text(fact.entityId) : '',
+      fact.entityType === 'finance-settlement' ? text(fact.recordId || fact.source?.id) : '',
+    ].filter(Boolean));
+    for (const key of keys) {
+      if (!byRecord.has(key)) byRecord.set(key, []);
+      byRecord.get(key).push(fact);
+    }
+  }
+  const records = [...recordIds].filter((recordId) => !deletedIds.has(recordId))
+    .map((recordId) => recordItem(byRecord.get(recordId) || [], recordId)).filter(Boolean);
   const standaloneFinance = latestBy(rows.filter((fact) => fact.entityType === 'finance-operation' && !text(fact.recordId)), (fact) => fact.entityId)
     .map(standaloneFinanceItem)
     .filter(Boolean);
@@ -195,12 +229,8 @@ export function projectPersonHistoryFacts(facts = []) {
 // It lets the contact history open immediately, without waiting for /history.
 // The audit enriches live records; deleted records stay audit-only.
 export function getCurrentPersonHistory(key = '') {
-  const identityKeys = new Set(getIdentityMemberKeys(key).map(text).filter(Boolean));
-  if (!identityKeys.size && text(key)) identityKeys.add(text(key));
-  if (!identityKeys.size) return [];
-  return getRecords()
-    .filter((record) => identityKeys.has(text(record?.person?.key)) && text(record.id)
-      && record.status !== 'deleted' && !record.deletedAt)
+  return getPersonRecords(key)
+    .filter((record) => text(record.id) && record.status !== 'deleted' && !record.deletedAt)
     .map((record) => {
       const procedures = procedureNames(record);
       const products = productNames(record);

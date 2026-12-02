@@ -18,13 +18,15 @@ assert.equal(view.getPeopleFilters().loyaltyProgram,'','Discount must clear spec
 const assigned=[
   {person:{key:'program-person'},programId:'hand',status:'active',terms:{termMode:'indefinite'}},
   {person:{key:'expired-person'},programId:'hand',status:'expired'},
+  {person:{key:'zero-person'},programId:'hand',status:'active',terms:{termMode:'indefinite',benefitValue:0}},
+  {personKey:'linked-owner',programId:'hand',status:'active',terms:{termMode:'indefinite'}},
 ];
 const choices=[
   {id:'hand',name:'Руки вверх',status:'active'},
   {id:'ended',name:'Завершённая',status:'ended'},
 ];
-const helper=runInNewContext(strip(helperSource)+'\n({peopleHasAssignedDiscount,peopleAssignedPrograms,peopleProgramOptions,refreshPeopleLoyaltyData})',{
-  getIdentityMemberKeys:key=>[key],
+const helper=runInNewContext(strip(helperSource)+'\n({peopleHasAssignedDiscount,peopleAssignedPrograms,peopleAssignedProgramCondition,peopleProgramOptions,refreshPeopleLoyaltyData})',{
+  getIdentityMemberKeys:key=>key==='linked-view'?['linked-owner']:[key],
   getIdentityPeople:key=>[{key}],
   getPersonPriceCondition:person=>({
     sources:person.key==='manual-person'?[{percent:10}]:
@@ -47,6 +49,11 @@ assert.equal(helper.peopleHasAssignedDiscount({key:'program-person'}),true);
 assert.equal(helper.peopleHasAssignedDiscount({key:'other-person'}),false);
 assert.equal(helper.peopleAssignedPrograms({key:'program-person'}).has('deposit:hand'),true);
 assert.equal(helper.peopleAssignedPrograms({key:'expired-person'}).size,0);
+assert.equal(helper.peopleAssignedProgramCondition({key:'program-person'},[]).percent,12);
+assert.equal(helper.peopleAssignedProgramCondition({key:'zero-person'},[]).percent,null);
+assert.equal(helper.peopleAssignedProgramCondition({key:'linked-view'},[]).name,'Руки вверх');
+assert.equal(helper.peopleAssignedProgramCondition({key:'expired-person'},[]),null);
+assert.equal(helper.peopleAssignedProgramCondition({key:'manual-person'},[]),null);
 assert.ok(helper.peopleProgramOptions([{key:'program-person'}]).some(x=>
   x.value==='deposit:hand'&&x.label==='Руки вверх'));
 assert.ok(!helper.peopleProgramOptions([{key:'expired-person'}]).some(x=>x.value==='deposit:ended'));
@@ -97,3 +104,16 @@ assert.deepEqual(Array.from(filterPeople(persons,{loyaltyMode:'program',loyaltyP
   ['program-person']);
 await helper.refreshPeopleLoyaltyData();
 console.log('People loyalty filter PASS: one selector, conditional program, real assignments and discounts.');
+
+const mobileFields=runInNewContext(sourceBetween('const PEOPLE_EDIT_COLUMNS=','function mobilePeopleFieldStorage(')+'\n({normalizeMobilePeopleFields})');
+assert.deepEqual(Array.from(mobileFields.normalizeMobilePeopleFields(['gender','firstVisit','lastVisit','debt','gender','bad'])),['gender','firstVisit','lastVisit']);
+assert.deepEqual(Array.from(mobileFields.normalizeMobilePeopleFields(['bad','discountPercent','discountPercent'])),['discountPercent']);
+assert.deepEqual(Array.from(mobileFields.normalizeMobilePeopleFields(null)),[]);
+const mobileHeader=read('ui/v2/header.js');
+const mobileWorkspace=read('professional/workspace.js');
+assert.ok(mobileHeader.includes("kind==='counter'&&role==='c'"));
+assert.ok(mobileWorkspace.includes("contextRoot===surface&&!isV2DesktopWorkspace"));
+assert.ok(peopleSource.includes("edit.mobileField=field.key;edit.active=true;"));
+assert.ok(peopleSource.includes("bindPeopleInlineControls(root,host,items)"));
+assert.ok(peopleSource.includes("edit.mobileField=''"));
+console.log('Mobile People field limit, single-field state and C counter source PASS');

@@ -1,0 +1,134 @@
+{
+  "version": 1,
+  "cutoff": "7b524990d8d237ea365ea691de03bafb8cb548c2",
+  "entries": [
+    {
+      "sha": "7b524990d8d237ea365ea691de03bafb8cb548c2",
+      "original": "Operational-Evidence: {\"kind\":\"candidate\",\"files\":[\"PROJECT_STATE.md\",\"RELEASE_CLOSURE_REGISTRY.json\"],\"criteria\":[\"start.contacts\"],\"result\":\"Record owner Desktop/Mobile acceptance and verified technical evidence; preserve verifying and all other registry items.\",\"remaining\":\"Authenticated E2E and real latency measurement, active program fixture on real account.\",\"checks\":[\"181 isolated smoke assertions PASS; Live preview success for code SHA 408b8d5; registry JSON valid and other items unchanged.\"]}",
+      "to": [
+        "contacts.prof",
+        "records.prof"
+      ]
+    },
+    {
+      "sha": "408b8d57301c184e3a5306d0a91930977c7f4ea5",
+      "original": "Operational-Evidence: {\"kind\":\"candidate\",\"files\":[\"core/people/people.js\",\"core/people/history.js\",\"core/people/metadata.js\",\"core/people/programs.js\",\"core/loyalty/deposit/index.js\",\"ui/v2/v2.css\"],\"criteria\":[\"start.contacts\",\"shared.modal\",\"platform\"],\"result\":\"Owner accepted Desktop and Mobile Contacts. Main card before lazy loyalty, indexed history facts and person-only Record projection, fresh deposit snapshot reuse, stale async guard, deduplicated Save CSS and editor synchronization.\",\"remaining\":\"Native CI, authenticated API timings and end-to-end verification; no closure lock.\",\"checks\":[\"5 syntax checks, 8 structural checks, old/new history projection parity on 802 facts, person filter projects 4 of 1000 fixture rows PASS.\"]}",
+      "to": [
+        "platform",
+        "contacts.prof",
+        "loyalty.balances"
+      ]
+    },
+    {
+      "sha": "0fe1aa3a9ab0005953ad893451e9768b16fd52ef",
+      "original": "Operational-Evidence: {\"kind\":\"candidate\",\"files\":[\"core/people/people.js\",\"core/people/history.js\"],\"criteria\":[\"contacts.prof\",\"shared.modal\",\"platform\"],\"result\":\"Separate record/sale/operation filter using persisted product composition and finance facts; reuse existing filter footer style, no CSS duplication. Mixed record appears in both filters without duplicate general rows.\",\"remaining\":\"Native CI/device verification; nonfinancial program issuance not currently in queried history entities.\",\"checks\":[\"2 JS syntax checks and 16 functional/source assertions PASS.\"]}",
+      "to": [
+        "contacts.prof",
+        "platform"
+      ]
+    },
+    {
+      "sha": "e6976292374e7ac168e240a20874e079a1665739",
+      "original": "Operational-Evidence: {\"kind\":\"candidate\",\"files\":[\"core/people/people.js\"],\"criteria\":[\"contacts.prof\",\"shared.modal\",\"shared.selector\",\"platform\"],\"result\":\"Shared query controls, local type/date filter and date/title sort, consistent visible-item mapping, immediate Q loading state on both devices.\",\"remaining\":\"Native CI/device and actual API latency verification.\",\"checks\":[\"JS syntax and 11 actual history projection assertions PASS.\"]}",
+      "to": [
+        "contacts.prof",
+        "platform"
+      ]
+    },
+    {
+      "sha": "8b1969299c0ab277d9b139c89c26a41d81c4d4a6",
+      "original": "Operational-Evidence: {\"kind\":\"candidate\",\"files\":[\"ui/record/record.css\"],\"criteria\":[\"shared.modal\",\"shared.mini-card\",\"platform\"],\"result\":\"X final confirmation uses one 20px gap above and below the mini-card, preserving bottom-right action, other steps and card geometry.\",\"remaining\":\"Native CI and final device visual verification.\",\"checks\":[\"8 CSS source assertions PASS; arithmetic 12+8 vs 12 corrected to 20/20.\"]}",
+      "to": [
+        "platform",
+        "records.prof"
+      ]
+    },
+    {
+      "sha": "6079f1144e0cb64584e436c95006248432dd4ee7",
+      "original": "Operational-Evidence: {\"kind\":\"candidate\",\"files\":[\"ui/record/creation-flow.js\",\"ui/record/record.css\"],\"criteria\":[\"shared.modal\",\"platform\"],\"result\":\"Record X has no back or close icon; outside and gesture dismissal retained; title uses full width and existing add/year slots remain.\",\"remaining\":\"Native CI and authenticated desktop/iPhone visual verification.\",\"checks\":[\"JS syntax and 8 structural assertions PASS.\"]}",
+      "to": [
+        "platform",
+        "records.prof"
+      ]
+    },
+    {
+      "sha": "13e2077514413dde243f4c0681b7e36615f87232",
+      "original": "Operational-Evidence: {\"kind\":\"candidate\",\"files\":[\"ui/record/creation-flow.js\",\"ui/v2/modal-portal.js\",\"ui/record/record.css\"],\"criteria\":[\"shared.modal\",\"shared.selector\",\"platform\"],\"result\":\"X service plus in title row before close; Next remains bottom-right; same picker and automatic anchor placement.\",\"remaining\":\"Native CI and authenticated desktop/iPhone visual verification.\",\"checks\":[\"2 JS syntax checks and 9 structural assertions PASS.\"]}",
+      "to": [
+        "platform",
+        "records.prof"
+      ]
+    },
+    {
+      "sha": "5478e3711107b63d19d67955df77bfb754a7dc09",
+      "original": "Operational-Evidence: {\"kind\":\"candidate\",\"files\":[\"ui/record/creation-flow.js\",\"core/records/records.js\",\"ui/v2/modal-portal.js\",\"ui/record/record.css\"],\"criteria\":[\"shared.modal\",\"shared.calendar\",\"shared.selector\",\"platform\"],\"result\":\"X header title and close only, compact inline year, bottom actions and upward picker; final preview noninteractive. Inline Z and existing record editing entry retained.\",\"remaining\":\"Native CI and authenticated desktop/iPhone booking verification.\",\"checks\":[\"3 JS syntax checks and 13 structural assertions PASS.\"]}",
+      "to": [
+        "platform",
+        "records.prof"
+      ]
+    },
+    {
+      "sha": "7d245b768276b440509ad29ca868cfa251203738",
+      "original": "Operational-Evidence: {\"kind\":\"candidate\",\"files\":[\"ui/record/creation-flow.js\",\"core/records/records.js\",\"ui/v2/modal-portal.js\",\"ui/record/record.css\"],\"criteria\":[\"shared.modal\",\"shared.calendar\",\"shared.shell\",\"platform\"],\"result\":\"Shared record wizard uses X editor, in-flow return and header tools; existing compact date-only calendar and no redundant year label; selection/back/submit logic retained.\",\"remaining\":\"Native CI and authenticated desktop/iPhone booking verification.\",\"checks\":[\"3 JS syntax checks and 14 structural assertions PASS.\"]}",
+      "to": [
+        "platform",
+        "records.prof"
+      ]
+    },
+    {
+      "sha": "bc8719472b01ea72c98837216c89b2c216043f9f",
+      "original": "Operational-Evidence: {\"kind\":\"candidate\",\"files\":[\"ui/record/creation-flow.js\",\"core/records/records.js\",\"ui/selectors/index.js\",\"ui/v2/modal-portal.js\",\"ui/record/record.css\"],\"criteria\":[\"shared.shell\",\"shared.modal\",\"shared.selector\",\"shared.button\",\"platform\"],\"result\":\"Single canonical plus opens ordinary shared picker rows; Next and Confirm in Z/Q header with existing action handlers and disabled state. Obsolete mobile footer styling removed.\",\"remaining\":\"Native CI and authenticated desktop/iPhone booking verification.\",\"checks\":[\"4 JS syntax checks and 10 structural assertions PASS.\"]}",
+      "to": [
+        "platform",
+        "records.prof"
+      ]
+    },
+    {
+      "sha": "d0a60bf1f7e4afc2abfbf9373d88d0328b25f135",
+      "original": "Operational-Evidence: {\"kind\":\"candidate\",\"files\":[\"ui/v2/surface-header.css\",\"ui/v2/v2.css\",\"ui/record/record.css\"],\"criteria\":[\"shared.shell\",\"shared.modal\",\"shared.button\",\"contacts.prof\",\"platform\"],\"result\":\"Return is an in-flow grid item; full-width query rows, mobile deletion pair and two procedure actions with full-width Next. Record and deletion handlers unchanged; owner accepted previous Contacts interface.\",\"remaining\":\"Native CI and final iPhone geometry check.\",\"checks\":[\"8 source assertions PASS; mobile-scoped CSS only.\"]}",
+      "to": [
+        "contacts.prof",
+        "platform"
+      ]
+    },
+    {
+      "sha": "75704d1b22fb4f11eab9fbcf5387889c84f7136f",
+      "original": "Operational-Evidence: {\"kind\":\"candidate\",\"files\":[\"ui/v2/z-affordance.js\",\"ui/v2/surface-header.css\"],\"criteria\":[\"shared.shell\",\"shared.modal\",\"platform\"],\"result\":\"Owner-approved bent return glyph, no outline or fill, first action row left with right-aligned tools and full-width search; fallback independent row for headers without actions. Desktop layout and dismiss behavior retained.\",\"remaining\":\"Native CI and device visual verification.\",\"checks\":[\"JS markup parsed; transparent bent return and existing dismiss hook verified; mobile CSS source assertions PASS.\"]}",
+      "to": [
+        "platform"
+      ]
+    },
+    {
+      "sha": "3fb13d112066190c5b9c9ebf4cdd4f48e05e292c",
+      "original": "Operational-Evidence: {\"kind\":\"candidate\",\"files\":[\"ui/buttons/index.js\",\"core/people/people.js\",\"ui/lists/list-entry.js\",\"ui/v2/v2.css\"],\"criteria\":[\"contacts.prof\",\"shared.button\",\"shared.list\",\"platform\"],\"result\":\"Reuse the same secondary icon button as adjacent View/Exchange, preserve bulk glyph, position mobile People selection before identity and editor.\",\"remaining\":\"Native CI and iPhone recheck.\",\"checks\":[\"Icon-button markup parity and shared glyph PASS; leading checkbox in both modes PASS; three legacy V2 markup cases identical; JS syntax PASS.\"]}",
+      "to": [
+        "contacts.prof",
+        "platform"
+      ]
+    },
+    {
+      "sha": "e0470b5965736879873c50f0fcabad4261e311a2",
+      "original": "Operational-Evidence: {\"kind\":\"candidate\",\"files\":[\"core/people/people.js\",\"ui/lists/list-entry.js\",\"professional/workspace.js\",\"ui/v2/header.js\",\"ui/v2/v2.css\",\"scripts/ci/people-loyalty-filter-smoke.mjs\"],\"criteria\":[\"contacts.prof\",\"shared.list\",\"shared.shell\",\"platform\"],\"result\":\"Mobile C count, configurable three-line V2, always-available selection, one chosen edit field and reused draft/bulk/save. Existing desktop visual layout preserved.\",\"remaining\":\"Native CI/browser and authenticated iPhone verification.\",\"checks\":[\"JS syntax parsed; isolated mobile field limit, V2 interactive slots and independent C/D markup PASS.\"]}",
+      "to": [
+        "contacts.prof",
+        "platform",
+        "config.visibility"
+      ]
+    },
+    {
+      "sha": "17deba91b82d1f5aecbdfdd05bc6c8485a57a125",
+      "original": "Operational-Evidence: {\"kind\":\"candidate\",\"files\":[\"ui/buttons/index.js\",\"ui/v2/surface-header.css\",\"core/people/people.js\",\"core/people/excel.js\",\"core/service/service.js\",\"core/loyalty/deposit/index.js\",\"core/loyalty/personal-account/index.js\",\"core/finance/cash/cash.js\",\"core/finance/dds/index.js\",\"core/inventory/inventory.js\",\"core/inventory/counterparties.js\",\"journal/journal.js\"],\"criteria\":[\"contacts.prof\",\"inventory.stock\",\"inventory.supply\",\"finance.dds\",\"platform\"],\"result\":\"Move existing root Mobile actions to shared Z pictogram rows using existing glyphs and callbacks; canonical full-size plus. Remove obsolete root text menus and preserve capabilities and Desktop presentation.\",\"remaining\":\"CI and real iPhone/Desktop; nested editors and complete mobile toolbar parity remain.\",\"checks\":[\"Source review, exact replacement preconditions and candidate diff review completed. Runtime verification pending.\"]}",
+      "to": [
+        "contacts.prof",
+        "inventory.stock",
+        "inventory.supply",
+        "platform",
+        "finance.prof",
+        "finance.cash",
+        "catalog.prof",
+        "loyalty.balances",
+        "records.prof"
+      ]
+    }
+  ]
+}

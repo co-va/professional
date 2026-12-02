@@ -1,5 +1,5 @@
 import { escapeHtml } from '../utils/escape-html.js';
-import { compactButton } from '../buttons/index.js';
+import { button, compactButton } from '../buttons/index.js';
 import { modal, mountModal } from '../modals/index.js';
 
 let selectorEventsReady = false;
@@ -11,6 +11,7 @@ function normalizeOptions(options = []) {
     return {
       value: String(item.value ?? ''),
       label: String(item.label ?? item.value ?? ''),
+      displayLabel: item.displayLabel == null ? null : String(item.displayLabel),
       meta: String(item.meta ?? ''),
       indicatorColor: String(item.indicatorColor ?? '').trim(),
       fieldState: ['unused', 'placed', 'active'].includes(item.fieldState) ? item.fieldState : '',
@@ -35,7 +36,8 @@ function commitSelectorValue(surface, value, label, meta = '', indicatorColor = 
   const valueNode = trigger.querySelector('.ui-select__value');
   const metaNode = trigger.querySelector('.ui-select__meta');
   const indicatorNode = trigger.querySelector('.ui-select__indicator');
-  if (valueNode) valueNode.textContent = String(label ?? value ?? '');
+  const chosen = JSON.parse(trigger.dataset.options || '[]').find(option => String(option.value) === String(value));
+  if (valueNode) valueNode.textContent = String(chosen?.displayLabel ?? label ?? value ?? '');
   if (metaNode) {
     metaNode.textContent = String(meta || '');
     metaNode.hidden = !meta;
@@ -192,14 +194,16 @@ export function select({ name = '', label = '', value = '', options = [], aria =
   const triggerAttributes = `data-ui-select-trigger data-input-id="${inputId}" data-options="${optionData}" data-searchable="${searchable ? 'true' : 'false'}" data-allow-custom="${allowCustom ? 'true' : 'false'}" data-placeholder="${escapeHtml(placeholder)}"${pickerTitle ? ` data-picker-title="${escapeHtml(pickerTitle)}"` : ''}${dataAttrs}`;
   if (triggerKind) return `<div class="ui-select ${escapeHtml(className)}">
     <input id="${inputId}" type="hidden" name="${escapeHtml(name)}" value="${escapeHtml(stringValue)}"${dataAttrs}>
-    ${compactButton({ kind: triggerKind, data: triggerAttributes + ' aria-haspopup="dialog"', aria: aria || label })}
+    ${triggerKind === 'toolbar-add'
+      ? button('+', { variant:'secondary', data:triggerAttributes + ' data-ui-toolbar-picker aria-haspopup="dialog"', aria:aria || label })
+      : compactButton({ kind: triggerKind, data: triggerAttributes + ' aria-haspopup="dialog"', aria: aria || label })}
   </div>`;
 
   return `<label class="field ui-select ${escapeHtml(className)}">
     ${label ? `<span>${escapeHtml(label)}</span>` : ''}
     <input id="${inputId}" type="hidden" name="${escapeHtml(name)}" value="${escapeHtml(stringValue)}"${dataAttrs}>
     ${selectorControl({
-      value: current.label,
+      value: current.displayLabel ?? current.label,
       meta: current.meta || '',
       indicatorColor: current.indicatorColor,
       attributes: triggerAttributes + (aria ? ` aria-label="${escapeHtml(aria)}"` : ''),

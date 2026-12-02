@@ -196,7 +196,7 @@ function assertPersonalPricePercentAvailable(person = null, previous = null) {
   }
 }
 
-export function savePeople(people = []) {
+export function savePeople(people = [], { retryKeys = new Set() } = {}) {
   const normalized = (Array.isArray(people) ? people : []).map(normalizePerson).filter((person) => person.key);
   const previous = peopleState;
   const previousByKey = new Map(previous.map((person, position) => [person.key, { person, position }]));
@@ -213,7 +213,7 @@ export function savePeople(people = []) {
   }
   for (const [key, next] of nextByKey) {
     const before = previousByKey.get(key);
-    if (!before || before.position !== next.position || JSON.stringify(before.person) !== JSON.stringify(next.person)) {
+    if (retryKeys.has(key) || !before || before.position !== next.position || JSON.stringify(before.person) !== JSON.stringify(next.person)) {
       void queuePersonUpsert(next.person, next.position);
     }
   }

@@ -66,8 +66,9 @@
 .v2-header__avatar{width:100%;height:100%;display:grid;place-items:center;border-radius:50%;overflow:hidden;background-image:var(--v2-avatar);background-size:cover;background-position:var(--v2-avatar-position,center)}
 .v2-header__avatar--initials{font-weight:800}
 
-/* C exists only when the current context has an add action. */
-.v2-header__slot--c .v2-header__control{box-sizing:border-box;width:max-content;min-width:42px;height:42px;padding:0 12px;border:1px solid #fff;border-radius:12px;background:#111;color:#fff;white-space:nowrap}
+/* C is either a primary add action or a read-only context counter; D remains independent. */
+.v2-header__counter{color:inherit;font-size:18px;font-weight:760;line-height:1.1;font-variant-numeric:tabular-nums;white-space:nowrap}
+.v2-header__slot--c .v2-header__control{box-sizing:border-box;width:max-content;min-width:var(--ui-button-height);height:var(--ui-button-height);padding:0 12px;border:1px solid #fff;border-radius:var(--ui-button-radius);background:var(--v2-base);color:#fff;white-space:nowrap}
 .v2-header__slot--c .v2-header__control--white{border-color:#111;background:#fff;color:#111}
 .v2-header__slot--c .v2-header__control--danger{border-color:var(--ui-delete-foreground);background:var(--ui-delete-background);color:var(--ui-delete-foreground)}
 .v2-header__slot--c .v2-header__control:disabled{border-color:#B7B7B7;background:var(--v2-disabled);color:#777}
@@ -239,6 +240,8 @@
 .v2-sticker__close{position:absolute;top:14px;right:14px;width:38px;height:38px;border:0;border-radius:0;padding:0;display:grid;place-items:center;background:transparent;color:var(--v2-ink);font:inherit;font-size:28px;line-height:1;z-index:2}.v2-sticker__action{display:grid;gap:8px}.v2-sticker-link{border:0;padding:4px 0;background:transparent;color:var(--v2-ink);font:inherit;font-size:13px;text-decoration:underline;text-align:left}.v2-sticker-screen--auth form{display:grid;gap:12px}
 
 .v2-layer-backdrop{z-index:1200;background:rgba(47,51,56,.42);pointer-events:auto}
+/* An anchored popup fades in place; the existing veil retains the full hit area and stage lock. */
+.v2-layer-portal.is-anchored>.v2-layer-backdrop.is-veil-settling>.v2-layer{opacity:0;pointer-events:none;transition:opacity .15s ease;animation:none}
 .v2-z.has-v2-layer{overflow:hidden}
 .v2-layer-portal{z-index:1200;overflow:hidden;pointer-events:none;border-radius:var(--v2-z-radius) 0 0 0}
 .v2-layer-portal--workspace{position:absolute;right:auto;bottom:auto}
@@ -348,7 +351,7 @@
     --v2-desktop-q-header-height:calc(var(--v2-desktop-q-title-height) + var(--v2-desktop-q-tool-height) + var(--v2-desktop-q-secondary-tool-height) + env(safe-area-inset-top));
     --v2-desktop-q-tool-height:42px;
     --v2-desktop-q-button-width:112px;
-    --v2-desktop-q-button-height:36px;
+    --v2-desktop-q-button-height:var(--ui-button-height);
     --v2-desktop-q-button-gap:6px;
     --v2-desktop-q-content-start:166px;
     --v2-desktop-q-inset:clamp(18px,calc(25vw - 174px),40px);
@@ -403,9 +406,11 @@
   .v2-app--workspace>.v2-app__stage:has(>[data-sidebar-calendar-initializing]:not([hidden]))>.v2-fe-deck{visibility:hidden}
   .v2-app--workspace .v2-desktop-calendar:not([hidden]){display:block;grid-column:1;grid-row:1;min-width:0;max-height:62dvh;overflow:auto;padding:0 12px 12px;color:var(--white)}
   .v2-app--workspace>.v2-layer-portal>.v2-layer-backdrop>.v2-layer--bottom{top:50%;left:50%;right:auto;bottom:auto;width:min(440px,90%);height:auto;max-height:85%;min-height:0;translate:-50% -50%;border-radius:14px;animation:none}
-  .v2-app--workspace>.v2-layer-portal.is-anchored>.v2-layer-backdrop>.v2-layer--bottom{top:var(--v2-anchor-top,auto);left:var(--v2-anchor-left);right:auto;bottom:var(--v2-anchor-bottom,auto);width:var(--v2-anchor-width);height:auto;max-height:var(--v2-anchor-max-height);min-height:0;translate:none;padding:12px;animation:none;box-shadow:0 12px 32px rgba(0,0,0,.20)}
-  .v2-app--workspace>.v2-layer-portal.is-anchored .v2-layer__gesture-zone{display:none}
+
 }
+.v2-app--workspace>.v2-layer-portal.is-anchored>.v2-layer-backdrop>.v2-layer--bottom{top:var(--v2-anchor-top,auto);left:var(--v2-anchor-left);right:auto;bottom:var(--v2-anchor-bottom,auto);width:var(--v2-anchor-width);height:auto;max-height:var(--v2-anchor-max-height);min-height:0;translate:none;padding:12px;animation:none;box-shadow:0 12px 32px rgba(0,0,0,.20)}
+  .v2-app--workspace>.v2-layer-portal.is-anchored .v2-layer__gesture-zone{display:none}
+
 
 .v2-desktop-list-actions{display:none}
 @media (min-width:768px) and (min-height:600px){
@@ -459,10 +464,10 @@
  .v2-app--workspace .v2-journal-desktop-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
  .v2-app--workspace .v2-journal-desktop-toolbar [data-journal-primary-navigation]:empty{display:none}
  .v2-app--workspace .v2-journal-desktop-toolbar .segment-control{width:auto;min-width:130px;margin:0;background:transparent;border-color:var(--text-secondary)}
- .v2-app--workspace .v2-journal-desktop-toolbar .segment-control button{min-height:28px;background:transparent;color:var(--white)}
+ .v2-app--workspace .v2-journal-desktop-toolbar .segment-control button{background:transparent;color:var(--white)}
  .v2-app--workspace .v2-journal-desktop-toolbar .segment-control button.is-active{background:var(--text-secondary)}
  .v2-app--workspace .v2-journal-desktop-actions{display:flex;align-items:center;gap:8px;margin-left:auto}
- .v2-app--workspace .v2-journal-desktop-actions .ui-button{width:auto;height:32px;min-height:32px;border-radius:var(--radius-control);font-size:13px;padding:0 12px}
+ .v2-app--workspace .v2-journal-desktop-actions .ui-button{width:auto;height:var(--ui-button-height);min-height:var(--ui-button-height);border-radius:var(--radius-control);font-size:13px;padding:0 12px}
  .v2-app--workspace .v2-journal-desktop-actions .v2-journal-excel-icon{display:grid;place-items:center;width:32px;min-width:32px;padding:0}
  .v2-app--workspace .v2-journal-desktop-toolbar [data-journal-period-navigation]{color:var(--white)}
  .v2-app--workspace .v2-journal-desktop-toolbar [data-journal-period-navigation] .ui-compact-button{color:var(--white);border-color:var(--text-secondary)}
@@ -565,7 +570,7 @@
 @media (min-width:768px) and (min-height:600px){
  .people-desktop-tools{display:flex;align-items:center;gap:12px}
  .people-desktop-tools>.field{width:min(300px,100%);min-width:180px}
- .people-desktop-tools>.field input[type="search"]{height:36px;min-height:36px;max-height:36px;border-radius:10px;font-size:13px}
+ .people-desktop-tools>.field input[type="search"]{font-size:13px}
  .people-desktop-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
  .people-desktop-actions .ui-button{box-sizing:border-box;width:auto;height:var(--h-tools);min-height:var(--h-tools);max-height:var(--h-tools);padding:0 12px;border-width:1px;border-radius:10px;font-size:13px;line-height:1}
  .v2-app--workspace .v2-front>.v2-z:has([data-people-desktop-toolbar]) [data-people-list-host]{min-height:0}
@@ -574,7 +579,7 @@
  }
  .v2-app--workspace .v2-front>.v2-z:has([data-people-desktop-toolbar]) .ui-data-table--compact th{
    height:var(--h-list-row);box-sizing:border-box;padding:4px 12px;
-   white-space:normal;
+   white-space:nowrap;overflow-wrap:normal;word-break:normal;
    border-bottom:1px solid #E0D6D6;
  }
  .v2-app--workspace .v2-front>.v2-z:has([data-people-desktop-toolbar]) .ui-data-table--compact tbody tr:not([data-table-group-level])>td{
@@ -593,7 +598,7 @@
  .v2-app--workspace .v2-front>.v2-z:has([data-people-desktop-toolbar]) .ui-data-table--compact tbody tr:not([data-table-group-level])>td{padding:4px 8px}
 }
 
-/* Contacts: approved pearl controls; equal compact date columns.
+/* Contacts: approved pearl controls; combined visit column.
    Import/export menu composition is pending owner approval. */
 @media (min-width:768px) and (min-height:600px){
  .people-desktop-tools>.field{flex:1 1 180px;max-width:300px;width:auto;min-width:140px}
@@ -602,24 +607,27 @@
  .people-desktop-query-tools .ui-compact-button{color:#E0D6D6;background:transparent;border:1px solid #E0D6D6;border-radius:6px}
  .people-desktop-query-tools .ui-compact-button[aria-pressed="true"]{background:color-mix(in srgb,#E0D6D6 12%,transparent);color:#E0D6D6;border-color:#E0D6D6}
  .people-desktop-query-tools .ui-compact-button:focus-visible{outline-color:#E0D6D6}
- .v2-app--workspace .v2-front>.v2-z:has([data-people-desktop-toolbar]) .ui-data-table--compact :is(th,td):is([data-table-column="firstVisit"],[data-table-column="lastVisit"]){
-   box-sizing:border-box;width:110px;min-width:110px;max-width:110px;text-align:center;padding:4px 6px;
+ .v2-app--workspace [data-people-desktop-toolbar] .people-desktop-query-tools>.ui-compact-button{border:0}
+ .v2-app--workspace .v2-front>.v2-z:has([data-people-desktop-toolbar]) .ui-data-table--compact :is(th,td)[data-table-column="visits"]{
+   box-sizing:border-box;width:155px;min-width:155px;max-width:155px;text-align:center;padding:4px 6px;
  }
- .v2-app--workspace .v2-front>.v2-z:has([data-people-desktop-toolbar]) .ui-data-table--compact th:is([data-table-column="firstVisit"],[data-table-column="lastVisit"])>span{display:block;white-space:nowrap}
- .v2-app--workspace .v2-front>.v2-z:has([data-people-desktop-toolbar]) .ui-data-table--compact td:is([data-table-column="firstVisit"],[data-table-column="lastVisit"]){font-variant-numeric:tabular-nums;white-space:nowrap}
+ .v2-app--workspace .v2-front>.v2-z:has([data-people-desktop-toolbar]) .ui-data-table--compact th[data-table-column="visits"]>span{display:block;white-space:nowrap}
+ .v2-app--workspace .v2-front>.v2-z:has([data-people-desktop-toolbar]) .ui-data-table--compact td[data-table-column="visits"]{font-variant-numeric:tabular-nums;white-space:nowrap}
 }
 
 /* Contacts Desktop: approved compact action card, using the existing X portal.
-   Mobile and all other X presentations retain their original geometry. */
+   Shared anchored menus use the same presentation on Mobile and Desktop. */
 @media (min-width:768px) and (min-height:600px){
- .people-desktop-actions .people-desktop-icon{display:grid;place-items:center;width:36px;min-width:36px;padding:0}
+ .people-desktop-actions .people-desktop-icon{display:grid;place-items:center;width:var(--ui-button-height);min-width:var(--ui-button-height);padding:0}
  .people-desktop-actions .people-desktop-add{background:#E0D6D6;border-color:#E0D6D6}
- .v2-app--workspace>.v2-layer-portal.is-anchored>.v2-layer-backdrop>.v2-layer--bottom:is(.people-action-popup,.desktop-q-action-popup){
+
+}
+.v2-app--workspace>.v2-layer-portal.is-anchored>.v2-layer-backdrop>.v2-layer--bottom:is(.people-action-popup,.desktop-q-action-popup){
    border-radius:14px;background:var(--white);padding:8px;overflow:auto;
  }
  :is(.people-action-menu,.desktop-q-action-menu){display:grid;gap:0}
  :is(.people-action-menu,.desktop-q-action-menu)>.ui-button{
-   display:flex;align-items:center;gap:12px;width:100%;min-height:42px;height:auto;padding:10px 12px;
+   display:flex;align-items:center;gap:12px;width:100%;min-height:var(--ui-button-height);height:var(--ui-button-height);padding:0 12px;
    border:0;border-radius:0;background:transparent;color:#41484F;text-align:left;
    font-size:14px;font-weight:550;white-space:normal;
  }
@@ -627,7 +635,7 @@
  :is(.people-action-menu,.desktop-q-action-menu)>.ui-button svg{flex:0 0 20px}
  :is(.people-action-menu,.desktop-q-action-menu)>.ui-button:hover,:is(.people-action-menu,.desktop-q-action-menu)>.ui-button:focus-visible{background:var(--surface-soft);outline-offset:-2px}
  .people-action-popup>[data-add-choice-error]:empty{display:none}
-}
+
 
 /* Desktop lists: the table is the only vertical scroll owner. Keep its
    actual header in the same table so columns never drift. */
@@ -661,30 +669,26 @@
  }
 }
 
-/* One contact cell, two unchanged visit columns, compact rounded Contacts X. */
+/* One contact cell and combined metrics; compact rounded Contacts X. */
 @media (min-width:768px) and (min-height:600px){
  .v2-app--workspace .v2-front>.v2-z:has([data-people-desktop-toolbar],[data-personal-account-list-host]) .people-table-person{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:2px;width:100%;min-width:0;line-height:1.15}
  .people-table-person__name{font-size:13px;font-weight:650;overflow-wrap:anywhere}
   .people-table-person__phone{font-size:12px;font-weight:400;color:var(--text-secondary);white-space:nowrap;font-variant-numeric:tabular-nums}
- .people-sort-popup :is(.people-action-menu,.desktop-q-action-menu)>.ui-button[aria-pressed="true"]{font-weight:750;background:var(--surface-soft);border-radius:8px}
+
+}
+.people-sort-popup :is(.people-action-menu,.desktop-q-action-menu)>.ui-button[aria-pressed="true"]{font-weight:750;background:var(--surface-soft);border-radius:8px}
  .v2-app--workspace>.v2-layer-portal.is-anchored>.v2-layer-backdrop>.v2-layer--bottom.people-filter-popup{padding:16px}
  .people-filter-popup [data-people-filter-fields]>.form-grid{gap:8px}
  .people-filter-popup [data-people-filter-fields] .field.ui-select:has(>span){display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);align-items:center;gap:10px}
  .people-filter-popup [data-people-filter-fields] .field>span{font-size:13px;color:#41484F;line-height:1.2}
- .people-filter-popup .ui-select__control{height:34px;min-height:34px;max-height:34px;border-radius:8px;font-size:13px;padding:0 23px 0 9px}
+ .people-filter-popup .ui-select__control{font-size:13px;padding:0 23px 0 9px}
  .people-filter-popup .ui-select__selection,.people-filter-popup .ui-select__text,.people-filter-popup .ui-select__value{justify-content:flex-start;text-align:left;font-size:13px}
  .v2-layer--bottom.people-filter-popup [data-people-filter-actions]:not([hidden]){margin-top:12px;background:transparent}
  .people-filter-popup [data-people-filter-action]{height:36px;min-height:36px;border-radius:10px;font-size:13px}
  .people-filter-popup [hidden]{display:none!important}
- .people-filter-selector .ui-selector__wheel{border:0;border-radius:10px}
- .people-filter-selector .ui-selector__viewport{padding:0 4px}
- .people-filter-selector .ui-selector__option{height:auto;min-height:36px;max-height:none;justify-content:flex-start;font-size:13px;text-align:left;padding:8px}
- .people-filter-selector .ui-selector__option-main{text-align:left}
- .people-filter-selector .ui-selector__option.is-current{background:var(--surface-soft);border-radius:8px}
-}
 
-/* Desktop Clients: preserve the approved 110px date columns, make Code visible,
-   and reserve independent metric columns. Horizontal overflow stays in the table. */
+
+/* Desktop Clients: keep Code visible and combined metrics compact. Horizontal overflow stays in the table. */
 @media (min-width:768px) and (min-height:600px){
  .v2-app--workspace :is([data-people-list-host],[data-personal-account-list-host])>.ui-data-table--compact [data-table-column="code"]{width:72px;min-width:72px;text-align:left;font-variant-numeric:tabular-nums}
  .v2-app--workspace :is([data-people-list-host],[data-personal-account-list-host])>.ui-data-table--compact td[data-table-column="code"]{font-size:14px;font-weight:750;color:#111}
@@ -692,8 +696,8 @@
   .v2-app--workspace [data-personal-account-list-host]>.ui-data-table--compact [data-table-column="code"]{max-width:72px}
   .v2-app--workspace [data-personal-account-list-host]>.ui-data-table--compact td[data-table-column="name"]>button{display:block;width:100%;min-width:0}
  .v2-app--workspace [data-people-list-host]>.ui-data-table--compact [data-table-column="visitCount"]{width:96px;min-width:96px;text-align:center;font-variant-numeric:tabular-nums}
- .v2-app--workspace [data-people-list-host]>.ui-data-table--compact :is([data-table-column="paidTotal"],[data-table-column="debt"]){width:112px;min-width:112px;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
- .v2-app--workspace .v2-front>.v2-z:has([data-people-desktop-toolbar]) .ui-data-table--compact th:is([data-table-column="visitCount"],[data-table-column="paidTotal"],[data-table-column="debt"]){padding:4px 6px}
+ .v2-app--workspace [data-people-list-host]>.ui-data-table--compact [data-table-column="finance"]{width:112px;min-width:112px;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+ .v2-app--workspace .v2-front>.v2-z:has([data-people-desktop-toolbar]) .ui-data-table--compact th:is([data-table-column="visitCount"],[data-table-column="finance"]){padding:4px 6px}
  .v2-app--workspace [data-people-list-host]>.ui-data-table--compact th[data-table-column="visitCount"]>span{display:block;white-space:nowrap}
 }
 
@@ -702,16 +706,16 @@
    110px date content area and equal date alignment. */
 @media (min-width:768px) and (min-height:600px){
  .v2-app--workspace .v2-front>.v2-z:has([data-people-desktop-toolbar]) .ui-data-table--compact :is(th,td)[data-table-column="visitCount"]{
-   width:112px;min-width:112px;padding-left:22px;padding-right:6px;
+   width:82px;min-width:82px;padding:4px 6px;
  }
- .v2-app--workspace .v2-front>.v2-z:has([data-people-desktop-toolbar]) .ui-data-table--compact :is(th,td)[data-table-column="firstVisit"]{
-   width:126px;min-width:126px;max-width:126px;padding-left:22px;padding-right:6px;
+ .v2-app--workspace .v2-front>.v2-z:has([data-people-desktop-toolbar]) .ui-data-table--compact :is(th,td)[data-table-column="visits"]{
+   width:155px;min-width:155px;max-width:155px;padding:4px 6px;
  }
 }
 
 /* Desktop Contacts: keep the complete debt heading on one line, without changing the common heading font. */
 @media (min-width:768px) and (min-height:600px){
- .v2-app--workspace .v2-front>.v2-z:has([data-people-desktop-toolbar]) .ui-data-table--compact :is(th,td)[data-table-column="debt"]{width:146px;min-width:146px;white-space:nowrap;overflow-wrap:normal;word-break:normal}
+ .v2-app--workspace .v2-front>.v2-z:has([data-people-desktop-toolbar]) .ui-data-table--compact :is(th,td)[data-table-column="finance"]{width:150px;min-width:150px;white-space:nowrap;overflow-wrap:normal;word-break:normal}
 }
 
 /* Desktop Contacts: counter matches the H title; selection and opening are
@@ -724,6 +728,29 @@
  .v2-app--workspace [data-people-list-host] .ui-data-table--compact td>.people-table-edit{display:grid;place-items:center;box-sizing:border-box;width:var(--ui-compact-size);height:var(--ui-compact-size);min-height:var(--ui-compact-size);padding:0;margin:auto;border:0;background:transparent;color:var(--text);font-size:20px;font-weight:400;line-height:1;touch-action:manipulation;cursor:pointer}
 
  .v2-app--workspace [data-people-list-host] .ui-data-table--compact tbody td:not([data-table-column="select"]){cursor:pointer;touch-action:manipulation}
+ .v2-app--workspace [data-people-list-host] :is(th[data-table-column="finance"],th[data-table-column="visits"])>span{display:block;white-space:nowrap}
+ .v2-app--workspace [data-people-list-host] td[data-table-column="finance"] .people-table-person{align-items:flex-end}
+ .v2-app--workspace [data-people-list-host] td[data-table-column="visits"] .people-table-person{align-items:center}
+ .v2-app--workspace [data-people-list-host] .people-table-debt{color:var(--ui-delete-foreground)}
+ .v2-app--workspace [data-people-list-host] .people-table-extra{display:block;overflow:hidden;text-overflow:ellipsis;line-height:12px;font-size:10px}
+ .v2-app--workspace [data-people-table-editing] .stock-inline-cell:has(.people-table-extra)>.field>input:not([type="hidden"]){height:24px;min-height:24px;max-height:24px}
+ .v2-app--workspace [data-people-table-editing] td{cursor:default!important}
+ .v2-app--workspace [data-people-list-host] .ui-data-table--compact th button{white-space:nowrap;overflow-wrap:normal;word-break:normal}
+ .v2-app--workspace [data-people-list-host] :is(th,td)[data-table-column="account"]{text-align:center}
+ .v2-app--workspace [data-people-list-host] .people-account-check{font-size:17px;font-weight:650;line-height:1}
+ .v2-app--workspace [data-people-list-host] .people-repeat-heading{display:flex;align-items:center;justify-content:space-between;gap:4px;min-width:0}
+ .v2-app--workspace [data-people-list-host] .people-repeat-heading .ui-compact-button{flex:0 0 var(--ui-compact-size);padding:0}
+ .v2-app--workspace [data-people-list-host] .people-inline-link{display:grid;grid-template-columns:65px minmax(0,1fr);align-items:center;gap:4px;min-width:0}
+ .v2-app--workspace [data-people-list-host] .people-inline-link>.field{margin:0;gap:0;min-width:0}
+ .v2-app--workspace [data-people-list-host] .people-inline-link>.field>span:empty{display:none}
+ .v2-app--workspace [data-people-list-host] .people-inline-link:has(.people-table-extra){grid-template-rows:24px 12px;gap:0 4px}
+ .v2-app--workspace [data-people-list-host] .people-inline-link:has(.people-table-extra)>.ui-select{grid-row:1 / 3}
+ .v2-app--workspace [data-people-list-host] .people-inline-link>.people-table-extra{grid-column:2;grid-row:2}
+ .v2-app--workspace [data-people-table-editing] .people-inline-link:has(.people-table-extra)>.field>input:not([type="hidden"]){height:24px;min-height:24px;max-height:24px}
+ .v2-app--workspace [data-people-table-editing] .ui-data-table--compact tbody tr:not([data-table-group-level])>td{padding-block:3px;height:var(--h-list-row)}
+ .v2-app--workspace [data-people-list-host] .stock-inline-cell .ui-select__value{display:block;white-space:nowrap;text-overflow:ellipsis;max-height:18px}
+
+ .v2-app--workspace .people-desktop-tools>[data-people-columns]{color:var(--desktop-h-secondary-ink);background:transparent;border:0}
  .v2-app--workspace [data-people-list-host] .ui-data-table--compact tbody td[data-table-column="name"]:focus-visible{outline:2px solid var(--v2-base);outline-offset:-2px}
 }
 
@@ -731,7 +758,7 @@
 @media (min-width:768px) and (min-height:600px){
  .desktop-appearance-q [data-entity-card-appearance-constructor]{width:100%;max-width:360px;margin-inline:auto}
  .desktop-appearance-q .entity-card-editor{--entity-card-control-height:var(--v2-desktop-q-button-height,36px)}
- .desktop-appearance-q .ui-select__control{box-sizing:border-box;height:var(--v2-desktop-q-button-height);min-height:var(--v2-desktop-q-button-height);max-height:var(--v2-desktop-q-button-height);border:1px solid var(--border);border-radius:8px;font-size:14px;padding:0 24px 0 8px;text-align:center;justify-content:center}
+ .desktop-appearance-q .ui-select__control{box-sizing:border-box;border:1px solid var(--border);font-size:14px;padding:0 24px 0 8px;text-align:center;justify-content:center}
  .desktop-appearance-q .ui-select__selection{justify-content:center}
  .desktop-appearance-q .ui-select__text{display:flex;flex-wrap:nowrap;align-items:center;justify-content:center;gap:8px;text-align:center;max-width:100%;min-width:0}
  .desktop-appearance-q .ui-select__value{display:block;flex:0 1 auto;max-height:none;white-space:nowrap;text-overflow:ellipsis;font-size:14px;line-height:1.2;text-align:center}
@@ -743,17 +770,20 @@
  .people-card-field-selector .ui-selector__option-main small{flex:0 0 auto;font-size:14px;white-space:nowrap}
 }
 
+/* Person overview: unframed tools left, primary action right, destructive footer right. */
+.people-overview-toolbar.ui-header-actions{justify-content:space-between;flex-wrap:nowrap;width:100%}
+.people-overview-tools.ui-header-actions{justify-content:flex-start;flex-wrap:nowrap;flex:0 0 auto}
+.people-overview-record{width:auto;flex:0 0 auto;margin-inline-start:auto;padding:0 12px;white-space:nowrap;touch-action:manipulation}
+.people-overview-footer.modal-actions{display:flex;justify-content:flex-end;align-items:center}
+.people-overview-footer>.ui-button{width:min(160px,100%);margin:0 0 0 auto;flex:0 1 160px}
 /* Desktop Person overview: two header rows, shared Q and standard full footer. */
 @media (min-width:768px) and (min-height:600px){
  .v2-app--workspace :is(.people-overview-heading,.desktop-q-heading){height:var(--v2-desktop-q-title-height,68px);display:flex;align-items:center;padding-right:28px}
  .v2-app--workspace :is(.people-overview-toolbar,.desktop-q-toolbar){display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0}
- .v2-app--workspace .people-overview-toolbar>.ui-select{flex:0 1 128px;min-width:94px}
- .v2-app--workspace .people-overview-toolbar .ui-select__control{height:36px;min-height:36px;max-height:36px;border-radius:8px;font-size:13px;padding:0 18px 0 6px;touch-action:manipulation}
- .v2-app--workspace .people-overview-toolbar .ui-select__value{font-size:13px;white-space:nowrap}
- .v2-app--workspace :is(.people-overview-tools,.desktop-q-tools){display:flex;align-items:center;justify-content:flex-end;gap:16px;flex:0 0 auto}
+  .v2-app--workspace .desktop-q-tools{display:flex;align-items:center;justify-content:flex-end;gap:16px;flex:0 0 auto}
  .v2-app--workspace :is(.people-overview-tools,.desktop-q-tools) .ui-compact-button{color:var(--text);border-radius:8px;touch-action:manipulation}
  .v2-app--workspace :is(.people-overview-tools,.desktop-q-tools) .ui-compact-button:hover{background:var(--surface-soft)}
- .v2-app--workspace .people-overview-record{width:auto;height:36px;min-height:36px;max-height:36px;padding:0 12px;border-radius:8px;font-size:13px;white-space:nowrap;touch-action:manipulation}
+ 
 }
 
 /* Shared desktop H grid: the title starts at the left work-area inset,
@@ -761,7 +791,7 @@
    Keep mobile Z and all Q geometry intact. */
 [data-h-title-row]{display:none}
 @media (min-width:768px) and (min-height:600px){
-.v2-app--workspace{--h-inset:36px;--h-top:36px;--h-bottom:48px;--h-title:36px;--h-gap:24px;--h-tools:36px;--h-list-tool-row:42px;--h-list-row:44px;--desktop-table-disclosure-row:30px;--h-content-gap:24px}
+.v2-app--workspace{--h-inset:36px;--h-top:36px;--h-bottom:48px;--h-title:36px;--h-gap:24px;--h-tools:var(--ui-button-height);--h-list-tool-row:42px;--h-list-row:44px;--desktop-table-disclosure-row:30px;--h-content-gap:24px}
 .v2-app--workspace [data-v2-z-header]>[data-v2-z-dismiss]{display:none!important;visibility:hidden!important;pointer-events:none!important}
 .v2-app--workspace[data-v2-desktop-surface="list"] .v2-front>.v2-z{padding:var(--h-top) var(--h-inset) var(--h-bottom)}
 .v2-app--workspace[data-v2-desktop-surface] .v2-front>.v2-z>[data-v2-z-header]{display:grid!important;grid-template-columns:minmax(0,1fr)!important;grid-template-rows:var(--h-title) minmax(var(--h-tools),auto);align-items:center;gap:var(--h-gap);width:100%;max-width:none;align-self:stretch;min-height:0!important;margin:0!important;padding:0 0 var(--h-content-gap)!important;background:var(--v2-base)!important}
@@ -777,11 +807,9 @@
 .v2-app--workspace[data-v2-desktop-surface] .v2-front>.v2-z>[data-v2-z-header]>[data-v2-z-header-content]{grid-column:1!important;grid-row:2;min-height:var(--h-tools);justify-content:center;align-self:stretch;margin:0!important;padding:0!important}
 .v2-app--workspace[data-v2-desktop-surface="list"] .v2-front>.v2-z>[data-v2-z-body]{max-width:none;width:100%;align-self:stretch;scrollbar-gutter:auto}
 .v2-app--workspace[data-v2-desktop-surface="journal"] .v2-front>.v2-z:not(.v2-z--layer)>[data-v2-z-header]{width:calc(100% - 2 * var(--h-inset));margin-inline:var(--h-inset)!important;padding:var(--h-top) 0 var(--h-content-gap)!important}
-.v2-app--workspace .people-desktop-overview-z .people-overview-toolbar{justify-content:space-between;flex-wrap:wrap;gap:12px;min-height:var(--h-tools)}
-.v2-app--workspace .people-desktop-overview-z .people-overview-tools{margin-left:auto;flex-wrap:wrap}
+.v2-app--workspace .people-desktop-overview-z .people-overview-toolbar{gap:12px;min-height:var(--h-tools)}
 .v2-app--workspace .people-desktop-overview-z .people-overview-tools .ui-compact-button{color:var(--white)}
 .v2-app--workspace .people-desktop-overview-z .people-overview-record{background:#E0D6D6;color:#41484F;border-color:#E0D6D6;height:36px;min-height:36px}
-.v2-app--workspace .people-desktop-overview-z .people-overview-toolbar .ui-select__control{height:36px;min-height:36px;max-height:36px}
 .v2-app--workspace .people-desktop-overview-z [data-person-card]{width:min(338px,100%);max-width:338px;align-self:flex-start}
 .v2-app--workspace .v2-front>.v2-z .v2-desktop-danger-footer{left:auto;right:var(--h-inset);width:max-content}
 .v2-app--workspace .v2-front>.v2-z .v2-desktop-danger-footer>.ui-button{box-sizing:border-box;width:160px;min-width:160px;height:var(--h-tools);min-height:var(--h-tools);max-height:var(--h-tools);margin:0;padding:0 12px;border-width:1px;border-radius:10px;font-size:13px;line-height:1}
@@ -822,6 +850,14 @@
 .desktop-export-confirmation .modal-actions>.ui-button:disabled{opacity:.55}
 [data-v2-delete-confirmation] .modal-actions>.v2-confirmation-destructive{background:var(--ui-delete-background);border-color:var(--ui-delete-foreground);color:var(--ui-delete-foreground)}
 [data-v2-delete-confirmation] .modal-actions>.v2-confirmation-destructive:disabled{background:var(--ui-delete-background);border-color:var(--ui-delete-foreground);color:var(--ui-delete-foreground);opacity:.55}
+@media (max-width:767px), (max-height:599px){
+ .v2-app--workspace [data-v2-delete-confirmation] .modal-actions{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .v2-app--workspace [data-v2-delete-confirmation] .modal-actions>.v2-confirmation-destructive{grid-column:1;grid-row:1;min-width:0}
+ .v2-app--workspace [data-v2-delete-confirmation] .modal-actions>.v2-confirmation-safe{grid-column:2;grid-row:1;min-width:0}
+ /* Preserve the explicit document exception already used on Desktop. */
+ .v2-app--workspace [data-v2-delete-confirmation] .document-delete-confirmation .modal-actions>.v2-confirmation-destructive{grid-column:2}
+ .v2-app--workspace [data-v2-delete-confirmation] .document-delete-confirmation .modal-actions>.v2-confirmation-safe{grid-column:1}
+}
 @media (min-width:768px) and (min-height:600px){
  .v2-app--workspace>.v2-layer-portal>.v2-layer-backdrop:is([data-v2-delete-confirmation],:has(>.desktop-export-confirmation))>.v2-layer--bottom{border-radius:14px;padding:28px 32px;width:min(440px,calc(100% - 32px));box-shadow:0 12px 32px rgba(0,0,0,.24);animation:v2-desktop-confirm-in .16s ease-out both;color:#41484F}
  .v2-app--workspace :is([data-v2-delete-confirmation],:has(>.desktop-export-confirmation)) .modal-title{margin-bottom:24px}
@@ -848,8 +884,7 @@
  .v2-app--workspace .v2-front>.v2-z:has([data-people-desktop-toolbar]) [data-people-list-host]>.empty-state{border-radius:var(--radius-control,14px);overflow:hidden}
 }
 
-/* Shared Desktop form actions: reuse the approved H-tool dimensions without
-   changing the Mobile button contract or inline/menu/paired controls. */
+/* Shared Desktop form actions: keep Desktop placement and the shared button height. */
 @media (min-width:768px) and (min-height:600px){
  .v2-app--workspace :is(.form-grid>.ui-button[type="submit"],.profile-actions>.ui-button:only-child):not(.v2-confirmation-safe,.v2-confirmation-destructive){
    box-sizing:border-box;width:160px;min-width:0;max-width:100%;height:var(--h-tools,36px);min-height:var(--h-tools,36px);max-height:var(--h-tools,36px);margin-inline:auto 0;justify-self:end;padding:0 12px;border-width:1px;border-radius:10px;font-size:13px;line-height:1;
@@ -869,7 +904,7 @@
  .v2-app--workspace .desktop-q-toolbar>.desktop-q-action-slot.v2-desktop-tool-primary{background:var(--v2-base);border-color:var(--v2-base);color:var(--white)}
  .v2-app--workspace[data-v2-desktop-surface="list"] .v2-desktop-tool-actions>:is(.v2-desktop-tool-primary,.v2-desktop-tool-icon){display:grid;place-items:center;width:var(--h-tools);min-width:var(--h-tools);padding:0}
  .v2-app--workspace[data-v2-desktop-surface="list"] .v2-desktop-tool-actions>.v2-desktop-tool-icon--unfilled{background:transparent;border-color:transparent;color:var(--white)}
- .v2-app--workspace[data-v2-desktop-surface="list"] :is(.v2-desktop-tool-context,.v2-desktop-tool-actions)>.segment-control{box-sizing:border-box;width:auto;min-width:0;height:var(--h-tools);min-height:var(--h-tools);margin:0}
+ .v2-app--workspace[data-v2-desktop-surface="list"] :is(.v2-desktop-tool-context,.v2-desktop-tool-actions)>.segment-control{width:auto;min-width:0;margin:0}
  .v2-app--workspace[data-v2-desktop-surface="list"] :is(.v2-desktop-tool-context,.v2-desktop-tool-actions)>.segment-control>button{flex:1 0 auto}
  .v2-app--workspace[data-v2-desktop-surface="list"] :is(.v2-desktop-tool-context,.v2-desktop-tool-actions) :is(.ui-button,.segment-control>button):focus-visible{outline:2px solid var(--white);outline-offset:-3px}
 }
@@ -904,7 +939,7 @@
  .v2-app--workspace[data-v2-desktop-surface="list"] .v2-front>.v2-z [data-service-desktop-group-list]{display:flex;flex-direction:column;flex:0 1 auto;min-height:0;min-width:0;border:1px solid var(--border);border-radius:var(--radius-control);overflow:hidden;background:var(--white)}
  .v2-app--workspace[data-v2-desktop-surface="list"] .v2-front>.v2-z .service-desktop-group-header{box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;gap:16px;flex:0 0 var(--h-list-row);height:var(--h-list-row);min-height:var(--h-list-row);max-height:var(--h-list-row);padding:0 12px 0 16px;border-bottom:1px solid var(--border)}
  .v2-app--workspace[data-v2-desktop-surface="list"] .v2-front>.v2-z .service-desktop-group-select{display:flex;min-width:0;max-width:100%;flex:0 1 auto;gap:0}
- .v2-app--workspace[data-v2-desktop-surface="list"] .v2-front>.v2-z .service-desktop-group-select .ui-select__control{width:auto;height:36px;min-height:36px;max-height:36px;padding:0 24px 0 0;background:transparent;border:0;border-radius:0;color:#41484F;font-size:inherit;font-weight:inherit;font-style:inherit;text-transform:inherit}
+ .v2-app--workspace[data-v2-desktop-surface="list"] .v2-front>.v2-z .service-desktop-group-select .ui-select__control{width:auto;padding:0 24px 0 0;background:transparent;border:0;color:#41484F;font-size:inherit;font-weight:inherit;font-style:inherit;text-transform:inherit}
  .v2-app--workspace[data-v2-desktop-surface="list"] .v2-front>.v2-z .service-desktop-group-select :is(.ui-select__selection,.ui-select__text){min-width:0;justify-content:flex-start;text-align:left}
  .v2-app--workspace[data-v2-desktop-surface="list"] .v2-front>.v2-z .service-desktop-group-select .ui-select__value{display:block;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;text-align:left}
  .v2-app--workspace[data-v2-desktop-surface="list"] .v2-front>.v2-z .service-desktop-group-select .ui-select__chevron{right:4px;color:#41484F}
@@ -1110,7 +1145,7 @@
  .v2-app--workspace .service-consumables-q .service-consumable-title{font-weight:600}
  .v2-app--workspace .service-consumables-q .service-consumable-subtitle{font-size:11px;color:var(--text-secondary);margin-top:2px}
  .v2-app--workspace .service-consumables-q td[data-table-column="unit"]>.ui-select{width:100%;min-width:0;margin:0}
- .v2-app--workspace .service-consumables-q td[data-table-column="unit"] .ui-select__control{box-sizing:border-box;min-width:0;width:100%;height:34px;min-height:34px;max-height:34px;padding:0 15px 0 4px;font-size:12px}
+ .v2-app--workspace .service-consumables-q td[data-table-column="unit"] .ui-select__control{box-sizing:border-box;min-width:0;width:100%;padding:0 15px 0 4px;font-size:12px}
  .v2-app--workspace .service-consumables-q td[data-table-column="unit"] .ui-select__value{min-width:0;white-space:nowrap}
 }
 
@@ -1118,9 +1153,9 @@
    keep their original size, but their hit areas align with text buttons. */
 @media (min-width:768px) and (min-height:600px){
  .v2-app--workspace [data-v2-q-header-content]>:is(.desktop-q-toolbar,.people-overview-toolbar){box-sizing:border-box;height:var(--v2-desktop-q-tool-height);min-height:var(--v2-desktop-q-tool-height);max-height:var(--v2-desktop-q-tool-height);align-items:center}
- .v2-app--workspace [data-v2-q-header-content] :is(.desktop-q-toolbar,.people-overview-toolbar) :is(.ui-button,.ui-select__control,.ui-compact-button:not(.desktop-q-leading-icon)){box-sizing:border-box;height:var(--v2-desktop-q-button-height);min-height:var(--v2-desktop-q-button-height);max-height:var(--v2-desktop-q-button-height)}
+ .v2-app--workspace [data-v2-q-header-content] :is(.desktop-q-toolbar,.people-overview-toolbar) :is(.ui-button,.ui-compact-button:not(.desktop-q-leading-icon)){box-sizing:border-box;height:var(--v2-desktop-q-button-height);min-height:var(--v2-desktop-q-button-height);max-height:var(--v2-desktop-q-button-height)}
  .v2-app--workspace [data-v2-q-header-content] :is(.desktop-q-toolbar,.people-overview-toolbar) .ui-select{margin:0;min-width:0}
- .v2-app--workspace>.v2-layer-portal.is-q>.v2-layer-backdrop[data-v2-q="true"]>.v2-layer--standard>[data-v2-q-header]>[data-v2-q-header-content]>[data-desktop-q-secondary-tools] :is(.ui-button,.ui-select__control,.ui-compact-button){box-sizing:border-box;height:var(--v2-desktop-q-button-height);min-height:var(--v2-desktop-q-button-height);max-height:var(--v2-desktop-q-button-height)}
+ .v2-app--workspace>.v2-layer-portal.is-q>.v2-layer-backdrop[data-v2-q="true"]>.v2-layer--standard>[data-v2-q-header]>[data-v2-q-header-content]>[data-desktop-q-secondary-tools] :is(.ui-button,.ui-compact-button){box-sizing:border-box;height:var(--v2-desktop-q-button-height);min-height:var(--v2-desktop-q-button-height);max-height:var(--v2-desktop-q-button-height)}
  .v2-app--workspace [data-v2-q-header-content]>.people-history-search{margin:0}
 }
 
@@ -1327,6 +1362,9 @@
 .people-sort-popup .sort-grouping-options{display:grid;gap:8px}
 .people-sort-popup .sort-grouping-options>.ui-compact-check{display:flex;gap:10px;width:100%;min-height:var(--ui-compact-size,28px)}
 .people-sort-popup .sort-grouping-options .ui-compact-check__label{font-weight:550;line-height:1.25;color:var(--text)}
+.people-tags-picker-content{display:grid;gap:12px;min-width:0}
+.people-tags-picker-content>.sort-grouping-options{grid-template-columns:minmax(0,1fr)}
+.people-tags-picker-content>.ui-button{justify-self:end;width:auto;min-width:112px;margin:0}
 .people-sort-popup .sort-menu-order-label{padding:0 12px 6px}
 
 /* Inventory uses the canonical compact table; only repair the domain's
@@ -1462,17 +1500,16 @@
 @media (min-width:768px) and (min-height:600px){
  .v2-app--workspace .stock-table-edit-slot{display:flex;align-items:center;flex:0 0 auto}
  .v2-app--workspace .stock-table-edit-slot>[hidden]{display:none!important}
- .v2-app--workspace .people-desktop-actions--right :is([data-stock-selected-action],[data-order-z-edit]){box-sizing:border-box;width:var(--h-tools);min-width:var(--h-tools);height:var(--h-tools);min-height:var(--h-tools);padding:0;color:var(--desktop-table-header-ink);background:var(--white);border:1px solid var(--white);border-radius:10px}
- .v2-app--workspace .people-desktop-actions--right :is([data-stock-selected-action],[data-order-z-edit]):disabled{opacity:.55}
+ .v2-app--workspace .people-desktop-actions--right :is([data-stock-selected-action],[data-order-z-edit],[data-people-table-edit]){box-sizing:border-box;width:var(--h-tools);min-width:var(--h-tools);height:var(--h-tools);min-height:var(--h-tools);padding:0;color:var(--desktop-table-header-ink);background:var(--white);border:1px solid var(--white);border-radius:10px}
+ .v2-app--workspace .people-desktop-actions--right :is([data-stock-selected-action],[data-order-z-edit],[data-people-table-edit]):disabled{opacity:.55}
  .v2-app--workspace .inventory-manufacturer-z .stock-table-selection-count{display:block;align-self:flex-start;flex:0 0 auto;margin:0 0 6px;padding:0 4px;color:var(--white);font-size:13px;font-variant-numeric:tabular-nums;white-space:nowrap}
  .v2-app--workspace .v2-front>.v2-z .v2-desktop-danger-footer.stock-selection-danger-footer{position:static;flex:0 0 var(--h-tools);height:var(--h-tools);min-height:var(--h-tools);align-self:flex-end;margin:12px 0 0;background:transparent}
  .v2-app--workspace .v2-front>.v2-z .stock-selection-danger-footer>[hidden]{display:none!important}
- .v2-app--workspace .people-desktop-actions--right :is([data-stock-selected-action],[data-order-z-edit])[aria-pressed="true"]{color:var(--desktop-table-header-ink);background:var(--desktop-h-secondary-ink);border-color:var(--desktop-h-secondary-ink)}
- .v2-app--workspace :is([data-inventory-company-list],[data-inventory-order-z-lines]) .stock-inline-cell{min-width:0;width:100%}
- .v2-app--workspace :is([data-inventory-company-list],[data-inventory-order-z-lines]) .stock-inline-cell>.field{gap:0;margin:0;min-width:0}
- .v2-app--workspace :is([data-inventory-company-list],[data-inventory-order-z-lines]) .stock-inline-cell>.field>span:empty{display:none}
- .v2-app--workspace :is([data-inventory-company-list],[data-inventory-order-z-lines]) .stock-inline-cell>.field>input:not([type="hidden"]){box-sizing:border-box;width:100%;height:28px;min-height:28px;max-height:28px;padding:2px 4px;border-radius:0;font-size:13px;line-height:18px}
- .v2-app--workspace [data-inventory-company-list] .stock-inline-cell .ui-select button{box-sizing:border-box;height:28px;min-height:28px;max-height:28px;padding:0 6px;font-size:13px}
+ .v2-app--workspace .people-desktop-actions--right :is([data-stock-selected-action],[data-order-z-edit],[data-people-table-edit])[aria-pressed="true"]{color:var(--desktop-table-header-ink);background:var(--desktop-h-secondary-ink);border-color:var(--desktop-h-secondary-ink)}
+ .v2-app--workspace :is([data-inventory-company-list],[data-inventory-order-z-lines],[data-people-list-host]) .stock-inline-cell{min-width:0;width:100%}
+ .v2-app--workspace :is([data-inventory-company-list],[data-inventory-order-z-lines],[data-people-list-host]) .stock-inline-cell>.field{gap:0;margin:0;min-width:0}
+ .v2-app--workspace :is([data-inventory-company-list],[data-inventory-order-z-lines],[data-people-list-host]) .stock-inline-cell>.field>span:empty{display:none}
+ .v2-app--workspace :is([data-inventory-company-list],[data-inventory-order-z-lines],[data-people-list-host]) .stock-inline-cell :is(.field)>input:not([type="hidden"]){box-sizing:border-box;width:100%;height:28px;min-height:28px;max-height:28px;padding:2px 4px;border-radius:0;font-size:13px;line-height:18px}
  .v2-app--workspace .stock-table-edit-slot{gap:8px}
  .v2-app--workspace .stock-table-edit-slot :is([data-stock-table-save],[data-order-z-save]):not(:disabled){background:var(--v2-base);color:var(--white);border-color:var(--white)}
  .v2-app--workspace .stock-common-editor-x .stock-common-apply:not(:disabled){background:var(--v2-base);border-color:var(--v2-base);color:var(--white)}
@@ -1486,10 +1523,20 @@
  .v2-app--workspace [data-inventory-company-list] .stock-identifier-barcode{color:var(--text-secondary)}
  .v2-app--workspace [data-inventory-company-list] .stock-identifier-barcode:empty{display:none}
  .v2-app--workspace [data-inventory-company-list] .stock-table-fixed tbody tr:not([data-table-group-level])>td{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-height:var(--h-list-row)}
- .v2-app--workspace [data-inventory-company-list] .stock-inline-cell .ui-select__control,.v2-app--workspace [data-inventory-company-list] .stock-counterparty-picker{box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;width:100%;min-width:0;height:28px;min-height:28px;max-height:28px;padding:0 6px;border:1px solid rgba(65,72,79,.14);border-radius:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--desktop-table-header-ink);font-size:13px;background:transparent}
+ .v2-app--workspace :is([data-inventory-company-list],[data-people-list-host]) .stock-inline-cell .ui-select__control,.v2-app--workspace [data-inventory-company-list] .stock-counterparty-picker{box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;width:100%;min-width:0;padding:0 6px;border:1px solid rgba(65,72,79,.14);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--desktop-table-header-ink);font-size:13px;background:transparent;height:var(--ui-selector-control-height);min-height:var(--ui-selector-control-height);max-height:var(--ui-selector-control-height);border-radius:var(--ui-button-radius)}
+ .v2-app--workspace [data-people-list-host] .stock-inline-cell .ui-select__control{padding-inline:6px 20px;gap:3px}
+ .v2-app--workspace [data-people-list-host] .stock-inline-cell .ui-select__control:disabled{color:var(--text-secondary);background:var(--surface-soft);cursor:default}
+ .v2-app--workspace [data-people-list-host]{position:relative}
+ .v2-app--workspace [data-people-list-host]>[data-people-table-save]{position:absolute;z-index:3;right:12px;bottom:12px;box-sizing:border-box;width:160px;min-width:160px;height:var(--ui-button-height);margin:0;border-radius:var(--ui-button-radius);font-size:13px;background:var(--v2-base);color:var(--white);border-color:var(--white)}
+ .v2-app--workspace [data-people-list-host]>[data-people-table-save]:disabled{opacity:.55}
+ .v2-app--workspace [data-people-list-host][data-people-table-dirty]>.ui-data-table--compact{flex:1 1 auto;padding-bottom:60px}
+ .v2-app--workspace [data-people-list-host] [data-people-cell-dirty] :is(input:not([type="hidden"]),.ui-select__control):not(:disabled):not([readonly]),
+ .v2-app--workspace [data-people-list-host] [data-people-link-type-dirty].stock-inline-cell .ui-select__control,
+ .v2-app--workspace [data-people-list-host] [data-people-link-url-dirty].stock-inline-cell .field>input:not([type="hidden"]){border-color:#111}
+
  .v2-app--workspace [data-inventory-company-list] .stock-counterparty-picker>span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis}
- .v2-app--workspace [data-inventory-company-list] .stock-inline-cell :is(.ui-select__selection,.ui-select__text,.ui-select__value){min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
- .v2-app--workspace :is([data-inventory-company-list],[data-inventory-order-z-lines]) .stock-inline-cell>.field>input:not([type="hidden"]){border:1px solid rgba(65,72,79,.14);color:var(--desktop-table-header-ink);background:transparent}
+ .v2-app--workspace :is([data-inventory-company-list],[data-people-list-host]) .stock-inline-cell :is(.ui-select__selection,.ui-select__text,.ui-select__value){min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ .v2-app--workspace :is([data-inventory-company-list],[data-inventory-order-z-lines],[data-people-list-host]) .stock-inline-cell :is(.field)>input:not([type="hidden"]){border:1px solid rgba(65,72,79,.14);color:var(--desktop-table-header-ink);background:transparent}
  .v2-app--workspace [data-inventory-company-list] .stock-table-storage-names{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;text-overflow:ellipsis;white-space:normal;overflow-wrap:anywhere;line-height:16px;max-height:32px;min-width:0}
  .v2-app--workspace .inventory-order-seed-q .inventory-order-seed-save:not(:disabled){background:var(--v2-base);border-color:var(--v2-base);color:var(--white)}
  .v2-app--workspace .inventory-order-seed-q .inventory-order-seed-form{row-gap:0}
@@ -1531,7 +1578,7 @@
  .v2-app--workspace .inventory-order-seed-q .inventory-transfer-query>[data-order-catalog-filter],
  .v2-app--workspace .inventory-movement-desktop-q .inventory-movement-query>[data-movement-desktop-filter]{margin-left:auto}
  .v2-app--workspace .inventory-transfer-desktop-q [data-inventory-transfer-form]>.inventory-transfer-selectors{margin:0 0 8px}
- .v2-app--workspace .inventory-transfer-desktop-q [data-inventory-transfer-form]>.inventory-transfer-selectors .ui-select__control{box-sizing:border-box;height:var(--v2-desktop-q-button-height);min-height:var(--v2-desktop-q-button-height);max-height:var(--v2-desktop-q-button-height)}
+ .v2-app--workspace .inventory-transfer-desktop-q [data-inventory-transfer-form]>.inventory-transfer-selectors .ui-select__control{box-sizing:border-box}
  .v2-app--workspace :is(.inventory-transfer-desktop-q,.inventory-order-seed-q) .inventory-transfer-query>.field,
  .v2-app--workspace .inventory-movement-desktop-q .inventory-movement-query>.field{flex:1 1 0;min-width:48px;max-width:300px;gap:0;margin:0}
  .v2-app--workspace :is(.inventory-transfer-desktop-q,.inventory-order-seed-q) .inventory-transfer-query>.field>span:empty,
@@ -1651,7 +1698,7 @@
  .v2-app--workspace .inventory-movement-document-q [data-inventory-table] :is(th,td)[data-table-column="unit"]{width:65px;padding:2px 3px;text-align:center}
  .v2-app--workspace .inventory-movement-document-q [data-inventory-table] :is(th,td)[data-table-column="remove"]{width:30px;padding:0 2px;text-align:center}
  .v2-app--workspace .inventory-movement-document-q [data-inventory-table] :is(th,td)[data-table-column="containers"]{width:56px;padding:2px 3px}
- .v2-app--workspace .inventory-movement-document-q [data-table-column="unit"] .ui-select__control{height:28px;min-height:28px;max-height:28px;min-width:0;width:100%;padding:0 3px;font-size:12px}
+ .v2-app--workspace .inventory-movement-document-q [data-table-column="unit"] .ui-select__control{min-width:0;width:100%;padding:0 3px;font-size:12px}
  .v2-app--workspace .inventory-movement-document-q [data-table-column="remove"] .ui-compact-button{margin:auto}
  .v2-app--workspace .inventory-movement-document-q [data-table-column="name"]{min-width:0;white-space:normal}
  .v2-app--workspace .inventory-movement-picker-x [data-movement-picker]{display:flex;flex-direction:column;gap:8px;min-width:0;min-height:0}
@@ -1682,3 +1729,36 @@
  .v2-app--workspace [data-inventory-movement-register] .inventory-movement-cell-secondary{font-size:12px;color:var(--text-secondary)}
  .v2-app--workspace [data-inventory-movement-register] td[data-table-column="movement"]>button{display:block;width:100%;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 }
+
+@media (max-width:767px), (max-height:599px){
+ .v2-app--workspace>.v2-layer-portal.is-anchored>.v2-layer-backdrop>.v2-layer--bottom{border-radius:14px;background:var(--white);transform:none;overscroll-behavior:contain}
+}
+
+/* Contacts mobile: V2 is a three-line projection; the existing editors and checkbox
+   keep their canonical controls. Desktop table geometry is not changed. */
+@media (max-width:767px), (max-height:599px){
+ .v2-app--workspace [data-people-mobile-toolbar] [data-people-table-edit][aria-pressed="true"]{background:var(--desktop-h-secondary-ink,#E6DFD2);border-color:var(--desktop-h-secondary-ink,#E6DFD2)}
+ .v2-app--workspace [data-people-mobile-edit-label]{font-size:14px;font-weight:650;text-align:right}
+ .v2-app--workspace [data-people-mobile-edit-label][hidden]{display:none}
+ .v2-app--workspace .people-mobile-entry .list-entry__content{grid-template-columns:auto minmax(0,1fr);gap:8px;align-items:center}
+ .v2-app--workspace .people-mobile-entry .list-entry__columns{grid-template-columns:minmax(0,1fr);gap:8px}
+ .v2-app--workspace .people-mobile-entry--extra .list-entry__columns{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)}
+ .v2-app--workspace .people-mobile-entry .list-entry__column-action{padding:0;border:0;background:transparent;color:inherit;text-align:left;font:inherit;cursor:pointer}
+ .v2-app--workspace .people-mobile-entry .list-entry__column{grid-template-rows:repeat(3,16px);line-height:16px;gap:2px}
+ .v2-app--workspace .people-mobile-entry .list-entry__column--1 .list-entry__column-line:nth-child(2){font-size:14px}
+ .v2-app--workspace .people-mobile-entry .list-entry__content>.ui-compact-check{margin:0;min-width:0}
+ .v2-app--workspace .people-mobile-entry--editing .list-entry__content{grid-template-columns:auto minmax(0,1fr) minmax(0,1.15fr)}
+ .v2-app--workspace .people-mobile-entry--editing .stock-inline-cell{min-width:0;width:100%}
+ .v2-app--workspace .people-mobile-entry--editing .stock-inline-cell>.field{margin:0;min-width:0;gap:0}
+ .v2-app--workspace .people-mobile-entry--editing .stock-inline-cell>.field>span:empty{display:none}
+ .v2-app--workspace .people-mobile-entry--editing .stock-inline-cell .ui-select__control{min-width:0;width:100%}
+ .v2-app--workspace .people-mobile-entry--editing .people-inline-link{display:grid;min-width:0;gap:4px}
+ .v2-app--workspace .people-mobile-entry--editing .people-table-extra{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:11px}
+ .v2-app--workspace [data-people-list-host]>[data-people-table-save]{position:sticky;z-index:3;bottom:12px;display:block;margin:12px 0 0 auto;width:160px;background:var(--v2-base);color:var(--white);border-color:var(--white)}
+ .v2-app--workspace [data-people-list-host] [data-people-cell-dirty] :is(input:not([type="hidden"]),.ui-select__control):not(:disabled):not([readonly]),
+ .v2-app--workspace [data-people-list-host] [data-people-link-type-dirty] .ui-select__control,
+ .v2-app--workspace [data-people-list-host] [data-people-link-url-dirty] .field>input:not([type="hidden"]){border-color:#111}
+}
+
+/* Shared Save visibility for both People presentations. */
+.v2-app--workspace [data-people-list-host]>[data-people-table-save][hidden]{display:none!important}

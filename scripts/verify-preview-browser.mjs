@@ -684,7 +684,9 @@ try {
   const cashAdd=cashTools.locator('[data-cash-desktop-add]');
   const cashAddStyle=await cashAdd.evaluate(viewStyle);
   assert.equal(cashAddStyle.width,36);assert.equal(cashAddStyle.height,36);
-  assert.equal(await cashAdd.textContent(),'+');
+  assert.equal(await cashAdd.textContent(),'','Add is icon-only');
+  assert.equal(await cashAdd.getAttribute('aria-label'),'Добавить');
+  assert.equal(await cashAdd.locator('svg path').getAttribute('d'),'M12 5v14M5 12h14','Canonical plus glyph');
   const cashCenters=await cashTools.locator('button').evaluateAll(nodes=>nodes.map(node=>{const r=node.getBoundingClientRect();return r.top+r.height/2;}));
   assert.ok(Math.max(...cashCenters)-Math.min(...cashCenters)<0.5,'Cash H tools share center axis');
   const cashGeometry=await cashOp.evaluate(node=>{const r=node.getBoundingClientRect();const icon=node.querySelector('svg').getBoundingClientRect();const view=node.parentElement.querySelector('[data-cash-desktop-view]').getBoundingClientRect();return {width:r.width,height:r.height,dy:r.top+r.height/2-(view.top+view.height/2),iconX:icon.left+icon.width/2-(r.left+r.width/2),iconY:icon.top+icon.height/2-(r.top+r.height/2)};});
@@ -832,6 +834,40 @@ try {
   await historyS.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await page.evaluate(()=>document.querySelector('.loyalty-deposit-instance-q')?.closest('[data-v2-layer]')?.v2Close?.());
   await page.evaluate(()=>document.querySelector('.loyalty-deposit-program-z')?.v2Close?.());
+  // Actual anchored selector on Mobile. Keep repeated taps on the veil, not the underlying screen.
+  // Mount a real shared selector via the existing app appearance action.
+  const mobileView=page.locator('[data-deposit-desktop-view]').first();
+  await mobileView.click();
+  const mobileAppearance=page.getByRole('dialog',{name:'Вид',exact:true});
+  await mobileAppearance.waitFor({timeout:10000});
+  const mobileSelect=mobileAppearance.locator('[data-ui-select-trigger]').first();
+  await mobileSelect.click();
+  const anchored=page.locator('.v2-layer-portal.is-anchored').last();
+  await anchored.locator('[data-ui-selector]').waitFor({timeout:10000});
+  const point=await anchored.evaluate(portal=>{
+    const veil=portal.querySelector('[data-v2-layer]'),sheet=veil.querySelector('.v2-layer');
+    const r=veil.getBoundingClientRect(),s=sheet.getBoundingClientRect();
+    const points=[{x:r.left+12,y:r.top+100},{x:r.right-12,y:r.bottom-32},{x:r.left+12,y:r.bottom-32}];
+    const p=points.find(p=>document.elementFromPoint(p.x,p.y)===veil && !(p.x>=s.left&&p.x<=s.right&&p.y>=s.top&&p.y<=s.bottom));
+    return {p,bg:getComputedStyle(veil).backgroundColor};
+  });
+  assert.ok(point.p,'Veil has a real outside hit area');
+  assert.notEqual(point.bg,'rgba(0, 0, 0, 0)','Anchored veil visibly dims background');
+  await page.evaluate(()=>{
+    window.__veilBackgroundHits=0;
+    window.__veilHitProbe=e=>{if(!e.target.closest('[data-v2-layer]')||e.target.closest('[data-v2-q="true"]'))window.__veilBackgroundHits++;};
+    document.addEventListener('click',window.__veilHitProbe);
+  });
+  await page.mouse.click(point.p.x,point.p.y);
+  await anchored.locator('.is-veil-settling').waitFor({state:'attached'});
+  await page.mouse.click(point.p.x,point.p.y);
+  await page.mouse.click(point.p.x,point.p.y);
+  assert.equal(await page.evaluate(()=>window.__veilBackgroundHits),0,'Repeated dismissal clicks never reach underlying Q');
+  await anchored.waitFor({state:'detached',timeout:3000});
+  assert.equal(await mobileAppearance.isVisible(),true,'Underlying Q remains open');
+  await page.evaluate(()=>{document.removeEventListener('click',window.__veilHitProbe);delete window.__veilHitProbe;delete window.__veilBackgroundHits;});
+  await mobileAppearance.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  console.log('PASS: Mobile anchored selector dims background and absorbs repeated outside clicks');
   await page.setViewportSize({width:1024,height:768});
   await programs.locator('[data-deposit-program]').first().click();
   await programDetail.locator('[data-deposit-program-toolbar]').waitFor({timeout:15000});

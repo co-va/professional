@@ -32,7 +32,6 @@ import { openLoyaltyAppearanceQ } from '../shared.js';
 import { getWallets } from '../../finance/index.js';
 import {
   availablePeople,
-  bindViewSettings,
   formObject,
   loyaltyCardFields,
   loyaltyHeader,
@@ -506,7 +505,7 @@ export async function renderPersonalAccount(root) {
     accounts = await loadPersonalAccounts();
   } catch (error) {
     root.innerHTML = page([
-      loyaltyHeader('Личный счёт', { settings: true }),
+      loyaltyHeader('Личный счёт'),
       emptyState('Не удалось загрузить Личные счета', String(error?.message || 'Повторите попытку.')),
     ]);
     notifyLoyaltyContext();
@@ -584,11 +583,14 @@ export async function renderPersonalAccount(root) {
     : emptyState('Личных счетов с движениями пока нет', 'Здесь появятся клиенты после операций по личному счёту.');
 
   root.innerHTML = page([
-    loyaltyHeader('Личный счёт', { settings: true }),
+    loyaltyHeader('Личный счёт'),
     cards,
   ]);
 
-  bindViewSettings(root, 'Личный счёт', {
+  const viewMarkup='<div class="ui-header-actions">'+button(VIEW_ICON,{variant:'secondary',data:'data-personal-account-view',aria:'Вид'})+'</div>';
+  let [viewRow]=setV2ZHeaderRows(root,[viewMarkup]);
+  if(!viewRow){root.insertAdjacentHTML('afterbegin',viewMarkup);viewRow=root;}
+  viewRow.querySelector('[data-personal-account-view]')?.addEventListener('click',()=>openLoyaltyAppearanceQ(root, {
     type: 'personal-account',
     fields: () => {
       const first = values[0];
@@ -599,7 +601,7 @@ export async function renderPersonalAccount(root) {
       });
     },
     onSaved: () => renderPersonalAccount(root),
-  });
+  }));
   root.querySelectorAll('[data-personal-account-person]').forEach((node) => {
     node.addEventListener('click', () => openAccount(node.dataset.personalAccountPerson));
   });

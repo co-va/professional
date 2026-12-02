@@ -231,13 +231,9 @@ export function renderJournal(root, options = {}) {
         workplaceId: selectedWorkplaceId,
         list: true,
         metaPending: true,
-      })}</div><div class="modal-actions">${button('Excel', {variant:'secondary',data:'data-journal-list-excel'})}</div>`,
+      })}</div>`,
       { variant: 'x', surface: 'app', title: 'Настройки журнала', className: 'modal--form-sheet' },
     ));
-    main?.querySelector('[data-journal-list-excel]')?.addEventListener('click',()=>{
-      main.v2Close?.();
-      openJournalExcel(document.body,{onImported:()=>renderView()});
-    });
     const input = main?.querySelector('input[name="journalWorkplaceMode"]');
     input?.addEventListener('change', () => {
       const nextId = String(input.value || '');
@@ -579,7 +575,9 @@ export function renderJournal(root, options = {}) {
       ? viewNavigation({ views: listModes, activeView: listMode, ariaLabel: 'Режим списка' })
       : '<div data-journal-period-navigation></div>';
     const toolbar = wide ? `<div class="v2-journal-desktop-toolbar"><div data-journal-primary-navigation>${primaryNavigation}</div><div data-journal-secondary-navigation>${secondaryNavigation}</div><div class="v2-journal-desktop-actions">${activeView === 'day' ? button('Сегодня',{variant:'secondary',data:'data-journal-today'}) + button('Z-отчёт',{variant:'secondary',data:'data-journal-day-report'}) : ''}${activeView === 'list' ? button(DATA_EXCHANGE_ICON,{variant:'secondary',className:'v2-journal-excel-icon',data:'data-journal-direct-excel title="Обмен данными" aria-haspopup="dialog"',aria:'Обмен данными'}) : ''}</div></div>` : '';
-    const headerRows = setV2ZHeaderRows(root, wide ? [toolbar] : [primaryNavigation, secondaryNavigation]);
+    const mobileExcel=activeView==='list'?'<div class="ui-header-actions">'+button(DATA_EXCHANGE_ICON,{variant:'secondary',data:'data-journal-mobile-excel',aria:'Обмен данными'})+'</div>':'';
+    const headerRows = setV2ZHeaderRows(root, wide ? [toolbar] : [primaryNavigation, secondaryNavigation,mobileExcel]);
+    headerRows[2]?.querySelector('[data-journal-mobile-excel]')?.addEventListener('click',()=>openJournalExcel(document.body,{onImported:()=>renderView()}));
     const primaryNavigationRoot = wide ? headerRows[0]?.querySelector('[data-journal-primary-navigation]') : headerRows[0] || null;
     const secondaryNavigationRoot = wide ? headerRows[0]?.querySelector('[data-journal-secondary-navigation]') : headerRows[1] || null;
     if (wide) {

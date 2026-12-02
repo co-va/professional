@@ -36,6 +36,7 @@ function actionControl(slot = {}, role = '') {
   const label = text(slot.label || '');
   const kind = slot.kind || 'text';
   const aria = text(slot.aria || slot.label || role);
+  if(kind==='counter'&&role==='c')return `<div class="v2-header__slot v2-header__slot--c"><output class="v2-header__counter" aria-live="polite" aria-label="${aria}">${label}</output></div>`;
   const badgeValue = slot.badge == null && kind === 'chat' ? defaultChatBadge() : Number(slot.badge || 0);
   const badge = badgeValue > 0 ? `<span class="v2-header__badge">${Math.min(99, badgeValue)}</span>` : '';
   const variant = slot.variant === 'danger' ? 'danger' : (slot.variant === 'white' || slot.variant === 'secondary' ? 'white' : '');

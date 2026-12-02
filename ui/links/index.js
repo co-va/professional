@@ -14,6 +14,13 @@ const COMPACT_LINK_LABELS = Object.freeze({
   'Другое': '…',
 });
 
+// Table uses compact text in the closed control and full names in the shared picker.
+// Other link editors retain their previously accepted compact presentation.
+export function linkTypeOptions({ table = false } = {}) {
+  const labels = table ? { ...COMPACT_LINK_LABELS, YouTube: 'YT', 'Сайт': 'Сайт' } : COMPACT_LINK_LABELS;
+  return LINK_TYPES.map(value => ({ value, label:value, displayLabel:labels[value] || value }));
+}
+
 function linkRow(link = {}, { compact = false } = {}) {
   const type = link.type || 'Instagram';
   const options = compact

@@ -8,8 +8,13 @@ const product=read('core/inventory/product-overview.js');
 const editor=read('core/inventory/stock-item-editor.js');
 const page=inventory.slice(inventory.indexOf('function renderStock(root) {'),inventory.indexOf('function renderMovements(root)'));
 assert.match(page,/root\.innerHTML = page\(\[/);
-assert.match(page,/setV2ZHeaderRows\(root,\[scopeSelector\]\)/);
-assert.match(page,/if \(!desktop&&!headerRows\.length\) listHost\?\.insertAdjacentHTML/);
+assert.match(page,/const mobileTools=[^\n]*\+scopeSelector\+[^\n]*ui-header-actions/,
+  'The existing scope selector and new action row share the Z header');
+assert.match(page,/setV2ZHeaderRows\(root,\[mobileTools\]\)/);
+assert.match(page,/if \(!desktop&&!headerRows\.length\) listHost\?\.insertAdjacentHTML\('beforebegin',\s*mobileTools\)/,
+  'The fallback contains the same selector and actions, not a second implementation');
+assert.match(page,/scopeInput\?\.addEventListener\('change',event=>\{\s*STOCK_VIEW\.storageScope=event.target.value;\s*refresh\(\);/,
+  'Selecting storage still changes the shared scope and refreshes the same list');
 assert.match(page,/STOCK_VIEW\.itemsFilters = emptyStockFilters\(\)/);
 assert.match(page,/inventoryItemBelongsToStorage\(item,STOCK_VIEW\.storageScope\)/);
 assert.match(page,/desktop\?\[inventoryDesktopHeader\(root,'Остатки'/);
@@ -20,9 +25,12 @@ assert.match(page,/data-inventory-storage-picker/);
 assert.match(page,/renderStockBrandList\(listHost,visibleRows\(\)/);
 assert.match(page,/onBrandOpen:brand=>openManufacturerStock/);
 assert.match(page,/await reorderInventoryCriterionValues\(first\.id,ids\)/);
-assert.match(page,/id:'groups',label:'Группы'/);
-assert.match(page,/id:'storage',label:'Склады'/);
-assert.match(page,/id:'appearance',label:'Вид'/);
+assert.match(page,/data:'data-inventory-desktop-groups',aria:'Группы'/);
+assert.match(page,/data:'data-inventory-mobile-storage',aria:'Склады'/);
+assert.match(page,/data:'data-inventory-desktop-view',aria:'Вид'/);
+assert.match(page,/querySelector\('\[data-inventory-desktop-groups\]'\)\?\.addEventListener\('click',\(\)=>openInventoryClassificationGroups\(refresh,\{desktop\}\)/);
+assert.match(page,/querySelector\('\[data-inventory-mobile-storage\]'\)\?\.addEventListener\('click',\(\)=>openInventoryStorageLocations\(\(\)=>renderStock\(root\)\)\)/);
+assert.match(page,/querySelector\('\[data-inventory-desktop-view\]'\)\?\.addEventListener\('click',\(\)=>openInventoryProductAppearanceQ/);
 assert.match(product,/openEntityCardAppearanceQ\(document\.body/);
 assert.match(product,/saveCardAppearanceTemplate\(PRODUCT_APPEARANCE_SCOPE/);
 assert.match(editor,/inventoryCriterionGroups\(\)/);

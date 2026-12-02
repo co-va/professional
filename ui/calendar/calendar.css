@@ -67,3 +67,13 @@
  [data-v2-desktop-calendar] .calendar__header .ui-compact-button{color:var(--white);border-color:var(--text-secondary)}
  [data-v2-desktop-calendar] .calendar__date.is-today.is-selected{background:transparent}
 }
+
+/* Shared date-only picker: no service/content rows; working calendar keeps its geometry. */
+.calendar[data-calendar-compact] .calendar__grid{grid-auto-rows:var(--ui-button-height)}
+.calendar[data-calendar-compact] .calendar__date{box-sizing:border-box;height:var(--ui-button-height);min-height:var(--ui-button-height);max-height:var(--ui-button-height);padding:0;justify-content:center}
+.calendar-picker-content{display:grid;gap:12px;min-width:0}
+.calendar-picker-content>[data-date-picker-year]{display:grid;grid-template-columns:1fr 1fr;gap:8px;min-width:0}
+.calendar-picker-content>[data-date-picker-year]>.field{margin:0;gap:0}
+.calendar-picker-actions{display:flex;justify-content:flex-end;gap:8px;min-width:0}
+.calendar-picker-actions>.ui-button{width:auto;min-width:112px;margin:0}
+.calendar[data-calendar-compact] .calendar__date:disabled{opacity:.35;cursor:default}

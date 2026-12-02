@@ -2520,17 +2520,19 @@ export async function renderCounterparties(root,{embedded=false,sharedHeader=nul
   if(!embedded)root.innerHTML = page([
     workspaceHeaderContext({
       title: 'Контрагенты',
-      v: desktop?null:{ data: 'data-counterparty-view-menu', aria: 'Настройки контрагентов' },
-      c: desktop?null:{ label: '+', data: 'data-counterparty-add', aria: 'Новый контрагент' },
+      v: null,
+      c: null,
     }),
     '<div data-counterparties-list></div>',
   ]);
   const host = root.querySelector('[data-counterparties-list]');
-  const header=embedded?sharedHeader:desktop?inventoryDesktopHeader(root,'Контрагенты','',[
+  const mobileTools='<div class="ui-header-actions">'+button(VIEW_ICON,{variant:'secondary',data:'data-counterparty-desktop-view',aria:'Вид'})+button(DATA_EXCHANGE_ICON,{variant:'secondary',data:'data-counterparty-desktop-excel',aria:'Обмен данными'})+button('+',{data:'data-counterparty-add',aria:'Новый контрагент'})+'</div>';
+  let header=embedded?sharedHeader:desktop?inventoryDesktopHeader(root,'Контрагенты','',[
     {label:VIEW_ICON,className:'v2-desktop-tool-icon',data:'data-counterparty-desktop-view',aria:'Вид'},
     {label:DATA_EXCHANGE_ICON,className:'v2-desktop-tool-icon',data:'data-counterparty-desktop-excel',aria:'Excel'},
     {label:'+',className:'v2-desktop-tool-primary',data:'data-counterparty-add',aria:'Новый контрагент'},
-  ]):null;
+  ]):setV2ZHeaderRows(root,[mobileTools])[0];
+  if(!embedded&&!desktop&&!header){host?.insertAdjacentHTML('beforebegin',mobileTools);header=root;}
   // In-memory supplier cache is bound to the current authenticated session.
   const state = currentCompanyCache();
   const catalogCache = sharedCatalogCache;
@@ -2624,25 +2626,6 @@ export async function renderCounterparties(root,{embedded=false,sharedHeader=nul
       renderCards();
     } catch (cause) { host.innerHTML = emptyState('Контрагенты недоступны', errText(cause)); }
   };
-  root.querySelector('[data-counterparty-view-menu]')?.addEventListener('click', () => {
-    openSharedProfileSettingsMenu({
-      title: '',
-      actions: [
-        { id: 'appearance', label: 'Вид', onSelect: () =>
-          openCounterpartyAppearance(root, currentCompanies[0] || {}, renderCards) },
-        { id: 'excel', label: 'Excel', onSelect: () =>
-          openSharedProfileSettingsMenu({ title: 'Excel', actions: [
-            { id: 'upload', label: 'Загрузить', variant: 'primary', onSelect: () =>
-              openImport(show) },
-            { id: 'template', label: 'Шаблон Excel', onSelect: () =>
-              void download('/template/xlsx', 'counterparties-template.xlsx').catch(error =>
-                openNotice({ title: 'Excel', message: errText(error) })) },
-            { id: 'history', label: 'История загрузок', onSelect: () =>
-              openCounterpartyFiles(currentCompanies) },
-          ] }) },
-      ],
-    });
-  });
   header?.querySelector('[data-counterparty-desktop-view]')?.addEventListener('click',()=>openCounterpartyAppearance(root,currentCompanies[0]||{},renderCards));
   header?.querySelector('[data-counterparty-desktop-excel]')?.addEventListener('click',event=>openCounterpartyExcelMenu(event.currentTarget,{getCompanies:()=>currentCompanies,onSaved:show}));
   const create=()=>openCompanyEditor(null,()=>{void show();});

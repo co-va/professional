@@ -1160,9 +1160,8 @@ function bindDepositDelete(layer, host, settings) {
   });
 }
 
-async function openDepositQ(root, depositId, onChanged = () => {}) {
-  const initialDeposits = await listAllDeposits();
-  const initialDeposit = initialDeposits.find((item) => String(item?.depositId) === String(depositId));
+async function openDepositQ(root, depositId, onChanged = () => {}, { initial = null, load = listAllDeposits } = {}) {
+  const initialDeposit = initial || (await load()).find((item) => String(item?.depositId) === String(depositId));
   if (!initialDeposit) return null;
 
   const layer = mountModal(root, modal('<div data-deposit-instance-q-host></div>', {
@@ -1173,9 +1172,9 @@ async function openDepositQ(root, depositId, onChanged = () => {}) {
   }));
   if (!layer) return null;
 
-  const render = async () => {
-    const deposits = await listAllDeposits();
-    const deposit = deposits.find((item) => String(item?.depositId) === String(depositId));
+  const render = async (snapshot = null) => {
+    const deposit = snapshot || (await load()).find((item) => String(item?.depositId) === String(depositId));
+    if (!layer.isConnected) return;
     if (!deposit) {
       layer.v2Close?.();
       return;
@@ -1217,7 +1216,7 @@ async function openDepositQ(root, depositId, onChanged = () => {}) {
     notifyContext();
   };
 
-  await render();
+  await render(initialDeposit);
   return layer;
 }
 
@@ -1432,10 +1431,9 @@ export async function issueDepositForPerson(root, person, programId, onSaved = (
 export async function openAssignedDepositForPerson(root, person, depositId, onChanged = () => {}) {
   if (!person?.key) throw new Error('Клиент не выбран');
   const [deposits] = await Promise.all([listPersonDeposits(person.key), loadDepositPrograms()]);
-  if (!deposits.some((item) => String(item?.depositId || item?.id) === String(depositId))) {
-    throw new Error('Депозит не принадлежит выбранному клиенту');
-  }
-  return openDepositQ(root, depositId, onChanged);
+  const initial = deposits.find((item) => String(item?.depositId || item?.id) === String(depositId));
+  if (!initial) throw new Error('Депозит не принадлежит выбранному клиенту');
+  return openDepositQ(root, depositId, onChanged, { initial, load: () => listPersonDeposits(person.key) });
 }
 
 
@@ -1480,21 +1478,21 @@ export async function renderDeposit(root) {
   root.innerHTML = page([
     depositHeaderContext({
       title: 'Депозит',
-      settingsData: desktop ? '' : 'data-deposit-settings',
+      settingsData: '',
       settingsAria: 'Настройки депозита',
-      c: desktop ? null : { label: '+', data: 'data-deposit-program-add', aria: 'Создать депозитную программу' },
+      c: null,
     }),
     '<div data-deposit-program-cards data-loyalty-program-section="deposit">' + (cards.length
       ? (desktop ? entityCardRail(cards) : entityCardStack(cards))
       : emptyState('Депозитных программ пока нет', 'Создайте первую программу кнопкой «+».')) + '</div>',
   ]);
   let tools = root;
-  if (desktop) {
-    const toolbar = `<div class="v2-desktop-tool-row" data-deposit-desktop-toolbar>
-      <div class="v2-desktop-tool-actions">
+  {
+    const toolbar = `<div class="${desktop?'v2-desktop-tool-row':'ui-header-action-stack'}" data-deposit-desktop-toolbar>
+      <div class="${desktop?'v2-desktop-tool-actions':'ui-header-actions'}">
         ${button(DATA_EXCHANGE_ICON, { variant: 'secondary', className: 'v2-desktop-tool-icon', data: 'data-deposit-desktop-excel title="Обмен данными" aria-haspopup="dialog"', aria: 'Обмен данными' })}
         ${button(VIEW_ICON, { variant: 'secondary', className: 'v2-desktop-tool-icon', data: 'data-deposit-desktop-view title="Вид"', aria: 'Вид' })}
-        ${button('<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>', { variant: 'secondary', className: 'v2-desktop-tool-primary', data: 'data-deposit-program-add title="Создать депозитную программу" aria-haspopup="dialog"', aria: 'Создать депозитную программу' })}
+        ${button('+', { variant: desktop?'secondary':'primary', className: 'v2-desktop-tool-primary', data: 'data-deposit-program-add title="Создать депозитную программу" aria-haspopup="dialog"', aria: 'Создать депозитную программу' })}
       </div>
     </div>`;
     const [row] = setV2ZHeaderRows(root, [toolbar], {
@@ -1504,9 +1502,8 @@ export async function renderDeposit(root) {
     if (!row) root.querySelector('[data-deposit-program-cards]')?.insertAdjacentHTML('beforebegin', toolbar);
     tools = row || root;
     tools.querySelector('[data-deposit-desktop-view]')?.addEventListener('click', () => openAppearanceQ(root, rerender));
-    tools.querySelector('[data-deposit-desktop-excel]')?.addEventListener('click', event => openDepositExcelQ(root, rerender, { anchor: event.currentTarget }));
+    tools.querySelector('[data-deposit-desktop-excel]')?.addEventListener('click', event => openDepositExcelQ(root, rerender, { anchor: desktop?event.currentTarget:null }));
   }
-  root.querySelector('[data-deposit-settings]')?.addEventListener('click', () => openRootSettings(root, rerender));
   tools.querySelector('[data-deposit-program-add]')?.addEventListener('click', () => openCreateProgramQ(root, rerender));
   root.querySelectorAll('[data-deposit-program]').forEach((node) => node.addEventListener('click', () => openProgramLayer(root, node.dataset.depositProgram, { onChanged: rerender })));
   notifyContext();

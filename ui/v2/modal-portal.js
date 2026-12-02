@@ -57,10 +57,11 @@ function mountV2ModalPortal(host, app = null, kind = 'standard', anchor = null) 
     };
     const wide = isV2DesktopWorkspace(app);
     let geometry = v2ModalPortalGeometry(wide && (kind === 'top' || kind === 'bottom') ? appRect : hostRect, layoutViewport);
-    const anchorRect = wide && kind === 'bottom' && anchor?.isConnected ? anchor.getBoundingClientRect() : null;
+    const anchorRect = kind === 'bottom' && anchor?.isConnected ? anchor.getBoundingClientRect() : null;
     const anchored = Boolean(anchorRect && anchorRect.width > 0 && anchorRect.height > 0);
     portal.classList.toggle('is-anchored', anchored);
     if (anchored) {
+      geometry = v2ModalPortalGeometry(appRect, layoutViewport);
       const gap = 6;
       // An explicit preferred width is presentation metadata, not a second portal.
       const requestedWidth = Number(anchor.dataset.v2AnchorWidth);
@@ -131,6 +132,8 @@ function mountV2ModalPortal(host, app = null, kind = 'standard', anchor = null) 
   };
 }
 
+// Keep the modal veil and its interaction locks until rapid dismissal taps settle.
+const ANCHORED_VEIL_SETTLE_MS = 320;
 const modalHeaderLocks = new WeakMap();
 
 function retainModalHeaderTarget(target) {
@@ -269,7 +272,10 @@ export function mountV2Layer(html, { root = null } = {}) {
   if (!technical) applyXTransitionPolicy(node);
   const app = technical ? null : host.closest?.('[data-v2-app]');
   const active = document.activeElement;
-  const anchor = deletionConfirmation ? null : (root?.matches?.('button') ? root : (kind === 'bottom' && active?.matches?.('.v2-desktop-v') && app?.contains(active) ? active : null));
+  const candidate = root?.matches?.('button') ? root : (kind === 'bottom' && active?.matches?.('.v2-desktop-v') && app?.contains(active) ? active : null);
+  const sheet = node.querySelector(':scope > .v2-layer');
+  const mobilePopup = (candidate?.matches?.('.ui-select__control,[data-ui-toolbar-picker]') && node.dataset.v2XRole === 'picker') || sheet?.matches?.('.people-action-popup,.desktop-q-action-popup');
+  const anchor = deletionConfirmation || !(isV2DesktopWorkspace(app) || (app && mobilePopup)) ? null : candidate;
   const lockedStage = technical ? null : lockV2StageInteraction(app);
   const releaseHeaderLock = technical ? () => {} : lockModalHeader(app);
   const portalOwner = technical ? null : mountV2ModalPortal(host, app, kind, anchor);
@@ -340,9 +346,30 @@ export function mountV2Layer(html, { root = null } = {}) {
     if (qLayer) window.dispatchEvent(new CustomEvent('va-tools:v2-context-changed'));
   };
 
+  const isAnchoredPopup = () => Boolean(portalOwner?.portal.classList.contains('is-anchored'));
+  const cancelVeilTimer = () => {
+    if (veilDismissTimer) window.clearTimeout(veilDismissTimer);
+    veilDismissTimer = 0;
+  };
+  const settleAnchoredVeil = () => {
+    cancelVeilTimer();
+    // Never uncover the background while an outside finger is still down.
+    if (veilPointerId != null) return;
+    veilDismissTimer = window.setTimeout(close, ANCHORED_VEIL_SETTLE_MS);
+  };
   const dismissThroughVeil = () => {
-    if (closed || veilDismissing) return;
+    if (closed) return;
     const sheet = node.querySelector(':scope > .v2-layer');
+    if (isAnchoredPopup()) {
+      if (!veilDismissing) {
+        veilDismissing = true;
+        node.classList.add('is-veil-settling');
+        if (sheet) sheet.inert = true;
+      }
+      settleAnchoredVeil();
+      return;
+    }
+    if (veilDismissing) return;
     if (!sheet) {
       close();
       return;
@@ -353,11 +380,18 @@ export function mountV2Layer(html, { root = null } = {}) {
     if (kind === 'top') sheet.style.setProperty('--v2-layer-drag-y', '-110%');
     else if (kind === 'bottom') sheet.style.setProperty('--v2-layer-drag-y', '110%');
     else sheet.style.setProperty('--v2-layer-drag-x', '110%');
-    veilDismissTimer = window.setTimeout(close, 150);
+    veilDismissTimer = window.setTimeout(() => {
+      if (node.dataset.recordCreationX === 'true') node.v2Close?.();
+      else close();
+    }, 150);
   };
 
   const handleOutsidePointerDown = (event) => {
-    if (closed || technical || !isTopApplicationLayer() || eventIsOwnedByModal(event)) return;
+    if (closed || technical || !isTopApplicationLayer() || (!veilDismissing && eventIsOwnedByModal(event))) return;
+    if (veilDismissing && isAnchoredPopup()) {
+      cancelVeilTimer();
+      event.preventDefault();
+    }
     veilPointerId = event.pointerId;
     veilPointerX = event.clientX;
     veilPointerY = event.clientY;
@@ -379,17 +413,18 @@ export function mountV2Layer(html, { root = null } = {}) {
     resetVeilPointer();
     event.preventDefault();
     event.stopImmediatePropagation();
-    if (shouldDismiss) dismissThroughVeil();
+    if (shouldDismiss || (veilDismissing && isAnchoredPopup())) dismissThroughVeil();
   };
 
   const handleOutsidePointerCancel = (event) => {
     if (closed || technical || veilPointerId == null || event.pointerId !== veilPointerId) return;
     resetVeilPointer();
     event.stopImmediatePropagation();
+    if (veilDismissing && isAnchoredPopup()) settleAnchoredVeil();
   };
 
   const handleOutsideClick = (event) => {
-    if (closed || technical || !isTopApplicationLayer() || eventIsOwnedByModal(event)) return;
+    if (closed || technical || !isTopApplicationLayer() || (!veilDismissing && eventIsOwnedByModal(event))) return;
     event.preventDefault();
     event.stopImmediatePropagation();
     dismissThroughVeil();

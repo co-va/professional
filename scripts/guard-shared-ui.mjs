@@ -81,9 +81,13 @@ assert(modalStyle.includes('.modal-sheet.modal--surface-app:not(.modal--technica
        modalStyle.includes('background:var(--v2-inner-surface,#F5F5F3);overflow:') &&
        !modalStyle.split('\n').filter(line=>line.includes('.modal-sheet.modal--bottom.modal--')).some(line=>line.includes('background:var(--white)')), 'X/S shells and all X sheets must be warm');
 assert(read('ui/time/time.css').includes('.time-timeline{position:relative;display:grid;gap:0;background:var(--white)'), 'White striped Journal timeline must not inherit warm Z surface');
-assert(shellStyle.includes('--ui-field-height:46px;') && shellStyle.includes('--ui-control-height:48px;'), 'Fixed fields 46px and unchanged buttons 48px require separate tokens');
+assert(shellStyle.includes('--ui-field-height:46px;') && buttons.includes('--ui-button-height:36px;') && buttons.includes('height:var(--ui-button-height);min-height:var(--ui-button-height);max-height:var(--ui-button-height);'), 'Fixed fields 46px and fixed action buttons 36px require separate tokens');
 assert(inputs.includes('height:var(--ui-field-height);min-height:var(--ui-field-height);max-height:var(--ui-field-height)'), 'Shared one-line inputs must be exactly 46px');
-assert(['.ui-select__control{','.ui-selector__search{','.ui-selector__option{'].every(c=>{const q=selectorsStyle.split(c)[1]?.split('}')[0]||'';return q.includes('height:var(--ui-selector-control-height);min-height:var(--ui-selector-control-height);max-height:var(--ui-selector-control-height)')}), 'Selector rows, search and trigger must be exactly 46px');
+const selectControl=selectorsStyle.split('.ui-select__control{')[1]?.split('}')[0]||'';
+assert(selectorsStyle.includes('--ui-selector-control-height:var(--ui-button-height)') && selectControl.includes('height:var(--ui-selector-control-height);min-height:var(--ui-selector-control-height);max-height:var(--ui-selector-control-height)') && selectControl.includes('border-radius:var(--ui-button-radius)'), 'Shared selector trigger must inherit 36px/10px action geometry');
+assert(selectorsStyle.includes('--ui-selector-option-height:var(--ui-field-height)'), 'Selector option rows retain their independent reading height');
+assert(inputs.includes('height:var(--ui-button-height);min-height:var(--ui-button-height);max-height:var(--ui-button-height);border-radius:var(--ui-button-radius)') && inputs.includes('input[type="search"],.field input[type="search"],.v2-app .field input[type="search"]'), 'Search must use the shared 36px rounded action geometry');
+assert(!/\.ui-selector__search\{[^}]*?(?:height:|border-radius:)/.test(selectorsStyle), 'Selector search must inherit the shared search geometry');
 assert(!bookingStyle.includes('min-height:52px'), 'Booking account editor cannot use 52px controls');
 assert(!bookingStyle.includes('--booking-control-radius') && !bookingStyle.includes('.booking-account .field input'), 'Booking must inherit Shared fields, not override them');
 assert(!read('ui/forms/forms.css').includes('.ui-select__control'), 'Stock must not override Shared selector geometry');
@@ -107,6 +111,9 @@ assert(zLayout.includes("'grid-template-columns:24px minmax(0,1fr)'")
 assert(!zLayout.includes('Q_HEADER_BODY_GAP') && !zLayout.includes('topGap'), 'No additional Q Header/Body gap');
 assert(!zHeaderCss.includes('margin-bottom:8px') && !zHeaderCss.includes('padding-bottom:0!important'), 'No per-surface Header spacing overrides');
 assert(zHeaderCss.includes('.ui-search-divider{display:none!important}'), 'No separator inside any Z/Q Header');
+const segmentGeometry = read('ui/selection/segment-control.css');
+assert(segmentGeometry.includes('height:var(--ui-button-height);\n  min-height:var(--ui-button-height);\n  max-height:var(--ui-button-height);') && segmentGeometry.includes('height:var(--ui-compact-size);\n  min-height:var(--ui-compact-size);\n  max-height:var(--ui-compact-size);'), 'Shared segment shell and inner action must be exactly 36/28px');
+assert(!/\.segment-control(?:>button| button)?\{[^}]*?(?:^|;)\s*(?:min-|max-)?height\s*:/m.test(v2), 'Desktop must inherit shared segment geometry');
 assert(zHeaderCss.includes('.ui-search-field{padding:0}') && zHeaderCss.includes('.segment-control{margin:0}'), 'Controls cannot own outer Header gaps');
 assert(v2.includes('bottom:0;padding-top:0;background:var(--v2-inner-surface)}'), 'Q layer must not add a hidden top gap');
 const zArrow = read('ui/v2/z-affordance.js');
@@ -146,7 +153,7 @@ assert(horizontalAffordance.includes('export function isV2HorizontalGestureTarge
 // Canonical Shared components keep one geometry owner.
 assert(entity.includes('width:min(338px,100%)'), 'EntityCard width changed');
 assert(entity.includes('aspect-ratio:338/213'), 'EntityCard aspect ratio changed');
-assert(!entity.includes('.entity-card-editor__data .ui-select__control{min-height:44px}'), 'Card editor must use exact Shared selector 46px height');
+assert(!entity.includes('.entity-card-editor__data .ui-select__control{min-height:44px}'), 'Card editor must use exact Shared selector height');
 assert(!documentCss.includes('.v2-layer--technical.document-viewer-sheet') && !documentCss.includes('.document-viewer-backdrop{') && documentCss.includes('.document-viewer__content:has(.document-viewer__pdf)'), 'Document viewer must inherit the one Shared technical sheet and H backdrop');
 assert(!bookingStyle.includes('.booking-technical-modal{overflow-y:auto'), 'Guest technical modal must not become a second scrolling outer sheet');
 assert(entity.includes('grid-template-rows:repeat(9,minmax(0,1fr))'), 'EntityCard row geometry changed');

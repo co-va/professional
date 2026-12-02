@@ -33,24 +33,26 @@ export function peopleHasAssignedDiscount(person={}){
   });
 }
 
-export function peopleAssignedPrograms(person={}){
+export function peopleAssignedPrograms(person={}, {forDiscountGuard=false}={}){
   const allowed=new Set(loyaltyNavigationItems().map(item=>item.id));
   const result=new Map();
-  const keys=new Set(getIdentityMemberKeys(person.key).map(text).filter(Boolean));
+  const keys=new Set([person.key,...getIdentityMemberKeys(person.key)].map(text).filter(Boolean));
   if(!keys.size)return result;
   const add=(kind,program)=>{
     if(!allowed.has(kind)||!activeProgram(program))return;
     const id=text(program.id);
     if(id)result.set(kind+':'+id,{id:kind+':'+id,name:text(program.name)||loyaltyTypeLabel(kind),kind});
   };
-  if(allowed.has('deposit')){
-    const catalog=new Map(getDepositPrograms().filter(activeProgram).map(program=>[text(program.id),program]));
+  if(allowed.has('deposit')||forDiscountGuard){
+    const catalog=new Map(getDepositPrograms().map(program=>[text(program.id),program]));
     for(const item of getDepositInstances()){
       const owner=item?.person||{};
-      const key=text(owner.key||owner.personKey||owner.id);
+      const key=text(owner.key||owner.personKey||owner.id||item.personKey);
       if(!keys.has(key)||!isActiveDepositAssignment(item))continue;
-      const program=catalog.get(text(item.programId));
-      if(program)add('deposit',program);
+      // Active issued instances survive archival of the offer.
+      const id=text(item.programId);
+      const program=catalog.get(id);
+      if(id)result.set('deposit:'+id,{id:'deposit:'+id,name:text(program?.name)||text(item.programName)||'Депозит',kind:'deposit'});
     }
   }
   for(const key of keys){
@@ -77,6 +79,17 @@ export function peopleAssignedPrograms(person={}){
     }
   }
   return result;
+}
+
+// Assignment and percentage are different concepts. A program with no
+// percentage must still protect the personal discount editor.
+export function peopleAssignedProgramCondition(person={},all=[]){
+  const keys=new Set([person.key,...getIdentityMemberKeys(person.key)].map(text).filter(Boolean));
+  const members=[person,...all.filter(member=>member.key!==person.key&&keys.has(text(member.key)))];
+  const program=members.flatMap(member=>getPersonPriceCondition(member).sources||[]).find(source=>source.type==='program');
+  if(program)return program;
+  const assigned=[...peopleAssignedPrograms(person,{forDiscountGuard:true}).values()];
+  return assigned.length?{name:assigned.map(item=>item.name).join(', '),percent:null}:null;
 }
 
 export function peopleProgramOptions(people=[]){

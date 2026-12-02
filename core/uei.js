@@ -79,6 +79,9 @@ function releaseRelation(store, entityType, entityId, normalized) {
   delete store.relations[key];
 }
 
+// Retry the same canonical identity store after a failed acknowledged batch.
+export function persistCurrentUEI() { return queueUEIStore(readStore()); }
+
 export function listUEIs() {
   return Object.values(readStore().entities)
     .filter(entity => entity && entity.uei && entity.uei !== EMPTY)

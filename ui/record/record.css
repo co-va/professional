@@ -140,3 +140,87 @@
 }
 [data-record-consumption-services] .inventory-editor-panel__body{min-width:0}
 [data-record-consumption-services] .record-consumption-read-list{width:100%}
+
+/* Record creation uses the shared header action row, not a second footer. */
+[data-record-creation-header-actions]{flex-wrap:nowrap}
+[data-record-creation-header-actions]>.ui-select{flex:0 0 auto;margin:0}
+[data-record-creation-header-actions]>.ui-button{width:auto;min-width:0;flex:0 0 auto;white-space:nowrap}
+[data-record-creation-header-actions]>.ui-button:not(:disabled){background:var(--v2-base);color:var(--white);border-color:var(--v2-base)}
+@media (min-width:768px) and (min-height:600px){
+  .v2-app--workspace [data-record-creation-header-actions]>.ui-button{min-width:112px;font-size:13px}
+}
+
+/* X record editor: compact title, normal-flow content and bottom actions.
+   Inline Journal Z retains its own header action contract. */
+.v2-app--workspace>.v2-layer-portal>.v2-layer-backdrop>.v2-layer--bottom.record-creation-x{
+  display:flex;
+  flex-direction:column;
+  gap:12px;
+  max-height:85%;
+  max-height:min(85%,calc(100% - 24px));
+  overflow:hidden;
+}
+.record-creation-x>[data-record-creation-x-header]{
+  flex:0 0 auto;
+  min-width:0;
+}
+.record-creation-x [data-record-creation-x-header-content]{
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto;
+  align-items:center;
+  gap:8px;
+  min-width:0;
+}
+.record-creation-x [data-record-creation-x-header-content]>[hidden]{display:none!important}
+.record-creation-x [data-record-creation-x-header-content]>[data-record-creation-shell-header]{grid-column:1/-1}
+.record-creation-x [data-record-creation-x-header-content]>[data-record-creation-header-title]{
+  grid-column:1;
+  height:auto;
+  min-height:var(--ui-compact-size);
+  max-height:none;
+  font-size:18px;
+  line-height:1.2;
+}
+.record-creation-x [data-record-creation-x-header-content]>[data-record-creation-step-header]{grid-column:1/-1}
+.record-creation-x [data-record-creation-x-add]{
+  grid-column:2;
+  grid-row:1;
+  justify-self:end;
+}
+.record-creation-x [data-record-creation-x-add]>.ui-select{margin:0}
+[data-record-creation-step="date"] .record-creation-x [data-record-creation-step-header]{
+  grid-column:2;
+  width:88px;
+}
+.record-creation-x [data-record-creation-step-header]>.ui-select{margin:0;gap:0}
+.record-creation-x>.record-creation-flow{height:auto;min-height:0;flex:0 1 auto;grid-template-rows:minmax(0,1fr) auto;overflow:hidden}
+.record-creation-x .record-creation-flow__body{overflow:auto;min-height:0}
+.record-creation-x .record-screen{min-height:0}
+.record-creation-x [data-record-creation-action]:empty{display:none}
+.record-creation-x [data-record-creation-action]>.record-creation-x-actions{
+  display:flex;
+  align-items:center;
+  justify-content:flex-end;
+  flex-wrap:wrap;
+  gap:8px;
+  margin:0;
+  padding:0;
+  position:static;
+  background:transparent;
+}
+.record-creation-x-actions>.ui-button{width:auto;min-width:112px;max-width:100%;margin:0;font-size:13px}
+.record-creation-x-actions>.ui-button:not(.ui-button--secondary):not(:disabled){background:var(--v2-base);border-color:var(--v2-base);color:var(--white)}
+.record-creation-x [data-records-calendar]{width:min(100%,320px);margin-inline:auto}
+
+/* Confirmation X: one spacing token above and below the mini-card.
+   Remove the state-view's extra top padding only in this step. */
+.v2-app--workspace>.v2-layer-portal>[data-record-creation-step="confirmation"]>.v2-layer--bottom.record-creation-x:has(.record-confirmation-view__card){
+  --record-confirmation-gap:20px;
+  gap:var(--record-confirmation-gap);
+}
+.record-creation-x>.record-creation-flow:has(.record-confirmation-view__card){
+  gap:var(--record-confirmation-gap,20px);
+}
+.record-creation-x .record-screen--state-view:has(>.record-confirmation-view__card){
+  padding-top:0;
+}

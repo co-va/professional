@@ -347,6 +347,7 @@ function syncWorkspaceHeader(surface) {
   const dSource = contextRoot.querySelector('[data-workspace-d-action]');
   const cSource = primarySource(contextRoot);
   const cVisible = primaryVisible(cSource);
+  const cCounter = !cVisible&&contextRoot===surface&&!isV2DesktopWorkspace(surface.closest('[data-v2-app]'))?surface.querySelector('[data-workspace-c-counter]'):null;
   syncWorkspacePrimarySource(contextRoot, cVisible ? cSource : null);
   const header = app.querySelector('[data-v2-header]');
   if (!header) return;
@@ -378,7 +379,7 @@ function syncWorkspaceHeader(surface) {
       data: 'data-v2-workspace-primary',
       aria: cSource.getAttribute('aria-label') || 'Добавить',
       disabled: Boolean(cSource.disabled),
-    } : null,
+    } : cCounter ? {kind:'counter',label:cCounter.textContent||'—',aria:cCounter.getAttribute('aria-label')||'Количество клиентов'} : null,
     d: sectionAllowed('chat') ? {
       kind: dSource?.dataset.workspaceDKind || 'chat',
       data: 'data-v2-workspace-chat',
