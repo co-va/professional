@@ -41,11 +41,11 @@ const browser = await chromium.launch({headless:true});
 try {
   const page = await browser.newPage({viewport:{width:390,height:844}});
   await page.setContent('<style>'+css+'</style><main style="width:350px">'+normal+auth+booking+narrow+checks+'</main>');
-  const metrics = await page.locator('input:not([type=hidden]):not([type=checkbox]),.ui-select__control').evaluateAll(nodes=>nodes.filter(n=>n.getBoundingClientRect().width>0).map(n=>({name:n.name||n.textContent,height:n.getBoundingClientRect().height,radius:getComputedStyle(n).borderRadius,font:getComputedStyle(n).fontSize})));
+  const metrics = await page.locator('input:not([type=hidden]):not([type=checkbox]),.ui-select__control').evaluateAll(nodes=>nodes.filter(n=>n.getBoundingClientRect().width>0).map(n=>({name:n.name||n.textContent,selector:n.matches('.ui-select__control'),height:n.getBoundingClientRect().height,radius:getComputedStyle(n).borderRadius,font:getComputedStyle(n).fontSize})));
   assert.ok(metrics.length>=9, JSON.stringify(metrics));
   for (const m of metrics) {
-    assert.equal(m.height,46,JSON.stringify(m));
-    assert.equal(m.radius,'0px',JSON.stringify(m));
+    assert.equal(m.height,m.selector?36:46,JSON.stringify(m));
+    assert.equal(m.radius,m.selector?'10px':'0px',JSON.stringify(m));
     assert.equal(m.font,'16px',JSON.stringify(m));
   }
   // Check real field factory, selector search markup, and Desktop/Mobile cascade.
@@ -58,6 +58,11 @@ try {
     const searchMetrics=await page.locator('[data-test-search] input[type="search"]').evaluateAll(nodes=>nodes.map(n=>({h:n.getBoundingClientRect().height,r:getComputedStyle(n).borderRadius,min:getComputedStyle(n).minHeight,max:getComputedStyle(n).maxHeight})));
     assert.equal(searchMetrics.length,3);
     for (const m of searchMetrics) assert.deepEqual(m,{h:36,r:'10px',min:'36px',max:'36px'});
+    const selectorContexts=['','people-filter-popup','desktop-appearance-q','people-overview-toolbar','service-consumables-q','inventory-transfer-selectors'];
+    await page.evaluate(markup=>{document.querySelector('[data-test-select-geometry]')?.remove();document.body.insertAdjacentHTML('beforeend',markup);},'<div data-test-select-geometry class="v2-app v2-app--workspace">'+selectorContexts.map(c=>'<div class="'+c+'">'+selectMarkup+'</div>').join('')+'<div data-inventory-company-list><div class="stock-inline-cell">'+selectMarkup+'</div></div></div>');
+    const selectorMetrics=await page.locator('[data-test-select-geometry] .ui-select__control').evaluateAll(nodes=>nodes.map(n=>({h:n.getBoundingClientRect().height,r:getComputedStyle(n).borderRadius,min:getComputedStyle(n).minHeight,max:getComputedStyle(n).maxHeight})));
+    assert.equal(selectorMetrics.length,7);for(const m of selectorMetrics)assert.deepEqual(m,{h:36,r:'10px',min:'36px',max:'36px'});
+    await page.locator('[data-test-select-geometry]').evaluate(n=>n.remove());
     const plain=await page.locator('[data-test-search] input[name="ordinaryField"]').evaluate(n=>({h:n.getBoundingClientRect().height,r:getComputedStyle(n).borderRadius}));
     assert.deepEqual(plain,{h:46,r:'0px'});
   }
@@ -104,6 +109,6 @@ try {
   assert.equal(await page.locator('[data-push-test]').isDisabled(),true);
   await page.locator('.app-notification-row').last().evaluate(label=>label.click());
   assert.equal(await page.locator('[data-push-test]').isChecked(),false);
-  console.log('PASS: inputs and selector triggers 46px; search 36px/10px and segments 36/28px Mobile and Desktop; six checkbox marks 28px and common behavior');
+  console.log('PASS: inputs 46px; selectors 36px/10px; search 36px/10px and segments 36/28px Mobile and Desktop; six checkbox marks 28px and common behavior');
 } finally { await browser.close(); }
 
