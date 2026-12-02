@@ -71,7 +71,7 @@ function mountV2ModalPortal(host, app = null, kind = 'standard', anchor = null) 
       const left = Math.max(8, Math.min(anchorRect.left - appRect.left, appRect.width - width - 8));
       const below = Math.max(0, appRect.bottom - anchorRect.bottom - gap - 8);
       const above = Math.max(0, anchorRect.top - appRect.top - gap - 8);
-      const openAbove = anchor.matches('[data-record-creation-add-above]') ? above > 0 : below < 280 && above > below;
+      const openAbove = below < 280 && above > below;
       portal.style.setProperty('--v2-anchor-left', `${left}px`);
       portal.style.setProperty('--v2-anchor-width', `${width}px`);
       portal.style.setProperty('--v2-anchor-top', openAbove ? 'auto' : `${anchorRect.bottom - appRect.top + gap}px`);

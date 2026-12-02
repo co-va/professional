@@ -198,13 +198,20 @@ export function openRecordCreationOwner({
         })
       : '';
     headerHost.querySelector(':scope > [data-record-creation-header-actions]')?.remove();
+    headerHost.querySelector(':scope > [data-record-creation-x-add]')?.remove();
     const choices = Array.isArray(addChoices) ? addChoices : [];
     let actionsRoot = actionHost;
     const add = choices.length ? select({
       name:'recordCreationAddChoice', value:'', options:choices,
       triggerKind:'toolbar-add', aria:'Добавить', pickerTitle:'Добавить',
-      data: inline ? '' : 'data-record-creation-add-above',
     }) : '';
+    let addRoot = null;
+    if (!inline && add) {
+      addRoot = document.createElement('div');
+      addRoot.setAttribute('data-record-creation-x-add', '');
+      addRoot.innerHTML = add;
+      headerTitleHost.after(addRoot);
+    }
     if (inline && headerActions) {
       actionHost.replaceChildren();
       const tools = document.createElement('div');
@@ -214,8 +221,9 @@ export function openRecordCreationOwner({
       if (tools.childElementCount) headerHost.prepend(tools);
       actionsRoot = tools;
     } else {
-      actionHost.innerHTML = add || secondary || primary
-        ? actionBlock(add + secondary + primary, { className: inline ? '' : 'record-creation-x-actions' })
+      const footer = (inline ? add : '') + secondary + primary;
+      actionHost.innerHTML = footer
+        ? actionBlock(footer, { className: inline ? '' : 'record-creation-x-actions' })
         : '';
     }
     return {
@@ -223,7 +231,7 @@ export function openRecordCreationOwner({
       header: stepHeaderHost,
       body: bodyHost,
       actionsRoot,
-      addChoice: actionsRoot.querySelector('input[name="recordCreationAddChoice"]'),
+      addChoice: (addRoot || actionsRoot).querySelector('input[name="recordCreationAddChoice"]'),
       action: action?.label ? actionsRoot.querySelector(`[${action.data || 'data-record-creation-primary'}]`) : null,
     };
   };
