@@ -73,7 +73,7 @@ import { getPeopleFilters, getPeopleSortMode, setPeopleFilters, setPeopleSortMod
 import { buildPersonRelationshipSections } from './programs.js';
 import { openPersonProgramActions, personProgramActionTypes } from '../loyalty/person-program-actions.js';
 import { listPersonDeposits } from '../loyalty/deposit/data.js';
-import { peopleHasAssignedDiscount, peopleAssignedPrograms, peopleProgramOptions, refreshPeopleLoyaltyData } from './loyalty-filter.js';
+import { peopleHasAssignedDiscount, peopleAssignedPrograms, peopleAssignedProgramCondition, peopleProgramOptions, refreshPeopleLoyaltyData } from './loyalty-filter.js';
 import { openPersonRecordCreation } from './record-creation.js';
 import { canUseRealPersonalData } from '../access.js';
 import { isTelegramUserId, loadTelegramUsernames, telegramDisplay } from './telegram-usernames.js';
@@ -472,8 +472,8 @@ const PEOPLE_EDIT_COLUMNS=[
   ['emails','Email',190],['links','Ссылка',255],['note','Примечание',200],
   ['tags','Ярлыки',150],['discountPercent','Скидка %',112],
 ].map(([key,label,width])=>({key,label,width}));
+const PEOPLE_PROGRAM_COLUMN={key:'programs',label:'Программы',width:200,default:true};
 const PEOPLE_METRIC_COLUMNS=[
-  {key:'programs',label:'Программы',width:200,default:false},
   {key:'account',label:'Аккаунт',width:105,default:true},
   {key:'visitCount',label:'Кол-во посещений',width:82,default:true},
   {key:'finance',label:'Оплачено / задолженность',width:150,default:true},
@@ -526,7 +526,7 @@ function peopleColumnDefinitions(active,edit){
   return [{key:'code',label:'Код',width:72,required:true,default:true},
     ...(active?PEOPLE_EDIT_COLUMNS.flatMap(c=>[{...c,default:true,required:c.key==='name'},...(extra.has(c.key)?[extra.get(c.key)]:[])]):
       [{key:'name',label:'Клиент',width:210,required:true,default:true},...PEOPLE_EDIT_COLUMNS.filter(c=>!['name','surname','phones'].includes(c.key))]),
-    ...(active?[]:PEOPLE_METRIC_COLUMNS)];
+    PEOPLE_PROGRAM_COLUMN,...(active?[]:PEOPLE_METRIC_COLUMNS)];
 }
 function peopleColumnStorage(active){
   const profile=getProfile(),id=profile.platformAccountId||profile.id;
@@ -587,7 +587,7 @@ function peopleFieldText(key,value){
   return String(value??'');
 }
 function peopleProgramDiscount(person,all=getAllPeople()){
-  return [person,...memberPeople(person,all).filter(p=>p.key!==person.key)].flatMap(p=>getPersonPriceCondition(p).sources||[]).find(s=>s.type==='program')||null;
+  return peopleAssignedProgramCondition(person,all);
 }
 function peopleDiscountOptions(value=''){
   const options=[{value:'',label:'—'},...Array.from({length:20},(_,i)=>({value:String((i+1)*5),label:String((i+1)*5)+'%'}))];
@@ -597,7 +597,10 @@ function peopleDiscountOptions(value=''){
 function peopleInlineCell(row,column,edit){
   const person=row.person,key=column.key,linkSlot=key==='links'?0:key.startsWith('links:')?Number(key.slice(6)):null,value=linkSlot!==null&&edit.active?(peopleDraftValue(edit,person,'links',row.all)[linkSlot]||{}):peopleDraftValue(edit,person,key,row.all),contact=peopleContactKey(key),contactField=contact?.field;
   const program=key==='discountPercent'&&peopleProgramDiscount(person,row.all);
-  if(program)return edit.active?'<div class="stock-inline-cell">'+selectionTrigger({value:String(program.percent)+'%',aria:'Скидка по программе, только просмотр',data:'disabled title="'+escapeHtml(program.name||'Скидка по программе')+'"'})+'</div>':escapeHtml(String(program.percent)+'%');
+  if(program){
+    const percent=program.percent==null?'—':String(program.percent)+'%';
+    return edit.active?'<div class="stock-inline-cell">'+selectionTrigger({value:percent,aria:'Скидка по программе, только просмотр',data:'disabled title="'+escapeHtml(program.name||'Скидка по программе')+'"'})+'</div>':escapeHtml(program.percent==null?'':percent);
+  }
   if(!edit.active)return escapeHtml(key==='discountPercent'&&value?String(value)+'%':peopleFieldText(key,value));
   if(key==='discountPercent'&&!edit.loyaltyReady)return '<div class="stock-inline-cell">'+selectionTrigger({value:value?String(value)+'%':'—',aria:'Условия программы уточняются',data:'disabled title="Условия программы уточняются"'})+'</div>';
   const aria=column.label+': '+row.name,fieldName='people-inline-'+person.key+'-'+key;
@@ -751,7 +754,11 @@ async function savePeopleTable(root){
   try{
     if(!isBusinessServerReady())throw new Error('Нет соединения с сервером. Изменения не сохранены.');
     if(!edit.retryKeys.size){
-      await Promise.all([...new Set([...edit.drafts].filter(([,fields])=>fields.has('discountPercent')).flatMap(([id])=>getIdentityMemberKeys(id)))].map(id=>listPersonDeposits(id)));
+      const discountIds=[...edit.drafts].filter(([,fields])=>fields.has('discountPercent')).map(([id])=>id);
+      if(discountIds.length){
+        await refreshPeopleLoyaltyData();
+        await Promise.all([...new Set(discountIds.flatMap(id=>[id,...getIdentityMemberKeys(id)]))].map(id=>listPersonDeposits(id)));
+      }
       const all=getAllPeople(),changed=new Set(),contactChanges=[],codeChanges=[];
       const reserved=new Set(listUEIs().map(e=>e.uei));
       for(const [id,fields] of edit.drafts){
@@ -819,6 +826,7 @@ function desktopPeopleTable(root,items,visitIndex){
     const c={...column,sortable:edit.active&&!['code','account','visitCount','finance','visits'].includes(column.key)};
     if(c.key==='code')c.render=row=>edit.active?peopleInlineCell(row,c,edit):escapeHtml(row.code);
     else if(c.key==='name'&&!edit.active)c.render=row=>'<div class="people-table-person"><span class="people-table-person__name">'+escapeHtml(row.name)+'</span>'+(row.phone?'<span class="people-table-person__phone">'+escapeHtml(row.phone)+'</span>':'')+'</div>';
+    else if(c.key==='programs'){c.sortable=edit.active;c.render=row=>{const assigned=peoplePrimaryValue(row.person,'programs',row.all);return assigned?'<span title="'+escapeHtml(assigned)+'">'+escapeHtml(assigned)+'</span>':'';};}
     else if(c.key==='account')c.render=row=>row.account?'<span class="people-account-check" aria-label="Аккаунт есть">✓</span>':'';
     else if(c.key==='visitCount')c.header=headings('Кол-во','посещений');
     else if(c.key==='finance'){

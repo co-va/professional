@@ -606,6 +606,7 @@
  .people-desktop-query-tools .ui-compact-button{color:#E0D6D6;background:transparent;border:1px solid #E0D6D6;border-radius:6px}
  .people-desktop-query-tools .ui-compact-button[aria-pressed="true"]{background:color-mix(in srgb,#E0D6D6 12%,transparent);color:#E0D6D6;border-color:#E0D6D6}
  .people-desktop-query-tools .ui-compact-button:focus-visible{outline-color:#E0D6D6}
+ .v2-app--workspace [data-people-desktop-toolbar] .people-desktop-query-tools>.ui-compact-button{border:0}
  .v2-app--workspace .v2-front>.v2-z:has([data-people-desktop-toolbar]) .ui-data-table--compact :is(th,td)[data-table-column="visits"]{
    box-sizing:border-box;width:155px;min-width:155px;max-width:155px;text-align:center;padding:4px 6px;
  }

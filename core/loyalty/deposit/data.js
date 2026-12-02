@@ -36,7 +36,7 @@ async function refreshFinance(){
 
 function personKeyOf(value={}){
   const person=value?.person&&typeof value.person==='object'?value.person:{};
-  return text(person.key||person.personKey||person.id);
+  return text(person.key||person.personKey||person.id||value.personKey);
 }
 
 function normalizeDeposits(value){

@@ -18,13 +18,15 @@ assert.equal(view.getPeopleFilters().loyaltyProgram,'','Discount must clear spec
 const assigned=[
   {person:{key:'program-person'},programId:'hand',status:'active',terms:{termMode:'indefinite'}},
   {person:{key:'expired-person'},programId:'hand',status:'expired'},
+  {person:{key:'zero-person'},programId:'hand',status:'active',terms:{termMode:'indefinite',benefitValue:0}},
+  {personKey:'linked-owner',programId:'hand',status:'active',terms:{termMode:'indefinite'}},
 ];
 const choices=[
   {id:'hand',name:'Руки вверх',status:'active'},
   {id:'ended',name:'Завершённая',status:'ended'},
 ];
-const helper=runInNewContext(strip(helperSource)+'\n({peopleHasAssignedDiscount,peopleAssignedPrograms,peopleProgramOptions,refreshPeopleLoyaltyData})',{
-  getIdentityMemberKeys:key=>[key],
+const helper=runInNewContext(strip(helperSource)+'\n({peopleHasAssignedDiscount,peopleAssignedPrograms,peopleAssignedProgramCondition,peopleProgramOptions,refreshPeopleLoyaltyData})',{
+  getIdentityMemberKeys:key=>key==='linked-view'?['linked-owner']:[key],
   getIdentityPeople:key=>[{key}],
   getPersonPriceCondition:person=>({
     sources:person.key==='manual-person'?[{percent:10}]:
@@ -47,6 +49,11 @@ assert.equal(helper.peopleHasAssignedDiscount({key:'program-person'}),true);
 assert.equal(helper.peopleHasAssignedDiscount({key:'other-person'}),false);
 assert.equal(helper.peopleAssignedPrograms({key:'program-person'}).has('deposit:hand'),true);
 assert.equal(helper.peopleAssignedPrograms({key:'expired-person'}).size,0);
+assert.equal(helper.peopleAssignedProgramCondition({key:'program-person'},[]).percent,12);
+assert.equal(helper.peopleAssignedProgramCondition({key:'zero-person'},[]).percent,null);
+assert.equal(helper.peopleAssignedProgramCondition({key:'linked-view'},[]).name,'Руки вверх');
+assert.equal(helper.peopleAssignedProgramCondition({key:'expired-person'},[]),null);
+assert.equal(helper.peopleAssignedProgramCondition({key:'manual-person'},[]),null);
 assert.ok(helper.peopleProgramOptions([{key:'program-person'}]).some(x=>
   x.value==='deposit:hand'&&x.label==='Руки вверх'));
 assert.ok(!helper.peopleProgramOptions([{key:'expired-person'}]).some(x=>x.value==='deposit:ended'));
