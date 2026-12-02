@@ -120,12 +120,12 @@ export function renderService(root, navigateBack = () => {}) {
         ${button(GROUP_ICON,{variant:'secondary',className:'people-desktop-icon',data:'data-service-tool="grouping" title="Группы"',aria:'Группы'})}
         ${button(VIEW_ICON,{variant:'secondary',className:'people-desktop-icon',data:'data-service-tool="appearance" title="Вид"',aria:'Вид'})}
         ${button('+',{variant:'secondary',className:'people-desktop-icon people-desktop-add',data:'data-service-add title="'+addAria+'"',aria:addAria})}
-      </div></div></section> ` : `<div class="ui-header-action-stack" data-service-mobile-toolbar><div class="ui-header-actions" data-service-mode-row>${navMarkup}
+      </div></div></section> ` : `<div class="ui-header-action-stack" data-service-mobile-toolbar><div class="ui-header-actions">
       ${button(BULK_ICON,{variant:'secondary',data:'data-service-table-edit aria-pressed="false"',aria:'Редактор'})}
       ${button(GROUP_ICON,{variant:'secondary',data:'data-service-tool="grouping"',aria:'Группы'})}
       ${button(VIEW_ICON,{variant:'secondary',data:'data-service-tool="appearance"',aria:'Вид'})}
       ${button(ADD_ICON,{data:'data-service-add',aria:addAria})}
-    </div><div class="ui-header-query">
+    </div>${navMarkup}<div class="ui-header-query">
       ${compactButton({kind:'columns',data:'data-service-columns',aria:'Поля списка'})}
       <div class="people-search ui-search-field">${field({name:'serviceSearch',type:'search',placeholder:'Поиск',autocomplete:'off',value:desktopState.query,data:'data-service-search'})}</div>
       ${compactButton({kind:'filter',data:'data-service-filter title="Фильтр" aria-pressed="false"'})}

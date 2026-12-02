@@ -1773,9 +1773,8 @@
 .v2-app--workspace [data-service-table-kind] [data-service-position] .stock-inline-cell{display:block;min-width:0;width:100%}
 .v2-app--workspace [data-service-mobile-toolbar] [data-service-table-edit][aria-pressed="true"]{background:var(--desktop-h-secondary-ink);border-color:var(--desktop-h-secondary-ink)}
 @media (max-width:767px),(max-height:599px){
- .v2-app--workspace [data-service-mobile-toolbar] [data-service-mode-row]{grid-row:1;flex-wrap:nowrap;justify-content:flex-end}
- .v2-app--workspace [data-service-mobile-toolbar] [data-service-mode-row]>.segment-control{width:max-content;min-width:0;max-width:100%;margin:0 auto 0 0;flex:0 1 auto}
- .v2-app--workspace [data-service-mobile-toolbar] [data-service-mode-row]>.segment-control>button{flex:1 1 auto;min-width:0;padding-inline:3px;font-size:13px;overflow:hidden;text-overflow:ellipsis}
+ .v2-app--workspace [data-service-mobile-toolbar]>.ui-header-actions{flex-wrap:nowrap}
+ .v2-app--workspace [data-service-mobile-toolbar]>.segment-control{width:min(100%,430px);justify-self:center}
  .v2-app--workspace [data-service-mobile-list] .service-desktop-branch{display:block}
  .v2-app--workspace [data-service-mobile-list] .service-mobile-entry .list-entry__content{gap:6px;align-items:center}
  .v2-app--workspace [data-service-mobile-list] .service-mobile-entry:not(.service-mobile-entry--editing) .list-entry__content{grid-template-columns:auto minmax(0,1fr) auto}
