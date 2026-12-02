@@ -107,7 +107,7 @@ function dateIndicatorsMarkup(indicators) {
   return `<span class="calendar__date-indicators">${values.map((item) => `<span class="calendar__date-indicator" style="--calendar-indicator:${escapeHtml(item.color)}"${item.label ? ` role="img" aria-label="${escapeHtml(item.label)}" title="${escapeHtml(item.label)}"` : ' aria-hidden="true"'}></span>`).join('')}</span>`;
 }
 
-function buildCalendar({ displayedMonth, workingDates = [], renderDateContent = () => '', resolveDateIndicators = () => [], mode = 'date', selectedValue = '', compact = false } = {}) {
+function buildCalendar({ displayedMonth, workingDates = [], renderDateContent = () => '', resolveDateIndicators = () => [], mode = 'date', selectedValue = '', compact = false, isDateDisabled = () => false } = {}) {
   const year = displayedMonth.getFullYear();
   const month = displayedMonth.getMonth();
   const firstDay = new Date(year, month, 1);
@@ -127,6 +127,7 @@ function buildCalendar({ displayedMonth, workingDates = [], renderDateContent = 
     const isWeekend = date.getDay() === 0 || date.getDay() === 6;
     const isToday = mode === 'date' && fullKey === todayKey;
     const isSelected = String(selectedValue || '') === key;
+    const disabled = isDateDisabled(key);
     const isWorking = working.has(fullKey);
     const classes = [
       'calendar__date',
@@ -140,7 +141,7 @@ function buildCalendar({ displayedMonth, workingDates = [], renderDateContent = 
     const content = renderDateContent(dateMeta);
     const indicators = mode === 'date' ? dateIndicatorsMarkup(resolveDateIndicators(dateMeta)) : '';
 
-    cells.push(`<button type="button" class="${classes}" data-calendar-date="${key}" data-calendar-current-month="${isCurrentMonth}" aria-pressed="${isSelected ? 'true' : 'false'}"><span class="calendar__date-number">${date.getDate()}</span>${content ? `<span class="calendar__date-content">${content}</span>` : compact ? '' : '<span class="calendar__date-content" aria-hidden="true"></span>'}${indicators}</button>`);
+    cells.push(`<button type="button" class="${classes}" data-calendar-date="${key}" data-calendar-current-month="${isCurrentMonth}" aria-pressed="${isSelected ? 'true' : 'false'}"${disabled ? ' disabled' : ''}><span class="calendar__date-number">${date.getDate()}</span>${content ? `<span class="calendar__date-content">${content}</span>` : compact ? '' : '<span class="calendar__date-content" aria-hidden="true"></span>'}${indicators}</button>`);
   }
 
   return `<section class="calendar" data-calendar data-calendar-mode="${mode}"${compact ? ' data-calendar-compact' : ''}>${calendarHeader({ label: monthLabel(displayedMonth, mode), prevAriaLabel: 'Предыдущий месяц', nextAriaLabel: 'Следующий месяц', prevAttribute: 'data-calendar-prev', nextAttribute: 'data-calendar-next' })}<div class="calendar__weekdays" aria-hidden="true">${['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'].map((day) => `<span>${day}</span>`).join('')}</div><div class="calendar__grid">${cells.join('')}</div></section>`;
@@ -171,7 +172,7 @@ export function initCalendar(root, options = {}) {
   const onMonthChange = options.onMonthChange || (() => {});
   let selectedValue = mode === 'month-day' ? (parseMonthDay(options.selectedValue) ? monthDayKey(parseMonthDay(options.selectedValue)) : '') : String(options.selectedValue || '');
   const render = () => {
-    root.innerHTML = buildCalendar({ displayedMonth, workingDates, renderDateContent, resolveDateIndicators, mode, selectedValue, compact: options.compact === true });
+    root.innerHTML = buildCalendar({ displayedMonth, workingDates, renderDateContent, resolveDateIndicators, mode, selectedValue, compact: options.compact === true, isDateDisabled: options.isDateDisabled });
     root.querySelector('[data-calendar-prev]')?.addEventListener('click', () => {
       displayedMonth = new Date(displayedMonth.getFullYear(), displayedMonth.getMonth() - 1, 1);
       render();
@@ -184,6 +185,7 @@ export function initCalendar(root, options = {}) {
     });
     root.querySelectorAll('[data-calendar-date]').forEach((button) => {
       button.addEventListener('click', () => {
+        if (button.disabled) return;
         selectedValue = button.dataset.calendarDate || '';
         onDateSelect(selectedValue);
       });
@@ -294,7 +296,9 @@ function openDatePicker(host) {
     : new Date(initialYear, legacy?.getMonth() ?? now.getMonth(), 1);
   let selectedValue = current ? dateKey(current) : '';
 
-  const content = `<div class="${anchored ? 'calendar-picker-content' : 'form-grid'}">${showYear ? '<div data-date-picker-year></div>' : ''}<div data-date-picker-calendar></div>${allowClear && hidden.value ? button(anchored ? 'Очистить' : 'Очистить дату', { variant: 'secondary', data: 'data-date-picker-clear' }) : ''}</div>`;
+  const clearMarkup = allowClear && hidden.value ? button(anchored ? 'Очистить' : 'Очистить дату', { variant: 'secondary', data: 'data-date-picker-clear' }) : '';
+  const actions = anchored ? '<div class="calendar-picker-actions">'+button('Отменить',{variant:'secondary',data:'data-date-picker-cancel'})+clearMarkup+'</div>' : clearMarkup;
+  const content = `<div class="${anchored ? 'calendar-picker-content' : 'form-grid'}">${showYear ? '<div data-date-picker-year></div>' : ''}<div data-date-picker-calendar></div>${actions}</div>`;
   const modalRoot = mountModal(anchored ? host.querySelector('[data-date-picker-open]') : document.body, modal(content, {
     variant: modalVariant,
     className: anchored ? ['calendar-picker-popup',modalClassName].filter(Boolean).join(' ') : modalClassName,
@@ -330,14 +334,15 @@ function openDatePicker(host) {
     if (!withinRange(value)) return;
     hidden.value = value;
     setVisible(value);
-    emit();
     modalRoot.v2Close?.();
+    emit();
   };
 
   const mountCalendar = () => {
     initCalendar(calendarHost, {
       selectedValue,
       compact: anchored,
+      isDateDisabled: anchored ? value => !withinRange(value) : undefined,
       month: new Date(displayed.getFullYear(), displayed.getMonth(), 1),
       onMonthChange: (month) => {
         displayed = month;
@@ -376,6 +381,7 @@ function openDatePicker(host) {
   if (showYear) setYearControl();
   mountCalendar();
 
+  modalRoot.querySelector('[data-date-picker-cancel]')?.addEventListener('click', () => modalRoot.v2Close?.());
   modalRoot.querySelector('[data-date-picker-clear]')?.addEventListener('click', () => {
     hidden.value = '';
     selectedValue = '';

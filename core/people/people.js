@@ -45,7 +45,7 @@ import {
 import { ADD_ICON, DATA_EXCHANGE_ICON, VIEW_ICON } from '../../ui/buttons/index.js';
 import { applyUEI, detachUEI, getMembers, getOptions, getUEI, normalizeUEI, listUEIs, persistCurrentUEI } from '../uei.js';
 import { selectionTrigger } from '../../ui/selectors/index.js';
-import { LINK_TYPES } from '../../ui/links/index.js';
+import { LINK_TYPES, linkTypeOptions } from '../../ui/links/index.js';
 import { getTags } from '../../settings/tags/data.js';
 import { openTagEditor } from '../../settings/tags/tags.js';
 import { addTagToSelection } from '../../ui/tags/index.js';
@@ -469,7 +469,7 @@ function listMarkup(items, query = '') {
 const PEOPLE_EDIT_COLUMNS=[
   ['name','Имя',150],['surname','Фамилия',150],['phones','Телефон',200],
   ['gender','Пол',110],['birthDate','Дата рождения',155],['telegrams','Telegram',175],
-  ['emails','Email',190],['links','Ссылка',300],['note','Примечание',200],
+  ['emails','Email',190],['links','Ссылка',255],['note','Примечание',200],
   ['tags','Ярлыки',150],['discountPercent','Скидка %',112],
 ].map(([key,label,width])=>({key,label,width}));
 const PEOPLE_METRIC_COLUMNS=[
@@ -504,7 +504,7 @@ function peopleExtraDefinitions(all,edit){
   });
   const linksCount=primary.reduce((max,person)=>Math.max(max,(person.links||[]).length-1),0);
   const count=Math.max(1,linksCount,edit?.extraCounts?.links||0);
-  defs.push({key:'links:extra',label:'Дополнительные ссылки',default:false,columns:Array.from({length:count},(_,i)=>({key:'links:'+(i+1),label:'Ссылка '+(i+2),width:300}))});
+  defs.push({key:'links:extra',label:'Дополнительные ссылки',default:false,columns:Array.from({length:count},(_,i)=>({key:'links:'+(i+1),label:'Ссылка '+(i+2),width:255}))});
   return defs;
 }
 function addPeopleTableColumn(root,field){
@@ -579,7 +579,7 @@ function setPeopleDraft(root,person,key,value){
 function peopleFieldText(key,value){
   if(key==='birthDate'&&/^\d{4}-\d{2}-\d{2}$/.test(value))return value.split('-').reverse().join('.');
   if(key==='gender')return ({female:'Женский',male:'Мужской'})[value]||'';
-  if(key==='tags'){const catalog=getTags();return value.map(id=>catalog.find(t=>t.id===id||t.name===id)?.name||'Недоступный ярлык').join(', ');}
+  if(key==='tags'){const catalog=getTags();return [...new Set(value.map(id=>catalog.find(t=>t.id===id||t.name===id)?.name).filter(Boolean))].join(', ');}
   if(key==='links')return (Array.isArray(value)?value:[]).map(l=>l.url).join(', ');
   if(peopleContactKey(key)?.field==='telegrams'&&isTelegramUserId(value))return telegramDisplay(value);
   return String(value??'');
@@ -596,10 +596,10 @@ function peopleInlineCell(row,column,edit){
     const today=new Date(),max=today.getFullYear()+'-'+String(today.getMonth()+1).padStart(2,'0')+'-'+String(today.getDate()).padStart(2,'0');
     control=datePicker({name:fieldName,value,anchored:true,allowLegacyMonthDay:true,modalSurface:'app',max,minYear:Math.min(today.getFullYear()-120,Number(/^\d{4}/.exec(value)?.[0]||today.getFullYear())),placeholder:'Выбрать дату'});
   }
-  else if(key==='tags')control=selectionTrigger({value:peopleFieldText(key,value)||'Выбрать ярлыки',aria,data:'data-people-cell-popup title="'+escapeHtml(peopleFieldText(key,value))+'"'});
+  else if(key==='tags')control=selectionTrigger({value:peopleFieldText(key,value)||' ',aria,data:'data-people-cell-popup title="'+escapeHtml(peopleFieldText(key,value))+'"'});
   else if(linkSlot!==null){
     const type=value.type||'';
-    const options=[{value:'',label:'Тип'},...LINK_TYPES.map(v=>({value:v,label:v}))];
+    const options=[{value:'',label:'Выбрать',displayLabel:'—'},...linkTypeOptions({table:true})];
     if(type&&!LINK_TYPES.includes(type))options.push({value:type,label:type});
     control='<div class="people-inline-link">'+select({name:fieldName+'-type',value:type,options,aria:'Тип ссылки: '+row.name})+field({name:fieldName+'-url',value:value.url||'',autocomplete:'off',data:'aria-label="'+escapeHtml('Ссылка: '+row.name)+'"'})+'</div>';
   }
@@ -622,11 +622,12 @@ function openPeopleCellEditor(root,person,key,anchor){
   const value=peopleDraftValue(edit,person,key);
   if(key==='tags'){
     const catalog=getTags();
-    if(!catalog.length){openNotice({title:'Ярлыки',message:'Список ярлыков не загружен или пока пуст.'});return;}
+    if(!catalog.length)return;
     const known=new Set(catalog.map(t=>t.id));
     const selected=new Set(value.map(id=>catalog.find(t=>t.id===id||t.name===id)?.id||id));
-    const markup='<div class="sort-grouping-options">'+catalog.map(t=>compactCheck({label:t.name,checked:selected.has(t.id),data:'data-people-tag="'+escapeHtml(t.id)+'"'})).join('')+'</div>'+button('Применить',{data:'data-people-tags-apply'});
-    const layer=mountModal(anchor,modal(markup,{title:'Ярлыки',variant:'x',xRole:'picker',surface:'app',className:'people-action-popup'}));
+    const markup='<div class="people-tags-picker-content"><div class="sort-grouping-options">'+catalog.map(t=>compactCheck({label:t.name,checked:selected.has(t.id),data:'data-people-tag="'+escapeHtml(t.id)+'"'})).join('')+'</div>'+button('Применить',{data:'data-people-tags-apply'})+'</div>';
+    anchor.dataset.v2AnchorWidth='280';
+    const layer=mountModal(anchor,modal(markup,{title:'Ярлыки',variant:'x',xRole:'picker',surface:'app',className:'people-tags-picker people-sort-popup'}));
     layer?.querySelector('[data-people-tags-apply]')?.addEventListener('click',()=>{
       const next=[...value.filter(id=>!known.has(id)&&!catalog.some(t=>t.name===id)),...Array.from(layer.querySelectorAll('[data-people-tag]:checked'),node=>node.dataset.peopleTag)];
       setPeopleDraft(root,person,key,next);layer.v2Close?.();refreshPeopleList(root);
@@ -645,7 +646,8 @@ function setPeopleLinkDraft(root,person,slot,cell){
 function syncPeopleTableEdit(root){
   const edit=peopleTableState(root),toolbar=root.peopleToolbar;
   const dirty=edit.drafts.size>0||edit.retryKeys.size>0;
-  const toggle=toolbar?.querySelector('[data-people-table-edit]'),save=toolbar?.querySelector('[data-people-table-save]');
+  const toggle=toolbar?.querySelector('[data-people-table-edit]'),save=toolbar?.querySelector('[data-people-table-save]'),cancel=toolbar?.querySelector('[data-people-table-cancel]');
+  if(cancel){cancel.hidden=!dirty;cancel.disabled=edit.busy||edit.retryKeys.size>0;}
   if(toggle){toggle.hidden=dirty;toggle.disabled=edit.busy;toggle.setAttribute('aria-pressed',String(edit.active));}
   if(save){save.hidden=!dirty;save.disabled=edit.busy;}
   toolbar?.querySelectorAll('[data-people-desktop-excel],[data-people-desktop-view],[data-people-desktop-add]').forEach(c=>c.disabled=edit.active||edit.busy);
@@ -913,7 +915,7 @@ export function renderPeople(root, options = {}) {
         ${compactButton({kind:'sort',data:'data-people-desktop-sort title="Сортировка" aria-haspopup="dialog" aria-pressed="false"'})}
       </div>
       <div class="people-desktop-actions people-desktop-actions--right">
-        <span class="stock-table-edit-slot">${compactButton({kind:"bulk",data:'data-people-table-edit aria-pressed="false"',aria:"Редактор"})}${button("Сохранить",{data:"data-people-table-save hidden"})}</span>
+        <span class="stock-table-edit-slot">${compactButton({kind:"bulk",data:'data-people-table-edit aria-pressed="false"',aria:"Редактор"})}${button("Отменить",{variant:"secondary",data:"data-people-table-cancel hidden"})}${button("Сохранить",{data:"data-people-table-save hidden"})}</span>
         ${button(DATA_EXCHANGE_ICON,{variant:'secondary',className:'people-desktop-icon',data:'data-people-desktop-excel title="Обмен данными" aria-haspopup="dialog"',aria:'Обмен данными'})}
         ${button(VIEW_ICON,{variant:'secondary',className:'people-desktop-icon',data:'data-people-desktop-view title="Вид"',aria:'Вид'})}
         ${button(ADD_ICON,{variant:'secondary',className:'people-desktop-icon people-desktop-add',data:'data-people-desktop-add title="Добавить клиента" aria-haspopup="dialog"',aria:'Добавить клиента'})}
@@ -936,6 +938,7 @@ export function renderPeople(root, options = {}) {
     const edit=peopleTableState(root);
     searchRow?.querySelector('[data-people-columns]')?.addEventListener('click',e=>openPeopleColumns(root,e.currentTarget));
     searchRow?.querySelector('[data-people-table-edit]')?.addEventListener('click',()=>{if(!edit.busy&&!edit.drafts.size&&!edit.retryKeys.size){edit.active=!edit.active;refreshPeopleList(root);}});
+    searchRow?.querySelector('[data-people-table-cancel]')?.addEventListener('click',()=>{if(edit.busy||edit.retryKeys.size)return;edit.drafts.clear();edit.extraCounts={};edit.active=false;refreshPeopleList(root);});
     searchRow?.querySelector('[data-people-table-save]')?.addEventListener('click',()=>void savePeopleTable(root));
   }
   root.peopleSearchInput = searchRow?.querySelector('[data-people-search]') || null;
@@ -990,7 +993,7 @@ export function renderPeople(root, options = {}) {
     root.peopleMetricsDispose = dispose;
     void loadAuxiliaryState('tags').then(()=>{if(current()){
       if(!peopleTableState(root).active)refreshPeopleList(root);
-      else host.querySelectorAll('[data-people-inline-key="tags"]').forEach(cell=>{const person=getAllPeople().find(p=>p.key===cell.dataset.peopleInlineId);const node=cell.querySelector('.ui-select__value');if(person&&node)node.textContent=peopleFieldText('tags',peopleDraftValue(peopleTableState(root),person,'tags'))||'Выбрать ярлыки';});
+      else host.querySelectorAll('[data-people-inline-key="tags"]').forEach(cell=>{const person=getAllPeople().find(p=>p.key===cell.dataset.peopleInlineId);const node=cell.querySelector('.ui-select__value');if(person&&node)node.textContent=peopleFieldText('tags',peopleDraftValue(peopleTableState(root),person,'tags'))||' ';});
     }}).catch(error=>{if(current())console.error('Не удалось загрузить ярлыки клиентов',error);});
     void loadFinanceState().then(()=>{
       if (!current()) return;
