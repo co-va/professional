@@ -1,7 +1,7 @@
 // Desktop and Mobile project one active section of the existing Service catalogue.
 // Keep V2 rows, catalogue disclosure, price format and reorder owner.
 import {button,compactButton,field,select,modal,mountModal,emptyState,v2ListEntry,v2ListEntries,initV2ListReorder,openNotice,costListParts,durationText,durationPicker,initDurationPickers,escapeHtml,costField,initCostFields,collectCost,validateCostDefinition} from '../../ui/ui.js';
-import {WORKPLACES_ICON} from '../../ui/buttons/index.js';
+import {WORKPLACES_ICON,WORKPLACE_ADD_ICON} from '../../ui/buttons/index.js';
 import {checkControl,compactCheck,sortGroupingSection} from '../../ui/selection/check-list.js';
 import {serviceTree,serviceTableColumns,serviceUsageText,SERVICE_GROUP_PREFIX as prefix} from './catalog-view.js';
 import {getProfile} from '../profile/data.js';
@@ -15,13 +15,13 @@ import {loadInventory} from '../inventory/service.js';
 import {loadAuxiliaryState} from '../runtime/auxiliary-state.js';
 import {loadServiceStatistics,serviceCatalogStatistics,serviceSpentText} from './statistics.js';
 
-import {serviceEditFields,serviceDraftValue,serviceSameValue,applyServiceDraft} from './catalog-edit.js';
+import {serviceEditFields,serviceDraftValue,serviceSameValue,serviceWorkplaceIds,applyServiceDraft} from './catalog-edit.js';
 
 const key=v=>String(v??'');
 const normalize=v=>key(v).toLocaleLowerCase('ru').replace(/ё/g,'е').trim();
 const compare=(a,b)=>key(a).localeCompare(key(b),'ru',{numeric:true,sensitivity:'base'});
 const money=v=>new Intl.NumberFormat('ru-RU',{maximumFractionDigits:2}).format(v)+' ₽';
-const ids=item=>[...new Set((item.workplaces||[]).map(w=>key(w.workplaceId||w.key||w.id)).filter(Boolean))];
+const ids=serviceWorkplaceIds;
 const dataFor=kind=>kind==='procedures'?getProcedures():getProducts();
 const priceText=item=>Object.values(costListParts(item.cost)).filter(Boolean).join(' ');
 const numberOrMissing=value=>value==null||key(value).trim()===''?undefined:(Number.isFinite(Number(value))?Number(value):undefined);
@@ -81,8 +81,8 @@ export function renderDesktopServiceCatalog(host,{root,toolbar,onChanged,state,k
   const readColumns=()=>{try{const id=preferenceKey();const saved=id?JSON.parse(localStorage.getItem(id)||'null'):null;return {...defaults(),...Object.fromEntries(columns.filter(([id])=>id!=='name'&&typeof saved?.[id]==='boolean').map(([id])=>[id,saved[id]])),name:true};}catch{return defaults();}};
   const shown=st[desktop?'desktopColumns':'mobileColumns'] ||= readColumns();
   const editable=serviceEditFields(kinds[0]);
-  const visible=id=>id==='name'||Boolean(shown[id])||(desktop&&st.editActive&&editable.includes(id));
-  const fieldLabel=id=>columns.find(([k])=>k===id)?.[1]||id;
+  const visible=id=>id==='name'||Boolean(shown[id])||(desktop&&st.editActive&&(editable.includes(id)||(isServiceKind&&id==='usage')));
+  const fieldLabel=id=>id==='workplaces'?'Рабочие пространства':columns.find(([k])=>k===id)?.[1]||id;
   const trackWidths={name:['minmax(155px,1fr)',155],price:['minmax(85px,.65fr)',85],duration:['minmax(80px,.45fr)',80],usage:['minmax(130px,.85fr)',130],minutes:['minmax(100px,.65fr)',100],revenue:['minmax(105px,.75fr)',105]};
   const activeRangeKeys=rangeKeys.filter(id=>sortColumns.some(([column])=>column===id));
   const header=columns.map(([id,label])=>{
@@ -144,9 +144,10 @@ export function renderDesktopServiceCatalog(host,{root,toolbar,onChanged,state,k
     if(!editable.includes(id)||(id==='name'&&item.inventoryItemId))return '';
     const val=valueFor(item,id);
     const data='data-service-inline-field="'+id+'" data-service-inline-id="'+escapeHtml(item.id)+'"';
+    if(id==='workplaces')return '<span class="stock-inline-cell"><button type="button" class="ui-select__control service-workplace-trigger" data-service-workplace-editor="'+escapeHtml(item.id)+'" aria-label="'+escapeHtml('Добавить рабочее пространство: '+item.name)+'"><span class="ui-select__value">'+val.length+'</span>'+WORKPLACE_ADD_ICON+'</button></span>';
     if(id==='duration')return '<span class="stock-inline-cell" '+data+'>'+durationPicker({name:'serviceInline_duration',label:'',value:val})+'</span>';
     if(id==='price'&&!item.inventoryItemId&&(val.free||val.mode!=='amount')){
-      return '<span class="stock-inline-cell">'+button(Object.values(costListParts(val)).filter(Boolean).join(' ')||'Цена',{variant:'secondary',data:'data-service-cost-editor="'+escapeHtml(item.id)+'"',aria:'Цена '+item.name})+'</span>';
+      return '<span class="stock-inline-cell"><button type="button" class="ui-select__control" data-service-cost-editor="'+escapeHtml(item.id)+'" aria-label="'+escapeHtml('Цена '+item.name)+'"><span class="ui-select__value">'+escapeHtml(Object.values(costListParts(val)).filter(Boolean).join(' ')||'Цена')+'</span><span class="ui-select__chevron" aria-hidden="true">⌄</span></button></span>';
     }
     return '<span class="stock-inline-cell" '+data+'>'+field({name:'serviceInline_'+id,value:id==='price'?key(val.amount??val.from):key(val),type:id==='name'?'text':'number',min:id==='name'?undefined:'0',step:id==='price'?'0.01':undefined,inputmode:id==='price'?'decimal':undefined,aria:fieldLabel(id)+' '+item.name})+'</span>';
   };
@@ -170,10 +171,36 @@ export function renderDesktopServiceCatalog(host,{root,toolbar,onChanged,state,k
     }));
   });
   const selectedItems=()=>dataFor(kinds[0]).filter(item=>st.selected?.has(selectionKey(kinds[0],item.id)));
+  const openWorkplaceEditor=(anchor,items)=>{
+    const catalog=getWorkplaces().map(w=>({value:key(w.key||w.id),label:w.name||'Рабочее пространство'})).filter(w=>w.value);
+    const available=catalog.filter(w=>items.some(item=>!valueFor(item,'workplaces').includes(w.value)));
+    if(!available.length){openNotice({title:'Рабочие пространства',message:catalog.length?'Все рабочие пространства уже добавлены.':'Нет рабочих пространств.'});return;}
+    const markup=select({label:'Рабочее пространство',name:'serviceWorkplaceAdd',value:'',options:[{value:'',label:'Выбрать'},...available]})+'<p class="form-error" data-service-workplace-error role="alert"></p>'+button('Применить',{data:'data-service-workplace-apply'});
+    const layer=mountModal(anchor,modal(markup,{title:'Рабочие пространства',variant:'x',xRole:'editor',surface:'app'}));
+    layer?.querySelector('[data-service-workplace-apply]')?.addEventListener('click',()=>{
+      if(st.saving||disposed)return;
+      try{
+        const id=layer.querySelector('[name="serviceWorkplaceAdd"]')?.value;
+        const spaces=getWorkplaces();
+        if(!id||!available.some(w=>w.value===id)||!spaces.some(w=>key(w.key||w.id)===id))throw Error('Выберите рабочее пространство.');
+        const current=new Map(getProcedures().map(item=>[key(item.id),item]));
+        const changes=items.map(old=>{
+          const item=current.get(key(old.id));if(!item)throw Error('Список изменился.');
+          const value=[...new Set([...valueFor(item,'workplaces'),id])];
+          applyServiceDraft(item,{workplaces:value},'procedures',validateCostDefinition,spaces);
+          return {item,value};
+        });
+        if(!desktop){st.editField='workplaces';st.editActive=true;}
+        for(const {item,value} of changes)setDraft(item,'workplaces',value,false);
+        layer.v2Close?.();refresh();
+      }catch(error){layer.querySelector('[data-service-workplace-error]').textContent=error.message;}
+    });
+  };
   const openBulk=(anchor,items,fields)=>{
     const layer=mountModal(anchor,modal('<div class="people-action-menu">'+fields.map(id=>button(escapeHtml(id==='price'?'Фиксированная цена':fieldLabel(id)),{variant:'secondary',data:'data-service-bulk-field="'+id+'"'})).join('')+'</div>',{variant:'x',xRole:'action',title:'Действия',surface:'app',className:'people-action-popup people-sort-popup'}));
     layer?.querySelectorAll('[data-service-bulk-field]').forEach(control=>control.addEventListener('click',()=>{
       const id=control.dataset.serviceBulkField;if(!fields.includes(id))return;layer.v2Close?.();
+      if(id==='workplaces'){openWorkplaceEditor(anchor,items);return;}
       const inputMarkup=id==='duration'
         ?durationPicker({name:'serviceBulkValue',label:fieldLabel(id),value:valueFor(items[0],id)})
         :field({name:'serviceBulkValue',type:'number',min:'0',step:'0.01',inputmode:'decimal',label:fieldLabel(id)});
@@ -219,7 +246,7 @@ export function renderDesktopServiceCatalog(host,{root,toolbar,onChanged,state,k
       const checkedDraft=(item,draft)=>{
         const original=st.originals.get(key(item.id))||{};
         for(const field of Object.keys(draft))if(!serviceSameValue(field,serviceDraftValue(item,field),original[field]))throw Error('Данные изменились: '+item.name);
-        return applyServiceDraft(item,draft,kind,validateCostDefinition);
+        return applyServiceDraft(item,draft,kind,validateCostDefinition,getWorkplaces());
       };
       for(const [id,draft] of st.drafts){
         if(!byId.has(id))throw Error('Позиция больше не доступна.');
@@ -315,7 +342,7 @@ export function renderDesktopServiceCatalog(host,{root,toolbar,onChanged,state,k
           return html.replace('data-reorder-handle','data-reorder-handle data-service-handle="'+scope+'"');
         }
         const priceEdit=st.editActive?inlineCell(item,'price'):'';
-        const values=(visible('price')?'<span class="list-entry__right service-desktop-price" data-service-column="price">'+(priceEdit||[price.rightTop,price.rightBottom].filter(Boolean).map((v,i)=>'<'+(i?'small':'strong')+'>'+escapeHtml(v)+'</'+(i?'small':'strong')+'>').join(''))+'</span>':'')+columns.filter(([id])=>visible(id)&&Object.hasOwn(cells,id)).map(([id])=>'<span class="service-desktop-value" data-service-column="'+id+'">'+(st.editActive&&id==='duration'?inlineCell(item,id):escapeHtml(cells[id]))+'</span>').join('');
+        const values=(visible('price')?'<span class="list-entry__right service-desktop-price" data-service-column="price">'+(priceEdit||[price.rightTop,price.rightBottom].filter(Boolean).map((v,i)=>'<'+(i?'small':'strong')+'>'+escapeHtml(v)+'</'+(i?'small':'strong')+'>').join(''))+'</span>':'')+columns.filter(([id])=>visible(id)&&Object.hasOwn(cells,id)).map(([id])=>'<span class="service-desktop-value" data-service-column="'+id+'">'+(st.editActive&&id==='duration'?inlineCell(item,id):st.editActive&&isService&&id==='usage'?inlineCell(item,'workplaces')+'<small>'+escapeHtml(stats?.count==null?'—':String(stats.count))+'</small>':escapeHtml(cells[id]))+'</span>').join('');
         let html=v2ListEntry({title,subtitle:'',omitEmptySubtitle:true,image:isService?procedureCardPhoto(item):productCardPhoto(item),initial:(title||'?').slice(0,1).toUpperCase(),interactive:true,reorderHandle:manual,reorderAria:'Изменить порядок',data:'data-service-position="'+escapeHtml(item.id)+'" data-reorder-id="'+escapeHtml(item.id)+'" data-service-reorder-scope="'+scope+'"',aria:'Открыть '+title});
         html=html.replace(/^<button\b/,'<div role="group"').replace(/ type="button"/,'').replace(/ aria-pressed="[^"]*"/,'').replace(/ aria-label="[^"]*"/,'').replace(/<\/button>\s*$/,'</div>');
         html=html.replace('<span class="list-entry__main',checkbox+'<span class="list-entry__main');
@@ -372,6 +399,7 @@ export function renderDesktopServiceCatalog(host,{root,toolbar,onChanged,state,k
               setDraft(item,id,val);
             });
           });
+          el.querySelector('[data-service-workplace-editor]')?.addEventListener('click',event=>{event.stopPropagation();openWorkplaceEditor(event.currentTarget,[item]);});
           el.querySelector('[data-service-cost-editor]')?.addEventListener('click',event=>{event.stopPropagation();openCostEditor(item,event.currentTarget);});
         }
         el.querySelector('[data-service-edit]')?.addEventListener('click',async event=>{

@@ -1765,9 +1765,11 @@
 .v2-app--workspace [data-service-catalog]{position:relative}
 .v2-app--workspace [data-service-table-kind] [data-service-column][hidden]{display:none!important}
 .v2-app--workspace [data-service-inline-field="duration"] .duration-picker__label:empty{display:none}
-.v2-app--workspace [data-service-inline-field="duration"] .duration-picker__button{min-width:0;padding-inline:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px}
+.v2-app--workspace [data-service-catalog] .stock-inline-cell :is(.duration-picker__button,.ui-select__control){min-width:0;box-sizing:border-box;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px}
+.v2-app--workspace [data-service-catalog] .stock-inline-cell .duration-picker__button{padding-inline:6px;text-align:center}
+.v2-app--workspace [data-service-catalog] .service-workplace-trigger>svg{width:18px;height:18px;flex:none}
+.v2-app--workspace [data-service-table-kind] [data-service-column="usage"]:has(.service-workplace-trigger){display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px;align-items:center}
 .v2-app--workspace [data-service-table-kind] [data-service-position] .stock-inline-cell{display:block;min-width:0;width:100%}
-.v2-app--workspace [data-service-table-kind] [data-service-position] .stock-inline-cell .ui-button{width:100%;height:var(--ui-compact-size);min-height:var(--ui-compact-size);padding:0 4px;font-size:12px}
 .v2-app--workspace :is([data-v2-z],[data-v2-z-layer])>[data-service-table-save]{position:static;flex:0 0 auto;align-self:flex-end;margin:12px var(--v2-z-viewport-overscan,0px) 0 auto;width:160px;min-width:160px;max-width:100%;height:var(--ui-button-height);font-size:13px;border-radius:var(--ui-button-radius)}
 @media (min-width:768px) and (min-height:600px){
  .v2-app--workspace[data-v2-desktop-surface="list"] .v2-front>.v2-z:has(>[data-service-table-save]:not([hidden]))>[data-v2-z-body]{padding-bottom:0}
