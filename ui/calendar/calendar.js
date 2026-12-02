@@ -297,7 +297,7 @@ function openDatePicker(host) {
   let selectedValue = current ? dateKey(current) : '';
 
   const clearMarkup = allowClear && hidden.value ? button(anchored ? 'Очистить' : 'Очистить дату', { variant: 'secondary', data: 'data-date-picker-clear' }) : '';
-  const actions = anchored ? '<div class="calendar-picker-actions">'+button('Отменить',{variant:'secondary',data:'data-date-picker-cancel'})+clearMarkup+'</div>' : clearMarkup;
+  const actions = anchored && clearMarkup ? '<div class="calendar-picker-actions">'+clearMarkup+'</div>' : clearMarkup;
   const content = `<div class="${anchored ? 'calendar-picker-content' : 'form-grid'}">${showYear ? '<div data-date-picker-year></div>' : ''}<div data-date-picker-calendar></div>${actions}</div>`;
   const modalRoot = mountModal(anchored ? host.querySelector('[data-date-picker-open]') : document.body, modal(content, {
     variant: modalVariant,
@@ -381,7 +381,6 @@ function openDatePicker(host) {
   if (showYear) setYearControl();
   mountCalendar();
 
-  modalRoot.querySelector('[data-date-picker-cancel]')?.addEventListener('click', () => modalRoot.v2Close?.());
   modalRoot.querySelector('[data-date-picker-clear]')?.addEventListener('click', () => {
     hidden.value = '';
     selectedValue = '';

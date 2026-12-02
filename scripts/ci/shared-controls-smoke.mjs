@@ -77,7 +77,7 @@ try {
   });
   assert.deepEqual(inlineMetric,{selector:36,radius:'10px',field:24,grid:36});
   await page.locator('[data-test-people-inline]').evaluate(n=>n.remove());
-  const dateFixture='<div data-test-date-picker class="v2-app v2-app--workspace" style="width:320px"><div class="calendar-picker-content"><div data-date-picker-year>'+select({name:'y',value:'1980',options:['1980']})+select({name:'m',value:'Май',options:['Май']})+'</div>'+calendar({compact:true,month:new Date(1980,4,1)})+'<div class="calendar-picker-actions">'+button('Отменить',{variant:'secondary'})+button('Очистить',{variant:'secondary'})+'</div></div>'+calendar({month:new Date(1980,4,1),renderDateContent:()=> 'Данные'})+datePicker({name:'birthDate',value:'05-20',anchored:true,allowLegacyMonthDay:true})+'</div>';
+  const dateFixture='<div data-test-date-picker class="v2-app v2-app--workspace" style="width:320px"><div class="calendar-picker-content"><div data-date-picker-year>'+select({name:'y',value:'1980',options:['1980']})+select({name:'m',value:'Май',options:['Май']})+'</div>'+calendar({compact:true,month:new Date(1980,4,1)})+'<div class="calendar-picker-actions">'+button('Очистить',{variant:'secondary'})+'</div></div>'+calendar({month:new Date(1980,4,1),renderDateContent:()=> 'Данные'})+datePicker({name:'birthDate',value:'05-20',anchored:true,allowLegacyMonthDay:true})+'</div>';
   await page.evaluate(markup=>document.body.insertAdjacentHTML('beforeend',markup),dateFixture);
   const dateMetrics=await page.locator('[data-test-date-picker]').evaluate(host=>{
     const rect=n=>n.getBoundingClientRect();

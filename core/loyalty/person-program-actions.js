@@ -20,7 +20,7 @@ async function loadPersonProgramWorkflow(kind, person) {
   return { module, settings };
 }
 
-export function openPersonProgramActions(root, person, { onChanged = () => {}, initialKind = '' } = {}) {
+export function openPersonProgramActions(root, person, { onChanged = () => {}, initialKind = '', onChoice = null } = {}) {
   if (!person?.key) return null;
   const kinds = personProgramActionTypes();
   const initial = kinds.some(item => item.id === initialKind) ? initialKind : '';
@@ -125,6 +125,7 @@ export function openPersonProgramActions(root, person, { onChanged = () => {}, i
     updateAction();
     errorHost.textContent = '';
     try {
+      if(onChoice){const choice={kind,choice:workflow.settings.direct===true?'':selectedChoice,module:workflow.module};layer.v2Close?.();await onChoice(choice);return;}
       const opened = await workflow.module.openPersonProgramChoice(
         root, person, workflow.settings.direct === true ? '' : selectedChoice, onChanged,
       );
