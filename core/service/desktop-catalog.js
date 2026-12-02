@@ -15,7 +15,7 @@ import {loadInventory} from '../inventory/service.js';
 import {loadAuxiliaryState} from '../runtime/auxiliary-state.js';
 import {loadServiceStatistics,serviceCatalogStatistics,serviceSpentText} from './statistics.js';
 
-import {serviceEditFields,serviceDraftValue,serviceSameValue,applyServiceDraft} from './catalog-edit.js';
+import {serviceEditFields,serviceDraftValue,serviceSameValue,serviceBookingState,applyServiceDraft} from './catalog-edit.js';
 
 const key=v=>String(v??'');
 const normalize=v=>key(v).toLocaleLowerCase('ru').replace(/ё/g,'е').trim();
@@ -69,6 +69,7 @@ export function renderDesktopServiceCatalog(host,{root,toolbar,onChanged,state,k
   const isServiceKind=kinds[0]==='procedures';
   const sortColumns=Object.entries({...labels,count:isServiceKind?'Количество выполненных услуг':'Количество визитов с товаром'}).filter(([id])=>isServiceKind||!['duration','minutes'].includes(id));
   const columns=serviceTableColumns(kinds[0]);
+  if(desktop&&isServiceKind)columns.push(['booking','Онлайн-запись']);
   const st=state;
   st.drafts ||= new Map();
   st.originals ||= new Map();
@@ -81,9 +82,9 @@ export function renderDesktopServiceCatalog(host,{root,toolbar,onChanged,state,k
   const readColumns=()=>{try{const id=preferenceKey();const saved=id?JSON.parse(localStorage.getItem(id)||'null'):null;return {...defaults(),...Object.fromEntries(columns.filter(([id])=>id!=='name'&&typeof saved?.[id]==='boolean').map(([id])=>[id,saved[id]])),name:true};}catch{return defaults();}};
   const shown=st[desktop?'desktopColumns':'mobileColumns'] ||= readColumns();
   const editable=serviceEditFields(kinds[0]);
-  const visible=id=>id==='name'||Boolean(shown[id])||(desktop&&st.editActive&&editable.includes(id));
-  const fieldLabel=id=>columns.find(([k])=>k===id)?.[1]||id;
-  const trackWidths={name:['minmax(155px,1fr)',155],price:['minmax(85px,.65fr)',85],duration:['minmax(80px,.45fr)',80],usage:['minmax(130px,.85fr)',130],minutes:['minmax(100px,.65fr)',100],revenue:['minmax(105px,.75fr)',105]};
+  const visible=id=>id==='booking'?desktop&&st.editActive:id==='name'||Boolean(shown[id])||(desktop&&st.editActive&&editable.includes(id));
+  const fieldLabel=id=>id==='booking'?'Онлайн-запись':columns.find(([k])=>k===id)?.[1]||id;
+  const trackWidths={name:['minmax(155px,1fr)',155],price:['minmax(85px,.65fr)',85],duration:['minmax(80px,.45fr)',80],usage:['minmax(130px,.85fr)',130],minutes:['minmax(100px,.65fr)',100],revenue:['minmax(105px,.75fr)',105],booking:['minmax(92px,.5fr)',92]};
   const activeRangeKeys=rangeKeys.filter(id=>sortColumns.some(([column])=>column===id));
   const header=columns.map(([id,label])=>{
     const lines=id==='usage'?['Пространства','/ Количество']:id==='duration'?['Время','работы']:id==='minutes'?['Итог','времени']:[label];
@@ -107,7 +108,7 @@ export function renderDesktopServiceCatalog(host,{root,toolbar,onChanged,state,k
     if(!shell)return;
     const displayed=columns.filter(([id])=>visible(id));
     shell.style.setProperty('--service-columns',['36px','28px',...displayed.map(([id])=>trackWidths[id][0]),'28px'].join(' '));
-    shell.style.setProperty('--service-track-min',String((isServiceKind?886:704)-columns.filter(([id])=>!visible(id)).reduce((n,[id])=>n+trackWidths[id][1]+10,0))+'px');
+    shell.style.setProperty('--service-track-min',String((isServiceKind?886+(desktop?102:0):704)-columns.filter(([id])=>!visible(id)).reduce((n,[id])=>n+trackWidths[id][1]+10,0))+'px');
     shell.style.setProperty('--service-edit-column',String(displayed.length+3));
     for(const [id] of columns){
       const index=displayed.findIndex(([k])=>k===id);
@@ -144,6 +145,10 @@ export function renderDesktopServiceCatalog(host,{root,toolbar,onChanged,state,k
     if(!editable.includes(id)||(id==='name'&&item.inventoryItemId))return '';
     const val=valueFor(item,id);
     const data='data-service-inline-field="'+id+'" data-service-inline-id="'+escapeHtml(item.id)+'"';
+    if(id==='booking'){
+      const checked=serviceBookingState(val);
+      return '<span class="stock-inline-cell service-booking-cell" '+data+'>'+compactCheck({checked:checked===true,data:'data-service-booking-check'+(checked===null?' data-service-booking-mixed':''),aria:'Онлайн-запись: '+item.name})+'</span>';
+    }
     if(id==='duration')return '<span class="stock-inline-cell" '+data+'>'+durationPicker({name:'serviceInline_duration',label:'',value:val})+'</span>';
     if(id==='price'&&!item.inventoryItemId&&(val.free||val.mode!=='amount')){
       return '<span class="stock-inline-cell">'+button(Object.values(costListParts(val)).filter(Boolean).join(' ')||'Цена',{variant:'secondary',data:'data-service-cost-editor="'+escapeHtml(item.id)+'"',aria:'Цена '+item.name})+'</span>';
@@ -161,7 +166,7 @@ export function renderDesktopServiceCatalog(host,{root,toolbar,onChanged,state,k
   };
   columnsButton?.addEventListener('click',event=>{
     if(st.editActive||st.saving)return;
-    const layer=mountModal(event.currentTarget,modal('<div class="sort-grouping-options">'+columns.map(([id,label])=>compactCheck({label,checked:visible(id),disabled:id==='name',data:'data-service-view-column="'+id+'"'})).join('')+'</div>',{variant:'x',title:desktop?'Столбцы':'Поля списка',surface:'app',className:'people-action-popup people-sort-popup'}));
+    const layer=mountModal(event.currentTarget,modal('<div class="sort-grouping-options">'+columns.filter(([id])=>id!=='booking').map(([id,label])=>compactCheck({label,checked:visible(id),disabled:id==='name',data:'data-service-view-column="'+id+'"'})).join('')+'</div>',{variant:'x',title:desktop?'Столбцы':'Поля списка',surface:'app',className:'people-action-popup people-sort-popup'}));
     layer?.querySelectorAll('[data-service-view-column]').forEach(control=>control.addEventListener('change',()=>{
       if(control.dataset.serviceViewColumn==='name')return;
       shown[control.dataset.serviceViewColumn]=control.checked;
@@ -174,17 +179,25 @@ export function renderDesktopServiceCatalog(host,{root,toolbar,onChanged,state,k
     const layer=mountModal(anchor,modal('<div class="people-action-menu">'+fields.map(id=>button(escapeHtml(id==='price'?'Фиксированная цена':fieldLabel(id)),{variant:'secondary',data:'data-service-bulk-field="'+id+'"'})).join('')+'</div>',{variant:'x',xRole:'action',title:'Действия',surface:'app',className:'people-action-popup people-sort-popup'}));
     layer?.querySelectorAll('[data-service-bulk-field]').forEach(control=>control.addEventListener('click',()=>{
       const id=control.dataset.serviceBulkField;if(!fields.includes(id))return;layer.v2Close?.();
-      const inputMarkup=id==='duration'
+      const bookingStates=id==='booking'?items.map(item=>serviceBookingState(valueFor(item,id))):[];
+      const bookingMixed=id==='booking'&&!(bookingStates.every(v=>v===true)||bookingStates.every(v=>v===false));
+      const inputMarkup=id==='booking'
+        ?compactCheck({label:'Онлайн-запись',checked:bookingStates.every(v=>v===true),data:'data-service-bulk-booking'})+'<p class="form-error">Для всех рабочих пространств выбранных услуг</p>'
+        :id==='duration'
         ?durationPicker({name:'serviceBulkValue',label:fieldLabel(id),value:valueFor(items[0],id)})
         :field({name:'serviceBulkValue',type:'number',min:'0',step:'0.01',inputmode:'decimal',label:fieldLabel(id)});
       const popup=mountModal(anchor,modal(inputMarkup+'<p class="form-error" data-service-bulk-error role="alert"></p>'+button('Применить',{data:'data-service-bulk-apply'}),{variant:'x',xRole:'picker',title:fieldLabel(id),surface:'app'}));
       if(popup&&id==='duration')initDurationPickers(popup);
+      const bookingInput=popup?.querySelector('[data-service-bulk-booking]');
+      if(bookingInput)bookingInput.indeterminate=bookingMixed;
       popup?.querySelector('[data-service-bulk-apply]')?.addEventListener('click',()=>{
         if(st.saving||disposed)return;
         const raw=popup.querySelector('[name="serviceBulkValue"]')?.value||'';
-        const value=id==='price'?{mode:'amount',free:false,amount:raw,from:'',to:''}:raw;
+        const value=id==='booking'?bookingInput?.checked:id==='price'?{mode:'amount',free:false,amount:raw,from:'',to:''}:raw;
         try{
-          if(!raw.trim())throw Error('Укажите значение.');
+          if(id==='booking'){
+            if(!bookingInput||bookingInput.indeterminate)throw Error('Укажите участие в онлайн-записи.');
+          }else if(!raw.trim())throw Error('Укажите значение.');
           const current=dataFor(kinds[0]),byId=new Map(current.map(item=>[key(item.id),item]));
           const target=items.map(item=>byId.get(key(item.id)));
           if(target.some(item=>!item))throw Error('Список изменился.');
@@ -289,7 +302,7 @@ export function renderDesktopServiceCatalog(host,{root,toolbar,onChanged,state,k
       const scopes=[];
       const row=(item,scope)=>{
         const stats=stat(item),price=costListParts(item.cost);
-        const cells={duration:isService?durationText(item.duration):'',usage:serviceUsageText(ids(item).length,stats?.count),minutes:isService?(stats?serviceSpentText(stats.minutes):'—'):'',revenue:stats?money(stats.revenue):'—'};
+        const cells={duration:isService?durationText(item.duration):'',usage:serviceUsageText(ids(item).length,stats?.count),minutes:isService?(stats?serviceSpentText(stats.minutes):'—'):'',revenue:stats?money(stats.revenue):'—',booking:''};
         const selectedId=selectionKey(kind,item.id);
         const checkbox='<label class="ui-compact-check service-table-check">'+checkControl({data:'data-service-select',aria:'Выбрать '+item.name,value:selectedId,checked:st.selected.has(selectedId)})+'</label>';
         const title=item.name||'';
@@ -315,7 +328,7 @@ export function renderDesktopServiceCatalog(host,{root,toolbar,onChanged,state,k
           return html.replace('data-reorder-handle','data-reorder-handle data-service-handle="'+scope+'"');
         }
         const priceEdit=st.editActive?inlineCell(item,'price'):'';
-        const values=(visible('price')?'<span class="list-entry__right service-desktop-price" data-service-column="price">'+(priceEdit||[price.rightTop,price.rightBottom].filter(Boolean).map((v,i)=>'<'+(i?'small':'strong')+'>'+escapeHtml(v)+'</'+(i?'small':'strong')+'>').join(''))+'</span>':'')+columns.filter(([id])=>visible(id)&&Object.hasOwn(cells,id)).map(([id])=>'<span class="service-desktop-value" data-service-column="'+id+'">'+(st.editActive&&id==='duration'?inlineCell(item,id):escapeHtml(cells[id]))+'</span>').join('');
+        const values=(visible('price')?'<span class="list-entry__right service-desktop-price" data-service-column="price">'+(priceEdit||[price.rightTop,price.rightBottom].filter(Boolean).map((v,i)=>'<'+(i?'small':'strong')+'>'+escapeHtml(v)+'</'+(i?'small':'strong')+'>').join(''))+'</span>':'')+columns.filter(([id])=>visible(id)&&Object.hasOwn(cells,id)).map(([id])=>'<span class="service-desktop-value" data-service-column="'+id+'">'+(st.editActive&&['duration','booking'].includes(id)?inlineCell(item,id):escapeHtml(cells[id]))+'</span>').join('');
         let html=v2ListEntry({title,subtitle:'',omitEmptySubtitle:true,image:isService?procedureCardPhoto(item):productCardPhoto(item),initial:(title||'?').slice(0,1).toUpperCase(),interactive:true,reorderHandle:manual,reorderAria:'Изменить порядок',data:'data-service-position="'+escapeHtml(item.id)+'" data-reorder-id="'+escapeHtml(item.id)+'" data-service-reorder-scope="'+scope+'"',aria:'Открыть '+title});
         html=html.replace(/^<button\b/,'<div role="group"').replace(/ type="button"/,'').replace(/ aria-pressed="[^"]*"/,'').replace(/ aria-label="[^"]*"/,'').replace(/<\/button>\s*$/,'</div>');
         html=html.replace('<span class="list-entry__main',checkbox+'<span class="list-entry__main');
@@ -366,9 +379,10 @@ export function renderDesktopServiceCatalog(host,{root,toolbar,onChanged,state,k
             const id=cell.dataset.serviceInlineField;
             const input=cell.querySelector(id==='duration'?'[data-duration-value]':'input');if(!input)return;
             if(id==='duration')initDurationPickers(cell);
-            input.addEventListener(id==='duration'?'change':'input',()=>{
+            if(id==='booking')input.indeterminate=input.hasAttribute('data-service-booking-mixed');
+            input.addEventListener(['duration','booking'].includes(id)?'change':'input',()=>{
               const raw=input.value;
-              const val=id==='price'?{...valueFor(item,id),mode:'amount',free:false,amount:raw}:raw;
+              const val=id==='booking'?input.checked:id==='price'?{...valueFor(item,id),mode:'amount',free:false,amount:raw}:raw;
               setDraft(item,id,val);
             });
           });
