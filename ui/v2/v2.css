@@ -1528,7 +1528,6 @@
  .v2-app--workspace [data-people-list-host] .stock-inline-cell .ui-select__control:disabled{color:var(--text-secondary);background:var(--surface-soft);cursor:default}
  .v2-app--workspace [data-people-list-host]{position:relative}
  .v2-app--workspace [data-people-list-host]>[data-people-table-save]{position:absolute;z-index:3;right:12px;bottom:12px;box-sizing:border-box;width:160px;min-width:160px;height:var(--ui-button-height);margin:0;border-radius:var(--ui-button-radius);font-size:13px;background:var(--v2-base);color:var(--white);border-color:var(--white)}
- .v2-app--workspace [data-people-list-host]>[data-people-table-save][hidden]{display:none!important}
  .v2-app--workspace [data-people-list-host]>[data-people-table-save]:disabled{opacity:.55}
  .v2-app--workspace [data-people-list-host][data-people-table-dirty]>.ui-data-table--compact{flex:1 1 auto;padding-bottom:60px}
  .v2-app--workspace [data-people-list-host] [data-people-cell-dirty] :is(input:not([type="hidden"]),.ui-select__control):not(:disabled):not([readonly]),
@@ -1756,8 +1755,10 @@
  .v2-app--workspace .people-mobile-entry--editing .people-inline-link{display:grid;min-width:0;gap:4px}
  .v2-app--workspace .people-mobile-entry--editing .people-table-extra{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:11px}
  .v2-app--workspace [data-people-list-host]>[data-people-table-save]{position:sticky;z-index:3;bottom:12px;display:block;margin:12px 0 0 auto;width:160px;background:var(--v2-base);color:var(--white);border-color:var(--white)}
- .v2-app--workspace [data-people-list-host]>[data-people-table-save][hidden]{display:none!important}
  .v2-app--workspace [data-people-list-host] [data-people-cell-dirty] :is(input:not([type="hidden"]),.ui-select__control):not(:disabled):not([readonly]),
  .v2-app--workspace [data-people-list-host] [data-people-link-type-dirty] .ui-select__control,
  .v2-app--workspace [data-people-list-host] [data-people-link-url-dirty] .field>input:not([type="hidden"]){border-color:#111}
 }
+
+/* Shared Save visibility for both People presentations. */
+.v2-app--workspace [data-people-list-host]>[data-people-table-save][hidden]{display:none!important}

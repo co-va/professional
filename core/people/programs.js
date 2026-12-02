@@ -161,16 +161,16 @@ export async function buildPersonRelationshipSections(person = {}, { refresh = t
       });
       if (refreshPromise) {
         void refreshPromise.then(async () => {
-          if (!scope?.isConnected) return;
+          if (!relationshipRoot?.isConnected) return;
           const fresh = await buildPersonRelationshipSections(person, { refresh: false });
           const current = scope.querySelector?.('[data-person-relationships]');
-          if (!current) return;
+          if (!relationshipRoot.isConnected || current !== relationshipRoot) return;
           const template = document.createElement('template');
           template.innerHTML = fresh.markup;
           const next = template.content.querySelector('[data-person-relationships]');
           current.innerHTML = next?.innerHTML || '';
           fresh.bind(current, onOpen);
-        });
+        }).catch(error => console.error('Не удалось обновить программы клиента', error));
       }
     },
   };

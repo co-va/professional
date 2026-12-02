@@ -1050,7 +1050,7 @@ function bindPeopleInlineControls(root,host,items){
 function refreshPeopleList(root) {
   const host = root.querySelector('[data-people-list-host]');
   if (!host) return;
-  const toolbar = root.closest('[data-v2-z]')?.querySelector('[data-people-desktop-toolbar]');
+  const toolbar = root.peopleToolbar;
   const filterActive = Object.values(currentPeopleFilters()).some(Boolean);
   const sortActive = getPeopleSortMode() !== 'nameAsc';
   for (const [selector, active] of [['[data-people-desktop-filter]', filterActive], ['[data-people-desktop-sort]', sortActive]]) {
@@ -1080,7 +1080,6 @@ function refreshPeopleList(root) {
     if(table){table.scrollLeft=scrollLeft;table.scrollTop=scrollTop;}
     bindDesktopPeopleTable(root, host, items);
     const editState=peopleTableState(root);
-    syncPeopleTableEdit(root);
     if(editState.active){
       initDatePickers(host);
       host.querySelectorAll('[data-people-add-column]').forEach(control=>control.addEventListener('click',()=>addPeopleTableColumn(root,control.dataset.peopleAddColumn)));
@@ -1669,8 +1668,9 @@ async function renderPersonOverview(layer, baseRoot, key, options = {}) {
     renderPeople(baseRoot, options);
     return;
   }
-  const relationships = await buildPersonRelationshipSections(person);
   if (!layer.isConnected) return;
+  const revision = Symbol('person-overview');
+  layer.personOverviewRevision = revision;
   // Both device layouts share the same overview actions; only their surface differs.
   const fullPage = layer.classList.contains('people-desktop-overview-z');
   const desktop = layer.hasAttribute('data-desktop-person-overview');
@@ -1685,7 +1685,7 @@ async function renderPersonOverview(layer, baseRoot, key, options = {}) {
   layer.innerHTML = page([
     personQContext(person, desktop && fullPage ? { title: 'Клиент' } : {}),
     overviewCard(person),
-    relationships.markup,
+    '<div data-person-relationships></div>',
     actionBlock(
       button('Удалить', { variant: 'danger', data: 'data-person-overview-delete data-ui-keyboard-action="auxiliary"' }),
       { className: desktop && fullPage ? 'v2-desktop-danger-footer' : 'people-overview-footer' },
@@ -1694,16 +1694,35 @@ async function renderPersonOverview(layer, baseRoot, key, options = {}) {
   setV2ZHeaderRows(layer, []);
   bindPersonContext(layer, person, contextOptions);
   personOverviewTools(layer, person, contextOptions);
-  relationships.bind(layer, (detail) => openPersonRelationshipQ(fullPage ? layer : baseRoot, person, detail, {
-    ...options,
-    onNativeChanged: () => renderPersonOverview(layer, baseRoot, person.key, options),
-  }));
   layer.querySelector('[data-person-card]')?.addEventListener('click', () => {
     openPersonEdit(fullPage ? layer : baseRoot, person.key, {
       onSaved: (nextKey) => void renderPersonOverview(layer, baseRoot, nextKey || person.key, options),
     });
   });
   notifyContext();
+  // Paint identity and usable actions before lazy E modules.
+  await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  const current = () => layer.isConnected && layer.personOverviewRevision === revision;
+  if (!current()) return;
+  try {
+    const relationships = await buildPersonRelationshipSections(person);
+    if (!current()) return;
+    const host = layer.querySelector('[data-person-relationships]');
+    if (!host) return;
+    const template = document.createElement('template');
+    template.innerHTML = relationships.markup;
+    host.replaceChildren(...(template.content.querySelector('[data-person-relationships]')?.childNodes || []));
+    relationships.bind(layer, (detail) => openPersonRelationshipQ(fullPage ? layer : baseRoot, person, detail, {
+      ...options,
+      onNativeChanged: () => renderPersonOverview(layer, baseRoot, person.key, options),
+    }));
+  } catch (error) {
+    if (current()) {
+      const host = layer.querySelector('[data-person-relationships]');
+      if (host) host.innerHTML = emptyState('Программы недоступны','Не удалось загрузить данные. Повторите вход.');
+      console.error(error);
+    }
+  }
 }
 
 async function openPersonRelationshipQ(root, person, detail, options = {}) {

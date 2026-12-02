@@ -1160,9 +1160,8 @@ function bindDepositDelete(layer, host, settings) {
   });
 }
 
-async function openDepositQ(root, depositId, onChanged = () => {}) {
-  const initialDeposits = await listAllDeposits();
-  const initialDeposit = initialDeposits.find((item) => String(item?.depositId) === String(depositId));
+async function openDepositQ(root, depositId, onChanged = () => {}, { initial = null, load = listAllDeposits } = {}) {
+  const initialDeposit = initial || (await load()).find((item) => String(item?.depositId) === String(depositId));
   if (!initialDeposit) return null;
 
   const layer = mountModal(root, modal('<div data-deposit-instance-q-host></div>', {
@@ -1173,9 +1172,9 @@ async function openDepositQ(root, depositId, onChanged = () => {}) {
   }));
   if (!layer) return null;
 
-  const render = async () => {
-    const deposits = await listAllDeposits();
-    const deposit = deposits.find((item) => String(item?.depositId) === String(depositId));
+  const render = async (snapshot = null) => {
+    const deposit = snapshot || (await load()).find((item) => String(item?.depositId) === String(depositId));
+    if (!layer.isConnected) return;
     if (!deposit) {
       layer.v2Close?.();
       return;
@@ -1217,7 +1216,7 @@ async function openDepositQ(root, depositId, onChanged = () => {}) {
     notifyContext();
   };
 
-  await render();
+  await render(initialDeposit);
   return layer;
 }
 
@@ -1432,10 +1431,9 @@ export async function issueDepositForPerson(root, person, programId, onSaved = (
 export async function openAssignedDepositForPerson(root, person, depositId, onChanged = () => {}) {
   if (!person?.key) throw new Error('Клиент не выбран');
   const [deposits] = await Promise.all([listPersonDeposits(person.key), loadDepositPrograms()]);
-  if (!deposits.some((item) => String(item?.depositId || item?.id) === String(depositId))) {
-    throw new Error('Депозит не принадлежит выбранному клиенту');
-  }
-  return openDepositQ(root, depositId, onChanged);
+  const initial = deposits.find((item) => String(item?.depositId || item?.id) === String(depositId));
+  if (!initial) throw new Error('Депозит не принадлежит выбранному клиенту');
+  return openDepositQ(root, depositId, onChanged, { initial, load: () => listPersonDeposits(person.key) });
 }
 
 

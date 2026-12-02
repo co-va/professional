@@ -1,7 +1,7 @@
 import { shortDate } from '../../ui/ui.js';
 import { getSettlementTotalsForRecords, getRecordPaymentState, calculateSettlementTotals } from '../finance/index.js';
 import { getActiveDDSMovements } from '../finance/read.js';
-import { getRecords } from '../record/index.js';
+import { readRecord } from '../record/index.js';
 import { getIdentityMemberKeys, getAllPeople } from './data.js';
 import { getMembers } from '../uei.js';
 import { getRecordRows, getRecordEventRows } from '../record/data.js';
@@ -9,14 +9,17 @@ import { projectRecordLifecycle } from '../record/state.js';
 
 const personKey = (value) => String(value || '');
 
-function personRecords(key) {
+// Restrict canonical rows before projecting Record/Finance.
+export function getPersonRecords(key, { includeCancelled = true } = {}) {
   const identityKeys = new Set(getIdentityMemberKeys(key).map(personKey).filter(Boolean));
   if (!identityKeys.size) return [];
-  return getRecords().filter((record) => record?.status !== 'cancelled' && identityKeys.has(personKey(record?.person?.key)));
+  return getRecordRows()
+    .filter(row => identityKeys.has(personKey(row?.person?.key)))
+    .map(readRecord).filter(record => record && (includeCancelled || record.status !== 'cancelled'));
 }
 
 export function getPersonMetadata(key) {
-  const records = personRecords(key);
+  const records = getPersonRecords(key, { includeCancelled: false });
   const fact = getSettlementTotalsForRecords(records.map((record) => record?.id));
   const dated = records
     .filter((record) => record?.date)
