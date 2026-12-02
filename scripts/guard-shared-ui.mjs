@@ -81,7 +81,7 @@ assert(modalStyle.includes('.modal-sheet.modal--surface-app:not(.modal--technica
        modalStyle.includes('background:var(--v2-inner-surface,#F5F5F3);overflow:') &&
        !modalStyle.split('\n').filter(line=>line.includes('.modal-sheet.modal--bottom.modal--')).some(line=>line.includes('background:var(--white)')), 'X/S shells and all X sheets must be warm');
 assert(read('ui/time/time.css').includes('.time-timeline{position:relative;display:grid;gap:0;background:var(--white)'), 'White striped Journal timeline must not inherit warm Z surface');
-assert(shellStyle.includes('--ui-field-height:46px;') && shellStyle.includes('--ui-control-height:48px;'), 'Fixed fields 46px and unchanged buttons 48px require separate tokens');
+assert(shellStyle.includes('--ui-field-height:46px;') && buttons.includes('--ui-button-height:36px;') && buttons.includes('height:var(--ui-button-height);min-height:var(--ui-button-height);max-height:var(--ui-button-height);'), 'Fixed fields 46px and fixed action buttons 36px require separate tokens');
 assert(inputs.includes('height:var(--ui-field-height);min-height:var(--ui-field-height);max-height:var(--ui-field-height)'), 'Shared one-line inputs must be exactly 46px');
 assert(['.ui-select__control{','.ui-selector__search{','.ui-selector__option{'].every(c=>{const q=selectorsStyle.split(c)[1]?.split('}')[0]||'';return q.includes('height:var(--ui-selector-control-height);min-height:var(--ui-selector-control-height);max-height:var(--ui-selector-control-height)')}), 'Selector rows, search and trigger must be exactly 46px');
 assert(!bookingStyle.includes('min-height:52px'), 'Booking account editor cannot use 52px controls');

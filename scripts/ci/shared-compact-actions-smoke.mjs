@@ -32,6 +32,12 @@ assert.match(repeatedField({ label:'Заметка', name:'notes', addInHeader:f
 assert.match(links({ name:'links', compact:true, addInHeader:true }), /ui-compact-button--add/);
 assert.match(links({ name:'links',compact:false }), /ui-links__add/);
 assert.match(button('Сохранить'), /class="ui-button /);
+assert.doesNotMatch(button('Сохранить'), /ui-button--icon/);
+assert.doesNotMatch(button('Удалить', {variant:'danger'}), /ui-button--icon/);
+const actionGlyph = '<svg viewBox="0 0 24 24"><path d="M4 4h16"/></svg>';
+assert.match(button(actionGlyph, {aria:'Вид',data:'data-view'}), /ui-button--icon/);
+assert.match(button(actionGlyph, {aria:'Вид',data:'data-view'}), /data-view aria-label="Вид"/);
+assert.doesNotMatch(button(actionGlyph + '<span>Вид</span>'), /ui-button--icon/);
 
 const record = miniCard({ recordLayout: {
   headerMode: 'person', identity:'Тест', moment:'13 11 26', duration:'1 ч', total:'1 000 ₽',
@@ -67,6 +73,8 @@ const inputs = readFileSync('ui/inputs/inputs.css','utf8');
 const cards = readFileSync('ui/cards/mini-card.css','utf8');
 const dates = readFileSync('ui/calendar/calendar.css','utf8');
 assert.match(css, /--ui-compact-size:28px/);
+assert.match(css, /--ui-button-height:36px/);
+assert.match(css, /\.ui-button\.ui-button--icon\{[^}]*width:var\(--ui-button-height\)/);
 assert.equal((css.match(/\.ui-compact-button\{/g)||[]).length,1,'Only one Compact geometry owner');
 assert.match(css, /\.ui-compact-button--settings\{/);
 assert.match(css, /\.ui-compact-button--repeat\{/);

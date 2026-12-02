@@ -49,7 +49,8 @@ const BUTTON_VARIANTS = {
 export function button(label, { className = '', data = '', type = 'button', aria = '', variant = 'primary', disabled = false } = {}) {
   if (/^назад$/i.test(String(label || '').trim())) return '';
   const variantClass = BUTTON_VARIANTS[variant || 'primary'] ?? BUTTON_VARIANTS.secondary;
-  return `<button type="${type}" class="ui-button ${variantClass} ${className}" ${data}${aria ? ` aria-label="${escapeHtml(aria)}"` : ''}${disabled ? ' disabled' : ''}>${label}</button>`;
+  const iconOnly = typeof label === 'string' && /^<svg\b[^>]*>[\s\S]*<\/svg>$/.test(label.trim()) && !['danger','critical','delete-outline'].includes(variant);
+  return `<button type="${type}" class="ui-button ${variantClass} ${className}${iconOnly ? ' ui-button--icon' : ''}" ${data}${aria ? ` aria-label="${escapeHtml(aria)}"` : ''}${disabled ? ' disabled' : ''}>${label}</button>`;
 }
 
 // One Compact control for inline and mini-card actions, date navigation, add, remove, info and copy.

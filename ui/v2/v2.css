@@ -67,7 +67,7 @@
 .v2-header__avatar--initials{font-weight:800}
 
 /* C exists only when the current context has an add action. */
-.v2-header__slot--c .v2-header__control{box-sizing:border-box;width:max-content;min-width:42px;height:42px;padding:0 12px;border:1px solid #fff;border-radius:12px;background:var(--v2-base);color:#fff;white-space:nowrap}
+.v2-header__slot--c .v2-header__control{box-sizing:border-box;width:max-content;min-width:var(--ui-button-height);height:var(--ui-button-height);padding:0 12px;border:1px solid #fff;border-radius:var(--ui-button-radius);background:var(--v2-base);color:#fff;white-space:nowrap}
 .v2-header__slot--c .v2-header__control--white{border-color:#111;background:#fff;color:#111}
 .v2-header__slot--c .v2-header__control--danger{border-color:var(--ui-delete-foreground);background:var(--ui-delete-background);color:var(--ui-delete-foreground)}
 .v2-header__slot--c .v2-header__control:disabled{border-color:#B7B7B7;background:var(--v2-disabled);color:#777}
@@ -348,7 +348,7 @@
     --v2-desktop-q-header-height:calc(var(--v2-desktop-q-title-height) + var(--v2-desktop-q-tool-height) + var(--v2-desktop-q-secondary-tool-height) + env(safe-area-inset-top));
     --v2-desktop-q-tool-height:42px;
     --v2-desktop-q-button-width:112px;
-    --v2-desktop-q-button-height:36px;
+    --v2-desktop-q-button-height:var(--ui-button-height);
     --v2-desktop-q-button-gap:6px;
     --v2-desktop-q-content-start:166px;
     --v2-desktop-q-inset:clamp(18px,calc(25vw - 174px),40px);
@@ -462,7 +462,7 @@
  .v2-app--workspace .v2-journal-desktop-toolbar .segment-control button{min-height:28px;background:transparent;color:var(--white)}
  .v2-app--workspace .v2-journal-desktop-toolbar .segment-control button.is-active{background:var(--text-secondary)}
  .v2-app--workspace .v2-journal-desktop-actions{display:flex;align-items:center;gap:8px;margin-left:auto}
- .v2-app--workspace .v2-journal-desktop-actions .ui-button{width:auto;height:32px;min-height:32px;border-radius:var(--radius-control);font-size:13px;padding:0 12px}
+ .v2-app--workspace .v2-journal-desktop-actions .ui-button{width:auto;height:var(--ui-button-height);min-height:var(--ui-button-height);border-radius:var(--radius-control);font-size:13px;padding:0 12px}
  .v2-app--workspace .v2-journal-desktop-actions .v2-journal-excel-icon{display:grid;place-items:center;width:32px;min-width:32px;padding:0}
  .v2-app--workspace .v2-journal-desktop-toolbar [data-journal-period-navigation]{color:var(--white)}
  .v2-app--workspace .v2-journal-desktop-toolbar [data-journal-period-navigation] .ui-compact-button{color:var(--white);border-color:var(--text-secondary)}
@@ -612,14 +612,14 @@
 /* Contacts Desktop: approved compact action card, using the existing X portal.
    Mobile and all other X presentations retain their original geometry. */
 @media (min-width:768px) and (min-height:600px){
- .people-desktop-actions .people-desktop-icon{display:grid;place-items:center;width:36px;min-width:36px;padding:0}
+ .people-desktop-actions .people-desktop-icon{display:grid;place-items:center;width:var(--ui-button-height);min-width:var(--ui-button-height);padding:0}
  .people-desktop-actions .people-desktop-add{background:#E0D6D6;border-color:#E0D6D6}
  .v2-app--workspace>.v2-layer-portal.is-anchored>.v2-layer-backdrop>.v2-layer--bottom:is(.people-action-popup,.desktop-q-action-popup){
    border-radius:14px;background:var(--white);padding:8px;overflow:auto;
  }
  :is(.people-action-menu,.desktop-q-action-menu){display:grid;gap:0}
  :is(.people-action-menu,.desktop-q-action-menu)>.ui-button{
-   display:flex;align-items:center;gap:12px;width:100%;min-height:42px;height:auto;padding:10px 12px;
+   display:flex;align-items:center;gap:12px;width:100%;min-height:var(--ui-button-height);height:var(--ui-button-height);padding:0 12px;
    border:0;border-radius:0;background:transparent;color:#41484F;text-align:left;
    font-size:14px;font-weight:550;white-space:normal;
  }
@@ -761,7 +761,7 @@
    Keep mobile Z and all Q geometry intact. */
 [data-h-title-row]{display:none}
 @media (min-width:768px) and (min-height:600px){
-.v2-app--workspace{--h-inset:36px;--h-top:36px;--h-bottom:48px;--h-title:36px;--h-gap:24px;--h-tools:36px;--h-list-tool-row:42px;--h-list-row:44px;--desktop-table-disclosure-row:30px;--h-content-gap:24px}
+.v2-app--workspace{--h-inset:36px;--h-top:36px;--h-bottom:48px;--h-title:36px;--h-gap:24px;--h-tools:var(--ui-button-height);--h-list-tool-row:42px;--h-list-row:44px;--desktop-table-disclosure-row:30px;--h-content-gap:24px}
 .v2-app--workspace [data-v2-z-header]>[data-v2-z-dismiss]{display:none!important;visibility:hidden!important;pointer-events:none!important}
 .v2-app--workspace[data-v2-desktop-surface="list"] .v2-front>.v2-z{padding:var(--h-top) var(--h-inset) var(--h-bottom)}
 .v2-app--workspace[data-v2-desktop-surface] .v2-front>.v2-z>[data-v2-z-header]{display:grid!important;grid-template-columns:minmax(0,1fr)!important;grid-template-rows:var(--h-title) minmax(var(--h-tools),auto);align-items:center;gap:var(--h-gap);width:100%;max-width:none;align-self:stretch;min-height:0!important;margin:0!important;padding:0 0 var(--h-content-gap)!important;background:var(--v2-base)!important}
@@ -848,8 +848,7 @@
  .v2-app--workspace .v2-front>.v2-z:has([data-people-desktop-toolbar]) [data-people-list-host]>.empty-state{border-radius:var(--radius-control,14px);overflow:hidden}
 }
 
-/* Shared Desktop form actions: reuse the approved H-tool dimensions without
-   changing the Mobile button contract or inline/menu/paired controls. */
+/* Shared Desktop form actions: keep Desktop placement and the shared button height. */
 @media (min-width:768px) and (min-height:600px){
  .v2-app--workspace :is(.form-grid>.ui-button[type="submit"],.profile-actions>.ui-button:only-child):not(.v2-confirmation-safe,.v2-confirmation-destructive){
    box-sizing:border-box;width:160px;min-width:0;max-width:100%;height:var(--h-tools,36px);min-height:var(--h-tools,36px);max-height:var(--h-tools,36px);margin-inline:auto 0;justify-self:end;padding:0 12px;border-width:1px;border-radius:10px;font-size:13px;line-height:1;
