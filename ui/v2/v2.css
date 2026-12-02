@@ -1121,7 +1121,7 @@
 .v2-app--workspace .service-consumables-q [data-procedure-consumable-table]>.ui-data-table--compact{border-color:var(--border);background:var(--white);border-radius:10px;overflow:hidden}
 .v2-app--workspace .service-consumables-q .ui-data-table--compact table{width:100%;min-width:0;table-layout:fixed;border-collapse:collapse}
 .v2-app--workspace .service-consumables-q .ui-data-table--compact :is(th,td){box-sizing:border-box;min-width:0;padding:4px 8px;vertical-align:middle;text-align:left;border-color:var(--border)}
-.v2-app--workspace .service-consumables-q .ui-data-table--compact th{height:var(--h-list-row,44px);background:var(--v2-base);color:var(--white);font-size:12px;font-weight:750;text-transform:uppercase;white-space:nowrap;line-height:1.2}
+.v2-app--workspace .service-consumables-q .ui-data-table--compact th{height:var(--h-list-row,44px);background:var(--desktop-table-header-bg);color:var(--desktop-table-header-ink);font-size:12px;font-weight:750;text-transform:uppercase;white-space:nowrap;line-height:1.2}
 .v2-app--workspace .service-consumables-q .ui-data-table--compact td{height:var(--h-list-row,44px);font-size:13px;color:var(--text)}
 .v2-app--workspace .service-consumables-q .ui-data-table--compact tbody tr:last-child td{border-bottom:0}
 .v2-app--workspace .service-consumables-q .ui-data-table--compact :is(th,td)[data-table-column="quantity"]{width:80px;padding-inline:4px}
@@ -1178,9 +1178,10 @@
  body:has(.v2-app--workspace)>.v2-layer-backdrop--technical>.v2-layer--technical:has(.document-viewer__pdf)>.v2-layer__close{top:calc(env(safe-area-inset-top) + 12px)}
 }
 
+/* Shared table palette; desktop layout remains restricted to desktop. */
+.v2-app--workspace{--desktop-table-header-bg:#E0D6D6;--desktop-table-header-ink:#41484F;--desktop-table-system-bg:#927D7D;--desktop-table-system-ink:#FFFFFF;--desktop-table-group-bg:#CDBABA;--desktop-table-group-ink:#41484F;--desktop-table-value-bg:#EFE5E5;--desktop-table-value-ink:#41484F;--desktop-h-secondary-ink:#E0D6D6}
 /* Canonical Desktop table/group header (Clients, Service and every shared table). */
 @media (min-width:768px) and (min-height:600px){
- .v2-app--workspace{--desktop-table-header-bg:#E0D6D6;--desktop-table-header-ink:#41484F;--desktop-table-system-bg:#927D7D;--desktop-table-system-ink:#FFFFFF;--desktop-table-group-bg:#CDBABA;--desktop-table-group-ink:#41484F;--desktop-table-value-bg:#EFE5E5;--desktop-table-value-ink:#41484F;--desktop-h-secondary-ink:#E0D6D6}
  .v2-app--workspace :is(.ui-data-table th,.service-desktop-group-header){background:var(--desktop-table-header-bg);color:var(--desktop-table-header-ink);font-size:12px;font-weight:750;font-style:normal;line-height:1.2;letter-spacing:0;text-transform:uppercase}
  .v2-app--workspace .ui-data-table th button{font-style:inherit;font-weight:inherit;text-transform:inherit}
  .v2-app--workspace :is(.loyalty-deposit-program-z,[data-personal-account-list-host]) .ui-data-table--compact :is(th,td){box-sizing:border-box;height:var(--h-list-row);padding-block:4px}
@@ -1806,7 +1807,26 @@
 .v2-app--workspace .desktop-table-popup.service-consumable-picker>[data-consumable-choices]{flex:0 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain}
 .v2-app--workspace .desktop-table-popup.service-consumable-picker>.consumable-picker-apply{flex:0 0 auto;position:static;margin:8px 0 0;display:flex;justify-content:flex-end}
 .v2-app--workspace .desktop-table-popup.service-consumable-picker>.consumable-picker-apply[hidden]{display:none!important}
-.v2-app--workspace .desktop-table-popup.service-consumable-picker>.consumable-picker-apply>.ui-button{width:112px;height:36px;min-height:36px;border-radius:10px;font-size:13px}
+@media (min-width:768px) and (min-height:600px){
+ .v2-app--workspace .desktop-table-popup.service-consumable-picker>.consumable-picker-apply>.ui-button{width:112px;height:var(--h-tools);min-height:var(--h-tools);margin:0 0 0 auto;border-radius:10px;font-size:13px}
+}
+@media (max-width:767px), (max-height:599px){
+ .v2-app--workspace .desktop-table-popup.service-consumable-picker>.consumable-picker-apply>.ui-button{width:100%;max-width:none;flex:1 1 0;margin:0}
+}
+.v2-app--workspace .service-consumable-picker .ui-data-table--compact{border-color:var(--border);border-radius:var(--radius-control);background:var(--white);overflow:hidden}
+.v2-app--workspace .service-consumable-picker .ui-data-table--compact table{table-layout:fixed;width:100%;border-collapse:collapse}
+.v2-app--workspace .service-consumable-picker .ui-data-table--compact :is(th,td){box-sizing:border-box;min-width:0;padding:4px 8px;vertical-align:middle;border-color:var(--border)}
+.v2-app--workspace .service-consumable-picker .ui-data-table--compact th{background:var(--desktop-table-header-bg);color:var(--desktop-table-header-ink);font-size:12px;font-weight:750;text-transform:uppercase}
+.v2-app--workspace .service-consumable-picker .ui-data-table--compact td{height:var(--h-list-row)}
+.v2-app--workspace .service-consumable-picker .ui-data-table--compact tbody.list-entries{display:table-row-group}
+.v2-app--workspace .service-consumable-picker .ui-data-table--compact tr[hidden]{display:none!important}
+.v2-app--workspace .service-consumable-picker .ui-data-table--compact :is(th,td)[data-table-column="select"]{width:36px;padding:0 4px;text-align:center}
+.v2-app--workspace .service-consumable-picker .ui-data-table--compact td[data-table-column="select"]>.ui-compact-check{margin:auto;display:grid;place-items:center}
+.v2-app--workspace .service-consumable-picker .ui-data-table--compact td>.desktop-table-picker-item{display:flex;align-items:flex-start;justify-content:center;min-height:var(--h-list-row);padding:4px 8px;cursor:pointer}
+.v2-app--workspace .service-consumable-picker tr[data-table-group-level="group"]>td{background:var(--desktop-table-group-bg);color:var(--desktop-table-group-ink)}
+.v2-app--workspace .service-consumable-picker tr[data-table-group-level="value"]>td{background:var(--desktop-table-value-bg);color:var(--desktop-table-value-ink)}
+.v2-app--workspace .service-consumable-picker tr[data-table-group-level] .inventory-editor-summary{height:auto;min-height:0;line-height:20px;white-space:normal;overflow-wrap:anywhere;padding-block:4px;padding-right:4px;color:inherit;font-size:13px;font-weight:750}
+.v2-app--workspace .service-consumable-picker .ui-data-table--compact tbody tr:last-child td{border-bottom:0}
 .v2-app--workspace .service-consumable-picker .desktop-table-picker-tools{display:flex;flex:0 0 auto;align-items:center;gap:8px;min-width:0;margin:0;padding-bottom:12px}
 .v2-app--workspace .service-consumable-picker .desktop-table-picker-tools>.field{flex:1 1 0;min-width:0;margin:0}
 .v2-app--workspace .service-consumable-picker .desktop-table-picker-tools>.field>span:empty{display:none}

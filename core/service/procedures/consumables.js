@@ -6,11 +6,14 @@ import { setSharedActionVisible } from '../../../ui/page/page.js';
 import { moveDesktopQTool } from '../../../ui/v2/z-layout.js';
 import { isV2DesktopWorkspace } from '../../../ui/v2/geometry.js';
 import { getInventoryItems } from '../../inventory/data.js';
-import { inventoryDesktopFilter, inventoryDesktopSort } from '../../inventory/desktop.js';
+import { inventoryDesktopFilter, inventoryDesktopSort, applyInventoryTableHierarchy } from '../../inventory/desktop.js';
+import { inventoryCriterionGroups } from '../../inventory/classification.js';
+import { stockRootCriterion, stockNestedCriteria } from '../../inventory/stock-catalog.js';
+import { stockGroupValue } from '../../inventory/grouping.js';
 import { stockFilterOptions } from '../../inventory/stock-filters.js';
 import { loadConsumptionGroups } from '../../inventory/consumption-groups.js';
-import { checkControl } from '../../../ui/selection/check-list.js';
-import { loadInventory } from '../../inventory/service.js';
+import { checkControl, compactCheck } from '../../../ui/selection/check-list.js';
+import { loadInventory, loadInventoryCriteria } from '../../inventory/service.js';
 import { commitProcedureConsumables, getProcedures } from './data.js';
 
 const number = value => {
@@ -135,7 +138,12 @@ export function normalizeProcedureGroupNorms(value = []) {
 export function openConsumablePicker(selected, onPick, { anchor = null, multiple = false, groupRows = null } = {}) {
   const groupMode = Array.isArray(groupRows);
   const desktop = isV2DesktopWorkspace(anchor?.closest('[data-v2-app]') || document.querySelector('.v2-app--workspace'));
-  if (desktop && anchor) anchor.dataset.v2AnchorWidth = '520';
+  const stockSelection = multiple && !groupMode;
+  const criteria = stockSelection ? inventoryCriterionGroups() : [];
+  const levels = stockSelection ? [stockRootCriterion(criteria), ...stockNestedCriteria(criteria)] : [];
+  let grouped = stockSelection;
+  const expanded = new Map();
+  let membership = new Map();
   const title = groupMode ? 'Группы' : 'Позиции';
   const searchField = field({ label: '', name: 'consumableSearch', type: 'search',
     data: 'aria-label="Поиск"', placeholder: 'Поиск', autocomplete: 'off' });
@@ -144,7 +152,7 @@ export function openConsumablePicker(selected, onPick, { anchor = null, multiple
     compactButton({ kind: 'sort', data: 'data-consumable-sort aria-pressed="false"', aria: 'Сортировка' }) +
     '</div><div data-consumable-choices></div>' +
     (multiple ? actionBlock(button('Применить', { data: 'data-consumable-picker-apply' }), { className: 'consumable-picker-apply' }) : '');
-  const layer = mountModal(desktop && anchor ? anchor : document.body, modal(panel, {
+  const layer = mountModal(document.body, modal(panel, {
     title, variant: 'x', surface: 'app', xRole: 'picker',
     className: 'desktop-table-popup service-consumable-picker',
   }));
@@ -159,6 +167,12 @@ export function openConsumablePicker(selected, onPick, { anchor = null, multiple
       if (action) action.hidden = !chosen.size;
       apply.disabled = !chosen.size;
     }
+    host.querySelectorAll('[data-consumable-stock-group]').forEach(control => {
+      const ids = membership.get(control.dataset.consumableStockGroup) || [];
+      const count = ids.filter(id => chosen.has(id)).length;
+      control.checked = ids.length > 0 && count === ids.length;
+      control.indeterminate = count > 0 && count < ids.length;
+    });
   };
   const choices = () => groupMode ? groupRows.map(group => ({
     id: String(group.groupId), title: group.name, secondary: group.unit,
@@ -168,7 +182,7 @@ export function openConsumablePicker(selected, onPick, { anchor = null, multiple
     id: String(item.itemId), title: item.name || 'Позиция',
     secondary: [item.manufacturer, item.sku].filter(Boolean).join(' · '),
     payload: { itemId: String(item.itemId), quantity: null, unit: procedureConsumableUnit(item) },
-    search: [item.name, item.manufacturer, item.sku], source: item,
+    search: [item.name, item.manufacturer, item.sku, ...levels.map(level => stockGroupValue(item, level))], source: item,
   }));
   const filterDefinitions = (groupMode ? [['unit', 'Единица']] : [
     ['manufacturer', 'Производитель'], ['category', 'Категория'], ['productType', 'Тип'], ['unit', 'Единица'],
@@ -219,7 +233,40 @@ export function openConsumablePicker(selected, onPick, { anchor = null, multiple
       return '<button type="button" class="desktop-table-picker-item" data-consumable-pick="' +
         escapeHtml(row.id) + '" aria-label="Добавить ' + escapeHtml(row.title) + '">' + text + '</button>';
     };
-    if (desktop) host.innerHTML = dataTable({
+    membership = new Map();
+    if (stockSelection) {
+      host.innerHTML = dataTable({
+        compact: true, caption: title,
+        columns: [
+          { key: 'select', label: '', sortable: false, narrow: true, render: row => row.id
+            ? compactCheck({ checked: chosen.has(row.id), aria: row.title,
+              data: 'data-consumable-check="' + escapeHtml(row.id) + '" id="consumable-pick-' + escapeHtml(row.id) + '"' }) : '' },
+          { key: 'title', label: 'Позиция', sortable: false, render: row => row.id
+            ? '<label class="desktop-table-picker-item" for="consumable-pick-' + escapeHtml(row.id) + '">' +
+              '<span class="desktop-table-picker-copy"><strong>' + escapeHtml(row.title) + '</strong>' +
+              (row.secondary ? '<small>' + escapeHtml(row.secondary) + '</small>' : '') + '</span></label>'
+            : escapeHtml(row.title) },
+        ],
+        rows: visible.length ? visible : [{ title: 'Позиции не найдены' }],
+      });
+      if (grouped && visible.length) membership = applyInventoryTableHierarchy(
+        host, visible.map(row => row.source), levels, expanded, chosen,
+        { rowSelector: '[data-consumable-check]', rowId: control => control.dataset.consumableCheck,
+          groupAttribute: 'data-consumable-stock-group', openAll: Boolean(needle) });
+      host.querySelectorAll('[data-consumable-stock-group]').forEach(control =>
+        control.addEventListener('change', () => {
+          const ids = membership.get(control.dataset.consumableStockGroup) || [];
+          const byId = new Map(visible.map(row => [row.id, row.payload]));
+          for (const id of ids) {
+            if (control.checked && byId.has(id)) chosen.set(id, byId.get(id));
+            else chosen.delete(id);
+          }
+          host.querySelectorAll('[data-consumable-check]').forEach(input => {
+            input.checked = chosen.has(input.dataset.consumableCheck);
+          });
+          sync();
+        }));
+    } else if (desktop) host.innerHTML = dataTable({
       compact: true, caption: title,
       columns: [{ key: 'title', label: groupMode ? 'Группа' : 'Позиция', sortable: false,
         render: row => row.id ? rowMarkup(row) : escapeHtml(row.title) }],
@@ -241,11 +288,15 @@ export function openConsumablePicker(selected, onPick, { anchor = null, multiple
       '</div>', next => { filters = next; render(); }));
   layer.querySelector('[data-consumable-sort]')?.addEventListener('click', event => {
     const trigger = event.currentTarget;
+    const syncSort = () => trigger.setAttribute('aria-pressed', String(sort !== 'manual' || (stockSelection && !grouped)));
     inventoryDesktopSort(trigger, sortOptions, sort, value => {
       sort = value;
-      trigger.setAttribute('aria-pressed', String(sort !== 'manual'));
+      syncSort();
       render();
-    });
+    }, stockSelection ? {
+      items: [{ label: 'По группам', checked: grouped, aria: 'Группировать по группам' }],
+      onChange: (_index, checked) => { grouped = checked; syncSort(); render(); },
+    } : null);
   });
   render();
   return layer;
@@ -426,7 +477,7 @@ export async function openProcedureConsumables(procedureId, onSaved = () => {}) 
   };
   const choosePosition = async () => {
     if (saving) return;
-    try { await inventoryLoad; }
+    try { await Promise.all([inventoryLoad, loadInventoryCriteria()]); }
     catch (error) {
       openNotice({ title: 'Расходник',
         message: error instanceof Error ? error.message : 'Не удалось открыть склад.' });
