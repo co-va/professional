@@ -1,6 +1,6 @@
 import {
   actionBlock, button, compactButton, dataTable, emptyState, escapeHtml, field,
-  modal, mountModal, openNotice, select,
+  modal, mountModal, openNotice, select, initV2ListReorder,
 } from '../../../ui/ui.js';
 import { setSharedActionVisible } from '../../../ui/page/page.js';
 import { moveDesktopQTool } from '../../../ui/v2/z-layout.js';
@@ -10,6 +10,7 @@ import { inventoryDesktopFilter, inventoryDesktopSort, applyInventoryTableHierar
 import { inventoryCriterionGroups } from '../../inventory/classification.js';
 import { stockRootCriterion, stockNestedCriteria } from '../../inventory/stock-catalog.js';
 import { stockGroupValue } from '../../inventory/grouping.js';
+import { catalogDisclosure } from '../../inventory/catalog-ui.js';
 import { stockFilterOptions } from '../../inventory/stock-filters.js';
 import { loadConsumptionGroups } from '../../inventory/consumption-groups.js';
 import { checkControl, compactCheck } from '../../../ui/selection/check-list.js';
@@ -302,255 +303,313 @@ export function openConsumablePicker(selected, onPick, { anchor = null, multiple
   return layer;
 }
 
-export async function openProcedureConsumables(procedureId, onSaved = () => {}) {
-  // Open Q before refreshing stock. Existing consumables remain editable.
-  const current = getProcedures().find(item => String(item.id) === String(procedureId));
-  if (!current) return openNotice({ title: 'Расходник', message: 'Услуга не найдена.' });
-  let rows = normalizeProcedureConsumables(current.consumables);
-  let norms = (Array.isArray(current.consumableGroupNorms) ? current.consumableGroupNorms : [])
-    .map(row => ({ ...row }));
-  let stockGroups = [];
-  let groupsLoaded = false;
-  const signature = () => {
-    try { return JSON.stringify([normalizeProcedureConsumables(rows), normalizeProcedureGroupNorms(norms)]); }
-    catch { return JSON.stringify([rows, norms]); }
+// Procedure sections are presentation/order metadata over the existing two
+// calculation arrays. There is still only one stored value per expense.
+function expenseKey(kind, id) { return kind + ':' + String(id || ''); }
+function expenseIdentity(row) { return expenseKey(row.kind, row.kind === 'group' ? row.groupId : row.itemId); }
+
+export function readProcedureConsumableSections(procedure = {}) {
+  const available = new Map([
+    ...normalizeProcedureConsumables(procedure.consumables).map(row => ({ ...row, kind: 'position' })),
+    ...(Array.isArray(procedure.consumableGroupNorms) ? procedure.consumableGroupNorms : [])
+      .map(row => ({ ...row, kind: 'group' })),
+  ].map(row => [expenseIdentity(row), row]));
+  const result = [];
+  for (const section of Array.isArray(procedure.consumableSections) ? procedure.consumableSections : []) {
+    const entries = [];
+    for (const ref of Array.isArray(section?.entries) ? section.entries : []) {
+      const key = expenseKey(ref.kind, ref.id);
+      if (available.has(key)) { entries.push(available.get(key)); available.delete(key); }
+    }
+    if (entries.length) result.push({ name: String(section.name || '').trim(), entries });
+  }
+  if (available.size) result.push({ name: '', entries: [...available.values()] });
+  return result;
+}
+
+export function serializeProcedureConsumableSections(sections = []) {
+  const active = sections.filter(section => section.entries.length);
+  const entries = active.flatMap(section => section.entries);
+  if (new Set(entries.map(expenseIdentity)).size !== entries.length)
+    throw new Error('Расходник уже добавлен в другую группу процедуры.');
+  return {
+    consumables: normalizeProcedureConsumables(entries.filter(row => row.kind === 'position')),
+    groupNorms: normalizeProcedureGroupNorms(entries.filter(row => row.kind === 'group')),
+    sections: active.map(section => ({
+      name: String(section.name || '').trim(),
+      entries: section.entries.map(row => ({ kind: row.kind, id: String(row.kind === 'group' ? row.groupId : row.itemId) })),
+    })),
   };
-  const initial = signature();
-  const panel = '<div data-procedure-consumable-items><div class="service-consumables-table-tools">' +
-      '<span class="v2-header__counter" data-procedure-consumable-count aria-label="Количество расходников" aria-live="polite">0</span>' +
-      compactButton({ kind: 'add', data: 'data-procedure-consumable-add', aria: 'Добавить расходник' }) +
-    '</div><div data-procedure-consumable-table></div></div>' +
+}
+
+export async function openProcedureConsumables(procedureId, onSaved = () => {}) {
+  const current = getProcedures().find(item => String(item.id) === String(procedureId));
+  if (!current) return openNotice({ title: 'Расходники', message: 'Услуга не найдена.' });
+  let nextKey = 0;
+  let sections = readProcedureConsumableSections(current).map(section => ({ ...section, key: String(++nextKey) }));
+  let stockGroups = [], groupsLoaded = false, saving = false, editing = false;
+  let disposeReorders = [];
+  const allEntries = () => sections.flatMap(section => section.entries);
+  const findSection = key => sections.find(section => section.key === key);
+  const findEntry = (section, id) => section?.entries.find(row => expenseIdentity(row) === id);
+  const signature = () => {
+    try { return JSON.stringify(serializeProcedureConsumableSections(sections)); }
+    catch { return JSON.stringify(sections.map(({ name, entries }) => ({ name, entries }))); }
+  };
+  let initial = signature();
+  const panel = '<div class="service-consumables-table-tools">' +
+      '<span class="v2-header__counter" data-procedure-consumable-count aria-live="polite" aria-label="Количество расходников">0</span>' +
+      '<div class="service-consumable-add-section"><span>Добавить группу</span>' +
+      compactButton({ kind: 'add', data: 'data-procedure-section-add', aria: 'Добавить группу процедуры' }) + '</div>' +
+    '</div><div data-procedure-consumable-table></div>' +
     '<p class="ui-list__secondary" data-procedure-consumable-cost></p>' +
     '<div class="form-error" role="alert" data-procedure-consumable-error></div>' +
-    actionBlock(button('Применить', { data: 'data-procedure-consumable-save' }));
+    actionBlock(button('Редактировать', { variant: 'outline', data: 'data-procedure-consumable-save' }));
   const layer = mountModal(document.body, modal(panel, {
-    title: 'Расходник', variant: 'q', surface: 'app', className: 'service-consumables-q',
+    title: 'Расходники', variant: 'q', surface: 'app', className: 'service-consumables-q',
   }));
   if (!layer) return null;
   const host = layer.querySelector('[data-procedure-consumable-table]');
   const count = layer.querySelector('[data-procedure-consumable-count]');
   const costNode = layer.querySelector('[data-procedure-consumable-cost]');
   const errorNode = layer.querySelector('[data-procedure-consumable-error]');
-  const save = layer.querySelector('[data-procedure-consumable-save]');
-  const actions = save?.closest('.modal-actions');
-  const add = layer.querySelector('[data-procedure-consumable-add]');
+  const action = layer.querySelector('[data-procedure-consumable-save]');
+  const actions = action.closest('.modal-actions');
+  const addSection = layer.querySelector('[data-procedure-section-add]');
+  const addSectionWrap = addSection.parentElement;
   const desktop = isV2DesktopWorkspace(layer.closest('[data-v2-app]'));
-  moveDesktopQTool(save, { compactHeader: true });
-  let saving = false;
+  moveDesktopQTool(action, { compactHeader: true });
   const sync = () => {
-    if (costNode) {
-      costNode.hidden = !rows.length && !norms.length;
-      const exact = procedureConsumableSummary(rows, getInventoryItems());
-      const byGroup = new Map(stockGroups.map(group => [String(group.groupId), group]));
-      let total = exact.total, calculated = exact.calculated, missing = exact.missing;
-      for (const norm of norms) {
-        const group = byGroup.get(String(norm.groupId));
-        const price = group?.unit === norm.unit ? number(group.averageUnitCost) : null;
-        const quantity = number(norm.quantity);
-        if (price == null || !(price >= 0) || !(quantity > 0)) { missing++; continue; }
-        total += price * quantity;
-        calculated++;
-      }
-      costNode.textContent = !calculated ? 'Себестоимость: не рассчитана'
-        : (missing ? 'Рассчитано: ' : 'Себестоимость: ') + money(total) +
-          (missing ? ' · не все расходы указаны' : '');
+    const entries = allEntries();
+    count.textContent = String(entries.length);
+    costNode.hidden = !entries.length;
+    const exact = procedureConsumableSummary(entries.filter(row => row.kind === 'position'), getInventoryItems());
+    const byGroup = new Map(stockGroups.map(group => [String(group.groupId), group]));
+    let total = exact.total, calculated = exact.calculated, missing = exact.missing;
+    for (const norm of entries.filter(row => row.kind === 'group')) {
+      const group = byGroup.get(String(norm.groupId));
+      const price = group?.unit === norm.unit ? number(group.averageUnitCost) : null;
+      const quantity = number(norm.quantity);
+      if (price == null || !(price >= 0) || !(quantity > 0)) { missing++; continue; }
+      total += price * quantity;
+      calculated++;
     }
-    setSharedActionVisible(actions, signature() !== initial);
-    if (save) save.disabled = saving;
-    if (add) add.disabled = saving;
+    costNode.textContent = !calculated ? 'Себестоимость: не рассчитана' :
+      (missing ? 'Рассчитано: ' : 'Себестоимость: ') + money(total) + (missing ? ' · не все расходы указаны' : '');
+    action.textContent = editing ? 'Применить' : 'Редактировать';
+    action.classList.toggle('ui-button--outline', !editing);
+    action.disabled = saving || (editing && signature() === initial);
+    setSharedActionVisible(actions, editing || entries.length > 0);
+    addSectionWrap.hidden = !editing && entries.length > 0;
+    addSection.disabled = saving;
+    host.querySelectorAll('button,input').forEach(control => { control.disabled = saving; });
   };
-  const render = () => {
-    count.textContent = String(rows.length + norms.length);
-    if (!rows.length && !norms.length) {
-      host.innerHTML = emptyState('Расходников пока нет');
-      sync();
-      return;
-    }
-    const inventory = new Map(getInventoryItems().map(item => [String(item.itemId), item]));
-    const groupMap = new Map(stockGroups.map(group => [String(group.groupId), group]));
-    const entries = [
-      ...norms.map((row, index) => {
-        const group = groupMap.get(String(row.groupId));
-        return { ...row, index, kind: 'group', title: group?.name || row.name || 'Группа недоступна',
-          subtitle: groupsLoaded && !group ? 'Группа недоступна' : 'Группа' };
-      }),
-      ...rows.map((row, index) => {
-        const item = inventory.get(String(row.itemId));
-        return { ...row, index, kind: 'position', title: item?.name || 'Позиция недоступна',
-          subtitle: item?.manufacturer || '', unit: row.unit || procedureConsumableUnit(item),
-          units: item ? procedureConsumableUnits(item) : [] };
-      }),
-    ];
-    const quantityCell = row => row.kind ? '<div class="desktop-inline-capacity">' +
-      field({ name: 'consumableQuantity-' + row.kind + '-' + row.index, type: 'number',
-        min: '0.000001', step: 'any', inputmode: 'decimal', placeholder: '—',
-        value: row.quantity ?? '', data: (row.kind === 'group'
-          ? 'data-consumable-norm-quantity' : 'data-consumable-quantity') +
-          ' data-consumable-index="' + row.index + '" aria-label="Расход ' + escapeHtml(row.title) + '"' }) +
-      '</div>' : '';
-    const unitCell = row => {
-      if (!row.kind) return '';
-      const units = row.kind === 'position' ? row.units : [];
-      // Retain a historical unit even when the current stock settings changed.
-      // It is never used as a fabricated conversion.
-      if (units.length > 1 || (units.length === 1 && row.unit && !units.includes(row.unit))) {
-        const options = units.includes(row.unit) || !row.unit ? units : [row.unit, ...units];
-        return select({ name: 'consumableUnit-' + row.index, value: row.unit,
-          aria: 'Единица расхода ' + row.title, options,
-          data: 'data-consumable-unit="' + row.index + '"' });
-      }
-      return escapeHtml(row.unit || units[0] || '—');
+  const dragHandle = (type, title) => '<span class="list-entry__reorder-handle" data-reorder-handle data-procedure-' +
+    type + '-drag role="button" tabindex="0" aria-label="' + escapeHtml('Переместить ' + title) + '"><span aria-hidden="true">⋮⋮</span></span>';
+  const decorate = row => {
+    const item = row.kind === 'position' ? getInventoryItems().find(item => String(item.itemId) === String(row.itemId)) : null;
+    const group = row.kind === 'group' ? stockGroups.find(group => String(group.groupId) === String(row.groupId)) : null;
+    return { ...row, ref: expenseIdentity(row),
+      title: row.kind === 'group' ? group?.name || row.name || 'Группа недоступна' : item?.name || 'Позиция недоступна',
+      subtitle: row.kind === 'group' ? (groupsLoaded && !group ? 'Группа недоступна' : 'Группа расхода') : item?.manufacturer || '',
+      unit: row.unit || (item ? procedureConsumableUnit(item) : ''),
+      units: item ? procedureConsumableUnits(item) : [],
     };
-    host.innerHTML = dataTable({ compact: true, caption: 'Расходники',
+  };
+  const table = section => {
+    if (!section.entries.length) return emptyState('Расходников пока нет');
+    const entries = section.entries.map(decorate);
+    const attr = row => ' data-procedure-entry="' + escapeHtml(row.ref) + '"';
+    const quantity = row => !editing ? escapeHtml(row.quantity ?? '—') : '<div class="desktop-inline-capacity">' +
+      field({ name: 'consumableQuantity-' + section.key + '-' + row.ref, type: 'number', min: '0.000001',
+        step: 'any', inputmode: 'decimal', placeholder: '—', value: row.quantity ?? '',
+        data: 'data-procedure-quantity' + attr(row) + ' aria-label="Расход ' + escapeHtml(row.title) + '"' }) + '</div>';
+    const unit = row => {
+      if (editing && (row.units.length > 1 || (row.units.length === 1 && row.unit && !row.units.includes(row.unit)))) {
+        const options = row.units.includes(row.unit) || !row.unit ? row.units : [row.unit, ...row.units];
+        return select({ name: 'consumableUnit-' + section.key + '-' + row.ref, value: row.unit,
+          aria: 'Единица расхода ' + row.title, options, data: 'data-procedure-unit' + attr(row) });
+      }
+      return escapeHtml(row.unit || row.units[0] || '—');
+    };
+    return dataTable({ compact: true, caption: section.name || 'Расходники',
       columns: [
+        ...(editing ? [{ key: 'drag', label: '', sortable: false, narrow: true, render: row => dragHandle('row', row.title) }] : []),
         { key: 'title', label: 'Наименование', sortable: false, render: row =>
           '<span class="service-consumable-title">' + escapeHtml(row.title) + '</span>' +
           (row.subtitle ? '<small class="service-consumable-subtitle">' + escapeHtml(row.subtitle) + '</small>' : '') },
-        { key: 'quantity', label: 'Расход', sortable: false, narrow: true, render: quantityCell },
-        { key: 'unit', label: 'Ед.', sortable: false, narrow: true, render: unitCell },
-        { key: 'remove', label: '', sortable: false, narrow: true, render: row => row.kind
-          ? compactButton({ kind: 'remove', aria: 'Убрать ' + row.title,
-            data: (row.kind === 'group' ? 'data-consumable-norm-remove' : 'data-consumable-remove') +
-              '="' + row.index + '"' }) : '' },
-      ],
-      rows: entries,
+        { key: 'quantity', label: 'Расход', sortable: false, narrow: true, render: quantity },
+        { key: 'unit', label: 'Ед.', sortable: false, narrow: true, render: unit },
+        ...(editing ? [{ key: 'remove', label: '', sortable: false, narrow: true, render: row =>
+          compactButton({ kind: 'remove', aria: 'Убрать ' + row.title, data: 'data-procedure-remove' + attr(row) }) }] : []),
+      ], rows: entries,
+    });
+  };
+  function reorderByKeys(values, keys, id) {
+    const byId = new Map(values.map(value => [id(value), value]));
+    if (keys.length !== values.length || new Set(keys).size !== values.length || keys.some(key => !byId.has(key))) return null;
+    return keys.map(key => byId.get(key));
+  }
+  const expandedRead = new Set();
+  function render() {
+    disposeReorders.forEach(dispose => dispose()); disposeReorders = [];
+    if (!sections.length) {
+      host.innerHTML = emptyState('Расходников пока нет');
+      sync(); return;
+    }
+    if (!editing) {
+      host.innerHTML = sections.map(section => catalogDisclosure(section.name || 'Без группы',
+        table(section), false, section.entries.length)
+        .replace('<details>', '<details data-procedure-section-fold="' + section.key + '"' +
+          (expandedRead.has(section.key) ? ' open' : '') + '>')).join('');
+      sync(); return;
+    }
+    host.innerHTML = '<div class="list-entries service-consumable-sections" data-procedure-sections>' +
+      sections.map(section => '<section class="service-consumable-section" data-procedure-section="' + section.key +
+        '" data-reorder-id="' + section.key + '">' +
+        '<div class="service-consumable-section-header">' + dragHandle('section', section.name || 'группу') +
+        field({ name: 'consumableSection-' + section.key, value: section.name, placeholder: 'Название группы',
+          data: 'data-procedure-section-name aria-label="Название группы"' }) +
+        compactButton({ kind: 'add', data: 'data-procedure-section-pick', aria: 'Добавить расходник' }) +
+        compactButton({ kind: 'remove', data: 'data-procedure-section-remove', aria: 'Удалить группу' }) +
+        '</div>' + table(section) + '</section>').join('') + '</div>';
+    const root = host.querySelector('[data-procedure-sections]');
+    disposeReorders.push(initV2ListReorder(root, {
+      selector: ':scope > [data-procedure-section]', handleSelector: '[data-procedure-section-drag]',
+      onReorder: keys => {
+        if (saving) return false;
+        const result = reorderByKeys(sections, keys, section => section.key);
+        if (!result) return false;
+        sections = result; sync(); return true;
+      },
+      onError: error => { errorNode.textContent = error.message; },
+    }));
+    root.querySelectorAll('[data-procedure-section]').forEach(node => {
+      const section = findSection(node.dataset.procedureSection);
+      const body = node.querySelector('tbody');
+      if (!body) return;
+      body.classList.add('list-entries');
+      [...body.rows].forEach((tr, i) => { tr.dataset.reorderId = expenseIdentity(section.entries[i]); });
+      disposeReorders.push(initV2ListReorder(body, {
+        selector: ':scope > tr[data-reorder-id]', handleSelector: '[data-procedure-row-drag]',
+        onReorder: keys => {
+          if (saving) return false;
+          const result = reorderByKeys(section.entries, keys, expenseIdentity);
+          if (!result) return false;
+          section.entries = result; sync(); return true;
+        },
+        onError: error => { errorNode.textContent = error.message; },
+      }));
     });
     sync();
+  }
+  const createSection = () => {
+    editing = true;
+    sections.push({ key: String(++nextKey), name: '', entries: [] });
+    errorNode.textContent = ''; render();
   };
-  host.addEventListener('input', event => {
-    if (event.target.matches?.('[data-consumable-norm-quantity]')) {
-      const index = Number(event.target.dataset.consumableIndex);
-      if (!norms[index]) return;
-      norms[index] = { ...norms[index], quantity: event.target.value };
-      if (errorNode) errorNode.textContent = '';
-      sync();
-      return;
+  addSection.addEventListener('click', () => { if (!saving) createSection(); });
+  const choose = async (section, kind) => {
+    if (saving || !editing) return;
+    try {
+      if (kind === 'group') await groupLoad;
+      else await Promise.all([inventoryLoad, loadInventoryCriteria()]);
+    } catch (error) {
+      openNotice({ title: 'Расходники', message: error?.message || 'Не удалось загрузить склад.' }); return;
     }
-    if (!event.target.matches?.('[data-consumable-quantity]')) return;
-    const index = Number(event.target.dataset.consumableIndex);
-    if (!rows[index]) return;
-    rows[index] = { ...rows[index], quantity: event.target.value };
-    if (errorNode) errorNode.textContent = '';
-    sync();
+    if (!layer.isConnected || !sections.includes(section)) return;
+    const excluded = new Set(allEntries().filter(row => row.kind === kind)
+      .map(row => String(kind === 'group' ? row.groupId : row.itemId)));
+    openConsumablePicker(excluded, picked => {
+      if (!layer.isConnected || !editing || !sections.includes(section)) return;
+      section.entries.push(...picked.map(row => ({ ...row, kind })));
+      errorNode.textContent = ''; render();
+    }, { multiple: true, ...(kind === 'group' ? { groupRows: stockGroups } : {}) });
+  };
+  const openAdd = (section, anchor) => {
+    const menu = mountModal(desktop ? anchor : layer, modal(
+      '<div class="' + (desktop ? 'desktop-q-action-menu' : 'modal-actions') + '">' +
+        button('Группа расхода', { variant: 'secondary', data: 'data-procedure-choice="group"' }) +
+        button('Позиция', { variant: 'secondary', data: 'data-procedure-choice="position"' }) + '</div>',
+      { title: 'Добавить расходник', variant: 'x', surface: 'app', xRole: 'action',
+        className: desktop ? 'desktop-q-action-popup' : '' }));
+    menu?.querySelectorAll('[data-procedure-choice]').forEach(control => control.addEventListener('click', () => {
+      menu.v2Close?.(); void choose(section, control.dataset.procedureChoice);
+    }));
+  };
+  host.addEventListener('toggle', event => {
+    const fold = event.target;
+    if (!fold.matches?.('[data-procedure-section-fold]')) return;
+    if (fold.open) expandedRead.add(fold.dataset.procedureSectionFold);
+    else expandedRead.delete(fold.dataset.procedureSectionFold);
+  }, true);
+  host.addEventListener('click', event => {
+    if (!editing || saving) return;
+    const control = event.target.closest('button');
+    const section = findSection(control?.closest('[data-procedure-section]')?.dataset.procedureSection);
+    if (!section) return;
+    if (control.hasAttribute('data-procedure-section-pick')) openAdd(section, control);
+    else if (control.hasAttribute('data-procedure-section-remove')) {
+      sections = sections.filter(row => row !== section); render();
+    } else if (control.hasAttribute('data-procedure-remove')) {
+      section.entries = section.entries.filter(row => expenseIdentity(row) !== control.dataset.procedureEntry); render();
+    }
+  });
+  host.addEventListener('input', event => {
+    if (!editing || saving) return;
+    const control = event.target;
+    const section = findSection(control.closest('[data-procedure-section]')?.dataset.procedureSection);
+    if (!section) return;
+    if (control.hasAttribute('data-procedure-section-name')) section.name = control.value;
+    else if (control.hasAttribute('data-procedure-quantity')) {
+      const row = findEntry(section, control.dataset.procedureEntry);
+      if (row) row.quantity = control.value;
+    } else return;
+    errorNode.textContent = ''; sync();
   });
   host.addEventListener('change', event => {
-    if (!event.target.matches?.('input[data-consumable-unit]')) return;
-    const index = Number(event.target.dataset.consumableUnit);
-    const row = rows[index];
-    if (!row) return;
+    if (!editing || saving || !event.target.matches?.('input[data-procedure-unit]')) return;
+    const section = findSection(event.target.closest('[data-procedure-section]')?.dataset.procedureSection);
+    const row = findEntry(section, event.target.dataset.procedureEntry);
+    if (!row || row.kind !== 'position') return;
     const item = getInventoryItems().find(item => String(item.itemId) === String(row.itemId));
-    if (!item || !procedureConsumableUnits(item).includes(event.target.value)) {
-      render();
-      return;
-    }
-    rows[index] = { ...row, unit: event.target.value };
-    if (errorNode) errorNode.textContent = '';
-    sync();
+    if (!item || !procedureConsumableUnits(item).includes(event.target.value)) { render(); return; }
+    row.unit = event.target.value; errorNode.textContent = ''; sync();
   });
-  host.addEventListener('click', event => {
-    const normControl = event.target.closest?.('[data-consumable-norm-remove]');
-    if (normControl) {
-      const index = Number(normControl.dataset.consumableNormRemove);
-      if (norms[index]) norms.splice(index, 1);
-      render();
+  action.addEventListener('click', async () => {
+    if (saving) return;
+    if (!editing) {
+      editing = true;
+      if (!sections.length) createSection(); else render();
       return;
     }
-    const control = event.target.closest?.('[data-consumable-remove]');
-    if (!control) return;
-    const index = Number(control.dataset.consumableRemove);
-    if (!rows[index]) return;
-    rows.splice(index, 1);
-    render();
-  });
-  const chooseGroup = async () => {
-    if (saving) return;
-    try { await groupLoad; }
-    catch (error) {
-      openNotice({ title: 'Группы расхода', message: error?.message || 'Не удалось загрузить группы.' });
-      return;
-    }
-    if (!layer.isConnected) return;
-    openConsumablePicker(new Set(norms.map(row => String(row.groupId))), picked => {
-      norms.push(...picked);
-      render();
-    }, { anchor: add, multiple: true, groupRows: stockGroups });
-  };
-  const choosePosition = async () => {
-    if (saving) return;
-    try { await Promise.all([inventoryLoad, loadInventoryCriteria()]); }
-    catch (error) {
-      openNotice({ title: 'Расходник',
-        message: error instanceof Error ? error.message : 'Не удалось открыть склад.' });
-      return;
-    }
-    if (!layer.isConnected) return;
-    openConsumablePicker(new Set(rows.map(row => String(row.itemId))), item => {
-      rows.push(...item);
-      render();
-    }, { anchor: add, multiple: true });
-  };
-  add?.addEventListener('click', () => {
-    if (saving) return;
-    if (desktop) add.dataset.v2AnchorWidth = '240';
-    const menu = mountModal(desktop ? add : layer, modal(
-      '<div class="' + (desktop ? 'desktop-q-action-menu' : 'modal-actions') + '">' +
-        button('+ Группа', { variant: 'secondary', data: 'data-consumable-choice-group' }) +
-        button('+ Позиция', { variant: 'secondary', data: 'data-consumable-choice-position' }) +
-      '</div>', {
-        title: 'Добавить расходник', variant: 'x', surface: 'app', xRole: 'action',
-        className: desktop ? 'desktop-q-action-popup' : '',
-      }));
-    if (!menu) return;
-    menu.querySelector('[data-consumable-choice-group]')?.addEventListener('click', () => {
-      menu.v2Close?.();
-      if (layer.isConnected) void chooseGroup();
-    });
-    menu.querySelector('[data-consumable-choice-position]')?.addEventListener('click', () => {
-      menu.v2Close?.();
-      if (layer.isConnected) void choosePosition();
-    });
-  });
-  save?.addEventListener('click', async () => {
-    if (saving) return;
-    let value, groupValue;
+    let value;
+    try { value = serializeProcedureConsumableSections(sections); }
+    catch (error) { errorNode.textContent = error.message; return; }
+    if (signature() === initial) return;
+    saving = true; sync();
     try {
-      value = normalizeProcedureConsumables(rows);
-      groupValue = normalizeProcedureGroupNorms(norms);
-    }
-    catch (error) {
-      if (errorNode) errorNode.textContent = error.message;
-      return;
-    }
-    saving = true;
-    sync();
-    try {
-      await commitProcedureConsumables(procedureId, value, groupValue);
-      layer.v2Close?.();
+      await commitProcedureConsumables(procedureId, value.consumables, value.groupNorms, value.sections);
+      sections = sections.filter(section => section.entries.length).map(section => ({ ...section, name: section.name.trim() }));
+      initial = signature();
+      editing = false; saving = false;
+      sections.forEach(section => expandedRead.add(section.key));
+      if (layer.isConnected) render();
       onSaved();
     } catch (error) {
-      saving = false;
-      sync();
-      if (errorNode) errorNode.textContent = error instanceof Error
-        ? error.message : 'Не удалось сохранить расходники.';
+      saving = false; sync();
+      errorNode.textContent = error?.message || 'Не удалось сохранить расходники.';
     }
   });
   render();
   const groupLoad = loadConsumptionGroups().then(groups => {
-    stockGroups = groups;
-    groupsLoaded = true;
-    if (layer.isConnected) {
-      if (host.contains(document.activeElement)) sync();
-      else render();
-    }
+    stockGroups = groups; groupsLoaded = true;
+    if (layer.isConnected) { if (host.contains(document.activeElement)) sync(); else render(); }
   });
   void groupLoad.catch(() => {});
   const inventoryLoad = loadInventory({ preferRecent: true }).then(() => {
-    if (!layer.isConnected) return;
-    // Preserve focus when a stock snapshot arrives while quantity is edited.
-    if (host.contains(document.activeElement)) sync();
-    else render();
+    if (layer.isConnected) { if (host.contains(document.activeElement)) sync(); else render(); }
   });
-  // Only opening the product picker requires a successful stock refresh.
   void inventoryLoad.catch(() => {});
   return layer;
 }
