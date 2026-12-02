@@ -1501,7 +1501,7 @@
  .v2-app--workspace :is([data-inventory-company-list],[data-inventory-order-z-lines],[data-people-list-host]) .stock-inline-cell>.field>span:empty{display:none}
  .v2-app--workspace :is([data-inventory-company-list],[data-inventory-order-z-lines],[data-people-list-host]) .stock-inline-cell :is(.field)>input:not([type="hidden"]){box-sizing:border-box;width:100%;height:28px;min-height:28px;max-height:28px;padding:2px 4px;border-radius:0;font-size:13px;line-height:18px}
  .v2-app--workspace .stock-table-edit-slot{gap:8px}
- .v2-app--workspace .stock-table-edit-slot :is([data-stock-table-save],[data-order-z-save],[data-people-table-save]):not(:disabled){background:var(--v2-base);color:var(--white);border-color:var(--white)}
+ .v2-app--workspace .stock-table-edit-slot :is([data-stock-table-save],[data-order-z-save]):not(:disabled){background:var(--v2-base);color:var(--white);border-color:var(--white)}
  .v2-app--workspace .stock-common-editor-x .stock-common-apply:not(:disabled){background:var(--v2-base);border-color:var(--v2-base);color:var(--white)}
  .v2-app--workspace [data-inventory-company-list] td[data-table-column="edit"]{padding:0 2px;text-align:center}
  .v2-app--workspace [data-inventory-company-list] td>.people-table-edit{display:grid;place-items:center;margin:auto;background:transparent;border:0;color:var(--text);font-size:20px}
@@ -1516,6 +1516,15 @@
  .v2-app--workspace :is([data-inventory-company-list],[data-people-list-host]) .stock-inline-cell .ui-select__control,.v2-app--workspace [data-inventory-company-list] .stock-counterparty-picker{box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;width:100%;min-width:0;padding:0 6px;border:1px solid rgba(65,72,79,.14);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--desktop-table-header-ink);font-size:13px;background:transparent;height:var(--ui-selector-control-height);min-height:var(--ui-selector-control-height);max-height:var(--ui-selector-control-height);border-radius:var(--ui-button-radius)}
  .v2-app--workspace [data-people-list-host] .stock-inline-cell .ui-select__control{padding-inline:6px 20px;gap:3px}
  .v2-app--workspace [data-people-list-host] .stock-inline-cell .ui-select__control:disabled{color:var(--text-secondary);background:var(--surface-soft);cursor:default}
+ .v2-app--workspace [data-people-list-host]{position:relative}
+ .v2-app--workspace [data-people-list-host]>[data-people-table-save]{position:absolute;z-index:3;right:12px;bottom:12px;box-sizing:border-box;width:160px;min-width:160px;height:var(--ui-button-height);margin:0;border-radius:var(--ui-button-radius);font-size:13px;background:var(--v2-base);color:var(--white);border-color:var(--white)}
+ .v2-app--workspace [data-people-list-host]>[data-people-table-save][hidden]{display:none!important}
+ .v2-app--workspace [data-people-list-host]>[data-people-table-save]:disabled{opacity:.55}
+ .v2-app--workspace [data-people-list-host][data-people-table-dirty]>.ui-data-table--compact{flex:1 1 auto;padding-bottom:60px}
+ .v2-app--workspace [data-people-list-host] [data-people-cell-dirty] :is(input:not([type="hidden"]),.ui-select__control):not(:disabled):not([readonly]),
+ .v2-app--workspace [data-people-list-host] [data-people-link-type-dirty] .ui-select__control,
+ .v2-app--workspace [data-people-list-host] [data-people-link-url-dirty] input:not([type="hidden"]){border-color:#111}
+
  .v2-app--workspace [data-inventory-company-list] .stock-counterparty-picker>span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis}
  .v2-app--workspace :is([data-inventory-company-list],[data-people-list-host]) .stock-inline-cell :is(.ui-select__selection,.ui-select__text,.ui-select__value){min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
  .v2-app--workspace :is([data-inventory-company-list],[data-inventory-order-z-lines],[data-people-list-host]) .stock-inline-cell :is(.field)>input:not([type="hidden"]){border:1px solid rgba(65,72,79,.14);color:var(--desktop-table-header-ink);background:transparent}
