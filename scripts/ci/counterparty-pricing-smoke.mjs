@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { desktopExcelActionLabel } from '../../ui/buttons/index.js';
 import { normalizeEntityCardAppearance, entityVisualCard } from '../../ui/cards/entity-card-constructor.js';
 
 const source = readFileSync('core/inventory/counterparties.js', 'utf8');
@@ -129,8 +130,8 @@ assert.match(source, /const excludedPath = '\/'\+urlId\(companyId\)\+'\/catalog\
   'Excluded offers are queried separately by counterparty');
 assert.match(source, /rowIds: ids, excluded: true/,
   'Exclusions are stored using Core selection endpoint');
-assert.match(source, /openCounterpartyFiles\(currentCompanies\)/,
-  'Upload history is global and grouped by counterparty');
+assert.match(source, /openCounterpartyFiles\(company\?\[company\]:getCompanies\(\)\)/,
+  'The single history action uses all loaded companies globally and exactly the selected company in Z2');
 const supplierMenu = source.slice(source.indexOf("const openCompanyActions="),
   source.indexOf('  // No second GET to open a company already present in the source list.', source.indexOf("layer.querySelector('[data-company-actions]')")));
 assert.match(supplierMenu, /id:\s*'edit',\s*label:\s*'Редактировать',\s*variant:\s*'primary'/,
@@ -142,19 +143,53 @@ assert.match(source,/data-company-profile title="Профиль контраге
 assert.match(source,/openCounterpartyExcelMenu\(anchor,\{company,/);
 assert.doesNotMatch(supplierMenu, /id: 'excel'|id: 'upload'|id: 'history'|id: 'template'/,
   'Supplier V must not contain any Excel operation');
-const globalMenu = source.slice(source.indexOf("root.querySelector('[data-counterparty-view-menu]')"),
-  source.indexOf("root.querySelector('[data-counterparty-add]')", source.indexOf("root.querySelector('[data-counterparty-view-menu]')")));
-assert.match(globalMenu, /id: 'appearance', label: 'Вид'/,
-  'Global V retains View');
-assert.match(globalMenu, /id: 'excel', label: 'Excel'/,
-  'Global V contains all supplier Excel operations');
-assert.match(globalMenu, /id: 'upload', label: 'Загрузить', variant: 'primary'/,
-  'Excel X has the black Upload action');
-assert.ok(globalMenu.indexOf("id: 'upload'") < globalMenu.indexOf("id: 'template'")
-  && globalMenu.indexOf("id: 'template'") < globalMenu.indexOf("id: 'history'"),
-  'Excel X order: Upload, Template, History');
-assert.match(globalMenu, /'Шаблон Excel'/);
-assert.match(globalMenu, /'История загрузок'/);
+// Root and Z2 use the same anchored menu. Test the actual action callbacks,
+// rather than the removed root V and its obsolete string labels.
+const rootTools = source.slice(source.indexOf('export async function renderCounterparties('));
+assert.match(rootTools,/data-counterparty-desktop-view[^]*?aria:'Вид'/,
+  'Global toolbar retains View');
+assert.match(rootTools,/querySelector\('\[data-counterparty-desktop-view\]'\)\?\.addEventListener\('click',\(\)=>openCounterpartyAppearance/,
+  'View invokes the existing appearance editor');
+assert.match(rootTools,/querySelector\('\[data-counterparty-desktop-excel\]'\)\?\.addEventListener\('click',event=>openCounterpartyExcelMenu\(event.currentTarget,\{getCompanies:\(\)=>currentCompanies,onSaved:show\}\)/,
+  'Global Excel uses the common menu and the current loaded company list');
+const excelSource=source.slice(source.indexOf('function openCounterpartyExcelMenu('),source.indexOf('function openCounterpartyFiles('));
+const buildExcelMenu=new Function('openImport','download','openCounterpartyFiles','mountModal','modal','button','desktopExcelActionLabel','openNotice','errText',
+  excelSource+'\nreturn openCounterpartyExcelMenu;');
+const excelCompanies=[{id:'supplier-a',name:'A'},{id:'supplier-b',name:'B'}];
+const excelOnSaved=()=>{};
+for(const company of [null,excelCompanies[1]]) {
+  for(const action of ['import','template','history']) {
+    const calls=[],tools=[],handlers=new Map(),anchor={};let closes=0;
+    const layer={
+      querySelector(selector){return {addEventListener(event,callback){assert.equal(event,'click');handlers.set(selector,callback);}};},
+      v2Close(){closes++;}
+    };
+    const open=buildExcelMenu(
+      (onSaved,fixedCompany)=>calls.push(['import',onSaved,fixedCompany]),
+      (path,name)=>calls.push(['template',path,name]),
+      companies=>calls.push(['history',companies]),
+      (target,markup)=>{assert.equal(target,anchor);return layer;},
+      (markup,options)=>{assert.equal(options.variant,'x');assert.equal(options.xRole,'action');return markup;},
+      (label,options)=>{tools.push({label,...options});return '<button>'+label+'</button>';},
+      desktopExcelActionLabel,
+      error=>assert.fail(JSON.stringify(error)), error=>String(error));
+    assert.equal(open(anchor,{company,getCompanies:()=>excelCompanies,onSaved:excelOnSaved}),layer);
+    assert.deepEqual(tools.map(tool=>tool.data),['import','template','history'].map(id=>'data-counterparty-excel-action="'+id+'"'),
+      'Exactly Upload, Template, History in that order; no export or duplicate menu');
+    for(let i=0;i<tools.length;i++){
+      assert.equal(tools[i].label,desktopExcelActionLabel(['import','template','history'][i]),'Canonical label and pictogram');
+      assert.equal(tools[i].variant,'secondary','Approved shared action-row appearance');
+    }
+    const callback=handlers.get('[data-counterparty-excel-action="'+action+'"]');
+    assert.equal(typeof callback,'function','Each action must be wired');
+    callback();
+    assert.equal(closes,1,'Menu closes once before the action runs');
+    const expected=action==='import'?['import',excelOnSaved,company]:action==='template'?['template','/template/xlsx','counterparties-template.xlsx']:['history',company?[company]:excelCompanies];
+    assert.deepEqual(calls,[expected],'Correct operation and global/selected supplier scope');
+  }
+}
+assert.match(desktopExcelActionLabel('template'),/Скачать шаблон/);
+assert.match(desktopExcelActionLabel('history'),/История загрузок/);
 assert.match(source, /importExcel\('\/preview', file\)/,
   'Preview is sent to Core before choosing a supplier');
 assert.match(source, /counterpartyId = chosenCompany\(\)/,
