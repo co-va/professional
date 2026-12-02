@@ -150,7 +150,7 @@ export function openProcedureEditor(root, existing = null, {
   const body = [
     procedureEditorForm(draft),
     actionBlock(button('Сохранить', { type: 'button', data: 'data-procedure-editor-primary', aria: 'Сохранить услугу' })),
-    existing ? `<div class="app-settings-panel">${button('Удалить услугу', {
+    existing ? `<div class="app-settings-panel">${button('Удалить', {
       type: 'button',
       variant: 'danger',
       data: 'data-procedure-editor-delete',
