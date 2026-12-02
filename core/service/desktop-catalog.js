@@ -1,6 +1,6 @@
 // Desktop and Mobile project one active section of the existing Service catalogue.
 // Keep V2 rows, catalogue disclosure, price format and reorder owner.
-import {button,compactButton,field,select,modal,mountModal,emptyState,v2ListEntry,v2ListEntries,initV2ListReorder,openNotice,costListParts,durationText,escapeHtml,costField,initCostFields,collectCost,validateCostDefinition} from '../../ui/ui.js';
+import {button,compactButton,field,select,modal,mountModal,emptyState,v2ListEntry,v2ListEntries,initV2ListReorder,openNotice,costListParts,durationText,durationPicker,initDurationPickers,escapeHtml,costField,initCostFields,collectCost,validateCostDefinition} from '../../ui/ui.js';
 import {WORKPLACES_ICON} from '../../ui/buttons/index.js';
 import {checkControl,compactCheck,sortGroupingSection} from '../../ui/selection/check-list.js';
 import {serviceTree,serviceTableColumns,serviceUsageText,SERVICE_GROUP_PREFIX as prefix} from './catalog-view.js';
@@ -138,10 +138,11 @@ export function renderDesktopServiceCatalog(host,{root,toolbar,onChanged,state,k
     if(!editable.includes(id)||(id==='name'&&item.inventoryItemId))return '';
     const val=valueFor(item,id);
     const data='data-service-inline-field="'+id+'" data-service-inline-id="'+escapeHtml(item.id)+'"';
+    if(id==='duration')return '<span class="stock-inline-cell" '+data+'>'+durationPicker({name:'serviceInline_duration',label:'',value:val})+'</span>';
     if(id==='price'&&!item.inventoryItemId&&(val.free||val.mode!=='amount')){
       return '<span class="stock-inline-cell">'+button(Object.values(costListParts(val)).filter(Boolean).join(' ')||'Цена',{variant:'secondary',data:'data-service-cost-editor="'+escapeHtml(item.id)+'"',aria:'Цена '+item.name})+'</span>';
     }
-    return '<span class="stock-inline-cell" '+data+'>'+field({name:'serviceInline_'+id,value:id==='price'?key(val.amount??val.from):key(val),type:id==='name'?'text':'number',min:id==='name'?undefined:'0',step:id==='price'?'0.01':id==='duration'?'1':undefined,inputmode:id==='price'?'decimal':id==='duration'?'numeric':undefined,aria:fieldLabel(id)+' '+item.name})+'</span>';
+    return '<span class="stock-inline-cell" '+data+'>'+field({name:'serviceInline_'+id,value:id==='price'?key(val.amount??val.from):key(val),type:id==='name'?'text':'number',min:id==='name'?undefined:'0',step:id==='price'?'0.01':undefined,inputmode:id==='price'?'decimal':undefined,aria:fieldLabel(id)+' '+item.name})+'</span>';
   };
   const openCostEditor=(item,anchor)=>{
     const layer=mountModal(anchor,modal(costField({name:'serviceInlineCost',value:valueFor(item,'price')})+'<p class="form-error" data-service-cost-error role="alert"></p>'+button('Применить',{data:'data-service-cost-apply'}),{title:'Цена',variant:'x',xRole:'editor',surface:'app'}));
@@ -167,7 +168,11 @@ export function renderDesktopServiceCatalog(host,{root,toolbar,onChanged,state,k
     const layer=mountModal(anchor,modal('<div class="people-action-menu">'+fields.map(id=>button(escapeHtml(id==='price'?'Фиксированная цена':fieldLabel(id)),{variant:'secondary',data:'data-service-bulk-field="'+id+'"'})).join('')+'</div>',{variant:'x',xRole:'action',title:'Действия',surface:'app',className:'people-action-popup people-sort-popup'}));
     layer?.querySelectorAll('[data-service-bulk-field]').forEach(control=>control.addEventListener('click',()=>{
       const id=control.dataset.serviceBulkField;if(!fields.includes(id))return;layer.v2Close?.();
-      const popup=mountModal(anchor,modal(field({name:'serviceBulkValue',type:'number',min:'0',step:id==='price'?'0.01':'1',inputmode:id==='price'?'decimal':'numeric',label:fieldLabel(id)})+'<p class="form-error" data-service-bulk-error role="alert"></p>'+button('Применить',{data:'data-service-bulk-apply'}),{variant:'x',xRole:'picker',title:fieldLabel(id),surface:'app'}));
+      const inputMarkup=id==='duration'
+        ?durationPicker({name:'serviceBulkValue',label:fieldLabel(id),value:valueFor(items[0],id)})
+        :field({name:'serviceBulkValue',type:'number',min:'0',step:'0.01',inputmode:'decimal',label:fieldLabel(id)});
+      const popup=mountModal(anchor,modal(inputMarkup+'<p class="form-error" data-service-bulk-error role="alert"></p>'+button('Применить',{data:'data-service-bulk-apply'}),{variant:'x',xRole:'picker',title:fieldLabel(id),surface:'app'}));
+      if(popup&&id==='duration')initDurationPickers(popup);
       popup?.querySelector('[data-service-bulk-apply]')?.addEventListener('click',()=>{
         if(st.saving||disposed)return;
         const raw=popup.querySelector('[name="serviceBulkValue"]')?.value||'';
@@ -352,9 +357,11 @@ export function renderDesktopServiceCatalog(host,{root,toolbar,onChanged,state,k
         const item=all.find(row=>key(row.id)===el.dataset.servicePosition);
         if(item){
           el.querySelectorAll('[data-service-inline-field]').forEach(cell=>{
-            const input=cell.querySelector('input');if(!input)return;
-            input.addEventListener('input',()=>{
-              const id=cell.dataset.serviceInlineField,raw=input.value;
+            const id=cell.dataset.serviceInlineField;
+            const input=cell.querySelector(id==='duration'?'[data-duration-value]':'input');if(!input)return;
+            if(id==='duration')initDurationPickers(cell);
+            input.addEventListener(id==='duration'?'change':'input',()=>{
+              const raw=input.value;
               const val=id==='price'?{...valueFor(item,id),mode:'amount',free:false,amount:raw}:raw;
               setDraft(item,id,val);
             });

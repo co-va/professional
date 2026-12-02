@@ -1766,7 +1766,9 @@
 /* Service uses the same toolbar, editor controls and list/track owners as Contacts. */
 .v2-app--workspace [data-service-catalog]{position:relative}
 .v2-app--workspace [data-service-table-kind] [data-service-column][hidden]{display:none!important}
-.v2-app--workspace [data-service-catalog] [data-service-cell-dirty] .field>input:not([type="hidden"]){border-color:#111}
+.v2-app--workspace [data-service-catalog] [data-service-cell-dirty] :is(.field>input:not([type="hidden"]),.duration-picker__button){border-color:#111}
+.v2-app--workspace [data-service-inline-field="duration"] .duration-picker__label:empty{display:none}
+.v2-app--workspace [data-service-inline-field="duration"] .duration-picker__button{min-width:0;padding-inline:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px}
 .v2-app--workspace [data-service-table-kind] [data-service-position] .stock-inline-cell{display:block;min-width:0;width:100%}
 .v2-app--workspace [data-service-table-kind] [data-service-position] .stock-inline-cell .ui-button{width:100%;height:var(--ui-compact-size);min-height:var(--ui-compact-size);padding:0 4px;font-size:12px}
 .v2-app--workspace [data-service-catalog][data-service-table-dirty]>[data-service-desktop-group-list]{padding-bottom:60px}
