@@ -57,7 +57,7 @@ import { bindPersonCreateForm, personCreateForm } from './create.js';
 import { personDisplay } from './presentation.js';
 import { openPeopleExcelMenu } from './excel.js';
 import { personCardAppearance, personCardFields } from './card-presentation.js';
-import { getCurrentPersonHistory, getPersonHistory } from './history.js';
+import { getCurrentPersonHistory, getPersonHistory, personHistoryTypes } from './history.js';
 import { formatPersonVisitDate, buildPersonVisitIndex } from './metadata.js';
 import { checkControl, compactCheck } from '../../ui/selection/check-list.js';
 import { getProfile } from '../profile/data.js';
@@ -168,15 +168,20 @@ function personHistoryDate(item) {
   const date=new Date(item.occurredAt);
   return Number.isFinite(date.getTime())?[date.getFullYear(),String(date.getMonth()+1).padStart(2,'0'),String(date.getDate()).padStart(2,'0')].join('-'):'';
 }
+function personHistoryKindLabel(item, selectedKind = '') {
+  const types = personHistoryTypes(item);
+  if (types.includes('sale') && (selectedKind === 'sale' || !types.includes('record'))) return 'Продажа';
+  return types.includes('record') ? 'Запись' : 'Операция';
+}
 function historyItems(items = [], query = '', filters = {}, sort = 'dateDesc') {
   const needle = String(query || '').trim().toLocaleLowerCase('ru');
   const filtered=items.filter((item) => {
     const date=personHistoryDate(item);
-    if(filters.kind&&item.kind!==filters.kind)return false;
+    if(filters.kind&&!personHistoryTypes(item).includes(filters.kind))return false;
     if(filters.from&&(!date||date<filters.from))return false;
     if(filters.to&&(!date||date>filters.to))return false;
     if(!needle)return true;
-    const kind = item.kind === 'finance' ? 'Продажа операция' : 'Запись';
+    const kind = personHistoryTypes(item).map(type=>({record:'Запись',sale:'Продажа',operation:'Операция'})[type]).join(' ');
     const amount = item.amount == null ? '' : money(item.amount);
     const moment = shortDateTime(item.occurredAt, '');
     return [kind, item.title || '', item.subtitle || '', amount, moment]
@@ -197,7 +202,7 @@ function historyItems(items = [], query = '', filters = {}, sort = 'dateDesc') {
 function openPersonHistoryFilters(anchor, state, refresh) {
   const fields = filters => '<div class="form-grid">'
     +select({label:'Тип',name:'kind',value:filters.kind,options:[
-      {value:'',label:'Все'},{value:'record',label:'Записи'},{value:'finance',label:'Продажи / операции'},
+      {value:'',label:'Все'},{value:'record',label:'Записи'},{value:'sale',label:'Продажи'},{value:'operation',label:'Операции'},
     ]})
     +'<div class="form-grid form-grid--two">'
     +datePicker({name:'from',value:filters.from,placeholder:'С даты',anchored:true,allowClear:true,modalSurface:'app'})
@@ -205,8 +210,8 @@ function openPersonHistoryFilters(anchor, state, refresh) {
     +'</div></div>';
   const popup=mountModal(anchor,modal('<div data-person-history-filter-fields>'+fields(state.filters)+'</div>'
     +'<p class="form-error" data-person-history-period-error hidden></p>'
-    +'<div class="modal-actions" data-person-history-filter-actions'+(Object.values(state.filters).some(Boolean)?'':' hidden')+'>'
-    +button('Сбросить',{variant:'secondary',data:'data-person-history-filter-reset'})+'</div>',
+    +'<div class="modal-actions" data-people-filter-actions data-person-history-filter-actions'+(Object.values(state.filters).some(Boolean)?'':' hidden')+'>'
+    +button('Сбросить',{variant:'secondary',data:'data-people-filter-action data-person-history-filter-reset'})+'</div>',
     {title:'Фильтр',variant:'x',surface:'app',className:'people-action-popup people-filter-popup'}));
   if(!popup)return;
   initDatePickers(popup);
@@ -241,10 +246,10 @@ function openPersonHistorySort(anchor,state,refresh) {
   }));
 }
 
-function personHistoryMarkup(filtered = [], narrowed = false) {
+function personHistoryMarkup(filtered = [], narrowed = false, selectedKind = '') {
   if (!filtered.length) return emptyState(narrowed ? 'Ничего не найдено' : 'Истории пока нет', narrowed ? 'Измените запрос или фильтр.' : 'Здесь появятся записи, продажи и связанные события.');
   return v2ListEntries(filtered.map((item, index) => v2ListEntry({
-    overline: item.kind === 'finance' ? 'Продажа / операция' : 'Запись',
+    overline: personHistoryKindLabel(item, selectedKind),
     title: item.title || (item.kind === 'finance' ? 'Финансовая операция' : 'Запись'),
     subtitle: item.subtitle || '',
     omitEmptySubtitle: true,
@@ -368,7 +373,7 @@ export async function openPersonHistoryQ(root, person, options = {}) {
       if(loading&&!sourceItems.length)host.innerHTML=emptyState('История','Загружаем данные…');
       else if(loadFailed&&!sourceItems.length)host.innerHTML=emptyState('История недоступна','Не удалось получить историю с сервера. Повторите попытку позже.');
       else{
-        host.innerHTML=personHistoryMarkup(items,Boolean(query)||filterActive);
+        host.innerHTML=personHistoryMarkup(items,Boolean(query)||filterActive,viewState.filters.kind);
         if(loadFailed)host.insertAdjacentHTML('afterbegin','<p class="muted" role="status">Показаны записи из Журнала. Полная история сейчас недоступна.</p>');
       }
     }

@@ -150,6 +150,25 @@ function recordItem(facts = [], recordId = '') {
   };
 }
 
+// A sale is based on persisted product composition, never on a display label.
+export function personHistoryTypes(item = {}) {
+  if (item.kind === 'record') {
+    const products = arrayValue(item.recordSnapshot?.products ?? item.products);
+    const procedures = arrayValue(item.recordSnapshot?.procedures ?? item.procedures);
+    if (products.length) return procedures.length ? ['record','sale'] : ['sale'];
+    return ['record'];
+  }
+  return item.historyType === 'sale' ? ['sale'] : ['operation'];
+}
+
+export function standaloneHistoryType(operation = {}) {
+  // Loyalty funding, withdrawals and other manual operations are not sales.
+  if (!['payment','refund'].includes(operation.kind)) return 'operation';
+  const data = objectValue(operation.data);
+  const items = [...arrayValue(data.settlement?.items), ...arrayValue(data.lines), ...arrayValue(data.positionMovements)];
+  return items.some(item => item?.sourceType === 'product' || item?.economicType === 'PRODUCT_REVENUE') ? 'sale' : 'operation';
+}
+
 function standaloneFinanceItem(fact = {}) {
   const operation = financeHistoryOperation(fact);
   if (!operation.id || operation.status === 'cancelled' || operation.status === 'deleted' || operation.kind === 'cancel') return null;
@@ -167,6 +186,7 @@ function standaloneFinanceItem(fact = {}) {
   return {
     id: `finance:${operation.id}`,
     kind: 'finance',
+    historyType: standaloneHistoryType(operation),
     occurredAt: operation.occurredAt,
     title,
     subtitle: lines.join(', ') || text(data.financeEntityName || data.workplace || data.note),
