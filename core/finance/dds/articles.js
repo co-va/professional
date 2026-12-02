@@ -229,7 +229,7 @@ function openArticleX(existing = null, onSaved = () => {}, getArticles = getFina
 
 const ARTICLE_SORTS=[
   ['tree','По структуре'],
-  ...[['name','Название'],['parent','Группа'],['direction','Направление'],['economicType','Назначение'],['system','Тип']].flatMap(([key,label])=>[[key+'Asc',label+' — от А до Я'],[key+'Desc',label+' — от Я до А']]),
+  ...[['name','Название'],['parent','Группа'],['direction','Направление'],['economicType','Назначение'],['system','Происхождение']].flatMap(([key,label])=>[[key+'Asc',label+' — от А до Я'],[key+'Desc',label+' — от Я до А']]),
 ];
 const articleFilters=()=>({parent:'',direction:'',economicType:'',system:''});
 const normalized=value=>String(value??'').toLocaleLowerCase('ru').replace(/ё/g,'е').trim();
@@ -262,7 +262,7 @@ function openArticleFilters(anchor,items,state,refresh,desktop=false,canonical=f
     +(canonical?'':select({label:'Группа',name:'parent',value:state.filters.parent,options:[none,...parents]})
     +select({label:'Направление',name:'direction',value:state.filters.direction,options:[none,...(desktop?DIRECTION_OPTIONS.map(a=>a.value==='IN'?{...a,label:'Приход'}:a.value==='TRANSFER'?{...a,label:'Транзакция'}:a):DIRECTION_OPTIONS)]})
     +(desktop?'':select({label:'Назначение',name:'economicType',value:state.filters.economicType,options:[none,...economics]})))
-    +select({label:'Тип',name:'system',value:state.filters.system,options:[none,{value:'system',label:'Системная'},{value:'custom',label:'Пользовательская'}]})+'</div>';
+    +select({label:'Происхождение',name:'system',value:state.filters.system,options:[none,{value:'system',label:'Системная'},{value:'custom',label:'Пользовательская'}]})+'</div>';
   anchor.dataset.v2AnchorWidth='360';
   const popup=mountModal(anchor,modal('<div data-people-filter-fields>'+fields()+'</div><div class="modal-actions" data-people-filter-actions'+(Object.values(state.filters).some(Boolean)?'':' hidden')+'>'+button('Сбросить',{variant:'secondary',data:'data-people-filter-action'})+'</div>',{title:'Фильтр',variant:'x',surface:'app',className:'people-action-popup people-filter-popup'}));
   if(!popup)return;
