@@ -59,13 +59,22 @@ try {
     assert.equal(searchMetrics.length,3);
     for (const m of searchMetrics) assert.deepEqual(m,{h:36,r:'10px',min:'36px',max:'36px'});
     const selectorContexts=['','people-filter-popup','desktop-appearance-q','people-overview-toolbar','service-consumables-q','inventory-transfer-selectors'];
-    await page.evaluate(markup=>{document.querySelector('[data-test-select-geometry]')?.remove();document.body.insertAdjacentHTML('beforeend',markup);},'<div data-test-select-geometry class="v2-app v2-app--workspace">'+selectorContexts.map(c=>'<div class="'+c+'">'+selectMarkup+'</div>').join('')+'<div data-inventory-company-list><div class="stock-inline-cell">'+selectMarkup+'</div></div></div>');
+    await page.evaluate(markup=>{document.querySelector('[data-test-select-geometry]')?.remove();document.body.insertAdjacentHTML('beforeend',markup);},'<div data-test-select-geometry class="v2-app v2-app--workspace">'+selectorContexts.map(c=>'<div class="'+c+'">'+selectMarkup+'</div>').join('')+'<div data-inventory-company-list><div class="stock-inline-cell">'+selectMarkup+'</div></div><div data-people-list-host><div class="stock-inline-cell">'+selectMarkup+'</div></div></div>');
     const selectorMetrics=await page.locator('[data-test-select-geometry] .ui-select__control').evaluateAll(nodes=>nodes.map(n=>({h:n.getBoundingClientRect().height,r:getComputedStyle(n).borderRadius,min:getComputedStyle(n).minHeight,max:getComputedStyle(n).maxHeight})));
-    assert.equal(selectorMetrics.length,7);for(const m of selectorMetrics)assert.deepEqual(m,{h:36,r:'10px',min:'36px',max:'36px'});
+    assert.equal(selectorMetrics.length,8);for(const m of selectorMetrics)assert.deepEqual(m,{h:36,r:'10px',min:'36px',max:'36px'});
     await page.locator('[data-test-select-geometry]').evaluate(n=>n.remove());
     const plain=await page.locator('[data-test-search] input[name="ordinaryField"]').evaluate(n=>({h:n.getBoundingClientRect().height,r:getComputedStyle(n).borderRadius}));
     assert.deepEqual(plain,{h:46,r:'0px'});
   }
+  await page.setViewportSize({width:1280,height:800});
+  const inlineMarkup='<div data-test-people-inline class="v2-app v2-app--workspace"><div data-people-list-host data-people-table-editing><div class="stock-inline-cell" style="width:300px"><div class="people-inline-link">'+select({name:'type',value:'Instagram',options:['Instagram','Facebook']})+field({name:'url',value:'example'})+'<span class="people-table-extra">Доп. ссылки</span></div></div></div></div>';
+  await page.evaluate(markup=>document.body.insertAdjacentHTML('beforeend',markup),inlineMarkup);
+  const inlineMetric=await page.locator('[data-test-people-inline]').evaluate(host=>{
+    const ctrl=host.querySelector('.ui-select__control'),field=host.querySelector('input:not([type=hidden])'),grid=host.querySelector('.people-inline-link');
+    return {selector:ctrl.getBoundingClientRect().height,radius:getComputedStyle(ctrl).borderRadius,field:field.getBoundingClientRect().height,grid:grid.getBoundingClientRect().height};
+  });
+  assert.deepEqual(inlineMetric,{selector:36,radius:'10px',field:24,grid:36});
+  await page.locator('[data-test-people-inline]').evaluate(n=>n.remove());
   // Actual shared navigation in normal, Journal Desktop and list Desktop contexts.
   const navigation=viewNavigation({views:[{id:'day',label:'День'},{id:'month',label:'Месяц'},{id:'list',label:'Список'}],activeView:'day'});
   for (const viewport of [{width:390,height:844},{width:1280,height:800}]) {

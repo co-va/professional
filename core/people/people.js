@@ -469,7 +469,7 @@ function listMarkup(items, query = '') {
 
 const PEOPLE_EDIT_COLUMNS=[
   ['name','Имя',150],['surname','Фамилия',150],['phones','Телефон',200],
-  ['gender','Пол',110],['birthDate','Дата рождения',130],['telegrams','Telegram',175],
+  ['gender','Пол',110],['birthDate','Дата рождения',155],['telegrams','Telegram',175],
   ['emails','Email',190],['links','Ссылка',300],['note','Примечание',200],
   ['tags','Ярлыки',150],['discountPercent','Скидка %',112],
 ].map(([key,label,width])=>({key,label,width}));
@@ -511,11 +511,12 @@ function peopleExtraDefinitions(all,edit){
 function addPeopleTableColumn(root,field){
   const edit=peopleTableState(root);
   if(!edit.active||edit.busy||edit.retryKeys.size)return;
-  const def=peopleExtraDefinitions(getAllPeople(),edit).find(c=>c.key===field+':extra');
+  const all=getAllPeople();
+  const def=peopleExtraDefinitions(all,edit).find(c=>c.key===field+':extra');
   if(!def)return;
   edit.extraCounts||={};
   edit.extraCounts[field]=edit.edit[def.key]?def.columns.length+1:
-    Math.max(1,def.columns.length+(getPeople().some(p=>field==='links'?(p.links||[]).length>1:peopleContactSlots(p,getAllPeople(),field).length>1)?1:0));
+    Math.max(1,def.columns.length+(getPeople().some(p=>field==='links'?(p.links||[]).length>1:peopleContactSlots(p,all,field).length>1)?1:0));
   edit.edit[def.key]=true;
   try{const key=peopleColumnStorage(true);if(key)localStorage.setItem(key,JSON.stringify(edit.edit));}catch{}
   refreshPeopleList(root);
@@ -591,7 +592,7 @@ function peopleInlineCell(row,column,edit){
   const aria=column.label+': '+row.name,fieldName='people-inline-'+person.key+'-'+key;
   let control;
   if(key==='gender')control=select({name:fieldName,value,options:[{value:'',label:'Не указан'},{value:'female',label:'Женский'},{value:'male',label:'Мужской'}],aria});
-  else if(key==='birthDate'||key==='tags')control=selectionTrigger({value:peopleFieldText(key,value)||(key==='birthDate'?'Выбрать дату':'Выбрать ярлыки'),aria,data:'data-people-cell-popup'});
+  else if(key==='birthDate'||key==='tags')control=selectionTrigger({value:peopleFieldText(key,value)||(key==='birthDate'?'Выбрать дату':'Выбрать ярлыки'),aria,data:'data-people-cell-popup title="'+escapeHtml(peopleFieldText(key,value))+'"'});
   else if(linkSlot!==null){
     const type=value.type||'';
     const options=[{value:'',label:'Тип'},...LINK_TYPES.map(v=>({value:v,label:v}))];
@@ -608,7 +609,8 @@ function peopleInlineCell(row,column,edit){
   const extras=extraKeys.map(k=>peopleDraftValue(edit,person,k,row.all)).filter(Boolean).map(v=>peopleFieldText(contact.field,v));
   if(key==='links'&&!edit.edit['links:extra'])extras.push(...peopleDraftValue(edit,person,'links',row.all).slice(1).map(l=>l.url).filter(Boolean));
   const extraLabel=extras.length?'<span class="people-table-person__phone people-table-extra" title="'+escapeHtml(extras.join(', '))+'">'+escapeHtml((contact?PEOPLE_CONTACTS[contact.field].label:'Доп. ссылки')+': '+extras.join(', '))+'</span>':'';
-  return '<div class="stock-inline-cell" data-people-inline-key="'+escapeHtml(key)+'" data-people-inline-id="'+escapeHtml(person.key)+'"'+(linkSlot!==null?' data-people-link-slot="'+linkSlot+'"':'')+'>'+control+extraLabel+'</div>';
+  if(linkSlot!==null&&extraLabel)control=control.replace(/<\/div>$/,extraLabel+'</div>');
+  return '<div class="stock-inline-cell" data-people-inline-key="'+escapeHtml(key)+'" data-people-inline-id="'+escapeHtml(person.key)+'"'+(linkSlot!==null?' data-people-link-slot="'+linkSlot+'"':'')+'>'+control+(linkSlot===null?extraLabel:'')+'</div>';
 }
 function openPeopleCellEditor(root,person,key,anchor){
   const edit=peopleTableState(root);
@@ -990,7 +992,10 @@ export function renderPeople(root, options = {}) {
     events.forEach(event=>window.addEventListener(event,invalidate));
     const dispose = () => { disposed = true; events.forEach(event=>window.removeEventListener(event,invalidate)); };
     root.peopleMetricsDispose = dispose;
-    void loadAuxiliaryState('tags').then(()=>{if(current())refreshPeopleList(root);}).catch(error=>{if(current())console.error('Не удалось загрузить ярлыки клиентов',error);});
+    void loadAuxiliaryState('tags').then(()=>{if(current()){
+      if(!peopleTableState(root).active)refreshPeopleList(root);
+      else host.querySelectorAll('[data-people-inline-key="tags"]').forEach(cell=>{const person=getAllPeople().find(p=>p.key===cell.dataset.peopleInlineId);const node=cell.querySelector('.ui-select__value');if(person&&node)node.textContent=peopleFieldText('tags',peopleDraftValue(peopleTableState(root),person,'tags'))||'Выбрать ярлыки';});
+    }}).catch(error=>{if(current())console.error('Не удалось загрузить ярлыки клиентов',error);});
     void loadFinanceState().then(()=>{
       if (!current()) return;
       root.peopleFinanceReady = true;
