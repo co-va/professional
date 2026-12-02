@@ -25,21 +25,22 @@ export function notifyServiceContext() {
   window.dispatchEvent(new CustomEvent('va-tools:v2-context-changed'));
 }
 
-// Both Service Z2 overviews use the same presentation; retain Mobile layout.
+// Both Service Z2 overviews share actions; only the card arrangement adapts.
 export function renderServiceOverviewLayout(layer, {
-  title, card, workplaceCards = [], actions = '', mobileActions = actions, mobileAdd = null,
+  title, card, workplaceCards = [], actions = '',
 } = {}) {
   const desktop = isV2DesktopWorkspace(layer.closest('[data-v2-app]'));
   layer.innerHTML = page([
-    serviceHeaderContext({ title, c: desktop ? null : mobileAdd }),
+    serviceHeaderContext({ title }),
     ...(desktop
       ? ['<div class="service-desktop-overview-cards">' + card +
         (workplaceCards.length ? miniCardRail(workplaceCards, { className: 'service-desktop-workplace-cards' }) : '') +
         '</div>']
-      : [card, workplaceCards.length ? miniCardRail(workplaceCards) : '',
-        mobileActions ? '<div class="app-settings-panel">' + mobileActions + '</div>' : '']),
+      : [card, workplaceCards.length ? miniCardRail(workplaceCards) : '']),
   ]);
-  if (desktop) setV2ZHeaderRows(layer, actions
-    ? ['<div class="v2-desktop-tool-row" data-service-overview-toolbar><div class="v2-desktop-tool-actions">' + actions + '</div></div>']
-    : [], { desktopTitle: title });
+  setV2ZHeaderRows(layer, actions
+    ? [desktop
+      ? '<div class="v2-desktop-tool-row" data-service-overview-toolbar><div class="v2-desktop-tool-actions">' + actions + '</div></div>'
+      : '<div class="ui-header-actions" data-service-overview-toolbar>' + actions + '</div>']
+    : [], { desktopTitle: desktop ? title : null });
 }

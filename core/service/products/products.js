@@ -524,8 +524,6 @@ function renderProductOverview(layer, baseRoot, id, { onChanged = () => {}, stat
     card: productOverviewCard(product, statistics),
     workplaceCards: productWorkplaceCards(product, statistics),
     actions: showAdd ? serviceWorkplaceAddButton() : '',
-    mobileActions: '',
-    mobileAdd: showAdd ? { label: '+', data: 'data-service-workplace-add', aria: 'Добавить рабочее пространство' } : null,
   });
   bindServiceWorkplaceAssignments(layer, {
     overview: true,
