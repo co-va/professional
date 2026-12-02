@@ -32,3 +32,52 @@
 .ui-header-query>.ui-search-field{flex:1 1 0;min-width:0;padding:0}
 .ui-header-query>.ui-search-field>.field{min-width:0}
 .ui-header-query>.ui-compact-button{background:transparent;border:0;color:var(--text)}
+
+/* Mobile Z/Q: Back shares the first action row, never the search column.
+   The same dismiss node retains its existing Z/Q and swipe lifecycle. */
+@media (max-width:767px), (max-height:599px){
+  .v2-app--workspace :is([data-v2-z-header],[data-v2-q-header]){
+    grid-template-columns:minmax(0,1fr)!important;
+    padding-inline:18px!important;
+  }
+  .v2-app--workspace :is([data-v2-z-header-content],[data-v2-q-header-content]){
+    grid-column:1!important;
+    padding-left:0!important;
+  }
+  .v2-app--workspace :is([data-v2-z-header],[data-v2-q-header])>[data-v2-z-dismiss]{
+    top:calc(var(--v2-surface-header-spacing) + var(--ui-button-height)/2)!important;
+    left:18px!important;
+    width:var(--ui-compact-size)!important;
+    min-width:var(--ui-compact-size)!important;
+    max-width:var(--ui-compact-size)!important;
+    height:var(--ui-compact-size)!important;
+    min-height:var(--ui-compact-size)!important;
+    max-height:var(--ui-compact-size)!important;
+    color:var(--text)!important;
+  }
+  .v2-app--workspace :is([data-v2-z-header],[data-v2-q-header])>[data-v2-z-dismiss][hidden]{display:none!important}
+  /* Bring the explicit page actions first, before search and scope controls.
+     The flex/grid children themselves remain mounted, with their listeners. */
+  .v2-app--workspace :is([data-v2-z-header-content],[data-v2-q-header-content])>:is(.ui-header-actions,:has(.ui-header-actions)){order:-1}
+  .v2-app--workspace :is([data-v2-z-header-content],[data-v2-q-header-content]) .ui-header-action-stack>.ui-header-actions{order:-1}
+  .v2-app--workspace :is([data-v2-z-header-content],[data-v2-q-header-content]) .ui-header-actions:not(.ui-header-actions .ui-header-actions){
+    min-height:var(--ui-button-height);
+    justify-content:flex-end;
+  }
+  .v2-app--workspace :is([data-v2-z-header],[data-v2-q-header]):has(>[data-v2-z-dismiss]:not([hidden])) .ui-header-actions:not(.ui-header-actions .ui-header-actions){
+    padding-left:calc(var(--ui-compact-size) + 8px);
+    box-sizing:border-box;
+  }
+  /* A search-only, title-only or empty header still needs its own Back row;
+     never let Back cover a field or title. */
+  .v2-app--workspace :is([data-v2-z-header],[data-v2-q-header]):has(>[data-v2-z-dismiss]:not([hidden])):not(:has(:is([data-v2-z-header-content],[data-v2-q-header-content]) .ui-header-actions)){
+    padding-top:calc(2 * var(--v2-surface-header-spacing) + var(--ui-button-height))!important;
+    min-height:calc(2 * var(--v2-surface-header-spacing) + var(--ui-button-height))!important;
+  }
+  .v2-app--workspace :is([data-v2-z-header],[data-v2-q-header]):has(>[data-v2-z-dismiss]:not([hidden])):has(>:is([data-v2-z-header-content],[data-v2-q-header-content]):empty){
+    padding-top:var(--v2-surface-header-spacing)!important;
+  }
+  .v2-app--workspace :is([data-v2-z-header-content],[data-v2-q-header-content]) .ui-header-query{
+    width:100%;
+  }
+}
