@@ -20,19 +20,6 @@ async function loadPersonProgramWorkflow(kind, person) {
   return { module, settings };
 }
 
-// The same E workflows supply the flat list of concrete program choices.
-export async function listPersonProgramChoices(person) {
-  const groups = await Promise.all(personProgramActionTypes().map(async item => {
-    const workflow = await loadPersonProgramWorkflow(item.id, person);
-    if (!workflow) return [];
-    const choices = workflow.settings.direct === true
-      ? [{value:'',label:item.label}]
-      : (workflow.settings.options || []).filter(option=>option?.value && option?.label);
-    return choices.map(option=>({id:item.id+':'+String(option.value),kind:item.id,choice:String(option.value),name:String(option.label),module:workflow.module}));
-  }));
-  return groups.flat();
-}
-
 export function openPersonProgramActions(root, person, { onChanged = () => {}, initialKind = '' } = {}) {
   if (!person?.key) return null;
   const kinds = personProgramActionTypes();
