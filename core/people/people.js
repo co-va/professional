@@ -496,7 +496,7 @@ function peopleContactSlot(person,all,key){
 function peopleExtraDefinitions(all){
   const primary=getPeople();
   return Object.entries(PEOPLE_CONTACTS).map(([field,meta])=>{
-    const count=primary.reduce((max,person)=>Math.max(max,peopleContactSlots(person,all,field).length),2);
+    const count=primary.reduce((max,person)=>Math.max(max,peopleContactSlots(person,all,field).length+1),2);
     return {key:field+':extra',label:meta.label,default:false,columns:Array.from({length:count-1},(_,i)=>({key:field+':'+(i+1),label:meta.label+(count>2?' '+(i+1):''),width:meta.width}))};
   });
 }
@@ -573,7 +573,8 @@ function peopleInlineCell(row,column,edit){
   else if(['birthDate','links','tags'].includes(key))control=button(escapeHtml(peopleFieldText(key,value)||'—'),{variant:'secondary',className:'people-table-value',data:'data-people-cell-popup',aria});
   else if(contactField==='telegrams'&&isTelegramUserId(value))return escapeHtml(telegramDisplay(value));
   else control=field({name:fieldName,value,type:key==='discountPercent'?'number':contactField==='phones'?'tel':contactField==='emails'?'email':'text',autocomplete:'off',...(key==='discountPercent'?{min:'0',max:'100',step:'any',inputmode:'decimal'}:{}),data:'aria-label="'+escapeHtml(aria)+'"'});
-  const extras=contact&&contact.index===0&&!edit.edit[contact.field+':extra']?peopleContactSlots(person,row.all,contact.field).slice(1).map((slot,i)=>peopleDraftValue(edit,person,contact.field+':'+(i+1),row.all)).filter(Boolean):[];
+  const extraKeys=contact&&contact.index===0&&!edit.edit[contact.field+':extra']?[...new Set([...peopleContactSlots(person,row.all,contact.field).slice(1).map((slot,i)=>contact.field+':'+(i+1)),...[...(edit.drafts.get(person.key)?.keys()||[])].filter(k=>k.startsWith(contact.field+':'))])]:[];
+  const extras=extraKeys.map(k=>peopleDraftValue(edit,person,k,row.all)).filter(Boolean).map(v=>peopleFieldText(contact.field,v));
   const extraLabel=extras.length?'<span class="people-table-person__phone people-table-extra" title="'+escapeHtml(extras.join(', '))+'">'+escapeHtml(PEOPLE_CONTACTS[contact.field].label+': '+extras.join(', '))+'</span>':'';
   return '<div class="stock-inline-cell" data-people-inline-key="'+escapeHtml(key)+'" data-people-inline-id="'+escapeHtml(person.key)+'">'+control+extraLabel+'</div>';
 }
@@ -711,7 +712,7 @@ function desktopPeopleTable(root,items,visitIndex){
     return {person,all,key:person.key,code:display.uei,name:display.name,phone:display.phone,account,
       firstVisit:metadata.firstAttended||'',lastVisit:metadata.lastAttended||'',visitCount:metadata.visitCount??0,paidTotal:metadata.paidTotal,debt:metadata.debt};
   });
-  if(edit.active&&edit.sortKey){const direction=edit.sortDesc?-1:1;rows.sort((a,b)=>{const av=peopleFieldText(edit.sortKey,peopleDraftValue(edit,a.person,edit.sortKey,all)),bv=peopleFieldText(edit.sortKey,peopleDraftValue(edit,b.person,edit.sortKey,all));return direction*String(av).localeCompare(String(bv),'ru',{numeric:true});});}
+  if(edit.active&&columns.some(c=>c.key===edit.sortKey&&c.sortable)){const direction=edit.sortDesc?-1:1;rows.sort((a,b)=>{const av=peopleFieldText(edit.sortKey,peopleDraftValue(edit,a.person,edit.sortKey,all)),bv=peopleFieldText(edit.sortKey,peopleDraftValue(edit,b.person,edit.sortKey,all));return direction*String(av).localeCompare(String(bv),'ru',{numeric:true});});}
   const min=columns.reduce((sum,c)=>sum+c.width,0);
   const colgroup='<colgroup>'+columns.map(c=>'<col'+(c.key==='name'&&!edit.active?'':' style="width:'+c.width+'px"')+'>').join('')+'</colgroup>';
   return dataTable({columns,rows,caption:'Клиенты',compact:true}).replace('<table>','<table style="min-width:'+min+'px;table-layout:fixed">'+colgroup);
