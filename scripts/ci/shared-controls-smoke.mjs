@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { chromium } from 'playwright';
 import { field, phoneInput, textareaField } from '../../ui/inputs/index.js';
 import { select } from '../../ui/selectors/index.js';
+import { calendar, datePicker } from '../../ui/calendar/index.js';
 import { viewNavigation } from '../../ui/view-navigation/view-navigation.js';
 import { button,compactButton,DATA_EXCHANGE_ICON,VIEW_ICON } from '../../ui/buttons/index.js';
 import { compactCheck, checkList } from '../../ui/selection/check-list.js';
@@ -75,6 +76,15 @@ try {
   });
   assert.deepEqual(inlineMetric,{selector:36,radius:'10px',field:24,grid:36});
   await page.locator('[data-test-people-inline]').evaluate(n=>n.remove());
+  const dateFixture='<div data-test-date-picker class="v2-app v2-app--workspace" style="width:320px"><div class="calendar-picker-content"><div data-date-picker-year>'+select({name:'y',value:'1980',options:['1980']})+select({name:'m',value:'Май',options:['Май']})+'</div>'+calendar({compact:true,month:new Date(1980,4,1)})+button('Очистить',{variant:'secondary'})+'</div>'+calendar({month:new Date(1980,4,1),renderDateContent:()=> 'Данные'})+datePicker({name:'birthDate',value:'05-20',anchored:true,allowLegacyMonthDay:true})+'</div>';
+  await page.evaluate(markup=>document.body.insertAdjacentHTML('beforeend',markup),dateFixture);
+  const dateMetrics=await page.locator('[data-test-date-picker]').evaluate(host=>{
+    const rect=n=>n.getBoundingClientRect();
+    const day=host.querySelector('[data-calendar-compact] .calendar__date'),work=host.querySelector('.calendar:not([data-calendar-compact]) .calendar__date'),clear=host.querySelector('.calendar-picker-content>.ui-button'),container=host.querySelector('.calendar-picker-content');
+    return {day:rect(day).height,work:rect(work).height,clear:rect(clear).height,gap:getComputedStyle(container).gap,legacy:host.querySelector('[name="birthDate"]').value,anchor:host.querySelector('[data-date-picker-open]').dataset.v2AnchorWidth};
+  });
+  assert.equal(dateMetrics.day,36);assert.ok(dateMetrics.work>dateMetrics.day);assert.equal(dateMetrics.clear,36);assert.equal(dateMetrics.gap,'12px');assert.equal(dateMetrics.legacy,'05-20');assert.equal(dateMetrics.anchor,'320');
+  await page.locator('[data-test-date-picker]').evaluate(n=>n.remove());
   // Actual shared navigation in normal, Journal Desktop and list Desktop contexts.
   const navigation=viewNavigation({views:[{id:'day',label:'День'},{id:'month',label:'Месяц'},{id:'list',label:'Список'}],activeView:'day'});
   for (const viewport of [{width:390,height:844},{width:1280,height:800}]) {

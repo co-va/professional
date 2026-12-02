@@ -14,7 +14,6 @@ import {
   documentTiles,
   datePicker,
   initDatePickers,
-  initCalendar,
   escapeHtml,
   field,
   initLinks,
@@ -578,6 +577,7 @@ function setPeopleDraft(root,person,key,value){
   syncPeopleTableEdit(root);
 }
 function peopleFieldText(key,value){
+  if(key==='birthDate'&&/^\d{4}-\d{2}-\d{2}$/.test(value))return value.split('-').reverse().join('.');
   if(key==='gender')return ({female:'Женский',male:'Мужской'})[value]||'';
   if(key==='tags'){const catalog=getTags();return value.map(id=>catalog.find(t=>t.id===id||t.name===id)?.name||'Недоступный ярлык').join(', ');}
   if(key==='links')return (Array.isArray(value)?value:[]).map(l=>l.url).join(', ');
@@ -592,7 +592,11 @@ function peopleInlineCell(row,column,edit){
   const aria=column.label+': '+row.name,fieldName='people-inline-'+person.key+'-'+key;
   let control;
   if(key==='gender')control=select({name:fieldName,value,options:[{value:'',label:'Не указан'},{value:'female',label:'Женский'},{value:'male',label:'Мужской'}],aria});
-  else if(key==='birthDate'||key==='tags')control=selectionTrigger({value:peopleFieldText(key,value)||(key==='birthDate'?'Выбрать дату':'Выбрать ярлыки'),aria,data:'data-people-cell-popup title="'+escapeHtml(peopleFieldText(key,value))+'"'});
+  else if(key==='birthDate'){
+    const today=new Date(),max=today.getFullYear()+'-'+String(today.getMonth()+1).padStart(2,'0')+'-'+String(today.getDate()).padStart(2,'0');
+    control=datePicker({name:fieldName,value,anchored:true,allowLegacyMonthDay:true,modalSurface:'app',max,minYear:Math.min(today.getFullYear()-120,Number(/^\d{4}/.exec(value)?.[0]||today.getFullYear())),placeholder:'Выбрать дату'});
+  }
+  else if(key==='tags')control=selectionTrigger({value:peopleFieldText(key,value)||'Выбрать ярлыки',aria,data:'data-people-cell-popup title="'+escapeHtml(peopleFieldText(key,value))+'"'});
   else if(linkSlot!==null){
     const type=value.type||'';
     const options=[{value:'',label:'Тип'},...LINK_TYPES.map(v=>({value:v,label:v}))];
@@ -616,16 +620,7 @@ function openPeopleCellEditor(root,person,key,anchor){
   const edit=peopleTableState(root);
   if(!edit.active||edit.busy||!anchor)return;
   const value=peopleDraftValue(edit,person,key);
-  if(key==='birthDate'){
-    const layer=mountModal(anchor,modal('<div data-people-birth-calendar></div>'+button('Очистить',{variant:'secondary',data:'data-people-birth-clear'}),{title:'Дата рождения',variant:'x',xRole:'picker',surface:'app',className:'people-action-popup people-birth-popup'}));
-    if(!layer)return;
-    const commit=next=>{
-      if(/^\d{4}-\d{2}-\d{2}$/.test(value)&&/^\d{2}-\d{2}$/.test(next))next=value.slice(0,5)+next;
-      setPeopleDraft(root,person,key,next);layer.v2Close?.();refreshPeopleList(root);
-    };
-    initCalendar(layer.querySelector('[data-people-birth-calendar]'),{mode:'month-day',selectedValue:value,onDateSelect:commit});
-    layer.querySelector('[data-people-birth-clear]')?.addEventListener('click',()=>commit(''));
-  }else if(key==='tags'){
+  if(key==='tags'){
     const catalog=getTags();
     if(!catalog.length){openNotice({title:'Ярлыки',message:'Список ярлыков не загружен или пока пуст.'});return;}
     const known=new Set(catalog.map(t=>t.id));
@@ -852,6 +847,7 @@ function refreshPeopleList(root) {
     const editState=peopleTableState(root);
     syncPeopleTableEdit(root);
     if(editState.active){
+      initDatePickers(host);
       host.querySelectorAll('[data-people-add-column]').forEach(control=>control.addEventListener('click',()=>addPeopleTableColumn(root,control.dataset.peopleAddColumn)));
       host.querySelectorAll('[data-table-sort]').forEach(control=>{
         const key=control.dataset.tableSort;
