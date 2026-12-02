@@ -596,14 +596,14 @@ function peopleDiscountOptions(value=''){
 function peopleInlineCell(row,column,edit){
   const person=row.person,key=column.key,linkSlot=key==='links'?0:key.startsWith('links:')?Number(key.slice(6)):null,value=linkSlot!==null&&edit.active?(peopleDraftValue(edit,person,'links',row.all)[linkSlot]||{}):peopleDraftValue(edit,person,key,row.all),contact=peopleContactKey(key),contactField=contact?.field;
   const program=key==='discountPercent'&&peopleProgramDiscount(person,row.all);
-  if(program)return '<span title="'+escapeHtml(program.name||'Скидка по программе')+'" aria-label="Скидка по программе, только просмотр">'+escapeHtml(String(program.percent)+'%')+'</span>';
+  if(program)return edit.active?'<div class="stock-inline-cell">'+selectionTrigger({value:String(program.percent)+'%',aria:'Скидка по программе, только просмотр',data:'disabled title="'+escapeHtml(program.name||'Скидка по программе')+'"'})+'</div>':escapeHtml(String(program.percent)+'%');
   if(!edit.active)return escapeHtml(key==='discountPercent'&&value?String(value)+'%':peopleFieldText(key,value));
-  if(key==='discountPercent'&&!edit.loyaltyReady)return '<span title="Условия программы уточняются">'+escapeHtml(value?String(value)+'%':'—')+'</span>';
+  if(key==='discountPercent'&&!edit.loyaltyReady)return '<div class="stock-inline-cell">'+selectionTrigger({value:value?String(value)+'%':'—',aria:'Условия программы уточняются',data:'disabled title="Условия программы уточняются"'})+'</div>';
   const aria=column.label+': '+row.name,fieldName='people-inline-'+person.key+'-'+key;
   let control;
   if(key==='gender')control=select({name:fieldName,value,options:[{value:'',label:'Не указан'},{value:'female',label:'Женский'},{value:'male',label:'Мужской'}],aria});
   else if(key==='discountPercent')control=select({name:fieldName,value,options:peopleDiscountOptions(value),aria});
-  else if(key==='programs')control=selectionTrigger({value:value||' ',aria,data:'data-people-program-open title="'+escapeHtml(value)+'"'});
+  else if(key==='programs')control=selectionTrigger({value:value||' ',aria,data:(edit.loyaltyReady&&personProgramActionTypes().length?'data-people-program-open':'disabled')+' title="'+escapeHtml(value)+'"'});
   else if(key==='birthDate'){
     const today=new Date(),max=today.getFullYear()+'-'+String(today.getMonth()+1).padStart(2,'0')+'-'+String(today.getDate()).padStart(2,'0');
     control=datePicker({name:fieldName,value,anchored:true,allowLegacyMonthDay:true,modalSurface:'app',max,minYear:Math.min(today.getFullYear()-120,Number(/^\d{4}/.exec(value)?.[0]||today.getFullYear())),placeholder:'Выбрать дату'});
@@ -668,6 +668,14 @@ async function openNextPeopleProgram(root){
     layer.v2Close=()=>{close?.();edit.programOpening=false;if(root.isConnected)syncPeopleTableEdit(root);};
   }catch(error){edit.programOpening=false;openNotice({title:'Программы',message:error.message||'Не удалось открыть оформление.'});syncPeopleTableEdit(root);}
 }
+function openPeopleProgramQueue(root,anchor){
+  const edit=peopleTableState(root);
+  if(!edit.programQueue?.length||edit.programOpening||edit.busy)return;
+  const markup='<div class="people-tags-picker-content">'+button('Продолжить оформление',{data:'data-people-program-resume'})+button('Отменить оставшиеся',{variant:'secondary',data:'data-people-program-stop'})+'</div>';
+  const layer=mountModal(anchor,modal(markup,{title:'Программы',variant:'x',xRole:'action',surface:'app'}));
+  layer?.querySelector('[data-people-program-resume]')?.addEventListener('click',()=>{layer.v2Close?.();void openNextPeopleProgram(root);});
+  layer?.querySelector('[data-people-program-stop]')?.addEventListener('click',()=>{edit.programQueue=[];layer.v2Close?.();syncPeopleTableEdit(root);});
+}
 function openPeopleBulkActions(root,anchor){
   const edit=peopleTableState(root),people=selectedPeopleForEdit(root);
   if(!edit.active||edit.busy||!people.length)return;
@@ -677,6 +685,7 @@ function openPeopleBulkActions(root,anchor){
     const key=control.dataset.peopleBulkChoice;
     layer.v2Close?.();
     if(key==='programs'){
+      if(people.some(p=>edit.drafts.get(p.key)?.has('discountPercent'))){openNotice({title:'Программы',message:'Сначала сохраните или отмените изменения личных скидок выбранных клиентов.'});return;}
       if(edit.programQueue?.length){openNotice({title:'Программы',message:'Сначала завершите текущее оформление выбранных клиентов.'});return;}
       openPersonProgramActions(root,people[0],{onChoice:async choice=>{
         edit.programQueue=people.filter(p=>!peopleAssignedPrograms(p).has(choice.kind+':'+choice.choice)).map(p=>({...choice,key:p.key}));
@@ -937,7 +946,7 @@ function refreshPeopleList(root) {
         const input=cell.querySelector('input');
         const changed=()=>{if(cell.hasAttribute('data-people-link-slot'))setPeopleLinkDraft(root,person,Number(cell.dataset.peopleLinkSlot),cell);else if(input){if(key==='code')input.value=Array.from(input.value).filter(ch=>/[A-Za-zА-Яа-яЁё0-9]/.test(ch)).slice(0,4).join('').toUpperCase();setPeopleDraft(root,person,key,input.value);}};
         cell.querySelectorAll('input').forEach(control=>{control.addEventListener('input',changed);control.addEventListener('change',changed);});
-        cell.querySelector('[data-people-program-open]')?.addEventListener('click',event=>{if(!editState.loyaltyReady)return;openPersonProgramActions(event.currentTarget,person,{onChanged:()=>{refreshPeopleList(root);}});});
+        cell.querySelector('[data-people-program-open]')?.addEventListener('click',event=>{if(!editState.loyaltyReady)return;if(editState.drafts.get(person.key)?.has('discountPercent')){openNotice({title:'Программы',message:'Сначала сохраните или отмените изменение личной скидки клиента.'});return;}openPersonProgramActions(event.currentTarget,person,{onChanged:()=>{refreshPeopleList(root);}});});
         cell.querySelector('[data-people-cell-popup]')?.addEventListener('click',event=>openPeopleCellEditor(root,person,key,event.currentTarget));
       });
       return;
@@ -1016,7 +1025,7 @@ export function renderPeople(root, options = {}) {
     searchRow?.querySelector('[data-people-table-edit]')?.addEventListener('click',()=>{if(!edit.busy&&!edit.drafts.size&&!edit.retryKeys.size){edit.active=!edit.active;refreshPeopleList(root);}});
     searchRow?.querySelector('[data-people-table-cancel]')?.addEventListener('click',()=>{if(edit.busy||edit.retryKeys.size)return;edit.drafts.clear();edit.extraCounts={};edit.active=false;refreshPeopleList(root);});
     searchRow?.querySelector('[data-people-bulk]')?.addEventListener('click',event=>openPeopleBulkActions(root,event.currentTarget));
-    searchRow?.querySelector('[data-people-program-next]')?.addEventListener('click',()=>void openNextPeopleProgram(root));
+    searchRow?.querySelector('[data-people-program-next]')?.addEventListener('click',event=>openPeopleProgramQueue(root,event.currentTarget));
     searchRow?.querySelector('[data-people-table-save]')?.addEventListener('click',()=>void savePeopleTable(root));
   }
   root.peopleSearchInput = searchRow?.querySelector('[data-people-search]') || null;
