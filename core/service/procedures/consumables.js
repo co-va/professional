@@ -136,14 +136,14 @@ export function normalizeProcedureGroupNorms(value = []) {
   });
 }
 
-export function openConsumablePicker(selected, onPick, { anchor = null, multiple = false, groupRows = null, procedurePicker = false } = {}) {
+export function openConsumablePicker(selected, onPick, { anchor = null, multiple = false, groupRows = null, procedurePicker = false, singleChoice = false } = {}) {
   const groupMode = Array.isArray(groupRows);
   const desktop = isV2DesktopWorkspace(anchor?.closest('[data-v2-app]') || document.querySelector('.v2-app--workspace'));
   const stockSelection = multiple && !groupMode;
   const criteria = stockSelection ? inventoryCriterionGroups() : [];
   const levels = stockSelection ? [stockRootCriterion(criteria), ...stockNestedCriteria(criteria)] : [];
   const flatMobile = procedurePicker && !desktop;
-  const groupingEnabled = stockSelection && !flatMobile;
+  const groupingEnabled = stockSelection && !flatMobile && !singleChoice;
   let grouped = groupingEnabled;
   const expanded = new Map();
   let membership = new Map();
@@ -205,8 +205,14 @@ export function openConsumablePicker(selected, onPick, { anchor = null, multiple
     const row = choices().find(item => item.id === id);
     if (!row || selected.has(id)) return;
     if (multiple) {
-      if (checked) chosen.set(id, row.payload);
-      else chosen.delete(id);
+      if (checked) {
+        if (singleChoice) chosen.clear();
+        chosen.set(id, row.payload);
+      } else chosen.delete(id);
+      if (singleChoice) host.querySelectorAll('[data-consumable-check]').forEach(input => {
+        input.checked = chosen.has(input.dataset.consumableCheck);
+        input.closest('.ui-check-list__item')?.classList.toggle('is-checked', input.checked);
+      });
       sync();
     } else {
       layer.v2Close?.();
@@ -315,6 +321,16 @@ export function openConsumablePicker(selected, onPick, { anchor = null, multiple
 // calculation arrays. There is still only one stored value per expense.
 function expenseKey(kind, id) { return kind + ':' + String(id || ''); }
 function expenseIdentity(row) { return expenseKey(row.kind, row.kind === 'group' ? row.groupId : row.itemId); }
+
+// Replace only the selected expense; never retain an incompatible quantity or identity.
+export function replaceProcedureExpense(entries, current, picked, kind) {
+  const index = entries.indexOf(current);
+  if (index < 0 || !picked || !['group', 'position'].includes(kind)) return false;
+  const replacement = { ...picked, kind, quantity: current.unit && current.unit === picked.unit ? current.quantity : null };
+  if (entries.some((row, i) => i !== index && expenseIdentity(row) === expenseIdentity(replacement))) return false;
+  entries[index] = replacement;
+  return true;
+}
 
 export function readProcedureConsumableSections(procedure = {}) {
   const available = new Map([
@@ -440,13 +456,20 @@ export async function openProcedureConsumables(procedureId, onSaved = () => {}) 
       }
       return escapeHtml(row.unit || row.units[0] || '—');
     };
+    const combinedUsage = !desktop && !editing;
+    const titleCell = row => {
+      const content = '<span class="service-consumable-title">' + escapeHtml(row.title) + '</span>' +
+        (row.subtitle ? '<small class="service-consumable-subtitle">' + escapeHtml(row.subtitle) + '</small>' : '');
+      return editing ? '<button type="button" class="data-edit-row__name service-consumable-replace" data-procedure-replace' + attr(row) +
+        ' aria-label="Заменить ' + escapeHtml(row.title) + '">' + content + '</button>' : content;
+    };
     const columns = [
         ...(editing ? [{ key: 'drag', label: '', sortable: false, narrow: true, render: row => dragHandle('row', row.title) }] : []),
-        { key: 'title', label: 'Наименование', sortable: false, render: row =>
-          '<span class="service-consumable-title">' + escapeHtml(row.title) + '</span>' +
-          (row.subtitle ? '<small class="service-consumable-subtitle">' + escapeHtml(row.subtitle) + '</small>' : '') },
-        { key: 'quantity', label: 'Расход', sortable: false, narrow: true, render: quantity },
-        { key: 'unit', label: 'Ед.', sortable: false, narrow: true, render: unit },
+        { key: 'title', label: 'Наименование', sortable: false, render: titleCell },
+        ...(combinedUsage ? [{ key: 'usage', label: 'Расход', sortable: false, narrow: true,
+          render: row => '<span class="service-consumable-usage">' + escapeHtml([row.quantity ?? '—', row.unit || row.units[0] || ''].filter(value => value !== '').join('\u00a0')) + '</span>' }]
+          : [{ key: 'quantity', label: 'Расход', sortable: false, narrow: true, render: quantity },
+             { key: 'unit', label: 'Ед.', sortable: false, narrow: true, render: unit }]),
         ...(editing ? [{ key: 'remove', label: '', sortable: false, narrow: true, render: row =>
           compactButton({ kind: 'remove', aria: 'Убрать ' + row.title, data: 'data-procedure-remove' + attr(row) }) }] : []),
       ];
@@ -519,7 +542,7 @@ export async function openProcedureConsumables(procedureId, onSaved = () => {}) 
     errorNode.textContent = ''; render();
   };
   addSection.addEventListener('click', () => { if (!saving) createSection(); });
-  const choose = async (section, kind) => {
+  const choose = async (section, kind, current = null) => {
     if (saving || !editing) return;
     try {
       if (kind === 'group') await groupLoad;
@@ -528,23 +551,25 @@ export async function openProcedureConsumables(procedureId, onSaved = () => {}) 
       openNotice({ title: 'Расходники', message: error?.message || 'Не удалось загрузить склад.' }); return;
     }
     if (!layer.isConnected || !sections.includes(section)) return;
-    const excluded = new Set(allEntries().filter(row => row.kind === kind)
+    const excluded = new Set(allEntries().filter(row => row.kind === kind && row !== current)
       .map(row => String(kind === 'group' ? row.groupId : row.itemId)));
     openConsumablePicker(excluded, picked => {
-      if (!layer.isConnected || !editing || !sections.includes(section)) return;
-      section.entries.push(...picked.map(row => ({ ...row, kind })));
+      if (!layer.isConnected || !editing || saving || !sections.includes(section)) return;
+      if (current) {
+        if (picked.length !== 1 || !replaceProcedureExpense(section.entries, current, picked[0], kind)) return;
+      } else section.entries.push(...picked.map(row => ({ ...row, kind })));
       errorNode.textContent = ''; render();
-    }, { multiple: true, procedurePicker: true, ...(kind === 'group' ? { groupRows: stockGroups } : {}) });
+    }, { multiple: true, singleChoice: Boolean(current), procedurePicker: true, ...(kind === 'group' ? { groupRows: stockGroups } : {}) });
   };
-  const openAdd = (section, anchor) => {
+  const openAdd = (section, anchor, current = null) => {
     const menu = mountModal(anchor, modal(
       '<div class="desktop-q-action-menu">' +
         button(desktop ? 'Группа расхода' : 'Групповой расход', { variant: 'secondary', data: 'data-procedure-choice="group"' }) +
         button('Позиция', { variant: 'secondary', data: 'data-procedure-choice="position"' }) + '</div>',
-      { title: 'Добавить расходник', variant: 'x', surface: 'app', xRole: 'action',
+      { title: current ? 'Заменить расходник' : 'Добавить расходник', variant: 'x', surface: 'app', xRole: 'action',
         className: 'desktop-q-action-popup' }));
     menu?.querySelectorAll('[data-procedure-choice]').forEach(control => control.addEventListener('click', () => {
-      menu.v2Close?.(); void choose(section, control.dataset.procedureChoice);
+      menu.v2Close?.(); void choose(section, control.dataset.procedureChoice, current);
     }));
   };
   host.addEventListener('toggle', event => {
@@ -559,7 +584,10 @@ export async function openProcedureConsumables(procedureId, onSaved = () => {}) 
     const section = findSection(control?.closest('[data-procedure-section]')?.dataset.procedureSection);
     if (!section) return;
     if (control.hasAttribute('data-procedure-section-pick')) openAdd(section, control);
-    else if (control.hasAttribute('data-procedure-section-remove')) {
+    else if (control.hasAttribute('data-procedure-replace')) {
+      const current = findEntry(section, control.dataset.procedureEntry);
+      if (current) openAdd(section, control, current);
+    } else if (control.hasAttribute('data-procedure-section-remove')) {
       sections = sections.filter(row => row !== section); render();
     } else if (control.hasAttribute('data-procedure-remove')) {
       section.entries = section.entries.filter(row => expenseIdentity(row) !== control.dataset.procedureEntry); render();
