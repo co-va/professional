@@ -5,6 +5,7 @@ import { chromium } from 'playwright';
 import { field, phoneInput, textareaField } from '../../ui/inputs/index.js';
 import { select } from '../../ui/selectors/index.js';
 import { viewNavigation } from '../../ui/view-navigation/view-navigation.js';
+import { button,compactButton,DATA_EXCHANGE_ICON,VIEW_ICON } from '../../ui/buttons/index.js';
 import { compactCheck, checkList } from '../../ui/selection/check-list.js';
 import { notificationSettings } from '../../ui/settings/index.js';
 
@@ -74,6 +75,20 @@ try {
   }
   await page.locator('[data-test-segment]').evaluate(n=>n.remove());
   await page.locator('[data-test-search]').evaluate(n=>n.remove());
+  // Shared mobile Z toolbar: primary actions first, compact query tools inline.
+  for(const width of [320,390]){
+    await page.setViewportSize({width,height:844});
+    const toolbar='<div data-test-mobile-tools style="width:'+(width-60)+'px" class="ui-header-action-stack"><div class="ui-header-actions">'+button(DATA_EXCHANGE_ICON,{variant:'secondary',aria:'Excel'})+button(VIEW_ICON,{variant:'secondary',aria:'Вид'})+button('+',{aria:'Добавить'})+'</div><div class="ui-header-query"><div class="ui-search-field">'+field({name:'toolbarSearch',type:'search'})+'</div>'+compactButton({kind:'filter'})+compactButton({kind:'sort'})+'</div></div>';
+    await page.evaluate(markup=>{document.querySelector('[data-test-mobile-tools]')?.remove();document.body.insertAdjacentHTML('beforeend',markup);},toolbar);
+    const metric=await page.locator('[data-test-mobile-tools]').evaluate(host=>{
+      const top=host.querySelector('.ui-header-actions').getBoundingClientRect();const row=host.querySelector('.ui-header-query').getBoundingClientRect();const search=host.querySelector('input').getBoundingClientRect();
+      const tools=[...host.querySelectorAll('.ui-header-query>button')].map(n=>{const r=n.getBoundingClientRect(),s=getComputedStyle(n);return {w:r.width,h:r.height,dy:r.top+r.height/2-(search.top+search.height/2),bg:s.backgroundColor,border:s.borderTopWidth};});
+      return {above:top.bottom<=row.top,searchH:search.height,narrow:search.width<row.width,tools,overflow:host.scrollWidth>host.clientWidth};
+    });
+    assert.equal(metric.above,true);assert.equal(metric.searchH,36);assert.equal(metric.narrow,true);assert.equal(metric.overflow,false);assert.equal(metric.tools.length,2);
+    for(const t of metric.tools){assert.equal(t.w,28);assert.equal(t.h,28);assert.ok(Math.abs(t.dy)<0.5);assert.equal(t.bg,'rgba(0, 0, 0, 0)');assert.equal(t.border,'0px');}
+  }
+  await page.locator('[data-test-mobile-tools]').evaluate(n=>n.remove());
   await page.setViewportSize({width:390,height:844});
   const marks = await page.locator('.ui-compact-check__mark').evaluateAll(nodes=>nodes.map(n=>({w:n.getBoundingClientRect().width,h:n.getBoundingClientRect().height,r:getComputedStyle(n).borderRadius,bg:getComputedStyle(n).backgroundColor,checked:n.previousElementSibling.checked,content:getComputedStyle(n,'::after').content,font:getComputedStyle(n,'::after').fontSize})));
   assert.equal(marks.length,6);

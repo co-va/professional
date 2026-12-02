@@ -25,6 +25,10 @@
 :is([data-v2-z-header-content],[data-v2-q-header-content]) .segment-control{margin:0}
 /* One mobile Z/Q action row; no per-section button geometry. */
 .ui-header-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;min-width:0;flex-wrap:wrap}
-.ui-header-actions>.ui-compact-button{border:1px solid var(--border);border-radius:var(--ui-button-radius);background:var(--white)}
 .ui-header-actions>.ui-button--icon{flex-shrink:0}
-.ui-header-action-stack{display:grid;gap:8px;min-width:0}
+.ui-header-action-stack{display:grid;gap:var(--v2-surface-header-spacing,12px);min-width:0}
+/* Query tools share the search centerline; Compact keeps its native 28px geometry and transparent surface. */
+.ui-header-query{display:flex;align-items:center;gap:8px;min-width:0}
+.ui-header-query>.ui-search-field{flex:1 1 0;min-width:0;padding:0}
+.ui-header-query>.ui-search-field>.field{min-width:0}
+.ui-header-query>.ui-compact-button{background:transparent;border:0;color:var(--text)}

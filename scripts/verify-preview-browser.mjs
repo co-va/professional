@@ -684,7 +684,9 @@ try {
   const cashAdd=cashTools.locator('[data-cash-desktop-add]');
   const cashAddStyle=await cashAdd.evaluate(viewStyle);
   assert.equal(cashAddStyle.width,36);assert.equal(cashAddStyle.height,36);
-  assert.equal(await cashAdd.textContent(),'+');
+  assert.equal(await cashAdd.textContent(),'','Add is icon-only');
+  assert.equal(await cashAdd.getAttribute('aria-label'),'Добавить');
+  assert.equal(await cashAdd.locator('svg path').getAttribute('d'),'M12 5v14M5 12h14','Canonical plus glyph');
   const cashCenters=await cashTools.locator('button').evaluateAll(nodes=>nodes.map(node=>{const r=node.getBoundingClientRect();return r.top+r.height/2;}));
   assert.ok(Math.max(...cashCenters)-Math.min(...cashCenters)<0.5,'Cash H tools share center axis');
   const cashGeometry=await cashOp.evaluate(node=>{const r=node.getBoundingClientRect();const icon=node.querySelector('svg').getBoundingClientRect();const view=node.parentElement.querySelector('[data-cash-desktop-view]').getBoundingClientRect();return {width:r.width,height:r.height,dy:r.top+r.height/2-(view.top+view.height/2),iconX:icon.left+icon.width/2-(r.left+r.width/2),iconY:icon.top+icon.height/2-(r.top+r.height/2)};});

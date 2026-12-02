@@ -645,12 +645,13 @@ export function renderPeople(root, options = {}) {
         ${button(VIEW_ICON,{variant:'secondary',className:'people-desktop-icon',data:'data-people-desktop-view title="Вид"',aria:'Вид'})}
         ${button(ADD_ICON,{variant:'secondary',className:'people-desktop-icon people-desktop-add',data:'data-people-desktop-add title="Добавить клиента" aria-haspopup="dialog"',aria:'Добавить клиента'})}
       </div>
-    </div></section>` : `<div class="ui-header-action-stack"><div class="people-search ui-search-field">${search}</div><div class="ui-header-actions">
-      ${compactButton({kind:'filter',data:'data-people-desktop-filter title="Фильтр" aria-pressed="false"'})}
-      ${compactButton({kind:'sort',data:'data-people-desktop-sort title="Сортировка" aria-pressed="false"'})}
+    </div></section>` : `<div class="ui-header-action-stack"><div class="ui-header-actions">
       ${button(DATA_EXCHANGE_ICON,{variant:'secondary',data:'data-people-desktop-excel',aria:'Обмен данными'})}
       ${button(VIEW_ICON,{variant:'secondary',data:'data-people-desktop-view',aria:'Вид'})}
       ${button(ADD_ICON,{data:'data-people-desktop-add',aria:'Добавить клиента'})}
+    </div><div class="ui-header-query"><div class="people-search ui-search-field">${search}</div>
+      ${compactButton({kind:'filter',data:'data-people-desktop-filter title="Фильтр" aria-pressed="false"'})}
+      ${compactButton({kind:'sort',data:'data-people-desktop-sort title="Сортировка" aria-pressed="false"'})}
     </div></div>`;
   let [searchRow] = setV2ZHeaderRows(root, [toolsMarkup], {
     desktopTitle: wide ? 'Клиенты' : null,
