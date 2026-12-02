@@ -1,6 +1,6 @@
 import { getIdentityMemberKeys, getIdentityPeople, getPersonPriceCondition } from './data.js';
 import { loyaltyNavigationItems } from '../loyalty/index.js';
-import { getDepositPrograms, getDepositInstances, isActiveDepositAssignment, loadAllDeposits, loadDepositPrograms } from '../loyalty/deposit/data.js';
+import { getDepositPrograms, getDepositInstances, getPersonDepositPriceConditions, isActiveDepositAssignment, loadAllDeposits, loadDepositPrograms } from '../loyalty/deposit/data.js';
 import { getCertificateAssignmentsForPerson } from '../loyalty/certificate/index.js';
 import { getSubscriptionAssignmentsForPerson } from '../loyalty/subscription/index.js';
 import { getReferralAssignmentsForPerson } from '../loyalty/referral/index.js';
@@ -33,7 +33,7 @@ export function peopleHasAssignedDiscount(person={}){
   });
 }
 
-export function peopleAssignedPrograms(person={}, {forDiscountGuard=false}={}){
+export function peopleAssignedPrograms(person={}, {forDiscountGuard=false,includeInactive=false}={}){
   const allowed=new Set(loyaltyNavigationItems().map(item=>item.id));
   const result=new Map();
   const keys=new Set([person.key,...getIdentityMemberKeys(person.key)].map(text).filter(Boolean));
@@ -48,11 +48,17 @@ export function peopleAssignedPrograms(person={}, {forDiscountGuard=false}={}){
     for(const item of getDepositInstances()){
       const owner=item?.person||{};
       const key=text(owner.key||owner.personKey||owner.id||item.personKey);
-      if(!keys.has(key)||!isActiveDepositAssignment(item))continue;
-      // Active issued instances survive archival of the offer.
-      const id=text(item.programId);
-      const program=catalog.get(id);
-      if(id)result.set('deposit:'+id,{id:'deposit:'+id,name:text(program?.name)||text(item.programName)||'Депозит',kind:'deposit'});
+      if(!keys.has(key))continue;
+      const active=isActiveDepositAssignment(item);
+      if(!active&&!includeInactive)continue;
+      // The issued instance is the source of the title, as on the Person card.
+      const id=text(item.programId)||text(item.depositId||item.id);
+      if(!id)continue;
+      const mapKey='deposit:'+id;
+      const program=catalog.get(text(item.programId));
+      // Prefer a currently active instance when the same offer was issued twice.
+      if(result.get(mapKey)?.active&&!active)continue;
+      result.set(mapKey,{id:mapKey,name:text(item.programName)||text(program?.name)||'Депозит',kind:'deposit',active,status:text(item.status)});
     }
   }
   for(const key of keys){
@@ -81,12 +87,22 @@ export function peopleAssignedPrograms(person={}, {forDiscountGuard=false}={}){
   return result;
 }
 
+// Presentation includes issued deposit cards even when their pricing term ended.
+export function peopleProgramDisplay(person={}){
+  return [...peopleAssignedPrograms(person,{includeInactive:true}).values()].map(item=>{
+    if(item.kind!=='deposit'||item.active)return item.name;
+    const status=item.status==='expired'?'Списан':item.status==='closed'||item.status==='ended'?'Завершена':item.status==='paused'?'Приостановлена':'Не действует';
+    return item.name+' · '+status;
+  }).join(', ');
+}
+
 // Assignment and percentage are different concepts. A program with no
 // percentage must still protect the personal discount editor.
 export function peopleAssignedProgramCondition(person={},all=[]){
   const keys=new Set([person.key,...getIdentityMemberKeys(person.key)].map(text).filter(Boolean));
   const members=[person,...all.filter(member=>member.key!==person.key&&keys.has(text(member.key)))];
-  const program=members.flatMap(member=>getPersonPriceCondition(member).sources||[]).find(source=>source.type==='program');
+  const program=members.flatMap(member=>getPersonPriceCondition(member).sources||[]).find(source=>source.type==='program')
+    || [...keys].flatMap(key=>getPersonDepositPriceConditions(key)).find(source=>source.type==='program');
   if(program)return program;
   const assigned=[...peopleAssignedPrograms(person,{forDiscountGuard:true}).values()];
   return assigned.length?{name:assigned.map(item=>item.name).join(', '),percent:null}:null;

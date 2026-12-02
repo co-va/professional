@@ -6,6 +6,7 @@ const read=file=>readFileSync(file,'utf8');
 const strip=source=>source.replace(/^import[\s\S]*?;\s*/gm,'').replace(/^export\s+/gm,'');
 const peopleSource=read('core/people/people.js');
 const helperSource=read('core/people/loyalty-filter.js');
+const depositData=runInNewContext(strip(read('core/loyalty/deposit/data.js'))+'\n({isActiveDepositAssignment,hydrateDepositInstances,getPersonDepositPriceConditions})');
 const storage=new Map();
 const view=runInNewContext(strip(read('core/people/view-state.js'))+'\n({getPeopleFilters,setPeopleFilters})',{
   localStorage:{getItem:key=>storage.get(key)||null,setItem:(key,value)=>storage.set(key,value)},
@@ -17,15 +18,17 @@ assert.equal(view.getPeopleFilters().loyaltyProgram,'','Discount must clear spec
 
 const assigned=[
   {person:{key:'program-person'},programId:'hand',status:'active',terms:{termMode:'indefinite'}},
-  {person:{key:'expired-person'},programId:'hand',status:'expired'},
+  {person:{key:'expired-person'},programId:'hand',programName:'Зима 2025 (все услуги)',status:'expired',terms:{termMode:'dated',termStartDate:'2000-01-01',termEndDate:'2000-12-31',benefitType:'discount',benefitValue:20}},
   {person:{key:'zero-person'},programId:'hand',status:'active',terms:{termMode:'indefinite',benefitValue:0}},
-  {personKey:'linked-owner',programId:'hand',status:'active',terms:{termMode:'indefinite'}},
+  {personKey:'linked-owner',programId:'hand',programName:'Связанная программа',status:'active',terms:{termMode:'indefinite',benefitType:'discount',benefitValue:20}},
+  {person:{key:'dated-person'},programId:'hand',programName:'Завершённая по дате',status:'active',terms:{termMode:'dated',termEndDate:'2000-12-31',benefitType:'discount',benefitValue:20}},
 ];
+depositData.hydrateDepositInstances(assigned);
 const choices=[
   {id:'hand',name:'Руки вверх',status:'active'},
   {id:'ended',name:'Завершённая',status:'ended'},
 ];
-const helper=runInNewContext(strip(helperSource)+'\n({peopleHasAssignedDiscount,peopleAssignedPrograms,peopleAssignedProgramCondition,peopleProgramOptions,refreshPeopleLoyaltyData})',{
+const helper=runInNewContext(strip(helperSource)+'\n({peopleHasAssignedDiscount,peopleAssignedPrograms,peopleAssignedProgramCondition,peopleProgramDisplay,peopleProgramOptions,refreshPeopleLoyaltyData})',{
   getIdentityMemberKeys:key=>key==='linked-view'?['linked-owner']:[key],
   getIdentityPeople:key=>[{key}],
   getPersonPriceCondition:person=>({
@@ -37,7 +40,8 @@ const helper=runInNewContext(strip(helperSource)+'\n({peopleHasAssignedDiscount,
     {id:'referral'},{id:'bonus'},{id:'personal-account'},
   ],
   getDepositPrograms:()=>choices,getDepositInstances:()=>assigned,
-  isActiveDepositAssignment:item=>item.status==='active',
+  isActiveDepositAssignment:depositData.isActiveDepositAssignment,
+  getPersonDepositPriceConditions:depositData.getPersonDepositPriceConditions,
   loadAllDeposits:async()=>assigned,loadDepositPrograms:async()=>choices,
   getCertificateAssignmentsForPerson:()=>[],
   getSubscriptionAssignmentsForPerson:()=>[],
@@ -51,7 +55,14 @@ assert.equal(helper.peopleAssignedPrograms({key:'program-person'}).has('deposit:
 assert.equal(helper.peopleAssignedPrograms({key:'expired-person'}).size,0);
 assert.equal(helper.peopleAssignedProgramCondition({key:'program-person'},[]).percent,12);
 assert.equal(helper.peopleAssignedProgramCondition({key:'zero-person'},[]).percent,null);
-assert.equal(helper.peopleAssignedProgramCondition({key:'linked-view'},[]).name,'Руки вверх');
+assert.equal(helper.peopleAssignedProgramCondition({key:'linked-view'},[]).name,'Связанная программа');
+assert.equal(helper.peopleAssignedProgramCondition({key:'linked-view'},[]).percent,20);
+assert.equal(helper.peopleProgramDisplay({key:'expired-person'}),'Зима 2025 (все услуги) · Списан');
+assert.equal(helper.peopleProgramDisplay({key:'dated-person'}),'Завершённая по дате · Не действует');
+assert.equal(helper.peopleAssignedProgramCondition({key:'dated-person'},[]),null);
+assert.equal(helper.peopleProgramDisplay({key:'linked-view'}),'Связанная программа');
+assert.equal(helper.peopleProgramDisplay({key:'other-person'}),'');
+assert.ok(peopleSource.includes("if(key==='programs')return peopleProgramDisplay(person);"));
 assert.equal(helper.peopleAssignedProgramCondition({key:'expired-person'},[]),null);
 assert.equal(helper.peopleAssignedProgramCondition({key:'manual-person'},[]),null);
 assert.ok(helper.peopleProgramOptions([{key:'program-person'}]).some(x=>
