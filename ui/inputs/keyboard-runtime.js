@@ -55,12 +55,13 @@ function syncViewport() {
   const rotated = !stableHeight || !stableWidth || Math.abs(width - stableWidth) > 48;
   // A non-touch Desktop browser has no native iOS keyboard to protect.
   // Its visible window may shrink without an orientation/width change.
-  const desktopViewport = width >= 768
-    && window.matchMedia?.('(hover: hover) and (pointer: fine)')?.matches
+  const desktopViewport = window.matchMedia?.('(hover: hover) and (pointer: fine)')?.matches
     && !(window.navigator?.maxTouchPoints > 0);
   if (desktopViewport) {
     stableWidth = width;
-    stableHeight = Math.min(height, layoutHeight);
+    // Desktop pinch zoom changes only the visible viewport. Keep H/Z/Q/X
+    // in the browser's layout coordinate space; let Safari own zoom and pan.
+    stableHeight = layoutHeight;
     keyboardSession = false;
     keyboardInset = 0;
     blurGraceUntil = 0;
@@ -99,8 +100,8 @@ function syncViewport() {
   setRootPixel('--app-stable-vw', stableWidth);
   // Compensate Safari's native visual viewport pan once at the app root,
   // never independently at individual Q/X surfaces.
-  const visualTop = Math.max(0, Math.round(Number(viewport()?.offsetTop || 0)));
-  const visualLeft = Math.max(0, Math.round(Number(viewport()?.offsetLeft || 0)));
+  const visualTop = desktopViewport ? 0 : Math.max(0, Math.round(Number(viewport()?.offsetTop || 0)));
+  const visualLeft = desktopViewport ? 0 : Math.max(0, Math.round(Number(viewport()?.offsetLeft || 0)));
   setRootPixel('--ui-visual-top', visualTop);
   setRootPixel('--ui-visual-left', visualLeft);
   const nextInset = keyboardOpen ? keyboardInset : 0;

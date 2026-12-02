@@ -1,6 +1,6 @@
 import { button, modal, mountModal, openNotice,
   initV2ListReorder, compactButton } from '../../ui/ui.js';
-import { DATA_EXCHANGE_ICON, BULK_ICON } from '../../ui/buttons/index.js';
+import { BULK_ICON } from '../../ui/buttons/index.js';
 import { inventoryTable } from './desktop.js';
 import { stockHierarchyLevel, stockCriterionColor, stockColorStyle } from './grouping.js';
 import { openColorPickerAction } from '../../ui/colors/index.js';
@@ -9,10 +9,8 @@ import { loadInventoryCriteria, loadInventory, createInventoryCriterion, updateI
   createInventoryCriterionValue, updateInventoryCriterionValue,
   removeInventoryCriterionValueAndAssignments, reorderInventoryCriterionValues } from './service.js';
 import { escapeHtml } from '../../ui/utils/escape-html.js';
-import { openInventoryClassificationRecovery } from './classification-recovery.js';
 import { moveDesktopQTool } from '../../ui/v2/z-layout.js';
 import { confirmGroupRemoval } from '../../ui/groups/group-values.js';
-import { inlineSaveMarkup } from '../../ui/lists/inline-editor.js';
 
 // Only these three legacy keys retain the existing InventoryItem columns.
 // User-facing names and all additional groups are read from Core.
@@ -88,17 +86,16 @@ export function classificationOptions(value = '') {
 export function openInventoryClassificationGroups(onSaved = () => {}){
   const q=mountModal(document.body,modal(
     '<output data-service-group-count aria-label="Количество групп" aria-live="polite"></output><div data-desktop-group-content></div><p class="form-error" role="alert" data-inventory-group-error></p>'+
-    inlineSaveMarkup('data-inventory-group-save')+
-    button(DATA_EXCHANGE_ICON,{variant:'secondary',data:'data-inventory-criteria-recovery title="Восстановить из таблицы"',aria:'Восстановить из таблицы'})+
+    button('Сохранить',{className:'desktop-q-h-action',data:'data-inventory-group-save hidden'})+
     button(BULK_ICON,{variant:'secondary',data:'data-inventory-criteria-edit aria-pressed="false"',aria:'Редактор'})+
     compactButton({kind:'add',className:'v2-desktop-tool-primary',data:'data-inventory-group-add title="Добавить группу"',aria:'Добавить группу'}),
     {title:'Группы',variant:'q',surface:'app',className:'desktop-service-groups-q inventory-classification-q'}));
   if(!q)return null;
   const host=q.querySelector('[data-desktop-group-content]'),count=q.querySelector('[data-service-group-count]'),
     add=q.querySelector('[data-inventory-group-add]'),error=q.querySelector('[data-inventory-group-error]'),
-    recovery=q.querySelector('[data-inventory-criteria-recovery]'),edit=q.querySelector('[data-inventory-criteria-edit]'),
+    edit=q.querySelector('[data-inventory-criteria-edit]'),
     save=q.querySelector('[data-inventory-group-save]');
-  for(const control of [recovery,edit,add])moveDesktopQTool(control,{compactHeader:true});
+  for(const control of [edit,add,save])moveDesktopQTool(control,{compactHeader:true});
   let current=getInventoryCriteria()||[],busy=false,editing=false,dispose=()=>{},serial=0;
   const expanded=new Set(),drafts=new Map();
   const colorDrafts=new Map();
@@ -108,7 +105,7 @@ export function openInventoryClassificationGroups(onSaved = () => {}){
   const key=(groupId,valueId=null)=>JSON.stringify([groupId,valueId]);
   const fail=cause=>{error.textContent=cause?.message||'Не удалось сохранить.';openNotice({title:'Группы',message:error.textContent});};
   const sync=()=>{
-    add.disabled=busy;edit.disabled=busy;recovery.disabled=busy||dirty()>0;
+    add.disabled=busy;edit.disabled=busy;
     edit.setAttribute('aria-pressed',String(editing));
     save.hidden=!dirty();save.disabled=busy||[...drafts.values()].some(d=>!valueText(d.value));
     host.querySelectorAll('input,button').forEach(control=>{control.disabled=busy||(dirty()>0&&control.hasAttribute('data-criterion-remove'));});
@@ -300,7 +297,6 @@ export function openInventoryClassificationGroups(onSaved = () => {}){
   add.addEventListener('click',()=>startNew());
   edit.addEventListener('click',()=>{if(busy)return;editing=!editing;if(!editing){drafts.clear();colorDrafts.clear();}render();});
   save.addEventListener('click',saveDrafts);
-  recovery.addEventListener('click',()=>{if(!busy&&!dirty())openInventoryClassificationRecovery(()=>{current=getInventoryCriteria()||[];render();onSaved();});});
   const close=q.v2Close?.bind(q);if(close)q.v2Close=()=>{if(!busy){dispose();close();}};
   busy=true;render();sync();
   void loadInventoryCriteria().then(rows=>{current=rows;render();}).catch(fail).finally(()=>{busy=false;if(q.isConnected)sync();});

@@ -1877,18 +1877,21 @@
  .v2-app--workspace .service-consumables-q .service-consumable-inline-quantity input[type="number"]{height:32px;min-height:32px;max-height:32px;border:0;padding:0 3px 0 4px;background:transparent;text-align:right;font-variant-numeric:tabular-nums}
 }
 
-/* Inventory: H header actions use the existing H palette, never the white Q-body palette. */
-.v2-app--workspace [data-v2-z-header] [data-inventory-add-item].ui-button,
-.v2-app--workspace .inventory-classification-q [data-v2-q-header] .desktop-q-toolbar>[data-inventory-group-add].ui-compact-button,
-.v2-app--workspace>.v2-layer-portal.is-q>.v2-layer-backdrop[data-v2-q="true"]>.v2-layer--standard.desktop-q-fixed-tools.inventory-classification-q .desktop-q-toolbar>[data-inventory-group-add].ui-compact-button{
+/* Inventory: Z header is H; the white Q header uses Q actions. */
+.v2-app--workspace [data-v2-z-header] [data-inventory-add-item].ui-button{
  box-sizing:border-box;display:grid;place-items:center;flex:0 0 var(--ui-button-height);width:var(--ui-button-height);min-width:var(--ui-button-height);max-width:var(--ui-button-height);height:var(--ui-button-height);min-height:var(--ui-button-height);max-height:var(--ui-button-height);padding:0;border:1px solid var(--desktop-h-secondary-ink);border-radius:var(--ui-button-radius);background:var(--desktop-h-secondary-ink);color:var(--desktop-table-header-ink)
 }
-.v2-app--workspace .inventory-classification-q [data-v2-q-header] .desktop-q-toolbar>:is([data-inventory-criteria-recovery],[data-inventory-criteria-edit]),
-.v2-app--workspace>.v2-layer-portal.is-q>.v2-layer-backdrop[data-v2-q="true"]>.v2-layer--standard.desktop-q-fixed-tools.inventory-classification-q .desktop-q-toolbar>.desktop-q-action-slot:is([data-inventory-criteria-recovery],[data-inventory-criteria-edit]).ui-button{
- box-sizing:border-box;display:grid;place-items:center;flex:0 0 var(--ui-button-height);width:var(--ui-button-height);min-width:var(--ui-button-height);max-width:var(--ui-button-height);height:var(--ui-button-height);min-height:var(--ui-button-height);max-height:var(--ui-button-height);padding:0;border-radius:var(--ui-button-radius);background:var(--white);border:1px solid var(--white);color:var(--desktop-table-header-ink)
+.v2-app--workspace .inventory-classification-q [data-v2-q-header] .desktop-q-toolbar>[data-inventory-group-add].ui-compact-button{
+ box-sizing:border-box;display:grid;place-items:center;flex:0 0 var(--ui-button-height);width:var(--ui-button-height);min-width:var(--ui-button-height);max-width:var(--ui-button-height);height:var(--ui-button-height);min-height:var(--ui-button-height);max-height:var(--ui-button-height);padding:0;border:1px solid var(--v2-base);border-radius:var(--ui-button-radius);background:var(--v2-base);color:var(--white)
 }
-.v2-app--workspace .inventory-classification-q [data-v2-q-header] .desktop-q-toolbar>[data-inventory-criteria-edit][aria-pressed="true"],
-.v2-app--workspace>.v2-layer-portal.is-q>.v2-layer-backdrop[data-v2-q="true"]>.v2-layer--standard.desktop-q-fixed-tools.inventory-classification-q .desktop-q-toolbar>.desktop-q-action-slot[data-inventory-criteria-edit].ui-button[aria-pressed="true"]{background:var(--desktop-h-secondary-ink);border-color:var(--desktop-h-secondary-ink);color:var(--desktop-table-header-ink)}
+.v2-app--workspace .inventory-classification-q [data-v2-q-header] .desktop-q-toolbar>[data-inventory-criteria-edit].ui-button,
+.v2-app--workspace>.v2-layer-portal.is-q>.v2-layer-backdrop[data-v2-q="true"]>.v2-layer--standard.desktop-q-fixed-tools.inventory-classification-q .desktop-q-toolbar>.desktop-q-action-slot[data-inventory-criteria-edit].ui-button{
+ box-sizing:border-box;display:grid;place-items:center;flex:0 0 var(--ui-button-height);width:var(--ui-button-height);min-width:var(--ui-button-height);max-width:var(--ui-button-height);height:var(--ui-button-height);min-height:var(--ui-button-height);max-height:var(--ui-button-height);padding:0;border-radius:var(--ui-button-radius);background:var(--white);border:1px solid var(--border);color:var(--text)
+}
+.v2-app--workspace .inventory-classification-q [data-v2-q-header] .desktop-q-toolbar>[data-inventory-criteria-edit][aria-pressed="true"].ui-button,
+.v2-app--workspace>.v2-layer-portal.is-q>.v2-layer-backdrop[data-v2-q="true"]>.v2-layer--standard.desktop-q-fixed-tools.inventory-classification-q .desktop-q-toolbar>.desktop-q-action-slot[data-inventory-criteria-edit].ui-button[aria-pressed="true"]{background:var(--v2-base);border-color:var(--v2-base);color:var(--white)}
+.v2-app--workspace .inventory-classification-q [data-v2-q-header] [data-inventory-group-save].ui-button{background:var(--v2-base);border-color:var(--v2-base);color:var(--white);height:var(--ui-button-height);min-height:var(--ui-button-height);max-height:var(--ui-button-height)}
+.v2-app--workspace .inventory-classification-q [data-v2-q-header] [data-inventory-group-save][hidden]{display:none!important}
 .v2-app--workspace [data-inventory-criteria-table] .ui-data-table--compact table{width:100%;min-width:0;table-layout:fixed;border-collapse:collapse}
 .v2-app--workspace [data-inventory-criteria-table] tbody.list-entries{display:table-row-group}
 .v2-app--workspace [data-inventory-criteria-table] :is(tr,button,[data-reorder-handle])[hidden]{display:none!important}

@@ -163,6 +163,28 @@ testRuntime.window.__testSync();
 assert.equal(keyboardState().inset, '0px');
 
 
+// Desktop pinch zoom must never shrink the layout shell or compensate native pan.
+fakeWindow.matchMedia = () => ({matches:true});
+fakeWindow.navigator = {maxTouchPoints:0};
+fakeWindow.innerWidth=1280;
+fakeWindow.innerHeight=800;
+visibleHeight=400;
+fakeVisualViewport.width=640;
+fakeVisualViewport.offsetTop=190;
+fakeVisualViewport.offsetLeft=120;
+testRuntime.window.__testSync();
+assert.equal(keyboardState().shell,'800px');
+assert.equal(keyboardProps.get('--app-stable-vw'),'1280px');
+assert.equal(keyboardProps.get('--ui-visual-top'),'0px');
+assert.equal(keyboardProps.get('--ui-visual-left'),'0px');
+assert.equal(keyboardState().inset,'0px');
+fakeWindow.innerWidth=700;
+fakeWindow.innerHeight=500;
+visibleHeight=250;
+testRuntime.window.__testSync();
+assert.equal(keyboardState().shell,'500px','Narrow desktop stays independent of visual viewport');
+assert.equal(keyboardProps.get('--app-stable-vw'),'700px');
+
 const content = Array.from({ length: 12 }, (_, index) =>
   `<label style="display:block;height:104px">Field ${index + 1}<input style="width:100%;height:44px"></label>`).join('');
 const browser = await chromium.launch({ headless: true, args: ['--no-sandbox'] });
