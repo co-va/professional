@@ -1,6 +1,6 @@
-import { button, emptyState, field, modal, mountModal, openNotice,
+import { button, field, modal, mountModal, openNotice,
   initV2ListReorder, compactButton } from '../../ui/ui.js';
-import { DATA_EXCHANGE_ICON } from '../../ui/buttons/index.js';
+import { DATA_EXCHANGE_ICON, BULK_ICON } from '../../ui/buttons/index.js';
 import { inventoryTable } from './desktop.js';
 import { getInventoryCriteria, getInventoryItems, getInventoryClassificationGroups } from './data.js';
 import { loadInventoryCriteria, loadInventory, createInventoryCriterion, updateInventoryCriterion,
@@ -9,7 +9,8 @@ import { loadInventoryCriteria, loadInventory, createInventoryCriterion, updateI
 import { escapeHtml } from '../../ui/utils/escape-html.js';
 import { openInventoryClassificationRecovery } from './classification-recovery.js';
 import { moveDesktopQTool } from '../../ui/v2/z-layout.js';
-import { groupValuesMarkup,groupValueDraft,groupEditorActions,confirmGroupRemoval,renderGroupValues } from '../../ui/groups/group-values.js';
+import { confirmGroupRemoval } from '../../ui/groups/group-values.js';
+import { inlineSaveMarkup } from '../../ui/lists/inline-editor.js';
 
 // Only these three legacy keys retain the existing InventoryItem columns.
 // User-facing names and all additional groups are read from Core.
@@ -81,109 +82,87 @@ export function classificationOptions(value = '') {
   return options;
 }
 
-// Inventory owns criterion persistence. Desktop only adapts the already
-// approved Service/Article directory and group/value editor UI.
+// The same compact native table and server operations serve both viewports.
 export function openInventoryClassificationGroups(onSaved = () => {}){
   const q=mountModal(document.body,modal(
     '<output data-service-group-count aria-label="Количество групп" aria-live="polite"></output><div data-desktop-group-content></div><p class="form-error" role="alert" data-inventory-group-error></p>'+
+    inlineSaveMarkup('data-inventory-group-save')+
     button(DATA_EXCHANGE_ICON,{variant:'secondary',data:'data-inventory-criteria-recovery title="Восстановить из таблицы"',aria:'Восстановить из таблицы'})+
+    button(BULK_ICON,{variant:'secondary',data:'data-inventory-criteria-edit aria-pressed="false"',aria:'Редактор'})+
     compactButton({kind:'add',className:'v2-desktop-tool-primary',data:'data-inventory-group-add title="Добавить группу"',aria:'Добавить группу'}),
     {title:'Группы',variant:'q',surface:'app',className:'desktop-service-groups-q inventory-classification-q'}));
   if(!q)return null;
-  const host=q.querySelector('[data-desktop-group-content]'),count=q.querySelector('[data-service-group-count]'),add=q.querySelector('[data-inventory-group-add]'),error=q.querySelector('[data-inventory-group-error]');
-  const recovery=q.querySelector('[data-inventory-criteria-recovery]');
-  moveDesktopQTool(recovery,{compactHeader:true});
-  moveDesktopQTool(add,{compactHeader:true});
-  let current=getInventoryCriteria()||[],busy=false,dispose=()=>{};
-  const expanded=new Set();
+  const host=q.querySelector('[data-desktop-group-content]'),count=q.querySelector('[data-service-group-count]'),
+    add=q.querySelector('[data-inventory-group-add]'),error=q.querySelector('[data-inventory-group-error]'),
+    recovery=q.querySelector('[data-inventory-criteria-recovery]'),edit=q.querySelector('[data-inventory-criteria-edit]'),
+    save=q.querySelector('[data-inventory-group-save]');
+  for(const control of [recovery,edit,add])moveDesktopQTool(control,{compactHeader:true});
+  let current=getInventoryCriteria()||[],busy=false,editing=false,dispose=()=>{},serial=0;
+  const expanded=new Set(),drafts=new Map();
   const fresh=id=>current.find(group=>group.id===id);
+  const key=(groupId,valueId=null)=>JSON.stringify([groupId,valueId]);
   const fail=cause=>{error.textContent=cause?.message||'Не удалось сохранить.';openNotice({title:'Группы',message:error.textContent});};
-  const sync=()=>{add.disabled=busy;recovery.disabled=busy;host.querySelectorAll('button').forEach(control=>control.disabled=busy);};
-  const update=rows=>{current=rows;render();onSaved();};
-  const confirmRemoveGroup=(id,after=()=>{})=>{
-    const group=fresh(id);if(busy||!group||isFixedManufacturerCriterion(group))return;
-    confirmGroupRemoval({title:'Удалить группу?',message:'Группа «'+group.name+'» исчезнет из списка. Товары и остатки сохранятся.',onConfirm:async()=>{
-      if(busy||!fresh(id)||isFixedManufacturerCriterion(fresh(id)))throw Error('Группа недоступна.');
-      busy=true;sync();try{update(await updateInventoryCriterion(id,{archived:true}));after();}finally{busy=false;sync();}
-    }});
+  const sync=()=>{
+    add.disabled=busy;edit.disabled=busy;recovery.disabled=busy||drafts.size>0;
+    edit.setAttribute('aria-pressed',String(editing));
+    save.hidden=!drafts.size;save.disabled=busy||[...drafts.values()].some(d=>!valueText(d.value));
+    host.querySelectorAll('input,button').forEach(control=>{control.disabled=busy||(drafts.size>0&&control.hasAttribute('data-criterion-remove'));});
+    host.querySelectorAll('[data-criterion-input]').forEach(control=>control.toggleAttribute('data-criterion-dirty',drafts.has(control.dataset.criterionInput)));
+    host.toggleAttribute('data-criteria-dirty',drafts.size>0);
   };
-  function openEditor(previous=null,initialValue=null){
+  function update(rows){current=rows;render();onSaved();}
+  function startNew(groupId=null){
     if(busy)return;
-    const id=previous?.id,fixed=isFixedManufacturerCriterion(previous);
-    const x=mountModal(q,modal('<form class="compact-form" data-inventory-desktop-group-form>'+
-      field({label:'Наименование группы',name:'name',value:previous?.name||'',required:true,maxlength:80,disabled:fixed})+
-      (previous?groupValuesMarkup(): '')+
-      '<div class="form-error" role="alert" data-inventory-group-editor-error></div>'+
-      groupEditorActions({canDelete:Boolean(previous&&!fixed)})+'</form>',
-      {title:'Группа',variant:'x',xRole:'editor',surface:'app',className:'desktop-service-group-editor-x'}));
-    if(!x)return;
-    const form=x.querySelector('form'),nameInput=form.elements.namedItem('name'),save=x.querySelector('[data-desktop-group-save]'),remove=x.querySelector('[data-desktop-group-delete]'),plus=x.querySelector('[data-group-value-add]'),draft=x.querySelector('[data-group-value-draft]'),values=x.querySelector('[data-group-values-list]'),problem=x.querySelector('[data-inventory-group-editor-error]');
-    let pending=false,edit=null,disposeValues=()=>{};
-    const name=()=>valueText(nameInput?.value),valueName=()=>valueText(draft?.querySelector('[name="valueName"]')?.value);
-    const dirtyName=()=>!fixed&&name()!==valueText(fresh(id)?.name);
-    const valid=()=>edit?Boolean(valueName()&&(edit.isNew||valueName()!==edit.name)):Boolean(name()&&dirtyName());
-    const syncEditor=()=>{
-      nameInput.disabled=fixed||pending||Boolean(edit);
-      save.disabled=pending||!valid();
-      if(remove){remove.disabled=pending;remove.hidden=Boolean(edit);}
-      if(plus)plus.disabled=pending||Boolean(edit)||dirtyName();
-      values?.querySelectorAll('[data-desktop-value-row-delete]').forEach(control=>control.disabled=pending||Boolean(edit)||dirtyName());
-    };
-    const startValue=value=>{
-      if(pending||edit||dirtyName())return;
-      edit=value?{...value,isNew:false}:{id:null,name:'',isNew:true};
-      draft.innerHTML=groupValueDraft(edit);drawValues();draft.querySelector('input')?.focus();syncEditor();
-    };
-    const drawValues=()=>{
-      if(!values)return;
-      disposeValues();
-      disposeValues=renderGroupValues(values,{
-        values:fresh(id)?.values||[],selectedId:edit?.id,reorder:!edit,
-        onEdit:value=>startValue(value),
-        onRemove:value=>{
-          if(pending||edit||dirtyName())return;
-          confirmGroupRemoval({title:'Удалить значение?',message:'Значение «'+value.name+'» будет удалено, а его назначения в товарах сняты. Товары и остатки сохранятся.',onConfirm:async()=>{
-            const group=fresh(id),entry=group?.values?.find(item=>item.id===value.id);
-            if(pending||!entry)throw Error('Значение недоступно.');
-            pending=true;syncEditor();
-            try{const result=await removeInventoryCriterionValueAndAssignments(group,entry);update(result.groups);drawValues();}
-            finally{pending=false;syncEditor();}
-          }});
-        },
-        onReorder:async ids=>{
-          if(pending||edit||dirtyName())throw Error('Сначала завершите редактирование.');
-          const expected=(fresh(id)?.values||[]).map(v=>v.id);
-          if(ids.length!==expected.length||new Set(ids).size!==expected.length||ids.some(v=>!expected.includes(v)))throw Error('Список значений изменился.');
-          pending=true;syncEditor();try{update(await reorderInventoryCriterionValues(id,ids));}finally{pending=false;syncEditor();}
-        },onError:fail
-      });syncEditor();
-    };
-    plus?.addEventListener('click',()=>startValue(null));
-    form.addEventListener('input',syncEditor);form.addEventListener('change',syncEditor);
-    form.addEventListener('submit',async event=>{
-      event.preventDefault();if(pending||!valid())return;
-      const title=name(),nextValue=valueName();pending=true;syncEditor();problem.textContent='';
-      try{
-        if(edit){
-          const group=fresh(id);
-          if(!group||(!edit.isNew&&!group.values?.some(value=>value.id===edit.id)))throw Error('Значение больше не существует.');
-          const rows=edit.isNew?await createInventoryCriterionValue(id,nextValue):await updateInventoryCriterionValue(id,edit.id,{name:nextValue});
-          if(!edit.isNew)await loadInventory();
-          update(rows);edit=null;draft.innerHTML=groupValueDraft(null);drawValues();
+    editing=true;
+    if(groupId!==null)expanded.add(groupId);
+    const id='new-'+(++serial),k=groupId===null?key(id):key(groupId,id);
+    drafts.set(k,{groupId:groupId===null?id:groupId,valueId:groupId===null?null:id,kind:groupId===null?'newGroup':'newValue',value:''});
+    render();[...host.querySelectorAll('[data-criterion-input]')].find(input=>input.dataset.criterionInput===k)?.focus();
+  }
+  function removeRow(groupId,valueId=null){
+    if(busy||drafts.size)return;
+    const group=fresh(groupId),value=group?.values?.find(item=>item.id===valueId);
+    if(!group||(valueId!==null&&!value)||(valueId===null&&isFixedManufacturerCriterion(group)))return;
+    confirmGroupRemoval({title:value?'Удалить значение?':'Удалить группу?',
+      message:value?'Значение «'+value.name+'» будет удалено, его назначения в товарах сняты. Товары и остатки сохранятся.':'Группа «'+group.name+'» исчезнет из списка. Товары и остатки сохранятся.',
+      onConfirm:async()=>{
+        if(busy||drafts.size)throw Error('Сначала завершите редактирование.');
+        busy=true;sync();
+        try{update(value?(await removeInventoryCriterionValueAndAssignments(group,value)).groups:await updateInventoryCriterion(groupId,{archived:true}));}
+        finally{busy=false;sync();}
+      }});
+  }
+  async function saveDrafts(){
+    if(busy||save.disabled||!drafts.size)return;
+    busy=true;error.textContent='';sync();
+    let changed=false,refreshItems=false;
+    try{
+      for(const [k,d] of [...drafts]){
+        const name=valueText(d.value),group=fresh(d.groupId);
+        if(!name)throw Error('Введите наименование.');
+        if(d.kind==='newGroup')current=await createInventoryCriterion(name);
+        else if(d.kind==='newValue'){
+          if(!group)throw Error('Группа больше не существует.');
+          current=await createInventoryCriterionValue(d.groupId,name);
+        }else if(d.kind==='group'){
+          if(!group||isFixedManufacturerCriterion(group)||group.name!==d.original)throw Error('Наименование группы изменилось. Обновите список.');
+          current=await updateInventoryCriterion(d.groupId,{name});
         }else{
-          update(id?await updateInventoryCriterion(id,{name:title}):await createInventoryCriterion(title));
-          pending=false;x.v2Close?.();
+          const entry=group?.values?.find(value=>value.id===d.valueId);
+          if(!entry||entry.name!==d.original)throw Error('Значение изменилось. Обновите список.');
+          current=await updateInventoryCriterionValue(d.groupId,d.valueId,{name});refreshItems=true;
         }
-      }catch(cause){problem.textContent=cause?.message||'Не удалось сохранить.';}
-      finally{pending=false;syncEditor();}
-    });
-    remove?.addEventListener('click',()=>{if(!pending&&!edit)confirmRemoveGroup(id,()=>x.v2Close?.());});
-    const close=x.v2Close?.bind(x);if(close)x.v2Close=()=>{if(!pending){disposeValues();close();}};
-    drawValues();syncEditor();
-    if(initialValue)startValue(initialValue);
+        // Acknowledge each successful operation before trying the next.
+        drafts.delete(k);changed=true;
+      }
+    }catch(cause){fail(cause);}
+    finally{
+      if(refreshItems)try{await loadInventory();}catch(cause){fail(cause);}
+      busy=false;render();if(changed)onSaved();
+    }
   }
   async function reorder(ids){
-    if(busy)throw Error('Дождитесь сохранения.');
+    if(busy||drafts.size)throw Error('Сначала завершите редактирование.');
     const ordered=orderedInventoryCriteria(current).filter(group=>!isFixedManufacturerCriterion(group)),expected=ordered.map(g=>g.id);
     if(ids.length!==expected.length||new Set(ids).size!==expected.length||ids.some(id=>!expected.includes(id)))throw Error('Состав групп изменился.');
     if(ids.every((id,index)=>id===expected[index]))return;
@@ -193,61 +172,102 @@ export function openInventoryClassificationGroups(onSaved = () => {}){
     busy=true;sync();
     try{
       for(const [index,id] of ids.entries()){current=await updateInventoryCriterion(id,{position:offset+index});changed.push(id);}
-      render();onSaved();
+      onSaved();
     }catch(cause){
       let failed=false;
       for(const id of changed.reverse())try{current=await updateInventoryCriterion(id,{position:previous.get(id)});}catch{failed=true;}
-      render();throw failed?Error('Не удалось полностью восстановить прежний порядок. Обновите группы.'):cause;
-    }finally{busy=false;sync();}
+      throw failed?Error('Не удалось полностью восстановить прежний порядок. Обновите группы.'):cause;
+    }finally{busy=false;render();}
+  }
+  async function reorderValues(groupId,ids){
+    if(busy||drafts.size)throw Error('Сначала завершите редактирование.');
+    const expected=(fresh(groupId)?.values||[]).map(v=>v.id);
+    if(ids.length!==expected.length||new Set(ids).size!==expected.length||ids.some(id=>!expected.includes(id)))throw Error('Состав значений изменился.');
+    if(ids.every((id,index)=>id===expected[index]))return;
+    busy=true;sync();
+    try{current=await reorderInventoryCriterionValues(groupId,ids);onSaved();}
+    finally{busy=false;render();}
+  }
+  function input(row){
+    const k=key(row.group.id,row.value?.id??null),d=drafts.get(k),original=row.value?.name??row.group.name;
+    return '<div class="stock-inline-cell">'+field({label:'',name:'criterionName',value:d?.value??original,maxlength:80,autocomplete:'off',data:'data-criterion-input="'+escapeHtml(k)+'"',aria:row.value?'Значение':'Наименование'})+'</div>';
   }
   function render(){
     if(!q.isConnected)return;
     dispose();const groups=orderedInventoryCriteria(current);count.textContent=String(groups.length);
-    if(!groups.length){host.innerHTML=emptyState('Групп пока нет');sync();return;}
-    const rows=groups.flatMap(group=>[{group,kind:'group'},...(group.values||[]).map(value=>({group,value,kind:'value'}))]);
+    const rows=groups.flatMap((group,index)=>[
+      {group,kind:'group',index},
+      ...(group.values||[]).map(value=>({group,value,kind:'value',index})),
+      ...[...drafts.values()].filter(d=>d.kind==='newValue'&&d.groupId===group.id).map(d=>({group,value:{id:d.valueId,name:''},kind:'newValue',index}))
+    ]);
+    for(const d of drafts.values())if(d.kind==='newGroup')rows.push({group:{id:d.groupId,name:'',values:[]},kind:'newGroup',index:groups.length});
     const columns=[
-      {key:'drag',label:'',narrow:true,render:row=>row.kind==='group'&&!isFixedManufacturerCriterion(row.group)?
-        '<span class="list-entry__reorder-handle" data-reorder-handle role="button" tabindex="0" aria-label="'+escapeHtml('Переместить '+row.group.name)+'"><span aria-hidden="true">⋮⋮</span></span>':''},
+      ...(editing?[{key:'drag',label:'',narrow:true,render:row=>{
+        const can=row.kind==='value'||row.kind==='group'&&!isFixedManufacturerCriterion(row.group);
+        return can?'<span class="list-entry__reorder-handle" data-reorder-handle role="button" tabindex="0" aria-label="Переместить"><span aria-hidden="true">⋮⋮</span></span>':'';
+      }}]:[]),
       {key:'name',label:'Наименование',render:row=>{
         const id=escapeHtml(row.group.id);
-        if(row.kind==='group')return '<details class="dds-table-disclosure" data-criterion-disclosure="'+id+'"'+(expanded.has(row.group.id)?' open':'')+'><summary class="inventory-editor-summary">'+escapeHtml(row.group.name)+'</summary></details>';
-        return '<button type="button" class="desktop-group-table-name" data-criterion-value="'+escapeHtml(row.value.id)+'" data-criterion-parent="'+id+'">'+escapeHtml(row.value.name)+'</button>';
+        if(row.kind==='newGroup'||row.kind==='newValue')return input(row);
+        if(row.kind==='group'){
+          const editable=editing&&!isFixedManufacturerCriterion(row.group);
+          const disclosure='<details class="dds-table-disclosure" data-criterion-disclosure="'+id+'"'+(expanded.has(row.group.id)?' open':'')+'><summary class="inventory-editor-summary" aria-label="'+escapeHtml('Раскрыть '+row.group.name)+'">'+(editable?'':escapeHtml(row.group.name))+'</summary></details>';
+          return editable?'<div class="criterion-heading-edit">'+disclosure+input(row)+'</div>':disclosure;
+        }
+        return editing?input(row):'<span class="desktop-group-table-name">'+escapeHtml(row.value.name)+'</span>';
       }},
-      {key:'values',label:'Кол-во',narrow:true,render:row=>row.kind==='group'?String(row.group.values?.length||0):''},
-      {key:'edit',label:'',narrow:true,render:row=>row.kind==='group'?compactButton({kind:'edit',data:'data-criterion-edit="'+escapeHtml(row.group.id)+'"',aria:'Редактор '+row.group.name}):''},
-      {key:'delete',label:'',narrow:true,render:row=>row.kind==='group'&&!isFixedManufacturerCriterion(row.group)?compactButton({kind:'remove',data:'data-desktop-group-row-delete="'+escapeHtml(row.group.id)+'"',aria:'Удалить группу '+row.group.name}):''},
+      {key:'values',label:'Значения',render:row=>row.kind==='group'?'<div class="criterion-count">'+String(row.group.values?.length||0)+compactButton({kind:'add',data:'data-criterion-add-value="'+escapeHtml(row.group.id)+'"'+(expanded.has(row.group.id)?'':' hidden'),aria:'Добавить значение'})+'</div>':''},
+      ...(editing?[{key:'delete',label:'',narrow:true,render:row=>(row.kind==='value'||row.kind==='group'&&!isFixedManufacturerCriterion(row.group))?compactButton({kind:'remove',data:'data-criterion-remove="'+escapeHtml(key(row.group.id,row.value?.id??null))+'"',aria:row.kind==='group'?'Удалить группу':'Удалить значение'}):''}]:[]),
     ];
     host.innerHTML='<div class="desktop-table-popup" data-group-directory data-inventory-criteria-table>'+inventoryTable(rows,columns,'Группы')+'</div>';
     const body=host.querySelector('tbody');body.classList.add('list-entries');
-    const trs=[...body.rows];
-    const children=new Map();
+    const trs=[...body.rows],children=new Map();
     rows.forEach((row,index)=>{
       const tr=trs[index],id=row.group.id;
       if(row.kind==='group'){
         tr.dataset.tableGroupLevel=isFixedManufacturerCriterion(row.group)?'system':'group';
-        if(!isFixedManufacturerCriterion(row.group))tr.dataset.reorderId=id;
-        const details=tr.querySelector('details');
+        if(editing&&!isFixedManufacturerCriterion(row.group))tr.dataset.reorderId=id;
+        const details=tr.querySelector('details'),plus=tr.querySelector('[data-criterion-add-value]');
         details.addEventListener('toggle',()=>{
           if(!tr.isConnected)return;
           if(details.open)expanded.add(id);else expanded.delete(id);
           for(const child of children.get(id)||[])child.hidden=!details.open;
+          if(plus)plus.hidden=!details.open;
         });
-      }else{
+      }else if(row.kind!=='newGroup'){
         tr.hidden=!expanded.has(id);
         const members=children.get(id)||[];members.push(tr);children.set(id,members);
+        tr.dataset.criterionValueGroup=String(row.index);
+        if(editing&&row.kind==='value')tr.dataset.reorderId=row.value.id;
       }
     });
-    host.querySelectorAll('[data-criterion-edit]').forEach(control=>control.addEventListener('click',()=>{const group=fresh(control.dataset.criterionEdit);if(group)openEditor(group);}));
-    host.querySelectorAll('[data-criterion-value]').forEach(control=>control.addEventListener('click',()=>{const group=fresh(control.dataset.criterionParent),value=group?.values?.find(item=>item.id===control.dataset.criterionValue);if(group&&value)openEditor(group,value);}));
-    host.querySelectorAll('[data-desktop-group-row-delete]').forEach(control=>control.addEventListener('click',()=>confirmRemoveGroup(control.dataset.desktopGroupRowDelete)));
-    dispose=initV2ListReorder(body,{selector:'tr[data-reorder-id]',onReorder:reorder,onError:fail});
+    host.querySelectorAll('[data-criterion-input]').forEach(control=>control.addEventListener('input',()=>{
+      const k=control.dataset.criterionInput,[groupId,valueId]=JSON.parse(k),old=drafts.get(k),group=fresh(groupId);
+      if(old?.kind==='newGroup'||old?.kind==='newValue')old.value=control.value;
+      else{
+        const original=old?.original??(valueId===null?group?.name:group?.values?.find(v=>v.id===valueId)?.name);
+        if(original===undefined||valueId===null&&isFixedManufacturerCriterion(group))return;
+        if(valueText(control.value)===valueText(original))drafts.delete(k);
+        else drafts.set(k,{groupId,valueId,kind:valueId===null?'group':'value',original,value:control.value});
+      }
+      sync();
+    }));
+    host.querySelectorAll('[data-criterion-add-value]').forEach(control=>control.addEventListener('click',()=>startNew(control.dataset.criterionAddValue)));
+    host.querySelectorAll('[data-criterion-remove]').forEach(control=>control.addEventListener('click',()=>removeRow(...JSON.parse(control.dataset.criterionRemove))));
+    const disposers=[];
+    if(editing){
+      disposers.push(initV2ListReorder(body,{selector:'tr[data-table-group-level][data-reorder-id]',onReorder:reorder,onError:fail}));
+      groups.forEach((group,index)=>{if((group.values||[]).length>1)disposers.push(initV2ListReorder(body,{selector:'tr[data-criterion-value-group="'+index+'"][data-reorder-id]',onReorder:ids=>reorderValues(group.id,ids),onError:fail}));});
+    }
+    dispose=()=>disposers.forEach(fn=>fn());
     sync();
   }
-  add.addEventListener('click',()=>openEditor());
-  recovery.addEventListener('click',()=>{if(!busy)openInventoryClassificationRecovery(()=>{current=getInventoryCriteria()||[];render();onSaved();});});
+  add.addEventListener('click',()=>startNew());
+  edit.addEventListener('click',()=>{if(busy)return;editing=!editing;if(!editing)drafts.clear();render();});
+  save.addEventListener('click',saveDrafts);
+  recovery.addEventListener('click',()=>{if(!busy&&!drafts.size)openInventoryClassificationRecovery(()=>{current=getInventoryCriteria()||[];render();onSaved();});});
   const close=q.v2Close?.bind(q);if(close)q.v2Close=()=>{if(!busy){dispose();close();}};
-  if(current.length)render();else host.innerHTML=emptyState('Загружаем группы…');
-  busy=true;sync();
+  render();busy=true;sync();
   void loadInventoryCriteria().then(rows=>{current=rows;render();}).catch(fail).finally(()=>{busy=false;if(q.isConnected)sync();});
   return q;
 }
