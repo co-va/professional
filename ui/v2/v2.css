@@ -1085,8 +1085,6 @@
 /* Desktop consumables use the same compact List frame for populated and
    empty states. Keep the existing stock quantity input and remove control. */
 @media (min-width:768px) and (min-height:600px){
- .v2-app--workspace .service-consumables-q [data-procedure-consumable-items]>.ui-list{box-sizing:border-box;border-radius:var(--radius-control,14px);height:auto;min-height:0;gap:0;padding:0;margin:0}
- .v2-app--workspace .service-consumables-q [data-procedure-consumable-items] .ui-list__item{box-sizing:border-box;min-height:var(--h-list-row);padding:4px 12px}
 }
 
 /* Shared compact anchored table picker: search and explicit close stay above
@@ -1124,21 +1122,24 @@
 @media (min-width:768px) and (min-height:600px){
  .v2-app--workspace>.v2-layer-portal.is-q>.v2-layer-backdrop[data-v2-q="true"]>.v2-layer--standard.service-consumables-q{--v2-desktop-q-width:520px}
  .v2-app--workspace>.v2-layer-portal.is-q>.v2-layer-backdrop[data-v2-q="true"]>.v2-layer--standard.finance-manual-q:has([data-finance-manual-mode]:not([hidden])){--v2-desktop-q-width:600px;--v2-desktop-q-max-width:75%}
- .v2-app--workspace .service-consumables-q [data-procedure-consumable-items]>.ui-data-table--compact{border-radius:10px;overflow:hidden}
- .v2-app--workspace .service-consumables-q .ui-data-table--compact table{width:100%;min-width:0;table-layout:fixed;border-collapse:collapse}
- .v2-app--workspace .service-consumables-q .ui-data-table--compact td{box-sizing:border-box;padding:4px 8px;vertical-align:middle;text-align:left}
- .v2-app--workspace .service-consumables-q .ui-data-table--compact td{height:44px;font-size:13px;color:#41484F}
- .v2-app--workspace .service-consumables-q .ui-data-table--compact :is(th,td)[data-table-column="quantity"]{width:80px;padding-inline:4px}
- .v2-app--workspace .service-consumables-q .ui-data-table--compact :is(th,td)[data-table-column="unit"]{width:68px;padding-inline:4px;text-align:center}
- .v2-app--workspace .service-consumables-q .ui-data-table--compact :is(th,td)[data-table-column="remove"]{width:36px;padding-inline:4px;text-align:center}
- .v2-app--workspace .service-consumables-q .ui-data-table--compact td[data-table-column="remove"]>.ui-compact-button{margin:auto}
- .v2-app--workspace .service-consumables-q .service-consumable-title,.v2-app--workspace .service-consumables-q .service-consumable-subtitle{display:block;line-height:1.2;overflow-wrap:anywhere}
- .v2-app--workspace .service-consumables-q .service-consumable-title{font-weight:600}
- .v2-app--workspace .service-consumables-q .service-consumable-subtitle{font-size:11px;color:var(--text-secondary);margin-top:2px}
- .v2-app--workspace .service-consumables-q td[data-table-column="unit"]>.ui-select{width:100%;min-width:0;margin:0}
- .v2-app--workspace .service-consumables-q td[data-table-column="unit"] .ui-select__control{box-sizing:border-box;min-width:0;width:100%;padding:0 15px 0 4px;font-size:12px}
- .v2-app--workspace .service-consumables-q td[data-table-column="unit"] .ui-select__value{min-width:0;white-space:nowrap}
 }
+.v2-app--workspace .service-consumables-q [data-procedure-consumable-table]>.ui-data-table--compact{border-color:var(--border);background:var(--white);border-radius:10px;overflow:hidden}
+.v2-app--workspace .service-consumables-q .ui-data-table--compact table{width:100%;min-width:0;table-layout:fixed;border-collapse:collapse}
+.v2-app--workspace .service-consumables-q .ui-data-table--compact :is(th,td){box-sizing:border-box;min-width:0;padding:4px 8px;vertical-align:middle;text-align:left;border-color:var(--border)}
+.v2-app--workspace .service-consumables-q .ui-data-table--compact th{background:var(--v2-base);color:var(--white);font-size:12px;font-weight:750;text-transform:uppercase;white-space:nowrap;line-height:1.2}
+.v2-app--workspace .service-consumables-q .ui-data-table--compact td{height:var(--h-list-row,44px);font-size:13px;color:var(--text)}
+.v2-app--workspace .service-consumables-q .ui-data-table--compact tbody tr:last-child td{border-bottom:0}
+.v2-app--workspace .service-consumables-q .ui-data-table--compact :is(th,td)[data-table-column="quantity"]{width:80px;padding-inline:4px}
+.v2-app--workspace .service-consumables-q .ui-data-table--compact :is(th,td)[data-table-column="unit"]{width:68px;padding-inline:4px;text-align:center}
+.v2-app--workspace .service-consumables-q .ui-data-table--compact :is(th,td)[data-table-column="remove"]{width:36px;padding-inline:4px;text-align:center}
+.v2-app--workspace .service-consumables-q .ui-data-table--compact td[data-table-column="remove"]>.ui-compact-button{margin:auto}
+.v2-app--workspace .service-consumables-q .service-consumable-title,.v2-app--workspace .service-consumables-q .service-consumable-subtitle{display:block;line-height:1.2;overflow-wrap:anywhere}
+.v2-app--workspace .service-consumables-q .service-consumable-title{font-weight:600}
+.v2-app--workspace .service-consumables-q .service-consumable-subtitle{font-size:11px;color:var(--text-secondary);margin-top:2px}
+.v2-app--workspace .service-consumables-q td[data-table-column="unit"]>.ui-select{width:100%;min-width:0;margin:0}
+.v2-app--workspace .service-consumables-q td[data-table-column="unit"] .ui-select__control{box-sizing:border-box;min-width:0;width:100%;padding:0 15px 0 4px;font-size:12px}
+.v2-app--workspace .service-consumables-q td[data-table-column="unit"] .ui-select__value{min-width:0;white-space:nowrap}
+.v2-app--workspace .service-consumables-q [data-v2-q-header-content]>.desktop-q-toolbar>.desktop-q-action-slot.ui-compact-button--add{display:grid;place-items:center;background:transparent;border:0;border-radius:0;color:#111;flex:0 0 var(--ui-compact-size);width:var(--ui-compact-size);min-width:var(--ui-compact-size);max-width:var(--ui-compact-size);height:var(--ui-compact-size);min-height:var(--ui-compact-size);max-height:var(--ui-compact-size);margin:0;padding:0}
 
 /* All Q tool rows share the same 36px control line. Compact icon glyphs
    keep their original size, but their hit areas align with text buttons. */
@@ -1817,10 +1818,18 @@
 .v2-app--workspace .service-consumable-picker .desktop-table-picker-tools>.field>span:empty{display:none}
 .v2-app--workspace .service-consumable-picker [data-consumable-choices]>.ui-list{gap:0;border-radius:var(--radius-control,14px);overflow:hidden}
 .v2-app--workspace .service-consumable-picker .ui-list__item.desktop-table-picker-check{display:grid;grid-template-columns:var(--ui-compact-size,28px) minmax(0,1fr);align-items:center;gap:10px;justify-content:start}
-.v2-app--workspace .service-consumables-q [data-procedure-consumable-items]>.empty-state{box-sizing:border-box;width:100%;border-radius:var(--radius-control,14px);overflow:hidden;text-align:center;min-height:120px}
+.v2-app--workspace .service-consumables-q [data-procedure-consumable-table]>.empty-state{box-sizing:border-box;width:100%;border-radius:var(--radius-control,14px);overflow:hidden;text-align:center;min-height:120px}
+.v2-app--workspace .service-consumables-q [data-procedure-consumable-count]{margin:0 0 6px;padding:0 4px;color:var(--text);font-size:13px;font-variant-numeric:tabular-nums;white-space:nowrap}
 .v2-app--workspace .service-consumables-q [data-procedure-consumable-cost]:not([hidden]){margin:8px 0 0}
 .v2-app--workspace .service-consumables-q [data-procedure-consumable-cost][hidden]{display:none!important}
 @media (max-width:767px), (max-height:599px){
- .v2-app--workspace .service-consumables-q[data-q-compact-header] .desktop-q-toolbar>.ui-compact-button--add{background:var(--v2-base);border-color:var(--v2-base);color:var(--desktop-h-secondary-ink,#E0D6D6);width:var(--ui-button-height);height:var(--ui-button-height);min-width:var(--ui-button-height);max-width:var(--ui-button-height);min-height:var(--ui-button-height);max-height:var(--ui-button-height);flex:0 0 var(--ui-button-height);margin:0}
  .v2-app--workspace .service-consumables-q[data-q-compact-header] .desktop-q-toolbar+.v2-q-title{font-size:16px}
+ .v2-app--workspace .service-consumables-q .ui-data-table--compact th{font-size:10px;padding-inline:4px}
+ .v2-app--workspace .service-consumables-q .ui-data-table--compact :is(th,td)[data-table-column="quantity"]{width:64px}
+ .v2-app--workspace .service-consumables-q .ui-data-table--compact :is(th,td)[data-table-column="unit"]{width:54px}
+ .v2-app--workspace .service-consumables-q .ui-data-table--compact :is(th,td)[data-table-column="remove"]{width:32px;padding-inline:2px}
+ .v2-app--workspace .service-consumables-q .desktop-inline-capacity>.field{display:block;margin:0}
+ .v2-app--workspace .service-consumables-q .desktop-inline-capacity>.field>span{display:none}
+ .v2-app--workspace .service-consumables-q .desktop-inline-capacity input[type="number"]{box-sizing:border-box;width:100%;height:34px;min-height:34px;max-height:34px;padding:4px 6px;font-size:16px;appearance:textfield}
+ .v2-app--workspace .service-consumables-q td[data-table-column="unit"] .ui-select__control{height:34px;min-height:34px;max-height:34px}
 }

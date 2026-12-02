@@ -265,10 +265,10 @@ export async function openProcedureConsumables(procedureId, onSaved = () => {}) 
     catch { return JSON.stringify([rows, norms]); }
   };
   const initial = signature();
-  const panel = '<div data-procedure-consumable-items></div>' +
+  const panel = '<div data-procedure-consumable-items><p class="ui-list__secondary" data-procedure-consumable-count aria-label="Количество расходников" aria-live="polite"></p><div data-procedure-consumable-table></div></div>' +
     '<p class="ui-list__secondary" data-procedure-consumable-cost></p>' +
     '<div class="app-settings-panel">' +
-      compactButton({ kind: 'add', className: 'v2-desktop-tool-primary', data: 'data-procedure-consumable-add', aria: 'Добавить расходник' }) +
+      compactButton({ kind: 'add', data: 'data-procedure-consumable-add', aria: 'Добавить расходник' }) +
     '</div>' +
     '<div class="form-error" role="alert" data-procedure-consumable-error></div>' +
     actionBlock(button('Применить', { data: 'data-procedure-consumable-save' }));
@@ -276,7 +276,8 @@ export async function openProcedureConsumables(procedureId, onSaved = () => {}) 
     title: 'Расходник', variant: 'q', surface: 'app', className: 'service-consumables-q',
   }));
   if (!layer) return null;
-  const host = layer.querySelector('[data-procedure-consumable-items]');
+  const host = layer.querySelector('[data-procedure-consumable-table]');
+  const count = layer.querySelector('[data-procedure-consumable-count]');
   const costNode = layer.querySelector('[data-procedure-consumable-cost]');
   const errorNode = layer.querySelector('[data-procedure-consumable-error]');
   const save = layer.querySelector('[data-procedure-consumable-save]');
@@ -317,6 +318,7 @@ export async function openProcedureConsumables(procedureId, onSaved = () => {}) 
     if (add) add.disabled = saving;
   };
   const render = () => {
+    count.textContent = String(rows.length + norms.length);
     if (!rows.length && !norms.length) {
       host.innerHTML = emptyState('Расходников пока нет');
       sync();
@@ -324,97 +326,58 @@ export async function openProcedureConsumables(procedureId, onSaved = () => {}) 
     }
     const inventory = new Map(getInventoryItems().map(item => [String(item.itemId), item]));
     const groupMap = new Map(stockGroups.map(group => [String(group.groupId), group]));
-    if (desktop) {
-      const entries = [
-        ...norms.map((row, index) => {
-          const group = groupMap.get(String(row.groupId));
-          return { ...row, index, kind: 'group', title: group?.name || row.name || 'Группа недоступна',
-            subtitle: groupsLoaded && !group ? 'Группа недоступна' : 'Группа' };
-        }),
-        ...rows.map((row, index) => {
-          const item = inventory.get(String(row.itemId));
-          return { ...row, index, kind: 'position', title: item?.name || 'Позиция недоступна',
-            subtitle: item?.manufacturer || '', unit: row.unit || procedureConsumableUnit(item),
-            units: item ? procedureConsumableUnits(item) : [] };
-        }),
-      ];
-      const quantityCell = row => row.kind ? '<div class="desktop-inline-capacity">' +
-        field({ name: 'consumableQuantity-' + row.kind + '-' + row.index, type: 'number',
-          min: '0.000001', step: 'any', inputmode: 'decimal', placeholder: '—',
-          value: row.quantity ?? '', data: (row.kind === 'group'
-            ? 'data-consumable-norm-quantity' : 'data-consumable-quantity') +
-            ' data-consumable-index="' + row.index + '" aria-label="Расход ' + escapeHtml(row.title) + '"' }) +
-        '</div>' : '';
-      const unitCell = row => {
-        if (!row.kind) return '';
-        const units = row.kind === 'position' ? row.units : [];
-        // Retain a historical unit even when the current stock settings changed.
-        // It is never used as a fabricated conversion.
-        if (units.length > 1 || (units.length === 1 && row.unit && !units.includes(row.unit))) {
-          const options = units.includes(row.unit) || !row.unit ? units : [row.unit, ...units];
-          return select({ name: 'consumableUnit-' + row.index, value: row.unit,
-            aria: 'Единица расхода ' + row.title, options,
-            data: 'data-consumable-unit="' + row.index + '"' });
-        }
-        return escapeHtml(row.unit || units[0] || '—');
-      };
-      host.innerHTML = dataTable({ compact: true, caption: 'Расходники',
-        columns: [
-          { key: 'title', label: 'Наименование', sortable: false, render: row =>
-            '<span class="service-consumable-title">' + escapeHtml(row.title) + '</span>' +
-            (row.subtitle ? '<small class="service-consumable-subtitle">' + escapeHtml(row.subtitle) + '</small>' : '') },
-          { key: 'quantity', label: 'Расход', sortable: false, narrow: true, render: quantityCell },
-          { key: 'unit', label: 'Ед.', sortable: false, narrow: true, render: unitCell },
-          { key: 'remove', label: '', sortable: false, narrow: true, render: row => row.kind
-            ? compactButton({ kind: 'remove', aria: 'Убрать ' + row.title,
-              data: (row.kind === 'group' ? 'data-consumable-norm-remove' : 'data-consumable-remove') +
-                '="' + row.index + '"' }) : '' },
-        ],
-        rows: entries,
-      });
-      sync();
-      return;
-    }
-    const normMarkup = norms.map((row, index) => {
-      const group = groupMap.get(String(row.groupId));
-      const title = group?.name || row.name || 'Группа недоступна';
-      return '<div class="ui-list__item service-consumable-norm" data-consumable-norm-row="' + index + '">' +
-        '<span class="ui-list__main"><span class="ui-list__title">' + escapeHtml(title) + '</span>' +
-        '<span class="ui-list__secondary">' + escapeHtml(groupsLoaded && !group ? 'Группа недоступна' : 'Группа расхода') + '</span></span>' +
-        '<span class="service-consumable-inline-quantity">' +
-        field({ name: 'normQuantity' + index, type: 'number', min: '0.000001', step: 'any', inputmode: 'decimal',
-          placeholder: '—', value: row.quantity ?? '', data: 'data-consumable-norm-quantity aria-label="Количество расхода"' }) +
-        '<span>' + escapeHtml(row.unit) + '</span></span>' +
-        compactButton({ kind: 'remove', data: 'data-consumable-norm-remove="' + index + '"', aria: 'Убрать ' + title }) +
-        '</div>';
-    }).join('');
-    host.innerHTML = '<div class="ui-list ui-list--dense">' + normMarkup +
-      rows.map((row, index) => {
+    const entries = [
+      ...norms.map((row, index) => {
+        const group = groupMap.get(String(row.groupId));
+        return { ...row, index, kind: 'group', title: group?.name || row.name || 'Группа недоступна',
+          subtitle: groupsLoaded && !group ? 'Группа недоступна' : 'Группа' };
+      }),
+      ...rows.map((row, index) => {
         const item = inventory.get(String(row.itemId));
-        const title = item?.name || 'Позиция недоступна';
-        const unit = row.unit || (item ? procedureConsumableUnit(item) : '');
-        return '<div class="ui-list__item" data-consumable-row="' + index + '">' +
-          '<span class="ui-list__main">' +
-            '<span class="ui-list__title">' + escapeHtml(title) + '</span>' +
-            (item?.manufacturer ? '<span class="ui-list__secondary">' +
-              escapeHtml(item.manufacturer) + '</span>' : '') +
-          '</span>' +
-          '<span class="ui-list__right-secondary service-consumable-quantity">' +
-            field({ label: 'Расход', name: 'consumableQuantity' + index,
-              type: 'number', min: '0.000001', step: 'any', inputmode: 'decimal',
-              placeholder: '—', value: row.quantity ?? '', data: 'data-consumable-quantity' }) +
-            '<span>' + escapeHtml(unit) + '</span>' +
-          '</span>' +
-          compactButton({ kind: 'remove', data: 'data-consumable-remove="' + index + '"',
-            aria: 'Убрать ' + title }) +
-        '</div>';
-      }).join('') + '</div>';
+        return { ...row, index, kind: 'position', title: item?.name || 'Позиция недоступна',
+          subtitle: item?.manufacturer || '', unit: row.unit || procedureConsumableUnit(item),
+          units: item ? procedureConsumableUnits(item) : [] };
+      }),
+    ];
+    const quantityCell = row => row.kind ? '<div class="desktop-inline-capacity">' +
+      field({ name: 'consumableQuantity-' + row.kind + '-' + row.index, type: 'number',
+        min: '0.000001', step: 'any', inputmode: 'decimal', placeholder: '—',
+        value: row.quantity ?? '', data: (row.kind === 'group'
+          ? 'data-consumable-norm-quantity' : 'data-consumable-quantity') +
+          ' data-consumable-index="' + row.index + '" aria-label="Расход ' + escapeHtml(row.title) + '"' }) +
+      '</div>' : '';
+    const unitCell = row => {
+      if (!row.kind) return '';
+      const units = row.kind === 'position' ? row.units : [];
+      // Retain a historical unit even when the current stock settings changed.
+      // It is never used as a fabricated conversion.
+      if (units.length > 1 || (units.length === 1 && row.unit && !units.includes(row.unit))) {
+        const options = units.includes(row.unit) || !row.unit ? units : [row.unit, ...units];
+        return select({ name: 'consumableUnit-' + row.index, value: row.unit,
+          aria: 'Единица расхода ' + row.title, options,
+          data: 'data-consumable-unit="' + row.index + '"' });
+      }
+      return escapeHtml(row.unit || units[0] || '—');
+    };
+    host.innerHTML = dataTable({ compact: true, caption: 'Расходники',
+      columns: [
+        { key: 'title', label: 'Наименование', sortable: false, render: row =>
+          '<span class="service-consumable-title">' + escapeHtml(row.title) + '</span>' +
+          (row.subtitle ? '<small class="service-consumable-subtitle">' + escapeHtml(row.subtitle) + '</small>' : '') },
+        { key: 'quantity', label: 'Расход', sortable: false, narrow: true, render: quantityCell },
+        { key: 'unit', label: 'Ед.', sortable: false, narrow: true, render: unitCell },
+        { key: 'remove', label: '', sortable: false, narrow: true, render: row => row.kind
+          ? compactButton({ kind: 'remove', aria: 'Убрать ' + row.title,
+            data: (row.kind === 'group' ? 'data-consumable-norm-remove' : 'data-consumable-remove') +
+              '="' + row.index + '"' }) : '' },
+      ],
+      rows: entries,
+    });
     sync();
   };
   host.addEventListener('input', event => {
     if (event.target.matches?.('[data-consumable-norm-quantity]')) {
-      const index = Number(event.target.dataset.consumableIndex ??
-        event.target.closest('[data-consumable-norm-row]')?.dataset.consumableNormRow);
+      const index = Number(event.target.dataset.consumableIndex);
       if (!norms[index]) return;
       norms[index] = { ...norms[index], quantity: event.target.value };
       if (errorNode) errorNode.textContent = '';
@@ -422,8 +385,7 @@ export async function openProcedureConsumables(procedureId, onSaved = () => {}) 
       return;
     }
     if (!event.target.matches?.('[data-consumable-quantity]')) return;
-    const index = Number(event.target.dataset.consumableIndex ??
-      event.target.closest('[data-consumable-row]')?.dataset.consumableRow);
+    const index = Number(event.target.dataset.consumableIndex);
     if (!rows[index]) return;
     rows[index] = { ...rows[index], quantity: event.target.value };
     if (errorNode) errorNode.textContent = '';
