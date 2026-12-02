@@ -12,6 +12,7 @@ import { stockRootCriterion, stockNestedCriteria } from '../../inventory/stock-c
 import { stockGroupValue } from '../../inventory/grouping.js';
 import { catalogDisclosure } from '../../inventory/catalog-ui.js';
 import { stockFilterOptions } from '../../inventory/stock-filters.js';
+import { stockTableReplacementUnitCost } from '../../inventory/stock-table-values.js';
 import { loadConsumptionGroups } from '../../inventory/consumption-groups.js';
 import { checkControl, compactCheck, checkList, initCheckList } from '../../../ui/selection/check-list.js';
 import { loadInventory, loadInventoryCriteria } from '../../inventory/service.js';
@@ -46,28 +47,44 @@ export function normalizeProcedureConsumables(value = []) {
   return result;
 }
 
+// Same accepted unit aliases as Core inventory-usage. Normalization is
+// used for comparisons/display only; existing saved quantities are not migrated.
+function canonicalExpenseUnit(value) {
+  const unit = String(value ?? '').trim().toLocaleLowerCase('ru-RU');
+  const families = [
+    ['г','гр','гр.','грамм','граммы'], ['мл','миллилитр','миллилитры'],
+    ['шт.','шт','штука','штуки'], ['уп.','уп','упаковка','упаковки','пачка','пачки'],
+    ['кг','килограмм','килограммы'], ['л','литр','литры'], ['м','метр','метры'],
+    ['см','сантиметр','сантиметры'], ['м²','кв.м','кв. м'], ['пара','пары','пар'],
+    ['компл.','комплект','комплекты'],
+  ];
+  return families.find(values => values.includes(unit))?.[0] || '';
+}
+function expenseUnitLabel(value) {
+  return canonicalExpenseUnit(value) || String(value ?? '').trim();
+}
 export function procedureConsumableUnit(item = {}) {
-  return String(item.consumeUnit || item.unit || '').trim();
+  return expenseUnitLabel(item.consumeUnit || item.unit);
 }
 
 // Match the existing Core stock conversion contract, independently of price.
 // A sale/receipt unit is not automatically a consumption unit.
 export function procedureConsumableFactor(item = {}, unit = '') {
-  const stock = String(item.unit || '').trim();
-  const usage = String(unit || '').trim();
+  const stock = canonicalExpenseUnit(item.unit);
+  const usage = canonicalExpenseUnit(unit);
   if (!stock || !usage) return null;
   if (stock === usage) return 1;
   const metric = { 'кг>г': 0.001, 'г>кг': 1000, 'л>мл': 0.001, 'мл>л': 1000,
     'м>см': 0.01, 'см>м': 100 };
   if (metric[stock + '>' + usage]) return metric[stock + '>' + usage];
   const rule = (Array.isArray(item.conversionRules) ? item.conversionRules : [])
-    .find(value => String(value?.unit || '').trim() === usage);
+    .find(value => canonicalExpenseUnit(value?.unit) === usage);
   if (rule) {
     const factor = number(rule.stockPerUnit);
     return Number.isFinite(factor) && factor > 0 ? factor : null;
   }
   const nominal = number(item.nominalQuantity), pack = number(item.packageQuantity);
-  if (String(item.nominalUnit || '').trim() === usage && nominal > 0 && pack > 0)
+  if (canonicalExpenseUnit(item.nominalUnit) === usage && nominal > 0 && pack > 0)
     return pack / nominal;
   if (usage === 'уп.' || (usage === 'шт.' && ['г','мл'].includes(stock))) {
     const net = number(item.netPackageWeight);
@@ -81,26 +98,25 @@ export function procedureConsumableUnits(item = {}) {
     ...(Array.isArray(item.conversionRules) ? item.conversionRules.map(rule => rule?.unit) : []),
     item.nominalUnit, item.receiptUnit];
   // Offer only actual documented options, not every theoretical metric alias.
-  return [...new Set(candidates.map(unit => String(unit || '').trim()).filter(Boolean))]
+  return [...new Set(candidates.map(canonicalExpenseUnit).filter(Boolean))]
     .filter(unit => procedureConsumableFactor(item, unit) != null);
 }
 
 // Value per chosen consumption unit only when its conversion is documented.
 // A supplier's pack price must never be guessed to be a per-gram price.
 export function procedureConsumableCost(item = {}, unit = '') {
-  const stock = String(item.unit || '').trim();
-  const usage = String(unit || stock).trim();
+  const stock = canonicalExpenseUnit(item.unit);
+  const usage = canonicalExpenseUnit(unit || stock);
   if (!stock || !usage) return null;
-  let price = number(item.baseUnitPrice);
-  // An unconverted pack price is not the price of one glove or one gram.
-  // A direct per-piece/pack quote is usable only when receipt and stock units
-  // are explicitly the same physical unit.
-  if (price == null && (stock === 'шт.' || stock === 'уп.')
-    && String(item.receiptUnit || '').trim() === stock)
-    price = number(item.basePrice);
-  if (price == null || !(price >= 0)) return null;
   const factor = procedureConsumableFactor(item, usage);
-  return factor == null ? null : price * factor;
+  const price = number(item.baseUnitPrice);
+  if (price != null && price >= 0 && factor != null) return price * factor;
+  // Reuse the stock table's documented replacement-cost calculation when
+  // the server's base-unit quote is absent. Never treat a pack quote as a gram.
+  const replacement = stockTableReplacementUnitCost(item);
+  if (replacement && replacement.value >= 0 && canonicalExpenseUnit(replacement.unit) === usage)
+    return replacement.value;
+  return null;
 }
 
 export function procedureConsumableSummary(rows = [], items = []) {
@@ -326,7 +342,7 @@ function expenseIdentity(row) { return expenseKey(row.kind, row.kind === 'group'
 export function replaceProcedureExpense(entries, current, picked, kind) {
   const index = entries.indexOf(current);
   if (index < 0 || !picked || !['group', 'position'].includes(kind)) return false;
-  const replacement = { ...picked, kind, quantity: current.unit && current.unit === picked.unit ? current.quantity : null };
+  const replacement = { ...picked, kind, quantity: canonicalExpenseUnit(current.unit) && canonicalExpenseUnit(current.unit) === canonicalExpenseUnit(picked.unit) ? current.quantity : null };
   if (entries.some((row, i) => i !== index && expenseIdentity(row) === expenseIdentity(replacement))) return false;
   entries[index] = replacement;
   return true;
@@ -371,7 +387,7 @@ export async function openProcedureConsumables(procedureId, onSaved = () => {}) 
   if (!current) return openNotice({ title: 'Расходники', message: 'Услуга не найдена.' });
   let nextKey = 0;
   let sections = readProcedureConsumableSections(current).map(section => ({ ...section, key: String(++nextKey) }));
-  let stockGroups = [], groupsLoaded = false, saving = false, editing = false;
+  let stockGroups = [], groupsLoaded = false, inventoryLoaded = false, groupLoadFailed = false, inventoryLoadFailed = false, saving = false, editing = false;
   let disposeReorders = [];
   const allEntries = () => sections.flatMap(section => section.entries);
   const findSection = key => sections.find(section => section.key === key);
@@ -407,19 +423,43 @@ export async function openProcedureConsumables(procedureId, onSaved = () => {}) 
     const entries = allEntries();
     count.textContent = String(entries.length);
     costNode.hidden = !entries.length;
-    const exact = procedureConsumableSummary(entries.filter(row => row.kind === 'position'), getInventoryItems());
+    const items = new Map(getInventoryItems().map(item => [String(item.itemId), item]));
     const byGroup = new Map(stockGroups.map(group => [String(group.groupId), group]));
-    let total = exact.total, calculated = exact.calculated, missing = exact.missing;
-    for (const norm of entries.filter(row => row.kind === 'group')) {
-      const group = byGroup.get(String(norm.groupId));
-      const price = group?.unit === norm.unit ? number(group.averageUnitCost) : null;
-      const quantity = number(norm.quantity);
-      if (price == null || !(price >= 0) || !(quantity > 0)) { missing++; continue; }
+    let total = 0, calculated = 0;
+    const reasons = [];
+    for (const row of entries) {
+      const grouped = row.kind === 'group';
+      const source = grouped ? byGroup.get(String(row.groupId)) : items.get(String(row.itemId));
+      const title = source?.name || row.name || (grouped ? 'Группа' : 'Позиция');
+      const quantity = number(row.quantity);
+      const usage = canonicalExpenseUnit(row.unit || (grouped ? source?.unit : procedureConsumableUnit(source || {})));
+      let price = null, reason = '';
+      if (!(quantity > 0)) reason = 'не указан расход';
+      else if (!source) reason = grouped
+        ? (groupLoadFailed ? 'не удалось загрузить группы' : !groupsLoaded ? 'загрузка группы' : 'группа не найдена')
+        : (inventoryLoadFailed ? 'не удалось загрузить склад' : !inventoryLoaded ? 'загрузка склада' : 'позиция не найдена');
+      else if (grouped) {
+        if (!usage || canonicalExpenseUnit(source.unit) !== usage) reason = 'не совпадает единица группы';
+        else {
+          price = number(source.averageUnitCost);
+          if (!(price != null && price >= 0)) {
+            reason = source.incompatibleItemIds?.length ? 'нет пересчёта единиц у позиций группы'
+              : source.physicalBalance === 0 ? 'нулевой остаток группы'
+              : 'склад не вернул среднюю стоимость группы';
+          }
+        }
+      } else {
+        price = procedureConsumableCost(source, row.unit || procedureConsumableUnit(source));
+        if (price == null) reason = procedureConsumableFactor(source, usage) == null
+          ? 'нет пересчёта единиц' : 'нет стоимости единицы расхода';
+      }
+      if (reason || price == null || !(price >= 0)) { reasons.push(title + ': ' + (reason || 'нет стоимости')); continue; }
       total += price * quantity;
       calculated++;
     }
     costNode.textContent = !calculated ? 'Себестоимость: не рассчитана' :
-      (missing ? 'Рассчитано: ' : 'Себестоимость: ') + money(total) + (missing ? ' · не все расходы указаны' : '');
+      (reasons.length ? 'Рассчитано: ' : 'Себестоимость: ') + money(total);
+    if (reasons.length) costNode.textContent += '\n' + reasons.join('\n');
     action.textContent = editing ? 'Применить' : 'Редактировать';
     action.classList.toggle('ui-button--outline', !editing);
     action.disabled = saving || (editing && signature() === initial);
@@ -436,17 +476,21 @@ export async function openProcedureConsumables(procedureId, onSaved = () => {}) 
     return { ...row, ref: expenseIdentity(row),
       title: row.kind === 'group' ? group?.name || row.name || 'Группа недоступна' : item?.name || 'Позиция недоступна',
       subtitle: row.kind === 'group' ? (groupsLoaded && !group ? 'Группа недоступна' : 'Группа расхода') : item?.manufacturer || '',
-      unit: row.unit || (item ? procedureConsumableUnit(item) : group?.unit || ''),
+      unit: expenseUnitLabel(row.unit || (item ? procedureConsumableUnit(item) : group?.unit || '')),
     };
   };
   const table = section => {
     if (!section.entries.length) return emptyState('Расходников пока нет');
     const entries = section.entries.map(decorate);
     const attr = row => ' data-procedure-entry="' + escapeHtml(row.ref) + '"';
-    const quantity = row => !editing ? escapeHtml(row.quantity ?? '—') : '<div class="desktop-inline-capacity">' +
-      field({ name: 'consumableQuantity-' + section.key + '-' + row.ref, type: 'number', min: '0.000001',
-        step: 'any', inputmode: 'decimal', placeholder: '—', value: row.quantity ?? '',
+    const quantity = row => !editing ? escapeHtml(row.quantity ?? '—') :
+      '<div class="desktop-inline-capacity">' + field({ name: 'consumableQuantity-' + section.key + '-' + row.ref,
+        type: 'number', min: '0.000001', step: 'any', inputmode: 'decimal', placeholder: '—', value: row.quantity ?? '',
         data: 'data-procedure-quantity' + attr(row) + ' aria-label="Расход ' + escapeHtml(row.title) + '"' }) + '</div>';
+    const usageCell = row => !editing
+      ? '<span class="service-consumable-usage">' + escapeHtml([row.quantity ?? '—', row.unit || ''].filter(value => value !== '').join('\u00a0')) + '</span>'
+      : '<div class="inventory-editor-number service-consumable-inline-quantity">' + quantity(row) +
+        '<span class="inventory-editor-number__suffix">' + escapeHtml(row.unit || '—') + '</span></div>';
     const unit = row => escapeHtml(row.unit || '—');
     const combinedUsage = !desktop;
     const titleCell = row => {
@@ -459,9 +503,7 @@ export async function openProcedureConsumables(procedureId, onSaved = () => {}) 
         ...(editing ? [{ key: 'drag', label: '', sortable: false, narrow: true, render: row => dragHandle('row', row.title) }] : []),
         { key: 'title', label: 'Наименование', sortable: false, render: titleCell },
         ...(combinedUsage ? [{ key: 'usage', label: 'Расход', sortable: false, narrow: true,
-          render: row => editing
-            ? '<div class="service-consumable-inline-quantity">' + quantity(row) + '<span>' + unit(row) + '</span></div>'
-            : '<span class="service-consumable-usage">' + escapeHtml([row.quantity ?? '—', row.unit || ''].filter(value => value !== '').join('\u00a0')) + '</span>' }]
+          render: usageCell }]
           : [{ key: 'quantity', label: 'Расход', sortable: false, narrow: true, render: quantity },
              { key: 'unit', label: 'Ед.', sortable: false, narrow: true, render: unit }]),
         ...(editing ? [{ key: 'remove', label: '', sortable: false, narrow: true, render: row =>
@@ -629,10 +671,11 @@ export async function openProcedureConsumables(procedureId, onSaved = () => {}) 
     stockGroups = groups; groupsLoaded = true;
     if (layer.isConnected) { if (host.contains(document.activeElement)) sync(); else render(); }
   });
-  void groupLoad.catch(() => {});
+  void groupLoad.catch(() => { groupLoadFailed = true; if (layer.isConnected) sync(); });
   const inventoryLoad = loadInventory({ preferRecent: true }).then(() => {
+    inventoryLoaded = true;
     if (layer.isConnected) { if (host.contains(document.activeElement)) sync(); else render(); }
   });
-  void inventoryLoad.catch(() => {});
+  void inventoryLoad.catch(() => { inventoryLoadFailed = true; if (layer.isConnected) sync(); });
   return layer;
 }

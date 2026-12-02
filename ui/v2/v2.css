@@ -1850,7 +1850,7 @@
 .v2-app--workspace .service-consumables-q [data-procedure-consumable-table] .inventory-editor-panel__body{padding:0 0 8px}
 .v2-app--workspace .service-consumables-q [data-procedure-consumable-table] .ui-data-table--compact{border-color:var(--border);background:var(--white);border-radius:var(--radius-control);overflow:hidden}
 
-.v2-app--workspace .service-consumables-q [data-procedure-consumable-cost]:not([hidden]){margin:8px 0 0}
+.v2-app--workspace .service-consumables-q [data-procedure-consumable-cost]:not([hidden]){margin:8px 0 0;white-space:pre-line;overflow-wrap:anywhere}
 .v2-app--workspace .service-consumables-q [data-procedure-consumable-cost][hidden]{display:none!important}
 @media (max-width:767px), (max-height:599px){
  .v2-app--workspace .service-consumables-q .ui-data-table--compact thead{display:none}
@@ -1858,10 +1858,10 @@
  .v2-app--workspace .service-consumables-q .ui-data-table--compact col[data-table-column="usage"]{width:96px}
  .v2-app--workspace .service-consumables-q .ui-data-table--compact td[data-table-column="usage"]{text-align:right;padding-inline:4px 10px}
  .v2-app--workspace .service-consumables-q .service-consumable-usage{white-space:nowrap;font-variant-numeric:tabular-nums}
- .v2-app--workspace .service-consumables-q .service-consumable-inline-quantity{justify-content:flex-end;gap:4px;min-width:0}
- .v2-app--workspace .service-consumables-q .service-consumable-inline-quantity>.desktop-inline-capacity{flex:1 1 0;min-width:0}
- .v2-app--workspace .service-consumables-q .service-consumable-inline-quantity>span{min-width:0;flex:0 0 auto;white-space:nowrap}
- .v2-app--workspace .service-consumables-q .service-consumable-inline-quantity input[type="number"]{text-align:right}
+ .v2-app--workspace .service-consumables-q .service-consumable-inline-quantity{display:block;width:100%;min-width:0}
+ .v2-app--workspace .service-consumables-q .service-consumable-inline-quantity>.desktop-inline-capacity{width:100%;min-width:0}
+ .v2-app--workspace .service-consumables-q .service-consumable-inline-quantity>.inventory-editor-number__suffix{min-width:0;right:5px;bottom:auto;top:50%;transform:translateY(-50%);white-space:nowrap;font-size:12px}
+ .v2-app--workspace .service-consumables-q .service-consumable-inline-quantity input[type="number"]{text-align:right;padding-right:37px;font-variant-numeric:tabular-nums}
  .v2-app--workspace .service-consumables-q .ui-data-table--compact :is(th,td,col)[data-table-column="quantity"]{width:64px}
  .v2-app--workspace .service-consumables-q .ui-data-table--compact :is(th,td,col)[data-table-column="unit"]{width:54px}
  .v2-app--workspace .service-consumables-q .ui-data-table--compact :is(th,td,col)[data-table-column="remove"]{width:32px;padding-inline:2px}
