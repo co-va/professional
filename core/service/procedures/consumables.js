@@ -418,7 +418,7 @@ export async function openProcedureConsumables(procedureId, onSaved = () => {}) 
   const addSection = layer.querySelector('[data-procedure-section-add]');
   const addSectionWrap = addSection.parentElement;
   const desktop = isV2DesktopWorkspace(layer.closest('[data-v2-app]'));
-  moveDesktopQTool(action, { compactHeader: true });
+  moveDesktopQTool(action, { compactHeader: true, titleBelow: true });
   const sync = () => {
     const entries = allEntries();
     count.textContent = String(entries.length);
