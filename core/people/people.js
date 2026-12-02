@@ -476,11 +476,35 @@ const PEOPLE_METRIC_COLUMNS=[
   {key:'finance',label:'Оплачено / задолженность',width:150,default:true},
   {key:'visits',label:'Первое / последнее посещение',width:155,default:true},
 ];
+const PEOPLE_CONTACTS={phones:{label:'Дополнительный телефон',width:190},emails:{label:'Дополнительный Email',width:190},telegrams:{label:'Дополнительный Telegram',width:155}};
+function peopleContactKey(key){
+  const [field,index='0']=key.split(':');
+  return PEOPLE_CONTACTS[field]?{field,index:Number(index)}:null;
+}
+function peopleContactSlots(person,all,field){
+  const values=person[field]||[];
+  const result=[{owner:person.key,index:0,value:String(values[0]||'')}];
+  for(let i=1;i<values.length;i++)result.push({owner:person.key,index:i,value:String(values[i]||'')});
+  for(const member of memberPeople(person,all))if(member.key!==person.key)
+    (member[field]||[]).forEach((value,index)=>result.push({owner:member.key,index,value:String(value||'')}));
+  return result;
+}
+function peopleContactSlot(person,all,key){
+  const {field,index}=peopleContactKey(key),slots=peopleContactSlots(person,all,field);
+  return slots[index]||{owner:person.key,index:(person[field]||[]).length+Math.max(0,index-slots.length),value:''};
+}
+function peopleExtraDefinitions(all){
+  const primary=getPeople();
+  return Object.entries(PEOPLE_CONTACTS).map(([field,meta])=>{
+    const count=Math.max(2,...primary.map(person=>peopleContactSlots(person,all,field).length));
+    return {key:field+':extra',label:meta.label,default:false,columns:Array.from({length:count-1},(_,i)=>({key:field+':'+(i+1),label:meta.label+(count>2?' '+(i+1):''),width:meta.width}))};
+  });
+}
 function peopleColumnDefinitions(active){
   return [{key:'code',label:'Код',width:72,required:true,default:true},
     ...(active?PEOPLE_EDIT_COLUMNS.map(c=>({...c,default:true,required:c.key==='name'})):
       [{key:'name',label:'Клиент',width:210,required:true,default:true},...PEOPLE_EDIT_COLUMNS.filter(c=>!['name','surname','phones'].includes(c.key))]),
-    ...PEOPLE_METRIC_COLUMNS];
+    ...(active?peopleExtraDefinitions(getAllPeople()):[]),...PEOPLE_METRIC_COLUMNS];
 }
 function peopleColumnStorage(active){
   const profile=getProfile(),id=profile.platformAccountId||profile.id;
@@ -496,7 +520,8 @@ function peopleTableState(root){
 }
 function peopleVisibleColumns(edit){
   const settings=edit.active?edit.edit:edit.view;
-  return peopleColumnDefinitions(edit.active).filter(c=>c.required||(settings[c.key]??Boolean(c.default)));
+  const chosen=peopleColumnDefinitions(edit.active).filter(c=>c.required||(settings[c.key]??Boolean(c.default)));
+  return chosen.flatMap(c=>c.columns||[c]);
 }
 function openPeopleColumns(root,anchor){
   const edit=peopleTableState(root),settings=edit.active?edit.edit:edit.view;
@@ -508,14 +533,14 @@ function openPeopleColumns(root,anchor){
   }));
 }
 const peopleEqual=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
-function peoplePrimaryValue(person,key){
-  if(['phones','emails','telegrams'].includes(key))return String(person[key]?.[0]||'');
+function peoplePrimaryValue(person,key,all=getAllPeople()){
+  if(peopleContactKey(key))return peopleContactSlot(person,all,key).value;
   if(key==='links'||key==='tags')return person[key]||[];
   if(key==='discountPercent')return String(getPersonPriceCondition(person).sources.find(s=>s.type==='personal')?.percent||'');
   return String(person[key]||'');
 }
-function peopleDraftValue(edit,person,key){
-  return edit.drafts.get(person.key)?.get(key)?.value??peoplePrimaryValue(person,key);
+function peopleDraftValue(edit,person,key,all){
+  return edit.drafts.get(person.key)?.get(key)?.value??peoplePrimaryValue(person,key,all);
 }
 function setPeopleDraft(root,person,key,value){
   const edit=peopleTableState(root);
@@ -525,7 +550,7 @@ function setPeopleDraft(root,person,key,value){
     fields?.delete(key);if(!fields?.size)edit.drafts.delete(person.key);
   }else{
     if(!fields){fields=new Map();edit.drafts.set(person.key,fields);}
-    fields.set(key,{original,value,...(old?.submitted!==undefined?{submitted:old.submitted}:{})});
+    fields.set(key,{original,value,slot:old?.slot||(peopleContactKey(key)?peopleContactSlot(person,getAllPeople(),key):null)});
   }
   syncPeopleTableEdit(root);
 }
@@ -533,11 +558,11 @@ function peopleFieldText(key,value){
   if(key==='gender')return ({female:'Женский',male:'Мужской'})[value]||'';
   if(key==='tags'){const catalog=getTags();return value.map(id=>catalog.find(t=>t.id===id)?.name||id).join(', ');}
   if(key==='links')return value.map(l=>l.url).join(', ');
-  if(key==='telegrams'&&isTelegramUserId(value))return telegramDisplay(value);
+  if(peopleContactKey(key)?.field==='telegrams'&&isTelegramUserId(value))return telegramDisplay(value);
   return String(value??'');
 }
 function peopleInlineCell(row,column,edit){
-  const person=row.person,key=column.key,value=peopleDraftValue(edit,person,key);
+  const person=row.person,key=column.key,value=peopleDraftValue(edit,person,key,row.all),contact=peopleContactKey(key),contactField=contact?.field;
   const program=key==='discountPercent'&&getPersonPriceCondition(person).sources.find(s=>s.type==='program');
   if(program)return escapeHtml(String(program.percent)+'%');
   if(!edit.active)return escapeHtml(peopleFieldText(key,value));
@@ -545,10 +570,10 @@ function peopleInlineCell(row,column,edit){
   let control;
   if(key==='gender')control=select({name:fieldName,value,options:[{value:'',label:'Не указан'},{value:'female',label:'Женский'},{value:'male',label:'Мужской'}],aria});
   else if(['birthDate','links','tags'].includes(key))control=button(escapeHtml(peopleFieldText(key,value)||'—'),{variant:'secondary',className:'people-table-value',data:'data-people-cell-popup',aria});
-  else if(key==='telegrams'&&isTelegramUserId(value))return escapeHtml(telegramDisplay(value));
-  else control=field({name:fieldName,value,type:key==='discountPercent'?'number':key==='phones'?'tel':key==='emails'?'email':'text',autocomplete:'off',...(key==='discountPercent'?{min:'0',max:'100',step:'any',inputmode:'decimal'}:{}),data:'aria-label="'+escapeHtml(aria)+'"'});
-  const extras=key==='phones'?businessEntries(person,row.all,key).filter(e=>e.value!==person.phones?.[0]):key==='emails'?businessEntries(person,row.all,key).filter(e=>e.value!==person.emails?.[0]):[];
-  const extraLabel=extras.length?'<span class="people-table-person__phone people-table-extra" title="'+escapeHtml(extras.map(e=>e.value).join(', '))+'">'+(key==='phones'?'Доп. телефон: ':'Доп. Email: ')+escapeHtml(extras.map(e=>e.value).join(', '))+'</span>':'';
+  else if(contactField==='telegrams'&&isTelegramUserId(value))return escapeHtml(telegramDisplay(value));
+  else control=field({name:fieldName,value,type:key==='discountPercent'?'number':contactField==='phones'?'tel':contactField==='emails'?'email':'text',autocomplete:'off',...(key==='discountPercent'?{min:'0',max:'100',step:'any',inputmode:'decimal'}:{}),data:'aria-label="'+escapeHtml(aria)+'"'});
+  const extras=contact&&contact.index===0&&!edit.edit[contact.field+':extra']?peopleContactSlots(person,row.all,contact.field).slice(1).map((slot,i)=>peopleDraftValue(edit,person,contact.field+':'+(i+1),row.all)).filter(Boolean):[];
+  const extraLabel=extras.length?'<span class="people-table-person__phone people-table-extra" title="'+escapeHtml(extras.join(', '))+'">'+escapeHtml(PEOPLE_CONTACTS[contact.field].label+': '+extras.join(', '))+'</span>':'';
   return '<div class="stock-inline-cell" data-people-inline-key="'+escapeHtml(key)+'" data-people-inline-id="'+escapeHtml(person.key)+'">'+control+extraLabel+'</div>';
 }
 function openPeopleCellEditor(root,person,key){
@@ -580,19 +605,14 @@ function syncPeopleTableEdit(root){
   if(save){save.hidden=!dirty;save.disabled=edit.busy;}
   toolbar?.querySelectorAll('[data-people-desktop-excel],[data-people-desktop-view],[data-people-desktop-add]').forEach(c=>c.disabled=edit.active||edit.busy);
   toolbar?.querySelectorAll('[data-people-columns],[data-people-desktop-filter],[data-people-desktop-sort]').forEach(c=>c.disabled=edit.busy);
-  if(root.peopleSearchInput)root.peopleSearchInput.disabled=edit.busy;
+  if(root.peopleSearchInput)root.peopleSearchInput.disabled=edit.busy||edit.retryKeys.size>0;
   const host=root.querySelector('[data-people-list-host]');
-  if(host){host.inert=edit.busy;host.toggleAttribute('data-people-table-editing',edit.active);}
+  if(host){host.inert=edit.busy||edit.retryKeys.size>0;host.toggleAttribute('data-people-table-editing',edit.active);}
 }
 function applyPeopleTableField(person,key,value){
-  if(['phones','emails','telegrams'].includes(key)){
-    const next=String(value||'').trim();
-    if(key==='phones'&&!normalizePhoneForStorage(next)&&next)throw new Error('Проверьте телефон клиента: '+name(person));
-    if(key==='emails'&&next&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(next))throw new Error('Проверьте Email клиента: '+name(person));
-    if(key==='telegrams'&&isTelegramUserId(person.telegrams?.[0]))throw new Error('Telegram привязан к аккаунту.');
-    const extra=(person[key]||[]).slice(1);
-    person[key]=next?[next,...extra]:extra;
-  }else if(key==='discountPercent'){
+  if(peopleContactKey(key))throw new Error('Контакты сохраняются по исходным позициям.');
+
+  else if(key==='discountPercent'){
     if(getPersonPriceCondition(person).sources.some(s=>s.type==='program'))throw new Error('Скидка определяется программой: '+name(person));
     const n=Number(String(value||'0').replace(',','.'));
     if(!Number.isFinite(n)||n<0||n>100)throw new Error('Скидка должна быть от 0 до 100%.');
@@ -612,22 +632,45 @@ async function savePeopleTable(root){
   edit.busy=true;syncPeopleTableEdit(root);
   try{
     if(!isBusinessServerReady())throw new Error('Нет соединения с сервером. Изменения не сохранены.');
-    await Promise.all([...edit.drafts].filter(([,fields])=>fields.has('discountPercent')).map(([id])=>listPersonDeposits(id)));
-    const all=getAllPeople(),changed=new Set(edit.retryKeys);
-    for(const [id,fields] of edit.drafts){
-      const person=all.find(p=>p.key===id);
-      if(!person)throw new Error('Клиент больше не доступен.');
-      for(const [key,draft] of fields){
-        const current=peoplePrimaryValue(person,key);
-        if(!peopleEqual(current,draft.original)&&!peopleEqual(current,draft.submitted))throw new Error('Данные клиента изменились: '+name(person));
-        if(!peopleEqual(current,draft.submitted)||!peopleEqual(draft.value,draft.submitted))applyPeopleTableField(person,key,draft.value);
-        changed.add(id);
+    if(!edit.retryKeys.size){
+      await Promise.all([...edit.drafts].filter(([,fields])=>fields.has('discountPercent')).map(([id])=>listPersonDeposits(id)));
+      const all=getAllPeople(),changed=new Set(),contactChanges=[];
+      for(const [id,fields] of edit.drafts){
+        const person=all.find(p=>p.key===id);
+        if(!person)throw new Error('Клиент больше не доступен.');
+        for(const [key,draft] of fields){
+          if(!peopleEqual(peoplePrimaryValue(person,key,all),draft.original))throw new Error('Данные клиента изменились: '+name(person));
+          const contact=peopleContactKey(key);
+          if(contact){
+            const slot=peopleContactSlot(person,all,key);
+            if(!peopleEqual(slot,draft.slot))throw new Error('Связь контакта изменилась: '+name(person));
+            let next=String(draft.value||'').trim();
+            if(contact.field==='phones'&&next){next=normalizePhoneForStorage(next);if(!next)throw new Error('Проверьте телефон клиента: '+name(person));}
+            if(contact.field==='emails'&&next&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(next))throw new Error('Проверьте Email клиента: '+name(person));
+            if(contact.field==='telegrams'&&isTelegramUserId(slot.value))throw new Error('Telegram привязан к аккаунту.');
+            contactChanges.push({field:contact.field,slot,next});
+          }else{
+            applyPeopleTableField(person,key,draft.value);
+            changed.add(id);
+          }
+        }
       }
+      const touched=new Map();
+      for(const {field,slot,next} of contactChanges){
+        const owner=all.find(p=>p.key===slot.owner);
+        if(!owner)throw new Error('Связанный контакт больше не доступен.');
+        const groupKey=owner.key+'|'+field;
+        if(!touched.has(groupKey))touched.set(groupKey,{owner,field,values:[...(owner[field]||[])]});
+        touched.get(groupKey).values[slot.index]=next;
+        changed.add(owner.key);
+      }
+      for(const {owner,field,values} of touched.values())owner[field]=values.filter(Boolean);
+      savePeople(all);
+      edit.retryKeys=changed;
+    }else{
+      // Retry the exact queued local snapshot without re-applying shifted contact indices.
+      savePeople(getAllPeople(),{retryKeys:edit.retryKeys});
     }
-    savePeople(all,{retryKeys:edit.retryKeys});
-    edit.retryKeys=changed;
-    const submitted=getAllPeople();
-    for(const [id,fields] of edit.drafts){const person=submitted.find(p=>p.key===id);if(person)for(const [key,draft] of fields)draft.submitted=peoplePrimaryValue(person,key);}
     await flushBusinessPersistence();
     edit.drafts.clear();edit.retryKeys.clear();edit.active=false;root.peopleVisitIndex=null;
   }catch(error){openNotice({title:'Редактор клиентов',message:error instanceof Error?error.message:'Не удалось сохранить данные клиентов.'});}
@@ -645,7 +688,7 @@ function desktopPeopleTable(root,items,visitIndex){
   const headings=(a,b)=>()=>'<span>'+a+'</span><span>'+b+'</span>';
   const columns=[{key:'select',label:'',width:44,narrow:true,sortable:false,header:()=>check('data-people-select-all','Выбрать все видимые контакты',allSelected),render:row=>check('data-people-select="'+escapeHtml(row.key)+'"','Выбрать '+row.name,selected.has(String(row.key)))}];
   for(const column of peopleVisibleColumns(edit)){
-    const c={...column,sortable:false};
+    const c={...column,sortable:edit.active&&!['code','account','visitCount','finance','visits'].includes(column.key)};
     if(c.key==='code')c.render=row=>escapeHtml(row.code);
     else if(c.key==='name'&&!edit.active)c.render=row=>'<div class="people-table-person"><span class="people-table-person__name">'+escapeHtml(row.name)+'</span>'+(row.phone?'<span class="people-table-person__phone">'+escapeHtml(row.phone)+'</span>':'')+'</div>';
     else if(c.key==='account')c.render=row=>row.account?'Да':'Нет';
@@ -667,6 +710,7 @@ function desktopPeopleTable(root,items,visitIndex){
     return {person,all,key:person.key,code:display.uei,name:display.name,phone:display.phone,account,
       firstVisit:metadata.firstAttended||'',lastVisit:metadata.lastAttended||'',visitCount:metadata.visitCount??0,paidTotal:metadata.paidTotal,debt:metadata.debt};
   });
+  if(edit.active&&edit.sortKey){const direction=edit.sortDesc?-1:1;rows.sort((a,b)=>{const av=peopleFieldText(edit.sortKey,peopleDraftValue(edit,a.person,edit.sortKey,all)),bv=peopleFieldText(edit.sortKey,peopleDraftValue(edit,b.person,edit.sortKey,all));return direction*String(av).localeCompare(String(bv),'ru',{numeric:true});});}
   const min=columns.reduce((sum,c)=>sum+c.width,0);
   const colgroup='<colgroup>'+columns.map(c=>'<col'+(c.key==='name'&&!edit.active?'':' style="width:'+c.width+'px"')+'>').join('')+'</colgroup>';
   return dataTable({columns,rows,caption:'Клиенты',compact:true}).replace('<table>','<table style="min-width:'+min+'px;table-layout:fixed">'+colgroup);
@@ -740,6 +784,11 @@ function refreshPeopleList(root) {
     const editState=peopleTableState(root);
     syncPeopleTableEdit(root);
     if(editState.active){
+      host.querySelectorAll('[data-table-sort]').forEach(control=>{
+        const key=control.dataset.tableSort;
+        if(editState.sortKey===key){control.closest('th')?.setAttribute('aria-sort',editState.sortDesc?'descending':'ascending');control.textContent+=editState.sortDesc?' ↓':' ↑';}
+        control.addEventListener('click',()=>{editState.sortDesc=editState.sortKey===key?!editState.sortDesc:false;editState.sortKey=key;refreshPeopleList(root);});
+      });
       host.querySelectorAll('[data-people-inline-key]').forEach(cell=>{
         const person=items.find(p=>p.key===cell.dataset.peopleInlineId),key=cell.dataset.peopleInlineKey;
         if(!person)return;
