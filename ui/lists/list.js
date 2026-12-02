@@ -61,7 +61,7 @@ export function list({ items = [], className = '' } = {}) {
       `<span class="ui-list__main">${overline}<span class="ui-list__title">${escapeHtml(item.title ?? '')}</span>` +
       (primarySecondary || secondaryIndicator ? `<span class="ui-list__secondary">${secondaryMarkup}</span>` : '') +
       `</span>` +
-      (rightSecondary.length ? `<span class="ui-list__right-secondary">${rightSecondary.map((value) => `<span>${escapeHtml(value)}</span>`).join('')}</span>` : '') +
+      (!interactive&&item.columnEditor ? `<div class="ui-list__editor">${item.columnEditor}</div>` : rightSecondary.length ? `<span class="ui-list__right-secondary">${rightSecondary.map((value) => `<span>${escapeHtml(value)}</span>`).join('')}</span>` : '') +
       `</${tag}>`;
   }).join('')}</div>`;
 }
