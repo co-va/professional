@@ -1,4 +1,4 @@
-import { VIEW_ICON, GROUP_ICON, BULK_ICON } from '../../ui/buttons/index.js';
+import { VIEW_ICON, GROUP_ICON, BULK_ICON, ADD_ICON } from '../../ui/buttons/index.js';
 import {
   button,
   compactButton,
@@ -120,11 +120,11 @@ export function renderService(root, navigateBack = () => {}) {
         ${button(GROUP_ICON,{variant:'secondary',className:'people-desktop-icon',data:'data-service-tool="grouping" title="Группы"',aria:'Группы'})}
         ${button(VIEW_ICON,{variant:'secondary',className:'people-desktop-icon',data:'data-service-tool="appearance" title="Вид"',aria:'Вид'})}
         ${button('+',{variant:'secondary',className:'people-desktop-icon people-desktop-add',data:'data-service-add title="'+addAria+'"',aria:addAria})}
-      </div></div></section> ` : `<div class="ui-header-action-stack" data-service-mobile-toolbar><div class="ui-header-actions" data-service-mode-row>${navMarkup}</div><div class="ui-header-actions" data-service-mobile-actions>
+      </div></div></section> ` : `<div class="ui-header-action-stack" data-service-mobile-toolbar><div class="ui-header-actions" data-service-mode-row>${navMarkup}
       ${button(BULK_ICON,{variant:'secondary',data:'data-service-table-edit aria-pressed="false"',aria:'Редактор'})}
       ${button(GROUP_ICON,{variant:'secondary',data:'data-service-tool="grouping"',aria:'Группы'})}
       ${button(VIEW_ICON,{variant:'secondary',data:'data-service-tool="appearance"',aria:'Вид'})}
-      ${button('+',{data:'data-service-add',aria:addAria})}
+      ${button(ADD_ICON,{data:'data-service-add',aria:addAria})}
     </div><div class="ui-header-query">
       ${compactButton({kind:'columns',data:'data-service-columns',aria:'Поля списка'})}
       <div class="people-search ui-search-field">${field({name:'serviceSearch',type:'search',placeholder:'Поиск',autocomplete:'off',value:desktopState.query,data:'data-service-search'})}</div>
