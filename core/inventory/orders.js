@@ -1,7 +1,7 @@
 import {inventoryDesktop,inventoryDesktopHeader,inventoryDesktopFilter,inventoryDesktopSort,inventoryTable,inventoryRowButton,bindInventoryTableRows,applyInventoryTableHierarchy} from './desktop.js';
 import {
   actionBlock, button, compactButton, datePicker, emptyState, field, initDatePickers,
-  modal, mountModal, mountV2ZLayer, openNotice, openSharedProfileSettingsMenu,
+  modal, mountModal, mountV2ZLayer, openNotice, setV2ZHeaderRows,
   select, list, twoColumnLayout, v2ListEntries, v2ListEntry, v2ZLayer,
   workspaceHeaderContext, v2Section,
 } from '../../ui/ui.js';
@@ -186,7 +186,7 @@ function orderListMarkup(root, desktop = false, companyOrders = null, {showSuppl
   const status = String(root.dataset.inventoryOrdersStatus || '');
   const supplier = String(root.dataset.inventoryOrdersSupplier || '');
   const sorting = String(root.dataset.inventoryOrdersSort || 'recent');
-  const query=desktop?String(root.dataset.inventoryOrdersSearch||'').trim().toLocaleLowerCase('ru'):'';
+  const query=String(root.dataset.inventoryOrdersSearch||'').trim().toLocaleLowerCase('ru');
   const orders = (companyOrders||getInventoryOrders()).filter(order =>
     (!status || order.status === status) && (!supplier || order.supplier === supplier)
     &&(!query||[orderNumber(order.orderId),order.supplier,order.note,statusLabel(order.status)].join(' ').toLocaleLowerCase('ru').includes(query)));
@@ -1263,10 +1263,9 @@ function openInventoryOrderZ(root, orderId) {
   const title='Заказ № ' + orderNumber(orderId);
   const markup = workspaceHeaderContext({
     title,
-    ...(desktop?{}:{v: { data: 'data-inventory-order-z-menu', aria: 'Действия заказа' }}),
   })+(desktop
     ?'<div data-inventory-order-z-lines data-inventory-desktop-table></div><p class="form-error" data-order-z-edit-error role="alert" hidden></p><div data-inventory-order-z-summary hidden></div>'+actionBlock(button('Удалить',{variant:'danger',data:'data-order-z-delete hidden'}),{className:'v2-desktop-danger-footer stock-selection-danger-footer'})
-    :'<div data-inventory-order-z-summary></div><div data-inventory-order-z-lines></div>');
+    :'<div data-inventory-order-z-summary></div><div data-inventory-order-z-lines></div>'+actionBlock(button('Удалить',{variant:'danger',data:'data-order-z-delete hidden data-ui-keyboard-action="auxiliary"'}),{className:'people-overview-footer'}));
   const layer = mountV2ZLayer(root, v2ZLayer(markup), { stack: true });
   if (!layer) return;
   const summary = layer.querySelector('[data-inventory-order-z-summary]');
@@ -1638,11 +1637,13 @@ function openInventoryOrderZ(root, orderId) {
       summary.innerHTML='<p>'+escapeHtml(order.supplier||'Контрагент не указан')+'</p><p>'+escapeHtml(dateLabel(order.createdAt))
         +' · Всего '+escapeHtml(String(units))+' шт.</p><p>'+escapeHtml(priceSummary)+'</p>'+claimSummary;
       itemsList.innerHTML=list({className:'ui-list--dense',items:order.lines.map(supplierOrderLine)});
+      renderMobileOrderTools();
+      if(deleteControl){deleteControl.hidden=order.status!=='formed';deleteControl.disabled=busy;}
     }
     // Supplier exports remain available after payment or receipt.
   };
 
-  const openOrderActions=()=>{
+  const renderMobileOrderTools=()=>{
     const fresh = current();
     if (!fresh) return;
     const exportAction = { id: 'export', label: 'Выгрузить / поделиться',
@@ -1661,9 +1662,8 @@ function openInventoryOrderZ(root, orderId) {
             openInventoryOrderCarryOver(layer, orderId, () => {
               saveAndRefresh();
             }) },
-          { id: 'pay', label: 'Оплатить', onSelect: openPayQ },
+          ...(String(fresh.supplier||'').trim()?[{ id: 'pay', label: 'Оплатить', onSelect: openPayQ }]:[]),
           exportAction,
-          { id: 'delete', label: 'Удалить заказ', variant: 'danger', onSelect: openDeleteQ },
         ]
       : fresh.status === 'paid'
         ? [{ id: 'receive', label: 'Получен', onSelect: openReceiveQ }, exportAction]
@@ -1674,12 +1674,14 @@ function openInventoryOrderZ(root, orderId) {
               : []),
             exportAction,
           ] : [exportAction];
-    openSharedProfileSettingsMenu({
-      title: 'Заказ № ' + orderNumber(orderId),
-      actions,
-    });
+    const icons = {supplier:'profile',edit:'bulk',invoice:'document',unavailable:'repeat','supplier-return':'repeat','supplier-refund':'payment'};
+    const tool = action => icons[action.id]
+      ? compactButton({kind:icons[action.id],data:'data-order-action="'+action.id+'"',aria:action.label})
+      : button(action.id==='export'?DATA_EXCHANGE_ICON:action.label,{variant:action.id==='pay'||action.id==='receive'?'primary':'secondary',data:'data-order-action="'+action.id+'"',aria:action.label});
+    const rows = [actions.filter(action=>!['pay','receive'].includes(action.id)),actions.filter(action=>['pay','receive'].includes(action.id))].filter(row=>row.length);
+    const [header] = setV2ZHeaderRows(layer,['<div class="ui-header-action-stack">'+rows.map(row=>'<div class="ui-header-actions">'+row.map(tool).join('')+'</div>').join('')+'</div>']);
+    for(const action of actions) header?.querySelector('[data-order-action="'+action.id+'"]')?.addEventListener('click',()=>action.onSelect());
   };
-  if(!desktop)layer.querySelector('[data-inventory-order-z-menu]')?.addEventListener('click',openOrderActions);
   deleteControl?.addEventListener('click',openDeleteQ);
   render();
 }
@@ -1692,10 +1694,6 @@ export async function renderInventoryOrders(root) {
   const title=combined?'Контрагенты':'Заказы';
   root.innerHTML = `${workspaceHeaderContext({
     title,
-    ...(desktop ? {} : {
-      v: { data: 'data-inventory-orders-menu', aria: 'Сортировка и фильтр заказов' },
-      c: { label: '+', data: 'data-inventory-add-order', aria: 'Сформировать заказ' },
-    }),
   })}${combined
     ? '<div data-counterparties-list data-counterparty-order-bands></div>'
     : '<div data-inventory-orders-list'+(desktop?' data-inventory-desktop-table':'')+'></div>'}`;
@@ -1707,11 +1705,13 @@ export async function renderInventoryOrders(root) {
       {label:VIEW_ICON,className:'v2-desktop-tool-icon',data:'data-counterparty-desktop-view',aria:'Вид карты контрагента'},
     ]:[]),
     {label:'+',className:'v2-desktop-tool-primary',data:'data-inventory-add-order',aria:combined?'Добавить':'Сформировать заказ'},
-  ]):null;
+  ]):setV2ZHeaderRows(root,['<div class="ui-header-action-stack"><div class="ui-header-actions">'+button('+',{data:'data-inventory-add-order',aria:'Сформировать заказ'})+'</div><div class="ui-header-query">'+
+    '<div class="ui-search-field">'+field({name:'inventoryOrdersSearch',type:'search',placeholder:'Поиск',value:root.dataset.inventoryOrdersSearch||'',data:'data-inventory-orders-search'})+'</div>'+
+    compactButton({kind:'filter',data:'data-inventory-orders-filter',aria:'Фильтр'})+compactButton({kind:'sort',data:'data-inventory-orders-sort',aria:'Сортировка'})+'</div></div>'])[0];
   const openControls = (kind,anchor=root) => {
     const suppliers = [...new Set(getInventoryOrders().map(order => order.supplier).filter(Boolean))]
       .sort((a, b) => a.localeCompare(b, 'ru'));
-    if(desktop&&kind==='filter'){
+    if(kind==='filter'){
       inventoryDesktopFilter(anchor,{ordersZ1Status:root.dataset.inventoryOrdersStatus||'',ordersZ1Supplier:root.dataset.inventoryOrdersSupplier||''},state=>'<div class="form-grid">'+
         select({label:'Статус',name:'ordersZ1Status',value:state.ordersZ1Status,options:[{value:'',label:'Все'},{value:'formed',label:'Сформирован'},{value:'paid',label:'Оплачен'},{value:'received',label:'Получен'}]})+
         select({label:'Поставщик',name:'ordersZ1Supplier',value:state.ordersZ1Supplier,options:[{value:'',label:'Все'},...suppliers.map(value=>({value,label:value}))]})+'</div>',state=>{
@@ -1737,7 +1737,7 @@ export async function renderInventoryOrders(root) {
             ...suppliers.map(value => ({ value, label: value }))] }),
       ].join('')}
       ${actionBlock(button('Применить', { data: 'data-inventory-orders-apply' }))}</div>`;
-    if(desktop&&kind==='sort'){
+    if(kind==='sort'){
       inventoryDesktopSort(anchor,[{value:'recent',label:'Сначала новые'},{value:'oldest',label:'Сначала старые'},{value:'price',label:'По сумме'}],root.dataset.inventoryOrdersSort||'recent',value=>{root.dataset.inventoryOrdersSort=value;refreshOrderList(root);});return;
     }
     const popup = mountModal(anchor, modal(html, {
@@ -1755,11 +1755,6 @@ export async function renderInventoryOrders(root) {
       refreshOrderList(root);
     });
   };
-  root.querySelector('[data-inventory-orders-menu]')?.addEventListener('click', () =>
-    openSharedProfileSettingsMenu({ title: 'Заказы', actions: [
-      { id: 'sort', label: 'Сортировка', onSelect: () => openControls('sort') },
-      { id: 'filter', label: 'Фильтр', onSelect: () => openControls('filter') },
-    ] }));
   header?.querySelector('[data-inventory-orders-search]')?.addEventListener('input',event=>{root.dataset.inventoryOrdersSearch=event.target.value;refreshOrderList(root);});
   header?.querySelector('[data-inventory-orders-filter]')?.addEventListener('click',event=>openControls('filter',event.currentTarget));
   header?.querySelector('[data-inventory-orders-sort]')?.addEventListener('click',event=>openControls('sort',event.currentTarget));

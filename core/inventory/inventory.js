@@ -14,7 +14,6 @@ import {
   mountModal,
   mountV2ZLayer,
   openNotice,
-  openSharedProfileSettingsMenu,
   page,
   list,
   select,
@@ -841,10 +840,9 @@ function openMovementEditor(root, movementId = '', kind = 'CONSUMPTION', { recor
   const filterValues = Object.fromEntries(availableFilters.map(({ key }) => [key, '']));
   const selectionMarkup = `${workspaceHeaderContext({
     title: 'Движение',
-    v: { data: 'data-inventory-movement-v', aria: 'Фильтр материалов' },
   })}<div class="form-grid" data-inventory-movement-selection>
     ${recordLabel ? `<p>${escapeHtml(recordLabel)}</p>` : ''}
-    ${stockSearchField('', 'data-inventory-movement-search')}
+    <div class="ui-header-query">${stockSearchField('', 'data-inventory-movement-search')}${compactButton({kind:'filter',data:'data-inventory-movement-filter',aria:'Фильтр'})}</div>
     <p data-inventory-movement-count></p>
     <div data-inventory-movement-choices></div>
     ${actionBlock(button('Продолжить', { data: 'data-inventory-movement-next', disabled: !selected.size }))}
@@ -868,6 +866,8 @@ function openMovementEditor(root, movementId = '', kind = 'CONSUMPTION', { recor
       ],
     }) : `<h2 class="v2-q-title">${escapeHtml(movementTitle({ kind: actualKind }))}</h2>`;
     header.innerHTML = operationControl;
+    const query = selectionLayer.querySelector('[data-inventory-movement-search]')?.closest('.ui-header-query');
+    if (query) header.append(query);
   }
   const choiceHost = selectionLayer.querySelector('[data-inventory-movement-choices]');
   const search = selectionLayer.querySelector('[data-inventory-movement-search]');
@@ -928,15 +928,8 @@ function openMovementEditor(root, movementId = '', kind = 'CONSUMPTION', { recor
     nextButton.disabled = selected.size === 0;
   });
   search?.addEventListener('input', renderChoices);
-  selectionLayer.querySelector('[data-inventory-movement-v]')?.addEventListener('click', () => {
-    openSharedProfileSettingsMenu({
-      title: 'Движение',
-      actions: [{
-        id: 'filter',
-        label: 'Фильтр',
-        onSelect: () => openInventoryItemFilters(selectionLayer, availableFilters, filterValues, renderChoices),
-      }],
-    });
+  selectionLayer.querySelector('[data-inventory-movement-filter]')?.addEventListener('click', event => {
+    openInventoryItemFilters(event.currentTarget, availableFilters, filterValues, renderChoices);
   });
 
   // Second enter amounts for the selected items only. Q2 can close back to Q1.
@@ -2043,10 +2036,7 @@ function openManufacturerStock(root, manufacturer, groupContext = null) {
   const selectedStockItems = new Set();
   const desktop=inventoryDesktop(root);
   const markup = `
-    ${context(manufacturer, {
-      v: desktop?null:{ data: 'data-inventory-company-v', aria: 'Фильтр и сортировка позиций' },
-      c: desktop?null:{ label: '+', data: 'data-inventory-add-item', aria: 'Добавить позицию' },
-    })}
+    ${context(manufacturer)}
     ${desktop?'':`<div data-stock-selected-actions hidden>
       <p class="ui-list__secondary">Выбрано: <strong data-stock-selected-count>0</strong></p>
       ${actionBlock(
@@ -2064,7 +2054,11 @@ function openManufacturerStock(root, manufacturer, groupContext = null) {
     {kind:'sort',data:'data-inventory-company-sort',aria:'Сортировка'},
     {kind:'bulk',data:'data-stock-selected-action',aria:'Редактор'},
     {label:'+',className:'v2-desktop-tool-primary',data:'data-inventory-add-item',aria:'Добавить позицию'},
-  ],{leading:compactButton({kind:'columns',data:'data-inventory-company-columns title="Столбцы таблицы" aria-haspopup="dialog"',aria:'Столбцы таблицы'})}):setV2ZHeaderRows(layer, [stockSearchField('', 'data-inventory-company-search')])[0];
+  ],{leading:compactButton({kind:'columns',data:'data-inventory-company-columns title="Столбцы таблицы" aria-haspopup="dialog"',aria:'Столбцы таблицы'})}):setV2ZHeaderRows(layer, ['<div class="ui-header-action-stack"><div class="ui-header-actions">'+
+      button('+',{data:'data-inventory-add-item',aria:'Добавить позицию'})+'</div><div class="ui-header-query">'+
+      stockSearchField('', 'data-inventory-company-search')+
+      compactButton({kind:'filter',data:'data-inventory-company-filter',aria:'Фильтр'})+
+      compactButton({kind:'sort',data:'data-inventory-company-sort',aria:'Сортировка'})+'</div></div>'])[0];
   const searchInput = searchRow?.querySelector('[data-inventory-company-search]') || null;
 
   const listHost = layer.querySelector('[data-inventory-company-list]');
@@ -2519,17 +2513,6 @@ function openManufacturerStock(root, manufacturer, groupContext = null) {
     finally{tableEdit.busy=false;if(layer.isConnected)renderList();}
   });
   searchInput?.addEventListener('input', renderList);
-  layer.querySelector('[data-inventory-company-v]')?.addEventListener('click', () => {
-    openSharedProfileSettingsMenu({
-      title: 'Складские позиции',
-      actions: [
-        { id: 'filter', label: 'Фильтр', onSelect: () =>
-          openStockControls(document.body, 'items', manufacturer, renderList, 'filter', rowsProvider) },
-        { id: 'sort', label: 'Сортировка', onSelect: () =>
-          openStockControls(document.body, 'items', manufacturer, renderList, 'sort', rowsProvider) },
-      ],
-    });
-  });
   searchRow?.querySelector('[data-inventory-company-columns]')?.addEventListener('click',event=>openStockDesktopColumns(event.currentTarget,desktopColumns,renderList,tableEdit));
   searchRow?.querySelector('[data-inventory-company-filter]')?.addEventListener('click',event=>openStockControls(event.currentTarget,'items',manufacturer,renderList,'filter',rowsProvider));
   searchRow?.querySelector('[data-inventory-company-sort]')?.addEventListener('click',event=>openStockControls(event.currentTarget,'items',manufacturer,renderList,'sort',rowsProvider,desktopGrouping));
@@ -2904,7 +2887,6 @@ function openInventoryAuditSelection(root, { manufacturer = '', onSaved = () => 
   const filterValues = Object.fromEntries(availableFilters.map(({ key }) => [key, '']));
   const markup = `${workspaceHeaderContext({
     title: 'Инвентаризация',
-    v: { data: 'data-inventory-audit-v', aria: 'Фильтры инвентаризации' },
   })}<div class="form-grid" data-inventory-audit-selection>
     ${select({ label: '', name: 'auditKind', value: 'stock', options: [
       { value: 'stock', label: 'Остатки' },
@@ -2933,11 +2915,11 @@ function openInventoryAuditSelection(root, { manufacturer = '', onSaved = () => 
     <p class="form-error" role="status" data-inventory-audit-status></p>
     ${actionBlock(button('Продолжить', { data: 'data-inventory-audit-next' }))}
   </div>`;
-  // Q header owns search; V remains in the existing shared workspace context.
+  // The shared Q query row owns search and its direct filter.
   const layer = mountModal(root, modal(markup, { variant: 'q' }));
   if (!layer) return null;
   const header = layer.querySelector('[data-v2-q-header-content]');
-  if (header) header.innerHTML = stockSearchField('', 'data-inventory-audit-search');
+  if (header) header.innerHTML = '<div class="ui-header-query">'+stockSearchField('', 'data-inventory-audit-search')+compactButton({kind:'filter',data:'data-inventory-audit-filter',aria:'Фильтр'})+'</div>';
   const search = layer.querySelector('[data-inventory-audit-search]');
   const list = layer.querySelector('[data-inventory-audit-list]');
   const all = layer.querySelector('[data-inventory-audit-all]');
@@ -3018,14 +3000,8 @@ function openInventoryAuditSelection(root, { manufacturer = '', onSaved = () => 
     render();
   });
   search?.addEventListener('input', render);
-  function openAuditFilter() {
-    openInventoryItemFilters(layer, availableFilters, filterValues, render);
-  }
-  layer.querySelector('[data-inventory-audit-v]')?.addEventListener('click', () => {
-    openSharedProfileSettingsMenu({
-      title: 'Инвентаризация',
-      actions: [{ id: 'filter', label: 'Фильтр', onSelect: openAuditFilter }],
-    });
+  layer.querySelector('[data-inventory-audit-filter]')?.addEventListener('click', event => {
+    openInventoryItemFilters(event.currentTarget, availableFilters, filterValues, render);
   });
   next?.addEventListener('click', async () => {
     if (busy || !selected.size) return;

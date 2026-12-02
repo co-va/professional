@@ -1,6 +1,6 @@
 import {
-  button, entityCardDefaultRows, entityCardRail, entityVisualCard, miniCard, miniCardRail,
-  modal, mountModal, openEntityCardAppearanceQ, openNotice, openSharedProfileSettingsMenu,
+  actionBlock, button, entityCardDefaultRows, entityCardRail, entityVisualCard, miniCard, miniCardRail,
+  modal, mountModal, openEntityCardAppearanceQ, openNotice,
   page,
   workspaceHeaderContext,
 } from '../../ui/ui.js';
@@ -368,10 +368,10 @@ export function openInventoryProductOverview(itemId, { edit = () => {}, onChange
     host.innerHTML = page([
       workspaceHeaderContext({
         title: item.name,
-        v: { data: 'data-inventory-product-menu', aria: 'Действия с товаром' },
       }),
       productCardStrip(item),
       supplierRows(item),
+      actionBlock(button('Удалить', {variant:'danger',data:'data-inventory-product-delete data-ui-keyboard-action="auxiliary"'}), {className:'people-overview-footer'}),
     ]);
     host.querySelectorAll('[data-inventory-product-card]').forEach(card => card.addEventListener('click', () => {
       const scope = card.dataset.inventoryCardScope || INVENTORY_TOTAL_SCOPE;
@@ -387,17 +387,8 @@ export function openInventoryProductOverview(itemId, { edit = () => {}, onChange
     host.querySelectorAll('[data-inventory-supplier-offer]').forEach((row) => row.addEventListener('click', () => {
       openStockSupplierInfo(itemId, row.dataset.inventorySupplierOffer);
     }));
-    host.querySelector('[data-inventory-product-menu]')?.addEventListener('click', () => {
-      openSharedProfileSettingsMenu({
-        title: 'Складская единица',
-        actions: [{
-          id: 'archive-item',
-          label: 'Удалить складскую единицу',
-          variant: 'critical',
-          onSelect: () => confirmProductDelete(itemId, layer, onChanged),
-        }],
-      });
-    });
+    host.querySelector('[data-inventory-product-delete]')?.addEventListener('click', () =>
+      confirmProductDelete(itemId, layer, onChanged));
     window.dispatchEvent(new CustomEvent('va-tools:v2-context-changed'));
   };
 

@@ -4,7 +4,7 @@ import {bindDesktopRailControls} from '../../ui/v2/horizontal-affordance.js';
 import {
   actionBlock, button, compactButton, emptyState, field, textareaField, modal, mountModal, openNotice,
   page, select, list, v2ListEntries, v2ListEntry, v2Section, workspaceHeaderContext,
-  mountV2ZLayer, v2ZLayer, v2ZBodySections, setV2ZHeaderRows, openSharedProfileSettingsMenu,
+  mountV2ZLayer, v2ZLayer, v2ZBodySections, setV2ZHeaderRows,
   entityVisualCard, entityCardStack, entityCardRail, openEntityCardAppearanceQ, normalizeEntityCardAppearance,
 } from '../../ui/ui.js';
 import { escapeHtml } from '../../ui/utils/escape-html.js';
@@ -1827,7 +1827,6 @@ async function openCompany(companyId, root, onChanged = () => {}, { initialCompa
   if (!company) return openNotice({ title: 'Контрагент', message: 'Компания не найдена.' });
   const markup = workspaceHeaderContext({
     title: company.name,
-    ...(inventoryDesktop(root)?{}:{v:{data:'data-company-actions',aria:'Действия контрагента'}}),
   }) + '<div data-counterparty-detail></div>';
   const layer = mountV2ZLayer(root, v2ZLayer(markup), { stack: true });
   if (!layer) return null;
@@ -2207,11 +2206,13 @@ async function openCompany(companyId, root, onChanged = () => {}, { initialCompa
     displayCompany();
     onChanged();
   });
-  const openCompanyActions=()=>openSharedProfileSettingsMenu({title:'Контрагент',actions:[
-    {id:'edit',label:'Редактировать',variant:'primary',onSelect:openCompanyProfile},
-    {id:'excluded',label:'Скрытые',onSelect:()=>void openExcludedCatalogItems()},
-  ]});
-  if(!desktopCompany)layer.querySelector('[data-company-actions]')?.addEventListener('click',openCompanyActions);
+  if(!desktopCompany){
+    const [tools] = setV2ZHeaderRows(layer,['<div class="ui-header-actions">'+
+      compactButton({kind:'hidden',data:'data-company-hidden',aria:'Скрытые позиции'})+
+      compactButton({kind:'profile',data:'data-company-profile',aria:'Профиль контрагента'})+'</div>']);
+    tools?.querySelector('[data-company-profile]')?.addEventListener('click',openCompanyProfile);
+    tools?.querySelector('[data-company-hidden]')?.addEventListener('click',()=>void openExcludedCatalogItems());
+  }
   // No second GET to open a company already present in the source list.
   if (Array.isArray(initialCompanies)) displayCompany(true);
   else void refresh();
