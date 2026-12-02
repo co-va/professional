@@ -1,3 +1,4 @@
+import { inlineDraftValue, setInlineDraft, syncInlineDirtyCells, syncInlineEditor, inlineSaveMarkup, syncInlineSelection } from '../../ui/lists/inline-editor.js';
 import {sortItems} from './sort.js';
 import {
   actionBlock,
@@ -699,18 +700,15 @@ function peoplePrimaryValue(person,key,all=getAllPeople()){
   return String(person[key]||'');
 }
 function peopleDraftValue(edit,person,key,all){
-  return edit.drafts.get(person.key)?.get(key)?.value??peoplePrimaryValue(person,key,all);
+  return inlineDraftValue(edit.drafts,person.key,key,()=>peoplePrimaryValue(person,key,all));
 }
 function setPeopleDraft(root,person,key,value){
   const edit=peopleTableState(root);
-  let fields=edit.drafts.get(person.key);
-  const old=fields?.get(key),original=old?old.original:peoplePrimaryValue(person,key);
-  if(peopleEqual(value,original)&&!edit.retryKeys.has(person.key)){
-    fields?.delete(key);if(!fields?.size)edit.drafts.delete(person.key);
-  }else{
-    if(!fields){fields=new Map();edit.drafts.set(person.key,fields);}
-    fields.set(key,{original,value,slot:old?.slot||(peopleContactKey(key)?peopleContactSlot(person,getAllPeople(),key):null)});
-  }
+  setInlineDraft(edit.drafts,person.key,key,value,{
+    readOriginal:()=>peoplePrimaryValue(person,key),
+    equal:peopleEqual,retain:edit.retryKeys.has(person.key),
+    metadata:old=>({slot:old?.slot||(peopleContactKey(key)?peopleContactSlot(person,getAllPeople(),key):null)})
+  });
   syncPeopleTableEdit(root);
 }
 function peopleFieldText(key,value){
@@ -831,8 +829,11 @@ function discardPeopleTableDraft(edit){
   return true;
 }
 function syncPeopleDirtyCells(host,edit){
-  host?.querySelectorAll('[data-people-inline-key]').forEach(cell=>{
-    const fields=edit.drafts.get(cell.dataset.peopleInlineId);
+  syncInlineDirtyCells(host,edit.drafts,{
+    selector:'[data-people-inline-key]',
+    identity:cell=>({id:cell.dataset.peopleInlineId,field:cell.dataset.peopleInlineKey}),
+    dirtyAttribute:'data-people-cell-dirty',
+    special:(cell,fields)=>{
     if(cell.hasAttribute('data-people-link-slot')){
       const draft=fields?.get('links'),slot=Number(cell.dataset.peopleLinkSlot);
       const before=draft?.original?.[slot]||{},after=draft?.value?.[slot]||{};
@@ -841,26 +842,25 @@ function syncPeopleDirtyCells(host,edit){
       cell.toggleAttribute('data-people-link-type-dirty',typeDirty);
       cell.toggleAttribute('data-people-link-url-dirty',urlDirty);
       cell.removeAttribute('data-people-cell-dirty');
-    }else cell.toggleAttribute('data-people-cell-dirty',Boolean(fields?.has(cell.dataset.peopleInlineKey)));
-  });
+      return true;
+    }
+    return false;
+  }});
 }
 function syncPeopleTableEdit(root){
   const edit=peopleTableState(root),toolbar=root.peopleToolbar;
   const dirty=edit.drafts.size>0||edit.retryKeys.size>0;
   const toggle=toolbar?.querySelector('[data-people-table-edit]'),save=root.querySelector('[data-people-table-save]');
   const selected=Boolean(root.querySelector('[data-people-select]:checked'));
-  if(toggle){toggle.hidden=false;toggle.disabled=edit.busy||Boolean(edit.retryKeys.size);toggle.setAttribute('aria-pressed',String(selected));toggle.title=selected?'Операции с выбранными клиентами':edit.active?'Выйти из редактора без сохранения':'Редактор';toggle.setAttribute('aria-label',toggle.title);}
-  if(save){save.hidden=!dirty||!edit.active;save.disabled=edit.busy;}
+  const host=root.querySelector('[data-people-list-host]');
+  syncInlineEditor({host,save,toggle,active:edit.active,busy:edit.busy,dirty,selected,available:!edit.retryKeys.size,saveAvailable:true,selectedTitle:'Операции с выбранными клиентами',editingAttribute:'data-people-table-editing',dirtyAttribute:'data-people-table-dirty'});
   toolbar?.querySelectorAll('[data-people-desktop-excel],[data-people-desktop-view],[data-people-desktop-add]').forEach(c=>c.disabled=edit.active||edit.busy);
   toolbar?.querySelectorAll('[data-people-columns],[data-people-desktop-filter],[data-people-desktop-sort]').forEach(c=>c.disabled=edit.busy);
   if(root.peopleSearchInput)root.peopleSearchInput.disabled=edit.busy||edit.retryKeys.size>0;
   const mobileFields=toolbar?.querySelector('[data-people-mobile-columns]');if(mobileFields)mobileFields.disabled=edit.active||edit.busy;
   const mobileLabel=toolbar?.querySelector('[data-people-mobile-edit-label]');
   if(mobileLabel){const label=edit.active&&edit.mobileField?mobilePeopleEditFields(edit).find(c=>c.key===edit.mobileField)?.label:'';mobileLabel.hidden=!label;mobileLabel.textContent=label||'';}
-  const host=root.querySelector('[data-people-list-host]');
   if(host){
-    host.toggleAttribute('data-people-table-editing',edit.active);
-    host.toggleAttribute('data-people-table-dirty',dirty&&edit.active);
     const table=host.querySelector('.ui-data-table--compact');
     if(table)table.inert=edit.busy||edit.retryKeys.size>0;
     const mobileList=host.querySelector('.list-entries');if(mobileList)mobileList.inert=edit.busy||edit.retryKeys.size>0;
@@ -1011,10 +1011,7 @@ function bindDesktopPeopleTable(root, host, items) {
   const sync = () => {
     const inputs = [...host.querySelectorAll('[data-people-select]')];
     const selectedCount = inputs.filter(input => input.checked).length;
-    if (all) {
-      all.checked = inputs.length > 0 && selectedCount === inputs.length;
-      all.indeterminate = selectedCount > 0 && !all.checked;
-    }
+    syncInlineSelection(all,inputs.length,selectedCount);
     updateDesktopPeopleCount(root,items.length,selectedCount);
     syncPeopleTableEdit(root);
   };
@@ -1073,7 +1070,7 @@ function refreshPeopleList(root) {
   const items = visiblePeople(root, visitIndex);
   const previousTable=desktop?host.querySelector('.ui-data-table--compact'):null;
   const scrollLeft=previousTable?.scrollLeft||0,scrollTop=previousTable?.scrollTop||0;
-  host.innerHTML = (desktop ? desktopPeopleTable(root, items, visitIndex) : mobilePeopleList(root,items,query,visitIndex))+button('Сохранить',{data:'data-people-table-save hidden'});
+  host.innerHTML = (desktop ? desktopPeopleTable(root, items, visitIndex) : mobilePeopleList(root,items,query,visitIndex))+inlineSaveMarkup('data-people-table-save');
   host.querySelector('[data-people-table-save]')?.addEventListener('click',()=>void savePeopleTable(root));
   if (desktop) {
     const table=host.querySelector('.ui-data-table--compact');
