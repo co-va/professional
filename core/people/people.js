@@ -155,10 +155,27 @@ function openPersonDocuments(root, person, anchor = null) {
   }));
 }
 
-function historyItems(items = [], query = '') {
+const PERSON_HISTORY_SORTS = [
+  ['dateDesc','По дате — сначала новые'],
+  ['dateAsc','По дате — сначала ранние'],
+  ['nameAsc','Наименование — от А до Я'],
+  ['nameDesc','Наименование — от Я до А'],
+];
+const emptyPersonHistoryFilters = () => ({kind:'',from:'',to:''});
+function personHistoryDate(item) {
+  if(item.kind==='record' && item.appointmentDate) return String(item.appointmentDate).slice(0,10);
+  if(!item.occurredAt) return '';
+  const date=new Date(item.occurredAt);
+  return Number.isFinite(date.getTime())?[date.getFullYear(),String(date.getMonth()+1).padStart(2,'0'),String(date.getDate()).padStart(2,'0')].join('-'):'';
+}
+function historyItems(items = [], query = '', filters = {}, sort = 'dateDesc') {
   const needle = String(query || '').trim().toLocaleLowerCase('ru');
-  if (!needle) return items;
-  return items.filter((item) => {
+  const filtered=items.filter((item) => {
+    const date=personHistoryDate(item);
+    if(filters.kind&&item.kind!==filters.kind)return false;
+    if(filters.from&&(!date||date<filters.from))return false;
+    if(filters.to&&(!date||date>filters.to))return false;
+    if(!needle)return true;
     const kind = item.kind === 'finance' ? 'Продажа операция' : 'Запись';
     const amount = item.amount == null ? '' : money(item.amount);
     const moment = shortDateTime(item.occurredAt, '');
@@ -167,11 +184,65 @@ function historyItems(items = [], query = '') {
       .toLocaleLowerCase('ru')
       .includes(needle);
   });
+  const direction=sort.endsWith('Asc')?1:-1;
+  const time=item=>{const parsed=Date.parse(item.occurredAt||'');return Number.isFinite(parsed)?parsed:0;};
+  return filtered.sort((a,b)=>{
+    const comparison=sort.startsWith('name')
+      ? String(a.title||'').localeCompare(String(b.title||''),'ru',{numeric:true})
+      : time(a)-time(b);
+    return comparison*direction || time(b)-time(a) || String(a.id||'').localeCompare(String(b.id||''));
+  });
 }
 
-function personHistoryMarkup(items = [], query = '') {
-  const filtered = historyItems(items, query);
-  if (!filtered.length) return emptyState(query ? 'Ничего не найдено' : 'Истории пока нет', query ? 'Измените запрос.' : 'Здесь появятся записи, продажи и связанные события.');
+function openPersonHistoryFilters(anchor, state, refresh) {
+  const fields = filters => '<div class="form-grid">'
+    +select({label:'Тип',name:'kind',value:filters.kind,options:[
+      {value:'',label:'Все'},{value:'record',label:'Записи'},{value:'finance',label:'Продажи / операции'},
+    ]})
+    +'<div class="form-grid form-grid--two">'
+    +datePicker({name:'from',value:filters.from,placeholder:'С даты',anchored:true,allowClear:true,modalSurface:'app'})
+    +datePicker({name:'to',value:filters.to,placeholder:'По дату',anchored:true,allowClear:true,modalSurface:'app'})
+    +'</div></div>';
+  const popup=mountModal(anchor,modal('<div data-person-history-filter-fields>'+fields(state.filters)+'</div>'
+    +'<p class="form-error" data-person-history-period-error hidden></p>'
+    +'<div class="modal-actions" data-person-history-filter-actions'+(Object.values(state.filters).some(Boolean)?'':' hidden')+'>'
+    +button('Сбросить',{variant:'secondary',data:'data-person-history-filter-reset'})+'</div>',
+    {title:'Фильтр',variant:'x',surface:'app',className:'people-action-popup people-filter-popup'}));
+  if(!popup)return;
+  initDatePickers(popup);
+  const draft={...state.filters};
+  const error=popup.querySelector('[data-person-history-period-error]');
+  const actions=popup.querySelector('[data-person-history-filter-actions]');
+  popup.addEventListener('change',event=>{
+    const key=event.target?.name;
+    if(!Object.prototype.hasOwnProperty.call(draft,key))return;
+    draft[key]=String(event.target.value||'');
+    actions.hidden=!Object.values(draft).some(Boolean);
+    const invalid=Boolean(draft.from&&draft.to&&draft.from>draft.to);
+    error.hidden=!invalid;
+    error.textContent=invalid?'Начальная дата позже конечной.':'';
+    if(invalid)return;
+    state.filters={...draft};refresh();
+  });
+  popup.querySelector('[data-person-history-filter-reset]')?.addEventListener('click',()=>{
+    state.filters=emptyPersonHistoryFilters();Object.assign(draft,state.filters);
+    const host=popup.querySelector('[data-person-history-filter-fields]');
+    host.innerHTML=fields(state.filters);initDatePickers(host);
+    error.hidden=true;error.textContent='';actions.hidden=true;refresh();
+  });
+}
+
+function openPersonHistorySort(anchor,state,refresh) {
+  const markup='<div class="people-action-menu">'+PERSON_HISTORY_SORTS.map(([value,label])=>
+    button(label,{variant:'secondary',data:'data-person-history-sort-choice="'+value+'" aria-pressed="'+(value===state.sort)+'"'})).join('')+'</div>';
+  const popup=mountModal(anchor,modal(markup,{title:'Сортировка',variant:'x',surface:'app',xRole:'action',className:'people-action-popup people-sort-popup'}));
+  popup?.querySelectorAll('[data-person-history-sort-choice]').forEach(control=>control.addEventListener('click',()=>{
+    state.sort=control.dataset.personHistorySortChoice;popup.v2Close?.();refresh();
+  }));
+}
+
+function personHistoryMarkup(filtered = [], narrowed = false) {
+  if (!filtered.length) return emptyState(narrowed ? 'Ничего не найдено' : 'Истории пока нет', narrowed ? 'Измените запрос или фильтр.' : 'Здесь появятся записи, продажи и связанные события.');
   return v2ListEntries(filtered.map((item, index) => v2ListEntry({
     overline: item.kind === 'finance' ? 'Продажа / операция' : 'Запись',
     title: item.title || (item.kind === 'finance' ? 'Финансовая операция' : 'Запись'),
@@ -257,41 +328,50 @@ export async function openPersonHistoryQ(root, person, options = {}) {
   if (!layer) return null;
   const header = layer.querySelector('[data-v2-q-header-content]');
   if (header) {
-    header.innerHTML = `<div class="people-history-search ui-search-field">
-      ${field({ name: 'personHistorySearch', type: 'search', placeholder: 'Поиск', autocomplete: 'off', data: 'data-person-history-search' })}
+    header.innerHTML = `<div class="ui-header-query">
+      <div class="people-history-search ui-search-field">${field({ name: 'personHistorySearch', type: 'search', placeholder: 'Поиск', autocomplete: 'off', data: 'data-person-history-search' })}</div>
+      ${compactButton({kind:'filter',data:'data-person-history-filter title="Фильтр" aria-haspopup="dialog" aria-pressed="false"',aria:'Фильтр'})}
+      ${compactButton({kind:'sort',data:'data-person-history-sort title="Сортировка" aria-haspopup="dialog" aria-pressed="false"',aria:'Сортировка'})}
     </div>`;
   }
   const host = layer.querySelector('[data-person-history-host]');
   const search = layer.querySelector('[data-person-history-search]');
-  // On Desktop, paint the new Q and a loading state before doing the synchronous
-  // Journal/Finance projection. Keep the original immediate Mobile path.
-  const desktopOverview = Boolean(root?.closest?.('.people-desktop-overview-q, .people-desktop-overview-z'));
-  if (desktopOverview) {
-    if (host) host.innerHTML = emptyState('История', 'Загружаем данные…');
-    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-    if (!layer.isConnected) return layer;
-  }
-  // Show existing Journal records immediately; audit History enriches the list.
-  let sourceItems = getCurrentPersonHistory(person.key);
+  const viewState={filters:emptyPersonHistoryFilters(),sort:'dateDesc'};
+  const filterControl=layer.querySelector('[data-person-history-filter]');
+  const sortControl=layer.querySelector('[data-person-history-sort]');
+  let sourceItems=[];
+  let loading=true;
+  let loadFailed=false;
+  if(host)host.innerHTML=emptyState('История','Загружаем данные…');
   const refreshHistory = async () => {
     if (!layer.isConnected) return;
     try {
       const current = await getPersonHistory(person.key);
       if (layer.isConnected) {
         sourceItems = current;
-        render();
+        loadFailed=false;render();
       }
     } catch (_) {
       if (layer.isConnected) {
         sourceItems = getCurrentPersonHistory(person.key);
-        render();
+        loadFailed=true;render();
       }
     }
   };
   const render = () => {
     const query = String(search?.value || '').trim();
-    const items = historyItems(sourceItems, query);
-    if (host) host.innerHTML = personHistoryMarkup(sourceItems, query);
+    const filterActive=Object.values(viewState.filters).some(Boolean);
+    filterControl?.setAttribute('aria-pressed',String(filterActive));
+    sortControl?.setAttribute('aria-pressed',String(viewState.sort!=='dateDesc'));
+    const items = historyItems(sourceItems, query, viewState.filters, viewState.sort);
+    if(host){
+      if(loading&&!sourceItems.length)host.innerHTML=emptyState('История','Загружаем данные…');
+      else if(loadFailed&&!sourceItems.length)host.innerHTML=emptyState('История недоступна','Не удалось получить историю с сервера. Повторите попытку позже.');
+      else{
+        host.innerHTML=personHistoryMarkup(items,Boolean(query)||filterActive);
+        if(loadFailed)host.insertAdjacentHTML('afterbegin','<p class="muted" role="status">Показаны записи из Журнала. Полная история сейчас недоступна.</p>');
+      }
+    }
     host?.querySelectorAll('[data-person-history-item]').forEach((node) => {
       node.addEventListener('click', () => {
         const item = items[Number(node.dataset.personHistoryItem)];
@@ -300,23 +380,21 @@ export async function openPersonHistoryQ(root, person, options = {}) {
     });
   };
   search?.addEventListener('input', render);
+  filterControl?.addEventListener('click',event=>openPersonHistoryFilters(event.currentTarget,viewState,render));
+  sortControl?.addEventListener('click',event=>openPersonHistorySort(event.currentTarget,viewState,render));
   bindPersonContext(layer, person, options);
-  if (sourceItems.length) render();
-  else if (host) host.innerHTML = emptyState('История', 'Загружаем данные…');
+  // Paint Q and its controls before projecting the hydrated Journal, on both devices.
+  await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  if(!layer.isConnected)return layer;
+  sourceItems=getCurrentPersonHistory(person.key);
+  render();
   try {
     sourceItems = await getPersonHistory(person.key);
+    loading=false;
     if (layer.isConnected !== false) render();
   } catch (error) {
-    if (layer.isConnected !== false && host) {
-      // The low-level fetch failure is not useful in a contact card.
-      // Audit history is optional for showing the already-hydrated Journal records.
-      if (sourceItems.length) {
-        render();
-        host.insertAdjacentHTML('afterbegin', '<p class="muted" role="status">Показаны записи из Журнала. Полная история сейчас недоступна.</p>');
-      } else {
-        host.innerHTML = emptyState('История недоступна', 'Не удалось получить историю с сервера. Повторите попытку позже.');
-      }
-    }
+    loading=false;loadFailed=true;
+    if(layer.isConnected!==false)render();
   }
   return layer;
 }
