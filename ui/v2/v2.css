@@ -990,11 +990,16 @@
  .v2-app--workspace>.v2-layer-portal.is-q>.v2-layer-backdrop[data-v2-q="true"]>.v2-layer--standard:is(.service-procedure-editor-layer,.service-product-editor-layer) [data-service-workplace-prices] :is(.ui-list__title,.ui-list__secondary){white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
  .v2-app--workspace>.v2-layer-portal.is-q>.v2-layer-backdrop[data-v2-q="true"]>.v2-layer--standard:is(.service-procedure-editor-layer,.service-product-editor-layer) [data-service-workplace-prices] .ui-list__title{font-size:14px;line-height:16px}
  .v2-app--workspace>.v2-layer-portal.is-q>.v2-layer-backdrop[data-v2-q="true"]>.v2-layer--standard:is(.service-procedure-editor-layer,.service-product-editor-layer) [data-service-workplace-prices] .ui-list__secondary{font-size:12px;line-height:14px;margin-top:2px}
- .v2-app--workspace>.v2-layer-portal.is-anchored>.v2-layer-backdrop[data-v2-x-role="picker"]:has(>.service-workplace-picker){background:transparent}
- .v2-app--workspace>.v2-layer-portal.is-anchored>.v2-layer-backdrop[data-v2-x-role="picker"]>.v2-layer--bottom.service-workplace-picker .ui-list{border:0;background:transparent}
- .v2-app--workspace>.v2-layer-portal.is-anchored>.v2-layer-backdrop[data-v2-x-role="picker"]>.v2-layer--bottom.service-workplace-picker .ui-list__item{height:var(--ui-field-height);min-height:var(--ui-field-height);max-height:var(--ui-field-height);padding:4px 8px;background:transparent}
- .v2-app--workspace>.v2-layer-portal.is-anchored>.v2-layer-backdrop[data-v2-x-role="picker"]>.v2-layer--bottom.service-workplace-picker .ui-list__title{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
- .v2-app--workspace>.v2-layer-portal.is-anchored>.v2-layer-backdrop[data-v2-x-role="picker"]>.v2-layer--bottom.service-workplace-picker .ui-list__item:is(:hover,:focus-visible){background:var(--surface-soft);border-radius:8px}
+}
+
+/* Service workplace picker: the same anchored menu on both viewport sizes. */
+.v2-app--workspace>.v2-layer-portal.is-anchored>.v2-layer-backdrop[data-v2-x-role="picker"]:has(>.service-workplace-picker){background:transparent}
+.v2-app--workspace>.v2-layer-portal.is-anchored>.v2-layer-backdrop[data-v2-x-role="picker"]>.v2-layer--bottom.service-workplace-picker .ui-list{border:0;background:transparent}
+.v2-app--workspace>.v2-layer-portal.is-anchored>.v2-layer-backdrop[data-v2-x-role="picker"]>.v2-layer--bottom.service-workplace-picker .ui-list__item{height:var(--ui-field-height);min-height:var(--ui-field-height);max-height:var(--ui-field-height);padding:4px 8px;background:transparent}
+.v2-app--workspace>.v2-layer-portal.is-anchored>.v2-layer-backdrop[data-v2-x-role="picker"]>.v2-layer--bottom.service-workplace-picker .ui-list__title{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.v2-app--workspace>.v2-layer-portal.is-anchored>.v2-layer-backdrop[data-v2-x-role="picker"]>.v2-layer--bottom.service-workplace-picker .ui-list__item:is(:hover,:focus-visible){background:var(--surface-soft);border-radius:8px}
+@media (max-width:767px), (max-height:599px){
+ .v2-app--workspace [data-service-overview-toolbar].ui-header-actions>.v2-desktop-tool-primary{background:var(--v2-base);border-color:var(--v2-base);color:var(--desktop-h-secondary-ink,#E0D6D6)}
 }
 
 /* Compact group booking: same existing row in Q on both viewport sizes. */

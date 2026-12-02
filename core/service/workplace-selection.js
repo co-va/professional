@@ -318,10 +318,10 @@ export function bindServiceWorkplaceAssignments(root, {
   }
   addButton?.addEventListener('click', () => {
     const available = catalog.filter((space) => !assignments.has(space.id));
+    // Both viewports use the existing anchored action picker, never a bottom sheet.
+    const pickerOptions = { variant: 'x', xRole: 'picker', className: 'desktop-q-action-popup service-workplace-picker' };
     if (!available.length) {
-      const layer = mountModal(desktopTool ? addButton : document.body, modal('<div class="muted">Все рабочие пространства уже добавлены.</div>',
-        { variant: 'x', xRole: 'picker', className: desktopTool ? 'desktop-q-action-popup service-workplace-picker' : '' }));
-      return layer;
+      return mountModal(addButton, modal('<div class="muted">Все рабочие пространства уже добавлены.</div>', pickerOptions));
     }
     const content = sharedList({ className: 'ui-list--dense', items: available.map((space) => ({
       title: space.name,
@@ -329,7 +329,7 @@ export function bindServiceWorkplaceAssignments(root, {
       data: `data-service-workplace-choose="${escapeHtml(space.id)}"`,
       aria: `Выбрать ${space.name}`,
     })) });
-    const picker = mountModal(desktopTool ? addButton : document.body, modal(content, { variant: 'x', xRole: 'picker', title: 'Рабочее пространство', className: desktopTool ? 'desktop-q-action-popup service-workplace-picker' : '' }));
+    const picker = mountModal(addButton, modal(content, { ...pickerOptions, title: 'Рабочее пространство' }));
     picker?.querySelectorAll('[data-service-workplace-choose]').forEach((choice) => {
       choice.addEventListener('click', () => {
         const id = choice.dataset.serviceWorkplaceChoose;
