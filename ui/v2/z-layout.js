@@ -187,8 +187,7 @@ export function moveDesktopQTool(control, { desktopLabel = '', compactHeader = f
   if (!row) {
     const heading = header.querySelector(':scope > .v2-q-title');
     if (compactHeader) {
-      // The dialog keeps its accessible name; only the redundant visible title is removed.
-      heading?.remove();
+      // Keep the existing Q heading, but place it in the action row below.
       sheet.setAttribute('data-q-compact-header', '');
     } else {
       if (!heading) return false;
@@ -200,6 +199,7 @@ export function moveDesktopQTool(control, { desktopLabel = '', compactHeader = f
     row = header.ownerDocument.createElement('div');
     row.className = compactHeader ? 'desktop-q-toolbar ui-header-actions' : 'desktop-q-toolbar';
     row.setAttribute('data-v2-layer-gesture-ignore', '');
+    if (compactHeader && heading) row.append(heading);
     header.append(row);
     if (!compactHeader) sheet.classList.add('desktop-q-fixed-tools');
   }
