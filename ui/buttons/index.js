@@ -31,6 +31,8 @@ export const PROGRAMS_ICON = '<svg viewBox="0 0 24 24" width="20" height="20" fi
 export const GROUP_ICON = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4h8l10 10-7 7L3 10V4Z"/><circle cx="7.5" cy="8.5" r="1"/></svg>';
 
 // Approved Service Z2 H actions; same outline geometry as the existing toolbar icons.
+// The same non-interactive workplace glyph is also used in catalogue metadata.
+export const WORKPLACES_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 9-7 9 7M5 9v12h14V9M9 21v-8h6v8"></path></svg>';
 export const WORKPLACE_ADD_ICON = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 0 1 16 0Z"/><path d="M9 10h6m-3-3v6"/></svg>';
 export const STORAGE_ICON = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 2 9 5v10l-9 5-9-5V7l9-5ZM3 7l9 5 9-5M12 12v10M7.5 4.5l9 5"/></svg>';
 export const STORAGE_TOTAL_ICON = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 2 4.5 2.5v5L12 12 7.5 9.5v-5L12 2ZM7.5 4.5 12 7l4.5-2.5M12 7v5M6 12l4.5 2.5v5L6 22l-4.5-2.5v-5L6 12Zm-4.5 2.5L6 17l4.5-2.5M6 17v5m12-10 4.5 2.5v5L18 22l-4.5-2.5v-5L18 12Zm-4.5 2.5L18 17l4.5-2.5M18 17v5"/></svg>';

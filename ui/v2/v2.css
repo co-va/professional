@@ -1780,8 +1780,13 @@
  .v2-app--workspace [data-service-mobile-toolbar] [data-service-mode-row]>.segment-control{width:max-content;min-width:0;max-width:100%;margin:0 auto 0 0;flex:0 1 auto}
  .v2-app--workspace [data-service-mobile-toolbar] [data-service-mode-row]>.segment-control>button{flex:1 1 auto;min-width:0;padding-inline:3px;font-size:13px;overflow:hidden;text-overflow:ellipsis}
  .v2-app--workspace [data-service-mobile-list] .service-desktop-branch{display:block}
- .v2-app--workspace [data-service-mobile-list] .service-mobile-entry .list-entry__content{grid-template-columns:auto minmax(0,1fr) auto;gap:8px;align-items:center}
- .v2-app--workspace [data-service-mobile-list] .service-mobile-entry .list-entry__content:has(>[data-reorder-handle]){grid-template-columns:auto auto minmax(0,1fr) auto}
+ .v2-app--workspace [data-service-mobile-list] .service-mobile-entry .list-entry__content{grid-template-columns:auto minmax(0,1fr) auto;gap:6px;align-items:center}
+ .v2-app--workspace [data-service-mobile-list] .service-mobile-entry .list-entry__content:has(>[data-reorder-handle]){grid-template-columns:12px auto minmax(0,1fr) auto;padding-left:6px}
+ .v2-app--workspace [data-service-mobile-list] .service-mobile-entry [data-reorder-handle]{width:12px;min-width:12px;max-width:12px;margin:0;font-size:16px;letter-spacing:-4px}
+ .v2-app--workspace [data-service-mobile-list] .service-mobile-entry [data-reorder-handle]::before{inset:-4px -2px}
+ .v2-app--workspace [data-service-mobile-list] .service-mobile-entry .list-entry__text>.service-mobile-meta{display:block;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;overflow-wrap:normal;line-height:var(--ui-compact-size)}
+ .v2-app--workspace [data-service-mobile-list] .service-mobile-usage{display:inline-flex;align-items:center;gap:2px;white-space:nowrap;vertical-align:middle;line-height:1.25}
+ .v2-app--workspace [data-service-mobile-list] .service-mobile-usage>svg{box-sizing:border-box;width:var(--ui-compact-size);height:var(--ui-compact-size);flex:0 0 var(--ui-compact-size);padding:4px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
  .v2-app--workspace [data-service-mobile-list] .service-mobile-entry .service-table-check{margin:0;min-width:0}
  .v2-app--workspace [data-service-mobile-list] .service-mobile-entry--editing .list-entry__content{grid-template-columns:auto minmax(0,1fr) minmax(0,1fr)}
  .v2-app--workspace [data-service-mobile-list] .stock-inline-cell{display:block;min-width:0;width:100%}

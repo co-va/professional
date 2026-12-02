@@ -1,6 +1,7 @@
 // Desktop and Mobile project one active section of the existing Service catalogue.
 // Keep V2 rows, catalogue disclosure, price format and reorder owner.
-import {button,compactButton,field,select,modal,mountModal,emptyState,v2ListEntry,v2ListEntries,initV2ListReorder,openNotice,costListParts,durationText,escapeHtml,costField,initCostFields,collectCost,validateCostDefinition,workplaceCountText} from '../../ui/ui.js';
+import {button,compactButton,field,select,modal,mountModal,emptyState,v2ListEntry,v2ListEntries,initV2ListReorder,openNotice,costListParts,durationText,escapeHtml,costField,initCostFields,collectCost,validateCostDefinition} from '../../ui/ui.js';
+import {WORKPLACES_ICON} from '../../ui/buttons/index.js';
 import {checkControl,compactCheck,sortGroupingSection} from '../../ui/selection/check-list.js';
 import {serviceTree,serviceTableColumns,serviceUsageText,SERVICE_GROUP_PREFIX as prefix} from './catalog-view.js';
 import {getProfile} from '../profile/data.js';
@@ -283,15 +284,19 @@ export function renderDesktopServiceCatalog(host,{root,toolbar,onChanged,state,k
         const title=item.name||'';
         const mobileEdit=st.editActive&&!desktop;
         if(!desktop){
-          const subtitle=mobileEdit?'':[
-            isService&&visible('duration')?cells.duration:'',
-            visible('usage')?workplaceCountText(ids(item).length)+(stats?' / '+stats.count:''):''
-          ].filter(Boolean).join(' — ');
+          const duration=mobileEdit||!isService||!visible('duration')?'':cells.duration;
+          const showUsage=!mobileEdit&&visible('usage');
+          const spaces=ids(item).length,visits=stats?.count;
+          const usageLabel='Рабочие пространства: '+spaces+'; '+(isService?'Визиты с выполненной услугой: ':'Визиты с товаром: ')+(visits??'—');
+          const subtitle=[duration,showUsage?cells.usage:''].filter(Boolean).join(' — ');
+          const usageMarkup=showUsage?'<span class="service-mobile-usage" title="'+escapeHtml(usageLabel)+'" aria-label="'+escapeHtml(usageLabel)+'">'+WORKPLACES_ICON+'<span>'+escapeHtml(cells.usage)+'</span></span>':'';
+          const subtitleMarkup='<small class="service-mobile-meta">'+escapeHtml(duration)+(duration&&showUsage?' — ':'')+usageMarkup+'</small>';
           const right=mobileEdit?(inlineCell(item,st.editField)||'<span class="service-mobile-readonly">Недоступно</span>'):'<span class="list-entry__right">'+
             (visible('price')?[price.rightTop,price.rightBottom].filter(Boolean).map((v,i)=>'<'+(i?'small':'strong')+'>'+escapeHtml(v)+'</'+(i?'small':'strong')+'>').join(''):'')+
             (isService&&visible('minutes')?'<small>'+escapeHtml('Затрачено: '+cells.minutes)+'</small>':'')+
             (visible('revenue')?'<small>'+escapeHtml('Доход: '+cells.revenue)+'</small>':'')+'</span>';
           let html=v2ListEntry({title,subtitle,omitEmptySubtitle:true,image:isService?procedureCardPhoto(item):productCardPhoto(item),initial:(title||'?').slice(0,1).toUpperCase(),interactive:true,reorderHandle:manual,reorderAria:'Изменить порядок',className:'service-mobile-entry'+(mobileEdit?' service-mobile-entry--editing':''),data:'data-service-position="'+escapeHtml(item.id)+'" data-reorder-id="'+escapeHtml(item.id)+'" data-service-reorder-scope="'+scope+'"',aria:'Открыть '+title});
+          if(subtitle)html=html.replace('<small>'+escapeHtml(subtitle)+'</small>',()=>subtitleMarkup);
           html=html.replace(/^<button\b/,'<div role="group"').replace(/ type="button"/,'').replace(/ aria-pressed="[^"]*"/,'').replace(/ aria-label="[^"]*"/,'').replace(/<\/button>\s*$/,'</div>');
           html=html.replace('<span class="list-entry__main',checkbox+'<span class="list-entry__main');
           if(!mobileEdit)html=html.replace('<span class="list-entry__main','<span tabindex="0" role="button" data-service-open aria-label="'+escapeHtml('Открыть '+title)+'" class="list-entry__main');
