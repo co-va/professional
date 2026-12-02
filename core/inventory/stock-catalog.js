@@ -5,7 +5,7 @@ import {
 } from '../../ui/ui.js';
 import { compactCheck } from '../../ui/selection/check-list.js';
 import { catalogDisclosure } from './catalog-ui.js';
-import { stockGroupTree, sortedStockChildren, stockGroupValue, stockCriterionLevel } from './grouping.js';
+import { stockGroupTree, sortedStockChildren, stockGroupValue, stockCriterionLevel, stockCriterionColor } from './grouping.js';
 import { escapeHtml } from '../../ui/utils/escape-html.js';
 import { getInventoryItems } from './data.js';
 import {
@@ -87,7 +87,7 @@ export function stockGroupedSections(items, selected = new Set(), scope = INVENT
         aria:'Выбрать все позиции группы ' + child.value,
         data:'data-stock-group-check',
       }) : '';
-      const section = catalogDisclosure(child.value,content,Boolean(node.key),child.items.length,groupCheck,'',stockCriterionLevel(child.group,stockNestedCriteria(criteria)));
+      const section = catalogDisclosure(child.value,content,Boolean(node.key),child.items.length,groupCheck,'',stockCriterionLevel(child.group,stockNestedCriteria(criteria)),stockCriterionColor(child.group));
       return sole ? section.replace('<details>', '<details open>') : section;
     }).join('') + productRows(node.direct);
   };

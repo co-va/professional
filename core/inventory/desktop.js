@@ -2,7 +2,7 @@
 import {button,compactButton,dataTable,escapeHtml,modal,mountModal,setV2ZHeaderRows} from '../../ui/ui.js';
 import {isV2DesktopWorkspace} from '../../ui/v2/geometry.js';
 import {compactCheck,sortGroupingSection} from '../../ui/selection/check-list.js';
-import {stockGroupTree,sortedStockChildren,stockCriterionLevel} from './grouping.js';
+import {stockGroupTree,sortedStockChildren,stockCriterionLevel,stockCriterionColor,stockColorStyle} from './grouping.js';
 export const inventoryDesktop=root=>isV2DesktopWorkspace(root?.closest('[data-v2-app]'));
 export function inventoryDesktopHeader(root,title,left='',actions=[],{context='',leading='',listToolbar=false}={}){
  if(!inventoryDesktop(root))return null;
@@ -75,6 +75,7 @@ export function applyInventoryTableHierarchy(host,items,levels,expanded,selected
     for(const child of children){
       const tr=doc.createElement('tr');
       tr.dataset.tableGroupLevel=levelFor(child.group,ancestors.length);
+      tr.style.cssText=stockColorStyle(stockCriterionColor(child.group));
       const ids=child.items.map(item=>String(item.itemId));
       membership.set(child.key,ids);
       const selection=doc.createElement('td');selection.dataset.tableColumn='select';

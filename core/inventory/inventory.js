@@ -49,7 +49,7 @@ import { classificationOptions, openInventoryClassificationGroups,
 import { openInventoryStoragePicker, inventoryStorageChoices, reconcileLegacyInventoryStorage } from './storage.js';
 import { openInventoryTransfer } from './movement-transfer.js';
 import { renderStockBrandList, buildStockCatalogGroups, stockRootCriterion, stockNestedCriteria } from './stock-catalog.js';
-import { stockGroupTree, sortedStockChildren, stockGroupValue, stockGroupPath, stockCriterionLevel } from './grouping.js';
+import { stockGroupTree, sortedStockChildren, stockGroupValue, stockGroupPath, stockCriterionLevel, stockCriterionColor } from './grouping.js';
 import { getProfile } from '../profile/data.js';
 import { getAllPeople } from '../people/data.js';
 import { getRecordRows, getRecordRow } from '../record/data.js';
@@ -1871,13 +1871,13 @@ function stockListMarkup(manufacturer, query = '', rowsProvider = null, expanded
   const tree = stockGroupTree(items, nestedCriteria);
   // The shared disclosure owns the appearance; only a named value becomes
   // a folder. An empty assignment skips that level altogether.
-  const disclosure = (label, content, key, nested = false, reorderId = '', rows = [], autoOpen = false, level = '') =>
+  const disclosure = (label, content, key, nested = false, reorderId = '', rows = [], autoOpen = false, level = '', color = '') =>
     catalogDisclosure(label, content, nested, rows.length,
       compactCheck({
         checked: rows.length > 0 && rows.every(item => selected.has(String(item.itemId))),
         aria: 'Выбрать все позиции группы ' + label,
         data: 'data-stock-group-check="' + escapeHtml(key) + '"',
-      }), reorderId, level).replace('<details>',
+      }), reorderId, level, color).replace('<details>',
       '<details data-stock-disclosure="' + escapeHtml(key) + '"' +
       (needle || (expanded.has(key) ? expanded.get(key) : autoOpen) ? ' open' : '') + '>');
   const render = (node, depth = 0) => {
@@ -1890,7 +1890,7 @@ function stockListMarkup(manufacturer, query = '', rowsProvider = null, expanded
         value.id === child.valueId || value.name === child.value)?.id || '';
       const reorderId = allowCategoryReorder && depth === 0 ? id : '';
       return disclosure(child.value, render(child, depth + 1),child.key,
-        depth > 0, reorderId, child.items, sole, stockCriterionLevel(child.group,nestedCriteria));
+        depth > 0, reorderId, child.items, sole, stockCriterionLevel(child.group,nestedCriteria),stockCriterionColor(child.group));
     }).join('');
     return folders + itemList(node.direct);
   };

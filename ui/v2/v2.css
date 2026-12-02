@@ -1928,3 +1928,9 @@
 .v2-app--workspace [data-inventory-criteria-table] .ui-data-table--compact tr[data-table-group-level] .criterion-heading-edit>.dds-table-disclosure>summary.inventory-editor-summary{padding:4px 0 4px 12px}
 .v2-app--workspace [data-inventory-criteria-table] .ui-data-table--compact tbody tr[data-table-group-level] .ui-compact-button{box-sizing:border-box;height:var(--ui-compact-size);min-height:0;max-height:var(--ui-compact-size);width:var(--ui-compact-size);min-width:0;max-width:var(--ui-compact-size);padding:0;margin:0 auto}
 .v2-app--workspace [data-inventory-criteria-table] .ui-data-table--compact tbody tr[data-table-group-level] [data-criterion-input]{height:calc(var(--desktop-table-disclosure-row) - 4px);min-height:0;max-height:calc(var(--desktop-table-disclosure-row) - 4px);background:transparent;color:inherit}
+
+/* Compact color swatch in the group directory; values never have a color control. */
+.v2-app--workspace [data-inventory-criteria-table] .ui-data-table--compact :is(th,td)[data-table-column="color"]{width:44px;min-width:44px;padding:0;text-align:center}
+.v2-app--workspace [data-inventory-criteria-table] .criterion-color-trigger{box-sizing:border-box;display:grid;place-items:center;width:28px;height:26px;min-height:0;max-height:26px;padding:2px;margin:0 auto;border:1px solid transparent;border-radius:4px;background:transparent;cursor:pointer}
+.v2-app--workspace [data-inventory-criteria-table] .criterion-color-trigger>span{display:block;width:20px;height:20px;border:1px solid rgba(65,72,79,.45);border-radius:4px;box-sizing:border-box}
+.v2-app--workspace [data-inventory-criteria-table] .criterion-color-trigger[data-criterion-dirty]{border-color:#111}

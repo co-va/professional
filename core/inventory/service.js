@@ -607,7 +607,7 @@ async function criteriaRequest(path = '', method = 'GET', data = null) {
   return setInventoryCriteriaCatalog(payload);
 }
 export const loadInventoryCriteria = () => criteriaRequest();
-export const createInventoryCriterion = name => criteriaRequest('', 'POST', { name });
+export const createInventoryCriterion = (name, color) => criteriaRequest('', 'POST', { name, ...(color?{color}:{}) });
 export const updateInventoryCriterion = (id, patch) => criteriaRequest('/' + encodeURIComponent(id), 'PUT', patch);
 export const createInventoryCriterionValue = (id, name) =>
   criteriaRequest('/' + encodeURIComponent(id) + '/values', 'POST', { name });

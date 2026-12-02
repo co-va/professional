@@ -2,7 +2,8 @@ import { button, modal, mountModal, openNotice,
   initV2ListReorder, compactButton } from '../../ui/ui.js';
 import { DATA_EXCHANGE_ICON, BULK_ICON } from '../../ui/buttons/index.js';
 import { inventoryTable } from './desktop.js';
-import { stockHierarchyLevel } from './grouping.js';
+import { stockHierarchyLevel, stockCriterionColor, stockColorStyle } from './grouping.js';
+import { openColorPickerAction } from '../../ui/colors/index.js';
 import { getInventoryCriteria, getInventoryItems, getInventoryClassificationGroups } from './data.js';
 import { loadInventoryCriteria, loadInventory, createInventoryCriterion, updateInventoryCriterion,
   createInventoryCriterionValue, updateInventoryCriterionValue,
@@ -100,17 +101,21 @@ export function openInventoryClassificationGroups(onSaved = () => {}){
   for(const control of [recovery,edit,add])moveDesktopQTool(control,{compactHeader:true});
   let current=getInventoryCriteria()||[],busy=false,editing=false,dispose=()=>{},serial=0;
   const expanded=new Set(),drafts=new Map();
+  const colorDrafts=new Map();
+  const dirty=()=>drafts.size+colorDrafts.size;
+  const colorFor=group=>colorDrafts.get(group.id)||stockCriterionColor(group);
   const fresh=id=>current.find(group=>group.id===id);
   const key=(groupId,valueId=null)=>JSON.stringify([groupId,valueId]);
   const fail=cause=>{error.textContent=cause?.message||'Не удалось сохранить.';openNotice({title:'Группы',message:error.textContent});};
   const sync=()=>{
-    add.disabled=busy;edit.disabled=busy;recovery.disabled=busy||drafts.size>0;
+    add.disabled=busy;edit.disabled=busy;recovery.disabled=busy||dirty()>0;
     edit.setAttribute('aria-pressed',String(editing));
-    save.hidden=!drafts.size;save.disabled=busy||[...drafts.values()].some(d=>!valueText(d.value));
-    host.querySelectorAll('input,button').forEach(control=>{control.disabled=busy||(drafts.size>0&&control.hasAttribute('data-criterion-remove'));});
+    save.hidden=!dirty();save.disabled=busy||[...drafts.values()].some(d=>!valueText(d.value));
+    host.querySelectorAll('input,button').forEach(control=>{control.disabled=busy||(dirty()>0&&control.hasAttribute('data-criterion-remove'));});
     host.querySelectorAll('[data-criterion-input]').forEach(control=>control.toggleAttribute('data-criterion-dirty',drafts.has(control.dataset.criterionInput)));
-    host.toggleAttribute('data-criteria-dirty',drafts.size>0);
-    host.querySelectorAll('[data-reorder-handle]').forEach(handle=>{handle.hidden=busy||drafts.size>0;handle.tabIndex=handle.hidden?-1:0;});
+    host.toggleAttribute('data-criteria-dirty',dirty()>0);
+    host.querySelectorAll('[data-criterion-color]').forEach(control=>control.toggleAttribute('data-criterion-dirty',colorDrafts.has(control.dataset.criterionColor)));
+    host.querySelectorAll('[data-reorder-handle]').forEach(handle=>{handle.hidden=busy||dirty()>0;handle.tabIndex=handle.hidden?-1:0;});
   };
   function update(rows){current=rows;render();onSaved();}
   function startNew(groupId=null){
@@ -122,33 +127,42 @@ export function openInventoryClassificationGroups(onSaved = () => {}){
     render();[...host.querySelectorAll('[data-criterion-input]')].find(input=>input.dataset.criterionInput===k)?.focus();
   }
   function removeRow(groupId,valueId=null){
-    if(busy||drafts.size)return;
+    if(busy||dirty())return;
     const group=fresh(groupId),value=group?.values?.find(item=>item.id===valueId);
     if(!group||(valueId!==null&&!value)||(valueId===null&&isFixedManufacturerCriterion(group)))return;
     confirmGroupRemoval({title:value?'Удалить значение?':'Удалить группу?',
       message:value?'Значение «'+value.name+'» будет удалено, его назначения в товарах сняты. Товары и остатки сохранятся.':'Группа «'+group.name+'» исчезнет из списка. Товары и остатки сохранятся.',
       onConfirm:async()=>{
-        if(busy||drafts.size)throw Error('Сначала завершите редактирование.');
+        if(busy||dirty())throw Error('Сначала завершите редактирование.');
         busy=true;sync();
         try{update(value?(await removeInventoryCriterionValueAndAssignments(group,value)).groups:await updateInventoryCriterion(groupId,{archived:true}));}
         finally{busy=false;sync();}
       }});
   }
   async function saveDrafts(){
-    if(busy||save.disabled||!drafts.size)return;
+    if(busy||save.disabled||!dirty())return;
+    if(colorDrafts.size&&!current.some(group=>Object.prototype.hasOwnProperty.call(group,'color'))){fail(Error('Сохранение цветов требует обновления Core.'));return;}
     busy=true;error.textContent='';sync();
     let changed=false,refreshItems=false;
     try{
       for(const [k,d] of [...drafts]){
         const name=valueText(d.value),group=fresh(d.groupId);
         if(!name)throw Error('Введите наименование.');
-        if(d.kind==='newGroup')current=await createInventoryCriterion(name);
+        if(d.kind==='newGroup'){
+          const color=colorDrafts.get(d.groupId);
+          current=await createInventoryCriterion(name,color);
+          colorDrafts.delete(d.groupId);
+          if(color&&current.find(g=>g.name===name)?.color!==color){drafts.delete(k);changed=true;throw Error('Сервер не подтвердил цвет новой группы.');}
+        }
         else if(d.kind==='newValue'){
           if(!group)throw Error('Группа больше не существует.');
           current=await createInventoryCriterionValue(d.groupId,name);
         }else if(d.kind==='group'){
           if(!group||isFixedManufacturerCriterion(group)||group.name!==d.original)throw Error('Наименование группы изменилось. Обновите список.');
-          current=await updateInventoryCriterion(d.groupId,{name});
+          const color=colorDrafts.get(d.groupId);
+          current=await updateInventoryCriterion(d.groupId,{name,...(color?{color}:{})});
+          if(color&&fresh(d.groupId)?.color!==color){drafts.delete(k);changed=true;throw Error('Сервер не подтвердил цвет группы.');}
+          colorDrafts.delete(d.groupId);
         }else{
           const entry=group?.values?.find(value=>value.id===d.valueId);
           if(!entry||entry.name!==d.original)throw Error('Значение изменилось. Обновите список.');
@@ -157,6 +171,11 @@ export function openInventoryClassificationGroups(onSaved = () => {}){
         // Acknowledge each successful operation before trying the next.
         drafts.delete(k);changed=true;
       }
+      for(const [id,color] of [...colorDrafts]){
+        current=await updateInventoryCriterion(id,{color});
+        if(fresh(id)?.color!==color)throw Error('Сервер не подтвердил цвет группы.');
+        colorDrafts.delete(id);changed=true;
+      }
     }catch(cause){fail(cause);}
     finally{
       if(refreshItems)try{await loadInventory();}catch(cause){fail(cause);}
@@ -164,7 +183,7 @@ export function openInventoryClassificationGroups(onSaved = () => {}){
     }
   }
   async function reorder(ids){
-    if(busy||drafts.size)throw Error('Сначала завершите редактирование.');
+    if(busy||dirty())throw Error('Сначала завершите редактирование.');
     const ordered=orderedInventoryCriteria(current).filter(group=>!isFixedManufacturerCriterion(group)),expected=ordered.map(g=>g.id);
     if(ids.length!==expected.length||new Set(ids).size!==expected.length||ids.some(id=>!expected.includes(id)))throw Error('Состав групп изменился.');
     if(ids.every((id,index)=>id===expected[index]))return;
@@ -182,7 +201,7 @@ export function openInventoryClassificationGroups(onSaved = () => {}){
     }finally{busy=false;render();}
   }
   async function reorderValues(groupId,ids){
-    if(busy||drafts.size)throw Error('Сначала завершите редактирование.');
+    if(busy||dirty())throw Error('Сначала завершите редактирование.');
     const expected=(fresh(groupId)?.values||[]).map(v=>v.id);
     if(ids.length!==expected.length||new Set(ids).size!==expected.length||ids.some(id=>!expected.includes(id)))throw Error('Состав значений изменился.');
     if(ids.every((id,index)=>id===expected[index]))return;
@@ -222,6 +241,7 @@ export function openInventoryClassificationGroups(onSaved = () => {}){
         return editing?input(row):'<span class="desktop-group-table-name">'+escapeHtml(row.value.name)+'</span>';
       }},
       {key:'values',label:'Кол-во',render:row=>row.kind==='group'?'<div class="criterion-count">'+String(row.group.values?.length||0)+compactButton({kind:'add',data:'data-criterion-add-value="'+escapeHtml(row.group.id)+'"'+(expanded.has(row.group.id)?'':' hidden'),aria:'Добавить значение'})+'</div>':''},
+      ...(editing?[{key:'color',label:'Цвет',narrow:true,render:row=>['group','newGroup'].includes(row.kind)?'<button type="button" class="criterion-color-trigger" data-ui-toolbar-picker data-v2-anchor-width="300" data-criterion-color="'+escapeHtml(row.group.id)+'" aria-label="Цвет группы"><span style="background:'+colorFor(row.group)+'"></span></button>':''}]:[]),
       ...(editing?[{key:'delete',label:'',narrow:true,render:row=>(row.kind==='value'||row.kind==='group'&&!isFixedManufacturerCriterion(row.group))?compactButton({kind:'remove',data:'data-criterion-remove="'+escapeHtml(key(row.group.id,row.value?.id??null))+'"',aria:row.kind==='group'?'Удалить группу':'Удалить значение'}):''}]:[]),
     ];
     host.innerHTML='<div class="desktop-table-popup" data-group-directory data-inventory-criteria-table>'+inventoryTable(rows,columns,'Группы')+'</div>';
@@ -229,6 +249,7 @@ export function openInventoryClassificationGroups(onSaved = () => {}){
     const trs=[...body.rows],children=new Map();
     rows.forEach((row,index)=>{
       const tr=trs[index],id=row.group.id;
+      if(['group','newGroup'].includes(row.kind))tr.style.cssText=stockColorStyle(colorFor(row.group));
       if(row.kind==='group'){
         tr.dataset.tableGroupLevel=stockHierarchyLevel(isFixedManufacturerCriterion(row.group)?-1:groups.slice(0,row.index).filter(group=>!isFixedManufacturerCriterion(group)).length);
         if(editing&&!isFixedManufacturerCriterion(row.group))tr.dataset.reorderId=id;
@@ -259,6 +280,13 @@ export function openInventoryClassificationGroups(onSaved = () => {}){
       }
       sync();
     }));
+    host.querySelectorAll('[data-criterion-color]').forEach(control=>control.addEventListener('click',()=>{
+      const id=control.dataset.criterionColor,group=fresh(id)||{id};
+      openColorPickerAction({anchor:control,value:colorFor(group),onSelect:color=>{
+        if(color===stockCriterionColor(group))colorDrafts.delete(id);else colorDrafts.set(id,color);
+        render();
+      }});
+    }));
     host.querySelectorAll('[data-criterion-add-value]').forEach(control=>control.addEventListener('click',()=>startNew(control.dataset.criterionAddValue)));
     host.querySelectorAll('[data-criterion-remove]').forEach(control=>control.addEventListener('click',()=>removeRow(...JSON.parse(control.dataset.criterionRemove))));
     const disposers=[];
@@ -270,9 +298,9 @@ export function openInventoryClassificationGroups(onSaved = () => {}){
     sync();
   }
   add.addEventListener('click',()=>startNew());
-  edit.addEventListener('click',()=>{if(busy)return;editing=!editing;if(!editing)drafts.clear();render();});
+  edit.addEventListener('click',()=>{if(busy)return;editing=!editing;if(!editing){drafts.clear();colorDrafts.clear();}render();});
   save.addEventListener('click',saveDrafts);
-  recovery.addEventListener('click',()=>{if(!busy&&!drafts.size)openInventoryClassificationRecovery(()=>{current=getInventoryCriteria()||[];render();onSaved();});});
+  recovery.addEventListener('click',()=>{if(!busy&&!dirty())openInventoryClassificationRecovery(()=>{current=getInventoryCriteria()||[];render();onSaved();});});
   const close=q.v2Close?.bind(q);if(close)q.v2Close=()=>{if(!busy){dispose();close();}};
   busy=true;render();sync();
   void loadInventoryCriteria().then(rows=>{current=rows;render();}).catch(fail).finally(()=>{busy=false;if(q.isConnected)sync();});
