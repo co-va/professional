@@ -49,7 +49,7 @@ import { classificationOptions, openInventoryClassificationGroups,
 import { openInventoryStoragePicker, inventoryStorageChoices, reconcileLegacyInventoryStorage } from './storage.js';
 import { openInventoryTransfer } from './movement-transfer.js';
 import { renderStockBrandList, buildStockCatalogGroups, stockRootCriterion, stockNestedCriteria } from './stock-catalog.js';
-import { stockGroupTree, sortedStockChildren, stockGroupValue, stockGroupPath, stockCriterionLevel, stockCriterionColor } from './grouping.js';
+import { stockGroupTree, sortedStockChildren, stockGroupValue, stockGroupPath, stockCriterionLevel, stockCriterionColor, stockColorStyle } from './grouping.js';
 import { getProfile } from '../profile/data.js';
 import { getAllPeople } from '../people/data.js';
 import { getRecordRows, getRecordRow } from '../record/data.js';
@@ -2708,7 +2708,7 @@ function movementStockGroups(lines,items,criteria) {
   const decorated=lines.map(line=>({...byId.get(String(line.itemId)),movementLine:line}));
   const tree=stockGroupTree(decorated,levels);
   const children=node=>sortedStockChildren(node,levels).map(child=>({
-    name:child.value,rows:child.direct.map(item=>item.movementLine),children:children(child),
+    name:child.value,level:stockCriterionLevel(child.group,levels),color:stockCriterionColor(child.group),rows:child.direct.map(item=>item.movementLine),children:children(child),
   }));
   const groups=children(tree);
   if(!groups.length)return null;
@@ -2791,7 +2791,8 @@ function applyMovementRecipeHierarchy(host, groups, {stockGrouped=false}={}) {
   const doc=body.ownerDocument,fragment=doc.createDocumentFragment(),entries=[];
   let offset=0;
   const append=(group,ancestors=[])=>{
-    const tr=doc.createElement('tr');tr.dataset.tableGroupLevel=ancestors.length?'value':'group';
+    const tr=doc.createElement('tr');tr.dataset.tableGroupLevel=group.level||(ancestors.length?'value':'group');
+    if(group.color)tr.style.cssText=stockColorStyle(group.color);
     const heading=doc.createElement('td');heading.colSpan=width-1;
     const details=doc.createElement('details');details.className='dds-table-disclosure';details.open=!stockGrouped&&ancestors.length===0;
     const summary=doc.createElement('summary');summary.className='inventory-editor-summary';
@@ -2865,7 +2866,7 @@ function openMovementDetails(root, movementId) {
   }),{variant:'split'});
   const renderGroup=(group,depth=0)=>{
     const content=mobileRows(group.rows||[])+(group.children||[]).map(child=>renderGroup(child,depth+1)).join('');
-    return catalogDisclosure(group.name||'Без группы',content,depth>0,movementGroupRows(group).length)
+    return catalogDisclosure(group.name||'Без группы',content,depth>0,movementGroupRows(group).length,'','',group.level||'',group.color||'')
       .replace('<details>',depth===0&&!document.stockGrouped?'<details open>':'<details>');
   };
   const content=document.groups?document.groups.map(group=>renderGroup(group)).join(''):mobileRows(document.lines);

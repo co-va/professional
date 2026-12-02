@@ -5,7 +5,7 @@ import {
 } from '../../ui/ui.js';
 import { compactCheck } from '../../ui/selection/check-list.js';
 import { catalogDisclosure } from './catalog-ui.js';
-import { stockGroupTree, sortedStockChildren, stockGroupValue, stockCriterionLevel, stockCriterionColor } from './grouping.js';
+import { stockGroupTree, sortedStockChildren, stockGroupValue, stockCriterionLevel, stockCriterionColor, stockColorStyle } from './grouping.js';
 import { escapeHtml } from '../../ui/utils/escape-html.js';
 import { getInventoryItems } from './data.js';
 import {
@@ -187,6 +187,7 @@ export function openStockCatalogBrand(brand, options = {}) {
 export function renderStockBrandList(host, items, options = {}) {
   if (!host) return () => {};
   const groups = buildStockCatalogGroups(items,options.criteria||[]);
+  const brandColor=stockColorStyle(stockCriterionColor(stockRootCriterion(options.criteria||[])));
   const valueOrder = new Map((options.brandValues || []).map((item,index)=>[item.name,index]));
   if (valueOrder.size) groups.sort((a,b)=>
     (valueOrder.get(a.name) ?? Number.MAX_SAFE_INTEGER) -
@@ -208,7 +209,8 @@ export function renderStockBrandList(host, items, options = {}) {
     const body=host.querySelector('tbody');
     body?.classList.add('list-entries');
     host.querySelectorAll('[data-stock-brand]').forEach(button=>{
-      if(allowReorder&&ids.has(button.dataset.stockBrand))button.closest('tr').dataset.reorderId=ids.get(button.dataset.stockBrand);
+      const tr=button.closest('tr');tr.style.cssText=brandColor;tr.dataset.stockBrandColor='';
+      if(allowReorder&&ids.has(button.dataset.stockBrand))tr.dataset.reorderId=ids.get(button.dataset.stockBrand);
     });
     bindInventoryTableRows(host,'[data-stock-brand]',node=>{
       const brand=groups.find(group=>group.name===node.dataset.stockBrand);
@@ -228,6 +230,7 @@ export function renderStockBrandList(host, items, options = {}) {
     aria:'Открыть ассортимент ' + group.name,
   }))) : emptyState('Товаров нет','Создайте позицию или выберите её у контрагента.');
   host.querySelectorAll('[data-stock-brand]').forEach(node=>{
+    node.style.cssText=brandColor;node.dataset.stockBrandColor='';
     node.addEventListener('click',()=>{
       const brand = groups.find(group=>group.name===node.dataset.stockBrand);
       if(brand) {
