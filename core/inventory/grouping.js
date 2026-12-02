@@ -62,4 +62,11 @@ export function sortedStockChildren(parent, criteria = []) {
 }
 
 // The directory previews the same existing palette used by stock hierarchy rows.
-export function stockHierarchyLevel(depth){return depth<0?'system':depth===0?'group':'value';}
+export function stockHierarchyLevel(depth){return depth<0?'manufacturer':depth===0?'group':depth===1?'value':'additional';}
+
+// Colors describe the configured hierarchy, not the presence of a value on one item.
+export function stockCriterionLevel(criterion,criteria=[]){
+  const isManufacturer=group=>(group?.legacyField||group?.id)==='manufacturer';
+  if(isManufacturer(criterion))return stockHierarchyLevel(-1);
+  return stockHierarchyLevel(Math.max(0,criteria.filter(group=>!isManufacturer(group)).findIndex(group=>group.id===criterion?.id)));
+}
