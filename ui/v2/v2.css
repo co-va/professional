@@ -1870,34 +1870,49 @@
  .v2-app--workspace .service-consumables-q .service-consumable-inline-quantity input[type="number"]{height:32px;min-height:32px;max-height:32px;border:0;padding:0 3px 0 4px;background:transparent;text-align:right;font-variant-numeric:tabular-nums}
 }
 
-/* Inventory: one H add action in Z1, Z2 and the classification Q. */
+/* Inventory: shared H add action, native table and inline editor. */
 .v2-app--workspace :is([data-inventory-add-item],[data-inventory-group-add]).ui-button,
 .v2-app--workspace .inventory-classification-q .desktop-q-toolbar>[data-inventory-group-add].ui-compact-button{
  box-sizing:border-box;display:grid;place-items:center;flex:0 0 var(--ui-button-height);width:var(--ui-button-height);min-width:var(--ui-button-height);max-width:var(--ui-button-height);height:var(--ui-button-height);min-height:var(--ui-button-height);max-height:var(--ui-button-height);padding:0;border:1px solid var(--v2-base);border-radius:var(--ui-button-radius);background:var(--v2-base);color:var(--white)
 }
-.v2-app--workspace .inventory-classification-q .desktop-q-toolbar>[data-inventory-criteria-recovery].ui-button{
- flex:0 0 var(--ui-button-height);width:var(--ui-button-height);min-width:var(--ui-button-height);max-width:var(--ui-button-height);padding:0
+.v2-app--workspace .inventory-classification-q .desktop-q-toolbar>:is([data-inventory-criteria-recovery],[data-inventory-criteria-edit]){
+ box-sizing:border-box;display:grid;place-items:center;flex:0 0 var(--ui-button-height);width:var(--ui-button-height);min-width:var(--ui-button-height);max-width:var(--ui-button-height);height:var(--ui-button-height);min-height:var(--ui-button-height);max-height:var(--ui-button-height);padding:0;border-radius:var(--ui-button-radius);background:var(--white);border:1px solid var(--border);color:var(--text)
 }
+.v2-app--workspace .inventory-classification-q [data-inventory-criteria-edit][aria-pressed="true"]{background:var(--v2-beige);border-color:var(--v2-beige)}
 .v2-app--workspace [data-inventory-criteria-table] .ui-data-table--compact table{width:100%;min-width:0;table-layout:fixed;border-collapse:collapse}
 .v2-app--workspace [data-inventory-criteria-table] tbody.list-entries{display:table-row-group}
-.v2-app--workspace [data-inventory-criteria-table] tr[hidden]{display:none!important}
-.v2-app--workspace [data-inventory-criteria-table] :is(th,td)[data-table-column="edit"]{width:36px;padding:0;text-align:center}
-.v2-app--workspace [data-inventory-criteria-table] td[data-table-column="edit"]>.ui-compact-button{margin:auto}
+.v2-app--workspace [data-inventory-criteria-table] :is(tr,button,[data-reorder-handle])[hidden]{display:none!important}
+.v2-app--workspace [data-inventory-criteria-table] .criterion-count{display:grid;grid-template-columns:1fr var(--ui-compact-size);align-items:center;text-align:center;gap:4px}
+.v2-app--workspace [data-inventory-criteria-table] .criterion-count>.ui-compact-button{margin:auto}
+.v2-app--workspace [data-inventory-criteria-table] .criterion-heading-edit{display:flex;align-items:center;gap:4px;min-width:0}
+.v2-app--workspace [data-inventory-criteria-table] .criterion-heading-edit>.dds-table-disclosure{flex:0 0 24px;min-width:0}
+.v2-app--workspace [data-inventory-criteria-table] .criterion-heading-edit>.dds-table-disclosure>summary{padding:4px 0 4px 12px}
+.v2-app--workspace [data-inventory-criteria-table] .stock-inline-cell{flex:1 1 0;min-width:0;width:100%}
+.v2-app--workspace [data-inventory-criteria-table] .stock-inline-cell>.field{gap:0;margin:0;min-width:0}
+.v2-app--workspace [data-inventory-criteria-table] .stock-inline-cell>.field>span:empty{display:none}
+.v2-app--workspace [data-inventory-criteria-table] [data-criterion-input]{box-sizing:border-box;width:100%;min-width:0;height:28px;min-height:28px;max-height:28px;padding:2px 4px;border:1px solid rgba(65,72,79,.14);border-radius:0;font-size:13px;line-height:18px;background:var(--white);color:var(--text)}
+.v2-app--workspace [data-inventory-criteria-table] [data-criterion-input][data-criterion-dirty]{border-color:#111}
+.v2-app--workspace [data-inventory-criteria-table] [data-criterion-value-group] td[data-table-column="name"]{padding-left:32px}
+.v2-app--workspace [data-inventory-criteria-table] .desktop-group-table-name{display:block;width:100%;min-width:0;padding:0;border:0;background:transparent;text-align:left;color:inherit;white-space:normal;overflow-wrap:anywhere}
+.v2-app--workspace [data-inventory-criteria-table] :is(th,td)[data-table-column="values"]{width:104px;padding-inline:4px;text-align:center;font-variant-numeric:tabular-nums}
+.v2-app--workspace [data-inventory-criteria-table] :is(th,td)[data-table-column="delete"]{width:36px;padding:0;text-align:center}
+.v2-app--workspace [data-inventory-criteria-table] td[data-table-column="delete"]>.ui-compact-button{margin:auto}
 @media (max-width:767px), (max-height:599px){
  .v2-app--workspace [data-inventory-criteria-table] .ui-data-table--compact{border-radius:0;border-color:var(--border);background:var(--white);overflow:hidden}
  .v2-app--workspace [data-inventory-criteria-table] .ui-data-table--compact :is(th,td){box-sizing:border-box;min-width:0;padding:4px 6px;vertical-align:middle;border-color:var(--border)}
  .v2-app--workspace [data-inventory-criteria-table] .ui-data-table--compact th{background:var(--desktop-table-header-bg);color:var(--desktop-table-header-ink);font-size:12px;font-weight:750}
  .v2-app--workspace [data-inventory-criteria-table] .ui-data-table--compact td{height:var(--h-list-row)}
  .v2-app--workspace [data-inventory-criteria-table] :is(th,td)[data-table-column="drag"],
- .v2-app--workspace [data-inventory-criteria-table] :is(th,td)[data-table-column="edit"],
  .v2-app--workspace [data-inventory-criteria-table] :is(th,td)[data-table-column="delete"]{width:32px;padding:0;text-align:center}
- .v2-app--workspace [data-inventory-criteria-table] :is(th,td)[data-table-column="values"]{width:50px;text-align:center;font-variant-numeric:tabular-nums}
+ .v2-app--workspace [data-inventory-criteria-table] :is(th,td)[data-table-column="values"]{width:80px;text-align:center;font-variant-numeric:tabular-nums}
  .v2-app--workspace [data-inventory-criteria-table] tr[data-table-group-level="system"]>td{background:var(--desktop-table-system-bg);color:var(--desktop-table-system-ink)}
  .v2-app--workspace [data-inventory-criteria-table] tr[data-table-group-level="group"]>td{background:var(--desktop-table-group-bg);color:var(--desktop-table-group-ink)}
- .v2-app--workspace [data-inventory-criteria-table] .inventory-editor-summary{display:list-item;height:auto;min-height:0;padding:4px 0;white-space:normal;overflow-wrap:anywhere;line-height:20px;font-size:13px;font-weight:750;color:inherit;background:transparent}
- .v2-app--workspace [data-inventory-criteria-table] .desktop-group-table-name{display:block;width:100%;padding:0 0 0 12px;border:0;background:transparent;text-align:left;overflow-wrap:anywhere;color:inherit}
+ .v2-app--workspace [data-inventory-criteria-table] tr[data-table-group-level]>td{height:var(--desktop-table-disclosure-row);padding-block:0;font-weight:750}
+ .v2-app--workspace [data-inventory-criteria-table] tr[data-table-group-level]>td:has(>.dds-table-disclosure){padding:0}
  .v2-app--workspace [data-inventory-criteria-table] .list-entry__reorder-handle{width:32px;height:var(--ui-compact-size);margin:auto}
  .v2-app--workspace [data-inventory-criteria-table] tr.is-reordering{position:relative;z-index:4;transform:translateY(var(--list-entry-drag-y,0px));pointer-events:none}
  .v2-app--workspace [data-inventory-criteria-table] tr.is-reorder-target-before>td{box-shadow:inset 0 2px var(--text)}
  .v2-app--workspace [data-inventory-criteria-table] tr.is-reorder-target-after>td{box-shadow:inset 0 -2px var(--text)}
 }
+.v2-app--workspace [data-inventory-criteria-table] .dds-table-disclosure>summary.inventory-editor-summary{display:list-item;box-sizing:border-box;padding-block:4px;font-size:13px;font-weight:750;line-height:21px;cursor:pointer}
+.v2-app--workspace [data-inventory-criteria-table] .criterion-heading-edit>.dds-table-disclosure>summary.inventory-editor-summary{padding:4px 0 4px 12px}
