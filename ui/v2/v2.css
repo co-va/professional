@@ -1948,3 +1948,17 @@
 .v2-app--workspace [data-inventory-criteria-table] .ui-data-table--compact :is(th,td)[data-table-column="drag"]{width:28px;min-width:28px;max-width:28px;padding:0;text-align:center}
 .v2-app--workspace [data-inventory-criteria-table] .ui-data-table--compact :is(th,td)[data-table-column="order"]{width:28px;min-width:28px;padding:0;text-align:center;font-variant-numeric:tabular-nums}
 .v2-app--workspace [data-inventory-criteria-table] td[data-table-column="drag"]>.list-entry__reorder-handle{box-sizing:border-box;display:flex;align-items:center;justify-content:center;width:24px;min-width:0;height:var(--ui-compact-size);min-height:0;max-height:var(--ui-compact-size);padding:0;margin:0 auto;color:inherit}
+
+/* The same directory table on iPhone, with no column header or rounded corners. */
+@media (max-width:767px), (max-height:599px){
+ .v2-app--workspace .inventory-classification-q [data-inventory-criteria-table] :is(.ui-data-table,.ui-data-table table,.criterion-color-trigger,.criterion-color-swatch){border-radius:0}
+ .v2-app--workspace .inventory-classification-q [data-inventory-criteria-table] .ui-data-table--compact thead{display:none}
+ .v2-app--workspace .inventory-classification-q [data-inventory-criteria-table] .ui-data-table--compact tbody td{padding-inline:3px}
+ .v2-app--workspace .inventory-classification-q [data-inventory-criteria-table] .ui-data-table--compact td[data-table-column="values"]{width:46px;min-width:46px;padding:0 2px}
+ .v2-app--workspace .inventory-classification-q [data-inventory-criteria-table] .criterion-count{grid-template-columns:minmax(0,1fr) 22px;gap:0}
+ .v2-app--workspace .inventory-classification-q [data-inventory-criteria-table] .criterion-count>.ui-compact-button{width:22px;min-width:0;max-width:22px}
+ .v2-app--workspace .inventory-classification-q [data-inventory-criteria-table] .ui-data-table--compact td[data-table-column="delete"]{width:28px;min-width:28px;padding:0}
+ .v2-app--workspace .inventory-classification-q [data-inventory-criteria-table] .ui-data-table--compact td[data-table-column="name"]{min-width:0}
+ .v2-app--workspace .inventory-classification-q [data-inventory-criteria-table] .criterion-heading-edit>.dds-table-disclosure{flex-basis:18px}
+ .v2-app--workspace .inventory-classification-q [data-inventory-criteria-table] .criterion-heading-edit>.dds-table-disclosure>summary{padding-left:4px}
+}

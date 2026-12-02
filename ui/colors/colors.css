@@ -5,3 +5,7 @@
 .color-picker__option{box-sizing:border-box;display:block;width:100%;min-width:0;min-height:0;aspect-ratio:1;margin:0;padding:0;border:0;border-radius:4px;background:transparent;box-shadow:none}
 .color-picker__option span{box-sizing:border-box;display:block;width:100%;height:100%;border-radius:4px;border:1px solid rgba(17,17,17,.08)}
 .color-picker__option.is-selected{outline:2px solid var(--text);outline-offset:2px}
+
+/* Explicit transparent surface option, distinct from a white color. */
+.color-swatch--none{position:relative;background:#fff!important;overflow:hidden}
+.color-swatch--none::after{content:"";position:absolute;inset:0;background:linear-gradient(135deg,transparent 45%,#D62828 46%,#D62828 54%,transparent 55%);pointer-events:none}

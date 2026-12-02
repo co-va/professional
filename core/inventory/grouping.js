@@ -75,12 +75,14 @@ export const STOCK_GROUP_DEFAULT_COLORS=Object.freeze({
  manufacturer:'#FFFFFF',group:'#CDBABA',value:'#EFE5E5',additional:'#DCE5EC',
 });
 export function stockCriterionColor(group){
+ if(group?.color==='none')return 'none';
  const color=String(group?.color||'').trim().toUpperCase();
  if(/^#[0-9A-F]{6}$/.test(color))return color;
  const id=group?.legacyField||group?.id;
  return STOCK_GROUP_DEFAULT_COLORS[id==='manufacturer'?'manufacturer':id==='category'?'group':id==='productType'?'value':'additional'];
 }
 export function stockColorStyle(color){
+ if(color==='none')return '--table-level-bg:var(--v2-inner-surface,var(--white));--table-level-ink:var(--text)';
  if(!/^#[0-9A-F]{6}$/i.test(color||''))return '';
  const rgb=[1,3,5].map(i=>parseInt(color.slice(i,i+2),16)/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4);
  const lum=.2126*rgb[0]+.7152*rgb[1]+.0722*rgb[2];

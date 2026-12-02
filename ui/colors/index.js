@@ -74,12 +74,14 @@ export function openColorPickerAction({
   value = '',
   title = 'Выбор цвета',
   confirm = false,
+  allowNone = false,
   anchor = null,
   onSelect = () => {},
 } = {}) {
-  const selected = exactHex(value);
+  const selected = allowNone && value === 'none' ? 'none' : exactHex(value);
   let next = selected || COLOR_PALETTE[0];
-  const palette = COLOR_PALETTE.map((color) => `<button type="button" class="color-picker__option ${color === selected ? 'is-selected' : ''}" data-shared-color-option="${escapeHtml(color)}" aria-label="Цвет ${escapeHtml(color)}"><span style="background:${escapeHtml(color)}"></span></button>`).join('');
+  const noneOption = allowNone ? `<button type="button" class="color-picker__option ${selected === 'none' ? 'is-selected' : ''}" data-shared-color-option="none" aria-label="Без фона" title="Без фона"><span class="color-swatch--none"></span></button>` : '';
+  const palette = noneOption + COLOR_PALETTE.map((color) => `<button type="button" class="color-picker__option ${color === selected ? 'is-selected' : ''}" data-shared-color-option="${escapeHtml(color)}" aria-label="Цвет ${escapeHtml(color)}"><span style="background:${escapeHtml(color)}"></span></button>`).join('');
   const content = `<div class="color-picker__palette" data-color-palette>${palette}</div>${confirm ? button('Сохранить', { data: 'data-shared-color-save' }) : ''}`;
   const layer = mountColorPalette(document.body, content, title, anchor);
 
