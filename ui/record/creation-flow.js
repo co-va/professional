@@ -83,7 +83,7 @@ export function openRecordCreationOwner({
     bodyRoot.innerHTML = flowMarkup();
     layer = bodyRoot;
   } else {
-    const header = '<div data-record-creation-x-header><div data-record-creation-x-header-content></div><button type="button" class="v2-layer__close" data-record-creation-close data-v2-layer-close aria-label="Закрыть">×</button></div>';
+    const header = '<div data-record-creation-x-header><div data-record-creation-x-header-content></div></div>';
     layer = mountModal(document.body, modal(header + flowMarkup(), {
       variant: 'x',
       xRole: 'editor',

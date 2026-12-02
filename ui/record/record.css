@@ -150,7 +150,7 @@
   .v2-app--workspace [data-record-creation-header-actions]>.ui-button{min-width:112px;font-size:13px}
 }
 
-/* X record editor: compact title/close, normal-flow content and bottom actions.
+/* X record editor: compact title, normal-flow content and bottom actions.
    Inline Journal Z retains its own header action contract. */
 .v2-app--workspace>.v2-layer-portal>.v2-layer-backdrop>.v2-layer--bottom.record-creation-x{
   display:flex;
@@ -161,27 +161,10 @@
   overflow:hidden;
 }
 .record-creation-x>[data-record-creation-x-header]{
-  display:grid;
-  grid-template-columns:minmax(0,1fr) var(--ui-compact-size);
-  column-gap:8px;
-  align-items:center;
   flex:0 0 auto;
   min-width:0;
 }
-.record-creation-x [data-record-creation-x-header]>[data-record-creation-close]{
-  position:static;
-  grid-column:2;
-  grid-row:1;
-  width:var(--ui-compact-size);
-  height:var(--ui-compact-size);
-  margin:0;
-  padding:0;
-  justify-self:end;
-  line-height:1;
-}
 .record-creation-x [data-record-creation-x-header-content]{
-  grid-column:1;
-  grid-row:1;
   display:grid;
   grid-template-columns:minmax(0,1fr) auto;
   align-items:center;
