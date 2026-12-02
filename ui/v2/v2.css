@@ -1926,9 +1926,10 @@
 .v2-app--workspace [data-inventory-criteria-table] .ui-data-table--compact tbody tr[data-table-group-level] [data-criterion-input]{height:calc(var(--desktop-table-disclosure-row) - 4px);min-height:0;max-height:calc(var(--desktop-table-disclosure-row) - 4px);background:transparent;color:inherit}
 
 /* Compact color swatch in the group directory; values never have a color control. */
-.v2-app--workspace [data-inventory-criteria-table] .ui-data-table--compact :is(th,td)[data-table-column="color"]{width:44px;min-width:44px;padding:0;text-align:center}
-.v2-app--workspace [data-inventory-criteria-table] .criterion-color-trigger{box-sizing:border-box;display:grid;place-items:center;width:28px;height:26px;min-height:0;max-height:26px;padding:2px;margin:0 auto;border:1px solid transparent;border-radius:4px;background:transparent;cursor:pointer}
-.v2-app--workspace [data-inventory-criteria-table] .criterion-color-trigger>span{display:block;width:20px;height:20px;border:1px solid rgba(65,72,79,.45);border-radius:4px;box-sizing:border-box}
+.v2-app--workspace [data-inventory-criteria-table] .ui-data-table--compact :is(th,td)[data-table-column="color"]{width:54px;min-width:54px;padding:0;text-align:center}
+.v2-app--workspace [data-inventory-criteria-table] .criterion-color-trigger{box-sizing:border-box;position:relative;display:flex;align-items:center;justify-content:space-between;gap:3px;width:48px;height:26px;min-height:0;max-height:26px;padding:2px 5px;margin:0 auto;border:1px solid var(--border);border-radius:var(--ui-button-radius);background:var(--white);color:var(--text);cursor:pointer}
+.v2-app--workspace [data-inventory-criteria-table] .criterion-color-trigger>.criterion-color-swatch{display:block;flex:0 0 18px;width:18px;height:18px;border:1px solid rgba(65,72,79,.45);border-radius:4px;box-sizing:border-box}
+.v2-app--workspace [data-inventory-criteria-table] .criterion-color-trigger>.ui-select__chevron{position:static;transform:none;display:block;flex:0 0 auto;font-size:16px;line-height:16px;color:var(--text);pointer-events:none}
 .v2-app--workspace [data-inventory-criteria-table] .criterion-color-trigger[data-criterion-dirty]{border-color:#111}
 
 .v2-app--workspace tr[data-stock-brand-color]>td,.v2-app--workspace [data-stock-brand-color].list-entry .list-entry__content{background:var(--table-level-bg);color:var(--table-level-ink)}
