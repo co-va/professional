@@ -109,6 +109,9 @@ assert(zLayout.includes("'grid-template-columns:24px minmax(0,1fr)'")
 assert(!zLayout.includes('Q_HEADER_BODY_GAP') && !zLayout.includes('topGap'), 'No additional Q Header/Body gap');
 assert(!zHeaderCss.includes('margin-bottom:8px') && !zHeaderCss.includes('padding-bottom:0!important'), 'No per-surface Header spacing overrides');
 assert(zHeaderCss.includes('.ui-search-divider{display:none!important}'), 'No separator inside any Z/Q Header');
+const segmentGeometry = read('ui/selection/segment-control.css');
+assert(segmentGeometry.includes('height:var(--ui-button-height);\n  min-height:var(--ui-button-height);\n  max-height:var(--ui-button-height);') && segmentGeometry.includes('height:var(--ui-compact-size);\n  min-height:var(--ui-compact-size);\n  max-height:var(--ui-compact-size);'), 'Shared segment shell and inner action must be exactly 36/28px');
+assert(!/\.segment-control(?:>button| button)?\{[^}]*?(?:^|;)\s*(?:min-|max-)?height\s*:/m.test(v2), 'Desktop must inherit shared segment geometry');
 assert(zHeaderCss.includes('.ui-search-field{padding:0}') && zHeaderCss.includes('.segment-control{margin:0}'), 'Controls cannot own outer Header gaps');
 assert(v2.includes('bottom:0;padding-top:0;background:var(--v2-inner-surface)}'), 'Q layer must not add a hidden top gap');
 const zArrow = read('ui/v2/z-affordance.js');

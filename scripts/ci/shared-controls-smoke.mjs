@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { chromium } from 'playwright';
 import { field, phoneInput, textareaField } from '../../ui/inputs/index.js';
 import { select } from '../../ui/selectors/index.js';
+import { viewNavigation } from '../../ui/view-navigation/view-navigation.js';
 import { compactCheck, checkList } from '../../ui/selection/check-list.js';
 import { notificationSettings } from '../../ui/settings/index.js';
 
@@ -59,6 +60,19 @@ try {
     const plain=await page.locator('[data-test-search] input[name="ordinaryField"]').evaluate(n=>({h:n.getBoundingClientRect().height,r:getComputedStyle(n).borderRadius}));
     assert.deepEqual(plain,{h:46,r:'0px'});
   }
+  // Actual shared navigation in normal, Journal Desktop and list Desktop contexts.
+  const navigation=viewNavigation({views:[{id:'day',label:'День'},{id:'month',label:'Месяц'},{id:'list',label:'Список'}],activeView:'day'});
+  for (const viewport of [{width:390,height:844},{width:1280,height:800}]) {
+    await page.setViewportSize(viewport);
+    await page.evaluate(markup=>{
+      document.querySelector('[data-test-segment]')?.remove();
+      document.body.insertAdjacentHTML('beforeend',markup);
+    }, '<div data-test-segment class="v2-app v2-app--workspace" data-v2-desktop-surface="list"><div>'+navigation+'</div><div class="v2-journal-desktop-toolbar">'+navigation+'</div><div class="v2-desktop-tool-context">'+navigation+'</div></div>');
+    const dimensions=await page.locator('[data-test-segment] .segment-control').evaluateAll(nodes=>nodes.map(n=>({outer:n.getBoundingClientRect().height,inner:[...n.querySelectorAll('button')].map(b=>b.getBoundingClientRect().height),radius:getComputedStyle(n).borderRadius})));
+    assert.equal(dimensions.length,3);
+    for (const m of dimensions) assert.deepEqual(m,{outer:36,inner:[28,28,28],radius:'10px'});
+  }
+  await page.locator('[data-test-segment]').evaluate(n=>n.remove());
   await page.locator('[data-test-search]').evaluate(n=>n.remove());
   await page.setViewportSize({width:390,height:844});
   const marks = await page.locator('.ui-compact-check__mark').evaluateAll(nodes=>nodes.map(n=>({w:n.getBoundingClientRect().width,h:n.getBoundingClientRect().height,r:getComputedStyle(n).borderRadius,bg:getComputedStyle(n).backgroundColor,checked:n.previousElementSibling.checked,content:getComputedStyle(n,'::after').content,font:getComputedStyle(n,'::after').fontSize})));
@@ -75,6 +89,6 @@ try {
   assert.equal(await page.locator('[data-push-test]').isDisabled(),true);
   await page.locator('.app-notification-row').last().evaluate(label=>label.click());
   assert.equal(await page.locator('[data-push-test]').isChecked(),false);
-  console.log('PASS: inputs and selector triggers 46px; search 36px/10px Mobile and Desktop; six checkbox marks 28px and common behavior');
+  console.log('PASS: inputs and selector triggers 46px; search 36px/10px and segments 36/28px Mobile and Desktop; six checkbox marks 28px and common behavior');
 } finally { await browser.close(); }
 

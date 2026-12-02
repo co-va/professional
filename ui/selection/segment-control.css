@@ -1,20 +1,27 @@
 .segment-control{
+  box-sizing:border-box;
+  height:var(--ui-button-height);
+  min-height:var(--ui-button-height);
+  max-height:var(--ui-button-height);
   display:flex;
   align-items:center;
   width:100%;
   max-width:100%;
   gap:1px;
-  padding:2px;
+  padding:calc((var(--ui-button-height) - var(--ui-compact-size)) / 2 - 1px);
   margin:0 0 8px;
   border:1px solid var(--text);
-  border-radius:10px;
+  border-radius:var(--ui-button-radius);
   background:var(--white);
   overflow:hidden;
 }
 .segment-control button{
   flex:1 1 0;
   min-width:0;
-  min-height:30px;
+  box-sizing:border-box;
+  height:var(--ui-compact-size);
+  min-height:var(--ui-compact-size);
+  max-height:var(--ui-compact-size);
   border:0;
   border-radius:7px;
   padding:0 8px;
