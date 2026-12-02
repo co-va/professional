@@ -8,7 +8,7 @@ export function inventoryDesktopHeader(root,title,left='',actions=[],{context=''
  if(!inventoryDesktop(root))return null;
  const query=actions.filter(a=>['filter','sort'].includes(a.kind));
  const useListToolbar=listToolbar||query.length>0;
- const actionMarkup=a=>a.kind?compactButton({kind:a.kind,className:a.className||'',data:a.data+' title="'+escapeHtml(a.aria||'')+'"'+(a.popup===false?'':' aria-haspopup="dialog"')+' aria-pressed="false"',aria:a.aria}):button(a.label,{variant:'secondary',className:a.className||'',data:a.data+' title="'+escapeHtml(a.aria||'')+'"',aria:a.aria||''});
+ const actionMarkup=a=>a.kind?compactButton({kind:a.kind,className:a.className||'',data:a.data+' title="'+escapeHtml(a.aria||'')+'"'+(a.popup===false?'':' aria-haspopup="dialog"')+' aria-pressed="false"',aria:a.aria}):button(a.label,{variant:a.variant||'secondary',className:a.className||'',data:a.data+' title="'+escapeHtml(a.aria||'')+'"',aria:a.aria||''});
  const right=actions.filter(a=>!query.includes(a)).map(a=>useListToolbar&&!a.kind?actionMarkup({...a,className:a.className?.includes('v2-desktop-tool-primary')?'people-desktop-icon people-desktop-add':a.className?.includes('v2-desktop-tool-icon')?'people-desktop-icon':a.className}):actionMarkup(a)).join('');
  const search=left.startsWith('<div class="ui-search-field">')?left.slice('<div class="ui-search-field">'.length,-6):left;
  const html=useListToolbar

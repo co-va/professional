@@ -1,5 +1,5 @@
 import {inventoryDesktop,inventoryDesktopHeader,inventoryDesktopFilter,inventoryDesktopSort,inventoryTable,inventoryRowButton,bindInventoryTableRows,applyInventoryTableHierarchy} from './desktop.js';
-import {DATA_EXCHANGE_ICON,GROUP_ICON,VIEW_ICON,STORAGE_ICON,BULK_ICON} from '../../ui/buttons/index.js';
+import {DATA_EXCHANGE_ICON,GROUP_ICON,VIEW_ICON,STORAGE_ICON,BULK_ICON,ADD_ICON} from '../../ui/buttons/index.js';
 import {
   actionBlock,
   button,
@@ -2089,10 +2089,10 @@ function openManufacturerStock(root, manufacturer, groupContext = null) {
     {kind:'filter',data:'data-inventory-company-filter',aria:'Фильтр'},
     {kind:'sort',data:'data-inventory-company-sort',aria:'Сортировка'},
     {kind:'bulk',data:'data-stock-selected-action',aria:'Редактор'},
-    {label:'+',className:'v2-desktop-tool-primary',data:'data-inventory-add-item',aria:'Добавить позицию'},
+    {label:ADD_ICON,variant:'primary',className:'v2-desktop-tool-primary',data:'data-inventory-add-item',aria:'Добавить позицию'},
   ],{leading:compactButton({kind:'columns',data:'data-inventory-company-columns title="Столбцы таблицы" aria-haspopup="dialog"',aria:'Столбцы таблицы'})}):setV2ZHeaderRows(layer, ['<div class="ui-header-action-stack"><div class="ui-header-actions">'+
       button(BULK_ICON,{variant:'secondary',data:'data-stock-selected-action',aria:'Редактор'})+
-      button('+',{data:'data-inventory-add-item',aria:'Добавить позицию'})+'</div><div class="ui-header-query">'+
+      button(ADD_ICON,{data:'data-inventory-add-item',aria:'Добавить позицию'})+'</div><div class="ui-header-query">'+
       compactButton({kind:'columns',data:'data-inventory-company-columns',aria:'Поля списка'})+
       stockSearchField('', 'data-inventory-company-search')+
       compactButton({kind:'filter',data:'data-inventory-company-filter',aria:'Фильтр'})+
@@ -2444,7 +2444,6 @@ function openManufacturerStock(root, manufacturer, groupContext = null) {
     }
     if(!tableEdit.active)bindInventoryTableRows(listHost,'[data-inventory-item]',control=>{
       const itemId=control.dataset.inventoryItem;
-      if(desktop){openItemEditor(root,itemId,{},renderList,STOCK_VIEW.storageScope);return;}
       openInventoryProductOverview(itemId,{
         stockScope:STOCK_VIEW.storageScope,
         edit:(onSaved,scope)=>openItemEditor(root,itemId,{},onSaved,scope),
@@ -4083,7 +4082,7 @@ function renderStock(root) {
     {label:VIEW_ICON,className:'v2-desktop-tool-icon',data:'data-inventory-desktop-view',aria:'Вид'},
     {label:GROUP_ICON,className:'v2-desktop-tool-icon',data:'data-inventory-desktop-groups',aria:'Группы'},
     {label:DATA_EXCHANGE_ICON,className:'v2-desktop-tool-icon',data:'data-inventory-desktop-excel',aria:'Excel склада'},
-    {label:'+',className:'v2-desktop-tool-primary',data:'data-inventory-add-item',aria:'Добавить позицию'},
+    {label:ADD_ICON,variant:'primary',className:'v2-desktop-tool-primary',data:'data-inventory-add-item',aria:'Добавить позицию'},
   ];
   const leading=compactButton({kind:'storage',data:'data-inventory-storage-picker title="Выбрать склад" aria-haspopup="dialog"',aria:'Выбрать склад'});
   const searchMarkup=field({name:'inventoryRootSearch',type:'search',placeholder:'Поиск',autocomplete:'off',data:'data-inventory-root-search'});

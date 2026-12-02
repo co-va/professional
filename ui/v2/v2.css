@@ -1878,10 +1878,14 @@
  .v2-app--workspace .service-consumables-q .service-consumable-inline-quantity input[type="number"]{height:32px;min-height:32px;max-height:32px;border:0;padding:0 3px 0 4px;background:transparent;text-align:right;font-variant-numeric:tabular-nums}
 }
 
-/* Inventory: Z header is H; the white Q header uses Q actions. */
-.v2-app--workspace [data-v2-z-header] [data-inventory-add-item].ui-button{
- box-sizing:border-box;display:grid;place-items:center;flex:0 0 var(--ui-button-height);width:var(--ui-button-height);min-width:var(--ui-button-height);max-width:var(--ui-button-height);height:var(--ui-button-height);min-height:var(--ui-button-height);max-height:var(--ui-button-height);padding:0;border:1px solid var(--desktop-h-secondary-ink);border-radius:var(--ui-button-radius);background:var(--desktop-h-secondary-ink);color:var(--desktop-table-header-ink)
+/* Add a stock position is a primary action, not an active selection. */
+.v2-app--workspace [data-inventory-add-item].ui-button,
+.v2-app--workspace [data-v2-z-header] .people-desktop-actions>[data-inventory-add-item].ui-button{
+ box-sizing:border-box;display:grid;place-items:center;flex:0 0 var(--ui-button-height);width:var(--ui-button-height);min-width:var(--ui-button-height);max-width:var(--ui-button-height);height:var(--ui-button-height);min-height:var(--ui-button-height);max-height:var(--ui-button-height);padding:0;border:1px solid var(--v2-base);border-radius:var(--ui-button-radius);background:var(--v2-base);color:var(--white)
 }
+.v2-app--workspace [data-inventory-add-item].ui-button:disabled,
+.v2-app--workspace [data-v2-z-header] .people-desktop-actions>[data-inventory-add-item].ui-button:disabled{background:var(--button-secondary);border-color:var(--border);color:var(--text-secondary)}
+
 
 .v2-app--workspace .inventory-classification-q [data-v2-q-header] .desktop-q-toolbar>[data-inventory-criteria-edit].ui-button,
 .v2-app--workspace>.v2-layer-portal.is-q>.v2-layer-backdrop[data-v2-q="true"]>.v2-layer--standard.desktop-q-fixed-tools.inventory-classification-q .desktop-q-toolbar>.desktop-q-action-slot[data-inventory-criteria-edit].ui-button{
@@ -1973,3 +1977,8 @@
  .v2-app--workspace .inventory-classification-q [data-inventory-criteria-table] .criterion-heading-edit>.dds-table-disclosure{flex-basis:18px}
  .v2-app--workspace .inventory-classification-q [data-inventory-criteria-table] .criterion-heading-edit>.dds-table-disclosure>summary{padding-left:4px}
 }
+
+/* Q product overview: the header uses the same primary icon button on both viewports. */
+.v2-app--workspace .inventory-product-overview-q [data-v2-q-header] [data-inventory-supplier-add].ui-button--icon,
+.v2-app--workspace>.v2-layer-portal.is-q>.v2-layer-backdrop[data-v2-q="true"]>.v2-layer--standard.desktop-q-fixed-tools.inventory-product-overview-q .desktop-q-toolbar>[data-inventory-supplier-add].ui-button--icon{box-sizing:border-box;display:grid;place-items:center;flex:0 0 var(--ui-button-height);width:var(--ui-button-height);min-width:var(--ui-button-height);max-width:var(--ui-button-height);height:var(--ui-button-height);min-height:var(--ui-button-height);max-height:var(--ui-button-height);padding:0;background:var(--v2-base);border-color:var(--v2-base);color:var(--white)}
+.v2-app--workspace .inventory-product-overview-q [data-v2-q-header] [data-inventory-supplier-add].ui-button--icon:disabled{background:var(--button-secondary);border-color:var(--border);color:var(--text-secondary)}
