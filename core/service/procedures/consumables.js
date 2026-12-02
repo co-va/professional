@@ -136,13 +136,15 @@ export function normalizeProcedureGroupNorms(value = []) {
   });
 }
 
-export function openConsumablePicker(selected, onPick, { anchor = null, multiple = false, groupRows = null } = {}) {
+export function openConsumablePicker(selected, onPick, { anchor = null, multiple = false, groupRows = null, procedurePicker = false } = {}) {
   const groupMode = Array.isArray(groupRows);
   const desktop = isV2DesktopWorkspace(anchor?.closest('[data-v2-app]') || document.querySelector('.v2-app--workspace'));
   const stockSelection = multiple && !groupMode;
   const criteria = stockSelection ? inventoryCriterionGroups() : [];
   const levels = stockSelection ? [stockRootCriterion(criteria), ...stockNestedCriteria(criteria)] : [];
-  let grouped = stockSelection;
+  const flatMobile = procedurePicker && !desktop;
+  const groupingEnabled = stockSelection && !flatMobile;
+  let grouped = groupingEnabled;
   const expanded = new Map();
   let membership = new Map();
   const title = groupMode ? 'Группы' : 'Позиции';
@@ -155,7 +157,7 @@ export function openConsumablePicker(selected, onPick, { anchor = null, multiple
     (multiple ? actionBlock(button('Применить', { data: 'data-consumable-picker-apply' }), { className: 'consumable-picker-apply' }) : '');
   const layer = mountModal(document.body, modal(panel, {
     title, variant: 'x', surface: 'app', xRole: 'picker',
-    className: 'desktop-table-popup service-consumable-picker',
+    className: 'desktop-table-popup service-consumable-picker' + (flatMobile ? ' service-consumable-picker--flat' : ''),
   }));
   if (!layer) return null;
   const search = layer.querySelector('[name="consumableSearch"]');
@@ -289,12 +291,12 @@ export function openConsumablePicker(selected, onPick, { anchor = null, multiple
       '</div>', next => { filters = next; render(); }));
   layer.querySelector('[data-consumable-sort]')?.addEventListener('click', event => {
     const trigger = event.currentTarget;
-    const syncSort = () => trigger.setAttribute('aria-pressed', String(sort !== 'manual' || (stockSelection && !grouped)));
+    const syncSort = () => trigger.setAttribute('aria-pressed', String(sort !== 'manual' || (groupingEnabled && !grouped)));
     inventoryDesktopSort(trigger, sortOptions, sort, value => {
       sort = value;
       syncSort();
       render();
-    }, stockSelection ? {
+    }, groupingEnabled ? {
       items: [{ label: 'По группам', checked: grouped, aria: 'Группировать по группам' }],
       onChange: (_index, checked) => { grouped = checked; syncSort(); render(); },
     } : null);
@@ -524,15 +526,15 @@ export async function openProcedureConsumables(procedureId, onSaved = () => {}) 
       if (!layer.isConnected || !editing || !sections.includes(section)) return;
       section.entries.push(...picked.map(row => ({ ...row, kind })));
       errorNode.textContent = ''; render();
-    }, { multiple: true, ...(kind === 'group' ? { groupRows: stockGroups } : {}) });
+    }, { multiple: true, procedurePicker: true, ...(kind === 'group' ? { groupRows: stockGroups } : {}) });
   };
   const openAdd = (section, anchor) => {
-    const menu = mountModal(desktop ? anchor : layer, modal(
-      '<div class="' + (desktop ? 'desktop-q-action-menu' : 'modal-actions') + '">' +
-        button('Группа расхода', { variant: 'secondary', data: 'data-procedure-choice="group"' }) +
+    const menu = mountModal(anchor, modal(
+      '<div class="desktop-q-action-menu">' +
+        button(desktop ? 'Группа расхода' : 'Групповой расход', { variant: 'secondary', data: 'data-procedure-choice="group"' }) +
         button('Позиция', { variant: 'secondary', data: 'data-procedure-choice="position"' }) + '</div>',
       { title: 'Добавить расходник', variant: 'x', surface: 'app', xRole: 'action',
-        className: desktop ? 'desktop-q-action-popup' : '' }));
+        className: 'desktop-q-action-popup' }));
     menu?.querySelectorAll('[data-procedure-choice]').forEach(control => control.addEventListener('click', () => {
       menu.v2Close?.(); void choose(section, control.dataset.procedureChoice);
     }));

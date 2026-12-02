@@ -1855,7 +1855,8 @@
 .v2-app--workspace .service-consumables-q [data-procedure-consumable-cost]:not([hidden]){margin:8px 0 0}
 .v2-app--workspace .service-consumables-q [data-procedure-consumable-cost][hidden]{display:none!important}
 @media (max-width:767px), (max-height:599px){
- .v2-app--workspace .service-consumables-q .ui-data-table--compact th{font-size:10px;padding-inline:4px}
+ .v2-app--workspace .service-consumables-q .ui-data-table--compact thead{display:none}
+ .v2-app--workspace .service-consumable-picker--flat .ui-data-table--compact thead{display:none}
  .v2-app--workspace .service-consumables-q .ui-data-table--compact :is(th,td)[data-table-column="quantity"]{width:64px}
  .v2-app--workspace .service-consumables-q .ui-data-table--compact :is(th,td)[data-table-column="unit"]{width:54px}
  .v2-app--workspace .service-consumables-q .ui-data-table--compact :is(th,td)[data-table-column="remove"]{width:32px;padding-inline:2px}
