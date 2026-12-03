@@ -1179,10 +1179,10 @@
 
 /* Shared table palette; desktop layout remains restricted to desktop. */
 .v2-app--workspace{--desktop-table-header-bg:#E0D6D6;--desktop-table-header-ink:#41484F;--desktop-table-system-bg:#927D7D;--desktop-table-system-ink:#FFFFFF;--desktop-table-group-bg:#CDBABA;--desktop-table-group-ink:#41484F;--desktop-table-value-bg:#EFE5E5;--desktop-table-value-ink:#41484F;--desktop-h-secondary-ink:#E0D6D6}
-/* Canonical Desktop table/group header (Clients, Service and every shared table). */
+/* Canonical table header on both viewports. Column headings never inherit data alignment. */
+.v2-app--workspace :is(.ui-data-table th,.service-desktop-group-header){background:var(--desktop-table-header-bg);color:var(--desktop-table-header-ink);font-size:12px;font-weight:750;font-style:normal;line-height:1.2;letter-spacing:0;text-transform:uppercase}
+.v2-app--workspace .ui-data-table th button{font-style:inherit;font-weight:inherit;text-transform:inherit}
 @media (min-width:768px) and (min-height:600px){
- .v2-app--workspace :is(.ui-data-table th,.service-desktop-group-header){background:var(--desktop-table-header-bg);color:var(--desktop-table-header-ink);font-size:12px;font-weight:750;font-style:normal;line-height:1.2;letter-spacing:0;text-transform:uppercase}
- .v2-app--workspace .ui-data-table th button{font-style:inherit;font-weight:inherit;text-transform:inherit}
  .v2-app--workspace :is(.loyalty-deposit-program-z,[data-personal-account-list-host]) .ui-data-table--compact :is(th,td){box-sizing:border-box;height:var(--h-list-row);padding-block:4px}
  .v2-app--workspace[data-v2-desktop-surface="list"] .v2-front>.loyalty-deposit-program-z .v2-section__title{color:var(--desktop-h-secondary-ink)}
  .v2-app--workspace .loyalty-deposit-program-z [data-deposit-open-row]>td:not([data-table-column="visible"]){cursor:pointer}
@@ -1381,8 +1381,8 @@
  .v2-app--workspace .inventory-counterparty-order-panel [data-inventory-table]{flex:0 1 auto;min-height:0;min-width:0;max-height:100%;overflow:auto;overscroll-behavior:contain}
  /* The card-height viewport is capped to whole rows by the band controller. */
  .v2-app--workspace .inventory-counterparty-order-panel [data-inventory-table] table{width:100%;min-width:510px;table-layout:fixed;border-collapse:separate;border-spacing:0}
- .v2-app--workspace .v2-front>.v2-z .inventory-counterparty-order-panel [data-inventory-table].ui-data-table--compact thead tr{height:32px;min-height:32px}
- .v2-app--workspace .v2-front>.v2-z:has([data-people-desktop-toolbar]) .inventory-counterparty-order-panel [data-inventory-table].ui-data-table--compact thead th{position:sticky;top:0;z-index:2;height:32px;min-height:32px;padding:4px 6px;white-space:nowrap;background:var(--desktop-table-header-bg)}
+ .v2-app--workspace .v2-front>.v2-z .inventory-counterparty-order-panel [data-inventory-table].ui-data-table--compact thead tr{height:var(--h-list-row);min-height:var(--h-list-row)}
+ .v2-app--workspace .v2-front>.v2-z:has([data-people-desktop-toolbar]) .inventory-counterparty-order-panel [data-inventory-table].ui-data-table--compact thead th{position:sticky;top:0;z-index:2;height:var(--h-list-row);min-height:var(--h-list-row);padding:4px 6px;white-space:nowrap;background:var(--desktop-table-header-bg)}
  .v2-app--workspace .inventory-counterparty-order-panel [data-inventory-table] tbody td{height:var(--h-list-row);box-sizing:border-box;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-inline:6px}
  .v2-app--workspace .inventory-counterparty-order-panel [data-inventory-table] :is(th,td)[data-table-column="date"]{width:15%}
  .v2-app--workspace .inventory-counterparty-order-panel [data-inventory-table] :is(th,td)[data-table-column="order"]{width:24%}
@@ -1915,7 +1915,7 @@
 .v2-app--workspace>.v2-layer-portal.is-q>.v2-layer-backdrop[data-v2-q="true"]>.v2-layer--standard.desktop-q-fixed-tools.inventory-classification-q .desktop-q-toolbar>.desktop-q-action-slot[data-inventory-criteria-edit].ui-button[aria-pressed="true"]{background:var(--desktop-h-secondary-ink);border-color:var(--desktop-h-secondary-ink);color:var(--desktop-table-header-ink)}
 .v2-app--workspace .inventory-classification-q [data-v2-q-header] [data-inventory-group-save].ui-button{background:var(--v2-base);border-color:var(--v2-base);color:var(--white);height:var(--ui-button-height);min-height:var(--ui-button-height);max-height:var(--ui-button-height)}
 .v2-app--workspace .inventory-classification-q [data-v2-q-header] [data-inventory-group-save][hidden]{display:none!important}
-.v2-app--workspace [data-inventory-criteria-table] .ui-data-table--compact table{width:100%;min-width:0;table-layout:fixed;border-collapse:collapse}
+.v2-app--workspace [data-inventory-criteria-table] .ui-data-table--compact table{width:100%;min-width:0;table-layout:fixed;border-collapse:separate;border-spacing:0}
 .v2-app--workspace [data-inventory-criteria-table] tbody.list-entries{display:table-row-group}
 .v2-app--workspace [data-inventory-criteria-table] :is(tr,button,[data-reorder-handle])[hidden]{display:none!important}
 .v2-app--workspace [data-inventory-criteria-table] .criterion-count{display:grid;grid-template-columns:1fr var(--ui-compact-size);align-items:center;text-align:center;gap:4px}
@@ -2037,3 +2037,34 @@
  .v2-app--workspace .stock-supplier-catalog-z :is([data-company-catalog-name-editor],[data-company-catalog-name-save],[data-company-catalog-hide])[hidden]{display:none!important}
  .v2-app--workspace .stock-supplier-catalog-z [data-company-catalog-name-editor][aria-pressed="true"]{background:var(--desktop-h-secondary-ink);color:var(--desktop-table-header-ink)}
 }
+
+
+/* Shared compact table contract, independent of domain-specific column widths.
+   Header alignment deliberately wins over legacy combined th/td rules.
+   The divider is inset: it cannot change column width or row height. */
+.v2-app--workspace .ui-data-table--compact thead th {
+  box-sizing:border-box;
+  height:var(--h-list-row,44px)!important;
+  min-height:var(--h-list-row,44px)!important;
+  max-height:var(--h-list-row,44px)!important;
+  text-align:center!important;
+  vertical-align:middle;
+  padding-inline:4px!important;
+  text-transform:uppercase!important;
+  font-size:12px!important;
+  font-weight:750;
+  line-height:16px;
+  overflow:hidden;
+}
+.v2-app--workspace .ui-data-table--compact thead tr{height:var(--h-list-row,44px)}
+.v2-app--workspace .ui-data-table--compact thead th:not(:last-child){box-shadow:inset -1px 0 var(--border)}
+.v2-app--workspace .ui-data-table--compact thead th :is(button[data-table-sort],.stock-table-header){text-align:center;align-items:center;font:inherit;text-transform:inherit}
+.v2-app--workspace .ui-data-table--compact thead th button[data-table-sort]{padding:0;max-width:100%}
+.v2-app--workspace .ui-data-table--compact thead th>.ui-compact-check{margin-inline:auto}
+.v2-app--workspace [data-service-table-kind] .service-desktop-group-header>span{position:relative;text-align:center!important;justify-items:center}
+.v2-app--workspace [data-service-table-kind] .service-desktop-group-header>span:not(:last-child)::after{content:"";position:absolute;inset-block:0;right:-5px;width:1px;background:var(--border);pointer-events:none}
+.v2-app--workspace .ui-data-table--compact tbody tr:not([data-table-group-level])>td:is([data-table-column="position"],[data-table-column="order"],[data-table-column="count"],[data-table-column="values"],[data-table-column="quantity"],[data-table-column="visitCount"],[data-table-column="balance"],[data-table-column="thresholds"],[data-table-column="expected"],[data-table-column="actual"],[data-table-column="packageQuantity"],[data-table-column="grossWeight"],[data-table-column="tareWeight"],[data-table-column="consumeQuantity"],[data-table-column="targetStock"],[data-table-column="minStock"],[data-table-column="unit"],[data-table-column="receiptUnit"],[data-table-column="consumeUnit"],[data-table-column="select"],[data-table-column="edit"],[data-table-column="icon"],[data-table-column="status"],[data-table-column="availability"],[data-table-column="canConsume"],[data-table-column="canSell"]){text-align:center!important;font-variant-numeric:tabular-nums}
+.v2-app--workspace .ui-data-table--compact tbody tr:not([data-table-group-level])>td:is([data-table-column="price"],[data-table-column="basePrice"],[data-table-column="salePrice"],[data-table-column="lastPurchasePrice"],[data-table-column="total"],[data-table-column="paidTotal"],[data-table-column="debt"],[data-table-column="finance"],[data-table-column="bonus"],[data-table-column="revenue"],[data-table-column="amount"]){text-align:right!important;font-variant-numeric:tabular-nums}
+.v2-app--workspace .ui-data-table--compact tbody tr:not([data-table-group-level])>td:is([data-table-column="name"],[data-table-column="catalogName"],[data-table-column="shortName"],[data-table-column="title"],[data-table-column="person"],[data-table-column="supplier"],[data-table-column="supplierNames"],[data-table-column="note"]){text-align:left!important}
+.v2-app--workspace [data-inventory-criteria-table] .ui-data-table--compact tbody tr:not([data-table-group-level]){height:var(--h-list-row,44px);min-height:var(--h-list-row,44px)}
+.v2-app--workspace [data-inventory-criteria-table] .ui-data-table--compact tbody tr[data-table-group-level]{height:var(--desktop-table-disclosure-row,30px);min-height:var(--desktop-table-disclosure-row,30px)}
