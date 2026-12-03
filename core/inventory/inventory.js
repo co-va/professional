@@ -1,5 +1,5 @@
 import {inventoryDesktop,inventoryDesktopHeader,inventoryDesktopFilter,inventoryDesktopSort,inventoryTable,inventoryRowButton,bindInventoryTableRows,applyInventoryTableHierarchy} from './desktop.js';
-import {DATA_EXCHANGE_ICON,GROUP_ICON,VIEW_ICON,STORAGE_ICON,BULK_ICON,ADD_ICON} from '../../ui/buttons/index.js';
+import {DATA_EXCHANGE_ICON,GROUP_ICON,VIEW_ICON,STORAGE_ICON,BULK_ICON,ADD_ICON,OPERATIONS_MENU_ICON} from '../../ui/buttons/index.js';
 import {
   actionBlock,
   button,
@@ -43,7 +43,7 @@ import {
   openInventoryBulkSupplierLink, prepareInventorySupplierLinks, applyInventorySupplierLinks,
 } from './supplier-bulk-link.js';
 import { getAuthToken as getInventorySupplierAuthToken } from '../auth.js';
-import { renderInventoryOrders, openInventoryOrderFromSelection, openInventoryOrderFromStock, orderNumber } from './orders.js';
+import { renderInventoryOrders, openInventoryOrderFromStock, orderNumber } from './orders.js';
 import { classificationOptions, openInventoryClassificationGroups,
   inventoryCriterionGroups, criterionOptions } from './classification.js';
 import { openInventoryStoragePicker, inventoryStorageChoices, reconcileLegacyInventoryStorage } from './storage.js';
@@ -2090,9 +2090,11 @@ function openManufacturerStock(root, manufacturer, groupContext = null) {
     {kind:'filter',data:'data-inventory-company-filter',aria:'Фильтр'},
     {kind:'sort',data:'data-inventory-company-sort',aria:'Сортировка'},
     {kind:'bulk',data:'data-stock-selected-action',aria:'Редактор'},
+    ...(stockOperationChoices().length?[{label:OPERATIONS_MENU_ICON,className:'v2-desktop-tool-icon',data:'data-stock-operations',aria:'Действия',popup:true}]:[]),
     {label:ADD_ICON,variant:'primary',className:'v2-desktop-tool-primary',data:'data-inventory-add-item',aria:'Добавить позицию'},
   ],{leading:compactButton({kind:'columns',data:'data-inventory-company-columns title="Столбцы таблицы" aria-haspopup="dialog"',aria:'Столбцы таблицы'})}):setV2ZHeaderRows(layer, ['<div class="ui-header-action-stack"><div class="ui-header-actions">'+
       button(BULK_ICON,{variant:'secondary',data:'data-stock-selected-action',aria:'Редактор'})+
+      (stockOperationChoices().length?button(OPERATIONS_MENU_ICON,{variant:'secondary',data:'data-stock-operations aria-haspopup="dialog"',aria:'Действия'}):'')+
       button(ADD_ICON,{data:'data-inventory-add-item',aria:'Добавить позицию'})+'</div><div class="ui-header-query">'+
       compactButton({kind:'columns',data:'data-inventory-company-columns',aria:'Поля списка'})+
       stockSearchField('', 'data-inventory-company-search')+
@@ -2115,6 +2117,7 @@ function openManufacturerStock(root, manufacturer, groupContext = null) {
     saveButton=mountInlineSave(listHost);
   }
   const addButton=searchRow?.querySelector('[data-inventory-add-item]');
+  const operationsButton=searchRow?.querySelector('[data-stock-operations]');
   const deleteButton=layer.querySelector('[data-stock-selected-delete]');
   const syncDelete=()=>{
     if(deleteButton){
@@ -2130,6 +2133,7 @@ function openManufacturerStock(root, manufacturer, groupContext = null) {
     if(!desktop){syncInlineDirtyCells(listHost,tableEdit.changes,{selector:'[data-stock-inline-key]',identity:cell=>({id:cell.dataset.stockInlineId,field:cell.dataset.stockInlineKey}),dirtyAttribute:'data-stock-mobile-dirty'});}
     if(saveButton){saveButton.hidden=!dirty;saveButton.disabled=tableEdit.busy;}
     if(addButton)addButton.disabled=tableEdit.active||tableEdit.busy||stockTableAuditDirty(tableEdit);
+    if(operationsButton)operationsButton.disabled=tableEdit.active||tableEdit.busy||stockTableDirty(tableEdit)||stockTableAuditDirty(tableEdit);
 
     syncDelete();
     if(searchInput)searchInput.disabled=tableEdit.busy;
@@ -2230,77 +2234,16 @@ function openManufacturerStock(root, manufacturer, groupContext = null) {
     }
     if (!ids.length){if(desktop&&!stockTableDirty(tableEdit)){tableEdit.active=!tableEdit.active;renderList();}return;}
     if(tableEdit.active){stockTableCommonValueX(event.currentTarget,ids,tableEdit,renderList);return;}
-    const options = desktop?[{value:'transfer',label:'Переместить'},{value:'order',label:'Создать заказ'}]:[
-      { value: '', label: 'Выберите действие' },
-      { value: 'edit', label: 'Изменить данные' },
-      { value: 'audit', label: 'Инвентаризация остатков' },
-      { value: 'transfer', label: 'Переместить' },
-      { value: 'order', label: 'Создать заказ' },
-    ];
-    // One short X choice, then a persistent Q for exactly these item IDs.
-    const chooser = mountModal(event.currentTarget, modal(
-      '<div class="people-action-menu">'+options.filter(option=>option.value).map(option=>button(escapeHtml(option.label),{variant:'secondary',data:'data-stock-bulk-choice="'+escapeHtml(option.value)+'"'})).join('')+'</div>',
-      { title: 'Редактор', variant: 'x', xRole: 'action', surface: 'app', className:'people-action-popup people-sort-popup' },
-    ));
-    if (!chooser) return;
-    const openWorkspace = initialAction => {
-      const choice = mountModal(document.body, modal(
-        '<div data-stock-bulk-workspace></div>',
-        { title: 'Действия', variant: 'q', surface: 'app' },
-      ));
-      if (!choice) return;
-      const body = choice.querySelector('[data-v2-q-body]');
-      const header = choice.querySelector('[data-v2-q-header-content]');
-      if (!body || !header) { choice.v2Close?.(); return; }
-      const showSelection = (message = '') => {
-        const selectedItems = ids.map(id => getInventoryItem(id)).filter(Boolean);
-        body.innerHTML =
-          '<p class="ui-list__secondary">Выбрано позиций: ' + selectedItems.length + '</p>' +
-          (message ? '<p role="status" class="ui-list__secondary">' + escapeHtml(message) + '</p>' : '') +
-          list({
-            className: 'ui-list--dense',
-            items: selectedItems.map(item => ({ title: inventoryAuditItemLabel(item) })),
-          });
-      };
-      header.innerHTML = select({
-        label: '', name: 'stockSelectedAction', value: initialAction, options,
-      });
-      const changeAction = action => {
-        if (!choice.isConnected) return;
-        if (action === 'edit' || action === 'audit') {
-          openInventoryAuditCriteria(choice, {
-            mode: action === 'edit' ? 'data' : 'stock',
-            ids, onSaved: renderList, keepOpen: true, existingLayer: choice,
-          });
-        } else if (action === 'transfer') {
-          openInventoryTransfer(renderList, {
-            selectedItemIds: ids,
-            fromLocationId: STOCK_VIEW.storageScope === INVENTORY_TOTAL_SCOPE
-              ? '' : STOCK_VIEW.storageScope,
-            existingLayer: choice,
-          });
-        } else if (action === 'order') {
-          // Order creation is a separate, persisted multi-step transaction.
-          // The selected positions remain available in the parent Q.
-          showSelection();
-          openInventoryOrderFromSelection(choice, ids, () => {
-            renderList();
-            showSelection('Заказ сформирован.');
-          });
-        } else showSelection();
-      };
-      header.addEventListener('change', event => {
-        if (event.target?.name === 'stockSelectedAction')
-          changeAction(String(event.target.value || ''));
-      });
-      changeAction(initialAction);
-    };
-    chooser.querySelectorAll('[data-stock-bulk-choice]').forEach(control=>control.addEventListener('click',()=>{
-      const action=control.dataset.stockBulkChoice;chooser.v2Close?.();
-      if(!desktop){openWorkspace(action);return;}
-      if(action==='transfer')openInventoryTransfer(renderList,{selectedItemIds:ids,fromLocationId:STOCK_VIEW.storageScope===INVENTORY_TOTAL_SCOPE?'':STOCK_VIEW.storageScope});
-      else if(action==='order')openInventoryOrderFromSelection(layer,ids,renderList);
-    }));
+    if(desktop){tableEdit.active=true;renderList();return;}
+    // Selected-item editor is now only data editing; operations have their own
+    // entry. Keep the existing Q data owner and its field selector.
+    const choice=mountModal(document.body,modal('<div data-stock-bulk-workspace></div>',
+      {title:'Редактор',variant:'q',surface:'app'}));
+    if(choice)openInventoryAuditCriteria(choice,{mode:'data',ids,onSaved:renderList,keepOpen:true,existingLayer:choice});
+  });
+  operationsButton?.addEventListener('click',event=>{
+    if(tableEdit.active||tableEdit.busy||stockTableDirty(tableEdit)||stockTableAuditDirty(tableEdit))return;
+    openStockOperations(event.currentTarget,layer,renderList,{ids:[...selectedStockItems],manufacturer:actualManufacturer});
   });
   deleteButton?.addEventListener('click', deleteSelected);
   let disposeCategoryReorder = () => {};
@@ -2565,10 +2508,7 @@ function openManufacturerStock(root, manufacturer, groupContext = null) {
       ? { [first.legacyField]:value?.name || '' }
       : first && value ? { criteriaValues:{[first.id]:value.id} }
       : { manufacturer:manufacturer===EMPTY_MANUFACTURER?'':manufacturer };
-    openStockCreateOptions(root,renderList,defaults,event.currentTarget,()=>{
-      if(tableEdit.active||tableEdit.busy||stockTableDirty(tableEdit)||stockTableAuditDirty(tableEdit))return;
-      void openInventoryOrderFromStock(layer,[...selectedStockItems],renderList);
-    });
+    openStockCreateOptions(root,renderList,defaults,event.currentTarget);
   });
   renderList();
   notifyContext();
@@ -4025,20 +3965,15 @@ function openInventoryAuditCriteria(root, {
 }
 
 
-function openStockCreateOptions(root, onChanged, defaults = {}, anchor = null, onOrder = null) {
+function openStockCreateOptions(root, onChanged, defaults = {}, anchor = null) {
   const content = '<div class="people-action-menu">' +
     button('Позиция', { variant: 'secondary', data: 'data-stock-create-manual' }) +
     button('Каталог', { variant: 'secondary', data: 'data-stock-create-supplier' }) +
-    (onOrder && canUseCapability('inventory.order.access') ? button('Заказ', { variant: 'secondary', data: 'data-stock-create-order' }) : '') +
     '</div>';
   const layer = mountModal(anchor || document.body, modal(content,
     { title: 'Добавить', variant: 'x', xRole: 'action', surface: 'app', className: 'people-action-popup' },
   ));
   if (!layer) return;
-  layer.querySelector('[data-stock-create-order]')?.addEventListener('click', () => {
-    layer.v2Close?.();
-    onOrder?.();
-  });
   layer.querySelector('[data-stock-create-manual]')?.addEventListener('click', () => {
     layer.v2Close?.();
     openQuickStockItemX(defaults, onChanged);
@@ -4053,6 +3988,35 @@ function openStockCreateOptions(root, onChanged, defaults = {}, anchor = null, o
         message: error instanceof Error ? error.message : 'Не удалось открыть контрагентов.' });
     }
   });
+}
+
+// One anchored operation menu for both stock levels and both form factors.
+function stockOperationChoices(){
+  return [
+    ...(canUseCapability('inventory.order.access')?[{id:'order',label:'Заказ'}]:[]),
+    ...(canUseCapability('inventory.stocktake.access')?[{id:'audit',label:'Инвентаризация'}]:[]),
+    ...(canUseCapability('inventory.movements.access')?[{id:'transfer',label:'Перемещение'}]:[]),
+  ];
+}
+function openStockOperations(anchor,root,onSaved,{ids=[],manufacturer=''}={}){
+  const options=stockOperationChoices();
+  if(!options.length)return;
+  const selected=[...new Set(ids.map(String))].filter(id=>Boolean(getInventoryItem(id)));
+  const menu=mountModal(anchor,modal('<div class="people-action-menu">'+options.map(option=>
+    button(option.label,{variant:'secondary',data:'data-stock-operation="'+option.id+'"'})).join('')+'</div>',
+    {title:'Действия',variant:'x',xRole:'action',surface:'app',className:'people-action-popup'}));
+  if(!menu)return;
+  menu.querySelectorAll('[data-stock-operation]').forEach(control=>control.addEventListener('click',()=>{
+    const action=control.dataset.stockOperation;
+    menu.v2Close?.();
+    if(!stockOperationChoices().some(option=>option.id===action))return;
+    if(action==='order')void openInventoryOrderFromStock(root,selected,onSaved);
+    else if(action==='audit'){
+      if(selected.length)openInventoryAuditCriteria(root,{mode:'stock',ids:selected,onSaved});
+      else openInventoryAuditSelection(root,{manufacturer,onSaved});
+    }else if(action==='transfer')openInventoryTransfer(onSaved,{selectedItemIds:selected,
+      fromLocationId:STOCK_VIEW.storageScope===INVENTORY_TOTAL_SCOPE?'':STOCK_VIEW.storageScope});
+  }));
 }
 
 let inventoryRankRepairPending = false;
@@ -4091,6 +4055,7 @@ function renderStock(root) {
     {label:VIEW_ICON,className:'v2-desktop-tool-icon',data:'data-inventory-desktop-view',aria:'Вид'},
     {label:GROUP_ICON,className:'v2-desktop-tool-icon',data:'data-inventory-desktop-groups',aria:'Группы'},
     {label:DATA_EXCHANGE_ICON,className:'v2-desktop-tool-icon',data:'data-inventory-desktop-excel',aria:'Excel склада'},
+    ...(stockOperationChoices().length?[{label:OPERATIONS_MENU_ICON,className:'v2-desktop-tool-icon',data:'data-stock-operations',aria:'Действия',popup:true}]:[]),
     {label:ADD_ICON,variant:'primary',className:'v2-desktop-tool-primary',data:'data-inventory-add-item',aria:'Добавить позицию'},
   ];
   const leading=compactButton({kind:'storage',data:'data-inventory-storage-picker title="Выбрать склад" aria-haspopup="dialog"',aria:'Выбрать склад'});
@@ -4161,7 +4126,8 @@ function renderStock(root) {
   }));
   h?.querySelector('[data-inventory-desktop-excel]')?.addEventListener('click',event=>{const anchor=event.currentTarget;void import('./excel-v2.js').then(m=>m.openInventoryStockExcel(anchor));});
   (h?.querySelector('[data-inventory-add-item]')||root.querySelector('[data-inventory-add-item]'))?.addEventListener('click',event=>
-    openStockCreateOptions(root,()=>renderStock(root),{},event.currentTarget,()=>void openInventoryOrderFromStock(root,[],refresh)));
+    openStockCreateOptions(root,()=>renderStock(root),{},event.currentTarget));
+  h?.querySelector('[data-stock-operations]')?.addEventListener('click',event=>openStockOperations(event.currentTarget,root,refresh));
   refresh();
   // Historical gaps and missing ranks are repaired once through a dedicated
   // capability. Never call old Core's "clear" endpoint: it wrote actual 0s.
