@@ -42,6 +42,29 @@ try {
   const table=dataTable({compact:true,columns:[{key:'name',label:'Название',render:()=>'<span>'+long+'</span>'},{key:'amount',label:'Остаток',render:()=>'<div><strong style="display:block">157 г</strong><span style="display:block">3 шт.</span></div>'}],rows:[{},{}]});
   await geometryPage.setContent('<style>'+styles+'</style><div class="v2-app v2-app--workspace" style="width:340px;--h-list-row:44px">'+table+'</div>');
   for(const size of [340,620]){await geometryPage.locator('.v2-app').evaluate((node,w)=>node.style.width=w+'px',size);assert.ok((await geometryPage.locator('tbody tr').evaluateAll(nodes=>nodes.map(node=>node.getBoundingClientRect().height))).every(h=>Math.abs(h-44)<1),'Shared compact rows remain 44px under long content');assert.equal(await geometryPage.locator('tbody td[data-table-column="name"] span').first().evaluate(node=>getComputedStyle(node).whiteSpace),'nowrap');}
+  // Inventory directory: the same native table and existing row tokens on both screens.
+  const criteriaGeometry=dataTable({compact:true,columnLayout:true,columns:[
+    {key:'order',label:'№',narrow:true,render:row=>row.group?'1':''},
+    {key:'name',label:'Наименование',render:row=>row.group?'<details class="dds-table-disclosure"><summary class="inventory-editor-summary">'+long+'</summary></details>':'<span class="desktop-group-table-name">'+long+'</span>'},
+    {key:'values',label:'Кол-во',render:row=>row.group?'1':''}
+  ],rows:[{group:true},{group:false}]});
+  for(const viewport of [{width:1280,height:900},{width:390,height:844},{width:320,height:700}]){
+    await geometryPage.setViewportSize(viewport);
+    await geometryPage.setContent('<style>'+styles+'</style><div class="v2-app v2-app--workspace" style="width:'+Math.min(520,viewport.width-36)+'px"><div class="inventory-classification-q"><div data-inventory-criteria-table>'+criteriaGeometry+'</div></div></div>');
+    const directory=geometryPage.locator('[data-inventory-criteria-table]');
+    await directory.locator('tbody tr').first().evaluate(node=>node.dataset.tableGroupLevel='group');
+    const result=await directory.evaluate(node=>({
+      header:getComputedStyle(node.querySelector('thead')).display,
+      heights:[...node.querySelectorAll('thead tr,tbody tr')].map(tr=>tr.getBoundingClientRect().height),
+      radius:parseFloat(getComputedStyle(node.querySelector('.ui-data-table')).borderTopLeftRadius),
+      nowrap:[...node.querySelectorAll('tbody summary,tbody .desktop-group-table-name')].map(el=>getComputedStyle(el).whiteSpace)
+    }));
+    assert.equal(result.header,'table-header-group','Groups header visible at '+viewport.width);
+    assert.ok(result.heights.every((h,i)=>Math.abs(h-[44,30,44][i])<1),'Fixed header/group/value heights '+viewport.width+': '+JSON.stringify(result));
+    assert.deepEqual(result.nowrap,['nowrap','nowrap'],'Long group and value labels remain one line');
+    assert.ok(viewport.width>=768?result.radius>0:result.radius===0,'Rounded Desktop and straight mobile table corners');
+  }
+  console.log('PASS: Inventory Groups header, fixed 44/30/44 rows and viewport corners');
   await geometryPage.close();
   const transferSource=readFileSync('core/inventory/movement-transfer.js','utf8');
   const declaration=transferSource.slice(transferSource.indexOf('export function positionTransferLocations'),transferSource.indexOf('// A single position has its own compact X'));
