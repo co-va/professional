@@ -2,11 +2,11 @@ import { modal, mountModal } from '../../ui/modals/index.js';
 import { moveDesktopQTool, pinDesktopQDanger } from '../../ui/v2/z-layout.js';
 import { isV2DesktopWorkspace } from '../../ui/v2/geometry.js';
 import { escapeHtml } from '../../ui/utils/escape-html.js';
-import { button, WORKPLACE_ADD_ICON, WORKPLACES_ICON } from '../../ui/buttons/index.js';
+import { button, WORKPLACE_ADD_ICON } from '../../ui/buttons/index.js';
 import { collectCost, costField, initCostFields, validateCostDefinition, costListParts } from '../../ui/cost/index.js';
 import { durationPicker, durationText, initDurationPickers } from '../../ui/duration/index.js';
 import { textareaField } from '../../ui/inputs/index.js';
-import { compactCheck, checkControl, initCheckList } from '../../ui/selection/check-list.js';
+import { compactCheck } from '../../ui/selection/check-list.js';
 import { list as sharedList } from '../../ui/lists/list.js';
 import { costSnapshot } from './editor-signature.js';
 import { getWorkplaces } from '../profile/workplaces/data.js';
@@ -51,53 +51,6 @@ function costText(cost) {
   return [value.rightTop, value.rightBottom].filter(Boolean).join(' ') || 'Не указана';
 }
 
-// Shared direct membership picker for sale products in Service and Stock.
-// Existing individual workplace editors still own price and booking settings.
-export function openProductWorkplaceMembershipPicker(anchor, {
-  selected = [], onApply = async () => {},
-} = {}) {
-  if (!anchor?.isConnected) return null;
-  const catalog = getWorkplaces().map(space => ({
-    id: key(space.key || space.id), name: String(space.name || 'Рабочее место'),
-  })).filter(space => space.id);
-  const original = new Set((Array.isArray(selected) ? selected : []).map(idOf));
-  const content = catalog.length
-    ? '<div class="ui-check-list ui-check-list--dense service-workplace-membership-list" data-check-list>'+
-      catalog.map(space => '<label class="ui-check-list__item">'+
-        checkControl({checked:original.has(space.id),value:space.id,aria:space.name,data:'data-workplace-membership',markClass:'ui-check-list__mark'})+
-        '<span class="service-workplace-membership-name">'+WORKPLACES_ICON+'<span>'+escapeHtml(space.name)+'</span></span></label>').join('')+
-      '</div><div class="form-error" role="alert" data-workplace-membership-error></div>'+
-      button('Применить',{data:'data-workplace-membership-apply hidden'})
-    : '<div class="muted">Нет рабочих мест.</div>';
-  const layer = mountModal(anchor, modal(content, {
-    title:'Рабочие места',variant:'x',xRole:'picker',className:'desktop-q-action-popup service-workplace-picker',
-  }));
-  if (!layer || !catalog.length) return layer;
-  initCheckList(layer);
-  const inputs = [...layer.querySelectorAll('[data-workplace-membership]')];
-  const apply = layer.querySelector('[data-workplace-membership-apply]');
-  const error = layer.querySelector('[data-workplace-membership-error]');
-  let busy = false;
-  const changes = () => inputs.filter(input => input.checked !== original.has(input.value)).map(input => ({
-    workplaceId:input.value, name:catalog.find(space=>space.id===input.value)?.name || '', checked:input.checked,
-  }));
-  const sync = () => {
-    apply.hidden = !changes().length;
-    apply.disabled = busy;
-    inputs.forEach(input=>{input.disabled=busy;});
-  };
-  layer.addEventListener('change',sync);
-  apply.addEventListener('click',async()=>{
-    if(busy||!changes().length)return;
-    const pending=changes();busy=true;sync();error.textContent='';
-    try{await onApply(pending);layer.v2Close?.();}
-    catch(cause){error.textContent=cause?.message||'Не удалось сохранить рабочие места.';}
-    finally{busy=false;if(layer.isConnected)sync();}
-  });
-  sync();
-  return layer;
-}
-
 export function serviceWorkplaceAssignmentList() {
   return '<div class="service-workplace-price-list" data-service-workplace-prices></div>';
 }
@@ -116,7 +69,6 @@ export function bindServiceWorkplaceAssignments(root, {
   getBase = () => ({}),
   onChange = () => {},
   onPersistAssignment = async () => {},
-  onPersistMembership = null,
 } = {}) {
   const assignments = new Map((Array.isArray(selected) ? selected : [])
     .map((item) => [idOf(item), { ...item }]).filter(([id]) => id));
@@ -354,16 +306,6 @@ export function bindServiceWorkplaceAssignments(root, {
     });
   }
   addButton?.addEventListener('click', () => {
-    if (overview && !isProcedure && typeof onPersistMembership === 'function') {
-      return openProductWorkplaceMembershipPicker(addButton, {selected:read(),onApply:async changes=>{
-        await onPersistMembership(changes);
-        for(const change of changes){
-          if(change.checked){if(!assignments.has(change.workplaceId))assignments.set(change.workplaceId,{workplaceId:change.workplaceId,name:change.name,visibleInPublicBooking:false});}
-          else assignments.delete(change.workplaceId);
-        }
-        publish();
-      }});
-    }
     const available = catalog.filter((space) => !assignments.has(space.id));
     // Both viewports use the existing anchored action picker, never a bottom sheet.
     const pickerOptions = { variant: 'x', xRole: 'picker', className: 'desktop-q-action-popup service-workplace-picker' };

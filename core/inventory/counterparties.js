@@ -8,13 +8,13 @@ import {
   entityVisualCard, entityCardStack, entityCardRail, openEntityCardAppearanceQ, normalizeEntityCardAppearance,
 } from '../../ui/ui.js';
 import { escapeHtml } from '../../ui/utils/escape-html.js';
-import { compactCheck } from '../../ui/selection/check-list.js';
+import { compactCheck, checkList, initCheckList } from '../../ui/selection/check-list.js';
 import { apiRequest, getAuthToken } from '../auth.js';
 import { getProfile } from '../profile/data.js';
 import { moveDesktopQTool } from '../../ui/v2/z-layout.js';
 import { getInventoryItems, getInventoryOrders } from './data.js';
 import { catalogDisclosure } from './catalog-ui.js';
-import { invalidateInventoryNavigationCache, loadInventory, createInventoryItem, updateInventoryItem, createInventoryPurchaseOrder } from './service.js';
+import { invalidateInventoryNavigationCache, loadInventory, createInventoryItem, updateInventoryItem, createInventoryPurchaseOrder, archiveInventorySupplierOffer } from './service.js';
 import { getCardAppearanceTemplate, saveCardAppearanceTemplate } from '../card-appearance-templates.js';
 import { loadAuxiliaryState } from '../runtime/auxiliary-state.js';
 
@@ -2410,25 +2410,32 @@ export async function openSupplierAssociation(itemId, onSaved = () => {}, anchor
   catch (cause) { if(active())return openNotice({ title:'Контрагенты', message:errText(cause) }); return; }
   if (!active()) return;
   if (!getInventoryItems().some(entry=>String(entry.itemId)===String(itemId))) return openNotice({title:'Склад',message:'Товар не найден.'});
-  const layer = mountModal(anchor || document.body, modal(
-    '<div class="supplier-association-tools">'+compactButton({kind:'add',data:'data-associate-create title="Добавить контрагента"',aria:'Добавить контрагента'})+'</div>'+
-    list({className:'ui-list--dense',items:companies.map(company=>({
+  const offersFor = companyId => (getInventoryItems().find(entry=>String(entry.itemId)===String(itemId))?.supplierOffers || [])
+    .filter(offer=>offer.isActive!==false && String(offer.counterpartyId)===String(companyId));
+  const companyList = companyOnly
+    ? checkList(companies.map(company=>({value:String(company.id),label:company.name,checked:offersFor(company.id).length>0,data:'data-associate-membership'})),{className:'ui-check-list--dense'})
+    : list({className:'ui-list--dense',items:companies.map(company=>({
       title:company.name, interactive:true,
       data:'data-associate-company="'+escapeHtml(String(company.id))+'"',
       aria:'Выбрать '+company.name,
-    }))})+'<p class="form-error" data-supplier-association-error role="alert"></p>',
+    }))});
+  const layer = mountModal(anchor || document.body, modal(
+    '<div class="supplier-association-tools">'+compactButton({kind:'add',data:'data-associate-create title="Добавить контрагента"',aria:'Добавить контрагента'})+'</div>'+
+    companyList+'<p class="form-error" data-supplier-association-error role="alert"></p>',
     {title:'Контрагенты',variant:'x',surface:'app',xRole:'picker',className:'desktop-q-action-popup supplier-association-picker'}
   ));
   if (!layer) return;
   const error = layer.querySelector('[data-supplier-association-error]');
   const choices = [...layer.querySelectorAll('[data-associate-company]')];
+  const checks = [...layer.querySelectorAll('[data-associate-membership]')];
+  if(companyOnly)initCheckList(layer);
   const create = layer.querySelector('[data-associate-create]');
   let linking = false;
   const linkCompany = async company => {
     const current=getInventoryItems().find(entry=>String(entry.itemId)===String(itemId));
     if(!current)throw Error('Товар не найден.');
     // Selecting an already associated company is idempotent.
-    if(!(current.supplierOffers||[]).some(offer=>String(offer.counterpartyId)===String(company.id))){
+    if(!offersFor(company.id).length){
       await confirmSupplierCompanyLink(company,itemId);
     }
   };
@@ -2441,18 +2448,47 @@ export async function openSupplierAssociation(itemId, onSaved = () => {}, anchor
       catch(cause){if(active())openNotice({title:'Контрагент создан',message:'Не удалось привязать к товару. '+errText(cause)});}
     });
   });
+  // Membership changes are independent of catalogue matching and primary-price selection.
+  // Keep the list open; render only Core-confirmed checkbox states.
+  const syncChecks = () => {
+    checks.forEach(control=>{
+      control.checked=offersFor(control.value).length>0;
+      control.closest('.ui-check-list__item')?.classList.toggle('is-checked',control.checked);
+      control.disabled=linking;
+    });
+    if(create)create.disabled=linking;
+  };
+  checks.forEach(control=>control.addEventListener('change',async()=>{
+    if(linking||!active()){syncChecks();return;}
+    const company=companies.find(row=>String(row.id)===control.value);
+    if(!company){syncChecks();return;}
+    const checked=control.checked;
+    linking=true;error.textContent='';syncChecks();
+    try{
+      if(checked)await linkCompany(company);
+      else {
+        for(const offer of offersFor(company.id)){
+          if(!active())return;
+          await archiveInventorySupplierOffer(itemId,offer.offerId);
+        }
+      }
+      if(!active())return;
+      if((offersFor(company.id).length>0)!==checked)throw Error('Сервер не подтвердил изменение связи.');
+      onSaved();
+    }catch(cause){
+      if(active()){
+        try{await loadInventory();}catch{}
+        if(layer.isConnected)error.textContent=errText(cause);
+        onSaved();
+      }
+    }finally{linking=false;if(layer.isConnected)syncChecks();}
+  }));
   choices.forEach(control=>control.addEventListener('click',async()=>{
     if(linking||!active())return;
     const company=companies.find(row=>String(row.id)===control.dataset.associateCompany);
     if(!company)return;
     linking=true; choices.forEach(row=>{row.disabled=true;}); if(create)create.disabled=true; error.textContent='';
     try {
-      if(companyOnly){
-        await linkCompany(company);
-        if(layer.isConnected)layer.v2Close?.();
-        if(active())onSaved();
-        return;
-      }
       const rows=await supplierCatalogRows(company);
       if(!layer.isConnected||!active())return;
       const fresh=getInventoryItems().find(entry=>String(entry.itemId)===String(itemId));
