@@ -22,6 +22,8 @@ let actionsFrame = 0;
 let trackingFrame = 0;
 let trackThrough = 0;
 let focusFrame = 0;
+let stableOrientation = null;
+let recoverySince = null;
 
 function setRootPixel(name, value) {
   const next = `${Math.round(value)}px`;
@@ -52,7 +54,11 @@ function syncViewport() {
   // Neither a focusout nor an iOS viewport rebound may make this shell shorter.
   const layoutHeight = Math.round(window.innerHeight || root.clientHeight || height);
   const focused = Boolean(activeEditable());
-  const rotated = !stableHeight || !stableWidth || Math.abs(width - stableWidth) > 48;
+  const orientation = window.screen?.orientation?.angle ?? (typeof window.orientation === 'number' ? window.orientation : null);
+  const orientationChanged = stableOrientation !== null && orientation !== null && orientation !== stableOrientation;
+  const rotated = !stableHeight || !stableWidth || orientationChanged
+    || (!keyboardSession && !focused && Math.abs(width - stableWidth) > 48);
+  stableOrientation = orientation;
   // A non-touch Desktop browser has no native iOS keyboard to protect.
   // Its visible window may shrink without an orientation/width change.
   const desktopViewport = window.matchMedia?.('(hover: hover) and (pointer: fine)')?.matches
@@ -65,6 +71,7 @@ function syncViewport() {
     keyboardSession = false;
     keyboardInset = 0;
     blurGraceUntil = 0;
+    recoverySince = null;
   } else if (rotated) {
     // A real orientation change starts a new coordinate space; an ordinary
     // keyboard event never changes its layout width by this amount.
@@ -72,11 +79,12 @@ function syncViewport() {
     stableHeight = Math.max(height, layoutHeight);
     keyboardSession = false;
     keyboardInset = 0;
+    recoverySince = null;
   } else {
     // Critical invariant: the containing block for Z/Q/X NEVER shrinks while
     // the phone stays in the same orientation. In particular, do not replace
     // it with VisualViewport.height after a delayed blur or keyboard event.
-    stableHeight = Math.max(stableHeight, height, layoutHeight);
+    if (!keyboardSession && !focused) stableHeight = Math.max(stableHeight, height, layoutHeight);
   }
 
   if (focused && !desktopViewport) {
@@ -90,20 +98,28 @@ function syncViewport() {
   }
 
   const visibleInset = Math.max(0, stableHeight - height);
-  if (!keyboardSession) keyboardInset = 0;
-  else if (visibleInset >= 60) keyboardInset = visibleInset;
+  if (!keyboardSession) { keyboardInset = 0; recoverySince = null; }
+  else if (visibleInset >= 60) { keyboardInset = visibleInset; recoverySince = null; }
+  else if (height >= stableHeight - 10) {
+    // The Done key may hide the keyboard without blurring the native input.
+    // Wait out brief WebKit focus rebounds, then release only the inset.
+    recoverySince ??= performance.now();
+    if (performance.now() - recoverySince >= 220 && !awaitingNextField) {
+      keyboardInset = 0; keyboardSession = false; recoverySince = null;
+    }
+  } else recoverySince = null;
   // When WebKit briefly expands the viewport during a focus transition,
   // keep the last real inset; do not expose the underlying H background.
   const keyboardOpen = keyboardSession && keyboardInset > 0;
 
   setRootPixel('--app-stable-vh', stableHeight);
   setRootPixel('--app-stable-vw', stableWidth);
-  // Compensate Safari's native visual viewport pan once at the app root,
-  // never independently at individual Q/X surfaces.
-  const visualTop = desktopViewport ? 0 : Math.max(0, Math.round(Number(viewport()?.offsetTop || 0)));
-  const visualLeft = desktopViewport ? 0 : Math.max(0, Math.round(Number(viewport()?.offsetLeft || 0)));
-  setRootPixel('--ui-visual-top', visualTop);
-  setRootPixel('--ui-visual-left', visualLeft);
+  // A fixed shell is never repositioned by JS during keyboard animation.
+  // WebKit can report transient offsets before it finishes its own fixed
+  // layer compositing; applying them a second time produces visible jumps.
+  // Keep the visual offset variables neutral for compatibility with callers.
+  setRootPixel('--ui-visual-top', 0);
+  setRootPixel('--ui-visual-left', 0);
   const nextInset = keyboardOpen ? keyboardInset : 0;
   const priorInset = Number.parseFloat(root.style.getPropertyValue('--ui-keyboard-inset')) || 0;
   setRootPixel('--ui-keyboard-inset', nextInset);
@@ -209,7 +225,7 @@ function keepFocusedFieldVisible() {
   const bounds = area.getBoundingClientRect();
   const fieldBounds = field.getBoundingClientRect();
   const vv = viewport();
-  const visibleBottom = Number(vv?.offsetTop || 0) + Number(vv?.height || window.innerHeight || 0);
+  const visibleBottom = Number(vv?.height || window.innerHeight || 0);
   const upper = bounds.top + 12;
   let lower = Math.min(bounds.bottom, visibleBottom) - 12;
   // Z/Q actions float over the form; a field must never be covered by them.
@@ -239,9 +255,8 @@ function scheduleFocusedFieldVisibility() {
   focusFrame = requestAnimationFrame(keepFocusedFieldVisible);
 }
 
-// Some WebKit versions dispatch visualViewport.scroll only AFTER a native pan.
- // During a keyboard interaction, read its offset once per animation frame.
- // This is the SAME root anchor, not a per-form scroll or animation.
+// Track only keyboard height through WebKit's staggered events.
+// Never translate H/Z/Q or the app shell in response to visual viewport pan.
 function followVisualViewport() {
   trackingFrame = 0;
   if (document.visibilityState === 'hidden') return;

@@ -163,6 +163,25 @@ testRuntime.window.__testSync();
 assert.equal(keyboardState().inset, '0px');
 
 
+// A transient WebKit pan or layout-width report during an active input
+// must not translate or resize the physical app root.
+visibleHeight=460;focusedInput=true;clock=1200;
+testRuntime.window.__testSync();
+fakeVisualViewport.offsetTop=57;fakeVisualViewport.offsetLeft=19;
+fakeWindow.innerWidth=320;fakeWindow.innerHeight=460;
+testRuntime.window.__testSync();
+assert.equal(keyboardProps.get('--app-stable-vw'),'390px');
+assert.equal(keyboardState().shell,'844px');
+assert.equal(keyboardProps.get('--ui-visual-top'),'0px');
+assert.equal(keyboardProps.get('--ui-visual-left'),'0px');
+assert.equal(keyboardState().inset,'384px');
+fakeWindow.innerWidth=390;fakeWindow.innerHeight=844;
+fakeVisualViewport.offsetTop=0;fakeVisualViewport.offsetLeft=0;
+visibleHeight=844;clock=1300;testRuntime.window.__testSync();
+clock=1550;testRuntime.window.__testSync();
+assert.equal(keyboardState().inset,'0px','Done can close keyboard while input stays focused');
+assert.equal(keyboardState().shell,'844px');
+focusedInput=false;
 // Desktop pinch zoom must never shrink the layout shell or compensate native pan.
 fakeWindow.matchMedia = () => ({matches:true});
 fakeWindow.navigator = {maxTouchPoints:0};
@@ -262,10 +281,11 @@ try {
     q: getComputedStyle(document.querySelector('#q')).backgroundColor,
     h: getComputedStyle(document.querySelector('#h')).backgroundColor,
   }));
-  assert.equal(nativeBackdrop.html, 'rgb(245, 245, 243)',
-    'Native iOS keyboard fallback stays warm even without gradient rendering');
-  assert.equal(nativeBackdrop.body, nativeBackdrop.q,
-    'Native keyboard backdrop must match warm Q paper');
+  assert.equal(nativeBackdrop.html, 'rgb(47, 51, 56)',
+    'Native status bar must stay graphite while the keyboard opens');
+  assert.equal(nativeBackdrop.body, nativeBackdrop.h,
+    'Document canvas base must match H, not light Q');
+  assert.equal(nativeBackdrop.q,'rgb(245, 245, 243)','Physical Q paper must remain warm');
   for (const image of [nativeBackdrop.htmlImage, nativeBackdrop.bodyImage, nativeBackdrop.shellImage]) {
     assert.match(image, /linear-gradient/,
       'Native keyboard canvas and app shell must retain H gutter + warm Q paper');
@@ -306,19 +326,17 @@ try {
   assert.ok(scroll.saveBottom <= 844 - 390 - 16,
     'Final action must stay above keyboard while white background stays anchored');
 
-  // Safari pans the *visible* viewport. A compensating change of layout
-  // position must retain the SAME on-screen H/Z/Q coordinates.
+  // Safari's transient visual offsets must never become CSS shell motion.
   await page.evaluate(() => {
     document.documentElement.style.setProperty('--ui-visual-top', '47px');
     document.documentElement.style.setProperty('--ui-visual-left', '19px');
   });
   const moved = await snapshot();
-  near(moved.h.top - 47, after.h.top, 'H fixed in visual viewport coordinates');
-  near(moved.z.top - 47, after.z.top, 'Z fixed in visual viewport coordinates');
-  near(moved.q.top - 47, after.q.top, 'Q fixed in visual viewport coordinates');
-  near(moved.z.right - 19, after.z.right, 'Z anchored through horizontal Safari pan');
-  near(moved.q.right - 19, after.q.right, 'Q anchored through horizontal Safari pan');
-  near(moved.x.right - 19, after.x.right, 'X anchored through horizontal Safari pan');
+  for (const key of ['h','z','q','x']) {
+    near(moved[key].top,after[key].top,key+' top is independent of reported visual offset');
+    near(moved[key].right,after[key].right,key+' right is independent of reported visual offset');
+    near(moved[key].bottom,after[key].bottom,key+' bottom is independent of reported visual offset');
+  }
 
   // A real native text/number input inside the shared mobile DataTable must
   // be at least 16px BEFORE focus. A :focus-only correction is too late for
