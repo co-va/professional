@@ -1529,7 +1529,13 @@
  .v2-app--workspace :is([data-inventory-company-list],[data-inventory-order-z-lines],[data-people-list-host],[data-service-catalog]) .stock-inline-cell :is(.field)>input:not([type="hidden"]){border:1px solid rgba(65,72,79,.14);color:var(--desktop-table-header-ink);background:transparent}
  .v2-app--workspace [data-inventory-company-list] .stock-table-storage-names{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;text-overflow:ellipsis;white-space:normal;overflow-wrap:anywhere;line-height:16px;max-height:32px;min-width:0}
  .v2-app--workspace .inventory-order-seed-q .inventory-order-seed-save:not(:disabled){background:var(--v2-base);border-color:var(--v2-base);color:var(--white)}
- .v2-app--workspace .inventory-order-seed-q .inventory-order-seed-form{row-gap:0}
+ .v2-app--workspace>.v2-layer-portal.is-q>.v2-layer-backdrop[data-v2-q="true"]>.v2-layer--standard.inventory-order-seed-q{--v2-desktop-q-width:100%;--v2-desktop-q-max-width:50%}
+ .v2-app--workspace .inventory-order-seed-q .inventory-order-seed-form{row-gap:0;grid-template-columns:minmax(0,1fr);width:100%;min-width:0;max-width:100%;box-sizing:border-box}
+ .v2-app--workspace .inventory-order-seed-q :is([data-order-supplier-select-host],[data-order-manufacturer-host],.inventory-order-catalog-controls,[data-inventory-order-seed-table]){width:100%;min-width:0;max-width:100%;box-sizing:border-box;margin-inline:0}
+ .v2-app--workspace .inventory-order-seed-q :is([data-order-supplier-select-host],[data-order-manufacturer-host],.inventory-order-catalog-selectors) .ui-select{width:100%;min-width:0;max-width:100%;margin-inline:0;box-sizing:border-box}
+ .v2-app--workspace .inventory-order-seed-q .inventory-movement-counterparty-heading{justify-self:stretch;width:100%;box-sizing:border-box}
+ .v2-app--workspace .inventory-order-seed-q .inventory-order-catalog-controls>.field{width:100%;min-width:0;margin-inline:0}
+ .v2-app--workspace .inventory-order-seed-q .inventory-order-catalog-controls>.field>input{width:100%;min-width:0;box-sizing:border-box}
  .v2-app--workspace .inventory-order-seed-q .inventory-order-catalog-controls{display:grid;gap:8px;min-width:0}
  .v2-app--workspace .inventory-order-seed-q .inventory-order-catalog-selectors{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;align-items:end;min-width:0}
  .v2-app--workspace .inventory-order-seed-q .inventory-order-catalog-selectors>*{min-width:0}
@@ -1543,16 +1549,19 @@
  .v2-app--workspace .inventory-order-seed-q .inventory-order-seed-money{flex-direction:column;align-items:flex-end;gap:0;text-align:right}
  .v2-app--workspace .inventory-order-seed-q [data-inventory-order-unpriced]{font-size:11px;line-height:14px;font-weight:400;color:var(--text-secondary)}
  .v2-app--workspace .inventory-order-seed-q [data-inventory-order-unpriced][hidden]{display:none}
- .v2-app--workspace .inventory-order-seed-q [data-inventory-order-seed-table]>.ui-data-table{border:1px solid var(--border);border-radius:14px;overflow:auto;background:var(--white)}
- .v2-app--workspace .inventory-order-seed-q table{width:100%;min-width:0;table-layout:fixed;border-collapse:separate;border-spacing:0}
+ .v2-app--workspace .inventory-order-seed-q [data-inventory-order-seed-table]>.ui-data-table{box-sizing:border-box;width:100%;min-width:0;max-width:100%;border:1px solid var(--border);border-radius:14px;overflow:auto;overscroll-behavior:contain;background:var(--white)}
+ .v2-app--workspace .inventory-order-seed-q table{width:100%;min-width:450px;table-layout:fixed;border-collapse:separate;border-spacing:0}
  .v2-app--workspace .inventory-order-seed-q th{position:sticky;top:0;z-index:2;font-size:12px}
- .v2-app--workspace .inventory-order-seed-q tbody tr:not([data-table-group-level])>td{box-sizing:border-box;height:var(--h-list-row);padding:4px 5px;vertical-align:middle;font-size:13px}
+ .v2-app--workspace .inventory-order-seed-q tbody tr:not([data-table-group-level])>td{box-sizing:border-box;height:44px;max-height:44px;padding:3px 4px;vertical-align:middle;font-size:13px;line-height:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
  .v2-app--workspace .inventory-order-seed-q :is(th,td)[data-table-column="select"]{width:36px;text-align:center;padding:0 2px}
  .v2-app--workspace .inventory-order-seed-q [data-table-column="select"] .ui-compact-check{display:inline-grid;place-items:center;min-width:0;width:24px;padding:0;gap:0}
  .v2-app--workspace .inventory-order-seed-q [data-table-column="select"] .ui-compact-check__label:empty{display:none}
  .v2-app--workspace .inventory-order-seed-q :is(th,td)[data-table-column="quantity"]{width:60px;text-align:right}
  .v2-app--workspace .inventory-order-seed-q :is(th,td)[data-table-column="price"],.v2-app--workspace .inventory-order-seed-q :is(th,td)[data-table-column="total"]{width:76px;text-align:right}
- .v2-app--workspace .inventory-order-seed-q .inventory-order-seed-name{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;max-height:32px;line-height:16px;white-space:normal;overflow:hidden;overflow-wrap:anywhere}
+ .v2-app--workspace .inventory-order-seed-q .inventory-order-seed-name{display:block;max-height:16px;line-height:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ .v2-app--workspace .inventory-order-seed-q :is(th,td)[data-table-column="thresholds"]{width:74px;text-align:right;padding-inline:4px}
+ .v2-app--workspace .inventory-order-seed-q td[data-table-column="quantity"]>small{display:block;font-size:11px;line-height:11px;white-space:nowrap;overflow:hidden}
+ .v2-app--workspace .inventory-order-seed-q td[data-table-column="quantity"] input[type="number"]{height:24px;min-height:24px;max-height:24px;padding-block:0}
  .v2-app--workspace .inventory-order-seed-q td>.field{margin:0;gap:0;min-width:0}
  .v2-app--workspace .inventory-order-seed-q td>.field>span:empty{display:none}
  .v2-app--workspace .inventory-order-seed-q td input[type="number"]{box-sizing:border-box;width:100%;min-width:0;height:28px;min-height:28px;max-height:28px;padding:2px 4px;font-size:13px;border:1px solid rgba(65,72,79,.14);border-radius:0;background:transparent;text-align:right}
@@ -2011,3 +2020,8 @@
 /* Manual supplier offers are part of the same assortment, not a copied catalog. */
 [data-company-manual-offers][hidden]{display:none!important}
 .v2-app--workspace .stock-supplier-catalog-z [data-company-manual-offers]:not([hidden]){flex:0 1 auto;min-height:0;max-height:40%;overflow:auto}
+
+/* Stock demand: one two-line cell, never two columns or a stretched row. */
+.v2-app--workspace .inventory-threshold-stack{display:flex;flex-direction:column;gap:0;line-height:16px;min-width:0;white-space:nowrap;text-align:right;font-variant-numeric:tabular-nums}
+.v2-app--workspace .inventory-threshold-stack>strong{font-weight:650;overflow:hidden;text-overflow:ellipsis}
+.v2-app--workspace .inventory-threshold-stack>span{font-weight:400;color:var(--text-secondary);overflow:hidden;text-overflow:ellipsis}

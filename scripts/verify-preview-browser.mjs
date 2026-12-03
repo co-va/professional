@@ -92,9 +92,10 @@ try {
   await page.route('**/*',async r=>{
     const url=new URL(r.request().url());
     if(isApi(url.href)) {
-      if(url.pathname.endsWith('/inventory/orders/smoke-legacy-order')&&r.request().method()==='PUT'){
+      if(url.pathname.endsWith('/inventory/orders/smoke-legacy-order/counterparty')&&r.request().method()==='POST'){
         orderAssociationWrite=r.request().postDataJSON();
-        smokeStock.orders.find(row=>row.orderId==='smoke-legacy-order').supplier=orderAssociationWrite.supplier;
+        assert.deepEqual(orderAssociationWrite,{counterpartyId:'smoke-company'});
+        smokeStock.orders.find(row=>row.orderId==='smoke-legacy-order').supplier='Тестовый контрагент';
         return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(smokeStock)});
       }
       if(url.pathname.endsWith('/inventory/movements')&&r.request().method()==='POST'){
@@ -218,8 +219,8 @@ try {
   assert.equal(await legacyDocument.locator('table').count(),1);
   const orderZ=legacyDocument.locator('xpath=ancestor::*[@data-v2-z-layer][1]');
   const orderTools=()=>orderZ.locator('[data-v2-z-header-content] .people-desktop-actions button').evaluateAll(nodes=>nodes.filter(node=>!node.hidden).map(node=>Array.from(node.attributes).find(a=>a.name.startsWith('data-order-z-'))?.name));
-  assert.deepEqual(await orderTools(),['data-order-z-export','data-order-z-edit','data-order-z-add'],'Legacy toolbar: no payment or separate counterparty');
-  assert.equal(await orderZ.locator('[data-order-link-open]').count(),0);
+  assert.ok(await orderZ.locator('[data-order-link-open]').isVisible(),'Explicit counterparty assignment');
+  assert.equal(await orderZ.locator('[data-order-link-open]').count(),1);
   assert.equal(await orderZ.locator('[data-order-z-menu],[data-inventory-order-z-menu]').count(),0);
   assert.ok(await orderZ.locator('[data-order-z-edit]').evaluate(node=>node.classList.contains('ui-compact-button--bulk')));
   assert.equal(await orderZ.locator('[data-order-z-edit]').evaluate(node=>getComputedStyle(node).backgroundColor),'rgb(255, 255, 255)','Inactive editor is white');
@@ -230,8 +231,8 @@ try {
   await page.locator('[data-ui-selector] [data-ui-select-option][data-value="smoke-company"]').click();
   await linkSave.click();
   await linkSave.waitFor({state:'detached',timeout:15000});
-  assert.equal(orderAssociationWrite?.supplier,'Тестовый контрагент');
-  assert.deepEqual(orderAssociationWrite?.lines,[{itemId:'smoke-stock-a',packages:2,packPrice:100}]);
+  assert.deepEqual(orderAssociationWrite,{counterpartyId:'smoke-company'});
+  assert.equal(smokeStock.orders.find(row=>row.orderId==='smoke-legacy-order').lines[0].packages,2);
   await legacyDocument.locator('[name="orderZ-packages-0"]').waitFor({state:'visible'});
   assert.equal(await legacyDocument.locator('[name="orderZ-packages-0"]').inputValue(),'2','Editor resumes after confirmed association');
   assert.equal(await legacyDocument.locator('[name="orderZ-packPrice-0"]').inputValue(),'100');
@@ -284,7 +285,7 @@ try {
   assert.ok(await hideControl.isVisible(),'Hide is directly accessible for selected catalog rows');
   const linkedDemand=catalog.locator('tr').filter({has:catalog.locator('[data-company-product-check="smoke-catalog-a"]')});
   assert.equal(await linkedDemand.locator('[data-table-column="balance"]').textContent(),'120 г');
-  assert.match(await linkedDemand.locator('[data-table-column="thresholds"]').textContent(),/1 шт\.3 шт\./);
+  assert.match(await linkedDemand.locator('[data-table-column="thresholds"]').textContent(),/3 шт\.1 шт\./);
   const unlinkedDemand=catalog.locator('tr').filter({has:catalog.locator('[data-company-product-check="smoke-catalog-b"]')});
   assert.equal(await unlinkedDemand.locator('[data-table-column="balance"]').textContent(),'—');
   await hideControl.click();

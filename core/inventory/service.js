@@ -48,7 +48,7 @@ async function inventoryRequest(path = '', options = {}) {
     const message = Array.isArray(payload?.message)
       ? payload.message.join('; ')
       : typeof payload?.message === 'string' ? payload.message.trim() : '';
-    throw new Error(message || `Не удалось сохранить склад (HTTP ${response.status})`);
+    const error=new Error(message || `Не удалось сохранить склад (HTTP ${response.status})`);error.httpStatus=response.status;throw error;
   }
   // Never apply a read that started before a successful warehouse mutation,
   // or a response belonging to another login.
@@ -414,20 +414,33 @@ export function legacyOrderAssociationPayload(order,companyName,items=getInvento
   });
   return {supplier:companyName,note:order.note||'',lines:payloadLines};
 }
-export async function verifyLegacyOrderAssociation(order,companyName){
-  const payload=legacyOrderAssociationPayload(order,companyName);
-  return inventoryRequest(purchaseOrderPath(order.orderId),{
-    method:'PUT',body:JSON.stringify(payload),
-    verifySnapshot:response=>{
-      verifyPurchaseOrderLines(response,order.orderId,payload);
-      const saved=verifyOrderState(response,order.orderId,['formed']);
-      for(const [index,line] of saved.lines.entries()){
-        const before=order.lines[index];
-        if(['itemId','name','manufacturer','unit','offerId'].some(key=>String(line[key]||'')!==String(before[key]||''))||
-          Number(line.packageSize)!==Number(before.packageSize))throw Error('Core не подтвердил неизменность состава. Не повторяйте операцию без проверки.');
-      }
-    },
-  });
+export async function verifyLegacyOrderAssociation(order,company){
+  const companyName=String(company?.name||'').trim(),counterpartyId=String(company?.id||'');
+  if(order?.status!=='formed'||!companyName||!counterpartyId)throw Error('Выберите контрагента.');
+  const verify=response=>{
+    const saved=verifyOrderState(response,order.orderId,['formed']);
+    if(String(saved.supplier||'')!==companyName||saved.lines.length!==order.lines.length)
+      throw Error('Сохранение не подтверждено. Проверьте заказ.');
+    const keys=['itemId','name','manufacturer','unit','packageSize','offerId','packages','packPrice'];
+    for(const [index,line] of saved.lines.entries()){
+      const before=order.lines[index];
+      if(keys.some(key=>String(line[key]??'')!==String(before[key]??'')))
+        throw Error('Состав заказа не подтверждён. Не повторяйте сохранение без проверки.');
+    }
+  };
+  try{
+    return await inventoryRequest(purchaseOrderPath(order.orderId)+'/counterparty',{
+      method:'POST',body:JSON.stringify({counterpartyId}),verifySnapshot:verify,
+    });
+  }catch(error){
+    if(error.httpStatus!==404)throw error;
+    let payload;
+    try{payload=legacyOrderAssociationPayload(order,companyName);}
+    catch{throw Error('Сохранение контрагента пока недоступно. Заказ не изменён.');}
+    return inventoryRequest(purchaseOrderPath(order.orderId),{
+      method:'PUT',body:JSON.stringify(payload),verifySnapshot:verify,
+    });
+  }
 }
 export async function updateInventoryPurchaseOrder(orderId, value) {
   if(!String(value?.supplier||'').trim())throw Error('Сначала укажите контрагента заказа.');
