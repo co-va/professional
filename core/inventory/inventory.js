@@ -1777,7 +1777,7 @@ function stockListMarkup(manufacturer, query = '', rowsProvider = null, expanded
         : 'Карточка заполнена на ' + completion.percentage + '%. ' +
           'Не заполнено: ' + completion.missing.join(', '),
       title: `${Number(item.position) > 0 ? `${item.position} · ` : ''}${item.name}`,
-      secondary: [item.sku, productTypeText(item)].filter(Boolean).join(' · '),
+      secondary: [item.sku, ...(flat ? [productTypeText(item)] : [])].filter(Boolean).join(' · '),
       right: (mobileView||stockMobileFieldsDefault()).map(key=>stockMobileValue(item,key)).filter(Boolean),
       interactive: !edit?.active,
       data: `data-inventory-item="${escapeHtml(item.itemId)}"`,

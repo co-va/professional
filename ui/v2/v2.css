@@ -2120,6 +2120,7 @@
   top:0;right:8px;height:46px;align-items:center;justify-content:flex-end;
 }
 .v2-app--workspace .inventory-stock-category-sequence .inventory-editor-panel--catalog-choice:has(>.inventory-editor-heading__controls)>details>summary.inventory-editor-summary{padding-right:76px}
+.v2-app--workspace .inventory-stock-category-sequence .inventory-editor-panel--catalog-choice>.inventory-editor-heading__controls>.ui-list__secondary{font-weight:750;font-variant-numeric:tabular-nums}
 .v2-app--workspace [data-stock-mobile-position-list] :is(.ui-list__title,.ui-list__secondary){white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .v2-app--workspace [data-stock-mobile-position-list]>.is-reordering{transform:translateY(var(--list-entry-drag-y,0px));z-index:2;pointer-events:none}
 .v2-app--workspace [data-stock-mobile-position-list]>.is-reorder-target-before{box-shadow:inset 0 2px var(--text)}
