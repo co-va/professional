@@ -1,4 +1,5 @@
 import { getInventoryItems, getInventoryItem } from './data.js';
+import { inventoryPurchaseStockLabels } from './completeness.js';
 import { updateInventorySupplierOffer, loadInventory, invalidateInventoryNavigationCache } from './service.js';
 import { apiRequest, getAuthToken } from '../auth.js';
 import { button, field, modal, mountModal, actionBlock, list } from '../../ui/ui.js';
@@ -23,7 +24,7 @@ export function manualSupplierList(companyId) {
   return rows.length ? list({className:'ui-list--dense',items:rows.map(({item,offer})=>({
     title: item.name || 'Складская единица',
     secondary: [offer.supplierSku || item.sku, item.barcode].filter(Boolean).join(' · '),
-    right: money(offer.effectivePrice),
+    right: [money(offer.effectivePrice),'Остаток '+inventoryPurchaseStockLabels(item).balance,'Крит. / Жел. '+inventoryPurchaseStockLabels(item).minimum+' / '+inventoryPurchaseStockLabels(item).target],
     interactive:true,
     data:'data-manual-supplier-item="'+escapeHtml(String(item.itemId))+'" data-manual-supplier-offer="'+escapeHtml(String(offer.offerId))+'"',
     aria:'Открыть '+(item.name || 'позицию'),
