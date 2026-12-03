@@ -2402,56 +2402,51 @@ function openSupplierProductMatchQ(company, itemId, entries, onSaved = () => {})
   return layer;
 }
 
-export async function openSupplierAssociation(itemId, onSaved = () => {}) {
-  let companies = [];
+export async function openSupplierAssociation(itemId, onSaved = () => {}, anchor = null) {
+  const token = getAuthToken();
+  const active = () => token === getAuthToken() && (!anchor || anchor.isConnected);
+  let companies;
   try { companies = await loadCompanies(); }
-  catch (cause) { return openNotice({ title: 'Контрагенты', message: errText(cause) }); }
-  if (!companies.length) return openNotice({
-    title: 'Контрагенты', message: 'Нет существующих контрагентов для выбора.',
-  });
-  const item = getInventoryItems().find(entry => String(entry.itemId) === String(itemId));
-  if (!item) return openNotice({ title: 'Склад', message: 'Товар не найден.' });
-  const layer = mountModal(document.body, modal(
-    select({ label: 'Контрагент', name: 'counterpartyId', value: '', searchable: true,
-      options: [{ value: '', label: 'Выберите контрагента' },
-        ...companies.map(company => ({ value: company.id, label: company.name }))] }) +
-    '<p class="form-error" data-supplier-association-error role="alert"></p>' +
-    actionBlock(button('Применить', { data: 'data-associate-company' })),
-    { variant: 'x', surface: 'app', xRole: 'picker' },
+  catch (cause) { if(active())return openNotice({ title:'Контрагенты', message:errText(cause) }); return; }
+  if (!active()) return;
+  if (!companies.length) return openNotice({ title:'Контрагенты', message:'Нет существующих контрагентов для выбора.' });
+  if (!getInventoryItems().some(entry=>String(entry.itemId)===String(itemId))) return openNotice({title:'Склад',message:'Товар не найден.'});
+  const layer = mountModal(anchor || document.body, modal(
+    list({className:'ui-list--dense',items:companies.map(company=>({
+      title:company.name, interactive:true,
+      data:'data-associate-company="'+escapeHtml(String(company.id))+'"',
+      aria:'Выбрать '+company.name,
+    }))})+'<p class="form-error" data-supplier-association-error role="alert"></p>',
+    {title:'Контрагенты',variant:'x',surface:'app',xRole:'picker',className:'desktop-q-action-popup supplier-association-picker'}
   ));
   if (!layer) return;
-  const apply = layer.querySelector('[data-associate-company]');
   const error = layer.querySelector('[data-supplier-association-error]');
-  apply?.addEventListener('click', async () => {
-    if (apply.disabled) return;
-    const companyId = String(layer.querySelector('[name="counterpartyId"]')?.value || '');
-    const company = companies.find(row => String(row.id) === companyId);
-    if (!company) { error.textContent = 'Выберите контрагента.'; return; }
-    apply.disabled = true;
-    error.textContent = '';
+  const choices = [...layer.querySelectorAll('[data-associate-company]')];
+  let linking = false;
+  choices.forEach(control=>control.addEventListener('click',async()=>{
+    if(linking||!active())return;
+    const company=companies.find(row=>String(row.id)===control.dataset.associateCompany);
+    if(!company)return;
+    linking=true; choices.forEach(row=>{row.disabled=true;}); error.textContent='';
     try {
-      const rows = await supplierCatalogRows(company);
-      if (!layer.isConnected) return;
-      const fresh = getInventoryItems().find(entry => String(entry.itemId) === String(itemId));
-      const candidates = uniqueSupplierMatches(fresh, rows, company.id);
-      if (!rows.length) {
-        await confirmSupplierCompanyLink(company, itemId);
-        layer.v2Close?.(); onSaved();
+      const rows=await supplierCatalogRows(company);
+      if(!layer.isConnected||!active())return;
+      const fresh=getInventoryItems().find(entry=>String(entry.itemId)===String(itemId));
+      if(!fresh)throw Error('Товар не найден.');
+      const candidates=uniqueSupplierMatches(fresh,rows,company.id);
+      if(!rows.length)await confirmSupplierCompanyLink(company,itemId);
+      else if(candidates.length===1)await confirmSupplierCatalogLink(company,candidates[0],itemId);
+      else {
+        layer.v2Close?.();
+        if(active())openSupplierProductMatchQ(company,itemId,rows,onSaved);
         return;
       }
-      if (candidates.length === 1) {
-        await confirmSupplierCatalogLink(company, candidates[0], itemId);
-        layer.v2Close?.(); onSaved();
-        return;
-      }
-      layer.v2Close?.();
-      openSupplierProductMatchQ(company, itemId, rows, onSaved);
-    } catch (cause) {
-      if (layer.isConnected) error.textContent = errText(cause);
-    } finally {
-      if (apply.isConnected) apply.disabled = false;
-    }
-  });
+      if(layer.isConnected)layer.v2Close?.();
+      if(active())onSaved();
+    }catch(cause){if(layer.isConnected)error.textContent=errText(cause);}
+    finally{linking=false;choices.forEach(row=>{if(row.isConnected)row.disabled=false;});}
+  }));
+  return layer;
 }
 
 function counterpartyCardFields(company = {}) {

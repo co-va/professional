@@ -1979,9 +1979,9 @@
 }
 
 /* Q product overview: the header uses the same primary icon button on both viewports. */
-.v2-app--workspace .inventory-product-overview-q [data-v2-q-header] [data-inventory-workplace-add].ui-button--icon,
-.v2-app--workspace>.v2-layer-portal.is-q>.v2-layer-backdrop[data-v2-q="true"]>.v2-layer--standard.desktop-q-fixed-tools.inventory-product-overview-q .desktop-q-toolbar>[data-inventory-workplace-add].ui-button--icon{box-sizing:border-box;display:grid;place-items:center;flex:0 0 var(--ui-button-height);width:var(--ui-button-height);min-width:var(--ui-button-height);max-width:var(--ui-button-height);height:var(--ui-button-height);min-height:var(--ui-button-height);max-height:var(--ui-button-height);padding:0;background:var(--v2-base);border-color:var(--v2-base);color:var(--white)}
-.v2-app--workspace .inventory-product-overview-q [data-v2-q-header] [data-inventory-workplace-add].ui-button--icon:disabled{background:var(--button-secondary);border-color:var(--border);color:var(--text-secondary)}
+.v2-app--workspace .inventory-product-overview-q [data-v2-q-header] :is([data-inventory-workplace-add],[data-inventory-supplier-add]).ui-button--icon,
+.v2-app--workspace>.v2-layer-portal.is-q>.v2-layer-backdrop[data-v2-q="true"]>.v2-layer--standard.desktop-q-fixed-tools.inventory-product-overview-q .desktop-q-toolbar>:is([data-inventory-workplace-add],[data-inventory-supplier-add]).ui-button--icon{box-sizing:border-box;display:grid;place-items:center;flex:0 0 var(--ui-button-height);width:var(--ui-button-height);min-width:var(--ui-button-height);max-width:var(--ui-button-height);height:var(--ui-button-height);min-height:var(--ui-button-height);max-height:var(--ui-button-height);padding:0;background:var(--v2-base);border-color:var(--v2-base);color:var(--white)}
+.v2-app--workspace .inventory-product-overview-q [data-v2-q-header] :is([data-inventory-workplace-add],[data-inventory-supplier-add]).ui-button--icon:disabled{background:var(--button-secondary);border-color:var(--border);color:var(--text-secondary)}
 
 /* Shared workplace membership rows, using the existing checkbox and house pictogram. */
 .service-workplace-membership-name{display:flex;align-items:center;gap:8px;min-width:0;font-size:13px;font-weight:500;color:var(--text)}
@@ -1989,3 +1989,9 @@
 .service-workplace-membership-name>span{min-width:0;overflow-wrap:anywhere}
 .service-workplace-picker [data-workplace-membership-apply][hidden],.inventory-product-overview-q [data-inventory-workplace-add][hidden]{display:none!important}
 .service-workplace-picker [data-workplace-membership-apply]{margin-top:8px}
+
+/* Supplier picker uses the same direct list as the existing anchored workplace picker. */
+.v2-app--workspace>.v2-layer-portal.is-anchored>.v2-layer-backdrop[data-v2-x-role="picker"]:has(>.supplier-association-picker){background:transparent}
+.v2-app--workspace .supplier-association-picker .ui-list{border:0;background:transparent}
+.v2-app--workspace .supplier-association-picker .ui-list__item{min-height:var(--ui-field-height);padding:4px 8px;background:transparent}
+.v2-app--workspace .supplier-association-picker .ui-list__item:is(:hover,:focus-visible){background:var(--surface-soft);border-radius:8px}

@@ -5,7 +5,7 @@ import {
   workspaceHeaderContext,
 } from '../../ui/ui.js';
 import { escapeHtml } from '../../ui/utils/escape-html.js';
-import { ADD_ICON } from '../../ui/buttons/index.js';
+import { ADD_ICON, WORKPLACES_ICON } from '../../ui/buttons/index.js';
 import { getProducts, commitProductWorkplaceMembership } from '../service/products/data.js';
 import { openProductWorkplaceMembershipPicker } from '../service/workplace-selection.js';
 import { loadAuxiliaryState } from '../runtime/auxiliary-state.js';
@@ -349,7 +349,7 @@ function productCardStrip(item) {
 export function openInventoryProductOverview(itemId, { edit = () => {}, onChanged = () => {}, stockScope = INVENTORY_TOTAL_SCOPE } = {}) {
   const initial = getInventoryItem(itemId);
   if (!initial) return null;
-  const layer = mountModal(document.body, modal('<div data-inventory-product-overview></div>'+button('Контрагент',{variant:'secondary',data:'data-inventory-supplier-add title="Добавить контрагента"',aria:'Добавить контрагента'})+button(ADD_ICON,{data:'data-inventory-workplace-add data-ui-toolbar-picker title="Рабочие места продажи"',aria:'Рабочие места продажи'}), {
+  const layer = mountModal(document.body, modal('<div data-inventory-product-overview></div>'+button(ADD_ICON,{data:'data-inventory-supplier-add data-ui-toolbar-picker title="Добавить контрагента"',aria:'Добавить контрагента'})+button(WORKPLACES_ICON,{data:'data-inventory-workplace-add data-ui-toolbar-picker title="Рабочие места продажи"',aria:'Рабочие места продажи'}), {
     title: initial.name || 'Складская единица',
     variant: 'q',
     surface: 'app',
@@ -400,7 +400,7 @@ export function openInventoryProductOverview(itemId, { edit = () => {}, onChange
     addSupplier.disabled=true;
     try{
       const {openSupplierAssociation}=await import('./counterparties.js');
-      if(layer.isConnected)await openSupplierAssociation(itemId,()=>{render();onChanged();});
+      if(layer.isConnected)await openSupplierAssociation(itemId,()=>{render();onChanged();},addSupplier);
     }catch(error){openNotice({title:'Контрагенты',message:error?.message||'Не удалось открыть выбор.'});}
     finally{addSupplier.disabled=false;}
   });

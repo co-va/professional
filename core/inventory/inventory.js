@@ -2529,7 +2529,7 @@ function openManufacturerStock(root, manufacturer, groupContext = null) {
     try{
       const {openSupplierAssociation}=await import('./counterparties.js');
       if(!layer.isConnected||token!==getInventorySupplierAuthToken())return;
-      await openSupplierAssociation(id,()=>{if(layer.isConnected&&token===getInventorySupplierAuthToken()){tableEdit.catalogBarcodes.clear();renderList();}});
+      await openSupplierAssociation(id,()=>{if(layer.isConnected&&token===getInventorySupplierAuthToken()){tableEdit.catalogBarcodes.clear();renderList();}},control);
     }catch(error){openNotice({title:'Контрагент',message:error?.message||'Не удалось открыть выбор.'});}
   });
   saveButton?.addEventListener('click',async()=>{
