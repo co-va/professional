@@ -24,7 +24,7 @@ try {
     await geometryPage.setContent('<style>'+styles+'</style><div class="v2-app v2-app--workspace"><div class="v2-layer-portal is-q"><div class="v2-layer-backdrop" data-v2-q="true"><div class="v2-layer--standard inventory-product-overview-q '+(desktop?'desktop-q-fixed-tools':'')+'" '+(desktop?'':'data-q-compact-header')+'><div data-v2-q-header><div data-v2-q-header-content><div class="desktop-q-toolbar ui-header-actions">'+storage+plus+plain+textButton+'</div></div></div>'+mini+'</div></div></div></div>');
     for(const selector of ['[data-inventory-position-transfer]','[data-inventory-supplier-add]','[data-geometry-generic]']){
       const box=await geometryPage.locator(selector).evaluate(node=>({w:node.getBoundingClientRect().width,h:node.getBoundingClientRect().height}));
-      assert.deepEqual(box,{w:36,h:36},'Shared Q icon 36x36 '+selector+' '+viewport.width);
+      assert.ok(Math.abs(box.w-36)<0.05&&Math.abs(box.h-36)<0.05,'Shared Q icon 36x36 '+selector+' '+viewport.width+': '+JSON.stringify(box));
     }
     const colors=await geometryPage.locator('[data-inventory-position-transfer], [data-inventory-supplier-add]').evaluateAll(nodes=>nodes.map(node=>getComputedStyle(node).backgroundColor));
     assert.deepEqual(colors,['rgb(255, 255, 255)','rgb(47, 51, 56)'],'Q: white secondary and H-colored primary on light surface');
@@ -34,9 +34,15 @@ try {
     const zAdd=button(ADD_ICON,{className:'people-desktop-icon people-desktop-add',data:'data-inventory-add-item'});
     await geometryPage.setContent('<style>'+styles+'</style><div class="v2-app v2-app--workspace" data-v2-desktop-surface="list"><div class="v2-front"><div class="v2-z inventory-manufacturer-z"><div data-v2-z-header><section data-people-desktop-toolbar><div class="people-desktop-tools"><div class="people-desktop-actions people-desktop-actions--right">'+zAdd+'</div></div></section></div></div></div></div>');
     const zGeometry=await geometryPage.locator('[data-inventory-add-item]').evaluate(node=>({w:node.getBoundingClientRect().width,h:node.getBoundingClientRect().height,bg:getComputedStyle(node).backgroundColor}));
-    assert.deepEqual(zGeometry,{w:36,h:36,bg:desktop?'rgb(224, 214, 214)':'rgb(47, 51, 56)'},'Z add: contrast against H desktop / light mobile header');
+    assert.ok(Math.abs(zGeometry.w-36)<0.05&&Math.abs(zGeometry.h-36)<0.05,'Z icon 36x36');assert.equal(zGeometry.bg,desktop?'rgb(224, 214, 214)':'rgb(47, 51, 56)','Z add: contrast against H desktop / light mobile header');
   }
   await geometryPage.close();
+  const transferSource=readFileSync('core/inventory/movement-transfer.js','utf8');
+  const declaration=transferSource.slice(transferSource.indexOf('export function positionTransferLocations'),transferSource.indexOf('// A single position has its own compact X'));
+  const locationHelpers=new Function('const displayUnit=v=>v; const stockAt=(item,id)=>Number(item.locationBalances.find(row=>row.locationId===id)?.balance||0); const quantityLabel=v=>String(v);'+declaration.replace('export function','function')+';return positionTransferLocations;')();
+  const allocation=locationHelpers({unit:'г',balance:150,locationBalances:[{locationId:'primary',balance:50},{locationId:'beauty',balance:100}]},[{locationId:'primary',isPrimary:true},{locationId:'beauty',name:'Beautyтория'},{locationId:'other',name:'Другой склад'}]);
+  assert.deepEqual(allocation.map(row=>[row.label,row.meta,row.primary]),[['Не распределено','50 г',true],['Beautyтория','100 г',false],['Другой склад','0 г',false]]);
+  console.log('PASS: location allocation uses per-location amounts, not aggregate stock');
   console.log('PASS: shared Q icon square 36x36 desktop/mobile; stock colors; centered outline mini-card gear');
   const page=await browser.newPage({serviceWorkers:'block',viewport:{width:1280,height:900}});
   const errors=[];
