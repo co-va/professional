@@ -2089,11 +2089,9 @@ function openManufacturerStock(root, manufacturer, groupContext = null) {
   const searchRow = desktop?inventoryDesktopHeader(layer,manufacturer,stockSearchField('', 'data-inventory-company-search'),[
     {kind:'filter',data:'data-inventory-company-filter',aria:'Фильтр'},
     {kind:'sort',data:'data-inventory-company-sort',aria:'Сортировка'},
-    ...(canUseCapability('inventory.order.access')?[{label:'Заказ',data:'data-stock-order-open',aria:'Заказ',variant:'secondary'}]:[]),
     {kind:'bulk',data:'data-stock-selected-action',aria:'Редактор'},
     {label:ADD_ICON,variant:'primary',className:'v2-desktop-tool-primary',data:'data-inventory-add-item',aria:'Добавить позицию'},
   ],{leading:compactButton({kind:'columns',data:'data-inventory-company-columns title="Столбцы таблицы" aria-haspopup="dialog"',aria:'Столбцы таблицы'})}):setV2ZHeaderRows(layer, ['<div class="ui-header-action-stack"><div class="ui-header-actions">'+
-      (canUseCapability('inventory.order.access')?button('Заказ',{variant:'secondary',data:'data-stock-order-open',aria:'Заказ'}):'')+
       button(BULK_ICON,{variant:'secondary',data:'data-stock-selected-action',aria:'Редактор'})+
       button(ADD_ICON,{data:'data-inventory-add-item',aria:'Добавить позицию'})+'</div><div class="ui-header-query">'+
       compactButton({kind:'columns',data:'data-inventory-company-columns',aria:'Поля списка'})+
@@ -2303,10 +2301,6 @@ function openManufacturerStock(root, manufacturer, groupContext = null) {
       if(action==='transfer')openInventoryTransfer(renderList,{selectedItemIds:ids,fromLocationId:STOCK_VIEW.storageScope===INVENTORY_TOTAL_SCOPE?'':STOCK_VIEW.storageScope});
       else if(action==='order')openInventoryOrderFromSelection(layer,ids,renderList);
     }));
-  });
-  searchRow?.querySelector('[data-stock-order-open]')?.addEventListener('click',()=>{
-    if(tableEdit.busy||stockTableDirty(tableEdit)||stockTableAuditDirty(tableEdit))return;
-    void openInventoryOrderFromStock(layer,[...selectedStockItems],renderList);
   });
   deleteButton?.addEventListener('click', deleteSelected);
   let disposeCategoryReorder = () => {};
@@ -2571,7 +2565,10 @@ function openManufacturerStock(root, manufacturer, groupContext = null) {
       ? { [first.legacyField]:value?.name || '' }
       : first && value ? { criteriaValues:{[first.id]:value.id} }
       : { manufacturer:manufacturer===EMPTY_MANUFACTURER?'':manufacturer };
-    openStockCreateOptions(root,renderList,defaults,event.currentTarget);
+    openStockCreateOptions(root,renderList,defaults,event.currentTarget,()=>{
+      if(tableEdit.active||tableEdit.busy||stockTableDirty(tableEdit)||stockTableAuditDirty(tableEdit))return;
+      void openInventoryOrderFromStock(layer,[...selectedStockItems],renderList);
+    });
   });
   renderList();
   notifyContext();
@@ -4028,15 +4025,20 @@ function openInventoryAuditCriteria(root, {
 }
 
 
-function openStockCreateOptions(root, onChanged, defaults = {}, anchor = null) {
+function openStockCreateOptions(root, onChanged, defaults = {}, anchor = null, onOrder = null) {
   const content = '<div class="people-action-menu">' +
     button('Позиция', { variant: 'secondary', data: 'data-stock-create-manual' }) +
     button('Каталог', { variant: 'secondary', data: 'data-stock-create-supplier' }) +
+    (onOrder && canUseCapability('inventory.order.access') ? button('Заказ', { variant: 'secondary', data: 'data-stock-create-order' }) : '') +
     '</div>';
   const layer = mountModal(anchor || document.body, modal(content,
     { title: 'Добавить', variant: 'x', xRole: 'action', surface: 'app', className: 'people-action-popup' },
   ));
   if (!layer) return;
+  layer.querySelector('[data-stock-create-order]')?.addEventListener('click', () => {
+    layer.v2Close?.();
+    onOrder?.();
+  });
   layer.querySelector('[data-stock-create-manual]')?.addEventListener('click', () => {
     layer.v2Close?.();
     openQuickStockItemX(defaults, onChanged);
@@ -4089,7 +4091,6 @@ function renderStock(root) {
     {label:VIEW_ICON,className:'v2-desktop-tool-icon',data:'data-inventory-desktop-view',aria:'Вид'},
     {label:GROUP_ICON,className:'v2-desktop-tool-icon',data:'data-inventory-desktop-groups',aria:'Группы'},
     {label:DATA_EXCHANGE_ICON,className:'v2-desktop-tool-icon',data:'data-inventory-desktop-excel',aria:'Excel склада'},
-    ...(canUseCapability('inventory.order.access')?[{label:'Заказ',variant:'secondary',data:'data-stock-order-open',aria:'Заказ'}]:[]),
     {label:ADD_ICON,variant:'primary',className:'v2-desktop-tool-primary',data:'data-inventory-add-item',aria:'Добавить позицию'},
   ];
   const leading=compactButton({kind:'storage',data:'data-inventory-storage-picker title="Выбрать склад" aria-haspopup="dialog"',aria:'Выбрать склад'});
@@ -4160,8 +4161,7 @@ function renderStock(root) {
   }));
   h?.querySelector('[data-inventory-desktop-excel]')?.addEventListener('click',event=>{const anchor=event.currentTarget;void import('./excel-v2.js').then(m=>m.openInventoryStockExcel(anchor));});
   (h?.querySelector('[data-inventory-add-item]')||root.querySelector('[data-inventory-add-item]'))?.addEventListener('click',event=>
-    openStockCreateOptions(root,()=>renderStock(root),{},event.currentTarget));
-  (h?.querySelector('[data-stock-order-open]')||root.querySelector('[data-stock-order-open]'))?.addEventListener('click',()=>void openInventoryOrderFromStock(root,[],refresh));
+    openStockCreateOptions(root,()=>renderStock(root),{},event.currentTarget,()=>void openInventoryOrderFromStock(root,[],refresh)));
   refresh();
   // Historical gaps and missing ranks are repaired once through a dedicated
   // capability. Never call old Core's "clear" endpoint: it wrote actual 0s.
