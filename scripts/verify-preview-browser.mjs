@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { readFileSync } from 'node:fs';
-import { button, STORAGE_ICON, ADD_ICON } from '../ui/buttons/index.js';
+import { button, compactButton, STORAGE_ICON, ADD_ICON } from '../ui/buttons/index.js';
 import { miniCard } from '../ui/cards/mini-card.js';
 import { dataTable } from '../ui/page/page.js';
 
@@ -37,6 +37,24 @@ try {
     const zGeometry=await geometryPage.locator('[data-inventory-add-item]').evaluate(node=>({w:node.getBoundingClientRect().width,h:node.getBoundingClientRect().height,bg:getComputedStyle(node).backgroundColor}));
     assert.ok(Math.abs(zGeometry.w-36)<0.05&&Math.abs(zGeometry.h-36)<0.05,'Z icon 36x36');assert.equal(zGeometry.bg,desktop?'rgb(224, 214, 214)':'rgb(47, 51, 56)','Z add: contrast against H desktop / light mobile header');
   }
+  // Table totals are distinct from the title counter and use the Compact add owner.
+  for(const viewport of [{width:1280,height:900},{width:390,height:844}]){
+    await geometryPage.setViewportSize(viewport);
+    const add=compactButton({kind:'add',data:'data-totals-test-add',aria:'Добавить'});
+    await geometryPage.setContent('<style>'+styles+'</style><div class="v2-app v2-app--workspace" style="width:'+Math.min(520,viewport.width-36)+'px"><div class="inventory-classification-q"><div class="inventory-group-table-tools"><output data-service-group-count>128 / 12</output>'+add+'</div></div><div class="ui-table-totals"><output>128 / 12</output><output>24 560 ₽</output></div><div class="inventory-manufacturer-z"><output class="stock-table-selection-count">128 / 12</output></div></div>');
+    const totals=geometryPage.locator('.inventory-group-table-tools,.ui-table-totals,.stock-table-selection-count');
+    const readTotals=()=>totals.evaluateAll(nodes=>nodes.map(node=>({height:node.getBoundingClientRect().height,border:getComputedStyle(node).borderTopWidth,background:getComputedStyle(node).backgroundColor})));
+    const expectedTotals=await readTotals();
+    assert.ok(expectedTotals.every(r=>Math.abs(r.height-30)<0.1&&r.border==='0px'&&r.background==='rgba(0, 0, 0, 0)'),'Table totals rows are transparent and 30px '+viewport.width+': '+JSON.stringify(expectedTotals));
+    const metrics=await geometryPage.locator('.inventory-group-table-tools output,.ui-table-totals output,.stock-table-selection-count').evaluateAll(nodes=>nodes.map(node=>{const c=getComputedStyle(node);return [c.fontSize,c.fontWeight,c.textAlign,c.whiteSpace]}));
+    assert.ok(metrics.every(m=>JSON.stringify(m)===JSON.stringify(['16px','700','center','nowrap'])),'Table count and sum typography '+JSON.stringify(metrics));
+    const plus=geometryPage.locator('[data-totals-test-add]');
+    const plusStyle=await plus.evaluate(node=>{const r=node.getBoundingClientRect(),c=getComputedStyle(node);return [r.width,r.height,c.borderTopWidth,c.backgroundColor]});
+    assert.deepEqual(plusStyle,[28,28,'0px','rgba(0, 0, 0, 0)'],'Borderless table Compact add');
+    await plus.evaluate(node=>node.hidden=true);
+    assert.deepEqual(await readTotals(),expectedTotals,'Hiding add never changes totals row size');
+  }
+  console.log('PASS: shared table totals 30px, centered 16px bold, borderless Compact add 28px');
   await geometryPage.setViewportSize({width:1280,height:900});
   const long='Очень длинное наименование производителя '.repeat(30);
   const table=dataTable({compact:true,columns:[{key:'name',label:'Название',render:()=>'<span>'+long+'</span>'},{key:'amount',label:'Остаток',render:()=>'<div><strong style="display:block">157 г</strong><span style="display:block">3 шт.</span></div>'}],rows:[{},{}]});
