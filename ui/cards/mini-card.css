@@ -107,3 +107,7 @@
 .mini-card__record-center>.mini-card__rows{margin-top:0}
 .mini-card__record-center>.mini-card__lines{min-width:0}
 .mini-card .mini-card__head{min-width:0}
+
+/* Optional shared details-card selection; main surface and checkbox are siblings. */
+.mini-card--details-selection .mini-card__details-heading{padding-right:36px}
+.mini-card--details-selection>.ui-compact-check.mini-card__compact-action{width:var(--ui-compact-size);height:var(--ui-compact-size)}

@@ -15,7 +15,7 @@ import { inventoryCriterionGroups } from './classification.js';
 import { inventoryLocations, storageName,
   inventoryDisplayBalance, INVENTORY_TOTAL_SCOPE } from './stock-targets.js';
 import {
-  updateInventoryItem,
+  updateInventoryItem, setInventoryPrimarySupplierOffer,
 } from './service.js';
 
 const PRODUCT_APPEARANCE_SCOPE = 'inventory-item';
@@ -198,6 +198,7 @@ function supplierRows(item) {
     return miniCard({
       detailsLayout: {
         heading: offer.supplier || 'Контрагент',
+        selection: {checked:primary,data:'data-inventory-primary-offer="'+escapeHtml(offer.offerId)+'"',aria:'Основной контрагент: '+(offer.supplier || 'Контрагент')},
         subheading: offer.supplierSku ? 'Артикул: ' + offer.supplierSku : '',
         body: offer.catalogName || (primary ? item.catalogName : '') || '',
         stats: [
@@ -355,6 +356,7 @@ export function openInventoryProductOverview(itemId, { edit = () => {}, onChange
   moveDesktopQTool(addSupplier,{compactHeader:true});
   layer.querySelector('.modal-sheet')?.setAttribute('aria-label', 'Карточка складской единицы: ' + (initial.name || 'Складская единица'));
 
+  let selectingPrimary=false;
   const render = () => {
     const item = getInventoryItem(itemId);
     if (!item) {
@@ -379,6 +381,25 @@ export function openInventoryProductOverview(itemId, { edit = () => {}, onChange
         onChanged();
       }, scope);
     }));
+    host.querySelectorAll('[data-inventory-primary-offer]').forEach(control=>{
+      control.disabled=selectingPrimary;
+      control.addEventListener('change',async()=>{
+        const latest=getInventoryItem(itemId);
+        if(!latest||selectingPrimary){render();return;}
+        const offerId=control.dataset.inventoryPrimaryOffer;
+        // A selected primary is not toggled off accidentally: choose another.
+        if(latest.primaryOfferId===offerId){control.checked=true;return;}
+        if(!control.checked)return;
+        selectingPrimary=true;
+        host.querySelectorAll('[data-inventory-primary-offer]').forEach(node=>{node.disabled=true;node.checked=node.dataset.inventoryPrimaryOffer===latest.primaryOfferId;});
+        try{
+          await setInventoryPrimarySupplierOffer(itemId,offerId);
+          if(getInventoryItem(itemId)?.primaryOfferId!==offerId)throw Error('Сервер не подтвердил выбор контрагента.');
+          onChanged();
+        }catch(error){openNotice({title:'Контрагенты',message:error?.message||'Не удалось выбрать основного контрагента.'});}
+        finally{selectingPrimary=false;if(layer.isConnected)render();}
+      });
+    });
     host.querySelectorAll('[data-inventory-supplier-offer]').forEach((row) => row.addEventListener('click', () => {
       openStockSupplierInfo(itemId, row.dataset.inventorySupplierOffer);
     }));
