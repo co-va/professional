@@ -1,3 +1,4 @@
+import {inlineEditorMenuFooter,bindInlineEditorEnter} from '../../ui/lists/inline-editor.js';
 import {inventoryDesktop,inventoryDesktopHeader,inventoryDesktopFilter,inventoryDesktopSort,inventoryTable,inventoryRowButton,applyInventoryTableHierarchy} from './desktop.js';
 import {DATA_EXCHANGE_ICON,VIEW_ICON,desktopExcelActionLabel} from '../../ui/buttons/index.js';
 import {bindDesktopRailControls} from '../../ui/v2/horizontal-affordance.js';
@@ -750,7 +751,7 @@ function openStockSupplierBrand(company,brand,categories,onLinked,{zLayer=null,z
       const toolbar=header.ownerDocument.createElement('div');
       toolbar.className='people-desktop-tools';
       toolbar.setAttribute('data-v2-layer-gesture-ignore','');
-      toolbar.innerHTML=compactButton({kind:'columns',data:'data-stock-supplier-view title="Столбцы таблицы" aria-haspopup="dialog"',aria:'Столбцы таблицы'})+
+      toolbar.innerHTML=(zLayer?'':compactButton({kind:'columns',data:'data-stock-supplier-view title="Столбцы таблицы" aria-haspopup="dialog"',aria:'Столбцы таблицы'}))+
         field({name:'stockSupplierSearch',type:'search',autocomplete:'off',placeholder:'Поиск',data:'aria-label="Поиск по наименованию, артикулу или группе"'})+
         '<div class="people-desktop-actions people-desktop-query-tools">'+
         compactButton({kind:'filter',data:'data-stock-supplier-filter title="Фильтр" aria-haspopup="dialog" aria-pressed="false"',aria:'Фильтр'})+
@@ -760,13 +761,13 @@ function openStockSupplierBrand(company,brand,categories,onLinked,{zLayer=null,z
       const right=header.ownerDocument.createElement('div');
       right.className='people-desktop-actions people-desktop-actions--right';
       if(zLayer){
-        right.innerHTML=compactButton({kind:'bulk',data:'data-company-catalog-name-editor title="Редактор" aria-pressed="false"',aria:'Редактор'})+button('Сохранить',{data:'data-company-catalog-name-save hidden'})+compactButton({kind:'bulk',data:'data-company-catalog-selection-actions title="Операции с выбранными позициями" hidden',aria:'Операции с выбранными позициями'})+
+        right.innerHTML=compactButton({kind:'bulk',data:'data-company-catalog-name-editor title="Редактор" aria-pressed="false"',aria:'Редактор'})+button('Сохранить',{data:'data-company-catalog-name-save hidden'})+button('Групповые действия',{variant:'secondary',data:'data-company-catalog-selection-actions title="Операции с выбранными позициями" hidden'})+
           button(DATA_EXCHANGE_ICON,{variant:'secondary',className:'people-desktop-icon',data:'data-company-upload title="Обмен данными" aria-haspopup="dialog"',aria:'Обмен данными'})+
           compactButton({kind:'hidden',data:'data-company-hidden title="Скрытые позиции"',aria:'Скрытые позиции'})+
           compactButton({kind:'profile',data:'data-company-profile title="Профиль контрагента"',aria:'Профиль контрагента'});
         editControl=right.querySelector('[data-company-catalog-name-editor]');
         saveNamesControl=right.querySelector('[data-company-catalog-name-save]');
-        editControl?.addEventListener('click',()=>{if(busy||orderUncertain||nameEdits.size)return;editingNames=!editingNames;errorHost.hidden=true;render();});
+        editControl?.addEventListener('click',event=>{if(busy||orderUncertain)return;if(editingNames&&!nameEdits.size){editingNames=false;errorHost.hidden=true;render();return;}openColumns(event.currentTarget,true);});
         saveNamesControl?.addEventListener('click',()=>void saveNames());
         right.querySelector('[data-company-profile]')?.addEventListener('click',()=>openProfile?.());
         right.querySelector('[data-company-hidden]')?.addEventListener('click',()=>openHidden?.());
@@ -801,14 +802,18 @@ function openStockSupplierBrand(company,brand,categories,onLinked,{zLayer=null,z
           onChange:(index,checked)=>{if(companyWide){if(index===0)groupCategories=checked;else groupTypes=checked;}else grouped=checked;render();}
         });
       });
-      toolbar.querySelector('[data-stock-supplier-view]')?.addEventListener('click',event=>{
-        const popup=mountModal(event.currentTarget,modal('<div class="sort-grouping-options">'+STOCK_SUPPLIER_COLUMNS.filter(([key])=>!hiddenCatalog||!['quantity','total'].includes(key)).map(([key,label])=>compactCheck({label,checked:columns[key],data:'data-stock-supplier-column="'+key+'"'})).join('')+'</div>',{variant:'x',title:'Столбцы',surface:'app',className:'people-action-popup people-sort-popup'}));
+      function openColumns(anchor,canEdit=false){
+        const popup=mountModal(anchor,modal('<div class="sort-grouping-options">'+STOCK_SUPPLIER_COLUMNS.filter(([key])=>!hiddenCatalog||!['quantity','total'].includes(key)).map(([key,label])=>compactCheck({label,checked:columns[key],data:'data-stock-supplier-column="'+key+'"'})).join('')+'</div>'+(canEdit?inlineEditorMenuFooter():''),{variant:'x',title:canEdit?'Редактор':'Столбцы',surface:'app',className:'people-action-popup people-sort-popup'}));
         popup?.querySelectorAll('[data-stock-supplier-column]').forEach(input=>input.addEventListener('change',()=>{
           const key=input.dataset.stockSupplierColumn;
           if((key==='shortName'||key==='name')&&!input.checked&&!columns[key==='name'?'shortName':'name']){input.checked=true;return;}
+          if(editingNames&&key==='shortName'&&!input.checked){input.checked=true;return;}
           columns[key]=input.checked;render();
         }));
-      });
+        if(canEdit)bindInlineEditorEnter(popup,layer=>{if(busy||orderUncertain)return;columns.shortName=true;editingNames=true;errorHost.hidden=true;layer.v2Close?.();render();});
+      }
+      toolbar.querySelector('[data-stock-supplier-view]')?.addEventListener('click',event=>openColumns(event.currentTarget));
+      if(zLayer){const controls=host.ownerDocument.createElement('div');controls.setAttribute('data-inline-editor-actions','');const group=right.querySelector('[data-company-catalog-selection-actions]');if(group){group.setAttribute('data-inline-editor-bulk','');controls.append(group);}if(saveNamesControl){saveNamesControl.setAttribute('data-inline-editor-save','');controls.append(saveNamesControl);}host.after(controls);}
     }
   }
   const hideControl=layer.querySelector('[data-company-catalog-hide]');

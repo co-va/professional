@@ -1,4 +1,4 @@
-import { inlineDraftValue, setInlineDraft, syncInlineDirtyCells, syncInlineEditor, inlineSaveMarkup, syncInlineSelection, mountInlineSave, getInlineSave, removeInlineSave } from '../../ui/lists/inline-editor.js';
+import { inlineDraftValue, setInlineDraft, syncInlineDirtyCells, syncInlineEditor, inlineSaveMarkup, syncInlineSelection, mountInlineSave, getInlineSave, removeInlineSave, inlineEditorMenuFooter, bindInlineEditorEnter, getInlineBulk, syncInlineBulk, mobileInlineTableMarkup, syncMobileInlineTableScroll } from '../../ui/lists/inline-editor.js';
 import {sortItems} from './sort.js';
 import {
   actionBlock,
@@ -560,34 +560,8 @@ function mobilePeopleFieldStorage(){const scope=peopleColumnStorage(false);retur
 function readMobilePeopleFields(){
   try{const key=mobilePeopleFieldStorage();return normalizeMobilePeopleFields(key?JSON.parse(localStorage.getItem(key)||'[]'):[]);}catch{return [];}
 }
-function openMobilePeopleFields(root,anchor){
-  const edit=peopleTableState(root);
-  if(edit.active||edit.busy)return;
-  const fixed=['Код','Имя и фамилия','Телефон'].map(label=>compactCheck({label,checked:true,disabled:true})).join('');
-  const layer=mountModal(anchor,modal('<div class="sort-grouping-options">'+fixed+'</div><div class="sort-grouping-options">'+PEOPLE_MOBILE_FIELDS.map(c=>compactCheck({label:c.label,checked:edit.mobileView.includes(c.key),disabled:edit.mobileView.length>=3&&!edit.mobileView.includes(c.key),data:'data-people-mobile-field="'+escapeHtml(c.key)+'"'})).join('')+'</div>',{variant:'x',title:'Поля списка',surface:'app',className:'people-action-popup people-sort-popup'}));
-  const controls=[...(layer?.querySelectorAll('[data-people-mobile-field]')||[])];
-  controls.forEach(control=>control.addEventListener('change',()=>{
-    const chosen=normalizeMobilePeopleFields(control.checked?[...edit.mobileView,control.dataset.peopleMobileField]:edit.mobileView.filter(key=>key!==control.dataset.peopleMobileField));
-    edit.mobileView=chosen;
-    controls.forEach(node=>{node.checked=chosen.includes(node.dataset.peopleMobileField);node.disabled=chosen.length>=3&&!node.checked;node.closest('label')?.classList.toggle('is-disabled',node.disabled);});
-    try{const key=mobilePeopleFieldStorage();if(key)localStorage.setItem(key,JSON.stringify(chosen));}catch{}
-    refreshPeopleList(root);
-  }));
-}
 function mobilePeopleEditFields(edit){
   return [{key:'code',label:'Код (UEI)'},...PEOPLE_EDIT_COLUMNS,...peopleExtraDefinitions(getAllPeople(),edit).flatMap(def=>def.columns)];
-}
-function openMobilePeopleEditFields(root,anchor){
-  const edit=peopleTableState(root);
-  const fields=mobilePeopleEditFields(edit);
-  const layer=mountModal(anchor,modal('<div class="people-action-menu">'+fields.map(c=>button(escapeHtml(c.label),{variant:'secondary',disabled:c.key==='discountPercent'&&!edit.loyaltyReady,data:'data-people-edit-field="'+escapeHtml(c.key)+'"'})).join('')+'</div>',{variant:'x',title:'Редактировать поле',surface:'app',className:'people-action-popup people-sort-popup'}));
-  layer?.querySelectorAll('[data-people-edit-field]').forEach(control=>control.addEventListener('click',()=>{
-    if(edit.busy||edit.active)return;
-    const field=fields.find(c=>c.key===control.dataset.peopleEditField);
-    if(!field)return;
-    edit.mobileField=field.key;edit.active=true;
-    layer.v2Close?.();refreshPeopleList(root);
-  }));
 }
 function mobilePeopleValue(person,key,all,metadata,financeReady){
   if(key==='firstVisit')return metadata.firstAttended?formatPersonVisitDate(metadata.firstAttended):'';
@@ -654,6 +628,7 @@ function addPeopleTableColumn(root,field){
   edit.extraCounts[field]=edit.edit[def.key]?def.columns.length+1:
     Math.max(1,def.columns.length+(getPeople().some(p=>field==='links'?(p.links||[]).length>1:peopleContactSlots(p,all,field).length>1)?1:0));
   edit.edit[def.key]=true;
+  if(edit.mobileColumns&&!edit.mobileColumns.includes(def.key))edit.mobileColumns.push(def.key);
   try{const key=peopleColumnStorage(true);if(key)localStorage.setItem(key,JSON.stringify(edit.edit));}catch{}
   refreshPeopleList(root);
 }
@@ -678,17 +653,30 @@ function peopleTableState(root){
 }
 function peopleVisibleColumns(edit){
   const settings=edit.active?edit.edit:edit.view;
-  const chosen=peopleColumnDefinitions(edit.active,edit).filter(c=>c.required||(settings[c.key]??Boolean(c.default)));
+  const chosen=peopleColumnDefinitions(edit.active,edit).filter(c=>edit.active&&edit.mobileColumns?edit.mobileColumns.includes(c.key):c.required||(settings[c.key]??Boolean(c.default)));
   return chosen.flatMap(c=>c.columns||[c]);
 }
-function openPeopleColumns(root,anchor){
-  const edit=peopleTableState(root),settings=edit.active?edit.edit:edit.view;
-  const layer=mountModal(anchor,modal('<div class="sort-grouping-options">'+peopleColumnDefinitions(edit.active,edit).map(c=>compactCheck({label:c.label,checked:c.required||(settings[c.key]??Boolean(c.default)),disabled:Boolean(c.required),data:'data-people-column="'+escapeHtml(c.key)+'"'})).join('')+'</div>',{variant:'x',title:'Столбцы',surface:'app',className:'people-action-popup people-sort-popup'}));
+function openPeopleColumns(root,anchor,{desktop=true}={}){
+  const edit=peopleTableState(root);
+  if(edit.busy)return;
+  const view=peopleColumnDefinitions(false,edit),editable=peopleColumnDefinitions(true,edit);
+  const viewByKey=new Map(view.map(c=>[c.key,c]));
+  const definitions=desktop?[...editable,...view.filter(c=>!editable.some(e=>e.key===c.key))]:editable.filter(c=>c.key!=='programs');
+  const chosen=new Set(definitions.filter(c=>desktop?(c.required||(edit.active?(edit.edit[c.key]??Boolean(c.default)):(viewByKey.has(c.key)?(edit.view[c.key]??Boolean(viewByKey.get(c.key).default)):(edit.edit[c.key]??Boolean(c.default))))):Boolean(edit.mobileColumns?.includes(c.key))).map(c=>c.key));
+  const layer=mountModal(anchor,modal('<div class="sort-grouping-options">'+definitions.map(c=>compactCheck({label:c.label,checked:chosen.has(c.key),disabled:desktop&&Boolean(c.required),data:'data-people-column="'+escapeHtml(c.key)+'"'})).join('')+'</div>'+inlineEditorMenuFooter({disabled:!chosen.size}),{variant:'x',title:'Редактор',surface:'app',className:'people-action-popup people-sort-popup'}));
+  const persist=(active,settings)=>{try{const key=peopleColumnStorage(active);if(key)localStorage.setItem(key,JSON.stringify(settings));}catch{}};
   layer?.querySelectorAll('[data-people-column]').forEach(control=>control.addEventListener('change',()=>{
-    settings[control.dataset.peopleColumn]=control.checked;
-    try{const key=peopleColumnStorage(edit.active);if(key)localStorage.setItem(key,JSON.stringify(settings));}catch{}
-    refreshPeopleList(root);
+    const key=control.dataset.peopleColumn;
+    if(control.checked)chosen.add(key);else chosen.delete(key);
+    if(desktop&&!edit.active&&viewByKey.has(key)){edit.view[key]=control.checked;persist(false,edit.view);refreshPeopleList(root);}
+    const enter=layer.querySelector('[data-inline-editor-enter]');if(enter)enter.disabled=!chosen.size;
   }));
+  bindInlineEditorEnter(layer,popup=>{
+    if(edit.busy||!chosen.size)return;
+    if(desktop){for(const c of editable)edit.edit[c.key]=chosen.has(c.key);persist(true,edit.edit);delete edit.mobileColumns;}
+    else edit.mobileColumns=[...chosen];
+    edit.active=true;popup.v2Close?.();refreshPeopleList(root);
+  });
 }
 const peopleEqual=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 function peoplePrimaryValue(person,key,all=getAllPeople()){
@@ -803,6 +791,8 @@ function openPeopleBulkActions(root,anchor,{mobile=false}={}){
       const values=Array.from(popup.querySelectorAll('[data-people-bulk-tag]:checked'),node=>node.dataset.peopleBulkTag);
       const value=popup.querySelector('[name="peopleBulkValue"]')?.value||'';
       if(mobile){edit.mobileField=key;edit.active=true;}
+      if(edit.mobileColumns&&!edit.mobileColumns.includes(key))edit.mobileColumns.push(key);
+      else if(!edit.mobileColumns)edit.edit[key]=true;
       let skipped=0;
       for(const person of people){
         if(key==='discountPercent'&&peopleProgramDiscount(person)){skipped++;continue;}
@@ -825,7 +815,7 @@ function setPeopleLinkDraft(root,person,slot,cell){
 }
 function discardPeopleTableDraft(edit){
   if(edit.busy||edit.retryKeys.size)return false;
-  edit.drafts.clear();edit.extraCounts={};edit.active=false;edit.mobileField='';edit.sortKey='';edit.sortDesc=false;
+  edit.drafts.clear();edit.extraCounts={};edit.active=false;edit.mobileField='';delete edit.mobileColumns;edit.sortKey='';edit.sortDesc=false;
   return true;
 }
 function syncPeopleDirtyCells(host,edit){
@@ -853,7 +843,8 @@ function syncPeopleTableEdit(root){
   const host=root.querySelector('[data-people-list-host]');
   const toggle=toolbar?.querySelector('[data-people-table-edit]'),save=getInlineSave(host);
   const selected=Boolean(root.querySelector('[data-people-select]:checked'));
-  syncInlineEditor({host,save,toggle,active:edit.active,busy:edit.busy,dirty,selected,available:!edit.retryKeys.size,saveAvailable:true,selectedTitle:'Операции с выбранными клиентами',editingAttribute:'data-people-table-editing',dirtyAttribute:'data-people-table-dirty'});
+  syncInlineEditor({host,save,toggle,active:edit.active,busy:edit.busy,dirty,selected:false,pressed:edit.active,available:!edit.retryKeys.size,saveAvailable:true,selectedTitle:'Операции с выбранными клиентами',editingAttribute:'data-people-table-editing',dirtyAttribute:'data-people-table-dirty'});
+  syncInlineBulk(host,{visible:selected,busy:edit.busy||edit.retryKeys.size>0});
   toolbar?.querySelectorAll('[data-people-desktop-excel],[data-people-desktop-view],[data-people-desktop-add]').forEach(c=>c.disabled=edit.active||edit.busy);
   toolbar?.querySelectorAll('[data-people-columns],[data-people-desktop-filter],[data-people-desktop-sort]').forEach(c=>c.disabled=edit.busy);
   if(root.peopleSearchInput)root.peopleSearchInput.disabled=edit.busy||edit.retryKeys.size>0;
@@ -948,11 +939,11 @@ async function savePeopleTable(root){
       if(edit.retryUEI)void persistCurrentUEI();
     }
     await flushBusinessPersistence();
-    edit.drafts.clear();edit.retryKeys.clear();edit.retryUEI=false;edit.extraCounts={};edit.active=false;edit.mobileField='';root.peopleVisitIndex=null;
+    edit.drafts.clear();edit.retryKeys.clear();edit.retryUEI=false;edit.extraCounts={};edit.active=false;edit.mobileField='';delete edit.mobileColumns;root.peopleVisitIndex=null;
   }catch(error){openNotice({title:'Редактор клиентов',message:error instanceof Error?error.message:'Не удалось сохранить данные клиентов.'});}
   finally{edit.busy=false;if(root.isConnected){refreshPeopleList(root);syncPeopleTableEdit(root);}}
 }
-function desktopPeopleTable(root,items,visitIndex){
+function desktopPeopleTable(root,items,visitIndex,mobile=false){
   if(!items.length){
     const filtered=Boolean(root.peopleSearchInput?.value?.trim())||Object.values(currentPeopleFilters()).some(Boolean);
     return filtered?emptyState('Клиенты не найдены','Измените условия поиска или фильтрации.'):emptyState('Клиентов пока нет','Добавьте человека кнопкой «+».');
@@ -963,6 +954,7 @@ function desktopPeopleTable(root,items,visitIndex){
   const stack=(secondary,primary)=>'<div class="people-table-person">'+(secondary?'<span class="people-table-person__phone">'+escapeHtml(secondary)+'</span>':'')+(primary?'<span class="people-table-person__name">'+escapeHtml(primary)+'</span>':'')+'</div>';
   const headings=(a,b)=>()=>'<span>'+a+'</span><span>'+b+'</span>';
   const columns=[{key:'select',label:'',width:44,narrow:true,sortable:false,header:()=>check('data-people-select-all','Выбрать все видимые контакты',allSelected),render:row=>check('data-people-select="'+escapeHtml(row.key)+'"','Выбрать '+row.name,selected.has(String(row.key)))}];
+  if(mobile){columns[0].width=36;columns.push({key:'identity',label:'Клиент',width:144,sortable:false,render:row=>'<div class="stock-mobile-identity"><strong>'+escapeHtml(row.name)+'</strong><span>'+escapeHtml(row.code)+'</span></div>'});}
   for(const column of peopleVisibleColumns(edit)){
     const c={...column,sortable:edit.active&&!['code','account','visitCount','finance','visits'].includes(column.key)};
     if(c.key==='code')c.render=row=>edit.active?peopleInlineCell(row,c,edit):escapeHtml(row.code);
@@ -994,7 +986,8 @@ function desktopPeopleTable(root,items,visitIndex){
   if(edit.active&&columns.some(c=>c.key===edit.sortKey&&c.sortable)){const direction=edit.sortDesc?-1:1;rows.sort((a,b)=>{const sortValue=row=>edit.sortKey.startsWith('links:')?(peopleDraftValue(edit,row.person,'links',all)[Number(edit.sortKey.slice(6))]?.url||''):peopleFieldText(edit.sortKey,peopleDraftValue(edit,row.person,edit.sortKey,all));const av=sortValue(a),bv=sortValue(b);return direction*String(av).localeCompare(String(bv),'ru',{numeric:true});});}
   const min=columns.reduce((sum,c)=>sum+c.width,0);
   const colgroup='<colgroup>'+columns.map(c=>'<col'+(c.key==='name'&&!edit.active?'':' style="width:'+c.width+'px"')+'>').join('')+'</colgroup>';
-  return dataTable({columns,rows,caption:'Клиенты',compact:true}).replace('<table>','<table style="min-width:'+min+'px;table-layout:fixed">'+colgroup);
+  const table=dataTable({columns,rows,caption:'Клиенты',compact:true}).replace('<table>','<table style="'+(mobile?'width:':'min-width:')+min+'px;table-layout:fixed">'+colgroup);
+  return mobile?mobileInlineTableMarkup(table):table;
 }
 
 
@@ -1070,13 +1063,19 @@ function refreshPeopleList(root) {
   const desktop = isV2DesktopWorkspace(root.closest('[data-v2-app]'));
   const visitIndex = root.peopleVisitIndex ||= buildPersonVisitIndex({ finance:root.peopleFinanceReady === true });
   const items = visiblePeople(root, visitIndex);
-  const previousTable=desktop?host.querySelector('.ui-data-table--compact'):null;
+  const tableMode=desktop||peopleTableState(root).active;
+  const previousTable=tableMode?host.querySelector('.ui-data-table--compact'):null;
   const scrollLeft=previousTable?.scrollLeft||0,scrollTop=previousTable?.scrollTop||0;
-  host.innerHTML = (desktop ? desktopPeopleTable(root, items, visitIndex) : mobilePeopleList(root,items,query,visitIndex))+inlineSaveMarkup('data-people-table-save');
-  mountInlineSave(host)?.addEventListener('click',()=>void savePeopleTable(root));
-  if (desktop) {
+  host.innerHTML = (tableMode ? desktopPeopleTable(root, items, visitIndex,!desktop) : mobilePeopleList(root,items,query,visitIndex))+inlineSaveMarkup('data-people-table-save');
+  mountInlineSave(host,{onBulk:anchor=>{
+    const edit=peopleTableState(root);if(edit.busy||edit.retryKeys.size||!selectedPeopleForEdit(root).length)return;
+    if(!edit.active){if(!desktop)edit.mobileColumns=['gender','tags','discountPercent'];edit.active=true;refreshPeopleList(root);}
+    openPeopleBulkActions(root,getInlineBulk(host)||anchor);
+  }})?.addEventListener('click',()=>void savePeopleTable(root));
+  if (tableMode) {
     const table=host.querySelector('.ui-data-table--compact');
     if(table){table.scrollLeft=scrollLeft;table.scrollTop=scrollTop;}
+    if(!desktop)syncMobileInlineTableScroll(host,scrollLeft);
     bindDesktopPeopleTable(root, host, items);
     const editState=peopleTableState(root);
     if(editState.active){
@@ -1136,7 +1135,7 @@ export function renderPeople(root, options = {}) {
   ]);
   const search = field({ name:'peopleSearch', type:'search', placeholder:wide?'Поиск по имени или коду':'Поиск по имени или UEI', autocomplete:'off', data:'data-people-search' });
   const toolsMarkup = wide ? `<section data-people-desktop-toolbar>
-    <div class="people-desktop-tools">${compactButton({kind:"columns",data:"data-people-columns",aria:"Столбцы таблицы"})}${search}
+    <div class="people-desktop-tools">${search}
       <div class="people-desktop-actions people-desktop-query-tools">
         ${compactButton({kind:'filter',data:'data-people-desktop-filter title="Фильтр" aria-haspopup="dialog" aria-pressed="false"'})}
         ${compactButton({kind:'sort',data:'data-people-desktop-sort title="Сортировка" aria-haspopup="dialog" aria-pressed="false"'})}
@@ -1152,7 +1151,7 @@ export function renderPeople(root, options = {}) {
       ${button(DATA_EXCHANGE_ICON,{variant:'secondary',data:'data-people-desktop-excel',aria:'Обмен данными'})}
       ${button(VIEW_ICON,{variant:'secondary',data:'data-people-desktop-view',aria:'Вид'})}
       ${button(ADD_ICON,{data:'data-people-desktop-add',aria:'Добавить клиента'})}
-    </div><div class="ui-header-query">${compactButton({kind:'columns',data:'data-people-mobile-columns',aria:'Поля списка'})}<div class="people-search ui-search-field">${search}</div>
+    </div><div class="ui-header-query"><div class="people-search ui-search-field">${search}</div>
       ${compactButton({kind:'filter',data:'data-people-desktop-filter title="Фильтр" aria-pressed="false"'})}
       ${compactButton({kind:'sort',data:'data-people-desktop-sort title="Сортировка" aria-pressed="false"'})}
     </div><div data-people-mobile-edit-label hidden></div></div>`;
@@ -1162,29 +1161,12 @@ export function renderPeople(root, options = {}) {
   });
   if (!searchRow) {root.querySelector('[data-people-list-host]')?.insertAdjacentHTML('beforebegin',toolsMarkup); searchRow=root;}
   root.peopleToolbar=searchRow;
-  if(wide){
-    const edit=peopleTableState(root);
-    searchRow?.querySelector('[data-people-columns]')?.addEventListener('click',e=>openPeopleColumns(root,e.currentTarget));
-    searchRow?.querySelector('[data-people-table-edit]')?.addEventListener('click',event=>{
-      if(edit.busy||edit.retryKeys.size)return;
-      if(selectedPeopleForEdit(root).length){
-        if(!edit.active){edit.active=true;refreshPeopleList(root);}
-        openPeopleBulkActions(root,event.currentTarget);return;
-      }
-      if(edit.active){discardPeopleTableDraft(edit);refreshPeopleList(root);}
-      else{edit.active=true;refreshPeopleList(root);}
-    });
-  }else{
-    const edit=peopleTableState(root);
-    searchRow?.querySelector('[data-people-mobile-columns]')?.addEventListener('click',e=>openMobilePeopleFields(root,e.currentTarget));
-    searchRow?.querySelector('[data-people-table-edit]')?.addEventListener('click',event=>{
-      if(edit.busy||edit.retryKeys.size)return;
-      const selected=selectedPeopleForEdit(root).length;
-      if(selected&&(!edit.active||['gender','tags','discountPercent'].includes(edit.mobileField))){openPeopleBulkActions(root,event.currentTarget,{mobile:true});return;}
-      if(edit.active){discardPeopleTableDraft(edit);refreshPeopleList(root);}
-      else openMobilePeopleEditFields(root,event.currentTarget);
-    });
-  }
+  const edit=peopleTableState(root);
+  searchRow?.querySelector('[data-people-table-edit]')?.addEventListener('click',event=>{
+    if(edit.busy||edit.retryKeys.size)return;
+    if(edit.active&&!edit.drafts.size){discardPeopleTableDraft(edit);delete edit.mobileColumns;refreshPeopleList(root);return;}
+    openPeopleColumns(root,event.currentTarget,{desktop:wide});
+  });
   root.peopleSearchInput = searchRow?.querySelector('[data-people-search]') || null;
   root.peopleCounter = wide ? root.closest('[data-v2-z]')?.querySelector('[data-people-count]') || null : root.querySelector('[data-workspace-c-counter]');
   root.peopleRefreshPresentation = () => refreshPeopleList(root);

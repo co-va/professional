@@ -85,3 +85,22 @@ export function mountInlineSave(host,{onBulk,bulkLabel='Присвоить зн�
   saveOwners.set(host,save);actionOwners.set(host,actions);
   return save;
 }
+
+// Existing native DataTable remains the owner of all rows. This shared
+// adapter adds only the compact mobile identity/overflow presentation.
+export function mobileInlineTableMarkup(table){
+  return '<div class="stock-mobile-table-frame">'+table.replace('<div ', '<div data-stock-mobile-table-scroll data-v2-layer-gesture-ignore ')+'<span class="stock-mobile-table-more" aria-hidden="true" hidden>›</span><div class="stock-mobile-table-progress" aria-hidden="true" hidden><span></span></div></div>';
+}
+export function syncMobileInlineTableScroll(host,previousLeft=0){
+  const rail=host?.querySelector('[data-stock-mobile-table-scroll]');
+  if(!rail)return;
+  const frame=rail.parentElement,more=frame.querySelector('.stock-mobile-table-more'),progress=frame.querySelector('.stock-mobile-table-progress'),thumb=progress.firstElementChild;
+  const sync=()=>{
+    if(!rail.isConnected)return;
+    const max=Math.max(0,rail.scrollWidth-rail.clientWidth);
+    const overflow=max>1;more.hidden=!overflow||rail.scrollLeft>=max-1;progress.hidden=!overflow;
+    thumb.style.width=(100*rail.clientWidth/Math.max(1,rail.scrollWidth))+'%';
+    thumb.style.left=(100*rail.scrollLeft/Math.max(1,rail.scrollWidth))+'%';
+  };
+  rail.scrollLeft=previousLeft;rail.addEventListener('scroll',sync,{passive:true});sync();requestAnimationFrame(sync);
+}

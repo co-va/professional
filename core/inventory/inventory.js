@@ -31,7 +31,7 @@ import { compactCheck } from '../../ui/selection/check-list.js';
 import { moveDesktopQTool } from '../../ui/v2/z-layout.js';
 import { canUseCapability } from '../access.js';
 import { setSharedActionVisible } from '../../ui/page/page.js';
-import { inlineSaveMarkup, mountInlineSave, syncInlineDirtyCells, inlineEditorMenuFooter, bindInlineEditorEnter, syncInlineBulk } from '../../ui/lists/inline-editor.js';
+import { inlineSaveMarkup, mountInlineSave, syncInlineDirtyCells, inlineEditorMenuFooter, bindInlineEditorEnter, syncInlineBulk, mobileInlineTableMarkup, syncMobileInlineTableScroll } from '../../ui/lists/inline-editor.js';
 import {
   inventoryItemCompletion, isWeighedInventoryItem, netStocktakeGrams,
   inventoryStockThresholdInput, inventoryStockThresholdStored,
@@ -1180,20 +1180,8 @@ function stockMobileItemTable(rows,selected,edit){
   ];
   const widths=columns.map(column=>column.key==='select'?36:column.key==='identity'?144:column.key==='name'||column.key==='catalogName'?180:144);
   const colgroup='<colgroup>'+widths.map(width=>'<col style="width:'+width+'px">').join('')+'</colgroup>';
-  const table=inventoryTable(rows,columns,'Складские позиции').replace('<div data-inventory-table','<div data-stock-mobile-table-scroll data-v2-layer-gesture-ignore data-inventory-table').replace('<table>','<table style="width:'+widths.reduce((sum,width)=>sum+width,0)+'px;table-layout:fixed">'+colgroup);
-  return '<div class="stock-mobile-table-frame">'+table+'<span class="stock-mobile-table-more" aria-hidden="true" hidden>›</span><div class="stock-mobile-table-progress" aria-hidden="true" hidden><span></span></div></div>';
-}
-function syncStockMobileTableScroll(host,previousLeft=0){
-  const rail=host?.querySelector('[data-stock-mobile-table-scroll]');
-  if(!rail)return;
-  const frame=rail.parentElement,more=frame.querySelector('.stock-mobile-table-more'),progress=frame.querySelector('.stock-mobile-table-progress'),thumb=progress.firstElementChild;
-  const sync=()=>{
-    const max=Math.max(0,rail.scrollWidth-rail.clientWidth);
-    const overflow=max>1;more.hidden=!overflow||rail.scrollLeft>=max-1;progress.hidden=!overflow;
-    thumb.style.width=(100*rail.clientWidth/Math.max(1,rail.scrollWidth))+'%';
-    thumb.style.left=(100*rail.scrollLeft/Math.max(1,rail.scrollWidth))+'%';
-  };
-  rail.scrollLeft=previousLeft;rail.addEventListener('scroll',sync,{passive:true});sync();requestAnimationFrame(sync);
+  const table=inventoryTable(rows,columns,'Складские позиции').replace('<table>','<table style="width:'+widths.reduce((sum,width)=>sum+width,0)+'px;table-layout:fixed">'+colgroup);
+  return mobileInlineTableMarkup(table);
 }
 // Inline editing is a presentation of the existing stock item owner.
 // Changes are drafts, keyed by immutable item and criterion IDs.
@@ -2168,6 +2156,7 @@ function openManufacturerStock(root, manufacturer, groupContext = null) {
     if(tableEdit.busy||(!tableEdit.active&&stockTableAuditDirty(tableEdit)))return;
     if(tableEdit.active){
       if(!stockTableDirty(tableEdit)&&!stockTableAuditDirty(tableEdit)){tableEdit.active=false;delete tableEdit.mobileFields;renderList();}
+      else if(desktop)openStockDesktopColumns(event.currentTarget,desktopColumns,renderList,tableEdit,renderList);
       return;
     }
     if(desktop)openStockDesktopColumns(event.currentTarget,desktopColumns,renderList,tableEdit,()=>{tableEdit.active=true;renderList();});
@@ -2227,7 +2216,7 @@ function openManufacturerStock(root, manufacturer, groupContext = null) {
       if(desktop&&!tableEdit.active&&stockColumnEnabled({key:'sku',default:true},desktopColumns))refreshCatalogBarcodes(allRows);
     }
     if(tableEdit.active){
-      if(!desktop)syncStockMobileTableScroll(listHost,previousLeft);
+      if(!desktop)syncMobileInlineTableScroll(listHost,previousLeft);
       syncGroupChecks();syncTableEdit();return;
     }
     if(tableEdit.drag){

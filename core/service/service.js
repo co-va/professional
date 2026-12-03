@@ -109,7 +109,6 @@ export function renderService(root, navigateBack = () => {}) {
     const navMarkup = viewNavigation({ views, activeView: view, ariaLabel: 'Сервис' });
     const toolbar = desktop ? `<section data-people-desktop-toolbar data-service-desktop-toolbar><div class="people-desktop-tools">
       <div class="v2-desktop-tool-context">${navMarkup}</div>
-      ${compactButton({kind:'columns',data:'data-service-columns',aria:'Столбцы таблицы'})}
       ${field({name:'serviceSearch',type:'search',placeholder:'Поиск',autocomplete:'off',value:desktopState.query,data:'data-service-search'})}
       <div class="people-desktop-actions people-desktop-query-tools">
         ${compactButton({kind:'filter',data:'data-service-filter title="Фильтр" aria-haspopup="dialog" aria-pressed="false"'})}
@@ -126,7 +125,6 @@ export function renderService(root, navigateBack = () => {}) {
       ${button(VIEW_ICON,{variant:'secondary',data:'data-service-tool="appearance"',aria:'Вид'})}
       ${button(ADD_ICON,{data:'data-service-add',aria:addAria})}
     </div>${navMarkup}<div class="ui-header-query">
-      ${compactButton({kind:'columns',data:'data-service-columns',aria:'Поля списка'})}
       <div class="people-search ui-search-field">${field({name:'serviceSearch',type:'search',placeholder:'Поиск',autocomplete:'off',value:desktopState.query,data:'data-service-search'})}</div>
       ${compactButton({kind:'filter',data:'data-service-filter title="Фильтр" aria-pressed="false"'})}
       ${compactButton({kind:'sort',data:'data-service-sort title="Сортировка" aria-pressed="false"'})}

@@ -1,8 +1,9 @@
-import { inlineDraftValue, setInlineDraft, syncInlineDirtyCells, syncInlineEditor, inlineSaveMarkup, syncInlineSelection, mountInlineSave, removeInlineSave } from '../../ui/lists/inline-editor.js';
+import { inlineDraftValue, setInlineDraft, syncInlineDirtyCells, syncInlineEditor, inlineSaveMarkup, syncInlineSelection, mountInlineSave, removeInlineSave, inlineEditorMenuFooter, bindInlineEditorEnter, syncInlineBulk, mobileInlineTableMarkup, syncMobileInlineTableScroll } from '../../ui/lists/inline-editor.js';
+import {applyInventoryTableHierarchy} from '../inventory/desktop.js';
 import { selectionTrigger } from '../../ui/selectors/index.js';
 // Desktop and Mobile project one active section of the existing Service catalogue.
 // Keep V2 rows, catalogue disclosure, price format and reorder owner.
-import {button,compactButton,field,select,modal,mountModal,emptyState,v2ListEntry,v2ListEntries,initV2ListReorder,openNotice,costListParts,durationText,durationPicker,initDurationPickers,escapeHtml,costField,initCostFields,collectCost,validateCostDefinition} from '../../ui/ui.js';
+import {button,compactButton,field,select,modal,mountModal,emptyState,v2ListEntry,v2ListEntries,initV2ListReorder,openNotice,costListParts,durationText,durationPicker,initDurationPickers,escapeHtml,costField,initCostFields,collectCost,validateCostDefinition,dataTable} from '../../ui/ui.js';
 import {WORKPLACES_ICON,WORKPLACE_ADD_ICON} from '../../ui/buttons/index.js';
 import {checkControl,compactCheck,sortGroupingSection} from '../../ui/selection/check-list.js';
 import {serviceTree,serviceTableColumns,serviceUsageText,SERVICE_GROUP_PREFIX as prefix} from './catalog-view.js';
@@ -82,7 +83,10 @@ export function renderDesktopServiceCatalog(host,{root,toolbar,onChanged,state,k
   const readColumns=()=>{try{const id=preferenceKey();const saved=id?JSON.parse(localStorage.getItem(id)||'null'):null;return {...defaults(),...Object.fromEntries(columns.filter(([id])=>id!=='name'&&typeof saved?.[id]==='boolean').map(([id])=>[id,saved[id]])),name:true};}catch{return defaults();}};
   const shown=st[desktop?'desktopColumns':'mobileColumns'] ||= readColumns();
   const editable=serviceEditFields(kinds[0]);
-  const visible=id=>id==='name'||Boolean(shown[id])||(desktop&&st.editActive&&(editable.includes(id)||(isServiceKind&&id==='usage')));
+  const editKey=id=>id==='usage'?'workplaces':id;
+  const visible=id=>id==='name'||Boolean(shown[id])||(desktop&&st.editActive&&Boolean(st.editFields?.includes(editKey(id))));
+  const editingField=id=>st.editActive&&(st.editFields?.includes(id)??true);
+  const includeEditField=id=>{st.editActive=true;st.editFields||=[];if(!st.editFields.includes(id))st.editFields.push(id);};
   const fieldLabel=id=>id==='workplaces'?'Рабочие пространства':columns.find(([k])=>k===id)?.[1]||id;
   const trackWidths={name:['minmax(155px,1fr)',155],price:['minmax(85px,.65fr)',85],duration:['minmax(80px,.45fr)',80],usage:['minmax(130px,.85fr)',130],minutes:['minmax(100px,.65fr)',100],revenue:['minmax(105px,.75fr)',105]};
   const activeRangeKeys=rangeKeys.filter(id=>sortColumns.some(([column])=>column===id));
@@ -95,9 +99,8 @@ export function renderDesktopServiceCatalog(host,{root,toolbar,onChanged,state,k
   host.innerHTML=(desktop?'<section data-service-desktop-group-list data-service-table-kind="combined" data-service-table-mode="'+kinds[0]+'"><div class="service-desktop-table-track"><div class="service-desktop-group-header"><span aria-hidden="true"></span>'+check('data-service-select-all','Выбрать все позиции')+header.join('')+'<span aria-hidden="true"></span></div><div class="service-desktop-group-body" data-service-group-catalog>'+sectionsMarkup+'</div></div></section>':'<div data-service-mobile-list data-service-group-catalog>'+sectionsMarkup+'</div>')+inlineSaveMarkup('data-service-table-save');
   const sections=[...host.querySelectorAll('[data-service-desktop-section]')];
   const shell=host.querySelector('[data-service-table-kind]');
-  const saveButton=mountInlineSave(host);
+  const saveButton=mountInlineSave(host,{onBulk:anchor=>{if(!ready||st.saving)return;const items=selectedItems(),fields=editable.filter(id=>id!=='name');if(!items.length||!fields.length)return;openBulk(anchor,items,fields);}});
   const editButton=toolbar.querySelector('[data-service-table-edit]');
-  const columnsButton=toolbar.querySelector('[data-service-columns]');
   const syncColumns=()=>{
     if(!shell)return;
     const displayed=columns.filter(([id])=>visible(id));
@@ -112,12 +115,12 @@ export function renderDesktopServiceCatalog(host,{root,toolbar,onChanged,state,k
   };
   const syncEdit=()=>{
     const active=st.editActive,dirty=st.drafts.size>0;
-    syncInlineEditor({host,save:saveButton,toggle:editButton,active,busy:st.saving,dirty,selected:st.selected?.size>0,pressed:active||st.selected?.size>0,available:ready,selectedTitle:'Операции с выбранными позициями',editingAttribute:'data-service-table-editing',dirtyAttribute:'data-service-table-dirty'});
-    if(columnsButton)columnsButton.disabled=active||st.saving;
+    syncInlineEditor({host,save:saveButton,toggle:editButton,active,busy:st.saving,dirty,selected:false,pressed:active,available:ready,selectedTitle:'Операции с выбранными позициями',editingAttribute:'data-service-table-editing',dirtyAttribute:'data-service-table-dirty'});
+    syncInlineBulk(host,{visible:st.selected?.size>0,busy:st.saving||!ready});
     toolbar.querySelectorAll('[data-view-navigation] button,[data-service-tool],[data-service-add]').forEach(node=>node.disabled=active||st.saving);
     toolbar.querySelectorAll('[data-service-search],[data-service-sort],[data-service-filter]').forEach(node=>node.disabled=st.saving);
     const label=toolbar.querySelector('[data-service-mobile-edit-label]');
-    if(label){label.hidden=!active;label.textContent=active?fieldLabel(st.editField):'';}
+    if(label){label.hidden=true;label.textContent='';}
     if(shell)shell.inert=st.saving;
     const mobileList=host.querySelector('[data-service-mobile-list]');if(mobileList)mobileList.inert=st.saving;
     syncInlineDirtyCells(host,st.drafts,{selector:'[data-service-inline-field]',identity:cell=>({id:cell.dataset.serviceInlineId,field:cell.dataset.serviceInlineField}),dirtyAttribute:'data-service-cell-dirty'});
@@ -128,7 +131,7 @@ export function renderDesktopServiceCatalog(host,{root,toolbar,onChanged,state,k
   };
   const valueFor=(item,id)=>inlineDraftValue(st.drafts,key(item.id),id,()=>serviceDraftValue(item,id));
   const inlineCell=(item,id)=>{
-    if(!editable.includes(id)||(id==='name'&&item.inventoryItemId))return '';
+    if(!editable.includes(id)||!editingField(id)||(id==='name'&&item.inventoryItemId))return '';
     const val=valueFor(item,id);
     const data='data-service-inline-field="'+id+'" data-service-inline-id="'+escapeHtml(item.id)+'"';
     if(id==='workplaces')return '<span class="stock-inline-cell" '+data+'><button type="button" class="ui-select__control service-workplace-trigger" data-service-workplace-editor="'+escapeHtml(item.id)+'" aria-label="'+escapeHtml('Добавить рабочее пространство: '+item.name)+'"><span class="ui-select__value">'+val.length+'</span>'+WORKPLACE_ADD_ICON+'</button></span>';
@@ -147,16 +150,26 @@ export function renderDesktopServiceCatalog(host,{root,toolbar,onChanged,state,k
       setDraft(item,'price',next);layer.v2Close?.();refresh();
     });
   };
-  columnsButton?.addEventListener('click',event=>{
-    if(st.editActive||st.saving)return;
-    const layer=mountModal(event.currentTarget,modal('<div class="sort-grouping-options">'+columns.map(([id,label])=>compactCheck({label,checked:visible(id),disabled:id==='name',data:'data-service-view-column="'+id+'"'})).join('')+'</div>',{variant:'x',title:desktop?'Столбцы':'Поля списка',surface:'app',className:'people-action-popup people-sort-popup'}));
-    layer?.querySelectorAll('[data-service-view-column]').forEach(control=>control.addEventListener('change',()=>{
-      if(control.dataset.serviceViewColumn==='name')return;
-      shown[control.dataset.serviceViewColumn]=control.checked;
-      try{const id=preferenceKey();if(id)localStorage.setItem(id,JSON.stringify(shown));}catch{}
-      refresh();
+  const openEditorMenu=anchor=>{
+    if(!ready||st.saving)return;
+    const options=desktop?columns.map(([id,label])=>({id,label,required:id==='name'})):editable.map(id=>({id,label:fieldLabel(id),required:false}));
+    const selected=new Set(options.filter(o=>desktop?visible(o.id):Boolean(st.editFields?.includes(o.id))).map(o=>o.id));
+    const layer=mountModal(anchor,modal('<div class="sort-grouping-options">'+options.map(o=>compactCheck({label:o.label,checked:selected.has(o.id),disabled:o.required,data:'data-service-editor-field="'+o.id+'"'})).join('')+'</div>'+inlineEditorMenuFooter({disabled:!selected.size}),{variant:'x',title:'Редактор',surface:'app',className:'people-action-popup people-sort-popup'}));
+    if(!layer)return;
+    const enter=layer.querySelector('[data-inline-editor-enter]');
+    layer.querySelectorAll('[data-service-editor-field]').forEach(control=>control.addEventListener('change',()=>{
+      const id=control.dataset.serviceEditorField;
+      if(control.checked)selected.add(id);else selected.delete(id);
+      if(desktop&&!st.editActive){shown[id]=control.checked;try{const storage=preferenceKey();if(storage)localStorage.setItem(storage,JSON.stringify(shown));}catch{}refresh();}
+      enter.disabled=!selected.size;
     }));
-  });
+    bindInlineEditorEnter(layer,popup=>{
+      if(st.saving||!selected.size)return;
+      if(desktop){for(const [id] of columns)shown[id]=selected.has(id);st.editFields=editable.filter(id=>selected.has(id==='workplaces'?'usage':id));try{const storage=preferenceKey();if(storage)localStorage.setItem(storage,JSON.stringify(shown));}catch{}}
+      else st.editFields=editable.filter(id=>selected.has(id));
+      st.editActive=true;popup.v2Close?.();refresh();
+    });
+  };
   const selectedItems=()=>dataFor(kinds[0]).filter(item=>st.selected?.has(selectionKey(kinds[0],item.id)));
   const openWorkplaceEditor=(anchor,items)=>{
     const catalog=getWorkplaces().map(w=>({value:key(w.key||w.id),label:w.name||'Рабочее пространство'})).filter(w=>w.value);
@@ -177,7 +190,7 @@ export function renderDesktopServiceCatalog(host,{root,toolbar,onChanged,state,k
           applyServiceDraft(item,{workplaces:value},'procedures',validateCostDefinition,spaces);
           return {item,value};
         });
-        if(!desktop){st.editField='workplaces';st.editActive=true;}
+        includeEditField('workplaces');
         for(const {item,value} of changes)setDraft(item,'workplaces',value,false);
         layer.v2Close?.();refresh();
       }catch(error){layer.querySelector('[data-service-workplace-error]').textContent=error.message;}
@@ -203,7 +216,7 @@ export function renderDesktopServiceCatalog(host,{root,toolbar,onChanged,state,k
           const target=items.map(item=>byId.get(key(item.id)));
           if(target.some(item=>!item))throw Error('Список изменился.');
           for(const item of target)applyServiceDraft(item,{[id]:value},kinds[0],validateCostDefinition);
-          if(!desktop){st.editField=id;st.editActive=true;}
+          includeEditField(id);
           for(const item of target)setDraft(item,id,value,false);
           popup.v2Close?.();refresh();
         }catch(error){popup.querySelector('[data-service-bulk-error]').textContent=error.message;}
@@ -212,18 +225,8 @@ export function renderDesktopServiceCatalog(host,{root,toolbar,onChanged,state,k
   };
   editButton?.addEventListener('click',event=>{
     if(!ready||st.saving)return;
-    const selected=selectedItems(),bulkFields=editable.filter(id=>id!=='name'&&(desktop||!st.editActive||st.editField===id));
-    if(selected.length&&bulkFields.length){
-      if(desktop&&!st.editActive){st.editActive=true;refresh();}
-      openBulk(event.currentTarget,selected,bulkFields);return;
-    }
-    if(st.editActive){st.editActive=false;st.editField='';st.drafts.clear();refresh();return;}
-    if(desktop){st.editActive=true;refresh();return;}
-    const layer=mountModal(event.currentTarget,modal('<div class="people-action-menu">'+editable.map(id=>button(escapeHtml(fieldLabel(id)),{variant:'secondary',data:'data-service-edit-field="'+id+'"'})).join('')+'</div>',{variant:'x',title:'Редактировать поле',surface:'app',className:'people-action-popup people-sort-popup'}));
-    layer?.querySelectorAll('[data-service-edit-field]').forEach(control=>control.addEventListener('click',()=>{
-      if(!editable.includes(control.dataset.serviceEditField))return;
-      st.editField=control.dataset.serviceEditField;st.editActive=true;layer.v2Close?.();refresh();
-    }));
+    if(st.editActive&&!st.drafts.size){st.editActive=false;st.editField='';delete st.editFields;refresh();return;}
+    openEditorMenu(event.currentTarget);
   });
   saveButton?.addEventListener('click',async()=>{
     if(st.saving||!ready||!st.drafts.size)return;
@@ -259,7 +262,7 @@ export function renderDesktopServiceCatalog(host,{root,toolbar,onChanged,state,k
           st.drafts.delete(id);
         }
       }
-      st.editActive=false;st.editField='';
+      st.editActive=false;st.editField='';delete st.editFields;
     }catch(error){fail(error);}
     finally{st.saving=false;if(!disposed)refresh();}
   });
@@ -270,7 +273,7 @@ export function renderDesktopServiceCatalog(host,{root,toolbar,onChanged,state,k
   if(!activeRangeKeys.includes(st.rangeMetric))st.rangeMetric='';
   if(st.sort!=='manual'&&!sortColumns.some(([id])=>id===st.sort.split(':')[0]))st.sort='manual';
   st.groupCollapsed ||= new Set();
-  let selectable=[];
+  let selectable=[],mobileGroupMembership=new Map();
   const selectionKey=(kind,id)=>JSON.stringify([kind,key(id)]);
   const syncSelection=()=>{
     const available=new Set(selectable);
@@ -278,6 +281,7 @@ export function renderDesktopServiceCatalog(host,{root,toolbar,onChanged,state,k
     host.querySelectorAll('[data-service-select]').forEach(control=>{control.checked=st.selected.has(control.value);});
     const all=host.querySelector('[data-service-select-all]');
     syncInlineSelection(all,selectable.length,st.selected.size,{disableEmpty:true});
+    host.querySelectorAll('[data-service-table-group-select]').forEach(control=>{const groupIds=mobileGroupMembership.get(control.dataset.serviceTableGroupSelect)||[],chosen=groupIds.filter(id=>st.selected.has(selectionKey(kinds[0],id))).length;control.checked=groupIds.length>0&&chosen===groupIds.length;control.indeterminate=chosen>0&&chosen<groupIds.length;});
     onCount(selectable.length,st.selected.size);
     syncEdit();
   };
@@ -287,7 +291,7 @@ export function renderDesktopServiceCatalog(host,{root,toolbar,onChanged,state,k
   const refresh=()=>{
     if(disposed||!host.isConnected)return;
     disposers.forEach(fn=>fn());disposers=[];serial=0;
-    selectable=[];
+    selectable=[];mobileGroupMembership=new Map();
     syncColumns();
     for(const section of sections){
       const kind=section.dataset.serviceDesktopSection,isService=kind==='procedures',all=dataFor(kind),levels=getServiceGroupLevels(kind);
@@ -332,11 +336,11 @@ export function renderDesktopServiceCatalog(host,{root,toolbar,onChanged,state,k
           return html.replace('data-reorder-handle','data-reorder-handle data-service-handle="'+scope+'"');
         }
         const priceEdit=st.editActive?inlineCell(item,'price'):'';
-        const values=(visible('price')?'<span class="list-entry__right service-desktop-price" data-service-column="price">'+(priceEdit||[price.rightTop,price.rightBottom].filter(Boolean).map((v,i)=>'<'+(i?'small':'strong')+'>'+escapeHtml(v)+'</'+(i?'small':'strong')+'>').join(''))+'</span>':'')+columns.filter(([id])=>visible(id)&&Object.hasOwn(cells,id)).map(([id])=>'<span class="service-desktop-value" data-service-column="'+id+'">'+(st.editActive&&id==='duration'?inlineCell(item,id):st.editActive&&isService&&id==='usage'?inlineCell(item,'workplaces')+'<small>'+escapeHtml(stats?.count==null?'—':String(stats.count))+'</small>':escapeHtml(cells[id]))+'</span>').join('');
+        const values=(visible('price')?'<span class="list-entry__right service-desktop-price" data-service-column="price">'+(priceEdit||[price.rightTop,price.rightBottom].filter(Boolean).map((v,i)=>'<'+(i?'small':'strong')+'>'+escapeHtml(v)+'</'+(i?'small':'strong')+'>').join(''))+'</span>':'')+columns.filter(([id])=>visible(id)&&Object.hasOwn(cells,id)).map(([id])=>'<span class="service-desktop-value" data-service-column="'+id+'">'+(editingField(id)&&id==='duration'?inlineCell(item,id):editingField('workplaces')&&isService&&id==='usage'?inlineCell(item,'workplaces')+'<small>'+escapeHtml(stats?.count==null?'—':String(stats.count))+'</small>':escapeHtml(cells[id]))+'</span>').join('');
         let html=v2ListEntry({title,subtitle:'',omitEmptySubtitle:true,image:isService?procedureCardPhoto(item):productCardPhoto(item),initial:(title||'?').slice(0,1).toUpperCase(),interactive:true,reorderHandle:manual,reorderAria:'Изменить порядок',data:'data-service-position="'+escapeHtml(item.id)+'" data-reorder-id="'+escapeHtml(item.id)+'" data-service-reorder-scope="'+scope+'"',aria:'Открыть '+title});
         html=html.replace(/^<button\b/,'<div role="group"').replace(/ type="button"/,'').replace(/ aria-pressed="[^"]*"/,'').replace(/ aria-label="[^"]*"/,'').replace(/<\/button>\s*$/,'</div>');
         html=html.replace('<span class="list-entry__main',checkbox+'<span class="list-entry__main');
-        const nameEdit=st.editActive?inlineCell(item,'name'):'';
+        const nameEdit=editingField('name')?inlineCell(item,'name'):'';
         if(nameEdit)html=html.replace(/<span class="list-entry__main"><span class="list-entry__text">.*?<\/span><\/span>/s,'<span class="list-entry__main">'+nameEdit+'</span>');
         const edit=st.editActive?'':compactButton({kind:'edit',className:'service-table-edit',data:'data-service-edit title="Редактировать"',aria:'Редактировать '+title});
         html=html.replace(/(\s*<\/span>\s*<\/div>)$/,values+edit+'$1');
@@ -360,7 +364,25 @@ export function renderDesktopServiceCatalog(host,{root,toolbar,onChanged,state,k
         return html;
       };
       const table=section.querySelector('[data-service-table-host]');
-      table.innerHTML=rows.length?walk(tree):emptyState(all.length?'Ничего не найдено':isService?'Услуг пока нет':'Товаров пока нет');
+      const oldLeft=table.querySelector('[data-stock-mobile-table-scroll]')?.scrollLeft||0;
+      if(!desktop&&st.editActive&&rows.length){
+        const selectedFields=editable.filter(id=>editingField(id));
+        const tableColumns=[
+          {key:'select',label:'',width:36,sortable:false,header:()=>check('data-service-select-all','Выбрать все позиции'),render:item=>'<label class="ui-compact-check service-table-check">'+checkControl({data:'data-service-select',aria:'Выбрать '+item.name,value:selectionKey(kind,item.id),checked:st.selected.has(selectionKey(kind,item.id))})+'</label>'},
+          {key:'identity',label:'Наименование',width:144,sortable:false,render:item=>'<div class="stock-mobile-identity"><strong>'+escapeHtml(item.name||'')+'</strong></div>'},
+          ...selectedFields.map(id=>({key:id,label:fieldLabel(id),width:id==='name'?180:144,sortable:false,render:item=>inlineCell(item,id)||'<span class="stock-inline-readonly">—</span>'})),
+        ];
+        const colgroup='<colgroup>'+tableColumns.map(c=>'<col style="width:'+c.width+'px">').join('')+'</colgroup>';
+        table.innerHTML=mobileInlineTableMarkup(dataTable({columns:tableColumns,rows,caption:isService?'Услуги':'Товары',compact:true}).replace('<table>','<table style="width:'+tableColumns.reduce((n,c)=>n+c.width,0)+'px;table-layout:fixed">'+colgroup));
+        table.querySelectorAll('[data-service-select]').forEach(control=>{control.closest('tr').dataset.servicePosition=JSON.parse(control.value)[1];});
+        st.groupOpened||=new Set();
+        const expanded={has:()=>true,get:id=>st.groupOpened.has(JSON.stringify([kind,id])),set:(id,open)=>{const k=JSON.stringify([kind,id]);if(open){st.groupOpened.add(k);st.groupCollapsed.delete(k);}else{st.groupOpened.delete(k);st.groupCollapsed.add(k);}}};
+        const selectedIds=new Set(rows.filter(item=>st.selected.has(selectionKey(kind,item.id))).map(item=>key(item.id)));
+        mobileGroupMembership=applyInventoryTableHierarchy(table,tree.items.map(item=>({...item,itemId:key(item.id)})),criteria,expanded,selectedIds,{rowSelector:'[data-service-select]',rowId:control=>JSON.parse(control.value)[1],groupAttribute:'data-service-table-group-select',levelFor:criterion=>criterion.id.startsWith(prefix)?'group':'value'});
+        table.querySelector('[data-service-select-all]')?.addEventListener('change',event=>{st.selected=new Set(event.target.checked?selectable:[]);syncSelection();});
+        table.querySelectorAll('[data-service-table-group-select]').forEach(control=>control.addEventListener('change',()=>{for(const id of mobileGroupMembership.get(control.dataset.serviceTableGroupSelect)||[]){const k=selectionKey(kind,id);if(control.checked)st.selected.add(k);else st.selected.delete(k);}syncSelection();}));
+        syncMobileInlineTableScroll(table,oldLeft);
+      }else table.innerHTML=rows.length?walk(tree):emptyState(all.length?'Ничего не найдено':isService?'Услуг пока нет':'Товаров пока нет');
       table.querySelectorAll('[data-service-collapse-key]').forEach(panel=>{
         const details=panel.querySelector(':scope > details');
         if(!details)return;

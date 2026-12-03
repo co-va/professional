@@ -2165,3 +2165,7 @@
 .v2-app--workspace [data-inline-editor-actions]>[data-inline-editor-save]{min-width:100px}
 .v2-app--workspace [data-inline-editor-bulk]{background:var(--white);color:var(--text);border:1px solid var(--border)}
 .v2-app--workspace [data-inventory-company-list] [data-stock-mobile-dirty] :is(input:not([type="hidden"]),.ui-select__control){border-color:#111}
+
+/* Other native mobile editor tables reuse the stock prototype's shared scroll adapter. */
+.v2-app--workspace [data-stock-mobile-table-scroll] :is([data-people-cell-dirty],[data-people-link-type-dirty],[data-people-link-url-dirty],[data-service-cell-dirty]) :is(input:not([type="hidden"]),.ui-select__control,.duration-picker__button){border-color:#111}
+.v2-app--workspace [data-stock-mobile-table-scroll] [data-table-column="identity"] .stock-mobile-identity{font-size:13px}
