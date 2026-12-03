@@ -1471,12 +1471,13 @@
  .v2-app--workspace :is(.stock-supplier-catalog-q,.stock-supplier-catalog-z) [data-stock-supplier-products] :is(th,td)[data-table-column="thresholds"]{width:84px;text-align:right}
  .v2-app--workspace :is(.stock-supplier-catalog-q,.stock-supplier-catalog-z) [data-stock-supplier-products] :is(th,td)[data-table-column="quantity"]{width:60px;text-align:center}
  .v2-app--workspace :is(.stock-supplier-catalog-q,.stock-supplier-catalog-z) [data-stock-supplier-products] :is(th,td)[data-table-column="total"]{width:92px;text-align:right}
- .v2-app--workspace :is(.stock-supplier-catalog-q,.stock-supplier-catalog-z) .stock-supplier-name,.v2-app--workspace :is(.stock-supplier-catalog-q,.stock-supplier-catalog-z) .stock-supplier-name>button{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;max-height:32px;line-height:16px;white-space:normal;overflow:hidden;text-align:left;overflow-wrap:anywhere}
+ .v2-app--workspace :is(.stock-supplier-catalog-q,.stock-supplier-catalog-z) .stock-supplier-name,.v2-app--workspace :is(.stock-supplier-catalog-q,.stock-supplier-catalog-z) .stock-supplier-name>button{display:block;max-height:16px;line-height:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left;overflow-wrap:normal}
  .v2-app--workspace :is(.stock-supplier-catalog-q,.stock-supplier-catalog-z) .stock-supplier-name>button{width:100%;padding:0;font:inherit;color:inherit;background:transparent;border:0}
  .v2-app--workspace :is(.stock-supplier-catalog-q,.stock-supplier-catalog-z) .stock-supplier-name-editor{display:flex;align-items:center;gap:3px;min-width:0}
  .v2-app--workspace :is(.stock-supplier-catalog-q,.stock-supplier-catalog-z) .stock-supplier-name-editor>.field{flex:1;min-width:0;gap:0;margin:0}
  .v2-app--workspace :is(.stock-supplier-catalog-q,.stock-supplier-catalog-z) .stock-supplier-name-editor>.field>span:empty{display:none}
- .v2-app--workspace :is(.stock-supplier-catalog-q,.stock-supplier-catalog-z) .stock-supplier-name-editor>.field>textarea{box-sizing:border-box;display:block;width:100%;min-height:34px;height:34px;max-height:34px;padding:1px 3px;resize:none;overflow:auto;line-height:15px;font-size:13px;border-radius:0}
+ .v2-app--workspace :is(.stock-supplier-catalog-q,.stock-supplier-catalog-z) .stock-supplier-name-editor>.field>input{box-sizing:border-box;display:block;width:100%;min-width:0;min-height:28px;height:28px;max-height:28px;padding:1px 3px;line-height:16px;font-size:13px;border-radius:0;white-space:nowrap}
+ .v2-app--workspace :is(.stock-supplier-catalog-q,.stock-supplier-catalog-z) [data-stock-supplier-name-dirty]{border-color:#111}
  .v2-app--workspace :is(.stock-supplier-catalog-q,.stock-supplier-catalog-z) .stock-supplier-cell-stack{display:flex;flex-direction:column;gap:2px;line-height:16px;font-variant-numeric:tabular-nums}
  .v2-app--workspace :is(.stock-supplier-catalog-q,.stock-supplier-catalog-z) .stock-supplier-cell-stack>span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
  .v2-app--workspace :is(.stock-supplier-catalog-q,.stock-supplier-catalog-z) [data-table-column="sku"] .stock-supplier-cell-stack{font-size:12px}
@@ -2025,3 +2026,10 @@
 .v2-app--workspace .inventory-threshold-stack{display:flex;flex-direction:column;gap:0;line-height:16px;min-width:0;white-space:nowrap;text-align:right;font-variant-numeric:tabular-nums}
 .v2-app--workspace .inventory-threshold-stack>strong{font-weight:650;overflow:hidden;text-overflow:ellipsis}
 .v2-app--workspace .inventory-threshold-stack>span{font-weight:400;color:var(--text-secondary);overflow:hidden;text-overflow:ellipsis}
+
+@media (min-width:768px) and (min-height:600px){
+ .v2-app--workspace :is(.stock-supplier-catalog-q,.stock-supplier-catalog-z) [data-stock-supplier-products] table:has(th[data-table-column="name"]):has(th[data-table-column="shortName"]) th[data-table-column="shortName"]{width:clamp(100px,18%,180px)}
+ .v2-app--workspace :is(.stock-supplier-catalog-q,.stock-supplier-catalog-z) [data-stock-supplier-products] tbody tr:not([data-table-group-level])>td{height:44px;max-height:44px;padding-block:3px;white-space:nowrap;overflow:hidden}
+ .v2-app--workspace .stock-supplier-catalog-z :is([data-company-catalog-name-editor],[data-company-catalog-name-save],[data-company-catalog-hide])[hidden]{display:none!important}
+ .v2-app--workspace .stock-supplier-catalog-z [data-company-catalog-name-editor][aria-pressed="true"]{background:var(--desktop-h-secondary-ink);color:var(--desktop-table-header-ink)}
+}

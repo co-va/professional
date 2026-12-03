@@ -3,6 +3,7 @@ import { chromium } from 'playwright';
 import { readFileSync } from 'node:fs';
 import { button, STORAGE_ICON, ADD_ICON } from '../ui/buttons/index.js';
 import { miniCard } from '../ui/cards/mini-card.js';
+import { dataTable } from '../ui/page/page.js';
 
 const target=process.argv[2];
 if(!target) throw Error('Preview URL required');
@@ -12,7 +13,7 @@ try {
   // Independent Shared geometry regression, before any domain-specific smoke
   // can fail. Exercise actual button/miniCard renderers with real CSS.
   const geometryPage=await browser.newPage({viewport:{width:1280,height:900}});
-  const styles=['css/style.css','ui/buttons/buttons.css','ui/selection/check-list.css','ui/cards/mini-card.css','ui/v2/v2.css'].map(p=>readFileSync(p,'utf8')).join('\n');
+  const styles=['css/style.css','ui/buttons/buttons.css','ui/selection/check-list.css','ui/cards/mini-card.css','ui/page/page.css','ui/v2/v2.css'].map(p=>readFileSync(p,'utf8')).join('\n');
   const storage=button(STORAGE_ICON,{variant:'secondary',className:'desktop-q-action-slot',data:'data-inventory-position-transfer'});
   const plus=button(ADD_ICON,{className:'desktop-q-action-slot',data:'data-inventory-supplier-add'});
   const plain=button(STORAGE_ICON,{variant:'secondary',className:'desktop-q-action-slot',data:'data-geometry-generic'});
@@ -36,6 +37,11 @@ try {
     const zGeometry=await geometryPage.locator('[data-inventory-add-item]').evaluate(node=>({w:node.getBoundingClientRect().width,h:node.getBoundingClientRect().height,bg:getComputedStyle(node).backgroundColor}));
     assert.ok(Math.abs(zGeometry.w-36)<0.05&&Math.abs(zGeometry.h-36)<0.05,'Z icon 36x36');assert.equal(zGeometry.bg,desktop?'rgb(224, 214, 214)':'rgb(47, 51, 56)','Z add: contrast against H desktop / light mobile header');
   }
+  await geometryPage.setViewportSize({width:1280,height:900});
+  const long='Очень длинное наименование производителя '.repeat(30);
+  const table=dataTable({compact:true,columns:[{key:'name',label:'Название',render:()=>'<span>'+long+'</span>'},{key:'amount',label:'Остаток',render:()=>'<div><strong style="display:block">157 г</strong><span style="display:block">3 шт.</span></div>'}],rows:[{},{}]});
+  await geometryPage.setContent('<style>'+styles+'</style><div class="v2-app v2-app--workspace" style="width:340px;--h-list-row:44px">'+table+'</div>');
+  for(const size of [340,620]){await geometryPage.locator('.v2-app').evaluate((node,w)=>node.style.width=w+'px',size);assert.ok((await geometryPage.locator('tbody tr').evaluateAll(nodes=>nodes.map(node=>node.getBoundingClientRect().height))).every(h=>Math.abs(h-44)<1),'Shared compact rows remain 44px under long content');assert.equal(await geometryPage.locator('tbody td[data-table-column="name"] span').first().evaluate(node=>getComputedStyle(node).whiteSpace),'nowrap');}
   await geometryPage.close();
   const transferSource=readFileSync('core/inventory/movement-transfer.js','utf8');
   const declaration=transferSource.slice(transferSource.indexOf('export function positionTransferLocations'),transferSource.indexOf('// A single position has its own compact X'));
@@ -277,6 +283,19 @@ try {
   const catalogApply=catalog.locator('[data-stock-supplier-create-selected]');
   assert.equal(await companyAction.isVisible(),false);
   assert.equal(await catalogApply.isVisible(),false);
+  assert.equal(await catalog.locator('[data-stock-supplier-name]').count(),0,'View mode has no editable short names');
+  const nameEditor=catalog.locator('[data-company-catalog-name-editor]');
+  await nameEditor.click();
+  const nameField=catalog.locator('[data-stock-supplier-name="smoke-catalog-a"]');
+  const oldName=await nameField.inputValue();
+  await nameField.fill(oldName+' уточнение');
+  assert.equal(await nameField.getAttribute('data-stock-supplier-name-dirty'),'');
+  assert.ok(await catalog.locator('[data-company-catalog-name-save]').isVisible());
+  await nameField.fill(oldName);
+  assert.equal(await nameField.getAttribute('data-stock-supplier-name-dirty'),null);
+  assert.equal(await catalog.locator('[data-company-catalog-name-save]').isVisible(),false);
+  await nameEditor.click();
+  assert.equal(await catalog.locator('[data-stock-supplier-name]').count(),0);
   await catalog.locator('[data-company-product-check]').first().check();
   assert.ok(await companyAction.isVisible());
   assert.ok(await catalogApply.isVisible());
