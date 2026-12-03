@@ -1995,3 +1995,6 @@
 .v2-app--workspace .supplier-association-picker .ui-list{border:0;background:transparent}
 .v2-app--workspace .supplier-association-picker .ui-list__item{min-height:var(--ui-field-height);padding:4px 8px;background:transparent}
 .v2-app--workspace .supplier-association-picker .ui-list__item:is(:hover,:focus-visible){background:var(--surface-soft);border-radius:8px}
+
+/* Add is a compact table/list action, not an extra counterparty row. */
+.supplier-association-tools{display:flex;justify-content:flex-end;align-items:center;margin:0 0 4px;min-height:var(--ui-compact-size)}

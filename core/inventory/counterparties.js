@@ -2411,11 +2411,12 @@ export async function openSupplierAssociation(itemId, onSaved = () => {}, anchor
   if (!active()) return;
   if (!getInventoryItems().some(entry=>String(entry.itemId)===String(itemId))) return openNotice({title:'Склад',message:'Товар не найден.'});
   const layer = mountModal(anchor || document.body, modal(
-    list({className:'ui-list--dense',items:[...companies.map(company=>({
+    '<div class="supplier-association-tools">'+compactButton({kind:'add',data:'data-associate-create title="Добавить контрагента"',aria:'Добавить контрагента'})+'</div>'+
+    list({className:'ui-list--dense',items:companies.map(company=>({
       title:company.name, interactive:true,
       data:'data-associate-company="'+escapeHtml(String(company.id))+'"',
       aria:'Выбрать '+company.name,
-    })),{title:'Создать контрагента',interactive:true,data:'data-associate-create',aria:'Создать контрагента'}]})+'<p class="form-error" data-supplier-association-error role="alert"></p>',
+    }))})+'<p class="form-error" data-supplier-association-error role="alert"></p>',
     {title:'Контрагенты',variant:'x',surface:'app',xRole:'picker',className:'desktop-q-action-popup supplier-association-picker'}
   ));
   if (!layer) return;
@@ -2434,7 +2435,7 @@ export async function openSupplierAssociation(itemId, onSaved = () => {}, anchor
   create?.addEventListener('click',()=>{
     if(linking||!active())return;
     layer.v2Close?.();
-    openCompanyEditor(null,async company=>{
+    openInventoryCounterpartyCreation(async company=>{
       if(!active()||!company?.id)return;
       try{await linkCompany(company);if(active())onSaved();}
       catch(cause){if(active())openNotice({title:'Контрагент создан',message:'Не удалось привязать к товару. '+errText(cause)});}
