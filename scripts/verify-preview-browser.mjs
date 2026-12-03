@@ -65,6 +65,23 @@ try {
     assert.ok(viewport.width>=768?result.radius>0:result.radius===0,'Rounded Desktop and straight mobile table corners');
   }
   console.log('PASS: Inventory Groups header, fixed 44/30/44 rows and viewport corners');
+  const alignTable=dataTable({compact:true,columnLayout:true,columns:[
+    {key:'name',label:'Наименование'},{key:'quantity',label:'Кол-во',sortable:false},{key:'price',label:'Стоимость'}
+  ],rows:[{name:'Тестовая позиция',quantity:5,price:'1 250'}]});
+  for(const viewport of [{width:1280,height:900},{width:390,height:844}]){
+    await geometryPage.setViewportSize(viewport);
+    await geometryPage.setContent('<style>'+styles+'</style><div class="v2-app v2-app--workspace" style="width:'+Math.min(520,viewport.width-36)+'px">'+alignTable+'</div>');
+    const alignment=await geometryPage.locator('.ui-data-table').evaluate(node=>({
+      heads:[...node.querySelectorAll('thead th')].map(th=>{const style=getComputedStyle(th);return {align:style.textAlign,upper:style.textTransform,height:th.getBoundingClientRect().height,left:style.paddingLeft,right:style.paddingRight,divider:style.boxShadow};}),
+      buttons:[...node.querySelectorAll('thead button[data-table-sort]')].map(el=>getComputedStyle(el).textAlign),
+      data:[...node.querySelectorAll('tbody td')].map(td=>getComputedStyle(td).textAlign)
+    }));
+    assert.ok(alignment.heads.every(th=>th.align==='center'&&th.upper==='uppercase'&&Math.abs(th.height-44)<1&&th.left===th.right),'Unified header alignment and 44px geometry '+JSON.stringify(alignment));
+    assert.ok(alignment.heads.slice(0,-1).every(th=>th.divider!=='none'),'Header-only column separators');
+    assert.deepEqual(alignment.buttons,['center','center']);
+    assert.deepEqual(alignment.data,['left','center','right'],'Data alignment remains independent of headers');
+  }
+  console.log('PASS: Shared table headers uppercase, centered, separated and 44px; data aligned by meaning');
   await geometryPage.close();
   const transferSource=readFileSync('core/inventory/movement-transfer.js','utf8');
   const declaration=transferSource.slice(transferSource.indexOf('export function positionTransferLocations'),transferSource.indexOf('// A single position has its own compact X'));
