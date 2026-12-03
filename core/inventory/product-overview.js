@@ -200,13 +200,13 @@ function supplierRows(item) {
       detailsLayout: {
         heading: offer.supplier || 'Контрагент',
         selection: {checked:primary,data:'data-inventory-primary-offer="'+escapeHtml(offer.offerId)+'"',aria:'Основной контрагент: '+(offer.supplier || 'Контрагент')},
-        subheading: offer.supplierSku ? 'Артикул: ' + offer.supplierSku : '',
+        subheading: (offer.supplierSku || (!offer.catalogItemId && item.sku)) ? 'Артикул: ' + (offer.supplierSku || item.sku) : '',
         body: offer.catalogName || (offer.catalogItemId && primary ? item.catalogName : '') || item.name || '',
         stats: [
           { label: 'Цена', value: money(supplierListPrice(item, offer)) || '—' },
           { label: 'Скидка', value: offer.discountPercent == null
             ? '—' : num(offer.discountPercent, 2) + '%' },
-          { label: 'Со скидкой', value: money(candidatePrice(offer)) || '—' },
+          { label: 'Стоимость', value: money(candidatePrice(offer)) || '—' },
         ],
       },
       interactive: true,
@@ -231,7 +231,7 @@ function openStockSupplierInfo(itemId, offerId, onSaved = () => {}) {
       ? item.catalogName : '')) +
     detail('Цена', money(offer.listPrice)) +
     detail('Скидка', offer.discountPercent == null ? '' : num(offer.discountPercent, 2) + '%') +
-    detail('Цена со скидкой', money(candidatePrice(offer))) + '</div>';
+    detail('Стоимость', money(candidatePrice(offer))) + '</div>';
   return mountModal(document.body, modal(html, {
     title: 'Контрагент', variant: 's', surface: 'app',
   }));

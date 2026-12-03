@@ -2449,6 +2449,17 @@ export async function openSupplierAssociation(itemId, onSaved = () => {}, anchor
   if(companyOnly)initCheckList(layer);
   const create = layer.querySelector('[data-associate-create]');
   let linking = false;
+  const openCompanyOffer = company => {
+    layer.v2Close?.();
+    if(!active())return;
+    openManualSupplierOffer(itemId,null,()=>{if(active())onSaved();},{company,save:async input=>{
+      if(!active())throw Error('Окно закрыто или изменился аккаунт.');
+      const result=await json('/'+urlId(company.id)+'/manual-offer',{method:'POST',body:{itemId,...input}});
+      if(String(result?.itemId)!==String(itemId)||!result?.offerId)throw Error('Core не подтвердил привязку контрагента.');
+      await loadInventory();
+      return result.offerId;
+    }});
+  };
   const linkCompany = async company => {
     const current=getInventoryItems().find(entry=>String(entry.itemId)===String(itemId));
     if(!current)throw Error('Товар не найден.');
@@ -2462,7 +2473,7 @@ export async function openSupplierAssociation(itemId, onSaved = () => {}, anchor
     layer.v2Close?.();
     openInventoryCounterpartyCreation(async company=>{
       if(!active()||!company?.id)return;
-      try{await linkCompany(company);if(active())onSaved();}
+      try{if(companyOnly){openCompanyOffer(company);return;}await linkCompany(company);if(active())onSaved();}
       catch(cause){if(active())openNotice({title:'Контрагент создан',message:'Не удалось привязать к товару. '+errText(cause)});}
     });
   });
@@ -2483,7 +2494,7 @@ export async function openSupplierAssociation(itemId, onSaved = () => {}, anchor
     const checked=control.checked;
     linking=true;error.textContent='';syncChecks();
     try{
-      if(checked)await linkCompany(company);
+      if(checked){openCompanyOffer(company);return;}
       else {
         for(const offer of offersFor(company.id)){
           if(!active())return;
