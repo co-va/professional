@@ -50,6 +50,11 @@
   background:var(--v2-base);
   color:#fff;
 }
+/* Installed iOS apps: an opaque top-edge candidate for the native status bar.
+   Keep the existing H in flow; do not move or duplicate its contents. */
+@media (display-mode:standalone) and (max-width:767px){
+ .v2-app>.v2-header{position:sticky;top:0;background-color:var(--v2-base)}
+}
 .v2-header__slot{min-width:0;display:grid;place-items:center}
 .v2-header__slot--a{grid-column:1}
 .v2-header__title{grid-column:2;min-width:0;margin:0;font-size:18px;line-height:1.1;font-weight:760;white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:normal;word-break:normal}
@@ -2180,6 +2185,10 @@
 .v2-app--workspace .inventory-manufacturer-z [data-inline-editor-selection-actions]>button:not([hidden]){box-shadow:0 4px 10px rgba(0,0,0,.14)}
 .v2-app--workspace [data-inline-editor-selection-actions]>[data-stock-selected-delete]{margin-right:auto;min-width:100px}
 .v2-app--workspace [data-inline-editor-selection-actions]>[data-inline-editor-bulk]{min-width:100px;background:var(--surface-dark);color:var(--white);border-color:var(--surface-dark)}
+/* An overlay never blocks the final row. Extend only the scroll content
+   beyond the real table, and only while a stock action is visible. */
+.v2-app--workspace .inventory-manufacturer-z:has([data-inline-editor-selection-actions]>button:not([hidden])) [data-inventory-company-list] :is([data-stock-mobile-table-scroll],[data-inventory-table].ui-data-table){scroll-padding-bottom:calc(var(--ui-button-height) + 24px)}
+.v2-app--workspace .inventory-manufacturer-z:has([data-inline-editor-selection-actions]>button:not([hidden])) [data-inventory-company-list] :is([data-stock-mobile-table-scroll],[data-inventory-table].ui-data-table)::after{content:"";display:block;width:1px;height:calc(var(--ui-button-height) + 24px);pointer-events:none}
 
 /* Other native mobile editor tables reuse the stock prototype's shared scroll adapter. */
 .v2-app--workspace [data-stock-mobile-table-scroll] [data-table-column="identity"] .stock-mobile-identity{font-size:13px}
