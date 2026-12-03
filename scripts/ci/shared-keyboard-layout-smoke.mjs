@@ -320,7 +320,36 @@ try {
   near(moved.q.right - 19, after.q.right, 'Q anchored through horizontal Safari pan');
   near(moved.x.right - 19, after.x.right, 'X anchored through horizontal Safari pan');
 
-  console.log('PASS: fixed H/Z/Q right and bottom; X white background extends under keyboard');
+  // A real native text/number input inside the shared mobile DataTable must
+  // be at least 16px BEFORE focus. A :focus-only correction is too late for
+  // iOS Safari's automatic focus zoom. Do not prohibit manual page zoom.
+  const tablePage = await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+  await tablePage.setContent(`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>${css}</style>
+    <div class="v2-app--workspace"><div class="stock-mobile-table-frame" style="width:300px">
+      <div class="ui-data-table ui-data-table--compact" data-stock-mobile-table-scroll>
+        <table style="width:500px;table-layout:fixed"><colgroup><col style="width:36px"><col style="width:110px"><col style="width:177px"><col style="width:177px"></colgroup>
+        <thead><tr><th data-table-column="select"></th><th data-table-column="identity">Name</th><th>Quantity</th><th>Text</th></tr></thead>
+        <tbody><tr><td data-table-column="select"></td><td data-table-column="identity">Item</td><td><div class="stock-inline-cell"><label class="field"><input id="number" type="number" value="0.5"></label></div></td><td><div class="stock-inline-cell"><label class="field"><input id="text" type="text" value="Item"></label></div></td></tr></tbody></table>
+      </div>
+    </div></div>`);
+  const tableState=()=>tablePage.evaluate(()=>{
+    const rail=document.querySelector('[data-stock-mobile-table-scroll]');
+    const field=document.querySelector('#number'),text=document.querySelector('#text');
+    const fixed=rail.querySelector('tbody [data-table-column="identity"]');
+    return {numberFont:parseFloat(getComputedStyle(field).fontSize),textFont:parseFloat(getComputedStyle(text).fontSize),height:field.getBoundingClientRect().height,rail:rail.getBoundingClientRect().width,identity:fixed.getBoundingClientRect().width,shadow:getComputedStyle(fixed).boxShadow};
+  });
+  const beforeFocus=await tableState();
+  assert.ok(beforeFocus.numberFont>=16&&beforeFocus.textFont>=16,'Native mobile editor controls must be 16px or more before focus');
+  near(beforeFocus.height,36,'Native input retains approved 36px height');
+  await tablePage.locator('#number').focus();
+  await tablePage.evaluate(()=>{document.documentElement.style.setProperty('--ui-keyboard-inset','390px');document.documentElement.classList.add('keyboard-open');});
+  const afterFocus=await tableState();
+  assert.deepEqual(afterFocus,beforeFocus,'Keyboard must not change mobile table field size, fixed identity or shadow');
+  await tablePage.locator('#number').blur();
+  await tablePage.evaluate(()=>{document.documentElement.style.setProperty('--ui-keyboard-inset','0px');document.documentElement.classList.remove('keyboard-open');});
+  assert.deepEqual(await tableState(),beforeFocus,'Keyboard close must not change table geometry');
+  await tablePage.close();
+  console.log('PASS: fixed H/Z/Q right and bottom; X white background extends under keyboard; native mobile table controls 16px before focus');
   await page.close();
 } finally {
   await browser.close();

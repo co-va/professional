@@ -98,9 +98,14 @@ export function syncMobileInlineTableScroll(host,previousLeft=0){
   const frame=rail.parentElement,more=frame.querySelector('.stock-mobile-table-more'),progress=frame.querySelector('.stock-mobile-table-progress'),thumb=progress.firstElementChild;
   const table=rail.querySelector('table'),columns=[...(table?.querySelectorAll('colgroup>col')||[])];
   const headers=[...(table?.querySelectorAll('thead th')||[])];
+  let lastAvailable=0;
   const layout=()=>{
     if(!rail.isConnected||!table||!columns.length||rail.clientWidth<=0)return;
     const available=rail.clientWidth;
+    // Keyboard changes height, not column geometry. Avoid rewriting the
+    // same widths on height-only ResizeObserver events during native focus.
+    if(available===lastAvailable)return;
+    lastAvailable=available;
     const identity=Math.max(100,Math.round(available/3));
     const field=Math.max(136,available-36-identity);
     rail.style.setProperty('--mobile-editor-viewport',available+'px');

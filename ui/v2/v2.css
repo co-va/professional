@@ -2155,6 +2155,10 @@
 .v2-app--workspace [data-stock-mobile-table-scroll] .stock-inline-cell,.v2-app--workspace [data-stock-mobile-table-scroll] .stock-inline-cell>.field{width:100%;min-width:0;margin:0;gap:0}
 .v2-app--workspace [data-stock-mobile-table-scroll] .stock-inline-cell>.field>span:empty{display:none}
 .v2-app--workspace [data-stock-mobile-table-scroll] .stock-inline-cell :is(input:not([type="hidden"]):not([type="checkbox"]),.ui-select__control){box-sizing:border-box;width:100%;min-width:0;height:36px;min-height:36px;max-height:36px;padding:2px 8px;font-size:14px;border:1px solid var(--border);border-radius:var(--ui-button-radius)}
+/* iOS Safari auto-zooms native editable controls below 16px on focus.
+   Apply the minimum before focus, not on :focus; keep 36px control geometry
+   and selector button typography unchanged. Manual page zoom is unrestricted. */
+.v2-app--workspace [data-stock-mobile-table-scroll] :is(input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),textarea,select){font-size:16px!important;line-height:20px}
 .v2-app--workspace [data-stock-mobile-table-scroll] [data-stock-mobile-dirty] :is(input:not([type="hidden"]),.ui-select__control){border-color:#111}
 .v2-app--workspace .stock-mobile-table-more{position:absolute;right:0;top:0;bottom:4px;width:24px;display:flex;align-items:flex-start;justify-content:center;padding-top:10px;box-sizing:border-box;font-size:22px;font-weight:600;background:linear-gradient(to right,transparent,rgba(0,0,0,.12));pointer-events:none}
 .v2-app--workspace .stock-mobile-table-progress{height:3px;position:relative;margin-top:3px;background:var(--border);border-radius:3px}
