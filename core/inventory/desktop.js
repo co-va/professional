@@ -67,6 +67,7 @@ export function applyInventoryTableHierarchy(host,items,levels,expanded,selected
   const criteria=levels,tree=stockGroupTree(items.filter(item=>byId.has(String(item.itemId))),criteria);
   const width=host.querySelector('thead tr').cells.length;
   const hasDrag=Boolean(host.querySelector('thead [data-table-column="drag"]'));
+  const reserveEdit=Boolean(host.querySelector('.stock-table-fixed thead [data-table-column="edit"]'))&&width>3+Number(hasDrag);
   const doc=body.ownerDocument,fragment=doc.createDocumentFragment(),disclosures=[];
   body.classList.add('list-entries');
   const append=(node,ancestors=[])=>{
@@ -80,13 +81,14 @@ export function applyInventoryTableHierarchy(host,items,levels,expanded,selected
       membership.set(child.key,ids);
       const selection=doc.createElement('td');selection.dataset.tableColumn='select';
       selection.innerHTML=compactCheck({checked:ids.every(id=>selected.has(id)),aria:'Выбрать все позиции группы '+child.value,data:groupAttribute+'="'+escapeHtml(child.key)+'"'});
-      const heading=doc.createElement('td');heading.colSpan=Math.max(1,width-2-Number(hasDrag));
+      const heading=doc.createElement('td');heading.colSpan=Math.max(1,width-2-Number(hasDrag)-Number(reserveEdit));
       const details=doc.createElement('details');details.className='dds-table-disclosure';
       details.open=expanded.has(child.key)?expanded.get(child.key):openAll||sole;
       const summary=doc.createElement('summary');summary.className='inventory-editor-summary';
       summary.textContent=child.value;summary.style.paddingLeft=(12+Math.min(ancestors.length,8)*20)+'px';details.append(summary);heading.append(details);
       const count=doc.createElement('td');count.dataset.stockGroupCount='';
       count.textContent=ids.length+' поз.';
+      if(reserveEdit)count.colSpan=2;
       if(hasDrag){const blank=doc.createElement('td');blank.dataset.tableColumn='drag';tr.append(blank);}
       tr.append(selection,heading);
       if(width>2+Number(hasDrag))tr.append(count);else summary.textContent=child.value+' · '+ids.length+' поз.';

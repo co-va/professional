@@ -79,15 +79,83 @@ function compactTransferRow(item, index, from, checked=false, value='') {
   '</div>';
 }
 
+// A single position has its own compact X presentation of the existing
+// movement API. No search, table, selection, or deletion of stock identities.
+export function openPositionTransferX(itemId, fromLocationId = '', onSaved = () => {}) {
+  const item=getInventoryItem(itemId);
+  if(!item)return null;
+  const places=options(),valid=id=>places.some(place=>place.value===id);
+  const fromDefault=valid(fromLocationId)?fromLocationId:inferredSource([item],places);
+  const token=getInventorySupplierAuthToken(),unit=String(item.unit||'').trim();
+  const layer=mountModal(document.body,modal(
+    '<form class="compact-form" data-position-transfer-form>'+
+    '<strong>'+escapeHtml(item.name)+'</strong>'+
+    select({label:'Из склада',name:'fromLocationId',value:fromDefault,options:[{value:'',label:'Выберите склад'},...places]})+
+    select({label:'В склад',name:'toLocationId',value:'',options:[{value:'',label:'Выберите склад'},...places]})+
+    '<p class="ui-list__secondary" data-position-transfer-balance></p>'+
+    field({label:'Количество, '+displayUnit(unit),name:'quantity',value:'',type:'number',min:pieceUnit(unit)?'1':'0.001',step:pieceUnit(unit)?'1':'0.001',inputmode:'decimal',autocomplete:'off'})+
+    '<p class="form-error" data-position-transfer-error role="alert"></p>'+
+    '<div data-position-transfer-actions hidden>'+actionBlock(button('Применить',{type:'submit',data:'data-position-transfer-apply'}))+'</div></form>',
+    {title:'Перемещение',variant:'x',xRole:'editor',surface:'app'}));
+  const form=layer?.querySelector('[data-position-transfer-form]');
+  if(!form)return layer;
+  const from=form.elements.namedItem('fromLocationId'),to=form.elements.namedItem('toLocationId');
+  const qty=form.elements.namedItem('quantity'),balance=form.querySelector('[data-position-transfer-balance]');
+  const actions=form.querySelector('[data-position-transfer-actions]'),apply=form.querySelector('[data-position-transfer-apply]');
+  const error=form.querySelector('[data-position-transfer-error]');
+  const transferId=globalThis.crypto?.randomUUID?.()||'';
+  let busy=false,submitted=null,previousSource=from.value;
+  const draft=()=>{
+    const live=getInventoryItem(itemId);
+    const available=stockAt(live,from.value);
+    const raw=String(qty.value).trim();
+    const quantity=Number(raw.replace(',','.'));
+    const quantityValid=raw!==''&&Number.isFinite(quantity)&&quantity>0&&quantity<=available+EPS&&
+      (pieceUnit(unit)?Number.isSafeInteger(quantity):Math.abs(quantity*1000-Math.round(quantity*1000))<EPS);
+    // A genuinely empty position may be assigned to another warehouse
+    // without fabricating a physical movement.
+    const emptyAssignment=live&&Number(live.balance)===0&&available===0&&raw==='';
+    const ready=Boolean(live&&unit&&transferId&&valid(from.value)&&valid(to.value)&&from.value!==to.value&&(quantityValid||emptyAssignment));
+    return {available,ready,emptyAssignment,quantity,fromLocationId:from.value,toLocationId:to.value};
+  };
+  const sync=()=>{
+    if(previousSource!==from.value){qty.value='';previousSource=from.value;}
+    const d=draft();
+    balance.textContent=valid(from.value)?'Остаток: '+quantityLabel(d.available)+' '+displayUnit(unit):'';
+    qty.max=String(Math.max(0,d.available));
+    qty.disabled=busy||!valid(from.value)||d.available<=0;
+    actions.hidden=!d.ready&&!busy;
+    apply.disabled=busy||!d.ready;
+  };
+  form.addEventListener('change',sync);form.addEventListener('input',sync);
+  form.addEventListener('submit',async event=>{
+    event.preventDefault();
+    const d=draft();if(busy||!d.ready||token!==getInventorySupplierAuthToken())return;
+    const candidate={transferId,fromLocationId:d.fromLocationId,toLocationId:d.toLocationId,
+      lines:d.emptyAssignment?[]:[{itemId,quantity:d.quantity,unit}],assignmentItemIds:[itemId]};
+    if(submitted&&JSON.stringify(submitted)!==JSON.stringify(candidate)){
+      error.textContent='Предыдущая операция не подтверждена. Откройте перемещение заново.';return;
+    }
+    submitted=candidate;busy=true;sync();error.textContent='';
+    try{
+      await transferInventoryStock(candidate);
+      if(token!==getInventorySupplierAuthToken())return;
+      layer.v2Close?.();onSaved();
+    }catch(cause){error.textContent=cause?.message||'Не удалось переместить позицию.';}
+    finally{busy=false;if(layer.isConnected)sync();}
+  });
+  sync();return layer;
+}
+
 export function openInventoryTransfer(onSaved = () => {}, {
-  selectedItemIds = [], fromLocationId = '', existingLayer = null, preselect = false,
+  selectedItemIds = [], fromLocationId = '', existingLayer = null,
 } = {}) {
   const desktop=inventoryDesktop(document.querySelector('[data-v2-app]'));
   const stock = getInventoryItems();
   const selected = [...new Set(selectedItemIds)].map(id => getInventoryItem(id)).filter(Boolean);
   const batch = selected.length > 0;
   const workbench=batch;
-  const chosen=new Set(preselect?selected.map(item=>String(item.itemId)):[]),drafts=new Map();
+  const chosen=new Set(),drafts=new Map();
   let filters={availability:'',unit:'',category:'',productType:''},sort='original',query='';
   const token=getInventorySupplierAuthToken();
   const liveItem=row=>getInventoryItem(row.itemId);
@@ -204,7 +272,6 @@ export function openInventoryTransfer(onSaved = () => {}, {
     }
   }
 
-  if(!desktop&&preselect){form.id='inventory-transfer-'+(transferId||String(Date.now()));submit.setAttribute('form',form.id);actions.hidden=false;moveDesktopQTool(submit,{compactHeader:true});}
   const currentSource = () => String(form.elements.namedItem('fromLocationId')?.value || '');
   const currentDestination = () => String(form.elements.namedItem('toLocationId')?.value || '');
   fromSource=currentSource;
@@ -329,7 +396,7 @@ export function openInventoryTransfer(onSaved = () => {}, {
       validate();return;
     }
     if (event.target.name === 'fromLocationId') {
-      if(workbench&&previousSource!==currentSource()){chosen.clear();drafts.clear();if(preselect)for(const item of selected)if(matchesSource(item))chosen.add(String(item.itemId));previousSource=currentSource();}
+      if(workbench&&previousSource!==currentSource()){chosen.clear();drafts.clear();previousSource=currentSource();}
       renderBatch();
       updateSingleUnit();
     } else if (event.target.name === 'itemId') updateSingleUnit();
@@ -446,7 +513,6 @@ export function openInventoryTransfer(onSaved = () => {}, {
         for(const id of assignmentItemIds){chosen.delete(String(id));drafts.delete(String(id));}
         submittedPayload=null;transferId=globalThis.crypto?.randomUUID?.()||'';
         pending=false;onSaved();
-        if(preselect&&!existingLayer){host.v2Close?.();return;}
         if(host.isConnected){renderBatch();validate();}
       }else{
         if (!existingLayer) host.v2Close?.();

@@ -1,11 +1,39 @@
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
+import { readFileSync } from 'node:fs';
+import { button, STORAGE_ICON, ADD_ICON } from '../ui/buttons/index.js';
+import { miniCard } from '../ui/cards/mini-card.js';
 
 const target=process.argv[2];
 if(!target) throw Error('Preview URL required');
 const local=process.argv.includes('--local');
 const browser=await chromium.launch({headless:true,args:local?['--host-resolver-rules=MAP professional-volokovykh.msk1.amvera.tech 127.0.0.1','--no-proxy-server']:[]});
 try {
+  // Independent Shared geometry regression, before any domain-specific smoke
+  // can fail. Exercise actual button/miniCard renderers with real CSS.
+  const geometryPage=await browser.newPage({viewport:{width:1280,height:900}});
+  const styles=['css/style.css','ui/buttons/buttons.css','ui/selection/check-list.css','ui/cards/mini-card.css','ui/v2/v2.css'].map(p=>readFileSync(p,'utf8')).join('\n');
+  const storage=button(STORAGE_ICON,{variant:'secondary',className:'desktop-q-action-slot',data:'data-inventory-position-transfer'});
+  const plus=button(ADD_ICON,{className:'desktop-q-action-slot',data:'data-inventory-supplier-add'});
+  const plain=button(STORAGE_ICON,{variant:'secondary',className:'desktop-q-action-slot',data:'data-geometry-generic'});
+  const textButton=button('Сохранить',{className:'desktop-q-action-slot',data:'data-geometry-text'});
+  const mini=miniCard({interactive:true,data:'data-geometry-card',detailsLayout:{heading:'Контрагент с длинным названием',subheading:'Артикул: 12345',selection:{checked:true,data:'data-geometry-check'},leftAction:{label:'⚙',icon:'settings',data:'data-geometry-settings'}}});
+  for(const viewport of [{width:1280,height:900},{width:390,height:844}]){
+    await geometryPage.setViewportSize(viewport);
+    const desktop=viewport.width>=768;
+    await geometryPage.setContent('<style>'+styles+'</style><div class="v2-app v2-app--workspace"><div class="v2-layer-portal is-q"><div class="v2-layer-backdrop" data-v2-q="true"><div class="v2-layer--standard inventory-product-overview-q '+(desktop?'desktop-q-fixed-tools':'')+'" '+(desktop?'':'data-q-compact-header')+'><div data-v2-q-header><div data-v2-q-header-content><div class="desktop-q-toolbar ui-header-actions">'+storage+plus+plain+textButton+'</div></div></div>'+mini+'</div></div></div></div>');
+    for(const selector of ['[data-inventory-position-transfer]','[data-inventory-supplier-add]','[data-geometry-generic]']){
+      const box=await geometryPage.locator(selector).evaluate(node=>({w:node.getBoundingClientRect().width,h:node.getBoundingClientRect().height}));
+      assert.deepEqual(box,{w:36,h:36},'Shared Q icon 36x36 '+selector+' '+viewport.width);
+    }
+    const colors=await geometryPage.locator('[data-inventory-position-transfer], [data-inventory-supplier-add]').evaluateAll(nodes=>nodes.map(node=>getComputedStyle(node).backgroundColor));
+    assert.deepEqual(colors,['rgb(255, 255, 255)','rgb(216, 211, 207)']);
+    const gear=await geometryPage.locator('[data-geometry-settings]').evaluate(node=>({bg:getComputedStyle(node).backgroundColor,border:getComputedStyle(node).borderTopWidth,mid:node.getBoundingClientRect().top+node.getBoundingClientRect().height/2}));
+    const check=await geometryPage.locator('[data-geometry-check]').evaluate(node=>node.getBoundingClientRect().top+node.getBoundingClientRect().height/2);
+    assert.equal(gear.bg,'rgba(0, 0, 0, 0)');assert.equal(gear.border,'0px');assert.ok(Math.abs(gear.mid-check)<1,'Centered independent mini-card actions');
+  }
+  await geometryPage.close();
+  console.log('PASS: shared Q icon square 36x36 desktop/mobile; stock colors; centered outline mini-card gear');
   const page=await browser.newPage({serviceWorkers:'block',viewport:{width:1280,height:900}});
   const errors=[];
   const isApi=url=>new URL(url).pathname.startsWith('/api/')||new URL(url).hostname==='api.va-tools.ru';
