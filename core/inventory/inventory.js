@@ -1081,6 +1081,7 @@ function stockDesktopColumns(criteria=inventoryCriterionGroups()){
     {key:'position',label:'№',narrow:true,default:true,value:item=>Number(item.position)>0?String(item.position):''},
     {key:'sku',label:'Артикул / Штрихкод',header:()=>stockTableHeader('Артикул /','Штрихкод',true),default:true,value:item=>[raw(item.sku),raw(item.barcode)].filter(Boolean).join(' / ')},
     {key:'name',label:'Наименование',default:true,value:item=>raw(item.name)},
+    {key:'completion',label:'Карточка',narrow:true,default:true,value:item=>inventoryItemCompletion(item).percentage+'%'},
     {key:'catalogName',label:'Наименование поставщика',value:item=>raw(item.catalogName)},
     ...(classification.length?[{key:'classification',label:'Группа / Значение',header:()=>stockTableHeader('Группа /','Значение',true),default:true,value:item=>classification.map(group=>stockGroupValue(item,group)).filter(Boolean).join(' / ')}]:[]),
     ...groups,
@@ -1099,7 +1100,6 @@ function stockDesktopColumns(criteria=inventoryCriterionGroups()){
     {key:'targetStock',label:'Желаемый остаток',value:item=>withUnit(inventoryStockThresholdInput(item,item.targetStock),item.thresholdUnit||item.receiptUnit||item.unit)},
     {key:'minStock',label:'Критический остаток',value:item=>withUnit(inventoryStockThresholdInput(item,item.minStock),item.thresholdUnit||item.receiptUnit||item.unit)},
     {key:'balance',label:'Остаток',narrow:true,default:true,value:item=>{const b=stockTableBalanceValues(item,STOCK_VIEW.storageScope);return withUnit(b.quantity,b.unit);}},
-    {key:'completion',label:'Карточка',narrow:true,default:true,value:item=>inventoryItemCompletion(item).percentage+'%'},
   ];
 }
 function stockDesktopColumnKey(){
@@ -1157,10 +1157,10 @@ function stockCompletionMarkup(item){
   const percent=audit.percentage;
   const tone=percent===100?'#39805F':percent<40?'#B84B4B':'#C48637';
   const label='Карточка заполнена на '+percent+'%'+(audit.missing.length?'. Не заполнено: '+audit.missing.join(', '):'');
-  return '<span class="stock-card-completion" role="progressbar" aria-label="Заполненность карточки" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+percent+'" aria-valuetext="'+escapeHtml(label)+'" title="'+escapeHtml(label)+'" style="--stock-completion-value:'+percent+'%;--stock-completion-color:'+tone+'"><span class="stock-card-completion-value">'+percent+'%</span><span class="stock-card-completion-track" aria-hidden="true"><span></span></span></span>';
+  return '<span class="stock-card-completion" role="progressbar" aria-label="Заполненность карточки" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+percent+'" aria-valuetext="'+escapeHtml(label)+'" title="'+escapeHtml(label)+'" style="--stock-completion-color:'+tone+'"><span class="stock-card-completion-value">'+percent+'%</span></span>';
 }
 function stockIndicatorsInfo(){
-  const content='<div class="stock-indicators-info"><p><strong>Контрагент</strong></p><p><span class="ui-list__indicator" style="--ui-list-indicator:#39805F" aria-hidden="true"></span> Привязан</p><p><span class="ui-list__indicator" style="--ui-list-indicator:#989898" aria-hidden="true"></span> Не привязан</p><p><strong>Заполненность карточки</strong></p><p>Полоса и процент показывают долю заполненных обязательных данных. До 40% — красная, от 40% до 99% — янтарная, 100% — зелёная.</p><p>Проверяются наименование, производитель, единица складского учёта, категория или тип, артикул или штрихкод. Для весовых товаров дополнительно проверяются количество в упаковке, масса брутто и тара, если она предусмотрена.</p><p>Цена, привязка контрагента и пороги остатка не влияют на процент. 100% не означает, что каждая складская операция автоматически доступна.</p></div>';
+  const content='<div class="stock-indicators-info"><p><strong>Контрагент</strong></p><p><span class="ui-list__indicator" style="--ui-list-indicator:#39805F" aria-hidden="true"></span> Привязан</p><p><span class="ui-list__indicator" style="--ui-list-indicator:#989898" aria-hidden="true"></span> Не привязан</p><p><strong>Заполненность карточки</strong></p><p>Цветной процент показывает долю заполненных обязательных данных. Менее 40% — красный, от 40% до 99% — янтарный, 100% — зелёный.</p><p>Проверяются наименование, производитель, единица складского учёта, категория или тип, артикул или штрихкод. Для весовых товаров дополнительно проверяются количество в упаковке, масса брутто и тара, если она предусмотрена.</p><p>Цена, привязка контрагента и пороги остатка не влияют на процент. 100% не означает, что каждая складская операция автоматически доступна.</p></div>';
   return mountModal(document.body,modal(content,{title:'Индикаторы',variant:'s',surface:'app'}));
 }
 function stockMobileViewValues(item){
