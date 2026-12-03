@@ -2127,3 +2127,32 @@
 .v2-app--workspace [data-stock-mobile-position-list]>.is-reorder-target-after{box-shadow:inset 0 -2px var(--text)}
 .v2-app--workspace .inventory-manufacturer-z [data-table-group-level][style*="--table-level-bg"]>details>summary.inventory-editor-summary{background:var(--table-level-bg);color:var(--table-level-ink)}
 .v2-app--workspace .inventory-manufacturer-z [data-table-group-level][style*="--table-level-ink"]>.inventory-editor-heading__controls>.ui-list__secondary{color:var(--table-level-ink)}
+
+/* Stock mobile viewing: each 44px item is separated even though every row is
+   rendered as its own Shared List. No gap or additional row is introduced. */
+.v2-app--workspace [data-stock-mobile-position-list]>.inventory-counterparty-product-row:not(:last-child)::after{
+  content:"";position:absolute;left:0;right:0;bottom:0;height:1px;background:var(--border);pointer-events:none;z-index:3;
+}
+/* Real DataTable only in the mobile editor. Scope all geometry to its adapter. */
+.v2-app--workspace .stock-mobile-table-frame{position:relative;min-width:0;width:100%;max-width:100%}
+.v2-app--workspace .stock-mobile-table-frame [data-stock-mobile-table-scroll]{overflow-x:auto;max-width:100%;width:100%;box-sizing:border-box;overscroll-behavior-x:contain;border-radius:0;touch-action:pan-x pan-y;scrollbar-width:none}
+.v2-app--workspace [data-stock-mobile-table-scroll]::-webkit-scrollbar{display:none}
+.v2-app--workspace [data-stock-mobile-table-scroll] table{border-collapse:separate;border-spacing:0;min-width:100%;max-width:none}
+.v2-app--workspace [data-stock-mobile-table-scroll] :is(th,td){box-sizing:border-box;min-width:0;padding:4px 6px;vertical-align:middle;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-bottom:1px solid var(--border);font-size:13px;line-height:16px;background:var(--white)}
+.v2-app--workspace [data-stock-mobile-table-scroll] :is(thead tr,thead th,tbody tr:not([data-table-group-level]),tbody tr:not([data-table-group-level])>td){height:44px;min-height:44px;max-height:44px}
+.v2-app--workspace [data-stock-mobile-table-scroll] thead th{background:var(--desktop-table-header-bg);color:var(--desktop-table-header-ink);text-transform:uppercase;text-align:center;font-size:12px;font-weight:750;border-right:1px solid var(--border)}
+.v2-app--workspace [data-stock-mobile-table-scroll] :is(th,td)[data-table-column="select"]{position:sticky;left:0;z-index:3;width:36px;padding:0 4px;text-align:center}
+.v2-app--workspace [data-stock-mobile-table-scroll] :is(th,td)[data-table-column="identity"]{position:sticky;left:36px;z-index:3;width:144px;box-shadow:3px 0 5px -3px rgba(0,0,0,.32)}
+.v2-app--workspace [data-stock-mobile-table-scroll] .stock-mobile-identity{display:flex;flex-direction:column;justify-content:center;min-width:0;max-height:34px;overflow:hidden;line-height:16px}
+.v2-app--workspace [data-stock-mobile-table-scroll] .stock-mobile-identity :is(strong,span){display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.v2-app--workspace [data-stock-mobile-table-scroll] .stock-mobile-identity span{color:var(--text-secondary)}
+.v2-app--workspace [data-stock-mobile-table-scroll] tbody tr[data-table-group-level]>td{height:30px;min-height:30px;padding:0 4px;background:var(--table-level-bg,var(--desktop-table-group-bg));color:var(--table-level-ink,var(--desktop-table-group-ink));font-weight:750}
+.v2-app--workspace [data-stock-mobile-table-scroll] tbody tr[data-table-group-level] summary{height:29px;min-height:29px;line-height:29px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.v2-app--workspace [data-stock-mobile-table-scroll] .stock-inline-cell,.v2-app--workspace [data-stock-mobile-table-scroll] .stock-inline-cell>.field{width:100%;min-width:0;margin:0;gap:0}
+.v2-app--workspace [data-stock-mobile-table-scroll] .stock-inline-cell>.field>span:empty{display:none}
+.v2-app--workspace [data-stock-mobile-table-scroll] .stock-inline-cell :is(input:not([type="hidden"]):not([type="checkbox"]),.ui-select__control){box-sizing:border-box;width:100%;min-width:0;height:30px;min-height:30px;max-height:30px;padding:2px 6px;font-size:13px;border:1px solid var(--border)}
+.v2-app--workspace [data-stock-mobile-table-scroll] [data-stock-mobile-dirty] :is(input:not([type="hidden"]),.ui-select__control){border-color:#111}
+.v2-app--workspace .stock-mobile-table-more{position:absolute;right:0;top:0;bottom:4px;width:24px;display:flex;align-items:flex-start;justify-content:center;padding-top:10px;box-sizing:border-box;font-size:22px;font-weight:600;background:linear-gradient(to right,transparent,rgba(0,0,0,.12));pointer-events:none}
+.v2-app--workspace .stock-mobile-table-progress{height:3px;position:relative;margin-top:3px;background:var(--border);border-radius:3px}
+.v2-app--workspace .stock-mobile-table-progress>span{position:absolute;top:0;height:3px;background:var(--text-secondary);border-radius:3px}
+.v2-app--workspace .stock-mobile-table-frame [hidden]{display:none!important}
