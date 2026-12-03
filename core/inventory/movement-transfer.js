@@ -85,8 +85,8 @@ export function positionTransferLocations(item, places) {
   return places.map(place=>{
     const value=String(place.locationId);
     const balance=stockAt(item,value);
-    return {value,label:place.isPrimary?'Не распределено':place.name,
-      meta:quantityLabel(balance)+' '+unit,balance,primary:Boolean(place.isPrimary)};
+    const name=place.isPrimary?'Не распределено':place.name;
+    return {value,name,label:name+' — '+quantityLabel(balance)+' '+unit,balance,primary:Boolean(place.isPrimary)};
   });
 }
 
@@ -102,7 +102,7 @@ export function openPositionTransferX(itemId, fromLocationId = '', onSaved = () 
   const validSource=id=>sources.some(place=>place.value===id);
   const validDestination=id=>destinations.some(place=>place.value===id);
   const unallocated=places.find(place=>place.primary&&place.balance>EPS);
-  const inferred=inferredSource([item],places);
+  const inferred=inferredSource([item],places.map(place=>({...place,label:place.name})));
   const fromDefault=validSource(fromLocationId)?fromLocationId:
     unallocated?.value||(validSource(inferred)?inferred:
       sources.length===1?sources[0].value:empty?sources.find(place=>place.primary)?.value||'':'');
@@ -110,7 +110,7 @@ export function openPositionTransferX(itemId, fromLocationId = '', onSaved = () 
   const layer=mountModal(document.body,modal(
     '<form class="compact-form" data-position-transfer-form>'+
     '<strong>'+escapeHtml(item.name)+'</strong>'+
-    list({className:'ui-list--dense',items:places.filter(place=>!place.primary||place.balance>EPS).map(place=>({title:place.label,right:[place.meta]}))})+
+    list({className:'ui-list--dense',items:places.map(place=>({title:place.label}))})+
     select({label:'Из склада',name:'fromLocationId',value:fromDefault,options:[{value:'',label:'Выберите склад'},...sources]})+
     select({label:'В склад',name:'toLocationId',value:'',options:[{value:'',label:'Выберите склад'},...destinations]})+
     field({label:'Количество, '+displayUnit(unit),name:'quantity',value:'',type:'number',min:pieceUnit(unit)?'1':'0.001',step:pieceUnit(unit)?'1':'0.001',inputmode:'decimal',autocomplete:'off'})+
