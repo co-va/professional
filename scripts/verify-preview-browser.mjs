@@ -191,6 +191,38 @@ try {
   console.log('PASS: Journal-only Desktop Z; non-Journal H; Mobile Z preserved');
   // Run the real compiled movement UI before unrelated finance assertions.
   await shell.locator('[data-v2-root-item="inventory"]').click({timeout:15000});
+  await shell.locator('[data-v2-secondary-item="stock"]').click({timeout:15000});
+  const stockBrand=page.locator('[data-inventory-stock-group-list] [data-stock-brand="Тест"]');
+  await stockBrand.waitFor({state:'visible',timeout:20000});
+  const checkStockAddMenu=async()=>{
+    assert.equal(await page.locator('[data-stock-order-open]').count(),0,'No standalone stock order action');
+    await page.locator('[data-inventory-add-item]:visible').last().click();
+    const menu=page.locator('[data-stock-create-order]').locator('..');
+    await menu.waitFor({state:'visible'});
+    assert.deepEqual(await menu.locator('button').allTextContents(),['Позиция','Каталог','Заказ']);
+    return menu;
+  };
+  let stockMenu=await checkStockAddMenu();
+  await stockMenu.locator('[data-stock-create-order]').click();
+  const stockOrderQ=page.locator('.inventory-order-seed-q');
+  await stockOrderQ.waitFor({state:'visible'});
+  assert.equal(await stockOrderQ.locator('tbody tr:not([data-table-group-level])').count(),2,'Z1 starts a stock order');
+  await stockOrderQ.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await stockOrderQ.waitFor({state:'detached'});
+  await stockBrand.click();
+  const stockZ2=page.locator('.inventory-manufacturer-z[data-v2-z-layer]');
+  await stockZ2.waitFor({state:'visible'});
+  await stockZ2.locator('[data-stock-item-check="smoke-stock-a"]').check();
+  stockMenu=await checkStockAddMenu();
+  await stockMenu.locator('[data-stock-create-order]').click();
+  await stockOrderQ.waitFor({state:'visible'});
+  assert.equal(await stockOrderQ.locator('tbody tr:not([data-table-group-level])').count(),1,'Z2 selection retained when starting order');
+  assert.match(await stockOrderQ.locator('tbody tr:not([data-table-group-level])').textContent(),/Тестовый краситель/);
+  await stockOrderQ.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await stockOrderQ.waitFor({state:'detached'});
+  await stockZ2.evaluate(node=>node.v2Close?.());
+  await stockZ2.waitFor({state:'detached'});
+  console.log('PASS: Stock Z1/Z2 add menu opens existing order with selection preserved');
   await shell.locator('[data-v2-secondary-item="orders"]').click({timeout:15000});
   const bands=page.locator('[data-counterparty-order-bands] [data-counterparty-band]');
   await bands.last().waitFor({state:'visible',timeout:20000});
