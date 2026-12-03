@@ -400,7 +400,7 @@ export function openInventoryProductOverview(itemId, { edit = () => {}, onChange
     addSupplier.disabled=true;
     try{
       const {openSupplierAssociation}=await import('./counterparties.js');
-      if(layer.isConnected)await openSupplierAssociation(itemId,()=>{render();onChanged();},addSupplier);
+      if(layer.isConnected)await openSupplierAssociation(itemId,()=>{render();onChanged();},addSupplier,{companyOnly:true});
     }catch(error){openNotice({title:'Контрагенты',message:error?.message||'Не удалось открыть выбор.'});}
     finally{addSupplier.disabled=false;}
   });

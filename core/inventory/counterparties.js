@@ -2402,33 +2402,56 @@ function openSupplierProductMatchQ(company, itemId, entries, onSaved = () => {})
   return layer;
 }
 
-export async function openSupplierAssociation(itemId, onSaved = () => {}, anchor = null) {
+export async function openSupplierAssociation(itemId, onSaved = () => {}, anchor = null, { companyOnly = false } = {}) {
   const token = getAuthToken();
   const active = () => token === getAuthToken() && (!anchor || anchor.isConnected);
   let companies;
   try { companies = await loadCompanies(); }
   catch (cause) { if(active())return openNotice({ title:'Контрагенты', message:errText(cause) }); return; }
   if (!active()) return;
-  if (!companies.length) return openNotice({ title:'Контрагенты', message:'Нет существующих контрагентов для выбора.' });
   if (!getInventoryItems().some(entry=>String(entry.itemId)===String(itemId))) return openNotice({title:'Склад',message:'Товар не найден.'});
   const layer = mountModal(anchor || document.body, modal(
-    list({className:'ui-list--dense',items:companies.map(company=>({
+    list({className:'ui-list--dense',items:[...companies.map(company=>({
       title:company.name, interactive:true,
       data:'data-associate-company="'+escapeHtml(String(company.id))+'"',
       aria:'Выбрать '+company.name,
-    }))})+'<p class="form-error" data-supplier-association-error role="alert"></p>',
+    })),{title:'Создать контрагента',interactive:true,data:'data-associate-create',aria:'Создать контрагента'}]})+'<p class="form-error" data-supplier-association-error role="alert"></p>',
     {title:'Контрагенты',variant:'x',surface:'app',xRole:'picker',className:'desktop-q-action-popup supplier-association-picker'}
   ));
   if (!layer) return;
   const error = layer.querySelector('[data-supplier-association-error]');
   const choices = [...layer.querySelectorAll('[data-associate-company]')];
+  const create = layer.querySelector('[data-associate-create]');
   let linking = false;
+  const linkCompany = async company => {
+    const current=getInventoryItems().find(entry=>String(entry.itemId)===String(itemId));
+    if(!current)throw Error('Товар не найден.');
+    // Selecting an already associated company is idempotent.
+    if(!(current.supplierOffers||[]).some(offer=>String(offer.counterpartyId)===String(company.id))){
+      await confirmSupplierCompanyLink(company,itemId);
+    }
+  };
+  create?.addEventListener('click',()=>{
+    if(linking||!active())return;
+    layer.v2Close?.();
+    openCompanyEditor(null,async company=>{
+      if(!active()||!company?.id)return;
+      try{await linkCompany(company);if(active())onSaved();}
+      catch(cause){if(active())openNotice({title:'Контрагент создан',message:'Не удалось привязать к товару. '+errText(cause)});}
+    });
+  });
   choices.forEach(control=>control.addEventListener('click',async()=>{
     if(linking||!active())return;
     const company=companies.find(row=>String(row.id)===control.dataset.associateCompany);
     if(!company)return;
-    linking=true; choices.forEach(row=>{row.disabled=true;}); error.textContent='';
+    linking=true; choices.forEach(row=>{row.disabled=true;}); if(create)create.disabled=true; error.textContent='';
     try {
+      if(companyOnly){
+        await linkCompany(company);
+        if(layer.isConnected)layer.v2Close?.();
+        if(active())onSaved();
+        return;
+      }
       const rows=await supplierCatalogRows(company);
       if(!layer.isConnected||!active())return;
       const fresh=getInventoryItems().find(entry=>String(entry.itemId)===String(itemId));
@@ -2444,7 +2467,7 @@ export async function openSupplierAssociation(itemId, onSaved = () => {}, anchor
       if(layer.isConnected)layer.v2Close?.();
       if(active())onSaved();
     }catch(cause){if(layer.isConnected)error.textContent=errText(cause);}
-    finally{linking=false;choices.forEach(row=>{if(row.isConnected)row.disabled=false;});}
+    finally{linking=false;choices.forEach(row=>{if(row.isConnected)row.disabled=false;});if(create?.isConnected)create.disabled=false;}
   }));
   return layer;
 }
