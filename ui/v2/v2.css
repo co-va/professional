@@ -2146,7 +2146,7 @@
 .v2-app--workspace [data-stock-mobile-table-scroll] :is(th,td){display:table-cell}
 .v2-app--workspace [data-stock-mobile-table-scroll] :is(th,td){box-sizing:border-box;min-width:0;padding:3px 6px;vertical-align:middle;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-bottom:1px solid var(--border);font-size:13px;line-height:16px;background:var(--white)}
 .v2-app--workspace [data-stock-mobile-table-scroll] :is(thead tr,thead th,tbody tr:not([data-table-group-level]),tbody tr:not([data-table-group-level])>td){height:44px;min-height:44px;max-height:44px}
-.v2-app--workspace [data-stock-mobile-table-scroll] thead th{background:var(--desktop-table-header-bg);color:var(--desktop-table-header-ink);text-transform:uppercase;text-align:center;font-size:11px;font-weight:750;border-right:1px solid var(--border);white-space:normal;overflow-wrap:normal;line-height:14px}
+.v2-app--workspace [data-stock-mobile-table-scroll] thead th{position:sticky;top:0;z-index:4;background:var(--desktop-table-header-bg);color:var(--desktop-table-header-ink);text-transform:uppercase;text-align:center;font-size:11px;font-weight:750;border-right:1px solid var(--border);white-space:normal;overflow-wrap:normal;line-height:14px}
 .v2-app--workspace [data-stock-mobile-table-scroll] :is(th,td)[data-table-column="select"]{position:sticky;left:0;z-index:3;width:36px;padding:0 4px;text-align:center}
 .v2-app--workspace [data-stock-mobile-table-scroll] :is(th,td)[data-table-column="identity"]{position:sticky;left:36px;z-index:3;width:var(--mobile-editor-identity,110px);box-shadow:3px 0 5px -3px rgba(0,0,0,.32)}
 .v2-app--workspace [data-stock-mobile-table-scroll] .stock-mobile-identity{display:flex;flex-direction:column;justify-content:center;min-width:0;max-height:34px;overflow:hidden;line-height:16px}
@@ -2207,3 +2207,18 @@
 .v2-app--workspace .v2-layer--bottom:has(>[data-inline-editor-menu-footer]) .ui-compact-check__label{white-space:normal;overflow-wrap:anywhere;line-height:1.2;font-size:13px}
 .v2-app--workspace .v2-layer--bottom>[data-inline-editor-menu-footer]{position:static;flex:0 0 auto;margin-top:8px;display:flex;justify-content:flex-end;background:inherit}
 .v2-app--workspace .v2-layer--bottom>[data-inline-editor-menu-footer]>button{height:var(--ui-button-height);min-width:120px}
+
+/* Stock Z2 is a bounded table/list work area. The existing counter stays
+   above the data rail and the native thead stays inside that same rail.
+   Do not change H/Z/Q or desktop geometry to implement table scrolling. */
+@media (max-width:767px), (max-height:599px){
+ .v2-app--workspace .inventory-manufacturer-z>[data-v2-z-body]{display:flex;flex-direction:column;overflow:hidden!important;padding-bottom:44px;min-height:0}
+ .v2-app--workspace .inventory-manufacturer-z>[data-v2-z-body]>.stock-selection-totals{flex:none}
+ .v2-app--workspace .inventory-manufacturer-z [data-inventory-company-list]{flex:1 1 0;min-height:0;min-width:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;overflow-anchor:none}
+ .v2-app--workspace .inventory-manufacturer-z [data-inventory-company-list]:has(>.stock-mobile-table-frame){display:flex;flex-direction:column;overflow:hidden}
+ .v2-app--workspace .inventory-manufacturer-z .stock-mobile-table-frame{display:flex;flex-direction:column;flex:1 1 0;min-height:0;overflow:hidden}
+ .v2-app--workspace .inventory-manufacturer-z .stock-mobile-table-frame>[data-stock-mobile-table-scroll]{flex:1 1 0;min-height:0;overflow:auto;overscroll-behavior:contain;overflow-anchor:none;scroll-padding-top:44px}
+ .v2-app--workspace .inventory-manufacturer-z .stock-mobile-table-progress{flex:0 0 3px}
+ .v2-app--workspace .inventory-manufacturer-z [data-inline-editor-actions]{flex:0 0 var(--ui-button-height);height:var(--ui-button-height);margin:8px 0 0 auto;bottom:auto}
+ .v2-app--workspace .inventory-manufacturer-z [data-inline-editor-actions]:not(:has(>button:not([hidden]))){display:flex;visibility:hidden}
+}

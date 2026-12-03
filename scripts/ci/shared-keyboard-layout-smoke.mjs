@@ -163,8 +163,8 @@ testRuntime.window.__testSync();
 assert.equal(keyboardState().inset, '0px');
 
 
-// A transient WebKit pan or layout-width report during an active input
-// must not translate or resize the physical app root.
+// Native pan is compensated once at the root; transient layout-width
+// reports must not resize it while an input is active.
 visibleHeight=460;focusedInput=true;clock=1200;
 testRuntime.window.__testSync();
 fakeVisualViewport.offsetTop=57;fakeVisualViewport.offsetLeft=19;
@@ -172,8 +172,8 @@ fakeWindow.innerWidth=320;fakeWindow.innerHeight=460;
 testRuntime.window.__testSync();
 assert.equal(keyboardProps.get('--app-stable-vw'),'390px');
 assert.equal(keyboardState().shell,'844px');
-assert.equal(keyboardProps.get('--ui-visual-top'),'0px');
-assert.equal(keyboardProps.get('--ui-visual-left'),'0px');
+assert.equal(keyboardProps.get('--ui-visual-top'),'57px');
+assert.equal(keyboardProps.get('--ui-visual-left'),'19px');
 assert.equal(keyboardState().inset,'384px');
 fakeWindow.innerWidth=390;fakeWindow.innerHeight=844;
 fakeVisualViewport.offsetTop=0;fakeVisualViewport.offsetLeft=0;
@@ -281,11 +281,10 @@ try {
     q: getComputedStyle(document.querySelector('#q')).backgroundColor,
     h: getComputedStyle(document.querySelector('#h')).backgroundColor,
   }));
-  assert.equal(nativeBackdrop.html, 'rgb(47, 51, 56)',
-    'Native status bar must stay graphite while the keyboard opens');
-  assert.equal(nativeBackdrop.body, nativeBackdrop.h,
-    'Document canvas base must match H, not light Q');
-  assert.equal(nativeBackdrop.q,'rgb(245, 245, 243)','Physical Q paper must remain warm');
+  assert.equal(nativeBackdrop.html, 'rgb(245, 245, 243)',
+    'Native iOS keyboard fallback stays warm even without gradient rendering');
+  assert.equal(nativeBackdrop.body, nativeBackdrop.q,
+    'Native keyboard backdrop must match warm Q paper');
   for (const image of [nativeBackdrop.htmlImage, nativeBackdrop.bodyImage, nativeBackdrop.shellImage]) {
     assert.match(image, /linear-gradient/,
       'Native keyboard canvas and app shell must retain H gutter + warm Q paper');
@@ -326,17 +325,19 @@ try {
   assert.ok(scroll.saveBottom <= 844 - 390 - 16,
     'Final action must stay above keyboard while white background stays anchored');
 
-  // Safari's transient visual offsets must never become CSS shell motion.
+  // Safari pans the *visible* viewport. A compensating change of layout
+  // position must retain the SAME on-screen H/Z/Q coordinates.
   await page.evaluate(() => {
     document.documentElement.style.setProperty('--ui-visual-top', '47px');
     document.documentElement.style.setProperty('--ui-visual-left', '19px');
   });
   const moved = await snapshot();
-  for (const key of ['h','z','q','x']) {
-    near(moved[key].top,after[key].top,key+' top is independent of reported visual offset');
-    near(moved[key].right,after[key].right,key+' right is independent of reported visual offset');
-    near(moved[key].bottom,after[key].bottom,key+' bottom is independent of reported visual offset');
-  }
+  near(moved.h.top - 47, after.h.top, 'H fixed in visual viewport coordinates');
+  near(moved.z.top - 47, after.z.top, 'Z fixed in visual viewport coordinates');
+  near(moved.q.top - 47, after.q.top, 'Q fixed in visual viewport coordinates');
+  near(moved.z.right - 19, after.z.right, 'Z anchored through horizontal Safari pan');
+  near(moved.q.right - 19, after.q.right, 'Q anchored through horizontal Safari pan');
+  near(moved.x.right - 19, after.x.right, 'X anchored through horizontal Safari pan');
 
   // A real native text/number input inside the shared mobile DataTable must
   // be at least 16px BEFORE focus. A :focus-only correction is too late for
@@ -366,6 +367,28 @@ try {
   await tablePage.locator('#number').blur();
   await tablePage.evaluate(()=>{document.documentElement.style.setProperty('--ui-keyboard-inset','0px');document.documentElement.classList.remove('keyboard-open');});
   assert.deepEqual(await tableState(),beforeFocus,'Keyboard close must not change table geometry');
+  // Stock Z2: only data moves; the totals and native header never leave view.
+  await tablePage.evaluate(() => {
+    const frame=document.querySelector('.stock-mobile-table-frame');
+    const root=frame.parentElement;
+    root.innerHTML='<div class="inventory-manufacturer-z" style="height:600px;display:flex;flex-direction:column"><div data-v2-z-body style="flex:1 1 auto;min-height:0;overflow-y:auto"><div class="ui-table-totals stock-selection-totals"><output>45 / 0</output></div><div data-inventory-company-list></div><div data-inline-editor-actions><button hidden>Сохранить</button></div></div></div>';
+    root.querySelector('[data-inventory-company-list]').append(frame);
+    const body=frame.querySelector('tbody');
+    const row=body.firstElementChild;
+    for(let i=0;i<44;i++)body.append(row.cloneNode(true));
+  });
+  const scrollState=()=>tablePage.evaluate(()=>{
+    const rail=document.querySelector('[data-stock-mobile-table-scroll]');
+    const rect=node=>node.getBoundingClientRect();
+    return {counter:rect(document.querySelector('.stock-selection-totals')).top,header:rect(rail.querySelector('thead th')).top,row:rect(rail.querySelector('tbody tr')).top,scroll:rail.scrollTop,body:rect(document.querySelector('[data-v2-z-body]')).top};
+  });
+  const start=await scrollState();
+  await tablePage.evaluate(()=>{const rail=document.querySelector('[data-stock-mobile-table-scroll]');rail.scrollTop=500;rail.scrollLeft=100;document.querySelector('.stock-selection-totals output').textContent='45 / 3';});
+  const end=await scrollState();
+  assert.ok(end.scroll>=400&&end.row<start.row,'Only data rail scrolls');
+  near(end.counter,start.counter,'Stock totals stay visible');
+  near(end.header,start.header,'Stock table header stays fixed');
+  near(end.body,start.body,'Stock Z body stays fixed');
   await tablePage.close();
   console.log('PASS: fixed H/Z/Q right and bottom; X white background extends under keyboard; native mobile table controls 16px before focus');
   await page.close();

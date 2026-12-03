@@ -114,12 +114,12 @@ function syncViewport() {
 
   setRootPixel('--app-stable-vh', stableHeight);
   setRootPixel('--app-stable-vw', stableWidth);
-  // A fixed shell is never repositioned by JS during keyboard animation.
-  // WebKit can report transient offsets before it finishes its own fixed
-  // layer compositing; applying them a second time produces visible jumps.
-  // Keep the visual offset variables neutral for compatibility with callers.
-  setRootPixel('--ui-visual-top', 0);
-  setRootPixel('--ui-visual-left', 0);
+  // Restore the accepted single-root visual viewport compensation. The
+  // native viewport can pan independently of layout; never move individual layers.
+  const visualTop = desktopViewport ? 0 : Math.max(0, Math.round(Number(viewport()?.offsetTop || 0)));
+  const visualLeft = desktopViewport ? 0 : Math.max(0, Math.round(Number(viewport()?.offsetLeft || 0)));
+  setRootPixel('--ui-visual-top', visualTop);
+  setRootPixel('--ui-visual-left', visualLeft);
   const nextInset = keyboardOpen ? keyboardInset : 0;
   const priorInset = Number.parseFloat(root.style.getPropertyValue('--ui-keyboard-inset')) || 0;
   setRootPixel('--ui-keyboard-inset', nextInset);
@@ -220,13 +220,16 @@ function keepFocusedFieldVisible() {
   if (!root.classList.contains('keyboard-open')) return;
   const field = activeEditable();
   if (!field?.isConnected) return;
-  const area = field.closest('[data-v2-z-body], [data-v2-q-body], .v2-layer--bottom');
+  const surfaceBody = field.closest('[data-v2-z-body], [data-v2-q-body], .v2-layer--bottom');
+  const tableRail = field.closest('[data-stock-mobile-table-scroll]');
+  const area = tableRail && tableRail.scrollHeight > tableRail.clientHeight ? tableRail : surfaceBody;
   if (!area) return;
   const bounds = area.getBoundingClientRect();
   const fieldBounds = field.getBoundingClientRect();
   const vv = viewport();
-  const visibleBottom = Number(vv?.height || window.innerHeight || 0);
-  const upper = bounds.top + 12;
+  const visibleBottom = Number(vv?.offsetTop || 0) + Number(vv?.height || window.innerHeight || 0);
+  const tableHeader = area === tableRail ? tableRail.querySelector('thead') : null;
+  const upper = bounds.top + (tableHeader?.getBoundingClientRect().height || 0) + 12;
   let lower = Math.min(bounds.bottom, visibleBottom) - 12;
   // Z/Q actions float over the form; a field must never be covered by them.
   if (!area.matches('.v2-layer--bottom')) {
@@ -255,8 +258,8 @@ function scheduleFocusedFieldVisibility() {
   focusFrame = requestAnimationFrame(keepFocusedFieldVisible);
 }
 
-// Track only keyboard height through WebKit's staggered events.
-// Never translate H/Z/Q or the app shell in response to visual viewport pan.
+// Follow WebKit's staggered viewport events at the single accepted root anchor.
+// Never translate individual H/Z/Q surfaces.
 function followVisualViewport() {
   trackingFrame = 0;
   if (document.visibilityState === 'hidden') return;
