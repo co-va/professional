@@ -3,6 +3,7 @@ import {button,compactButton,dataTable,escapeHtml,modal,mountModal,setV2ZHeaderR
 import {isV2DesktopWorkspace} from '../../ui/v2/geometry.js';
 import {compactCheck,sortGroupingSection} from '../../ui/selection/check-list.js';
 import {stockGroupTree,sortedStockChildren,stockCriterionLevel,stockCriterionColor,stockColorStyle} from './grouping.js';
+import {getInventoryCriteria} from './data.js';
 export const inventoryDesktop=root=>isV2DesktopWorkspace(root?.closest('[data-v2-app]'));
 export function inventoryDesktopHeader(root,title,left='',actions=[],{context='',leading='',listToolbar=false}={}){
  if(!inventoryDesktop(root))return null;
@@ -75,8 +76,15 @@ export function applyInventoryTableHierarchy(host,items,levels,expanded,selected
     const sole=children.length===1&&node.direct.length===0;
     for(const child of children){
       const tr=doc.createElement('tr');
-      tr.dataset.tableGroupLevel=levelFor(child.group,ancestors.length);
-      tr.style.cssText=stockColorStyle(stockCriterionColor(child.group));
+      const level=levelFor(child.group,ancestors.length);
+      tr.dataset.tableGroupLevel=level;
+      // Supplier catalogs use synthetic legacy criteria; read their saved
+      // color from the same Core catalog as the stock classification editor.
+      const configured=getInventoryCriteria()?.find(group=>(group.legacyField||group.id)===(child.group.legacyField||child.group.id));
+      const color=child.group.color??configured?.color;
+      // Preserve the established system header palette in Orders/Catalog.
+      // Stock's neutral manufacturer palette still applies to stock rows.
+      tr.style.cssText=color==null&&level==='system'?'':stockColorStyle(stockCriterionColor({...child.group,color}));
       const ids=child.items.map(item=>String(item.itemId));
       membership.set(child.key,ids);
       const selection=doc.createElement('td');selection.dataset.tableColumn='select';
