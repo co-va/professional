@@ -31,7 +31,7 @@ import { compactCheck } from '../../ui/selection/check-list.js';
 import { moveDesktopQTool } from '../../ui/v2/z-layout.js';
 import { canUseCapability } from '../access.js';
 import { setSharedActionVisible } from '../../ui/page/page.js';
-import { inlineSaveMarkup, mountInlineSave, syncInlineDirtyCells, inlineEditorMenuFooter, bindInlineEditorEnter, syncInlineBulk, mobileInlineTableMarkup, syncMobileInlineTableScroll } from '../../ui/lists/inline-editor.js';
+import { inlineSaveMarkup, mountInlineSave, syncInlineDirtyCells, inlineEditorMenuFooter, prepareInlineEditorAnchor, bindInlineEditorEnter, syncInlineBulk, mobileInlineTableMarkup, syncMobileInlineTableScroll } from '../../ui/lists/inline-editor.js';
 import {
   inventoryItemCompletion, isWeighedInventoryItem, netStocktakeGrams,
   inventoryStockThresholdInput, inventoryStockThresholdStored,
@@ -1125,6 +1125,7 @@ function stockVisibleColumns(definitions,state){
   return visible.length?visible:definitions.filter(column=>column.key==='name');
 }
 function openStockDesktopColumns(anchor,state,onChange,edit=null,onEdit=()=>{}){
+  prepareInlineEditorAnchor(anchor);
   const definitions=stockDesktopColumns();
   const shown=new Set(stockVisibleColumns(definitions,state).map(column=>column.key));
   const popup=mountModal(anchor,modal('<div class="sort-grouping-options">'+definitions.map(column=>compactCheck({label:column.label,checked:shown.has(column.key),data:'data-stock-column="'+escapeHtml(column.key)+'"'})).join('')+(edit?compactCheck({label:'Инвентаризация',checked:edit.audit,disabled:edit.auditDrafts.size>0||STOCK_VIEW.storageScope!==INVENTORY_TOTAL_SCOPE,data:'data-stock-audit-columns'}):'')+'</div>'+inlineEditorMenuFooter(),{variant:'x',title:'Редактор',surface:'app',className:'people-action-popup people-sort-popup'}));
@@ -1154,6 +1155,7 @@ function stockMobileEditFields(items,edit){
   return [...new Map(columns.map(column=>[column.key,column])).values()].filter(column=>items.some(item=>stockTableField(item,column.key,inventoryCriterionGroups(),stockTableDraftContext(item,edit.changes.get(String(item.itemId))))));
 }
 function openStockMobileEditor(anchor,items,edit,onChange){
+  prepareInlineEditorAnchor(anchor);
   const fields=stockMobileEditFields(items,edit);
   if(!fields.length)return openNotice({title:'Редактор',message:'Нет доступных полей.'});
   const popup=mountModal(anchor,modal('<div class="sort-grouping-options">'+fields.map(column=>compactCheck({label:column.label,checked:false,data:'data-stock-mobile-edit-field="'+escapeHtml(column.key)+'"'})).join('')+'</div>'+

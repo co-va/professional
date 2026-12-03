@@ -70,7 +70,8 @@ export function applyInventoryTableHierarchy(host,items,levels,expanded,selected
   const hasDrag=Boolean(host.querySelector('thead [data-table-column="drag"]'));
   const reserveEdit=Boolean(host.querySelector('.stock-table-fixed thead [data-table-column="edit"]'))&&width>3+Number(hasDrag);
   const doc=body.ownerDocument,fragment=doc.createDocumentFragment(),disclosures=[];
-  body.classList.add('list-entries');
+  const mobile=Boolean(body.closest('[data-stock-mobile-table-scroll]'));
+  if(!mobile)body.classList.add('list-entries');
   const append=(node,ancestors=[])=>{
     const children=sortedStockChildren(node,criteria);
     const sole=children.length===1&&node.direct.length===0;
@@ -98,8 +99,17 @@ export function applyInventoryTableHierarchy(host,items,levels,expanded,selected
       count.textContent=ids.length+' поз.';
       if(reserveEdit)count.colSpan=2;
       if(hasDrag){const blank=doc.createElement('td');blank.dataset.tableColumn='drag';tr.append(blank);}
-      tr.append(selection,heading);
-      if(width>2+Number(hasDrag))tr.append(count);else summary.textContent=child.value+' · '+ids.length+' поз.';
+      if(mobile){
+        heading.colSpan=width-1;
+        heading.dataset.mobileGroupBand='';
+        const band=doc.createElement('div');band.className='mobile-editor-group-band';
+        summary.style.paddingLeft='8px';
+        const number=doc.createElement('span');number.className='mobile-editor-group-count';number.textContent=count.textContent;
+        band.append(details,number);heading.append(band);tr.append(selection,heading);
+      }else{
+        tr.append(selection,heading);
+        if(width>2+Number(hasDrag))tr.append(count);else summary.textContent=child.value+' · '+ids.length+' поз.';
+      }
       fragment.append(tr);
       const entry={tr,details,ancestors,leaves:[]};disclosures.push(entry);
       append(child,[...ancestors,entry]);

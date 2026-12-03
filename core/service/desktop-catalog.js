@@ -1,4 +1,4 @@
-import { inlineDraftValue, setInlineDraft, syncInlineDirtyCells, syncInlineEditor, inlineSaveMarkup, syncInlineSelection, mountInlineSave, removeInlineSave, inlineEditorMenuFooter, bindInlineEditorEnter, syncInlineBulk, mobileInlineTableMarkup, syncMobileInlineTableScroll } from '../../ui/lists/inline-editor.js';
+import { inlineDraftValue, setInlineDraft, syncInlineDirtyCells, syncInlineEditor, inlineSaveMarkup, syncInlineSelection, mountInlineSave, removeInlineSave, inlineEditorMenuFooter, prepareInlineEditorAnchor, bindInlineEditorEnter, syncInlineBulk, mobileInlineTableMarkup, syncMobileInlineTableScroll } from '../../ui/lists/inline-editor.js';
 import {applyInventoryTableHierarchy} from '../inventory/desktop.js';
 import { selectionTrigger } from '../../ui/selectors/index.js';
 // Desktop and Mobile project one active section of the existing Service catalogue.
@@ -151,6 +151,7 @@ export function renderDesktopServiceCatalog(host,{root,toolbar,onChanged,state,k
     });
   };
   const openEditorMenu=anchor=>{
+    prepareInlineEditorAnchor(anchor);
     if(!ready||st.saving)return;
     const options=desktop?columns.map(([id,label])=>({id,label,required:id==='name'})):editable.map(id=>({id,label:fieldLabel(id),required:false}));
     const selected=new Set(options.filter(o=>desktop?visible(o.id):Boolean(st.editFields?.includes(o.id))).map(o=>o.id));

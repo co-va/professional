@@ -1,4 +1,4 @@
-import { inlineDraftValue, setInlineDraft, syncInlineDirtyCells, syncInlineEditor, inlineSaveMarkup, syncInlineSelection, mountInlineSave, getInlineSave, removeInlineSave, inlineEditorMenuFooter, bindInlineEditorEnter, getInlineBulk, syncInlineBulk, mobileInlineTableMarkup, syncMobileInlineTableScroll } from '../../ui/lists/inline-editor.js';
+import { inlineDraftValue, setInlineDraft, syncInlineDirtyCells, syncInlineEditor, inlineSaveMarkup, syncInlineSelection, mountInlineSave, getInlineSave, removeInlineSave, inlineEditorMenuFooter, prepareInlineEditorAnchor, bindInlineEditorEnter, getInlineBulk, syncInlineBulk, mobileInlineTableMarkup, syncMobileInlineTableScroll } from '../../ui/lists/inline-editor.js';
 import {sortItems} from './sort.js';
 import {
   actionBlock,
@@ -657,6 +657,7 @@ function peopleVisibleColumns(edit){
   return chosen.flatMap(c=>c.columns||[c]);
 }
 function openPeopleColumns(root,anchor,{desktop=true}={}){
+  prepareInlineEditorAnchor(anchor);
   const edit=peopleTableState(root);
   if(edit.busy)return;
   const view=peopleColumnDefinitions(false,edit),editable=peopleColumnDefinitions(true,edit);

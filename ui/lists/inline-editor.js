@@ -48,8 +48,9 @@ const actionOwners=new WeakMap();
 
 // One anchored menu footer for table editors; domain owners keep their own field rules.
 export function inlineEditorMenuFooter({disabled=false}={}){
-  return '<div class="modal-actions">'+button('Редактировать',{disabled,data:'data-inline-editor-enter'})+'</div>';
+  return '<div class="modal-actions" data-inline-editor-menu-footer>'+button('Редактировать',{disabled,data:'data-inline-editor-enter'})+'</div>';
 }
+export function prepareInlineEditorAnchor(anchor){if(anchor)anchor.dataset.v2AnchorWidth='420';}
 export function bindInlineEditorEnter(popup,onEnter){
   popup?.querySelector('[data-inline-editor-enter]')?.addEventListener('click',()=>onEnter(popup));
 }
@@ -95,6 +96,24 @@ export function syncMobileInlineTableScroll(host,previousLeft=0){
   const rail=host?.querySelector('[data-stock-mobile-table-scroll]');
   if(!rail)return;
   const frame=rail.parentElement,more=frame.querySelector('.stock-mobile-table-more'),progress=frame.querySelector('.stock-mobile-table-progress'),thumb=progress.firstElementChild;
+  const table=rail.querySelector('table'),columns=[...(table?.querySelectorAll('colgroup>col')||[])];
+  const headers=[...(table?.querySelectorAll('thead th')||[])];
+  const layout=()=>{
+    if(!rail.isConnected||!table||!columns.length||rail.clientWidth<=0)return;
+    const available=rail.clientWidth;
+    const identity=Math.max(100,Math.round(available/3));
+    const field=Math.max(136,available-36-identity);
+    rail.style.setProperty('--mobile-editor-viewport',available+'px');
+    rail.style.setProperty('--mobile-editor-identity',identity+'px');
+    const widths=columns.map((col,i)=>{
+      const key=headers[i]?.dataset.tableColumn;
+      const width=key==='select'?36:key==='identity'?identity:Math.max(field,Math.min(220,Number(col.dataset.initialWidth||parseFloat(col.style.width)||0)));
+      if(!col.dataset.initialWidth)col.dataset.initialWidth=String(parseFloat(col.style.width)||0);
+      col.style.width=width+'px';
+      return width;
+    });
+    table.style.width=widths.reduce((sum,w)=>sum+w,0)+'px';
+  };
   const sync=()=>{
     if(!rail.isConnected)return;
     const max=Math.max(0,rail.scrollWidth-rail.clientWidth);
@@ -102,5 +121,6 @@ export function syncMobileInlineTableScroll(host,previousLeft=0){
     thumb.style.width=(100*rail.clientWidth/Math.max(1,rail.scrollWidth))+'%';
     thumb.style.left=(100*rail.scrollLeft/Math.max(1,rail.scrollWidth))+'%';
   };
-  rail.scrollLeft=previousLeft;rail.addEventListener('scroll',sync,{passive:true});sync();requestAnimationFrame(sync);
+  layout();rail.scrollLeft=previousLeft;rail.addEventListener('scroll',sync,{passive:true});sync();requestAnimationFrame(()=>{layout();sync();});
+  if(typeof ResizeObserver==='function'){const observer=new ResizeObserver(()=>{if(!rail.isConnected){observer.disconnect();return;}layout();sync();});observer.observe(rail);}
 }
