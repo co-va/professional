@@ -2206,7 +2206,8 @@ function openManufacturerStock(root, manufacturer, groupContext = null) {
     const criteria = inventoryCriterionGroups();
     const nestedCriteria = stockDisplayLevels(stockNestedCriteria(criteria),desktopGrouping);
     const allRows = rowsProvider?.() || getInventoryItems().filter(item=>manufacturerName(item)===manufacturer);
-    const previousLeft=listHost?.querySelector('[data-stock-mobile-table-scroll]')?.scrollLeft||0;
+    const previousRail=listHost?.querySelector('[data-stock-mobile-table-scroll]');
+    const previousLeft=previousRail?.scrollLeft||0,previousTop=previousRail?.scrollTop||0;
     if (listHost) listHost.innerHTML = stockListMarkup(
       manufacturer, query, rowsProvider, expandedStockGroups, selectedStockItems,
       desktop, desktopColumns,tableEdit,desktopGrouping);
@@ -2218,7 +2219,7 @@ function openManufacturerStock(root, manufacturer, groupContext = null) {
       if(desktop&&!tableEdit.active&&stockColumnEnabled({key:'sku',default:true},desktopColumns))refreshCatalogBarcodes(allRows);
     }
     if(tableEdit.active){
-      if(!desktop)syncMobileInlineTableScroll(listHost,previousLeft);
+      if(!desktop)syncMobileInlineTableScroll(listHost,previousLeft,previousTop);
       syncGroupChecks();syncTableEdit();return;
     }
     if(tableEdit.drag){

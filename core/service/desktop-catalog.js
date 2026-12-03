@@ -365,7 +365,8 @@ export function renderDesktopServiceCatalog(host,{root,toolbar,onChanged,state,k
         return html;
       };
       const table=section.querySelector('[data-service-table-host]');
-      const oldLeft=table.querySelector('[data-stock-mobile-table-scroll]')?.scrollLeft||0;
+      const previousRail=table.querySelector('[data-stock-mobile-table-scroll]');
+      const oldLeft=previousRail?.scrollLeft||0,oldTop=previousRail?.scrollTop||0;
       if(!desktop&&st.editActive&&rows.length){
         const selectedFields=editable.filter(id=>editingField(id));
         const tableColumns=[
@@ -382,7 +383,7 @@ export function renderDesktopServiceCatalog(host,{root,toolbar,onChanged,state,k
         mobileGroupMembership=applyInventoryTableHierarchy(table,tree.items.map(item=>({...item,itemId:key(item.id)})),criteria,expanded,selectedIds,{rowSelector:'[data-service-select]',rowId:control=>JSON.parse(control.value)[1],groupAttribute:'data-service-table-group-select',levelFor:criterion=>criterion.id.startsWith(prefix)?'group':'value'});
         table.querySelector('[data-service-select-all]')?.addEventListener('change',event=>{st.selected=new Set(event.target.checked?selectable:[]);syncSelection();});
         table.querySelectorAll('[data-service-table-group-select]').forEach(control=>control.addEventListener('change',()=>{for(const id of mobileGroupMembership.get(control.dataset.serviceTableGroupSelect)||[]){const k=selectionKey(kind,id);if(control.checked)st.selected.add(k);else st.selected.delete(k);}syncSelection();}));
-        syncMobileInlineTableScroll(table,oldLeft);
+        syncMobileInlineTableScroll(table,oldLeft,oldTop);
       }else table.innerHTML=rows.length?walk(tree):emptyState(all.length?'Ничего не найдено':isService?'Услуг пока нет':'Товаров пока нет');
       table.querySelectorAll('[data-service-collapse-key]').forEach(panel=>{
         const details=panel.querySelector(':scope > details');

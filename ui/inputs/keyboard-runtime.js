@@ -222,7 +222,7 @@ function keepFocusedFieldVisible() {
   if (!field?.isConnected) return;
   const surfaceBody = field.closest('[data-v2-z-body], [data-v2-q-body], .v2-layer--bottom');
   const tableRail = field.closest('[data-stock-mobile-table-scroll]');
-  const area = tableRail && tableRail.scrollHeight > tableRail.clientHeight ? tableRail : surfaceBody;
+  const area = tableRail || surfaceBody;
   if (!area) return;
   const bounds = area.getBoundingClientRect();
   const fieldBounds = field.getBoundingClientRect();
@@ -234,7 +234,7 @@ function keepFocusedFieldVisible() {
   // Z/Q actions float over the form; a field must never be covered by them.
   if (!area.matches('.v2-layer--bottom')) {
     const surface = area.closest('[data-v2-z], [data-v2-z-layer], .v2-layer--standard');
-    const actions = measurableAction(surface);
+    const actions = tableRail ? surfaceBody?.querySelector('[data-inline-editor-actions]:has(>button:not([hidden]))') : measurableAction(surface);
     if (actions && !actions.hidden && !actions.hasAttribute('data-ui-action-hidden')) {
       const actionsTop = actions.getBoundingClientRect().top;
       if (actionsTop > upper) lower = Math.min(lower, actionsTop - 12);
@@ -248,8 +248,16 @@ function keepFocusedFieldVisible() {
     : !tooTall && fieldBounds.bottom > lower + 1
       ? fieldBounds.bottom - lower
       : 0;
-  if (delta && area.scrollHeight > area.clientHeight) {
-    area.scrollBy({ top: delta, behavior: 'instant' });
+  let horizontal = 0;
+  if (tableRail && tableRail.scrollWidth > tableRail.clientWidth) {
+    const identity = tableRail.querySelector('thead [data-table-column="identity"]');
+    const left = Math.max(bounds.left, identity?.getBoundingClientRect().right || bounds.left) + 2;
+    const right = bounds.right - 2;
+    if (fieldBounds.left < left - 1) horizontal = fieldBounds.left - left;
+    else if (fieldBounds.right > right + 1) horizontal = fieldBounds.right - right;
+  }
+  if (horizontal || (delta && area.scrollHeight > area.clientHeight)) {
+    area.scrollBy({ top: delta, left: horizontal, behavior: 'instant' });
   }
 }
 
@@ -298,7 +306,10 @@ viewport()?.addEventListener('resize', onViewportChange, { passive: true });
 viewport()?.addEventListener('scroll', onViewportChange, { passive: true });
 document.addEventListener('visibilitychange', onViewportChange);
 
-new MutationObserver(scheduleActionSync).observe(document.body, {
+new MutationObserver(records => {
+  scheduleActionSync();
+  if (records.some(record => record.attributeName === 'hidden' && record.target.closest?.('[data-inline-editor-actions]'))) scheduleFocusedFieldVisibility();
+}).observe(document.body, {
   childList: true,
   subtree: true,
   attributes: true,

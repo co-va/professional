@@ -1076,7 +1076,7 @@ function refreshPeopleList(root) {
   if (tableMode) {
     const table=host.querySelector('.ui-data-table--compact');
     if(table){table.scrollLeft=scrollLeft;table.scrollTop=scrollTop;}
-    if(!desktop)syncMobileInlineTableScroll(host,scrollLeft);
+    if(!desktop)syncMobileInlineTableScroll(host,scrollLeft,scrollTop);
     bindDesktopPeopleTable(root, host, items);
     const editState=peopleTableState(root);
     if(editState.active){
