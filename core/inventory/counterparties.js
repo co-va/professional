@@ -14,6 +14,7 @@ import { getProfile } from '../profile/data.js';
 import { moveDesktopQTool } from '../../ui/v2/z-layout.js';
 import { getInventoryItems, getInventoryOrders } from './data.js';
 import { catalogDisclosure } from './catalog-ui.js';
+import { manualSupplierList, openManualSupplierOffer } from './manual-supplier-offers.js';
 import { invalidateInventoryNavigationCache, loadInventory, createInventoryItem, updateInventoryItem, createInventoryPurchaseOrder, archiveInventorySupplierOffer } from './service.js';
 import { getCardAppearanceTemplate, saveCardAppearanceTemplate } from '../card-appearance-templates.js';
 import { loadAuxiliaryState } from '../runtime/auxiliary-state.js';
@@ -1979,7 +1980,7 @@ async function openCompany(companyId, root, onChanged = () => {}, { initialCompa
       const brands = catalogBrands(entries);
       list.innerHTML = entries.length
         ? catalogGroupsMarkup(brands)
-        : emptyState('Ассортимент не загружен');
+        : (host.querySelector('[data-company-manual-offers]')?.innerHTML ? '' : emptyState('Ассортимент не загружен'));
       if (!entries.length) return;
       const byId = new Map(entries.map(row => [row.id, row]));
       list.querySelectorAll('[data-company-brand]').forEach(node => {
@@ -2186,10 +2187,27 @@ async function openCompany(companyId, root, onChanged = () => {}, { initialCompa
     }
   };
 
+  const renderManualOffers = () => {
+    const target=host.querySelector('[data-company-manual-offers]');
+    if(!target||!layer.isConnected)return;
+    target.innerHTML=manualSupplierList(companyId);
+    target.hidden=!target.innerHTML;
+    target.querySelectorAll('[data-manual-supplier-item]').forEach(control=>control.addEventListener('click',()=>{
+      openManualSupplierOffer(control.dataset.manualSupplierItem,control.dataset.manualSupplierOffer,()=>{
+        renderManualOffers();onChanged();
+      });
+    }));
+  };
   const displayCompany = (preferCache = false) => {
-    // Existing section headings and content are not changed by the cache.
-    host.innerHTML = desktopCompany?'<div data-company-catalog-list></div>':v2Section('Представитель', counterpartyInformation(company)) +
-      v2Section('Ассортимент', '<div data-company-catalog-list></div>');
+    const assortment='<div data-company-manual-offers hidden></div><div data-company-catalog-list></div>';
+    host.innerHTML = desktopCompany?assortment:v2Section('Представитель', counterpartyInformation(company)) +
+      v2Section('Ассортимент', assortment);
+    renderManualOffers();
+    void loadInventory({preferRecent:true}).then(renderManualOffers).catch(error=>{
+      if(!layer.isConnected)return;
+      const target=host.querySelector('[data-company-manual-offers]');
+      if(target){target.hidden=false;target.innerHTML='<p class="form-error">'+escapeHtml(errText(error))+'</p>';}
+    });
     void showCatalog({ preferCache });
   };
   const refresh = async () => {

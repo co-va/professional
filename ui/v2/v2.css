@@ -1997,3 +1997,7 @@
 .supplier-association-picker .ui-check-list--dense{border:0;border-radius:0;background:transparent}
 .supplier-association-picker .ui-check-list--dense>.ui-check-list__item{min-height:44px;background:transparent}
 .supplier-association-picker .ui-check-list--dense>.ui-check-list__item.is-checked{background:var(--surface-soft)}
+
+/* Manual supplier offers are part of the same assortment, not a copied catalog. */
+[data-company-manual-offers][hidden]{display:none!important}
+.v2-app--workspace .stock-supplier-catalog-z [data-company-manual-offers]:not([hidden]){flex:0 1 auto;min-height:0;max-height:40%;overflow:auto}

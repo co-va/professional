@@ -6,6 +6,7 @@ import {
 } from '../../ui/ui.js';
 import { escapeHtml } from '../../ui/utils/escape-html.js';
 import { ADD_ICON } from '../../ui/buttons/index.js';
+import { openManualSupplierOffer } from './manual-supplier-offers.js';
 import { moveDesktopQTool } from '../../ui/v2/z-layout.js';
 import { getCardAppearanceTemplate, saveCardAppearanceTemplate } from '../card-appearance-templates.js';
 import { flushBusinessPersistence, isBusinessServerReady } from '../business-persistence.js';
@@ -200,7 +201,7 @@ function supplierRows(item) {
         heading: offer.supplier || 'Контрагент',
         selection: {checked:primary,data:'data-inventory-primary-offer="'+escapeHtml(offer.offerId)+'"',aria:'Основной контрагент: '+(offer.supplier || 'Контрагент')},
         subheading: offer.supplierSku ? 'Артикул: ' + offer.supplierSku : '',
-        body: offer.catalogName || (primary ? item.catalogName : '') || '',
+        body: offer.catalogName || (offer.catalogItemId && primary ? item.catalogName : '') || item.name || '',
         stats: [
           { label: 'Цена', value: money(supplierListPrice(item, offer)) || '—' },
           { label: 'Скидка', value: offer.discountPercent == null
@@ -216,10 +217,11 @@ function supplierRows(item) {
   return cards.length ? miniCardRail(cards) : '';
 }
 
-function openStockSupplierInfo(itemId, offerId) {
+function openStockSupplierInfo(itemId, offerId, onSaved = () => {}) {
   const item = getInventoryItem(itemId);
   const offer = item?.supplierOffers?.find(row => row.offerId === offerId);
   if (!offer) return null;
+  if(offer.counterpartyId&&!offer.catalogItemId)return openManualSupplierOffer(itemId,offerId,onSaved);
   const detail = (label, value) => '<div class="stock-supplier-info-line"><span>' +
     escapeHtml(label) + '</span><strong>' + escapeHtml(value || '—') + '</strong></div>';
   const html = '<div class="stock-supplier-info">' +
@@ -401,7 +403,7 @@ export function openInventoryProductOverview(itemId, { edit = () => {}, onChange
       });
     });
     host.querySelectorAll('[data-inventory-supplier-offer]').forEach((row) => row.addEventListener('click', () => {
-      openStockSupplierInfo(itemId, row.dataset.inventorySupplierOffer);
+      openStockSupplierInfo(itemId, row.dataset.inventorySupplierOffer,()=>{render();onChanged();});
     }));
     host.querySelector('[data-inventory-product-delete]')?.addEventListener('click', () =>
       confirmProductDelete(itemId, layer, onChanged));
