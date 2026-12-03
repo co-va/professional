@@ -27,10 +27,14 @@ try {
       assert.deepEqual(box,{w:36,h:36},'Shared Q icon 36x36 '+selector+' '+viewport.width);
     }
     const colors=await geometryPage.locator('[data-inventory-position-transfer], [data-inventory-supplier-add]').evaluateAll(nodes=>nodes.map(node=>getComputedStyle(node).backgroundColor));
-    assert.deepEqual(colors,['rgb(255, 255, 255)','rgb(216, 211, 207)']);
+    assert.deepEqual(colors,['rgb(255, 255, 255)','rgb(47, 51, 56)'],'Q: white secondary and H-colored primary on light surface');
     const gear=await geometryPage.locator('[data-geometry-settings]').evaluate(node=>({bg:getComputedStyle(node).backgroundColor,border:getComputedStyle(node).borderTopWidth,mid:node.getBoundingClientRect().top+node.getBoundingClientRect().height/2}));
     const check=await geometryPage.locator('[data-geometry-check]').evaluate(node=>node.getBoundingClientRect().top+node.getBoundingClientRect().height/2);
     assert.equal(gear.bg,'rgba(0, 0, 0, 0)');assert.equal(gear.border,'0px');assert.ok(Math.abs(gear.mid-check)<1,'Centered independent mini-card actions');
+    const zAdd=button(ADD_ICON,{className:'people-desktop-icon people-desktop-add',data:'data-inventory-add-item'});
+    await geometryPage.setContent('<style>'+styles+'</style><div class="v2-app v2-app--workspace" data-v2-desktop-surface="list"><div class="v2-front"><div class="v2-z inventory-manufacturer-z"><div data-v2-z-header><section data-people-desktop-toolbar><div class="people-desktop-tools"><div class="people-desktop-actions people-desktop-actions--right">'+zAdd+'</div></div></section></div></div></div></div>');
+    const zGeometry=await geometryPage.locator('[data-inventory-add-item]').evaluate(node=>({w:node.getBoundingClientRect().width,h:node.getBoundingClientRect().height,bg:getComputedStyle(node).backgroundColor}));
+    assert.deepEqual(zGeometry,{w:36,h:36,bg:desktop?'rgb(224, 214, 214)':'rgb(47, 51, 56)'},'Z add: contrast against H desktop / light mobile header');
   }
   await geometryPage.close();
   console.log('PASS: shared Q icon square 36x36 desktop/mobile; stock colors; centered outline mini-card gear');
