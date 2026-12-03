@@ -14,7 +14,7 @@ import { getProfile } from '../profile/data.js';
 import { moveDesktopQTool } from '../../ui/v2/z-layout.js';
 import { getInventoryItems, getInventoryOrders } from './data.js';
 import { catalogDisclosure } from './catalog-ui.js';
-import { manualSupplierList, openManualSupplierOffer } from './manual-supplier-offers.js';
+import { manualSupplierList, openManualSupplierOffer, openSupplierOfferCheck } from './manual-supplier-offers.js';
 import { invalidateInventoryNavigationCache, loadInventory, createInventoryItem, updateInventoryItem, createInventoryPurchaseOrder, archiveInventorySupplierOffer } from './service.js';
 import { getCardAppearanceTemplate, saveCardAppearanceTemplate } from '../card-appearance-templates.js';
 import { loadAuxiliaryState } from '../runtime/auxiliary-state.js';
@@ -295,7 +295,7 @@ export async function openSupplierCatalogCreation(onSaved = () => {}, onManual =
         })]),
         '<div data-stock-supplier-brands>'+emptyState('Ассортимент','Загружаем…')+'</div>',
       ]) + '</section>'
-    )) : emptyState('Контрагенты', 'Нет загруженных прайсов.')) +
+    )) : emptyState('Контрагенты', 'Нет загруженных каталогов.')) +
     (onManual ? actionBlock(button('Своя позиция', {
       variant: 'secondary', data: 'data-stock-create-manual' })) : ''),
     { title: 'Контрагенты', variant: 'q', surface: 'app' },
@@ -954,9 +954,9 @@ async function openCatalogRow(company, row, { itemId = '', onLinked = () => {} }
     <p>${escapeHtml([row.manufacturer, row.supplierSku && 'Арт. ' + row.supplierSku].filter(Boolean).join(' · '))}</p>
     <p>Наличие: ${supplierAvailability(row.supplierAvailable)}</p>
     ${row.supplierNote ? '<p>' + escapeHtml(row.supplierNote) + '</p>' : ''}
-    <p>Прайсовая цена: ${money(row.listPrice)}</p>
+    <p>Цена: ${money(row.listPrice)}</p>
     <p>Скидка: ${supplierDiscount(row, company)}</p>
-    <p>Цена со скидкой: ${money(supplierEffectivePrice(row, company))}</p>
+    <p>Стоимость: ${money(supplierEffectivePrice(row, company))}</p>
     <p>РРЦ: ${money(row.retailPrice)}</p>
     ${select({ label: 'Карточка склада', name: 'itemId', value: itemId,
       options: [{ value: '', label: 'Выбрать товар' },
@@ -1112,12 +1112,12 @@ function openImportPreview(onSaved, file, fixedCompany=null) {
     layer.v2Close?.();
     try { await onSaved?.(); }
     catch (cause) {
-      openNotice({ title: 'Excel', message: 'Прайс сохранён, но список пока не обновился: ' +
+      openNotice({ title: 'Excel', message: 'Каталог сохранён, но список пока не обновился: ' +
         errText(cause) });
       return;
     }
     openNotice({ title: 'Excel',
-      message: (imported.duplicate ? 'Этот файл уже загружен. ' : 'Прайс загружен. ') +
+      message: (imported.duplicate ? 'Этот файл уже загружен. ' : 'Каталог загружен. ') +
         'Контрагент: ' + imported.counterpartyName + '.' });
   });
   void check();
@@ -1146,7 +1146,7 @@ const SUPPLIER_CATALOG_EDIT_FIELDS = [
   { value: 'manufacturer', label: 'Производитель', kind: 'text' },
   { value: 'brand', label: 'Бренд', kind: 'text' },
   { value: 'category', label: 'Группа поставщика', kind: 'text' },
-  { value: 'listPrice', label: 'Прайсовая цена, ₽', kind: 'number', min: '0', step: '0.01' },
+  { value: 'listPrice', label: 'Цена, ₽', kind: 'number', min: '0', step: '0.01' },
   { value: 'retailPrice', label: 'РРЦ, ₽', kind: 'number', min: '0', step: '0.01' },
   { value: 'discountPercent', label: 'Скидка по позиции, %', kind: 'number',
     min: '0', max: '100', step: '0.0001' },
@@ -1453,9 +1453,9 @@ function openCatalogProductDetails(row, status = null, company = null, onSaved =
     ['Штрихкод', row.barcode],
     ['Группа', row.category],
     ['Наличие', supplierAvailability(row.supplierAvailable)],
-    ['Прайсовая цена', money(row.listPrice)],
+    ['Цена', money(row.listPrice)],
     ['Скидка', supplierDiscount(row, company)],
-    ['Цена со скидкой', money(supplierEffectivePrice(row, company))],
+    ['Стоимость', money(supplierEffectivePrice(row, company))],
     ['РРЦ', money(row.retailPrice)],
     ['Карточка склада', status?.status === 'linked' ? stockItem?.name || 'Связана'
       : status?.status === 'matched' ? 'Найдено совпадение'
@@ -1511,7 +1511,7 @@ function catalogItemList(items = [], selectedCatalogIds = new Set(), linkedCatal
                   : 'Не найдено совпадений с карточками склада',
           right: [
             money(item.listPrice) + ' · ' + supplierDiscount(item),
-            'Со скидкой ' + money(supplierEffectivePrice(item)),
+            'Стоимость ' + money(supplierEffectivePrice(item)),
           ],
           interactive: true,
           data: 'data-company-product="' + escapeHtml(item.id) + '"',
@@ -2395,7 +2395,7 @@ function openSupplierProductMatchQ(company, itemId, entries, onSaved = () => {})
           aria: 'Связать ' + (row.name || 'Товар'),
         })))
       : emptyState('Товары не найдены', entries.length
-        ? 'Измените поиск.' : 'У этого контрагента нет товаров в прайсе.');
+        ? 'Измените поиск.' : 'У этого контрагента нет позиций в каталоге.');
     results.querySelectorAll('[data-supplier-product-match]').forEach(control =>
       control.addEventListener('click', async () => {
         if (linking) return;
@@ -2449,6 +2449,10 @@ export async function openSupplierAssociation(itemId, onSaved = () => {}, anchor
   if(companyOnly)initCheckList(layer);
   const create = layer.querySelector('[data-associate-create]');
   let linking = false;
+  const openCompanyOffer = company => {
+    layer.v2Close?.();
+    if(active())openManualSupplierOffer(itemId,null,()=>{if(active())onSaved();},{company});
+  };
   const linkCompany = async company => {
     const current=getInventoryItems().find(entry=>String(entry.itemId)===String(itemId));
     if(!current)throw Error('Товар не найден.');
@@ -2462,7 +2466,7 @@ export async function openSupplierAssociation(itemId, onSaved = () => {}, anchor
     layer.v2Close?.();
     openInventoryCounterpartyCreation(async company=>{
       if(!active()||!company?.id)return;
-      try{await linkCompany(company);if(active())onSaved();}
+      try{if(companyOnly){openCompanyOffer(company);return;}await linkCompany(company);if(active())onSaved();}
       catch(cause){if(active())openNotice({title:'Контрагент создан',message:'Не удалось привязать к товару. '+errText(cause)});}
     });
   });
@@ -2483,7 +2487,7 @@ export async function openSupplierAssociation(itemId, onSaved = () => {}, anchor
     const checked=control.checked;
     linking=true;error.textContent='';syncChecks();
     try{
-      if(checked)await linkCompany(company);
+      if(checked){openCompanyOffer(company);return;}
       else {
         for(const offer of offersFor(company.id)){
           if(!active())return;
@@ -2512,7 +2516,7 @@ export async function openSupplierAssociation(itemId, onSaved = () => {}, anchor
       const fresh=getInventoryItems().find(entry=>String(entry.itemId)===String(itemId));
       if(!fresh)throw Error('Товар не найден.');
       const candidates=uniqueSupplierMatches(fresh,rows,company.id);
-      if(!rows.length)await confirmSupplierCompanyLink(company,itemId);
+      if(!rows.length){openCompanyOffer(company);return;}
       else if(candidates.length===1)await confirmSupplierCatalogLink(company,candidates[0],itemId);
       else {
         layer.v2Close?.();

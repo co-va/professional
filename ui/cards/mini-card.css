@@ -110,4 +110,4 @@
 .mini-card .mini-card__head{min-width:0}
 
 /* Selection occupies the existing right header slot, above the card surface action. */
-.mini-card--details-selection .mini-card__record-action--right{z-index:2;align-self:start;justify-self:center}
+ .mini-card--details-selection .mini-card__record-action--right,.mini-card--details-selection .mini-card__record-action--left{z-index:2;align-self:start;justify-self:center}

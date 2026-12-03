@@ -184,8 +184,9 @@ export function miniCard({
       ? '<button type="button" class="mini-card__surface-action"'+attrs(data,aria || detailsLayout.heading) + '></button>' : '';
     const selectionAction = dualAction
       ? '<label class="ui-compact-check mini-card__record-action mini-card__record-action--right">'+checkControl({checked:selection.checked===true,data:selection.data,aria:selection.aria || 'Выбрать'})+'</label>' : '';
+    const leftAction = dualAction && detailsLayout.leftAction?.data && detailsLayout.leftAction?.label;
     const head = dualAction
-      ? '<div class="mini-card__record-top mini-card__record-top--no-left">'+heading+selectionAction+'</div>'
+      ? '<div class="mini-card__record-top'+(leftAction?'':' mini-card__record-top--no-left')+'">'+(leftAction?recordActionMarkup(detailsLayout.leftAction,'left'):'')+heading+selectionAction+'</div>'
       : heading;
     return cardShell({
       tag, classes: ['mini-card', 'mini-card--details',

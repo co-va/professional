@@ -1348,7 +1348,7 @@ function stockTableCellEditor(item,column,edit){
     :['criterion','choice'].includes(meta.kind)
     ?stockDesktopSelect({name,value,options:meta.options,aria})
     :field({name,value,type:meta.kind==='text'?'text':'number',autocomplete:'off',
-        ...(meta.kind==='integer'?{min:'1',step:'1',inputmode:'numeric'}:meta.kind==='decimal'?{min:'0',step:'any',inputmode:'decimal'}:{}),
+        ...(meta.kind==='integer'?{min:'1',step:'1',inputmode:'numeric'}:meta.kind==='decimal'?{...(key==='saleMarkup'?{}:{min:'0'}),step:'any',inputmode:'decimal'}:{}),
         ...(key==='barcode'&&!value?{placeholder:stockTableLinkedBarcode(item,edit)}:{}),
         data:'aria-label="'+escapeHtml(aria)+'"'});
   return '<div class="stock-inline-cell" data-stock-inline-key="'+escapeHtml(key)+'" data-stock-inline-id="'+escapeHtml(id)+'">'+control+'</div>';
@@ -1465,6 +1465,7 @@ function stockTablePatch(item,changes,criteria,{partial=false}={}){
       const markup=updated.saleMarkupValue==null?null:Number(updated.saleMarkupValue);
       const quote=stockTableCatalogQuote(updated),purchase=quote.discounted??quote.full;
       patch.salePrice=markup==null||purchase==null?null:Math.round(((updated.saleMarkupMode==='amount'?purchase+markup:purchase*(1+markup/100))+Number.EPSILON)*100)/100;
+      if(patch.salePrice!=null&&patch.salePrice<0)throw Error('Цена продажи не может быть отрицательной.');
     }
   }
   return {patch,positions};
@@ -1474,7 +1475,7 @@ function stockTableQuantityValue(meta,key,raw){
   const required=['packageQuantity','consumeQuantity'].includes(key);
   if(!value){if(required)throw new Error('Укажите количество.');return null;}
   const number=Number(value.replace(',','.'));
-  if(!Number.isFinite(number)||number<0||(!['tareWeight','saleMarkup'].includes(key)&&number===0)
+  if(!Number.isFinite(number)||(key!=='saleMarkup'&&number<0)||(!['tareWeight','saleMarkup'].includes(key)&&number===0)
     ||(meta.kind==='integer'&&!Number.isSafeInteger(number)))throw new Error('Проверьте количество.');
   return number;
 }
@@ -2187,7 +2188,7 @@ function openManufacturerStock(root, manufacturer, groupContext = null) {
     const dialog = mountModal(document.body, modal(
       '<p>Удалить ' + safe.length + ' позиций из «Остатков»?' +
       (skipped ? ' · С остатками останутся: ' + skipped + '.' : '') +
-      ' Прайсы контрагентов и история сохраняются.</p>' +
+      ' Каталоги контрагентов и история сохраняются.</p>' +
       '<p class="form-error" role="alert" data-stock-bulk-delete-error></p>' +
       actionBlock(button(desktop?'Удалить':'Удалить · ' + safe.length, {
         variant: desktop?'critical':'delete-outline', data: 'data-stock-bulk-delete-confirm',

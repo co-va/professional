@@ -5,8 +5,9 @@ import {
   workspaceHeaderContext,
 } from '../../ui/ui.js';
 import { escapeHtml } from '../../ui/utils/escape-html.js';
-import { ADD_ICON } from '../../ui/buttons/index.js';
-import { openManualSupplierOffer } from './manual-supplier-offers.js';
+import { ADD_ICON, STORAGE_ICON } from '../../ui/buttons/index.js';
+import { openManualSupplierOffer, openSupplierOfferCheck } from './manual-supplier-offers.js';
+import { openInventoryTransfer } from './movement-transfer.js';
 import { moveDesktopQTool } from '../../ui/v2/z-layout.js';
 import { getCardAppearanceTemplate, saveCardAppearanceTemplate } from '../card-appearance-templates.js';
 import { flushBusinessPersistence, isBusinessServerReady } from '../business-persistence.js';
@@ -200,7 +201,8 @@ function supplierRows(item) {
       detailsLayout: {
         heading: offer.supplier || 'Контрагент',
         selection: {checked:primary,data:'data-inventory-primary-offer="'+escapeHtml(offer.offerId)+'"',aria:'Основной контрагент: '+(offer.supplier || 'Контрагент')},
-        subheading: offer.supplierSku ? 'Артикул: ' + offer.supplierSku : '',
+        leftAction: {icon:'settings',label:'⚙',data:'data-inventory-edit-offer="'+escapeHtml(offer.offerId)+'"',aria:'Условия контрагента: '+(offer.supplier||'Контрагент')},
+        subheading: (offer.supplierSku || (!offer.catalogItemId && item.sku)) ? 'Артикул: ' + (offer.supplierSku || item.sku) : '',
         body: offer.catalogName || (offer.catalogItemId && primary ? item.catalogName : '') || item.name || '',
         stats: [
           { label: 'Цена', value: money(supplierListPrice(item, offer)) || '—' },
@@ -217,24 +219,8 @@ function supplierRows(item) {
   return cards.length ? miniCardRail(cards) : '';
 }
 
-function openStockSupplierInfo(itemId, offerId, onSaved = () => {}) {
-  const item = getInventoryItem(itemId);
-  const offer = item?.supplierOffers?.find(row => row.offerId === offerId);
-  if (!offer) return null;
-  if(offer.counterpartyId&&!offer.catalogItemId)return openManualSupplierOffer(itemId,offerId,onSaved);
-  const detail = (label, value) => '<div class="stock-supplier-info-line"><span>' +
-    escapeHtml(label) + '</span><strong>' + escapeHtml(value || '—') + '</strong></div>';
-  const html = '<div class="stock-supplier-info">' +
-    detail('Контрагент', offer.supplier) +
-    detail('Артикул', offer.supplierSku) +
-    detail('Наименование', offer.catalogName || (item.primaryOfferId === offer.offerId
-      ? item.catalogName : '')) +
-    detail('Цена', money(offer.listPrice)) +
-    detail('Скидка', offer.discountPercent == null ? '' : num(offer.discountPercent, 2) + '%') +
-    detail('Стоимость', money(candidatePrice(offer))) + '</div>';
-  return mountModal(document.body, modal(html, {
-    title: 'Контрагент', variant: 's', surface: 'app',
-  }));
+function openStockSupplierInfo(itemId, offerId) {
+  return openSupplierOfferCheck(itemId, offerId);
 }
 
 function stockCardPreviewExamples(item) {
@@ -347,7 +333,7 @@ function productCardStrip(item) {
 export function openInventoryProductOverview(itemId, { edit = () => {}, onChanged = () => {}, stockScope = INVENTORY_TOTAL_SCOPE } = {}) {
   const initial = getInventoryItem(itemId);
   if (!initial) return null;
-  const layer = mountModal(document.body, modal('<div data-inventory-product-overview></div>'+button(ADD_ICON,{data:'data-inventory-supplier-add data-ui-toolbar-picker title="Добавить контрагента"',aria:'Добавить контрагента'}), {
+  const layer = mountModal(document.body, modal('<div data-inventory-product-overview></div>'+button(STORAGE_ICON,{data:'data-inventory-position-transfer title="Распределение и перемещение"',aria:'Распределение и перемещение'})+button(ADD_ICON,{data:'data-inventory-supplier-add data-ui-toolbar-picker title="Добавить контрагента"',aria:'Добавить контрагента'}), {
     title: initial.name || 'Складская единица',
     variant: 'q',
     surface: 'app',
@@ -355,6 +341,8 @@ export function openInventoryProductOverview(itemId, { edit = () => {}, onChange
   }));
   if (!layer) return null;
   const addSupplier=layer.querySelector('[data-inventory-supplier-add]');
+  const transferControl=layer.querySelector('[data-inventory-position-transfer]');
+  moveDesktopQTool(transferControl,{compactHeader:true});
   moveDesktopQTool(addSupplier,{compactHeader:true});
   layer.querySelector('.modal-sheet')?.setAttribute('aria-label', 'Карточка складской единицы: ' + (initial.name || 'Складская единица'));
 
@@ -403,13 +391,18 @@ export function openInventoryProductOverview(itemId, { edit = () => {}, onChange
       });
     });
     host.querySelectorAll('[data-inventory-supplier-offer]').forEach((row) => row.addEventListener('click', () => {
-      openStockSupplierInfo(itemId, row.dataset.inventorySupplierOffer,()=>{render();onChanged();});
+      openStockSupplierInfo(itemId, row.dataset.inventorySupplierOffer);
+    }));
+    host.querySelectorAll('[data-inventory-edit-offer]').forEach(control=>control.addEventListener('click',event=>{
+      event.stopPropagation();
+      openManualSupplierOffer(itemId,control.dataset.inventoryEditOffer,()=>{render();onChanged();});
     }));
     host.querySelector('[data-inventory-product-delete]')?.addEventListener('click', () =>
       confirmProductDelete(itemId, layer, onChanged));
     window.dispatchEvent(new CustomEvent('va-tools:v2-context-changed'));
   };
 
+  transferControl?.addEventListener('click',()=>openInventoryTransfer(()=>{render();onChanged();},{selectedItemIds:[itemId],fromLocationId:stockScope===INVENTORY_TOTAL_SCOPE?'':stockScope,preselect:true}));
   addSupplier?.addEventListener('click', async () => {
     if(addSupplier.disabled)return;
     addSupplier.disabled=true;

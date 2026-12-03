@@ -80,14 +80,14 @@ function compactTransferRow(item, index, from, checked=false, value='') {
 }
 
 export function openInventoryTransfer(onSaved = () => {}, {
-  selectedItemIds = [], fromLocationId = '', existingLayer = null,
+  selectedItemIds = [], fromLocationId = '', existingLayer = null, preselect = false,
 } = {}) {
   const desktop=inventoryDesktop(document.querySelector('[data-v2-app]'));
   const stock = getInventoryItems();
   const selected = [...new Set(selectedItemIds)].map(id => getInventoryItem(id)).filter(Boolean);
   const batch = selected.length > 0;
   const workbench=batch;
-  const chosen=new Set(),drafts=new Map();
+  const chosen=new Set(preselect?selected.map(item=>String(item.itemId)):[]),drafts=new Map();
   let filters={availability:'',unit:'',category:'',productType:''},sort='original',query='';
   const token=getInventorySupplierAuthToken();
   const liveItem=row=>getInventoryItem(row.itemId);
@@ -204,6 +204,7 @@ export function openInventoryTransfer(onSaved = () => {}, {
     }
   }
 
+  if(!desktop&&preselect){form.id='inventory-transfer-'+(transferId||String(Date.now()));submit.setAttribute('form',form.id);actions.hidden=false;moveDesktopQTool(submit,{compactHeader:true});}
   const currentSource = () => String(form.elements.namedItem('fromLocationId')?.value || '');
   const currentDestination = () => String(form.elements.namedItem('toLocationId')?.value || '');
   fromSource=currentSource;
@@ -328,7 +329,7 @@ export function openInventoryTransfer(onSaved = () => {}, {
       validate();return;
     }
     if (event.target.name === 'fromLocationId') {
-      if(workbench&&previousSource!==currentSource()){chosen.clear();drafts.clear();previousSource=currentSource();}
+      if(workbench&&previousSource!==currentSource()){chosen.clear();drafts.clear();if(preselect)for(const item of selected)if(matchesSource(item))chosen.add(String(item.itemId));previousSource=currentSource();}
       renderBatch();
       updateSingleUnit();
     } else if (event.target.name === 'itemId') updateSingleUnit();
@@ -445,6 +446,7 @@ export function openInventoryTransfer(onSaved = () => {}, {
         for(const id of assignmentItemIds){chosen.delete(String(id));drafts.delete(String(id));}
         submittedPayload=null;transferId=globalThis.crypto?.randomUUID?.()||'';
         pending=false;onSaved();
+        if(preselect&&!existingLayer){host.v2Close?.();return;}
         if(host.isConnected){renderBatch();validate();}
       }else{
         if (!existingLayer) host.v2Close?.();

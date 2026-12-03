@@ -16,11 +16,11 @@ import {
 const normalized = value => String(value ?? '').trim().replace(/\s+/g, ' ').toLocaleLowerCase('ru-RU');
 const textValue = value => String(value ?? '').trim();
 const numberValue = value => value == null || value === '' ? '' : String(value);
-const optionalAmount = (raw, label, { integer = false, positive = false } = {}) => {
+const optionalAmount = (raw, label, { integer = false, positive = false, signed = false } = {}) => {
   const value = textValue(raw).replace(',', '.');
   if (!value) return null;
   const n = Number(value);
-  if (!Number.isFinite(n) || n < 0 || positive && n <= 0 || integer && !Number.isSafeInteger(n))
+  if (!Number.isFinite(n) || !signed && n < 0 || positive && n <= 0 || integer && !Number.isSafeInteger(n))
     throw new Error('Проверьте поле «' + label + '».');
   return n;
 };
@@ -353,7 +353,7 @@ export function openStockItemQEditor(itemId = '', defaults = {}, onSaved = () =>
   const sale = '<div class="inventory-editor-group">' +
     '<div class="inventory-editor-row">' +
       field({ label: 'Наценка', name: 'markup', value: original.markup,
-        type: 'number', min: '0', step: 'any', inputmode: 'decimal' }) +
+        type: 'number', step: 'any', inputmode: 'decimal' }) +
       select({ label: 'Тип наценки', name: 'markupMode', value: original.markupMode,
         options: [{ value: 'percent', label: '%' }, { value: 'amount', label: '₽' }] }) +
     '</div>' +
@@ -388,7 +388,7 @@ export function openStockItemQEditor(itemId = '', defaults = {}, onSaved = () =>
       { data: 'data-stock-full-apply', type: 'submit' })) +
     '<p class="form-error" data-stock-position-error hidden role="alert"></p></form>';
   const layer = mountModal(document.body, modal(html, {
-    title: creating ? 'Новая позиция' : item.name, variant: 'q', surface: 'app',
+    title: creating ? 'Складская единица' : item.name, variant: 'q', surface: 'app',
   }));
   if (!layer) return null;
   const form = layer.querySelector('[data-stock-full-position]');
@@ -497,17 +497,17 @@ export function openStockItemQEditor(itemId = '', defaults = {}, onSaved = () =>
     const expense = price == null || quantity == null || denominator == null ? null
       : price * quantity / denominator;
     if (input('consumeCost')) input('consumeCost').value = expense == null ? '' : formatPrice(expense);
-    const markup = optionalFinite(read('markup'));
+    const markup = optionalFinite(read('markup'),true);
     const salePrice = price == null || markup == null ? null
       : read('markupMode') === 'amount' ? price + markup : price * (1 + markup / 100);
     if (input('salePriceCalculated')) input('salePriceCalculated').value =
       salePrice == null ? '' : formatPrice(salePrice);
   };
   function formatPrice(value) { return String(Math.round((value + Number.EPSILON) * 100) / 100); }
-  function optionalFinite(value) {
+  function optionalFinite(value, signed=false) {
     if (value == null || value === '') return null;
     const n = Number(String(value).replace(',', '.'));
-    return Number.isFinite(n) && n >= 0 ? n : null;
+    return Number.isFinite(n) && (signed || n >= 0) ? n : null;
   }
   const syncModes = () => {
     for (const kind of ['consume', 'sale']) {
@@ -603,16 +603,18 @@ export function openStockItemQEditor(itemId = '', defaults = {}, onSaved = () =>
       const saleNow = enabled('sale');
       if (saleNow !== initialChecks.sale) patch.canSell = saleNow;
       if (saleNow) {
-        const markup = optionalAmount(read('markup'), 'Наценка');
+        const markup = optionalAmount(read('markup'), 'Наценка', {signed:true});
+        const finalPrice=optionalFinite(input('salePriceCalculated')?.value,true);
+        if(finalPrice!=null&&finalPrice<0)throw Error('Цена продажи не может быть отрицательной.');
         const mode = read('markupMode');
-        if (markup !== optionalFinite(original.markup) || mode !== original.markupMode
+        if (markup !== optionalFinite(original.markup,true) || mode !== original.markupMode
             || saleNow !== initialChecks.sale || receiptNow !== originalReceipt
             || hasOwn(patch, 'referencePrice')) {
           patch.saleMarkupMode = mode;
           patch.saleMarkupValue = markup;
           patch.salePrice = optionalFinite(input('salePriceCalculated')?.value);
         }
-        const saleEdited = markup !== optionalFinite(original.markup) || mode !== original.markupMode
+        const saleEdited = markup !== optionalFinite(original.markup,true) || mode !== original.markupMode
           || saleNow !== initialChecks.sale || receiptNow !== originalReceipt
           || hasOwn(patch, 'referencePrice');
         if (saleEdited && (item.saleUnit !== receiptNow || Number(item.saleQuantity) !== 1
