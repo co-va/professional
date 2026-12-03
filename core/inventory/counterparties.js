@@ -785,13 +785,12 @@ function openStockSupplierBrand(company,brand,categories,onLinked,{zLayer=null,z
       if(actions){right.prepend(actions);actions.style.margin='0';}
       toolbar.append(right);header.append(toolbar);
       const totals=header.ownerDocument.createElement('div');
-      totals.className='v2-desktop-tool-row';
-      totals.setAttribute('data-desktop-q-secondary-tools','');
-      totals.innerHTML='<div class="v2-desktop-tool-context"></div><div class="v2-desktop-tool-actions"><output data-stock-supplier-total aria-label="Сумма заказа" aria-live="polite"></output></div>';
+      totals.className='ui-table-totals';
+      totals.innerHTML='<output data-stock-supplier-total aria-label="Сумма заказа" aria-live="polite"></output>';
       totalHost=totals.querySelector('[data-stock-supplier-total]');
       if(hiddenCatalog)totalHost.hidden=true;
-      totals.querySelector('.v2-desktop-tool-context').append(count);
-      header.append(totals);
+      totals.prepend(count);
+      host.before(totals);
       toolbar.querySelector('[data-stock-supplier-filter]')?.addEventListener('click',event=>{
         inventoryDesktopFilter(event.currentTarget,filters,state=>stockSupplierFilterFields(categories,state,companyWide),value=>{filters=value;render();});
       });
