@@ -4,4 +4,4 @@
 html:has([data-v2-app]),body:has([data-v2-app]){height:100%;overflow:hidden;overscroll-behavior:none;background:var(--surface-dark)}
 /* One fixed root compensates the native visual viewport pan in layout coordinates.
    H/Z/Q stay fixed in visible screen coordinates; only the inner work area changes. */
-.app-shell:has([data-v2-app]){position:fixed;top:var(--ui-visual-top,0px);left:0;right:0;transform:translateX(var(--ui-visual-left,0px));width:min(var(--app-stable-vw,100%),var(--app-max-width));height:var(--app-stable-vh,100dvh);min-height:0;padding-top:0;overflow:hidden;background:var(--surface-dark)}
+.app-shell:has([data-v2-app]){position:fixed;top:0;left:0;right:0;transform:translate3d(var(--ui-visual-left,0px),var(--ui-visual-top,0px),0);width:min(var(--app-stable-vw,100%),var(--app-max-width));height:var(--app-stable-vh,100dvh);min-height:0;padding-top:0;overflow:hidden;background:var(--surface-dark)}

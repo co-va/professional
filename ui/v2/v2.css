@@ -1498,9 +1498,7 @@
  .v2-app--workspace .people-desktop-actions--right :is([data-stock-selected-action],[data-order-z-edit],[data-people-table-edit],[data-service-table-edit]){box-sizing:border-box;width:var(--h-tools);min-width:var(--h-tools);height:var(--h-tools);min-height:var(--h-tools);padding:0;color:var(--desktop-table-header-ink);background:var(--white);border:1px solid var(--white);border-radius:10px}
  .v2-app--workspace .people-desktop-actions--right :is([data-stock-selected-action],[data-order-z-edit],[data-people-table-edit],[data-service-table-edit]):disabled{opacity:.55}
  .v2-app--workspace .inventory-manufacturer-z .stock-table-selection-count{color:var(--white)}
- .v2-app--workspace .v2-front>.v2-z .v2-desktop-danger-footer.stock-selection-danger-footer{position:static;flex:0 0 var(--h-tools);height:var(--h-tools);min-height:var(--h-tools);align-self:flex-end;margin:12px 0 0;background:transparent}
- .v2-app--workspace .v2-front>.v2-z .stock-selection-danger-footer>[hidden]{display:none!important}
- .v2-app--workspace .people-desktop-actions--right :is([data-stock-selected-action],[data-order-z-edit],[data-people-table-edit],[data-service-table-edit])[aria-pressed="true"]{color:var(--desktop-table-header-ink);background:var(--desktop-h-secondary-ink);border-color:var(--desktop-h-secondary-ink)}
+  .v2-app--workspace .people-desktop-actions--right :is([data-stock-selected-action],[data-order-z-edit],[data-people-table-edit],[data-service-table-edit])[aria-pressed="true"]{color:var(--desktop-table-header-ink);background:var(--desktop-h-secondary-ink);border-color:var(--desktop-h-secondary-ink)}
  .v2-app--workspace :is([data-inventory-company-list],[data-inventory-order-z-lines],[data-people-list-host],[data-service-catalog]) .stock-inline-cell{min-width:0;width:100%}
  .v2-app--workspace :is([data-inventory-company-list],[data-inventory-order-z-lines],[data-people-list-host],[data-service-catalog]) .stock-inline-cell>.field{gap:0;margin:0;min-width:0}
  .v2-app--workspace :is([data-inventory-company-list],[data-inventory-order-z-lines],[data-people-list-host],[data-service-catalog]) .stock-inline-cell>.field>span:empty{display:none}
@@ -2161,7 +2159,6 @@
    Apply the minimum before focus, not on :focus; keep 36px control geometry
    and selector button typography unchanged. Manual page zoom is unrestricted. */
 .v2-app--workspace [data-stock-mobile-table-scroll] :is(input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),textarea,select){font-size:16px!important;line-height:20px}
-.v2-app--workspace [data-stock-mobile-table-scroll] [data-stock-mobile-dirty] :is(input:not([type="hidden"]),.ui-select__control){border-color:#111}
 .v2-app--workspace .stock-mobile-table-more{position:absolute;right:0;top:0;bottom:4px;width:24px;display:flex;align-items:flex-start;justify-content:center;padding-top:10px;box-sizing:border-box;font-size:22px;font-weight:600;background:linear-gradient(to right,transparent,rgba(0,0,0,.12));pointer-events:none}
 .v2-app--workspace .stock-mobile-table-progress{height:3px;position:relative;margin-top:3px;background:var(--border);border-radius:3px}
 .v2-app--workspace .stock-mobile-table-progress>span{position:absolute;top:0;height:3px;background:var(--text-secondary);border-radius:3px}
@@ -2173,11 +2170,17 @@
 .v2-app--workspace [data-inline-editor-actions]>button{position:static;pointer-events:auto;margin:0;width:auto;min-width:0;max-width:100%;height:var(--ui-button-height);font-size:13px;white-space:nowrap}
 .v2-app--workspace [data-inline-editor-actions]>button[hidden]{display:none!important}
 .v2-app--workspace [data-inline-editor-actions]>[data-inline-editor-save]{min-width:100px}
-.v2-app--workspace [data-inline-editor-bulk]{background:var(--white);color:var(--text);border:1px solid var(--border)}
-.v2-app--workspace [data-inventory-company-list] [data-stock-mobile-dirty] :is(input:not([type="hidden"]),.ui-select__control){border-color:#111}
+.v2-app--workspace [data-inline-editor-actions]:not([data-inline-editor-selection-actions])>[data-inline-editor-bulk]{background:var(--white);color:var(--text);border:1px solid var(--border)}
+/* One dirty-cell outline, independent of focus and without changing geometry. */
+.v2-app--workspace :is([data-stock-mobile-dirty],[data-people-cell-dirty],[data-people-link-type-dirty],[data-people-link-url-dirty],[data-service-cell-dirty]) :is(input:not([type="hidden"]):not([type="checkbox"]),textarea,.ui-select__control,.duration-picker__button,.ui-compact-check__mark){border-color:#111!important;outline:1px solid #111!important;outline-offset:-1px}
+/* Selected rows and unsaved data are mutually exclusive action states.
+   The existing shared action strip is painted over Z2, never in the table flow. */
+.v2-app--workspace .inventory-manufacturer-z>[data-v2-z-body]{position:relative}
+.v2-app--workspace .inventory-manufacturer-z [data-inline-editor-selection-actions]{position:absolute;inset-inline:0;bottom:4px;width:auto;max-width:100%;margin:0;z-index:18;justify-content:flex-end}
+.v2-app--workspace [data-inline-editor-selection-actions]>[data-stock-selected-delete]{margin-right:auto;min-width:100px}
+.v2-app--workspace [data-inline-editor-selection-actions]>[data-inline-editor-bulk]{min-width:100px;background:var(--surface-dark);color:var(--white);border-color:var(--surface-dark)}
 
 /* Other native mobile editor tables reuse the stock prototype's shared scroll adapter. */
-.v2-app--workspace [data-stock-mobile-table-scroll] :is([data-people-cell-dirty],[data-people-link-type-dirty],[data-people-link-url-dirty],[data-service-cell-dirty]) :is(input:not([type="hidden"]),.ui-select__control,.duration-picker__button){border-color:#111}
 .v2-app--workspace [data-stock-mobile-table-scroll] [data-table-column="identity"] .stock-mobile-identity{font-size:13px}
 
 /* Native mobile table: no grid/flex rules on the table formatting context.
@@ -2220,7 +2223,7 @@
  .v2-app--workspace :is([data-v2-z-body],[data-v2-q-body]):has(.stock-mobile-table-frame) .stock-mobile-table-frame{display:flex;flex-direction:column;flex:0 1 auto;min-height:0;overflow:clip}
  .v2-app--workspace .stock-mobile-table-frame>[data-stock-mobile-table-scroll]{flex:0 1 auto;min-height:0;overflow:auto;overscroll-behavior:none;overflow-anchor:none;scroll-padding-top:44px}
  .v2-app--workspace .stock-mobile-table-progress{flex:0 0 3px}
- .v2-app--workspace :is([data-v2-z-body],[data-v2-q-body]):has(.stock-mobile-table-frame) [data-inline-editor-actions]{position:absolute;right:0;bottom:4px;margin:0;z-index:8}
+ .v2-app--workspace :is([data-v2-z-body],[data-v2-q-body]):has(.stock-mobile-table-frame) [data-inline-editor-actions]:not([data-inline-editor-selection-actions]){position:absolute;right:0;bottom:4px;margin:0;z-index:8}
  .v2-app--workspace :is([data-v2-z-body],[data-v2-q-body]):has(.stock-mobile-table-frame)>:not(:has(.stock-mobile-table-frame),.stock-mobile-table-frame,[data-inline-editor-actions]){flex:0 0 auto}
  html.keyboard-open .v2-app--workspace :is([data-v2-z],[data-v2-z-layer],.v2-layer--standard):has(.stock-mobile-table-frame){padding-bottom:0}
 }

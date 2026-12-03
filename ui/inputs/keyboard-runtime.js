@@ -229,15 +229,22 @@ function keepFocusedFieldVisible() {
   const vv = viewport();
   const visibleBottom = Number(vv?.offsetTop || 0) + Number(vv?.height || window.innerHeight || 0);
   const tableHeader = area === tableRail ? tableRail.querySelector('thead') : null;
-  const upper = bounds.top + (tableHeader?.getBoundingClientRect().height || 0) + 12;
-  let lower = Math.min(bounds.bottom, visibleBottom) - 12;
+  const gap = tableRail ? 2 : 12;
+  const upper = bounds.top + (tableHeader?.getBoundingClientRect().height || 0) + gap;
+  let lower = Math.min(bounds.bottom, visibleBottom) - gap;
   // Z/Q actions float over the form; a field must never be covered by them.
   if (!area.matches('.v2-layer--bottom')) {
     const surface = area.closest('[data-v2-z], [data-v2-z-layer], .v2-layer--standard');
     const actions = tableRail ? surfaceBody?.querySelector('[data-inline-editor-actions]:has(>button:not([hidden]))') : measurableAction(surface);
     if (actions && !actions.hidden && !actions.hasAttribute('data-ui-action-hidden')) {
-      const actionsTop = actions.getBoundingClientRect().top;
-      if (actionsTop > upper) lower = Math.min(lower, actionsTop - 12);
+      // Overlay actions reserve no layout height. Scroll only if a visible
+      // button intersects the field's horizontal band.
+      const buttons = tableRail ? [...actions.querySelectorAll('button:not([hidden])')] : [actions];
+      for (const button of buttons) {
+        const rect = button.getBoundingClientRect();
+        if (rect.height > 0 && rect.top > upper && (!tableRail || (rect.left < fieldBounds.right && rect.right > fieldBounds.left)))
+          lower = Math.min(lower, rect.top - gap);
+      }
     }
   }
   if (lower <= upper) return;
@@ -308,7 +315,8 @@ document.addEventListener('visibilitychange', onViewportChange);
 
 new MutationObserver(records => {
   scheduleActionSync();
-  if (records.some(record => record.attributeName === 'hidden' && record.target.closest?.('[data-inline-editor-actions]'))) scheduleFocusedFieldVisibility();
+  if (activeEditable()?.closest('[data-stock-mobile-table-scroll]') && records.some(record =>
+    record.attributeName === 'hidden' && !record.target.hidden && record.target.closest?.('[data-inline-editor-actions]'))) scheduleFocusedFieldVisibility();
 }).observe(document.body, {
   childList: true,
   subtree: true,

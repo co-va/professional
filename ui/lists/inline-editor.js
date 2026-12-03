@@ -68,7 +68,7 @@ export function removeInlineSave(host){
   actionOwners.get(host)?.remove();actionOwners.delete(host);
   saveOwners.delete(host);
 }
-export function mountInlineSave(host,{onBulk,bulkLabel='Присвоить значение'}={}){
+export function mountInlineSave(host,{onBulk,bulkLabel='Присвоить значение',bulkVariant='secondary',deleteButton=null}={}){
   if(!host)return null;
   const previous=saveOwners.get(host);
   const save=host.querySelector('[data-inline-editor-save]');
@@ -78,9 +78,10 @@ export function mountInlineSave(host,{onBulk,bulkLabel='Присвоить зн�
   const actions=host.ownerDocument.createElement('div');
   actions.setAttribute('data-inline-editor-actions','');
   if(onBulk){
-    actions.innerHTML=button(bulkLabel,{variant:'secondary',data:'data-inline-editor-bulk hidden'});
+    actions.innerHTML=button(bulkLabel,{variant:bulkVariant,data:'data-inline-editor-bulk hidden'});
     actions.querySelector('[data-inline-editor-bulk]')?.addEventListener('click',event=>onBulk(event.currentTarget));
   }
+  if(deleteButton){actions.setAttribute('data-inline-editor-selection-actions','');actions.prepend(deleteButton);}
   actions.append(save);
   host.after(actions);
   saveOwners.set(host,save);actionOwners.set(host,actions);
