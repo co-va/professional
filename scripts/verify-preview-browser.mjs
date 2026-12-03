@@ -423,7 +423,7 @@ try {
   const groupingValues=page.locator('[data-order-grouping-values]');
   await grouping.waitFor({state:'visible'});
   assert.ok(await grouping.isChecked()&&await groupingValues.isChecked(),'Both grouping levels enabled by default');
-  assert.equal(await grouping.getAttribute('aria-label'),'Группировать по категориям');
+  assert.equal(await grouping.getAttribute('aria-label'),'Группировать по группам');
   assert.equal(await groupingValues.getAttribute('aria-label'),'Группировать по типам');
   assert.deepEqual(await page.locator('[data-inventory-sort-choice]').allTextContents(),['По порядку','В обратном порядке','Название А—Я','Название Я—А']);
   await groupingValues.uncheck();
