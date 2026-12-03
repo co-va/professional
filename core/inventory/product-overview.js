@@ -206,7 +206,7 @@ function supplierRows(item) {
           { label: 'Цена', value: money(supplierListPrice(item, offer)) || '—' },
           { label: 'Скидка', value: offer.discountPercent == null
             ? '—' : num(offer.discountPercent, 2) + '%' },
-          { label: 'Со скидкой', value: money(candidatePrice(offer)) || '—' },
+          { label: 'Стоимость', value: money(candidatePrice(offer)) || '—' },
         ],
       },
       interactive: true,
@@ -231,7 +231,7 @@ function openStockSupplierInfo(itemId, offerId, onSaved = () => {}) {
       ? item.catalogName : '')) +
     detail('Цена', money(offer.listPrice)) +
     detail('Скидка', offer.discountPercent == null ? '' : num(offer.discountPercent, 2) + '%') +
-    detail('Цена со скидкой', money(candidatePrice(offer))) + '</div>';
+    detail('Стоимость', money(candidatePrice(offer))) + '</div>';
   return mountModal(document.body, modal(html, {
     title: 'Контрагент', variant: 's', surface: 'app',
   }));
