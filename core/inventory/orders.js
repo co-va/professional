@@ -14,6 +14,7 @@ import { getProfile } from '../profile/data.js';
 import { orderDraftStorageKey,readOrderDraft,writeOrderDraft,remainingOrderDraft } from './order-drafts.js';
 import { stockRootCriterion, stockNestedCriteria } from './stock-catalog.js';
 import { moveDesktopQTool } from '../../ui/v2/z-layout.js';
+import { mobileInlineTableMarkup, syncMobileInlineTableScroll } from '../../ui/lists/inline-editor.js';
 import { escapeHtml } from '../../ui/utils/escape-html.js';
 import {
   getInventoryItem, getInventoryItems, getInventoryOrder, getInventoryOrders,
@@ -269,6 +270,7 @@ function initialOrderLines(catalog, recommendations, manufacturerFilter = '', ex
 
 function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufacturerFilter = '', sorting = 'position', directSuppliers = null, fullCatalog = false, stockOnly = false } = {}, existing = null, onSaved = () => {}, seedItemIds = []) {
   const direct=Array.isArray(directSuppliers)&&(fullCatalog||seedItemIds.length>0)&&!existing;
+  const mobileTable=direct&&fullCatalog&&!inventoryDesktop(root);
   const seed=new Set(seedItemIds.map(String));
   const catalog = getInventoryItems().filter(item=>stockOnly&&seed.size?seed.has(String(item.itemId)):!direct||fullCatalog||seed.has(String(item.itemId)));
   const quoteFor=item=>fullCatalog&&item.orderCatalogRow?{price:item.orderCatalogPrice,expectedPrice:item.orderCatalogPrice}:stockOnly?(item.stockOrderQuote||null):direct&&!supplier?null:orderSupplierQuote(item,supplier);
@@ -339,15 +341,28 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
   };
   const includedRows = direct?'':rows.map((item, index) => selected.has(item.itemId) ? rowMarkup(item, index) : '').join('');
   const excludedRows = direct?'':rows.map((item, index) => !selected.has(item.itemId) ? rowMarkup(item, index) : '').join('');
-  const directTable=()=>inventoryTable(rows.map((item,index)=>({item,index})),[
+  let mountedOrderRail=null;
+  const mountMobileOrderTable=host=>{
+    const rail=host.querySelector('[data-stock-mobile-table-scroll]');
+    if(!rail||rail===mountedOrderRail)return;
+    mountedOrderRail=rail;syncMobileInlineTableScroll(host);
+  };
+  const directTable=()=>{
+    const table=inventoryTable(rows.map((item,index)=>({item,index})),[
     {key:'select',label:'',narrow:true,header:()=>compactCheck({data:'data-order-seed-all',aria:'Выбрать все оставшиеся позиции'}),render:({item,index})=>compactCheck({data:'data-order-seed-check="'+index+'"',aria:'Включить в заказ '+item.name})},
-    {key:'name',label:'Наименование',render:({item,index})=>'<span class="inventory-order-seed-name" data-inventory-order-row="'+index+'" title="'+escapeHtml(item.name)+'">'+escapeHtml(item.name)+'</span>'+
-      '<small class="ui-list__secondary" data-inventory-order-balance>'+escapeHtml(orderItemBalance(item))+'</small>'},
+    {key:mobileTable?'identity':'name',label:'Наименование',render:({item,index})=>(mobileTable?'<div class="stock-mobile-identity">':'')+'<span class="inventory-order-seed-name" data-inventory-order-row="'+index+'" title="'+escapeHtml(item.name)+'">'+escapeHtml(item.name)+'</span>'+
+      '<small class="ui-list__secondary" data-inventory-order-balance>'+escapeHtml(orderItemBalance(item))+'</small>'+(mobileTable?'</div>':'')},
     {key:'thresholds',label:'Минимальный / Критический',header:()=>'<span class="inventory-threshold-stack"><strong>Мин.</strong><span>Крит.</span></span>',render:({item})=>orderDemandStack(item)},
     {key:'quantity',label:'Кол-во',narrow:true,render:({item,index})=>field({label:'',name:'orderPackages-'+index,type:'number',min:'1',max:'100000',step:'1',inputmode:'numeric',value:fullCatalog?'':String(selected.get(item.itemId)||1),placeholder:stockOnly&&item.suggestedQuantity>0?String(suggestedPacks(item)):'',aria:'Количество '+item.name+(fullCatalog?', '+orderReceiptUnit(item):'')})+(fullCatalog?'<small class="ui-list__secondary">'+orderReceiptUnit(item)+'</small>':'')},
     {key:'price',label:'Цена',narrow:true,render:({item,index})=>field({label:'',name:'orderPrice-'+index,type:'number',min:'0',max:'100000000',step:'0.01',inputmode:'decimal',value:fullCatalog&&(stockOnly?quoteFor(item)?.expectedPrice??quoteFor(item)?.price:quoteFor(item)?.price)!=null?String(stockOnly?quoteFor(item)?.expectedPrice??quoteFor(item)?.price:quoteFor(item)?.price):'',placeholder:'—',aria:'Цена '+item.name})},
     {key:'total',label:'Сумма',narrow:true,render:({index})=>'<span data-inventory-order-line-total="'+index+'">—</span>'}
-  ],'Заказ');
+    ],'Заказ');
+    if(!mobileTable)return table;
+    // Same native table, column sizing, group bands and scroll affordance as Stock.
+    const widths=[36,144,144,144,144,144];
+    const colgroup='<colgroup>'+widths.map(width=>'<col style="width:'+width+'px">').join('')+'</colgroup>';
+    return mobileInlineTableMarkup(table.replace('<table>','<table style="width:'+widths.reduce((sum,width)=>sum+width,0)+'px;table-layout:fixed">'+colgroup));
+  };
   const markup = direct?'<div class="form-grid inventory-order-seed-form" data-inventory-order-review>'+
     (fullCatalog?'<div class="inventory-order-catalog-controls">':'')+
     (fullCatalog?'<div class="inventory-movement-counterparty-heading"><span>Контрагент</span>'+
@@ -359,7 +374,7 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
       select({label:'',aria:'Режим каталога',name:'orderCatalogMode',value:currentMode,options:DESKTOP_ORDER_MODES})+
       '<div data-order-manufacturer-host>'+select({label:'',aria:'Производитель',name:'orderCatalogManufacturer',value:'',options:[{value:'',label:'Производитель не выбран'}]})+'</div>'+
       '</div>'+field({label:'Примечание',name:'orderCatalogNote',value:''})+'</div>':'')+
-    '<div class="inventory-order-seed-summary" data-inventory-order-seed-summary aria-live="polite">'+
+    '<div class="inventory-order-seed-summary ui-table-totals" data-inventory-order-seed-summary aria-live="polite">'+
       '<div class="inventory-order-seed-counts"><output data-inventory-order-selection-count></output><output data-inventory-order-quantity-total></output></div>'+
       '<div class="inventory-order-seed-money"><output data-inventory-order-total></output><small data-inventory-order-unpriced hidden></small></div>'+
     '</div>'+
@@ -424,7 +439,7 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
     const sheet=layer.querySelector('.v2-layer--standard');
     sheet?.classList.add('inventory-order-seed-q');
     // Same Desktop Q owner and two tool rows as the accepted transfer Q.
-    if(moveDesktopQTool(submit)){
+    if(moveDesktopQTool(submit,{compactHeader:mobileTable})){
       submit.classList.add('inventory-order-seed-save');
       if(fullCatalog){
         const header=layer.querySelector('[data-v2-q-header-content]');
@@ -435,7 +450,12 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
         tools.innerHTML=field({name:'orderCatalogSearch',type:'search',placeholder:'Поиск',aria:'Поиск',autocomplete:'off',data:'data-order-catalog-search'})+
           compactButton({kind:'filter',data:'data-order-catalog-filter title="Фильтр" aria-pressed="false"',aria:'Фильтр'})+
           compactButton({kind:'sort',data:'data-order-catalog-sort title="Сортировка" aria-pressed="false"',aria:'Сортировка'});
-        header.append(tools);
+        if(mobileTable){
+          // On iPhone the query controls belong immediately above the table totals.
+          tools.className='inventory-order-mobile-query ui-header-query';
+          tools.removeAttribute('data-desktop-q-secondary-tools');
+          layer.querySelector('[data-inventory-order-seed-summary]').before(tools);
+        }else header.append(tools);
       }
     }
   }
@@ -731,7 +751,9 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
     rows.splice(0,rows.length,...sortOrderCatalogRows(items,catalogSorting));
     indexByItem.clear();selected.clear();chosen.clear();manuallyChanged.clear();
     rows.forEach((item,index)=>{indexByItem.set(item.itemId,index);selected.set(item.itemId,1);});
-    layer.querySelector('[data-inventory-order-seed-table]').innerHTML=directTable();
+    const tableHost=layer.querySelector('[data-inventory-order-seed-table]');
+    tableHost.innerHTML=directTable();
+    if(mobileTable)mountMobileOrderTable(tableHost);
     for(const [index,item] of rows.entries()){
       const saved=draft.get(item.itemId);
       if(!saved)continue;
@@ -932,6 +954,7 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
     }
   });
   if(fullCatalog){if(supplier)void setSupplier(supplier);else replaceSource(warehouseRows,accountId?persistedDraft():sourceDrafts.get(''));}
+  if(mobileTable)mountMobileOrderTable(layer);
   filterCatalog();
   sync();
   if(direct&&!fullCatalog&&selected.size>500)errorHost.textContent='Выбирайте не более 500 позиций на один заказ.';
