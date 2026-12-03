@@ -113,7 +113,7 @@ export function openManualSupplierOffer(itemId, offerId, onSaved = () => {}, cre
     return values;
   };
   const initial=read();
-  const inherited=Boolean(!offer?.supplierSku&&defaults.supplierSku.fallback||offer?.listPrice==null&&defaults.listPrice.fallback);
+  const inherited=Boolean(!offer?.supplierSku&&defaults.supplierSku.fallback||offer?.listPrice==null&&defaults.listPrice.fallback||offer&&!offer.catalogItemId&&offer.actualPrice!=null);
   let busy=false;
   const sync=()=>{
     const values=read();

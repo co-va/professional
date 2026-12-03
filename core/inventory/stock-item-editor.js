@@ -2,6 +2,7 @@ import {
   actionBlock, button, compactButton, field, modal, mountModal, openNotice, select,
 } from '../../ui/ui.js';
 import { compactCheck } from '../../ui/selection/check-list.js';
+import { moveDesktopQTool } from '../../ui/v2/z-layout.js';
 import { escapeHtml } from '../../ui/utils/escape-html.js';
 import { getInventoryItem, getInventoryItems, getInventorySnapshot } from './data.js';
 import { stockItemMetrics } from './stock-metrics.js';
@@ -90,7 +91,7 @@ export function openQuickStockItemX(defaults = {}, onSaved = () => {}) {
     actionBlock(button('Применить', { data: 'data-quick-stock-apply', type: 'submit' })) +
     '<p class="form-error" data-stock-position-error hidden role="alert"></p></form>';
   const layer = mountModal(document.body, modal(content, {
-    title: 'Новая позиция', variant: 'x', surface: 'app', xRole: 'editor',
+    title: 'Складская единица', variant: 'x', surface: 'app', xRole: 'editor',
   }));
   if (!layer) return null;
   const form = layer.querySelector('[data-quick-stock-position]');
@@ -294,6 +295,7 @@ export function openStockItemQEditor(itemId = '', defaults = {}, onSaved = () =>
   const creating = !current;
   const item = current || {
     name: defaults.name || '', manufacturer: defaults.manufacturer || '',
+    sku: defaults.sku || '', barcode: defaults.barcode || '',
     receiptUnit: 'шт.', unit: 'шт.', canConsume: false,
     // The same stock form is opened from Inventory or from Service → Товары.
     // Only a new item created from Service starts with «Продажа» enabled.
@@ -343,6 +345,7 @@ export function openStockItemQEditor(itemId = '', defaults = {}, onSaved = () =>
     '<div data-stock-groups></div>' +
     '<div class="inventory-editor-row">' +
       field({ label: 'Артикул', name: 'sku', value: original.sku }) +
+      field({ label: 'Штрихкод', name: 'barcode', value: original.barcode }) +
     '</div></div>';
   const consumption = '<div class="inventory-editor-group">' +
     '<div data-stock-content-fields></div>' +
@@ -392,6 +395,10 @@ export function openStockItemQEditor(itemId = '', defaults = {}, onSaved = () =>
   }));
   if (!layer) return null;
   const form = layer.querySelector('[data-stock-full-position]');
+  const saveAction=form.querySelector('[data-stock-full-apply]');
+  form.id='stock-position-'+(globalThis.crypto?.randomUUID?.()||String(Date.now()));
+  saveAction.setAttribute('form',form.id);
+  moveDesktopQTool(saveAction,{compactHeader:true});
   const input = name => form.elements.namedItem(name);
   const read = name => textValue(input(name)?.value);
   const enabled = type => Boolean(form.querySelector('[data-stock-option="' + type + '"]')?.checked);
@@ -536,11 +543,14 @@ export function openStockItemQEditor(itemId = '', defaults = {}, onSaved = () =>
   syncModes();
   const commit = async event => {
     event.preventDefault();
-    const apply = form.querySelector('[data-stock-full-apply]');
+    const apply = saveAction;
     if (apply.disabled) return;
     try {
       const name = read('name');
       checkUniqueName(name, item.itemId);
+      const barcode=read('barcode');
+      if(barcode&&(creating||barcode!==original.barcode)&&getInventoryItems().some(row=>row.itemId!==item.itemId&&String(row.barcode||'').trim()===barcode))
+        throw Error('Складская единица с этим штрихкодом уже существует. Выберите её в остатках.');
       const receiptNow = read('receiptUnit');
       const packNow = receiptNow === 'уп.'
         ? optionalAmount(read('packPieces'), 'Шт. в упаковке', { integer: true, positive: true }) : 1;
@@ -555,8 +565,8 @@ export function openStockItemQEditor(itemId = '', defaults = {}, onSaved = () =>
         patch.packageQuantity = packNow;
       if (!purchase.locked && !same(priceNow, optionalFinite(originalPrice)))
         patch.referencePrice = priceNow;
-      for (const key of ['manufacturer', 'sku']) {
-        if (read(key) !== original[key]) patch[key] = read(key);
+      for (const key of ['manufacturer', 'sku', 'barcode']) {
+        if (creating || read(key) !== original[key]) patch[key] = read(key);
       }
       const pos = read('position');
       if (pos !== original.position) {

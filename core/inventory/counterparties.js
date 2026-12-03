@@ -14,7 +14,7 @@ import { getProfile } from '../profile/data.js';
 import { moveDesktopQTool } from '../../ui/v2/z-layout.js';
 import { getInventoryItems, getInventoryOrders } from './data.js';
 import { catalogDisclosure } from './catalog-ui.js';
-import { manualSupplierList, openManualSupplierOffer, openSupplierOfferCheck } from './manual-supplier-offers.js';
+import { manualSupplierList, openManualSupplierOffer } from './manual-supplier-offers.js';
 import { invalidateInventoryNavigationCache, loadInventory, createInventoryItem, updateInventoryItem, createInventoryPurchaseOrder, archiveInventorySupplierOffer } from './service.js';
 import { getCardAppearanceTemplate, saveCardAppearanceTemplate } from '../card-appearance-templates.js';
 import { loadAuxiliaryState } from '../runtime/auxiliary-state.js';
@@ -959,7 +959,7 @@ async function openCatalogRow(company, row, { itemId = '', onLinked = () => {} }
     <p>Стоимость: ${money(supplierEffectivePrice(row, company))}</p>
     <p>РРЦ: ${money(row.retailPrice)}</p>
     ${select({ label: 'Карточка склада', name: 'itemId', value: itemId,
-      options: [{ value: '', label: 'Выбрать товар' },
+      options: [{ value: '', label: 'Выбрать складскую единицу' },
         ...items.map(item => ({ value: item.itemId, label: [item.manufacturer, item.name].filter(Boolean).join(' · ') }))],
       searchable: true })}
     <div data-catalog-row-unit-fields hidden>
@@ -1638,8 +1638,8 @@ async function openSelectedCatalogCards(company, rows, onLinked = () => {}, sugg
     list({
       className: 'ui-list--dense',
       items: [
-        { title: 'Создать новую', interactive: true,
-          data: 'data-company-create-new', aria: 'Создать новую карточку' },
+        { title: 'Создать складскую единицу', interactive: true,
+          data: 'data-company-create-new', aria: 'Создать складскую единицу карточку' },
         { title: 'Выбрать из склада', interactive: true,
           data: 'data-company-use-existing', aria: 'Выбрать существующую карточку' },
       ],
@@ -1648,55 +1648,22 @@ async function openSelectedCatalogCards(company, rows, onLinked = () => {}, sugg
   ));
   if (!menu) return;
 
-  const needsUnits = (row, itemId) => {
-    const item = getInventoryItems().find(entry => String(entry.itemId) === String(itemId));
-    const norm = value => String(value || '').trim().toLocaleLowerCase('ru-RU').replace(/\.$/, '');
-    return Boolean(row.unit && item?.unit && norm(row.unit) !== norm(item.unit));
-  };
-  const link = async (row, itemId, unitsPerOffer = null) => {
-    if (!itemId) throw new Error('Не выбрана карточка склада.');
-    if (needsUnits(row, itemId) && !(unitsPerOffer > 0))
-      throw new Error('Укажите количество единиц склада в предложении.');
+  const link = async (row, itemId) => {
+    const item=getInventoryItems().find(entry=>String(entry.itemId)===String(itemId));
+    if(!item)throw Error('Складская единица не найдена.');
+    if(row.barcode && item.barcode && String(row.barcode).trim()!==String(item.barcode).trim())
+      throw Error('Штрихкод отличается. Выберите соответствующую складскую единицу.');
     await json('/' + urlId(company.id) + '/catalog/' + urlId(row.id) + '/link', {
-      method: 'POST', body: { itemId, ...(unitsPerOffer > 0 ? { unitsPerOffer } : {}) },
+      method:'POST',body:{itemId,...(Number(item.packageQuantity)>0?{unitsPerOffer:Number(item.packageQuantity)}:{})},
     });
     await loadInventory();
+    if(!getInventoryItems().find(entry=>String(entry.itemId)===String(itemId))?.supplierOffers?.some(offer=>
+      String(offer.counterpartyId)===String(company.id)&&String(offer.catalogItemId)===String(row.id)))
+      throw Error('Сервер не подтвердил связь с каталогом.');
     onLinked(row);
   };
-  const finishLink = (row, itemId, onDone) => {
-    if (!needsUnits(row, itemId)) {
-      void link(row, itemId).then(onDone).catch(error =>
-        openNotice({ title: 'Связь с карточкой', message: errText(error) }));
-      return;
-    }
-    const entry = getInventoryItems().find(item => String(item.itemId) === String(itemId));
-    const unitLayer = mountModal(document.body, modal(
-      '<p>' + escapeHtml(row.name) + '</p>' +
-      '<p class="ui-list__secondary">У поставщика: ' + escapeHtml(row.unit) +
-      ' · В карточке: ' + escapeHtml(entry?.unit || '—') + '</p>' +
-      field({ label: 'Единиц склада в предложении', name: 'unitsPerOffer', type: 'number',
-        min: '0.001', step: 'any', required: true }) +
-      '<p class="form-error" role="alert" data-company-link-units-error></p>' +
-      actionBlock(button('Применить', { data: 'data-company-link-units-save' })),
-      { title: 'Количество в упаковке', variant: 'q', surface: 'app' },
-    ));
-    unitLayer?.querySelector('[data-company-link-units-save]')?.addEventListener('click', async event => {
-      const save = event.currentTarget;
-      const status = unitLayer.querySelector('[data-company-link-units-error]');
-      const units = Number(unitLayer.querySelector('[name="unitsPerOffer"]')?.value);
-      if (!Number.isFinite(units) || units <= 0) {
-        status.textContent = 'Укажите положительное количество.'; return;
-      }
-      save.disabled = true;
-      try {
-        await link(row, itemId, units);
-        unitLayer.v2Close?.();
-        onDone();
-      } catch (error) {
-        status.textContent = errText(error);
-        save.disabled = false;
-      }
-    });
+  const finishLink = (row,itemId,onDone) => {
+    void link(row,itemId).then(onDone).catch(error=>openNotice({title:'Контрагент',message:errText(error)}));
   };
   const progress = index => rows.length === 1 ? '' : (index + 1) + ' из ' + rows.length;
   const next = (mode, index) => {
@@ -1706,6 +1673,11 @@ async function openSelectedCatalogCards(company, rows, onLinked = () => {}, sugg
   const run = async (mode, index) => {
     const row = rows[index];
     if (!row) return;
+    const matchingBarcode=String(row.barcode||'').trim();
+    const sameIdentity=getInventoryItems().filter(item=>
+      (matchingBarcode && String(item.barcode||'').trim()===matchingBarcode)||
+      (item.supplierOffers||[]).some(offer=>String(offer.counterpartyId)===String(company.id)&&String(offer.catalogItemId)===String(row.id)));
+    if(mode==='new'&&sameIdentity.length){mode='existing';}
     if (mode === 'new') {
       const { openItemEditor } = await import('./inventory.js');
       openItemEditor(document.body, '', {
@@ -1725,13 +1697,14 @@ async function openSelectedCatalogCards(company, rows, onLinked = () => {}, sugg
     const matches = sku ? inventoryItems.filter(item =>
       String(item.sku || '').trim().toLocaleLowerCase('ru-RU') === sku) : [];
     const suggested = linked.length === 1 ? linked[0].itemId
+      : sameIdentity.length===1 ? sameIdentity[0].itemId
       : suggestedItemId(row) || (matches.length === 1 ? matches[0].itemId : '');
     const layer = mountModal(document.body, modal(
       '<p>' + escapeHtml(row.name) + '</p>' +
       (progress(index) ? '<p class="ui-list__secondary">' + progress(index) + '</p>' : '') +
       select({
         label: 'Карточка склада', name: 'itemId', value: suggested,
-        options: [{ value: '', label: 'Выберите товар' },
+        options: [{ value: '', label: 'Выберите складскую единицу' },
           ...inventoryItems.map(item => ({ value: item.itemId,
             label: [item.manufacturer, item.name].filter(Boolean).join(' · ') }))],
         searchable: true,
@@ -1744,14 +1717,9 @@ async function openSelectedCatalogCards(company, rows, onLinked = () => {}, sugg
     submit?.addEventListener('click', async () => {
       const itemId = layer.querySelector('[name="itemId"]')?.value;
       const errorHost = layer.querySelector('[data-company-link-error]');
-      if (!itemId) { errorHost.textContent = 'Выберите товар.'; return; }
+      if (!itemId) { errorHost.textContent = 'Выберите складскую единицу.'; return; }
       submit.disabled = true;
       try {
-        if (needsUnits(row, itemId)) {
-          layer.v2Close?.();
-          finishLink(row, itemId, () => next(mode, index + 1));
-          return;
-        }
         await link(row, itemId);
         layer.v2Close?.();
         next(mode, index + 1);
@@ -2335,7 +2303,7 @@ async function confirmSupplierCatalogLink(company, row, itemId, unitsPerOffer = 
     method: 'POST', body: { itemId, ...(unitsPerOffer>0?{unitsPerOffer}:{}) },
   });
   if (String(response?.itemId || '') !== String(itemId) || !response?.offerId)
-    throw new Error('Core не подтвердил привязку товара.');
+    throw new Error('Core не подтвердил привязку складской единицы.');
   await loadInventory();
   const saved = getInventoryItems().find(item => String(item.itemId) === String(itemId));
   const offer = (saved?.supplierOffers || []).find(entry =>
@@ -2343,24 +2311,7 @@ async function confirmSupplierCatalogLink(company, row, itemId, unitsPerOffer = 
     && String(entry.catalogItemId) === String(row.id));
   if (!offer?.offerId || String(saved?.primaryOfferId || '') !== String(offer.offerId)
     || String(saved?.catalogName || '') !== String(row.name || ''))
-    throw new Error('Связь с товаром поставщика не подтверждена. Обновите склад.');
-  return saved;
-}
-
-// Company-only linking also works without an uploaded catalog. Core persists
-// the supplier offer; never send the user to an empty product list.
-async function confirmSupplierCompanyLink(company, itemId) {
-  const result = await json('/' + urlId(company.id) + '/link-item', {
-    method: 'POST', body: { itemId },
-  });
-  if (String(result?.itemId || '') !== String(itemId) || !result?.offerId)
-    throw new Error('Core не подтвердил привязку контрагента.');
-  await loadInventory();
-  const saved = getInventoryItems().find(item => String(item.itemId) === String(itemId));
-  const offer = (saved?.supplierOffers || []).find(entry =>
-    String(entry.counterpartyId) === String(company.id)
-    && String(entry.offerId) === String(result.offerId));
-  if (!offer) throw new Error('Сохранённая связь с контрагентом не найдена.');
+    throw new Error('Связь с позицией контрагента не подтверждена. Обновите склад.');
   return saved;
 }
 
@@ -2453,20 +2404,12 @@ export async function openSupplierAssociation(itemId, onSaved = () => {}, anchor
     layer.v2Close?.();
     if(active())openManualSupplierOffer(itemId,null,()=>{if(active())onSaved();},{company});
   };
-  const linkCompany = async company => {
-    const current=getInventoryItems().find(entry=>String(entry.itemId)===String(itemId));
-    if(!current)throw Error('Товар не найден.');
-    // Selecting an already associated company is idempotent.
-    if(!offersFor(company.id).length){
-      await confirmSupplierCompanyLink(company,itemId);
-    }
-  };
   create?.addEventListener('click',()=>{
     if(linking||!active())return;
     layer.v2Close?.();
     openInventoryCounterpartyCreation(async company=>{
       if(!active()||!company?.id)return;
-      try{if(companyOnly){openCompanyOffer(company);return;}await linkCompany(company);if(active())onSaved();}
+      try{openCompanyOffer(company);}
       catch(cause){if(active())openNotice({title:'Контрагент создан',message:'Не удалось привязать к товару. '+errText(cause)});}
     });
   });

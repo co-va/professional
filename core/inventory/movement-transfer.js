@@ -121,8 +121,8 @@ export function openInventoryTransfer(onSaved = () => {}, {
         ? '<output class="inventory-transfer-count" aria-label="Всего позиций: '+selected.length+'; выбрано: 0" aria-live="polite">'+selected.length+' / 0</output>' +
           '<div data-inventory-transfer-rows></div>' +
           '<p class="ui-list__secondary">Без количества — только карточка в другом складе. С количеством — перемещение остатка.</p>'
-        : select({ label: 'Товар', name: 'itemId', value: '',
-            options: [{ value: '', label: 'Выбрать товар' },
+        : select({ label: 'Складская единица', name: 'itemId', value: '',
+            options: [{ value: '', label: 'Выбрать позицию' },
               ...stock.map(item => ({
                 value: item.itemId,
                 label: [item.manufacturer, item.name].filter(Boolean).join(' · '),
@@ -455,7 +455,7 @@ export function openInventoryTransfer(onSaved = () => {}, {
     } catch (cause) {
       pending = false;
       validate();
-      error.textContent = cause instanceof Error ? cause.message : 'Не удалось переместить товар.';
+      error.textContent = cause instanceof Error ? cause.message : 'Не удалось переместить позицию.';
     }
   });
   if (batch) renderBatch();
