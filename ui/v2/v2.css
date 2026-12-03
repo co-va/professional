@@ -2176,7 +2176,8 @@
 /* Selected rows and unsaved data are mutually exclusive action states.
    The existing shared action strip is painted over Z2, never in the table flow. */
 .v2-app--workspace .inventory-manufacturer-z>[data-v2-z-body]{position:relative}
-.v2-app--workspace .inventory-manufacturer-z [data-inline-editor-selection-actions]{position:absolute;inset-inline:0;bottom:4px;width:auto;max-width:100%;margin:0;z-index:18;justify-content:flex-end}
+.v2-app--workspace .inventory-manufacturer-z [data-inline-editor-selection-actions]{position:absolute;inset-inline:12px;bottom:12px;width:auto;max-width:calc(100% - 24px);margin:0;z-index:18;justify-content:flex-end}
+.v2-app--workspace .inventory-manufacturer-z [data-inline-editor-selection-actions]>button:not([hidden]){box-shadow:0 4px 10px rgba(0,0,0,.14)}
 .v2-app--workspace [data-inline-editor-selection-actions]>[data-stock-selected-delete]{margin-right:auto;min-width:100px}
 .v2-app--workspace [data-inline-editor-selection-actions]>[data-inline-editor-bulk]{min-width:100px;background:var(--surface-dark);color:var(--white);border-color:var(--surface-dark)}
 

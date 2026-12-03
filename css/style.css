@@ -2,6 +2,6 @@
 *{box-sizing:border-box}button,input,select,textarea{font:inherit;color:inherit}html{min-height:100%;background:var(--surface-dark)}html,body{margin:0}body{min-width:320px;min-height:100dvh;overflow-x:hidden;overscroll-behavior-x:none;background:var(--surface-dark)}.app-shell{position:relative;width:min(100%,var(--app-max-width));min-height:100dvh;margin:0 auto;background:var(--app-bg);box-shadow:0 0 0 1px rgba(17,17,17,.08);padding-top:env(safe-area-inset-top)}.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}.muted{color:var(--text-secondary);font-size:13px}
 /* Shared screen anchor: iOS may pan the visual viewport, never H/Y/Z. */
 html:has([data-v2-app]),body:has([data-v2-app]){height:100%;overflow:hidden;overscroll-behavior:none;background:var(--surface-dark)}
-/* One fixed root compensates the native visual viewport pan in layout coordinates.
-   H/Z/Q stay fixed in visible screen coordinates; only the inner work area changes. */
-.app-shell:has([data-v2-app]){position:fixed;top:0;left:0;right:0;transform:translate3d(var(--ui-visual-left,0px),var(--ui-visual-top,0px),0);width:min(var(--app-stable-vw,100%),var(--app-max-width));height:var(--app-stable-vh,100dvh);min-height:0;padding-top:0;overflow:hidden;background:var(--surface-dark)}
+/* The shell never tracks VisualViewport offsets. Native focus must not
+   translate H/Z/Q; only the scrollable work area can be adjusted. */
+.app-shell:has([data-v2-app]){position:fixed;top:0;left:0;right:0;transform:none;width:min(var(--app-stable-vw,100%),var(--app-max-width));height:var(--app-stable-vh,100dvh);min-height:0;padding-top:0;overflow:hidden;background:var(--surface-dark)}

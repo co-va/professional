@@ -114,12 +114,8 @@ function syncViewport() {
 
   setRootPixel('--app-stable-vh', stableHeight);
   setRootPixel('--app-stable-vw', stableWidth);
-  // Restore the accepted single-root visual viewport compensation. The
-  // native viewport can pan independently of layout; never move individual layers.
-  const visualTop = desktopViewport ? 0 : Math.max(0, Math.round(Number(viewport()?.offsetTop || 0)));
-  const visualLeft = desktopViewport ? 0 : Math.max(0, Math.round(Number(viewport()?.offsetLeft || 0)));
-  setRootPixel('--ui-visual-top', visualTop);
-  setRootPixel('--ui-visual-left', visualLeft);
+  // Never apply VisualViewport pan offsets to the shell. WebKit can
+  // report stale offsets during the native keyboard animation.
   const nextInset = keyboardOpen ? keyboardInset : 0;
   const priorInset = Number.parseFloat(root.style.getPropertyValue('--ui-keyboard-inset')) || 0;
   setRootPixel('--ui-keyboard-inset', nextInset);
@@ -273,8 +269,7 @@ function scheduleFocusedFieldVisibility() {
   focusFrame = requestAnimationFrame(keepFocusedFieldVisible);
 }
 
-// Follow WebKit's staggered viewport events at the single accepted root anchor.
-// Never translate individual H/Z/Q surfaces.
+// Track only the keyboard inset and recovery, never root translation.
 function followVisualViewport() {
   trackingFrame = 0;
   if (document.visibilityState === 'hidden') return;
@@ -296,6 +291,21 @@ function onViewportChange() {
   syncViewport();
   if (root.classList.contains('keyboard-open')) ensureViewportTracking();
 }
+
+// Intercept initial iOS tap focus before Safari's default focus scroll.
+// Native picker controls and an already focused field retain their normal
+// interactions. The real input stays in place and owns its keyboard.
+document.addEventListener('mousedown', (event) => {
+  const field = event.target;
+  const touchWebKit = /iPad|iPhone|iPod/.test(window.navigator?.userAgent || '')
+    || (/Macintosh/.test(window.navigator?.userAgent || '') && window.navigator?.maxTouchPoints > 1);
+  if (!touchWebKit || event.button !== 0 || !event.cancelable || event.defaultPrevented
+      || !field?.matches?.(EDITABLE_SELECTOR) || field === document.activeElement
+      || field.matches('input[type="date"],input[type="time"],input[type="datetime-local"],input[type="month"],input[type="week"],input[type="color"]')
+      || !field.closest('[data-v2-app]') || typeof field.focus !== 'function') return;
+  event.preventDefault();
+  field.focus({ preventScroll: true });
+}, { capture: true, passive: false });
 
 document.addEventListener('focusin', (event) => {
   if (!event.target?.matches?.(EDITABLE_SELECTOR)) return;
