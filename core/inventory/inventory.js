@@ -2385,7 +2385,7 @@ function openManufacturerStock(root, manufacturer, groupContext = null) {
         await stockTableSave(tableEdit,actualManufacturer,{plan,token});
       }
       if(stockTableAuditDirty(tableEdit))await stockTableSaveAudit(tableEdit);
-      tableEdit.active=false;tableEdit.mobileFields=[];tableEdit.originalOrder=null;
+      tableEdit.active=false;delete tableEdit.mobileFields;tableEdit.originalOrder=null;
     }
     catch(error){openNotice({title:'Не удалось сохранить',message:error?.message||'Проверьте изменения.'});}
     finally{tableEdit.busy=false;if(layer.isConnected)renderList();}
