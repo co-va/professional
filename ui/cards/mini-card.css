@@ -72,6 +72,7 @@
 
 /* Record viewer only: once settings are unavailable, reclaim the empty button slot. */
 .mini-card--record-person .mini-card__record-top--no-left{grid-template-columns:minmax(0,1fr) 44px}
+.mini-card--details-selection .mini-card__record-top--no-left{grid-template-columns:minmax(0,1fr) 44px}
 .mini-card--record-person .mini-card__record-top--no-left>.mini-card__record-action-placeholder--left{display:none}
 .mini-card--record-person .mini-card__record-top--no-left.mini-card__record-top--no-right{grid-template-columns:minmax(0,1fr)}
 .mini-card--record-person .mini-card__record-top--no-left.mini-card__record-top--no-right>.mini-card__record-action-placeholder--right{display:none}
@@ -108,6 +109,5 @@
 .mini-card__record-center>.mini-card__lines{min-width:0}
 .mini-card .mini-card__head{min-width:0}
 
-/* Optional shared details-card selection; main surface and checkbox are siblings. */
-.mini-card--details-selection .mini-card__details-heading{padding-right:36px}
-.mini-card--details-selection>.ui-compact-check.mini-card__compact-action{width:var(--ui-compact-size);height:var(--ui-compact-size)}
+/* Selection occupies the existing right header slot, above the card surface action. */
+.mini-card--details-selection .mini-card__record-action--right{z-index:2;align-self:start;justify-self:center}

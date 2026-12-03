@@ -183,11 +183,14 @@ export function miniCard({
     const surfaceAction = dualAction
       ? '<button type="button" class="mini-card__surface-action"'+attrs(data,aria || detailsLayout.heading) + '></button>' : '';
     const selectionAction = dualAction
-      ? '<label class="ui-compact-check mini-card__compact-action">'+checkControl({checked:selection.checked===true,data:selection.data,aria:selection.aria || 'Выбрать'})+'</label>' : '';
+      ? '<label class="ui-compact-check mini-card__record-action mini-card__record-action--right">'+checkControl({checked:selection.checked===true,data:selection.data,aria:selection.aria || 'Выбрать'})+'</label>' : '';
+    const head = dualAction
+      ? '<div class="mini-card__record-top mini-card__record-top--no-left">'+heading+selectionAction+'</div>'
+      : heading;
     return cardShell({
       tag, classes: ['mini-card', 'mini-card--details',
         interactive ? 'mini-card--interactive' : '', dualAction ? 'mini-card--dual-action mini-card--details-selection' : '', className].filter(Boolean).join(' '),
-      attributes, head: heading, center, footer, extra:surfaceAction+selectionAction, scrollFocus: !interactive,
+      attributes, head, center, footer, extra:surfaceAction, scrollFocus: !interactive,
     });
   }
   // An unfilled mini-card is a single action surface, not an empty data
