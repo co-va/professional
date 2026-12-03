@@ -117,7 +117,7 @@ try {
         url.pathname.endsWith('/inventory/criteria')?[]:
         url.pathname.endsWith('/auth/me')?{account:{id:'preview-smoke',email:'preview@example.invalid'},tenantId:'preview-smoke'}:
         url.pathname.endsWith('/profile')?{profile:{id:'preview-smoke-profile',platformAccountId:'preview-smoke'}}:
-        url.pathname.endsWith('/saas-access/me')?{tenantId:'preview-smoke',status:'ACTIVE',commercialMode:'LIVE',capabilities:['profile.access','workplaces.access','journal.day.access','journal.month.access','timetable.access','loyalty.deposit.access','loyalty.personal_account.access','finance.cash.access','finance.income_expense.access','inventory.stock.access','inventory.movements.access','inventory.counterparties.access','inventory.order.access'].map(key=>({key,valueType:'BOOLEAN',enabled:true}))}:
+        url.pathname.endsWith('/saas-access/me')?{tenantId:'preview-smoke',status:'ACTIVE',commercialMode:'LIVE',capabilities:['profile.access','workplaces.access','journal.day.access','journal.month.access','timetable.access','loyalty.deposit.access','loyalty.personal_account.access','finance.cash.access','finance.income_expense.access','inventory.stock.access','inventory.movements.access','inventory.counterparties.access','inventory.order.access','inventory.stocktake.access'].map(key=>({key,valueType:'BOOLEAN',enabled:true}))}:
         url.pathname.endsWith('/auxiliary-state/wallets/recover')?{wallets:smokeWallets,recovered:[]}:
         url.pathname.endsWith('/auxiliary-state/finance')||url.pathname.endsWith('/auxiliary-state')?{wallets:smokeWallets,investments:[],loans:[]}:
         url.pathname.endsWith('/auxiliary-state/loyalty')?{wallets:smokeWallets,depositPrograms:Array.from({length:4},(_,i)=>({id:'smoke-program-'+i,name:'Тестовый депозит '+(i+1),amount:10000,amountMode:'fixed',status:'active',termMode:'indefinite'}))}:
@@ -194,16 +194,31 @@ try {
   await shell.locator('[data-v2-secondary-item="stock"]').click({timeout:15000});
   const stockBrand=page.locator('[data-inventory-stock-group-list] [data-stock-brand="Тест"]');
   await stockBrand.waitFor({state:'visible',timeout:20000});
-  const checkStockAddMenu=async()=>{
+  const checkStockMenus=async(z2=false)=>{
     assert.equal(await page.locator('[data-stock-order-open]').count(),0,'No standalone stock order action');
-    await page.locator('[data-inventory-add-item]:visible').last().click();
-    const menu=page.locator('[data-stock-create-order]').locator('..');
+    const add=page.locator('[data-inventory-add-item]:visible').last();
+    const operations=page.locator('[data-stock-operations]:visible').last();
+    const geometry=await operations.evaluate(node=>{const r=node.getBoundingClientRect();return {width:r.width,height:r.height,right:r.right,y:r.y};});
+    assert.ok(Math.abs(geometry.width-36)<1&&Math.abs(geometry.height-36)<1,'Actions is a standard 36px square');
+    const addRect=await add.boundingBox();
+    assert.ok(addRect.x>=geometry.right&&Math.abs(addRect.y-geometry.y)<1,'Actions immediately before plus in same row');
+    const selectors=z2?['[data-stock-selected-action]','[data-stock-operations]','[data-inventory-add-item]']:['[data-inventory-desktop-view]','[data-inventory-desktop-groups]','[data-inventory-desktop-excel]','[data-stock-operations]','[data-inventory-add-item]'];
+    const coordinates=await Promise.all(selectors.map(selector=>page.locator(selector+':visible').last().boundingBox()));
+    assert.ok(coordinates.every((r,i)=>r&&Math.abs(r.y-addRect.y)<1&&(!i||r.x>coordinates[i-1].x)),'Approved action order '+JSON.stringify(coordinates));
+    await add.click();
+    const menu=page.locator('[data-stock-create-manual]').locator('..');
     await menu.waitFor({state:'visible'});
-    assert.deepEqual(await menu.locator('button').allTextContents(),['Позиция','Каталог','Заказ']);
-    return menu;
+    assert.deepEqual(await menu.locator('button').allTextContents(),['Позиция','Каталог'],'Plus creates a position only');
+    await menu.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+    await menu.waitFor({state:'detached'});
+    await operations.click();
+    const actions=page.locator('[data-stock-operation="order"]').locator('..');
+    await actions.waitFor({state:'visible'});
+    assert.deepEqual(await actions.locator('button').allTextContents(),['Заказ','Инвентаризация','Перемещение']);
+    return actions;
   };
-  let stockMenu=await checkStockAddMenu();
-  await stockMenu.locator('[data-stock-create-order]').click();
+  let stockMenu=await checkStockMenus();
+  await stockMenu.locator('[data-stock-operation="order"]').click();
   const stockOrderQ=page.locator('.inventory-order-seed-q');
   await stockOrderQ.waitFor({state:'visible'});
   assert.equal(await stockOrderQ.locator('tbody tr:not([data-table-group-level])').count(),2,'Z1 starts a stock order');
@@ -213,8 +228,8 @@ try {
   const stockZ2=page.locator('.inventory-manufacturer-z[data-v2-z-layer]');
   await stockZ2.waitFor({state:'visible'});
   await stockZ2.locator('[data-stock-item-check="smoke-stock-a"]').check();
-  stockMenu=await checkStockAddMenu();
-  await stockMenu.locator('[data-stock-create-order]').click();
+  stockMenu=await checkStockMenus(true);
+  await stockMenu.locator('[data-stock-operation="order"]').click();
   await stockOrderQ.waitFor({state:'visible'});
   assert.equal(await stockOrderQ.locator('tbody tr:not([data-table-group-level])').count(),1,'Z2 selection retained when starting order');
   assert.match(await stockOrderQ.locator('tbody tr:not([data-table-group-level])').textContent(),/Тестовый краситель/);
@@ -222,7 +237,24 @@ try {
   await stockOrderQ.waitFor({state:'detached'});
   await stockZ2.evaluate(node=>node.v2Close?.());
   await stockZ2.waitFor({state:'detached'});
-  console.log('PASS: Stock Z1/Z2 add menu opens existing order with selection preserved');
+  // Exercise the same existing header owners after entering Stock on phone.
+  await page.setViewportSize({width:390,height:844});
+  await page.evaluate(()=>{location.hash='journal';});
+  await shell.locator('[data-v2-root-item="inventory"]').click({timeout:15000});
+  await shell.locator('[data-v2-secondary-item="stock"]').click({timeout:15000});
+  await stockBrand.waitFor({state:'visible'});
+  stockMenu=await checkStockMenus();
+  await stockMenu.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await stockMenu.waitFor({state:'detached'});
+  await stockBrand.click();
+  await stockZ2.waitFor({state:'visible'});
+  stockMenu=await checkStockMenus(true);
+  await stockMenu.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await stockMenu.waitFor({state:'detached'});
+  await stockZ2.evaluate(node=>node.v2Close?.());
+  await stockZ2.waitFor({state:'detached'});
+  await page.setViewportSize({width:1280,height:900});
+  console.log('PASS: Stock Z1/Z2 Desktop and Mobile, separate add/operations menus and existing order selection');
   await shell.locator('[data-v2-secondary-item="orders"]').click({timeout:15000});
   const bands=page.locator('[data-counterparty-order-bands] [data-counterparty-band]');
   await bands.last().waitFor({state:'visible',timeout:20000});
