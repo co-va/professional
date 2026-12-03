@@ -6,6 +6,11 @@ import {
 } from '../../ui/ui.js';
 import { escapeHtml } from '../../ui/utils/escape-html.js';
 import { ADD_ICON } from '../../ui/buttons/index.js';
+import { getProducts, commitProductWorkplaceMembership } from '../service/products/data.js';
+import { openProductWorkplaceMembershipPicker } from '../service/workplace-selection.js';
+import { loadAuxiliaryState } from '../runtime/auxiliary-state.js';
+import { loadProfileState } from '../profile/runtime.js';
+import { isWorkplacesServerReady } from '../profile/workplaces/data.js';
 import { moveDesktopQTool } from '../../ui/v2/z-layout.js';
 import { getCardAppearanceTemplate, saveCardAppearanceTemplate } from '../card-appearance-templates.js';
 import { flushBusinessPersistence, isBusinessServerReady } from '../business-persistence.js';
@@ -344,7 +349,7 @@ function productCardStrip(item) {
 export function openInventoryProductOverview(itemId, { edit = () => {}, onChanged = () => {}, stockScope = INVENTORY_TOTAL_SCOPE } = {}) {
   const initial = getInventoryItem(itemId);
   if (!initial) return null;
-  const layer = mountModal(document.body, modal('<div data-inventory-product-overview></div>'+button(ADD_ICON,{data:'data-inventory-supplier-add title="Добавить контрагента"',aria:'Добавить контрагента'}), {
+  const layer = mountModal(document.body, modal('<div data-inventory-product-overview></div>'+button('Контрагент',{variant:'secondary',data:'data-inventory-supplier-add title="Добавить контрагента"',aria:'Добавить контрагента'})+button(ADD_ICON,{data:'data-inventory-workplace-add data-ui-toolbar-picker title="Рабочие места продажи"',aria:'Рабочие места продажи'}), {
     title: initial.name || 'Складская единица',
     variant: 'q',
     surface: 'app',
@@ -352,7 +357,9 @@ export function openInventoryProductOverview(itemId, { edit = () => {}, onChange
   }));
   if (!layer) return null;
   const addSupplier=layer.querySelector('[data-inventory-supplier-add]');
+  const addWorkplace=layer.querySelector('[data-inventory-workplace-add]');
   moveDesktopQTool(addSupplier,{compactHeader:true});
+  moveDesktopQTool(addWorkplace,{compactHeader:true});
   layer.querySelector('.modal-sheet')?.setAttribute('aria-label', 'Карточка складской единицы: ' + (initial.name || 'Складская единица'));
 
   const render = () => {
@@ -362,6 +369,7 @@ export function openInventoryProductOverview(itemId, { edit = () => {}, onChange
       onChanged();
       return;
     }
+    if(addWorkplace)addWorkplace.hidden=item.canSell!==true;
     const host = layer.querySelector('[data-inventory-product-overview]');
     if (!host) return;
     host.innerHTML = page([
@@ -395,6 +403,23 @@ export function openInventoryProductOverview(itemId, { edit = () => {}, onChange
       if(layer.isConnected)await openSupplierAssociation(itemId,()=>{render();onChanged();});
     }catch(error){openNotice({title:'Контрагенты',message:error?.message||'Не удалось открыть выбор.'});}
     finally{addSupplier.disabled=false;}
+  });
+  addWorkplace?.addEventListener('click',async()=>{
+    if(addWorkplace.disabled)return;
+    addWorkplace.disabled=true;
+    try{
+      const [remote]=await Promise.all([loadAuxiliaryState('service'),loadProfileState(),isBusinessServerReady()?Promise.resolve():loadBusinessState()]);
+      if(!layer.isConnected)return;
+      if(!Array.isArray(remote?.products)||!isWorkplacesServerReady()||!isBusinessServerReady())throw Error('Не удалось загрузить назначения товара.');
+      const product=getProducts().find(row=>String(row.inventoryItemId||'')===String(itemId));
+      if(!product)throw Error('Товар больше не находится в продаже.');
+      openProductWorkplaceMembershipPicker(addWorkplace,{selected:product.workplaces,onApply:async changes=>{
+        await commitProductWorkplaceMembership(product.id,changes,{inventoryItemId:itemId});
+        if(layer.isConnected)render();
+        onChanged();
+      }});
+    }catch(error){openNotice({title:'Рабочие места',message:error?.message||'Не удалось открыть список.'});}
+    finally{addWorkplace.disabled=false;}
   });
   render();
   return layer;

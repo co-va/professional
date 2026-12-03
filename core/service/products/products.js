@@ -33,7 +33,7 @@ import { productEditorSignature } from '../editor-signature.js';
 import { scheduleServiceStatistics, serviceItemStatistics } from '../statistics.js';
 import { renderServiceGroupTree, serviceGroupFields, readServiceGroupFields, bindServiceGroupFields } from '../catalog-grouping.js';
 import { productCardAppearance, productCardFields, productCardPhoto } from '../card-presentation.js';
-import { commitDeleteProduct, getProducts, commitReorderProducts, commitProduct, commitProductWorkplace, commitInventoryProductPresentation, commitInventoryProductWorkplace } from './data.js';
+import { commitDeleteProduct, getProducts, commitReorderProducts, commitProduct, commitProductWorkplace, commitInventoryProductPresentation, commitInventoryProductWorkplace, commitProductWorkplaceMembership } from './data.js';
 
 const money = (value) => `${new Intl.NumberFormat('ru-RU').format(Number(value || 0))} ₽`;
 
@@ -512,12 +512,11 @@ function renderProductOverview(layer, baseRoot, id, { onChanged = () => {}, stat
     return;
   }
   layer.dataset.serviceOverview = 'product:' + id;
-  const { showAdd } = serviceWorkplaceControls();
   renderServiceOverviewLayout(layer, {
     title: product.name || 'Товар',
     card: productOverviewCard(product, statistics),
     workplaceCards: productWorkplaceCards(product, statistics),
-    actions: showAdd ? serviceWorkplaceAddButton() : '',
+    actions: serviceWorkplaceAddButton(),
   });
   bindServiceWorkplaceAssignments(layer, {
     overview: true,
@@ -530,6 +529,7 @@ function renderProductOverview(layer, baseRoot, id, { onChanged = () => {}, stat
     onPersistAssignment: (workplaceId, assignment) => product.inventoryItemId
       ? commitInventoryProductWorkplace(product.inventoryItemId, workplaceId, assignment)
       : commitProductWorkplace(id, workplaceId, assignment),
+    onPersistMembership: changes => commitProductWorkplaceMembership(id, changes, {inventoryItemId:product.inventoryItemId}),
     onChange: () => {
       if (layer.isConnected) renderProductOverview(layer, baseRoot, id, { onChanged, statistics });
       onChanged();

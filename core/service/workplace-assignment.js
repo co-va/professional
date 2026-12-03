@@ -54,3 +54,19 @@ export function changeServiceItemWorkplace(items, entityId, workplaceId, assignm
   if (!entity) throw new Error('Услуга или товар не найдены.');
   return replaceServiceItem(items, changeWorkplaceAssignment(entity, workplaceId, assignment));
 }
+
+// Apply only changed memberships. Existing local prices, descriptions and
+// online-booking settings of untouched workplaces remain intact.
+export function changeWorkplaceMembership(item, changes = []) {
+  let next = item;
+  for (const change of changes) {
+    const id = String(change.workplaceId || '').trim();
+    if (!id) throw new Error('Рабочее место не выбрано.');
+    const present = (next.workplaces || []).some(row => String(row.workplaceId || row.key || row.id || '') === id);
+    if (present === Boolean(change.checked)) continue;
+    next = changeWorkplaceAssignment(next, id, change.checked
+      ? { name: String(change.name || ''), visibleInPublicBooking: false }
+      : null);
+  }
+  return next;
+}

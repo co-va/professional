@@ -1,5 +1,5 @@
 import { queueAuxiliaryDataset, isBusinessServerReady } from '../../../core/business-persistence.js';
-import { commitServiceCollection, replaceServiceItem, changeServiceItemWorkplace, changeWorkplaceAssignment } from '../workplace-assignment.js';
+import { commitServiceCollection, replaceServiceItem, changeServiceItemWorkplace, changeWorkplaceAssignment, changeWorkplaceMembership } from '../workplace-assignment.js';
 import { getInventoryItems } from '../../inventory/data.js';
 
 let productsState = [];
@@ -447,6 +447,30 @@ export async function commitInventoryProductWorkplace(itemId, workplaceId, assig
         ? changeWorkplaceAssignment(item, workplaceId, assignment) : item);
     },
   });
+}
+
+// One ACK-first write for all changed checkboxes, not one write per workplace.
+export async function commitProductWorkplaceMembership(entityId, changes, { inventoryItemId = '' } = {}) {
+  const stockId = String(inventoryItemId || '').trim(), id = String(entityId || '');
+  if (stockId && !getInventoryItems().some(item => String(item.itemId) === stockId && item.canSell === true)) {
+    throw new Error('Товар больше не находится в продаже.');
+  }
+  const previous = stockId ? null : readRawProducts().find(item => String(item.id) === id && !item.deletedAt);
+  await commitServiceCollection({
+    read: readRawProducts,
+    persist: values => queueAuxiliaryDataset('products', values),
+    hydrate: values => { productsState = clone(values); },
+    mutate: values => {
+      const index = values.findIndex(item => !item.deletedAt && (stockId
+        ? String(item.inventoryItemId || '') === stockId : String(item.id) === id));
+      if (index < 0 && !stockId) throw new Error('Товар больше не доступен.');
+      const current = index < 0 ? { id: 'inventory:' + stockId, inventoryItemId: stockId, workplaces: [] } : values[index];
+      const next = changeWorkplaceMembership(current, changes);
+      if (next === current) return values;
+      return index < 0 ? [...values, next] : values.map((item, i) => i === index ? next : item);
+    },
+  });
+  if (!stockId && previous) await commitProductHistory(previous);
 }
 
 export async function commitProduct(item) {
