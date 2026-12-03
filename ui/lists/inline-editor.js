@@ -44,22 +44,44 @@ export function syncInlineSelection(all,total,selected,{disableEmpty=false}={}){
 }
 
 const saveOwners=new WeakMap();
+const actionOwners=new WeakMap();
+
+// One anchored menu footer for table editors; domain owners keep their own field rules.
+export function inlineEditorMenuFooter({disabled=false}={}){
+  return '<div class="modal-actions">'+button('Редактировать',{disabled,data:'data-inline-editor-enter'})+'</div>';
+}
+export function bindInlineEditorEnter(popup,onEnter){
+  popup?.querySelector('[data-inline-editor-enter]')?.addEventListener('click',()=>onEnter(popup));
+}
+export function getInlineBulk(host){return actionOwners.get(host)?.querySelector('[data-inline-editor-bulk]')||null;}
+export function syncInlineBulk(host,{visible,busy=false}={}){
+  const bulk=getInlineBulk(host);
+  if(bulk){bulk.hidden=!visible;bulk.disabled=busy;}
+}
 export function getInlineSave(host){
   return host?(saveOwners.get(host)||host.querySelector('[data-inline-editor-save]')):null;
 }
 export function removeInlineSave(host){
   if(!host)return;
   getInlineSave(host)?.remove();
+  actionOwners.get(host)?.remove();actionOwners.delete(host);
   saveOwners.delete(host);
 }
-export function mountInlineSave(host){
+export function mountInlineSave(host,{onBulk,bulkLabel='Присвоить значение'}={}){
   if(!host)return null;
   const previous=saveOwners.get(host);
   const save=host.querySelector('[data-inline-editor-save]');
   if(previous&&previous!==save)previous.remove();
+  actionOwners.get(host)?.remove();actionOwners.delete(host);
   if(!save){saveOwners.delete(host);return null;}
-  const body=host.closest('[data-v2-z-body]');
-  if(body?.parentElement?.matches('[data-v2-z],[data-v2-z-layer]'))body.insertAdjacentElement('afterend',save);
-  saveOwners.set(host,save);
+  const actions=host.ownerDocument.createElement('div');
+  actions.setAttribute('data-inline-editor-actions','');
+  if(onBulk){
+    actions.innerHTML=button(bulkLabel,{variant:'secondary',data:'data-inline-editor-bulk hidden'});
+    actions.querySelector('[data-inline-editor-bulk]')?.addEventListener('click',event=>onBulk(event.currentTarget));
+  }
+  actions.append(save);
+  host.after(actions);
+  saveOwners.set(host,save);actionOwners.set(host,actions);
   return save;
 }
