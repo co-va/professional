@@ -267,11 +267,11 @@ function initialOrderLines(catalog, recommendations, manufacturerFilter = '', ex
   return { suggestionById, selected };
 }
 
-function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufacturerFilter = '', sorting = 'position', directSuppliers = null, fullCatalog = false } = {}, existing = null, onSaved = () => {}, seedItemIds = []) {
+function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufacturerFilter = '', sorting = 'position', directSuppliers = null, fullCatalog = false, stockOnly = false } = {}, existing = null, onSaved = () => {}, seedItemIds = []) {
   const direct=Array.isArray(directSuppliers)&&(fullCatalog||seedItemIds.length>0)&&!existing;
   const seed=new Set(seedItemIds.map(String));
-  const catalog = getInventoryItems().filter(item=>!direct||fullCatalog||seed.has(String(item.itemId)));
-  const quoteFor=item=>fullCatalog&&item.orderCatalogRow?{price:item.orderCatalogPrice,expectedPrice:item.orderCatalogPrice}:direct&&!supplier?null:orderSupplierQuote(item,supplier);
+  const catalog = getInventoryItems().filter(item=>stockOnly&&seed.size?seed.has(String(item.itemId)):!direct||fullCatalog||seed.has(String(item.itemId)));
+  const quoteFor=item=>fullCatalog&&item.orderCatalogRow?{price:item.orderCatalogPrice,expectedPrice:item.orderCatalogPrice}:stockOnly?(item.stockOrderQuote||null):direct&&!supplier?null:orderSupplierQuote(item,supplier);
   let currentMode = mode;
   const recommendations = currentMode === 'all' ? [] : inventoryOrderSuggestions(currentMode);
   const { suggestionById, selected } = initialOrderLines(catalog, recommendations, manufacturerFilter, existing, seedItemIds);
@@ -344,8 +344,8 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
     {key:'name',label:'Наименование',render:({item,index})=>'<span class="inventory-order-seed-name" data-inventory-order-row="'+index+'" title="'+escapeHtml(item.name)+'">'+escapeHtml(item.name)+'</span>'+
       '<small class="ui-list__secondary" data-inventory-order-balance>'+escapeHtml(orderItemBalance(item))+'</small>'},
     {key:'thresholds',label:'Минимальный / Критический',header:()=>'<span class="inventory-threshold-stack"><strong>Мин.</strong><span>Крит.</span></span>',render:({item})=>orderDemandStack(item)},
-    {key:'quantity',label:'Кол-во',narrow:true,render:({item,index})=>field({label:'',name:'orderPackages-'+index,type:'number',min:'1',max:'100000',step:'1',inputmode:'numeric',value:fullCatalog?'':String(selected.get(item.itemId)||1),aria:'Количество '+item.name+(fullCatalog?', '+orderReceiptUnit(item):'')})+(fullCatalog?'<small class="ui-list__secondary">'+orderReceiptUnit(item)+'</small>':'')},
-    {key:'price',label:'Цена',narrow:true,render:({item,index})=>field({label:'',name:'orderPrice-'+index,type:'number',min:'0',max:'100000000',step:'0.01',inputmode:'decimal',value:fullCatalog&&quoteFor(item)?.price!=null?String(quoteFor(item).price):'',placeholder:'—',aria:'Цена '+item.name})},
+    {key:'quantity',label:'Кол-во',narrow:true,render:({item,index})=>field({label:'',name:'orderPackages-'+index,type:'number',min:'1',max:'100000',step:'1',inputmode:'numeric',value:fullCatalog?'':String(selected.get(item.itemId)||1),placeholder:stockOnly&&item.suggestedQuantity>0?String(suggestedPacks(item)):'',aria:'Количество '+item.name+(fullCatalog?', '+orderReceiptUnit(item):'')})+(fullCatalog?'<small class="ui-list__secondary">'+orderReceiptUnit(item)+'</small>':'')},
+    {key:'price',label:'Цена',narrow:true,render:({item,index})=>field({label:'',name:'orderPrice-'+index,type:'number',min:'0',max:'100000000',step:'0.01',inputmode:'decimal',value:fullCatalog&&(stockOnly?quoteFor(item)?.expectedPrice??quoteFor(item)?.price:quoteFor(item)?.price)!=null?String(stockOnly?quoteFor(item)?.expectedPrice??quoteFor(item)?.price:quoteFor(item)?.price):'',placeholder:'—',aria:'Цена '+item.name})},
     {key:'total',label:'Сумма',narrow:true,render:({index})=>'<span data-inventory-order-line-total="'+index+'">—</span>'}
   ],'Заказ');
   const markup = direct?'<div class="form-grid inventory-order-seed-form" data-inventory-order-review>'+
@@ -411,7 +411,7 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
   let sourceLoading=false,sourceRevision=0,sourceCompany=null;
   const sourceDrafts=new Map(),pendingCatalogLinks=new Map();
   const accountId=fullCatalog?String(getProfile().platformAccountId||getProfile().id||''):'';
-  const draftKey=()=>orderDraftStorageKey(accountId,sourceCompany?.id);
+  const draftKey=()=>orderDraftStorageKey(accountId,stockOnly?'stock-only:'+String(sourceCompany?.id||''):sourceCompany?.id);
   const draftAccountCurrent=()=>accountId===String(getProfile().platformAccountId||getProfile().id||'');
   const persistedDraft=()=>draftAccountCurrent()?readOrderDraft(draftKey()):new Map();
   const saveDraft=draft=>{
@@ -519,7 +519,7 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
     totalHost.setAttribute('aria-label','Сумма, всего / выбрано: '+totalHost.textContent+' ₽. Знак ≥ означает известную часть суммы.');
     unpricedHost.hidden=true;
     empty.hidden=fullCatalog?visibleIds.size!==0:all.count!==0;
-    if(fullCatalog)empty.textContent=sourceLoading?'Загрузка каталога…':'Нет позиций по выбранным условиям.';
+    if(fullCatalog)empty.textContent=sourceLoading?'Загрузка…':stockOnly&&supplier?'Нет связанных позиций по выбранным условиям.':'Нет позиций по выбранным условиям.';
     submit.disabled=saving||unconfirmed||sourceLoading||!supplier||(fullCatalog&&!sourceCompany)||!checked.count||checked.count>500||checked.invalid>0;
     for(const control of layer.querySelectorAll('[data-inventory-order-review] input,[data-inventory-order-review] .ui-select__control'))control.disabled=saving||unconfirmed;
     if(fullCatalog&&(sourceLoading||Boolean(supplier&&!sourceCompany)))for(const control of manufacturerHost?.querySelectorAll('input,button,select')||[])control.disabled=true;
@@ -588,7 +588,7 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
       if(saving||unconfirmed)return;
       const check=event.target;
       const ids=check.matches('[data-order-group-check]')?(groupMembership.get(check.dataset.orderGroupCheck)||[]):check.matches('[data-order-seed-all]')?(fullCatalog?[...visibleIds]:[...selected.keys()]):[rows[Number(check.dataset.orderSeedCheck)]?.itemId];
-      for(const id of ids){if(!selected.has(id))continue;if(check.checked)chosen.add(id);else chosen.delete(id);}
+      for(const id of ids){if(!selected.has(id))continue;if(check.checked){chosen.add(id);if(stockOnly){const index=indexByItem.get(id),item=rows[index],input=layer.querySelector('[name="orderPackages-'+index+'"]');if(input&&!input.value)input.value=String(item.suggestedQuantity>0?suggestedPacks(item):1);}}else chosen.delete(id);}
       if(chosen.size>500)errorHost.textContent='В одном заказе не более 500 позиций.';
       else errorHost.textContent='';
       if(fullCatalog)rememberSource();
@@ -756,6 +756,25 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
       if(!next){replaceSource(warehouseRows,accountId?persistedDraft():sourceDrafts.get(''));return;}
       replaceSource([]);
       try{
+        if(stockOnly){
+          const {loadInventoryOrderCompanies}=await import('./counterparties.js');
+          const companies=await loadInventoryOrderCompanies();
+          if(request!==sourceRevision||!layer.isConnected)return;
+          const matches=companies.filter(company=>String(company.name||'').trim()===next);
+          if(matches.length!==1)throw Error('Уточните контрагента.');
+          sourceCompany=matches[0];sourceLoading=false;
+          const current=new Map(getInventoryItems().map(item=>[String(item.itemId),item]));
+          const suggestions=new Map(inventoryOrderSuggestions('target').map(item=>[String(item.itemId),item]));
+          const items=warehouseRows.flatMap(row=>{
+            const item=current.get(String(row.itemId));if(!item)return [];
+            const offers=(item.supplierOffers||[]).filter(offer=>offer.isActive!==false&&String(offer.counterpartyId||'')===String(sourceCompany.id));
+            const quote=orderSupplierQuote({...item,supplierOffers:offers},'');
+            if(!quote?.offerId)return [];
+            return [{...item,stockOrderQuote:quote,suggestedQuantity:suggestions.get(String(item.itemId))?.suggestedQuantity||0}];
+          });
+          replaceSource(items,accountId?persistedDraft():sourceDrafts.get(next));
+          return;
+        }
         const {loadInventoryOrderCatalog}=await import('./counterparties.js');
         const result=await loadInventoryOrderCatalog(next);
         if(request!==sourceRevision||!layer.isConnected)return;
@@ -800,7 +819,7 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
   });
   submit?.addEventListener('click', async () => {
     if (saving || unconfirmed || sourceLoading || !supplier.trim() || (direct?(!chosen.size||chosen.size>500):(!selected.size||selected.size>500))) return;
-    if(fullCatalog){
+    if(fullCatalog&&!stockOnly){
       if(!sourceCompany)return;
       const orderRows=[],quantities=new Map(),prices=new Map();
       errorHost.textContent='';
@@ -849,6 +868,7 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
       finally{saving=false;if(layer.isConnected)sync();}
       return;
     }
+    if(stockOnly&&!sourceCompany)return;
     const lines = [];
     errorHost.textContent = '';
     for (const item of rows) {
@@ -868,6 +888,7 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
         return;
       }
       const quote = quoteFor(item);
+      if(stockOnly&&(!quote?.offerId||price==null)){errorHost.textContent='Укажите цену и проверьте связь: '+item.name;return;}
       const old = existingByItem.get(item.itemId);
       // An unknown price is explicitly zero until the invoice arrives. Never
       // substitute an offer from another supplier via the server primary offer.
@@ -880,7 +901,7 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
     saving = true;
     sync();
     try {
-      const payload = { supplier, note: existing?.note || '', lines };
+      const payload = { supplier, note: stockOnly?String(layer.querySelector('[name="orderCatalogNote"]')?.value||'').trim():existing?.note || '', lines };
       const previousIds = new Set(getInventoryOrders().map(order => order.orderId));
       if (existing) await updateInventoryPurchaseOrder(existing.orderId, payload);
       else await createInventoryPurchaseOrder(payload);
@@ -889,6 +910,7 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
       if(direct){
         const matches=getInventoryOrders().filter(order=>!previousIds.has(order.orderId)&&order.status==='formed'&&String(order.supplier||'').trim().replace(/\s+/g,' ').toLocaleLowerCase('ru-RU')===supplier.trim().replace(/\s+/g,' ').toLocaleLowerCase('ru-RU')&&order.lines?.length===lines.length&&lines.every(line=>order.lines.some(saved=>String(saved.itemId)===String(line.itemId)&&Number(saved.packages)===line.packages&&Math.abs(Number(saved.packPrice)-line.packPrice)<0.011&&(!line.offerId||String(saved.offerId)===String(line.offerId)))));
         if(matches.length!==1)throw new Error('Создание заказа не подтверждено полностью.');
+        if(stockOnly){const remaining=remainingOrderDraft(persistedDraft(),new Set(lines.map(line=>line.itemId)));saveDraft(remaining);layer.v2Close?.();onSaved(matches[0].orderId);return;}
         for(const line of lines){
           selected.delete(line.itemId);chosen.delete(line.itemId);
           layer.querySelector('[data-inventory-order-row="'+indexByItem.get(line.itemId)+'"]')?.closest('tr')?.remove();
@@ -918,13 +940,12 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
 
 export async function openInventoryOrderFromStock(root, selectedItemIds=[], onSaved=()=>{}) {
   const ids=[...new Set(selectedItemIds.map(String))].filter(id=>Boolean(getInventoryItem(id)));
-  if(ids.length)return openInventoryOrderFromSelection(root,ids,onSaved);
   try {
     const {loadInventoryOrderCompanies}=await import('./counterparties.js');
     const companies=await loadInventoryOrderCompanies();
     if(!root.isConnected)return null;
     const names=[...new Set(companies.map(company=>String(company.name||'').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ru'));
-    return openInventoryOrderReview(root,{mode:'target',directSuppliers:names,fullCatalog:true},null,onSaved);
+    return openInventoryOrderReview(root,{mode:ids.length?'all':'target',directSuppliers:names,fullCatalog:true,stockOnly:true},null,onSaved,ids);
   }catch(error){if(root.isConnected)openNotice({title:'Контрагенты',message:error?.message||'Не удалось загрузить контрагентов.'});}
 }
 

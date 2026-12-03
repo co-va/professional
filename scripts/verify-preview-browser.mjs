@@ -283,10 +283,10 @@ try {
   assert.equal(await catalogApply.evaluate(node=>getComputedStyle(node).backgroundColor),'rgb(224, 214, 214)');
   const hideControl=catalog.locator('[data-company-catalog-hide]');
   assert.ok(await hideControl.isVisible(),'Hide is directly accessible for selected catalog rows');
-  const linkedDemand=catalog.locator('tr').filter({has:catalog.locator('[data-company-product-check="smoke-catalog-a"]')});
+  const linkedDemand=catalog.locator('tr').filter({has:page.locator('[data-company-product-check="smoke-catalog-a"]')});
   assert.equal(await linkedDemand.locator('[data-table-column="balance"]').textContent(),'120 г');
   assert.match(await linkedDemand.locator('[data-table-column="thresholds"]').textContent(),/3 шт\.1 шт\./);
-  const unlinkedDemand=catalog.locator('tr').filter({has:catalog.locator('[data-company-product-check="smoke-catalog-b"]')});
+  const unlinkedDemand=catalog.locator('tr').filter({has:page.locator('[data-company-product-check="smoke-catalog-b"]')});
   assert.equal(await unlinkedDemand.locator('[data-table-column="balance"]').textContent(),'—');
   await hideControl.click();
   const confirmation=page.locator('[data-company-exclude-apply]');
