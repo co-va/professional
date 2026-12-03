@@ -492,13 +492,13 @@ try {
   await orderQ.locator('tbody tr:not([data-table-group-level]):visible').filter({hasText:'Тестовый оксидант'}).waitFor({state:'visible'});
   assert.equal(await orderQ.locator('tbody tr:not([data-table-group-level]):visible').count(),1);
   assert.equal(await orderQ.locator('tbody tr:not([data-table-group-level]):visible input[name^="orderPackages-"]').inputValue(),'');
-  await pickOrderOption('orderSeedSupplier','Не выбран');
+  await pickOrderOption('orderSeedSupplier','Выберите контрагента');
   assert.equal(await orderQ.locator('tbody tr:not([data-table-group-level]):visible').count(),2,'Clearing counterparty returns the warehouse catalog');
   await pickOrderOption('orderSeedSupplier','Тестовый контрагент');
   await firstOrderRow.waitFor({state:'visible'});
   assert.equal(await deferredRow.locator('input[name^="orderPackages-"]').inputValue(),'1','Deferred quantity survives changing counterparty');
   assert.equal(await deferredRow.locator('[data-order-seed-check]').isChecked(),false);
-  await pickOrderOption('orderSeedSupplier','Не выбран');
+  await pickOrderOption('orderSeedSupplier','Выберите контрагента');
 
   assert.ok(await producerHost.locator('[data-ui-select-trigger]').isEnabled());
   await pickOrderOption('orderCatalogManufacturer','Тест');
