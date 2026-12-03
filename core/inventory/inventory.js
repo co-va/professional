@@ -1142,6 +1142,27 @@ function openStockDesktopColumns(anchor,state,onChange,edit=null,onEdit=()=>{}){
   }));
 }
 // Mobile view is a fixed compact presentation, not a configurable table.
+function stockSupplierState(item){
+  const linked=Boolean(item.primaryOfferId||(Array.isArray(item.supplierOffers)&&item.supplierOffers.some(offer=>offer.counterpartyId&&offer.catalogItemId)));
+  const label=linked?'Контрагент привязан':'Контрагент не привязан';
+  const match=linked?stockTableMatch(item):'';
+  return {linked,color:linked?'#39805F':'#989898',label,description:label+(match?'. '+match:'')};
+}
+function stockSupplierIndicator(item){
+  const state=stockSupplierState(item);
+  return '<span class="ui-list__indicator" style="--ui-list-indicator:'+state.color+'" role="img" aria-label="'+escapeHtml(state.label)+'" title="'+escapeHtml(state.description)+'"></span>';
+}
+function stockCompletionMarkup(item){
+  const audit=inventoryItemCompletion(item);
+  const percent=audit.percentage;
+  const tone=percent===100?'#39805F':percent<40?'#B84B4B':'#C48637';
+  const label='Карточка заполнена на '+percent+'%'+(audit.missing.length?'. Не заполнено: '+audit.missing.join(', '):'');
+  return '<span class="stock-card-completion" role="progressbar" aria-label="Заполненность карточки" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+percent+'" aria-valuetext="'+escapeHtml(label)+'" title="'+escapeHtml(label)+'" style="--stock-completion-value:'+percent+'%;--stock-completion-color:'+tone+'"><span class="stock-card-completion-value">'+percent+'%</span><span class="stock-card-completion-track" aria-hidden="true"><span></span></span></span>';
+}
+function stockIndicatorsInfo(){
+  const content='<div class="stock-indicators-info"><p><strong>Контрагент</strong></p><p><span class="ui-list__indicator" style="--ui-list-indicator:#39805F" aria-hidden="true"></span> Привязан</p><p><span class="ui-list__indicator" style="--ui-list-indicator:#989898" aria-hidden="true"></span> Не привязан</p><p><strong>Заполненность карточки</strong></p><p>Полоса и процент показывают долю заполненных обязательных данных. До 40% — красная, от 40% до 99% — янтарная, 100% — зелёная.</p><p>Проверяются наименование, производитель, единица складского учёта, категория или тип, артикул или штрихкод. Для весовых товаров дополнительно проверяются количество в упаковке, масса брутто и тара, если она предусмотрена.</p><p>Цена, привязка контрагента и пороги остатка не влияют на процент. 100% не означает, что каждая складская операция автоматически доступна.</p></div>';
+  return mountModal(document.body,modal(content,{title:'Индикаторы',variant:'s',surface:'app'}));
+}
 function stockMobileViewValues(item){
   return [numberText(inventoryDisplayBalance(item,STOCK_VIEW.storageScope))+' '+(item.unit||''),item.lastPurchasePrice==null?'':moneyText(item.lastPurchasePrice)].filter(Boolean);
 }
@@ -1517,7 +1538,8 @@ function stockTableUsage(item,edit){
 }
 function stockTableSpecialCell(item,column,edit){
   const key=column.key;
-  if(!['storageLocations','unit','grossWeight','tareWeight','canConsume','supplierNames','price','basePrice','salePrice','balance'].includes(key))return null;
+  if(!['storageLocations','unit','grossWeight','tareWeight','canConsume','supplierNames','price','basePrice','salePrice','balance','completion'].includes(key))return null;
+  if(key==='completion')return stockCompletionMarkup(item);
   const preview=stockTablePreview(item,edit),content=stockTableContent(preview);
   if(key==='storageLocations'){
     const value=String(column.value(item)||'');
@@ -1535,10 +1557,9 @@ function stockTableSpecialCell(item,column,edit){
   if(key==='tareWeight'&&content.unit!=='г')return '';
   if(key==='canConsume')return stockTableUsage(item,edit);
   if(key==='supplierNames'){
-    const match=stockTableMatch(preview);
     const names=column.value(item);
     if(edit?.active)return '<button type="button" class="stock-counterparty-picker" data-stock-associate="'+escapeHtml(item.itemId)+'" title="Выбрать контрагента"><span>'+escapeHtml(names||'Выбрать')+'</span><span aria-hidden="true">⌄</span></button>';
-    return '<span class="stock-counterparty-cell">'+(names?'<span class="stock-counterparty-match'+(match?' is-match':'')+'" title="'+escapeHtml(match||'Соответствие не подтверждено')+'" aria-label="'+escapeHtml(match||'Соответствие не подтверждено')+'"></span>':'')+escapeHtml(names)+'</span>';
+    return '<span class="stock-counterparty-cell">'+stockSupplierIndicator(item)+escapeHtml(names)+'</span>';
   }
   if(key==='price'){
     const quote=stockTableCatalogQuote(preview);
@@ -1772,27 +1793,18 @@ function stockListMarkup(manufacturer, query = '', rowsProvider = null, expanded
   if(!desktop&&edit?.active)return stockMobileItemTable(items,selected,edit);
 
   const itemRow = item => {
-    const hasSupplier = Boolean(item.primaryOfferId ||
-      (Array.isArray(item.supplierOffers) && item.supplierOffers.some(offer =>
-        offer.counterpartyId && offer.catalogItemId)));
-    const completion = inventoryItemCompletion(item);
+    const supplier=stockSupplierState(item);
+    const completion=inventoryItemCompletion(item);
     return {
-      // One existing Shared List indicator by the name: linked supplier.
-      indicatorColor: hasSupplier ? '#39805F' : '#989898',
-      indicatorLabel: hasSupplier ? 'Поставщик привязан' : 'Поставщик не привязан',
-      // Second existing Shared List indicator next to the product metadata:
-      // inventory-card completeness, per the canonical Inventory audit.
-      secondaryIndicatorColor: completion.complete ? '#39805F' : '#C48637',
-      secondaryIndicatorLabel: completion.complete
-        ? 'Карточка заполнена'
-        : 'Карточка заполнена на ' + completion.percentage + '%. ' +
-          'Не заполнено: ' + completion.missing.join(', '),
+      indicatorColor:supplier.color,
+      indicatorLabel:supplier.description,
+      secondaryAccessory:stockCompletionMarkup(item),
       title: `${Number(item.position) > 0 ? `${item.position} · ` : ''}${item.name}`,
       secondary: [item.sku, ...(flat ? [productTypeText(item)] : [])].filter(Boolean).join(' · '),
       right: stockMobileViewValues(item),
       interactive: !edit?.active,
       data: `data-inventory-item="${escapeHtml(item.itemId)}"`,
-      aria: `Открыть ${item.name}. ${hasSupplier ? 'Поставщик привязан' : 'Поставщик не привязан'}. ${completion.complete ? 'Карточка заполнена' : 'Карточка заполнена на ' + completion.percentage + ' процентов'}`,
+      aria: `Открыть ${item.name}. ${supplier.label}. ${completion.complete ? 'Карточка заполнена' : 'Карточка заполнена на ' + completion.percentage + ' процентов'}`,
     };
   };
   // The compact selector is a sibling of the clickable stock row, never a
@@ -2024,19 +2036,25 @@ function openManufacturerStock(root, manufacturer, groupContext = null) {
     <div data-inventory-company-list${desktop?' data-inventory-desktop-table':''}>${stockListMarkup(manufacturer, '', rowsProvider, expandedStockGroups, selectedStockItems, desktop, desktopColumns, null, desktopGrouping)}${button('Удалить',{variant:'danger',disabled:true,data:'data-stock-selected-delete data-ui-keyboard-action="auxiliary" hidden'})}</div>`;
   const layer = mountV2ZLayer(root, v2ZLayer(markup, { className: 'inventory-manufacturer-z' }), { stack: true });
   if (!layer) return;
+  const infoMarkup=compactButton({kind:'info',data:'data-stock-indicators-info title="Индикаторы" aria-haspopup="dialog"',aria:'Информация об индикаторах'});
   const searchRow = desktop?inventoryDesktopHeader(layer,manufacturer,stockSearchField('', 'data-inventory-company-search'),[
     {kind:'filter',data:'data-inventory-company-filter',aria:'Фильтр'},
     {kind:'sort',data:'data-inventory-company-sort',aria:'Сортировка'},
     {kind:'bulk',data:'data-stock-selected-action',aria:'Редактор'},
     ...(stockOperationChoices().length?[{label:OPERATIONS_MENU_ICON,className:'v2-desktop-tool-icon',data:'data-stock-operations',aria:'Действия',popup:true}]:[]),
     {label:ADD_ICON,variant:'primary',className:'v2-desktop-tool-primary',data:'data-inventory-add-item',aria:'Добавить позицию'},
-  ]):setV2ZHeaderRows(layer, ['<div class="ui-header-action-stack"><div class="ui-header-actions">'+
+  ]):setV2ZHeaderRows(layer, ['<div class="ui-header-action-stack"><div class="ui-header-actions">'+infoMarkup+
       button(BULK_ICON,{variant:'secondary',data:'data-stock-selected-action',aria:'Редактор'})+
       (stockOperationChoices().length?button(OPERATIONS_MENU_ICON,{variant:'secondary',data:'data-stock-operations aria-haspopup="dialog"',aria:'Действия'}):'')+
       button(ADD_ICON,{data:'data-inventory-add-item',aria:'Добавить позицию'})+'</div><div class="ui-header-query">'+
       stockSearchField('', 'data-inventory-company-search')+
       compactButton({kind:'filter',data:'data-inventory-company-filter',aria:'Фильтр'})+
       compactButton({kind:'sort',data:'data-inventory-company-sort',aria:'Сортировка'})+'</div></div>'])[0];
+  if(desktop){
+    const accessory=layer.querySelector(':scope > [data-v2-z-header] > [data-h-title-row] > [data-h-accessory]');
+    if(accessory)accessory.innerHTML=infoMarkup;
+  }
+  layer.querySelector('[data-stock-indicators-info]')?.addEventListener('click',stockIndicatorsInfo);
   const searchInput = searchRow?.querySelector('[data-inventory-company-search]') || null;
 
   const listHost = layer.querySelector('[data-inventory-company-list]');

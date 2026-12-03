@@ -1635,8 +1635,7 @@
  .v2-app--workspace [data-inventory-company-list] .stock-table-markup>.stock-inline-cell{min-width:0;flex:1 1 0}
  .v2-app--workspace [data-inventory-company-list] .stock-table-markup>.stock-inline-cell:last-child{flex:0 0 42px}
  .v2-app--workspace [data-inventory-company-list] .stock-counterparty-cell{display:flex;gap:6px;align-items:center;white-space:nowrap}
- .v2-app--workspace [data-inventory-company-list] .stock-counterparty-match{width:7px;height:7px;border-radius:50%;background:var(--text-secondary);flex:none}
- .v2-app--workspace [data-inventory-company-list] .stock-counterparty-match.is-match{background:#39805F}
+ .v2-app--workspace [data-inventory-company-list] .stock-counterparty-cell>.ui-list__indicator{flex:none}
  .v2-app--workspace [data-inventory-company-list] :is(th,td):is([data-table-column="auditCount"],[data-table-column="auditWeight"]){box-sizing:border-box;width:92px;min-width:92px;max-width:92px}
  .v2-app--workspace [data-inventory-company-list] :is(th,td)[data-table-column="consumeQuantity"]{box-sizing:border-box;width:76px;min-width:76px;max-width:76px;padding-inline:6px;text-align:center}
  .v2-app--workspace [data-inventory-company-list] td[data-table-column="consumeQuantity"] .stock-inline-cell{width:60px;max-width:100%;margin-inline:auto}
@@ -2127,6 +2126,20 @@
 .v2-app--workspace .inventory-stock-category-sequence .inventory-editor-panel--catalog-choice:has(>.inventory-editor-heading__controls)>details>summary.inventory-editor-summary{padding-right:76px}
 .v2-app--workspace .inventory-stock-category-sequence .inventory-editor-panel--catalog-choice>.inventory-editor-heading__controls>.ui-list__secondary{font-weight:750;font-variant-numeric:tabular-nums}
 .v2-app--workspace [data-stock-mobile-position-list] :is(.ui-list__title,.ui-list__secondary){white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* Same inventory audit display on Desktop and iPhone. The mobile bar overlays
+   only the lower edge of the existing 44px row, never adds a third text line. */
+.stock-card-completion{display:flex;flex-direction:column;justify-content:center;align-items:flex-end;gap:3px;min-width:0;font-variant-numeric:tabular-nums}
+.stock-card-completion-value{font-size:12px;line-height:14px;font-weight:650;color:var(--stock-completion-color)}
+.stock-card-completion-track{display:block;width:100%;height:3px;flex:none;background:var(--border);overflow:hidden;border-radius:2px;pointer-events:none}
+.stock-card-completion-track>span{display:block;height:100%;width:var(--stock-completion-value);background:var(--stock-completion-color)}
+.v2-app--workspace [data-stock-mobile-position-list] .ui-list__secondary:has(.stock-card-completion){display:flex;align-items:center;gap:5px}
+.v2-app--workspace [data-stock-mobile-position-list] .ui-list__secondary-text{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.v2-app--workspace [data-stock-mobile-position-list] .stock-card-completion{position:static;flex:0 0 auto;min-width:max-content;gap:0}
+.v2-app--workspace [data-stock-mobile-position-list] .stock-card-completion-track{position:absolute;inset:auto 0 1px;width:100%;height:2px;border-radius:0;z-index:4}
+.stock-indicators-info p{margin:0 0 10px;line-height:1.35}
+.stock-indicators-info p>.ui-list__indicator{display:inline-block;vertical-align:middle;margin-right:5px}
+.v2-app--workspace .inventory-manufacturer-z .ui-header-actions>[data-stock-indicators-info]{margin-right:auto;flex:0 0 var(--ui-compact-size)}
+
 .v2-app--workspace [data-stock-mobile-position-list]>.is-reordering{transform:translateY(var(--list-entry-drag-y,0px));z-index:2;pointer-events:none}
 .v2-app--workspace [data-stock-mobile-position-list]>.is-reorder-target-before{box-shadow:inset 0 2px var(--text)}
 .v2-app--workspace [data-stock-mobile-position-list]>.is-reorder-target-after{box-shadow:inset 0 -2px var(--text)}
