@@ -2105,8 +2105,21 @@
 }
 .v2-app--workspace [data-stock-mobile-position-list]{gap:0}
 .v2-app--workspace [data-stock-mobile-position-list]>.inventory-counterparty-product-row{position:relative;box-sizing:border-box;height:44px;min-height:44px;max-height:44px}
-.v2-app--workspace [data-stock-mobile-position-list]>.inventory-counterparty-product-row>.ui-list{min-width:0;flex:1}
+.v2-app--workspace [data-stock-mobile-position-list]>.inventory-counterparty-product-row>.ui-list{min-width:0;width:100%}
 .v2-app--workspace [data-stock-mobile-position-list] .ui-list__item{box-sizing:border-box;height:44px;min-height:44px;max-height:44px;overflow:hidden}
+/* Grip and check are independent touch targets, outside the clickable List item.
+   Keep the grip out of normal flow; otherwise it creates a phantom 48px row. */
+.v2-app--workspace [data-stock-mobile-position-list]>.inventory-counterparty-product-row>.list-entry__reorder-handle{
+  position:absolute;inset:0 0 0 auto;box-sizing:border-box;width:36px;height:44px;min-height:44px;max-height:44px;margin:0;
+}
+.v2-app--workspace [data-stock-mobile-position-list]>.inventory-counterparty-product-row>.list-entry__reorder-handle::before{inset:0}
+.v2-app--workspace [data-stock-mobile-position-list]>.inventory-counterparty-product-row:has(>.list-entry__reorder-handle) .ui-list__item{padding-right:40px}
+/* All mobile group levels use the same vertical center, with or without a grip.
+   The former category grip class no longer exists in Stock Z2. */
+.v2-app--workspace .inventory-stock-category-sequence .inventory-editor-panel--catalog-choice>.inventory-editor-heading__controls{
+  top:0;right:8px;height:46px;align-items:center;justify-content:flex-end;
+}
+.v2-app--workspace .inventory-stock-category-sequence .inventory-editor-panel--catalog-choice:has(>.inventory-editor-heading__controls)>details>summary.inventory-editor-summary{padding-right:76px}
 .v2-app--workspace [data-stock-mobile-position-list] :is(.ui-list__title,.ui-list__secondary){white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .v2-app--workspace [data-stock-mobile-position-list]>.is-reordering{transform:translateY(var(--list-entry-drag-y,0px));z-index:2;pointer-events:none}
 .v2-app--workspace [data-stock-mobile-position-list]>.is-reorder-target-before{box-shadow:inset 0 2px var(--text)}

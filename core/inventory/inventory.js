@@ -1788,13 +1788,13 @@ function stockListMarkup(manufacturer, query = '', rowsProvider = null, expanded
   // child of its button. Checking an item does not open its Q overview.
   const itemList = rows => desktop && rows.length ? stockDesktopItemTable(rows,selected,columns,edit) : rows.map(item =>
     '<div class="inventory-counterparty-product-row"'+(edit?.drag?' data-reorder-id="'+escapeHtml(item.itemId)+'"':'')+'>' +
-      (edit?.drag?'<span class="list-entry__reorder-handle" data-reorder-handle role="button" tabindex="0" aria-label="Переместить '+escapeHtml(item.name)+'"><span aria-hidden="true">⋮⋮</span></span>':'')+
       compactCheck({
         checked:selected.has(String(item.itemId)),
         aria:'Выбрать складскую единицу ' + item.name,
         data:'data-stock-item-check="' + escapeHtml(item.itemId) + '"',
       }) +
       list({className:'ui-list--dense',items:[edit?.active?{...itemRow(item),right:[],columnEditor:stockTableCellEditor(item,edit.mobileField,edit)||'—'}:itemRow(item)]}) +
+      (edit?.drag?'<span class="list-entry__reorder-handle" data-reorder-handle role="button" tabindex="0" aria-label="Переместить '+escapeHtml(item.name)+'"><span aria-hidden="true">⋮⋮</span></span>':'')+
     '</div>'
   ).join('');
   if (desktop) return itemList(items);
