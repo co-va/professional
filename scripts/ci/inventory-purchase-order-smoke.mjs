@@ -96,12 +96,14 @@ assert.match(orderDocument, /Заказ № TESTORDER1/);
 assert.doesNotMatch(orderDocument, /2500 ₽/);
 assert.match(orderDocument, /data-inventory-order/);
 assert.doesNotMatch(orderDocument, /Осталось 0/);
-assert.match(orderSource, /c:\s*\{\s*label:\s*'\+'/,
-  'Orders Z1 must have an actual + action for creation');
+assert.match(orderSource,/button\('\+',\{data:'data-inventory-add-order',aria:'Сформировать заказ'\}\)/,'Mobile Orders Z1 has an actual header plus');
+assert.match(orderSource,/\{label:'\+',className:'v2-desktop-tool-primary',data:'data-inventory-add-order'/,'Desktop has the same creation action');
+assert.match(orderSource,/querySelector\('\[data-inventory-add-order\]'\)[\s\S]*?addEventListener\('click',event=>\{\s*if\(!combined\)\{createOrder\(\);return;\}/,'The actual plus invokes the existing order workflow');
 
 // Q1 is only criteria; Q2 immediately shows checked lines and the collapsed
 // full catalog. No third selection step and no filtering to recommended-only.
-assert.match(orderSource, /title: 'Критерии'/);
+assert.match(orderSource, /title: 'Параметры заказа'/);
+assert.match(orderSource,/data-inventory-order-criteria/);
 assert.match(orderSource, /name: 'orderReviewMode'/);
 assert.match(orderSource, /const ORDER_MODES = \[/);
 assert.match(orderSource, /\{ value: 'minimum', label: 'Минимум' \}/);
@@ -164,10 +166,10 @@ assert.equal(packs({ suggestedQuantity: 4, unit: 'шт.' }), 4);
 
 for (const name of [
   'workspaceHeaderContext', 'modal', 'mountModal', 'v2ZLayer', 'mountV2ZLayer',
-  'v2ListEntries', 'v2ListEntry', 'list', 'compactCheck', 'openSharedProfileSettingsMenu',
+  'v2ListEntries', 'v2ListEntry', 'list', 'compactCheck', 'setV2ZHeaderRows',
 ]) assert.ok(orderSource.includes(name), 'Shared UI missing: ' + name);
 assert.doesNotMatch(orderSource, /<style|\.css'|\.css"/, 'Orders must not invent styles');
-assert.match(orderSource, /title: 'Заказы'/);
+assert.match(orderSource,/const title=combined\?'Контрагенты':'Заказы';/);
 assert.match(orderSource, /variant: 'q'/);
 assert.match(orderSource, /status === 'formed'/);
 const supplierStart = orderSource.indexOf('const orderNumber =');
@@ -225,7 +227,8 @@ assert.match(z2Code, /id: 'edit', label: 'Корректировать зака�
 assert.match(z2Code, /openInventoryOrderReview\(layer, \{/);
 assert.match(z2Code, /}, fresh, saveAndRefresh\)/);
 assert.match(z2Code, /id: 'pay', label: 'Оплатить'/);
-assert.match(z2Code, /id: 'delete', label: 'Удалить заказ'/);
+assert.match(z2Code,/button\('Удалить',\{variant:'danger',data:'data-order-z-delete/);
+assert.match(z2Code,/deleteControl\?\.addEventListener\('click',openDeleteQ\)/);
 assert.match(z2Code, /id: 'receive', label: 'Получен'/);
 assert.doesNotMatch(z2Code, /data-inventory-order-z-add|data-inventory-order-z-actions|data-inventory-order-z-search/);
 assert.doesNotMatch(z2Code, /actionBlock\(\[/);

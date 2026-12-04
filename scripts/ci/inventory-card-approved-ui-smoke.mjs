@@ -49,7 +49,7 @@ assert.doesNotMatch(counterparties, /if \(check\) check\.click\(\);/);
 const details = counterparties.slice(counterparties.indexOf('function openCatalogProductDetails('),
   counterparties.indexOf('function catalogItemList('));
 assert.match(details, /\['Артикул',/);
-assert.match(details, /\['Короткое название',/);
+assert.match(details, /\['Краткое название', row\.shortName \|\| stockItem\?\.name/);
 assert.doesNotMatch(details, /data-company-selection-card|data-company-product-check/);
 assert.match(counterparties, /catalog\/link-status/);
 assert.match(counterparties, /label: 'Скидка по договору', name: 'discountPercent'/,
@@ -60,11 +60,11 @@ assert.doesNotMatch(counterparties, /function openSupplierBatchPrices\(/);
 assert.match(counterparties, /catalog\/bulk/);
 assert.match(counterparties, /function openSupplierProductEditor\(/);
 assert.match(counterparties, /data-company-product-edit/);
-assert.match(counterparties, /\['Цена со скидкой', money\(supplierEffectivePrice\(row, company\)\)\]/);
+assert.match(counterparties, /\['Стоимость', money\(supplierEffectivePrice\(row, company\)\)\]/);
 const supplierQ = counterparties.slice(counterparties.indexOf('function openCatalogProductDetails('),
   counterparties.indexOf('function catalogItemList('));
 assert.doesNotMatch(supplierQ, /row\.actualPrice|inventoryItem\.update/);
-assert.match(counterparties, /value: 'discountPercent', label: 'Скидка по договору'/);
+assert.match(counterparties, /value: 'discountPercent', label: 'Скидка по позиции, %'/);
 assert.match(counterparties, /openCompanyEditor\(\s*company,\s*saved\s*=>/);
 assert.match(counterparties, /unitsPerOffer/);
 assert.match(classification, /createInventoryCriterion\(name,color\)/);

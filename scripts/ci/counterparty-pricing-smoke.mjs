@@ -63,8 +63,10 @@ assert.ok(!contactOnly.includes('Представитель'),
   'The representative section title belongs exclusively to v2Section');
 assert.match(source, /v2Section\('Представитель', counterpartyInformation\(company\)\)/,
   'Representative is rendered through the shared section component');
-assert.match(source, /v2Section\('Ассортимент', '<div data-company-catalog-list><\/div>'\)/,
-  'Assortment uses the same section component');
+assert.match(source, /const assortment='<div data-company-manual-offers hidden><\/div><div data-company-catalog-list><\/div>';/,
+  'Manual links and imported catalog share the assortment body');
+assert.match(source, /v2Section\('Ассортимент', assortment\)/,
+  'Mobile assortment uses the same section component');
 assert.match(source, /v2Section\('Представитель', counterpartyInformation\(company\)\) \+\s*v2Section\('Ассортимент'/,
   'Two sections appear consecutively and share the standard spacing');
 for (const value of ['Компания Альфа', '15%', 'hidden.example', 'Private note', 'Менеджер'])
@@ -124,25 +126,23 @@ assert.doesNotMatch(source, /purchasePriceSample|listPriceSample|openSupplierAgr
   'Obsolete sample-price calculator and its separate Q must not return');
 assert.doesNotMatch(source, /id: 'discount'/,
   'Agreement discount is in the company editor rather than a separate menu');
-assert.match(source, /id:\s*'excluded',\s*label:\s*'Скрытые'/,
-  'Excluded offers remain in the selected counterparty V');
+assert.match(source,/compactButton\(\{kind:'hidden',data:'data-company-hidden'/,
+  'Excluded offers remain accessible in the selected counterparty header');
 assert.match(source, /const excludedPath = '\/'\+urlId\(companyId\)\+'\/catalog\?excluded=true'/,
   'Excluded offers are queried separately by counterparty');
 assert.match(source, /rowIds: ids, excluded: true/,
   'Exclusions are stored using Core selection endpoint');
 assert.match(source, /openCounterpartyFiles\(company\?\[company\]:getCompanies\(\)\)/,
   'The single history action uses all loaded companies globally and exactly the selected company in Z2');
-const supplierMenu = source.slice(source.indexOf("const openCompanyActions="),
-  source.indexOf('  // No second GET to open a company already present in the source list.', source.indexOf("layer.querySelector('[data-company-actions]')")));
-assert.match(supplierMenu, /id:\s*'edit',\s*label:\s*'Редактировать',\s*variant:\s*'primary'/,
-  'Edit is the primary action within each counterparty');
-assert.match(supplierMenu, /id:\s*'excluded',\s*label:\s*'Скрытые'/,
-  'Only excluded positions remain in supplier V beside editing');
+const supplierMobileTools = source.slice(source.indexOf('const openCompanyProfile=()=>'),source.indexOf('  // No second GET to open a company already present'));
+assert.match(supplierMobileTools,/openCompanyEditor\(company,saved=>/,'The Profile action invokes the existing editor');
+assert.match(supplierMobileTools,/data-company-profile[^\n]*aria:'Профиль контрагента'/);
+assert.match(supplierMobileTools,/querySelector\('\[data-company-profile\]'\)\?\.addEventListener\('click',openCompanyProfile\)/);
+assert.match(supplierMobileTools,/querySelector\('\[data-company-hidden\]'\)\?\.addEventListener\('click',\(\)=>void openExcludedCatalogItems\(\)\)/);
 assert.match(source,/data-company-hidden title="Скрытые позиции"/);
 assert.match(source,/data-company-profile title="Профиль контрагента"/);
 assert.match(source,/openCounterpartyExcelMenu\(anchor,\{company,/);
-assert.doesNotMatch(supplierMenu, /id: 'excel'|id: 'upload'|id: 'history'|id: 'template'/,
-  'Supplier V must not contain any Excel operation');
+assert.doesNotMatch(supplierMobileTools,/openCompanyActions|data-company-actions/,'No duplicate legacy V menu');
 // Root and Z2 use the same anchored menu. Test the actual action callbacks,
 // rather than the removed root V and its obsolete string labels.
 const rootTools = source.slice(source.indexOf('export async function renderCounterparties('));
@@ -241,10 +241,10 @@ const massSource = source.slice(source.indexOf('const SUPPLIER_CATALOG_EDIT_FIEL
   source.indexOf('function openSupplierProductEditor('));
 const editor = new Function(massSource +
   '\nreturn {SUPPLIER_CATALOG_EDIT_FIELDS, supplierCatalogEditValue, supplierCatalogValueMatches};')();
-assert.equal(editor.SUPPLIER_CATALOG_EDIT_FIELDS.length, 12,
-  'Exactly the existing twelve editable supplier fields are offered to the batch editor');
+assert.equal(editor.SUPPLIER_CATALOG_EDIT_FIELDS.length, 13,
+  'The canonical fields include independent shortName without replacing the supplier name');
 assert.deepEqual(editor.SUPPLIER_CATALOG_EDIT_FIELDS.map(item => item.value), [
-  'name', 'supplierSku', 'barcode', 'manufacturer', 'brand', 'category',
+  'name', 'shortName', 'supplierSku', 'barcode', 'manufacturer', 'brand', 'category',
   'listPrice', 'retailPrice', 'discountPercent', 'unit', 'packageQuantity', 'supplierNote',
 ]);
 const discountField = editor.SUPPLIER_CATALOG_EDIT_FIELDS.find(item => item.value === 'discountPercent');
@@ -442,7 +442,7 @@ assert.match(source, /if \(row\) openCatalogProductDetails|openCatalogProductDet
 assert.doesNotMatch(source, /if \(check\) check\.click\(\);/);
 const detail = source.slice(source.indexOf('function openCatalogProductDetails('),
   source.indexOf('function catalogItemList('));
-for (const label of ["'Прайсовая цена'","'Скидка'","'Цена со скидкой'","'РРЦ'"])
+for (const label of ["'Цена'","'Скидка'","'Стоимость'","'РРЦ'"])
   assert.ok(detail.includes(label), 'Supplier detail missing ' + label);
 assert.doesNotMatch(detail, /row\.actualPrice|updateInventoryItem/);
 
@@ -522,14 +522,15 @@ function mockSupplierLayer() {
 const mockOpenCompany = new Function('json', 'workspaceHeaderContext',
   'mountV2ZLayer', 'v2ZLayer', 'v2Section', 'counterpartyInformation', 'emptyState',
   'catalogBrands', 'catalogGroupsMarkup', 'urlId', 'escapeHtml', 'openNotice',
-  'getInventoryItems', 'loadInventory', 'currentCompanyCache', 'getAuthToken', 'inventoryDesktop', companyPart + '\nreturn openCompany;')(
+  'getInventoryItems', 'loadInventory', 'currentCompanyCache', 'getAuthToken', 'inventoryDesktop','setV2ZHeaderRows','button','compactButton', companyPart + '\nreturn openCompany;')(
   mockCatalogJson, ({ title }) => title, mockSupplierLayer, content => content,
   (title, content) => '<section>' + title + ': ' + content + '</section>',
   company => company.contactName, () => '<LOADING>',
   entries => new Map([['BRAND', new Map([['', entries]])]]),
   brands => '<READY>' + brands.size,
   value => value, value => value, () => null, () => [],
-  async () => { stockReads++; }, () => mockState, () => mockState.token, () => false);
+  async options => { assert.equal(options?.preferRecent,true,'Manual offers reuse recent stock snapshot'); stockReads++; }, () => mockState, () => mockState.token, () => false,
+  () => [{querySelector:()=>({addEventListener(){}})}],()=>'<button>',()=>'<compact>');
 const supplierForCache = { id: 'test-company', name: 'Supplier', contactName: 'Svetlana' };
 const tickCatalog = async () => { for (let n = 0; n < 50; n++) await Promise.resolve(); };
 deferStatuses = {};
@@ -545,18 +546,20 @@ await tickCatalog();
 assert.equal(catalogCache.get(supplierForCache.id)?.entries?.length, 250);
 assert.equal(catalogCalls.length, 4,
   'First opening requests three pages and statuses, not supplier list or entire stock');
-assert.equal(stockReads, 0,
-  'Stock API must never block an ordinary supplier browse when Core link status works');
+assert.equal(stockReads, 1,
+  'Manual offers use one preferRecent stock snapshot; link-status success must not trigger a second stock read');
 const requestCount = catalogCalls.length;
 await mockOpenCompany(supplierForCache.id, {}, () => {},
   { initialCompanies: [supplierForCache], catalogCache });
+await tickCatalog();
 assert.equal(catalogCalls.length, requestCount,
   'Repeat opening a fresh supplier must not refetch the same unchanged catalog');
 assert.match(catalogLayers[1].list.innerHTML, /<READY>/,
-  'Cached assortment is rendered before any async round-trip');
+  'Cached assortment is rendered without another catalog round-trip');
 catalogCache.get(supplierForCache.id).at = Date.now() - 61_000;
 await mockOpenCompany(supplierForCache.id, {}, () => {},
   { initialCompanies: [supplierForCache], catalogCache });
+await tickCatalog();
 assert.match(catalogLayers[2].list.innerHTML, /<READY>/,
   'Old cached assortment remains visible while silently refreshing it');
 await tickCatalog();
