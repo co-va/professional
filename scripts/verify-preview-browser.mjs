@@ -443,7 +443,9 @@ try {
     assert.equal(await q.locator('[data-stock-audit-recount]').textContent(),'0','Volume is not added to receipt counts');
     const countField=q.locator('[data-stock-audit-id="smoke-stock-a"][data-stock-audit-kind="count"] input');
     const identity=mobile?q.locator('[data-stock-audit-row="smoke-stock-a"] .ui-list__secondary'):countField.locator('xpath=ancestor::tr').locator('[data-stock-audit-balance]');
-    assert.match(await identity.textContent(),/120 г/);
+    assert.match(await identity.textContent(),/2 шт · 120 г/);
+    assert.equal(await identity.evaluate(node=>getComputedStyle(node).fontWeight),'400');
+    assert.ok(await identity.evaluate(node=>{const sample=document.createElement('span');sample.style.color='var(--text)';node.append(sample);const same=getComputedStyle(node).color===getComputedStyle(sample).color;sample.remove();return same;}),'Balance uses normal readable text color');
     await countField.fill('3');
     assert.equal(await q.locator('[data-stock-audit-recount]').textContent(),'3 шт');
     const groupCounter=mobile?q.locator('[data-table-group-level="manufacturer"] > .inventory-editor-heading__controls > .ui-list__secondary'):q.locator('[data-table-group-level="manufacturer"] > [data-stock-group-count]');

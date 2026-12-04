@@ -2355,12 +2355,12 @@
 .v2-app--workspace [data-stock-audit-summary]{justify-content:space-between}
 .v2-app--workspace [data-stock-audit-summary]>[data-stock-audit-recount]{flex:1 1 auto;min-width:0;text-align:right;padding-inline:0 4px;overflow:hidden;text-overflow:ellipsis}
 .v2-app--workspace [data-stock-audit-table] :is(.stocktake-identity-name,[data-stock-audit-balance]){display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:16px}
-.v2-app--workspace [data-stock-audit-table] [data-stock-audit-balance]{font-size:12px;font-weight:400;color:var(--text-secondary)}
+.v2-app--workspace [data-stock-audit-table] [data-stock-audit-balance]{font-size:14px;font-weight:400;color:var(--text);line-height:16px}
 .v2-app--workspace [data-stock-audit-table] [data-stock-group-count]{text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
 @media (max-width:767px), (max-height:599px){
  .v2-app--workspace [data-stock-audit-mobile-list] .inventory-editor-panel--catalog-choice:has(>.inventory-editor-heading__controls)>details>summary.inventory-editor-summary{padding-right:min(160px,54%)}
  .v2-app--workspace [data-stock-audit-mobile-list] .inventory-editor-panel--catalog-choice>.inventory-editor-heading__controls{max-width:52%;min-width:0}
  .v2-app--workspace [data-stock-audit-mobile-list] .inventory-editor-panel--catalog-choice>.inventory-editor-heading__controls>.ui-list__secondary{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
- .v2-app--workspace [data-stock-audit-mobile-list] .ui-list__secondary{font-weight:400}
+ .v2-app--workspace [data-stock-audit-mobile-list] [data-stock-audit-row] .ui-list__secondary{font-size:14px;font-weight:400;line-height:16px;color:var(--text)}
  .v2-app--workspace [data-stock-audit-mobile-list] .inventory-editor-heading__controls>.ui-list__secondary{font-weight:750}
 }

@@ -1,5 +1,5 @@
 import { netStocktakeGrams } from './completeness.js';
-import { stockTableReceiptUnit } from './stock-table-values.js';
+import { stockTableReceiptUnit, stockTableUnitFactor } from './stock-table-values.js';
 
 // UI labels and actual measurements have the same unit owner.
 // Never derive a configured expense unit from the product name.
@@ -22,10 +22,7 @@ function number(raw,label,integer=false){
 }
 function factor(item,from,to){
   if(from===to)return 1;
-  const rule=(item.conversionRules||[]).find(row=>unit(row.unit)===from&&Number(row.stockPerUnit)>0);
-  if(rule)return Number(rule.stockPerUnit);
-  if(from==='уп'&&to==='шт'&&unit(item.receiptUnit)==='уп'&&Number(item.packageQuantity)>0)return Number(item.packageQuantity);
-  return null;
+  return stockTableUnitFactor(item,from);
 }
 export function stocktakeMeasure(item,draft){
   const units=stocktakeUnits(item),count=number(draft.count,units.count,true),amount=number(draft.amount,units.amount,['шт','уп'].includes(units.amount));
