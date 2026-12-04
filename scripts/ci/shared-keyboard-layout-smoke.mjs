@@ -163,6 +163,47 @@ testRuntime.window.__testSync();
 assert.equal(keyboardState().inset, '0px');
 
 
+// Owner-approved 03.12 iPhone contract: native offsets are not written to
+// the shell. Transient viewport reports must not move or resize it.
+visibleHeight=460;focusedInput=true;clock=1200;
+testRuntime.window.__testSync();
+fakeVisualViewport.offsetTop=57;fakeVisualViewport.offsetLeft=19;
+fakeWindow.innerWidth=320;fakeWindow.innerHeight=460;
+testRuntime.window.__testSync();
+assert.equal(keyboardProps.get('--app-stable-vw'),'390px');
+assert.equal(keyboardState().shell,'844px');
+assert.equal(keyboardProps.has('--ui-visual-top'),false,'Native pan must not write root top offset');
+assert.equal(keyboardProps.has('--ui-visual-left'),false,'Native pan must not write root left offset');
+assert.equal(keyboardState().inset,'384px');
+fakeWindow.innerWidth=390;fakeWindow.innerHeight=844;
+fakeVisualViewport.offsetTop=0;fakeVisualViewport.offsetLeft=0;
+visibleHeight=844;clock=1300;testRuntime.window.__testSync();
+clock=1550;testRuntime.window.__testSync();
+assert.equal(keyboardState().inset,'0px','Done can close keyboard while input stays focused');
+assert.equal(keyboardState().shell,'844px');
+focusedInput=false;
+// Desktop pinch zoom must never shrink the layout shell or compensate native pan.
+fakeWindow.matchMedia = () => ({matches:true});
+fakeWindow.navigator = {maxTouchPoints:0};
+fakeWindow.innerWidth=1280;
+fakeWindow.innerHeight=800;
+visibleHeight=400;
+fakeVisualViewport.width=640;
+fakeVisualViewport.offsetTop=190;
+fakeVisualViewport.offsetLeft=120;
+testRuntime.window.__testSync();
+assert.equal(keyboardState().shell,'800px');
+assert.equal(keyboardProps.get('--app-stable-vw'),'1280px');
+assert.equal(keyboardProps.has('--ui-visual-top'),false,'Native pan must not write root top offset');
+assert.equal(keyboardProps.has('--ui-visual-left'),false,'Native pan must not write root left offset');
+assert.equal(keyboardState().inset,'0px');
+fakeWindow.innerWidth=700;
+fakeWindow.innerHeight=500;
+visibleHeight=250;
+testRuntime.window.__testSync();
+assert.equal(keyboardState().shell,'500px','Narrow desktop stays independent of visual viewport');
+assert.equal(keyboardProps.get('--app-stable-vw'),'700px');
+
 const content = Array.from({ length: 12 }, (_, index) =>
   `<label style="display:block;height:104px">Field ${index + 1}<input style="width:100%;height:44px"></label>`).join('');
 const browser = await chromium.launch({ headless: true, args: ['--no-sandbox'] });
@@ -284,21 +325,71 @@ try {
   assert.ok(scroll.saveBottom <= 844 - 390 - 16,
     'Final action must stay above keyboard while white background stays anchored');
 
-  // Safari pans the *visible* viewport. A compensating change of layout
-  // position must retain the SAME on-screen H/Z/Q coordinates.
+  // Even stale Safari offset variables must not translate any surface.
+  // Native iPhone compositing remains a physical-device acceptance check.
   await page.evaluate(() => {
     document.documentElement.style.setProperty('--ui-visual-top', '47px');
     document.documentElement.style.setProperty('--ui-visual-left', '19px');
   });
   const moved = await snapshot();
-  near(moved.h.top - 47, after.h.top, 'H fixed in visual viewport coordinates');
-  near(moved.z.top - 47, after.z.top, 'Z fixed in visual viewport coordinates');
-  near(moved.q.top - 47, after.q.top, 'Q fixed in visual viewport coordinates');
-  near(moved.z.right - 19, after.z.right, 'Z anchored through horizontal Safari pan');
-  near(moved.q.right - 19, after.q.right, 'Q anchored through horizontal Safari pan');
-  near(moved.x.right - 19, after.x.right, 'X anchored through horizontal Safari pan');
+  for (const surface of ['h','z','q','x']) {
+    for (const edge of ['top','bottom','left','right','height']) {
+      near(moved[surface][edge],after[surface][edge],surface+' must not respond to stale native pan '+edge);
+    }
+  }
 
-  console.log('PASS: fixed H/Z/Q right and bottom; X white background extends under keyboard');
+  // A real native text/number input inside the shared mobile DataTable must
+  // be at least 16px BEFORE focus. A :focus-only correction is too late for
+  // iOS Safari's automatic focus zoom. Do not prohibit manual page zoom.
+  const tablePage = await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+  await tablePage.setContent(`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>${css}</style>
+    <div class="v2-app--workspace"><div class="stock-mobile-table-frame" style="width:300px">
+      <div class="ui-data-table ui-data-table--compact" data-stock-mobile-table-scroll>
+        <table style="width:500px;table-layout:fixed"><colgroup><col style="width:36px"><col style="width:110px"><col style="width:177px"><col style="width:177px"></colgroup>
+        <thead><tr><th data-table-column="select"></th><th data-table-column="identity">Name</th><th>Quantity</th><th>Text</th></tr></thead>
+        <tbody><tr><td data-table-column="select"></td><td data-table-column="identity">Item</td><td><div class="stock-inline-cell"><label class="field"><input id="number" type="number" value="0.5"></label></div></td><td><div class="stock-inline-cell"><label class="field"><input id="text" type="text" value="Item"></label></div></td></tr></tbody></table>
+      </div>
+    </div></div>`);
+  const tableState=()=>tablePage.evaluate(()=>{
+    const rail=document.querySelector('[data-stock-mobile-table-scroll]');
+    const field=document.querySelector('#number'),text=document.querySelector('#text');
+    const fixed=rail.querySelector('tbody [data-table-column="identity"]');
+    return {numberFont:parseFloat(getComputedStyle(field).fontSize),textFont:parseFloat(getComputedStyle(text).fontSize),height:field.getBoundingClientRect().height,rail:rail.getBoundingClientRect().width,identity:fixed.getBoundingClientRect().width,shadow:getComputedStyle(fixed).boxShadow};
+  });
+  const beforeFocus=await tableState();
+  assert.ok(beforeFocus.numberFont>=16&&beforeFocus.textFont>=16,'Native mobile editor controls must be 16px or more before focus');
+  near(beforeFocus.height,36,'Native input retains approved 36px height');
+  await tablePage.locator('#number').focus();
+  await tablePage.evaluate(()=>{document.documentElement.style.setProperty('--ui-keyboard-inset','390px');document.documentElement.classList.add('keyboard-open');});
+  const afterFocus=await tableState();
+  assert.deepEqual(afterFocus,beforeFocus,'Keyboard must not change mobile table field size, fixed identity or shadow');
+  await tablePage.locator('#number').blur();
+  await tablePage.evaluate(()=>{document.documentElement.style.setProperty('--ui-keyboard-inset','0px');document.documentElement.classList.remove('keyboard-open');});
+  assert.deepEqual(await tableState(),beforeFocus,'Keyboard close must not change table geometry');
+  // Stock Z2: only data moves; the totals and native header never leave view.
+  await tablePage.evaluate(() => {
+    const frame=document.querySelector('.stock-mobile-table-frame');
+    const root=frame.parentElement;
+    root.innerHTML='<div class="inventory-manufacturer-z" style="height:600px;display:flex;flex-direction:column"><div data-v2-z-body style="flex:1 1 auto;min-height:0;overflow-y:auto"><div class="ui-table-totals stock-selection-totals"><output>45 / 0</output></div><div data-inventory-company-list></div><div data-inline-editor-actions><button hidden>Сохранить</button></div></div></div>';
+    root.querySelector('[data-inventory-company-list]').append(frame);
+    const body=frame.querySelector('tbody');
+    const row=body.firstElementChild;
+    for(let i=0;i<44;i++)body.append(row.cloneNode(true));
+  });
+  const scrollState=()=>tablePage.evaluate(()=>{
+    const rail=document.querySelector('[data-stock-mobile-table-scroll]');
+    const rect=node=>node.getBoundingClientRect();
+    return {counter:rect(document.querySelector('.stock-selection-totals')).top,header:rect(rail.querySelector('thead th')).top,row:rect(rail.querySelector('tbody tr')).top,scroll:rail.scrollTop,body:rect(document.querySelector('[data-v2-z-body]')).top};
+  });
+  const start=await scrollState();
+  await tablePage.evaluate(()=>{const rail=document.querySelector('[data-stock-mobile-table-scroll]');rail.scrollTop=500;rail.scrollLeft=100;document.querySelector('.stock-selection-totals output').textContent='45 / 3';});
+  const end=await scrollState();
+  assert.ok(end.scroll>=400&&end.row<start.row,'Only data rail scrolls');
+  near(end.counter,start.counter,'Stock totals stay visible');
+  near(end.header,start.header,'Stock table header stays fixed');
+  near(end.body,start.body,'Stock Z body stays fixed');
+  await tablePage.close();
+  console.log('PASS: fixed H/Z/Q right and bottom; X white background extends under keyboard; native mobile table controls 16px before focus');
   await page.close();
 } finally {
   await browser.close();

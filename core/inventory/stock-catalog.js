@@ -5,7 +5,7 @@ import {
 } from '../../ui/ui.js';
 import { compactCheck } from '../../ui/selection/check-list.js';
 import { catalogDisclosure } from './catalog-ui.js';
-import { stockGroupTree, sortedStockChildren, stockGroupValue } from './grouping.js';
+import { stockGroupTree, sortedStockChildren, stockGroupValue, stockCriterionLevel, stockCriterionColor, stockColorStyle } from './grouping.js';
 import { escapeHtml } from '../../ui/utils/escape-html.js';
 import { getInventoryItems } from './data.js';
 import {
@@ -15,8 +15,8 @@ import {
 const name = value => String(value || '').trim();
 const baseCriteria = [
   {id:'manufacturer',name:'Производитель',legacyField:'manufacturer'},
-  {id:'category',name:'Категория',legacyField:'category'},
-  {id:'productType',name:'Тип',legacyField:'productType'},
+  {id:'category',name:'Группа',legacyField:'category'},
+  {id:'productType',name:'Значение',legacyField:'productType'},
 ];
 const compare = (a,b) => String(a).localeCompare(String(b),'ru',{numeric:true,sensitivity:'base'});
 const quantity = value => Number(value || 0).toLocaleString('ru-RU',{
@@ -87,7 +87,7 @@ export function stockGroupedSections(items, selected = new Set(), scope = INVENT
         aria:'Выбрать все позиции группы ' + child.value,
         data:'data-stock-group-check',
       }) : '';
-      const section = catalogDisclosure(child.value,content,Boolean(node.key),child.items.length,groupCheck);
+      const section = catalogDisclosure(child.value,content,Boolean(node.key),child.items.length,groupCheck,'',stockCriterionLevel(child.group,stockNestedCriteria(criteria)),stockCriterionColor(child.group));
       return sole ? section.replace('<details>', '<details open>') : section;
     }).join('') + productRows(node.direct);
   };
@@ -123,7 +123,7 @@ export function openStockCatalogBrand(brand, options = {}) {
     if (!body) return;
     body.innerHTML = '<div class="ui-search-field">' +
       field({label:'Поиск',name:'inventoryStockItemSearch',type:'search',
-        placeholder:'Название, артикул, категория, тип…',autocomplete:'off',
+        placeholder:'Название, артикул, группа, значение…',autocomplete:'off',
         data:'data-stock-catalog-search'}) + '</div>' +
       '<div data-stock-catalog-products></div>' +
       actionBlock(
@@ -187,13 +187,13 @@ export function openStockCatalogBrand(brand, options = {}) {
 export function renderStockBrandList(host, items, options = {}) {
   if (!host) return () => {};
   const groups = buildStockCatalogGroups(items,options.criteria||[]);
+  const brandColor=stockColorStyle(stockCriterionColor(stockRootCriterion(options.criteria||[])));
   const valueOrder = new Map((options.brandValues || []).map((item,index)=>[item.name,index]));
   if (valueOrder.size) groups.sort((a,b)=>
     (valueOrder.get(a.name) ?? Number.MAX_SAFE_INTEGER) -
     (valueOrder.get(b.name) ?? Number.MAX_SAFE_INTEGER) || compare(a.name,b.name));
-  if (options.desktop&&options.sort==='name-asc') groups.sort((a,b)=>compare(a.name,b.name));
-  else if (options.desktop&&options.sort==='name-desc') groups.sort((a,b)=>compare(b.name,a.name));
-  else if (options.sort === 'name-desc') groups.reverse();
+  if (options.sort==='name-asc') groups.sort((a,b)=>compare(a.name,b.name));
+  else if (options.sort==='name-desc') groups.sort((a,b)=>compare(b.name,a.name));
   else if (options.sort === 'count-desc') groups.sort((a,b)=>
     b.items.length-a.items.length || compare(a.name,b.name));
   else if (options.sort === 'count-asc') groups.sort((a,b)=>
@@ -209,7 +209,8 @@ export function renderStockBrandList(host, items, options = {}) {
     const body=host.querySelector('tbody');
     body?.classList.add('list-entries');
     host.querySelectorAll('[data-stock-brand]').forEach(button=>{
-      if(allowReorder&&ids.has(button.dataset.stockBrand))button.closest('tr').dataset.reorderId=ids.get(button.dataset.stockBrand);
+      const tr=button.closest('tr');tr.style.cssText=brandColor;tr.dataset.stockBrandColor='';
+      if(allowReorder&&ids.has(button.dataset.stockBrand))tr.dataset.reorderId=ids.get(button.dataset.stockBrand);
     });
     bindInventoryTableRows(host,'[data-stock-brand]',node=>{
       const brand=groups.find(group=>group.name===node.dataset.stockBrand);
@@ -229,6 +230,7 @@ export function renderStockBrandList(host, items, options = {}) {
     aria:'Открыть ассортимент ' + group.name,
   }))) : emptyState('Товаров нет','Создайте позицию или выберите её у контрагента.');
   host.querySelectorAll('[data-stock-brand]').forEach(node=>{
+    node.style.cssText=brandColor;node.dataset.stockBrandColor='';
     node.addEventListener('click',()=>{
       const brand = groups.find(group=>group.name===node.dataset.stockBrand);
       if(brand) {

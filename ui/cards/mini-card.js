@@ -1,5 +1,6 @@
 import { escapeHtml } from '../utils/escape-html.js';
 import { compactButton } from '../buttons/index.js';
+import { checkControl } from '../selection/check-list.js';
 
 function attrs(data = '', aria = '') {
   return `${data ? ` ${String(data).trim()}` : ''}${aria ? ` aria-label="${escapeHtml(aria)}"` : ''}`;
@@ -161,8 +162,10 @@ export function miniCard({
   // Same canonical mini-card, with its fixed header, scrollable center,
   // and fixed footer. Layout values are supplied by the invoking feature.
   if (detailsLayout && typeof detailsLayout === 'object') {
-    const tag = interactive ? 'button' : 'section';
-    const attributes = interactive ? ' type="button"' + attrs(data, aria || detailsLayout.heading)
+    const selection = detailsLayout.selection;
+    const dualAction = Boolean(interactive && selection?.data);
+    const tag = dualAction ? 'section' : interactive ? 'button' : 'section';
+    const attributes = interactive && !dualAction ? ' type="button"' + attrs(data, aria || detailsLayout.heading)
       : ' aria-label="' + escapeHtml(aria || detailsLayout.heading || 'Мини-карта') + '"';
     const stats = Array.isArray(detailsLayout.stats) ? detailsLayout.stats : [];
     const heading = '<div class="mini-card__details-heading">' +
@@ -177,10 +180,18 @@ export function miniCard({
         '<span class="mini-card__details-stat-label">' + escapeHtml(stat.label || '') + '</span>' +
         '<strong class="mini-card__details-stat-value">' + escapeHtml(stat.value || '—') + '</strong>' +
         '</span>').join('') + '</div>';
+    const surfaceAction = dualAction
+      ? '<button type="button" class="mini-card__surface-action"'+attrs(data,aria || detailsLayout.heading) + '></button>' : '';
+    const selectionAction = dualAction
+      ? '<label class="ui-compact-check mini-card__record-action mini-card__record-action--right">'+checkControl({checked:selection.checked===true,data:selection.data,aria:selection.aria || 'Выбрать'})+'</label>' : '';
+    const leftAction = dualAction && detailsLayout.leftAction?.data && detailsLayout.leftAction?.label;
+    const head = dualAction
+      ? '<div class="mini-card__record-top'+(leftAction?'':' mini-card__record-top--no-left')+'">'+(leftAction?recordActionMarkup(detailsLayout.leftAction,'left'):'')+heading+selectionAction+'</div>'
+      : heading;
     return cardShell({
       tag, classes: ['mini-card', 'mini-card--details',
-        interactive ? 'mini-card--interactive' : '', className].filter(Boolean).join(' '),
-      attributes, head: heading, center, footer, scrollFocus: !interactive,
+        interactive ? 'mini-card--interactive' : '', dualAction ? 'mini-card--dual-action mini-card--details-selection' : '', className].filter(Boolean).join(' '),
+      attributes, head, center, footer, extra:surfaceAction, scrollFocus: !interactive,
     });
   }
   // An unfilled mini-card is a single action surface, not an empty data

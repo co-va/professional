@@ -10,7 +10,7 @@ export function parseInventoryCriteriaRecoveryFile(source) {
   const lines=String(source||'').replace(/^\uFEFF/,'').split(/\r?\n/);
   const header=lines[0]?.split('\t').map(value=>value.trim())||[];
   const isPrepared=header.length===4 &&
-    ['Артикул','Производитель','Категория','Тип'].every((value,index)=>header[index]===value);
+    [['Артикул','Производитель','Категория','Тип'],['Артикул','Производитель','Группа','Значение']].some(columns=>columns.every((value,index)=>header[index]===value));
   const isOriginal=!isPrepared && source.includes('КОМПАНИЯ') &&
     source.includes('ПРОДУКТ') && source.includes('КАТЕГОРИЯ 3');
   if(!isPrepared&&!isOriginal)throw new Error(
@@ -30,7 +30,7 @@ export function parseInventoryCriteriaRecoveryFile(source) {
         category:columns[2],productType:columns[3]};
     Object.keys(row).forEach(key=>{row[key]=String(row[key]||'').trim();});
     if(!row.manufacturer||!row.category)throw new Error(
-      'Отсутствует производитель или категория в строке '+(i+1)+'.');
+      'Отсутствует производитель или группа в строке '+(i+1)+'.');
     if(!row.sku) { missingSkuCount++; continue; }
     // An empty Type in the original file is an explicit empty choice.
     const id=(row.manufacturer+'::'+row.sku).toLocaleUpperCase('ru-RU');
@@ -46,7 +46,7 @@ export function parseInventoryCriteriaRecoveryFile(source) {
 export function openInventoryClassificationRecovery(onSaved = () => {}) {
   const layer=mountModal(document.body,modal(
     '<div data-inventory-classification-restore>' +
-      '<p>Сверьте исходные категории и типы с нынешними товарами по производителю и артикулу. ' +
+      '<p>Сверьте исходные группы и значения с нынешними товарами по производителю и артикулу. ' +
       'Товары, которых нет в файле, не изменятся.</p>' +
       field({label:'Файл классификации (.tsv или .txt)',name:'classificationSource',type:'file',
         data:'data-inventory-restore-file accept=".tsv,.txt,text/plain"'}) +
@@ -107,8 +107,8 @@ export function openInventoryClassificationRecovery(onSaved = () => {}) {
           })),
         }):emptyState('Изменений не требуется'))+
         (changed.length>10?'<p>И ещё '+(changed.length-10)+' поз.</p>':'')+
-        '<p>Восстановление изменит только категорию и тип этих позиций. '+
-        'Неиспользуемые прежние значения исправленных категорий и типов будут скрыты. ' +
+        '<p>Восстановление изменит только группу и значение этих позиций. '+
+        'Неиспользуемые прежние значения исправленных групп и значений будут скрыты. ' +
         'Остатки, цены и движения останутся без изменений.</p>';
       if(applyButton)applyButton.disabled=!changed.length;
     } catch(cause){preview=null;showError(cause);}

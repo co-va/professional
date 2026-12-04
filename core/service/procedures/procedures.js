@@ -150,14 +150,14 @@ export function openProcedureEditor(root, existing = null, {
   const body = [
     procedureEditorForm(draft),
     actionBlock(button('Сохранить', { type: 'button', data: 'data-procedure-editor-primary', aria: 'Сохранить услугу' })),
-    existing ? `<div class="app-settings-panel">${button('Удалить услугу', {
+    existing ? `<div class="app-settings-panel">${button('Удалить', {
       type: 'button',
       variant: 'danger',
       data: 'data-procedure-editor-delete',
     })}</div>` : '',
   ].join('');
   const layer = mountModal(document.body, modal(body, {
-    title: existing?.name || 'Новая услуга',
+    title: existing?.name || 'Услуга',
     variant: 'q',
     surface: 'app',
     className: 'service-procedure-editor-layer',
@@ -203,8 +203,6 @@ function renderProcedureOverview(layer, baseRoot, id, { onChanged = () => {}, st
     card: procedureOverviewCard(procedure, statistics),
     workplaceCards: procedureWorkplaceCards(procedure, statistics),
     actions: consumablesAction + (showAdd ? serviceWorkplaceAddButton() : ''),
-    mobileActions: button('Расходник', { variant: 'secondary', className: 'v2-desktop-tool-accent', data: 'data-procedure-open-consumables' }),
-    mobileAdd: showAdd ? { label: '+', data: 'data-service-workplace-add', aria: 'Добавить рабочее пространство' } : null,
   });
   bindServiceWorkplaceAssignments(layer, {
     overview: true,

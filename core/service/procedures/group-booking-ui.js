@@ -20,9 +20,9 @@ export function procedureGroupBookingFields({
       })}
     </div>`;
 }
-// One Desktop layout for the main Procedure and assigned Workplace.
-export function adaptDesktopGroupBooking(container, { toggleSelector, capacitySelector, onlineSelector } = {}) {
-  if (!container || !isV2DesktopWorkspace(container.closest('[data-v2-app]'))) return false;
+// The existing compact row can be used in either viewport; legacy callers retain their scope.
+export function adaptDesktopGroupBooking(container, { toggleSelector, capacitySelector, onlineSelector, allViewports = false } = {}) {
+  if (!container || (!allViewports && !isV2DesktopWorkspace(container.closest('[data-v2-app]')))) return false;
   const toggle = container.querySelector(toggleSelector);
   const group = toggle?.closest('.list-entries');
   const capacity = container.querySelector(capacitySelector);

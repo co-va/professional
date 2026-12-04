@@ -90,3 +90,10 @@ button.ui-list__item:focus-visible{outline:2px solid var(--active);outline-offse
 }
 .ui-list--dense.list-entries .ui-list__item.is-reorder-target-before::before{top:0}
 .ui-list--dense.list-entries .ui-list__item.is-reorder-target-after::after{bottom:0}
+
+/* Optional inline editor slot; existing read-only rows retain their geometry. */
+.ui-list__editor{flex:0 1 44%;min-width:0;align-self:center}
+.ui-list__editor .stock-inline-cell,.ui-list__editor .field{min-width:0;width:100%;margin:0;gap:0}
+.ui-list__editor .field>span:empty{display:none}
+.ui-list__editor .field>input:not([type="hidden"]),.ui-list__editor .ui-select__control{box-sizing:border-box;width:100%;min-width:0}
+.ui-list__editor [data-stock-mobile-dirty] :is(input:not([type="hidden"]),.ui-select__control){border-color:#111}

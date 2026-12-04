@@ -13,7 +13,14 @@ export const COLOR_PALETTE = Object.freeze([
   '#63E6BE', '#20C997', '#12B886', '#0F766E', '#0B7285',
   '#8CE99A', '#51CF66', '#37B24D', '#2B8A3E', '#1B5E20',
   '#DDB892', '#BC8A5F', '#9C6644', '#7F5539', '#5B4636',
-  '#FFFFFF', '#E9ECEF', '#ADB5BD', '#6C757D', '#212529'
+  '#FFFFFF', '#E9ECEF', '#ADB5BD', '#6C757D', '#212529',
+  '#927D7D', '#CDBABA', '#EFE5E5', '#DCE5EC', '#E0D6D6',
+  '#F5F5F3', '#F2F2F2', '#D7D7D7', '#E7E1D8', '#D8D3CF',
+  '#FFF3D1', '#F5E7BA', '#F8D8B9', '#F2C2B3', '#F4D6D6',
+  '#F4DFE9', '#E7C3D7', '#E7DFF2', '#D5C9E8', '#C5D3EC',
+  '#E5F0FA', '#D0E6F3', '#C3DBE7', '#D9EFEC', '#BFDCD6',
+  '#E6F0DB', '#CFE1BE', '#D9DEB9', '#E9E8CE', '#EDE4D2',
+  '#B9C9D8', '#B9D2CB', '#C8D1E6', '#DDC9E0', '#D9C2B8'
 ]);
 
 function exactHex(value = '') {
@@ -33,11 +40,12 @@ export function colorPicker({ name = 'color', value = COLOR_PALETTE[0], colors =
 // Desktop uses the same anchored X picker as the shared select and duration controls.
 function mountColorPalette(root, content, title, anchor = null) {
   const desktop = Boolean(anchor?.matches?.('button') && isV2DesktopWorkspace(anchor.closest('[data-v2-app]')));
-  return mountModal(desktop ? anchor : root, modal(content, {
+  const anchored = desktop || Boolean(anchor?.matches?.('[data-ui-toolbar-picker]') && anchor.closest('[data-v2-app]'));
+  return mountModal(anchored ? anchor : root, modal(content, {
     variant: 'x',
     title,
     className: 'modal--color-sheet',
-    ...(desktop ? { xRole: 'picker' } : {}),
+    ...(anchored ? { xRole: 'picker' } : {}),
   }));
 }
 
@@ -66,12 +74,14 @@ export function openColorPickerAction({
   value = '',
   title = 'Выбор цвета',
   confirm = false,
+  allowNone = false,
   anchor = null,
   onSelect = () => {},
 } = {}) {
-  const selected = exactHex(value);
+  const selected = allowNone && value === 'none' ? 'none' : exactHex(value);
   let next = selected || COLOR_PALETTE[0];
-  const palette = COLOR_PALETTE.map((color) => `<button type="button" class="color-picker__option ${color === selected ? 'is-selected' : ''}" data-shared-color-option="${escapeHtml(color)}" aria-label="Цвет ${escapeHtml(color)}"><span style="background:${escapeHtml(color)}"></span></button>`).join('');
+  const noneOption = allowNone ? `<button type="button" class="color-picker__option ${selected === 'none' ? 'is-selected' : ''}" data-shared-color-option="none" aria-label="Без фона" title="Без фона"><span class="color-swatch--none"></span></button>` : '';
+  const palette = noneOption + COLOR_PALETTE.map((color) => `<button type="button" class="color-picker__option ${color === selected ? 'is-selected' : ''}" data-shared-color-option="${escapeHtml(color)}" aria-label="Цвет ${escapeHtml(color)}"><span style="background:${escapeHtml(color)}"></span></button>`).join('');
   const content = `<div class="color-picker__palette" data-color-palette>${palette}</div>${confirm ? button('Сохранить', { data: 'data-shared-color-save' }) : ''}`;
   const layer = mountColorPalette(document.body, content, title, anchor);
 

@@ -111,7 +111,7 @@ export async function commitProcedure(item) {
 
 // Consumables are attributes of the existing Procedure, not a second catalogue.
 // Preserve concurrent edits to price, workplaces, description and other fields.
-export async function commitProcedureConsumables(procedureId, consumables = [], groupNorms = undefined) {
+export async function commitProcedureConsumables(procedureId, consumables = [], groupNorms = undefined, sections = undefined) {
   const id = String(procedureId || '');
   return commitServiceCollection({
     read: readRawProcedures,
@@ -128,6 +128,7 @@ export async function commitProcedureConsumables(procedureId, consumables = [], 
       return values.map(item => String(item.id) === id
         ? { ...item, consumables: saved,
           ...(groupNorms === undefined ? {} : { consumableGroupNorms: clone(groupNorms) }),
+          ...(sections === undefined ? {} : { consumableSections: clone(sections) }),
           updatedAt: new Date().toISOString() }
         : item);
     },

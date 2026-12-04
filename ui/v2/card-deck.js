@@ -1,5 +1,5 @@
 import { text } from './html.js';
-import { PROGRAMS_ICON_PATH } from '../buttons/index.js';
+import { PROGRAMS_ICON_PATH, COUNTERPARTY_ICON_PATH } from '../buttons/index.js';
 
 function v2NavigationIcon(id = '') {
   const key = String(id || '').toLowerCase();
@@ -40,7 +40,7 @@ function v2NavigationIcon(id = '') {
     stock: '<path d="M4 4h16v16H4zM4 10h16M4 15h16M8 7h3M8 12h3M8 17h3"/>',
     movements: '<path d="M3 6h13l-3-3m3 3-3 3M21 18H8l3-3m-3 3 3 3"/>',
     orders: '<rect x="5" y="5" width="14" height="16" rx="2"/><rect x="9" y="2" width="6" height="5" rx="1"/><path d="M9 11h6M9 15h6M9 18h4"/>',
-    counterparties: '<path d="M3 21V5h12v16M15 10h6v11M1 21h22M7 9h4M7 13h4M7 17h4M18 14h1M18 17h1"/>',
+    counterparties: COUNTERPARTY_ICON_PATH,
     'consumption-groups': '<path d="m12 3 9 5-9 5-9-5 9-5Zm-9 9 9 5 9-5M3 16l9 5 9-5"/>',
     notifications: '<path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/>',
     'data-transfer': '<path d="M7 3v18m-4-4 4 4 4-4M17 21V3m-4 4 4-4 4 4"/>',

@@ -1,0 +1,351 @@
+{
+  "version": 1,
+  "cutoff": "a79074ef29ceed05f747cf06183c22aac91d5801",
+  "entries": [
+    {
+      "sha": "a8fed1686539f9035d0c0b99b8df29ce64d2f264",
+      "from": [
+        "shared.modal",
+        "shared.list"
+      ],
+      "to": [
+        "platform",
+        "inventory.stock"
+      ]
+    },
+    {
+      "sha": "a032347a27da8144c95ae2ba71de0ec9bf31769b",
+      "from": [
+        "shared.modal"
+      ],
+      "to": [
+        "platform"
+      ]
+    },
+    {
+      "sha": "549bed10f4ec8405b792e4d8db268e46f08ca8e7",
+      "from": [],
+      "to": [
+        "platform",
+        "inventory.stock"
+      ]
+    },
+    {
+      "sha": "525bd17ed1a3e7dbf1aa7ec6fb3d84c3a3a55c45",
+      "from": [],
+      "to": [
+        "platform",
+        "inventory.stock"
+      ]
+    },
+    {
+      "sha": "76285bca422ea0b195bac0c11a0e4f510ce509bf",
+      "from": [],
+      "to": [
+        "platform",
+        "inventory.stock",
+        "inventory.supply",
+        "contacts.prof",
+        "catalog.prof"
+      ]
+    },
+    {
+      "sha": "e76dbcdce680fa4dd8c7cbab1a178287d6b17f6f",
+      "from": [],
+      "to": [
+        "platform",
+        "inventory.stock",
+        "inventory.supply",
+        "contacts.prof",
+        "catalog.prof"
+      ]
+    },
+    {
+      "sha": "85213774d1d31bae319c961d78ecfacc0ed58c7f",
+      "from": [],
+      "to": [
+        "platform",
+        "inventory.stock"
+      ]
+    },
+    {
+      "sha": "cc1ce42b5e705cc8e881cf6b4bccfa4cd7da7319",
+      "from": [],
+      "to": [
+        "inventory.stock"
+      ]
+    },
+    {
+      "sha": "ccad23ddf82d30884f4adb14c178eaf309645c56",
+      "from": [],
+      "to": [
+        "inventory.stock"
+      ]
+    },
+    {
+      "sha": "60e4b4920da01dfb2718a7f1c5f1ed744aaee4cc",
+      "from": [],
+      "to": [
+        "inventory.stock"
+      ]
+    },
+    {
+      "sha": "e79c8fa5f1129a4da083b6dd1825d97572fb4385",
+      "from": [],
+      "to": [
+        "inventory.stock"
+      ]
+    },
+    {
+      "sha": "ba9c58ae094a8a92fe771f1d23f416ba9ee0793b",
+      "from": [],
+      "to": [
+        "inventory.stock"
+      ]
+    },
+    {
+      "sha": "e88aed43a26c78df4139bcf0aa807352743f6db8",
+      "from": [],
+      "to": [
+        "inventory.stock"
+      ]
+    },
+    {
+      "sha": "6feeb74a89bdd1a7ade7ed586eb7d05f21ef48da",
+      "from": [],
+      "to": [
+        "inventory.stock"
+      ]
+    },
+    {
+      "sha": "638a59b32d170980135931c6c26d51ea6a472e0d",
+      "from": [
+        "inventory.stock",
+        "inventory.count",
+        "orders.lifecycle",
+        "catalog.prof",
+        "contacts.prof",
+        "loyalty.deposit",
+        "loyalty.account"
+      ],
+      "to": [
+        "inventory.stock",
+        "inventory.count",
+        "orders.lifecycle",
+        "catalog.prof",
+        "contacts.prof",
+        "loyalty.balances"
+      ]
+    },
+    {
+      "sha": "27a0ba7bde55a67f1c05e077c0310a849de4ed88",
+      "from": [
+        "shared.list",
+        "shared.button"
+      ],
+      "to": [
+        "platform",
+        "inventory.supply",
+        "products.identity"
+      ]
+    },
+    {
+      "sha": "ad17bd7eb2abe99090108ee5360b0984738a3f7d",
+      "from": [
+        "shared.modal",
+        "shared.list"
+      ],
+      "to": [
+        "inventory.supply",
+        "orders.lifecycle"
+      ]
+    },
+    {
+      "sha": "c45211278487fd1debee0895fc1f99ff0eb7e673",
+      "from": [
+        "shared.modal",
+        "shared.list",
+        "shared.button"
+      ],
+      "to": [
+        "inventory.stock",
+        "inventory.supply",
+        "orders.lifecycle"
+      ]
+    },
+    {
+      "sha": "7809eb0c4875e90328d64dfb34bba656ae5501f2",
+      "from": [
+        "shared.modal",
+        "shared.list"
+      ],
+      "to": [
+        "inventory.stock",
+        "inventory.supply",
+        "orders.lifecycle"
+      ]
+    },
+    {
+      "sha": "e4ede83139732084cb11005d13359c11957fded2",
+      "from": [
+        "shared.list",
+        "shared.modal"
+      ],
+      "to": [
+        "inventory.stock",
+        "inventory.supply",
+        "orders.lifecycle"
+      ]
+    },
+    {
+      "sha": "39efc04fe645accab0b24ef87e8f4a461f3f6503",
+      "from": [
+        "shared.modal",
+        "shared.list"
+      ],
+      "to": [
+        "inventory.stock"
+      ]
+    },
+    {
+      "sha": "a52c55c3d22f55e73505e5d0eb83a70ba5616c17",
+      "from": [
+        "shared.modal",
+        "shared.selector"
+      ],
+      "to": [
+        "inventory.stock"
+      ]
+    },
+    {
+      "sha": "e8c6cd83a7634b8e0e599f3727acb2bd8e067cd4",
+      "from": [
+        "shared.button"
+      ],
+      "to": [
+        "platform",
+        "inventory.stock"
+      ]
+    },
+    {
+      "sha": "fbf2ea28788592960750f3efb969239c5f48edd9",
+      "from": [
+        "shared.button",
+        "shared.modal",
+        "shared.mini-card",
+        "shared.list"
+      ],
+      "to": [
+        "platform",
+        "inventory.stock"
+      ]
+    },
+    {
+      "sha": "f8e6f2bcfaff43f102444d7ed6639dc787174ccd",
+      "from": [
+        "shared.modal",
+        "shared.mini-card"
+      ],
+      "to": [
+        "inventory.stock",
+        "inventory.supply",
+        "products.identity"
+      ]
+    },
+    {
+      "sha": "1161c443e40cd935f19e3dbaa3b1d165a2d825f6",
+      "from": [
+        "shared.mini-card",
+        "shared.modal"
+      ],
+      "to": [
+        "inventory.stock",
+        "inventory.supply",
+        "products.identity",
+        "products.price"
+      ]
+    },
+    {
+      "sha": "5489bd6e3acb96fd59c15f0ae3b5a41755846613",
+      "from": [
+        "shared.mini-card"
+      ],
+      "to": [
+        "inventory.supply",
+        "products.price"
+      ]
+    },
+    {
+      "sha": "0a0ec4ddc0eb80ca5edf9df634742d9a96b7d642",
+      "from": [
+        "catalog.prof",
+        "shared.list"
+      ],
+      "to": [
+        "catalog.prof"
+      ]
+    },
+    {
+      "sha": "f27b5417f1af91e312796208e7117dde4c519f42",
+      "from": [
+        "catalog.prof",
+        "shared.list",
+        "shared.modal"
+      ],
+      "to": [
+        "catalog.prof"
+      ]
+    },
+    {
+      "sha": "7a5e152551ef68ce61479584ea16c4bc81881cee",
+      "from": [
+        "catalog.prof",
+        "shared.modal"
+      ],
+      "to": [
+        "catalog.prof"
+      ]
+    },
+    {
+      "sha": "0dfc157a82eb8ae6f47befa3db3345853415bf86",
+      "from": [
+        "catalog.prof",
+        "shared.button"
+      ],
+      "to": [
+        "catalog.prof"
+      ]
+    },
+    {
+      "sha": "2ec43cda653880de1db6feb17f07f5a3896ebabc",
+      "from": [
+        "catalog.prof",
+        "shared.modal"
+      ],
+      "to": [
+        "catalog.prof"
+      ]
+    },
+    {
+      "sha": "945a768aad9ebebb2b4639d0b65e796d7cc2cc07",
+      "from": [
+        "catalog.prof",
+        "shared.button",
+        "shared.modal"
+      ],
+      "to": [
+        "catalog.prof"
+      ]
+    },
+    {
+      "sha": "fea360e61ffd19cc369bfb5b9c309df9d71c9232",
+      "from": [
+        "catalog.prof",
+        "shared.modal"
+      ],
+      "to": [
+        "catalog.prof"
+      ]
+    }
+  ]
+}

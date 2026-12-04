@@ -8,8 +8,9 @@ export function financeDesktop(root) {
 }
 
 // Existing H toolbar. No new layout or visual primitives.
-export function financeZActions(root, title, actions = []) {
-  if (!financeDesktop(root)) return null;
+export function financeZActions(root, title, actions = [], { allViewports = false } = {}) {
+  const desktop = financeDesktop(root);
+  if (!desktop && !allViewports) return null;
   const items = actions.filter(Boolean);
   const markup = items.map((item, index) => button(item.label, {
     variant: item.variant || 'secondary',
@@ -17,7 +18,9 @@ export function financeZActions(root, title, actions = []) {
     data: 'data-finance-h-action="' + index + '"',
     aria: item.aria || '',
   })).join('');
-  const [row] = setV2ZHeaderRows(root, markup ? ['<div class="v2-desktop-tool-row"><div class="v2-desktop-tool-actions">' + markup + '</div></div>'] : [], { desktopTitle: title });
+  const [row] = setV2ZHeaderRows(root, markup ? [desktop
+    ? '<div class="v2-desktop-tool-row"><div class="v2-desktop-tool-actions">' + markup + '</div></div>'
+    : '<div class="ui-header-actions">' + markup + '</div>'] : [], { desktopTitle: title });
   row?.querySelectorAll('[data-finance-h-action]').forEach(control => {
     control.addEventListener('click', () => items[Number(control.dataset.financeHAction)]?.run(control));
   });
@@ -80,7 +83,7 @@ export function financeHistoryTable(rows, caption, columns) {
     ...(column.key === 'date' ? { label: 'Дата', header: () => twoLineHeading('Дата', 'Время'), render: row => { const [date, time] = String(row.date || '').trim().split(/\s+/, 2); return twoLineCell(date, time); } } : {}),
     ...(column.key === 'person' ? { label: 'Клиент / контрагент', header: () => twoLineHeading('Клиент / контрагент', 'Контакт'), render: row => twoLineCell(row.person, row.contact, { contact: true }) } : {}),
     ...(column.key === 'workplace' ? (column.secondaryKey ? { header: () => '<div title="Рабочее пространство">Пространство</div><div>'+escapeHtml(column.secondaryLabel)+'</div>', render: row => twoLineCell(row.workplace,row[column.secondaryKey],{contact:true}) } : { header: () => twoLineHeading('Рабочее', 'пространство') }) : {}),
-    ...(column.key === 'article' && column.articleValue ? { header: () => twoLineHeading('Статья','Значение'), render: row => twoLineCell(row.article,row.articleValue,{contact:true}) } : {}),
+    ...(column.key === 'article' && column.articleValue ? { header: () => twoLineHeading('Группа','Значение'), render: row => twoLineCell(row.article,row.articleValue,{contact:true}) } : {}),
     ...(column.key === 'title' ? {
       ...(column.secondaryKey ? { header: () => twoLineHeading(column.label, column.secondaryLabel) } : {}),
       render: row => '<button type="button" data-finance-history-row="' + escapeHtml(row.id) + '" aria-label="' + escapeHtml(row.title) + '">' + (column.secondaryKey ? twoLineCell(row.displayTitle || row.title, row[column.secondaryKey]) : escapeHtml(row.displayTitle || row.title)) + '</button>',

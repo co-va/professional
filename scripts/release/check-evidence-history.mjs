@@ -154,6 +154,49 @@ for (const entry of contacts.entries) {
   entries.set(entry.sha,{original:records[0],replacement});
 }
 
+// Exact 04.12 historical batch: repair missing or non-canonical criterion IDs only.
+// Every original record is immutable, all other fields and final file hashes
+// still pass the pinned Core parser/verifier. Never claim extra tests.
+const december4Cutoff = 'a79074ef29ceed05f747cf06183c22aac91d5801';
+const december4 = JSON.parse(readFileSync(new URL('./legacy-evidence-20261204.json', import.meta.url), 'utf8'));
+assert.equal(december4.version,1);
+assert.equal(december4.cutoff,december4Cutoff);
+assert.equal(december4.entries.length,34,'Fixed 04.12 historical criterion batch');
+git(['merge-base','--is-ancestor',december4Cutoff,head]);
+for(const entry of december4.entries){
+  assert.ok(sha.test(entry.sha)&&!entries.has(entry.sha),'Unique exact historical SHA required');
+  assert.ok(Array.isArray(entry.from)&&Array.isArray(entry.to)&&entry.to.length&&new Set(entry.to).size===entry.to.length);
+  git(['merge-base','--is-ancestor',entry.sha,december4Cutoff]);
+  const original=git(['show','-s','--format=%B',entry.sha]);
+  const records=original.split(/\r?\n/).filter(line=>line.startsWith(prefix));
+  assert.equal(records.length,1,entry.sha+': exactly one historical evidence line required');
+  assert.throws(()=>parseEvidence(original),entry.sha+': valid records must never be rewritten');
+  const record=JSON.parse(records[0].slice(prefix.length));
+  assert.deepEqual(record.criteria,entry.from,entry.sha+': original criterion mismatch');
+  for(const criterion of entry.from){
+    let valid=false;
+    try{parseEvidence(prefix+JSON.stringify({...record,criteria:[criterion]}));valid=true;}catch{}
+    if(valid)assert.ok(entry.to.includes(criterion),entry.sha+': valid criterion removed');
+  }
+  const replacement=prefix+JSON.stringify({...record,criteria:entry.to});
+  assert.equal(parseEvidence(replacement).length,1,entry.sha+': corrected record must pass original parser');
+  entries.set(entry.sha,{original:records[0],replacement});
+}
+
+// Exact correction of the preceding immutable keyboard-test evidence ID.
+const keyboardEvidenceSha = '2b92fce8aa263bd82f1bbc3f78b922d59ed80817';
+git(['merge-base','--is-ancestor',keyboardEvidenceSha,head]);
+assert.ok(!entries.has(keyboardEvidenceSha));
+const keyboardMessage = git(['show','-s','--format=%B',keyboardEvidenceSha]);
+const keyboardRecords = keyboardMessage.split(/\r?\n/).filter(line=>line.startsWith(prefix));
+assert.deepEqual(keyboardRecords, ["Operational-Evidence: {\"kind\":\"candidate\",\"files\":[\"scripts/guard-shared-ui.mjs\",\"scripts/ci/shared-keyboard-layout-smoke.mjs\",\"scripts/verify-preview-browser.mjs\",\"PROJECT_STATE.md\"],\"criteria\":[\"shared.modal\"],\"result\":\"Owner-approved stationary keyboard contract: keep accepted runtime/CSS/index intact; replace obsolete translation expectations with no-offset and fixed-geometry guards; exercise real mobile F navigation gesture in existing browser smoke.\",\"remaining\":\"Native CI, physical iPhone and other regression failures remain unverified.\",\"checks\":[\"Compared accepted keyboard file blobs to current staging: identical\",\"Read Release gate #173 logs and checked exact contradictory assertions and mobile gesture source; new CI not executed\"]}"], 'Exact immutable keyboard record required');
+assert.throws(()=>parseEvidence(keyboardMessage), 'Already valid records must not be rewritten');
+const keyboardRecord = JSON.parse(keyboardRecords[0].slice(prefix.length));
+assert.deepEqual(keyboardRecord.criteria,['shared.modal']);
+const keyboardReplacement = prefix + JSON.stringify({...keyboardRecord,criteria:['platform']});
+assert.equal(parseEvidence(keyboardReplacement).length,1,'Canonical platform criterion must pass original parser');
+entries.set(keyboardEvidenceSha,{original:keyboardRecords[0],replacement:keyboardReplacement});
+
 const ancestor = git(['merge-base',base,head]).trim();
 const files = git(['diff','--name-only','--no-renames','-z',ancestor,head]).split('\0').filter(Boolean);
 const applied = [];

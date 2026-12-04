@@ -2,6 +2,7 @@ import {
   actionBlock, button, compactButton, field, modal, mountModal, openNotice, select,
 } from '../../ui/ui.js';
 import { compactCheck } from '../../ui/selection/check-list.js';
+import { moveDesktopQTool } from '../../ui/v2/z-layout.js';
 import { escapeHtml } from '../../ui/utils/escape-html.js';
 import { getInventoryItem, getInventoryItems, getInventorySnapshot } from './data.js';
 import { stockItemMetrics } from './stock-metrics.js';
@@ -16,11 +17,11 @@ import {
 const normalized = value => String(value ?? '').trim().replace(/\s+/g, ' ').toLocaleLowerCase('ru-RU');
 const textValue = value => String(value ?? '').trim();
 const numberValue = value => value == null || value === '' ? '' : String(value);
-const optionalAmount = (raw, label, { integer = false, positive = false } = {}) => {
+const optionalAmount = (raw, label, { integer = false, positive = false, signed = false } = {}) => {
   const value = textValue(raw).replace(',', '.');
   if (!value) return null;
   const n = Number(value);
-  if (!Number.isFinite(n) || n < 0 || positive && n <= 0 || integer && !Number.isSafeInteger(n))
+  if (!Number.isFinite(n) || !signed && n < 0 || positive && n <= 0 || integer && !Number.isSafeInteger(n))
     throw new Error('Проверьте поле «' + label + '».');
   return n;
 };
@@ -90,7 +91,7 @@ export function openQuickStockItemX(defaults = {}, onSaved = () => {}) {
     actionBlock(button('Применить', { data: 'data-quick-stock-apply', type: 'submit' })) +
     '<p class="form-error" data-stock-position-error hidden role="alert"></p></form>';
   const layer = mountModal(document.body, modal(content, {
-    title: 'Новая позиция', variant: 'x', surface: 'app', xRole: 'editor',
+    title: 'Складская единица', variant: 'x', surface: 'app', xRole: 'editor',
   }));
   if (!layer) return null;
   const form = layer.querySelector('[data-quick-stock-position]');
@@ -150,7 +151,7 @@ const STOCK_EDITOR_HELP = {
   groups: {
     title: 'Группы',
     paragraphs: [
-      'Группы нужны для упорядочивания складских позиций. Например: категория «Уход», внутри неё тип «Шампунь».',
+      'Группы нужны для упорядочивания складских позиций. Например: группа «Уход», внутри неё значение «Шампунь».',
       'В первой строке выберите группу и её значение. Нажатие «+» добавляет следующий уровень. Уровней может быть несколько — заполняйте только необходимые.',
       'Пустые строки не создают группировку. Производитель и номер позиции заполняются отдельно.',
     ],
@@ -294,6 +295,7 @@ export function openStockItemQEditor(itemId = '', defaults = {}, onSaved = () =>
   const creating = !current;
   const item = current || {
     name: defaults.name || '', manufacturer: defaults.manufacturer || '',
+    sku: defaults.sku || '', barcode: defaults.barcode || '',
     receiptUnit: 'шт.', unit: 'шт.', canConsume: false,
     // The same stock form is opened from Inventory or from Service → Товары.
     // Only a new item created from Service starts with «Продажа» enabled.
@@ -338,11 +340,12 @@ export function openStockItemQEditor(itemId = '', defaults = {}, onSaved = () =>
     '<div class="stock-position-group-heading"><span>Группы</span>' +
       '<div class="inventory-editor-extra-toggles">' +
         compactButton({ kind: 'add', data: 'data-stock-group-add',
-          aria: 'Добавить подгруппу' }) +
+          aria: 'Добавить группу' }) +
         stockInfoButton('groups', 'Группы') + '</div></div>' +
     '<div data-stock-groups></div>' +
     '<div class="inventory-editor-row">' +
       field({ label: 'Артикул', name: 'sku', value: original.sku }) +
+      field({ label: 'Штрихкод', name: 'barcode', value: original.barcode }) +
     '</div></div>';
   const consumption = '<div class="inventory-editor-group">' +
     '<div data-stock-content-fields></div>' +
@@ -353,7 +356,7 @@ export function openStockItemQEditor(itemId = '', defaults = {}, onSaved = () =>
   const sale = '<div class="inventory-editor-group">' +
     '<div class="inventory-editor-row">' +
       field({ label: 'Наценка', name: 'markup', value: original.markup,
-        type: 'number', min: '0', step: 'any', inputmode: 'decimal' }) +
+        type: 'number', step: 'any', inputmode: 'decimal' }) +
       select({ label: 'Тип наценки', name: 'markupMode', value: original.markupMode,
         options: [{ value: 'percent', label: '%' }, { value: 'amount', label: '₽' }] }) +
     '</div>' +
@@ -388,10 +391,14 @@ export function openStockItemQEditor(itemId = '', defaults = {}, onSaved = () =>
       { data: 'data-stock-full-apply', type: 'submit' })) +
     '<p class="form-error" data-stock-position-error hidden role="alert"></p></form>';
   const layer = mountModal(document.body, modal(html, {
-    title: creating ? 'Новая позиция' : item.name, variant: 'q', surface: 'app',
+    title: creating ? 'Складская единица' : item.name, variant: 'q', surface: 'app',
   }));
   if (!layer) return null;
   const form = layer.querySelector('[data-stock-full-position]');
+  const saveAction=form.querySelector('[data-stock-full-apply]');
+  form.id='stock-position-'+(globalThis.crypto?.randomUUID?.()||String(Date.now()));
+  saveAction.setAttribute('form',form.id);
+  moveDesktopQTool(saveAction,{compactHeader:true});
   const input = name => form.elements.namedItem(name);
   const read = name => textValue(input(name)?.value);
   const enabled = type => Boolean(form.querySelector('[data-stock-option="' + type + '"]')?.checked);
@@ -497,17 +504,17 @@ export function openStockItemQEditor(itemId = '', defaults = {}, onSaved = () =>
     const expense = price == null || quantity == null || denominator == null ? null
       : price * quantity / denominator;
     if (input('consumeCost')) input('consumeCost').value = expense == null ? '' : formatPrice(expense);
-    const markup = optionalFinite(read('markup'));
+    const markup = optionalFinite(read('markup'),true);
     const salePrice = price == null || markup == null ? null
       : read('markupMode') === 'amount' ? price + markup : price * (1 + markup / 100);
     if (input('salePriceCalculated')) input('salePriceCalculated').value =
       salePrice == null ? '' : formatPrice(salePrice);
   };
   function formatPrice(value) { return String(Math.round((value + Number.EPSILON) * 100) / 100); }
-  function optionalFinite(value) {
+  function optionalFinite(value, signed=false) {
     if (value == null || value === '') return null;
     const n = Number(String(value).replace(',', '.'));
-    return Number.isFinite(n) && n >= 0 ? n : null;
+    return Number.isFinite(n) && (signed || n >= 0) ? n : null;
   }
   const syncModes = () => {
     for (const kind of ['consume', 'sale']) {
@@ -536,11 +543,14 @@ export function openStockItemQEditor(itemId = '', defaults = {}, onSaved = () =>
   syncModes();
   const commit = async event => {
     event.preventDefault();
-    const apply = form.querySelector('[data-stock-full-apply]');
+    const apply = saveAction;
     if (apply.disabled) return;
     try {
       const name = read('name');
       checkUniqueName(name, item.itemId);
+      const barcode=read('barcode');
+      if(barcode&&(creating||barcode!==original.barcode)&&getInventoryItems().some(row=>row.itemId!==item.itemId&&String(row.barcode||'').trim()===barcode))
+        throw Error('Складская единица с этим штрихкодом уже существует. Выберите её в остатках.');
       const receiptNow = read('receiptUnit');
       const packNow = receiptNow === 'уп.'
         ? optionalAmount(read('packPieces'), 'Шт. в упаковке', { integer: true, positive: true }) : 1;
@@ -555,8 +565,8 @@ export function openStockItemQEditor(itemId = '', defaults = {}, onSaved = () =>
         patch.packageQuantity = packNow;
       if (!purchase.locked && !same(priceNow, optionalFinite(originalPrice)))
         patch.referencePrice = priceNow;
-      for (const key of ['manufacturer', 'sku']) {
-        if (read(key) !== original[key]) patch[key] = read(key);
+      for (const key of ['manufacturer', 'sku', 'barcode']) {
+        if (creating || read(key) !== original[key]) patch[key] = read(key);
       }
       const pos = read('position');
       if (pos !== original.position) {
@@ -603,16 +613,18 @@ export function openStockItemQEditor(itemId = '', defaults = {}, onSaved = () =>
       const saleNow = enabled('sale');
       if (saleNow !== initialChecks.sale) patch.canSell = saleNow;
       if (saleNow) {
-        const markup = optionalAmount(read('markup'), 'Наценка');
+        const markup = optionalAmount(read('markup'), 'Наценка', {signed:true});
+        const finalPrice=optionalFinite(input('salePriceCalculated')?.value,true);
+        if(finalPrice!=null&&finalPrice<0)throw Error('Цена продажи не может быть отрицательной.');
         const mode = read('markupMode');
-        if (markup !== optionalFinite(original.markup) || mode !== original.markupMode
+        if (markup !== optionalFinite(original.markup,true) || mode !== original.markupMode
             || saleNow !== initialChecks.sale || receiptNow !== originalReceipt
             || hasOwn(patch, 'referencePrice')) {
           patch.saleMarkupMode = mode;
           patch.saleMarkupValue = markup;
           patch.salePrice = optionalFinite(input('salePriceCalculated')?.value);
         }
-        const saleEdited = markup !== optionalFinite(original.markup) || mode !== original.markupMode
+        const saleEdited = markup !== optionalFinite(original.markup,true) || mode !== original.markupMode
           || saleNow !== initialChecks.sale || receiptNow !== originalReceipt
           || hasOwn(patch, 'referencePrice');
         if (saleEdited && (item.saleUnit !== receiptNow || Number(item.saleQuantity) !== 1

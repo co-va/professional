@@ -23,6 +23,8 @@ export function desktopExcelActionLabel(key, fallback = '') {
 export const FINANCE_OPERATIONS_ICON = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 5.5v13M1 12h11M16 12h7"/></svg>';
 
 // Shared desktop toolbar symbols; retain the existing button geometry.
+// Operations menu: distinct from Add, View and the bulk data editor.
+export const OPERATIONS_MENU_ICON = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg>';
 export const BULK_ICON = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 6 2 2 4-4M3 13l2 2 4-4M3 20l2 2 4-4M12 6h9M12 13h9M12 20h9"/></svg>';
 export const VIEW_ICON = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>';
 // The same gift-box geometry is used by Loyalty navigation and Person programs.
@@ -31,7 +33,11 @@ export const PROGRAMS_ICON = '<svg viewBox="0 0 24 24" width="20" height="20" fi
 export const GROUP_ICON = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4h8l10 10-7 7L3 10V4Z"/><circle cx="7.5" cy="8.5" r="1"/></svg>';
 
 // Approved Service Z2 H actions; same outline geometry as the existing toolbar icons.
-export const WORKPLACE_ADD_ICON = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 0 1 16 0Z"/><path d="M9 10h6m-3-3v6"/></svg>';
+// The same non-interactive workplace glyph is also used in catalogue metadata.
+export const WORKPLACES_ICON = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 10 9-7 9 7M5 9v12h14V9M9 21v-8h6v8"></path></svg>';
+export const WORKPLACE_ADD_ICON = ADD_ICON;
+export const COUNTERPARTY_ICON_PATH = '<path d="M3 21V5h12v16M15 10h6v11M1 21h22M7 9h4M7 13h4M7 17h4M18 14h1M18 17h1"/>';
+export const COUNTERPARTY_ICON = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+COUNTERPARTY_ICON_PATH+'</svg>';
 export const STORAGE_ICON = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 2 9 5v10l-9 5-9-5V7l9-5ZM3 7l9 5 9-5M12 12v10M7.5 4.5l9 5"/></svg>';
 export const STORAGE_TOTAL_ICON = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 2 4.5 2.5v5L12 12 7.5 9.5v-5L12 2ZM7.5 4.5 12 7l4.5-2.5M12 7v5M6 12l4.5 2.5v5L6 22l-4.5-2.5v-5L6 12Zm-4.5 2.5L6 17l4.5-2.5M6 17v5m12-10 4.5 2.5v5L18 22l-4.5-2.5v-5L18 12Zm-4.5 2.5L18 17l4.5-2.5M18 17v5"/></svg>';
 export const STORAGE_ADD_ICON = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 2 8 4.5v5L9 16l-8-4.5v-5L9 2ZM1 6.5 9 11l8-4.5M9 11v5m-4-11.75 8 4.5M19 14v8m-4-4h8"/></svg>';

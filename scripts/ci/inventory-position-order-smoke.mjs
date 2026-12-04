@@ -36,7 +36,9 @@ assert.doesNotMatch(source, /function openInventoryPositionEditor\(/, 'No additi
 assert.match(source, /function stockListMarkup\(/, 'Existing stock list remains the owner');
 assert.match(source, /stockGroupTree\(items, nestedCriteria\)/,
   'Current grouped stock view uses the ordered classification hierarchy');
-assert.match(source, /initV2ListReorder\(listHost/, 'Shared gesture handler is used');
+assert.match(source, /return initV2ListReorder\(body,\{selector,onReorder:async ids=>\{/, 'Shared gesture handler owns the actual data rail');
+assert.match(source,/disposeTableReorder=bindOrder\(body,'tr\[data-reorder-id\]:not\(\[hidden\]\)'\)/,'Desktop reorders actual visible rows');
+assert.match(source,/querySelectorAll\('\[data-stock-mobile-position-list\]'\)[^\n]*\.map\(body=>bindOrder\(body,'\[data-reorder-id\]'\)\)/,'Mobile reuses the same gesture owner');
 assert.match(source, /await reorderInventoryItemsBatch\(plans\.map/,
   'Multi-selection uses ONE atomic Core request across all manufacturers');
 assert.match(source, /planInventoryPositionReorder\(getInventoryItems\(\),entries\.map/,

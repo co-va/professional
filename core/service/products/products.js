@@ -28,7 +28,6 @@ import { getWorkplaces } from '../../profile/workplaces/data.js';
 import { renderServiceOverviewLayout, notifyServiceContext } from '../context.js';
 import { bindServiceWorkplaceAssignments, serviceWorkplaceAddButton, serviceWorkplaceControls, serviceOverviewWorkplaces } from '../workplace-selection.js';
 import { moveDesktopQTool, pinDesktopQDanger } from '../../../ui/v2/z-layout.js';
-import { isV2DesktopWorkspace } from '../../../ui/v2/geometry.js';
 import { setSharedActionVisible } from '../../../ui/page/page.js';
 import { productEditorSignature } from '../editor-signature.js';
 import { scheduleServiceStatistics, serviceItemStatistics } from '../statistics.js';
@@ -245,8 +244,8 @@ function openInventoryRetailEditorQ(itemId, {
       type: 'button', data: 'data-service-retail-price-apply',
     })),
     '<div class="app-settings-panel">',
-    button('Снять с продажи', {
-      type: 'button', variant: 'danger', data: 'data-service-retail-product-delete',
+    button('Снять', {
+      type: 'button', variant: 'danger', data: 'data-service-retail-product-delete', aria: 'Снять с продажи',
     }),
     '</div>',
   ].join('');
@@ -289,15 +288,11 @@ function openInventoryRetailEditorQ(itemId, {
     onChanged();
   };
 
-  moveDesktopQTool(primary);
+  moveDesktopQTool(primary, { compactHeader: true, titleBelow: true });
   const deleteButton = layer.querySelector('[data-service-retail-product-delete]');
   if (deleteButton) {
-    if (isV2DesktopWorkspace(layer.closest('[data-v2-app]'))) {
-      deleteButton.textContent = 'Снять';
-      deleteButton.title = 'Снять с продажи';
-      deleteButton.setAttribute('aria-label','Снять с продажи');
-    }
-    pinDesktopQDanger(deleteButton);
+    deleteButton.title = 'Снять с продажи';
+    pinDesktopQDanger(deleteButton, { allViewports: true });
   }
 
   form.addEventListener('input', sync);
@@ -398,7 +393,7 @@ export function openProductEditor(root, existing = null, {
   const body = [
     productEditorForm(draft),
     actionBlock(button('Сохранить', { type: 'button', data: 'data-product-editor-primary', aria: 'Сохранить товар' })),
-    existing ? `<div class="app-settings-panel">${button('Удалить товар', {
+    existing ? `<div class="app-settings-panel">${button('Удалить', {
       type: 'button',
       variant: 'danger',
       data: 'data-product-editor-delete',
@@ -436,11 +431,10 @@ export function openProductEditor(root, existing = null, {
     busy: () => saving,
   });
 
-  moveDesktopQTool(primary);
+  moveDesktopQTool(primary, { compactHeader: true, titleBelow: true });
   const deleteButton = layer.querySelector('[data-product-editor-delete]');
   if (deleteButton) {
-    if (isV2DesktopWorkspace(layer.closest('[data-v2-app]'))) deleteButton.textContent = 'Удалить';
-    pinDesktopQDanger(deleteButton);
+    pinDesktopQDanger(deleteButton, { allViewports: true });
   }
 
   form.addEventListener('input', syncDirty);
@@ -524,8 +518,6 @@ function renderProductOverview(layer, baseRoot, id, { onChanged = () => {}, stat
     card: productOverviewCard(product, statistics),
     workplaceCards: productWorkplaceCards(product, statistics),
     actions: showAdd ? serviceWorkplaceAddButton() : '',
-    mobileActions: '',
-    mobileAdd: showAdd ? { label: '+', data: 'data-service-workplace-add', aria: 'Добавить рабочее пространство' } : null,
   });
   bindServiceWorkplaceAssignments(layer, {
     overview: true,

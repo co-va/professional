@@ -1,0 +1,42 @@
+import assert from 'node:assert/strict';
+import {inventoryPurchaseStockLabels} from '../../core/inventory/completeness.js';
+assert.deepEqual(inventoryPurchaseStockLabels(null),{balance:'—',minimum:'—',target:'—',thresholdBalance:'—'});
+const labels=inventoryPurchaseStockLabels({unit:'г',balance:157,minStock:1,targetStock:3,thresholdUnit:'шт.',balanceInThresholdUnit:1.57});
+assert.equal(labels.balance,'157 г');assert.equal(labels.minimum,'1 шт.');assert.equal(labels.target,'3 шт.');assert.equal(labels.thresholdBalance,'1,57 шт.');
+assert.equal(inventoryPurchaseStockLabels({unit:'шт.',balance:0,minStock:0,targetStock:null}).minimum,'0 шт.');
+assert.equal(inventoryPurchaseStockLabels({unit:'шт.',balance:0,minStock:0,targetStock:null}).target,'—');
+console.log('PASS: confirmed stock balance and thresholds retain separate units, null and zero');
+
+// Actual save and intake paths on a synthetic account.
+import {readFileSync} from 'node:fs';
+const source=readFileSync(new URL('../../core/inventory/counterparties.js',import.meta.url),'utf8');
+const segment=(a,b)=>{const lo=source.indexOf(a),hi=source.indexOf(b,lo+1);assert.ok(lo>=0&&hi>lo);return source.slice(lo,hi);};
+const helper=segment('function stockSupplierCatalogPatchValue(', 'function stockSupplierTable(');
+const writes=[];
+const catalogRows=new Map([['a',{id:'a',name:'Оригинал',shortName:'',unit:'',packageQuantity:null}]]);
+const save=new Function('getAuthToken','urlId','json',helper+'\nreturn saveStockSupplierCatalogEdits;')(()=> 'session',String,async(path,req)=>{
+  writes.push({path,...req});
+  return {...catalogRows.get('a'),...req.body};
+});
+const edits=new Map([['a',{shortName:'Кр-1N'}]]);
+await save({id:'c'},edits,catalogRows);
+assert.deepEqual(writes,[{path:'/c/catalog/a',method:'PUT',body:{shortName:'Кр-1N'}}]);
+assert.equal(catalogRows.get('a').name,'Оригинал');
+assert.equal(catalogRows.get('a').unit,'');
+assert.equal(edits.size,0);
+edits.set('a',{unit:'уп.'});await save({id:'c'},edits,catalogRows);
+assert.deepEqual(writes[1].body,{unit:'уп.'});
+edits.set('a',{packageQuantity:'3'});await save({id:'c'},edits,catalogRows);
+assert.deepEqual(writes[2].body,{packageQuantity:3});
+assert.equal(catalogRows.get('a').shortName,'Кр-1N');
+assert.equal(catalogRows.get('a').packageQuantity,3);
+const stock=[], created=[];
+const intakeSource=segment('function stockSupplierOrderQuantity(', 'function stockSupplierLineTotal(')+segment('function stockSupplierUnit(', 'function groupStockSupplierTable(');
+const intake=new Function('getAuthToken','loadInventory','json','urlId','getInventoryItems','supplierMatchKey','supplierEffectivePrice','crypto','createInventoryItem','confirmSupplierCatalogLink','updateInventoryItem','getInventoryOrders','createInventoryPurchaseOrder',intakeSource+'\nreturn applyStockSupplierSelection;')(
+  ()=> 'session',async()=>{},async()=>({statuses:[{catalogItemId:'a',status:'unlinked'}]}),String,()=>stock,v=>String(v||'').toLowerCase(),()=>null,{randomUUID:()=> 'item'},
+  async value=>{created.push(value);stock.push({...value,supplierOffers:[]});},
+  async (company,row,itemId)=>{const item=stock.find(x=>x.itemId===itemId);item.supplierOffers.push({counterpartyId:company.id,catalogItemId:row.id,offerId:'offer'});return item;},
+  async()=>{throw Error('Unexpected rename');},()=>[],async()=>{throw Error('Unexpected purchase order');});
+await intake({id:'c',name:'Поставщик'},[{id:'a',name:'Оригинал',shortName:'Кр-1N',unit:'',packageQuantity:null}],new Map(),new Map(),()=>{},()=>{throw Error('Unexpected order');});
+assert.equal(created.length,1);assert.equal(created[0].name,'Кр-1N');assert.equal(created[0].unit,'шт.');assert.equal(created[0].packageQuantity,null);assert.equal(created[0].quantity,0);
+console.log('PASS: independent catalog edits, no stock side effects, new stock card defaults blank unit to pieces');

@@ -46,7 +46,7 @@ for (const [source, name] of [[procedureEditor,'Procedure'], [productEditor,'Pro
   assert.doesNotMatch(source.slice(begin, end), /serviceWorkplaceAddButton\(|bindServiceWorkplaceAssignments\(/, 'No second assignment editor in entity Q');
   const overview = source.slice(end);
   assert.match(overview, /serviceWorkplaceAddButton\(\)/, 'Desktop Z2 owns add');
-  assert.match(overview, /mobileAdd: showAdd \? \{ label: '\+', data: 'data-service-workplace-add'/, 'Mobile Z2 preserves add');
+  assert.match(overview, /actions: [^\n]*showAdd \? serviceWorkplaceAddButton\(\) : ''/, 'Both Z2 sizes use the same workplace add control');
   assert.match(overview, /bindServiceWorkplaceAssignments\(layer, \{\s*overview: true,/);
   assert.match(overview, /onPersistAssignment:/, 'Shared assignment editor uses its server owner');
 }

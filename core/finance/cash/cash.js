@@ -156,35 +156,12 @@ function renderOperationRow(operation, articleRow=null) {
   });
 }
 
-function cashContext({ desktop = false } = {}) {
-  // Cash is one E-card whose three independently gated parts are wallets,
-  // loans and investments. Never rename the E based on which part is visible.
-  const hasSettings = cashAppearanceTypeOptions().length > 0
-    || financeOperationGroups({ groups: ['income-expense', 'transfer'] }).length > 0;
-  return workspaceHeaderContext({
-    title: 'Касса',
-    v: !desktop && hasSettings ? {
-      kind: 'settings',
-      data: 'data-cash-settings',
-      aria: 'Настройки кассы',
-    } : null,
-    c: !desktop && canCreateCashEntity() ? {
-      label: '+',
-      data: 'data-cash-create',
-      aria: 'Создать сущность кассы',
-    } : null,
-  });
+function cashContext() {
+  return workspaceHeaderContext({ title: 'Касса' });
 }
 
-function walletContext(wallet, title = wallet?.name || 'Касса', desktop = false) {
-  return workspaceHeaderContext({
-    title,
-    v: !desktop && wallet && !wallet.system ? {
-      kind: 'settings',
-      data: 'data-wallet-settings',
-      aria: `Настройки ${wallet?.name || 'кассы'}`,
-    } : null,
-  });
+function walletContext(wallet, title = wallet?.name || 'Касса') {
+  return workspaceHeaderContext({ title });
 }
 
 
@@ -451,7 +428,7 @@ function renderList(root) {
   const canUseInvestments = allowedInvestmentRoles().length > 0;
   const canUseLoans = canUseCapability('finance.special.access');
   root.innerHTML = page([
-    cashContext({ desktop:true }),
+    cashContext(),
     canUseWallets ? v2Section('Кошельки', horizontalCards(wallets.map(renderWalletCard), desktop ? 'cash-wallet-rail' : '')) : '',
     canUseInvestments ? v2Section('Инвестиции', horizontalCards(investments.map((item) => renderCashEntityCard(item, 'investment')), desktop ? 'cash-investment-rail' : '')) : '',
     canUseLoans ? v2Section('Займ', horizontalCards(loans.map((item) => renderCashEntityCard(item, 'loan')), desktop ? 'cash-loan-rail' : '')) : '',
@@ -463,7 +440,6 @@ function renderList(root) {
     bindDesktopRailControls(root.querySelector('.cash-investment-rail'), { prefix: 'cash-investment-rail', label: 'инвестиция' });
     bindDesktopRailControls(root.querySelector('.cash-loan-rail'), { prefix: 'cash-loan-rail', label: 'займ' });
   }
-  root.querySelector('[data-cash-create]')?.addEventListener('click', () => openCashCreateMenu(root));
   root.querySelectorAll('[data-wallet]').forEach((element) => {
     element.addEventListener('click', () => openWalletZ2(root, element.dataset.wallet));
   });
@@ -584,7 +560,7 @@ function financeEntityById(type, id) {
   return values.find((item) => String(item?.id || '') === String(id || '')) || null;
 }
 
-function financeEntityContext(entity, type, desktop = false) {
+function financeEntityContext(entity, type) {
   const fallback = type === 'loan' ? 'Займ' : 'Инвестиция';
   const terms = type === 'investment' ? normalizeInvestmentTerms(entity) : null;
   const participant = terms?.participantAccountId
@@ -592,11 +568,6 @@ function financeEntityContext(entity, type, desktop = false) {
     : null;
   return workspaceHeaderContext({
     title: entity?.name || fallback,
-    v: desktop ? null : {
-      kind: 'settings',
-      data: 'data-finance-entity-settings',
-      aria: `Настройки ${entity?.name || fallback}`,
-    },
     d: participant && typeof cashRuntimeOptions.onDirectChat === 'function'
       ? {
           kind: 'chat',
@@ -679,21 +650,17 @@ function renderFinanceEntityLayer(root, layer, type, id) {
       : 'Движения и оценка инвестиции появятся здесь.');
 
   layer.innerHTML = page([
-    financeEntityContext(entity, type, financeDesktop(layer)),
+    financeEntityContext(entity, type),
     type === 'investment' ? v2Section('Расчёт', investmentSummaryRows(entity)) : '',
     v2Section('История', historyContent),
   ]);
 
-  if (financeDesktop(layer)) {
-    const actions = financeEntityActions(root, layer, type, entity);
-    financeZActions(layer, entity.name, actions.map(action => ({
-      label: action.id === 'terms' ? 'Условия' : FINANCE_OPERATIONS_ICON,
-      className: action.id === 'terms' ? '' : 'v2-desktop-tool-icon',
-      aria: action.label, run: action.onSelect,
-    })));
-  } else layer.querySelector('[data-finance-entity-settings]')?.addEventListener('click', () => {
-    openFinanceEntitySettings(root, layer, type, entity);
-  });
+  const actions = financeEntityActions(root, layer, type, entity);
+  financeZActions(layer, entity.name, actions.map(action => ({
+    label: action.id === 'terms' ? 'Условия' : FINANCE_OPERATIONS_ICON,
+    className: action.id === 'terms' ? '' : 'v2-desktop-tool-icon',
+    aria: action.label, run: action.onSelect,
+  })), { allViewports: true });
   layer.querySelector('[data-finance-entity-chat]')?.addEventListener('click', () => {
     const terms = normalizeInvestmentTerms(entity);
     const participant = findPersonByAccountId(terms.participantAccountId);
@@ -1365,10 +1332,6 @@ function financeEntityActions(root, entityLayer, type, entity) {
   return actions;
 }
 
-function openFinanceEntitySettings(root, entityLayer, type, entity) {
-  return openSharedProfileSettingsMenu({ title: entity.name, actions: financeEntityActions(root, entityLayer, type, entity) });
-}
-
 function openInvestmentEvent(root, entityLayer, entity, eventId) {
   const event = (Array.isArray(entity?.investmentEvents) ? entity.investmentEvents : [])
     .find((item) => String(item?.id || '') === String(eventId || '') && !item?.deletedAt);
@@ -1431,13 +1394,13 @@ function renderWalletLayer(root, layer, walletId) {
   const desktop = financeDesktop(layer);
   const history=walletHistoryRows(operations,getAllPeople(),{operationName,operationMoment});
   layer.innerHTML = page([
-    walletContext(wallet, wallet.name, desktop),
+    walletContext(wallet, wallet.name),
     desktop ? walletHistoryBody() : operations.length
       ? v2ListEntries(history.map(row=>renderOperationRow(row.item,row.canonicalArticle?row:null)))
       : emptyState('Операций пока нет', 'Движения по этой кассе появятся здесь.'),
-    desktop && !wallet.system ? actionBlock(
+    !wallet.system ? actionBlock(
       button('Удалить', { variant: 'danger', data: 'data-wallet-settings data-ui-keyboard-action="auxiliary" title="Удалить кассу"', aria: 'Удалить кассу' }),
-      { className: 'v2-desktop-danger-footer' },
+      { className: desktop ? 'v2-desktop-danger-footer' : 'people-overview-footer' },
     ) : '',
   ]);
   if (desktop) {

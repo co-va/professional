@@ -488,7 +488,7 @@ function renderDDS(root) {
   const registryRows=Array.isArray(canonical)?movementRows.map(row=>{
     const part=row.part,doc=byId.get(row.documentId);
     const first=!exportedDocuments.has(row.documentId);exportedDocuments.add(row.documentId);
-    return {...row,registryRowId:row.id,id:row.documentId,article:articleCellText(row.article,row.articleValue),...part.meta,bonus:part.bonus??null,documentAmount:first?operationTotal(doc.entries.length?doc.entries:[doc.first]):null,uncertainty:[...(!row.articleId?['Статья не установлена']:[]),...(part.money===null?['Денежная часть не определена']:[]),...(part.bonus===null?['Бонусная часть не определена']:[])].join('; ')};
+    return {...row,registryRowId:row.id,id:row.documentId,article:articleCellText(row.article,row.articleValue),...part.meta,bonus:part.bonus??null,documentAmount:first?operationTotal(doc.entries.length?doc.entries:[doc.first]):null,uncertainty:[...(!row.articleId?['Группа не установлена']:[]),...(part.money===null?['Денежная часть не определена']:[]),...(part.bonus===null?['Бонусная часть не определена']:[])].join('; ')};
   }):legacyRegistryRows;
   const movementRowById=new Map(movementRows.map(row=>[row.id,row]));
   const mobileRows=[...movementRows].sort((a,b)=>String(b.occurredAt).localeCompare(String(a.occurredAt))||a.id.localeCompare(b.id));
@@ -508,14 +508,14 @@ function renderDDS(root) {
       const selected=new Set(selectedRows.map(row=>row.id));
       openDDSExcel(root, movements, { anchor, exportMovements:movements.filter(item=>ids.has(String(item.operationId))), registryRows:registryRows.filter(row=>Array.isArray(canonical)?selected.has(row.registryRowId):ids.has(row.id)), onImported: () => renderDDS(root) });
     } },
-    canUseCapability('finance.articles.access') ? { label: GROUP_ICON, className: 'people-desktop-icon', aria: 'Статьи', run: () => openArticles(root) } : null,
+    canUseCapability('finance.articles.access') ? { label: GROUP_ICON, className: 'people-desktop-icon', aria: 'Группы', run: () => openArticles(root) } : null,
     financeOperationGroups({ groups: operationGroups }).length ? {
       label: FINANCE_OPERATIONS_ICON, className: 'people-desktop-icon', aria: 'Финансовые операции',
       run: anchor => openFinanceOperations(root, { groups: operationGroups, anchor, onSaved: () => renderDDS(root) }),
     } : null,
   ]});
   else {
-    const markup='<div class="ui-header-actions">'+button(DATA_EXCHANGE_ICON,{variant:'secondary',data:'data-dds-mobile-excel',aria:'Обмен данными'})+(canUseCapability('finance.articles.access')?button(GROUP_ICON,{variant:'secondary',data:'data-dds-mobile-articles',aria:'Статьи'}):'')+'</div>';
+    const markup='<div class="ui-header-actions">'+button(DATA_EXCHANGE_ICON,{variant:'secondary',data:'data-dds-mobile-excel',aria:'Обмен данными'})+(canUseCapability('finance.articles.access')?button(GROUP_ICON,{variant:'secondary',data:'data-dds-mobile-articles',aria:'Группы'}):'')+'</div>';
     let [row]=setV2ZHeaderRows(root,[markup]);
     if(!row){root.insertAdjacentHTML('afterbegin',markup);row=root;}
     row.querySelector('[data-dds-mobile-excel]')?.addEventListener('click',()=>openDDSExcel(root,movements,{registryRows,onImported:()=>renderDDS(root)}));

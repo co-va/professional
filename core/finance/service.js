@@ -89,7 +89,7 @@ export async function saveSettlementSnapshot({ source = null, settlement = null 
 
 export async function createFinanceArticle(payload = {}) {
   const response = await apiRequest('/finance/articles', { method: 'POST', body: JSON.stringify(payload) });
-  const state = await applyServerState(response, 'Не удалось создать статью');
+  const state = await applyServerState(response, 'Не удалось создать группу');
   notifyFinanceChanged({ action: 'article-created' });
   return state;
 }
@@ -98,7 +98,7 @@ export async function updateFinanceArticle(articleId, payload = {}) {
   const id = String(articleId || '');
   if (!id) return null;
   const response = await apiRequest(`/finance/articles/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(payload) });
-  const state = await applyServerState(response, 'Не удалось изменить статью');
+  const state = await applyServerState(response, 'Не удалось изменить группу');
   notifyFinanceChanged({ action: 'article-updated', articleId: id });
   return state;
 }
@@ -107,7 +107,7 @@ export async function archiveFinanceArticle(articleId) {
   const id = String(articleId || '');
   if (!id) return null;
   const response = await apiRequest(`/finance/articles/${encodeURIComponent(id)}`, { method: 'DELETE' });
-  const state = await applyServerState(response, 'Не удалось удалить статью');
+  const state = await applyServerState(response, 'Не удалось удалить группу');
   notifyFinanceChanged({ action: 'article-archived', articleId: id });
   return state;
 }

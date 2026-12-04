@@ -52,16 +52,19 @@ export function list({ items = [], className = '' } = {}) {
     const secondaryIndicator = secondaryIndicatorColor
       ? `<span class="ui-list__indicator" style="--ui-list-indicator:${escapeHtml(secondaryIndicatorColor)}" role="img" aria-label="${escapeHtml(secondaryIndicatorLabel)}" title="${escapeHtml(secondaryIndicatorLabel)}"></span>`
       : '';
-    const secondaryMarkup = secondaryIndicator
-      ? `<span class="ui-list__secondary-text">${escapeHtml(primarySecondary)}</span>${secondaryIndicator}`
+    // Optional trusted presentation slot, like columnEditor. The domain
+    // renderer owns its meaning; ordinary lists retain the original markup.
+    const secondaryAccessory = item.secondaryAccessory || '';
+    const secondaryMarkup = secondaryIndicator || secondaryAccessory
+      ? `<span class="ui-list__secondary-text">${escapeHtml(primarySecondary)}</span>${secondaryIndicator}${secondaryAccessory}`
       : escapeHtml(primarySecondary);
 
     return `<${tag} class="${classes}"${interactive ? ` type="button"` : ''}${attrs}>` +
       reorderHandle + indicator +
       `<span class="ui-list__main">${overline}<span class="ui-list__title">${escapeHtml(item.title ?? '')}</span>` +
-      (primarySecondary || secondaryIndicator ? `<span class="ui-list__secondary">${secondaryMarkup}</span>` : '') +
+      (primarySecondary || secondaryIndicator || secondaryAccessory ? `<span class="ui-list__secondary">${secondaryMarkup}</span>` : '') +
       `</span>` +
-      (rightSecondary.length ? `<span class="ui-list__right-secondary">${rightSecondary.map((value) => `<span>${escapeHtml(value)}</span>`).join('')}</span>` : '') +
+      (!interactive&&item.columnEditor ? `<div class="ui-list__editor">${item.columnEditor}</div>` : rightSecondary.length ? `<span class="ui-list__right-secondary">${rightSecondary.map((value) => `<span>${escapeHtml(value)}</span>`).join('')}</span>` : '') +
       `</${tag}>`;
   }).join('')}</div>`;
 }

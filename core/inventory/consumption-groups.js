@@ -70,7 +70,7 @@ function openGroupItemPicker(draft, onApply) {
       '<div data-consumption-picker-items hidden>',
         '<div class="ui-search-field">' +
           field({ name:'consumptionItemSearch',type:'search',
-            placeholder:'Название, артикул, категория…' }) +
+            placeholder:'Название, артикул, группа…' }) +
         '</div>',
         '<div class="ui-list__item">' +
           compactCheck({ label:'Выбрать все', data:'data-consumption-picker-select-all',

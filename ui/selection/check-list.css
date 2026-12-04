@@ -12,3 +12,12 @@
 .ui-check-input:focus-visible+.ui-compact-check__mark{outline:2px solid var(--text-secondary);outline-offset:2px}
 .ui-check-input:disabled+.ui-compact-check__mark{opacity:.55}
 .ui-compact-check__label:empty{display:none}
+
+/* Continuous compact selection list: one shared row layout, no table header. */
+.ui-check-list--dense{box-sizing:border-box;gap:0;min-width:0;width:100%;border:1px solid var(--border);border-radius:var(--radius-control,14px);overflow:hidden;background:var(--white)}
+.ui-check-list--dense>.ui-check-list__item{box-sizing:border-box;position:relative;width:100%;min-height:44px;padding:4px 10px;border:0;border-bottom:1px solid var(--border);text-align:left;justify-items:start}
+.ui-check-list--dense>.ui-check-list__item:last-child{border-bottom:0}
+.ui-check-list--dense>.ui-check-list__item.is-checked{background:var(--surface-soft)}
+.ui-check-list--dense .ui-check-list__text{width:100%;text-align:left}
+.ui-check-list--dense .ui-check-list__text strong{font-weight:500;font-size:13px}
+.ui-check-list--dense .ui-check-list__text small{font-size:11px}

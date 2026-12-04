@@ -2,13 +2,14 @@
 import {button,compactButton,dataTable,escapeHtml,modal,mountModal,setV2ZHeaderRows} from '../../ui/ui.js';
 import {isV2DesktopWorkspace} from '../../ui/v2/geometry.js';
 import {compactCheck,sortGroupingSection} from '../../ui/selection/check-list.js';
-import {stockGroupTree,sortedStockChildren} from './grouping.js';
+import {stockGroupTree,sortedStockChildren,stockCriterionLevel,stockCriterionColor,stockColorStyle} from './grouping.js';
+import {getInventoryCriteria} from './data.js';
 export const inventoryDesktop=root=>isV2DesktopWorkspace(root?.closest('[data-v2-app]'));
 export function inventoryDesktopHeader(root,title,left='',actions=[],{context='',leading='',listToolbar=false}={}){
  if(!inventoryDesktop(root))return null;
  const query=actions.filter(a=>['filter','sort'].includes(a.kind));
  const useListToolbar=listToolbar||query.length>0;
- const actionMarkup=a=>a.kind?compactButton({kind:a.kind,className:a.className||'',data:a.data+' title="'+escapeHtml(a.aria||'')+'"'+(a.popup===false?'':' aria-haspopup="dialog"')+' aria-pressed="false"',aria:a.aria}):button(a.label,{variant:'secondary',className:a.className||'',data:a.data+' title="'+escapeHtml(a.aria||'')+'"',aria:a.aria||''});
+ const actionMarkup=a=>a.kind?compactButton({kind:a.kind,className:a.className||'',data:a.data+' title="'+escapeHtml(a.aria||'')+'"'+(a.popup===false?'':' aria-haspopup="dialog"')+' aria-pressed="false"',aria:a.aria}):button(a.label,{variant:a.variant||'secondary',className:a.className||'',data:a.data+' title="'+escapeHtml(a.aria||'')+'"',aria:a.aria||''});
  const right=actions.filter(a=>!query.includes(a)).map(a=>useListToolbar&&!a.kind?actionMarkup({...a,className:a.className?.includes('v2-desktop-tool-primary')?'people-desktop-icon people-desktop-add':a.className?.includes('v2-desktop-tool-icon')?'people-desktop-icon':a.className}):actionMarkup(a)).join('');
  const search=left.startsWith('<div class="ui-search-field">')?left.slice('<div class="ui-search-field">'.length,-6):left;
  const html=useListToolbar
@@ -41,8 +42,8 @@ export function inventoryDesktopFilter(anchor,values,fields,onChange){
   state={...initial};popup.querySelector('[data-inventory-filter-fields]').innerHTML=fields(state);sync();
  });
 }
-export function inventoryTable(rows,columns,caption){
- return dataTable({compact:true,caption,rows,columns:columns.map(c=>({...c,sortable:false}))})
+export function inventoryTable(rows,columns,caption,{columnLayout=false}={}){
+ return dataTable({compact:true,caption,rows,columnLayout,columns:columns.map(c=>({...c,sortable:false}))})
   .replace('<div class="ui-data-table','<div data-inventory-table class="ui-data-table');
 }
 export function inventoryRowButton(label,attribute,id){
@@ -59,7 +60,7 @@ export function bindInventoryTableRows(host,selector,open){
 }
 
 // Shared native table hierarchy, originally owned by the stock table.
-export function applyInventoryTableHierarchy(host,items,levels,expanded,selected,{rowSelector='[data-stock-item-check]',rowId=control=>control.dataset.stockItemCheck,groupAttribute='data-stock-group-check',openAll=false,levelFor=(criterion,depth)=>depth?'value':'group'}={}){
+export function applyInventoryTableHierarchy(host,items,levels,expanded,selected,{rowSelector='[data-stock-item-check]',rowId=control=>control.dataset.stockItemCheck,groupAttribute='data-stock-group-check',openAll=false,levelFor=criterion=>stockCriterionLevel(criterion,levels)}={}){
   const body=host?.querySelector('tbody');
   const membership=new Map();
   if(!body)return membership;
@@ -67,28 +68,48 @@ export function applyInventoryTableHierarchy(host,items,levels,expanded,selected
   const criteria=levels,tree=stockGroupTree(items.filter(item=>byId.has(String(item.itemId))),criteria);
   const width=host.querySelector('thead tr').cells.length;
   const hasDrag=Boolean(host.querySelector('thead [data-table-column="drag"]'));
+  const reserveEdit=Boolean(host.querySelector('.stock-table-fixed thead [data-table-column="edit"]'))&&width>3+Number(hasDrag);
   const doc=body.ownerDocument,fragment=doc.createDocumentFragment(),disclosures=[];
-  body.classList.add('list-entries');
+  const mobile=Boolean(body.closest('[data-stock-mobile-table-scroll]'));
+  if(!mobile)body.classList.add('list-entries');
   const append=(node,ancestors=[])=>{
     const children=sortedStockChildren(node,criteria);
     const sole=children.length===1&&node.direct.length===0;
     for(const child of children){
       const tr=doc.createElement('tr');
-      tr.dataset.tableGroupLevel=levelFor(child.group,ancestors.length);
+      const level=levelFor(child.group,ancestors.length);
+      tr.dataset.tableGroupLevel=level;
+      // Supplier catalogs use synthetic legacy criteria; read their saved
+      // color from the same Core catalog as the stock classification editor.
+      const configured=getInventoryCriteria()?.find(group=>(group.legacyField||group.id)===(child.group.legacyField||child.group.id));
+      const color=child.group.color??configured?.color;
+      // Preserve the established system header palette in Orders/Catalog.
+      // Stock's neutral manufacturer palette still applies to stock rows.
+      tr.style.cssText=color==null&&level==='system'?'':stockColorStyle(stockCriterionColor({...child.group,color}));
       const ids=child.items.map(item=>String(item.itemId));
       membership.set(child.key,ids);
       const selection=doc.createElement('td');selection.dataset.tableColumn='select';
       selection.innerHTML=compactCheck({checked:ids.every(id=>selected.has(id)),aria:'Выбрать все позиции группы '+child.value,data:groupAttribute+'="'+escapeHtml(child.key)+'"'});
-      const heading=doc.createElement('td');heading.colSpan=Math.max(1,width-2-Number(hasDrag));
+      const heading=doc.createElement('td');heading.colSpan=Math.max(1,width-2-Number(hasDrag)-Number(reserveEdit));
       const details=doc.createElement('details');details.className='dds-table-disclosure';
       details.open=expanded.has(child.key)?expanded.get(child.key):openAll||sole;
       const summary=doc.createElement('summary');summary.className='inventory-editor-summary';
       summary.textContent=child.value;summary.style.paddingLeft=(12+Math.min(ancestors.length,8)*20)+'px';details.append(summary);heading.append(details);
       const count=doc.createElement('td');count.dataset.stockGroupCount='';
       count.textContent=ids.length+' поз.';
+      if(reserveEdit)count.colSpan=2;
       if(hasDrag){const blank=doc.createElement('td');blank.dataset.tableColumn='drag';tr.append(blank);}
-      tr.append(selection,heading);
-      if(width>2+Number(hasDrag))tr.append(count);else summary.textContent=child.value+' · '+ids.length+' поз.';
+      if(mobile){
+        heading.colSpan=width-1;
+        heading.dataset.mobileGroupBand='';
+        const band=doc.createElement('div');band.className='mobile-editor-group-band';
+        summary.style.paddingLeft='8px';
+        const number=doc.createElement('span');number.className='mobile-editor-group-count';number.textContent=count.textContent;
+        band.append(details,number);heading.append(band);tr.append(selection,heading);
+      }else{
+        tr.append(selection,heading);
+        if(width>2+Number(hasDrag))tr.append(count);else summary.textContent=child.value+' · '+ids.length+' поз.';
+      }
       fragment.append(tr);
       const entry={tr,details,ancestors,leaves:[]};disclosures.push(entry);
       append(child,[...ancestors,entry]);

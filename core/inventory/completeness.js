@@ -121,3 +121,11 @@ export function inventoryStockBalanceInThresholdUnits(item = {}) {
   if (size == null) return null;
   return balance / size;
 }
+
+// Same warehouse quantities and threshold units for catalog, order and manual links.
+export function inventoryPurchaseStockLabels(item) {
+  const format=(value,unit)=>value==null||value===''||!Number.isFinite(Number(value))?'—':Number(value).toLocaleString('ru-RU',{maximumFractionDigits:3})+' '+unit;
+  if(!item)return {balance:'—',minimum:'—',target:'—',thresholdBalance:'—'};
+  const thresholdUnit=inventoryStockThresholdUnit(item);
+  return {balance:format(item.balance,item.unit||''),minimum:format(item.minStock,thresholdUnit),target:format(item.targetStock,thresholdUnit),thresholdBalance:format(inventoryStockBalanceInThresholdUnits(item),thresholdUnit)};
+}

@@ -112,3 +112,15 @@ assert.ok(css.includes('--mini-card-width:290px;--mini-card-height:200px;') && c
   'Record card geometry must remain 290 × 200');
 
 console.log('PASS: one 290×200 shared MiniCard shell for Record, services, products, loyalty history and long data');
+
+const supplierSelection = miniCard({interactive:true,data:'data-supplier-open',detailsLayout:{
+  heading:'Контрагент',subheading:'Артикул: А-001',
+  selection:{checked:true,data:'data-supplier-primary',aria:'Основной контрагент'}
+}});
+const supplierHead = supplierSelection.slice(supplierSelection.indexOf('class="mini-card__record-head"'),supplierSelection.indexOf('class="mini-card__record-center"'));
+assert.match(supplierHead,/mini-card__record-top mini-card__record-top--no-left/);
+assert.match(supplierHead,/mini-card__record-action mini-card__record-action--right/);
+assert.match(supplierHead,/data-supplier-primary/);
+assert.equal((supplierSelection.match(/data-supplier-primary/g)||[]).length,1);
+assert.doesNotMatch(supplierSelection,/mini-card__compact-action/);
+assert.match(css,/\.mini-card--details-selection \.mini-card__record-top--no-left\{grid-template-columns:minmax\(0,1fr\) 44px\}/);

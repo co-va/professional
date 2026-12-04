@@ -1,6 +1,6 @@
 // E «Движения» owns the only transfer editor. «Остатки» passes its
 // selection to this editor; Core is the sole owner of quantities/movements.
-import { actionBlock, button, compactButton, field, modal, mountModal, select, twoColumnLayout } from '../../ui/ui.js';
+import { actionBlock, button, compactButton, field, list, modal, mountModal, select, twoColumnLayout } from '../../ui/ui.js';
 import { escapeHtml } from '../../ui/utils/escape-html.js';
 import { getInventoryItem, getInventoryItems, getInventoryStorageLocations } from './data.js';
 import { transferInventoryStock, unassignInventoryStorageItems } from './service.js';
@@ -79,6 +79,93 @@ function compactTransferRow(item, index, from, checked=false, value='') {
   '</div>';
 }
 
+// Location labels and balances come from the same authoritative stock snapshot.
+export function positionTransferLocations(item, places) {
+  const unit=displayUnit(item.unit);
+  return places.map(place=>{
+    const value=String(place.locationId);
+    const balance=stockAt(item,value);
+    const name=place.isPrimary?'Не распределено':place.name;
+    return {value,name,label:name+' — '+quantityLabel(balance)+' '+unit,balance,primary:Boolean(place.isPrimary)};
+  });
+}
+
+// A single position has its own compact X presentation of the existing
+// movement API. No search, table, selection, or deletion of stock identities.
+export function openPositionTransferX(itemId, fromLocationId = '', onSaved = () => {}) {
+  const item=getInventoryItem(itemId);
+  if(!item)return null;
+  const places=positionTransferLocations(item,locations());
+  const empty=Number(item.balance)===0;
+  const sources=places.filter(place=>place.balance>EPS||empty);
+  const destinations=places.filter(place=>!place.primary);
+  const validSource=id=>sources.some(place=>place.value===id);
+  const validDestination=id=>destinations.some(place=>place.value===id);
+  const unallocated=places.find(place=>place.primary&&place.balance>EPS);
+  const inferred=inferredSource([item],places.map(place=>({...place,label:place.name})));
+  const fromDefault=validSource(fromLocationId)?fromLocationId:
+    unallocated?.value||(validSource(inferred)?inferred:
+      sources.length===1?sources[0].value:empty?sources.find(place=>place.primary)?.value||'':'');
+  const token=getInventorySupplierAuthToken(),unit=String(item.unit||'').trim();
+  const layer=mountModal(document.body,modal(
+    '<form class="compact-form" data-position-transfer-form>'+
+    '<strong>'+escapeHtml(item.name)+'</strong>'+
+    list({className:'ui-list--dense',items:places.map(place=>({title:place.label}))})+
+    select({label:'Из склада',name:'fromLocationId',value:fromDefault,options:[{value:'',label:'Выберите склад'},...sources]})+
+    select({label:'В склад',name:'toLocationId',value:'',options:[{value:'',label:'Выберите склад'},...destinations]})+
+    field({label:'Количество, '+displayUnit(unit),name:'quantity',value:'',type:'number',min:pieceUnit(unit)?'1':'0.001',step:pieceUnit(unit)?'1':'0.001',inputmode:'decimal',autocomplete:'off'})+
+    '<p class="form-error" data-position-transfer-error role="alert"></p>'+
+    '<div data-position-transfer-actions hidden>'+actionBlock(button('Применить',{type:'submit',data:'data-position-transfer-apply'}))+'</div></form>',
+    {title:'Перемещение',variant:'x',xRole:'editor',surface:'app'}));
+  const form=layer?.querySelector('[data-position-transfer-form]');
+  if(!form)return layer;
+  const from=form.elements.namedItem('fromLocationId'),to=form.elements.namedItem('toLocationId');
+  const qty=form.elements.namedItem('quantity');
+  const actions=form.querySelector('[data-position-transfer-actions]'),apply=form.querySelector('[data-position-transfer-apply]');
+  const error=form.querySelector('[data-position-transfer-error]');
+  const transferId=globalThis.crypto?.randomUUID?.()||'';
+  let busy=false,submitted=null,previousSource=from.value;
+  const draft=()=>{
+    const live=getInventoryItem(itemId);
+    const available=stockAt(live,from.value);
+    const raw=String(qty.value).trim();
+    const quantity=Number(raw.replace(',','.'));
+    const quantityValid=raw!==''&&Number.isFinite(quantity)&&quantity>0&&quantity<=available+EPS&&
+      (pieceUnit(unit)?Number.isSafeInteger(quantity):Math.abs(quantity*1000-Math.round(quantity*1000))<EPS);
+    // A genuinely empty position may be assigned to another warehouse
+    // without fabricating a physical movement.
+    const emptyAssignment=live&&Number(live.balance)===0&&available===0&&raw==='';
+    const ready=Boolean(live&&unit&&transferId&&validSource(from.value)&&validDestination(to.value)&&from.value!==to.value&&(quantityValid||emptyAssignment));
+    return {available,ready,emptyAssignment,quantity,fromLocationId:from.value,toLocationId:to.value};
+  };
+  const sync=()=>{
+    if(previousSource!==from.value){qty.value='';previousSource=from.value;}
+    const d=draft();
+    qty.max=String(Math.max(0,d.available));
+    qty.disabled=busy||!validSource(from.value)||d.available<=0;
+    actions.hidden=!d.ready&&!busy;
+    apply.disabled=busy||!d.ready;
+  };
+  form.addEventListener('change',sync);form.addEventListener('input',sync);
+  form.addEventListener('submit',async event=>{
+    event.preventDefault();
+    const d=draft();if(busy||!d.ready||token!==getInventorySupplierAuthToken())return;
+    const candidate={transferId,fromLocationId:d.fromLocationId,toLocationId:d.toLocationId,
+      lines:d.emptyAssignment?[]:[{itemId,quantity:d.quantity,unit}],assignmentItemIds:[itemId]};
+    if(submitted&&JSON.stringify(submitted)!==JSON.stringify(candidate)){
+      error.textContent='Предыдущая операция не подтверждена. Откройте перемещение заново.';return;
+    }
+    submitted=candidate;busy=true;sync();error.textContent='';
+    try{
+      await transferInventoryStock(candidate);
+      if(token!==getInventorySupplierAuthToken())return;
+      layer.v2Close?.();onSaved();
+    }catch(cause){error.textContent=cause?.message||'Не удалось переместить позицию.';}
+    finally{busy=false;if(layer.isConnected)sync();}
+  });
+  sync();return layer;
+}
+
 export function openInventoryTransfer(onSaved = () => {}, {
   selectedItemIds = [], fromLocationId = '', existingLayer = null,
 } = {}) {
@@ -121,8 +208,8 @@ export function openInventoryTransfer(onSaved = () => {}, {
         ? '<output class="inventory-transfer-count" aria-label="Всего позиций: '+selected.length+'; выбрано: 0" aria-live="polite">'+selected.length+' / 0</output>' +
           '<div data-inventory-transfer-rows></div>' +
           '<p class="ui-list__secondary">Без количества — только карточка в другом складе. С количеством — перемещение остатка.</p>'
-        : select({ label: 'Товар', name: 'itemId', value: '',
-            options: [{ value: '', label: 'Выбрать товар' },
+        : select({ label: 'Складская единица', name: 'itemId', value: '',
+            options: [{ value: '', label: 'Выбрать позицию' },
               ...stock.map(item => ({
                 value: item.itemId,
                 label: [item.manufacturer, item.name].filter(Boolean).join(' · '),
@@ -355,8 +442,8 @@ export function openInventoryTransfer(onSaved = () => {}, {
     filterButton?.addEventListener('click',()=>inventoryDesktopFilter(filterButton,filters,state=>
       choice('availability','Остаток',[{value:'positive',label:'Есть остаток'},{value:'zero',label:'Нет остатка'}],state.availability)+
       choice('unit','Единица',[...new Set(filterOptions('unit').map(displayUnit))].map(value=>({value,label:value})),state.unit)+
-      choice('category','Категория',filterOptions('category').map(value=>({value,label:value})),state.category)+
-      choice('productType','Тип',filterOptions('productType').map(value=>({value,label:value})),state.productType),
+      choice('category','Группа',filterOptions('category').map(value=>({value,label:value})),state.category)+
+      choice('productType','Значение',filterOptions('productType').map(value=>({value,label:value})),state.productType),
       value=>{filters=value;refresh();}));
   }
   for(const owner of [form,headerSelectors].filter(Boolean)){
@@ -453,7 +540,7 @@ export function openInventoryTransfer(onSaved = () => {}, {
     } catch (cause) {
       pending = false;
       validate();
-      error.textContent = cause instanceof Error ? cause.message : 'Не удалось переместить товар.';
+      error.textContent = cause instanceof Error ? cause.message : 'Не удалось переместить позицию.';
     }
   });
   if (batch) renderBatch();

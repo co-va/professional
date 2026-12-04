@@ -98,7 +98,7 @@ function row(item) {
     right: item.direction === 'IN' ? '+' : item.direction === 'OUT' ? '−' : '⇄',
     interactive: !item.systemKey,
     data: item.systemKey ? '' : `data-finance-article="${escapeHtml(item.articleId)}"`,
-    aria: item.systemKey ? item.name : `Открыть статью ${item.name}`,
+    aria: item.systemKey ? item.name : `Открыть группу ${item.name}`,
   };
 }
 
@@ -106,7 +106,7 @@ function openArticleX(existing = null, onSaved = () => {}, getArticles = getFina
   if(existing?.systemKey&&(!desktop||existing.direction==='TRANSFER'||existing.economicType==='GROUP'))return null;
   const items = getArticles();
   const isSystem = Boolean(existing?.systemKey);
-  const title = desktop&&existing?'Статья':existing?'Редактирование статьи':'Новая статья';
+  const title = desktop&&existing?'Группа':existing?'Редактирование группы':'Новая группа';
   const direction = existing?.direction || 'OUT';
   const desktopDirections=[{value:'IN',label:'Приход'},{value:'OUT',label:'Расход'}];
   // Legacy user-created transfer articles remain editable without silently changing their direction.
@@ -208,17 +208,17 @@ function openArticleX(existing = null, onSaved = () => {}, getArticles = getFina
       if(isSystem)return;
       const payload=read();
       const result=existing?await updateFinanceArticle(existing.articleId,payload):await createFinanceArticle(payload);
-      if(!result)throw new Error('Сервер не подтвердил сохранение статьи.');
+      if(!result)throw new Error('Сервер не подтвердил сохранение группы.');
       layer.v2Close?.();onSaved();
-    }catch(error){openNotice({message:String(error?.message||'Не удалось сохранить статью')});}
+    }catch(error){openNotice({message:String(error?.message||'Не удалось сохранить группу')});}
     finally{pending=false;sync();}
   });
   remove?.addEventListener('click',()=>{
     if(pending)return;
     if(desktop){
-      confirmGroupRemoval({title:'Удалить статью?',message:articleRemovalMessage(existing),onConfirm:async()=>{
+      confirmGroupRemoval({title:'Удалить группу?',message:articleRemovalMessage(existing),onConfirm:async()=>{
         const fresh=getArticles().find(a=>a.articleId===existing.articleId);
-        if(pending||!fresh||fresh.systemKey)throw new Error('Статья недоступна для удаления.');
+        if(pending||!fresh||fresh.systemKey)throw new Error('Группа недоступна для удаления.');
         pending=true;sync();try{return await archiveFinanceArticle(existing.articleId);}finally{pending=false;sync();}
       },onSuccess:()=>{layer.v2Close?.();onSaved();}});
     }else openFinanceDeleteConfirmation(layer,{message:articleRemovalMessage(existing),onConfirm:()=>archiveFinanceArticle(existing.articleId),onSuccess:onSaved});
@@ -229,7 +229,7 @@ function openArticleX(existing = null, onSaved = () => {}, getArticles = getFina
 
 const ARTICLE_SORTS=[
   ['tree','По структуре'],
-  ...[['name','Название'],['parent','Группа'],['direction','Направление'],['economicType','Назначение'],['system','Тип']].flatMap(([key,label])=>[[key+'Asc',label+' — от А до Я'],[key+'Desc',label+' — от Я до А']]),
+  ...[['name','Название'],['parent','Группа'],['direction','Направление'],['economicType','Назначение'],['system','Происхождение']].flatMap(([key,label])=>[[key+'Asc',label+' — от А до Я'],[key+'Desc',label+' — от Я до А']]),
 ];
 const articleFilters=()=>({parent:'',direction:'',economicType:'',system:''});
 const normalized=value=>String(value??'').toLocaleLowerCase('ru').replace(/ё/g,'е').trim();
@@ -262,7 +262,7 @@ function openArticleFilters(anchor,items,state,refresh,desktop=false,canonical=f
     +(canonical?'':select({label:'Группа',name:'parent',value:state.filters.parent,options:[none,...parents]})
     +select({label:'Направление',name:'direction',value:state.filters.direction,options:[none,...(desktop?DIRECTION_OPTIONS.map(a=>a.value==='IN'?{...a,label:'Приход'}:a.value==='TRANSFER'?{...a,label:'Транзакция'}:a):DIRECTION_OPTIONS)]})
     +(desktop?'':select({label:'Назначение',name:'economicType',value:state.filters.economicType,options:[none,...economics]})))
-    +select({label:'Тип',name:'system',value:state.filters.system,options:[none,{value:'system',label:'Системная'},{value:'custom',label:'Пользовательская'}]})+'</div>';
+    +select({label:'Происхождение',name:'system',value:state.filters.system,options:[none,{value:'system',label:'Системная'},{value:'custom',label:'Пользовательская'}]})+'</div>';
   anchor.dataset.v2AnchorWidth='360';
   const popup=mountModal(anchor,modal('<div data-people-filter-fields>'+fields()+'</div><div class="modal-actions" data-people-filter-actions'+(Object.values(state.filters).some(Boolean)?'':' hidden')+'>'+button('Сбросить',{variant:'secondary',data:'data-people-filter-action'})+'</div>',{title:'Фильтр',variant:'x',surface:'app',className:'people-action-popup people-filter-popup'}));
   if(!popup)return;
@@ -310,14 +310,14 @@ function desktopArticleRows(items,state){
       &&(!f.parent||f.parent===(a.parentArticleId?'id:'+a.parentArticleId:'root'));
   }).map(a=>({...a,childCount:desktopArticleValues(articles,a.articleId).length}));
 }
-const articleRemovalMessage=item=>'Статья «'+item.name+'» и все её значения будут удалены из доступного справочника. Проведённые операции останутся в истории.';
+const articleRemovalMessage=item=>'Группа «'+item.name+'» и все её значения будут удалены из доступного справочника. Проведённые операции останутся в истории.';
 function renderDesktopArticleTable(host,rows,collapsed,onOpen,onDelete,canonical=false,reorder={}){
   return renderGroupDirectory(host,{
-    rows,sections:canonical?[['system','СИСТЕМНЫЕ'],['custom','ПОЛЬЗОВАТЕЛЬСКИЕ']]:[['IN','ПРИХОД'],['OUT','РАСХОД'],['TRANSFER','ТРАНЗАКЦИЯ']],collapsed,caption:'Статьи',
+    rows,sections:canonical?[['system','СИСТЕМНЫЕ'],['custom','ПОЛЬЗОВАТЕЛЬСКИЕ']]:[['IN','ПРИХОД'],['OUT','РАСХОД'],['TRANSFER','ТРАНЗАКЦИЯ']],collapsed,caption:'Группы',
     getId:a=>a.articleId,getSection:a=>canonical?(a.systemKey?'system':'custom'):a.direction,getCount:a=>a.childCount,getDepth:a=>a.depth,
     canOpen:a=>canonical||!a.systemKey||a.direction!=='TRANSFER',canDelete:a=>!a.systemKey,
     nameData:a=>'data-article-row="'+escapeHtml(a.articleId)+'"'+(canonical||!a.systemKey||a.direction!=='TRANSFER'?' data-finance-article="'+escapeHtml(a.articleId)+'"':''),
-    deleteData:'data-article-row-delete',deleteLabel:'Удалить статью',openLabel:'Открыть статью',onOpen,onDelete,...reorder,
+    deleteData:'data-article-row-delete',deleteLabel:'Удалить группу',openLabel:'Открыть группу',onOpen,onDelete,...reorder,
   });
 }
 function canonicalDirectoryRows(items,state,desktop=false){
@@ -335,7 +335,7 @@ function openMechanismArticleX(article,onSaved,getArticles){
   const content='<form class="compact-form" data-mechanism-form novalidate>'+field({label:'Название',name:'articleName',value:article.name,readonly:true})+
     groupValuesMarkup({add:parents().length>0,addData:'data-mechanism-add',draftData:'data-mechanism-draft',listData:'data-mechanism-values'})+
     '<div class="form-error" role="alert" data-mechanism-error></div>'+groupEditorActions({saveData:'data-finance-article-save'})+'</form>';
-  const layer=mountModal(document.body,modal(content,{title:'Статья',variant:'x',surface:'app',xRole:'editor',className:'desktop-service-group-editor-x'}));
+  const layer=mountModal(document.body,modal(content,{title:'Группа',variant:'x',surface:'app',xRole:'editor',className:'desktop-service-group-editor-x'}));
   if(!layer)return null;
   const form=layer.querySelector('[data-mechanism-form]'),host=form.querySelector('[data-mechanism-values]'),
     draft=form.querySelector('[data-mechanism-draft]'),plus=form.querySelector('[data-mechanism-add]'),
@@ -408,10 +408,10 @@ export function openFinanceArticlesQ(root, {onSaved=()=>{}}={}) {
     +compactButton({kind:'filter',data:'data-article-filter title="Фильтр" aria-haspopup="dialog" aria-pressed="false"'})
     +compactButton({kind:'sort',data:'data-article-sort title="Сортировка" aria-haspopup="dialog" aria-pressed="false"'})
     +'</div>')
-    +'<output data-article-count aria-label="Количество статей" aria-live="polite"></output>'
+    +'<output data-article-count aria-label="Количество групп" aria-live="polite"></output>'
     +'<div data-finance-article-list></div>'+(desktop?'':'</div>')
-    +compactButton({kind:'add',className:'v2-desktop-tool-primary',data:'data-add-finance-article title="Добавить статью"',aria:'Добавить статью'}),
-    {title:'Статьи',variant:'q',surface:'app',...(desktop?{className:'desktop-service-groups-q'}:{})}
+    +compactButton({kind:'add',className:'v2-desktop-tool-primary',data:'data-add-finance-article title="Добавить группу"',aria:'Добавить группу'}),
+    {title:'Группы',variant:'q',surface:'app',...(desktop?{className:'desktop-service-groups-q'}:{})}
   ));
   if(!layer)return null;
   const host=layer.querySelector('[data-finance-article-list]');
@@ -426,7 +426,7 @@ export function openFinanceArticlesQ(root, {onSaved=()=>{}}={}) {
   const deleteFromDirectory=id=>{
     const item=getArticles().find(a=>a.articleId===id);
     if(busy||!item||item.systemKey)return;
-    confirmGroupRemoval({title:'Удалить статью?',message:articleRemovalMessage(item),onConfirm:async()=>{const fresh=getArticles().find(a=>a.articleId===id);if(busy||!fresh||fresh.systemKey)throw new Error('Статья недоступна для удаления.');busy=true;syncDirectory();try{return await archiveFinanceArticle(id);}finally{busy=false;syncDirectory();}},onSuccess:()=>changed()});
+    confirmGroupRemoval({title:'Удалить группу?',message:articleRemovalMessage(item),onConfirm:async()=>{const fresh=getArticles().find(a=>a.articleId===id);if(busy||!fresh||fresh.systemKey)throw new Error('Группа недоступна для удаления.');busy=true;syncDirectory();try{return await archiveFinanceArticle(id);}finally{busy=false;syncDirectory();}},onSuccess:()=>changed()});
   };
   const openRow=id=>{
     if(busy)return;
@@ -448,11 +448,11 @@ export function openFinanceArticlesQ(root, {onSaved=()=>{}}={}) {
           if(busy)throw new Error('Дождитесь завершения сохранения.');
           busy=true;syncDirectory();
           try{saveArticleSectionOrder(getDirectory()||[],section,ids);onSaved();}finally{busy=false;syncDirectory();}
-        },onError:cause=>openNotice({title:'Порядок статей',message:cause?.message||'Не удалось сохранить порядок.'}),
+        },onError:cause=>openNotice({title:'Порядок групп',message:cause?.message||'Не удалось сохранить порядок.'}),
       }:{});
       syncDirectory();return;
     }
-    host.innerHTML=rows.length?list({items:rows.map(a=>canonical?{title:a.name,secondary:a.values.map(v=>v.name).join(' · '),interactive:true,data:'data-finance-article="'+escapeHtml(a.articleId)+'"',aria:'Открыть статью '+a.name}:({...row(a),interactive:a.direction!=='TRANSFER'||!a.systemKey,data:a.direction==='TRANSFER'&&a.systemKey?'':'data-finance-article="'+escapeHtml(a.articleId)+'"'}))}):emptyState(items.length?'Статьи не найдены':'Статей пока нет');
+    host.innerHTML=rows.length?list({items:rows.map(a=>canonical?{title:a.name,secondary:a.values.map(v=>v.name).join(' · '),interactive:true,data:'data-finance-article="'+escapeHtml(a.articleId)+'"',aria:'Открыть группу '+a.name}:({...row(a),interactive:a.direction!=='TRANSFER'||!a.systemKey,data:a.direction==='TRANSFER'&&a.systemKey?'':'data-finance-article="'+escapeHtml(a.articleId)+'"'}))}):emptyState(items.length?'Группы не найдены':'Групп пока нет');
     host.querySelectorAll('[data-finance-article]').forEach(control=>control.addEventListener('click',()=>{
       openRow(control.dataset.financeArticle);
     }));

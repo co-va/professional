@@ -1,0 +1,18 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+const source=readFileSync('core/inventory/movement-transfer.js','utf8');
+const extract=(start,end)=>source.slice(source.indexOf(start),source.indexOf(end,source.indexOf(start)));
+const helper=extract('const quantityLabel =','function transferUnits')+extract('function displayUnit(value)','const pieceUnit=')+extract('export function positionTransferLocations','// A single position').replace('export function','function');
+const labels=new Function(helper+'\nreturn positionTransferLocations;')();
+const places=[{locationId:'primary',isPrimary:true},{locationId:'beauty',name:'Бьютитория'},{locationId:'other',name:'Склад 2'}];
+assert.deepEqual(labels({unit:'г',balance:157,locationBalances:[{locationId:'beauty',balance:157}]},places).map(x=>x.label),['Не распределено — 0 г','Бьютитория — 157 г','Склад 2 — 0 г']);
+assert.deepEqual(labels({unit:'г',balance:157,locationBalances:[{locationId:'primary',balance:57},{locationId:'beauty',balance:100}]},places).map(x=>x.label),['Не распределено — 57 г','Бьютитория — 100 г','Склад 2 — 0 г']);
+assert.equal(labels({unit:'шт.',balance:12,locationBalances:[{locationId:'other',balance:12}]},places)[2].label,'Склад 2 — 12 шт.');
+const x=extract('export function openPositionTransferX','export function openInventoryTransfer');
+assert.match(x,/items:places\.map/);
+assert.match(x,/\.\.\.sources\]/);
+assert.match(x,/\.\.\.destinations\]/);
+assert.doesNotMatch(x,/Остаток:/);
+assert.match(x,/quantity<=available\+EPS/);
+assert.match(x,/actions\.hidden=!d\.ready/);
+console.log('PASS: actual warehouse balances, undistributed zero, gram/piece units, source limit and no redundant label');

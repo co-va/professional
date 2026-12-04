@@ -22,8 +22,10 @@ assert.match(form,/label: 'Производитель'/);
 assert.match(form,/label: '№ позиции'/);
 assert.match(form,/data-stock-groups/);
 assert.match(form,/label: 'Артикул'/);
-// Manual stock cards must not overwrite supplier-owned barcodes.
-assert.doesNotMatch(form,/field\(\{[^}]*name:\s*['"]barcode['"]/);
+// Latest owner contract: barcode belongs to the stock card, not to the
+// supplier offer editor. Duplicate physical identities must be rejected.
+assert.match(form,/field\(\{ label: 'Штрихкод', name: 'barcode', value: original\.barcode \}\)/);
+assert.match(form,/if\(barcode&&\(creating\|\|barcode!==original\.barcode\)&&getInventoryItems\(\)\.some\(row=>row\.itemId!==item\.itemId&&String\(row\.barcode\|\|''\)\.trim\(\)===barcode\)\)/);
 assert.match(inventory,/stockTableLinkedBarcode/);
 assert.match(inventory,/label:'Артикул \/ Штрихкод'/);
 const sections=['Позиция','Классификация','Расход','Продажа','Запас и контроль','Учёт'];
@@ -47,7 +49,7 @@ assert.doesNotMatch(counterparties, /if \(check\) check\.click\(\);/);
 const details = counterparties.slice(counterparties.indexOf('function openCatalogProductDetails('),
   counterparties.indexOf('function catalogItemList('));
 assert.match(details, /\['Артикул',/);
-assert.match(details, /\['Короткое название',/);
+assert.match(details, /\['Краткое название', row\.shortName \|\| stockItem\?\.name/);
 assert.doesNotMatch(details, /data-company-selection-card|data-company-product-check/);
 assert.match(counterparties, /catalog\/link-status/);
 assert.match(counterparties, /label: 'Скидка по договору', name: 'discountPercent'/,
@@ -58,15 +60,15 @@ assert.doesNotMatch(counterparties, /function openSupplierBatchPrices\(/);
 assert.match(counterparties, /catalog\/bulk/);
 assert.match(counterparties, /function openSupplierProductEditor\(/);
 assert.match(counterparties, /data-company-product-edit/);
-assert.match(counterparties, /\['Цена со скидкой', money\(supplierEffectivePrice\(row, company\)\)\]/);
+assert.match(counterparties, /\['Стоимость', money\(supplierEffectivePrice\(row, company\)\)\]/);
 const supplierQ = counterparties.slice(counterparties.indexOf('function openCatalogProductDetails('),
   counterparties.indexOf('function catalogItemList('));
 assert.doesNotMatch(supplierQ, /row\.actualPrice|inventoryItem\.update/);
-assert.match(counterparties, /value: 'discountPercent', label: 'Скидка по договору'/);
+assert.match(counterparties, /value: 'discountPercent', label: 'Скидка по позиции, %'/);
 assert.match(counterparties, /openCompanyEditor\(\s*company,\s*saved\s*=>/);
 assert.match(counterparties, /unitsPerOffer/);
-assert.match(classification, /createInventoryCriterion\(name\)/);
-assert.match(classification, /updateInventoryCriterion\(group\.id,patch\)/);
+assert.match(classification, /createInventoryCriterion\(name,color\)/);
+assert.match(classification, /updateInventoryCriterion\(d\.groupId,\{name,\.\.\.\(color\?\{color\}:\{\}\)\}\)/);
 assert.match(storage, /transferInventoryStock/);
 assert.match(storage, /updateInventoryStorageLocation/);
 console.log('PASS: compact inventory receipt/nominal/consumption UI and Core group/storage/supplier Q controls');
@@ -80,6 +82,11 @@ assert.deepEqual(purchase({referencePrice:120,primaryOfferId:'o',basePriceSource
 assert.deepEqual(purchase({referencePrice:120,primaryOfferId:'o'}),{locked:true,value:''});
 assert.deepEqual(purchase({referencePrice:120,primaryOfferId:'o',basePriceSource:'primary-offer',basePrice:90}),{locked:true,value:90});
 assert.match(inventory,/supplierPurchase\(item\)\.value/);
-assert.equal((inventory.match(/supplierPurchase\(item\)\.locked/g)||[]).length,3);
+// The new inline price cell must retain the same supplier lock as the
+// three data-audit paths, including per-row and mass assignment protection.
+assert.match(inventory,/if\(edit\?\.active&&!supplierPurchase\(item\)\.locked\)return stockTableCellEditor/);
+assert.match(inventory,/const locked = definition\.value === 'referencePrice' && supplierPurchase\(item\)\.locked/);
+assert.match(inventory,/items\.filter\(item => supplierPurchase\(item\)\.locked\)/);
+assert.match(inventory,/if \(perItem && definition\.value === 'referencePrice' && supplierPurchase\(item\)\.locked\) continue/);
 assert.doesNotMatch(inventory,/itemPrimaryPrice\(/);
 console.log('PASS: stock and bulk editor share one supplier price/lock mechanism');

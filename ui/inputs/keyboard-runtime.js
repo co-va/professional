@@ -22,6 +22,8 @@ let actionsFrame = 0;
 let trackingFrame = 0;
 let trackThrough = 0;
 let focusFrame = 0;
+let stableOrientation = null;
+let recoverySince = null;
 
 function setRootPixel(name, value) {
   const next = `${Math.round(value)}px`;
@@ -52,18 +54,24 @@ function syncViewport() {
   // Neither a focusout nor an iOS viewport rebound may make this shell shorter.
   const layoutHeight = Math.round(window.innerHeight || root.clientHeight || height);
   const focused = Boolean(activeEditable());
-  const rotated = !stableHeight || !stableWidth || Math.abs(width - stableWidth) > 48;
+  const orientation = window.screen?.orientation?.angle ?? (typeof window.orientation === 'number' ? window.orientation : null);
+  const orientationChanged = stableOrientation !== null && orientation !== null && orientation !== stableOrientation;
+  const rotated = !stableHeight || !stableWidth || orientationChanged
+    || (!keyboardSession && !focused && Math.abs(width - stableWidth) > 48);
+  stableOrientation = orientation;
   // A non-touch Desktop browser has no native iOS keyboard to protect.
   // Its visible window may shrink without an orientation/width change.
-  const desktopViewport = width >= 768
-    && window.matchMedia?.('(hover: hover) and (pointer: fine)')?.matches
+  const desktopViewport = window.matchMedia?.('(hover: hover) and (pointer: fine)')?.matches
     && !(window.navigator?.maxTouchPoints > 0);
   if (desktopViewport) {
     stableWidth = width;
-    stableHeight = Math.min(height, layoutHeight);
+    // Desktop pinch zoom changes only the visible viewport. Keep H/Z/Q/X
+    // in the browser's layout coordinate space; let Safari own zoom and pan.
+    stableHeight = layoutHeight;
     keyboardSession = false;
     keyboardInset = 0;
     blurGraceUntil = 0;
+    recoverySince = null;
   } else if (rotated) {
     // A real orientation change starts a new coordinate space; an ordinary
     // keyboard event never changes its layout width by this amount.
@@ -71,11 +79,12 @@ function syncViewport() {
     stableHeight = Math.max(height, layoutHeight);
     keyboardSession = false;
     keyboardInset = 0;
+    recoverySince = null;
   } else {
     // Critical invariant: the containing block for Z/Q/X NEVER shrinks while
     // the phone stays in the same orientation. In particular, do not replace
     // it with VisualViewport.height after a delayed blur or keyboard event.
-    stableHeight = Math.max(stableHeight, height, layoutHeight);
+    if (!keyboardSession && !focused) stableHeight = Math.max(stableHeight, height, layoutHeight);
   }
 
   if (focused && !desktopViewport) {
@@ -89,20 +98,24 @@ function syncViewport() {
   }
 
   const visibleInset = Math.max(0, stableHeight - height);
-  if (!keyboardSession) keyboardInset = 0;
-  else if (visibleInset >= 60) keyboardInset = visibleInset;
+  if (!keyboardSession) { keyboardInset = 0; recoverySince = null; }
+  else if (visibleInset >= 60) { keyboardInset = visibleInset; recoverySince = null; }
+  else if (height >= stableHeight - 10) {
+    // The Done key may hide the keyboard without blurring the native input.
+    // Wait out brief WebKit focus rebounds, then release only the inset.
+    recoverySince ??= performance.now();
+    if (performance.now() - recoverySince >= 220 && !awaitingNextField) {
+      keyboardInset = 0; keyboardSession = false; recoverySince = null;
+    }
+  } else recoverySince = null;
   // When WebKit briefly expands the viewport during a focus transition,
   // keep the last real inset; do not expose the underlying H background.
   const keyboardOpen = keyboardSession && keyboardInset > 0;
 
   setRootPixel('--app-stable-vh', stableHeight);
   setRootPixel('--app-stable-vw', stableWidth);
-  // Compensate Safari's native visual viewport pan once at the app root,
-  // never independently at individual Q/X surfaces.
-  const visualTop = Math.max(0, Math.round(Number(viewport()?.offsetTop || 0)));
-  const visualLeft = Math.max(0, Math.round(Number(viewport()?.offsetLeft || 0)));
-  setRootPixel('--ui-visual-top', visualTop);
-  setRootPixel('--ui-visual-left', visualLeft);
+  // Never apply VisualViewport pan offsets to the shell. WebKit can
+  // report stale offsets during the native keyboard animation.
   const nextInset = keyboardOpen ? keyboardInset : 0;
   const priorInset = Number.parseFloat(root.style.getPropertyValue('--ui-keyboard-inset')) || 0;
   setRootPixel('--ui-keyboard-inset', nextInset);
@@ -203,21 +216,31 @@ function keepFocusedFieldVisible() {
   if (!root.classList.contains('keyboard-open')) return;
   const field = activeEditable();
   if (!field?.isConnected) return;
-  const area = field.closest('[data-v2-z-body], [data-v2-q-body], .v2-layer--bottom');
+  const surfaceBody = field.closest('[data-v2-z-body], [data-v2-q-body], .v2-layer--bottom');
+  const tableRail = field.closest('[data-stock-mobile-table-scroll]');
+  const area = tableRail || surfaceBody;
   if (!area) return;
   const bounds = area.getBoundingClientRect();
   const fieldBounds = field.getBoundingClientRect();
   const vv = viewport();
   const visibleBottom = Number(vv?.offsetTop || 0) + Number(vv?.height || window.innerHeight || 0);
-  const upper = bounds.top + 12;
-  let lower = Math.min(bounds.bottom, visibleBottom) - 12;
+  const tableHeader = area === tableRail ? tableRail.querySelector('thead') : null;
+  const gap = tableRail ? 2 : 12;
+  const upper = bounds.top + (tableHeader?.getBoundingClientRect().height || 0) + gap;
+  let lower = Math.min(bounds.bottom, visibleBottom) - gap;
   // Z/Q actions float over the form; a field must never be covered by them.
   if (!area.matches('.v2-layer--bottom')) {
     const surface = area.closest('[data-v2-z], [data-v2-z-layer], .v2-layer--standard');
-    const actions = measurableAction(surface);
+    const actions = tableRail ? surfaceBody?.querySelector('[data-inline-editor-actions]:has(>button:not([hidden]))') : measurableAction(surface);
     if (actions && !actions.hidden && !actions.hasAttribute('data-ui-action-hidden')) {
-      const actionsTop = actions.getBoundingClientRect().top;
-      if (actionsTop > upper) lower = Math.min(lower, actionsTop - 12);
+      // Overlay actions reserve no layout height. Scroll only if a visible
+      // button intersects the field's horizontal band.
+      const buttons = tableRail ? [...actions.querySelectorAll('button:not([hidden])')] : [actions];
+      for (const button of buttons) {
+        const rect = button.getBoundingClientRect();
+        if (rect.height > 0 && rect.top > upper && (!tableRail || (rect.left < fieldBounds.right && rect.right > fieldBounds.left)))
+          lower = Math.min(lower, rect.top - gap);
+      }
     }
   }
   if (lower <= upper) return;
@@ -228,8 +251,16 @@ function keepFocusedFieldVisible() {
     : !tooTall && fieldBounds.bottom > lower + 1
       ? fieldBounds.bottom - lower
       : 0;
-  if (delta && area.scrollHeight > area.clientHeight) {
-    area.scrollBy({ top: delta, behavior: 'instant' });
+  let horizontal = 0;
+  if (tableRail && tableRail.scrollWidth > tableRail.clientWidth) {
+    const identity = tableRail.querySelector('thead [data-table-column="identity"]');
+    const left = Math.max(bounds.left, identity?.getBoundingClientRect().right || bounds.left) + 2;
+    const right = bounds.right - 2;
+    if (fieldBounds.left < left - 1) horizontal = fieldBounds.left - left;
+    else if (fieldBounds.right > right + 1) horizontal = fieldBounds.right - right;
+  }
+  if (horizontal || (delta && area.scrollHeight > area.clientHeight)) {
+    area.scrollBy({ top: delta, left: horizontal, behavior: 'instant' });
   }
 }
 
@@ -238,9 +269,7 @@ function scheduleFocusedFieldVisibility() {
   focusFrame = requestAnimationFrame(keepFocusedFieldVisible);
 }
 
-// Some WebKit versions dispatch visualViewport.scroll only AFTER a native pan.
- // During a keyboard interaction, read its offset once per animation frame.
- // This is the SAME root anchor, not a per-form scroll or animation.
+// Track only the keyboard inset and recovery, never root translation.
 function followVisualViewport() {
   trackingFrame = 0;
   if (document.visibilityState === 'hidden') return;
@@ -263,6 +292,21 @@ function onViewportChange() {
   if (root.classList.contains('keyboard-open')) ensureViewportTracking();
 }
 
+// Intercept initial iOS tap focus before Safari's default focus scroll.
+// Native picker controls and an already focused field retain their normal
+// interactions. The real input stays in place and owns its keyboard.
+document.addEventListener('mousedown', (event) => {
+  const field = event.target;
+  const touchWebKit = /iPad|iPhone|iPod/.test(window.navigator?.userAgent || '')
+    || (/Macintosh/.test(window.navigator?.userAgent || '') && window.navigator?.maxTouchPoints > 1);
+  if (!touchWebKit || event.button !== 0 || !event.cancelable || event.defaultPrevented
+      || !field?.matches?.(EDITABLE_SELECTOR) || field === document.activeElement
+      || field.matches('input[type="date"],input[type="time"],input[type="datetime-local"],input[type="month"],input[type="week"],input[type="color"]')
+      || !field.closest('[data-v2-app]') || typeof field.focus !== 'function') return;
+  event.preventDefault();
+  field.focus({ preventScroll: true });
+}, { capture: true, passive: false });
+
 document.addEventListener('focusin', (event) => {
   if (!event.target?.matches?.(EDITABLE_SELECTOR)) return;
   onViewportChange();
@@ -279,7 +323,11 @@ viewport()?.addEventListener('resize', onViewportChange, { passive: true });
 viewport()?.addEventListener('scroll', onViewportChange, { passive: true });
 document.addEventListener('visibilitychange', onViewportChange);
 
-new MutationObserver(scheduleActionSync).observe(document.body, {
+new MutationObserver(records => {
+  scheduleActionSync();
+  if (activeEditable()?.closest('[data-stock-mobile-table-scroll]') && records.some(record =>
+    record.attributeName === 'hidden' && !record.target.hidden && record.target.closest?.('[data-inline-editor-actions]'))) scheduleFocusedFieldVisibility();
+}).observe(document.body, {
   childList: true,
   subtree: true,
   attributes: true,

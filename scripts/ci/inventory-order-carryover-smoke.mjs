@@ -90,57 +90,45 @@ const selected = choose(catalog,[], '',success.orders[1]);
 assert.deepEqual([...selected.selected.keys()],['b','c']);
 assert.ok(catalog.some(item=>item.itemId==='additional'),
   'The new order must still allow additions from the full catalog');
-// Execute the real open-order Z2 V click handler, not just a text search:
-// the list's V belongs to sorting/filtering; the document's V owns transfer.
+// Execute the actual mobile header action. Carryover must remain forbidden
+// once the order has been paid or received.
 const zStart = code.indexOf('function openInventoryOrderZ(');
 const zEnd = code.indexOf('export async function renderInventoryOrders(', zStart);
 assert.ok(zStart > 0 && zEnd > zStart);
 const zSource = code.slice(zStart,zEnd);
 for (const status of ['formed', 'paid', 'received']) {
-  let menuClick = null;
-  let actions = null;
-  let transferQOpened = false;
-  const order = { orderId:'source', status, createdAt:'2026-11-17',
-    lines:[{itemId:'a',packages:2,packPrice:1389.75}] };
-  const summary = {innerHTML:''}, listBody = {innerHTML:''};
-  const layer = {querySelector(selector) {
-    if (selector === '[data-inventory-order-z-summary]') return summary;
-    if (selector === '[data-inventory-order-z-lines]') return listBody;
-    if (selector === '[data-inventory-order-z-menu]') return {addEventListener(type, listener) {
-      if (type === 'click') menuClick = listener;
-    }};
-    return null;
+  const handlers=new Map();
+  let toolsMarkup='', transferQOpened=false;
+  const order={orderId:'source',status,supplier:'CHI',createdAt:'2026-11-17',total:2779.5,lines:[{itemId:'a',packages:2,packPrice:1389.75}]};
+  const summary={innerHTML:''},listBody={innerHTML:''},deleteControl={addEventListener(){}};
+  const layer={querySelector(selector){
+    return selector==='[data-inventory-order-z-summary]'?summary:selector==='[data-inventory-order-z-lines]'?listBody:selector==='[data-order-z-delete]'?deleteControl:null;
   }};
-  const mocks = {
-    inventoryDesktop: () => false, // Carryover remains a Mobile-only action.
-    getInventoryOrder: () => order,
-    getInventorySupplierClaims: () => [],
-    workspaceHeaderContext: context => {
-      assert.equal(context.v.data,'data-inventory-order-z-menu');
-      return '<button data-inventory-order-z-menu></button>';
-    },
-    v2ZLayer: x => x, mountV2ZLayer: () => layer,
-    refreshOrderList: () => {}, dateLabel: x => x,
-    escapeHtml: x => String(x), rubles: x => x+' ₽',
-    list: () => '<div></div>', supplierOrderLine: x => x,
-    openSharedProfileSettingsMenu: options => { actions = options.actions; },
-    openInventoryOrderReview: () => {}, openInventoryOrderInvoice: () => {},
-    openInventoryOrderCarryOver: () => { transferQOpened = true; },
-    orderNumber: () => '001',
+  const control=(label,opts)=>'<button '+opts.data+' aria-label="'+opts.aria+'">'+label+'</button>';
+  const mocks={
+    inventoryDesktop:()=>false,getInventoryOrder:()=>order,getInventorySupplierClaims:()=>[],
+    workspaceHeaderContext:context=>{assert.equal(context.title,'Заказ № 001');assert.equal(context.v,undefined);return '<context>';},
+    actionBlock:value=>value,button:control,compactButton:opts=>control(opts.kind,opts),DATA_EXCHANGE_ICON:'<export>',
+    setV2ZHeaderRows:(target,rows)=>{assert.equal(target,layer);toolsMarkup=rows.join('');
+      return [{querySelector:selector=>toolsMarkup.includes(selector.slice(1,-1))?{addEventListener:(type,fn)=>{assert.equal(type,'click');handlers.set(selector,fn);}}:null}];},
+    v2ZLayer:x=>x,mountV2ZLayer:()=>layer,refreshOrderList:()=>{},dateLabel:x=>x,
+    escapeHtml:x=>String(x),rubles:x=>x+' ₽',list:()=>'<div></div>',supplierOrderLine:x=>x,
+    openInventoryOrderReview:()=>{},openInventoryOrderInvoice:()=>{},
+    openInventoryOrderCarryOver:(target,id)=>{assert.equal(target,layer);assert.equal(id,'source');transferQOpened=true;},
+    orderNumber:()=> '001',
   };
-  const openDocument = new Function(...Object.keys(mocks),
-    zSource + '\nreturn openInventoryOrderZ;')(...Object.values(mocks));
-  openDocument({}, 'source');
-  assert.equal(typeof menuClick, 'function','Document V must bind the click');
-  menuClick();
-  assert.ok(Array.isArray(actions), 'Document V must render existing Shared X menu');
-  const transfer = actions.find(action => action.label === 'Перенести позиции');
-  if (status === 'formed') {
-    assert.ok(transfer, 'Formed order V must show transfer action');
-    transfer.onSelect();
-    assert.equal(transferQOpened, true, 'Transfer action must open Q');
-  } else {
-    assert.equal(transfer, undefined, 'Paid or received order is immutable by Core');
+  const openDocument=new Function(...Object.keys(mocks),zSource+'\nreturn openInventoryOrderZ;')(...Object.values(mocks));
+  openDocument({},'source');
+  const transfer=handlers.get('[data-order-action="unavailable"]');
+  assert.equal(deleteControl.hidden,status!=='formed','Only a formed order can be deleted');
+  if(status==='formed'){
+    assert.match(toolsMarkup,/aria-label="Перенести позиции"/);
+    assert.equal(typeof transfer,'function','Formed order header must wire carryover');
+    transfer();
+    assert.equal(transferQOpened,true,'Transfer control must open canonical Q');
+  }else{
+    assert.equal(transfer,undefined,'Paid or received order is immutable');
+    assert.doesNotMatch(toolsMarkup,/data-order-action="unavailable"/);
   }
 }
 

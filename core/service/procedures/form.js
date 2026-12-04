@@ -3,7 +3,6 @@ import { collectCost, validateCostDefinition, costField, durationPicker, field, 
 import { getProcedures, commitProcedure } from './data.js';
 import { procedureEditorSignature } from '../editor-signature.js';
 import { moveDesktopQTool, pinDesktopQDanger } from '../../../ui/v2/z-layout.js';
-import { isV2DesktopWorkspace } from '../../../ui/v2/geometry.js';
 import { procedureGroupBookingFields, bindProcedureGroupBooking, adaptDesktopGroupBooking } from './group-booking-ui.js';
 import { serviceGroupFields, readServiceGroupFields, bindServiceGroupFields } from '../catalog-grouping.js';
 
@@ -64,6 +63,7 @@ export function bindProcedureEditor(root, {
     adaptDesktopGroupBooking(form, {
       toggleSelector: '[data-procedure-group-toggle]',
       capacitySelector: '[data-procedure-group-capacity]',
+      allViewports: true,
     });
   }
 
@@ -94,11 +94,10 @@ export function bindProcedureEditor(root, {
     busy: () => saving,
   });
 
-  moveDesktopQTool(primary);
+  moveDesktopQTool(primary, { compactHeader: true, titleBelow: true });
   const deleteButton = root.querySelector('[data-procedure-editor-delete]');
   if (deleteButton) {
-    if (isV2DesktopWorkspace(root.closest('[data-v2-app]'))) deleteButton.textContent = 'Удалить';
-    pinDesktopQDanger(deleteButton);
+    pinDesktopQDanger(deleteButton, { allViewports: true });
   }
 
   // The relocated capacity remains associated with the same form.

@@ -11,15 +11,16 @@ assert.match(inventory, /addEventListener\('click', \(\) => openMovementEditor\(
 assert.match(editorSource, /name: 'movementKind'/, 'Operation selector in Q1');
 assert.match(editorSource, /\[data-v2-q-header-content\]/, 'Header is the operation selector owner');
 assert.match(editorSource, /workspaceHeaderContext\(\{/, 'Movement Q1 emits workspace context');
-assert.match(editorSource, /v: \{ data: 'data-inventory-movement-v'/, 'Shared floating V owns the movement filter');
+assert.match(editorSource,/compactButton\(\{kind:'filter',data:'data-inventory-movement-filter'/,'Shared compact filter is next to search');
+assert.match(editorSource,/header\.append\(query\)/,'Search and filter are moved together into the Q header');
 assert.doesNotMatch(editorSource, /button\('V'/, 'No full-width imitation V button');
-assert.match(inventory, /v: \{ data: 'data-inventory-audit-v'/, 'Stocktake uses the same canonical floating V');
+assert.match(inventory,/compactButton\(\{kind:'filter',data:'data-inventory-audit-filter'/,'Stocktake uses the same compact filter');
 assert.match(editorSource, /value: 'ADJUSTMENT', label: 'Инвентаризация'/, 'Stocktake is offered in the selector');
 assert.match(editorSource, /openInventoryAuditSelection\(root,/, 'Stocktake selector delegates to the existing stocktake flow');
 assert.match(editorSource, /selectionLayer\.v2Close\?\.\(\);[\s\S]*?openInventoryAuditSelection\(root,/, 'Old Q1 closes before stocktake opens');
 assert.match(editorSource, /filterValues\[key\]/, 'Q1 filter actually narrows visible items');
 assert.match(editorSource, /title: movementTitle\(\{ kind: actualKind \}\)/, 'Q2 inherits the operation title');
-assert.match(editorSource, /openInventoryItemFilters\(selectionLayer/, 'Movement filter reuses the common stock filter');
+assert.match(editorSource, /openInventoryItemFilters\(event.currentTarget, availableFilters, filterValues, renderChoices\)/, 'Movement filter uses the common anchored stock filter');
 assert.doesNotMatch(editorSource, /title: 'Количество'/, 'No generic count heading');
 assert.doesNotMatch(editorSource, /Убрано пустых тюбиков/, 'Ordinary consumption does not demand empty tube counts');
 assert.match(editorSource, /canUseCapability\('inventory.stocktake.access'\)/, 'Stocktake belongs to the capability-gated movement selector');
@@ -45,8 +46,10 @@ for (const kind of ['RECEIPT', 'CONSUMPTION', 'WRITE_OFF', 'RETURN']) {
   let selectionMarkup = '';
   let headerMarkup = '';
   let openedFilter = false;
-  const header = { innerHTML: '' };
-  const vButton = { addEventListener(name, fn) { this[name] = fn; } };
+  const filterButton = { addEventListener(name, fn) { this[name] = fn; } };
+  const queryRow = { markup:'<search><compact data-inventory-movement-filter>' };
+  const header = { innerHTML: '', append(node) { assert.equal(node,queryRow); this.innerHTML+=node.markup; } };
+  nodes.search.closest=selector=>{assert.equal(selector,'.ui-header-query');return queryRow;};
   const form = {
     addEventListener(name, fn) { this[name] = fn; },
     querySelectorAll() {
@@ -73,7 +76,7 @@ for (const kind of ['RECEIPT', 'CONSUMPTION', 'WRITE_OFF', 'RETURN']) {
     inventoryToday: () => '2026-11-24',
     inventoryOccurredAt: date => date==='2026-11-24'?'2026-11-24T12:00:00.000Z':null,
     openSharedProfileSettingsMenu: data => data.actions[0].onSelect(),
-    openInventoryItemFilters: () => { openedFilter = true; },
+    openInventoryItemFilters: (anchor,available,values,refresh) => { assert.equal(anchor,filterButton); assert.ok(Array.isArray(available));assert.equal(typeof refresh,'function');openedFilter = true; },
     openInventoryAuditSelection: () => {},
     getInventoryItems: () => [item],
     getInventoryItem: () => item,
@@ -88,7 +91,7 @@ for (const kind of ['RECEIPT', 'CONSUMPTION', 'WRITE_OFF', 'RETURN']) {
         selectionMarkup = markup;
         first = {
           querySelector: selector => selector.includes('q-header-content') ? header
-            : selector.includes('movement-v') ? vButton
+            : selector.includes('movement-filter') ? filterButton
               : selector.includes('choices') ? nodes.choices
             : selector.includes('search') ? nodes.search
               : selector.includes('count') ? nodes.count : nodes.next,
@@ -106,6 +109,7 @@ for (const kind of ['RECEIPT', 'CONSUMPTION', 'WRITE_OFF', 'RETURN']) {
       return second;
     },
     compactCheck: () => '<check>',
+    compactButton: ({data}) => '<compact '+data+'>' ,
     emptyState: () => '',
     normalizedSearch: text => text || '',
     manufacturerName: value => value.manufacturer,
@@ -129,9 +133,10 @@ for (const kind of ['RECEIPT', 'CONSUMPTION', 'WRITE_OFF', 'RETURN']) {
   headerMarkup = header.innerHTML;
   assert.match(headerMarkup, /<operation-selector>/, `${kind}: selector in Q1 header`);
   assert.doesNotMatch(selectionMarkup, /<operation-selector>/, `${kind}: operation selector never in body`);
-  assert.match(selectionMarkup, /<shared-context data-inventory-movement-v>/, `${kind}: canonical V source in Q1 body`);
-  assert.doesNotMatch(headerMarkup, /data-inventory-movement-v/, `${kind}: no fake V button in Q header`);
-  vButton.click();
+  assert.match(selectionMarkup, /<compact data-inventory-movement-filter>/,'The original shared control is rendered');
+  assert.match(headerMarkup, /<search><compact data-inventory-movement-filter>/,'Search and filter occupy the actual Q header');
+  assert.doesNotMatch(headerMarkup,/data-inventory-movement-v/,'No retired V action');
+  filterButton.click({currentTarget:filterButton});
   assert.equal(openedFilter, true, `${kind}: filter available in Q1`);
   assert.equal(nodes.choices.innerHTML, '', `${kind}: no items before selecting operation`);
   assert.equal(nodes.next.disabled, true, `${kind}: disabled without operation`);

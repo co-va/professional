@@ -1,19 +1,22 @@
 import {inventoryDesktop,inventoryDesktopHeader,inventoryDesktopFilter,inventoryDesktopSort,inventoryTable,inventoryRowButton,bindInventoryTableRows,applyInventoryTableHierarchy} from './desktop.js';
 import {
   actionBlock, button, compactButton, datePicker, emptyState, field, initDatePickers,
-  modal, mountModal, mountV2ZLayer, openNotice, openSharedProfileSettingsMenu,
+  modal, mountModal, mountV2ZLayer, openNotice, setV2ZHeaderRows,
   select, list, twoColumnLayout, v2ListEntries, v2ListEntry, v2ZLayer,
   workspaceHeaderContext, v2Section,
 } from '../../ui/ui.js';
 import { canUseCapability } from '../access.js';
-import { VIEW_ICON, DATA_EXCHANGE_ICON } from '../../ui/buttons/index.js';
+import { VIEW_ICON, DATA_EXCHANGE_ICON, COUNTERPARTY_ICON } from '../../ui/buttons/index.js';
 import { compactCheck } from '../../ui/selection/check-list.js';
-import { inventoryStockBalanceInThresholdUnits } from './completeness.js';
+import { inventoryStockBalanceInThresholdUnits, inventoryPurchaseStockLabels } from './completeness.js';
 import { inventoryCriterionGroups } from './classification.js';
 import { getProfile } from '../profile/data.js';
 import { orderDraftStorageKey,readOrderDraft,writeOrderDraft,remainingOrderDraft } from './order-drafts.js';
 import { stockRootCriterion, stockNestedCriteria } from './stock-catalog.js';
 import { moveDesktopQTool } from '../../ui/v2/z-layout.js';
+import { catalogDisclosure } from './catalog-ui.js';
+import { stockTableCatalogQuote } from './stock-table-values.js';
+import { stockGroupTree, sortedStockChildren, stockCriterionLevel, stockCriterionColor } from './grouping.js';
 import { escapeHtml } from '../../ui/utils/escape-html.js';
 import {
   getInventoryItem, getInventoryItems, getInventoryOrder, getInventoryOrders,
@@ -74,6 +77,9 @@ const orderItemLabel = item => {
 const stockQuantity = value => (Number(value) || 0).toLocaleString('ru-RU', {
   maximumFractionDigits: 3,
 }).replaceAll('\u00a0', ' ');
+const orderDemandLabels=item=>inventoryPurchaseStockLabels(item.orderCatalogRow?item.orderStock:item);
+const orderDemandLabel=item=>{const values=orderDemandLabels(item);return values.target+' / '+values.minimum;};
+const orderDemandStack=item=>{const values=orderDemandLabels(item);return '<span class="inventory-threshold-stack"><strong>'+escapeHtml(values.target)+'</strong><span>'+escapeHtml(values.minimum)+'</span></span>';};
 const orderItemBalance = item => {
   if(item.orderCatalogRow&&!item.orderStock)return 'Остаток не связан';
   const stock=item.orderStock||item;
@@ -186,7 +192,7 @@ function orderListMarkup(root, desktop = false, companyOrders = null, {showSuppl
   const status = String(root.dataset.inventoryOrdersStatus || '');
   const supplier = String(root.dataset.inventoryOrdersSupplier || '');
   const sorting = String(root.dataset.inventoryOrdersSort || 'recent');
-  const query=desktop?String(root.dataset.inventoryOrdersSearch||'').trim().toLocaleLowerCase('ru'):'';
+  const query=String(root.dataset.inventoryOrdersSearch||'').trim().toLocaleLowerCase('ru');
   const orders = (companyOrders||getInventoryOrders()).filter(order =>
     (!status || order.status === status) && (!supplier || order.supplier === supplier)
     &&(!query||[orderNumber(order.orderId),order.supplier,order.note,statusLabel(order.status)].join(' ').toLocaleLowerCase('ru').includes(query)));
@@ -264,11 +270,23 @@ function initialOrderLines(catalog, recommendations, manufacturerFilter = '', ex
   return { suggestionById, selected };
 }
 
-function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufacturerFilter = '', sorting = 'position', directSuppliers = null, fullCatalog = false } = {}, existing = null, onSaved = () => {}, seedItemIds = []) {
+function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufacturerFilter = '', sorting = 'position', directSuppliers = null, fullCatalog = false, stockOnly = false } = {}, existing = null, onSaved = () => {}, seedItemIds = []) {
   const direct=Array.isArray(directSuppliers)&&(fullCatalog||seedItemIds.length>0)&&!existing;
+  const mobileTable=direct&&fullCatalog&&!inventoryDesktop(root);
   const seed=new Set(seedItemIds.map(String));
-  const catalog = getInventoryItems().filter(item=>!direct||fullCatalog||seed.has(String(item.itemId)));
-  const quoteFor=item=>fullCatalog&&item.orderCatalogRow?{price:item.orderCatalogPrice,expectedPrice:item.orderCatalogPrice}:direct&&!supplier?null:orderSupplierQuote(item,supplier);
+  const catalog = getInventoryItems().filter(item=>stockOnly&&seed.size?seed.has(String(item.itemId)):!direct||fullCatalog||seed.has(String(item.itemId)));
+  const quoteFor=item=>fullCatalog&&item.orderCatalogRow?{price:item.orderCatalogPrice,expectedPrice:item.orderCatalogPrice}:stockOnly?(item.stockOrderQuote||null):direct&&!supplier?null:orderSupplierQuote(item,supplier);
+  const preliminaryPrice=item=>{
+    const quote=stockTableCatalogQuote(item);
+    const price=orderPriceInput(quote.discounted??quote.full??item.referencePrice??(item.basePriceSource==='primary-offer'?item.basePrice:null));
+    return Number.isFinite(price)?price:null;
+  };
+  const displayPrice=item=>{
+    if(fullCatalog&&!supplier)return preliminaryPrice(item);
+    const quote=quoteFor(item);
+    const price=orderPriceInput(stockOnly?quote?.expectedPrice??quote?.price:quote?.price);
+    return Number.isFinite(price)?price:null;
+  };
   let currentMode = mode;
   const recommendations = currentMode === 'all' ? [] : inventoryOrderSuggestions(currentMode);
   const { suggestionById, selected } = initialOrderLines(catalog, recommendations, manufacturerFilter, existing, seedItemIds);
@@ -317,6 +335,7 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
           '<span class="data-edit-row__name">' +
             '<strong title="' + escapeHtml(label) + '">' + escapeHtml(label) + '</strong>' +
             '<small data-inventory-order-balance>' + escapeHtml(orderItemBalance(item)) + '</small>' +
+          '<small>Мин. / Крит. '+escapeHtml(orderDemandLabel(item))+'</small>' +
           '</span>' +
         '</div>' +
         quantityField +
@@ -335,30 +354,84 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
   };
   const includedRows = direct?'':rows.map((item, index) => selected.has(item.itemId) ? rowMarkup(item, index) : '').join('');
   const excludedRows = direct?'':rows.map((item, index) => !selected.has(item.itemId) ? rowMarkup(item, index) : '').join('');
-  const directTable=()=>inventoryTable(rows.map((item,index)=>({item,index})),[
+  const mobileOrderRows=()=>{
+    return '<div class="list-entries inventory-stock-category-sequence" data-order-mobile-list><div class="list-entries" data-stock-mobile-position-list>'+rows.map((item,index)=>{
+      const price=displayPrice(item);
+      const demand=orderDemandLabels(item);
+      return '<div class="inventory-counterparty-product-row" data-inventory-order-row="'+index+'">'+
+        compactCheck({data:'data-order-seed-check="'+index+'"',aria:'Включить в заказ '+item.name})+
+        list({className:'ui-list--dense',items:[{title:item.name,secondary:demand.balance}]})+
+        '<div class="inventory-order-mobile-thresholds" title="'+escapeHtml('Критический: '+demand.minimum+'; Минимальный: '+demand.target)+'" aria-label="'+escapeHtml('Критический: '+demand.minimum+'; Минимальный: '+demand.target)+'"><span class="inventory-threshold-stack"><strong>'+escapeHtml(demand.minimum)+'</strong><span>'+escapeHtml(demand.target)+'</span></span></div>'+
+        '<div class="inventory-order-mobile-quantity">'+field({label:'',name:'orderPackages-'+index,type:'number',min:'1',max:'100000',step:'1',inputmode:'numeric',value:'',placeholder:'',aria:'Заказ: '+item.name+', '+orderReceiptUnit(item)})+'</div>'+
+        '<input type="hidden" name="orderPrice-'+index+'" value="'+escapeHtml(price==null?'':String(price))+'">'+
+        '<div class="inventory-order-mobile-money"><span data-order-unit-price title="Цена за единицу">'+(price==null?'—':escapeHtml(amount(price)))+'</span><strong data-inventory-order-line-total="'+index+'" title="Итоговая сумма">—</strong></div></div>';
+    }).join('')+'</div></div>';
+  };
+  const groupMobileOrderRows=(host,ordered,levels)=>{
+    const container=host.querySelector('[data-order-mobile-list]');
+    const nodes=new Map([...container.querySelectorAll('[data-inventory-order-row]')].map(node=>[rows[Number(node.dataset.inventoryOrderRow)]?.itemId,node]));
+    const fragment=container.ownerDocument.createDocumentFragment();
+    for(const node of nodes.values())fragment.append(node);
+    container.replaceChildren();
+    const membership=new Map();
+    const makeRows=(parent,items)=>{
+      if(!items.length)return;
+      const block=container.ownerDocument.createElement('div');
+      block.className='list-entries';block.setAttribute('data-stock-mobile-position-list','');
+      for(const item of items){const node=nodes.get(item.itemId);if(node){node.hidden=false;block.append(node);}}
+      parent.append(block);
+    };
+    const render=(parent,node,depth=0)=>{
+      for(const child of sortedStockChildren(node,levels)){
+        const ids=child.items.map(item=>item.itemId);
+        membership.set(child.key,ids);
+        const template=container.ownerDocument.createElement('template');
+        const configured=inventoryCriterionGroups().find(group=>(group.legacyField||group.id)===(child.group.legacyField||child.group.id));
+        template.innerHTML=catalogDisclosure(child.value,'',depth>0,ids.length,compactCheck({checked:ids.every(id=>chosen.has(id)),aria:'Выбрать все позиции группы '+child.value,data:'data-order-group-check="'+escapeHtml(child.key)+'"'}),'',stockCriterionLevel(child.group,levels),stockCriterionColor({...child.group,color:child.group.color??configured?.color}));
+        const section=template.content.firstElementChild,details=section.querySelector('details');
+        details.open=expandedGroups.has(child.key)?expandedGroups.get(child.key):true;
+        details.addEventListener('toggle',()=>{if(section.isConnected)expandedGroups.set(child.key,details.open);});
+        render(section.querySelector('.inventory-editor-panel__body'),child,depth+1);
+        parent.append(section);
+      }
+      makeRows(parent,node.direct);
+    };
+    render(container,stockGroupTree(ordered.filter(item=>visibleIds.has(item.itemId)),levels));
+    // Preserve filtered-out quantities and prices without showing their rows.
+    const hidden=container.ownerDocument.createElement('div');hidden.hidden=true;
+    for(const node of [...fragment.children])hidden.append(node);
+    container.append(hidden);
+    return membership;
+  };
+  const directTable=()=>{
+    if(mobileTable)return mobileOrderRows();
+    const table=inventoryTable(rows.map((item,index)=>({item,index})),[
     {key:'select',label:'',narrow:true,header:()=>compactCheck({data:'data-order-seed-all',aria:'Выбрать все оставшиеся позиции'}),render:({item,index})=>compactCheck({data:'data-order-seed-check="'+index+'"',aria:'Включить в заказ '+item.name})},
     {key:'name',label:'Наименование',render:({item,index})=>'<span class="inventory-order-seed-name" data-inventory-order-row="'+index+'" title="'+escapeHtml(item.name)+'">'+escapeHtml(item.name)+'</span>'+
-      (fullCatalog?'<small class="ui-list__secondary" data-inventory-order-balance>'+escapeHtml(orderItemBalance(item))+'</small>':'')},
-    {key:'quantity',label:'Кол-во',narrow:true,render:({item,index})=>field({label:'',name:'orderPackages-'+index,type:'number',min:'1',max:'100000',step:'1',inputmode:'numeric',value:fullCatalog?'':String(selected.get(item.itemId)||1),aria:'Количество '+item.name+(fullCatalog?', '+orderReceiptUnit(item):'')})+(fullCatalog?'<small class="ui-list__secondary">'+orderReceiptUnit(item)+'</small>':'')},
-    {key:'price',label:'Цена',narrow:true,render:({item,index})=>field({label:'',name:'orderPrice-'+index,type:'number',min:'0',max:'100000000',step:'0.01',inputmode:'decimal',value:fullCatalog&&quoteFor(item)?.price!=null?String(quoteFor(item).price):'',placeholder:'—',aria:'Цена '+item.name})},
+      '<small class="ui-list__secondary" data-inventory-order-balance>'+escapeHtml(orderItemBalance(item))+'</small>'},
+    {key:'thresholds',label:'Минимальный / Критический',header:()=>'<span class="inventory-threshold-stack"><strong>Мин.</strong><span>Крит.</span></span>',render:({item})=>orderDemandStack(item)},
+    {key:'quantity',label:'Кол-во',narrow:true,render:({item,index})=>field({label:'',name:'orderPackages-'+index,type:'number',min:'1',max:'100000',step:'1',inputmode:'numeric',value:fullCatalog?'':String(selected.get(item.itemId)||1),placeholder:stockOnly&&item.suggestedQuantity>0?String(suggestedPacks(item)):'',aria:'Количество '+item.name+(fullCatalog?', '+orderReceiptUnit(item):'')})+(fullCatalog?'<small class="ui-list__secondary">'+orderReceiptUnit(item)+'</small>':'')},
+    {key:'price',label:'Цена',narrow:true,render:({item,index})=>field({label:'',name:'orderPrice-'+index,type:'number',min:'0',max:'100000000',step:'0.01',inputmode:'decimal',value:fullCatalog&&displayPrice(item)!=null?String(displayPrice(item)):'',placeholder:'—',aria:'Цена '+item.name})},
     {key:'total',label:'Сумма',narrow:true,render:({index})=>'<span data-inventory-order-line-total="'+index+'">—</span>'}
-  ],'Заказ');
+    ],'Заказ');
+    return table;
+  };
   const markup = direct?'<div class="form-grid inventory-order-seed-form" data-inventory-order-review>'+
     (fullCatalog?'<div class="inventory-order-catalog-controls">':'')+
-    (fullCatalog?'<div class="inventory-movement-counterparty-heading"><span>Контрагент</span>'+
+    (fullCatalog&&!mobileTable?'<div class="inventory-movement-counterparty-heading"><span>Контрагент</span>'+
       (canUseCapability('inventory.counterparties.access')?compactButton({kind:'add',data:'data-order-new-counterparty',aria:'Создать контрагента'}):'')+'</div>':'')+
-    '<div data-order-supplier-select-host>'+select({label:fullCatalog?'':'Контрагент',aria:'Контрагент',name:'orderSeedSupplier',value:'',className:'stock-desktop-select',searchable:true,
-      options:[{value:'',label:'Не выбран'},...directSuppliers.map(value=>({value,label:value}))]})+'</div>'+
-    (!fullCatalog&&canUseCapability('inventory.counterparties.access')?button('Новый контрагент',{variant:'secondary',aria:'Новый контрагент',data:'data-order-new-counterparty'}):'')+
+    (mobileTable?'':'<div data-order-supplier-select-host>'+select({label:fullCatalog?'':'Контрагент',aria:'Контрагент',name:'orderSeedSupplier',value:supplier,searchable:true,
+      options:[{value:'',label:'Выберите контрагента'},...directSuppliers.map(value=>({value,label:value}))]})+'</div>')+
+    (!fullCatalog&&canUseCapability('inventory.counterparties.access')?button('Контрагент',{variant:'secondary',aria:'Контрагент',data:'data-order-new-counterparty'}):'')+
     (fullCatalog?'<div class="inventory-order-catalog-selectors">'+
       select({label:'',aria:'Режим каталога',name:'orderCatalogMode',value:currentMode,options:DESKTOP_ORDER_MODES})+
       '<div data-order-manufacturer-host>'+select({label:'',aria:'Производитель',name:'orderCatalogManufacturer',value:'',options:[{value:'',label:'Производитель не выбран'}]})+'</div>'+
       '</div>'+field({label:'Примечание',name:'orderCatalogNote',value:''})+'</div>':'')+
-    '<div class="inventory-order-seed-summary" data-inventory-order-seed-summary aria-live="polite">'+
+    '<div class="inventory-order-seed-summary ui-table-totals" data-inventory-order-seed-summary aria-live="polite">'+
       '<div class="inventory-order-seed-counts"><output data-inventory-order-selection-count></output><output data-inventory-order-quantity-total></output></div>'+
       '<div class="inventory-order-seed-money"><output data-inventory-order-total></output><small data-inventory-order-unpriced hidden></small></div>'+
     '</div>'+
-    '<div data-inventory-order-seed-table>'+directTable()+'</div>'+
+    '<div data-inventory-order-seed-table'+(mobileTable?' data-v2-layer-gesture-ignore':'')+'>'+directTable()+'</div>'+
     '<p data-inventory-order-empty hidden>Позиций нет.</p>'+
     '<p class="form-error" role="status" data-inventory-order-selection-error></p>'+
     '<p class="ui-list__secondary" role="status" data-order-seed-result hidden></p>'+
@@ -406,7 +479,7 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
   let sourceLoading=false,sourceRevision=0,sourceCompany=null;
   const sourceDrafts=new Map(),pendingCatalogLinks=new Map();
   const accountId=fullCatalog?String(getProfile().platformAccountId||getProfile().id||''):'';
-  const draftKey=()=>orderDraftStorageKey(accountId,sourceCompany?.id);
+  const draftKey=()=>orderDraftStorageKey(accountId,stockOnly?'stock-only:'+String(sourceCompany?.id||''):sourceCompany?.id);
   const draftAccountCurrent=()=>accountId===String(getProfile().platformAccountId||getProfile().id||'');
   const persistedDraft=()=>draftAccountCurrent()?readOrderDraft(draftKey()):new Map();
   const saveDraft=draft=>{
@@ -419,7 +492,7 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
     const sheet=layer.querySelector('.v2-layer--standard');
     sheet?.classList.add('inventory-order-seed-q');
     // Same Desktop Q owner and two tool rows as the accepted transfer Q.
-    if(moveDesktopQTool(submit)){
+    if(moveDesktopQTool(submit,{compactHeader:mobileTable})){
       submit.classList.add('inventory-order-seed-save');
       if(fullCatalog){
         const header=layer.querySelector('[data-v2-q-header-content]');
@@ -430,8 +503,48 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
         tools.innerHTML=field({name:'orderCatalogSearch',type:'search',placeholder:'Поиск',aria:'Поиск',autocomplete:'off',data:'data-order-catalog-search'})+
           compactButton({kind:'filter',data:'data-order-catalog-filter title="Фильтр" aria-pressed="false"',aria:'Фильтр'})+
           compactButton({kind:'sort',data:'data-order-catalog-sort title="Сортировка" aria-pressed="false"',aria:'Сортировка'});
-        header.append(tools);
+        if(mobileTable){
+          tools.className='inventory-order-mobile-query ui-header-query';
+          tools.removeAttribute('data-desktop-q-secondary-tools');
+          header.append(tools);
+          const action=submit.closest('.desktop-q-action-slot')||submit;
+          action.insertAdjacentHTML('beforebegin',button(COUNTERPARTY_ICON,{variant:'secondary',className:'inventory-order-counterparty-button',data:'data-order-counterparty-menu aria-pressed="false" aria-haspopup="dialog"',aria:'Контрагент'}));
+        }else header.append(tools);
       }
+    }
+  }
+
+  // Q body is the sole vertical scroll owner. The summary becomes sticky
+  // only after the form controls scroll out. Keep the active quantity clear
+  // of that sticky band when the shared keyboard resizes the body.
+  if(mobileTable){
+    const body=layer.querySelector('[data-v2-q-body]');
+    const summary=layer.querySelector('[data-inventory-order-seed-summary]');
+    const doc=layer.ownerDocument;
+    if(body&&summary){
+      let frame=0,observer=null;
+      const revealQuantity=()=>{
+        frame=0;
+        if(!body.isConnected||!doc.documentElement.classList.contains('keyboard-open'))return;
+        const field=doc.activeElement;
+        if(!field?.matches('input[name^="orderPackages-"]')||!body.contains(field))return;
+        const b=body.getBoundingClientRect(),s=summary.getBoundingClientRect(),f=field.getBoundingClientRect();
+        // Scrolling an offscreen field up also carries the form away; account
+        // for the summary's eventual sticky height, not its original offset.
+        const top=b.top+s.height+4,bottom=b.bottom-4;
+        if(bottom-top<f.height)return;
+        if(f.bottom>bottom)body.scrollTop+=f.bottom-bottom;
+        else if(f.top<top)body.scrollTop+=f.top-top;
+      };
+      const schedule=()=>{if(!frame)frame=requestAnimationFrame(revealQuantity);};
+      const stop=()=>{observer?.disconnect();observer=null;if(frame){cancelAnimationFrame(frame);frame=0;}};
+      body.addEventListener('focusin',event=>{
+        if(!event.target.matches?.('input[name^="orderPackages-"]'))return;
+        stop();
+        if(typeof ResizeObserver==='function'){observer=new ResizeObserver(()=>{if(!body.isConnected){stop();return;}schedule();});observer.observe(body);}
+        schedule();
+      });
+      body.addEventListener('focusout',stop);
     }
   }
 
@@ -461,7 +574,10 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
       options:[{value:'',label:'Производитель не выбран'},...names.map(value=>({value,label:value}))]});
   };
   const catalogSearch=layer.querySelector('[data-order-catalog-search]');
-  const catalogRow=index=>layer.querySelector('[data-inventory-order-row="'+index+'"]')?.closest('tr');
+  const catalogRow=index=>{
+    const node=layer.querySelector('[data-inventory-order-row="'+index+'"]');
+    return mobileTable?node:node?.closest('tr');
+  };
   const filterCatalog=()=>{
     if(!fullCatalog)return;
     const term=String(catalogSearch?.value||'').trim().toLocaleLowerCase('ru-RU');
@@ -478,8 +594,9 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
       if(visible)visibleIds.add(item.itemId);
     }
     const ordered=sortOrderCatalogRows(rows,catalogSorting);
-    for(const item of ordered){const row=catalogRow(indexByItem.get(item.itemId));if(row)row.parentElement.append(row);}
     const levels=groupingLevels(company);
+    if(mobileTable){groupMembership=groupMobileOrderRows(tableHost,ordered,levels);return;}
+    for(const item of ordered){const row=catalogRow(indexByItem.get(item.itemId));if(row)row.parentElement.append(row);}
     groupMembership=levels.length?applyInventoryTableHierarchy(tableHost,ordered.filter(item=>visibleIds.has(item.itemId)),levels,expandedGroups,chosen,{rowSelector:'[data-order-seed-check]',rowId:control=>rows[Number(control.dataset.orderSeedCheck)]?.itemId,groupAttribute:'data-order-group-check',openAll:true,levelFor:orderGroupLevel}):new Map();
   };
   const syncDirect=()=>{
@@ -492,15 +609,17 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
     };
     for(const [index,item] of rows.entries()){
       if(!selected.has(item.itemId))continue;
-      const row=layer.querySelector('[data-inventory-order-row="'+index+'"]')?.closest('tr');
+      const row=catalogRow(index);
       const quantity=Number(row?.querySelector('[name="orderPackages-'+index+'"]')?.value);
       const price=orderPriceInput(row?.querySelector('[name="orderPrice-'+index+'"]')?.value);
       const q=Number.isSafeInteger(quantity)&&quantity>=1&&quantity<=100000;
       const p=price!=null&&Number.isFinite(price);
-      if(!fullCatalog||visibleIds.has(item.itemId)||chosen.has(item.itemId))accumulate(all,quantity,price,q||(fullCatalog&&quantity===0),p&&q);
+      if(!fullCatalog||quantity>0||chosen.has(item.itemId))accumulate(all,quantity,price,q,p&&q);
       if(chosen.has(item.itemId))accumulate(checked,quantity,price,q,p);
       const lineTotal=row?.querySelector('[data-inventory-order-line-total]');
       if(lineTotal)lineTotal.textContent=q&&p?amount(Math.round(price*100)*quantity/100):'—';
+      const unitPrice=row?.querySelector('[data-order-unit-price]');
+      if(unitPrice)unitPrice.textContent=p?amount(price):'—';
     }
     const units=t=>t.invalid?'—':amount(t.quantity);
     // Unknown prices never masquerade as zero. A known partial sum is a
@@ -509,16 +628,18 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
     includedCount.textContent=amount(all.count)+' / '+amount(checked.count);
     quantityTotalHost.textContent=units(all)+' / '+units(checked);
     totalHost.textContent=money(all)+' / '+money(checked);
-    includedCount.setAttribute('aria-label','Позиции, всего / выбрано: '+includedCount.textContent);
+    includedCount.setAttribute('aria-label','Позиции с количеством / в заказе: '+includedCount.textContent);
     quantityTotalHost.setAttribute('aria-label','Количество, всего / выбрано: '+quantityTotalHost.textContent);
     totalHost.setAttribute('aria-label','Сумма, всего / выбрано: '+totalHost.textContent+' ₽. Знак ≥ означает известную часть суммы.');
     unpricedHost.hidden=true;
     empty.hidden=fullCatalog?visibleIds.size!==0:all.count!==0;
-    if(fullCatalog)empty.textContent=sourceLoading?'Загрузка каталога…':'Нет позиций по выбранным условиям.';
+    if(fullCatalog)empty.textContent=sourceLoading?'Загрузка…':stockOnly&&supplier?'Нет связанных позиций по выбранным условиям.':'Нет позиций по выбранным условиям.';
     submit.disabled=saving||unconfirmed||sourceLoading||!supplier||(fullCatalog&&!sourceCompany)||!checked.count||checked.count>500||checked.invalid>0;
     for(const control of layer.querySelectorAll('[data-inventory-order-review] input,[data-inventory-order-review] .ui-select__control'))control.disabled=saving||unconfirmed;
     if(fullCatalog&&(sourceLoading||Boolean(supplier&&!sourceCompany)))for(const control of manufacturerHost?.querySelectorAll('input,button,select')||[])control.disabled=true;
-    if(fullCatalog){for(const control of layer.querySelectorAll('[data-order-new-counterparty],[data-order-catalog-search],[data-order-catalog-filter],[data-order-catalog-sort]'))control.disabled=saving||unconfirmed;}
+    if(fullCatalog){for(const control of layer.querySelectorAll('[data-order-new-counterparty],[data-order-counterparty-menu],[data-order-catalog-search],[data-order-catalog-filter],[data-order-catalog-sort]'))control.disabled=saving||unconfirmed;}
+    const supplierButton=layer.querySelector('[data-order-counterparty-menu]');
+    if(supplierButton){supplierButton.setAttribute('aria-pressed',String(Boolean(supplier)));supplierButton.title=supplier||'Контрагент';supplierButton.setAttribute('aria-label',supplier?'Контрагент: '+supplier:'Контрагент');const title=header?.querySelector('.v2-q-title');if(title)title.textContent=supplier?'Заказ · '+supplier:'Заказ';}
     const selectAll=layer.querySelector('[data-order-seed-all]');
     if(selectAll){const scope=fullCatalog?[...visibleIds]:[...selected.keys()];const count=scope.filter(id=>chosen.has(id)).length;selectAll.checked=scope.length>0&&count===scope.length;selectAll.indeterminate=count>0&&count<scope.length;selectAll.disabled=saving||unconfirmed||!scope.length;}
     for(const check of layer.querySelectorAll('[data-order-seed-check]'))check.checked=chosen.has(rows[Number(check.dataset.orderSeedCheck)]?.itemId);
@@ -583,7 +704,7 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
       if(saving||unconfirmed)return;
       const check=event.target;
       const ids=check.matches('[data-order-group-check]')?(groupMembership.get(check.dataset.orderGroupCheck)||[]):check.matches('[data-order-seed-all]')?(fullCatalog?[...visibleIds]:[...selected.keys()]):[rows[Number(check.dataset.orderSeedCheck)]?.itemId];
-      for(const id of ids){if(!selected.has(id))continue;if(check.checked)chosen.add(id);else chosen.delete(id);}
+      for(const id of ids){if(!selected.has(id))continue;const input=layer.querySelector('[name="orderPackages-'+indexByItem.get(id)+'"]');if(check.checked){if(!fullCatalog||Number(input?.value)>0)chosen.add(id);}else chosen.delete(id);}
       if(chosen.size>500)errorHost.textContent='В одном заказе не более 500 позиций.';
       else errorHost.textContent='';
       if(fullCatalog)rememberSource();
@@ -697,13 +818,13 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
     manufacturerHost?.addEventListener('change',event=>{if(event.target.name==='orderCatalogManufacturer'){filterCatalog();sync();}});
     catalogSearch?.addEventListener('input',()=>{filterCatalog();sync();});
     layer.querySelector('[data-order-catalog-filter]')?.addEventListener('click',event=>inventoryDesktopFilter(event.currentTarget,catalogFilters,state=>'<div class="form-grid">'+
-      [['category','Категория'],['productType','Тип']].map(([key,label])=>select({name:key,label,value:state[key],options:[{value:'',label:'Все'},...[...new Set(supplierCatalog().map(item=>String(item[key]||'')).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ru')).map(value=>({value,label:value}))]})).join('')+'</div>',next=>{catalogFilters=next;filterCatalog();sync();}));
+      [['category','Группа'],['productType','Значение']].map(([key,label])=>select({name:key,label,value:state[key],options:[{value:'',label:'Все'},...[...new Set(supplierCatalog().map(item=>String(item[key]||'')).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ru')).map(value=>({value,label:value}))]})).join('')+'</div>',next=>{catalogFilters=next;filterCatalog();sync();}));
     layer.querySelector('[data-order-catalog-sort]')?.addEventListener('click',event=>{
       const anchor=event.currentTarget;
       const update=()=>{anchor.setAttribute('aria-pressed',String(catalogSorting!=='position-asc'||!groupGroups||!groupValues));filterCatalog();sync();};
       inventoryDesktopSort(anchor,ORDER_CATALOG_SORT_OPTIONS,catalogSorting,value=>{catalogSorting=value;update();},{
         items:[
-          {label:'По категориям',checked:groupGroups,data:'data-order-grouping-groups',aria:'Группировать по категориям'},
+          {label:'По группам',checked:groupGroups,data:'data-order-grouping-groups',aria:'Группировать по группам'},
           {label:'По типам',checked:groupValues,data:'data-order-grouping-values',aria:'Группировать по типам'}
         ],
         onChange:(index,checked)=>{if(index===0)groupGroups=checked;else if(index===1)groupValues=checked;update();}
@@ -726,12 +847,13 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
     rows.splice(0,rows.length,...sortOrderCatalogRows(items,catalogSorting));
     indexByItem.clear();selected.clear();chosen.clear();manuallyChanged.clear();
     rows.forEach((item,index)=>{indexByItem.set(item.itemId,index);selected.set(item.itemId,1);});
-    layer.querySelector('[data-inventory-order-seed-table]').innerHTML=directTable();
+    const tableHost=layer.querySelector('[data-inventory-order-seed-table]');
+    tableHost.innerHTML=directTable();
     for(const [index,item] of rows.entries()){
       const saved=draft.get(item.itemId);
       if(!saved)continue;
       layer.querySelector('[name="orderPackages-'+index+'"]').value=saved.quantity;
-      if(saved.price!=='')layer.querySelector('[name="orderPrice-'+index+'"]').value=saved.price;
+      if(!mobileTable&&saved.price!=='')layer.querySelector('[name="orderPrice-'+index+'"]').value=saved.price;
       if(saved.checked)chosen.add(item.itemId);
     }
     refreshManufacturer();filterCatalog();sync();
@@ -742,22 +864,47 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
     if(next===supplier&&!fullCatalog)return;
     if(fullCatalog){
       if(next===supplier&&sourceCompany)return;
-      rememberSource();
+      const previousDraft=rememberSource()||new Map();
+      const withPreviousQuantities=draft=>{
+        if(!stockOnly)return draft||new Map();
+        const merged=new Map(draft||[]);
+        for(const [id,entry] of previousDraft)if(!merged.has(id))merged.set(id,{...entry,price:''});
+        return merged;
+      };
       const request=++sourceRevision;
       supplier=next;sourceCompany=null;sourceLoading=Boolean(next);
       catalogFilters={category:'',productType:''};
       layer.querySelector('[data-order-catalog-filter]')?.setAttribute('aria-pressed','false');
       errorHost.textContent='';
-      if(!next){replaceSource(warehouseRows,accountId?persistedDraft():sourceDrafts.get(''));return;}
+      if(!next){replaceSource(warehouseRows,withPreviousQuantities(accountId?persistedDraft():sourceDrafts.get('')));rememberSource();return;}
       replaceSource([]);
       try{
+        if(stockOnly){
+          const {loadInventoryOrderCompanies}=await import('./counterparties.js');
+          const companies=await loadInventoryOrderCompanies();
+          if(request!==sourceRevision||!layer.isConnected)return;
+          const matches=companies.filter(company=>String(company.name||'').trim()===next);
+          if(matches.length!==1)throw Error('Уточните контрагента.');
+          sourceCompany=matches[0];sourceLoading=false;
+          const current=new Map(getInventoryItems().map(item=>[String(item.itemId),item]));
+          const suggestions=new Map(inventoryOrderSuggestions('target').map(item=>[String(item.itemId),item]));
+          const items=warehouseRows.flatMap(row=>{
+            const item=current.get(String(row.itemId));if(!item)return [];
+            const offers=(item.supplierOffers||[]).filter(offer=>offer.isActive!==false&&String(offer.counterpartyId||'')===String(sourceCompany.id));
+            const quote=orderSupplierQuote({...item,supplierOffers:offers},'');
+            if(!quote?.offerId)return [];
+            return [{...item,stockOrderQuote:quote,suggestedQuantity:suggestions.get(String(item.itemId))?.suggestedQuantity||0}];
+          });
+          replaceSource(items,withPreviousQuantities(accountId?persistedDraft():sourceDrafts.get(next)));rememberSource();
+          return;
+        }
         const {loadInventoryOrderCatalog}=await import('./counterparties.js');
         const result=await loadInventoryOrderCatalog(next);
         if(request!==sourceRevision||!layer.isConnected)return;
         sourceCompany=result.company;sourceLoading=false;
         const items=result.entries.map(({row,stock,price,status},index)=>({
           itemId:'catalog:'+String(row.id),orderCatalogRow:row,orderCatalogPrice:price,orderStock:stock,orderLinkStatus:status,
-          name:stock?.name||row.shortName||row.name||'Без названия',catalogName:row.name,
+          name:row.shortName||stock?.name||row.name||'Без названия',catalogName:row.name,
           manufacturer:row.brand||row.manufacturer||'',sku:row.supplierSku,barcode:row.barcode,category:row.category||row.productCategory,productType:row.productType,
           receiptUnit:row.unit||stock?.receiptUnit,unit:row.unit||stock?.unit,position:index+1
         }));
@@ -779,7 +926,7 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
   supplierSelectHost?.addEventListener('change',event=>{
     if(event.target?.name==='orderSeedSupplier')setSupplier(event.target.value);
   });
-  layer.querySelector('[data-order-new-counterparty]')?.addEventListener('click',async()=>{
+  const createCounterparty=async()=>{
     if(saving||unconfirmed)return;
     const {openInventoryCounterpartyCreation}=await import('./counterparties.js');
     if(!layer.isConnected)return;
@@ -788,14 +935,24 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
       const name=String(company.name).trim();
       if(!directSuppliers.includes(name))directSuppliers.push(name);
       directSuppliers.sort((a,b)=>a.localeCompare(b,'ru'));
-      supplierSelectHost.innerHTML=select({label:fullCatalog?'':'Контрагент',aria:'Контрагент',name:'orderSeedSupplier',value:name,className:'stock-desktop-select',searchable:true,
-        options:[{value:'',label:'Не выбран'},...directSuppliers.map(value=>({value,label:value}))]});
+      if(supplierSelectHost)supplierSelectHost.innerHTML=select({label:fullCatalog?'':'Контрагент',aria:'Контрагент',name:'orderSeedSupplier',value:name,searchable:true,
+        options:[{value:'',label:'Выберите контрагента'},...directSuppliers.map(value=>({value,label:value}))]});
       setSupplier(name);
     });
+  };
+  layer.querySelector('[data-order-new-counterparty]')?.addEventListener('click',createCounterparty);
+  layer.querySelector('[data-order-counterparty-menu]')?.addEventListener('click',event=>{
+    if(saving||unconfirmed)return;
+    const names=['',...directSuppliers];
+    const menu=mountModal(event.currentTarget,modal('<div class="people-action-menu inventory-order-counterparty-menu">'+
+      names.map((name,index)=>button(escapeHtml(name||'Без контрагента'),{variant:'secondary',data:'data-order-company-choice="'+index+'" aria-pressed="'+String(name===supplier)+'"'})).join('')+
+      (canUseCapability('inventory.counterparties.access')?button('Добавить контрагента',{variant:'secondary',data:'data-order-company-add'}):'')+'</div>',{variant:'x',title:'Контрагент',surface:'app',xRole:'action',className:'people-action-popup'}));
+    menu?.querySelectorAll('[data-order-company-choice]').forEach(control=>control.addEventListener('click',()=>{menu.v2Close?.();void setSupplier(names[Number(control.dataset.orderCompanyChoice)]);}));
+    menu?.querySelector('[data-order-company-add]')?.addEventListener('click',()=>{menu.v2Close?.();void createCounterparty();});
   });
   submit?.addEventListener('click', async () => {
     if (saving || unconfirmed || sourceLoading || !supplier.trim() || (direct?(!chosen.size||chosen.size>500):(!selected.size||selected.size>500))) return;
-    if(fullCatalog){
+    if(fullCatalog&&!stockOnly){
       if(!sourceCompany)return;
       const orderRows=[],quantities=new Map(),prices=new Map();
       errorHost.textContent='';
@@ -844,6 +1001,7 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
       finally{saving=false;if(layer.isConnected)sync();}
       return;
     }
+    if(stockOnly&&!sourceCompany)return;
     const lines = [];
     errorHost.textContent = '';
     for (const item of rows) {
@@ -863,6 +1021,7 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
         return;
       }
       const quote = quoteFor(item);
+      if(stockOnly&&(!quote?.offerId||price==null)){errorHost.textContent='Укажите цену и проверьте связь: '+item.name;return;}
       const old = existingByItem.get(item.itemId);
       // An unknown price is explicitly zero until the invoice arrives. Never
       // substitute an offer from another supplier via the server primary offer.
@@ -875,7 +1034,7 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
     saving = true;
     sync();
     try {
-      const payload = { supplier, note: existing?.note || '', lines };
+      const payload = { supplier, note: stockOnly?String(layer.querySelector('[name="orderCatalogNote"]')?.value||'').trim():existing?.note || '', lines };
       const previousIds = new Set(getInventoryOrders().map(order => order.orderId));
       if (existing) await updateInventoryPurchaseOrder(existing.orderId, payload);
       else await createInventoryPurchaseOrder(payload);
@@ -884,9 +1043,10 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
       if(direct){
         const matches=getInventoryOrders().filter(order=>!previousIds.has(order.orderId)&&order.status==='formed'&&String(order.supplier||'').trim().replace(/\s+/g,' ').toLocaleLowerCase('ru-RU')===supplier.trim().replace(/\s+/g,' ').toLocaleLowerCase('ru-RU')&&order.lines?.length===lines.length&&lines.every(line=>order.lines.some(saved=>String(saved.itemId)===String(line.itemId)&&Number(saved.packages)===line.packages&&Math.abs(Number(saved.packPrice)-line.packPrice)<0.011&&(!line.offerId||String(saved.offerId)===String(line.offerId)))));
         if(matches.length!==1)throw new Error('Создание заказа не подтверждено полностью.');
+        if(stockOnly){const submitted=new Set(lines.map(line=>line.itemId));const remaining=remainingOrderDraft(persistedDraft(),submitted);saveDraft(remaining);const baseKey=orderDraftStorageKey(accountId,'stock-only:');if(draftAccountCurrent())writeOrderDraft(baseKey,remainingOrderDraft(readOrderDraft(baseKey),submitted));layer.v2Close?.();onSaved(matches[0].orderId);return;}
         for(const line of lines){
           selected.delete(line.itemId);chosen.delete(line.itemId);
-          layer.querySelector('[data-inventory-order-row="'+indexByItem.get(line.itemId)+'"]')?.closest('tr')?.remove();
+          catalogRow(indexByItem.get(line.itemId))?.remove();
         }
         directResult.hidden=false;
         directResult.textContent='Заказ № '+orderNumber(matches[0].orderId)+' сформирован · '+lines.length+' поз.';
@@ -904,11 +1064,26 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
       if (layer.isConnected) sync();
     }
   });
-  if(fullCatalog)replaceSource(warehouseRows,accountId?persistedDraft():sourceDrafts.get(''));
+  if(fullCatalog){if(supplier)void setSupplier(supplier);else replaceSource(warehouseRows,accountId?persistedDraft():sourceDrafts.get(''));}
   filterCatalog();
   sync();
   if(direct&&!fullCatalog&&selected.size>500)errorHost.textContent='Выбирайте не более 500 позиций на один заказ.';
   return layer;
+}
+
+export async function openInventoryOrderFromStock(root, selectedItemIds=[], onSaved=()=>{}) {
+  const ids=[...new Set(selectedItemIds.map(String))].filter(id=>Boolean(getInventoryItem(id)));
+  try {
+    const {loadInventoryOrderCompanies}=await import('./counterparties.js');
+    const companies=await loadInventoryOrderCompanies();
+    if(!root.isConnected)return null;
+    const names=[...new Set(companies.map(company=>String(company.name||'').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ru'));
+    return openInventoryOrderReview(root,{mode:ids.length?'all':'target',directSuppliers:names,fullCatalog:true,stockOnly:true},null,onSaved,ids);
+  }catch(error){if(root.isConnected)openNotice({title:'Контрагенты',message:error?.message||'Не удалось загрузить контрагентов.'});}
+}
+
+export function openOrderForCounterparty(root,company,onSaved=()=>{}) {
+  return openInventoryOrderReview(root,{mode:'target',supplier:company.name,directSuppliers:[company.name],fullCatalog:true},null,onSaved);
 }
 
 function openInventoryOrderSelection(root, existing = null, onSaved = () => {}, seedItemIds = []) {
@@ -939,7 +1114,7 @@ function openInventoryOrderSelection(root, existing = null, onSaved = () => {}, 
     }) +
     actionBlock(button('Продолжить', { data: 'data-inventory-order-next' })) +
     '</div>';
-  const criteria = mountModal(root, modal(markup, { variant: 'q', title: 'Критерии' }));
+  const criteria = mountModal(root, modal(markup, { variant: 'q', title: 'Параметры заказа' }));
   if (!criteria) return null;
   const next=criteria.querySelector('[data-inventory-order-next]');
   const supplierField=criteria.querySelector('[name="orderSupplier"]');
@@ -1263,10 +1438,9 @@ function openInventoryOrderZ(root, orderId) {
   const title='Заказ № ' + orderNumber(orderId);
   const markup = workspaceHeaderContext({
     title,
-    ...(desktop?{}:{v: { data: 'data-inventory-order-z-menu', aria: 'Действия заказа' }}),
   })+(desktop
     ?'<div data-inventory-order-z-lines data-inventory-desktop-table></div><p class="form-error" data-order-z-edit-error role="alert" hidden></p><div data-inventory-order-z-summary hidden></div>'+actionBlock(button('Удалить',{variant:'danger',data:'data-order-z-delete hidden'}),{className:'v2-desktop-danger-footer stock-selection-danger-footer'})
-    :'<div data-inventory-order-z-summary></div><div data-inventory-order-z-lines></div>');
+    :'<div data-inventory-order-z-summary></div><div data-inventory-order-z-lines></div>'+actionBlock(button('Удалить',{variant:'danger',data:'data-order-z-delete hidden data-ui-keyboard-action="auxiliary"'}),{className:'people-overview-footer'}));
   const layer = mountV2ZLayer(root, v2ZLayer(markup), { stack: true });
   if (!layer) return;
   const summary = layer.querySelector('[data-inventory-order-z-summary]');
@@ -1370,7 +1544,7 @@ function openInventoryOrderZ(root, orderId) {
         const fresh=current();
         if(!fresh||fresh.status!=='formed')throw Error('Заказ изменился. Откройте его заново.');
         const {verifyLegacyOrderAssociation}=await import('./service.js');
-        await verifyLegacyOrderAssociation(fresh,company.name);
+        await verifyLegacyOrderAssociation(fresh,company);
         popup.v2Close?.();
         saveAndRefresh();
       }catch(error){errorHost.textContent=String(error.message||error);submit.disabled=false;return;}
@@ -1570,7 +1744,7 @@ function openInventoryOrderZ(root, orderId) {
       // Reuse the same Desktop inventory toolbar as Stock and Counterparties.
       const exportTool={label:DATA_EXCHANGE_ICON,className:'v2-desktop-tool-icon',data:'data-order-z-export',aria:'Выгрузить / поделиться'};
       const header=inventoryDesktopHeader(layer,title,'',formed?[
-        ...(linked?[{label:'Оплатить',data:'data-order-z-pay',aria:'Оплатить',className:'people-desktop-add'}]:[]),
+        ...(linked?[{label:'Оплатить',data:'data-order-z-pay',aria:'Оплатить',className:'people-desktop-add'}]:[{label:'Контрагент',data:'data-order-link-open',aria:'Указать контрагента',className:'people-desktop-add'}]),
         exportTool,
         {kind:'bulk',className:'ui-button people-desktop-icon',data:'data-order-z-edit',aria:'Редактор',popup:false},
         {label:'+',className:'v2-desktop-tool-primary',data:'data-order-z-add',aria:'Добавить позиции'},
@@ -1586,6 +1760,7 @@ function openInventoryOrderZ(root, orderId) {
         const node=header?.querySelector(selector);if(!node)return;
         node.disabled=disabled;node.addEventListener('click',action);
       };
+      bind('[data-order-link-open]',()=>openSupplierQ(),busy);
       bind('[data-order-z-add]',()=>linked?openAddQ():openSupplierQ(openAddQ),busy);
       bind('[data-order-z-pay]',()=>{if(current()?.status==='formed'&&String(current()?.supplier||'').trim())return openPayQ();},!!draft||busy);
       bind('[data-order-z-export]',()=>openInventoryOrderExport(layer,orderId,orderNumber(orderId)),!!draft||busy);
@@ -1638,11 +1813,13 @@ function openInventoryOrderZ(root, orderId) {
       summary.innerHTML='<p>'+escapeHtml(order.supplier||'Контрагент не указан')+'</p><p>'+escapeHtml(dateLabel(order.createdAt))
         +' · Всего '+escapeHtml(String(units))+' шт.</p><p>'+escapeHtml(priceSummary)+'</p>'+claimSummary;
       itemsList.innerHTML=list({className:'ui-list--dense',items:order.lines.map(supplierOrderLine)});
+      renderMobileOrderTools();
+      if(deleteControl){deleteControl.hidden=order.status!=='formed';deleteControl.disabled=busy;}
     }
     // Supplier exports remain available after payment or receipt.
   };
 
-  const openOrderActions=()=>{
+  const renderMobileOrderTools=()=>{
     const fresh = current();
     if (!fresh) return;
     const exportAction = { id: 'export', label: 'Выгрузить / поделиться',
@@ -1661,9 +1838,8 @@ function openInventoryOrderZ(root, orderId) {
             openInventoryOrderCarryOver(layer, orderId, () => {
               saveAndRefresh();
             }) },
-          { id: 'pay', label: 'Оплатить', onSelect: openPayQ },
+          ...(String(fresh.supplier||'').trim()?[{ id: 'pay', label: 'Оплатить', onSelect: openPayQ }]:[]),
           exportAction,
-          { id: 'delete', label: 'Удалить заказ', variant: 'danger', onSelect: openDeleteQ },
         ]
       : fresh.status === 'paid'
         ? [{ id: 'receive', label: 'Получен', onSelect: openReceiveQ }, exportAction]
@@ -1674,12 +1850,14 @@ function openInventoryOrderZ(root, orderId) {
               : []),
             exportAction,
           ] : [exportAction];
-    openSharedProfileSettingsMenu({
-      title: 'Заказ № ' + orderNumber(orderId),
-      actions,
-    });
+    const icons = {supplier:'profile',edit:'bulk',invoice:'document',unavailable:'repeat','supplier-return':'repeat','supplier-refund':'payment'};
+    const tool = action => icons[action.id]
+      ? compactButton({kind:icons[action.id],data:'data-order-action="'+action.id+'"',aria:action.label})
+      : button(action.id==='export'?DATA_EXCHANGE_ICON:action.label,{variant:action.id==='pay'||action.id==='receive'?'primary':'secondary',data:'data-order-action="'+action.id+'"',aria:action.label});
+    const rows = [actions.filter(action=>!['pay','receive'].includes(action.id)),actions.filter(action=>['pay','receive'].includes(action.id))].filter(row=>row.length);
+    const [header] = setV2ZHeaderRows(layer,['<div class="ui-header-action-stack">'+rows.map(row=>'<div class="ui-header-actions">'+row.map(tool).join('')+'</div>').join('')+'</div>']);
+    for(const action of actions) header?.querySelector('[data-order-action="'+action.id+'"]')?.addEventListener('click',()=>action.onSelect());
   };
-  if(!desktop)layer.querySelector('[data-inventory-order-z-menu]')?.addEventListener('click',openOrderActions);
   deleteControl?.addEventListener('click',openDeleteQ);
   render();
 }
@@ -1692,10 +1870,6 @@ export async function renderInventoryOrders(root) {
   const title=combined?'Контрагенты':'Заказы';
   root.innerHTML = `${workspaceHeaderContext({
     title,
-    ...(desktop ? {} : {
-      v: { data: 'data-inventory-orders-menu', aria: 'Сортировка и фильтр заказов' },
-      c: { label: '+', data: 'data-inventory-add-order', aria: 'Сформировать заказ' },
-    }),
   })}${combined
     ? '<div data-counterparties-list data-counterparty-order-bands></div>'
     : '<div data-inventory-orders-list'+(desktop?' data-inventory-desktop-table':'')+'></div>'}`;
@@ -1707,59 +1881,24 @@ export async function renderInventoryOrders(root) {
       {label:VIEW_ICON,className:'v2-desktop-tool-icon',data:'data-counterparty-desktop-view',aria:'Вид карты контрагента'},
     ]:[]),
     {label:'+',className:'v2-desktop-tool-primary',data:'data-inventory-add-order',aria:combined?'Добавить':'Сформировать заказ'},
-  ]):null;
+  ]):setV2ZHeaderRows(root,['<div class="ui-header-action-stack"><div class="ui-header-actions">'+button('+',{data:'data-inventory-add-order',aria:'Сформировать заказ'})+'</div><div class="ui-header-query">'+
+    '<div class="ui-search-field">'+field({name:'inventoryOrdersSearch',type:'search',placeholder:'Поиск',value:root.dataset.inventoryOrdersSearch||'',data:'data-inventory-orders-search'})+'</div>'+
+    compactButton({kind:'filter',data:'data-inventory-orders-filter',aria:'Фильтр'})+compactButton({kind:'sort',data:'data-inventory-orders-sort',aria:'Сортировка'})+'</div></div>'])[0];
   const openControls = (kind,anchor=root) => {
     const suppliers = [...new Set(getInventoryOrders().map(order => order.supplier).filter(Boolean))]
       .sort((a, b) => a.localeCompare(b, 'ru'));
-    if(desktop&&kind==='filter'){
+    if(kind==='filter'){
       inventoryDesktopFilter(anchor,{ordersZ1Status:root.dataset.inventoryOrdersStatus||'',ordersZ1Supplier:root.dataset.inventoryOrdersSupplier||''},state=>'<div class="form-grid">'+
         select({label:'Статус',name:'ordersZ1Status',value:state.ordersZ1Status,options:[{value:'',label:'Все'},{value:'formed',label:'Сформирован'},{value:'paid',label:'Оплачен'},{value:'received',label:'Получен'}]})+
         select({label:'Поставщик',name:'ordersZ1Supplier',value:state.ordersZ1Supplier,options:[{value:'',label:'Все'},...suppliers.map(value=>({value,label:value}))]})+'</div>',state=>{
         root.dataset.inventoryOrdersStatus=state.ordersZ1Status;root.dataset.inventoryOrdersSupplier=state.ordersZ1Supplier;refreshOrderList(root);
       });return;
     }
-    const html = `<div class="form-grid">${kind === 'sort'
-      ? select({ label: 'Сортировка', name: 'ordersZ1Sort',
-        value: root.dataset.inventoryOrdersSort || 'recent',
-        options: [{ value: 'recent', label: 'Сначала новые' },
-          { value: 'oldest', label: 'Сначала старые' },
-          { value: 'price', label: 'По сумме' }] })
-      : [
-        select({ label: 'Статус', name: 'ordersZ1Status',
-          value: root.dataset.inventoryOrdersStatus || '',
-          options: [{ value: '', label: 'Все' },
-            { value: 'formed', label: 'Сформирован' },
-            { value: 'paid', label: 'Оплачен' },
-            { value: 'received', label: 'Получен' }] }),
-        select({ label: 'Поставщик', name: 'ordersZ1Supplier',
-          value: root.dataset.inventoryOrdersSupplier || '',
-          options: [{ value: '', label: 'Все' },
-            ...suppliers.map(value => ({ value, label: value }))] }),
-      ].join('')}
-      ${actionBlock(button('Применить', { data: 'data-inventory-orders-apply' }))}</div>`;
-    if(desktop&&kind==='sort'){
+    if(kind==='sort'){
       inventoryDesktopSort(anchor,[{value:'recent',label:'Сначала новые'},{value:'oldest',label:'Сначала старые'},{value:'price',label:'По сумме'}],root.dataset.inventoryOrdersSort||'recent',value=>{root.dataset.inventoryOrdersSort=value;refreshOrderList(root);});return;
     }
-    const popup = mountModal(anchor, modal(html, {
-      variant: desktop?'x':'q', title: kind === 'sort' ? 'Сортировка' : 'Фильтр',
-      ...(desktop?{surface:'app',className:'people-action-popup people-filter-popup'}:{}),
-    }));
-    popup?.querySelector('[data-inventory-orders-apply]')?.addEventListener('click', () => {
-      if (kind === 'sort') {
-        root.dataset.inventoryOrdersSort = popup.querySelector('[name="ordersZ1Sort"]')?.value || 'recent';
-      } else {
-        root.dataset.inventoryOrdersStatus = popup.querySelector('[name="ordersZ1Status"]')?.value || '';
-        root.dataset.inventoryOrdersSupplier = popup.querySelector('[name="ordersZ1Supplier"]')?.value || '';
-      }
-      popup.v2Close?.();
-      refreshOrderList(root);
-    });
+
   };
-  root.querySelector('[data-inventory-orders-menu]')?.addEventListener('click', () =>
-    openSharedProfileSettingsMenu({ title: 'Заказы', actions: [
-      { id: 'sort', label: 'Сортировка', onSelect: () => openControls('sort') },
-      { id: 'filter', label: 'Фильтр', onSelect: () => openControls('filter') },
-    ] }));
   header?.querySelector('[data-inventory-orders-search]')?.addEventListener('input',event=>{root.dataset.inventoryOrdersSearch=event.target.value;refreshOrderList(root);});
   header?.querySelector('[data-inventory-orders-filter]')?.addEventListener('click',event=>openControls('filter',event.currentTarget));
   header?.querySelector('[data-inventory-orders-sort]')?.addEventListener('click',event=>openControls('sort',event.currentTarget));
