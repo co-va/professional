@@ -493,6 +493,23 @@ try {
   };
   await checkStocktake(false);
 
+  const checkStockTransfer=async mobile=>{
+    const menu=await checkStockMenus();
+    await menu.locator('[data-stock-operation="transfer"]').click();
+    const q=page.locator('.inventory-transfer-table-q');
+    await q.waitFor({state:'visible'});
+    assert.equal(await q.locator('[name="itemId"]').count(),0,'No single-position selector from stock');
+    assert.equal(await q.locator('[data-transfer-filter],[data-transfer-sort],[name="transferSearch"]').count(),3);
+    assert.equal(await q.locator('[data-inventory-transfer-rows] table').count(),mobile?0:1);
+    assert.equal(await q.locator('[data-transfer-check]').count(),2,'No prior selection still opens full table');
+    if(mobile)assert.ok(await q.locator('[data-transfer-mobile-row]').evaluateAll(nodes=>nodes.every(node=>Math.abs(node.getBoundingClientRect().height-44)<1)));
+    assert.ok(await q.locator('[data-table-group-level="manufacturer"]').count()>0);
+    await q.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+    await q.waitFor({state:'detached'});
+    assert.equal(movementWrite,null,'Closing transfer without applying does not write');
+    console.log('PASS: shared transfer table from overall Stock '+(mobile?'mobile':'desktop'));
+  };
+  await checkStockTransfer(false);
   let stockMenu=await checkStockMenus();
   await stockMenu.locator('[data-stock-operation="order"]').click();
   const stockOrderQ=page.locator('.inventory-order-seed-q');
@@ -533,6 +550,7 @@ try {
   await stockBrand.waitFor({state:'visible'});
   await checkGroupAdds(true);
   await checkStocktake(true);
+  await checkStockTransfer(true);
   stockMenu=await checkStockMenus();
   await stockMenu.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await stockMenu.waitFor({state:'detached'});
