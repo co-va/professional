@@ -432,6 +432,8 @@ try {
   assert.equal(await companyAction.isVisible(),false);
   assert.equal(await catalogApply.isVisible(),false);
   assert.equal(await catalog.locator('[data-stock-supplier-name]').count(),0,'View mode has no editable short names');
+  const viewCodeWidth=await catalog.locator('thead [data-table-column="code"]').evaluate(node=>node.getBoundingClientRect().width);
+  assert.ok(viewCodeWidth<=90,'View code column remains compact: '+viewCodeWidth);
   const nameEditor=catalog.locator('[data-company-catalog-name-editor]');
   await nameEditor.click();
   await page.locator('[data-inline-editor-enter]').click();
@@ -477,9 +479,9 @@ try {
   assert.equal(await unitInput.inputValue(),'');
   const rowGeometry=await newName.evaluate(node=>{const row=node.closest('tr'),pack=row.querySelector('input[data-stock-supplier-pack]'),unit=row.querySelector('button[data-stock-supplier-unit]'),code=row.querySelector('button[data-stock-supplier-code]');return {height:row.getBoundingClientRect().height,packBottom:pack.getBoundingClientRect().bottom,cellBottom:pack.closest('td').getBoundingClientRect().bottom,unitHeight:unit.getBoundingClientRect().height,codeHeight:code.getBoundingClientRect().height,inputHeight:node.getBoundingClientRect().height,radius:getComputedStyle(node).borderRadius,split:pack.closest('td')!==unit.closest('td')};});
   assert.equal(rowGeometry.split,true,'Unit and packaging are separate columns');
-  assert.equal(rowGeometry.unitHeight,36,'Use the standard selector height');
-  assert.equal(rowGeometry.codeHeight,36);
-  assert.equal(rowGeometry.inputHeight,36);
+  assert.equal(rowGeometry.unitHeight,30,'Use the compact table selector height');
+  assert.equal(rowGeometry.codeHeight,30);
+  assert.equal(rowGeometry.inputHeight,30);
   assert.equal(rowGeometry.radius,'0px');
   for(const key of ['code','shortName','name','sku','barcode','unit','packageQuantity','availability','price','note'])assert.equal(await catalog.locator('thead [data-table-column="'+key+'"]').count(),1,key+' is a separate editor column');
   for(const key of ['balance','thresholds','quantity','total'])assert.equal(await catalog.locator('thead [data-table-column="'+key+'"]').count(),0,key+' is not an editor field');
