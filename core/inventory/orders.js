@@ -904,7 +904,7 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
         sourceCompany=result.company;sourceLoading=false;
         const items=result.entries.map(({row,stock,price,status},index)=>({
           itemId:'catalog:'+String(row.id),orderCatalogRow:row,orderCatalogPrice:price,orderStock:stock,orderLinkStatus:status,
-          name:stock?.name||row.shortName||row.name||'Без названия',catalogName:row.name,
+          name:row.shortName||stock?.name||row.name||'Без названия',catalogName:row.name,
           manufacturer:row.brand||row.manufacturer||'',sku:row.supplierSku,barcode:row.barcode,category:row.category||row.productCategory,productType:row.productType,
           receiptUnit:row.unit||stock?.receiptUnit,unit:row.unit||stock?.unit,position:index+1
         }));
