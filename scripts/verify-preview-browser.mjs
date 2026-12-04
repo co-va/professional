@@ -501,7 +501,8 @@ try {
     assert.equal(await q.locator('[name="itemId"]').count(),0,'No single-position selector from stock');
     assert.equal(await q.locator('[data-transfer-filter],[data-transfer-sort],[name="transferSearch"]').count(),3);
     assert.equal(await q.locator('[data-inventory-transfer-rows] table').count(),mobile?0:1);
-    assert.equal(await q.locator('[data-transfer-check]').count(),2,'No prior selection still opens full table');
+    assert.equal(await q.locator('[data-transfer-check]').count(),2,'No prior selection opens all positive stock rows');
+    assert.equal(await q.locator('[data-transfer-filter]').getAttribute('aria-pressed'),'true','Positive availability is the default filter');
     if(mobile)assert.ok(await q.locator('[data-transfer-mobile-row]').evaluateAll(nodes=>nodes.every(node=>Math.abs(node.getBoundingClientRect().height-44)<1)));
     assert.ok(await q.locator('[data-table-group-level="manufacturer"]').count()>0);
     await q.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
