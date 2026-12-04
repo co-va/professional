@@ -116,7 +116,7 @@ for(const [count,amount,expected] of [[1,'',85],[5,'',425],[1,39,24],[2,167,137]
   const result=measure.stockTransferMeasure(ownerTube,{count,amount});
   assert.equal(result.actual,expected);
   assert.equal(result.containers,count);
-  assert.deepEqual(result.line,{itemId:ownerTube.itemId,quantity:expected,unit:'г',measurement:{count,...(amount===''?{}:{grossWeight:amount})}});
+  assert.deepEqual(result.line,{itemId:ownerTube.itemId,unit:'г',expectedStockQuantity:expected,measurement:{count,...(amount===''?{}:{grossWeight:amount})}});
 }
 for(const [count,amount] of [[0,''],[1,15],[1,101],[1.5,''],['',39],['','']])
   assert.throws(()=>measure.stockTransferMeasure(ownerTube,{count,amount}));

@@ -77,6 +77,9 @@ export function stockTransferMeasure(item,draft){
   const line={itemId:item.itemId,quantity:measured.actual,unit:item.unit};
   if(units.amount==='г'){
     const count=number(draft.count,'шт',true),gross=number(draft.amount,'г');
+    // Old Core must reject, not silently transfer grams without the physical count.
+    delete line.quantity;
+    line.expectedStockQuantity=measured.actual;
     line.measurement={count,...(gross===null?{}:{grossWeight:gross})};
   }
   return {...measured,line};
