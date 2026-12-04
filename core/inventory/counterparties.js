@@ -455,6 +455,14 @@ function stockSupplierTable(company,categories,selected,linked,matched,statuses,
   const editValue=(row,key,fallback)=>Object.hasOwn(catalogEdits.get(String(row.id))||{},key)?catalogEdits.get(String(row.id))[key]:fallback;
   const isDirty=(row,key)=>Object.hasOwn(catalogEdits.get(String(row.id))||{},key);
   const value=raw=>escapeHtml(raw==null||raw===''?'—':String(raw));
+  const codeSelector=row=>{
+    const current=String(editValue(row,'code',codeFor(row))??'');
+    // Only the current value is embedded in each table cell. The shared picker
+    // receives the full existing stock list on opening, not once per row.
+    return '<div class="stock-inline-cell">'+select({name:'stockSupplierCode-'+row.id,value:current,options:[{value:current,label:current||'—'}],searchable:true,allowCustom:false,placeholder:'Код или название',pickerTitle:'Код',aria:'Код привязки: '+row.name,data:editorData(row,'code','code')})+'</div>';
+  };
+  const confirmedName=row=>statuses.get(String(row.id))?.status==='linked'?stockFor(row)?.name||'—':'—';
+  const draftName=row=>isDirty(row,'code')?[...stock.values()].find(item=>String(item.code||'')===String(editValue(row,'code','')))?.name||'—':confirmedName(row);
   const stack=(...lines)=>'<div class="stock-supplier-cell-stack">'+lines.map(line=>'<span>'+line+'</span>').join('')+'</div>';
   const editorData=(row,key,attr)=>'data-stock-supplier-edit="'+escapeHtml(key)+'" data-stock-supplier-row="'+escapeHtml(row.id)+'" data-stock-supplier-'+attr+'="'+escapeHtml(row.id)+'"'+(isDirty(row,key)?' data-stock-supplier-name-dirty':'');
   const input=(row,key,attr,original,extra={})=>'<div class="stock-inline-cell">'+field({name:'stockSupplier-'+key+'-'+row.id,value:editValue(row,key,original)??'',autocomplete:'off',...extra,data:editorData(row,key,attr)})+'</div>';
@@ -468,8 +476,8 @@ function stockSupplierTable(company,categories,selected,linked,matched,statuses,
   const price=row=>value(money(row));
   const selection={key:'select',label:'',narrow:true,header:()=>compactCheck({checked:rows.length>0&&rows.every(row=>selected.has(String(row.id))),aria:'Выбрать все отфильтрованные позиции',data:'data-stock-supplier-select-all'}),render:row=>compactCheck({checked:selected.has(String(row.id)),aria:'Выбрать позицию '+row.name,data:'data-company-product-check="'+escapeHtml(row.id)+'"'})};
   if(editing&&!readOnly)return inventoryTable(rows,[selection,
-    {key:'code',label:'Код',render:row=>input(row,'code','code',codeFor(row))},
-    {key:'shortName',label:'Краткое название',render:row=>statuses.get(String(row.id))?.status==='linked'?nameCell(row,shortName(row),false):input(row,'shortName','name',shortName(row)==='—'?'':shortName(row))},
+    {key:'code',label:'Код',render:codeSelector},
+    {key:'shortName',label:'Краткое название',render:row=>'<span data-stock-supplier-stock-name title="'+escapeHtml(draftName(row))+'">'+value(draftName(row))+'</span>'},
     {key:'name',label:'Название поставщика',render:row=>input(row,'name','supplier-name',row.name)},
     {key:'sku',label:'Артикул',render:row=>input(row,'supplierSku','sku',row.supplierSku)},
     {key:'barcode',label:'Штрихкод',render:row=>input(row,'barcode','barcode',row.barcode)},
@@ -500,7 +508,7 @@ function openStockSupplierInfo(anchor){
     '<div class="stock-supplier-info-content"><p><strong>Связь со складом</strong></p>'+
     rows.map(([name,state])=>'<p><span style="color:'+state.color+'">●</span> <strong>'+name+'</strong> — '+escapeHtml(state.label)+'.</p>').join('')+
     '<p>Цвет показывает связь с карточкой склада, а не количество товара в остатках.</p>'+
-    '<p><strong>Столбцы</strong></p><p>В режиме редактора краткое название, единица и количество в упаковке сохраняются независимо от выбора позиций. «Сохранить» изменяет только каталог; карточки склада создаются отдельным действием. Исходное название поставщика не меняется.</p>'+
+    '<p><strong>Столбцы</strong></p><p>В редакторе код выбирается из существующих складских позиций. Краткое название отображается из Остатков и не редактируется в каталоге. «Сохранить» применяет изменения реквизитов поставщика и выбранные связи без добавления складских позиций.</p>'+
     '<p><strong>Единицы</strong></p><p>Единица и количество внутри упаковки необязательны. При создании складской карточки без единицы применяется «шт.»; неизвестный номинал не подставляется. Складские операции используют свои проверки.</p>'+
     '<p><strong>Заказ</strong></p><p>Количество можно заполнить заранее. Галочка включает позицию в текущий заказ. При снятии галочки количество остаётся черновиком. После подтверждения заказа очищаются только заказанные позиции. Остальные количества сохраняются в этом браузере.</p></div>',
     {title:'Информация',variant:'x',surface:'app'}));
@@ -795,6 +803,17 @@ function openStockSupplierBrand(company,brand,categories,onLinked,{zLayer=null,z
     enabled:()=>!busy&&!orderUncertain,
     fieldKey:input=>input.dataset.stockSupplierEdit||(input.hasAttribute('data-stock-supplier-quantity')?'quantity':undefined),
   });
+  // Capture before the shared document-level selector opener.
+  if(desktop)host.addEventListener('click',event=>{
+    const trigger=event.target.closest('button[data-stock-supplier-code]');
+    if(!trigger||trigger.disabled)return;
+    const id=String(trigger.dataset.stockSupplierCode);
+    const current=statuses.get(id)?.status==='linked'?String(getInventoryItems().find(item=>String(item.itemId)===String(statuses.get(id)?.itemId))?.code||''):'';
+    const options=getInventoryItems().filter(item=>String(item.code??'').trim()).map(item=>({value:String(item.code),label:String(item.code),displayLabel:String(item.code),meta:[item.name,item.manufacturer,item.sku,item.barcode].filter(Boolean).join(' · ')}));
+    options.sort((a,b)=>a.label.localeCompare(b.label,'ru',{numeric:true}));
+    if(!current)options.unshift({value:'',label:'—',displayLabel:'—',meta:'Без выбора'});
+    trigger.dataset.options=JSON.stringify(options);
+  },true);
   const actions=layer.querySelector('.inventory-counterparty-selection-actions');
   const create=layer.querySelector('[data-stock-supplier-create-selected]');
   const count=layer.querySelector('[data-stock-supplier-count]');
@@ -982,12 +1001,17 @@ function openStockSupplierBrand(company,brand,categories,onLinked,{zLayer=null,z
       if(stockSupplierCatalogPatchMatches(key,original,value))delete patch[key];else patch[key]=value;
       if(Object.keys(patch).length)catalogEdits.set(id,patch);else catalogEdits.delete(id);
       input.toggleAttribute('data-stock-supplier-name-dirty',Object.hasOwn(patch,key));
-      if(key==='unit')input.closest('.ui-select')?.querySelector('[data-ui-select-trigger]')?.toggleAttribute('data-stock-supplier-name-dirty',Object.hasOwn(patch,key));
+      if(['unit','code'].includes(key))input.closest('.ui-select')?.querySelector('[data-ui-select-trigger]')?.toggleAttribute('data-stock-supplier-name-dirty',Object.hasOwn(patch,key));
+       if(key==='code'){
+         const nameCell=input.closest('tr')?.querySelector('[data-stock-supplier-stock-name]');
+         const item=getInventoryItems().find(item=>value&&String(item.code??'')===value);
+         if(nameCell){nameCell.textContent=item?.name||'—';nameCell.title=nameCell.textContent;}
+       }
       sync();
     };
     host.querySelectorAll('input[data-stock-supplier-edit]').forEach(input=>{
       const key=input.dataset.stockSupplierEdit;
-      input.addEventListener(['unit','supplierAvailable'].includes(key)?'change':'input',()=>recordCatalogEdit(input,String(input.dataset.stockSupplierRow),key));
+      input.addEventListener(['unit','code','supplierAvailable'].includes(key)?'change':'input',()=>recordCatalogEdit(input,String(input.dataset.stockSupplierRow),key));
     });
     host.querySelectorAll('[data-company-category-check]').forEach(input=>input.addEventListener('change',()=>{
       if(busy||orderUncertain)return;
@@ -1263,7 +1287,6 @@ function supplierDiscount(row = {}, company = {}) {
 // Core owns both individual and selected edits through one shared validator.
 const SUPPLIER_CATALOG_EDIT_FIELDS = [
   { value: 'name', label: 'Наименование поставщика', kind: 'text', required: true },
-  { value: 'shortName', label: 'Краткое название', kind: 'text' },
   { value: 'supplierSku', label: 'Артикул', kind: 'text' },
   { value: 'barcode', label: 'Штрихкод', kind: 'text' },
   { value: 'manufacturer', label: 'Производитель', kind: 'text' },
