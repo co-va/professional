@@ -660,7 +660,7 @@ try {
   await catalog.locator('button[data-company-linked-stock="smoke-catalog-a"]').first().click();
   const linkedStockOverview=page.locator('.inventory-product-overview-q');
   await linkedStockOverview.waitFor({state:'visible'});
-  assert.equal(await linkedStockOverview.locator('.modal-sheet').getAttribute('aria-label'),'Карточка складской единицы: Тестовый краситель');
+  assert.equal(await linkedStockOverview.getAttribute('aria-label'),'Карточка складской единицы: Тестовый краситель');
   await linkedStockOverview.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await linkedStockOverview.waitFor({state:'detached'});
   console.log('PASS: confirmed catalog link opens the exact existing stock overview');
