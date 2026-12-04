@@ -105,7 +105,6 @@ export async function applyInventorySupplierLinks(
     if (!usable()) throw new Error('Операция остановлена: окно закрыто или изменился аккаунт.');
     onProgress(++completed, matches.length, entry);
     try {
-      const itemPath = '/items/' + urlPart(entry.itemId);
       const linkedOffer = await inventoryApi(
         '/counterparties/' + urlPart(companyId) + '/catalog/' + urlPart(entry.row.id) + '/link',
         'POST', { itemId: entry.itemId,
@@ -113,10 +112,7 @@ export async function applyInventorySupplierLinks(
       const offerId = String(linkedOffer.offerId || '');
       if (!offerId || String(linkedOffer.itemId || '') !== String(entry.itemId))
         throw new Error('Сервер не подтвердил связь');
-      if (String(getInventoryItem(entry.itemId)?.primaryOfferId || '') !== offerId)
-        await inventoryApi(itemPath + '/primary-offer', 'PUT', { offerId }, 60000);
-      if (String(getInventoryItem(entry.itemId)?.catalogName || '') !== String(entry.row.name || ''))
-        await inventoryApi(itemPath, 'PUT', { catalogName: entry.row.name }, 60000);
+      // Core preserves the primary article when another article is linked.
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Не удалось сохранить';
       failuresById.set(String(entry.itemId), message);
@@ -131,8 +127,7 @@ export async function applyInventorySupplierLinks(
     const offer = item?.supplierOffers?.find(value =>
       String(value.counterpartyId || '') === String(companyId)
       && String(value.catalogItemId || '') === String(entry.row.id));
-    return Boolean(offer && item.primaryOfferId === offer.offerId
-      && item.catalogName === entry.row.name);
+    return Boolean(offer);
   }).map(entry => String(entry.itemId)));
   return { confirmedIds, failuresById, matchedCount: matches.length };
 }
@@ -321,8 +316,7 @@ export function openInventoryBulkSupplierLink(
         const progress = 'Применение · ' + (index + 1) + ' из ' + matches.length;
         apply.textContent = progress;
         status.textContent = progress + ' · ' + entry.item.name;
-        const itemPath = '/items/' + urlPart(entry.itemId);
-        try {
+          try {
           const linkedOffer = await inventoryApi(
             '/counterparties/' + urlPart(company) + '/catalog/' + urlPart(entry.row.id) + '/link',
             'POST', { itemId: entry.itemId,
@@ -330,14 +324,7 @@ export function openInventoryBulkSupplierLink(
           const offerId = String(linkedOffer.offerId || '');
           if (!offerId || String(linkedOffer.itemId || '') !== entry.itemId)
             throw new Error('Сервер не подтвердил связь');
-          // The supplier becomes the primary pricing source so its price and
-          // discount actually appear in the stock card.
-          if (String(getInventoryItem(entry.itemId)?.primaryOfferId || '') !== offerId)
-            await inventoryApi(itemPath + '/primary-offer', 'PUT', { offerId }, 60000);
-          // Supplier's FULL product name has its own column; do not overwrite
-          // the short warehouse name or modify SKU, stock or classification.
-          if (String(getInventoryItem(entry.itemId)?.catalogName || '') !== String(entry.row.name || ''))
-            await inventoryApi(itemPath, 'PUT', { catalogName: entry.row.name }, 60000);
+          // Core owns the selection of the primary offer. Linking is additive.
         } catch (error) {
           const reason = error instanceof Error ? error.message : 'Не удалось сохранить';
           failuresById.set(String(entry.itemId), reason);
@@ -355,8 +342,7 @@ export function openInventoryBulkSupplierLink(
         const offer = item?.supplierOffers?.find(value =>
           String(value.counterpartyId || '') === company
           && String(value.catalogItemId || '') === String(entry.row.id));
-        return Boolean(offer && item.primaryOfferId === offer.offerId
-          && item.catalogName === entry.row.name);
+        return Boolean(offer);
       });
       const succeeded = confirmed.length;
       const confirmedIds = new Set(confirmed.map(entry => String(entry.itemId)));

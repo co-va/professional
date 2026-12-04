@@ -1,3 +1,4 @@
+import { stockIdentitySearchValues } from './stock-identity.js';
 import {inventoryDesktop,inventoryDesktopHeader,inventoryDesktopFilter,inventoryDesktopSort,inventoryTable,inventoryRowButton,bindInventoryTableRows,applyInventoryTableHierarchy} from './desktop.js';
 import {DATA_EXCHANGE_ICON,GROUP_ICON,VIEW_ICON,STORAGE_ICON,BULK_ICON,ADD_ICON,OPERATIONS_MENU_ICON} from '../../ui/buttons/index.js';
 import {
@@ -157,8 +158,7 @@ function itemSearchText(item = {}) {
     item.name,
     item.productType,
     item.category,
-    item.sku,
-    item.barcode,
+    ...stockIdentitySearchValues(item),
     ...stockNestedCriteria(inventoryCriterionGroups()).map(group=>stockGroupValue(item,group)),
   ].filter(Boolean).join(' ').toLocaleLowerCase('ru-RU');
 }
@@ -1079,6 +1079,7 @@ function stockDesktopColumns(criteria=inventoryCriterionGroups()){
     .map(group=>({key:'criterion:'+group.id,label:group.name,value:item=>stockGroupValue(item,group)}));
   return [
     {key:'position',label:'№',narrow:true,default:true,value:item=>Number(item.position)>0?String(item.position):''},
+    {key:'code',label:'Код',value:item=>raw(item.code)},
     {key:'sku',label:'Артикул / Штрихкод',header:()=>stockTableHeader('Артикул /','Штрихкод',true),default:true,value:item=>[raw(item.sku),raw(item.barcode)].filter(Boolean).join(' / ')},
     {key:'name',label:'Наименование',default:true,value:item=>raw(item.name)},
     {key:'completion',label:'Карточка',narrow:true,default:true,value:item=>inventoryItemCompletion(item).percentage+'%'},

@@ -9,6 +9,7 @@ import { stockItemMetrics } from './stock-metrics.js';
 import { createInventoryItem, updateInventoryItem } from './service.js';
 import { inventoryCriterionGroups, criterionOptions } from './classification.js';
 import { stockNestedCriteria, stockRootCriterion } from './stock-catalog.js';
+import { stockIdentifierPairs } from './stock-identity.js';
 import {
   inventoryStockThresholdInput, inventoryStockThresholdStored, inventoryStockThresholdUnit,
 } from './completeness.js';
@@ -317,7 +318,7 @@ export function openStockItemQEditor(itemId = '', defaults = {}, onSaved = () =>
   const originalPrice = purchase.value;
   const original = {
     name: item.name || '', manufacturer: item.manufacturer || '',
-    position: numberValue(item.position > 0 ? item.position : ''),
+    code: textValue(item.code),
     sku: item.sku || '', barcode: item.barcode || '',
     consumeOn: item.canConsume === true,
     consumeQuantity: numberValue(item.consumeQuantity ?? 1),
@@ -334,8 +335,7 @@ export function openStockItemQEditor(itemId = '', defaults = {}, onSaved = () =>
     '<div class="inventory-editor-row">' +
       select({ label: 'Производитель', name: 'manufacturer', value: original.manufacturer,
         options: criterionOptions(root, original.manufacturer) }) +
-      field({ label: '№ позиции', name: 'position', value: original.position,
-        type: 'number', min: '1', step: '1', inputmode: 'numeric' }) +
+      field({label:'Код',name:'code',value:original.code,readonly:true,placeholder:creating?'После сохранения':'—'}) +
     '</div>' +
     '<div class="stock-position-group-heading"><span>Группы</span>' +
       '<div class="inventory-editor-extra-toggles">' +
@@ -343,10 +343,7 @@ export function openStockItemQEditor(itemId = '', defaults = {}, onSaved = () =>
           aria: 'Добавить группу' }) +
         stockInfoButton('groups', 'Группы') + '</div></div>' +
     '<div data-stock-groups></div>' +
-    '<div class="inventory-editor-row">' +
-      field({ label: 'Артикул', name: 'sku', value: original.sku }) +
-      field({ label: 'Штрихкод', name: 'barcode', value: original.barcode }) +
-    '</div></div>';
+    '<div class="inventory-editor-row" data-stock-identifier-fields></div></div>';
   const consumption = '<div class="inventory-editor-group">' +
     '<div data-stock-content-fields></div>' +
     '<div class="inventory-editor-row">' +
@@ -400,7 +397,28 @@ export function openStockItemQEditor(itemId = '', defaults = {}, onSaved = () =>
   saveAction.setAttribute('form',form.id);
   moveDesktopQTool(saveAction,{compactHeader:true});
   const input = name => form.elements.namedItem(name);
-  const read = name => textValue(input(name)?.value);
+  const pairs=stockIdentifierPairs(item);
+  let selectedPair=pairs.findIndex(pair=>pair.sku===original.sku&&pair.barcode===original.barcode);
+  let addingPair=creating||selectedPair<0||!original.sku||!original.barcode;
+  const identityHost=form.querySelector('[data-stock-identifier-fields]');
+  const drawIdentifiers=()=>{
+    if(addingPair){
+      identityHost.innerHTML=field({label:'Артикул',name:'sku',value:selectedPair>=0?pairs[selectedPair].sku:''})+
+        field({label:'Штрихкод',name:'barcode',value:selectedPair>=0?pairs[selectedPair].barcode:''});
+      return;
+    }
+    const options=key=>[...pairs.map((pair,index)=>({value:String(index),label:pair[key]||'—',meta:pair[key==='sku'?'barcode':'sku']})),{value:'add',label:'Добавить'}];
+    identityHost.innerHTML=select({label:'Артикул',name:'skuPair',value:String(selectedPair),options:options('sku')})+
+      select({label:'Штрихкод',name:'barcodePair',value:String(selectedPair),options:options('barcode')});
+  };
+  const read = name => (!addingPair&&['sku','barcode'].includes(name))?textValue(pairs[selectedPair]?.[name]):textValue(input(name)?.value);
+  drawIdentifiers();
+  identityHost.addEventListener('change',event=>{
+    if(!['skuPair','barcodePair'].includes(event.target?.name))return;
+    if(event.target.value==='add'){addingPair=true;selectedPair=-1;}
+    else {const index=Number(event.target.value);if(!pairs[index])return;selectedPair=index;}
+    drawIdentifiers();
+  });
   const enabled = type => Boolean(form.querySelector('[data-stock-option="' + type + '"]')?.checked);
   const initialChecks = { consume: original.consumeOn, sale: original.saleOn };
   form.querySelectorAll('[data-stock-info]').forEach(control => {
@@ -549,7 +567,7 @@ export function openStockItemQEditor(itemId = '', defaults = {}, onSaved = () =>
       const name = read('name');
       checkUniqueName(name, item.itemId);
       const barcode=read('barcode');
-      if(barcode&&(creating||barcode!==original.barcode)&&getInventoryItems().some(row=>row.itemId!==item.itemId&&String(row.barcode||'').trim()===barcode))
+      if(barcode&&(creating||barcode!==original.barcode)&&getInventoryItems().some(row=>row.itemId!==item.itemId&&stockIdentifierPairs(row).some(pair=>pair.barcode===barcode)))
         throw Error('Складская единица с этим штрихкодом уже существует. Выберите её в остатках.');
       const receiptNow = read('receiptUnit');
       const packNow = receiptNow === 'уп.'
@@ -565,14 +583,9 @@ export function openStockItemQEditor(itemId = '', defaults = {}, onSaved = () =>
         patch.packageQuantity = packNow;
       if (!purchase.locked && !same(priceNow, optionalFinite(originalPrice)))
         patch.referencePrice = priceNow;
-      for (const key of ['manufacturer', 'sku', 'barcode']) {
-        if (creating || read(key) !== original[key]) patch[key] = read(key);
-      }
-      const pos = read('position');
-      if (pos !== original.position) {
-        if (pos && (!Number.isSafeInteger(Number(pos)) || Number(pos) < 1))
-          throw new Error('Номер позиции должен быть положительным целым числом.');
-        patch.position = pos ? Number(pos) : null;
+      if(creating||read('manufacturer')!==original.manufacturer)patch.manufacturer=read('manufacturer');
+      if(creating||read('sku')!==original.sku||read('barcode')!==original.barcode){
+        patch.sku=read('sku');patch.barcode=read('barcode');
       }
       if (JSON.stringify(slots) !== originalSlots) {
         const mapped = new Map(slots.filter(row => row.id && row.value).map(row => [row.id, row.value]));
