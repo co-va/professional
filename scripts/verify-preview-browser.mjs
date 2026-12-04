@@ -450,6 +450,7 @@ try {
   assert.ok(focusedWidths.name>focusedWidths.table*.6,'Supplier name takes remaining width '+JSON.stringify(focusedWidths));
   assert.ok(focusedWidths.table<=focusedWidths.viewport+2,'Two columns fit the viewport '+JSON.stringify(focusedWidths));
   await nameEditor.click();
+  assert.ok(await catalog.locator('thead [data-table-column="balance"]').count(),'View column layout restored');
   await nameEditor.click();
   await setCatalogColumns(['code','shortName','name','sku','barcode','unit','packageQuantity','availability','price','note',...originalColumns.filter(key=>['balance','thresholds','quantity','total'].includes(key))]);
   await page.locator('[data-inline-editor-enter]').click();
@@ -479,7 +480,9 @@ try {
   assert.ok(catalogWrites.slice(writesBeforeBulk).length>=1);
   assert.ok(catalogWrites.slice(writesBeforeBulk).every(p=>p.supplierAvailable===false));
   catalogWrites.length=0;
-  await nameEditor.click();await page.locator('[data-inline-editor-enter]').click();
+  await nameEditor.click();
+  await setCatalogColumns(['code','shortName','name','sku','barcode','unit','packageQuantity','availability','price','note',...originalColumns.filter(key=>['balance','thresholds','quantity','total'].includes(key))]);
+  await page.locator('[data-inline-editor-enter]').click();
   assert.equal(await catalog.locator('[data-stock-supplier-name="smoke-catalog-a"]').count(),0,'Linked product name is owned by stock card');
   assert.equal(await catalog.locator('input[data-stock-supplier-code="smoke-catalog-a"]').inputValue(),'100001','Linked supplier row projects permanent stock code');
   // Code is a searchable existing-only stock selector; stock name is a read-only projection.
@@ -515,6 +518,7 @@ try {
   await nameEditor.click();
   const catalogStockBefore=JSON.stringify(smokeStock.items);
   await nameEditor.click();
+  await setCatalogColumns(['code','shortName','name','sku','barcode','unit','packageQuantity','availability','price','note',...originalColumns.filter(key=>['balance','thresholds','quantity','total'].includes(key))]);
   await page.locator('[data-inline-editor-enter]').click();
   const newName=catalog.locator('input[data-stock-supplier-supplier-name="smoke-catalog-b"]');
   await newName.fill('Гель поставщика');
@@ -534,6 +538,7 @@ try {
   await newName.waitFor({state:'detached'});
   assert.deepEqual(catalogWrites,[{name:'Гель поставщика'}],'Supplier name only save without unit or selection');
   await nameEditor.click();
+  await setCatalogColumns(['code','shortName','name','sku','barcode','unit','packageQuantity','availability','price','note',...originalColumns.filter(key=>['balance','thresholds','quantity','total'].includes(key))]);
   await page.locator('[data-inline-editor-enter]').click();
   await catalog.locator('button[data-stock-supplier-unit="smoke-catalog-b"]').click();
   await page.locator('[data-ui-selector] [data-ui-select-option]').filter({hasText:'шт.'}).click();
@@ -541,6 +546,7 @@ try {
   await newName.waitFor({state:'detached'});
   assert.deepEqual(catalogWrites,[{name:'Гель поставщика'},{unit:'шт.'}]);
   await nameEditor.click();
+  await setCatalogColumns(['code','shortName','name','sku','barcode','unit','packageQuantity','availability','price','note',...originalColumns.filter(key=>['balance','thresholds','quantity','total'].includes(key))]);
   await page.locator('[data-inline-editor-enter]').click();
   await catalog.locator('input[data-stock-supplier-sku="smoke-catalog-b"]').fill('0007-A');
   await catalog.locator('input[data-stock-supplier-barcode="smoke-catalog-b"]').fill('000123456789');
