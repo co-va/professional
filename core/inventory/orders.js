@@ -1573,10 +1573,13 @@ function openInventoryOrderZ(root, orderId) {
         const lines=associated.lines.map(line=>{
           const item=getInventoryItem(line.itemId);
           const quote=orderSupplierQuote(item,company.name,line.offerId||'',line)||orderSupplierQuote(item,company.name,'',line);
-          return {itemId:line.itemId,packages:line.packages,packPrice:Number(line.packPrice)>0?Number(line.packPrice):quote?.expectedPrice??quote?.price??0,
-            ...(quote?.offerId?{offerId:quote.offerId}:{}),...(line.sku!=null?{sku:line.sku}:{}),...(line.barcode!=null?{barcode:line.barcode}:{})};
+          const price=quote?.expectedPrice??quote?.price;
+          const fill=!(Number(line.packPrice)>0)&&quote?.offerId&&Number(price)>0;
+          const offerId=fill?quote.offerId:line.offerId;
+          return {itemId:line.itemId,packages:line.packages,packPrice:fill?Number(price):Number(line.packPrice)||0,
+            ...(offerId?{offerId}:{}),...(line.sku!=null?{sku:line.sku}:{}),...(line.barcode!=null?{barcode:line.barcode}:{})};
         });
-        if(lines.some((line,index)=>line.offerId!==associated.lines[index].offerId||Number(line.packPrice)!==Number(associated.lines[index].packPrice)))
+        if(lines.some((line,index)=>!(Number(associated.lines[index].packPrice)>0)&&Number(line.packPrice)>0))
           await updateInventoryPurchaseOrder(orderId,{supplier:company.name,note:associated.note||'',lines});
         popup.v2Close?.();
         saveAndRefresh();
@@ -1780,7 +1783,6 @@ function openInventoryOrderZ(root, orderId) {
         ...(linked?[{label:'Оплатить',data:'data-order-z-pay',aria:'Оплатить',className:'people-desktop-add'}]:[{label:'Контрагент',data:'data-order-link-open',aria:'Указать контрагента',className:'people-desktop-add'}]),
         exportTool,
         {kind:'bulk',className:'ui-button people-desktop-icon',data:'data-order-z-edit',aria:'Редактор',popup:false},
-        {kind:'document',className:'ui-button people-desktop-icon',data:'data-order-z-invoice',aria:'Цены по счёту'},
         {label:'+',className:'v2-desktop-tool-primary',data:'data-order-z-add',aria:'Добавить позиции'},
       ]:[
         ...(order.status==='paid'?[{label:'Получен',data:'data-order-z-receive',aria:'Получен'},{kind:'bulk',className:'ui-button people-desktop-icon',data:'data-order-z-invoice',aria:'Редактор'}]:[]),
@@ -1811,7 +1813,7 @@ function openInventoryOrderZ(root, orderId) {
         save=slot.querySelector('[data-order-z-save]');
         edit.setAttribute('aria-pressed',String(!!draft));
         edit.disabled=busy;
-        const toggleEditor=()=>{if(busy)return;if(draft){if(dirty())return;draft=null;baseline=null;}else startEdit();showError('');render();};
+        const toggleEditor=()=>{if(busy)return;if(draft){if(dirty())return;draft=null;baseline=null;}else {const saved=current();if(saved.lines.some(line=>(getInventoryItem(line.itemId)?.supplierOffers||[]).filter(offer=>orderSupplierQuote(getInventoryItem(line.itemId),saved.supplier,offer.offerId,line)).length>1))return openInventoryOrderInvoice(layer,orderId,saveAndRefresh);startEdit();}showError('');render();};
         edit.addEventListener('click',()=>{if(busy)return;if(!linked)return openSupplierQ(toggleEditor);toggleEditor();});
         save.addEventListener('click',saveInline);
       }
