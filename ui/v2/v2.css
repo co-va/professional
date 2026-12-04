@@ -2195,7 +2195,9 @@
 .v2-app--workspace [data-inline-editor-actions]>[data-inline-editor-save]{min-width:100px}
 .v2-app--workspace [data-inline-editor-actions]:not([data-inline-editor-selection-actions])>[data-inline-editor-bulk]{background:var(--white);color:var(--text);border:1px solid var(--border)}
 /* One dirty-cell outline, independent of focus and without changing geometry. */
-.v2-app--workspace :is([data-stock-mobile-dirty],[data-people-cell-dirty],[data-people-link-type-dirty],[data-people-link-url-dirty],[data-service-cell-dirty]) :is(input:not([type="hidden"]):not([type="checkbox"]),textarea,.ui-select__control,.duration-picker__button,.ui-compact-check__mark){border-color:#111!important;outline:1px solid #111!important;outline-offset:-1px}
+.v2-app--workspace :is([data-stock-mobile-dirty],[data-people-cell-dirty],[data-service-cell-dirty]) :is(input:not([type="hidden"]):not([type="checkbox"]),textarea,.ui-select__control,.duration-picker__button,.ui-compact-check__mark),
+.v2-app--workspace [data-people-link-type-dirty] .ui-select__control,
+.v2-app--workspace [data-people-link-url-dirty] .field>input:not([type="hidden"]){border-color:#111!important;outline:1px solid #111!important;outline-offset:-1px}
 /* Selected rows and unsaved data are mutually exclusive action states.
    The existing shared action strip is painted over Z2, never in the table flow. */
 .v2-app--workspace .inventory-manufacturer-z>[data-v2-z-body]{position:relative}
