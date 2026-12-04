@@ -396,11 +396,6 @@ function stockSupplierIndicator(id,linked,matched){
   const state=STOCK_SUPPLIER_LINK_INDICATORS[linked.has(id)?'linked':matched.has(id)?'matched':'unlinked'];
   return '<span class="stock-supplier-link-indicator" title="'+escapeHtml(state.label)+'" aria-label="'+escapeHtml(state.label)+'" style="color:'+state.color+'">●</span>';
 }
-function stockSupplierUnitLines(row){
-  const unit=String(row.unit??'').trim();
-  const count=Number(row.packageQuantity);
-  return [unit||'—',...(Number.isFinite(count)&&count>0?[String(count)]:[])];
-}
 // Catalog changes are independent of stock creation and supplier links.
 function stockSupplierCatalogPatchValue(key,raw){
   if(key==='supplierAvailable')return raw===true||raw==='true';
@@ -778,7 +773,7 @@ function openStockSupplierBrand(company,brand,categories,onLinked,{zLayer=null,z
   const selected=new Set(),expanded=new Map(),pending=new Map(),catalogEdits=new Map();
   const cache=currentCompanyCache();
   const columns=hiddenCatalog?{...stockSupplierColumnState(cache.stockSupplierColumns),quantity:false,total:false}:(cache.stockSupplierColumns=stockSupplierColumnState(cache.stockSupplierColumns));
-  let quantities=new Map(),editingNames=false,editControl=null,saveNamesControl=null;
+  let quantities=new Map(),editingNames=false,editorColumns=null,editControl=null,saveNamesControl=null;
   const stockItems=getInventoryItems(), matched=findCatalogMatches(allRows,stockItems);
   const linked=new Set(),statuses=new Map();
   for(const item of stockItems)for(const offer of Array.isArray(item.supplierOffers)?item.supplierOffers:[]){
@@ -876,6 +871,7 @@ function openStockSupplierBrand(company,brand,categories,onLinked,{zLayer=null,z
         });
       });
       function openColumns(anchor,canEdit=false){
+        const previousView={...columns};
         if(canEdit)prepareInlineEditorAnchor(anchor);
         const popup=mountModal(anchor,modal('<div class="sort-grouping-options">'+STOCK_SUPPLIER_COLUMNS.filter(([key])=>!hiddenCatalog||!['quantity','total'].includes(key)).map(([key,label])=>compactCheck({label,checked:columns[key],data:'data-stock-supplier-column="'+key+'"'})).join('')+'</div>'+(canEdit?inlineEditorMenuFooter():''),{variant:'x',title:canEdit?'Редактор':'Столбцы',surface:'app',className:'people-action-popup people-sort-popup'}));
         popup?.querySelectorAll('[data-stock-supplier-column]').forEach(input=>input.addEventListener('change',()=>{
@@ -883,7 +879,7 @@ function openStockSupplierBrand(company,brand,categories,onLinked,{zLayer=null,z
           if((key==='shortName'||key==='name')&&!input.checked&&!columns[key==='name'?'shortName':'name']){input.checked=true;return;}
           columns[key]=input.checked;render();
         }));
-        if(canEdit)bindInlineEditorEnter(popup,layer=>{if(busy||orderUncertain)return;editingNames=true;selected.clear();errorHost.hidden=true;layer.v2Close?.();render();});
+        if(canEdit)bindInlineEditorEnter(popup,layer=>{if(busy||orderUncertain)return;editorColumns={...columns};Object.assign(columns,previousView);editingNames=true;selected.clear();errorHost.hidden=true;layer.v2Close?.();render();});
       }
       toolbar.querySelector('[data-stock-supplier-view]')?.addEventListener('click',event=>openColumns(event.currentTarget));
       if(zLayer){
@@ -1008,9 +1004,10 @@ function openStockSupplierBrand(company,brand,categories,onLinked,{zLayer=null,z
     }
     host.toggleAttribute('data-stock-supplier-editing',editingNames);
     // Width follows the selected columns, not the full editor schema.
+    const activeColumns=editingNames?editorColumns||columns:columns;
     const editorWidths={code:160,shortName:180,name:320,sku:112,barcode:145,unit:100,packageQuantity:96,availability:76,price:84,note:160};
-    host.style.setProperty('--catalog-editor-min-width',String(36+Object.entries(editorWidths).reduce((sum,[key,width])=>sum+(columns[key]?width:0),0))+'px');
-    host.innerHTML=visible.length?(desktop?stockSupplierTable(company,visibleCategories,selected,linked,matched,statuses,quantities,columns,catalogEdits,hiddenCatalog,editingNames):
+    host.style.setProperty('--catalog-editor-min-width',String(36+Object.entries(editorWidths).reduce((sum,[key,width])=>sum+(activeColumns[key]?width:0),0))+'px');
+    host.innerHTML=visible.length?(desktop?stockSupplierTable(company,visibleCategories,selected,linked,matched,statuses,quantities,activeColumns,catalogEdits,hiddenCatalog,editingNames):
       catalogCategoryRowsMarkup(visibleCategories,selected,linked,matched,statuses)):emptyState(hiddenCatalog&&!allRows.length?'Скрытых позиций нет':'Товары не найдены',hiddenCatalog&&!allRows.length?'':'Измените поиск или фильтры.');
     if(desktop){if(companyWide)groupMembership=groupCompanyCatalogTable(host,stockSupplierSortRows(visible,sort,nameFor,company),selected,expanded,groupCategories,groupTypes);else groupStockSupplierTable(host,visibleCategories,selected,expanded);}
     if(companyWide)host.querySelectorAll('[data-company-hierarchy-check]').forEach(input=>input.addEventListener('change',()=>{if(busy||orderUncertain)return;for(const id of groupMembership.get(input.dataset.companyHierarchyCheck)||[]){if(input.checked)selected.add(id);else selected.delete(id);}sync();}));
