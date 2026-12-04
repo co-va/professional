@@ -1310,23 +1310,19 @@ function stockTableOrder(items,manufacturer){
   return items.filter(item=>String(item.manufacturer||'')===manufacturer)
     .sort(inventoryPositionComparator).map(item=>String(item.itemId));
 }
-function stockTableMergeOrder(full,visible){
-  const ids=new Set(visible);
-  if(ids.size!==visible.length||visible.some(id=>!full.includes(id)))throw new Error('Состав списка изменился.');
-  let index=0;
-  return full.map(id=>ids.has(id)?visible[index++]:id);
-}
-function stockTableMergeGroupedOrder(full,visible,original,groupKey){
+function stockTableInsertOrder(full,visible,original,groupKey,{movedId,targetId,before}={}){
   const wanted=new Set(visible);
-  const before=original.filter(id=>wanted.has(id));
-  if(before.length!==visible.length||wanted.size!==visible.length||visible.some(id=>!full.includes(id)))
+  const oldVisible=new Set(original);
+  if(wanted.size!==visible.length||oldVisible.size!==original.length||visible.length!==original.length||
+    visible.some(id=>!oldVisible.has(id)||!full.includes(id))||
+    !wanted.has(movedId)||!wanted.has(targetId)||movedId===targetId||typeof before!=='boolean')
     throw new Error('Состав списка изменился.');
-  if(visible.some((id,index)=>groupKey(id)!==groupKey(before[index])))
+  if(groupKey&&groupKey(movedId)!==groupKey(targetId))
     throw new Error('Для переноса в другую группу измените её значение в таблице.');
-  const groups=new Map();
-  for(const id of visible){const key=groupKey(id);if(!groups.has(key))groups.set(key,[]);groups.get(key).push(id);}
-  let next=full;
-  for(const ids of groups.values())next=stockTableMergeOrder(next,ids);
+  const next=full.filter(id=>id!==movedId);
+  const anchor=next.indexOf(targetId);
+  if(anchor<0)throw new Error('Позиция перемещения больше недоступна.');
+  next.splice(anchor+(before?0:1),0,movedId);
   return next;
 }
 function stockTablePatch(item,changes,criteria,{partial=false}={}){
@@ -2249,7 +2245,7 @@ function openManufacturerStock(root, manufacturer, groupContext = null) {
         const original=[...body.querySelectorAll(selector)].map(row=>row.dataset.reorderId);
         const initialOrder=stockTableOrder(getInventoryItems(),actualManufacturer);
         const groupKey=id=>JSON.stringify(stockGroupPath(getInventoryItem(id),nestedCriteria).map(({group,valueId})=>[group.id,valueId]));
-        return initV2ListReorder(body,{selector,onReorder:async ids=>{
+        return initV2ListReorder(body,{selector,onReorder:async (ids,move)=>{
           if(tableEdit.busy||tableEdit.active||stockTableAuditDirty(tableEdit))throw new Error('Сначала сохраните введённые данные.');
           const token=getInventorySupplierAuthToken();
           tableEdit.busy=true;syncTableEdit();
@@ -2258,9 +2254,7 @@ function openManufacturerStock(root, manufacturer, groupContext = null) {
             if(token!==getInventorySupplierAuthToken())throw new Error('Сеанс изменился.');
             const current=stockTableOrder(getInventoryItems(),actualManufacturer);
             if(JSON.stringify(current)!==JSON.stringify(initialOrder))throw new Error('Порядок позиций изменился. Повторите перестановку.');
-            const next=(desktopGrouping.groupGroups||desktopGrouping.groupValues)
-              ?stockTableMergeGroupedOrder(current,ids,original,groupKey)
-              :stockTableMergeOrder(current,ids);
+            const next=stockTableInsertOrder(current,ids,original,(desktopGrouping.groupGroups||desktopGrouping.groupValues)?groupKey:null,move);
             if(JSON.stringify(next)!==JSON.stringify(current))
               await reorderInventoryItemsBatch([{manufacturer:actualManufacturer,itemIds:next}]);
             if(token!==getInventorySupplierAuthToken())throw new Error('Сеанс изменился.');
