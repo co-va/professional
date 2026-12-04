@@ -3,12 +3,12 @@
 import { actionBlock, button, compactButton, field, list, modal, mountModal, select, twoColumnLayout } from '../../ui/ui.js';
 import { escapeHtml } from '../../ui/utils/escape-html.js';
 import { getInventoryItem, getInventoryItems, getInventoryStorageLocations } from './data.js';
-import { transferInventoryStock, unassignInventoryStorageItems } from './service.js';
+import { transferInventoryStock } from './service.js';
 import { inventoryDesktop, inventoryTable, inventoryDesktopSort, inventoryDesktopFilter, applyInventoryTableHierarchy } from './desktop.js';
 import { compactCheck } from '../../ui/selection/check-list.js';
 import { getAuthToken as getInventorySupplierAuthToken } from '../auth.js';
 import { inventoryItemBelongsToStorage } from './stock-targets.js';
-import { moveDesktopQTool, pinDesktopQDanger } from '../../ui/v2/z-layout.js';
+import { moveDesktopQTool } from '../../ui/v2/z-layout.js';
 
 import { mobileCatalogTable, mobileCatalogRow, groupMobileCatalogRows } from './catalog-ui.js';
 import { inventoryCriterionGroups } from './classification.js';
@@ -26,15 +26,6 @@ const quantityLabel = value => Number(value || 0).toLocaleString('ru-RU', {
 });
 const stockAt = (item, locationId) => Number((item?.locationBalances || [])
   .find(row => row.locationId === locationId)?.balance || 0);
-
-// Before choosing a source, filter against aggregate stock. Once chosen,
-// only that warehouse's own stock may make a position visible.
-function transferAvailabilityMatches(item, source, availability) {
-  const balance=source?stockAt(item,source):Number(item?.balance||0);
-  if(availability==='positive')return balance>EPS;
-  if(availability==='zero')return Math.abs(balance)<=EPS;
-  return true;
-}
 
 function transferUnits(item) {
   if (!item) return [];
@@ -57,14 +48,6 @@ function inferredSource(items, places) {
     const occupied = (item.locationBalances || [])
       .filter(row => Number(row.balance) > EPS).map(row => row.locationId);
     let origins = occupied;
-    if (!origins.length) {
-      origins = (item.assignedStorageLocations || [])
-        .filter(id => places.some(place => place.value === id));
-    }
-    if (!origins.length && item.location) {
-      origins = places.filter(place => place.label === item.location)
-        .map(place => place.value);
-    }
     if (origins.length > 1) return '';
     if (origins.length === 1) candidates.add(origins[0]);
   }
@@ -111,8 +94,7 @@ export function openPositionTransferX(itemId, fromLocationId = '', onSaved = () 
   const item=getInventoryItem(itemId);
   if(!item)return null;
   const places=positionTransferLocations(item,locations());
-  const empty=Number(item.balance)===0;
-  const sources=places.filter(place=>place.balance>EPS||empty);
+  const sources=places.filter(place=>place.balance>0);
   const destinations=places.filter(place=>!place.primary);
   const validSource=id=>sources.some(place=>place.value===id);
   const validDestination=id=>destinations.some(place=>place.value===id);
@@ -120,7 +102,7 @@ export function openPositionTransferX(itemId, fromLocationId = '', onSaved = () 
   const inferred=inferredSource([item],places.map(place=>({...place,label:place.name})));
   const fromDefault=validSource(fromLocationId)?fromLocationId:
     unallocated?.value||(validSource(inferred)?inferred:
-      sources.length===1?sources[0].value:empty?sources.find(place=>place.primary)?.value||'':'');
+      sources.length===1?sources[0].value:'');
   const token=getInventorySupplierAuthToken(),unit=String(item.unit||'').trim();
   const layer=mountModal(document.body,modal(
     '<form class="compact-form" data-position-transfer-form>'+
@@ -147,11 +129,8 @@ export function openPositionTransferX(itemId, fromLocationId = '', onSaved = () 
     const quantity=Number(raw.replace(',','.'));
     const quantityValid=raw!==''&&Number.isFinite(quantity)&&quantity>0&&quantity<=available+EPS&&
       (pieceUnit(unit)?Number.isSafeInteger(quantity):Math.abs(quantity*1000-Math.round(quantity*1000))<EPS);
-    // A genuinely empty position may be assigned to another warehouse
-    // without fabricating a physical movement.
-    const emptyAssignment=live&&Number(live.balance)===0&&available===0&&raw==='';
-    const ready=Boolean(live&&unit&&transferId&&validSource(from.value)&&validDestination(to.value)&&from.value!==to.value&&(quantityValid||emptyAssignment));
-    return {available,ready,emptyAssignment,quantity,fromLocationId:from.value,toLocationId:to.value};
+    const ready=Boolean(live&&unit&&transferId&&validSource(from.value)&&validDestination(to.value)&&from.value!==to.value&&quantityValid);
+    return {available,ready,quantity,fromLocationId:from.value,toLocationId:to.value};
   };
   const sync=()=>{
     if(previousSource!==from.value){qty.value='';previousSource=from.value;}
@@ -166,7 +145,7 @@ export function openPositionTransferX(itemId, fromLocationId = '', onSaved = () 
     event.preventDefault();
     const d=draft();if(busy||!d.ready||token!==getInventorySupplierAuthToken())return;
     const candidate={transferId,fromLocationId:d.fromLocationId,toLocationId:d.toLocationId,
-      lines:d.emptyAssignment?[]:[{itemId,quantity:d.quantity,unit}],assignmentItemIds:[itemId]};
+      lines:[{itemId,quantity:d.quantity,unit}]};
     if(submitted&&JSON.stringify(submitted)!==JSON.stringify(candidate)){
       error.textContent='Предыдущая операция не подтверждена. Откройте перемещение заново.';return;
     }
@@ -195,17 +174,17 @@ export function openInventoryTransfer(onSaved = () => {}, {
   const chosen=new Set(),drafts=new Map(),expanded=new Map();
   const criteria=inventoryCriterionGroups(),levels=[stockRootCriterion(criteria),...stockNestedCriteria(criteria)];
   let membership=new Map();
-  let filters={availability:tableMode?'positive':'',unit:'',category:'',productType:''},sort='original',query='';
+  let filters={unit:'',category:'',productType:''},sort='original',query='';
   const token=getInventorySupplierAuthToken();
   const liveItem=row=>getInventoryItem(row.itemId);
   const filterOptions=key=>[...new Set(sourceRows().map(({item})=>String(item[key]||'')).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ru'));
-  const matchesSource=item=>!fromSource()||inventoryItemBelongsToStorage(item,fromSource());
+  const matchesSource=item=>fromSource()?inventoryItemBelongsToStorage(item,fromSource()):Number(item.balance)>0;
   let fromSource=()=>fromDefault;
   // The initial selection is the pool, never permission to transfer from another warehouse.
   const sourceRows=()=>selected.map((row,index)=>({item:liveItem(row),index})).filter(({item})=>item&&matchesSource(item));
   const visibleRows=()=>{
     const needle=query.trim().toLocaleLowerCase('ru');
-    const rows=sourceRows().filter(({item})=>(!needle||[item.name,item.sku,item.barcode,item.manufacturer,item.category,item.productType].some(v=>String(v||'').toLocaleLowerCase('ru').includes(needle)))&&transferAvailabilityMatches(item,fromSource(),filters.availability)&&(!filters.unit||displayUnit(item.unit)===filters.unit)&&(!filters.category||item.category===filters.category)&&(!filters.productType||item.productType===filters.productType));
+    const rows=sourceRows().filter(({item})=>(!needle||[item.name,item.sku,item.barcode,item.manufacturer,item.category,item.productType].some(v=>String(v||'').toLocaleLowerCase('ru').includes(needle)))&&(!filters.unit||displayUnit(item.unit)===filters.unit)&&(!filters.category||item.category===filters.category)&&(!filters.productType||item.productType===filters.productType));
     if(sort==='name-asc'||sort==='name-desc')rows.sort((a,b)=>a.item.name.localeCompare(b.item.name,'ru',{numeric:true})*(sort==='name-asc'?1:-1));
     if(sort==='balance-asc'||sort==='balance-desc')rows.sort((a,b)=>(stockAt(a.item,fromSource())-stockAt(b.item,fromSource()))*(sort==='balance-asc'?1:-1));
     return rows;
@@ -226,8 +205,7 @@ export function openInventoryTransfer(onSaved = () => {}, {
         options: [{ value: '', label: 'Выберите склад назначения' }, ...places] }) +
       (batch
         ? '<div class="ui-table-totals stock-selection-totals" data-transfer-summary><output class="inventory-transfer-count stock-table-selection-count" aria-label="Всего позиций: '+selected.length+'; выбрано: 0" aria-live="polite">'+selected.length+' / 0</output><output data-transfer-total aria-live="polite">0</output></div>' +
-          '<div data-inventory-transfer-rows></div>' +
-          '<p class="ui-list__secondary">Без количества — только карточка в другом складе. С количеством — перемещение остатка.</p>'
+          '<div data-inventory-transfer-rows></div>'
         : select({ label: 'Складская единица', name: 'itemId', value: '',
             options: [{ value: '', label: 'Выбрать позицию' },
               ...stock.map(item => ({
@@ -242,11 +220,10 @@ export function openInventoryTransfer(onSaved = () => {}, {
           ) +
           '<p class="ui-list__secondary" data-inventory-transfer-unit></p>') +
       '<p class="form-error" role="alert" data-inventory-transfer-error></p>' +
-      (batch?'<p class="ui-list__secondary" role="status" data-inventory-transfer-result hidden></p>':'') +
       '<div data-inventory-transfer-actions hidden>' +
         actionBlock(button('Применить', { type: 'submit' })) +
       '</div>' +
-    '</form>'+ (batch?actionBlock(button('Удалить',{variant:'danger',data:'data-transfer-unassign data-ui-keyboard-action="auxiliary"',disabled:true}),{className:'inventory-transfer-delete-footer'}):'');
+    '</form>';
   const host = existingLayer?.isConnected ? existingLayer : mountModal(document.body, modal(
     markup, { title: 'Перемещение', variant: 'q', surface: 'app', ...(tableMode?{className:'inventory-transfer-table-q'}:{}) },
   ));
@@ -263,10 +240,6 @@ export function openInventoryTransfer(onSaved = () => {}, {
   const rowsHost = form.querySelector('[data-inventory-transfer-rows]');
   const actions = form.querySelector('[data-inventory-transfer-actions]');
   const submit = actions.querySelector('[type="submit"]');
-  const result=form.querySelector('[data-inventory-transfer-result]');
-  const remove=host.querySelector('[data-transfer-unassign]');
-  const removeFooter=remove?.parentElement;
-  if(removeFooter){removeFooter.hidden=true;if(desktop)pinDesktopQDanger(remove);}
   let headerSelectors=null,search=null,filterButton=null,sortButton=null;
   if(desktop){
     // Keep the standard Q action row, use the standard secondary row for
@@ -335,7 +308,6 @@ export function openInventoryTransfer(onSaved = () => {}, {
     }
     if(!actions.children.length)actions.remove();
   }
-  if(tableMode)filterButton?.setAttribute('aria-pressed','true');
   const currentSource = () => String(form.elements.namedItem('fromLocationId')?.value || '');
   const currentDestination = () => String(form.elements.namedItem('toLocationId')?.value || '');
   fromSource=currentSource;
@@ -444,7 +416,7 @@ export function openInventoryTransfer(onSaved = () => {}, {
       if(workbench&&chosen.size>500)problem='За один раз можно выбрать не более 500 позиций.';
       for (const { item, input } of readBatch()) {
         if(problem)break;
-        if (!input || input === '0') continue; // This row only assigns the card.
+        if (!input || Number(input)<=0) { problem='Укажите положительное количество: '+item.name;break; }
         const quantity = Number(input.replace(',', '.'));
         const stockUnit = String(item.unit || '');
         if (!stockUnit || !Number.isFinite(quantity) || quantity < 0 ||
@@ -484,11 +456,6 @@ export function openInventoryTransfer(onSaved = () => {}, {
     submit.disabled = !ready;
     if(workbench){
       for(const node of [...form.querySelectorAll('input,button'),...headerSelectors?.querySelectorAll('button')||[],search,filterButton,sortButton].filter(Boolean))if(node!==submit)node.disabled=pending;
-      if(removeFooter){
-        const canRemove=validLocation(from)&&!to&&chosen.size>0;
-        removeFooter.hidden=!canRemove;
-        remove.disabled=pending||!canRemove||Boolean(submittedPayload);
-      }
       syncChecks();
     }
     if (message || problem) error.textContent = problem;
@@ -530,7 +497,6 @@ export function openInventoryTransfer(onSaved = () => {}, {
     ],sort,value=>{sort=value;sortButton.setAttribute('aria-pressed',String(sort!=='original'));refresh();}));
     const choice=(name,label,values,current)=>select({name,label,value:current,options:[{value:'',label:'Все'},...values]});
     filterButton?.addEventListener('click',()=>inventoryDesktopFilter(filterButton,filters,state=>
-      choice('availability','Остаток',[{value:'positive',label:'Есть остаток'},{value:'zero',label:'Нет остатка'}],state.availability)+
       choice('unit','Единица',[...new Set(filterOptions('unit').map(displayUnit))].map(value=>({value,label:value})),state.unit)+
       choice('category','Группа',filterOptions('category').map(value=>({value,label:value})),state.category)+
       choice('productType','Значение',filterOptions('productType').map(value=>({value,label:value})),state.productType),
@@ -541,56 +507,12 @@ export function openInventoryTransfer(onSaved = () => {}, {
     owner.addEventListener('input',onInput);
   }
 
-  remove?.addEventListener('click',()=>{
-    if(pending||remove.disabled||currentDestination())return;
-    const source=currentSource(),ids=readBatch().map(row=>String(row.item.itemId));
-    if(!validLocation(source)||!ids.length)return;
-    const warehouse=places.find(place=>place.value===source)?.label||'';
-    const dialog=mountModal(document.body,modal(
-      '<p>Удалить выбранные позиции со склада «'+escapeHtml(warehouse)+'»? Позиции с остатками останутся. Карточки товаров и другие склады сохранятся.</p>'+
-      '<p class="form-error" role="alert" data-transfer-unassign-error></p>'+
-      actionBlock(button('Удалить',{variant:'critical',data:'data-transfer-unassign-confirm'})+button('Отмена',{variant:'secondary',data:'data-transfer-unassign-cancel'})),
-      {title:'Удаление',variant:'x',xRole:'action',surface:'app'}));
-    if(!dialog)return;
-    const confirm=dialog.querySelector('[data-transfer-unassign-confirm]');
-    const cancel=dialog.querySelector('[data-transfer-unassign-cancel]');
-    const problem=dialog.querySelector('[data-transfer-unassign-error]');
-    cancel.addEventListener('click',()=>dialog.v2Close?.());
-    confirm.addEventListener('click',async()=>{
-      if(pending||currentSource()!==source||currentDestination()||token!==getInventorySupplierAuthToken())return;
-      pending=true;confirm.disabled=true;cancel.disabled=true;validate();
-      const removed=[],retained=[];
-      try{
-        // Core accepts at most 500 IDs; each response is authoritative.
-        for(let i=0;i<ids.length;i+=500){
-          const report=await unassignInventoryStorageItems(source,ids.slice(i,i+500));
-          removed.push(...report.removedItemIds);retained.push(...report.retainedItemIds);
-          for(const id of report.removedItemIds){chosen.delete(String(id));drafts.delete(String(id));}
-          if(token!==getInventorySupplierAuthToken())return;
-        }
-        dialog.v2Close?.();
-        if(result){result.hidden=false;result.textContent='Удалено: '+removed.length+'. Осталось: '+retained.length+'.';}
-      }catch(cause){
-        // If a later batch fails, already confirmed deletions stay committed.
-        if(problem)problem.textContent=(removed.length?'Удалено: '+removed.length+'. ':'')+(cause?.message||'Не удалось удалить позиции со склада.');
-        confirm.disabled=true;cancel.disabled=false;
-      }finally{
-        pending=false;
-        if(host.isConnected&&token===getInventorySupplierAuthToken()){
-          if(removed.length||retained.length)onSaved();
-          if(host.isConnected){renderBatch();validate();}
-        }
-      }
-    });
-  });
   form.addEventListener('submit', async event => {
     event.preventDefault();
     if (pending || !validate({ message: true })) return;
     const from = currentSource(), to = currentDestination();
     let lines = [];
-    let assignmentItemIds = [];
     if (batch) {
-      assignmentItemIds = readBatch().map(row=>row.item.itemId);
       lines = readBatch().filter(row => Number(row.input) > 0).map(row => ({
         itemId: row.item.itemId, quantity: Number(row.input), unit: row.item.unit,
       }));
@@ -607,7 +529,7 @@ export function openInventoryTransfer(onSaved = () => {}, {
       return;
     }
     const candidate = { transferId, fromLocationId: from || 'primary',
-      toLocationId: to, lines, ...(batch ? { assignmentItemIds } : {}) };
+      toLocationId: to, lines };
     if (submittedPayload && JSON.stringify(submittedPayload) !== JSON.stringify(candidate)) {
       error.textContent = 'Предыдущая попытка не подтверждена. Откройте перенос заново.';
       return;
@@ -619,7 +541,7 @@ export function openInventoryTransfer(onSaved = () => {}, {
       await transferInventoryStock(submittedPayload);
       if(workbench){
         if(!host.isConnected||token!==getInventorySupplierAuthToken())return;
-        for(const id of assignmentItemIds){chosen.delete(String(id));drafts.delete(String(id));}
+        for(const {itemId} of lines){chosen.delete(String(itemId));drafts.delete(String(itemId));}
         submittedPayload=null;transferId=globalThis.crypto?.randomUUID?.()||'';
         pending=false;onSaved();
         if(host.isConnected){renderBatch();validate();}

@@ -592,24 +592,6 @@ export function updateInventoryStorageLocation(locationId, value) {
   });
 }
 
-export async function unassignInventoryStorageItems(locationId,itemIds) {
-  let result=null;
-  await inventoryRequest('/storage-locations/'+encodeURIComponent(locationId)+'/unassign-items',{
-    method:'POST',body:JSON.stringify({itemIds}),
-    verifySnapshot:payload=>{
-      const report=payload?.storageUnassignment;
-      if(!Array.isArray(payload?.items)||!Array.isArray(report?.removedItemIds)||!Array.isArray(report?.retainedItemIds))
-        throw new Error('Сервер не подтвердил удаление позиций со склада.');
-      const returned=[...report.removedItemIds,...report.retainedItemIds].map(String);
-      if(returned.length!==itemIds.length||new Set(returned).size!==returned.length||returned.some(id=>!itemIds.includes(id)))
-        throw new Error('Сервер вернул неполный результат удаления.');
-      result=report;
-    }
-  });
-  if(!result)throw new Error('Сеанс изменился. Откройте склад заново.');
-  return result;
-}
-
 export function transferInventoryStock(value) {
   return inventoryRequest('/transfers', { method: 'POST', body: JSON.stringify(value) });
 }

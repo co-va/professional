@@ -1613,8 +1613,6 @@
  .v2-app--workspace .inventory-transfer-desktop-q [data-inventory-transfer-rows] .ui-compact-check__label:empty,
  .v2-app--workspace .inventory-movement-desktop-q [data-inventory-table] .ui-compact-check__label:empty{display:none}
  .v2-app--workspace .inventory-transfer-desktop-q [data-inventory-transfer-form]{row-gap:0}
- .v2-app--workspace .inventory-transfer-desktop-q .inventory-transfer-delete-footer{position:static;justify-self:end;width:max-content;margin:12px 0 0;background:transparent}
- .v2-app--workspace .inventory-transfer-desktop-q .inventory-transfer-delete-footer[hidden]{display:none!important}
  .v2-app--workspace .inventory-transfer-desktop-q .inventory-transfer-count,
  .v2-app--workspace .inventory-movement-desktop-q :is(.inventory-movement-count,[data-inventory-movement-count],[data-inventory-audit-count],[data-inventory-audit-included-count]){display:block;justify-self:start;margin:12px 0 6px;padding:0 4px;font-size:13px;line-height:18px;font-variant-numeric:tabular-nums;color:var(--text-secondary)}
  .v2-app--workspace .inventory-transfer-desktop-q [data-inventory-transfer-rows]+.ui-list__secondary{margin-top:12px}
@@ -1668,7 +1666,6 @@
 .inventory-transfer-mobile-name{display:flex;align-items:center;gap:8px;min-width:0}
 .inventory-transfer-mobile-name>.ui-compact-check{flex:0 0 auto}
 .inventory-transfer-mobile-select-all{margin-bottom:8px}
-.inventory-transfer-delete-footer[hidden]{display:none!important}
 
 /* Movement documents and selection share the existing compact inventory Q table rules. */
 @media (min-width:768px) and (min-height:600px){

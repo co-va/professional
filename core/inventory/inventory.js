@@ -47,7 +47,7 @@ import { getAuthToken as getInventorySupplierAuthToken } from '../auth.js';
 import { renderInventoryOrders, openInventoryOrderFromStock, orderNumber } from './orders.js';
 import { classificationOptions, openInventoryClassificationGroups,
   inventoryCriterionGroups, criterionOptions } from './classification.js';
-import { openInventoryStoragePicker, inventoryStorageChoices, reconcileLegacyInventoryStorage } from './storage.js';
+import { openInventoryStoragePicker, inventoryStorageChoices } from './storage.js';
 import { openInventoryTransfer } from './movement-transfer.js';
 import { renderStockBrandList, buildStockCatalogGroups, stockRootCriterion, stockNestedCriteria } from './stock-catalog.js';
 import { stockGroupTree, sortedStockChildren, stockGroupValue, stockGroupPath, stockCriterionLevel, stockCriterionColor, stockColorStyle } from './grouping.js';
@@ -4313,26 +4313,8 @@ export async function renderInventory(root, section = 'stock') {
     return () => {};
   }
 
-  // Excel A/B labels survived the schema migration in InventoryItem.location.
-  // Before switching the Stock view to named locations, automatically restore
-  // their actual locations and remaining physical balances via Core's atomic
-  // stock-transfer API. The operation is idempotent and has no extra button.
-  let legacyError=null;
-  if (section === 'stock') {
-    try {
-      await reconcileLegacyInventoryStorage();
-    } catch (error) {
-      legacyError=error instanceof Error ? error.message : 'Не удалось восстановить старые склады.';
-    }
-  }
   if (section === 'movements') renderMovements(root);
   else if (section === 'orders') await renderOrders(root);
-  else {
-    renderStock(root);
-    if (legacyError) openNotice({
-      title:'Не удалось сопоставить склады',
-      message:legacyError+'. Существующие товары не удалены; проверьте склады и повторите вход.',
-    });
-  }
+  else renderStock(root);
   return () => {};
 }
