@@ -427,7 +427,7 @@ try {
   assert.equal(await catalogSearch.evaluate(node=>getComputedStyle(node,'::placeholder').color),'rgb(65, 72, 79)');
   assert.ok(await catalog.locator('[data-company-upload]').isVisible());
 
-  const companyAction=catalog.locator('[data-company-catalog-selection-actions]');
+  const companyAction=catalog.locator('[data-inline-editor-bulk]');
   const catalogApply=catalog.locator('[data-stock-supplier-create-selected]');
   assert.equal(await companyAction.isVisible(),false);
   assert.equal(await catalogApply.isVisible(),false);
@@ -442,14 +442,15 @@ try {
   assert.equal(await bulkApply.isVisible(),false);
   await checkA.check();await checkB.check();
   assert.ok(await bulkApply.isVisible(),'Selection enabled in editor');
-  assert.equal(await companyAction.isVisible(),false,'View Apply never appears in editor');
+  assert.equal(await catalog.locator('[data-v2-z-header-content] [data-company-catalog-selection-actions]').count(),0,'No header Apply');
   await bulkApply.click();
   const bulkField=page.locator('[name="catalogBulkField"]');
-  const bulkOptions=await bulkField.locator('..').locator('[data-ui-select-trigger]').getAttribute('data-options');
-  assert.deepEqual(JSON.parse(bulkOptions).map(x=>x.value),['unit','supplierAvailable'],'Only unit and availability are bulk-editable');
-  await bulkField.locator('..').locator('[data-ui-select-trigger]').click();
-  await page.locator('[data-ui-selector] [data-ui-select-option][data-value="supplierAvailable"]').click();
-  await page.locator('[data-catalog-bulk-available]').setChecked(false);
+  assert.deepEqual(await bulkField.locator('option').evaluateAll(nodes=>nodes.map(node=>node.value)),['','unit','supplierAvailable','stock']);
+  await bulkField.selectOption('supplierAvailable');
+  await page.locator('[name="catalogBulkValue"]').selectOption('false');
+  assert.equal(await page.locator('[data-ui-selector]').count(),0,'No nested selector modal');
+  const spacing=await page.locator('[data-catalog-bulk-apply]').evaluate(node=>node.getBoundingClientRect().top-node.closest('form').querySelector('[name="catalogBulkValue"]').getBoundingClientRect().bottom);
+  assert.ok(spacing>=12,'Visible spacing before Apply: '+spacing);
   const writesBeforeBulk=catalogWrites.length;
   await page.locator('[data-catalog-bulk-apply]').click();
   assert.equal(await catalog.locator('input[data-stock-supplier-available="smoke-catalog-a"]').isChecked(),false);
@@ -542,9 +543,8 @@ try {
   assert.ok(await companyAction.isVisible());
   assert.equal(await catalogApply.isVisible(),false,'Order requires positive quantity');
   assert.equal(await companyAction.textContent(),'Применить');
-  assert.equal(await companyAction.evaluate(node=>getComputedStyle(node).backgroundColor),'rgb(224, 214, 214)');
-  assert.ok(await companyAction.evaluate(node=>Boolean(node.closest('[data-v2-z-header-content]'))),'Apply belongs to header buttons');
-  assert.equal(await bulkApply.isVisible(),false);
+  assert.ok(await companyAction.evaluate(node=>Boolean(node.closest('[data-inline-editor-actions]'))),'Apply belongs to the single floating action container');
+  assert.equal(await catalog.locator('[data-inline-editor-bulk]').count(),1,'One Apply in both modes');
   assert.equal(await catalog.locator('[data-company-catalog-hide]').count(),0);
   await companyAction.click();
   const menuChoices=page.locator('[data-company-catalog-choice]');
