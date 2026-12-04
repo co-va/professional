@@ -1424,7 +1424,8 @@ function openInventoryOrderInvoice(root, orderId, onSaved = () => {}, companies 
       const index=Number(split.dataset.invoiceSplit),line=lines[index];
       const offer=optionsFor(line).find(option=>!lines.some(value=>value.itemId===line.itemId&&value.offerId===option.value));
       if(!offer)return;
-      const next={...line,packages:1};if(Number(line.packages)>1)line.packages=Number(line.packages)-1;
+      if(Number(line.packages)<2){errorHost.textContent='Для разделения нужно не менее двух упаковок.';return;}
+      const next={...line,packages:1};line.packages=Number(line.packages)-1;
       assignQuote(next,offer.value,true);lines.splice(index+1,0,next);redraw();
     }
   });

@@ -19,13 +19,16 @@ assert.match(form,/label: 'Закупка, ₽'/);
 assert.match(form,/disabled: receipt !== 'уп\.'/);
 assert.match(form,/disabled: locked/);
 assert.match(form,/label: 'Производитель'/);
-assert.match(form,/label: '№ позиции'/);
+assert.match(form,/field\(\{label:'Код',name:'code',value:original\.code,readonly:true/);
+assert.doesNotMatch(form,/label: '№ позиции'/);
 assert.match(form,/data-stock-groups/);
-assert.match(form,/label: 'Артикул'/);
+assert.match(form,/select\(\{label:'Артикул',name:'skuPair',value:String\(selectedPair\)/);
 // Latest owner contract: barcode belongs to the stock card, not to the
 // supplier offer editor. Duplicate physical identities must be rejected.
-assert.match(form,/field\(\{ label: 'Штрихкод', name: 'barcode', value: original\.barcode \}\)/);
-assert.match(form,/if\(barcode&&\(creating\|\|barcode!==original\.barcode\)&&getInventoryItems\(\)\.some\(row=>row\.itemId!==item\.itemId&&String\(row\.barcode\|\|''\)\.trim\(\)===barcode\)\)/);
+assert.match(form,/select\(\{label:'Штрихкод',name:'barcodePair',value:String\(selectedPair\)/);
+assert.match(form,/selectedPair=index;\}[\s\S]*drawIdentifiers\(\);/);
+assert.match(form,/patch\.sku=read\('sku'\);patch\.barcode=read\('barcode'\);/);
+assert.match(form,/if\(barcode&&\(creating\|\|barcode!==original\.barcode\)&&getInventoryItems\(\)\.some\(row=>row\.itemId!==item\.itemId&&stockIdentifierPairs\(row\)\.some\(pair=>pair\.barcode===barcode\)\)\)/);
 assert.match(inventory,/stockTableLinkedBarcode/);
 assert.match(inventory,/label:'Артикул \/ Штрихкод'/);
 const sections=['Позиция','Классификация','Расход','Продажа','Запас и контроль','Учёт'];
@@ -49,7 +52,7 @@ assert.doesNotMatch(counterparties, /if \(check\) check\.click\(\);/);
 const details = counterparties.slice(counterparties.indexOf('function openCatalogProductDetails('),
   counterparties.indexOf('function catalogItemList('));
 assert.match(details, /\['Артикул',/);
-assert.match(details, /\['Краткое название', row\.shortName \|\| stockItem\?\.name/);
+assert.match(details, /\['Краткое название', stockItem\?\.name \|\| row\.shortName/);
 assert.doesNotMatch(details, /data-company-selection-card|data-company-product-check/);
 assert.match(counterparties, /catalog\/link-status/);
 assert.match(counterparties, /label: 'Скидка по договору', name: 'discountPercent'/,

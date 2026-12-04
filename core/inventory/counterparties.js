@@ -553,7 +553,7 @@ async function applyStockSupplierSelection(company,rows,quantities,pending,onPro
   if(!Array.isArray(response.statuses))throw new Error('Связи каталога не подтверждены.');
   const statuses=new Map(response.statuses.map(row=>[String(row.catalogItemId),row]));
   const stock=getInventoryItems(),norm=supplierMatchKey;
-  const usedItems=new Set(),usedNames=new Set();
+  const usedNames=new Set();
   const plans=rows.map(row=>{
     const id=String(row.id),status=statuses.get(id),quantity=stockSupplierOrderQuantity(quantities.get(id));
     if(!status||status.status==='conflict')throw new Error('Проверьте связь позиции: '+row.name);
@@ -574,7 +574,6 @@ async function applyStockSupplierSelection(company,rows,quantities,pending,onPro
       if(usedNames.has(key)||stock.some(entry=>String(entry.itemId)!==String(item?.itemId||'')&&norm(entry.name)===key))throw new Error('Название уже используется: '+name);
       usedNames.add(key);
     }
-    if(item)usedItems.add(String(item.itemId));
     const price=orderOptions.prices?.has(id)?orderOptions.prices.get(id):supplierEffectivePrice(row,company);
     if(quantity>0){
       if(price==null||!Number.isFinite(price)||price<0||price>100000000)throw new Error('Укажите цену закупки: '+row.name);
@@ -997,7 +996,7 @@ function openStockSupplierBrand(company,brand,categories,onLinked,{zLayer=null,z
       });
     });
     else host.querySelectorAll('[data-company-product]').forEach(node=>node.addEventListener('click',()=>{
-      const row=byId.get(String(node.dataset.companyProduct));if(row)openCatalogRow(company,row,{onLinked});
+      const row=byId.get(String(node.dataset.companyProduct));if(row)openCatalogRow(company,row,{itemId:statuses.get(String(row.id))?.itemId||'',onLinked:()=>{onLinked?.();onReload?.();}});
     }));
     sync();
   };
@@ -1554,7 +1553,8 @@ function openCatalogProductDetails(row, status = null, company = null, onSaved =
     ? getInventoryItems().find(item => String(item.itemId) === String(status.itemId)) : null;
   const rows = [
     ['Артикул', row.supplierSku || '—'],
-    ['Краткое название', row.shortName || stockItem?.name || '—'],
+    ['Код',status?.status==='linked'?stockItem?.code:''],
+    ['Краткое название', stockItem?.name || row.shortName || '—'],
     ['Наименование поставщика', row.name],
     ['Производитель', row.manufacturer || row.brand],
     ['Штрихкод', row.barcode],
@@ -1573,9 +1573,13 @@ function openCatalogProductDetails(row, status = null, company = null, onSaved =
   const layer = mountModal(document.body, modal(
     list({ className: 'ui-list--dense',
       items: rows.map(([title, value]) => ({ title, right: [String(value)] })),
-    }) + (onSaved ? actionBlock(button('Изменить', { data: 'data-company-product-edit' })) : ''),
+    }) + (company&&status?.status!=='linked'?actionBlock(button('Связать',{data:'data-company-product-link'})):'')+
+    (onSaved ? actionBlock(button('Изменить', { data: 'data-company-product-edit' })) : ''),
     { title: 'Данные товара', variant: 'q', surface: 'app' },
   ));
+  layer?.querySelector('[data-company-product-link]')?.addEventListener('click',()=>{
+    layer.v2Close?.();openCatalogRow(company,row,{itemId:status?.itemId||'',onLinked:onSaved||(()=>{})});
+  });
   layer?.querySelector('[data-company-product-edit]')?.addEventListener('click', () => {
     layer.v2Close?.();
     openSupplierProductEditor(company, row, onSaved);

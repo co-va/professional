@@ -399,7 +399,7 @@ export function openStockItemQEditor(itemId = '', defaults = {}, onSaved = () =>
   const input = name => form.elements.namedItem(name);
   const pairs=stockIdentifierPairs(item);
   let selectedPair=pairs.findIndex(pair=>pair.sku===original.sku&&pair.barcode===original.barcode);
-  let addingPair=creating||selectedPair<0||!original.sku||!original.barcode;
+  let addingPair=creating||selectedPair<0;
   const identityHost=form.querySelector('[data-stock-identifier-fields]');
   const drawIdentifiers=()=>{
     if(addingPair){
@@ -415,7 +415,7 @@ export function openStockItemQEditor(itemId = '', defaults = {}, onSaved = () =>
   drawIdentifiers();
   identityHost.addEventListener('change',event=>{
     if(!['skuPair','barcodePair'].includes(event.target?.name))return;
-    if(event.target.value==='add'){addingPair=true;selectedPair=-1;}
+    if(event.target.value==='add'){addingPair=true;if(original.sku&&original.barcode)selectedPair=-1;}
     else {const index=Number(event.target.value);if(!pairs[index])return;selectedPair=index;}
     drawIdentifiers();
   });
