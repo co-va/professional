@@ -503,6 +503,8 @@ try {
     assert.equal(await q.locator('[data-inventory-transfer-rows] table').count(),mobile?0:1);
     assert.equal(await q.locator('[data-transfer-check]').count(),2,'No prior selection opens all positive stock rows');
     assert.equal(await q.locator('[data-transfer-unassign]').count(),0,'No virtual membership removal action');
+    assert.ok(await q.locator('input[name^="transfer-count-"]').count()>0,'Transfer exposes receipt counts');
+    assert.ok(await q.locator('input[name^="transfer-amount-"]').count()>0,'Transfer exposes gross weight / amount');
     if(mobile)assert.ok(await q.locator('[data-transfer-mobile-row]').evaluateAll(nodes=>nodes.every(node=>Math.abs(node.getBoundingClientRect().height-44)<1)));
     assert.ok(await q.locator('[data-table-group-level="manufacturer"]').count()>0);
     await q.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());

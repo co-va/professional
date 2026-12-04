@@ -1,6 +1,6 @@
 // E «Движения» owns the only transfer editor. «Остатки» passes its
 // selection to this editor; Core is the sole owner of quantities/movements.
-import { actionBlock, button, compactButton, field, list, modal, mountModal, select, twoColumnLayout } from '../../ui/ui.js';
+import { actionBlock, button, compactButton, field, list, modal, mountModal, select } from '../../ui/ui.js';
 import { escapeHtml } from '../../ui/utils/escape-html.js';
 import { getInventoryItem, getInventoryItems, getInventoryStorageLocations } from './data.js';
 import { transferInventoryStock } from './service.js';
@@ -27,19 +27,6 @@ const quantityLabel = value => Number(value || 0).toLocaleString('ru-RU', {
 const stockAt = (item, locationId) => Number((item?.locationBalances || [])
   .find(row => row.locationId === locationId)?.balance || 0);
 
-function transferUnits(item) {
-  if (!item) return [];
-  const stock = String(item.unit || '').trim();
-  const receipt = String(item.receiptUnit || '').trim();
-  const explicit = Array.isArray(item.conversionRules)
-    && item.conversionRules.some(row => row.unit === receipt && Number(row.stockPerUnit) > 0);
-  const net = item.grossWeight != null && item.tareWeight != null
-    ? Number(item.grossWeight) - Number(item.tareWeight)
-    : Number(item.netPackageWeight || 0);
-  const knownPack = Number(item.packageQuantity) > 0 || net > 0 || explicit;
-  return [...new Set([...(receipt && (receipt === stock || knownPack) ? [receipt] : []), stock])].filter(Boolean);
-}
-
 // In the overall view, infer a source only if it is unambiguous. In a
 // warehouse-scoped view the passed location is authoritative.
 function inferredSource(items, places) {
@@ -55,7 +42,6 @@ function inferredSource(items, places) {
 }
 
 function displayUnit(value){const raw=String(value||'').trim();return /^(г|гр\.?|грамм(?:ы|ов)?|gr)$/i.test(raw)?'г':raw;}
-const pieceUnit=value=>/^(шт\.?|уп\.?|pcs)$/i.test(String(value||''));
 // Location labels and balances come from the same authoritative stock snapshot.
 export function positionTransferLocations(item, places) {
   const unit=displayUnit(item.unit);
@@ -142,7 +128,7 @@ export function openPositionTransferX(itemId, fromLocationId = '', onSaved = () 
 }
 
 export function openInventoryTransfer(onSaved = () => {}, {
-  selectedItemIds = [], fromLocationId = '', existingLayer = null, tableMode = true, manufacturer = '',
+  selectedItemIds = [], fromLocationId = '', existingLayer = null, manufacturer = '',
 } = {}) {
   const desktop=inventoryDesktop(document.querySelector('[data-v2-app]'));
   const stock = getInventoryItems();
@@ -150,8 +136,6 @@ export function openInventoryTransfer(onSaved = () => {}, {
   const selected = !selectedItemIds.length
     ? stock.filter(item=>!manufacturer||(String(item.manufacturer||'').trim()||'Без производителя')===manufacturer)
     : explicitlySelected;
-  const batch = true;
-  const workbench=true;
   const chosen=new Set(),drafts=new Map(),expanded=new Map();
   const criteria=inventoryCriterionGroups(),levels=[stockRootCriterion(criteria),...stockNestedCriteria(criteria)];
   let membership=new Map();
@@ -173,33 +157,19 @@ export function openInventoryTransfer(onSaved = () => {}, {
   const places = options();
   const validLocation = id => places.some(place => place.value === id);
   const fromDefault = validLocation(fromLocationId) ? fromLocationId
-    : batch && (!tableMode||selectedItemIds.length) ? inferredSource(selected, places) : '';
+    : inferredSource(selected, places);
   const toDefault = '';
   let transferId = globalThis.crypto?.randomUUID?.() || '';
   let pending = false;
   let submittedPayload = null;
 
-  const markup = '<form class="form-grid'+(tableMode?' inventory-transfer-table-form':'')+'" data-inventory-transfer-form>' +
+  const markup = '<form class="form-grid inventory-transfer-table-form" data-inventory-transfer-form>' +
       select({ label: 'Из склада', name: 'fromLocationId', value: fromDefault, className:desktop?'stock-desktop-select':'',
         options: [{ value: '', label: 'Выберите исходный склад' }, ...places] }) +
       select({ label: 'В склад', name: 'toLocationId', value: toDefault, className:desktop?'stock-desktop-select':'',
         options: [{ value: '', label: 'Выберите склад назначения' }, ...places] }) +
-      (batch
-        ? '<div class="ui-table-totals stock-selection-totals" data-transfer-summary><output class="inventory-transfer-count stock-table-selection-count" aria-label="Всего позиций: '+selected.length+'; выбрано: 0" aria-live="polite">'+selected.length+' / 0</output><output data-transfer-total aria-live="polite">0</output></div>' +
-          '<div data-inventory-transfer-rows></div>'
-        : select({ label: 'Складская единица', name: 'itemId', value: '',
-            options: [{ value: '', label: 'Выбрать позицию' },
-              ...stock.map(item => ({
-                value: item.itemId,
-                label: [item.manufacturer, item.name].filter(Boolean).join(' · '),
-              }))], searchable: true }) +
-          twoColumnLayout(
-            field({ label: 'Количество', name: 'quantity', value: '', type: 'number',
-              min: '0.001', step: 'any', required: true }),
-            '<div data-inventory-transfer-unit-picker></div>',
-            { ariaLabel: 'Количество и единица переноса' },
-          ) +
-          '<p class="ui-list__secondary" data-inventory-transfer-unit></p>') +
+      '<div class="ui-table-totals stock-selection-totals" data-transfer-summary><output class="inventory-transfer-count stock-table-selection-count" aria-label="Всего позиций: '+selected.length+'; выбрано: 0" aria-live="polite">'+selected.length+' / 0</output><output data-transfer-total aria-live="polite">0</output></div>' +
+      '<div data-inventory-transfer-rows></div>' +
       '<p class="form-error" role="alert" data-inventory-transfer-error></p>' +
       '<div data-inventory-transfer-actions hidden>' +
         actionBlock(button('Применить', { type: 'submit' })) +
@@ -216,12 +186,10 @@ export function openInventoryTransfer(onSaved = () => {}, {
   }
   const form = host.querySelector('[data-inventory-transfer-form]');
   const error = form.querySelector('[data-inventory-transfer-error]');
-  const unit = form.querySelector('[data-inventory-transfer-unit]');
-  const unitHost = form.querySelector('[data-inventory-transfer-unit-picker]');
   const rowsHost = form.querySelector('[data-inventory-transfer-rows]');
   const actions = form.querySelector('[data-inventory-transfer-actions]');
   const submit = actions.querySelector('[type="submit"]');
-  let headerSelectors=null,search=null,filterButton=null,sortButton=null;
+  let search=null,filterButton=null,sortButton=null;
   if(desktop){
     // Keep the standard Q action row, use the standard secondary row for
     // search/filter/sort, and start the batch body with warehouse selectors.
@@ -236,22 +204,15 @@ export function openInventoryTransfer(onSaved = () => {}, {
       const warehouseSelectors=document.createElement('div');
       warehouseSelectors.className='inventory-transfer-selectors';
       warehouseSelectors.setAttribute('data-v2-layer-gesture-ignore','');
-      if(workbench){
-        // Keep inputs in their original form; events bubble exactly once.
-        form.prepend(warehouseSelectors);
-      }else{
-        headerSelectors=warehouseSelectors;
-        headerSelectors.setAttribute('data-desktop-q-secondary-tools','');
-        header.append(headerSelectors);
-      }
+      // Keep inputs in their original form; events bubble exactly once.
+      form.prepend(warehouseSelectors);
       for(const name of ['fromLocationId','toLocationId']){
         const input=form.elements.namedItem(name);
         const wrapper=input?.closest('.ui-select');
         if(!wrapper)continue;
-        if(!workbench)input.setAttribute('form',form.id);
         warehouseSelectors.append(wrapper);
       }
-      if(workbench){
+      {
         const tools=document.createElement('div');tools.className='inventory-transfer-query people-desktop-tools';
         tools.setAttribute('data-desktop-q-secondary-tools','');
         tools.setAttribute('data-v2-layer-gesture-ignore','');
@@ -265,7 +226,7 @@ export function openInventoryTransfer(onSaved = () => {}, {
     }
   }
 
-  if(tableMode&&!desktop){
+  if(!desktop){
     form.id='inventory-transfer-'+(transferId||String(Date.now()));
     submit.setAttribute('form',form.id);
     actions.hidden=false;
@@ -323,7 +284,6 @@ export function openInventoryTransfer(onSaved = () => {}, {
       data:'aria-label="'+escapeHtml((kind==='amount'&&hint==='г'?'Общий вес, г':hint)+': '+item.name)+'"'});
   };
   const syncChecks=()=>{
-    if(!workbench)return;
     const checks=[...rowsHost.querySelectorAll('[data-transfer-check]')];
     for(const check of checks)check.checked=chosen.has(check.dataset.transferCheck);
     const all=rowsHost.querySelector('[data-transfer-all]');
@@ -344,8 +304,8 @@ export function openInventoryTransfer(onSaved = () => {}, {
     }
   };
   const renderBatch = () => {
-    if (!batch || !rowsHost) return;
-    if(workbench){
+    if (!rowsHost) return;
+    {
       for(const id of chosen){const item=getInventoryItem(id);if(!item||!matchesSource(item)){chosen.delete(id);drafts.delete(id);}}
       const scroll=rowsHost.querySelector('.ui-data-table')?.scrollTop||0;
       {
@@ -373,31 +333,14 @@ export function openInventoryTransfer(onSaved = () => {}, {
       syncChecks();return;
     }
   };
-  const updateSingleUnit = () => {
-    if (batch) return;
-    const item = getInventoryItem(form.elements.namedItem('itemId')?.value);
-    const balance = stockAt(item, currentSource());
-    const units = transferUnits(item);
-    const previous = unitHost.querySelector('[name="quantityUnit"]')?.value;
-    unitHost.innerHTML = select({
-      label: 'Единица', name: 'quantityUnit',
-      value: units.includes(previous) ? previous : units[0] || '',
-      options: units.length
-        ? units.map(value => ({ value, label: value }))
-        : [{ value: '', label: '—' }],
-    });
-    unit.textContent = item
-      ? 'В выбранном складе: ' + quantityLabel(balance) + ' ' + item.unit : '';
-  };
-
   function validate({ message = false } = {}) {
     const from = currentSource();
     const to = currentDestination();
     let problem = '';
     if (!validLocation(to)) problem = '';
     else if (from && from === to) problem = 'Склады должны отличаться.';
-    else if (batch) {
-      if(workbench&&chosen.size>500)problem='За один раз можно выбрать не более 500 позиций.';
+    else {
+      if(chosen.size>500)problem='За один раз можно выбрать не более 500 позиций.';
       for (const {item,draft} of readBatch()) {
         if(problem)break;
         try{
@@ -406,30 +349,15 @@ export function openInventoryTransfer(onSaved = () => {}, {
           if(measured.actual>stockAt(item,from)+EPS)throw new Error('Недостаточный остаток.');
         }catch(error){problem=item.name+': '+error.message;break;}
       }
-    } else if (validLocation(from)) {
-      const item = getInventoryItem(form.elements.namedItem('itemId')?.value);
-      const quantity = Number(form.elements.namedItem('quantity')?.value);
-      const chosenUnit = form.elements.namedItem('quantityUnit')?.value;
-      if (!(item && Number.isFinite(quantity) && quantity > 0 &&
-            transferUnits(item).includes(chosenUnit) &&
-            (!['шт.', 'уп.'].includes(chosenUnit) || Number.isSafeInteger(quantity)))) {
-        problem = '';
-      }
     }
-    const ready = !pending && validLocation(to) && (!from || from !== to) &&
-      (batch ? !problem&&(!workbench||chosen.size>0&&validLocation(from)&&readBatch().length===chosen.size) : validLocation(from) &&
-        Boolean(getInventoryItem(form.elements.namedItem('itemId')?.value)) &&
-        Number(form.elements.namedItem('quantity')?.value) > 0 &&
-        transferUnits(getInventoryItem(form.elements.namedItem('itemId')?.value))
-          .includes(form.elements.namedItem('quantityUnit')?.value));
+    const ready = !pending && validLocation(to) && validLocation(from) && from!==to &&
+      !problem && chosen.size>0 && readBatch().length===chosen.size;
     // Keep the primary action visible; readiness only controls activation.
     actions.hidden = false;
-    submit.hidden = tableMode&&!ready;
+    submit.hidden = !ready;
     submit.disabled = !ready;
-    if(workbench){
-      for(const node of [...form.querySelectorAll('input,button'),...headerSelectors?.querySelectorAll('button')||[],search,filterButton,sortButton].filter(Boolean))if(node!==submit)node.disabled=pending;
-      syncChecks();
-    }
+    for(const node of [...form.querySelectorAll('input,button'),search,filterButton,sortButton].filter(Boolean))if(node!==submit)node.disabled=pending;
+    syncChecks();
     if (message || problem) error.textContent = problem;
     else error.textContent = '';
     return ready;
@@ -437,31 +365,30 @@ export function openInventoryTransfer(onSaved = () => {}, {
 
   let previousSource=currentSource();
   const onChange=event=>{
-    if(workbench&&event.target.matches('[data-transfer-check],[data-transfer-all],[data-transfer-group]')){
+    if(event.target.matches('[data-transfer-check],[data-transfer-all],[data-transfer-group]')){
       const check=event.target;
       const ids=check.matches('[data-transfer-all]')?visibleRows().map(row=>String(row.item.itemId)):check.matches('[data-transfer-group]')?membership.get(check.dataset.transferGroup)||[]:[check.dataset.transferCheck];
       for(const id of ids){if(check.checked)chosen.add(id);else chosen.delete(id);}
       validate();return;
     }
     if (event.target.name === 'fromLocationId') {
-      if(workbench&&previousSource!==currentSource()){chosen.clear();drafts.clear();previousSource=currentSource();}
+      if(previousSource!==currentSource()){chosen.clear();drafts.clear();previousSource=currentSource();}
       renderBatch();
-      updateSingleUnit();
-    } else if (event.target.name === 'itemId') updateSingleUnit();
+    }
     validate();
   };
   const onInput=event=>{
     // Native checkbox input fires before change. Do not reconcile the old Set
     // against the new native checked state until onChange records the choice.
-    if(workbench&&event.target.matches('[data-transfer-check],[data-transfer-all],[data-transfer-group]'))return;
-    const match=workbench&&/^transfer-(count|amount)-(\d+)$/.exec(event.target.name||'');
+    if(event.target.matches('[data-transfer-check],[data-transfer-all],[data-transfer-group]'))return;
+    const match=/^transfer-(count|amount)-(\d+)$/.exec(event.target.name||'');
     if(match){
       const item=selected[Number(match[2])];
       if(item){const id=String(item.itemId),draft=drafts.get(id)||{count:'',amount:''};draft[match[1]]=event.target.value;drafts.set(id,draft);if(event.target.value!=='')chosen.add(id);}
     }
     if(event.target.matches('input, select'))validate();
   };
-  if(workbench){
+  {
     const refresh=()=>{renderBatch();validate();};
     search?.addEventListener('input',()=>{query=search.value;refresh();});
     sortButton?.addEventListener('click',()=>inventoryDesktopSort(sortButton,[
@@ -475,26 +402,14 @@ export function openInventoryTransfer(onSaved = () => {}, {
       choice('productType','Значение',filterOptions('productType').map(value=>({value,label:value})),state.productType),
       value=>{filters=value;refresh();}));
   }
-  for(const owner of [form,headerSelectors].filter(Boolean)){
-    owner.addEventListener('change',onChange);
-    owner.addEventListener('input',onInput);
-  }
+  form.addEventListener('change',onChange);
+  form.addEventListener('input',onInput);
 
   form.addEventListener('submit', async event => {
     event.preventDefault();
     if (pending || !validate({ message: true })) return;
     const from = currentSource(), to = currentDestination();
-    let lines = [];
-    if (batch) {
-      lines=readBatch().map(({item,draft})=>stockTransferMeasure(item,draft).line);
-    } else {
-      const itemId = String(form.elements.namedItem('itemId')?.value || '');
-      const quantity = Number(form.elements.namedItem('quantity')?.value);
-      const unit = String(form.elements.namedItem('quantityUnit')?.value || '');
-      if (!(quantity > 0) || !Number.isFinite(quantity)) return;
-      if (['шт.', 'уп.'].includes(unit) && !Number.isSafeInteger(quantity)) return;
-      lines = [{ itemId, quantity, unit }];
-    }
+    const lines=readBatch().map(({item,draft})=>stockTransferMeasure(item,draft).line);
     if (!transferId) {
       error.textContent = 'Не удалось подготовить идентификатор операции.';
       return;
@@ -510,23 +425,17 @@ export function openInventoryTransfer(onSaved = () => {}, {
     validate();
     try {
       await transferInventoryStock(submittedPayload);
-      if(workbench){
-        if(!host.isConnected||token!==getInventorySupplierAuthToken())return;
-        for(const {itemId} of lines){chosen.delete(String(itemId));drafts.delete(String(itemId));}
-        submittedPayload=null;transferId=globalThis.crypto?.randomUUID?.()||'';
-        pending=false;onSaved();
-        if(host.isConnected){renderBatch();validate();}
-      }else{
-        if (!existingLayer) host.v2Close?.();
-        onSaved();
-      }
+      if(!host.isConnected||token!==getInventorySupplierAuthToken())return;
+      for(const {itemId} of lines){chosen.delete(String(itemId));drafts.delete(String(itemId));}
+      submittedPayload=null;transferId=globalThis.crypto?.randomUUID?.()||'';
+      pending=false;onSaved();
+      if(host.isConnected){renderBatch();validate();}
     } catch (cause) {
       pending = false;
       validate();
       error.textContent = cause instanceof Error ? cause.message : 'Не удалось переместить позицию.';
     }
   });
-  if (batch) renderBatch();
-  else updateSingleUnit();
+  renderBatch();
   validate();
 }
