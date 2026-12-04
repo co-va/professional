@@ -416,6 +416,35 @@ try {
   };
   await checkGroupAdds(false);
 
+
+  const checkStocktake=async mobile=>{
+    const menu=await checkStockMenus();
+    await menu.locator('[data-stock-operation="audit"]').click();
+    const q=page.locator('.inventory-stocktake-q');
+    await q.waitFor({state:'visible'});
+    assert.equal(await q.locator('[data-inventory-audit-selection]').count(),0,'No legacy selection stage');
+    assert.equal(await q.locator('[data-stock-audit-table] table').count(),1,'One shared native stock table');
+    assert.deepEqual(await q.locator('thead th').evaluateAll(nodes=>nodes.map(n=>n.dataset.tableColumn)),['select',mobile?'identity':'name','auditBefore','auditFact','auditDifference']);
+    assert.equal(await q.locator('[data-stock-audit-search],[data-stock-audit-filter],[data-stock-audit-sort]').count(),3);
+    assert.ok(await q.locator('[data-table-group-level="manufacturer"]').count()>0,'Manufacturer grouping retained');
+    assert.equal(await q.locator('[data-stock-audit-save]').isVisible(),false,'No save without facts');
+    assert.equal(await q.locator('[data-stock-audit-count]').textContent(),'2 / 0');
+    // Expand existing group disclosures only; no synthetic writes.
+    await q.locator('[data-table-group-level="manufacturer"] details').first().evaluate(node=>node.open=true);
+    const cell=q.locator('[data-stock-audit-id="smoke-stock-b"][data-stock-audit-kind="amount"] input');
+    await cell.fill('190');
+    assert.equal(await q.locator('[data-stock-audit-count]').textContent(),'2 / 1');
+    assert.match(await q.locator('[data-stock-audit-difference="smoke-stock-b"]').textContent(),/-10/);
+    await q.locator('[data-stock-audit-search]').fill('оксидант');
+    assert.equal(await q.locator('[data-stock-audit-id="smoke-stock-b"][data-stock-audit-kind="amount"] input').inputValue(),'190','Draft persists through search');
+    await q.locator('[data-stock-audit-search]').fill('');
+    await q.evaluate(node=>{document.activeElement?.blur();node.closest('[data-v2-layer]')?.v2Close?.();});
+    await q.waitFor({state:'detached'});
+    assert.equal(movementWrite,null,'Closing stocktake without saving never writes inventory');
+    console.log('PASS: Stock Z1 stocktake opens one shared grouped DataTable, fact/difference, draft search and no writes on close '+(mobile?'mobile':'desktop'));
+  };
+  await checkStocktake(false);
+
   let stockMenu=await checkStockMenus();
   await stockMenu.locator('[data-stock-operation="order"]').click();
   const stockOrderQ=page.locator('.inventory-order-seed-q');
@@ -455,6 +484,7 @@ try {
   await shell.locator('[data-v2-secondary-item="stock"]').click({timeout:15000});
   await stockBrand.waitFor({state:'visible'});
   await checkGroupAdds(true);
+  await checkStocktake(true);
   stockMenu=await checkStockMenus();
   await stockMenu.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await stockMenu.waitFor({state:'detached'});
