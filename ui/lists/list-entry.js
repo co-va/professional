@@ -235,12 +235,12 @@ export function initV2ListReorder(root, {
     }
   };
 
-  const commit = (originalIds) => {
+  const commit = (originalIds, movedId, targetId, before) => {
     const ids = currentIds();
     if (ids.length !== originalIds.length || ids.every((id, i) => id === originalIds[i])) return;
     saving = true;
     // The caller persists once after release. Never redraw an entire Z or Q.
-    Promise.resolve().then(() => onReorder(ids)).then((result) => {
+    Promise.resolve().then(() => onReorder(ids, { movedId, targetId, before })).then((result) => {
       if (result === false) throw new Error('Не удалось сохранить порядок.');
     }).catch((error) => {
       restoreOrder(originalIds);
@@ -297,7 +297,7 @@ export function initV2ListReorder(root, {
     resetGesture();
     if (!dragging || !drop || drop === node) return;
     host.insertBefore(node, before ? drop : drop.nextSibling);
-    commit(originalIds);
+    commit(originalIds, valueOf(node), valueOf(drop), before);
   };
 
   const onPointerCancel = (event) => {
@@ -328,7 +328,7 @@ export function initV2ListReorder(root, {
     if (change < 0) host.insertBefore(node, all[next]);
     else host.insertBefore(node, all[next].nextSibling);
     handle.focus();
-    commit(originalIds);
+    commit(originalIds, valueOf(node), valueOf(all[next]), change < 0);
   };
 
   host.addEventListener('pointerdown', onPointerDown, { passive: false });

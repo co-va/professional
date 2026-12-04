@@ -66,3 +66,13 @@ html.keyboard-open .modal-sheet.v2-layer--bottom{
   max-height:min(calc(52% + var(--ui-keyboard-inset)),calc(100% - 12px));
   padding-bottom:calc(20px + var(--ui-keyboard-inset));
 }
+
+
+/* Mobile text entry must never trigger WebKit's automatic focus zoom.
+   Shared keyboard contract, including inline table inputs. Retain the
+   physical field/row dimensions and the user's manual pinch zoom. */
+@media (max-width:767px), (any-pointer:coarse){
+  .v2-app--workspace :is(input:not([type]),input[type="text"],input[type="search"],input[type="email"],input[type="tel"],input[type="url"],input[type="password"],input[type="number"],textarea,select,[contenteditable="true"]){
+    font-size:16px!important;
+  }
+}

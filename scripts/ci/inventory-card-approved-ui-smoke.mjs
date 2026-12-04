@@ -19,13 +19,18 @@ assert.match(form,/label: 'Закупка, ₽'/);
 assert.match(form,/disabled: receipt !== 'уп\.'/);
 assert.match(form,/disabled: locked/);
 assert.match(form,/label: 'Производитель'/);
-assert.match(form,/label: '№ позиции'/);
+assert.match(form,/field\(\{label:'Код',name:'code',value:original\.code,autocomplete:'off'/);
+assert.match(form,/if\(read\('code'\)!==original\.code\)patch\.code=read\('code'\)/);
+assert.doesNotMatch(form,/name:'code'[^}]*readonly:true/);
+assert.doesNotMatch(form,/label: '№ позиции'/);
 assert.match(form,/data-stock-groups/);
-assert.match(form,/label: 'Артикул'/);
+assert.match(form,/select\(\{label:'Артикул',name:'skuPair',value:String\(selectedPair\)/);
 // Latest owner contract: barcode belongs to the stock card, not to the
 // supplier offer editor. Duplicate physical identities must be rejected.
-assert.match(form,/field\(\{ label: 'Штрихкод', name: 'barcode', value: original\.barcode \}\)/);
-assert.match(form,/if\(barcode&&\(creating\|\|barcode!==original\.barcode\)&&getInventoryItems\(\)\.some\(row=>row\.itemId!==item\.itemId&&String\(row\.barcode\|\|''\)\.trim\(\)===barcode\)\)/);
+assert.match(form,/select\(\{label:'Штрихкод',name:'barcodePair',value:String\(selectedPair\)/);
+assert.match(form,/selectedPair=index;\}[\s\S]*drawIdentifiers\(\);/);
+assert.match(form,/patch\.sku=read\('sku'\);patch\.barcode=read\('barcode'\);/);
+assert.match(form,/if\(barcode&&\(creating\|\|barcode!==original\.barcode\)&&getInventoryItems\(\)\.some\(row=>row\.itemId!==item\.itemId&&stockIdentifierPairs\(row\)\.some\(pair=>pair\.barcode===barcode\)\)\)/);
 assert.match(inventory,/stockTableLinkedBarcode/);
 assert.match(inventory,/label:'Артикул \/ Штрихкод'/);
 const sections=['Позиция','Классификация','Расход','Продажа','Запас и контроль','Учёт'];
@@ -49,7 +54,7 @@ assert.doesNotMatch(counterparties, /if \(check\) check\.click\(\);/);
 const details = counterparties.slice(counterparties.indexOf('function openCatalogProductDetails('),
   counterparties.indexOf('function catalogItemList('));
 assert.match(details, /\['Артикул',/);
-assert.match(details, /\['Краткое название', row\.shortName \|\| stockItem\?\.name/);
+assert.match(details, /\['Краткое название', stockItem\?\.name \|\| row\.shortName/);
 assert.doesNotMatch(details, /data-company-selection-card|data-company-product-check/);
 assert.match(counterparties, /catalog\/link-status/);
 assert.match(counterparties, /label: 'Скидка по договору', name: 'discountPercent'/,
@@ -69,7 +74,15 @@ assert.match(counterparties, /openCompanyEditor\(\s*company,\s*saved\s*=>/);
 assert.match(counterparties, /unitsPerOffer/);
 assert.match(classification, /createInventoryCriterion\(name,color\)/);
 assert.match(classification, /updateInventoryCriterion\(d\.groupId,\{name,\.\.\.\(color\?\{color\}:\{\}\)\}\)/);
-assert.match(storage, /transferInventoryStock/);
+const transfer = readFileSync('core/inventory/movement-transfer.js','utf8');
+assert.match(transfer, /await transferInventoryStock\(/);
+assert.doesNotMatch(storage, /transferInventoryStock|reconcileLegacyInventoryStorage|legacyInventoryLocations/);
+assert.doesNotMatch(transfer, /assignmentItemIds|unassignInventoryStorageItems|emptyAssignment/);
+assert.match(transfer, /quantityValid/);
+const transferMeasure=readFileSync('core/inventory/stocktake-units.js','utf8');
+assert.match(transferMeasure,/Укажите положительное количество/);
+assert.match(transfer,/stockTransferMeasure\(item,draft\)/);
+assert.doesNotMatch(transfer,/quantityUnit|transferUnits|tableMode/);
 assert.match(storage, /updateInventoryStorageLocation/);
 console.log('PASS: compact inventory receipt/nominal/consumption UI and Core group/storage/supplier Q controls');
 

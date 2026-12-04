@@ -33,6 +33,7 @@ import { isV2DesktopWorkspace, V2_DESKTOP_MEDIA } from '../ui/v2/geometry.js';
 import { syncV2YPlacement } from '../ui/v2/y.js';
 import { syncV2DesktopZTitle } from '../ui/v2/z-layout.js';
 import { disposeV2ZStack } from '../ui/v2/z-stack.js';
+import { initTableTotalsAlignment } from '../ui/page/page.js';
 
 configureWorkplaceSource(getWorkplaceEntities);
 configureTimeUsageSource(getJournalTimeUsages);
@@ -724,6 +725,7 @@ function renderWorkspace() {
   bindDesktopHeader(surface);
   app.querySelector('[data-v2-workspace-chat]')?.addEventListener('click', () => navigate('chat', { navigationOpen: false }));
 
+  if (shell) disposers.push(initTableTotalsAlignment(shell));
   if (shell) disposers.push(initV2WorkspaceInteraction(shell, {
     activeId: root,
     eActiveId: childActive,

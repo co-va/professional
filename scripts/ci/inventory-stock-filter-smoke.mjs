@@ -63,5 +63,9 @@ const uiFilters = ui.slice(ui.indexOf('function openStockControls('),ui.indexOf(
 assert.doesNotMatch(uiFilters, /field\(\{label:'(?:Наименование|Артикул|Штрихкод|Порядковый №|Минимум|Цель|Упаковка|Брутто)/);
 assert.match(uiFilters, /name:'inventoryFilterSku', value:draft.sku, options:presenceOptions/);
 const search = ui.slice(ui.indexOf('function itemSearchText('),ui.indexOf('function manufacturerName('));
-assert.match(search, /item\.name,[\s\S]*item\.sku,[\s\S]*item\.barcode,/);
+assert.match(search,/item\.name,[\s\S]*stockIdentitySearchValues\(item\)/);
+const identity=readFileSync('core/inventory/stock-identity.js','utf8');
+const identityValues=new Function(identity.replace(/^export /gm,'')+'\nreturn stockIdentitySearchValues;')();
+assert.ok(identityValues({code:'100001',sku:'A',barcode:'01',identifierPairs:[{sku:'B',barcode:'02'}]}).includes('02'));
+assert.ok(identityValues({code:'100001'}).includes('100001'));
 console.log('PASS: all item fields, combined filters and live stock thresholds');

@@ -30,7 +30,7 @@ const invoiceStart = orders.indexOf('function openInventoryOrderInvoice(');
 const invoiceEnd = orders.indexOf('function openInventoryOrderZ(', invoiceStart);
 assert.ok(invoiceStart > 0 && invoiceEnd > invoiceStart);
 const invoiceSource = orders.slice(invoiceStart, invoiceEnd);
-const inputs = [{value:''}, {value:'350'}];
+const inputs = [{value:'900'}, {value:'350'}];
 const rowTotals = [{textContent:''}, {textContent:''}];
 const differences = [{textContent:''}, {textContent:''}];
 const grand = {textContent:''}, error = {textContent:''};
@@ -67,8 +67,11 @@ const purchase = { orderId:'abc', status:'formed', supplier:'CHI', note:'keep-or
 };
 const mocks = {
   getInventoryOrder: () => purchase,
-  getInventoryItem: id => ({itemId:id}),
-  orderSupplierQuote: item => ({price:item.itemId === 'paint' ? 1000 : 400}),
+  getInventoryItem: id => ({itemId:id,unit:'шт.',packageQuantity:1,supplierOffers:[{offerId:id==='paint'?'a':'b',supplier:'CHI',listPrice:id==='paint'?1000:400,actualPrice:id==='paint'?900:350}]}),
+  orderSupplierQuote,
+  select:opts=>'<input name="'+opts.name+'" value="'+opts.value+'">',
+  compactButton:()=>'<button></button>',
+  inventoryDesktop:()=>false,
   orderPriceInput,
   field: opts => '<input name="' + opts.name + '">',
   actionBlock: markup => markup,
@@ -84,7 +87,7 @@ const openInvoice = new Function(...Object.keys(mocks), invoiceSource +
   '\nreturn openInventoryOrderInvoice;')(...Object.values(mocks));
 openInvoice({}, 'abc', () => { didRefresh = true; });
 assert.match(markup, /invoicePrice-0/);
-assert.match(grand.textContent, /без цены: 1 поз/);
+assert.equal(grand.textContent,'Итого: 2150.00 ₽','Missing price is populated from the matching supplier quote');
 assert.equal(typeof onSave, 'function');
 assert.equal(typeof onInput, 'function');
 inputs[0].value = '-12';
@@ -101,8 +104,8 @@ await onSave();
 assert.deepEqual(request, {id:'abc',payload:{
   supplier:'CHI', note:'keep-original',
   lines:[
-    {itemId:'paint', packages:2, packPrice:800, offerId:'a'},
-    {itemId:'oxidant', packages:1, packPrice:410, offerId:'b'},
+    {itemId:'paint', packages:2, packPrice:800, offerId:'a',sku:'',barcode:''},
+    {itemId:'oxidant', packages:1, packPrice:410, offerId:'b',sku:'',barcode:''},
   ],
 }});
 assert.equal(error.textContent, '');
@@ -126,3 +129,16 @@ assert.throws(() => verify({orders:[{orderId:'abc',status:'formed',supplier:requ
   requested.lines[0],
 ]}]}, 'abc', requested), /неполный состав/);
 console.log('PASS: invoice Q, supplier quote, live totals, full line persistence, server verification');
+
+const multiple={itemId:'10G',sku:'A',barcode:'01',unit:'г',packageQuantity:60,supplierOffers:[
+ {offerId:'a',supplier:'CHI',supplierSku:'A',barcode:'01',listPrice:500,unitsPerOffer:60},
+ {offerId:'b',supplier:'CHI',supplierSku:'B',barcode:'02',listPrice:550,unitsPerOffer:60}
+]};
+assert.equal(orderSupplierQuote(multiple,'CHI').expectedPrice,500);
+assert.equal(orderSupplierQuote(multiple,'CHI','b').barcode,'02');
+assert.equal(orderSupplierQuote(multiple,'CHI','b').expectedPrice,550);
+assert.equal(orderSupplierQuote(multiple,'other','b'),null);
+const split=[{itemId:'10G',offerId:'a',packages:4,packPrice:500},{itemId:'10G',offerId:'b',packages:6,packPrice:550}];
+verify({orders:[{orderId:'abc',status:'formed',supplier:'CHI',lines:split}]},'abc',{supplier:'CHI',lines:split});
+assert.throws(()=>verify({orders:[{orderId:'abc',status:'formed',supplier:'CHI',lines:[split[0],{...split[1],offerId:'a'}]}]},'abc',{supplier:'CHI',lines:split}));
+console.log('PASS: split offer identity, exact price and wrong supplier/offer rejection');

@@ -1,3 +1,4 @@
+import { stockIdentitySearchValues } from './stock-identity.js';
 import {inventoryTable,inventoryRowButton,bindInventoryTableRows} from './desktop.js';
 import {
   actionBlock, button, emptyState, field, list, modal, mountModal,
@@ -147,7 +148,7 @@ export function openStockCatalogBrand(brand, options = {}) {
       const term=search.trim().toLocaleLowerCase('ru-RU');
       const searchableGroups=stockNestedCriteria(options.criteria||baseCriteria);
       const items=term ? brand.items.filter(item=>
-        [item.name,item.catalogName,item.sku,item.barcode,item.manufacturer,
+        [item.name,item.catalogName,...stockIdentitySearchValues(item),item.manufacturer,
           ...searchableGroups.map(group=>stockGroupValue(item,group))].some(value=>
           name(value).toLocaleLowerCase('ru-RU').includes(term))) : brand.items;
       products.innerHTML=items.length

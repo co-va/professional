@@ -27,16 +27,16 @@ assert.deepEqual(rows.sort(compare).map(item=>item.itemId),
 assert.equal(rows.find(row=>row.itemId==='chi3').position,0,
   'Legacy unnumbered records must remain detectable for repair');
 assert.match(source, /itemsSort: \['position-asc'/, 'Manual order is a distinct sort mode');
-assert.match(itemEditor, /position: numberValue\(item\.position > 0 \? item\.position : ''\)/,
-  'Legacy missing positions remain visible');
-assert.match(itemEditor, /field\(\{ label: '№ позиции', name: 'position'/);
-assert.match(itemEditor, /patch\.position = pos \? Number\(pos\) : null/);
+assert.match(itemEditor,/field\(\{label:'Код',name:'code'/,'Permanent identity replaces the rank field in the Q');
+assert.doesNotMatch(itemEditor,/patch\.position|label: '№ позиции'/,'Rank editing remains exclusively in the stock table');
+assert.match(source,/key:'position',label:'№'/,'Rank remains in stock table');
 assert.match(source, /return openStockItemQEditor\(/, 'One item editor');
 assert.doesNotMatch(source, /function openInventoryPositionEditor\(/, 'No additional position dialog');
 assert.match(source, /function stockListMarkup\(/, 'Existing stock list remains the owner');
 assert.match(source, /stockGroupTree\(items, nestedCriteria\)/,
   'Current grouped stock view uses the ordered classification hierarchy');
-assert.match(source, /return initV2ListReorder\(body,\{selector,onReorder:async ids=>\{/, 'Shared gesture handler owns the actual data rail');
+assert.match(source, /return initV2ListReorder\(body,\{selector,onReorder:async \(ids,move\)=>\{/, 'Shared gesture handler owns the actual data rail and passes the moved row identity');
+assert.match(source,/stockTableInsertOrder\(current,ids,original,[^\n]+,move\)/,'Drag delegates physical insertion to the canonical reorder planner');
 assert.match(source,/disposeTableReorder=bindOrder\(body,'tr\[data-reorder-id\]:not\(\[hidden\]\)'\)/,'Desktop reorders actual visible rows');
 assert.match(source,/querySelectorAll\('\[data-stock-mobile-position-list\]'\)[^\n]*\.map\(body=>bindOrder\(body,'\[data-reorder-id\]'\)\)/,'Mobile reuses the same gesture owner');
 assert.match(source, /await reorderInventoryItemsBatch\(plans\.map/,

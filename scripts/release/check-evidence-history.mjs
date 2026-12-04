@@ -197,6 +197,21 @@ const keyboardReplacement = prefix + JSON.stringify({...keyboardRecord,criteria:
 assert.equal(parseEvidence(keyboardReplacement).length,1,'Canonical platform criterion must pass original parser');
 entries.set(keyboardEvidenceSha,{original:keyboardRecords[0],replacement:keyboardReplacement});
 
+// Exact metadata-only completion for one historical supplier-order commit.
+// Retain its original claim and the pinned Core parser/final-version checks.
+const supplierEvidenceSha = 'd5a78b10ceaa6302f4efab92ec2dd0b1c46658d8';
+git(['merge-base','--is-ancestor',supplierEvidenceSha,head]);
+assert.ok(!entries.has(supplierEvidenceSha));
+const supplierMessage = git(['show','-s','--format=%B',supplierEvidenceSha]);
+const supplierRecords = supplierMessage.split(/\r?\n/).filter(line=>line.startsWith(prefix));
+assert.deepEqual(supplierRecords, ["Operational-Evidence: {\"criteria\":[\"inventory.supply\",\"orders.lifecycle\"],\"summary\":\"Preserve saved prices when linking supplier; use existing editor for multiple offers; JS syntax validated.\"}"], 'Exact immutable supplier-order evidence required');
+assert.throws(()=>parseEvidence(supplierMessage), 'Already valid records must not be rewritten');
+const supplierPaths=git(['diff-tree','--no-commit-id','--name-only','--no-renames','-r','-z',supplierEvidenceSha]).split('\0').filter(Boolean);
+assert.deepEqual(supplierPaths,['core/inventory/orders.js']);
+const supplierReplacement = prefix + JSON.stringify({"kind":"candidate","files":["core/inventory/orders.js"],"criteria":["inventory.supply","orders.lifecycle"],"result":"Preserve saved prices when linking supplier; use existing editor for multiple offers.","remaining":"Historical commit only claimed syntax validation; native CI and owner acceptance were not established by that record.","checks":["Original immutable commit statement: JS syntax validated."]});
+assert.equal(parseEvidence(supplierReplacement).length,1,'Completed metadata must pass original Core parser');
+entries.set(supplierEvidenceSha,{original:supplierRecords[0],replacement:supplierReplacement});
+
 const ancestor = git(['merge-base',base,head]).trim();
 const files = git(['diff','--name-only','--no-renames','-z',ancestor,head]).split('\0').filter(Boolean);
 const applied = [];
