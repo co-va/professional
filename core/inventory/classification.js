@@ -2,6 +2,7 @@ import { button, modal, mountModal, openNotice,
   initV2ListReorder, compactButton } from '../../ui/ui.js';
 import { BULK_ICON } from '../../ui/buttons/index.js';
 import { inventoryTable } from './desktop.js';
+import { openInventoryClassificationRecovery } from './classification-recovery.js';
 import { stockHierarchyLevel, stockCriterionColor, stockColorStyle } from './grouping.js';
 import { openColorPickerAction } from '../../ui/colors/index.js';
 import { getInventoryCriteria, getInventoryItems, getInventoryClassificationGroups } from './data.js';
@@ -83,18 +84,18 @@ export function classificationOptions(value = '') {
 }
 
 // The same compact native table and server operations serve both viewports.
-export function openInventoryClassificationGroups(onSaved = () => {}){
+export function openInventoryClassificationGroups(onSaved = () => {}, {desktop=false}={}){
   const q=mountModal(document.body,modal(
     '<div class="inventory-group-table-tools"><output data-service-group-count aria-label="Количество групп" aria-live="polite"></output>'+
     compactButton({kind:'add',data:'data-inventory-group-add title="Добавить группу"',aria:'Добавить группу'})+'</div>'+
-    '<div data-desktop-group-content></div><p class="form-error" role="alert" data-inventory-group-error></p>'+
+    '<div data-desktop-group-content></div><p class="form-error" role="alert" data-inventory-group-error></p>'+(!desktop?button('Восстановить из таблицы',{variant:'secondary',data:'data-inventory-criteria-recovery'}):'')+
     button('Сохранить',{className:'desktop-q-h-action',data:'data-inventory-group-save hidden'})+
     button(BULK_ICON,{variant:'secondary',data:'data-inventory-criteria-edit aria-pressed="false"',aria:'Редактор'}),
     {title:'Группы',variant:'q',surface:'app',className:'desktop-service-groups-q inventory-classification-q'}));
   if(!q)return null;
   const host=q.querySelector('[data-desktop-group-content]'),count=q.querySelector('[data-service-group-count]'),
     add=q.querySelector('[data-inventory-group-add]'),error=q.querySelector('[data-inventory-group-error]'),
-    edit=q.querySelector('[data-inventory-criteria-edit]'),
+    edit=q.querySelector('[data-inventory-criteria-edit]'),recovery=q.querySelector('[data-inventory-criteria-recovery]'),
     save=q.querySelector('[data-inventory-group-save]');
   for(const control of [edit,save])moveDesktopQTool(control,{compactHeader:true});
   let current=getInventoryCriteria()||[],busy=false,editing=false,dispose=()=>{},serial=0;
@@ -106,7 +107,7 @@ export function openInventoryClassificationGroups(onSaved = () => {}){
   const key=(groupId,valueId=null)=>JSON.stringify([groupId,valueId]);
   const fail=cause=>{error.textContent=cause?.message||'Не удалось сохранить.';openNotice({title:'Группы',message:error.textContent});};
   const sync=()=>{
-    add.disabled=busy;edit.disabled=busy;
+    add.disabled=busy;edit.disabled=busy;if(recovery)recovery.disabled=busy||dirty()>0;
     edit.setAttribute('aria-pressed',String(editing));
     save.hidden=!dirty();save.disabled=busy||[...drafts.values()].some(d=>!valueText(d.value));
     host.querySelectorAll('input,button').forEach(control=>{control.disabled=busy;});
@@ -307,6 +308,7 @@ export function openInventoryClassificationGroups(onSaved = () => {}){
     dispose=()=>disposers.forEach(fn=>fn());
     sync();
   }
+  recovery?.addEventListener('click',()=>{if(busy||dirty())return;openInventoryClassificationRecovery(()=>{if(!q.isConnected)return;current=getInventoryCriteria()||[];render();onSaved();});});
   add.addEventListener('click',()=>startNew());
   edit.addEventListener('click',()=>{if(busy)return;editing=!editing;if(!editing){drafts.clear();colorDrafts.clear();}render();});
   save.addEventListener('click',saveDrafts);
