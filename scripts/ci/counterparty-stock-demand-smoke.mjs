@@ -33,6 +33,11 @@ assert.equal(catalogRows.get('a').shortName,'Кр-1N');
 assert.equal(catalogRows.get('a').packageQuantity,3);
 const stock=[], created=[];
 const intakeSource=segment('function stockSupplierOrderQuantity(', 'function stockSupplierLineTotal(')+segment('function stockSupplierUnit(', 'function groupStockSupplierTable(');
+const knownFields=new Function(segment('function stockSupplierUnit(', 'async function applyStockSupplierSelection(')+'\nreturn {catalogStockDefaults,catalogStockManufacturer};')();
+assert.deepEqual(knownFields.catalogStockDefaults({name:'CHI 4N',brand:'CHI',manufacturer:'',supplierSku:'CHI-4N',barcode:'000123',unit:'уп.',packageQuantity:5}),{name:'CHI 4N',catalogName:'CHI 4N',manufacturer:'CHI',sku:'CHI-4N',barcode:'000123',receiptUnit:'уп.',packageQuantity:5});
+assert.equal(knownFields.catalogStockManufacturer({brand:'  ',manufacturer:'CHI'}),'CHI');
+assert.equal(knownFields.catalogStockManufacturer({brand:'',manufacturer:''}),'');
+assert.ok(!Object.hasOwn(knownFields.catalogStockDefaults({brand:'CHI',category:'Красители',productType:'Краска'}),'category'),'Supplier category must not become stock group automatically');
 const intake=new Function('getAuthToken','loadInventory','json','urlId','getInventoryItems','supplierMatchKey','supplierEffectivePrice','crypto','createInventoryItem','confirmSupplierCatalogLink','updateInventoryItem','getInventoryOrders','createInventoryPurchaseOrder','stockIdentifierPairs',intakeSource+'\nreturn applyStockSupplierSelection;')(
   ()=> 'session',async()=>{},async()=>({statuses:[{catalogItemId:'a',status:'unlinked'}]}),String,()=>stock,v=>String(v||'').toLowerCase(),()=>null,{randomUUID:()=> 'item'},
   async value=>{created.push(value);stock.push({...value,supplierOffers:[]});},
