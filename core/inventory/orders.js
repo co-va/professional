@@ -349,9 +349,8 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
       const demand=orderDemandLabels(item);
       return '<div class="inventory-counterparty-product-row" data-inventory-order-row="'+index+'">'+
         compactCheck({data:'data-order-seed-check="'+index+'"',aria:'Включить в заказ '+item.name})+
-        list({className:'ui-list--dense',items:[{title:item.name}]})+
-        '<div class="inventory-order-mobile-balance" title="'+escapeHtml('Остаток: '+demand.balance)+'" aria-label="'+escapeHtml('Остаток: '+demand.balance)+'">'+escapeHtml(demand.balance)+'</div>'+
-        '<div class="inventory-order-mobile-thresholds" title="'+escapeHtml('Желаемый: '+demand.target+'; Критический: '+demand.minimum)+'" aria-label="'+escapeHtml('Желаемый: '+demand.target+'; Критический: '+demand.minimum)+'">'+orderDemandStack(item)+'</div>'+
+        list({className:'ui-list--dense',items:[{title:item.name,secondary:demand.balance}]})+
+        '<div class="inventory-order-mobile-thresholds" title="'+escapeHtml('Критический: '+demand.minimum+'; Минимальный: '+demand.target)+'" aria-label="'+escapeHtml('Критический: '+demand.minimum+'; Минимальный: '+demand.target)+'"><span class="inventory-threshold-stack"><strong>'+escapeHtml(demand.minimum)+'</strong><span>'+escapeHtml(demand.target)+'</span></span></div>'+
         '<div class="inventory-order-mobile-quantity">'+field({label:'',name:'orderPackages-'+index,type:'number',min:'1',max:'100000',step:'1',inputmode:'numeric',value:'',placeholder:'',aria:'Заказ: '+item.name+', '+orderReceiptUnit(item)})+'</div>'+
         '<input type="hidden" name="orderPrice-'+index+'" value="'+escapeHtml(price==null?'':String(price))+'">'+
         '<output data-inventory-order-line-total="'+index+'" hidden></output></div>';
