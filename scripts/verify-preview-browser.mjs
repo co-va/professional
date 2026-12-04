@@ -14,7 +14,7 @@ try {
   // Independent Shared geometry regression, before any domain-specific smoke
   // can fail. Exercise actual button/miniCard renderers with real CSS.
   const geometryPage=await browser.newPage({viewport:{width:1280,height:900}});
-  const styles=['css/style.css','ui/buttons/buttons.css','ui/selection/check-list.css','ui/cards/mini-card.css','ui/page/page.css','ui/v2/v2.css'].map(p=>readFileSync(p,'utf8')).join('\n');
+  const styles=['css/style.css','ui/buttons/buttons.css','ui/selection/check-list.css','ui/cards/mini-card.css','ui/page/page.css','ui/v2/v2.css','ui/inputs/keyboard.css'].map(p=>readFileSync(p,'utf8')).join('\n');
   const storage=button(STORAGE_ICON,{variant:'secondary',className:'desktop-q-action-slot',data:'data-inventory-position-transfer'});
   const plus=button(ADD_ICON,{className:'desktop-q-action-slot',data:'data-inventory-supplier-add'});
   const plain=button(STORAGE_ICON,{variant:'secondary',className:'desktop-q-action-slot',data:'data-geometry-generic'});
@@ -185,11 +185,13 @@ try {
   const companyCatalogRows=[{id:'smoke-catalog-a',name:'Крем',brand:'Марка А',category:'Красители',unit:'шт.',listPrice:100},
     {id:'smoke-catalog-b',name:'Гель',brand:'Марка А',category:'Уход',productType:'Гель для ухода',unit:'',listPrice:200},
     {id:'smoke-catalog-c',name:'Крем другой марки',brand:'Марка Б',category:'Красители',unit:'шт.',listPrice:300}];
-  let movementWrite=null,orderAssociationWrite=null;
+  let movementWrite=null,orderAssociationWrite=null,smokeCriteria=[];
+  const criteriaWrites=[];
   const catalogWrites=[];
   await page.route('**/*',async r=>{
     const url=new URL(r.request().url());
     if(isApi(url.href)) {
+      if(url.pathname.includes('/inventory/criteria')&&r.request().method()!=='GET')criteriaWrites.push(r.request().method());
       if(/\/inventory\/counterparties\/smoke-company\/catalog\/smoke-catalog-[abc]$/.test(url.pathname)&&r.request().method()==='PUT'){
         const patch=r.request().postDataJSON();catalogWrites.push(patch);
         const row=companyCatalogRows.find(item=>item.id===url.pathname.split('/').at(-1));Object.assign(row,patch);
@@ -211,7 +213,7 @@ try {
         url.pathname.endsWith('/inventory/counterparties/smoke-company-2/catalog')?{items:[{id:'smoke-catalog-d',name:'Оксидант компании 2',brand:'Марка В',category:'Оксиданты',unit:'шт.',listPrice:150}],count:1,pageSize:500}:
         url.pathname.endsWith('/inventory/counterparties/smoke-company-2/catalog/link-status')?{statuses:[{catalogItemId:'smoke-catalog-d',status:'linked',itemId:'smoke-stock-b'}]}:
         url.pathname.endsWith('/inventory')?smokeStock:
-        url.pathname.endsWith('/inventory/criteria')?[]:
+        url.pathname.endsWith('/inventory/criteria')?smokeCriteria:
         url.pathname.endsWith('/auth/me')?{account:{id:'preview-smoke',email:'preview@example.invalid'},tenantId:'preview-smoke'}:
         url.pathname.endsWith('/profile')?{profile:{id:'preview-smoke-profile',platformAccountId:'preview-smoke'}}:
         url.pathname.endsWith('/saas-access/me')?{tenantId:'preview-smoke',status:'ACTIVE',commercialMode:'LIVE',capabilities:['profile.access','workplaces.access','journal.day.access','journal.month.access','timetable.access','loyalty.deposit.access','loyalty.personal_account.access','finance.cash.access','finance.income_expense.access','inventory.stock.access','inventory.movements.access','inventory.counterparties.access','inventory.order.access','inventory.stocktake.access'].map(key=>({key,valueType:'BOOLEAN',enabled:true}))}:
@@ -320,6 +322,74 @@ try {
     assert.deepEqual(await actions.locator('button').allTextContents(),['Заказ','Инвентаризация','Перемещение']);
     return actions;
   };
+
+  // Both actual group + actions, before unrelated domain scenarios.
+  // All API responses are intercepted; no Core data can be modified.
+  const checkGroupAdds=async mobile=>{
+    smokeCriteria=[
+      {id:'manufacturer',legacyField:'manufacturer',name:'Производитель',position:0,values:[{id:'maker-a',name:'Тест'}]},
+      {id:'category',legacyField:'category',name:'Критерий',position:1,values:Array.from({length:16},(_,i)=>({id:'value-'+i,name:'Значение '+(i+1)}))}
+    ];
+    const open=async()=>{
+      await page.locator('[data-inventory-desktop-groups]:visible').last().click();
+      const q=page.locator('.inventory-classification-q');
+      await q.waitFor({state:'visible'});
+      await q.locator('[data-criterion-disclosure="category"]').waitFor({state:'visible'});
+      await page.waitForFunction(()=>!document.querySelector('[data-inventory-group-add]')?.disabled);
+      await page.waitForTimeout(350);
+      return q;
+    };
+    const close=async q=>{
+      await q.evaluate(node=>{document.activeElement?.blur();node.closest('[data-v2-layer]')?.v2Close?.();});
+      await q.waitFor({state:'detached'});
+    };
+    const bounds=()=>page.evaluate(()=>{
+      const nodes=[document.querySelector('[data-v2-app]'),document.querySelector('.v2-app--workspace > .v2-header'),document.querySelector('.inventory-classification-q'),document.querySelector('.inventory-classification-q [data-v2-q-header]')];
+      return nodes.map(node=>{const r=node.getBoundingClientRect();return [r.x,r.y,r.width,r.height];});
+    });
+    const checkBounds=async before=>{
+      const after=await bounds();
+      assert.ok(after.every((rect,i)=>rect.every((n,j)=>Math.abs(n-before[i][j])<1.5)),'Group input must not move H / Q / header '+JSON.stringify({before,after}));
+      assert.equal(await page.evaluate(()=>window.visualViewport?.scale||1),1);
+    };
+    const verifyDraft=async(q,aria)=>{
+      const input=q.locator('[data-criterion-input]:focus');
+      await input.waitFor({state:'visible'});
+      assert.equal(await input.getAttribute('aria-label'),aria);
+      if(mobile)assert.ok(await input.evaluate(node=>parseFloat(getComputedStyle(node).fontSize)>=16),'No sub-16px text field in mobile group editor');
+      await input.fill('Черновик '+aria);
+      assert.equal(await input.inputValue(),'Черновик '+aria);
+      await input.blur();
+    };
+    let q=await open();
+    let before=await bounds();
+    await q.locator('[data-inventory-group-add]').click();
+    await verifyDraft(q,'Наименование');
+    await checkBounds(before);
+    await q.evaluate(node=>{window.__retainedGroupTable=node.querySelector('table');window.__retainedGroupInput=node.querySelector('[data-criterion-input][aria-label="Наименование"]');});
+    await q.locator('[data-inventory-group-add]').click();
+    await verifyDraft(q,'Наименование');
+    assert.ok(await q.evaluate(node=>window.__retainedGroupTable===node.querySelector('table')&&window.__retainedGroupInput.isConnected),'Second + must not recreate table or existing fields');
+    await checkBounds(before);
+    await close(q);
+    q=await open();
+    await q.locator('[data-criterion-disclosure="category"] > summary').click();
+    before=await bounds();
+    await q.locator('[data-criterion-add-value="category"]').click();
+    await verifyDraft(q,'Значение');
+    await checkBounds(before);
+    await q.evaluate(node=>{window.__retainedGroupTable=node.querySelector('table');window.__retainedGroupInput=node.querySelector('[data-criterion-input][aria-label="Значение"]');});
+    await q.locator('[data-criterion-add-value="category"]').click();
+    await verifyDraft(q,'Значение');
+    assert.ok(await q.evaluate(node=>window.__retainedGroupTable===node.querySelector('table')&&window.__retainedGroupInput.isConnected),'Second value + must preserve the table and existing inputs');
+    await checkBounds(before);
+    await close(q);
+    assert.deepEqual(criteriaWrites,[],'Draft additions and closing do not write to Core');
+    smokeCriteria=[];
+    console.log('PASS: actual inventory group and value additions, stable outer geometry, repeated additions preserve DOM, no implicit writes '+(mobile?'mobile':'desktop'));
+  };
+  await checkGroupAdds(false);
+
   let stockMenu=await checkStockMenus();
   await stockMenu.locator('[data-stock-operation="order"]').click();
   const stockOrderQ=page.locator('.inventory-order-seed-q');
@@ -358,6 +428,7 @@ try {
   await page.waitForFunction(()=>document.querySelector('[data-v2-app]').classList.contains('is-e-open'));
   await shell.locator('[data-v2-secondary-item="stock"]').click({timeout:15000});
   await stockBrand.waitFor({state:'visible'});
+  await checkGroupAdds(true);
   stockMenu=await checkStockMenus();
   await stockMenu.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await stockMenu.waitFor({state:'detached'});
