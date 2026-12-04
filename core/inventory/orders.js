@@ -431,7 +431,7 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
       '<div class="inventory-order-seed-counts"><output data-inventory-order-selection-count></output><output data-inventory-order-quantity-total></output></div>'+
       '<div class="inventory-order-seed-money"><output data-inventory-order-total></output><small data-inventory-order-unpriced hidden></small></div>'+
     '</div>'+
-    '<div data-inventory-order-seed-table'+(mobileTable?' data-stock-mobile-table-scroll data-v2-layer-gesture-ignore':'')+'>'+directTable()+'</div>'+
+    '<div data-inventory-order-seed-table'+(mobileTable?' data-v2-layer-gesture-ignore':'')+'>'+directTable()+'</div>'+
     '<p data-inventory-order-empty hidden>Позиций нет.</p>'+
     '<p class="form-error" role="status" data-inventory-order-selection-error></p>'+
     '<p class="ui-list__secondary" role="status" data-order-seed-result hidden></p>'+
@@ -511,6 +511,40 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
           action.insertAdjacentHTML('beforebegin',button(COUNTERPARTY_ICON,{variant:'secondary',className:'inventory-order-counterparty-button',data:'data-order-counterparty-menu aria-pressed="false" aria-haspopup="dialog"',aria:'Контрагент'}));
         }else header.append(tools);
       }
+    }
+  }
+
+  // Q body is the sole vertical scroll owner. The summary becomes sticky
+  // only after the form controls scroll out. Keep the active quantity clear
+  // of that sticky band when the shared keyboard resizes the body.
+  if(mobileTable){
+    const body=layer.querySelector('[data-v2-q-body]');
+    const summary=layer.querySelector('[data-inventory-order-seed-summary]');
+    const doc=layer.ownerDocument;
+    if(body&&summary){
+      let frame=0,observer=null;
+      const revealQuantity=()=>{
+        frame=0;
+        if(!body.isConnected||!doc.documentElement.classList.contains('keyboard-open'))return;
+        const field=doc.activeElement;
+        if(!field?.matches('input[name^="orderPackages-"]')||!body.contains(field))return;
+        const b=body.getBoundingClientRect(),s=summary.getBoundingClientRect(),f=field.getBoundingClientRect();
+        // Scrolling an offscreen field up also carries the form away; account
+        // for the summary's eventual sticky height, not its original offset.
+        const top=b.top+s.height+4,bottom=b.bottom-4;
+        if(bottom-top<f.height)return;
+        if(f.bottom>bottom)body.scrollTop+=f.bottom-bottom;
+        else if(f.top<top)body.scrollTop+=f.top-top;
+      };
+      const schedule=()=>{if(!frame)frame=requestAnimationFrame(revealQuantity);};
+      const stop=()=>{observer?.disconnect();observer=null;if(frame){cancelAnimationFrame(frame);frame=0;}};
+      body.addEventListener('focusin',event=>{
+        if(!event.target.matches?.('input[name^="orderPackages-"]'))return;
+        stop();
+        if(typeof ResizeObserver==='function'){observer=new ResizeObserver(()=>{if(!body.isConnected){stop();return;}schedule();});observer.observe(body);}
+        schedule();
+      });
+      body.addEventListener('focusout',stop);
     }
   }
 
