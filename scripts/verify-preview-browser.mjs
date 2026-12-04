@@ -451,7 +451,7 @@ try {
   await codePicker.locator('[data-ui-selector-search]').fill('Тестовый краситель');
   await codePicker.locator('[data-ui-select-option][data-value="100001"]').click();
   assert.equal(await catalog.locator('input[data-stock-supplier-code="smoke-catalog-b"]').inputValue(),'100001');
-  const draftRow=catalog.locator('tr').filter({has:catalog.locator('input[data-stock-supplier-code="smoke-catalog-b"]')});
+  const draftRow=catalog.locator('tr').filter({has:page.locator('input[data-stock-supplier-code="smoke-catalog-b"]')});
   assert.equal(await draftRow.locator('[data-stock-supplier-stock-name]').textContent(),'Тестовый краситель');
   assert.equal(catalogWrites.length,beforeEnterWrites,'Selection is a draft until Save');
   assert.ok(await catalog.locator('[data-company-catalog-name-save]').isVisible());
