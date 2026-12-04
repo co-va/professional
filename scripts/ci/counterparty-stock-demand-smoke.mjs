@@ -66,3 +66,22 @@ assert.doesNotMatch(rendered.find(c=>c.key==='shortName').html,/Wrong short name
 assert.match(rendered.find(c=>c.key==='sku').html,/data-company-linked-stock="a"/);
 console.log('PASS: linked stock title and indicator expose exact stored identity even without personal code');
 
+
+// Catalog intake appends a row to the manufacturer; grouped dragging must
+// remove it and insert it, never reuse the sparse group's old rank slots.
+const stockOrderSource=readFileSync(new URL('../../core/inventory/inventory.js',import.meta.url),'utf8');
+const insertSource=stockOrderSource.slice(stockOrderSource.indexOf('function stockTableInsertOrder('),stockOrderSource.indexOf('function stockTablePatch('));
+const insertOrder=new Function(insertSource+'\nreturn stockTableInsertOrder;')();
+const fullOrder=Array.from({length:247},(_,i)=>String(i+1));
+const creamOrder=[...fullOrder.slice(0,91),'247'];
+const movedCream=['1','2','247',...fullOrder.slice(2,91)];
+const moved=insertOrder(fullOrder,movedCream,creamOrder,()=> 'cream',{movedId:'247',targetId:'3',before:true});
+assert.equal(moved.indexOf('247')+1,3);
+assert.equal(moved.indexOf('91')+1,92);
+assert.equal(moved.at(-1),'246');
+assert.deepEqual(moved.filter(id=>id!=='247'),fullOrder.filter(id=>id!=='247'));
+const back=insertOrder(moved,creamOrder,movedCream,()=> 'cream',{movedId:'247',targetId:'91',before:false});
+assert.equal(back.indexOf('247')+1,92);
+assert.deepEqual(back.filter(id=>id!=='247'),fullOrder.filter(id=>id!=='247'));
+assert.throws(()=>insertOrder(fullOrder,movedCream,creamOrder,id=>id==='247'?'other':'cream',{movedId:'247',targetId:'3',before:true}),/другую группу/);
+console.log('PASS: grouped catalog intake rank 247 to 3 shifts all intervening stock ranks, preserving other products');
