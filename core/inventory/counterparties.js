@@ -411,6 +411,17 @@ function stockSupplierCatalogPatchValue(key,raw){
 function stockSupplierCatalogPatchMatches(key,actual,expected){
   return key==='packageQuantity'?(actual==null?expected==null:expected!=null&&Number(actual)===Number(expected)):String(actual??'').trim()===String(expected??'').trim();
 }
+async function saveStockSupplierCatalogEdits(company,catalogEdits,byId){
+  const token=getAuthToken();
+  for(const [id,edit] of [...catalogEdits]){
+    if(token!==getAuthToken())throw Error('Сеанс изменился.');
+    const patch=Object.fromEntries(Object.entries(edit).map(([key,value])=>[key,stockSupplierCatalogPatchValue(key,value)]));
+    const saved=await json('/'+urlId(company.id)+'/catalog/'+urlId(id),{method:'PUT',body:patch});
+    if(String(saved?.id)!==id||!Object.entries(patch).every(([key,value])=>Object.hasOwn(saved,key)&&stockSupplierCatalogPatchMatches(key,saved[key],value)))throw Error('Сохранение изменений каталога не подтверждено: '+(byId.get(id)?.name||id));
+    Object.assign(byId.get(id),saved);
+    catalogEdits.delete(id);
+  }
+}
 function stockSupplierTable(company,categories,selected,linked,matched,statuses,quantities,columns,catalogEdits=new Map(),readOnly=false,editing=false) {
   const rows=[...categories.values()].flat();
   const stock=new Map(getInventoryItems().map(item=>[String(item.itemId),item]));
@@ -902,7 +913,8 @@ function openStockSupplierBrand(company,brand,categories,onLinked,{zLayer=null,z
   const render=()=>{
     const needle=String(search?.value||'').trim().toLocaleLowerCase('ru-RU');
     const names=new Map(getInventoryItems().map(item=>[String(item.itemId),item.name]));
-    const nameFor=row=>catalogEdits.get(String(row.id))?.shortName??(row.shortName||names.get(String(statuses.get(String(row.id))?.itemId||matched.get(String(row.id))))||row.name||'');
+    const originalNameFor=row=>row.shortName||names.get(String(statuses.get(String(row.id))?.itemId||matched.get(String(row.id))))||row.name||'';
+    const nameFor=row=>catalogEdits.get(String(row.id))?.shortName??originalNameFor(row);
     const neededIds=filters.demand?new Set(inventoryOrderSuggestions(filters.demand).map(item=>String(item.itemId))):null;
     visibleCategories=desktop?stockSupplierVisibleCategories(categories,{needle,filters,sort,grouped:companyWide||grouped,nameFor,company,linked,matched,neededIds,statuses}):categories;
     const visible=[...visibleCategories.values()].flat();
@@ -930,7 +942,8 @@ function openStockSupplierBrand(company,brand,categories,onLinked,{zLayer=null,z
       let value;
       try{value=stockSupplierCatalogPatchValue(key,raw);}
       catch{value=raw;}
-      if(stockSupplierCatalogPatchMatches(key,row[key],value))delete patch[key];else patch[key]=value;
+      const original=key==='shortName'?originalNameFor(row):row[key];
+      if(stockSupplierCatalogPatchMatches(key,original,value))delete patch[key];else patch[key]=value;
       if(Object.keys(patch).length)catalogEdits.set(id,patch);else catalogEdits.delete(id);
       input.toggleAttribute('data-stock-supplier-name-dirty',Object.hasOwn(patch,key));
       if(key==='unit')input.closest('.ui-select')?.querySelector('[data-ui-select-trigger]')?.toggleAttribute('data-stock-supplier-name-dirty',Object.hasOwn(patch,key));
@@ -971,17 +984,8 @@ function openStockSupplierBrand(company,brand,categories,onLinked,{zLayer=null,z
   const saveNames=async()=>{
     if(!editingNames||!catalogEdits.size||busy||orderUncertain)return;
     busy=true;sync();errorHost.hidden=true;errorHost.textContent='';
-    const token=getAuthToken();
     try{
-      // Save only explicitly changed fields, with no stock writes or selection.
-      for(const [id,edit] of [...catalogEdits]){
-        if(token!==getAuthToken())throw Error('Сеанс изменился.');
-        const patch=Object.fromEntries(Object.entries(edit).map(([key,value])=>[key,stockSupplierCatalogPatchValue(key,value)]));
-        const saved=await json('/'+urlId(company.id)+'/catalog/'+urlId(id),{method:'PUT',body:patch});
-        if(String(saved?.id)!==id||!Object.entries(patch).every(([key,value])=>Object.hasOwn(saved,key)&&stockSupplierCatalogPatchMatches(key,saved[key],value)))throw Error('Сохранение изменений каталога не подтверждено: '+(byId.get(id)?.name||id));
-        Object.assign(byId.get(id),saved);
-        catalogEdits.delete(id);
-      }
+      await saveStockSupplierCatalogEdits(company,catalogEdits,byId);
       editingNames=false;
     }catch(error){errorHost.hidden=false;errorHost.textContent=errText(error);}
     finally{busy=false;if(layer.isConnected)render();}

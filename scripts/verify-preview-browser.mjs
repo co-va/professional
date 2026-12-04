@@ -150,12 +150,18 @@ try {
     {orderId:'smoke-other-order',supplier:'Второй контрагент',status:'formed',createdAt:'2026-01-20T10:00:00Z',total:900,lines:[]});
   smokeStock.orders.push({orderId:'smoke-legacy-order',supplier:'',status:'formed',createdAt:'2026-01-21T10:00:00Z',total:200,lines:[{itemId:'smoke-stock-a',name:'Тестовый краситель',manufacturer:'Тест',unit:'г',packageSize:60,packages:2,packPrice:100,offerId:''}]});
   const companyCatalogRows=[{id:'smoke-catalog-a',name:'Крем',brand:'Марка А',category:'Красители',unit:'шт.',listPrice:100},
-    {id:'smoke-catalog-b',name:'Гель',brand:'Марка А',category:'Уход',productType:'Гель для ухода',unit:'шт.',listPrice:200},
+    {id:'smoke-catalog-b',name:'Гель',brand:'Марка А',category:'Уход',productType:'Гель для ухода',unit:'',listPrice:200},
     {id:'smoke-catalog-c',name:'Крем другой марки',brand:'Марка Б',category:'Красители',unit:'шт.',listPrice:300}];
   let movementWrite=null,orderAssociationWrite=null;
+  const catalogWrites=[];
   await page.route('**/*',async r=>{
     const url=new URL(r.request().url());
     if(isApi(url.href)) {
+      if(url.pathname.endsWith('/inventory/counterparties/smoke-company/catalog/smoke-catalog-b')&&r.request().method()==='PUT'){
+        const patch=r.request().postDataJSON();catalogWrites.push(patch);
+        const row=companyCatalogRows.find(item=>item.id==='smoke-catalog-b');Object.assign(row,patch);
+        return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(row)});
+      }
       if(url.pathname.endsWith('/inventory/orders/smoke-legacy-order/counterparty')&&r.request().method()==='POST'){
         orderAssociationWrite=r.request().postDataJSON();
         assert.deepEqual(orderAssociationWrite,{counterpartyId:'smoke-company'});
@@ -391,7 +397,8 @@ try {
   assert.equal(await catalog.locator('[data-company-z-actions],[data-company-actions]:visible').count(),0);
   assert.ok(await catalog.locator('[data-company-profile]').isVisible());
   assert.ok(await catalog.locator('[data-company-hidden]').isVisible());
-  for(const key of ['view','filter','sort']){
+  assert.equal(await catalog.locator('[data-stock-supplier-view]').count(),0,'Unified catalog editor owns column selection');
+  for(const key of ['filter','sort']){
     const tool=catalog.locator('[data-stock-supplier-'+key+']');
     assert.ok(await tool.isVisible(),key+' visible in Z2');
     assert.equal(await tool.evaluate(node=>getComputedStyle(node).color),'rgb(224, 214, 214)',key+' has contrast against H');
@@ -408,6 +415,7 @@ try {
   assert.equal(await catalog.locator('[data-stock-supplier-name]').count(),0,'View mode has no editable short names');
   const nameEditor=catalog.locator('[data-company-catalog-name-editor]');
   await nameEditor.click();
+  await page.locator('[data-inline-editor-enter]').click();
   const nameField=catalog.locator('[data-stock-supplier-name="smoke-catalog-a"]');
   const oldName=await nameField.inputValue();
   await nameField.fill(oldName+' уточнение');
@@ -418,6 +426,28 @@ try {
   assert.equal(await catalog.locator('[data-company-catalog-name-save]').isVisible(),false);
   await nameEditor.click();
   assert.equal(await catalog.locator('[data-stock-supplier-name]').count(),0);
+  const catalogStockBefore=JSON.stringify(smokeStock.items);
+  await nameEditor.click();
+  await page.locator('[data-inline-editor-enter]').click();
+  const newName=catalog.locator('input[data-stock-supplier-name="smoke-catalog-b"]');
+  await newName.fill('Гель кратко');
+  const unitInput=catalog.locator('input[data-stock-supplier-unit="smoke-catalog-b"]');
+  assert.equal(await unitInput.inputValue(),'');
+  const rowGeometry=await newName.evaluate(node=>{const row=node.closest('tr'),editor=row.querySelector('.stock-supplier-unit-editor'),pack=editor.querySelector('input[data-stock-supplier-pack]');return {height:row.getBoundingClientRect().height,packBottom:pack.getBoundingClientRect().bottom,cellBottom:editor.closest('td').getBoundingClientRect().bottom};});
+  assert.ok(Math.abs(rowGeometry.height-44)<=1,'Catalog editor must retain 44px rows '+JSON.stringify(rowGeometry));
+  assert.ok(rowGeometry.packBottom<=rowGeometry.cellBottom+1,'Pack field must remain visible '+JSON.stringify(rowGeometry));
+  await catalog.locator('[data-company-catalog-name-save]').click();
+  await newName.waitFor({state:'detached'});
+  assert.deepEqual(catalogWrites,[{shortName:'Гель кратко'}],'Name only save without unit or selection');
+  assert.equal(companyCatalogRows[1].name,'Гель','Original supplier name is retained');
+  await nameEditor.click();
+  await page.locator('[data-inline-editor-enter]').click();
+  await catalog.locator('button[data-stock-supplier-unit="smoke-catalog-b"]').click();
+  await page.locator('[data-ui-selector] [data-ui-select-option]').filter({hasText:'шт.'}).click();
+  await catalog.locator('[data-company-catalog-name-save]').click();
+  await newName.waitFor({state:'detached'});
+  assert.deepEqual(catalogWrites,[{shortName:'Гель кратко'},{unit:'шт.'}]);
+  assert.equal(JSON.stringify(smokeStock.items),catalogStockBefore,'Catalog edits do not mutate stock');
   await catalog.locator('[data-company-product-check]').first().check();
   assert.ok(await companyAction.isVisible());
   assert.ok(await catalogApply.isVisible());
