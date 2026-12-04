@@ -27,6 +27,15 @@ const quantityLabel = value => Number(value || 0).toLocaleString('ru-RU', {
 const stockAt = (item, locationId) => Number((item?.locationBalances || [])
   .find(row => row.locationId === locationId)?.balance || 0);
 
+// Before choosing a source, filter against aggregate stock. Once chosen,
+// only that warehouse's own stock may make a position visible.
+function transferAvailabilityMatches(item, source, availability) {
+  const balance=source?stockAt(item,source):Number(item?.balance||0);
+  if(availability==='positive')return balance>EPS;
+  if(availability==='zero')return Math.abs(balance)<=EPS;
+  return true;
+}
+
 function transferUnits(item) {
   if (!item) return [];
   const stock = String(item.unit || '').trim();
@@ -186,7 +195,7 @@ export function openInventoryTransfer(onSaved = () => {}, {
   const chosen=new Set(),drafts=new Map(),expanded=new Map();
   const criteria=inventoryCriterionGroups(),levels=[stockRootCriterion(criteria),...stockNestedCriteria(criteria)];
   let membership=new Map();
-  let filters={availability:'',unit:'',category:'',productType:''},sort='original',query='';
+  let filters={availability:tableMode?'positive':'',unit:'',category:'',productType:''},sort='original',query='';
   const token=getInventorySupplierAuthToken();
   const liveItem=row=>getInventoryItem(row.itemId);
   const filterOptions=key=>[...new Set(sourceRows().map(({item})=>String(item[key]||'')).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ru'));
@@ -196,7 +205,7 @@ export function openInventoryTransfer(onSaved = () => {}, {
   const sourceRows=()=>selected.map((row,index)=>({item:liveItem(row),index})).filter(({item})=>item&&matchesSource(item));
   const visibleRows=()=>{
     const needle=query.trim().toLocaleLowerCase('ru');
-    const rows=sourceRows().filter(({item})=>(!needle||[item.name,item.sku,item.barcode,item.manufacturer,item.category,item.productType].some(v=>String(v||'').toLocaleLowerCase('ru').includes(needle)))&&(!filters.availability||(filters.availability==='positive'?stockAt(item,fromSource())>EPS:filters.availability==='assigned'?matchesSource(item):stockAt(item,fromSource())<=EPS))&&(!filters.unit||displayUnit(item.unit)===filters.unit)&&(!filters.category||item.category===filters.category)&&(!filters.productType||item.productType===filters.productType));
+    const rows=sourceRows().filter(({item})=>(!needle||[item.name,item.sku,item.barcode,item.manufacturer,item.category,item.productType].some(v=>String(v||'').toLocaleLowerCase('ru').includes(needle)))&&transferAvailabilityMatches(item,fromSource(),filters.availability)&&(!filters.unit||displayUnit(item.unit)===filters.unit)&&(!filters.category||item.category===filters.category)&&(!filters.productType||item.productType===filters.productType));
     if(sort==='name-asc'||sort==='name-desc')rows.sort((a,b)=>a.item.name.localeCompare(b.item.name,'ru',{numeric:true})*(sort==='name-asc'?1:-1));
     if(sort==='balance-asc'||sort==='balance-desc')rows.sort((a,b)=>(stockAt(a.item,fromSource())-stockAt(b.item,fromSource()))*(sort==='balance-asc'?1:-1));
     return rows;
@@ -326,6 +335,7 @@ export function openInventoryTransfer(onSaved = () => {}, {
     }
     if(!actions.children.length)actions.remove();
   }
+  if(tableMode)filterButton?.setAttribute('aria-pressed','true');
   const currentSource = () => String(form.elements.namedItem('fromLocationId')?.value || '');
   const currentDestination = () => String(form.elements.namedItem('toLocationId')?.value || '');
   fromSource=currentSource;
