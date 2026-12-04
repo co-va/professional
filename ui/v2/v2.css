@@ -2278,7 +2278,8 @@
  .v2-app--workspace .inventory-order-seed-q .inventory-order-mobile-quantity{flex:0 0 48px;min-width:0;padding:0 4px;box-sizing:border-box}
  .v2-app--workspace .inventory-order-seed-q .inventory-order-mobile-quantity>.field{width:100%;min-width:0;margin:0;gap:0}
  .v2-app--workspace .inventory-order-seed-q .inventory-order-mobile-quantity>.field>span:empty{display:none}
- .v2-app--workspace .inventory-order-seed-q .inventory-order-mobile-quantity input{box-sizing:border-box;width:100%;min-width:0;height:36px;min-height:36px;max-height:36px;padding:2px;font-size:16px;line-height:20px;text-align:center;border-radius:var(--ui-button-radius)}
+ .v2-app--workspace .inventory-order-seed-q .inventory-order-mobile-quantity input{box-sizing:border-box;width:100%;min-width:0;height:36px;min-height:36px;max-height:36px;padding:2px;font-size:16px;line-height:20px;text-align:center;font-variant-numeric:tabular-nums;appearance:textfield;-moz-appearance:textfield;border-radius:var(--ui-button-radius)} 
+ .v2-app--workspace .inventory-order-seed-q .inventory-order-mobile-quantity input::-webkit-inner-spin-button,.v2-app--workspace .inventory-order-seed-q .inventory-order-mobile-quantity input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
  .v2-app--workspace .inventory-order-seed-q [data-order-mobile-list] .inventory-editor-panel{min-width:0;margin:0;border:0;border-radius:0;box-shadow:none}
  .v2-app--workspace .inventory-order-seed-q [data-order-mobile-list] .inventory-editor-panel__body{padding:0}
  .v2-app--workspace .inventory-order-seed-q [data-order-mobile-list] .inventory-editor-panel>details>summary.inventory-editor-summary{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
