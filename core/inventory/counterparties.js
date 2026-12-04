@@ -1064,8 +1064,12 @@ function openStockSupplierBrand(company,brand,categories,onLinked,{zLayer=null,z
     if(desktop&&!editingNames&&!hiddenCatalog)host.querySelectorAll('[data-company-linked-stock]').forEach(node=>node.addEventListener('click',async()=>{
       if(busy||orderUncertain)return;
       try{
+        const rowId=String(node.dataset.companyLinkedStock);
+        const response=await json('/'+urlId(company.id)+'/catalog/link-status');
+        const status=response?.statuses?.find(entry=>String(entry.catalogItemId)===rowId);
+        if(status?.status!=='linked'||!status.itemId)throw Error('Связь больше не действует. Обновите каталог.');
+        invalidateInventoryNavigationCache();
         await loadInventory();
-        const rowId=String(node.dataset.companyLinkedStock),status=statuses.get(rowId);
         const item=getInventoryItems().find(item=>String(item.itemId)===String(status?.itemId)&&item.supplierOffers?.some(offer=>String(offer.counterpartyId)===String(company.id)&&String(offer.catalogItemId)===rowId));
         if(!item)throw Error('Действующая складская позиция не найдена. Обновите каталог.');
         const [{openInventoryProductOverview},{openStockItemQEditor}]=await Promise.all([import('./product-overview.js'),import('./stock-item-editor.js')]);
@@ -2516,6 +2520,7 @@ async function confirmSupplierCatalogLink(company, row, itemId, unitsPerOffer = 
   });
   if (String(response?.itemId || '') !== String(itemId) || !response?.offerId)
     throw new Error('Core не подтвердил привязку складской единицы.');
+  invalidateInventoryNavigationCache();
   await loadInventory();
   const saved = getInventoryItems().find(item => String(item.itemId) === String(itemId));
   const offer = (saved?.supplierOffers || []).find(entry =>
