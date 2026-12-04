@@ -86,7 +86,7 @@ assert.ok(Math.abs(155*unitFactor(nominalTube,'г')-nominalTube.balance)<1e-9);
 const explicitRule={...nominalTube,conversionRules:[{unit:'Гр.',stockPerUnit:0.01}],balance:1.55};
 assert.ok(Math.abs(balanceValues(explicitRule).quantity-155)<1e-9);
 assert.equal(balanceValues(explicitRule).count,2);
-const measure=new Function('netStocktakeGrams','stockTableReceiptUnit','stockTableUnitFactor',stripStockModule(read('core/inventory/stocktake-units.js'))+'\nreturn {stocktakeMeasure,stocktakeBalanceLabel};')(({gross,containers,tareWeight})=>gross-containers*tareWeight,receiptUnit,unitFactor);
+const measure=new Function('netStocktakeGrams','stockTableReceiptUnit','stockTableUnitFactor',stripStockModule(read('core/inventory/stocktake-units.js'))+'\nreturn {stocktakeMeasure,stocktakeBalanceLabel,stockTransferMeasure};')(({gross,containers,tareWeight})=>gross-containers*tareWeight,receiptUnit,unitFactor);
 assert.equal(measure.stocktakeBalanceLabel(oldTube,exact),'2 шт · 155 г');
 assert.equal(measure.stocktakeBalanceLabel(oldTube,balanceValues({...oldTube,containerCount:2})),'2 шт · 155 г');
 assert.equal(measure.stocktakeMeasure({...nominalTube,tareWeight:10},{count:'2',amount:'175'}).actual,Math.round(nominalTube.balance*1000)/1000);
@@ -111,3 +111,14 @@ assert.equal(observed.actual-ownerMass,-1);
 assert.equal(balanceValues({...ownerTube,balance:observed.actual,containerCount:observed.containers}).count,5);
 assert.equal(measure.stocktakeBalanceLabel(ownerTube,ownerBalance()),'5 шт · 395 г');
 console.log('PASS: owner exact receipt/consumption/stocktake chain, 5 actual containers, 5 calculated minimum containers, -1 g');
+
+for(const [count,amount,expected] of [[1,'',85],[5,'',425],[1,39,24],[2,167,137],[5,469,394]]){
+  const result=measure.stockTransferMeasure(ownerTube,{count,amount});
+  assert.equal(result.actual,expected);
+  assert.equal(result.containers,count);
+  assert.deepEqual(result.line,{itemId:ownerTube.itemId,quantity:expected,unit:'г',measurement:{count,...(amount===''?{}:{grossWeight:amount})}});
+}
+for(const [count,amount] of [[0,''],[1,15],[1,101],[1.5,''],['',39],['','']])
+  assert.throws(()=>measure.stockTransferMeasure(ownerTube,{count,amount}));
+assert.throws(()=>measure.stocktakeMeasure(ownerTube,{count:1,amount:''}),'Nominal-only interpretation belongs only to transfer');
+console.log('PASS: whole units and weighed partial transfer, actual tare count, net product and invalid observations');
