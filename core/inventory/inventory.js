@@ -55,7 +55,7 @@ import { getAllPeople } from '../people/data.js';
 import { getRecordRows, getRecordRow } from '../record/data.js';
 import { getProcedures } from '../service/procedures/data.js';
 import { planInventoryPositionReorder, planInventoryMoveToEnd } from './position-reorder-plan.js';
-import { catalogDisclosure, groupMobileCatalogRows } from './catalog-ui.js';
+import { catalogDisclosure, groupMobileCatalogRows, mobileCatalogTable, mobileCatalogRow } from './catalog-ui.js';
 import { INVENTORY_TOTAL_SCOPE, inventoryDisplayBalance,
   inventoryItemBelongsToStorage, itemLocationBalance, inventoryLocations, storageName } from './stock-targets.js';
 import {
@@ -1624,12 +1624,13 @@ function stockAuditTableColumns(edit){
   ];
 }
 function stockAuditMobileRows(rows,selected,edit){
-  return '<div class="list-entries inventory-stock-category-sequence" data-stock-audit-mobile-list><div class="list-entries" data-stock-mobile-position-list>'+
-    rows.map(item=>'<div class="inventory-counterparty-product-row" data-stock-audit-row="'+escapeHtml(item.itemId)+'">'+
-      compactCheck({checked:selected.has(String(item.itemId)),aria:'Выбрать '+item.name,data:'data-stock-item-check="'+escapeHtml(item.itemId)+'"'})+
-      list({className:'ui-list--dense',items:[{title:item.name}]})+
-      '<div class="inventory-order-mobile-quantity">'+stockTableAuditCell(item,'count',edit)+'</div>'+
-      '<div class="inventory-order-mobile-quantity">'+stockTableAuditCell(item,'amount',edit)+'</div></div>').join('')+'</div></div>';
+  return mobileCatalogTable(rows,'data-stock-audit-mobile-list',item=>mobileCatalogRow({
+    attribute:'data-stock-audit-row="'+escapeHtml(item.itemId)+'"',
+    check:compactCheck({checked:selected.has(String(item.itemId)),aria:'Выбрать '+item.name,data:'data-stock-item-check="'+escapeHtml(item.itemId)+'"'}),
+    identity:list({className:'ui-list--dense',items:[{title:item.name}]}),
+    cells:'<div class="inventory-order-mobile-quantity">'+stockTableAuditCell(item,'count',edit)+'</div>'+
+      '<div class="inventory-order-mobile-quantity">'+stockTableAuditCell(item,'amount',edit)+'</div>',
+  }));
 }
 function openStockTableAudit(root,{ids=[],manufacturer='',onSaved=()=>{}}={}){
   // The existing stocktake API adjusts the aggregate warehouse only.

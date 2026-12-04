@@ -64,3 +64,13 @@ export function groupMobileCatalogRows(container,ordered,levels,{nodes,selected,
     container.append(hidden);
     return membership;
 }
+
+
+// Compact mobile operation table: shared shell and row, with domain-owned cells.
+// No column header or horizontal editor rail outside the explicit edit mode.
+export function mobileCatalogTable(rows,attribute,renderRow){
+  return '<div class="list-entries inventory-stock-category-sequence" '+attribute+'><div class="list-entries" data-stock-mobile-position-list>'+rows.map(renderRow).join('')+'</div></div>';
+}
+export function mobileCatalogRow({attribute,check,identity,cells}){
+  return '<div class="inventory-counterparty-product-row" '+attribute+'>'+check+identity+cells+'</div>';
+}

@@ -15,7 +15,7 @@ import { getProfile } from '../profile/data.js';
 import { orderDraftStorageKey,readOrderDraft,writeOrderDraft,remainingOrderDraft } from './order-drafts.js';
 import { stockRootCriterion, stockNestedCriteria } from './stock-catalog.js';
 import { moveDesktopQTool } from '../../ui/v2/z-layout.js';
-import { groupMobileCatalogRows } from './catalog-ui.js';
+import { groupMobileCatalogRows, mobileCatalogTable, mobileCatalogRow } from './catalog-ui.js';
 import { stockTableCatalogQuote } from './stock-table-values.js';
 import { escapeHtml } from '../../ui/utils/escape-html.js';
 import {
@@ -358,17 +358,17 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
   const includedRows = direct?'':rows.map((item, index) => selected.has(item.itemId) ? rowMarkup(item, index) : '').join('');
   const excludedRows = direct?'':rows.map((item, index) => !selected.has(item.itemId) ? rowMarkup(item, index) : '').join('');
   const mobileOrderRows=()=>{
-    return '<div class="list-entries inventory-stock-category-sequence" data-order-mobile-list><div class="list-entries" data-stock-mobile-position-list>'+rows.map((item,index)=>{
+    return mobileCatalogTable(rows,'data-order-mobile-list',(item,index)=>{
       const price=displayPrice(item);
       const demand=orderDemandLabels(item);
-      return '<div class="inventory-counterparty-product-row" data-inventory-order-row="'+index+'">'+
-        compactCheck({data:'data-order-seed-check="'+index+'"',aria:'Включить в заказ '+item.name})+
-        list({className:'ui-list--dense',items:[{title:item.name,secondary:demand.balance}]})+
-        '<div class="inventory-order-mobile-thresholds" title="'+escapeHtml('Критический: '+demand.minimum+'; Минимальный: '+demand.target)+'" aria-label="'+escapeHtml('Критический: '+demand.minimum+'; Минимальный: '+demand.target)+'"><span class="inventory-threshold-stack"><strong>'+escapeHtml(demand.minimum)+'</strong><span>'+escapeHtml(demand.target)+'</span></span></div>'+
+      return mobileCatalogRow({attribute:'data-inventory-order-row="'+index+'"',
+        check:compactCheck({data:'data-order-seed-check="'+index+'"',aria:'Включить в заказ '+item.name}),
+        identity:list({className:'ui-list--dense',items:[{title:item.name,secondary:demand.balance}]}),
+        cells:'<div class="inventory-order-mobile-thresholds" title="'+escapeHtml('Критический: '+demand.minimum+'; Минимальный: '+demand.target)+'" aria-label="'+escapeHtml('Критический: '+demand.minimum+'; Минимальный: '+demand.target)+'"><span class="inventory-threshold-stack"><strong>'+escapeHtml(demand.minimum)+'</strong><span>'+escapeHtml(demand.target)+'</span></span></div>'+
         '<div class="inventory-order-mobile-quantity">'+field({label:'',name:'orderPackages-'+index,type:'number',min:'1',max:'100000',step:'1',inputmode:'numeric',value:'',placeholder:'',aria:'Заказ: '+item.name+', '+orderReceiptUnit(item)})+'</div>'+
         '<input type="hidden" name="orderPrice-'+index+'" value="'+escapeHtml(price==null?'':String(price))+'">'+
-        '<div class="inventory-order-mobile-money"><span data-order-unit-price title="Цена за единицу">'+(price==null?'—':escapeHtml(amount(price)))+'</span><strong data-inventory-order-line-total="'+index+'" title="Итоговая сумма">—</strong></div></div>';
-    }).join('')+'</div></div>';
+        '<div class="inventory-order-mobile-money"><span data-order-unit-price title="Цена за единицу">'+(price==null?'—':escapeHtml(amount(price)))+'</span><strong data-inventory-order-line-total="'+index+'" title="Итоговая сумма">—</strong></div>'});
+    });
   };
   const groupMobileOrderRows=(host,ordered,levels)=>{
     const container=host.querySelector('[data-order-mobile-list]');
