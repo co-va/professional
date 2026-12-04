@@ -4103,7 +4103,7 @@ function openStockOperations(anchor,root,onSaved,{ids=[],manufacturer=''}={}){
     else if(action==='audit'){
       openStockTableAudit(root,{ids:selected,manufacturer,onSaved});
     }else if(action==='transfer')openInventoryTransfer(onSaved,{selectedItemIds:selected,
-      fromLocationId:STOCK_VIEW.storageScope===INVENTORY_TOTAL_SCOPE?'':STOCK_VIEW.storageScope,tableMode:true,manufacturer});
+      fromLocationId:STOCK_VIEW.storageScope===INVENTORY_TOTAL_SCOPE?'':STOCK_VIEW.storageScope,manufacturer});
   }));
 }
 

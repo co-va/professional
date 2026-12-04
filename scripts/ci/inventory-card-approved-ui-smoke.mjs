@@ -79,7 +79,10 @@ assert.match(transfer, /await transferInventoryStock\(/);
 assert.doesNotMatch(storage, /transferInventoryStock|reconcileLegacyInventoryStorage|legacyInventoryLocations/);
 assert.doesNotMatch(transfer, /assignmentItemIds|unassignInventoryStorageItems|emptyAssignment/);
 assert.match(transfer, /quantityValid/);
-assert.match(transfer, /Укажите положительное количество/);
+const transferMeasure=readFileSync('core/inventory/stocktake-units.js','utf8');
+assert.match(transferMeasure,/Укажите положительное количество/);
+assert.match(transfer,/stockTransferMeasure\(item,draft\)/);
+assert.doesNotMatch(transfer,/quantityUnit|transferUnits|tableMode/);
 assert.match(storage, /updateInventoryStorageLocation/);
 console.log('PASS: compact inventory receipt/nominal/consumption UI and Core group/storage/supplier Q controls');
 

@@ -2320,7 +2320,7 @@
  .v2-app--workspace :is(.inventory-order-seed-q,.inventory-stocktake-q,.inventory-transfer-table-q) .inventory-order-seed-summary output:not([data-ui-table-count-anchor]){overflow:hidden;text-overflow:ellipsis}
  .v2-app--workspace :is(.inventory-order-seed-q,.inventory-stocktake-q,.inventory-transfer-table-q) [data-inventory-order-selection-error]:empty{display:none}
 
- .v2-app--workspace .inventory-transfer-table-q [data-transfer-mobile-list] .inventory-counterparty-product-row{grid-template-columns:var(--ui-compact-size,28px) minmax(0,1fr) 76px}
+ .v2-app--workspace .inventory-transfer-table-q [data-transfer-mobile-list] .inventory-counterparty-product-row{grid-template-columns:var(--ui-compact-size,28px) minmax(0,1fr) 76px 76px}
  .v2-app--workspace .inventory-transfer-table-q [data-transfer-mobile-list] [data-transfer-mobile-row] .ui-list__secondary{font-size:14px;font-weight:400;line-height:16px;color:var(--text)}
  .v2-app--workspace .inventory-transfer-table-q [data-transfer-mobile-list] .inventory-order-mobile-quantity{min-width:0;width:100%;padding:0 3px}
  .v2-app--workspace .inventory-transfer-table-q [data-transfer-mobile-list] input::placeholder{color:var(--text-secondary);opacity:1}

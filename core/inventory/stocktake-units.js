@@ -24,7 +24,7 @@ function factor(item,from,to){
   if(from===to)return 1;
   return stockTableUnitFactor(item,from);
 }
-export function stocktakeMeasure(item,draft){
+export function stocktakeMeasure(item,draft,{nominalCount=false}={}){
   const units=stocktakeUnits(item),count=number(draft.count,units.count,true),amount=number(draft.amount,units.amount,['шт','уп'].includes(units.amount));
   // Blank is not zero. A single explicit zero with the other field blank
   // is a complete observation of an empty position, even without conversion.
@@ -37,6 +37,11 @@ export function stocktakeMeasure(item,draft){
   const notes=[count===null?'':count+' '+units.count,amount===null?'':amount+' '+units.amount].filter(Boolean);
   let actual,containers;
   if(units.amount==='г'){
+    if(nominalCount&&count!==null&&amount===null){
+      const f=factor(item,units.count,units.stored);
+      if(units.count!=='шт'||!(f>0))throw new Error('Укажите номинальное содержимое одной штуки.');
+      return {actual:Math.round(count*f*1000)/1000,containers:count,note:count+' шт'};
+    }
     if(count===null||amount===null)throw new Error('Укажите количество и общий вес.');
     if(units.count!=='шт')throw new Error('Для взвешивания необходимо указать количество единиц тары.');
     const net=netStocktakeGrams({gross:amount,containers:count,tareWeight:item.tareWeight});
@@ -62,6 +67,23 @@ export function stocktakeMeasure(item,draft){
   return {actual:Math.round(actual*1000)/1000,...(containers===undefined?{}:{containers}),note:notes.join('; ')};
 }
 
+
+// Transfer is a measurement of a moved subset, never an adjustment.
+// Only this caller may interpret a count-only weight product as sealed units.
+export function stockTransferMeasure(item,draft){
+  const measured=stocktakeMeasure(item,draft,{nominalCount:true});
+  if(!measured||!(measured.actual>0))throw new Error('Укажите положительное количество.');
+  const units=stocktakeUnits(item);
+  const line={itemId:item.itemId,quantity:measured.actual,unit:item.unit};
+  if(units.amount==='г'){
+    const count=number(draft.count,'шт',true),gross=number(draft.amount,'г');
+    // Old Core must reject, not silently transfer grams without the physical count.
+    delete line.quantity;
+    line.expectedStockQuantity=measured.actual;
+    line.measurement={count,...(gross===null?{}:{grossWeight:gross})};
+  }
+  return {...measured,line};
+}
 
 // The recount total is the sum of explicitly entered receipt counts, not
 // selected row counts or amounts expressed in unrelated expense units.
