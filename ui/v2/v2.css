@@ -1440,8 +1440,10 @@
  .v2-app--workspace :is(.stock-supplier-catalog-q,.stock-supplier-catalog-z) :is([data-v2-q-header-content],[data-v2-z-header-content]) .inventory-counterparty-selection-actions{position:static;padding:0;min-height:0;background:transparent}
  .v2-app--workspace :is(.stock-supplier-catalog-q,.stock-supplier-catalog-z) [data-stock-supplier-create-selected]:not(:disabled){background:var(--v2-base);border-color:var(--v2-base);color:var(--white)}
  .v2-app--workspace .stock-supplier-catalog-z [data-stock-supplier-create-selected]:not(:disabled){background:var(--desktop-table-header-bg);border-color:var(--desktop-table-header-bg);color:var(--desktop-table-header-ink)}
- .v2-app--workspace .stock-supplier-catalog-z [data-company-catalog-selection-actions][hidden]{display:none!important}
- .v2-app--workspace .stock-supplier-catalog-z [data-v2-z-header-content] [data-company-catalog-selection-actions]:not([hidden]){background:var(--desktop-table-header-bg);border-color:var(--desktop-table-header-bg);color:var(--desktop-table-header-ink)}
+ .v2-app--workspace .catalog-bulk-popup [data-catalog-bulk-form]{display:flex;flex-direction:column;gap:12px;padding:4px 0}
+ .v2-app--workspace .catalog-bulk-popup [data-catalog-bulk-form] .modal-actions{margin-top:4px;padding-top:8px}
+ .v2-app--workspace .catalog-bulk-popup [data-catalog-bulk-form] select.ui-select__control{appearance:auto;padding:0 12px;text-align:left;font-size:13px;border-radius:var(--ui-button-radius)}
+ .v2-app--workspace .catalog-bulk-popup [data-catalog-bulk-value][hidden]{display:none!important}
  .v2-app--workspace .stock-supplier-catalog-z [data-inline-editor-actions]:not([data-inline-editor-selection-actions])>[data-inline-editor-bulk]{min-width:100px;background:var(--v2-base);color:var(--white);border:1px solid var(--white)}
  .v2-app--workspace .stock-supplier-catalog-z [data-stock-supplier-create-selected][hidden]{display:none!important}
  .v2-app--workspace .stock-supplier-catalog-z :is([data-company-profile],[data-company-hidden]){display:grid;place-items:center;box-sizing:border-box;width:var(--h-tools);min-width:var(--h-tools);max-width:var(--h-tools);height:var(--h-tools);min-height:var(--h-tools);max-height:var(--h-tools);padding:0;background:var(--white);color:var(--desktop-table-header-ink);border:1px solid var(--white);border-radius:10px}
