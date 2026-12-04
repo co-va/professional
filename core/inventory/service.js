@@ -364,8 +364,8 @@ export async function createInventoryPurchaseOrder(value) {
 }
 
 
-function verifyPurchaseOrderLines(payload, orderId, requested) {
-  const saved = verifyOrderState(payload, orderId, ['formed']);
+function verifyPurchaseOrderLines(payload, orderId, requested, statuses=['formed']) {
+  const saved = verifyOrderState(payload, orderId, statuses);
   if(requested?.supplier!=null&&String(saved.supplier||'')!==String(requested.supplier))
     throw Error('Сервер не подтвердил контрагента заказа.');
   const expected = Array.isArray(requested?.lines) ? requested.lines : [];
@@ -373,14 +373,15 @@ function verifyPurchaseOrderLines(payload, orderId, requested) {
   if (expected.length !== actual.length) {
     throw new Error('Сервер сохранил неполный состав заказа.');
   }
-  const persisted = new Map(actual.map(line => [String(line.itemId), line]));
+  const persisted = [...actual];
   for (const line of expected) {
-    const row = persisted.get(String(line.itemId));
+    const index=persisted.findIndex(row=>String(row.itemId)===String(line.itemId)&&(!line.offerId||String(row.offerId)===String(line.offerId)));
+    const row=index<0?null:persisted.splice(index,1)[0];
     const expectedPrice = Number(line.packPrice);
     const actualPrice = Number(row?.packPrice);
     if (!row || Number(row.packages) !== Number(line.packages)
-      || line.packPrice != null && (!Number.isFinite(actualPrice)
-        || Math.abs(actualPrice - expectedPrice) > 0.011)) {
+      || !Number.isFinite(actualPrice)||actualPrice<0
+      || expectedPrice>0&&Math.abs(actualPrice-expectedPrice)>0.011) {
       throw new Error('Сервер не подтвердил количество или цену позиции заказа.');
     }
   }
@@ -450,6 +451,19 @@ export async function updateInventoryPurchaseOrder(orderId, value) {
   });
 }
 
+export async function correctInventoryPurchaseOrder(orderId,value,financeOperationId) {
+  if(!financeOperationId||!value?.correctionId||!value?.expectedUpdatedAt)throw Error('Обновите оплаченный заказ.');
+  return inventoryRequest(purchaseOrderPath(orderId)+'/correct',{
+    method:'POST',body:JSON.stringify(value),timeoutMs:75000,
+    verifySnapshot:payload=>{
+      const order=verifyOrderState(payload,orderId,['paid']);
+      if(order.financeOperationId!==financeOperationId||Math.abs(Number(order.total)-Number(value.actualPaidTotal))>0.011)
+        throw Error('Сервер не подтвердил исправление исходной оплаты.');
+      verifyPurchaseOrderLines(payload,orderId,value,['paid']);
+    },
+  });
+}
+
 export async function deleteInventoryPurchaseOrder(orderId) {
   return inventoryRequest(purchaseOrderPath(orderId), {
     method: 'DELETE',
@@ -485,7 +499,7 @@ export async function receiveInventoryPurchaseOrder(orderId, receivedAt, allocat
       if (rejections.length) {
         const claims = Array.isArray(payload?.supplierClaims) ? payload.supplierClaims : [];
         for (const line of rejections) if (!claims.some(claim =>
-          claim.orderId === orderId && claim.itemId === line.itemId && Number(claim.packages) === Number(line.packages)))
+          claim.orderId === orderId && claim.itemId === line.itemId && (!line.lineId||claim.orderLineId===line.lineId) && Number(claim.packages) === Number(line.packages)))
           throw new Error('Сервер не подтвердил возврат неверной позиции.');
       }
     },

@@ -14,11 +14,11 @@ export function openReturnToSupplierQ({ current, orderId, layer, onSaved }) {
     const places = availableWarehouses();
     const claims = getInventorySupplierClaims(orderId);
     const fields = saved.lines.map((line, index) => {
-      const claimed = claims.filter(claim => claim.itemId === line.itemId)
+      const claimed = claims.filter(claim => claim.orderLineId?claim.orderLineId===line.lineId:claim.itemId===line.itemId)
         .reduce((sum, claim) => sum + Number(claim.packages || 0), 0);
       const max = Math.max(0, line.packages - claimed);
       return '<section data-supplier-return-row="' + index + '">' +
-        '<p>' + escapeHtml(line.name) + ' · доступно к оформлению: ' +
+        '<p>' + escapeHtml([line.name,line.sku,line.barcode].filter(Boolean).join(' · ')) + ' · доступно к оформлению: ' +
           escapeHtml(String(max)) + ' шт.</p>' +
         twoColumnLayout(
           field({label:'Вернуть, шт.',name:'returnPackages',type:'number',
@@ -53,11 +53,11 @@ export function openReturnToSupplierQ({ current, orderId, layer, onSaved }) {
         const line=saved.lines[Number(row.dataset.supplierReturnRow)];
         const count=Number(row.querySelector('[name="returnPackages"]')?.value||0);
         const reason=row.querySelector('[name="returnReason"]')?.value.trim()||'';
-        const claimed=claims.filter(claim=>claim.itemId===line.itemId)
+        const claimed=claims.filter(claim=>claim.orderLineId?claim.orderLineId===line.lineId:claim.itemId===line.itemId)
           .reduce((sum,claim)=>sum+Number(claim.packages||0),0);
         if(!Number.isSafeInteger(count)||count<0||count+claimed>line.packages||
           count>0&&!reason){error.textContent='Проверьте количество и причину: '+line.name;return;}
-        if(count>0)lines.push({itemId:line.itemId,packages:count,reason});
+        if(count>0)lines.push({itemId:line.itemId,lineId:line.lineId,packages:count,reason});
       }
       if(!lines.length||!returnId){error.textContent='Выберите позиции возврата.';return;}
       save.disabled=true;
@@ -85,7 +85,7 @@ export async function openSupplierRefundQ({ current, orderId, layer, onSaved, ru
       select({label:'Задолженность',name:'claimId',value:'',
         options:[{value:'',label:'Выберите позицию'},...claims.map(claim=>({
           value:claim.claimId,
-          label:(current()?.lines.find(line=>line.itemId===claim.itemId)?.name||'Товар')+
+          label:(current()?.lines.find(line=>claim.orderLineId?line.lineId===claim.orderLineId:line.itemId===claim.itemId)?.name||'Товар')+
             ' · '+rubles(claim.outstanding),
         }))]})+
       select({label:'Кошелёк',name:'walletId',value:'',
