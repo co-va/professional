@@ -42,11 +42,11 @@ await intake({id:'c',name:'Поставщик'},[{id:'a',name:'Оригинал'
 assert.equal(created.length,1);assert.equal(created[0].name,'Кр-1N');assert.equal(created[0].unit,'шт.');assert.equal(created[0].packageQuantity,null);assert.equal(created[0].quantity,0);
 console.log('PASS: independent catalog edits, no stock side effects, new stock card defaults blank unit to pieces');
 
-const linked=new Map([['a',{code:'100001'}]]);
+const linked=new Map([['a',{code:'CHI-10G'}]]);
 const linkBatch=new Function('getAuthToken','urlId','json',helper+'\nreturn saveStockSupplierCatalogEdits;')(()=> 'session',String,async(path,req)=>{
   assert.equal(path,'/c/catalog/link-codes');
-  assert.deepEqual(req.body,{links:[{rowId:'a',code:'100001'}]});
-  return {links:[{rowId:'a',code:'100001',itemId:'item',offerId:'offer'}]};
+  assert.deepEqual(req.body,{links:[{rowId:'a',code:'CHI-10G'}]});
+  return {links:[{rowId:'a',code:'CHI-10G',itemId:'item',offerId:'offer'}]};
 });
 assert.equal((await linkBatch({id:'c'},linked,catalogRows))[0].itemId,'item');
 assert.equal(linked.size,0);
