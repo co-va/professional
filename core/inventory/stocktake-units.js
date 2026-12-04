@@ -43,7 +43,7 @@ export function stocktakeMeasure(item,draft){
     const capacity=units.stored==='г'?Number(item.packageQuantity):Number(item.nominalQuantity);
     if(capacity>0&&net>count*capacity+0.001)throw new Error('Масса превышает вместимость указанного количества.');
     // Preserve the established physical container observation for weighed stock.
-    if(units.stored==='г')containers=count;
+    containers=count;
     notes.push('Нетто: '+net+' г');
   }else if(amount!==null){
     if(count!==null&&units.count===units.amount&&count!==amount)throw new Error('Количество в одинаковых единицах должно совпадать.');
@@ -57,4 +57,33 @@ export function stocktakeMeasure(item,draft){
     actual=count*(f??1);
   }
   return {actual:Math.round(actual*1000)/1000,...(containers===undefined?{}:{containers}),note:notes.join('; ')};
+}
+
+
+// The recount total is the sum of explicitly entered receipt counts, not
+// selected row counts or amounts expressed in unrelated expense units.
+export function stocktakeCountTotals(ids,selected,drafts){
+  const totals=new Map();
+  for(const id of new Set(ids.map(String))){
+    if(!selected.has(id))continue;
+    const draft=drafts.get(id);
+    if(!draft||String(draft.count??'').trim()==='')continue;
+    const value=Number(draft.count);
+    if(!Number.isSafeInteger(value)||value<0)continue;
+    const key=stocktakeUnits(draft.item).count;
+    totals.set(key,(totals.get(key)||0)+value);
+  }
+  return [...totals].sort(([a],[b])=>a==='шт'?-1:b==='шт'?1:a.localeCompare(b,'ru'));
+}
+export function stocktakeBalanceLabel(item,balance){
+  const fmt=(n,key)=>Number(n).toLocaleString('ru-RU',{maximumFractionDigits:3})+' '+unit(key);
+  const fields=[];
+  if(balance.count!=null&&Number.isFinite(Number(balance.count))){
+    fields.push((balance.estimated?'≈':'')+fmt(balance.count,balance.countUnit));
+  }
+  if(balance.quantity!=null&&Number.isFinite(Number(balance.quantity))){
+    const value=fmt(balance.quantity,balance.unit||item.unit);
+    if(!fields.length||unit(balance.countUnit)!==unit(balance.unit||item.unit)||Number(balance.count)!==Number(balance.quantity))fields.push(value);
+  }
+  return fields.join(' · ');
 }

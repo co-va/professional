@@ -1,5 +1,5 @@
 import { stockIdentitySearchValues } from './stock-identity.js';
-import { stocktakeUnits, stocktakeMeasure } from './stocktake-units.js';
+import { stocktakeUnits, stocktakeMeasure, stocktakeCountTotals, stocktakeBalanceLabel } from './stocktake-units.js';
 import {inventoryDesktop,inventoryDesktopHeader,inventoryDesktopFilter,inventoryDesktopSort,inventoryTable,inventoryRowButton,bindInventoryTableRows,applyInventoryTableHierarchy} from './desktop.js';
 import {DATA_EXCHANGE_ICON,GROUP_ICON,VIEW_ICON,STORAGE_ICON,BULK_ICON,ADD_ICON,OPERATIONS_MENU_ICON} from '../../ui/buttons/index.js';
 import {
@@ -1586,7 +1586,7 @@ function stockDesktopItemTable(rows,selected,columns,edit=null){
   const visible=edit?.active?definitions.filter(column=>column.key==='position'||stockColumnEnabled(column,columns)):stockVisibleColumns(definitions,columns);
   const tableColumns=edit?.auditOnly?[
     {key:'select',label:'',narrow:true,header:()=>compactCheck({checked:rows.length>0&&rows.every(item=>selected.has(String(item.itemId))),aria:'Выбрать все позиции таблицы',data:'data-stock-select-all'}),render:item=>compactCheck({checked:selected.has(String(item.itemId)),aria:'Выбрать '+item.name,data:'data-stock-item-check="'+escapeHtml(item.itemId)+'"'})},
-    {key:'name',label:'Наименование',render:item=>escapeHtml(item.name)},
+    {key:'name',label:'Наименование',render:item=>'<span class="stocktake-identity-name">'+escapeHtml(item.name)+'</span><small class="ui-list__secondary" data-stock-audit-balance>'+escapeHtml(stockAuditCurrentBalance(item))+'</small>'},
     ...stockAuditTableColumns(edit),
   ]:[
     ...(!edit?.active&&STOCK_VIEW.itemsSort==='position-asc'?[{key:'drag',label:'',narrow:true,render:item=>edit?.drag
@@ -1624,11 +1624,14 @@ function stockAuditTableColumns(edit){
     {key:'auditWeight',label:'Масса / объём',narrow:true,render:item=>stockTableAuditCell(item,'amount',edit)},
   ];
 }
+function stockAuditCurrentBalance(item){
+  return stocktakeBalanceLabel(item,stockTableBalanceValues(item,STOCK_VIEW.storageScope));
+}
 function stockAuditMobileRows(rows,selected,edit){
   return mobileCatalogTable(rows,'data-stock-audit-mobile-list',item=>mobileCatalogRow({
     attribute:'data-stock-audit-row="'+escapeHtml(item.itemId)+'"',
     check:compactCheck({checked:selected.has(String(item.itemId)),aria:'Выбрать '+item.name,data:'data-stock-item-check="'+escapeHtml(item.itemId)+'"'}),
-    identity:list({className:'ui-list--dense',items:[{title:item.name}]}),
+    identity:list({className:'ui-list--dense',items:[{title:item.name,secondary:stockAuditCurrentBalance(item)}]}),
     cells:'<div class="inventory-order-mobile-quantity">'+stockTableAuditCell(item,'count',edit)+'</div>'+
       '<div class="inventory-order-mobile-quantity">'+stockTableAuditCell(item,'amount',edit)+'</div>',
   }));
@@ -1655,7 +1658,7 @@ function openStockTableAudit(root,{ids=[],manufacturer='',onSaved=()=>{}}={}){
   const filters=Object.fromEntries(availableFilters.map(({key})=>[key,'']));
   const layer=mountModal(root,modal(
     '<div class="form-grid inventory-stocktake-form"><div class="inventory-order-catalog-controls">'+field({label:'Примечание',name:'stockAuditNote',value:''})+'</div>'+
-    '<div class="ui-table-totals stock-selection-totals" data-stock-audit-summary><output class="stock-table-selection-count" data-stock-audit-count aria-live="polite"></output></div>'+
+    '<div class="ui-table-totals stock-selection-totals" data-stock-audit-summary><output class="stock-table-selection-count" data-stock-audit-count aria-live="polite"></output><output data-stock-audit-recount aria-live="polite" aria-label="Пересчитанное количество"></output></div>'+
     '<div data-stock-audit-table data-v2-layer-gesture-ignore></div><p class="form-error" role="status" data-stock-audit-status></p></div>'+
     button('Сохранить',{data:'data-stock-audit-save hidden'}),
     {title:'Инвентаризация',variant:'q',surface:'app',className:'inventory-stocktake-q'}));
@@ -1675,9 +1678,13 @@ function openStockTableAudit(root,{ids=[],manufacturer='',onSaved=()=>{}}={}){
   const search=tools.querySelector('[data-stock-audit-search]');
   const note=layer.querySelector('[name="stockAuditNote"]');
   const hasDraft=()=>[...edit.auditDrafts.keys()].some(id=>selected.has(id));
+  const recount=layer.querySelector('[data-stock-audit-recount]');
+  const recountText=ids=>stocktakeCountTotals(ids,selected,edit.auditDrafts).map(([unit,n])=>numberText(n)+' '+unit).join(' · ')||'0';
+  const setText=(node,value)=>{if(node&&node.textContent!==value)node.textContent=value;};
   function sync(){
-    count.textContent=items.length+' / '+selected.size;
+    setText(count,items.length+' / '+selected.size);
     count.setAttribute('aria-label','Всего позиций: '+items.length+'; выбрано: '+selected.size);
+    setText(recount,recountText([...byId.keys()]));
     save.hidden=!hasDraft();save.disabled=edit.busy||!hasDraft();
     tools.querySelectorAll('input,button').forEach(node=>node.disabled=edit.busy);
     note.disabled=edit.busy;
@@ -1687,6 +1694,13 @@ function openStockTableAudit(root,{ids=[],manufacturer='',onSaved=()=>{}}={}){
       const ids=check.matches('[data-stock-select-all]')?visible.map(item=>String(item.itemId)):membership.get(check.dataset.stockGroupCheck)||[];
       const n=ids.filter(id=>selected.has(id)).length;
       check.checked=ids.length>0&&n===ids.length;check.indeterminate=n>0&&n<ids.length;
+      if(check.matches('[data-stock-group-check]')){
+        const group=check.closest('[data-table-group-level]');
+        const counter=group?.querySelector(':scope > [data-stock-group-count],:scope > .inventory-editor-heading__controls > .ui-list__secondary');
+        const label=ids.length+' поз. / '+recountText(ids);
+        setText(counter,label);
+        if(counter)counter.title=label;
+      }
     }
   }
   const criterionValue=(item,key)=>key.startsWith('criterion:')?stockGroupValue(item,criteria.find(c=>c.id===key.slice(10))):String(item[key]??'').trim();
@@ -1699,7 +1713,7 @@ function openStockTableAudit(root,{ids=[],manufacturer='',onSaved=()=>{}}={}){
     const levels=[rootCriterion,...stockDisplayLevels(stockNestedCriteria(criteria),grouping)];
     const groupItems=visible.map(item=>({...item,manufacturer:manufacturerName(item)}));
     if(desktop){
-      membership=applyInventoryTableHierarchy(host,groupItems,levels,expanded,selected,{openAll:true});
+      membership=applyInventoryTableHierarchy(host,groupItems,levels,expanded,selected,{openAll:true,countColumns:2});
       const table=host.querySelector('.ui-data-table');if(table){table.scrollLeft=left;table.scrollTop=top;}
     }else{
       const container=host.querySelector('[data-stock-audit-mobile-list]');
@@ -1790,8 +1804,9 @@ function stockTablePlanAudit(edit,items,updates=[]){
     const item=draft.item,fresh=current.get(id);
     const expected=Number(item.balance)||0,before=item.containerCount==null?null:Number(item.containerCount);
     const weighed=isWeighedInventoryItem(item);
+    const physicalAudit=weighed||(edit.auditOnly&&stocktakeUnits(item).amount==='г');
     if(!fresh||Number(fresh.balance||0)!==expected||String(fresh.unit??'')!==String(item.unit??'')
-      ||isWeighedInventoryItem(fresh)!==weighed||(edit.auditOnly&&JSON.stringify([fresh.receiptUnit,fresh.consumeUnit,fresh.conversionRules,fresh.nominalQuantity,fresh.packageQuantity,fresh.tareWeight])!==JSON.stringify([item.receiptUnit,item.consumeUnit,item.conversionRules,item.nominalQuantity,item.packageQuantity,item.tareWeight]))||(weighed&&(!Object.prototype.hasOwnProperty.call(fresh,'containerCount')
+      ||isWeighedInventoryItem(fresh)!==weighed||(edit.auditOnly&&JSON.stringify([fresh.receiptUnit,fresh.consumeUnit,fresh.conversionRules,fresh.nominalQuantity,fresh.packageQuantity,fresh.tareWeight])!==JSON.stringify([item.receiptUnit,item.consumeUnit,item.conversionRules,item.nominalQuantity,item.packageQuantity,item.tareWeight]))||(physicalAudit&&(!Object.prototype.hasOwnProperty.call(fresh,'containerCount')
       ||String(fresh.tareWeight??'')!==String(item.tareWeight??'')||String(fresh.packageQuantity??'')!==String(item.packageQuantity??'')
       ||(fresh.containerCount==null?null:Number(fresh.containerCount))!==before)))
       throw new Error('Остаток или параметры изменились: '+item.name+'. Проверьте данные заново.');

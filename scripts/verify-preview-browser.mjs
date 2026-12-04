@@ -440,6 +440,18 @@ try {
     const cell=q.locator('[data-stock-audit-id="smoke-stock-b"][data-stock-audit-kind="amount"] input');
     await cell.fill('190');
     assert.equal(await q.locator('[data-stock-audit-count]').textContent(),'2 / 1');
+    assert.equal(await q.locator('[data-stock-audit-recount]').textContent(),'0','Volume is not added to receipt counts');
+    const countField=q.locator('[data-stock-audit-id="smoke-stock-a"][data-stock-audit-kind="count"] input');
+    const identity=mobile?q.locator('[data-stock-audit-row="smoke-stock-a"] .ui-list__secondary'):countField.locator('xpath=ancestor::tr').locator('[data-stock-audit-balance]');
+    assert.match(await identity.textContent(),/120 г/);
+    await countField.fill('3');
+    assert.equal(await q.locator('[data-stock-audit-recount]').textContent(),'3 шт');
+    const groupCounter=mobile?q.locator('[data-table-group-level="manufacturer"] > .inventory-editor-heading__controls > .ui-list__secondary'):q.locator('[data-table-group-level="manufacturer"] > [data-stock-group-count]');
+    assert.match(await groupCounter.first().textContent(),/\/ 3 шт/);
+    await q.locator('[data-stock-item-check="smoke-stock-a"]').uncheck();
+    assert.equal(await q.locator('[data-stock-audit-recount]').textContent(),'0');
+    await q.locator('[data-stock-item-check="smoke-stock-a"]').check();
+    assert.equal(await q.locator('[data-stock-audit-recount]').textContent(),'3 шт');
     assert.equal(await cell.getAttribute('placeholder'),'мл');
     assert.equal(await q.locator('[data-stock-audit-id="smoke-stock-a"][data-stock-audit-kind="count"] input').getAttribute('placeholder'),'шт');
     assert.equal(await q.locator('[data-stock-audit-id="smoke-stock-a"][data-stock-audit-kind="amount"] input').getAttribute('placeholder'),'г');
