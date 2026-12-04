@@ -29,8 +29,14 @@ function factor(item,from,to){
 }
 export function stocktakeMeasure(item,draft){
   const units=stocktakeUnits(item),count=number(draft.count,units.count,true),amount=number(draft.amount,units.amount,['шт','уп'].includes(units.amount));
+  // Blank is not zero. A single explicit zero with the other field blank
+  // is a complete observation of an empty position, even without conversion.
   if(count===null&&amount===null)return null;
   if(amount!==null&&!units.amount)throw new Error('Единица расхода не указана.');
+  if((count===0&&(amount===null||amount===0))||(amount===0&&count===null)){
+    return {actual:0,...(units.amount==='г'||item.containerCount!=null?{containers:0}:{}),note:'Фактический остаток: 0'};
+  }
+  if(units.amount==='г'&&count===0&&amount>0)throw new Error('Ноль единиц тары и ненулевой вес несовместимы.');
   const notes=[count===null?'':count+' '+units.count,amount===null?'':amount+' '+units.amount].filter(Boolean);
   let actual,containers;
   if(units.amount==='г'){

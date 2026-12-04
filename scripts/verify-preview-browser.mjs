@@ -181,7 +181,7 @@ try {
   const smokeWallets=Array.from({length:6},(_,i)=>({id:'smoke-wallet-'+i,name:'Тестовый кошелёк '+(i+1),photo:''}));
   // Dedicated inventory fixture. No real account data or Core writes.
   const smokeStock={items:[
-    {itemId:'smoke-stock-a',name:'Тестовый краситель',manufacturer:'Тест',code:'100001',unit:'г',balance:120,position:1,supplier:'Тестовый контрагент',minStock:1,targetStock:3,canConsume:true,receiptUnit:'шт.',consumeUnit:'г',packageQuantity:60,conversionRules:[{unit:'шт.',stockPerUnit:60}],locationBalances:[{locationId:'smoke-storage',balance:120}]},
+    {itemId:'smoke-stock-a',name:'Тестовый краситель',manufacturer:'Тест',code:'100001',unit:'г',balance:120,position:1,supplier:'Тестовый контрагент',minStock:1,targetStock:3,canConsume:true,receiptUnit:'шт.',consumeUnit:'г',containerCount:2,packageQuantity:60,conversionRules:[{unit:'шт.',stockPerUnit:60}],locationBalances:[{locationId:'smoke-storage',balance:120}]},
     {itemId:'smoke-stock-b',name:'Тестовый оксидант',manufacturer:'Тест',unit:'мл',balance:200,position:2,supplier:'Второй контрагент',minStock:2,targetStock:4,canConsume:false,consumeUnit:'мл',locationBalances:[{locationId:'smoke-storage',balance:200}]}
   ],movements:[{movementId:'smoke-record-movement',kind:'CONSUMPTION',sourceType:'record-consumption',sourceId:'smoke-recipe-record',recordId:'smoke-recipe-record',personKey:'smoke-movement-person',personUei:'T003',procedureKey:'smoke-movement-procedure',occurredAt:'2026-01-02T10:00:00Z',lines:[{itemId:'smoke-stock-a',name:'Тестовый краситель',unit:'г',direction:'OUT',quantity:30}],note:'Расход по записи'},{movementId:'smoke-haircut-movement',kind:'CONSUMPTION',sourceType:'record-consumption',sourceId:'smoke-recipe-record',recordId:'smoke-recipe-record',personKey:'smoke-movement-person',personUei:'T003',procedureKey:'smoke-haircut',occurredAt:'2026-01-02T10:00:00Z',lines:[{itemId:'smoke-stock-b',name:'Тестовый оксидант',unit:'мл',direction:'OUT',quantity:5}],note:'Расход по записи'},{movementId:'smoke-order-receipt',kind:'RECEIPT',sourceType:'inventory-purchase-order',sourceId:'12345678-9abc-4def-8123-123456789abc',occurredAt:'2026-01-01T10:00:00Z',lines:[{itemId:'smoke-stock-a',direction:'IN',quantity:60}],note:'Приход по заказу'}],lots:[],orders:[{orderId:'12345678-9abc-4def-8123-123456789abc',supplier:'Тестовый контрагент',status:'received',createdAt:'2026-01-01T10:00:00Z',receiptMovementId:'smoke-order-receipt',lines:[]}],storageLocations:[{locationId:'primary',name:'Не распределено',isPrimary:true},{locationId:'smoke-storage',name:'Тестовый склад',isPrimary:false}],classificationGroups:[]};
   const legacyTransferNote='Восстановление исходного склада «Тестовый склад» из карточек товаров';
@@ -462,7 +462,32 @@ try {
     await q.evaluate(node=>{document.activeElement?.blur();node.closest('[data-v2-layer]')?.v2Close?.();});
     await q.waitFor({state:'detached'});
     assert.equal(movementWrite,null,'Closing stocktake without saving never writes inventory');
-    console.log('PASS: Stocktake uses native Desktop / compact mobile operation rows, quantity hints, note, draft search and no writes on close '+(mobile?'mobile':'desktop'));
+    // A real save request against intercepted fixture data only.
+    const zeroMenu=await checkStockMenus();
+    await zeroMenu.locator('[data-stock-operation="audit"]').click();
+    await q.waitFor({state:'visible'});
+    await q.locator('[data-table-group-level="manufacturer"] details').first().evaluate(node=>node.open=true);
+    const zeroCount=q.locator('[data-stock-audit-id="smoke-stock-a"][data-stock-audit-kind="count"] input');
+    const zeroAmount=q.locator('[data-stock-audit-id="smoke-stock-a"][data-stock-audit-kind="amount"] input');
+    const untouched=q.locator('[data-stock-item-check="smoke-stock-b"]');
+    await untouched.check();
+    await zeroCount.fill('0');
+    assert.equal(await zeroAmount.inputValue(),'','No implicit companion zero');
+    assert.equal(await q.locator('[data-stock-audit-save]').isVisible(),true);
+    await zeroCount.fill('');
+    assert.equal(await q.locator('[data-stock-audit-save]').isVisible(),false,'Clearing the only zero restores a blank observation');
+    await zeroCount.fill('0');
+    await q.locator('[data-stock-audit-save]').click();
+    await q.waitFor({state:'detached'});
+    assert.equal(movementWrite?.kind,'ADJUSTMENT');
+    assert.equal(movementWrite?.sourceType,'inventory-count');
+    assert.equal(movementWrite?.lines?.length,1,'Blank selected positions are omitted from the document');
+    assert.equal(movementWrite.lines[0].itemId,'smoke-stock-a');
+    assert.equal(movementWrite.lines[0].actualQuantity,0);
+    assert.equal(movementWrite.lines[0].quantity,-120);
+    assert.equal(movementWrite.lines[0].actualContainerCount,0);
+    movementWrite=null;
+    console.log('PASS: Stocktake compact/native layout, recount, current balance, explicit zero save and untouched blank positions '+(mobile?'mobile':'desktop'));
   };
   await checkStocktake(false);
 

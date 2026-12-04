@@ -1778,7 +1778,9 @@ function stockTableAuditCell(item,kind,edit){
 function stockTableAuditSet(edit,item,kind,value){
   const id=String(item.itemId),row=edit.auditDrafts.get(id)||{item:{...item},count:'',amount:''};
   row[kind]=String(value??'');
-  if(edit.auditOnly?stocktakeUnits(item).amount==='г':isWeighedInventoryItem(item)){
+  // Dedicated stocktake never fabricates a companion value. Clearing the
+  // only entered zero must leave a genuinely blank observation.
+  if(!edit.auditOnly&&isWeighedInventoryItem(item)){
     const partner=kind==='count'?'amount':'count';
     if(row[kind].trim()&&Number(row[kind])===0)row[partner]='0';
     else if(row[partner]==='0'&&Number(row[kind])>0)row[partner]='';
@@ -1804,7 +1806,7 @@ function stockTablePlanAudit(edit,items,updates=[]){
     const item=draft.item,fresh=current.get(id);
     const expected=Number(item.balance)||0,before=item.containerCount==null?null:Number(item.containerCount);
     const weighed=isWeighedInventoryItem(item);
-    const physicalAudit=weighed||(edit.auditOnly&&stocktakeUnits(item).amount==='г');
+    const physicalAudit=weighed||(edit.auditOnly&&(stocktakeUnits(item).amount==='г'||item.containerCount!=null));
     if(!fresh||Number(fresh.balance||0)!==expected||String(fresh.unit??'')!==String(item.unit??'')
       ||isWeighedInventoryItem(fresh)!==weighed||(edit.auditOnly&&JSON.stringify([fresh.receiptUnit,fresh.consumeUnit,fresh.conversionRules,fresh.nominalQuantity,fresh.packageQuantity,fresh.tareWeight])!==JSON.stringify([item.receiptUnit,item.consumeUnit,item.conversionRules,item.nominalQuantity,item.packageQuantity,item.tareWeight]))||(physicalAudit&&(!Object.prototype.hasOwnProperty.call(fresh,'containerCount')
       ||String(fresh.tareWeight??'')!==String(item.tareWeight??'')||String(fresh.packageQuantity??'')!==String(item.packageQuantity??'')
