@@ -427,6 +427,17 @@ try {
   assert.equal(await catalogSearch.evaluate(node=>getComputedStyle(node,'::placeholder').color),'rgb(65, 72, 79)');
   assert.ok(await catalog.locator('[data-company-upload]').isVisible());
 
+  // The actual stock overview is opened from the supplier row's persisted link,
+  // not from a guessed article/name match.
+  const linkedFixture=smokeStock.items.find(item=>item.itemId==='smoke-stock-a');
+  linkedFixture.supplierOffers=[{offerId:'smoke-catalog-offer-a',counterpartyId:'smoke-company',catalogItemId:'smoke-catalog-a',supplier:'Тестовый контрагент',supplierSku:'A',isActive:true}];
+  await catalog.locator('button[data-company-linked-stock="smoke-catalog-a"]').first().click();
+  const linkedStockOverview=page.locator('.inventory-product-overview-q');
+  await linkedStockOverview.waitFor({state:'visible'});
+  assert.equal(await linkedStockOverview.locator('.modal-sheet').getAttribute('aria-label'),'Карточка складской единицы: Тестовый краситель');
+  await linkedStockOverview.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await linkedStockOverview.waitFor({state:'detached'});
+  console.log('PASS: confirmed catalog link opens the exact existing stock overview');
   const companyAction=catalog.locator('[data-inline-editor-bulk]');
   const catalogApply=catalog.locator('[data-stock-supplier-create-selected]');
   assert.equal(await companyAction.isVisible(),false);
