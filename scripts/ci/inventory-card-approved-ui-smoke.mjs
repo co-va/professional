@@ -134,3 +134,16 @@ assert.equal(editorWidth('canConsume'),72);
 assert.equal(editorWidth('saleMarkupMode'),72);
 assert.ok(editorWidth('catalogName')>editorWidth('consumeUnit'));
 console.log('PASS: independent edit fields, compact stock table widths and stable order');
+
+/* The stock overview and named warehouse list must share one positive-balance rule. */
+const targetSource=readFileSync('core/inventory/stock-targets.js','utf8');
+const overviewSource=readFileSync('core/inventory/product-overview.js','utf8');
+const balanceSource=targetSource.slice(targetSource.indexOf('export const itemLocationBalance'),targetSource.indexOf('export function inventoryDisplayBalance')).replaceAll('export ','');
+const scopeSource=overviewSource.slice(overviewSource.indexOf('function itemCardScopes('),overviewSource.indexOf('// Use the existing shared horizontal card rail'));
+const cardScopes=new Function('inventoryLocations','const INVENTORY_TOTAL_SCOPE="total";'+balanceSource+'\n'+scopeSource+'\nreturn itemCardScopes;')(()=>[{locationId:'primary',isPrimary:true},{locationId:'beauty'},{locationId:'anapa'},{locationId:'tiny'},{locationId:'negative'}]);
+assert.deepEqual(cardScopes({balance:0,locationBalances:[],assignedStorageLocations:['beauty']}),['total']);
+assert.deepEqual(cardScopes({balance:157,locationBalances:[{locationId:'beauty',balance:0},{locationId:'anapa',balance:157},{locationId:'tiny',balance:0},{locationId:'negative',balance:-1}]}),['total','anapa']);
+assert.deepEqual(cardScopes({balance:0.001,locationBalances:[{locationId:'tiny',balance:0.001}]}),['total','tiny']);
+assert.deepEqual(cardScopes({balance:0,locationBalances:[{locationId:'primary',balance:0},{locationId:'anapa',balance:0}],locationTargets:[{locationId:'beauty',targetStock:20}]}),['total']);
+assert.deepEqual(cardScopes({balance:10,locationBalances:[{locationId:'primary',balance:10}]}),['total','primary']);
+console.log('PASS: aggregate card survives zero; only actual positive named warehouse balances create cards');

@@ -675,6 +675,7 @@ try {
   const linkedStockOverview=page.locator('.inventory-product-overview-q');
   await linkedStockOverview.waitFor({state:'visible'});
   assert.equal(await linkedStockOverview.getAttribute('aria-label'),'Карточка складской единицы: Тестовый краситель');
+  assert.deepEqual(await linkedStockOverview.locator('[data-inventory-product-card]').evaluateAll(nodes=>nodes.map(node=>node.dataset.inventoryCardScope)),['total','smoke-storage'],'Only aggregate and actual positive location cards; no empty primary card');
   await linkedStockOverview.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await linkedStockOverview.waitFor({state:'detached'});
   console.log('PASS: confirmed catalog link opens the exact existing stock overview');

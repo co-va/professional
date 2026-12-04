@@ -15,7 +15,7 @@ import { loadBusinessState } from '../runtime/business-state.js';
 import { getInventoryItem, getInventoryMovements, getInventorySnapshot } from './data.js';
 import { inventoryCriterionGroups } from './classification.js';
 import { inventoryLocations, storageName,
-  inventoryDisplayBalance, INVENTORY_TOTAL_SCOPE } from './stock-targets.js';
+  inventoryDisplayBalance, inventoryItemBelongsToStorage, INVENTORY_TOTAL_SCOPE } from './stock-targets.js';
 import {
   updateInventoryItem, setInventoryPrimarySupplierOffer,
 } from './service.js';
@@ -313,17 +313,10 @@ function confirmProductDelete(itemId, overview, onChanged) {
 // The aggregate card always exists; undistributed only while stock remains.
 function itemCardScopes(item) {
   const locations = inventoryLocations();
-  const primary = locations.find(place => place.isPrimary);
-  const primaryId = String(primary?.locationId || 'primary');
-  const balanceAt = locationId => Number(
-    (item.locationBalances || []).find(row =>
-      String(row.locationId) === String(locationId))?.balance || 0);
-  return [
-    INVENTORY_TOTAL_SCOPE,
-    ...(balanceAt(primaryId) > 0.000001 ? [primaryId] : []),
-    ...locations.filter(place => !place.isPrimary &&
-      balanceAt(place.locationId) > 0.000001).map(place => place.locationId),
-  ];
+  const primaryId = locations.find(place => place.isPrimary)?.locationId || 'primary';
+  const scopes = [primaryId, ...locations.filter(place => !place.isPrimary).map(place => place.locationId)];
+  return [INVENTORY_TOTAL_SCOPE, ...[...new Set(scopes.map(String))].filter(scope =>
+    scope !== INVENTORY_TOTAL_SCOPE && inventoryItemBelongsToStorage(item, scope))];
 }
 
 // Use the existing shared horizontal card rail; no local swipe or snap CSS.

@@ -8,7 +8,7 @@ export const INVENTORY_TOTAL_SCOPE = 'total';
 export const storageName = place => place?.isPrimary ? 'Не распределено' : place?.name || '';
 export const inventoryLocations = () => getInventoryStorageLocations().filter(place => !place.archivedAt);
 export const itemLocationBalance = (item, locationId) =>
-  Number((item?.locationBalances || []).find(row => row.locationId === locationId)?.balance || 0);
+  Number((item?.locationBalances || []).find(row => String(row.locationId) === String(locationId))?.balance || 0);
 
 // The overall catalog is independent of stock. Named locations contain
 // positive actual quantities only; planning and historical labels never qualify.
