@@ -603,9 +603,27 @@ try {
   await page.locator('[data-inventory-sort-choice="position-asc"]').click();
 
   const groupA=orderQ.locator('tr[data-table-group-level="system"]').filter({hasText:'Марка А'});
-  await groupA.locator('[data-order-group-check]').check();
+  // Group selection must not invent quantities; entered values survive deselection.
+  const groupCheck=groupA.locator('[data-order-group-check]');
+  await groupCheck.click();
+  assert.equal(await orderQ.locator('[data-order-seed-check]:checked').count(),0,'An empty group cannot create order quantities');
+  assert.equal(await groupCheck.isChecked(),false);
+  const groupInputs=orderQ.locator('tbody tr:not([data-table-group-level])').filter({hasText:/Тестовый краситель|Гель/}).locator('input[name^="orderPackages-"]');
+  assert.equal(await groupInputs.count(),2);
+  assert.deepEqual(await groupInputs.evaluateAll(nodes=>nodes.map(node=>node.value)),['','']);
+  await groupInputs.nth(0).fill('1');
+  await groupInputs.nth(1).fill('2');
   assert.equal(await orderQ.locator('[data-order-seed-check]:checked').count(),2);
-  await groupA.locator('[data-order-group-check]').uncheck();
+  assert.equal(await groupCheck.isChecked(),true);
+  await groupCheck.uncheck();
+  assert.equal(await orderQ.locator('[data-order-seed-check]:checked').count(),0);
+  assert.deepEqual(await groupInputs.evaluateAll(nodes=>nodes.map(node=>node.value)),['1','2']);
+  await groupCheck.check();
+  assert.equal(await orderQ.locator('[data-order-seed-check]:checked').count(),2);
+  await groupCheck.uncheck();
+  await groupInputs.nth(0).fill('');
+  await groupInputs.nth(1).fill('');
+  assert.equal(await orderQ.locator('[data-order-seed-check]:checked').count(),0);
   await groupA.locator('summary').click();
   // Native details dispatches toggle asynchronously; assert the settled DOM,
   // not the instant before the existing shared hierarchy listener runs.

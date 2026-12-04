@@ -183,6 +183,20 @@ for(const entry of december4.entries){
   entries.set(entry.sha,{original:records[0],replacement});
 }
 
+// Exact correction of the preceding immutable keyboard-test evidence ID.
+const keyboardEvidenceSha = '2b92fce8aa263bd82f1bbc3f78b922d59ed80817';
+git(['merge-base','--is-ancestor',keyboardEvidenceSha,head]);
+assert.ok(!entries.has(keyboardEvidenceSha));
+const keyboardMessage = git(['show','-s','--format=%B',keyboardEvidenceSha]);
+const keyboardRecords = keyboardMessage.split(/\r?\n/).filter(line=>line.startsWith(prefix));
+assert.deepEqual(keyboardRecords, ["Operational-Evidence: {\"kind\":\"candidate\",\"files\":[\"scripts/guard-shared-ui.mjs\",\"scripts/ci/shared-keyboard-layout-smoke.mjs\",\"scripts/verify-preview-browser.mjs\",\"PROJECT_STATE.md\"],\"criteria\":[\"shared.modal\"],\"result\":\"Owner-approved stationary keyboard contract: keep accepted runtime/CSS/index intact; replace obsolete translation expectations with no-offset and fixed-geometry guards; exercise real mobile F navigation gesture in existing browser smoke.\",\"remaining\":\"Native CI, physical iPhone and other regression failures remain unverified.\",\"checks\":[\"Compared accepted keyboard file blobs to current staging: identical\",\"Read Release gate #173 logs and checked exact contradictory assertions and mobile gesture source; new CI not executed\"]}"], 'Exact immutable keyboard record required');
+assert.throws(()=>parseEvidence(keyboardMessage), 'Already valid records must not be rewritten');
+const keyboardRecord = JSON.parse(keyboardRecords[0].slice(prefix.length));
+assert.deepEqual(keyboardRecord.criteria,['shared.modal']);
+const keyboardReplacement = prefix + JSON.stringify({...keyboardRecord,criteria:['platform']});
+assert.equal(parseEvidence(keyboardReplacement).length,1,'Canonical platform criterion must pass original parser');
+entries.set(keyboardEvidenceSha,{original:keyboardRecords[0],replacement:keyboardReplacement});
+
 const ancestor = git(['merge-base',base,head]).trim();
 const files = git(['diff','--name-only','--no-renames','-z',ancestor,head]).split('\0').filter(Boolean);
 const applied = [];
