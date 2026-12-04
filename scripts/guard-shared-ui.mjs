@@ -134,17 +134,24 @@ assert(keyboardRuntime.includes('let keyboardSession = false;'), 'Shared keyboar
 assert(!keyboardRuntime.includes('scrollTop') && !keyboardRuntime.includes('scrollIntoView'), 'Keyboard controller must never scroll fields on a frame or focus event');
 assert(keyboardRuntime.includes('function keepFocusedFieldVisible()')
   && keyboardRuntime.includes("field.closest('[data-v2-z-body], [data-v2-q-body], .v2-layer--bottom')")
-  && keyboardRuntime.includes("area.scrollBy({ top: delta, behavior: 'instant' })"),
+  && keyboardRuntime.includes("const tableRail = field.closest('[data-stock-mobile-table-scroll]')")
+  && keyboardRuntime.includes("const area = tableRail || surfaceBody;")
+  && keyboardRuntime.includes("area.scrollBy({ top: delta, left: horizontal, behavior: 'instant' })")
+  && !/\b(?:window|document|root)\.scroll(?:By|To)\(/.test(keyboardRuntime),
   'Keyboard focus must scroll only the shared Z/Q/X inner body to the active field');
 assert(keyboardStyle.includes('html.keyboard-open body:has([data-v2-app])'),
   'iOS keyboard accessory background must be warm Z/Q/X paper, never H');
 assert(keyboardStyle.includes('--ui-keyboard-sheet-left:var(--v2-edge,16px)')
   && keyboardStyle.includes('--ui-keyboard-paper-start:')
   && keyboardStyle.includes('--ui-keyboard-paper-end:')
-  && keyboardStyle.includes('background-image:linear-gradient(to right'),
+  && keyboardStyle.includes('background-image:linear-gradient(to bottom,')
+  && keyboardStyle.includes('var(--surface-dark,#2F3338) 0 calc(env(safe-area-inset-top) + 72px)')
+  && keyboardStyle.includes('linear-gradient(to right,'),
   'Keyboard canvas must preserve the Shared H left gutter alongside Z/Q paper');
-assert(keyboardRuntime.includes("setRootPixel('--ui-visual-left', visualLeft)"), 'Horizontal Safari viewport compensation missing');
-assert(shellStyle.includes('transform:translateX(var(--ui-visual-left,0px))'), 'Shared application root must compensate Safari horizontal pan');
+assert(!/setRootPixel\(['"]--ui-visual-(?:top|left)/.test(keyboardRuntime), 'Approved iPhone keyboard must never translate the root using transient viewport offsets');
+assert(shellStyle.includes('.app-shell:has([data-v2-app]){position:fixed;top:0;left:0;right:0;transform:none;'), 'Shared app shell must remain fixed without keyboard transforms');
+assert(keyboardRuntime.includes('field.focus({ preventScroll: true })'), 'Native iOS input must focus without scrolling the shell');
+assert(!read('index.html').includes('apple-mobile-web-app-status-bar-style'), 'Retired iOS status-bar styling must not return');
 assert(keyboardStyle.includes('.v2-layer--bottom{\\n  bottom:0;'.replace('\\n', '\n')), 'X inner surface must stay attached to bottom under keyboard');
 assert(keyboardStyle.includes('padding-bottom:calc(20px + var(--ui-keyboard-inset))'), 'X contents must remain above keyboard');
 assert(!modalPortal.includes('node.contains(document.activeElement)'), 'Per-modal focus blur override is forbidden');

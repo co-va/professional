@@ -301,10 +301,22 @@ try {
   await stockOrderQ.waitFor({state:'detached'});
   await stockZ2.evaluate(node=>node.v2Close?.());
   await stockZ2.waitFor({state:'detached'});
-  // Exercise the same existing header owners after entering Stock on phone.
+  // Exercise the real mobile navigation gesture, not a hidden desktop F card.
   await page.setViewportSize({width:390,height:844});
   await page.evaluate(()=>{location.hash='journal';});
+  await page.waitForFunction(()=>location.hash==='#journal' && !document.querySelector('[data-v2-z-layer]') && !document.querySelector('[data-v2-app]').classList.contains('has-v2-modal'));
+  const mobileEdge=shell.locator('[data-v2-edge-swipe].is-active');
+  await mobileEdge.waitFor({state:'visible'});
+  const edgeBox=await mobileEdge.boundingBox();
+  assert.ok(edgeBox && edgeBox.width>0,'Mobile navigation edge is available');
+  const swipeX=edgeBox.x+Math.min(8,edgeBox.width/2),swipeY=edgeBox.y+edgeBox.height/2;
+  await page.mouse.move(swipeX,swipeY);
+  await page.mouse.down();
+  await page.mouse.move(swipeX+Math.min(240,390-swipeX-12),swipeY,{steps:12});
+  await page.mouse.up();
+  await page.waitForFunction(()=>document.querySelector('[data-v2-app]').classList.contains('is-deck-open'));
   await shell.locator('[data-v2-root-item="inventory"]').click({timeout:15000});
+  await page.waitForFunction(()=>document.querySelector('[data-v2-app]').classList.contains('is-e-open'));
   await shell.locator('[data-v2-secondary-item="stock"]').click({timeout:15000});
   await stockBrand.waitFor({state:'visible'});
   stockMenu=await checkStockMenus();

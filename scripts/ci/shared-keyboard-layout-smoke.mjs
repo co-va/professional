@@ -163,8 +163,8 @@ testRuntime.window.__testSync();
 assert.equal(keyboardState().inset, '0px');
 
 
-// Native pan is compensated once at the root; transient layout-width
-// reports must not resize it while an input is active.
+// Owner-approved 03.12 iPhone contract: native offsets are not written to
+// the shell. Transient viewport reports must not move or resize it.
 visibleHeight=460;focusedInput=true;clock=1200;
 testRuntime.window.__testSync();
 fakeVisualViewport.offsetTop=57;fakeVisualViewport.offsetLeft=19;
@@ -172,8 +172,8 @@ fakeWindow.innerWidth=320;fakeWindow.innerHeight=460;
 testRuntime.window.__testSync();
 assert.equal(keyboardProps.get('--app-stable-vw'),'390px');
 assert.equal(keyboardState().shell,'844px');
-assert.equal(keyboardProps.get('--ui-visual-top'),'57px');
-assert.equal(keyboardProps.get('--ui-visual-left'),'19px');
+assert.equal(keyboardProps.has('--ui-visual-top'),false,'Native pan must not write root top offset');
+assert.equal(keyboardProps.has('--ui-visual-left'),false,'Native pan must not write root left offset');
 assert.equal(keyboardState().inset,'384px');
 fakeWindow.innerWidth=390;fakeWindow.innerHeight=844;
 fakeVisualViewport.offsetTop=0;fakeVisualViewport.offsetLeft=0;
@@ -194,8 +194,8 @@ fakeVisualViewport.offsetLeft=120;
 testRuntime.window.__testSync();
 assert.equal(keyboardState().shell,'800px');
 assert.equal(keyboardProps.get('--app-stable-vw'),'1280px');
-assert.equal(keyboardProps.get('--ui-visual-top'),'0px');
-assert.equal(keyboardProps.get('--ui-visual-left'),'0px');
+assert.equal(keyboardProps.has('--ui-visual-top'),false,'Native pan must not write root top offset');
+assert.equal(keyboardProps.has('--ui-visual-left'),false,'Native pan must not write root left offset');
 assert.equal(keyboardState().inset,'0px');
 fakeWindow.innerWidth=700;
 fakeWindow.innerHeight=500;
@@ -325,19 +325,18 @@ try {
   assert.ok(scroll.saveBottom <= 844 - 390 - 16,
     'Final action must stay above keyboard while white background stays anchored');
 
-  // Safari pans the *visible* viewport. A compensating change of layout
-  // position must retain the SAME on-screen H/Z/Q coordinates.
+  // Even stale Safari offset variables must not translate any surface.
+  // Native iPhone compositing remains a physical-device acceptance check.
   await page.evaluate(() => {
     document.documentElement.style.setProperty('--ui-visual-top', '47px');
     document.documentElement.style.setProperty('--ui-visual-left', '19px');
   });
   const moved = await snapshot();
-  near(moved.h.top - 47, after.h.top, 'H fixed in visual viewport coordinates');
-  near(moved.z.top - 47, after.z.top, 'Z fixed in visual viewport coordinates');
-  near(moved.q.top - 47, after.q.top, 'Q fixed in visual viewport coordinates');
-  near(moved.z.right - 19, after.z.right, 'Z anchored through horizontal Safari pan');
-  near(moved.q.right - 19, after.q.right, 'Q anchored through horizontal Safari pan');
-  near(moved.x.right - 19, after.x.right, 'X anchored through horizontal Safari pan');
+  for (const surface of ['h','z','q','x']) {
+    for (const edge of ['top','bottom','left','right','height']) {
+      near(moved[surface][edge],after[surface][edge],surface+' must not respond to stale native pan '+edge);
+    }
+  }
 
   // A real native text/number input inside the shared mobile DataTable must
   // be at least 16px BEFORE focus. A :focus-only correction is too late for
