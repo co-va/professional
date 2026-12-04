@@ -133,6 +133,32 @@ try {
     assert.deepEqual(alignment.data,['left','center','right'],'Data alignment remains independent of headers');
   }
   console.log('PASS: Shared table headers uppercase, centered, separated and 44px; data aligned by meaning');
+
+  // The keyboard inset is sufficient for the group table; the ordinary Q
+  // bottom padding must not consume a second strip of the visible body.
+  await geometryPage.setViewportSize({width:390,height:844});
+  await geometryPage.setContent('<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><style>'+styles+'</style><div class="v2-app v2-app--workspace" data-v2-app><div class="v2-layer-portal is-q" style="position:absolute;inset:0;width:390px;height:844px"><div class="v2-layer-backdrop v2-layer-backdrop--contained" data-v2-q="true"><section class="v2-layer v2-layer--standard inventory-classification-q" style="animation:none"><header data-v2-q-header style="height:46px">Группы</header><div data-v2-q-body><div style="height:1300px">Группы и значения</div></div></section></div></div></div>');
+  const gapState=()=>geometryPage.evaluate(()=>{
+    const q=document.querySelector('.inventory-classification-q'),body=q.querySelector('[data-v2-q-body]'),header=q.querySelector('[data-v2-q-header]');
+    const a=q.getBoundingClientRect(),b=body.getBoundingClientRect();
+    const inset=parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--ui-keyboard-inset'))||0;
+    return {q:[a.x,a.y,a.width,a.height],header:header.getBoundingClientRect().top,bodyTop:b.top,bodyBottom:b.bottom,gap:a.bottom-b.bottom-inset,padding:parseFloat(getComputedStyle(q).paddingBottom),paper:getComputedStyle(q).backgroundColor,canvas:getComputedStyle(document.body).backgroundColor};
+  });
+  const gapBefore=await gapState();
+  assert.equal(gapBefore.padding,24,'Normal Q bottom padding remains 24px');
+  await geometryPage.evaluate(()=>{document.documentElement.style.setProperty('--ui-keyboard-inset','390px');document.documentElement.classList.add('keyboard-open');});
+  const gapOpen=await gapState();
+  assert.equal(gapOpen.padding,0,'Remove duplicate bottom padding only with keyboard open');
+  assert.ok(Math.abs(gapOpen.gap)<1,'Scrollable Q body reaches actual keyboard inset: '+JSON.stringify(gapOpen));
+  assert.deepEqual(gapOpen.q,gapBefore.q,'Q surface remains stationary');
+  assert.equal(gapOpen.header,gapBefore.header,'Q header remains stationary');
+  assert.equal(gapOpen.bodyTop,gapBefore.bodyTop,'Q body top remains stationary');
+  assert.equal(gapOpen.paper,gapBefore.paper,'Q paper color does not change');
+  assert.equal(gapOpen.canvas,gapOpen.paper,'Native keyboard canvas keeps Q paper color');
+  await geometryPage.evaluate(()=>{document.documentElement.style.removeProperty('--ui-keyboard-inset');document.documentElement.classList.remove('keyboard-open');});
+  assert.deepEqual(await gapState(),gapBefore,'Closing keyboard restores the normal Q geometry and colors');
+  console.log('PASS: Groups Q keyboard uses its full visible body, no extra bottom strip, stationary paper and warm native canvas');
+
   await geometryPage.close();
   const transferSource=readFileSync('core/inventory/movement-transfer.js','utf8');
   const declaration=transferSource.slice(transferSource.indexOf('export function positionTransferLocations'),transferSource.indexOf('// A single position has its own compact X'));

@@ -2266,7 +2266,8 @@
  .v2-app--workspace .stock-mobile-table-progress{flex:0 0 3px}
  .v2-app--workspace :is([data-v2-z-body],[data-v2-q-body]):has(.stock-mobile-table-frame) [data-inline-editor-actions]:not([data-inline-editor-selection-actions]){position:absolute;right:0;bottom:4px;margin:0;z-index:8}
  .v2-app--workspace :is([data-v2-z-body],[data-v2-q-body]):has(.stock-mobile-table-frame)>:not(:has(.stock-mobile-table-frame),.stock-mobile-table-frame,[data-inline-editor-actions]){flex:0 0 auto}
- html.keyboard-open .v2-app--workspace :is([data-v2-z],[data-v2-z-layer],.v2-layer--standard):has(.stock-mobile-table-frame){padding-bottom:0}
+ /* The keyboard inset already bounds the scroll body. Do not reserve a second bottom strip for table editors. */
+ html.keyboard-open .v2-app--workspace :is([data-v2-z],[data-v2-z-layer],.v2-layer--standard):is(:has(.stock-mobile-table-frame),.inventory-classification-q){padding-bottom:0}
 }
 
 /* Order review on iPhone uses the compact Stock view, not its editor. */
