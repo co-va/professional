@@ -1,4 +1,5 @@
 import { stockIdentitySearchValues } from './stock-identity.js';
+import { stocktakeUnits, stocktakeMeasure } from './stocktake-units.js';
 import {inventoryDesktop,inventoryDesktopHeader,inventoryDesktopFilter,inventoryDesktopSort,inventoryTable,inventoryRowButton,bindInventoryTableRows,applyInventoryTableHierarchy} from './desktop.js';
 import {DATA_EXCHANGE_ICON,GROUP_ICON,VIEW_ICON,STORAGE_ICON,BULK_ICON,ADD_ICON,OPERATIONS_MENU_ICON} from '../../ui/buttons/index.js';
 import {
@@ -1750,20 +1751,20 @@ function openStockTableAudit(root,{ids=[],manufacturer='',onSaved=()=>{}}={}){
 // Drafts are keyed by item ID, not visible row number.
 function stockTableAuditCell(item,kind,edit){
   const weighed=isWeighedInventoryItem(item),pieces=['шт.','шт','уп.','уп'].includes(String(item.unit||'').toLocaleLowerCase('ru-RU'));
-  if(kind==='count'&&!weighed&&!pieces||kind==='amount'&&!weighed&&pieces)return '';
+  const units=stocktakeUnits(item),hint=units[kind];
+  if(edit.auditOnly?!hint:(kind==='count'&&!weighed&&!pieces||kind==='amount'&&!weighed&&pieces))return '';
   const id=String(item.itemId),value=edit.auditDrafts.get(id)?.[kind]??'';
-  const label=weighed?(kind==='count'?'Тюбиков, шт.':'Общий вес, г'):'Фактически, '+(item.unit||'');
-  const unit=String(item.unit||'').toLocaleLowerCase('ru-RU');
-  const hint=weighed?(kind==='count'?'Штук':'Грамм'):['шт.','шт'].includes(unit)?'Штук':['уп.','уп'].includes(unit)?'Уп.':['мл'].includes(unit)?'Мл':item.unit||'';
+  const label=edit.auditOnly?(kind==='amount'&&hint==='г'?'Общий вес, г':'Фактически, '+hint):weighed?(kind==='count'?'Тюбиков, шт.':'Общий вес, г'):'Фактически, '+(item.unit||'');
+  const integer=edit.auditOnly?kind==='count'||['шт','уп'].includes(hint):weighed&&kind==='count';
   return '<div class="stock-inline-cell" data-stock-audit-id="'+escapeHtml(id)+'" data-stock-audit-kind="'+kind+'">'+field({
-    name:'stock-audit-'+kind+'-'+id,value,type:'number',min:'0',step:weighed&&kind==='count'?'1':'0.001',placeholder:edit.auditOnly?hint:'',
-    inputmode:weighed&&kind==='count'?'numeric':'decimal',data:'aria-label="'+escapeHtml(label+': '+item.name)+'"'
+    name:'stock-audit-'+kind+'-'+id,value,type:'number',min:'0',step:integer?'1':'0.001',placeholder:edit.auditOnly?hint:'',
+    inputmode:integer?'numeric':'decimal',data:'aria-label="'+escapeHtml(label+': '+item.name)+'"'
   })+'</div>';
 }
 function stockTableAuditSet(edit,item,kind,value){
   const id=String(item.itemId),row=edit.auditDrafts.get(id)||{item:{...item},count:'',amount:''};
   row[kind]=String(value??'');
-  if(isWeighedInventoryItem(item)){
+  if(edit.auditOnly?stocktakeUnits(item).amount==='г':isWeighedInventoryItem(item)){
     const partner=kind==='count'?'amount':'count';
     if(row[kind].trim()&&Number(row[kind])===0)row[partner]='0';
     else if(row[partner]==='0'&&Number(row[kind])>0)row[partner]='';
@@ -1790,13 +1791,13 @@ function stockTablePlanAudit(edit,items,updates=[]){
     const expected=Number(item.balance)||0,before=item.containerCount==null?null:Number(item.containerCount);
     const weighed=isWeighedInventoryItem(item);
     if(!fresh||Number(fresh.balance||0)!==expected||String(fresh.unit??'')!==String(item.unit??'')
-      ||isWeighedInventoryItem(fresh)!==weighed||(weighed&&(!Object.prototype.hasOwnProperty.call(fresh,'containerCount')
+      ||isWeighedInventoryItem(fresh)!==weighed||(edit.auditOnly&&JSON.stringify([fresh.receiptUnit,fresh.consumeUnit,fresh.conversionRules,fresh.nominalQuantity,fresh.packageQuantity,fresh.tareWeight])!==JSON.stringify([item.receiptUnit,item.consumeUnit,item.conversionRules,item.nominalQuantity,item.packageQuantity,item.tareWeight]))||(weighed&&(!Object.prototype.hasOwnProperty.call(fresh,'containerCount')
       ||String(fresh.tareWeight??'')!==String(item.tareWeight??'')||String(fresh.packageQuantity??'')!==String(item.packageQuantity??'')
       ||(fresh.containerCount==null?null:Number(fresh.containerCount))!==before)))
       throw new Error('Остаток или параметры изменились: '+item.name+'. Проверьте данные заново.');
     const data=new Map([['auditTubes-0',draft.count],['auditGross-0',draft.amount],['auditActual-0',draft.count||draft.amount]]);
     let measurement;
-    try{measurement=inventoryAuditMeasure({...fresh,...patches.get(id)},0,data);}catch(error){throw new Error(item.name+': '+error.message);}
+    try{measurement=edit.auditOnly?stocktakeMeasure({...fresh,...patches.get(id)},draft):inventoryAuditMeasure({...fresh,...patches.get(id)},0,data);}catch(error){throw new Error(item.name+': '+error.message);}
     if(!measurement)continue;
     const line=inventoryStocktakeLine(item,measurement,expected,before);
     if(line)lines.push(line);

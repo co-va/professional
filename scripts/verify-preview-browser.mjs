@@ -440,9 +440,9 @@ try {
     const cell=q.locator('[data-stock-audit-id="smoke-stock-b"][data-stock-audit-kind="amount"] input');
     await cell.fill('190');
     assert.equal(await q.locator('[data-stock-audit-count]').textContent(),'2 / 1');
-    assert.equal(await cell.getAttribute('placeholder'),'Мл');
-    assert.equal(await q.locator('[data-stock-audit-id="smoke-stock-a"][data-stock-audit-kind="count"] input').getAttribute('placeholder'),'Штук');
-    assert.equal(await q.locator('[data-stock-audit-id="smoke-stock-a"][data-stock-audit-kind="amount"] input').getAttribute('placeholder'),'Грамм');
+    assert.equal(await cell.getAttribute('placeholder'),'мл');
+    assert.equal(await q.locator('[data-stock-audit-id="smoke-stock-a"][data-stock-audit-kind="count"] input').getAttribute('placeholder'),'шт');
+    assert.equal(await q.locator('[data-stock-audit-id="smoke-stock-a"][data-stock-audit-kind="amount"] input').getAttribute('placeholder'),'г');
     assert.equal(await q.locator('[data-stock-audit-difference]').count(),0);
     await q.locator('[data-stock-audit-search]').fill('оксидант');
     assert.equal(await q.locator('[data-stock-audit-id="smoke-stock-b"][data-stock-audit-kind="amount"] input').inputValue(),'190','Draft persists through search');
