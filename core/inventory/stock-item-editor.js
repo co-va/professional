@@ -297,7 +297,8 @@ export function openStockItemQEditor(itemId = '', defaults = {}, onSaved = () =>
   const item = current || {
     name: defaults.name || '', manufacturer: defaults.manufacturer || '',
     sku: defaults.sku || '', barcode: defaults.barcode || '',
-    receiptUnit: 'шт.', unit: 'шт.', canConsume: false,
+    receiptUnit: defaults.receiptUnit === 'уп.' ? 'уп.' : 'шт.', unit: 'шт.',
+    packageQuantity: defaults.packageQuantity ?? null, canConsume: false,
     // The same stock form is opened from Inventory or from Service → Товары.
     // Only a new item created from Service starts with «Продажа» enabled.
     canSell: defaults.usage === 'sale',
@@ -661,7 +662,7 @@ export function openStockItemQEditor(itemId = '', defaults = {}, onSaved = () =>
       apply.disabled = true;
       if (creating) {
         const before = new Set(getInventoryItems().map(row => row.itemId));
-        await createInventoryItem({ ...patch, name, receiptUnit: receiptNow,
+        await createInventoryItem({ ...patch, name, ...(defaults.catalogName ? {catalogName:defaults.catalogName} : {}), receiptUnit: receiptNow,
           unit: 'шт.', packageQuantity: packNow, thresholdUnit: 'шт.',
           canConsume: consumeNow, canSell: saleNow });
         const savedId = savedItemId(before);
