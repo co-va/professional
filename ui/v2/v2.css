@@ -2321,8 +2321,8 @@
 /* Catalog edit mode: independent columns, native horizontal table viewport. */
 @media (min-width:768px) and (min-height:600px){
  .v2-app--workspace [data-stock-supplier-editing]{--table-inline-input-height:30px;--table-inline-selector-height:30px}
- .v2-app--workspace .stock-supplier-catalog-z [data-stock-supplier-editing] .ui-data-table--compact table{min-width:1400px;table-layout:fixed}
- .v2-app--workspace .stock-supplier-catalog-z [data-stock-supplier-editing] :is(th,td)[data-table-column="code"]{width:100px}
+ .v2-app--workspace .stock-supplier-catalog-z [data-stock-supplier-editing] .ui-data-table--compact table{min-width:var(--catalog-editor-min-width,0px);table-layout:fixed}
+ .v2-app--workspace .stock-supplier-catalog-z [data-stock-supplier-editing] :is(th,td)[data-table-column="code"]{width:160px}
  .v2-app--workspace .stock-supplier-catalog-z [data-stock-supplier-editing] :is(th,td)[data-table-column="barcode"]{width:145px}
  .v2-app--workspace .stock-supplier-catalog-z [data-stock-supplier-editing] :is(th,td)[data-table-column="packageQuantity"]{width:96px;text-align:center}
  .v2-app--workspace .stock-supplier-catalog-z [data-stock-supplier-editing] :is(th,td)[data-table-column="unit"]{width:100px}
