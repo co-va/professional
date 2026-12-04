@@ -252,8 +252,9 @@ assert.doesNotMatch(excel, /inventoryOrderSuggestions/,
   'Excel extensions must never treat stock suggestions as saved Orders');
 assert.match(inventoryEntrypoint, /if \(target !== 'orders'\)/,
   'Orders must bypass the Excel extender completely');
-assert.equal(inventoryUI.split('openInventoryAuditSelection(').length - 1, 2,
-  'Only one stocktake action remains in Movement and one implementation');
+assert.equal((inventoryUI.match(/function openInventoryAuditSelection\(/g)||[]).length,1,'One shared stocktake selection owner');
+assert.match(inventoryUI,/openInventoryAuditSelection\(root, \{ onSaved: \(\) => renderMovements\(root\) \}\)/,'Movement delegates to canonical stocktake');
+assert.match(inventoryUI,/else openInventoryAuditSelection\(root,\{manufacturer,onSaved\}\)/,'Stock operations reuse the same owner');
 assert.match(inventoryUI, /\{ value: 'ADJUSTMENT', label: 'Инвентаризация' \}/);
 for (const route of ['/orders', '/pay', '/receive'])
   assert.ok(service.includes(route), 'Missing persisted Core action: ' + route);

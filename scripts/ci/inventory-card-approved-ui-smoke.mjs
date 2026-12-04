@@ -82,6 +82,11 @@ assert.deepEqual(purchase({referencePrice:120,primaryOfferId:'o',basePriceSource
 assert.deepEqual(purchase({referencePrice:120,primaryOfferId:'o'}),{locked:true,value:''});
 assert.deepEqual(purchase({referencePrice:120,primaryOfferId:'o',basePriceSource:'primary-offer',basePrice:90}),{locked:true,value:90});
 assert.match(inventory,/supplierPurchase\(item\)\.value/);
-assert.equal((inventory.match(/supplierPurchase\(item\)\.locked/g)||[]).length,3);
+// The new inline price cell must retain the same supplier lock as the
+// three data-audit paths, including per-row and mass assignment protection.
+assert.match(inventory,/if\(edit\?\.active&&!supplierPurchase\(item\)\.locked\)return stockTableCellEditor/);
+assert.match(inventory,/const locked = definition\.value === 'referencePrice' && supplierPurchase\(item\)\.locked/);
+assert.match(inventory,/items\.filter\(item => supplierPurchase\(item\)\.locked\)/);
+assert.match(inventory,/if \(perItem && definition\.value === 'referencePrice' && supplierPurchase\(item\)\.locked\) continue/);
 assert.doesNotMatch(inventory,/itemPrimaryPrice\(/);
 console.log('PASS: stock and bulk editor share one supplier price/lock mechanism');
