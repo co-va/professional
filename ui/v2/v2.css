@@ -1514,7 +1514,7 @@
  .v2-app--workspace :is([data-inventory-company-list],[data-inventory-order-z-lines],[data-people-list-host],[data-service-catalog],[data-stock-supplier-editing]) .stock-inline-cell{min-width:0;width:100%}
  .v2-app--workspace :is([data-inventory-company-list],[data-inventory-order-z-lines],[data-people-list-host],[data-service-catalog],[data-stock-supplier-editing]) .stock-inline-cell>.field{gap:0;margin:0;min-width:0}
  .v2-app--workspace :is([data-inventory-company-list],[data-inventory-order-z-lines],[data-people-list-host],[data-service-catalog],[data-stock-supplier-editing]) .stock-inline-cell>.field>span:empty{display:none}
- .v2-app--workspace :is([data-inventory-company-list],[data-inventory-order-z-lines],[data-people-list-host],[data-service-catalog],[data-stock-supplier-editing]) .stock-inline-cell :is(.field)>input:not([type="hidden"]){box-sizing:border-box;width:100%;height:28px;min-height:28px;max-height:28px;padding:2px 4px;border-radius:0;font-size:13px;line-height:18px}
+ .v2-app--workspace :is([data-inventory-company-list],[data-inventory-order-z-lines],[data-people-list-host],[data-service-catalog],[data-stock-supplier-editing]) .stock-inline-cell :is(.field)>input:not([type="hidden"]){box-sizing:border-box;width:100%;height:var(--table-inline-input-height,28px);min-height:var(--table-inline-input-height,28px);max-height:var(--table-inline-input-height,28px);padding:2px 4px;border-radius:0;font-size:13px;line-height:18px}
  .v2-app--workspace .stock-table-edit-slot{gap:8px}
  .v2-app--workspace .stock-table-edit-slot :is([data-stock-table-save],[data-order-z-save]):not(:disabled){background:var(--v2-base);color:var(--white);border-color:var(--white)}
  .v2-app--workspace .stock-common-editor-x .stock-common-apply:not(:disabled){background:var(--v2-base);border-color:var(--v2-base);color:var(--white)}
@@ -2314,6 +2314,7 @@
 
 /* Catalog edit mode: independent columns, native horizontal table viewport. */
 @media (min-width:768px) and (min-height:600px){
+ .v2-app--workspace [data-stock-supplier-editing]{--table-inline-input-height:var(--ui-selector-control-height)}
  .v2-app--workspace .stock-supplier-catalog-z [data-stock-supplier-editing] .ui-data-table--compact table{min-width:1400px;table-layout:fixed}
  .v2-app--workspace .stock-supplier-catalog-z [data-stock-supplier-editing] :is(th,td)[data-table-column="code"]{width:100px}
  .v2-app--workspace .stock-supplier-catalog-z [data-stock-supplier-editing] :is(th,td)[data-table-column="barcode"]{width:145px}
