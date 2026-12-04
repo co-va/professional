@@ -38,8 +38,8 @@ const intake=new Function('getAuthToken','loadInventory','json','urlId','getInve
   async value=>{created.push(value);stock.push({...value,supplierOffers:[]});},
   async (company,row,itemId)=>{const item=stock.find(x=>x.itemId===itemId);item.supplierOffers.push({counterpartyId:company.id,catalogItemId:row.id,offerId:'offer'});return item;},
   async()=>{throw Error('Unexpected rename');},()=>[],async()=>{throw Error('Unexpected purchase order');},stockIdentifierPairs);
-await intake({id:'c',name:'Поставщик'},[{id:'a',name:'Оригинал',shortName:'Кр-1N',unit:'',packageQuantity:null}],new Map(),new Map(),()=>{},()=>{throw Error('Unexpected order');});
-assert.equal(created.length,1);assert.equal(created[0].name,'Кр-1N');assert.equal(created[0].unit,'шт.');assert.equal(created[0].packageQuantity,null);assert.equal(created[0].quantity,0);
+await intake({id:'c',name:'Поставщик'},[{id:'a',name:'Оригинал',shortName:'Кр-1N',brand:'CHI',manufacturer:'',unit:'',packageQuantity:null}],new Map(),new Map(),()=>{},()=>{throw Error('Unexpected order');});
+assert.equal(created.length,1);assert.equal(created[0].name,'Кр-1N');assert.equal(created[0].unit,'шт.');assert.equal(created[0].packageQuantity,null);assert.equal(created[0].quantity,0);assert.equal(created[0].manufacturer,'CHI','Catalog brand must not disappear during stock intake');
 console.log('PASS: independent catalog edits, no stock side effects, new stock card defaults blank unit to pieces');
 
 const linked=new Map([['a',{code:'CHI-10G'}]]);
@@ -51,3 +51,13 @@ const linkBatch=new Function('getAuthToken','urlId','json',helper+'\nreturn save
 assert.equal((await linkBatch({id:'c'},linked,catalogRows))[0].itemId,'item');
 assert.equal(linked.size,0);
 console.log('PASS: code editor uses atomic Core catalog link and verifies acknowledgement');
+const tableSource=segment('const STOCK_SUPPLIER_COLUMNS','function openStockSupplierInfo');
+const renderTable=new Function('getInventoryItems','inventoryTable','escapeHtml','compactCheck','field','select','inventoryRowButton','inventoryPurchaseStockLabels','money','supplierEffectivePrice',tableSource+'\nreturn stockSupplierTable;')(()=>stock,(rows,cols)=>cols.map(c=>({key:c.key,html:c.render(rows[0])})),String,()=>'',()=>'',()=>'',(label,attr,id)=>'<button '+attr+'="'+id+'">'+label+'</button>',inventoryPurchaseStockLabels,String,()=>null);
+const linkedStatus=new Map([['a',{status:'linked',itemId:'item',code:'',shortName:'Кр-1N'}]]);
+const rendered=renderTable({},new Map([['',[{id:'a',name:'Different supplier name',shortName:'Wrong short name',supplierSku:'A'}]]]),new Set(),new Set(['a']),new Map(),linkedStatus,new Map(),{shortName:true,sku:true,code:true});
+assert.match(rendered.find(c=>c.key==='shortName').html,/data-company-linked-stock="a"/);
+assert.match(rendered.find(c=>c.key==='shortName').html,/CHI · Кр-1N/);
+assert.doesNotMatch(rendered.find(c=>c.key==='shortName').html,/Wrong short name/);
+assert.match(rendered.find(c=>c.key==='sku').html,/data-company-linked-stock="a"/);
+console.log('PASS: linked stock title and indicator expose exact stored identity even without personal code');
+
