@@ -262,12 +262,18 @@ try {
     assert.equal(await page.locator('[data-stock-order-open]').count(),0,'No standalone stock order action');
     const add=page.locator('[data-inventory-add-item]:visible').last();
     const operations=page.locator('[data-stock-operations]:visible').last();
-    const geometry=await operations.evaluate(node=>{const r=node.getBoundingClientRect();return {width:r.width,height:r.height,right:r.right,y:r.y};});
-    assert.ok(Math.abs(geometry.width-36)<1&&Math.abs(geometry.height-36)<1,'Actions is a standard 36px square');
-    const addRect=await add.boundingBox();
-    assert.ok(addRect.x>=geometry.right&&Math.abs(addRect.y-geometry.y)<1,'Actions immediately before plus in same row');
     const selectors=z2?['[data-stock-selected-action]','[data-stock-operations]','[data-inventory-add-item]']:['[data-inventory-desktop-view]','[data-inventory-desktop-groups]','[data-inventory-desktop-excel]','[data-stock-operations]','[data-inventory-add-item]'];
-    const coordinates=await Promise.all(selectors.map(selector=>page.locator(selector+':visible').last().boundingBox()));
+    await Promise.all(selectors.map(selector=>page.locator(selector+':visible').last().waitFor({state:'visible'})));
+    // A mobile deck transition moves the entire toolbar. Read all rectangles
+    // in the same rendering frame, never compare positions from different frames.
+    const coordinates=await page.evaluate(selectors=>selectors.map(selector=>{
+      const node=Array.from(document.querySelectorAll(selector)).filter(el=>el.getClientRects().length&&getComputedStyle(el).visibility!=='hidden').at(-1);
+      const r=node.getBoundingClientRect();
+      return {x:r.x,y:r.y,width:r.width,height:r.height,right:r.right};
+    }),selectors);
+    const geometry=coordinates.at(-2),addRect=coordinates.at(-1);
+    assert.ok(Math.abs(geometry.width-36)<1&&Math.abs(geometry.height-36)<1,'Actions is a standard 36px square');
+    assert.ok(addRect.x>=geometry.right&&Math.abs(addRect.y-geometry.y)<1,'Actions immediately before plus in same row '+JSON.stringify(coordinates));
     assert.ok(coordinates.every((r,i)=>r&&Math.abs(r.y-addRect.y)<1&&(!i||r.x>coordinates[i-1].x)),'Approved action order '+JSON.stringify(coordinates));
     await add.click();
     const menu=page.locator('[data-stock-create-manual]').locator('..');

@@ -3857,3 +3857,7 @@ Professional отделён только если одновременно до�
 ## 2026-11-21 — Сворачивание расхода ровно как в Складе
 
 Удалён незаказанный UI-переключатель «По услуге / По группе» и альтернативная перестройка списка. В режиме просмотра использован непосредственно существующий складской catalogDisclosure (его native details/summary и треугольники) с двумя уровнями: услуга → группы расхода → список позиций. Услуги и группы первоначально свёрнуты, каждый уровень разворачивается независимо; открытость сохраняется внутри Q при обновлении складских данных и возврате из режима редактирования. Для неоплаченных записей выбор шаблона остаётся внутри раскрытой услуги. В редакторе прежние группы/поля с захватом и заменой товаров, без складского disclosure. Одна кнопка «Редактировать»/«Применить». Никаких изменений Core, User, Professional/main и shared CSS.
+
+## 2026-12-04 — Release PR #21: consistent browser geometry sampling
+
+Run 47311706301 passed evidence, boundaries, duplicates, shared UI, semantic audit, domain regressions, keyboard and production build. Mobile stock toolbar browser check failed while reading button positions in separate calls during deck movement; the preceding run passed this same stock path. Read all visible toolbar rectangles in one rendering frame; preserve 36px, non-overlap, row and order assertions and real menu clicks. No application changes in this commit. Full release rerun required.
