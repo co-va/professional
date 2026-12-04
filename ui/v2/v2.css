@@ -2375,3 +2375,12 @@
  .v2-app--workspace [data-stock-audit-mobile-list] [data-stock-audit-row] .ui-list__secondary{font-size:14px;font-weight:400;line-height:16px;color:var(--text)}
  .v2-app--workspace [data-stock-audit-mobile-list] .inventory-editor-heading__controls>.ui-list__secondary{font-weight:750}
 }
+
+/* Stock field editor: bounded individual columns; no read-mode cell merges. */
+.v2-app--workspace [data-stock-mobile-table-scroll] table.stock-field-editor-table{min-width:0}
+.v2-app--workspace [data-inventory-company-list] table.stock-field-editor-table thead th{white-space:normal;overflow-wrap:normal;line-height:14px;text-align:center;padding-inline:4px}
+.v2-app--workspace [data-inventory-company-list] table.stock-field-editor-table thead .stock-table-header{white-space:normal;line-height:14px}
+.v2-app--workspace [data-inventory-company-list] table.stock-field-editor-table :is(th,td)[data-table-column="canConsume"]{width:72px;min-width:72px;max-width:72px}
+.v2-app--workspace [data-stock-mobile-table-scroll] table.stock-field-editor-table :is(th,td)[data-table-column="identity"]{width:110px;min-width:110px;max-width:110px}
+.v2-app--workspace [data-inventory-company-list] table.stock-field-editor-table tbody tr:not([data-table-group-level])>td{height:44px;min-height:44px;max-height:44px}
+.v2-app--workspace table.stock-field-editor-table td:is([data-table-column="canConsume"],[data-table-column="canSell"]) .stock-inline-cell{display:flex;justify-content:center}

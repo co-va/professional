@@ -1099,7 +1099,7 @@ function stockDesktopColumns(criteria=inventoryCriterionGroups()){
   // remain untouched in Core and in the grouping editor.
   const groups=criteria.filter(group=>!['manufacturer','category','productType'].includes(group.legacyField||group.id)&&!['место','склад','склады','место хранения'].includes(String(group.name).trim().toLowerCase()))
     .map(group=>({key:'criterion:'+group.id,label:group.name,value:item=>stockGroupValue(item,group)}));
-  return [
+  const definitions=[
     {key:'position',label:'№',narrow:true,default:true,value:item=>Number(item.position)>0?String(item.position):''},
     {key:'code',label:'Код',default:true,value:item=>raw(item.code)},
     {key:'sku',label:'Артикул / Штрихкод',header:()=>stockTableHeader('Артикул /','Штрихкод',true),default:true,value:item=>[raw(item.sku),raw(item.barcode)].filter(Boolean).join(' / ')},
@@ -1124,6 +1124,9 @@ function stockDesktopColumns(criteria=inventoryCriterionGroups()){
     {key:'minStock',label:'Критический остаток',value:item=>withUnit(inventoryStockThresholdInput(item,item.minStock),item.thresholdUnit||item.receiptUnit||item.unit)},
     {key:'balance',label:'Остаток',narrow:true,default:true,value:item=>{const b=stockTableBalanceValues(item,STOCK_VIEW.storageScope);return withUnit(b.quantity,b.unit);}},
   ];
+  const order=['position','code','name','catalogName','sku','completion','classification',...groups.map(group=>group.key),'storageLocations','supplierNames','receiptUnit','packageQuantity','unit','grossWeight','tareWeight','canConsume','consumeQuantity','price','basePrice','salePrice','minStock','targetStock','balance'];
+  const rank=key=>{const index=order.indexOf(key);return index<0?order.length:index;};
+  return definitions.sort((a,b)=>rank(a.key)-rank(b.key));
 }
 function stockDesktopColumnKey(){
   const profile=getProfile(),id=profile.platformAccountId||profile.id;
@@ -1233,16 +1236,30 @@ function openStockMobileEditor(anchor,items,edit,onChange){
 }
 // Mobile table is an adapter of the same inventoryTable and stockTableCellEditor.
 // Immutable identity is a compact two-line column; selected fields alone scroll.
+// Editing always exposes individual fields; combined cells belong to read mode.
+function stockEditorColumnWidth(key){
+  return ({select:36,identity:110,position:56,code:92,name:164,catalogName:180,sku:116,barcode:148,
+    receiptUnit:76,packageQuantity:76,consumeUnit:76,contentAmount:96,tareWeight:84,consumeQuantity:84,
+    canConsume:72,canSell:72,supplierNames:144,price:100,saleMarkup:88,saleMarkupMode:72,
+    minStock:96,targetStock:96,completion:80,storageLocations:120,basePrice:110,balance:100,netWeight:96})[key]||124;
+}
+function stockEditorColumnHeader(column){
+  const words={catalogName:['Наименование','поставщика'],packageQuantity:['Кол-во','в уп.'],consumeUnit:['Ед.','учёта'],
+    contentAmount:['Масса','брутто'],tareWeight:['Масса','тары'],consumeQuantity:['Кол-во','расхода'],
+    saleMarkupMode:['Ед.','наценки'],minStock:['Критический','остаток'],targetStock:['Желаемый','остаток'],
+    netWeight:['Масса','нетто']};
+  const pair=words[column.key];return pair?stockTableHeader(...pair):escapeHtml(column.label);
+}
 function stockMobileItemTable(rows,selected,edit){
   const fields=edit.mobileFields||[];
   const columns=[
     {key:'select',label:'',header:()=>compactCheck({checked:rows.length>0&&rows.every(item=>selected.has(String(item.itemId))),aria:'Выбрать все позиции таблицы',data:'data-stock-select-all'}),render:item=>compactCheck({checked:selected.has(String(item.itemId)),aria:'Выбрать '+item.name,data:'data-stock-item-check="'+escapeHtml(item.itemId)+'"'})},
-    {key:'identity',label:'Наименование',render:item=>'<div class="stock-mobile-identity"><strong>'+escapeHtml((Number(item.position)>0?item.position+' · ':'')+String(item.name||''))+'</strong><span>'+escapeHtml(item.sku||'')+'</span></div>'},
-    ...fields.map(column=>({key:column.key,label:column.label,render:item=>stockTableCellEditor(item,column,edit)??(['price','supplierNames'].includes(column.key)?stockTableSpecialCell(item,column,edit):null)??'<span class="stock-inline-readonly">—</span>'})),
+    {key:'identity',label:'Позиция',render:item=>'<div class="stock-mobile-identity"><strong>'+escapeHtml((Number(item.position)>0?item.position+' · ':'')+String(item.name||''))+'</strong><span>'+escapeHtml(item.sku||'')+'</span></div>'},
+    ...fields.map(column=>({key:column.key,label:column.label,header:()=>stockEditorColumnHeader(column),render:item=>stockTableCellEditor(item,column,edit)??(['price','supplierNames'].includes(column.key)?stockTableSpecialCell(item,column,edit):null)??'<span class="stock-inline-readonly">—</span>'})),
   ];
-  const widths=columns.map(column=>column.key==='select'?36:column.key==='identity'?144:column.key==='name'||column.key==='catalogName'?180:144);
+  const widths=columns.map(column=>stockEditorColumnWidth(column.key));
   const colgroup='<colgroup>'+widths.map(width=>'<col style="width:'+width+'px">').join('')+'</colgroup>';
-  const table=inventoryTable(rows,columns,'Складские позиции').replace('<table>','<table style="width:'+widths.reduce((sum,width)=>sum+width,0)+'px;table-layout:fixed">'+colgroup);
+  const table=inventoryTable(rows,columns,'Складские позиции').replace('<table>','<table class="stock-field-editor-table" style="width:'+widths.reduce((sum,width)=>sum+width,0)+'px;table-layout:fixed">'+colgroup);
   return mobileInlineTableMarkup(table);
 }
 // Inline editing is a presentation of the existing stock item owner.
@@ -1619,9 +1636,26 @@ function stockTableSpecialCell(item,column,edit){
   }
   return null;
 }
+function stockDesktopEditColumns(visible,criteria=inventoryCriterionGroups()){
+  const field=(key,label)=>({key,label,narrow:true,value:()=>''});
+  const expanded=visible.flatMap(column=>{
+    if(column.key==='sku')return [field('sku','Артикул'),field('barcode','Штрихкод')];
+    if(column.key==='classification')return stockTableClassificationGroups(criteria).map(group=>field('criterion:'+group.id,group.name));
+    if(column.key==='unit')return [field('consumeUnit','Ед. учёта')];
+    if(column.key==='grossWeight')return [field('contentAmount','Масса брутто'),field('netWeight','Масса нетто')];
+    if(column.key==='canConsume')return [field('canConsume','Расход'),field('canSell','Продажа')];
+    if(column.key==='salePrice')return [field('saleMarkup','Наценка'),field('saleMarkupMode','Ед. наценки')];
+    return [column];
+  });
+  const criterionKeys=criteria.map(group=>'criterion:'+group.id);
+  const order=['position','code','name','catalogName','sku','barcode','completion',...criterionKeys,'storageLocations','supplierNames','receiptUnit','packageQuantity','consumeUnit','contentAmount','netWeight','tareWeight','canConsume','consumeQuantity','price','canSell','saleMarkup','saleMarkupMode','basePrice','minStock','targetStock','balance'];
+  const rank=key=>{const index=order.indexOf(key);return index<0?order.length:index;};
+  return [...new Map(expanded.map(column=>[column.key,column])).values()].sort((a,b)=>rank(a.key)-rank(b.key));
+}
 function stockDesktopItemTable(rows,selected,columns,edit=null){
   const definitions=stockDesktopColumns().filter(column=>!edit?.grouped||column.key!=='classification'&&!column.key.startsWith('criterion:'));
   const visible=edit?.active?definitions.filter(column=>column.key==='position'||stockColumnEnabled(column,columns)):stockVisibleColumns(definitions,columns);
+  const individual=edit?.active?stockDesktopEditColumns(visible):visible;
   const tableColumns=edit?.auditOnly?[
     {key:'select',label:'',narrow:true,header:()=>compactCheck({checked:rows.length>0&&rows.every(item=>selected.has(String(item.itemId))),aria:'Выбрать все позиции таблицы',data:'data-stock-select-all'}),render:item=>compactCheck({checked:selected.has(String(item.itemId)),aria:'Выбрать '+item.name,data:'data-stock-item-check="'+escapeHtml(item.itemId)+'"'})},
     {key:'name',label:'Наименование',render:item=>'<span class="stocktake-identity-name">'+escapeHtml(item.name)+'</span><small class="ui-list__secondary" data-stock-audit-balance>'+escapeHtml(stockAuditCurrentBalance(item))+'</small>'},
@@ -1633,14 +1667,23 @@ function stockDesktopItemTable(rows,selected,columns,edit=null){
     {key:'select',label:'',narrow:true,
       header:()=>compactCheck({checked:rows.length>0&&rows.every(item=>selected.has(String(item.itemId))),aria:'Выбрать все позиции таблицы',data:'data-stock-select-all'}),
       render:item=>compactCheck({checked:selected.has(String(item.itemId)),aria:'Выбрать '+item.name,data:'data-stock-item-check="'+escapeHtml(item.itemId)+'"'})},
-    ...visible.flatMap(column=>edit?.active&&column.key==='classification'?stockTableClassificationGroups().map(group=>({key:'criterion:'+group.id,label:group.name,render:item=>stockTableCellEditor(item,{key:'criterion:'+group.id,label:group.name},edit)||''})):[{key:column.key,label:edit?.active&&column.key==='salePrice'?'Наценка':edit?.active&&column.key==='sku'?'Артикул':column.label,header:edit?.active&&['salePrice','sku'].includes(column.key)?undefined:column.header,narrow:column.narrow,render:item=>{
+    ...individual.map(column=>({key:column.key,label:column.label,header:edit?.active?()=>stockEditorColumnHeader(column):column.header,narrow:column.narrow,render:item=>{
+      if(edit?.active){
+        if(column.key==='netWeight'){
+          const content=stockTableContent(stockTablePreview(item,edit));
+          return '<span data-stock-calculated="net">'+escapeHtml(stockTableMeasureText(content.net,content.unit))+'</span>';
+        }
+        // Special purchase/stock read-only cells keep their existing locks.
+        if(!['sku','barcode','canConsume','canSell','saleMarkup','saleMarkupMode','contentAmount','consumeUnit'].includes(column.key)){
+          const special=stockTableSpecialCell(item,column,edit);if(special!==null)return special;
+        }
+        return stockTableCellEditor(item,column,edit)??'<span class="stock-inline-readonly">'+escapeHtml(String(column.value(item)??''))+'</span>';
+      }
       if(column.key==='sku')return stockTableIdentifiers(item,column,edit,false);
       if(column.key==='classification')return stockTableClassification(item,edit);
       const special=stockTableSpecialCell(item,column,edit);if(special!==null)return special;
-      const value=String(column.value(item)??'');
-      if(edit?.active)return stockTableCellEditor(item,column,edit)??'<span class="stock-inline-readonly">'+escapeHtml(value)+'</span>';
-      return escapeHtml(value);
-    }}]),
+      return escapeHtml(String(column.value(item)??''));
+    }})),
     ...(edit?.audit?[
       {key:'auditCount',label:'Шт./Уп.',narrow:true,render:item=>stockTableAuditCell(item,'count',edit)},
       {key:'auditWeight',label:'Вес/шт.',narrow:true,render:item=>stockTableAuditCell(item,'amount',edit)},
@@ -1648,10 +1691,11 @@ function stockDesktopItemTable(rows,selected,columns,edit=null){
     ...(!edit?.active&&!edit?.audit?[{key:'edit',label:'',narrow:true,render:item=>compactButton({kind:'edit',className:'people-table-edit',data:'data-inventory-item="'+escapeHtml(item.itemId)+'"',aria:'Редактировать '+item.name})}]:[]),
   ];
   const widths={drag:36,select:44,edit:36,position:62,sku:142,name:180,catalogName:240,classification:154,storageLocations:136,receiptUnit:88,packageQuantity:76,grossWeight:118,tareWeight:98,unit:76,consumeQuantity:76,canConsume:84,supplierNames:200,price:108,basePrice:110,salePrice:118,targetStock:120,minStock:120,balance:100,completion:80,auditCount:92,auditWeight:92};
-  const total=tableColumns.reduce((sum,c)=>sum+(widths[c.key]||144),0);
-  const flexible=['name','catalogName','supplierNames'].find(key=>tableColumns.some(c=>c.key===key));
-  const colgroup='<colgroup>'+tableColumns.map(c=>'<col'+(c.key===flexible?'':' style="width:'+(widths[c.key]||144)+'px"')+'>').join('')+'</colgroup>';
-  return inventoryTable(rows,tableColumns,'Складские позиции').replace('<table>','<table class="stock-table-fixed" style="width:'+(flexible?'max(100%, '+total+'px)':total+'px')+';table-layout:fixed">'+colgroup);
+  const width=c=>edit?.active&&!edit.auditOnly?stockEditorColumnWidth(c.key):(widths[c.key]||144);
+  const total=tableColumns.reduce((sum,c)=>sum+width(c),0);
+  const flexible=edit?.active&&!edit.auditOnly?null:['name','catalogName','supplierNames'].find(key=>tableColumns.some(c=>c.key===key));
+  const colgroup='<colgroup>'+tableColumns.map(c=>'<col'+(c.key===flexible?'':' style="width:'+width(c)+'px"')+'>').join('')+'</colgroup>';
+  return inventoryTable(rows,tableColumns,'Складские позиции').replace('<table>','<table class="stock-table-fixed'+(edit?.active&&!edit.auditOnly?' stock-field-editor-table':'')+'" style="width:'+(flexible?'max(100%, '+total+'px)':total+'px')+';table-layout:fixed">'+colgroup);
 }
 
 // Inventory counting is a mode of the existing stock DataTable, not a

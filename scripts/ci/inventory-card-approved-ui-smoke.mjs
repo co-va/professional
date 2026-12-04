@@ -120,3 +120,17 @@ const pickerCSS=readFileSync('ui/v2/v2.css','utf8');
 assert.match(pickerCSS,/\[data-inline-editor-menu-footer\]>button\{[^}]*flex:0 0 auto;width:auto;[^}]*height:var\(--ui-button-height\)/);
 assert.match(pickerCSS,/stock-mobile-edit-fields\{grid-template-columns:minmax\(0,1fr\);gap:12px\}/);
 console.log('PASS: stock mobile editor ordered groups, conditional tare and compact shared action');
+
+const desktopFieldsCode=inventory.slice(inventory.indexOf('function stockDesktopEditColumns('),inventory.indexOf('function stockDesktopItemTable('));
+const desktopFields=new Function('stockTableClassificationGroups',desktopFieldsCode+'\nreturn stockDesktopEditColumns;')(()=>[{id:'category',name:'Категория'},{id:'productType',name:'Тип'}]);
+const mergedKeys=['sku','name','classification','unit','grossWeight','canConsume','salePrice','position','minStock','targetStock'];
+const splitKeys=desktopFields(mergedKeys.map(key=>({key,label:key})),[{id:'category'},{id:'productType'}]).map(x=>x.key);
+assert.deepEqual(splitKeys,['position','name','sku','barcode','criterion:category','criterion:productType','consumeUnit','contentAmount','netWeight','canConsume','canSell','saleMarkup','saleMarkupMode','minStock','targetStock']);
+const widthCode=inventory.slice(inventory.indexOf('function stockEditorColumnWidth('),inventory.indexOf('function stockEditorColumnHeader('));
+const editorWidth=new Function(widthCode+'\nreturn stockEditorColumnWidth;')();
+assert.equal(editorWidth('identity'),110);
+assert.equal(editorWidth('position'),56);
+assert.equal(editorWidth('canConsume'),72);
+assert.equal(editorWidth('saleMarkupMode'),72);
+assert.ok(editorWidth('catalogName')>editorWidth('consumeUnit'));
+console.log('PASS: independent edit fields, compact stock table widths and stable order');
