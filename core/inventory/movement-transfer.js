@@ -17,6 +17,12 @@ import { stockTableBalanceValues, stockTableCanonicalUnit } from './stock-table-
 import { stocktakeBalanceLabel, stocktakeUnits, stockTransferMeasure } from './stocktake-units.js';
 
 const EPS = 0.000001;
+const transferRecountHint='Сначала проведите инвентаризацию, затем повторите перемещение.';
+const transferMissingHint='Нет учтённого остатка для перемещения. '+transferRecountHint;
+function transferStockProblem(quantity,available){
+  if(quantity>available+EPS)return 'Недостаточно учтённого остатка. '+transferRecountHint;
+  return '';
+}
 const locations = () => getInventoryStorageLocations().filter(item => item && !item.archivedAt);
 const options = () => locations().map(place => ({
   value: place.locationId, label: place.isPrimary ? 'Не распределено' : place.name,
@@ -92,13 +98,19 @@ export function openPositionTransferX(itemId, fromLocationId = '', onSaved = () 
   const draft=()=>{
     const live=getInventoryItem(itemId);
     const available=stockAt(live,from.value);
-    let measured=null;
-    try{if(live)measured=stockTransferMeasure(live,{count:qty.value,amount:amount?.value??''});}catch{}
-    const quantityValid=measured&&measured.actual<=available+EPS;
+    let measured=null,problem='';
+    if(!sources.length)problem=transferMissingHint;
+    else if(live&&(qty.value.trim()||amount?.value.trim())){
+      try{
+        measured=stockTransferMeasure(live,{count:qty.value,amount:amount?.value??''});
+        if(validSource(from.value))problem=transferStockProblem(measured.actual,available);
+      }catch(cause){problem=cause?.message||'Проверьте количество.';}
+    }
+    const quantityValid=measured&&!problem;
     const ready=Boolean(live&&unit&&transferId&&validSource(from.value)&&validDestination(to.value)&&from.value!==to.value&&quantityValid);
-    return {available,ready,measured,fromLocationId:from.value,toLocationId:to.value};
+    return {available,ready,measured,problem,fromLocationId:from.value,toLocationId:to.value};
   };
-  const sync=()=>{
+  const sync=(showValidation=true)=>{
     if(previousSource!==from.value){qty.value='';if(amount)amount.value='';previousSource=from.value;}
     const d=draft();
     qty.disabled=busy||!validSource(from.value)||d.available<=0;
@@ -106,6 +118,7 @@ export function openPositionTransferX(itemId, fromLocationId = '', onSaved = () 
     form.querySelector('[data-position-transfer-net]').textContent=d.measured?quantityLabel(d.measured.actual)+' '+displayUnit(unit):'';
     actions.hidden=!d.ready&&!busy;
     apply.disabled=busy||!d.ready;
+    if(showValidation!==false&&!busy)error.textContent=d.problem;
   };
   form.addEventListener('change',sync);form.addEventListener('input',sync);
   form.addEventListener('submit',async event=>{
@@ -122,7 +135,7 @@ export function openPositionTransferX(itemId, fromLocationId = '', onSaved = () 
       if(token!==getInventorySupplierAuthToken())return;
       layer.v2Close?.();onSaved();
     }catch(cause){error.textContent=cause?.message||'Не удалось переместить позицию.';}
-    finally{busy=false;if(layer.isConnected)sync();}
+    finally{busy=false;if(layer.isConnected)sync(false);}
   });
   sync();return layer;
 }
@@ -170,6 +183,7 @@ export function openInventoryTransfer(onSaved = () => {}, {
         options: [{ value: '', label: 'Выберите склад назначения' }, ...places] }) +
       '<div class="ui-table-totals stock-selection-totals" data-transfer-summary><output class="inventory-transfer-count stock-table-selection-count" aria-label="Всего позиций: '+selected.length+'; выбрано: 0" aria-live="polite">'+selected.length+' / 0</output><output data-transfer-total aria-live="polite">0</output></div>' +
       '<div data-inventory-transfer-rows></div>' +
+      '<p class="ui-list__secondary" role="status" data-transfer-missing hidden></p>' +
       '<p class="form-error" role="alert" data-inventory-transfer-error></p>' +
       '<div data-inventory-transfer-actions hidden>' +
         actionBlock(button('Применить', { type: 'submit' })) +
@@ -187,6 +201,7 @@ export function openInventoryTransfer(onSaved = () => {}, {
   const form = host.querySelector('[data-inventory-transfer-form]');
   const error = form.querySelector('[data-inventory-transfer-error]');
   const rowsHost = form.querySelector('[data-inventory-transfer-rows]');
+  const missing = form.querySelector('[data-transfer-missing]');
   const actions = form.querySelector('[data-inventory-transfer-actions]');
   const submit = actions.querySelector('[type="submit"]');
   let search=null,filterButton=null,sortButton=null;
@@ -309,7 +324,15 @@ export function openInventoryTransfer(onSaved = () => {}, {
       for(const id of chosen){const item=getInventoryItem(id);if(!item||!matchesSource(item)){chosen.delete(id);drafts.delete(id);}}
       const scroll=rowsHost.querySelector('.ui-data-table')?.scrollTop||0;
       {
-        const visible=visibleRows(),items=visible.map(({item})=>({...item,itemId:String(item.itemId),manufacturer:String(item.manufacturer||'').trim()||'Без производителя'}));
+        const visible=visibleRows();
+        const needle=query.trim().toLocaleLowerCase('ru');
+        const noStockMatch=selected.some(original=>{
+          const item=liveItem(original);
+          return item&&!matchesSource(item)&&(!needle||[item.name,item.sku,item.barcode,item.manufacturer,item.category,item.productType].some(value=>String(value||'').toLocaleLowerCase('ru').includes(needle)));
+        });
+        missing.hidden=!(noStockMatch&&(needle||!visible.length));
+        missing.textContent=missing.hidden?'':(visible.length?'Часть найденных позиций отсутствует на исходном складе. '+transferRecountHint:transferMissingHint);
+        const items=visible.map(({item})=>({...item,itemId:String(item.itemId),manufacturer:String(item.manufacturer||'').trim()||'Без производителя'}));
         const check=item=>compactCheck({data:'data-transfer-check="'+escapeHtml(item.itemId)+'"',aria:'Выбрать '+item.name,checked:chosen.has(String(item.itemId))});
         rowsHost.innerHTML=desktop?inventoryTable(visible,[
           {key:'select',label:'',narrow:true,header:()=>compactCheck({data:'data-transfer-all',aria:'Выбрать все показанные позиции'}),render:({item})=>check(item)},
@@ -337,8 +360,7 @@ export function openInventoryTransfer(onSaved = () => {}, {
     const from = currentSource();
     const to = currentDestination();
     let problem = '';
-    if (!validLocation(to)) problem = '';
-    else if (from && from === to) problem = 'Склады должны отличаться.';
+    if (validLocation(to)&&from&&from===to) problem = 'Склады должны отличаться.';
     else {
       if(chosen.size>500)problem='За один раз можно выбрать не более 500 позиций.';
       for (const {item,draft} of readBatch()) {
@@ -346,7 +368,8 @@ export function openInventoryTransfer(onSaved = () => {}, {
         try{
           const measured=stockTransferMeasure(item,draft);
           if(!validLocation(from))throw new Error('Выберите исходный склад.');
-          if(measured.actual>stockAt(item,from)+EPS)throw new Error('Недостаточный остаток.');
+          const shortage=transferStockProblem(measured.actual,stockAt(item,from));
+          if(shortage)throw new Error(shortage);
         }catch(error){problem=item.name+': '+error.message;break;}
       }
     }

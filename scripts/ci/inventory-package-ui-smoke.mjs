@@ -122,3 +122,16 @@ for(const [count,amount] of [[0,''],[1,15],[1,101],[1.5,''],['',39],['','']])
   assert.throws(()=>measure.stockTransferMeasure(ownerTube,{count,amount}));
 assert.throws(()=>measure.stocktakeMeasure(ownerTube,{count:1,amount:''}),'Nominal-only interpretation belongs only to transfer');
 console.log('PASS: whole units and weighed partial transfer, actual tare count, net product and invalid observations');
+
+// Transfer refuses an unrecorded or insufficient balance without silently changing inventory.
+const transferSource=read('core/inventory/movement-transfer.js');
+const shortageStart=transferSource.indexOf('const EPS =');
+const shortageEnd=transferSource.indexOf('const locations =',shortageStart);
+const shortage=new Function(transferSource.slice(shortageStart,shortageEnd)+'\nreturn {transferStockProblem,transferMissingHint};')();
+assert.equal(shortage.transferStockProblem(24,24),'');
+assert.equal(shortage.transferStockProblem(0.001,0.001),'');
+assert.match(shortage.transferStockProblem(85,24),/Сначала проведите инвентаризацию/);
+assert.match(shortage.transferStockProblem(2,0),/Сначала проведите инвентаризацию/);
+assert.match(shortage.transferMissingHint,/Нет учтённого остатка/);
+assert.match(transferSource,/missing\.hidden=!\(noStockMatch/);
+console.log('PASS: insufficient or missing source stock directs to recount, no zero-stock membership');
