@@ -181,7 +181,7 @@ try {
   const smokeWallets=Array.from({length:6},(_,i)=>({id:'smoke-wallet-'+i,name:'Тестовый кошелёк '+(i+1),photo:''}));
   // Dedicated inventory fixture. No real account data or Core writes.
   const smokeStock={items:[
-    {itemId:'smoke-stock-a',name:'Тестовый краситель',manufacturer:'Тест',code:'100001',unit:'г',balance:120,position:1,supplier:'Тестовый контрагент',minStock:1,targetStock:3,canConsume:true,receiptUnit:'шт.',consumeUnit:'г',containerCount:2,packageQuantity:60,conversionRules:[{unit:'шт.',stockPerUnit:60}],locationBalances:[{locationId:'smoke-storage',balance:120}]},
+    {itemId:'smoke-stock-a',name:'Тестовый краситель',manufacturer:'Тест',code:'100001',unit:'г',balance:120,position:1,supplier:'Тестовый контрагент',minStock:1,targetStock:3,canConsume:true,receiptUnit:'шт.',consumeUnit:'г',containerCount:2,packageQuantity:60,grossWeight:70,tareWeight:10,conversionRules:[{unit:'шт.',stockPerUnit:60}],locationBalances:[{locationId:'smoke-storage',balance:120}]},
     {itemId:'smoke-stock-b',name:'Тестовый оксидант',manufacturer:'Тест',unit:'мл',balance:200,position:2,supplier:'Второй контрагент',minStock:2,targetStock:4,canConsume:false,consumeUnit:'мл',locationBalances:[{locationId:'smoke-storage',balance:200}]}
   ],movements:[{movementId:'smoke-record-movement',kind:'CONSUMPTION',sourceType:'record-consumption',sourceId:'smoke-recipe-record',recordId:'smoke-recipe-record',personKey:'smoke-movement-person',personUei:'T003',procedureKey:'smoke-movement-procedure',occurredAt:'2026-01-02T10:00:00Z',lines:[{itemId:'smoke-stock-a',name:'Тестовый краситель',unit:'г',direction:'OUT',quantity:30}],note:'Расход по записи'},{movementId:'smoke-haircut-movement',kind:'CONSUMPTION',sourceType:'record-consumption',sourceId:'smoke-recipe-record',recordId:'smoke-recipe-record',personKey:'smoke-movement-person',personUei:'T003',procedureKey:'smoke-haircut',occurredAt:'2026-01-02T10:00:00Z',lines:[{itemId:'smoke-stock-b',name:'Тестовый оксидант',unit:'мл',direction:'OUT',quantity:5}],note:'Расход по записи'},{movementId:'smoke-order-receipt',kind:'RECEIPT',sourceType:'inventory-purchase-order',sourceId:'12345678-9abc-4def-8123-123456789abc',occurredAt:'2026-01-01T10:00:00Z',lines:[{itemId:'smoke-stock-a',direction:'IN',quantity:60}],note:'Приход по заказу'}],lots:[],orders:[{orderId:'12345678-9abc-4def-8123-123456789abc',supplier:'Тестовый контрагент',status:'received',createdAt:'2026-01-01T10:00:00Z',receiptMovementId:'smoke-order-receipt',lines:[]}],storageLocations:[{locationId:'primary',name:'Не распределено',isPrimary:true},{locationId:'smoke-storage',name:'Тестовый склад',isPrimary:false}],classificationGroups:[]};
   const legacyTransferNote='Восстановление исходного склада «Тестовый склад» из карточек товаров';
@@ -507,7 +507,19 @@ try {
     assert.ok(await q.locator('input[name^="transfer-amount-"]').count()>0,'Transfer exposes gross weight / amount');
     if(mobile)assert.ok(await q.locator('[data-transfer-mobile-row]').evaluateAll(nodes=>nodes.every(node=>Math.abs(node.getBoundingClientRect().height-44)<1)));
     assert.ok(await q.locator('[data-table-group-level="manufacturer"]').count()>0);
-    await q.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+    await q.locator('[data-table-group-level="manufacturer"] details').first().evaluate(node=>node.open=true);
+    const transferRow=mobile?q.locator('[data-transfer-mobile-row="smoke-stock-a"]'):
+      q.locator('[data-transfer-check="smoke-stock-a"]').locator('xpath=ancestor::tr');
+    const transferCount=transferRow.locator('input[name^="transfer-count-"]');
+    const transferWeight=transferRow.locator('input[name^="transfer-amount-"]');
+    await transferCount.fill('1');
+    assert.equal(await transferWeight.inputValue(),'','Whole count leaves weight blank');
+    assert.equal(await q.locator('[data-transfer-total]').textContent(),'1 шт · 60 г','Whole unit uses nominal contents');
+    await transferWeight.fill('34');
+    assert.equal(await q.locator('[data-transfer-total]').textContent(),'1 шт · 24 г','Gross weight subtracts the actual container tare');
+    await transferWeight.fill('');
+    assert.equal(await q.locator('[data-transfer-total]').textContent(),'1 шт · 60 г','Clearing weight restores the nominal calculation');
+    await q.evaluate(node=>{document.activeElement?.blur();node.closest('[data-v2-layer]')?.v2Close?.();});
     await q.waitFor({state:'detached'});
     assert.equal(movementWrite,null,'Closing transfer without applying does not write');
     console.log('PASS: shared transfer table from overall Stock '+(mobile?'mobile':'desktop'));
