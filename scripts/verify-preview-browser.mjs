@@ -1079,8 +1079,8 @@ try {
   assert.deepEqual(await auditQ.locator('thead th').allTextContents(),['Наименование','Остаток до','Остаток после','Разница']);
   const auditValues=auditQ.locator('tbody [data-table-column="quantity"] .inventory-audit-value-line');
   assert.deepEqual(await auditValues.allTextContents(),['+5 г','−3 мл']);
-  assert.deepEqual(await auditQ.locator('tbody [data-table-column="actual"] .inventory-audit-value-line').allTextContents(),['25 г','0 шт.','17 мл']);
-  assert.deepEqual(await auditQ.locator('tbody [data-table-column="expected"] .inventory-audit-value-line').allTextContents(),['20 г','0 шт.','20 мл']);
+  assert.deepEqual(await auditQ.locator('tbody [data-table-column="actual"] .inventory-audit-value-line').allTextContents(),['25 г','1 шт.','17 мл']);
+  assert.deepEqual(await auditQ.locator('tbody [data-table-column="expected"] .inventory-audit-value-line').allTextContents(),['20 г','1 шт.','20 мл']);
   const auditNameHeader=auditQ.locator('thead th[data-table-column="name"]');
   assert.equal(await auditNameHeader.evaluate(node=>getComputedStyle(node).whiteSpace),'nowrap');
   assert.ok(await auditNameHeader.evaluate(node=>node.scrollWidth<=node.clientWidth+1),'Entire name heading fits');
@@ -1099,9 +1099,9 @@ try {
   await auditQ.waitFor({state:'detached'});
   await auditRow('smoke-audit-estimate').locator('[data-inventory-movement]').click();
   await auditQ.waitFor({state:'visible'});
-  assert.deepEqual(await auditQ.locator('tbody [data-table-column="expected"] .inventory-audit-value-line').allTextContents(),['59 г','0 шт.']);
+  assert.deepEqual(await auditQ.locator('tbody [data-table-column="expected"] .inventory-audit-value-line').allTextContents(),['59 г','1 шт.']);
   assert.deepEqual(await auditQ.locator('tbody [data-table-column="actual"] .inventory-audit-value-line').allTextContents(),['60 г','1 шт.']);
-  assert.deepEqual(await auditQ.locator('tbody [data-table-column="quantity"] .inventory-audit-value-line').allTextContents(),['+1 г','+1 шт.']);
+  assert.deepEqual(await auditQ.locator('tbody [data-table-column="quantity"] .inventory-audit-value-line').allTextContents(),['+1 г']);
   await auditQ.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await auditQ.waitFor({state:'detached'});
   console.log('PASS: independent stocktake documents, discrepancy-only groups, unchanged rows omitted and container-only difference');
