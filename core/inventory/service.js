@@ -123,6 +123,8 @@ export async function createInventoryItem(value = {}) {
       if (!created || !Number.isSafeInteger(Number(created.position))
         || Number(created.position) < 1)
         throw new Error('Сервер не подтвердил новый товар с порядковым номером.');
+      if(String(created.code??'')!==String(value.code??'').trim())
+        throw new Error('Сервер не подтвердил личный код товара.');
     },
   });
 }
@@ -158,12 +160,12 @@ export async function updateInventoryItem(itemId, value = {}) {
         throw new Error('Номер не сохранился. ' + SERVER_ORDER_UNAVAILABLE);
       // A successful HTTP status alone is insufficient: older API versions
       // sometimes acknowledged classification edits without persisting them.
-      const fields = ['name','catalogName','manufacturer','category','productType','sku','barcode'];
+      const fields = ['name','code','catalogName','manufacturer','category','productType','sku','barcode'];
       for (const key of fields) {
         if (Object.prototype.hasOwnProperty.call(value,key)
             && String(saved[key] ?? '') !== String(value[key] ?? ''))
           throw new Error('Не сохранилось поле «' + ({
-            name:'Наименование',catalogName:'Полное наименование',
+            name:'Наименование',code:'Код',catalogName:'Полное наименование',
             manufacturer:'Производитель',category:'Группа',productType:'Значение',
             sku:'Артикул',barcode:'Штрихкод',
           }[key] || key) + '». Обновите склад и повторите.');

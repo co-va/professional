@@ -447,7 +447,7 @@ function stockSupplierTable(company,categories,selected,linked,matched,statuses,
   const stockFor=row=>stock.get(String(statuses.get(String(row.id))?.itemId||matched.get(String(row.id))));
   const shortName=row=>stockFor(row)?.name||row.shortName||row.name||'—';
   const codeFor=row=>statuses.get(String(row.id))?.status==='linked'?String(stockFor(row)?.code||''):'';
-  const codeInput=row=>field({name:'stockSupplierCode-'+row.id,value:editValue(row,'code',codeFor(row)),placeholder:'Код',inputmode:'numeric',data:'data-stock-supplier-code="'+escapeHtml(row.id)+'"'+(isDirty(row,'code')?' data-stock-supplier-name-dirty':'')});
+  const codeInput=row=>field({name:'stockSupplierCode-'+row.id,value:editValue(row,'code',codeFor(row)),placeholder:'Код',autocomplete:'off',data:'data-stock-supplier-code="'+escapeHtml(row.id)+'"'+(isDirty(row,'code')?' data-stock-supplier-name-dirty':'')});
   const editValue=(row,key,fallback)=>Object.hasOwn(catalogEdits.get(String(row.id))||{},key)?catalogEdits.get(String(row.id))[key]:fallback;
   const isDirty=(row,key)=>Object.hasOwn(catalogEdits.get(String(row.id))||{},key);
   const value=raw=>escapeHtml(raw==null||raw===''?'—':String(raw));

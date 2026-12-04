@@ -335,7 +335,7 @@ export function openStockItemQEditor(itemId = '', defaults = {}, onSaved = () =>
     '<div class="inventory-editor-row">' +
       select({ label: 'Производитель', name: 'manufacturer', value: original.manufacturer,
         options: criterionOptions(root, original.manufacturer) }) +
-      field({label:'Код',name:'code',value:original.code,readonly:true,placeholder:creating?'После сохранения':'—'}) +
+      field({label:'Код',name:'code',value:original.code,autocomplete:'off'}) +
     '</div>' +
     '<div class="stock-position-group-heading"><span>Группы</span>' +
       '<div class="inventory-editor-extra-toggles">' +
@@ -577,6 +577,7 @@ export function openStockItemQEditor(itemId = '', defaults = {}, onSaved = () =>
       const priceNow = purchase.locked ? null : optionalAmount(read('purchasePrice'), 'Закупка');
       const patch = {};
       if (name !== original.name) patch.name = name;
+      if(read('code')!==original.code)patch.code=read('code');
       if (receiptNow !== originalReceipt || !item.receiptUnit) patch.receiptUnit = receiptNow;
       if (receiptNow !== originalReceipt || !item.receiptUnit || receiptNow === 'уп.' && packNow != null
           && String(packNow) !== String(originalCount))

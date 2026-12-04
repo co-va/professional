@@ -1079,7 +1079,7 @@ function stockDesktopColumns(criteria=inventoryCriterionGroups()){
     .map(group=>({key:'criterion:'+group.id,label:group.name,value:item=>stockGroupValue(item,group)}));
   return [
     {key:'position',label:'№',narrow:true,default:true,value:item=>Number(item.position)>0?String(item.position):''},
-    {key:'code',label:'Код',value:item=>raw(item.code)},
+    {key:'code',label:'Код',default:true,value:item=>raw(item.code)},
     {key:'sku',label:'Артикул / Штрихкод',header:()=>stockTableHeader('Артикул /','Штрихкод',true),default:true,value:item=>[raw(item.sku),raw(item.barcode)].filter(Boolean).join(' / ')},
     {key:'name',label:'Наименование',default:true,value:item=>raw(item.name)},
     {key:'completion',label:'Карточка',narrow:true,default:true,value:item=>inventoryItemCompletion(item).percentage+'%'},
@@ -1234,7 +1234,7 @@ function stockTableField(item,key,criteria=inventoryCriterionGroups(),context=it
     const value=String((group.legacyField?item[group.legacyField]:item.criteriaValues?.[group.id])??'');
     return {value,group,options:criterionOptions(group,value),kind:'criterion'};
   }
-  if(['name','sku','barcode'].includes(key))return {value:String(item[key]??''),kind:'text',field:key};
+  if(['name','code','sku','barcode'].includes(key))return {value:String(item[key]??''),kind:'text',field:key};
   if(key==='catalogName'&&!stockTablePrimaryOffer(item)?.catalogItemId)return {value:String(item.catalogName??''),kind:'text',field:key};
   if(['position','minStock','targetStock'].includes(key)){
     const definition=inventoryAuditFieldDefinition(key);
