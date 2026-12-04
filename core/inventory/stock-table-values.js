@@ -109,9 +109,11 @@ export function stockTableBalanceValues(item,scope=INVENTORY_TOTAL_SCOPE){
     const physical=scope===INVENTORY_TOTAL_SCOPE?number(item.containerCount)
       :number((item.locationContainerCounts||[]).find(row=>String(row.locationId)===String(scope))?.containers);
     const pieceFactor=stockTableUnitFactor(p,'шт.');
-    if(physical!=null&&physical>=0&&(physical>0||balance===0))count=physical;
-    else if(balance===0)count=0;
-    else if(pieceFactor){count=Math.ceil(Math.max(0,balance)/pieceFactor-1e-9);estimated=balance>0;}
+    // A stock balance in whole content equivalents is not a physical
+    // container count. The latter is retained separately for tare and audit.
+    if(balance===0)count=0;
+    else if(pieceFactor)count=Math.floor(Math.max(0,balance)/pieceFactor+1e-9);
+    else if(physical!=null&&physical>=0&&(physical>0||balance===0)){count=physical;estimated=true;}
   }else if(p.receiptUnit==='уп.'&&unit==='шт.'&&content.net>0){
     count=Math.ceil(Math.max(0,quantity)/content.net-1e-9);countUnit='уп.';estimated=quantity%content.net!==0;
   }

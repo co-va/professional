@@ -253,7 +253,17 @@ function movementAuditGroups(lines) {
   }
   return groups.filter(group=>group.rows.length);
 }
+// Convert the historical ledger quantity, never the number of containers
+// weighed. This leaves Core's recorded measurements intact.
+function movementAuditStockBalance(line,key){
+  const item=getInventoryItem(line.itemId);
+  if(!item||line[key]==null||movementUnitLabel(item.unit)!==movementUnitLabel(line.unit||item.unit))return null;
+  const balance=stockTableBalanceValues({...item,balance:Number(line[key]),containerCount:null});
+  return ['г','мл'].includes(balance.unit)&&balance.count!=null?balance:null;
+}
 function movementAuditValues(line,key) {
+  const balance=movementAuditStockBalance(line,key);
+  if(balance)return [numberText(balance.quantity)+' '+balance.unit,numberText(balance.count)+' шт.'];
   const values=[];
   if(line[key]!=null)values.push(numberText(line[key])+' '+(line.unit||getInventoryItem(line.itemId)?.unit||''));
   const containers=line[key==='expectedQuantity'?'expectedContainerCount':'actualContainerCount'];
@@ -275,6 +285,17 @@ function movementAuditValues(line,key) {
 function movementAuditValue(line,key) {return movementAuditValueLines(movementAuditValues(line,key));}
 function movementAuditDifferenceValues(line) {
   const quantity=Number(line.quantity),containers=movementAuditContainerDelta(line),values=[];
+  const before=movementAuditStockBalance(line,'expectedQuantity'),after=movementAuditStockBalance(line,'actualQuantity');
+  if(before&&after&&before.unit===after.unit){
+    const difference=Math.round((after.quantity-before.quantity)*1000)/1000;
+    const countDifference=after.count-before.count;
+    const signed=n=>(n>0?'+':'−')+numberText(Math.abs(n));
+    if(difference)values.push(signed(difference)+' '+after.unit);
+    if(countDifference)values.push(signed(countDifference)+' шт.');
+    // A tare-only observation remains visible as such, never as product loss.
+    if(!difference&&!countDifference&&containers)values.push(signed(containers)+' шт. тары');
+    return values;
+  }
   if(quantity!==0)values.push(movementSign(line)+numberText(quantity)+' '+(line.unit||getInventoryItem(line.itemId)?.unit||''));
   if(containers)values.push((containers>0?'+':'−')+numberText(Math.abs(containers))+' шт.');
   return values;
