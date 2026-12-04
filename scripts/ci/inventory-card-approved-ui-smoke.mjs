@@ -74,7 +74,12 @@ assert.match(counterparties, /openCompanyEditor\(\s*company,\s*saved\s*=>/);
 assert.match(counterparties, /unitsPerOffer/);
 assert.match(classification, /createInventoryCriterion\(name,color\)/);
 assert.match(classification, /updateInventoryCriterion\(d\.groupId,\{name,\.\.\.\(color\?\{color\}:\{\}\)\}\)/);
-assert.match(storage, /transferInventoryStock/);
+const transfer = readFileSync('core/inventory/movement-transfer.js','utf8');
+assert.match(transfer, /await transferInventoryStock\(/);
+assert.doesNotMatch(storage, /transferInventoryStock|reconcileLegacyInventoryStorage|legacyInventoryLocations/);
+assert.doesNotMatch(transfer, /assignmentItemIds|unassignInventoryStorageItems|emptyAssignment/);
+assert.match(transfer, /quantityValid/);
+assert.match(transfer, /Укажите положительное количество/);
 assert.match(storage, /updateInventoryStorageLocation/);
 console.log('PASS: compact inventory receipt/nominal/consumption UI and Core group/storage/supplier Q controls');
 

@@ -254,7 +254,9 @@ assert.match(inventoryEntrypoint, /if \(target !== 'orders'\)/,
   'Orders must bypass the Excel extender completely');
 assert.equal((inventoryUI.match(/function openInventoryAuditSelection\(/g)||[]).length,1,'One shared stocktake selection owner');
 assert.match(inventoryUI,/openInventoryAuditSelection\(root, \{ onSaved: \(\) => renderMovements\(root\) \}\)/,'Movement delegates to canonical stocktake');
-assert.match(inventoryUI,/else openInventoryAuditSelection\(root,\{manufacturer,onSaved\}\)/,'Stock operations reuse the same owner');
+assert.match(inventoryUI,/openStockTableAudit\(root,\{ids:selected,manufacturer,onSaved\}\)/,'Stock operations use the accepted unified stocktake table with selection');
+assert.match(inventoryUI,/await stockTableSaveAudit\(draft,String\(note.value\|\|''\).trim\(\)\)/,'Stocktake Q uses the same canonical stock-table save owner');
+assert.match(inventoryUI,/stocktakeMeasure\(\{\.\.\.fresh,\.\.\.patches.get\(id\)\},draft\)/,'Physical quantity measurement uses the canonical helper');
 assert.match(inventoryUI, /\{ value: 'ADJUSTMENT', label: 'Инвентаризация' \}/);
 for (const route of ['/orders', '/pay', '/receive'])
   assert.ok(service.includes(route), 'Missing persisted Core action: ' + route);

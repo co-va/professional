@@ -1351,6 +1351,7 @@ function supplierDiscount(row = {}, company = {}) {
 // Core owns both individual and selected edits through one shared validator.
 const SUPPLIER_CATALOG_EDIT_FIELDS = [
   { value: 'name', label: 'Наименование поставщика', kind: 'text', required: true },
+  { value: 'shortName', label: 'Краткое название', kind: 'text' },
   { value: 'supplierSku', label: 'Артикул', kind: 'text' },
   { value: 'barcode', label: 'Штрихкод', kind: 'text' },
   { value: 'manufacturer', label: 'Производитель', kind: 'text' },
