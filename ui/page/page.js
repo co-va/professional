@@ -131,7 +131,7 @@ export function initTableTotalsAlignment(root = document.querySelector('.v2-app-
       // Do not change title counters, unrelated form summaries or a generic
       // output that is not paired with the next table/list container.
       if (!host || (!host.matches('table,.ui-data-table') && !host.querySelector('table')
-        && !host.matches('[data-desktop-group-content],[data-finance-article-list],[data-procedure-consumable-table],[data-movement-document-table],[data-movement-picker-table],[data-movement-mobile-detail],[data-inventory-company-list],[data-inventory-order-seed-table],[data-stock-supplier-products],[data-inventory-movement-choices],[data-inventory-audit-list]'))) continue;
+        && !host.matches('[data-desktop-group-content],[data-finance-article-list],[data-procedure-consumable-table],[data-movement-document-table],[data-movement-picker-table],[data-movement-mobile-detail],[data-inventory-company-list],[data-inventory-order-seed-table],[data-stock-supplier-products],[data-inventory-movement-choices],[data-inventory-audit-list],[data-stock-audit-table]'))) continue;
       next.add(count);
       next.add(host);
       const anchor = anchorFor(host);
@@ -140,8 +140,12 @@ export function initTableTotalsAlignment(root = document.querySelector('.v2-app-
       const countRect = count.getBoundingClientRect();
       const anchorRect = anchor?.getBoundingClientRect();
       const scale = count.offsetWidth > 0 ? countRect.width / count.offsetWidth : 1;
-      const offset = anchorRect ? Math.max(0, (anchorRect.left - countRect.left) / scale) : 0;
-      const width = anchorRect ? anchorRect.width / scale : 0;
+      const range = count.ownerDocument.createRange();
+      range.selectNodeContents(count);
+      const textWidth = range.getBoundingClientRect().width / scale;
+      const anchorWidth = anchorRect ? anchorRect.width / scale : 0;
+      const width = anchorRect ? Math.max(anchorWidth,textWidth) : 0;
+      const offset = anchorRect ? Math.max(0, (anchorRect.left + anchorRect.width/2 - countRect.left) / scale - width/2) : 0;
       count.setAttribute('data-ui-table-count-anchor', '');
       setStyle(count, '--ui-table-count-display', 'grid');
       setStyle(count, '--ui-table-count-offset', offset.toFixed(2) + 'px');
@@ -154,7 +158,7 @@ export function initTableTotalsAlignment(root = document.querySelector('.v2-app-
   }
   const mutation = new view.MutationObserver(records => {
     if (records.some(record => record.type === 'attributes'
-      || [...record.addedNodes, ...record.removedNodes].some(node => node.nodeType === 1))) schedule();
+      || [...record.addedNodes, ...record.removedNodes].some(node => node.nodeType === 1 || node.nodeType === 3))) schedule();
   });
   mutation.observe(root, { subtree: true, childList: true, attributes: true, attributeFilter: ['hidden','open'] });
   const scroll = event => {

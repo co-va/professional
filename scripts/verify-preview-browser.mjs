@@ -423,8 +423,14 @@ try {
     const q=page.locator('.inventory-stocktake-q');
     await q.waitFor({state:'visible'});
     assert.equal(await q.locator('[data-inventory-audit-selection]').count(),0,'No legacy selection stage');
-    assert.equal(await q.locator('[data-stock-audit-table] table').count(),1,'One shared native stock table');
-    assert.deepEqual(await q.locator('thead th').evaluateAll(nodes=>nodes.map(n=>n.dataset.tableColumn)),['select',mobile?'identity':'name','auditBefore','auditFact','auditDifference']);
+    assert.equal(await q.locator('[data-stock-audit-table] table').count(),mobile?0:1,'Desktop native table; mobile compact operation list');
+    assert.equal(await q.locator('[data-stock-mobile-table-scroll]').count(),0,'Stocktake never uses the horizontal editor');
+    assert.equal(await q.locator('[name="stockAuditNote"]').count(),1,'Document note');
+    if(mobile){
+      assert.equal(await q.locator('[data-stock-audit-mobile-list]').count(),1);
+      assert.equal(await q.locator('[data-stock-audit-row]').count(),2);
+      assert.ok(await q.locator('[data-stock-audit-row]').evaluateAll(nodes=>nodes.every(node=>Math.abs(node.getBoundingClientRect().height-44)<1)));
+    }else assert.deepEqual(await q.locator('thead th').evaluateAll(nodes=>nodes.map(n=>n.dataset.tableColumn)),['select','name','auditCount','auditWeight']);
     assert.equal(await q.locator('[data-stock-audit-search],[data-stock-audit-filter],[data-stock-audit-sort]').count(),3);
     assert.ok(await q.locator('[data-table-group-level="manufacturer"]').count()>0,'Manufacturer grouping retained');
     assert.equal(await q.locator('[data-stock-audit-save]').isVisible(),false,'No save without facts');
@@ -434,14 +440,17 @@ try {
     const cell=q.locator('[data-stock-audit-id="smoke-stock-b"][data-stock-audit-kind="amount"] input');
     await cell.fill('190');
     assert.equal(await q.locator('[data-stock-audit-count]').textContent(),'2 / 1');
-    assert.match(await q.locator('[data-stock-audit-difference="smoke-stock-b"]').textContent(),/-10/);
+    assert.equal(await cell.getAttribute('placeholder'),'Мл');
+    assert.equal(await q.locator('[data-stock-audit-id="smoke-stock-a"][data-stock-audit-kind="count"] input').getAttribute('placeholder'),'Штук');
+    assert.equal(await q.locator('[data-stock-audit-id="smoke-stock-a"][data-stock-audit-kind="amount"] input').getAttribute('placeholder'),'Грамм');
+    assert.equal(await q.locator('[data-stock-audit-difference]').count(),0);
     await q.locator('[data-stock-audit-search]').fill('оксидант');
     assert.equal(await q.locator('[data-stock-audit-id="smoke-stock-b"][data-stock-audit-kind="amount"] input').inputValue(),'190','Draft persists through search');
     await q.locator('[data-stock-audit-search]').fill('');
     await q.evaluate(node=>{document.activeElement?.blur();node.closest('[data-v2-layer]')?.v2Close?.();});
     await q.waitFor({state:'detached'});
     assert.equal(movementWrite,null,'Closing stocktake without saving never writes inventory');
-    console.log('PASS: Stock Z1 stocktake opens one shared grouped DataTable, fact/difference, draft search and no writes on close '+(mobile?'mobile':'desktop'));
+    console.log('PASS: Stocktake uses native Desktop / compact mobile operation rows, quantity hints, note, draft search and no writes on close '+(mobile?'mobile':'desktop'));
   };
   await checkStocktake(false);
 
