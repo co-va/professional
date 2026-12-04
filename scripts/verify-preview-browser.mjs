@@ -1,3 +1,4 @@
+import './ci/desktop-table-enter-smoke.mjs';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { readFileSync } from 'node:fs';
@@ -436,6 +437,21 @@ try {
   await page.locator('[data-inline-editor-enter]').click();
   assert.equal(await catalog.locator('[data-stock-supplier-name="smoke-catalog-a"]').count(),0,'Linked product name is owned by stock card');
   assert.equal(await catalog.locator('input[data-stock-supplier-code="smoke-catalog-a"]').inputValue(),'100001','Linked supplier row projects permanent stock code');
+  // Real Desktop catalog editor: Enter keeps the code column, leaves the
+  // value as a draft, and does not send an API write.
+  const visibleCodes=catalog.locator('input[data-stock-supplier-code]:visible');
+  assert.ok(await visibleCodes.count()>=2);
+  const firstCode=visibleCodes.nth(0),secondCode=visibleCodes.nth(1);
+  const oldCode=await firstCode.inputValue();
+  const beforeEnterWrites=catalogWrites.length;
+  await firstCode.fill('CHI-10G');
+  await firstCode.press('Enter');
+  assert.equal(await secondCode.evaluate(node=>node===document.activeElement),true,'Enter advances one row in the same code column');
+  assert.equal(await firstCode.inputValue(),'CHI-10G');
+  assert.equal(catalogWrites.length,beforeEnterWrites,'Enter does not save to Core');
+  assert.ok(await catalog.locator('[data-company-catalog-name-save]').isVisible());
+  await firstCode.fill(oldCode);
+  assert.equal(await catalog.locator('[data-company-catalog-name-save]').isVisible(),false);
   const nameField=catalog.locator('[data-stock-supplier-name="smoke-catalog-b"]');
   const oldName=await nameField.inputValue();
   await nameField.fill(oldName+' уточнение');
