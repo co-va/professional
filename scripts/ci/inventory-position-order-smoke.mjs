@@ -27,10 +27,9 @@ assert.deepEqual(rows.sort(compare).map(item=>item.itemId),
 assert.equal(rows.find(row=>row.itemId==='chi3').position,0,
   'Legacy unnumbered records must remain detectable for repair');
 assert.match(source, /itemsSort: \['position-asc'/, 'Manual order is a distinct sort mode');
-assert.match(itemEditor, /position: numberValue\(item\.position > 0 \? item\.position : ''\)/,
-  'Legacy missing positions remain visible');
-assert.match(itemEditor, /field\(\{ label: '№ позиции', name: 'position'/);
-assert.match(itemEditor, /patch\.position = pos \? Number\(pos\) : null/);
+assert.match(itemEditor,/field\(\{label:'Код',name:'code'/,'Permanent identity replaces the rank field in the Q');
+assert.doesNotMatch(itemEditor,/patch\.position|label: '№ позиции'/,'Rank editing remains exclusively in the stock table');
+assert.match(source,/key:'position',label:'№'/,'Rank remains in stock table');
 assert.match(source, /return openStockItemQEditor\(/, 'One item editor');
 assert.doesNotMatch(source, /function openInventoryPositionEditor\(/, 'No additional position dialog');
 assert.match(source, /function stockListMarkup\(/, 'Existing stock list remains the owner');

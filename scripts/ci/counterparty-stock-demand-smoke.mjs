@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {inventoryPurchaseStockLabels} from '../../core/inventory/completeness.js';
+import {stockIdentifierPairs} from '../../core/inventory/stock-identity.js';
 assert.deepEqual(inventoryPurchaseStockLabels(null),{balance:'—',minimum:'—',target:'—',thresholdBalance:'—'});
 const labels=inventoryPurchaseStockLabels({unit:'г',balance:157,minStock:1,targetStock:3,thresholdUnit:'шт.',balanceInThresholdUnit:1.57});
 assert.equal(labels.balance,'157 г');assert.equal(labels.minimum,'1 шт.');assert.equal(labels.target,'3 шт.');assert.equal(labels.thresholdBalance,'1,57 шт.');
@@ -32,11 +33,21 @@ assert.equal(catalogRows.get('a').shortName,'Кр-1N');
 assert.equal(catalogRows.get('a').packageQuantity,3);
 const stock=[], created=[];
 const intakeSource=segment('function stockSupplierOrderQuantity(', 'function stockSupplierLineTotal(')+segment('function stockSupplierUnit(', 'function groupStockSupplierTable(');
-const intake=new Function('getAuthToken','loadInventory','json','urlId','getInventoryItems','supplierMatchKey','supplierEffectivePrice','crypto','createInventoryItem','confirmSupplierCatalogLink','updateInventoryItem','getInventoryOrders','createInventoryPurchaseOrder',intakeSource+'\nreturn applyStockSupplierSelection;')(
+const intake=new Function('getAuthToken','loadInventory','json','urlId','getInventoryItems','supplierMatchKey','supplierEffectivePrice','crypto','createInventoryItem','confirmSupplierCatalogLink','updateInventoryItem','getInventoryOrders','createInventoryPurchaseOrder','stockIdentifierPairs',intakeSource+'\nreturn applyStockSupplierSelection;')(
   ()=> 'session',async()=>{},async()=>({statuses:[{catalogItemId:'a',status:'unlinked'}]}),String,()=>stock,v=>String(v||'').toLowerCase(),()=>null,{randomUUID:()=> 'item'},
   async value=>{created.push(value);stock.push({...value,supplierOffers:[]});},
   async (company,row,itemId)=>{const item=stock.find(x=>x.itemId===itemId);item.supplierOffers.push({counterpartyId:company.id,catalogItemId:row.id,offerId:'offer'});return item;},
-  async()=>{throw Error('Unexpected rename');},()=>[],async()=>{throw Error('Unexpected purchase order');});
+  async()=>{throw Error('Unexpected rename');},()=>[],async()=>{throw Error('Unexpected purchase order');},stockIdentifierPairs);
 await intake({id:'c',name:'Поставщик'},[{id:'a',name:'Оригинал',shortName:'Кр-1N',unit:'',packageQuantity:null}],new Map(),new Map(),()=>{},()=>{throw Error('Unexpected order');});
 assert.equal(created.length,1);assert.equal(created[0].name,'Кр-1N');assert.equal(created[0].unit,'шт.');assert.equal(created[0].packageQuantity,null);assert.equal(created[0].quantity,0);
 console.log('PASS: independent catalog edits, no stock side effects, new stock card defaults blank unit to pieces');
+
+const linked=new Map([['a',{code:'100001'}]]);
+const linkBatch=new Function('getAuthToken','urlId','json',helper+'\nreturn saveStockSupplierCatalogEdits;')(()=> 'session',String,async(path,req)=>{
+  assert.equal(path,'/c/catalog/link-codes');
+  assert.deepEqual(req.body,{links:[{rowId:'a',code:'100001'}]});
+  return {links:[{rowId:'a',code:'100001',itemId:'item',offerId:'offer'}]};
+});
+assert.equal((await linkBatch({id:'c'},linked,catalogRows))[0].itemId,'item');
+assert.equal(linked.size,0);
+console.log('PASS: code editor uses atomic Core catalog link and verifies acknowledgement');
