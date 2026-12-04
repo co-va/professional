@@ -1456,6 +1456,9 @@
  .v2-app--workspace :is(.stock-supplier-catalog-q,.stock-supplier-catalog-z) [data-stock-supplier-info]{margin-left:auto;margin-right:12px;flex-shrink:0;color:var(--v2-base);background:transparent;border:0}
  .v2-app--workspace :is(.stock-supplier-catalog-q,.stock-supplier-catalog-z) .v2-q-title:has([data-stock-supplier-info]){padding-right:44px}
  .v2-app--workspace :is(.stock-supplier-catalog-q,.stock-supplier-catalog-z) .stock-supplier-link-indicator{font-size:12px;line-height:1}
+ .v2-app--workspace .stock-supplier-catalog-z .stock-supplier-linked-indicator,.v2-app--workspace .stock-supplier-catalog-z .stock-supplier-name>button.stock-supplier-linked-indicator{display:inline-grid;place-items:center;vertical-align:middle;width:14px;min-width:14px;max-width:14px;height:16px;min-height:0;padding:0;border:0;background:transparent;cursor:pointer}
+ .v2-app--workspace .stock-supplier-catalog-z .stock-supplier-name:has(>button.stock-supplier-linked-indicator){display:flex;align-items:center;gap:3px}
+ .v2-app--workspace .stock-supplier-catalog-z .stock-supplier-name>button[data-company-linked-stock]:not(.stock-supplier-linked-indicator){min-width:0;flex:1;cursor:pointer}
  .v2-app--workspace .stock-supplier-info-content p{margin:0 0 8px;line-height:1.4;font-size:14px}
  .v2-app--workspace :is(.stock-supplier-catalog-q,.stock-supplier-catalog-z) .people-desktop-query-tools{flex:0 0 auto;flex-wrap:nowrap;gap:6px}
  .v2-app--workspace .stock-supplier-catalog-q .people-desktop-query-tools>.ui-compact-button{color:var(--v2-base);border-color:var(--v2-base);background:transparent}
