@@ -564,6 +564,15 @@ function stockSupplierUnit(raw) {
   if(['мл','ml'].includes(unit))return 'мл';
   return '';
 }
+function catalogStockManufacturer(row){
+  // The manufacturer in stock must be the same known name shown in the catalog.
+  return String(row.brand??'').trim()||String(row.manufacturer??'').trim();
+}
+function catalogStockDefaults(row){
+  return {name:row.shortName||row.name,catalogName:row.name,manufacturer:catalogStockManufacturer(row),
+    sku:row.supplierSku||'',barcode:row.barcode||'',receiptUnit:stockSupplierUnit(row.unit)||'шт.',
+    packageQuantity:row.packageQuantity??null};
+}
 async function applyStockSupplierSelection(company,rows,quantities,pending,onProgress,onOrderAttempt,nameEdits=new Map(),orderOptions={}) {
   const token=getAuthToken();
   const ensureSession=()=>{if(getAuthToken()!==token)throw new Error('Сеанс изменился. Откройте каталог повторно.');};
@@ -616,7 +625,7 @@ async function applyStockSupplierSelection(company,rows,quantities,pending,onPro
       const itemId=pending.get(plan.id)||crypto.randomUUID();
       pending.set(plan.id,itemId);
       const receiptUnit=plan.unit||'шт.',pack=receiptUnit==='уп.';
-      await createInventoryItem({itemId,name:plan.name,catalogName:plan.row.name,manufacturer:String(plan.row.brand||plan.row.manufacturer||'').trim(),sku:plan.row.supplierSku||'',barcode:plan.row.barcode||'',unit:pack&&plan.size?'шт.':receiptUnit,receiptUnit,packageQuantity:plan.size,quantity:0});
+      await createInventoryItem({...catalogStockDefaults(plan.row),itemId,name:plan.name,unit:pack&&plan.size?'шт.':receiptUnit,receiptUnit,packageQuantity:plan.size,quantity:0});
       ensureSession();
       item=getInventoryItems().find(entry=>String(entry.itemId)===itemId);
       if(!item)throw new Error('Карточка не подтверждена: '+plan.name);
@@ -699,7 +708,7 @@ const companyCatalogLevels=(category=true,type=true)=>[
 ];
 const companyCatalogLevel=criterion=>({manufacturer:'system',category:'group',productType:'value'})[criterion.legacyField];
 function groupCompanyCatalogTable(host,rows,selected,expanded,category=true,type=true) {
-  const items=rows.map(row=>({...row,itemId:String(row.id),manufacturer:String(row.brand||row.manufacturer||'').trim()||'Без производителя',category:String(row.category||'').trim(),productType:String(row.productType||'').trim()}));
+  const items=rows.map(row=>({...row,itemId:String(row.id),manufacturer:catalogStockManufacturer(row)||'Без производителя',category:String(row.category||'').trim(),productType:String(row.productType||'').trim()}));
   return applyInventoryTableHierarchy(host,items,companyCatalogLevels(category,type),expanded,selected,{
     rowSelector:'[data-company-product-check]',rowId:input=>input.dataset.companyProductCheck,
     groupAttribute:'data-company-hierarchy-check',openAll:true,levelFor:companyCatalogLevel,
@@ -1209,8 +1218,7 @@ async function openCatalogRow(company, row, { itemId = '', onLinked = () => {} }
     const before = new Set(getInventoryItems().map(value => value.itemId));
     const { openItemEditor } = await import('./inventory.js');
     openItemEditor(layer, '', {
-      name: '', manufacturer: row.manufacturer,
-      sku: row.supplierSku, barcode: row.barcode,
+      ...catalogStockDefaults(row),
     }, async createdId => {
       const resolved = createdId || getInventoryItems().find(value => !before.has(value.itemId))?.itemId;
       if (!resolved) { errorHost.textContent = 'Карточка создана, но её связь не подтверждена. Выберите её вручную.'; return; }
@@ -1752,7 +1760,7 @@ function catalogExcludedGroups(entries, companyName) {
 function catalogBrands(items = []) {
   const brands = new Map();
   for (const item of items) {
-    const brand = String(item.brand || item.manufacturer || '').trim() || 'Без компании';
+    const brand = catalogStockManufacturer(item) || 'Без компании';
     const category = String(item.category || '').trim();
     if (!brands.has(brand)) brands.set(brand, new Map());
     const categories = brands.get(brand);
@@ -1893,10 +1901,7 @@ async function openSelectedCatalogCards(company, rows, onLinked = () => {}, sugg
     if (mode === 'new') {
       const { openItemEditor } = await import('./inventory.js');
       openItemEditor(document.body, '', {
-        name: row.shortName||row.name, manufacturer: row.manufacturer,
-        sku: row.supplierSku, barcode: row.barcode,
-        unit: stockSupplierUnit(row.unit)||'шт.', receiptUnit:stockSupplierUnit(row.unit)||'шт.',
-        packageQuantity:row.packageQuantity??null,
+        ...catalogStockDefaults(row),
       }, async itemId => {
         finishLink(row, itemId, () => next(mode, index + 1));
       });
