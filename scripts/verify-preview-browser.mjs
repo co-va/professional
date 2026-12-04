@@ -469,7 +469,11 @@ try {
   await newName.fill('Гель кратко');
   const unitInput=catalog.locator('input[data-stock-supplier-unit="smoke-catalog-b"]');
   assert.equal(await unitInput.inputValue(),'');
-  const rowGeometry=await newName.evaluate(node=>{const row=node.closest('tr'),editor=row.querySelector('.stock-supplier-unit-editor'),pack=editor.querySelector('input[data-stock-supplier-pack]');return {height:row.getBoundingClientRect().height,packBottom:pack.getBoundingClientRect().bottom,cellBottom:editor.closest('td').getBoundingClientRect().bottom};});
+  const rowGeometry=await newName.evaluate(node=>{const row=node.closest('tr'),pack=row.querySelector('input[data-stock-supplier-pack]'),unit=row.querySelector('button[data-stock-supplier-unit]');return {height:row.getBoundingClientRect().height,packBottom:pack.getBoundingClientRect().bottom,cellBottom:pack.closest('td').getBoundingClientRect().bottom,unitHeight:unit.getBoundingClientRect().height,split:pack.closest('td')!==unit.closest('td')};});
+  assert.equal(rowGeometry.split,true,'Unit and packaging are separate columns');
+  assert.equal(rowGeometry.unitHeight,36,'Use the standard selector height');
+  for(const key of ['code','shortName','name','sku','barcode','unit','packageQuantity','availability','price','note'])assert.equal(await catalog.locator('thead [data-table-column="'+key+'"]').count(),1,key+' is a separate editor column');
+  for(const key of ['balance','thresholds','quantity','total'])assert.equal(await catalog.locator('thead [data-table-column="'+key+'"]').count(),0,key+' is not an editor field');
   assert.ok(Math.abs(rowGeometry.height-44)<=1,'Catalog editor must retain 44px rows '+JSON.stringify(rowGeometry));
   assert.ok(rowGeometry.packBottom<=rowGeometry.cellBottom+1,'Pack field must remain visible '+JSON.stringify(rowGeometry));
   await catalog.locator('[data-company-catalog-name-save]').click();
@@ -483,6 +487,21 @@ try {
   await catalog.locator('[data-company-catalog-name-save]').click();
   await newName.waitFor({state:'detached'});
   assert.deepEqual(catalogWrites,[{shortName:'Гель кратко'},{unit:'шт.'}]);
+  await nameEditor.click();
+  await page.locator('[data-inline-editor-enter]').click();
+  await catalog.locator('input[data-stock-supplier-supplier-name="smoke-catalog-b"]').fill('Гель поставщика');
+  await catalog.locator('input[data-stock-supplier-sku="smoke-catalog-b"]').fill('0007-A');
+  await catalog.locator('input[data-stock-supplier-barcode="smoke-catalog-b"]').fill('000123456789');
+  await catalog.locator('input[data-stock-supplier-pack="smoke-catalog-b"]').fill('3');
+  const availableField=catalog.locator('input[data-stock-supplier-available="smoke-catalog-b"]');
+  const newAvailable=!(await availableField.isChecked());
+  await availableField.setChecked(newAvailable);
+  await catalog.locator('input[data-stock-supplier-price="smoke-catalog-b"]').fill('123.45');
+  await catalog.locator('input[data-stock-supplier-note="smoke-catalog-b"]').fill('Уточнение');
+  await catalog.locator('[data-company-catalog-name-save]').click();
+  await newName.waitFor({state:'detached'});
+  assert.deepEqual(catalogWrites.at(-1),{name:'Гель поставщика',supplierSku:'0007-A',barcode:'000123456789',packageQuantity:3,supplierAvailable:newAvailable,listPrice:123.45,supplierNote:'Уточнение'});
+
   assert.equal(JSON.stringify(smokeStock.items),catalogStockBefore,'Catalog edits do not mutate stock');
   await catalog.locator('[data-company-product-check]').first().check();
   assert.ok(await companyAction.isVisible());
