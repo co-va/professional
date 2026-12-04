@@ -66,8 +66,9 @@ assert.match(editor,/return openStockItemQEditor\(/);
 assert.match(itemEditor,/const drawGroups = \(\) =>/);
 assert.match(itemEditor,/groupChoices\(item, groups\)/);
 assert.match(itemEditor,/patch\.criteriaValues = Object\.fromEntries/);
-assert.match(registry,/deleteData:isFixedManufacturerCriterion\(group\) \? '' : group.id/);
-assert.match(registry,/if \(isFixedManufacturerCriterion\(group\)\) return;/);
+// Fixed manufacturer cannot be removed by UI or its delete handler.
+assert.match(registry,/row\.kind==='group'&&!isFixedManufacturerCriterion\(row\.group\)\)\?compactButton\(\{kind:'remove'/);
+assert.match(registry,/if\(!group\|\|\(valueId!==null&&!value\)\|\|\(valueId===null&&isFixedManufacturerCriterion\(group\)\)\)return;/);
 console.log('Inventory grouping: recursive grouping, 30-item mix, skipped levels, root locking PASS');
 
 // Service catalogue reuses the inventory grouping tree without changing assignments.

@@ -22,8 +22,10 @@ assert.match(form,/label: 'Производитель'/);
 assert.match(form,/label: '№ позиции'/);
 assert.match(form,/data-stock-groups/);
 assert.match(form,/label: 'Артикул'/);
-// Manual stock cards must not overwrite supplier-owned barcodes.
-assert.doesNotMatch(form,/field\(\{[^}]*name:\s*['"]barcode['"]/);
+// Latest owner contract: barcode belongs to the stock card, not to the
+// supplier offer editor. Duplicate physical identities must be rejected.
+assert.match(form,/field\(\{ label: 'Штрихкод', name: 'barcode', value: original\.barcode \}\)/);
+assert.match(form,/if\(barcode&&\(creating\|\|barcode!==original\.barcode\)&&getInventoryItems\(\)\.some\(row=>row\.itemId!==item\.itemId&&String\(row\.barcode\|\|''\)\.trim\(\)===barcode\)\)/);
 assert.match(inventory,/stockTableLinkedBarcode/);
 assert.match(inventory,/label:'Артикул \/ Штрихкод'/);
 const sections=['Позиция','Классификация','Расход','Продажа','Запас и контроль','Учёт'];
@@ -65,8 +67,8 @@ assert.doesNotMatch(supplierQ, /row\.actualPrice|inventoryItem\.update/);
 assert.match(counterparties, /value: 'discountPercent', label: 'Скидка по договору'/);
 assert.match(counterparties, /openCompanyEditor\(\s*company,\s*saved\s*=>/);
 assert.match(counterparties, /unitsPerOffer/);
-assert.match(classification, /createInventoryCriterion\(name\)/);
-assert.match(classification, /updateInventoryCriterion\(group\.id,patch\)/);
+assert.match(classification, /createInventoryCriterion\(name,color\)/);
+assert.match(classification, /updateInventoryCriterion\(d\.groupId,\{name,\.\.\.\(color\?\{color\}:\{\}\)\}\)/);
 assert.match(storage, /transferInventoryStock/);
 assert.match(storage, /updateInventoryStorageLocation/);
 console.log('PASS: compact inventory receipt/nominal/consumption UI and Core group/storage/supplier Q controls');

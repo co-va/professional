@@ -8,13 +8,16 @@ const product=read('core/inventory/product-overview.js');
 const editor=read('core/inventory/stock-item-editor.js');
 const page=inventory.slice(inventory.indexOf('function renderStock(root) {'),inventory.indexOf('function renderMovements(root)'));
 assert.match(page,/root\.innerHTML = page\(\[/);
-assert.match(page,/const mobileTools=[^\n]*\+scopeSelector\+[^\n]*ui-header-actions/,
-  'The existing scope selector and new action row share the Z header');
+assert.match(page,/const mobileTools=[^\n]*ui-header-action-stack[^\n]*ui-header-actions/,
+  'Mobile actions occupy the first header row');
+assert.match(page,/ui-header-query">['"]\+leading\+['"]<div class="ui-search-field">['"]\+searchMarkup/,
+  'The single storage picker sits beside search in the second header row');
 assert.match(page,/setV2ZHeaderRows\(root,\[mobileTools\]\)/);
 assert.match(page,/if \(!desktop&&!headerRows\.length\) listHost\?\.insertAdjacentHTML\('beforebegin',\s*mobileTools\)/,
   'The fallback contains the same selector and actions, not a second implementation');
-assert.match(page,/scopeInput\?\.addEventListener\('change',event=>\{\s*STOCK_VIEW\.storageScope=event.target.value;\s*refresh\(\);/,
-  'Selecting storage still changes the shared scope and refreshes the same list');
+assert.match(page,/storagePicker\?\.addEventListener\('click',\(\)=>openInventoryStoragePicker\(storagePicker,/);
+assert.match(page,/onSelect:value=>\{STOCK_VIEW\.storageScope=value;syncStoragePicker\(\);refresh\(\);\}/,
+  'The single anchored picker updates the existing scope and refreshes the same list');
 assert.match(page,/STOCK_VIEW\.itemsFilters = emptyStockFilters\(\)/);
 assert.match(page,/inventoryItemBelongsToStorage\(item,STOCK_VIEW\.storageScope\)/);
 assert.match(page,/desktop\?\[inventoryDesktopHeader\(root,'Остатки'/);
@@ -26,10 +29,11 @@ assert.match(page,/renderStockBrandList\(listHost,visibleRows\(\)/);
 assert.match(page,/onBrandOpen:brand=>openManufacturerStock/);
 assert.match(page,/await reorderInventoryCriterionValues\(first\.id,ids\)/);
 assert.match(page,/data:'data-inventory-desktop-groups',aria:'Группы'/);
-assert.match(page,/data:'data-inventory-mobile-storage',aria:'Склады'/);
+assert.match(page,/compactButton\(\{kind:'storage',data:'data-inventory-storage-picker/);
+assert.doesNotMatch(page,/data-inventory-mobile-storage|scopeSelector/,'No duplicate storage selector');
 assert.match(page,/data:'data-inventory-desktop-view',aria:'Вид'/);
 assert.match(page,/querySelector\('\[data-inventory-desktop-groups\]'\)\?\.addEventListener\('click',\(\)=>openInventoryClassificationGroups\(refresh,\{desktop\}\)/);
-assert.match(page,/querySelector\('\[data-inventory-mobile-storage\]'\)\?\.addEventListener\('click',\(\)=>openInventoryStorageLocations\(\(\)=>renderStock\(root\)\)\)/);
+assert.match(page,/openInventoryStoragePicker\(storagePicker,\{[\s\S]*?onChanged:\(\)=>\{syncStoragePicker\(\);refresh\(\);\}/);
 assert.match(page,/querySelector\('\[data-inventory-desktop-view\]'\)\?\.addEventListener\('click',\(\)=>openInventoryProductAppearanceQ/);
 assert.match(product,/openEntityCardAppearanceQ\(document\.body/);
 assert.match(product,/saveCardAppearanceTemplate\(PRODUCT_APPEARANCE_SCOPE/);
@@ -41,6 +45,6 @@ assert.equal(groups.reduce((sum,g)=>sum+g.items.length,0),4);
 assert.equal(groups.find(g=>g.name==='A').items.length,2);
 assert.equal(groups.find(g=>g.name==='Без производителя').items.length,1);
 const z2=inventory.slice(inventory.indexOf('function openManufacturerStock('),inventory.indexOf('function openInventoryAuditSelection('));
-assert.match(z2,/setV2ZHeaderRows\(layer, \[stockSearchField/);
+assert.match(z2,/setV2ZHeaderRows\(layer, \['<div class="ui-header-action-stack">[\s\S]*?stockSearchField\('', 'data-inventory-company-search'\)[\s\S]*?data-inventory-company-filter[\s\S]*?data-inventory-company-sort/);
 assert.match(z2,/openStockControls\(.*'items'/);
 console.log('PASS: current Z1 brand list, shared scope header, Z2 navigation, group order and no retired cards');
