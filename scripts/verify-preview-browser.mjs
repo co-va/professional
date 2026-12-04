@@ -158,9 +158,9 @@ try {
   await page.route('**/*',async r=>{
     const url=new URL(r.request().url());
     if(isApi(url.href)) {
-      if(url.pathname.endsWith('/inventory/counterparties/smoke-company/catalog/smoke-catalog-b')&&r.request().method()==='PUT'){
+      if(/\/inventory\/counterparties\/smoke-company\/catalog\/smoke-catalog-[abc]$/.test(url.pathname)&&r.request().method()==='PUT'){
         const patch=r.request().postDataJSON();catalogWrites.push(patch);
-        const row=companyCatalogRows.find(item=>item.id==='smoke-catalog-b');Object.assign(row,patch);
+        const row=companyCatalogRows.find(item=>item.id===url.pathname.split('/').at(-1));Object.assign(row,patch);
         return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(row)});
       }
       if(url.pathname.endsWith('/inventory/orders/smoke-legacy-order/counterparty')&&r.request().method()==='POST'){
@@ -435,7 +435,23 @@ try {
   const viewCodeWidth=await catalog.locator('thead [data-table-column="code"]').evaluate(node=>node.getBoundingClientRect().width);
   assert.ok(viewCodeWidth<=90,'View code column remains compact: '+viewCodeWidth);
   const nameEditor=catalog.locator('[data-company-catalog-name-editor]');
+  const setCatalogColumns=async keys=>{
+    const checks=page.locator('[data-stock-supplier-column]');
+    // Enable requested names before removing the old name selection.
+    for(const key of keys)await page.locator('[data-stock-supplier-column="'+key+'"]').check();
+    for(const key of await checks.evaluateAll(nodes=>nodes.map(node=>node.dataset.stockSupplierColumn)))if(!keys.includes(key))await page.locator('[data-stock-supplier-column="'+key+'"]').uncheck();
+  };
   await nameEditor.click();
+  const originalColumns=await page.locator('[data-stock-supplier-column]:checked').evaluateAll(nodes=>nodes.map(node=>node.dataset.stockSupplierColumn));
+  await setCatalogColumns(['code','name']);
+  await page.locator('[data-inline-editor-enter]').click();
+  assert.deepEqual(await catalog.locator('thead th').evaluateAll(nodes=>nodes.map(node=>node.dataset.tableColumn)),['select','code','name']);
+  const focusedWidths=await catalog.locator('thead tr').evaluate(row=>{const name=row.querySelector('[data-table-column="name"]'),table=row.closest('table'),rail=table.parentElement;return {name:name.getBoundingClientRect().width,table:table.getBoundingClientRect().width,viewport:rail.clientWidth};});
+  assert.ok(focusedWidths.name>focusedWidths.table*.6,'Supplier name takes remaining width '+JSON.stringify(focusedWidths));
+  assert.ok(focusedWidths.table<=focusedWidths.viewport+2,'Two columns fit the viewport '+JSON.stringify(focusedWidths));
+  await nameEditor.click();
+  await nameEditor.click();
+  await setCatalogColumns(['code','shortName','name','sku','barcode','unit','packageQuantity','availability','price','note',...originalColumns.filter(key=>['balance','thresholds','quantity','total'].includes(key))]);
   await page.locator('[data-inline-editor-enter]').click();
   const bulkApply=catalog.locator('[data-inline-editor-bulk]');
   const checkA=catalog.locator('[data-company-product-check="smoke-catalog-a"]'),checkB=catalog.locator('[data-company-product-check="smoke-catalog-b"]');
