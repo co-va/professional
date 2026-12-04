@@ -2099,7 +2099,8 @@
   flex:0 0 var(--desktop-table-disclosure-row,30px);width:100%;min-width:0;margin:0;padding:0;border:0;background:transparent;
 }
 .v2-app--workspace :is(.inventory-group-table-tools,.service-consumables-table-tools,.inventory-movement-positions-tools,.inventory-order-seed-summary,.ui-table-totals) :is(output,[data-procedure-consumable-count],.inventory-movement-count){
-  box-sizing:border-box;display:block;flex:1 1 0;min-width:0;margin:0;padding:0;text-align:center;
+  box-sizing:border-box;display:var(--ui-table-count-display,block);flex:1 1 0;min-width:0;margin:0;padding:0;text-align:center;
+  grid-template-columns:var(--ui-table-count-track,1fr);justify-items:center;align-items:center;padding-inline-start:var(--ui-table-count-offset,0px);
   font-size:16px;font-weight:700;line-height:20px;letter-spacing:0;font-variant-numeric:tabular-nums;white-space:nowrap;
 }
 .v2-app--workspace :is(.inventory-group-table-tools,.service-consumables-table-tools,.inventory-movement-positions-tools,.ui-table-totals) .ui-compact-button--add{
@@ -2111,9 +2112,10 @@
 .v2-app--workspace .inventory-order-seed-summary .inventory-order-seed-counts{flex-grow:2}
 .v2-app--workspace .inventory-order-seed-summary [data-inventory-order-unpriced]{display:none}
 .v2-app--workspace :is(.stock-table-selection-count,.desktop-service-groups-q [data-article-count],.desktop-service-groups-q [data-service-group-count]:not(.inventory-group-table-tools *),[data-inventory-movement-count],[data-inventory-audit-count],[data-inventory-audit-included-count],[data-movement-detail-count],[data-movement-picker-count]){
-  box-sizing:border-box;display:flex;align-items:center;justify-content:center;align-self:stretch;flex:0 0 var(--desktop-table-disclosure-row,30px);
+  box-sizing:border-box;display:var(--ui-table-count-display,flex);align-items:center;justify-content:center;align-self:stretch;flex:0 0 var(--desktop-table-disclosure-row,30px);
   width:100%;height:var(--desktop-table-disclosure-row,30px);min-height:var(--desktop-table-disclosure-row,30px);max-height:var(--desktop-table-disclosure-row,30px);
-  margin:0;padding:0;text-align:center;font-size:16px;font-weight:700;line-height:20px;font-variant-numeric:tabular-nums;white-space:nowrap;border:0;background:transparent;
+  grid-template-columns:var(--ui-table-count-track,1fr);justify-items:center;
+  margin:0;padding:0;text-align:center;font-size:16px;font-weight:700;line-height:20px;font-variant-numeric:tabular-nums;white-space:nowrap;border:0;background:transparent;padding-inline-start:var(--ui-table-count-offset,0px);
 }
 .v2-app--workspace .inventory-movement-document-q .inventory-movement-positions-tools .inventory-movement-count{color:inherit}
 
@@ -2317,7 +2319,7 @@
  .v2-app--workspace .inventory-order-seed-q [data-order-mobile-list] .inventory-editor-panel--catalog-choice>.inventory-editor-heading__selection{left:0;top:1px;height:28px}
  .v2-app--workspace .inventory-order-seed-q [data-order-mobile-list] .inventory-editor-panel--catalog-choice>.inventory-editor-heading__controls{top:0;height:30px;min-height:30px;max-height:30px}
  .v2-app--workspace .inventory-order-seed-q [data-order-mobile-list] .inventory-editor-panel--catalog-choice>.inventory-editor-heading__controls>.ui-list__secondary{margin:0;line-height:16px}
- .v2-app--workspace .inventory-order-seed-q .inventory-order-seed-summary output{overflow:hidden;text-overflow:ellipsis}
+ .v2-app--workspace .inventory-order-seed-q .inventory-order-seed-summary output:not([data-ui-table-count-anchor]){overflow:hidden;text-overflow:ellipsis}
  .v2-app--workspace .inventory-order-seed-q [data-inventory-order-selection-error]:empty{display:none}
 }
 

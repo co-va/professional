@@ -4,7 +4,7 @@ import { chromium } from 'playwright';
 import { readFileSync } from 'node:fs';
 import { button, compactButton, STORAGE_ICON, ADD_ICON } from '../ui/buttons/index.js';
 import { miniCard } from '../ui/cards/mini-card.js';
-import { dataTable } from '../ui/page/page.js';
+import { dataTable, initTableTotalsAlignment } from '../ui/page/page.js';
 
 const target=process.argv[2];
 if(!target) throw Error('Preview URL required');
@@ -56,6 +56,38 @@ try {
     assert.deepEqual(await readTotals(),expectedTotals,'Hiding add never changes totals row size');
   }
   console.log('PASS: shared table totals 30px, centered 16px bold, borderless Compact add 28px');
+
+  // Actual count text follows the current column, not the table or count box.
+  for(const viewport of [{width:1280,height:900},{width:390,height:844}]){
+    await geometryPage.setViewportSize(viewport);
+    const columns=[{key:'order',label:'№',narrow:true,render:()=>1},{key:'name',label:'Наименование',render:()=> 'Производитель'}];
+    const rendered=dataTable({compact:true,columnLayout:true,columns,rows:[{}]});
+    const add=compactButton({kind:'add',data:'data-anchor-test-add',aria:'Добавить'});
+    await geometryPage.setContent('<style>'+styles+'</style><div class="v2-app v2-app--workspace" style="width:'+Math.min(520,viewport.width-36)+'px"><div class="inventory-classification-q"><div class="inventory-group-table-tools"><output data-service-group-count>3</output>'+add+'</div><div data-desktop-group-content data-inventory-criteria-table>'+rendered+'</div></div></div>');
+    await geometryPage.evaluate(source=>{window.stopTotals=(0,eval)('('+source+')')();},initTableTotalsAlignment.toString());
+    const aligned=async key=>{
+      await geometryPage.waitForFunction(column=>{
+        const count=document.querySelector('[data-service-group-count]');
+        const cell=document.querySelector('thead [data-table-column="'+column+'"]');
+        if(!count?.hasAttribute('data-ui-table-count-anchor')||!cell)return false;
+        const range=document.createRange();range.selectNodeContents(count);
+        const a=range.getBoundingClientRect(),b=cell.getBoundingClientRect();
+        return Math.abs(a.left+a.width/2-b.left-b.width/2)<1;
+      },key);
+    };
+    await aligned('order');
+    const plusBefore=await geometryPage.locator('[data-anchor-test-add]').boundingBox();
+    const edited=dataTable({compact:true,columnLayout:true,columns:[{key:'drag',label:'',narrow:true,render:()=> '⋮⋮'}, {key:'select',label:'',narrow:true,header:()=>'<span style="display:inline-block;width:28px"></span>',render:()=> '□'}, ...columns],rows:[{}]});
+    await geometryPage.locator('[data-desktop-group-content]').evaluate((host,html)=>{host.innerHTML=html;},edited);
+    await geometryPage.locator('[data-service-group-count]').evaluate(node=>node.textContent='247/5');
+    await aligned('select');
+    const plusAfter=await geometryPage.locator('[data-anchor-test-add]').boundingBox();
+    assert.ok(Math.abs(plusBefore.x-plusAfter.x)<0.1&&Math.abs(plusBefore.width-plusAfter.width)<0.1,'Anchoring the count does not move or resize the plus');
+    assert.equal(await geometryPage.locator('.inventory-group-table-tools').evaluate(node=>node.getBoundingClientRect().height),30);
+    await geometryPage.evaluate(()=>window.stopTotals?.());
+  }
+  console.log('PASS: counts centered on actual number/selection cell on desktop and mobile, including a changed column layout');
+
   await geometryPage.setViewportSize({width:1280,height:900});
   const long='Очень длинное наименование производителя '.repeat(30);
   const table=dataTable({compact:true,columns:[{key:'name',label:'Название',render:()=>'<span>'+long+'</span>'},{key:'amount',label:'Остаток',render:()=>'<div><strong style="display:block">157 г</strong><span style="display:block">3 шт.</span></div>'}],rows:[{},{}]});

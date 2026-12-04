@@ -53,3 +53,123 @@ export function dataTable({ columns = [], rows = [], caption = '', sortKey = '',
 export function bindDataTable(root, onSort) {
   root.querySelectorAll('[data-table-sort]').forEach(button => button.addEventListener('click', () => onSort(button.dataset.tableSort)));
 }
+
+
+// The existing totals row keeps its width, sums and actions. Only the count
+// text is aligned to the actual selection / numbering column of its own table.
+// No screen-specific pixel widths and no dependency on the number of digits.
+export function initTableTotalsAlignment(root = document.querySelector('.v2-app--workspace')) {
+  if (!root) return () => {};
+  const view = root.ownerDocument.defaultView;
+  if (!view) return () => {};
+  const rows = '.ui-table-totals,.inventory-group-table-tools,.service-consumables-table-tools,.inventory-movement-positions-tools,.inventory-order-seed-summary';
+  const counters = [
+    '.ui-table-totals>output:first-child',
+    '.inventory-group-table-tools>output',
+    '.service-consumables-table-tools>[data-procedure-consumable-count]',
+    '.inventory-movement-positions-tools>.inventory-movement-count',
+    '.inventory-order-seed-counts>output:first-child',
+    '.stock-table-selection-count',
+    '.desktop-service-groups-q [data-service-group-count]',
+    '.desktop-service-groups-q [data-article-count]',
+    '[data-movement-picker-count]',
+    '[data-movement-detail-count]',
+    '[data-inventory-movement-count]',
+    '[data-inventory-audit-count]',
+  ].join(',');
+  const selection = '[data-table-column="select"]';
+  const visible = node => {
+    if (!node) return false;
+    const rect = node.getBoundingClientRect();
+    return rect.width > 0 && rect.height > 0;
+  };
+  const cellFor = table => {
+    const headers = [...table.querySelectorAll('thead th')];
+    const head = headers.find(cell => cell.matches(selection))
+      || headers.find(cell => cell.textContent.trim() === '№')
+      || headers.find(cell => ['number','rowNumber','index','no'].includes(cell.dataset.tableColumn));
+    if (!head) return null;
+    if (visible(head)) return head;
+    return [...table.querySelectorAll('tbody td')].find(cell =>
+      cell.dataset.tableColumn === head.dataset.tableColumn && visible(cell)) || null;
+  };
+  const anchorFor = host => {
+    if (!host) return null;
+    const tables = host.matches('table') ? [host] : [...host.querySelectorAll('table')];
+    for (const table of tables) {
+      if (!visible(table)) continue;
+      const anchor = cellFor(table);
+      if (anchor) return anchor;
+    }
+    // Existing mobile list representations have no native column header.
+    // Use their actual selection mark, not the flexible title area.
+    if (!tables.length) {
+      const checks = host.querySelectorAll('[data-stock-item-check],[data-stock-group-check],[data-order-seed-check],[data-order-group-check],[data-company-product-check],[data-company-category-check],[data-inventory-audit-item],[data-inventory-movement-item]');
+      for (const check of checks) {
+        const mark = check.closest('.ui-compact-check')?.querySelector('.ui-compact-check__mark');
+        if (visible(mark)) return mark;
+      }
+    }
+    return null;
+  };
+  let frame = 0, disposed = false;
+  const observed = new Set();
+  const schedule = () => {
+    if (!disposed && !frame) frame = view.requestAnimationFrame(sync);
+  };
+  const resize = typeof view.ResizeObserver === 'function' ? new view.ResizeObserver(schedule) : null;
+  function setStyle(node, property, value) {
+    if (node.style.getPropertyValue(property) !== value) node.style.setProperty(property, value);
+  }
+  function sync() {
+    frame = 0;
+    if (disposed || !root.isConnected) return;
+    const next = new Set([root]);
+    for (const count of root.querySelectorAll(counters)) {
+      const row = count.closest(rows) || count;
+      const host = row.nextElementSibling;
+      // Do not change title counters, unrelated form summaries or a generic
+      // output that is not paired with the next table/list container.
+      if (!host || (!host.matches('table,.ui-data-table') && !host.querySelector('table')
+        && !host.matches('[data-desktop-group-content],[data-finance-article-list],[data-procedure-consumable-table],[data-movement-document-table],[data-movement-picker-table],[data-movement-mobile-detail],[data-inventory-company-list],[data-inventory-order-seed-table],[data-stock-supplier-products],[data-inventory-movement-choices],[data-inventory-audit-list]'))) continue;
+      next.add(count);
+      next.add(host);
+      const anchor = anchorFor(host);
+      if (anchor) next.add(anchor);
+      if (!visible(count)) continue;
+      const countRect = count.getBoundingClientRect();
+      const anchorRect = anchor?.getBoundingClientRect();
+      const scale = count.offsetWidth > 0 ? countRect.width / count.offsetWidth : 1;
+      const offset = anchorRect ? Math.max(0, (anchorRect.left - countRect.left) / scale) : 0;
+      const width = anchorRect ? anchorRect.width / scale : 0;
+      count.setAttribute('data-ui-table-count-anchor', '');
+      setStyle(count, '--ui-table-count-display', 'grid');
+      setStyle(count, '--ui-table-count-offset', offset.toFixed(2) + 'px');
+      setStyle(count, '--ui-table-count-track', (width > 0 ? width.toFixed(2) + 'px' : 'max-content') + ' minmax(0,1fr)');
+    }
+    if (resize) {
+      for (const node of observed) if (!next.has(node)) { resize.unobserve(node); observed.delete(node); }
+      for (const node of next) if (!observed.has(node)) { resize.observe(node, { box: 'border-box' }); observed.add(node); }
+    }
+  }
+  const mutation = new view.MutationObserver(records => {
+    if (records.some(record => record.type === 'attributes'
+      || [...record.addedNodes, ...record.removedNodes].some(node => node.nodeType === 1))) schedule();
+  });
+  mutation.observe(root, { subtree: true, childList: true, attributes: true, attributeFilter: ['hidden','open'] });
+  const scroll = event => {
+    const node = event.target;
+    if (node?.nodeType === 1 && node.scrollWidth > node.clientWidth) schedule();
+  };
+  root.addEventListener('scroll', scroll, true);
+  view.addEventListener('resize', schedule);
+  schedule();
+  return () => {
+    disposed = true;
+    mutation.disconnect();
+    resize?.disconnect();
+    root.removeEventListener('scroll', scroll, true);
+    view.removeEventListener('resize', schedule);
+    if (frame) view.cancelAnimationFrame(frame);
+  };
+}
