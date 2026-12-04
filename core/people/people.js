@@ -1,4 +1,4 @@
-import { inlineDraftValue, setInlineDraft, syncInlineDirtyCells, syncInlineEditor, inlineSaveMarkup, syncInlineSelection, mountInlineSave, getInlineSave, removeInlineSave, inlineEditorMenuFooter, prepareInlineEditorAnchor, bindInlineEditorEnter, getInlineBulk, syncInlineBulk, mobileInlineTableMarkup, syncMobileInlineTableScroll } from '../../ui/lists/inline-editor.js';
+import { bindDesktopTableEnter, inlineDraftValue, setInlineDraft, syncInlineDirtyCells, syncInlineEditor, inlineSaveMarkup, syncInlineSelection, mountInlineSave, getInlineSave, removeInlineSave, inlineEditorMenuFooter, prepareInlineEditorAnchor, bindInlineEditorEnter, getInlineBulk, syncInlineBulk, mobileInlineTableMarkup, syncMobileInlineTableScroll } from '../../ui/lists/inline-editor.js';
 import {sortItems} from './sort.js';
 import {
   actionBlock,
@@ -1088,6 +1088,10 @@ function refreshPeopleList(root) {
         control.addEventListener('click',()=>{editState.sortDesc=editState.sortKey===key?!editState.sortDesc:false;editState.sortKey=key;refreshPeopleList(root);});
       });
       bindPeopleInlineControls(root,host,items);
+      if(desktop)bindDesktopTableEnter(host,{
+        enabled:()=>peopleTableState(root).active&&!peopleTableState(root).busy,
+        fieldKey:input=>input.closest('[data-people-inline-key]')?.dataset.peopleInlineKey,
+      });
       return;
     }
     host.querySelectorAll('[data-people-row-edit]').forEach(control=>{

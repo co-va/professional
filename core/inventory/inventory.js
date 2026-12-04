@@ -31,7 +31,7 @@ import { escapeHtml } from '../../ui/utils/escape-html.js';
 import { compactCheck } from '../../ui/selection/check-list.js';
 import { moveDesktopQTool } from '../../ui/v2/z-layout.js';
 import { canUseCapability } from '../access.js';
-import { inlineSaveMarkup, mountInlineSave, syncInlineDirtyCells, inlineEditorMenuFooter, prepareInlineEditorAnchor, bindInlineEditorEnter, syncInlineBulk, mobileInlineTableMarkup, syncMobileInlineTableScroll } from '../../ui/lists/inline-editor.js';
+import { bindDesktopTableEnter, inlineSaveMarkup, mountInlineSave, syncInlineDirtyCells, inlineEditorMenuFooter, prepareInlineEditorAnchor, bindInlineEditorEnter, syncInlineBulk, mobileInlineTableMarkup, syncMobileInlineTableScroll } from '../../ui/lists/inline-editor.js';
 import {
   inventoryItemCompletion, isWeighedInventoryItem, netStocktakeGrams,
   inventoryStockThresholdInput, inventoryStockThresholdStored,
@@ -2381,6 +2381,11 @@ function openManufacturerStock(root, manufacturer, groupContext = null) {
     syncTableEdit();
   };
   listHost?.addEventListener('input',onTableInput);listHost?.addEventListener('change',onTableInput);
+  if(desktop)bindDesktopTableEnter(listHost,{
+    enabled:()=>!tableEdit.busy&&(tableEdit.active||tableEdit.audit),
+    fieldKey:input=>input.closest('[data-stock-inline-key]')?.dataset.stockInlineKey
+      ??input.closest('[data-stock-audit-kind]')?.dataset.stockAuditKind,
+  });
   listHost?.addEventListener('click',async event=>{
     const control=event.target.closest?.('[data-stock-associate]');
     if(!control||!tableEdit.active||tableEdit.busy)return;

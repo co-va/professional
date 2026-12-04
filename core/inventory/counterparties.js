@@ -1,5 +1,5 @@
 import { stockIdentifierPairs, stockIdentityLabel } from './stock-identity.js';
-import {inlineEditorMenuFooter, prepareInlineEditorAnchor,bindInlineEditorEnter} from '../../ui/lists/inline-editor.js';
+import {bindDesktopTableEnter,inlineEditorMenuFooter, prepareInlineEditorAnchor,bindInlineEditorEnter} from '../../ui/lists/inline-editor.js';
 import {inventoryDesktop,inventoryDesktopHeader,inventoryDesktopFilter,inventoryDesktopSort,inventoryTable,inventoryRowButton,applyInventoryTableHierarchy} from './desktop.js';
 import {DATA_EXCHANGE_ICON,VIEW_ICON,desktopExcelActionLabel} from '../../ui/buttons/index.js';
 import {bindDesktopRailControls} from '../../ui/v2/horizontal-affordance.js';
@@ -779,6 +779,10 @@ function openStockSupplierBrand(company,brand,categories,onLinked,{zLayer=null,z
   const draftKey=desktop?stockSupplierDraftKey(company.id,draftScope):'';
   if(desktop&&!hiddenCatalog)quantities=stockSupplierDraft(cache,company.id,draftScope,allRows,draftKey);
   const host=layer.querySelector('[data-stock-supplier-products]');
+  if(desktop)bindDesktopTableEnter(host,{
+    enabled:()=>!busy&&!orderUncertain,
+    fieldKey:input=>['code','name','pack','quantity'].find(key=>input.hasAttribute('data-stock-supplier-'+key)),
+  });
   const actions=layer.querySelector('.inventory-counterparty-selection-actions');
   const create=layer.querySelector('[data-stock-supplier-create-selected]');
   const count=layer.querySelector('[data-stock-supplier-count]');
