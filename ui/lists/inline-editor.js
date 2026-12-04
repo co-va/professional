@@ -130,3 +130,42 @@ export function syncMobileInlineTableScroll(host,previousLeft=0,previousTop=0){
   layout();rail.scrollLeft=previousLeft;rail.scrollTop=previousTop;rail.addEventListener('scroll',sync,{passive:true});sync();requestAnimationFrame(()=>{layout();sync();});
   if(typeof ResizeObserver==='function'){const observer=new ResizeObserver(()=>{if(!rail.isConnected){observer.disconnect();return;}layout();sync();});observer.observe(rail);}
 }
+
+// Desktop table navigation only: the domain's existing input/change handlers
+// own drafts, validation and saving. Enter must never submit a form.
+const enterOwners=new WeakMap();
+const enterField='input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="file"]):not([type="range"]):not([type="color"])';
+function enterAvailable(input){
+  return input.matches(enterField)&&!input.disabled&&!input.readOnly
+    &&!input.closest('[hidden],[inert],[aria-hidden="true"]')
+    &&input.getClientRects().length>0
+    &&input.ownerDocument.defaultView.getComputedStyle(input).visibility==='visible';
+}
+export function bindDesktopTableEnter(host,{fieldKey,enabled=()=>true,rowSelector='tr'}={}){
+  if(!host||typeof fieldKey!=='function')return ()=>{};
+  enterOwners.get(host)?.();
+  const onKey=event=>{
+    if(event.key!=='Enter'||event.defaultPrevented||event.isComposing||event.keyCode===229
+      ||event.altKey||event.ctrlKey||event.metaKey||event.shiftKey||!enabled())return;
+    const input=event.target;
+    if(!input?.matches?.(enterField)||!enterAvailable(input))return;
+    const key=fieldKey(input),row=input.closest(rowSelector);
+    if(key==null||!row||!host.contains(row))return;
+    event.preventDefault();
+    event.stopPropagation();
+    const rows=[...host.querySelectorAll(rowSelector)];
+    for(const nextRow of rows.slice(rows.indexOf(row)+1)){
+      const next=[...nextRow.querySelectorAll(enterField)].find(candidate=>
+        candidate.closest(rowSelector)===nextRow&&fieldKey(candidate)===key&&enterAvailable(candidate));
+      if(!next)continue;
+      next.focus();
+      // Text is selected so the next typed code replaces rather than appends.
+      next.select?.();
+      return;
+    }
+  };
+  host.addEventListener('keydown',onKey);
+  const dispose=()=>{host.removeEventListener('keydown',onKey);if(enterOwners.get(host)===dispose)enterOwners.delete(host);};
+  enterOwners.set(host,dispose);
+  return dispose;
+}

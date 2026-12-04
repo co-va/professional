@@ -1,4 +1,4 @@
-import { inlineDraftValue, setInlineDraft, syncInlineDirtyCells, syncInlineEditor, inlineSaveMarkup, syncInlineSelection, mountInlineSave, removeInlineSave, inlineEditorMenuFooter, prepareInlineEditorAnchor, bindInlineEditorEnter, syncInlineBulk, mobileInlineTableMarkup, syncMobileInlineTableScroll } from '../../ui/lists/inline-editor.js';
+import { bindDesktopTableEnter, inlineDraftValue, setInlineDraft, syncInlineDirtyCells, syncInlineEditor, inlineSaveMarkup, syncInlineSelection, mountInlineSave, removeInlineSave, inlineEditorMenuFooter, prepareInlineEditorAnchor, bindInlineEditorEnter, syncInlineBulk, mobileInlineTableMarkup, syncMobileInlineTableScroll } from '../../ui/lists/inline-editor.js';
 import {applyInventoryTableHierarchy} from '../inventory/desktop.js';
 import { selectionTrigger } from '../../ui/selectors/index.js';
 // Desktop and Mobile project one active section of the existing Service catalogue.
@@ -101,6 +101,11 @@ export function renderDesktopServiceCatalog(host,{root,toolbar,onChanged,state,k
   const shell=host.querySelector('[data-service-table-kind]');
   const saveButton=mountInlineSave(host,{onBulk:anchor=>{if(!ready||st.saving)return;const items=selectedItems(),fields=editable.filter(id=>id!=='name');if(!items.length||!fields.length)return;openBulk(anchor,items,fields);}});
   const editButton=toolbar.querySelector('[data-service-table-edit]');
+  const disposeEnter=desktop?bindDesktopTableEnter(host,{
+    enabled:()=>st.editActive&&!st.saving&&!disposed,
+    rowSelector:'[data-service-position]',
+    fieldKey:input=>input.closest('[data-service-inline-field]')?.dataset.serviceInlineField,
+  }):()=>{};
   const syncColumns=()=>{
     if(!shell)return;
     const displayed=columns.filter(([id])=>visible(id));
@@ -520,5 +525,5 @@ export function renderDesktopServiceCatalog(host,{root,toolbar,onChanged,state,k
   });
   refresh();
   void Promise.all([...(isServiceKind?[]:[loadInventory()]),loadAuxiliaryState('service')]).then(()=>{if(disposed)return;ready=true;refresh();return loadServiceStatistics()}).then(()=>{if(disposed)return;statistics=serviceCatalogStatistics(isServiceKind?getProcedures():[],isServiceKind?[]:getProducts());if(!st.editActive)refresh()}).catch(e=>{if(!disposed)console.error('Service statistics unavailable',e)});
-  return ()=>{disposed=true;disposers.forEach(fn=>fn());removeInlineSave(host);};
+  return ()=>{disposed=true;disposeEnter();disposers.forEach(fn=>fn());removeInlineSave(host);};
 }

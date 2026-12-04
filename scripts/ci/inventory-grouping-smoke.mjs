@@ -66,6 +66,9 @@ assert.match(editor,/return openStockItemQEditor\(/);
 assert.match(itemEditor,/const drawGroups = \(\) =>/);
 assert.match(itemEditor,/groupChoices\(item, groups\)/);
 assert.match(itemEditor,/patch\.criteriaValues = Object\.fromEntries/);
+// The owner retired the one-off classification recovery UI on both viewports.
+assert.doesNotMatch(registry,/classification-recovery|data-inventory-criteria-recovery|Восстановить из таблицы|openInventoryClassificationRecovery/);
+assert.doesNotMatch(readFileSync('core/inventory/service.js','utf8'),/criteriaRecoveryRequest|previewInventoryCriteriaRecovery|applyInventoryCriteriaRecovery/);
 // Fixed manufacturer cannot be removed by UI or its delete handler.
 assert.match(registry,/row\.kind==='group'&&!isFixedManufacturerCriterion\(row\.group\)\)\?compactButton\(\{kind:'remove'/);
 assert.match(registry,/if\(!group\|\|\(valueId!==null&&!value\)\|\|\(valueId===null&&isFixedManufacturerCriterion\(group\)\)\)return;/);

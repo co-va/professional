@@ -60,7 +60,7 @@ export function bindInventoryTableRows(host,selector,open){
 }
 
 // Shared native table hierarchy, originally owned by the stock table.
-export function applyInventoryTableHierarchy(host,items,levels,expanded,selected,{rowSelector='[data-stock-item-check]',rowId=control=>control.dataset.stockItemCheck,groupAttribute='data-stock-group-check',openAll=false,levelFor=criterion=>stockCriterionLevel(criterion,levels)}={}){
+export function applyInventoryTableHierarchy(host,items,levels,expanded,selected,{rowSelector='[data-stock-item-check]',rowId=control=>control.dataset.stockItemCheck,groupAttribute='data-stock-group-check',openAll=false,countColumns=1,levelFor=criterion=>stockCriterionLevel(criterion,levels)}={}){
   const body=host?.querySelector('tbody');
   const membership=new Map();
   if(!body)return membership;
@@ -90,14 +90,15 @@ export function applyInventoryTableHierarchy(host,items,levels,expanded,selected
       membership.set(child.key,ids);
       const selection=doc.createElement('td');selection.dataset.tableColumn='select';
       selection.innerHTML=compactCheck({checked:ids.every(id=>selected.has(id)),aria:'Выбрать все позиции группы '+child.value,data:groupAttribute+'="'+escapeHtml(child.key)+'"'});
-      const heading=doc.createElement('td');heading.colSpan=Math.max(1,width-2-Number(hasDrag)-Number(reserveEdit));
+      const groupCountColumns=reserveEdit?2:Math.max(1,Math.min(countColumns,width-2-Number(hasDrag)));
+      const heading=doc.createElement('td');heading.colSpan=Math.max(1,width-1-Number(hasDrag)-groupCountColumns);
       const details=doc.createElement('details');details.className='dds-table-disclosure';
       details.open=expanded.has(child.key)?expanded.get(child.key):openAll||sole;
       const summary=doc.createElement('summary');summary.className='inventory-editor-summary';
       summary.textContent=child.value;summary.style.paddingLeft=(12+Math.min(ancestors.length,8)*20)+'px';details.append(summary);heading.append(details);
       const count=doc.createElement('td');count.dataset.stockGroupCount='';
       count.textContent=ids.length+' поз.';
-      if(reserveEdit)count.colSpan=2;
+      if(groupCountColumns>1)count.colSpan=groupCountColumns;
       if(hasDrag){const blank=doc.createElement('td');blank.dataset.tableColumn='drag';tr.append(blank);}
       if(mobile){
         heading.colSpan=width-1;

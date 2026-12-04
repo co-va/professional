@@ -66,22 +66,56 @@ export function stockTableReplacementUnitCost(item){
   if(full==null||full<0||!(content.net>0)||!content.unit)return null;
   return {value:full/content.net,unit:content.unit};
 }
+// Read-only canonicalization of legacy units, never a migration of stored data.
+export function stockTableCanonicalUnit(value){
+  const key=String(value??'').trim().toLocaleLowerCase('ru-RU').replace(/\.$/,'');
+  if(['г','гр','грамм','граммы','граммов'].includes(key))return 'г';
+  if(['шт','штук','штуки','штука'].includes(key))return 'шт.';
+  if(['уп','упаковка','упаковки','упаковок'].includes(key))return 'уп.';
+  if(['мл','миллилитр','миллилитры','миллилитров'].includes(key))return 'мл';
+  return key;
+}
+function stockTableCanonicalItem(item){
+  return {...item,unit:stockTableCanonicalUnit(item.unit),
+    receiptUnit:stockTableCanonicalUnit(item.receiptUnit),
+    consumeUnit:stockTableCanonicalUnit(item.consumeUnit),
+    nominalUnit:stockTableCanonicalUnit(item.nominalUnit),
+    conversionRules:(item.conversionRules||[]).map(row=>({...row,unit:stockTableCanonicalUnit(row.unit)}))};
+}
+// Factor from a measured unit into the unchanged ledger unit. The same factor
+// is used in reverse for read-only balances and forward for stocktake writes.
+// Only saved conversion rules or configured per-unit contents can supply it.
+export function stockTableUnitFactor(item,from){
+  const p=stockTableCanonicalItem(item),source=stockTableCanonicalUnit(from),stored=p.unit;
+  if(!source||!stored)return null;
+  if(source===stored)return 1;
+  const rule=p.conversionRules.find(row=>row.unit===source&&positive(row.stockPerUnit));
+  if(rule)return Number(rule.stockPerUnit);
+  const receipt=stockTableReceiptUnit(p),content=stockTableContent(p);
+  if(stored==='шт.'&&receipt==='уп.'&&source==='уп.')return positive(stockPackPieces(p));
+  if(stored==='шт.'&&receipt==='шт.'&&['г','мл'].includes(source)&&content.unit===source&&positive(content.net))return 1/content.net;
+  if(['г','мл'].includes(stored)&&source==='шт.'&&receipt==='шт.')return (content.unit===stored?positive(content.net):null)??positive(p.packageQuantity);
+  return null;
+}
+
 export function stockTableBalanceValues(item,scope=INVENTORY_TOTAL_SCOPE){
-  const balance=inventoryDisplayBalance(item,scope),stockUnit=item.unit;
+  const balance=inventoryDisplayBalance(item,scope),p=stockTableCanonicalItem(item),stockUnit=p.unit;
   if(!Number.isFinite(balance))return {quantity:null,unit:stockUnit,count:null,countUnit:'шт.'};
-  const content=stockTableContent(item);
+  const content=stockTableContent(p);
   let quantity=balance,unit=stockUnit,count=null,countUnit='шт.',estimated=false;
-  const rule=(item.conversionRules||[]).find(row=>row.unit===content.unit&&positive(row.stockPerUnit));
-  if(content.unit&&content.unit!==stockUnit&&rule){quantity=balance/Number(rule.stockPerUnit);unit=content.unit;}
+  const expenseFactor=stockTableUnitFactor(p,content.unit);
+  if(content.unit&&content.unit!==stockUnit&&expenseFactor){quantity=balance/expenseFactor;unit=content.unit;}
   if(['г','мл'].includes(unit)){
     const physical=scope===INVENTORY_TOTAL_SCOPE?number(item.containerCount)
       :number((item.locationContainerCounts||[]).find(row=>String(row.locationId)===String(scope))?.containers);
-    if(physical!=null&&physical>=0&&(physical>0||balance===0))count=physical;
-    else if(stockUnit==='шт.'){count=Math.ceil(Math.max(0,balance)-1e-9);estimated=balance>0;}
-    else if(content.net>0||isWeighedInventoryItem(item)&&positive(item.packageQuantity)){
-      count=Math.ceil(Math.max(0,quantity)/(content.net||Number(item.packageQuantity))-1e-9);estimated=balance>0;
-    }else if(balance===0)count=0;
-  }else if(item.receiptUnit==='уп.'&&unit==='шт.'&&content.net>0){
+    const pieceFactor=stockTableUnitFactor(p,'шт.');
+    // Minimum number of containers required for the remaining contents.
+    // An opened partial unit still occupies one container. Actual measured
+    // containers remain separate for tare subtraction and stocktake audit.
+    if(balance<=0)count=0;
+    else if(pieceFactor)count=Math.max(1,Math.ceil(balance/pieceFactor-1e-9));
+    else if(physical!=null&&physical>=0&&(physical>0||balance===0)){count=physical;estimated=true;}
+  }else if(p.receiptUnit==='уп.'&&unit==='шт.'&&content.net>0){
     count=Math.ceil(Math.max(0,quantity)/content.net-1e-9);countUnit='уп.';estimated=quantity%content.net!==0;
   }
   return {quantity,unit,count,countUnit,estimated};

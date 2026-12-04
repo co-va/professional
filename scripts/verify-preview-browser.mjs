@@ -1,9 +1,10 @@
+import './ci/desktop-table-enter-smoke.mjs';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { readFileSync } from 'node:fs';
 import { button, compactButton, STORAGE_ICON, ADD_ICON } from '../ui/buttons/index.js';
 import { miniCard } from '../ui/cards/mini-card.js';
-import { dataTable } from '../ui/page/page.js';
+import { dataTable, initTableTotalsAlignment } from '../ui/page/page.js';
 
 const target=process.argv[2];
 if(!target) throw Error('Preview URL required');
@@ -13,7 +14,7 @@ try {
   // Independent Shared geometry regression, before any domain-specific smoke
   // can fail. Exercise actual button/miniCard renderers with real CSS.
   const geometryPage=await browser.newPage({viewport:{width:1280,height:900}});
-  const styles=['css/style.css','ui/buttons/buttons.css','ui/selection/check-list.css','ui/cards/mini-card.css','ui/page/page.css','ui/v2/v2.css'].map(p=>readFileSync(p,'utf8')).join('\n');
+  const styles=['css/style.css','ui/buttons/buttons.css','ui/selection/check-list.css','ui/cards/mini-card.css','ui/page/page.css','ui/v2/v2.css','ui/inputs/keyboard.css'].map(p=>readFileSync(p,'utf8')).join('\n');
   const storage=button(STORAGE_ICON,{variant:'secondary',className:'desktop-q-action-slot',data:'data-inventory-position-transfer'});
   const plus=button(ADD_ICON,{className:'desktop-q-action-slot',data:'data-inventory-supplier-add'});
   const plain=button(STORAGE_ICON,{variant:'secondary',className:'desktop-q-action-slot',data:'data-geometry-generic'});
@@ -55,6 +56,38 @@ try {
     assert.deepEqual(await readTotals(),expectedTotals,'Hiding add never changes totals row size');
   }
   console.log('PASS: shared table totals 30px, centered 16px bold, borderless Compact add 28px');
+
+  // Actual count text follows the current column, not the table or count box.
+  for(const viewport of [{width:1280,height:900},{width:390,height:844}]){
+    await geometryPage.setViewportSize(viewport);
+    const columns=[{key:'order',label:'№',narrow:true,render:()=>1},{key:'name',label:'Наименование',render:()=> 'Производитель'}];
+    const rendered=dataTable({compact:true,columnLayout:true,columns,rows:[{}]});
+    const add=compactButton({kind:'add',data:'data-anchor-test-add',aria:'Добавить'});
+    await geometryPage.setContent('<style>'+styles+'</style><div class="v2-app v2-app--workspace" style="width:'+Math.min(520,viewport.width-36)+'px"><div class="inventory-classification-q"><div class="inventory-group-table-tools"><output data-service-group-count>3</output>'+add+'</div><div data-desktop-group-content data-inventory-criteria-table>'+rendered+'</div></div></div>');
+    await geometryPage.evaluate(source=>{window.stopTotals=(0,eval)('('+source+')')();},initTableTotalsAlignment.toString());
+    const aligned=async key=>{
+      await geometryPage.waitForFunction(column=>{
+        const count=document.querySelector('[data-service-group-count]');
+        const cell=document.querySelector('thead [data-table-column="'+column+'"]');
+        if(!count?.hasAttribute('data-ui-table-count-anchor')||!cell)return false;
+        const range=document.createRange();range.selectNodeContents(count);
+        const a=range.getBoundingClientRect(),b=cell.getBoundingClientRect();
+        return Math.abs(a.left+a.width/2-b.left-b.width/2)<1;
+      },key);
+    };
+    await aligned('order');
+    const plusBefore=await geometryPage.locator('[data-anchor-test-add]').boundingBox();
+    const edited=dataTable({compact:true,columnLayout:true,columns:[{key:'drag',label:'',narrow:true,render:()=> '⋮⋮'}, {key:'select',label:'',narrow:true,header:()=>'<span style="display:inline-block;width:28px"></span>',render:()=> '□'}, ...columns],rows:[{}]});
+    await geometryPage.locator('[data-desktop-group-content]').evaluate((host,html)=>{host.innerHTML=html;},edited);
+    await geometryPage.locator('[data-service-group-count]').evaluate(node=>node.textContent='247/5');
+    await aligned('select');
+    const plusAfter=await geometryPage.locator('[data-anchor-test-add]').boundingBox();
+    assert.ok(Math.abs(plusBefore.x-plusAfter.x)<0.1&&Math.abs(plusBefore.width-plusAfter.width)<0.1,'Anchoring the count does not move or resize the plus');
+    assert.equal(await geometryPage.locator('.inventory-group-table-tools').evaluate(node=>node.getBoundingClientRect().height),30);
+    await geometryPage.evaluate(()=>window.stopTotals?.());
+  }
+  console.log('PASS: counts centered on actual number/selection cell on desktop and mobile, including a changed column layout');
+
   await geometryPage.setViewportSize({width:1280,height:900});
   const long='Очень длинное наименование производителя '.repeat(30);
   const table=dataTable({compact:true,columns:[{key:'name',label:'Название',render:()=>'<span>'+long+'</span>'},{key:'amount',label:'Остаток',render:()=>'<div><strong style="display:block">157 г</strong><span style="display:block">3 шт.</span></div>'}],rows:[{},{}]});
@@ -100,6 +133,32 @@ try {
     assert.deepEqual(alignment.data,['left','center','right'],'Data alignment remains independent of headers');
   }
   console.log('PASS: Shared table headers uppercase, centered, separated and 44px; data aligned by meaning');
+
+  // The keyboard inset is sufficient for the group table; the ordinary Q
+  // bottom padding must not consume a second strip of the visible body.
+  await geometryPage.setViewportSize({width:390,height:844});
+  await geometryPage.setContent('<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><style>'+styles+'</style><div class="v2-app v2-app--workspace" data-v2-app><div class="v2-layer-portal is-q" style="position:absolute;inset:0;width:390px;height:844px"><div class="v2-layer-backdrop v2-layer-backdrop--contained" data-v2-q="true"><section class="v2-layer v2-layer--standard inventory-classification-q" style="animation:none"><header data-v2-q-header style="height:46px">Группы</header><div data-v2-q-body><div style="height:1300px">Группы и значения</div></div></section></div></div></div>');
+  const gapState=()=>geometryPage.evaluate(()=>{
+    const q=document.querySelector('.inventory-classification-q'),body=q.querySelector('[data-v2-q-body]'),header=q.querySelector('[data-v2-q-header]');
+    const a=q.getBoundingClientRect(),b=body.getBoundingClientRect();
+    const inset=parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--ui-keyboard-inset'))||0;
+    return {q:[a.x,a.y,a.width,a.height],header:header.getBoundingClientRect().top,bodyTop:b.top,bodyBottom:b.bottom,gap:a.bottom-b.bottom-inset,padding:parseFloat(getComputedStyle(q).paddingBottom),paper:getComputedStyle(q).backgroundColor,canvas:getComputedStyle(document.body).backgroundColor};
+  });
+  const gapBefore=await gapState();
+  assert.equal(gapBefore.padding,24,'Normal Q bottom padding remains 24px');
+  await geometryPage.evaluate(()=>{document.documentElement.style.setProperty('--ui-keyboard-inset','390px');document.documentElement.classList.add('keyboard-open');});
+  const gapOpen=await gapState();
+  assert.equal(gapOpen.padding,0,'Remove duplicate bottom padding only with keyboard open');
+  assert.ok(Math.abs(gapOpen.gap)<1,'Scrollable Q body reaches actual keyboard inset: '+JSON.stringify(gapOpen));
+  assert.deepEqual(gapOpen.q,gapBefore.q,'Q surface remains stationary');
+  assert.equal(gapOpen.header,gapBefore.header,'Q header remains stationary');
+  assert.equal(gapOpen.bodyTop,gapBefore.bodyTop,'Q body top remains stationary');
+  assert.equal(gapOpen.paper,gapBefore.paper,'Q paper color does not change');
+  assert.equal(gapOpen.canvas,gapOpen.paper,'Native keyboard canvas keeps Q paper color');
+  await geometryPage.evaluate(()=>{document.documentElement.style.removeProperty('--ui-keyboard-inset');document.documentElement.classList.remove('keyboard-open');});
+  assert.deepEqual(await gapState(),gapBefore,'Closing keyboard restores the normal Q geometry and colors');
+  console.log('PASS: Groups Q keyboard uses its full visible body, no extra bottom strip, stationary paper and warm native canvas');
+
   await geometryPage.close();
   const transferSource=readFileSync('core/inventory/movement-transfer.js','utf8');
   const declaration=transferSource.slice(transferSource.indexOf('export function positionTransferLocations'),transferSource.indexOf('// A single position has its own compact X'));
@@ -122,7 +181,7 @@ try {
   const smokeWallets=Array.from({length:6},(_,i)=>({id:'smoke-wallet-'+i,name:'Тестовый кошелёк '+(i+1),photo:''}));
   // Dedicated inventory fixture. No real account data or Core writes.
   const smokeStock={items:[
-    {itemId:'smoke-stock-a',name:'Тестовый краситель',manufacturer:'Тест',unit:'г',balance:120,position:1,supplier:'Тестовый контрагент',minStock:1,targetStock:3,canConsume:true,receiptUnit:'шт.',consumeUnit:'г',packageQuantity:60,conversionRules:[{unit:'шт.',stockPerUnit:60}],locationBalances:[{locationId:'smoke-storage',balance:120}]},
+    {itemId:'smoke-stock-a',name:'Тестовый краситель',manufacturer:'Тест',code:'100001',unit:'г',balance:120,position:1,supplier:'Тестовый контрагент',minStock:1,targetStock:3,canConsume:true,receiptUnit:'шт.',consumeUnit:'г',containerCount:2,packageQuantity:60,conversionRules:[{unit:'шт.',stockPerUnit:60}],locationBalances:[{locationId:'smoke-storage',balance:120}]},
     {itemId:'smoke-stock-b',name:'Тестовый оксидант',manufacturer:'Тест',unit:'мл',balance:200,position:2,supplier:'Второй контрагент',minStock:2,targetStock:4,canConsume:false,consumeUnit:'мл',locationBalances:[{locationId:'smoke-storage',balance:200}]}
   ],movements:[{movementId:'smoke-record-movement',kind:'CONSUMPTION',sourceType:'record-consumption',sourceId:'smoke-recipe-record',recordId:'smoke-recipe-record',personKey:'smoke-movement-person',personUei:'T003',procedureKey:'smoke-movement-procedure',occurredAt:'2026-01-02T10:00:00Z',lines:[{itemId:'smoke-stock-a',name:'Тестовый краситель',unit:'г',direction:'OUT',quantity:30}],note:'Расход по записи'},{movementId:'smoke-haircut-movement',kind:'CONSUMPTION',sourceType:'record-consumption',sourceId:'smoke-recipe-record',recordId:'smoke-recipe-record',personKey:'smoke-movement-person',personUei:'T003',procedureKey:'smoke-haircut',occurredAt:'2026-01-02T10:00:00Z',lines:[{itemId:'smoke-stock-b',name:'Тестовый оксидант',unit:'мл',direction:'OUT',quantity:5}],note:'Расход по записи'},{movementId:'smoke-order-receipt',kind:'RECEIPT',sourceType:'inventory-purchase-order',sourceId:'12345678-9abc-4def-8123-123456789abc',occurredAt:'2026-01-01T10:00:00Z',lines:[{itemId:'smoke-stock-a',direction:'IN',quantity:60}],note:'Приход по заказу'}],lots:[],orders:[{orderId:'12345678-9abc-4def-8123-123456789abc',supplier:'Тестовый контрагент',status:'received',createdAt:'2026-01-01T10:00:00Z',receiptMovementId:'smoke-order-receipt',lines:[]}],storageLocations:[{locationId:'primary',name:'Не распределено',isPrimary:true},{locationId:'smoke-storage',name:'Тестовый склад',isPrimary:false}],classificationGroups:[]};
   const legacyTransferNote='Восстановление исходного склада «Тестовый склад» из карточек товаров';
@@ -152,14 +211,16 @@ try {
   const companyCatalogRows=[{id:'smoke-catalog-a',name:'Крем',brand:'Марка А',category:'Красители',unit:'шт.',listPrice:100},
     {id:'smoke-catalog-b',name:'Гель',brand:'Марка А',category:'Уход',productType:'Гель для ухода',unit:'',listPrice:200},
     {id:'smoke-catalog-c',name:'Крем другой марки',brand:'Марка Б',category:'Красители',unit:'шт.',listPrice:300}];
-  let movementWrite=null,orderAssociationWrite=null;
+  let movementWrite=null,orderAssociationWrite=null,smokeCriteria=[];
+  const criteriaWrites=[];
   const catalogWrites=[];
   await page.route('**/*',async r=>{
     const url=new URL(r.request().url());
     if(isApi(url.href)) {
-      if(url.pathname.endsWith('/inventory/counterparties/smoke-company/catalog/smoke-catalog-b')&&r.request().method()==='PUT'){
+      if(url.pathname.includes('/inventory/criteria')&&r.request().method()!=='GET')criteriaWrites.push(r.request().method());
+      if(/\/inventory\/counterparties\/smoke-company\/catalog\/smoke-catalog-[abc]$/.test(url.pathname)&&r.request().method()==='PUT'){
         const patch=r.request().postDataJSON();catalogWrites.push(patch);
-        const row=companyCatalogRows.find(item=>item.id==='smoke-catalog-b');Object.assign(row,patch);
+        const row=companyCatalogRows.find(item=>item.id===url.pathname.split('/').at(-1));Object.assign(row,patch);
         return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(row)});
       }
       if(url.pathname.endsWith('/inventory/orders/smoke-legacy-order/counterparty')&&r.request().method()==='POST'){
@@ -178,7 +239,7 @@ try {
         url.pathname.endsWith('/inventory/counterparties/smoke-company-2/catalog')?{items:[{id:'smoke-catalog-d',name:'Оксидант компании 2',brand:'Марка В',category:'Оксиданты',unit:'шт.',listPrice:150}],count:1,pageSize:500}:
         url.pathname.endsWith('/inventory/counterparties/smoke-company-2/catalog/link-status')?{statuses:[{catalogItemId:'smoke-catalog-d',status:'linked',itemId:'smoke-stock-b'}]}:
         url.pathname.endsWith('/inventory')?smokeStock:
-        url.pathname.endsWith('/inventory/criteria')?[]:
+        url.pathname.endsWith('/inventory/criteria')?smokeCriteria:
         url.pathname.endsWith('/auth/me')?{account:{id:'preview-smoke',email:'preview@example.invalid'},tenantId:'preview-smoke'}:
         url.pathname.endsWith('/profile')?{profile:{id:'preview-smoke-profile',platformAccountId:'preview-smoke'}}:
         url.pathname.endsWith('/saas-access/me')?{tenantId:'preview-smoke',status:'ACTIVE',commercialMode:'LIVE',capabilities:['profile.access','workplaces.access','journal.day.access','journal.month.access','timetable.access','loyalty.deposit.access','loyalty.personal_account.access','finance.cash.access','finance.income_expense.access','inventory.stock.access','inventory.movements.access','inventory.counterparties.access','inventory.order.access','inventory.stocktake.access'].map(key=>({key,valueType:'BOOLEAN',enabled:true}))}:
@@ -287,6 +348,169 @@ try {
     assert.deepEqual(await actions.locator('button').allTextContents(),['Заказ','Инвентаризация','Перемещение']);
     return actions;
   };
+
+  // Both actual group + actions, before unrelated domain scenarios.
+  // All API responses are intercepted; no Core data can be modified.
+  const checkGroupAdds=async mobile=>{
+    smokeCriteria=[
+      {id:'manufacturer',legacyField:'manufacturer',name:'Производитель',position:0,values:[{id:'maker-a',name:'Тест'}]},
+      {id:'category',legacyField:'category',name:'Критерий',position:1,values:Array.from({length:16},(_,i)=>({id:'value-'+i,name:'Значение '+(i+1)}))}
+    ];
+    const open=async()=>{
+      await page.locator('[data-inventory-desktop-groups]:visible').last().click();
+      const q=page.locator('.inventory-classification-q');
+      await q.waitFor({state:'visible'});
+      await q.locator('[data-criterion-disclosure="category"]').waitFor({state:'visible'});
+      await page.waitForFunction(()=>!document.querySelector('[data-inventory-group-add]')?.disabled);
+      await page.waitForTimeout(350);
+      return q;
+    };
+    const close=async q=>{
+      await q.evaluate(node=>{document.activeElement?.blur();node.closest('[data-v2-layer]')?.v2Close?.();});
+      await q.waitFor({state:'detached'});
+    };
+    const bounds=()=>page.evaluate(()=>{
+      const nodes=[document.querySelector('[data-v2-app]'),document.querySelector('.v2-app--workspace > .v2-header'),document.querySelector('.inventory-classification-q'),document.querySelector('.inventory-classification-q [data-v2-q-header]')];
+      return nodes.map(node=>{const r=node.getBoundingClientRect();return [r.x,r.y,r.width,r.height];});
+    });
+    const checkBounds=async before=>{
+      const after=await bounds();
+      assert.ok(after.every((rect,i)=>rect.every((n,j)=>Math.abs(n-before[i][j])<1.5)),'Group input must not move H / Q / header '+JSON.stringify({before,after}));
+      assert.equal(await page.evaluate(()=>window.visualViewport?.scale||1),1);
+    };
+    const verifyDraft=async(q,aria)=>{
+      const input=q.locator('[data-criterion-input]:focus');
+      await input.waitFor({state:'visible'});
+      assert.equal(await input.getAttribute('aria-label'),aria);
+      if(mobile)assert.ok(await input.evaluate(node=>parseFloat(getComputedStyle(node).fontSize)>=16),'No sub-16px text field in mobile group editor');
+      await input.fill('Черновик '+aria);
+      assert.equal(await input.inputValue(),'Черновик '+aria);
+      await input.blur();
+    };
+    let q=await open();
+    let before=await bounds();
+    await q.locator('[data-inventory-group-add]').click();
+    await verifyDraft(q,'Наименование');
+    await checkBounds(before);
+    await q.evaluate(node=>{window.__retainedGroupTable=node.querySelector('table');window.__retainedGroupInput=node.querySelector('[data-criterion-input][aria-label="Наименование"]');});
+    await q.locator('[data-inventory-group-add]').click();
+    await verifyDraft(q,'Наименование');
+    assert.ok(await q.evaluate(node=>window.__retainedGroupTable===node.querySelector('table')&&window.__retainedGroupInput.isConnected),'Second + must not recreate table or existing fields');
+    await checkBounds(before);
+    await close(q);
+    q=await open();
+    await q.locator('[data-criterion-disclosure="category"] > summary').click();
+    before=await bounds();
+    await q.locator('[data-criterion-add-value="category"]').click();
+    await verifyDraft(q,'Значение');
+    await checkBounds(before);
+    await q.evaluate(node=>{window.__retainedGroupTable=node.querySelector('table');window.__retainedGroupInput=node.querySelector('[data-criterion-input][aria-label="Значение"]');});
+    await q.locator('[data-criterion-add-value="category"]').click();
+    await verifyDraft(q,'Значение');
+    assert.ok(await q.evaluate(node=>window.__retainedGroupTable===node.querySelector('table')&&window.__retainedGroupInput.isConnected),'Second value + must preserve the table and existing inputs');
+    await checkBounds(before);
+    await close(q);
+    assert.deepEqual(criteriaWrites,[],'Draft additions and closing do not write to Core');
+    smokeCriteria=[];
+    console.log('PASS: actual inventory group and value additions, stable outer geometry, repeated additions preserve DOM, no implicit writes '+(mobile?'mobile':'desktop'));
+  };
+  await checkGroupAdds(false);
+
+
+  const checkStocktake=async mobile=>{
+    const menu=await checkStockMenus();
+    await menu.locator('[data-stock-operation="audit"]').click();
+    const q=page.locator('.inventory-stocktake-q');
+    await q.waitFor({state:'visible'});
+    assert.equal(await q.locator('[data-inventory-audit-selection]').count(),0,'No legacy selection stage');
+    assert.equal(await q.locator('[data-stock-audit-table] table').count(),mobile?0:1,'Desktop native table; mobile compact operation list');
+    assert.equal(await q.locator('[data-stock-mobile-table-scroll]').count(),0,'Stocktake never uses the horizontal editor');
+    assert.equal(await q.locator('[name="stockAuditNote"]').count(),1,'Document note');
+    if(mobile){
+      assert.equal(await q.locator('[data-stock-audit-mobile-list]').count(),1);
+      assert.equal(await q.locator('[data-stock-audit-row]').count(),2);
+      assert.ok(await q.locator('[data-stock-audit-row]').evaluateAll(nodes=>nodes.every(node=>Math.abs(node.getBoundingClientRect().height-44)<1)));
+    }else assert.deepEqual(await q.locator('thead th').evaluateAll(nodes=>nodes.map(n=>n.dataset.tableColumn)),['select','name','auditCount','auditWeight']);
+    assert.equal(await q.locator('[data-stock-audit-search],[data-stock-audit-filter],[data-stock-audit-sort]').count(),3);
+    assert.ok(await q.locator('[data-table-group-level="manufacturer"]').count()>0,'Manufacturer grouping retained');
+    assert.equal(await q.locator('[data-stock-audit-save]').isVisible(),false,'No save without facts');
+    assert.equal(await q.locator('[data-stock-audit-count]').textContent(),'2 / 0');
+    // Expand existing group disclosures only; no synthetic writes.
+    await q.locator('[data-table-group-level="manufacturer"] details').first().evaluate(node=>node.open=true);
+    const cell=q.locator('[data-stock-audit-id="smoke-stock-b"][data-stock-audit-kind="amount"] input');
+    await cell.fill('190');
+    assert.equal(await q.locator('[data-stock-audit-count]').textContent(),'2 / 1');
+    assert.equal(await q.locator('[data-stock-audit-recount]').textContent(),'0','Volume is not added to receipt counts');
+    const countField=q.locator('[data-stock-audit-id="smoke-stock-a"][data-stock-audit-kind="count"] input');
+    const identity=mobile?q.locator('[data-stock-audit-row="smoke-stock-a"] .ui-list__secondary'):countField.locator('xpath=ancestor::tr').locator('[data-stock-audit-balance]');
+    assert.match(await identity.textContent(),/2 шт · 120 г/);
+    assert.equal(await identity.evaluate(node=>getComputedStyle(node).fontWeight),'400');
+    assert.ok(await identity.evaluate(node=>{const sample=document.createElement('span');sample.style.color='var(--text)';node.append(sample);const same=getComputedStyle(node).color===getComputedStyle(sample).color;sample.remove();return same;}),'Balance uses normal readable text color');
+    await countField.fill('3');
+    assert.equal(await q.locator('[data-stock-audit-recount]').textContent(),'3 шт');
+    const groupCounter=mobile?q.locator('[data-table-group-level="manufacturer"] > .inventory-editor-heading__controls > .ui-list__secondary'):q.locator('[data-table-group-level="manufacturer"] > [data-stock-group-count]');
+    assert.match(await groupCounter.first().textContent(),/\/ 3 шт/);
+    await q.locator('[data-stock-item-check="smoke-stock-a"]').uncheck();
+    assert.equal(await q.locator('[data-stock-audit-recount]').textContent(),'0');
+    await q.locator('[data-stock-item-check="smoke-stock-a"]').check();
+    assert.equal(await q.locator('[data-stock-audit-recount]').textContent(),'3 шт');
+    assert.equal(await cell.getAttribute('placeholder'),'мл');
+    assert.equal(await q.locator('[data-stock-audit-id="smoke-stock-a"][data-stock-audit-kind="count"] input').getAttribute('placeholder'),'шт');
+    assert.equal(await q.locator('[data-stock-audit-id="smoke-stock-a"][data-stock-audit-kind="amount"] input').getAttribute('placeholder'),'г');
+    assert.equal(await q.locator('[data-stock-audit-difference]').count(),0);
+    await q.locator('[data-stock-audit-search]').fill('оксидант');
+    assert.equal(await q.locator('[data-stock-audit-id="smoke-stock-b"][data-stock-audit-kind="amount"] input').inputValue(),'190','Draft persists through search');
+    await q.locator('[data-stock-audit-search]').fill('');
+    await q.evaluate(node=>{document.activeElement?.blur();node.closest('[data-v2-layer]')?.v2Close?.();});
+    await q.waitFor({state:'detached'});
+    assert.equal(movementWrite,null,'Closing stocktake without saving never writes inventory');
+    // A real save request against intercepted fixture data only.
+    const zeroMenu=await checkStockMenus();
+    await zeroMenu.locator('[data-stock-operation="audit"]').click();
+    await q.waitFor({state:'visible'});
+    await q.locator('[data-table-group-level="manufacturer"] details').first().evaluate(node=>node.open=true);
+    const zeroCount=q.locator('[data-stock-audit-id="smoke-stock-a"][data-stock-audit-kind="count"] input');
+    const zeroAmount=q.locator('[data-stock-audit-id="smoke-stock-a"][data-stock-audit-kind="amount"] input');
+    const untouched=q.locator('[data-stock-item-check="smoke-stock-b"]');
+    await untouched.check();
+    await zeroCount.fill('0');
+    assert.equal(await zeroAmount.inputValue(),'','No implicit companion zero');
+    assert.equal(await q.locator('[data-stock-audit-save]').isVisible(),true);
+    await zeroCount.fill('');
+    assert.equal(await q.locator('[data-stock-audit-save]').isVisible(),false,'Clearing the only zero restores a blank observation');
+    await zeroCount.fill('0');
+    await q.locator('[data-stock-audit-save]').click();
+    await q.waitFor({state:'detached'});
+    assert.equal(movementWrite?.kind,'ADJUSTMENT');
+    assert.equal(movementWrite?.sourceType,'inventory-count');
+    assert.equal(movementWrite?.lines?.length,1,'Blank selected positions are omitted from the document');
+    assert.equal(movementWrite.lines[0].itemId,'smoke-stock-a');
+    assert.equal(movementWrite.lines[0].actualQuantity,0);
+    assert.equal(movementWrite.lines[0].quantity,-120);
+    assert.equal(movementWrite.lines[0].actualContainerCount,0);
+    movementWrite=null;
+    console.log('PASS: Stocktake compact/native layout, recount, current balance, explicit zero save and untouched blank positions '+(mobile?'mobile':'desktop'));
+  };
+  await checkStocktake(false);
+
+  const checkStockTransfer=async mobile=>{
+    const menu=await checkStockMenus();
+    await menu.locator('[data-stock-operation="transfer"]').click();
+    const q=page.locator('.inventory-transfer-table-q');
+    await q.waitFor({state:'visible'});
+    assert.equal(await q.locator('[name="itemId"]').count(),0,'No single-position selector from stock');
+    assert.equal(await q.locator('[data-transfer-filter],[data-transfer-sort],[name="transferSearch"]').count(),3);
+    assert.equal(await q.locator('[data-inventory-transfer-rows] table').count(),mobile?0:1);
+    assert.equal(await q.locator('[data-transfer-check]').count(),2,'No prior selection opens all positive stock rows');
+    assert.equal(await q.locator('[data-transfer-unassign]').count(),0,'No virtual membership removal action');
+    if(mobile)assert.ok(await q.locator('[data-transfer-mobile-row]').evaluateAll(nodes=>nodes.every(node=>Math.abs(node.getBoundingClientRect().height-44)<1)));
+    assert.ok(await q.locator('[data-table-group-level="manufacturer"]').count()>0);
+    await q.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+    await q.waitFor({state:'detached'});
+    assert.equal(movementWrite,null,'Closing transfer without applying does not write');
+    console.log('PASS: shared transfer table from overall Stock '+(mobile?'mobile':'desktop'));
+  };
+  await checkStockTransfer(false);
   let stockMenu=await checkStockMenus();
   await stockMenu.locator('[data-stock-operation="order"]').click();
   const stockOrderQ=page.locator('.inventory-order-seed-q');
@@ -325,6 +549,9 @@ try {
   await page.waitForFunction(()=>document.querySelector('[data-v2-app]').classList.contains('is-e-open'));
   await shell.locator('[data-v2-secondary-item="stock"]').click({timeout:15000});
   await stockBrand.waitFor({state:'visible'});
+  await checkGroupAdds(true);
+  await checkStocktake(true);
+  await checkStockTransfer(true);
   stockMenu=await checkStockMenus();
   await stockMenu.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await stockMenu.waitFor({state:'detached'});
@@ -426,52 +653,162 @@ try {
   assert.equal(await catalogSearch.evaluate(node=>getComputedStyle(node,'::placeholder').color),'rgb(65, 72, 79)');
   assert.ok(await catalog.locator('[data-company-upload]').isVisible());
 
-  const companyAction=catalog.locator('[data-company-catalog-selection-actions]');
+  // The actual stock overview is opened from the supplier row's persisted link,
+  // not from a guessed article/name match.
+  const linkedFixture=smokeStock.items.find(item=>item.itemId==='smoke-stock-a');
+  linkedFixture.supplierOffers=[{offerId:'smoke-catalog-offer-a',counterpartyId:'smoke-company',catalogItemId:'smoke-catalog-a',supplier:'Тестовый контрагент',supplierSku:'A',isActive:true}];
+  await catalog.locator('button[data-company-linked-stock="smoke-catalog-a"]').first().click();
+  const linkedStockOverview=page.locator('.inventory-product-overview-q');
+  await linkedStockOverview.waitFor({state:'visible'});
+  assert.equal(await linkedStockOverview.getAttribute('aria-label'),'Карточка складской единицы: Тестовый краситель');
+  await linkedStockOverview.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await linkedStockOverview.waitFor({state:'detached'});
+  console.log('PASS: confirmed catalog link opens the exact existing stock overview');
+  const companyAction=catalog.locator('[data-inline-editor-bulk]');
   const catalogApply=catalog.locator('[data-stock-supplier-create-selected]');
   assert.equal(await companyAction.isVisible(),false);
   assert.equal(await catalogApply.isVisible(),false);
   assert.equal(await catalog.locator('[data-stock-supplier-name]').count(),0,'View mode has no editable short names');
+  const viewCodeWidth=await catalog.locator('thead [data-table-column="code"]').evaluate(node=>node.getBoundingClientRect().width);
+  assert.ok(viewCodeWidth<=90,'View code column remains compact: '+viewCodeWidth);
   const nameEditor=catalog.locator('[data-company-catalog-name-editor]');
+  const setCatalogColumns=async keys=>{
+    const checks=page.locator('[data-stock-supplier-column]');
+    // Enable requested names before removing the old name selection.
+    for(const key of keys)await page.locator('[data-stock-supplier-column="'+key+'"]').check();
+    for(const key of await checks.evaluateAll(nodes=>nodes.map(node=>node.dataset.stockSupplierColumn)))if(!keys.includes(key))await page.locator('[data-stock-supplier-column="'+key+'"]').uncheck();
+  };
   await nameEditor.click();
+  const originalColumns=await page.locator('[data-stock-supplier-column]:checked').evaluateAll(nodes=>nodes.map(node=>node.dataset.stockSupplierColumn));
+  await setCatalogColumns(['code','name']);
   await page.locator('[data-inline-editor-enter]').click();
-  const nameField=catalog.locator('[data-stock-supplier-name="smoke-catalog-a"]');
-  const oldName=await nameField.inputValue();
-  await nameField.fill(oldName+' уточнение');
-  assert.equal(await nameField.getAttribute('data-stock-supplier-name-dirty'),'');
+  assert.deepEqual(await catalog.locator('thead th').evaluateAll(nodes=>nodes.map(node=>node.dataset.tableColumn)),['select','code','name']);
+  const focusedWidths=await catalog.locator('thead tr').evaluate(row=>{const name=row.querySelector('[data-table-column="name"]'),table=row.closest('table'),rail=table.parentElement;return {name:name.getBoundingClientRect().width,table:table.getBoundingClientRect().width,viewport:rail.clientWidth};});
+  assert.ok(focusedWidths.name>focusedWidths.table*.6,'Supplier name takes remaining width '+JSON.stringify(focusedWidths));
+  assert.ok(focusedWidths.table<=focusedWidths.viewport+2,'Two columns fit the viewport '+JSON.stringify(focusedWidths));
+  await nameEditor.click();
+  assert.ok(await catalog.locator('thead [data-table-column="balance"]').count(),'View column layout restored');
+  await nameEditor.click();
+  await setCatalogColumns(['code','shortName','name','sku','barcode','unit','packageQuantity','availability','price','note',...originalColumns.filter(key=>['balance','thresholds','quantity','total'].includes(key))]);
+  await page.locator('[data-inline-editor-enter]').click();
+  const bulkApply=catalog.locator('[data-inline-editor-bulk]');
+  const checkA=catalog.locator('[data-company-product-check="smoke-catalog-a"]'),checkB=catalog.locator('[data-company-product-check="smoke-catalog-b"]');
+  assert.equal(await bulkApply.isVisible(),false);
+  await checkA.check();await checkB.check();
+  assert.ok(await bulkApply.isVisible(),'Selection enabled in editor');
+  assert.equal(await catalog.locator('[data-v2-z-header-content] [data-company-catalog-selection-actions]').count(),0,'No header Apply');
+  await bulkApply.click();
+  const bulkField=page.locator('[name="catalogBulkField"]');
+  assert.deepEqual(await bulkField.locator('option').evaluateAll(nodes=>nodes.map(node=>node.value)),['','unit','supplierAvailable','stock']);
+  await bulkField.selectOption('supplierAvailable');
+  await page.locator('[name="catalogBulkValue"]').selectOption('false');
+  assert.equal(await page.locator('[data-ui-selector]').count(),0,'No nested selector modal');
+  const spacing=await page.locator('[data-catalog-bulk-apply]').evaluate(node=>node.getBoundingClientRect().top-node.closest('form').querySelector('[name="catalogBulkValue"]').getBoundingClientRect().bottom);
+  assert.ok(spacing>=12,'Visible spacing before Apply: '+spacing);
+  const writesBeforeBulk=catalogWrites.length;
+  await page.locator('[data-catalog-bulk-apply]').click();
+  assert.equal(await catalog.locator('input[data-stock-supplier-available="smoke-catalog-a"]').isChecked(),false);
+  assert.equal(await catalog.locator('input[data-stock-supplier-available="smoke-catalog-b"]').isChecked(),false);
+  assert.equal(catalogWrites.length,writesBeforeBulk,'Bulk application stays in editor draft');
   assert.ok(await catalog.locator('[data-company-catalog-name-save]').isVisible());
-  await nameField.fill(oldName);
-  assert.equal(await nameField.getAttribute('data-stock-supplier-name-dirty'),null);
+  // Save the bulk draft, then isolate the existing individual-edit checks.
+  await catalog.locator('[data-company-catalog-name-save]').click();
+  await catalog.locator('[data-stock-supplier-editing]').waitFor({state:'detached'});
+  assert.ok(catalogWrites.slice(writesBeforeBulk).length>=1);
+  assert.ok(catalogWrites.slice(writesBeforeBulk).every(p=>p.supplierAvailable===false));
+  catalogWrites.length=0;
+  await nameEditor.click();
+  await setCatalogColumns(['code','shortName','name','sku','barcode','unit','packageQuantity','availability','price','note',...originalColumns.filter(key=>['balance','thresholds','quantity','total'].includes(key))]);
+  await page.locator('[data-inline-editor-enter]').click();
+  assert.equal(await catalog.locator('[data-stock-supplier-name="smoke-catalog-a"]').count(),0,'Linked product name is owned by stock card');
+  assert.equal(await catalog.locator('input[data-stock-supplier-code="smoke-catalog-a"]').inputValue(),'100001','Linked supplier row projects permanent stock code');
+  // Code is a searchable existing-only stock selector; stock name is a read-only projection.
+  const beforeEnterWrites=catalogWrites.length;
+  assert.equal(await catalog.locator('input[data-stock-supplier-code]:not([type="hidden"])').count(),0);
+  assert.equal(await catalog.locator('input[data-stock-supplier-name]').count(),0);
+  const codeSelector=catalog.locator('button[data-stock-supplier-code="smoke-catalog-b"]');
+  await codeSelector.click();
+  const codePicker=page.locator('[data-ui-selector]');
+  await codePicker.locator('[data-ui-selector-search]').fill('nonexistent-code');
+  assert.equal(await codePicker.locator('[data-ui-select-option]:visible').count(),0,'Unknown codes are not selectable');
+  await codePicker.locator('[data-ui-selector-search]').press('Enter');
+  assert.ok(await codePicker.isVisible(),'Typing unknown code cannot commit');
+  await codePicker.locator('[data-ui-selector-search]').fill('Тестовый краситель');
+  await codePicker.locator('[data-ui-select-option][data-value="100001"]').click();
+  assert.equal(await catalog.locator('input[data-stock-supplier-code="smoke-catalog-b"]').inputValue(),'100001');
+  const draftRow=catalog.locator('tr').filter({has:page.locator('input[data-stock-supplier-code="smoke-catalog-b"]')});
+  assert.equal(await draftRow.locator('[data-stock-supplier-stock-name]').textContent(),'Тестовый краситель');
+  assert.equal(catalogWrites.length,beforeEnterWrites,'Selection is a draft until Save');
+  assert.ok(await catalog.locator('[data-company-catalog-name-save]').isVisible());
+  await codeSelector.click();
+  await page.locator('[data-ui-selector] [data-ui-select-option][data-value=""]').click();
+  assert.equal(await draftRow.locator('[data-stock-supplier-stock-name]').textContent(),'—');
+  assert.equal(await catalog.locator('[data-company-catalog-name-save]').isVisible(),false);
+  const firstName=catalog.locator('input[data-stock-supplier-supplier-name]:visible').nth(0),secondName=catalog.locator('input[data-stock-supplier-supplier-name]:visible').nth(1);
+  const oldName=await firstName.inputValue();
+  await firstName.fill(oldName+' уточнение');
+  await firstName.press('Enter');
+  assert.equal(await secondName.evaluate(node=>node===document.activeElement),true,'Enter advances one row in the same editable text column');
+  assert.equal(catalogWrites.length,beforeEnterWrites,'Enter does not save to Core');
+  await firstName.fill(oldName);
   assert.equal(await catalog.locator('[data-company-catalog-name-save]').isVisible(),false);
   await nameEditor.click();
-  assert.equal(await catalog.locator('[data-stock-supplier-name]').count(),0);
   const catalogStockBefore=JSON.stringify(smokeStock.items);
   await nameEditor.click();
+  await setCatalogColumns(['code','shortName','name','sku','barcode','unit','packageQuantity','availability','price','note',...originalColumns.filter(key=>['balance','thresholds','quantity','total'].includes(key))]);
   await page.locator('[data-inline-editor-enter]').click();
-  const newName=catalog.locator('input[data-stock-supplier-name="smoke-catalog-b"]');
-  await newName.fill('Гель кратко');
+  const newName=catalog.locator('input[data-stock-supplier-supplier-name="smoke-catalog-b"]');
+  await newName.fill('Гель поставщика');
   const unitInput=catalog.locator('input[data-stock-supplier-unit="smoke-catalog-b"]');
   assert.equal(await unitInput.inputValue(),'');
-  const rowGeometry=await newName.evaluate(node=>{const row=node.closest('tr'),editor=row.querySelector('.stock-supplier-unit-editor'),pack=editor.querySelector('input[data-stock-supplier-pack]');return {height:row.getBoundingClientRect().height,packBottom:pack.getBoundingClientRect().bottom,cellBottom:editor.closest('td').getBoundingClientRect().bottom};});
+  const rowGeometry=await newName.evaluate(node=>{const row=node.closest('tr'),pack=row.querySelector('input[data-stock-supplier-pack]'),unit=row.querySelector('button[data-stock-supplier-unit]'),code=row.querySelector('button[data-stock-supplier-code]');return {height:row.getBoundingClientRect().height,packBottom:pack.getBoundingClientRect().bottom,cellBottom:pack.closest('td').getBoundingClientRect().bottom,unitHeight:unit.getBoundingClientRect().height,codeHeight:code.getBoundingClientRect().height,inputHeight:node.getBoundingClientRect().height,radius:getComputedStyle(node).borderRadius,split:pack.closest('td')!==unit.closest('td')};});
+  assert.equal(rowGeometry.split,true,'Unit and packaging are separate columns');
+  assert.equal(rowGeometry.unitHeight,30,'Use the compact table selector height');
+  assert.equal(rowGeometry.codeHeight,30);
+  assert.equal(rowGeometry.inputHeight,30);
+  assert.equal(rowGeometry.radius,'0px');
+  for(const key of ['code','shortName','name','sku','barcode','unit','packageQuantity','availability','price','note'])assert.equal(await catalog.locator('thead [data-table-column="'+key+'"]').count(),1,key+' is a separate editor column');
+  for(const key of ['balance','thresholds','quantity','total'])assert.equal(await catalog.locator('thead [data-table-column="'+key+'"]').count(),0,key+' is not an editor field');
   assert.ok(Math.abs(rowGeometry.height-44)<=1,'Catalog editor must retain 44px rows '+JSON.stringify(rowGeometry));
   assert.ok(rowGeometry.packBottom<=rowGeometry.cellBottom+1,'Pack field must remain visible '+JSON.stringify(rowGeometry));
   await catalog.locator('[data-company-catalog-name-save]').click();
   await newName.waitFor({state:'detached'});
-  assert.deepEqual(catalogWrites,[{shortName:'Гель кратко'}],'Name only save without unit or selection');
-  assert.equal(companyCatalogRows[1].name,'Гель','Original supplier name is retained');
+  assert.deepEqual(catalogWrites,[{name:'Гель поставщика'}],'Supplier name only save without unit or selection');
   await nameEditor.click();
+  await setCatalogColumns(['code','shortName','name','sku','barcode','unit','packageQuantity','availability','price','note',...originalColumns.filter(key=>['balance','thresholds','quantity','total'].includes(key))]);
   await page.locator('[data-inline-editor-enter]').click();
   await catalog.locator('button[data-stock-supplier-unit="smoke-catalog-b"]').click();
   await page.locator('[data-ui-selector] [data-ui-select-option]').filter({hasText:'шт.'}).click();
   await catalog.locator('[data-company-catalog-name-save]').click();
   await newName.waitFor({state:'detached'});
-  assert.deepEqual(catalogWrites,[{shortName:'Гель кратко'},{unit:'шт.'}]);
+  assert.deepEqual(catalogWrites,[{name:'Гель поставщика'},{unit:'шт.'}]);
+  await nameEditor.click();
+  await setCatalogColumns(['code','shortName','name','sku','barcode','unit','packageQuantity','availability','price','note',...originalColumns.filter(key=>['balance','thresholds','quantity','total'].includes(key))]);
+  await page.locator('[data-inline-editor-enter]').click();
+  await catalog.locator('input[data-stock-supplier-sku="smoke-catalog-b"]').fill('0007-A');
+  await catalog.locator('input[data-stock-supplier-barcode="smoke-catalog-b"]').fill('000123456789');
+  await catalog.locator('input[data-stock-supplier-pack="smoke-catalog-b"]').fill('3');
+  const availableField=catalog.locator('input[data-stock-supplier-available="smoke-catalog-b"]');
+  const newAvailable=!(await availableField.isChecked());
+  await availableField.setChecked(newAvailable);
+  await catalog.locator('input[data-stock-supplier-price="smoke-catalog-b"]').fill('123.45');
+  await catalog.locator('input[data-stock-supplier-note="smoke-catalog-b"]').fill('Уточнение');
+  await catalog.locator('[data-company-catalog-name-save]').click();
+  await newName.waitFor({state:'detached'});
+  assert.deepEqual(catalogWrites.at(-1),{supplierSku:'0007-A',barcode:'000123456789',packageQuantity:3,supplierAvailable:newAvailable,listPrice:123.45,supplierNote:'Уточнение'});
+
   assert.equal(JSON.stringify(smokeStock.items),catalogStockBefore,'Catalog edits do not mutate stock');
   await catalog.locator('[data-company-product-check]').first().check();
   assert.ok(await companyAction.isVisible());
-  assert.ok(await catalogApply.isVisible());
-  assert.equal(await catalogApply.evaluate(node=>getComputedStyle(node).backgroundColor),'rgb(224, 214, 214)');
-  const hideControl=catalog.locator('[data-company-catalog-hide]');
-  assert.ok(await hideControl.isVisible(),'Hide is directly accessible for selected catalog rows');
+  assert.equal(await catalogApply.isVisible(),false,'Order requires positive quantity');
+  assert.equal(await companyAction.textContent(),'Применить');
+  assert.ok(await companyAction.evaluate(node=>Boolean(node.closest('[data-inline-editor-actions]'))),'Apply belongs to the single floating action container');
+  assert.equal(await catalog.locator('[data-inline-editor-bulk]').count(),1,'One Apply in both modes');
+  assert.equal(await catalog.locator('[data-company-catalog-hide]').count(),0);
+  await companyAction.click();
+  const menuChoices=page.locator('[data-company-catalog-choice]');
+  assert.deepEqual(await menuChoices.allTextContents(),['Остатки','Скрыть']);
+  const hideControl=page.locator('[data-company-catalog-choice="hide"]');
   const linkedDemand=catalog.locator('tr').filter({has:page.locator('[data-company-product-check="smoke-catalog-a"]')});
   assert.equal(await linkedDemand.locator('[data-table-column="balance"]').textContent(),'120 г');
   assert.match(await linkedDemand.locator('[data-table-column="thresholds"]').textContent(),/3 шт\.1 шт\./);
@@ -760,8 +1097,8 @@ try {
   assert.deepEqual(await auditQ.locator('[data-movement-group-count]').allTextContents(),['1','1']);
   assert.deepEqual(await auditQ.locator('thead th').allTextContents(),['Наименование','Остаток до','Остаток после','Разница']);
   const auditValues=auditQ.locator('tbody [data-table-column="quantity"] .inventory-audit-value-line');
-  assert.deepEqual(await auditValues.allTextContents(),['+5 г','+1 шт.','−3 мл']);
-  assert.deepEqual(await auditQ.locator('tbody [data-table-column="actual"] .inventory-audit-value-line').allTextContents(),['25 г','2 шт.','17 мл']);
+  assert.deepEqual(await auditValues.allTextContents(),['+5 г','−3 мл']);
+  assert.deepEqual(await auditQ.locator('tbody [data-table-column="actual"] .inventory-audit-value-line').allTextContents(),['25 г','1 шт.','17 мл']);
   assert.deepEqual(await auditQ.locator('tbody [data-table-column="expected"] .inventory-audit-value-line').allTextContents(),['20 г','1 шт.','20 мл']);
   const auditNameHeader=auditQ.locator('thead th[data-table-column="name"]');
   assert.equal(await auditNameHeader.evaluate(node=>getComputedStyle(node).whiteSpace),'nowrap');
@@ -776,12 +1113,12 @@ try {
   await auditRow('smoke-audit-plus').locator('[data-inventory-movement]').click();
   await auditQ.waitFor({state:'visible'});
   assert.deepEqual(await auditQ.locator('summary').allTextContents(),['Излишки']);
-  assert.deepEqual(await auditQ.locator('tbody [data-table-column="quantity"]').allTextContents(),['+1 шт.']);
+  assert.deepEqual(await auditQ.locator('tbody [data-table-column="quantity"]').allTextContents(),['+1 шт. тары']);
   await auditQ.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await auditQ.waitFor({state:'detached'});
   await auditRow('smoke-audit-estimate').locator('[data-inventory-movement]').click();
   await auditQ.waitFor({state:'visible'});
-  assert.deepEqual(await auditQ.locator('tbody [data-table-column="expected"] .inventory-audit-value-line').allTextContents(),['59 г','≈ 1 шт.']);
+  assert.deepEqual(await auditQ.locator('tbody [data-table-column="expected"] .inventory-audit-value-line').allTextContents(),['59 г','1 шт.']);
   assert.deepEqual(await auditQ.locator('tbody [data-table-column="actual"] .inventory-audit-value-line').allTextContents(),['60 г','1 шт.']);
   assert.deepEqual(await auditQ.locator('tbody [data-table-column="quantity"] .inventory-audit-value-line').allTextContents(),['+1 г']);
   await auditQ.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
@@ -1166,8 +1503,9 @@ try {
   assert.equal(await helpButton.count(),1,'Help is a direct Q tool alongside settings');
   assert.ok(await helpButton.evaluate(node=>{const a=node.getBoundingClientRect();const b=node.parentElement.querySelector('[data-personal-account-limit]').getBoundingClientRect();return a.right<=b.left && Math.abs((a.top+a.height/2)-(b.top+b.height/2))<2;}),'Help and settings in the same row');
   const compactTools=await personalTools.evaluate(row=>['[data-personal-account-info]','[data-personal-account-limit]'].map(selector=>{const el=row.querySelector(selector);const rect=el.getBoundingClientRect();const style=getComputedStyle(el);return {width:rect.width,height:rect.height,border:style.borderTopWidth,background:style.backgroundColor,color:style.color};}));
-  for(const tool of compactTools){assert.equal(tool.width,28,'Q compact width');assert.equal(tool.height,28,'Q compact height');assert.equal(tool.border,'0px','Unframed Q icon');assert.equal(tool.background,'rgba(0, 0, 0, 0)','Transparent Q icon');}
-  assert.deepEqual(compactTools[0],compactTools[1],'Help and settings share geometry and style');
+  for(const tool of compactTools){assert.ok(Math.abs(tool.width-28)<0.1,'Q compact width');assert.ok(Math.abs(tool.height-28)<0.1,'Q compact height');assert.equal(tool.border,'0px','Unframed Q icon');assert.equal(tool.background,'rgba(0, 0, 0, 0)','Transparent Q icon');}
+  for(const key of ['width','height'])assert.ok(Math.abs(compactTools[0][key]-compactTools[1][key])<0.1,'Help and settings share '+key);
+  for(const key of ['border','background','color'])assert.equal(compactTools[0][key],compactTools[1][key],'Help and settings share '+key);
   const glyphs=await personalTools.evaluate(row=>['[data-personal-account-info]','[data-personal-account-limit]'].map(selector=>{const el=row.querySelector(selector);const glyph=el.firstElementChild;const a=el.getBoundingClientRect();const b=glyph.getBoundingClientRect();const s=getComputedStyle(glyph);return {width:b.width,height:b.height,dx:(b.left+b.width/2)-(a.left+a.width/2),dy:(b.top+b.height/2)-(a.top+a.height/2),border:parseFloat(s.borderTopWidth),radius:parseFloat(s.borderTopLeftRadius),color:s.color};}));
   assert.ok(Math.abs(glyphs[0].width-20)<0.1,'Info outline matches visible gear contour: width, subpixel tolerance');
   assert.ok(Math.abs(glyphs[0].height-20)<0.1,'Info outline matches visible gear contour: height, subpixel tolerance');

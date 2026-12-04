@@ -53,3 +53,61 @@ assert.match(stock,/\(consume \|\| receipt\) && inputUnit !== item\.unit/);
 assert.match(stock,/const receivedContainers = receipt && isWeighedInventoryItem\(item\)/);
 assert.match(stock,/const physicalPieceCount = item\.receiptUnit === 'шт\.'/);
 console.log('PASS: current receipt/consumption/price contract, no guessed pack conversion, historical dates and thresholds');
+
+
+// Execute the shared balance and stocktake converters, including old ledger
+// aliases; no browser or real warehouse data is required for these cases.
+const stripStockModule=source=>source.replace(/^import\s+[\s\S]*?from\s+['"][^'"]+['"];\s*/gm,'').replace(/^export /gm,'');
+const targetSource=read('core/inventory/stock-targets.js');
+const targetStart=targetSource.indexOf('export function inventoryDisplayBalance(');
+const targetEnd=targetSource.indexOf('export function inventoryDisplayTarget(',targetStart);
+const balanceFactory=new Function('stockPackPieces','isWeighedInventoryItem','INVENTORY_TOTAL_SCOPE','itemLocationBalance',
+  stripStockModule(targetSource.slice(targetStart,targetEnd))+'\n'+stripStockModule(read('core/inventory/stock-table-values.js'))+'\nreturn {stockTableBalanceValues,stockTableUnitFactor,stockTableReceiptUnit};');
+const balanceHelpers=balanceFactory(packPieces,item=>['г','гр','гр.','грамм','граммы'].includes(String(item.unit).toLocaleLowerCase('ru-RU')),'total',(item,scope)=>Number(item.locationBalances?.find(row=>row.locationId===scope)?.balance||0));
+const {stockTableBalanceValues:balanceValues,stockTableUnitFactor:unitFactor,stockTableReceiptUnit:receiptUnit}=balanceHelpers;
+const oldTube={unit:'Гр',receiptUnit:'шт.',consumeUnit:'г',balance:155,packageQuantity:85};
+const exact=balanceValues(oldTube);
+assert.deepEqual(exact,{quantity:155,unit:'г',count:2,countUnit:'шт.',estimated:false});
+assert.equal(balanceValues({...oldTube,unit:'гр.'}).count,2);
+assert.equal(balanceValues({...oldTube,containerCount:3}).count,2,'Calculated minimum is separate from observed physical tare');
+assert.equal(balanceValues({...oldTube,balance:0}).count,0);
+for(const [mass,count] of [[0,0],[0.001,1],[10,1],[24,1],[67,1],[85,1],[85.001,2],[137,2],[155,2],[170,2],[170.001,3]]){
+  const converted=balanceValues({...oldTube,balance:mass});
+  assert.equal(converted.count,count,'Minimum physical capacity at '+mass+' g');
+  assert.equal(converted.quantity,mass,'Net mass never changes');
+}
+assert.equal(balanceValues({...oldTube,packageQuantity:null,conversionRules:[{unit:'Шт.',stockPerUnit:85}]}).count,2);
+assert.equal(balanceValues({...oldTube,packageQuantity:null}).count,null,'Unknown capacity never invents a piece count');
+assert.equal(balanceValues({...oldTube,locationBalances:[{locationId:'a',balance:70}]},'a').count,1);
+const nominalTube={unit:'шт.',receiptUnit:'шт.',consumeUnit:'г',nominalUnit:'г',nominalQuantity:85,balance:155/85};
+assert.ok(Math.abs(balanceValues(nominalTube).quantity-155)<1e-9);
+assert.equal(balanceValues(nominalTube).count,2);
+assert.ok(Math.abs(155*unitFactor(nominalTube,'г')-nominalTube.balance)<1e-9);
+const explicitRule={...nominalTube,conversionRules:[{unit:'Гр.',stockPerUnit:0.01}],balance:1.55};
+assert.ok(Math.abs(balanceValues(explicitRule).quantity-155)<1e-9);
+assert.equal(balanceValues(explicitRule).count,2);
+const measure=new Function('netStocktakeGrams','stockTableReceiptUnit','stockTableUnitFactor',stripStockModule(read('core/inventory/stocktake-units.js'))+'\nreturn {stocktakeMeasure,stocktakeBalanceLabel};')(({gross,containers,tareWeight})=>gross-containers*tareWeight,receiptUnit,unitFactor);
+assert.equal(measure.stocktakeBalanceLabel(oldTube,exact),'2 шт · 155 г');
+assert.equal(measure.stocktakeBalanceLabel(oldTube,balanceValues({...oldTube,containerCount:2})),'2 шт · 155 г');
+assert.equal(measure.stocktakeMeasure({...nominalTube,tareWeight:10},{count:'2',amount:'175'}).actual,Math.round(nominalTube.balance*1000)/1000);
+console.log('PASS: shared stock balance, legacy gram aliases, exact/estimated counts, bidirectional conversions and stocktake display');
+
+const ownerTube={itemId:'owner-example',name:'Краска',unit:'г',receiptUnit:'шт.',consumeUnit:'г',packageQuantity:85,grossWeight:100,tareWeight:15,containerCount:6};
+let ownerMass=85;
+const ownerBalance=()=>balanceValues({...ownerTube,balance:ownerMass});
+assert.equal(ownerBalance().count,1);
+ownerMass+=5*unitFactor(ownerTube,'шт.');
+assert.equal(ownerMass,510);
+assert.equal(ownerBalance().count,6);
+for(const [spent,expected,count] of [[10,500,6],[33,467,6],[60,407,5],[12,395,5]]){
+  ownerMass-=spent;
+  assert.equal(ownerBalance().quantity,expected);
+  assert.equal(ownerBalance().count,count);
+}
+const observed=measure.stocktakeMeasure({...ownerTube,balance:ownerMass},{count:'5',amount:'469'});
+assert.equal(observed.actual,394);
+assert.equal(observed.containers,5);
+assert.equal(observed.actual-ownerMass,-1);
+assert.equal(balanceValues({...ownerTube,balance:observed.actual,containerCount:observed.containers}).count,5);
+assert.equal(measure.stocktakeBalanceLabel(ownerTube,ownerBalance()),'5 шт · 395 г');
+console.log('PASS: owner exact receipt/consumption/stocktake chain, 5 actual containers, 5 calculated minimum containers, -1 g');

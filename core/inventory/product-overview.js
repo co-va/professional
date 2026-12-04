@@ -158,6 +158,7 @@ function productCardFields(item, stockScope = INVENTORY_TOTAL_SCOPE) {
   const entries = [
     ['manufacturer', inventoryFieldLabel('manufacturer', 'Производитель'), item.manufacturer],
     ['name', 'Наименование', item.name],
+    ['code','Код',item.code],
     ['sku', 'Артикул', item.sku],
     ['basePrice', 'Стоимость', money(inventoryReceiptCost(item, stockScope))],
     ['storage', 'Склад', stockScopeName(stockScope)],
