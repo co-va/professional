@@ -103,3 +103,20 @@ assert.match(inventory,/items\.filter\(item => supplierPurchase\(item\)\.locked\
 assert.match(inventory,/if \(perItem && definition\.value === 'referencePrice' && supplierPurchase\(item\)\.locked\) continue/);
 assert.doesNotMatch(inventory,/itemPrimaryPrice\(/);
 console.log('PASS: stock and bulk editor share one supplier price/lock mechanism');
+
+/* Owner-approved stock mobile field order: use the actual picker function. */
+const pickerCode=inventory.slice(inventory.indexOf('function stockMobileEditFields('),inventory.indexOf('function openStockMobileEditor('));
+const pickerCriteria=[{id:'criterion',name:'Критерий'},{id:'value',name:'Значение'},{id:'manufacturer',legacyField:'manufacturer',name:'Производитель'}];
+const pickerColumns=['position','code','name','catalogName','receiptUnit','packageQuantity','tareWeight','consumeQuantity','supplierNames','price','targetStock','minStock','classification','sku','unit','grossWeight','salePrice','canConsume'].map(key=>({key,label:key}));
+const picker=new Function('inventoryCriterionGroups','stockDesktopColumns','stockTableField','stockTableDraftContext',pickerCode+'\nreturn stockMobileEditFields;')(()=>pickerCriteria,()=>pickerColumns,(item,key)=>key!=='tareWeight'||item.tare, item=>item);
+const expectedPickerKeys=['position','code','name','catalogName','sku','barcode','criterion:manufacturer','criterion:criterion','criterion:value','supplierNames','receiptUnit','packageQuantity','consumeUnit','contentAmount','canConsume','consumeQuantity','price','canSell','saleMarkup','saleMarkupMode','minStock','targetStock'];
+const pickerEdit={changes:new Map()};
+assert.deepEqual(picker([{itemId:'a'}],pickerEdit).map(x=>x.key),expectedPickerKeys);
+assert.deepEqual(picker([{itemId:'a',tare:true}],pickerEdit).map(x=>x.key),[...expectedPickerKeys.slice(0,16),'tareWeight',...expectedPickerKeys.slice(16)]);
+assert.deepEqual(picker([{itemId:'a'}],pickerEdit).map(x=>x.section),[0,0,0,0,0,0,1,1,1,1,2,2,2,2,2,2,3,3,3,3,4,4]);
+assert.match(inventory,/stock-mobile-edit-fields/);
+assert.match(inventory,/inlineEditorMenuFooter\(\{disabled:true\}\)/);
+const pickerCSS=readFileSync('ui/v2/v2.css','utf8');
+assert.match(pickerCSS,/\[data-inline-editor-menu-footer\]>button\{[^}]*flex:0 0 auto;width:auto;[^}]*height:var\(--ui-button-height\)/);
+assert.match(pickerCSS,/stock-mobile-edit-fields\{grid-template-columns:minmax\(0,1fr\);gap:12px\}/);
+console.log('PASS: stock mobile editor ordered groups, conditional tare and compact shared action');

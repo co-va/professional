@@ -1190,18 +1190,35 @@ function stockMobileViewValues(item){
   return [numberText(inventoryDisplayBalance(item,STOCK_VIEW.storageScope))+' '+(item.unit||''),item.lastPurchasePrice==null?'':moneyText(item.lastPurchasePrice)].filter(Boolean);
 }
 function stockMobileEditFields(items,edit){
+  const criteria=inventoryCriterionGroups();
   const columns=[...stockDesktopColumns().filter(c=>!['classification','sku','unit','grossWeight','salePrice','canConsume'].includes(c.key)),
-    ...inventoryCriterionGroups().map(group=>({key:'criterion:'+group.id,label:group.name})),
+    ...criteria.map(group=>({key:'criterion:'+group.id,label:group.name})),
     {key:'sku',label:'Артикул'},{key:'barcode',label:'Штрихкод'},{key:'consumeUnit',label:'Ед. учёта'},
     {key:'contentAmount',label:'Масса брутто'},{key:'canConsume',label:'Расход'},{key:'canSell',label:'Продажа'},
     {key:'saleMarkup',label:'Наценка'},{key:'saleMarkupMode',label:'Ед. наценки'}];
-  return [...new Map(columns.map(column=>[column.key,column])).values()].filter(column=>column.key==='price'||column.key==='supplierNames'||items.some(item=>stockTableField(item,column.key,inventoryCriterionGroups(),stockTableDraftContext(item,edit.changes.get(String(item.itemId))))));
+  const available=new Map([...new Map(columns.map(column=>[column.key,column])).values()].filter(column=>column.key==='price'||column.key==='supplierNames'||items.some(item=>stockTableField(item,column.key,criteria,stockTableDraftContext(item,edit.changes.get(String(item.itemId)))))).map(column=>[column.key,column]));
+  const isManufacturer=group=>group.legacyField==='manufacturer'||group.id==='manufacturer';
+  const criterionKeys=[...criteria.filter(isManufacturer),...criteria.filter(group=>!isManufacturer(group))].map(group=>'criterion:'+group.id);
+  // Owner-approved row-major order. Keep conditional fields and custom criteria.
+  const sections=[
+    ['position','code','name','catalogName','sku','barcode'],
+    [...criterionKeys,'supplierNames'],
+    ['receiptUnit','packageQuantity','consumeUnit','contentAmount','canConsume','consumeQuantity','tareWeight'],
+    ['price','canSell','saleMarkup','saleMarkupMode'],
+    ['minStock','targetStock'],
+  ];
+  const fields=sections.flatMap((keys,section)=>keys.flatMap(key=>{
+    const column=available.get(key);if(!column)return [];
+    available.delete(key);return [{...column,section}];
+  }));
+  return [...fields,...[...available.values()].map(column=>({...column,section:sections.length}))];
 }
 function openStockMobileEditor(anchor,items,edit,onChange){
   prepareInlineEditorAnchor(anchor);
   const fields=stockMobileEditFields(items,edit);
   if(!fields.length)return openNotice({title:'Редактор',message:'Нет доступных полей.'});
-  const popup=mountModal(anchor,modal('<div class="sort-grouping-options">'+fields.map(column=>compactCheck({label:column.label,checked:false,data:'data-stock-mobile-edit-field="'+escapeHtml(column.key)+'"'})).join('')+'</div>'+
+  const groups=[...new Set(fields.map(field=>field.section))].map(section=>fields.filter(field=>field.section===section));
+  const popup=mountModal(anchor,modal('<div class="sort-grouping-options stock-mobile-edit-fields">'+groups.map(group=>'<div class="stock-mobile-edit-group">'+group.map(column=>compactCheck({label:column.label,checked:false,data:'data-stock-mobile-edit-field="'+escapeHtml(column.key)+'"'})).join('')+'</div>').join('')+'</div>'+
     inlineEditorMenuFooter({disabled:true}),
     {variant:'x',title:'Редактор',surface:'app',className:'people-action-popup people-sort-popup'}));
   if(!popup)return;
