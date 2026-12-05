@@ -72,6 +72,38 @@ export function syncTableGroupVisibility(entries) {
   }
 }
 
+// Shared list-form table rendering. Existing CSS/DOM names remain compatible.
+export function tableGroupSection(title, content, nested = false, count = null, check = '', reorderId = '', level = '', colorStyle = '') {
+  const countMarkup = Number.isSafeInteger(count) && count >= 0
+    ? '<span class="ui-list__secondary">' + count + ' поз.</span>' : '';
+  const selection = check ? '<div class="inventory-editor-heading__selection">' + check + '</div>' : '';
+  // Count and reordering share one controls slot, so they never overlap.
+  const reorderMarkup = reorderId
+    ? '<span class="list-entry__reorder-handle" data-reorder-handle role="button" tabindex="0" ' +
+      'aria-label="Переместить группу ' + escapeHtml(title) + '">' +
+      '<span aria-hidden="true">⋮⋮</span></span>' : '';
+  const controls = countMarkup || reorderMarkup
+    ? '<div class="inventory-editor-heading__controls">' + countMarkup + reorderMarkup + '</div>' : '';
+  return '<section class="inventory-editor-panel' + (nested ? ' inventory-editor-panel--nested' : '') +
+    (check ? ' inventory-editor-panel--catalog-choice' : '') +
+    (reorderId ? ' inventory-stock-category' : '') + '"' +
+    (reorderId ? ' data-stock-category data-reorder-id="' + escapeHtml(reorderId) + '"' : '') +
+    (level ? ' data-table-group-level="' + escapeHtml(level) + '"' : '') +
+    (colorStyle ? ' style="'+escapeHtml(colorStyle)+'"' : '') + '>' +
+    '<details><summary class="inventory-editor-summary">' + escapeHtml(title) + '</summary>' +
+    '<div class="inventory-editor-panel__body">' + content + '</div></details>' +
+    selection + controls + '</section>';
+}
+
+// Compact mobile operation table: shared shell and row, with domain-owned cells.
+// No column header or horizontal editor rail outside the explicit edit mode.
+export function compactTableList(rows,attribute,renderRow){
+  return '<div class="list-entries inventory-stock-category-sequence" '+attribute+'><div class="list-entries" data-stock-mobile-position-list>'+rows.map(renderRow).join('')+'</div></div>';
+}
+export function compactTableListRow({attribute,check,identity,cells}){
+  return '<div class="inventory-counterparty-product-row" '+attribute+'>'+check+identity+cells+'</div>';
+}
+
 export function bindDataTable(root, onSort) {
   root.querySelectorAll('[data-table-sort]').forEach(button => button.addEventListener('click', () => onSort(button.dataset.tableSort)));
 }
