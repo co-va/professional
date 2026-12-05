@@ -175,5 +175,10 @@ assert.match(inventory,/function openMovementDocument\(/);
 assert.match(inventory,/openStockTableAudit\(root,\{scope:INVENTORY_TOTAL_SCOPE,onSaved:refresh\}\)/);
 assert.match(inventory,/mobileCatalogTable\(rendered,'data-movement-mobile-list'/);
 assert.match(inventory,/openMovementOperations\(event.currentTarget,root,refresh\)/);
-assert.match(inventory,/movementJournalMarkup\(rows\)/);
+assert.match(inventory,/movementJournalMarkup\(rows,Boolean\(term/);
 console.log('PASS: movement register common filter, plus dispatch and shared document owner');
+
+const movementOwner=inventory.slice(inventory.indexOf('function openMovementDocument('),inventory.indexOf('function openMovementEditor('));
+assert.doesNotMatch(movementOwner,/name:'movementKind'|syncDirection/);
+assert.match(movementOwner,/if\(!tr\|\|busy\|\|!\(target.matches/);
+assert.match(movementOwner,/visibleIds.has\(String\(item.itemId\)\)\|\|activeRows\(\).has/);
