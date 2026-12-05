@@ -1,4 +1,7 @@
 :root{
+  /* Canonical table geometry: all renderers and portals inherit these two values. */
+  --h-list-row:44px;
+  --desktop-table-disclosure-row:30px;
   --v2-base:var(--surface-dark);
   --v2-white:#FFFFFF;
   --v2-inner-surface:#F5F5F3;
@@ -793,8 +796,6 @@
  
 }
 
-/* Shared table geometry tokens are defined for every viewport. */
-.v2-app--workspace{--h-list-row:44px;--desktop-table-disclosure-row:30px}
 
 /* Shared desktop H grid: the title starts at the left work-area inset,
    the text back control ends at the right inset; never center the work area.
