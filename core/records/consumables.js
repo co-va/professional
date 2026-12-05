@@ -238,7 +238,7 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
     host.innerHTML=inventoryTable(groups.flatMap(nestedTableRows),columns,'Расходники',{columnLayout:true});
     const allActual=groups.flatMap(nestedTableRows).filter(row=>!row.norm);
     layer.querySelector('[data-record-consumption-costs]').innerHTML=editing?data.map((service,si)=>'<p class="ui-list__secondary" data-record-consumption-cost="'+si+'"></p>').join(''):
-      (allActual.length?'<div class="record-expense-total"><strong>Итого</strong>'+expenseTotalsMarkup(allActual.map(row=>row.row))+expenseCostMarkup(allActual.map(row=>row.cost))+'</div><p class="record-expense-cost-note">'+(posted?'По складским движениям':'Расчётная себестоимость')+(allActual.some(row=>row.cost==null)?' · * неполная; — нет данных':'')+'</p>':'');
+      (allActual.length?'<p class="record-expense-cost-note">'+(posted?'По складским движениям':'Расчётная себестоимость')+(allActual.some(row=>row.cost==null)?' · * неполная; — нет данных':'')+'</p>':'');
     const entries=applyNestedTableHierarchy(host,groups,{
       // All groups are initially expanded, including historical/saved
       // recipes. Only an explicit user fold is retained during rerender.
