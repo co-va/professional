@@ -255,11 +255,29 @@ try {
   const journalWorkplaceFixture=[{key:'smoke-day-a',name:'Тестовое пространство A',from:'09:00',to:'12:00',timeZone:'Europe/Moscow',color:'#AB80DE'},{key:'smoke-day-b',name:'Тестовое пространство B',from:'10:00',to:'13:00',timeZone:'Europe/Moscow',color:'#6CA57C'}];
   let journalWorkplaces=[],journalDays=[],journalTestProcedures=[],journalTestRecords=[];
   let movementWrite=null,orderAssociationWrite=null,smokeCriteria=[];
+  let repairEnabled=false,repairWrites=0,repairApplied=false;
+  const repairToken='a'.repeat(64);
+  const repairCandidate={lineId:'smoke-repair-line',recordId:'smoke-journal-record-a',movementId:'smoke-repair-movement',itemId:'smoke-stock-a',name:'Тестовый краситель',unit:'г',quantity:30,beforeAmount:40800,afterAmount:480,beforeUnitCost:1360,afterUnitCost:16,historicalPackPrice:1360,correctedFallbackRate:16,evidence:[{offerId:'smoke-offer',packPrice:1360,unitsPerOffer:85,unitPrice:16}]};
   const criteriaWrites=[];
   const catalogWrites=[];
   await page.route('**/*',async r=>{
     const url=new URL(r.request().url());
     if(isApi(url.href)) {
+      if(url.pathname.endsWith('/inventory/cost-repair/preview')){
+        if(!repairEnabled)return r.fulfill({status:404,contentType:'application/json',body:'{}'});
+        const {recordId}=r.request().postDataJSON();
+        assert.ok(recordId===''||recordId===repairCandidate.recordId);
+        const changes=repairApplied?[]:[repairCandidate];
+        return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({recordId,token:repairToken,changes,unresolved:[],scannedCount:1,beforeAmount:repairApplied?0:40800,afterAmount:repairApplied?0:480})});
+      }
+      if(url.pathname.endsWith('/inventory/cost-repair/apply')){
+        assert.equal(repairEnabled,true);assert.equal(repairApplied,false);
+        assert.deepEqual(r.request().postDataJSON(),{recordId:'',token:repairToken});
+        repairWrites++;repairApplied=true;
+        const line=smokeStock.movements.find(m=>m.movementId==='smoke-repair-movement').lines[0];
+        assert.equal(line.quantity,30);line.unitCost=16;line.amount=480;
+        return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({updatedCount:1,token:repairToken,beforeAmount:40800,afterAmount:480,unresolved:[]})});
+      }
       if(url.pathname.endsWith('/business-state/operational/days')&&r.request().method()==='PUT'){journalDays=r.request().postDataJSON().value;return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({value:journalDays})});}
       if(url.pathname.includes('/inventory/criteria')&&r.request().method()!=='GET')criteriaWrites.push(r.request().method());
       if(/\/inventory\/counterparties\/smoke-company\/catalog\/smoke-catalog-[abc]$/.test(url.pathname)&&r.request().method()==='PUT'){
@@ -1365,6 +1383,49 @@ try {
   assert.equal(movementWrite?.lines?.length,1);
   assert.equal(movementWrite?.lines?.[0]?.quantity,30);
   assert.equal(movementWrite?.lines?.[0]?.storageLocationId,'smoke-storage');
+  // A separate posted visit reproduces the owner's actual persisted price bug.
+  // Never fix it in the frontend or on open; the confirmed Core ACK changes
+  // the existing stock snapshot and the same table must render the result.
+  repairEnabled=true;
+  journalTestRecords[0].consumablesPosted=true;
+  journalTestRecords[0].consumableTemplates=[{procedureId:'smoke-journal-service',groups:[
+    {name:'Корни',items:[{itemId:'smoke-stock-a',quantity:30,unit:'г'}]},
+  ]}];
+  smokeStock.movements.push({movementId:'smoke-repair-movement',kind:'CONSUMPTION',sourceType:'record-consumption',
+    sourceId:'smoke-journal-record-a',recordId:'smoke-journal-record-a',procedureKey:'smoke-journal-service',
+    occurredAt:'2026-01-05T10:00:00Z',lines:[{lineId:'smoke-repair-line',itemId:'smoke-stock-a',name:'Тестовый краситель',unit:'г',direction:'OUT',quantity:30,unitCost:1360,amount:40800}]});
+  await page.reload({waitUntil:'domcontentloaded',timeout:60000});
+  await journalTools.waitFor({state:'visible'});
+  await page.evaluate(()=>window.dispatchEvent(new CustomEvent('professional:desktop-journal-date',{detail:{date:new Date(2026,0,5,12)}})));
+  journalPicker=await openJournalPicker();
+  await journalPicker.locator('[data-journal-workplace-choice="smoke-day-a"]').click();
+  await journalPicker.waitFor({state:'detached'});
+  await journalRecordA.waitFor({state:'visible'});
+  await journalRecordA.click();
+  await existingRecordQ.waitFor({state:'visible'});
+  await recordToolbar.locator('[data-record-view-consumables]').click();
+  const repairOpen=expenseQ.locator('[data-record-cost-repair-open]');
+  await repairOpen.waitFor({state:'visible',timeout:15000});
+  const actualCost=expenseTable.locator('tr[data-record-consumption-row] td[data-table-column="cost"]');
+  assert.match(await actualCost.innerText(),/40\s*800/);
+  assert.equal(repairWrites,0,'Opening the posted record and preview never writes');
+  await repairOpen.click();
+  const repairApply=page.locator('[data-cost-repair-apply]');
+  await repairApply.waitFor({state:'visible'});
+  const repairReview=page.locator('[data-modal]').filter({has:repairApply}).last();
+  assert.match(await repairReview.innerText(),/40\s*800/);
+  assert.match(await repairReview.innerText(),/480/);
+  assert.equal(repairWrites,0,'Review does not mutate any amount');
+  await repairApply.click();
+  await repairApply.waitFor({state:'detached',timeout:20000});
+  await page.waitForFunction(()=>document.querySelector('.record-consumption-q tr[data-record-consumption-row] td[data-table-column="cost"]')?.textContent?.includes('480'));
+  assert.equal(repairWrites,1);
+  assert.match(await actualCost.innerText(),/480\s*₽/);
+  assert.match(await expenseTable.locator('tr[data-record-consumption-row] td[data-table-column="usage"]').innerText(),/30\s*г/);
+  assert.equal(await expenseQ.locator('.record-expense-total').count(),0);
+  assert.equal(await repairOpen.count(),0,'Recovery action disappears after acknowledged correction');
+  console.log('PASS: posted historical cost 40800 -> 480 via reviewed Core recovery, quantity unchanged, no duplicate totals, no write on open');
+
   assert.equal(errors.length,0,errors.join('\n'));
   console.log('PASS: Desktop movement direction, no redundant purpose, counterparty selector and add, shared calendar, repeated X position selection, removal and synthetic save');
   await shell.locator('[data-v2-root-item="journal"]').click({timeout:15000});
