@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { chromium } from 'playwright';
-import { dataTable } from '../ui/page/page.js';
+import { dataTable, tableGroupSection, compactTableList, compactTableListRow } from '../ui/page/page.js';
+import { mobileInlineTableMarkup } from '../ui/lists/inline-editor.js';
 import { v2Shell } from '../ui/v2/shell.js';
-import { catalogDisclosure } from '../core/inventory/catalog-ui.js';
+import { catalogDisclosure, mobileCatalogTable, mobileCatalogRow } from '../core/inventory/catalog-ui.js';
 import { compactCheck } from '../ui/selection/check-list.js';
 import { list } from '../ui/lists/list.js';
 
@@ -109,6 +110,13 @@ try{
  assert.ok(!css.split('\n').some(line=>line.includes('.inventory-movement-detail-q [data-movement-detail-table]')&&/tr\[data-table-group-level\]>td\{|tbody tr:not\(\[data-table-group-level\]\)>td\{|\.ui-data-table\{/.test(line)),'Movement must not redefine canonical table appearance');
  // Exercise the existing mobile stock renderer (including selection and nested groups).
  const stockCheck=compactCheck({aria:'Выбрать'});
+ // Inventory is a consumer, not the owner of the view table renderers.
+ assert.equal(catalogDisclosure('Группа','Содержимое',true,1,stockCheck),tableGroupSection('Группа','Содержимое',true,1,stockCheck));
+ assert.equal(mobileCatalogTable,compactTableList);
+ assert.equal(mobileCatalogRow,compactTableListRow);
+ const compactView=compactTableList([{}],'data-view',()=>compactTableListRow({attribute:'data-row',check:stockCheck,identity:'Позиция',cells:'157 г'}));
+ assert.ok(!compactView.includes('data-stock-mobile-table-scroll'),'View must not use inline editor rail');
+ assert.ok(mobileInlineTableMarkup(canonicalMarkup).includes('data-stock-mobile-table-scroll'),'Editor keeps its separate horizontal rail');
  const product='<div class="list-entries" data-stock-mobile-position-list><div class="inventory-counterparty-product-row">'+stockCheck+list({className:'ui-list--dense',items:[{title:'Позиция',secondary:'123',right:'157 г'}]})+'</div></div>';
  const nested=catalogDisclosure('Значение',product,true,1,stockCheck,'','value').replace('<details>','<details open>');
  const stock=catalogDisclosure('Группа',nested,false,1,stockCheck,'','group').replace('<details>','<details open>');
