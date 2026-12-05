@@ -1746,5 +1746,40 @@ try {
   await journalPicker.waitFor({state:'detached'});
   console.log('PASS: Mobile Journal shared toolbar, no V, anchored schedule checkbox, existing overlap X and working day on/off');
 
+  // Install a browser clock before a fresh document. The previous regression
+  // scenarios use real time; only this isolated display test uses fake time.
+  await page.clock.install({time:new Date(2026,0,5,10,22,5)});
+  await page.reload({waitUntil:'domcontentloaded',timeout:60000});
+  await journalTools.waitFor({state:'visible'});
+  await page.evaluate(()=>window.dispatchEvent(new CustomEvent('professional:desktop-journal-date',{detail:{date:new Date(2026,0,5,12)}})));
+  journalPicker=await openJournalPicker();
+  await journalPicker.locator('[data-journal-workplace-choice="smoke-day-a"]').click();
+  await journalPicker.waitFor({state:'detached'});
+  const nowMarker=page.locator('[data-journal-timeline-host] [data-time-now]');
+  await nowMarker.waitFor({state:'visible'});
+  const readClock=()=>nowMarker.evaluate(node=>{
+    const track=node.parentElement,range=track.getBoundingClientRect(),line=node.getBoundingClientRect(),style=getComputedStyle(node);
+    return {text:node.textContent,y:line.y-range.y,height:range.height,percent:parseFloat(node.style.top),pointerEvents:style.pointerEvents,color:style.borderTopColor,minute:new Date().getHours()*60+new Date().getMinutes()};
+  });
+  const firstClock=await readClock();
+  assert.equal(firstClock.text,'10:22');
+  assert.equal(firstClock.color,'rgb(229, 57, 53)');
+  assert.equal(firstClock.pointerEvents,'none');
+  assert.ok(Math.abs(firstClock.percent-82/180*100)<0.001);
+  assert.ok(Math.abs(firstClock.y-firstClock.height*firstClock.percent/100)<1);
+  await page.clock.fastForward(60000);
+  const nextClock=await readClock();
+  assert.equal(nextClock.text,'10:23');
+  assert.ok(nextClock.y>firstClock.y);
+  assert.ok(Math.abs(nextClock.percent-83/180*100)<0.001);
+  await page.evaluate(()=>window.dispatchEvent(new CustomEvent('professional:desktop-journal-date',{detail:{date:new Date(2026,0,7,12)}})));
+  journalPicker=await openJournalPicker();
+  await journalPicker.locator('[data-journal-workplace-choice="smoke-day-b"]').click();
+  await journalPicker.waitFor({state:'detached'});
+  await nowMarker.waitFor({state:'attached'});
+  assert.equal(await nowMarker.isVisible(),false,'Other dates never show a current-time marker');
+  console.log('PASS: red current-time line aligned to minute scale, moves automatically, does not intercept clicks, hides on other dates');
+
+
   assert.equal(errors.length,0,errors.join('\n'));
 } finally {await browser.close();}
