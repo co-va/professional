@@ -1,4 +1,4 @@
-import { timeToMinutes, minutesToTime } from '../../core/time/index.js';
+import { timeToMinutes, minutesToTime, localDateKey } from '../../core/time/index.js';
 import { recordVisualState } from '../../core/record/state.js';
 
 const DAY_MINUTES = 24 * 60;
@@ -141,6 +141,54 @@ function slotsMarkup(start, end, { interactive = true, workStart = start, workEn
   return slots.join('');
 }
 
+// The clock follows Journal's existing local calendar and visible Time range.
+// It is presentation only and never creates a Time usage or changes availability.
+export function journalNowPosition({day='',start,end,now=new Date()}={}) {
+  if(!day||day!==localDateKey(now)||!Number.isFinite(start)||!Number.isFinite(end)||end<=start)return null;
+  const minute=now.getHours()*60+now.getMinutes();
+  if(minute<start||minute>end)return null;
+  return {label:minutesToTime(minute),percent:(minute-start)/(end-start)*100};
+}
+
+function nowTrackMarkup(day,start,end) {
+  if(!day)return '';
+  return `<div class="time-timeline__now-track" data-time-now-track data-time-now-day="${escape(day)}" data-time-now-start="${start}" data-time-now-end="${end}" aria-hidden="true"><div class="time-timeline__now" data-time-now hidden><span data-time-now-label></span></div></div>`;
+}
+
+function bindCurrentTime(root) {
+  const track=root.querySelector('[data-time-now-track]');
+  const marker=track?.querySelector('[data-time-now]');
+  const label=marker?.querySelector('[data-time-now-label]');
+  if(!track||!marker||!label)return ()=>{};
+  let timer=0,disposed=false;
+  const stop=()=>{
+    if(disposed)return;
+    disposed=true;
+    clearTimeout(timer);
+    document.removeEventListener('visibilitychange',refresh);
+    window.removeEventListener('pageshow',refresh);
+  };
+  function refresh() {
+    clearTimeout(timer);
+    if(disposed)return;
+    if(!root.isConnected){stop();return;}
+    const now=new Date();
+    const position=journalNowPosition({day:track.dataset.timeNowDay,start:Number(track.dataset.timeNowStart),end:Number(track.dataset.timeNowEnd),now});
+    marker.hidden=!position;
+    if(position){
+      label.textContent=position.label;
+      marker.style.top=position.percent+'%';
+    }
+    // Align with wall-clock minute boundaries, never count elapsed ticks.
+    // Recalculate when iOS returns from sleep or a backgrounded web app.
+    if(!document.hidden)timer=setTimeout(refresh,60000-(now.getTime()%60000)+10);
+  }
+  document.addEventListener('visibilitychange',refresh);
+  window.addEventListener('pageshow',refresh);
+  refresh();
+  return stop;
+}
+
 function aggregateTimeline(columns = [], { day = '', usageRenderer = usageMarkup, neutralBaseline = null } = {}) {
   const prepared = (Array.isArray(columns) ? columns : []).map((column) => {
     const start = timeToMinutes(column?.from);
@@ -181,7 +229,7 @@ function aggregateTimeline(columns = [], { day = '', usageRenderer = usageMarkup
     return `<div class="journal-work-column">${column?.hasWorkPlan === false ? '' : `<div class="journal-work-field${column?.conflict ? ' is-conflict' : ''}" role="button" tabindex="0" aria-label="Изменить рабочее пространство ${escape(column?.name || '')}" style="top:${top}%;height:${height}%" data-journal-work-field="${escape(column?.workplaceId || '')}"></div>`}${usages}</div>`;
   }).join('');
 
-  return `<div class="journal-day-columns" data-journal-day-columns><div class="journal-day-columns__inner" style="min-width:${minWidth}px;--journal-column-count:${prepared.length}"><div class="journal-day-columns__headings"><span aria-hidden="true"></span>${headings}</div><section class="time-timeline time-timeline--columns" data-time-timeline data-time-from="${escape(minutesToTime(start))}" data-time-to="${escape(minutesToTime(end))}" style="--time-total-minutes:${total}">${slotsMarkup(start, end, { interactive: false })}<div class="journal-work-columns">${fields}</div></section></div></div>`;
+  return `<div class="journal-day-columns" data-journal-day-columns><div class="journal-day-columns__inner" style="min-width:${minWidth}px;--journal-column-count:${prepared.length}"><div class="journal-day-columns__headings"><span aria-hidden="true"></span>${headings}</div><section class="time-timeline time-timeline--columns" data-time-timeline data-time-from="${escape(minutesToTime(start))}" data-time-to="${escape(minutesToTime(end))}" style="--time-total-minutes:${total}">${slotsMarkup(start, end, { interactive: false })}<div class="journal-work-columns">${fields}</div>${nowTrackMarkup(day,start,end)}</section></div></div>`;
 }
 
 export function journalDayTimeline({
@@ -224,7 +272,7 @@ const overlays = values.map((usage, index) => {
   return `<div class="time-timeline__usage" style="top:${top}%;height:${height}%${horizontal}" data-time-usage="${escape(usage.sourceId || usage.id)}">${renderUsage(usage, { interactive: true }, usageRenderer)}</div>`;
 }).join('');
 
-  return `<section class="time-timeline" data-time-timeline data-time-from="${escape(minutesToTime(start))}" data-time-to="${escape(minutesToTime(end))}" style="--time-total-minutes:${total}">${slotsMarkup(start, end, { interactive: interactiveSlots, workStart, workEnd })}<div class="time-timeline__usages">${overlays}</div></section>`;
+  return `<section class="time-timeline" data-time-timeline data-time-from="${escape(minutesToTime(start))}" data-time-to="${escape(minutesToTime(end))}" style="--time-total-minutes:${total}">${slotsMarkup(start, end, { interactive: interactiveSlots, workStart, workEnd })}<div class="time-timeline__usages">${overlays}</div>${nowTrackMarkup(day,start,end)}</section>`;
 }
 
 export function initJournalDayTimeline(root, {
@@ -259,4 +307,5 @@ export function initJournalDayTimeline(root, {
     const usageId = String(node.dataset.timeUsage || '');
     if (usageId) onUsageClick({ usageId });
   }));
+  return bindCurrentTime(root);
 }
