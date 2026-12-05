@@ -122,6 +122,8 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
           ...selected, quantity: text(current.unit) === text(selected.unit) ? current.quantity : null,
         };
       } else group.items.push(selected);
+      expandedRead.set(service,true);
+      expandedRead.set(group,true);
       error.textContent = '';
       render();
     });
@@ -159,7 +161,9 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
     host.innerHTML=inventoryTable(groups.flatMap(nestedTableRows),columns,'Расходники',{columnLayout:true});
     layer.querySelector('[data-record-consumption-costs]').innerHTML=editing?data.map((service,si)=>'<p class="ui-list__secondary" data-record-consumption-cost="'+si+'"></p>').join(''):'';
     const entries=applyNestedTableHierarchy(host,groups,{
-      openGroup:group=>expandedRead.has(group.key)?expandedRead.get(group.key):group.kind==='service'||(editing&&group.kind==='recipe'),
+      // All groups are initially expanded, including historical/saved
+      // recipes. Only an explicit user fold is retained during rerender.
+      openGroup:group=>expandedRead.get(group.key)!==false,
       groupCount:group=>group.kind==='service'?data[group.si].groups.reduce((n,g)=>n+g.items.length,0):group.rows.length,
       onToggle:(group,open)=>expandedRead.set(group.key,open),
       decorateHeading:({group,tr,heading,count,details,summary})=>{
@@ -290,6 +294,7 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
       const previous=choice==='standard'?null:dates[Number(choice)];
       if(choice!=='standard'&&!previous)return;
       service.groups=previous?actualGroups(previous,service.id):[];
+      service.groups.forEach(group=>expandedRead.set(group,true));
       service.templateChoice=previous?'record:'+text(previous.id):'standard';
       service.expanded=true;
       expandedRead.set(service,true);
@@ -305,7 +310,8 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
       editing = true;
       for (const service of data) {
         if (service.expanded && !service.groups.length) addGroup(service);
-        service.groups.forEach(group=>expandedRead.set(group,true));
+        // Existing manual folds are preserved when entering edit mode.
+        // Newly created groups have no saved fold and default to open.
       }
       render();
       return;
@@ -361,7 +367,7 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
   });
   const inventoryLoad = loadInventory({ preferRecent: true }).then(() => {
     loaded = true;
-    if (layer.isConnected && !host.contains(document.activeElement)) render();
+    if (layer.isConnected && !host.contains(document.activeElement) && !host.querySelector('.is-reordering')) render();
   });
   void inventoryLoad.catch(e => { if (layer.isConnected) error.textContent = text(e.message) || 'Склад недоступен.'; });
   render();

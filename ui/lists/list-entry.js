@@ -129,6 +129,14 @@ export function initV2ListReorder(root, {
   if (!host) return () => {};
 
   const entries = () => [...host.querySelectorAll(selector)];
+  // :scope belongs to the list host in querySelectorAll, but to the
+  // element itself in closest(). Resolve the ancestor without that prefix
+  // and verify membership in the original host-scoped selection.
+  const ancestorSelector = selector.replace(/^:scope\s*>\s*/, '');
+  const closestEntry = target => {
+    const node = target?.closest?.(ancestorSelector);
+    return node && entries().includes(node) ? node : null;
+  };
   const valueOf = (node) => String(node?.dataset?.[idAttribute] || '');
   const currentIds = () => entries().map(valueOf).filter(Boolean);
 
@@ -164,13 +172,13 @@ export function initV2ListReorder(root, {
     gesture.node.style.setProperty('--list-entry-drag-y', `${delta}px`);
 
     const hit = document.elementFromPoint?.(gesture.x, gesture.y);
-    let nearest = hit?.closest?.(selector);
+    let nearest = closestEntry(hit);
     if (!nearest || nearest === gesture.node || !host.contains(nearest)) {
       // Gaps between entries and list edges are legitimate drop locations.
       let distance = Infinity;
       nearest = null;
       for (const candidate of entries()) {
-        if (candidate === gesture.node) continue;
+        if (candidate === gesture.node || candidate.hidden) continue;
         const rect = candidate.getBoundingClientRect();
         const gap = gesture.y < rect.top ? rect.top - gesture.y
           : gesture.y > rect.bottom ? gesture.y - rect.bottom : 0;
@@ -253,7 +261,7 @@ export function initV2ListReorder(root, {
     if (saving || gesture) return;
     const handle = event.target.closest?.(handleSelector);
     if (!handle || !host.contains(handle)) { suppressClick = false; return; }
-    const node = handle.closest?.(selector);
+    const node = closestEntry(handle);
     if (!node || !host.contains(node)) return;
     event.preventDefault();
     event.stopPropagation();
@@ -305,7 +313,10 @@ export function initV2ListReorder(root, {
   };
 
   const onClick = (event) => {
-    if (suppressClick || event.target.closest?.(handleSelector)) {
+    const handle = event.target.closest?.(handleSelector);
+    // Several independent recipe/position reorder scopes can share one
+    // tbody. A sibling controller must not swallow this scope's clicks.
+    if (suppressClick || (handle && closestEntry(handle))) {
       event.preventDefault();
       event.stopImmediatePropagation();
       suppressClick = false;
@@ -315,7 +326,7 @@ export function initV2ListReorder(root, {
   const onKeyDown = (event) => {
     const handle = event.target.closest?.(handleSelector);
     if (!handle || !host.contains(handle) || saving) return;
-    const node = handle.closest?.(selector);
+    const node = closestEntry(handle);
     const all = entries();
     const index = all.indexOf(node);
     const change = event.key === 'ArrowUp' ? -1 : event.key === 'ArrowDown' ? 1 : 0;

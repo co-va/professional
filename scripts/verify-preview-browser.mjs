@@ -1840,6 +1840,10 @@ try {
     ['smoke-journal-record-b2','smoke-day-b','15:00','15:30',3000],
   ].map(([id,workplaceId,from,to,cost])=>({id,workplaceId,date:'2026-01-05',from,to,
     person:{key:'smoke-journal-person',name:'Тестовый клиент'},procedures:[{id:'smoke-journal-service',name:'Тестовая услуга записи',cost}]}));
+  journalTestRecords[0].consumableTemplates=[{procedureId:'smoke-journal-service',groups:[
+    {name:'Мытьё',items:[{itemId:'smoke-stock-a',quantity:11,unit:'г'},{itemId:'smoke-stock-b',quantity:22,unit:'мл'}]},
+    {name:'Укладка',items:[{itemId:'smoke-stock-a',quantity:33,unit:'г'}]},
+  ]}];
   await page.reload({waitUntil:'domcontentloaded',timeout:60000});
   await journalTools.waitFor({state:'visible'});
   await page.evaluate(()=>window.dispatchEvent(new CustomEvent('professional:desktop-journal-date',{detail:{date:new Date(2026,0,5,12)}})));
@@ -1864,6 +1868,46 @@ try {
   assert.equal(await existingRecordQ.locator('[data-v2-q-body] .record-status-controls [data-record-view-confirmed]').count(),1);
   assert.equal(await existingRecordQ.locator('[data-v2-q-body] .record-status-controls [data-record-view-attendance]').count(),2);
   assert.equal(await existingRecordQ.locator('[data-v2-q-body] [data-record-view-payment]').count(),1);
+  await recordToolbar.locator('[data-record-view-consumables]').click();
+  const expenseQ=page.locator('.record-consumption-q');
+  const expenseTable=expenseQ.locator('[data-record-consumption-services]');
+  await expenseTable.waitFor({state:'visible'});
+  await page.waitForFunction(()=>document.querySelectorAll('.record-consumption-q [data-record-consumption-row]:not([hidden])').length===3);
+  assert.equal(await expenseTable.locator('details:not([open])').count(),0,'Initial read mode opens every recipe and service');
+  const heights=await expenseTable.locator('tbody tr:visible').evaluateAll(nodes=>nodes.map(node=>({actual:node.getBoundingClientRect().height,expected:node.hasAttribute('data-table-group-level')?30:44})));
+  assert.ok(heights.every(h=>Math.abs(h.actual-h.expected)<=1),'Expense read rows use 30/44px: '+JSON.stringify(heights));
+  const serviceFold=expenseTable.locator('tr[data-table-group-level="group"] summary').first();
+  await serviceFold.click();
+  await page.waitForFunction(()=>document.querySelectorAll('.record-consumption-q [data-record-consumption-row]:not([hidden])').length===0);
+  await expenseTable.locator('[data-record-consumption-add="0"]').click();
+  await page.waitForFunction(()=>document.querySelectorAll('.record-consumption-q [data-record-consumption-recipe]:not([hidden])').length===3);
+  assert.equal(await expenseTable.locator('[data-record-consumption-row]:visible').count(),3,'Adding a group reopens the parent service');
+  assert.equal(await expenseTable.locator('[data-record-consumption-recipe] details:not([open])').count(),0);
+  await expenseTable.locator('[data-record-consumption-remove-group="0:2"]').click();
+  const recipeNames=()=>expenseTable.locator('input[data-record-consumption-name]').evaluateAll(nodes=>nodes.map(node=>node.value));
+  assert.deepEqual(await recipeNames(),['Мытьё','Укладка']);
+  const dragTo=async(from,to)=>{
+    const start=await from.boundingBox(),end=await to.boundingBox();
+    assert.ok(start&&end,'Visible reorder handles');
+    await page.mouse.move(start.x+start.width/2,start.y+start.height/2);
+    await page.mouse.down();
+    await page.mouse.move(end.x+end.width/2,end.y+end.height-2,{steps:10});
+    await page.mouse.up();
+  };
+  const recipeHandles=expenseTable.locator('[data-record-consumption-group-drag]');
+  await dragTo(recipeHandles.first(),recipeHandles.last());
+  await page.waitForFunction(()=>document.querySelector('.record-consumption-q input[data-record-consumption-name]')?.value==='Укладка');
+  assert.deepEqual(await recipeNames(),['Укладка','Мытьё'],'Moving group retains complete recipe');
+  assert.deepEqual(await expenseTable.locator('[data-record-consumption-quantity]').evaluateAll(nodes=>nodes.map(node=>node.value)),['33','11','22']);
+  const positionHandles=expenseTable.locator('tr[data-record-consumption-row="0:1"] [data-record-consumption-position-drag]');
+  await dragTo(positionHandles.first(),positionHandles.last());
+  await page.waitForFunction(()=>document.querySelector('.record-consumption-q [data-record-consumption-quantity="0:1:0"]')?.value==='22');
+  assert.deepEqual(await expenseTable.locator('[data-record-consumption-quantity]').evaluateAll(nodes=>nodes.map(node=>node.value)),['33','22','11'],'Only selected recipe positions reorder');
+  const editHeights=await expenseTable.locator('tbody tr:visible').evaluateAll(nodes=>nodes.map(node=>({actual:node.getBoundingClientRect().height,expected:node.hasAttribute('data-table-group-level')?30:44})));
+  assert.ok(editHeights.every(h=>Math.abs(h.actual-h.expected)<=1),'Expense editor rows use 30/44px: '+JSON.stringify(editHeights));
+  await expenseQ.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await expenseQ.waitFor({state:'detached'});
+  console.log('PASS: actual Record expense default open, add reopens parent, pointer reorder of full recipes and positions, 30/44px');
   await recordToolbar.locator('[data-record-view-actions]').click();
   const recordActions=page.locator('.record-view-actions-popup');
   await recordActions.waitFor({state:'visible'});
