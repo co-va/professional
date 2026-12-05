@@ -298,6 +298,7 @@ export function openRecordView(record, {
   professional = null,
   readOnlyHistory = false,
   presentation = 'z',
+  allowPersonHistory = false,
 } = {}) {
   if (!record?.id) return null;
 
@@ -308,7 +309,7 @@ export function openRecordView(record, {
   const baseCapabilities = readOnlyHistory
     ? { ...RECORD_VIEW_CAPABILITIES.account, contactIdentity: true }
     : recordViewCapabilities(context);
-  const capabilities = presentation === 'q' ? { ...baseCapabilities, personHistory: false } : baseCapabilities;
+  const capabilities = presentation === 'q' && !allowPersonHistory ? { ...baseCapabilities, personHistory: false } : baseCapabilities;
   const professionalDisplay = accountProfessionalDisplay(professional);
   let currentRecord = readOnlyHistory ? record : (getRecord(record.id) || record);
   let startTimer = null;

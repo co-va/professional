@@ -90,7 +90,7 @@ function bindRecordClicks(root, records) {
     const record = byId.get(String(node.dataset.journalListRecord || ''));
     if (!record) return;
     const { openRecordView } = await loadRecordViewModule();
-    openRecordView(record);
+    openRecordView(record, { presentation: 'q', allowPersonHistory: true });
   }));
 }
 

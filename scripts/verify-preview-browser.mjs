@@ -1656,9 +1656,16 @@ try {
   assert.equal(await journalPicker.locator(dayA).isChecked(),true);
   assert.equal(await journalPicker.locator(dayB).isChecked(),false);
   assert.match(await journalPicker.innerText(),/Без расписания/);
+  assert.equal(await journalPicker.locator('[data-journal-workplace-choice]').count(),2,'Only real workplaces, no aggregate Day');
+  await journalPicker.locator('[data-journal-workplace-choice="smoke-day-b"]').click();
+  await journalPicker.waitFor({state:'detached'});
+  assert.match(await page.locator('[data-journal-timeline-host]').innerText(),/Выходной день/,'Selecting an unscheduled workplace does not create WorkPlan');
+  journalPicker=await openJournalPicker();
+  assert.equal(await journalPicker.locator(dayB).isChecked(),false);
   await journalPicker.locator('[data-journal-workplace-choice="smoke-day-a"]').click();
   await journalPicker.waitFor({state:'detached'});
   assert.equal(await journalTools.locator('[data-journal-mobile-time]').isEnabled(),true);
+  assert.equal(await page.locator('[data-journal-day-columns]').count(),0,'Mobile uses the real single workplace grid');
   assert.equal(await journalTools.locator('[data-journal-mobile-report]').isDisabled(),true);
   const clock=journalTools.locator('[data-journal-mobile-time]');
   await clock.click();

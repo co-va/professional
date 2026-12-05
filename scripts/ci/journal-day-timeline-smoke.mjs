@@ -134,5 +134,11 @@ for(const markup of [single,aggregate]){
   assert.equal((markup.match(/data-time-now-track/g)||[]).length,1,'One current-time overlay per timeline, not one per workplace');
   assert.match(markup,/data-time-now-day="2026-11-15"/);
 }
+assert.match(daySource, /openRecordView\(source, \{ onClose: rerender, presentation: 'q', allowPersonHistory: true \}\)/);
+assert.match(journalSource, /groups\.push\(reportGroup\('', 'Итого', true\)\)/);
+assert.match(journalSource, /if\(report\)report\.disabled=dayViewState\.busyWorkplaces\.size===0/);
+assert.match(css, /\.time-timeline--columns \.time-timeline__slot\{[^}]*pointer-events:none/);
+assert.match(css, /\.journal-work-field\{[^}]*z-index:0/);
+assert.doesNotMatch(css, /\.journal-work-columns\{[^}]*z-index:2/);
 console.log('PASS: current-time marker respects date, minute precision, partial boundaries and shared aggregate scale');
 console.log('PASS: Day minute-precision slots, single/aggregate usage hit targets and original half-hour geometry');

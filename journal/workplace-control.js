@@ -149,7 +149,7 @@ export function openJournalWorkplaceControl({
 // picker, not the V settings sheet. Selection and schedule are independent.
 export function openJournalWorkplaceDropdown(anchor, {
   workplaces = [], workplaceId = ALL_WORKPLACES_ID, activeIds = new Set(),
-  busyIds = new Set(), mode = 'day', aggregateLabel = 'График дня',
+  busyIds = new Set(), mode = 'day', aggregateLabel = 'График дня', includeAggregate = true,
   onSelect = () => {}, onSchedule = () => {}, onGraph = null,
   graphLabel = 'График', recordCounts = {}, aggregateCount = 0, workplaceStats = {}, aggregateStats = null,
 } = {}) {
@@ -174,15 +174,16 @@ export function openJournalWorkplaceDropdown(anchor, {
   const available = day ? options.filter(item=>!activeIds.has(String(item.key))) : [];
   const add = available.length ? '<div class="journal-workplace-available-label">'+ADD_ICON+'<span>Рабочее пространство</span></div>'+available.map(row).join('') : '';
   const graph = typeof onGraph==='function' ? '<div class="people-action-menu">'+button(escapeHtml(graphLabel),{variant:'secondary',data:'data-journal-graph-mode'})+'</div>' : '';
-  const popup = mountModal(anchor,modal('<div class="inventory-storage-picker journal-workplace-dropdown">'+aggregate+scheduled.map(row).join('')+add+graph+'</div>',{
+  const popup = mountModal(anchor,modal('<div class="inventory-storage-picker journal-workplace-dropdown">'+(includeAggregate?aggregate:'')+scheduled.map(row).join('')+add+graph+'</div>',{
     title:'Рабочее пространство',variant:'x',xRole:'action',surface:'app',className:'people-action-popup inventory-storage-picker-x journal-workplace-popup',
   }));
   if(!popup)return null;
   popup.querySelectorAll('[data-journal-workplace-choice]').forEach(control=>control.addEventListener('click',()=>{
     const id=control.dataset.journalWorkplaceChoice;
-    if(id!==ALL_WORKPLACES_ID&&!options.some(item=>String(item.key)===id))return;
+    if(id===ALL_WORKPLACES_ID?!includeAggregate:!options.some(item=>String(item.key)===id))return;
     popup.v2Close?.();
-    if(day&&id!==ALL_WORKPLACES_ID&&!activeIds.has(id))onSchedule(id,true);
+    // Selecting a workplace is a view change; only its checkbox edits WorkPlan.
+    if(includeAggregate&&day&&id!==ALL_WORKPLACES_ID&&!activeIds.has(id))onSchedule(id,true);
     else onSelect(id);
   }));
   popup.querySelectorAll('[data-journal-workplace-schedule]').forEach(control=>control.addEventListener('change',()=>{

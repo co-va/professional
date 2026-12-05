@@ -51,7 +51,7 @@ function withFinancialState(usages = []) {
 async function openExistingRecord(record, rerender = () => {}) {
   const { openRecordView } = await import('../core/records/view.js');
   const source = record?.id ? record : { ...record, id: record?.sourceId };
-  if (!source?.id || !openRecordView(source, { onClose: rerender })) {
+  if (!source?.id || !openRecordView(source, { onClose: rerender, presentation: 'q', allowPersonHistory: true })) {
     throw new Error('Не удалось открыть запись.');
   }
 }
