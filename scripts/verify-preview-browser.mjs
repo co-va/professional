@@ -1383,49 +1383,6 @@ try {
   assert.equal(movementWrite?.lines?.length,1);
   assert.equal(movementWrite?.lines?.[0]?.quantity,30);
   assert.equal(movementWrite?.lines?.[0]?.storageLocationId,'smoke-storage');
-  // A separate posted visit reproduces the owner's actual persisted price bug.
-  // Never fix it in the frontend or on open; the confirmed Core ACK changes
-  // the existing stock snapshot and the same table must render the result.
-  repairEnabled=true;
-  journalTestRecords[0].consumablesPosted=true;
-  journalTestRecords[0].consumableTemplates=[{procedureId:'smoke-journal-service',groups:[
-    {name:'Корни',items:[{itemId:'smoke-stock-a',quantity:30,unit:'г'}]},
-  ]}];
-  smokeStock.movements.push({movementId:'smoke-repair-movement',kind:'CONSUMPTION',sourceType:'record-consumption',
-    sourceId:'smoke-journal-record-a',recordId:'smoke-journal-record-a',procedureKey:'smoke-journal-service',
-    occurredAt:'2026-01-05T10:00:00Z',lines:[{lineId:'smoke-repair-line',itemId:'smoke-stock-a',name:'Тестовый краситель',unit:'г',direction:'OUT',quantity:30,unitCost:1360,amount:40800}]});
-  await page.reload({waitUntil:'domcontentloaded',timeout:60000});
-  await journalTools.waitFor({state:'visible'});
-  await page.evaluate(()=>window.dispatchEvent(new CustomEvent('professional:desktop-journal-date',{detail:{date:new Date(2026,0,5,12)}})));
-  journalPicker=await openJournalPicker();
-  await journalPicker.locator('[data-journal-workplace-choice="smoke-day-a"]').click();
-  await journalPicker.waitFor({state:'detached'});
-  await journalRecordA.waitFor({state:'visible'});
-  await journalRecordA.click();
-  await existingRecordQ.waitFor({state:'visible'});
-  await recordToolbar.locator('[data-record-view-consumables]').click();
-  const repairOpen=expenseQ.locator('[data-record-cost-repair-open]');
-  await repairOpen.waitFor({state:'visible',timeout:15000});
-  const actualCost=expenseTable.locator('tr[data-record-consumption-row] td[data-table-column="cost"]');
-  assert.match(await actualCost.innerText(),/40\s*800/);
-  assert.equal(repairWrites,0,'Opening the posted record and preview never writes');
-  await repairOpen.click();
-  const repairApply=page.locator('[data-cost-repair-apply]');
-  await repairApply.waitFor({state:'visible'});
-  const repairReview=page.locator('[data-modal]').filter({has:repairApply}).last();
-  assert.match(await repairReview.innerText(),/40\s*800/);
-  assert.match(await repairReview.innerText(),/480/);
-  assert.equal(repairWrites,0,'Review does not mutate any amount');
-  await repairApply.click();
-  await repairApply.waitFor({state:'detached',timeout:20000});
-  await page.waitForFunction(()=>document.querySelector('.record-consumption-q tr[data-record-consumption-row] td[data-table-column="cost"]')?.textContent?.includes('480'));
-  assert.equal(repairWrites,1);
-  assert.match(await actualCost.innerText(),/480\s*₽/);
-  assert.match(await expenseTable.locator('tr[data-record-consumption-row] td[data-table-column="usage"]').innerText(),/30\s*г/);
-  assert.equal(await expenseQ.locator('.record-expense-total').count(),0);
-  assert.equal(await repairOpen.count(),0,'Recovery action disappears after acknowledged correction');
-  console.log('PASS: posted historical cost 40800 -> 480 via reviewed Core recovery, quantity unchanged, no duplicate totals, no write on open');
-
   assert.equal(errors.length,0,errors.join('\n'));
   console.log('PASS: Desktop movement direction, no redundant purpose, counterparty selector and add, shared calendar, repeated X position selection, removal and synthetic save');
   await shell.locator('[data-v2-root-item="journal"]').click({timeout:15000});
@@ -2040,6 +1997,49 @@ try {
   assert.deepEqual(await readReport(),reportA,'Report includes all workplaces irrespective of the selected one');
   console.log('PASS: existing Record Q, workplace-specific Day, independent all-workplace Z report, weighted average and schedule hours');
 
+
+  // A separate posted visit reproduces the owner's actual persisted price bug.
+  // Never fix it in the frontend or on open; the confirmed Core ACK changes
+  // the existing stock snapshot and the same table must render the result.
+  repairEnabled=true;
+  journalTestRecords[0].consumablesPosted=true;
+  journalTestRecords[0].consumableTemplates=[{procedureId:'smoke-journal-service',groups:[
+    {name:'Корни',items:[{itemId:'smoke-stock-a',quantity:30,unit:'г'}]},
+  ]}];
+  smokeStock.movements.push({movementId:'smoke-repair-movement',kind:'CONSUMPTION',sourceType:'record-consumption',
+    sourceId:'smoke-journal-record-a',recordId:'smoke-journal-record-a',procedureKey:'smoke-journal-service',
+    occurredAt:'2026-01-05T10:00:00Z',lines:[{lineId:'smoke-repair-line',itemId:'smoke-stock-a',name:'Тестовый краситель',unit:'г',direction:'OUT',quantity:30,unitCost:1360,amount:40800}]});
+  await page.reload({waitUntil:'domcontentloaded',timeout:60000});
+  await journalTools.waitFor({state:'visible'});
+  await page.evaluate(()=>window.dispatchEvent(new CustomEvent('professional:desktop-journal-date',{detail:{date:new Date(2026,0,5,12)}})));
+  journalPicker=await openJournalPicker();
+  await journalPicker.locator('[data-journal-workplace-choice="smoke-day-a"]').click();
+  await journalPicker.waitFor({state:'detached'});
+  await journalRecordA.waitFor({state:'visible'});
+  await journalRecordA.click();
+  await existingRecordQ.waitFor({state:'visible'});
+  await recordToolbar.locator('[data-record-view-consumables]').click();
+  const repairOpen=expenseQ.locator('[data-record-cost-repair-open]');
+  await repairOpen.waitFor({state:'visible',timeout:15000});
+  const actualCost=expenseTable.locator('tr[data-record-consumption-row] td[data-table-column="cost"]');
+  assert.match(await actualCost.innerText(),/40\s*800/);
+  assert.equal(repairWrites,0,'Opening the posted record and preview never writes');
+  await repairOpen.click();
+  const repairApply=page.locator('[data-cost-repair-apply]');
+  await repairApply.waitFor({state:'visible'});
+  const repairReview=page.locator('[data-modal]').filter({has:repairApply}).last();
+  assert.match(await repairReview.innerText(),/40\s*800/);
+  assert.match(await repairReview.innerText(),/480/);
+  assert.equal(repairWrites,0,'Review does not mutate any amount');
+  await repairApply.click();
+  await repairApply.waitFor({state:'detached',timeout:20000});
+  await page.waitForFunction(()=>document.querySelector('.record-consumption-q tr[data-record-consumption-row] td[data-table-column="cost"]')?.textContent?.includes('480'));
+  assert.equal(repairWrites,1);
+  assert.match(await actualCost.innerText(),/480\s*₽/);
+  assert.match(await expenseTable.locator('tr[data-record-consumption-row] td[data-table-column="usage"]').innerText(),/30\s*г/);
+  assert.equal(await expenseQ.locator('.record-expense-total').count(),0);
+  assert.equal(await repairOpen.count(),0,'Recovery action disappears after acknowledged correction');
+  console.log('PASS: posted historical cost 40800 -> 480 via reviewed Core recovery, quantity unchanged, no duplicate totals, no write on open');
 
   assert.equal(errors.length,0,errors.join('\n'));
 } finally {await browser.close();}
