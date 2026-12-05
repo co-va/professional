@@ -212,7 +212,7 @@ try {
     {id:'smoke-catalog-b',name:'Гель',brand:'Марка А',category:'Уход',productType:'Гель для ухода',unit:'',listPrice:200},
     {id:'smoke-catalog-c',name:'Крем другой марки',brand:'Марка Б',category:'Красители',unit:'шт.',listPrice:300}];
   const journalWorkplaceFixture=[{key:'smoke-day-a',name:'Тестовое пространство A',from:'09:00',to:'12:00',timeZone:'Europe/Moscow',color:'#AB80DE'},{key:'smoke-day-b',name:'Тестовое пространство B',from:'10:00',to:'13:00',timeZone:'Europe/Moscow',color:'#6CA57C'}];
-  let journalWorkplaces=[],journalDays=[],journalTestProcedures=[];
+  let journalWorkplaces=[],journalDays=[],journalTestProcedures=[],journalTestRecords=[];
   let movementWrite=null,orderAssociationWrite=null,smokeCriteria=[];
   const criteriaWrites=[];
   const catalogWrites=[];
@@ -252,7 +252,7 @@ try {
         url.pathname.endsWith('/loyalty/deposits/smoke-issued-1/settings')?{depositId:'smoke-issued-1',visibleToPersonOverride:r.request().postDataJSON()?.visibleToPerson}:
         url.pathname.endsWith('/loyalty/deposits')?[{depositId:'smoke-issued-1',programId:'smoke-program-0',programName:'Тестовый депозит 1',person:{key:'smoke-person',name:'Тестовый клиент',uei:'T001'},status:'active',balance:10000,fundedAmount:10000,cardSequence:1,fundedAt:'2026-01-01T10:00:00Z',terms:{amount:10000,amountMode:'fixed',termMode:'indefinite'},history:[{operationId:'smoke-funding',kind:'deposit-funding',direction:'in',amount:10000,occurredAt:'2026-01-01T10:00:00Z',recordedAt:'2026-01-02T10:00:00Z',origin:'application',walletName:'Наличные',recordId:'smoke-record'}]},{depositId:'smoke-issued-debt',programId:'smoke-program-0',programName:'Тестовый депозит 1',person:{key:'smoke-debt-person',name:'Долг'},status:'active',balance:20000,fundedAmount:20000,cardSequence:2,fundedAt:'2025-01-01T10:00:00Z',terms:{amount:50000,amountMode:'fixed',termMode:'dated',termStartDate:'2025-01-01',termEndDate:'2099-12-31'},history:[]},{depositId:'smoke-issued-future',programId:'smoke-program-0',programName:'Тестовый депозит 1',person:{key:'smoke-future-person',name:'Будущая карта'},status:'active',balance:20000,fundedAmount:20000,cardSequence:3,fundedAt:'2025-01-01T10:00:00Z',terms:{amount:50000,amountMode:'fixed',termMode:'dated',termStartDate:'2099-01-01',termEndDate:'2099-12-31'},history:[]}]:
         url.pathname.endsWith('/loyalty/personal-accounts')?[{personKey:'smoke-person',hasActivity:true,balance:0,debtTotal:0,movements:[{id:'smoke-event',kind:'funding',amount:100,occurredAt:'2026-01-01T10:00:00Z'}],debts:[]}]:
-        url.pathname.endsWith('/business-state/journal')?{records:[{id:'smoke-recipe-record',date:'2026-01-02',from:'10:00',to:'11:00',person:{key:'smoke-movement-person',uei:'T003',name:'Тестовый клиент'},procedures:[{id:'smoke-movement-procedure',name:'Тестовая процедура'},{id:'smoke-haircut',name:'Стрижка'}],consumablesPosted:true,consumableTemplates:[{procedureId:'smoke-movement-procedure',groups:[{name:'Корни',items:[{itemId:'smoke-stock-a',quantity:10,unit:'г'}]},{name:'Своя формула',items:[{itemId:'smoke-stock-a',quantity:20,unit:'г'}]}]}]}],recordEvents:[],people:[]}:
+        url.pathname.endsWith('/business-state/journal')?{records:[{id:'smoke-recipe-record',date:'2026-01-02',from:'10:00',to:'11:00',person:{key:'smoke-movement-person',uei:'T003',name:'Тестовый клиент'},procedures:[{id:'smoke-movement-procedure',name:'Тестовая процедура'},{id:'smoke-haircut',name:'Стрижка'}],consumablesPosted:true,consumableTemplates:[{procedureId:'smoke-movement-procedure',groups:[{name:'Корни',items:[{itemId:'smoke-stock-a',quantity:10,unit:'г'}]},{name:'Своя формула',items:[{itemId:'smoke-stock-a',quantity:20,unit:'г'}]}]}]},...journalTestRecords],recordEvents:[],people:[]}:
         url.pathname.endsWith('/business-state/operational')?{procedures:[{id:'smoke-movement-procedure',name:'Тестовая процедура'},...journalTestProcedures],days:journalDays}:
         url.pathname.endsWith('/auth/email-verification/status')?{email:'preview@example.invalid',verified:true}:{};
       if (url.pathname.endsWith('/business-state/operational')) await operationalReady;
@@ -1786,6 +1786,61 @@ try {
   await nowMarker.waitFor({state:'attached'});
   assert.equal(await nowMarker.isVisible(),false,'Other dates never show a current-time marker');
   console.log('PASS: red current-time line aligned to minute scale, moves automatically, does not intercept clicks, hides on other dates');
+
+  // A fresh two-workplace date checks the actual report and Q opening without
+  // touching the previous schedule mutation and stock fixtures.
+  journalDays=[
+    {date:'2026-01-05',workplaceId:'smoke-day-a',from:'09:00',to:'12:00'},
+    {date:'2026-01-05',workplaceId:'smoke-day-b',from:'13:00',to:'17:00'},
+  ];
+  journalTestRecords=[
+    ['smoke-journal-record-a','smoke-day-a','10:00','11:00',1000],
+    ['smoke-journal-record-b1','smoke-day-b','14:00','15:00',2000],
+    ['smoke-journal-record-b2','smoke-day-b','15:00','15:30',3000],
+  ].map(([id,workplaceId,from,to,cost])=>({id,workplaceId,date:'2026-01-05',from,to,
+    person:{key:'smoke-journal-person',name:'Тестовый клиент'},procedures:[{id:'smoke-journal-service',name:'Тестовая услуга записи',cost}]}));
+  await page.reload({waitUntil:'domcontentloaded',timeout:60000});
+  await journalTools.waitFor({state:'visible'});
+  await page.evaluate(()=>window.dispatchEvent(new CustomEvent('professional:desktop-journal-date',{detail:{date:new Date(2026,0,5,12)}})));
+  journalPicker=await openJournalPicker();
+  await journalPicker.locator('[data-journal-workplace-choice="smoke-day-a"]').click();
+  await journalPicker.waitFor({state:'detached'});
+  const journalRecordA=page.locator('[data-journal-timeline-host] [data-time-usage="smoke-journal-record-a"]');
+  await journalRecordA.waitFor({state:'visible'});
+  assert.equal(await page.locator('[data-journal-timeline-host] [data-time-usage]').count(),1);
+  await journalRecordA.click();
+  const existingRecordQ=page.locator('.record-view-q');
+  await existingRecordQ.waitFor({state:'visible'});
+  assert.equal(await existingRecordQ.getAttribute('data-v2-q'),'true','Existing Record opens in Q, not a second Z');
+  assert.equal(await page.locator('.record-view-z').count(),0);
+  await existingRecordQ.evaluate(node=>node.v2Close?.());
+  await existingRecordQ.waitFor({state:'detached'});
+  const readReport=async()=>{
+    await journalTools.locator('[data-journal-mobile-report]').click();
+    const receipt=page.locator('[data-read-only-sheet]');
+    await receipt.waitFor({state:'visible'});
+    assert.equal(await receipt.evaluate(node=>Boolean(node.closest('[data-v2-q="true"]'))),true,'Journal report is Q');
+    const groups=await receipt.locator('.read-only-sheet__group').evaluateAll(nodes=>nodes.map(node=>Object.fromEntries([...node.querySelectorAll('.read-only-sheet__row')].map(row=>[row.querySelector('span').textContent,row.querySelector('strong').textContent]))));
+    await receipt.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+    await receipt.waitFor({state:'detached'});
+    return groups;
+  };
+  const reportA=await readReport();
+  assert.equal(reportA.length,3);
+  assert.ok('Тестовое пространство A' in reportA[0]);
+  assert.ok('Тестовое пространство B' in reportA[1]);
+  assert.ok('Итого' in reportA[2]);
+  assert.deepEqual(reportA.map(g=>g['Кол-во записей']),['1','2','3']);
+  assert.deepEqual(reportA.map(g=>g['Сумма']),['1 000 р.','5 000 р.','6 000 р.']);
+  assert.deepEqual(reportA.map(g=>g['Средний чек записи']),['1 000 р.','2 500 р.','2 000 р.']);
+  assert.deepEqual(reportA.map(g=>g['Рабочие часы по графику']),['3','4','7']);
+  journalPicker=await openJournalPicker();
+  await journalPicker.locator('[data-journal-workplace-choice="smoke-day-b"]').click();
+  await journalPicker.waitFor({state:'detached'});
+  await page.locator('[data-journal-timeline-host] [data-time-usage="smoke-journal-record-b1"]').waitFor({state:'visible'});
+  assert.equal(await page.locator('[data-journal-timeline-host] [data-time-usage]').count(),2);
+  assert.deepEqual(await readReport(),reportA,'Report includes all workplaces irrespective of the selected one');
+  console.log('PASS: existing Record Q, workplace-specific Day, independent all-workplace Z report, weighted average and schedule hours');
 
 
   assert.equal(errors.length,0,errors.join('\n'));

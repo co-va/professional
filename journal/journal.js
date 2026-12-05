@@ -383,57 +383,57 @@ export function renderJournal(root, options = {}) {
       if (!spaces.has(id)) spaces.set(id, id ? 'Рабочее пространство (архив)' : 'Без рабочего пространства');
     }
     const reportGroup = (workplaceId, workplaceLabel, allMode = false) => {
-    const paymentStates = allMode ? allPaymentStates : allPaymentStates.filter(({record}) => String(record?.workplaceId || '') === workplaceId);
-    const records = paymentStates.map(({record}) => record);
-    const reportDays = allMode ? workingDays : workingDays.filter(item => String(item?.workplaceId || '') === workplaceId);
-    const procedureCount = records.reduce((sum, record) => sum + (Array.isArray(record?.procedures) ? record.procedures.length : 0), 0);
-    const hours = records.reduce((sum, record) => sum + recordDurationHours(record), 0);
-    const total = paymentStates.reduce((sum, { state }) => sum + Math.max(0, Number(state?.planTotal) || 0), 0);
-    const averageRecord = records.length ? total / records.length : 0;
-    const averageProcedure = procedureCount ? total / procedureCount : 0;
-    const averageHour = hours ? total / hours : 0;
-    const workingDayStats = isMonth ? getAllWorkplacesMonthStats(reportDays, catalog, selectedDate) : null;
-    const scheduledHours = (isMonth ? workingDayStats.totalMinutes : getWorkingDayTotalMinutes(reportDays, catalog, day)) / 60;
-    const workingDayCount = Math.max(0, Number(workingDayStats?.days || 0));
-    const averageWorkingDay = workingDayCount ? total / workingDayCount : 0;
-    const paidTotal = paymentStates.reduce((sum, item) => sum + Math.max(0, Number(item.state?.paidTotal) || 0), 0);
-    const tipsTotal = paymentStates.reduce((sum, item) => sum + Math.max(0, Number(item.state?.tipsTotal) || 0), 0);
-    const outstanding = paymentStates.filter((item) => Math.max(0, Number(item.state?.remaining) || 0) > 0.009);
-    const dueTotal = outstanding
-      .filter((item) => recordPaymentPresentation(item.record,item.state,catalog.find(w=>String(w?.key||'')===String(item.record?.workplaceId||''))?.timeZone).phase!=='after')
-      .reduce((sum, item) => sum + Math.max(0, Number(item.state?.remaining) || 0), 0);
-    const debtTotal = outstanding
-      .filter((item) => recordPaymentPresentation(item.record,item.state,catalog.find(w=>String(w?.key||'')===String(item.record?.workplaceId||''))?.timeZone).phase==='after')
-      .reduce((sum, item) => sum + Math.max(0, Number(item.state?.remaining) || 0), 0);
-    const statusRows = records.length
-      ? (outstanding.length === 0
-        ? [{ label: 'Статус', value: paymentStates.every(({ state }) => state?.fullyPaid) ? 'Оплачено' : 'К оплате' }]
-        : [
-          { label: 'Оплачено', value: formatRubles(paidTotal) },
-          dueTotal > 0.009 ? { label: 'К оплате', value: formatRubles(dueTotal) } : null,
-          debtTotal > 0.009 ? { label: 'Задолженность', value: formatRubles(debtTotal) } : null,
-        ].filter(Boolean))
-      : [];
-    const summaryRows = [
-      { label: workplaceLabel, value: periodLabel, strong: true },
-      { label: 'Кол-во записей', value: String(records.length) },
-      { label: 'Кол-во услуг', value: String(procedureCount) },
-      { label: 'Кол-во часов', value: formatNumber(hours) },
-      { label: 'Рабочие часы по графику', value: formatNumber(scheduledHours) },
-      isMonth ? { label: 'Кол-во рабочих дней', value: String(workingDayCount) } : null,
-      { label: 'Средний чек записи', value: formatRubles(averageRecord) },
-      { label: 'Средний чек услуги', value: formatRubles(averageProcedure) },
-      { label: 'Средний чек часа', value: formatRubles(averageHour) },
-      isMonth ? { label: 'Средний чек за рабочий день', value: formatRubles(averageWorkingDay) } : null,
-    ].filter(Boolean);
-    const paymentReport=recordPaymentReport(finance.operations,finance.ledger,records.map(r=>String(r.id)));
-    const paymentRows=paymentReport.prepayment>0?[{label:'Предоплата',value:formatRubles(paymentReport.prepayment)},...paymentReport.wallets.map(w=>({label:w.label,value:formatRubles(w.amount)}))]:[];
-    return [
-      summaryRows,
-      [...statusRows,...paymentRows],
-      [{ label: 'Tips', value: formatRubles(tipsTotal) }],
-      [{ label: 'Сумма', value: formatRubles(total), strong: true }],
-    ].flat();
+      const paymentStates = allMode ? allPaymentStates : allPaymentStates.filter(({record}) => String(record?.workplaceId || '') === workplaceId);
+      const records = paymentStates.map(({record}) => record);
+      const reportDays = allMode ? workingDays : workingDays.filter(item => String(item?.workplaceId || '') === workplaceId);
+      const procedureCount = records.reduce((sum, record) => sum + (Array.isArray(record?.procedures) ? record.procedures.length : 0), 0);
+      const hours = records.reduce((sum, record) => sum + recordDurationHours(record), 0);
+      const total = paymentStates.reduce((sum, { state }) => sum + Math.max(0, Number(state?.planTotal) || 0), 0);
+      const averageRecord = records.length ? total / records.length : 0;
+      const averageProcedure = procedureCount ? total / procedureCount : 0;
+      const averageHour = hours ? total / hours : 0;
+      const workingDayStats = isMonth ? getAllWorkplacesMonthStats(reportDays, catalog, selectedDate) : null;
+      const scheduledHours = (isMonth ? workingDayStats.totalMinutes : getWorkingDayTotalMinutes(reportDays, catalog, day)) / 60;
+      const workingDayCount = Math.max(0, Number(workingDayStats?.days || 0));
+      const averageWorkingDay = workingDayCount ? total / workingDayCount : 0;
+      const paidTotal = paymentStates.reduce((sum, item) => sum + Math.max(0, Number(item.state?.paidTotal) || 0), 0);
+      const tipsTotal = paymentStates.reduce((sum, item) => sum + Math.max(0, Number(item.state?.tipsTotal) || 0), 0);
+      const outstanding = paymentStates.filter((item) => Math.max(0, Number(item.state?.remaining) || 0) > 0.009);
+      const dueTotal = outstanding
+        .filter((item) => recordPaymentPresentation(item.record,item.state,catalog.find(w=>String(w?.key||'')===String(item.record?.workplaceId||''))?.timeZone).phase!=='after')
+        .reduce((sum, item) => sum + Math.max(0, Number(item.state?.remaining) || 0), 0);
+      const debtTotal = outstanding
+        .filter((item) => recordPaymentPresentation(item.record,item.state,catalog.find(w=>String(w?.key||'')===String(item.record?.workplaceId||''))?.timeZone).phase==='after')
+        .reduce((sum, item) => sum + Math.max(0, Number(item.state?.remaining) || 0), 0);
+      const statusRows = records.length
+        ? (outstanding.length === 0
+          ? [{ label: 'Статус', value: paymentStates.every(({ state }) => state?.fullyPaid) ? 'Оплачено' : 'К оплате' }]
+          : [
+            { label: 'Оплачено', value: formatRubles(paidTotal) },
+            dueTotal > 0.009 ? { label: 'К оплате', value: formatRubles(dueTotal) } : null,
+            debtTotal > 0.009 ? { label: 'Задолженность', value: formatRubles(debtTotal) } : null,
+          ].filter(Boolean))
+        : [];
+      const summaryRows = [
+        { label: workplaceLabel, value: periodLabel, strong: true },
+        { label: 'Кол-во записей', value: String(records.length) },
+        { label: 'Кол-во услуг', value: String(procedureCount) },
+        { label: 'Кол-во часов', value: formatNumber(hours) },
+        { label: 'Рабочие часы по графику', value: formatNumber(scheduledHours) },
+        isMonth ? { label: 'Кол-во рабочих дней', value: String(workingDayCount) } : null,
+        { label: 'Средний чек записи', value: formatRubles(averageRecord) },
+        { label: 'Средний чек услуги', value: formatRubles(averageProcedure) },
+        { label: 'Средний чек часа', value: formatRubles(averageHour) },
+        isMonth ? { label: 'Средний чек за рабочий день', value: formatRubles(averageWorkingDay) } : null,
+      ].filter(Boolean);
+      const paymentReport=recordPaymentReport(finance.operations,finance.ledger,records.map(r=>String(r.id)));
+      const paymentRows=paymentReport.prepayment>0?[{label:'Предоплата',value:formatRubles(paymentReport.prepayment)},...paymentReport.wallets.map(w=>({label:w.label,value:formatRubles(w.amount)}))]:[];
+      return [
+        summaryRows,
+        [...statusRows,...paymentRows],
+        [{ label: 'Tips', value: formatRubles(tipsTotal) }],
+        [{ label: 'Сумма', value: formatRubles(total), strong: true }],
+      ].flat();
     };
     const groups = [...spaces].map(([id, name]) => reportGroup(id, name));
     groups.push(reportGroup('', 'Итого', true));
