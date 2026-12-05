@@ -86,6 +86,7 @@ assert.deepEqual(back.filter(id=>id!=='247'),fullOrder.filter(id=>id!=='247'));
 assert.throws(()=>insertOrder(fullOrder,movedCream,creamOrder,id=>id==='247'?'other':'cream',{movedId:'247',targetId:'3',before:true}),/другую группу/);
 console.log('PASS: grouped catalog intake rank 247 to 3 shifts all intervening stock ranks, preserving other products');
 
+{
 /* Stock intake must hide every existing identity, even with zero balance. */
 const intakeSource=source.slice(source.indexOf('function stockIntakeBrandMatches('),source.indexOf('async function stockIntakeStatuses('));
 const intakeFilter=new Function('catalogStockManufacturer','supplierMatchKey','stockIdentifierPairs',intakeSource+'\nreturn stockIntakeAvailableRows;')(row=>String(row.brand||row.manufacturer||'').trim(),value=>String(value||'').trim().toUpperCase(),stockIdentifierPairs);
@@ -96,3 +97,5 @@ assert.deepEqual(intakeFilter({id:'supplier'},intakeRows,intakeStatuses,intakeSt
 assert.deepEqual(intakeFilter({id:'supplier'},intakeRows,intakeStatuses,intakeStock).map(row=>row.id),['new','other']);
 assert.deepEqual(intakeFilter({id:'supplier'},intakeRows,intakeStatuses,[...intakeStock,{balance:0,sku:'NEW'}],'CHI'),[]);
 console.log('PASS: scoped stock intake hides linked, matched, conflicting, unknown and existing zero-balance identities');
+
+}
