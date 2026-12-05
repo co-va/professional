@@ -11,7 +11,7 @@
  .ui-data-table--compact{border-color:var(--border);background:var(--white)}
  .ui-data-table--compact th,.ui-data-table--compact td{min-width:0;padding:8px 10px;vertical-align:middle;border-color:var(--border);font-size:14px}
  .ui-data-table--compact th{white-space:nowrap;background:var(--app-bg);font-weight:650}
- .ui-data-table--compact tbody tr:not([data-table-group-level])>td{box-sizing:border-box;height:var(--h-list-row,44px);min-height:var(--h-list-row,44px);max-height:var(--h-list-row,44px);background:var(--white);padding-block:4px;line-height:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;overflow-wrap:normal;word-break:normal}
+ .ui-data-table--compact tbody tr:not([data-table-group-level])>td{box-sizing:border-box;height:var(--h-list-row);min-height:var(--h-list-row);max-height:var(--h-list-row);background:var(--white);padding-block:4px;line-height:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;overflow-wrap:normal;word-break:normal}
  .ui-data-table--compact [data-table-narrow]{width:1%;white-space:nowrap}
  .ui-data-table--compact td>button:not(.ui-compact-button){border:0;padding:0;background:transparent;text-align:left;color:var(--text);font:inherit;cursor:pointer}
  .ui-data-table--compact th button{padding:0}
