@@ -1,4 +1,4 @@
-import { DATA_EXCHANGE_ICON, WORKPLACES_ICON, WORKING_TIME_ICON, Z_REPORT_ICON } from '../ui/buttons/index.js';
+import { DATA_EXCHANGE_ICON, WORKPLACES_ICON, WORKING_TIME_ICON, Z_REPORT_ICON, OPERATIONS_MENU_ICON } from '../ui/buttons/index.js';
 import { formatReportRubles as formatRubles, formatReportNumber as formatNumber } from '../ui/utils/values.js';
 import { recordDurationHours } from '../core/time/index.js';
 import { viewNavigation, initViewNavigation, ALL_WORKPLACES_ID, modal, mountModal, openDayWorkplaceControl, openSharedProfileSettingsMenu, workspaceHeaderContext, button } from '../ui/ui.js';
@@ -17,6 +17,8 @@ import { applyTimetableWorkingDays, makeTimetableDayOff, openTimetableDayTimeEdi
 import { getRecordsInRange, getRecordsForDay } from '../core/record/index.js';
 import { journalWorkplaceSelect, openJournalWorkplaceControl, updateJournalWorkplaceMetas, openJournalWorkplaceDropdown } from './workplace-control.js';
 import { renderJournalDay } from './день.js';
+import { openJournalActionMenu, openJournalAuxiliary, openJournalRecordAction } from './creation-flow.js';
+import { openNotice } from '../ui/modals/index.js';
 import { renderJournalMonth } from './месяц.js';
 import { getJournalListRecords, renderJournalList } from './список.js';
 import { openJournalExcel } from './excel.js';
@@ -577,6 +579,29 @@ export function renderJournal(root, options = {}) {
     return openJournalWorkplaceDropdown(anchor,{workplaces:getWorkplaces(),workplaceId:selectedWorkplaceId,mode:'list',aggregateLabel:'Общий список',recordCounts,aggregateCount:records.length,onSelect:selectWorkplace});
   };
 
+  const openCreationMenu = anchor => {
+    const date=dateKey(selectedDate);
+    const id=selectedWorkplaceId===ALL_WORKPLACES_ID?'':String(selectedWorkplaceId||'');
+    const active=getActiveDayWorkplaces(selectedDate,getWorkplaces());
+    const onCreated=()=>renderView();
+    const createEventAt=workplace=>openJournalAuxiliary({mode:'event',date,workplaceId:workplace.workplaceId,timeHint:workplace.from,onCreated,onCancel:onCreated});
+    const openEvent=()=>{
+      const selected=active.find(item=>item.workplaceId===id);
+      if(selected)return createEventAt(selected);
+      if(active.length===1)return createEventAt(active[0]);
+      if(!active.length)return openNotice({title:'Событие',message:'На выбранную дату нет рабочего времени.'});
+      return openJournalActionMenu(anchor,{title:'Рабочее пространство',items:active.map(item=>({id:item.workplaceId,label:item.name,onSelect:()=>createEventAt(item)}))});
+    };
+    return openJournalActionMenu(anchor,{items:[
+      // Standalone Sale requires the existing Finance/Inventory capability to
+      // complete atomically. Never simulate it by creating a timed Record.
+      {id:'sale',label:'Продажа',disabled:true,reason:'Продажа вне записи пока недоступна'},
+      {id:'record',label:'Запись',onSelect:()=>openJournalRecordAction({date,workplaceId:id,onCreated,onCancel:onCreated})},
+      {id:'note',label:'Заметки',onSelect:()=>openJournalAuxiliary({mode:'note',date,onCreated,onCancel:onCreated})},
+      {id:'event',label:'События',onSelect:openEvent},
+    ]});
+  };
+
   // Delegate once for this Journal instance: the Day source can survive server
   // refreshes without collecting extra click handlers.
   const handleSettingsClick = (event) => {
@@ -609,14 +634,17 @@ export function renderJournal(root, options = {}) {
     const secondaryNavigation = activeView === 'list'
       ? viewNavigation({ views: listModes, activeView: listMode, ariaLabel: 'Режим списка' })
       : '<div data-journal-period-navigation></div>';
-    const toolbar = wide ? `<div class="v2-journal-desktop-toolbar"><div data-journal-primary-navigation>${primaryNavigation}</div><div data-journal-secondary-navigation>${secondaryNavigation}</div><div class="v2-journal-desktop-actions">${activeView === 'day' ? button('Сегодня',{variant:'secondary',data:'data-journal-today'}) + button('Z-отчёт',{variant:'secondary',data:'data-journal-day-report'}) : ''}${activeView === 'list' ? button(DATA_EXCHANGE_ICON,{variant:'secondary',className:'v2-journal-excel-icon',data:'data-journal-direct-excel title="Обмен данными" aria-haspopup="dialog"',aria:'Обмен данными'}) : ''}</div></div>` : '';
+    const creationButton=button(OPERATIONS_MENU_ICON,{data:'data-journal-create-menu aria-haspopup="dialog"',aria:'Действия',className:'journal-create-menu-button'});
+    const toolbar = wide ? `<div class="v2-journal-desktop-toolbar"><div data-journal-primary-navigation>${primaryNavigation}</div><div data-journal-secondary-navigation>${secondaryNavigation}</div><div class="v2-journal-desktop-actions">${activeView === 'day' ? button('Сегодня',{variant:'secondary',data:'data-journal-today'}) + button('Z-отчёт',{variant:'secondary',data:'data-journal-day-report'}) : ''}${activeView === 'list' ? button(DATA_EXCHANGE_ICON,{variant:'secondary',className:'v2-journal-excel-icon',data:'data-journal-direct-excel title="Обмен данными" aria-haspopup="dialog"',aria:'Обмен данными'}) : ''}${creationButton}</div></div>` : '';
     const mobileActions=wide?'':'<div class="ui-header-actions" data-journal-mobile-actions>'+
       button(WORKPLACES_ICON,{data:'data-journal-mobile-workplaces data-v2-anchor-width="280" aria-haspopup="dialog"',aria:'Рабочее пространство'})+
       (activeView==='day'||(activeView==='month'&&monthMode==='graph')?button(WORKING_TIME_ICON,{variant:'secondary',data:'data-journal-mobile-time data-ui-toolbar-picker data-v2-anchor-width="240"',aria:'Рабочее время',disabled:activeView==='day'}):'')+
       (activeView==='day'||(activeView==='month'&&monthMode!=='graph')?button(Z_REPORT_ICON,{variant:'secondary',data:'data-journal-mobile-report',aria:'Z-отчёт',disabled:activeView==='day'}):'')+
-      (activeView==='list'?button(DATA_EXCHANGE_ICON,{variant:'secondary',data:'data-journal-mobile-excel',aria:'Обмен данными'}):'')+'</div>';
+      (activeView==='list'?button(DATA_EXCHANGE_ICON,{variant:'secondary',data:'data-journal-mobile-excel',aria:'Обмен данными'}):'')+creationButton+'</div>';
     const headerRows = setV2ZHeaderRows(root, wide ? [toolbar] : [mobileActions,primaryNavigation,secondaryNavigation]);
     const mobileTools=wide?null:headerRows[0];
+    const creationControl=headerRows[0]?.querySelector('[data-journal-create-menu]');
+    creationControl?.addEventListener('click',()=>openCreationMenu(creationControl));
     const workplaceButton=mobileTools?.querySelector('[data-journal-mobile-workplaces]');
     workplaceButton?.addEventListener('click',()=>openMobileWorkplaces(workplaceButton));
     mobileTools?.querySelector('[data-journal-mobile-time]')?.addEventListener('click',event=>{
