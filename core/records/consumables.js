@@ -179,9 +179,9 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
     const available=posted&&!editing&&signature()===initial&&
       (repairPlan?.changes?.length||repairPlan?.unresolved?.length);
     repairHost.hidden=!available;
-    repairHost.innerHTML=available?actionBlock(button('Проверить себестоимость',{
+    repairHost.innerHTML=available?button('Проверить себестоимость',{
       variant:'outline',data:'data-record-cost-repair-open',disabled:busy||repairBusy,
-    })):'';
+    }):'';
   }
   async function checkRecordCosts(){
     if(!posted||!layer.isConnected)return;
