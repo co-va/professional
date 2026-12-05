@@ -29,7 +29,7 @@
 .v2-app--workspace>.v2-layer-portal.is-anchored .modal--time-range-sheet .form-error:empty{display:none}
 /* Current-time marker uses the same geometry as Record overlays; no hit area. */
 .time-timeline__now-track{z-index:4}
-.time-timeline__now{position:absolute;left:0;right:0;height:0;border-top:1px solid #E53935;pointer-events:none;transition:none;animation:none}
+.time-timeline__now{position:absolute;left:0;right:0;height:0;border-top:1px solid #E53935;pointer-events:none}
 .time-timeline__now[hidden]{display:none}
 .time-timeline__now>span{position:absolute;right:100%;top:0;transform:translateY(-50%);margin-right:3px;padding:1px 3px;background:var(--white);color:#E53935;font-size:12px;font-weight:650;line-height:14px;white-space:nowrap;pointer-events:none}
 /* Anchored wheel picker: one compact presentation for both workspace sizes. */

@@ -1805,18 +1805,26 @@ try {
   await journalPicker.waitFor({state:'detached'});
   const nowMarker=page.locator('[data-journal-timeline-host] [data-time-now]');
   await nowMarker.waitFor({state:'visible'});
-  const readClock=()=>nowMarker.evaluate(node=>{
-    const track=node.parentElement,range=track.getBoundingClientRect(),line=node.getBoundingClientRect(),style=getComputedStyle(node);
-    return {text:node.textContent,y:line.y-range.y,height:range.height,percent:parseFloat(node.style.top),pointerEvents:style.pointerEvents,color:style.borderTopColor,minute:new Date().getHours()*60+new Date().getMinutes()};
-  });
-  const firstClock=await readClock();
+  // Journal can refresh the timeline during a clock tick. Sample the live
+  // document atomically rather than evaluating an already detached locator node.
+  const readClock=async expected=>{
+    const snapshot=await page.waitForFunction(expected=>{
+      const node=document.querySelector('[data-journal-timeline-host] [data-time-now]:not([hidden])');
+      if(!node?.isConnected||node.textContent!==expected)return null;
+      const track=node.parentElement,range=track.getBoundingClientRect(),line=node.getBoundingClientRect(),style=getComputedStyle(node);
+      if(range.height<=0||!style.borderTopColor)return null;
+      return {text:node.textContent,y:line.y-range.y,height:range.height,percent:parseFloat(node.style.top),pointerEvents:style.pointerEvents,color:style.borderTopColor,minute:new Date().getHours()*60+new Date().getMinutes()};
+    },expected,{timeout:10000,polling:100});
+    try{return await snapshot.jsonValue();}finally{await snapshot.dispose();}
+  };
+  const firstClock=await readClock('10:22');
   assert.equal(firstClock.text,'10:22');
   assert.equal(firstClock.color,'rgb(229, 57, 53)');
   assert.equal(firstClock.pointerEvents,'none');
   assert.ok(Math.abs(firstClock.percent-82/180*100)<0.001);
   assert.ok(Math.abs(firstClock.y-firstClock.height*firstClock.percent/100)<1);
   await page.clock.fastForward(60000);
-  const nextClock=await readClock();
+  const nextClock=await readClock('10:23');
   assert.equal(nextClock.text,'10:23');
   assert.ok(firstClock.height>0&&nextClock.height>0,'Current-time track has actual height: '+JSON.stringify({firstClock,nextClock}));
   assert.ok(nextClock.y>firstClock.y,'Current-time marker moves in real geometry: '+JSON.stringify({firstClock,nextClock}));
