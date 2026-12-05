@@ -256,7 +256,7 @@ function actionSheet({ cancelled = false, dropdown = false, showHistory = true, 
     !cancelled ? button('Корректировка', { variant: 'secondary', data: 'data-record-view-correct' }) : '',
     !cancelled ? button('Отмена', { variant: dropdown ? 'secondary' : 'danger', data: 'data-record-view-cancel' }) : '',
     showNotes ? button('Заметки', { variant: 'secondary', data: 'data-record-view-notes' }) : '',
-    button('Удалить', { variant: dropdown ? 'secondary' : 'critical', data: 'data-record-view-delete' }),
+    button('Удалить', { variant: dropdown ? 'secondary' : 'critical', className: dropdown ? 'ui-action-delete-text' : '', data: 'data-record-view-delete' }),
     showHistory ? button('История', { variant: 'secondary', data: 'data-record-view-history' }) : '',
   ].filter(Boolean).join('');
   return dropdown ? '<div class="people-action-menu">'+items+'</div>' : actionBlock(items);
@@ -382,8 +382,8 @@ export function openRecordView(record, {
   const confirmCancel = (source) => {
     const confirm = mountModal(document.body, modal(
       `<div class="modal-title"><h2>Отменить?</h2><p>Запись останется в истории, время освободится.</p></div>${actionBlock([
-        button('Назад', { variant: 'secondary', data: 'data-record-view-cancel-no' }),
         button('Отменить без удержания', { variant: 'danger', data: 'data-record-view-cancel-yes' }),
+        button('Не отменять', { variant: 'secondary', data: 'data-record-view-cancel-no' }),
       ].join(''))}`,
       { variant: 'x', surface: 'app', title: 'Отмена' },
     ));

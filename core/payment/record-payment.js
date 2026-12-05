@@ -596,7 +596,7 @@ async function openPaymentRefund(record, payment, onSaved) {
       ${field({ label: 'Сумма возврата', name: 'recordPaymentRefundAmount', type: 'number', value: remaining, min: 0, max: remaining, step: '0.01', inputmode: 'decimal' })}
       ${select({ label: 'Кошелёк', name: 'recordPaymentRefundWallet', value: defaultWalletId, options: [{ value: '', label: 'Выберите кошелёк' }, ...wallets.map((wallet) => ({ value: wallet.id, label: wallet.name }))], aria: 'Кошелёк возврата' })}
       ${datePicker({ label: 'Дата возврата', name: 'recordPaymentRefundDate', value: paymentDateValue(record, new Date()), showYear: false, modalVariant: 'bottom', modalClassName: 'modal--form-sheet', modalSurface: 'app', allowClear: false })}
-      ${button('Вернуть', { variant: 'danger', data: 'data-record-payment-refund-confirm' })}
+      ${actionBlock(button('Вернуть', { variant: 'danger', data: 'data-record-payment-refund-confirm' }))}
     </div>`,
     { variant: 'x', surface: 'app', title: 'Возврат', className: 'modal--form-sheet' },
   ));
@@ -670,7 +670,7 @@ function paymentActionsBody(state, extraActions = '', dropdown = false) {
   const items = [
     button('Корректировка оплаты', { variant: 'secondary', data: 'data-record-payment-correct' }),
     button(dropdown ? 'Возврат оплаты' : 'Возврат', { variant: dropdown ? 'secondary' : 'danger', data: 'data-record-payment-refund' }),
-    button(dropdown ? 'Удалить оплату' : 'Удаление оплаты', { variant: dropdown ? 'secondary' : 'critical', data: 'data-record-payment-delete' }),
+    button(dropdown ? 'Удалить оплату' : 'Удаление оплаты', { variant: dropdown ? 'secondary' : 'critical', className: dropdown ? 'ui-action-delete-text' : '', data: 'data-record-payment-delete' }),
     extraActions,
   ].filter(Boolean).join('');
   return dropdown ? '<div class="people-action-menu">'+items+'</div>' : actionBlock(items, { className: 'record-payment-actions' });

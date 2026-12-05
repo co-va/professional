@@ -15,6 +15,7 @@ try {
   // can fail. Exercise actual button/miniCard renderers with real CSS.
   const geometryPage=await browser.newPage({viewport:{width:1280,height:900}});
   const styles=['css/style.css','ui/buttons/buttons.css','ui/selection/check-list.css','ui/cards/mini-card.css','ui/page/page.css','ui/v2/v2.css','ui/inputs/keyboard.css'].map(p=>readFileSync(p,'utf8')).join('\n');
+  const xStyles=styles+'\n'+readFileSync('ui/modals/modal.css','utf8');
   const storage=button(STORAGE_ICON,{variant:'secondary',className:'desktop-q-action-slot',data:'data-inventory-position-transfer'});
   const plus=button(ADD_ICON,{className:'desktop-q-action-slot',data:'data-inventory-supplier-add'});
   const plain=button(STORAGE_ICON,{variant:'secondary',className:'desktop-q-action-slot',data:'data-geometry-generic'});
@@ -38,6 +39,24 @@ try {
     const zGeometry=await geometryPage.locator('[data-inventory-add-item]').evaluate(node=>({w:node.getBoundingClientRect().width,h:node.getBoundingClientRect().height,bg:getComputedStyle(node).backgroundColor}));
     assert.ok(Math.abs(zGeometry.w-36)<0.05&&Math.abs(zGeometry.h-36)<0.05,'Z icon 36x36');assert.equal(zGeometry.bg,desktop?'rgb(224, 214, 214)':'rgb(47, 51, 56)','Z add: contrast against H desktop / light mobile header');
   }
+  // Shared X footer and text-only destructive dropdown item: exercise both
+  // widths independently of the Journal/Finance fixture.
+  for(const viewport of [{width:1280,height:900},{width:390,height:844},{width:320,height:700}]){
+    await geometryPage.setViewportSize(viewport);
+    const xButton=button('Вернуть',{variant:'danger',data:'data-x-test-right'});
+    const safe=button('Не отменять',{variant:'secondary',data:'data-x-test-safe'});
+    const destructive=button('Отменить без удержания',{variant:'danger',data:'data-x-test-left'});
+    const menu=button('Возврат оплаты',{variant:'secondary',data:'data-x-test-refund'})+button('Удалить оплату',{variant:'secondary',className:'ui-action-delete-text',data:'data-x-test-delete'});
+    await geometryPage.setContent('<style>'+xStyles+'</style><div class="v2-app v2-app--workspace"><div data-v2-x-role="editor"><div class="v2-layer--bottom" style="position:relative;width:'+Math.min(440,viewport.width)+'px;max-height:none;animation:none"><div class="modal-actions">'+destructive+safe+'</div><div class="modal-actions">'+xButton+'</div><div class="people-action-menu">'+menu+'</div></div></div></div>');
+    const box=key=>geometryPage.locator('[data-x-test-'+key+']').boundingBox();
+    const left=await box('left'),right=await box('safe'),single=await box('right');
+    assert.ok(Math.abs(left.y-right.y)<1&&left.x+left.width<=right.x&&left.height===36&&right.height===36,'Shared X pair remains horizontal at '+viewport.width);
+    assert.ok(Math.abs(single.x+single.width-right.x-right.width)<1&&single.height===36,'Shared X single action stays at the right');
+    const menuStyles=await geometryPage.locator('[data-x-test-refund],[data-x-test-delete]').evaluateAll(nodes=>nodes.map(node=>{const c=getComputedStyle(node);return [c.color,c.backgroundColor,c.borderLeftWidth,c.borderRightWidth]}));
+    assert.deepEqual(menuStyles,[['rgb(65, 72, 79)','rgba(0, 0, 0, 0)','0px','0px'],['rgb(235, 76, 66)','rgba(0, 0, 0, 0)','0px','0px']]);
+    assert.ok((await box('delete')).y>(await box('refund')).y,'Dropdown remains vertical');
+  }
+  console.log('PASS: shared X horizontal footer and text-only destructive dropdown action at three widths');
   // Table totals are distinct from the title counter and use the Compact add owner.
   for(const viewport of [{width:1280,height:900},{width:390,height:844}]){
     await geometryPage.setViewportSize(viewport);
@@ -1828,8 +1847,27 @@ try {
   await recordActions.waitFor({state:'visible'});
   assert.equal(await recordActions.evaluate(node=>Boolean(node.closest('.v2-layer-portal.is-anchored'))),true);
   assert.deepEqual(await recordActions.locator('.people-action-menu > button').allTextContents(),['Корректировка','Отмена','Удалить']);
-  await recordActions.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
-  await recordActions.waitFor({state:'detached'});
+  const menuDelete=recordActions.locator('[data-record-view-delete]');
+  assert.equal(await menuDelete.evaluate(node=>getComputedStyle(node).color),'rgb(235, 76, 66)');
+  await menuDelete.click();
+  const deleteX=page.locator('[data-v2-delete-confirmation]:has([data-record-view-delete-confirm])');
+  await deleteX.waitFor({state:'visible'});
+  const deleteLeft=await deleteX.locator('[data-record-view-delete-confirm]').boundingBox();
+  const deleteRight=await deleteX.locator('.v2-confirmation-safe').boundingBox();
+  assert.ok(Math.abs(deleteLeft.y-deleteRight.y)<1&&deleteLeft.x+deleteLeft.width<=deleteRight.x,'Deletion X uses shared left/right confirmation');
+  await deleteX.locator('.v2-confirmation-safe').click();
+  await deleteX.waitFor({state:'detached'});
+  assert.equal(await existingRecordQ.isVisible(),true,'Safe dismissal keeps Record open and does not delete');
+  await recordToolbar.locator('[data-record-view-actions]').click();
+  await recordActions.waitFor({state:'visible'});
+  await recordActions.locator('[data-record-view-cancel]').click();
+  const cancelX=page.locator('[data-v2-layer]:has([data-record-view-cancel-yes])');
+  await cancelX.waitFor({state:'visible'});
+  const cancelLeft=await cancelX.locator('[data-record-view-cancel-yes]').boundingBox();
+  const cancelRight=await cancelX.locator('[data-record-view-cancel-no]').boundingBox();
+  assert.ok(Math.abs(cancelLeft.y-cancelRight.y)<1&&cancelLeft.x+cancelLeft.width<=cancelRight.x,'Record cancellation X uses shared horizontal footer');
+  await cancelX.locator('[data-record-view-cancel-no]').click();
+  await cancelX.waitFor({state:'detached'});
   await existingRecordQ.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await existingRecordQ.waitFor({state:'detached'});
   const readReport=async()=>{

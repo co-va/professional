@@ -49,6 +49,24 @@ html.keyboard-open .modal-actions button[data-ui-keyboard-action="auxiliary"]{
   padding:0;
   background:var(--v2-inner-surface,#F5F5F3);
 }
+/* Shared X footer: one or two ordinary actions, never a vertical fence.
+   Explicit deletion confirmations retain their existing safe/destructive order;
+   picker lists, anchored menus and multi-action lists are not footers.
+   Low specificity preserves approved specialized layouts. */
+:where([data-v2-x-role="editor"]:not([data-v2-delete-confirmation])) .v2-layer--bottom .modal-actions:where(:has(>.ui-button:only-child)){
+  grid-template-columns:minmax(0,1fr);
+  justify-items:end;
+}
+:where([data-v2-x-role="editor"]:not([data-v2-delete-confirmation])) .v2-layer--bottom .modal-actions:where(:has(>.ui-button:nth-child(2):last-child):not(:has(>:not(.ui-button)))){
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:16px;
+  align-items:center;
+}
+:where([data-v2-x-role="editor"]:not([data-v2-delete-confirmation])) .v2-layer--bottom .modal-actions:where(:has(>.ui-button:only-child),:has(>.ui-button:nth-child(2):last-child):not(:has(>:not(.ui-button))))>.ui-button{
+  box-sizing:border-box;width:min(160px,100%);min-width:0;max-width:100%;
+  margin:0;padding:0 6px;font-size:13px;line-height:1.15;
+}
+:where([data-v2-x-role="editor"]:not([data-v2-delete-confirmation])) .v2-layer--bottom .modal-actions:where(:has(>.ui-button:nth-child(2):last-child):not(:has(>:not(.ui-button))))>.ui-button:last-child{justify-self:end}
 
 .modal-sheet input,.modal-sheet select,.modal-sheet textarea{font-size:16px;max-width:100%;min-width:0}.modal-sheet input:focus,.modal-sheet select:focus,.modal-sheet textarea:focus{font-size:16px}
 .modal-sheet.modal--surface-app:not(.modal--technical){background:var(--v2-inner-surface,#F5F5F3)}
