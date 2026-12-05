@@ -151,7 +151,7 @@ export function openJournalWorkplaceDropdown(anchor, {
   workplaces = [], workplaceId = ALL_WORKPLACES_ID, activeIds = new Set(),
   busyIds = new Set(), mode = 'day', aggregateLabel = 'График дня',
   onSelect = () => {}, onSchedule = () => {}, onGraph = null,
-  graphLabel = 'График',
+  graphLabel = 'График', recordCounts = {}, aggregateCount = 0, workplaceStats = {}, aggregateStats = null,
 } = {}) {
   if (!anchor?.isConnected) return null;
   const day = mode === 'day';
@@ -160,14 +160,16 @@ export function openJournalWorkplaceDropdown(anchor, {
     const id = String(item.key);
     const scheduled = activeIds.has(id);
     const label = item.name || 'Без названия';
-    const meta = day ? (scheduled ? [item.from, item.to].filter(Boolean).join(' – ') : 'Без расписания') : '';
-    const choice = button('<span class="journal-workplace-choice-copy"><span>'+escapeHtml(label)+'</span>'+(meta?'<small>'+escapeHtml(meta)+'</small>':'')+'</span>'+(id===workplaceId?'<span class="inventory-storage-selected" aria-hidden="true">✓</span>':''),{
+    const meta = day ? (scheduled ? workplaceMeta(item,recordCounts[id]) : 'Без расписания') : mode==='month' ? monthStatsText(workplaceStats[id]) : recordCountText(recordCounts[id]);
+    const indicator = '<span class="ui-selector__option-indicator" style="--ui-select-indicator:'+escapeHtml(item.indicatorColor||item.color||WORKPLACE_FALLBACK_COLOR)+'" aria-hidden="true"></span>';
+    const choice = button(indicator+'<span class="journal-workplace-choice-copy"><span>'+escapeHtml(label)+'</span>'+(meta?'<small>'+escapeHtml(meta)+'</small>':'')+'</span>'+(id===workplaceId?'<span class="inventory-storage-selected" aria-hidden="true">✓</span>':''),{
       variant:'secondary', data:'data-journal-workplace-choice="'+escapeHtml(id)+'" aria-pressed="'+(id===workplaceId)+'"', aria:label,
     });
     const check = day ? compactCheck({checked:scheduled,disabled:scheduled&&busyIds.has(id),aria:'Рабочий день: '+label,data:'data-journal-workplace-schedule="'+escapeHtml(id)+'"'}) : '';
     return '<div class="people-action-menu inventory-storage-choice-row journal-workplace-choice-row">'+choice+check+'</div>';
   };
-  const aggregate = '<div class="people-action-menu inventory-storage-choice-row">'+button(escapeHtml(aggregateLabel)+(workplaceId===ALL_WORKPLACES_ID?' <span class="inventory-storage-selected" aria-hidden="true">✓</span>':''),{variant:'secondary',data:'data-journal-workplace-choice="'+ALL_WORKPLACES_ID+'" aria-pressed="'+(workplaceId===ALL_WORKPLACES_ID)+'"',aria:aggregateLabel})+'</div>';
+  const aggregateMeta = mode==='month'?monthStatsText(aggregateStats):recordCountText(aggregateCount);
+  const aggregate = '<div class="people-action-menu inventory-storage-choice-row">'+button('<span class="journal-workplace-choice-copy"><span>'+escapeHtml(aggregateLabel)+'</span><small>'+escapeHtml(aggregateMeta)+'</small></span>'+(workplaceId===ALL_WORKPLACES_ID?' <span class="inventory-storage-selected" aria-hidden="true">✓</span>':''),{variant:'secondary',data:'data-journal-workplace-choice="'+ALL_WORKPLACES_ID+'" aria-pressed="'+(workplaceId===ALL_WORKPLACES_ID)+'"',aria:aggregateLabel})+'</div>';
   const scheduled = day ? options.filter(item=>activeIds.has(String(item.key))) : options;
   const available = day ? options.filter(item=>!activeIds.has(String(item.key))) : [];
   const add = available.length ? '<div class="journal-workplace-available-label">'+ADD_ICON+'<span>Рабочее пространство</span></div>'+available.map(row).join('') : '';
