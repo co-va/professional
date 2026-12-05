@@ -10,7 +10,7 @@ import { inventoryDesktopFilter, inventoryDesktopSort, applyInventoryTableHierar
 import { inventoryCriterionGroups } from '../../inventory/classification.js';
 import { stockRootCriterion, stockNestedCriteria } from '../../inventory/stock-catalog.js';
 import { stockGroupValue } from '../../inventory/grouping.js';
-import { catalogDisclosure } from '../../inventory/catalog-ui.js';
+import { tableGroupSection as catalogDisclosure } from '../../../ui/page/page.js';
 import { stockFilterOptions } from '../../inventory/stock-filters.js';
 import { stockTableReplacementUnitCost } from '../../inventory/stock-table-values.js';
 import { loadConsumptionGroups } from '../../inventory/consumption-groups.js';
