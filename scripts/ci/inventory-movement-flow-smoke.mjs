@@ -1,176 +1,104 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-const inventory = readFileSync('core/inventory/inventory.js', 'utf8');
-const start = inventory.indexOf('function movementNoteLabel(');
-const end = inventory.indexOf('\n/**\n * Shared material-consumption', start);
-assert.ok(start >= 0 && end > start, 'One shared movement editor must exist');
-const editorSource = inventory.slice(start, end);
-assert.doesNotMatch(inventory, /function openMovementKind\(/, 'No obsolete action-button menu');
-assert.match(inventory, /addEventListener\('click', \(\) => openMovementEditor\(root, '', ''\)\)/, 'Plus opens one shared form');
-assert.match(editorSource, /name: 'movementKind'/, 'Operation selector in Q1');
-assert.match(editorSource, /\[data-v2-q-header-content\]/, 'Header is the operation selector owner');
-assert.match(editorSource, /workspaceHeaderContext\(\{/, 'Movement Q1 emits workspace context');
-assert.match(editorSource,/compactButton\(\{kind:'filter',data:'data-inventory-movement-filter'/,'Shared compact filter is next to search');
-assert.match(editorSource,/header\.append\(query\)/,'Search and filter are moved together into the Q header');
-assert.doesNotMatch(editorSource, /button\('V'/, 'No full-width imitation V button');
-assert.match(inventory,/compactButton\(\{kind:'filter',data:'data-inventory-audit-filter'/,'Stocktake uses the same compact filter');
-assert.match(editorSource, /value: 'ADJUSTMENT', label: 'Инвентаризация'/, 'Stocktake is offered in the selector');
-assert.match(editorSource, /openInventoryAuditSelection\(root,/, 'Stocktake selector delegates to the existing stocktake flow');
-assert.match(editorSource, /selectionLayer\.v2Close\?\.\(\);[\s\S]*?openInventoryAuditSelection\(root,/, 'Old Q1 closes before stocktake opens');
-assert.match(editorSource, /filterValues\[key\]/, 'Q1 filter actually narrows visible items');
-assert.match(editorSource, /title: movementTitle\(\{ kind: actualKind \}\)/, 'Q2 inherits the operation title');
-assert.match(editorSource, /openInventoryItemFilters\(event.currentTarget, availableFilters, filterValues, renderChoices\)/, 'Movement filter uses the common anchored stock filter');
-assert.doesNotMatch(editorSource, /title: 'Количество'/, 'No generic count heading');
-assert.doesNotMatch(editorSource, /Убрано пустых тюбиков/, 'Ordinary consumption does not demand empty tube counts');
-assert.match(editorSource, /canUseCapability\('inventory.stocktake.access'\)/, 'Stocktake belongs to the capability-gated movement selector');
-assert.doesNotMatch(editorSource, /function movementEditorRow\(|searchableSelect\(/, 'No obsolete per-item dropdown forms');
-const mobileSource=editorSource.slice(editorSource.indexOf('function openMovementEditor('));
-assert.ok(mobileSource.indexOf('data-inventory-movement-selection')>=0&&mobileSource.indexOf('data-inventory-movement-selection') < mobileSource.indexOf('data-inventory-movement-row'), 'Mobile selects items before quantities');
-assert.match(mobileSource,/if\(inventoryDesktop\(root\)\)return openDesktopMovementDocument\(/,'Desktop uses one document instead of the two Mobile Qs');
-assert.match(editorSource, /class="field-inline-label"/, 'Movement rows use stocktake item heading and balance');
-assert.doesNotMatch(editorSource, /<div class="two-column-layout" data-inventory-movement-row/, 'No oversized mosaic layout');
+const inventory=readFileSync('core/inventory/inventory.js','utf8');
+const range=(start,end)=>{
+  const a=inventory.indexOf(start),b=inventory.indexOf(end,a);
+  assert.ok(a>=0&&b>a,'Missing current shared owner: '+start);
+  return inventory.slice(a,b);
+};
+const doc=range('function openMovementDocument(','function openMovementEditor(');
+assert.equal((inventory.match(/function openMovementDocument\(/g)||[]).length,1);
+assert.doesNotMatch(inventory,/function openMovementKind\(|function openDesktopMovementDocument\(|function openInventoryAuditSelection\(|data-inventory-movement-next/);
+assert.match(inventory,/openMovementOperations\(event.currentTarget,root,refresh\)/,'Plus delegates to the single operation menu');
+assert.match(doc,/variant:'q'/);
+assert.match(doc,/mobileCatalogTable\(rendered,'data-movement-mobile-list'/);
+assert.match(doc,/openMovementItemPicker\(layer,\{kind:actualKind/);
+assert.match(doc,/stockSearchField\('','data-movement-document-search'\)/);
+assert.match(doc,/openInventoryItemFilters\(anchor,mobileFilters,mobileValues/);
+assert.match(doc,/inventoryDesktopSort\(event.currentTarget,stockSortOptions\('items'\)/);
+assert.match(doc,/visibleIds.has\(String\(item.itemId\)\)\|\|activeRows\(\).has/,'Selected draft survives filter');
+assert.match(doc,/selectMobile\(id,check.checked\)/);
+assert.match(doc,/bindMovementSubmit\(\{form,saveButton:save/);
+assert.doesNotMatch(doc,/name:'movementKind'|syncDirection/,'Type is selected before entering a document');
 
-for (const kind of ['RECEIPT', 'CONSUMPTION', 'WRITE_OFF', 'RETURN']) {
-  const item = { itemId: 'A', name: 'Краска', manufacturer: 'CHI', balance: 100, unit: 'г', receiptUnit:'шт.', consumeUnit:'г', packageQuantity:100, canConsume: true };
-  const nodes = {
-    choices: { innerHTML: '' },
-    search: { value: '', addEventListener() {} },
-    count: { textContent: '' },
-    next: { disabled: true, addEventListener(name, fn) { this[name] = fn; } },
+const routeCode=range('function movementOperationChoices(','function renderMovements(');
+function routes(allowed=true){
+  const calls=[],controls=[];
+  let closed=false;
+  const root={},anchor={},refresh=()=>{};
+  const deps={
+    canUseCapability:()=>allowed,
+    movementTitle:({kind})=>kind,
+    button:(label,{data})=>{controls.push({dataset:{movementOperation:label},addEventListener(_,fn){this.select=fn;}});return data;},
+    modal:(content,options)=>{assert.equal(options.variant,'x');return content;},
+    mountModal:(target)=>{assert.equal(target,anchor);return {querySelectorAll:()=>controls,v2Close:()=>{closed=true;}};},
+    openInventoryTransfer:fn=>{assert.equal(fn,refresh);calls.push('TRANSFER');},
+    openStockTableAudit:(target,options)=>{assert.equal(target,root);assert.equal(options.scope,'total');assert.equal(options.onSaved,refresh);calls.push('ADJUSTMENT');},
+    openMovementEditor:(target,id,kind,options)=>{assert.equal(target,root);assert.equal(id,'');assert.equal(options.onSaved,refresh);calls.push(kind);},
+    INVENTORY_TOTAL_SCOPE:'total'
   };
-  let first;
-  let second;
-  let created;
-  let quantityMarkup = '';
-  let selectionMarkup = '';
-  let headerMarkup = '';
-  let openedFilter = false;
-  const filterButton = { addEventListener(name, fn) { this[name] = fn; } };
-  const queryRow = { markup:'<search><compact data-inventory-movement-filter>' };
-  const header = { innerHTML: '', append(node) { assert.equal(node,queryRow); this.innerHTML+=node.markup; } };
-  nodes.search.closest=selector=>{assert.equal(selector,'.ui-header-query');return queryRow;};
-  const form = {
-    addEventListener(name, fn) { this[name] = fn; },
-    querySelectorAll() {
-      return [{
-        dataset: { itemId: 'A', rowDirection: '', quantityUnit:kind==='RECEIPT'?'шт.':'г' },
-        querySelector: selector => selector.includes('quantity') ? { value: '7' }
-          : ['CONSUMPTION','RECEIPT'].includes(kind) ? null : { value: '2' },
-      }];
-    },
-  };
-  const error = { textContent: '' };
-  const save = { disabled: false };
-  const deps = {
-    inventoryDesktop: () => false,
-    getInventoryMovement: () => null,
-    select: ({name}) => name==='movementKind'?'<operation-selector>':'<stock-selector>',
-    workspaceHeaderContext: ({ v }) => '<shared-context ' + (v?.data || '') + '>',
-    canUseCapability: () => true,
-    inventoryAuditFilters: () => [],
-    inventoryPackPieceCount: () => 1,
-    inventoryLocations: () => [{locationId:'primary',name:'Склад',isPrimary:true}],
-    storageName: place => place.name,
-    STOCK_VIEW: {storageScope:'primary'},
-    inventoryToday: () => '2026-11-24',
-    inventoryOccurredAt: date => date==='2026-11-24'?'2026-11-24T12:00:00.000Z':null,
-    openSharedProfileSettingsMenu: data => data.actions[0].onSelect(),
-    openInventoryItemFilters: (anchor,available,values,refresh) => { assert.equal(anchor,filterButton); assert.ok(Array.isArray(available));assert.equal(typeof refresh,'function');openedFilter = true; },
-    openInventoryAuditSelection: () => {},
-    getInventoryItems: () => [item],
-    getInventoryItem: () => item,
-    inventoryPositionComparator: (a, b) => String(a.name).localeCompare(String(b.name)),
-    movementTitle: value => value.kind,
-    stockSearchField: () => '<search>',
-    actionBlock: value => value,
-    button: (value, options = {}) => '<button ' + (options.data || '') + '>' + value + '</button>',
-    modal: (value, options = {}) => `[title=${options.title || ''}]${value}`,
-    mountModal: (root, markup) => {
-      if (!first) {
-        selectionMarkup = markup;
-        first = {
-          querySelector: selector => selector.includes('q-header-content') ? header
-            : selector.includes('movement-filter') ? filterButton
-              : selector.includes('choices') ? nodes.choices
-            : selector.includes('search') ? nodes.search
-              : selector.includes('count') ? nodes.count : nodes.next,
-          addEventListener(name, fn) { this[name] = fn; },
-          v2Close() { this.closed = true; },
-        };
-        return first;
-      }
-      quantityMarkup = markup;
-      second = {
-        querySelector: selector => selector.includes('movement-form') ? form
-          : selector.includes('movement-error') ? error : save,
-        v2Close() { this.closed = true; },
-      };
-      return second;
-    },
-    compactCheck: () => '<check>',
-    compactButton: ({data}) => '<compact '+data+'>' ,
-    emptyState: () => '',
-    normalizedSearch: text => text || '',
-    manufacturerName: value => value.manufacturer,
-    itemSearchText: value => value.name,
-    numberText: String,
-    escapeHtml: value => String(value || ''),
-    field: ({ label, placeholder }) => '<field>' + (placeholder || label) + '</field>',
-    twoColumnLayout: (first, second) => '<two-columns>' + first + second + '</two-columns>',
-    isWeighedInventoryItem: value => value?.unit === 'г',
-    createInventoryMovement: async value => { created = value; },
-    correctInventoryMovement: async () => {},
-    renderMovements: () => {},
-    openNotice: () => {},
-    notifyContext: () => {},
-    FormData: class { get(name) { return ({supplier:'Поставщик',storageLocationId:'primary',occurredDate:'2026-11-24'})[name]||''; } },
-  };
-  const open = new Function('deps',
-    `const { ${Object.keys(deps).join(',')} } = deps; ${editorSource}; return openMovementEditor;`)(deps);
-
-  open({}, '', '');
-  headerMarkup = header.innerHTML;
-  assert.match(headerMarkup, /<operation-selector>/, `${kind}: selector in Q1 header`);
-  assert.doesNotMatch(selectionMarkup, /<operation-selector>/, `${kind}: operation selector never in body`);
-  assert.match(selectionMarkup, /<compact data-inventory-movement-filter>/,'The original shared control is rendered');
-  assert.match(headerMarkup, /<search><compact data-inventory-movement-filter>/,'Search and filter occupy the actual Q header');
-  assert.doesNotMatch(headerMarkup,/data-inventory-movement-v/,'No retired V action');
-  filterButton.click({currentTarget:filterButton});
-  assert.equal(openedFilter, true, `${kind}: filter available in Q1`);
-  assert.equal(nodes.choices.innerHTML, '', `${kind}: no items before selecting operation`);
-  assert.equal(nodes.next.disabled, true, `${kind}: disabled without operation`);
-  first.change({ target: { matches: selector => selector === '[name="movementKind"]', value: kind } });
-  assert.match(nodes.choices.innerHTML, /<check>/, `${kind}: item options after selecting operation`);
-  assert.equal(nodes.next.disabled, true, `${kind}: cannot advance without a material`);
-  first.change({ target: { closest: () => ({ checked: true, dataset: { inventoryMovementItem: 'A' } }) } });
-  assert.equal(nodes.next.disabled, false, `${kind}: selected material allows advancing`);
-  nodes.next.click();
-  assert.match(quantityMarkup, /class="field-inline-label"/, `${kind}: stocktake layout for material`);
-  assert.match(quantityMarkup, /100 г/, `${kind}: balance displayed alongside material name`);
-  assert.match(quantityMarkup, /<field>(Поступило|Израсходовано|Списано|Возвращено), (?:г|шт\.)<\/field>/, `${kind}: quantity input with operation and unit`);
-  if (kind === 'CONSUMPTION') assert.doesNotMatch(quantityMarkup, /<two-columns>/, 'Expense input is single and compact');
-  assert.match(quantityMarkup, new RegExp(`\\[title=${kind}\\]`), `${kind}: Q2 title inherits operation`);
-  assert.ok(quantityMarkup.includes('Дата прихода') || kind !== 'RECEIPT');
-  assert.ok(quantityMarkup.includes('<stock-selector>'), 'Explicit storage selector');
-  assert.ok(quantityMarkup.indexOf('Примечание') >= 0 || kind !== 'CONSUMPTION');
-  assert.ok(quantityMarkup.indexOf('<field>') < quantityMarkup.indexOf('Краска'), `${kind}: note is before material list`);
-  if (kind === 'CONSUMPTION') assert.doesNotMatch(quantityMarkup, /Тюбиков выбыло/, 'Quick consumption needs grams only');
-  assert.doesNotMatch(quantityMarkup, /value="0"/, `${kind}: no invented initial quantity`);
-  await form.submit({ preventDefault() {} });
-  assert.equal(created?.kind, kind);
-  assert.equal(created.lines.length, 1);
-  assert.equal(created.lines[0].itemId, 'A');
-  assert.equal(created.lines[0].quantity, 7);
-  if (kind === 'CONSUMPTION') assert.equal(created.lines[0].containerDelta, undefined,
-    'Consumption should not request tube counting');
-  else assert.equal(created.lines[0].containerDelta, kind === 'RECEIPT' ? 7 : kind === 'WRITE_OFF' ? -2 : 2);
-  assert.equal(created.lines[0].storageLocationId,'primary');
-  assert.equal(created.occurredAt,'2026-11-24T12:00:00.000Z');
-  assert.ok(created.movementId,'Idempotent request ID');
-  if(kind==='RECEIPT') assert.equal(created.lines[0].quantityUnit,'шт.');
-  if (kind === 'RECEIPT') assert.equal(created.supplier, 'Поставщик');
-  assert.equal(first.closed, true, `${kind}: close selection after save`);
-  assert.equal(second.closed, true, `${kind}: close quantities after save`);
+  new Function('deps','const {'+Object.keys(deps).join(',')+'}=deps;'+routeCode+';return openMovementOperations;')(deps)(anchor,root,refresh);
+  const expected=['RECEIPT','CONSUMPTION','TRANSFER','WRITE_OFF','RETURN',...(allowed?['ADJUSTMENT']:[])];
+  assert.deepEqual(controls.map(c=>c.dataset.movementOperation),expected);
+  for(const control of controls){closed=false;control.select();assert.equal(closed,true,'Menu closes before selected operation');}
+  assert.deepEqual(calls,expected);
 }
-console.log('PASS: 4 inventory operations select real items, submit quantity/tubes, close both steps');
+routes();routes(false);
+
+const submitCode=range('function bindMovementSubmit(','// One desktop movement document.');
+async function run(kind,{quantity='7',unit=kind==='RECEIPT'?'шт.':'г',containers=['RETURN','WRITE_OFF'].includes(kind)?'2':'',warehouse='primary',canConsume=true,selected=true,correcting=false,fail=false}={}){
+  const item={itemId:'A',name:'Краска',unit:'г',receiptUnit:'шт.',consumeUnit:'г',packageQuantity:85,canConsume};
+  const calls=[],busy=[],errorHost={textContent:''},saveButton={disabled:false};
+  const movement=correcting?{movementId:'old'}:null;
+  const row={dataset:{itemId:'A',quantityUnit:unit,rowDirection:''},querySelector:selector=>selector.includes('quantity')?{value:quantity}:{value:containers}};
+  const form={addEventListener(name,fn){assert.equal(name,'submit');this.submit=fn;},querySelectorAll:()=>selected?[row]:[]};
+  const deps={
+    getInventoryItem:id=>id==='A'?item:null,
+    inventoryPackPieceCount:()=>1,
+    isWeighedInventoryItem:x=>x.unit==='г',
+    FormData:class{get(name){return {note:'Тест',supplier:'Поставщик',storageLocationId:warehouse,occurredDate:'2026-11-24'}[name]||'';}},
+    inventoryLocations:()=>[{locationId:'primary'}],
+    inventoryOccurredAt:date=>date==='2026-11-24'?'2026-11-24T12:00:00.000Z':null,
+    createInventoryMovement:async value=>{if(fail)throw Error('Network failed');calls.push(value);},
+    correctInventoryMovement:async(id,value)=>calls.push({id,...value}),
+    renderMovements:()=>{throw Error('Explicit onSaved must own refresh');}
+  };
+  const bind=new Function('deps','const {'+Object.keys(deps).join(',')+'}=deps;'+submitCode+';return bindMovementSubmit;')(deps);
+  let closed=0,refreshed=0,prevented=0;
+  bind({form,saveButton,errorHost,root:{},movement,record:null,movementRequestId:'unique-request',getKind:()=>kind,close:()=>closed++,onSaved:()=>refreshed++,setBusy:x=>busy.push(x)});
+  await form.submit({preventDefault:()=>prevented++});
+  assert.equal(prevented,1);
+  return {calls,busy,error:errorHost.textContent,closed,refreshed,saveButton};
+}
+for(const kind of ['RECEIPT','CONSUMPTION','WRITE_OFF','RETURN']){
+  const result=await run(kind);
+  assert.equal(result.error,'',kind);
+  assert.equal(result.calls.length,1,kind);
+  const created=result.calls[0];
+  assert.equal(created.kind,kind);
+  assert.equal(created.movementId,'unique-request');
+  assert.equal(created.sourceType,'manual');
+  assert.equal(created.occurredAt,'2026-11-24T12:00:00.000Z');
+  assert.equal(created.lines.length,1);
+  const line=created.lines[0];
+  assert.equal(line.itemId,'A');
+  assert.equal(line.quantity,7);
+  assert.equal(line.storageLocationId,'primary');
+  if(kind==='CONSUMPTION')assert.equal(line.containerDelta,undefined,'Ordinary grams do not count physical tubes');
+  else assert.equal(line.containerDelta,kind==='RECEIPT'?7:kind==='WRITE_OFF'?-2:2);
+  if(kind==='RECEIPT'){assert.equal(line.quantityUnit,'шт.');assert.equal(created.supplier,'Поставщик');}
+  else assert.equal(line.quantityUnit,undefined);
+  assert.equal(result.closed,1);assert.equal(result.refreshed,1);
+}
+const whole=await run('CONSUMPTION',{quantity:'2',unit:'шт.'});
+assert.deepEqual(whole.calls[0].lines[0],{itemId:'A',quantity:2,quantityUnit:'шт.',containerDelta:-2,storageLocationId:'primary'});
+for(const [kind,options] of [['CONSUMPTION',{quantity:''}],['CONSUMPTION',{quantity:'-1'}],['CONSUMPTION',{canConsume:false}],['CONSUMPTION',{selected:false}],['RECEIPT',{quantity:'1.5'}],['WRITE_OFF',{containers:'1.5'}],['RETURN',{warehouse:'unknown'}]]){
+  const result=await run(kind,options);
+  assert.equal(result.calls.length,0);assert.ok(result.error);assert.equal(result.closed,0);
+}
+const failed=await run('RECEIPT',{fail:true});
+assert.equal(failed.error,'Network failed');assert.equal(failed.saveButton.disabled,false);assert.deepEqual(failed.busy,[true,false]);assert.equal(failed.closed,0);
+const correction=await run('CONSUMPTION',{correcting:true});
+assert.equal(correction.calls[0].id,'old');assert.equal(correction.calls[0].lines[0].quantity,7);assert.equal(correction.calls[0].lines[0].storageLocationId,undefined);
+console.log('PASS: operation menu dispatch, one shared document, real submit of four movement kinds, units, validation, error recovery and correction');
