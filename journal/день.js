@@ -79,6 +79,13 @@ async function openUsage(usage, rerender = () => {}) {
   }
 }
 
+// Keep the clock lifecycle with the current Day, including internal rerenders.
+const dayTimelineDisposers=new WeakMap();
+function disposeDayTimeline(root){
+  dayTimelineDisposers.get(root)?.();
+  dayTimelineDisposers.delete(root);
+}
+
 export function renderJournalDay(root, {
   date = new Date(),
   workplaceId = '',
@@ -89,6 +96,7 @@ export function renderJournalDay(root, {
   onCreationFinished = null,
   onUsageSummary = () => {},
 } = {}) {
+  disposeDayTimeline(root);
   root.dataset.journalDayContext = 'professional';
   root.innerHTML = navigationRoot
     ? '<div data-journal-day-content><div data-journal-timeline-host></div></div>'
@@ -100,7 +108,9 @@ export function renderJournalDay(root, {
   const contentRoot = root.querySelector('[data-journal-day-content]');
   const timelineRoot = contentRoot?.querySelector('[data-journal-timeline-host]');
   const dayDate = dateKey(date);
+  const bindTimeline=options=>dayTimelineDisposers.set(root,initJournalDayTimeline(timelineRoot,options));
   const dispose = () => {
+    disposeDayTimeline(root);
     clearV2Y(root);
   };
 
@@ -137,7 +147,7 @@ export function renderJournalDay(root, {
     timelineRoot.innerHTML = journalDayTimeline({
       ...range, usages, day: dayDate, interactiveSlots: false,
     });
-    initJournalDayTimeline(timelineRoot, { onUsageClick: openSelectedUsage });
+    bindTimeline({ onUsageClick: openSelectedUsage });
     return true;
   };
   const dayNotes = getNotesForDay(dayDate);
@@ -221,7 +231,7 @@ export function renderJournalDay(root, {
     }
 
     timelineRoot.innerHTML = journalDayTimeline({ columns, day: dayDate });
-    initJournalDayTimeline(timelineRoot, {
+    bindTimeline({
       onWorkFieldClick: ({ workplaceId: nextWorkplaceId }) => {
         if (nextWorkplaceId) onWorkplaceFieldClick(nextWorkplaceId);
       },
@@ -259,7 +269,7 @@ export function renderJournalDay(root, {
     clipUsagesToWorkRange: false,
   });
 
-  initJournalDayTimeline(timelineRoot, {
+  bindTimeline({
     onWorkFieldClick: () => onWorkplaceFieldClick(workplaceId),
     onUsageClick: openSelectedUsage,
     onSlotClick: async ({ from }) => {
