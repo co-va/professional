@@ -840,7 +840,7 @@
  /* Q uses the exact existing documents popup header, not the H-list header. */
  .v2-app--workspace :is(.people-documents-popup,.desktop-table-popup,.service-consumables-q) .ui-data-table--compact th{box-sizing:border-box;padding:8px 10px;vertical-align:middle;text-align:left}
  .v2-app--workspace :is(.people-documents-popup,.desktop-table-popup) .ui-data-table--compact td{box-sizing:border-box;padding:8px 10px;vertical-align:middle;text-align:left}
- .v2-app--workspace :is(.people-documents-popup,.desktop-table-popup) .ui-data-table--compact td{height:44px;font-size:13px;color:#41484F}
+ .v2-app--workspace :is(.people-documents-popup,.desktop-table-popup) .ui-data-table--compact tbody tr:not([data-table-group-level])>td{height:var(--h-list-row);font-size:13px;color:#41484F}
  .v2-app--workspace :is(.people-documents-popup,.desktop-table-popup) .ui-data-table--compact :is(th,td)[data-table-column="icon"]{width:38px;text-align:center;padding:4px}
  .v2-app--workspace :is(.people-documents-popup,.desktop-table-popup) .ui-data-table--compact :is(th,td)[data-table-column="date"]{width:88px;white-space:nowrap;font-variant-numeric:tabular-nums;text-align:right}
  .v2-app--workspace :is(.people-documents-popup,.desktop-table-popup) .ui-data-table--compact :is(th,td)[data-table-column="status"]{width:44px;text-align:center;padding:4px}
@@ -1078,7 +1078,7 @@
 @media (min-width:768px) and (min-height:600px){
  .v2-app--workspace .desktop-service-group-editor-x .desktop-group-values{display:grid;gap:6px;min-width:0}
  .v2-app--workspace .desktop-service-group-editor-x [data-group-values-list]>.ui-list--dense.list-entries{box-sizing:border-box;border-radius:var(--radius-control,14px);min-height:0;height:auto;gap:0;padding:0;margin:0}
- .v2-app--workspace .desktop-service-group-editor-x [data-group-values-list] .ui-list__item.desktop-group-empty-row{height:44px;min-height:44px;max-height:44px;padding:4px 12px;flex:0 0 44px}
+ .v2-app--workspace .desktop-service-group-editor-x [data-group-values-list] .ui-list__item.desktop-group-empty-row{height:var(--h-list-row);min-height:var(--h-list-row);max-height:var(--h-list-row);padding:4px 12px;flex:0 0 var(--h-list-row)}
 }
 
 /* Shared Service Z2: the existing visual card and workplace mini-cards
@@ -1101,7 +1101,7 @@
  .v2-app--workspace .desktop-table-popup .desktop-table-picker-tools>.field{flex:1 1 auto;min-width:0;margin:0}
  .v2-app--workspace .desktop-table-popup .desktop-table-picker-tools>.field>span:empty{display:none}
  .v2-app--workspace .desktop-table-popup .ui-data-table--compact td:has(>.desktop-table-picker-item){padding:0}
- .v2-app--workspace .desktop-table-popup .desktop-table-picker-item{box-sizing:border-box;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:2px;min-height:44px;width:100%;padding:4px 10px!important;cursor:pointer;font-size:13px;line-height:16px}
+ .v2-app--workspace .desktop-table-popup .desktop-table-picker-item{box-sizing:border-box;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:2px;min-height:var(--h-list-row);width:100%;padding:4px 10px!important;cursor:pointer;font-size:13px;line-height:16px}
  .v2-app--workspace .desktop-table-popup .desktop-table-picker-item>strong{font-weight:500;overflow-wrap:anywhere;text-align:left}
  .v2-app--workspace .desktop-table-popup .desktop-table-picker-item>small{font-size:11px;color:var(--text-secondary);overflow-wrap:anywhere;text-align:left}
  .v2-app--workspace .desktop-table-popup .desktop-table-picker-item:is(:hover,:focus-visible){background:var(--surface-soft)}
@@ -1132,8 +1132,8 @@
 .v2-app--workspace .service-consumables-q [data-procedure-consumable-table]>.ui-data-table--compact{border-color:var(--border);background:var(--white);border-radius:10px;overflow:hidden}
 .v2-app--workspace .service-consumables-q .ui-data-table--compact table{width:100%;min-width:0;table-layout:fixed;border-collapse:collapse}
 .v2-app--workspace .service-consumables-q .ui-data-table--compact :is(th,td){box-sizing:border-box;min-width:0;padding:4px 8px;vertical-align:middle;text-align:left;border-color:var(--border)}
-.v2-app--workspace .service-consumables-q .ui-data-table--compact th{height:var(--h-list-row,44px);background:var(--desktop-table-header-bg);color:var(--desktop-table-header-ink);font-size:12px;font-weight:750;text-transform:uppercase;white-space:nowrap;line-height:1.2}
-.v2-app--workspace .service-consumables-q .ui-data-table--compact td{height:var(--h-list-row,44px);font-size:13px;color:var(--text)}
+.v2-app--workspace .service-consumables-q .ui-data-table--compact th{height:var(--h-list-row);background:var(--desktop-table-header-bg);color:var(--desktop-table-header-ink);font-size:12px;font-weight:750;text-transform:uppercase;white-space:nowrap;line-height:1.2}
+.v2-app--workspace .service-consumables-q .ui-data-table--compact tbody tr:not([data-table-group-level])>td{height:var(--h-list-row);font-size:13px;color:var(--text)}
 .v2-app--workspace .service-consumables-q .ui-data-table--compact tbody tr:last-child td{border-bottom:0}
 .v2-app--workspace .service-consumables-q .ui-data-table--compact :is(th,td)[data-table-column="quantity"]{width:80px;padding-inline:4px}
 .v2-app--workspace .service-consumables-q .ui-data-table--compact :is(th,td)[data-table-column="unit"]{width:68px;padding-inline:4px;text-align:center}
@@ -1193,7 +1193,7 @@
 .v2-app--workspace :is(.ui-data-table th,.service-desktop-group-header){background:var(--desktop-table-header-bg);color:var(--desktop-table-header-ink);font-size:12px;font-weight:750;font-style:normal;line-height:1.2;letter-spacing:0;text-transform:uppercase}
 .v2-app--workspace .ui-data-table th button{font-style:inherit;font-weight:inherit;text-transform:inherit}
 @media (min-width:768px) and (min-height:600px){
- .v2-app--workspace :is(.loyalty-deposit-program-z,[data-personal-account-list-host]) .ui-data-table--compact :is(th,td){box-sizing:border-box;height:var(--h-list-row);padding-block:4px}
+ .v2-app--workspace :is(.loyalty-deposit-program-z,[data-personal-account-list-host]) .ui-data-table--compact :is(thead th,tbody tr:not([data-table-group-level])>td){box-sizing:border-box;height:var(--h-list-row);padding-block:4px}
  .v2-app--workspace[data-v2-desktop-surface="list"] .v2-front>.loyalty-deposit-program-z .v2-section__title{color:var(--desktop-h-secondary-ink)}
  .v2-app--workspace .loyalty-deposit-program-z [data-deposit-open-row]>td:not([data-table-column="visible"]){cursor:pointer}
  .v2-app--workspace .loyalty-deposit-program-z .deposit-list-status{display:grid;gap:2px;line-height:1.15;justify-items:start}
@@ -1325,7 +1325,7 @@
 }
 
 @media (min-width:768px) and (min-height:600px){
- .v2-app--workspace .desktop-service-group-editor-x [data-group-values-list] .ui-list__item{box-sizing:border-box;min-height:44px;padding:4px 12px}
+ .v2-app--workspace .desktop-service-group-editor-x [data-group-values-list] .ui-list__item{box-sizing:border-box;min-height:var(--h-list-row);padding:4px 12px}
  .v2-app--workspace .desktop-service-group-editor-x [data-group-values-list] .list-entry__reorder-handle{height:var(--ui-compact-size);width:var(--ui-compact-size);flex-basis:var(--ui-compact-size)}
  .v2-app--workspace .desktop-service-group-editor-x [data-desktop-group-delete][hidden]{display:none!important}
  .v2-app--workspace [data-group-directory] tbody[hidden]{display:none!important}
@@ -1581,7 +1581,7 @@
  .v2-app--workspace .inventory-order-seed-q [data-inventory-order-seed-table]>.ui-data-table{box-sizing:border-box;width:100%;min-width:0;max-width:100%;border:1px solid var(--border);border-radius:14px;overflow:auto;overscroll-behavior:contain;background:var(--white)}
  .v2-app--workspace .inventory-order-seed-q table{width:100%;min-width:450px;table-layout:fixed;border-collapse:separate;border-spacing:0}
  .v2-app--workspace .inventory-order-seed-q th{position:sticky;top:0;z-index:2;font-size:12px}
- .v2-app--workspace .inventory-order-seed-q tbody tr:not([data-table-group-level])>td{box-sizing:border-box;height:44px;max-height:44px;padding:3px 4px;vertical-align:middle;font-size:13px;line-height:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ .v2-app--workspace .inventory-order-seed-q tbody tr:not([data-table-group-level])>td{box-sizing:border-box;height:var(--h-list-row);max-height:var(--h-list-row);padding:3px 4px;vertical-align:middle;font-size:13px;line-height:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
  .v2-app--workspace .inventory-order-seed-q :is(th,td)[data-table-column="select"]{width:36px;text-align:center;padding:0 2px}
  .v2-app--workspace .inventory-order-seed-q [data-table-column="select"] .ui-compact-check{display:inline-grid;place-items:center;min-width:0;width:24px;padding:0;gap:0}
  .v2-app--workspace .inventory-order-seed-q [data-table-column="select"] .ui-compact-check__label:empty{display:none}
@@ -1861,7 +1861,7 @@
 .v2-app--workspace .service-consumable-picker .ui-data-table--compact table{table-layout:fixed;width:100%;border-collapse:collapse}
 .v2-app--workspace .service-consumable-picker .ui-data-table--compact :is(th,td){box-sizing:border-box;min-width:0;padding:4px 8px;vertical-align:middle;border-color:var(--border)}
 .v2-app--workspace .service-consumable-picker .ui-data-table--compact th{background:var(--desktop-table-header-bg);color:var(--desktop-table-header-ink);font-size:12px;font-weight:750;text-transform:uppercase}
-.v2-app--workspace .service-consumable-picker .ui-data-table--compact td{height:var(--h-list-row)}
+.v2-app--workspace .service-consumable-picker .ui-data-table--compact tbody tr:not([data-table-group-level])>td{height:var(--h-list-row)}
 .v2-app--workspace .service-consumable-picker .ui-data-table--compact tbody.list-entries{display:table-row-group}
 .v2-app--workspace .service-consumable-picker .ui-data-table--compact tr[hidden]{display:none!important}
 .v2-app--workspace .service-consumable-picker .ui-data-table--compact :is(th,td)[data-table-column="select"]{width:36px;padding:0 4px;text-align:center}
@@ -1959,7 +1959,7 @@
  .v2-app--workspace [data-inventory-criteria-table] .ui-data-table--compact{border-radius:0;border-color:var(--border);background:var(--white);overflow:hidden}
  .v2-app--workspace [data-inventory-criteria-table] .ui-data-table--compact :is(th,td){box-sizing:border-box;min-width:0;padding:4px 6px;vertical-align:middle;border-color:var(--border)}
  .v2-app--workspace [data-inventory-criteria-table] .ui-data-table--compact th{background:var(--desktop-table-header-bg);color:var(--desktop-table-header-ink);font-size:12px;font-weight:750}
- .v2-app--workspace [data-inventory-criteria-table] .ui-data-table--compact td{height:var(--h-list-row)}
+ .v2-app--workspace [data-inventory-criteria-table] .ui-data-table--compact tbody tr:not([data-table-group-level])>td{height:var(--h-list-row)}
  .v2-app--workspace [data-inventory-criteria-table] :is(th,td)[data-table-column="delete"]{width:32px;padding:0;text-align:center}
  .v2-app--workspace [data-inventory-criteria-table] :is(th,td)[data-table-column="values"]{width:80px;text-align:center;font-variant-numeric:tabular-nums}
  .v2-app--workspace [data-inventory-criteria-table] tr[data-table-group-level]>td:has(>.dds-table-disclosure){padding:0}
@@ -2057,7 +2057,7 @@
 
 @media (min-width:768px) and (min-height:600px){
  .v2-app--workspace :is(.stock-supplier-catalog-q,.stock-supplier-catalog-z) [data-stock-supplier-products] table:has(th[data-table-column="name"]):has(th[data-table-column="shortName"]) th[data-table-column="shortName"]{width:clamp(100px,18%,180px)}
- .v2-app--workspace :is(.stock-supplier-catalog-q,.stock-supplier-catalog-z) [data-stock-supplier-products] tbody tr:not([data-table-group-level])>td{height:44px;max-height:44px;padding-block:3px;white-space:nowrap;overflow:hidden}
+ .v2-app--workspace :is(.stock-supplier-catalog-q,.stock-supplier-catalog-z) [data-stock-supplier-products] tbody tr:not([data-table-group-level])>td{height:var(--h-list-row);max-height:var(--h-list-row);padding-block:3px;white-space:nowrap;overflow:hidden}
  .v2-app--workspace .stock-supplier-catalog-z :is([data-company-catalog-name-editor],[data-company-catalog-name-save],[data-company-catalog-hide])[hidden]{display:none!important}
  .v2-app--workspace .stock-supplier-catalog-z [data-company-catalog-name-editor][aria-pressed="true"]{background:var(--desktop-h-secondary-ink);color:var(--desktop-table-header-ink)}
 }
@@ -2068,9 +2068,9 @@
    The divider is inset: it cannot change column width or row height. */
 .v2-app--workspace .ui-data-table--compact thead th {
   box-sizing:border-box;
-  height:var(--h-list-row,44px)!important;
-  min-height:var(--h-list-row,44px)!important;
-  max-height:var(--h-list-row,44px)!important;
+  height:var(--h-list-row)!important;
+  min-height:var(--h-list-row)!important;
+  max-height:var(--h-list-row)!important;
   text-align:center!important;
   vertical-align:middle;
   padding-inline:4px!important;
@@ -2080,7 +2080,7 @@
   line-height:16px;
   overflow:hidden;
 }
-.v2-app--workspace .ui-data-table--compact thead tr{height:var(--h-list-row,44px)}
+.v2-app--workspace .ui-data-table--compact thead tr{height:var(--h-list-row)}
 .v2-app--workspace .ui-data-table--compact thead th:not(:last-child){box-shadow:inset -1px 0 var(--border)}
 .v2-app--workspace .ui-data-table--compact thead th :is(button[data-table-sort],.stock-table-header){text-align:center;align-items:center;font:inherit;text-transform:inherit}
 .v2-app--workspace .ui-data-table--compact thead th button[data-table-sort]{padding:0;max-width:100%}
@@ -2090,8 +2090,8 @@
 .v2-app--workspace .ui-data-table--compact tbody tr:not([data-table-group-level])>td:is([data-table-column="position"],[data-table-column="order"],[data-table-column="count"],[data-table-column="values"],[data-table-column="quantity"],[data-table-column="visitCount"],[data-table-column="thresholds"],[data-table-column="expected"],[data-table-column="actual"],[data-table-column="packageQuantity"],[data-table-column="grossWeight"],[data-table-column="tareWeight"],[data-table-column="consumeQuantity"],[data-table-column="targetStock"],[data-table-column="minStock"],[data-table-column="unit"],[data-table-column="receiptUnit"],[data-table-column="consumeUnit"],[data-table-column="select"],[data-table-column="edit"],[data-table-column="icon"],[data-table-column="availability"],[data-table-column="canConsume"],[data-table-column="canSell"],[data-table-column="visible"]){text-align:center!important;font-variant-numeric:tabular-nums}
 .v2-app--workspace .ui-data-table--compact tbody tr:not([data-table-group-level])>td:is([data-table-column="price"],[data-table-column="basePrice"],[data-table-column="salePrice"],[data-table-column="lastPurchasePrice"],[data-table-column="total"],[data-table-column="paidTotal"],[data-table-column="debt"],[data-table-column="finance"],[data-table-column="bonus"],[data-table-column="revenue"],[data-table-column="amount"],[data-table-column="nominal"],[data-table-column="funded"]){text-align:right!important;font-variant-numeric:tabular-nums}
 .v2-app--workspace .ui-data-table--compact tbody tr:not([data-table-group-level])>td:is([data-table-column="name"],[data-table-column="catalogName"],[data-table-column="shortName"],[data-table-column="title"],[data-table-column="person"],[data-table-column="supplier"],[data-table-column="supplierNames"],[data-table-column="note"]){text-align:left!important}
-.v2-app--workspace [data-inventory-criteria-table] .ui-data-table--compact tbody tr:not([data-table-group-level]){height:var(--h-list-row,44px);min-height:var(--h-list-row,44px)}
-.v2-app--workspace [data-inventory-criteria-table] .ui-data-table--compact tbody tr[data-table-group-level]{height:var(--desktop-table-disclosure-row,30px);min-height:var(--desktop-table-disclosure-row,30px)}
+.v2-app--workspace [data-inventory-criteria-table] .ui-data-table--compact tbody tr:not([data-table-group-level]){height:var(--h-list-row);min-height:var(--h-list-row)}
+.v2-app--workspace [data-inventory-criteria-table] .ui-data-table--compact tbody tr[data-table-group-level]{height:var(--desktop-table-disclosure-row);min-height:var(--desktop-table-disclosure-row)}
 .v2-app--workspace [data-inventory-table].ui-data-table--compact tbody tr:not([data-table-group-level])>td[data-table-column="balance"]{text-align:center!important;font-variant-numeric:tabular-nums}
 .v2-app--workspace :is(.loyalty-deposit-program-z,[data-personal-account-list-host]) .ui-data-table--compact tbody td[data-table-column="balance"]{text-align:right;font-variant-numeric:tabular-nums}
 
@@ -2099,8 +2099,8 @@
    Existing domain containers are consumers; their counts and calculations stay unchanged. */
 .v2-app--workspace :is(.inventory-group-table-tools,.service-consumables-table-tools,.inventory-movement-positions-tools,.inventory-order-seed-summary,.ui-table-totals){
   box-sizing:border-box;display:flex;align-items:center;justify-content:space-evenly;gap:8px;
-  height:var(--desktop-table-disclosure-row,30px);min-height:var(--desktop-table-disclosure-row,30px);max-height:var(--desktop-table-disclosure-row,30px);
-  flex:0 0 var(--desktop-table-disclosure-row,30px);width:100%;min-width:0;margin:0;padding:0;border:0;background:transparent;
+  height:var(--desktop-table-disclosure-row);min-height:var(--desktop-table-disclosure-row);max-height:var(--desktop-table-disclosure-row);
+  flex:0 0 var(--desktop-table-disclosure-row);width:100%;min-width:0;margin:0;padding:0;border:0;background:transparent;
 }
 .v2-app--workspace :is(.inventory-group-table-tools,.service-consumables-table-tools,.inventory-movement-positions-tools,.inventory-order-seed-summary,.ui-table-totals) :is(output,[data-procedure-consumable-count],.inventory-movement-count){
   box-sizing:border-box;display:var(--ui-table-count-display,block);flex:1 1 0;min-width:0;margin:0;padding:0;text-align:center;
@@ -2116,8 +2116,8 @@
 .v2-app--workspace .inventory-order-seed-summary .inventory-order-seed-counts{flex-grow:2}
 .v2-app--workspace .inventory-order-seed-summary [data-inventory-order-unpriced]{display:none}
 .v2-app--workspace :is(.stock-table-selection-count,.desktop-service-groups-q [data-article-count],.desktop-service-groups-q [data-service-group-count]:not(.inventory-group-table-tools *),[data-inventory-movement-count],[data-inventory-audit-count],[data-inventory-audit-included-count],[data-movement-detail-count],[data-movement-picker-count]){
-  box-sizing:border-box;display:var(--ui-table-count-display,flex);align-items:center;justify-content:center;align-self:stretch;flex:0 0 var(--desktop-table-disclosure-row,30px);
-  width:100%;height:var(--desktop-table-disclosure-row,30px);min-height:var(--desktop-table-disclosure-row,30px);max-height:var(--desktop-table-disclosure-row,30px);
+  box-sizing:border-box;display:var(--ui-table-count-display,flex);align-items:center;justify-content:center;align-self:stretch;flex:0 0 var(--desktop-table-disclosure-row);
+  width:100%;height:var(--desktop-table-disclosure-row);min-height:var(--desktop-table-disclosure-row);max-height:var(--desktop-table-disclosure-row);
   grid-template-columns:var(--ui-table-count-track,1fr);justify-items:center;
   margin:0;padding:0;text-align:center;font-size:16px;font-weight:700;line-height:20px;font-variant-numeric:tabular-nums;white-space:nowrap;border:0;background:transparent;padding-inline-start:var(--ui-table-count-offset,0px);
 }
@@ -2133,13 +2133,13 @@
  .v2-app--workspace .inventory-manufacturer-z .stock-selection-totals>output.stock-table-selection-count{color:var(--white)}
 }
 .v2-app--workspace [data-stock-mobile-position-list]{gap:0}
-.v2-app--workspace [data-stock-mobile-position-list]>.inventory-counterparty-product-row{position:relative;box-sizing:border-box;height:44px;min-height:44px;max-height:44px}
+.v2-app--workspace [data-stock-mobile-position-list]>.inventory-counterparty-product-row{position:relative;box-sizing:border-box;height:var(--h-list-row);min-height:var(--h-list-row);max-height:var(--h-list-row)}
 .v2-app--workspace [data-stock-mobile-position-list]>.inventory-counterparty-product-row>.ui-list{min-width:0;width:100%}
-.v2-app--workspace [data-stock-mobile-position-list] .ui-list__item{box-sizing:border-box;height:44px;min-height:44px;max-height:44px;overflow:hidden}
+.v2-app--workspace [data-stock-mobile-position-list] .ui-list__item{box-sizing:border-box;height:var(--h-list-row);min-height:var(--h-list-row);max-height:var(--h-list-row);overflow:hidden}
 /* Grip and check are independent touch targets, outside the clickable List item.
    Keep the grip out of normal flow; otherwise it creates a phantom 48px row. */
 .v2-app--workspace [data-stock-mobile-position-list]>.inventory-counterparty-product-row>.list-entry__reorder-handle{
-  position:absolute;inset:0 0 0 auto;box-sizing:border-box;width:36px;height:44px;min-height:44px;max-height:44px;margin:0;
+  position:absolute;inset:0 0 0 auto;box-sizing:border-box;width:36px;height:var(--h-list-row);min-height:var(--h-list-row);max-height:var(--h-list-row);margin:0;
 }
 .v2-app--workspace [data-stock-mobile-position-list]>.inventory-counterparty-product-row>.list-entry__reorder-handle::before{inset:0}
 .v2-app--workspace [data-stock-mobile-position-list]>.inventory-counterparty-product-row:has(>.list-entry__reorder-handle) .ui-list__item{padding-right:40px}
@@ -2174,7 +2174,7 @@
 }
 /* Real DataTable only in the mobile editor. Scope all geometry to its adapter. */
 .v2-app--workspace .stock-mobile-table-frame{position:relative;min-width:0;width:100%;max-width:100%}
-.v2-app--workspace .stock-mobile-table-frame [data-stock-mobile-table-scroll]{overflow-x:auto;max-width:100%;width:100%;box-sizing:border-box;overscroll-behavior:none;border-radius:0;touch-action:pan-x pan-y;scrollbar-width:none;isolation:isolate;overflow-anchor:none;scroll-padding-top:44px}
+.v2-app--workspace .stock-mobile-table-frame [data-stock-mobile-table-scroll]{overflow-x:auto;max-width:100%;width:100%;box-sizing:border-box;overscroll-behavior:none;border-radius:0;touch-action:pan-x pan-y;scrollbar-width:none;isolation:isolate;overflow-anchor:none;scroll-padding-top:var(--h-list-row)}
 .v2-app--workspace [data-stock-mobile-table-scroll]::-webkit-scrollbar{display:none}
 .v2-app--workspace [data-stock-mobile-table-scroll] table{display:table;table-layout:fixed;border-collapse:separate;border-spacing:0;min-width:100%;max-width:none;height:auto;margin:0}
 .v2-app--workspace [data-stock-mobile-table-scroll] thead{display:table-header-group}
@@ -2182,15 +2182,15 @@
 .v2-app--workspace [data-stock-mobile-table-scroll] tr{display:table-row}
 .v2-app--workspace [data-stock-mobile-table-scroll] :is(th,td){display:table-cell}
 .v2-app--workspace [data-stock-mobile-table-scroll] :is(th,td){box-sizing:border-box;min-width:0;padding:3px 6px;vertical-align:middle;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-bottom:1px solid var(--border);font-size:13px;line-height:16px;background:var(--white)}
-.v2-app--workspace [data-stock-mobile-table-scroll] :is(thead tr,thead th,tbody tr:not([data-table-group-level]),tbody tr:not([data-table-group-level])>td){height:44px;min-height:44px;max-height:44px}
+.v2-app--workspace [data-stock-mobile-table-scroll] :is(thead tr,thead th,tbody tr:not([data-table-group-level]),tbody tr:not([data-table-group-level])>td){height:var(--h-list-row);min-height:var(--h-list-row);max-height:var(--h-list-row)}
 .v2-app--workspace [data-stock-mobile-table-scroll] thead th{position:sticky;top:0;z-index:4;background:var(--desktop-table-header-bg);color:var(--desktop-table-header-ink);text-transform:uppercase;text-align:center;font-size:11px;font-weight:750;border-right:1px solid var(--border);white-space:normal;overflow-wrap:normal;line-height:14px}
 .v2-app--workspace [data-stock-mobile-table-scroll] :is(th,td)[data-table-column="select"]{position:sticky;left:0;z-index:3;width:36px;padding:0 4px;text-align:center}
 .v2-app--workspace [data-stock-mobile-table-scroll] :is(th,td)[data-table-column="identity"]{position:sticky;left:36px;z-index:3;width:var(--mobile-editor-identity,110px);box-shadow:3px 0 5px -3px rgba(0,0,0,.32)}
 .v2-app--workspace [data-stock-mobile-table-scroll] .stock-mobile-identity{display:flex;flex-direction:column;justify-content:center;min-width:0;max-height:34px;overflow:hidden;line-height:16px}
 .v2-app--workspace [data-stock-mobile-table-scroll] .stock-mobile-identity :is(strong,span){display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .v2-app--workspace [data-stock-mobile-table-scroll] .stock-mobile-identity span{color:var(--text-secondary)}
-.v2-app--workspace [data-stock-mobile-table-scroll] tbody tr[data-table-group-level]>td{height:30px;min-height:30px;padding:0 4px;background:var(--table-level-bg,var(--desktop-table-group-bg));color:var(--table-level-ink,var(--desktop-table-group-ink));font-weight:750}
-.v2-app--workspace [data-stock-mobile-table-scroll] tbody tr[data-table-group-level] summary{height:29px;min-height:29px;line-height:29px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.v2-app--workspace [data-stock-mobile-table-scroll] tbody tr[data-table-group-level]>td{height:var(--desktop-table-disclosure-row);min-height:var(--desktop-table-disclosure-row);padding:0 4px;background:var(--table-level-bg,var(--desktop-table-group-bg));color:var(--table-level-ink,var(--desktop-table-group-ink));font-weight:750}
+.v2-app--workspace [data-stock-mobile-table-scroll] tbody tr[data-table-group-level] summary{height:calc(var(--desktop-table-disclosure-row) - 1px);min-height:calc(var(--desktop-table-disclosure-row) - 1px);line-height:calc(var(--desktop-table-disclosure-row) - 1px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .v2-app--workspace [data-stock-mobile-table-scroll] .stock-inline-cell,.v2-app--workspace [data-stock-mobile-table-scroll] .stock-inline-cell>.field{width:100%;min-width:0;margin:0;gap:0}
 .v2-app--workspace [data-stock-mobile-table-scroll] .stock-inline-cell>.field>span:empty{display:none}
 .v2-app--workspace [data-stock-mobile-table-scroll] .stock-inline-cell :is(input:not([type="hidden"]):not([type="checkbox"]),.ui-select__control){box-sizing:border-box;width:100%;min-width:0;height:36px;min-height:36px;max-height:36px;padding:2px 8px;font-size:14px;border:1px solid var(--border)} 
@@ -2242,12 +2242,12 @@
 .v2-app--workspace [data-stock-mobile-table-scroll] .stock-inline-cell .ui-select__control{padding:0 24px 0 8px;display:flex;justify-content:flex-start;gap:0;font-size:14px}
 .v2-app--workspace [data-stock-mobile-table-scroll] .stock-inline-cell :is(.ui-select__selection,.ui-select__text,.ui-select__value){text-align:left;justify-content:flex-start}
 .v2-app--workspace [data-stock-mobile-table-scroll] .stock-inline-cell .ui-select__value{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.v2-app--workspace [data-stock-mobile-table-scroll] tbody tr[data-table-group-level]{background:var(--table-level-bg,var(--desktop-table-group-bg));height:30px}
-.v2-app--workspace [data-stock-mobile-table-scroll] tbody tr[data-table-group-level]>td{box-sizing:border-box;background:var(--table-level-bg,var(--desktop-table-group-bg));height:30px;min-height:30px;max-height:30px;vertical-align:middle}
+.v2-app--workspace [data-stock-mobile-table-scroll] tbody tr[data-table-group-level]{background:var(--table-level-bg,var(--desktop-table-group-bg));height:var(--desktop-table-disclosure-row)}
+.v2-app--workspace [data-stock-mobile-table-scroll] tbody tr[data-table-group-level]>td{box-sizing:border-box;background:var(--table-level-bg,var(--desktop-table-group-bg));height:var(--desktop-table-disclosure-row);min-height:var(--desktop-table-disclosure-row);max-height:var(--desktop-table-disclosure-row);vertical-align:middle}
 .v2-app--workspace [data-stock-mobile-table-scroll] td[data-mobile-group-band]{padding:0;overflow:visible}
-.v2-app--workspace [data-stock-mobile-table-scroll] .mobile-editor-group-band{position:sticky;left:36px;display:flex;align-items:center;justify-content:space-between;gap:6px;box-sizing:border-box;width:calc(var(--mobile-editor-viewport,280px) - 36px);max-width:100%;height:29px;background:var(--table-level-bg,var(--desktop-table-group-bg));color:var(--table-level-ink,var(--text));padding-right:8px}
+.v2-app--workspace [data-stock-mobile-table-scroll] .mobile-editor-group-band{position:sticky;left:36px;display:flex;align-items:center;justify-content:space-between;gap:6px;box-sizing:border-box;width:calc(var(--mobile-editor-viewport,280px) - 36px);max-width:100%;height:calc(var(--desktop-table-disclosure-row) - 1px);background:var(--table-level-bg,var(--desktop-table-group-bg));color:var(--table-level-ink,var(--text));padding-right:8px}
 .v2-app--workspace [data-stock-mobile-table-scroll] .mobile-editor-group-band>details{flex:1;min-width:0;overflow:hidden}
-.v2-app--workspace [data-stock-mobile-table-scroll] .mobile-editor-group-band summary.inventory-editor-summary{color:inherit;font-weight:750;line-height:29px;height:29px;min-height:29px;max-height:29px;padding-block:0;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.v2-app--workspace [data-stock-mobile-table-scroll] .mobile-editor-group-band summary.inventory-editor-summary{color:inherit;font-weight:750;line-height:calc(var(--desktop-table-disclosure-row) - 1px);height:calc(var(--desktop-table-disclosure-row) - 1px);min-height:calc(var(--desktop-table-disclosure-row) - 1px);max-height:calc(var(--desktop-table-disclosure-row) - 1px);padding-block:0;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
 .v2-app--workspace [data-stock-mobile-table-scroll] .mobile-editor-group-count{flex:none;font-weight:750;white-space:nowrap}
 .v2-app--workspace .inventory-stock-category-sequence .inventory-editor-panel[data-table-group-level]>details>summary.inventory-editor-summary{width:100%;background:var(--table-level-bg,var(--v2-inner-surface));color:var(--table-level-ink,var(--text))}
 .v2-app--workspace .inventory-stock-category-sequence .inventory-editor-panel[data-table-group-level]>.inventory-editor-heading__controls>.ui-list__secondary{color:var(--table-level-ink,var(--text))}
@@ -2273,7 +2273,7 @@
  .v2-app--workspace .inventory-manufacturer-z [data-inventory-company-list]{flex:0 1 auto;min-height:0;min-width:0;overflow-y:auto;overscroll-behavior:none;scrollbar-width:none;overflow-anchor:none}
  .v2-app--workspace :is([data-v2-z-body],[data-v2-q-body]):has(.stock-mobile-table-frame) :is(div,section):has(.stock-mobile-table-frame){display:flex;flex-direction:column;flex:0 1 auto;min-height:0;min-width:0;overflow:clip}
  .v2-app--workspace :is([data-v2-z-body],[data-v2-q-body]):has(.stock-mobile-table-frame) .stock-mobile-table-frame{display:flex;flex-direction:column;flex:0 1 auto;min-height:0;overflow:clip}
- .v2-app--workspace .stock-mobile-table-frame>[data-stock-mobile-table-scroll]{flex:0 1 auto;min-height:0;overflow:auto;overscroll-behavior:none;overflow-anchor:none;scroll-padding-top:44px}
+ .v2-app--workspace .stock-mobile-table-frame>[data-stock-mobile-table-scroll]{flex:0 1 auto;min-height:0;overflow:auto;overscroll-behavior:none;overflow-anchor:none;scroll-padding-top:var(--h-list-row)}
  .v2-app--workspace .stock-mobile-table-progress{flex:0 0 3px}
  .v2-app--workspace :is([data-v2-z-body],[data-v2-q-body]):has(.stock-mobile-table-frame) [data-inline-editor-actions]:not([data-inline-editor-selection-actions]){position:absolute;right:0;bottom:4px;margin:0;z-index:8}
  .v2-app--workspace :is([data-v2-z-body],[data-v2-q-body]):has(.stock-mobile-table-frame)>:not(:has(.stock-mobile-table-frame),.stock-mobile-table-frame,[data-inline-editor-actions]){flex:0 0 auto}
@@ -2310,7 +2310,7 @@
  .v2-app--workspace :is(.inventory-order-seed-q,.inventory-stocktake-q,.inventory-transfer-table-q,.inventory-movement-document-q) :is([data-order-mobile-list],[data-stock-audit-mobile-list],[data-transfer-mobile-list],[data-movement-mobile-list]) .inventory-counterparty-product-row{display:grid;grid-template-columns:var(--ui-compact-size,28px) minmax(0,1fr) 60px 52px minmax(55px,22%);align-items:center;gap:0;width:100%;min-width:0;background:var(--white);box-shadow:inset 0 0 0 1px var(--border)}
  .v2-app--workspace :is(.inventory-order-seed-q,.inventory-stocktake-q,.inventory-transfer-table-q,.inventory-movement-document-q) :is([data-order-mobile-list],[data-stock-audit-mobile-list],[data-transfer-mobile-list],[data-movement-mobile-list]) .inventory-counterparty-product-row>.ui-compact-check{position:relative;inset:auto;transform:none;width:var(--ui-compact-size,28px);min-width:0;justify-content:flex-start;padding:0;gap:0}
  .v2-app--workspace :is(.inventory-order-seed-q,.inventory-stocktake-q,.inventory-transfer-table-q,.inventory-movement-document-q) :is([data-order-mobile-list],[data-stock-audit-mobile-list],[data-transfer-mobile-list],[data-movement-mobile-list]) .inventory-counterparty-product-row>.ui-list{min-width:0;width:100%;border:0}
- .v2-app--workspace :is(.inventory-order-seed-q,.inventory-stocktake-q,.inventory-transfer-table-q,.inventory-movement-document-q) :is([data-order-mobile-list],[data-stock-audit-mobile-list],[data-transfer-mobile-list],[data-movement-mobile-list]) .ui-list__item{padding:3px 6px;gap:4px;height:44px;min-height:44px;max-height:44px}
+ .v2-app--workspace :is(.inventory-order-seed-q,.inventory-stocktake-q,.inventory-transfer-table-q,.inventory-movement-document-q) :is([data-order-mobile-list],[data-stock-audit-mobile-list],[data-transfer-mobile-list],[data-movement-mobile-list]) .ui-list__item{padding:3px 6px;gap:4px;height:var(--h-list-row);min-height:var(--h-list-row);max-height:var(--h-list-row)}
  .v2-app--workspace :is(.inventory-order-seed-q,.inventory-stocktake-q,.inventory-transfer-table-q,.inventory-movement-document-q) :is([data-order-mobile-list],[data-stock-audit-mobile-list],[data-transfer-mobile-list],[data-movement-mobile-list]) .ui-list__secondary{margin-top:2px}
  .v2-app--workspace :is(.inventory-order-seed-q,.inventory-stocktake-q,.inventory-transfer-table-q,.inventory-movement-document-q) .inventory-order-mobile-thresholds{min-width:0;padding:0 3px;box-sizing:border-box;font-size:12px;line-height:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:right;font-variant-numeric:tabular-nums}
  .v2-app--workspace :is(.inventory-order-seed-q,.inventory-stocktake-q,.inventory-transfer-table-q,.inventory-movement-document-q) .inventory-order-mobile-thresholds .inventory-threshold-stack{line-height:16px}
@@ -2327,9 +2327,9 @@
  .v2-app--workspace :is(.inventory-order-seed-q,.inventory-stocktake-q,.inventory-transfer-table-q,.inventory-movement-document-q) .inventory-order-mobile-quantity input::-webkit-inner-spin-button,.v2-app--workspace :is(.inventory-order-seed-q,.inventory-stocktake-q,.inventory-transfer-table-q,.inventory-movement-document-q) .inventory-order-mobile-quantity input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
  .v2-app--workspace :is(.inventory-order-seed-q,.inventory-stocktake-q,.inventory-transfer-table-q,.inventory-movement-document-q) :is([data-order-mobile-list],[data-stock-audit-mobile-list],[data-transfer-mobile-list],[data-movement-mobile-list]) .inventory-editor-panel{min-width:0;margin:0;border:0;border-radius:0;box-shadow:none}
  .v2-app--workspace :is(.inventory-order-seed-q,.inventory-stocktake-q,.inventory-transfer-table-q,.inventory-movement-document-q) :is([data-order-mobile-list],[data-stock-audit-mobile-list],[data-transfer-mobile-list],[data-movement-mobile-list]) .inventory-editor-panel__body{padding:0}
- .v2-app--workspace :is(.inventory-order-seed-q,.inventory-stocktake-q,.inventory-transfer-table-q,.inventory-movement-document-q) :is([data-order-mobile-list],[data-stock-audit-mobile-list],[data-transfer-mobile-list],[data-movement-mobile-list]) .inventory-editor-panel>details>summary.inventory-editor-summary{box-sizing:border-box;height:30px;min-height:30px;max-height:30px;line-height:30px;padding-block:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ .v2-app--workspace :is(.inventory-order-seed-q,.inventory-stocktake-q,.inventory-transfer-table-q,.inventory-movement-document-q) :is([data-order-mobile-list],[data-stock-audit-mobile-list],[data-transfer-mobile-list],[data-movement-mobile-list]) .inventory-editor-panel>details>summary.inventory-editor-summary{box-sizing:border-box;height:var(--desktop-table-disclosure-row);min-height:var(--desktop-table-disclosure-row);max-height:var(--desktop-table-disclosure-row);line-height:var(--desktop-table-disclosure-row);padding-block:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
  .v2-app--workspace :is(.inventory-order-seed-q,.inventory-stocktake-q,.inventory-transfer-table-q,.inventory-movement-document-q) :is([data-order-mobile-list],[data-stock-audit-mobile-list],[data-transfer-mobile-list],[data-movement-mobile-list]) .inventory-editor-panel--catalog-choice>.inventory-editor-heading__selection{left:0;top:1px;height:28px}
- .v2-app--workspace :is(.inventory-order-seed-q,.inventory-stocktake-q,.inventory-transfer-table-q,.inventory-movement-document-q) :is([data-order-mobile-list],[data-stock-audit-mobile-list],[data-transfer-mobile-list],[data-movement-mobile-list]) .inventory-editor-panel--catalog-choice>.inventory-editor-heading__controls{top:0;height:30px;min-height:30px;max-height:30px}
+ .v2-app--workspace :is(.inventory-order-seed-q,.inventory-stocktake-q,.inventory-transfer-table-q,.inventory-movement-document-q) :is([data-order-mobile-list],[data-stock-audit-mobile-list],[data-transfer-mobile-list],[data-movement-mobile-list]) .inventory-editor-panel--catalog-choice>.inventory-editor-heading__controls{top:0;height:var(--desktop-table-disclosure-row);min-height:var(--desktop-table-disclosure-row);max-height:var(--desktop-table-disclosure-row)}
  .v2-app--workspace :is(.inventory-order-seed-q,.inventory-stocktake-q,.inventory-transfer-table-q,.inventory-movement-document-q) :is([data-order-mobile-list],[data-stock-audit-mobile-list],[data-transfer-mobile-list],[data-movement-mobile-list]) .inventory-editor-panel--catalog-choice>.inventory-editor-heading__controls>.ui-list__secondary{margin:0;line-height:16px}
  .v2-app--workspace :is(.inventory-order-seed-q,.inventory-stocktake-q,.inventory-transfer-table-q,.inventory-movement-document-q) .inventory-order-seed-summary output:not([data-ui-table-count-anchor]){overflow:hidden;text-overflow:ellipsis}
  .v2-app--workspace :is(.inventory-order-seed-q,.inventory-stocktake-q,.inventory-transfer-table-q,.inventory-movement-document-q) [data-inventory-order-selection-error]:empty{display:none}
@@ -2392,7 +2392,7 @@
 .v2-app--workspace [data-inventory-company-list] table.stock-field-editor-table thead .stock-table-header{white-space:normal;line-height:14px}
 .v2-app--workspace [data-inventory-company-list] table.stock-field-editor-table :is(th,td)[data-table-column="canConsume"]{width:72px;min-width:72px;max-width:72px}
 .v2-app--workspace [data-stock-mobile-table-scroll] table.stock-field-editor-table :is(th,td)[data-table-column="identity"]{width:110px;min-width:110px;max-width:110px}
-.v2-app--workspace [data-inventory-company-list] table.stock-field-editor-table tbody tr:not([data-table-group-level])>td{height:44px;min-height:44px;max-height:44px}
+.v2-app--workspace [data-inventory-company-list] table.stock-field-editor-table tbody tr:not([data-table-group-level])>td{height:var(--h-list-row);min-height:var(--h-list-row);max-height:var(--h-list-row)}
 .v2-app--workspace table.stock-field-editor-table td:is([data-table-column="canConsume"],[data-table-column="canSell"]) .stock-inline-cell{display:flex;justify-content:center}
 
 /* A manufacturer-scoped order needs only the existing demand selector. */
