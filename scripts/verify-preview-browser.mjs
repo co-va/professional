@@ -212,7 +212,7 @@ try {
     {id:'smoke-catalog-b',name:'Гель',brand:'Марка А',category:'Уход',productType:'Гель для ухода',unit:'',listPrice:200},
     {id:'smoke-catalog-c',name:'Крем другой марки',brand:'Марка Б',category:'Красители',unit:'шт.',listPrice:300}];
   const journalWorkplaceFixture=[{key:'smoke-day-a',name:'Тестовое пространство A',from:'09:00',to:'12:00',timeZone:'Europe/Moscow',color:'#AB80DE'},{key:'smoke-day-b',name:'Тестовое пространство B',from:'10:00',to:'13:00',timeZone:'Europe/Moscow',color:'#6CA57C'}];
-  let journalWorkplaces=[],journalDays=[];
+  let journalWorkplaces=[],journalDays=[],journalTestProcedures=[];
   let movementWrite=null,orderAssociationWrite=null,smokeCriteria=[];
   const criteriaWrites=[];
   const catalogWrites=[];
@@ -253,7 +253,7 @@ try {
         url.pathname.endsWith('/loyalty/deposits')?[{depositId:'smoke-issued-1',programId:'smoke-program-0',programName:'Тестовый депозит 1',person:{key:'smoke-person',name:'Тестовый клиент',uei:'T001'},status:'active',balance:10000,fundedAmount:10000,cardSequence:1,fundedAt:'2026-01-01T10:00:00Z',terms:{amount:10000,amountMode:'fixed',termMode:'indefinite'},history:[{operationId:'smoke-funding',kind:'deposit-funding',direction:'in',amount:10000,occurredAt:'2026-01-01T10:00:00Z',recordedAt:'2026-01-02T10:00:00Z',origin:'application',walletName:'Наличные',recordId:'smoke-record'}]},{depositId:'smoke-issued-debt',programId:'smoke-program-0',programName:'Тестовый депозит 1',person:{key:'smoke-debt-person',name:'Долг'},status:'active',balance:20000,fundedAmount:20000,cardSequence:2,fundedAt:'2025-01-01T10:00:00Z',terms:{amount:50000,amountMode:'fixed',termMode:'dated',termStartDate:'2025-01-01',termEndDate:'2099-12-31'},history:[]},{depositId:'smoke-issued-future',programId:'smoke-program-0',programName:'Тестовый депозит 1',person:{key:'smoke-future-person',name:'Будущая карта'},status:'active',balance:20000,fundedAmount:20000,cardSequence:3,fundedAt:'2025-01-01T10:00:00Z',terms:{amount:50000,amountMode:'fixed',termMode:'dated',termStartDate:'2099-01-01',termEndDate:'2099-12-31'},history:[]}]:
         url.pathname.endsWith('/loyalty/personal-accounts')?[{personKey:'smoke-person',hasActivity:true,balance:0,debtTotal:0,movements:[{id:'smoke-event',kind:'funding',amount:100,occurredAt:'2026-01-01T10:00:00Z'}],debts:[]}]:
         url.pathname.endsWith('/business-state/journal')?{records:[{id:'smoke-recipe-record',date:'2026-01-02',from:'10:00',to:'11:00',person:{key:'smoke-movement-person',uei:'T003',name:'Тестовый клиент'},procedures:[{id:'smoke-movement-procedure',name:'Тестовая процедура'},{id:'smoke-haircut',name:'Стрижка'}],consumablesPosted:true,consumableTemplates:[{procedureId:'smoke-movement-procedure',groups:[{name:'Корни',items:[{itemId:'smoke-stock-a',quantity:10,unit:'г'}]},{name:'Своя формула',items:[{itemId:'smoke-stock-a',quantity:20,unit:'г'}]}]}]}],recordEvents:[],people:[]}:
-        url.pathname.endsWith('/business-state/operational')?{procedures:[{id:'smoke-movement-procedure',name:'Тестовая процедура'}],days:journalDays}:
+        url.pathname.endsWith('/business-state/operational')?{procedures:[{id:'smoke-movement-procedure',name:'Тестовая процедура'},...journalTestProcedures],days:journalDays}:
         url.pathname.endsWith('/auth/email-verification/status')?{email:'preview@example.invalid',verified:true}:{};
       if (url.pathname.endsWith('/business-state/operational')) await operationalReady;
       return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(body)});
@@ -1629,7 +1629,8 @@ try {
   // Run schedule mutations after unrelated regression scenarios, with a fresh
   // synthetic fixture, so mutation-driven hydration cannot affect their data.
   journalWorkplaces=journalWorkplaceFixture;
-  journalDays=[{date:'2026-01-05',workplaceId:'smoke-day-a',from:'09:00',to:'12:00'}];
+  journalDays=[{date:'2026-01-05',workplaceId:'smoke-day-a',from:'09:00',to:'12:00'},{date:'2026-01-07',workplaceId:'smoke-day-b',from:'10:00',to:'13:00'}];
+  journalTestProcedures=[{id:'smoke-journal-service',name:'Тестовая услуга записи',duration:30,cost:1000,workplaces:[{workplaceId:'smoke-day-b'}]}];
   await page.setViewportSize({width:1280,height:900});
   await page.reload({waitUntil:'domcontentloaded',timeout:60000});
   await shell.waitFor({state:'visible'});
@@ -1681,6 +1682,7 @@ try {
   const actionButton=journalTools.locator('[data-journal-create-menu]');
   assert.equal(await journalTools.locator('button').last().getAttribute('data-journal-create-menu'),'');
   assert.equal(await actionButton.evaluate(node=>getComputedStyle(node).backgroundColor),'rgb(47, 51, 56)');
+  assert.equal(await journalTools.locator('[data-journal-mobile-workplaces]').evaluate(node=>getComputedStyle(node).backgroundColor),'rgb(255, 255, 255)','Workspace switcher is white, not a primary H action');
   const openActions=async()=>{
     await actionButton.click();
     await actionMenu.waitFor({state:'visible'});
@@ -1704,6 +1706,15 @@ try {
   await actionMenu.locator('[data-journal-create-action="record"]').click();
   const directRecord=page.locator('[data-record-creation-flow]');
   await directRecord.waitFor({state:'visible'});
+  await directRecord.locator('[data-records-workplace="smoke-day-b"]').click();
+  await directRecord.locator('[data-records-procedure="smoke-journal-service"]').click();
+  await directRecord.locator('[data-records-procedures-next]').click();
+  const bookingCalendar=directRecord.locator('[data-records-calendar]');
+  await bookingCalendar.waitFor({state:'visible'});
+  for(let i=0;i<12&&!(await bookingCalendar.locator('[data-calendar-date="2026-01-07"][data-calendar-current-month="true"]').count());i++)await bookingCalendar.locator('[data-calendar-prev]').click();
+  await bookingCalendar.locator('[data-calendar-date="2026-01-07"][data-calendar-current-month="true"]:not(:disabled)').click();
+  await directRecord.locator('[data-records-time]:not(:disabled)').first().waitFor({state:'visible'});
+  console.log('PASS: independent full Record flow can select another workplace and date without navigating Journal');
   await directRecord.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await directRecord.waitFor({state:'detached'});
   const freeSlot=page.locator('[data-journal-timeline-host] [data-time-slot-from]:not(:disabled)').first();
