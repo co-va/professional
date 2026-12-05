@@ -86,4 +86,19 @@ try{
  assert.deepEqual(short.widths,tall.widths,'Height-only resize must not change DDS column widths');
  await real.close();
  console.log('PASS: DDS fills work area, stable column proportions across collapse and resize; 44px rows and fully visible rounded frame after laptop resize');
+
+ // The common compact table must work in isolation on Desktop and iPhone.
+ const canonical=await browser.newPage({viewport:{width:390,height:844}});
+ const canonicalMarkup=dataTable({compact:true,caption:'Общая таблица',columns:[{key:'name',label:'Наименование',sortable:false},{key:'quantity',label:'Кол-во',sortable:false}],rows:[{name:'Позиция',quantity:'−24 г'}]});
+ await canonical.setContent('<style>'+css+'</style><div class="v2-app--workspace">'+canonicalMarkup+'</div>');
+ await canonical.evaluate(()=>{const body=document.querySelector('tbody');for(const level of ['system','group','value']){const row=body.insertRow(0);row.dataset.tableGroupLevel=level;const cell=row.insertCell();const count=row.insertCell();cell.innerHTML='<details class="dds-table-disclosure"><summary class="inventory-editor-summary">Группа</summary></details>';count.setAttribute('data-table-group-count','');count.textContent='1';}});
+ const contract=()=>canonical.evaluate(()=>Array.from(document.querySelectorAll('tbody tr')).map(row=>({level:row.dataset.tableGroupLevel||'item',height:row.getBoundingClientRect().height,background:getComputedStyle(row.cells[0]).backgroundColor,align:getComputedStyle(row.cells[0]).verticalAlign,countAlign:getComputedStyle(row.cells[1]).verticalAlign})));
+ const phone=await contract();
+ await canonical.setViewportSize({width:1280,height:900});const computer=await contract();
+ for(const [a,b] of phone.map((value,i)=>[value,computer[i]])){assert.equal(a.level,b.level);assert.ok(Math.abs(a.height-(a.level==='item'?44:30))<=1,JSON.stringify(a));assert.ok(Math.abs(a.height-b.height)<=1,JSON.stringify([a,b]));assert.equal(a.align,'middle');assert.equal(a.countAlign,'middle');assert.equal(a.background,b.background);assert.notEqual(a.background,'rgba(0, 0, 0, 0)');}
+ assert.equal(phone.find(row=>row.level==='item').background,'rgb(255, 255, 255)');
+ assert.equal(new Set(phone.map(row=>row.background)).size,4);
+ assert.ok(!css.split('\n').some(line=>line.includes('.inventory-movement-detail-q [data-movement-detail-table]')&&/tr\[data-table-group-level\]>td\{|tbody tr:not\(\[data-table-group-level\]\)>td\{|\.ui-data-table\{/.test(line)),'Movement must not redefine canonical table appearance');
+ await canonical.close();
+ console.log('PASS: shared compact table row geometry, palette and vertical alignment on both viewports; no local movement table styling');
 }finally{await browser.close();}

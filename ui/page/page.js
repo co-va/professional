@@ -127,6 +127,7 @@ export function initTableTotalsAlignment(root = document.querySelector('.v2-app-
     const next = new Set([root]);
     for (const count of root.querySelectorAll(counters)) {
       const row = count.closest(rows) || count;
+      if(row.dataset.tableTotalsAlign==='end')continue;
       const host = row.nextElementSibling;
       // Do not change title counters, unrelated form summaries or a generic
       // output that is not paired with the next table/list container.

@@ -2751,7 +2751,7 @@ function applyMovementRecipeHierarchy(host, groups, {stockGrouped=false}={}) {
     const summary=doc.createElement('summary');summary.className='inventory-editor-summary';
     summary.textContent=group.name||'Без группы';summary.style.paddingLeft=(12+ancestors.length*20)+'px';
     details.append(summary);heading.append(details);
-    const count=doc.createElement('td');count.dataset.movementGroupCount='';count.textContent=String(movementGroupRows(group).length);
+    const count=doc.createElement('td');count.dataset.movementGroupCount='';count.setAttribute('data-table-group-count','');count.textContent=String(movementGroupRows(group).length);
     tr.append(heading,count);fragment.append(tr);
     const entry={tr,details,ancestors,leaves:[]};entries.push(entry);
     entry.leaves=rows.slice(offset,offset+(group.rows||[]).length);offset+=entry.leaves.length;
@@ -2791,7 +2791,7 @@ function openMovementDetails(root, movementId) {
     (!recipe&&display.procedure?'<div>'+escapeHtml(display.procedure)+'</div>':'')+
     (note?'<div data-movement-detail-note>Примечание: '+escapeHtml(note)+'</div>':'')+'</div>';
   const markup='<div data-movement-detail-document>'+metadata+
-    '<div class="ui-table-totals" data-movement-detail-summary><output data-movement-detail-count aria-label="Количество позиций">'+lines.length+'&nbsp;поз.</output></div>'+
+    '<div class="ui-table-totals" data-table-totals-align="end" data-movement-detail-summary><output data-movement-detail-count aria-label="Количество позиций">'+lines.length+'&nbsp;поз.</output></div>'+
     '<div'+(recipe?' data-movement-recipe-groups':'')+(desktop?'':' data-movement-mobile-detail')+' data-movement-detail-table>'+table+'</div>'+
     (canCorrect?actionBlock(button('Исправить',{data:'data-inventory-movement-correct'})):'')+'</div>';
   const title=[movementDesktopOperation(document),status].filter(Boolean).join(' · ');

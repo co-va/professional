@@ -7,16 +7,16 @@
 .ui-data-table th { background: #e3e0de; }
 .ui-data-table th button { font: inherit; font-weight: 700; background: transparent; color: inherit; border: 0; padding: 8px 0; cursor: pointer; text-align: left; }
 
-@media (min-width:768px) and (min-height:600px){
+/* Compact table contract: identical base cells on both viewports. */
  .ui-data-table--compact{border-color:var(--border);background:var(--white)}
  .ui-data-table--compact th,.ui-data-table--compact td{min-width:0;padding:8px 10px;vertical-align:middle;border-color:var(--border);font-size:14px}
  .ui-data-table--compact th{white-space:nowrap;background:var(--app-bg);font-weight:650}
- .ui-data-table--compact tbody tr:not([data-table-group-level])>td{box-sizing:border-box;height:var(--h-list-row,44px);max-height:var(--h-list-row,44px);padding-block:4px;line-height:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;overflow-wrap:normal;word-break:normal}
+ .ui-data-table--compact tbody tr:not([data-table-group-level])>td{box-sizing:border-box;height:var(--h-list-row,44px);min-height:var(--h-list-row,44px);max-height:var(--h-list-row,44px);background:var(--white);padding-block:4px;line-height:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;overflow-wrap:normal;word-break:normal}
  .ui-data-table--compact [data-table-narrow]{width:1%;white-space:nowrap}
  .ui-data-table--compact td>button:not(.ui-compact-button){border:0;padding:0;background:transparent;text-align:left;color:var(--text);font:inherit;cursor:pointer}
  .ui-data-table--compact th button{padding:0}
  .ui-data-table--compact tbody tr:last-child td{border-bottom:0}
-}
+
 
 @media (min-width:768px) and (min-height:600px){
  .v2-app--workspace[data-v2-desktop-surface="list"] .v2-front>.v2-z .ui-data-table--compact{border-radius:var(--radius-control)}
@@ -30,7 +30,6 @@
 }
 
 /* Shared fixed-row contract: content is clipped, never wrapped by width. Explicit second lines are separate elements. */
-@media (min-width:768px) and (min-height:600px){
  .ui-data-table--compact tbody tr:not([data-table-group-level])>td :is(span,strong,small,button,div,label){min-width:0;white-space:nowrap;overflow-wrap:normal;word-break:normal}
  .ui-data-table--compact tbody tr:not([data-table-group-level])>td>*{box-sizing:border-box;max-height:35px;overflow:hidden}
-}
+
