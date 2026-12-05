@@ -1879,7 +1879,8 @@ try {
   assert.equal(await expenseTable.locator('tbody tr[data-record-consumption-row] td[data-table-column="cost"]').count(),3);
   assert.equal(await expenseTable.locator('[data-record-expense-service]').evaluate(node=>getComputedStyle(node.firstElementChild).backgroundColor),'rgb(245, 245, 243)');
   assert.equal(await expenseTable.locator('tr[data-record-consumption-row] .record-expense-quantity').first().evaluate(node=>getComputedStyle(node).fontSize),'16px');
-  assert.match(await expenseQ.locator('.record-expense-total').innerText(),/44\s*г/);
+  assert.equal(await expenseQ.locator('.record-expense-total').count(),0,'No duplicate totals below expense table');
+  assert.match(await expenseTable.locator('[data-record-expense-service] [data-table-column="usage"]').first().innerText(),/44\s*г/,'Service heading retains its total');
   const serviceFold=expenseTable.locator('tr[data-table-group-level="group"] summary').first();
   await serviceFold.click();
   await page.waitForFunction(()=>document.querySelectorAll('.record-consumption-q [data-record-consumption-row]:not([hidden])').length===0);

@@ -92,8 +92,6 @@
 .record-consumption-q .record-expense-group-quantity>.record-expense-quantity{line-height:14px}
 .record-consumption-q .record-expense-group-quantity>.record-expense-quantity:not(:first-child){font-size:11px;line-height:12px}
 .record-consumption-q .record-expense-group-quantity>small{display:none}
-.record-consumption-q .record-expense-total{display:grid;grid-template-columns:minmax(0,1fr) 76px 78px;align-items:center;min-height:30px;font-size:13px;text-align:right;padding-inline:6px;gap:0}
-.record-consumption-q .record-expense-total>strong{text-align:left}
 .record-consumption-q .record-expense-cost-note{margin:2px 6px;font-size:11px;color:var(--text)}
 /* Record creation uses the shared header action row, not a second footer. */
 [data-record-creation-header-actions]{flex-wrap:nowrap}
