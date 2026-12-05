@@ -169,3 +169,11 @@ const orderSource=readFileSync('core/inventory/orders.js','utf8');
 assert.match(orderSource,/stockOperationItems\(getInventoryItems\(\),manufacturerScope\)/);
 assert.match(orderSource,/stockOperationCompanies\(companies,stock,manufacturerScope\)/);
 console.log('PASS: common manufacturer scope for order, stocktake, transfer and linked supplier IDs');
+
+assert.doesNotMatch(inventory,/function openInventoryAuditSelection\(|data-inventory-movement-next|function openDesktopMovementDocument\(/);
+assert.match(inventory,/function openMovementDocument\(/);
+assert.match(inventory,/openStockTableAudit\(root,\{scope:INVENTORY_TOTAL_SCOPE,onSaved:refresh\}\)/);
+assert.match(inventory,/mobileCatalogTable\(rendered,'data-movement-mobile-list'/);
+assert.match(inventory,/openMovementOperations\(event.currentTarget,root,refresh\)/);
+assert.match(inventory,/movementJournalMarkup\(rows\)/);
+console.log('PASS: movement register common filter, plus dispatch and shared document owner');

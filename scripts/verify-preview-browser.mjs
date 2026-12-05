@@ -1214,6 +1214,7 @@ try {
   await movementRegister.locator('tbody tr').first().waitFor({state:'visible',timeout:20000});
   console.log('PASS: identical Mobile movement documents, resolved names, counts, nested groups, quantities and correction restrictions');
   await page.locator('[data-inventory-add-movement]').click({timeout:20000});
+  await page.locator('[data-movement-operation="RECEIPT"]').click();
   const movementQ=page.locator('.inventory-movement-document-q');
   const movementAdd=movementQ.locator('[data-movement-document-add]');
   const movementSave=movementQ.locator('[data-inventory-movement-save]');
@@ -1236,7 +1237,7 @@ try {
   };
   await pickMovement('smoke-stock-a');
   assert.equal(await movementQ.locator('[data-movement-document-count]').textContent(),'1');
-  await selectMovement('movementKind','RECEIPT');
+  assert.equal(await movementQ.locator('[name="movementKind"]').count(),0,'Operation is selected in plus menu');
   await movementQ.locator('[data-movement-create-supplier]').waitFor({state:'visible'});
   await page.waitForFunction(()=>document.querySelector('[data-movement-create-supplier]')?.disabled===false);
   await selectMovement('supplier','Тестовый контрагент');
@@ -1249,9 +1250,13 @@ try {
   const movementCalendar=page.locator('[data-date-picker-calendar]');
   await movementCalendar.locator('.calendar__grid').waitFor({state:'visible'});
   await movementCalendar.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
-  await selectMovement('movementKind','OUT');
-  assert.equal(await movementQ.locator('[data-movement-status-host], [name="movementStatus"]').count(),0,'No purpose after choosing write-off');
-  assert.equal(await movementQ.locator('[data-movement-document-count]').textContent(),'1','Direction keeps draft positions');
+  await movementQ.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await movementQ.waitFor({state:'detached'});
+  await page.locator('[data-inventory-add-movement]').click();
+  await page.locator('[data-movement-operation="WRITE_OFF"]').click();
+  await movementQ.waitFor({state:'visible'});
+  await pickMovement('smoke-stock-a');
+  assert.equal(await movementQ.locator('[data-movement-status-host], [name="movementStatus"], [name="movementKind"]').count(),0,'No repeated operation selector');
   await pickMovement('smoke-stock-b');
   assert.equal(await movementQ.locator('[data-movement-document-count]').textContent(),'2');
   await movementQ.locator('[data-movement-remove="smoke-stock-b"]').click();
