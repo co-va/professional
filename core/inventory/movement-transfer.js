@@ -12,7 +12,7 @@ import { moveDesktopQTool } from '../../ui/v2/z-layout.js';
 
 import { mobileCatalogTable, mobileCatalogRow, groupMobileCatalogRows } from './catalog-ui.js';
 import { inventoryCriterionGroups } from './classification.js';
-import { stockRootCriterion, stockNestedCriteria } from './stock-catalog.js';
+import { stockOperationItems, stockOperationLevels } from './stock-catalog.js';
 import { stockTableBalanceValues, stockTableCanonicalUnit } from './stock-table-values.js';
 import { stocktakeBalanceLabel, stocktakeUnits, stockTransferMeasure } from './stocktake-units.js';
 
@@ -145,16 +145,13 @@ export function openInventoryTransfer(onSaved = () => {}, {
 } = {}) {
   const desktop=inventoryDesktop(document.querySelector('[data-v2-app]'));
   const stock = getInventoryItems();
-  const explicitlySelected = [...new Set(selectedItemIds)].map(id => getInventoryItem(id)).filter(Boolean);
-  const selected = !selectedItemIds.length
-    ? stock.filter(item=>!manufacturer||(String(item.manufacturer||'').trim()||'Без производителя')===manufacturer)
-    : explicitlySelected;
+  const selected = stockOperationItems(stock,manufacturer,selectedItemIds);
   const chosen=new Set(),drafts=new Map(),expanded=new Map();
-  const criteria=inventoryCriterionGroups(),levels=[stockRootCriterion(criteria),...stockNestedCriteria(criteria)];
+  const criteria=inventoryCriterionGroups(),levels=stockOperationLevels(criteria,manufacturer);
   let membership=new Map();
   let filters={unit:'',category:'',productType:''},sort='original',query='';
   const token=getInventorySupplierAuthToken();
-  const liveItem=row=>getInventoryItem(row.itemId);
+  const liveItem=row=>stockOperationItems([getInventoryItem(row.itemId)].filter(Boolean),manufacturer)[0];
   const filterOptions=key=>[...new Set(sourceRows().map(({item})=>String(item[key]||'')).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ru'));
   const matchesSource=item=>fromSource()?inventoryItemBelongsToStorage(item,fromSource()):Number(item.balance)>0;
   let fromSource=()=>fromDefault;

@@ -2384,3 +2384,6 @@
 .v2-app--workspace [data-stock-mobile-table-scroll] table.stock-field-editor-table :is(th,td)[data-table-column="identity"]{width:110px;min-width:110px;max-width:110px}
 .v2-app--workspace [data-inventory-company-list] table.stock-field-editor-table tbody tr:not([data-table-group-level])>td{height:44px;min-height:44px;max-height:44px}
 .v2-app--workspace table.stock-field-editor-table td:is([data-table-column="canConsume"],[data-table-column="canSell"]) .stock-inline-cell{display:flex;justify-content:center}
+
+/* A manufacturer-scoped order needs only the existing demand selector. */
+.v2-app--workspace .inventory-order-seed-q .inventory-order-catalog-selectors>:only-child{grid-column:1/-1}

@@ -49,7 +49,7 @@ import { classificationOptions, openInventoryClassificationGroups,
   inventoryCriterionGroups, criterionOptions } from './classification.js';
 import { openInventoryStoragePicker, inventoryStorageChoices } from './storage.js';
 import { openInventoryTransfer } from './movement-transfer.js';
-import { renderStockBrandList, buildStockCatalogGroups, stockRootCriterion, stockNestedCriteria } from './stock-catalog.js';
+import { renderStockBrandList, buildStockCatalogGroups, stockRootCriterion, stockNestedCriteria, stockOperationItems, stockOperationLevels } from './stock-catalog.js';
 import { stockGroupTree, sortedStockChildren, stockGroupValue, stockGroupPath, stockCriterionLevel, stockCriterionColor, stockColorStyle } from './grouping.js';
 import { getProfile } from '../profile/data.js';
 import { getAllPeople } from '../people/data.js';
@@ -1721,14 +1721,13 @@ function stockAuditMobileRows(rows,selected,edit){
 function openStockTableAudit(root,{ids=[],manufacturer='',onSaved=()=>{}}={}){
   // The existing stocktake API adjusts the aggregate warehouse only.
   if(STOCK_VIEW.storageScope!==INVENTORY_TOTAL_SCOPE)return openNotice({title:'Инвентаризация',message:'Инвентаризация доступна для общего склада.'});
-  const scope=ids.length?ids:inventoryAuditScope({manufacturer});
-  const items=inventoryAuditItems([...new Set(scope.map(String))]);
+  const items=stockOperationItems(inventoryAuditItems(ids.length?[...new Set(ids.map(String))]:inventoryAuditScope({manufacturer})),manufacturer);
   if(!items.length)return openNotice({title:'Инвентаризация',message:'В текущей выборке нет позиций.'});
   const desktop=inventoryDesktop(root),edit=stockTableEditState();
   edit.audit=true;edit.auditOnly=true;
-  const criteria=inventoryCriterionGroups(),rootCriterion=stockRootCriterion(criteria);
+  const criteria=inventoryCriterionGroups();
   const grouping=readStockDesktopGrouping(),expanded=new Map();
-  const selected=new Set(ids.map(String));
+  const selected=new Set(ids.map(String).filter(id=>items.some(item=>String(item.itemId)===id)));
   const byId=new Map(items.map(item=>[String(item.itemId),item]));
   let sort='position-asc',visible=[],membership=new Map();
   const availableFilters=inventoryAuditFilters(items,manufacturer);
@@ -1791,8 +1790,8 @@ function openStockTableAudit(root,{ids=[],manufacturer='',onSaved=()=>{}}={}){
     visible=sortItems(items.filter(item=>(!needle||itemSearchText(item).includes(needle))&&availableFilters.every(({key})=>!filters[key]||criterionValue(item,key)===filters[key])),sort,true);
     const rail=host.querySelector('[data-stock-mobile-table-scroll],.ui-data-table'),left=rail?.scrollLeft||0,top=rail?.scrollTop||0;
     host.innerHTML=visible.length?(desktop?stockDesktopItemTable(visible,selected,{},edit):stockAuditMobileRows(visible,selected,edit)):emptyState('Ничего не найдено','Измените поиск или фильтр.');
-    // Preserve the manufacturer band even when a product has no manufacturer.
-    const levels=[rootCriterion,...stockDisplayLevels(stockNestedCriteria(criteria),grouping)];
+    // The manufacturer is already the parent Z2; repeat it only from Z1.
+    const levels=stockOperationLevels(criteria,manufacturer,stockDisplayLevels(stockNestedCriteria(criteria),grouping));
     const groupItems=visible.map(item=>({...item,manufacturer:manufacturerName(item)}));
     if(desktop){
       membership=applyInventoryTableHierarchy(host,groupItems,levels,expanded,selected,{openAll:true,countColumns:2});
@@ -2422,7 +2421,7 @@ function openManufacturerStock(root, manufacturer, groupContext = null) {
   });
   operationsButton?.addEventListener('click',event=>{
     if(tableEdit.active||tableEdit.busy||stockTableDirty(tableEdit)||stockTableAuditDirty(tableEdit))return;
-    openStockOperations(event.currentTarget,layer,renderList,{ids:[...selectedStockItems],manufacturer:actualManufacturer});
+    openStockOperations(event.currentTarget,layer,renderList,{ids:[...selectedStockItems],manufacturer});
   });
   deleteButton?.addEventListener('click', deleteSelected);
 
@@ -4151,7 +4150,8 @@ function stockOperationChoices(){
 function openStockOperations(anchor,root,onSaved,{ids=[],manufacturer=''}={}){
   const options=stockOperationChoices();
   if(!options.length)return;
-  const selected=[...new Set(ids.map(String))].filter(id=>Boolean(getInventoryItem(id)));
+  const selected=stockOperationItems([...new Set(ids.map(String))].map(getInventoryItem).filter(Boolean),manufacturer).map(item=>String(item.itemId));
+  if(ids.length&&!selected.length)return openNotice({title:'Действия',message:'Выбранные позиции больше недоступны.'});
   const menu=mountModal(anchor,modal('<div class="people-action-menu">'+options.map(option=>
     button(option.label,{variant:'secondary',data:'data-stock-operation="'+option.id+'"'})).join('')+'</div>',
     {title:'Действия',variant:'x',xRole:'action',surface:'app',className:'people-action-popup'}));
@@ -4160,7 +4160,7 @@ function openStockOperations(anchor,root,onSaved,{ids=[],manufacturer=''}={}){
     const action=control.dataset.stockOperation;
     menu.v2Close?.();
     if(!stockOperationChoices().some(option=>option.id===action))return;
-    if(action==='order')void openInventoryOrderFromStock(root,selected,onSaved);
+    if(action==='order')void openInventoryOrderFromStock(root,selected,onSaved,{manufacturer});
     else if(action==='audit'){
       openStockTableAudit(root,{ids:selected,manufacturer,onSaved});
     }else if(action==='transfer')openInventoryTransfer(onSaved,{selectedItemIds:selected,

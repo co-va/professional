@@ -147,3 +147,25 @@ assert.deepEqual(cardScopes({balance:0.001,locationBalances:[{locationId:'tiny',
 assert.deepEqual(cardScopes({balance:0,locationBalances:[{locationId:'primary',balance:0},{locationId:'anapa',balance:0}],locationTargets:[{locationId:'beauty',targetStock:20}]}),['total']);
 assert.deepEqual(cardScopes({balance:10,locationBalances:[{locationId:'primary',balance:10}]}),['total','primary']);
 console.log('PASS: aggregate card survives zero; only actual positive named warehouse balances create cards');
+
+/* Z2 operation scope is identical for order, stocktake and transfer. */
+const operationSource=readFileSync('core/inventory/stock-catalog.js','utf8');
+const operationCode=operationSource.slice(operationSource.indexOf('export function stockOperationItems('),operationSource.indexOf('export function buildStockCatalogGroups(')).replaceAll('export ','');
+const scoped=new Function('stockRootCriterion','stockNestedCriteria',operationCode+'\nreturn {stockOperationItems,stockOperationLevels,stockOperationCompanies};')(criteria=>criteria[0],criteria=>criteria.slice(1));
+const operationItems=[{itemId:'a',manufacturer:'CHI',supplierOffers:[{counterpartyId:'1'},{counterpartyId:'3',isActive:false}]},{itemId:'b',manufacturer:'Other',supplierOffers:[{counterpartyId:'2'}]},{itemId:'c',manufacturer:'',supplierOffers:[]}];
+const operationCriteria=[{id:'manufacturer'},{id:'category'},{id:'type'}];
+assert.deepEqual(scoped.stockOperationItems(operationItems,'CHI').map(x=>x.itemId),['a']);
+assert.deepEqual(scoped.stockOperationItems(operationItems,'CHI',['a','b']).map(x=>x.itemId),['a']);
+assert.deepEqual(scoped.stockOperationItems(operationItems,'Без производителя').map(x=>x.itemId),['c']);
+assert.deepEqual(scoped.stockOperationItems(operationItems).map(x=>x.itemId),['a','b','c']);
+assert.deepEqual(scoped.stockOperationLevels(operationCriteria,'CHI').map(x=>x.id),['category','type']);
+assert.deepEqual(scoped.stockOperationLevels(operationCriteria).map(x=>x.id),['manufacturer','category','type']);
+assert.deepEqual(scoped.stockOperationCompanies([{id:'1'},{id:'2'},{id:'3'}],operationItems,'CHI').map(x=>x.id),['1']);
+assert.match(inventory,/openInventoryOrderFromStock\(root,selected,onSaved,\{manufacturer\}\)/);
+assert.match(inventory,/stockOperationLevels\(criteria,manufacturer,stockDisplayLevels/);
+assert.match(transfer,/stockOperationItems\(stock,manufacturer,selectedItemIds\)/);
+assert.match(transfer,/stockOperationLevels\(criteria,manufacturer\)/);
+const orderSource=readFileSync('core/inventory/orders.js','utf8');
+assert.match(orderSource,/stockOperationItems\(getInventoryItems\(\),manufacturerScope\)/);
+assert.match(orderSource,/stockOperationCompanies\(companies,stock,manufacturerScope\)/);
+console.log('PASS: common manufacturer scope for order, stocktake, transfer and linked supplier IDs');
