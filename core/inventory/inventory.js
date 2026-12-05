@@ -2773,69 +2773,44 @@ function openMovementDetails(root, movementId) {
   if (!movement) return;
   const document=currentMovementDocuments().find(row=>row.members.some(member=>member.movementId===movementId));
   if(!document)return;
-  const canCorrect=movementCanCorrect(movement);
+  const desktop=inventoryDesktop(root),canCorrect=movementCanCorrect(movement);
   const status=movementDesktopStatus(document),note=document.notes;
-  const display=document.display;
-  if(inventoryDesktop(root)){
-    const lines=document.lines;
-    const columns=[
-      {key:'name',label:'Наименование',render:line=>escapeHtml(line.name||getInventoryItem(line.itemId)?.name||'Позиция')},
-      ...(movement.kind==='ADJUSTMENT'?[{key:'expected',label:'Остаток до',render:line=>movementAuditValue(line,'expectedQuantity')},{key:'actual',label:'Остаток после',render:line=>movementAuditValue(line,'actualQuantity')}]:[]),
-      ...(movement.kind==='TRANSFER'&&!document.pairedTransfer?[{key:'storage',label:'Склад',render:line=>escapeHtml(movementLocationLabel(line.storageLocationId||'primary'))}]:[]),
-      {key:'quantity',label:movement.kind==='ADJUSTMENT'?'Разница':'Кол-во',narrow:movement.kind!=='ADJUSTMENT',render:line=>movement.kind==='ADJUSTMENT'?movementAuditDifference(line):escapeHtml((document.pairedTransfer?'':movementSign(line))+numberText(line.quantity)+' '+(line.unit||getInventoryItem(line.itemId)?.unit||''))}
-    ];
-    const recipe=document.groups;
-    const movementTable=recipe
-      ? '<div data-movement-recipe-groups>'+inventoryTable(lines,columns,'Движение')+'</div>'
-      : inventoryTable(lines,columns,'Движение');
-    const markup='<div class="form-grid">'+
-      '<div>'+escapeHtml(movementMoment(movement.occurredAt))+'</div>'+
-      (status?'<div>'+escapeHtml(status)+'</div>':'')+
-      (display.code||display.name?'<div>'+escapeHtml([display.code,display.name].filter(Boolean).join(' · '))+'</div>':'')+
-      (!recipe&&display.procedure?'<div>'+escapeHtml(display.procedure)+'</div>':'')+
-      (note?'<div>Примечание: '+escapeHtml(note)+'</div>':'')+
-      '<p class="inventory-movement-count" data-movement-detail-count>'+lines.length+'</p>'+
-      movementTable+
-      (canCorrect?actionBlock(button('Исправить',{data:'data-inventory-movement-correct'})):'')+'</div>';
-    const layer=mountModal(root,modal(markup,{title:movementDesktopOperation(movement),variant:'q',className:'inventory-movement-desktop-q'+(movement.kind==='ADJUSTMENT'?' inventory-movement-audit-detail-q':'')}));
-    if(recipe)applyMovementRecipeHierarchy(layer?.querySelector('[data-movement-recipe-groups]'),recipe,{stockGrouped:document.stockGrouped});
-    const action=layer?.querySelector('[data-inventory-movement-correct]');
-    movementDesktopQAction(layer,action);
-    action?.addEventListener('click',()=>{layer.v2Close?.();openMovementEditor(root,movementId);});
-    return;
-  }
-  // Mobile keeps the existing list/detail components, but reads the same document.
-  const quantity=line=>numberText(line.quantity)+' '+(line.unit||getInventoryItem(line.itemId)?.unit||'');
-  const mobileRows=rows=>details(rows.map(line=>{
-    const name=line.name||getInventoryItem(line.itemId)?.name||'Позиция';
-    if(movement.kind==='ADJUSTMENT'){
-      const before=movementAuditValues(line,'expectedQuantity').join(' · ');
-      const after=movementAuditValues(line,'actualQuantity').join(' · ');
-      const difference=movementAuditDifferenceValues(line).join(' · ');
-      return {left:[name,[before,after].filter(Boolean).join(' → ')].filter(Boolean).join(' · '),right:difference||after};
-    }
-    const place=(!document.pairedTransfer&&['TRANSFER','SUPPLIER_RETURN'].includes(movement.kind))?movementLocationLabel(line.storageLocationId||'primary'):'';
-    return {left:[name,place].filter(Boolean).join(' · '),right:(document.pairedTransfer?'':movementSign(line))+quantity(line)};
-  }),{variant:'split'});
-  const renderGroup=(group,depth=0)=>{
-    const content=mobileRows(group.rows||[])+(group.children||[]).map(child=>renderGroup(child,depth+1)).join('');
-    return catalogDisclosure(group.name||'Без группы',content,depth>0,movementGroupRows(group).length,'','',group.level||'',group.color||'')
-      .replace('<details>',depth===0&&!document.stockGrouped?'<details open>':'<details>');
-  };
-  const content=document.groups?document.groups.map(group=>renderGroup(group)).join(''):mobileRows(document.lines);
-  const markup='<div class="form-grid">'+
-    '<p>'+escapeHtml(movementMoment(movement.occurredAt))+'</p>'+
-    (status?'<p>'+escapeHtml(status)+'</p>':'')+
-    (display.code||display.name?'<p>'+escapeHtml([display.code,display.name].filter(Boolean).join(' · '))+'</p>':'')+
-    (!document.groups&&display.procedure?'<p>'+escapeHtml(display.procedure)+'</p>':'')+
-    (note?'<p>Примечание: '+escapeHtml(note)+'</p>':'')+
-    '<p data-movement-detail-count>'+document.lines.length+'</p>'+
-    '<div data-movement-mobile-detail>'+content+'</div>'+
+  const display=document.display,lines=document.lines;
+  const columns=[
+    {key:'name',label:'Наименование',render:line=>escapeHtml(line.name||getInventoryItem(line.itemId)?.name||'Позиция')},
+    ...(movement.kind==='ADJUSTMENT'?[{key:'expected',label:'Остаток до',render:line=>movementAuditValue(line,'expectedQuantity')},{key:'actual',label:'Остаток после',render:line=>movementAuditValue(line,'actualQuantity')}]:[]),
+    ...(['TRANSFER','SUPPLIER_RETURN'].includes(movement.kind)&&!document.pairedTransfer?[{key:'storage',label:'Склад',render:line=>escapeHtml(movementLocationLabel(line.storageLocationId||'primary'))}]:[]),
+    {key:'quantity',label:movement.kind==='ADJUSTMENT'?'Разница':'Кол-во',narrow:movement.kind!=='ADJUSTMENT',render:line=>movement.kind==='ADJUSTMENT'?movementAuditDifference(line):escapeHtml((document.pairedTransfer?'':movementSign(line))+numberText(line.quantity)+' '+(line.unit||getInventoryItem(line.itemId)?.unit||''))}
+  ];
+  const recipe=document.groups;
+  // A read-only document uses the same native table and hierarchy on both screens.
+  const table=inventoryTable(lines,columns,'Движение');
+  const metadata='<div data-movement-detail-meta>'+
+    '<div data-movement-detail-date>'+escapeHtml(movementMoment(movement.occurredAt))+'</div>'+
+    (display.code||display.name?'<div data-movement-detail-person>'+escapeHtml([display.code,display.name].filter(Boolean).join(' · '))+'</div>':'')+
+    (!recipe&&display.procedure?'<div>'+escapeHtml(display.procedure)+'</div>':'')+
+    (note?'<div data-movement-detail-note>Примечание: '+escapeHtml(note)+'</div>':'')+'</div>';
+  const markup='<div data-movement-detail-document>'+metadata+
+    '<div class="ui-table-totals" data-movement-detail-summary><span aria-label="Количество позиций"><span data-movement-detail-count>'+lines.length+'</span> поз.</span></div>'+
+    '<div'+(recipe?' data-movement-recipe-groups':'')+(desktop?'':' data-movement-mobile-detail')+' data-movement-detail-table>'+table+'</div>'+
     (canCorrect?actionBlock(button('Исправить',{data:'data-inventory-movement-correct'})):'')+'</div>';
-  const layer=mountModal(root,modal(markup,{title:movementDesktopOperation(movement),variant:'q'}));
-  layer?.querySelector('[data-inventory-movement-correct]')?.addEventListener('click',()=>{
-    layer.v2Close?.();openMovementEditor(root,movementId);
-  });
+  const title=[movementDesktopOperation(document),status].filter(Boolean).join(' · ');
+  const layer=mountModal(root,modal(markup,{title,variant:'q',surface:'app',className:'inventory-movement-detail-q'+(desktop?' inventory-movement-desktop-q':'')+(movement.kind==='ADJUSTMENT'?' inventory-movement-audit-detail-q':'')}));
+  if(!layer)return;
+  if(recipe)applyMovementRecipeHierarchy(layer.querySelector('[data-movement-recipe-groups]'),recipe,{stockGrouped:document.stockGrouped});
+  const action=layer.querySelector('[data-inventory-movement-correct]');
+  if(desktop)movementDesktopQAction(layer,action);
+  else if(action)moveDesktopQTool(action,{compactHeader:true});
+  else {
+    // Same compact Q title row as stocktake, without inventing a dummy action.
+    const heading=layer.querySelector('[data-v2-q-header-content] > .v2-q-title');
+    const sheet=heading?.closest('.v2-layer--standard');
+    if(heading&&sheet){
+      const row=heading.ownerDocument.createElement('div');row.className='desktop-q-toolbar ui-header-actions';
+      sheet.setAttribute('data-q-compact-header','');heading.replaceWith(row);row.append(heading);
+    }
+  }
+  action?.addEventListener('click',()=>{layer.v2Close?.();openMovementEditor(root,movementId);});
 }
 
 function inventoryAuditScope({ manufacturer = '' } = {}) {

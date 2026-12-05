@@ -1204,7 +1204,14 @@ try {
   assert.equal(await mobileQ.locator('[data-movement-detail-count]').textContent(),'3');
   assert.deepEqual(await mobileDetail.locator('summary').allTextContents(),['Тестовая процедура','Корни','Своя формула','Стрижка']);
   assert.deepEqual(await mobileDetail.locator('details').evaluateAll(nodes=>nodes.map(node=>node.open)),[true,false,false,true]);
-  assert.deepEqual(await mobileDetail.locator('.entity-details--split > div > strong:last-child').allTextContents(),['−10 г','−20 г','−5 мл']);
+  assert.equal(await mobileDetail.locator('table').count(),1,'One shared native movement table on Mobile');
+  assert.deepEqual(await mobileDetail.locator('tbody [data-table-column="quantity"]').allTextContents(),['−10 г','−20 г','−5 мл']);
+  assert.deepEqual(await mobileDetail.locator('[data-movement-group-count]').allTextContents(),['2','1','1','1']);
+  assert.equal(await mobileQ.locator('[data-movement-detail-document] .form-grid').count(),0,'Read-only document is not a form');
+  assert.match(await mobileQ.locator('.v2-q-title').textContent(),/Списание · Запись/);
+  assert.match(await mobileQ.locator('[data-movement-detail-person]').textContent(),/Тестовый клиент/);
+  assert.ok(Math.abs((await mobileDetail.locator('tbody tr[data-table-group-level]').first().boundingBox()).height-30)<=1,'Compact group height');
+  assert.ok(Math.abs((await mobileDetail.locator('tbody tr:not([data-table-group-level])').last().boundingBox()).height-44)<=1,'Compact item height');
   assert.equal(await mobileQ.locator('[data-inventory-movement-correct]').count(),0,'No independent correction of aggregated record consumption');
   await mobileDetail.locator('summary').nth(1).click();
   assert.equal(await mobileDetail.locator('details').nth(1).evaluate(node=>node.open),true);
