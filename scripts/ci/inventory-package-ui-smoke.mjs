@@ -58,7 +58,9 @@ assert.deepEqual(movementUnits({...measuredTube,packageQuantity:null},'RECEIPT')
 assert.deepEqual(movementUnits(measuredTube,'RECEIPT',true),['г'],'Correction uses recorded stock unit');
 assert.match(stock,/\(consume \|\| receipt\) && inputUnit !== item\.unit/);
 assert.match(stock,/const receivedContainers = receipt && isWeighedInventoryItem\(item\)/);
-assert.match(stock,/const physicalPieceCount = item\.receiptUnit === 'шт\.'/);
+assert.match(stock,/const knownPieces = receipt && inputUnit === 'уп\.'/);
+assert.match(stock,/receipt && inputUnit === 'шт\.' \? 1 : 0/);
+assert.match(stock,/isWeighedInventoryItem\(item\)&&\(item.receiptUnit==='шт\.'\|\|Boolean\(inventoryPackPieceCount\(item\)\)\)/);
 console.log('PASS: current receipt/consumption/price contract, no guessed pack conversion, historical dates and thresholds');
 
 
