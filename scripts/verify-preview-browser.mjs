@@ -1818,7 +1818,9 @@ try {
   await page.clock.fastForward(60000);
   const nextClock=await readClock();
   assert.equal(nextClock.text,'10:23');
-  assert.ok(nextClock.y>firstClock.y);
+  assert.ok(firstClock.height>0&&nextClock.height>0,'Current-time track has actual height: '+JSON.stringify({firstClock,nextClock}));
+  assert.ok(nextClock.y>firstClock.y,'Current-time marker moves in real geometry: '+JSON.stringify({firstClock,nextClock}));
+  assert.ok(Math.abs(nextClock.y-nextClock.height*nextClock.percent/100)<1,'Minute label and marker position stay aligned');
   assert.ok(Math.abs(nextClock.percent-83/180*100)<0.001);
   await page.evaluate(()=>window.dispatchEvent(new CustomEvent('professional:desktop-journal-date',{detail:{date:new Date(2026,0,7,12)}})));
   journalPicker=await openJournalPicker();
