@@ -76,6 +76,7 @@ export function makeTimetableDayOff({
 }
 
 export function openTimetableDayTimeEditor({
+  anchor = null,
   date,
   workplaceId = '',
   onSave = () => {},
@@ -91,6 +92,7 @@ export function openTimetableDayTimeEditor({
   if (!current) return null;
 
   return openDayWorkplaceTime({
+    anchor,
     title: 'Время работы',
     from: current.from,
     to: current.to,
