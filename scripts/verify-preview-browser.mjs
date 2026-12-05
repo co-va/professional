@@ -211,12 +211,15 @@ try {
   const companyCatalogRows=[{id:'smoke-catalog-a',name:'Крем',brand:'Марка А',category:'Красители',unit:'шт.',listPrice:100},
     {id:'smoke-catalog-b',name:'Гель',brand:'Марка А',category:'Уход',productType:'Гель для ухода',unit:'',listPrice:200},
     {id:'smoke-catalog-c',name:'Крем другой марки',brand:'Марка Б',category:'Красители',unit:'шт.',listPrice:300}];
+  const journalWorkplaces=[{key:'smoke-day-a',name:'Тестовое пространство A',from:'09:00',to:'12:00',timeZone:'Europe/Moscow',color:'#AB80DE'},{key:'smoke-day-b',name:'Тестовое пространство B',from:'10:00',to:'13:00',timeZone:'Europe/Moscow',color:'#6CA57C'}];
+  let journalDays=[{date:'2026-01-05',workplaceId:'smoke-day-a',from:'09:00',to:'12:00'}];
   let movementWrite=null,orderAssociationWrite=null,smokeCriteria=[];
   const criteriaWrites=[];
   const catalogWrites=[];
   await page.route('**/*',async r=>{
     const url=new URL(r.request().url());
     if(isApi(url.href)) {
+      if(url.pathname.endsWith('/business-state/operational/days')&&r.request().method()==='PUT'){journalDays=r.request().postDataJSON().value;return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({value:journalDays})});}
       if(url.pathname.includes('/inventory/criteria')&&r.request().method()!=='GET')criteriaWrites.push(r.request().method());
       if(/\/inventory\/counterparties\/smoke-company\/catalog\/smoke-catalog-[abc]$/.test(url.pathname)&&r.request().method()==='PUT'){
         const patch=r.request().postDataJSON();catalogWrites.push(patch);
@@ -241,7 +244,7 @@ try {
         url.pathname.endsWith('/inventory')?smokeStock:
         url.pathname.endsWith('/inventory/criteria')?smokeCriteria:
         url.pathname.endsWith('/auth/me')?{account:{id:'preview-smoke',email:'preview@example.invalid'},tenantId:'preview-smoke'}:
-        url.pathname.endsWith('/profile')?{profile:{id:'preview-smoke-profile',platformAccountId:'preview-smoke'}}:
+        url.pathname.endsWith('/profile')?{profile:{id:'preview-smoke-profile',platformAccountId:'preview-smoke'},workplaces:journalWorkplaces}:
         url.pathname.endsWith('/saas-access/me')?{tenantId:'preview-smoke',status:'ACTIVE',commercialMode:'LIVE',capabilities:['profile.access','workplaces.access','journal.day.access','journal.month.access','timetable.access','loyalty.deposit.access','loyalty.personal_account.access','finance.cash.access','finance.income_expense.access','inventory.stock.access','inventory.movements.access','inventory.counterparties.access','inventory.order.access','inventory.stocktake.access'].map(key=>({key,valueType:'BOOLEAN',enabled:true}))}:
         url.pathname.endsWith('/auxiliary-state/wallets/recover')?{wallets:smokeWallets,recovered:[]}:
         url.pathname.endsWith('/auxiliary-state/finance')||url.pathname.endsWith('/auxiliary-state')?{wallets:smokeWallets,investments:[],loans:[]}:
@@ -250,7 +253,7 @@ try {
         url.pathname.endsWith('/loyalty/deposits')?[{depositId:'smoke-issued-1',programId:'smoke-program-0',programName:'Тестовый депозит 1',person:{key:'smoke-person',name:'Тестовый клиент',uei:'T001'},status:'active',balance:10000,fundedAmount:10000,cardSequence:1,fundedAt:'2026-01-01T10:00:00Z',terms:{amount:10000,amountMode:'fixed',termMode:'indefinite'},history:[{operationId:'smoke-funding',kind:'deposit-funding',direction:'in',amount:10000,occurredAt:'2026-01-01T10:00:00Z',recordedAt:'2026-01-02T10:00:00Z',origin:'application',walletName:'Наличные',recordId:'smoke-record'}]},{depositId:'smoke-issued-debt',programId:'smoke-program-0',programName:'Тестовый депозит 1',person:{key:'smoke-debt-person',name:'Долг'},status:'active',balance:20000,fundedAmount:20000,cardSequence:2,fundedAt:'2025-01-01T10:00:00Z',terms:{amount:50000,amountMode:'fixed',termMode:'dated',termStartDate:'2025-01-01',termEndDate:'2099-12-31'},history:[]},{depositId:'smoke-issued-future',programId:'smoke-program-0',programName:'Тестовый депозит 1',person:{key:'smoke-future-person',name:'Будущая карта'},status:'active',balance:20000,fundedAmount:20000,cardSequence:3,fundedAt:'2025-01-01T10:00:00Z',terms:{amount:50000,amountMode:'fixed',termMode:'dated',termStartDate:'2099-01-01',termEndDate:'2099-12-31'},history:[]}]:
         url.pathname.endsWith('/loyalty/personal-accounts')?[{personKey:'smoke-person',hasActivity:true,balance:0,debtTotal:0,movements:[{id:'smoke-event',kind:'funding',amount:100,occurredAt:'2026-01-01T10:00:00Z'}],debts:[]}]:
         url.pathname.endsWith('/business-state/journal')?{records:[{id:'smoke-recipe-record',date:'2026-01-02',from:'10:00',to:'11:00',person:{key:'smoke-movement-person',uei:'T003',name:'Тестовый клиент'},procedures:[{id:'smoke-movement-procedure',name:'Тестовая процедура'},{id:'smoke-haircut',name:'Стрижка'}],consumablesPosted:true,consumableTemplates:[{procedureId:'smoke-movement-procedure',groups:[{name:'Корни',items:[{itemId:'smoke-stock-a',quantity:10,unit:'г'}]},{name:'Своя формула',items:[{itemId:'smoke-stock-a',quantity:20,unit:'г'}]}]}]}],recordEvents:[],people:[]}:
-        url.pathname.endsWith('/business-state/operational')?{procedures:[{id:'smoke-movement-procedure',name:'Тестовая процедура'}],days:[]}:
+        url.pathname.endsWith('/business-state/operational')?{procedures:[{id:'smoke-movement-procedure',name:'Тестовая процедура'}],days:journalDays}:
         url.pathname.endsWith('/auth/email-verification/status')?{email:'preview@example.invalid',verified:true}:{};
       if (url.pathname.endsWith('/business-state/operational')) await operationalReady;
       return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(body)});
@@ -549,6 +552,48 @@ try {
   await page.setViewportSize({width:390,height:844});
   await page.evaluate(()=>{location.hash='journal';});
   await page.waitForFunction(()=>location.hash==='#journal' && !document.querySelector('[data-v2-z-layer]') && !document.querySelector('[data-v2-app]').classList.contains('has-v2-modal'));
+  // Journal toolbar and anchored day schedule picker; synthetic account only.
+  await page.evaluate(()=>window.dispatchEvent(new CustomEvent('professional:desktop-journal-date',{detail:{date:new Date(2026,0,5,12)}})));
+  const journalTools=shell.locator('[data-journal-mobile-actions]');
+  await journalTools.waitFor({state:'visible'});
+  assert.equal(await shell.locator('[data-journal-settings]').count(),0,'Mobile Journal no longer uses V');
+  assert.equal(await journalTools.locator('button').count(),3);
+  for(const size of await journalTools.locator('button').evaluateAll(nodes=>nodes.map(n=>[n.getBoundingClientRect().width,n.getBoundingClientRect().height]))) assert.deepEqual(size,[36,36]);
+  const openJournalPicker=async()=>{
+    await journalTools.locator('[data-journal-mobile-workplaces]').click();
+    const popup=shell.locator('.journal-workplace-popup');
+    await popup.waitFor({state:'visible'});
+    assert.equal(await popup.evaluate(node=>Boolean(node.closest('.v2-layer-portal.is-anchored'))),true,'Workplace opens beside icon, not a bottom sheet');
+    return popup;
+  };
+  let journalPicker=await openJournalPicker();
+  const dayA='[data-journal-workplace-schedule="smoke-day-a"]',dayB='[data-journal-workplace-schedule="smoke-day-b"]';
+  assert.equal(await journalPicker.locator(dayA).isChecked(),true);
+  assert.equal(await journalPicker.locator(dayB).isChecked(),false);
+  assert.match(await journalPicker.innerText(),/Без расписания/);
+  await journalPicker.locator('[data-journal-workplace-choice="smoke-day-a"]').click();
+  await journalPicker.waitFor({state:'detached'});
+  assert.equal(await journalTools.locator('[data-journal-mobile-time]').isEnabled(),true);
+  assert.equal(await journalTools.locator('[data-journal-mobile-report]').isDisabled(),true);
+  journalPicker=await openJournalPicker();
+  await journalPicker.locator(dayB).check();
+  await page.locator('[data-timetable-conflict-rows]').waitFor({state:'visible'});
+  assert.equal(await page.locator('[data-timetable-conflict-rows]').evaluate(node=>Boolean(node.closest('.v2-layer--bottom'))),true,'Existing conflict editor opens in X');
+  assert.equal(await page.locator('[data-timetable-conflict-participant]').count(),2);
+  await page.locator('[data-timetable-conflict-rows]').evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await page.locator('[data-timetable-conflict-rows]').waitFor({state:'detached'});
+  journalPicker=await openJournalPicker();
+  await journalPicker.locator(dayA).uncheck();
+  await journalPicker.waitFor({state:'detached'});
+  journalPicker=await openJournalPicker();
+  assert.equal(await journalPicker.locator(dayA).isChecked(),false,'Unchecked free working day is off');
+  await journalPicker.locator(dayA).check();
+  await journalPicker.waitFor({state:'detached'});
+  journalPicker=await openJournalPicker();
+  assert.equal(await journalPicker.locator(dayA).isChecked(),true,'Checked workplace uses existing WorkPlan creation');
+  await journalPicker.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await journalPicker.waitFor({state:'detached'});
+  console.log('PASS: Mobile Journal shared toolbar, no V, anchored schedule checkbox, existing overlap X and working day on/off');
   const mobileEdge=shell.locator('[data-v2-edge-swipe].is-active');
   await mobileEdge.waitFor({state:'visible'});
   const edgeBox=await mobileEdge.boundingBox();
