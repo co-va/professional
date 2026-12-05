@@ -22,6 +22,11 @@
 .journal-event__title{font-weight:700}
 .journal-usage__overlap{position:absolute;right:6px;bottom:4px;display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;padding:0 4px;border:1px solid currentColor;border-radius:9px;background:var(--white);font-size:11px;font-weight:800;line-height:1}
 
+/* The existing range fields share the compact anchored picker surface. */
+.v2-app--workspace>.v2-layer-portal.is-anchored>.v2-layer-backdrop>.v2-layer--bottom.modal--time-range-sheet{background:var(--white);border-radius:var(--radius-control);padding:12px;min-height:0;gap:0}
+.v2-app--workspace>.v2-layer-portal.is-anchored .modal--time-range-sheet .modal-title{margin:0}
+.v2-app--workspace>.v2-layer-portal.is-anchored .modal--time-range-sheet .modal-title h2{font-size:14px;line-height:20px;font-weight:650;color:var(--text)}
+.v2-app--workspace>.v2-layer-portal.is-anchored .modal--time-range-sheet .form-error:empty{display:none}
 /* Anchored wheel picker: one compact presentation for both workspace sizes. */
 .v2-app--workspace>.v2-layer-portal.is-anchored>.v2-layer-backdrop>.v2-layer--bottom:is(.modal--time-picker-sheet,.modal--duration-picker-popover){background:var(--white);border-radius:var(--radius-control);padding:12px;min-height:0;gap:0}
  .v2-app--workspace>.v2-layer-portal.is-anchored>.v2-layer-backdrop>.v2-layer--bottom:is(.modal--time-picker-sheet,.modal--duration-picker-popover) .modal-title{margin:0 0 10px}
