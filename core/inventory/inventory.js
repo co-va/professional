@@ -2657,7 +2657,7 @@ function openManufacturerStock(root, manufacturer, groupContext = null) {
       ? { [first.legacyField]:value?.name || '' }
       : first && value ? { criteriaValues:{[first.id]:value.id} }
       : { manufacturer:manufacturer===EMPTY_MANUFACTURER?'':manufacturer };
-    openStockCreateOptions(root,renderList,defaults,event.currentTarget);
+    openStockCreateOptions(root,renderList,defaults,event.currentTarget,manufacturer);
   });
   renderList();
   notifyContext();
@@ -4114,7 +4114,7 @@ function openInventoryAuditCriteria(root, {
 }
 
 
-function openStockCreateOptions(root, onChanged, defaults = {}, anchor = null) {
+function openStockCreateOptions(root, onChanged, defaults = {}, anchor = null, manufacturer = '') {
   const content = '<div class="people-action-menu">' +
     button('Позиция', { variant: 'secondary', data: 'data-stock-create-manual' }) +
     button('Каталог', { variant: 'secondary', data: 'data-stock-create-supplier' }) +
@@ -4131,7 +4131,7 @@ function openStockCreateOptions(root, onChanged, defaults = {}, anchor = null) {
     layer.v2Close?.();
     try {
       const { openSupplierCatalogCreation } = await import('./counterparties.js');
-      await openSupplierCatalogCreation(onChanged);
+      await openSupplierCatalogCreation(onChanged,null,{manufacturer});
     } catch (error) {
       openNotice({ title: 'Контрагенты',
         message: error instanceof Error ? error.message : 'Не удалось открыть контрагентов.' });
