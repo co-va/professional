@@ -1209,7 +1209,6 @@
 .v2-app--workspace [data-v2-q-body] .ui-compact-button--add.v2-desktop-tool-primary{background:var(--v2-base);color:var(--white);border:1px solid var(--v2-base);border-radius:10px;width:var(--h-tools);min-width:var(--h-tools);max-width:var(--h-tools);height:var(--h-tools);min-height:var(--h-tools);max-height:var(--h-tools);flex-basis:var(--h-tools);font-size:24px;margin-left:auto}
 .v2-app--workspace [data-v2-q-body] .ui-compact-button--add.v2-desktop-tool-primary[hidden]{display:none!important}
 
-@media (min-width:768px) and (min-height:600px){
 /* Approved common table hierarchy. Do not recolor the canonical column header. */
 .v2-app--workspace [data-table-group-level="system"]{--table-level-bg:var(--desktop-table-system-bg);--table-level-ink:var(--desktop-table-system-ink)}
 .v2-app--workspace [data-table-group-level="group"]{--table-level-bg:var(--desktop-table-group-bg);--table-level-ink:var(--desktop-table-group-ink)}
@@ -1218,6 +1217,7 @@
 .v2-app--workspace{--stock-manufacturer-bg:var(--white);--stock-additional-bg:#DCE5EC}
 .v2-app--workspace [data-table-group-level="manufacturer"]{--table-level-bg:var(--stock-manufacturer-bg);--table-level-ink:var(--desktop-table-header-ink)}
 .v2-app--workspace [data-table-group-level="additional"]{--table-level-bg:var(--stock-additional-bg);--table-level-ink:var(--desktop-table-header-ink)}
+@media (min-width:768px) and (min-height:600px){
 .v2-app--workspace .inventory-editor-panel[data-table-group-level]>details>summary.inventory-editor-summary{background:var(--table-level-bg);color:var(--table-level-ink)}
 .v2-app--workspace .inventory-editor-panel[data-table-group-level]>.inventory-editor-heading__controls>.ui-list__secondary{color:var(--table-level-ink)}
 
@@ -2397,14 +2397,15 @@
 .v2-app--workspace .inventory-movement-detail-q [data-movement-detail-date]{color:var(--text-secondary)}
 .v2-app--workspace .inventory-movement-detail-q [data-movement-detail-person]{font-weight:650;overflow-wrap:anywhere}
 .v2-app--workspace .inventory-movement-detail-q [data-movement-detail-summary]{justify-content:flex-end;font-size:16px;font-weight:700;font-variant-numeric:tabular-nums}
+.v2-app--workspace .inventory-movement-detail-q [data-movement-detail-summary]>[data-movement-detail-count]{display:flex;flex:0 0 auto;width:auto;min-width:max-content;white-space:nowrap;justify-content:flex-end;padding:0;text-align:right;font-size:16px;font-weight:700;color:var(--text);line-height:20px}
 .v2-app--workspace .inventory-movement-detail-q [data-movement-detail-table]{min-width:0}
-.v2-app--workspace .inventory-movement-detail-q [data-movement-detail-table] .ui-data-table{width:100%;margin:0;border-radius:0}
+.v2-app--workspace .inventory-movement-detail-q [data-movement-detail-table] .ui-data-table{width:100%;margin:0;border-radius:0;background:var(--white)}
 .v2-app--workspace .inventory-movement-detail-q [data-movement-detail-table] table{width:100%;table-layout:fixed;border-spacing:0;border-collapse:separate}
 .v2-app--workspace .inventory-movement-detail-q [data-movement-detail-table] tr[hidden]{display:none!important}
 .v2-app--workspace .inventory-movement-detail-q [data-movement-detail-table] tr[data-table-group-level]>td{box-sizing:border-box;height:30px;min-height:30px;max-height:30px;padding:0 6px;background:var(--table-level-bg);color:var(--table-level-ink);font-weight:750}
-.v2-app--workspace .inventory-movement-detail-q [data-movement-detail-table] tr[data-table-group-level] summary{box-sizing:border-box;height:29px;min-height:29px;max-height:29px;line-height:29px;padding-block:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px}
-.v2-app--workspace .inventory-movement-detail-q [data-movement-detail-table] [data-movement-group-count]{text-align:right;font-size:13px;font-weight:700}
-.v2-app--workspace .inventory-movement-detail-q [data-movement-detail-table] tbody tr:not([data-table-group-level])>td{box-sizing:border-box;height:44px;min-height:44px;max-height:44px;padding:3px 6px;vertical-align:middle;font-size:13px;line-height:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.v2-app--workspace .inventory-movement-detail-q [data-movement-detail-table] tr[data-table-group-level] summary{box-sizing:border-box;height:29px;min-height:29px;max-height:29px;line-height:29px;padding-block:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px;color:inherit;padding-right:4px;background:transparent}
+.v2-app--workspace .inventory-movement-detail-q [data-movement-detail-table] [data-movement-group-count]{text-align:right;vertical-align:middle;font-size:13px;font-weight:700}
+.v2-app--workspace .inventory-movement-detail-q [data-movement-detail-table] tbody tr:not([data-table-group-level])>td{box-sizing:border-box;height:var(--h-list-row,44px);min-height:var(--h-list-row,44px);max-height:var(--h-list-row,44px);padding:3px 6px;vertical-align:middle;font-size:13px;line-height:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:var(--white)}
 .v2-app--workspace .inventory-movement-detail-q [data-movement-detail-table] tbody tr:not([data-table-group-level])>td[data-table-column="quantity"]{text-align:right!important}
 .v2-app--workspace .inventory-movement-detail-q:not(.inventory-movement-desktop-q):not(.inventory-movement-audit-detail-q) [data-movement-detail-table] :is(th,td)[data-table-column="quantity"]{width:88px}
 .v2-app--workspace .inventory-movement-detail-q:not(.inventory-movement-desktop-q) [data-movement-detail-table]:has([data-table-column="storage"]) :is(th,td)[data-table-column="storage"]{width:92px}

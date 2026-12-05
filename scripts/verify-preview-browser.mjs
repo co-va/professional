@@ -1087,7 +1087,7 @@ try {
   await restoreRow.locator('[data-inventory-movement]').click();
   const transferQ=page.locator('.inventory-movement-desktop-q');
   await transferQ.waitFor({state:'visible'});
-  assert.equal(await transferQ.locator('[data-movement-detail-count]').textContent(),'2');
+  assert.equal(await transferQ.locator('[data-movement-detail-count]').textContent(),'2\u00a0поз.');
   assert.equal(await transferQ.locator('table').count(),1);
   assert.equal(await transferQ.locator('[data-table-column="storage"]').count(),0);
   assert.equal(await transferQ.locator('summary').first().textContent(),'Тест');
@@ -1122,7 +1122,7 @@ try {
   await auditValues.first().waitFor({state:'visible'});
   assert.equal(await auditValues.first().evaluate(node=>getComputedStyle(node).display),'block');
   assert.equal(await auditValues.first().evaluate(node=>getComputedStyle(node.closest('td')).textOverflow),'clip');
-  assert.equal(await auditQ.locator('[data-movement-detail-count]').textContent(),'2');
+  assert.equal(await auditQ.locator('[data-movement-detail-count]').textContent(),'2\u00a0поз.');
   await auditQ.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await auditQ.waitFor({state:'detached'});
   await auditRow('smoke-audit-plus').locator('[data-inventory-movement]').click();
@@ -1159,7 +1159,7 @@ try {
   assert.deepEqual(await recipe.locator('tbody tr[data-table-group-level] summary').allTextContents(),['Тестовая процедура','Корни','Своя формула','Стрижка']);
   assert.equal(await recipe.locator('[data-table-column="storage"]').count(),0);
   assert.deepEqual(await recipe.locator('tbody [data-table-column="quantity"]').allTextContents(),['−10 г','−20 г','−5 мл']);
-  assert.equal(await detailQ.locator('[data-movement-detail-count]').textContent(),'3');
+  assert.equal(await detailQ.locator('[data-movement-detail-count]').textContent(),'3\u00a0поз.');
   assert.deepEqual(await recipe.locator('[data-movement-group-count]').allTextContents(),['2','1','1','1']);
   assert.deepEqual(await recipe.locator('details').evaluateAll(nodes=>nodes.map(node=>node.open)),[true,false,false,true],'Procedures open, recipe subgroups closed initially');
   const materialRows=recipe.locator('tbody tr:not([data-table-group-level])');
@@ -1201,7 +1201,7 @@ try {
   const mobileDetail=page.locator('[data-movement-mobile-detail]');
   await mobileDetail.waitFor({state:'visible'});
   const mobileQ=mobileDetail.locator('xpath=ancestor::*[@role="dialog"][1]');
-  assert.equal(await mobileQ.locator('[data-movement-detail-count]').textContent(),'3');
+  assert.equal(await mobileQ.locator('[data-movement-detail-count]').textContent(),'3\u00a0поз.');
   assert.deepEqual(await mobileDetail.locator('summary').allTextContents(),['Тестовая процедура','Корни','Своя формула','Стрижка']);
   assert.deepEqual(await mobileDetail.locator('details').evaluateAll(nodes=>nodes.map(node=>node.open)),[true,false,false,true]);
   assert.equal(await mobileDetail.locator('table').count(),1,'One shared native movement table on Mobile');
@@ -1212,6 +1212,20 @@ try {
   assert.match(await mobileQ.locator('[data-movement-detail-person]').textContent(),/Тестовый клиент/);
   assert.ok(Math.abs((await mobileDetail.locator('tbody tr[data-table-group-level]').first().boundingBox()).height-30)<=1,'Compact group height');
   assert.ok(Math.abs((await mobileDetail.locator('tbody tr:not([data-table-group-level])').last().boundingBox()).height-44)<=1,'Compact item height');
+  const mobileCount=mobileQ.locator('[data-movement-detail-count]');
+  const countGeometry=await mobileCount.evaluate(node=>{const r=document.createRange();r.selectNodeContents(node);const rects=[...r.getClientRects()];return {lines:rects.length,height:rects[0]?.height||0,nowrap:getComputedStyle(node).whiteSpace,weight:getComputedStyle(node).fontWeight};});
+  assert.equal(countGeometry.lines,1,'Count and unit must remain on one line');
+  assert.equal(countGeometry.nowrap,'nowrap');
+  assert.equal(countGeometry.weight,'700');
+  const palette=await mobileDetail.evaluate(node=>{
+    const groups=[...node.querySelectorAll('tr[data-table-group-level]')];
+    const colors=groups.map(row=>({level:row.dataset.tableGroupLevel,bg:getComputedStyle(row.cells[0]).backgroundColor,countBg:getComputedStyle(row.cells[row.cells.length-1]).backgroundColor,expected:getComputedStyle(row).getPropertyValue('--desktop-table-'+row.dataset.tableGroupLevel+'-bg').trim()}));
+    const normalize=value=>{const probe=document.createElement('span');probe.style.color=value;node.append(probe);const result=getComputedStyle(probe).color;probe.remove();return result;};
+    return {colors:colors.map(x=>({...x,expected:normalize(x.expected)})),leaf:getComputedStyle(node.querySelector('tbody tr:not([data-table-group-level]) td')).backgroundColor};
+  });
+  assert.deepEqual(palette.colors.map(x=>x.level),['system','group','group','system']);
+  assert.ok(palette.colors.every(x=>x.bg===x.expected&&x.countBg===x.expected&&x.bg!=='rgba(0, 0, 0, 0)'),'Full-width canonical hierarchy colors');
+  assert.equal(palette.leaf,'rgb(255, 255, 255)','Stock detail leaf is white');
   assert.equal(await mobileQ.locator('[data-inventory-movement-correct]').count(),0,'No independent correction of aggregated record consumption');
   await mobileDetail.locator('summary').nth(1).click();
   assert.equal(await mobileDetail.locator('details').nth(1).evaluate(node=>node.open),true);

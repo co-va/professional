@@ -2585,7 +2585,7 @@ function movementRecipeGroups(movement, record, movements) {
       expected.set(id, (expected.get(id) || 0) + qty);
       rows.push({...line, quantity: qty});
     }
-    if (rows.length) groups.push({name:String(group.name || '').trim(),rows});
+    if (rows.length) groups.push({name:String(group.name || '').trim(),level:'group',rows});
   }
   if (!groups.some(group => group.name) || source.size !== expected.size ||
       [...source].some(([id,line]) => !expected.has(id) || Math.abs(Number(line.quantity) - expected.get(id)) > 0.000001)) return null;
@@ -2614,7 +2614,7 @@ function movementDocumentGroups(members,record,all,people,procedures,orders) {
     const group=byProcedure.get(key);
     const recipe=group.length===1?movementRecipeGroups(group[0],record,all):null;
     const name=movementDisplayContext(group[0],people,procedures,record,orders).procedure||'Без процедуры';
-    result.push({name,rows:recipe?recipe.filter(section=>!section.name).flatMap(section=>section.rows):group.flatMap(m=>m.lines||[]),children:recipe?recipe.filter(section=>section.name):[]});
+    result.push({name,level:'system',rows:recipe?recipe.filter(section=>!section.name).flatMap(section=>section.rows):group.flatMap(m=>m.lines||[]),children:recipe?recipe.filter(section=>section.name):[]});
   }
   return result;
 }
@@ -2791,7 +2791,7 @@ function openMovementDetails(root, movementId) {
     (!recipe&&display.procedure?'<div>'+escapeHtml(display.procedure)+'</div>':'')+
     (note?'<div data-movement-detail-note>Примечание: '+escapeHtml(note)+'</div>':'')+'</div>';
   const markup='<div data-movement-detail-document>'+metadata+
-    '<div class="ui-table-totals" data-movement-detail-summary><span aria-label="Количество позиций"><span data-movement-detail-count>'+lines.length+'</span> поз.</span></div>'+
+    '<div class="ui-table-totals" data-movement-detail-summary><output data-movement-detail-count aria-label="Количество позиций">'+lines.length+'&nbsp;поз.</output></div>'+
     '<div'+(recipe?' data-movement-recipe-groups':'')+(desktop?'':' data-movement-mobile-detail')+' data-movement-detail-table>'+table+'</div>'+
     (canCorrect?actionBlock(button('Исправить',{data:'data-inventory-movement-correct'})):'')+'</div>';
   const title=[movementDesktopOperation(document),status].filter(Boolean).join(' · ');
