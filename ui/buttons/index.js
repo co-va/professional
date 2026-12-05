@@ -43,6 +43,8 @@ export const COUNTERPARTY_ICON = '<svg viewBox="0 0 24 24" width="20" height="20
 export const STORAGE_ICON = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 2 9 5v10l-9 5-9-5V7l9-5ZM3 7l9 5 9-5M12 12v10M7.5 4.5l9 5"/></svg>';
 export const STORAGE_TOTAL_ICON = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 2 4.5 2.5v5L12 12 7.5 9.5v-5L12 2ZM7.5 4.5 12 7l4.5-2.5M12 7v5M6 12l4.5 2.5v5L6 22l-4.5-2.5v-5L6 12Zm-4.5 2.5L6 17l4.5-2.5M6 17v5m12-10 4.5 2.5v5L18 22l-4.5-2.5v-5L18 12Zm-4.5 2.5L18 17l4.5-2.5M18 17v5"/></svg>';
 export const STORAGE_ADD_ICON = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 2 8 4.5v5L9 16l-8-4.5v-5L9 2ZM1 6.5 9 11l8-4.5M9 11v5m-4-11.75 8 4.5M19 14v8m-4-4h8"/></svg>';
+export const HISTORY_ICON = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 1 2.6 6.4M3 12V5m0 7h7M12 7v5l3 2"/></svg>';
+export const SALE_ICON = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h16l1 13H3L4 8Z"/><path d="M8 9V6a4 4 0 0 1 8 0v3"/></svg>';
 export const CONSUMABLES_ICON = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 7-7.5-4.5L1 7l7.5 4.5L12 7Zm0 0 7.5-4.5L23 7l-7.5 4.5L12 7ZM3.5 8.5v9L12 22l8.5-4.5v-9M12 12v10"/></svg>';
 
 // Program duplication creates a new entity; it is not clipboard copy.
@@ -90,7 +92,7 @@ export function compactButton({ kind = 'add', symbol = '', className = '', data 
     : variant === 'edit' ? '✎'
     : variant === 'document' ? '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M8 13h8M8 17h8"/></svg>'
     : variant === 'payment' ? '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="5" width="19" height="14" rx="2"/><path d="M3 9h18M6 15h5"/></svg>'
-    : variant === 'history' ? '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 1 2.6 6.4M3 12V5m0 7h7M12 7v5l3 2"/></svg>'
+    : variant === 'history' ? HISTORY_ICON
     : variant === 'settings' ? SETTINGS_ICON
     : variant === 'previous' ? '←' : variant === 'next' ? '→'
     : variant === 'repeat' ? escapeHtml(symbol || '↻')

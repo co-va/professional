@@ -1811,9 +1811,26 @@ try {
   await journalRecordA.click();
   const existingRecordQ=page.locator('.record-view-q');
   await existingRecordQ.waitFor({state:'visible'});
-  assert.equal(await existingRecordQ.getAttribute('data-v2-q'),'true','Existing Record opens in Q, not a second Z');
+  assert.equal(await existingRecordQ.evaluate(node=>Boolean(node.closest('[data-v2-q="true"]'))),true,'Existing Record opens in Q, not a second Z');
   assert.equal(await page.locator('.record-view-z').count(),0);
-  await existingRecordQ.evaluate(node=>node.v2Close?.());
+  const recordToolbar=existingRecordQ.locator('[data-record-view-toolbar]');
+  await recordToolbar.waitFor({state:'visible'});
+  assert.deepEqual(await recordToolbar.locator('button').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('aria-label'))),['История','Продажа','Расходники','Действия']);
+  for(const size of await recordToolbar.locator('button').evaluateAll(nodes=>nodes.map(n=>[n.getBoundingClientRect().width,n.getBoundingClientRect().height]))) assert.deepEqual(size,[36,36]);
+  assert.equal(await existingRecordQ.locator('[data-record-owner-settings]').count(),0,'No duplicate V menu');
+  assert.equal(await existingRecordQ.locator('.record-consumables-sticker').count(),0,'No legacy consumables sticker');
+  assert.equal(await existingRecordQ.locator('[data-v2-q-header] [data-record-view-confirmed]').count(),0);
+  assert.equal(await existingRecordQ.locator('[data-v2-q-body] .record-status-controls [data-record-view-confirmed]').count(),1);
+  assert.equal(await existingRecordQ.locator('[data-v2-q-body] .record-status-controls [data-record-view-attendance]').count(),2);
+  assert.equal(await existingRecordQ.locator('[data-v2-q-body] [data-record-view-payment]').count(),1);
+  await recordToolbar.locator('[data-record-view-actions]').click();
+  const recordActions=page.locator('.record-view-actions-popup');
+  await recordActions.waitFor({state:'visible'});
+  assert.equal(await recordActions.evaluate(node=>Boolean(node.closest('.v2-layer-portal.is-anchored'))),true);
+  assert.deepEqual(await recordActions.locator('.people-action-menu > button').allTextContents(),['Корректировка','Отмена','Удалить']);
+  await recordActions.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await recordActions.waitFor({state:'detached'});
+  await existingRecordQ.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await existingRecordQ.waitFor({state:'detached'});
   const readReport=async()=>{
     await journalTools.locator('[data-journal-mobile-report]').click();

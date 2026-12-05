@@ -665,14 +665,15 @@ function openPaymentDeletion(payment, onSaved) {
   return layer;
 }
 
-function paymentActionsBody(state, extraActions = '') {
+function paymentActionsBody(state, extraActions = '', dropdown = false) {
   if (!state?.latestPayment) return '';
-  return actionBlock([
+  const items = [
     button('Корректировка оплаты', { variant: 'secondary', data: 'data-record-payment-correct' }),
-    button('Возврат', { variant: 'danger', data: 'data-record-payment-refund' }),
-    button('Удаление оплаты', { variant: 'critical', data: 'data-record-payment-delete' }),
+    button(dropdown ? 'Возврат оплаты' : 'Возврат', { variant: dropdown ? 'secondary' : 'danger', data: 'data-record-payment-refund' }),
+    button(dropdown ? 'Удалить оплату' : 'Удаление оплаты', { variant: dropdown ? 'secondary' : 'critical', data: 'data-record-payment-delete' }),
     extraActions,
-  ].filter(Boolean).join(''), { className: 'record-payment-actions' });
+  ].filter(Boolean).join('');
+  return dropdown ? '<div class="people-action-menu">'+items+'</div>' : actionBlock(items, { className: 'record-payment-actions' });
 }
 
 function bindPaymentBodyActions(host, record, state, onSaved) {
@@ -693,9 +694,10 @@ export function openRecordPaymentActions(record, { onSaved = () => {}, extraActi
   const current = getRecord(record.id) || record;
   const state = paymentStateForRecord(current);
   if (!state?.latestPayment) return null;
+  const dropdown = Boolean(anchor?.matches?.('[data-record-view-actions]'));
   const layer = mountModal(anchor || document.body, modal(
-    paymentActionsBody(state, extraActions),
-    { variant: 'x', surface: 'app' },
+    paymentActionsBody(state, extraActions, dropdown),
+    { variant: 'x', surface: 'app', ...(dropdown ? { title: 'Действия', xRole: 'action', className: 'people-action-popup record-view-actions-popup' } : {}) },
   ));
   if (!layer) return null;
   bindPaymentBodyActions(layer, current, state, onSaved);
