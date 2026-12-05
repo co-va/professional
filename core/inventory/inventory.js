@@ -1,4 +1,4 @@
-import {createTableGroupDisclosure,syncTableGroupVisibility} from '../../ui/page/page.js';
+import {applyNestedTableHierarchy} from '../../ui/page/page.js';
 import { stockIdentitySearchValues } from './stock-identity.js';
 import { stocktakeUnits, stocktakeMeasure, stocktakeCountTotals, stocktakeBalanceLabel } from './stocktake-units.js';
 import {inventoryDesktop,inventoryDesktopHeader,inventoryDesktopFilter,inventoryDesktopSort,inventoryTable,inventoryRowButton,bindInventoryTableRows,applyInventoryTableHierarchy} from './desktop.js';
@@ -2737,30 +2737,11 @@ function movementCanCorrect(movement){
 // One shared table, nested disclosure rows, one count per heading.
 // Keep the existing Stock/DDS triangle and group/value palette.
 function applyMovementRecipeHierarchy(host, groups, {stockGrouped=false}={}) {
-  const body=host?.querySelector('tbody');
-  if(!body)return;
-  const rows=[...body.rows];
-  if(rows.length!==groups.flatMap(movementGroupRows).length)return;
-  const width=host.querySelector('thead tr').cells.length;
-  const doc=body.ownerDocument,fragment=doc.createDocumentFragment(),entries=[];
-  let offset=0;
-  const append=(group,ancestors=[])=>{
-    const tr=doc.createElement('tr');tr.dataset.tableGroupLevel=group.level||(ancestors.length?'value':'group');
-    if(group.color)tr.style.cssText=stockColorStyle(group.color);
-    const heading=doc.createElement('td');heading.colSpan=width-1;
-    const {details}=createTableGroupDisclosure(doc,{label:group.name||'Без группы',open:!stockGrouped&&ancestors.length===0,indent:12+ancestors.length*20});
-    heading.append(details);
-    const count=doc.createElement('td');count.dataset.movementGroupCount='';count.setAttribute('data-table-group-count','');count.textContent=String(movementGroupRows(group).length);
-    tr.append(heading,count);fragment.append(tr);
-    const entry={tr,details,ancestors,leaves:[]};entries.push(entry);
-    entry.leaves=rows.slice(offset,offset+(group.rows||[]).length);offset+=entry.leaves.length;
-    for(const row of entry.leaves)fragment.append(row);
-    for(const child of group.children||[])append(child,[...ancestors,entry]);
-    details.addEventListener('toggle',sync);
-  };
-  const sync=()=>syncTableGroupVisibility(entries);
-  for(const group of groups)append(group);
-  body.append(fragment);sync();
+  return applyNestedTableHierarchy(host,groups,{
+    openGroup:(_group,ancestors)=>!stockGrouped&&ancestors.length===0,
+    groupStyle:group=>group.color?stockColorStyle(group.color):'',
+    countAttribute:'data-movement-group-count',
+  });
 }
 
 function openMovementDetails(root, movementId) {

@@ -72,6 +72,47 @@ export function syncTableGroupVisibility(entries) {
   }
 }
 
+// Native nested-table hierarchy shared by Movement and editable Record expense.
+export function nestedTableRows(group) {
+  return [...(group.rows||[]),...(group.children||[]).flatMap(nestedTableRows)];
+}
+
+export function applyNestedTableHierarchy(host, groups, {
+  openGroup=(_group,ancestors)=>ancestors.length===0,
+  groupStyle=()=>'', countAttribute='', groupCount=group=>nestedTableRows(group).length,
+  decorateHeading=()=>{}, afterHeading=()=>null, decorateLeaf=()=>{}, onToggle=()=>{},
+}={}) {
+  const body=host?.querySelector('tbody');
+  if(!body)return [];
+  const rows=[...body.rows];
+  if(rows.length!==groups.flatMap(nestedTableRows).length)return [];
+  const width=host.querySelector('thead tr').cells.length;
+  const doc=body.ownerDocument,fragment=doc.createDocumentFragment(),entries=[];
+  let offset=0;
+  const append=(group,ancestors=[])=>{
+    const tr=doc.createElement('tr');tr.dataset.tableGroupLevel=group.level||(ancestors.length?'value':'group');
+    const style=groupStyle(group);if(style)tr.style.cssText=style;
+    const heading=doc.createElement('td');heading.colSpan=width-1;
+    const {details,summary}=createTableGroupDisclosure(doc,{label:group.name||'Без группы',open:openGroup(group,ancestors),indent:12+ancestors.length*20});
+    heading.append(details);
+    const count=doc.createElement('td');if(countAttribute)count.setAttribute(countAttribute,'');count.setAttribute('data-table-group-count','');count.textContent=String(groupCount(group));
+    tr.append(heading,count);fragment.append(tr);
+    const entry={tr,details,ancestors,leaves:[]};entries.push(entry);
+    decorateHeading({group,tr,heading,count,details,summary,ancestors});
+    const auxiliary=afterHeading({group,doc,width,details});
+    if(auxiliary){fragment.append(auxiliary);entry.leaves.push(auxiliary);}
+    const ownRows=rows.slice(offset,offset+(group.rows||[]).length);offset+=ownRows.length;
+    ownRows.forEach((row,index)=>{decorateLeaf(row,group,index);fragment.append(row);});
+    entry.leaves.push(...ownRows);
+    for(const child of group.children||[])append(child,[...ancestors,entry]);
+    details.addEventListener('toggle',()=>{if(!host.contains(details))return;onToggle(group,details.open);sync();});
+  };
+  const sync=()=>syncTableGroupVisibility(entries);
+  for(const group of groups)append(group);
+  body.append(fragment);sync();
+  return entries;
+}
+
 // Shared list-form table rendering. Existing CSS/DOM names remain compatible.
 export function tableGroupSection(title, content, nested = false, count = null, check = '', reorderId = '', level = '', colorStyle = '') {
   const countMarkup = Number.isSafeInteger(count) && count >= 0

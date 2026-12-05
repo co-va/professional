@@ -4,7 +4,7 @@ import { chromium } from 'playwright';
 import { readFileSync } from 'node:fs';
 import { button, compactButton, STORAGE_ICON, ADD_ICON } from '../ui/buttons/index.js';
 import { miniCard } from '../ui/cards/mini-card.js';
-import { dataTable, initTableTotalsAlignment } from '../ui/page/page.js';
+import { dataTable, initTableTotalsAlignment, createTableGroupDisclosure, syncTableGroupVisibility, nestedTableRows, applyNestedTableHierarchy } from '../ui/page/page.js';
 
 const target=process.argv[2];
 if(!target) throw Error('Preview URL required');
@@ -57,6 +57,28 @@ try {
     assert.ok((await box('delete')).y>(await box('refund')).y,'Dropdown remains vertical');
   }
   console.log('PASS: shared X horizontal footer and text-only destructive dropdown action at three widths');
+  // Native Movement/Record hierarchy must remain a single table with independent folds.
+  const nestedGroups=[{name:'Стрижка',level:'system',rows:[],children:[{name:'Мытьё',level:'group',rows:[{name:'Шампунь',usage:12}]},{name:'Укладка',level:'group',rows:[{name:'Лак',usage:5}]}]},{name:'Окраска',level:'system',rows:[],children:[{name:'Корни',level:'group',rows:[{name:'Краситель',usage:30}]},{name:'Длина',level:'group',rows:[{name:'Краситель',usage:60}]}]}];
+  for(const viewport of [{width:1280,height:900},{width:390,height:844},{width:320,height:700}]){
+    await geometryPage.setViewportSize(viewport);
+    const markup=dataTable({compact:true,columnLayout:true,columns:[{key:'name',label:'Наименование',sortable:false},{key:'usage',label:'Расход',sortable:false,render:row=>'<input style="box-sizing:border-box;height:28px;width:56px" type="number" value="'+row.usage+'">'}],rows:nestedGroups.flatMap(nestedTableRows)});
+    await geometryPage.setContent('<style>'+styles+'</style><div class="v2-app v2-app--workspace"><div id="nested-test">'+markup+'</div></div>');
+    await geometryPage.evaluate(({functions,groups})=>{
+      const apply=new Function(functions.join('\n')+'\nreturn applyNestedTableHierarchy;')();
+      apply(document.querySelector('#nested-test'),groups,{openGroup:()=>true});
+    },{functions:[createTableGroupDisclosure,syncTableGroupVisibility,nestedTableRows,applyNestedTableHierarchy].map(fn=>fn.toString()),groups:nestedGroups});
+    const h=geometryPage.locator('#nested-test');
+    assert.equal(await h.locator('table').count(),1);
+    assert.deepEqual(await h.locator('[data-table-group-level] [data-table-group-count]').allTextContents(),['2','1','1','2','1','1']);
+    assert.equal(await h.locator('tbody input:visible').count(),4);
+    await h.locator('[data-table-group-level="group"] summary').first().click();
+    await geometryPage.waitForFunction(()=>document.querySelectorAll('#nested-test tbody tr[hidden]').length===1);
+    assert.equal(await h.locator('tbody input:visible').count(),3);
+    await h.locator('[data-table-group-level="system"] summary').first().click();
+    await geometryPage.waitForFunction(()=>document.querySelectorAll('#nested-test tbody tr[hidden]').length===4);
+    assert.equal(await h.locator('tbody input:visible').count(),2);
+  }
+  console.log('PASS: shared native table with editable cells, two service groups, nested recipes, counts and independent collapse');
   // Table totals are distinct from the title counter and use the Compact add owner.
   for(const viewport of [{width:1280,height:900},{width:390,height:844}]){
     await geometryPage.setViewportSize(viewport);
