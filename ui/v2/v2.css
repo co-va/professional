@@ -1434,6 +1434,9 @@
  .inventory-storage-picker .inventory-storage-selected{margin-left:auto}
  .inventory-storage-picker .ui-compact-button--edit{font-size:20px;color:var(--text);border:0;background:transparent}
 
+/* Journal creation: existing full-size icon button, H background and white glyph. */
+.v2-app--workspace .ui-button.journal-create-menu-button{background:var(--v2-base);border-color:var(--v2-base);color:var(--white);padding:0}
+.v2-app--workspace .journal-create-popup .ui-button:disabled{color:var(--text-secondary);opacity:.55;cursor:default}
 /* Journal uses the same anchored menu and standard icon buttons as Stock.
    Only the two-line workplace label and schedule checkbox need layout. */
 .journal-workplace-dropdown .journal-workplace-choice-row>.ui-button{gap:6px;padding-inline:8px}
