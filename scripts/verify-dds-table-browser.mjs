@@ -133,6 +133,18 @@ try{
  }
  for(const token of ['--h-list-row','--desktop-table-disclosure-row']){assert.equal((actualCss.match(new RegExp(token+'\\s*:','g'))||[]).length,1,'One source of '+token);}
  console.log('PASS: native table and stock disclosure share a single stockGeometry source, including nested groups and counters');
+ // A view/select table is not an inline editor. A popup may constrain width
+ // and choose columns, but must inherit the same row and group geometry.
+ const pickMarkup=dataTable({compact:true,caption:'Выбор позиции',columns:[{key:'select',label:'',sortable:false,render:()=>stockCheck},{key:'title',label:'Позиция',sortable:false,render:()=>'<label class="desktop-table-picker-item"><span class="desktop-table-picker-copy"><strong>Позиция с длинным названием</strong><small>12345</small></span></label>'}],rows:[{}]});
+ const contexts=['data-people-list-host','data-dds-history','data-personal-account-list-host'];
+ await canonical.setContent('<style>'+actualCss+'</style><div class="v2-app--workspace">'+contexts.map(attr=>'<div '+attr+'>'+canonicalMarkup+'</div>').join('')+'<div class="desktop-table-popup service-consumable-picker" style="width:280px">'+pickMarkup+'</div><div class="people-documents-popup">'+canonicalMarkup+'</div></div>');
+ await canonical.evaluate(()=>{const body=document.querySelector('.service-consumable-picker tbody');const row=body.insertRow(0);row.dataset.tableGroupLevel='group';row.insertCell().textContent='1';row.insertCell().innerHTML='<details class="dds-table-disclosure"><summary class="inventory-editor-summary">Очень длинное название группы, которое не должно переноситься на другую строку или изменять высоту таблицы</summary></details>';});
+ for(const viewport of [{width:390,height:844},{width:1280,height:900}]){
+   await canonical.setViewportSize(viewport);
+   const views=await canonical.evaluate(()=>[...document.querySelectorAll('.ui-data-table--compact')].map(table=>({caption:table.getAttribute('aria-label'),header:table.querySelector('thead tr').getBoundingClientRect().height,rows:[...table.querySelectorAll('tbody tr')].map(row=>({height:row.getBoundingClientRect().height,group:row.hasAttribute('data-table-group-level'),background:getComputedStyle(row.cells[0]).backgroundColor}))})));
+   for(const view of views){assert.ok(Math.abs(view.header-44)<=1,JSON.stringify(view));for(const row of view.rows){assert.ok(Math.abs(row.height-(row.group?30:44))<=1,JSON.stringify(view));assert.equal(row.background,row.group?'rgb(205, 186, 186)':'rgb(255, 255, 255)',JSON.stringify(view));}}
+ }
+ console.log('PASS: common read-only tables across Clients, Finance, Programs and picker/document contexts; inline editors remain separate');
  await canonical.close();
  console.log('PASS: shared compact table row stockGeometry, palette and vertical alignment on both viewports; no local movement table styling');
 }finally{await browser.close();}
