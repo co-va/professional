@@ -549,11 +549,13 @@ export function renderJournal(root, options = {}) {
       const activeIds = new Set(choice.active.map(item=>String(item.key)));
       // A missing usage snapshot must never enable a destructive toggle.
       const busyIds = dayViewState?.busyWorkplaces || new Set(activeIds);
+      const recordCounts={};const records=getRecordsForDay(dateKey(selectedDate)).filter(record=>record?.status!=='cancelled');
+      for(const record of records){const id=String(record?.workplaceId||'');if(id)recordCounts[id]=(recordCounts[id]||0)+1;}
       return openJournalWorkplaceDropdown(anchor,{
         workplaces:[...choice.active,...choice.available], workplaceId:selectedWorkplaceId,
-        activeIds,busyIds,mode:'day',onSelect:selectWorkplace,
+        activeIds,busyIds,mode:'day',recordCounts,aggregateCount:records.length,onSelect:selectWorkplace,
         onSchedule:(id,checked)=>{
-          if(checked) applyTimetableWorkingDays({dates:[dateKey(selectedDate)],workplaceId:id,onSave:()=>selectWorkplace(id)});
+          if(checked) applyTimetableWorkingDays({dates:[dateKey(selectedDate)],workplaceId:id,conflictVariant:'x',onSave:()=>selectWorkplace(id)});
           else if(activeIds.has(id)&&!busyIds.has(id)) makeTimetableDayOff({date:selectedDate,workplaceIds:[id],onSave:()=>selectWorkplace(ALL_WORKPLACES_ID)});
         },
       });
