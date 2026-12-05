@@ -1,3 +1,4 @@
+import {createTableGroupDisclosure,syncTableGroupVisibility} from '../../ui/page/page.js';
 import { stockIdentitySearchValues } from './stock-identity.js';
 import { stocktakeUnits, stocktakeMeasure, stocktakeCountTotals, stocktakeBalanceLabel } from './stocktake-units.js';
 import {inventoryDesktop,inventoryDesktopHeader,inventoryDesktopFilter,inventoryDesktopSort,inventoryTable,inventoryRowButton,bindInventoryTableRows,applyInventoryTableHierarchy} from './desktop.js';
@@ -2747,10 +2748,8 @@ function applyMovementRecipeHierarchy(host, groups, {stockGrouped=false}={}) {
     const tr=doc.createElement('tr');tr.dataset.tableGroupLevel=group.level||(ancestors.length?'value':'group');
     if(group.color)tr.style.cssText=stockColorStyle(group.color);
     const heading=doc.createElement('td');heading.colSpan=width-1;
-    const details=doc.createElement('details');details.className='dds-table-disclosure';details.open=!stockGrouped&&ancestors.length===0;
-    const summary=doc.createElement('summary');summary.className='inventory-editor-summary';
-    summary.textContent=group.name||'Без группы';summary.style.paddingLeft=(12+ancestors.length*20)+'px';
-    details.append(summary);heading.append(details);
+    const {details}=createTableGroupDisclosure(doc,{label:group.name||'Без группы',open:!stockGrouped&&ancestors.length===0,indent:12+ancestors.length*20});
+    heading.append(details);
     const count=doc.createElement('td');count.dataset.movementGroupCount='';count.setAttribute('data-table-group-count','');count.textContent=String(movementGroupRows(group).length);
     tr.append(heading,count);fragment.append(tr);
     const entry={tr,details,ancestors,leaves:[]};entries.push(entry);
@@ -2759,11 +2758,7 @@ function applyMovementRecipeHierarchy(host, groups, {stockGrouped=false}={}) {
     for(const child of group.children||[])append(child,[...ancestors,entry]);
     details.addEventListener('toggle',sync);
   };
-  const sync=()=>{for(const entry of entries){
-    const hidden=entry.ancestors.some(parent=>!parent.details.open);
-    entry.tr.hidden=hidden;
-    for(const row of entry.leaves)row.hidden=hidden||!entry.details.open;
-  }};
+  const sync=()=>syncTableGroupVisibility(entries);
   for(const group of groups)append(group);
   body.append(fragment);sync();
 }
