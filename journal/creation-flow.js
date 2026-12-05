@@ -6,6 +6,18 @@ import { timeSlots } from '../ui/time/index.js';
 import { getTimeGridMinuteState } from '../core/time/grid.js';
 import { minutesToTime, timeToMinutes } from '../core/time/math.js';
 
+// One lazy loading path for both entries into Record. Existing hydrated
+// catalog remains usable; cancellation is checked before and after the read.
+async function loadJournalRecordOwner(owner, isCurrent = () => true) {
+  const [{openRecords},{loadRecordCreationOperationalState},{hasCurrentProceduresSnapshot}]=await Promise.all([
+    import('../core/records/records.js'),import('../core/runtime/operational-state.js'),import('../core/service/procedures/data.js'),
+  ]);
+  if(!owner.isOpen?.()||!isCurrent())return null;
+  if(!hasCurrentProceduresSnapshot())await loadRecordCreationOperationalState();
+  return owner.isOpen?.()&&isCurrent()?openRecords:null;
+}
+
+
 // Tapping the time field enters Record only. Other entities have their own menu entry.
 export function openJournalCreation({
   date = '',
@@ -97,16 +109,8 @@ export function openJournalCreation({
       body: '<div class="muted">Загружаем текущие услуги…</div>',
     });
     try {
-      const [{ openRecords }, { loadRecordCreationOperationalState }, { hasCurrentProceduresSnapshot }] = await Promise.all([
-        import('../core/records/records.js'),
-        import('../core/runtime/operational-state.js'),
-        import('../core/service/procedures/data.js'),
-      ]);
-      if (!owner.isOpen?.() || version !== requestVersion) return;
-      // The Journal and server sync may already have hydrated the procedures owner.
-      // A failed duplicate request must never block an existing usable catalog.
-      if (!hasCurrentProceduresSnapshot()) await loadRecordCreationOperationalState();
-      if (!owner.isOpen?.() || version !== requestVersion) return;
+      const openRecords=await loadJournalRecordOwner(owner,()=>version===requestVersion);
+      if(!openRecords)return;
       openRecords({
         context: 'journal',
         date,
@@ -187,12 +191,8 @@ export async function openJournalRecordAction({date='',workplaceId='',onCreated=
   if(!owner)return null;
   owner.render({step:'procedures',title:'Выбор услуг',body:'<div class="muted">Загружаем текущие услуги…</div>'});
   try{
-    const [{openRecords},{loadRecordCreationOperationalState},{hasCurrentProceduresSnapshot}]=await Promise.all([
-      import('../core/records/records.js'),import('../core/runtime/operational-state.js'),import('../core/service/procedures/data.js'),
-    ]);
-    if(!owner.isOpen?.())return null;
-    if(!hasCurrentProceduresSnapshot())await loadRecordCreationOperationalState();
-    if(!owner.isOpen?.())return null;
+    const openRecords=await loadJournalRecordOwner(owner);
+    if(!openRecords)return null;
     return openRecords({context:'professional',date,workplaceId,creationOwner:owner,professionalActions:true,stepBack:true,onCreated:(...args)=>window.setTimeout(()=>onCreated(...args),0)});
   }catch(error){
     if(owner.isOpen?.())owner.close();
