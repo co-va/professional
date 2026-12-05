@@ -1,3 +1,4 @@
+import {createTableGroupDisclosure,syncTableGroupVisibility} from '../../ui/page/page.js';
 // Inventory Desktop presentation only; existing shared UI owns geometry.
 import {button,compactButton,dataTable,escapeHtml,modal,mountModal,setV2ZHeaderRows} from '../../ui/ui.js';
 import {isV2DesktopWorkspace} from '../../ui/v2/geometry.js';
@@ -92,10 +93,8 @@ export function applyInventoryTableHierarchy(host,items,levels,expanded,selected
       selection.innerHTML=compactCheck({checked:ids.every(id=>selected.has(id)),aria:'Выбрать все позиции группы '+child.value,data:groupAttribute+'="'+escapeHtml(child.key)+'"'});
       const groupCountColumns=reserveEdit?2:Math.max(1,Math.min(countColumns,width-2-Number(hasDrag)));
       const heading=doc.createElement('td');heading.colSpan=Math.max(1,width-1-Number(hasDrag)-groupCountColumns);
-      const details=doc.createElement('details');details.className='dds-table-disclosure';
-      details.open=expanded.has(child.key)?expanded.get(child.key):openAll||sole;
-      const summary=doc.createElement('summary');summary.className='inventory-editor-summary';
-      summary.textContent=child.value;summary.style.paddingLeft=(12+Math.min(ancestors.length,8)*20)+'px';details.append(summary);heading.append(details);
+      const {details,summary}=createTableGroupDisclosure(doc,{label:child.value,open:expanded.has(child.key)?expanded.get(child.key):openAll||sole,indent:12+Math.min(ancestors.length,8)*20});
+      heading.append(details);
       const count=doc.createElement('td');count.dataset.stockGroupCount='';
       count.textContent=ids.length+' поз.';
       if(groupCountColumns>1)count.colSpan=groupCountColumns;
@@ -123,11 +122,7 @@ export function applyInventoryTableHierarchy(host,items,levels,expanded,selected
       fragment.append(row);
     }
   };
-  const sync=()=>{for(const entry of disclosures){
-    const hidden=entry.ancestors.some(parent=>!parent.details.open);
-    entry.tr.hidden=hidden;
-    for(const row of entry.leaves)row.hidden=hidden||!entry.details.open;
-  }};
+  const sync=()=>syncTableGroupVisibility(disclosures);
   append(tree);body.append(fragment);sync();
   return membership;
 }
