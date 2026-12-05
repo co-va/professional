@@ -1876,6 +1876,10 @@ try {
   assert.equal(await expenseTable.locator('details:not([open])').count(),0,'Initial read mode opens every recipe and service');
   const heights=await expenseTable.locator('tbody tr:visible').evaluateAll(nodes=>nodes.map(node=>({actual:node.getBoundingClientRect().height,expected:node.hasAttribute('data-table-group-level')?30:44})));
   assert.ok(heights.every(h=>Math.abs(h.actual-h.expected)<=1),'Expense read rows use 30/44px: '+JSON.stringify(heights));
+  assert.equal(await expenseTable.locator('tbody tr[data-record-consumption-row] td[data-table-column="cost"]').count(),3);
+  assert.equal(await expenseTable.locator('[data-record-expense-service]').evaluate(node=>getComputedStyle(node.firstElementChild).backgroundColor),'rgb(245, 245, 243)');
+  assert.equal(await expenseTable.locator('tr[data-record-consumption-row] .record-expense-quantity').first().evaluate(node=>getComputedStyle(node).fontSize),'16px');
+  assert.match(await expenseQ.locator('.record-expense-total').innerText(),/44\s*г/);
   const serviceFold=expenseTable.locator('tr[data-table-group-level="group"] summary').first();
   await serviceFold.click();
   await page.waitForFunction(()=>document.querySelectorAll('.record-consumption-q [data-record-consumption-row]:not([hidden])').length===0);
@@ -1884,6 +1888,7 @@ try {
   assert.equal(await expenseTable.locator('[data-record-consumption-row]:visible').count(),3,'Adding a group reopens the parent service');
   assert.equal(await expenseTable.locator('[data-record-consumption-recipe] details:not([open])').count(),0);
   await expenseTable.locator('[data-record-consumption-remove-group="0:2"]').click();
+  assert.equal(await expenseTable.locator('col[data-table-column="cost"]').count(),0,'Cost column only in read mode');
   const recipeNames=()=>expenseTable.locator('input[data-record-consumption-name]').evaluateAll(nodes=>nodes.map(node=>node.value));
   assert.deepEqual(await recipeNames(),['Мытьё','Укладка']);
   const dragTo=async(from,to)=>{

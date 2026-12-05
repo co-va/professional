@@ -73,6 +73,28 @@
 @media(min-width:768px) and (min-height:600px){
   .v2-app--workspace .record-consumption-q [data-record-consumption-services] :is(th,td,col)[data-table-column="usage"]{width:112px}
 }
+/* Record expense read mode: quantities are the primary figures, costs
+   secondary, and the service heading is the existing Q surface. */
+.v2-app--workspace .record-consumption-q tr[data-record-expense-service]{--table-level-bg:var(--v2-inner-surface);--table-level-ink:var(--text)}
+.v2-app--workspace .record-consumption-q [data-record-expense-view] :is(th,td,col)[data-table-column="usage"]{width:76px}
+.v2-app--workspace .record-consumption-q [data-record-expense-view] :is(th,td,col)[data-table-column="cost"]{width:78px}
+.v2-app--workspace .record-consumption-q [data-record-expense-view] td[data-table-column="cost"]{text-align:right;padding-inline:3px 6px}
+.v2-app--workspace .record-consumption-q [data-record-expense-view] td[data-table-column="name"]{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.record-consumption-q .record-expense-view-heading{display:flex;align-items:center;gap:3px;min-width:0;height:calc(var(--desktop-table-disclosure-row) - 1px);overflow:hidden}
+.record-consumption-q .record-expense-view-heading>details{flex:1;min-width:0}
+.record-consumption-q .record-expense-view-heading>details>summary{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-left:4px!important}
+.record-consumption-q .record-expense-view-heading>.ui-compact-button{flex:0 0 var(--ui-compact-size)}
+.record-consumption-q .record-expense-view-heading>small{font-size:12px;padding-right:2px;font-weight:700}
+.record-consumption-q .record-expense-quantity{display:inline-block;white-space:nowrap;font-size:16px;font-weight:500;line-height:18px;color:var(--text);font-variant-numeric:tabular-nums}
+.record-consumption-q .record-expense-quantity>small{font-size:11px;font-weight:400;color:inherit}
+.record-consumption-q .record-expense-cost{font-size:11px;font-weight:400;line-height:14px;white-space:nowrap;color:var(--text);font-variant-numeric:tabular-nums}
+.record-consumption-q .record-expense-group-quantity{display:flex;flex-direction:column;align-items:flex-end;justify-content:center;line-height:1;white-space:nowrap}
+.record-consumption-q .record-expense-group-quantity>.record-expense-quantity{line-height:14px}
+.record-consumption-q .record-expense-group-quantity>.record-expense-quantity:not(:first-child){font-size:11px;line-height:12px}
+.record-consumption-q .record-expense-group-quantity>small{display:none}
+.record-consumption-q .record-expense-total{display:grid;grid-template-columns:minmax(0,1fr) 76px 78px;align-items:center;min-height:30px;font-size:13px;text-align:right;padding-inline:6px;gap:0}
+.record-consumption-q .record-expense-total>strong{text-align:left}
+.record-consumption-q .record-expense-cost-note{margin:2px 6px;font-size:11px;color:var(--text)}
 /* Record creation uses the shared header action row, not a second footer. */
 [data-record-creation-header-actions]{flex-wrap:nowrap}
 [data-record-creation-header-actions]>.ui-select{flex:0 0 auto;margin:0}
