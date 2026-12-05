@@ -966,7 +966,7 @@
 
 /* Anchored field pickers are local selectors, not dimmed X editors.
    Keep the existing portal/outside-dismiss behavior and Q underneath. */
-.v2-app--workspace>.v2-layer-portal.is-anchored>.v2-layer-backdrop[data-v2-x-role="picker"]:has(>.v2-layer--bottom:is(.modal--time-picker-sheet,.modal--duration-picker-popover)){background:transparent}
+.v2-app--workspace>.v2-layer-portal.is-anchored>.v2-layer-backdrop[data-v2-x-role="picker"]:has(>.v2-layer--bottom:is(.modal--time-picker-sheet,.modal--duration-picker-popover,.modal--time-range-sheet)){background:transparent}
 
 /* Shared Desktop Q: page-level actions belong to a fixed toolbar, not
    the scrolling form. Opt in through moveDesktopQTool. */
