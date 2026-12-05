@@ -596,7 +596,7 @@ export function renderJournal(root, options = {}) {
       // Standalone Sale requires the existing Finance/Inventory capability to
       // complete atomically. Never simulate it by creating a timed Record.
       {id:'sale',label:'Продажа',disabled:true,reason:'Продажа вне записи пока недоступна'},
-      {id:'record',label:'Запись',onSelect:()=>openJournalRecordAction({date,workplaceId:id,onCreated,onCancel:onCreated})},
+      {id:'record',label:'Запись',onSelect:()=>openJournalRecordAction({onCreated,onCancel:onCreated})},
       {id:'note',label:'Заметки',onSelect:()=>openJournalAuxiliary({mode:'note',date,onCreated,onCancel:onCreated})},
       {id:'event',label:'События',onSelect:openEvent},
     ]});
@@ -637,7 +637,7 @@ export function renderJournal(root, options = {}) {
     const creationButton=button(OPERATIONS_MENU_ICON,{data:'data-journal-create-menu aria-haspopup="dialog"',aria:'Действия',className:'journal-create-menu-button'});
     const toolbar = wide ? `<div class="v2-journal-desktop-toolbar"><div data-journal-primary-navigation>${primaryNavigation}</div><div data-journal-secondary-navigation>${secondaryNavigation}</div><div class="v2-journal-desktop-actions">${activeView === 'day' ? button('Сегодня',{variant:'secondary',data:'data-journal-today'}) + button('Z-отчёт',{variant:'secondary',data:'data-journal-day-report'}) : ''}${activeView === 'list' ? button(DATA_EXCHANGE_ICON,{variant:'secondary',className:'v2-journal-excel-icon',data:'data-journal-direct-excel title="Обмен данными" aria-haspopup="dialog"',aria:'Обмен данными'}) : ''}${creationButton}</div></div>` : '';
     const mobileActions=wide?'':'<div class="ui-header-actions" data-journal-mobile-actions>'+
-      button(WORKPLACES_ICON,{data:'data-journal-mobile-workplaces data-v2-anchor-width="280" aria-haspopup="dialog"',aria:'Рабочее пространство'})+
+      button(WORKPLACES_ICON,{variant:'secondary',data:'data-journal-mobile-workplaces data-v2-anchor-width="280" aria-haspopup="dialog"',aria:'Рабочее пространство'})+
       (activeView==='day'||(activeView==='month'&&monthMode==='graph')?button(WORKING_TIME_ICON,{variant:'secondary',data:'data-journal-mobile-time data-ui-toolbar-picker data-v2-anchor-width="240"',aria:'Рабочее время',disabled:activeView==='day'}):'')+
       (activeView==='day'||(activeView==='month'&&monthMode!=='graph')?button(Z_REPORT_ICON,{variant:'secondary',data:'data-journal-mobile-report',aria:'Z-отчёт',disabled:activeView==='day'}):'')+
       (activeView==='list'?button(DATA_EXCHANGE_ICON,{variant:'secondary',data:'data-journal-mobile-excel',aria:'Обмен данными'}):'')+creationButton+'</div>';
