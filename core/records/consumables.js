@@ -4,7 +4,7 @@ import { applyNestedTableHierarchy, nestedTableRows, setSharedActionVisible } fr
 import { isV2DesktopWorkspace } from '../../ui/v2/geometry.js';
 import { apiRequest } from '../auth.js';
 import { getInventoryItems, getInventoryMovements } from '../inventory/data.js';
-import { loadInventory } from '../inventory/service.js';
+import { loadInventory, previewInventoryHistoricalCosts, applyInventoryHistoricalCosts } from '../inventory/service.js';
 import { getRecords } from '../record/index.js';
 import { openConsumablePicker, procedureConsumableSummary, procedureConsumableUnit, procedureConsumableFactor } from '../service/procedures/consumables.js';
 
@@ -138,7 +138,7 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
     }
   }
   const panel = '<div class="ui-table-totals" data-table-totals-align="end"><output data-record-consumption-count aria-label="Количество позиций">0</output></div><div data-record-consumption-services></div><div data-record-consumption-costs></div>' +
-    '<div class="form-error" role="alert" data-record-consumption-error></div>' +
+    '<div data-record-cost-repair hidden></div><div class="form-error" role="alert" data-record-consumption-error></div>' +
     actionBlock(button('Редактировать', { variant: 'outline', data: 'data-record-consumption-action' }));
   const layer = mountModal(document.body, modal(panel, { title: 'Расходники', variant: 'q', surface: 'app', className: 'record-consumption-q service-consumables-q' }));
   if (!layer) return null;
@@ -150,6 +150,8 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
   const actions = action?.closest('.modal-actions');
   let busy = false;
   let loaded = false;
+  let repairPlan=null,repairBusy=false;
+  const repairHost=layer.querySelector('[data-record-cost-repair]');
   const stock = () => new Map(getInventoryItems().map(item => [text(item.itemId), item]));
   const draft = () => data.map(({ id, groups }) => ({ procedureId: id, groups }));
   const sync = () => {
@@ -161,6 +163,7 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
     action.textContent = applying ? 'Применить' : 'Редактировать';
     action.classList.toggle('ui-button--outline', !applying);
     action.disabled = busy;
+    syncRepairAction();
     layer.querySelectorAll('[data-record-consumption-cost]').forEach(node => {
       const service = data[Number(node.dataset.recordConsumptionCost)];
       if (!service) return;
@@ -170,6 +173,92 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
         (result.complete ? '' : ' · неполная') : '';
     });
   };
+  // A temporary recovery action is visible only for a posted record whose
+  // Core preview has candidates or unresolved evidence. No write on opening Q.
+  function syncRepairAction(){
+    const available=posted&&!editing&&signature()===initial&&
+      (repairPlan?.changes?.length||repairPlan?.unresolved?.length);
+    repairHost.hidden=!available;
+    repairHost.innerHTML=available?actionBlock(button('Проверить себестоимость',{
+      variant:'outline',data:'data-record-cost-repair-open',disabled:busy||repairBusy,
+    })):'';
+  }
+  async function checkRecordCosts(){
+    if(!posted||!layer.isConnected)return;
+    try{
+      const plan=await previewInventoryHistoricalCosts(text(record.id));
+      if(!layer.isConnected)return;
+      repairPlan=plan;syncRepairAction();
+    }catch{
+      // Older Core or temporary read failure must not block normal Record.
+      repairPlan=null;syncRepairAction();
+    }
+  }
+  const repairReason={
+    'allocated-pack-price':'Цена партии совпадает с ценой упаковки',
+    'ambiguous-pack-conversion':'Не подтверждено содержимое упаковки',
+    'ambiguous-historical-source':'Неоднозначная историческая цена',
+    'inconsistent-saved-cost':'Не согласуются сохранённые сумма и цена',
+    'allocation-evidence':'Не согласуются распределения партии',
+    'unknown-cost':'Нет сохранённой цены',
+    'record-reversal':'Есть обратная корректировка расхода',
+  };
+  repairHost.addEventListener('click',async event=>{
+    if(!event.target.closest('[data-record-cost-repair-open]')||busy||repairBusy||editing)return;
+    repairBusy=true;syncRepairAction();
+    try{
+      // One review can recover the matching historical expense lines for
+      // the entire current tenant; no need to reopen each record individually.
+      const plan=await previewInventoryHistoricalCosts('');
+      if(!layer.isConnected)return;
+      if(!plan)throw new Error('Сервер ещё не поддерживает восстановление себестоимости.');
+      const groups=new Map();
+      for(const row of plan.changes){
+        const key=JSON.stringify([row.itemId,row.unit,row.historicalPackPrice,row.correctedFallbackRate,row.evidence]);
+        const group=groups.get(key)||{...row,lines:0,before:0,after:0};
+        group.lines++;group.before+=row.beforeAmount;group.after+=row.afterAmount;groups.set(key,group);
+      }
+      const rows=[...groups.values()];
+      const table=rows.length?inventoryTable(rows,[
+        {key:'name',label:'Наименование',render:row=>escapeHtml(row.name)+'<small class="ui-list__secondary">'+
+          escapeHtml(row.evidence.map(q=>money(q.packPrice)+' / '+expenseNumber(q.unitsPerOffer)+' '+row.unit).join('; '))+
+          ' · '+escapeHtml(String(row.lines))+' поз.</small>'},
+        {key:'before',label:'Было',narrow:true,render:row=>escapeHtml(money(row.before))},
+        {key:'after',label:'Станет',narrow:true,render:row=>escapeHtml(money(row.after))},
+      ],'Восстановление себестоимости'):'<p>Нет строк, для которых подтверждается ошибка резервной цены упаковки.</p>';
+      const unresolved=plan.unresolved.length?'<p class="ui-list__secondary">Требуют отдельной сверки: '+escapeHtml(String(plan.unresolved.length))+'</p>'+
+        '<div class="form-grid">'+plan.unresolved.map(row=>'<p class="ui-list__secondary">'+escapeHtml(row.name+' · '+(repairReason[row.reason]||row.reason))+
+          (row.amount==null?'':' · '+escapeHtml(money(row.amount)))+'</p>').join('')+'</div>':'';
+      const markup='<div class="form-grid"><p>Сохранённые расходы по всему Журналу. Изменяются только суммы себестоимости; количество, партии, остатки и платежи не изменяются.</p>'+
+        '<p><strong>'+escapeHtml(String(plan.changes.length))+' поз.</strong> · '+escapeHtml(money(plan.beforeAmount))+' → '+escapeHtml(money(plan.afterAmount))+'</p>'+
+        table+unresolved+'<p class="form-error" role="alert" data-cost-repair-error></p>'+
+        (plan.changes.length?actionBlock(button('Применить',{data:'data-cost-repair-apply'})):'')+'</div>';
+      const popup=mountModal(layer,modal(markup,{title:'Восстановление себестоимости',variant:'q',surface:'app'}));
+      if(!popup)throw new Error('Не удалось открыть проверку себестоимости.');
+      const apply=popup.querySelector('[data-cost-repair-apply]');
+      apply?.addEventListener('click',async()=>{
+        if(apply.disabled||busy||!layer.isConnected)return;
+        apply.disabled=true;busy=true;sync();
+        let confirmed=false;
+        try{
+          const result=await applyInventoryHistoricalCosts(plan);
+          confirmed=true;
+          await loadInventory();
+          if(layer.isConnected){
+            repairPlan=null;render();
+            await checkRecordCosts();
+          }
+          popup.v2Close?.();
+          if(result.unresolved?.length)openNotice({title:'Себестоимость',message:'Исправлено: '+result.updatedCount+'. Требуют сверки: '+result.unresolved.length+'.'});
+        }catch(e){
+          if(popup.isConnected)popup.querySelector('[data-cost-repair-error]').textContent=confirmed?
+            'Суммы исправлены. Не удалось обновить склад: '+text(e.message):text(e.message)||'Не удалось восстановить себестоимость.';
+          if(!confirmed)apply.disabled=false;
+        }finally{busy=false;if(layer.isConnected)sync();}
+      });
+    }catch(e){if(layer.isConnected)openNotice({title:'Себестоимость',message:text(e.message)||'Не удалось проверить себестоимость.'});}
+    finally{repairBusy=false;if(layer.isConnected)syncRepairAction();}
+  });
   const addGroup = (service, name = '') => {
     const group = { name, items: [] };
     service.groups.push(group);
@@ -466,7 +555,7 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
     loaded = true;
     if (layer.isConnected && !host.contains(document.activeElement) && !host.querySelector('.is-reordering')) render();
   });
-  void inventoryLoad.catch(e => { if (layer.isConnected) error.textContent = text(e.message) || 'Склад недоступен.'; });
+  void inventoryLoad.then(checkRecordCosts).catch(e => { if (layer.isConnected) error.textContent = text(e.message) || 'Склад недоступен.'; });
   render();
   return layer;
 }
