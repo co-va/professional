@@ -50,29 +50,28 @@
 .record-consumables-sticker>.ui-list__secondary{margin:0}
 
 
-/* Record expense editor: native table; geometry and palette are shared.
-   Group header has a compact in-cell editor, not another form/list row. */
-.record-consumption-q [data-record-consumption-services]{min-width:0}
+/* Record expense: standard group/value palette and fixed table bands.
+   Add and reorder on the left; delete is isolated in the last column. */
+.v2-app--workspace .record-consumption-q [data-record-consumption-services]{min-width:0}
 .v2-app--workspace .record-consumption-q tr[data-table-group-level]>td:has(>.record-consumption-group-tools){padding:0}
-.record-consumption-q .record-consumption-group-tools{display:flex;align-items:center;gap:4px;min-width:0;height:calc(var(--desktop-table-disclosure-row) - 1px);padding-right:4px}
-.record-consumption-q .record-consumption-group-tools>details{flex:1;min-width:0}
-.record-consumption-q .record-consumption-group-tools>details>summary{height:calc(var(--desktop-table-disclosure-row) - 1px);overflow:hidden}
-.record-consumption-q tr[data-table-group-level="system"] .ui-compact-button--add{color:inherit}
-.record-consumption-q .record-consumption-group-edit>details{flex:0 0 32px;width:32px}
-.record-consumption-q .record-consumption-group-edit>details>summary{padding-left:12px!important}
-.record-consumption-q .record-consumption-group-edit>.field{flex:1;min-width:0;margin:0;gap:0}
-.record-consumption-q .record-consumption-group-edit>.field>span:empty{display:none}
-.record-consumption-q .record-consumption-group-edit>.field>input{box-sizing:border-box;width:100%;height:var(--ui-compact-size);min-height:var(--ui-compact-size);max-height:var(--ui-compact-size);padding:0 4px;font-size:16px;border-radius:0}
-.record-consumption-q [data-record-consumption-template-row] .ui-select{margin:0;min-width:0}
-.record-consumption-q [data-record-consumption-template-row] .ui-select__control{height:var(--ui-button-height);min-height:var(--ui-button-height);max-height:var(--ui-button-height)}
+.v2-app--workspace .record-consumption-q .record-consumption-group-tools{display:flex;align-items:center;gap:2px;box-sizing:border-box;min-width:0;height:calc(var(--desktop-table-disclosure-row) - 1px);overflow:hidden;padding-right:2px}
+.v2-app--workspace .record-consumption-q .record-consumption-group-tools>details{flex:1;min-width:0}
+.v2-app--workspace .record-consumption-q .record-consumption-group-tools>details>summary{box-sizing:border-box;height:calc(var(--desktop-table-disclosure-row) - 1px);overflow:hidden;padding-left:4px!important}
+.v2-app--workspace .record-consumption-q .record-consumption-group-tools>.ui-compact-button{flex:0 0 var(--ui-compact-size);margin:0}
+.v2-app--workspace .record-consumption-q .record-consumption-group-edit>details{flex:0 0 16px;width:16px}
+.v2-app--workspace .record-consumption-q .record-consumption-group-edit>input[data-record-consumption-name]{flex:1 1 0;box-sizing:border-box;width:0;min-width:0;height:calc(var(--desktop-table-disclosure-row) - 4px);min-height:0;max-height:calc(var(--desktop-table-disclosure-row) - 4px);margin:0;padding:2px 4px;border:1px solid rgba(65,72,79,.14);border-radius:0;background:transparent;color:inherit;font-size:16px;line-height:18px}
+.v2-app--workspace .record-consumption-q .record-consumption-group-edit>input[data-record-consumption-name]:focus{border-color:var(--text);outline:none}
+.v2-app--workspace .record-consumption-q .record-consumption-group-edit>[data-record-consumption-group-drag]{flex:0 0 var(--ui-compact-size);width:var(--ui-compact-size);height:calc(var(--desktop-table-disclosure-row) - 1px);margin:0}
+.v2-app--workspace .record-consumption-q tr[data-table-group-level]>td.record-consumption-group-remove{padding:0;text-align:center}
+.v2-app--workspace .record-consumption-q tr[data-table-group-level]>td.record-consumption-group-remove>.ui-compact-button{margin:auto}
 .record-consumption-q [data-record-consumption-cost]:empty{display:none}
-.record-consumption-q [data-record-consumption-services] .service-consumable-replace{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.record-consumption-q [data-record-consumption-services] :is(th,td,col)[data-table-column="usage"]{width:96px}
-.record-consumption-q [data-record-consumption-services] td[data-table-column="usage"]{text-align:right;padding-inline:4px 8px}
-.record-consumption-q [data-record-consumption-services] table{width:100%;table-layout:fixed;border-spacing:0;border-collapse:separate}
-.record-consumption-q tr[data-table-group-level]>td[data-table-group-count]{white-space:nowrap;padding-inline:2px}
+.v2-app--workspace .record-consumption-q [data-record-consumption-services] .service-consumable-replace{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.v2-app--workspace .record-consumption-q [data-record-consumption-services] :is(th,td,col)[data-table-column="usage"]{width:96px}
+.v2-app--workspace .record-consumption-q [data-record-consumption-services] td[data-table-column="usage"]{text-align:right;padding-inline:4px 8px}
+.v2-app--workspace .record-consumption-q [data-record-consumption-services] table{width:100%;table-layout:fixed;border-spacing:0;border-collapse:separate}
+.v2-app--workspace .record-consumption-q tr[data-table-group-level]>td[data-table-group-count]{white-space:nowrap;padding-inline:2px}
 @media(min-width:768px) and (min-height:600px){
-  .record-consumption-q [data-record-consumption-services] :is(th,td,col)[data-table-column="usage"]{width:112px}
+  .v2-app--workspace .record-consumption-q [data-record-consumption-services] :is(th,td,col)[data-table-column="usage"]{width:112px}
 }
 /* Record creation uses the shared header action row, not a second footer. */
 [data-record-creation-header-actions]{flex-wrap:nowrap}

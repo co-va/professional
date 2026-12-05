@@ -1,4 +1,4 @@
-import { actionBlock, button, compactButton, escapeHtml, field, modal, mountModal, openNotice, select, initV2ListReorder } from '../../ui/ui.js';
+import { actionBlock, button, compactButton, escapeHtml, field, modal, mountModal, openNotice, initV2ListReorder } from '../../ui/ui.js';
 import { inventoryTable } from '../inventory/desktop.js';
 import { applyNestedTableHierarchy, nestedTableRows, setSharedActionVisible } from '../../ui/page/page.js';
 import { isV2DesktopWorkspace } from '../../ui/v2/geometry.js';
@@ -139,59 +139,55 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
         unit:row.unit||(item?procedureConsumableUnit(item):'')};
     };
     const groups=data.map((service,si)=>({
-      key:service,kind:'service',level:'system',name:service.name,si,rows:[],
+      key:service,kind:'service',level:'group',name:service.name,si,rows:[],
       children:[
-        ...(service.rows.some(row=>row?.itemId)?[{key:'norm:'+si,kind:'norm',level:'group',name:'Расчётный расход',si,rows:service.rows.filter(row=>row?.itemId).map((row,ri)=>makeRow(row,si,-1,ri,true))}]:[]),
-        ...service.groups.map((group,gi)=>({key:group,kind:'recipe',level:'group',name:text(group.name)||'Без группы',si,gi,rows:group.items.map((row,ri)=>makeRow(row,si,gi,ri))})),
+        ...(service.rows.some(row=>row?.itemId)?[{key:'norm:'+si,kind:'norm',level:'value',name:'Расчётный расход',si,rows:service.rows.filter(row=>row?.itemId).map((row,ri)=>makeRow(row,si,-1,ri,true))}]:[]),
+        ...service.groups.map((group,gi)=>({key:group,kind:'recipe',level:'value',name:text(group.name)||'Без группы',si,gi,rows:group.items.map((row,ri)=>makeRow(row,si,gi,ri))})),
       ],
     }));
     const editable=row=>editing&&!row.norm;
     const quantity=row=>field({name:'recordConsumptionQuantity'+row.k,type:'number',min:'0.000001',step:'any',inputmode:'decimal',placeholder:'—',value:row.row.quantity??'',data:'data-record-consumption-quantity="'+row.k+'" aria-label="'+escapeHtml('Расход: '+row.title)+'"'});
     const usage=row=>editable(row)?'<div class="inventory-editor-number service-consumable-inline-quantity">'+(desktop?quantity(row):'<div class="desktop-inline-capacity">'+quantity(row)+'</div>')+'<span class="inventory-editor-number__suffix">'+escapeHtml(row.unit)+'</span></div>'
       : '<span class="service-consumable-usage">'+escapeHtml([row.row.quantity??'—',row.unit].filter(Boolean).join('\u00a0'))+'</span>';
-    const drag={key:'drag',label:'',narrow:true,render:row=>editable(row)?'<span class="list-entry__reorder-handle" data-reorder-handle role="button" tabindex="0" aria-label="'+escapeHtml('Переместить '+row.title)+'"><span aria-hidden="true">⋮⋮</span></span>':''};
+    const drag={key:'drag',label:'',narrow:true,render:row=>editable(row)?'<span class="list-entry__reorder-handle" data-reorder-handle data-record-consumption-position-drag role="button" tabindex="0" aria-label="'+escapeHtml('Переместить '+row.title)+'"><span aria-hidden="true">⋮⋮</span></span>':''};
     const columns=[
-      ...(editing&&desktop?[drag]:[]),
+      ...(editing?[drag]:[]),
       {key:'name',label:'Наименование',render:row=>editable(row)?'<button type="button" class="service-consumable-replace" title="'+escapeHtml(row.title)+'" data-record-consumption-replace="'+row.k+'" aria-label="'+escapeHtml('Заменить '+row.title)+'">'+escapeHtml(row.title)+'</button>':escapeHtml(row.title)},
       {key:'usage',label:'Расход',narrow:true,render:usage},
       ...(editing?[{key:'remove',label:'',narrow:true,render:row=>editable(row)?compactButton({kind:'remove',data:'data-record-consumption-remove="'+row.k+'"',aria:'Убрать '+row.title}):''}]:[]),
-      ...(editing&&!desktop?[drag]:[]),
     ];
     host.innerHTML=inventoryTable(groups.flatMap(nestedTableRows),columns,'Расходники',{columnLayout:true});
     layer.querySelector('[data-record-consumption-costs]').innerHTML=editing?data.map((service,si)=>'<p class="ui-list__secondary" data-record-consumption-cost="'+si+'"></p>').join(''):'';
-    const makeControls=(doc,heading,details,markup)=>{
-      const wrap=doc.createElement('div');wrap.className='record-consumption-group-tools';
-      heading.append(wrap);wrap.append(details);
-      if(markup)wrap.insertAdjacentHTML('beforeend',markup);
-      return wrap;
-    };
     const entries=applyNestedTableHierarchy(host,groups,{
       openGroup:group=>expandedRead.has(group.key)?expandedRead.get(group.key):group.kind==='service'||(editing&&group.kind==='recipe'),
       groupCount:group=>group.kind==='service'?data[group.si].groups.reduce((n,g)=>n+g.items.length,0):group.rows.length,
       onToggle:(group,open)=>expandedRead.set(group.key,open),
-      decorateHeading:({group,tr,heading,details,summary})=>{
+      decorateHeading:({group,tr,heading,count,details,summary})=>{
         const doc=tr.ownerDocument,si=group.si;
         if(group.kind==='service'&&(!posted||editing)){
-          makeControls(doc,heading,details,compactButton({kind:'add',data:'data-record-consumption-add="'+si+'"',aria:'Добавить группу: '+group.name}));
+          const wrap=doc.createElement('div');wrap.className='record-consumption-group-tools';
+          heading.append(wrap);
+          wrap.insertAdjacentHTML('beforeend',compactButton({kind:'add',data:'data-record-consumption-add="'+si+'"',aria:'Добавить группу: '+group.name}));
+          wrap.append(details);
+          if(datesFor(data[si]).length){
+            wrap.insertAdjacentHTML('beforeend',compactButton({kind:'history',data:'data-record-consumption-template="'+si+'" data-v2-anchor-width="260" aria-haspopup="dialog"',aria:'Расход предыдущих посещений: '+group.name}));
+          }
         }else if(group.kind==='recipe'&&editing){
           const gi=group.gi,k=si+':'+gi,original=data[si].groups[gi];
-          // Disclosure remains native. The name input sits beside its triangle.
+          tr.dataset.recordConsumptionRecipe=String(si);
+          tr.dataset.reorderId=String(gi);
           summary.textContent='';summary.setAttribute('aria-label','Развернуть '+group.name);
-          const wrap=makeControls(doc,heading,details,field({name:'recordConsumptionName'+k,value:original.name,placeholder:'Название группы',data:'data-record-consumption-name="'+k+'" aria-label="Название группы"'})+
-            compactButton({kind:'add',data:'data-record-consumption-pick="'+k+'"',aria:'Добавить товар'})+
-            compactButton({kind:'remove',data:'data-record-consumption-remove-group="'+k+'"',aria:'Удалить группу'}));
-          wrap.classList.add('record-consumption-group-edit');
+          const wrap=doc.createElement('div');wrap.className='record-consumption-group-tools record-consumption-group-edit';
+          heading.append(wrap);
+          wrap.insertAdjacentHTML('beforeend','<span class="list-entry__reorder-handle" data-reorder-handle data-record-consumption-group-drag role="button" tabindex="0" aria-label="'+escapeHtml('Переместить группу '+group.name)+'"><span aria-hidden="true">⋮⋮</span></span>'+
+            compactButton({kind:'add',data:'data-record-consumption-pick="'+k+'"',aria:'Добавить позицию'}));
+          wrap.append(details);
+          wrap.insertAdjacentHTML('beforeend','<input type="text" name="recordConsumptionName'+k+'" value="'+escapeHtml(original.name||'')+'" placeholder="Название группы" data-record-consumption-name="'+k+'" aria-label="Название группы" autocomplete="off">'+
+            '<span data-table-group-count>'+escapeHtml(count.textContent)+'</span>');
+          count.removeAttribute('data-table-group-count');
+          count.innerHTML=compactButton({kind:'remove',data:'data-record-consumption-remove-group="'+k+'"',aria:'Удалить группу'});
+          count.classList.add('record-consumption-group-remove');
         }
-      },
-      afterHeading:({group,doc,width})=>{
-        if(group.kind!=='service'||(posted&&!editing))return null;
-        const service=data[group.si],si=group.si;
-        const tr=doc.createElement('tr');tr.dataset.recordConsumptionTemplateRow='';
-        const td=doc.createElement('td');td.colSpan=width;
-        td.innerHTML=select({label:'',name:'recordConsumptionHistory'+si,value:service.templateChoice,
-          options:[{value:'',label:'Шаблон'},{value:'standard',label:'Стандартный шаблон'},...datesFor(service).map(previous=>({value:'record:'+text(previous.id),label:dateText(previous.date)+(previous.from?' · '+text(previous.from):'')}))],
-          data:'data-record-consumption-history="'+si+'"',aria:'Выбрать шаблон: '+service.name});
-        tr.append(td);return tr;
       },
       decorateLeaf:(tr,group,index)=>{
         if(group.kind!=='recipe')return;
@@ -202,13 +198,29 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
     if(editing){
       const body=host.querySelector('tbody');
       body.classList.add('list-entries');
+      for(const [si,service] of data.entries()){
+        if(service.groups.length<2)continue;
+        disposeReorders.push(initV2ListReorder(body,{
+          selector:':scope > tr[data-record-consumption-recipe="'+si+'"]',
+          handleSelector:'[data-record-consumption-group-drag]',
+          onReorder:ids=>{
+            if(busy)return false;
+            const original=service.groups.slice(),indices=ids.map(Number);
+            if(indices.length!==original.length||new Set(indices).size!==original.length||indices.some(i=>!Number.isInteger(i)||i<0||i>=original.length))return false;
+            service.groups=indices.map(i=>original[i]);error.textContent='';render();return true;
+          },
+          onError:e=>{error.textContent=text(e?.message)||'Не удалось переместить группу.';},
+        }));
+      }
       for(const entry of entries){
         const first=entry.leaves.find(node=>node.dataset.recordConsumptionRow!==undefined);
         if(!first)continue;
         const key=first.dataset.recordConsumptionRow,[si,gi]=key.split(':').map(Number),group=data[si].groups[gi];
         disposeReorders.push(initV2ListReorder(body,{
           selector:':scope > tr[data-record-consumption-row="'+key+'"]',
+          handleSelector:'[data-record-consumption-position-drag]',
           onReorder:ids=>{
+            if(busy)return false;
             const original=group.items.slice(),indices=ids.map(Number);
             if(indices.length!==original.length||new Set(indices).size!==original.length||indices.some(i=>!Number.isInteger(i)||i<0||i>=original.length))return false;
             group.items=indices.map(i=>original[i]);error.textContent='';render();return true;
@@ -231,6 +243,8 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
       expandedRead.set(service,true);
       expandedRead.set(group,true);
       render();
+    } else if(d.recordConsumptionTemplate !== undefined){
+      openHistoryTemplate(Number(d.recordConsumptionTemplate),n);
     } else if (!editing) return;
     else if (d.recordConsumptionPick !== undefined) {
       void pick(...d.recordConsumptionPick.split(':').map(Number));
@@ -259,26 +273,32 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
     } else return;
     error.textContent = ''; sync();
   });
-  host.addEventListener('change', event => {
-    const name = String(event.target.name || '');
-    if (!name.startsWith('recordConsumptionHistory') || busy) return;
-    const service = data[Number(name.slice('recordConsumptionHistory'.length))];
-    if (!service) return;
-    const choice = text(event.target.value);
-    if (!choice) return;
-    if (choice === 'standard') {
-      service.groups = [];
-    } else {
-      const previous = datesFor(service).find(row => 'record:' + text(row.id) === choice);
-      if (!previous) return;
-      service.groups = actualGroups(previous, service.id);
-    }
-    service.templateChoice = choice;
-    service.expanded = true;
-    editing = false;
-    error.textContent = '';
-    render();
-  });
+  function openHistoryTemplate(si,anchor){
+    const service=data[si];
+    if(!service||busy||(posted&&!editing))return;
+    const dates=datesFor(service);
+    if(!dates.length)return;
+    const choices=dates.map((previous,index)=>button(dateText(previous.date)+(previous.from?' · '+text(previous.from):''),{
+      variant:'secondary',data:'data-record-consumption-template-choice="'+index+'"',
+    })).join('')+button('Без индивидуального расхода',{variant:'secondary',data:'data-record-consumption-template-choice="standard"'});
+    const popup=mountModal(anchor,modal('<div class="people-action-menu">'+choices+'</div>',{
+      title:'Расход предыдущих посещений',variant:'x',surface:'app',xRole:'action',className:'people-action-popup',
+    }));
+    popup?.querySelectorAll('[data-record-consumption-template-choice]').forEach(control=>control.addEventListener('click',()=>{
+      if(busy||!layer.isConnected)return;
+      const choice=control.dataset.recordConsumptionTemplateChoice;
+      const previous=choice==='standard'?null:dates[Number(choice)];
+      if(choice!=='standard'&&!previous)return;
+      service.groups=previous?actualGroups(previous,service.id):[];
+      service.templateChoice=previous?'record:'+text(previous.id):'standard';
+      service.expanded=true;
+      expandedRead.set(service,true);
+      editing=false;
+      popup.v2Close?.();
+      error.textContent='';
+      render();
+    }));
+  }
   action.addEventListener('click', async () => {
     if (busy) return;
     if (!editing && signature() === initial) {
