@@ -36,6 +36,8 @@ export const GROUP_ICON = '<svg viewBox="0 0 24 24" width="20" height="20" fill=
 // The same non-interactive workplace glyph is also used in catalogue metadata.
 export const WORKPLACES_ICON = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 10 9-7 9 7M5 9v12h14V9M9 21v-8h6v8"></path></svg>';
 export const WORKPLACE_ADD_ICON = ADD_ICON;
+export const WORKING_TIME_ICON = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 6.5V12L16 14"/></svg>';
+export const Z_REPORT_ICON = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3L8.5 5L12 3L15.5 5L19 3V21L15.5 19L12 21L8.5 19L5 21Z"/><path d="M9 8H15L9 16H15"/></svg>';
 export const COUNTERPARTY_ICON_PATH = '<path d="M3 21V5h12v16M15 10h6v11M1 21h22M7 9h4M7 13h4M7 17h4M18 14h1M18 17h1"/>';
 export const COUNTERPARTY_ICON = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+COUNTERPARTY_ICON_PATH+'</svg>';
 export const STORAGE_ICON = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 2 9 5v10l-9 5-9-5V7l9-5ZM3 7l9 5 9-5M12 12v10M7.5 4.5l9 5"/></svg>';
