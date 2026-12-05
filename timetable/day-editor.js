@@ -76,6 +76,7 @@ export function makeTimetableDayOff({
 }
 
 export function openTimetableDayTimeEditor({
+  anchor = null,
   date,
   workplaceId = '',
   onSave = () => {},
@@ -91,6 +92,7 @@ export function openTimetableDayTimeEditor({
   if (!current) return null;
 
   return openDayWorkplaceTime({
+    anchor,
     title: 'Время работы',
     from: current.from,
     to: current.to,
@@ -271,6 +273,7 @@ export function applyTimetableWorkingDays({
   workingDays = getDays(),
   workplaces = getWorkplaces(),
   onSave = () => {},
+  conflictVariant = 'q',
 } = {}) {
   const selectedWorkplaceId = String(workplaceId || '');
   if (!selectedWorkplaceId || !Array.isArray(dates) || !dates.length) return false;
@@ -392,7 +395,7 @@ export function applyTimetableWorkingDays({
     };
 
     const content = `<div class="modal-title"><h2>Конфликт времени</h2><p>Можно изменить время нового и уже существующих рабочих мест. Исправленные даты применяются сразу, остальные остаются для дальнейшей корректировки.</p></div><div data-timetable-conflict-rows></div>${button('Сохранить', { data: 'data-timetable-conflicts-save' })}`;
-    const m = mountModal(document.body, modal(content, { title: 'Конфликт времени', variant: 'q' }));
+    const m = mountModal(document.body, modal(content, { title: 'Конфликт времени', variant: conflictVariant === 'x' ? 'x' : 'q' }));
     if (!m) return;
     const rowsRoot = m.querySelector('[data-timetable-conflict-rows]');
 

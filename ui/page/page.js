@@ -50,6 +50,101 @@ export function dataTable({ columns = [], rows = [], caption = '', sortKey = '',
     <tbody>${values.map(row => `<tr>${columns.map(c => `<td data-table-column="${escapeHtml(c.key)}"${c.narrow ? ' data-table-narrow' : ''}>${typeof c.render === 'function' ? c.render(row) : escapeHtml(row[c.key] ?? '')}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
 }
 
+// The common DataTable owns its disclosure markup and nested visibility.
+// Domains provide labels, indentation level, membership and expansion state.
+export function createTableGroupDisclosure(doc, {label = '', open = false, indent = 12} = {}) {
+  const details = doc.createElement('details');
+  details.className = 'dds-table-disclosure';
+  details.open = open;
+  const summary = doc.createElement('summary');
+  summary.className = 'inventory-editor-summary';
+  summary.textContent = label;
+  summary.style.paddingLeft = indent + 'px';
+  details.append(summary);
+  return {details, summary};
+}
+
+export function syncTableGroupVisibility(entries) {
+  for (const entry of entries) {
+    const hidden = entry.ancestors.some(parent => !parent.details.open);
+    entry.tr.hidden = hidden;
+    for (const row of entry.leaves) row.hidden = hidden || !entry.details.open;
+  }
+}
+
+// Native nested-table hierarchy shared by Movement and editable Record expense.
+export function nestedTableRows(group) {
+  return [...(group.rows||[]),...(group.children||[]).flatMap(nestedTableRows)];
+}
+
+export function applyNestedTableHierarchy(host, groups, {
+  openGroup=(_group,ancestors)=>ancestors.length===0,
+  groupStyle=()=>'', countAttribute='', groupCount=group=>nestedTableRows(group).length,
+  decorateHeading=()=>{}, afterHeading=()=>null, decorateLeaf=()=>{}, onToggle=()=>{},
+}={}) {
+  const body=host?.querySelector('tbody');
+  if(!body)return [];
+  const rows=[...body.rows];
+  if(rows.length!==groups.flatMap(nestedTableRows).length)return [];
+  const width=host.querySelector('thead tr').cells.length;
+  const doc=body.ownerDocument,fragment=doc.createDocumentFragment(),entries=[];
+  let offset=0;
+  const append=(group,ancestors=[])=>{
+    const tr=doc.createElement('tr');tr.dataset.tableGroupLevel=group.level||(ancestors.length?'value':'group');
+    const style=groupStyle(group);if(style)tr.style.cssText=style;
+    const heading=doc.createElement('td');heading.colSpan=width-1;
+    const {details,summary}=createTableGroupDisclosure(doc,{label:group.name||'Без группы',open:openGroup(group,ancestors),indent:12+ancestors.length*20});
+    heading.append(details);
+    const count=doc.createElement('td');if(countAttribute)count.setAttribute(countAttribute,'');count.setAttribute('data-table-group-count','');count.textContent=String(groupCount(group));
+    tr.append(heading,count);fragment.append(tr);
+    const entry={tr,details,ancestors,leaves:[]};entries.push(entry);
+    decorateHeading({group,tr,heading,count,details,summary,ancestors});
+    const auxiliary=afterHeading({group,doc,width,details});
+    if(auxiliary){fragment.append(auxiliary);entry.leaves.push(auxiliary);}
+    const ownRows=rows.slice(offset,offset+(group.rows||[]).length);offset+=ownRows.length;
+    ownRows.forEach((row,index)=>{decorateLeaf(row,group,index);fragment.append(row);});
+    entry.leaves.push(...ownRows);
+    for(const child of group.children||[])append(child,[...ancestors,entry]);
+    details.addEventListener('toggle',()=>{if(!host.contains(details))return;onToggle(group,details.open);sync();});
+  };
+  const sync=()=>syncTableGroupVisibility(entries);
+  for(const group of groups)append(group);
+  body.append(fragment);sync();
+  return entries;
+}
+
+// Shared list-form table rendering. Existing CSS/DOM names remain compatible.
+export function tableGroupSection(title, content, nested = false, count = null, check = '', reorderId = '', level = '', colorStyle = '') {
+  const countMarkup = Number.isSafeInteger(count) && count >= 0
+    ? '<span class="ui-list__secondary">' + count + ' поз.</span>' : '';
+  const selection = check ? '<div class="inventory-editor-heading__selection">' + check + '</div>' : '';
+  // Count and reordering share one controls slot, so they never overlap.
+  const reorderMarkup = reorderId
+    ? '<span class="list-entry__reorder-handle" data-reorder-handle role="button" tabindex="0" ' +
+      'aria-label="Переместить группу ' + escapeHtml(title) + '">' +
+      '<span aria-hidden="true">⋮⋮</span></span>' : '';
+  const controls = countMarkup || reorderMarkup
+    ? '<div class="inventory-editor-heading__controls">' + countMarkup + reorderMarkup + '</div>' : '';
+  return '<section class="inventory-editor-panel' + (nested ? ' inventory-editor-panel--nested' : '') +
+    (check ? ' inventory-editor-panel--catalog-choice' : '') +
+    (reorderId ? ' inventory-stock-category' : '') + '"' +
+    (reorderId ? ' data-stock-category data-reorder-id="' + escapeHtml(reorderId) + '"' : '') +
+    (level ? ' data-table-group-level="' + escapeHtml(level) + '"' : '') +
+    (colorStyle ? ' style="'+escapeHtml(colorStyle)+'"' : '') + '>' +
+    '<details><summary class="inventory-editor-summary">' + escapeHtml(title) + '</summary>' +
+    '<div class="inventory-editor-panel__body">' + content + '</div></details>' +
+    selection + controls + '</section>';
+}
+
+// Compact mobile operation table: shared shell and row, with domain-owned cells.
+// No column header or horizontal editor rail outside the explicit edit mode.
+export function compactTableList(rows,attribute,renderRow){
+  return '<div class="list-entries inventory-stock-category-sequence" '+attribute+'><div class="list-entries" data-stock-mobile-position-list>'+rows.map(renderRow).join('')+'</div></div>';
+}
+export function compactTableListRow({attribute,check,identity,cells}){
+  return '<div class="inventory-counterparty-product-row" '+attribute+'>'+check+identity+cells+'</div>';
+}
+
 export function bindDataTable(root, onSort) {
   root.querySelectorAll('[data-table-sort]').forEach(button => button.addEventListener('click', () => onSort(button.dataset.tableSort)));
 }
@@ -127,6 +222,7 @@ export function initTableTotalsAlignment(root = document.querySelector('.v2-app-
     const next = new Set([root]);
     for (const count of root.querySelectorAll(counters)) {
       const row = count.closest(rows) || count;
+      if(row.dataset.tableTotalsAlign==='end')continue;
       const host = row.nextElementSibling;
       // Do not change title counters, unrelated form summaries or a generic
       // output that is not paired with the next table/list container.

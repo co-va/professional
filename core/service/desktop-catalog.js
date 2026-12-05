@@ -8,7 +8,7 @@ import {WORKPLACES_ICON,WORKPLACE_ADD_ICON} from '../../ui/buttons/index.js';
 import {checkControl,compactCheck,sortGroupingSection} from '../../ui/selection/check-list.js';
 import {serviceTree,serviceTableColumns,serviceUsageText,SERVICE_GROUP_PREFIX as prefix} from './catalog-view.js';
 import {getProfile} from '../profile/data.js';
-import {catalogDisclosure} from '../inventory/catalog-ui.js';
+import {tableGroupSection as catalogDisclosure} from '../../ui/page/page.js';
 import {sortedStockChildren} from '../inventory/grouping.js';
 import {getProcedures,commitReorderProcedures,commitProcedureBatch} from './procedures/data.js';
 import {getProducts,commitReorderProducts,getServiceGroupLevels,getServiceGroupEntries,commitProduct,commitInventoryProductPresentation} from './products/data.js';

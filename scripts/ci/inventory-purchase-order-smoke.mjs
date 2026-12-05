@@ -252,12 +252,13 @@ assert.doesNotMatch(excel, /inventoryOrderSuggestions/,
   'Excel extensions must never treat stock suggestions as saved Orders');
 assert.match(inventoryEntrypoint, /if \(target !== 'orders'\)/,
   'Orders must bypass the Excel extender completely');
-assert.equal((inventoryUI.match(/function openInventoryAuditSelection\(/g)||[]).length,1,'One shared stocktake selection owner');
-assert.match(inventoryUI,/openInventoryAuditSelection\(root, \{ onSaved: \(\) => renderMovements\(root\) \}\)/,'Movement delegates to canonical stocktake');
+assert.equal((inventoryUI.match(/function openStockTableAudit\(/g)||[]).length,1,'One shared stocktake document owner');
+assert.doesNotMatch(inventoryUI,/function openInventoryAuditSelection\(/,'Obsolete selection modal must not return');
+assert.match(inventoryUI,/if\(kind==='ADJUSTMENT'\)return openStockTableAudit\(root,\{scope:INVENTORY_TOTAL_SCOPE,onSaved:refresh\}\)/,'Movement delegates to canonical total-stock inventory document');
 assert.match(inventoryUI,/openStockTableAudit\(root,\{ids:selected,manufacturer,onSaved\}\)/,'Stock operations use the accepted unified stocktake table with selection');
 assert.match(inventoryUI,/await stockTableSaveAudit\(draft,String\(note.value\|\|''\).trim\(\)\)/,'Stocktake Q uses the same canonical stock-table save owner');
 assert.match(inventoryUI,/stocktakeMeasure\(\{\.\.\.fresh,\.\.\.patches.get\(id\)\},draft\)/,'Physical quantity measurement uses the canonical helper');
-assert.match(inventoryUI, /\{ value: 'ADJUSTMENT', label: 'Инвентаризация' \}/);
+assert.match(inventoryUI,/canUseCapability\('inventory.stocktake.access'\)\?\['ADJUSTMENT'\]:\[\]/,'Stocktake operation is capability gated');
 for (const route of ['/orders', '/pay', '/receive'])
   assert.ok(service.includes(route), 'Missing persisted Core action: ' + route);
 assert.match(service, /verifyOrderState/);

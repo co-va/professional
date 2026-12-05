@@ -274,7 +274,7 @@ export function mountV2Layer(html, { root = null } = {}) {
   const active = document.activeElement;
   const candidate = root?.matches?.('button') ? root : (kind === 'bottom' && active?.matches?.('.v2-desktop-v') && app?.contains(active) ? active : null);
   const sheet = node.querySelector(':scope > .v2-layer');
-  const mobilePopup = (candidate?.matches?.('.ui-select__control,[data-ui-toolbar-picker],.duration-picker__button') && node.dataset.v2XRole === 'picker') || sheet?.matches?.('.people-action-popup,.desktop-q-action-popup');
+  const mobilePopup = (candidate?.matches?.('.ui-select__control,[data-ui-toolbar-picker],.duration-picker__button,.time-picker__button') && node.dataset.v2XRole === 'picker') || sheet?.matches?.('.people-action-popup,.desktop-q-action-popup');
   const anchor = deletionConfirmation || !(isV2DesktopWorkspace(app) || (app && mobilePopup)) ? null : candidate;
   const lockedStage = technical ? null : lockV2StageInteraction(app);
   const releaseHeaderLock = technical ? () => {} : lockModalHeader(app);

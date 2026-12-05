@@ -85,3 +85,17 @@ assert.equal(back.indexOf('247')+1,92);
 assert.deepEqual(back.filter(id=>id!=='247'),fullOrder.filter(id=>id!=='247'));
 assert.throws(()=>insertOrder(fullOrder,movedCream,creamOrder,id=>id==='247'?'other':'cream',{movedId:'247',targetId:'3',before:true}),/другую группу/);
 console.log('PASS: grouped catalog intake rank 247 to 3 shifts all intervening stock ranks, preserving other products');
+
+{
+/* Stock intake must hide every existing identity, even with zero balance. */
+const intakeSource=source.slice(source.indexOf('function stockIntakeBrandMatches('),source.indexOf('async function stockIntakeStatuses('));
+const intakeFilter=new Function('catalogStockManufacturer','supplierMatchKey','stockIdentifierPairs',intakeSource+'\nreturn stockIntakeAvailableRows;')(row=>String(row.brand||row.manufacturer||'').trim(),value=>String(value||'').trim().toUpperCase(),stockIdentifierPairs);
+const intakeRows=[{id:'new',brand:'CHI',supplierSku:'NEW'},{id:'other',brand:'Other'},{id:'linked',brand:'CHI'},{id:'matched',brand:'CHI'},{id:'conflict',brand:'CHI'},{id:'sku',brand:'CHI',supplierSku:'A'},{id:'barcode',brand:'CHI',barcode:'123'},{id:'local-link',brand:'CHI'},{id:'unknown',brand:'CHI'}];
+const intakeStatuses=new Map(intakeRows.slice(0,-1).map(row=>[row.id,{status:({linked:'linked',matched:'matched',conflict:'conflict'})[row.id]||'unlinked'}]));
+const intakeStock=[{balance:0,sku:'a',identifierPairs:[{barcode:'123'}],supplierOffers:[{counterpartyId:'supplier',catalogItemId:'local-link'}]}];
+assert.deepEqual(intakeFilter({id:'supplier'},intakeRows,intakeStatuses,intakeStock,'CHI').map(row=>row.id),['new']);
+assert.deepEqual(intakeFilter({id:'supplier'},intakeRows,intakeStatuses,intakeStock).map(row=>row.id),['new','other']);
+assert.deepEqual(intakeFilter({id:'supplier'},intakeRows,intakeStatuses,[...intakeStock,{balance:0,sku:'NEW'}],'CHI'),[]);
+console.log('PASS: scoped stock intake hides linked, matched, conflicting, unknown and existing zero-balance identities');
+
+}

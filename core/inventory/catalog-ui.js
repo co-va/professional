@@ -2,31 +2,12 @@ import { escapeHtml } from '../../ui/utils/escape-html.js';
 import { stockColorStyle, stockGroupTree, sortedStockChildren, stockCriterionLevel, stockCriterionColor } from './grouping.js';
 import { compactCheck } from '../../ui/selection/check-list.js';
 
-// Shared classification disclosure for Supplier and Stock. Use the existing
-// compact selection checkbox outside native <details>, so toggling selection
-// cannot open or close the group.
+// Stock adapter owns classification color only; the UI module owns presentation.
+import { tableGroupSection, compactTableList, compactTableListRow } from '../../ui/page/page.js';
 export function catalogDisclosure(title, content, nested = false, count = null, check = '', reorderId = '', level = '', color = '') {
-  const countMarkup = Number.isSafeInteger(count) && count >= 0
-    ? '<span class="ui-list__secondary">' + count + ' поз.</span>' : '';
-  const selection = check ? '<div class="inventory-editor-heading__selection">' + check + '</div>' : '';
-  // Count and reordering share one controls slot, so they never overlap.
-  const reorderMarkup = reorderId
-    ? '<span class="list-entry__reorder-handle" data-reorder-handle role="button" tabindex="0" ' +
-      'aria-label="Переместить группу ' + escapeHtml(title) + '">' +
-      '<span aria-hidden="true">⋮⋮</span></span>' : '';
-  const controls = countMarkup || reorderMarkup
-    ? '<div class="inventory-editor-heading__controls">' + countMarkup + reorderMarkup + '</div>' : '';
-  return '<section class="inventory-editor-panel' + (nested ? ' inventory-editor-panel--nested' : '') +
-    (check ? ' inventory-editor-panel--catalog-choice' : '') +
-    (reorderId ? ' inventory-stock-category' : '') + '"' +
-    (reorderId ? ' data-stock-category data-reorder-id="' + escapeHtml(reorderId) + '"' : '') +
-    (level ? ' data-table-group-level="' + escapeHtml(level) + '"' : '') +
-    (stockColorStyle(color) ? ' style="'+stockColorStyle(color)+'"' : '') + '>' +
-    '<details><summary class="inventory-editor-summary">' + escapeHtml(title) + '</summary>' +
-    '<div class="inventory-editor-panel__body">' + content + '</div></details>' +
-    selection + controls + '</section>';
+  return tableGroupSection(title, content, nested, count, check, reorderId, level, stockColorStyle(color));
 }
-
+export { compactTableList as mobileCatalogTable, compactTableListRow as mobileCatalogRow };
 
 // Shared compact operation list: Order and Inventory use the same disclosure tree.
 export function groupMobileCatalogRows(container,ordered,levels,{nodes,selected,expanded,criteria,visibleIds,groupAttribute}){
@@ -66,11 +47,3 @@ export function groupMobileCatalogRows(container,ordered,levels,{nodes,selected,
 }
 
 
-// Compact mobile operation table: shared shell and row, with domain-owned cells.
-// No column header or horizontal editor rail outside the explicit edit mode.
-export function mobileCatalogTable(rows,attribute,renderRow){
-  return '<div class="list-entries inventory-stock-category-sequence" '+attribute+'><div class="list-entries" data-stock-mobile-position-list>'+rows.map(renderRow).join('')+'</div></div>';
-}
-export function mobileCatalogRow({attribute,check,identity,cells}){
-  return '<div class="inventory-counterparty-product-row" '+attribute+'>'+check+identity+cells+'</div>';
-}

@@ -4,7 +4,7 @@ import { chromium } from 'playwright';
 import { readFileSync } from 'node:fs';
 import { button, compactButton, STORAGE_ICON, ADD_ICON } from '../ui/buttons/index.js';
 import { miniCard } from '../ui/cards/mini-card.js';
-import { dataTable, initTableTotalsAlignment } from '../ui/page/page.js';
+import { dataTable, initTableTotalsAlignment, createTableGroupDisclosure, syncTableGroupVisibility, nestedTableRows, applyNestedTableHierarchy } from '../ui/page/page.js';
 
 const target=process.argv[2];
 if(!target) throw Error('Preview URL required');
@@ -15,6 +15,7 @@ try {
   // can fail. Exercise actual button/miniCard renderers with real CSS.
   const geometryPage=await browser.newPage({viewport:{width:1280,height:900}});
   const styles=['css/style.css','ui/buttons/buttons.css','ui/selection/check-list.css','ui/cards/mini-card.css','ui/page/page.css','ui/v2/v2.css','ui/inputs/keyboard.css'].map(p=>readFileSync(p,'utf8')).join('\n');
+  const xStyles=styles+'\n'+readFileSync('ui/modals/modal.css','utf8');
   const storage=button(STORAGE_ICON,{variant:'secondary',className:'desktop-q-action-slot',data:'data-inventory-position-transfer'});
   const plus=button(ADD_ICON,{className:'desktop-q-action-slot',data:'data-inventory-supplier-add'});
   const plain=button(STORAGE_ICON,{variant:'secondary',className:'desktop-q-action-slot',data:'data-geometry-generic'});
@@ -38,6 +39,46 @@ try {
     const zGeometry=await geometryPage.locator('[data-inventory-add-item]').evaluate(node=>({w:node.getBoundingClientRect().width,h:node.getBoundingClientRect().height,bg:getComputedStyle(node).backgroundColor}));
     assert.ok(Math.abs(zGeometry.w-36)<0.05&&Math.abs(zGeometry.h-36)<0.05,'Z icon 36x36');assert.equal(zGeometry.bg,desktop?'rgb(224, 214, 214)':'rgb(47, 51, 56)','Z add: contrast against H desktop / light mobile header');
   }
+  // Shared X footer and text-only destructive dropdown item: exercise both
+  // widths independently of the Journal/Finance fixture.
+  for(const viewport of [{width:1280,height:900},{width:390,height:844},{width:320,height:700}]){
+    await geometryPage.setViewportSize(viewport);
+    const xButton=button('Вернуть',{variant:'danger',data:'data-x-test-right'});
+    const safe=button('Не отменять',{variant:'secondary',data:'data-x-test-safe'});
+    const destructive=button('Отменить без удержания',{variant:'danger',data:'data-x-test-left'});
+    const menu=button('Возврат оплаты',{variant:'secondary',data:'data-x-test-refund'})+button('Удалить оплату',{variant:'secondary',className:'ui-action-delete-text',data:'data-x-test-delete'});
+    await geometryPage.setContent('<style>'+xStyles+'</style><div class="v2-app v2-app--workspace"><div data-v2-x-role="editor"><div class="v2-layer--bottom" style="position:relative;width:'+Math.min(440,viewport.width)+'px;max-height:none;animation:none"><div class="modal-actions">'+destructive+safe+'</div><div class="modal-actions">'+xButton+'</div><div class="people-action-menu">'+menu+'</div></div></div></div>');
+    const box=key=>geometryPage.locator('[data-x-test-'+key+']').boundingBox();
+    const left=await box('left'),right=await box('safe'),single=await box('right');
+    assert.ok(Math.abs(left.y-right.y)<1&&left.x+left.width<=right.x&&left.height===36&&right.height===36,'Shared X pair remains horizontal at '+viewport.width);
+    assert.ok(Math.abs(single.x+single.width-right.x-right.width)<1&&single.height===36,'Shared X single action stays at the right');
+    const menuStyles=await geometryPage.locator('[data-x-test-refund],[data-x-test-delete]').evaluateAll(nodes=>nodes.map(node=>{const c=getComputedStyle(node);return [c.color,c.backgroundColor,c.borderLeftWidth,c.borderRightWidth]}));
+    assert.deepEqual(menuStyles,[['rgb(65, 72, 79)','rgba(0, 0, 0, 0)','0px','0px'],['rgb(235, 76, 66)','rgba(0, 0, 0, 0)','0px','0px']]);
+    assert.ok((await box('delete')).y>(await box('refund')).y,'Dropdown remains vertical');
+  }
+  console.log('PASS: shared X horizontal footer and text-only destructive dropdown action at three widths');
+  // Native Movement/Record hierarchy must remain a single table with independent folds.
+  const nestedGroups=[{name:'Стрижка',level:'system',rows:[],children:[{name:'Мытьё',level:'group',rows:[{name:'Шампунь',usage:12}]},{name:'Укладка',level:'group',rows:[{name:'Лак',usage:5}]}]},{name:'Окраска',level:'system',rows:[],children:[{name:'Корни',level:'group',rows:[{name:'Краситель',usage:30}]},{name:'Длина',level:'group',rows:[{name:'Краситель',usage:60}]}]}];
+  for(const viewport of [{width:1280,height:900},{width:390,height:844},{width:320,height:700}]){
+    await geometryPage.setViewportSize(viewport);
+    const markup=dataTable({compact:true,columnLayout:true,columns:[{key:'name',label:'Наименование',sortable:false},{key:'usage',label:'Расход',sortable:false,render:row=>'<input style="box-sizing:border-box;height:28px;width:56px" type="number" value="'+row.usage+'">'}],rows:nestedGroups.flatMap(nestedTableRows)});
+    await geometryPage.setContent('<style>'+styles+'</style><div class="v2-app v2-app--workspace"><div id="nested-test">'+markup+'</div></div>');
+    await geometryPage.evaluate(({functions,groups})=>{
+      const apply=new Function(functions.join('\n')+'\nreturn applyNestedTableHierarchy;')();
+      apply(document.querySelector('#nested-test'),groups,{openGroup:()=>true});
+    },{functions:[createTableGroupDisclosure,syncTableGroupVisibility,nestedTableRows,applyNestedTableHierarchy].map(fn=>fn.toString()),groups:nestedGroups});
+    const h=geometryPage.locator('#nested-test');
+    assert.equal(await h.locator('table').count(),1);
+    assert.deepEqual(await h.locator('[data-table-group-level] [data-table-group-count]').allTextContents(),['2','1','1','2','1','1']);
+    assert.equal(await h.locator('tbody input:visible').count(),4);
+    await h.locator('[data-table-group-level="group"] summary').first().click();
+    await geometryPage.waitForFunction(()=>document.querySelectorAll('#nested-test tbody tr[hidden]').length===1);
+    assert.equal(await h.locator('tbody input:visible').count(),3);
+    await h.locator('[data-table-group-level="system"] summary').first().click();
+    await geometryPage.waitForFunction(()=>document.querySelectorAll('#nested-test tbody tr[hidden]').length===4);
+    assert.equal(await h.locator('tbody input:visible').count(),2);
+  }
+  console.log('PASS: shared native table with editable cells, two service groups, nested recipes, counts and independent collapse');
   // Table totals are distinct from the title counter and use the Compact add owner.
   for(const viewport of [{width:1280,height:900},{width:390,height:844}]){
     await geometryPage.setViewportSize(viewport);
@@ -211,12 +252,15 @@ try {
   const companyCatalogRows=[{id:'smoke-catalog-a',name:'Крем',brand:'Марка А',category:'Красители',unit:'шт.',listPrice:100},
     {id:'smoke-catalog-b',name:'Гель',brand:'Марка А',category:'Уход',productType:'Гель для ухода',unit:'',listPrice:200},
     {id:'smoke-catalog-c',name:'Крем другой марки',brand:'Марка Б',category:'Красители',unit:'шт.',listPrice:300}];
+  const journalWorkplaceFixture=[{key:'smoke-day-a',name:'Тестовое пространство A',from:'09:00',to:'12:00',timeZone:'Europe/Moscow',color:'#AB80DE'},{key:'smoke-day-b',name:'Тестовое пространство B',from:'10:00',to:'13:00',timeZone:'Europe/Moscow',color:'#6CA57C'}];
+  let journalWorkplaces=[],journalDays=[],journalTestProcedures=[],journalTestRecords=[];
   let movementWrite=null,orderAssociationWrite=null,smokeCriteria=[];
   const criteriaWrites=[];
   const catalogWrites=[];
   await page.route('**/*',async r=>{
     const url=new URL(r.request().url());
     if(isApi(url.href)) {
+      if(url.pathname.endsWith('/business-state/operational/days')&&r.request().method()==='PUT'){journalDays=r.request().postDataJSON().value;return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({value:journalDays})});}
       if(url.pathname.includes('/inventory/criteria')&&r.request().method()!=='GET')criteriaWrites.push(r.request().method());
       if(/\/inventory\/counterparties\/smoke-company\/catalog\/smoke-catalog-[abc]$/.test(url.pathname)&&r.request().method()==='PUT'){
         const patch=r.request().postDataJSON();catalogWrites.push(patch);
@@ -241,7 +285,7 @@ try {
         url.pathname.endsWith('/inventory')?smokeStock:
         url.pathname.endsWith('/inventory/criteria')?smokeCriteria:
         url.pathname.endsWith('/auth/me')?{account:{id:'preview-smoke',email:'preview@example.invalid'},tenantId:'preview-smoke'}:
-        url.pathname.endsWith('/profile')?{profile:{id:'preview-smoke-profile',platformAccountId:'preview-smoke'}}:
+        url.pathname.endsWith('/profile')?{profile:{id:'preview-smoke-profile',platformAccountId:'preview-smoke'},workplaces:journalWorkplaces}:
         url.pathname.endsWith('/saas-access/me')?{tenantId:'preview-smoke',status:'ACTIVE',commercialMode:'LIVE',capabilities:['profile.access','workplaces.access','journal.day.access','journal.month.access','timetable.access','loyalty.deposit.access','loyalty.personal_account.access','finance.cash.access','finance.income_expense.access','inventory.stock.access','inventory.movements.access','inventory.counterparties.access','inventory.order.access','inventory.stocktake.access'].map(key=>({key,valueType:'BOOLEAN',enabled:true}))}:
         url.pathname.endsWith('/auxiliary-state/wallets/recover')?{wallets:smokeWallets,recovered:[]}:
         url.pathname.endsWith('/auxiliary-state/finance')||url.pathname.endsWith('/auxiliary-state')?{wallets:smokeWallets,investments:[],loans:[]}:
@@ -249,8 +293,8 @@ try {
         url.pathname.endsWith('/loyalty/deposits/smoke-issued-1/settings')?{depositId:'smoke-issued-1',visibleToPersonOverride:r.request().postDataJSON()?.visibleToPerson}:
         url.pathname.endsWith('/loyalty/deposits')?[{depositId:'smoke-issued-1',programId:'smoke-program-0',programName:'Тестовый депозит 1',person:{key:'smoke-person',name:'Тестовый клиент',uei:'T001'},status:'active',balance:10000,fundedAmount:10000,cardSequence:1,fundedAt:'2026-01-01T10:00:00Z',terms:{amount:10000,amountMode:'fixed',termMode:'indefinite'},history:[{operationId:'smoke-funding',kind:'deposit-funding',direction:'in',amount:10000,occurredAt:'2026-01-01T10:00:00Z',recordedAt:'2026-01-02T10:00:00Z',origin:'application',walletName:'Наличные',recordId:'smoke-record'}]},{depositId:'smoke-issued-debt',programId:'smoke-program-0',programName:'Тестовый депозит 1',person:{key:'smoke-debt-person',name:'Долг'},status:'active',balance:20000,fundedAmount:20000,cardSequence:2,fundedAt:'2025-01-01T10:00:00Z',terms:{amount:50000,amountMode:'fixed',termMode:'dated',termStartDate:'2025-01-01',termEndDate:'2099-12-31'},history:[]},{depositId:'smoke-issued-future',programId:'smoke-program-0',programName:'Тестовый депозит 1',person:{key:'smoke-future-person',name:'Будущая карта'},status:'active',balance:20000,fundedAmount:20000,cardSequence:3,fundedAt:'2025-01-01T10:00:00Z',terms:{amount:50000,amountMode:'fixed',termMode:'dated',termStartDate:'2099-01-01',termEndDate:'2099-12-31'},history:[]}]:
         url.pathname.endsWith('/loyalty/personal-accounts')?[{personKey:'smoke-person',hasActivity:true,balance:0,debtTotal:0,movements:[{id:'smoke-event',kind:'funding',amount:100,occurredAt:'2026-01-01T10:00:00Z'}],debts:[]}]:
-        url.pathname.endsWith('/business-state/journal')?{records:[{id:'smoke-recipe-record',date:'2026-01-02',from:'10:00',to:'11:00',person:{key:'smoke-movement-person',uei:'T003',name:'Тестовый клиент'},procedures:[{id:'smoke-movement-procedure',name:'Тестовая процедура'},{id:'smoke-haircut',name:'Стрижка'}],consumablesPosted:true,consumableTemplates:[{procedureId:'smoke-movement-procedure',groups:[{name:'Корни',items:[{itemId:'smoke-stock-a',quantity:10,unit:'г'}]},{name:'Своя формула',items:[{itemId:'smoke-stock-a',quantity:20,unit:'г'}]}]}]}],recordEvents:[],people:[]}:
-        url.pathname.endsWith('/business-state/operational')?{procedures:[{id:'smoke-movement-procedure',name:'Тестовая процедура'}],days:[]}:
+        url.pathname.endsWith('/business-state/journal')?{records:[{id:'smoke-recipe-record',date:'2026-01-02',from:'10:00',to:'11:00',person:{key:'smoke-movement-person',uei:'T003',name:'Тестовый клиент'},procedures:[{id:'smoke-movement-procedure',name:'Тестовая процедура'},{id:'smoke-haircut',name:'Стрижка'}],consumablesPosted:true,consumableTemplates:[{procedureId:'smoke-movement-procedure',groups:[{name:'Корни',items:[{itemId:'smoke-stock-a',quantity:10,unit:'г'}]},{name:'Своя формула',items:[{itemId:'smoke-stock-a',quantity:20,unit:'г'}]}]}]},...journalTestRecords],recordEvents:[],people:[]}:
+        url.pathname.endsWith('/business-state/operational')?{procedures:[{id:'smoke-movement-procedure',name:'Тестовая процедура'},...journalTestProcedures],days:journalDays}:
         url.pathname.endsWith('/auth/email-verification/status')?{email:'preview@example.invalid',verified:true}:{};
       if (url.pathname.endsWith('/business-state/operational')) await operationalReady;
       return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(body)});
@@ -675,6 +719,7 @@ try {
   const linkedStockOverview=page.locator('.inventory-product-overview-q');
   await linkedStockOverview.waitFor({state:'visible'});
   assert.equal(await linkedStockOverview.getAttribute('aria-label'),'Карточка складской единицы: Тестовый краситель');
+  assert.deepEqual(await linkedStockOverview.locator('[data-inventory-product-card]').evaluateAll(nodes=>nodes.map(node=>node.dataset.inventoryCardScope)),['total','smoke-storage'],'Only aggregate and actual positive location cards; no empty primary card');
   await linkedStockOverview.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await linkedStockOverview.waitFor({state:'detached'});
   console.log('PASS: confirmed catalog link opens the exact existing stock overview');
@@ -1086,7 +1131,7 @@ try {
   await restoreRow.locator('[data-inventory-movement]').click();
   const transferQ=page.locator('.inventory-movement-desktop-q');
   await transferQ.waitFor({state:'visible'});
-  assert.equal(await transferQ.locator('[data-movement-detail-count]').textContent(),'2');
+  assert.equal(await transferQ.locator('[data-movement-detail-count]').textContent(),'2\u00a0поз.');
   assert.equal(await transferQ.locator('table').count(),1);
   assert.equal(await transferQ.locator('[data-table-column="storage"]').count(),0);
   assert.equal(await transferQ.locator('summary').first().textContent(),'Тест');
@@ -1121,7 +1166,7 @@ try {
   await auditValues.first().waitFor({state:'visible'});
   assert.equal(await auditValues.first().evaluate(node=>getComputedStyle(node).display),'block');
   assert.equal(await auditValues.first().evaluate(node=>getComputedStyle(node.closest('td')).textOverflow),'clip');
-  assert.equal(await auditQ.locator('[data-movement-detail-count]').textContent(),'2');
+  assert.equal(await auditQ.locator('[data-movement-detail-count]').textContent(),'2\u00a0поз.');
   await auditQ.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await auditQ.waitFor({state:'detached'});
   await auditRow('smoke-audit-plus').locator('[data-inventory-movement]').click();
@@ -1158,7 +1203,7 @@ try {
   assert.deepEqual(await recipe.locator('tbody tr[data-table-group-level] summary').allTextContents(),['Тестовая процедура','Корни','Своя формула','Стрижка']);
   assert.equal(await recipe.locator('[data-table-column="storage"]').count(),0);
   assert.deepEqual(await recipe.locator('tbody [data-table-column="quantity"]').allTextContents(),['−10 г','−20 г','−5 мл']);
-  assert.equal(await detailQ.locator('[data-movement-detail-count]').textContent(),'3');
+  assert.equal(await detailQ.locator('[data-movement-detail-count]').textContent(),'3\u00a0поз.');
   assert.deepEqual(await recipe.locator('[data-movement-group-count]').allTextContents(),['2','1','1','1']);
   assert.deepEqual(await recipe.locator('details').evaluateAll(nodes=>nodes.map(node=>node.open)),[true,false,false,true],'Procedures open, recipe subgroups closed initially');
   const materialRows=recipe.locator('tbody tr:not([data-table-group-level])');
@@ -1200,19 +1245,68 @@ try {
   const mobileDetail=page.locator('[data-movement-mobile-detail]');
   await mobileDetail.waitFor({state:'visible'});
   const mobileQ=mobileDetail.locator('xpath=ancestor::*[@role="dialog"][1]');
-  assert.equal(await mobileQ.locator('[data-movement-detail-count]').textContent(),'3');
+  assert.equal(await mobileQ.locator('[data-movement-detail-count]').textContent(),'3\u00a0поз.');
   assert.deepEqual(await mobileDetail.locator('summary').allTextContents(),['Тестовая процедура','Корни','Своя формула','Стрижка']);
   assert.deepEqual(await mobileDetail.locator('details').evaluateAll(nodes=>nodes.map(node=>node.open)),[true,false,false,true]);
-  assert.deepEqual(await mobileDetail.locator('.entity-details--split > div > strong:last-child').allTextContents(),['−10 г','−20 г','−5 мл']);
+  assert.equal(await mobileDetail.locator('table').count(),1,'One shared native movement table on Mobile');
+  assert.deepEqual(await mobileDetail.locator('tbody [data-table-column="quantity"]').allTextContents(),['−10 г','−20 г','−5 мл']);
+  assert.deepEqual(await mobileDetail.locator('[data-movement-group-count]').allTextContents(),['2','1','1','1']);
+  assert.equal(await mobileQ.locator('[data-movement-detail-document] .form-grid').count(),0,'Read-only document is not a form');
+  assert.match(await mobileQ.locator('.v2-q-title').textContent(),/Списание · Запись/);
+  assert.match(await mobileQ.locator('[data-movement-detail-person]').textContent(),/Тестовый клиент/);
+  assert.ok(Math.abs((await mobileDetail.locator('tbody tr[data-table-group-level]').first().boundingBox()).height-30)<=1,'Compact group height');
+  assert.ok(Math.abs((await mobileDetail.locator('tbody tr:not([data-table-group-level])').last().boundingBox()).height-44)<=1,'Compact item height');
+  const mobileCount=mobileQ.locator('[data-movement-detail-count]');
+  const countGeometry=await mobileCount.evaluate(node=>{const r=document.createRange();r.selectNodeContents(node);const rects=[...r.getClientRects()];return {lines:rects.length,height:rects[0]?.height||0,nowrap:getComputedStyle(node).whiteSpace,weight:getComputedStyle(node).fontWeight};});
+  assert.equal(countGeometry.lines,1,'Count and unit must remain on one line');
+  assert.equal(countGeometry.nowrap,'nowrap');
+  assert.equal(countGeometry.weight,'700');
+  const palette=await mobileDetail.evaluate(node=>{
+    const groups=[...node.querySelectorAll('tr[data-table-group-level]')];
+    const colors=groups.map(row=>({level:row.dataset.tableGroupLevel,bg:getComputedStyle(row.cells[0]).backgroundColor,countBg:getComputedStyle(row.cells[row.cells.length-1]).backgroundColor,expected:getComputedStyle(row).getPropertyValue('--desktop-table-'+row.dataset.tableGroupLevel+'-bg').trim()}));
+    const normalize=value=>{const probe=document.createElement('span');probe.style.color=value;node.append(probe);const result=getComputedStyle(probe).color;probe.remove();return result;};
+    return {colors:colors.map(x=>({...x,expected:normalize(x.expected)})),leaf:getComputedStyle(node.querySelector('tbody tr:not([data-table-group-level]) td')).backgroundColor};
+  });
+  assert.deepEqual(palette.colors.map(x=>x.level),['system','group','group','system']);
+  assert.ok(palette.colors.every(x=>x.bg===x.expected&&x.countBg===x.expected&&x.bg!=='rgba(0, 0, 0, 0)'),'Full-width canonical hierarchy colors');
+  assert.equal(palette.leaf,'rgb(255, 255, 255)','Stock detail leaf is white');
   assert.equal(await mobileQ.locator('[data-inventory-movement-correct]').count(),0,'No independent correction of aggregated record consumption');
   await mobileDetail.locator('summary').nth(1).click();
   assert.equal(await mobileDetail.locator('details').nth(1).evaluate(node=>node.open),true);
   await mobileQ.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await mobileQ.waitFor({state:'detached'});
+  const journalSearch=page.locator('[data-inventory-movement-search]');
+  await journalSearch.fill('Тестовый клиент');
+  assert.equal(await mobileMovement.isVisible(),true);
+  assert.ok(await page.locator('.list-entry[data-inventory-movement]').count()<7);
+  await journalSearch.fill('');
+  assert.equal(await page.locator('.list-entry[data-inventory-movement]').count(),7);
+  await page.locator('[data-inventory-add-movement]').click();
+  await page.locator('[data-movement-operation="WRITE_OFF"]').click();
+  const phoneMovement=page.locator('.inventory-movement-document-q');
+  await phoneMovement.waitFor({state:'visible'});
+  assert.equal(await phoneMovement.locator('[name="movementKind"], [data-inventory-movement-next], [data-movement-document-add]').count(),0);
+  const phoneRow=phoneMovement.locator('[data-movement-mobile-item="smoke-stock-a"]');
+  await phoneRow.waitFor({state:'visible'});
+  await phoneRow.locator('[data-movement-quantity]').fill('30');
+  assert.equal(await phoneRow.locator('[data-movement-mobile-check]').isChecked(),true);
+  const phoneSearch=phoneMovement.locator('[data-movement-document-search]');
+  await phoneSearch.fill('zzzz-unmatched');
+  await phoneRow.waitFor({state:'hidden'});
+  assert.equal(await phoneRow.locator('[data-movement-quantity]').inputValue(),'30');
+  await phoneSearch.fill('');
+  await phoneRow.waitFor({state:'visible'});
+  await phoneRow.locator('[data-movement-mobile-check]').locator('..').click();
+  assert.equal(await phoneRow.locator('[data-movement-mobile-check]').isChecked(),false);
+  assert.equal(await phoneMovement.locator('[data-inventory-movement-save]').isDisabled(),true);
+  await phoneMovement.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await phoneMovement.waitFor({state:'detached'});
+  console.log('PASS: Mobile Z1 query, direct operation menu, common table selection and filtered draft retention');
   await page.setViewportSize({width:1280,height:900});
   await movementRegister.locator('tbody tr').first().waitFor({state:'visible',timeout:20000});
   console.log('PASS: identical Mobile movement documents, resolved names, counts, nested groups, quantities and correction restrictions');
   await page.locator('[data-inventory-add-movement]').click({timeout:20000});
+  await page.locator('[data-movement-operation="RECEIPT"]').click();
   const movementQ=page.locator('.inventory-movement-document-q');
   const movementAdd=movementQ.locator('[data-movement-document-add]');
   const movementSave=movementQ.locator('[data-inventory-movement-save]');
@@ -1235,7 +1329,7 @@ try {
   };
   await pickMovement('smoke-stock-a');
   assert.equal(await movementQ.locator('[data-movement-document-count]').textContent(),'1');
-  await selectMovement('movementKind','RECEIPT');
+  assert.equal(await movementQ.locator('[name="movementKind"]').count(),0,'Operation is selected in plus menu');
   await movementQ.locator('[data-movement-create-supplier]').waitFor({state:'visible'});
   await page.waitForFunction(()=>document.querySelector('[data-movement-create-supplier]')?.disabled===false);
   await selectMovement('supplier','Тестовый контрагент');
@@ -1248,9 +1342,13 @@ try {
   const movementCalendar=page.locator('[data-date-picker-calendar]');
   await movementCalendar.locator('.calendar__grid').waitFor({state:'visible'});
   await movementCalendar.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
-  await selectMovement('movementKind','OUT');
-  assert.equal(await movementQ.locator('[data-movement-status-host], [name="movementStatus"]').count(),0,'No purpose after choosing write-off');
-  assert.equal(await movementQ.locator('[data-movement-document-count]').textContent(),'1','Direction keeps draft positions');
+  await movementQ.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await movementQ.waitFor({state:'detached'});
+  await page.locator('[data-inventory-add-movement]').click();
+  await page.locator('[data-movement-operation="WRITE_OFF"]').click();
+  await movementQ.waitFor({state:'visible'});
+  await pickMovement('smoke-stock-a');
+  assert.equal(await movementQ.locator('[data-movement-status-host], [name="movementStatus"], [name="movementKind"]').count(),0,'No repeated operation selector');
   await pickMovement('smoke-stock-b');
   assert.equal(await movementQ.locator('[data-movement-document-count]').textContent(),'2');
   await movementQ.locator('[data-movement-remove="smoke-stock-b"]').click();
@@ -1569,4 +1667,318 @@ try {
   assert.ok(!assets.some(p=>p==='/professional.js'||p==='/professional/workspace.js'||p.startsWith('/core/')));
   assert.equal(errors.length,0,errors.join('\n'));
   console.log('PASS: authenticated workspace shell rendered with synthetic account; no raw module requests');
+  // Run schedule mutations after unrelated regression scenarios, with a fresh
+  // synthetic fixture, so mutation-driven hydration cannot affect their data.
+  journalWorkplaces=journalWorkplaceFixture;
+  journalDays=[{date:'2026-01-05',workplaceId:'smoke-day-a',from:'09:00',to:'12:00'},{date:'2026-01-07',workplaceId:'smoke-day-b',from:'10:00',to:'13:00'}];
+  journalTestProcedures=[{id:'smoke-journal-service',name:'Тестовая услуга записи',duration:30,cost:1000,workplaces:[{workplaceId:'smoke-day-b'}]}];
+  await page.setViewportSize({width:1280,height:900});
+  await page.reload({waitUntil:'domcontentloaded',timeout:60000});
+  await shell.waitFor({state:'visible'});
+  await shell.locator('[data-v2-fe]').waitFor({state:'visible'});
+  await page.setViewportSize({width:390,height:844});
+  await page.waitForFunction(()=>document.querySelector('[data-journal-mobile-workplaces]')&& !document.querySelector('[data-v2-app]')?.classList.contains('has-v2-modal'));
+  // Journal toolbar and anchored day schedule picker; synthetic account only.
+  await page.evaluate(()=>window.dispatchEvent(new CustomEvent('professional:desktop-journal-date',{detail:{date:new Date(2026,0,5,12)}})));
+  const journalTools=shell.locator('[data-journal-mobile-actions]');
+  await journalTools.waitFor({state:'visible'});
+  assert.equal(await shell.locator('[data-journal-settings]').count(),0,'Mobile Journal no longer uses V');
+  assert.equal(await journalTools.locator('button').count(),4);
+  for(const size of await journalTools.locator('button').evaluateAll(nodes=>nodes.map(n=>[n.getBoundingClientRect().width,n.getBoundingClientRect().height]))) assert.deepEqual(size,[36,36]);
+  const openJournalPicker=async()=>{
+    await journalTools.locator('[data-journal-mobile-workplaces]').click();
+    const popup=shell.locator('.journal-workplace-popup');
+    await popup.waitFor({state:'visible'});
+    assert.equal(await popup.evaluate(node=>Boolean(node.closest('.v2-layer-portal.is-anchored'))),true,'Workplace opens beside icon, not a bottom sheet');
+    return popup;
+  };
+  let journalPicker=await openJournalPicker();
+  const dayA='[data-journal-workplace-schedule="smoke-day-a"]',dayB='[data-journal-workplace-schedule="smoke-day-b"]';
+  assert.equal(await journalPicker.locator(dayA).isChecked(),true);
+  assert.equal(await journalPicker.locator(dayB).isChecked(),false);
+  assert.match(await journalPicker.innerText(),/Без расписания/);
+  assert.equal(await journalPicker.locator('[data-journal-workplace-choice]').count(),2,'Only real workplaces, no aggregate Day');
+  await journalPicker.locator('[data-journal-workplace-choice="smoke-day-b"]').click();
+  await journalPicker.waitFor({state:'detached'});
+  assert.match(await page.locator('[data-journal-timeline-host]').innerText(),/Выходной день/,'Selecting an unscheduled workplace does not create WorkPlan');
+  journalPicker=await openJournalPicker();
+  assert.equal(await journalPicker.locator(dayB).isChecked(),false);
+  await journalPicker.locator('[data-journal-workplace-choice="smoke-day-a"]').click();
+  await journalPicker.waitFor({state:'detached'});
+  assert.equal(await journalTools.locator('[data-journal-mobile-time]').isEnabled(),true);
+  assert.equal(await page.locator('[data-journal-day-columns]').count(),0,'Mobile uses the real single workplace grid');
+  assert.equal(await journalTools.locator('[data-journal-mobile-report]').isDisabled(),true);
+  const clock=journalTools.locator('[data-journal-mobile-time]');
+  await clock.click();
+  const range=page.locator('.modal--time-range-sheet');
+  await range.waitFor({state:'visible'});
+  assert.equal(await range.evaluate(node=>Boolean(node.closest('.v2-layer-portal.is-anchored'))),true,'Clock opens compact range beside its icon');
+  const clockBox=await clock.boundingBox(),rangeBox=await range.boundingBox();
+  assert.ok(rangeBox.width<=240.5&&rangeBox.y>=clockBox.y+clockBox.height-1,'Range is compact and anchored below clock');
+  assert.equal(await range.locator('[name="dayWorkplaceFrom"]').inputValue(),'09:00');
+  assert.equal(await range.locator('[name="dayWorkplaceTo"]').inputValue(),'12:00');
+  await range.locator('[data-time-picker="dayWorkplaceFrom"] [data-time-open]').click();
+  const wheel=page.locator('.modal--time-picker-sheet');
+  await wheel.waitFor({state:'visible'});
+  assert.equal(await wheel.evaluate(node=>Boolean(node.closest('.v2-layer-portal.is-anchored'))),true,'Shared time wheel opens beside time field');
+  await wheel.locator('[data-time-save]').click();
+  await wheel.waitFor({state:'detached'});
+  await range.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await range.waitFor({state:'detached'});
+  console.log('PASS: clock opens compact existing range and shared anchored TimePicker');
+  const actionMenu=page.locator('.journal-create-popup');
+  const actionButton=journalTools.locator('[data-journal-create-menu]');
+  assert.equal(await journalTools.locator('button').last().getAttribute('data-journal-create-menu'),'');
+  assert.equal(await actionButton.evaluate(node=>getComputedStyle(node).backgroundColor),'rgb(47, 51, 56)');
+  assert.equal(await journalTools.locator('[data-journal-mobile-workplaces]').evaluate(node=>getComputedStyle(node).backgroundColor),'rgb(255, 255, 255)','Workspace switcher is white, not a primary H action');
+  const openActions=async()=>{
+    await actionButton.click();
+    await actionMenu.waitFor({state:'visible'});
+    assert.equal(await actionMenu.evaluate(node=>Boolean(node.closest('.v2-layer-portal.is-anchored'))),true);
+  };
+  await openActions();
+  assert.deepEqual(await actionMenu.locator('button').allTextContents(),['Продажа','Запись','Заметки','События']);
+  assert.equal(await actionMenu.locator('[data-journal-create-action="sale"]').isDisabled(),true,'Do not simulate unsupported standalone sales with fake appointments');
+  await actionMenu.locator('[data-journal-create-action="note"]').click();
+  const noteForm=page.locator('[data-professional-note-create]');
+  await noteForm.waitFor({state:'visible'});
+  await noteForm.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await noteForm.waitFor({state:'detached'});
+  await openActions();
+  await actionMenu.locator('[data-journal-create-action="event"]').click();
+  const eventForm=page.locator('[data-event-create-form]');
+  await eventForm.waitFor({state:'visible'});
+  await eventForm.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await eventForm.waitFor({state:'detached'});
+  await openActions();
+  await actionMenu.locator('[data-journal-create-action="record"]').click();
+  const directRecord=page.locator('[data-record-creation-flow]');
+  await directRecord.waitFor({state:'visible'});
+  await directRecord.locator('[data-records-workplace="smoke-day-b"]').click();
+  await directRecord.locator('[data-records-procedure="smoke-journal-service"]').click();
+  await directRecord.locator('[data-records-procedures-next]').click();
+  const bookingCalendar=directRecord.locator('[data-records-calendar]');
+  await bookingCalendar.waitFor({state:'visible'});
+  for(let i=0;i<12&&!(await bookingCalendar.locator('[data-calendar-date="2026-01-07"][data-calendar-current-month="true"]').count());i++)await bookingCalendar.locator('[data-calendar-prev]').click();
+  await bookingCalendar.locator('[data-calendar-date="2026-01-07"][data-calendar-current-month="true"]:not(:disabled)').click();
+  await directRecord.locator('[data-records-time]:not(:disabled)').first().waitFor({state:'visible'});
+  console.log('PASS: independent full Record flow can select another workplace and date without navigating Journal');
+  await directRecord.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await directRecord.waitFor({state:'detached'});
+  const freeSlot=page.locator('[data-journal-timeline-host] [data-time-slot-from]:not(:disabled)').first();
+  await freeSlot.click();
+  const slotCreation=page.locator('[data-record-creation-flow]');
+  await slotCreation.waitFor({state:'visible'});
+  assert.equal(await slotCreation.locator('[data-journal-start-time]').count()>0,true,'Slot opens Record time chooser directly');
+  assert.equal(await page.locator('[data-record-creation-shell-header] .segment-control').count(),0,'No Note/Event navigation in Record');
+  await slotCreation.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await slotCreation.waitFor({state:'detached'});
+  console.log('PASS: right creation menu, separate Note/Event/Record paths and Record-only time slot');
+  journalPicker=await openJournalPicker();
+  await journalPicker.locator(dayB).click();
+  await page.locator('[data-timetable-conflict-rows]').waitFor({state:'visible'});
+  assert.equal(await page.locator('[data-timetable-conflict-rows]').evaluate(node=>Boolean(node.closest('.v2-layer--bottom'))),true,'Existing conflict editor opens in X');
+  assert.equal(await page.locator('[data-timetable-conflict-participant]').count(),2);
+  await page.locator('[data-timetable-conflict-rows]').evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await page.locator('[data-timetable-conflict-rows]').waitFor({state:'detached'});
+  journalPicker=await openJournalPicker();
+  await journalPicker.locator(dayA).click();
+  await journalPicker.waitFor({state:'detached'});
+  journalPicker=await openJournalPicker();
+  assert.equal(await journalPicker.locator(dayA).isChecked(),false,'Unchecked free working day is off');
+  await journalPicker.locator(dayA).click();
+  await journalPicker.waitFor({state:'detached'});
+  journalPicker=await openJournalPicker();
+  assert.equal(await journalPicker.locator(dayA).isChecked(),true,'Checked workplace uses existing WorkPlan creation');
+  await journalPicker.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await journalPicker.waitFor({state:'detached'});
+  console.log('PASS: Mobile Journal shared toolbar, no V, anchored schedule checkbox, existing overlap X and working day on/off');
+
+  // Install a browser clock before a fresh document. The previous regression
+  // scenarios use real time; only this isolated display test uses fake time.
+  await page.clock.install({time:new Date(2026,0,5,10,22,5)});
+  await page.reload({waitUntil:'domcontentloaded',timeout:60000});
+  await journalTools.waitFor({state:'visible'});
+  await page.evaluate(()=>window.dispatchEvent(new CustomEvent('professional:desktop-journal-date',{detail:{date:new Date(2026,0,5,12)}})));
+  journalPicker=await openJournalPicker();
+  await journalPicker.locator('[data-journal-workplace-choice="smoke-day-a"]').click();
+  await journalPicker.waitFor({state:'detached'});
+  const nowMarker=page.locator('[data-journal-timeline-host] [data-time-now]');
+  await nowMarker.waitFor({state:'visible'});
+  // Journal can refresh the timeline during a clock tick. Sample the live
+  // document atomically rather than evaluating an already detached locator node.
+  const readClock=async expected=>{
+    const snapshot=await page.waitForFunction(expected=>{
+      const node=document.querySelector('[data-journal-timeline-host] [data-time-now]:not([hidden])');
+      if(!node?.isConnected||node.textContent!==expected)return null;
+      const track=node.parentElement,range=track.getBoundingClientRect(),line=node.getBoundingClientRect(),style=getComputedStyle(node);
+      if(range.height<=0||!style.borderTopColor)return null;
+      return {text:node.textContent,y:line.y-range.y,height:range.height,percent:parseFloat(node.style.top),pointerEvents:style.pointerEvents,color:style.borderTopColor,minute:new Date().getHours()*60+new Date().getMinutes()};
+    },expected,{timeout:10000,polling:100});
+    try{return await snapshot.jsonValue();}finally{await snapshot.dispose();}
+  };
+  const firstClock=await readClock('10:22');
+  assert.equal(firstClock.text,'10:22');
+  assert.equal(firstClock.color,'rgb(229, 57, 53)');
+  assert.equal(firstClock.pointerEvents,'none');
+  assert.ok(Math.abs(firstClock.percent-82/180*100)<0.001);
+  assert.ok(Math.abs(firstClock.y-firstClock.height*firstClock.percent/100)<1);
+  await page.clock.fastForward(60000);
+  const nextClock=await readClock('10:23');
+  assert.equal(nextClock.text,'10:23');
+  assert.ok(firstClock.height>0&&nextClock.height>0,'Current-time track has actual height: '+JSON.stringify({firstClock,nextClock}));
+  assert.ok(nextClock.y>firstClock.y,'Current-time marker moves in real geometry: '+JSON.stringify({firstClock,nextClock}));
+  assert.ok(Math.abs(nextClock.y-nextClock.height*nextClock.percent/100)<1,'Minute label and marker position stay aligned');
+  assert.ok(Math.abs(nextClock.percent-83/180*100)<0.001);
+  await page.evaluate(()=>window.dispatchEvent(new CustomEvent('professional:desktop-journal-date',{detail:{date:new Date(2026,0,7,12)}})));
+  journalPicker=await openJournalPicker();
+  await journalPicker.locator('[data-journal-workplace-choice="smoke-day-b"]').click();
+  await journalPicker.waitFor({state:'detached'});
+  await nowMarker.waitFor({state:'attached'});
+  assert.equal(await nowMarker.isVisible(),false,'Other dates never show a current-time marker');
+  console.log('PASS: red current-time line aligned to minute scale, moves automatically, does not intercept clicks, hides on other dates');
+
+  // A fresh two-workplace date checks the actual report and Q opening without
+  // touching the previous schedule mutation and stock fixtures.
+  journalDays=[
+    {date:'2026-01-05',workplaceId:'smoke-day-a',from:'09:00',to:'12:00'},
+    {date:'2026-01-05',workplaceId:'smoke-day-b',from:'13:00',to:'17:00'},
+  ];
+  journalTestRecords=[
+    ['smoke-journal-record-a','smoke-day-a','10:00','11:00',1000],
+    ['smoke-journal-record-b1','smoke-day-b','14:00','15:00',2000],
+    ['smoke-journal-record-b2','smoke-day-b','15:00','15:30',3000],
+  ].map(([id,workplaceId,from,to,cost])=>({id,workplaceId,date:'2026-01-05',from,to,
+    person:{key:'smoke-journal-person',name:'Тестовый клиент'},procedures:[{id:'smoke-journal-service',name:'Тестовая услуга записи',cost}]}));
+  journalTestRecords[0].consumableTemplates=[{procedureId:'smoke-journal-service',groups:[
+    {name:'Мытьё',items:[{itemId:'smoke-stock-a',quantity:11,unit:'г'},{itemId:'smoke-stock-b',quantity:22,unit:'мл'}]},
+    {name:'Укладка',items:[{itemId:'smoke-stock-a',quantity:33,unit:'г'}]},
+  ]}];
+  await page.reload({waitUntil:'domcontentloaded',timeout:60000});
+  await journalTools.waitFor({state:'visible'});
+  await page.evaluate(()=>window.dispatchEvent(new CustomEvent('professional:desktop-journal-date',{detail:{date:new Date(2026,0,5,12)}})));
+  journalPicker=await openJournalPicker();
+  await journalPicker.locator('[data-journal-workplace-choice="smoke-day-a"]').click();
+  await journalPicker.waitFor({state:'detached'});
+  const journalRecordA=page.locator('[data-journal-timeline-host] [data-time-usage="smoke-journal-record-a"]');
+  await journalRecordA.waitFor({state:'visible'});
+  assert.equal(await page.locator('[data-journal-timeline-host] [data-time-usage]').count(),1);
+  await journalRecordA.click();
+  const existingRecordQ=page.locator('.record-view-q');
+  await existingRecordQ.waitFor({state:'visible'});
+  assert.equal(await existingRecordQ.evaluate(node=>Boolean(node.closest('[data-v2-q="true"]'))),true,'Existing Record opens in Q, not a second Z');
+  assert.equal(await page.locator('.record-view-z').count(),0);
+  const recordToolbar=existingRecordQ.locator('[data-record-view-toolbar]');
+  await recordToolbar.waitFor({state:'visible'});
+  assert.deepEqual(await recordToolbar.locator('button').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('aria-label'))),['История','Продажа','Расходники','Действия']);
+  for(const size of await recordToolbar.locator('button').evaluateAll(nodes=>nodes.map(n=>[n.getBoundingClientRect().width,n.getBoundingClientRect().height]))) assert.deepEqual(size,[36,36]);
+  assert.equal(await existingRecordQ.locator('[data-record-owner-settings]').count(),0,'No duplicate V menu');
+  assert.equal(await existingRecordQ.locator('.record-consumables-sticker').count(),0,'No legacy consumables sticker');
+  assert.equal(await existingRecordQ.locator('[data-v2-q-header] [data-record-view-confirmed]').count(),0);
+  assert.equal(await existingRecordQ.locator('[data-v2-q-body] .record-status-controls [data-record-view-confirmed]').count(),1);
+  assert.equal(await existingRecordQ.locator('[data-v2-q-body] .record-status-controls [data-record-view-attendance]').count(),2);
+  assert.equal(await existingRecordQ.locator('[data-v2-q-body] [data-record-view-payment]').count(),1);
+  await recordToolbar.locator('[data-record-view-consumables]').click();
+  const expenseQ=page.locator('.record-consumption-q');
+  const expenseTable=expenseQ.locator('[data-record-consumption-services]');
+  await expenseTable.waitFor({state:'visible'});
+  await page.waitForFunction(()=>document.querySelectorAll('.record-consumption-q [data-record-consumption-row]:not([hidden])').length===3);
+  assert.equal(await expenseTable.locator('details:not([open])').count(),0,'Initial read mode opens every recipe and service');
+  const heights=await expenseTable.locator('tbody tr:visible').evaluateAll(nodes=>nodes.map(node=>({actual:node.getBoundingClientRect().height,expected:node.hasAttribute('data-table-group-level')?30:44})));
+  assert.ok(heights.every(h=>Math.abs(h.actual-h.expected)<=1),'Expense read rows use 30/44px: '+JSON.stringify(heights));
+  assert.equal(await expenseTable.locator('tbody tr[data-record-consumption-row] td[data-table-column="cost"]').count(),3);
+  assert.equal(await expenseTable.locator('[data-record-expense-service]').evaluate(node=>getComputedStyle(node.firstElementChild).backgroundColor),'rgb(245, 245, 243)');
+  assert.equal(await expenseTable.locator('tr[data-record-consumption-row] .record-expense-quantity').first().evaluate(node=>getComputedStyle(node).fontSize),'16px');
+  assert.equal(await expenseQ.locator('.record-expense-total').count(),0,'No duplicate totals below expense table');
+  assert.match(await expenseTable.locator('[data-record-expense-service] [data-table-column="usage"]').first().innerText(),/44\s*г/,'Service heading retains its total');
+  const serviceFold=expenseTable.locator('tr[data-table-group-level="group"] summary').first();
+  await serviceFold.click();
+  await page.waitForFunction(()=>document.querySelectorAll('.record-consumption-q [data-record-consumption-row]:not([hidden])').length===0);
+  await expenseTable.locator('[data-record-consumption-add="0"]').click();
+  await page.waitForFunction(()=>document.querySelectorAll('.record-consumption-q [data-record-consumption-recipe]:not([hidden])').length===3);
+  assert.equal(await expenseTable.locator('[data-record-consumption-row]:visible').count(),3,'Adding a group reopens the parent service');
+  assert.equal(await expenseTable.locator('[data-record-consumption-recipe] details:not([open])').count(),0);
+  await expenseTable.locator('[data-record-consumption-remove-group="0:2"]').click();
+  assert.equal(await expenseTable.locator('col[data-table-column="cost"]').count(),0,'Cost column only in read mode');
+  const recipeNames=()=>expenseTable.locator('input[data-record-consumption-name]').evaluateAll(nodes=>nodes.map(node=>node.value));
+  assert.deepEqual(await recipeNames(),['Мытьё','Укладка']);
+  const dragTo=async(from,to)=>{
+    const start=await from.boundingBox(),end=await to.boundingBox();
+    assert.ok(start&&end,'Visible reorder handles');
+    await page.mouse.move(start.x+start.width/2,start.y+start.height/2);
+    await page.mouse.down();
+    await page.mouse.move(end.x+end.width/2,end.y+end.height-2,{steps:10});
+    await page.mouse.up();
+  };
+  const recipeHandles=expenseTable.locator('[data-record-consumption-group-drag]');
+  await dragTo(recipeHandles.first(),recipeHandles.last());
+  await page.waitForFunction(()=>document.querySelector('.record-consumption-q input[data-record-consumption-name]')?.value==='Укладка');
+  assert.deepEqual(await recipeNames(),['Укладка','Мытьё'],'Moving group retains complete recipe');
+  assert.deepEqual(await expenseTable.locator('[data-record-consumption-quantity]').evaluateAll(nodes=>nodes.map(node=>node.value)),['33','11','22']);
+  const positionHandles=expenseTable.locator('tr[data-record-consumption-row="0:1"] [data-record-consumption-position-drag]');
+  await dragTo(positionHandles.first(),positionHandles.last());
+  await page.waitForFunction(()=>document.querySelector('.record-consumption-q [data-record-consumption-quantity="0:1:0"]')?.value==='22');
+  assert.deepEqual(await expenseTable.locator('[data-record-consumption-quantity]').evaluateAll(nodes=>nodes.map(node=>node.value)),['33','22','11'],'Only selected recipe positions reorder');
+  const editHeights=await expenseTable.locator('tbody tr:visible').evaluateAll(nodes=>nodes.map(node=>({actual:node.getBoundingClientRect().height,expected:node.hasAttribute('data-table-group-level')?30:44})));
+  assert.ok(editHeights.every(h=>Math.abs(h.actual-h.expected)<=1),'Expense editor rows use 30/44px: '+JSON.stringify(editHeights));
+  await expenseQ.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await expenseQ.waitFor({state:'detached'});
+  console.log('PASS: actual Record expense default open, add reopens parent, pointer reorder of full recipes and positions, 30/44px');
+  await recordToolbar.locator('[data-record-view-actions]').click();
+  const recordActions=page.locator('.record-view-actions-popup');
+  await recordActions.waitFor({state:'visible'});
+  assert.equal(await recordActions.evaluate(node=>Boolean(node.closest('.v2-layer-portal.is-anchored'))),true);
+  assert.deepEqual(await recordActions.locator('.people-action-menu > button').allTextContents(),['Корректировка','Отмена','Удалить']);
+  const menuDelete=recordActions.locator('[data-record-view-delete]');
+  assert.equal(await menuDelete.evaluate(node=>getComputedStyle(node).color),'rgb(235, 76, 66)');
+  await menuDelete.click();
+  const deleteX=page.locator('[data-v2-delete-confirmation]:has([data-record-view-delete-confirm])');
+  await deleteX.waitFor({state:'visible'});
+  const deleteLeft=await deleteX.locator('[data-record-view-delete-confirm]').boundingBox();
+  const deleteRight=await deleteX.locator('.v2-confirmation-safe').boundingBox();
+  assert.ok(Math.abs(deleteLeft.y-deleteRight.y)<1&&deleteLeft.x+deleteLeft.width<=deleteRight.x,'Deletion X uses shared left/right confirmation');
+  await deleteX.locator('.v2-confirmation-safe').click();
+  await deleteX.waitFor({state:'detached'});
+  assert.equal(await existingRecordQ.isVisible(),true,'Safe dismissal keeps Record open and does not delete');
+  await recordToolbar.locator('[data-record-view-actions]').click();
+  await recordActions.waitFor({state:'visible'});
+  await recordActions.locator('[data-record-view-cancel]').click();
+  const cancelX=page.locator('[data-v2-layer]:has([data-record-view-cancel-yes])');
+  await cancelX.waitFor({state:'visible'});
+  const cancelLeft=await cancelX.locator('[data-record-view-cancel-yes]').boundingBox();
+  const cancelRight=await cancelX.locator('[data-record-view-cancel-no]').boundingBox();
+  assert.ok(Math.abs(cancelLeft.y-cancelRight.y)<1&&cancelLeft.x+cancelLeft.width<=cancelRight.x,'Record cancellation X uses shared horizontal footer');
+  await cancelX.locator('[data-record-view-cancel-no]').click();
+  await cancelX.waitFor({state:'detached'});
+  await existingRecordQ.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await existingRecordQ.waitFor({state:'detached'});
+  const readReport=async()=>{
+    await journalTools.locator('[data-journal-mobile-report]').click();
+    const receipt=page.locator('[data-read-only-sheet]');
+    await receipt.waitFor({state:'visible'});
+    assert.equal(await receipt.evaluate(node=>Boolean(node.closest('[data-v2-q="true"]'))),true,'Journal report is Q');
+    const groups=await receipt.locator('.read-only-sheet__group').evaluateAll(nodes=>nodes.map(node=>Object.fromEntries([...node.querySelectorAll('.read-only-sheet__row')].map(row=>[row.querySelector('span').textContent,row.querySelector('strong').textContent]))));
+    await receipt.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+    await receipt.waitFor({state:'detached'});
+    return groups;
+  };
+  const reportA=await readReport();
+  assert.equal(reportA.length,3);
+  assert.ok('Тестовое пространство A' in reportA[0]);
+  assert.ok('Тестовое пространство B' in reportA[1]);
+  assert.ok('Итого' in reportA[2]);
+  assert.deepEqual(reportA.map(g=>g['Кол-во записей']),['1','2','3']);
+  assert.deepEqual(reportA.map(g=>g['Сумма']),['1 000 р.','5 000 р.','6 000 р.']);
+  assert.deepEqual(reportA.map(g=>g['Средний чек записи']),['1 000 р.','2 500 р.','2 000 р.']);
+  assert.deepEqual(reportA.map(g=>g['Рабочие часы по графику']),['3','4','7']);
+  journalPicker=await openJournalPicker();
+  await journalPicker.locator('[data-journal-workplace-choice="smoke-day-b"]').click();
+  await journalPicker.waitFor({state:'detached'});
+  await page.locator('[data-journal-timeline-host] [data-time-usage="smoke-journal-record-b1"]').waitFor({state:'visible'});
+  assert.equal(await page.locator('[data-journal-timeline-host] [data-time-usage]').count(),2);
+  assert.deepEqual(await readReport(),reportA,'Report includes all workplaces irrespective of the selected one');
+  console.log('PASS: existing Record Q, workplace-specific Day, independent all-workplace Z report, weighted average and schedule hours');
+
+
+  assert.equal(errors.length,0,errors.join('\n'));
 } finally {await browser.close();}

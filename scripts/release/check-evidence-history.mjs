@@ -212,6 +212,100 @@ const supplierReplacement = prefix + JSON.stringify({"kind":"candidate","files":
 assert.equal(parseEvidence(supplierReplacement).length,1,'Completed metadata must pass original Core parser');
 entries.set(supplierEvidenceSha,{original:supplierRecords[0],replacement:supplierReplacement});
 
+// Exact 05.12 metadata repair, using the existing immutable-history migration pattern.
+// The pinned Core parser, valid criteria, required evidence and version checks remain unchanged.
+const december5Cutoff = 'db5aeee9657cc34b8cd9f948ddf4b49bec249411';
+const december5 = [
+  {"sha":"df0b0f17ead3f7b97f5c4f5d020ec5a8dfa21284","from":["journal.record","journal.record.card"],"to":["records.prof"]},
+  {"sha":"b2c4279acbdf0838e0f0acd0fbf620b8a79f0e51","from":["journal.record","journal.record.card"],"to":["records.prof"]},
+  {"sha":"57556a3663a68cc2c89cdeb2e4478221f4331f6c","from":["journal.record","journal.record.card"],"to":["records.prof"]},
+  {"sha":"90793e80b6c4d477805f83175ea7bc78faa66123","from":["journal.record","journal.record.card"],"to":["records.prof"]},
+  {"sha":"f4926909ae194e06e01cc7ebc3979370e5790319","from":["journal.record","journal.record.card"],"to":["records.prof"]},
+  {"sha":"b98f3af2e849708270ecf1a4267cc24d75014d9b","from":["journal.record","journal.record.card"],"to":["records.prof"]},
+  {"sha":"73de5c1ae7e73a757046c38cba4d99c49987ab12","from":["journal.record","journal.record.card"],"to":["records.prof"]},
+  {"sha":"69d58945e95c9f08f42ba90dfa67868a778f228c","from":["journal.record","journal.payment","shared.modal"],"to":["records.prof","finance.prof","platform"]},
+  {"sha":"e6b37e058998f2942617dfe23f570d601eae2425","from":["journal.record","journal.record.card"],"to":["records.prof"]},
+  {"sha":"a6de0f32b4679f0f14cded68e3889443b4c2a562","from":["journal.record","journal.record.card","journal.payment","start.journal"],"to":["records.prof","finance.prof"]},
+  {"sha":"e39ddcc48f3bbbd8012071b3201a608817231c3d","from":["start.journal","journal.day","journal.record"],"to":["time.timeline","records.prof"]},
+  {"sha":"2e9c97749d5301f22acd8f16b40fa6033c0febe0","from":["start.journal","journal.day","journal.timeline","journal.month","journal.list","journal.record"],"to":["time.timeline","time.schedule","records.prof"]},
+  {"sha":"520933ac5e6fe52c0fc217674c2153056d444e81","from":["journal.day"],"to":["time.timeline"]},
+  {"sha":"89c2f451ce52294f36b7b8739b060e58cd23acc6","from":["journal.day","shared.calendar"],"to":["time.timeline","time.schedule"]},
+  {"sha":"4fe59ddbe2da42b7e4339c8d45bdbd179d0133a3","from":["journal.day","shared.calendar"],"to":["time.timeline","time.schedule"]},
+  {"sha":"e595eb7c2fbbfd8c7b4bb446ccba26978174c458","from":["journal.day","shared.calendar"],"to":["time.timeline","time.schedule"]},
+  {"sha":"0446340f058be4d055e0f87746e27f3c92bd2387","from":["journal.day","shared.calendar"],"to":["time.timeline","time.schedule"]},
+  {"sha":"98a37bb867cf374c0fe7a91a4afa1fdda4e8323d","from":["journal.day","journal.record"],"to":["time.timeline","records.prof"]},
+  {"sha":"e43f540b7f9635c690284e8921e00ba4d1627a92","from":["journal.day","journal.record"],"to":["time.timeline","records.prof"]},
+  {"sha":"aa6a310178c10b5e426b08ce4ff5c728344155b6","from":["journal.day","journal.record"],"to":["time.timeline","records.prof"]},
+  {"sha":"3be24adf4b18c162945d5f4c9517ecc89d0a38c1","from":["journal.record","journal.day"],"to":["records.prof","time.timeline"]},
+  {"sha":"f8115f578123af6307528281e5e43a4c972a99a7","from":["journal.day","journal.record"],"to":["time.timeline","records.prof"]},
+  {"sha":"353a6ad411ea389ea2714f073417d8e727c02504","from":["journal.day","journal.record"],"to":["time.timeline","records.prof"]},
+  {"sha":"2e62c7d94ed151cbcc92be81914a8571f6bb852d","from":["journal.day","journal.record","start.sale-outside"],"to":["time.timeline","records.prof","sales.outside"]},
+  {"sha":"6e406afc15418910eacef513f63f8cdce6497868","from":["journal.record","journal.day"],"to":["records.prof","time.timeline"]},
+  {"sha":"2b4727cbbbe473763058914ad78f010b63e6ae81","from":["shared.list"],"to":["platform"]},
+  {"sha":"53ef908cf13f97a38b73ed542829bd2c30012e36","from":["shared.list"],"to":["platform"]},
+  {"sha":"893bbf2a42ee069a224dcff52e319a70b5a56cae","from":["shared.list"],"to":["platform"]},
+  {"sha":"0257db2fb7e45ed87b68a4293f0ce3a4d44d6bec","from":["shared.list"],"to":["platform"]},
+  {"sha":"3393847a6bbb444368224c8f0880e8ead4b8dc0b","from":["shared.list"],"to":["platform"]},
+  {"sha":"1b0dcf24cff5cf8daac249c82c4ff63f04973e4c","from":["shared.list"],"to":["time.schedule"]},
+  {"sha":"8e46520c1ec6438d5279b31e49fa792d58e3edad","from":["shared.list"],"to":["time.schedule"]},
+  {"sha":"a50dcc29c67fb0840417098e55529a87977c4dc3","from":["shared.list"],"to":["platform"]},
+  {"sha":"64c7486705263db569bccdbc9fc847060f9b95d4","from":["shared.list"],"to":["platform"]},
+  {"sha":"9f2aa76fc8a0d575f5958512223baba043a80d74","from":["shared.list"],"to":["platform"]},
+  {"sha":"d0deab05e6cd8ed9ec67181675503c269920b855","from":["shared.list"],"to":["platform"]},
+  {"sha":"6c1d60dbbc93c68c1740932d23e645c991ca3b4f","from":["shared.list"],"to":["time.schedule","records.prof"]},
+  {"sha":"7144d1ed572c65b01e61c70190e132c8c669ded8","from":["shared.list"],"to":["time.schedule","records.prof"]},
+  {"sha":"4dff2ea73feac2766cca93ab952b700cef3743e3","from":["shared.list"],"to":["time.schedule","records.prof"]},
+  {"sha":"3369f5607da7e7ccc4b13ffb7c17b8c635a877e7","from":["shared.list"],"to":["time.schedule","records.prof"]},
+  {"sha":"2a28232503442c9bd1f491aa1c263245d0a602c6","from":["shared.list"],"to":["time.schedule","records.prof"]},
+  {"sha":"24a8eda031812aa884a31343dd4b0fbe095a6211","from":["shared.list"],"to":["platform"]},
+  {"sha":"663b0609f3287b945a9a634d89656ee1c23b31a5","from":["shared.list"],"to":["platform"]},
+  {"sha":"6027217e593b2ae88cb1b25344ea9a3f06842cac","from":["shared.list"],"to":["catalog.prof"]},
+  {"sha":"79eda99d5fb768bd4906a614045f29c1755d5a5f","from":["shared.list"],"to":["catalog.prof"]},
+  {"sha":"1463e97e3330c53c3d8e415a584304b361c51073","from":["shared.list"],"to":["inventory.stock"]},
+  {"sha":"6bdd7acbef50065d79e68124153bbb670398acb3","from":["shared.list"],"to":["platform"]},
+  {"sha":"7a7cca8661ac948c6342144a798d250905359cc0","from":["shared.list"],"to":["platform"]},
+  {"sha":"de274ab33a0fa32ce5fcd2edcb8ee44427f4a728","from":["shared.list"],"to":["platform"]},
+  {"sha":"bbb996d2cba3eaac106a8a44ae6eb14028df266c","from":["shared.list"],"to":["inventory.stock"]},
+  {"sha":"2e21230becd815b3569058a5f9c63169f35c21cc","from":["shared.list"],"to":["inventory.stock"]},
+  {"sha":"4f49ad17556b593641418dac2d11b38c2699aa3a","from":["shared.list"],"to":["platform"]},
+  {"sha":"4ae2689d4080fd8dd1d7e84388d88b8f0367c808","from":["shared.list"],"to":["platform"]},
+  {"sha":"0d976b6c9913236729584bdcd629b6ffcd101f48","from":["shared.list"],"to":["platform"]},
+  {"sha":"7ba8a8cab5000ed576c62c034405ffe6633f6f8c","from":["shared.list"],"to":["platform"]},
+  {"sha":"76cbb6b85d4a7dbdda8b7680cb15dc377a3e973d","from":["shared.list","shared.modal"],"to":["platform"]},
+  {"sha":"bcc14ad330d7bc0a686603bdf795b2ef58895b10","from":["shared.list"],"to":["platform"]},
+  {"sha":"211df6eaa27ad7313f4c8570969862d1a4a374e7","from":["shared.list"],"to":["platform"]},
+  {"sha":"98f8179adbbcbe513b5b2b9af7532634bf7c9666","from":["shared.list","shared.modal"],"to":["platform"]},
+  {"sha":"2a3ba74cce2853688e2f68f05801b48bc5e2dc97","from":["shared.list"],"to":["platform"]},
+  {"sha":"668d322e9b7e517fd39545144f135414da4ac05d","from":["shared.list"],"to":["platform"]},
+  {"sha":"0d7cccf73ae6d8c2746622129bd9dbbd7624cfbc","from":["shared.list","shared.modal"],"to":["platform"]},
+  {"sha":"92be4d6e43a61107a564aabf0d70c7e97abc912d","from":["inventory.movements","platform"],"to":["inventory.stock","inventory.returns","platform"]},
+  {"sha":"546da3e8f36b4dfeb5850123cd98a2d0dde0e1cc","from":["inventory.movements","platform"],"to":["inventory.stock","inventory.returns","platform"]},
+  {"sha":"e5374000d11d7c237cf80af255b467244ac16175","from":["inventory.movements","platform"],"to":["inventory.stock","inventory.returns","platform"]},
+  {"sha":"e6ab0be33fe0d5bbd906566b212eedc887ca62e6","from":["inventory.movements","inventory.stock","platform"],"to":["inventory.stock","inventory.returns","platform"]},
+  {"sha":"117747638d26952b02596e4047a925535de14e6b","from":["inventory.stock","inventory.count","inventory.movements","platform"],"to":["inventory.stock","inventory.count","inventory.returns","platform"]}
+];
+assert.equal(december5.length,67,'Fixed 05.12 criterion correction batch');
+git(['merge-base','--is-ancestor',december5Cutoff,head]);
+for(const entry of december5){
+  assert.ok(sha.test(entry.sha)&&!entries.has(entry.sha),'Unique exact historical SHA required');
+  assert.ok(Array.isArray(entry.from)&&Array.isArray(entry.to)&&entry.to.length&&new Set(entry.to).size===entry.to.length);
+  git(['merge-base','--is-ancestor',entry.sha,december5Cutoff]);
+  const original=git(['show','-s','--format=%B',entry.sha]);
+  const records=original.split(/\r?\n/).filter(line=>line.startsWith(prefix));
+  assert.equal(records.length,1,entry.sha+': exactly one historical evidence line required');
+  assert.throws(()=>parseEvidence(original),entry.sha+': valid records must never be rewritten');
+  const record=JSON.parse(records[0].slice(prefix.length));
+  assert.deepEqual(record.criteria,entry.from,entry.sha+': original criterion mismatch');
+  for(const criterion of entry.from){
+    let valid=false;
+    try{parseEvidence(prefix+JSON.stringify({...record,criteria:[criterion]}));valid=true;}catch{}
+    if(valid)assert.ok(entry.to.includes(criterion),entry.sha+': valid criterion removed');
+  }
+  const replacement=prefix+JSON.stringify({...record,criteria:entry.to});
+  assert.equal(parseEvidence(replacement).length,1,entry.sha+': corrected record must pass original parser');
+  entries.set(entry.sha,{original:records[0],replacement});
+}
+
 const ancestor = git(['merge-base',base,head]).trim();
 const files = git(['diff','--name-only','--no-renames','-z',ancestor,head]).split('\0').filter(Boolean);
 const applied = [];

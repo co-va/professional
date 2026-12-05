@@ -1,8 +1,12 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { chromium } from 'playwright';
-import { dataTable } from '../ui/page/page.js';
+import { dataTable, tableGroupSection, compactTableList, compactTableListRow } from '../ui/page/page.js';
+import { mobileInlineTableMarkup } from '../ui/lists/inline-editor.js';
 import { v2Shell } from '../ui/v2/shell.js';
+import { catalogDisclosure, mobileCatalogTable, mobileCatalogRow } from '../core/inventory/catalog-ui.js';
+import { compactCheck } from '../ui/selection/check-list.js';
+import { list } from '../ui/lists/list.js';
 
 const css=(await Promise.all(['ui/page/page.css','ui/v2/v2.css'].map(p=>readFile(new URL('../'+p,import.meta.url),'utf8')))).join('\n');
 const expected={"select":32,"date":84,"title":108,"code":56,"person":160,"workplace":120,"article":130,"amount":96,"bonus":96};
@@ -86,4 +90,69 @@ try{
  assert.deepEqual(short.widths,tall.widths,'Height-only resize must not change DDS column widths');
  await real.close();
  console.log('PASS: DDS fills work area, stable column proportions across collapse and resize; 44px rows and fully visible rounded frame after laptop resize');
+
+ // The common compact table must work in isolation on Desktop and iPhone.
+ const canonical=await browser.newPage({viewport:{width:390,height:844}});
+ const canonicalMarkup=dataTable({compact:true,caption:'Общая таблица',columns:[{key:'name',label:'Наименование',sortable:false},{key:'quantity',label:'Кол-во',sortable:false}],rows:[{name:'Позиция',quantity:'−24 г'}]});
+ // Use the actual stylesheet order, including :root palette and disclosure/list CSS.
+ const index=await readFile(new URL('../index.html',import.meta.url),'utf8');
+ const stylePaths=[...index.matchAll(/<link\s+rel="stylesheet"\s+href="([^"]+)"/g)].map(match=>match[1]);
+ assert.ok(stylePaths.includes('css/style.css')&&stylePaths.includes('ui/forms/forms.css')&&stylePaths.includes('ui/v2/v2.css'));
+ const actualCss=(await Promise.all(stylePaths.map(p=>readFile(new URL('../'+p,import.meta.url),'utf8')))).join('\n');
+ await canonical.setContent('<style>'+actualCss+'</style><div class="v2-app--workspace">'+canonicalMarkup+'</div>');
+ await canonical.evaluate(()=>{const body=document.querySelector('tbody');for(const level of ['system','group','value']){const row=body.insertRow(0);row.dataset.tableGroupLevel=level;const cell=row.insertCell();const count=row.insertCell();cell.innerHTML='<details class="dds-table-disclosure"><summary class="inventory-editor-summary">Группа</summary></details>';count.setAttribute('data-table-group-count','');count.textContent='1';}});
+ const contract=()=>canonical.evaluate(()=>Array.from(document.querySelectorAll('tbody tr')).map(row=>({level:row.dataset.tableGroupLevel||'item',height:row.getBoundingClientRect().height,background:getComputedStyle(row.cells[0]).backgroundColor,align:getComputedStyle(row.cells[0]).verticalAlign,countAlign:getComputedStyle(row.cells[1]).verticalAlign})));
+ const phone=await contract();
+ await canonical.setViewportSize({width:1280,height:900});const computer=await contract();
+ for(const [a,b] of phone.map((value,i)=>[value,computer[i]])){assert.equal(a.level,b.level);assert.ok(Math.abs(a.height-(a.level==='item'?44:30))<=1,JSON.stringify(a));assert.ok(Math.abs(a.height-b.height)<=1,JSON.stringify([a,b]));assert.equal(a.align,'middle');assert.equal(a.countAlign,'middle');assert.equal(a.background,b.background);assert.notEqual(a.background,'rgba(0, 0, 0, 0)');}
+ assert.equal(phone.find(row=>row.level==='item').background,'rgb(255, 255, 255)');
+ assert.equal(new Set(phone.map(row=>row.background)).size,4);
+ assert.ok(!css.split('\n').some(line=>line.includes('.inventory-movement-detail-q [data-movement-detail-table]')&&/tr\[data-table-group-level\]>td\{|tbody tr:not\(\[data-table-group-level\]\)>td\{|\.ui-data-table\{/.test(line)),'Movement must not redefine canonical table appearance');
+ // Exercise the existing mobile stock renderer (including selection and nested groups).
+ const stockCheck=compactCheck({aria:'Выбрать'});
+ // Inventory is a consumer, not the owner of the view table renderers.
+ assert.equal(catalogDisclosure('Группа','Содержимое',true,1,stockCheck),tableGroupSection('Группа','Содержимое',true,1,stockCheck));
+ assert.equal(mobileCatalogTable,compactTableList);
+ assert.equal(mobileCatalogRow,compactTableListRow);
+ const compactView=compactTableList([{}],'data-view',()=>compactTableListRow({attribute:'data-row',check:stockCheck,identity:'Позиция',cells:'157 г'}));
+ assert.ok(!compactView.includes('data-stock-mobile-table-scroll'),'View must not use inline editor rail');
+ assert.ok(mobileInlineTableMarkup(canonicalMarkup).includes('data-stock-mobile-table-scroll'),'Editor keeps its separate horizontal rail');
+ const product='<div class="list-entries" data-stock-mobile-position-list><div class="inventory-counterparty-product-row">'+stockCheck+list({className:'ui-list--dense',items:[{title:'Позиция',secondary:'123',right:'157 г'}]})+'</div></div>';
+ const nested=catalogDisclosure('Значение',product,true,1,stockCheck,'','value').replace('<details>','<details open>');
+ const stock=catalogDisclosure('Группа',nested,false,1,stockCheck,'','group').replace('<details>','<details open>');
+ await canonical.setContent('<style>'+actualCss+'</style><div class="v2-app--workspace"><div data-test-native>'+canonicalMarkup+'</div><div class="inventory-stock-category-sequence">'+stock+'</div></div>');
+ await canonical.evaluate(()=>{const body=document.querySelector('[data-test-native] tbody');const row=body.insertRow(0);row.dataset.tableGroupLevel='group';row.insertCell().innerHTML='<details class="dds-table-disclosure"><summary class="inventory-editor-summary">Группа</summary></details>';row.insertCell().textContent='1';});
+ const stockGeometry=()=>canonical.evaluate(()=>({
+   native:[...document.querySelectorAll('[data-test-native] thead tr,[data-test-native] tbody tr')].map(e=>e.getBoundingClientRect().height),
+   group:[...document.querySelectorAll('.inventory-stock-category-sequence summary')].map(e=>e.getBoundingClientRect().height),
+   count:[...document.querySelectorAll('.inventory-stock-category-sequence .inventory-editor-heading__controls')].map(e=>e.getBoundingClientRect().height),
+   row:document.querySelector('[data-stock-mobile-position-list] .inventory-counterparty-product-row').getBoundingClientRect().height,
+   item:document.querySelector('[data-stock-mobile-position-list] .ui-list__item').getBoundingClientRect().height
+ }));
+ const verify=(g,row,group)=>{assert.ok(g.native.every((h,i)=>Math.abs(h-[row,group,row][i])<1.01),JSON.stringify(g));assert.ok(g.group.every(h=>Math.abs(h-group)<1.01),JSON.stringify(g));assert.ok(g.count.every(h=>Math.abs(h-group)<1.01),JSON.stringify(g));assert.ok(Math.abs(g.row-row)<1.01&&Math.abs(g.item-row)<1.01,JSON.stringify(g));};
+ for(const viewport of [{width:390,height:844},{width:1280,height:900}]){
+   await canonical.setViewportSize(viewport);
+   verify(await stockGeometry(),44,30);
+   // A temporary token change in the isolated fixture proves both renderers
+   // inherit the same source, rather than coincidentally matching literals.
+   await canonical.evaluate(()=>{document.documentElement.style.setProperty('--h-list-row','50px');document.documentElement.style.setProperty('--desktop-table-disclosure-row','34px');});
+   verify(await stockGeometry(),50,34);
+   await canonical.evaluate(()=>{document.documentElement.style.removeProperty('--h-list-row');document.documentElement.style.removeProperty('--desktop-table-disclosure-row');});
+ }
+ for(const token of ['--h-list-row','--desktop-table-disclosure-row']){assert.equal((actualCss.match(new RegExp(token+'\\s*:','g'))||[]).length,1,'One source of '+token);}
+ console.log('PASS: native table and stock disclosure share a single stockGeometry source, including nested groups and counters');
+ // A view/select table is not an inline editor. A popup may constrain width
+ // and choose columns, but must inherit the same row and group geometry.
+ const pickMarkup=dataTable({compact:true,caption:'Выбор позиции',columns:[{key:'select',label:'',sortable:false,render:()=>stockCheck},{key:'title',label:'Позиция',sortable:false,render:()=>'<label class="desktop-table-picker-item"><span class="desktop-table-picker-copy"><strong>Позиция с длинным названием</strong><small>12345</small></span></label>'}],rows:[{}]});
+ const contexts=['data-people-list-host','data-dds-history','data-personal-account-list-host'];
+ await canonical.setContent('<style>'+actualCss+'</style><div class="v2-app--workspace">'+contexts.map(attr=>'<div '+attr+'>'+canonicalMarkup+'</div>').join('')+'<div class="desktop-table-popup service-consumable-picker" style="width:280px">'+pickMarkup+'</div><div class="people-documents-popup">'+canonicalMarkup+'</div></div>');
+ await canonical.evaluate(()=>{const body=document.querySelector('.service-consumable-picker tbody');const row=body.insertRow(0);row.dataset.tableGroupLevel='group';row.insertCell().textContent='1';row.insertCell().innerHTML='<details class="dds-table-disclosure"><summary class="inventory-editor-summary">Очень длинное название группы, которое не должно переноситься на другую строку или изменять высоту таблицы</summary></details>';});
+ for(const viewport of [{width:390,height:844},{width:1280,height:900}]){
+   await canonical.setViewportSize(viewport);
+   const views=await canonical.evaluate(()=>[...document.querySelectorAll('.ui-data-table--compact')].map(table=>({caption:table.getAttribute('aria-label'),header:table.querySelector('thead tr').getBoundingClientRect().height,rows:[...table.querySelectorAll('tbody tr')].map(row=>({height:row.getBoundingClientRect().height,group:row.hasAttribute('data-table-group-level'),background:getComputedStyle(row.cells[0]).backgroundColor}))})));
+   for(const view of views){assert.ok(Math.abs(view.header-44)<=1,JSON.stringify(view));for(const row of view.rows){assert.ok(Math.abs(row.height-(row.group?30:44))<=1,JSON.stringify(view));assert.equal(row.background,row.group?'rgb(205, 186, 186)':'rgb(255, 255, 255)',JSON.stringify(view));}}
+ }
+ console.log('PASS: common read-only tables across Clients, Finance, Programs and picker/document contexts; inline editors remain separate');
+ await canonical.close();
+ console.log('PASS: shared compact table row stockGeometry, palette and vertical alignment on both viewports; no local movement table styling');
 }finally{await browser.close();}

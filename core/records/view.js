@@ -23,6 +23,7 @@ import {
   v2ListEntries,
 } from '../../ui/ui.js';
 import { readOnlyReceipt } from '../../ui/receipt/index.js';
+import { HISTORY_ICON, SALE_ICON, CONSUMABLES_ICON, OPERATIONS_MENU_ICON } from '../../ui/buttons/index.js';
 import { workplaceForId } from '../workplace-time.js';
 import { getAllPeople } from '../people/data.js';
 import { listPersonDeposits } from '../loyalty/deposit/data.js';
@@ -250,13 +251,15 @@ function accountProfessionalDisplay(professional = null) {
   };
 }
 
-function actionSheet({ cancelled = false } = {}) {
-  return actionBlock([
+function actionSheet({ cancelled = false, dropdown = false, showHistory = true, showNotes = false } = {}) {
+  const items = [
     !cancelled ? button('Корректировка', { variant: 'secondary', data: 'data-record-view-correct' }) : '',
-    !cancelled ? button('Отмена', { variant: 'danger', data: 'data-record-view-cancel' }) : '',
-    button('Удалить', { variant: 'critical', data: 'data-record-view-delete' }),
-    button('История', { variant: 'secondary', data: 'data-record-view-history' }),
-  ].filter(Boolean).join(''));
+    !cancelled ? button('Отмена', { variant: dropdown ? 'secondary' : 'danger', data: 'data-record-view-cancel' }) : '',
+    showNotes ? button('Заметки', { variant: 'secondary', data: 'data-record-view-notes' }) : '',
+    button('Удалить', { variant: dropdown ? 'secondary' : 'critical', className: dropdown ? 'ui-action-delete-text' : '', data: 'data-record-view-delete' }),
+    showHistory ? button('История', { variant: 'secondary', data: 'data-record-view-history' }) : '',
+  ].filter(Boolean).join('');
+  return dropdown ? '<div class="people-action-menu">'+items+'</div>' : actionBlock(items);
 }
 
 // The calculated service norm is not a stock movement or an individual template.
@@ -298,6 +301,7 @@ export function openRecordView(record, {
   professional = null,
   readOnlyHistory = false,
   presentation = 'z',
+  allowPersonHistory = false,
 } = {}) {
   if (!record?.id) return null;
 
@@ -308,12 +312,13 @@ export function openRecordView(record, {
   const baseCapabilities = readOnlyHistory
     ? { ...RECORD_VIEW_CAPABILITIES.account, contactIdentity: true }
     : recordViewCapabilities(context);
-  const capabilities = presentation === 'q' ? { ...baseCapabilities, personHistory: false } : baseCapabilities;
+  const capabilities = presentation === 'q' && !allowPersonHistory ? { ...baseCapabilities, personHistory: false } : baseCapabilities;
+  const qTools = useQ && capabilities.settings && !readOnlyHistory;
   const professionalDisplay = accountProfessionalDisplay(professional);
   let currentRecord = readOnlyHistory ? record : (getRecord(record.id) || record);
   let startTimer = null;
   const layer = (useQ ? mountRecordQ : mountRecordZ)({
-    settings: capabilities.settings,
+    settings: capabilities.settings && !qTools,
     title: useQ ? '' : capabilities.contactIdentity
       ? (personDisplay(currentRecord.person || {}).name || 'Запись')
       : (professionalDisplay.name || 'Запись'),
@@ -377,8 +382,8 @@ export function openRecordView(record, {
   const confirmCancel = (source) => {
     const confirm = mountModal(document.body, modal(
       `<div class="modal-title"><h2>Отменить?</h2><p>Запись останется в истории, время освободится.</p></div>${actionBlock([
-        button('Назад', { variant: 'secondary', data: 'data-record-view-cancel-no' }),
         button('Отменить без удержания', { variant: 'danger', data: 'data-record-view-cancel-yes' }),
+        button('Не отменять', { variant: 'secondary', data: 'data-record-view-cancel-no' }),
       ].join(''))}`,
       { variant: 'x', surface: 'app', title: 'Отмена' },
     ));
@@ -463,12 +468,27 @@ export function openRecordView(record, {
     }
   };
 
+  const openRecordNotes = () => {
+    if (!capabilities.notes) return;
+    const source = syncCurrent();
+    const notes = getNotesForTarget('record', source.id);
+    if (!notes.length) return;
+    const noteDate = String(notes[0]?.date || source.date || '').slice(0, 10);
+    layer.v2Close?.();
+    queueMicrotask(() => {
+      window.dispatchEvent(new CustomEvent('professional:journal-note-focus-request', {
+        detail: { targetType: 'record', targetId: String(source.id || ''), date: noteDate, workplaceId: String(source.workplaceId || '') },
+      }));
+    });
+  };
+
   const openActions = (event) => {
     const trigger = event?.currentTarget;
     const anchor = trigger?.v2DesktopAnchor || (trigger?.matches?.('button') && trigger.getBoundingClientRect().width > 0 ? trigger : null);
     if (!capabilities.settings) return;
     const source = syncCurrent();
     const paymentState = getRecordPaymentState(source);
+    const showNotes = qTools && capabilities.notes && hasNotesForTarget('record', source.id);
     if (paymentState.hasPayments) {
       const actions = openRecordPaymentActions(source, {
         anchor,
@@ -476,19 +496,25 @@ export function openRecordView(record, {
           syncCurrent();
           render();
         },
-        extraActions: capabilities.personHistory
-          ? button('История', { variant: 'secondary', data: 'data-record-view-history' })
-          : '',
+        extraActions: qTools
+          ? (showNotes ? button('Заметки', { variant: 'secondary', data: 'data-record-view-notes' }) : '')
+          : capabilities.personHistory
+            ? button('История', { variant: 'secondary', data: 'data-record-view-history' })
+            : '',
       });
       actions?.querySelector('[data-record-view-history]')?.addEventListener('click', () => {
         actions.v2Close?.();
         void openHistory(source);
       });
+      actions?.querySelector('[data-record-view-notes]')?.addEventListener('click', () => {
+        actions.v2Close?.();
+        openRecordNotes();
+      });
       return;
     }
     const actions = mountModal(anchor || document.body, modal(
-      actionSheet({ cancelled: source.status === 'cancelled' }),
-      { variant: 'x', surface: 'app' },
+      actionSheet({ cancelled: source.status === 'cancelled', dropdown: qTools, showHistory: !qTools && capabilities.personHistory, showNotes }),
+      { variant: 'x', surface: 'app', ...(qTools ? { title: 'Действия', xRole: 'action', className: 'people-action-popup record-view-actions-popup' } : {}) },
     ));
     if (!actions) return;
 
@@ -510,6 +536,10 @@ export function openRecordView(record, {
     actions.querySelector('[data-record-view-history]')?.addEventListener('click', () => {
       actions.v2Close?.();
       void openHistory(source);
+    });
+    actions.querySelector('[data-record-view-notes]')?.addEventListener('click', () => {
+      actions.v2Close?.();
+      openRecordNotes();
     });
   };
 
@@ -709,22 +739,38 @@ export function openRecordView(record, {
       <button type="button" class="${effectiveAttendance === 'arrived' ? 'is-active' : ''}" aria-pressed="${effectiveAttendance === 'arrived'}" data-record-view-attendance="arrived"${!started ? ' disabled' : ''}>Пришел</button>
       <button type="button" class="${effectiveAttendance === 'no-show' ? 'is-active' : ''}" aria-pressed="${effectiveAttendance === 'no-show'}" data-record-view-attendance="no-show"${!started ? ' disabled' : ''}>Не пришел</button>
     </div>`;
-    setRecordHeaderRows(layer, [
+    const statusControls = [
       capabilities.confirmation ? confirmedControl : '',
       capabilities.attendance ? attendanceControl : '',
-    ].filter(Boolean));
-
+    ].filter(Boolean);
     const cancelled = source.status === 'cancelled';
+    const canOpenConsumables = capabilities.consumables && !readOnlyHistory && !cancelled && procedures.length > 0;
+    const canOpenSale = capabilities.sale && !payment.hasPayments && !readOnlyHistory;
+    if (qTools) {
+      // The shared full-size pictogram buttons retain their 36px geometry.
+      const controls = [
+        capabilities.personHistory ? button(HISTORY_ICON, { variant: 'secondary', data: 'data-record-view-history title="История"', aria: 'История', disabled: !personKey }) : '',
+        capabilities.sale ? button(SALE_ICON, { variant: 'secondary', data: 'data-record-view-sale title="Продажа"', aria: 'Продажа', disabled: !canOpenSale }) : '',
+        capabilities.consumables ? button(CONSUMABLES_ICON, { variant: 'secondary', data: 'data-record-view-consumables title="Расходники"', aria: 'Расходники', disabled: !canOpenConsumables }) : '',
+        button(OPERATIONS_MENU_ICON, { data: 'data-record-view-actions data-v2-anchor-width="260" aria-haspopup="dialog" title="Действия"', aria: 'Действия' }),
+      ].filter(Boolean).join('');
+      setRecordHeaderRows(layer, ['<div class="ui-header-actions" data-record-view-toolbar data-v2-layer-gesture-ignore>'+controls+'</div>']);
+      layer.querySelector('[data-record-view-history]')?.addEventListener('click', () => void openHistory());
+      layer.querySelector('[data-record-view-actions]')?.addEventListener('click', openActions);
+    } else {
+      setRecordHeaderRows(layer, statusControls);
+    }
     const tipsOnlyAvailable = !cancelled && !readOnlyHistory && canAcceptRecordTips(source, payment);
     const paymentSummary=recordPaymentButtonSummary(payment);
     const paymentStateLabel=`${paymentSummary.label}: ${formatMoney(paymentSummary.amount)}`;
     root.innerHTML = `<div class="record-screen record-screen--state-view record-screen--record-view">
       ${card}
-      ${capabilities.consumables && !readOnlyHistory && !cancelled && procedures.length ? recordConsumablesSticker(source, payment) : ''}
+      ${qTools && statusControls.length ? '<div class="record-status-controls">'+statusControls.join('')+'</div>' : ''}
+      ${!qTools && canOpenConsumables ? recordConsumablesSticker(source, payment) : ''}
       ${programSelector}
       ${readOnlyHistory ? '' : actionBlock([
-        capabilities.sale && !payment.hasPayments ? button('Продажа', { variant: 'secondary', data: 'data-record-view-sale' }) : '',
-        capabilities.notes && hasNotesForTarget('record', source.id)
+        !qTools && canOpenSale ? button('Продажа', { variant: 'secondary', data: 'data-record-view-sale' }) : '',
+        !qTools && capabilities.notes && hasNotesForTarget('record', source.id)
           ? button('Заметки', { variant: 'secondary', data: 'data-record-view-notes' })
           : '',
         cancelled
@@ -803,24 +849,8 @@ export function openRecordView(record, {
         openRecordZReport(syncCurrent());
       });
     }
-    root.querySelector('[data-record-view-notes]')?.addEventListener('click', () => {
-      if (!capabilities.notes) return;
-      const notes = getNotesForTarget('record', source.id);
-      if (!notes.length) return;
-      const noteDate = String(notes[0]?.date || source.date || '').slice(0, 10);
-      layer.v2Close?.();
-      queueMicrotask(() => {
-        window.dispatchEvent(new CustomEvent('professional:journal-note-focus-request', {
-          detail: {
-            targetType: 'record',
-            targetId: String(source.id || ''),
-            date: noteDate,
-            workplaceId: String(source.workplaceId || ''),
-          },
-        }));
-      });
-    });
-    root.querySelector('[data-record-view-consumables]')?.addEventListener('click', () => {
+    root.querySelector('[data-record-view-notes]')?.addEventListener('click', openRecordNotes);
+    layer.querySelector('[data-record-view-consumables]')?.addEventListener('click', () => {
       if (!capabilities.consumables) return;
       void openRecordConsumables(syncCurrent(), { onSaved: async () => {
         await refreshRecordsFromServer();
@@ -828,7 +858,7 @@ export function openRecordView(record, {
         render();
       } }).catch(error => openNotice({ title: 'Расходники', message: String(error?.message || 'Не удалось открыть расходники.') }));
     });
-    root.querySelector('[data-record-view-sale]')?.addEventListener('click', () => {
+    layer.querySelector('[data-record-view-sale]')?.addEventListener('click', () => {
       if (!capabilities.sale) return;
       openRecordSale(syncCurrent(), {
         onSaved: (saved) => {

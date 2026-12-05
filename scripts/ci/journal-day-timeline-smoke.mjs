@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { journalDayTimeline } from '../../ui/time/journal-day.js';
+import { journalDayTimeline, journalNowPosition } from '../../ui/time/journal-day.js';
 
 // Protect the already-approved Day geometry while exercising minute-precision
 // WorkPlan boundaries. This is an opt-in smoke, not a new CI workflow.
@@ -120,4 +120,25 @@ assert.equal((timeSource.match(/querySelectorAll\('\[data-time-usage\]'\)/g) || 
   'Single and aggregate Day must share one Record/Event click owner');
 assert.match(css, /\.time-timeline__usage\{[^}]*pointer-events:auto/);
 assert.match(css, /\.journal-work-field__usage\{[^}]*pointer-events:auto/);
+// Current-time position must use the exact same minute scale, even on a
+// partially clipped working interval. No fabricated time on other dates.
+const now = new Date(2026, 10, 15, 9, 22);
+const clockRange = { day:'2026-11-15',start:555,end:615 };
+assert.equal(journalNowPosition({...clockRange,now}).label,'09:22');
+assert.ok(Math.abs(journalNowPosition({...clockRange,now}).percent-7/60*100)<1e-8);
+assert.ok(journalNowPosition({...clockRange,now:new Date(2026,10,15,9,23)}).percent>journalNowPosition({...clockRange,now}).percent);
+assert.equal(journalNowPosition({...clockRange,day:'2026-11-16',now}),null);
+assert.equal(journalNowPosition({...clockRange,now:new Date(2026,10,15,9,14)}),null);
+assert.equal(journalNowPosition({...clockRange,now:new Date(2026,10,15,10,16)}),null);
+for(const markup of [single,aggregate]){
+  assert.equal((markup.match(/data-time-now-track/g)||[]).length,1,'One current-time overlay per timeline, not one per workplace');
+  assert.match(markup,/data-time-now-day="2026-11-15"/);
+}
+assert.match(daySource, /openRecordView\(source, \{ onClose: rerender, presentation: 'q', allowPersonHistory: true \}\)/);
+assert.match(journalSource, /groups\.push\(reportGroup\('', 'Итого', true\)\)/);
+assert.match(journalSource, /if\(report\)report\.disabled=dayViewState\.busyWorkplaces\.size===0/);
+assert.match(css, /\.time-timeline--columns \.time-timeline__slot\{[^}]*pointer-events:none/);
+assert.match(css, /\.journal-work-field\{[^}]*z-index:0/);
+assert.doesNotMatch(css, /\.journal-work-columns\{[^}]*z-index:2/);
+console.log('PASS: current-time marker respects date, minute precision, partial boundaries and shared aggregate scale');
 console.log('PASS: Day minute-precision slots, single/aggregate usage hit targets and original half-hour geometry');

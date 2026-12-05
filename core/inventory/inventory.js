@@ -1,3 +1,4 @@
+import {applyNestedTableHierarchy} from '../../ui/page/page.js';
 import { stockIdentitySearchValues } from './stock-identity.js';
 import { stocktakeUnits, stocktakeMeasure, stocktakeCountTotals, stocktakeBalanceLabel } from './stocktake-units.js';
 import {inventoryDesktop,inventoryDesktopHeader,inventoryDesktopFilter,inventoryDesktopSort,inventoryTable,inventoryRowButton,bindInventoryTableRows,applyInventoryTableHierarchy} from './desktop.js';
@@ -49,7 +50,7 @@ import { classificationOptions, openInventoryClassificationGroups,
   inventoryCriterionGroups, criterionOptions } from './classification.js';
 import { openInventoryStoragePicker, inventoryStorageChoices } from './storage.js';
 import { openInventoryTransfer } from './movement-transfer.js';
-import { renderStockBrandList, buildStockCatalogGroups, stockRootCriterion, stockNestedCriteria } from './stock-catalog.js';
+import { renderStockBrandList, buildStockCatalogGroups, stockRootCriterion, stockNestedCriteria, stockOperationItems, stockOperationLevels } from './stock-catalog.js';
 import { stockGroupTree, sortedStockChildren, stockGroupValue, stockGroupPath, stockCriterionLevel, stockCriterionColor, stockColorStyle } from './grouping.js';
 import { getProfile } from '../profile/data.js';
 import { getAllPeople } from '../people/data.js';
@@ -696,10 +697,10 @@ function openMovementItemPicker(layer,{kind,existing,warehouse,onApply}){
   apply.addEventListener('click',()=>{if(!selected.size||!layer.isConnected)return;onApply([...selected]);popup.v2Close?.();});
   render();
 }
-function openDesktopMovementDocument(root,{movement,kind,record,onSaved,movementRequestId}){
-  const correcting=Boolean(movement);
-  let actualKind=kind||'',busy=false,direction=kind==='RECEIPT'?'RECEIPT':kind?'OUT':'';
-  // One local selection, independent of direction. Never hide selected rows.
+function openMovementDocument(root,{movement,kind,record,onSaved,movementRequestId}){
+  const desktop=inventoryDesktop(root),correcting=Boolean(movement);
+  const actualKind=kind;let busy=false;
+  // A single operation owns one local draft. Selected rows survive filtering.
   const initialRows=new Map();
   for(const line of movement?.lines||[])initialRows.set(line.itemId,{quantity:String(line.quantity??''),unit:getInventoryItem(line.itemId)?.unit||line.unit||'',containers:line.containerDelta==null?'':String(Math.abs(Number(line.containerDelta))),direction:line.direction||''});
   const activeRows=()=>initialRows;
@@ -710,29 +711,28 @@ function openDesktopMovementDocument(root,{movement,kind,record,onSaved,movement
   const initialPlace=recordedPlace?.locationId||(record?'':scopedPlace?.locationId||'');
   const recordLabel=[record?.personUei,record?.personName].filter(Boolean).join(' · ');
   const markup='<form class="form-grid inventory-movement-document-form" data-inventory-movement-form>'+
-    (!kind&&!correcting?select({name:'movementKind',label:'Направление',value:'',options:[{value:'',label:'Не выбрано'},{value:'RECEIPT',label:'Приход'},{value:'OUT',label:'Списание'}]}):'')+
     (recordLabel?'<p>'+escapeHtml(recordLabel)+'</p>':'')+
     (!correcting?select({label:'Склад',name:'storageLocationId',value:initialPlace,options:[{value:'',label:'Не выбрано'},...places.map(place=>({value:place.locationId,label:storageName(place)}))]}):'')+
     '<div data-movement-supplier-host hidden></div>'+
     (!correcting?datePicker({label:'Дата операции',name:'occurredDate',value:inventoryToday(),allowClear:false,showYear:true,modalVariant:'bottom',modalSurface:'app',modalClassName:'modal--form-sheet'}):'')+
     field({label:'Примечание',name:'note',value:movement?.note||''})+
-    '<div class="inventory-movement-positions-tools"><div class="inventory-movement-count" data-movement-document-count></div>'+
-    compactButton({kind:'add',data:'data-movement-document-add title="Добавить позиции"',aria:'Добавить позиции'})+'</div>'+
+    '<div class="ui-table-totals stock-selection-totals inventory-movement-positions-tools" data-movement-document-summary><output class="stock-table-selection-count" data-movement-document-count></output>'+
+    (desktop?compactButton({kind:'add',data:'data-movement-document-add title="Добавить позиции"',aria:'Добавить позиции'}):'')+'</div>'+
     '<div data-movement-document-table></div>'+
     '<p class="form-error" data-inventory-movement-error role="alert"></p>'+
     actionBlock(button(correcting?'Исправить':'Сохранить',{type:'submit',data:'data-inventory-movement-save',disabled:!actualKind||!initialRows.size}))+'</form>';
-  const layer=mountModal(root,modal(markup,{title:kind?movementDesktopOperation(movement||{kind}):'Движение',variant:'q',className:'inventory-movement-desktop-q inventory-movement-document-q'}));
+  const layer=mountModal(root,modal(markup,{title:kind?movementTitle({kind}):'Движение',variant:'q',surface:'app',className:(desktop?'inventory-movement-desktop-q ':'')+'inventory-movement-document-q'}));
   if(!layer)return;
   const form=layer.querySelector('[data-inventory-movement-form]'),host=form.querySelector('[data-movement-document-table]');
   const add=form.querySelector('[data-movement-document-add]'),save=form.querySelector('[data-inventory-movement-save]'),errorHost=form.querySelector('[data-inventory-movement-error]');
   const count=form.querySelector('[data-movement-document-count]'),supplierHost=form.querySelector('[data-movement-supplier-host]');
-  const reconcileUnits=()=>{for(const [id,draft] of activeRows()){const item=getInventoryItem(id);if(!item)continue;const units=movementInputUnits(item,actualKind,correcting);if(!units.includes(draft.unit)||(draft.quantity===''&&!correcting)){draft.unit=units[0]||item.unit;draft.quantity='';draft.containers='';}}};
-  movementDesktopQAction(layer,save,form);
+  if(desktop)movementDesktopQAction(layer,save,form);
+  else{form.id='inventory-movement-form-'+(movementRequestId||String(Date.now()));save.setAttribute('form',form.id);moveDesktopQTool(save,{compactHeader:true});}
   initDatePickers(layer);
   let supplierNames=[],supplierValue='',supplierLoading=false,supplierError='';
   const warehouse=()=>String(form.elements.namedItem('storageLocationId')?.value||'');
   const renderSupplier=()=>{
-    supplierHost.hidden=direction!=='RECEIPT'||correcting;
+    supplierHost.hidden=actualKind!=='RECEIPT'||correcting;
     if(supplierHost.hidden)return;
     supplierHost.innerHTML='<div class="inventory-movement-counterparty-heading"><span>Контрагент</span>'+
       (canUseCapability('inventory.counterparties.access')?compactButton({kind:'add',data:'data-movement-create-supplier',aria:'Создать контрагента',disabled:supplierLoading||busy}):'')+'</div>'+
@@ -753,33 +753,83 @@ function openDesktopMovementDocument(root,{movement,kind,record,onSaved,movement
     }catch(error){supplierError=error?.message||'Не удалось загрузить поставщиков.';}
     finally{supplierLoading=false;if(layer.isConnected)renderSupplier();}
   };
-  const sync=()=>{add.disabled=busy;save.disabled=busy||!actualKind||!activeRows().size;count.textContent=String(activeRows().size);};
+  let mobileItems=[],mobileMembership=new Map(),mobileVisible=[],mobileSort='position-asc';
+  const mobileExpanded=new Map(),mobileCriteria=inventoryCriterionGroups();
+  const mobileFilters=inventoryAuditFilters(getInventoryItems()),mobileValues=Object.fromEntries(mobileFilters.map(({key})=>[key,'']));
+  const mobileGrouping=readStockDesktopGrouping();
+  let mobileSearch=null;
+  const sync=()=>{
+    if(add)add.disabled=busy;
+    save.disabled=busy||!actualKind||!activeRows().size;
+    count.textContent=desktop?String(activeRows().size):mobileItems.length+' / '+activeRows().size;
+    if(!desktop){
+      for(const row of host.querySelectorAll('[data-movement-mobile-item]')){
+        const chosen=activeRows().has(row.dataset.movementMobileItem);
+        row.toggleAttribute('data-inventory-movement-row',chosen);
+        const check=row.querySelector('[data-movement-mobile-check]');if(check){check.checked=chosen;check.disabled=busy;}
+      }
+      for(const check of host.querySelectorAll('[data-movement-mobile-group]')){
+        const ids=mobileMembership.get(check.dataset.movementMobileGroup)||[];
+        const n=ids.filter(id=>activeRows().has(id)).length;check.checked=ids.length>0&&n===ids.length;check.indeterminate=n>0&&n<ids.length;check.disabled=busy;
+      }
+    }
+  };
   const showContainers=(item,draft)=>isWeighedInventoryItem(item)&&(item.receiptUnit==='шт.'||Boolean(inventoryPackPieceCount(item)))&&
     (['RETURN','WRITE_OFF'].includes(actualKind)||draft.containers!=='');
+  const quantityField=(item,draft)=>field({name:'quantity-'+item.itemId,label:'',value:draft.quantity,type:'number',min:'0',step:'0.001',inputmode:'decimal',placeholder:desktop?'—':movementUnitLabel(draft.unit),data:'data-movement-quantity'});
+  const unitField=(item,draft)=>{
+    const units=actualKind?movementInputUnits(item,actualKind,correcting):[draft.unit].filter(Boolean);
+    return units.length>1?select({name:'movementUnit-'+item.itemId,value:draft.unit,aria:'Единица: '+item.name,options:units.map(value=>({value,label:movementUnitLabel(value)}))}):escapeHtml(movementUnitLabel(draft.unit));
+  };
+  const containerField=(item,draft)=>field({name:'containers-'+item.itemId,label:'',value:draft.containers,type:'number',min:'0',step:'1',inputmode:'numeric',placeholder:desktop?'—':'шт',data:'data-movement-containers'});
+  const newDraft=(item,selected=false)=>{
+    const unit=movementInputUnits(item,actualKind,correcting)[0]||item.unit;
+    return {quantity:String(selected&&actualKind==='CONSUMPTION'&&unit===item.consumeUnit?item.consumeQuantity??'':''),unit,containers:'',direction:''};
+  };
+  const selectMobile=(id,checked,prefill=true)=>{
+    const item=getInventoryItem(id);if(!item)return;
+    if(checked){if(!activeRows().has(id))activeRows().set(id,newDraft(item,prefill));}
+    else activeRows().delete(id);
+  };
+  const renderMobile=()=>{
+    mobileItems=getInventoryItems().filter(item=>(actualKind!=='CONSUMPTION'||item.canConsume!==false)||activeRows().has(String(item.itemId)));
+    const needle=normalizedSearch(mobileSearch?.value);
+    mobileVisible=sortItems(mobileItems.filter(item=>(!needle||itemSearchText(item).includes(needle))&&mobileFilters.every(({key})=>!mobileValues[key]||String(item[key]??'').trim()===mobileValues[key])),mobileSort,true);
+    const visibleIds=new Set(mobileVisible.map(item=>String(item.itemId)));
+    const rendered=sortItems(mobileItems.filter(item=>visibleIds.has(String(item.itemId))||activeRows().has(String(item.itemId))),mobileSort,true);
+    host.innerHTML=mobileCatalogTable(rendered,'data-movement-mobile-list',item=>{
+      const id=String(item.itemId),draft=activeRows().get(id)||newDraft(item);
+      const scope=warehouse()||INVENTORY_TOTAL_SCOPE;
+      const identity=list({className:'ui-list--dense',items:[{title:item.name,secondary:stocktakeBalanceLabel(item,stockTableBalanceValues(item,scope))}]});
+      return mobileCatalogRow({attribute:'data-movement-mobile-item="'+escapeHtml(id)+'" data-item-id="'+escapeHtml(id)+'" data-quantity-unit="'+escapeHtml(draft.unit)+'" data-row-direction="'+escapeHtml(draft.direction||'')+'"',
+        check:compactCheck({checked:activeRows().has(id),aria:'Выбрать '+item.name,data:'data-movement-mobile-check="'+escapeHtml(id)+'"'}),identity,
+        cells:'<div class="inventory-order-mobile-quantity">'+quantityField(item,draft)+'</div><div class="inventory-order-mobile-quantity">'+(showContainers(item,draft)?containerField(item,draft):unitField(item,draft))+'</div>'});
+    });
+    const container=host.querySelector('[data-movement-mobile-list]');
+    const nodes=new Map([...host.querySelectorAll('[data-movement-mobile-item]')].map(node=>[node.dataset.movementMobileItem,node]));
+    mobileMembership=groupMobileCatalogRows(container,mobileVisible,stockOperationLevels(mobileCriteria,'',stockDisplayLevels(stockNestedCriteria(mobileCriteria),mobileGrouping)),{nodes,selected:new Set(activeRows().keys()),expanded:mobileExpanded,criteria:mobileCriteria,visibleIds,groupAttribute:'data-movement-mobile-group'});
+    sync();
+  };
   const render=()=>{
+    if(!desktop)return renderMobile();
     const rows=[...activeRows()].map(([id,draft])=>({item:getInventoryItem(id),draft})).filter(row=>row.item);
     const hasContainers=rows.some(({item,draft})=>showContainers(item,draft));
     host.innerHTML=inventoryTable(rows,[
       {key:'name',label:'Наименование',render:row=>movementItemName(row.item)},
-      {key:'quantity',label:'Кол-во',narrow:true,render:({item,draft})=>field({name:'quantity-'+item.itemId,label:'',value:draft.quantity,type:'number',min:'0',step:'0.001',inputmode:'decimal',placeholder:'—',data:'data-movement-quantity'})},
-      {key:'unit',label:'Ед.',narrow:true,render:({item,draft})=>{
-        const units=actualKind?movementInputUnits(item,actualKind,correcting):[draft.unit].filter(Boolean);
-        return units.length>1?select({name:'movementUnit-'+item.itemId,value:draft.unit,aria:'Единица: '+item.name,options:units.map(value=>({value,label:movementUnitLabel(value)}))}):escapeHtml(movementUnitLabel(draft.unit));
-      }},
-      ...(hasContainers?[{key:'containers',label:'Тара, шт.',narrow:true,render:({item,draft})=>showContainers(item,draft)?field({name:'containers-'+item.itemId,label:'',value:draft.containers,type:'number',min:'0',step:'1',inputmode:'numeric',placeholder:'—',data:'data-movement-containers'}):''}]:[]),
+      {key:'quantity',label:'Кол-во',narrow:true,render:({item,draft})=>quantityField(item,draft)},
+      {key:'unit',label:'Ед.',narrow:true,render:({item,draft})=>unitField(item,draft)},
+      ...(hasContainers?[{key:'containers',label:'Тара, шт.',narrow:true,render:({item,draft})=>showContainers(item,draft)?containerField(item,draft):''}]:[]),
       {key:'remove',label:'',narrow:true,render:({item})=>compactButton({kind:'remove',data:'data-movement-remove="'+escapeHtml(item.itemId)+'"',aria:'Убрать '+item.name})}
     ],'Позиции движения');
     const trs=host.querySelectorAll('tbody tr');
     rows.forEach(({item,draft},i)=>{const tr=trs[i];tr.setAttribute('data-inventory-movement-row','');tr.dataset.itemId=item.itemId;tr.dataset.quantityUnit=draft.unit;tr.dataset.rowDirection=draft.direction||'';});
     sync();
   };
-  add.addEventListener('click',()=>{
+  add?.addEventListener('click',()=>{
     if(busy)return;
     openMovementItemPicker(layer,{kind:actualKind,existing:activeRows(),warehouse:warehouse(),onApply:ids=>{
       for(const id of ids){const item=getInventoryItem(id);if(!item||activeRows().has(id))continue;
-        const unit=movementInputUnits(item,actualKind,correcting)[0]||item.unit;
-        const initial=actualKind==='CONSUMPTION'&&unit===item.consumeUnit?item.consumeQuantity??'':'';
-        activeRows().set(id,{quantity:String(initial),unit,containers:'',direction:''});
+        activeRows().set(id,newDraft(item,true));
       }
       render();
     }});
@@ -789,29 +839,37 @@ function openDesktopMovementDocument(root,{movement,kind,record,onSaved,movement
     if(!remove||busy)return;activeRows().delete(remove.dataset.movementRemove);render();
   });
   const capture=event=>{
-    const target=event.target,tr=target.closest('[data-inventory-movement-row]'),draft=tr&&activeRows().get(tr.dataset.itemId);
-    if(!draft||busy)return;
+    const target=event.target,tr=target.closest('[data-inventory-movement-row],[data-movement-mobile-item]');
+    if(!tr||busy||!(target.matches('[data-movement-quantity],[data-movement-containers]')||target.name?.startsWith('movementUnit-')))return;
+    if(!desktop&&!activeRows().has(tr.dataset.itemId))selectMobile(tr.dataset.itemId,true,false);
+    const draft=activeRows().get(tr.dataset.itemId);
+    if(!draft)return;
     if(target.matches('[data-movement-quantity]'))draft.quantity=target.value;
     if(target.matches('[data-movement-containers]'))draft.containers=target.value;
     if(target.name?.startsWith('movementUnit-')&&draft.unit!==target.value){
       draft.unit=target.value;draft.quantity='';tr.dataset.quantityUnit=target.value;
-      const quantity=tr.querySelector('[data-movement-quantity]');if(quantity)quantity.value='';
+      const quantity=tr.querySelector('[data-movement-quantity]');if(quantity){quantity.value='';if(!desktop)quantity.placeholder=movementUnitLabel(draft.unit);}
     }
+    if(!desktop)sync();
   };
   host.addEventListener('input',capture);host.addEventListener('change',capture);
-  // Shared select commits a hidden input and emits both input and change.
-  // Read its committed value directly, not the visible label.
-  const syncDirection=()=>{
-    if(busy)return;
-    const value=form.querySelector('[name="movementKind"]')?.value;
-    if(value===undefined||value===direction)return;
-    direction=value;actualKind=direction==='RECEIPT'?'RECEIPT':direction==='OUT'?'WRITE_OFF':'';
-    errorHost.textContent='';if(actualKind)reconcileUnits();renderSupplier();render();
-    if(direction==='RECEIPT'&&!supplierNames.length)void loadSuppliers();
-  };
+  if(!desktop){
+    host.addEventListener('change',event=>{
+      const check=event.target;
+      if(busy||!check.matches('[data-movement-mobile-check],[data-movement-mobile-group]'))return;
+      const ids=check.matches('[data-movement-mobile-group]')?mobileMembership.get(check.dataset.movementMobileGroup)||[]:[check.dataset.movementMobileCheck];
+      ids.forEach(id=>selectMobile(id,check.checked));render();
+    });
+    const tools=layer.ownerDocument.createElement('div');tools.className='ui-header-query';tools.setAttribute('data-v2-layer-gesture-ignore','');
+    tools.innerHTML=stockSearchField('','data-movement-document-search')+compactButton({kind:'filter',data:'data-movement-document-filter aria-pressed="false"',aria:'Фильтр'})+compactButton({kind:'sort',data:'data-movement-document-sort',aria:'Сортировка'});
+    layer.querySelector('[data-v2-q-header-content]')?.append(tools);
+    mobileSearch=tools.querySelector('[data-movement-document-search]');mobileSearch?.addEventListener('input',render);
+    tools.querySelector('[data-movement-document-filter]')?.addEventListener('click',event=>{const anchor=event.currentTarget;openInventoryItemFilters(anchor,mobileFilters,mobileValues,()=>{anchor.setAttribute('aria-pressed',String(Object.values(mobileValues).some(Boolean)));render();});});
+    tools.querySelector('[data-movement-document-sort]')?.addEventListener('click',event=>inventoryDesktopSort(event.currentTarget,stockSortOptions('items'),mobileSort,value=>{mobileSort=value;render();},{items:[{label:'По группам',checked:mobileGrouping.groupGroups},{label:'По значениям',checked:mobileGrouping.groupValues}],onChange:(index,checked)=>{mobileGrouping[index===0?'groupGroups':'groupValues']=checked;render();}}));
+  }
   const onSelection=event=>{
-    if(event.target.name==='movementKind')syncDirection();
     if(event.target.name==='supplier')supplierValue=event.target.value;
+    if(!desktop&&event.type==='change'&&event.target.name==='storageLocationId')render();
   };
   form.addEventListener('input',onSelection);
   form.addEventListener('change',onSelection);
@@ -821,7 +879,7 @@ function openDesktopMovementDocument(root,{movement,kind,record,onSaved,movement
     if(layer.isConnected)openInventoryCounterpartyCreation(company=>void loadSuppliers(company?.name));
   });
   bindMovementSubmit({form,saveButton:save,errorHost,root,movement,record,movementRequestId,getKind:()=>actualKind,
-    close:()=>layer.v2Close?.(),onSaved,setBusy:value=>{busy=value;for(const control of form.querySelectorAll('input,button,textarea'))control.disabled=value;sync();}});
+    close:()=>layer.v2Close?.(),onSaved,setBusy:value=>{busy=value;for(const control of layer.querySelectorAll('input,button,textarea'))control.disabled=value;sync();}});
   renderSupplier();render();if(actualKind==='RECEIPT'&&!correcting)void loadSuppliers();
   notifyContext();return layer;
 }
@@ -852,202 +910,7 @@ function openMovementEditor(root, movementId = '', kind = 'CONSUMPTION', { recor
     openNotice({ title: 'Движения', message: 'Операция по конкретному складу исправляется новым компенсирующим движением.' });
     return;
   }
-  if(inventoryDesktop(root))return openDesktopMovementDocument(root,{movement,kind:actualKind,record,onSaved,movementRequestId});
-  const originalLines = new Map((movement?.lines || []).map(line => [line.itemId, line]));
-  const selected = new Set(originalLines.keys());
-  const recordLabel = [record?.personUei, record?.personName].map(value => String(value || '').trim()).filter(Boolean).join(' · ');
-
-  // Q1: the operation selector lives in the Q header, not in the scrollable body.
-  const availableFilters = inventoryAuditFilters(getInventoryItems());
-  const filterValues = Object.fromEntries(availableFilters.map(({ key }) => [key, '']));
-  const selectionMarkup = `${workspaceHeaderContext({
-    title: 'Движение',
-  })}<div class="form-grid" data-inventory-movement-selection>
-    ${recordLabel ? `<p>${escapeHtml(recordLabel)}</p>` : ''}
-    <div class="ui-header-query">${stockSearchField('', 'data-inventory-movement-search')}${compactButton({kind:'filter',data:'data-inventory-movement-filter',aria:'Фильтр'})}</div>
-    <p data-inventory-movement-count></p>
-    <div data-inventory-movement-choices></div>
-    ${actionBlock(button('Продолжить', { data: 'data-inventory-movement-next', disabled: !selected.size }))}
-  </div>`;
-  const selectionLayer = mountModal(root, modal(selectionMarkup, { variant: 'q' }));
-  if (!selectionLayer) return;
-  const header = selectionLayer.querySelector('[data-v2-q-header-content]');
-  if (header) {
-    const operationControl = !correcting && !kind ? select({
-      name: 'movementKind',
-      value: '',
-      options: [
-        { value: '', label: 'Операция' },
-        { value: 'RECEIPT', label: 'Приход' },
-        { value: 'CONSUMPTION', label: 'Расход' },
-        { value: 'TRANSFER', label: 'Перемещение' },
-        { value: 'WRITE_OFF', label: 'Списание' },
-        { value: 'RETURN', label: 'Возврат на склад' },
-        ...(canUseCapability('inventory.stocktake.access')
-          ? [{ value: 'ADJUSTMENT', label: 'Инвентаризация' }] : []),
-      ],
-    }) : `<h2 class="v2-q-title">${escapeHtml(movementTitle({ kind: actualKind }))}</h2>`;
-    header.innerHTML = operationControl;
-    const query = selectionLayer.querySelector('[data-inventory-movement-search]')?.closest('.ui-header-query');
-    if (query) header.append(query);
-  }
-  const choiceHost = selectionLayer.querySelector('[data-inventory-movement-choices]');
-  const search = selectionLayer.querySelector('[data-inventory-movement-search]');
-  const countHost = selectionLayer.querySelector('[data-inventory-movement-count]');
-  const nextButton = selectionLayer.querySelector('[data-inventory-movement-next]');
-
-  const renderChoices = () => {
-    if (!actualKind) {
-      choiceHost.innerHTML = '';
-      countHost.textContent = 'Выберите операцию';
-      nextButton.disabled = true;
-      return;
-    }
-    const query = normalizedSearch(search?.value);
-    const items = getInventoryItems()
-      .filter(item => availableFilters.every(({ key }) => !filterValues[key] || String(item[key] ?? '').trim() === filterValues[key]))
-      .filter(item => actualKind !== 'CONSUMPTION' || item.canConsume !== false)
-      .filter(item => actualKind !== 'SALE' || item.canSell === true)
-      .filter(item => !query || `${manufacturerName(item)} ${itemSearchText(item)}`.toLocaleLowerCase('ru-RU').includes(query))
-      .sort(inventoryPositionComparator);
-    choiceHost.innerHTML = items.length
-      ? items.map(item => compactCheck({
-          label: `${manufacturerName(item)} · ${item.name} (${numberText(item.balance)} ${item.unit})`,
-          checked: selected.has(item.itemId),
-          data: `data-inventory-movement-item="${escapeHtml(item.itemId)}"`,
-        })).join('')
-      : emptyState('Материалы не найдены', 'Измените поиск или добавьте материал в остатках.');
-    countHost.textContent = `Выбрано ${selected.size}`;
-    nextButton.disabled = selected.size === 0;
-  };
-  selectionLayer.addEventListener('change', event => {
-    if (event.target.matches?.('[name="movementKind"]')) {
-      if (event.target.value === 'TRANSFER') {
-        selectionLayer.v2Close?.();
-        openInventoryTransfer(() => renderMovements(root));
-        return;
-      }
-      if (event.target.value === 'ADJUSTMENT' && canUseCapability('inventory.stocktake.access')) {
-        selectionLayer.v2Close?.();
-        openInventoryAuditSelection(root, { onSaved: () => renderMovements(root) });
-        return;
-      }
-      actualKind = ['RECEIPT', 'CONSUMPTION', 'WRITE_OFF', 'RETURN'].includes(event.target.value)
-        ? event.target.value : '';
-      if (actualKind === 'CONSUMPTION') {
-        [...selected].forEach(itemId => {
-          if (getInventoryItem(itemId)?.canConsume === false) selected.delete(itemId);
-        });
-      }
-      renderChoices();
-      return;
-    }
-    const input = event.target.closest?.('[data-inventory-movement-item]');
-    if (!input) return;
-    if (input.checked) selected.add(input.dataset.inventoryMovementItem);
-    else selected.delete(input.dataset.inventoryMovementItem);
-    countHost.textContent = `Выбрано ${selected.size}`;
-    nextButton.disabled = selected.size === 0;
-  });
-  search?.addEventListener('input', renderChoices);
-  selectionLayer.querySelector('[data-inventory-movement-filter]')?.addEventListener('click', event => {
-    openInventoryItemFilters(event.currentTarget, availableFilters, filterValues, renderChoices);
-  });
-
-  // Second enter amounts for the selected items only. Q2 can close back to Q1.
-  nextButton.addEventListener('click', () => {
-    if (!actualKind || !selected.size) return;
-    const rows = [...selected].map(itemId => ({
-      item: getInventoryItem(itemId),
-      previous: originalLines.get(itemId) || null,
-    })).filter(row => row.item).sort((a, b) => inventoryPositionComparator(a.item, b.item));
-    if (!rows.length) {
-      openNotice({ title: 'Материалы', message: 'Выбранные позиции не найдены на складе.' });
-      return;
-    }
-    // Match inventoryAuditInput: one item heading with balance, then compact inputs.
-    const rowMarkup = rows.map(({ item, previous }) => {
-      const outgoing = previous?.direction ? previous.direction === 'OUT'
-        : ['CONSUMPTION', 'SALE', 'WRITE_OFF'].includes(actualKind);
-      const containers = previous?.containerDelta == null ? '' : Math.abs(Number(previous.containerDelta));
-      const physicalPieceCount = item.receiptUnit === 'шт.' || Boolean(inventoryPackPieceCount(item));
-      const showContainers = isWeighedInventoryItem(item) && physicalPieceCount
-        && (['RETURN', 'WRITE_OFF'].includes(actualKind) || previous?.containerDelta != null);
-      const quantityPlaceholder = {
-        RECEIPT: 'Поступило', CONSUMPTION: 'Израсходовано',
-        WRITE_OFF: 'Списано', RETURN: 'Возвращено',
-      }[actualKind] || 'Количество';
-      const consume = !correcting && actualKind === 'CONSUMPTION';
-      const receipt = !correcting && actualKind === 'RECEIPT';
-      // People receive a physical piece or pack, not the internal gram/ml
-      // accounting unit. Let Core perform the one authorized conversion.
-      const inputUnit = receipt ? (item.receiptUnit || item.unit)
-        : consume ? (item.consumeUnit || item.unit) : item.unit;
-      // An empty preference stays empty. A stored preference is merely an
-      // editable default, not a fixed deduction.
-      const initialQuantity = previous?.quantity
-        ?? (consume ? item.consumeQuantity ?? '' : '');
-      const quantityInput = field({
-        label: '', placeholder: `${quantityPlaceholder}, ${inputUnit}`,
-        name: `quantity-${item.itemId}`,
-        value: initialQuantity,
-        type: 'number', min: '0', step: '0.001', inputmode: 'decimal',
-      });
-      const containerInput = showContainers ? field({
-        label: '', placeholder: outgoing ? 'Тюбиков выбыло, шт.' : 'Тюбиков поступило, шт.',
-        name: `containers-${item.itemId}`,
-        value: containers, type: 'number', min: '0', step: '1', inputmode: 'numeric',
-      }) : '';
-      const balance = `${numberText(item.balance)} ${item.unit}`;
-      return `<section data-inventory-movement-row data-item-id="${escapeHtml(item.itemId)}"
-          data-row-direction="${escapeHtml(previous?.direction || '')}"
-          data-quantity-unit="${escapeHtml(inputUnit)}">
-        <div class="field-inline-label"><strong>${escapeHtml(item.name)}</strong><span>${escapeHtml(balance)}</span></div>
-        ${showContainers
-          ? twoColumnLayout(quantityInput, containerInput, { ariaLabel: `Количество и тара: ${item.name}` })
-          : quantityInput}
-      </section>`;
-    }).join('');
-    // This selector belongs to Movements, not the Stock card or Orders.
-    // A record's workplace may preselect a location only on an exact match.
-    const places = inventoryLocations();
-    const recordedPlace = places.find(place =>
-      String(place.locationId) === String(record?.workplaceKey || '') ||
-      (!place.isPrimary && String(storageName(place)).trim().toLocaleLowerCase('ru-RU') ===
-        String(record?.workplaceKey || '').trim().toLocaleLowerCase('ru-RU')));
-    const scopedPlace = places.find(place => place.locationId === STOCK_VIEW.storageScope);
-    const initialPlace = recordedPlace?.locationId || (record ? '' : scopedPlace?.locationId || '');
-    const placeSelector = !correcting ? select({
-      label: 'Склад', name: 'storageLocationId', value: initialPlace,
-      options: [{ value: '', label: 'Выберите склад' },
-        ...places.map(place => ({ value: place.locationId, label: storageName(place) }))],
-    }) : '';
-    const editorMarkup = `<form class="form-grid" data-inventory-movement-form>
-      ${placeSelector}
-      ${actualKind === 'RECEIPT' && !correcting ? field({
-        label: 'Поставщик', name: 'supplier', placeholder: 'Необязательно',
-      }) : ''}
-      ${!correcting ? field({
-        label: actualKind === 'RECEIPT' ? 'Дата прихода'
-          : actualKind === 'WRITE_OFF' ? 'Дата окончания' : 'Дата операции',
-        name: 'occurredDate', type: 'date', value: inventoryToday(),
-      }) : ''}
-      ${field({ label: movementNoteLabel(actualKind), name: 'note', value: movement?.note || '' })}
-      ${rowMarkup}
-      <div class="form-error" data-inventory-movement-error role="alert"></div>
-      ${actionBlock(button(correcting ? 'Исправить' : 'Сохранить', { type: 'submit', data: 'data-inventory-movement-save' }))}
-    </form>`;
-    const editorLayer = mountModal(selectionLayer, modal(editorMarkup, { title: movementTitle({ kind: actualKind }), variant: 'q' }));
-    if (!editorLayer) return;
-    const form = editorLayer.querySelector('[data-inventory-movement-form]');
-    const errorHost = editorLayer.querySelector('[data-inventory-movement-error]');
-    const saveButton = editorLayer.querySelector('[data-inventory-movement-save]');
-    bindMovementSubmit({form,saveButton,errorHost,root,movement,record,movementRequestId,getKind:()=>actualKind,
-      close:()=>{editorLayer.v2Close?.();selectionLayer.v2Close?.();},onSaved});
-    notifyContext();
-  });
-  renderChoices();
-  notifyContext();
+  return openMovementDocument(root,{movement,kind:actualKind,record,onSaved,movementRequestId});
 }
 
 /**
@@ -1099,7 +962,7 @@ function stockDesktopColumns(criteria=inventoryCriterionGroups()){
   // remain untouched in Core and in the grouping editor.
   const groups=criteria.filter(group=>!['manufacturer','category','productType'].includes(group.legacyField||group.id)&&!['место','склад','склады','место хранения'].includes(String(group.name).trim().toLowerCase()))
     .map(group=>({key:'criterion:'+group.id,label:group.name,value:item=>stockGroupValue(item,group)}));
-  return [
+  const definitions=[
     {key:'position',label:'№',narrow:true,default:true,value:item=>Number(item.position)>0?String(item.position):''},
     {key:'code',label:'Код',default:true,value:item=>raw(item.code)},
     {key:'sku',label:'Артикул / Штрихкод',header:()=>stockTableHeader('Артикул /','Штрихкод',true),default:true,value:item=>[raw(item.sku),raw(item.barcode)].filter(Boolean).join(' / ')},
@@ -1124,6 +987,9 @@ function stockDesktopColumns(criteria=inventoryCriterionGroups()){
     {key:'minStock',label:'Критический остаток',value:item=>withUnit(inventoryStockThresholdInput(item,item.minStock),item.thresholdUnit||item.receiptUnit||item.unit)},
     {key:'balance',label:'Остаток',narrow:true,default:true,value:item=>{const b=stockTableBalanceValues(item,STOCK_VIEW.storageScope);return withUnit(b.quantity,b.unit);}},
   ];
+  const order=['position','code','name','catalogName','sku','completion','classification',...groups.map(group=>group.key),'storageLocations','supplierNames','receiptUnit','packageQuantity','unit','grossWeight','tareWeight','canConsume','consumeQuantity','price','basePrice','salePrice','minStock','targetStock','balance'];
+  const rank=key=>{const index=order.indexOf(key);return index<0?order.length:index;};
+  return definitions.sort((a,b)=>rank(a.key)-rank(b.key));
 }
 function stockDesktopColumnKey(){
   const profile=getProfile(),id=profile.platformAccountId||profile.id;
@@ -1190,18 +1056,35 @@ function stockMobileViewValues(item){
   return [numberText(inventoryDisplayBalance(item,STOCK_VIEW.storageScope))+' '+(item.unit||''),item.lastPurchasePrice==null?'':moneyText(item.lastPurchasePrice)].filter(Boolean);
 }
 function stockMobileEditFields(items,edit){
+  const criteria=inventoryCriterionGroups();
   const columns=[...stockDesktopColumns().filter(c=>!['classification','sku','unit','grossWeight','salePrice','canConsume'].includes(c.key)),
-    ...inventoryCriterionGroups().map(group=>({key:'criterion:'+group.id,label:group.name})),
+    ...criteria.map(group=>({key:'criterion:'+group.id,label:group.name})),
     {key:'sku',label:'Артикул'},{key:'barcode',label:'Штрихкод'},{key:'consumeUnit',label:'Ед. учёта'},
     {key:'contentAmount',label:'Масса брутто'},{key:'canConsume',label:'Расход'},{key:'canSell',label:'Продажа'},
     {key:'saleMarkup',label:'Наценка'},{key:'saleMarkupMode',label:'Ед. наценки'}];
-  return [...new Map(columns.map(column=>[column.key,column])).values()].filter(column=>column.key==='price'||column.key==='supplierNames'||items.some(item=>stockTableField(item,column.key,inventoryCriterionGroups(),stockTableDraftContext(item,edit.changes.get(String(item.itemId))))));
+  const available=new Map([...new Map(columns.map(column=>[column.key,column])).values()].filter(column=>column.key==='price'||column.key==='supplierNames'||items.some(item=>stockTableField(item,column.key,criteria,stockTableDraftContext(item,edit.changes.get(String(item.itemId)))))).map(column=>[column.key,column]));
+  const isManufacturer=group=>group.legacyField==='manufacturer'||group.id==='manufacturer';
+  const criterionKeys=[...criteria.filter(isManufacturer),...criteria.filter(group=>!isManufacturer(group))].map(group=>'criterion:'+group.id);
+  // Owner-approved row-major order. Keep conditional fields and custom criteria.
+  const sections=[
+    ['position','code','name','catalogName','sku','barcode'],
+    [...criterionKeys,'supplierNames'],
+    ['receiptUnit','packageQuantity','consumeUnit','contentAmount','canConsume','consumeQuantity','tareWeight'],
+    ['price','canSell','saleMarkup','saleMarkupMode'],
+    ['minStock','targetStock'],
+  ];
+  const fields=sections.flatMap((keys,section)=>keys.flatMap(key=>{
+    const column=available.get(key);if(!column)return [];
+    available.delete(key);return [{...column,section}];
+  }));
+  return [...fields,...[...available.values()].map(column=>({...column,section:sections.length}))];
 }
 function openStockMobileEditor(anchor,items,edit,onChange){
   prepareInlineEditorAnchor(anchor);
   const fields=stockMobileEditFields(items,edit);
   if(!fields.length)return openNotice({title:'Редактор',message:'Нет доступных полей.'});
-  const popup=mountModal(anchor,modal('<div class="sort-grouping-options">'+fields.map(column=>compactCheck({label:column.label,checked:false,data:'data-stock-mobile-edit-field="'+escapeHtml(column.key)+'"'})).join('')+'</div>'+
+  const groups=[...new Set(fields.map(field=>field.section))].map(section=>fields.filter(field=>field.section===section));
+  const popup=mountModal(anchor,modal('<div class="sort-grouping-options stock-mobile-edit-fields">'+groups.map(group=>'<div class="stock-mobile-edit-group">'+group.map(column=>compactCheck({label:column.label,checked:false,data:'data-stock-mobile-edit-field="'+escapeHtml(column.key)+'"'})).join('')+'</div>').join('')+'</div>'+
     inlineEditorMenuFooter({disabled:true}),
     {variant:'x',title:'Редактор',surface:'app',className:'people-action-popup people-sort-popup'}));
   if(!popup)return;
@@ -1216,16 +1099,30 @@ function openStockMobileEditor(anchor,items,edit,onChange){
 }
 // Mobile table is an adapter of the same inventoryTable and stockTableCellEditor.
 // Immutable identity is a compact two-line column; selected fields alone scroll.
+// Editing always exposes individual fields; combined cells belong to read mode.
+function stockEditorColumnWidth(key){
+  return ({select:36,identity:110,position:56,code:92,name:164,catalogName:180,sku:116,barcode:148,
+    receiptUnit:76,packageQuantity:76,consumeUnit:76,contentAmount:96,tareWeight:84,consumeQuantity:84,
+    canConsume:72,canSell:72,supplierNames:144,price:100,saleMarkup:88,saleMarkupMode:72,
+    minStock:96,targetStock:96,completion:80,storageLocations:120,basePrice:110,balance:100,netWeight:96})[key]||124;
+}
+function stockEditorColumnHeader(column){
+  const words={catalogName:['Наименование','поставщика'],packageQuantity:['Кол-во','в уп.'],consumeUnit:['Ед.','учёта'],
+    contentAmount:['Масса','брутто'],tareWeight:['Масса','тары'],consumeQuantity:['Кол-во','расхода'],
+    saleMarkupMode:['Ед.','наценки'],minStock:['Критический','остаток'],targetStock:['Желаемый','остаток'],
+    netWeight:['Масса','нетто']};
+  const pair=words[column.key];return pair?stockTableHeader(...pair):escapeHtml(column.label);
+}
 function stockMobileItemTable(rows,selected,edit){
   const fields=edit.mobileFields||[];
   const columns=[
     {key:'select',label:'',header:()=>compactCheck({checked:rows.length>0&&rows.every(item=>selected.has(String(item.itemId))),aria:'Выбрать все позиции таблицы',data:'data-stock-select-all'}),render:item=>compactCheck({checked:selected.has(String(item.itemId)),aria:'Выбрать '+item.name,data:'data-stock-item-check="'+escapeHtml(item.itemId)+'"'})},
-    {key:'identity',label:'Наименование',render:item=>'<div class="stock-mobile-identity"><strong>'+escapeHtml((Number(item.position)>0?item.position+' · ':'')+String(item.name||''))+'</strong><span>'+escapeHtml(item.sku||'')+'</span></div>'},
-    ...fields.map(column=>({key:column.key,label:column.label,render:item=>stockTableCellEditor(item,column,edit)??(['price','supplierNames'].includes(column.key)?stockTableSpecialCell(item,column,edit):null)??'<span class="stock-inline-readonly">—</span>'})),
+    {key:'identity',label:'Позиция',render:item=>'<div class="stock-mobile-identity"><strong>'+escapeHtml((Number(item.position)>0?item.position+' · ':'')+String(item.name||''))+'</strong><span>'+escapeHtml(item.sku||'')+'</span></div>'},
+    ...fields.map(column=>({key:column.key,label:column.label,header:()=>stockEditorColumnHeader(column),render:item=>stockTableCellEditor(item,column,edit)??(['price','supplierNames'].includes(column.key)?stockTableSpecialCell(item,column,edit):null)??'<span class="stock-inline-readonly">—</span>'})),
   ];
-  const widths=columns.map(column=>column.key==='select'?36:column.key==='identity'?144:column.key==='name'||column.key==='catalogName'?180:144);
+  const widths=columns.map(column=>stockEditorColumnWidth(column.key));
   const colgroup='<colgroup>'+widths.map(width=>'<col style="width:'+width+'px">').join('')+'</colgroup>';
-  const table=inventoryTable(rows,columns,'Складские позиции').replace('<table>','<table style="width:'+widths.reduce((sum,width)=>sum+width,0)+'px;table-layout:fixed">'+colgroup);
+  const table=inventoryTable(rows,columns,'Складские позиции').replace('<table>','<table class="stock-field-editor-table" style="width:'+widths.reduce((sum,width)=>sum+width,0)+'px;table-layout:fixed">'+colgroup);
   return mobileInlineTableMarkup(table);
 }
 // Inline editing is a presentation of the existing stock item owner.
@@ -1602,12 +1499,29 @@ function stockTableSpecialCell(item,column,edit){
   }
   return null;
 }
+function stockDesktopEditColumns(visible,criteria=inventoryCriterionGroups()){
+  const field=(key,label)=>({key,label,narrow:true,value:()=>''});
+  const expanded=visible.flatMap(column=>{
+    if(column.key==='sku')return [field('sku','Артикул'),field('barcode','Штрихкод')];
+    if(column.key==='classification')return stockTableClassificationGroups(criteria).map(group=>field('criterion:'+group.id,group.name));
+    if(column.key==='unit')return [field('consumeUnit','Ед. учёта')];
+    if(column.key==='grossWeight')return [field('contentAmount','Масса брутто'),field('netWeight','Масса нетто')];
+    if(column.key==='canConsume')return [field('canConsume','Расход'),field('canSell','Продажа')];
+    if(column.key==='salePrice')return [field('saleMarkup','Наценка'),field('saleMarkupMode','Ед. наценки')];
+    return [column];
+  });
+  const criterionKeys=criteria.map(group=>'criterion:'+group.id);
+  const order=['position','code','name','catalogName','sku','barcode','completion',...criterionKeys,'storageLocations','supplierNames','receiptUnit','packageQuantity','consumeUnit','contentAmount','netWeight','tareWeight','canConsume','consumeQuantity','price','canSell','saleMarkup','saleMarkupMode','basePrice','minStock','targetStock','balance'];
+  const rank=key=>{const index=order.indexOf(key);return index<0?order.length:index;};
+  return [...new Map(expanded.map(column=>[column.key,column])).values()].sort((a,b)=>rank(a.key)-rank(b.key));
+}
 function stockDesktopItemTable(rows,selected,columns,edit=null){
   const definitions=stockDesktopColumns().filter(column=>!edit?.grouped||column.key!=='classification'&&!column.key.startsWith('criterion:'));
   const visible=edit?.active?definitions.filter(column=>column.key==='position'||stockColumnEnabled(column,columns)):stockVisibleColumns(definitions,columns);
+  const individual=edit?.active?stockDesktopEditColumns(visible):visible;
   const tableColumns=edit?.auditOnly?[
     {key:'select',label:'',narrow:true,header:()=>compactCheck({checked:rows.length>0&&rows.every(item=>selected.has(String(item.itemId))),aria:'Выбрать все позиции таблицы',data:'data-stock-select-all'}),render:item=>compactCheck({checked:selected.has(String(item.itemId)),aria:'Выбрать '+item.name,data:'data-stock-item-check="'+escapeHtml(item.itemId)+'"'})},
-    {key:'name',label:'Наименование',render:item=>'<span class="stocktake-identity-name">'+escapeHtml(item.name)+'</span><small class="ui-list__secondary" data-stock-audit-balance>'+escapeHtml(stockAuditCurrentBalance(item))+'</small>'},
+    {key:'name',label:'Наименование',render:item=>'<span class="stocktake-identity-name">'+escapeHtml(item.name)+'</span><small class="ui-list__secondary" data-stock-audit-balance>'+escapeHtml(stockAuditCurrentBalance(item,edit.auditScope))+'</small>'},
     ...stockAuditTableColumns(edit),
   ]:[
     ...(!edit?.active&&STOCK_VIEW.itemsSort==='position-asc'?[{key:'drag',label:'',narrow:true,render:item=>edit?.drag
@@ -1616,14 +1530,23 @@ function stockDesktopItemTable(rows,selected,columns,edit=null){
     {key:'select',label:'',narrow:true,
       header:()=>compactCheck({checked:rows.length>0&&rows.every(item=>selected.has(String(item.itemId))),aria:'Выбрать все позиции таблицы',data:'data-stock-select-all'}),
       render:item=>compactCheck({checked:selected.has(String(item.itemId)),aria:'Выбрать '+item.name,data:'data-stock-item-check="'+escapeHtml(item.itemId)+'"'})},
-    ...visible.flatMap(column=>edit?.active&&column.key==='classification'?stockTableClassificationGroups().map(group=>({key:'criterion:'+group.id,label:group.name,render:item=>stockTableCellEditor(item,{key:'criterion:'+group.id,label:group.name},edit)||''})):[{key:column.key,label:edit?.active&&column.key==='salePrice'?'Наценка':edit?.active&&column.key==='sku'?'Артикул':column.label,header:edit?.active&&['salePrice','sku'].includes(column.key)?undefined:column.header,narrow:column.narrow,render:item=>{
+    ...individual.map(column=>({key:column.key,label:column.label,header:edit?.active?()=>stockEditorColumnHeader(column):column.header,narrow:column.narrow,render:item=>{
+      if(edit?.active){
+        if(column.key==='netWeight'){
+          const content=stockTableContent(stockTablePreview(item,edit));
+          return '<span data-stock-calculated="net">'+escapeHtml(stockTableMeasureText(content.net,content.unit))+'</span>';
+        }
+        // Special purchase/stock read-only cells keep their existing locks.
+        if(!['sku','barcode','canConsume','canSell','saleMarkup','saleMarkupMode','contentAmount','consumeUnit'].includes(column.key)){
+          const special=stockTableSpecialCell(item,column,edit);if(special!==null)return special;
+        }
+        return stockTableCellEditor(item,column,edit)??'<span class="stock-inline-readonly">'+escapeHtml(String(column.value(item)??''))+'</span>';
+      }
       if(column.key==='sku')return stockTableIdentifiers(item,column,edit,false);
       if(column.key==='classification')return stockTableClassification(item,edit);
       const special=stockTableSpecialCell(item,column,edit);if(special!==null)return special;
-      const value=String(column.value(item)??'');
-      if(edit?.active)return stockTableCellEditor(item,column,edit)??'<span class="stock-inline-readonly">'+escapeHtml(value)+'</span>';
-      return escapeHtml(value);
-    }}]),
+      return escapeHtml(String(column.value(item)??''));
+    }})),
     ...(edit?.audit?[
       {key:'auditCount',label:'Шт./Уп.',narrow:true,render:item=>stockTableAuditCell(item,'count',edit)},
       {key:'auditWeight',label:'Вес/шт.',narrow:true,render:item=>stockTableAuditCell(item,'amount',edit)},
@@ -1631,10 +1554,11 @@ function stockDesktopItemTable(rows,selected,columns,edit=null){
     ...(!edit?.active&&!edit?.audit?[{key:'edit',label:'',narrow:true,render:item=>compactButton({kind:'edit',className:'people-table-edit',data:'data-inventory-item="'+escapeHtml(item.itemId)+'"',aria:'Редактировать '+item.name})}]:[]),
   ];
   const widths={drag:36,select:44,edit:36,position:62,sku:142,name:180,catalogName:240,classification:154,storageLocations:136,receiptUnit:88,packageQuantity:76,grossWeight:118,tareWeight:98,unit:76,consumeQuantity:76,canConsume:84,supplierNames:200,price:108,basePrice:110,salePrice:118,targetStock:120,minStock:120,balance:100,completion:80,auditCount:92,auditWeight:92};
-  const total=tableColumns.reduce((sum,c)=>sum+(widths[c.key]||144),0);
-  const flexible=['name','catalogName','supplierNames'].find(key=>tableColumns.some(c=>c.key===key));
-  const colgroup='<colgroup>'+tableColumns.map(c=>'<col'+(c.key===flexible?'':' style="width:'+(widths[c.key]||144)+'px"')+'>').join('')+'</colgroup>';
-  return inventoryTable(rows,tableColumns,'Складские позиции').replace('<table>','<table class="stock-table-fixed" style="width:'+(flexible?'max(100%, '+total+'px)':total+'px')+';table-layout:fixed">'+colgroup);
+  const width=c=>edit?.active&&!edit.auditOnly?stockEditorColumnWidth(c.key):(widths[c.key]||144);
+  const total=tableColumns.reduce((sum,c)=>sum+width(c),0);
+  const flexible=edit?.active&&!edit.auditOnly?null:['name','catalogName','supplierNames'].find(key=>tableColumns.some(c=>c.key===key));
+  const colgroup='<colgroup>'+tableColumns.map(c=>'<col'+(c.key===flexible?'':' style="width:'+width(c)+'px"')+'>').join('')+'</colgroup>';
+  return inventoryTable(rows,tableColumns,'Складские позиции').replace('<table>','<table class="stock-table-fixed'+(edit?.active&&!edit.auditOnly?' stock-field-editor-table':'')+'" style="width:'+(flexible?'max(100%, '+total+'px)':total+'px')+';table-layout:fixed">'+colgroup);
 }
 
 // Inventory counting is a mode of the existing stock DataTable, not a
@@ -1645,29 +1569,28 @@ function stockAuditTableColumns(edit){
     {key:'auditWeight',label:'Масса / объём',narrow:true,render:item=>stockTableAuditCell(item,'amount',edit)},
   ];
 }
-function stockAuditCurrentBalance(item){
-  return stocktakeBalanceLabel(item,stockTableBalanceValues(item,STOCK_VIEW.storageScope));
+function stockAuditCurrentBalance(item,scope=STOCK_VIEW.storageScope){
+  return stocktakeBalanceLabel(item,stockTableBalanceValues(item,scope));
 }
 function stockAuditMobileRows(rows,selected,edit){
   return mobileCatalogTable(rows,'data-stock-audit-mobile-list',item=>mobileCatalogRow({
     attribute:'data-stock-audit-row="'+escapeHtml(item.itemId)+'"',
     check:compactCheck({checked:selected.has(String(item.itemId)),aria:'Выбрать '+item.name,data:'data-stock-item-check="'+escapeHtml(item.itemId)+'"'}),
-    identity:list({className:'ui-list--dense',items:[{title:item.name,secondary:stockAuditCurrentBalance(item)}]}),
+    identity:list({className:'ui-list--dense',items:[{title:item.name,secondary:stockAuditCurrentBalance(item,edit.auditScope)}]}),
     cells:'<div class="inventory-order-mobile-quantity">'+stockTableAuditCell(item,'count',edit)+'</div>'+
       '<div class="inventory-order-mobile-quantity">'+stockTableAuditCell(item,'amount',edit)+'</div>',
   }));
 }
-function openStockTableAudit(root,{ids=[],manufacturer='',onSaved=()=>{}}={}){
+function openStockTableAudit(root,{ids=[],manufacturer='',scope=STOCK_VIEW.storageScope,onSaved=()=>{}}={}){
   // The existing stocktake API adjusts the aggregate warehouse only.
-  if(STOCK_VIEW.storageScope!==INVENTORY_TOTAL_SCOPE)return openNotice({title:'Инвентаризация',message:'Инвентаризация доступна для общего склада.'});
-  const scope=ids.length?ids:inventoryAuditScope({manufacturer});
-  const items=inventoryAuditItems([...new Set(scope.map(String))]);
+  if(scope!==INVENTORY_TOTAL_SCOPE)return openNotice({title:'Инвентаризация',message:'Инвентаризация доступна для общего склада.'});
+  const items=stockOperationItems(inventoryAuditItems(ids.length?[...new Set(ids.map(String))]:inventoryAuditScope({manufacturer})),manufacturer);
   if(!items.length)return openNotice({title:'Инвентаризация',message:'В текущей выборке нет позиций.'});
   const desktop=inventoryDesktop(root),edit=stockTableEditState();
-  edit.audit=true;edit.auditOnly=true;
-  const criteria=inventoryCriterionGroups(),rootCriterion=stockRootCriterion(criteria);
+  edit.audit=true;edit.auditOnly=true;edit.auditScope=scope;
+  const criteria=inventoryCriterionGroups();
   const grouping=readStockDesktopGrouping(),expanded=new Map();
-  const selected=new Set(ids.map(String));
+  const selected=new Set(ids.map(String).filter(id=>items.some(item=>String(item.itemId)===id)));
   const byId=new Map(items.map(item=>[String(item.itemId),item]));
   let sort='position-asc',visible=[],membership=new Map();
   const availableFilters=inventoryAuditFilters(items,manufacturer);
@@ -1730,8 +1653,8 @@ function openStockTableAudit(root,{ids=[],manufacturer='',onSaved=()=>{}}={}){
     visible=sortItems(items.filter(item=>(!needle||itemSearchText(item).includes(needle))&&availableFilters.every(({key})=>!filters[key]||criterionValue(item,key)===filters[key])),sort,true);
     const rail=host.querySelector('[data-stock-mobile-table-scroll],.ui-data-table'),left=rail?.scrollLeft||0,top=rail?.scrollTop||0;
     host.innerHTML=visible.length?(desktop?stockDesktopItemTable(visible,selected,{},edit):stockAuditMobileRows(visible,selected,edit)):emptyState('Ничего не найдено','Измените поиск или фильтр.');
-    // Preserve the manufacturer band even when a product has no manufacturer.
-    const levels=[rootCriterion,...stockDisplayLevels(stockNestedCriteria(criteria),grouping)];
+    // The manufacturer is already the parent Z2; repeat it only from Z1.
+    const levels=stockOperationLevels(criteria,manufacturer,stockDisplayLevels(stockNestedCriteria(criteria),grouping));
     const groupItems=visible.map(item=>({...item,manufacturer:manufacturerName(item)}));
     if(desktop){
       membership=applyInventoryTableHierarchy(host,groupItems,levels,expanded,selected,{openAll:true,countColumns:2});
@@ -1820,7 +1743,7 @@ function inventoryStocktakeLine(item,measurement,expected,beforeTubes){
 }
 function stockTablePlanAudit(edit,items,updates=[]){
   if(!edit.auditDrafts.size)return [];
-  if(STOCK_VIEW.storageScope!==INVENTORY_TOTAL_SCOPE)throw new Error('Инвентаризация доступна для общего склада.');
+  if((edit.auditScope??STOCK_VIEW.storageScope)!==INVENTORY_TOTAL_SCOPE)throw new Error('Инвентаризация доступна для общего склада.');
   const current=new Map(items.map(item=>[String(item.itemId),item]));
   const patches=new Map(updates.map(row=>[String(row.itemId),row.patch])),lines=[];
   for(const [id,draft] of edit.auditDrafts){
@@ -2361,7 +2284,7 @@ function openManufacturerStock(root, manufacturer, groupContext = null) {
   });
   operationsButton?.addEventListener('click',event=>{
     if(tableEdit.active||tableEdit.busy||stockTableDirty(tableEdit)||stockTableAuditDirty(tableEdit))return;
-    openStockOperations(event.currentTarget,layer,renderList,{ids:[...selectedStockItems],manufacturer:actualManufacturer});
+    openStockOperations(event.currentTarget,layer,renderList,{ids:[...selectedStockItems],manufacturer});
   });
   deleteButton?.addEventListener('click', deleteSelected);
 
@@ -2597,15 +2520,14 @@ function openManufacturerStock(root, manufacturer, groupContext = null) {
       ? { [first.legacyField]:value?.name || '' }
       : first && value ? { criteriaValues:{[first.id]:value.id} }
       : { manufacturer:manufacturer===EMPTY_MANUFACTURER?'':manufacturer };
-    openStockCreateOptions(root,renderList,defaults,event.currentTarget);
+    openStockCreateOptions(root,renderList,defaults,event.currentTarget,manufacturer);
   });
   renderList();
   notifyContext();
 }
 
-function movementJournalMarkup() {
-  const documents = currentMovementDocuments().sort((a,b)=>new Date(b.occurredAt)-new Date(a.occurredAt));
-  if (!documents.length) return emptyState('Движений пока нет', 'Добавьте операцию через +.');
+function movementJournalMarkup(documents = currentMovementDocuments().sort((a,b)=>new Date(b.occurredAt)-new Date(a.occurredAt)), filtered=false) {
+  if (!documents.length) return filtered?emptyState('Движений не найдено','Измените поиск или фильтр.'):emptyState('Движений пока нет', 'Добавьте операцию через +.');
   return v2ListEntries(documents.map(movement => {
     const operation=movementDesktopOperation(movement),status=movementDesktopStatus(movement);
     return v2ListEntry({
@@ -2664,7 +2586,7 @@ function movementRecipeGroups(movement, record, movements) {
       expected.set(id, (expected.get(id) || 0) + qty);
       rows.push({...line, quantity: qty});
     }
-    if (rows.length) groups.push({name:String(group.name || '').trim(),rows});
+    if (rows.length) groups.push({name:String(group.name || '').trim(),level:'group',rows});
   }
   if (!groups.some(group => group.name) || source.size !== expected.size ||
       [...source].some(([id,line]) => !expected.has(id) || Math.abs(Number(line.quantity) - expected.get(id)) > 0.000001)) return null;
@@ -2693,7 +2615,7 @@ function movementDocumentGroups(members,record,all,people,procedures,orders) {
     const group=byProcedure.get(key);
     const recipe=group.length===1?movementRecipeGroups(group[0],record,all):null;
     const name=movementDisplayContext(group[0],people,procedures,record,orders).procedure||'Без процедуры';
-    result.push({name,rows:recipe?recipe.filter(section=>!section.name).flatMap(section=>section.rows):group.flatMap(m=>m.lines||[]),children:recipe?recipe.filter(section=>section.name):[]});
+    result.push({name,level:'system',rows:recipe?recipe.filter(section=>!section.name).flatMap(section=>section.rows):group.flatMap(m=>m.lines||[]),children:recipe?recipe.filter(section=>section.name):[]});
   }
   return result;
 }
@@ -2815,36 +2737,11 @@ function movementCanCorrect(movement){
 // One shared table, nested disclosure rows, one count per heading.
 // Keep the existing Stock/DDS triangle and group/value palette.
 function applyMovementRecipeHierarchy(host, groups, {stockGrouped=false}={}) {
-  const body=host?.querySelector('tbody');
-  if(!body)return;
-  const rows=[...body.rows];
-  if(rows.length!==groups.flatMap(movementGroupRows).length)return;
-  const width=host.querySelector('thead tr').cells.length;
-  const doc=body.ownerDocument,fragment=doc.createDocumentFragment(),entries=[];
-  let offset=0;
-  const append=(group,ancestors=[])=>{
-    const tr=doc.createElement('tr');tr.dataset.tableGroupLevel=group.level||(ancestors.length?'value':'group');
-    if(group.color)tr.style.cssText=stockColorStyle(group.color);
-    const heading=doc.createElement('td');heading.colSpan=width-1;
-    const details=doc.createElement('details');details.className='dds-table-disclosure';details.open=!stockGrouped&&ancestors.length===0;
-    const summary=doc.createElement('summary');summary.className='inventory-editor-summary';
-    summary.textContent=group.name||'Без группы';summary.style.paddingLeft=(12+ancestors.length*20)+'px';
-    details.append(summary);heading.append(details);
-    const count=doc.createElement('td');count.dataset.movementGroupCount='';count.textContent=String(movementGroupRows(group).length);
-    tr.append(heading,count);fragment.append(tr);
-    const entry={tr,details,ancestors,leaves:[]};entries.push(entry);
-    entry.leaves=rows.slice(offset,offset+(group.rows||[]).length);offset+=entry.leaves.length;
-    for(const row of entry.leaves)fragment.append(row);
-    for(const child of group.children||[])append(child,[...ancestors,entry]);
-    details.addEventListener('toggle',sync);
-  };
-  const sync=()=>{for(const entry of entries){
-    const hidden=entry.ancestors.some(parent=>!parent.details.open);
-    entry.tr.hidden=hidden;
-    for(const row of entry.leaves)row.hidden=hidden||!entry.details.open;
-  }};
-  for(const group of groups)append(group);
-  body.append(fragment);sync();
+  return applyNestedTableHierarchy(host,groups,{
+    openGroup:(_group,ancestors)=>!stockGrouped&&ancestors.length===0,
+    groupStyle:group=>group.color?stockColorStyle(group.color):'',
+    countAttribute:'data-movement-group-count',
+  });
 }
 
 function openMovementDetails(root, movementId) {
@@ -2852,69 +2749,44 @@ function openMovementDetails(root, movementId) {
   if (!movement) return;
   const document=currentMovementDocuments().find(row=>row.members.some(member=>member.movementId===movementId));
   if(!document)return;
-  const canCorrect=movementCanCorrect(movement);
+  const desktop=inventoryDesktop(root),canCorrect=movementCanCorrect(movement);
   const status=movementDesktopStatus(document),note=document.notes;
-  const display=document.display;
-  if(inventoryDesktop(root)){
-    const lines=document.lines;
-    const columns=[
-      {key:'name',label:'Наименование',render:line=>escapeHtml(line.name||getInventoryItem(line.itemId)?.name||'Позиция')},
-      ...(movement.kind==='ADJUSTMENT'?[{key:'expected',label:'Остаток до',render:line=>movementAuditValue(line,'expectedQuantity')},{key:'actual',label:'Остаток после',render:line=>movementAuditValue(line,'actualQuantity')}]:[]),
-      ...(movement.kind==='TRANSFER'&&!document.pairedTransfer?[{key:'storage',label:'Склад',render:line=>escapeHtml(movementLocationLabel(line.storageLocationId||'primary'))}]:[]),
-      {key:'quantity',label:movement.kind==='ADJUSTMENT'?'Разница':'Кол-во',narrow:movement.kind!=='ADJUSTMENT',render:line=>movement.kind==='ADJUSTMENT'?movementAuditDifference(line):escapeHtml((document.pairedTransfer?'':movementSign(line))+numberText(line.quantity)+' '+(line.unit||getInventoryItem(line.itemId)?.unit||''))}
-    ];
-    const recipe=document.groups;
-    const movementTable=recipe
-      ? '<div data-movement-recipe-groups>'+inventoryTable(lines,columns,'Движение')+'</div>'
-      : inventoryTable(lines,columns,'Движение');
-    const markup='<div class="form-grid">'+
-      '<div>'+escapeHtml(movementMoment(movement.occurredAt))+'</div>'+
-      (status?'<div>'+escapeHtml(status)+'</div>':'')+
-      (display.code||display.name?'<div>'+escapeHtml([display.code,display.name].filter(Boolean).join(' · '))+'</div>':'')+
-      (!recipe&&display.procedure?'<div>'+escapeHtml(display.procedure)+'</div>':'')+
-      (note?'<div>Примечание: '+escapeHtml(note)+'</div>':'')+
-      '<p class="inventory-movement-count" data-movement-detail-count>'+lines.length+'</p>'+
-      movementTable+
-      (canCorrect?actionBlock(button('Исправить',{data:'data-inventory-movement-correct'})):'')+'</div>';
-    const layer=mountModal(root,modal(markup,{title:movementDesktopOperation(movement),variant:'q',className:'inventory-movement-desktop-q'+(movement.kind==='ADJUSTMENT'?' inventory-movement-audit-detail-q':'')}));
-    if(recipe)applyMovementRecipeHierarchy(layer?.querySelector('[data-movement-recipe-groups]'),recipe,{stockGrouped:document.stockGrouped});
-    const action=layer?.querySelector('[data-inventory-movement-correct]');
-    movementDesktopQAction(layer,action);
-    action?.addEventListener('click',()=>{layer.v2Close?.();openMovementEditor(root,movementId);});
-    return;
-  }
-  // Mobile keeps the existing list/detail components, but reads the same document.
-  const quantity=line=>numberText(line.quantity)+' '+(line.unit||getInventoryItem(line.itemId)?.unit||'');
-  const mobileRows=rows=>details(rows.map(line=>{
-    const name=line.name||getInventoryItem(line.itemId)?.name||'Позиция';
-    if(movement.kind==='ADJUSTMENT'){
-      const before=movementAuditValues(line,'expectedQuantity').join(' · ');
-      const after=movementAuditValues(line,'actualQuantity').join(' · ');
-      const difference=movementAuditDifferenceValues(line).join(' · ');
-      return {left:[name,[before,after].filter(Boolean).join(' → ')].filter(Boolean).join(' · '),right:difference||after};
-    }
-    const place=(!document.pairedTransfer&&['TRANSFER','SUPPLIER_RETURN'].includes(movement.kind))?movementLocationLabel(line.storageLocationId||'primary'):'';
-    return {left:[name,place].filter(Boolean).join(' · '),right:(document.pairedTransfer?'':movementSign(line))+quantity(line)};
-  }),{variant:'split'});
-  const renderGroup=(group,depth=0)=>{
-    const content=mobileRows(group.rows||[])+(group.children||[]).map(child=>renderGroup(child,depth+1)).join('');
-    return catalogDisclosure(group.name||'Без группы',content,depth>0,movementGroupRows(group).length,'','',group.level||'',group.color||'')
-      .replace('<details>',depth===0&&!document.stockGrouped?'<details open>':'<details>');
-  };
-  const content=document.groups?document.groups.map(group=>renderGroup(group)).join(''):mobileRows(document.lines);
-  const markup='<div class="form-grid">'+
-    '<p>'+escapeHtml(movementMoment(movement.occurredAt))+'</p>'+
-    (status?'<p>'+escapeHtml(status)+'</p>':'')+
-    (display.code||display.name?'<p>'+escapeHtml([display.code,display.name].filter(Boolean).join(' · '))+'</p>':'')+
-    (!document.groups&&display.procedure?'<p>'+escapeHtml(display.procedure)+'</p>':'')+
-    (note?'<p>Примечание: '+escapeHtml(note)+'</p>':'')+
-    '<p data-movement-detail-count>'+document.lines.length+'</p>'+
-    '<div data-movement-mobile-detail>'+content+'</div>'+
+  const display=document.display,lines=document.lines;
+  const columns=[
+    {key:'name',label:'Наименование',render:line=>escapeHtml(line.name||getInventoryItem(line.itemId)?.name||'Позиция')},
+    ...(movement.kind==='ADJUSTMENT'?[{key:'expected',label:'Остаток до',render:line=>movementAuditValue(line,'expectedQuantity')},{key:'actual',label:'Остаток после',render:line=>movementAuditValue(line,'actualQuantity')}]:[]),
+    ...(['TRANSFER','SUPPLIER_RETURN'].includes(movement.kind)&&!document.pairedTransfer?[{key:'storage',label:'Склад',render:line=>escapeHtml(movementLocationLabel(line.storageLocationId||'primary'))}]:[]),
+    {key:'quantity',label:movement.kind==='ADJUSTMENT'?'Разница':'Кол-во',narrow:movement.kind!=='ADJUSTMENT',render:line=>movement.kind==='ADJUSTMENT'?movementAuditDifference(line):escapeHtml((document.pairedTransfer?'':movementSign(line))+numberText(line.quantity)+' '+(line.unit||getInventoryItem(line.itemId)?.unit||''))}
+  ];
+  const recipe=document.groups;
+  // A read-only document uses the same native table and hierarchy on both screens.
+  const table=inventoryTable(lines,columns,'Движение');
+  const metadata='<div data-movement-detail-meta>'+
+    '<div data-movement-detail-date>'+escapeHtml(movementMoment(movement.occurredAt))+'</div>'+
+    (display.code||display.name?'<div data-movement-detail-person>'+escapeHtml([display.code,display.name].filter(Boolean).join(' · '))+'</div>':'')+
+    (!recipe&&display.procedure?'<div>'+escapeHtml(display.procedure)+'</div>':'')+
+    (note?'<div data-movement-detail-note>Примечание: '+escapeHtml(note)+'</div>':'')+'</div>';
+  const markup='<div data-movement-detail-document>'+metadata+
+    '<div class="ui-table-totals" data-table-totals-align="end" data-movement-detail-summary><output data-movement-detail-count aria-label="Количество позиций">'+lines.length+'&nbsp;поз.</output></div>'+
+    '<div'+(recipe?' data-movement-recipe-groups':'')+(desktop?'':' data-movement-mobile-detail')+' data-movement-detail-table>'+table+'</div>'+
     (canCorrect?actionBlock(button('Исправить',{data:'data-inventory-movement-correct'})):'')+'</div>';
-  const layer=mountModal(root,modal(markup,{title:movementDesktopOperation(movement),variant:'q'}));
-  layer?.querySelector('[data-inventory-movement-correct]')?.addEventListener('click',()=>{
-    layer.v2Close?.();openMovementEditor(root,movementId);
-  });
+  const title=[movementDesktopOperation(document),status].filter(Boolean).join(' · ');
+  const layer=mountModal(root,modal(markup,{title,variant:'q',surface:'app',className:'inventory-movement-detail-q'+(desktop?' inventory-movement-desktop-q':'')+(movement.kind==='ADJUSTMENT'?' inventory-movement-audit-detail-q':'')}));
+  if(!layer)return;
+  if(recipe)applyMovementRecipeHierarchy(layer.querySelector('[data-movement-recipe-groups]'),recipe,{stockGrouped:document.stockGrouped});
+  const action=layer.querySelector('[data-inventory-movement-correct]');
+  if(desktop)movementDesktopQAction(layer,action);
+  else if(action)moveDesktopQTool(action,{compactHeader:true});
+  else {
+    // Same compact Q title row as stocktake, without inventing a dummy action.
+    const heading=layer.querySelector('[data-v2-q-header-content] > .v2-q-title');
+    const sheet=heading?.closest('.v2-layer--standard');
+    if(heading&&sheet){
+      const row=heading.ownerDocument.createElement('div');row.className='desktop-q-toolbar ui-header-actions';
+      sheet.setAttribute('data-q-compact-header','');heading.replaceWith(row);row.append(heading);
+    }
+  }
+  action?.addEventListener('click',()=>{layer.v2Close?.();openMovementEditor(root,movementId);});
 }
 
 function inventoryAuditScope({ manufacturer = '' } = {}) {
@@ -2950,165 +2822,6 @@ function inventoryAuditFilters(items, manufacturer = '') {
     return { key, label, options: [{ value: '', label: 'Все' }, ...options.map(value => ({ value, label: value }))] };
   }).filter(filter => filter.options.length > 2);
 }
-
-function openInventoryAuditSelection(root, { manufacturer = '', onSaved = () => {} } = {}) {
-  const ids = [...new Set(inventoryAuditScope({ manufacturer }))];
-  if (!ids.length) {
-    openNotice({ title: 'Инвентаризация', message: 'В текущей выборке нет позиций.' });
-    return null;
-  }
-  const availableFilters = inventoryAuditFilters(inventoryAuditItems(ids), manufacturer);
-  const filterValues = Object.fromEntries(availableFilters.map(({ key }) => [key, '']));
-  const markup = `${workspaceHeaderContext({
-    title: 'Инвентаризация',
-  })}<div class="form-grid" data-inventory-audit-selection>
-    ${select({ label: '', name: 'auditKind', value: 'stock', options: [
-      { value: 'stock', label: 'Остатки' },
-      { value: 'data', label: 'Данные' },
-    ] })}
-    <div data-inventory-audit-data-settings hidden>
-      ${twoColumnLayout(
-        select({ label: 'Что изменить', name: 'auditField', value: 'category',
-          options: INVENTORY_AUDIT_EDIT_FIELDS.map(({ value, label }) => ({ value, label })) }),
-        `<div class="inventory-audit-value-cell">
-          <div class="inventory-audit-value-heading"><span>На что изменить</span><span>Всем</span></div>
-          <div class="inventory-audit-value-line">
-            <div data-inventory-audit-common-value></div>
-            <div class="inventory-audit-common-check">
-              ${compactCheck({ label: '', data: 'data-inventory-audit-apply-all',
-                aria: 'Применить одно значение ко всем выбранным' })}
-            </div>
-          </div>
-        </div>`,
-        { ariaLabel: 'Какие данные и на что изменить' },
-      )}
-    </div>
-    ${compactCheck({ label: 'Выбрать все показанные', data: 'data-inventory-audit-all' })}
-    <p data-inventory-audit-count>Выбрано 0 из ${ids.length}</p>
-    <div data-inventory-audit-list></div>
-    <p class="form-error" role="status" data-inventory-audit-status></p>
-    ${actionBlock(button('Продолжить', { data: 'data-inventory-audit-next' }))}
-  </div>`;
-  // The shared Q query row owns search and its direct filter.
-  const layer = mountModal(root, modal(markup, { variant: 'q' }));
-  if (!layer) return null;
-  const header = layer.querySelector('[data-v2-q-header-content]');
-  if (header) header.innerHTML = '<div class="ui-header-query">'+stockSearchField('', 'data-inventory-audit-search')+compactButton({kind:'filter',data:'data-inventory-audit-filter',aria:'Фильтр'})+'</div>';
-  const search = layer.querySelector('[data-inventory-audit-search]');
-  const list = layer.querySelector('[data-inventory-audit-list]');
-  const all = layer.querySelector('[data-inventory-audit-all]');
-  const count = layer.querySelector('[data-inventory-audit-count]');
-  const next = layer.querySelector('[data-inventory-audit-next]');
-  const kindSelector = layer.querySelector('[name="auditKind"]');
-  const fieldSelector = layer.querySelector('[name="auditField"]');
-  const settings = layer.querySelector('[data-inventory-audit-data-settings]');
-  const checkbox = layer.querySelector('[data-inventory-audit-apply-all]');
-  const valueHost = layer.querySelector('[data-inventory-audit-common-value]');
-  const status = layer.querySelector('[data-inventory-audit-status]');
-  const selected = new Set();
-  let visible = [];
-  let busy = false;
-
-  const isData = () => kindSelector?.value === 'data';
-  const isCommon = () => isData() && Boolean(checkbox?.checked);
-  const sync = () => {
-    if (count) count.textContent = `Выбрано ${selected.size} из ${ids.length}`;
-    if (next) {
-      next.disabled = busy || !selected.size;
-      next.textContent = `Продолжить · ${selected.size}`;
-    }
-    if (all) {
-      all.checked = visible.length > 0 && visible.every(id => selected.has(id));
-      all.disabled = busy || !visible.length;
-    }
-  };
-  const render = () => {
-    const needle = normalizedSearch(search?.value);
-    const items = inventoryAuditItems(ids).filter(item =>
-      (!needle || `${manufacturerName(item)} ${itemSearchText(item)}`.toLocaleLowerCase('ru-RU').includes(needle))
-      && availableFilters.every(({ key }) => !filterValues[key] || String(item[key] ?? '').trim() === filterValues[key]))
-      .sort(inventoryPositionComparator);
-    visible = items.map(item => item.itemId);
-    if (list) list.innerHTML = items.length
-      ? items.map(item => compactCheck({
-        label: inventoryAuditItemLabel(item, !manufacturer),
-        checked: selected.has(item.itemId),
-        data: `data-inventory-audit-item="${escapeHtml(item.itemId)}"`,
-      })).join('')
-      : emptyState('Ничего не найдено', 'Измените поиск.');
-    sync();
-  };
-  const syncValue = () => {
-    if (!valueHost) return;
-    const enabled = isCommon();
-    valueHost.querySelectorAll('input, button').forEach(control => {
-      control.disabled = !enabled;
-    });
-    sync();
-  };
-  const renderValue = () => {
-    const definition = inventoryAuditFieldDefinition(fieldSelector?.value);
-    if (!definition || !valueHost) return;
-    valueHost.innerHTML = inventoryAuditDataControl(definition, 'auditValue');
-    syncValue();
-    if (status) status.textContent = '';
-  };
-  const syncKind = () => {
-    if (settings) settings.hidden = !isData();
-    syncValue();
-    if (status) status.textContent = '';
-  };
-  kindSelector?.addEventListener('change', syncKind);
-  fieldSelector?.addEventListener('change', renderValue);
-  checkbox?.addEventListener('change', syncValue);
-  list?.addEventListener('change', event => {
-    const input = event.target.closest?.('[data-inventory-audit-item]');
-    if (!input || busy) return;
-    if (input.checked) selected.add(input.dataset.inventoryAuditItem);
-    else selected.delete(input.dataset.inventoryAuditItem);
-    sync();
-  });
-  all?.addEventListener('change', () => {
-    if (busy) return;
-    visible.forEach(id => all.checked ? selected.add(id) : selected.delete(id));
-    render();
-  });
-  search?.addEventListener('input', render);
-  layer.querySelector('[data-inventory-audit-filter]')?.addEventListener('click', event => {
-    openInventoryItemFilters(event.currentTarget, availableFilters, filterValues, render);
-  });
-  next?.addEventListener('click', async () => {
-    if (busy || !selected.size) return;
-    const dataMode = isData();
-    const common = isCommon();
-    const initialCommonValue = common
-      ? String(valueHost?.querySelector('[name="auditValue"]')?.value ?? '').trim()
-      : '';
-    openInventoryAuditCriteria(layer, {
-      mode: dataMode ? 'data' : 'stock',
-      ids: [...selected],
-      fieldName: fieldSelector?.value || 'category',
-      ...(dataMode ? { keepOpen: true, initialCommon: common, initialCommonValue } : {}),
-      onSaved: () => {
-        if (!dataMode) {
-          layer.v2Close?.();
-          onSaved();
-          return;
-        }
-        // A completed data operation refreshes Q1, but never closes its Q2 editor.
-        selected.clear();
-        render();
-        onSaved();
-      },
-    });
-  });
-  renderValue();
-  syncKind();
-  render();
-  notifyContext();
-  return layer;
-}
-
 
 function inventoryAuditInput(item, index) {
   const previous = isWeighedInventoryItem(item)
@@ -4054,7 +3767,7 @@ function openInventoryAuditCriteria(root, {
 }
 
 
-function openStockCreateOptions(root, onChanged, defaults = {}, anchor = null) {
+function openStockCreateOptions(root, onChanged, defaults = {}, anchor = null, manufacturer = '') {
   const content = '<div class="people-action-menu">' +
     button('Позиция', { variant: 'secondary', data: 'data-stock-create-manual' }) +
     button('Каталог', { variant: 'secondary', data: 'data-stock-create-supplier' }) +
@@ -4071,7 +3784,7 @@ function openStockCreateOptions(root, onChanged, defaults = {}, anchor = null) {
     layer.v2Close?.();
     try {
       const { openSupplierCatalogCreation } = await import('./counterparties.js');
-      await openSupplierCatalogCreation(onChanged);
+      await openSupplierCatalogCreation(onChanged,null,{manufacturer});
     } catch (error) {
       openNotice({ title: 'Контрагенты',
         message: error instanceof Error ? error.message : 'Не удалось открыть контрагентов.' });
@@ -4090,7 +3803,8 @@ function stockOperationChoices(){
 function openStockOperations(anchor,root,onSaved,{ids=[],manufacturer=''}={}){
   const options=stockOperationChoices();
   if(!options.length)return;
-  const selected=[...new Set(ids.map(String))].filter(id=>Boolean(getInventoryItem(id)));
+  const selected=stockOperationItems([...new Set(ids.map(String))].map(getInventoryItem).filter(Boolean),manufacturer).map(item=>String(item.itemId));
+  if(ids.length&&!selected.length)return openNotice({title:'Действия',message:'Выбранные позиции больше недоступны.'});
   const menu=mountModal(anchor,modal('<div class="people-action-menu">'+options.map(option=>
     button(option.label,{variant:'secondary',data:'data-stock-operation="'+option.id+'"'})).join('')+'</div>',
     {title:'Действия',variant:'x',xRole:'action',surface:'app',className:'people-action-popup'}));
@@ -4099,7 +3813,7 @@ function openStockOperations(anchor,root,onSaved,{ids=[],manufacturer=''}={}){
     const action=control.dataset.stockOperation;
     menu.v2Close?.();
     if(!stockOperationChoices().some(option=>option.id===action))return;
-    if(action==='order')void openInventoryOrderFromStock(root,selected,onSaved);
+    if(action==='order')void openInventoryOrderFromStock(root,selected,onSaved,{manufacturer});
     else if(action==='audit'){
       openStockTableAudit(root,{ids:selected,manufacturer,onSaved});
     }else if(action==='transfer')openInventoryTransfer(onSaved,{selectedItemIds:selected,
@@ -4236,49 +3950,65 @@ function renderStock(root) {
   notifyContext();
 }
 
+function movementOperationChoices(){
+  return ['RECEIPT','CONSUMPTION','TRANSFER','WRITE_OFF','RETURN',...(canUseCapability('inventory.stocktake.access')?['ADJUSTMENT']:[])].map(kind=>({kind,label:movementTitle({kind})}));
+}
+function openMovementOperations(anchor,root,refresh){
+  const menu=mountModal(anchor,modal('<div class="people-action-menu">'+movementOperationChoices().map(({kind,label})=>button(label,{variant:'secondary',data:'data-movement-operation="'+kind+'"'})).join('')+'</div>',{title:'Операция',variant:'x',xRole:'action',surface:'app',className:'people-action-popup'}));
+  menu?.querySelectorAll('[data-movement-operation]').forEach(control=>control.addEventListener('click',()=>{
+    const kind=control.dataset.movementOperation;
+    if(!movementOperationChoices().some(option=>option.kind===kind))return;
+    menu.v2Close?.();
+    if(kind==='TRANSFER')return openInventoryTransfer(refresh);
+    if(kind==='ADJUSTMENT')return openStockTableAudit(root,{scope:INVENTORY_TOTAL_SCOPE,onSaved:refresh});
+    return openMovementEditor(root,'',kind,{onSaved:refresh});
+  }));
+}
 function renderMovements(root) {
   const desktop=inventoryDesktop(root);
   root.innerHTML = `${context('Движения', {
     c: null,
-  })}${desktop?'<div data-inventory-desktop-table data-inventory-movement-register></div>':movementJournalMarkup()}`;
-  const mobileMovementTools='<div class="ui-header-actions">'+button('+',{data:'data-inventory-add-movement',aria:'Добавить движение'})+'</div>';
+  })}<div data-inventory-movement-register${desktop?' data-inventory-desktop-table':''}></div>`;
+  const mobileMovementTools='<div class="ui-header-action-stack"><div class="ui-header-actions">'+button(ADD_ICON,{variant:'primary',data:'data-inventory-add-movement',aria:'Добавить движение'})+'</div><div class="ui-header-query">'+stockSearchField('','data-inventory-movement-search')+compactButton({kind:'filter',data:'data-inventory-movement-filter aria-pressed="false"',aria:'Фильтр'})+compactButton({kind:'sort',data:'data-inventory-movement-sort',aria:'Сортировка'})+'</div></div>';
   const header=desktop?inventoryDesktopHeader(root,'Движения',field({name:'inventoryMovementSearch',type:'search',placeholder:'Поиск',autocomplete:'off',data:'data-inventory-movement-search'}),[
     {kind:'filter',data:'data-inventory-movement-filter',aria:'Фильтр'},
     {kind:'sort',data:'data-inventory-movement-sort',aria:'Сортировка'},
     {label:DATA_EXCHANGE_ICON,className:'v2-desktop-tool-icon',data:'data-inventory-desktop-excel',aria:'Excel движений'},
-    {label:'+',className:'v2-desktop-tool-primary',data:'data-inventory-add-movement',aria:'Добавить движение'},
+    {label:ADD_ICON,variant:'primary',className:'v2-desktop-tool-primary',data:'data-inventory-add-movement',aria:'Добавить движение'},
   ]):setV2ZHeaderRows(root,[mobileMovementTools])[0];
   if(!desktop&&!header)root.insertAdjacentHTML('afterbegin',mobileMovementTools);
-  const host=root.querySelector('[data-inventory-desktop-table]');
+  const host=root.querySelector('[data-inventory-movement-register]');
+  const tools=header||root;
   if(host){
-    const search=header?.querySelector('[data-inventory-movement-search]');
+    const search=tools.querySelector('[data-inventory-movement-search]');
     let filters={kind:'',status:'',client:''},sort='recent';
     const refresh=()=>{
       const term=normalizedSearch(search?.value||'');
       const rows=currentMovementDocuments()
         .filter(m=>(!filters.kind||movementDesktopOperation(m)===filters.kind)&&(!filters.status||(filters.status==='__none__'?!movementDesktopStatus(m):movementDesktopStatus(m)===filters.status))&&(!filters.client||[m.display.code,m.display.name].filter(Boolean).join(' · ')===filters.client)&&(!term||normalizedSearch([movementDesktopOperation(m),m.display.code,m.display.name,m.display.procedure,...(m.groups||[]).flatMap(movementGroupNames),movementDesktopStatus(m),m.notes,movementMoment(m.occurredAt),...(m.lines||[]).map(l=>l.name||getInventoryItem(l.itemId)?.name||'')].join(' ')).includes(term)));
       rows.sort((a,b)=>sort==='count'?((b.lines||[]).length-(a.lines||[]).length):sort==='oldest'?new Date(a.occurredAt)-new Date(b.occurredAt):new Date(b.occurredAt)-new Date(a.occurredAt));
-      host.innerHTML=rows.length?inventoryTable(rows,[
+      host.innerHTML=desktop?(rows.length?inventoryTable(rows,[
         {key:'date',label:'Дата / время',render:m=>{const parts=shortDateTimeParts(m.occurredAt||'');return movementTwoLine(parts.date,parts.time);}},
         {key:'person',label:'Клиент / контрагент',render:m=>movementTwoLine(m.display.code,m.display.name)},
         {key:'movement',label:'Операция',render:m=>inventoryRowButton(movementDesktopOperation(m),'data-inventory-movement',m.movementId)},
         {key:'status',label:'Статус',render:m=>escapeHtml(movementDesktopStatus(m))},
         {key:'count',label:'Позиций',narrow:true,render:m=>String((m.lines||[]).length)},
         {key:'note',label:'Примечание',render:m=>escapeHtml(m.notes)},
-      ],'Движения'):emptyState('Движений не найдено');
-      bindInventoryTableRows(host,'[data-inventory-movement]',control=>openMovementDetails(root,control.dataset.inventoryMovement));
+      ],'Движения'):emptyState('Движений не найдено')):movementJournalMarkup(rows,Boolean(term||Object.values(filters).some(Boolean)));
+      if(desktop)bindInventoryTableRows(host,'[data-inventory-movement]',control=>openMovementDetails(root,control.dataset.inventoryMovement));
+      else host.querySelectorAll('[data-inventory-movement]').forEach(control=>control.addEventListener('click',()=>openMovementDetails(root,control.dataset.inventoryMovement)));
     };
     const movementClientOptions=()=>stockFilterOptions(currentMovementDocuments(),m=>[m.display.code,m.display.name].filter(Boolean).join(' · ')).map(value=>({value,label:value}));
     search?.addEventListener('input',refresh);
-    header?.querySelector('[data-inventory-movement-sort]')?.addEventListener('click',event=>inventoryDesktopSort(event.currentTarget,[{value:'recent',label:'Сначала новые'},{value:'oldest',label:'Сначала старые'},{value:'count',label:'Больше позиций сначала'}],sort,value=>{sort=value;refresh();}));
-    header?.querySelector('[data-inventory-movement-filter]')?.addEventListener('click',event=>inventoryDesktopFilter(event.currentTarget,filters,state=>'<div class="form-grid">'+
+    tools.querySelector('[data-inventory-movement-sort]')?.addEventListener('click',event=>inventoryDesktopSort(event.currentTarget,[{value:'recent',label:'Сначала новые'},{value:'oldest',label:'Сначала старые'},{value:'count',label:'Больше позиций сначала'}],sort,value=>{sort=value;refresh();}));
+    tools.querySelector('[data-inventory-movement-filter]')?.addEventListener('click',event=>inventoryDesktopFilter(event.currentTarget,filters,state=>'<div class="form-grid">'+
       select({label:'Операция',name:'kind',value:state.kind,options:[{value:'',label:'Все'},...stockFilterOptions(currentMovementDocuments(),movementDesktopOperation).map(value=>({value,label:value}))]})+
       select({label:'Статус',name:'status',value:state.status,options:[{value:'',label:'Все'},{value:'__none__',label:'Не выбрано'},...stockFilterOptions(currentMovementDocuments(),movementDesktopStatus).map(value=>({value,label:value}))]})+
       select({label:'Клиент / контрагент',name:'client',value:state.client,options:[{value:'',label:'Все'},...movementClientOptions()]})+'</div>',value=>{filters=value;refresh();}));
+    tools.querySelector('[data-inventory-add-movement]')?.addEventListener('click',event=>openMovementOperations(event.currentTarget,root,refresh));
     refresh();
-  }else root.querySelectorAll('[data-inventory-movement]').forEach(control=>control.addEventListener('click',()=>openMovementDetails(root,control.dataset.inventoryMovement)));
+  }
   header?.querySelector('[data-inventory-desktop-excel]')?.addEventListener('click',event=>{const anchor=event.currentTarget;void import('./excel-v2.js').then(m=>m.openInventoryMovementExcel(anchor));});
-  (header?.querySelector('[data-inventory-add-movement]')||root.querySelector('[data-inventory-add-movement]'))?.addEventListener('click', () => openMovementEditor(root, '', ''));
   notifyContext();
 }
 

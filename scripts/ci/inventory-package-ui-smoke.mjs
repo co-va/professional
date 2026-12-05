@@ -48,10 +48,19 @@ assert.ok(recorded);
 assert.equal(new Date(recorded).getDate(),16);
 assert.equal(date('2026-02-30'),null);
 assert.equal(date(''),null);
-assert.match(stock,/const inputUnit = receipt \? \(item\.receiptUnit \|\| item\.unit\)/);
+const unitsStart=stock.indexOf('const movementUnitLabel='),unitsEnd=stock.indexOf('function movementItemName(',unitsStart);
+assert.ok(unitsStart>=0&&unitsEnd>unitsStart);
+const movementUnits=new Function(stock.slice(unitsStart,unitsEnd)+';return movementInputUnits;')();
+const measuredTube={unit:'г',receiptUnit:'шт.',consumeUnit:'г',packageQuantity:85};
+assert.deepEqual(movementUnits(measuredTube,'RECEIPT'),['шт.','г']);
+assert.deepEqual(movementUnits(measuredTube,'CONSUMPTION'),['г','шт.']);
+assert.deepEqual(movementUnits({...measuredTube,packageQuantity:null},'RECEIPT'),['г'],'Unknown pack conversion cannot be offered');
+assert.deepEqual(movementUnits(measuredTube,'RECEIPT',true),['г'],'Correction uses recorded stock unit');
 assert.match(stock,/\(consume \|\| receipt\) && inputUnit !== item\.unit/);
 assert.match(stock,/const receivedContainers = receipt && isWeighedInventoryItem\(item\)/);
-assert.match(stock,/const physicalPieceCount = item\.receiptUnit === 'шт\.'/);
+assert.match(stock,/const knownPieces = receipt && inputUnit === 'уп\.'/);
+assert.match(stock,/receipt && inputUnit === 'шт\.' \? 1 : 0/);
+assert.match(stock,/isWeighedInventoryItem\(item\)&&\(item.receiptUnit==='шт\.'\|\|Boolean\(inventoryPackPieceCount\(item\)\)\)/);
 console.log('PASS: current receipt/consumption/price contract, no guessed pack conversion, historical dates and thresholds');
 
 

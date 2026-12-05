@@ -33,6 +33,23 @@ export function stockNestedCriteria(criteria = []) {
   return criteria.filter(group => group.id !== stockRootCriterion(criteria).id);
 }
 
+// The entry point, not the current filter, defines the operation's permanent scope.
+export function stockOperationItems(items,manufacturer='',ids=[]){
+  const wanted=new Set(ids.map(String));
+  return items.filter(item=>(!manufacturer||(String(item.manufacturer||'').trim()||'Без производителя')===manufacturer)&&
+    (!wanted.size||wanted.has(String(item.itemId))));
+}
+export function stockOperationLevels(criteria,manufacturer='',nested=stockNestedCriteria(criteria)){
+  return manufacturer?[...nested]:[stockRootCriterion(criteria),...nested];
+}
+export function stockOperationCompanies(companies,items,manufacturer=''){
+  if(!manufacturer)return companies;
+  const ids=new Set(stockOperationItems(items,manufacturer).flatMap(item=>(item.supplierOffers||[])
+    .filter(offer=>offer.isActive!==false&&offer.counterpartyId)
+    .map(offer=>String(offer.counterpartyId))));
+  return companies.filter(company=>ids.has(String(company.id)));
+}
+
 export function buildStockCatalogGroups(items = [], configured = null) {
   const criteria = Array.isArray(configured) ? configured : baseCriteria;
   const root = stockRootCriterion(criteria);

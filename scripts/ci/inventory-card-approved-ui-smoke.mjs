@@ -103,3 +103,82 @@ assert.match(inventory,/items\.filter\(item => supplierPurchase\(item\)\.locked\
 assert.match(inventory,/if \(perItem && definition\.value === 'referencePrice' && supplierPurchase\(item\)\.locked\) continue/);
 assert.doesNotMatch(inventory,/itemPrimaryPrice\(/);
 console.log('PASS: stock and bulk editor share one supplier price/lock mechanism');
+
+/* Owner-approved stock mobile field order: use the actual picker function. */
+const pickerCode=inventory.slice(inventory.indexOf('function stockMobileEditFields('),inventory.indexOf('function openStockMobileEditor('));
+const pickerCriteria=[{id:'criterion',name:'Критерий'},{id:'value',name:'Значение'},{id:'manufacturer',legacyField:'manufacturer',name:'Производитель'}];
+const pickerColumns=['position','code','name','catalogName','receiptUnit','packageQuantity','tareWeight','consumeQuantity','supplierNames','price','targetStock','minStock','classification','sku','unit','grossWeight','salePrice','canConsume'].map(key=>({key,label:key}));
+const picker=new Function('inventoryCriterionGroups','stockDesktopColumns','stockTableField','stockTableDraftContext',pickerCode+'\nreturn stockMobileEditFields;')(()=>pickerCriteria,()=>pickerColumns,(item,key)=>key!=='tareWeight'||item.tare, item=>item);
+const expectedPickerKeys=['position','code','name','catalogName','sku','barcode','criterion:manufacturer','criterion:criterion','criterion:value','supplierNames','receiptUnit','packageQuantity','consumeUnit','contentAmount','canConsume','consumeQuantity','price','canSell','saleMarkup','saleMarkupMode','minStock','targetStock'];
+const pickerEdit={changes:new Map()};
+assert.deepEqual(picker([{itemId:'a'}],pickerEdit).map(x=>x.key),expectedPickerKeys);
+assert.deepEqual(picker([{itemId:'a',tare:true}],pickerEdit).map(x=>x.key),[...expectedPickerKeys.slice(0,16),'tareWeight',...expectedPickerKeys.slice(16)]);
+assert.deepEqual(picker([{itemId:'a'}],pickerEdit).map(x=>x.section),[0,0,0,0,0,0,1,1,1,1,2,2,2,2,2,2,3,3,3,3,4,4]);
+assert.match(inventory,/stock-mobile-edit-fields/);
+assert.match(inventory,/inlineEditorMenuFooter\(\{disabled:true\}\)/);
+const pickerCSS=readFileSync('ui/v2/v2.css','utf8');
+assert.match(pickerCSS,/\[data-inline-editor-menu-footer\]>button\{[^}]*flex:0 0 auto;width:auto;[^}]*height:var\(--ui-button-height\)/);
+assert.match(pickerCSS,/stock-mobile-edit-fields\{grid-template-columns:minmax\(0,1fr\);gap:12px\}/);
+console.log('PASS: stock mobile editor ordered groups, conditional tare and compact shared action');
+
+const desktopFieldsCode=inventory.slice(inventory.indexOf('function stockDesktopEditColumns('),inventory.indexOf('function stockDesktopItemTable('));
+const desktopFields=new Function('stockTableClassificationGroups',desktopFieldsCode+'\nreturn stockDesktopEditColumns;')(()=>[{id:'category',name:'Категория'},{id:'productType',name:'Тип'}]);
+const mergedKeys=['sku','name','classification','unit','grossWeight','canConsume','salePrice','position','minStock','targetStock'];
+const splitKeys=desktopFields(mergedKeys.map(key=>({key,label:key})),[{id:'category'},{id:'productType'}]).map(x=>x.key);
+assert.deepEqual(splitKeys,['position','name','sku','barcode','criterion:category','criterion:productType','consumeUnit','contentAmount','netWeight','canConsume','canSell','saleMarkup','saleMarkupMode','minStock','targetStock']);
+const widthCode=inventory.slice(inventory.indexOf('function stockEditorColumnWidth('),inventory.indexOf('function stockEditorColumnHeader('));
+const editorWidth=new Function(widthCode+'\nreturn stockEditorColumnWidth;')();
+assert.equal(editorWidth('identity'),110);
+assert.equal(editorWidth('position'),56);
+assert.equal(editorWidth('canConsume'),72);
+assert.equal(editorWidth('saleMarkupMode'),72);
+assert.ok(editorWidth('catalogName')>editorWidth('consumeUnit'));
+console.log('PASS: independent edit fields, compact stock table widths and stable order');
+
+/* The stock overview and named warehouse list must share one positive-balance rule. */
+const targetSource=readFileSync('core/inventory/stock-targets.js','utf8');
+const overviewSource=readFileSync('core/inventory/product-overview.js','utf8');
+const balanceSource=targetSource.slice(targetSource.indexOf('export const itemLocationBalance'),targetSource.indexOf('export function inventoryDisplayBalance')).replaceAll('export ','');
+const scopeSource=overviewSource.slice(overviewSource.indexOf('function itemCardScopes('),overviewSource.indexOf('// Use the existing shared horizontal card rail'));
+const cardScopes=new Function('inventoryLocations','const INVENTORY_TOTAL_SCOPE="total";'+balanceSource+'\n'+scopeSource+'\nreturn itemCardScopes;')(()=>[{locationId:'primary',isPrimary:true},{locationId:'beauty'},{locationId:'anapa'},{locationId:'tiny'},{locationId:'negative'}]);
+assert.deepEqual(cardScopes({balance:0,locationBalances:[],assignedStorageLocations:['beauty']}),['total']);
+assert.deepEqual(cardScopes({balance:157,locationBalances:[{locationId:'beauty',balance:0},{locationId:'anapa',balance:157},{locationId:'tiny',balance:0},{locationId:'negative',balance:-1}]}),['total','anapa']);
+assert.deepEqual(cardScopes({balance:0.001,locationBalances:[{locationId:'tiny',balance:0.001}]}),['total','tiny']);
+assert.deepEqual(cardScopes({balance:0,locationBalances:[{locationId:'primary',balance:0},{locationId:'anapa',balance:0}],locationTargets:[{locationId:'beauty',targetStock:20}]}),['total']);
+assert.deepEqual(cardScopes({balance:10,locationBalances:[{locationId:'primary',balance:10}]}),['total','primary']);
+console.log('PASS: aggregate card survives zero; only actual positive named warehouse balances create cards');
+
+/* Z2 operation scope is identical for order, stocktake and transfer. */
+const operationSource=readFileSync('core/inventory/stock-catalog.js','utf8');
+const operationCode=operationSource.slice(operationSource.indexOf('export function stockOperationItems('),operationSource.indexOf('export function buildStockCatalogGroups(')).replaceAll('export ','');
+const scoped=new Function('stockRootCriterion','stockNestedCriteria',operationCode+'\nreturn {stockOperationItems,stockOperationLevels,stockOperationCompanies};')(criteria=>criteria[0],criteria=>criteria.slice(1));
+const operationItems=[{itemId:'a',manufacturer:'CHI',supplierOffers:[{counterpartyId:'1'},{counterpartyId:'3',isActive:false}]},{itemId:'b',manufacturer:'Other',supplierOffers:[{counterpartyId:'2'}]},{itemId:'c',manufacturer:'',supplierOffers:[]}];
+const operationCriteria=[{id:'manufacturer'},{id:'category'},{id:'type'}];
+assert.deepEqual(scoped.stockOperationItems(operationItems,'CHI').map(x=>x.itemId),['a']);
+assert.deepEqual(scoped.stockOperationItems(operationItems,'CHI',['a','b']).map(x=>x.itemId),['a']);
+assert.deepEqual(scoped.stockOperationItems(operationItems,'Без производителя').map(x=>x.itemId),['c']);
+assert.deepEqual(scoped.stockOperationItems(operationItems).map(x=>x.itemId),['a','b','c']);
+assert.deepEqual(scoped.stockOperationLevels(operationCriteria,'CHI').map(x=>x.id),['category','type']);
+assert.deepEqual(scoped.stockOperationLevels(operationCriteria).map(x=>x.id),['manufacturer','category','type']);
+assert.deepEqual(scoped.stockOperationCompanies([{id:'1'},{id:'2'},{id:'3'}],operationItems,'CHI').map(x=>x.id),['1']);
+assert.match(inventory,/openInventoryOrderFromStock\(root,selected,onSaved,\{manufacturer\}\)/);
+assert.match(inventory,/stockOperationLevels\(criteria,manufacturer,stockDisplayLevels/);
+assert.match(transfer,/stockOperationItems\(stock,manufacturer,selectedItemIds\)/);
+assert.match(transfer,/stockOperationLevels\(criteria,manufacturer\)/);
+const orderSource=readFileSync('core/inventory/orders.js','utf8');
+assert.match(orderSource,/stockOperationItems\(getInventoryItems\(\),manufacturerScope\)/);
+assert.match(orderSource,/stockOperationCompanies\(companies,stock,manufacturerScope\)/);
+console.log('PASS: common manufacturer scope for order, stocktake, transfer and linked supplier IDs');
+
+assert.doesNotMatch(inventory,/function openInventoryAuditSelection\(|data-inventory-movement-next|function openDesktopMovementDocument\(/);
+assert.match(inventory,/function openMovementDocument\(/);
+assert.match(inventory,/openStockTableAudit\(root,\{scope:INVENTORY_TOTAL_SCOPE,onSaved:refresh\}\)/);
+assert.match(inventory,/mobileCatalogTable\(rendered,'data-movement-mobile-list'/);
+assert.match(inventory,/openMovementOperations\(event.currentTarget,root,refresh\)/);
+assert.match(inventory,/movementJournalMarkup\(rows,Boolean\(term/);
+console.log('PASS: movement register common filter, plus dispatch and shared document owner');
+
+const movementOwner=inventory.slice(inventory.indexOf('function openMovementDocument('),inventory.indexOf('function openMovementEditor('));
+assert.doesNotMatch(movementOwner,/name:'movementKind'|syncDirection/);
+assert.match(movementOwner,/if\(!tr\|\|busy\|\|!\(target.matches/);
+assert.match(movementOwner,/visibleIds.has\(String\(item.itemId\)\)\|\|activeRows\(\).has/);

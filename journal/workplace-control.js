@@ -1,4 +1,7 @@
 import { ALL_WORKPLACES_ID, button, modal, mountModal, select } from '../ui/ui.js';
+import { ADD_ICON } from '../ui/buttons/index.js';
+import { compactCheck } from '../ui/selection/check-list.js';
+import { escapeHtml } from '../ui/utils/escape-html.js';
 
 const WORKPLACE_FALLBACK_COLOR = '#212529';
 
@@ -139,4 +142,56 @@ export function openJournalWorkplaceControl({
     onAdd();
   });
   return main;
+}
+
+
+// Mobile Journal uses the same anchored menu presentation as the Stock scope
+// picker, not the V settings sheet. Selection and schedule are independent.
+export function openJournalWorkplaceDropdown(anchor, {
+  workplaces = [], workplaceId = ALL_WORKPLACES_ID, activeIds = new Set(),
+  busyIds = new Set(), mode = 'day', aggregateLabel = 'График дня', includeAggregate = true,
+  onSelect = () => {}, onSchedule = () => {}, onGraph = null,
+  graphLabel = 'График', recordCounts = {}, aggregateCount = 0, workplaceStats = {}, aggregateStats = null,
+} = {}) {
+  if (!anchor?.isConnected) return null;
+  const day = mode === 'day';
+  const options = workplaces.filter(item => String(item?.key || ''));
+  const row = item => {
+    const id = String(item.key);
+    const scheduled = activeIds.has(id);
+    const label = item.name || 'Без названия';
+    const meta = day ? (scheduled ? workplaceMeta(item,recordCounts[id]) : 'Без расписания') : mode==='month' ? monthStatsText(workplaceStats[id]) : recordCountText(recordCounts[id]);
+    const indicator = '<span class="ui-selector__option-indicator" style="--ui-select-indicator:'+escapeHtml(item.indicatorColor||item.color||WORKPLACE_FALLBACK_COLOR)+'" aria-hidden="true"></span>';
+    const choice = button(indicator+'<span class="journal-workplace-choice-copy"><span>'+escapeHtml(label)+'</span>'+(meta?'<small>'+escapeHtml(meta)+'</small>':'')+'</span>'+(id===workplaceId?'<span class="inventory-storage-selected" aria-hidden="true">✓</span>':''),{
+      variant:'secondary', data:'data-journal-workplace-choice="'+escapeHtml(id)+'" aria-pressed="'+(id===workplaceId)+'"', aria:label,
+    });
+    const check = day ? compactCheck({checked:scheduled,disabled:scheduled&&busyIds.has(id),aria:'Рабочий день: '+label,data:'data-journal-workplace-schedule="'+escapeHtml(id)+'"'}) : '';
+    return '<div class="people-action-menu inventory-storage-choice-row journal-workplace-choice-row">'+choice+check+'</div>';
+  };
+  const aggregateMeta = mode==='month'?monthStatsText(aggregateStats):recordCountText(aggregateCount);
+  const aggregate = '<div class="people-action-menu inventory-storage-choice-row">'+button('<span class="journal-workplace-choice-copy"><span>'+escapeHtml(aggregateLabel)+'</span><small>'+escapeHtml(aggregateMeta)+'</small></span>'+(workplaceId===ALL_WORKPLACES_ID?' <span class="inventory-storage-selected" aria-hidden="true">✓</span>':''),{variant:'secondary',data:'data-journal-workplace-choice="'+ALL_WORKPLACES_ID+'" aria-pressed="'+(workplaceId===ALL_WORKPLACES_ID)+'"',aria:aggregateLabel})+'</div>';
+  const scheduled = day ? options.filter(item=>activeIds.has(String(item.key))) : options;
+  const available = day ? options.filter(item=>!activeIds.has(String(item.key))) : [];
+  const add = available.length ? '<div class="journal-workplace-available-label">'+ADD_ICON+'<span>Рабочее пространство</span></div>'+available.map(row).join('') : '';
+  const graph = typeof onGraph==='function' ? '<div class="people-action-menu">'+button(escapeHtml(graphLabel),{variant:'secondary',data:'data-journal-graph-mode'})+'</div>' : '';
+  const popup = mountModal(anchor,modal('<div class="inventory-storage-picker journal-workplace-dropdown">'+(includeAggregate?aggregate:'')+scheduled.map(row).join('')+add+graph+'</div>',{
+    title:'Рабочее пространство',variant:'x',xRole:'action',surface:'app',className:'people-action-popup inventory-storage-picker-x journal-workplace-popup',
+  }));
+  if(!popup)return null;
+  popup.querySelectorAll('[data-journal-workplace-choice]').forEach(control=>control.addEventListener('click',()=>{
+    const id=control.dataset.journalWorkplaceChoice;
+    if(id===ALL_WORKPLACES_ID?!includeAggregate:!options.some(item=>String(item.key)===id))return;
+    popup.v2Close?.();
+    // Selecting a workplace is a view change; only its checkbox edits WorkPlan.
+    if(includeAggregate&&day&&id!==ALL_WORKPLACES_ID&&!activeIds.has(id))onSchedule(id,true);
+    else onSelect(id);
+  }));
+  popup.querySelectorAll('[data-journal-workplace-schedule]').forEach(control=>control.addEventListener('change',()=>{
+    const id=control.dataset.journalWorkplaceSchedule,checked=control.checked;
+    if(control.disabled||checked===activeIds.has(id))return;
+    popup.v2Close?.();
+    onSchedule(id,checked);
+  }));
+  popup.querySelector('[data-journal-graph-mode]')?.addEventListener('click',()=>{popup.v2Close?.();onGraph?.();});
+  return popup;
 }

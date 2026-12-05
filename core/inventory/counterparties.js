@@ -278,27 +278,54 @@ function openCompanyEditor(company, onSaved) {
 
 // Stock can start with a supplier catalog without first creating a local item.
 // Reuses the same supplier catalog/row Q as the existing association flow.
-export async function openSupplierCatalogCreation(onSaved = () => {}, onManual = null) {
+// Intake is not the supplier's full assortment. Core's confirmed status is required.
+function stockIntakeBrandMatches(row,manufacturer=''){
+  return !manufacturer||(catalogStockManufacturer(row)||'Без производителя')===manufacturer;
+}
+function stockIntakeAvailableRows(company,rows,statuses,stock,manufacturer=''){
+  const norm=supplierMatchKey;
+  const linked=new Set(),skus=new Set(),barcodes=new Set();
+  for(const item of stock){
+    for(const offer of item.supplierOffers||[])if(String(offer.counterpartyId)===String(company.id)&&offer.catalogItemId)linked.add(String(offer.catalogItemId));
+    for(const pair of stockIdentifierPairs(item)){
+      if(norm(pair.sku))skus.add(norm(pair.sku));
+      if(norm(pair.barcode))barcodes.add(norm(pair.barcode));
+    }
+  }
+  return rows.filter(row=>stockIntakeBrandMatches(row,manufacturer)&&statuses.get(String(row.id))?.status==='unlinked'&&
+    !linked.has(String(row.id))&&!(norm(row.supplierSku)&&skus.has(norm(row.supplierSku)))&&!(norm(row.barcode)&&barcodes.has(norm(row.barcode))));
+}
+async function stockIntakeStatuses(company){
+  const response=await json('/'+urlId(company.id)+'/catalog/link-status');
+  if(!Array.isArray(response?.statuses))throw Error('Связи каталога не подтверждены.');
+  return new Map(response.statuses.map(row=>[String(row.catalogItemId),row]));
+}
+async function requireNewStockIntakeRow(company,row){
+  await loadInventory();
+  const statuses=await stockIntakeStatuses(company);
+  if(!stockIntakeAvailableRows(company,[row],statuses,getInventoryItems()).length)
+    throw Error('Позиция уже добавлена или требует сверки связи. Обновите каталог.');
+}
+export async function openSupplierCatalogCreation(onSaved = () => {}, onManual = null, {manufacturer=''} = {}) {
   let companies;
-  try { companies = await loadCompanies(); }
+  try { companies = await loadCompanies(); await loadInventory({preferRecent:true}); }
   catch (error) {
     openNotice({ title: 'Контрагенты', message: errText(error) });
     return;
   }
-  const suppliers = (Array.isArray(companies) ? companies : [])
-    .filter(company => Array.isArray(company.priceLists)
-      && company.priceLists.some(entry => entry.parserStatus === 'READY'));
+  const suppliers = Array.isArray(companies)?companies:[];
   const layer = mountModal(document.body, modal(
-    (suppliers.length ? v2ZBodySections(suppliers.map((company,index) =>
-      '<section data-stock-supplier-section="'+index+'">' +
+    '<div data-stock-intake-status>'+emptyState('Ассортимент','Загружаем…')+'</div>'+
+    v2ZBodySections(suppliers.map((company,index) =>
+      '<section hidden data-stock-supplier-section="'+index+'">' +
       v2ZBodySections([
         entityCardStack([entityVisualCard({
           appearance: counterpartyCardAppearance(), fields: counterpartyCardFields(company),
           interactive: false,
         })]),
-        '<div data-stock-supplier-brands>'+emptyState('Ассортимент','Загружаем…')+'</div>',
+        '<div data-stock-supplier-brands></div>',
       ]) + '</section>'
-    )) : emptyState('Контрагенты', 'Нет загруженных каталогов.')) +
+    )) +
     (onManual ? actionBlock(button('Своя позиция', {
       variant: 'secondary', data: 'data-stock-create-manual' })) : ''),
     { title: 'Контрагенты', variant: 'q', surface: 'app' },
@@ -308,49 +335,45 @@ export async function openSupplierCatalogCreation(onSaved = () => {}, onManual =
     layer.v2Close?.();
     onManual?.();
   });
-  const session=currentCompanyCache(), generation=session.generation;
-  const current=()=>layer.isConnected && currentCompanyCache()===session && session.generation===generation;
+  const session=currentCompanyCache(),token=getAuthToken();
+  const current=()=>layer.isConnected&&currentCompanyCache()===session&&getAuthToken()===token;
+  let found=0,failed=0;
   const loadSection=async (company,index)=>{
-    const host=layer.querySelector('[data-stock-supplier-section="'+index+'"] [data-stock-supplier-brands]');
+    const section=layer.querySelector('[data-stock-supplier-section="'+index+'"]');
+    const host=section?.querySelector('[data-stock-supplier-brands]');
     if(!host||!current())return;
     try {
-      const entries=await loadStockSupplierEntries(company,current);
-      if(!entries||!current())return;
-      const brands=catalogBrands(entries);
-      host.innerHTML=entries.length ? catalogGroupsMarkup(brands)
-        : emptyState('Ассортимент','Нет товаров.');
-      const open=node=>{
-        const brand=node.dataset.companyBrand;
-        const categories=brands.get(brand);
-        if(categories)openStockSupplierBrand(company,brand,categories,onSaved);
+      const entries=(await supplierCatalogRows(company)).filter(row=>stockIntakeBrandMatches(row,manufacturer));
+      if(!entries.length||!current())return;
+      const statuses=await stockIntakeStatuses(company);
+      if(!current())return;
+      found++;section.hidden=false;
+      const refresh=()=>{
+        if(!current())return;
+        const available=stockIntakeAvailableRows(company,entries,statuses,getInventoryItems(),manufacturer);
+        const brands=catalogBrands(available);
+        host.innerHTML=available.length?catalogGroupsMarkup(brands):emptyState('Нет новых позиций','Все позиции добавлены или требуют сверки связи.');
+        for(const node of host.querySelectorAll('[data-company-brand]'))node.addEventListener('click',()=>{
+          const brand=node.dataset.companyBrand;
+          const fresh=stockIntakeAvailableRows(company,entries,statuses,getInventoryItems(),manufacturer);
+          const categories=catalogBrands(fresh).get(brand);
+          if(categories)openStockSupplierBrand(company,brand,categories,()=>{refresh();onSaved();},{knownStatuses:statuses,intakeOnly:true});
+          else refresh();
+        });
       };
-      host.querySelectorAll('[data-company-brand]').forEach(node=>node.addEventListener('click',()=>open(node)));
+      refresh();
     } catch(error) {
-      if(current())host.innerHTML=emptyState('Ассортимент недоступен',errText(error));
+      if(current())failed++;
     }
   };
-  // Bound requests across suppliers; their individual sections remain in order.
   for(let offset=0;offset<suppliers.length&&current();offset+=3)
     await Promise.all(suppliers.slice(offset,offset+3).map((company,i)=>loadSection(company,offset+i)));
-}
-
-async function loadStockSupplierEntries(company,current) {
-  const cached=sharedCatalogCache.get(String(company.id));
-  if(cached&&Array.isArray(cached.entries)&&Date.now()-cached.at<60000)return cached.entries;
-  const base='/' + urlId(company.id) + '/catalog?take=500&skip=';
-  const first=await json(base+'0');
-  if(!current())return null;
-  const entries=Array.isArray(first.items)?[...first.items]:[];
-  const count=Math.max(0,Number(first.count)||0);
-  const pageSize=Math.max(1,Math.min(500,Number(first.pageSize)||entries.length||100));
-  for(let skip=pageSize;skip<count;skip+=pageSize*4){
-    const offsets=[];
-    for(let offset=skip;offset<Math.min(count,skip+pageSize*4);offset+=pageSize)offsets.push(offset);
-    const batch=await Promise.all(offsets.map(offset=>json(base+offset)));
-    if(!current())return null;
-    batch.forEach(page=>entries.push(...(Array.isArray(page.items)?page.items:[])));
+  if(current()){
+    const status=layer.querySelector('[data-stock-intake-status]');
+    status.innerHTML=failed?emptyState('Каталоги проверены не полностью','Не удалось загрузить каталог или связи: '+failed+'. Откройте раздел повторно.'):
+      found?'':emptyState('Контрагенты',manufacturer?'Нет каталогов этого производителя.':'Нет загруженных каталогов.');
+    status.hidden=Boolean(found&&!failed);
   }
-  return entries;
 }
 
 // Desktop catalog uses the same native inventory table and disclosure rows as
@@ -581,6 +604,7 @@ async function applyStockSupplierSelection(company,rows,quantities,pending,onPro
   if(!Array.isArray(response.statuses))throw new Error('Связи каталога не подтверждены.');
   const statuses=new Map(response.statuses.map(row=>[String(row.catalogItemId),row]));
   const stock=getInventoryItems(),norm=supplierMatchKey;
+  if(orderOptions.intakeOnly&&stockIntakeAvailableRows(company,rows,statuses,stock).length!==rows.length)throw Error('Позиция уже добавлена или требует сверки связи. Обновите каталог.');
   const usedNames=new Set();
   const plans=rows.map(row=>{
     const id=String(row.id),status=statuses.get(id),quantity=stockSupplierOrderQuantity(quantities.get(id));
@@ -777,7 +801,7 @@ function stockSupplierFilterFields(categories,state,companyWide=false){
     [['Артикул','sku'],['Штрихкод','barcode'],['Единица','unit'],['В упаковке','packageQuantity'],['Цена','price'],['Закупочная цена','purchase'],['Примечание','note']].map(([label,name])=>fieldFor(label,name,presence)).join('')+'</div>';
 }
 
-function openStockSupplierBrand(company,brand,categories,onLinked,{zLayer=null,zHost=null,openProfile=null,openHidden=null,openUpload=null,knownStatuses=null,onReload=null,hiddenCatalog=false}={}) {
+function openStockSupplierBrand(company,brand,categories,onLinked,{zLayer=null,zHost=null,openProfile=null,openHidden=null,openUpload=null,knownStatuses=null,onReload=null,hiddenCatalog=false,intakeOnly=false}={}) {
   const companyWide=Boolean(zLayer||hiddenCatalog);
   const allRows=[...categories.values()].flat();
   const byId=new Map(allRows.map(row=>[String(row.id),row]));
@@ -1007,7 +1031,10 @@ function openStockSupplierBrand(company,brand,categories,onLinked,{zLayer=null,z
     const originalNameFor=row=>names.get(String(statuses.get(String(row.id))?.itemId||matched.get(String(row.id))))||row.shortName||row.name||'';
     const nameFor=row=>catalogEdits.get(String(row.id))?.shortName??originalNameFor(row);
     const neededIds=filters.demand?new Set(inventoryOrderSuggestions(filters.demand).map(item=>String(item.itemId))):null;
-    visibleCategories=desktop?stockSupplierVisibleCategories(categories,{needle,filters,sort,grouped:companyWide||grouped,nameFor,company,linked,matched,neededIds,statuses}):categories;
+    const available=intakeOnly?new Set(stockIntakeAvailableRows(company,allRows,statuses,getInventoryItems()).map(row=>String(row.id))):null;
+    if(available)for(const id of selected)if(!available.has(id))selected.delete(id);
+    const source=available?new Map([...categories].map(([key,rows])=>[key,rows.filter(row=>available.has(String(row.id)))]).filter(([,rows])=>rows.length)):categories;
+    visibleCategories=desktop?stockSupplierVisibleCategories(source,{needle,filters,sort,grouped:companyWide||grouped,nameFor,company,linked,matched,neededIds,statuses}):source;
     const visible=[...visibleCategories.values()].flat();
     if(desktop){
       layer.querySelector('[data-stock-supplier-filter]')?.setAttribute('aria-pressed',String(Object.values(filters).some(Boolean)));
@@ -1019,7 +1046,7 @@ function openStockSupplierBrand(company,brand,categories,onLinked,{zLayer=null,z
     const editorWidths={code:160,shortName:180,name:320,sku:112,barcode:145,unit:100,packageQuantity:96,availability:76,price:84,note:160};
     host.style.setProperty('--catalog-editor-min-width',String(36+Object.entries(editorWidths).reduce((sum,[key,width])=>sum+(activeColumns[key]?width:0),0))+'px');
     host.innerHTML=visible.length?(desktop?stockSupplierTable(company,visibleCategories,selected,linked,matched,statuses,quantities,activeColumns,catalogEdits,hiddenCatalog,editingNames):
-      catalogCategoryRowsMarkup(visibleCategories,selected,linked,matched,statuses)):emptyState(hiddenCatalog&&!allRows.length?'Скрытых позиций нет':'Товары не найдены',hiddenCatalog&&!allRows.length?'':'Измените поиск или фильтры.');
+      catalogCategoryRowsMarkup(visibleCategories,selected,linked,matched,statuses)):emptyState(intakeOnly&&!source.size?'Нет новых позиций':hiddenCatalog&&!allRows.length?'Скрытых позиций нет':'Товары не найдены',intakeOnly&&!source.size?'Все позиции добавлены или требуют сверки связи.':hiddenCatalog&&!allRows.length?'':'Измените поиск или фильтры.');
     if(desktop){if(companyWide)groupMembership=groupCompanyCatalogTable(host,stockSupplierSortRows(visible,sort,nameFor,company),selected,expanded,groupCategories,groupTypes);else groupStockSupplierTable(host,visibleCategories,selected,expanded);}
     if(companyWide)host.querySelectorAll('[data-company-hierarchy-check]').forEach(input=>input.addEventListener('change',()=>{if(busy||orderUncertain)return;for(const id of groupMembership.get(input.dataset.companyHierarchyCheck)||[]){if(input.checked)selected.add(id);else selected.delete(id);}sync();}));
     host.querySelector('[data-stock-supplier-select-all]')?.addEventListener('change',event=>{
@@ -1094,7 +1121,7 @@ function openStockSupplierBrand(company,brand,categories,onLinked,{zLayer=null,z
       });
     });
     else host.querySelectorAll('[data-company-product]').forEach(node=>node.addEventListener('click',()=>{
-      const row=byId.get(String(node.dataset.companyProduct));if(row)openCatalogRow(company,row,{itemId:statuses.get(String(row.id))?.itemId||'',onLinked:()=>{onLinked?.();onReload?.();}});
+      const row=byId.get(String(node.dataset.companyProduct));if(row)openCatalogRow(company,row,{itemId:statuses.get(String(row.id))?.itemId||'',onLinked:()=>{if(intakeOnly)render();onLinked?.();onReload?.();},intakeOnly});
     }));
     sync();
   };
@@ -1114,7 +1141,7 @@ function openStockSupplierBrand(company,brand,categories,onLinked,{zLayer=null,z
   };
   const applySelection=async(order=true,fromEditor=false)=>{
     if(busy||orderUncertain||(editingNames&&!fromEditor))return;
-    let rows=allRows.filter(row=>selected.has(String(row.id)));
+    let rows=(intakeOnly?stockIntakeAvailableRows(company,allRows,statuses,getInventoryItems()):allRows).filter(row=>selected.has(String(row.id)));
     if(!rows.length)return;
     if(order&&!hiddenCatalog&&desktop&&rows.some(row=>stockSupplierOrderQuantity(quantities.get(String(row.id)))>0))rows=rows.filter(row=>stockSupplierOrderQuantity(quantities.get(String(row.id)))>0);
     if(hiddenCatalog){
@@ -1126,7 +1153,7 @@ function openStockSupplierBrand(company,brand,categories,onLinked,{zLayer=null,z
       finally{busy=false;if(layer.isConnected)sync();}
       return;
     }
-    if(!desktop){void openSelectedCatalogCards(company,rows,()=>{selected.clear();sync();onLinked();});return;}
+    if(!desktop){void openSelectedCatalogCards(company,rows,()=>{selected.clear();if(intakeOnly)render();else sync();onLinked();},()=>'',{intakeOnly});return;}
     busy=true;errorHost.textContent='';errorHost.hidden=true;sync();
     let orderAttempt=false;
     try{
@@ -1140,7 +1167,7 @@ function openStockSupplierBrand(company,brand,categories,onLinked,{zLayer=null,z
       }
       await applyStockSupplierSelection(company,rows,order?new Map(quantities):new Map(),pending,(id,itemId)=>{
         linked.add(id);statuses.set(id,{status:'linked',itemId});
-      },()=>{orderAttempt=true;});
+      },()=>{orderAttempt=true;},new Map(),{intakeOnly});
       if(order)stockSupplierClearSubmitted(quantities,selected,rows.map(row=>String(row.id)));else selected.clear();stockSupplierPersistDraft(draftKey,quantities);pending.clear();render();
       onLinked?.();
     }catch(error){
@@ -1155,10 +1182,10 @@ function openStockSupplierBrand(company,brand,categories,onLinked,{zLayer=null,z
   render();
 }
 
-async function openCatalogRow(company, row, { itemId = '', onLinked = () => {} } = {}) {
+async function openCatalogRow(company, row, { itemId = '', onLinked = () => {}, intakeOnly=false } = {}) {
   try { await loadInventory({ preferRecent: true }); }
   catch (cause) { return openNotice({ title: 'Остатки', message: errText(cause) }); }
-  const items = getInventoryItems();
+  const items = getInventoryItems().filter(item=>!intakeOnly||String(item.manufacturer||'').trim()===catalogStockManufacturer(row));
   const layer = mountModal(document.body, modal(`<div>
     <p><strong>${escapeHtml(row.name)}</strong></p>
     <p>${escapeHtml([row.manufacturer, row.supplierSku && 'Арт. ' + row.supplierSku].filter(Boolean).join(' · '))}</p>
@@ -1215,6 +1242,7 @@ async function openCatalogRow(company, row, { itemId = '', onLinked = () => {} }
     catch (cause) { errorHost.textContent = errText(cause); event.currentTarget.disabled = false; }
   });
   layer.querySelector('[data-catalog-new-item]')?.addEventListener('click', async () => {
+    if(intakeOnly){try{await requireNewStockIntakeRow(company,row);}catch(error){errorHost.textContent=errText(error);return;}}
     const before = new Set(getInventoryItems().map(value => value.itemId));
     const { openItemEditor } = await import('./inventory.js');
     openItemEditor(layer, '', {
@@ -1851,7 +1879,7 @@ function findCatalogMatches(catalogRows = [], stockItems = []) {
 // The existing Core routes already support one-to-one create/link. A selected
 // group is processed one product at a time so unit choices and matching cannot
 // silently create incorrect stock cards or duplicate supplier offers.
-async function openSelectedCatalogCards(company, rows, onLinked = () => {}, suggestedItemId = () => '') {
+async function openSelectedCatalogCards(company, rows, onLinked = () => {}, suggestedItemId = () => '', {intakeOnly=false}={}) {
   if (!rows.length) return;
   try { await loadInventory({ preferRecent: true }); }
   catch (error) { openNotice({ title: 'Остатки', message: errText(error) }); return; }
@@ -1894,6 +1922,7 @@ async function openSelectedCatalogCards(company, rows, onLinked = () => {}, sugg
   const run = async (mode, index) => {
     const row = rows[index];
     if (!row) return;
+    if(intakeOnly)await requireNewStockIntakeRow(company,row);
     const matchingBarcode=String(row.barcode||'').trim();
     const sameIdentity=getInventoryItems().filter(item=>
       (matchingBarcode && String(item.barcode||'').trim()===matchingBarcode)||
@@ -1908,7 +1937,7 @@ async function openSelectedCatalogCards(company, rows, onLinked = () => {}, sugg
       });
       return;
     }
-    const inventoryItems = getInventoryItems();
+    const inventoryItems = getInventoryItems().filter(item=>!intakeOnly||String(item.manufacturer||'').trim()===catalogStockManufacturer(row));
     const sku = String(row.supplierSku || '').trim().toLocaleLowerCase('ru-RU');
     const linked = inventoryItems.filter(item =>
       Array.isArray(item.supplierOffers) && item.supplierOffers.some(offer =>

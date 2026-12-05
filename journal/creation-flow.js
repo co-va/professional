@@ -1,17 +1,24 @@
-import { initViewNavigation, viewNavigation } from '../ui/view-navigation/view-navigation.js';
+import { button } from '../ui/buttons/index.js';
+import { modal, mountModal, openNotice } from '../ui/modals/index.js';
+import { escapeHtml } from '../ui/utils/escape-html.js';
 import { openRecordCreationOwner } from '../ui/record/creation-flow.js';
 import { timeSlots } from '../ui/time/index.js';
 import { getTimeGridMinuteState } from '../core/time/grid.js';
 import { minutesToTime, timeToMinutes } from '../core/time/math.js';
 
-const JOURNAL_CREATE_MODES = [
-  { id: 'record', label: 'Запись' },
-  { id: 'event', label: 'Событие' },
-  { id: 'note', label: 'Заметка' },
-];
+// One lazy loading path for both entries into Record. Existing hydrated
+// catalog remains usable; cancellation is checked before and after the read.
+async function loadJournalRecordOwner(owner, isCurrent = () => true) {
+  const [{openRecords},{loadRecordCreationOperationalState},{hasCurrentProceduresSnapshot}]=await Promise.all([
+    import('../core/records/records.js'),import('../core/runtime/operational-state.js'),import('../core/service/procedures/data.js'),
+  ]);
+  if(!owner.isOpen?.()||!isCurrent())return null;
+  if(!hasCurrentProceduresSnapshot())await loadRecordCreationOperationalState();
+  return owner.isOpen?.()&&isCurrent()?openRecords:null;
+}
 
-// The first Q belongs to Journal, not Record/Event/Note.
-// It reads only the precomputed Time grid; the chosen entity owns all later steps.
+
+// Tapping the time field enters Record only. Other entities have their own menu entry.
 export function openJournalCreation({
   date = '',
   workplaceId = '',
@@ -27,7 +34,7 @@ export function openJournalCreation({
     onCancel,
     surfaceRoot,
     bodyRoot,
-    shellTitle: '',
+    shellTitle: 'Запись',
   });
   if (!owner) return null;
 
@@ -71,22 +78,7 @@ export function openJournalCreation({
       owner.close?.();
       return true;
     });
-    const host = owner.setShellHeader(viewNavigation({
-      views: JOURNAL_CREATE_MODES,
-      activeView: 'record',
-      ariaLabel: 'Действие в Журнале',
-    }));
-    if (host) {
-      initViewNavigation(host, {
-        views: JOURNAL_CREATE_MODES,
-        activeView: 'record',
-        onChange: (mode) => {
-          if (mode !== 'event' && mode !== 'note') return;
-          const version = ++requestVersion;
-          void beginAuxiliary(mode, version);
-        },
-      });
-    }
+    owner.setShellHeader('');
     const view = owner.render({
       step: 'time',
       body: `<div class="record-screen record-screen--time">${timeSlots({
@@ -107,38 +99,6 @@ export function openJournalCreation({
     });
   };
 
-  const showEntityLoading = (mode) => {
-    owner.setShellHeader(`<div class="record-creation-step-title">${mode === 'event' ? 'Событие' : 'Заметка'}</div>`);
-    owner.setBackHandler?.(returnToChoices);
-    owner.render({ step: mode, title: false, body: '' });
-  };
-
-  async function beginAuxiliary(mode, version) {
-    if (!owner.isOpen?.() || version !== requestVersion) return;
-    showEntityLoading(mode);
-    try {
-      if (mode === 'event') {
-        const { createJournalEventFlow } = await import('./event-create.js');
-        if (!owner.isOpen?.() || version !== requestVersion) return;
-        // Event starts from the originally tapped free time, without a second time chooser.
-        createJournalEventFlow({ owner, date, workplaceId, timeHint, onCreated });
-      } else {
-        const { createJournalNoteFlow } = await import('./note-create.js');
-        if (!owner.isOpen?.() || version !== requestVersion) return;
-        // Note is neutral: no time selection or occupancy check.
-        createJournalNoteFlow({ owner, date, onCreated });
-      }
-    } catch (error) {
-      if (!owner.isOpen?.() || version !== requestVersion) return;
-      returnToChoices();
-      const { openNotice } = await import('../ui/modals/index.js');
-      openNotice({
-        title: 'Не удалось открыть действие',
-        message: String(error?.message || 'Попробуйте ещё раз.'),
-      });
-    }
-  }
-
   async function beginRecord(version) {
     if (!owner.isOpen?.() || version !== requestVersion || !selectedTime) return;
     owner.setShellHeader('');
@@ -149,16 +109,8 @@ export function openJournalCreation({
       body: '<div class="muted">Загружаем текущие услуги…</div>',
     });
     try {
-      const [{ openRecords }, { loadRecordCreationOperationalState }, { hasCurrentProceduresSnapshot }] = await Promise.all([
-        import('../core/records/records.js'),
-        import('../core/runtime/operational-state.js'),
-        import('../core/service/procedures/data.js'),
-      ]);
-      if (!owner.isOpen?.() || version !== requestVersion) return;
-      // The Journal and server sync may already have hydrated the procedures owner.
-      // A failed duplicate request must never block an existing usable catalog.
-      if (!hasCurrentProceduresSnapshot()) await loadRecordCreationOperationalState();
-      if (!owner.isOpen?.() || version !== requestVersion) return;
+      const openRecords=await loadJournalRecordOwner(owner,()=>version===requestVersion);
+      if(!openRecords)return;
       openRecords({
         context: 'journal',
         date,
@@ -191,4 +143,60 @@ export function openJournalCreation({
 
   showTimeChoices();
   return owner;
+}
+
+
+// Reuse the established anchored action-card presentation, without a new selector.
+export function openJournalActionMenu(anchor, {items = [], title = 'Действия'} = {}) {
+  if (!anchor?.isConnected) return null;
+  const content = '<div class="people-action-menu">'+items.map(item=>button(escapeHtml(item.label),{
+    variant:'secondary',data:'data-journal-create-action="'+escapeHtml(item.id)+'"'+(item.disabled?' title="'+escapeHtml(item.reason||'Недоступно')+'"':''),
+    disabled:Boolean(item.disabled),aria:item.label,
+  })).join('')+'</div>';
+  const layer=mountModal(anchor,modal(content,{title,variant:'x',xRole:'action',surface:'app',className:'people-action-popup journal-create-popup'}));
+  if(!layer)return null;
+  layer.querySelectorAll('[data-journal-create-action]').forEach(control=>control.addEventListener('click',()=>{
+    const item=items.find(value=>value.id===control.dataset.journalCreateAction);
+    if(!item||item.disabled)return;
+    layer.v2Close?.();
+    item.onSelect?.();
+  }));
+  return layer;
+}
+
+export async function openJournalAuxiliary({mode,date,workplaceId='',timeHint='',onCreated=()=>{},onCancel=()=>{}}={}) {
+  if(mode!=='note'&&mode!=='event')return null;
+  const title=mode==='note'?'Заметка':'Событие';
+  const owner=openRecordCreationOwner({shellTitle:title,onCancel});
+  if(!owner)return null;
+  owner.setShellHeader('<div class="record-creation-step-title">'+title+'</div>');
+  owner.render({step:mode,title:false,body:''});
+  try {
+    if(mode==='note'){
+      const {createJournalNoteFlow}=await import('./note-create.js');
+      if(owner.isOpen?.())createJournalNoteFlow({owner,date,onCreated});
+    }else{
+      const {createJournalEventFlow}=await import('./event-create.js');
+      if(owner.isOpen?.())createJournalEventFlow({owner,date,workplaceId,timeHint,onCreated});
+    }
+  }catch(error){
+    if(owner.isOpen?.())owner.close();
+    openNotice({title,message:String(error?.message||'Не удалось открыть действие.')});
+  }
+  return owner;
+}
+
+export async function openJournalRecordAction({onCreated=()=>{},onCancel=()=>{}}={}) {
+  const owner=openRecordCreationOwner({shellTitle:'Запись',onCancel});
+  if(!owner)return null;
+  owner.render({step:'workplace',body:'<div class="muted">Загружаем рабочие данные…</div>'});
+  try{
+    const openRecords=await loadJournalRecordOwner(owner);
+    if(!openRecords)return null;
+    return openRecords({context:'professional',creationOwner:owner,professionalActions:true,stepBack:true,onCreated:(...args)=>window.setTimeout(()=>onCreated(...args),0)});
+  }catch(error){
+    if(owner.isOpen?.())owner.close();
+    openNotice({title:'Запись',message:String(error?.message||'Не удалось открыть запись.')});
+    return null;
+  }
 }
