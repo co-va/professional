@@ -121,10 +121,11 @@ export function renderJournal(root, options = {}) {
       || getWorkplaceMonthStats(getWorkingDays(), catalog, key, date).days > 0;
   };
 
-  const openDayTime = (workplaceId = '') => {
+  const openDayTime = (workplaceId = '', anchor = null) => {
     const id = String(workplaceId || selectedWorkplaceId || '');
     if (!id || id === ALL_WORKPLACES_ID) return;
     openTimetableDayTimeEditor({
+      anchor,
       date: selectedDate,
       workplaceId: id,
       onSave: () => {
@@ -611,7 +612,7 @@ export function renderJournal(root, options = {}) {
     const toolbar = wide ? `<div class="v2-journal-desktop-toolbar"><div data-journal-primary-navigation>${primaryNavigation}</div><div data-journal-secondary-navigation>${secondaryNavigation}</div><div class="v2-journal-desktop-actions">${activeView === 'day' ? button('Сегодня',{variant:'secondary',data:'data-journal-today'}) + button('Z-отчёт',{variant:'secondary',data:'data-journal-day-report'}) : ''}${activeView === 'list' ? button(DATA_EXCHANGE_ICON,{variant:'secondary',className:'v2-journal-excel-icon',data:'data-journal-direct-excel title="Обмен данными" aria-haspopup="dialog"',aria:'Обмен данными'}) : ''}</div></div>` : '';
     const mobileActions=wide?'':'<div class="ui-header-actions" data-journal-mobile-actions>'+
       button(WORKPLACES_ICON,{data:'data-journal-mobile-workplaces data-v2-anchor-width="280" aria-haspopup="dialog"',aria:'Рабочее пространство'})+
-      (activeView==='day'||(activeView==='month'&&monthMode==='graph')?button(WORKING_TIME_ICON,{variant:'secondary',data:'data-journal-mobile-time',aria:'Рабочее время',disabled:activeView==='day'}):'')+
+      (activeView==='day'||(activeView==='month'&&monthMode==='graph')?button(WORKING_TIME_ICON,{variant:'secondary',data:'data-journal-mobile-time data-ui-toolbar-picker data-v2-anchor-width="240"',aria:'Рабочее время',disabled:activeView==='day'}):'')+
       (activeView==='day'||(activeView==='month'&&monthMode!=='graph')?button(Z_REPORT_ICON,{variant:'secondary',data:'data-journal-mobile-report',aria:'Z-отчёт',disabled:activeView==='day'}):'')+
       (activeView==='list'?button(DATA_EXCHANGE_ICON,{variant:'secondary',data:'data-journal-mobile-excel',aria:'Обмен данными'}):'')+'</div>';
     const headerRows = setV2ZHeaderRows(root, wide ? [toolbar] : [mobileActions,primaryNavigation,secondaryNavigation]);
@@ -619,7 +620,7 @@ export function renderJournal(root, options = {}) {
     const workplaceButton=mobileTools?.querySelector('[data-journal-mobile-workplaces]');
     workplaceButton?.addEventListener('click',()=>openMobileWorkplaces(workplaceButton));
     mobileTools?.querySelector('[data-journal-mobile-time]')?.addEventListener('click',event=>{
-      if(activeView==='day')openDayTime(selectedWorkplaceId);
+      if(activeView==='day')openDayTime(selectedWorkplaceId,event.currentTarget);
       else if(graphControls?.canEditTime?.())graphControls.openTime();
       else openMobileWorkplaces(workplaceButton,()=>graphControls?.openTime?.());
     });
