@@ -50,6 +50,28 @@ export function dataTable({ columns = [], rows = [], caption = '', sortKey = '',
     <tbody>${values.map(row => `<tr>${columns.map(c => `<td data-table-column="${escapeHtml(c.key)}"${c.narrow ? ' data-table-narrow' : ''}>${typeof c.render === 'function' ? c.render(row) : escapeHtml(row[c.key] ?? '')}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
 }
 
+// The common DataTable owns its disclosure markup and nested visibility.
+// Domains provide labels, indentation level, membership and expansion state.
+export function createTableGroupDisclosure(doc, {label = '', open = false, indent = 12} = {}) {
+  const details = doc.createElement('details');
+  details.className = 'dds-table-disclosure';
+  details.open = open;
+  const summary = doc.createElement('summary');
+  summary.className = 'inventory-editor-summary';
+  summary.textContent = label;
+  summary.style.paddingLeft = indent + 'px';
+  details.append(summary);
+  return {details, summary};
+}
+
+export function syncTableGroupVisibility(entries) {
+  for (const entry of entries) {
+    const hidden = entry.ancestors.some(parent => !parent.details.open);
+    entry.tr.hidden = hidden;
+    for (const row of entry.leaves) row.hidden = hidden || !entry.details.open;
+  }
+}
+
 export function bindDataTable(root, onSort) {
   root.querySelectorAll('[data-table-sort]').forEach(button => button.addEventListener('click', () => onSort(button.dataset.tableSort)));
 }
