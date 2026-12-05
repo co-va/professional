@@ -186,14 +186,14 @@ export async function openJournalAuxiliary({mode,date,workplaceId='',timeHint=''
   return owner;
 }
 
-export async function openJournalRecordAction({date='',workplaceId='',onCreated=()=>{},onCancel=()=>{}}={}) {
+export async function openJournalRecordAction({onCreated=()=>{},onCancel=()=>{}}={}) {
   const owner=openRecordCreationOwner({shellTitle:'Запись',onCancel});
   if(!owner)return null;
-  owner.render({step:'procedures',title:'Выбор услуг',body:'<div class="muted">Загружаем текущие услуги…</div>'});
+  owner.render({step:'workplace',body:'<div class="muted">Загружаем рабочие данные…</div>'});
   try{
     const openRecords=await loadJournalRecordOwner(owner);
     if(!openRecords)return null;
-    return openRecords({context:'professional',date,workplaceId,creationOwner:owner,professionalActions:true,stepBack:true,onCreated:(...args)=>window.setTimeout(()=>onCreated(...args),0)});
+    return openRecords({context:'professional',creationOwner:owner,professionalActions:true,stepBack:true,onCreated:(...args)=>window.setTimeout(()=>onCreated(...args),0)});
   }catch(error){
     if(owner.isOpen?.())owner.close();
     openNotice({title:'Запись',message:String(error?.message||'Не удалось открыть запись.')});
