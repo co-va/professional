@@ -793,12 +793,15 @@
  
 }
 
+/* Shared table geometry tokens are defined for every viewport. */
+.v2-app--workspace{--h-list-row:44px;--desktop-table-disclosure-row:30px}
+
 /* Shared desktop H grid: the title starts at the left work-area inset,
    the text back control ends at the right inset; never center the work area.
    Keep mobile Z and all Q geometry intact. */
 [data-h-title-row]{display:none}
 @media (min-width:768px) and (min-height:600px){
-.v2-app--workspace{--h-inset:36px;--h-top:36px;--h-bottom:48px;--h-title:36px;--h-gap:24px;--h-tools:var(--ui-button-height);--h-list-tool-row:42px;--h-list-row:44px;--desktop-table-disclosure-row:30px;--h-content-gap:24px}
+.v2-app--workspace{--h-inset:36px;--h-top:36px;--h-bottom:48px;--h-title:36px;--h-gap:24px;--h-tools:var(--ui-button-height);--h-list-tool-row:42px;--h-content-gap:24px}
 .v2-app--workspace [data-v2-z-header]>[data-v2-z-dismiss]{display:none!important;visibility:hidden!important;pointer-events:none!important}
 .v2-app--workspace[data-v2-desktop-surface="list"] .v2-front>.v2-z{padding:var(--h-top) var(--h-inset) var(--h-bottom)}
 .v2-app--workspace[data-v2-desktop-surface] .v2-front>.v2-z>[data-v2-z-header]{display:grid!important;grid-template-columns:minmax(0,1fr)!important;grid-template-rows:var(--h-title) minmax(var(--h-tools),auto);align-items:center;gap:var(--h-gap);width:100%;max-width:none;align-self:stretch;min-height:0!important;margin:0!important;padding:0 0 var(--h-content-gap)!important;background:var(--v2-base)!important}
@@ -2143,7 +2146,7 @@
 /* All mobile group levels use the same vertical center, with or without a grip.
    The former category grip class no longer exists in Stock Z2. */
 .v2-app--workspace .inventory-stock-category-sequence .inventory-editor-panel--catalog-choice>.inventory-editor-heading__controls{
-  top:0;right:8px;height:46px;align-items:center;justify-content:flex-end;
+  top:0;right:8px;height:var(--desktop-table-disclosure-row);align-items:center;justify-content:flex-end;
 }
 .v2-app--workspace .inventory-stock-category-sequence .inventory-editor-panel--catalog-choice:has(>.inventory-editor-heading__controls)>details>summary.inventory-editor-summary{padding-right:76px}
 .v2-app--workspace .inventory-stock-category-sequence .inventory-editor-panel--catalog-choice>.inventory-editor-heading__controls>.ui-list__secondary{font-weight:750;font-variant-numeric:tabular-nums}
