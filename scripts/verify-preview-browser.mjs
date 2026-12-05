@@ -1630,9 +1630,11 @@ try {
   // synthetic fixture, so mutation-driven hydration cannot affect their data.
   journalWorkplaces=journalWorkplaceFixture;
   journalDays=[{date:'2026-01-05',workplaceId:'smoke-day-a',from:'09:00',to:'12:00'}];
-  await page.setViewportSize({width:390,height:844});
+  await page.setViewportSize({width:1280,height:900});
   await page.reload({waitUntil:'domcontentloaded',timeout:60000});
   await shell.waitFor({state:'visible'});
+  await shell.locator('[data-v2-fe]').waitFor({state:'visible'});
+  await page.setViewportSize({width:390,height:844});
   await page.waitForFunction(()=>document.querySelector('[data-journal-mobile-workplaces]')&& !document.querySelector('[data-v2-app]')?.classList.contains('has-v2-modal'));
   // Journal toolbar and anchored day schedule picker; synthetic account only.
   await page.evaluate(()=>window.dispatchEvent(new CustomEvent('professional:desktop-journal-date',{detail:{date:new Date(2026,0,5,12)}})));
