@@ -263,10 +263,9 @@ try {
   await page.route('**/*',async r=>{
     const url=new URL(r.request().url());
     if(isApi(url.href)) {
-      if(/\/inventory\/items\/[^/]+\/cost-history$/.test(url.pathname)){
-        const id=decodeURIComponent(url.pathname.split('/').at(-2));
-        const item=smokeStock.items.find(row=>row.itemId===id);
-        return r.fulfill({status:item?200:404,contentType:'application/json',body:JSON.stringify(item?{itemId:id,today:'2026-12-06',unit:item.unit,net:60,unitCost:16,periods:[{effectiveFrom:'2025-11-01',effectiveTo:null,unitCost:16}],status:'known',facts:item}:{})});
+      if(/\/inventory\/items\/[^/]+\/unit-rules$/.test(url.pathname)){
+        const id=decodeURIComponent(url.pathname.split('/').at(-2)),item=smokeStock.items.find(row=>row.itemId===id);
+        return r.fulfill({status:item?200:404,contentType:'application/json',body:JSON.stringify(item?{item,today:'2026-12-06',units:{receiptUnit:'шт.',stockUnit:'г',expenseUnit:'г',contents:{mode:'mass',unit:'г',quantity:60,grossWeight:70,tareWeight:10}},purchase:{value:960},expected:{stockUnitCost:16,expenseUnitCost:16},rateMatchesSource:true,periods:[{effectiveFrom:'2025-11-01',effectiveTo:null,unitCost:16}]}:{})});
       }
       if(url.pathname.endsWith('/inventory/consumption-costs/quote')){
         quoteReads++;
@@ -641,10 +640,12 @@ try {
   assert.equal(await analyticsButton.evaluate(node=>!!node.closest('[data-v2-q-header]')),true,'Analytics belongs to fixed card header');
   assert.ok(await costOverview.locator('[data-inventory-position-transfer]').isVisible());
   await analyticsButton.click();
-  await costOverview.locator('[data-item-analytics]').waitFor({state:'visible'});
-  await costOverview.locator('[data-item-history-rate]').filter({hasText:'16'}).waitFor({state:'visible'});
-  await analyticsButton.click();
-  await costOverview.locator('[data-item-analytics]').waitFor({state:'detached'});
+  const analyticsQ=page.locator('.inventory-stock-analytics-q');
+  await analyticsQ.locator('[data-item-history-rate]').filter({hasText:'16'}).waitFor({state:'visible'});
+  assert.equal(await costOverview.locator('[data-item-analytics]').count(),0);
+  assert.match(await analyticsQ.locator('[data-item-current-calculated]').innerText(),/16/);
+  await analyticsQ.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await analyticsQ.waitFor({state:'detached'});
   console.log('PASS: stock analytics fixed header, open and close');
   await costOverview.locator('[data-inventory-product-card][data-inventory-card-scope="total"]').click();
   const costEditor=page.locator('[data-stock-full-position]');

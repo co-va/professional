@@ -57,7 +57,7 @@ export function stockCardView(state, today=DAY()) {
   const expected=calculateStockPrice(item,price.value);
   const current=priceAt(periods,today);
   const expense=quoteStockConsumption(item,periods,{date:today,quantity:1,unit:item.consumeUnit||item.unit});
-  return {item,version:state.version,units:stockUnitFacts(item),purchase:price,expected,
+  return {item,today,version:state.version,units:stockUnitFacts(item),purchase:price,expected,
     unitCost:current?.unitCost??null,consumeUnitPrice:expense.unitCost,periods:normalizePriceHistory(periods),
     pricePeriod:current,rateMatchesSource:current?.unitCost!=null&&expected.stockUnitCost===current.unitCost};
 }

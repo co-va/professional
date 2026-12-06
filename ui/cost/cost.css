@@ -4,3 +4,14 @@
 .cost-range{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .cost-field .segment-control{margin-bottom:0}
 @media(max-width:360px){.cost-range{gap:6px}}
+
+/* Stock analytics Q only; no modification to product-card geometry. */
+.inventory-stock-analytics-q [data-item-analytics]{display:grid;gap:12px;padding:12px 0}
+.stock-analytics-summary{display:grid;gap:4px;padding:12px 0;border-bottom:1px solid var(--border,#ddd)}
+.stock-analytics-summary strong{font-size:28px;line-height:1.15;font-variant-numeric:tabular-nums}
+.stock-analytics-fact{display:flex;justify-content:space-between;align-items:baseline;gap:12px;min-height:30px}
+.stock-analytics-measures{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.stock-analytics-measures .stock-analytics-fact{display:grid;gap:4px}
+.stock-analytics-chart{width:100%;height:auto;color:inherit}
+.stock-analytics-slider{display:grid;gap:8px}
+.stock-analytics-slider input{width:100%}
