@@ -2114,7 +2114,8 @@ try {
   assert.equal(costs[0],480);
   assert.match(await expenseTable.locator('[data-record-expense-service] [data-table-column="usage"]').innerText(),/180\s*г/);
   const groupTotal=readMoney(await expenseTable.locator('[data-record-expense-service] [data-table-column="cost"]').innerText());
-  assert.ok(groupTotal<2000&&Math.abs(groupTotal-expenseFixtures.reduce((sum,[id,qty,price,capacity])=>sum+qty*price/capacity,0))<0.011);
+  assert.ok(groupTotal<2000);
+  assert.equal(Math.round(groupTotal*100),costs.reduce((sum,cost)=>sum+Math.round(cost*100),0),'Group sum equals displayed line amounts');
   assert.equal(await repairOpen.count(),0,'No empty recovery action when Core has zero candidates');
   assert.equal(await expenseQ.locator('.record-expense-total').count(),0);
   assert.equal(repairWrites,1,'Viewing estimate never changes historical amounts');
