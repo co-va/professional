@@ -73,6 +73,7 @@ function stockTablePurchaseEvidence(item){
   const cardPrice=item.basePriceSource==='primary-offer'?valid(item.basePrice):null;
   if(item.primaryOfferId&&(actual!=null||cardPrice!=null))
     return {full:list,purchase:actual??cardPrice,units:positive(offer?.unitsPerOffer),offer};
+  if(item.primaryOfferId&&item.basePriceSource!=='reference')return {full:null,purchase:null,units:null,offer:null};
   return {full:reference,purchase:reference,units:null,offer:null};
 }
 export function stockTableCatalogQuote(item){
@@ -106,6 +107,20 @@ export function stockTableReplacementUnitCost(item){
   const p=stockTableCanonicalItem(item),unit=stockTableExpenseUnit(p);
   const price=stockTableStockUnitCost(p),factor=stockTablePricingUnitFactor(p,unit);
   return price!=null&&factor!=null?{value:price*factor,unit}:null;
+}
+// Detect only the exact known pack-price-as-stock-unit conflict. This is
+// evidence of an unreliable historical rate, not permission to rewrite it.
+export function stockTablePackPriceConflict(item={},line={}){
+  const size=stockTableCostReceiptQuantity(item);
+  if(!(size>1)||stockTableCanonicalUnit(item.unit)!==stockTableCanonicalUnit(line.unit))return false;
+  const current=stockTableStockUnitCost(item);
+  if(current==null)return false;
+  const quote=stockTableCatalogQuote(item);
+  const prices=[quote.discounted,quote.full,item.basePrice,
+    ...(item.supplierOffers||[]).flatMap(offer=>[offer.effectivePrice,offer.actualPrice,offer.listPrice])];
+  const qty=number(line.quantity),amount=number(line.amount);
+  const saved=number(line.unitCost)??(qty>0&&amount!=null?amount/qty:null);
+  return saved!=null&&saved>current+0.0001&&prices.some(value=>number(value)!=null&&Math.abs(number(value)-saved)<=0.00011);
 }
 // Read-only canonicalization of legacy units, never a migration of stored data.
 export function stockTableCanonicalUnit(value){
