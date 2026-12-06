@@ -2056,7 +2056,7 @@ export async function openDatedCatalog(companyId,catalogId,{supplierName='',onSa
   const date=layer.querySelector('[name="effectiveFrom"]'),save=layer.querySelector('[data-dated-catalog-save]'),search=layer.querySelector('[name="datedCatalogSearch"]'),host=layer.querySelector('[data-dated-catalog-rows]'),error=layer.querySelector('[data-dated-catalog-error]'),prev=layer.querySelector('[data-dated-catalog-prev]'),next=layer.querySelector('[data-dated-catalog-next]');
   let skip=0,revision=0;
   const render=()=>{
-    host.innerHTML=inventoryTable(page.rows||[],[
+    host.innerHTML=inventoryTable(page.items||[],[
       {key:'name',label:'Наименование',render:row=>escapeHtml(row.name||'')},
       {key:'sku',label:'Артикул',render:row=>escapeHtml(row.supplierSku||'')},
       {key:'price',label:'Закупка',render:row=>row.effectivePrice==null?'—':money(row.effectivePrice)}
@@ -2072,7 +2072,7 @@ export async function openDatedCatalog(companyId,catalogId,{supplierName='',onSa
   search.addEventListener('input',()=>void load(0));
   prev.addEventListener('click',()=>void load(Math.max(0,skip-100)));
   next.addEventListener('click',()=>void load(skip+100));
-  layer.querySelector('[data-dated-catalog-download]').addEventListener('click',()=>void download(route+'/download','catalog-'+file.revision+'.'+file.format).catch(cause=>{error.textContent=errText(cause);}));
+  layer.querySelector('[data-dated-catalog-download]').addEventListener('click',()=>void download(route+'/download','catalog-'+file.revision+'.xlsx').catch(cause=>{error.textContent=errText(cause);}));
   save.addEventListener('click',async()=>{
     if(!date.value)return;
     save.disabled=true;error.textContent='';

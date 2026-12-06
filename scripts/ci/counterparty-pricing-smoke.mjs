@@ -132,7 +132,7 @@ assert.match(source, /const excludedPath = '\/'\+urlId\(companyId\)\+'\/catalog\
   'Excluded offers are queried separately by counterparty');
 assert.match(source, /rowIds: ids, excluded: true/,
   'Exclusions are stored using Core selection endpoint');
-assert.match(source, /openCounterpartyFiles\(company\?\[company\]:getCompanies\(\)\)/,
+assert.match(source, /openCounterpartyFiles\(company\?\[company\]:getCompanies\(\),onSaved\)/,
   'The single history action uses all loaded companies globally and exactly the selected company in Z2');
 const supplierMobileTools = source.slice(source.indexOf('const openCompanyProfile=()=>'),source.indexOf('  // No second GET to open a company already present'));
 assert.match(supplierMobileTools,/openCompanyEditor\(company,saved=>/,'The Profile action invokes the existing editor');
@@ -167,7 +167,7 @@ for(const company of [null,excelCompanies[1]]) {
     const open=buildExcelMenu(
       (onSaved,fixedCompany)=>calls.push(['import',onSaved,fixedCompany]),
       (path,name)=>calls.push(['template',path,name]),
-      companies=>calls.push(['history',companies]),
+      (companies,onSaved)=>calls.push(['history',companies,onSaved]),
       (target,markup)=>{assert.equal(target,anchor);return layer;},
       (markup,options)=>{assert.equal(options.variant,'x');assert.equal(options.xRole,'action');return markup;},
       (label,options)=>{tools.push({label,...options});return '<button>'+label+'</button>';},
@@ -184,7 +184,7 @@ for(const company of [null,excelCompanies[1]]) {
     assert.equal(typeof callback,'function','Each action must be wired');
     callback();
     assert.equal(closes,1,'Menu closes once before the action runs');
-    const expected=action==='import'?['import',excelOnSaved,company]:action==='template'?['template','/template/xlsx','counterparties-template.xlsx']:['history',company?[company]:excelCompanies];
+    const expected=action==='import'?['import',excelOnSaved,company]:action==='template'?['template','/template/xlsx','counterparties-template.xlsx']:['history',company?[company]:excelCompanies,excelOnSaved];
     assert.deepEqual(calls,[expected],'Correct operation and global/selected supplier scope');
   }
 }
@@ -577,3 +577,6 @@ assert.equal(catalogCalls.length, requestCount + 8,
   'An entries-only cache must not skip verification of links');
 
 console.log('PASS: supplier list price, agreement discount, item exception, bulk update and stock isolation');
+
+assert.ok(source.includes('effectiveFrom:effectiveFrom()'),'Import submits explicitly selected effective date');
+assert.ok(source.includes("method:'PUT',body:{effectiveFrom:date.value}"),'Catalog dates are editable through Core');
