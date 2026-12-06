@@ -1,3 +1,4 @@
+import {purchasePriceAt} from './purchase-history.mjs';
 // Candidate owner: Professional / Склад / Остатки.
 // Pure domain code, deliberately independent of Core, browser, Prisma and supplier-owned units.
 // No route or persistence switch until the entire warehouse transaction boundary is ready.
@@ -45,200 +46,81 @@ const quantity = r => quantized(r,3);
 const money = r => quantized(r,4);
 const number = r => Number(r.n)/Number(r.d);
 
-const ALIASES = new Map([
-  ['г',['г','г.','гр','гр.','грамм','граммы','граммов','gr','g']],
+// Exactly one physical accounting unit. No independent expense, sale,
+// nominal or threshold unit; no editable conversion coefficients.
+const ALIASES=new Map([
+  ['г',['г','г.','гр','гр.','грамм','граммы','граммов','g','gr']],
   ['мл',['мл','миллилитр','миллилитры','миллилитров']],
   ['шт.',['шт','шт.','штука','штуки','штук']],
-  ['уп.',['уп','уп.','упаковка','упаковки','упаковок','пачка','пачки']],
-  ['кг',['кг','килограмм','килограммы']],
-  ['л',['л','литр','литры']],
-  ['м',['м','метр','метры']],
-  ['см',['см','сантиметр','сантиметры']],
-  ['м²',['м²','кв.м','кв. м']],
-  ['пара',['пара','пары','пар']],
-  ['компл.',['компл.','комплект','комплекты']],
-].flatMap(([unit,aliases])=>aliases.map(alias=>[alias,unit])));
-export function normalizeStockUnit(value) {
+  ['уп.',['уп','уп.','упаковка','упаковки','упаковок']],
+].flatMap(([unit,aliases])=>aliases.map(a=>[a,unit])));
+export function normalizeStockUnit(value){
   return ALIASES.get(String(value??'').trim().toLocaleLowerCase('ru-RU'))??null;
 }
-const isCount = u => u==='шт.'||u==='уп.'||u==='пара'||u==='компл.';
-const known = value => value!=null&&value!=='';
-const stockUnit = item => normalizeStockUnit(item?.unit);
-const receiptUnit = item => normalizeStockUnit(item?.receiptUnit)??(stockUnit(item)==='уп.'?'уп.':'шт.');
-const nominalUnit = item => normalizeStockUnit(item?.nominalUnit);
-const INTRINSIC = {
-  'кг>г':1000,'г>кг':0.001,'л>мл':1000,'мл>л':0.001,'м>см':100,'см>м':0.01,
-};
-// One authoritative amount per receipt, selected by measurement mode.
-// gross/tare are physical inputs only when tare is present; nominal is the
-// amount without tare. The legacy fields are storage adapters, not independent
-// quantities to reconcile or additional required inputs.
-function receiptMeasurement(item) {
-  const receipt=receiptUnit(item);
-  if(receipt==='уп.'){
-    const count=positive(item.packageQuantity);
-    return {mode:'pack',unit:'шт.',amount:count&&isWhole(count)?count:null,gross:null,tare:null};
-  }
-  const unit=normalizeStockUnit(item.consumeUnit)||nominalUnit(item)||
-    (known(item.grossWeight)?'г':stockUnit(item))||'шт.';
-  if(unit==='г'){
-    const tare=known(item.tareWeight)?nonnegative(item.tareWeight):rational(ZERO);
-    const gross=positive(item.grossWeight);
-    if(!tare)return {mode:'mass',unit,amount:null,gross:null,tare:null};
-    if(tare.n>ZERO){
-      const net=gross?subtract(gross,tare):null;
-      return {mode:'mass',unit,amount:net&&net.n>ZERO?net:null,gross,tare};
-    }
-    const amount=gross||(nominalUnit(item)==='г'?positive(item.nominalQuantity):null);
-    return {mode:'nominal',unit,amount,gross:null,tare:null};
-  }
-  // No mass, tare or inferred density for ml or other non-mass units.
-  const amount=unit==='шт.'?ONE:nominalUnit(item)===unit?positive(item.nominalQuantity):null;
-  return {mode:'nominal',unit,amount,gross:null,tare:null};
+const isCount=u=>u==='шт.'||u==='уп.';
+const known=v=>v!=null&&v!=='';
+const stockUnit=item=>normalizeStockUnit(item?.accountingUnit);
+const receiptUnit=item=>normalizeStockUnit(item?.receiptUnit);
+function pieceContents(item,requested=stockUnit(item)){
+  const u=stockUnit(item);
+  if(!u||requested!==u)return null;
+  if(u==='шт.')return ONE;
+  if(u!=='г'&&u!=='мл')return null;
+  const amount=positive(item.measuredAmount);
+  if(!amount)return null;
+  const tare=known(item.tareWeight)?nonnegative(item.tareWeight):rational(ZERO);
+  if(!tare||u==='мл'&&tare.n!==ZERO)return null;
+  const net=subtract(amount,tare);
+  return net.n>ZERO?net:null;
 }
-export function stockReceiptContents(item) {
-  const m=receiptMeasurement(item);
-  return {mode:m.mode,unit:m.unit,quantity:m.amount?quantity(m.amount):null,
-    grossWeight:m.gross?quantity(m.gross):null,tareWeight:m.tare?quantity(m.tare):null,
-    netWeight:m.mode==='mass'&&m.amount?quantity(m.amount):null};
-}
-function pieceContents(item, measured) {
-  const m=receiptMeasurement(item);
-  return m.mode!=='pack'&&m.unit===measured?m.amount:null;
-}
-function explicitFactor(item, from) {
-  const values=(Array.isArray(item.conversionRules)?item.conversionRules:[])
-    .filter(rule=>normalizeStockUnit(rule?.unit)===from);
-  if(!values.length)return null;
-  const factors=values.map(rule=>positive(rule.stockPerUnit));
-  if(factors.some(x=>!x)||factors.some(x=>!equal(x,factors[0])))
-    throw new Error('Противоречивое правило пересчёта складской единицы.');
-  return factors[0];
-}
-// Factor means the quantity of the ledger unit contained in ONE entered unit.
-// ONLY the stock card can define it. Supplier offers cannot override it.
-function factor(item, fromValue) {
-  const stored=stockUnit(item),from=normalizeStockUnit(fromValue);
-  if(!stored||!from)throw new Error('Не указана единица учёта или измерения.');
-  if(from===stored)return ONE;
-  const intrinsic=INTRINSIC[from+'>'+stored];
-  if(intrinsic)return decimal(intrinsic);
-  const receipt=receiptUnit(item), measured=stored==='шт.'?from:stored;
-  if(receipt==='шт.'&&['г','мл'].includes(measured)&&(stored==='шт.'||from==='шт.')){
-    const contents=pieceContents(item,measured);
-    // A configured but invalid gross/tare is not permission to use a stale factor.
-    if(!contents)return null;
-    return stored==='шт.'?divide(ONE,contents):contents;
+function factor(item,fromValue){
+  const u=stockUnit(item),from=normalizeStockUnit(fromValue);
+  if(!['шт.','г','мл'].includes(u)||!from)return null;
+  if(from===u)return ONE;
+  const piece=pieceContents(item,u);
+  if(!piece)return null;
+  if(from==='шт.')return piece;
+  if(from==='уп.'&&receiptUnit(item)==='уп.'){
+    const count=positive(item.piecesPerPackage);
+    return count&&isWhole(count)?multiply(count,piece):null;
   }
-  if(receipt==='уп.'&&from==='уп.') {
-    const pack=positive(item.packageQuantity);
-    if(pack) {
-      if(isCount(stored)&&!isWhole(pack))return null;
-      return pack;
-    }
-  }
-  if(receipt==='шт.'&&['г','мл'].includes(stored)&&['г','мл'].includes(from))return null;
-  const saved=explicitFactor(item,from);
-  if(saved)return saved;
   return null;
 }
-export function stockUnitFactor(item,from) {
-  const r=factor(item,from);
-  return r?number(r):null;
+export function stockReceiptContents(item){
+  const u=stockUnit(item),receipt=receiptUnit(item),piece=pieceContents(item,u);
+  const total=factor(item,receipt);
+  return {accountingUnit:u,receiptUnit:receipt,
+    contentsPerPiece:piece?quantity(piece):null,contentsPerReceipt:total?quantity(total):null};
 }
-export function convertStockQuantity(item,value,from,to=stockUnit(item),{wholeReceipt=false}={}) {
-  const amount=nonnegative(value);
-  if(!amount)throw new Error('Укажите неотрицательное количество.');
-  const source=normalizeStockUnit(from),target=normalizeStockUnit(to);
-  if(!source||!target)throw new Error('Неизвестная единица.');
-  if(wholeReceipt&&isCount(source)&&!isWhole(amount))throw new Error('Количество штук и упаковок должно быть целым.');
+export function stockUnitFactor(item,from){
+  const r=factor(item,from);return r?number(r):null;
+}
+export function convertStockQuantity(item,value,from,to=stockUnit(item),{wholeReceipt=false}={}){
+  const q=nonnegative(value),source=normalizeStockUnit(from),target=normalizeStockUnit(to);
+  if(!q||!source||!target)throw Error('Некорректное количество или единица.');
+  if(wholeReceipt&&isCount(source)&&!isWhole(q))throw Error('Количество штук и упаковок должно быть целым.');
   const a=factor(item,source),b=factor(item,target);
-  if(!a||!b)throw new Error('Не задано правило пересчёта складской единицы.');
-  return quantity(divide(multiply(amount,a),b));
+  if(!a||!b)throw Error('Не указано содержимое складской единицы.');
+  const result=divide(multiply(q,a),b);
+  if(target==='шт.'&&!isWhole(result))throw Error('Штучный товар нельзя расходовать частично.');
+  return quantity(result);
 }
-export function stockUnitFacts(item) {
-  const stored=stockUnit(item),receipt=receiptUnit(item),expense=normalizeStockUnit(item.consumeUnit)||stored;
-  const rf=factor(item,receipt),ef=factor(item,expense),contents=stockReceiptContents(item);
-  return {stockUnit:stored,receiptUnit:receipt,expenseUnit:expense,saleUnit:normalizeStockUnit(item.saleUnit)||stored,
-    contents,grossWeight:contents.grossWeight,tareWeight:contents.tareWeight,
-    netWeight:contents.netWeight,stockPerReceipt:rf?number(rf):null,stockPerExpense:ef?number(ef):null,
-    contentsPerReceipt:rf&&ef?number(divide(rf,ef)):null};
+// A purchase fact is the only monetary input. The card contains no price.
+export function calculateStockPrice(item,purchase){
+  const amount=nonnegative(purchase?.purchasePrice),f=factor(item,purchase?.receiptUnit);
+  return {accountingUnit:stockUnit(item),unitCost:amount&&f?money(divide(amount,f)):null};
 }
-export function purchasePrice(item, offers=[]) {
-  const primary=offers.find(o=>o&&o.isActive!==false&&o.offerId&&o.offerId===item.primaryOfferId);
-  let price=null;
-  if(primary) {
-    const list=nonnegative(primary.listPrice), actual=nonnegative(primary.actualPrice);
-    const discount=nonnegative(primary.discountPercent)??rational(ZERO);
-    const capped=discount.n>100n*discount.d?rational(100n):discount;
-    const discounted=list?multiply(list,divide(subtract(rational(100n),capped),rational(100n))):null;
-    price=primary.agreementPriced&&list?discounted:actual??discounted;
-  }
-  if(price)return {value:money(price),source:'primary-offer',offerId:primary.offerId};
-  const reference=nonnegative(item.referencePrice);
-  return {value:reference?money(reference):null,source:reference?'reference':'unset',offerId:null};
-}
-export function calculateStockPrice(item,receiptPrice) {
-  const price=nonnegative(receiptPrice), rf=factor(item,receiptUnit(item));
-  const expense=normalizeStockUnit(item.consumeUnit)||stockUnit(item), ef=factor(item,expense);
-  const stockRate=price&&rf?money(divide(price,rf)):null;
-  const expenseRate=stockRate!=null&&ef?money(multiply(decimal(stockRate),ef)):null;
-  return {receiptPrice:price?money(price):null,stockUnit:stockUnit(item),expenseUnit:expense,
-    stockUnitCost:stockRate,expenseUnitCost:expenseRate,status:price===null?'missing-price':!rf||!ef?'missing-conversion':'known'};
-}
-function validDate(value) {
-  const day=String(value??'');
-  if(!/^\d{4}-\d{2}-\d{2}$/.test(day))throw new Error('Укажите дату действия цены.');
-  const t=new Date(day+'T00:00:00Z');
-  if(!Number.isFinite(t.valueOf())||t.toISOString().slice(0,10)!==day)throw new Error('Некорректная дата действия цены.');
-  return day;
-}
-export function normalizePriceHistory(rows=[]) {
-  const byDay=new Map();
-  for(const row of rows) {
-    const effectiveFrom=validDate(String(row.effectiveFrom??'').slice(0,10));
-    // Uncalculated is unknown, never zero.
-    const value=nonnegative(row.unitCost);
-    if(row.unitCost!=null&&!value)throw new Error('Некорректная сохранённая себестоимость.');
-    if(byDay.has(effectiveFrom))throw new Error('Повтор даты себестоимости.');
-    byDay.set(effectiveFrom,{effectiveFrom,unitCost:value?money(value):null,catalogId:row.catalogId??null});
-  }
-  const sorted=[...byDay.values()].sort((a,b)=>a.effectiveFrom.localeCompare(b.effectiveFrom));
-  return sorted.map((p,i)=>({...p,effectiveTo:sorted[i+1]?.effectiveFrom??null}));
-}
-export function priceAt(rows,day) {
-  day=validDate(day);
-  const periods=normalizePriceHistory(rows);
-  return [...periods].reverse().find(p=>p.effectiveFrom<=day)??periods[0]??null;
-}
-// Explicit new effective date, no retroactive revaluation of stored periods.
-// Date correction is allowed only as an explicit action; existing facts are immutable
-// unless an exact date correction is requested by the caller.
-export function planPriceChange(item,history,{effectiveFrom,receiptPrice,catalogId=null,correct=false,today}) {
-  const day=validDate(effectiveFrom), currentDay=validDate(today);
-  const old=normalizePriceHistory(history);
-  const value=calculateStockPrice(item,receiptPrice).stockUnitCost;
-  const existing=old.find(p=>p.effectiveFrom===day);
-  if(existing&&existing.unitCost!==value&&!correct)throw new Error('На эту дату уже есть ставка. Требуется явная корректировка.');
-  if(existing&&existing.unitCost===value)return {periods:old,currentUnitCost:priceAt(old,currentDay)?.unitCost??null,changed:false};
-  const prior=[...old].reverse().find(p=>p.effectiveFrom<day);
-  let changed=old.filter(p=>p.effectiveFrom!==day);
-  if(!prior||prior.unitCost!==value)changed.push({effectiveFrom:day,unitCost:value,catalogId});
-  // Compress only a consecutive equal rate; preserve all differing historical values.
-  const sorted=normalizePriceHistory(changed),compressed=[];
-  for(const p of sorted)if(!compressed.length||compressed.at(-1).unitCost!==p.unitCost)compressed.push(p);
-  const periods=normalizePriceHistory(compressed);
-  return {periods,currentUnitCost:priceAt(periods,currentDay)?.unitCost??null,
-    changed:JSON.stringify(periods)!==JSON.stringify(old)};
-}
-export function quoteStockConsumption(item,history,{date,quantity:value,unit:requested}) {
-  const period=priceAt(history,date), q=nonnegative(value),unit=normalizeStockUnit(requested)||stockUnit(item);
-  if(!q||!unit)throw new Error('Некорректное количество расхода.');
-  const f=factor(item,unit);
-  if(!f)return {unit,quantity:quantity(q),stockQuantity:null,unitCost:null,amount:null,pricePeriod:period};
-  const unitCost=period?.unitCost!=null?money(multiply(decimal(period.unitCost),f)):null;
-  return {unit,quantity:quantity(q),stockQuantity:quantity(multiply(q,f)),unitCost,
-    amount:unitCost==null?null:money(multiply(q,decimal(unitCost))),pricePeriod:period};
+export function quoteStockConsumption(item,history,{date,quantity:value,unit:requested}){
+  const q=nonnegative(value),unit=normalizeStockUnit(requested)||stockUnit(item);
+  if(!q||!unit)throw Error('Некорректное количество расхода.');
+  const f=factor(item,unit),purchaseFact=purchasePriceAt(history,item.itemId,date);
+  if(!f)return {unit,quantity:quantity(q),stockQuantity:null,unitCost:null,amount:null,purchaseFact};
+  const stockQuantity=multiply(q,f);
+  if(stockUnit(item)==='шт.'&&!isWhole(stockQuantity))throw Error('Штучный товар нельзя расходовать частично.');
+  const rate=calculateStockPrice(item,purchaseFact).unitCost;
+  const unitCost=rate===null?null:money(multiply(decimal(rate),f));
+  return {unit,quantity:quantity(q),stockQuantity:quantity(stockQuantity),unitCost,
+    amount:unitCost==null?null:money(multiply(q,decimal(unitCost))),purchaseFact};
 }
 // Ledger facts, not catalog availability. Only completed movements contribute.
 // All arithmetic is integer thousandths of the ledger unit.
@@ -299,7 +181,7 @@ export function planStocktake({item,balances,location,actual,unit,grossWeight,co
   const before=available(balances,itemId,site);
   let observed;
   if(known(grossWeight)) {
-    const gross=nonnegative(grossWeight),count=nonnegative(containers),tare=nonnegative(item.tareWeight);
+    const gross=nonnegative(grossWeight),count=nonnegative(containers),tare=known(item.tareWeight)?nonnegative(item.tareWeight):rational(ZERO);
     if(!gross||!count||!isWhole(count)||!tare)throw new Error('Укажите вес, число ёмкостей и массу тары.');
     const net=subtract(gross,multiply(count,tare));
     if(net.n<ZERO||(count.n===ZERO&&net.n>ZERO))throw new Error('Некорректный вес.');
@@ -323,5 +205,5 @@ export function planStockOut({item,balances,location,value,unit,kind,history,dat
   const n=toMilli(quote.stockQuantity);
   if(n>available(balances,itemId,site))throw new Error('Недостаточно учтённого остатка.');
   return {kind,lines:[{itemId,storageLocationId:site,direction:'OUT',quantity:quote.stockQuantity,
-    costKnown:quote.amount!=null,unitCost:quote.pricePeriod?.unitCost??null,amount:quote.amount}],quote};
+    costKnown:quote.amount!=null,unitCost:quote.unitCost,amount:quote.amount}],quote};
 }
