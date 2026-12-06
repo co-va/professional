@@ -27,5 +27,20 @@ export function createPurchaseHistoryStore(db){
     appendPurchaseFact([existing],f); // same source is idempotent; inconsistent replay fails
     return existing;
   }
-  return {history,at,append};
+  // The domain source operation and its price event commit together. The
+  // callback returns the confirmed original fact, never a card projection.
+  async function commitSource(tenantId,mutateSource){
+    const scope=tenant(tenantId);
+    if(typeof db.connect!=='function'||typeof mutateSource!=='function')throw Error('Транзакция исходной операции не подключена.');
+    const tx=await db.connect();
+    try{
+      await tx.query('BEGIN');
+      const fact=await mutateSource(tx);
+      const saved=fact==null?null:await append(tx,scope,fact);
+      await tx.query('COMMIT');
+      return saved;
+    }catch(error){await tx.query('ROLLBACK').catch(()=>{});throw error;}
+    finally{tx.release();}
+  }
+  return {history,at,append,commitSource};
 }
