@@ -49,6 +49,8 @@ const html=markup.itemAnalyticsMarkup(facts.item,history,'','2015-04-04');
 assert.match(html,/500 ₽ \/ шт/);
 assert.match(html,/01\.01\.2012/);
 assert.match(html,/01\.01\.2027/);
+assert.match(html,/settings-overview-panel stock-purchase-analytics__card/);
+assert.match(html,/stock-purchase-analytics__history/);
 assert.match(html,/data-date-picker data-analytics-anchored="true"/);
 assert.doesNotMatch(html,/type="date"|#79624e|#c6b6a4/);
 assert.match(overview,/className:'inventory-product-analytics-q'/);
