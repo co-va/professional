@@ -454,7 +454,7 @@ assert.match(source, /companyCache\.token !== token[\s\S]*?sharedCatalogCache = 
 assert.match(source, /professional:auth-logout[\s\S]*?sharedCatalogCache = new Map\(\)/);
 assert.match(source, /currentCompanyCache\(\) !== state \|\| state\.generation !== generation/,
   'Obsolete catalog requests cannot populate the current cache');
-assert.match(source, /if \(cached && Array\.isArray\(cached\.statuses\)\)/,
+assert.match(source, /if \(cached && Array\.isArray\(cached\.statuses\) && Date\.now\(\) - cached\.at < 60000\)/,
   'Entries alone must not be treated as verified catalog links');
 assert.match(source, /initialCompanies: currentCompanies, catalogCache/,
   'The loaded company list is reused when opening the supplier detail');
@@ -466,8 +466,8 @@ const companyPart = source.slice(source.indexOf('async function openCompany('),
   source.indexOf('// A compact X selects an existing counterparty.', source.indexOf('async function openCompany(')));
 assert.match(companyPart, /for \(let skip = pageSize; skip < count; skip \+= pageSize \* parallel\)/,
   'Catalog pages load in bounded batches, not one-by-one');
-assert.match(companyPart, /renderCatalog\(entries, list\);[\s\S]*?await statusesPromise/,
-  'Ready brands must paint before waiting on optional link-status information');
+assert.match(companyPart, /await statusesPromise[\s\S]*?renderCatalog\(entries,list\);/,
+  'Clickable brands appear only after link classification and the complete catalog');
 
 // Exercise the actual account-cache reset, including an old in-flight map.
 const cacheSource = source.slice(source.indexOf('const COMPANY_CACHE_MS'),source.indexOf('const COUNTERPARTY_CARD_SCOPE'));
@@ -537,12 +537,13 @@ deferStatuses = {};
 await mockOpenCompany(supplierForCache.id, {}, () => {},
   { initialCompanies: [supplierForCache], catalogCache });
 await tickCatalog();
-assert.match(catalogLayers[0].list.innerHTML, /<READY>/,
-  'Previously imported catalog is visible before the link-status request finishes');
+assert.doesNotMatch(catalogLayers[0].list.innerHTML, /<READY>/,
+  'A new catalog must not expose clickable brands before classification finishes');
 assert.equal(catalogCache.size, 0, 'Incomplete status hydration must not mark cache as fully ready');
 deferStatuses.resolve();
 deferStatuses = null;
 await tickCatalog();
+assert.match(catalogLayers[0].list.innerHTML, /<READY>/,'Complete and classified catalog becomes visible');
 assert.equal(catalogCache.get(supplierForCache.id)?.entries?.length, 250);
 assert.equal(catalogCalls.length, 4,
   'First opening requests three pages and statuses, not supplier list or entire stock');
@@ -557,12 +558,16 @@ assert.equal(catalogCalls.length, requestCount,
 assert.match(catalogLayers[1].list.innerHTML, /<READY>/,
   'Cached assortment is rendered without another catalog round-trip');
 catalogCache.get(supplierForCache.id).at = Date.now() - 61_000;
+deferStatuses = {};
 await mockOpenCompany(supplierForCache.id, {}, () => {},
   { initialCompanies: [supplierForCache], catalogCache });
 await tickCatalog();
-assert.match(catalogLayers[2].list.innerHTML, /<READY>/,
-  'Old cached assortment remains visible while silently refreshing it');
+assert.doesNotMatch(catalogLayers[2].list.innerHTML, /<READY>/,
+  'Expired classification does not expose a stale clickable catalog');
+deferStatuses.resolve();
+deferStatuses = null;
 await tickCatalog();
+assert.match(catalogLayers[2].list.innerHTML, /<READY>/,'Refreshed classified assortment becomes visible');
 assert.equal(catalogCalls.length, requestCount + 4, 'Older cache must refresh from server');
 catalogCache.set(supplierForCache.id,{at:Date.now(),entries:[{id:'unverified'}]});
 await mockOpenCompany(supplierForCache.id, {}, () => {},
