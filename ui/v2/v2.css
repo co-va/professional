@@ -2436,9 +2436,6 @@
 
 /* Mobile supplier assortment: same DataTable geometry and palette as Stock.
    Only column allocation and two-line domain values belong to this adapter. */
-.v2-app--workspace .mobile-company-catalog-q [data-v2-q-header-content]>.ui-header-query{display:flex;align-items:center;gap:8px;min-width:0;width:100%}
-.v2-app--workspace .mobile-company-catalog-q [data-v2-q-header-content]>.ui-header-query>.field{flex:1;min-width:0;gap:0;margin:0}
-.v2-app--workspace .mobile-company-catalog-q [data-v2-q-header-content]>.ui-header-query>.field>span:empty{display:none}
 .v2-app--workspace .mobile-company-catalog-q [data-mobile-company-catalog-table] table{table-layout:fixed;width:100%;min-width:0}
 .v2-app--workspace .mobile-company-catalog-q [data-mobile-company-catalog-table] thead{display:none}
 .v2-app--workspace .mobile-company-catalog-q [data-mobile-company-catalog-table] col[data-table-column="select"]{width:var(--ui-button-height)}
@@ -2455,21 +2452,25 @@
 .v2-app--workspace .mobile-company-catalog-q .mobile-company-catalog-group-heading>.ui-compact-check{position:absolute;inset:0 auto 0 4px;display:flex;align-items:center;margin:auto 0}
 .v2-app--workspace .mobile-company-catalog-q .mobile-company-catalog-group-heading>.dds-table-disclosure{min-width:0}
 
-/* Compact Q with a fixed table: two header rows, one fixed totals row,
-   one scrolling table; no scroll on the surrounding Q body. */
+/* Shared compact Q table layout. Navigation participates in the first
+   grid row, rather than being positioned relative to the entire header.
+   One table scroll owner; totals and action rows never scroll. */
 @media (max-width:767px), (max-height:599px){
- .v2-app--workspace .mobile-company-catalog-q>[data-v2-q-header]>[data-v2-q-header-content]{grid-column:1/-1!important;padding-left:18px!important;gap:var(--v2-surface-header-spacing)}
- .v2-app--workspace .mobile-company-catalog-q>[data-v2-q-header]>[data-v2-z-dismiss]{top:calc(var(--v2-surface-header-spacing) + var(--ui-button-height) / 2)!important;transform:translateY(-50%)!important}
- .v2-app--workspace .mobile-company-catalog-q>[data-v2-q-header]>[data-v2-q-header-content]>.ui-header-actions{box-sizing:border-box;height:var(--ui-button-height);min-height:var(--ui-button-height);max-height:var(--ui-button-height);padding-left:36px;margin:0;align-items:center}
- .v2-app--workspace .mobile-company-catalog-q>[data-v2-q-header]>[data-v2-q-header-content]>.ui-header-query{height:var(--ui-button-height);min-height:var(--ui-button-height);max-height:var(--ui-button-height);margin:0;padding:0;flex:none}
- .v2-app--workspace .mobile-company-catalog-q [data-v2-q-header-content]>.ui-header-query>.field>input{box-sizing:border-box;height:var(--ui-button-height);min-height:var(--ui-button-height);max-height:var(--ui-button-height);border-radius:var(--ui-button-radius)}
- .v2-app--workspace .mobile-company-catalog-q [data-v2-q-header-content]>.ui-header-query>.ui-compact-button{width:var(--ui-button-height);min-width:var(--ui-button-height);max-width:var(--ui-button-height);height:var(--ui-button-height);min-height:var(--ui-button-height);max-height:var(--ui-button-height);flex:0 0 var(--ui-button-height)}
- .v2-app--workspace .mobile-company-catalog-q>[data-v2-q-body]{display:flex;flex-direction:column;min-height:0;overflow:hidden!important;gap:0;position:relative}
- .v2-app--workspace .mobile-company-catalog-q>[data-v2-q-body]>.ui-table-totals{flex:0 0 var(--desktop-table-disclosure-row);margin:0}
- .v2-app--workspace .mobile-company-catalog-q [data-mobile-company-catalog-table]{display:flex;flex-direction:column;flex:0 1 auto;min-height:0;min-width:0;overflow:hidden}
- .v2-app--workspace .mobile-company-catalog-q [data-mobile-company-catalog-table]>.ui-data-table{flex:0 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain}
- .v2-app--workspace .mobile-company-catalog-q .inventory-counterparty-selection-actions:not([hidden]){position:static;display:flex;flex:0 0 auto;flex-direction:row;align-items:center;justify-content:flex-end;gap:4px;padding:8px 0 0;margin:0;min-height:0;background:transparent}
- .v2-app--workspace .mobile-company-catalog-q .inventory-counterparty-selection-actions[hidden]{display:none!important}
- .v2-app--workspace .mobile-company-catalog-q .inventory-counterparty-selection-actions>.ui-button{flex:0 1 auto;width:max-content;min-width:0;max-width:100%;height:var(--ui-button-height);margin:0;padding:0 6px;font-size:12px;white-space:nowrap}
+ .v2-app--workspace [data-q-table-layout]>[data-v2-q-header]{grid-template-columns:var(--ui-button-height) minmax(0,1fr)!important;grid-template-rows:var(--ui-button-height) var(--ui-button-height);row-gap:var(--v2-surface-header-spacing);padding-inline:18px!important;align-items:center}
+ .v2-app--workspace [data-q-table-layout]>[data-v2-q-header]>[data-v2-q-header-content]{display:contents!important}
+ .v2-app--workspace [data-q-table-layout]>[data-v2-q-header]>[data-v2-z-dismiss]{position:static!important;grid-column:1;grid-row:1;justify-self:start;align-self:center;transform:none!important;inset:auto!important;margin:0!important}
+ .v2-app--workspace [data-q-table-layout] [data-q-table-title-row]{grid-column:2;grid-row:1;box-sizing:border-box;height:var(--ui-button-height);min-height:var(--ui-button-height);max-height:var(--ui-button-height);margin:0;padding:0;align-items:center}
+ .v2-app--workspace [data-q-table-layout] [data-q-table-query]{grid-column:1/-1;grid-row:2;display:flex;align-items:center;gap:8px;min-width:0;width:100%;height:var(--ui-button-height);min-height:var(--ui-button-height);max-height:var(--ui-button-height);margin:0;padding:0}
+ .v2-app--workspace [data-q-table-layout] [data-q-table-query]>.field{flex:1;min-width:0;gap:0;margin:0}
+ .v2-app--workspace [data-q-table-layout] [data-q-table-query]>.field>span:empty{display:none}
+ .v2-app--workspace [data-q-table-layout] [data-q-table-query]>.field>input{box-sizing:border-box;height:var(--ui-button-height);min-height:var(--ui-button-height);max-height:var(--ui-button-height);border-radius:var(--ui-button-radius)}
+ .v2-app--workspace [data-q-table-layout] [data-q-table-query]>.ui-compact-button{width:var(--ui-button-height);min-width:var(--ui-button-height);max-width:var(--ui-button-height);height:var(--ui-button-height);min-height:var(--ui-button-height);max-height:var(--ui-button-height);flex:0 0 var(--ui-button-height)}
+ .v2-app--workspace [data-q-table-layout]>[data-v2-q-body]{display:flex;flex-direction:column;min-height:0;overflow:hidden!important;gap:0;position:relative}
+ .v2-app--workspace [data-q-table-layout] [data-q-table-totals]{flex:0 0 var(--desktop-table-disclosure-row);margin:0}
+ .v2-app--workspace [data-q-table-layout] [data-q-table-scroll-host]{display:flex;flex-direction:column;flex:0 1 auto;min-height:0;min-width:0;overflow:hidden}
+ .v2-app--workspace [data-q-table-layout] [data-q-table-scroll-host]>.ui-data-table{flex:0 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain}
+ .v2-app--workspace [data-q-table-layout] [data-q-table-actions]:not([hidden]){position:static;display:flex;flex:0 0 auto;flex-direction:row;align-items:center;justify-content:flex-end;gap:4px;padding:8px 0 0;margin:0;min-height:0;background:transparent}
+ .v2-app--workspace [data-q-table-layout] [data-q-table-actions][hidden]{display:none!important}
+ .v2-app--workspace [data-q-table-layout] [data-q-table-actions]>.ui-button{flex:0 1 auto;width:max-content;min-width:0;max-width:100%;height:var(--ui-button-height);margin:0;padding:0 6px;font-size:12px;white-space:nowrap}
  .v2-app--workspace .inventory-counterparty-header-actions>[data-company-order]{flex:0 0 auto;width:max-content;min-width:0;max-width:100%;height:var(--ui-button-height);margin:0;padding:0 12px;font-size:13px;border-radius:var(--ui-button-radius)}
 }
