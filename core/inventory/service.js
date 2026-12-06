@@ -1,6 +1,7 @@
 import { apiRequest, getAuthToken } from '../auth.js';
 import { applyInventorySnapshot, applyInventoryPositionChanges, getInventoryItem, getInventoryItems, getInventoryCriteria, getInventorySnapshot, removeArchivedInventoryItems, setInventoryCriteriaCatalog } from './data.js';
 import { inventoryEndPosition } from './position-reorder-plan.js';
+import { catalogPurchaseFact, currentPurchaseFact, primaryPurchaseOffer, purchasePeriods, purchaseAt, quoteWarehousePurchase, warehouseToday } from './warehouse-pricing.js';
 
 const SERVER_ORDER_UNAVAILABLE = 'Сервер склада ещё не обновлён. Порядок не сохранён.';
 // Navigation can reuse an already confirmed stock read briefly. Mutation
@@ -713,17 +714,93 @@ export async function removeInventoryCriterionValueAndAssignments(group, value) 
   }
 }
 
-/** Read-only stock analytics belongs to the Professional backend, not a supplier catalog. */
-export async function loadInventoryStockAnalytics(itemId) {
+// Read the dated original catalog facts through the existing authenticated
+// data API. Do not copy the catalog into a second history table or reverse a
+// previously calculated unit cost into a fictitious purchase price.
+async function purchaseData(path,token){
+  const response=await apiRequest(path,{cache:'no-store',timeoutMs:20000});
+  if(!response.ok||getAuthToken()!==token)throw Error('Источник закупки недоступен.');
+  return response.json();
+}
+async function loadPurchaseHistories(items,token){
+  const companies=await purchaseData('/inventory/counterparties',token);
+  if(!Array.isArray(companies))throw Error('Контрагенты не подтверждены.');
+  const sources=new Map();
+  for(const item of items){
+    const offer=primaryPurchaseOffer(item);
+    const company=companies.find(c=>c.id===offer?.counterpartyId);
+    if(!company||!offer?.catalogItemId)continue;
+    for(const list of company.priceLists||[]){
+      if(list.parserStatus!=='READY'||!list.effectiveFrom)continue;
+      const key=company.id+'|'+list.id;
+      if(!sources.has(key))sources.set(key,{company,list});
+    }
+  }
+  const pages=new Map(),pending=[...sources.values()];
+  // Read each source list once, bounded concurrency and complete pagination.
+  async function worker(){
+    while(pending.length){
+      const {company,list}=pending.shift(),rows=[];
+      let offset=0;
+      do{
+        const path='/inventory/counterparties/'+encodeURIComponent(company.id)+'/pricelists/'+encodeURIComponent(list.id)+'?take=500&skip='+offset;
+        const result=await purchaseData(path,token);
+        if(result.priceList?.id!==list.id||!Array.isArray(result.items)||!Number.isSafeInteger(result.count)||result.count<0)throw Error('Прайс не подтверждён.');
+        rows.push(...result.items);offset+=result.items.length;
+        if(offset>=result.count)break;
+        if(!result.items.length||offset>100000)throw Error('Прайс загружен не полностью.');
+      }while(true);
+      pages.set(company.id+'|'+list.id,rows);
+    }
+  }
+  await Promise.all(Array.from({length:Math.min(4,pending.length)},()=>worker()));
+  const histories=new Map();
+  for(const item of items){
+    const offer=primaryPurchaseOffer(item),company=companies.find(c=>c.id===offer?.counterpartyId);
+    const facts=[];
+    if(company&&offer?.catalogItemId){
+      for(const list of company.priceLists||[]){
+        const rows=pages.get(company.id+'|'+list.id);
+        if(!rows)continue;
+        const fact=catalogPurchaseFact(item,offer,company,list,rows);
+        if(fact)facts.push(fact);
+      }
+    }
+    histories.set(String(item.itemId),purchasePeriods(facts));
+  }
+  if(getAuthToken()!==token)throw Error('Сеанс изменился.');
+  return histories;
+}
+export async function loadInventoryStockAnalytics(itemId){
   const token=getAuthToken();
-  if(!token) throw new Error('Требуется авторизация.');
-  const response=await fetch('/api/professional/inventory/items/'+encodeURIComponent(String(itemId))+'/purchase-history',{
-    headers:{Authorization:'Bearer '+token,Accept:'application/json'},cache:'no-store',
-    signal:AbortSignal.timeout(20000),redirect:'error',
+  if(!token)throw Error('Требуется авторизация.');
+  const item=getInventoryItem(itemId);
+  if(!item)throw Error('Товар недоступен.');
+  const histories=await loadPurchaseHistories([item],token),today=warehouseToday();
+  const purchaseHistory=histories.get(String(itemId))||[];
+  const currentPurchase=purchaseAt(purchaseHistory,today);
+  const cost=quoteWarehousePurchase(item,currentPurchase);
+  return {itemId:String(itemId),today,purchaseHistory,currentPurchase,unitCost:cost.unitCost,accountingUnit:cost.unit};
+}
+export async function quoteInventoryConsumption(date,rows){
+  const token=getAuthToken();
+  if(!token)throw Error('Требуется авторизация.');
+  const snapshot=await loadInventory({preferRecent:true});
+  if(getAuthToken()!==token)throw Error('Сеанс изменился.');
+  const byId=new Map(snapshot.items.map(item=>[String(item.itemId),item]));
+  const wanted=[...new Set(rows.map(row=>String(row.itemId)))].map(id=>byId.get(id)).filter(Boolean);
+  const histories=await loadPurchaseHistories(wanted,token),today=warehouseToday();
+  return rows.map(row=>{
+    const item=byId.get(String(row.itemId));
+    if(!item)return {...row,unitCost:null,amount:null,pricePeriod:null};
+    const history=histories.get(String(row.itemId))||[];
+    const period=purchaseAt(history,date);
+    // A current manual/undated fact is valid for today's view only. It must
+    // never be retroactively assigned to an unknown date.
+    const purchase=period||(!history.length&&date===today?currentPurchaseFact(item):null);
+    const quote=quoteWarehousePurchase(item,purchase,row.quantity,row.unit);
+    return {itemId:row.itemId,unit:quote.unit,unitCost:quote.unitCost,amount:quote.amount,
+      pricePeriod:period?{effectiveFrom:period.effectiveFrom,effectiveTo:period.effectiveTo,
+        counterpartyName:period.supplier,catalogFilename:period.catalogFilename}:null};
   });
-  const result=await response.json().catch(()=>({}));
-  if(!response.ok)throw new Error(typeof result.message==='string'?result.message:'История недоступна (HTTP '+response.status+').');
-  if(getAuthToken()!==token)throw new Error('Сеанс изменился.');
-  if(result.itemId!==String(itemId)||!Array.isArray(result.purchaseHistory))throw new Error('История товара не подтверждена.');
-  return result;
 }

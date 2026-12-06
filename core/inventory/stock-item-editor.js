@@ -6,6 +6,7 @@ import { moveDesktopQTool } from '../../ui/v2/z-layout.js';
 import { escapeHtml } from '../../ui/utils/escape-html.js';
 import { getInventoryItem, getInventoryItems, getInventorySnapshot } from './data.js';
 import { stockItemMetrics } from './stock-metrics.js';
+import { currentWarehouseQuote } from './warehouse-pricing.js';
 import { createInventoryItem, updateInventoryItem } from './service.js';
 import { inventoryCriterionGroups, criterionOptions } from './classification.js';
 import { stockNestedCriteria, stockRootCriterion } from './stock-catalog.js';
@@ -264,15 +265,10 @@ export function stockConsumptionAmount(price,quantity,contents){
   return [p,q,c].every(Number.isFinite)&&p>=0&&q>=0&&c>0?p*q/c:null;
 }
 
-// Saved prices are supplied by Core in the configured consumption unit.
-// Legacy API responses may expose only the same accounting-unit rate.
-export function stockCardCurrentExpense(item){
-  const unit=item.consumeUnit||item.unit||'';
-  const canonical=value=>String(value??'').trim().toLowerCase().replace(/\.$/,'');
-  const raw=Object.prototype.hasOwnProperty.call(item,'consumeUnitPrice')?item.consumeUnitPrice:
-    canonical(unit)===canonical(item.unit)?item.baseUnitPrice:null;
-  const value=raw==null||raw===''||!Number.isFinite(Number(raw))||Number(raw)<0?null:Number(raw);
-  return {value,unit};
+// One Professional domain calculation for the card, table and service.
+export function stockCardCurrentExpense(item,requestedUnit='',quantity=1){
+  const quote=currentWarehouseQuote(item,quantity,requestedUnit);
+  return {value:quote.amount,unit:quote.unit};
 }
 
 // One owner for coupled content quantities, physical weights and conversions.

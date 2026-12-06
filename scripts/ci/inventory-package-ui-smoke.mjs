@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { currentWarehouseQuote, quoteWarehousePurchase, catalogPurchaseFact, purchasePeriods, purchaseAt } from '../../core/inventory/warehouse-pricing.js';
 import { readFileSync } from 'node:fs';
 import { inventoryStockThresholdInput, inventoryStockThresholdStored } from '../../core/inventory/completeness.js';
 const read=path=>readFileSync(path,'utf8');
@@ -150,7 +151,7 @@ console.log('PASS: insufficient or missing source stock directs to recount, no z
 const cardHelperBegin=editor.indexOf('export function stockCardCurrentExpense(');
 const cardHelperEnd=editor.indexOf('// One owner for coupled content quantities',cardHelperBegin);
 assert.ok(cardHelperBegin>=0&&cardHelperEnd>cardHelperBegin);
-const cardRate=new Function(stripStockModule(editor.slice(cardHelperBegin,cardHelperEnd))+'\nreturn stockCardCurrentExpense;')();
+const cardRate=new Function('currentWarehouseQuote',stripStockModule(editor.slice(cardHelperBegin,cardHelperEnd))+'\nreturn stockCardCurrentExpense;')(currentWarehouseQuote);
 const expenseStockHelpers=new Function('stockPackPieces','isWeighedInventoryItem','stockCardCurrentExpense',stripStockModule(read('core/inventory/stock-table-values.js'))+
   '\nreturn {stockTableCatalogQuote,stockTableCostReceiptQuantity,stockTableStockUnitCost,stockTablePricingUnitFactor,stockTableReplacementUnitCost,stockTablePackPriceConflict,stockTableCurrentPurchasePrice};')(packPieces,item=>['г','мл'].includes(item.unit),cardRate);
 const expenseSource=read('core/service/procedures/consumables.js');
@@ -166,6 +167,15 @@ const expenseTube={itemId:'X7A',unit:'г',receiptUnit:'шт.',consumeUnit:'г',g
   primaryOfferId:'supplier',supplierOffers:[{offerId:'supplier',listPrice:1600,effectivePrice:1360,unitsPerOffer:null}],basePrice:1360,baseUnitPrice:16,consumeUnitPrice:16};
 const tableCost=expenseStockHelpers.stockTableReplacementUnitCost;
 assert.equal(expenseUnitCost(expenseTube,'г'),16);
+const owner={...expenseTube,baseUnitPrice:null,consumeUnitPrice:null,supplierOffers:[{offerId:'supplier',effectivePrice:1075.25}]};
+assert.deepEqual(tableCost(owner),{value:12.65,unit:'г'});
+assert.equal(expenseUnitCost(owner,'г'),12.65);
+assert.equal(quoteWarehousePurchase(owner,{purchasePrice:1075.25,receiptUnit:'шт.'},10,'г').amount,126.5);
+const light={itemId:'lighter',unit:'шт.',receiptUnit:'шт.'};
+const periods=purchasePeriods([{effectiveFrom:'2026-01-01',purchasePrice:50,receiptUnit:'шт.'},{effectiveFrom:'2026-03-01',purchasePrice:150,receiptUnit:'шт.'},{effectiveFrom:'2026-02-01',purchasePrice:75,receiptUnit:'шт.'},{effectiveFrom:'2026-04-01',purchasePrice:150,receiptUnit:'шт.'}]);
+assert.equal(periods.length,3);
+assert.equal(quoteWarehousePurchase(light,purchaseAt(periods,'2026-02-15')).amount,75);
+assert.equal(quoteWarehousePurchase(light,purchaseAt(periods,'2026-03-15')).amount,150);
 assert.deepEqual(tableCost(expenseTube),{value:16,unit:'г'});
 assert.equal(stockConsumptionAmount(1360,1,netContents(100,15,'г')),tableCost(expenseTube).value,'Fixture matches Core rate');
 const actualOnly={...expenseTube,supplierOffers:[{offerId:'supplier',effectivePrice:1360,unitsPerOffer:null}],basePriceSource:'primary-offer'};
@@ -179,7 +189,7 @@ const cardCost=new Function('stockTableReplacementUnitCost','money',
   tableCost,value=>Number(value).toLocaleString('ru-RU',{maximumFractionDigits:2})+' ₽');
 assert.equal(cardCost(actualOnly),'16 ₽/г');
 assert.equal(cardCost({...actualOnly,lastPurchasePrice:12}),'16 ₽/г');
-const unpriced={...actualOnly,baseUnitPrice:null,consumeUnitPrice:null};
+const unpriced={...actualOnly,supplierOffers:[],baseUnitPrice:null,consumeUnitPrice:null};
 assert.equal(cardCost(unpriced),'','No local fallback to a purchase price');
 assert.equal(tableCost(unpriced),null);
 assert.equal(expenseUnitCost(unpriced,'г'),null);
@@ -192,15 +202,15 @@ const liquid={...actualOnly,itemId:'CHI11N',grossWeight:107,tareWeight:20,packag
 assert.equal(expenseStockHelpers.stockTableCurrentPurchasePrice(liquid),1075.25);
 assert.equal(cardCost(liquid),'12,36 ₽/г');
 assert.equal(Math.round(expenseUnitCost(liquid,'г')*10*100)/100,123.59);
-assert.deepEqual(tableCost({...actualOnly,supplierOffers:[]}),{value:16,unit:'г'});
-assert.deepEqual(tableCost({...actualOnly,baseUnitPrice:12.5,consumeUnitPrice:12.5}),{value:12.5,unit:'г'});
+assert.equal(tableCost({...actualOnly,supplierOffers:[]}),null);
+assert.deepEqual(tableCost({...actualOnly,baseUnitPrice:12.5,consumeUnitPrice:12.5}),{value:16,unit:'г'});
 assert.deepEqual(tableCost({...actualOnly,unit:'шт.',baseUnitPrice:1360,nominalUnit:'г',nominalQuantity:85,packageQuantity:1}),{value:16,unit:'г'});
 assert.equal(tableCost({...unpriced,consumeUnit:'мл'}),null,'No inferred density');
-assert.deepEqual(tableCost({unit:'шт.',consumeUnit:'шт.',receiptUnit:'уп.',packageQuantity:10,baseUnitPrice:12,consumeUnitPrice:12}),{value:12,unit:'шт.'});
-assert.deepEqual(tableCost({unit:'мл',consumeUnit:'мл',receiptUnit:'шт.',packageQuantity:1000,baseUnitPrice:1.355}),{value:1.355,unit:'мл'});
+assert.deepEqual(tableCost({unit:'шт.',consumeUnit:'шт.',receiptUnit:'уп.',packageQuantity:10,referencePrice:120,baseUnitPrice:999}),{value:12,unit:'шт.'});
+assert.deepEqual(tableCost({unit:'мл',consumeUnit:'мл',receiptUnit:'шт.',nominalUnit:'мл',nominalQuantity:1000,referencePrice:1355,baseUnitPrice:999}),{value:1.355,unit:'мл'});
 assert.equal(tableCost({unit:'шт.',consumeUnit:'г',baseUnitPrice:1360}),null,'Legacy mismatched unit is not a gram rate');
 assert.equal(tableCost({unit:'г',baseUnitPrice:16,consumeUnitPrice:null}),null,'Explicit unknown consumption rate is authoritative');
-assert.equal(tableCost({unit:'г',baseUnitPrice:0}).value,0,'Zero and unknown are distinct');
+assert.equal(tableCost({unit:'шт.',receiptUnit:'шт.',referencePrice:0,baseUnitPrice:999}).value,0,'Zero and unknown are distinct');
 assert.equal(expenseSummary([{itemId:'X7A',quantity:30,unit:'г'}],[expenseTube]).total,480);
 assert.equal(expenseUnitCost({...expenseTube,packageQuantity:85},'шт.'),1360);
 assert.equal(expenseUnitCost(expenseTube,'мл'),null);
@@ -243,6 +253,6 @@ assert.equal(screenshot.reduce((sum,row)=>sum+(row.quantity??0),0),204);
 assert.equal(screenResult.get('0'),523.2);
 assert.equal(screenResult.get('1'),null);
 assert.notEqual(screenResult.get('0'),43520,'Old package amount must not appear in the editor');
-assert.match(recordSource,/serverCostRequest\('\/consumption-costs\/quote',\{recordId:/);
+assert.match(recordSource,/quoteInventoryConsumption\(date,rows\)/);
 assert.doesNotMatch(recordSource,/procedureConsumableSummary\(|getInventoryMovements\(|cost-repair\//);
 console.log('PASS: confirmed Core rate only, saved server amounts, dated quote, 180 g and 204 g partial recipe, no purchase-price substitution');

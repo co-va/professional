@@ -110,9 +110,7 @@ export function procedureConsumableCost(item = {}, unit = '') {
   const stock = canonicalExpenseUnit(item.unit);
   const usage = canonicalExpenseUnit(unit || stock);
   if (!stock || !usage) return null;
-  const factor = procedureConsumableFactor(item, usage) ?? stockTablePricingUnitFactor(item, usage);
-  const price = stockTableStockUnitCost(item);
-  return factor!=null&&price!=null?price*factor:null;
+  return stockTableStockUnitCost(item,usage);
 }
 
 // A saved stock-unit price equal to a documented multi-unit receipt price

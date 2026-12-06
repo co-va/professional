@@ -89,11 +89,9 @@ export function stockTableCatalogQuote(item){
   return {full:full==null||scale==null?null:moneyRound(full*scale),
     discounted:!linked||purchase==null||scale==null?null:moneyRound(purchase*scale),offer};
 }
-// Read the one confirmed stock-unit rate from Core. Never reconstruct
-// a missing rate from a supplier pack or historical acquisition price.
-export function stockTableStockUnitCost(item){
-  const value=number(item.baseUnitPrice);
-  return value!=null&&value>=0?value:null;
+// Same Professional projection, requested in the ledger's unit.
+export function stockTableStockUnitCost(item,unit=item.unit,quantity=1){
+  return stockCardCurrentExpense(item,unit,quantity).value;
 }
 export function stockTablePricingUnitFactor(item,unit){
   const known=stockTableUnitFactor(item,unit);
@@ -105,7 +103,7 @@ export function stockTablePricingUnitFactor(item,unit){
   if(['г','мл'].includes(p.unit)&&usage==='шт.'&&p.unit===content.unit)return content.net;
   return null;
 }
-// The stock read-only card and table display the exact saved Core unit rate.
+// The stock read-only card and table display the same Professional result.
 export function stockTableReplacementUnitCost(item){
   const {value,unit}=stockCardCurrentExpense(item);
   return value==null?null:{value,unit};

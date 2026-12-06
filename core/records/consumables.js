@@ -6,7 +6,7 @@ import { moveDesktopQTool } from '../../ui/v2/z-layout.js';
 import { HISTORY_ICON } from '../../ui/buttons/index.js';
 import { apiRequest } from '../auth.js';
 import { getInventoryItems } from '../inventory/data.js';
-import { loadInventory } from '../inventory/service.js';
+import { loadInventory, quoteInventoryConsumption } from '../inventory/service.js';
 import { getRecords } from '../record/index.js';
 import { openConsumablePicker, procedureConsumableUnit } from '../service/procedures/consumables.js';
 
@@ -35,15 +35,8 @@ function actualGroups(record, procedureId) {
   return Array.isArray(template?.groups) ? clone(template.groups) : [];
 }
 
-// Core returns amounts, not inputs for another local price calculation.
+// Every expense uses the Professional domain and original price on the record date.
 const finiteAmount=value=>value!==null&&value!==undefined&&value!==''&&Number.isFinite(Number(value))?Number(value):null;
-async function serverCostRequest(path,body){
-  const response=await apiRequest('/inventory'+path,body?{method:'POST',body:JSON.stringify(body)}:{method:'GET'});
-  const result=await response.json().catch(()=>({}));
-  if(!response.ok||!Array.isArray(result.rows))throw Error('Не удалось получить себестоимость');
-  return result.rows;
-}
-// Every expense is valued by Core on the record date.
 export function recordExpenseViewCosts(entries,quotes){
   return new Map(entries.map((entry,index)=>[entry.k,quotes[index]?.itemId===entry.itemId?finiteAmount(quotes[index].amount):null]));
 }
@@ -169,7 +162,7 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
     updateCostLabels();
     if(!entries.length)return;
     const rows=entries.map(({itemId,unit,quantity})=>({itemId,unit,quantity:quantity===''?null:quantity}));
-    void serverCostRequest('/consumption-costs/quote',{recordId:text(record.id),date,rows}).then(quotes=>{
+    void quoteInventoryConsumption(date,rows).then(quotes=>{
       if(!layer.isConnected||revision!==costRevision)return;
       costMap=recordExpenseViewCosts(entries,quotes);
       priceSources=new Map(entries.map((entry,i)=>[entry.k,quotes[i]?.itemId===entry.itemId?quotes[i]:null]));
