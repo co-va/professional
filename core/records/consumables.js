@@ -8,6 +8,8 @@ import { apiRequest } from '../auth.js';
 import { getInventoryItems } from '../inventory/data.js';
 import { loadInventory } from '../inventory/service.js';
 import { getRecords } from '../record/index.js';
+import { workplaceForId } from '../workplace-time.js';
+import { zonedDateTimeParts } from '../time/index.js';
 import { openConsumablePicker, procedureConsumableUnit } from '../service/procedures/consumables.js';
 
 const clone = value => JSON.parse(JSON.stringify(value));
@@ -185,23 +187,32 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
       const entries=costEntries().filter(entry=>!entry.norm&&entry.procedureId===service.id);
       const values=entries.map(entry=>costMap.get(entry.k));
       const known=values.filter(value=>value!=null);
-      node.textContent=known.length?service.name+' · Себестоимость: '+money(known.reduce((sum,value)=>sum+Math.round(value*100),0)/100)+(known.length!==values.length?' · неполная':''):'';
+      node.textContent=costStatus==='historical-pending'&&entries.length?'Себестоимость по дате записи — после применения':known.length?service.name+' · Себестоимость: '+money(known.reduce((sum,value)=>sum+Math.round(value*100),0)/100)+(known.length!==values.length?' · неполная':''):'';
     });
   }
   function requestCosts(){
     const entries=costEntries(),useSaved=posted&&!editing&&!historySelected&&signature()===initial;
-    const key=JSON.stringify([useSaved,entries]);
+    const past=text(record.date).slice(0,10)<zonedDateTimeParts(new Date(),workplaceForId(record.workplaceId)?.timeZone).date;
+    const key=JSON.stringify([useSaved,past,entries]);
     if(key===costSignature)return;
     costSignature=key;const revision=++costRevision;
     costMap=new Map();costStatus=entries.length?'loading':'idle';
     updateCostLabels();
     if(!entries.length)return;
+    // The deployed quote endpoint accepts quantities, not a historical date.
+    // Never present today's price as a past visit's expense. Core selects
+    // and saves the applicable historical rate when the expense is posted.
+    if(past&&!useSaved){costStatus='historical-pending';if(editing)updateCostLabels();else render();return;}
     const rows=entries.map(({itemId,unit,quantity})=>({itemId,unit,quantity:quantity===''?null:quantity}));
     // For posted rows the quote's money is ignored; only converted quantity
     // is used if recipe and accounting units differ.
-    const quote=serverCostRequest('/consumption-costs/quote',{rows});
     const historical=useSaved?serverCostRequest('/records/'+encodeURIComponent(record.id)+'/consumption-costs'):Promise.resolve(null);
-    void Promise.all([quote,historical]).then(([quotes,savedRows])=>{
+    void historical.then(async savedRows=>{
+      const needConversion=useSaved&&entries.some(entry=>!entry.norm&&savedRows.some(row=>costKey(row.procedureId,row.itemId)===costKey(entry.procedureId,entry.itemId)&&unitKey(row.unit)!==unitKey(entry.unit)));
+      const needQuote=!past&&(entries.some(entry=>entry.norm)||!useSaved)||needConversion;
+      const quotes=needQuote?await serverCostRequest('/consumption-costs/quote',{rows}).catch(error=>{if(!useSaved)throw error;return [];}):[];
+      return [past?quotes.map(row=>({...row,amount:null})):quotes,savedRows];
+    }).then(([quotes,savedRows])=>{
       if(!layer.isConnected||revision!==costRevision)return;
       costMap=recordExpenseViewCosts(entries,quotes,savedRows);costStatus='ready';
       if(editing)updateCostLabels();else render();
@@ -279,7 +290,8 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
     host.innerHTML=inventoryTable(groups.flatMap(nestedTableRows),columns,'Расходники',{columnLayout:true});
     const allActual=groups.flatMap(nestedTableRows).filter(row=>!row.norm);
     const costNotes=[];
-    if(allActual.length&&costStatus==='error')costNotes.push('Не удалось получить себестоимость');
+    if(allActual.length&&costStatus==='historical-pending')costNotes.push('Себестоимость по дате записи — после применения');
+    else if(allActual.length&&costStatus==='error')costNotes.push('Не удалось получить себестоимость');
     else if(costStatus==='ready'&&allActual.some(row=>row.cost==null))costNotes.push('* Не все цены известны');
     layer.querySelector('[data-record-consumption-costs]').innerHTML=editing?data.map((service,si)=>'<p class="ui-list__secondary" data-record-consumption-cost="'+si+'"></p>').join(''):
       (costNotes.length?'<p class="record-expense-cost-note">'+costNotes.join(' · ')+'</p>':'');
