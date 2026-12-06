@@ -253,7 +253,7 @@ try {
     {id:'smoke-catalog-b',name:'Гель',brand:'Марка А',category:'Уход',productType:'Гель для ухода',unit:'',listPrice:200},
     {id:'smoke-catalog-c',name:'Крем другой марки',brand:'Марка Б',category:'Красители',unit:'шт.',listPrice:300}];
   const journalWorkplaceFixture=[{key:'smoke-day-a',name:'Тестовое пространство A',from:'09:00',to:'12:00',timeZone:'Europe/Moscow',color:'#AB80DE'},{key:'smoke-day-b',name:'Тестовое пространство B',from:'10:00',to:'13:00',timeZone:'Europe/Moscow',color:'#6CA57C'}];
-  let journalWorkplaces=[],journalDays=[],journalTestProcedures=[],journalTestRecords=[];
+  let journalWorkplaces=[],journalDays=[],journalTestProcedures=[],journalTestRecords=[],journalDepositFailure=false;
   let movementWrite=null,orderAssociationWrite=null,smokeCriteria=[];
   let repairWrites=0,repairReads=0;
   let timelineFixture=false,costReads=0,quoteReads=0;const datedQuotes=[];
@@ -288,6 +288,8 @@ try {
         return r.fulfill({status:410,contentType:'application/json',body:'{}'});
       }
       if(url.pathname.endsWith('/business-state/operational/days')&&r.request().method()==='PUT'){journalDays=r.request().postDataJSON().value;return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({value:journalDays})});}
+      if(url.pathname.endsWith('/business-state/operational/procedures')&&r.request().method()==='PUT'){const value=r.request().postDataJSON().value;journalTestProcedures=value.filter(item=>item.id!=='smoke-movement-procedure');return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({value})});}
+      if(journalDepositFailure&&url.pathname.endsWith('/loyalty/deposits/person/smoke-journal-person'))return r.fulfill({status:400,contentType:'application/json',body:JSON.stringify({message:'Synthetic discount request failed'})});
       if(url.pathname.includes('/inventory/criteria')&&r.request().method()!=='GET')criteriaWrites.push(r.request().method());
       if(/\/inventory\/counterparties\/smoke-company\/catalog\/smoke-catalog-[abc]$/.test(url.pathname)&&r.request().method()==='PUT'){
         const patch=r.request().postDataJSON();catalogWrites.push(patch);
@@ -1808,7 +1810,7 @@ try {
   // synthetic fixture, so mutation-driven hydration cannot affect their data.
   journalWorkplaces=journalWorkplaceFixture;
   journalDays=[{date:'2026-01-05',workplaceId:'smoke-day-a',from:'09:00',to:'12:00'},{date:'2026-01-07',workplaceId:'smoke-day-b',from:'10:00',to:'13:00'}];
-  journalTestProcedures=[{id:'smoke-journal-service',name:'Тестовая услуга записи',duration:30,cost:1000,workplaces:[{workplaceId:'smoke-day-b'}]}];
+  journalTestProcedures=[{id:'smoke-journal-service',name:'Тестовая услуга записи',duration:30,cost:1000,workplaces:[{workplaceId:'smoke-day-b'}]},{id:'smoke-airtouch',name:'Тестовая сложная окраска',duration:0,cost:10000,workplaces:[]}];
   await page.setViewportSize({width:1280,height:900});
   await page.reload({waitUntil:'domcontentloaded',timeout:60000});
   await shell.waitFor({state:'visible'});
@@ -1893,6 +1895,27 @@ try {
   await directRecord.waitFor({state:'visible'});
   await directRecord.locator('[data-records-workplace="smoke-day-b"]').click();
   await directRecord.locator('[data-records-procedure="smoke-journal-service"]').click();
+  await page.locator('[name="recordCreationAddChoice"]').locator('..').locator('[data-ui-select-trigger]').click();
+  await page.locator('[data-ui-select-option][data-value="price"]').click();
+  await page.locator('[data-records-price="smoke-airtouch"]').click();
+  await page.locator('[data-records-price-add]').click();
+  const addedProcedure=directRecord.locator('[data-records-procedure="smoke-airtouch"]');
+  await addedProcedure.waitFor({state:'visible'});
+  assert.equal(await addedProcedure.getAttribute('aria-pressed'),'true','Added price-list item is selected after ACK');
+  assert.equal(await directRecord.locator('[data-records-procedure="smoke-journal-service"]').getAttribute('aria-pressed'),'true');
+  assert.equal(await directRecord.locator('[data-records-procedures-next]').isDisabled(),true,'Zero duration cannot create a record');
+  const missingDuration=directRecord.locator('[data-records-missing-duration] [data-duration-picker]');
+  await missingDuration.locator('[data-duration-open]').click();
+  const durationWheel=page.locator('.modal--duration-picker-popover');
+  await durationWheel.waitFor({state:'visible'});
+  assert.equal(await durationWheel.evaluate(node=>Boolean(node.closest('.v2-layer-portal.is-anchored'))),true);
+  await page.waitForTimeout(100);
+  await durationWheel.evaluate(node=>{for(const [type,value] of [['duration-hours',1],['duration-minutes',30]]){const item=node.querySelector('[data-time-wheel-type="'+type+'"][data-value="'+value+'"][data-cycle="2"]');const viewport=item.closest('.time-wheel__viewport');viewport.scrollTop=item.offsetTop-(viewport.clientHeight-item.offsetHeight)/2;}});
+  await page.waitForFunction(()=>{const root=document.querySelector('.modal--duration-picker-popover');return root?.querySelector('[data-time-wheel-type="duration-hours"].is-selected')?.dataset.value==='1'&&root?.querySelector('[data-time-wheel-type="duration-minutes"].is-selected')?.dataset.value==='30';});
+  await durationWheel.locator('[data-duration-save]').click();
+  await durationWheel.waitFor({state:'detached'});
+  assert.equal(await missingDuration.locator('[data-duration-value]').inputValue(),'90');
+  assert.match(await addedProcedure.innerText(),/1 ч 30 мин/);
   await directRecord.locator('[data-records-procedures-next]').click();
   const bookingCalendar=directRecord.locator('[data-records-calendar]');
   await bookingCalendar.waitFor({state:'visible'});
@@ -2000,6 +2023,7 @@ try {
   const journalRecordA=page.locator('[data-journal-timeline-host] [data-time-usage="smoke-journal-record-a"]');
   await journalRecordA.waitFor({state:'visible'});
   assert.equal(await page.locator('[data-journal-timeline-host] [data-time-usage]').count(),1);
+  journalDepositFailure=true;
   await journalRecordA.click();
   const existingRecordQ=page.locator('.record-view-q');
   await existingRecordQ.waitFor({state:'visible'});
@@ -2014,7 +2038,26 @@ try {
   assert.equal(await existingRecordQ.locator('[data-v2-q-header] [data-record-view-confirmed]').count(),0);
   assert.equal(await existingRecordQ.locator('[data-v2-q-body] .record-status-controls [data-record-view-confirmed]').count(),1);
   assert.equal(await existingRecordQ.locator('[data-v2-q-body] .record-status-controls [data-record-view-attendance]').count(),2);
-  assert.equal(await existingRecordQ.locator('[data-v2-q-body] [data-record-view-payment]').count(),1);
+  const retryDiscount=existingRecordQ.locator('[data-record-view-retry-discount]:not(:disabled)');
+  await retryDiscount.waitFor({state:'visible'});
+  assert.equal(await existingRecordQ.locator('.record-confirmation-view__card').count(),1,'Record remains visible on discount failure');
+  assert.equal(await existingRecordQ.locator('[data-record-view-payment]').count(),0,'Unverified payment is blocked');
+  assert.match(await existingRecordQ.innerText(),/Не удалось проверить скидку/);
+  journalDepositFailure=false;
+  await retryDiscount.click();
+  await existingRecordQ.locator('[data-record-view-payment]').waitFor({state:'visible'});
+  await existingRecordQ.locator('[data-record-view-service-settings]').click();
+  await page.locator('[data-record-view-service-index="0"]').click();
+  const adjustmentDuration=page.locator('[data-duration-picker="recordProcedureDuration"]');
+  await adjustmentDuration.waitFor({state:'visible'});
+  assert.equal(await page.locator('[name="recordProcedureDuration"]').getAttribute('type'),'hidden');
+  await adjustmentDuration.locator('[data-duration-open]').click();
+  await page.locator('.modal--duration-picker-popover').waitFor({state:'visible'});
+  assert.equal(await page.locator('.modal--duration-picker-popover').evaluate(node=>Boolean(node.closest('.v2-layer-portal.is-anchored'))),true);
+  await page.locator('.modal--duration-picker-popover [data-duration-save]').click();
+  await page.locator('.modal--duration-picker-popover').waitFor({state:'detached'});
+  await adjustmentDuration.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await adjustmentDuration.waitFor({state:'detached'});
   await recordToolbar.locator('[data-record-view-consumables]').click();
   const expenseQ=page.locator('.record-consumption-q');
   const expenseTable=expenseQ.locator('[data-record-consumption-services]');

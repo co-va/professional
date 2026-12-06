@@ -321,6 +321,61 @@ const coverageReplacement=prefix+JSON.stringify({...coverageRecord,criteria:['co
 assert.equal(parseEvidence(coverageReplacement).length,1,'Canonical criteria must pass original parser');
 entries.set(coverageEvidenceSha,{original:coverageRecords[0],replacement:coverageReplacement});
 
+// Exact metadata-only correction for four immutable Journal commits.
+const journalDurationEvidence = [
+  {
+    "sha": "46773573bf1bc5ee7f78fac86460c5ffa90d259e",
+    "original": "Operational-Evidence: {\"kind\":\"candidate\",\"files\":[\"core/records/records.js\"],\"criteria\":[\"records.core\",\"services.core\",\"time.core\"],\"result\":\"Reuse the existing anchored duration picker in Record correction. After price-list assignment ACK, select the same procedures in the current record; use actual workplace duration; require positive duration before proceeding, via the same picker for unknown durations.\",\"remaining\":\"Native browser and device acceptance.\",\"checks\":[\"Matched exact staging source; existing schedule validation and financial adjustment flow retained.\"]}",
+    "to": [
+      "records.core",
+      "services.core",
+      "time.schedule"
+    ]
+  },
+  {
+    "sha": "d1fc972c42370703c4cdc3718969e7395d3e3102",
+    "original": "Operational-Evidence: {\"kind\":\"candidate\",\"files\":[\"core/records/view.js\"],\"criteria\":[\"records.core\",\"loyalty.core\",\"sales.settlement\"],\"result\":\"Render the existing record and non-financial controls even when discount loading fails; hide unverified money, expose retry, block payment until checked. Existing server verification before financial operations retained.\",\"remaining\":\"Native browser and actual account verification.\",\"checks\":[\"Verified exact source replacements and retention of dated listPersonDeposits call.\"]}",
+    "to": [
+      "records.core",
+      "loyalty.programs",
+      "sales.settlement"
+    ]
+  },
+  {
+    "sha": "8805104b66d58f45a676f4d716c066c4431f77ad",
+    "original": "Operational-Evidence: {\"kind\":\"candidate\",\"files\":[\"core/records/records.js\"],\"criteria\":[\"records.core\",\"services.core\",\"time.core\"],\"result\":\"Reuse the existing duration picker for adjustment and selected procedures with missing duration; keep the per-visit picker visible after selection and preserve price-list assignment in the same record.\",\"remaining\":\"Native UI regression and device acceptance.\",\"checks\":[\"Reviewed exact source; selection and schedule validation retained; duration 0 does not silently become 1.\"]}",
+    "to": [
+      "records.core",
+      "services.core",
+      "time.schedule"
+    ]
+  },
+  {
+    "sha": "f1bcb8e01b982fcd621cc0e1b3cfa821ceeaf9a4",
+    "original": "Operational-Evidence: {\"kind\":\"candidate\",\"files\":[\"core/records/records.js\"],\"criteria\":[\"records.core\",\"services.core\",\"time.core\"],\"result\":\"Single duration-validity predicate; use actual list entry subtitle and anchored shared picker; selection stays in record after price assignment.\",\"remaining\":\"Browser and actual iPhone acceptance.\",\"checks\":[\"Confirmed shared list entry subtitle DOM and existing picker contract.\"]}",
+    "to": [
+      "records.core",
+      "services.core",
+      "time.schedule"
+    ]
+  }
+];
+for(const entry of journalDurationEvidence){
+  git(['merge-base','--is-ancestor',entry.sha,head]);
+  assert.ok(!entries.has(entry.sha));
+  const original=git(['show','-s','--format=%B',entry.sha]);
+  assert.deepEqual(original.split(/\r?\n/).filter(line=>line.startsWith(prefix)),[entry.original]);
+  assert.throws(()=>parseEvidence(original));
+  const record=JSON.parse(entry.original.slice(prefix.length));
+  for(const criterion of record.criteria){
+    let valid=false;try{parseEvidence(prefix+JSON.stringify({...record,criteria:[criterion]}));valid=true;}catch{}
+    if(valid)assert.ok(entry.to.includes(criterion));
+  }
+  const replacement=prefix+JSON.stringify({...record,criteria:entry.to});
+  assert.equal(parseEvidence(replacement).length,1);
+  entries.set(entry.sha,{original:entry.original,replacement});
+}
+
 const ancestor = git(['merge-base',base,head]).trim();
 const files = git(['diff','--name-only','--no-renames','-z',ancestor,head]).split('\0').filter(Boolean);
 const applied = [];

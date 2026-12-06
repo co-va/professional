@@ -575,7 +575,7 @@ export function openRecordView(record, {
     const rows = procedures.map((procedure, index) => v2ListEntry({
       title: String(procedure?.name || 'Услуга'),
       subtitle: durationText(Number(procedure?.duration) || 0),
-      rightTop: formatMoney(byId.get(String(procedure?.id || ''))?.price ?? procedure?.cost ?? 0),
+      rightTop: discountStatus === 'ready' ? formatMoney(byId.get(String(procedure?.id || ''))?.price ?? procedure?.cost ?? 0) : '—',
       initial: String(procedure?.name || 'У').slice(0, 1).toUpperCase(),
       data: `data-record-view-service-index="${index}"`,
       aria: `Корректировать услугу ${String(procedure?.name || 'Услуга')}`,
@@ -840,7 +840,7 @@ export function openRecordView(record, {
     root.querySelector('[data-record-view-repeat]')?.addEventListener('keydown', (event) => event.stopPropagation());
 
     const reportCard = root.querySelector('.record-confirmation-view__card');
-    if (capabilities.zReport) {
+    if (capabilities.zReport && discountReady) {
       reportCard?.setAttribute('role', 'button');
       reportCard?.setAttribute('tabindex', '0');
       reportCard?.setAttribute('aria-label', 'Z-отчёт записи');
