@@ -144,3 +144,64 @@ assert.match(shortage.transferStockProblem(2,0),/Сначала проведит
 assert.match(shortage.transferMissingHint,/Нет учтённого остатка/);
 assert.match(transferSource,/missing\.hidden=!\(noStockMatch/);
 console.log('PASS: insufficient or missing source stock directs to recount, no zero-stock membership');
+
+// Cost calculation uses the real shared stock-card content/price functions.
+// Missing unitsPerOffer in an otherwise identified receipt is not a missing
+// physical mass when the card already documents its contents.
+const expenseStockHelpers=new Function('stockPackPieces','isWeighedInventoryItem',stripStockModule(read('core/inventory/stock-table-values.js'))+
+  '\nreturn {stockTableCatalogQuote,stockTableReceiptStockQuantity};')(packPieces,item=>['г','мл'].includes(item.unit));
+const expenseSource=read('core/service/procedures/consumables.js');
+const expenseBegin=expenseSource.indexOf('const number = value =>');
+const expenseEnd=expenseSource.indexOf('// Group norms and concrete stock items',expenseBegin);
+assert.ok(expenseBegin>=0&&expenseEnd>expenseBegin);
+const expenseHelpers=new Function('stockTableCatalogQuote','stockTableReceiptStockQuantity',
+  stripStockModule(expenseSource.slice(expenseBegin,expenseEnd))+
+  '\nreturn {procedureConsumableCost,procedureConsumableSummary,procedureConsumableFactor,procedureConsumablePackPriceConflict};')(
+  expenseStockHelpers.stockTableCatalogQuote,expenseStockHelpers.stockTableReceiptStockQuantity);
+const {procedureConsumableCost:expenseUnitCost,procedureConsumableSummary:expenseSummary,procedureConsumablePackPriceConflict:packConflict}=expenseHelpers;
+const expenseTube={itemId:'X7A',unit:'г',receiptUnit:'шт.',consumeUnit:'г',grossWeight:100,tareWeight:15,
+  primaryOfferId:'supplier',supplierOffers:[{offerId:'supplier',listPrice:1600,effectivePrice:1360,unitsPerOffer:null}],basePrice:1360,baseUnitPrice:null};
+assert.equal(expenseUnitCost(expenseTube,'г'),16);
+assert.equal(expenseSummary([{itemId:'X7A',quantity:30,unit:'г'}],[expenseTube]).total,480);
+assert.equal(expenseUnitCost({...expenseTube,packageQuantity:85},'шт.'),1360);
+assert.equal(expenseUnitCost({...expenseTube,unit:'мл',consumeUnit:'мл',nominalUnit:'мл',nominalQuantity:1000},'мл'),1.36);
+assert.equal(expenseUnitCost({...expenseTube,baseUnitPrice:12.5},'г'),12.5,'Verified server rate wins');
+assert.equal(expenseUnitCost({...expenseTube,supplierOffers:[{offerId:'supplier',listPrice:3200,effectivePrice:2720,unitsPerOffer:170}]},'г'),16,'Explicit two-tube offer');
+assert.equal(expenseUnitCost({...expenseTube,grossWeight:null,tareWeight:null},'г'),null);
+assert.equal(expenseUnitCost(expenseTube,'мл'),null,'No guessed g/ml conversion');
+assert.equal(expenseUnitCost({unit:'шт.',receiptUnit:'шт.',consumeUnit:'шт.',referencePrice:120},'шт.'),120);
+assert.equal(expenseUnitCost({unit:'шт.',receiptUnit:'уп.',consumeUnit:'шт.',packageQuantity:10,referencePrice:120},'шт.'),12);
+assert.equal(packConflict(expenseTube,{unit:'г',quantity:30,unitCost:1360,amount:40800}),true);
+assert.equal(packConflict(expenseTube,{unit:'г',quantity:30,unitCost:16,amount:480}),false);
+assert.equal(packConflict(undefined,{unit:'г',quantity:30,unitCost:1360,amount:40800}),false);
+
+const recordSource=read('core/records/consumables.js');
+const viewBegin=recordSource.indexOf('export function recordExpenseViewCosts('),viewEnd=recordSource.indexOf('function expenseQuantityTotals(',viewBegin);
+assert.ok(viewBegin>=0&&viewEnd>viewBegin);
+const viewCosts=new Function('text','procedureConsumableSummary','procedureConsumableFactor','procedureConsumablePackPriceConflict',
+  stripStockModule(recordSource.slice(viewBegin,viewEnd))+'\nreturn recordExpenseViewCosts;')(
+  x=>String(x??'').trim(),expenseHelpers.procedureConsumableSummary,expenseHelpers.procedureConsumableFactor,packConflict);
+const fixtures=[['X7A',30,1360,85,40800],['Жид–11I',10,1075.25,85,10752.5],['10 Vol.',20,1355,1000,27100],
+  ['30 Vol.',20,1355,1000,27100],['COFFEE DIVA',30,1390,85,41700],['SOFT TRUFFLE',10,1390,85,13900],['5 Vol.',60,1355,1000,81300]];
+const itemsForExpense=fixtures.map(([itemId,qty,price,capacity])=>({itemId,unit:'г',receiptUnit:'шт.',consumeUnit:'г',
+  grossWeight:capacity+15,tareWeight:15,primaryOfferId:'supplier',supplierOffers:[{offerId:'supplier',effectivePrice:price,unitsPerOffer:null}],basePrice:price,baseUnitPrice:null}));
+const rowsForExpense=fixtures.map(([itemId,quantity])=>({itemId,quantity,unit:'г'}));
+const serviceForExpense={id:'color',groups:[{items:rowsForExpense.slice(0,4)},{items:rowsForExpense.slice(4)}]};
+const expenseMovement={sourceType:'record-consumption',sourceId:'visit',procedureKey:'color',
+  lines:fixtures.map(([itemId,quantity,price,capacity,amount])=>({itemId,quantity,unit:'г',direction:'OUT',unitCost:price,amount}))};
+const estimate=viewCosts('visit',true,[serviceForExpense],itemsForExpense,[expenseMovement],{changes:[],unresolved:[
+  {itemId:'X7A',reason:'ambiguous-pack-conversion'},{itemId:'30 Vol.',reason:'ambiguous-pack-conversion'},{itemId:'Жид–11I',reason:'ambiguous-pack-conversion'}]});
+assert.equal(estimate.estimated,true);
+for(let i=0;i<fixtures.length;i++){
+  const [id,quantity,price,capacity]=fixtures[i];
+  assert.ok(Math.abs(estimate(serviceForExpense,rowsForExpense[i])-quantity*price/capacity)<1e-8,id);
+}
+assert.equal(estimate(serviceForExpense,rowsForExpense[0]),480);
+assert.ok(rowsForExpense.reduce((sum,row)=>sum+estimate(serviceForExpense,row),0)<2000);
+assert.equal(rowsForExpense.reduce((sum,row)=>sum+row.quantity,0),180);
+const historical=viewCosts('visit',true,[{id:'color',groups:[{items:[rowsForExpense[0]]}]}],[expenseTube],
+  [{...expenseMovement,lines:[{itemId:'X7A',unit:'г',quantity:30,amount:360,unitCost:12,direction:'OUT'}]}]);
+assert.equal(historical.estimated,false);
+assert.equal(historical({id:'color'},rowsForExpense[0]),360,'Good historical FIFO cost is not replaced by current price');
+assert.equal(viewCosts('visit',true,[serviceForExpense],itemsForExpense,[expenseMovement]).estimated,true,'Exact pack conflict detected without repair endpoint');
+console.log('PASS: shared current package estimate, seven historical error rows, 180 g unchanged, valid historical cost preserved and no invented conversion');
