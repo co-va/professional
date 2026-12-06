@@ -1447,7 +1447,7 @@ function stockTablePreview(item,edit){
   const context=stockTableDraftContext(item,changes);
   // Core's cached unit price belongs to the saved card, not a local price/content draft.
   const pricingChanged=['price','contentAmount','tareWeight','consumeUnit','receiptUnit','packageQuantity'].some(key=>changes.has(key));
-  const preview=pricingChanged?{...context,baseUnitPrice:null}:context;
+  const preview=pricingChanged?{...context,baseUnitPrice:null,stockPricingDraft:true}:context;
   try{return {...preview,...stockTablePatch(item,changes,inventoryCriterionGroups(),{partial:true}).patch};}
   catch{return preview;}
 }
@@ -1486,7 +1486,7 @@ function stockTableSpecialCell(item,column,edit){
     return stockTableStack(stockTableMoney(quote.full),stockTableMoney(quote.discounted));
   }
   if(key==='basePrice'){
-    const cost=stockTableReplacementUnitCost(preview);
+    const cost=stockTableReplacementUnitCost(preview,{draft:preview.stockPricingDraft===true});
     return '<span data-stock-calculated="cost">'+escapeHtml(cost?stockTableMoney(cost.value)+'/'+cost.unit:'')+'</span>';
   }
   if(key==='salePrice'){
@@ -2471,7 +2471,7 @@ function openManufacturerStock(root, manufacturer, groupContext = null) {
     }
     const preview=stockTablePreview(item,tableEdit),row=cell.closest('tr,.inventory-counterparty-product-row');
     const net=row?.querySelector('[data-stock-calculated="net"]'),cost=row?.querySelector('[data-stock-calculated="cost"]'),pack=row?.querySelector('[data-stock-calculated="pack"]');
-    const content=stockTableContent(preview),replacement=stockTableReplacementUnitCost(preview);
+    const content=stockTableContent(preview),replacement=stockTableReplacementUnitCost(preview,{draft:preview.stockPricingDraft===true});
     if(net)net.textContent=stockTableMeasureText(content.net,content.unit);
     if(pack)pack.textContent=stockTableMeasureText(content.net,'шт.');
     if(cost)cost.textContent=replacement?stockTableMoney(replacement.value)+'/'+replacement.unit:'';
