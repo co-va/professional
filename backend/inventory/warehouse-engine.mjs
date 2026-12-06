@@ -117,10 +117,9 @@ export function quoteStockConsumption(item,history,{date,quantity:value,unit:req
   if(!f)return {unit,quantity:quantity(q),stockQuantity:null,unitCost:null,amount:null,purchaseFact};
   const stockQuantity=multiply(q,f);
   if(stockUnit(item)==='шт.'&&!isWhole(stockQuantity))throw Error('Штучный товар нельзя расходовать частично.');
-  const rate=calculateStockPrice(item,purchaseFact).unitCost;
-  const unitCost=rate===null?null:money(multiply(decimal(rate),f));
+  const unitCost=calculateStockPrice(item,purchaseFact).unitCost;
   return {unit,quantity:quantity(q),stockQuantity:quantity(stockQuantity),unitCost,
-    amount:unitCost==null?null:money(multiply(q,decimal(unitCost))),purchaseFact};
+    amount:unitCost==null?null:money(multiply(stockQuantity,decimal(unitCost))),purchaseFact};
 }
 // Ledger facts, not catalog availability. Only completed movements contribute.
 // All arithmetic is integer thousandths of the ledger unit.
@@ -200,7 +199,11 @@ export function planStocktake({item,balances,location,actual,unit,grossWeight,co
 export function planStockOut({item,balances,location,value,unit,kind,history,date}) {
   if(!['CONSUMPTION','SALE','WRITE_OFF'].includes(kind))throw new Error('Некорректная операция расхода.');
   const itemId=itemKey(item.itemId),site=locationKey(location);
-  const quote=quoteStockConsumption(item,history,{date,quantity:value,unit});
+  const requested=normalizeStockUnit(unit)||stockUnit(item);
+  if(kind==='CONSUMPTION'&&requested!==stockUnit(item))throw Error('Расход в работу ведётся в единице учёта.');
+  const requestedCount=nonnegative(value);
+  if(kind==='SALE'&&(!isCount(requested)||!requestedCount||!isWhole(requestedCount)))throw Error('Продажа только целыми штуками или упаковками.');
+  const quote=quoteStockConsumption(item,history,{date,quantity:value,unit:requested});
   if(quote.stockQuantity==null||quote.stockQuantity<=0)throw new Error('Укажите положительное количество в известной единице.');
   const n=toMilli(quote.stockQuantity);
   if(n>available(balances,itemId,site))throw new Error('Недостаточно учтённого остатка.');
