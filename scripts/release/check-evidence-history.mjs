@@ -306,6 +306,21 @@ for(const entry of december5){
   entries.set(entry.sha,{original:records[0],replacement});
 }
 
+// Exact metadata-only correction for the immutable visit coverage evidence.
+// The pinned parser, valid criterion rules and final-file version checks are unchanged.
+const coverageEvidenceSha = "2b6be0d822485b603db0ff2204c48b3d494439cc";
+git(['merge-base','--is-ancestor',coverageEvidenceSha,head]);
+assert.ok(!entries.has(coverageEvidenceSha));
+const coverageMessage=git(['show','-s','--format=%B',coverageEvidenceSha]);
+const coverageRecords=coverageMessage.split(/\r?\n/).filter(line=>line.startsWith(prefix));
+assert.deepEqual(coverageRecords,["Operational-Evidence: {\"kind\":\"candidate\",\"files\":[\"core/people/history.js\",\"core/people/people.js\",\"scripts/verify-preview-browser.mjs\",\"PROJECT_STATE.md\"],\"criteria\":[\"start.contacts\",\"journal.record\"],\"result\":\"Один индикатор фактического расхода на запись, общая проекция и штатный swatch; цена и оплата не участвуют.\",\"remaining\":\"Штатный staging-smoke и визуальная приёмка iPhone/desktop владельцем. Main не изменён.\",\"checks\":[\"7 изолированных проверок actual recordConsumptionCoverage PASS; браузерный тест добавлен\"]}"],'Exact immutable visit coverage record required');
+assert.throws(()=>parseEvidence(coverageMessage),'Already valid records must not be rewritten');
+const coverageRecord=JSON.parse(coverageRecords[0].slice(prefix.length));
+assert.deepEqual(coverageRecord.criteria,['start.contacts','journal.record']);
+const coverageReplacement=prefix+JSON.stringify({...coverageRecord,criteria:['contacts.prof','records.prof']});
+assert.equal(parseEvidence(coverageReplacement).length,1,'Canonical criteria must pass original parser');
+entries.set(coverageEvidenceSha,{original:coverageRecords[0],replacement:coverageReplacement});
+
 const ancestor = git(['merge-base',base,head]).trim();
 const files = git(['diff','--name-only','--no-renames','-z',ancestor,head]).split('\0').filter(Boolean);
 const applied = [];
