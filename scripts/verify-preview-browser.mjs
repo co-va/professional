@@ -2175,7 +2175,7 @@ try {
   ]}];
   repairEnabled=true;
   serverCostRows=[
-    {procedureId:'smoke-journal-service',itemId:'smoke-stock-a',quantity:32,unit:'г',unitCost:1389.75,amount:44472},
+    {procedureId:'smoke-journal-service',itemId:'smoke-stock-a',quantity:32,unit:'г',unitCost:16.35,amount:523.2},
     {procedureId:'smoke-journal-service',itemId:'smoke-stock-b',quantity:10,unit:'мл',unitCost:null,amount:null},
   ];
   smokeStock.movements.push({movementId:'conflicting-snapshot',kind:'CONSUMPTION',sourceType:'record-consumption',
@@ -2192,17 +2192,8 @@ try {
   await recordToolbar.locator('[data-record-view-consumables]').click();
   const actualCost=expenseTable.locator('tr[data-record-consumption-row] td[data-table-column="cost"]');
   const readMoney=value=>Number(value.replace(/\s|₽|\*/g,'').replace(',','.'));
-  await page.waitForFunction(()=>{const cell=document.querySelector('.record-consumption-q tr[data-record-consumption-row] td[data-table-column="cost"]');return cell&&Number(cell.textContent.replace(/\s|₽|\*/g,'').replace(',','.'))===16677;});
-  assert.equal(repairReads,0,'Opening the posted record must not scan or reprice history');
-  const repairOpen=expenseQ.locator('[data-record-cost-repair-open]');
-  await repairOpen.click();
-  const applyRepair=page.locator('[data-cost-repair-apply]');
-  await applyRepair.waitFor({state:'visible'});
-  assert.equal(repairReads,1,'Explicit record-scoped recovery');
-  assert.equal(repairWrites,0,'Review does not mutate history');
-  await applyRepair.click();
-  await applyRepair.waitFor({state:'detached'});
   await page.waitForFunction(()=>document.querySelector('.record-consumption-q tr[data-record-consumption-row] td[data-table-column="cost"]')?.textContent?.includes('196'));
+  assert.equal(await expenseQ.locator('[data-record-cost-repair-open],[data-cost-repair-apply]').count(),0,'No maintenance controls in Journal');
   const amounts=await actualCost.allTextContents();
   assert.equal(readMoney(amounts[0]),196.2);
   assert.equal(readMoney(amounts[1]),327);
@@ -2210,8 +2201,8 @@ try {
   assert.equal(readMoney(await expenseTable.locator('[data-record-expense-service] [data-table-column="cost"]').innerText()),523.2);
   assert.ok(costReads>0,'Dedicated Core saved expense API called');
   assert.equal(quoteReads,quoteReadsBeforeHistory,'Past saved expense in matching units never requests current money');
-  assert.equal(repairWrites,1,'Only explicit approved recovery writes historical data');
-  assert.equal(repairReads,1,'Reload reads the confirmed server amounts without another scan');
+  assert.equal(repairWrites,0,'Journal never writes historical costs on read');
+  assert.equal(repairReads,0,'Journal never scans historical repair on read');
   assert.equal(await expenseQ.locator('.record-expense-total').count(),0);
   console.log('PASS: Journal uses Core confirmed saved amounts despite conflicting stock, preserves unknowns, splits aggregate without recalculating prices');
   assert.equal(errors.length,0,errors.join('\n'));
