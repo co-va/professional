@@ -1,41 +1,30 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { stockCardView } from '../../backend/inventory/warehouse-unit-service.mjs';
+import {readFileSync} from 'node:fs';
 const source=readFileSync('core/inventory/product-overview.js','utf8');
 const body=source.slice(source.indexOf('const historyDate ='),source.indexOf('export function openInventoryStockAnalyticsQ(')).replace(/^export /gm,'');
-const markup=new Function('num','escapeHtml','inventoryTable',body+'\nreturn itemAnalyticsMarkup;')(
-  (v,d)=>Number(v).toLocaleString('ru-RU',{maximumFractionDigits:d}),String,()=>'<table></table>');
-const base={item:{itemId:'11N',unit:'шт.',consumeUnit:'г',grossWeight:100,tareWeight:15,referencePrice:1075.25},periods:[],offers:[]};
-const render=item=>markup(stockCardView({...base,item},'2026-12-07'));
-const weighed=render(base.item);
-assert.match(weighed,/12,65 ₽ \/ г/);
-assert.match(weighed,/85 г/);
-assert.match(weighed,/Брутто/);
-assert.match(weighed,/Тара/);
-assert.match(weighed,/Нетто/);
-assert.doesNotMatch(weighed,/Номинал|Шт\. в упаковке/);
-const nominal=render({...base.item,tareWeight:null});
-assert.match(nominal,/Номинал/);
-assert.match(nominal,/100 г/);
-assert.doesNotMatch(nominal,/Брутто|Тара|Нетто|Шт\. в упаковке/);
-const liquid=render({...base.item,consumeUnit:'мл',nominalUnit:'мл',nominalQuantity:250});
-assert.match(liquid,/250 мл/);
-assert.doesNotMatch(liquid,/Брутто|Тара|Нетто|Шт\. в упаковке/);
-assert.match(render({...base.item,receiptUnit:'уп.',consumeUnit:'шт.',packageQuantity:10}),/Шт\. в упаковке/);
+const {itemAnalyticsMarkup,purchaseAnalyticsRows,itemHistoryAt}=new Function('num','escapeHtml','inventoryTable','inventoryRowButton',body+'\nreturn {itemAnalyticsMarkup,purchaseAnalyticsRows,itemHistoryAt};')(
+  (v,d)=>Number(v).toLocaleString('ru-RU',{maximumFractionDigits:d}),String,
+  (rows,columns)=>'<table>'+rows.map(r=>columns.map(c=>c.render(r)).join('|')).join('\n')+'</table>',
+  (label,attribute,value)=>'<button '+attribute+'="'+value+'">'+label+'</button>');
+const fixture={today:'2026-12-07',purchaseHistory:[
+  {effectiveFrom:'2026-12-07',purchasePrice:1075.25,receiptUnit:'шт.',supplier:'Поставщик Б'},
+  {effectiveFrom:'2012-01-01',purchasePrice:500,receiptUnit:'шт.',supplier:'Поставщик А'},
+  {effectiveFrom:'2027-01-01',purchasePrice:1300,receiptUnit:'шт.',supplier:'Поставщик Б'},
+]};
+const html=itemAnalyticsMarkup({referencePrice:9999},fixture,'','2012-01-01');
+assert.match(html,/500 ₽ \/ шт/);
+assert.match(html,/01\.01\.2012/);
+assert.match(html,/01\.01\.2027/);
+assert.match(html,/data-item-history-date/);
+assert.match(html,/data-purchase-row-date/);
+assert.equal((html.match(/data-history-bar=/g)||[]).length,3);
+assert.doesNotMatch(html,/9999|Единица учёта|Единица расхода|Расчётная себестоимость/);
+assert.equal(itemHistoryAt(purchaseAnalyticsRows(fixture),'2026-12-07').purchasePrice,1075.25);
+assert.equal(itemHistoryAt(purchaseAnalyticsRows(fixture),'2011-01-01'),null);
+assert.match(itemAnalyticsMarkup({referencePrice:9999},{today:fixture.today,purchaseHistory:[]},'',''),/Нет подтверждённых записей/);
 assert.match(source,/className:'inventory-stock-analytics-q'/);
 assert.match(source,/openInventoryStockAnalyticsQ\(itemId\);/);
+assert.match(source,/money\(item.currentPurchase\?\.purchasePrice\)/);
 assert.doesNotMatch(source,/analyticsOpen|analyticsRevision/);
-assert.match(readFileSync('core/inventory/service.js','utf8'),/\/unit-rules/);
-console.log('PASS: separate analytics Q renders canonical server data, no competing calculation or nominal/pack/tare fields');
-
-const historical=markup(stockCardView({...base,item:{...base.item,unit:'Гр',consumeUnit:'гр.'},periods:[{effectiveFrom:'2012-01-01',unitCost:8},{effectiveFrom:'2026-01-01',unitCost:12.65}]},'2026-12-07'));
-assert.match(historical,/Столбчатый график/);
-assert.equal((historical.match(/data-history-bar=/g)||[]).length,2);
-assert.equal((historical.match(/<rect /g)||[]).length,2);
-assert.match(historical,/data-item-history-slider/);
-assert.doesNotMatch(historical,/₽ \/ гр\./);
-console.log('PASS: history table and bars share persisted periods, gram label canonical');
-
-const identical=render({...base.item,unit:'гр.',consumeUnit:'граммы'});
-assert.match(identical,/Расчётная единица/);
-assert.doesNotMatch(identical,/Единица учёта|Единица расхода|гр\.|граммы/);
+assert.match(readFileSync('core/inventory/service.js','utf8'),/\/purchase-history/);
+console.log('PASS: one history for dates, chart, table, and current card projection; no card-price fallback');
