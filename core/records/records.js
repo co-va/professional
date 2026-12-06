@@ -589,6 +589,7 @@ export function openRecords({
     enterStep('procedures', renderProcedures);
     const available = source.procedures(state.workplaceId);
     const selected = new Map(state.procedures.map((entry) => [String(entry.id || ''), entry]));
+    const canContinue = () => selected.size > 0 && [...selected.values()].every(entry => entry.duration > 0);
     let controller = null;
 
     const render = () => {
@@ -611,11 +612,11 @@ export function openRecords({
         body: body + '<div data-records-missing-duration></div>',
         headerActions: true,
         addChoices,
-        action: { label: 'Далее', data: 'data-records-procedures-next', disabled: selected.size === 0 || [...selected.values()].some(entry => !(entry.duration > 0)) },
+        action: { label: 'Далее', data: 'data-records-procedures-next', disabled: !canContinue() },
       });
       const incomplete = view?.body?.querySelector('[data-records-missing-duration]');
       const syncDurationFields = () => {
-        if (view?.action) view.action.disabled = !selected.size || [...selected.values()].some(entry => !(entry.duration > 0));
+        if (view?.action) view.action.disabled = !canContinue();
         if (!incomplete) return;
         const missing = [...selected.values()].filter(entry => {
           const raw = available.find(item => source.procedureId(item) === String(entry.id));
@@ -628,9 +629,9 @@ export function openRecords({
           entry.duration = Math.max(0, duration);
           state.procedures = [...selected.values()];
           const row = [...(view?.body?.querySelectorAll('[data-records-procedure]') || [])].find(node => node.dataset.recordsProcedure === String(entry.id));
-          const subtitle = row?.querySelector('.ui-list__secondary');
+          const subtitle = row?.querySelector('.list-entry__text small');
           if (subtitle) subtitle.textContent = durationText(entry.duration);
-          if (view?.action) view.action.disabled = !selected.size || [...selected.values()].some(item => !(item.duration > 0));
+          if (view?.action) view.action.disabled = !canContinue();
         }));
       };
       syncDurationFields();
@@ -661,7 +662,7 @@ export function openRecords({
       });
       renderFooter(view, {
         '[data-records-procedures-next]': () => {
-          if (!selected.size || [...selected.values()].some(entry => !(entry.duration > 0))) return;
+          if (!canContinue()) return;
           state.procedures = [...selected.values()];
           nextAfterProcedures();
         },
