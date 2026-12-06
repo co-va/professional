@@ -18,3 +18,28 @@ jobs:
       - run: node scripts/ci/warehouse-analytics-q-smoke.mjs
       - run: node scripts/ci/purchase-history-smoke.mjs
       - run: python3 scripts/ci/warehouse-schema-smoke.py
+  purchase-history-postgres:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: warehouse_test
+          POSTGRES_PASSWORD: warehouse_test
+          POSTGRES_DB: warehouse_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U warehouse_test -d warehouse_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      WAREHOUSE_TEST_DATABASE_URL: postgresql://warehouse_test:warehouse_test@127.0.0.1:5432/warehouse_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm install --no-save --no-package-lock pg@8.16.3
+      - run: node scripts/ci/purchase-history-postgres-smoke.mjs
