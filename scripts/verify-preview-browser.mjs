@@ -2260,8 +2260,8 @@ try {
   assert.equal(await expenseAction.isVisible(),true);
   assert.equal(await expenseAction.innerText(),'Применить');
   assert.equal(await expenseAction.evaluate(node=>node.classList.contains('ui-button--outline')),false);
-  assert.equal(await expenseQ.locator('.record-expense-cost-note').count(),0,'No implementation caption in historical recipe');
   await page.waitForFunction(()=>[...document.querySelectorAll('.record-consumption-q tr[data-record-consumption-row] td[data-table-column="cost"]')].some(cell=>cell.textContent.includes('₽')));
+  assert.equal(await expenseQ.locator('.record-expense-cost-note').innerText(),'* Не все цены известны','Only the user-facing partial-price warning is shown when a source is missing');
   assert.ok(quoteReads>quoteReadsBeforeHistory,'Past recipe loads original dated purchase facts');
   assert.ok(datedQuotes.some(q=>q.date==='2025-11-01'),'Original historical catalog read');
   await expenseQ.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
