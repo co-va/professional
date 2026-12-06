@@ -1,16 +1,19 @@
 import { createServer } from 'node:http';
 import { pathToFileURL } from 'node:url';
 import { createOrderExportHandler } from './inventory/order-export-route.mjs';
+import { createStockAnalyticsHandler } from './inventory/stock-analytics.mjs';
 
 // Professional-owned process, separate from the public web root and Core.
 // Listen only on loopback; a future approved API cutover must explicitly route
-// requests to authenticated domain handlers. Only the read-only export is registered.
+// requests to authenticated domain handlers. Read-only domain operations are explicitly registered.
 export function createProfessionalBackend(options = {}) {
   const handleOrderExport = createOrderExportHandler(options);
+  const handleStockAnalytics = createStockAnalyticsHandler(options);
   const server = createServer({ requestTimeout: 30_000, headersTimeout: 10_000 }, async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
     res.setHeader('X-Content-Type-Options', 'nosniff');
+    if (await handleStockAnalytics(req, res)) return;
     if (await handleOrderExport(req, res)) return;
     if (req.url !== '/health') {
       res.writeHead(404).end(JSON.stringify({ error: 'not_found' }));
