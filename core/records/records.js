@@ -5,6 +5,8 @@ import {
   columnLayout,
   costListParts,
   durationText,
+  durationPicker,
+  initDurationPickers,
   emptyState,
   field,
   initCalendar,
@@ -210,7 +212,7 @@ export async function openProcedureAdjustment(record, procedureId, { onSaved = (
   ], { columns: 3, ariaLabel: 'Цена и скидка услуги' });
   const editor = mountModal(document.body, modal(
     `<div class="compact-form">
-      ${field({ label: 'Длительность, мин', name: 'recordProcedureDuration', type: 'number', value: String(Math.max(1, Number(procedure.duration) || 0)), inputmode: 'numeric', min: 1, step: 1, data: 'data-record-procedure-duration' })}
+      ${durationPicker({ label: 'Длительность', name: 'recordProcedureDuration', value: procedure.duration || 0 })}
       ${priceFields}
       ${actionBlock([
         button('Сохранить', { data: 'data-record-procedure-adjustment-save' }),
@@ -220,6 +222,7 @@ export async function openProcedureAdjustment(record, procedureId, { onSaved = (
     { variant: 'x', surface: 'app', title: procedure.name || 'Услуга', className: 'modal--form-sheet' },
   ));
   if (!editor) return null;
+  initDurationPickers(editor);
 
   const priceInput = editor.querySelector('[data-record-procedure-price]');
   const percentInput = editor.querySelector('[data-record-procedure-discount-percent]');
@@ -256,7 +259,11 @@ export async function openProcedureAdjustment(record, procedureId, { onSaved = (
       openNotice({ message: 'Оплата уже проведена. Используйте корректировку оплаты.' });
       return;
     }
-    const duration = Math.max(1, Math.round(numeric(editor.querySelector('[data-record-procedure-duration]'))));
+    const duration = Math.round(numeric(editor.querySelector('[name="recordProcedureDuration"]')));
+    if (!duration) {
+      openNotice({ title: 'Время услуги', message: 'Укажите длительность услуги.' });
+      return;
+    }
     const nextProcedures = (Array.isArray(latest.procedures) ? latest.procedures : []).map((item) =>
       String(item?.id || '') === String(procedureId || '') ? { ...item, duration } : { ...item });
     const oldDuration = totalDuration(latest.procedures);
@@ -551,9 +558,15 @@ export function openRecords({
           workplaceId: state.workplaceId,
           workplaceName: workplace?.name || workplace?.title || '',
         });
+        const chosen = new Map(state.procedures.map(entry => [String(entry.id || ''), entry]));
+        for (const raw of source.procedures(state.workplaceId)) {
+          const id = source.procedureId(raw);
+          if (selected.has(id) && !chosen.has(id)) chosen.set(id, selectionEntry(source, raw, state.workplaceId));
+        }
+        state.procedures = [...chosen.values()];
         controller?.destroy?.();
         layer.v2Close?.();
-        renderProcedures();
+        if (owner.isOpen?.()) renderProcedures();
       } catch (error) {
         openNotice({ title: 'Не удалось добавить', message: String(error?.message || 'Изменения не сохранены.') });
         applyButton.disabled = false;
@@ -582,7 +595,7 @@ export function openRecords({
       const body = recordProcedureList(available.map((item) => ({
         id: source.procedureId(item),
         name: source.procedureName(item),
-        durationText: durationText(source.procedureDuration(item)),
+        durationText: durationText(source.procedureDuration(item, state.workplaceId)),
         costText: source.procedurePriceText?.(item, state.workplaceId) || '',
       })), {
         data: 'data-records-procedure',
@@ -595,11 +608,28 @@ export function openRecords({
       ] : [];
       const view = owner.render({
         step: 'procedures',
-        body,
+        body: body + '<div data-records-missing-duration></div>',
         headerActions: true,
         addChoices,
-        action: { label: 'Далее', data: 'data-records-procedures-next', disabled: selected.size === 0 },
+        action: { label: 'Далее', data: 'data-records-procedures-next', disabled: selected.size === 0 || [...selected.values()].some(entry => !(entry.duration > 0)) },
       });
+      const incomplete = view?.body?.querySelector('[data-records-missing-duration]');
+      const syncDurationFields = () => {
+        if (view?.action) view.action.disabled = !selected.size || [...selected.values()].some(entry => !(entry.duration > 0));
+        if (!incomplete) return;
+        const missing = [...selected.values()].filter(entry => !(entry.duration > 0));
+        incomplete.innerHTML = missing.map((entry, index) => durationPicker({ name: 'recordMissingDuration'+index, label: entry.name, value: entry.duration })).join('');
+        initDurationPickers(incomplete);
+        missing.forEach((entry, index) => incomplete.querySelector('[name="recordMissingDuration'+index+'"]')?.addEventListener('change', event => {
+          const duration = Math.round(Number(event.currentTarget.value) || 0);
+          if (duration > 0) {
+            entry.duration = duration;
+            state.procedures = [...selected.values()];
+            syncDurationFields();
+          }
+        }));
+      };
+      syncDurationFields();
       controller?.destroy?.();
       controller = initMultiSelect(view?.body, {
         selectedValues: [...selected.keys()],
@@ -615,8 +645,7 @@ export function openRecords({
           next.forEach((value, key) => selected.set(key, value));
           state.procedures = [...selected.values()];
           view?.body?.querySelector('[data-record-time-conflict]')?.remove();
-          const nextButton = view?.action;
-          if (nextButton) nextButton.disabled = selected.size === 0;
+          syncDurationFields();
         },
       });
       view?.addChoice?.addEventListener('change', event => {
@@ -628,7 +657,7 @@ export function openRecords({
       });
       renderFooter(view, {
         '[data-records-procedures-next]': () => {
-          if (!selected.size) return;
+          if (!selected.size || [...selected.values()].some(entry => !(entry.duration > 0))) return;
           state.procedures = [...selected.values()];
           nextAfterProcedures();
         },
