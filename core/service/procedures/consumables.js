@@ -12,7 +12,7 @@ import { stockRootCriterion, stockNestedCriteria } from '../../inventory/stock-c
 import { stockGroupValue } from '../../inventory/grouping.js';
 import { tableGroupSection as catalogDisclosure } from '../../../ui/page/page.js';
 import { stockFilterOptions } from '../../inventory/stock-filters.js';
-import { stockTableReplacementUnitCost } from '../../inventory/stock-table-values.js';
+import { stockTableCatalogQuote, stockTableReceiptStockQuantity } from '../../inventory/stock-table-values.js';
 import { loadConsumptionGroups } from '../../inventory/consumption-groups.js';
 import { checkControl, compactCheck, checkList, initCheckList } from '../../../ui/selection/check-list.js';
 import { loadInventory, loadInventoryCriteria } from '../../inventory/service.js';
@@ -102,21 +102,41 @@ export function procedureConsumableUnits(item = {}) {
     .filter(unit => procedureConsumableFactor(item, unit) != null);
 }
 
-// Value per chosen consumption unit only when its conversion is documented.
-// A supplier's pack price must never be guessed to be a per-gram price.
+// One current-price estimate for service norms and Journal. Core's verified
+// unit quote wins. Otherwise the existing stock card receipt contents and
+// purchase quote provide the explicitly labelled current-package estimate.
+// Never infer grams from millilitres or invent missing contents.
 export function procedureConsumableCost(item = {}, unit = '') {
   const stock = canonicalExpenseUnit(item.unit);
   const usage = canonicalExpenseUnit(unit || stock);
   if (!stock || !usage) return null;
   const factor = procedureConsumableFactor(item, usage);
+  if (factor == null) return null;
   const price = number(item.baseUnitPrice);
-  if (price != null && price >= 0 && factor != null) return price * factor;
-  // Reuse the stock table's documented replacement-cost calculation when
-  // the server's base-unit quote is absent. Never treat a pack quote as a gram.
-  const replacement = stockTableReplacementUnitCost(item);
-  if (replacement && replacement.value >= 0 && canonicalExpenseUnit(replacement.unit) === usage)
-    return replacement.value;
-  return null;
+  if (price != null && price >= 0) return price * factor;
+  const size = stockTableReceiptStockQuantity(item);
+  if (!(size > 0)) return null;
+  // The card quote already normalizes explicit supplier pack sizes to
+  // the receipt size. Discounted purchase cost takes precedence over list.
+  const quote = stockTableCatalogQuote(item);
+  const purchase = number(quote.discounted ?? quote.full);
+  return purchase != null && purchase >= 0 ? purchase / size * factor : null;
+}
+
+// A saved stock-unit price equal to a documented multi-unit receipt price
+// is a warning, not proof of the correct historical price.
+export function procedureConsumablePackPriceConflict(item = {}, line = {}) {
+  const size = stockTableReceiptStockQuantity(item);
+  if (!(size > 1) || canonicalExpenseUnit(item.unit) !== canonicalExpenseUnit(line.unit)) return false;
+  const current = procedureConsumableCost(item,item.unit);
+  if (current == null) return false;
+  const quote = stockTableCatalogQuote(item);
+  const prices = [quote.discounted, quote.full, item.basePrice,
+    ...(item.supplierOffers || []).flatMap(offer=>[offer.effectivePrice,offer.actualPrice,offer.listPrice])];
+  const qty=number(line.quantity), amount=number(line.amount);
+  const saved=number(line.unitCost) ?? (qty>0 && amount!=null?amount/qty:null);
+  return saved!=null && saved>current+0.0001 &&
+    prices.some(value=>number(value)!=null && Math.abs(number(value)-saved)<=0.00011);
 }
 
 export function procedureConsumableSummary(rows = [], items = []) {
