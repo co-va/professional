@@ -717,13 +717,13 @@ export async function removeInventoryCriterionValueAndAssignments(group, value) 
 export async function loadInventoryStockAnalytics(itemId) {
   const token=getAuthToken();
   if(!token) throw new Error('Требуется авторизация.');
-  const response=await fetch('/api/professional/inventory/items/'+encodeURIComponent(String(itemId))+'/unit-rules',{
+  const response=await fetch('/api/professional/inventory/items/'+encodeURIComponent(String(itemId))+'/purchase-history',{
     headers:{Authorization:'Bearer '+token,Accept:'application/json'},cache:'no-store',
     signal:AbortSignal.timeout(20000),redirect:'error',
   });
   const result=await response.json().catch(()=>({}));
   if(!response.ok)throw new Error(typeof result.message==='string'?result.message:'История недоступна (HTTP '+response.status+').');
   if(getAuthToken()!==token)throw new Error('Сеанс изменился.');
-  if(result.item?.itemId!==String(itemId)||!result.units?.contents||!result.expected||!result.purchase||!result.today||!Array.isArray(result.periods))throw new Error('История товара не подтверждена.');
+  if(result.itemId!==String(itemId)||!result.today||!Array.isArray(result.purchaseHistory))throw new Error('История товара не подтверждена.');
   return result;
 }
