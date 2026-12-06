@@ -390,7 +390,7 @@ export function openInventoryProductOverview(itemId, { edit = () => {}, onChange
     });
     host.querySelector('[data-item-history-slider]')?.addEventListener('input',event=>{
       if(!analyticsData?.periods?.length)return;
-      const start=Date.parse(analyticsData.periods[0].effectiveFrom+'T00:00:00Z');
+      const start=Math.min(Date.parse(analyticsData.periods[0].effectiveFrom+'T00:00:00Z'),Date.parse(analyticsData.today+'T00:00:00Z'));
       analyticsDay=new Date(start+Number(event.target.value)*86400000).toISOString().slice(0,10);
       const period=itemHistoryAt(analyticsData.periods,analyticsDay);
       host.querySelector('[data-item-history-day]').textContent=historyDate(analyticsDay);
@@ -428,7 +428,7 @@ export function openInventoryProductOverview(itemId, { edit = () => {}, onChange
     }));
     host.querySelectorAll('[data-inventory-edit-offer]').forEach(control=>control.addEventListener('click',event=>{
       event.stopPropagation();
-      openManualSupplierOffer(itemId,control.dataset.inventoryEditOffer,()=>{render();onChanged();});
+      openManualSupplierOffer(itemId,control.dataset.inventoryEditOffer,()=>{if(analyticsOpen)void loadAnalytics();else render();onChanged();});
     }));
     host.querySelector('[data-inventory-product-delete]')?.addEventListener('click', () =>
       confirmProductDelete(itemId, layer, onChanged));
@@ -441,7 +441,7 @@ export function openInventoryProductOverview(itemId, { edit = () => {}, onChange
     addSupplier.disabled=true;
     try{
       const {openSupplierAssociation}=await import('./counterparties.js');
-      if(layer.isConnected)await openSupplierAssociation(itemId,()=>{render();onChanged();},addSupplier,{companyOnly:true});
+      if(layer.isConnected)await openSupplierAssociation(itemId,()=>{if(analyticsOpen)void loadAnalytics();else render();onChanged();},addSupplier,{companyOnly:true});
     }catch(error){openNotice({title:'Контрагенты',message:error?.message||'Не удалось открыть выбор.'});}
     finally{addSupplier.disabled=false;}
   });
