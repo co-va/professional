@@ -12,7 +12,7 @@ import { stockRootCriterion, stockNestedCriteria } from '../../inventory/stock-c
 import { stockGroupValue } from '../../inventory/grouping.js';
 import { tableGroupSection as catalogDisclosure } from '../../../ui/page/page.js';
 import { stockFilterOptions } from '../../inventory/stock-filters.js';
-import { stockTableCatalogQuote, stockTableCostReceiptQuantity, stockTableStockUnitCost, stockTablePricingUnitFactor } from '../../inventory/stock-table-values.js';
+import { stockTableStockUnitCost, stockTablePricingUnitFactor, stockTablePackPriceConflict } from '../../inventory/stock-table-values.js';
 import { loadConsumptionGroups } from '../../inventory/consumption-groups.js';
 import { checkControl, compactCheck, checkList, initCheckList } from '../../../ui/selection/check-list.js';
 import { loadInventory, loadInventoryCriteria } from '../../inventory/service.js';
@@ -118,17 +118,7 @@ export function procedureConsumableCost(item = {}, unit = '') {
 // A saved stock-unit price equal to a documented multi-unit receipt price
 // is a warning, not proof of the correct historical price.
 export function procedureConsumablePackPriceConflict(item = {}, line = {}) {
-  const size = stockTableCostReceiptQuantity(item);
-  if (!(size > 1) || canonicalExpenseUnit(item.unit) !== canonicalExpenseUnit(line.unit)) return false;
-  const current = procedureConsumableCost(item,item.unit);
-  if (current == null) return false;
-  const quote = stockTableCatalogQuote(item);
-  const prices = [quote.discounted, quote.full, item.basePrice,
-    ...(item.supplierOffers || []).flatMap(offer=>[offer.effectivePrice,offer.actualPrice,offer.listPrice])];
-  const qty=number(line.quantity), amount=number(line.amount);
-  const saved=number(line.unitCost) ?? (qty>0 && amount!=null?amount/qty:null);
-  return saved!=null && saved>current+0.0001 &&
-    prices.some(value=>number(value)!=null && Math.abs(number(value)-saved)<=0.00011);
+  return stockTablePackPriceConflict(item,line);
 }
 
 export function procedureConsumableSummary(rows = [], items = []) {
