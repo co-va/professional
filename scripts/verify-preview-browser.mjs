@@ -263,7 +263,7 @@ try {
   await page.route('**/*',async r=>{
     const url=new URL(r.request().url());
     if(isApi(url.href)) {
-      if(/\/inventory\/items\/[^/]+\/cost-history$/.test(url.pathname)){
+      if(/\/inventory\/items\/[^/]+\/purchase-history$/.test(url.pathname)){
         const id=decodeURIComponent(url.pathname.split('/').at(-2));
         const item=smokeStock.items.find(row=>row.itemId===id);
         return r.fulfill({status:item?200:404,contentType:'application/json',body:JSON.stringify(item?{itemId:id,today:'2026-12-06',unit:item.unit,net:60,unitCost:16,periods:[{effectiveFrom:'2025-11-01',effectiveTo:null,unitCost:16}],status:'known',facts:item,purchaseHistory:[{effectiveFrom:'2012-01-01',purchasePrice:500,receiptUnit:'шт.',supplier:'Тестовый поставщик'},{effectiveFrom:'2025-11-01',purchasePrice:960,receiptUnit:'шт.',supplier:'Тестовый поставщик'}]}:{})});
