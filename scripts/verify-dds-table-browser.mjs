@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import './ci/ui-geometry-guard.mjs';
 import { readFile } from 'node:fs/promises';
 import { chromium } from 'playwright';
 import { dataTable, tableGroupSection, compactTableList, compactTableListRow } from '../ui/page/page.js';
