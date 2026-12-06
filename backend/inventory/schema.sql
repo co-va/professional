@@ -31,6 +31,14 @@ CREATE TABLE warehouse_item_identifier (
   CHECK (length(trim(sku)) > 0 OR length(trim(barcode)) > 0)
 );
 
+-- Counterparty identity is stored once; history refers to its ID.
+CREATE TABLE warehouse_counterparty (
+  tenant_id TEXT NOT NULL,
+  counterparty_id TEXT NOT NULL,
+  name TEXT NOT NULL CHECK (length(trim(name)) > 0),
+  PRIMARY KEY (tenant_id, counterparty_id)
+);
+
 -- Prices live exclusively here. A source event is recorded once.
 -- receipt_unit records the basis of the historical purchase, not a card setting.
 CREATE TABLE warehouse_purchase_history (
@@ -44,22 +52,8 @@ CREATE TABLE warehouse_purchase_history (
   receipt_unit TEXT NOT NULL CHECK (receipt_unit IN ('шт.', 'уп.')),
   supplier_id TEXT,
   PRIMARY KEY (tenant_id, item_id, source_kind, source_id),
-  FOREIGN KEY (tenant_id, item_id) REFERENCES warehouse_item (tenant_id, item_id)
+  FOREIGN KEY (tenant_id, item_id) REFERENCES warehouse_item (tenant_id, item_id),
+  FOREIGN KEY (tenant_id, supplier_id) REFERENCES warehouse_counterparty (tenant_id, counterparty_id)
 );
 CREATE INDEX warehouse_purchase_history_date ON warehouse_purchase_history
   (tenant_id, item_id, effective_from DESC, recorded_at DESC);
-
--- The card is a read projection: no copied current price column.
--- The history retains future entries; they do not affect today's price.
-CREATE VIEW warehouse_current_purchase AS
-SELECT tenant_id, item_id, source_kind, source_id, effective_from, recorded_at,
-       purchase_price, receipt_unit, supplier_id
-FROM (
-  SELECT h.*, ROW_NUMBER() OVER (
-    PARTITION BY tenant_id, item_id
-    ORDER BY effective_from DESC, recorded_at DESC, source_kind DESC, source_id DESC
-  ) AS rn
-  FROM warehouse_purchase_history h
-  WHERE effective_from <= CURRENT_DATE
-) ranked
-WHERE rn = 1;
