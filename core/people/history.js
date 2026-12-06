@@ -35,6 +35,19 @@ function procedureNames(record = {}) {
   return arrayValue(record.procedures).map((item) => text(item?.name)).filter(Boolean);
 }
 
+// Coverage is a property of the visit, not payment, posting, cost or
+// service norms. Count each actual procedure once, using saved recipe rows.
+export function recordConsumptionCoverage(record = {}) {
+  const procedures = new Set(arrayValue(record.procedures).map(p=>text(p?.id)).filter(Boolean));
+  if (!procedures.size) return '';
+  const filled = new Set(arrayValue(record.consumableTemplates)
+    .filter(template=>procedures.has(text(template?.procedureId)) &&
+      arrayValue(template?.groups).some(group=>arrayValue(group?.items).some(row=>
+        text(row?.itemId) && Number.isFinite(Number(row?.quantity)) && Number(row.quantity)>0 && text(row?.unit))))
+    .map(template=>text(template.procedureId)));
+  return !filled.size ? 'none' : filled.size===procedures.size ? 'all' : 'partial';
+}
+
 function productNames(record = {}) {
   return arrayValue(record.products).map((item) => text(item?.name)).filter(Boolean);
 }
@@ -129,6 +142,7 @@ function recordItem(facts = [], recordId = '') {
     kind: 'record',
     recordId,
     recordSnapshot: record,
+    consumptionCoverage: recordConsumptionCoverage(record),
     occurredAt: appointmentMoment(record),
     createdAt: record.historicalTransfer ? text(record.createdAt) : text(record.createdAt) || text(recordFact.recordedAt || recordFact.occurredAt),
     provenance: recordFact.provenance || {},
@@ -239,6 +253,7 @@ export function getCurrentPersonHistory(key = '') {
         kind: 'record',
         recordId: text(record.id),
         recordSnapshot: record,
+        consumptionCoverage: recordConsumptionCoverage(record),
         occurredAt: appointmentMoment(record),
         createdAt: text(record.createdAt),
         appointmentDate: text(record.date),
@@ -284,6 +299,8 @@ function mergePersonHistory(audit = [], current = [], deletedIds = new Set()) {
     };
     return {
       ...item,
+      // The live persisted Record is also used when opening the recipe.
+      consumptionCoverage: live?.consumptionCoverage ?? item.consumptionCoverage,
       status: current.status,
       ...(cancelled ? { subtitle: 'Отменена' } : {}),
       visualClass: recordListStatusClass(current, { paid }),
