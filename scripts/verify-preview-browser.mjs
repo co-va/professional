@@ -663,7 +663,7 @@ try {
   await stockMenu.waitFor({state:'detached'});
   await stockZ2.evaluate(node=>node.v2Close?.());
   await stockZ2.waitFor({state:'detached'});
-  await shell.locator('[data-v2-secondary-item="orders"]').click({timeout:15000});
+  await shell.locator('[data-v2-secondary-item="counterparties"]').click({timeout:15000});
   const mobileSupplier=page.locator('[data-counterparty-open="smoke-company"]');
   await mobileSupplier.waitFor({state:'visible',timeout:20000});
   await mobileSupplier.click();
