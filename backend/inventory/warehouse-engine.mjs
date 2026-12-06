@@ -79,16 +79,12 @@ function netMass(item) {
   if (nominalUnit(item)==='г') return positive(item.nominalQuantity);
   return null;
 }
+// One physical quantity per measurement type. A legacy package count or
+// stored conversion coefficient never substitutes for the measured contents.
 function pieceContents(item, measured) {
-  if (measured==='г'&&known(item.grossWeight)) return netMass(item);
-  if (nominalUnit(item)===measured) {
-    const nominal=positive(item.nominalQuantity);
-    if(nominal)return nominal;
-  }
-  // Old weighed cards sometimes contain only the documented amount per piece.
-  // A default pack size of one piece is not one gram/millilitre.
-  const pack=positive(item.packageQuantity);
-  return stockUnit(item)===measured&&pack&&pack.n>pack.d?pack:null;
+  if(measured==='г') return netMass(item);
+  if(nominalUnit(item)===measured) return positive(item.nominalQuantity);
+  return null;
 }
 function explicitFactor(item, from) {
   const values=(Array.isArray(item.conversionRules)?item.conversionRules:[])
@@ -111,8 +107,8 @@ function factor(item, fromValue) {
   if(receipt==='шт.'&&['г','мл'].includes(measured)&&(stored==='шт.'||from==='шт.')){
     const contents=pieceContents(item,measured);
     // A configured but invalid gross/tare is not permission to use a stale factor.
-    if(measured==='г'&&known(item.grossWeight)&&!contents)return null;
-    if(contents)return stored==='шт.'?divide(ONE,contents):contents;
+    if(!contents)return null;
+    return stored==='шт.'?divide(ONE,contents):contents;
   }
   if(receipt==='уп.'&&from==='уп.') {
     const pack=positive(item.packageQuantity);
@@ -123,10 +119,6 @@ function factor(item, fromValue) {
   }
   const saved=explicitFactor(item,from);
   if(saved)return saved;
-  // Nominal and ledger contents must both be explicit; no inferred density.
-  const pack=positive(item.packageQuantity),nominal=positive(item.nominalQuantity);
-  if(nominalUnit(item)===from&&pack&&nominal&&!(['г','мл'].includes(stored)&&['г','мл'].includes(from)))
-    return divide(pack,nominal);
   return null;
 }
 export function stockUnitFactor(item,from) {

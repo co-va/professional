@@ -22,7 +22,7 @@ assert.throws(()=>convertStockQuantity(tube,0.5,'шт.','г',{wholeReceipt:true}
 assert.equal(stockUnitFactor(tube,'мл'),null,'Do not infer density');
 assert.equal(calculateStockPrice({...tube,grossWeight:20,tareWeight:20},1075.25).stockUnitCost,null);
 assert.equal(calculateStockPrice({...tube,grossWeight:null,tareWeight:null,conversionRules:[],nominalUnit:null,nominalQuantity:null},1075.25).stockUnitCost,null);
-assert.equal(calculateStockPrice({...tube,grossWeight:null,tareWeight:null,conversionRules:[],packageQuantity:85},1360).stockUnitCost,16);
+assert.equal(calculateStockPrice({...tube,grossWeight:null,tareWeight:null,conversionRules:[],packageQuantity:85},1360).stockUnitCost,null,'Pack count is not net mass');
 assert.equal(calculateStockPrice({...tube,grossWeight:100,tareWeight:15},1389.75).stockUnitCost,16.35);
 assert.equal(calculateStockPrice({...tube,grossWeight:87,tareWeight:null},1075.25).stockUnitCost,12.3592);
 assert.equal(calculateStockPrice(tube,0).stockUnitCost,0);
@@ -93,3 +93,17 @@ assert.equal(planStockOut({item:tube,balances:after,location:'travel',value:16,u
 console.log('PASS: new Professional warehouse engine: units, receipt price, cost, dated history, ledger balances, transfer, stocktake and expense plans; no Core calculation dependency');
 
 assert.equal(priceAt([{effectiveFrom:'2012-01-01',unitCost:8},{effectiveFrom:'2026-01-01',unitCost:null}],'2026-12-06').unitCost,null);
+
+// Exact owner-reported card, including contradictory obsolete values.
+const owner11N={itemId:'owner-11N-fixture',unit:'Гр',receiptUnit:null,consumeUnit:'г',grossWeight:100,tareWeight:15,
+  nominalQuantity:100,nominalUnit:'г',packageQuantity:1,conversionRules:[{unit:'шт.',stockPerUnit:1}],referencePrice:1075.25};
+assert.equal(stockUnitFacts(owner11N).receiptUnit,'шт.');
+assert.equal(stockUnitFacts(owner11N).netWeight,85);
+assert.equal(stockUnitFacts(owner11N).contentsPerReceipt,85);
+assert.equal(calculateStockPrice(owner11N,1075.25).stockUnitCost,12.65);
+assert.equal(calculateStockPrice(owner11N,1075.25).expenseUnitCost,12.65);
+assert.equal(convertStockQuantity(owner11N,2,'шт.','г'),170);
+assert.equal(convertStockQuantity(owner11N,170,'г','шт.'),2);
+assert.equal(calculateStockPrice({...owner11N,grossWeight:15,tareWeight:15},1075.25).stockUnitCost,null);
+assert.equal(calculateStockPrice({...owner11N,grossWeight:null,tareWeight:null,nominalQuantity:null,packageQuantity:85},1075.25).stockUnitCost,null);
+console.log('PASS: 11N 100-15=85; 1075.25/85=12.65; stale nominal/pack/factor cannot override net mass');
