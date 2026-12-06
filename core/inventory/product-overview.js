@@ -5,7 +5,7 @@ import {
   workspaceHeaderContext,
 } from '../../ui/ui.js';
 import { escapeHtml } from '../../ui/utils/escape-html.js';
-import { ADD_ICON, STORAGE_ICON } from '../../ui/buttons/index.js';
+import { ADD_ICON, STORAGE_ICON, ANALYTICS_ICON } from '../../ui/buttons/index.js';
 import { openManualSupplierOffer, openSupplierOfferCheck } from './manual-supplier-offers.js';
 import { openPositionTransferX } from './movement-transfer.js';
 import { moveDesktopQTool } from '../../ui/v2/z-layout.js';
@@ -13,6 +13,8 @@ import { getCardAppearanceTemplate, saveCardAppearanceTemplate } from '../card-a
 import { flushBusinessPersistence, isBusinessServerReady } from '../business-persistence.js';
 import { loadBusinessState } from '../runtime/business-state.js';
 import { getInventoryItem, getInventoryMovements } from './data.js';
+import { apiRequest } from '../auth.js';
+import { inventoryTable } from './desktop.js';
 import { inventoryCriterionGroups } from './classification.js';
 import { stockTableReplacementUnitCost, stockTableCurrentPurchasePrice } from './stock-table-values.js';
 import { inventoryLocations, storageName,
@@ -276,6 +278,58 @@ function productCardStrip(item) {
   return entityCardRail(itemCardScopes(item).map(scope => productCard(item, scope)));
 }
 
+// Analytics is a read-only projection of Core's existing item price periods.
+const historyDate = value => String(value || '').slice(0,10).split('-').reverse().join('.');
+const historyNumber = (value, unit='') => value == null ? 'Не указано' : num(value,4)+(unit?' '+unit:'');
+const historyMoney = value => value == null ? 'Не рассчитано' : num(value,4)+' ₽';
+export function itemHistoryAt(periods, day) {
+  return [...periods].reverse().find(p => p.effectiveFrom <= day) || periods[0] || null;
+}
+function itemAnalyticsMarkup(item, data, error, selectedDay) {
+  const unit=data?.unit||item.consumeUnit||item.unit||'';
+  const gross=data?.gross??item.grossWeight??null;
+  const tare=data?.tare??item.tareWeight??null;
+  const net=data?.net??item.netPackageWeight??null;
+  const purchase=data?data.purchasePrice:stockTableCurrentPurchasePrice(item);
+  const known=data?data.unitCost:stockTableReplacementUnitCost(item)?.value??null;
+  const rows=Array.isArray(data?.periods)?data.periods:[];
+  const today=data?.today||new Date().toISOString().slice(0,10);
+  const day=selectedDay||today;
+  const period=itemHistoryAt(rows,day);
+  const dateMs=value=>Date.parse(value+'T00:00:00Z');
+  const first=rows[0]?.effectiveFrom||today;
+  const start=Math.min(dateMs(first),dateMs(today));
+  const span=Math.round((dateMs(today)-start)/86400000);
+  const position=Math.max(0,Math.min(span,Math.round((dateMs(day)-start)/86400000)));
+  const rate=period?period.unitCost:known;
+  const fact=(label,value)=>'<p><strong>'+escapeHtml(label)+':</strong> '+escapeHtml(value)+'</p>';
+  const columns=[
+    {key:'from',label:'С',render:r=>escapeHtml(historyDate(r.effectiveFrom))},
+    {key:'to',label:'До',render:r=>escapeHtml(r.effectiveTo?historyDate(r.effectiveTo):'По настоящее время')},
+    {key:'purchase',label:'Цена прихода¹',render:r=>escapeHtml(historyMoney(r.receiptEquivalent))},
+    {key:'rate',label:'1 '+unit,render:r=>escapeHtml(historyMoney(r.unitCost))},
+    {key:'source',label:'Источник',render:r=>escapeHtml([r.counterpartyName,r.catalogFilename].filter(Boolean).join(' · ')||'Ручная цена / без каталога')},
+  ];
+  const status=error?'Core: '+error:!data?'Загрузка истории…':
+    data.status==='missing-period'?'Core не сформировал период себестоимости.':
+    data.status==='missing-conversion'?'Core не смог пересчитать складскую единицу в расходную.':
+    'Ставка получена из Core.';
+  return '<section data-item-analytics aria-label="Аналитика товара">'+
+    '<h3>Себестоимость · история</h3>'+
+    fact('Текущая закупка',purchase==null?'Не указана':historyMoney(purchase))+
+    (data?.purchaseSource?fact('Контрагент',data.purchaseSource):'')+
+    fact('Брутто',historyNumber(gross,'г'))+fact('Тара',historyNumber(tare,'г'))+fact('Нетто',historyNumber(net,'г'))+
+    fact('Содержимое '+(data?.receiptUnit||item.receiptUnit||'единицы прихода'),historyNumber(data?.contents,unit))+
+    fact('Себестоимость на сегодня',historyMoney(known)+' / '+unit)+
+    '<p role="status">'+escapeHtml(status)+'</p>'+
+    '<label>Дата: <output data-item-history-day>'+escapeHtml(historyDate(day))+'</output>'+
+    '<input aria-label="Дата себестоимости" data-item-history-slider type="range" min="0" max="'+span+'" step="1" value="'+position+'"'+(!rows.length||span===0?' disabled':'')+'></label>'+
+    '<p><strong data-item-history-rate>'+escapeHtml(historyMoney(rate)+' / '+unit)+'</strong></p>'+
+    '<p data-item-history-source>'+escapeHtml(period?[period.counterpartyName,period.catalogFilename].filter(Boolean).join(' · ')||'Ручная цена / без каталога':'Нет подтверждённых периодов')+'</p>'+
+    (rows.length?inventoryTable(rows,columns,'История себестоимости',{columnLayout:true})+'<p>¹ Эквивалент цены прихода из сохранённой ставки и текущего содержимого, не сумма исторического счёта. Дата «До» не включается.</p>':'<p>История пока не сформирована. Исходные данные показаны выше.</p>')+
+    '</section>';
+}
+
 export function openInventoryProductOverview(itemId, { edit = () => {}, onChanged = () => {}, stockScope = INVENTORY_TOTAL_SCOPE } = {}) {
   const initial = getInventoryItem(itemId);
   if (!initial) return null;
@@ -293,6 +347,24 @@ export function openInventoryProductOverview(itemId, { edit = () => {}, onChange
   layer.querySelector('.modal-sheet')?.setAttribute('aria-label', 'Карточка складской единицы: ' + (initial.name || 'Складская единица'));
 
   let selectingPrimary=false;
+  let analyticsOpen=false, analyticsData=null, analyticsError='', analyticsDay='', analyticsRevision=0;
+  async function loadAnalytics() {
+    const revision=++analyticsRevision;
+    analyticsData=null;analyticsError='';analyticsDay='';
+    render();
+    try {
+      const response=await apiRequest('/inventory/items/'+encodeURIComponent(itemId)+'/cost-history');
+      const payload=await response.json().catch(()=>({}));
+      if(!response.ok)throw Error('История недоступна (HTTP '+response.status+').');
+      if(String(payload.itemId)!==String(itemId)||!Array.isArray(payload.periods))throw Error('Сервер не подтвердил историю товара.');
+      if(revision!==analyticsRevision||!layer.isConnected)return;
+      analyticsData=payload;analyticsDay=payload.today;
+    } catch(error) {
+      if(revision!==analyticsRevision||!layer.isConnected)return;
+      analyticsError=error?.message||'История недоступна.';
+    }
+    if(analyticsOpen&&layer.isConnected)render();
+  }
   const render = () => {
     const item = getInventoryItem(itemId);
     if (!item) {
@@ -307,13 +379,28 @@ export function openInventoryProductOverview(itemId, { edit = () => {}, onChange
         title: item.name,
       }),
       productCardStrip(item),
+      actionBlock(button(ANALYTICS_ICON,{variant:'secondary',data:'data-inventory-product-analytics aria-expanded="'+analyticsOpen+'" title="Аналитика товара"',aria:'Аналитика товара'})),
+      ...(analyticsOpen?[itemAnalyticsMarkup(item,analyticsData,analyticsError,analyticsDay)]:[]),
       supplierRows(item),
       actionBlock(button('Удалить', {variant:'danger',data:'data-inventory-product-delete data-ui-keyboard-action="auxiliary"'}), {className:'people-overview-footer'}),
     ]);
+    host.querySelector('[data-inventory-product-analytics]')?.addEventListener('click',()=>{
+      analyticsOpen=!analyticsOpen;
+      if(analyticsOpen)void loadAnalytics();else{analyticsRevision++;render();}
+    });
+    host.querySelector('[data-item-history-slider]')?.addEventListener('input',event=>{
+      if(!analyticsData?.periods?.length)return;
+      const start=Date.parse(analyticsData.periods[0].effectiveFrom+'T00:00:00Z');
+      analyticsDay=new Date(start+Number(event.target.value)*86400000).toISOString().slice(0,10);
+      const period=itemHistoryAt(analyticsData.periods,analyticsDay);
+      host.querySelector('[data-item-history-day]').textContent=historyDate(analyticsDay);
+      host.querySelector('[data-item-history-rate]').textContent=historyMoney(period?.unitCost)+' / '+analyticsData.unit;
+      host.querySelector('[data-item-history-source]').textContent=period?[period.counterpartyName,period.catalogFilename].filter(Boolean).join(' · ')||'Ручная цена / без каталога':'Нет подтверждённых периодов';
+    });
     host.querySelectorAll('[data-inventory-product-card]').forEach(card => card.addEventListener('click', () => {
       const scope = card.dataset.inventoryCardScope || INVENTORY_TOTAL_SCOPE;
       edit(() => {
-        render();
+        if(analyticsOpen)void loadAnalytics();else render();
         onChanged();
       }, scope);
     }));
@@ -333,7 +420,7 @@ export function openInventoryProductOverview(itemId, { edit = () => {}, onChange
           if(getInventoryItem(itemId)?.primaryOfferId!==offerId)throw Error('Сервер не подтвердил выбор контрагента.');
           onChanged();
         }catch(error){openNotice({title:'Контрагенты',message:error?.message||'Не удалось выбрать основного контрагента.'});}
-        finally{selectingPrimary=false;if(layer.isConnected)render();}
+        finally{selectingPrimary=false;if(layer.isConnected){if(analyticsOpen)void loadAnalytics();else render();}}
       });
     });
     host.querySelectorAll('[data-inventory-supplier-offer]').forEach((row) => row.addEventListener('click', () => {
