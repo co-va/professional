@@ -11,6 +11,7 @@ try{
   const fixture={itemId:'11N',supplierId:'supplier-a',receiptUnit:'шт.'};
   const source=(kind,sourceId,effectiveFrom,purchasePrice)=>({...fixture,kind,sourceId,effectiveFrom,purchasePrice});
   await store.commitSource('tenant-a',async tx=>{
+    await tx.query("INSERT INTO warehouse_counterparty (tenant_id,counterparty_id,name) VALUES ('tenant-a','supplier-a','Поставщик А')");
     await tx.query("INSERT INTO warehouse_item (tenant_id,item_id,name,receipt_unit,accounting_unit,measured_amount,tare_weight) VALUES ('tenant-a','11N','Краситель','шт.','г',100,15)");
     return source('created','1','2026-01-01',1000);
   });
@@ -33,11 +34,9 @@ try{
     return source('supplier-price-changed','8','2026-06-01',-1);
   }));
   assert.equal((await db.query("SELECT name FROM warehouse_item WHERE tenant_id='tenant-a' AND item_id='11N'")).rows[0].name,'Краситель');
-  assert.equal((await db.query("SELECT purchase_price FROM warehouse_current_purchase WHERE tenant_id='tenant-a' AND item_id='11N'")).rows[0].purchase_price,'1200.0000');
-  const backend=await startProfessionalBackend({port:0,purchaseHistoryStore:store,historyToday:()=> '2026-12-07',
-    coreOrigin:'http://127.0.0.1:9000',resolvePurchaseSupplierNames:async(tenantId,ids)=>{
-      assert.equal(tenantId,'tenant-a');assert.deepEqual(ids,['supplier-a']);return new Map([['supplier-a','Поставщик А']]);
-    },fetchImpl:async(url,options)=>{
+  assert.equal((await store.at('tenant-a','11N','2026-12-07')).purchasePrice,1200);
+  const backend=await startProfessionalBackend({port:0,warehouseDb:db,historyToday:()=> '2026-12-07',
+    coreOrigin:'http://127.0.0.1:9000',fetchImpl:async(url,options)=>{
       const token=options.headers.authorization;
       if(token==='Bearer invalid')return new Response('{}',{status:401});
       const tenantId=token==='Bearer foreign'?'tenant-b':'tenant-a';
