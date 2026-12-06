@@ -145,11 +145,14 @@ assert.match(shortage.transferMissingHint,/Нет учтённого остат�
 assert.match(transferSource,/missing\.hidden=!\(noStockMatch/);
 console.log('PASS: insufficient or missing source stock directs to recount, no zero-stock membership');
 
-// Cost calculation uses the real shared stock-card content/price functions.
-// Missing unitsPerOffer in an otherwise identified receipt is not a missing
-// physical mass when the card already documents its contents.
-const expenseStockHelpers=new Function('stockPackPieces','isWeighedInventoryItem','stockConsumptionAmount',stripStockModule(read('core/inventory/stock-table-values.js'))+
-  '\nreturn {stockTableCatalogQuote,stockTableCostReceiptQuantity,stockTableStockUnitCost,stockTablePricingUnitFactor,stockTableReplacementUnitCost,stockTablePackPriceConflict,stockTableCurrentPurchasePrice};')(packPieces,item=>['г','мл'].includes(item.unit),stockConsumptionAmount);
+// Core is the only owner of the saved price. Exercise the real card, stock
+// table and service helpers against both confirmed and absent server rates.
+const cardHelperBegin=editor.indexOf('export function stockCardCurrentExpense(');
+const cardHelperEnd=editor.indexOf('// One owner for coupled content quantities',cardHelperBegin);
+assert.ok(cardHelperBegin>=0&&cardHelperEnd>cardHelperBegin);
+const cardRate=new Function(stripStockModule(editor.slice(cardHelperBegin,cardHelperEnd))+'\nreturn stockCardCurrentExpense;')();
+const expenseStockHelpers=new Function('stockPackPieces','isWeighedInventoryItem','stockCardCurrentExpense',stripStockModule(read('core/inventory/stock-table-values.js'))+
+  '\nreturn {stockTableCatalogQuote,stockTableCostReceiptQuantity,stockTableStockUnitCost,stockTablePricingUnitFactor,stockTableReplacementUnitCost,stockTablePackPriceConflict,stockTableCurrentPurchasePrice};')(packPieces,item=>['г','мл'].includes(item.unit),cardRate);
 const expenseSource=read('core/service/procedures/consumables.js');
 const expenseBegin=expenseSource.indexOf('const number = value =>');
 const expenseEnd=expenseSource.indexOf('// Group norms and concrete stock items',expenseBegin);
@@ -160,56 +163,47 @@ const expenseHelpers=new Function('stockTableStockUnitCost','stockTablePricingUn
   expenseStockHelpers.stockTableStockUnitCost,expenseStockHelpers.stockTablePricingUnitFactor,expenseStockHelpers.stockTablePackPriceConflict);
 const {procedureConsumableCost:expenseUnitCost,procedureConsumableSummary:expenseSummary,procedureConsumablePackPriceConflict:packConflict}=expenseHelpers;
 const expenseTube={itemId:'X7A',unit:'г',receiptUnit:'шт.',consumeUnit:'г',grossWeight:100,tareWeight:15,
-  primaryOfferId:'supplier',supplierOffers:[{offerId:'supplier',listPrice:1600,effectivePrice:1360,unitsPerOffer:null}],basePrice:1360,baseUnitPrice:null};
-assert.equal(expenseUnitCost(expenseTube,'г'),16);
+  primaryOfferId:'supplier',supplierOffers:[{offerId:'supplier',listPrice:1600,effectivePrice:1360,unitsPerOffer:null}],basePrice:1360,baseUnitPrice:16,consumeUnitPrice:16};
 const tableCost=expenseStockHelpers.stockTableReplacementUnitCost;
+assert.equal(expenseUnitCost(expenseTube,'г'),16);
+assert.deepEqual(tableCost(expenseTube),{value:16,unit:'г'});
+assert.equal(stockConsumptionAmount(1360,1,netContents(100,15,'г')),tableCost(expenseTube).value,'Fixture matches Core rate');
 const actualOnly={...expenseTube,supplierOffers:[{offerId:'supplier',effectivePrice:1360,unitsPerOffer:null}],basePriceSource:'primary-offer'};
-assert.deepEqual(tableCost(actualOnly),{value:16,unit:'г'},'Actual purchase only: stock table must not be blank');
-assert.equal(stockConsumptionAmount(1360,1,netContents(100,15,'г')),tableCost(actualOnly).value,'Card and stock table agree');
-assert.equal(expenseUnitCost(actualOnly,'г'),tableCost(actualOnly).value,'Journal and table use one rate');
+assert.deepEqual(tableCost(actualOnly),{value:16,unit:'г'});
+assert.equal(expenseUnitCost(actualOnly,'г'),tableCost(actualOnly).value);
 const overviewSource=read('core/inventory/product-overview.js');
 const overviewStart=overviewSource.indexOf('function consumptionUnitCost('),overviewEnd=overviewSource.indexOf('function actualInventoryConsumption(',overviewStart);
 assert.ok(overviewStart>=0&&overviewEnd>overviewStart);
 const cardCost=new Function('stockTableReplacementUnitCost','money',
   overviewSource.slice(overviewStart,overviewEnd)+'\nreturn consumptionUnitCost;')(
   tableCost,value=>Number(value).toLocaleString('ru-RU',{maximumFractionDigits:2})+' ₽');
-assert.equal(cardCost(actualOnly),'16 ₽/г','Current calculated price is not approximate');
-assert.equal(cardCost({...actualOnly,lastPurchasePrice:12}),'16 ₽/г','Current field never mixes old purchase and current quote');
-assert.equal(cardCost({...actualOnly,supplierOffers:[],basePrice:null}), '');
+assert.equal(cardCost(actualOnly),'16 ₽/г');
+assert.equal(cardCost({...actualOnly,lastPurchasePrice:12}),'16 ₽/г');
+const unpriced={...actualOnly,baseUnitPrice:null,consumeUnitPrice:null};
+assert.equal(cardCost(unpriced),'','No local fallback to a purchase price');
+assert.equal(tableCost(unpriced),null);
+assert.equal(expenseUnitCost(unpriced,'г'),null);
 assert.match(overviewSource,/\['baseUnitPrice', 'Себестоимость', consumptionUnitCost\(item\)\]/);
 assert.match(overviewSource,/\['basePrice', 'Закупка', money\(stockTableCurrentPurchasePrice\(item\)\)\]/);
 assert.doesNotMatch(overviewSource,/function inventoryReceiptCost\(|≈/);
 const liquid={...actualOnly,itemId:'CHI11N',grossWeight:107,tareWeight:20,packageQuantity:87,
-  basePrice:1075.25,supplierOffers:[{offerId:'supplier',listPrice:1265,discountPercent:15,effectivePrice:1075.25,unitsPerOffer:null}],lastPurchasePrice:1054/87};
+  basePrice:1075.25,baseUnitPrice:12.3592,consumeUnitPrice:12.3592,
+  supplierOffers:[{offerId:'supplier',listPrice:1265,discountPercent:15,effectivePrice:1075.25,unitsPerOffer:null}],lastPurchasePrice:1054/87};
 assert.equal(expenseStockHelpers.stockTableCurrentPurchasePrice(liquid),1075.25);
 assert.equal(cardCost(liquid),'12,36 ₽/г');
 assert.equal(Math.round(expenseUnitCost(liquid,'г')*10*100)/100,123.59);
-assert.equal(tableCost({...actualOnly,supplierOffers:[],basePrice:null,basePriceSource:'unset',referencePrice:1360}),null,'Unpriced locked primary is not guessed');
-
-assert.deepEqual(tableCost({...actualOnly,supplierOffers:[]}),{value:16,unit:'г'},'Confirmed card base price even if offer detail is absent');
-assert.deepEqual(tableCost({...actualOnly,supplierOffers:[{offerId:'supplier',actualPrice:1360,unitsPerOffer:null}]}),{value:16,unit:'г'});
-assert.deepEqual(tableCost({...actualOnly,baseUnitPrice:12.5}),{value:12.5,unit:'г'});
-assert.deepEqual(tableCost({...actualOnly,grossWeight:85,tareWeight:null}),{value:16,unit:'г'},'Same content calculation as card when tare is not specified');
-assert.deepEqual(tableCost({...actualOnly,grossWeight:null,tareWeight:null,packageQuantity:85}),{value:16,unit:'г'});
-assert.deepEqual(tableCost({...actualOnly,unit:'шт.',nominalUnit:'г',nominalQuantity:85,packageQuantity:1}),{value:16,unit:'г'},'Piece ledger with documented grams');
-assert.equal(tableCost({...actualOnly,grossWeight:null,tareWeight:null,packageQuantity:null}),null);
-assert.equal(tableCost({...actualOnly,consumeUnit:'мл'}),null,'No inferred density');
-assert.deepEqual(tableCost({...actualOnly,supplierOffers:[{offerId:'supplier',effectivePrice:2720,unitsPerOffer:170}]}),{value:16,unit:'г'});
-assert.deepEqual(tableCost({unit:'шт.',receiptUnit:'шт.',referencePrice:120}),{value:120,unit:'шт.'});
-assert.deepEqual(tableCost({unit:'шт.',receiptUnit:'уп.',packageQuantity:10,referencePrice:120}),{value:12,unit:'шт.'});
-assert.deepEqual(tableCost({unit:'мл',receiptUnit:'шт.',packageQuantity:1000,referencePrice:1355}),{value:1.355,unit:'мл'});
-assert.match(editor,/const expense = stockConsumptionAmount\(price,quantity,denominator\)/);
-assert.match(stock,/baseUnitPrice:null/);
-
+assert.deepEqual(tableCost({...actualOnly,supplierOffers:[]}),{value:16,unit:'г'});
+assert.deepEqual(tableCost({...actualOnly,baseUnitPrice:12.5,consumeUnitPrice:12.5}),{value:12.5,unit:'г'});
+assert.deepEqual(tableCost({...actualOnly,unit:'шт.',baseUnitPrice:1360,nominalUnit:'г',nominalQuantity:85,packageQuantity:1}),{value:16,unit:'г'});
+assert.equal(tableCost({...unpriced,consumeUnit:'мл'}),null,'No inferred density');
+assert.deepEqual(tableCost({unit:'шт.',consumeUnit:'шт.',receiptUnit:'уп.',packageQuantity:10,baseUnitPrice:12,consumeUnitPrice:12}),{value:12,unit:'шт.'});
+assert.deepEqual(tableCost({unit:'мл',consumeUnit:'мл',receiptUnit:'шт.',packageQuantity:1000,baseUnitPrice:1.355}),{value:1.355,unit:'мл'});
+assert.equal(tableCost({unit:'шт.',consumeUnit:'г',baseUnitPrice:1360}),null,'Legacy mismatched unit is not a gram rate');
+assert.equal(tableCost({unit:'г',baseUnitPrice:16,consumeUnitPrice:null}),null,'Explicit unknown consumption rate is authoritative');
+assert.equal(tableCost({unit:'г',baseUnitPrice:0}).value,0,'Zero and unknown are distinct');
 assert.equal(expenseSummary([{itemId:'X7A',quantity:30,unit:'г'}],[expenseTube]).total,480);
 assert.equal(expenseUnitCost({...expenseTube,packageQuantity:85},'шт.'),1360);
-assert.equal(expenseUnitCost({...expenseTube,unit:'мл',consumeUnit:'мл',nominalUnit:'мл',nominalQuantity:1000},'мл'),1.36);
-assert.equal(expenseUnitCost({...expenseTube,baseUnitPrice:12.5},'г'),12.5,'Verified server rate wins');
-assert.equal(expenseUnitCost({...expenseTube,supplierOffers:[{offerId:'supplier',listPrice:3200,effectivePrice:2720,unitsPerOffer:170}]},'г'),16,'Explicit two-tube offer');
-assert.equal(expenseUnitCost({...expenseTube,grossWeight:null,tareWeight:null},'г'),null);
-assert.equal(expenseUnitCost(expenseTube,'мл'),null,'No guessed g/ml conversion');
-assert.equal(expenseUnitCost({unit:'шт.',receiptUnit:'шт.',consumeUnit:'шт.',referencePrice:120},'шт.'),120);
-assert.equal(expenseUnitCost({unit:'шт.',receiptUnit:'уп.',consumeUnit:'шт.',packageQuantity:10,referencePrice:120},'шт.'),12);
+assert.equal(expenseUnitCost(expenseTube,'мл'),null);
 assert.equal(packConflict(expenseTube,{unit:'г',quantity:30,unitCost:1360,amount:40800}),true);
 assert.equal(packConflict(expenseTube,{unit:'г',quantity:30,unitCost:16,amount:480}),false);
 assert.equal(packConflict(undefined,{unit:'г',quantity:30,unitCost:1360,amount:40800}),false);
@@ -223,33 +217,35 @@ assert.match(costMarkup([473.778,123.592,35.7,35.7,473.778,157.926,92.65]),/1\s3
 assert.match(costMarkup([12.3591954*10]),/123,59/);
 assert.match(costMarkup([null]),/—/);
 assert.match(costMarkup([12.36,null]),/12,36 ₽\*/);
-
-const viewBegin=recordSource.indexOf('export function recordExpenseViewCosts('),viewEnd=recordSource.indexOf('function expenseQuantityTotals(',viewBegin);
+const viewBegin=recordSource.indexOf('const finiteAmount='),viewEnd=recordSource.indexOf('function expenseQuantityTotals(',viewBegin);
 assert.ok(viewBegin>=0&&viewEnd>viewBegin);
-const viewCosts=new Function('text','procedureConsumableSummary','procedureConsumableFactor','procedureConsumablePackPriceConflict',
-  stripStockModule(recordSource.slice(viewBegin,viewEnd))+'\nreturn recordExpenseViewCosts;')(
-  x=>String(x??'').trim(),expenseHelpers.procedureConsumableSummary,expenseHelpers.procedureConsumableFactor,packConflict);
+const viewCosts=new Function('text',stripStockModule(recordSource.slice(viewBegin,viewEnd))+'\nreturn recordExpenseViewCosts;')(x=>String(x??'').trim());
 const fixtures=[['X7A',30,1360,85,40800],['Жид–11I',10,1075.25,85,10752.5],['10 Vol.',20,1355,1000,27100],
   ['30 Vol.',20,1355,1000,27100],['COFFEE DIVA',30,1390,85,41700],['SOFT TRUFFLE',10,1390,85,13900],['5 Vol.',60,1355,1000,81300]];
-const itemsForExpense=fixtures.map(([itemId,qty,price,capacity])=>({itemId,unit:'г',receiptUnit:'шт.',consumeUnit:'г',
-  grossWeight:capacity+15,tareWeight:15,primaryOfferId:'supplier',supplierOffers:[{offerId:'supplier',effectivePrice:price,unitsPerOffer:null}],basePrice:price,baseUnitPrice:null}));
-const rowsForExpense=fixtures.map(([itemId,quantity])=>({itemId,quantity,unit:'г'}));
-const serviceForExpense={id:'color',groups:[{items:rowsForExpense.slice(0,4)},{items:rowsForExpense.slice(4)}]};
-const expenseMovement={sourceType:'record-consumption',sourceId:'visit',procedureKey:'color',
-  lines:fixtures.map(([itemId,quantity,price,capacity,amount])=>({itemId,quantity,unit:'г',direction:'OUT',unitCost:price,amount}))};
-const estimate=viewCosts('visit',true,[serviceForExpense],itemsForExpense,[expenseMovement],{changes:[],unresolved:[
-  {itemId:'X7A',reason:'ambiguous-pack-conversion'},{itemId:'30 Vol.',reason:'ambiguous-pack-conversion'},{itemId:'Жид–11I',reason:'ambiguous-pack-conversion'}]});
-assert.equal(estimate.estimated,true);
-for(let i=0;i<fixtures.length;i++){
-  const [id,quantity,price,capacity]=fixtures[i];
-  assert.ok(Math.abs(estimate(serviceForExpense,rowsForExpense[i])-quantity*price/capacity)<1e-8,id);
-}
-assert.equal(estimate(serviceForExpense,rowsForExpense[0]),480);
-assert.ok(rowsForExpense.reduce((sum,row)=>sum+estimate(serviceForExpense,row),0)<2000);
-assert.equal(rowsForExpense.reduce((sum,row)=>sum+row.quantity,0),180);
-const historical=viewCosts('visit',true,[{id:'color',groups:[{items:[rowsForExpense[0]]}]}],[expenseTube],
-  [{...expenseMovement,lines:[{itemId:'X7A',unit:'г',quantity:30,amount:360,unitCost:12,direction:'OUT'}]}]);
-assert.equal(historical.estimated,false);
-assert.equal(historical({id:'color'},rowsForExpense[0]),360,'Good historical FIFO cost is not replaced by current price');
-assert.equal(viewCosts('visit',true,[serviceForExpense],itemsForExpense,[expenseMovement]).estimated,true,'Exact pack conflict detected without repair endpoint');
-console.log('PASS: shared current package estimate, seven historical error rows, 180 g unchanged, valid historical cost preserved and no invented conversion');
+const entries=fixtures.map(([itemId,quantity],i)=>({k:String(i),procedureId:'color',itemId,quantity,unit:'г',norm:false}));
+const quotes=fixtures.map(([itemId,quantity,price,capacity])=>({itemId,amount:quantity*price/capacity}));
+const result=viewCosts(entries,quotes);
+assert.equal(result.get('0'),480);
+assert.equal(entries.reduce((sum,row)=>sum+row.quantity,0),180);
+assert.ok([...result.values()].reduce((sum,amount)=>sum+amount,0)<2000);
+assert.equal(viewCosts([entries[0]],[],[{procedureId:'color',itemId:'X7A',unit:'г',quantity:30,amount:360}]).get('0'),360,'Saved Core amount is not replaced by a current quote');
+assert.equal(viewCosts([entries[0]],[{itemId:'wrong',amount:999}]).get('0'),null,'Wrong product reply is not accepted');
+assert.equal(viewCosts([entries[0]],[{itemId:'X7A',amount:null}]).get('0'),null);
+assert.equal(viewCosts([entries[0]],[]).get('0'),null);
+const repeated=[{...entries[0],k:'a',quantity:12},{...entries[0],k:'b',quantity:20}];
+const saved=[{procedureId:'color',itemId:'X7A',unit:'г',quantity:32,amount:523.2}];
+const allocated=viewCosts(repeated,[],saved);
+assert.equal(allocated.get('a'),196.2);
+assert.equal(allocated.get('b'),327);
+assert.equal(viewCosts(repeated,[],[{...saved[0],quantity:31}]).get('a'),null,'Mismatched saved quantity is not valued');
+const screenshot=[32,null,24,8,6,35,13,13,13,60].map((quantity,i)=>({k:String(i),procedureId:'color',itemId:'item'+i,unit:'г',quantity,norm:false}));
+const screenQuotes=screenshot.map((entry,i)=>({itemId:entry.itemId,amount:i===0?523.2:null}));
+const screenResult=viewCosts(screenshot,screenQuotes);
+assert.equal(screenshot.reduce((sum,row)=>sum+(row.quantity??0),0),204);
+assert.equal(screenResult.get('0'),523.2);
+assert.equal(screenResult.get('1'),null);
+assert.notEqual(screenResult.get('0'),43520,'Old package amount must not appear in the editor');
+assert.match(recordSource,/serverCostRequest\('\/consumption-costs\/quote',\{recordId:/);
+assert.match(recordSource,/serverCostRequest\('\/records\/'\+encodeURIComponent\(record.id\)\+'\/consumption-costs'/);
+assert.doesNotMatch(recordSource,/procedureConsumableSummary\(|getInventoryMovements\(|cost-repair\//);
+console.log('PASS: confirmed Core rate only, saved server amounts, dated quote, 180 g and 204 g partial recipe, no purchase-price substitution');
