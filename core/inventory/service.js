@@ -75,41 +75,7 @@ export async function loadInventory({ preferRecent = false } = {}) {
   finally { if (stockRead === inFlight) stockRead = null; }
 }
 
-// Read-only preview and explicit owner-confirmed cost recovery use the
-// existing authenticated inventory API. They never calculate money here.
-async function historicalInventoryCostRequest(action, body) {
-  const token=getAuthToken();
-  const response=await apiRequest('/inventory/cost-repair/'+action,{
-    method:'POST',body:JSON.stringify(body),timeoutMs:130000,
-  });
-  const result=await response.json().catch(()=>({}));
-  if(getAuthToken()!==token)throw new Error('Сеанс изменился. Откройте запись заново.');
-  if(action==='preview'&&(response.status===404||response.status===403))return null;
-  if(!response.ok)throw new Error(Array.isArray(result.message)?result.message.join('; '):
-    result.message||'Не удалось проверить себестоимость (HTTP '+response.status+').');
-  return result;
-}
-export async function previewInventoryHistoricalCosts(recordId=''){
-  const plan=await historicalInventoryCostRequest('preview',{recordId});
-  if(!plan)return null;
-  if(!/^[a-f0-9]{64}$/.test(String(plan.token||''))||String(plan.recordId??'')!==String(recordId)
-    ||!Array.isArray(plan.changes)||!Array.isArray(plan.unresolved)
-    ||!Number.isFinite(plan.beforeAmount)||!Number.isFinite(plan.afterAmount))return null;
-  return plan;
-}
-export async function applyInventoryHistoricalCosts(plan){
-  if(!plan?.changes?.length||!/^[a-f0-9]{64}$/.test(String(plan.token||'')))
-    throw new Error('Сначала проверьте предложенный пересчёт.');
-  const result=await historicalInventoryCostRequest('apply',{recordId:plan.recordId,token:plan.token});
-  if(result.token!==plan.token||result.updatedCount!==plan.changes.length)
-    throw new Error('Сервер не подтвердил восстановление. Обновите проверку.');
-  invalidateInventoryNavigationCache();
-  return result;
-}
 
-// A dedicated staging Core operation repairs historical gaps/blank ranks.
-// Do not call the old "clear" endpoint for this: older deployed servers
-// deliberately persisted 0 and would damage the order again.
 export async function repairInventoryPositions() {
   const token = getAuthToken();
   const response = await apiRequest('/inventory/items/positions/repair', {
