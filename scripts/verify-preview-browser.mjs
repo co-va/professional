@@ -255,10 +255,8 @@ try {
   const journalWorkplaceFixture=[{key:'smoke-day-a',name:'Тестовое пространство A',from:'09:00',to:'12:00',timeZone:'Europe/Moscow',color:'#AB80DE'},{key:'smoke-day-b',name:'Тестовое пространство B',from:'10:00',to:'13:00',timeZone:'Europe/Moscow',color:'#6CA57C'}];
   let journalWorkplaces=[],journalDays=[],journalTestProcedures=[],journalTestRecords=[];
   let movementWrite=null,orderAssociationWrite=null,smokeCriteria=[];
-  let repairEnabled=false,repairWrites=0,repairReads=0,repairApplied=false,repairUnresolved=false;
-  let serverCostRows=[],costReads=0,quoteReads=0;
-  const repairToken='a'.repeat(64);
-  const repairCandidate={lineId:'smoke-repair-line',recordId:'smoke-journal-record-a',movementId:'smoke-repair-movement',itemId:'smoke-stock-a',name:'Тестовый краситель',unit:'г',quantity:32,beforeAmount:44472,afterAmount:523.2,beforeUnitCost:1389.75,afterUnitCost:16.35,historicalPackPrice:1389.75,correctedFallbackRate:16.35,evidence:[{offerId:'smoke-offer',packPrice:1389.75,unitsPerOffer:85,unitPrice:16.35}]};
+  let repairWrites=0,repairReads=0;
+  let timelineFixture=false,costReads=0,quoteReads=0;const datedQuotes=[];
   const criteriaWrites=[];
   const catalogWrites=[];
   await page.route('**/*',async r=>{
@@ -266,31 +264,24 @@ try {
     if(isApi(url.href)) {
       if(url.pathname.endsWith('/inventory/consumption-costs/quote')){
         quoteReads++;
-        const {rows}=r.request().postDataJSON();
-        const result=rows.map(({itemId,unit,quantity})=>({itemId,unit,quantity,stockQuantity:Number(quantity)>0?Number(quantity):null,unitCost:19.25,amount:Number(quantity)>0?Number(quantity)*19.25:null}));
+        const {rows,date,recordId}=r.request().postDataJSON();
+        assert.match(date,/^\d{4}-\d{2}-\d{2}$/);
+        assert.ok(recordId,'Journal quotes identify the visit');
+        datedQuotes.push({date,recordId});
+        const result=rows.map(({itemId,unit,quantity})=>{
+          const rate=timelineFixture?(itemId==='smoke-stock-a'?16.35:null):19.25;
+          return {itemId,unit,quantity,stockQuantity:Number(quantity)>0?Number(quantity):null,unitCost:rate,
+            amount:rate!=null&&Number(quantity)>0?Math.round(Number(quantity)*rate*10000)/10000:null};
+        });
         return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({rows:result})});
       }
       if(/\/inventory\/records\/[^/]+\/consumption-costs$/.test(url.pathname)){
         costReads++;
-        return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({rows:serverCostRows})});
+        return r.fulfill({status:500,contentType:'application/json',body:'{}'});
       }
-      if(url.pathname.endsWith('/inventory/cost-repair/preview')){
-        if(!repairEnabled)return r.fulfill({status:404,contentType:'application/json',body:'{}'});
-        const {recordId,explicit}=r.request().postDataJSON();
-        repairReads++;
-        assert.equal(recordId,repairCandidate.recordId);
-        assert.equal(explicit,true);
-        const changes=repairApplied||repairUnresolved?[]:[repairCandidate];
-        const unresolved=repairUnresolved?['X7A','30 Vol.','Жид–11I'].map(itemId=>({itemId,name:itemId,reason:'ambiguous-pack-conversion'})):[];
-        return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({recordId,token:repairToken,changes,unresolved,scannedCount:repairUnresolved?7:1,beforeAmount:changes.length?repairCandidate.beforeAmount:0,afterAmount:changes.length?repairCandidate.afterAmount:0})});
-      }
-      if(url.pathname.endsWith('/inventory/cost-repair/apply')){
-        assert.equal(repairEnabled,true);assert.equal(repairApplied,false);
-        assert.deepEqual(r.request().postDataJSON(),{recordId:repairCandidate.recordId,token:repairToken});
-        repairWrites++;repairApplied=true;
-        const row=serverCostRows.find(row=>row.itemId===repairCandidate.itemId);
-        assert.equal(row.quantity,32);row.unitCost=16.35;row.amount=523.2;
-        return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({updatedCount:1,token:repairToken,beforeAmount:repairCandidate.beforeAmount,afterAmount:repairCandidate.afterAmount,unresolved:[]})});
+      if(url.pathname.endsWith('/inventory/cost-repair/preview')||url.pathname.endsWith('/inventory/cost-repair/apply')){
+        if(url.pathname.endsWith('/preview'))repairReads++;else repairWrites++;
+        return r.fulfill({status:410,contentType:'application/json',body:'{}'});
       }
       if(url.pathname.endsWith('/business-state/operational/days')&&r.request().method()==='PUT'){journalDays=r.request().postDataJSON().value;return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({value:journalDays})});}
       if(url.pathname.includes('/inventory/criteria')&&r.request().method()!=='GET')criteriaWrites.push(r.request().method());
@@ -2149,8 +2140,9 @@ try {
   assert.equal(await expenseAction.innerText(),'Применить');
   assert.equal(await expenseAction.evaluate(node=>node.classList.contains('ui-button--outline')),false);
   assert.equal(await expenseQ.locator('.record-expense-cost-note').count(),0,'No implementation caption in historical recipe');
-  assert.ok((await expenseTable.locator('tr[data-record-consumption-row] td[data-table-column="cost"]').allTextContents()).every(value=>value==='—'),'No current cost substituted for an unsaved historical expense');
-  assert.equal(quoteReads,quoteReadsBeforeHistory,'Past recipe never requests current money');
+  await page.waitForFunction(()=>[...document.querySelectorAll('.record-consumption-q tr[data-record-consumption-row] td[data-table-column="cost"]')].some(cell=>cell.textContent.includes('₽')));
+  assert.ok(quoteReads>quoteReadsBeforeHistory,'Past recipe obtains a dated server quote');
+  assert.deepEqual(datedQuotes.at(-1),{date:'2026-01-05',recordId:'smoke-journal-record-b1'});
   await expenseQ.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await expenseQ.waitFor({state:'detached'});
   await recordToolbar.locator('[data-record-view-consumables]').click();
@@ -2174,11 +2166,7 @@ try {
     {name:'Корни',items:[{itemId:'smoke-stock-a',quantity:12,unit:'г'}]},
     {name:'Длина',items:[{itemId:'smoke-stock-a',quantity:20,unit:'г'},{itemId:'smoke-stock-b',quantity:10,unit:'мл'}]},
   ]}];
-  repairEnabled=true;
-  serverCostRows=[
-    {procedureId:'smoke-journal-service',itemId:'smoke-stock-a',quantity:32,unit:'г',unitCost:16.35,amount:523.2},
-    {procedureId:'smoke-journal-service',itemId:'smoke-stock-b',quantity:10,unit:'мл',unitCost:null,amount:null},
-  ];
+  timelineFixture=true;
   smokeStock.movements.push({movementId:'conflicting-snapshot',kind:'CONSUMPTION',sourceType:'record-consumption',
     sourceId:'smoke-journal-record-a',procedureKey:'smoke-journal-service',lines:[{itemId:'smoke-stock-a',unit:'г',quantity:32,direction:'OUT',amount:44472,unitCost:1389.75}]});
   await page.reload({waitUntil:'domcontentloaded',timeout:60000});
@@ -2200,11 +2188,11 @@ try {
   assert.equal(readMoney(amounts[1]),327);
   assert.equal(amounts[2],'—','Missing saved price stays unknown, not current quote');
   assert.equal(readMoney(await expenseTable.locator('[data-record-expense-service] [data-table-column="cost"]').innerText()),523.2);
-  assert.ok(costReads>0,'Dedicated Core saved expense API called');
-  assert.equal(quoteReads,quoteReadsBeforeHistory,'Past saved expense in matching units never requests current money');
+  assert.equal(costReads,0,'Journal never reads legacy stored movement prices');
+  assert.deepEqual(datedQuotes.at(-1),{date:'2026-01-05',recordId:'smoke-journal-record-a'});
   assert.equal(repairWrites,0,'Journal never writes historical costs on read');
   assert.equal(repairReads,0,'Journal never scans historical repair on read');
   assert.equal(await expenseQ.locator('.record-expense-total').count(),0);
-  console.log('PASS: Journal uses Core confirmed saved amounts despite conflicting stock, preserves unknowns, splits aggregate without recalculating prices');
+  console.log('PASS: Journal uses Core date-aware row amounts despite conflicting ledger, without local calculation or repair');
   assert.equal(errors.length,0,errors.join('\n'));
 } finally {await browser.close();}
