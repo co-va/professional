@@ -1,6 +1,6 @@
 // Desktop stock table: current catalog replacement cost is distinct from
 // historical FIFO costs. Use the existing receipt/content conversion facts.
-import {stockPackPieces,stockConsumptionAmount,stockCardCurrentExpense} from './stock-item-editor.js';
+import {stockPackPieces,stockCardCurrentExpense} from './stock-item-editor.js';
 import {INVENTORY_TOTAL_SCOPE,inventoryDisplayBalance} from './stock-targets.js';
 import {isWeighedInventoryItem} from './completeness.js';
 
@@ -89,14 +89,11 @@ export function stockTableCatalogQuote(item){
   return {full:full==null||scale==null?null:moneyRound(full*scale),
     discounted:!linked||purchase==null||scale==null?null:moneyRound(purchase*scale),offer};
 }
-// One stock-unit rate for the stock table, Service norms and Journal estimates.
-// A server unit quote is already normalized. Otherwise divide actual purchase
-// price by documented supplier units or the contents of the card receipt.
+// Read the one confirmed stock-unit rate from Core. Never reconstruct
+// a missing rate from a supplier pack or historical acquisition price.
 export function stockTableStockUnitCost(item){
-  const server=number(item.baseUnitPrice);
-  if(server!=null&&server>=0)return server;
-  const {purchase,units}=stockTablePurchaseEvidence(item);
-  return stockConsumptionAmount(purchase,1,units??stockTableCostReceiptQuantity(item));
+  const value=number(item.baseUnitPrice);
+  return value!=null&&value>=0?value:null;
 }
 export function stockTablePricingUnitFactor(item,unit){
   const known=stockTableUnitFactor(item,unit);
@@ -108,8 +105,7 @@ export function stockTablePricingUnitFactor(item,unit){
   if(['г','мл'].includes(p.unit)&&usage==='шт.'&&p.unit===content.unit)return content.net;
   return null;
 }
-// The stock read-only card and table display the current card projection.
-// Never replace it with a ledger rate or a historical expense rate.
+// The stock read-only card and table display the exact saved Core unit rate.
 export function stockTableReplacementUnitCost(item){
   const {value,unit}=stockCardCurrentExpense(item);
   return value==null?null:{value,unit};
