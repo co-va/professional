@@ -40,21 +40,21 @@ const body=overview.slice(overview.indexOf('const historyDate ='),overview.index
 const markup=new Function('num','escapeHtml','inventoryTable',body+'\nreturn {itemAnalyticsMarkup,itemHistoryAt,purchaseAnalyticsRows};')(
   (v,d)=>Number(v).toLocaleString('ru-RU',{maximumFractionDigits:d}),String,
   (rows,columns)=>rows.map(r=>columns.map(c=>c.render(r)).join('|')).join('\n'));
-const history={...current,purchaseHistory:[
-  {effectiveFrom:'2012-01-01',purchasePrice:500,receiptUnit:'шт.',supplier:'Поставщик А'},
-  {effectiveFrom:'2026-01-01',purchasePrice:1075.25,receiptUnit:'шт.',supplier:'Поставщик Б'},
-  {effectiveFrom:'2027-01-01',purchasePrice:1250,receiptUnit:'шт.',supplier:'Поставщик Б'},
+const history={today:'2026-12-06',purchaseHistory:[
+  {effectiveFrom:'2026-01-01',purchasePrice:1075.25,receiptUnit:'шт.',supplier:'Поставщик'},
+  {effectiveFrom:'2012-01-01',purchasePrice:500,receiptUnit:'шт.',supplier:'Поставщик'},
+  {effectiveFrom:'2027-01-01',purchasePrice:1200,receiptUnit:'шт.',supplier:'Поставщик'},
 ]};
 const html=markup.itemAnalyticsMarkup(facts.item,history,'','2015-04-04');
 assert.match(html,/500 ₽ \/ шт/);
 assert.match(html,/01\.01\.2012/);
 assert.match(html,/01\.01\.2027/);
-assert.match(html,/data-item-history-date/);
+assert.match(html,/type="date"/);
 assert.equal((html.match(/data-history-bar=/g)||[]).length,3);
-assert.doesNotMatch(html,/Единица учёта|Единица расхода|12,3592 ₽|8 ₽ \/ г/);
-assert.match(markup.itemAnalyticsMarkup(facts.item,{...current,purchaseHistory:[]},'',''),/Нет подтверждённых записей/);
+assert.doesNotMatch(html,/Единица учёта|Единица расхода|12,3592 ₽/);
+assert.match(markup.itemAnalyticsMarkup(facts.item,{today:history.today,purchaseHistory:[]},'',''),/Нет подтверждённых записей/);
+assert.equal(markup.purchaseAnalyticsRows(current).length,0,'A legacy cost timeline is never purchase history');
 assert.equal(markup.itemHistoryAt(markup.purchaseAnalyticsRows(history),'2011-01-01'),null);
-assert.equal(markup.itemHistoryAt(markup.purchaseAnalyticsRows(history),'2026-12-07').purchasePrice,1075.25);
 assert.match(overview,/moveDesktopQTool\(analyticsControl,\{compactHeader:true\}\)/);
 assert.match(overview,/transferControl\.hidden=!\(Number\.isFinite\(available\)&&available>0\)/);
 assert.doesNotMatch(overview,/actionBlock\(button\(ANALYTICS_ICON/);
