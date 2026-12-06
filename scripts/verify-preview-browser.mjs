@@ -2049,7 +2049,7 @@ try {
   await repairOpen.waitFor({state:'visible',timeout:15000});
   const actualCost=expenseTable.locator('tr[data-record-consumption-row] td[data-table-column="cost"]');
   assert.match(await actualCost.innerText(),/480\s*₽/);
-  assert.match(await expenseQ.locator('.record-expense-cost-note').innerText(),/текущим закупочным ценам/);
+  assert.equal(await expenseQ.locator('.record-expense-cost-note').innerText(),'По текущим ценам');
   assert.equal(repairWrites,0,'Opening the posted record and preview never writes');
   await repairOpen.click();
   const repairApply=page.locator('[data-cost-repair-apply]');
@@ -2066,7 +2066,7 @@ try {
   assert.match(await expenseTable.locator('tr[data-record-consumption-row] td[data-table-column="usage"]').innerText(),/30\s*г/);
   assert.equal(await expenseQ.locator('.record-expense-total').count(),0);
   assert.equal(await repairOpen.count(),0,'Recovery action disappears after acknowledged correction');
-  assert.equal(await expenseQ.locator('.record-expense-cost-note').innerText(),'По складским движениям');
+  assert.equal(await expenseQ.locator('.record-expense-cost-note').count(),0,'No technical source caption for confirmed expenses');
   console.log('PASS: posted historical cost 40800 -> 480 via reviewed Core recovery, quantity unchanged, no duplicate totals, no write on open');
 
 
@@ -2102,7 +2102,7 @@ try {
   await journalRecordA.click();
   await existingRecordQ.waitFor({state:'visible'});
   await recordToolbar.locator('[data-record-view-consumables]').click();
-  await page.waitForFunction(()=>document.querySelector('.record-consumption-q .record-expense-cost-note')?.textContent?.includes('текущим закупочным ценам'));
+  await page.waitForFunction(()=>document.querySelector('.record-consumption-q .record-expense-cost-note')?.textContent?.includes('По текущим ценам'));
   const allExpenseCosts=expenseTable.locator('tr[data-record-consumption-row] td[data-table-column="cost"]');
   assert.equal(await allExpenseCosts.count(),7);
   const readMoney=value=>Number(value.replace(/\s|₽|\*/g,'').replace(',','.'));

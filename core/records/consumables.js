@@ -207,13 +207,13 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
     }
   }
   const repairReason={
-    'allocated-pack-price':'Цена партии совпадает с ценой упаковки',
-    'ambiguous-pack-conversion':'Не подтверждено содержимое упаковки',
-    'ambiguous-historical-source':'Неоднозначная историческая цена',
-    'inconsistent-saved-cost':'Не согласуются сохранённые сумма и цена',
-    'allocation-evidence':'Не согласуются распределения партии',
-    'unknown-cost':'Нет сохранённой цены',
-    'record-reversal':'Есть обратная корректировка расхода',
+    'allocated-pack-price':'Уточните закупочную цену',
+    'ambiguous-pack-conversion':'Уточните содержимое упаковки',
+    'ambiguous-historical-source':'Уточните закупочную цену',
+    'inconsistent-saved-cost':'Уточните стоимость',
+    'allocation-evidence':'Уточните расход',
+    'unknown-cost':'Нет цены',
+    'record-reversal':'Уточните расход',
   };
   repairHost.addEventListener('click',async event=>{
     if(!event.target.closest('[data-record-cost-repair-open]')||busy||repairBusy||editing)return;
@@ -223,7 +223,7 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
       // the entire current tenant; no need to reopen each record individually.
       const plan=await previewInventoryHistoricalCosts('');
       if(!layer.isConnected)return;
-      if(!plan)throw new Error('Сервер ещё не поддерживает восстановление себестоимости.');
+      if(!plan)throw new Error('Не удалось проверить себестоимость.');
       const groups=new Map();
       for(const row of plan.changes){
         const key=JSON.stringify([row.itemId,row.unit,row.historicalPackPrice,row.correctedFallbackRate,row.evidence]);
@@ -237,11 +237,11 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
           ' · '+escapeHtml(String(row.lines))+' поз.</small>'},
         {key:'before',label:'Было',narrow:true,render:row=>escapeHtml(money(row.before))},
         {key:'after',label:'Станет',narrow:true,render:row=>escapeHtml(money(row.after))},
-      ],'Восстановление себестоимости'):'<p>Нет строк, для которых подтверждается ошибка резервной цены упаковки.</p>';
+      ],'Восстановление себестоимости'):'<p>Нет расходов для исправления.</p>';
       const unresolved=plan.unresolved.length?'<p class="ui-list__secondary">Требуют отдельной сверки: '+escapeHtml(String(plan.unresolved.length))+'</p>'+
-        '<div class="form-grid">'+plan.unresolved.map(row=>'<p class="ui-list__secondary">'+escapeHtml(row.name+' · '+(repairReason[row.reason]||row.reason))+
+        '<div class="form-grid">'+plan.unresolved.map(row=>'<p class="ui-list__secondary">'+escapeHtml(row.name+' · '+(repairReason[row.reason]||'Уточните стоимость'))+
           (row.amount==null?'':' · '+escapeHtml(money(row.amount)))+'</p>').join('')+'</div>':'';
-      const markup='<div class="form-grid"><p>Сохранённые расходы по всему Журналу. Изменяются только суммы себестоимости; количество, партии, остатки и платежи не изменяются.</p>'+
+      const markup='<div class="form-grid"><p>Изменится только себестоимость расходов по Журналу.</p>'+
         '<p><strong>'+escapeHtml(String(plan.changes.length))+' поз.</strong> · '+escapeHtml(money(plan.beforeAmount))+' → '+escapeHtml(money(plan.afterAmount))+'</p>'+
         table+unresolved+'<p class="form-error" role="alert" data-cost-repair-error></p>'+
         (plan.changes.length?actionBlock(button('Применить',{data:'data-cost-repair-apply'})):'')+'</div>';
@@ -264,11 +264,11 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
           if(result.unresolved?.length)openNotice({title:'Себестоимость',message:'Исправлено: '+result.updatedCount+'. Требуют сверки: '+result.unresolved.length+'.'});
         }catch(e){
           if(popup.isConnected)popup.querySelector('[data-cost-repair-error]').textContent=confirmed?
-            'Суммы исправлены. Не удалось обновить склад: '+text(e.message):text(e.message)||'Не удалось восстановить себестоимость.';
+            'Себестоимость исправлена. Откройте расходники повторно.':'Не удалось исправить себестоимость.';
           if(!confirmed)apply.disabled=false;
         }finally{busy=false;if(layer.isConnected)sync();}
       });
-    }catch(e){if(layer.isConnected)openNotice({title:'Себестоимость',message:text(e.message)||'Не удалось проверить себестоимость.'});}
+    }catch(e){if(layer.isConnected)openNotice({title:'Себестоимость',message:'Не удалось проверить себестоимость.'});}
     finally{repairBusy=false;if(layer.isConnected)syncRepairAction();}
   });
   const addGroup = (service, name = '') => {
@@ -338,8 +338,11 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
     host.toggleAttribute('data-record-expense-view',!editing);
     host.innerHTML=inventoryTable(groups.flatMap(nestedTableRows),columns,'Расходники',{columnLayout:true});
     const allActual=groups.flatMap(nestedTableRows).filter(row=>!row.norm);
+    const costNotes=[];
+    if(allActual.length&&posted&&viewCost?.estimated)costNotes.push('По текущим ценам');
+    if(allActual.some(row=>row.cost==null))costNotes.push('* Не все цены известны');
     layer.querySelector('[data-record-consumption-costs]').innerHTML=editing?data.map((service,si)=>'<p class="ui-list__secondary" data-record-consumption-cost="'+si+'"></p>').join(''):
-      (allActual.length?'<p class="record-expense-cost-note">'+(posted&&viewCost?.estimated?'Расчёт по текущим закупочным ценам · исторические суммы требуют сверки':posted?'По складским движениям':'Расчётная себестоимость')+(allActual.some(row=>row.cost==null)?' · * неполная; — нет данных':'')+'</p>':'');
+      (costNotes.length?'<p class="record-expense-cost-note">'+costNotes.join(' · ')+'</p>':'');
     const entries=applyNestedTableHierarchy(host,groups,{
       // All groups are initially expanded, including historical/saved
       // recipes. Only an explicit user fold is retained during rerender.
@@ -544,10 +547,10 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
         method: 'PUT', body: JSON.stringify({ templates }), timeoutMs: 60000,
       });
       const payload = await response.json().catch(() => ({}));
-      if (response.status === 404) throw new Error('Сервер ещё не обновлён до версии сохранения расхода.');
+      if (response.status === 404) throw new Error('Не удалось сохранить расход.');
       if (!response.ok) throw new Error(Array.isArray(payload.message) ? payload.message.join('; ') : text(payload.message) || 'Не удалось сохранить расход.');
       if (text(payload.recordId) !== text(record.id) || !Array.isArray(payload.templates))
-        throw new Error('Сервер не подтвердил сохранение шаблона.');
+        throw new Error('Не удалось подтвердить сохранение расхода.');
       // The server is the owner of the saved template. Switch immediately
       // to plain reading mode only after the acknowledgement.
       for (const service of data) {
