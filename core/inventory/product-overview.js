@@ -340,7 +340,7 @@ function itemAnalyticsMarkup(item, data, error, selectedDay) {
 export function openInventoryProductOverview(itemId, { edit = () => {}, onChanged = () => {}, stockScope = INVENTORY_TOTAL_SCOPE } = {}) {
   const initial = getInventoryItem(itemId);
   if (!initial) return null;
-  const layer = mountModal(document.body, modal('<div data-inventory-product-overview></div>'+button(STORAGE_ICON,{variant:'secondary',data:'data-inventory-position-transfer title="Распределение и перемещение"',aria:'Распределение и перемещение'})+button(ADD_ICON,{data:'data-inventory-supplier-add data-ui-toolbar-picker title="Добавить контрагента"',aria:'Добавить контрагента'}), {
+  const layer = mountModal(document.body, modal('<div data-inventory-product-overview></div>'+button(ANALYTICS_ICON,{variant:'secondary',data:'data-inventory-product-analytics aria-expanded="false" title="Аналитика товара"',aria:'Аналитика товара'})+button(STORAGE_ICON,{variant:'secondary',data:'data-inventory-position-transfer title="Распределение и перемещение"',aria:'Распределение и перемещение'})+button(ADD_ICON,{data:'data-inventory-supplier-add data-ui-toolbar-picker title="Добавить контрагента"',aria:'Добавить контрагента'}), {
     title: initial.name || 'Складская единица',
     variant: 'q',
     surface: 'app',
@@ -349,6 +349,8 @@ export function openInventoryProductOverview(itemId, { edit = () => {}, onChange
   if (!layer) return null;
   const addSupplier=layer.querySelector('[data-inventory-supplier-add]');
   const transferControl=layer.querySelector('[data-inventory-position-transfer]');
+  const analyticsControl=layer.querySelector('[data-inventory-product-analytics]');
+  moveDesktopQTool(analyticsControl,{compactHeader:true});
   moveDesktopQTool(transferControl,{compactHeader:true});
   moveDesktopQTool(addSupplier,{compactHeader:true});
   layer.querySelector('.modal-sheet')?.setAttribute('aria-label', 'Карточка складской единицы: ' + (initial.name || 'Складская единица'));
@@ -379,20 +381,21 @@ export function openInventoryProductOverview(itemId, { edit = () => {}, onChange
     }
     const host = layer.querySelector('[data-inventory-product-overview]');
     if (!host) return;
+    analyticsControl?.setAttribute('aria-expanded',String(analyticsOpen));
+    if(transferControl){
+      const available=inventoryDisplayBalance(item,stockScope);
+      transferControl.hidden=!(Number.isFinite(available)&&available>0);
+      transferControl.style.display=transferControl.hidden?'none':'';
+    }
     host.innerHTML = page([
       workspaceHeaderContext({
         title: item.name,
       }),
       productCardStrip(item),
-      actionBlock(button(ANALYTICS_ICON,{variant:'secondary',data:'data-inventory-product-analytics aria-expanded="'+analyticsOpen+'" title="Аналитика товара"',aria:'Аналитика товара'})),
       ...(analyticsOpen?[itemAnalyticsMarkup(item,analyticsData,analyticsError,analyticsDay)]:[]),
       supplierRows(item),
       actionBlock(button('Удалить', {variant:'danger',data:'data-inventory-product-delete data-ui-keyboard-action="auxiliary"'}), {className:'people-overview-footer'}),
     ]);
-    host.querySelector('[data-inventory-product-analytics]')?.addEventListener('click',()=>{
-      analyticsOpen=!analyticsOpen;
-      if(analyticsOpen)void loadAnalytics();else{analyticsRevision++;render();}
-    });
     host.querySelector('[data-item-history-slider]')?.addEventListener('input',event=>{
       if(!analyticsData?.periods?.length)return;
       const start=Math.min(Date.parse(analyticsData.periods[0].effectiveFrom+'T00:00:00Z'),Date.parse(analyticsData.today+'T00:00:00Z'));
@@ -440,7 +443,14 @@ export function openInventoryProductOverview(itemId, { edit = () => {}, onChange
     window.dispatchEvent(new CustomEvent('va-tools:v2-context-changed'));
   };
 
-  transferControl?.addEventListener('click',()=>openPositionTransferX(itemId,stockScope===INVENTORY_TOTAL_SCOPE?'':stockScope,()=>{render();onChanged();}));
+  analyticsControl?.addEventListener('click',()=>{
+    analyticsOpen=!analyticsOpen;
+    if(analyticsOpen)void loadAnalytics();else{analyticsRevision++;render();}
+  });
+  transferControl?.addEventListener('click',()=>{
+    if(!(inventoryDisplayBalance(getInventoryItem(itemId),stockScope)>0))return;
+    openPositionTransferX(itemId,stockScope===INVENTORY_TOTAL_SCOPE?'':stockScope,()=>{render();onChanged();});
+  });
   addSupplier?.addEventListener('click', async () => {
     if(addSupplier.disabled)return;
     addSupplier.disabled=true;
