@@ -663,12 +663,29 @@ try {
   await stockMenu.waitFor({state:'detached'});
   await stockZ2.evaluate(node=>node.v2Close?.());
   await stockZ2.waitFor({state:'detached'});
+  // Return to the mobile deck via the same real gesture as Stock.
+  await page.evaluate(()=>{location.hash='journal';});
+  await page.waitForFunction(()=>location.hash==='#journal' && !document.querySelector('[data-v2-z-layer]') && !document.querySelector('[data-v2-app]').classList.contains('has-v2-modal'));
+  await mobileEdge.waitFor({state:'visible'});
+  const supplierEdge=await mobileEdge.boundingBox();
+  assert.ok(supplierEdge);
+  const supplierSwipeX=supplierEdge.x+Math.min(8,supplierEdge.width/2),supplierSwipeY=supplierEdge.y+supplierEdge.height/2;
+  await page.mouse.move(supplierSwipeX,supplierSwipeY);
+  await page.mouse.down();
+  await page.mouse.move(supplierSwipeX+Math.min(240,390-supplierSwipeX-12),supplierSwipeY,{steps:12});
+  await page.mouse.up();
+  await page.waitForFunction(()=>document.querySelector('[data-v2-app]').classList.contains('is-deck-open'));
+  await shell.locator('[data-v2-root-item="inventory"]').click({timeout:15000});
+  await page.waitForFunction(()=>document.querySelector('[data-v2-app]').classList.contains('is-e-open'));
   await shell.locator('[data-v2-secondary-item="counterparties"]').click({timeout:15000});
   const mobileSupplier=page.locator('[data-counterparty-open="smoke-company"]');
   await mobileSupplier.waitFor({state:'visible',timeout:20000});
   await mobileSupplier.click();
   const mobileBrand=page.locator('[data-company-brand="Марка А"]');
   await mobileBrand.waitFor({state:'visible'});
+  const orderButton=page.locator('[data-company-order]');
+  const orderButtonBox=await orderButton.boundingBox();
+  assert.ok(orderButtonBox&&Math.abs(orderButtonBox.height-36)<=1&&orderButtonBox.width<130,'Company Order is a compact 36px action');
   await mobileBrand.click();
   const mobileCatalog=page.locator('.mobile-company-catalog-q');
   const mobileCatalogSearch=mobileCatalog.locator('[data-v2-q-header] [name="mobileCompanyCatalogSearch"]');
@@ -677,6 +694,26 @@ try {
   assert.equal(await mobileCatalog.locator('tbody tr[data-table-group-level]').count(),2);
   assert.equal(await mobileCatalog.locator('[data-v2-q-header] [data-mobile-company-catalog-filter]').count(),1);
   assert.equal(await mobileCatalog.locator('[data-v2-q-header] [data-mobile-company-catalog-sort]').count(),1);
+  const catalogGeometry=await mobileCatalog.evaluate(node=>{
+    const rect=selector=>node.querySelector(selector).getBoundingClientRect();
+    const back=rect('[data-v2-z-dismiss]'),title=rect('.v2-q-title'),search=rect('[name="mobileCompanyCatalogSearch"]'),filter=rect('[data-mobile-company-catalog-filter]'),sort=rect('[data-mobile-company-catalog-sort]'),count=rect('.ui-table-totals'),header=rect('[data-v2-q-header]');
+    return {backY:back.top+back.height/2,titleY:title.top+title.height/2,titleHeight:title.height,searchHeight:search.height,filterHeight:filter.height,sortHeight:sort.height,queryGap:search.top-title.bottom,headerHeight:header.height,countHeight:count.height};
+  });
+  assert.ok(Math.abs(catalogGeometry.backY-catalogGeometry.titleY)<=2,'Back and title in first row '+JSON.stringify(catalogGeometry));
+  for(const key of ['titleHeight','searchHeight','filterHeight','sortHeight'])assert.ok(Math.abs(catalogGeometry[key]-36)<=1,key+' '+JSON.stringify(catalogGeometry));
+  assert.ok(catalogGeometry.queryGap<=16&&catalogGeometry.queryGap>=0&&catalogGeometry.headerHeight<=116,'Two compact rows without extra gaps '+JSON.stringify(catalogGeometry));
+  assert.ok(Math.abs(catalogGeometry.countHeight-30)<=1,'Fixed totals 30px');
+  const scrolling=await mobileCatalog.evaluate(node=>{
+    const table=node.querySelector('[data-mobile-company-catalog-table] .ui-data-table'),body=node.querySelector('[data-v2-q-body]'),totals=node.querySelector('.ui-table-totals'),header=node.querySelector('[data-v2-q-header]');
+    const row=table.querySelector('tbody tr:not([data-table-group-level])'),copies=[];
+    for(let i=0;i<60;i++){const clone=row.cloneNode(true);clone.hidden=false;table.querySelector('tbody').append(clone);copies.push(clone);}
+    const before=[header.getBoundingClientRect().top,totals.getBoundingClientRect().top];
+    table.scrollTop=500;body.scrollTop=500;
+    const after=[header.getBoundingClientRect().top,totals.getBoundingClientRect().top];
+    const result={before,after,tableScroll:table.scrollTop,bodyScroll:body.scrollTop};
+    copies.forEach(copy=>copy.remove());table.scrollTop=0;return result;
+  });
+  assert.ok(scrolling.tableScroll>0&&scrolling.bodyScroll===0&&JSON.stringify(scrolling.before)===JSON.stringify(scrolling.after),'Only table scrolls '+JSON.stringify(scrolling));
   await mobileCatalogSearch.fill('Гель');
   const mobileCatalogRow=mobileCatalog.locator('tbody tr:not([data-table-group-level]):visible');
   await mobileCatalogRow.waitFor({state:'visible'});
@@ -687,6 +724,8 @@ try {
   const mobileCatalogGroupHeight=await mobileCatalog.locator('tbody tr[data-table-group-level]:visible').evaluate(node=>node.getBoundingClientRect().height);
   assert.ok(Math.abs(mobileCatalogGroupHeight-30)<=1,'Mobile supplier group row is 30px: '+mobileCatalogGroupHeight);
   await mobileCatalogRow.locator('[data-company-product-check]').check();
+  const catalogActionSizes=await mobileCatalog.locator('.inventory-counterparty-selection-actions>.ui-button').evaluateAll(nodes=>nodes.map(node=>({height:node.getBoundingClientRect().height,width:node.getBoundingClientRect().width,top:node.getBoundingClientRect().top})));
+  assert.ok(catalogActionSizes.length===3&&catalogActionSizes.every(box=>Math.abs(box.height-36)<=1&&box.width<160&&Math.abs(box.top-catalogActionSizes[0].top)<=1),'Selected actions remain one compact row '+JSON.stringify(catalogActionSizes));
   await mobileCatalogSearch.fill('Крем');
   assert.equal(await mobileCatalogRow.locator('[data-company-product-check="smoke-catalog-a"]').count(),1);
   await mobileCatalogSearch.fill('Гель');
