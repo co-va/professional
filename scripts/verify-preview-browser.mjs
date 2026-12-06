@@ -638,13 +638,24 @@ try {
   assert.equal(await analyticsButton.evaluate(node=>!!node.closest('[data-v2-q-header]')),true,'Analytics belongs to fixed card header');
   assert.ok(await costOverview.locator('[data-inventory-position-transfer]').isVisible());
   const sourceCard=costOverview.locator('[data-inventory-product-card][data-inventory-card-scope="total"]');
-  const sourceBounds=await sourceCard.boundingBox();
+  const settledBounds=async card=>{
+    await card.evaluate(async node=>{
+      const animations=[];
+      for(let element=node;element;element=element.parentElement){
+        animations.push(...element.getAnimations().filter(animation=>
+          animation.playState==='running'&&Number.isFinite(animation.effect?.getComputedTiming().endTime)));
+      }
+      await Promise.allSettled(animations.map(animation=>animation.finished));
+    });
+    return card.boundingBox();
+  };
+  const sourceBounds=await settledBounds(sourceCard);
   await analyticsButton.click();
   const analyticsQ=page.locator('.inventory-product-analytics-q');
   await analyticsQ.waitFor({state:'visible'});
   assert.equal(await analyticsQ.evaluate(node=>!!node.closest('[data-v2-q="true"]')),true,'Analytics uses a separate Q');
   assert.equal(await costOverview.locator('[data-item-analytics]').count(),0,'No analytics markup in the product card');
-  assert.deepEqual(await sourceCard.boundingBox(),sourceBounds,'Analytics does not resize or displace the product card');
+  assert.deepEqual(await settledBounds(sourceCard),sourceBounds,'Analytics does not resize or displace the product card');
   await analyticsQ.locator('[data-item-history-rate]').filter({hasText:'960'}).waitFor({state:'visible'});
   assert.equal(await analyticsQ.locator('[data-history-bar]').count(),2);
   const analyticsCard=analyticsQ.locator('.stock-purchase-analytics__card');
@@ -666,7 +677,7 @@ try {
   await analyticsQ.locator('[data-item-history-rate]').filter({hasText:'960'}).waitFor({state:'visible'});
   await analyticsQ.locator('[data-modal-close]').click();
   await analyticsQ.waitFor({state:'detached'});
-  assert.deepEqual(await sourceCard.boundingBox(),sourceBounds,'Closing analytics returns to the unchanged product card');
+  assert.deepEqual(await settledBounds(sourceCard),sourceBounds,'Closing analytics returns to the unchanged product card');
   console.log('PASS: independent stock analytics Q, fixed product card, shared calendar, neutral chart and dated table');
   await costOverview.locator('[data-inventory-product-card][data-inventory-card-scope="total"]').click();
   const costEditor=page.locator('[data-stock-full-position]');
