@@ -1,6 +1,6 @@
 // Desktop stock table: current catalog replacement cost is distinct from
 // historical FIFO costs. Use the existing receipt/content conversion facts.
-import {stockPackPieces,stockConsumptionAmount} from './stock-item-editor.js';
+import {stockPackPieces,stockConsumptionAmount,stockCardCurrentExpense} from './stock-item-editor.js';
 import {INVENTORY_TOTAL_SCOPE,inventoryDisplayBalance} from './stock-targets.js';
 import {isWeighedInventoryItem} from './completeness.js';
 
@@ -108,10 +108,11 @@ export function stockTablePricingUnitFactor(item,unit){
   if(['г','мл'].includes(p.unit)&&usage==='шт.'&&p.unit===content.unit)return content.net;
   return null;
 }
+// The stock read-only card and table display the current card projection.
+// Never replace it with a ledger rate or a historical expense rate.
 export function stockTableReplacementUnitCost(item){
-  const p=stockTableCanonicalItem(item),unit=stockTableExpenseUnit(p);
-  const price=stockTableStockUnitCost(p),factor=stockTablePricingUnitFactor(p,unit);
-  return price!=null&&factor!=null?{value:price*factor,unit}:null;
+  const {value,unit}=stockCardCurrentExpense(item);
+  return value==null?null:{value,unit};
 }
 // Detect only the exact known pack-price-as-stock-unit conflict. This is
 // evidence of an unreliable historical rate, not permission to rewrite it.
