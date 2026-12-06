@@ -263,6 +263,11 @@ try {
   await page.route('**/*',async r=>{
     const url=new URL(r.request().url());
     if(isApi(url.href)) {
+      if(/\/inventory\/items\/[^/]+\/cost-history$/.test(url.pathname)){
+        const id=decodeURIComponent(url.pathname.split('/').at(-2));
+        const item=smokeStock.items.find(row=>row.itemId===id);
+        return r.fulfill({status:item?200:404,contentType:'application/json',body:JSON.stringify(item?{itemId:id,today:'2026-12-06',unit:item.unit,net:60,unitCost:16,periods:[{effectiveFrom:'2025-11-01',effectiveTo:null,unitCost:16}],status:'known',facts:item}:{})});
+      }
       if(url.pathname.endsWith('/inventory/consumption-costs/quote')){
         quoteReads++;
         const {rows,date,recordId}=r.request().postDataJSON();
@@ -630,6 +635,17 @@ try {
   await costStockRow.locator('[data-inventory-item="smoke-stock-a"]').first().click();
   const costOverview=page.locator('.inventory-product-overview-q');
   await costOverview.waitFor({state:'visible'});
+  const analyticsButton=costOverview.locator('[data-inventory-product-analytics]');
+  assert.equal(await analyticsButton.count(),1);
+  assert.ok(await analyticsButton.isVisible());
+  assert.equal(await analyticsButton.evaluate(node=>!!node.closest('[data-v2-q-header]')),true,'Analytics belongs to fixed card header');
+  assert.ok(await costOverview.locator('[data-inventory-position-transfer]').isVisible());
+  await analyticsButton.click();
+  await costOverview.locator('[data-item-analytics]').waitFor({state:'visible'});
+  await costOverview.locator('[data-item-history-rate]').filter({hasText:'16'}).waitFor({state:'visible'});
+  await analyticsButton.click();
+  await costOverview.locator('[data-item-analytics]').waitFor({state:'detached'});
+  console.log('PASS: stock analytics fixed header, open and close');
   await costOverview.locator('[data-inventory-product-card][data-inventory-card-scope="total"]').click();
   const costEditor=page.locator('[data-stock-full-position]');
   await costEditor.waitFor({state:'visible'});
@@ -868,6 +884,7 @@ try {
   await linkedStockOverview.waitFor({state:'visible'});
   assert.equal(await linkedStockOverview.getAttribute('aria-label'),'Карточка складской единицы: Тестовый краситель');
   assert.deepEqual(await linkedStockOverview.locator('[data-inventory-product-card]').evaluateAll(nodes=>nodes.map(node=>node.dataset.inventoryCardScope)),['total','smoke-storage'],'Only aggregate and actual positive location cards; no empty primary card');
+  assert.ok(await linkedStockOverview.locator('[data-inventory-product-analytics]').isVisible());
   await linkedStockOverview.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await linkedStockOverview.waitFor({state:'detached'});
   console.log('PASS: confirmed catalog link opens the exact existing stock overview');
