@@ -12,7 +12,7 @@ import { stockRootCriterion, stockNestedCriteria } from '../../inventory/stock-c
 import { stockGroupValue } from '../../inventory/grouping.js';
 import { tableGroupSection as catalogDisclosure } from '../../../ui/page/page.js';
 import { stockFilterOptions } from '../../inventory/stock-filters.js';
-import { stockTableCatalogQuote, stockTableReceiptStockQuantity } from '../../inventory/stock-table-values.js';
+import { stockTableCatalogQuote, stockTableCostReceiptQuantity, stockTableStockUnitCost, stockTablePricingUnitFactor } from '../../inventory/stock-table-values.js';
 import { loadConsumptionGroups } from '../../inventory/consumption-groups.js';
 import { checkControl, compactCheck, checkList, initCheckList } from '../../../ui/selection/check-list.js';
 import { loadInventory, loadInventoryCriteria } from '../../inventory/service.js';
@@ -110,23 +110,15 @@ export function procedureConsumableCost(item = {}, unit = '') {
   const stock = canonicalExpenseUnit(item.unit);
   const usage = canonicalExpenseUnit(unit || stock);
   if (!stock || !usage) return null;
-  const factor = procedureConsumableFactor(item, usage);
-  if (factor == null) return null;
-  const price = number(item.baseUnitPrice);
-  if (price != null && price >= 0) return price * factor;
-  const size = stockTableReceiptStockQuantity(item);
-  if (!(size > 0)) return null;
-  // The card quote already normalizes explicit supplier pack sizes to
-  // the receipt size. Discounted purchase cost takes precedence over list.
-  const quote = stockTableCatalogQuote(item);
-  const purchase = number(quote.discounted ?? quote.full);
-  return purchase != null && purchase >= 0 ? purchase / size * factor : null;
+  const factor = procedureConsumableFactor(item, usage) ?? stockTablePricingUnitFactor(item, usage);
+  const price = stockTableStockUnitCost(item);
+  return factor!=null&&price!=null?price*factor:null;
 }
 
 // A saved stock-unit price equal to a documented multi-unit receipt price
 // is a warning, not proof of the correct historical price.
 export function procedureConsumablePackPriceConflict(item = {}, line = {}) {
-  const size = stockTableReceiptStockQuantity(item);
+  const size = stockTableCostReceiptQuantity(item);
   if (!(size > 1) || canonicalExpenseUnit(item.unit) !== canonicalExpenseUnit(line.unit)) return false;
   const current = procedureConsumableCost(item,item.unit);
   if (current == null) return false;
