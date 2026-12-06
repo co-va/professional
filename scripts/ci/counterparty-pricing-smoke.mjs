@@ -224,7 +224,7 @@ assert.ok(selectedActions.indexOf("button('Скрыть'")
 assert.match(source, /Скрыть ' \+ ids\.length \+ ' позиций\? Их можно восстановить через «Скрытые»\./,
   'X confirmation has one short explanatory sentence');
 const hideAction = source.slice(source.indexOf("brandLayer?.querySelector('[data-company-selection-delete]')"),
-  source.indexOf("brandLayer?.querySelectorAll('[data-company-product]')", source.indexOf("brandLayer?.querySelector('[data-company-selection-delete]')")));
+  source.indexOf("tableHost.addEventListener('click',event=>{", source.indexOf("brandLayer?.querySelector('[data-company-selection-delete]')")));
 assert.match(hideAction, /variant: 'x', xRole: 'action', surface: 'app'/,
   'Hide confirmation is a compact X action modal, not a full-height Q');
 assert.doesNotMatch(hideAction, /variant: 'q'|<h[1-6]|v2-q-title|modal-title/,
