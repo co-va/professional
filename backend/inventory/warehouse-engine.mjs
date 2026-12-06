@@ -102,7 +102,7 @@ export function convertStockQuantity(item,value,from,to=stockUnit(item),{wholeRe
   const a=factor(item,source),b=factor(item,target);
   if(!a||!b)throw Error('Не указано содержимое складской единицы.');
   const result=divide(multiply(q,a),b);
-  if(target==='шт.'&&!isWhole(result))throw Error('Штучный товар нельзя расходовать частично.');
+  if(target==='шт.'&&stockUnit(item)==='шт.'&&!isWhole(result))throw Error('Штучный товар нельзя расходовать частично.');
   return quantity(result);
 }
 // A purchase fact is the only monetary input. The card contains no price.
