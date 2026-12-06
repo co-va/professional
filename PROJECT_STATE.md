@@ -1,3 +1,8 @@
+## 06.12.2026 — Unified dated Core pricing (candidate)
+- The expense table uses only Core dated recipe quotes, including saved visits. No allocation of stored aggregate money in the client. A known rate opens its period/source and the linked catalog.
+- Supplier import requires an explicit effective date. History opens an existing catalog and allows date correction through Core; the original file remains downloadable. No new UI primitives.
+- Core date/history API release is required before this client release is accepted. Browser and production acceptance pending.
+
 # PROJECT_STATE
 
 ### 06.12 — Журнал: добавленная процедура и коррекция цены неоплаченной записи

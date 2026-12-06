@@ -272,7 +272,7 @@ try {
         const result=rows.map(({itemId,unit,quantity})=>{
           const rate=timelineFixture?(itemId==='smoke-stock-a'?16.35:null):19.25;
           return {itemId,unit,quantity,stockQuantity:Number(quantity)>0?Number(quantity):null,unitCost:rate,
-            amount:rate!=null&&Number(quantity)>0?Math.round(Number(quantity)*rate*10000)/10000:null};
+            amount:rate!=null&&Number(quantity)>0?Math.round(Number(quantity)*rate*10000)/10000:null,pricePeriod:rate==null?null:{effectiveFrom:'2025-11-01',effectiveTo:null,counterpartyName:'Тестовый поставщик',catalogFilename:'2025.xlsx'}};
         });
         return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({rows:result})});
       }
@@ -2253,8 +2253,13 @@ try {
   assert.equal(readMoney(amounts[1]),327);
   assert.equal(amounts[2],'—','Missing saved price stays unknown, not current quote');
   assert.equal(readMoney(await expenseTable.locator('[data-record-expense-service] [data-table-column="cost"]').innerText()),523.2);
-  assert.ok(costReads>0,'Saved visit reads materialized Core costs');
-  assert.equal(datedQuotes.filter(q=>q.recordId==='smoke-journal-record-a').length,datedQuoteCountBeforeSaved,'Saved expenses do not request new valuations');
+  assert.equal(costReads,0,'Journal has no competing saved-cost path');
+  assert.ok(datedQuotes.filter(q=>q.recordId==='smoke-journal-record-a').length>datedQuoteCountBeforeSaved,'Saved expenses use the record date');
+  await expenseQ.locator('[data-record-expense-source]').first().click();
+  const sourceQ=page.locator('[data-v2-layer]').filter({hasText:'Тестовый поставщик'}).last();
+  await sourceQ.waitFor({state:'visible'});
+  assert.match(await sourceQ.innerText(),/01\.11\.2025/);
+  await sourceQ.evaluate(node=>node.v2Close?.());
   assert.equal(repairWrites,0,'Journal never writes historical costs on read');
   assert.equal(repairReads,0,'Journal never scans historical repair on read');
   assert.equal(await expenseQ.locator('.record-expense-total').count(),0);
