@@ -130,8 +130,16 @@ const day=v=>{const s=String(v??'').slice(0,10);return /^\d{4}-\d{2}-\d{2}$/.tes
 export const warehouseToday=()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');};
 const ident=v=>String(v??'').trim().toUpperCase();
 export const primaryPurchaseOffer=item=>(item?.supplierOffers||[]).find(o=>item.primaryOfferId&&o.offerId===item.primaryOfferId)||null;
+// The existing stock table and card already display a default for legacy
+// records without a receipt unit. Use that same documented default for cost.
+export function warehouseReceiptUnit(item){
+  const supplied=String(item?.receiptUnit??'').trim();
+  if(supplied)return normalizeStockUnit(supplied);
+  const stored=normalizeStockUnit(item?.unit);
+  return stored==='уп.'?'уп.':['г','мл','шт.'].includes(stored)?'шт.':null;
+}
 export function physicalPricingItem(item){
-  const receipt=normalizeStockUnit(item.receiptUnit);
+  const receipt=warehouseReceiptUnit(item);
   if(!['шт.','уп.'].includes(receipt))return null;
   let unit=receipt==='уп.'?'шт.':normalizeStockUnit(item.consumeUnit)||normalizeStockUnit(item.nominalUnit)||normalizeStockUnit(item.unit);
   if(!['г','мл','шт.'].includes(unit))return null;
@@ -157,7 +165,7 @@ export function physicalPricingItem(item){
 // Legacy manual entry is read only as the current raw user-entered fact;
 // it must not be assigned a fabricated historical date.
 export function currentPurchaseFact(item){
-  const receiptUnit=normalizeStockUnit(item?.receiptUnit);
+  const receiptUnit=warehouseReceiptUnit(item);
   if(!['шт.','уп.'].includes(receiptUnit))return null;
   const offer=primaryPurchaseOffer(item);
   const purchasePrice=item.primaryOfferId?nonneg(offer?.effectivePrice):nonneg(item.referencePrice);
@@ -177,7 +185,7 @@ export function currentWarehouseQuote(item,quantity=1,unit=''){
 }
 export function catalogPurchaseFact(item,offer,company,list,rows){
   const date=day(list?.effectiveFrom);
-  const receiptUnit=normalizeStockUnit(item.receiptUnit);
+  const receiptUnit=warehouseReceiptUnit(item);
   if(!date||!['шт.','уп.'].includes(receiptUnit))return null;
   const pairs=[{sku:offer.supplierSku,barcode:offer.barcode},...(item.identifierPairs||[]),{sku:item.sku,barcode:item.barcode}];
   const matches=rows.filter(row=>pairs.some(pair=> {
