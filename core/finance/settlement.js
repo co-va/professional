@@ -98,12 +98,19 @@ export function resolveRecordSettlement(record = null, { pricePercent = null, mo
       // program owns the locked program discount. Without one, an explicitly saved
       // correction remains the payment fact and personal discount is only the initial suggestion.
       const sourceMovements = movements ?? getActiveDDSMovementsForSource('record', record.id);
-      return sourceMovements.length
-        ? owned
-        : settlementWithCurrentConditions(owned, {
-          programPercent, personalPercent,
-          supersededPercent: supersededPersonalPricePercent(currentPerson(record?.person)),
-        });
+      if (sourceMovements.length) return owned;
+      // The unpaid snapshot owns corrections, not membership of the Record.
+      // Match existing lines by typed ID; add only new lines and drop removed ones.
+      const saved = new Map(owned.items.map(item => [item.sourceType + ':' + item.sourceId, item]));
+      const items = recordSettlementItems(record).map(item =>
+        saved.get(item.sourceType + ':' + item.sourceId) ||
+        settlementItemsWithConditions([item], {
+          programPercent, personalPercent, seedPersonal: programPercent <= 0 && personalPercent > 0,
+        })[0]);
+      return settlementWithCurrentConditions({ ...owned, items }, {
+        programPercent, personalPercent,
+        supersededPercent: supersededPersonalPricePercent(currentPerson(record?.person)),
+      });
     }
   }
   const items = settlementItemsWithConditions(recordSettlementItems(record), {
