@@ -255,12 +255,20 @@ try {
   const journalWorkplaceFixture=[{key:'smoke-day-a',name:'Тестовое пространство A',from:'09:00',to:'12:00',timeZone:'Europe/Moscow',color:'#AB80DE'},{key:'smoke-day-b',name:'Тестовое пространство B',from:'10:00',to:'13:00',timeZone:'Europe/Moscow',color:'#6CA57C'}];
   let journalWorkplaces=[],journalDays=[],journalTestProcedures=[],journalTestRecords=[];
   let movementWrite=null,orderAssociationWrite=null,smokeCriteria=[];
-  let repairRequests=0;
+  let repairRequests=0, recordCostRows=[];
   const criteriaWrites=[];
   const catalogWrites=[];
   await page.route('**/*',async r=>{
     const url=new URL(r.request().url());
     if(isApi(url.href)) {
+      if(/\/inventory\/records\/[^/]+\/consumption-costs$/.test(url.pathname)){
+        const recordId=decodeURIComponent(url.pathname.split('/').at(-2));
+        return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({recordId,rows:recordId==='smoke-journal-record-a'?recordCostRows:[]})});
+      }
+      if(url.pathname.endsWith('/inventory/consumption-costs/quote')){
+        const rows=r.request().postDataJSON().rows.map(row=>({...row,amount:null}));
+        return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({rows})});
+      }
       if(url.pathname.includes('/inventory/cost-repair/')){
         repairRequests++;
         return r.fulfill({status:500,contentType:'application/json',body:'{}'});
@@ -2018,7 +2026,8 @@ try {
   ]}];
   smokeStock.movements.push({movementId:'smoke-repair-movement',kind:'CONSUMPTION',sourceType:'record-consumption',
     sourceId:'smoke-journal-record-a',recordId:'smoke-journal-record-a',procedureKey:'smoke-journal-service',
-    occurredAt:'2026-01-05T10:00:00Z',lines:[{lineId:'smoke-repair-line',itemId:'smoke-stock-a',name:'Тестовый краситель',unit:'г',direction:'OUT',quantity:30,unitCost:16,amount:480}]});
+    occurredAt:'2026-01-05T10:00:00Z',lines:[{lineId:'smoke-repair-line',itemId:'smoke-stock-a',name:'Тестовый краситель',unit:'г',direction:'OUT',quantity:30,unitCost:1360,amount:40800}]});
+  recordCostRows=[{procedureId:'smoke-journal-service',itemId:'smoke-stock-a',unit:'г',quantity:30,amount:480}];
   await page.reload({waitUntil:'domcontentloaded',timeout:60000});
   await journalTools.waitFor({state:'visible'});
   await page.evaluate(()=>window.dispatchEvent(new CustomEvent('professional:desktop-journal-date',{detail:{date:new Date(2026,0,5,12)}})));
@@ -2032,6 +2041,7 @@ try {
   const repairOpen=expenseQ.locator('[data-record-cost-repair-open]');
   const actualCost=expenseTable.locator('tr[data-record-consumption-row] td[data-table-column="cost"]');
   await actualCost.waitFor({state:'visible',timeout:15000});
+  await actualCost.filter({hasText:/480\s*₽/}).waitFor({state:'visible',timeout:15000});
   assert.match(await actualCost.innerText(),/480\s*₽/);
   assert.match(await expenseTable.locator('tr[data-record-consumption-row] td[data-table-column="usage"]').innerText(),/30\s*г/);
   assert.equal(await expenseQ.locator('.record-expense-total').count(),0);
@@ -2058,7 +2068,8 @@ try {
   smokeStock.movements=smokeStock.movements.filter(m=>m.movementId!=='smoke-repair-movement');
   smokeStock.movements.push({movementId:'smoke-unresolved-expense',kind:'CONSUMPTION',sourceType:'record-consumption',
     sourceId:'smoke-journal-record-a',recordId:'smoke-journal-record-a',procedureKey:'smoke-journal-service',occurredAt:'2026-01-05T10:00:00Z',
-    lines:expenseFixtures.map(([itemId,quantity,price,capacity])=>({itemId,name:itemId,unit:'г',direction:'OUT',quantity,unitCost:price/capacity,amount:quantity*price/capacity}))});
+    lines:expenseFixtures.map(([itemId,quantity,price,capacity,amount])=>({itemId,name:itemId,unit:'г',direction:'OUT',quantity,unitCost:price,amount}))});
+  recordCostRows=expenseFixtures.map(([itemId,quantity,price,capacity])=>({procedureId:'smoke-journal-service',itemId,unit:'г',quantity,amount:quantity*price/capacity}));
   await page.reload({waitUntil:'domcontentloaded',timeout:60000});
   await journalTools.waitFor({state:'visible'});
   await page.evaluate(()=>window.dispatchEvent(new CustomEvent('professional:desktop-journal-date',{detail:{date:new Date(2026,0,5,12)}})));
@@ -2071,6 +2082,7 @@ try {
   await recordToolbar.locator('[data-record-view-consumables]').click();
   await expenseTable.locator('tr[data-record-consumption-row] td[data-table-column="cost"]').first().waitFor({state:'visible'});
   const allExpenseCosts=expenseTable.locator('tr[data-record-consumption-row] td[data-table-column="cost"]');
+  await allExpenseCosts.first().filter({hasText:/480\s*₽/}).waitFor({state:'visible',timeout:15000});
   assert.equal(await allExpenseCosts.count(),7);
   const readMoney=value=>Number(value.replace(/\s|₽|\*/g,'').replace(',','.'));
   const costs=(await allExpenseCosts.allTextContents()).map(readMoney);

@@ -223,18 +223,19 @@ const itemsForExpense=fixtures.map(([itemId,qty,price,capacity])=>({itemId,unit:
   grossWeight:capacity+15,tareWeight:15,primaryOfferId:'supplier',supplierOffers:[{offerId:'supplier',effectivePrice:price,unitsPerOffer:null}],basePrice:price,baseUnitPrice:price/capacity}));
 const rowsForExpense=fixtures.map(([itemId,quantity])=>({itemId,quantity,unit:'г'}));
 const serviceForExpense={id:'color',groups:[{items:rowsForExpense.slice(0,4)},{items:rowsForExpense.slice(4)}]};
-const expenseMovement={sourceType:'record-consumption',sourceId:'visit',procedureKey:'color',
-  lines:fixtures.map(([itemId,quantity,price,capacity,amount])=>({itemId,quantity,unit:'г',direction:'OUT',unitCost:price,amount}))};
-const saved=viewCosts('visit',true,[serviceForExpense],itemsForExpense,[expenseMovement]);
-for(let i=0;i<fixtures.length;i++){
-  // Professional must not silently rewrite an incorrect server amount.
-  assert.equal(saved(serviceForExpense,rowsForExpense[i]),fixtures[i][4]);
-}
-const current=viewCosts('visit',false,[serviceForExpense],itemsForExpense,[]);
+const serverRows=fixtures.map(([itemId,quantity,price,capacity])=>({procedureId:'color',itemId,quantity,unit:'г',amount:quantity*price/capacity}));
+const saved=viewCosts('visit',true,[serviceForExpense],itemsForExpense,serverRows);
+for(let i=0;i<fixtures.length;i++)assert.ok(Math.abs(saved(serviceForExpense,rowsForExpense[i])-serverRows[i].amount)<0.00001);
+assert.equal(saved(serviceForExpense,rowsForExpense[0]),480);
+const quotes=new Map(rowsForExpense.map((row,i)=>[row,serverRows[i].amount]));
+const current=viewCosts('visit',false,[serviceForExpense],itemsForExpense,[],quotes);
 assert.equal(current(serviceForExpense,rowsForExpense[0]),480);
 assert.ok(rowsForExpense.reduce((sum,row)=>sum+current(serviceForExpense,row),0)<2000);
 assert.equal(rowsForExpense.reduce((sum,row)=>sum+row.quantity,0),180);
 const historical=viewCosts('visit',true,[{id:'color',groups:[{items:[rowsForExpense[0]]}]}],[expenseTube],
-  [{...expenseMovement,lines:[{itemId:'X7A',unit:'г',quantity:30,amount:360,unitCost:12,direction:'OUT'}]}]);
-assert.equal(historical({id:'color'},rowsForExpense[0]),360,'Good historical FIFO cost is not replaced by current price');
-console.log('PASS: server unit rate only, saved movement costs unchanged, no historical repair on opening');
+  [{procedureId:'color',itemId:'X7A',unit:'г',quantity:30,amount:360}]);
+assert.equal(historical({id:'color'},rowsForExpense[0]),360,'Historical server amount wins over current rate');
+assert.equal(viewCosts('visit',true,[serviceForExpense],itemsForExpense,[])(serviceForExpense,rowsForExpense[0]),null);
+assert.equal(viewCosts('visit',false,[serviceForExpense],itemsForExpense,[])(serviceForExpense,rowsForExpense[0]),null);
+assert.doesNotMatch(recordSource,/getInventoryMovements|procedureConsumableSummary/);
+console.log('PASS: server record and quote amounts, no snapshot cost fallback');

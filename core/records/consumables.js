@@ -3,10 +3,10 @@ import { inventoryTable } from '../inventory/desktop.js';
 import { applyNestedTableHierarchy, nestedTableRows, setSharedActionVisible } from '../../ui/page/page.js';
 import { isV2DesktopWorkspace } from '../../ui/v2/geometry.js';
 import { apiRequest } from '../auth.js';
-import { getInventoryItems, getInventoryMovements } from '../inventory/data.js';
+import { getInventoryItems } from '../inventory/data.js';
 import { loadInventory } from '../inventory/service.js';
 import { getRecords } from '../record/index.js';
-import { openConsumablePicker, procedureConsumableSummary, procedureConsumableUnit, procedureConsumableFactor } from '../service/procedures/consumables.js';
+import { openConsumablePicker, procedureConsumableUnit, procedureConsumableFactor } from '../service/procedures/consumables.js';
 
 const clone = value => JSON.parse(JSON.stringify(value));
 const text = value => String(value ?? '').trim();
@@ -33,49 +33,37 @@ function actualGroups(record, procedureId) {
   return Array.isArray(template?.groups) ? clone(template.groups) : [];
 }
 
-// Posted expenses use the net historical movement cost for the same
-// procedure/item. Core aggregates identical items across recipes, so the
-// per-recipe allocation is proportional to the quantity actually consumed.
-export function recordExpenseViewCosts(recordId, posted, services, items, movements) {
+// Core returns saved monetary amounts grouped by procedure and item.
+ // Only divide an already calculated amount between repeated recipe rows.
+ // Quotes (including norms) are supplied individually by Core.
+export function recordExpenseViewCosts(recordId, posted, services, items, serverRows, quotes = new Map()) {
   const byId=new Map(items.map(item=>[text(item.itemId),item]));
   const key=(serviceId,itemId)=>JSON.stringify([text(serviceId),text(itemId)]);
-  const ledger=new Map(), required=new Map();
-  if(posted) {
-    for(const movement of movements) {
-      if(movement.sourceType!=='record-consumption'||text(movement.sourceId||movement.recordId)!==text(recordId))continue;
-      for(const line of movement.lines||[]){
-        const k=key(movement.procedureKey,line.itemId);
-        const entry=ledger.get(k)||{quantity:0,amount:0,known:true,unit:line.unit};
-        const sign=line.direction==='OUT'?1:line.direction==='IN'?-1:0;
-        const qty=Number(line.quantity);
-        if(!sign||!Number.isFinite(qty)||qty<0||entry.unit!==line.unit){entry.known=false;ledger.set(k,entry);continue;}
-        entry.quantity+=sign*qty;
-        if(line.amount==null||line.amount===''||!Number.isFinite(Number(line.amount)))entry.known=false;
-        else entry.amount+=sign*Number(line.amount);
-        ledger.set(k,entry);
-      }
-    }
-    for(const service of services)for(const group of service.groups)for(const row of group.items){
-      const k=key(service.id,row.itemId), entry=required.get(k)||{quantity:0,known:true};
-      const historical=ledger.get(k), item=byId.get(text(row.itemId));
-      const factor=historical?procedureConsumableFactor({...item,unit:historical.unit},row.unit):null;
-      const qty=Number(row.quantity);
-      if(factor==null||!Number.isFinite(qty)||qty<=0)entry.known=false;
-      else entry.quantity+=qty*factor;
-      required.set(k,entry);
-    }
+  const ledger=new Map((serverRows||[]).map(row=>[key(row.procedureId,row.itemId),row]));
+  const required=new Map();
+  const valid=value=>value!==null&&value!==undefined&&value!==''&&Number.isFinite(Number(value));
+  if(posted)for(const service of services)for(const group of service.groups)for(const row of group.items){
+    const k=key(service.id,row.itemId),entry=required.get(k)||{quantity:0,known:true};
+    const saved=ledger.get(k),factor=saved?procedureConsumableFactor({...byId.get(text(row.itemId)),unit:saved.unit},row.unit):null;
+    const qty=Number(row.quantity);
+    if(factor==null||!Number.isFinite(qty)||qty<=0)entry.known=false;
+    else entry.quantity+=qty*factor;
+    required.set(k,entry);
   }
-  const cost=(service,row,norm=false)=>{
+  return (service,row,norm=false)=>{
     if(!posted||norm){
-      const result=procedureConsumableSummary([row],items);
-      return result.calculated?result.total:null;
+      const amount=quotes.get(row);
+      return valid(amount)&&Number(amount)>=0?Number(amount):null;
     }
-    const k=key(service.id,row.itemId),entry=ledger.get(k),need=required.get(k);
-    if(!entry?.known||!need?.known||entry.quantity<=0||entry.amount<0||Math.abs(entry.quantity-need.quantity)>0.001)return null;
-    const factor=procedureConsumableFactor({...byId.get(text(row.itemId)),unit:entry.unit},row.unit);
-    return factor==null?null:entry.amount/entry.quantity*Number(row.quantity)*factor;
+    const k=key(service.id,row.itemId),saved=ledger.get(k),need=required.get(k);
+    if(!saved||!need?.known||!valid(saved.amount)||Number(saved.amount)<0||
+       !valid(saved.quantity)||Number(saved.quantity)<=0||Math.abs(Number(saved.quantity)-need.quantity)>0.001)return null;
+    const factor=procedureConsumableFactor({...byId.get(text(row.itemId)),unit:saved.unit},row.unit);
+    if(factor==null)return null;
+    const quantity=Number(row.quantity)*factor;
+    return Math.abs(quantity-Number(saved.quantity))<0.000001?Number(saved.amount):
+      Number(saved.amount)*quantity/Number(saved.quantity);
   };
-  return cost;
 }
 
 function expenseQuantityTotals(rows){
@@ -154,6 +142,47 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
   let loaded = false;
   const stock = () => new Map(getInventoryItems().map(item => [text(item.itemId), item]));
   const draft = () => data.map(({ id, groups }) => ({ procedureId: id, groups }));
+  let costState=null, requestedKey=null, costTimer=null;
+  const savedRead=()=>posted&&!editing&&signature()===initial;
+  const quoteRows=()=>data.flatMap(service=>[
+    ...service.rows.filter(row=>row?.itemId),
+    ...(!savedRead()?service.groups.flatMap(group=>group.items):[]),
+  ]);
+  const costKey=()=>JSON.stringify([savedRead(),editing,signature(),quoteRows().map(row=>[row.itemId,row.quantity,row.unit])]);
+  const activeCosts=()=>costState?.key===costKey()?costState:null;
+  function refreshCosts(){
+    const key=costKey();
+    if(key===requestedKey)return;
+    requestedKey=key;
+    clearTimeout(costTimer);
+    const saved=savedRead(), rows=quoteRows();
+    costTimer=setTimeout(async()=>{
+      if(!layer.isConnected||key!==requestedKey)return;
+      const request=async(path,options)=>{
+        const response=await apiRequest(path,options);
+        if(!response.ok)throw new Error('Себестоимость недоступна.');
+        const value=await response.json();
+        if(!Array.isArray(value.rows))throw new Error('Себестоимость недоступна.');
+        return value;
+      };
+      const [actual,quote]=await Promise.all([
+        saved?request('/inventory/records/'+encodeURIComponent(record.id)+'/consumption-costs').then(value=>{
+          if(text(value.recordId)!==text(record.id))throw new Error('Себестоимость недоступна.');
+          return value.rows;
+        }).catch(()=>[]):Promise.resolve([]),
+        rows.length?request('/inventory/consumption-costs/quote',{
+          method:'POST',body:JSON.stringify({recordId:record.id,date:record.date,rows:rows.map(row=>({
+            itemId:row.itemId,quantity:Number(String(row.quantity??'').replace(',','.')),unit:row.unit,
+          }))}),
+        }).then(value=>value.rows.length===rows.length?value.rows:[]).catch(()=>[]):Promise.resolve([]),
+      ]);
+      if(!layer.isConnected||key!==requestedKey||key!==costKey())return;
+      costState={key,actual,quotes:new Map(rows.map((row,i)=>[row,
+        text(quote[i]?.itemId)===text(row.itemId)?quote[i].amount:null]))};
+      if(editing)sync();
+      else render();
+    },editing?250:0);
+  }
   const sync = () => {
     const changed = signature() !== initial;
     count.textContent = String(data.reduce((sum,service)=>sum+service.groups.reduce((n,group)=>n+group.items.length,0),0));
@@ -167,10 +196,11 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
       const service = data[Number(node.dataset.recordConsumptionCost)];
       if (!service) return;
       const rows = service.groups.flatMap(group => group.items || []);
-      const result = procedureConsumableSummary(rows, getInventoryItems());
-      node.textContent = result.calculated ? service.name + ' · Себестоимость: ' + money(result.total) +
-        (result.complete ? '' : ' · неполная') : '';
+      const values=rows.map(row=>activeCosts()?.quotes.get(row)).filter(value=>value!=null&&Number.isFinite(Number(value)));
+      node.textContent = values.length ? service.name + ' · Себестоимость: ' + money(values.reduce((sum,value)=>sum+Number(value),0)) +
+        (values.length===rows.length ? '' : ' · неполная') : '';
     });
+    refreshCosts();
   };
   const addGroup = (service, name = '') => {
     const group = { name, items: [] };
@@ -210,7 +240,8 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
   function render() {
     disposeReorders.forEach(dispose=>dispose());disposeReorders=[];
     const items=stock();
-    const viewCost=editing?null:recordExpenseViewCosts(record.id,posted,data,[...items.values()],posted?getInventoryMovements():[]);
+    const costs=activeCosts();
+    const viewCost=editing?null:recordExpenseViewCosts(record.id,savedRead(),data,[...items.values()],costs?.actual||[],costs?.quotes);
     const makeRow=(row,si,gi,ri,norm=false)=>{
       const item=items.get(text(row.itemId));
       return {row,si,gi,ri,norm,k:si+':'+gi+':'+ri,
@@ -454,6 +485,7 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
         service.groups = actualGroups({ consumableTemplates: payload.templates }, service.id);
       }
       initial = signature();
+      costState=null; requestedKey=null;
       posted = payload.posted === true;
       editing = false;
       if (layer.isConnected) render();
