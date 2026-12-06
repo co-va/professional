@@ -89,12 +89,14 @@ export function stockTableCatalogQuote(item){
   return {full:full==null||scale==null?null:moneyRound(full*scale),
     discounted:!linked||purchase==null||scale==null?null:moneyRound(purchase*scale),offer};
 }
-// One stock-unit rate for the stock table, Service norms and Journal estimates.
-// A server unit quote is already normalized. Otherwise divide actual purchase
-// price by documented supplier units or the contents of the card receipt.
+// The saved rate is owned by Core. Never reconstruct it from supplier prices.
 export function stockTableStockUnitCost(item){
   const server=number(item.baseUnitPrice);
-  if(server!=null&&server>=0)return server;
+  return server!=null&&server>=0?server:null;
+}
+// Only an unsaved stock editor draft needs a local preview. It is never a
+// source of cost for Service, Journal, or a saved inventory card.
+function stockTableDraftUnitCost(item){
   const {purchase,units}=stockTablePurchaseEvidence(item);
   return stockConsumptionAmount(purchase,1,units??stockTableCostReceiptQuantity(item));
 }
@@ -108,24 +110,10 @@ export function stockTablePricingUnitFactor(item,unit){
   if(['г','мл'].includes(p.unit)&&usage==='шт.'&&p.unit===content.unit)return content.net;
   return null;
 }
-export function stockTableReplacementUnitCost(item){
+export function stockTableReplacementUnitCost(item,{draft=false}={}){
   const p=stockTableCanonicalItem(item),unit=stockTableExpenseUnit(p);
-  const price=stockTableStockUnitCost(p),factor=stockTablePricingUnitFactor(p,unit);
+  const price=draft?stockTableDraftUnitCost(p):stockTableStockUnitCost(p),factor=stockTablePricingUnitFactor(p,unit);
   return price!=null&&factor!=null?{value:price*factor,unit}:null;
-}
-// Detect only the exact known pack-price-as-stock-unit conflict. This is
-// evidence of an unreliable historical rate, not permission to rewrite it.
-export function stockTablePackPriceConflict(item={},line={}){
-  const size=stockTableCostReceiptQuantity(item);
-  if(!(size>1)||stockTableCanonicalUnit(item.unit)!==stockTableCanonicalUnit(line.unit))return false;
-  const current=stockTableStockUnitCost(item);
-  if(current==null)return false;
-  const quote=stockTableCatalogQuote(item);
-  const prices=[quote.discounted,quote.full,item.basePrice,
-    ...(item.supplierOffers||[]).flatMap(offer=>[offer.effectivePrice,offer.actualPrice,offer.listPrice])];
-  const qty=number(line.quantity),amount=number(line.amount);
-  const saved=number(line.unitCost)??(qty>0&&amount!=null?amount/qty:null);
-  return saved!=null&&saved>current+0.0001&&prices.some(value=>number(value)!=null&&Math.abs(number(value)-saved)<=0.00011);
 }
 // Read-only canonicalization of legacy units, never a migration of stored data.
 export function stockTableCanonicalUnit(value){
