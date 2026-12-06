@@ -8,7 +8,6 @@ const db=new Pool({connectionString:process.env.WAREHOUSE_TEST_DATABASE_URL});
 try{
   await db.query(readFileSync('backend/inventory/schema.sql','utf8'));
   const store=createPurchaseHistoryStore(db);
-  await db.query("INSERT INTO warehouse_counterparty VALUES ('tenant-a','supplier-a','Поставщик А')");
   const fixture={itemId:'11N',supplierId:'supplier-a',receiptUnit:'шт.'};
   const source=(kind,sourceId,effectiveFrom,purchasePrice)=>({...fixture,kind,sourceId,effectiveFrom,purchasePrice});
   await store.commitSource('tenant-a',async tx=>{
