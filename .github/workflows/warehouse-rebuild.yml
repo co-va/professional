@@ -1,0 +1,16 @@
+name: Warehouse rebuild / isolated domain tests
+on:
+  push:
+    branches: [warehouse-rebuild-20261206]
+permissions:
+  contents: read
+jobs:
+  warehouse-engine:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node --check backend/inventory/warehouse-engine.mjs
+      - run: node scripts/ci/warehouse-engine-rebuild-smoke.mjs
