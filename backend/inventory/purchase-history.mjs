@@ -39,7 +39,7 @@ export function appendPurchaseFact(rows,input){
   const old=rows.map(normalizePurchaseFact).find(r=>key(r)===key(next));
   if(old){
     // Retrying the same source operation is idempotent even if the request time differs.
-    const {recordedAt:a,...previous}=old,{recordedAt:b,...incoming}=next;
+    const {recordedAt:a,supplier:displayA,...previous}=old,{recordedAt:b,supplier:displayB,...incoming}=next;
     if(JSON.stringify(previous)!==JSON.stringify(incoming))throw Error('Источник уже записан с другими данными.');
     return rows;
   }
