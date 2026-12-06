@@ -8,8 +8,6 @@ import { apiRequest } from '../auth.js';
 import { getInventoryItems } from '../inventory/data.js';
 import { loadInventory } from '../inventory/service.js';
 import { getRecords } from '../record/index.js';
-import { workplaceForId } from '../workplace-time.js';
-import { zonedDateTimeParts } from '../time/index.js';
 import { openConsumablePicker, procedureConsumableUnit } from '../service/procedures/consumables.js';
 
 const clone = value => JSON.parse(JSON.stringify(value));
@@ -39,43 +37,19 @@ function actualGroups(record, procedureId) {
 
 // Core returns amounts, not inputs for another local price calculation.
 const finiteAmount=value=>value!==null&&value!==undefined&&value!==''&&Number.isFinite(Number(value))?Number(value):null;
-const costKey=(procedureId,itemId)=>JSON.stringify([text(procedureId),text(itemId)]);
-const unitKey=value=>text(value).toLowerCase().replace(/\.$/,'');
 async function serverCostRequest(path,body){
   const response=await apiRequest('/inventory'+path,body?{method:'POST',body:JSON.stringify(body)}:{method:'GET'});
   const result=await response.json().catch(()=>({}));
   if(!response.ok||!Array.isArray(result.rows))throw Error('Не удалось получить себестоимость');
   return result.rows;
 }
-// Core groups posted amounts by service/item. Split only the returned money
-// between matching recipe rows, conserving the server amount to the kopeck.
-export function recordExpenseViewCosts(entries,quotes,savedRows=null){
-  const result=new Map(),groups=new Map();
-  entries.forEach((entry,index)=>{
+// Every recipe row receives its own server amount, whether saved or draft.
+// No local price, historical ledger allocation or fallback is used.
+export function recordExpenseViewCosts(entries,quotes){
+  return new Map(entries.map((entry,index)=>{
     const quote=quotes[index];
-    if(savedRows===null||entry.norm){
-      result.set(entry.k,quote?.itemId===entry.itemId?finiteAmount(quote.amount):null);
-      return;
-    }
-    const key=costKey(entry.procedureId,entry.itemId);
-    if(!groups.has(key))groups.set(key,[]);
-    groups.get(key).push({entry,quote});
-  });
-  const saved=new Map((savedRows||[]).map(row=>[costKey(row.procedureId,row.itemId),row]));
-  for(const [key,group] of groups){
-    const row=saved.get(key),amount=finiteAmount(row?.amount),quantity=finiteAmount(row?.quantity);
-    const quantities=group.map(({entry,quote})=>unitKey(entry.unit)===unitKey(row?.unit)
-      ?finiteAmount(entry.quantity):quote?.itemId===entry.itemId?finiteAmount(quote.stockQuantity):null);
-    if(amount===null||quantity===null||quantity<=0||quantities.some(q=>q===null||q<=0)||Math.abs(quantities.reduce((sum,q)=>sum+q,0)-quantity)>0.001){
-      group.forEach(({entry})=>result.set(entry.k,null));continue;
-    }
-    const cents=Math.round(amount*100);let allocated=0;
-    group.forEach(({entry},i)=>{
-      const next=i===group.length-1?cents-allocated:Math.round(cents*quantities[i]/quantity);
-      allocated+=next;result.set(entry.k,next/100);
-    });
-  }
-  return result;
+    return [entry.k,quote?.itemId===entry.itemId?finiteAmount(quote.amount):null];
+  }));
 }
 
 function expenseQuantityTotals(rows){
@@ -191,30 +165,17 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
     });
   }
   function requestCosts(){
-    const entries=costEntries(),useSaved=posted&&!editing&&!historySelected&&signature()===initial;
-    const past=text(record.date).slice(0,10)<zonedDateTimeParts(new Date(),workplaceForId(record.workplaceId)?.timeZone).date;
-    const key=JSON.stringify([useSaved,past,entries]);
+    const entries=costEntries(),date=text(record.date).slice(0,10);
+    const key=JSON.stringify([date,entries]);
     if(key===costSignature)return;
     costSignature=key;const revision=++costRevision;
     costMap=new Map();costStatus=entries.length?'loading':'idle';
     updateCostLabels();
     if(!entries.length)return;
-    // The deployed quote endpoint accepts quantities, not a historical date.
-    // Never present today's price as a past visit's expense. Core selects
-    // and saves the applicable historical rate when the expense is posted.
-    if(past&&!useSaved){costStatus='historical-pending';if(editing)updateCostLabels();else render();return;}
     const rows=entries.map(({itemId,unit,quantity})=>({itemId,unit,quantity:quantity===''?null:quantity}));
-    // For posted rows the quote's money is ignored; only converted quantity
-    // is used if recipe and accounting units differ.
-    const historical=useSaved?serverCostRequest('/records/'+encodeURIComponent(record.id)+'/consumption-costs'):Promise.resolve(null);
-    void historical.then(async savedRows=>{
-      const needConversion=useSaved&&entries.some(entry=>!entry.norm&&savedRows.some(row=>costKey(row.procedureId,row.itemId)===costKey(entry.procedureId,entry.itemId)&&unitKey(row.unit)!==unitKey(entry.unit)));
-      const needQuote=!past&&(entries.some(entry=>entry.norm)||!useSaved)||needConversion;
-      const quotes=needQuote?await serverCostRequest('/consumption-costs/quote',{rows}).catch(error=>{if(!useSaved)throw error;return [];}):[];
-      return [past?quotes.map(row=>({...row,amount:null})):quotes,savedRows];
-    }).then(([quotes,savedRows])=>{
+    void serverCostRequest('/consumption-costs/quote',{recordId:text(record.id),date,rows}).then(quotes=>{
       if(!layer.isConnected||revision!==costRevision)return;
-      costMap=recordExpenseViewCosts(entries,quotes,savedRows);costStatus='ready';
+      costMap=recordExpenseViewCosts(entries,quotes);costStatus='ready';
       if(editing)updateCostLabels();else render();
     }).catch(()=>{
       if(!layer.isConnected||revision!==costRevision)return;
