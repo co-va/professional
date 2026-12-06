@@ -674,17 +674,23 @@ try {
   await stockMenu.waitFor({state:'detached'});
   await stockZ2.evaluate(node=>node.v2Close?.());
   await stockZ2.waitFor({state:'detached'});
-  // Return to the mobile deck via the same real gesture as Stock.
+  // Start the independent supplier scenario with a clean Journal shell.
+  // The earlier Stock scenario can leave the deck in the middle of closing.
   await page.evaluate(()=>{location.hash='journal';});
-  await page.waitForFunction(()=>location.hash==='#journal' && !document.querySelector('[data-v2-z-layer]') && !document.querySelector('[data-v2-app]').classList.contains('has-v2-modal'));
-  await mobileEdge.waitFor({state:'visible'});
-  const supplierEdge=await mobileEdge.boundingBox();
-  assert.ok(supplierEdge);
-  const supplierSwipeX=supplierEdge.x+Math.min(8,supplierEdge.width/2),supplierSwipeY=supplierEdge.y+supplierEdge.height/2;
-  await page.mouse.move(supplierSwipeX,supplierSwipeY);
-  await page.mouse.down();
-  await page.mouse.move(supplierSwipeX+Math.min(240,390-supplierSwipeX-12),supplierSwipeY,{steps:12});
-  await page.mouse.up();
+  await page.reload({waitUntil:'domcontentloaded',timeout:60000});
+  await page.waitForFunction(()=>location.hash==='#journal' && !document.querySelector('[data-v2-z-layer]') && document.querySelector('[data-v2-app]') && !document.querySelector('[data-v2-app]').classList.contains('has-v2-modal'));
+  for(let attempt=0;attempt<3;attempt++){
+    if(await shell.evaluate(node=>node.classList.contains('is-deck-open')))break;
+    await mobileEdge.waitFor({state:'visible'});
+    const supplierEdge=await mobileEdge.boundingBox();
+    assert.ok(supplierEdge);
+    const supplierSwipeX=supplierEdge.x+Math.min(8,supplierEdge.width/2),supplierSwipeY=supplierEdge.y+supplierEdge.height/2;
+    await page.mouse.move(supplierSwipeX,supplierSwipeY);
+    await page.mouse.down();
+    await page.mouse.move(supplierSwipeX+Math.min(240,390-supplierSwipeX-12),supplierSwipeY,{steps:12});
+    await page.mouse.up();
+    try{await page.waitForFunction(()=>document.querySelector('[data-v2-app]').classList.contains('is-deck-open'),null,{timeout:2000});break;}catch(error){if(attempt===2)throw error;}
+  }
   await page.waitForFunction(()=>document.querySelector('[data-v2-app]').classList.contains('is-deck-open'));
   await shell.locator('[data-v2-root-item="inventory"]').click({timeout:15000});
   await page.waitForFunction(()=>document.querySelector('[data-v2-app]').classList.contains('is-e-open'));
