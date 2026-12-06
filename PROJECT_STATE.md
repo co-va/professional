@@ -1,3 +1,6 @@
+## 06.12.2026 — Аналитика в карточке Остатков
+В существующей Q товара под картой — одна общая пиктограмма графика, открывает историю в той же Q, без изменения карточек/таблиц других разделов. Бегунок по датам выбирает серверный период, видны исходные данные даже при отсутствующей ставке, отдельно ошибки API/отсутствие периода/пересчёта. Клиент не вычисляет себестоимость. Исходные исторические цены счетов не подменены эквивалентом (явная подпись). Проверена изолированная логика дат и отображения known/missing/error; native CI, Amvera и личная приёмка Preview ожидаются. В этой ветке не изменялись редакторы Остатков и расходников, первоначальная ветка переиспользована без их правок.
+
 ## 06.12.2026 — Unified dated Core pricing (candidate)
 - The expense table uses only Core dated recipe quotes, including saved visits. No allocation of stored aggregate money in the client. A known rate opens its period/source and the linked catalog.
 - Supplier import requires an explicit effective date. History opens an existing catalog and allows date correction through Core; the original file remains downloadable. No new UI primitives.
