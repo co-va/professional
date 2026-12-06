@@ -57,7 +57,17 @@ async function inventoryRequest(path = '', options = {}) {
   // The older server accepts arbitrary item fields but silently ignores position.
   verifySnapshot?.(payload);
   if (changing) stockRevision++;
-  const next = applyInventorySnapshot(payload);
+  const confirmedRevision=stockRevision;
+  // Monetary projection is read from the Professional server, never from
+  // legacy Core card price fields. A failed price read must not undo a
+  // confirmed stock mutation or present a fabricated value.
+  let priceRows=[];
+  try{priceRows=await loadInventoryUnitPrices(token);}catch{}
+  if(getAuthToken()!==token||confirmedRevision!==stockRevision)return getInventorySnapshot();
+  const byId=new Map(priceRows.map(row=>[row.itemId,row]));
+  const next = applyInventorySnapshot({...payload,items:(Array.isArray(payload.items)?payload.items:[]).map(item=>({
+    ...item,warehousePrice:byId.get(String(item.itemId))??null
+  }))});
   rememberSnapshot(token);
   return next;
 }
@@ -711,6 +721,26 @@ export async function removeInventoryCriterionValueAndAssignments(group, value) 
     throw new Error('Назначения сняты (' + released +
       '), но значение ещё не удалено. Повторите действие. ' + detail);
   }
+}
+
+// One tenant-scoped batch, not a separate request per stock row.
+async function loadInventoryUnitPrices(token){
+  if(!token)throw Error('Требуется авторизация.');
+  const response=await fetch('/api/professional/inventory/unit-prices',{
+    headers:{Authorization:'Bearer '+token,Accept:'application/json'},cache:'no-store',
+    signal:AbortSignal.timeout(10000),redirect:'error',
+  });
+  const result=await response.json();
+  if(!response.ok||getAuthToken()!==token||!result.today||!Array.isArray(result.items))throw Error('Себестоимость недоступна.');
+  const ids=new Set();
+  for(const row of result.items){
+    if(!row||typeof row.itemId!=='string'||ids.has(row.itemId)||
+      !['г','мл','шт.'].includes(row.accountingUnit)||
+      !(row.unitCost===null||typeof row.unitCost==='number'&&Number.isFinite(row.unitCost)&&row.unitCost>=0))
+      throw Error('Некорректные данные себестоимости.');
+    ids.add(row.itemId);
+  }
+  return result.items;
 }
 
 /** Read-only stock analytics belongs to the Professional backend, not a supplier catalog. */

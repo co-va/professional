@@ -1447,7 +1447,7 @@ function stockTablePreview(item,edit){
   const context=stockTableDraftContext(item,changes);
   // Core's cached unit price belongs to the saved card, not a local price/content draft.
   const pricingChanged=['price','contentAmount','tareWeight','consumeUnit','receiptUnit','packageQuantity'].some(key=>changes.has(key));
-  const preview=pricingChanged?{...context,baseUnitPrice:null}:context;
+  const preview=pricingChanged?{...context,warehousePrice:null}:context;
   try{return {...preview,...stockTablePatch(item,changes,inventoryCriterionGroups(),{partial:true}).patch};}
   catch{return preview;}
 }

@@ -264,14 +264,12 @@ export function stockConsumptionAmount(price,quantity,contents){
   return [p,q,c].every(Number.isFinite)&&p>=0&&q>=0&&c>0?p*q/c:null;
 }
 
-// Saved prices are supplied by Core in the configured consumption unit.
-// Legacy API responses may expose only the same accounting-unit rate.
+// All stock cost displays consume the same Professional projection.
 export function stockCardCurrentExpense(item){
-  const unit=item.consumeUnit||item.unit||'';
-  const canonical=value=>String(value??'').trim().toLowerCase().replace(/\.$/,'');
-  const raw=Object.prototype.hasOwnProperty.call(item,'consumeUnitPrice')?item.consumeUnitPrice:
-    canonical(unit)===canonical(item.unit)?item.baseUnitPrice:null;
-  const value=raw==null||raw===''||!Number.isFinite(Number(raw))||Number(raw)<0?null:Number(raw);
+  const projection=item.warehousePrice;
+  const unit=projection?.accountingUnit||'';
+  const raw=projection?.unitCost;
+  const value=typeof raw==='number'&&Number.isFinite(raw)&&raw>=0&&['г','мл','шт.'].includes(unit)?raw:null;
   return {value,unit};
 }
 

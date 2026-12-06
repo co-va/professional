@@ -106,9 +106,13 @@ export function convertStockQuantity(item,value,from,to=stockUnit(item),{wholeRe
   return quantity(result);
 }
 // A purchase fact is the only monetary input. The card contains no price.
-export function calculateStockPrice(item,purchase){
+function exactStockRate(item,purchase){
   const amount=nonnegative(purchase?.purchasePrice),f=factor(item,purchase?.receiptUnit);
-  return {accountingUnit:stockUnit(item),unitCost:amount&&f?money(divide(amount,f)):null};
+  return amount&&f?divide(amount,f):null;
+}
+export function calculateStockPrice(item,purchase){
+  const rate=exactStockRate(item,purchase);
+  return {accountingUnit:stockUnit(item),unitCost:rate?money(rate):null};
 }
 export function quoteStockConsumption(item,history,{date,quantity:value,unit:requested}){
   const q=nonnegative(value),unit=normalizeStockUnit(requested)||stockUnit(item);
@@ -117,9 +121,9 @@ export function quoteStockConsumption(item,history,{date,quantity:value,unit:req
   if(!f)return {unit,quantity:quantity(q),stockQuantity:null,unitCost:null,amount:null,purchaseFact};
   const stockQuantity=multiply(q,f);
   if(stockUnit(item)==='шт.'&&!isWhole(stockQuantity))throw Error('Штучный товар нельзя расходовать частично.');
-  const unitCost=calculateStockPrice(item,purchaseFact).unitCost;
-  return {unit,quantity:quantity(q),stockQuantity:quantity(stockQuantity),unitCost,
-    amount:unitCost==null?null:money(multiply(stockQuantity,decimal(unitCost))),purchaseFact};
+  const rate=exactStockRate(item,purchaseFact);
+  return {unit,quantity:quantity(q),stockQuantity:quantity(stockQuantity),unitCost:rate?money(rate):null,
+    amount:rate?money(multiply(stockQuantity,rate)):null,purchaseFact};
 }
 // Ledger facts, not catalog availability. Only completed movements contribute.
 // All arithmetic is integer thousandths of the ledger unit.

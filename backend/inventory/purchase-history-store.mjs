@@ -14,6 +14,15 @@ export function createPurchaseHistoryStore(db){
     const result=await client.query('SELECT '+columns+relation+' WHERE h.tenant_id=$1 AND h.item_id=$2 ORDER BY h.effective_from, h.recorded_at, h.source_kind, h.source_id',[tenant(tenantId),item(itemId)]);
     return purchaseHistory(result.rows.map(row),itemId);
   }
+  async function historyAll(tenantId,client=db){
+    const result=await client.query('SELECT '+columns+relation+' WHERE h.tenant_id=$1 ORDER BY h.item_id,h.effective_from,h.recorded_at,h.source_kind,h.source_id',[tenant(tenantId)]);
+    const grouped=new Map();
+    for(const fact of result.rows.map(row)){
+      if(!grouped.has(fact.itemId))grouped.set(fact.itemId,[]);
+      grouped.get(fact.itemId).push(fact);
+    }
+    return grouped;
+  }
   async function itemExists(tenantId,itemId,client=db){
     const result=await client.query('SELECT 1 FROM warehouse_item WHERE tenant_id=$1 AND item_id=$2',[tenant(tenantId),item(itemId)]);
     return result.rows.length===1;
@@ -46,5 +55,5 @@ export function createPurchaseHistoryStore(db){
     }catch(error){await tx.query('ROLLBACK').catch(()=>{});throw error;}
     finally{tx.release();}
   }
-  return {history,at,append,commitSource,itemExists};
+  return {history,historyAll,at,append,commitSource,itemExists};
 }

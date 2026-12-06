@@ -59,6 +59,11 @@ export function stockCardView(state,today=DAY()){
   return {itemId:item.itemId,item,today,version:state.version,contents:stockReceiptContents(item),
     purchaseHistory:rows,currentPurchase:purchase,...calculateStockPrice(item,purchase)};
 }
+export function stockPriceProjection(state,today=DAY()){
+  const view=stockCardView(state,today);
+  return {itemId:view.itemId,currentPurchase:view.currentPurchase,
+    accountingUnit:view.accountingUnit,unitCost:view.unitCost};
+}
 export function planStockCardEdit(state,input){
   if(input.expectedVersion!==state.version)throw statusError(409,'Карточка изменилась.');
   return cleanItem(state.item,input.patch);
@@ -85,6 +90,14 @@ export function createWarehouseCardStore(db){
   }
   return {
     read:(tenantId,itemId)=>transaction(tx=>state(tx,tenantId,itemId),true),
+    readPrices:(tenantId,today)=>transaction(async tx=>{
+      const cards=await tx.query('SELECT '+SELECT+' FROM warehouse_item WHERE tenant_id=$1 ORDER BY item_id',[tenantId]);
+      const byItem=await prices.historyAll(tenantId,tx);
+      return cards.rows.map(row=>{
+        const item=fromRow(row);
+        return stockPriceProjection({item,purchaseHistory:byItem.get(item.itemId)||[]},today);
+      });
+    },true),
     edit:(tenantId,itemId,input)=>transaction(async tx=>{
       const before=await state(tx,tenantId,itemId,true),item=planStockCardEdit(before,input);
       await tx.query('UPDATE warehouse_item SET '+DB_FIELDS.map((k,i)=>k+'=$'+(i+3)).join(',')+' WHERE tenant_id=$1 AND item_id=$2',[tenantId,itemId,...values(item)]);
@@ -123,16 +136,25 @@ export function createStockCardHandler({warehouseDb,coreOrigin=process.env.PROFE
   }
   return async function handle(req,res){
     const m=/^\/inventory\/items\/([^/?#]+)\/(unit-rules|purchase-history)$/.exec(req.url||'');
-    if(!m)return false;
-    const methods=m[2]==='purchase-history'?['GET']:['GET','POST','PUT'];
+    const batch=req.url==='/inventory/unit-prices';
+    if(!m&&!batch)return false;
+    const methods=batch||m[2]==='purchase-history'?['GET']:['GET','POST','PUT'];
     if(!methods.includes(req.method)){res.setHeader('Allow',methods.join(', '));reply(res,405,{message:'Метод не поддерживается.'});return true;}
     const auth=req.headers.authorization;
     if(typeof auth!=='string'||!/^Bearer [^\s]+$/.test(auth)){reply(res,401,{message:'Требуется авторизация.'});return true;}
     if(!storage){reply(res,503,{message:'Хранилище склада Professional не подключено.'});return true;}
-    let id;try{id=decodeURIComponent(m[1]);}catch{id='';}
-    if(!id||id.length>200||/[\x00-\x1f/\\]/.test(id)){reply(res,400,{message:'Некорректная позиция.'});return true;}
+    let id='';
+    if(!batch){
+      try{id=decodeURIComponent(m[1]);}catch{id='';}
+      if(!id||id.length>200||/[\x00-\x1f/\\]/.test(id)){reply(res,400,{message:'Некорректная позиция.'});return true;}
+    }
     try{
       const tenant=await actor(auth);
+      if(batch){
+        const today=historyToday();
+        reply(res,200,{today,items:await storage.readPrices(tenant,today)});
+        return true;
+      }
       if(req.method==='GET'){reply(res,200,stockCardView(await storage.read(tenant,id),historyToday()));return true;}
       let raw='',size=0;
       for await(const part of req){size+=part.length;if(size>65536){reply(res,413,{message:'Слишком большой запрос.'});return true;}raw+=part.toString();}

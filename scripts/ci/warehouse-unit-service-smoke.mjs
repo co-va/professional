@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {planStockCardEdit,stockCardView,normalizeUnitPatch} from '../../backend/inventory/warehouse-unit-service.mjs';
+import {planStockCardEdit,stockCardView,stockPriceProjection,normalizeUnitPatch} from '../../backend/inventory/warehouse-unit-service.mjs';
 const today='2026-12-07';
 const item={itemId:'11N',name:'Краситель',code:null,receiptUnit:'шт.',accountingUnit:'г',measuredAmount:107,tareWeight:20,piecesPerPackage:null,canConsume:true,canSell:false};
 const purchaseHistory=[{itemId:'11N',sourceId:'2012',kind:'price-list-imported',effectiveFrom:'2012-01-01',recordedAt:'2026-12-07T10:00:00Z',purchasePrice:696,receiptUnit:'шт.',supplierId:null},
@@ -7,6 +7,7 @@ const purchaseHistory=[{itemId:'11N',sourceId:'2012',kind:'price-list-imported',
 const raw={item,purchaseHistory,version:'v1'};
 const before=stockCardView(raw,today);
 assert.equal(before.unitCost,12.3592);
+assert.deepEqual(stockPriceProjection(raw,today),{itemId:'11N',currentPurchase:before.currentPurchase,accountingUnit:'г',unitCost:12.3592});
 assert.equal(before.currentPurchase.purchasePrice,1075.25);
 assert.equal(before.purchaseHistory.length,2);
 assert.equal(stockCardView(raw,'2012-12-31').currentPurchase.purchasePrice,696);

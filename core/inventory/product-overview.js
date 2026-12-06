@@ -113,7 +113,7 @@ function productCardFields(item, stockScope = INVENTORY_TOTAL_SCOPE) {
     ['name', 'Наименование', item.name],
     ['code','Код',item.code],
     ['sku', 'Артикул', item.sku],
-    ['basePrice', 'Закупка', money(item.currentPurchase?.purchasePrice)],
+    ['basePrice', 'Закупка', money(item.warehousePrice?.currentPurchase?.purchasePrice)],
     ['storage', 'Склад', stockScopeName(stockScope)],
     ['balance', 'Остаток', num(inventoryDisplayBalance(item, stockScope)) + ' ' + (item.unit || '')],
     ['consumption', 'Расход', actualInventoryConsumption(item, stockScope)],
@@ -392,13 +392,14 @@ export function openInventoryProductOverview(itemId, { edit = () => {}, onChange
   moveDesktopQTool(addSupplier,{compactHeader:true});
   layer.querySelector('.modal-sheet')?.setAttribute('aria-label', 'Карточка складской единицы: ' + (initial.name || 'Складская единица'));
 
-  let selectingPrimary=false,currentPurchase=null,purchaseRevision=0;
+  let selectingPrimary=false,warehousePrice=initial.warehousePrice??null,purchaseRevision=0;
   const refreshPurchase=async()=>{
     const revision=++purchaseRevision;
     try{const data=await loadInventoryStockAnalytics(itemId);
       if(revision!==purchaseRevision||!layer.isConnected)return;
-      currentPurchase=data.currentPurchase??null;
-    }catch{if(revision!==purchaseRevision||!layer.isConnected)return;currentPurchase=null;}
+      warehousePrice={itemId:data.itemId,currentPurchase:data.currentPurchase??null,
+        accountingUnit:data.accountingUnit,unitCost:data.unitCost};
+    }catch{if(revision!==purchaseRevision||!layer.isConnected)return;warehousePrice=null;}
     render();
   };
   const render = () => {
@@ -419,7 +420,7 @@ export function openInventoryProductOverview(itemId, { edit = () => {}, onChange
       workspaceHeaderContext({
         title: item.name,
       }),
-      productCardStrip({...item,currentPurchase}),
+      productCardStrip({...item,warehousePrice}),
       supplierRows(item),
       actionBlock(button('Удалить', {variant:'danger',data:'data-inventory-product-delete data-ui-keyboard-action="auxiliary"'}), {className:'people-overview-footer'}),
     ]);

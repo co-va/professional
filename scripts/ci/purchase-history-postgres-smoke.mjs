@@ -62,6 +62,13 @@ try{
     assert.equal(data.purchaseHistory.length,7);
     assert.equal((await fetch(path,{method:'POST',headers:{Authorization:'Bearer owner'}})).status,405);
     assert.equal(data.unitCost,14.1176);
+    const batchPath='http://127.0.0.1:'+backend.address().port+'/inventory/unit-prices';
+    assert.equal((await fetch(batchPath)).status,401);
+    const prices=async token=>fetch(batchPath,{headers:{Authorization:'Bearer '+token}});
+    assert.deepEqual((await (await prices('foreign')).json()).items,[]);
+    assert.equal((await prices('member')).status,403);
+    const projected=(await (await prices('owner')).json()).items;
+    assert.deepEqual(projected,[{itemId:data.itemId,currentPurchase:data.currentPurchase,accountingUnit:data.accountingUnit,unitCost:data.unitCost}]);
     const card='http://127.0.0.1:'+backend.address().port+'/inventory/items/new-tube/unit-rules';
     const headers={Authorization:'Bearer owner','Content-Type':'application/json'};
     const created=await fetch(card,{method:'POST',headers,body:JSON.stringify({patch:{name:'Краситель',receiptUnit:'шт.',accountingUnit:'г',measuredAmount:100,tareWeight:15},initialPurchase:{effectiveFrom:'2026-12-07',purchasePrice:1075.25}})});
@@ -75,6 +82,9 @@ try{
     const after=await edit.json();
     assert.equal(after.purchaseHistory.length,1);
     assert.equal(after.unitCost,10.7525);
+    const refreshed=(await (await prices('owner')).json()).items.find(row=>row.itemId==='new-tube');
+    assert.equal(refreshed.unitCost,10.7525);
+    assert.equal(refreshed.currentPurchase.purchasePrice,1075.25);
     assert.equal((await fetch(card,{method:'PUT',headers,body:JSON.stringify({expectedVersion:after.version,patch:{referencePrice:2}})})).status,400);
 
   }finally{await new Promise(resolve=>backend.close(resolve));}
