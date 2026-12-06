@@ -149,7 +149,7 @@ console.log('PASS: insufficient or missing source stock directs to recount, no z
 // Missing unitsPerOffer in an otherwise identified receipt is not a missing
 // physical mass when the card already documents its contents.
 const expenseStockHelpers=new Function('stockPackPieces','isWeighedInventoryItem','stockConsumptionAmount',stripStockModule(read('core/inventory/stock-table-values.js'))+
-  '\nreturn {stockTableCatalogQuote,stockTableCostReceiptQuantity,stockTableStockUnitCost,stockTablePricingUnitFactor,stockTableReplacementUnitCost,stockTablePackPriceConflict};')(packPieces,item=>['г','мл'].includes(item.unit),stockConsumptionAmount);
+  '\nreturn {stockTableCatalogQuote,stockTableCostReceiptQuantity,stockTableStockUnitCost,stockTablePricingUnitFactor,stockTableReplacementUnitCost,stockTablePackPriceConflict,stockTableCurrentPurchasePrice};')(packPieces,item=>['г','мл'].includes(item.unit),stockConsumptionAmount);
 const expenseSource=read('core/service/procedures/consumables.js');
 const expenseBegin=expenseSource.indexOf('const number = value =>');
 const expenseEnd=expenseSource.indexOf('// Group norms and concrete stock items',expenseBegin);
@@ -168,24 +168,22 @@ assert.deepEqual(tableCost(actualOnly),{value:16,unit:'г'},'Actual purchase onl
 assert.equal(stockConsumptionAmount(1360,1,netContents(100,15,'г')),tableCost(actualOnly).value,'Card and stock table agree');
 assert.equal(expenseUnitCost(actualOnly,'г'),tableCost(actualOnly).value,'Journal and table use one rate');
 const overviewSource=read('core/inventory/product-overview.js');
-const overviewStart=overviewSource.indexOf('function inventoryUnitCost('),overviewEnd=overviewSource.indexOf('function actualInventoryConsumption(',overviewStart);
+const overviewStart=overviewSource.indexOf('function consumptionUnitCost('),overviewEnd=overviewSource.indexOf('function actualInventoryConsumption(',overviewStart);
 assert.ok(overviewStart>=0&&overviewEnd>overviewStart);
-let cardLots=[];
-const cardCost=new Function('getInventorySnapshot','INVENTORY_TOTAL_SCOPE','stockTableReplacementUnitCost','stockTablePackPriceConflict','money','positive',
+const cardCost=new Function('stockTableReplacementUnitCost','money',
   overviewSource.slice(overviewStart,overviewEnd)+'\nreturn consumptionUnitCost;')(
-  ()=>({lots:cardLots}),'total',tableCost,expenseStockHelpers.stockTablePackPriceConflict,
-  value=>Number(value).toLocaleString('ru-RU',{maximumFractionDigits:2})+' ₽',
-  value=>Number(value)>0?Number(value):null);
-assert.equal(cardCost(actualOnly),'≈ 16 ₽/г','Entity card cannot stay blank when editor has documented purchase/content');
-cardLots=[{itemId:'X7A',quantityRemaining:10,unitCost:12,storageLocationId:'work'}];
-assert.equal(cardCost(actualOnly),'12 ₽/г','Known actual lot cost remains historical');
-assert.equal(cardCost(actualOnly,'another'),'≈ 16 ₽/г','Unvalued warehouse uses labelled estimate');
-cardLots=[{itemId:'X7A',quantityRemaining:10,unitCost:1360,storageLocationId:'work'}];
-assert.equal(cardCost(actualOnly),'≈ 16 ₽/г','Known pack-price conflict cannot display as a gram rate');
-cardLots=[{itemId:'X7A',quantityRemaining:10,unitCost:null}];
-assert.equal(cardCost(actualOnly),'≈ 16 ₽/г');
+  tableCost,value=>Number(value).toLocaleString('ru-RU',{maximumFractionDigits:2})+' ₽');
+assert.equal(cardCost(actualOnly),'16 ₽/г','Current calculated price is not approximate');
+assert.equal(cardCost({...actualOnly,lastPurchasePrice:12}),'16 ₽/г','Current field never mixes old purchase and current quote');
 assert.equal(cardCost({...actualOnly,supplierOffers:[],basePrice:null}), '');
-assert.match(overviewSource,/\['baseUnitPrice', 'Себестоимость', consumptionUnitCost\(item, stockScope\)\]/);
+assert.match(overviewSource,/\['baseUnitPrice', 'Себестоимость', consumptionUnitCost\(item\)\]/);
+assert.match(overviewSource,/\['basePrice', 'Закупка', money\(stockTableCurrentPurchasePrice\(item\)\)\]/);
+assert.doesNotMatch(overviewSource,/function inventoryReceiptCost\(|≈/);
+const liquid={...actualOnly,itemId:'CHI11N',grossWeight:107,tareWeight:20,packageQuantity:87,
+  basePrice:1075.25,supplierOffers:[{offerId:'supplier',listPrice:1265,discountPercent:15,effectivePrice:1075.25,unitsPerOffer:null}],lastPurchasePrice:1054/87};
+assert.equal(expenseStockHelpers.stockTableCurrentPurchasePrice(liquid),1075.25);
+assert.equal(cardCost(liquid),'12,36 ₽/г');
+assert.equal(Math.round(expenseUnitCost(liquid,'г')*10*100)/100,123.59);
 assert.equal(tableCost({...actualOnly,supplierOffers:[],basePrice:null,basePriceSource:'unset',referencePrice:1360}),null,'Unpriced locked primary is not guessed');
 
 assert.deepEqual(tableCost({...actualOnly,supplierOffers:[]}),{value:16,unit:'г'},'Confirmed card base price even if offer detail is absent');
@@ -217,6 +215,15 @@ assert.equal(packConflict(expenseTube,{unit:'г',quantity:30,unitCost:16,amount:
 assert.equal(packConflict(undefined,{unit:'г',quantity:30,unitCost:1360,amount:40800}),false);
 
 const recordSource=read('core/records/consumables.js');
+const markupStart=recordSource.indexOf('function expenseCostMarkup('),markupEnd=recordSource.indexOf('export function openRecordConsumptionEditor(',markupStart);
+const costMarkup=new Function('money','escapeHtml',recordSource.slice(markupStart,markupEnd)+'\nreturn expenseCostMarkup;')(v=>Number(v).toLocaleString('ru-RU',{maximumFractionDigits:2})+' ₽',String);
+assert.match(costMarkup([473.78,123.59,35.7,35.7]),/668,77/);
+assert.match(costMarkup([473.778,157.926,92.65]),/724,36/);
+assert.match(costMarkup([473.778,123.592,35.7,35.7,473.778,157.926,92.65]),/1\s393,13/);
+assert.match(costMarkup([12.3591954*10]),/123,59/);
+assert.match(costMarkup([null]),/—/);
+assert.match(costMarkup([12.36,null]),/12,36 ₽\*/);
+
 const viewBegin=recordSource.indexOf('export function recordExpenseViewCosts('),viewEnd=recordSource.indexOf('function expenseQuantityTotals(',viewBegin);
 assert.ok(viewBegin>=0&&viewEnd>viewBegin);
 const viewCosts=new Function('text','procedureConsumableSummary','procedureConsumableFactor','procedureConsumablePackPriceConflict',

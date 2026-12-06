@@ -76,6 +76,11 @@ function stockTablePurchaseEvidence(item){
   if(item.primaryOfferId&&item.basePriceSource!=='reference')return {full:null,purchase:null,units:null,offer:null};
   return {full:reference,purchase:reference,units:null,offer:null};
 }
+// Same current confirmed purchase quote used for the cost calculation.
+// A historical lot price is not the current purchase quote.
+export function stockTableCurrentPurchasePrice(item){
+  return stockTablePurchaseEvidence(item).purchase;
+}
 export function stockTableCatalogQuote(item){
   const {full,purchase,units,offer}=stockTablePurchaseEvidence(item);
   const linked=Boolean(offer||item.primaryOfferId&&item.basePriceSource==='primary-offer');

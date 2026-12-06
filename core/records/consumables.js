@@ -114,7 +114,8 @@ function expenseTotalsMarkup(rows){
 function expenseCostMarkup(costs){
   const known=costs.filter(value=>value!=null&&Number.isFinite(value));
   if(!known.length)return '<span class="record-expense-cost" title="Себестоимость не рассчитана">—</span>';
-  const total=known.reduce((sum,value)=>sum+value,0),partial=known.length!==costs.length;
+  // Sum the displayed monetary line amounts in integer kopecks, not hidden fractions.
+  const total=known.reduce((sum,value)=>sum+Math.round((value+Number.EPSILON)*100),0)/100,partial=known.length!==costs.length;
   return '<span class="record-expense-cost" title="'+(partial?'Неполная себестоимость':'Себестоимость')+'">'+escapeHtml(money(total))+(partial?'*':'')+'</span>';
 }
 
