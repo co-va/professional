@@ -6,7 +6,7 @@ import { apiRequest } from '../auth.js';
 import { getInventoryItems, getInventoryMovements } from '../inventory/data.js';
 import { loadInventory, previewInventoryHistoricalCosts, applyInventoryHistoricalCosts } from '../inventory/service.js';
 import { getRecords } from '../record/index.js';
-import { openConsumablePicker, procedureConsumableSummary, procedureConsumableUnit, procedureConsumableFactor } from '../service/procedures/consumables.js';
+import { openConsumablePicker, procedureConsumableSummary, procedureConsumableUnit, procedureConsumableFactor, procedureConsumablePackPriceConflict } from '../service/procedures/consumables.js';
 
 const clone = value => JSON.parse(JSON.stringify(value));
 const text = value => String(value ?? '').trim();
@@ -36,14 +36,23 @@ function actualGroups(record, procedureId) {
 // Posted expenses use the net historical movement cost for the same
 // procedure/item. Core aggregates identical items across recipes, so the
 // per-recipe allocation is proportional to the quantity actually consumed.
-export function recordExpenseViewCosts(recordId, posted, services, items, movements) {
+export function recordExpenseViewCosts(recordId, posted, services, items, movements, repairPlan=null) {
   const byId=new Map(items.map(item=>[text(item.itemId),item]));
   const key=(serviceId,itemId)=>JSON.stringify([text(serviceId),text(itemId)]);
   const ledger=new Map(), required=new Map();
+  // When the server reports unreliable historical pricing, use a single
+  // explicitly labelled current-price estimate for the entire visit. Never
+  // mix corrupted historical sums with correct-looking current row values.
+  let estimated=posted&&Boolean(repairPlan?.changes?.length || repairPlan?.unresolved?.some(row=>[
+    'allocated-pack-price','ambiguous-pack-conversion','ambiguous-historical-source',
+    'inconsistent-saved-cost','allocation-evidence','record-reversal',
+  ].includes(row.reason)));
+
   if(posted) {
     for(const movement of movements) {
       if(movement.sourceType!=='record-consumption'||text(movement.sourceId||movement.recordId)!==text(recordId))continue;
       for(const line of movement.lines||[]){
+        if(procedureConsumablePackPriceConflict(byId.get(text(line.itemId)),line))estimated=true;
         const k=key(movement.procedureKey,line.itemId);
         const entry=ledger.get(k)||{quantity:0,amount:0,known:true,unit:line.unit};
         const sign=line.direction==='OUT'?1:line.direction==='IN'?-1:0;
@@ -65,8 +74,8 @@ export function recordExpenseViewCosts(recordId, posted, services, items, moveme
       required.set(k,entry);
     }
   }
-  return (service,row,norm=false)=>{
-    if(!posted||norm){
+  const cost=(service,row,norm=false)=>{
+    if(!posted||norm||estimated){
       const result=procedureConsumableSummary([row],items);
       return result.calculated?result.total:null;
     }
@@ -75,6 +84,8 @@ export function recordExpenseViewCosts(recordId, posted, services, items, moveme
     const factor=procedureConsumableFactor({...byId.get(text(row.itemId)),unit:entry.unit},row.unit);
     return factor==null?null:entry.amount/entry.quantity*Number(row.quantity)*factor;
   };
+  cost.estimated=estimated;
+  return cost;
 }
 
 function expenseQuantityTotals(rows){
@@ -177,7 +188,7 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
   // Core preview has candidates or unresolved evidence. No write on opening Q.
   function syncRepairAction(){
     const available=posted&&!editing&&signature()===initial&&
-      (repairPlan?.changes?.length||repairPlan?.unresolved?.length);
+      repairPlan?.changes?.length;
     repairHost.hidden=!available;
     repairHost.innerHTML=available?button('Проверить себестоимость',{
       variant:'outline',data:'data-record-cost-repair-open',disabled:busy||repairBusy,
@@ -188,7 +199,7 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
     try{
       const plan=await previewInventoryHistoricalCosts(text(record.id));
       if(!layer.isConnected)return;
-      repairPlan=plan;syncRepairAction();
+      repairPlan=plan;if(!editing)render();else syncRepairAction();
     }catch{
       // Older Core or temporary read failure must not block normal Record.
       repairPlan=null;syncRepairAction();
@@ -297,7 +308,7 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
   function render() {
     disposeReorders.forEach(dispose=>dispose());disposeReorders=[];
     const items=stock();
-    const viewCost=editing?null:recordExpenseViewCosts(record.id,posted,data,[...items.values()],getInventoryMovements());
+    const viewCost=editing?null:recordExpenseViewCosts(record.id,posted,data,[...items.values()],getInventoryMovements(),repairPlan);
     const makeRow=(row,si,gi,ri,norm=false)=>{
       const item=items.get(text(row.itemId));
       return {row,si,gi,ri,norm,k:si+':'+gi+':'+ri,
@@ -327,7 +338,7 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
     host.innerHTML=inventoryTable(groups.flatMap(nestedTableRows),columns,'Расходники',{columnLayout:true});
     const allActual=groups.flatMap(nestedTableRows).filter(row=>!row.norm);
     layer.querySelector('[data-record-consumption-costs]').innerHTML=editing?data.map((service,si)=>'<p class="ui-list__secondary" data-record-consumption-cost="'+si+'"></p>').join(''):
-      (allActual.length?'<p class="record-expense-cost-note">'+(posted?'По складским движениям':'Расчётная себестоимость')+(allActual.some(row=>row.cost==null)?' · * неполная; — нет данных':'')+'</p>':'');
+      (allActual.length?'<p class="record-expense-cost-note">'+(posted&&viewCost?.estimated?'Расчёт по текущим закупочным ценам · исторические суммы требуют сверки':posted?'По складским движениям':'Расчётная себестоимость')+(allActual.some(row=>row.cost==null)?' · * неполная; — нет данных':'')+'</p>':'');
     const entries=applyNestedTableHierarchy(host,groups,{
       // All groups are initially expanded, including historical/saved
       // recipes. Only an explicit user fold is retained during rerender.
