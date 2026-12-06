@@ -187,7 +187,7 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
       const entries=costEntries().filter(entry=>!entry.norm&&entry.procedureId===service.id);
       const values=entries.map(entry=>costMap.get(entry.k));
       const known=values.filter(value=>value!=null);
-      node.textContent=costStatus==='historical-pending'&&entries.length?'Себестоимость по дате записи — после применения':known.length?service.name+' · Себестоимость: '+money(known.reduce((sum,value)=>sum+Math.round(value*100),0)/100)+(known.length!==values.length?' · неполная':''):'';
+      node.textContent=known.length?service.name+' · Себестоимость: '+money(known.reduce((sum,value)=>sum+Math.round(value*100),0)/100)+(known.length!==values.length?' · неполная':''):'';
     });
   }
   function requestCosts(){
@@ -290,8 +290,7 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
     host.innerHTML=inventoryTable(groups.flatMap(nestedTableRows),columns,'Расходники',{columnLayout:true});
     const allActual=groups.flatMap(nestedTableRows).filter(row=>!row.norm);
     const costNotes=[];
-    if(allActual.length&&costStatus==='historical-pending')costNotes.push('Себестоимость по дате записи — после применения');
-    else if(allActual.length&&costStatus==='error')costNotes.push('Не удалось получить себестоимость');
+    if(allActual.length&&costStatus==='error')costNotes.push('Не удалось загрузить себестоимость');
     else if(costStatus==='ready'&&allActual.some(row=>row.cost==null))costNotes.push('* Не все цены известны');
     layer.querySelector('[data-record-consumption-costs]').innerHTML=editing?data.map((service,si)=>'<p class="ui-list__secondary" data-record-consumption-cost="'+si+'"></p>').join(''):
       (costNotes.length?'<p class="record-expense-cost-note">'+costNotes.join(' · ')+'</p>':'');
