@@ -8,6 +8,9 @@
 /* Purchase analytics lives in its own Q; these rules never affect the card. */
 .stock-purchase-analytics{display:grid;gap:16px;min-width:0}
 .stock-purchase-analytics>section{min-width:0}
+.stock-purchase-analytics__card{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
+.stock-purchase-analytics__card>section{min-width:0}
+@media(max-width:767px){.stock-purchase-analytics__history [data-inventory-table]{border-radius:0}}
 .stock-purchase-analytics__summary{display:grid;gap:4px}
 .stock-purchase-analytics__summary strong{font-size:clamp(20px,4vw,25px);font-variant-numeric:tabular-nums}
 .stock-purchase-analytics [data-date-picker]{width:min(100%,180px);margin:0}
