@@ -4,7 +4,7 @@ import {inventoryDesktop,inventoryDesktopHeader,inventoryDesktopFilter,inventory
 import {DATA_EXCHANGE_ICON,VIEW_ICON,BULK_ICON,STORAGE_ADD_ICON,desktopExcelActionLabel} from '../../ui/buttons/index.js';
 import {bindDesktopRailControls} from '../../ui/v2/horizontal-affordance.js';
 import {
-  actionBlock, button, compactButton, emptyState, field, textareaField, modal, mountModal, openNotice,
+  actionBlock, button, compactButton, emptyState, field, textareaField, modal, mountModal, openNotice, datePicker, initDatePickers,
   page, select, list, v2ListEntries, v2ListEntry, v2Section, workspaceHeaderContext,
   mountV2ZLayer, v2ZLayer, v2ZBodySections, setV2ZHeaderRows,
   entityVisualCard, entityCardStack, entityCardRail, openEntityCardAppearanceQ, normalizeEntityCardAppearance,
@@ -1276,6 +1276,7 @@ function openImport(onSaved, fixedCompany=null) {
 
 function openImportPreview(onSaved, file, fixedCompany=null) {
   const layer = mountModal(document.body, modal(
+    datePicker({label:'Действует с',name:'effectiveFrom',required:true,anchored:true,allowClear:false,max:new Date().toISOString().slice(0,10)}) +
     '<div data-counterparty-preview></div><div data-counterparty-target></div>' +
     '<p class="form-error" data-counterparty-import-error role="alert"></p>' +
     actionBlock(button('Загрузить', { data: 'data-counterparty-import-save', disabled: true })),
@@ -1289,12 +1290,15 @@ function openImportPreview(onSaved, file, fixedCompany=null) {
   if(inventoryDesktop(layer))moveDesktopQTool(save);
   const chosenCompany = () => String(fixedCompany?.id||layer.querySelector('[name="counterpartyId"]')?.value || '');
   const proposedName = () => String(layer.querySelector('[name="newCounterpartyName"]')?.value || '').trim();
+  const effectiveFrom=()=>String(layer.querySelector('[name="effectiveFrom"]')?.value||'');
   const sync = () => {
     const nameField = layer.querySelector('[name="newCounterpartyName"]')?.closest('.field');
     if (nameField) nameField.hidden = Boolean(chosenCompany());
-    save.disabled = !result || result.status !== 'READY'
+    save.disabled = !result || result.status !== 'READY' || !effectiveFrom()
       || (!chosenCompany() && (!proposedName() || Boolean(result.ambiguousMatch)));
   };
+  initDatePickers(layer);
+  layer.querySelector('[name="effectiveFrom"]')?.addEventListener('change',sync);
   const check = async () => {
     preview.textContent = 'Проверяем Excel…';
     try {
@@ -1339,6 +1343,7 @@ function openImportPreview(onSaved, file, fixedCompany=null) {
     try {
       imported = await importExcel('', file, {
         ...(counterpartyId ? { counterpartyId } : { name }),
+        effectiveFrom:effectiveFrom(),
         ...(result.format === 'pdf' ? { confirmedPdf: 'true' } : {}),
       });
     } catch (cause) {
@@ -1997,7 +2002,7 @@ function openCounterpartyExcelMenu(anchor,{company=null,getCompanies=()=>[],onSa
   const actions=[
     {id:'import',run:()=>openImport(onSaved,company)},
     {id:'template',run:()=>download('/template/xlsx','counterparties-template.xlsx')},
-    {id:'history',run:()=>openCounterpartyFiles(company?[company]:getCompanies())},
+    {id:'history',run:()=>openCounterpartyFiles(company?[company]:getCompanies(),onSaved)},
   ];
   const layer=mountModal(anchor,modal('<div class="people-action-menu">'+actions.map(action=>button(desktopExcelActionLabel(action.id),{variant:'secondary',data:'data-counterparty-excel-action="'+action.id+'"'})).join('')+'</div>',{title:'Excel',variant:'x',surface:'app',xRole:'action',className:'people-action-popup'}));
   for(const action of actions)layer?.querySelector('[data-counterparty-excel-action="'+action.id+'"]')?.addEventListener('click',()=>{
@@ -2008,31 +2013,77 @@ function openCounterpartyExcelMenu(anchor,{company=null,getCompanies=()=>[],onSa
   return layer;
 }
 
-function openCounterpartyFiles(companies = []) {
+function openCounterpartyFiles(companies = [],onSaved=()=>{}) {
   const entries = companies.flatMap(company =>
     (Array.isArray(company.priceLists) ? company.priceLists : []).map(file => ({ company, file })));
   const content = entries.length
     ? v2ListEntries(entries.map(({ company, file }, index) => v2ListEntry({
       title: company.name,
-      subtitle: 'Версия ' + file.revision + ' · ' +
-        new Date(file.createdAt).toLocaleDateString('ru-RU'),
-      rightTop: file.parserStatus === 'READY' ? String(file._count?.rows || 0) + ' поз.' : 'Нужен Excel',
-      interactive: true, initial: '',
-      data: 'data-company-file-index="' + index + '"', aria: 'Скачать каталог — ' + company.name + ', версия ' + file.revision,
+      subtitle: 'Действует с '+String(file.effectiveFrom||'').slice(0,10).split('-').reverse().join('.'),
+      rightTop: file.parserStatus === 'READY' ? (file.historicalOnly?'История':'Действующий')+' · '+String(file._count?.rows || 0)+' поз.' : 'Нужен Excel',
+      interactive:true,initial:'',
+      data:'data-company-file-index="'+index+'"',aria:'Открыть каталог — '+company.name,
     }))) : '<p>История загрузок пуста.</p>';
-  const layer = mountModal(document.body, modal(content, {
-    title: 'История загрузок', variant: 'q', surface: 'app',
+  const layer=mountModal(document.body,modal(content,{title:'История каталогов',variant:'q',surface:'app'}));
+  layer?.querySelectorAll('[data-company-file-index]').forEach(node=>node.addEventListener('click',()=>{
+    const entry=entries[Number(node.dataset.companyFileIndex)];
+    if(!entry)return;
+    const {company,file}=entry;
+    if(file.parserStatus==='READY'){
+      void openDatedCatalog(company.id,file.id,{supplierName:company.name,onSaved:async()=>{layer.v2Close?.();await onSaved();}}).catch(error=>openNotice({title:'Каталог',message:errText(error)}));
+    }else{
+      void download('/'+urlId(company.id)+'/pricelists/'+urlId(file.id)+'/download','catalog-'+file.revision+'.'+file.format).catch(error=>openNotice({title:'Файл',message:errText(error)}));
+    }
   }));
-  layer?.querySelectorAll('[data-company-file-index]').forEach(node => {
-    node.addEventListener('click', () => {
-      const entry = entries[Number(node.dataset.companyFileIndex)];
-      if (!entry) return;
-      const { company, file } = entry;
-      void download('/' + urlId(company.id) + '/pricelists/' + urlId(file.id) +
-        '/download', 'catalog-' + file.revision + '.' + file.format)
-        .catch(error => openNotice({ title: 'Файл', message: errText(error) }));
-    });
+}
+
+export async function openDatedCatalog(companyId,catalogId,{supplierName='',onSaved=()=>{}}={}){
+  const route='/'+urlId(companyId)+'/pricelists/'+urlId(catalogId);
+  let page=await json(route+'?take=100&skip=0');
+  const file=page.priceList;
+  if(!file?.id)throw Error('Каталог не найден.');
+  const layer=mountModal(document.body,modal(
+    datePicker({label:'Действует с',name:'effectiveFrom',value:String(file.effectiveFrom||'').slice(0,10),required:true,anchored:true,allowClear:false,max:new Date().toISOString().slice(0,10)})+
+    '<p class="ui-list__secondary">Загружен: '+escapeHtml(new Date(file.createdAt).toLocaleDateString('ru-RU'))+'</p>'+
+    actionBlock(button('Сохранить дату',{data:'data-dated-catalog-save'}))+
+    field({label:'Поиск',name:'datedCatalogSearch'})+
+    '<div data-dated-catalog-rows></div>'+
+    actionBlock(button('Назад',{variant:'secondary',data:'data-dated-catalog-prev'})+button('Далее',{variant:'secondary',data:'data-dated-catalog-next'})+button('Скачать файл',{variant:'secondary',data:'data-dated-catalog-download'}))+
+    '<p class="form-error" data-dated-catalog-error role="alert"></p>',
+    {title:supplierName||'Каталог',variant:'q',surface:'app'}));
+  if(!layer)return;
+  initDatePickers(layer);
+  const date=layer.querySelector('[name="effectiveFrom"]'),save=layer.querySelector('[data-dated-catalog-save]'),search=layer.querySelector('[name="datedCatalogSearch"]'),host=layer.querySelector('[data-dated-catalog-rows]'),error=layer.querySelector('[data-dated-catalog-error]'),prev=layer.querySelector('[data-dated-catalog-prev]'),next=layer.querySelector('[data-dated-catalog-next]');
+  let skip=0,revision=0;
+  const render=()=>{
+    host.innerHTML=inventoryTable(page.rows||[],[
+      {key:'name',label:'Наименование',render:row=>escapeHtml(row.name||'')},
+      {key:'sku',label:'Артикул',render:row=>escapeHtml(row.supplierSku||'')},
+      {key:'price',label:'Закупка',render:row=>row.effectivePrice==null?'—':money(row.effectivePrice)}
+    ],'Каталог');
+    prev.disabled=skip===0;next.disabled=skip+100>=Number(page.total||page.count||0);
+  };
+  const load=async(offset)=>{
+    const run=++revision;
+    try{const result=await json(route+'?take=100&skip='+offset+'&search='+encodeURIComponent(search.value||''));
+      if(run!==revision||!layer.isConnected)return;page=result;skip=offset;error.textContent='';render();
+    }catch(cause){if(run===revision)error.textContent=errText(cause);}
+  };
+  search.addEventListener('input',()=>void load(0));
+  prev.addEventListener('click',()=>void load(Math.max(0,skip-100)));
+  next.addEventListener('click',()=>void load(skip+100));
+  layer.querySelector('[data-dated-catalog-download]').addEventListener('click',()=>void download(route+'/download','catalog-'+file.revision+'.'+file.format).catch(cause=>{error.textContent=errText(cause);}));
+  save.addEventListener('click',async()=>{
+    if(!date.value)return;
+    save.disabled=true;error.textContent='';
+    try{
+      const changed=await json(route,{method:'PUT',body:{effectiveFrom:date.value}});
+      if(String(changed?.effectiveFrom||'').slice(0,10)!==date.value)throw Error('Дата не подтверждена сервером.');
+    }catch(cause){error.textContent=errText(cause);save.disabled=false;return;}
+    layer.v2Close?.();
+    try{await loadInventory();await onSaved();}catch(cause){openNotice({title:'Дата сохранена',message:'Не удалось обновить экран: '+errText(cause)});}
   });
+  render();
 }
 
 async function openCompany(companyId, root, onChanged = () => {}, { initialCompanies = null, catalogCache = null } = {}) {
