@@ -8,6 +8,7 @@ const db=new Pool({connectionString:process.env.WAREHOUSE_TEST_DATABASE_URL});
 try{
   await db.query(readFileSync('backend/inventory/schema.sql','utf8'));
   const store=createPurchaseHistoryStore(db);
+  await db.query("INSERT INTO warehouse_counterparty VALUES ('tenant-a','supplier-a','Поставщик А')");
   const fixture={itemId:'11N',supplierId:'supplier-a',receiptUnit:'шт.'};
   const source=(kind,sourceId,effectiveFrom,purchasePrice)=>({...fixture,kind,sourceId,effectiveFrom,purchasePrice});
   await store.commitSource('tenant-a',async tx=>{
@@ -61,6 +62,22 @@ try{
     assert.equal(data.purchaseHistory.at(-1).purchasePrice,1300);
     assert.equal(data.purchaseHistory.length,7);
     assert.equal((await fetch(path,{method:'POST',headers:{Authorization:'Bearer owner'}})).status,405);
+    assert.equal(data.unitCost,14.1176);
+    const card='http://127.0.0.1:'+backend.address().port+'/inventory/items/new-tube/unit-rules';
+    const headers={Authorization:'Bearer owner','Content-Type':'application/json'};
+    const created=await fetch(card,{method:'POST',headers,body:JSON.stringify({patch:{name:'Краситель',receiptUnit:'шт.',accountingUnit:'г',measuredAmount:100,tareWeight:15},initialPurchase:{effectiveFrom:'2026-12-07',purchasePrice:1075.25}})});
+    assert.equal(created.status,201,created.ok?undefined:await created.text());
+    const saved=await created.json();
+    assert.equal(saved.currentPurchase.purchasePrice,1075.25);
+    assert.equal(saved.unitCost,12.65);
+    assert.equal(saved.purchaseHistory.length,1);
+    const edit=await fetch(card,{method:'PUT',headers,body:JSON.stringify({expectedVersion:saved.version,patch:{tareWeight:null}})});
+    assert.equal(edit.status,200,edit.ok?undefined:await edit.text());
+    const after=await edit.json();
+    assert.equal(after.purchaseHistory.length,1);
+    assert.equal(after.unitCost,10.7525);
+    assert.equal((await fetch(card,{method:'PUT',headers,body:JSON.stringify({expectedVersion:after.version,patch:{referencePrice:2}})})).status,400);
+
   }finally{await new Promise(resolve=>backend.close(resolve));}
   console.log('PASS: PostgreSQL history, source transaction rollback, idempotency, original dates, tenant isolation, current projection');
 }finally{await db.end();}
