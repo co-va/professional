@@ -395,6 +395,7 @@ export function openRecords({
   if (!owner) return null;
   const backEnabled = Boolean(stepBack || state.recordId);
   let currentRenderer = null;
+  let procedureSelection = null;
   const stepHistory = [];
   let restoringHistory = false;
 
@@ -415,6 +416,8 @@ export function openRecords({
   };
 
   const enterStep = (step, renderer) => {
+    procedureSelection?.destroy?.();
+    procedureSelection = null;
     currentRenderer = renderer;
     if (!backEnabled) return;
     if (restoringHistory) {
@@ -590,8 +593,6 @@ export function openRecords({
     const available = source.procedures(state.workplaceId);
     const selected = new Map(state.procedures.map((entry) => [String(entry.id || ''), entry]));
     const canContinue = () => selected.size > 0 && [...selected.values()].every(entry => entry.duration > 0);
-    let controller = null;
-
     const render = () => {
       const body = recordProcedureList(available.map((item) => ({
         id: source.procedureId(item),
@@ -635,8 +636,7 @@ export function openRecords({
         }));
       };
       syncDurationFields();
-      controller?.destroy?.();
-      controller = initMultiSelect(view?.body, {
+      procedureSelection = initMultiSelect(view?.body, {
         selectedValues: [...selected.keys()],
         selector: '[data-records-procedure]',
         valueAttribute: 'recordsProcedure',
