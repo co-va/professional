@@ -13,6 +13,10 @@ export function createPurchaseHistoryStore(db){
     const result=await client.query('SELECT '+columns+' FROM warehouse_purchase_history WHERE tenant_id=$1 AND item_id=$2 ORDER BY effective_from, recorded_at, source_kind, source_id',[tenant(tenantId),item(itemId)]);
     return purchaseHistory(result.rows.map(row),itemId);
   }
+  async function itemExists(tenantId,itemId,client=db){
+    const result=await client.query('SELECT 1 FROM warehouse_item WHERE tenant_id=$1 AND item_id=$2',[tenant(tenantId),item(itemId)]);
+    return result.rows.length===1;
+  }
   async function at(tenantId,itemId,date,client=db){return purchasePriceAt(await history(tenantId,itemId,client),itemId,date);}
   async function append(tx,tenantId,input){
     if(typeof tx?.query!=='function'||tx===db)throw Error('Запись цены требует транзакцию исходной операции.');
@@ -42,5 +46,5 @@ export function createPurchaseHistoryStore(db){
     }catch(error){await tx.query('ROLLBACK').catch(()=>{});throw error;}
     finally{tx.release();}
   }
-  return {history,at,append,commitSource};
+  return {history,at,append,commitSource,itemExists};
 }
