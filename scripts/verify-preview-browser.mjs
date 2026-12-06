@@ -277,7 +277,11 @@ try {
       }
       if(/\/inventory\/records\/[^/]+\/consumption-costs$/.test(url.pathname)){
         costReads++;
-        return r.fulfill({status:500,contentType:'application/json',body:'{}'});
+        const rows=timelineFixture?[
+          {procedureId:'smoke-journal-service',itemId:'smoke-stock-a',unit:'г',quantity:32,unitCost:16.35,amount:523.2},
+          {procedureId:'smoke-journal-service',itemId:'smoke-stock-b',unit:'мл',quantity:10,unitCost:null,amount:null}
+        ]:[];
+        return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({rows})});
       }
       if(url.pathname.endsWith('/inventory/cost-repair/preview')||url.pathname.endsWith('/inventory/cost-repair/apply')){
         if(url.pathname.endsWith('/preview'))repairReads++;else repairWrites++;
@@ -2167,6 +2171,7 @@ try {
     {name:'Длина',items:[{itemId:'smoke-stock-a',quantity:20,unit:'г'},{itemId:'smoke-stock-b',quantity:10,unit:'мл'}]},
   ]}];
   timelineFixture=true;
+  const datedQuoteCountBeforeSaved=datedQuotes.filter(q=>q.recordId==='smoke-journal-record-a').length;
   smokeStock.movements.push({movementId:'conflicting-snapshot',kind:'CONSUMPTION',sourceType:'record-consumption',
     sourceId:'smoke-journal-record-a',procedureKey:'smoke-journal-service',lines:[{itemId:'smoke-stock-a',unit:'г',quantity:32,direction:'OUT',amount:44472,unitCost:1389.75}]});
   await page.reload({waitUntil:'domcontentloaded',timeout:60000});
@@ -2188,11 +2193,11 @@ try {
   assert.equal(readMoney(amounts[1]),327);
   assert.equal(amounts[2],'—','Missing saved price stays unknown, not current quote');
   assert.equal(readMoney(await expenseTable.locator('[data-record-expense-service] [data-table-column="cost"]').innerText()),523.2);
-  assert.equal(costReads,0,'Journal never reads legacy stored movement prices');
-  assert.deepEqual(datedQuotes.at(-1),{date:'2026-01-05',recordId:'smoke-journal-record-a'});
+  assert.ok(costReads>0,'Saved visit reads materialized Core costs');
+  assert.equal(datedQuotes.filter(q=>q.recordId==='smoke-journal-record-a').length,datedQuoteCountBeforeSaved,'Saved expenses do not request new valuations');
   assert.equal(repairWrites,0,'Journal never writes historical costs on read');
   assert.equal(repairReads,0,'Journal never scans historical repair on read');
   assert.equal(await expenseQ.locator('.record-expense-total').count(),0);
-  console.log('PASS: Journal uses Core date-aware row amounts despite conflicting ledger, without local calculation or repair');
+  console.log('PASS: Journal reads materialized Core amounts without recalculation or repair');
   assert.equal(errors.length,0,errors.join('\n'));
 } finally {await browser.close();}
