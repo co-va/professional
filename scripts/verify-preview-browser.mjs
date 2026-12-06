@@ -2148,7 +2148,8 @@ try {
   assert.equal(await expenseAction.isVisible(),true);
   assert.equal(await expenseAction.innerText(),'Применить');
   assert.equal(await expenseAction.evaluate(node=>node.classList.contains('ui-button--outline')),false);
-  assert.match(await expenseQ.locator('.record-expense-cost-note').innerText(),/по дате записи/);
+  assert.equal(await expenseQ.locator('.record-expense-cost-note').count(),0,'No implementation caption in historical recipe');
+  assert.ok((await expenseTable.locator('tr[data-record-consumption-row] td[data-table-column="cost"]').allTextContents()).every(value=>value==='—'),'No current cost substituted for an unsaved historical expense');
   assert.equal(quoteReads,quoteReadsBeforeHistory,'Past recipe never requests current money');
   await expenseQ.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await expenseQ.waitFor({state:'detached'});
