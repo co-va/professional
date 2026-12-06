@@ -37,21 +37,26 @@ try{
 }finally{await new Promise(resolve=>backend.close(resolve));}
 const overview=readFileSync('core/inventory/product-overview.js','utf8');
 const body=overview.slice(overview.indexOf('const historyDate ='),overview.indexOf('export function openInventoryProductOverview(')).replace(/^export /gm,'');
-const markup=new Function('num','escapeHtml','stockTableCurrentPurchasePrice','stockTableReplacementUnitCost','inventoryTable',body+'\nreturn {itemAnalyticsMarkup,itemHistoryAt};')(
-  (v,d)=>Number(v).toLocaleString('ru-RU',{maximumFractionDigits:d}),String,i=>i.referencePrice,
-  i=>i.consumeUnitPrice==null?null:{value:i.consumeUnitPrice,unit:i.consumeUnit},
+const markup=new Function('num','escapeHtml','inventoryTable',body+'\nreturn {itemAnalyticsMarkup,itemHistoryAt,purchaseAnalyticsRows};')(
+  (v,d)=>Number(v).toLocaleString('ru-RU',{maximumFractionDigits:d}),String,
   (rows,columns)=>rows.map(r=>columns.map(c=>c.render(r)).join('|')).join('\n'));
-const html=markup.itemAnalyticsMarkup(facts.item,current,'','2015-04-04');
-assert.match(html,/Единица учёта/);
-assert.match(html,/Единица расхода/);
-assert.match(html,/87 г/);
-assert.match(html,/12,3592 ₽/);
-assert.match(html,/8 ₽ \/ г/);
-assert.match(html,/04\.04\.2015/);
-assert.match(html,/type="range"/);
-assert.match(markup.itemAnalyticsMarkup(facts.item,{...current,unitCost:null,periods:[],status:'missing-period'},'',''),/Не рассчитано/);
+const history={...current,purchaseHistory:[
+  {effectiveFrom:'2012-01-01',purchasePrice:500,receiptUnit:'шт.',supplier:'Поставщик А'},
+  {effectiveFrom:'2026-01-01',purchasePrice:1075.25,receiptUnit:'шт.',supplier:'Поставщик Б'},
+  {effectiveFrom:'2027-01-01',purchasePrice:1250,receiptUnit:'шт.',supplier:'Поставщик Б'},
+]};
+const html=markup.itemAnalyticsMarkup(facts.item,history,'','2015-04-04');
+assert.match(html,/500 ₽ \/ шт/);
+assert.match(html,/01\.01\.2012/);
+assert.match(html,/01\.01\.2027/);
+assert.match(html,/data-item-history-date/);
+assert.equal((html.match(/data-history-bar=/g)||[]).length,3);
+assert.doesNotMatch(html,/Единица учёта|Единица расхода|12,3592 ₽|8 ₽ \/ г/);
+assert.match(markup.itemAnalyticsMarkup(facts.item,{...current,purchaseHistory:[]},'',''),/Нет подтверждённых записей/);
+assert.equal(markup.itemHistoryAt(markup.purchaseAnalyticsRows(history),'2011-01-01'),null);
+assert.equal(markup.itemHistoryAt(markup.purchaseAnalyticsRows(history),'2026-12-07').purchasePrice,1075.25);
 assert.match(overview,/moveDesktopQTool\(analyticsControl,\{compactHeader:true\}\)/);
 assert.match(overview,/transferControl\.hidden=!\(Number\.isFinite\(available\)&&available>0\)/);
 assert.doesNotMatch(overview,/actionBlock\(button\(ANALYTICS_ICON/);
 assert.doesNotMatch(readFileSync('core/inventory/counterparties.js','utf8'),/data-item-analytics|data-item-history-slider/);
-console.log('PASS: Professional stock analytics, dated persisted rates, missing versus zero, stock/expense unit distinction, tenant API, stock-card slider and unit facts');
+console.log('PASS: Professional stock analytics, dated persisted rates, missing versus zero, stock/expense unit distinction, tenant API, stock-card purchase history UI and original price facts');
