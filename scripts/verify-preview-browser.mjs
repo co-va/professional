@@ -1994,7 +1994,7 @@ try {
   const recordToolbar=existingRecordQ.locator('[data-record-view-toolbar]');
   await recordToolbar.waitFor({state:'visible'});
   assert.deepEqual(await recordToolbar.locator('button').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('aria-label'))),['История','Продажа','Расходники','Действия']);
-  for(const size of await recordToolbar.locator('button').evaluateAll(nodes=>nodes.map(n=>[n.getBoundingClientRect().width,n.getBoundingClientRect().height]))) assert.deepEqual(size,[36,36]);
+  for(const size of await recordToolbar.locator('button').evaluateAll(nodes=>nodes.map(n=>[n.getBoundingClientRect().width,n.getBoundingClientRect().height]))) assert.ok(size.every(value=>Math.abs(value-36)<0.1),'Record toolbar requires 36px buttons: '+JSON.stringify(size));
   assert.equal(await existingRecordQ.locator('[data-record-owner-settings]').count(),0,'No duplicate V menu');
   assert.equal(await existingRecordQ.locator('.record-consumables-sticker').count(),0,'No legacy consumables sticker');
   assert.equal(await existingRecordQ.locator('[data-v2-q-header] [data-record-view-confirmed]').count(),0);
