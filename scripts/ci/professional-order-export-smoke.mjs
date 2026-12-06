@@ -1,11 +1,15 @@
 import assert from 'node:assert/strict';
 import ExcelJS from 'exceljs';
 import { startProfessionalBackend } from '../../backend/server.mjs';
+import { excel, pdf } from '../../backend/inventory/order-export.mjs';
 
 const order = { orderId: 'order-123', createdAt: '2026-12-06T00:00:00Z', lines: [
   { article: 'A001', name: 'Краситель', packages: 5 },
   { article: '', name: '', packages: 2 },
 ] };
+// Fail directly at the real renderer, rather than masking library failures behind HTTP 502.
+assert.ok((await excel(order)).length > 1000);
+assert.ok((await pdf(order)).length > 1000);
 const calls = [];
 const backend = await startProfessionalBackend({ port: 0, coreOrigin: 'http://127.0.0.1:9000',
   fetchImpl: async (url, opts) => {
@@ -21,7 +25,7 @@ try {
   assert.equal(calls.length, 0);
   assert.equal((await fetch(url + 'pdf', { headers: { Authorization: 'Bearer denied' } })).status, 403);
   const x = await fetch(url + 'xlsx', auth);
-  assert.equal(x.status, 200);
+  assert.equal(x.status, 200, x.ok ? undefined : await x.text());
   assert.match(x.headers.get('content-disposition'), /zakaz_ORDER123\.xlsx/);
   const book = new ExcelJS.Workbook();
   await book.xlsx.load(Buffer.from(await x.arrayBuffer()));
@@ -33,7 +37,7 @@ try {
   assert.equal(sheet.getCell('B3').value, null);
   assert.equal(sheet.getCell('C3').value, 2);
   const p = await fetch(url + 'pdf', auth);
-  assert.equal(p.status, 200);
+  assert.equal(p.status, 200, p.ok ? undefined : await p.text());
   assert.equal(p.headers.get('content-type'), 'application/pdf');
   const bytes = Buffer.from(await p.arrayBuffer());
   assert.equal(bytes.subarray(0,5).toString(), '%PDF-');
