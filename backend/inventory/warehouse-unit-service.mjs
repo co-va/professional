@@ -57,7 +57,7 @@ function cleanItem(previous,patch){
 export function stockCardView(state,today=DAY()){
   const item=state.item,rows=purchaseHistory(state.purchaseHistory,item.itemId),purchase=purchasePriceAt(rows,item.itemId,today);
   return {itemId:item.itemId,item,today,version:state.version,contents:stockReceiptContents(item),
-    purchaseHistory:rows,purchase,...calculateStockPrice(item,purchase)};
+    purchaseHistory:rows,currentPurchase:purchase,...calculateStockPrice(item,purchase)};
 }
 export function planStockCardEdit(state,input){
   if(input.expectedVersion!==state.version)throw statusError(409,'Карточка изменилась.');
@@ -104,23 +104,27 @@ export function createWarehouseCardStore(db){
     recordPurchase:(tx,tenantId,fact)=>prices.append(tx,tenantId,fact),
   };
 }
-export function createStockCardHandler({warehouseDb,coreOrigin=process.env.PROFESSIONAL_CORE_ORIGIN||'https://api.va-tools.ru',fetchImpl=fetch}={}){
+export function createStockCardHandler({warehouseDb,coreOrigin=process.env.PROFESSIONAL_CORE_ORIGIN||'https://api.va-tools.ru',fetchImpl=fetch,historyToday=DAY}={}){
   const origin=new URL(coreOrigin);
   if(origin.username||origin.password||origin.pathname!=='/'||origin.search||origin.hash||
       (origin.protocol!=='https:'&&!(origin.protocol==='http:'&&['127.0.0.1','localhost'].includes(origin.hostname))))throw Error('Invalid Core origin');
   const storage=warehouseDb?createWarehouseCardStore(warehouseDb):null;
   const reply=(res,status,value)=>{res.setHeader('Content-Type','application/json; charset=utf-8');res.setHeader('Cache-Control','private, no-store');res.writeHead(status).end(JSON.stringify(value));};
   async function actor(auth){
-    const response=await fetchImpl(new URL('/auth/me',origin),{headers:{authorization:auth,accept:'application/json'},redirect:'error',cache:'no-store',signal:AbortSignal.timeout(10000)});
-    if(!response.ok)throw statusError(response.status===401?401:403,'Рабочее пространство недоступно.');
-    const data=await response.json();
-    if(data?.role!=='OWNER'||typeof data?.tenant?.id!=='string'||!data.tenant.id)throw statusError(403,'Рабочее пространство недоступно.');
-    return data.tenant.id;
+    async function platform(path){
+      const response=await fetchImpl(new URL(path,origin),{headers:{authorization:auth,accept:'application/json'},redirect:'error',cache:'no-store',signal:AbortSignal.timeout(10000)});
+      if(!response.ok)throw statusError([401,403].includes(response.status)?response.status:502,'Рабочее пространство недоступно.');
+      return response.json();
+    }
+    const [session,access]=await Promise.all([platform('/auth/me'),platform('/saas-access/me')]);
+    const tenant=session?.tenant?.id;
+    if(session?.role!=='OWNER'||typeof tenant!=='string'||!tenant||access?.tenantId!==tenant||access.status!=='ACTIVE')throw statusError(403,'Рабочее пространство недоступно.');
+    return tenant;
   }
   return async function handle(req,res){
-    const m=/^\/inventory\/items\/([^/?#]+)\/(unit-rules|cost-history)$/.exec(req.url||'');
+    const m=/^\/inventory\/items\/([^/?#]+)\/(unit-rules|purchase-history)$/.exec(req.url||'');
     if(!m)return false;
-    const methods=m[2]==='cost-history'?['GET']:['GET','POST','PUT'];
+    const methods=m[2]==='purchase-history'?['GET']:['GET','POST','PUT'];
     if(!methods.includes(req.method)){res.setHeader('Allow',methods.join(', '));reply(res,405,{message:'Метод не поддерживается.'});return true;}
     const auth=req.headers.authorization;
     if(typeof auth!=='string'||!/^Bearer [^\s]+$/.test(auth)){reply(res,401,{message:'Требуется авторизация.'});return true;}
@@ -129,7 +133,7 @@ export function createStockCardHandler({warehouseDb,coreOrigin=process.env.PROFE
     if(!id||id.length>200||/[\x00-\x1f/\\]/.test(id)){reply(res,400,{message:'Некорректная позиция.'});return true;}
     try{
       const tenant=await actor(auth);
-      if(req.method==='GET'){reply(res,200,stockCardView(await storage.read(tenant,id)));return true;}
+      if(req.method==='GET'){reply(res,200,stockCardView(await storage.read(tenant,id),historyToday()));return true;}
       let raw='',size=0;
       for await(const part of req){size+=part.length;if(size>65536){reply(res,413,{message:'Слишком большой запрос.'});return true;}raw+=part.toString();}
       let input;
@@ -143,7 +147,7 @@ export function createStockCardHandler({warehouseDb,coreOrigin=process.env.PROFE
       }catch(e){reply(res,400,{message:e.message});return true;}
       try{
         const saved=req.method==='POST'?await storage.create(tenant,id,input):await storage.edit(tenant,id,input);
-        reply(res,req.method==='POST'?201:200,stockCardView(saved));
+        reply(res,req.method==='POST'?201:200,stockCardView(saved,historyToday()));
       }catch(e){
         if(e.status)throw e;
         if(e.code==='23505')throw statusError(409,'Позиция или код уже существует.');
