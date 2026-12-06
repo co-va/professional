@@ -149,15 +149,15 @@ console.log('PASS: insufficient or missing source stock directs to recount, no z
 // Missing unitsPerOffer in an otherwise identified receipt is not a missing
 // physical mass when the card already documents its contents.
 const expenseStockHelpers=new Function('stockPackPieces','isWeighedInventoryItem','stockConsumptionAmount',stripStockModule(read('core/inventory/stock-table-values.js'))+
-  '\nreturn {stockTableCatalogQuote,stockTableCostReceiptQuantity,stockTableStockUnitCost,stockTablePricingUnitFactor,stockTableReplacementUnitCost};')(packPieces,item=>['г','мл'].includes(item.unit),stockConsumptionAmount);
+  '\nreturn {stockTableCatalogQuote,stockTableCostReceiptQuantity,stockTableStockUnitCost,stockTablePricingUnitFactor,stockTableReplacementUnitCost,stockTablePackPriceConflict};')(packPieces,item=>['г','мл'].includes(item.unit),stockConsumptionAmount);
 const expenseSource=read('core/service/procedures/consumables.js');
 const expenseBegin=expenseSource.indexOf('const number = value =>');
 const expenseEnd=expenseSource.indexOf('// Group norms and concrete stock items',expenseBegin);
 assert.ok(expenseBegin>=0&&expenseEnd>expenseBegin);
-const expenseHelpers=new Function('stockTableCatalogQuote','stockTableCostReceiptQuantity','stockTableStockUnitCost','stockTablePricingUnitFactor',
+const expenseHelpers=new Function('stockTableStockUnitCost','stockTablePricingUnitFactor','stockTablePackPriceConflict',
   stripStockModule(expenseSource.slice(expenseBegin,expenseEnd))+
   '\nreturn {procedureConsumableCost,procedureConsumableSummary,procedureConsumableFactor,procedureConsumablePackPriceConflict};')(
-  expenseStockHelpers.stockTableCatalogQuote,expenseStockHelpers.stockTableCostReceiptQuantity,expenseStockHelpers.stockTableStockUnitCost,expenseStockHelpers.stockTablePricingUnitFactor);
+  expenseStockHelpers.stockTableStockUnitCost,expenseStockHelpers.stockTablePricingUnitFactor,expenseStockHelpers.stockTablePackPriceConflict);
 const {procedureConsumableCost:expenseUnitCost,procedureConsumableSummary:expenseSummary,procedureConsumablePackPriceConflict:packConflict}=expenseHelpers;
 const expenseTube={itemId:'X7A',unit:'г',receiptUnit:'шт.',consumeUnit:'г',grossWeight:100,tareWeight:15,
   primaryOfferId:'supplier',supplierOffers:[{offerId:'supplier',listPrice:1600,effectivePrice:1360,unitsPerOffer:null}],basePrice:1360,baseUnitPrice:null};
@@ -167,6 +167,27 @@ const actualOnly={...expenseTube,supplierOffers:[{offerId:'supplier',effectivePr
 assert.deepEqual(tableCost(actualOnly),{value:16,unit:'г'},'Actual purchase only: stock table must not be blank');
 assert.equal(stockConsumptionAmount(1360,1,netContents(100,15,'г')),tableCost(actualOnly).value,'Card and stock table agree');
 assert.equal(expenseUnitCost(actualOnly,'г'),tableCost(actualOnly).value,'Journal and table use one rate');
+const overviewSource=read('core/inventory/product-overview.js');
+const overviewStart=overviewSource.indexOf('function inventoryUnitCost('),overviewEnd=overviewSource.indexOf('function actualInventoryConsumption(',overviewStart);
+assert.ok(overviewStart>=0&&overviewEnd>overviewStart);
+let cardLots=[];
+const cardCost=new Function('getInventorySnapshot','INVENTORY_TOTAL_SCOPE','stockTableReplacementUnitCost','stockTablePackPriceConflict','money','positive',
+  overviewSource.slice(overviewStart,overviewEnd)+'\nreturn consumptionUnitCost;')(
+  ()=>({lots:cardLots}),'total',tableCost,expenseStockHelpers.stockTablePackPriceConflict,
+  value=>Number(value).toLocaleString('ru-RU',{maximumFractionDigits:2})+' ₽',
+  value=>Number(value)>0?Number(value):null);
+assert.equal(cardCost(actualOnly),'≈ 16 ₽/г','Entity card cannot stay blank when editor has documented purchase/content');
+cardLots=[{itemId:'X7A',quantityRemaining:10,unitCost:12,storageLocationId:'work'}];
+assert.equal(cardCost(actualOnly),'12 ₽/г','Known actual lot cost remains historical');
+assert.equal(cardCost(actualOnly,'another'),'≈ 16 ₽/г','Unvalued warehouse uses labelled estimate');
+cardLots=[{itemId:'X7A',quantityRemaining:10,unitCost:1360,storageLocationId:'work'}];
+assert.equal(cardCost(actualOnly),'≈ 16 ₽/г','Known pack-price conflict cannot display as a gram rate');
+cardLots=[{itemId:'X7A',quantityRemaining:10,unitCost:null}];
+assert.equal(cardCost(actualOnly),'≈ 16 ₽/г');
+assert.equal(cardCost({...actualOnly,supplierOffers:[],basePrice:null}), '');
+assert.match(overviewSource,/\['baseUnitPrice', 'Себестоимость', consumptionUnitCost\(item, stockScope\)\]/);
+assert.equal(tableCost({...actualOnly,supplierOffers:[],basePrice:null,basePriceSource:'unset',referencePrice:1360}),null,'Unpriced locked primary is not guessed');
+
 assert.deepEqual(tableCost({...actualOnly,supplierOffers:[]}),{value:16,unit:'г'},'Confirmed card base price even if offer detail is absent');
 assert.deepEqual(tableCost({...actualOnly,supplierOffers:[{offerId:'supplier',actualPrice:1360,unitsPerOffer:null}]}),{value:16,unit:'г'});
 assert.deepEqual(tableCost({...actualOnly,baseUnitPrice:12.5}),{value:12.5,unit:'г'});
