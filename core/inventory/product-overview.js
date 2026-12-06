@@ -1,6 +1,6 @@
 import {
   actionBlock, button, entityCardDefaultRows, entityCardRail, entityVisualCard, miniCard, miniCardRail,
-  modal, mountModal, openEntityCardAppearanceQ, openNotice,
+  datePicker, initDatePickers, modal, mountModal, openEntityCardAppearanceQ, openNotice,
   page,
   workspaceHeaderContext,
 } from '../../ui/ui.js';
@@ -277,8 +277,7 @@ function productCardStrip(item) {
   return entityCardRail(itemCardScopes(item).map(scope => productCard(item, scope)));
 }
 
-// The warehouse card owns analytics and unit settings. The backend returns
-// the stored stock-unit timeline; this view never divides a purchase price.
+// Analytics displays dated purchase facts. The product card stays independent.
 const historyDate = value => String(value || '').slice(0,10).split('-').reverse().join('.');
 const historyMoney = value => value == null ? '—' : num(value,2)+' ₽';
 const purchaseDay = value => {
@@ -301,22 +300,27 @@ export function purchaseAnalyticsRows(data) {
 }
 function itemPurchaseChart(rows,selectedDay,unit) {
   const values=rows.filter(r=>r.receiptUnit===unit);
-  if(!values.length)return '';
-  const width=Math.max(350,values.length*49+42),height=224,left=34,right=width-6,top=22,base=188;
+  // One price is a fact, not a trend. Keep it in the summary and table.
+  if(values.length<2)return '';
+  const width=Math.max(284,values.length*66+54),height=158,left=40,right=width-8,top=21,base=128;
   const peak=Math.max(1,...values.map(r=>r.purchasePrice));
-  const magnitude=10**Math.floor(Math.log10(peak));
-  const tick=Math.max(1,magnitude/4),max=Math.ceil(peak/(tick*4))*tick*4;
-  const step=(right-left)/values.length;
+  const rough=peak/3,order=10**Math.floor(Math.log10(rough));
+  const tick=([1,2,2.5,5,10].find(value=>value*order>=rough)||10)*order;
+  const max=tick*3,step=(right-left)/values.length;
   const y=v=>base-(base-top)*v/max;
   const active=itemHistoryAt(values,selectedDay);
-  const grid=[0,.25,.5,.75,1].map(f=>'<path d="M'+left+' '+y(max*f)+' H'+right+'" stroke="currentColor" opacity=".12"/><text x="29" y="'+(y(max*f)+4)+'" text-anchor="end" font-size="10" fill="currentColor">'+escapeHtml(num(max*f,0))+'</text>').join('');
+  const grid=[0,1,2,3].map(n=>'<path d="M'+left+' '+y(tick*n)+' H'+right+'" stroke="currentColor" opacity=".15"/><text x="35" y="'+(y(tick*n)+4)+'" text-anchor="end">'+escapeHtml(num(tick*n,2))+'</text>').join('');
   const bars=values.map((r,i)=>{
-    const x=left+i*step+step*.18,w=step*.64,h=base-y(r.purchasePrice);
-    return '<g data-history-bar="'+i+'" data-purchase-date="'+r.effectiveFrom+'" role="button" tabindex="0" style="cursor:pointer"><rect x="'+x+'" y="'+(base-Math.max(1,h))+'" width="'+w+'" height="'+Math.max(1,h)+'" rx="4" fill="'+(r===active?'#79624e':'#c6b6a4')+'"><title>'+escapeHtml(historyDate(r.effectiveFrom)+' · '+historyMoney(r.purchasePrice)+' · '+r.supplier)+'</title></rect>'+
-      '<text x="'+(x+w/2)+'" y="'+Math.max(13,y(r.purchasePrice)-6)+'" text-anchor="middle" font-size="10" font-weight="600" fill="currentColor">'+escapeHtml(num(r.purchasePrice,2))+'</text>'+
-      '<text x="'+(x+w/2)+'" y="204" text-anchor="middle" font-size="10" fill="currentColor">'+escapeHtml(r.effectiveFrom.slice(0,4))+'</text><text x="'+(x+w/2)+'" y="216" text-anchor="middle" font-size="9" fill="currentColor">'+escapeHtml(historyDate(r.effectiveFrom).slice(0,5))+'</text></g>';
+    const x=left+(i+.5)*step,w=Math.min(18,step*.4),h=Math.max(1,base-y(r.purchasePrice));
+    const label=historyDate(r.effectiveFrom)+' · '+historyMoney(r.purchasePrice)+' · '+r.supplier;
+    return '<g data-history-bar="'+i+'" data-purchase-date="'+r.effectiveFrom+'" data-active="'+String(r===active)+'" role="button" tabindex="0" aria-label="'+escapeHtml(label)+'" aria-pressed="'+String(r===active)+'">'+
+      '<rect class="stock-purchase-chart__hit" x="'+(x-step/2)+'" y="0" width="'+step+'" height="'+height+'"/>'+
+      '<rect class="stock-purchase-chart__bar" x="'+(x-w/2)+'" y="'+(base-h)+'" width="'+w+'" height="'+h+'" rx="2"/>'+
+      '<text x="'+x+'" y="'+Math.max(12,y(r.purchasePrice)-6)+'" text-anchor="middle" font-weight="600">'+escapeHtml(num(r.purchasePrice,2))+'</text>'+
+      '<text x="'+x+'" y="146" text-anchor="middle">'+escapeHtml(historyDate(r.effectiveFrom).slice(0,5))+'</text>'+
+      '<text x="'+x+'" y="157" text-anchor="middle">'+r.effectiveFrom.slice(0,4)+'</text></g>';
   }).join('');
-  return '<div class="stock-purchase-chart" data-item-purchase-chart style="overflow-x:auto;max-width:100%"><svg viewBox="0 0 '+width+' '+height+'" style="display:block;width:100%;min-width:'+width+'px;max-width:'+Math.max(width,570)+'px;height:auto" role="img" aria-label="Динамика закупочной цены, ₽ / '+escapeHtml(unit)+'">'+grid+bars+'</svg></div>';
+  return '<div class="stock-purchase-chart" data-item-purchase-chart><svg viewBox="0 0 '+width+' '+height+'" width="'+width+'" height="'+height+'" role="group" aria-label="Динамика закупочной цены, ₽ / '+escapeHtml(unit)+'">'+grid+bars+'</svg></div>';
 }
 export function itemAnalyticsMarkup(item,data,error,selectedDay) {
   const today=purchaseDay(data?.today)||new Date().toISOString().slice(0,10);
@@ -325,23 +329,28 @@ export function itemAnalyticsMarkup(item,data,error,selectedDay) {
   const current=itemHistoryAt(rows,day);
   const groups=[...new Set(rows.map(r=>r.receiptUnit))];
   const columns=[
-    {key:'date',label:'Дата',render:r=>inventoryRowButton(historyDate(r.effectiveFrom),'data-purchase-row-date',r.effectiveFrom)},
-    {key:'price',label:'Закупка',render:r=>escapeHtml(historyMoney(r.purchasePrice)+' / '+r.receiptUnit)},
-    {key:'supplier',label:'Контрагент',render:r=>escapeHtml(r.supplier)},
+    {key:'date',label:'Дата',narrow:true,render:r=>inventoryRowButton(historyDate(r.effectiveFrom),'data-purchase-row-date',r.effectiveFrom)},
+    {key:'price',label:'Цена закупки',narrow:true,render:r=>escapeHtml(historyMoney(r.purchasePrice)+' / '+r.receiptUnit)},
+    {key:'supplier',label:'Контрагент',render:r=>'<span title="'+escapeHtml(r.supplier)+'">'+escapeHtml(r.supplier)+'</span>'},
   ];
-  return '<section data-item-analytics aria-label="Аналитика товара">'+
-    '<div style="display:grid;gap:6px;padding:12px 0"><span>Закупочная цена на выбранную дату</span>'+
-    '<strong style="font-size:28px;font-variant-numeric:tabular-nums" data-item-history-rate>'+escapeHtml(current?historyMoney(current.purchasePrice)+' / '+current.receiptUnit:'—')+'</strong>'+
+  const charts=groups.map(u=>({unit:u,chart:itemPurchaseChart(rows,day,u)})).filter(({chart})=>chart);
+  return '<section class="stock-purchase-analytics" data-item-analytics aria-label="Аналитика товара">'+
+    '<div class="stock-purchase-analytics__summary"><span>Закупочная цена на выбранную дату</span>'+
+    '<strong data-item-history-rate>'+escapeHtml(current?historyMoney(current.purchasePrice)+' / '+current.receiptUnit:'—')+'</strong>'+
     (current?'<span>'+escapeHtml(current.supplier)+'</span>':'')+'</div>'+
-    (rows.length?'<label>Дата <input aria-label="Дата закупочной цены" data-item-history-date type="date" min="'+rows[0].effectiveFrom+'" max="'+[today,rows.at(-1).effectiveFrom].sort().at(-1)+'" value="'+day+'"></label>'+
-      groups.map(u=>'<h3>Динамика закупки · ₽ / '+escapeHtml(u)+'</h3>'+itemPurchaseChart(rows,day,u)).join('')+
-      inventoryTable([...rows].reverse(),columns,'История закупочных цен',{columnLayout:true}):
-      error?'<p role="status">История закупочных цен пока недоступна.</p>':!data?'<p role="status">Загрузка истории…</p>':'<p>Нет подтверждённых записей истории закупок.</p>')+
+    (rows.length?datePicker({name:'analyticsPurchaseDate',label:'Дата',value:day,
+      min:[rows[0].effectiveFrom,today].sort()[0],max:[today,rows.at(-1).effectiveFrom].sort().at(-1),
+      anchored:true,modalSurface:'app',allowClear:false})+
+      charts.map(({unit,chart})=>'<section aria-label="Динамика закупочной цены"><h3>Динамика цены · ₽ / '+escapeHtml(unit)+'</h3>'+chart+'</section>').join('')+
+      (!charts.length?'<p>Пока нет двух цен в одной единице для сравнения.</p>':'')+
+      '<section aria-label="История закупочных цен"><h3>История закупочных цен</h3>'+
+      inventoryTable([...rows].reverse(),columns,'История закупочных цен',{columnLayout:true})+'</section>':
+      error?'<p role="status">Не удалось загрузить историю закупочных цен.</p>':!data?'<p role="status">Загрузка истории…</p>':'<p>Нет подтверждённых записей истории закупок.</p>')+
     '</section>';
 }
-
 function bindPurchaseHistorySelection(host,selectDate) {
-  host.querySelector('[data-item-history-date]')?.addEventListener('change',event=>selectDate(event.target.value));
+  initDatePickers(host);
+  host.querySelector('[name="analyticsPurchaseDate"]')?.addEventListener('change',event=>selectDate(event.target.value));
   host.querySelectorAll('[data-purchase-date]').forEach(bar=>{
     const choose=()=>selectDate(bar.dataset.purchaseDate);
     bar.addEventListener('click',choose);
@@ -349,11 +358,47 @@ function bindPurchaseHistorySelection(host,selectDate) {
   });
   bindInventoryTableRows(host,'[data-purchase-row-date]',control=>selectDate(control.dataset.purchaseRowDate));
 }
+function openInventoryProductAnalytics(itemId,anchor) {
+  const item=getInventoryItem(itemId);
+  if(!item)return null;
+  const layer=mountModal(document.body,modal('<div data-inventory-analytics-host></div>',{
+    title:'Аналитика · '+(item.name||'Товар'),variant:'q',surface:'app',className:'inventory-product-analytics-q',
+  }));
+  const host=layer?.querySelector('[data-inventory-analytics-host]');
+  if(!host)return null;
+  const close=layer.v2Close?.bind(layer);
+  anchor.setAttribute('aria-expanded','true');
+  layer.v2Close=()=>{
+    if(!layer.isConnected)return;
+    close?.();
+    anchor.setAttribute('aria-expanded','false');
+    if(anchor.isConnected)anchor.focus({preventScroll:true});
+  };
+  let data=null,error='',day='';
+  const render=()=>{
+    host.innerHTML=itemAnalyticsMarkup(item,data,error,day);
+    bindPurchaseHistorySelection(host,date=>{
+      if(!purchaseDay(date)||day===date)return;
+      day=date;render();
+    });
+  };
+  render();
+  void loadInventoryStockAnalytics(itemId).then(payload=>{
+    if(!layer.isConnected)return;
+    if(String(payload.itemId)!==String(itemId)||!Array.isArray(payload.purchaseHistory))
+      throw Error('Сервер не подтвердил историю товара.');
+    data=payload;day=payload.today;render();
+  }).catch(()=>{
+    if(!layer.isConnected)return;
+    error='История недоступна.';render();
+  });
+  return layer;
+}
 
 export function openInventoryProductOverview(itemId, { edit = () => {}, onChanged = () => {}, stockScope = INVENTORY_TOTAL_SCOPE } = {}) {
   const initial = getInventoryItem(itemId);
   if (!initial) return null;
-  const layer = mountModal(document.body, modal('<div data-inventory-product-overview></div>'+button(ANALYTICS_ICON,{variant:'secondary',data:'data-inventory-product-analytics aria-expanded="false" title="Аналитика товара"',aria:'Аналитика товара'})+button(STORAGE_ICON,{variant:'secondary',data:'data-inventory-position-transfer title="Распределение и перемещение"',aria:'Распределение и перемещение'})+button(ADD_ICON,{data:'data-inventory-supplier-add data-ui-toolbar-picker title="Добавить контрагента"',aria:'Добавить контрагента'}), {
+  const layer = mountModal(document.body, modal('<div data-inventory-product-overview></div>'+button(ANALYTICS_ICON,{variant:'secondary',data:'data-inventory-product-analytics aria-haspopup="dialog" aria-expanded="false" title="Аналитика товара"',aria:'Аналитика товара'})+button(STORAGE_ICON,{variant:'secondary',data:'data-inventory-position-transfer title="Распределение и перемещение"',aria:'Распределение и перемещение'})+button(ADD_ICON,{data:'data-inventory-supplier-add data-ui-toolbar-picker title="Добавить контрагента"',aria:'Добавить контрагента'}), {
     title: initial.name || 'Складская единица',
     variant: 'q',
     surface: 'app',
@@ -369,22 +414,7 @@ export function openInventoryProductOverview(itemId, { edit = () => {}, onChange
   layer.querySelector('.modal-sheet')?.setAttribute('aria-label', 'Карточка складской единицы: ' + (initial.name || 'Складская единица'));
 
   let selectingPrimary=false;
-  let analyticsOpen=false, analyticsData=null, analyticsError='', analyticsDay='', analyticsRevision=0;
-  async function loadAnalytics() {
-    const revision=++analyticsRevision;
-    analyticsData=null;analyticsError='';analyticsDay='';
-    render();
-    try {
-      const payload=await loadInventoryStockAnalytics(itemId);
-      if(String(payload.itemId)!==String(itemId)||!Array.isArray(payload.purchaseHistory))throw Error('Сервер не подтвердил историю товара.');
-      if(revision!==analyticsRevision||!layer.isConnected)return;
-      analyticsData=payload;analyticsDay=payload.today;
-    } catch(error) {
-      if(revision!==analyticsRevision||!layer.isConnected)return;
-      analyticsError=error?.message||'История недоступна.';
-    }
-    if(analyticsOpen&&layer.isConnected)render();
-  }
+  let analyticsLayer=null;
   const render = () => {
     const item = getInventoryItem(itemId);
     if (!item) {
@@ -394,7 +424,6 @@ export function openInventoryProductOverview(itemId, { edit = () => {}, onChange
     }
     const host = layer.querySelector('[data-inventory-product-overview]');
     if (!host) return;
-    analyticsControl?.setAttribute('aria-expanded',String(analyticsOpen));
     if(transferControl){
       const available=inventoryDisplayBalance(item,stockScope);
       transferControl.hidden=!(Number.isFinite(available)&&available>0);
@@ -405,15 +434,13 @@ export function openInventoryProductOverview(itemId, { edit = () => {}, onChange
         title: item.name,
       }),
       productCardStrip(item),
-      ...(analyticsOpen?[itemAnalyticsMarkup(item,analyticsData,analyticsError,analyticsDay)]:[]),
       supplierRows(item),
       actionBlock(button('Удалить', {variant:'danger',data:'data-inventory-product-delete data-ui-keyboard-action="auxiliary"'}), {className:'people-overview-footer'}),
     ]);
-    bindPurchaseHistorySelection(host,date=>{analyticsDay=date;render();});
     host.querySelectorAll('[data-inventory-product-card]').forEach(card => card.addEventListener('click', () => {
       const scope = card.dataset.inventoryCardScope || INVENTORY_TOTAL_SCOPE;
       edit(() => {
-        if(analyticsOpen)void loadAnalytics();else render();
+        render();
         onChanged();
       }, scope);
     }));
@@ -433,7 +460,7 @@ export function openInventoryProductOverview(itemId, { edit = () => {}, onChange
           if(getInventoryItem(itemId)?.primaryOfferId!==offerId)throw Error('Сервер не подтвердил выбор контрагента.');
           onChanged();
         }catch(error){openNotice({title:'Контрагенты',message:error?.message||'Не удалось выбрать основного контрагента.'});}
-        finally{selectingPrimary=false;if(layer.isConnected){if(analyticsOpen)void loadAnalytics();else render();}}
+        finally{selectingPrimary=false;if(layer.isConnected){render();}}
       });
     });
     host.querySelectorAll('[data-inventory-supplier-offer]').forEach((row) => row.addEventListener('click', () => {
@@ -441,7 +468,7 @@ export function openInventoryProductOverview(itemId, { edit = () => {}, onChange
     }));
     host.querySelectorAll('[data-inventory-edit-offer]').forEach(control=>control.addEventListener('click',event=>{
       event.stopPropagation();
-      openManualSupplierOffer(itemId,control.dataset.inventoryEditOffer,()=>{if(analyticsOpen)void loadAnalytics();else render();onChanged();});
+      openManualSupplierOffer(itemId,control.dataset.inventoryEditOffer,()=>{render();onChanged();});
     }));
     host.querySelector('[data-inventory-product-delete]')?.addEventListener('click', () =>
       confirmProductDelete(itemId, layer, onChanged));
@@ -449,8 +476,7 @@ export function openInventoryProductOverview(itemId, { edit = () => {}, onChange
   };
 
   analyticsControl?.addEventListener('click',()=>{
-    analyticsOpen=!analyticsOpen;
-    if(analyticsOpen)void loadAnalytics();else{analyticsRevision++;render();}
+    if(!analyticsLayer?.isConnected)analyticsLayer=openInventoryProductAnalytics(itemId,analyticsControl);
   });
   transferControl?.addEventListener('click',()=>{
     if(!(inventoryDisplayBalance(getInventoryItem(itemId),stockScope)>0))return;
@@ -461,7 +487,7 @@ export function openInventoryProductOverview(itemId, { edit = () => {}, onChange
     addSupplier.disabled=true;
     try{
       const {openSupplierAssociation}=await import('./counterparties.js');
-      if(layer.isConnected)await openSupplierAssociation(itemId,()=>{if(analyticsOpen)void loadAnalytics();else render();onChanged();},addSupplier,{companyOnly:true});
+      if(layer.isConnected)await openSupplierAssociation(itemId,()=>{render();onChanged();},addSupplier,{companyOnly:true});
     }catch(error){openNotice({title:'Контрагенты',message:error?.message||'Не удалось открыть выбор.'});}
     finally{addSupplier.disabled=false;}
   });
