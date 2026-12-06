@@ -15,7 +15,7 @@ assert.match(sale,/\['шт\.', 'уп\.'\]\.includes\(product\.unit\)/);
 const begin=editor.indexOf('export function stockPackPieces(');
 const end=editor.indexOf('function supplierLinkedText(',begin);
 assert.ok(begin>=0&&end>begin);
-const {stockPackPieces:packPieces,consumptionContents,netContents,stockContentPatch}=new Function(editor.slice(begin,end).replace(/^export /gm,'')+'\nreturn {stockPackPieces,consumptionContents,netContents,stockContentPatch};')();
+const {stockPackPieces:packPieces,consumptionContents,netContents,stockContentPatch,stockConsumptionAmount}=new Function(editor.slice(begin,end).replace(/^export /gm,'')+'\nreturn {stockPackPieces,consumptionContents,netContents,stockContentPatch,stockConsumptionAmount};')();
 assert.equal(packPieces({receiptUnit:'уп.',unit:'шт.',packageQuantity:10}),10);
 assert.equal(packPieces({receiptUnit:'уп.',unit:'мл',packageQuantity:50,conversionRules:[{unit:'шт.',stockPerUnit:5}]}),10);
 assert.equal(packPieces({receiptUnit:'уп.',unit:'мл',packageQuantity:50}), '');
@@ -148,20 +148,40 @@ console.log('PASS: insufficient or missing source stock directs to recount, no z
 // Cost calculation uses the real shared stock-card content/price functions.
 // Missing unitsPerOffer in an otherwise identified receipt is not a missing
 // physical mass when the card already documents its contents.
-const expenseStockHelpers=new Function('stockPackPieces','isWeighedInventoryItem',stripStockModule(read('core/inventory/stock-table-values.js'))+
-  '\nreturn {stockTableCatalogQuote,stockTableReceiptStockQuantity};')(packPieces,item=>['г','мл'].includes(item.unit));
+const expenseStockHelpers=new Function('stockPackPieces','isWeighedInventoryItem','stockConsumptionAmount',stripStockModule(read('core/inventory/stock-table-values.js'))+
+  '\nreturn {stockTableCatalogQuote,stockTableCostReceiptQuantity,stockTableStockUnitCost,stockTablePricingUnitFactor,stockTableReplacementUnitCost};')(packPieces,item=>['г','мл'].includes(item.unit),stockConsumptionAmount);
 const expenseSource=read('core/service/procedures/consumables.js');
 const expenseBegin=expenseSource.indexOf('const number = value =>');
 const expenseEnd=expenseSource.indexOf('// Group norms and concrete stock items',expenseBegin);
 assert.ok(expenseBegin>=0&&expenseEnd>expenseBegin);
-const expenseHelpers=new Function('stockTableCatalogQuote','stockTableReceiptStockQuantity',
+const expenseHelpers=new Function('stockTableCatalogQuote','stockTableCostReceiptQuantity','stockTableStockUnitCost','stockTablePricingUnitFactor',
   stripStockModule(expenseSource.slice(expenseBegin,expenseEnd))+
   '\nreturn {procedureConsumableCost,procedureConsumableSummary,procedureConsumableFactor,procedureConsumablePackPriceConflict};')(
-  expenseStockHelpers.stockTableCatalogQuote,expenseStockHelpers.stockTableReceiptStockQuantity);
+  expenseStockHelpers.stockTableCatalogQuote,expenseStockHelpers.stockTableCostReceiptQuantity,expenseStockHelpers.stockTableStockUnitCost,expenseStockHelpers.stockTablePricingUnitFactor);
 const {procedureConsumableCost:expenseUnitCost,procedureConsumableSummary:expenseSummary,procedureConsumablePackPriceConflict:packConflict}=expenseHelpers;
 const expenseTube={itemId:'X7A',unit:'г',receiptUnit:'шт.',consumeUnit:'г',grossWeight:100,tareWeight:15,
   primaryOfferId:'supplier',supplierOffers:[{offerId:'supplier',listPrice:1600,effectivePrice:1360,unitsPerOffer:null}],basePrice:1360,baseUnitPrice:null};
 assert.equal(expenseUnitCost(expenseTube,'г'),16);
+const tableCost=expenseStockHelpers.stockTableReplacementUnitCost;
+const actualOnly={...expenseTube,supplierOffers:[{offerId:'supplier',effectivePrice:1360,unitsPerOffer:null}],basePriceSource:'primary-offer'};
+assert.deepEqual(tableCost(actualOnly),{value:16,unit:'г'},'Actual purchase only: stock table must not be blank');
+assert.equal(stockConsumptionAmount(1360,1,netContents(100,15,'г')),tableCost(actualOnly).value,'Card and stock table agree');
+assert.equal(expenseUnitCost(actualOnly,'г'),tableCost(actualOnly).value,'Journal and table use one rate');
+assert.deepEqual(tableCost({...actualOnly,supplierOffers:[]}),{value:16,unit:'г'},'Confirmed card base price even if offer detail is absent');
+assert.deepEqual(tableCost({...actualOnly,supplierOffers:[{offerId:'supplier',actualPrice:1360,unitsPerOffer:null}]}),{value:16,unit:'г'});
+assert.deepEqual(tableCost({...actualOnly,baseUnitPrice:12.5}),{value:12.5,unit:'г'});
+assert.deepEqual(tableCost({...actualOnly,grossWeight:85,tareWeight:null}),{value:16,unit:'г'},'Same content calculation as card when tare is not specified');
+assert.deepEqual(tableCost({...actualOnly,grossWeight:null,tareWeight:null,packageQuantity:85}),{value:16,unit:'г'});
+assert.deepEqual(tableCost({...actualOnly,unit:'шт.',nominalUnit:'г',nominalQuantity:85,packageQuantity:1}),{value:16,unit:'г'},'Piece ledger with documented grams');
+assert.equal(tableCost({...actualOnly,grossWeight:null,tareWeight:null,packageQuantity:null}),null);
+assert.equal(tableCost({...actualOnly,consumeUnit:'мл'}),null,'No inferred density');
+assert.deepEqual(tableCost({...actualOnly,supplierOffers:[{offerId:'supplier',effectivePrice:2720,unitsPerOffer:170}]}),{value:16,unit:'г'});
+assert.deepEqual(tableCost({unit:'шт.',receiptUnit:'шт.',referencePrice:120}),{value:120,unit:'шт.'});
+assert.deepEqual(tableCost({unit:'шт.',receiptUnit:'уп.',packageQuantity:10,referencePrice:120}),{value:12,unit:'шт.'});
+assert.deepEqual(tableCost({unit:'мл',receiptUnit:'шт.',packageQuantity:1000,referencePrice:1355}),{value:1.355,unit:'мл'});
+assert.match(editor,/const expense = stockConsumptionAmount\(price,quantity,denominator\)/);
+assert.match(stock,/baseUnitPrice:null/);
+
 assert.equal(expenseSummary([{itemId:'X7A',quantity:30,unit:'г'}],[expenseTube]).total,480);
 assert.equal(expenseUnitCost({...expenseTube,packageQuantity:85},'шт.'),1360);
 assert.equal(expenseUnitCost({...expenseTube,unit:'мл',consumeUnit:'мл',nominalUnit:'мл',nominalQuantity:1000},'мл'),1.36);
