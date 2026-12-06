@@ -595,7 +595,7 @@ export function openRecords({
       const body = recordProcedureList(available.map((item) => ({
         id: source.procedureId(item),
         name: source.procedureName(item),
-        durationText: durationText(source.procedureDuration(item, state.workplaceId)),
+        durationText: durationText(selected.get(source.procedureId(item))?.duration ?? source.procedureDuration(item, state.workplaceId)),
         costText: source.procedurePriceText?.(item, state.workplaceId) || '',
       })), {
         data: 'data-records-procedure',
@@ -617,16 +617,20 @@ export function openRecords({
       const syncDurationFields = () => {
         if (view?.action) view.action.disabled = !selected.size || [...selected.values()].some(entry => !(entry.duration > 0));
         if (!incomplete) return;
-        const missing = [...selected.values()].filter(entry => !(entry.duration > 0));
+        const missing = [...selected.values()].filter(entry => {
+          const raw = available.find(item => source.procedureId(item) === String(entry.id));
+          return !(entry.duration > 0) || (raw && !(source.procedureDuration(raw, state.workplaceId) > 0));
+        });
         incomplete.innerHTML = missing.map((entry, index) => durationPicker({ name: 'recordMissingDuration'+index, label: entry.name, value: entry.duration })).join('');
         initDurationPickers(incomplete);
         missing.forEach((entry, index) => incomplete.querySelector('[name="recordMissingDuration'+index+'"]')?.addEventListener('change', event => {
           const duration = Math.round(Number(event.currentTarget.value) || 0);
-          if (duration > 0) {
-            entry.duration = duration;
-            state.procedures = [...selected.values()];
-            syncDurationFields();
-          }
+          entry.duration = Math.max(0, duration);
+          state.procedures = [...selected.values()];
+          const row = [...(view?.body?.querySelectorAll('[data-records-procedure]') || [])].find(node => node.dataset.recordsProcedure === String(entry.id));
+          const subtitle = row?.querySelector('.ui-list__secondary');
+          if (subtitle) subtitle.textContent = durationText(entry.duration);
+          if (view?.action) view.action.disabled = !selected.size || [...selected.values()].some(item => !(item.duration > 0));
         }));
       };
       syncDurationFields();
