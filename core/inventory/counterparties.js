@@ -2212,8 +2212,15 @@ async function openCompany(companyId, root, onChanged = () => {}, { initialCompa
           if(!brandLayer)return;
           const tableHost=brandLayer.querySelector('[data-mobile-company-catalog-table]');
           const header=brandLayer.querySelector('[data-v2-q-header-content]');
+          const sheet=header.closest('.v2-layer--standard');
+          sheet.setAttribute('data-q-compact-header','');
+          const title=header.querySelector(':scope > .v2-q-title');
+          const titleRow=header.ownerDocument.createElement('div');
+          titleRow.className='desktop-q-toolbar ui-header-actions';
+          titleRow.append(title);
+          header.prepend(titleRow);
           const tools=header.ownerDocument.createElement('div');
-          tools.className='ui-header-query desktop-table-picker-tools';
+          tools.className='ui-header-query';
           tools.setAttribute('data-v2-layer-gesture-ignore','');
           tools.innerHTML=field({name:'mobileCompanyCatalogSearch',type:'search',autocomplete:'off',placeholder:'Поиск',data:'aria-label="Поиск по наименованию, артикулу или штрихкоду"'})+
             compactButton({kind:'filter',data:'data-mobile-company-catalog-filter aria-pressed="false"',aria:'Фильтр'})+
@@ -2282,8 +2289,9 @@ async function openCompany(companyId, root, onChanged = () => {}, { initialCompa
             const actions = brandLayer?.querySelector('.inventory-counterparty-selection-actions');
             if (selectedCatalogIds.size) actions?.removeAttribute('data-ui-action-hidden');
             else actions?.setAttribute('data-ui-action-hidden', '');
+            if(actions)actions.hidden=!selectedCatalogIds.size;
             const create = brandLayer?.querySelector('[data-company-selection-card]');
-            if (create) create.textContent = 'Создать карточку · ' + selectedCatalogIds.size;
+            if (create) create.textContent = 'Создать карточку';
             brandLayer.querySelector('[data-mobile-company-catalog-count]').textContent=String([...visibleCategories.values()].flat().length)+' / '+selectedCatalogIds.size;
           };
           const linked = row => {
@@ -2488,7 +2496,7 @@ async function openCompany(companyId, root, onChanged = () => {}, { initialCompa
     onChanged();
   });
   if(!desktopCompany){
-    const [tools] = setV2ZHeaderRows(layer,['<div class="ui-header-actions">'+
+    const [tools] = setV2ZHeaderRows(layer,['<div class="ui-header-actions inventory-counterparty-header-actions">'+
       button('Заказ',{data:'data-company-order',aria:'Заказ'})+
       compactButton({kind:'hidden',data:'data-company-hidden',aria:'Скрытые позиции'})+
       compactButton({kind:'profile',data:'data-company-profile',aria:'Профиль контрагента'})+'</div>']);
