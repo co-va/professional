@@ -35,3 +35,7 @@ assert.equal((historical.match(/<rect /g)||[]).length,2);
 assert.match(historical,/data-item-history-slider/);
 assert.doesNotMatch(historical,/₽ \/ гр\./);
 console.log('PASS: history table and bars share persisted periods, gram label canonical');
+
+const identical=render({...base.item,unit:'гр.',consumeUnit:'граммы'});
+assert.match(identical,/Расчётная единица/);
+assert.doesNotMatch(identical,/Единица учёта|Единица расхода|гр\.|граммы/);

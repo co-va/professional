@@ -313,7 +313,7 @@ export function itemAnalyticsMarkup(data,error='',selectedDay='') {
   if(!data)return '<section data-item-analytics role="status">'+escapeHtml(error||'Загрузка данных…')+'</section>';
   const {units,purchase,expected}=data;
   const m=units.contents;
-  const rows=data.periods;
+  const rows=data.periods.filter(r=>r.effectiveFrom<=data.today);
   const today=data.today,day=selectedDay||today;
   const period=itemHistoryAt(rows,day);
   const dateMs=value=>Date.parse(value+'T00:00:00Z');
@@ -333,8 +333,8 @@ export function itemAnalyticsMarkup(data,error='',selectedDay='') {
   return '<section data-item-analytics aria-label="Аналитика товара">'+
     '<div class="stock-analytics-summary"><span>Расчётная себестоимость</span><strong data-item-current-calculated>'+escapeHtml(historyMoney(expected.expenseUnitCost)+' / '+units.expenseUnit)+'</strong></div>'+
     fact('Приход',units.receiptUnit)+
-    fact('Единица учёта',units.stockUnit)+
-    fact('Единица расхода',units.expenseUnit)+
+    fact('Расчётная единица',units.expenseUnit)+
+    (units.stockUnit!==units.expenseUnit?fact('Единица учёта',units.stockUnit):'')+
     measures+
     fact('Закупка',historyMoney(purchase.value))+
     (expected.expenseUnitCost==null?'<p role="status">Недостаточно исходных данных</p>':'')+
