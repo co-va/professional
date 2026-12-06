@@ -495,7 +495,7 @@ export function openRecordView(record, {
         anchor,
         onSaved: () => {
           syncCurrent();
-          render();
+          refreshDiscount();
         },
         extraActions: qTools
           ? (showNotes ? button('Заметки', { variant: 'secondary', data: 'data-record-view-notes' }) : '')
@@ -659,6 +659,7 @@ export function openRecordView(record, {
       .map((item) => [String(item?.sourceId || ''), item]));
     const personKey = String(source?.person?.key || source?.person?.id || '').trim();
     const discountReady = discountStatus === 'ready';
+    const settlementReady = discountReady || payment.hasPayments;
     const programs = capabilities.loyaltyProgram && !readOnlyHistory && discountReady
       ? getRecordProgramOptions(personKey,source.date).sort((left, right) => Number(right.type === 'deposit') - Number(left.type === 'deposit'))
       : [];
@@ -690,7 +691,7 @@ export function openRecordView(record, {
     const contact = capabilities.contactIdentity
       ? (getAllPeople().find((item) => String(item?.key || item?.id || '').trim() === personKey) || source.person || {})
       : (source.person || {});
-    const discountLabel = readOnlyHistory || !discountReady ? '' : settlementDiscountLabel(settlement);
+    const discountLabel = readOnlyHistory || !settlementReady ? '' : settlementDiscountLabel(settlement);
     const fromMinutes = timeMinutes(source.from);
     const toMinutes = timeMinutes(source.to);
     const appointmentMinutes = fromMinutes != null && toMinutes != null && toMinutes > fromMinutes
@@ -717,7 +718,7 @@ export function openRecordView(record, {
       phone: capabilities.contactIdentity ? (person.phone || contactDisplay.phone || '') : professionalDisplay.phone,
       duration: durationText(appointmentMinutes),
       discountMoney: discountLabel,
-      total: readOnlyHistory || !discountReady ? '—' : formatMoney(settlement?.planTotal),
+      total: readOnlyHistory || !settlementReady ? '—' : formatMoney(settlement?.planTotal),
       procedures: [
         ...procedures.map((item) => {
           const financeItem = settlementByProcedure.get(String(item?.id || ''));
@@ -726,7 +727,7 @@ export function openRecordView(record, {
             durationText: durationText(Number(item?.duration) || 0),
             right: readOnlyHistory
               ? (item?.cost !== '' && item?.cost != null ? formatMoney(item.cost) : '—')
-              : !discountReady ? '—' : formatMoney(financeItem?.price ?? item?.cost ?? 0),
+              : !settlementReady ? '—' : formatMoney(financeItem?.price ?? item?.cost ?? 0),
           };
         }),
       ],
@@ -770,7 +771,7 @@ export function openRecordView(record, {
       ${qTools && statusControls.length ? '<div class="record-status-controls">'+statusControls.join('')+'</div>' : ''}
       ${!qTools && canOpenConsumables ? recordConsumablesSticker(source, payment) : ''}
       ${programSelector}
-      ${!discountReady ? '<p class="ui-list__secondary" role="status">'+(discountStatus === 'loading' ? 'Проверяем условия скидки…' : 'Не удалось проверить скидку. Оплата недоступна до проверки.')+'</p>' : ''}
+      ${!discountReady ? '<p class="ui-list__secondary" role="status">'+(payment.hasPayments ? (discountStatus === 'loading' ? 'Обновляем остаток депозита…' : 'Не удалось обновить остаток депозита.') : (discountStatus === 'loading' ? 'Проверяем условия скидки…' : 'Не удалось проверить скидку. Оплата недоступна до проверки.'))+'</p>' : ''}
       ${readOnlyHistory ? '' : actionBlock([
         !qTools && canOpenSale ? button('Продажа', { variant: 'secondary', data: 'data-record-view-sale' }) : '',
         !qTools && capabilities.notes && hasNotesForTarget('record', source.id)
@@ -778,14 +779,14 @@ export function openRecordView(record, {
           : '',
         cancelled
           ? button('Отменена', { disabled: true })
-          : !discountReady
-          ? button(discountStatus === 'loading' ? 'Проверяем скидку…' : 'Повторить проверку', { data: 'data-record-view-retry-discount', disabled: discountStatus === 'loading' })
-          : payment.fullyPaid && !tipsOnlyAvailable
+          : payment.fullyPaid && (!tipsOnlyAvailable || !discountReady)
           ? button(paymentStateLabel, {
             disabled: true,
             className: payment.tipsTotal > 0.009 ? 'record-payment-button--has-tips' : '',
             aria: payment.tipsTotal > 0.009 ? `${paymentStateLabel}, есть Tips` : paymentStateLabel,
           })
+          : !discountReady
+          ? button(discountStatus === 'loading' ? 'Проверяем скидку…' : 'Повторить проверку', { data: 'data-record-view-retry-discount', disabled: discountStatus === 'loading' })
           : capabilities.payment
             ? button(tipsOnlyAvailable ? 'Tips' : paymentStateLabel, {
               data: 'data-record-view-payment',
@@ -796,6 +797,7 @@ export function openRecordView(record, {
               disabled: true,
               className: payment.tipsTotal > 0.009 ? 'record-payment-button--has-tips' : '',
             }),
+        payment.fullyPaid && discountStatus === 'error' ? button('Повторить проверку', { data: 'data-record-view-retry-discount', variant: 'secondary' }) : '',
       ].filter(Boolean).join(''))}
     </div>`;
 
@@ -878,7 +880,7 @@ export function openRecordView(record, {
       openRecordPayment(syncCurrent(), {
         onCompleted: () => {
           syncCurrent();
-          if (layer.isConnected) render();
+          refreshDiscount();
           // Finance acknowledges payment and Core posts the existing stock
           // movement together. Refresh the Record/Inventory owners, rather
           // than guessing that payment created a movement on the client.
@@ -922,9 +924,9 @@ export function openRecordView(record, {
   // Keep the record usable; do not present unverified money or allow payment.
   function refreshDiscount() {
     const personKey = String(currentRecord?.person?.key || currentRecord?.person?.id || '').trim();
-    if (readOnlyHistory || !personKey) { discountStatus = 'ready'; render(); return; }
+    if (readOnlyHistory || !personKey) { discountStatus = 'ready'; if (layer.isConnected) render(); return; }
     discountStatus = 'loading';
-    render();
+    if (layer.isConnected) render();
     void listPersonDeposits(personKey,currentRecord?.date).then(() => {
       discountStatus = 'ready';
       if (layer.isConnected) render();
