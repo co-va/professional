@@ -12,9 +12,9 @@ import { moveDesktopQTool } from '../../ui/v2/z-layout.js';
 import { getCardAppearanceTemplate, saveCardAppearanceTemplate } from '../card-appearance-templates.js';
 import { flushBusinessPersistence, isBusinessServerReady } from '../business-persistence.js';
 import { loadBusinessState } from '../runtime/business-state.js';
-import { getInventoryItem, getInventoryMovements, getInventorySnapshot } from './data.js';
+import { getInventoryItem, getInventoryMovements } from './data.js';
 import { inventoryCriterionGroups } from './classification.js';
-import { stockTableReplacementUnitCost, stockTablePackPriceConflict } from './stock-table-values.js';
+import { stockTableReplacementUnitCost, stockTableCurrentPurchasePrice } from './stock-table-values.js';
 import { inventoryLocations, storageName,
   inventoryDisplayBalance, inventoryItemBelongsToStorage, INVENTORY_TOTAL_SCOPE } from './stock-targets.js';
 import {
@@ -54,11 +54,6 @@ const candidatePrice = (offer) => {
 const inventoryFieldLabel = (legacyField, fallback) =>
   inventoryCriterionGroups().find(group => group.legacyField === legacyField)?.name || fallback;
 
-const positive = value => {
-  const n=Number(value);
-  return value != null && value !== '' && Number.isFinite(n) && n > 0 ? n : null;
-};
-
 function supplierListPrice(_item, offer) {
   if (offer?.listPrice == null) return null;
   const price = Number(offer.listPrice);
@@ -67,59 +62,12 @@ function supplierListPrice(_item, offer) {
   return Number.isFinite(price) && price >= 0 ? price : null;
 }
 
-// Entity card prices must come from actual inventory costs, never from a
-// counterparty's current offer, which belongs exclusively to its mini-card.
-function inventoryUnitCost(item, stockScope = INVENTORY_TOTAL_SCOPE, rejectPackPrice = false) {
-  const lots = (getInventorySnapshot()?.lots || []).filter(lot =>
-    String(lot.itemId) === String(item.itemId) &&
-    (stockScope === INVENTORY_TOTAL_SCOPE ||
-      String(lot.storageLocationId || 'primary') === String(stockScope)));
-  let quantity = 0, totalCost = 0;
-  for (const lot of lots) {
-    const count = Number(lot.quantityRemaining);
-    const cost = lot.unitCost == null ? NaN : Number(lot.unitCost);
-    if (!Number.isFinite(count) || count < 0 ||
-      (count > 0 && (!Number.isFinite(cost) || cost < 0 || (rejectPackPrice && (lot.costKnown===false || stockTablePackPriceConflict(item,{unit:item.unit,unitCost:cost})))))) return null;
-    quantity += count;
-    totalCost += count * (count > 0 ? cost : 0);
-  }
-  if (quantity > 0) return totalCost / quantity;
-  // A last recorded actual purchase remains useful once the last lot is sold.
-  const last = item.lastPurchasePrice == null ? NaN : Number(item.lastPurchasePrice);
-  return Number.isFinite(last) && last >= 0 && (!rejectPackPrice || !stockTablePackPriceConflict(item,{unit:item.unit,unitCost:last})) ? last : null;
-}
-
-function inventoryReceiptCost(item, stockScope = INVENTORY_TOTAL_SCOPE) {
-  const cost = inventoryUnitCost(item, stockScope);
-  if (cost == null) return null;
-  const packageSize = Number(item.packageQuantity);
-  const nominal = Number(item.nominalQuantity);
-  const pack = Number.isFinite(packageSize) && packageSize > 0
-    ? packageSize
-    : Number.isFinite(nominal) && nominal > 0 &&
-      String(item.nominalUnit || '') === String(item.unit || '')
-      ? nominal : 1;
-  return cost * pack;
-}
-
-function consumptionUnitCost(item, stockScope = INVENTORY_TOTAL_SCOPE) {
-  // Keep valid actual inventory costs. If there are no valued lots, show
-  // the existing card's current purchase/content calculation, labelled ≈.
-  const estimate=()=>{const cost=stockTableReplacementUnitCost(item);return cost?'≈ '+money(cost.value)+'/'+cost.unit:'';};
-  const base = inventoryUnitCost(item, stockScope, true);
-  if (base == null) return estimate();
-  const stock = String(item.unit || '').trim();
-  const usage = String(item.consumeUnit || stock).trim();
-  if (!stock || !usage) return '';
-  let factor = stock === usage ? 1 : null;
-  const metric = {'кг>г':0.001,'г>кг':1000,'л>мл':0.001,'мл>л':1000};
-  if (factor == null) factor = metric[stock+'>'+usage] ?? null;
-  if (factor == null) {
-    const rule = (item.conversionRules || []).find(row =>
-      row.unit === usage && positive(row.stockPerUnit) != null);
-    factor = rule ? Number(rule.stockPerUnit) : null;
-  }
-  return factor == null ? estimate() : money(base * factor) + '/' + usage;
+// The configurable card shows current purchase and current cost per expense
+// unit, like the stock editor and table. Actual FIFO valuation belongs to
+// the inventory movement/stock metrics, not these two current-price fields.
+function consumptionUnitCost(item) {
+  const cost=stockTableReplacementUnitCost(item);
+  return cost?money(cost.value)+'/'+cost.unit:'';
 }
 
 function actualInventoryConsumption(item, stockScope = INVENTORY_TOTAL_SCOPE) {
@@ -164,11 +112,11 @@ function productCardFields(item, stockScope = INVENTORY_TOTAL_SCOPE) {
     ['name', 'Наименование', item.name],
     ['code','Код',item.code],
     ['sku', 'Артикул', item.sku],
-    ['basePrice', 'Стоимость', money(inventoryReceiptCost(item, stockScope))],
+    ['basePrice', 'Закупка', money(stockTableCurrentPurchasePrice(item))],
     ['storage', 'Склад', stockScopeName(stockScope)],
     ['balance', 'Остаток', num(inventoryDisplayBalance(item, stockScope)) + ' ' + (item.unit || '')],
     ['consumption', 'Расход', actualInventoryConsumption(item, stockScope)],
-    ['baseUnitPrice', 'Себестоимость', consumptionUnitCost(item, stockScope)],
+    ['baseUnitPrice', 'Себестоимость', consumptionUnitCost(item)],
     ['saleIndicator', 'Продажа', item.canSell === true ? 'Продажа ☑' : 'Продажа ☐'],
     ['salePrice', 'Цена продажи', item.canSell === true ? money(item.salePrice) : ''],
   ];
