@@ -13,7 +13,7 @@ import { escapeHtml } from '../../ui/utils/escape-html.js';
 import { compactCheck, checkList, initCheckList } from '../../ui/selection/check-list.js';
 import { apiRequest, getAuthToken } from '../auth.js';
 import { getProfile } from '../profile/data.js';
-import { moveDesktopQTool } from '../../ui/v2/z-layout.js';
+import { moveDesktopQTool, bindMobileQTableLayout } from '../../ui/v2/z-layout.js';
 import { getInventoryItems, getInventoryOrders, inventoryOrderSuggestions } from './data.js';
 import { inventoryPurchaseStockLabels } from './completeness.js';
 import { catalogDisclosure } from './catalog-ui.js';
@@ -2212,20 +2212,12 @@ async function openCompany(companyId, root, onChanged = () => {}, { initialCompa
           if(!brandLayer)return;
           const tableHost=brandLayer.querySelector('[data-mobile-company-catalog-table]');
           const header=brandLayer.querySelector('[data-v2-q-header-content]');
-          const sheet=header.closest('.v2-layer--standard');
-          sheet.setAttribute('data-q-compact-header','');
-          const title=header.querySelector(':scope > .v2-q-title');
-          const titleRow=header.ownerDocument.createElement('div');
-          titleRow.className='desktop-q-toolbar ui-header-actions';
-          titleRow.append(title);
-          header.prepend(titleRow);
           const tools=header.ownerDocument.createElement('div');
-          tools.className='ui-header-query';
           tools.setAttribute('data-v2-layer-gesture-ignore','');
           tools.innerHTML=field({name:'mobileCompanyCatalogSearch',type:'search',autocomplete:'off',placeholder:'Поиск',data:'aria-label="Поиск по наименованию, артикулу или штрихкоду"'})+
             compactButton({kind:'filter',data:'data-mobile-company-catalog-filter aria-pressed="false"',aria:'Фильтр'})+
             compactButton({kind:'sort',data:'data-mobile-company-catalog-sort aria-pressed="false"',aria:'Сортировка'});
-          header.append(tools);
+          bindMobileQTableLayout(brandLayer,{query:tools,totals:brandLayer.querySelector('.ui-table-totals'),table:tableHost,actions:brandLayer.querySelector('.inventory-counterparty-selection-actions')});
           const search=tools.querySelector('[name="mobileCompanyCatalogSearch"]');
           let visibleCategories=categories,filters={demand:'',availability:'',category:'',link:'',sku:'',barcode:'',unit:'',packageQuantity:'',price:'',purchase:'',note:''},sort='source',grouped=true;
           const expanded=new Map();
