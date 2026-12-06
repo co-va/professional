@@ -6,7 +6,7 @@ import { moveDesktopQTool } from '../../ui/v2/z-layout.js';
 import { HISTORY_ICON } from '../../ui/buttons/index.js';
 import { apiRequest } from '../auth.js';
 import { getInventoryItems } from '../inventory/data.js';
-import { loadInventory, previewInventoryHistoricalCosts, applyInventoryHistoricalCosts } from '../inventory/service.js';
+import { loadInventory } from '../inventory/service.js';
 import { getRecords } from '../record/index.js';
 import { workplaceForId } from '../workplace-time.js';
 import { zonedDateTimeParts } from '../time/index.js';
@@ -142,7 +142,7 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
   const historyDates = [...new Map(data.flatMap(datesFor).map(previous => [text(previous.id), previous])).values()]
     .sort((left,right) => visitMoment(right).localeCompare(visitMoment(left)));
   const panel = '<div class="ui-table-totals" data-table-totals-align="end"><output data-record-consumption-count aria-label="Количество позиций">0</output></div><div data-record-consumption-services></div><div data-record-consumption-costs></div>' +
-    '<div data-record-cost-repair hidden></div><div class="form-error" role="alert" data-record-consumption-error></div>' +
+    '<div class="form-error" role="alert" data-record-consumption-error></div>' +
     button('Редактировать', { variant: 'outline', data: 'data-record-consumption-action' }) +
     button(HISTORY_ICON, { variant: 'secondary', aria:'История', data:'data-record-consumption-history data-v2-anchor-width="260" aria-haspopup="dialog"' });
   const layer = mountModal(document.body, modal(panel, { title: 'Расходники', variant: 'q', surface: 'app', className: 'record-consumption-q service-consumables-q' }));
@@ -157,8 +157,7 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
   moveDesktopQTool(historyAction,{compactHeader:true,titleBelow:true});
   let busy = false;
   let loaded = false;
-  let costMap=new Map(),costSignature='',costRevision=0,costStatus='idle',repairBusy=false;
-  const repairHost=layer.querySelector('[data-record-cost-repair]');
+  let costMap=new Map(),costSignature='',costRevision=0,costStatus='idle';
   const stock = () => new Map(getInventoryItems().map(item => [text(item.itemId), item]));
   const draft = () => data.map(({ id, groups }) => ({ procedureId: id, groups }));
   const sync = () => {
@@ -170,9 +169,6 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
     action.classList.toggle('ui-button--outline', !applying);
     action.disabled = busy;
     historyAction.disabled = busy || !historyDates.length;
-    repairHost.hidden=!(posted&&!editing&&!historySelected&&signature()===initial&&hasActual());
-    if(!repairHost.hidden&&!repairHost.firstElementChild)repairHost.innerHTML=actionBlock(button('Исправить себестоимость',{variant:'outline',data:'data-record-cost-repair-open'}));
-    const repairAction=repairHost.querySelector('button');if(repairAction)repairAction.disabled=busy||repairBusy;
     updateCostLabels();
     requestCosts();
   };
@@ -226,44 +222,6 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
       if(editing)updateCostLabels();else render();
     });
   }
-  // Explicit recovery is restricted to this saved visit. Normal reads never
-  // scan or reprice history. Core owns the evidence, amount and commit token.
-  repairHost.addEventListener('click',async event=>{
-    if(!event.target.closest('[data-record-cost-repair-open]')||busy||repairBusy||editing||!posted||historySelected)return;
-    repairBusy=true;sync();error.textContent='';
-    try{
-      const plan=await previewInventoryHistoricalCosts(text(record.id),{explicit:true});
-      if(!layer.isConnected)return;
-      if(!plan)throw Error('Не удалось получить исправление из Core.');
-      if(!plan.changes.length){
-        openNotice({title:'Себестоимость',message:plan.unresolved.length?'Core не подтвердил исправление для '+plan.unresolved.length+' поз. Сохранённые суммы не изменены.':'Core не предложил изменений сохранённой себестоимости.'});
-        return;
-      }
-      const table=inventoryTable(plan.changes,[
-        {key:'name',label:'Наименование',render:row=>escapeHtml(row.name)},
-        {key:'before',label:'Было',narrow:true,render:row=>escapeHtml(money(row.beforeAmount))},
-        {key:'after',label:'Станет',narrow:true,render:row=>escapeHtml(money(row.afterAmount))},
-      ],'Исправление себестоимости');
-      const popup=mountModal(layer,modal('<div class="form-grid"><p><strong>'+escapeHtml(money(plan.beforeAmount))+' → '+escapeHtml(money(plan.afterAmount))+'</strong></p>'+table+
-        (plan.unresolved.length?'<p>Без подтверждённой стоимости: '+escapeHtml(String(plan.unresolved.length))+' поз. Эти позиции не изменятся.</p>':'')+
-        '<div class="form-error" role="alert" data-cost-repair-error></div>'+actionBlock(button('Применить',{data:'data-cost-repair-apply'}))+'</div>',{title:'Исправление себестоимости',variant:'q',surface:'app'}));
-      if(!popup)throw Error('Не удалось открыть исправление.');
-      const apply=popup.querySelector('[data-cost-repair-apply]');
-      apply.addEventListener('click',async()=>{
-        if(apply.disabled||busy||!layer.isConnected)return;
-        apply.disabled=true;busy=true;sync();
-        try{
-          await applyInventoryHistoricalCosts(plan);
-          popup.v2Close?.();
-          costSignature='';costMap=new Map();
-          if(layer.isConnected)render();
-        }catch(e){
-          if(popup.isConnected){popup.querySelector('[data-cost-repair-error]').textContent=text(e.message)||'Исправление не выполнено.';apply.disabled=false;}
-        }finally{busy=false;if(layer.isConnected)sync();}
-      });
-    }catch(e){if(layer.isConnected)error.textContent=text(e.message)||'Исправление недоступно.';}
-    finally{repairBusy=false;if(layer.isConnected)sync();}
-  });
   const addGroup = (service, name = '') => {
     const group = { name, items: [] };
     service.groups.push(group);
