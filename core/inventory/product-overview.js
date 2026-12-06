@@ -280,60 +280,74 @@ function productCardStrip(item) {
 // The warehouse card owns analytics and unit settings. The backend returns
 // the stored stock-unit timeline; this view never divides a purchase price.
 const historyDate = value => String(value || '').slice(0,10).split('-').reverse().join('.');
-const historyNumber = (value, unit='') => value == null ? 'Не указано' : num(value,4)+(unit?' '+unit:'');
-const historyMoney = value => value == null ? 'Не рассчитано' : num(value,4)+' ₽';
+const historyMoney = value => value == null ? '—' : num(value,2)+' ₽';
+const purchaseDay = value => {
+  const d=String(value||'').slice(0,10);
+  return /^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d+'T00:00:00Z'))&&new Date(d+'T00:00:00Z').toISOString().slice(0,10)===d?d:null;
+};
+const purchaseValue = value => value==null||value===''||!Number.isFinite(Number(value))||Number(value)<0?null:Number(value);
+const purchaseUnit = value => ['уп','уп.','упаковка'].includes(String(value||'').toLowerCase())?'уп': ['шт','шт.','штука'].includes(String(value||'').toLowerCase())?'шт':'';
 export function itemHistoryAt(periods, day) {
-  return [...periods].reverse().find(p => p.effectiveFrom <= day) || periods[0] || null;
+  return [...periods].reverse().find(p => p.effectiveFrom <= day) || null;
 }
-function itemAnalyticsMarkup(item, data, error, selectedDay) {
-  const facts=data?.facts||item;
-  const unit=data?.unit||item.unit||'';
-  const gross=facts.grossWeight??null, tare=facts.tareWeight??null;
-  const net=data?data.net:item.netPackageWeight??null;
-  const purchase=stockTableCurrentPurchasePrice(item);
-  const known=data?data.unitCost:item.baseUnitPrice??null;
-  const rows=Array.isArray(data?.periods)?data.periods:[];
-  const today=data?.today||new Date().toISOString().slice(0,10);
-  const day=selectedDay||today;
-  const period=itemHistoryAt(rows,day);
-  const dateMs=value=>Date.parse(value+'T00:00:00Z');
-  const first=rows[0]?.effectiveFrom||today;
-  const start=Math.min(dateMs(first),dateMs(today));
-  const span=Math.round((dateMs(today)-start)/86400000);
-  const position=Math.max(0,Math.min(span,Math.round((dateMs(day)-start)/86400000)));
-  const rate=period?period.unitCost:known;
-  const fact=(label,value)=>'<p><strong>'+escapeHtml(label)+':</strong> '+escapeHtml(value)+'</p>';
-  const expense=stockTableReplacementUnitCost(item);
-  const rules=Array.isArray(facts.conversionRules)?facts.conversionRules:[];
+// Purchase history is supplied as original dated purchase facts. Never turn
+// a historical cost per gram into a purchase price using today's contents.
+export function purchaseAnalyticsRows(item,data,today) {
+  const rows=(Array.isArray(data?.purchaseHistory)?data.purchaseHistory:[]).flatMap(r=>{
+    const date=purchaseDay(r.effectiveFrom),price=purchaseValue(r.purchasePrice),unit=purchaseUnit(r.receiptUnit);
+    return date&&date<=today&&price!==null&&unit?[{effectiveFrom:date,purchasePrice:price,receiptUnit:unit,
+      supplier:String(r.supplier||'—'),source:String(r.source||'Прайс')}]:[];
+  });
+  const primary=(item.supplierOffers||[]).find(o=>item.primaryOfferId&&o.offerId===item.primaryOfferId&&o.isActive!==false);
+  const price=purchaseValue(stockTableCurrentPurchasePrice(item));
+  const unit=purchaseUnit(item.receiptUnit);
+  if(price!==null&&unit){
+    const supplier=String(primary?.supplier||'Без контрагента');
+    const latest=[...rows].sort((a,b)=>a.effectiveFrom.localeCompare(b.effectiveFrom)).at(-1);
+    // Today is a confirmed observation, not an invented effective date.
+    if(!latest||latest.purchasePrice!==price||latest.receiptUnit!==unit||latest.supplier!==supplier)
+      rows.push({effectiveFrom:today,purchasePrice:price,receiptUnit:unit,supplier,source:'Текущая цена'});
+  }
+  return rows.sort((a,b)=>a.effectiveFrom.localeCompare(b.effectiveFrom));
+}
+function itemPurchaseChart(rows,selectedDay,unit) {
+  const values=rows.filter(r=>r.receiptUnit===unit);
+  if(!values.length)return '';
+  const width=Math.max(300,values.length*92+54),height=200,left=44,right=width-12,top=22,base=164;
+  const max=Math.max(1,...values.map(r=>r.purchasePrice));
+  const step=(right-left)/values.length;
+  const y=v=>base-(base-top)*v/max;
+  const active=itemHistoryAt(values,selectedDay);
+  const grid=[0,.5,1].map(f=>'<path d="M'+left+' '+y(max*f)+' H'+right+'" stroke="currentColor" opacity=".14"/><text x="39" y="'+(y(max*f)+4)+'" text-anchor="end" font-size="10" fill="currentColor">'+escapeHtml(num(max*f,0))+'</text>').join('');
+  const bars=values.map((r,i)=>{
+    const x=left+i*step+step*.18,w=step*.64,h=base-y(r.purchasePrice);
+    return '<g data-history-bar="'+i+'"><rect x="'+x+'" y="'+(base-Math.max(1,h))+'" width="'+w+'" height="'+Math.max(1,h)+'" rx="4" fill="currentColor" opacity="'+(r===active?'.85':'.33')+'"><title>'+escapeHtml(historyDate(r.effectiveFrom)+' · '+historyMoney(r.purchasePrice)+' · '+r.supplier)+'</title></rect>'+
+      '<text x="'+(x+w/2)+'" y="'+Math.max(12,y(r.purchasePrice)-6)+'" text-anchor="middle" font-size="12" font-weight="600" fill="currentColor">'+escapeHtml(num(r.purchasePrice,2))+'</text>'+
+      '<text x="'+(x+w/2)+'" y="183" text-anchor="middle" font-size="11" fill="currentColor">'+escapeHtml(historyDate(r.effectiveFrom))+'</text></g>';
+  }).join('');
+  return '<div data-item-purchase-chart style="overflow-x:auto;max-width:100%"><svg viewBox="0 0 '+width+' '+height+'" style="display:block;width:100%;min-width:'+width+'px;height:auto" role="img" aria-label="Динамика закупочной цены, ₽ / '+escapeHtml(unit)+'">'+grid+bars+'</svg></div>';
+}
+export function itemAnalyticsMarkup(item,data,error,selectedDay) {
+  const today=purchaseDay(data?.today)||new Date().toISOString().slice(0,10);
+  const rows=purchaseAnalyticsRows(item,data,today);
+  const day=purchaseDay(selectedDay)||today;
+  const unit=purchaseUnit(item.receiptUnit)||rows.at(-1)?.receiptUnit||'';
+  const comparable=rows.filter(r=>r.receiptUnit===unit);
+  const current=itemHistoryAt(comparable,day);
   const columns=[
-    {key:'from',label:'С',render:r=>escapeHtml(historyDate(r.effectiveFrom))},
-    {key:'to',label:'До',render:r=>escapeHtml(r.effectiveTo?historyDate(r.effectiveTo):'По настоящее время')},
-    {key:'rate',label:'1 '+unit,render:r=>escapeHtml(historyMoney(r.unitCost))},
-    {key:'source',label:'Источник',render:r=>escapeHtml([r.counterpartyName,r.catalogFilename].filter(Boolean).join(' · ')||'Ручная цена / без каталога')},
+    {key:'date',label:'Дата',render:r=>escapeHtml(historyDate(r.effectiveFrom))},
+    {key:'price',label:'Закупка',render:r=>escapeHtml(historyMoney(r.purchasePrice)+' / '+r.receiptUnit)},
+    {key:'supplier',label:'Контрагент',render:r=>escapeHtml(r.supplier)},
+    {key:'source',label:'Источник',render:r=>escapeHtml(r.source)},
   ];
-  const status=error?'История: '+error:!data?'Загрузка истории…':
-    data.status==='missing-period'?'Нет сохранённых периодов себестоимости.':
-    'История сохранённых ставок складской единицы.';
   return '<section data-item-analytics aria-label="Аналитика товара">'+
-    '<h3>Единицы и себестоимость</h3>'+
-    fact('Единица прихода',facts.receiptUnit||'Не указана')+
-    fact('Единица учёта',unit||'Не указана')+
-    fact('Единица расхода',facts.consumeUnit||'Не указана')+
-    (facts.canSell===true?fact('Единица продажи',facts.saleUnit||'Не указана'):'')+
-    fact('Содержимое упаковки',historyNumber(facts.packageQuantity,unit))+
-    fact('Номинал',historyNumber(facts.nominalQuantity,facts.nominalUnit||''))+
-    fact('Брутто',historyNumber(gross,'г'))+fact('Тара',historyNumber(tare,'г'))+fact('Нетто',historyNumber(net,'г'))+
-    rules.map(rule=>fact('Правило единиц','1 '+String(rule?.unit||'')+' = '+historyNumber(rule?.stockPerUnit,unit))).join('')+
-    fact('Закупка по карточке',purchase==null?'Не указана':historyMoney(purchase))+
-    (data?.purchaseSource?fact('Контрагент',data.purchaseSource):'')+
-    fact('Себестоимость единицы учёта',historyMoney(known)+' / '+unit)+
-    (expense&&expense.unit!==unit?fact('Себестоимость единицы расхода',historyMoney(expense.value)+' / '+expense.unit):'')+
-    '<p role="status">'+escapeHtml(status)+'</p>'+
-    '<label>Дата: <output data-item-history-day>'+escapeHtml(historyDate(day))+'</output>'+
-    '<input aria-label="Дата себестоимости" data-item-history-slider type="range" min="0" max="'+span+'" step="1" value="'+position+'"'+(!rows.length||span===0?' disabled':'')+'></label>'+
-    '<p><strong data-item-history-rate>'+escapeHtml(historyMoney(rate)+' / '+unit)+'</strong></p>'+
-    '<p data-item-history-source>'+escapeHtml(period?[period.counterpartyName,period.catalogFilename].filter(Boolean).join(' · ')||'Ручная цена / без каталога':'Нет подтверждённых периодов')+'</p>'+
-    (rows.length?inventoryTable(rows,columns,'История себестоимости',{columnLayout:true})+'<p>Дата «До» не включается.</p>':'<p>История пока не сформирована. Исходные данные показаны выше.</p>')+
+    '<h3>Закупочная цена</h3>'+
+    '<p><strong data-item-history-rate>'+escapeHtml(current?historyMoney(current.purchasePrice)+' / '+current.receiptUnit:'—')+'</strong></p>'+
+    itemPurchaseChart(rows,day,unit)+
+    (rows.length?'<label>Дата <input aria-label="Дата закупочной цены" data-item-history-date type="date" min="'+rows[0].effectiveFrom+'" max="'+today+'" value="'+day+'"></label>'+
+      inventoryTable([...rows].reverse(),columns,'История закупочных цен',{columnLayout:true}):'<p>Закупочная цена не указана.</p>')+
+    (rows.some(r=>r.source==='Текущая цена')?'<p>Текущая цена показана на сегодня; дата начала её действия не подтверждена.</p>':'')+
+    (error?'<p role="status">История закупочных цен пока недоступна.</p>':!data?'<p role="status">Загрузка истории…</p>':'')+
     '</section>';
 }
 
@@ -396,14 +410,8 @@ export function openInventoryProductOverview(itemId, { edit = () => {}, onChange
       supplierRows(item),
       actionBlock(button('Удалить', {variant:'danger',data:'data-inventory-product-delete data-ui-keyboard-action="auxiliary"'}), {className:'people-overview-footer'}),
     ]);
-    host.querySelector('[data-item-history-slider]')?.addEventListener('input',event=>{
-      if(!analyticsData?.periods?.length)return;
-      const start=Math.min(Date.parse(analyticsData.periods[0].effectiveFrom+'T00:00:00Z'),Date.parse(analyticsData.today+'T00:00:00Z'));
-      analyticsDay=new Date(start+Number(event.target.value)*86400000).toISOString().slice(0,10);
-      const period=itemHistoryAt(analyticsData.periods,analyticsDay);
-      host.querySelector('[data-item-history-day]').textContent=historyDate(analyticsDay);
-      host.querySelector('[data-item-history-rate]').textContent=historyMoney(period?.unitCost)+' / '+analyticsData.unit;
-      host.querySelector('[data-item-history-source]').textContent=period?[period.counterpartyName,period.catalogFilename].filter(Boolean).join(' · ')||'Ручная цена / без каталога':'Нет подтверждённых периодов';
+    host.querySelector('[data-item-history-date]')?.addEventListener('change',event=>{
+      analyticsDay=event.target.value;render();
     });
     host.querySelectorAll('[data-inventory-product-card]').forEach(card => card.addEventListener('click', () => {
       const scope = card.dataset.inventoryCardScope || INVENTORY_TOTAL_SCOPE;
