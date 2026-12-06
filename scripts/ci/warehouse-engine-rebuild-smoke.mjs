@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {
-  normalizeStockUnit,stockUnitFacts,stockUnitFactor,convertStockQuantity,purchasePrice,calculateStockPrice,
+  normalizeStockUnit,stockUnitFacts,stockReceiptContents,stockUnitFactor,convertStockQuantity,purchasePrice,calculateStockPrice,
   normalizePriceHistory,priceAt,planPriceChange,quoteStockConsumption,stockBalances,
   planStockTransfer,planStocktake,planStockOut,
 } from '../../backend/inventory/warehouse-engine.mjs';
@@ -107,3 +107,15 @@ assert.equal(convertStockQuantity(owner11N,170,'г','шт.'),2);
 assert.equal(calculateStockPrice({...owner11N,grossWeight:15,tareWeight:15},1075.25).stockUnitCost,null);
 assert.equal(calculateStockPrice({...owner11N,grossWeight:null,tareWeight:null,nominalQuantity:null,packageQuantity:85},1075.25).stockUnitCost,null);
 console.log('PASS: 11N 100-15=85; 1075.25/85=12.65; stale nominal/pack/factor cannot override net mass');
+
+const gramNominal={unit:'шт.',receiptUnit:'шт.',consumeUnit:'г',grossWeight:100,tareWeight:null,nominalQuantity:75,nominalUnit:'г',packageQuantity:99};
+assert.deepEqual(stockReceiptContents(gramNominal),{mode:'nominal',unit:'г',quantity:100,grossWeight:null,tareWeight:null,netWeight:null});
+assert.equal(calculateStockPrice(gramNominal,1000).expenseUnitCost,10);
+assert.deepEqual(stockReceiptContents({...gramNominal,tareWeight:15}),{mode:'mass',unit:'г',quantity:85,grossWeight:100,tareWeight:15,netWeight:85});
+const liquid={...gramNominal,consumeUnit:'мл',nominalQuantity:250,nominalUnit:'мл',grossWeight:100,tareWeight:15};
+assert.deepEqual(stockReceiptContents(liquid),{mode:'nominal',unit:'мл',quantity:250,grossWeight:null,tareWeight:null,netWeight:null});
+assert.equal(calculateStockPrice(liquid,1000).expenseUnitCost,4);
+assert.equal(stockUnitFactor(liquid,'г'),null);
+assert.deepEqual(stockReceiptContents({...gramNominal,receiptUnit:'уп.',packageQuantity:12}),{mode:'pack',unit:'шт.',quantity:12,grossWeight:null,tareWeight:null,netWeight:null});
+assert.equal(stockReceiptContents({...gramNominal,consumeUnit:'шт.'}).quantity,1);
+console.log('PASS: one receipt amount, grams without tare are nominal, weighed net derived, ml ignores stale mass, pack count only for pack');

@@ -1,7 +1,7 @@
 // Professional owns the unit rules. The storage API receives an explicit
 // write-set and version; it has no pricing or unit logic.
 import {
-  normalizeStockUnit,stockUnitFacts,purchasePrice,calculateStockPrice,
+  normalizeStockUnit,stockUnitFacts,stockReceiptContents,purchasePrice,calculateStockPrice,
   normalizePriceHistory,priceAt,planPriceChange,quoteStockConsumption,
 } from './warehouse-engine.mjs';
 const DAY=()=>new Date().toISOString().slice(0,10);
@@ -62,7 +62,22 @@ export function stockCardView(state, today=DAY()) {
     pricePeriod:current,rateMatchesSource:current?.unitCost!=null&&expected.stockUnitCost===current.unitCost};
 }
 export function planStockCardEdit(state,input,today=DAY()) {
-  const patch=normalizeUnitPatch(input.patch), item={...state.item,...patch};
+  const patch=normalizeUnitPatch(input.patch);
+  const measurementKeys=['receiptUnit','unit','consumeUnit','nominalUnit','nominalQuantity','grossWeight','tareWeight','packageQuantity'];
+  if(measurementKeys.some(key=>own(patch,key))){
+    const next={...state.item,...patch};
+    // An explicit nominal edit supersedes an obsolete no-tare gross input.
+    if(own(patch,'nominalQuantity')&&!own(patch,'grossWeight')&&
+        !(Number(next.tareWeight)>0))next.grossWeight=null;
+    const m=stockReceiptContents(next);
+    if(m.mode==='pack'){
+      Object.assign(patch,{packageQuantity:m.quantity,nominalQuantity:null,nominalUnit:null,grossWeight:null,tareWeight:null});
+    }else{
+      Object.assign(patch,{packageQuantity:null,nominalQuantity:m.quantity,nominalUnit:m.unit,
+        grossWeight:m.grossWeight,tareWeight:m.tareWeight});
+    }
+  }
+  const item={...state.item,...patch};
   if(own(patch,'unit')&&normalizeStockUnit(patch.unit)!==normalizeStockUnit(state.item.unit)&&
       (state.movementCount>0||state.periods.length>0))
     throw Error('Нельзя заменить учётную единицу существующей истории. Требуется отдельная операция пересчёта.');

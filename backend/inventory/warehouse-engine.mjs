@@ -69,22 +69,42 @@ const nominalUnit = item => normalizeStockUnit(item?.nominalUnit);
 const INTRINSIC = {
   'кг>г':1000,'г>кг':0.001,'л>мл':1000,'мл>л':0.001,'м>см':100,'см>м':0.01,
 };
-function netMass(item) {
-  if (known(item.grossWeight)) {
-    const gross=positive(item.grossWeight), tare=known(item.tareWeight)?nonnegative(item.tareWeight):rational(ZERO);
-    if (!gross||!tare) return null;
-    const net=subtract(gross,tare);
-    return net.n>ZERO?net:null;
+// One authoritative amount per receipt, selected by measurement mode.
+// gross/tare are physical inputs only when tare is present; nominal is the
+// amount without tare. The legacy fields are storage adapters, not independent
+// quantities to reconcile or additional required inputs.
+function receiptMeasurement(item) {
+  const receipt=receiptUnit(item);
+  if(receipt==='уп.'){
+    const count=positive(item.packageQuantity);
+    return {mode:'pack',unit:'шт.',amount:count&&isWhole(count)?count:null,gross:null,tare:null};
   }
-  if (nominalUnit(item)==='г') return positive(item.nominalQuantity);
-  return null;
+  const unit=normalizeStockUnit(item.consumeUnit)||nominalUnit(item)||
+    (known(item.grossWeight)?'г':stockUnit(item))||'шт.';
+  if(unit==='г'){
+    const tare=known(item.tareWeight)?nonnegative(item.tareWeight):rational(ZERO);
+    const gross=positive(item.grossWeight);
+    if(!tare)return {mode:'mass',unit,amount:null,gross:null,tare:null};
+    if(tare.n>ZERO){
+      const net=gross?subtract(gross,tare):null;
+      return {mode:'mass',unit,amount:net&&net.n>ZERO?net:null,gross,tare};
+    }
+    const amount=gross||(nominalUnit(item)==='г'?positive(item.nominalQuantity):null);
+    return {mode:'nominal',unit,amount,gross:null,tare:null};
+  }
+  // No mass, tare or inferred density for ml or other non-mass units.
+  const amount=unit==='шт.'?ONE:nominalUnit(item)===unit?positive(item.nominalQuantity):null;
+  return {mode:'nominal',unit,amount,gross:null,tare:null};
 }
-// One physical quantity per measurement type. A legacy package count or
-// stored conversion coefficient never substitutes for the measured contents.
+export function stockReceiptContents(item) {
+  const m=receiptMeasurement(item);
+  return {mode:m.mode,unit:m.unit,quantity:m.amount?quantity(m.amount):null,
+    grossWeight:m.gross?quantity(m.gross):null,tareWeight:m.tare?quantity(m.tare):null,
+    netWeight:m.mode==='mass'&&m.amount?quantity(m.amount):null};
+}
 function pieceContents(item, measured) {
-  if(measured==='г') return netMass(item);
-  if(nominalUnit(item)===measured) return positive(item.nominalQuantity);
-  return null;
+  const m=receiptMeasurement(item);
+  return m.mode!=='pack'&&m.unit===measured?m.amount:null;
 }
 function explicitFactor(item, from) {
   const values=(Array.isArray(item.conversionRules)?item.conversionRules:[])
@@ -117,6 +137,7 @@ function factor(item, fromValue) {
       return pack;
     }
   }
+  if(receipt==='шт.'&&['г','мл'].includes(stored)&&['г','мл'].includes(from))return null;
   const saved=explicitFactor(item,from);
   if(saved)return saved;
   return null;
@@ -137,11 +158,10 @@ export function convertStockQuantity(item,value,from,to=stockUnit(item),{wholeRe
 }
 export function stockUnitFacts(item) {
   const stored=stockUnit(item),receipt=receiptUnit(item),expense=normalizeStockUnit(item.consumeUnit)||stored;
-  const rf=factor(item,receipt),ef=factor(item,expense),net=netMass(item);
+  const rf=factor(item,receipt),ef=factor(item,expense),contents=stockReceiptContents(item);
   return {stockUnit:stored,receiptUnit:receipt,expenseUnit:expense,saleUnit:normalizeStockUnit(item.saleUnit)||stored,
-    grossWeight:nonnegative(item.grossWeight)?number(nonnegative(item.grossWeight)):null,
-    tareWeight:nonnegative(item.tareWeight)?number(nonnegative(item.tareWeight)):null,
-    netWeight:net?quantity(net):null,stockPerReceipt:rf?number(rf):null,stockPerExpense:ef?number(ef):null,
+    contents,grossWeight:contents.grossWeight,tareWeight:contents.tareWeight,
+    netWeight:contents.netWeight,stockPerReceipt:rf?number(rf):null,stockPerExpense:ef?number(ef):null,
     contentsPerReceipt:rf&&ef?number(divide(rf,ef)):null};
 }
 export function purchasePrice(item, offers=[]) {

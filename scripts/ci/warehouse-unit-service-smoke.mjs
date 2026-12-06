@@ -57,3 +57,16 @@ try{
   assert.equal(writes,1);
 }finally{await new Promise(r=>backend.close(r));}
 console.log('PASS: Professional unit card writes, preserved history, incomplete cards, optimistic version and restricted storage transport');
+
+const noHistory={...raw,movementCount:0,periods:[],item:{...raw.item,unit:'шт.',consumeUnit:'г',grossWeight:100,tareWeight:15,nominalQuantity:85,nominalUnit:'г'}};
+const noTare=planStockCardEdit(noHistory,{patch:{tareWeight:null}},today);
+assert.equal(noTare.patch.nominalQuantity,100);
+assert.equal(noTare.patch.grossWeight,null);
+assert.equal(noTare.patch.tareWeight,null);
+assert.equal(noTare.patch.packageQuantity,null);
+const liquidEdit=planStockCardEdit(noHistory,{patch:{consumeUnit:'мл',nominalUnit:'мл',nominalQuantity:250}},today);
+assert.equal(liquidEdit.patch.nominalQuantity,250);
+assert.equal(liquidEdit.patch.grossWeight,null);
+assert.equal(liquidEdit.patch.tareWeight,null);
+assert.equal(liquidEdit.calculated.expenseUnitCost,4.301);
+console.log('PASS: storage write-set contains only canonical nominal or weighed inputs; stale fields cleared');
