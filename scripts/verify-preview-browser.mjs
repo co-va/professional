@@ -266,7 +266,7 @@ try {
       if(/\/inventory\/items\/[^/]+\/cost-history$/.test(url.pathname)){
         const id=decodeURIComponent(url.pathname.split('/').at(-2));
         const item=smokeStock.items.find(row=>row.itemId===id);
-        return r.fulfill({status:item?200:404,contentType:'application/json',body:JSON.stringify(item?{itemId:id,today:'2026-12-06',unit:item.unit,net:60,unitCost:16,periods:[{effectiveFrom:'2025-11-01',effectiveTo:null,unitCost:16}],status:'known',facts:item}:{})});
+        return r.fulfill({status:item?200:404,contentType:'application/json',body:JSON.stringify(item?{itemId:id,today:'2026-12-06',unit:item.unit,net:60,unitCost:16,periods:[{effectiveFrom:'2025-11-01',effectiveTo:null,unitCost:16}],status:'known',facts:item,purchaseHistory:[{effectiveFrom:'2012-01-01',purchasePrice:500,receiptUnit:'шт.',supplier:'Тестовый поставщик'},{effectiveFrom:'2025-11-01',purchasePrice:960,receiptUnit:'шт.',supplier:'Тестовый поставщик'}]}:{})});
       }
       if(url.pathname.endsWith('/inventory/consumption-costs/quote')){
         quoteReads++;
@@ -642,7 +642,10 @@ try {
   assert.ok(await costOverview.locator('[data-inventory-position-transfer]').isVisible());
   await analyticsButton.click();
   await costOverview.locator('[data-item-analytics]').waitFor({state:'visible'});
-  await costOverview.locator('[data-item-history-rate]').filter({hasText:'16'}).waitFor({state:'visible'});
+  await costOverview.locator('[data-item-history-rate]').filter({hasText:'960'}).waitFor({state:'visible'});
+  assert.equal(await costOverview.locator('[data-history-bar]').count(),2);
+  await costOverview.locator('[data-item-history-date]').fill('2012-01-01');
+  await costOverview.locator('[data-item-history-rate]').filter({hasText:'500'}).waitFor({state:'visible'});
   await analyticsButton.click();
   await costOverview.locator('[data-item-analytics]').waitFor({state:'detached'});
   console.log('PASS: stock analytics fixed header, open and close');
