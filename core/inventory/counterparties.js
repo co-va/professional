@@ -2246,6 +2246,12 @@ async function openCompany(companyId, root, onChanged = () => {}, { initialCompa
               {key:'select',label:'',narrow:true,render:row=>compactCheck({checked:selectedCatalogIds.has(String(row.id)),aria:'Выбрать '+row.name,data:'data-company-product-check="'+escapeHtml(row.id)+'"'})},
               {key:'name',label:'Наименование',render:identity},
               {key:'price',label:'Цена',render:row=>'<div class="mobile-company-catalog-price"><span>'+escapeHtml(money(row.listPrice)+' · '+supplierDiscount(row,company))+'</span><strong>'+escapeHtml(money(supplierEffectivePrice(row,company)))+'</strong></div>'},
+              {key:'balance',label:'Остаток',render:row=>{
+                const status=catalogLinkStatuses.get(String(row.id)),item=status?.status==='linked'?stock.get(String(status.itemId)):null;
+                if(!item)return '—';
+                const values=inventoryPurchaseStockLabels(item);
+                return '<div class="mobile-company-catalog-price" title="'+escapeHtml('Критический / Желаемый: '+values.minimum+' / '+values.target)+'"><strong>'+escapeHtml(values.balance)+'</strong><span>'+escapeHtml(values.minimum+' / '+values.target)+'</span></div>';
+              }},
             ],'Каталог',{columnLayout:true});
             const groups=[...visibleCategories].map(([category,items])=>({key:category,name:category,level:'group',rows:items}));
             // Ungrouped results remain ordinary rows; named categories use the shared hierarchy.
@@ -2370,14 +2376,12 @@ async function openCompany(companyId, root, onChanged = () => {}, { initialCompa
     if (!list) return;
     const key = String(companyId);
     const cached = preferCache ? catalogCache?.get(key) : null;
-    if (cached && Array.isArray(cached.statuses)) {
+    if (cached && Array.isArray(cached.statuses) && Date.now() - cached.at < 60000) {
       linkedCatalogIds = cached.linked === null ? null : new Set(cached.linked);
       matchedCatalogItems = cached.matched === null ? null : new Map(cached.matched);
       catalogLinkStatuses = new Map(cached.statuses);
       renderCatalog(cached.entries, list);
-      // Opening a previously viewed supplier should be immediate. Old data remains
-      // visible while the server revalidates after one minute.
-      if (Date.now() - cached.at < 60000) return;
+      return;
     } else {
       catalogCache?.delete(key);
       list.innerHTML = emptyState('Ассортимент', 'Загружаем…');
@@ -2391,9 +2395,8 @@ async function openCompany(companyId, root, onChanged = () => {}, { initialCompa
       const count = Math.max(0, Number(data.count) || 0);
       // Older Core returns the original 100-row page and no pageSize.
       const pageSize = Math.max(1, Math.min(500, Number(data.pageSize) || 100));
-      // The first page is already useful: show brand groups immediately,
-      // instead of keeping the entire supplier catalog behind a spinner.
-      if(!desktopCompany)renderCatalog(entries, list);
+      // Opening a brand must capture the complete assortment and confirmed
+      // status map, not the first page or a partially loaded category.
       // Core supports up to 500 rows in one read. Use its explicit page size
       // instead of issuing ten 100-row requests for a 1000-item supplier.
       const parallel = 4;
@@ -2405,8 +2408,7 @@ async function openCompany(companyId, root, onChanged = () => {}, { initialCompa
           json('/' + urlId(companyId) + '/catalog?skip=' + offset + '&take=500')));
         if (!layer.isConnected || !list.isConnected || currentRun !== revision) return;
         pages.forEach(page => entries.push(...(Array.isArray(page.items) ? page.items : [])));
-        // Incrementally add brands/products after each bounded batch.
-        if(!desktopCompany)renderCatalog(entries, list);
+        // Do not expose a clickable partial brand snapshot.
       }
       if (!layer.isConnected || !list.isConnected || currentRun !== revision) return;
       // The link-status query runs independently and must not block listing.
@@ -2435,7 +2437,7 @@ async function openCompany(companyId, root, onChanged = () => {}, { initialCompa
       }
       if (!layer.isConnected || !list.isConnected || currentRun !== revision) return;
       if (currentCompanyCache() !== state || state.generation !== generation || getAuthToken() !== state.token) return;
-      if(desktopCompany)renderCatalog(entries,list);
+      renderCatalog(entries,list);
       catalogCache?.set(key, {
         at: Date.now(), entries,
         linked: linkedCatalogIds === null ? null : [...linkedCatalogIds],
@@ -2443,7 +2445,7 @@ async function openCompany(companyId, root, onChanged = () => {}, { initialCompa
         statuses: [...catalogLinkStatuses],
       });
     } catch (error) {
-      if (layer.isConnected && currentRun === revision && list.isConnected && !cached)
+      if (layer.isConnected && currentRun === revision && list.isConnected)
         list.innerHTML = emptyState('Ассортимент недоступен', errText(error));
     }
   };
