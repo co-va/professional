@@ -89,8 +89,8 @@ async function historicalInventoryCostRequest(action, body) {
     result.message||'Не удалось проверить себестоимость (HTTP '+response.status+').');
   return result;
 }
-export async function previewInventoryHistoricalCosts(recordId=''){
-  const plan=await historicalInventoryCostRequest('preview',{recordId});
+export async function previewInventoryHistoricalCosts(recordId='',{explicit=false}={}){
+  const plan=await historicalInventoryCostRequest('preview',{recordId,...(explicit?{explicit:true}:{})});
   if(!plan)return null;
   if(!/^[a-f0-9]{64}$/.test(String(plan.token||''))||String(plan.recordId??'')!==String(recordId)
     ||!Array.isArray(plan.changes)||!Array.isArray(plan.unresolved)
