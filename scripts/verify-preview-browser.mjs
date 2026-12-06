@@ -675,7 +675,7 @@ try {
   await analyticsQ.locator('[data-item-history-rate]').filter({hasText:'500'}).waitFor({state:'visible'});
   await analyticsQ.locator('[data-purchase-date="2025-11-01"]').click();
   await analyticsQ.locator('[data-item-history-rate]').filter({hasText:'960'}).waitFor({state:'visible'});
-  await analyticsQ.locator('[data-modal-close]').click();
+  await analyticsQ.locator('[data-v2-q-close]').click();
   await analyticsQ.waitFor({state:'detached'});
   assert.deepEqual(await settledBounds(sourceCard),sourceBounds,'Closing analytics returns to the unchanged product card');
   console.log('PASS: independent stock analytics Q, fixed product card, shared calendar, neutral chart and dated table');
@@ -734,7 +734,7 @@ try {
   assert.ok(await analyticsCard.evaluate(node=>parseFloat(getComputedStyle(node).borderRadius)>0),'White graph card is rounded on mobile');
   assert.ok(await analyticsCard.locator('[data-item-purchase-chart]').isVisible());
   assert.equal(await analyticsHistory.locator('[data-inventory-table]').evaluate(node=>parseFloat(getComputedStyle(node).borderRadius)),0,'History table stays flat on mobile');
-  await analyticsQ.locator('[data-modal-close]').click();
+  await analyticsQ.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await analyticsQ.waitFor({state:'detached'});
   assert.ok(await costOverview.isVisible());
   await costOverview.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
