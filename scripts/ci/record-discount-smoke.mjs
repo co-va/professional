@@ -122,6 +122,7 @@ await edit.saveRecordProcedurePaymentAdjustment(edited,'procedure-2',{price:9000
 calc = settlement.resolveRecordSettlement(edited);
 assert.equal(calc.items[1].price,9000);
 assert.equal(calc.planTotal,15200);
+assert.equal(calc.items[0].price,10000,'First procedure price is preserved');
 assert.equal(settlement.resolveRecordSettlement({...edited,procedures:[edited.procedures[1]]}).planTotal,7200,'Removed service no longer affects unpaid total');
 recordedPayments = [{id:'payment-historical'}];
 assert.equal(settlement.resolveRecordSettlement({...edited,procedures:[edited.procedures[1]]}).planTotal,15200,'Paid history remains unchanged');
@@ -133,6 +134,7 @@ stored = null;
 const recordView = read('core/records/view.js');
 const creation = read('core/people/record-creation.js');
 const editor = read('core/records/records.js');
+assert.match(editor,/\{ \.\.\.item, duration, cost: price \}/,'Edited price is saved in the existing Record snapshot');
 const payment = read('core/payment/record-payment.js');
 const entryStart = payment.indexOf('async function openPaymentEntry(');
 const fetchIndex = payment.indexOf('loadVerifiedPaymentSource(() => listPersonDeposits(key,current?.date)', entryStart);

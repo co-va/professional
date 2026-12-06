@@ -254,6 +254,7 @@ try {
     {id:'smoke-catalog-c',name:'Крем другой марки',brand:'Марка Б',category:'Красители',unit:'шт.',listPrice:300}];
   const journalWorkplaceFixture=[{key:'smoke-day-a',name:'Тестовое пространство A',from:'09:00',to:'12:00',timeZone:'Europe/Moscow',color:'#AB80DE'},{key:'smoke-day-b',name:'Тестовое пространство B',from:'10:00',to:'13:00',timeZone:'Europe/Moscow',color:'#6CA57C'}];
   let journalWorkplaces=[],journalDays=[],journalTestProcedures=[],journalTestRecords=[],journalDepositFailure=false;
+  let journalPriceFixture=false, journalPriceSettlement=null;
   let movementWrite=null,orderAssociationWrite=null,smokeCriteria=[];
   let repairWrites=0,repairReads=0;
   let timelineFixture=false,costReads=0,quoteReads=0;const datedQuotes=[];
@@ -290,6 +291,14 @@ try {
       if(url.pathname.endsWith('/business-state/operational/days')&&r.request().method()==='PUT'){journalDays=r.request().postDataJSON().value;return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({value:journalDays})});}
       if(url.pathname.endsWith('/business-state/operational/procedures')&&r.request().method()==='PUT'){const value=r.request().postDataJSON().value;journalTestProcedures=value.filter(item=>item.id!=='smoke-movement-procedure');return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({value})});}
       if(journalDepositFailure&&url.pathname.endsWith('/loyalty/deposits/person/smoke-journal-person'))return r.fulfill({status:400,contentType:'application/json',body:JSON.stringify({message:'Synthetic discount request failed'})});
+      if(journalPriceFixture){
+        const reply=body=>r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(body)});
+        const finance=()=>({settlements:[{source:{type:'record',id:'smoke-price-record'},settlement:journalPriceSettlement}],operations:[],ledger:[]});
+        if(url.pathname.endsWith('/finance')&&r.request().method()==='GET')return reply(finance());
+        if(url.pathname.endsWith('/finance/settlements/record/smoke-price-record')&&r.request().method()==='PUT'){journalPriceSettlement=r.request().postDataJSON().settlement;return reply(finance());}
+        if(url.pathname.endsWith('/business-state/records/smoke-price-record')&&r.request().method()==='PUT'){journalTestRecords=[r.request().postDataJSON().record];return reply(journalTestRecords[0]);}
+        if(url.pathname.endsWith('/loyalty/deposits/person/smoke-journal-person'))return reply([{depositId:'smoke-price-deposit',programId:'smoke-price-program',programName:'Тестовая скидка 20%',person:{key:'smoke-journal-person'},status:'active',balance:35000,fundedAt:'2026-01-01T10:00:00Z',terms:{termMode:'indefinite',benefitType:'discount',benefitValue:20},history:[]}]);
+      }
       if(url.pathname.includes('/inventory/criteria')&&r.request().method()!=='GET')criteriaWrites.push(r.request().method());
       if(/\/inventory\/counterparties\/smoke-company\/catalog\/smoke-catalog-[abc]$/.test(url.pathname)&&r.request().method()==='PUT'){
         const patch=r.request().postDataJSON();catalogWrites.push(patch);
@@ -2273,5 +2282,36 @@ try {
   await checkCoverage();
   assert.deepEqual([costReads,quoteReads],readsBeforeCoverage,'History coverage does not request expense prices');
   console.log('PASS: one shared gray/orange/green visit history indicator on Desktop and iPhone width; independent of price, posting and norms');
+  // Reproduce the owner's exact stale unpaid Finance snapshot on a fresh synthetic visit.
+  journalPriceFixture=true;
+  journalPriceSettlement={items:[{sourceType:'procedure',sourceId:'smoke-color',name:'Окраска',price:10000,pricePercent:20,planAmount:8000}],serviceTotal:10000,planTotal:8000};
+  journalTestRecords=[{id:'smoke-price-record',workplaceId:'smoke-day-a',date:'2026-01-05',from:'09:00',to:'12:00',person:{key:'smoke-journal-person',name:'Тестовый клиент'},procedures:[{id:'smoke-color',name:'Окраска',duration:120,cost:10000},{id:'smoke-cut',name:'Стрижка',duration:60,cost:7000}]}];
+  const openPriceRecord=async()=>{
+    await page.reload({waitUntil:'domcontentloaded',timeout:60000});
+    await journalTools.waitFor({state:'visible'});
+    await page.evaluate(()=>window.dispatchEvent(new CustomEvent('professional:desktop-journal-date',{detail:{date:new Date(2026,0,5,12)}})));
+    const picker=await openJournalPicker();
+    await picker.locator('[data-journal-workplace-choice="smoke-day-a"]').click();
+    await picker.waitFor({state:'detached'});
+    await page.locator('[data-journal-timeline-host] [data-time-usage="smoke-price-record"]').click();
+    await existingRecordQ.locator('[data-record-view-payment]').waitFor({state:'visible'});
+  };
+  const paymentText=()=>existingRecordQ.locator('[data-record-view-payment]').innerText();
+  await openPriceRecord();
+  assert.match((await paymentText()).replace(/\s/g,''),/13600/,'Both procedures included in 20% discounted total');
+  await existingRecordQ.locator('[data-record-view-service-settings]').click();
+  await page.locator('[data-record-view-service-index="1"]').click();
+  const priceField=page.locator('[data-record-procedure-price]');
+  await priceField.waitFor({state:'visible'});
+  assert.equal(await priceField.inputValue(),'7000','New procedure price is editable');
+  await priceField.fill('9000');
+  await page.locator('[data-record-procedure-adjustment-save]').click();
+  await priceField.waitFor({state:'detached'});
+  assert.equal(journalPriceSettlement.planTotal,15200);
+  assert.equal(journalTestRecords[0].procedures[1].cost,9000,'Corrected visit price reaches existing Record owner');
+  assert.match((await paymentText()).replace(/\s/g,''),/15200/);
+  await openPriceRecord();
+  assert.match((await paymentText()).replace(/\s/g,''),/15200/,'Corrected price survives reload');
+  console.log('PASS: stale unpaid settlement includes newly added procedure; 7000 → 9000, 20% discount, persisted Record and Finance, reload');
   assert.equal(errors.length,0,errors.join('\n'));
 } finally {await browser.close();}
