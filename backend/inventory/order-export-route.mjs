@@ -51,7 +51,7 @@ export function createOrderExportHandler({ coreOrigin = process.env.PROFESSIONAL
         json(res, 502, 'Некорректные данные заказа.');
         return true;
       }
-      const render = renderOrder || (await import('./order-export.mjs'))[format];
+      const render = renderOrder || (await import('./order-export.mjs'))[format === 'xlsx' ? 'excel' : 'pdf'];
       const bytes = await (renderOrder ? render(order, format) : render(order));
       if (!Buffer.isBuffer(bytes) || !bytes.length) throw new Error('Empty export');
       const label = orderId.replaceAll('-', '').slice(0, 12).toUpperCase().replace(/[^A-Z0-9_]/g, '_');
