@@ -335,6 +335,7 @@ export function itemAnalyticsMarkup(item,data,error,selectedDay) {
   ];
   const charts=groups.map(u=>({unit:u,chart:itemPurchaseChart(rows,day,u)})).filter(({chart})=>chart);
   return '<section class="stock-purchase-analytics" data-item-analytics aria-label="Аналитика товара">'+
+    '<section class="settings-overview-panel stock-purchase-analytics__card" aria-label="Закупочная цена и динамика">'+
     '<div class="stock-purchase-analytics__summary"><span>Закупочная цена на выбранную дату</span>'+
     '<strong data-item-history-rate>'+escapeHtml(current?historyMoney(current.purchasePrice)+' / '+current.receiptUnit:'—')+'</strong>'+
     (current?'<span>'+escapeHtml(current.supplier)+'</span>':'')+'</div>'+
@@ -342,10 +343,11 @@ export function itemAnalyticsMarkup(item,data,error,selectedDay) {
       min:[rows[0].effectiveFrom,today].sort()[0],max:[today,rows.at(-1).effectiveFrom].sort().at(-1),
       anchored:true,modalSurface:'app',allowClear:false})+
       charts.map(({unit,chart})=>'<section aria-label="Динамика закупочной цены"><h3>Динамика цены · ₽ / '+escapeHtml(unit)+'</h3>'+chart+'</section>').join('')+
-      (!charts.length?'<p>Пока нет двух цен в одной единице для сравнения.</p>':'')+
-      '<section aria-label="История закупочных цен"><h3>История закупочных цен</h3>'+
-      inventoryTable([...rows].reverse(),columns,'История закупочных цен',{columnLayout:true})+'</section>':
+      (!charts.length?'<p>Пока нет двух цен в одной единице для сравнения.</p>':''):
       error?'<p role="status">Не удалось загрузить историю закупочных цен.</p>':!data?'<p role="status">Загрузка истории…</p>':'<p>Нет подтверждённых записей истории закупок.</p>')+
+    '</section>'+
+    (rows.length?'<section class="stock-purchase-analytics__history" aria-label="История закупочных цен"><h3>История закупочных цен</h3>'+
+      inventoryTable([...rows].reverse(),columns,'История закупочных цен',{columnLayout:true})+'</section>':'')+
     '</section>';
 }
 function bindPurchaseHistorySelection(host,selectDate) {
