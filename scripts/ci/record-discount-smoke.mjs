@@ -32,6 +32,8 @@ const settlement = runInNewContext(strip(read('core/finance/settlement.js'))
   getAllPeople: () => [person],
   getPersonPriceCondition,
   getWorkplaces: () => [],
+  supersededPersonalPricePercent: () => 0,
+  hasZonedIntervalEnded: () => false,
   ...rules,
 });
 const record = {
@@ -95,6 +97,38 @@ calc = scenario({ programPercent: 20, paid: true });
 assert.equal(calc.planTotal, 50000,
   'Historical paid settlement must never be repriced by a newly assigned program');
 assert.equal(calc.pricePercent, 0, 'Recorded paid discount remains historical');
+ 
+// Existing unpaid visit was edited after a Settlement snapshot was saved.
+const edited = { ...record, procedures: [
+  { id: 'procedure-1', name: 'Окраска', cost: 10000 },
+  { id: 'procedure-2', name: 'Стрижка', cost: 7000 },
+]};
+stored = rules.calculateSettlement([{sourceType:'procedure',sourceId:'procedure-1',price:10000}], {pricePercent:20});
+recordedPayments = [];
+active = true;
+calc = settlement.resolveRecordSettlement(edited);
+assert.equal(calc.items.length,2);
+assert.equal(calc.serviceTotal,17000);
+assert.equal(calc.planTotal,13600);
+const edit = runInNewContext(strip(read('core/payment/procedure-adjustment.js')) + '\n({getRecordProcedurePaymentAdjustment,saveRecordProcedurePaymentAdjustment})', {
+  numberValue: nonnegativeNumber, getRecord: () => edited,
+  getRecordPaymentState: settlement.getRecordPaymentState,
+  resolveRecordSettlement: settlement.resolveRecordSettlement,
+  calculateSettlement: rules.calculateSettlement,
+  saveSettlementSnapshot: async ({settlement:value}) => { stored=value; return value; },
+});
+assert.equal(edit.getRecordProcedurePaymentAdjustment(edited,'procedure-2').price,7000);
+await edit.saveRecordProcedurePaymentAdjustment(edited,'procedure-2',{price:9000});
+calc = settlement.resolveRecordSettlement(edited);
+assert.equal(calc.items[1].price,9000);
+assert.equal(calc.planTotal,15200);
+assert.equal(settlement.resolveRecordSettlement({...edited,procedures:[edited.procedures[1]]}).planTotal,7200,'Removed service no longer affects unpaid total');
+recordedPayments = [{id:'payment-historical'}];
+assert.equal(settlement.resolveRecordSettlement({...edited,procedures:[edited.procedures[1]]}).planTotal,15200,'Paid history remains unchanged');
+recordedPayments = [];
+active = false;
+stored = null;
+
 
 const recordView = read('core/records/view.js');
 const creation = read('core/people/record-creation.js');
