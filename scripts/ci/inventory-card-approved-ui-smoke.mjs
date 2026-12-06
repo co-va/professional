@@ -182,3 +182,35 @@ const movementOwner=inventory.slice(inventory.indexOf('function openMovementDocu
 assert.doesNotMatch(movementOwner,/name:'movementKind'|syncDirection/);
 assert.match(movementOwner,/if\(!tr\|\|busy\|\|!\(target.matches/);
 assert.match(movementOwner,/visibleIds.has\(String\(item.itemId\)\)\|\|activeRows\(\).has/);
+
+
+// Product analytics must display the actual server timeline and not mask an
+// absent rate. Exercise the exact rendering/selection functions used in Q.
+const analyticsSource=overviewSource.slice(overviewSource.indexOf('const historyDate ='),overviewSource.indexOf('export function openInventoryProductOverview(')).replace(/^export /gm,'');
+const analytics=new Function('num','escapeHtml','stockTableCurrentPurchasePrice','stockTableReplacementUnitCost','inventoryTable',
+  analyticsSource+'\nreturn {itemAnalyticsMarkup,itemHistoryAt};')(
+  (v,d)=>Number(v).toLocaleString('ru-RU',{maximumFractionDigits:d}),String,i=>i.basePrice,
+  i=>i.consumeUnitPrice==null?null:{value:i.consumeUnitPrice},
+  (rows,columns)=>rows.map(r=>columns.map(c=>c.render(r)).join('|')).join('\n'));
+const analyticsItem={itemId:'11N',receiptUnit:'шт.',consumeUnit:'г',basePrice:1075.25,grossWeight:107,tareWeight:20,netPackageWeight:87,consumeUnitPrice:null};
+const analyticsData={itemId:'11N',today:'2026-12-06',unit:'г',receiptUnit:'шт.',purchasePrice:1075.25,gross:107,tare:20,net:87,contents:87,unitCost:null,status:'missing-period',periods:[]};
+const missingAnalytics=analytics.itemAnalyticsMarkup(analyticsItem,analyticsData,'','');
+assert.match(missingAnalytics,/Core не сформировал период/);
+assert.match(missingAnalytics,/Не рассчитано/);
+assert.match(missingAnalytics,/87 г/);
+assert.match(missingAnalytics,/1\s075,25/);
+const periods=[{effectiveFrom:'2012-01-01',effectiveTo:'2026-01-01',unitCost:8,receiptEquivalent:696},{effectiveFrom:'2026-01-01',effectiveTo:null,unitCost:12.3592,receiptEquivalent:1075.2504}];
+assert.equal(analytics.itemHistoryAt(periods,'2011-01-01').unitCost,8);
+assert.equal(analytics.itemHistoryAt(periods,'2025-12-31').unitCost,8);
+assert.equal(analytics.itemHistoryAt(periods,'2026-01-01').unitCost,12.3592);
+const knownAnalytics=analytics.itemAnalyticsMarkup(analyticsItem,{...analyticsData,status:'known',periods,unitCost:12.3592},'','2015-04-04');
+assert.match(knownAnalytics,/8 ₽ \/ г/);
+assert.match(knownAnalytics,/12,3592 ₽/);
+assert.match(knownAnalytics,/04\.04\.2015/);
+assert.match(knownAnalytics,/type="range"/);
+const failedAnalytics=analytics.itemAnalyticsMarkup(analyticsItem,null,'История недоступна (HTTP 404).','');
+assert.match(failedAnalytics,/HTTP 404/);
+assert.match(failedAnalytics,/87 г/);
+assert.match(failedAnalytics,/Не рассчитано/);
+assert.match(overviewSource,/button\(ANALYTICS_ICON/);
+console.log('PASS: item analytics date selection, known and missing rate, retained source facts and HTTP failure');
