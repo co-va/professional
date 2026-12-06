@@ -1,4 +1,7 @@
 # Лояльность → Депозиты → Excel — контракт импорта
+
+> **07.12.2026 — обязательное решение владельца для каждого нового чата:** [BUSINESS_ARCHITECTURE.md — актуальная граница Core/Professional и порядок продолжения](https://github.com/co-va/core/blob/staging/BUSINESS_ARCHITECTURE.md). Прикладная бизнес-логика Professional, в том числе склад и себестоимость, переносится в Professional; Core — общая платформа и хранение фактов. Старые указания об обратном исторические. Не выпускать в main до отдельного решения владельца. Не начинать заново.
+
 Статус: требования установлены по действующим исходникам Professional/staging и Core/main; загрузчик не реализован. Этот файл не подтверждает готовность.
 Источник структуры: `core/loyalty/deposit/index.js::openCreateProgramQ`, `core/loyalty/deposit/card-presentation.js::depositFundingProgress`, Core `server/src/finance/finance.service.ts::recordDepositFunding`, `server/src/loyalty/deposit.service.ts`, `server/src/loyalty/deposit-state.ts`.
 При противоречии старых документов применять актуальные правила `PROJECT_STATE.md` от 23.11.2026: истечение срока не обнуляет остаток.
