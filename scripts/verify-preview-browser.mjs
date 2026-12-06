@@ -2059,7 +2059,7 @@ try {
     ['COFFEE DIVA',30,1390,85,41700],['SOFT TRUFFLE',10,1390,85,13900],['5 Vol.',60,1355,1000,81300]];
   smokeStock.items.push(...expenseFixtures.map(([itemId,qty,price,capacity],i)=>({itemId,name:itemId,manufacturer:'Тест',
     position:100+i,unit:'г',receiptUnit:'шт.',consumeUnit:'г',grossWeight:capacity+15,tareWeight:15,packageQuantity:capacity,
-    canConsume:true,balance:1000,primaryOfferId:'supplier-'+i,supplierOffers:[{offerId:'supplier-'+i,effectivePrice:price,unitsPerOffer:null}],basePrice:price,baseUnitPrice:null})));
+    canConsume:true,balance:1000,primaryOfferId:'supplier-'+i,supplierOffers:[{offerId:'supplier-'+i,effectivePrice:price,unitsPerOffer:null}],basePrice:price,basePriceSource:'primary-offer',baseUnitPrice:null,consumeQuantity:1})));
   const expenseRows=expenseFixtures.map(([itemId,quantity])=>({itemId,quantity,unit:'г'}));
   journalTestRecords[0].consumableTemplates=[{procedureId:'smoke-journal-service',groups:[
     {name:'Корни',items:expenseRows.slice(0,4)},{name:'Длина',items:expenseRows.slice(4)},
@@ -2095,6 +2095,39 @@ try {
   assert.equal(await expenseQ.locator('.record-expense-total').count(),0);
   assert.equal(repairWrites,1,'Viewing estimate never changes historical amounts');
   console.log('PASS: seven unresolved historical expense rows, 180 g, documented current prices, no empty recovery or ledger writes');
+
+  // The actual-only supplier price must populate the stock table before the
+  // editor is opened. Opening the existing card must give the same unit cost.
+  await expenseQ.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await expenseQ.waitFor({state:'detached'});
+  await existingRecordQ.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await existingRecordQ.waitFor({state:'detached'});
+  await page.setViewportSize({width:1280,height:900});
+  await shell.locator('[data-v2-root-item="inventory"]').click({timeout:15000});
+  await shell.locator('[data-v2-secondary-item="stock"]').click({timeout:15000});
+  await stockBrand.waitFor({state:'visible',timeout:20000});
+  await stockBrand.click();
+  await stockZ2.waitFor({state:'visible'});
+  await stockZ2.locator('[data-stock-selected-action]').click();
+  const costColumnChoice=page.locator('[data-stock-column="basePrice"]');
+  await costColumnChoice.waitFor({state:'visible'});
+  await costColumnChoice.check();
+  await costColumnChoice.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await costColumnChoice.waitFor({state:'detached'});
+  const x7aRow=stockZ2.locator('tbody tr').filter({has:page.locator('[data-stock-item-check="X7A"]')});
+  const x7aCost=x7aRow.locator('[data-stock-calculated="cost"]');
+  await x7aCost.waitFor({state:'visible'});
+  assert.match(await x7aCost.innerText(),/^16\s*(?:₽|р\.?)\/г$/);
+  await x7aRow.locator('[data-inventory-item="X7A"]').first().click();
+  await linkedStockOverview.waitFor({state:'visible'});
+  await linkedStockOverview.locator('[data-inventory-product-card][data-inventory-card-scope="total"]').click();
+  const x7aEditor=page.locator('[data-stock-full-position]');
+  await x7aEditor.waitFor({state:'visible'});
+  assert.equal(await x7aEditor.locator('[name="consumeCost"]').inputValue(),'16');
+  assert.equal(await x7aEditor.locator('[name="purchasePrice"]').inputValue(),'1360');
+  assert.equal(repairWrites,1,'Stock table and card calculation do not write historical costs');
+  console.log('PASS: real stock table actual-only purchase 16 per g and opened card 16, no writes');
+
 
   assert.equal(errors.length,0,errors.join('\n'));
 } finally {await browser.close();}
