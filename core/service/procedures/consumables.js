@@ -12,7 +12,7 @@ import { stockRootCriterion, stockNestedCriteria } from '../../inventory/stock-c
 import { stockGroupValue } from '../../inventory/grouping.js';
 import { tableGroupSection as catalogDisclosure } from '../../../ui/page/page.js';
 import { stockFilterOptions } from '../../inventory/stock-filters.js';
-import { stockTableStockUnitCost, stockTablePricingUnitFactor, stockTablePackPriceConflict } from '../../inventory/stock-table-values.js';
+import { stockTableStockUnitCost, stockTablePricingUnitFactor } from '../../inventory/stock-table-values.js';
 import { loadConsumptionGroups } from '../../inventory/consumption-groups.js';
 import { checkControl, compactCheck, checkList, initCheckList } from '../../../ui/selection/check-list.js';
 import { loadInventory, loadInventoryCriteria } from '../../inventory/service.js';
@@ -102,10 +102,7 @@ export function procedureConsumableUnits(item = {}) {
     .filter(unit => procedureConsumableFactor(item, unit) != null);
 }
 
-// One current-price estimate for service norms and Journal. Core's verified
-// unit quote wins. Otherwise the existing stock card receipt contents and
-// purchase quote provide the explicitly labelled current-package estimate.
-// Never infer grams from millilitres or invent missing contents.
+// Service norms use the stock-unit rate supplied by Core, never supplier quotes.
 export function procedureConsumableCost(item = {}, unit = '') {
   const stock = canonicalExpenseUnit(item.unit);
   const usage = canonicalExpenseUnit(unit || stock);
@@ -113,12 +110,6 @@ export function procedureConsumableCost(item = {}, unit = '') {
   const factor = procedureConsumableFactor(item, usage) ?? stockTablePricingUnitFactor(item, usage);
   const price = stockTableStockUnitCost(item);
   return factor!=null&&price!=null?price*factor:null;
-}
-
-// A saved stock-unit price equal to a documented multi-unit receipt price
-// is a warning, not proof of the correct historical price.
-export function procedureConsumablePackPriceConflict(item = {}, line = {}) {
-  return stockTablePackPriceConflict(item,line);
 }
 
 export function procedureConsumableSummary(rows = [], items = []) {
