@@ -172,6 +172,7 @@ assert.deepEqual(tableCost(owner),{value:12.65,unit:'г'});
 assert.equal(expenseUnitCost(owner,'г'),12.65);
 assert.equal(quoteWarehousePurchase(owner,{purchasePrice:1075.25,receiptUnit:'шт.'},10,'г').amount,126.5);
 const light={itemId:'lighter',unit:'шт.',receiptUnit:'шт.'};
+assert.equal(catalogPurchaseFact(owner,{catalogItemId:'confirmed',supplierSku:'A'}, {id:'supplier',name:'Поставщик'}, {effectiveFrom:'2026-01-01',revision:1},[{id:'confirmed',effectivePrice:1000}]).purchasePrice,1000,'Dated original price is not replaced by active offer');
 const periods=purchasePeriods([{effectiveFrom:'2026-01-01',purchasePrice:50,receiptUnit:'шт.'},{effectiveFrom:'2026-03-01',purchasePrice:150,receiptUnit:'шт.'},{effectiveFrom:'2026-02-01',purchasePrice:75,receiptUnit:'шт.'},{effectiveFrom:'2026-04-01',purchasePrice:150,receiptUnit:'шт.'}]);
 assert.equal(periods.length,3);
 assert.equal(quoteWarehousePurchase(light,purchaseAt(periods,'2026-02-15')).amount,75);

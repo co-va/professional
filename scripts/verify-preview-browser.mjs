@@ -222,7 +222,7 @@ try {
   const smokeWallets=Array.from({length:6},(_,i)=>({id:'smoke-wallet-'+i,name:'Тестовый кошелёк '+(i+1),photo:''}));
   // Dedicated inventory fixture. No real account data or Core writes.
   const smokeStock={items:[
-    {itemId:'smoke-stock-a',name:'Тестовый краситель',manufacturer:'Тест',code:'100001',unit:'г',balance:120,position:1,supplier:'Тестовый контрагент',minStock:1,targetStock:3,canConsume:true,receiptUnit:'шт.',consumeUnit:'г',containerCount:2,packageQuantity:60,grossWeight:70,tareWeight:10,conversionRules:[{unit:'шт.',stockPerUnit:60}],consumeQuantity:1,primaryOfferId:'smoke-cost-offer',basePriceSource:'primary-offer',basePrice:960,baseUnitPrice:16,consumeUnitPrice:16,supplierOffers:[{offerId:'smoke-cost-offer',supplier:'Тестовый контрагент',effectivePrice:960,unitsPerOffer:null}],locationBalances:[{locationId:'smoke-storage',balance:120}]},
+    {itemId:'smoke-stock-a',name:'Тестовый краситель',manufacturer:'Тест',code:'100001',unit:'г',balance:120,position:1,supplier:'Тестовый контрагент',minStock:1,targetStock:3,canConsume:true,receiptUnit:'шт.',consumeUnit:'г',containerCount:2,packageQuantity:60,grossWeight:70,tareWeight:10,conversionRules:[{unit:'шт.',stockPerUnit:60}],consumeQuantity:1,primaryOfferId:'smoke-cost-offer',basePriceSource:'primary-offer',basePrice:960,baseUnitPrice:null,consumeUnitPrice:null,supplierOffers:[{offerId:'smoke-cost-offer',supplier:'Тестовый контрагент',counterpartyId:'smoke-company',catalogItemId:'smoke-cost-catalog',supplierSku:'SMOKE-COST',effectivePrice:960,unitsPerOffer:null}],locationBalances:[{locationId:'smoke-storage',balance:120}]},
     {itemId:'smoke-stock-b',name:'Тестовый оксидант',manufacturer:'Тест',unit:'мл',balance:200,position:2,supplier:'Второй контрагент',minStock:2,targetStock:4,canConsume:false,consumeUnit:'мл',locationBalances:[{locationId:'smoke-storage',balance:200}]}
   ],movements:[{movementId:'smoke-record-movement',kind:'CONSUMPTION',sourceType:'record-consumption',sourceId:'smoke-recipe-record',recordId:'smoke-recipe-record',personKey:'smoke-movement-person',personUei:'T003',procedureKey:'smoke-movement-procedure',occurredAt:'2026-01-02T10:00:00Z',lines:[{itemId:'smoke-stock-a',name:'Тестовый краситель',unit:'г',direction:'OUT',quantity:30}],note:'Расход по записи'},{movementId:'smoke-haircut-movement',kind:'CONSUMPTION',sourceType:'record-consumption',sourceId:'smoke-recipe-record',recordId:'smoke-recipe-record',personKey:'smoke-movement-person',personUei:'T003',procedureKey:'smoke-haircut',occurredAt:'2026-01-02T10:00:00Z',lines:[{itemId:'smoke-stock-b',name:'Тестовый оксидант',unit:'мл',direction:'OUT',quantity:5}],note:'Расход по записи'},{movementId:'smoke-order-receipt',kind:'RECEIPT',sourceType:'inventory-purchase-order',sourceId:'12345678-9abc-4def-8123-123456789abc',occurredAt:'2026-01-01T10:00:00Z',lines:[{itemId:'smoke-stock-a',direction:'IN',quantity:60}],note:'Приход по заказу'}],lots:[],orders:[{orderId:'12345678-9abc-4def-8123-123456789abc',supplier:'Тестовый контрагент',status:'received',createdAt:'2026-01-01T10:00:00Z',receiptMovementId:'smoke-order-receipt',lines:[]}],storageLocations:[{locationId:'primary',name:'Не распределено',isPrimary:true},{locationId:'smoke-storage',name:'Тестовый склад',isPrimary:false}],classificationGroups:[]};
   const legacyTransferNote='Восстановление исходного склада «Тестовый склад» из карточек товаров';
@@ -258,28 +258,25 @@ try {
   let movementWrite=null,orderAssociationWrite=null,smokeCriteria=[];
   let repairWrites=0,repairReads=0;
   let timelineFixture=false,costReads=0,quoteReads=0;const datedQuotes=[];
+  const sourceLists=()=>[
+    {id:'smoke-price-2012',filename:'2012.xlsx',effectiveFrom:'2012-01-01',revision:1,parserStatus:'READY'},
+    {id:'smoke-price-2025',filename:'2025.xlsx',effectiveFrom:'2025-11-01',revision:2,parserStatus:'READY'},
+    ...(timelineFixture?[{id:'smoke-price-later',filename:'2026.xlsx',effectiveFrom:'2026-02-01',revision:3,parserStatus:'READY'}]:[]),
+  ];
   const criteriaWrites=[];
   const catalogWrites=[];
   await page.route('**/*',async r=>{
     const url=new URL(r.request().url());
     if(isApi(url.href)) {
-      if(/\/inventory\/items\/[^/]+\/purchase-history$/.test(url.pathname)){
-        const id=decodeURIComponent(url.pathname.split('/').at(-2));
-        const item=smokeStock.items.find(row=>row.itemId===id);
-        return r.fulfill({status:item?200:404,contentType:'application/json',body:JSON.stringify(item?{itemId:id,today:'2026-12-06',unit:item.unit,net:60,unitCost:16,periods:[{effectiveFrom:'2025-11-01',effectiveTo:null,unitCost:16}],status:'known',facts:item,purchaseHistory:[{effectiveFrom:'2012-01-01',purchasePrice:500,receiptUnit:'шт.',supplier:'Тестовый поставщик'},{effectiveFrom:'2025-11-01',purchasePrice:960,receiptUnit:'шт.',supplier:'Тестовый поставщик'}]}:{})});
-      }
-      if(url.pathname.endsWith('/inventory/consumption-costs/quote')){
-        quoteReads++;
-        const {rows,date,recordId}=r.request().postDataJSON();
-        assert.match(date,/^\d{4}-\d{2}-\d{2}$/);
-        assert.ok(recordId,'Journal quotes identify the visit');
-        datedQuotes.push({date,recordId});
-        const result=rows.map(({itemId,unit,quantity})=>{
-          const rate=timelineFixture?(itemId==='smoke-stock-a'?16.35:null):19.25;
-          return {itemId,unit,quantity,stockQuantity:Number(quantity)>0?Number(quantity):null,unitCost:rate,
-            amount:rate!=null&&Number(quantity)>0?Math.round(Number(quantity)*rate*10000)/10000:null,pricePeriod:rate==null?null:{effectiveFrom:'2025-11-01',effectiveTo:null,counterpartyName:'Тестовый поставщик',catalogFilename:'2025.xlsx'}};
-        });
-        return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({rows:result})});
+      const datedCatalog=url.pathname.match(/\/inventory\/counterparties\/smoke-company\/pricelists\/([^/]+)$/);
+      if(datedCatalog){
+        const id=datedCatalog[1];
+        const list=sourceLists().find(value=>value.id===id);
+        if(!list)return r.fulfill({status:404,contentType:'application/json',body:'{}'});
+        quoteReads++;datedQuotes.push({id,date:list.effectiveFrom});
+        const price=id==='smoke-price-2012'?500:id==='smoke-price-later'?1700:timelineFixture?1389.75:960;
+        const row={id:id==='smoke-price-2025'&&!timelineFixture||id==='smoke-price-later'?'smoke-cost-catalog':'smoke-cost-'+id,supplierSku:'SMOKE-COST',unit:'шт.',listPrice:price,effectivePrice:price};
+        return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({priceList:list,items:[row],count:1,pageSize:500})});
       }
       if(/\/inventory\/records\/[^/]+\/consumption-costs$/.test(url.pathname)){
         costReads++;
@@ -320,7 +317,7 @@ try {
         movementWrite=r.request().postDataJSON();
         return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(smokeStock)});
       }
-      const body=url.pathname.endsWith('/inventory/counterparties')?[{id:'smoke-company',name:'Тестовый контрагент',kind:'SUPPLIER'},{id:'smoke-company-2',name:'Второй контрагент',kind:'SUPPLIER'},{id:'smoke-company-3',name:'Без заказов',kind:'STORE'}]:
+      const body=url.pathname.endsWith('/inventory/counterparties')?[{id:'smoke-company',name:'Тестовый контрагент',kind:'SUPPLIER',priceLists:sourceLists()},{id:'smoke-company-2',name:'Второй контрагент',kind:'SUPPLIER'},{id:'smoke-company-3',name:'Без заказов',kind:'STORE'}]:
         url.pathname.endsWith('/inventory/counterparties/smoke-company/catalog')?(url.searchParams.get('excluded')==='true'?{items:[{id:'smoke-hidden-catalog',name:'Скрытый краситель',brand:'Марка А',category:'Красители',unit:'шт.',listPrice:100}],count:1,pageSize:500}:{items:companyCatalogRows,count:3,pageSize:500}):
         url.pathname.endsWith('/inventory/counterparties/smoke-company/catalog/link-status')?{statuses:[{catalogItemId:'smoke-catalog-a',status:'linked',itemId:'smoke-stock-a'},{catalogItemId:'smoke-catalog-b',status:'unlinked'},{catalogItemId:'smoke-catalog-c',status:'unlinked'}]}:
         url.pathname.endsWith('/inventory/counterparties/smoke-company-2/catalog')?{items:[{id:'smoke-catalog-d',name:'Оксидант компании 2',brand:'Марка В',category:'Оксиданты',unit:'шт.',listPrice:150}],count:1,pageSize:500}:
@@ -2217,8 +2214,8 @@ try {
   assert.equal(await expenseAction.evaluate(node=>node.classList.contains('ui-button--outline')),false);
   assert.equal(await expenseQ.locator('.record-expense-cost-note').count(),0,'No implementation caption in historical recipe');
   await page.waitForFunction(()=>[...document.querySelectorAll('.record-consumption-q tr[data-record-consumption-row] td[data-table-column="cost"]')].some(cell=>cell.textContent.includes('₽')));
-  assert.ok(quoteReads>quoteReadsBeforeHistory,'Past recipe obtains a dated server quote');
-  assert.deepEqual(datedQuotes.at(-1),{date:'2026-01-05',recordId:'smoke-journal-record-b1'});
+  assert.ok(quoteReads>quoteReadsBeforeHistory,'Past recipe loads original dated purchase facts');
+  assert.ok(datedQuotes.some(q=>q.date==='2025-11-01'),'Original historical catalog read');
   await expenseQ.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await expenseQ.waitFor({state:'detached'});
   await recordToolbar.locator('[data-record-view-consumables]').click();
@@ -2236,7 +2233,8 @@ try {
   // Conflicting stock prices and movement snapshots must not affect posted
   // money. Only the dedicated Core record response is authoritative.
   const item=smokeStock.items.find(item=>item.itemId==='smoke-stock-a');
-  Object.assign(item,{packageQuantity:1,grossWeight:100,tareWeight:15,basePrice:1389.75,baseUnitPrice:1389.75,referencePrice:1389.75});
+  Object.assign(item,{packageQuantity:1,grossWeight:100,tareWeight:15,basePrice:1700,baseUnitPrice:1389.75,referencePrice:1389.75});
+  item.supplierOffers[0].effectivePrice=1700;
   journalTestRecords[0].consumablesPosted=true;
   journalTestRecords[0].consumableTemplates=[{procedureId:'smoke-journal-service',groups:[
     {name:'Корни',items:[{itemId:'smoke-stock-a',quantity:12,unit:'г'}]},
@@ -2251,7 +2249,7 @@ try {
     {name:'Корни',items:[{itemId:'smoke-stock-a',quantity:12,unit:'г'}]},
   ]}];
   journalTestRecords[2].procedures[0].consumables=[{itemId:'smoke-stock-a',quantity:10,unit:'г'}];
-  const datedQuoteCountBeforeSaved=datedQuotes.filter(q=>q.recordId==='smoke-journal-record-a').length;
+  const datedQuoteCountBeforeSaved=datedQuotes.length;
   smokeStock.movements.push({movementId:'conflicting-snapshot',kind:'CONSUMPTION',sourceType:'record-consumption',
     sourceId:'smoke-journal-record-a',procedureKey:'smoke-journal-service',lines:[{itemId:'smoke-stock-a',unit:'г',quantity:32,direction:'OUT',amount:44472,unitCost:1389.75}]});
   await page.reload({waitUntil:'domcontentloaded',timeout:60000});
@@ -2274,16 +2272,17 @@ try {
   assert.equal(amounts[2],'—','Missing saved price stays unknown, not current quote');
   assert.equal(readMoney(await expenseTable.locator('[data-record-expense-service] [data-table-column="cost"]').innerText()),523.2);
   assert.equal(costReads,0,'Journal has no competing saved-cost path');
-  assert.ok(datedQuotes.filter(q=>q.recordId==='smoke-journal-record-a').length>datedQuoteCountBeforeSaved,'Saved expenses use the record date');
+  assert.ok(datedQuotes.length>datedQuoteCountBeforeSaved,'Saved expenses load actual purchase history');
+  assert.ok(datedQuotes.slice(datedQuoteCountBeforeSaved).some(q=>q.date==='2026-02-01'),'Later price is available but must not change January expense');
   await expenseQ.locator('[data-record-expense-source]').first().click();
-  const sourceQ=page.locator('[data-v2-layer]').filter({hasText:'Тестовый поставщик'}).last();
+  const sourceQ=page.locator('[data-v2-layer]').filter({hasText:'2025.xlsx'}).last();
   await sourceQ.waitFor({state:'visible'});
   assert.match(await sourceQ.innerText(),/01\.11\.2025/);
   await sourceQ.evaluate(node=>node.v2Close?.());
   assert.equal(repairWrites,0,'Journal never writes historical costs on read');
   assert.equal(repairReads,0,'Journal never scans historical repair on read');
   assert.equal(await expenseQ.locator('.record-expense-total').count(),0);
-  console.log('PASS: Journal reads materialized Core amounts without recalculation or repair');
+  console.log('PASS: Journal uses original dated purchases and ignores later prices and obsolete rates');
   await expenseQ.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await expenseQ.waitFor({state:'detached'});
   const readsBeforeCoverage=[costReads,quoteReads];

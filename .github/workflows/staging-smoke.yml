@@ -26,7 +26,9 @@ jobs:
       - name: Verify preview read recovery without real account data
         run: node scripts/ci/preview-read-retry-smoke.mjs
       - name: Verify stock analytics and unit facts in Professional
-        run: node scripts/ci/professional-stock-analytics-smoke.mjs
+        run: |
+          node scripts/ci/professional-stock-analytics-smoke.mjs
+          node scripts/ci/inventory-package-ui-smoke.mjs
       - name: Verify deployed host split and safe API access
         shell: bash
         run: |

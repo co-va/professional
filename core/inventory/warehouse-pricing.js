@@ -184,13 +184,11 @@ export function catalogPurchaseFact(item,offer,company,list,rows){
     const sku=ident(pair.sku),bar=ident(pair.barcode),rowSku=ident(row.supplierSku),rowBar=ident(row.barcode);
     return (sku&&rowSku===sku||bar&&rowBar===bar)&&!(sku&&rowSku&&sku!==rowSku)&&!(bar&&rowBar&&bar!==rowBar);
   }));
-  const exact=matches.find(row=>String(row.id)===String(offer.catalogItemId));
+  const exact=rows.find(row=>offer.catalogItemId&&String(row.id)===String(offer.catalogItemId));
   const match=exact||(matches.length===1?matches[0]:null);
   const price=nonneg(match?.effectivePrice);
   if(!match||price==null)return null;
-  const current=currentPurchaseFact(item);
-  const active=String(match.id)===String(offer.catalogItemId)&&current;
-  return {effectiveFrom:date,purchasePrice:active?current.purchasePrice:price,receiptUnit,supplier:company.name||offer.supplier||null,
+  return {effectiveFrom:date,purchasePrice:price,receiptUnit,supplier:company.name||offer.supplier||null,
     counterpartyId:company.id,catalogFilename:list.filename||null,sourceId:match.id,recordedAt:list.createdAt||'',revision:Number(list.revision)||0};
 }
 export function purchasePeriods(facts){

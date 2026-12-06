@@ -127,11 +127,11 @@ export function procedureConsumableSummary(rows = [], items = []) {
   for (const row of rows) {
     const item = byId.get(String(row.itemId));
     const quantity = number(row.quantity);
-    const unitPrice = item && quantity > 0
-      ? procedureConsumableCost(item, row.unit || procedureConsumableUnit(item))
+    const amount = item && quantity > 0
+      ? stockTableStockUnitCost(item, row.unit || procedureConsumableUnit(item),quantity)
       : null;
-    if (unitPrice == null) { missing++; continue; }
-    total += quantity * unitPrice;
+    if (amount == null) { missing++; continue; }
+    total += amount;
     calculated++;
   }
   return { total, calculated, missing, complete: rows.length > 0 && missing === 0 };
