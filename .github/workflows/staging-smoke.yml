@@ -76,6 +76,8 @@ jobs:
       - name: Verify actual browser renders login and workspace
         run: |
           npm install --no-save --no-package-lock playwright@1.56.1
+          node scripts/ci/professional-backend-smoke.mjs
+          node scripts/ci/professional-order-export-smoke.mjs
           npx playwright install chromium
           node scripts/verify-dds-table-browser.mjs
           node scripts/verify-preview-browser.mjs https://professional-volokovykh.msk1.amvera.tech/

@@ -5,5 +5,9 @@
   "scripts": {
     "start:backend": "node backend/server.mjs",
     "test:backend": "node scripts/ci/professional-backend-smoke.mjs"
+  },
+  "dependencies": {
+    "exceljs": "4.4.0",
+    "pdfkit": "0.17.2"
   }
 }

@@ -1,14 +1,17 @@
 import { createServer } from 'node:http';
 import { pathToFileURL } from 'node:url';
+import { createOrderExportHandler } from './inventory/order-export-route.mjs';
 
 // Professional-owned process, separate from the public web root and Core.
 // Listen only on loopback; a future approved API cutover must explicitly route
-// requests to authenticated domain handlers. No stock operations are registered.
-export function createProfessionalBackend() {
-  const server = createServer({ requestTimeout: 30_000, headersTimeout: 10_000 }, (req, res) => {
+// requests to authenticated domain handlers. Only the read-only export is registered.
+export function createProfessionalBackend(options = {}) {
+  const handleOrderExport = createOrderExportHandler(options);
+  const server = createServer({ requestTimeout: 30_000, headersTimeout: 10_000 }, async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
     res.setHeader('X-Content-Type-Options', 'nosniff');
+    if (await handleOrderExport(req, res)) return;
     if (req.url !== '/health') {
       res.writeHead(404).end(JSON.stringify({ error: 'not_found' }));
       return;
@@ -23,9 +26,9 @@ export function createProfessionalBackend() {
   return server;
 }
 
-export async function startProfessionalBackend({ port = 3100 } = {}) {
+export async function startProfessionalBackend({ port = 3100, ...options } = {}) {
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new RangeError('Invalid backend port');
-  const server = createProfessionalBackend();
+  const server = createProfessionalBackend(options);
   await new Promise((resolve, reject) => {
     server.once('error', reject);
     server.listen(port, '127.0.0.1', () => {
