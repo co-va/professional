@@ -2443,6 +2443,8 @@
 .v2-app--workspace .mobile-company-catalog-q [data-mobile-company-catalog-table] thead{display:none}
 .v2-app--workspace .mobile-company-catalog-q [data-mobile-company-catalog-table] col[data-table-column="select"]{width:var(--ui-button-height)}
 .v2-app--workspace .mobile-company-catalog-q [data-mobile-company-catalog-table] col[data-table-column="price"]{width:37%}
+.v2-app--workspace .mobile-company-catalog-q [data-mobile-company-catalog-table] col[data-table-column="balance"]{width:24%}
+.v2-app--workspace .mobile-company-catalog-q [data-table-column="balance"] .mobile-company-catalog-price{text-align:right}
 .v2-app--workspace .mobile-company-catalog-q [data-mobile-company-catalog-table] tbody tr:not([data-table-group-level])>td{padding-inline:4px}
 .v2-app--workspace .mobile-company-catalog-q :is(.mobile-company-catalog-identity,.mobile-company-catalog-price){display:flex;flex-direction:column;justify-content:center;min-width:0;width:100%;line-height:16px;gap:0}
 .v2-app--workspace .mobile-company-catalog-q .mobile-company-catalog-identity{text-align:left}
