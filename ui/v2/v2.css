@@ -2433,3 +2433,22 @@
 .v2-app--workspace .inventory-movement-detail-q:not(.inventory-movement-desktop-q):not(.inventory-movement-audit-detail-q) [data-movement-detail-table] thead{display:none}
 .v2-app--workspace .inventory-movement-detail-q .inventory-audit-value-line{display:block;line-height:16px}
 .v2-app--workspace .inventory-movement-detail-q.inventory-movement-audit-detail-q [data-movement-detail-table] tbody tr:not([data-table-group-level])>td:is([data-table-column="expected"],[data-table-column="actual"],[data-table-column="quantity"]){white-space:normal}
+
+/* Mobile supplier assortment: same DataTable geometry and palette as Stock.
+   Only column allocation and two-line domain values belong to this adapter. */
+.v2-app--workspace .mobile-company-catalog-q [data-v2-q-header-content]>.ui-header-query{display:flex;align-items:center;gap:8px;min-width:0;width:100%}
+.v2-app--workspace .mobile-company-catalog-q [data-v2-q-header-content]>.ui-header-query>.field{flex:1;min-width:0;gap:0;margin:0}
+.v2-app--workspace .mobile-company-catalog-q [data-v2-q-header-content]>.ui-header-query>.field>span:empty{display:none}
+.v2-app--workspace .mobile-company-catalog-q [data-mobile-company-catalog-table] table{table-layout:fixed;width:100%;min-width:0}
+.v2-app--workspace .mobile-company-catalog-q [data-mobile-company-catalog-table] thead{display:none}
+.v2-app--workspace .mobile-company-catalog-q [data-mobile-company-catalog-table] col[data-table-column="select"]{width:var(--ui-button-height)}
+.v2-app--workspace .mobile-company-catalog-q [data-mobile-company-catalog-table] col[data-table-column="price"]{width:37%}
+.v2-app--workspace .mobile-company-catalog-q [data-mobile-company-catalog-table] tbody tr:not([data-table-group-level])>td{padding-inline:4px}
+.v2-app--workspace .mobile-company-catalog-q :is(.mobile-company-catalog-identity,.mobile-company-catalog-price){display:flex;flex-direction:column;justify-content:center;min-width:0;width:100%;line-height:16px;gap:0}
+.v2-app--workspace .mobile-company-catalog-q .mobile-company-catalog-identity{text-align:left}
+.v2-app--workspace .mobile-company-catalog-q :is(.mobile-company-catalog-identity,.mobile-company-catalog-price)>*{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.v2-app--workspace .mobile-company-catalog-q .mobile-company-catalog-identity>small{font-size:11px;color:var(--text-secondary)}
+.v2-app--workspace .mobile-company-catalog-q .mobile-company-catalog-price{font-size:12px;text-align:right;font-variant-numeric:tabular-nums}
+.v2-app--workspace .mobile-company-catalog-q .mobile-company-catalog-group-heading{position:relative;padding-left:var(--ui-button-height)!important}
+.v2-app--workspace .mobile-company-catalog-q .mobile-company-catalog-group-heading>.ui-compact-check{position:absolute;inset:0 auto 0 4px;display:flex;align-items:center;margin:auto 0}
+.v2-app--workspace .mobile-company-catalog-q .mobile-company-catalog-group-heading>.dds-table-disclosure{min-width:0}
