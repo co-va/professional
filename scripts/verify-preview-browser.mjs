@@ -263,9 +263,10 @@ try {
   await page.route('**/*',async r=>{
     const url=new URL(r.request().url());
     if(isApi(url.href)) {
-      if(/\/inventory\/items\/[^/]+\/unit-rules$/.test(url.pathname)){
+      if(/\/inventory\/items\/[^/]+\/purchase-history$/.test(url.pathname)){
         const id=decodeURIComponent(url.pathname.split('/').at(-2)),item=smokeStock.items.find(row=>row.itemId===id);
-        return r.fulfill({status:item?200:404,contentType:'application/json',body:JSON.stringify(item?{item,today:'2026-12-06',units:{receiptUnit:'шт.',stockUnit:'г',expenseUnit:'г',contents:{mode:'mass',unit:'г',quantity:60,grossWeight:70,tareWeight:10}},purchase:{value:960},expected:{stockUnitCost:16,expenseUnitCost:16},rateMatchesSource:true,periods:[{effectiveFrom:'2025-11-01',effectiveTo:null,unitCost:16}]}:{})});
+        const currentPurchase={effectiveFrom:'2025-11-01',purchasePrice:960,receiptUnit:'шт.',supplier:'Тестовый поставщик'};
+        return r.fulfill({status:item?200:404,contentType:'application/json',body:JSON.stringify(item?{itemId:id,today:'2026-12-06',currentPurchase,purchaseHistory:[{effectiveFrom:'2012-01-01',purchasePrice:500,receiptUnit:'шт.',supplier:'Тестовый поставщик'},currentPurchase]}:{})});
       }
       if(url.pathname.endsWith('/inventory/consumption-costs/quote')){
         quoteReads++;
@@ -641,9 +642,11 @@ try {
   assert.ok(await costOverview.locator('[data-inventory-position-transfer]').isVisible());
   await analyticsButton.click();
   const analyticsQ=page.locator('.inventory-stock-analytics-q');
-  await analyticsQ.locator('[data-item-history-rate]').filter({hasText:'16'}).waitFor({state:'visible'});
+  await analyticsQ.locator('[data-item-history-rate]').filter({hasText:'960'}).waitFor({state:'visible'});
   assert.equal(await costOverview.locator('[data-item-analytics]').count(),0);
-  assert.match(await analyticsQ.locator('[data-item-current-calculated]').innerText(),/16/);
+  assert.equal(await analyticsQ.locator('[data-history-bar]').count(),2);
+  await analyticsQ.locator('[data-item-history-date]').fill('2012-01-01');
+  await analyticsQ.locator('[data-item-history-rate]').filter({hasText:'500'}).waitFor({state:'visible'});
   await analyticsQ.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await analyticsQ.waitFor({state:'detached'});
   console.log('PASS: stock analytics fixed header, open and close');
