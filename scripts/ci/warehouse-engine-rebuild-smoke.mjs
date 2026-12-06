@@ -119,3 +119,5 @@ assert.equal(stockUnitFactor(liquid,'г'),null);
 assert.deepEqual(stockReceiptContents({...gramNominal,receiptUnit:'уп.',packageQuantity:12}),{mode:'pack',unit:'шт.',quantity:12,grossWeight:null,tareWeight:null,netWeight:null});
 assert.equal(stockReceiptContents({...gramNominal,consumeUnit:'шт.'}).quantity,1);
 console.log('PASS: one receipt amount, grams without tare are nominal, weighed net derived, ml ignores stale mass, pack count only for pack');
+
+for(const alias of ['г','г.','гр','Гр.','грамм','граммы','граммов','gr','g'])assert.equal(normalizeStockUnit(alias),'г');

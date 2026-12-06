@@ -52,7 +52,10 @@ export function normalizeUnitPatch(raw) {
   return result;
 }
 export function stockCardView(state, today=DAY()) {
-  const {item,offers=[],periods=[]}=state;
+  const {item:rawItem,offers=[],periods=[]}=state;
+  const item={...rawItem};
+  for(const key of UNIT_FIELDS)if(item[key]!=null)item[key]=normalizeStockUnit(item[key])||item[key];
+  if(Array.isArray(item.conversionRules))item.conversionRules=item.conversionRules.map(r=>({...r,unit:normalizeStockUnit(r.unit)||r.unit}));
   const price=purchasePrice(item,offers);
   const expected=calculateStockPrice(item,price.value);
   const current=priceAt(periods,today);

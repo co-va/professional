@@ -286,19 +286,28 @@ export function itemHistoryAt(periods,day) {
   return [...periods].reverse().find(p=>p.effectiveFrom<=day)||periods[0]||null;
 }
 function itemHistoryChart(rows,today,selectedDay,unit) {
-  const values=rows.filter(r=>r.unitCost!=null&&Number.isFinite(Number(r.unitCost)));
+  const values=rows.filter(r=>r.effectiveFrom<=today);
   if(!values.length)return '';
-  const ms=v=>Date.parse(v+'T00:00:00Z');
-  const first=ms(rows[0].effectiveFrom),last=Math.max(ms(today),first+86400000);
-  const x=v=>16+288*Math.max(0,Math.min(1,(ms(v)-first)/(last-first)));
-  const rates=values.map(r=>Number(r.unitCost));
-  const min=Math.min(...rates),max=Math.max(...rates),range=max-min||1;
-  const y=v=>76-60*(Number(v)-min)/range;
-  const segments=values.map(r=>'<path d="M'+x(r.effectiveFrom)+' '+y(r.unitCost)+' H'+x(r.effectiveTo||today)+'" stroke="currentColor" stroke-width="2.5" fill="none"/>').join('');
-  return '<svg class="stock-analytics-chart" viewBox="0 0 320 96" role="img" aria-label="История себестоимости за единицу учёта '+escapeHtml(unit)+'">'+
-    '<path d="M16 8V82H304" fill="none" stroke="currentColor" opacity=".18"/>'+segments+
-    '<path d="M'+x(selectedDay)+' 8V82" stroke="currentColor" opacity=".45" stroke-dasharray="3 3"/>'+
-    '</svg>';
+  const known=values.filter(r=>r.unitCost!=null&&Number.isFinite(Number(r.unitCost)));
+  if(!known.length)return '';
+  const max=Math.max(1,...known.map(r=>Number(r.unitCost)));
+  const width=Math.max(320,values.length*66+44),height=164;
+  const left=34,right=width-10,base=134,top=18,slot=(right-left)/values.length;
+  const y=v=>base-(base-top)*Number(v)/max;
+  const selected=itemHistoryAt(values,selectedDay);
+  const bars=values.map((r,index)=>{
+    const x=left+index*slot+slot*.16,w=slot*.68;
+    const valid=r.unitCost!=null&&Number.isFinite(Number(r.unitCost));
+    const h=valid?base-y(r.unitCost):0;
+    const active=selected?.effectiveFrom===r.effectiveFrom;
+    const value=valid?historyNumber(r.unitCost):'—';
+    return '<g data-history-bar="'+index+'">'+
+      (valid?'<rect x="'+x+'" y="'+(base-Math.max(1,h))+'" width="'+w+'" height="'+Math.max(1,h)+'" rx="3" fill="currentColor" opacity="'+(active?'1':'.38')+'"><title>'+escapeHtml(historyDate(r.effectiveFrom)+' · '+value+' ₽ / '+unit)+'</title></rect>':'')+
+      '<text x="'+(x+w/2)+'" y="'+(valid?Math.max(11,y(r.unitCost)-5):base-6)+'" text-anchor="middle" font-size="10" fill="currentColor">'+escapeHtml(value)+'</text>'+
+      '<text x="'+(x+w/2)+'" y="150" text-anchor="middle" font-size="9" fill="currentColor">'+escapeHtml(historyDate(r.effectiveFrom))+'</text></g>';
+  }).join('');
+  return '<div class="stock-analytics-chart-rail"><svg class="stock-analytics-chart" viewBox="0 0 '+width+' '+height+'" style="min-width:'+width+'px" role="img" aria-label="Столбчатый график себестоимости, ₽ / '+escapeHtml(unit)+'">'+
+    [0,.5,1].map(f=>'<path d="M'+left+' '+y(max*f)+' H'+right+'" stroke="currentColor" opacity=".15"/><text x="29" y="'+(y(max*f)+3)+'" font-size="9" text-anchor="end" fill="currentColor">'+escapeHtml(historyNumber(max*f))+'</text>').join('')+bars+'</svg></div>';
 }
 export function itemAnalyticsMarkup(data,error='',selectedDay='') {
   if(!data)return '<section data-item-analytics role="status">'+escapeHtml(error||'Загрузка данных…')+'</section>';
@@ -318,6 +327,7 @@ export function itemAnalyticsMarkup(data,error='',selectedDay='') {
     fact('Номинал',historyNumber(m.quantity,m.unit));
   const columns=[
     {key:'from',label:'С',render:r=>escapeHtml(historyDate(r.effectiveFrom))},
+    {key:'to',label:'До',render:r=>escapeHtml(r.effectiveTo?historyDate(r.effectiveTo):'—')},
     {key:'rate',label:'₽ / '+units.stockUnit,render:r=>escapeHtml(historyNumber(r.unitCost))},
   ];
   return '<section data-item-analytics aria-label="Аналитика товара">'+
@@ -355,7 +365,7 @@ export function openInventoryStockAnalyticsQ(itemId) {
       const period=itemHistoryAt(data.periods,day);
       host.querySelector('[data-item-history-day]').textContent=historyDate(day);
       host.querySelector('[data-item-history-rate]').textContent=historyMoney(period?.unitCost)+' / '+data.units.stockUnit;
-      const chart=host.querySelector('.stock-analytics-chart');
+      const chart=host.querySelector('.stock-analytics-chart-rail');
       if(chart)chart.outerHTML=itemHistoryChart(data.periods,data.today,day,data.units.stockUnit);
     });
   }

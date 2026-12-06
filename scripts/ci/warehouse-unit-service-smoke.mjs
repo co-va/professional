@@ -70,3 +70,5 @@ assert.equal(liquidEdit.patch.grossWeight,null);
 assert.equal(liquidEdit.patch.tareWeight,null);
 assert.equal(liquidEdit.calculated.expenseUnitCost,4.301);
 console.log('PASS: storage write-set contains only canonical nominal or weighed inputs; stale fields cleared');
+
+for(const alias of ['Гр','гр.','граммы','g'])assert.deepEqual(normalizeUnitPatch({unit:alias,consumeUnit:alias}),{unit:'г',consumeUnit:'г'});

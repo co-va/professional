@@ -27,3 +27,11 @@ assert.match(source,/openInventoryStockAnalyticsQ\(itemId\);/);
 assert.doesNotMatch(source,/analyticsOpen|analyticsRevision/);
 assert.match(readFileSync('core/inventory/service.js','utf8'),/\/unit-rules/);
 console.log('PASS: separate analytics Q renders canonical server data, no competing calculation or nominal/pack/tare fields');
+
+const historical=markup(stockCardView({...base,item:{...base.item,unit:'Гр',consumeUnit:'гр.'},periods:[{effectiveFrom:'2012-01-01',unitCost:8},{effectiveFrom:'2026-01-01',unitCost:12.65}]},'2026-12-07'));
+assert.match(historical,/Столбчатый график/);
+assert.equal((historical.match(/data-history-bar=/g)||[]).length,2);
+assert.equal((historical.match(/<rect /g)||[]).length,2);
+assert.match(historical,/data-item-history-slider/);
+assert.doesNotMatch(historical,/₽ \/ гр\./);
+console.log('PASS: history table and bars share persisted periods, gram label canonical');
