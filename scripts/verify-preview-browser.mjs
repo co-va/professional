@@ -2096,24 +2096,24 @@ try {
   assert.equal(repairWrites,1,'Viewing estimate never changes historical amounts');
   console.log('PASS: seven unresolved historical expense rows, 180 g, documented current prices, no empty recovery or ledger writes');
 
-  // The actual-only supplier price must populate the stock table before the
-  // editor is opened. Opening the existing card must give the same unit cost.
-  await expenseQ.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
-  await expenseQ.waitFor({state:'detached'});
-  await existingRecordQ.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
-  await existingRecordQ.waitFor({state:'detached'});
+  // Start this independent stock scenario in a fresh authenticated document.
+  // Synthetic API fixtures stay in the test runner; no old Journal Q or
+  // report modal can intercept the stock navigation after a viewport change.
   await page.setViewportSize({width:1280,height:900});
+  await page.evaluate(()=>{
+    localStorage.setItem('professional.inventory.columns.v1:preview-smoke',JSON.stringify({name:true,basePrice:true}));
+    location.hash='journal';
+  });
+  await page.reload({waitUntil:'domcontentloaded',timeout:60000});
+  await shell.locator('[data-v2-root-item="inventory"]').waitFor({state:'visible',timeout:20000});
+  await page.waitForFunction(()=>!document.querySelector('[data-v2-app]')?.classList.contains('has-v2-modal'));
   await shell.locator('[data-v2-root-item="inventory"]').click({timeout:15000});
-  await shell.locator('[data-v2-secondary-item="stock"]').click({timeout:15000});
+  if(!(await stockBrand.isVisible())){
+    await shell.locator('[data-v2-secondary-item="stock"]').click({timeout:15000});
+  }
   await stockBrand.waitFor({state:'visible',timeout:20000});
   await stockBrand.click();
   await stockZ2.waitFor({state:'visible'});
-  await stockZ2.locator('[data-stock-selected-action]').click();
-  const costColumnChoice=page.locator('[data-stock-column="basePrice"]');
-  await costColumnChoice.waitFor({state:'visible'});
-  await costColumnChoice.check();
-  await costColumnChoice.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
-  await costColumnChoice.waitFor({state:'detached'});
   const x7aRow=stockZ2.locator('tbody tr').filter({has:page.locator('[data-stock-item-check="X7A"]')});
   const x7aCost=x7aRow.locator('[data-stock-calculated="cost"]');
   await x7aCost.waitFor({state:'visible'});
