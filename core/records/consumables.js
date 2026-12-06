@@ -43,13 +43,42 @@ async function serverCostRequest(path,body){
   if(!response.ok||!Array.isArray(result.rows))throw Error('Не удалось получить себестоимость');
   return result.rows;
 }
-// Every recipe row receives its own server amount, whether saved or draft.
-// No local price, historical ledger allocation or fallback is used.
-export function recordExpenseViewCosts(entries,quotes){
-  return new Map(entries.map((entry,index)=>{
+// Posted expenses read saved server money only. Allocate a saved aggregate
+// across matching recipe lines without looking up or computing a new price.
+const costKey=(procedureId,itemId)=>JSON.stringify([text(procedureId),text(itemId)]);
+const unitKey=value=>text(value).toLowerCase().replace(/\.$/,'');
+export function recordExpenseViewCosts(entries,quotes,savedRows=null){
+  const result=new Map(),groups=new Map();
+  entries.forEach((entry,index)=>{
     const quote=quotes[index];
-    return [entry.k,quote?.itemId===entry.itemId?finiteAmount(quote.amount):null];
-  }));
+    if(savedRows===null||entry.norm){
+      result.set(entry.k,quote?.itemId===entry.itemId?finiteAmount(quote.amount):null);
+      return;
+    }
+    const key=costKey(entry.procedureId,entry.itemId);
+    if(!groups.has(key))groups.set(key,[]);
+    groups.get(key).push(entry);
+  });
+  const saved=new Map((savedRows||[]).map(row=>[costKey(row.procedureId,row.itemId),row]));
+  for(const [key,group] of groups){
+    const row=saved.get(key),amount=finiteAmount(row?.amount),quantity=finiteAmount(row?.quantity);
+    const quantities=group.map(entry=>finiteAmount(entry.quantity));
+    const sameUnit=group.every(entry=>unitKey(entry.unit)===unitKey(row?.unit));
+    // For identical recipe units, the relative quantities also preserve
+    // the total in an alternative stock unit. No current price is needed.
+    const uniform=group.every(entry=>unitKey(entry.unit)===unitKey(group[0].unit));
+    const total=quantities.reduce((sum,q)=>sum+(q??0),0);
+    if(amount===null||quantity===null||quantity<=0||quantities.some(q=>q===null||q<=0)||
+      !uniform||(sameUnit&&Math.abs(total-quantity)>0.001)){
+      group.forEach(entry=>result.set(entry.k,null));continue;
+    }
+    const cents=Math.round(amount*100);let allocated=0;
+    group.forEach((entry,i)=>{
+      const next=i===group.length-1?cents-allocated:Math.round(cents*quantities[i]/total);
+      allocated+=next;result.set(entry.k,next/100);
+    });
+  }
+  return result;
 }
 
 function expenseQuantityTotals(rows){
@@ -166,16 +195,21 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
   }
   function requestCosts(){
     const entries=costEntries(),date=text(record.date).slice(0,10);
-    const key=JSON.stringify([date,entries]);
+    const useSaved=posted&&!editing&&!historySelected&&signature()===initial;
+    const key=JSON.stringify([useSaved,date,entries]);
     if(key===costSignature)return;
     costSignature=key;const revision=++costRevision;
     costMap=new Map();costStatus=entries.length?'loading':'idle';
     updateCostLabels();
     if(!entries.length)return;
-    const rows=entries.map(({itemId,unit,quantity})=>({itemId,unit,quantity:quantity===''?null:quantity}));
-    void serverCostRequest('/consumption-costs/quote',{recordId:text(record.id),date,rows}).then(quotes=>{
+    const quoteEntries=useSaved?entries.filter(entry=>entry.norm):entries;
+    const rows=quoteEntries.map(({itemId,unit,quantity})=>({itemId,unit,quantity:quantity===''?null:quantity}));
+    const saved=useSaved?serverCostRequest('/records/'+encodeURIComponent(record.id)+'/consumption-costs'):Promise.resolve(null);
+    const quoted=rows.length?serverCostRequest('/consumption-costs/quote',{recordId:text(record.id),date,rows}):Promise.resolve([]);
+    void Promise.all([saved,quoted]).then(([savedRows,quotes])=>{
       if(!layer.isConnected||revision!==costRevision)return;
-      costMap=recordExpenseViewCosts(entries,quotes);costStatus='ready';
+      const byKey=new Map(quoteEntries.map((entry,i)=>[entry.k,quotes[i]]));
+      costMap=recordExpenseViewCosts(entries,entries.map(entry=>byKey.get(entry.k)),savedRows);costStatus='ready';
       if(editing)updateCostLabels();else render();
     }).catch(()=>{
       if(!layer.isConnected||revision!==costRevision)return;
