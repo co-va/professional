@@ -298,16 +298,6 @@ export function purchaseAnalyticsRows(item,data,today) {
     return date&&date<=today&&price!==null&&unit?[{effectiveFrom:date,purchasePrice:price,receiptUnit:unit,
       supplier:String(r.supplier||'—'),source:String(r.source||'Прайс')}]:[];
   });
-  const primary=(item.supplierOffers||[]).find(o=>item.primaryOfferId&&o.offerId===item.primaryOfferId&&o.isActive!==false);
-  const price=purchaseValue(stockTableCurrentPurchasePrice(item));
-  const unit=purchaseUnit(item.receiptUnit);
-  if(price!==null&&unit){
-    const supplier=String(primary?.supplier||'Без контрагента');
-    const latest=[...rows].sort((a,b)=>a.effectiveFrom.localeCompare(b.effectiveFrom)).at(-1);
-    // Today is a confirmed observation, not an invented effective date.
-    if(!latest||latest.purchasePrice!==price||latest.receiptUnit!==unit||latest.supplier!==supplier)
-      rows.push({effectiveFrom:today,purchasePrice:price,receiptUnit:unit,supplier,source:'Текущая цена'});
-  }
   return rows.sort((a,b)=>a.effectiveFrom.localeCompare(b.effectiveFrom));
 }
 function itemPurchaseChart(rows,selectedDay,unit) {
@@ -345,8 +335,7 @@ export function itemAnalyticsMarkup(item,data,error,selectedDay) {
     '<p><strong data-item-history-rate>'+escapeHtml(current?historyMoney(current.purchasePrice)+' / '+current.receiptUnit:'—')+'</strong></p>'+
     itemPurchaseChart(rows,day,unit)+
     (rows.length?'<label>Дата <input aria-label="Дата закупочной цены" data-item-history-date type="date" min="'+rows[0].effectiveFrom+'" max="'+today+'" value="'+day+'"></label>'+
-      inventoryTable([...rows].reverse(),columns,'История закупочных цен',{columnLayout:true}):'<p>Закупочная цена не указана.</p>')+
-    (rows.some(r=>r.source==='Текущая цена')?'<p>Текущая цена показана на сегодня; дата начала её действия не подтверждена.</p>':'')+
+      inventoryTable([...rows].reverse(),columns,'История закупочных цен',{columnLayout:true}):'<p>Нет подтверждённых записей истории закупок.</p>')+
     (error?'<p role="status">История закупочных цен пока недоступна.</p>':!data?'<p role="status">Загрузка истории…</p>':'')+
     '</section>';
 }
