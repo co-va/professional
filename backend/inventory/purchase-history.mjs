@@ -15,7 +15,7 @@ const price=v=>{
   if(!/^\d{1,10}(?:\.\d{1,4})?$/.test(s)||!Number.isFinite(Number(s)))throw Error('Некорректная закупочная цена.');
   return Number(s);
 };
-function event(input){
+export function normalizePurchaseFact(input){
   if(!input||!TYPES.has(input.kind))throw Error('Некорректный источник закупочной цены.');
   const recordedAt=new Date(string(input.recordedAt,'дата записи'));
   if(!Number.isFinite(recordedAt.getTime()))throw Error('Некорректная дата записи.');
@@ -30,13 +30,13 @@ const order=(a,b)=>a.effectiveFrom.localeCompare(b.effectiveFrom)||a.recordedAt.
 export function purchaseHistory(rows,itemId){
   string(itemId,'товар');
   const seen=new Set();
-  return rows.map(event).filter(r=>r.itemId===itemId).map(r=>{
+  return rows.map(normalizePurchaseFact).filter(r=>r.itemId===itemId).map(r=>{
     const k=key(r);if(seen.has(k))throw Error('Повтор источника цены.');seen.add(k);return r;
   }).sort(order);
 }
 export function appendPurchaseFact(rows,input){
-  const next=event(input);
-  const old=rows.map(event).find(r=>key(r)===key(next));
+  const next=normalizePurchaseFact(input);
+  const old=rows.map(normalizePurchaseFact).find(r=>key(r)===key(next));
   if(old){
     // Retrying the same source operation is idempotent even if the request time differs.
     const {recordedAt:a,...previous}=old,{recordedAt:b,...incoming}=next;
