@@ -37,9 +37,9 @@ try{
 }finally{await new Promise(resolve=>backend.close(resolve));}
 const overview=readFileSync('core/inventory/product-overview.js','utf8');
 const body=overview.slice(overview.indexOf('const historyDate ='),overview.indexOf('export function openInventoryProductOverview(')).replace(/^export /gm,'');
-const markup=new Function('num','escapeHtml','inventoryTable',body+'\nreturn {itemAnalyticsMarkup,itemHistoryAt,purchaseAnalyticsRows};')(
+const markup=new Function('num','escapeHtml','inventoryTable','inventoryRowButton',body+'\nreturn {itemAnalyticsMarkup,itemHistoryAt,purchaseAnalyticsRows};')(
   (v,d)=>Number(v).toLocaleString('ru-RU',{maximumFractionDigits:d}),String,
-  (rows,columns)=>rows.map(r=>columns.map(c=>c.render(r)).join('|')).join('\n'));
+  (rows,columns)=>rows.map(r=>columns.map(c=>c.render(r)).join('|')).join('\n'),label=>label);
 const history={today:'2026-12-06',purchaseHistory:[
   {effectiveFrom:'2026-01-01',purchasePrice:1075.25,receiptUnit:'шт.',supplier:'Поставщик'},
   {effectiveFrom:'2012-01-01',purchasePrice:500,receiptUnit:'шт.',supplier:'Поставщик'},
