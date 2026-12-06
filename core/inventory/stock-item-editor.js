@@ -264,18 +264,15 @@ export function stockConsumptionAmount(price,quantity,contents){
   return [p,q,c].every(Number.isFinite)&&p>=0&&q>=0&&c>0?p*q/c:null;
 }
 
-// The displayed stock-card value has one owner: the card's current
-// purchase/content calculation. External card and table consume this exact
-// projection, not an unrelated stored ledger-unit rate.
-function stockCardExpenseProjection(price,quantity,gross,tare,unit,isPack){
-  const net=netContents(gross,tare,unit);
-  const denominator=net!=null&&net>0?net:gross==null&&unit==='шт.'&&!isPack?1:null;
-  return {net,unit,value:stockConsumptionAmount(price,quantity,denominator)};
-}
+// Saved prices are supplied by Core in the configured consumption unit.
+// Legacy API responses may expose only the same accounting-unit rate.
 export function stockCardCurrentExpense(item){
-  const {quantity:gross,unit,tare}=consumptionContents(item);
-  const numeric=value=>value==null||value===''||!Number.isFinite(Number(value))?null:Number(value);
-  return stockCardExpenseProjection(numeric(supplierPurchase(item).value),1,numeric(gross),numeric(tare),unit,item.receiptUnit==='уп.');
+  const unit=item.consumeUnit||item.unit||'';
+  const canonical=value=>String(value??'').trim().toLowerCase().replace(/\.$/,'');
+  const raw=Object.prototype.hasOwnProperty.call(item,'consumeUnitPrice')?item.consumeUnitPrice:
+    canonical(unit)===canonical(item.unit)?item.baseUnitPrice:null;
+  const value=raw==null||raw===''||!Number.isFinite(Number(raw))||Number(raw)<0?null:Number(raw);
+  return {value,unit};
 }
 
 // One owner for coupled content quantities, physical weights and conversions.
@@ -532,16 +529,19 @@ export function openStockItemQEditor(itemId = '', defaults = {}, onSaved = () =>
     // An unknown tare counts as zero only for the visible net/cost calculation.
     const tare = unit === 'г' && !isPack ? optionalFinite(read('tareQuantity')) : null;
     const price = optionalFinite(read('purchasePrice'));
-    const quantity = optionalFinite(read('consumeQuantity'));
-    const projection = stockCardExpenseProjection(price,quantity,gross,tare,unit,isPack);
-    const net = projection.net;
+    const net = netContents(gross,tare,unit);
     if (input('netQuantity')) input('netQuantity').value = net == null ? '' : formatPrice(net);
     for (const name of ['netQuantity', 'consumeQuantity']) {
       const suffix = input(name)?.closest('.stock-position-number')?.querySelector('.stock-position-unit');
       if (suffix) suffix.textContent = unit;
     }
-    const expense = projection.value;
-    if (input('consumeCost')) input('consumeCost').value = expense == null ? '' : formatPrice(expense);
+    // Do not invent a rate for unsaved price or content changes.
+    const unchanged=!creating&&read('receiptUnit')===originalReceipt&&
+      price===optionalFinite(originalPrice)&&unit===original.grossUnit&&
+      gross===optionalFinite(original.grossQuantity)&&
+      tare===(unit==='г'&&!isPack?optionalFinite(original.tareQuantity):null);
+    const expense=unchanged?stockCardCurrentExpense(item).value:null;
+    if (input('consumeCost')) input('consumeCost').value=expense==null?'':formatPrice(expense);
     const markup = optionalFinite(read('markup'),true);
     const salePrice = price == null || markup == null ? null
       : read('markupMode') === 'amount' ? price + markup : price * (1 + markup / 100);
