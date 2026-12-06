@@ -317,6 +317,7 @@ export function openRecordView(record, {
   const professionalDisplay = accountProfessionalDisplay(professional);
   let currentRecord = readOnlyHistory ? record : (getRecord(record.id) || record);
   let startTimer = null;
+  let discountStatus = readOnlyHistory || !String(currentRecord?.person?.key || currentRecord?.person?.id || '').trim() ? 'ready' : 'loading';
   const layer = (useQ ? mountRecordQ : mountRecordZ)({
     settings: capabilities.settings && !qTools,
     title: useQ ? '' : capabilities.contactIdentity
@@ -657,7 +658,8 @@ export function openRecordView(record, {
       .filter((item) => String(item?.sourceType || 'procedure') === 'procedure')
       .map((item) => [String(item?.sourceId || ''), item]));
     const personKey = String(source?.person?.key || source?.person?.id || '').trim();
-    const programs = capabilities.loyaltyProgram && !readOnlyHistory
+    const discountReady = discountStatus === 'ready';
+    const programs = capabilities.loyaltyProgram && !readOnlyHistory && discountReady
       ? getRecordProgramOptions(personKey,source.date).sort((left, right) => Number(right.type === 'deposit') - Number(left.type === 'deposit'))
       : [];
     const programLabel = (program) => {
@@ -688,7 +690,7 @@ export function openRecordView(record, {
     const contact = capabilities.contactIdentity
       ? (getAllPeople().find((item) => String(item?.key || item?.id || '').trim() === personKey) || source.person || {})
       : (source.person || {});
-    const discountLabel = readOnlyHistory ? '' : settlementDiscountLabel(settlement);
+    const discountLabel = readOnlyHistory || !discountReady ? '' : settlementDiscountLabel(settlement);
     const fromMinutes = timeMinutes(source.from);
     const toMinutes = timeMinutes(source.to);
     const appointmentMinutes = fromMinutes != null && toMinutes != null && toMinutes > fromMinutes
@@ -715,7 +717,7 @@ export function openRecordView(record, {
       phone: capabilities.contactIdentity ? (person.phone || contactDisplay.phone || '') : professionalDisplay.phone,
       duration: durationText(appointmentMinutes),
       discountMoney: discountLabel,
-      total: readOnlyHistory ? '—' : formatMoney(settlement?.planTotal),
+      total: readOnlyHistory || !discountReady ? '—' : formatMoney(settlement?.planTotal),
       procedures: [
         ...procedures.map((item) => {
           const financeItem = settlementByProcedure.get(String(item?.id || ''));
@@ -724,7 +726,7 @@ export function openRecordView(record, {
             durationText: durationText(Number(item?.duration) || 0),
             right: readOnlyHistory
               ? (item?.cost !== '' && item?.cost != null ? formatMoney(item.cost) : '—')
-              : formatMoney(financeItem?.price ?? item?.cost ?? 0),
+              : !discountReady ? '—' : formatMoney(financeItem?.price ?? item?.cost ?? 0),
           };
         }),
       ],
@@ -768,6 +770,7 @@ export function openRecordView(record, {
       ${qTools && statusControls.length ? '<div class="record-status-controls">'+statusControls.join('')+'</div>' : ''}
       ${!qTools && canOpenConsumables ? recordConsumablesSticker(source, payment) : ''}
       ${programSelector}
+      ${!discountReady ? '<p class="ui-list__secondary" role="status">'+(discountStatus === 'loading' ? 'Проверяем условия скидки…' : 'Не удалось проверить скидку. Оплата недоступна до проверки.')+'</p>' : ''}
       ${readOnlyHistory ? '' : actionBlock([
         !qTools && canOpenSale ? button('Продажа', { variant: 'secondary', data: 'data-record-view-sale' }) : '',
         !qTools && capabilities.notes && hasNotesForTarget('record', source.id)
@@ -775,6 +778,8 @@ export function openRecordView(record, {
           : '',
         cancelled
           ? button('Отменена', { disabled: true })
+          : !discountReady
+          ? button(discountStatus === 'loading' ? 'Проверяем скидку…' : 'Повторить проверку', { data: 'data-record-view-retry-discount', disabled: discountStatus === 'loading' })
           : payment.fullyPaid && !tipsOnlyAvailable
           ? button(paymentStateLabel, {
             disabled: true,
@@ -794,6 +799,7 @@ export function openRecordView(record, {
       ].filter(Boolean).join(''))}
     </div>`;
 
+    root.querySelector('[data-record-view-retry-discount]')?.addEventListener('click', refreshDiscount);
     root.querySelector('[data-record-view-program]')?.addEventListener('change', async (event) => {
       const selector = event.currentTarget;
       if (selector.disabled) return;
@@ -912,19 +918,21 @@ export function openRecordView(record, {
     layer.dataset.recordViewPaymentState = payment.fullyPaid ? 'paid' : payment.partiallyPaid ? 'partial' : 'unpaid';
   };
 
-  // Read current deposit conditions before displaying a payable amount.
-  // The record Z/Q opens immediately; it shows a short loading state rather
-  // than briefly showing an incorrect undiscounted total.
-  const personKey = String(currentRecord?.person?.key || currentRecord?.person?.id || '').trim();
-  if (!readOnlyHistory && personKey) {
-    if (root) root.innerHTML = emptyState('Запись', 'Проверяем условия скидки…');
+  // A discount request may fail independently of the already loaded Record.
+  // Keep the record usable; do not present unverified money or allow payment.
+  function refreshDiscount() {
+    const personKey = String(currentRecord?.person?.key || currentRecord?.person?.id || '').trim();
+    if (readOnlyHistory || !personKey) { discountStatus = 'ready'; render(); return; }
+    discountStatus = 'loading';
+    render();
     void listPersonDeposits(personKey,currentRecord?.date).then(() => {
+      discountStatus = 'ready';
       if (layer.isConnected) render();
-    }).catch((error) => {
-      if (layer.isConnected && root) root.innerHTML = emptyState(
-        'Не удалось проверить скидку', String(error?.message || 'Нет ответа от сервера.'),
-      );
+    }).catch(() => {
+      discountStatus = 'error';
+      if (layer.isConnected) render();
     });
-  } else render();
+  }
+  refreshDiscount();
   return layer;
 }
