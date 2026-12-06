@@ -264,8 +264,9 @@ export async function openProcedureAdjustment(record, procedureId, { onSaved = (
       openNotice({ title: 'Время услуги', message: 'Укажите длительность услуги.' });
       return;
     }
+    const price = numeric(priceInput);
     const nextProcedures = (Array.isArray(latest.procedures) ? latest.procedures : []).map((item) =>
-      String(item?.id || '') === String(procedureId || '') ? { ...item, duration } : { ...item });
+      String(item?.id || '') === String(procedureId || '') ? { ...item, duration, cost: price } : { ...item });
     const oldDuration = totalDuration(latest.procedures);
     const newDuration = totalDuration(nextProcedures);
     const start = timeToMinutes(latest.from);
@@ -285,7 +286,7 @@ export async function openProcedureAdjustment(record, procedureId, { onSaved = (
     submit.disabled = true;
     try {
       const savedSettlement = await saveRecordProcedurePaymentAdjustment(latest, procedureId, {
-        price: numeric(priceInput),
+        price,
         correctionMode,
         discountPercent: numeric(percentInput),
         discountMoney: numeric(moneyInput),
