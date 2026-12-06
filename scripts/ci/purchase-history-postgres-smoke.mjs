@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import pg from 'pg';
 import {createPurchaseHistoryStore} from '../../backend/inventory/purchase-history-store.mjs';
+import {startProfessionalBackend} from '../../backend/server.mjs';
 const {Pool}=pg;
 const db=new Pool({connectionString:process.env.WAREHOUSE_TEST_DATABASE_URL});
 try{
@@ -33,5 +34,34 @@ try{
   }));
   assert.equal((await db.query("SELECT name FROM warehouse_item WHERE tenant_id='tenant-a' AND item_id='11N'")).rows[0].name,'Краситель');
   assert.equal((await db.query("SELECT purchase_price FROM warehouse_current_purchase WHERE tenant_id='tenant-a' AND item_id='11N'")).rows[0].purchase_price,'1200.0000');
+  const backend=await startProfessionalBackend({port:0,purchaseHistoryStore:store,historyToday:()=> '2026-12-07',
+    coreOrigin:'http://127.0.0.1:9000',resolvePurchaseSupplierNames:async(tenantId,ids)=>{
+      assert.equal(tenantId,'tenant-a');assert.deepEqual(ids,['supplier-a']);return new Map([['supplier-a','Поставщик А']]);
+    },fetchImpl:async(url,options)=>{
+      const token=options.headers.authorization;
+      if(token==='Bearer invalid')return new Response('{}',{status:401});
+      const tenantId=token==='Bearer foreign'?'tenant-b':'tenant-a';
+      const role=token==='Bearer member'?'MEMBER':'OWNER';
+      const status=token==='Bearer suspended'?'SUSPENDED':'ACTIVE';
+      return new Response(JSON.stringify(url.pathname==='/auth/me'?{tenant:{id:tenantId},role}:{tenantId,status}),{status:200});
+    }});
+  try{
+    const path='http://127.0.0.1:'+backend.address().port+'/inventory/items/11N/purchase-history';
+    const get=token=>fetch(path,{headers:{Authorization:'Bearer '+token}});
+    assert.equal((await fetch(path)).status,401);
+    assert.equal((await get('invalid')).status,401);
+    assert.equal((await get('foreign')).status,404);
+    assert.equal((await get('member')).status,403);
+    assert.equal((await get('suspended')).status,403);
+    const response=await get('owner');
+    assert.equal(response.status,200);
+    const data=await response.json();
+    assert.equal(data.currentPurchase.purchasePrice,1200);
+    assert.equal(data.currentPurchase.supplier,'Поставщик А');
+    assert.equal(data.purchaseHistory[0].purchasePrice,500);
+    assert.equal(data.purchaseHistory.at(-1).purchasePrice,1300);
+    assert.equal(data.purchaseHistory.length,7);
+    assert.equal((await fetch(path,{method:'POST',headers:{Authorization:'Bearer owner'}})).status,405);
+  }finally{await new Promise(resolve=>backend.close(resolve));}
   console.log('PASS: PostgreSQL history, source transaction rollback, idempotency, original dates, tenant isolation, current projection');
 }finally{await db.end();}
