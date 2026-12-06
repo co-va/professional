@@ -2171,6 +2171,14 @@ try {
     {name:'Длина',items:[{itemId:'smoke-stock-a',quantity:20,unit:'г'},{itemId:'smoke-stock-b',quantity:10,unit:'мл'}]},
   ]}];
   timelineFixture=true;
+  // Three saved visits of one client: complete, partial and empty. Costs
+  // are intentionally missing for one row of the complete recipe.
+  journalTestRecords[1].procedures.push({id:'smoke-haircut',name:'Стрижка'});
+  journalTestRecords[1].consumablesPosted=false;
+  journalTestRecords[1].consumableTemplates=[{procedureId:'smoke-journal-service',groups:[
+    {name:'Корни',items:[{itemId:'smoke-stock-a',quantity:12,unit:'г'}]},
+  ]}];
+  journalTestRecords[2].procedures[0].consumables=[{itemId:'smoke-stock-a',quantity:10,unit:'г'}];
   const datedQuoteCountBeforeSaved=datedQuotes.filter(q=>q.recordId==='smoke-journal-record-a').length;
   smokeStock.movements.push({movementId:'conflicting-snapshot',kind:'CONSUMPTION',sourceType:'record-consumption',
     sourceId:'smoke-journal-record-a',procedureKey:'smoke-journal-service',lines:[{itemId:'smoke-stock-a',unit:'г',quantity:32,direction:'OUT',amount:44472,unitCost:1389.75}]});
@@ -2199,5 +2207,28 @@ try {
   assert.equal(repairReads,0,'Journal never scans historical repair on read');
   assert.equal(await expenseQ.locator('.record-expense-total').count(),0);
   console.log('PASS: Journal reads materialized Core amounts without recalculation or repair');
+  await expenseQ.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await expenseQ.waitFor({state:'detached'});
+  const readsBeforeCoverage=[costReads,quoteReads];
+  await recordToolbar.locator('[data-record-view-history]').click();
+  const personHistoryQ=page.locator('.people-history-q').filter({has:page.locator('[data-person-history-host]')});
+  await personHistoryQ.locator('[data-record-consumption-coverage="all"]').waitFor({state:'visible'});
+  const coverageRows=personHistoryQ.locator('[data-person-history-item]');
+  assert.equal(await coverageRows.count(),3);
+  const checkCoverage=async()=>{
+    for(const [state,color] of [['all','rgb(55, 178, 77)'],['partial','rgb(229, 138, 37)'],['none','rgb(168, 170, 172)']]){
+      const row=personHistoryQ.locator('[data-record-consumption-coverage="'+state+'"]');
+      assert.equal(await row.count(),1,state+' appears once per record');
+      const dot=row.locator('.list-entry__swatch');
+      assert.equal(await dot.count(),1);
+      assert.equal(await dot.evaluate(node=>getComputedStyle(node).backgroundColor),color);
+      assert.ok(await dot.isVisible());
+    }
+  };
+  await checkCoverage();
+  await page.setViewportSize({width:390,height:844});
+  await checkCoverage();
+  assert.deepEqual([costReads,quoteReads],readsBeforeCoverage,'History coverage does not request expense prices');
+  console.log('PASS: one shared gray/orange/green visit history indicator on Desktop and iPhone width; independent of price, posting and norms');
   assert.equal(errors.length,0,errors.join('\n'));
 } finally {await browser.close();}
