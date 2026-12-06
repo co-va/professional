@@ -4,3 +4,20 @@
 .cost-range{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .cost-field .segment-control{margin-bottom:0}
 @media(max-width:360px){.cost-range{gap:6px}}
+
+/* Purchase analytics lives in its own Q; these rules never affect the card. */
+.stock-purchase-analytics{display:grid;gap:16px;min-width:0}
+.stock-purchase-analytics>section{min-width:0}
+.stock-purchase-analytics__summary{display:grid;gap:4px}
+.stock-purchase-analytics__summary strong{font-size:clamp(20px,4vw,25px);font-variant-numeric:tabular-nums}
+.stock-purchase-analytics [data-date-picker]{width:min(100%,180px);margin:0}
+.stock-purchase-analytics h3{margin:0 0 8px;font-size:14px}
+.stock-purchase-analytics p{margin:0;font-size:13px}
+.stock-purchase-chart{width:100%;overflow-x:auto;overscroll-behavior-inline:contain}
+.stock-purchase-chart svg{display:block;height:auto;color:var(--text);font-size:10px;font-variant-numeric:tabular-nums}
+.stock-purchase-chart text{fill:currentColor;pointer-events:none}
+.stock-purchase-chart [data-history-bar]{cursor:pointer}
+.stock-purchase-chart__hit{fill:transparent}
+.stock-purchase-chart__bar{fill:none;stroke:currentColor;stroke-width:1.25;opacity:.62}
+.stock-purchase-chart [data-active="true"] .stock-purchase-chart__bar,
+.stock-purchase-chart [data-history-bar]:focus-visible .stock-purchase-chart__bar{stroke-width:2.5;opacity:1}
