@@ -13,7 +13,7 @@ import { getCardAppearanceTemplate, saveCardAppearanceTemplate } from '../card-a
 import { flushBusinessPersistence, isBusinessServerReady } from '../business-persistence.js';
 import { loadBusinessState } from '../runtime/business-state.js';
 import { getInventoryItem, getInventoryMovements } from './data.js';
-import { inventoryTable } from './desktop.js';
+import { inventoryTable, inventoryRowButton, bindInventoryTableRows } from './desktop.js';
 import { inventoryCriterionGroups } from './classification.js';
 import { stockTableReplacementUnitCost, stockTableCurrentPurchasePrice } from './stock-table-values.js';
 import { inventoryLocations, storageName,
@@ -302,17 +302,19 @@ export function purchaseAnalyticsRows(data) {
 function itemPurchaseChart(rows,selectedDay,unit) {
   const values=rows.filter(r=>r.receiptUnit===unit);
   if(!values.length)return '';
-  const width=Math.max(300,values.length*91+58),height=238,left=46,right=width-12,top=26,base=193;
-  const max=Math.max(1,...values.map(r=>r.purchasePrice));
+  const width=Math.max(350,values.length*49+42),height=224,left=34,right=width-6,top=22,base=188;
+  const peak=Math.max(1,...values.map(r=>r.purchasePrice));
+  const magnitude=10**Math.floor(Math.log10(peak));
+  const tick=Math.max(1,magnitude/4),max=Math.ceil(peak/(tick*4))*tick*4;
   const step=(right-left)/values.length;
   const y=v=>base-(base-top)*v/max;
   const active=itemHistoryAt(values,selectedDay);
-  const grid=[0,.25,.5,.75,1].map(f=>'<path d="M'+left+' '+y(max*f)+' H'+right+'" stroke="currentColor" opacity=".12"/><text x="40" y="'+(y(max*f)+4)+'" text-anchor="end" font-size="10" fill="currentColor">'+escapeHtml(num(max*f,0))+'</text>').join('');
+  const grid=[0,.25,.5,.75,1].map(f=>'<path d="M'+left+' '+y(max*f)+' H'+right+'" stroke="currentColor" opacity=".12"/><text x="29" y="'+(y(max*f)+4)+'" text-anchor="end" font-size="10" fill="currentColor">'+escapeHtml(num(max*f,0))+'</text>').join('');
   const bars=values.map((r,i)=>{
     const x=left+i*step+step*.18,w=step*.64,h=base-y(r.purchasePrice);
-    return '<g data-history-bar="'+i+'"><rect x="'+x+'" y="'+(base-Math.max(1,h))+'" width="'+w+'" height="'+Math.max(1,h)+'" rx="4" fill="'+(r===active?'#79624e':'#c6b6a4')+'"><title>'+escapeHtml(historyDate(r.effectiveFrom)+' · '+historyMoney(r.purchasePrice)+' · '+r.supplier)+'</title></rect>'+
-      '<text x="'+(x+w/2)+'" y="'+Math.max(13,y(r.purchasePrice)-6)+'" text-anchor="middle" font-size="12" font-weight="600" fill="currentColor">'+escapeHtml(num(r.purchasePrice,2))+'</text>'+
-      '<text x="'+(x+w/2)+'" y="214" text-anchor="middle" font-size="11" fill="currentColor">'+escapeHtml(historyDate(r.effectiveFrom))+'</text></g>';
+    return '<g data-history-bar="'+i+'" data-purchase-date="'+r.effectiveFrom+'" role="button" tabindex="0" style="cursor:pointer"><rect x="'+x+'" y="'+(base-Math.max(1,h))+'" width="'+w+'" height="'+Math.max(1,h)+'" rx="4" fill="'+(r===active?'#79624e':'#c6b6a4')+'"><title>'+escapeHtml(historyDate(r.effectiveFrom)+' · '+historyMoney(r.purchasePrice)+' · '+r.supplier)+'</title></rect>'+
+      '<text x="'+(x+w/2)+'" y="'+Math.max(13,y(r.purchasePrice)-6)+'" text-anchor="middle" font-size="10" font-weight="600" fill="currentColor">'+escapeHtml(num(r.purchasePrice,2))+'</text>'+
+      '<text x="'+(x+w/2)+'" y="204" text-anchor="middle" font-size="10" fill="currentColor">'+escapeHtml(r.effectiveFrom.slice(0,4))+'</text><text x="'+(x+w/2)+'" y="216" text-anchor="middle" font-size="9" fill="currentColor">'+escapeHtml(historyDate(r.effectiveFrom).slice(0,5))+'</text></g>';
   }).join('');
   return '<div class="stock-purchase-chart" data-item-purchase-chart style="overflow-x:auto;max-width:100%"><svg viewBox="0 0 '+width+' '+height+'" style="display:block;width:100%;min-width:'+width+'px;max-width:'+Math.max(width,570)+'px;height:auto" role="img" aria-label="Динамика закупочной цены, ₽ / '+escapeHtml(unit)+'">'+grid+bars+'</svg></div>';
 }
@@ -323,7 +325,7 @@ export function itemAnalyticsMarkup(item,data,error,selectedDay) {
   const current=itemHistoryAt(rows,day);
   const groups=[...new Set(rows.map(r=>r.receiptUnit))];
   const columns=[
-    {key:'date',label:'Дата',render:r=>escapeHtml(historyDate(r.effectiveFrom))},
+    {key:'date',label:'Дата',render:r=>inventoryRowButton(historyDate(r.effectiveFrom),'data-purchase-row-date',r.effectiveFrom)},
     {key:'price',label:'Закупка',render:r=>escapeHtml(historyMoney(r.purchasePrice)+' / '+r.receiptUnit)},
     {key:'supplier',label:'Контрагент',render:r=>escapeHtml(r.supplier)},
   ];
@@ -336,6 +338,16 @@ export function itemAnalyticsMarkup(item,data,error,selectedDay) {
       inventoryTable([...rows].reverse(),columns,'История закупочных цен',{columnLayout:true}):
       error?'<p role="status">История закупочных цен пока недоступна.</p>':!data?'<p role="status">Загрузка истории…</p>':'<p>Нет подтверждённых записей истории закупок.</p>')+
     '</section>';
+}
+
+function bindPurchaseHistorySelection(host,selectDate) {
+  host.querySelector('[data-item-history-date]')?.addEventListener('change',event=>selectDate(event.target.value));
+  host.querySelectorAll('[data-purchase-date]').forEach(bar=>{
+    const choose=()=>selectDate(bar.dataset.purchaseDate);
+    bar.addEventListener('click',choose);
+    bar.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();choose();}});
+  });
+  bindInventoryTableRows(host,'[data-purchase-row-date]',control=>selectDate(control.dataset.purchaseRowDate));
 }
 
 export function openInventoryProductOverview(itemId, { edit = () => {}, onChanged = () => {}, stockScope = INVENTORY_TOTAL_SCOPE } = {}) {
@@ -397,9 +409,7 @@ export function openInventoryProductOverview(itemId, { edit = () => {}, onChange
       supplierRows(item),
       actionBlock(button('Удалить', {variant:'danger',data:'data-inventory-product-delete data-ui-keyboard-action="auxiliary"'}), {className:'people-overview-footer'}),
     ]);
-    host.querySelector('[data-item-history-date]')?.addEventListener('change',event=>{
-      analyticsDay=event.target.value;render();
-    });
+    bindPurchaseHistorySelection(host,date=>{analyticsDay=date;render();});
     host.querySelectorAll('[data-inventory-product-card]').forEach(card => card.addEventListener('click', () => {
       const scope = card.dataset.inventoryCardScope || INVENTORY_TOTAL_SCOPE;
       edit(() => {
