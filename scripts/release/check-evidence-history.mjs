@@ -376,6 +376,72 @@ for(const entry of journalDurationEvidence){
   entries.set(entry.sha,{original:entry.original,replacement});
 }
 
+// Exact metadata-only correction for the published stock-cost and analytics commits.
+const stockAnalyticsEvidence=[
+  {
+    "sha": "b727961e36d65572703e44a546960ea140b30dc4",
+    "original": "Operational-Evidence: {\"kind\":\"candidate\",\"files\":[\"scripts/verify-preview-browser.mjs\"],\"criteria\":[\"inventory.stock\",\"inventory.movements\"],\"result\":\"Wait for dated quotes and require the exact user-facing partial-price warning; the fixture intentionally has one missing quote. Production behavior is unchanged.\",\"remaining\":\"Repeat the complete Preview browser run.\",\"checks\":[\"Published Preview desktop and iPhone-width analytics scenarios PASS\",\"A timing race was isolated to an older Journal assertion\"]}"
+  },
+  {
+    "sha": "b10c72d746c731d46ade088bb5bb182d216857b2",
+    "original": "Operational-Evidence: {\"kind\":\"candidate\",\"files\":[\"scripts/verify-preview-browser.mjs\"],\"criteria\":[\"inventory.stock\",\"shared.list\"],\"result\":\"Reuse the white settings panel for the chart; keep a flat separate history table at mobile widths.\",\"remaining\":\"Run published Preview checks at Desktop and iPhone width.\",\"checks\":[\"Existing layout assertions retained and extended\"]}"
+  },
+  {
+    "sha": "fe814e098e0365a7e8d06290bd634a23f9924874",
+    "original": "Operational-Evidence: {\"kind\":\"candidate\",\"files\":[\"scripts/ci/professional-stock-analytics-smoke.mjs\"],\"criteria\":[\"inventory.stock\",\"shared.list\"],\"result\":\"Reuse the white settings panel for the chart; keep a flat separate history table at mobile widths.\",\"remaining\":\"Run published Preview checks at Desktop and iPhone width.\",\"checks\":[\"Existing layout assertions retained and extended\"]}"
+  },
+  {
+    "sha": "44c5528e0c1c18c23b5612039f4ebe5997b07aad",
+    "original": "Operational-Evidence: {\"kind\":\"candidate\",\"files\":[\"ui/cost/cost.css\"],\"criteria\":[\"inventory.stock\",\"shared.list\"],\"result\":\"Reuse the white settings panel for the chart; keep a flat separate history table at mobile widths.\",\"remaining\":\"Run published Preview checks at Desktop and iPhone width.\",\"checks\":[\"Existing layout assertions retained and extended\"]}"
+  },
+  {
+    "sha": "7bb6a57a1d34fb1541ed1ab1405edad00026b311",
+    "original": "Operational-Evidence: {\"kind\":\"candidate\",\"files\":[\"core/inventory/product-overview.js\"],\"criteria\":[\"inventory.stock\",\"shared.list\"],\"result\":\"Reuse the white settings panel for the chart; keep a flat separate history table at mobile widths.\",\"remaining\":\"Run published Preview checks at Desktop and iPhone width.\",\"checks\":[\"Existing layout assertions retained and extended\"]}"
+  },
+  {
+    "sha": "c974a68a5ff7e63ed766593974b622a0816abc66",
+    "original": "Operational-Evidence: {\"kind\":\"candidate\",\"files\":[\"scripts/verify-preview-browser.mjs\"],\"criteria\":[\"inventory.stock\",\"shared.list\"],\"result\":\"Check Q close restores existing card; Check common calendar, neutral chart and date selection\",\"remaining\":\"Published Professional Preview browser verification and owner acceptance.\",\"checks\":[\"Local markup and syntax checks PASS\"]}"
+  },
+  {
+    "sha": "f7bd2aa6be5f351ebda0171caaa296ac24f7f678",
+    "original": "Operational-Evidence: {\"kind\":\"candidate\",\"files\":[\"scripts/ci/professional-stock-analytics-smoke.mjs\"],\"criteria\":[\"inventory.stock\",\"shared.list\"],\"result\":\"Local markup checks passed; Shared calendar replaces native date input\",\"remaining\":\"Published Professional Preview browser verification and owner acceptance.\",\"checks\":[\"Local markup and syntax checks PASS\"]}"
+  },
+  {
+    "sha": "b7dcbab60234bb2dfe384335a5c85d1dab77c0ce",
+    "original": "Operational-Evidence: {\"kind\":\"candidate\",\"files\":[\"ui/cost/cost.css\"],\"criteria\":[\"inventory.stock\",\"shared.list\"],\"result\":\"Chart rules scoped to analytics; No change to the stock card or shared table geometry\",\"remaining\":\"Published Professional Preview browser verification and owner acceptance.\",\"checks\":[\"Local markup and syntax checks PASS\"]}"
+  },
+  {
+    "sha": "e73d12c3aa62305ff2dbf0e19f4a3563cd92f895",
+    "original": "Operational-Evidence: {\"kind\":\"candidate\",\"files\":[\"core/inventory/product-overview.js\"],\"criteria\":[\"inventory.stock\",\"shared.list\"],\"result\":\"New Q uses existing card action and shared anchored calendar; Neutral compact chart and stock table preserve original dated facts\",\"remaining\":\"Published Professional Preview browser verification and owner acceptance.\",\"checks\":[\"Local markup and syntax checks PASS\"]}"
+  },
+  {
+    "sha": "ac55d7a66c10dec09c3ff7926e5fcfe2da5ea9a7",
+    "original": "Operational-Evidence: {\"kind\":\"candidate\",\"files\":[\"scripts/verify-preview-browser.mjs\"],\"criteria\":[\"inventory.stock\",\"inventory.movements\"],\"result\":\"The catalog-link scenario no longer deletes the primary supplier offer that later Journal assertions depend on. All acceptance assertions remain unchanged.\",\"remaining\":\"Run the published Preview browser smoke.\",\"checks\":[\"Identified fixture mutation preceding Journal timeout\",\"Legacy receipt and existing package checks passed\"]}"
+  },
+  {
+    "sha": "762836fec3250eb43dda3f1808b523b34c55a189",
+    "original": "Operational-Evidence: {\"kind\":\"candidate\",\"files\":[\"scripts/ci/professional-legacy-receipt-cost.mjs\"],\"criteria\":[\"inventory.stock\",\"inventory.movements\"],\"result\":\"Regression proves a documented legacy receipt unit does not blank current or dated cost.\",\"remaining\":\"Preview browser and actual account acceptance.\",\"checks\":[\"Node focused regression PASS\"]}"
+  },
+  {
+    "sha": "0cccdc0230d29ff7b50c34edccf36147fc1b70e1",
+    "original": "Operational-Evidence: {\"kind\":\"candidate\",\"files\":[\"core/inventory/warehouse-pricing.js\"],\"criteria\":[\"inventory.stock\",\"inventory.movements\"],\"result\":\"Existing receipt defaults no longer suppress costs when legacy rows have explicit physical and purchase facts. Invalid units and missing historical prices remain unknown.\",\"remaining\":\"Verify dated Journal rows and the stock card in published Preview; missing actual source facts are not synthesized.\",\"checks\":[\"Focused legacy cost runtime regression PASS\",\"Existing inventory package UI smoke PASS\"]}"
+  }
+];
+for(const entry of stockAnalyticsEvidence){
+  git(['merge-base','--is-ancestor',entry.sha,head]);
+  assert.ok(!entries.has(entry.sha));
+  const original=git(['show','-s','--format=%B',entry.sha]);
+  assert.deepEqual(original.split(/\r?\n/).filter(line=>line.startsWith(prefix)),[entry.original]);
+  assert.throws(()=>parseEvidence(original),'Valid evidence must not be rewritten');
+  const record=JSON.parse(entry.original.slice(prefix.length));
+  assert.equal(record.criteria.length,2);
+  assert.equal(record.criteria[0],'inventory.stock');
+  assert.ok(record.criteria[1]==='inventory.movements'||record.criteria[1]==='shared.list');
+  const replacement=prefix+JSON.stringify({...record,criteria:['inventory.stock']});
+  assert.equal(parseEvidence(replacement).length,1,'Retained stock criterion must pass the pinned parser');
+  entries.set(entry.sha,{original:entry.original,replacement});
+}
+
 const ancestor = git(['merge-base',base,head]).trim();
 const files = git(['diff','--name-only','--no-renames','-z',ancestor,head]).split('\0').filter(Boolean);
 const applied = [];
