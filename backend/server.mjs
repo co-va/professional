@@ -1,7 +1,6 @@
 import { createServer } from 'node:http';
 import { pathToFileURL } from 'node:url';
 import { createOrderExportHandler } from './inventory/order-export-route.mjs';
-import { createStockAnalyticsHandler } from './inventory/stock-analytics.mjs';
 import { createStockCardHandler } from './inventory/warehouse-unit-service.mjs';
 import { createPurchaseHistoryHandler } from './inventory/purchase-history-route.mjs';
 import { createPurchaseHistoryStore } from './inventory/purchase-history-store.mjs';
@@ -11,7 +10,6 @@ import { createPurchaseHistoryStore } from './inventory/purchase-history-store.m
 // requests to authenticated domain handlers. Read-only domain operations are explicitly registered.
 export function createProfessionalBackend(options = {}) {
   const handleOrderExport = createOrderExportHandler(options);
-  const handleStockAnalytics = createStockAnalyticsHandler(options);
   const handleStockCard = createStockCardHandler(options);
   const handlePurchaseHistory = createPurchaseHistoryHandler(options);
   const server = createServer({ requestTimeout: 30_000, headersTimeout: 10_000 }, async (req, res) => {
@@ -20,7 +18,6 @@ export function createProfessionalBackend(options = {}) {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     if (await handlePurchaseHistory(req,res)) return;
     if (await handleStockCard(req,res)) return;
-    if (await handleStockAnalytics(req, res)) return;
     if (await handleOrderExport(req, res)) return;
     if (req.url !== '/health') {
       res.writeHead(404).end(JSON.stringify({ error: 'not_found' }));
@@ -49,7 +46,10 @@ export async function startProfessionalBackend({ port = 3100, ...options } = {})
       options.purchaseHistoryStore=createPurchaseHistoryStore(pool);
     }catch(error){await pool.end();throw error;}
   }
-  const server = createProfessionalBackend(options);
+  const ownedPool=!options.warehouseDb&&process.env.PROFESSIONAL_WAREHOUSE_DATABASE_URL
+    ?new (await import('pg')).Pool({connectionString:process.env.PROFESSIONAL_WAREHOUSE_DATABASE_URL}):null;
+  const server = createProfessionalBackend({...options,warehouseDb:options.warehouseDb||ownedPool});
+  if(ownedPool)server.once('close',()=>void ownedPool.end());
   if(pool)server.once('close',()=>void pool.end());
   await new Promise((resolve, reject) => {
     server.once('error', reject);
