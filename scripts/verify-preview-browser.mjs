@@ -256,6 +256,7 @@ try {
   let journalWorkplaces=[],journalDays=[],journalTestProcedures=[],journalTestRecords=[];
   let movementWrite=null,orderAssociationWrite=null,smokeCriteria=[];
   let repairEnabled=false,repairWrites=0,repairApplied=false,repairUnresolved=false;
+  let serverCostRows=[],costReads=0,quoteReads=0;
   const repairToken='a'.repeat(64);
   const repairCandidate={lineId:'smoke-repair-line',recordId:'smoke-journal-record-a',movementId:'smoke-repair-movement',itemId:'smoke-stock-a',name:'Тестовый краситель',unit:'г',quantity:30,beforeAmount:40800,afterAmount:480,beforeUnitCost:1360,afterUnitCost:16,historicalPackPrice:1360,correctedFallbackRate:16,evidence:[{offerId:'smoke-offer',packPrice:1360,unitsPerOffer:85,unitPrice:16}]};
   const criteriaWrites=[];
@@ -263,6 +264,16 @@ try {
   await page.route('**/*',async r=>{
     const url=new URL(r.request().url());
     if(isApi(url.href)) {
+      if(url.pathname.endsWith('/inventory/consumption-costs/quote')){
+        quoteReads++;
+        const {rows}=r.request().postDataJSON();
+        const result=rows.map(({itemId,unit,quantity})=>({itemId,unit,quantity,stockQuantity:Number(quantity)>0?Number(quantity):null,unitCost:19.25,amount:Number(quantity)>0?Number(quantity)*19.25:null}));
+        return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({rows:result})});
+      }
+      if(/\/inventory\/records\/[^/]+\/consumption-costs$/.test(url.pathname)){
+        costReads++;
+        return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({rows:serverCostRows})});
+      }
       if(url.pathname.endsWith('/inventory/cost-repair/preview')){
         if(!repairEnabled)return r.fulfill({status:404,contentType:'application/json',body:'{}'});
         const {recordId}=r.request().postDataJSON();
@@ -2142,18 +2153,21 @@ try {
   console.log('PASS: existing Record Q, workplace-specific Day, independent all-workplace Z report, weighted average and schedule hours');
 
 
-  // A separate posted visit reproduces the owner's actual persisted price bug.
-  // Current-price estimate is labelled while historical evidence is invalid;
-  // the confirmed Core ACK alone changes the stored amount and its source.
-  repairEnabled=true;
-  Object.assign(smokeStock.items.find(item=>item.itemId==='smoke-stock-a'),{packageQuantity:85,grossWeight:100,tareWeight:15,basePrice:1360,baseUnitPrice:null,referencePrice:1360,primaryOfferId:null,conversionRules:[{unit:'шт.',stockPerUnit:85}]});
+  // Conflicting stock prices and movement snapshots must not affect posted
+  // money. Only the dedicated Core record response is authoritative.
+  const item=smokeStock.items.find(item=>item.itemId==='smoke-stock-a');
+  Object.assign(item,{packageQuantity:1,grossWeight:100,tareWeight:15,basePrice:1389.75,baseUnitPrice:1389.75,referencePrice:1389.75});
   journalTestRecords[0].consumablesPosted=true;
   journalTestRecords[0].consumableTemplates=[{procedureId:'smoke-journal-service',groups:[
-    {name:'Корни',items:[{itemId:'smoke-stock-a',quantity:30,unit:'г'}]},
+    {name:'Корни',items:[{itemId:'smoke-stock-a',quantity:12,unit:'г'}]},
+    {name:'Длина',items:[{itemId:'smoke-stock-a',quantity:20,unit:'г'},{itemId:'smoke-stock-b',quantity:10,unit:'мл'}]},
   ]}];
-  smokeStock.movements.push({movementId:'smoke-repair-movement',kind:'CONSUMPTION',sourceType:'record-consumption',
-    sourceId:'smoke-journal-record-a',recordId:'smoke-journal-record-a',procedureKey:'smoke-journal-service',
-    occurredAt:'2026-01-05T10:00:00Z',lines:[{lineId:'smoke-repair-line',itemId:'smoke-stock-a',name:'Тестовый краситель',unit:'г',direction:'OUT',quantity:30,unitCost:1360,amount:40800}]});
+  serverCostRows=[
+    {procedureId:'smoke-journal-service',itemId:'smoke-stock-a',quantity:32,unit:'г',unitCost:16.35,amount:523.2},
+    {procedureId:'smoke-journal-service',itemId:'smoke-stock-b',quantity:10,unit:'мл',unitCost:null,amount:null},
+  ];
+  smokeStock.movements.push({movementId:'conflicting-snapshot',kind:'CONSUMPTION',sourceType:'record-consumption',
+    sourceId:'smoke-journal-record-a',procedureKey:'smoke-journal-service',lines:[{itemId:'smoke-stock-a',unit:'г',quantity:32,direction:'OUT',amount:44472,unitCost:1389.75}]});
   await page.reload({waitUntil:'domcontentloaded',timeout:60000});
   await journalTools.waitFor({state:'visible'});
   await page.evaluate(()=>window.dispatchEvent(new CustomEvent('professional:desktop-journal-date',{detail:{date:new Date(2026,0,5,12)}})));
@@ -2164,81 +2178,18 @@ try {
   await journalRecordA.click();
   await existingRecordQ.waitFor({state:'visible'});
   await recordToolbar.locator('[data-record-view-consumables]').click();
-  const repairOpen=expenseQ.locator('[data-record-cost-repair-open]');
-  await repairOpen.waitFor({state:'visible',timeout:15000});
   const actualCost=expenseTable.locator('tr[data-record-consumption-row] td[data-table-column="cost"]');
-  assert.match(await actualCost.innerText(),/480\s*₽/);
-  assert.equal(await expenseQ.locator('.record-expense-cost-note').innerText(),'По текущим ценам');
-  assert.equal(repairWrites,0,'Opening the posted record and preview never writes');
-  await repairOpen.click();
-  const repairApply=page.locator('[data-cost-repair-apply]');
-  await repairApply.waitFor({state:'visible'});
-  const repairReview=page.locator('[data-modal]').filter({has:repairApply}).last();
-  assert.match(await repairReview.innerText(),/40\s*800/);
-  assert.match(await repairReview.innerText(),/480/);
-  assert.equal(repairWrites,0,'Review does not mutate any amount');
-  await repairApply.click();
-  await repairApply.waitFor({state:'detached',timeout:20000});
-  await page.waitForFunction(()=>document.querySelector('.record-consumption-q tr[data-record-consumption-row] td[data-table-column="cost"]')?.textContent?.includes('480'));
-  assert.equal(repairWrites,1);
-  assert.match(await actualCost.innerText(),/480\s*₽/);
-  assert.match(await expenseTable.locator('tr[data-record-consumption-row] td[data-table-column="usage"]').innerText(),/30\s*г/);
-  assert.equal(await expenseQ.locator('.record-expense-total').count(),0);
-  assert.equal(await repairOpen.count(),0,'Recovery action disappears after acknowledged correction');
-  assert.equal(await expenseQ.locator('.record-expense-cost-note').count(),0,'No technical source caption for confirmed expenses');
-  console.log('PASS: posted historical cost 40800 -> 480 via reviewed Core recovery, quantity unchanged, no duplicate totals, no write on open');
-
-
-  // Owner screenshot: no applicable server recovery, three unresolved rows.
-  // Seven synthetic cards provide documented capacities, not assumptions
-  // about the owner's actual products. The entire visit uses one estimate.
-  await expenseQ.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
-  await expenseQ.waitFor({state:'detached'});
-  await existingRecordQ.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
-  await existingRecordQ.waitFor({state:'detached'});
-  repairUnresolved=true;
-  const expenseFixtures=[['X7A',30,1360,85,40800],['Жид–11I',10,1075.25,85,10752.5],
-    ['10 Vol.',20,1355,1000,27100],['30 Vol.',20,1355,1000,27100],
-    ['COFFEE DIVA',30,1390,85,41700],['SOFT TRUFFLE',10,1390,85,13900],['5 Vol.',60,1355,1000,81300]];
-  smokeStock.items.push(...expenseFixtures.map(([itemId,qty,price,capacity],i)=>({itemId,name:itemId,manufacturer:'Тест',
-    position:100+i,unit:'г',receiptUnit:'шт.',consumeUnit:'г',grossWeight:capacity+15,tareWeight:15,packageQuantity:capacity,
-    canConsume:true,balance:1000,primaryOfferId:'supplier-'+i,supplierOffers:[{offerId:'supplier-'+i,effectivePrice:price,unitsPerOffer:null}],basePrice:price,basePriceSource:'primary-offer',baseUnitPrice:null,consumeQuantity:1})));
-  const expenseRows=expenseFixtures.map(([itemId,quantity])=>({itemId,quantity,unit:'г'}));
-  journalTestRecords[0].consumableTemplates=[{procedureId:'smoke-journal-service',groups:[
-    {name:'Корни',items:expenseRows.slice(0,4)},{name:'Длина',items:expenseRows.slice(4)},
-  ]}];
-  smokeStock.movements=smokeStock.movements.filter(m=>m.movementId!=='smoke-repair-movement');
-  smokeStock.movements.push({movementId:'smoke-unresolved-expense',kind:'CONSUMPTION',sourceType:'record-consumption',
-    sourceId:'smoke-journal-record-a',recordId:'smoke-journal-record-a',procedureKey:'smoke-journal-service',occurredAt:'2026-01-05T10:00:00Z',
-    lines:expenseFixtures.map(([itemId,quantity,unitCost,capacity,amount])=>({itemId,name:itemId,unit:'г',direction:'OUT',quantity,unitCost,amount}))});
-  await page.reload({waitUntil:'domcontentloaded',timeout:60000});
-  await journalTools.waitFor({state:'visible'});
-  await page.evaluate(()=>window.dispatchEvent(new CustomEvent('professional:desktop-journal-date',{detail:{date:new Date(2026,0,5,12)}})));
-  journalPicker=await openJournalPicker();
-  await journalPicker.locator('[data-journal-workplace-choice="smoke-day-a"]').click();
-  await journalPicker.waitFor({state:'detached'});
-  await journalRecordA.waitFor({state:'visible'});
-  await journalRecordA.click();
-  await existingRecordQ.waitFor({state:'visible'});
-  await recordToolbar.locator('[data-record-view-consumables]').click();
-  await page.waitForFunction(()=>document.querySelector('.record-consumption-q .record-expense-cost-note')?.textContent?.includes('По текущим ценам'));
-  const allExpenseCosts=expenseTable.locator('tr[data-record-consumption-row] td[data-table-column="cost"]');
-  assert.equal(await allExpenseCosts.count(),7);
+  await page.waitForFunction(()=>document.querySelector('.record-consumption-q tr[data-record-consumption-row] td[data-table-column="cost"]')?.textContent?.includes('196'));
   const readMoney=value=>Number(value.replace(/\s|₽|\*/g,'').replace(',','.'));
-  const costs=(await allExpenseCosts.allTextContents()).map(readMoney);
-  for(let i=0;i<expenseFixtures.length;i++){
-    const [id,qty,price,capacity]=expenseFixtures[i];
-    assert.ok(Math.abs(costs[i]-qty*price/capacity)<0.011,id+': '+costs[i]);
-  }
-  assert.equal(costs[0],480);
-  assert.match(await expenseTable.locator('[data-record-expense-service] [data-table-column="usage"]').innerText(),/180\s*г/);
-  const groupTotal=readMoney(await expenseTable.locator('[data-record-expense-service] [data-table-column="cost"]').innerText());
-  assert.ok(groupTotal<2000);
-  assert.equal(Math.round(groupTotal*100),costs.reduce((sum,cost)=>sum+Math.round(cost*100),0),'Group sum equals displayed line amounts');
-  assert.equal(await repairOpen.count(),0,'No empty recovery action when Core has zero candidates');
+  const amounts=await actualCost.allTextContents();
+  assert.equal(readMoney(amounts[0]),196.2);
+  assert.equal(readMoney(amounts[1]),327);
+  assert.equal(amounts[2],'—','Missing saved price stays unknown, not current quote');
+  assert.equal(readMoney(await expenseTable.locator('[data-record-expense-service] [data-table-column="cost"]').innerText()),523.2);
+  assert.ok(costReads>0&&quoteReads>0,'Dedicated Core APIs called');
+  assert.equal(repairWrites,0,'Viewing actual expenses never writes historical data');
+  assert.equal(await expenseQ.locator('[data-record-cost-repair-open]').count(),0);
   assert.equal(await expenseQ.locator('.record-expense-total').count(),0);
-  assert.equal(repairWrites,1,'Viewing estimate never changes historical amounts');
-  console.log('PASS: seven unresolved historical expense rows, 180 g, documented current prices, no empty recovery or ledger writes');
-
+  console.log('PASS: Journal uses Core confirmed saved amounts despite conflicting stock, preserves unknowns, splits aggregate without recalculating prices');
   assert.equal(errors.length,0,errors.join('\n'));
 } finally {await browser.close();}
