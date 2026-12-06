@@ -170,6 +170,32 @@ export function syncV2DesktopZTitle(root, title = '') {
   if (node && node.textContent !== next) node.textContent = next;
 }
 
+/** Mobile Q table contract. The Q owns navigation, query and fixed totals;
+ * the table is the only scroll owner. Domain code supplies controls and cells,
+ * never header geometry, offsets or a separate scrolling layout.
+ */
+export function bindMobileQTableLayout(layer,{query,totals,table,actions=null}={}){
+  const sheet=layer?.querySelector('.v2-layer--standard');
+  const header=sheet?.querySelector(':scope > [data-v2-q-header] > [data-v2-q-header-content]');
+  const body=sheet?.querySelector(':scope > [data-v2-q-body]');
+  const title=header?.querySelector(':scope > .v2-q-title');
+  if(!sheet||!header||!body||!title||!query||!totals||!table)return false;
+  sheet.setAttribute('data-q-compact-header','');
+  sheet.setAttribute('data-q-table-layout','');
+  const row=header.ownerDocument.createElement('div');
+  row.className='desktop-q-toolbar ui-header-actions';
+  row.setAttribute('data-q-table-title-row','');
+  title.replaceWith(row);row.append(title);
+  query.classList.add('ui-header-query');
+  query.setAttribute('data-q-table-query','');
+  query.setAttribute('data-v2-layer-gesture-ignore','');
+  header.append(query);
+  totals.setAttribute('data-q-table-totals','');
+  table.setAttribute('data-q-table-scroll-host','');
+  if(actions)actions.setAttribute('data-q-table-actions','');
+  return true;
+}
+
 /** Move an explicitly selected page-level action into the Desktop Q toolbar.
  * Keep its original node, listeners and any existing Save visibility wrapper.
  * Mobile and non-Q surfaces are no-ops; field-local controls stay in place.
