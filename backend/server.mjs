@@ -2,6 +2,7 @@ import { createServer } from 'node:http';
 import { pathToFileURL } from 'node:url';
 import { createOrderExportHandler } from './inventory/order-export-route.mjs';
 import { createStockAnalyticsHandler } from './inventory/stock-analytics.mjs';
+import { createStockCardHandler } from './inventory/warehouse-unit-service.mjs';
 
 // Professional-owned process, separate from the public web root and Core.
 // Listen only on loopback; a future approved API cutover must explicitly route
@@ -9,10 +10,12 @@ import { createStockAnalyticsHandler } from './inventory/stock-analytics.mjs';
 export function createProfessionalBackend(options = {}) {
   const handleOrderExport = createOrderExportHandler(options);
   const handleStockAnalytics = createStockAnalyticsHandler(options);
+  const handleStockCard = createStockCardHandler(options);
   const server = createServer({ requestTimeout: 30_000, headersTimeout: 10_000 }, async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
     res.setHeader('X-Content-Type-Options', 'nosniff');
+    if (await handleStockCard(req,res)) return;
     if (await handleStockAnalytics(req, res)) return;
     if (await handleOrderExport(req, res)) return;
     if (req.url !== '/health') {

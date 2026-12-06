@@ -187,10 +187,9 @@ export function normalizePriceHistory(rows=[]) {
     const effectiveFrom=validDate(String(row.effectiveFrom??'').slice(0,10));
     // Uncalculated is unknown, never zero.
     const value=nonnegative(row.unitCost);
-    if(row.unitCost==null)continue;
-    if(!value)throw new Error('Некорректная сохранённая себестоимость.');
+    if(row.unitCost!=null&&!value)throw new Error('Некорректная сохранённая себестоимость.');
     if(byDay.has(effectiveFrom))throw new Error('Повтор даты себестоимости.');
-    byDay.set(effectiveFrom,{effectiveFrom,unitCost:money(value),catalogId:row.catalogId??null});
+    byDay.set(effectiveFrom,{effectiveFrom,unitCost:value?money(value):null,catalogId:row.catalogId??null});
   }
   const sorted=[...byDay.values()].sort((a,b)=>a.effectiveFrom.localeCompare(b.effectiveFrom));
   return sorted.map((p,i)=>({...p,effectiveTo:sorted[i+1]?.effectiveFrom??null}));
@@ -207,15 +206,15 @@ export function planPriceChange(item,history,{effectiveFrom,receiptPrice,catalog
   const day=validDate(effectiveFrom), currentDay=validDate(today);
   const old=normalizePriceHistory(history);
   const value=calculateStockPrice(item,receiptPrice).stockUnitCost;
-  if(value==null)throw new Error('Нельзя сохранить ставку: отсутствует цена или правило единиц.');
   const existing=old.find(p=>p.effectiveFrom===day);
   if(existing&&existing.unitCost!==value&&!correct)throw new Error('На эту дату уже есть ставка. Требуется явная корректировка.');
+  if(existing&&existing.unitCost===value)return {periods:old,currentUnitCost:priceAt(old,currentDay)?.unitCost??null,changed:false};
   const prior=[...old].reverse().find(p=>p.effectiveFrom<day);
   let changed=old.filter(p=>p.effectiveFrom!==day);
   if(!prior||prior.unitCost!==value)changed.push({effectiveFrom:day,unitCost:value,catalogId});
   // Compress only a consecutive equal rate; preserve all differing historical values.
   const sorted=normalizePriceHistory(changed),compressed=[];
-  for(const p of sorted)if(compressed.at(-1)?.unitCost!==p.unitCost)compressed.push(p);
+  for(const p of sorted)if(!compressed.length||compressed.at(-1).unitCost!==p.unitCost)compressed.push(p);
   const periods=normalizePriceHistory(compressed);
   return {periods,currentUnitCost:priceAt(periods,currentDay)?.unitCost??null,
     changed:JSON.stringify(periods)!==JSON.stringify(old)};
@@ -225,7 +224,7 @@ export function quoteStockConsumption(item,history,{date,quantity:value,unit:req
   if(!q||!unit)throw new Error('Некорректное количество расхода.');
   const f=factor(item,unit);
   if(!f)return {unit,quantity:quantity(q),stockQuantity:null,unitCost:null,amount:null,pricePeriod:period};
-  const unitCost=period?money(multiply(decimal(period.unitCost),f)):null;
+  const unitCost=period?.unitCost!=null?money(multiply(decimal(period.unitCost),f)):null;
   return {unit,quantity:quantity(q),stockQuantity:quantity(multiply(q,f)),unitCost,
     amount:unitCost==null?null:money(multiply(q,decimal(unitCost))),pricePeriod:period};
 }

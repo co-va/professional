@@ -91,3 +91,5 @@ assert.equal(expense.lines[0].quantity,16);
 assert.throws(()=>planStockOut({item:tube,balances:after,location:'travel',value:88,unit:'г',kind:'CONSUMPTION',date:'2026-12-06',history}));
 assert.equal(planStockOut({item:tube,balances:after,location:'travel',value:16,unit:'г',kind:'CONSUMPTION',date:'2026-12-06',history:[]}).lines[0].costKnown,false);
 console.log('PASS: new Professional warehouse engine: units, receipt price, cost, dated history, ledger balances, transfer, stocktake and expense plans; no Core calculation dependency');
+
+assert.equal(priceAt([{effectiveFrom:'2012-01-01',unitCost:8},{effectiveFrom:'2026-01-01',unitCost:null}],'2026-12-06').unitCost,null);

@@ -14,3 +14,4 @@ jobs:
           node-version: 24
       - run: node --check backend/inventory/warehouse-engine.mjs
       - run: node scripts/ci/warehouse-engine-rebuild-smoke.mjs
+      - run: node scripts/ci/warehouse-unit-service-smoke.mjs
