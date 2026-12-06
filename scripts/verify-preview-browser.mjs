@@ -878,7 +878,8 @@ try {
   // The actual stock overview is opened from the supplier row's persisted link,
   // not from a guessed article/name match.
   const linkedFixture=smokeStock.items.find(item=>item.itemId==='smoke-stock-a');
-  linkedFixture.supplierOffers=[{offerId:'smoke-catalog-offer-a',counterpartyId:'smoke-company',catalogItemId:'smoke-catalog-a',supplier:'Тестовый контрагент',supplierSku:'A',isActive:true}];
+  // Keep the valid primary dated-price offer for the later Journal checks.
+  linkedFixture.supplierOffers=[...linkedFixture.supplierOffers,{offerId:'smoke-catalog-offer-a',counterpartyId:'smoke-company',catalogItemId:'smoke-catalog-a',supplier:'Тестовый контрагент',supplierSku:'A',isActive:true}];
   await catalog.locator('button[data-company-linked-stock="smoke-catalog-a"]').first().click();
   const linkedStockOverview=page.locator('.inventory-product-overview-q');
   await linkedStockOverview.waitFor({state:'visible'});
