@@ -222,7 +222,7 @@ try {
   const smokeWallets=Array.from({length:6},(_,i)=>({id:'smoke-wallet-'+i,name:'Тестовый кошелёк '+(i+1),photo:''}));
   // Dedicated inventory fixture. No real account data or Core writes.
   const smokeStock={items:[
-    {itemId:'smoke-stock-a',name:'Тестовый краситель',manufacturer:'Тест',code:'100001',unit:'г',balance:120,position:1,supplier:'Тестовый контрагент',minStock:1,targetStock:3,canConsume:true,receiptUnit:'шт.',consumeUnit:'г',containerCount:2,packageQuantity:60,grossWeight:70,tareWeight:10,conversionRules:[{unit:'шт.',stockPerUnit:60}],locationBalances:[{locationId:'smoke-storage',balance:120}]},
+    {itemId:'smoke-stock-a',name:'Тестовый краситель',manufacturer:'Тест',code:'100001',unit:'г',balance:120,position:1,supplier:'Тестовый контрагент',minStock:1,targetStock:3,canConsume:true,receiptUnit:'шт.',consumeUnit:'г',containerCount:2,packageQuantity:60,grossWeight:70,tareWeight:10,conversionRules:[{unit:'шт.',stockPerUnit:60}],consumeQuantity:1,primaryOfferId:'smoke-cost-offer',basePriceSource:'primary-offer',basePrice:960,baseUnitPrice:null,supplierOffers:[{offerId:'smoke-cost-offer',supplier:'Тестовый контрагент',effectivePrice:960,unitsPerOffer:null}],locationBalances:[{locationId:'smoke-storage',balance:120}]},
     {itemId:'smoke-stock-b',name:'Тестовый оксидант',manufacturer:'Тест',unit:'мл',balance:200,position:2,supplier:'Второй контрагент',minStock:2,targetStock:4,canConsume:false,consumeUnit:'мл',locationBalances:[{locationId:'smoke-storage',balance:200}]}
   ],movements:[{movementId:'smoke-record-movement',kind:'CONSUMPTION',sourceType:'record-consumption',sourceId:'smoke-recipe-record',recordId:'smoke-recipe-record',personKey:'smoke-movement-person',personUei:'T003',procedureKey:'smoke-movement-procedure',occurredAt:'2026-01-02T10:00:00Z',lines:[{itemId:'smoke-stock-a',name:'Тестовый краситель',unit:'г',direction:'OUT',quantity:30}],note:'Расход по записи'},{movementId:'smoke-haircut-movement',kind:'CONSUMPTION',sourceType:'record-consumption',sourceId:'smoke-recipe-record',recordId:'smoke-recipe-record',personKey:'smoke-movement-person',personUei:'T003',procedureKey:'smoke-haircut',occurredAt:'2026-01-02T10:00:00Z',lines:[{itemId:'smoke-stock-b',name:'Тестовый оксидант',unit:'мл',direction:'OUT',quantity:5}],note:'Расход по записи'},{movementId:'smoke-order-receipt',kind:'RECEIPT',sourceType:'inventory-purchase-order',sourceId:'12345678-9abc-4def-8123-123456789abc',occurredAt:'2026-01-01T10:00:00Z',lines:[{itemId:'smoke-stock-a',direction:'IN',quantity:60}],note:'Приход по заказу'}],lots:[],orders:[{orderId:'12345678-9abc-4def-8123-123456789abc',supplier:'Тестовый контрагент',status:'received',createdAt:'2026-01-01T10:00:00Z',receiptMovementId:'smoke-order-receipt',lines:[]}],storageLocations:[{locationId:'primary',name:'Не распределено',isPrimary:true},{locationId:'smoke-storage',name:'Тестовый склад',isPrimary:false}],classificationGroups:[]};
   const legacyTransferNote='Восстановление исходного склада «Тестовый склад» из карточек товаров';
@@ -598,6 +598,30 @@ try {
   await stockBrand.click();
   const stockZ2=page.locator('.inventory-manufacturer-z[data-v2-z-layer]');
   await stockZ2.waitFor({state:'visible'});
+  await stockZ2.locator('[data-stock-selected-action]').click();
+  const costColumnChoice=page.locator('[data-stock-column="basePrice"]');
+  await costColumnChoice.waitFor({state:'visible'});
+  await costColumnChoice.check();
+  await costColumnChoice.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await costColumnChoice.waitFor({state:'detached'});
+  const costStockRow=stockZ2.locator('tbody tr').filter({has:page.locator('[data-stock-item-check="smoke-stock-a"]')});
+  const stockCost=costStockRow.locator('[data-stock-calculated="cost"]');
+  await stockCost.waitFor({state:'visible'});
+  assert.match(await stockCost.innerText(),/^16\s*(?:₽|р\.?)\/г$/);
+  await costStockRow.locator('[data-inventory-item="smoke-stock-a"]').first().click();
+  const costOverview=page.locator('.inventory-product-overview-q');
+  await costOverview.waitFor({state:'visible'});
+  await costOverview.locator('[data-inventory-product-card][data-inventory-card-scope="total"]').click();
+  const costEditor=page.locator('[data-stock-full-position]');
+  await costEditor.waitFor({state:'visible'});
+  assert.equal(await costEditor.locator('[name="consumeCost"]').inputValue(),'16');
+  assert.equal(await costEditor.locator('[name="purchasePrice"]').inputValue(),'960');
+  await costEditor.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await costEditor.waitFor({state:'detached'});
+  await costOverview.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await costOverview.waitFor({state:'detached'});
+  assert.equal(movementWrite,null,'Viewing the stock price and card never creates a movement');
+  console.log('PASS: actual-only purchase in real stock table and opened Q, 16 per g, no writes');
   await stockZ2.locator('[data-stock-item-check="smoke-stock-a"]').check();
   stockMenu=await checkStockMenus(true);
   await stockMenu.locator('[data-stock-operation="order"]').click();
@@ -2095,39 +2119,6 @@ try {
   assert.equal(await expenseQ.locator('.record-expense-total').count(),0);
   assert.equal(repairWrites,1,'Viewing estimate never changes historical amounts');
   console.log('PASS: seven unresolved historical expense rows, 180 g, documented current prices, no empty recovery or ledger writes');
-
-  // Start this independent stock scenario in a fresh authenticated document.
-  // Synthetic API fixtures stay in the test runner; no old Journal Q or
-  // report modal can intercept the stock navigation after a viewport change.
-  await page.setViewportSize({width:1280,height:900});
-  await page.evaluate(()=>{
-    localStorage.setItem('professional.inventory.columns.v1:preview-smoke',JSON.stringify({name:true,basePrice:true}));
-    location.hash='journal';
-  });
-  await page.reload({waitUntil:'domcontentloaded',timeout:60000});
-  await shell.locator('[data-v2-root-item="inventory"]').waitFor({state:'visible',timeout:20000});
-  await page.waitForFunction(()=>!document.querySelector('[data-v2-app]')?.classList.contains('has-v2-modal'));
-  await shell.locator('[data-v2-root-item="inventory"]').click({timeout:15000});
-  if(!(await stockBrand.isVisible())){
-    await shell.locator('[data-v2-secondary-item="stock"]').click({timeout:15000});
-  }
-  await stockBrand.waitFor({state:'visible',timeout:20000});
-  await stockBrand.click();
-  await stockZ2.waitFor({state:'visible'});
-  const x7aRow=stockZ2.locator('tbody tr').filter({has:page.locator('[data-stock-item-check="X7A"]')});
-  const x7aCost=x7aRow.locator('[data-stock-calculated="cost"]');
-  await x7aCost.waitFor({state:'visible'});
-  assert.match(await x7aCost.innerText(),/^16\s*(?:₽|р\.?)\/г$/);
-  await x7aRow.locator('[data-inventory-item="X7A"]').first().click();
-  await linkedStockOverview.waitFor({state:'visible'});
-  await linkedStockOverview.locator('[data-inventory-product-card][data-inventory-card-scope="total"]').click();
-  const x7aEditor=page.locator('[data-stock-full-position]');
-  await x7aEditor.waitFor({state:'visible'});
-  assert.equal(await x7aEditor.locator('[name="consumeCost"]').inputValue(),'16');
-  assert.equal(await x7aEditor.locator('[name="purchasePrice"]').inputValue(),'1360');
-  assert.equal(repairWrites,1,'Stock table and card calculation do not write historical costs');
-  console.log('PASS: real stock table actual-only purchase 16 per g and opened card 16, no writes');
-
 
   assert.equal(errors.length,0,errors.join('\n'));
 } finally {await browser.close();}
