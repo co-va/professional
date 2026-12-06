@@ -2,6 +2,8 @@ import { actionBlock, button, compactButton, escapeHtml, field, modal, mountModa
 import { inventoryTable } from '../inventory/desktop.js';
 import { applyNestedTableHierarchy, nestedTableRows, setSharedActionVisible } from '../../ui/page/page.js';
 import { isV2DesktopWorkspace } from '../../ui/v2/geometry.js';
+import { moveDesktopQTool } from '../../ui/v2/z-layout.js';
+import { HISTORY_ICON } from '../../ui/buttons/index.js';
 import { apiRequest } from '../auth.js';
 import { getInventoryItems, getInventoryMovements } from '../inventory/data.js';
 import { loadInventory, previewInventoryHistoricalCosts, applyInventoryHistoricalCosts } from '../inventory/service.js';
@@ -123,7 +125,17 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
   const data = services.map(service => ({
     ...service, groups: actualGroups(record, service.id), expanded: false, templateChoice: '',
   }));
-  let editing = false;
+  const hasActual = () => data.some(service => service.groups.some(group => group.items?.length));
+  let saved = hasActual();
+  let editing = !saved;
+  let historySelected = false;
+  const ensureNewRecipe = () => {
+    for (const service of data) if (!service.groups.length) {
+      service.groups.push({name:'',items:[]});
+      service.expanded = true;
+    }
+  };
+  if (editing) ensureNewRecipe();
   const expandedRead = new Map();
   let disposeReorders = [];
   let posted = record.consumablesPosted === true;
@@ -136,22 +148,15 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
     })),
   })));
   let initial = signature();
-  // A stored empty array is an explicit saved choice, not an invitation to
-  // restore a previous individual expense. Only new/unset records get a copy.
+  // New expenses start empty. Past visits are read only after explicit selection.
   const history = getRecords();
   const datesFor = service => previousTemplates(record, service.id, history);
-  if (!posted && !Array.isArray(record.consumableTemplates)) {
-    for (const service of data) {
-      const latest = datesFor(service)[0];
-      if (service.groups.length || !latest) continue;
-      service.groups = actualGroups(latest, service.id);
-      service.templateChoice = 'record:' + text(latest.id);
-      service.expanded = true;
-    }
-  }
+  const historyDates = [...new Map(data.flatMap(datesFor).map(previous => [text(previous.id), previous])).values()]
+    .sort((left,right) => visitMoment(right).localeCompare(visitMoment(left)));
   const panel = '<div class="ui-table-totals" data-table-totals-align="end"><output data-record-consumption-count aria-label="Количество позиций">0</output></div><div data-record-consumption-services></div><div data-record-consumption-costs></div>' +
     '<div data-record-cost-repair hidden></div><div class="form-error" role="alert" data-record-consumption-error></div>' +
-    actionBlock(button('Редактировать', { variant: 'outline', data: 'data-record-consumption-action' }));
+    button('Редактировать', { variant: 'outline', data: 'data-record-consumption-action' }) +
+    button(HISTORY_ICON, { variant: 'secondary', aria:'История', data:'data-record-consumption-history data-v2-anchor-width="260" aria-haspopup="dialog"' });
   const layer = mountModal(document.body, modal(panel, { title: 'Расходники', variant: 'q', surface: 'app', className: 'record-consumption-q service-consumables-q' }));
   if (!layer) return null;
   const host = layer.querySelector('[data-record-consumption-services]');
@@ -159,7 +164,9 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
   const count = layer.querySelector('[data-record-consumption-count]');
   const action = layer.querySelector('[data-record-consumption-action]');
   const error = layer.querySelector('[data-record-consumption-error]');
-  const actions = action?.closest('.modal-actions');
+  const historyAction = layer.querySelector('[data-record-consumption-history]');
+  moveDesktopQTool(action,{compactHeader:true,titleBelow:true});
+  moveDesktopQTool(historyAction,{compactHeader:true,titleBelow:true});
   let busy = false;
   let loaded = false;
   let repairPlan=null,repairBusy=false;
@@ -169,12 +176,12 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
   const sync = () => {
     const changed = signature() !== initial;
     count.textContent = String(data.reduce((sum,service)=>sum+service.groups.reduce((n,group)=>n+group.items.length,0),0));
-    const hasOpen = posted || data.some(service => service.expanded || service.groups.length);
-    setSharedActionVisible(actions, hasOpen || editing || changed);
-    const applying = editing || changed;
+    setSharedActionVisible(action, saved || changed || historySelected);
+    const applying = editing || changed || historySelected;
     action.textContent = applying ? 'Применить' : 'Редактировать';
     action.classList.toggle('ui-button--outline', !applying);
     action.disabled = busy;
+    historyAction.disabled = busy || !historyDates.length;
     syncRepairAction();
     layer.querySelectorAll('[data-record-consumption-cost]').forEach(node => {
       const service = data[Number(node.dataset.recordConsumptionCost)];
@@ -361,11 +368,9 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
           count.removeAttribute('data-table-group-count');
           count.dataset.tableColumn='usage';count.innerHTML=expenseTotalsMarkup(rows.map(row=>row.row));
           const cost=doc.createElement('td');cost.dataset.tableColumn='cost';cost.innerHTML=expenseCostMarkup(rows.map(row=>row.cost));tr.append(cost);
-          // Keep the existing add/history actions accessible for unposted
-          // records; they share the heading rather than the numeric columns.
+          // Only the inline add action belongs to the service heading.
           if(group.kind==='service'&&!posted){
             wrap.insertAdjacentHTML('afterbegin',compactButton({kind:'add',data:'data-record-consumption-add="'+si+'"',aria:'Добавить группу: '+group.name}));
-            if(datesFor(data[si]).length)wrap.insertAdjacentHTML('beforeend',compactButton({kind:'history',data:'data-record-consumption-template="'+si+'" data-v2-anchor-width="260" aria-haspopup="dialog"',aria:'Расход предыдущих посещений: '+group.name}));
           }
           return;
         }
@@ -374,9 +379,6 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
           heading.append(wrap);
           wrap.insertAdjacentHTML('beforeend',compactButton({kind:'add',data:'data-record-consumption-add="'+si+'"',aria:'Добавить группу: '+group.name}));
           wrap.append(details);
-          if(datesFor(data[si]).length){
-            wrap.insertAdjacentHTML('beforeend',compactButton({kind:'history',data:'data-record-consumption-template="'+si+'" data-v2-anchor-width="260" aria-haspopup="dialog"',aria:'Расход предыдущих посещений: '+group.name}));
-          }
         }else if(group.kind==='recipe'&&editing){
           const gi=group.gi,k=si+':'+gi,original=data[si].groups[gi];
           tr.dataset.recordConsumptionRecipe=String(si);
@@ -448,8 +450,6 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
       expandedRead.set(service,true);
       expandedRead.set(group,true);
       render();
-    } else if(d.recordConsumptionTemplate !== undefined){
-      openHistoryTemplate(Number(d.recordConsumptionTemplate),n);
     } else if (!editing) return;
     else if (d.recordConsumptionPick !== undefined) {
       void pick(...d.recordConsumptionPick.split(':').map(Number));
@@ -478,39 +478,38 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
     } else return;
     error.textContent = ''; sync();
   });
-  function openHistoryTemplate(si,anchor){
-    const service=data[si];
-    if(!service||busy||(posted&&!editing))return;
-    const dates=datesFor(service);
-    if(!dates.length)return;
-    const choices=dates.map((previous,index)=>button(dateText(previous.date)+(previous.from?' · '+text(previous.from):''),{
+  historyAction.addEventListener('click',()=>{
+    if(busy||!historyDates.length)return;
+    const choices=historyDates.map((previous,index)=>button(dateText(previous.date)+(previous.from?' · '+text(previous.from):''),{
       variant:'secondary',data:'data-record-consumption-template-choice="'+index+'"',
-    })).join('')+button('Без индивидуального расхода',{variant:'secondary',data:'data-record-consumption-template-choice="standard"'});
-    const popup=mountModal(anchor,modal('<div class="people-action-menu">'+choices+'</div>',{
+    })).join('');
+    const popup=mountModal(historyAction,modal('<div class="people-action-menu">'+choices+'</div>',{
       title:'Расход предыдущих посещений',variant:'x',surface:'app',xRole:'action',className:'people-action-popup',
     }));
     popup?.querySelectorAll('[data-record-consumption-template-choice]').forEach(control=>control.addEventListener('click',()=>{
       if(busy||!layer.isConnected)return;
-      const choice=control.dataset.recordConsumptionTemplateChoice;
-      const previous=choice==='standard'?null:dates[Number(choice)];
-      if(choice!=='standard'&&!previous)return;
-      service.groups=previous?actualGroups(previous,service.id):[];
-      service.groups.forEach(group=>expandedRead.set(group,true));
-      service.templateChoice=previous?'record:'+text(previous.id):'standard';
-      service.expanded=true;
-      expandedRead.set(service,true);
+      const previous=historyDates[Number(control.dataset.recordConsumptionTemplateChoice)];
+      if(!previous)return;
+      for(const service of data){
+        if(!datesFor(service).some(candidate=>text(candidate.id)===text(previous.id)))continue;
+        service.groups=actualGroups(previous,service.id);
+        service.groups.forEach(group=>expandedRead.set(group,true));
+        service.expanded=true;
+        expandedRead.set(service,true);
+      }
+      historySelected=true;
       editing=false;
       popup.v2Close?.();
       error.textContent='';
       render();
     }));
-  }
+  });
   action.addEventListener('click', async () => {
     if (busy) return;
-    if (!editing && signature() === initial) {
+    if (!editing && !historySelected && signature() === initial) {
       editing = true;
       for (const service of data) {
-        if (service.expanded && !service.groups.length) addGroup(service);
+        if (!service.groups.length) addGroup(service);
         // Existing manual folds are preserved when entering edit mode.
         // Newly created groups have no saved fold and default to open.
       }
@@ -518,8 +517,10 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
       return;
     }
     if (signature() === initial) {
-      editing = false;
+      historySelected = false;
+      editing = !saved;
       for (const service of data) service.groups = service.groups.filter(group => group.items?.length);
+      if(editing)ensureNewRecipe();
       error.textContent = '';
       render();
       return;
@@ -558,7 +559,10 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
       }
       initial = signature();
       posted = payload.posted === true;
-      editing = false;
+      saved = hasActual();
+      historySelected = false;
+      editing = !saved;
+      if(editing)ensureNewRecipe();
       if (layer.isConnected) render();
       if (payload.posted === true) await loadInventory().catch(() => null);
       await Promise.resolve().then(onSaved).catch(() => null);
