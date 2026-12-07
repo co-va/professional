@@ -63,7 +63,14 @@ export function recordPaymentPresentation(record,payment,timeZone,now=new Date()
 
 // The entry button is a balance projection, independent of the payment form's date-dependent action.
 export function recordPaymentButtonSummary(payment){
- return payment?.fullyPaid
-  ? {label:'Оплачено',amount:Math.max(0,Number(payment.paidTotal)||0)}
-  : {label:'К оплате',amount:Math.max(0,Number(payment?.remaining)||0)};
+ return {label:'К оплате',amount:payment?.fullyPaid?0:Math.max(0,Number(payment?.remaining)||0)};
+}
+
+/** Same eligibility used by the Record entry point and payment form.
+ * Core still acknowledges and performs the financial transaction. */
+export function canOpenRecordPrepayment(record,payment,settlement,timeZone,now=new Date()){
+ const remaining=Math.max(0,Number(settlement?.planTotal||0)-Number(payment?.paidTotal||0));
+ return !payment?.fullyPaid&&recordPaymentTiming(record,timeZone,now)==='prepayment'&&
+   remaining>0.01&&!settlement?.items?.some(item=>item.sourceType==='product')&&
+   !(Number(settlement?.pricePercent||0)>0);
 }

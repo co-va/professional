@@ -357,6 +357,7 @@ export function openRecords({
   record = null,
   person = null,
   initialStep = '',
+  scheduleOnly = false,
   workplaceId = '',
   date = '',
   timeHint = '',
@@ -864,7 +865,7 @@ export function openRecords({
 
   const renderCorrectionMenu = () => {
     enterStep('correction', renderCorrectionMenu);
-    const actions = [
+    const actions = scheduleOnly ? [['Дата', 'date'], ['Время', 'time']] : [
       ['Пространство', 'workplace'],
       ['Услуги', 'procedures'],
       ['Дата', 'date'],
@@ -959,8 +960,8 @@ export function openRecords({
     const view = owner.render({
       step: 'confirmation',
       headerActions: true,
-      body: `<div class="record-screen record-screen--state-view"><div class="record-confirmation-view__card">${card}</div></div>`,
-      action: { label: state.recordId ? 'Сохранить' : 'Подтвердить', data: 'data-records-confirm' },
+      body: `<div class="record-screen record-screen--state-view"><div class="record-confirmation-view__card">${card}</div>${scheduleOnly && getRecordPaymentState(existing).hasPayments ? '<p class="ui-list__secondary" data-record-move-payment-note>Изменятся дата и время записи. Дата и сумма платежа останутся прежними.</p>' : ''}</div>`,
+      action: { label: scheduleOnly ? 'Перенести' : state.recordId ? 'Сохранить' : 'Подтвердить', data: 'data-records-confirm' },
     });
     renderFooter(view, {
       '[data-records-confirm]': async (event) => {
@@ -1003,7 +1004,9 @@ export function openRecords({
         };
         try {
           let saved;
-          if (state.recordId) {
+          if (state.recordId && scheduleOnly) {
+            saved = updateRecord(state.recordId, { date: state.date, from: state.from, to: state.to }, { actionContext });
+          } else if (state.recordId) {
             const primary = state.people[0] || state.person;
             const editCapacity = groupCapacity(state.procedures);
             saved = updateRecord(state.recordId, {
@@ -1082,7 +1085,7 @@ export function openRecords({
       state.correcting = true;
       // Gear → add service keeps existing services/prices intact; it opens
       // the existing Record service selector instead of a second editor.
-      if (initialStep === 'procedures') renderProcedures();
+      if (initialStep === 'procedures' && !scheduleOnly) renderProcedures();
       else renderCorrectionMenu();
       return;
     }

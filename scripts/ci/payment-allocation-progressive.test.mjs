@@ -36,15 +36,19 @@ assert.equal(parts.length,1);assert.equal(submit.disabled,true);assert.equal(fir
 first.source.value='wallet:cash';first.source.fire('change');
 assert.equal(first.amount.value,'12 000');assert.equal(parts.length,1);assert.equal(submit.disabled,false);
 first.amount.value='5000';first.amount.fire('input');
-assert.equal(parts.length,2);assert.equal(parts[0],first);assert.equal(parts[1].amount.value,'7 000');assert.equal(parts[1].amount.readOnly,true);assert.equal(latest.received,5000);assert.equal(latest.remaining,7000);assert.equal(submit.disabled,false);
+assert.equal(parts.length,2);assert.equal(parts[0],first);assert.equal(parts[1].amount.value,'7 000');assert.equal(parts[1].amount.readOnly,false,'Amount must be editable before selecting a wallet');assert.equal(latest.received,5000);assert.equal(latest.remaining,7000);assert.equal(submit.disabled,false);
 submit.fire('click');assert.equal(paid.appliedAmount,5000);assert.equal(paid.allocations.length,1);
 const second=parts[1];second.source.value='wallet:card';second.source.fire('change');
 assert.equal(second.amount.value,'7 000');assert.equal(parts.length,2);assert.equal(latest.received,12000);assert.equal(latest.remaining,0);
 second.amount.value='2000';second.amount.fire('input');assert.equal(parts.length,3);assert.equal(parts[2].amount.value,'5 000');assert.equal(latest.received,7000);
 second.amount.value='7000';second.amount.fire('input');assert.equal(parts.length,2);
-second.source.value='';second.source.fire('change');assert.equal(parts.length,2);assert.equal(parts[1].amount.value,'7 000');assert.equal(latest.received,5000);
+second.source.value='';second.source.fire('change');assert.equal(parts.length,2);
+assert.equal(Number(String(parts[1].amount.value).replace(/\s/g,'')),7000,'Removing the wallet preserves the typed amount');
+assert.equal(latest.received,5000);assert.equal(submit.disabled,true,'A typed amount cannot silently post without a wallet');
+second.amount.value='';second.amount.fire('input');
+assert.equal(submit.disabled,false,'An empty second row stays optional');
 first.amount.value='12000';first.amount.fire('input');assert.equal(parts.length,1);
-first.source.value='';first.source.fire('change');assert.equal(parts.length,1);assert.equal(parts[0].amount.value,'12 000');assert.equal(submit.disabled,true);
+first.source.value='';first.source.fire('change');assert.equal(parts.length,1);assert.equal(Number(String(parts[0].amount.value).replace(/\s/g,'')),12000);assert.equal(submit.disabled,true);
 assert.equal(controller.state().received,0);
 console.log('PASS progressive payment allocation: automatic remainder, optional pending row, selected sources only, stable first field');
 
@@ -52,7 +56,8 @@ console.log('PASS progressive payment allocation: automatic remainder, optional 
 parts.splice(0);const reopened=addRow();let resumed,posted;
 initPaymentMethodsAllocation(root,{wallets,total:7000,onChange:s=>resumed=s,onPay:s=>posted=s});
 assert.equal(parts.length,1);assert.equal(reopened.source.value,'');assert.equal(reopened.amount.value,'7 000');assert.equal(submit.disabled,true);assert.equal(resumed.received,0);
-reopened.source.value='wallet:card';reopened.source.fire('change');assert.equal(reopened.amount.value,'7 000');assert.equal(submit.disabled,false);
-reopened.amount.value='3000';reopened.amount.fire('input');assert.equal(parts.length,2);assert.equal(parts[1].amount.value,'4 000');assert.equal(resumed.received,3000);
+reopened.amount.value='3000';reopened.amount.fire('input');assert.equal(submit.disabled,true);
+reopened.source.value='wallet:card';reopened.source.fire('change');assert.equal(reopened.amount.value,'3000','Amount typed before wallet stays unchanged');assert.equal(submit.disabled,false);
+assert.equal(parts.length,2);assert.equal(parts[1].amount.value,'4 000');assert.equal(resumed.received,3000);
 submit.fire('click');assert.equal(posted.appliedAmount,3000);assert.equal(posted.allocations.length,1);
 console.log('PASS reopening payment on outstanding amount only');

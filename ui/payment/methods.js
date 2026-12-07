@@ -89,7 +89,6 @@ function allocationRow(index, wallets, deposits, personalAccount, initial = {}) 
       value: amount,
       type: 'text',
       inputmode: 'decimal',
-      readonly: !selected,
       data: `data-payment-allocation-amount="${index}"`,
     })}
   </div>`;
@@ -196,6 +195,11 @@ export function initPaymentMethodsAllocation(root, {
     sourceInput: part.querySelector('input[data-payment-allocation-source]'),
     amountInput: part.querySelector('[data-payment-allocation-amount]'),
   }));
+  // A typed amount is a draft until a source is chosen. Do not overwrite
+  // it with a suggested balance, drop its row or count it as a payment.
+  const editedAmounts = new WeakSet();
+  const hasUnassignedDraft = row => !String(row.sourceInput?.value || '')
+    && editedAmounts.has(row.amountInput) && !!row.amountInput.value.trim();
   let nextIndex = Math.max(-1, ...rows().map(({part}) => Number(part.dataset.paymentAllocationRow) || 0)) + 1;
   const rowValues = (excluding = null) => rows().filter(row => row.part !== excluding).map(({sourceInput,amountInput}) => ({
     source: String(sourceInput?.value || ''), amount: numberValue(amountInput?.value),
@@ -246,6 +250,7 @@ export function initPaymentMethodsAllocation(root, {
     const depositTotals = new Map();
     for (const item of values.depositAllocations) depositTotals.set(item.depositId, (depositTotals.get(item.depositId)||0)+Math.round(item.amount*100));
     if ([...depositTotals].some(([id,amount]) => !depositById.has(id)||amount>Math.round(Math.max(0,numberValue(depositById.get(id)?.balance))*100))) current.valid=false;
+    if (rows().some(hasUnassignedDraft)) current.valid=false;
     return current;
   }
 
@@ -285,13 +290,12 @@ export function initPaymentMethodsAllocation(root, {
     const empty = all.filter(row => !String(row.sourceInput?.value || ''));
     // Keep at most one trailing placeholder. Never recreate selected fields:
     // typing, focus and manually entered amounts must survive an update.
-    let pending = plan.needed ? empty.at(-1) : null;
+    let pending = empty.find(hasUnassignedDraft) || (plan.needed ? empty.at(-1) : null);
     for (const row of empty) if (row !== pending) row.part.remove();
     if (plan.needed && !pending) pending = appendEmptyRow(plan.suggested);
     if (pending) {
       if (rowsHost && rowsHost.lastElementChild !== pending.part) rowsHost.appendChild(pending.part);
-      if (pending.amountInput) {
-        pending.amountInput.readOnly = true;
+      if (pending.amountInput && !editedAmounts.has(pending.amountInput)) {
         pending.amountInput.value = plan.suggested == null ? '' : moneyInputText(plan.suggested);
       }
     }
@@ -317,16 +321,20 @@ export function initPaymentMethodsAllocation(root, {
     sourceInput?.addEventListener('change', () => {
       const value = String(sourceInput.value || '');
       if (amountInput) {
-        amountInput.readOnly = !value;
-        const remaining = paymentAllocationRemainder(total,rowValues(part));
-        const maximum = sourceMaximum(value,part);
-        // Initial wallet selection pulls the unpaid amount. A limited source
-        // pulls only the available balance; the next row receives the rest.
-        amountInput.value = value ? moneyInputText(maximum == null ? remaining : Math.min(remaining,maximum)) : '';
+        if (editedAmounts.has(amountInput)) {
+          // Keep the amount the user already typed. Existing balance limits
+          // still apply to a deposit or personal account.
+          clampSourceAmount(row);
+        } else {
+          const remaining = paymentAllocationRemainder(total,rowValues(part));
+          const maximum = sourceMaximum(value,part);
+          amountInput.value = value ? moneyInputText(maximum == null ? remaining : Math.min(remaining,maximum)) : '';
+        }
       }
       sync();
     });
     amountInput?.addEventListener('input', () => {
+      editedAmounts.add(amountInput);
       clampSourceAmount(row);
       sync();
     });

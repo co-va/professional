@@ -90,8 +90,11 @@ for (const [name, code] of [['entry', entry], ['correction', correction], ['refu
 }
 assert.match(entry, /\[wallets, verifiedPersonDeposits\]\s*=\s*await Promise\.all\(/);
 assert.match(entry, /paymentMethods\(\{ wallets, deposits, personalAccount, total,/);
-assert.match(correction, /\[wallets, deposits\]\s*=\s*await Promise\.all\(/);
-assert.match(correction, /paymentMethods\(\{ wallets, deposits, total:/);
+assert.match(correction, /\[wallets, availableDeposits\]\s*=\s*await Promise\.all\(/);
+const receiptFields = paymentSource.slice(paymentSource.indexOf('function createPaymentCorrectionBlock('),paymentSource.indexOf('async function openPaymentCorrection('));
+assert.match(correction, /depositsByPayment\s*=\s*await Promise\.all\(payments\.map/);
+assert.match(correction, /createPaymentCorrectionBlock\(section, current, payment, \{\s*wallets, deposits:depositsByPayment\[index\]/);
+assert.match(receiptFields, /paymentMethods\(\{ wallets, deposits, total:/);
 assert.match(refund, /wallets = await loadWalletCatalog\(\)/);
 assert.match(financeSource, /Promise\.all\(\[loadFinanceState\(\), loadWalletCatalog\(\)\]\)/);
 console.log('PASS: cold Journal payment, existing wallet identities, concurrent loading, malformed response, retry, logout, no writes, correction and refund');

@@ -176,3 +176,15 @@
 .record-creation-x .record-screen--state-view:has(>.record-confirmation-view__card){
   padding-top:0;
 }
+
+/* Small headings in the Journal payment editor and its Record / Payment menu. */
+.record-payment-section-heading{margin:0;font-size:16px;line-height:1.2;font-weight:750}
+.record-payment-section-heading--amount{font-size:20px;font-variant-numeric:tabular-nums}
+
+/* The deletion affects both columns, so its footer spans the popup. */
+.record-view-actions-popup .record-payment-menu-footer{display:flex;width:100%;justify-content:flex-end;padding-block-start:12px;box-sizing:border-box}
+.record-view-actions-popup .record-payment-menu-footer>.ui-button{margin-inline-start:auto;margin-inline-end:0;flex:0 0 auto}
+
+/* One compact form per recorded receipt, separated without list cards. */
+.record-payment-receipt-block{display:grid;align-content:start;gap:8px;min-width:0}
+.record-payment-receipt-block+.record-payment-receipt-block{border-block-start:1px solid var(--border);padding-block-start:12px;margin-block-start:4px}
