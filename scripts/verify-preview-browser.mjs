@@ -2118,8 +2118,13 @@ try {
   assert.equal(await existingRecordQ.locator('[data-record-view-payment]').count(),0,'Unverified payment is blocked');
   assert.match(await existingRecordQ.innerText(),/Не удалось проверить скидку/);
   journalDepositFailure=false;
+  await page.clock.setSystemTime(new Date(2026,0,4,12,0));
   await retryDiscount.click();
-  await existingRecordQ.locator('[data-record-view-payment]').waitFor({state:'visible'});
+  const prepaymentEntry=existingRecordQ.locator('[data-record-view-payment]');
+  await prepaymentEntry.waitFor({state:'visible'});
+  assert.equal(await prepaymentEntry.innerText(),'Предоплата','A future visit has an explicit entry for an eligible advance');
+  await page.clock.setSystemTime(new Date(2026,0,5,12,0));
+  console.log('PASS: Journal exposes an explicit prepayment entry for a future eligible record');
   await existingRecordQ.locator('[data-record-view-service-settings]').click();
   await page.locator('[data-record-view-service-index="0"]').click();
   const adjustmentDuration=page.locator('[data-duration-picker="recordProcedureDuration"]');
