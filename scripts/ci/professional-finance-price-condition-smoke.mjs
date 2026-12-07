@@ -18,3 +18,15 @@ assert.equal(run({ extra:[{ref:'x0',percent:5}] }).conflict, true);
 assert.equal(run({ mode:'selected', extra:[{ref:'x0',percent:5}] }).conflict, false);
 assert.equal(run({ deposits:[{...active, percent:0}], extra:[{ref:'x0',percent:120}] }).percent, 100);
 console.log('PASS: visit date and term boundaries, expired and withdrawn deposits, explicit override, and program conflicts');
+
+const accountAt = '2026-01-03';
+const personal = { ref:'x0', percent:15, assignedAt:500 };
+const account = deposits => planFinancePriceCondition({ mode:'account', visitDay:accountAt,
+  today:accountAt, deposits, personal });
+assert.equal(account([]).percent, 15);
+assert.equal(account([{ ...active, fundedAt:500 }]).percent, 12.5);
+assert.equal(account([{ ...active, fundedAt:499, state:'expired' }]).percent, 15);
+assert.equal(account([{ ...active, fundedAt:500, state:'expired' }]).percent, 0);
+assert.equal(account([{ ...active, fundedAt:499 }]).conflict, true);
+assert.equal(account([{ ...active, fundedAt:null }]).percent, 12.5);
+console.log('PASS: exact Account discount precedence, expiry, later personal grant, and legacy deposits');

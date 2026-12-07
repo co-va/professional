@@ -55,9 +55,10 @@ const discountSource = {
 const savedDiscount = { sourcePresent: optionalBoolean, netAmount: amount, benefitAmount: amount };
 const priceDay = value => typeof value === 'string' && /^(?:\d{4}-\d{2}-\d{2})?$/.test(value);
 const priceRef = value => typeof value === 'string' && /^[dx][0-9]{1,6}$/.test(value);
+const priceMoment = value => value == null || Number.isSafeInteger(value) && Math.abs(value) <= 8640000000000000;
 const priceDeposit = value => shape(value, {
   ref: priceRef, state: value => ['active','expired','withdrawn','other'].includes(value),
-  fundedDay: priceDay, startDay: priceDay, endDay: priceDay,
+  fundedDay: priceDay, fundedAt: priceMoment, startDay: priceDay, endDay: priceDay,
   termMode: value => typeof value === 'string' && /^[a-z-]{0,24}$/.test(value),
   benefitType: value => typeof value === 'string' && /^[a-z-]{0,24}$/.test(value), percent: amount,
 });
@@ -195,8 +196,9 @@ const inputs = {
   'deposit-opening': { initialAmount: amount, benefitValue: amount,
     benefitType: value => typeof value === 'string' && /^[a-z-]{0,24}$/.test(value) },
   'price-condition': {
-    mode: value => ['automatic','selected','other'].includes(value), visitDay: priceDay, today: priceDay,
+    mode: value => ['automatic','selected','other','account'].includes(value), visitDay: priceDay, today: priceDay,
     deposits: optionalList(priceDeposit), extra: optionalList(extraPrice),
+    personal: value => value == null || shape(value, { ref: priceRef, percent: amount, assignedAt: priceMoment }),
   },
   'discount-payment': discountSource,
   'discount-refund': {
