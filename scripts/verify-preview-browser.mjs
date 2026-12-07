@@ -2525,10 +2525,13 @@ try {
   await assignment.waitFor({state:'visible'});
 
   await purposeTrigger.click();
-  await page.locator('[data-ui-select-option][data-value="deposit-example"]').click();
+  await page.locator('[data-ui-select-option][data-value="program-example"]').click();
+  assert.equal(await page.locator('[data-payment-purpose-try]').count(),0,'A destination program must be selected first');
+  await assignment.locator('.ui-select').filter({has:page.locator('[name="recordPaymentPurposeProgram"]')}).locator('[data-ui-select-trigger]').click();
+  await page.locator('[data-ui-select-option][data-value="example"]').click();
   await assignment.locator('[name="recordPaymentPurposeExtra"]').fill('29000');
   const summary = assignment.locator('[data-payment-purpose-result]');
-  assert.match((await summary.innerText()).replace(/\s/g,''), /Зачётизплатежа1000₽.*Долгподепозиту45000₽/);
+  assert.match((await summary.innerText()).replace(/\s/g,''), /Зачётизплатежа1000₽.*Осталосьвнести45000₽/);
   assert.ok(!(await assignment.locator('[data-record-payment-original-fields]').isVisible()));
   assert.equal(await page.locator('[data-record-payment-correction-submit]').count(),0);
   const tryPurpose = page.locator('[data-payment-purpose-try]');
