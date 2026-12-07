@@ -2264,11 +2264,12 @@ try {
   await expenseQ.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await expenseQ.waitFor({state:'detached'});
   console.log('PASS: actual Record expense default open, add reopens parent, pointer reorder of full recipes and positions, 30/44px');
+  await page.clock.setSystemTime(new Date('2026-01-05T05:30:00Z'));
   await recordToolbar.locator('[data-record-view-actions]').click();
   const recordActions=page.locator('.record-view-actions-popup');
   await recordActions.waitFor({state:'visible'});
   assert.equal(await recordActions.evaluate(node=>Boolean(node.closest('.v2-layer-portal.is-anchored'))),true);
-  assert.deepEqual(await recordActions.locator('.people-action-menu > button').allTextContents(),['Корректировка','Отмена','Удалить']);
+  assert.deepEqual(await recordActions.locator('.people-action-menu > button').allTextContents(),['Изменить запись','Отмена записи','Удалить']);
   const menuDelete=recordActions.locator('[data-record-view-delete]');
   assert.equal(await menuDelete.evaluate(node=>getComputedStyle(node).color),'rgb(235, 76, 66)');
   await menuDelete.click();
@@ -2290,6 +2291,7 @@ try {
   assert.ok(Math.abs(cancelLeft.y-cancelRight.y)<1&&cancelLeft.x+cancelLeft.width<=cancelRight.x,'Record cancellation X uses shared horizontal footer');
   await cancelX.locator('[data-record-view-cancel-no]').click();
   await cancelX.waitFor({state:'detached'});
+  await page.clock.setSystemTime(new Date(2026,0,5,12,0));
   await existingRecordQ.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await existingRecordQ.waitFor({state:'detached'});
   const readReport=async()=>{
@@ -2503,6 +2505,45 @@ try {
   assert.deepEqual(purposeWrites, [], 'Purpose example never mutates Core');
   page.off('request', recordWriteWatch);
   console.log('PASS: payment purpose example opens in existing payment editor; existing receipt kept and no Core writes');
+  await assignment.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await assignment.waitFor({state:'detached'});
+  assert.equal((await paidStat.innerText()).replace(/\s/g,''),'1000₽');
+  await existingRecordQ.locator('[data-record-view-actions]').click();
+  assert.equal(await recordActions.locator('[data-record-view-correct]').count(),0,'Visit action is hidden after its workplace start');
+  await recordActions.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await recordActions.waitFor({state:'detached'});
+  await page.clock.setSystemTime(new Date('2026-01-05T05:30:00Z'));
+  const paidRecordChanges = [];
+  const destructiveWatch = (request) => {
+    if(isApi(request.url()) && ['DELETE','POST','PUT'].includes(request.method())) paidRecordChanges.push(request.url());
+  };
+  page.on('request',destructiveWatch);
+  await existingRecordQ.locator('[data-record-view-actions]').click();
+  const paidActions = () => recordActions.locator('.people-action-menu > button').allTextContents();
+  assert.deepEqual(await paidActions(),['Изменить платёж','Возврат оплаты','Изменить запись','Отмена записи','Удалить']);
+  await recordActions.locator('[data-record-view-correct]').click();
+  const timeAction = page.locator('[data-records-correct-time]');
+  await timeAction.waitFor({state:'visible'});
+  assert.equal(await page.locator('[data-records-correct-date]').count(),1);
+  assert.equal(await page.locator('[data-records-correct-person]').count(),0,'A cash advance must stay with its original client');
+  await timeAction.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await timeAction.waitFor({state:'detached'});
+  await existingRecordQ.locator('[data-record-view-actions]').click();
+  await recordActions.locator('[data-record-view-cancel]').click();
+  await cancelX.waitFor({state:'visible'});
+  assert.match(await cancelX.innerText(),/Платёж не возвращается автоматически/);
+  await cancelX.locator('[data-record-view-cancel-no]').click();
+  await cancelX.waitFor({state:'detached'});
+  await existingRecordQ.locator('[data-record-view-actions]').click();
+  await recordActions.locator('[data-record-view-delete]').click();
+  await deleteX.waitFor({state:'visible'});
+  assert.match(await deleteX.innerText(),/Запись и все её платежи будут удалены/);
+  await deleteX.locator('.v2-confirmation-safe').click();
+  await deleteX.waitFor({state:'detached'});
+  assert.deepEqual(paidRecordChanges,[],'Inspecting/resolving dialogs safely cannot mutate a paid visit');
+  page.off('request',destructiveWatch);
+  console.log('PASS: cash advance preserves edit/cancel before workplace start, with one guarded deletion for record and payment');
+
 
 
   assert.equal(errors.length,0,errors.join('\n'));
