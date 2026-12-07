@@ -2526,7 +2526,7 @@ try {
 
   await purposeTrigger.click();
   const purposeChoices = page.locator('[data-ui-selector] [data-ui-select-option]:visible .ui-selector__option-label');
-  assert.deepEqual((await purposeChoices.allTextContents()).map(text=>text.trim()),['Предоплата','Оплата услуги','Взнос по программе','Личный счёт']);
+  assert.deepEqual((await purposeChoices.allTextContents()).map(text=>text.trim()),['Предоплата','Оплата','Взнос по программе','Личный счёт']);
   await page.locator('[data-ui-select-option][data-value="account-example"]').click();
   assert.match(await assignment.locator('[data-record-payment-purpose-discussion]').innerText(),/Платёж не меняется/);
   assert.equal(await correctionSave.count(),0,'A proposed purpose cannot alter an old receipt');
