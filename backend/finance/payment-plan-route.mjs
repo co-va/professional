@@ -1,4 +1,4 @@
-import { planPaymentFunding, planPaymentRefund } from './payment-funding-plan.mjs';
+import { planImportedFinance, planPaymentFunding, planPaymentRefund } from './payment-funding-plan.mjs';
 
 // This route has no tenant lookup or writes. Core supplies throwaway references
 // and monetary facts, never account IDs, names, records, or credentials.
@@ -156,6 +156,9 @@ const inputs = {
   'position-movements': { operations:optionalList(positionOperation), ledger:optionalList(positionEntry), lastId:positionRef },
   'position-deposit-details': { parts:optionalList(part), data:positionData, kind:movementKind, accounting:optionalList(positionAccounting) },
   'cash-components': { allocations:optionalList(cashComponentWallet), serviceAmount:amount, tips:amount },
+  'imported-finance': { mode:value=>['payment','refund'].includes(value), total:amount, tips:amount, fromDeposit:optionalBoolean,
+    allocations:optionalList(allocation), payment:value=>shape(value,paidFacts),
+    priorRefunds:optionalList(value=>shape(value,refundFacts)) },
   'deposit-activity': { mode: value=>['consume','restore','reconsume'].includes(value), row:historyRow,
     operations:optionalList(historyOperation), allocation:value=>shape(value,{ amount, principalAmount:amount, benefitAmount:amount }),
     eligibilityDay:priceDay, paymentDay:priceDay, today:priceDay, historical:optionalBoolean, withdrawalPresent:optionalBoolean },
@@ -225,6 +228,7 @@ const planners = { funding: planPaymentFunding, refund: planPaymentRefund,
   'deposit-net-replay': ({operations,row,at,charge})=>depositHistoricalLedger(operations,row.depositId,row.terms,new Date(at),charge),
   'position-movements': ({operations,ledger,lastId})=>({positions:[...projectPositionMovements(operations,ledger,lastId)]}),
   'position-deposit-details': ({parts,data,kind,accounting})=>({parts:detailDepositPositionComponents(parts,data,kind,accounting)}),
+  'imported-finance': planImportedFinance,
   'cash-components': ({allocations,serviceAmount,tips})=>{
     const entries=splitCashByComponent(allocations??[],serviceAmount,tips);
     if(!entries)throw new Error('Сумма по кошелькам не совпадает с оплатой');

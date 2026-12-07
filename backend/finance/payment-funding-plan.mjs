@@ -1,3 +1,5 @@
+import { splitCashByComponent } from './cash-component-plan.mjs';
+
 // Financial rules for the specialist. These planners only calculate a result;
 // they do not have a database client, user identity, or payment credentials.
 const record = value => value && typeof value === 'object' && !Array.isArray(value) ? value : {};
@@ -98,4 +100,36 @@ export function planPaymentRefund(value) {
     throw new Error('Не выбран кошелёк возврата');
   }
   return { serviceAmount, tips, restoredDeposits, personalAccountRestored, cashServiceAmount, cashRefund };
+}
+
+
+// Imported documents describe historical facts, not a new register payment.
+// Keep their explicit services/tips components and their historic wallet order.
+export function planImportedFinance(value) {
+  const tips = money(value.tips);
+  if (value.mode === 'refund') {
+    const total = money(value.total);
+    if (total <= 0 || tips > total) throw new Error('Проверьте сумму возврата и чаевые');
+    const serviceAmount = money(total - tips), paid = record(value.payment), prior = rows(value.priorRefunds);
+    const refundedService = money(prior.reduce((sum,row) => sum + money(row.serviceAmount), 0));
+    const refundedTips = money(prior.reduce((sum,row) => sum + money(row.tips), 0));
+    if (serviceAmount - money(number(paid.serviceAmount) - refundedService) > 0.009 ||
+      tips - money(number(paid.tips) - refundedTips) > 0.009)
+      throw new Error('Сумма возврата превышает не возвращённую часть оплаты');
+    return { total,tips,serviceAmount,entries:[] };
+  }
+  const total = Number(value.total);
+  if (!Number.isFinite(total) || total <= 0) throw new Error('Сумма имеет неверный формат');
+  if (tips > total || value.fromDeposit && tips > 0) throw new Error('Чаевые превышают сумму оплаты');
+  const serviceAmount = money(total - tips);
+  if (value.fromDeposit) return { total,tips,serviceAmount,entries:[] };
+  const allocations = rows(value.allocations).map(item=>({walletId:item.walletId,amount:money(item.amount),systemCash:false}));
+  if (allocations.some(item=>item.amount<=0)) throw new Error('Сумма по кошельку должна быть больше нуля');
+  if (Math.abs(money(allocations.reduce((sum,item)=>sum+item.amount,0))-total)>0.009)
+    throw new Error('Сумма по кошелькам не совпадает с общей суммой оплаты');
+  const split = splitCashByComponent(allocations,serviceAmount,tips);
+  if (!split) throw new Error('Сумма по кошелькам не совпадает с общей суммой оплаты');
+  const entries = [...split.filter(item=>item.component==='service'),...split.filter(item=>item.component==='tips').reverse()]
+    .map(({walletId,amount,component})=>({walletId,amount,component}));
+  return { total,tips,serviceAmount,entries };
 }

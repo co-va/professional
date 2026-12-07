@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { planPaymentFunding, planPaymentRefund } from '../../backend/finance/payment-funding-plan.mjs';
+import { planImportedFinance, planPaymentFunding, planPaymentRefund } from '../../backend/finance/payment-funding-plan.mjs';
 
 const paid = planPaymentFunding({
   allocations: [{ walletId: 'w', amount: '45,00' }, { walletId: 'w2', amount: 5 }],
@@ -27,3 +27,16 @@ const local = planPaymentRefund({ payment: { serviceAmount: 8.13, personalAccoun
 assert.equal(local.personalAccountRestored, 0.17);
 assert.equal(local.cashRefund, 0);
 console.log('PASS: cash, deposit principal and benefit, personal account, tips, and partial refunds');
+
+const historical = planImportedFinance({mode:'payment',total:100,tips:15,allocations:[
+  {walletId:'w0',amount:50},{walletId:'w1',amount:40},{walletId:'w2',amount:10},
+]});
+assert.deepEqual(historical.entries,[
+  {walletId:'w0',amount:50,component:'service'},{walletId:'w1',amount:35,component:'service'},
+  {walletId:'w2',amount:10,component:'tips'},{walletId:'w1',amount:5,component:'tips'},
+]);
+assert.equal(planImportedFinance({mode:'refund',total:10,tips:3,payment:{serviceAmount:20,tips:7},
+  priorRefunds:[{serviceAmount:5,tips:4}]}).serviceAmount,7);
+assert.throws(()=>planImportedFinance({mode:'refund',total:10,tips:4,payment:{serviceAmount:20,tips:7},
+  priorRefunds:[{serviceAmount:5,tips:4}]}),/превышает/);
+assert.throws(()=>planImportedFinance({mode:'payment',total:50,tips:1,fromDeposit:true}),/Чаевые/);
