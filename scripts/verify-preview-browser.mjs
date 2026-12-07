@@ -2482,7 +2482,8 @@ try {
   page.on('request', recordWriteWatch);
   await existingRecordQ.locator('[data-record-view-actions]').click();
   const editPayment = page.locator('.record-view-actions-popup [data-record-payment-correct]');
-  assert.equal(await editPayment.innerText(), 'Изменить платёж');
+  assert.equal(await editPayment.innerText(), 'Изменить');
+  assert.equal(await editPayment.getAttribute('aria-label'), 'Изменить платёж');
   await editPayment.click();
   const assignment = page.locator('[data-record-payment-correction-host]');
   const paymentChoice = page.locator('[data-record-payment-correction-list] [data-record-payment-correction-id]').first();
@@ -2559,7 +2560,8 @@ try {
   await assignment.waitFor({state:'detached'});
   assert.equal((await paidStat.innerText()).replace(/\s/g,''),'1000₽');
   await existingRecordQ.locator('[data-record-view-actions]').click();
-  assert.equal(await recordActions.locator('[data-record-view-correct]').count(),0,'Visit action is hidden after its workplace start');
+  assert.ok(await recordActions.locator('[data-record-view-correct]').isEnabled(),'Started paid visit still has its edit action');
+  assert.ok(await recordActions.locator('[data-record-view-cancel]').isEnabled(),'Started paid visit still has its cancellation action');
   await recordActions.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await recordActions.waitFor({state:'detached'});
   await page.clock.setSystemTime(new Date('2026-01-05T05:30:00Z'));
@@ -2569,8 +2571,17 @@ try {
   };
   page.on('request',destructiveWatch);
   await existingRecordQ.locator('[data-record-view-actions]').click();
-  const paidActions = () => recordActions.locator('.people-action-menu > button').allTextContents();
-  assert.deepEqual(await paidActions(),['Изменить платёж','Возврат оплаты','Изменить запись','Отмена записи','Удалить']);
+  const recordColumn = recordActions.getByRole('group',{name:'Запись', exact:true});
+  const paymentColumn = recordActions.getByRole('group',{name:'Оплата', exact:true});
+  assert.deepEqual(await recordColumn.locator('button').allTextContents(),['Изменить','Отменить']);
+  assert.deepEqual(await paymentColumn.locator('button').allTextContents(),['Изменить','Возврат']);
+  const groupGeometry = await recordActions.locator('.two-column-layout').evaluate(node => {
+    const [left,right] = [...node.children].map(c=>c.getBoundingClientRect());
+    const remove = node.parentElement.querySelector('[data-record-view-delete]').getBoundingClientRect();
+    return { twoColumns: right.left > left.left && Math.abs(left.top-right.top)<2,
+      compactRight: remove.width<=28.1 && remove.left>=right.left };
+  });
+  assert.deepEqual(groupGeometry,{twoColumns:true,compactRight:true});
   await recordActions.locator('[data-record-view-correct]').click();
   const timeAction = page.locator('[data-records-correct-time]');
   await timeAction.waitFor({state:'visible'});
@@ -2592,7 +2603,7 @@ try {
   await deleteX.waitFor({state:'detached'});
   assert.deepEqual(paidRecordChanges,[],'Inspecting/resolving dialogs safely cannot mutate a paid visit');
   page.off('request',destructiveWatch);
-  console.log('PASS: cash advance preserves edit/cancel before workplace start, with one guarded deletion for record and payment');
+  console.log('PASS: paid or started Record has independent Record / Payment actions and one compact guarded deletion');
 
 
 
