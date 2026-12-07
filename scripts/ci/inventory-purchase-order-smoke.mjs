@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-const dataSource = readFileSync('core/inventory/data.js', 'utf8');
 const orderSource = readFileSync('core/inventory/orders.js', 'utf8');
 const counterpartySource = readFileSync('core/inventory/counterparties.js', 'utf8');
 const inventoryUI = readFileSync('core/inventory/inventory.js', 'utf8');
@@ -10,18 +9,13 @@ const excel = readFileSync('core/inventory/excel-v2.js', 'utf8');
 const inventoryEntrypoint = readFileSync('core/inventory/index.js', 'utf8');
 const thresholdHelpers = readFileSync('core/inventory/completeness.js', 'utf8');
 const layoutCss = readFileSync('ui/layout/layout.css', 'utf8');
-const strip = value => value.replace(/^export /gm, '');
-const data = new Function('window', 'CustomEvent',
-  strip(thresholdHelpers) + strip(dataSource.replace(/^import[^\n]+\n/gm, ''))
-    + 'return {applyInventorySnapshot,inventoryOrderSuggestions,getInventoryOrders};')(
-    { dispatchEvent: () => {}, addEventListener: () => {} }, class CustomEvent {},
-  );
-
+const data=await import('../../core/inventory/data.js');
+globalThis.window={dispatchEvent:()=>true};
 data.applyInventorySnapshot({ items: [
-  { itemId: 'target-only', balance: 100, minStock: 1.5, targetStock: 4, unit: 'г', packageQuantity: 60 },
-  { itemId: 'needed', balance: 50, minStock: 1, targetStock: 3, unit: 'г', packageQuantity: 60 },
-  { itemId: 'irrelevant', balance: 0, minStock: 0, targetStock: 0, unit: 'г', packageQuantity: 60 },
-  { itemId: 'manual', balance: 300, minStock: 30, targetStock: 100, unit: 'шт.' },
+  { itemId:'target-only',name:'1', balance: 100, minStock: 1.5, targetStock: 4, unit: 'г', packageQuantity: 60 },
+  { itemId:'needed',name:'2', balance: 50, minStock: 1, targetStock: 3, unit: 'г', packageQuantity: 60 },
+  { itemId:'irrelevant',name:'3', balance: 0, minStock: 0, targetStock: 0, unit: 'г', packageQuantity: 60 },
+  { itemId:'manual',name:'4', balance: 300, minStock: 30, targetStock: 100, unit: 'шт.' },
 ] });
 assert.deepEqual(data.inventoryOrderSuggestions('target').map(x => x.itemId), ['target-only', 'needed']);
 assert.deepEqual(data.inventoryOrderSuggestions('minimum').map(x => x.itemId), ['needed']);
@@ -46,21 +40,22 @@ assert.equal(threshold.inventoryStockBalanceInThresholdUnits({unit:'г',balance:
 // 0.5 tube is already urgent; above 0.5 but below 1 is recommended;
 // every suggestion replenishes to target and buys whole packages.
 data.applyInventorySnapshot({ items: [
-  { itemId:'half-tube',unit:'г',packageQuantity:60,balance:30,minStock:0.5,targetStock:1 },
-  { itemId:'three-quarter',unit:'г',packageQuantity:60,balance:45,minStock:0.5,targetStock:1 },
-  { itemId:'full-tube',unit:'г',packageQuantity:60,balance:60,minStock:0.5,targetStock:1 },
-  { itemId:'no-threshold',unit:'г',packageQuantity:60,balance:0,minStock:0,targetStock:0 },
-  { itemId:'never-configured-absent-colour',unit:'г',packageQuantity:60,balance:0,minStock:null,targetStock:null },
-  { itemId:'one-sided-min-zero',unit:'г',packageQuantity:60,balance:0,minStock:0,targetStock:null },
-  { itemId:'known-net-weight',unit:'г',packageQuantity:null,netPackageWeight:50,balance:20,minStock:0.5,targetStock:1 },
-  { itemId:'zero-without-size',unit:'г',packageQuantity:null,balance:0,minStock:0.5,targetStock:1 },
-  { itemId:'large-stock',unit:'г',packageQuantity:60,balance:90,minStock:1.5,targetStock:3 },
+  { itemId:'half-tube',name:'5',unit:'г',packageQuantity:60,balance:30,minStock:0.5,targetStock:1 },
+  { itemId:'three-quarter',name:'6',unit:'г',packageQuantity:60,balance:45,minStock:0.5,targetStock:1 },
+  { itemId:'full-tube',name:'7',unit:'г',packageQuantity:60,balance:60,minStock:0.5,targetStock:1 },
+  { itemId:'no-threshold',name:'8',unit:'г',packageQuantity:60,balance:0,minStock:0,targetStock:0 },
+  { itemId:'never-configured-absent-colour',name:'9',unit:'г',packageQuantity:60,balance:0,minStock:null,targetStock:null },
+  { itemId:'one-sided-min-zero',name:'10',unit:'г',packageQuantity:60,balance:0,minStock:0,targetStock:null },
+  { itemId:'known-net-weight',name:'11',unit:'г',packageQuantity:null,netPackageWeight:50,balance:20,minStock:0.5,targetStock:1 },
+  { itemId:'zero-without-size',name:'12',unit:'г',packageQuantity:null,balance:0,minStock:0.5,targetStock:1 },
+  { itemId:'large-stock',name:'13',unit:'г',packageQuantity:60,balance:90,minStock:1.5,targetStock:3 },
 ] });
-assert.deepEqual(data.inventoryOrderSuggestions('minimum').map(x=>x.itemId), ['half-tube','never-configured-absent-colour','one-sided-min-zero','known-net-weight','zero-without-size','large-stock']);
-assert.deepEqual(data.inventoryOrderSuggestions('target').map(x=>x.itemId), ['half-tube','three-quarter','never-configured-absent-colour','one-sided-min-zero','known-net-weight','zero-without-size','large-stock']);
+assert.deepEqual(data.inventoryOrderSuggestions('minimum').map(x=>x.itemId), ['half-tube','never-configured-absent-colour','one-sided-min-zero','known-net-weight','large-stock']);
+assert.deepEqual(data.inventoryOrderSuggestions('target').map(x=>x.itemId), ['half-tube','three-quarter','never-configured-absent-colour','one-sided-min-zero','known-net-weight','large-stock']);
 assert.equal(data.inventoryOrderSuggestions('minimum')[0].suggestedQuantity, 30);
 assert.equal(data.inventoryOrderSuggestions('target')[1].urgency, 'normal');
 assert.equal(data.inventoryOrderSuggestions('target')[0].urgency, 'urgent');
+assert.ok(!data.inventoryOrderSuggestions('target').some(item=>item.itemId==='zero-without-size'));
 assert.deepEqual(data.getInventoryOrders(), []);
 
 
