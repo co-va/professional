@@ -15,6 +15,12 @@ assert.equal(get({supplierOffers:[{...primary,isActive:false},secondary]}).baseP
 assert.equal(get({supplierOffers:[{...primary,effectivePrice:0}]}).basePrice,0);
 assert.equal(get({supplierOffers:[],referencePrice:null}).basePrice,null);
 assert.equal(get({baseUnitPrice:null}).baseUnitPrice,null);
+const documentedTube={itemId:'legacy-tube',unit:'г',receiptUnit:'шт.',packageQuantity:85};
+const documentedBottle={itemId:'legacy-bottle',unit:'мл',receiptUnit:'шт.',packageQuantity:250};
+assert.deepEqual(quoteWarehousePurchase(documentedTube,{purchasePrice:1360,receiptUnit:'шт.'},16,'г'),{unit:'г',quantity:16,stockQuantity:16,unitCost:16,amount:256});
+assert.deepEqual(quoteWarehousePurchase(documentedBottle,{purchasePrice:1000,receiptUnit:'шт.'},10,'мл'),{unit:'мл',quantity:10,stockQuantity:10,unitCost:4,amount:40});
+assert.equal(quoteWarehousePurchase({...documentedTube,packageQuantity:1},{purchasePrice:1360,receiptUnit:'шт.'},16,'г').amount,null);
+assert.equal(quoteWarehousePurchase({...documentedTube,grossWeight:0},{purchasePrice:1360,receiptUnit:'шт.'},16,'г').amount,null);
 const read=path=>readFileSync(path,'utf8');
 const stock=read('core/inventory/inventory.js');
 const editor=read('core/inventory/stock-item-editor.js');

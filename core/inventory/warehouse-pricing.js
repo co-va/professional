@@ -151,6 +151,11 @@ export function physicalPricingItem(item){
       if(item.tareWeight!=null&&item.tareWeight!==''&&tareWeight==null)return null;
     }else if(normalizeStockUnit(item.nominalUnit)==='г')measuredAmount=pos(item.nominalQuantity);
   }else if(unit==='мл'&&normalizeStockUnit(item.nominalUnit)==='мл')measuredAmount=pos(item.nominalQuantity);
+  // Older cards can explicitly document the contents of one receipt unit in
+  // stock grams/ml. A legacy default of 1 is not documented contents.
+  if(receipt==='шт.'&&['г','мл'].includes(unit)&&normalizeStockUnit(item.unit)===unit&&
+    measuredAmount==null&&(unit!=='г'||item.grossWeight==null||item.grossWeight==='')&&pos(item.packageQuantity)>1)
+    measuredAmount=pos(item.packageQuantity);
   if(receipt==='уп.'){
     const stock=normalizeStockUnit(item.unit);
     const pack=pos(item.packageQuantity);
