@@ -1,4 +1,5 @@
 import { apiRequest } from './auth.js';
+import { professionalRecordStockEnabled } from './records/stock-save.js';
 
 let serverReady = false;
 let running = false;
@@ -44,7 +45,7 @@ function mutationScope(path = '') {
   if (value.startsWith('/events')) return 'business';
   if (value.startsWith('/notes')) return 'business';
   if (value.startsWith('/business-state/operational')) return 'operational';
-  if (value.startsWith('/business-state/')) return 'business';
+  if (value.startsWith('/business-state/')||value.startsWith('/professional/inventory/records/')) return 'business';
   if (value.startsWith('/tenant-document-archive/')) return 'documents';
   if (value.startsWith('/auxiliary-state/')) return 'auxiliary';
   return '';
@@ -81,7 +82,7 @@ async function send(item) {
 function failedRecordMutationId(item = null) {
   const method = String(item?.options?.method || '').toUpperCase();
   if (method !== 'PUT' && method !== 'DELETE') return '';
-  const match = String(item?.path || '').match(/^\/business-state\/records\/([^/]+)$/);
+  const match = String(item?.path || '').match(/^\/(?:business-state|professional\/inventory)\/records\/([^/]+)$/);
   return match ? decodeURIComponent(match[1]) : '';
 }
 
@@ -197,10 +198,15 @@ export function queueRecordUpsert(record, position = 0) {
   }, 'Не удалось сохранить запись на сервере');
 }
 
+export function recordDeletionPath(recordId,{professional=professionalRecordStockEnabled()}={}){
+  const prefix=professional?'/professional/inventory/records/':'/business-state/records/';
+  return prefix+encodeURIComponent(recordId);
+}
+
 export function queueRecordDelete(id) {
   const recordId = String(id || '').trim();
   if (!recordId) return Promise.resolve();
-  return enqueue(`/business-state/records/${encodeURIComponent(recordId)}`, { method: 'DELETE' }, 'Не удалось удалить запись на сервере');
+  return enqueue(recordDeletionPath(recordId), { method: 'DELETE' }, 'Не удалось удалить запись на сервере');
 }
 
 export function queueEventUpsert(event) {

@@ -208,3 +208,10 @@ console.log('PASS: independent Professional backend, loopback isolation, health,
   await assert.rejects(saveRecordProducts('record',[],{request}),/Нет остатка/);
   assert.deepEqual(sent,[['/professional/inventory/records/record/products','PUT',{products:[]}]]);
 }
+
+
+{
+  const {recordDeletionPath}=await import('../../core/business-persistence.js');
+  assert.equal(recordDeletionPath('record',{professional:true}),'/professional/inventory/records/record');
+  assert.equal(recordDeletionPath('record',{professional:false}),'/business-state/records/record');
+}

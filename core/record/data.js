@@ -113,14 +113,14 @@ export function insertRecordEventRow(row = null) {
   return clone(stored);
 }
 
-export function deleteRecordEventRows(recordId) {
+export function deleteRecordEventRows(recordId,{persist=true}={}) {
   const id = normalizeId(recordId);
   if (!id) return 0;
   const next = eventRowsState.filter((row) => normalizeId(row?.recordId) !== id);
   const removed = eventRowsState.length - next.length;
   if (removed) {
     eventRowsState = next;
-    void queueRecordEventsDelete(id);
+    if(persist)void queueRecordEventsDelete(id);
   }
   return removed;
 }

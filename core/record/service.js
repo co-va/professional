@@ -1,3 +1,4 @@
+import { professionalRecordStockEnabled } from '../records/stock-save.js';
 import { checkTimeAvailability } from '../time/index.js';
 import { preserveNotesForTarget } from '../note/index.js';
 import { deleteRecordRow, hydrateRecordStateFromServer, insertRecordRow, patchRecordRow } from './data.js';
@@ -305,7 +306,9 @@ export function deleteRecord(id) {
   if (!current) return false;
   preserveNotesForTarget('record', current);
   if (!deleteRecordRow(id)) return false;
-  deleteRecordEvents(id);
+  // In the Professional stock transaction the events and warehouse reversal
+  // are already part of the one delete; only update the local event cache.
+  deleteRecordEvents(id,{persist:!professionalRecordStockEnabled()});
   notify('professional:records-changed', { action: 'delete', recordId: id });
   if (current.status !== 'cancelled') {
     notify('professional:time-usage-changed', {
