@@ -2,7 +2,7 @@ import { planUnpaidRecordSale } from './record-sale-edit.mjs';
 import { planRecordSaleReversal } from './record-sale.mjs';
 import { planRecordConsumption } from './record-consumption.mjs';
 
-const path=/^\/records\/([a-zA-Z0-9_-]{1,160})(\/(?:consumables|products))?$/;
+const path=/^\/(?:inventory\/)?records\/([a-zA-Z0-9_-]{1,160})(\/(?:consumables|products))?$/;
 const arr=value=>Array.isArray(value)?value:[];
 const txt=value=>String(value??'').trim();
 const money=value=>Math.round(Math.max(0,Number(String(value??'').replace(',','.'))||0)*100)/100;

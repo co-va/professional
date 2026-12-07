@@ -182,3 +182,17 @@ console.log('PASS: independent Professional backend, loopback isolation, health,
   assert.throws(()=>planRecordSales(old,product(3),now),/Недостаточный остаток/);
   assert.equal(planRecordSales(old,[],now).saleReturn.lines[0].quantity,85);
 }
+
+
+{
+  const {saveRecordStock}=await import('../../core/records/stock-save.js');
+  const sent=[];
+  const request=async (path,options)=>{sent.push({path,options});return {status:503};};
+  const recipe={templates:[]};
+  const result=await saveRecordStock('visit',recipe,{request,professional:true});
+  assert.equal(result.status,503);
+  assert.deepEqual(sent.map(x=>[x.path,x.options.method,JSON.parse(x.options.body)]),
+    [['/professional/inventory/records/visit/consumables','PUT',recipe]]);
+  await saveRecordStock('visit',recipe,{request,professional:false});
+  assert.equal(sent[1].path,'/business-state/records/visit/consumables');
+}

@@ -4,7 +4,7 @@ import { applyNestedTableHierarchy, nestedTableRows, setSharedActionVisible } fr
 import { isV2DesktopWorkspace } from '../../ui/v2/geometry.js';
 import { moveDesktopQTool } from '../../ui/v2/z-layout.js';
 import { HISTORY_ICON } from '../../ui/buttons/index.js';
-import { apiRequest } from '../auth.js';
+import { saveRecordStock } from './stock-save.js';
 import { getInventoryItems } from '../inventory/data.js';
 import { loadInventory, quoteInventoryConsumption } from '../inventory/service.js';
 import { getRecords } from '../record/index.js';
@@ -455,11 +455,7 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
     } catch(e) { error.textContent = text(e.message); return; }
     busy = true; sync(); error.textContent = '';
     try {
-      // Dedicated Core contract. Never send these as product sales, write
-      // local-only facts, or issue manual movements from the frontend.
-      const response = await apiRequest('/business-state/records/' + encodeURIComponent(record.id) + '/consumables', {
-        method: 'PUT', body: JSON.stringify({ templates }), timeoutMs: 60000,
-      });
+      const response = await saveRecordStock(record.id, { templates });
       const payload = await response.json().catch(() => ({}));
       if (response.status === 404) throw new Error('Не удалось сохранить расход.');
       if (!response.ok) throw new Error(Array.isArray(payload.message) ? payload.message.join('; ') : text(payload.message) || 'Не удалось сохранить расход.');
