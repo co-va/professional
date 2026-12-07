@@ -32,9 +32,24 @@ function asArray(value) {
   return Array.isArray(value) ? value : [];
 }
 
+// Procurement display belongs to Professional. Core sends store facts:
+// a confirmed offer quote and the optional entered reference. It does not choose the card value.
+const purchaseValue=value=>{
+  if(value==null||value==='')return null;
+  const price=Number(String(value).replace(',','.'));
+  return Number.isFinite(price)&&price>=0?price:null;
+};
+export function resolveInventoryPurchaseDisplay(item) {
+  const offer=asArray(item.supplierOffers).find(row=>row.isActive!==false&&row.offerId===item.primaryOfferId);
+  const quote=purchaseValue(offer?.effectivePrice);
+  const reference=purchaseValue(item.referencePrice);
+  return {...item,basePrice:quote??(reference==null?null:Math.round((reference+Number.EPSILON)*10000)/10000),
+    basePriceSource:quote!=null?'primary-offer':reference!=null?'reference':'unset',
+    primarySupplier:offer?.supplier||''};
+}
 export function applyInventorySnapshot(value = {}) {
   snapshot = {
-    items: asArray(value?.items),
+    items: asArray(value?.items).map(resolveInventoryPurchaseDisplay),
     lots: asArray(value?.lots),
     movements: asArray(value?.movements),
     orders: asArray(value?.orders),
