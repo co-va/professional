@@ -1,3 +1,4 @@
+import { createRecordStockPlanHandler } from './inventory/record-stock-plan-route.mjs';
 import { createServer } from 'node:http';
 import { pathToFileURL } from 'node:url';
 import { createOrderExportHandler } from './inventory/order-export-route.mjs';
@@ -8,11 +9,13 @@ import { createStockAnalyticsHandler } from './inventory/stock-analytics.mjs';
 // requests to authenticated domain handlers. Read-only domain operations are explicitly registered.
 export function createProfessionalBackend(options = {}) {
   const handleOrderExport = createOrderExportHandler(options);
+  const handleRecordStockPlan = createRecordStockPlanHandler();
   const handleStockAnalytics = createStockAnalyticsHandler(options);
   const server = createServer({ requestTimeout: 30_000, headersTimeout: 10_000 }, async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
     res.setHeader('X-Content-Type-Options', 'nosniff');
+    if (await handleRecordStockPlan(req,res)) return;
     if (await handleStockAnalytics(req, res)) return;
     if (await handleOrderExport(req, res)) return;
     if (req.url !== '/health') {
