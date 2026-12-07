@@ -2,6 +2,7 @@ import { apiRequest, apiResponseJson as responseJson } from '../auth.js';
 import { flushBusinessPersistence } from '../business-persistence.js';
 import { applyFinancePatch, hydrateFinanceFromServer } from './data.js';
 import { financialNumber } from './rules.js';
+import { tryProfessionalJournalCash } from './journal-cash-client.js';
 import { supportsFinancePrepayment } from './prepayment-model.js';
 import './read.js';
 
@@ -169,7 +170,21 @@ export async function recordPaymentIncome({
   if (maxAmount != null && applied > Math.max(0, financialNumber(maxAmount)) + 0.009) return null;
   if (Math.abs(received - applied - tipsTotal) > 0.009) return null;
 
-  if(paymentTiming&&!supportsFinancePrepayment((await refreshFinanceState()).articleCatalog))throw new Error('Обновление Core для предоплаты ещё недоступно.');
+  if(paymentTiming==='settlement'&&source.type==='record'&&!preparedDeposits.length&&!personalAccountTotal&&finalizeDebt!==true){
+    const prepared=await tryProfessionalJournalCash(source.id,{allocations:preparedAllocations,serviceAmount:applied,tips:tipsTotal});
+    if(prepared){
+      const state=await refreshFinanceState();
+      const saved=operationProjection(state.operations.find(row=>row.operationId===prepared.operationId));
+      if(!saved)throw new Error('Оплата сохранена, но ещё не появилась в Журнале. Обновите экран.');
+      prepared.finish();
+      saved.due=0;
+      saved.paymentState='paid';
+      notifyFinanceChanged({action:'payment',paymentId:saved.id,total:saved.total,
+        serviceAmount:saved.serviceAmount,personalAccountAmount:saved.personalAccountAmount,due:0,source:saved.source});
+      return saved;
+    }
+  }
+  if(paymentTiming==='prepayment'&&!supportsFinancePrepayment((await refreshFinanceState()).articleCatalog))throw new Error('Обновление Core для предоплаты ещё недоступно.');
   const response = await apiRequest('/finance/operations/payment', {
     method: 'POST',
     body: JSON.stringify({
