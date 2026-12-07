@@ -6,6 +6,11 @@ image="${1:?Docker image reference required}"
 # unused upstream at closed loopback without enabling any external network.
 container="$(docker run --network none --add-host api.va-tools.ru:127.0.0.1 --detach "$image")"
 trap 'docker rm --force "$container" >/dev/null' EXIT
+# Validate static upstream resolution inside the isolated network namespace.
+if ! docker exec "$container" nginx -t; then
+  docker logs "$container"
+  exit 1
+fi
 
 if ! docker exec -i "$container" node --input-type=module - <<'NODE'
 import assert from 'node:assert/strict';
