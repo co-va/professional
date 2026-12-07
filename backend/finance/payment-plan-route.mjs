@@ -6,6 +6,8 @@ import { planDepositDiscountPayment, planDepositDiscountRefund } from './deposit
 
 import { planFinancePriceCondition } from './price-condition-plan.mjs';
 
+import { planDepositExpiry, planDepositOpening } from './deposit-lifecycle-plan.mjs';
+
 const ROOT = '/finance/payment-plan';
 const reference = /^[wd][0-9]{1,6}$/;
 const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -39,7 +41,14 @@ const priceDeposit = value => shape(value, {
   benefitType: value => typeof value === 'string' && /^[a-z-]{0,24}$/.test(value), percent: amount,
 });
 const extraPrice = value => shape(value, { ref: priceRef, percent: amount });
+const depositTerm = value => shape(value, {
+  ref: priceRef, state: value => ['active','expired','withdrawn','other'].includes(value),
+  termMode: value => typeof value === 'string' && /^[a-z-]{0,24}$/.test(value), endDay: priceDay,
+});
 const inputs = {
+  'deposit-expiry': { today: priceDay, deposits: optionalList(depositTerm) },
+  'deposit-opening': { initialAmount: amount, benefitValue: amount,
+    benefitType: value => typeof value === 'string' && /^[a-z-]{0,24}$/.test(value) },
   'price-condition': {
     mode: value => ['automatic','selected','other'].includes(value), visitDay: priceDay, today: priceDay,
     deposits: optionalList(priceDeposit), extra: optionalList(extraPrice),
@@ -60,7 +69,7 @@ const inputs = {
 };
 const planners = { funding: planPaymentFunding, refund: planPaymentRefund,
   'discount-payment': planDepositDiscountPayment, 'discount-refund': planDepositDiscountRefund,
-  'price-condition': planFinancePriceCondition };
+  'price-condition': planFinancePriceCondition, 'deposit-expiry': planDepositExpiry, 'deposit-opening': planDepositOpening };
 
 export function createPaymentPlanHandler() {
   return async (req, res) => {
