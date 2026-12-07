@@ -254,7 +254,7 @@ try {
     {id:'smoke-catalog-c',name:'Крем другой марки',brand:'Марка Б',category:'Красители',unit:'шт.',listPrice:300}];
   const journalWorkplaceFixture=[{key:'smoke-day-a',name:'Тестовое пространство A',from:'09:00',to:'12:00',timeZone:'Europe/Moscow',color:'#AB80DE'},{key:'smoke-day-b',name:'Тестовое пространство B',from:'10:00',to:'13:00',timeZone:'Europe/Moscow',color:'#6CA57C'}];
   let journalWorkplaces=[],journalDays=[],journalTestProcedures=[],journalTestRecords=[],journalDepositFailure=false;
-  let journalPriceFixture=false, journalPriceSettlement=null, journalPrepaymentFixture=false, prepaymentWrites=0;
+  let journalPriceFixture=false, journalPriceSettlement=null, journalPrepaymentFixture=false, prepaymentWrites=0, journalPaidFixture=0;
   let movementWrite=null,orderAssociationWrite=null,smokeCriteria=[];
   let repairWrites=0,repairReads=0;
   let timelineFixture=false,costReads=0,quoteReads=0;const datedQuotes=[];
@@ -307,7 +307,11 @@ try {
       }
       if(journalPriceFixture){
         const reply=body=>r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(body)});
-        const finance=()=>({settlements:[{source:{type:'record',id:'smoke-price-record'},settlement:journalPriceSettlement}],operations:[],ledger:[]});
+        const source={type:'record',id:'smoke-price-record'};
+        const finance=()=>({settlements:[{source,settlement:journalPriceSettlement}],
+          operations:journalPaidFixture?[{operationId:'smoke-existing-advance',kind:'payment',status:'completed',source,
+            occurredAt:'2026-01-04T12:00:00Z',data:{paymentTiming:'prepayment',total:journalPaidFixture,serviceAmount:journalPaidFixture,
+              settlement:journalPriceSettlement,allocations:[{walletId:'smoke-wallet-0',amount:journalPaidFixture}]}}]:[],ledger:[]});
         if(url.pathname.endsWith('/finance')&&r.request().method()==='GET')return reply(finance());
         if(url.pathname.endsWith('/finance/settlements/record/smoke-price-record')&&r.request().method()==='PUT'){journalPriceSettlement=r.request().postDataJSON().settlement;return reply(finance());}
         if(url.pathname.endsWith('/business-state/records/smoke-price-record')&&r.request().method()==='PUT'){journalTestRecords=[r.request().postDataJSON().record];return reply(journalTestRecords[0]);}
@@ -2134,7 +2138,14 @@ try {
   await retryDiscount.click();
   const prepaymentEntry=existingRecordQ.locator('[data-record-view-payment]');
   await prepaymentEntry.waitFor({state:'visible'});
-  assert.equal(await prepaymentEntry.innerText(),'Предоплата','A future visit has an explicit entry for an eligible advance');
+  assert.match((await prepaymentEntry.innerText()).replace(/\s/g,''),/^Коплате:1000₽$/,'The entry shows outstanding amount, not the internal payment type');
+  assert.equal(await prepaymentEntry.evaluate(node=>!!node.closest('[data-v2-q-header]')),true);
+  assert.equal(await existingRecordQ.locator('[data-v2-q-body] [data-record-view-payment]').count(),0,'No duplicate bottom payment action');
+  const paymentGeometry=await prepaymentEntry.evaluate(node=>{
+    const header=node.closest('[data-v2-q-header]'),back=header.querySelector('[data-v2-z-dismiss]'),r=node.getBoundingClientRect(),b=back.getBoundingClientRect();
+    return {width:r.width,available:header.clientWidth,r:r.right,left:b.right,centerDelta:Math.abs(r.top+r.height/2-b.top-b.height/2)};
+  });
+  assert.ok(paymentGeometry.width<paymentGeometry.available*.75&&paymentGeometry.r>paymentGeometry.left&&paymentGeometry.centerDelta<2,'Compact payment action shares the Back row: '+JSON.stringify(paymentGeometry));
   journalPrepaymentFixture=true;
   const advance=page.locator('[data-record-payment-entry-host]');
   const advanceRow=advance.locator('[data-payment-allocation-row="0"]');
@@ -2184,7 +2195,7 @@ try {
   console.log('PASS: flexible prepayment amount and wallet order on mobile; optional second row; no money posted');
 
   await page.clock.setSystemTime(new Date(2026,0,5,12,0));
-  console.log('PASS: Journal exposes an explicit prepayment entry for a future eligible record');
+  console.log('PASS: Journal shows only outstanding-to-pay in the compact Back row');
   await existingRecordQ.locator('[data-record-view-service-settings]').click();
   await page.locator('[data-record-view-service-index="0"]').click();
   const adjustmentDuration=page.locator('[data-duration-picker="recordProcedureDuration"]');
@@ -2450,5 +2461,13 @@ try {
   await openPriceRecord();
   assert.match((await paymentText()).replace(/\s/g,''),/15200/,'Corrected price survives reload');
   console.log('PASS: stale unpaid settlement includes newly added procedure; 7000 → 9000, 20% discount, persisted Record and Finance, reload');
+  journalPaidFixture=1000;
+  await openPriceRecord();
+  const paidStat=existingRecordQ.locator('[data-record-paid-amount]');
+  await paidStat.waitFor({state:'visible'});
+  assert.match((await paidStat.innerText()).replace(/\s/g,''),/^1000₽$/,'Saved advance is visible as money already paid inside the card');
+  assert.match((await paymentText()).replace(/\s/g,''),/^Коплате:14200₽$/,'Same header labels the remaining balance after the advance');
+  console.log('PASS: saved partial advance is visible in the card and deducted from the header balance');
+
   assert.equal(errors.length,0,errors.join('\n'));
 } finally {await browser.close();}
