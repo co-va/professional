@@ -2600,10 +2600,11 @@ try {
     const remove = node.parentElement.querySelector('[data-record-view-delete]').getBoundingClientRect();
     const headings=[...node.querySelectorAll('h3')];
     return { twoColumns: right.left > left.left && Math.abs(left.top-right.top)<2,
-      compactRight: remove.width>38 && remove.width<120 && remove.left>=right.left-3,
-      boldHeadings: headings.length===2 && headings.every(h=>Number(getComputedStyle(h).fontWeight)>=700) };
+      compactRight: remove.width>38 && remove.width<120 && Math.abs(remove.right-right.right)<4,
+      boldHeadings: headings.length===2 && headings.every(h=>Number(getComputedStyle(h).fontWeight)>=700),
+      geometry: { width:remove.width, right:remove.right, columnRight:right.right } };
   });
-  assert.deepEqual(groupGeometry,{twoColumns:true,compactRight:true,boldHeadings:true});
+  assert.ok(groupGeometry.twoColumns&&groupGeometry.compactRight&&groupGeometry.boldHeadings,JSON.stringify(groupGeometry));
   assert.equal(await recordActions.locator('[data-record-view-delete]').innerText(),'Удалить');
   await recordActions.locator('[data-record-view-correct]').click();
   const timeAction = page.locator('[data-records-correct-time]');
