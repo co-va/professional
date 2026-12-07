@@ -20,6 +20,8 @@ import { planCanonicalFinanceSettlement } from './canonical-settlement-plan.mjs'
 
 import { planManualFinance } from './manual-finance-plan.mjs';
 
+import { planSpecialFinance } from './special-finance-plan.mjs';
+
 const ROOT = '/finance/payment-plan';
 const reference = /^[wd][0-9]{1,6}$/;
 const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -96,6 +98,9 @@ const manualLine = value => shape(value, {
 });
 const manualAllocation = value => shape(value, { ref:manualWallet, amount });
 const inputs = {
+  'special-finance': { kind:historyEnum, amount, fromPresent:optionalBoolean, toPresent:optionalBoolean,
+    sameWallet:optionalBoolean, walletPresent:optionalBoolean, correction:optionalBoolean,
+    role: value => value == null || ['raise','self','external'].includes(value) },
   'manual-finance': { lines:optionalList(manualLine), allocations:optionalList(manualAllocation), defaultWallet:manualWallet },
   'canonical-settlement': { pricePercent: amount, items: optionalList(settlementItem) },
   'operation-change': {
@@ -149,7 +154,7 @@ const inputs = {
 const planners = { funding: planPaymentFunding, refund: planPaymentRefund,
   'discount-payment': planDepositDiscountPayment, 'discount-refund': planDepositDiscountRefund,
   'price-condition': planFinancePriceCondition, 'deposit-expiry': planDepositExpiry, 'deposit-opening': planDepositOpening, 'deposit-funding': planDepositFunding, 'deposit-history': planDepositHistory, 'personal-account': planPersonalAccount,
-  'settlement-execution': planSettlementExecution, 'personal-refund': planPersonalAccountRefund, 'operation-change': planOperationChange, 'canonical-settlement': planCanonicalFinanceSettlement, 'manual-finance': planManualFinance };
+  'settlement-execution': planSettlementExecution, 'personal-refund': planPersonalAccountRefund, 'operation-change': planOperationChange, 'canonical-settlement': planCanonicalFinanceSettlement, 'manual-finance': planManualFinance, 'special-finance': planSpecialFinance };
 
 export function createPaymentPlanHandler() {
   return async (req, res) => {
