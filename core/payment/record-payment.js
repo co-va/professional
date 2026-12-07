@@ -38,7 +38,7 @@ import { flushBusinessPersistence } from '../business-persistence.js';
 import { loadWalletCatalog } from '../runtime/auxiliary-state.js';
 import { getProfile } from '../profile/data.js';
 import { readOnlyReceipt } from '../../ui/receipt/index.js';
-import { calculateSettlement, financialMoney } from '../finance/rules.js';
+import { financialMoney } from '../finance/rules.js';
 import { supportsFinancePrepayment, recordPaymentTiming, recordPaymentPresentation, canOpenRecordPrepayment } from '../finance/prepayment-model.js';
 
 const money = (value) => `${new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 }).format(Number(value || 0)).replaceAll('\u00a0', ' ')} ₽`;
@@ -485,89 +485,6 @@ async function openPaymentEntry(record, onCompleted = () => {}, inlineHost = nul
   return layer;
 }
 
-// Explicit Preview example: no financial writes. The production financial
-// command needs its own atomic Core persistence contract.
-function paymentPurposePreviewEnabled(payment) {
-  return location.hostname === 'professional-volokovykh.msk1.amvera.tech'
-    && paymentAllocations(payment).length > 0;
-}
-
-function paymentPurposePreviewDraft(record, payment, additionalAmount) {
-  const allocations = paymentAllocations(payment);
-  const receipts = financialMoney(allocations.reduce((sum, row) => sum + Number(row.amount || 0), 0));
-  const refunded = financialMoney(getRefundsForPayment(payment.id).reduce((sum, row) => sum + Number(row.total || 0), 0));
-  const credit = Math.min(financialMoney(payment.serviceAmount), financialMoney(receipts - Number(payment.tips || 0) - refunded));
-  const previous = settlementForRecord(record);
-  const sourceItems = previous?.items || [];
-  const settlement = calculateSettlement(sourceItems.map(({ pricePercent, ...item }) => item), { pricePercent: 20 });
-  const principal = financialMoney(credit + additionalAmount);
-  const amountDue = financialMoney(75000 - principal);
-  const serviceDebit = settlement.planTotal;
-  const canPreview = credit > 0 && principal <= 75000 && sourceItems.length > 0
-    && sourceItems.every(item => item.sourceType !== 'product') && principal >= serviceDebit;
-  return { credit, additionalAmount, principal, amountDue, serviceDebit,
-    balance: financialMoney(principal - serviceDebit), canPreview };
-}
-
-function currentRecordPaymentPurpose(payment) {
-  return payment.paymentTiming === 'prepayment' ? 'advance' : 'payment';
-}
-
-function recordPaymentPurposeOptions(payment) {
-  // The receipt keeps its server-recorded timing. It isn't a type switch.
-  const current = currentRecordPaymentPurpose(payment);
-  return [
-    { value: current, label: current === 'advance' ? 'Предоплата' : 'Оплата' },
-    { value: 'program-example', label: 'Взнос по программе' },
-    { value: 'account-example', label: 'Личный счёт' },
-  ];
-}
-
-function mountPaymentPurposeExample(host, record, payment, standard, actionHost, syncStandard) {
-  const pick = host.querySelector('[name="recordPaymentPurpose"]');
-  const panel = host.querySelector('[data-record-payment-purpose-example]');
-  const discussion = host.querySelector('[data-record-payment-purpose-discussion]');
-  const program = panel.querySelector('[name="recordPaymentPurposeProgram"]');
-  const details = panel.querySelector('[data-payment-purpose-details]');
-  const extra = panel.querySelector('[name="recordPaymentPurposeExtra"]');
-  const preview = panel.querySelector('[data-payment-purpose-result]');
-  const status = panel.querySelector('[data-payment-purpose-status]');
-  const refresh = () => {
-    const programSelected = pick.value === 'program-example';
-    const changed = pick.value !== currentRecordPaymentPurpose(payment);
-    panel.hidden = !programSelected;
-    discussion.hidden = !changed || programSelected;
-    if (standard) standard.hidden = changed;
-    syncStandard();
-    if (!changed) return;
-    if (!programSelected) { actionHost.replaceChildren(); return; }
-    details.hidden = program.value !== 'example';
-    if (details.hidden) { actionHost.replaceChildren(); return; }
-    const draft = paymentPurposePreviewDraft(record, payment, financialMoney(extra.value));
-    preview.innerHTML = readOnlyReceipt({ totals: [
-      { label: 'Зачёт из платежа', value: money(draft.credit) },
-      { label: 'Новый взнос (пример)', value: money(draft.additionalAmount) },
-      { label: 'Внесено по программе', value: money(draft.principal) },
-      { label: 'Осталось внести', value: money(draft.amountDue) },
-      { label: 'Услуга со скидкой 20%', value: money(draft.serviceDebit) },
-      ...(draft.canPreview ? [{ label: 'Остаток на услуги', value: money(draft.balance), strong: true }] : []),
-    ] });
-    status.textContent = draft.canPreview ? '' : draft.principal > 75000
-      ? 'Взнос больше номинала примера.' : draft.principal < draft.serviceDebit
-        ? 'Для примера добавь взнос, чтобы хватило на услугу.' : 'Для этой оплаты пример зачёта недоступен.';
-    actionHost.innerHTML = button('Проверить', { variant: 'secondary', className: 'ui-button--content-width',
-      data: 'data-payment-purpose-try', disabled: !draft.canPreview });
-    actionHost.querySelector('[data-payment-purpose-try]')?.addEventListener('click', () => {
-      if (!draft.canPreview) return;
-      status.textContent = 'Пример проверен. Исходный платёж и кошелёк не изменились.';
-    });
-  };
-  pick.addEventListener('change', refresh);
-  program.addEventListener('change', refresh);
-  extra.addEventListener('input', refresh);
-  refresh();
-}
-
 function allocationSignature(state) {
   const values = (rows, key) => (rows || []).map(row => [String(row[key] || ''), financialMoney(row.amount)])
     .sort(([a,x],[b,y]) => a.localeCompare(b) || x-y);
@@ -577,38 +494,22 @@ function allocationSignature(state) {
   ]);
 }
 
-function createPaymentCorrectionBlock(host, record, payment, { wallets, deposits, sourceError, exampleOnly }, onChange) {
+function createPaymentCorrectionBlock(host, record, payment, { wallets, deposits, sourceError }, onChange) {
   const serviceAmount = Math.max(0, Number(payment.serviceAmount || 0));
   const initialAllocations = paymentAllocations(payment);
   const initialDepositAllocations = paymentDepositAllocations(payment);
-  const purposeExample = paymentPurposePreviewEnabled(payment);
-  const purposeField = purposeExample ? select({
-    label: 'Назначение', name: 'recordPaymentPurpose', value: currentRecordPaymentPurpose(payment),
-    options: recordPaymentPurposeOptions(payment),
-  }) : '';
-  const dateField = exampleOnly ? '' : datePicker({
+  const purposeField = field({
+    label: 'Назначение', name: 'recordPaymentPurpose', readonly: true,
+    value: payment.paymentTiming === 'prepayment' ? 'Предоплата' : 'Оплата',
+  });
+  const dateField = datePicker({
     label: 'Дата', name: 'recordPaymentCorrectionDate', value: paymentDateValue(payment), showYear: false,
     modalVariant: 'bottom', modalClassName: 'modal--form-sheet', modalSurface: 'app', allowClear: false,
   });
   host.insertAdjacentHTML('beforeend', `
     <h3 class="record-payment-section-heading record-payment-section-heading--amount" data-record-payment-correction-summary>${money(payment.total)}</h3>
-    <div data-record-payment-purpose-date>${purposeField && dateField
-      ? twoColumnLayout(purposeField, dateField, { ariaLabel: 'Назначение и дата' }) : purposeField || dateField}</div>
-    ${purposeExample ? `
-    <div data-record-payment-purpose-discussion hidden>
-      <p class="ui-list__secondary" role="status">Вариант для обсуждения. Платёж не меняется.</p>
-    </div>
-    <div data-record-payment-purpose-example hidden><div class="form-grid">
-      ${select({ label: 'Программа', name: 'recordPaymentPurposeProgram', value: '',
-        options: [{ value: '', label: 'Выбрать программу' }, { value: 'example', label: 'Тестовая программа' }] })}
-      <div data-payment-purpose-details hidden><div class="form-grid">
-      <p class="ui-list__secondary">Тестовая программа: 75 000 ₽, скидка 20%. Деньги не проводятся.</p>
-      ${field({ label: 'Дополнительный взнос (пример)', name: 'recordPaymentPurposeExtra', type: 'number', value: 0, min: 0, step: '0.01', inputmode: 'decimal' })}
-      <div data-payment-purpose-result></div>
-      <p class="ui-list__secondary" role="status" data-payment-purpose-status></p>
-      </div></div>
-    </div></div>` : ''}
-    ${exampleOnly ? '' : sourceError
+    <div data-record-payment-purpose-date>${twoColumnLayout(purposeField, dateField, { ariaLabel: 'Назначение и дата' })}</div>
+    ${sourceError
       ? `<div data-record-payment-original-fields><p class="ui-list__secondary" role="status">${escapeHtml(sourceError)}</p></div>`
       : `<div data-record-payment-original-fields><div class="form-grid">
       ${paymentMethods({ wallets, deposits, total: serviceAmount, showAction: false, showTotal: false, initialAllocations, initialDepositAllocations })}
@@ -618,13 +519,10 @@ function createPaymentCorrectionBlock(host, record, payment, { wallets, deposits
   let allocationState = null;
   let initialSignature = null;
   const dateInput = host.querySelector('[name="recordPaymentCorrectionDate"]');
-  const purpose = host.querySelector('[name="recordPaymentPurpose"]');
   const initialDate = String(dateInput?.value || '');
   const isDirty = () => String(dateInput?.value || '') !== initialDate
     || (initialSignature !== null && allocationSignature(allocationState) !== initialSignature);
-  const isPurposeDraft = () => Boolean(purpose && purpose.value !== currentRecordPaymentPurpose(payment));
-  const canSave = () => !exampleOnly && isDirty() && !isPurposeDraft() && Boolean(allocationState?.valid && dateInput?.value);
-  const purposeAction = document.createElement('span');
+  const canSave = () => isDirty() && Boolean(allocationState?.valid && dateInput?.value);
   const methods = host.querySelector('[data-payment-methods]');
   if (methods) initPaymentMethods(methods, {
     onChange: (next) => {
@@ -635,10 +533,8 @@ function createPaymentCorrectionBlock(host, record, payment, { wallets, deposits
   });
   dateInput?.addEventListener('input', onChange);
   dateInput?.addEventListener('change', onChange);
-  if (purposeExample) mountPaymentPurposeExample(host, record, payment,
-    host.querySelector('[data-record-payment-original-fields]'), purposeAction, onChange);
   return {
-    host, isDirty, isPurposeDraft, canSave, purposeAction,
+    host, isDirty, canSave,
     save: () => {
       const originalTime = new Date(payment.occurredAt || payment.paidAt || '');
       if (!Number.isFinite(originalTime.getTime())) throw new Error('В исходном платеже не указано время.');
@@ -675,8 +571,6 @@ async function openPaymentCorrection(record, onSaved = () => {}) {
   let revision = 0;
   let savingCorrection = false;
   const recordId = String(record.id);
-  const exam = payment => paymentPurposePreviewEnabled(payment)
-    && new URLSearchParams(location.search).get('payment-purpose') === 'example';
 
   async function renderEditors() {
     const currentRevision = ++revision;
@@ -685,15 +579,13 @@ async function openPaymentCorrection(record, onSaved = () => {}) {
     const payments = (state.payments || []).filter(payment => payment?.id);
     if (!payments.length) { layer.v2Close?.(); return; }
     let wallets = [], availableDeposits = [], sourceError = '';
-    if (!payments.every(exam)) {
-      try {
-        const key = String(personForRecord(current)?.key || personForRecord(current)?.id || '');
-        [wallets, availableDeposits] = await Promise.all([
-          loadWalletCatalog(),
-          key ? listPersonDeposits(key, current.date) : Promise.resolve([]),
-        ]);
-      } catch (error) { sourceError = String(error?.message || 'Не удалось загрузить источники оплаты'); }
-    }
+    try {
+      const key = String(personForRecord(current)?.key || personForRecord(current)?.id || '');
+      [wallets, availableDeposits] = await Promise.all([
+        loadWalletCatalog(),
+        key ? listPersonDeposits(key, current.date) : Promise.resolve([]),
+      ]);
+    } catch (error) { sourceError = String(error?.message || 'Не удалось загрузить источники оплаты'); }
     const depositsByPayment = await Promise.all(payments.map(payment => depositsForRecord(current, payment, availableDeposits)));
     if (!layer.isConnected || revision !== currentRevision) return;
     if (header) host.replaceChildren();
@@ -712,20 +604,16 @@ async function openPaymentCorrection(record, onSaved = () => {}) {
     };
     const syncPrimary = () => {
       if (!ready || !layer.isConnected || revision !== currentRevision || savingCorrection || paymentInFlightRecords.has(recordId)) return;
-      const active = editors.find(editor => editor.isDirty() || editor.isPurposeDraft());
+      const active = editors.find(editor => editor.isDirty());
       editors.forEach(editor => { editor.host.inert = Boolean(active && active !== editor); });
       if (active) resetDraft();
       if (!entry.hidden && entry.dataset.paymentEntryRetry !== 'true') return;
-      if (active?.isPurposeDraft()) {
-        primaryHost.replaceChildren(active.purposeAction);
-        return;
-      }
       primaryHost.innerHTML = active
         ? active.canSave() ? button('Сохранить', { variant: 'secondary', className: 'ui-button--content-width', data: 'data-record-payment-correction-submit' }) : ''
-        : !payments.every(exam) && outstanding > 0.009 && current.status !== 'cancelled'
+        : outstanding > 0.009 && current.status !== 'cancelled'
           ? button('К оплате: '+money(outstanding), { className: 'ui-button--content-width', data: 'data-record-payment-correction-continue' }) : '';
       primaryHost.querySelector('[data-record-payment-correction-continue]')?.addEventListener('click', event => {
-        if (editors.some(editor => editor.isDirty() || editor.isPurposeDraft()) || (!entry.hidden && entry.dataset.paymentEntryRetry !== 'true')) return;
+        if (editors.some(editor => editor.isDirty()) || (!entry.hidden && entry.dataset.paymentEntryRetry !== 'true')) return;
         void openPaymentEntry(current, () => { onSaved(); void renderEditors(); }, entry, event.currentTarget, syncPrimary);
       });
       primaryHost.querySelector('[data-record-payment-correction-submit]')?.addEventListener('click', async event => {
@@ -751,7 +639,7 @@ async function openPaymentCorrection(record, onSaved = () => {}) {
       section.setAttribute('data-record-payment-receipt', payment.id);
       host.append(section);
       editors.push(createPaymentCorrectionBlock(section, current, payment, {
-        wallets, deposits:depositsByPayment[index], sourceError, exampleOnly:exam(payment),
+        wallets, deposits:depositsByPayment[index], sourceError,
       }, syncPrimary));
     });
     host.append(entry);
