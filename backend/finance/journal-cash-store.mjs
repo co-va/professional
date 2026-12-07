@@ -16,13 +16,17 @@ export function createJournalCashStore({
       headers:{authorization,'x-professional-journal-key':key,accept:'application/json',
         ...(method==='POST'?{'content-type':'application/json'}:{})},
       ...(method==='POST'?{body:JSON.stringify(plan)}:{})});
-    if(!response.ok)throw Object.assign(new Error('JOURNAL_STORAGE_REJECTED'),{status:response.status});
+    if(!response.ok){
+      const error=await response.json().catch(()=>({}));
+      throw Object.assign(new Error('JOURNAL_STORAGE_REJECTED'),{status:response.status,detail:typeof error.message==='string'?error.message:''});
+    }
     return response.json();
   }
   return {
     facts:v=>send('GET',v),commit:v=>send('POST',v),
     recordStockFacts:({itemIds,saleEdit,...v})=>send('POST',{...v,plan:{itemIds,saleEdit}},'/stock-facts'),
     commitRecordStock:({itemIds,plan,saleEdit,...v})=>send('POST',{...v,plan:{itemIds,plan,saleEdit}},'/stock-commit'),
+    legacyPaymentWithStock:({payment,stockPlan,...v})=>send('POST',{...v,plan:{payment,stockPlan}},'/payment-with-stock'),
     deleteRecordStock:({plan,...v})=>send('POST',{...v,plan:{plan}},'/stock-delete'),
   };
 }

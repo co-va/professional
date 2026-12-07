@@ -2,7 +2,7 @@ import { planUnpaidRecordSale } from './record-sale-edit.mjs';
 import { planRecordSaleReversal } from './record-sale.mjs';
 import { planRecordConsumption } from './record-consumption.mjs';
 
-const path=/^\/(?:inventory\/)?records\/([a-zA-Z0-9_-]{1,160})(\/(?:consumables|products))?$/;
+const path=/^\/(?:inventory\/)?records\/([a-zA-Z0-9_-]{1,160})(\/(?:consumables|products|payment-with-stock))?$/;
 const arr=value=>Array.isArray(value)?value:[];
 const txt=value=>String(value??'').trim();
 const money=value=>Math.round(Math.max(0,Number(String(value??'').replace(',','.'))||0)*100)/100;
@@ -53,10 +53,37 @@ export function createRecordConsumptionHandler({journalCashStore:store}={}) {
   return async(req,res)=>{
     const match=path.exec(req.url??'');
     if(!match)return false;
-    const deleting=!match[2], selling=match[2]==='/products';
+    const deleting=!match[2], selling=match[2]==='/products', paying=match[2]==='/payment-with-stock';
     if(deleting&&req.method!=='DELETE')return false;
-    if(!deleting&&req.method!=='PUT'){res.setHeader('Allow','PUT');return reply(res,405,{message:'Метод не поддерживается.'});}
+    const method=paying?'POST':'PUT';
+    if(!deleting&&req.method!==method){res.setHeader('Allow',method);return reply(res,405,{message:'Метод не поддерживается.'});}
     if(!/^Bearer [^\s]+$/.test(req.headers.authorization??''))return reply(res,401,{message:'Требуется авторизация.'});
+    if(paying){
+      if(!store?.recordStockFacts||!store?.legacyPaymentWithStock)return reply(res,503,{message:'Сохранение оплаты недоступно.'});
+      const recordId=match[1],authorization=req.headers.authorization;
+      let payment;
+      try{
+        payment=await parseJson(req);
+        if(payment?.source?.type!=='record'||payment?.source?.id!==recordId)throw Error('Неверная запись оплаты.');
+      }catch{return reply(res,400,{message:'Некорректная оплата записи.'});}
+      try{
+        const facts=await store.recordStockFacts({authorization,recordId,itemIds:[]});
+        if(facts?.record?.id!==recordId)throw Error('INCOMPLETE_STOCK_FACTS');
+        let stockPlan=null;
+        if(payment.paymentTiming!=='prepayment'&&facts.record.consumableTemplates?.length){
+          // The existing finance transaction decides if funds close the
+          // charge. It may discard this plan for a partial or historic
+          // payment, but may never compute another warehouse plan.
+          try{stockPlan=planRecordConsumption(facts,{templates:facts.record.consumableTemplates},{phase:'posted'});}
+          catch{stockPlan=null;}
+        }
+        const result=await store.legacyPaymentWithStock({authorization,recordId,payment,stockPlan});
+        return reply(res,200,result);
+      }catch(error){
+        const status=[400,401,403,404,409].includes(error.status)?error.status:502;
+        return reply(res,status,{message:error.detail|| (status===409?'Расход или запись изменились. Обновите Журнал.':'Не удалось сохранить оплату.')});
+      }
+    }
     if(selling){
       if(!store?.recordStockFacts||!store?.commitRecordStock)return reply(res,503,{message:'Сохранение продажи недоступно.'});
       const recordId=match[1],authorization=req.headers.authorization;
