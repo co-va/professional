@@ -26,6 +26,18 @@ try {
   assert.equal((await send({ ...input, facts: { allocations: [{ walletId: 'actual-id', amount: 2 }] } })).status, 400);
   assert.equal((await send({ ...input, intent: 'constructor' })).status, 400);
   assert.equal((await send({ ...input, revision: 'too short' })).status, 400);
+  const persistedDiscount = { sourcePresent: true, netAmount: 100, benefitAmount: 25 };
+  const discountedRefund = await send({ intent: 'discount-refund', revision, facts: {
+    saved: persistedDiscount, netAmount: 30, refundedBefore: 20,
+  } });
+  assert.equal(discountedRefund.status, 200);
+  assert.deepEqual([discountedRefund.body.plan.source, discountedRefund.body.plan.netAmount, discountedRefund.body.plan.benefitAmount], ['saved', 30, 7.5]);
+  assert.deepEqual((await send({ intent: 'discount-payment', revision, facts: {
+    sourcePresent: false, programType: 'other', netAmount: 20,
+  } })).body, { revision, plan: null });
+  assert.equal((await send({ intent: 'discount-payment', revision, facts: {
+    sourcePresent: true, programType: 'deposit', depositId: 'private-id',
+  } })).status, 400);
   assert.equal((await send(input, '/other')).status, 404);
   assert.equal((await fetch(root + '/finance/payment-plan')).status, 405);
 } finally {
