@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { paymentCreditTargets } from '../../backend/finance/payment-credit-targets.mjs';
+import { paymentCreditTargets, readPaymentCreditTargets } from '../../backend/finance/payment-credit-targets.mjs';
 
 const day = '2026-12-07';
 const fundingHandler = () => { throw Error('A selector must never post money'); };
@@ -33,4 +33,25 @@ test('new implemented capabilities are listed automatically, without a UI type l
     data('ten','Десять визитов'), data('blocked','Недоступна'),
   ],isAvailable: programme=>programme.id !== 'blocked'}]);
   assert.deepEqual(options,[account,{ kind:'program',type:'subscription',programId:'ten',value:'program:subscription:ten',label:'Десять визитов' }]);
+});
+
+test('current catalogue picks up issuing, pausing and removing a programme without local changes', async () => {
+  let records = [];
+  let reads = 0;
+  let forbiddenReads = 0;
+  const config = { creditPersonalAccount:fundingHandler,registered:[
+    {type:'deposit',creditExistingPayment:fundingHandler,readPrograms:async()=>{reads++;return records;}},
+    {type:'bonus',creditExistingPayment:fundingHandler,readPrograms:async()=>{forbiddenReads++;return [];}},
+  ]};
+  assert.deepEqual(await readPaymentCreditTargets(day,config),[account]);
+  records=[data('issued','20% на услуги')];
+  assert.deepEqual((await readPaymentCreditTargets(day,config)).map(x=>x.label),['Личный счёт','20% на услуги']);
+  records=[{...records[0],status:'paused'}];
+  assert.deepEqual(await readPaymentCreditTargets(day,config),[account]);
+  assert.equal(reads,3);
+  assert.equal(forbiddenReads,0);
+});
+test('business day is explicit and invalid calendar days do not expose options', () => {
+  assert.throws(()=>targets(undefined),/INVALID_BUSINESS_DAY/);
+  assert.throws(()=>targets('2026-02-31'),/INVALID_BUSINESS_DAY/);
 });
