@@ -2491,6 +2491,15 @@ try {
   if (await paymentChoice.isVisible()) await paymentChoice.click();
   await assignment.waitFor({state:'visible'});
   assert.match((await assignment.locator('[data-record-payment-correction-summary]').innerText()).replace(/\s/g,''), /Оплачено1000₽.*Коплате14200₽/);
+  const purposeTrigger = assignment.locator('.ui-select').filter({has:page.locator('[name="recordPaymentPurpose"]')}).locator('[data-ui-select-trigger]');
+  assert.equal((await purposeTrigger.innerText()).trim(),'Предоплата');
+  const gaps = await assignment.evaluate(host=>{
+    const summary = host.querySelector('[data-record-payment-correction-summary]').getBoundingClientRect();
+    const purpose = host.querySelector('[name="recordPaymentPurpose"]').closest('.form-grid').getBoundingClientRect();
+    return { gap: purpose.top-summary.bottom, display:getComputedStyle(host).display };
+  });
+  assert.equal(gaps.display,'flex');
+  assert.ok(gaps.gap>=0&&gaps.gap<=16,'Payment layout must not spread rows vertically: '+JSON.stringify(gaps));
   const continuePayment = page.locator('[data-record-payment-correction-continue]');
   const correctionSave = page.locator('[data-record-payment-correction-submit]');
   assert.equal(await correctionSave.count(),0,'Opening the editor must not show Save');
@@ -2515,7 +2524,7 @@ try {
   await editPayment.click();
   await assignment.waitFor({state:'visible'});
 
-  await assignment.locator('.ui-select').filter({has:page.locator('[name="recordPaymentPurpose"]')}).locator('[data-ui-select-trigger]').click();
+  await purposeTrigger.click();
   await page.locator('[data-ui-select-option][data-value="deposit-example"]').click();
   await assignment.locator('[name="recordPaymentPurposeExtra"]').fill('29000');
   const summary = assignment.locator('[data-payment-purpose-result]');
