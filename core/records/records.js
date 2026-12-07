@@ -40,8 +40,9 @@ import {
   getAvailabilityGrid,
   minutesToTime,
   timeToMinutes,
+  zonedIntervalMoment,
 } from '../time/index.js';
-import { getWorkplaces, getWorkplaceWorkingDates } from '../workplace-time.js';
+import { getWorkplaces, getWorkplaceWorkingDates, workplaceForId } from '../workplace-time.js';
 import { getProfile } from '../profile/data.js';
 import { workplaceCardAppearance, workplaceCardFields, workplaceCardPhoto } from '../profile/card-presentation.js';
 import { getRecordPaymentState, resolveRecordSettlement } from '../finance/index.js';
@@ -357,6 +358,7 @@ export function openRecords({
   record = null,
   person = null,
   initialStep = '',
+  scheduleOnly = false,
   workplaceId = '',
   date = '',
   timeHint = '',
@@ -864,7 +866,7 @@ export function openRecords({
 
   const renderCorrectionMenu = () => {
     enterStep('correction', renderCorrectionMenu);
-    const actions = [
+    const actions = scheduleOnly ? [['Дата', 'date'], ['Время', 'time']] : [
       ['Пространство', 'workplace'],
       ['Услуги', 'procedures'],
       ['Дата', 'date'],
@@ -1003,7 +1005,15 @@ export function openRecords({
         };
         try {
           let saved;
-          if (state.recordId) {
+          if (state.recordId && scheduleOnly) {
+            const current = getRecord(state.recordId);
+            const zone = workplaceForId(current?.workplaceId)?.timeZone;
+            const start = current && zonedIntervalMoment(current, 'from', zone);
+            const nextStart = current && zonedIntervalMoment({ ...current, date: state.date, from: state.from, to: state.to }, 'from', zone);
+            if (!start || !nextStart || start.getTime() <= Date.now() || nextStart.getTime() <= Date.now() || current.completed)
+              throw new Error('Время визита уже наступило. Перенос недоступен.');
+            saved = updateRecord(state.recordId, { date: state.date, from: state.from, to: state.to }, { actionContext });
+          } else if (state.recordId) {
             const primary = state.people[0] || state.person;
             const editCapacity = groupCapacity(state.procedures);
             saved = updateRecord(state.recordId, {
@@ -1082,7 +1092,7 @@ export function openRecords({
       state.correcting = true;
       // Gear → add service keeps existing services/prices intact; it opens
       // the existing Record service selector instead of a second editor.
-      if (initialStep === 'procedures') renderProcedures();
+      if (initialStep === 'procedures' && !scheduleOnly) renderProcedures();
       else renderCorrectionMenu();
       return;
     }
