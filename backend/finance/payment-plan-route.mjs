@@ -16,6 +16,8 @@ import { planPersonalAccountRefund, planSettlementExecution } from './settlement
 
 import { planOperationChange } from './operation-change-plan.mjs';
 
+import { planCanonicalFinanceSettlement } from './canonical-settlement-plan.mjs';
+
 const ROOT = '/finance/payment-plan';
 const reference = /^[wd][0-9]{1,6}$/;
 const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -81,7 +83,13 @@ const reversalEntry = value => shape(value, {
   ref: value => typeof value === 'string' && /^l[0-9]{1,6}$/.test(value),
   direction: value => ['IN','OUT','other'].includes(value),
 });
+const settlementItem = value => shape(value, {
+  ref: value => typeof value === 'string' && /^i[0-9]{1,6}$/.test(value),
+  kind: value => ['product','procedure','other'].includes(value), price: amount,
+  correctionMode: value => ['percent','money','none'].includes(value), correctionPercent: amount, correctionMoney: amount,
+});
 const inputs = {
+  'canonical-settlement': { pricePercent: amount, items: optionalList(settlementItem) },
   'operation-change': {
     mode: value => ['correct','payment-correction','cancel','reverse-entries'].includes(value),
     kind: historyEnum, status: historyEnum, source: historyEnum, related: optionalBoolean, depositLinked: optionalBoolean,
@@ -133,7 +141,7 @@ const inputs = {
 const planners = { funding: planPaymentFunding, refund: planPaymentRefund,
   'discount-payment': planDepositDiscountPayment, 'discount-refund': planDepositDiscountRefund,
   'price-condition': planFinancePriceCondition, 'deposit-expiry': planDepositExpiry, 'deposit-opening': planDepositOpening, 'deposit-funding': planDepositFunding, 'deposit-history': planDepositHistory, 'personal-account': planPersonalAccount,
-  'settlement-execution': planSettlementExecution, 'personal-refund': planPersonalAccountRefund, 'operation-change': planOperationChange };
+  'settlement-execution': planSettlementExecution, 'personal-refund': planPersonalAccountRefund, 'operation-change': planOperationChange, 'canonical-settlement': planCanonicalFinanceSettlement };
 
 export function createPaymentPlanHandler() {
   return async (req, res) => {
