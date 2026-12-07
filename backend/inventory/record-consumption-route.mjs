@@ -1,7 +1,8 @@
+import { planUnpaidRecordSale } from './record-sale-edit.mjs';
 import { planRecordSaleReversal } from './record-sale.mjs';
 import { planRecordConsumption } from './record-consumption.mjs';
 
-const path=/^\/records\/([a-zA-Z0-9_-]{1,160})(\/consumables)?$/;
+const path=/^\/records\/([a-zA-Z0-9_-]{1,160})(\/(?:consumables|products))?$/;
 const arr=value=>Array.isArray(value)?value:[];
 const txt=value=>String(value??'').trim();
 const money=value=>Math.round(Math.max(0,Number(String(value??'').replace(',','.'))||0)*100)/100;
@@ -29,14 +30,18 @@ function reply(res,status,data){
   return true;
 }
 
-async function parseInput(req) {
+async function parseJson(req) {
   if(!/^application\/json(?:;|$)/i.test(req.headers['content-type']??''))throw Error('Неверные данные расхода.');
   const chunks=[];let size=0;
   for await(const chunk of req){
     if((size+=chunk.length)>200000)throw Error('Таблица расхода слишком большая.');
     chunks.push(chunk);
   }
-  const input=JSON.parse(Buffer.concat(chunks).toString('utf8'));
+  return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+}
+
+async function parseInput(req) {
+  const input=await parseJson(req);
   if(!input||typeof input!=='object'||Array.isArray(input)||Object.keys(input).some(k=>!['templates','note'].includes(k))||!Array.isArray(input.templates))
     throw Error('Некорректный шаблон расхода.');
   const itemIds=[...new Set(input.templates.flatMap(t=>arr(t?.groups).flatMap(g=>arr(g?.items).map(i=>txt(i?.itemId)))).filter(Boolean))].sort();
@@ -48,10 +53,36 @@ export function createRecordConsumptionHandler({journalCashStore:store}={}) {
   return async(req,res)=>{
     const match=path.exec(req.url??'');
     if(!match)return false;
-    const deleting=!match[2];
+    const deleting=!match[2], selling=match[2]==='/products';
     if(deleting&&req.method!=='DELETE')return false;
     if(!deleting&&req.method!=='PUT'){res.setHeader('Allow','PUT');return reply(res,405,{message:'Метод не поддерживается.'});}
     if(!/^Bearer [^\s]+$/.test(req.headers.authorization??''))return reply(res,401,{message:'Требуется авторизация.'});
+    if(selling){
+      if(!store?.recordStockFacts||!store?.commitRecordStock)return reply(res,503,{message:'Сохранение продажи недоступно.'});
+      const recordId=match[1],authorization=req.headers.authorization;
+      let products,itemIds;
+      try{
+        const input=await parseJson(req);
+        if(!Array.isArray(input?.products)||input.products.length>100)throw Error('Некорректная продажа.');
+        products=input.products;
+        itemIds=[...new Set(products.map(row=>txt(row?.inventoryItemId)).filter(Boolean))].sort();
+        if(itemIds.some(id=>id.length>200))throw Error('Некорректный артикул.');
+      }catch{return reply(res,400,{message:'Некорректная продажа.'});}
+      try{
+        const facts=await store.recordStockFacts({authorization,recordId,itemIds,saleEdit:true});
+        if(facts?.record?.id!==recordId||!Object.hasOwn(facts,'saleSettlement')||!Array.isArray(facts.saleStockBalances))
+          throw Error('INCOMPLETE_STOCK_FACTS');
+        let plan;
+        try{plan=planUnpaidRecordSale(facts,products);}
+        catch(error){return reply(res,409,{message:error.message});}
+        const saved=await store.commitRecordStock({authorization,recordId,itemIds,plan,saleEdit:true});
+        if(saved?.recordId!==recordId||!saved.saleEdit)throw Error('INVALID_STOCK_RECEIPT');
+        return reply(res,200,{recordId,...saved.saleEdit});
+      }catch(error){
+        const status=[401,403,404,409].includes(error.status)?error.status:502;
+        return reply(res,status,{message:status===409?'Склад или запись изменились. Обновите Журнал.':'Не удалось сохранить продажу.'});
+      }
+    }
     if(deleting){
       if(!store?.recordStockFacts||!store?.deleteRecordStock)return reply(res,503,{message:'Удаление записи недоступно.'});
       const recordId=match[1],authorization=req.headers.authorization;

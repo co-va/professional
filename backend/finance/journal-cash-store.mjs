@@ -21,8 +21,8 @@ export function createJournalCashStore({
   }
   return {
     facts:v=>send('GET',v),commit:v=>send('POST',v),
-    recordStockFacts:({itemIds,...v})=>send('POST',{...v,plan:{itemIds}},'/stock-facts'),
-    commitRecordStock:({itemIds,plan,...v})=>send('POST',{...v,plan:{itemIds,plan}},'/stock-commit'),
+    recordStockFacts:({itemIds,saleEdit,...v})=>send('POST',{...v,plan:{itemIds,saleEdit}},'/stock-facts'),
+    commitRecordStock:({itemIds,plan,saleEdit,...v})=>send('POST',{...v,plan:{itemIds,plan,saleEdit}},'/stock-commit'),
     deleteRecordStock:({plan,...v})=>send('POST',{...v,plan:{plan}},'/stock-delete'),
   };
 }
