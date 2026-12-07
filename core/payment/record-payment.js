@@ -638,13 +638,21 @@ function createPaymentCorrectionBlock(host, record, payment, { wallets, deposits
     host.querySelector('[data-record-payment-original-fields]'), purposeAction, onChange);
   return {
     host, isDirty, isPurposeDraft, canSave, purposeAction,
-    save: () => correctFinanceOperation(payment.id, {
-      allocations: allocationState.allocations,
-      depositAllocations: allocationState.depositAllocations,
-      serviceAmount: allocationState.applied,
-      tips: allocationState.tips,
-      occurredAt: occurredAtForDate(String(dateInput.value), record, payment.occurredAt || payment.paidAt || new Date()),
-    }),
+    save: () => {
+      const originalTime = new Date(payment.occurredAt || payment.paidAt || '');
+      if (!Number.isFinite(originalTime.getTime())) throw new Error('В исходном платеже не указано время.');
+      const nextDate = String(dateInput.value);
+      const occurredAt = nextDate === initialDate ? originalTime : occurredAtForDate(nextDate, record, originalTime);
+      if (!occurredAt) throw new Error('Не удалось определить дату платежа.');
+      if (nextDate !== initialDate) occurredAt.setUTCSeconds(originalTime.getUTCSeconds(), originalTime.getUTCMilliseconds());
+      return correctFinanceOperation(payment.id, {
+        allocations: allocationState.allocations,
+        depositAllocations: allocationState.depositAllocations,
+        serviceAmount: allocationState.applied,
+        tips: allocationState.tips,
+        occurredAt,
+      });
+    },
   };
 }
 
