@@ -39,7 +39,8 @@ import { loadWalletCatalog } from '../runtime/auxiliary-state.js';
 import { getProfile } from '../profile/data.js';
 import { readOnlyReceipt } from '../../ui/receipt/index.js';
 import { financialMoney } from '../finance/rules.js';
-import { supportsFinancePrepayment, recordPaymentTiming, recordPaymentPresentation, canOpenRecordPrepayment } from '../finance/prepayment-model.js';
+import { supportsFinancePrepayment, recordPaymentPresentation } from '../finance/prepayment-model.js';
+import { canAcceptJournalPaymentTips, changedJournalPaymentPlan, planJournalPayment } from '../../professional/finance/journal-payment-plan.js';
 
 const money = (value) => `${new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 }).format(Number(value || 0)).replaceAll('\u00a0', ' ')} ₽`;
 const paymentInFlightRecords = new Set();
@@ -65,9 +66,7 @@ function paymentStateForRecord(record) {
 // Never reopen an already posted payment or change the settled service amount.
 export function canAcceptRecordTips(record, state = paymentStateForRecord(record)) {
   if (!record?.id || state?.hasPayments) return false;
-  const settlement = settlementForRecord(record);
-  return Number(settlement?.serviceTotal || 0) > 0.009
-    && Number(settlement?.planTotal || 0) <= 0.009;
+  return canAcceptJournalPaymentTips(record,state,settlementForRecord(record));
 }
 
 async function persistRecordCompletion(record) {
@@ -304,7 +303,8 @@ async function openPaymentEntry(record, onCompleted = () => {}, inlineHost = nul
   let state = null;
   let total = 0;
   let gratuityOnly = false;
-  let prepayment=false,newContract=false;
+  let prepayment=false;
+  let paymentPlan;
   let deposits = [];
   let verifiedPersonDeposits = [];
   let personalAccount = null;
@@ -314,26 +314,22 @@ async function openPaymentEntry(record, onCompleted = () => {}, inlineHost = nul
     // A cold Journal/Record route may not have loaded Finance/Cash.
     // Resolve the actual wallet catalog before rendering any source picker.
     const refreshed=await loadVerifiedPaymentSource(()=>refreshFinanceState(),'Финансы');
-    newContract=supportsFinancePrepayment(refreshed.articleCatalog);
-    if(!newContract)throw new Error('Обновление Core для предоплаты ещё недоступно.');
+    const prepaymentStorageAvailable=supportsFinancePrepayment(refreshed.articleCatalog);
     [wallets, verifiedPersonDeposits] = await Promise.all([
       loadVerifiedPaymentSource(() => loadWalletCatalog(), 'Кошельки'),
       key ? loadVerifiedPaymentSource(() => listPersonDeposits(key,current?.date), 'Условия скидки') : Promise.resolve([]),
     ]);
     const verifiedRecord = getRecord(recordId) || current;
-    const timing=recordPaymentTiming(verifiedRecord,paymentWorkplaceTimeZone(verifiedRecord));
-    if(!timing)throw new Error('Не определены дата и время записи.');
-    prepayment=timing==='prepayment';
     settlement = settlementForRecord(verifiedRecord);
     state = paymentStateForRecord(verifiedRecord);
-    if (state.fullyPaid && !canAcceptRecordTips(verifiedRecord, state)) {
-      closeEntry();
-      return layer;
-    }
-    total = Math.max(0, Number(settlement?.planTotal || 0) - Number(state?.paidTotal || 0));
-    gratuityOnly = total <= 0.009 && Number(settlement?.serviceTotal || 0) > 0.009;
-    if(prepayment&&!canOpenRecordPrepayment(verifiedRecord,state,settlement,paymentWorkplaceTimeZone(verifiedRecord)))throw new Error('Для этой записи предоплата пока недоступна.');
-    [deposits, personalAccount] = gratuityOnly||prepayment
+    paymentPlan=planJournalPayment({record:verifiedRecord,settlement,payment:state,timeZone:paymentWorkplaceTimeZone(verifiedRecord)});
+    if(paymentPlan.problem==='missing-time')throw new Error('Не определены дата и время записи.');
+    if(paymentPlan.problem==='closed'){ closeEntry(); return layer; }
+    if(paymentPlan.problem==='prepayment-unavailable')throw new Error('Для этой записи предоплата пока недоступна.');
+    ({total,gratuityOnly,prepayment}=paymentPlan);
+    // Compatibility is a storage capability, never the source of the decision.
+    if(prepayment&&!prepaymentStorageAvailable)throw new Error('Хранилище пока не принимает предоплату.');
+    [deposits, personalAccount] = !paymentPlan.acceptsInternalMoney
       ? [[], null]
       : await Promise.all([
         depositsForRecord(verifiedRecord, null, verifiedPersonDeposits),
@@ -425,12 +421,9 @@ async function openPaymentEntry(record, onCompleted = () => {}, inlineHost = nul
       const checkedRecord = getRecord(recordId) || latest;
       const checkedSettlement = settlementForRecord(checkedRecord);
       const checkedPayment = paymentStateForRecord(checkedRecord);
-      const checkedTiming=recordPaymentTiming(checkedRecord,paymentWorkplaceTimeZone(checkedRecord));
-      if(!checkedTiming||checkedTiming!==(prepayment?'prepayment':'settlement'))throw new Error('Время записи изменилось. Закройте оплату и откройте её заново.');
-      const changed = Math.abs(Number(checkedSettlement?.planTotal || 0) - Number(settlement?.planTotal || 0)) > 0.009
-        || Math.abs(Number(checkedSettlement?.pricePercent || 0) - Number(settlement?.pricePercent || 0)) > 0.009
-        || Math.abs(Number(checkedPayment?.paidTotal || 0) - Number(state?.paidTotal || 0)) > 0.009
-        || (checkedPayment.fullyPaid && !canAcceptRecordTips(checkedRecord, checkedPayment));
+      const checkedPlan=planJournalPayment({record:checkedRecord,settlement:checkedSettlement,payment:checkedPayment,timeZone:paymentWorkplaceTimeZone(checkedRecord)});
+      const changed=changedJournalPaymentPlan(paymentPlan,checkedPlan);
+      if(changed==='timing')throw new Error('Время записи изменилось. Закройте оплату и откройте её заново.');
       if (changed) throw new Error('Скидка или сумма оплаты изменилась. Закройте оплату и откройте её заново.');
       if (!hasMoney) {
         const saved = await saveSettlementSnapshot({ source: { type: 'record', id: latest.id }, settlement });
@@ -470,7 +463,7 @@ async function openPaymentEntry(record, onCompleted = () => {}, inlineHost = nul
       return;
     }
     try {
-      if(newContract)await refreshFinanceState().catch(()=>null);
+      await refreshFinanceState().catch(()=>null);
       closeEntry();
       onCompleted?.(completed);
     } finally {
