@@ -2131,12 +2131,8 @@ try {
   assert.equal(await page.locator('.record-view-z').count(),0);
   const recordToolbar=existingRecordQ.locator('[data-record-view-toolbar]');
   await recordToolbar.waitFor({state:'visible'});
-  assert.deepEqual(await recordToolbar.locator('button').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('aria-label'))),['История','Присвоить программу','Продажа','Расходники','Действия']);
-  for(const size of await recordToolbar.locator('button:not([data-record-view-program-assign])').evaluateAll(nodes=>nodes.map(n=>[n.getBoundingClientRect().width,n.getBoundingClientRect().height]))) assert.ok(size.every(value=>Math.abs(value-36)<0.1),'Record toolbar requires 36px buttons: '+JSON.stringify(size));
-  assert.deepEqual(await recordToolbar.locator('[data-record-view-program-assign]').evaluate(node=>{
-    const box=node.getBoundingClientRect();
-    return [box.width,box.height];
-  }),[28,28],'Program assignment uses the existing Compact control');
+  assert.deepEqual(await recordToolbar.locator('button').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('aria-label'))),['История','Продажа','Расходники','Действия']);
+  for(const size of await recordToolbar.locator('button').evaluateAll(nodes=>nodes.map(n=>[n.getBoundingClientRect().width,n.getBoundingClientRect().height]))) assert.ok(size.every(value=>Math.abs(value-36)<0.1),'Record toolbar requires 36px buttons: '+JSON.stringify(size));
   assert.equal(await existingRecordQ.locator('[data-record-owner-settings]').count(),0,'No duplicate V menu');
   assert.equal(await existingRecordQ.locator('.record-consumables-sticker').count(),0,'No legacy consumables sticker');
   assert.equal(await existingRecordQ.locator('[data-v2-q-header] [data-record-view-confirmed]').count(),0);
@@ -2464,22 +2460,6 @@ try {
   const paymentText=()=>existingRecordQ.locator('[data-record-view-payment]').innerText();
   await openPriceRecord();
   assert.match((await paymentText()).replace(/\s/g,''),/13600/,'Both procedures included in 20% discounted total');
-  const issueFromRecord=existingRecordQ.getByRole('button',{name:'Присвоить программу'});
-  await issueFromRecord.click();
-  const programChoices=page.locator('[data-person-program-options]');
-  await programChoices.locator('input[name="personProgramChoice"]').waitFor({state:'attached'});
-  await programChoices.locator('[data-ui-select-trigger]').click();
-  await page.locator('[data-ui-select-option][data-value="smoke-program-0"]').click();
-  await page.locator('[data-person-program-open]').click();
-  const fundProgram=page.locator('[data-deposit-fund-form]');
-  await fundProgram.waitFor({state:'visible'});
-  assert.equal(await fundProgram.locator('input[name="personName"]').isDisabled(),true);
-  assert.match(await fundProgram.locator('input[name="personName"]').inputValue(),/Тестовый|Клиент/i);
-  assert.equal(await fundProgram.locator('input[name="walletId"]').inputValue(),'','No new money is assumed');
-  await fundProgram.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
-  await fundProgram.waitFor({state:'detached'});
-  console.log('PASS: Journal record opens the configured program form for the same client, before payment');
-
   await existingRecordQ.locator('[data-record-view-service-settings]').click();
   await page.locator('[data-record-view-service-index="1"]').click();
   const priceField=page.locator('[data-record-procedure-price]');
