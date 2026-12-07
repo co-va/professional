@@ -30,7 +30,10 @@ async function perform(path,input,checkQuote){
     throw new Error('Сначала подтвердите результат предыдущей операции в Журнале.');
   if(!current){
     const quote=await apiRequest(path,{timeoutMs:8000});
-    if(quote.status===404)return null;
+    if(quote.status===404){
+      const failure=await quote.json().catch(()=>null);
+      if(failure?.code==='PAYMENT_SCENARIO_NOT_MIGRATED')return null;
+    }
     if(!quote.ok)throw new Error(errorForStatus(quote.status));
     const estimate=await quote.json();
     if(estimate.available!==true||!checkQuote(estimate))
