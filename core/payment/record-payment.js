@@ -520,6 +520,15 @@ function mountPaymentPurposeExample(host, record, payment, standard, actionHost,
   refresh();
 }
 
+function allocationSignature(state) {
+  const values = (rows, key) => (rows || []).map(row => [String(row[key] || ''), financialMoney(row.amount)])
+    .sort(([a,x],[b,y]) => a.localeCompare(b) || x-y);
+  return JSON.stringify([
+    values(state?.allocations, 'walletId'), values(state?.depositAllocations, 'depositId'),
+    financialMoney(state?.personalAccountAmount), Boolean(state?.valid),
+  ]);
+}
+
 async function openPaymentCorrection(record, payment, onSaved) {
   if (!payment?.id) return null;
   const serviceAmount = Math.max(0, Number(payment?.serviceAmount || 0));
@@ -554,8 +563,15 @@ async function openPaymentCorrection(record, payment, onSaved) {
   primaryHost.setAttribute('data-record-payment-correction-primary', '');
   primaryHost.setAttribute('data-v2-layer-gesture-ignore', '');
   (header || host).append(primaryHost);
+  const paymentState = paymentStateForRecord(record);
+  const outstanding = Math.max(0, Number(paymentState.remaining || 0));
+  const summary = [
+    { title: 'Оплачено', rightTop: money(paymentState.paidTotal) },
+    { title: 'К оплате', rightTop: money(outstanding) },
+    ...(paymentState.payments?.length > 1 ? [{ title: 'Этот платёж', rightTop: money(payment.total) }] : []),
+  ];
   host.insertAdjacentHTML('beforeend', `
-    ${v2ListEntries([v2ListEntry({ title: 'Оплата', rightTop: money(payment.total), interactive: false })])}
+    <div data-record-payment-correction-summary>${v2ListEntries(summary.map(item => v2ListEntry({ ...item, interactive: false })))}</div>
     ${purposeExample ? `<div class="form-grid">
       ${select({ label: 'Назначение', name: 'recordPaymentPurpose', value: 'service',
         options: [{ value: 'service', label: payment.paymentTiming === 'prepayment' ? 'Предоплата записи' : 'Оплата услуги' }, { value: 'deposit-example', label: 'Взнос по депозиту (пример)' }] })}
@@ -575,14 +591,27 @@ async function openPaymentCorrection(record, payment, onSaved) {
   initDatePickers(host);
 
   let allocationState = null;
+  let initialSignature = null;
   let savingCorrection = false;
+  const dateInput = host.querySelector('[name="recordPaymentCorrectionDate"]');
+  const initialDate = String(dateInput?.value || '');
+  const isDirty = () => String(dateInput?.value || '') !== initialDate
+    || (initialSignature !== null && allocationSignature(allocationState) !== initialSignature);
   const syncPrimary = () => {
     if (savingCorrection || host.querySelector('[name="recordPaymentPurpose"]')?.value === 'deposit-example') return;
-    primaryHost.innerHTML = exampleOnly ? ''
-      : button('Сохранить', { variant: 'secondary', className: 'ui-button--content-width',
-          data: 'data-record-payment-correction-submit', disabled: !allocationState?.valid });
+    const dirty = isDirty();
+    const options = { variant: 'secondary', className: 'ui-button--content-width' };
+    primaryHost.innerHTML = exampleOnly ? '' : dirty
+      ? allocationState?.valid && dateInput?.value ? button('Сохранить', { ...options, data: 'data-record-payment-correction-submit' }) : ''
+      : outstanding > 0.009 && record.status !== 'cancelled'
+        ? button('Доплатить', { ...options, data: 'data-record-payment-correction-continue' }) : '';
+    primaryHost.querySelector('[data-record-payment-correction-continue]')?.addEventListener('click', () => {
+      if (isDirty() || host.querySelector('[name="recordPaymentPurpose"]')?.value === 'deposit-example') return;
+      layer.v2Close?.();
+      void openPaymentEntry(record, onSaved);
+    });
     primaryHost.querySelector('[data-record-payment-correction-submit]')?.addEventListener('click', async (event) => {
-      if (exampleOnly || !allocationState?.valid || savingCorrection || host.querySelector('[name="recordPaymentPurpose"]')?.value === 'deposit-example') return;
+      if (exampleOnly || !isDirty() || !dateInput?.value || !allocationState?.valid || savingCorrection || host.querySelector('[name="recordPaymentPurpose"]')?.value === 'deposit-example') return;
       savingCorrection = true;
       const submit = event.currentTarget;
       submit.disabled = true;
@@ -608,8 +637,14 @@ async function openPaymentCorrection(record, payment, onSaved) {
 
   const methods = host.querySelector('[data-payment-methods]');
   if (methods) initPaymentMethods(methods, {
-    onChange: (next) => { allocationState = next; syncPrimary(); },
+    onChange: (next) => {
+      allocationState = next;
+      if (initialSignature === null) initialSignature = allocationSignature(next);
+      syncPrimary();
+    },
   });
+  dateInput?.addEventListener('input', syncPrimary);
+  dateInput?.addEventListener('change', syncPrimary);
   if (purposeExample) mountPaymentPurposeExample(host, record, payment,
     host.querySelector('[data-record-payment-original-fields]'), primaryHost, syncPrimary);
   else syncPrimary();
