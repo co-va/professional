@@ -1,4 +1,5 @@
 import { canonicalInventoryUnit } from './stock-movement-quantity.mjs';
+import { selectStockIdentifiers, stockIdentifierPairs } from './catalog-link-plan.mjs';
 import { offerPrice } from './purchase-order-plan.mjs';
 const RESOURCE_UNITS=new Set(['проц.', 'примен.', 'цикл', 'ч', 'дн.', 'км']);
 const text=value=>String(value??'').trim();
@@ -87,6 +88,54 @@ function validateInventoryCard(value) {
     throw new Error('Укажите количество списания при исчерпании ресурса.');
 }
 
+function stockUsageFields(source, previous, create) {
+  const values = {};
+  if (create || 'sku' in source || 'barcode' in source) {
+    if (create) {
+      values.sku = text(source.sku);
+      values.barcode = text(source.barcode);
+      values.identifierPairs = stockIdentifierPairs(values);
+    } else Object.assign(values, selectStockIdentifiers(previous, source));
+  }
+  if (create) {
+    values.targetStockMode = 'overall';
+    const raw = source.containerCount;
+    const count = raw == null || raw === '' ? null : Number(String(raw).replace(',', '.'));
+    if (count != null && (!Number.isSafeInteger(count) || count < 0))
+      throw Error('Количество тюбиков: укажите целое число тюбиков.');
+    values.containerCount = count;
+  }
+  for (const key of ['trackLots','canConsume','canSell'])
+    if (create || key in source) values[key] = key === 'canSell' ? source[key] === true : source[key] !== false;
+  for (const key of ['consumeUnit','saleUnit']) {
+    if (!create && !(key in source)) continue;
+    const raw = source[key];
+    const unit = raw == null || raw === '' ? null : canonicalInventoryUnit(raw);
+    if (unit == null && raw != null && raw !== '') throw Error('Неизвестная единица списания.');
+    values[key] = unit;
+  }
+  for (const key of ['consumeQuantity','saleQuantity']) {
+    if (!create && !(key in source)) continue;
+    const value = optionalPrice(source[key], 'Количество списания');
+    if (value != null && value > 100000000) throw Error('Количество списания: неверное значение');
+    values[key] = value;
+  }
+  if (create) values.saleMarkupMode = source.saleMarkupMode === 'amount' ? 'amount' : 'percent';
+  else if ('saleMarkupMode' in source) {
+    if (!['percent', 'amount'].includes(String(source.saleMarkupMode))) throw Error('Наценка: выберите % или ₽');
+    values.saleMarkupMode = source.saleMarkupMode;
+  }
+  if (create || 'saleMarkupValue' in source) {
+    const raw = source.saleMarkupValue;
+    const parsed = raw == null || String(raw).trim() === '' ? null : Number(String(raw).replace(',', '.'));
+    if (parsed != null && (!Number.isFinite(parsed) || Math.abs(parsed) > 9999999999.9999))
+      throw Error('Наценка: неверное значение');
+    values.saleMarkupValue = parsed;
+  }
+  if (create || 'salePrice' in source) values.salePrice = optionalPrice(source.salePrice, 'Цена продажи');
+  return values;
+}
+
 export function planStockCard({input,current,create,hasMovements,targets=[],offer=null}){
   const source=objectValue(input),previous=objectValue(current),plan=inventoryCardChanges(source);
   if(create&&plan.receiptUnit&&!('thresholdUnit' in plan))plan.thresholdUnit=plan.receiptUnit;
@@ -123,5 +172,5 @@ export function planStockCard({input,current,create,hasMovements,targets=[],offe
     if(!create&&offer&&offerPrice(offer)!=null)throw Error('Цена поступает из прайса поставщика. Измените её у контрагента.');
     plan.referencePrice=optionalPrice(source.referencePrice,'Базовая цена');
   }
-  return plan;
+  return { ...plan, ...stockUsageFields(source, previous, create) };
 }
