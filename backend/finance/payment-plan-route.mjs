@@ -12,6 +12,8 @@ import { planDepositHistory } from './deposit-history-plan.mjs';
 
 import { planPersonalAccount } from './personal-account-plan.mjs';
 
+import { planPersonalAccountRefund, planSettlementExecution } from './settlement-execution-plan.mjs';
+
 const ROOT = '/finance/payment-plan';
 const reference = /^[wd][0-9]{1,6}$/;
 const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -74,6 +76,15 @@ const historyOperation = value => shape(value, {
   kind: historyEnum, status: historyEnum, occurredAt: historyDate, createdAt: historyDate, data: historyOperationData,
 });
 const inputs = {
+  'settlement-execution': {
+    timing: value => typeof value === 'string' && /^[a-z-]{0,20}$/.test(value), occurredAt: Number.isSafeInteger,
+    now: Number.isSafeInteger, visitStart: value => value == null || Number.isSafeInteger(value), visitDay: priceDay,
+    record: optionalBoolean, recordUnavailable: optionalBoolean, finalizeDebt: optionalBoolean,
+    containsProducts: optionalBoolean, conditionalDepositBenefit: optionalBoolean, requirePositivePlan: optionalBoolean,
+    tips: amount, depositAllocated: amount, personalAccountAmount: amount, planTotal: amount, paid: amount, serviceAmount: amount,
+    balance: amount, spendLimitPercent: amount, alreadyUsed: amount,
+  },
+  'personal-refund': { original: amount, restored: amount, requested: amount },
   'personal-account': {
     mode: value => ['movement','availability','record-debt','repay-debt'].includes(value),
     direction: value => ['IN','OUT'].includes(value), amount, balance: amount, chargeTotal: amount,
@@ -108,7 +119,8 @@ const inputs = {
 };
 const planners = { funding: planPaymentFunding, refund: planPaymentRefund,
   'discount-payment': planDepositDiscountPayment, 'discount-refund': planDepositDiscountRefund,
-  'price-condition': planFinancePriceCondition, 'deposit-expiry': planDepositExpiry, 'deposit-opening': planDepositOpening, 'deposit-funding': planDepositFunding, 'deposit-history': planDepositHistory, 'personal-account': planPersonalAccount };
+  'price-condition': planFinancePriceCondition, 'deposit-expiry': planDepositExpiry, 'deposit-opening': planDepositOpening, 'deposit-funding': planDepositFunding, 'deposit-history': planDepositHistory, 'personal-account': planPersonalAccount,
+  'settlement-execution': planSettlementExecution, 'personal-refund': planPersonalAccountRefund };
 
 export function createPaymentPlanHandler() {
   return async (req, res) => {
