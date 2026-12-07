@@ -10,17 +10,16 @@ import {
   mountModal,
   openNotice,
   paymentMethods,
+  recordQHeaderHost,
   select,
+  twoColumnLayout,
   workspaceHeaderContext,
   escapeHtml,
-  v2ListEntry,
-  v2ListEntries,
 } from '../../ui/ui.js';
 import {
   correctFinanceOperation,
   getRecordPaymentState,
   getRefundsForPayment,
-  hardDeleteFinanceOperation,
   recordPaymentIncome,
   refreshFinanceState,
   recordRefundExpense,
@@ -39,6 +38,8 @@ import { flushBusinessPersistence } from '../business-persistence.js';
 import { loadWalletCatalog } from '../runtime/auxiliary-state.js';
 import { getProfile } from '../profile/data.js';
 import { readOnlyReceipt } from '../../ui/receipt/index.js';
+import { paymentCreditChoices, savePaymentCredit } from './receipt-credit-client.js';
+import { financialMoney } from '../finance/rules.js';
 import { supportsFinancePrepayment, recordPaymentTiming, recordPaymentPresentation, canOpenRecordPrepayment } from '../finance/prepayment-model.js';
 
 const money = (value) => `${new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 }).format(Number(value || 0)).replaceAll('\u00a0', ' ')} ₽`;
@@ -260,7 +261,7 @@ async function loadVerifiedPaymentSource(read, label) {
   }
 }
 
-async function openPaymentEntry(record, onCompleted = () => {}) {
+async function openPaymentEntry(record, onCompleted = () => {}, inlineHost = null, headerSubmit = null, onInlineReset = () => {}) {
   const current = getRecord(record?.id) || record;
   if (!current?.id) return null;
   const recordId = String(current.id);
@@ -270,7 +271,7 @@ async function openPaymentEntry(record, onCompleted = () => {}) {
   // The X opens immediately. Before displaying ANY payable amount or making
   // a payment, verify current assigned deposit conditions with the server.
   // A cold/stale cache must not let a 20% program silently become a 0% bill.
-  const layer = mountModal(document.body, modal(
+  const layer = inlineHost || mountModal(document.body, modal(
     `<div class="compact-form record-payment-entry-x" data-record-payment-entry-host>
       ${emptyState('Оплата', 'Загружаем источники оплаты и проверяем условия скидки…')}
     </div>`,
@@ -280,6 +281,25 @@ async function openPaymentEntry(record, onCompleted = () => {}) {
     paymentEntryOpeningRecords.delete(recordId);
     return null;
   }
+
+  if (inlineHost) {
+    inlineHost.hidden = false;
+    delete inlineHost.dataset.paymentEntryRetry;
+    if (headerSubmit) {
+      headerSubmit.textContent = 'Оплатить';
+      headerSubmit.setAttribute('aria-label', 'Оплатить');
+      headerSubmit.setAttribute('data-record-payment-entry-submit', '');
+      headerSubmit.disabled = true;
+    }
+    inlineHost.innerHTML = emptyState('Оплата', 'Проверяем источники оплаты…');
+  }
+  const entryHost = () => inlineHost || layer.querySelector('[data-record-payment-entry-host]');
+  const closeEntry = () => {
+    if (!inlineHost) { layer.v2Close?.(); return; }
+    inlineHost.hidden = true;
+    inlineHost.replaceChildren();
+    onInlineReset();
+  };
 
   let settlement = null;
   let state = null;
@@ -308,7 +328,7 @@ async function openPaymentEntry(record, onCompleted = () => {}) {
     settlement = settlementForRecord(verifiedRecord);
     state = paymentStateForRecord(verifiedRecord);
     if (state.fullyPaid && !canAcceptRecordTips(verifiedRecord, state)) {
-      layer.v2Close?.();
+      closeEntry();
       return layer;
     }
     total = Math.max(0, Number(settlement?.planTotal || 0) - Number(state?.paidTotal || 0));
@@ -321,16 +341,22 @@ async function openPaymentEntry(record, onCompleted = () => {}) {
         personalAccountForRecord(verifiedRecord, settlement, total),
       ]);
   } catch (error) {
-    const host = layer.querySelector('[data-record-payment-entry-host]');
-    if (host) host.innerHTML = emptyState('Не удалось проверить условия оплаты',
-      String(error?.message || 'Не удалось загрузить источники или условия оплаты.'));
+    const host = entryHost();
+    if (host && (!inlineHost || !inlineHost.hidden)) {
+      host.innerHTML = emptyState('Не удалось проверить условия оплаты',
+        String(error?.message || 'Не удалось загрузить источники или условия оплаты.'));
+      if (inlineHost) {
+        inlineHost.dataset.paymentEntryRetry = 'true';
+        onInlineReset();
+      }
+    }
     return layer;
   } finally {
     paymentEntryOpeningRecords.delete(recordId);
   }
 
-  if (!layer.isConnected) return layer;
-  const host = layer.querySelector('[data-record-payment-entry-host]');
+  if (!layer.isConnected || (inlineHost && (inlineHost.hidden || !headerSubmit?.isConnected))) return layer;
+  const host = entryHost();
   if (!host) return layer;
   const selectedDepositId = selectedRecordDepositId(getRecord(recordId) || current);
   const defaultDeposit = deposits.find((item) => String(item?.depositId || item?.id || '') === selectedDepositId)
@@ -341,12 +367,12 @@ async function openPaymentEntry(record, onCompleted = () => {}) {
     : [];
   const presentation=recordPaymentPresentation(getRecord(recordId)||current,state,paymentWorkplaceTimeZone(current));
   host.innerHTML = `
-    ${readOnlyReceipt({ totals: [{ label: presentation.outstandingLabel, value: money(total), strong: true }] })}
+    ${inlineHost ? '' : readOnlyReceipt({ totals: [{ label: presentation.outstandingLabel, value: money(total), strong: true }] })}
     ${paymentMethods({ wallets, deposits, personalAccount, total, showAction: false, showTotal: false, initialDepositAllocations })}
-    ${actionBlock(button(prepayment?'Предоплата':gratuityOnly ? 'Завершить' : 'Оплата', { data: 'data-record-payment-entry-submit', disabled: !gratuityOnly }))}
+    ${inlineHost ? '' : actionBlock(button(prepayment ? 'Предоплата' : gratuityOnly ? 'Завершить' : 'Оплата', { data: 'data-record-payment-entry-submit', disabled: !gratuityOnly }))}
     ${prepayment?'<div data-record-prepayment-limit hidden role="status"></div>':''}`;
 
-  const submit = host.querySelector('[data-record-payment-entry-submit]');
+  const submit = headerSubmit || host.querySelector('[data-record-payment-entry-submit]');
   const allocationHost = host.querySelector('[data-payment-methods]');
   let allocationState = null;
 
@@ -354,7 +380,7 @@ async function openPaymentEntry(record, onCompleted = () => {}) {
     if (!submit || paymentInFlightRecords.has(recordId)) return;
     const hasMoney = Number(allocationState?.received || 0) > 0.009;
     const canCompleteWithoutMoney = gratuityOnly && !state.fullyPaid;
-    const label = prepayment?'Предоплата':canCompleteWithoutMoney && !hasMoney ? 'Завершить' : 'Оплата';
+    const label = canCompleteWithoutMoney && !hasMoney ? 'Завершить' : inlineHost ? 'Оплатить' : prepayment ? 'Предоплата' : 'Оплата';
     submit.textContent = label;
     submit.setAttribute('aria-label', label);
     submit.removeAttribute('aria-busy');
@@ -368,7 +394,7 @@ async function openPaymentEntry(record, onCompleted = () => {}) {
   };
 
   submit?.addEventListener('click', async () => {
-    if (paymentInFlightRecords.has(recordId)) return;
+    if (paymentInFlightRecords.has(recordId) || inlineHost?.hidden) return;
     const selected = allocationState ? {
       ...allocationState,
       allocations: allocationState.allocations.map(item => ({ ...item })),
@@ -381,7 +407,7 @@ async function openPaymentEntry(record, onCompleted = () => {}) {
     const latest = getRecord(recordId) || current;
     const latestState = paymentStateForRecord(latest);
     if (latestState.fullyPaid && !canAcceptRecordTips(latest, latestState)) {
-      layer.v2Close?.();
+      closeEntry();
       onCompleted?.();
       return;
     }
@@ -446,7 +472,7 @@ async function openPaymentEntry(record, onCompleted = () => {}) {
     }
     try {
       if(newContract)await refreshFinanceState().catch(()=>null);
-      layer.v2Close?.();
+      closeEntry();
       onCompleted?.(completed);
     } finally {
       paymentInFlightRecords.delete(recordId);
@@ -460,116 +486,197 @@ async function openPaymentEntry(record, onCompleted = () => {}) {
   return layer;
 }
 
-async function openPaymentCorrection(record, payment, onSaved) {
-  if (!payment?.id) return null;
-  const serviceAmount = Math.max(0, Number(payment?.serviceAmount || 0));
+function allocationSignature(state) {
+  const values = (rows, key) => (rows || []).map(row => [String(row[key] || ''), financialMoney(row.amount)])
+    .sort(([a,x],[b,y]) => a.localeCompare(b) || x-y);
+  return JSON.stringify([
+    values(state?.allocations, 'walletId'), values(state?.depositAllocations, 'depositId'),
+    financialMoney(state?.personalAccountAmount), Boolean(state?.valid),
+  ]);
+}
+
+function createPaymentCorrectionBlock(host, record, payment, { wallets, deposits, sourceError, creditChoices }, onChange) {
+  const serviceAmount = Math.max(0, Number(payment.serviceAmount || 0));
   const initialAllocations = paymentAllocations(payment);
   const initialDepositAllocations = paymentDepositAllocations(payment);
-  let wallets;
-  let deposits;
-  try {
-    [wallets, deposits] = await Promise.all([
-      loadWalletCatalog(),
-      depositsForRecord(record, payment),
-    ]);
-  } catch (error) {
-    openNotice({ title: 'Корректировка оплаты', message: String(error?.message || 'Не удалось загрузить кошельки') });
-    return null;
-  }
+  const currentPurpose = payment.paymentTiming === 'prepayment' ? 'Предоплата' : 'Оплата';
+  const purposeField = creditChoices.length ? select({
+    label: 'Назначение', name: 'recordPaymentPurpose', value: '',
+    options: [{ value: '', label: currentPurpose }, ...creditChoices],
+  }) : `<div class="field"><span>Назначение</span><strong data-record-payment-purpose-value>${currentPurpose}</strong></div>`;
+  const dateField = datePicker({
+    label: 'Дата', name: 'recordPaymentCorrectionDate', value: paymentDateValue(payment), showYear: false,
+    modalVariant: 'bottom', modalClassName: 'modal--form-sheet', modalSurface: 'app', allowClear: false,
+  });
+  host.insertAdjacentHTML('beforeend', `
+    <h3 class="record-payment-section-heading record-payment-section-heading--amount" data-record-payment-correction-summary>${money(payment.total)}</h3>
+    <div data-record-payment-purpose-date>${twoColumnLayout(purposeField, dateField, { ariaLabel: 'Назначение и дата' })}</div>
+    ${sourceError
+      ? `<div data-record-payment-original-fields><p class="ui-list__secondary" role="status">${escapeHtml(sourceError)}</p></div>`
+      : `<div data-record-payment-original-fields><div class="form-grid">
+      ${paymentMethods({ wallets, deposits, total: serviceAmount, showAction: false, showTotal: false, initialAllocations, initialDepositAllocations })}
+    </div></div>`}`);
+
+  initDatePickers(host);
+  let allocationState = null;
+  let initialSignature = null;
+  const dateInput = host.querySelector('[name="recordPaymentCorrectionDate"]');
+  const initialDate = String(dateInput?.value || '');
+  const purposeInput = host.querySelector('input[name="recordPaymentPurpose"]');
+  const originals = host.querySelector('[data-record-payment-original-fields]');
+  const dateFieldHost = dateInput?.closest('.field');
+  const chosenPurpose = () => creditChoices.find(row=>row.value===purposeInput?.value)?.value || '';
+  const sourceDirty = () => String(dateInput?.value || '') !== initialDate
+    || (initialSignature !== null && allocationSignature(allocationState) !== initialSignature);
+  const isDirty = () => Boolean(chosenPurpose()) || sourceDirty();
+  const canSave = () => chosenPurpose() ? !sourceDirty() : sourceDirty() && Boolean(allocationState?.valid && dateInput?.value);
+  const retryKeys = new Map();
+  const syncEditor = () => {
+    const destination = chosenPurpose();
+    if (originals) originals.inert = Boolean(destination);
+    if (dateFieldHost) dateFieldHost.inert = Boolean(destination);
+    const purposeHost = purposeInput?.closest('.field');
+    if (purposeHost) purposeHost.inert = !destination && sourceDirty();
+    onChange();
+  };
+  purposeInput?.addEventListener('change', syncEditor);
+  purposeInput?.addEventListener('input', syncEditor);
+  const methods = host.querySelector('[data-payment-methods]');
+  if (methods) initPaymentMethods(methods, {
+    onChange: (next) => {
+      allocationState = next;
+      if (initialSignature === null) initialSignature = allocationSignature(next);
+      syncEditor();
+    },
+  });
+  dateInput?.addEventListener('input', syncEditor);
+  dateInput?.addEventListener('change', syncEditor);
+  return {
+    host, isDirty, canSave,
+    save: async () => {
+      const destination = chosenPurpose();
+      if (destination) {
+        const requestId = retryKeys.get(destination) || crypto.randomUUID();
+        retryKeys.set(destination, requestId);
+        await savePaymentCredit(payment.id, { destination, requestId });
+        await refreshFinanceState();
+        return true;
+      }
+      const originalTime = new Date(payment.occurredAt || payment.paidAt || '');
+      if (!Number.isFinite(originalTime.getTime())) throw new Error('В исходном платеже не указано время.');
+      const nextDate = String(dateInput.value);
+      const occurredAt = nextDate === initialDate ? originalTime : occurredAtForDate(nextDate, record, originalTime);
+      if (!occurredAt) throw new Error('Не удалось определить дату платежа.');
+      if (nextDate !== initialDate) occurredAt.setUTCSeconds(originalTime.getUTCSeconds(), originalTime.getUTCMilliseconds());
+      return correctFinanceOperation(payment.id, {
+        allocations: allocationState.allocations,
+        depositAllocations: allocationState.depositAllocations,
+        serviceAmount: allocationState.applied,
+        tips: allocationState.tips,
+        occurredAt,
+      });
+    },
+  };
+}
+
+async function openPaymentCorrection(record, onSaved = () => {}) {
   const layer = mountPaymentQ(record, {
-    title: 'Корректировка оплаты',
+    title: 'Изменить платёж',
     className: 'record-payment-correction-q',
     hostData: 'data-record-payment-correction-host',
   });
   if (!layer) return null;
   const host = layer.querySelector('[data-record-payment-correction-host]');
-  host.innerHTML = `
-    ${readOnlyReceipt({ totals: [{ label: 'Оплата', value: money(payment.total), strong: true }] })}
-    <div class="form-grid">
-      ${datePicker({ label: 'Дата оплаты', name: 'recordPaymentCorrectionDate', value: paymentDateValue(payment), showYear: false, modalVariant: 'bottom', modalClassName: 'modal--form-sheet', modalSurface: 'app', allowClear: false })}
-      ${paymentMethods({ wallets, deposits, total: serviceAmount, showAction: false, showTotal: false, initialAllocations, initialDepositAllocations })}
-    </div>
-    <div class="modal-actions" data-record-payment-correction-primary></div>`;
-  initDatePickers(host);
-
-  let allocationState = null;
+  host.classList.add('record-screen--record-view');
+  const header = recordQHeaderHost(layer)?.parentElement;
+  const primaryHost = document.createElement('div');
+  primaryHost.setAttribute('data-v2-q-navigation-action', '');
+  primaryHost.setAttribute('data-record-payment-correction-primary', '');
+  primaryHost.setAttribute('data-v2-layer-gesture-ignore', '');
+  (header || host).append(primaryHost);
+  let revision = 0;
   let savingCorrection = false;
-  const primaryHost = host.querySelector('[data-record-payment-correction-primary]');
-  const syncPrimary = () => {
-    if (!primaryHost || savingCorrection) return;
-    primaryHost.innerHTML = allocationState?.valid
-      ? button('Сохранить', { variant: 'secondary', data: 'data-record-payment-correction-submit' })
-      : '';
-    primaryHost.querySelector('[data-record-payment-correction-submit]')?.addEventListener('click', async (event) => {
-      if (savingCorrection) return;
-      savingCorrection = true;
-      const submit = event.currentTarget;
-      submit.disabled = true;
-      const dateValue = String(host.querySelector('input[name="recordPaymentCorrectionDate"]')?.value || '');
-      try {
-        const corrected = await correctFinanceOperation(payment.id, {
-          allocations: allocationState.allocations,
-          depositAllocations: allocationState.depositAllocations,
-          serviceAmount: allocationState.applied,
-          tips: allocationState.tips,
-          occurredAt: occurredAtForDate(dateValue, record, payment.occurredAt || payment.paidAt || new Date()),
-        });
-        if (!corrected) throw new Error('Сервер не подтвердил корректировку оплаты.');
-        layer.v2Close?.();
-        onSaved?.();
-      } catch (error) {
-        openNotice({ message: String(error?.message || 'Не удалось скорректировать оплату') });
-        savingCorrection = false;
-        if (submit.isConnected) submit.disabled = false;
-      }
+  const recordId = String(record.id);
+
+  async function renderEditors() {
+    const currentRevision = ++revision;
+    const current = getRecord(recordId) || record;
+    const state = paymentStateForRecord(current);
+    const payments = (state.payments || []).filter(payment => payment?.id);
+    if (!payments.length) { layer.v2Close?.(); return; }
+    let wallets = [], availableDeposits = [], sourceError = '';
+    try {
+      const key = String(personForRecord(current)?.key || personForRecord(current)?.id || '');
+      [wallets, availableDeposits] = await Promise.all([
+        loadWalletCatalog(),
+        key ? listPersonDeposits(key, current.date) : Promise.resolve([]),
+      ]);
+    } catch (error) { sourceError = String(error?.message || 'Не удалось загрузить источники оплаты'); }
+    const [depositsByPayment, creditsByPayment] = await Promise.all([
+      Promise.all(payments.map(payment => depositsForRecord(current, payment, availableDeposits))),
+      Promise.all(payments.map(payment => paymentCreditChoices(payment.id))),
+    ]);
+    if (!layer.isConnected || revision !== currentRevision) return;
+    if (header) host.replaceChildren();
+    else [...host.children].filter(child => child !== primaryHost).forEach(child => child.remove());
+    const outstanding = Math.max(0, Number(state.remaining || 0));
+    const entry = document.createElement('div');
+    entry.setAttribute('data-record-payment-inline-entry', '');
+    entry.setAttribute('data-record-payment-entry-host', '');
+    entry.hidden = true;
+    const editors = [];
+    let ready = false;
+    const resetDraft = () => {
+      entry.hidden = true;
+      entry.replaceChildren();
+      delete entry.dataset.paymentEntryRetry;
+    };
+    const syncPrimary = () => {
+      if (!ready || !layer.isConnected || revision !== currentRevision || savingCorrection || paymentInFlightRecords.has(recordId)) return;
+      const active = editors.find(editor => editor.isDirty());
+      editors.forEach(editor => { editor.host.inert = Boolean(active && active !== editor); });
+      if (active) resetDraft();
+      if (!entry.hidden && entry.dataset.paymentEntryRetry !== 'true') return;
+      primaryHost.innerHTML = active
+        ? active.canSave() ? button('Сохранить', { variant: 'secondary', className: 'ui-button--content-width', data: 'data-record-payment-correction-submit' }) : ''
+        : outstanding > 0.009 && current.status !== 'cancelled'
+          ? button('К оплате: '+money(outstanding), { className: 'ui-button--content-width', data: 'data-record-payment-correction-continue' }) : '';
+      primaryHost.querySelector('[data-record-payment-correction-continue]')?.addEventListener('click', event => {
+        if (editors.some(editor => editor.isDirty()) || (!entry.hidden && entry.dataset.paymentEntryRetry !== 'true')) return;
+        void openPaymentEntry(current, () => { onSaved(); void renderEditors(); }, entry, event.currentTarget, syncPrimary);
+      });
+      primaryHost.querySelector('[data-record-payment-correction-submit]')?.addEventListener('click', async event => {
+        if (!active?.canSave() || savingCorrection || paymentInFlightRecords.has(recordId)) return;
+        savingCorrection = true;
+        const submit = event.currentTarget;
+        submit.disabled = true;
+        try {
+          if (!await active.save()) throw new Error('Сервер не подтвердил изменение оплаты.');
+          onSaved();
+          await renderEditors();
+        } catch (error) {
+          openNotice({ message: String(error?.message || 'Не удалось изменить платёж') });
+        } finally {
+          savingCorrection = false;
+          if (submit.isConnected) syncPrimary();
+        }
+      });
+    };
+    payments.forEach((payment, index) => {
+      const section = document.createElement('section');
+      section.className = 'record-payment-receipt-block';
+      section.setAttribute('data-record-payment-receipt', payment.id);
+      host.append(section);
+      editors.push(createPaymentCorrectionBlock(section, current, payment, {
+        wallets, deposits:depositsByPayment[index], sourceError, creditChoices:creditsByPayment[index],
+      }, syncPrimary));
     });
-  };
-
-  initPaymentMethods(host.querySelector('[data-payment-methods]'), {
-    onChange: (next) => { allocationState = next; syncPrimary(); },
-  });
-  syncPrimary();
-  return layer;
-}
-
-
-// The quick payment X never displays past allocations. Correction alone
-// selects the actual payment document when there is more than one.
-function openPaymentCorrectionSelection(record, state, onSaved) {
-  const payments = (Array.isArray(state?.payments) ? state.payments : []).filter(payment => payment?.id);
-  if (!payments.length) return null;
-  if (payments.length === 1) return openPaymentCorrection(record, payments[0], onSaved);
-  const layer = mountPaymentQ(record, {
-    title: 'Корректировка оплаты',
-    className: 'record-payment-correction-q',
-    hostData: 'data-record-payment-correction-list',
-  });
-  const host = layer?.querySelector('[data-record-payment-correction-list]');
-  if (!host) return layer;
-  host.innerHTML = v2ListEntries(payments.map(payment => {
-    const parts = zonedDateTimeParts(payment.occurredAt || payment.paidAt, paymentWorkplaceTimeZone(record));
-    const date = parts.date ? parts.date.split('-').reverse().join('.') : '';
-    const sources = [
-      ...paymentAllocations(payment).map(item => item.walletName || item.walletId),
-      ...paymentDepositAllocations(payment).map(item => item.name || item.programName || 'Депозит'),
-      ...(Number(payment.personalAccountAmount || 0) > 0.009 ? ['Личный счёт'] : []),
-    ].filter(Boolean);
-    return v2ListEntry({
-      title: [date, parts.time].filter(Boolean).join(' · ') || 'Оплата',
-      subtitle: sources.join(' · '),
-      rightTop: money(payment.total),
-      leadingIcon: 'document',
-      initial: '',
-      data: 'data-record-payment-correction-id="' + escapeHtml(payment.id) + '"',
-      aria: 'Корректировка оплаты',
-    });
-  }));
-  host.querySelectorAll('[data-record-payment-correction-id]').forEach(control => control.addEventListener('click', () => {
-    const payment = payments.find(item => String(item.id) === control.dataset.recordPaymentCorrectionId);
-    if (!payment) return;
-    layer.v2Close?.();
-    void openPaymentCorrection(record, payment, onSaved);
-  }));
+    host.append(entry);
+    ready = true;
+    savingCorrection = false;
+    syncPrimary();
+  }
+  await renderEditors();
   return layer;
 }
 
@@ -642,46 +749,18 @@ async function openPaymentRefund(record, payment, onSaved) {
   return layer;
 }
 
-function openPaymentDeletion(payment, onSaved) {
-  if (!payment?.id) return null;
-  const layer = mountModal(document.body, modal(
-    `<div class="modal-title"><h2>Удалить оплату полностью?</h2><p>Данные этой оплаты будут удалены из финансовой истории без восстановления.</p></div>
-    <div class="modal-actions">${button('Удалить оплату', { variant: 'critical', data: 'data-record-payment-delete-confirm' })}</div>`,
-    { variant: 'x', surface: 'app', title: 'Удаление оплаты', className: 'modal--form-sheet' },
-  ));
-  layer?.querySelector('[data-record-payment-delete-confirm]')?.addEventListener('click', async (event) => {
-    const submit = event.currentTarget;
-    if (submit.disabled) return;
-    submit.disabled = true;
-    try {
-      await hardDeleteFinanceOperation(payment.id);
-      layer.v2Close?.();
-      onSaved?.();
-    } catch (error) {
-      openNotice({ message: String(error?.message || 'Не удалось удалить оплату') });
-      if (submit.isConnected) submit.disabled = false;
-    }
+export function bindRecordPaymentActions(host, record, onSaved = () => {}) {
+  const active = () => paymentStateForRecord(getRecord(record.id) || record);
+  host.querySelector('[data-record-payment-correct]')?.addEventListener('click', () => {
+    host.v2Close?.();
+    void openPaymentCorrection(record, onSaved);
   });
-  return layer;
-}
-
-function paymentActionsBody(state, extraActions = '', dropdown = false) {
-  if (!state?.latestPayment) return '';
-  const items = [
-    button('Корректировка оплаты', { variant: 'secondary', data: 'data-record-payment-correct' }),
-    button(dropdown ? 'Возврат оплаты' : 'Возврат', { variant: dropdown ? 'secondary' : 'danger', data: 'data-record-payment-refund' }),
-    button(dropdown ? 'Удалить оплату' : 'Удаление оплаты', { variant: dropdown ? 'secondary' : 'critical', className: dropdown ? 'ui-action-delete-text' : '', data: 'data-record-payment-delete' }),
-    extraActions,
-  ].filter(Boolean).join('');
-  return dropdown ? '<div class="people-action-menu">'+items+'</div>' : actionBlock(items, { className: 'record-payment-actions' });
-}
-
-function bindPaymentBodyActions(host, record, state, onSaved) {
-  const payment = state?.latestPayment || null;
-  if (!payment) return;
-  host.querySelector('[data-record-payment-correct]')?.addEventListener('click', () => openPaymentCorrectionSelection(record, paymentStateForRecord(getRecord(record.id) || record), onSaved));
-  host.querySelector('[data-record-payment-refund]')?.addEventListener('click', () => openPaymentRefund(record, payment, onSaved));
-  host.querySelector('[data-record-payment-delete]')?.addEventListener('click', () => openPaymentDeletion(payment, onSaved));
+  host.querySelector('[data-record-payment-refund]')?.addEventListener('click', () => {
+    const payment = active().latestPayment;
+    if (!payment) return;
+    host.v2Close?.();
+    void openPaymentRefund(record, payment, onSaved);
+  });
 }
 
 export function openRecordPayment(record, { onCompleted = () => {} } = {}) {
@@ -689,22 +768,3 @@ export function openRecordPayment(record, { onCompleted = () => {} } = {}) {
   return openPaymentEntry(record, onCompleted);
 }
 
-export function openRecordPaymentActions(record, { onSaved = () => {}, extraActions = '', anchor = null } = {}) {
-  if (!record?.id) return null;
-  const current = getRecord(record.id) || record;
-  const state = paymentStateForRecord(current);
-  if (!state?.latestPayment) return null;
-  const dropdown = Boolean(anchor?.matches?.('[data-record-view-actions]'));
-  const layer = mountModal(anchor || document.body, modal(
-    paymentActionsBody(state, extraActions, dropdown),
-    { variant: 'x', surface: 'app', ...(dropdown ? { title: 'Действия', xRole: 'action', className: 'people-action-popup record-view-actions-popup' } : {}) },
-  ));
-  if (!layer) return null;
-  bindPaymentBodyActions(layer, current, state, onSaved);
-  [
-    '[data-record-payment-correct]',
-    '[data-record-payment-refund]',
-    '[data-record-payment-delete]',
-  ].forEach((selector) => layer.querySelector(selector)?.addEventListener('click', () => layer.v2Close?.()));
-  return layer;
-}

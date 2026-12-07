@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createServer } from 'node:http';
+import { createCoreReceiptCreditStore } from '../../backend/finance/core-receipt-credit-store.mjs';
 import { createPaymentCreditHandler } from '../../backend/finance/payment-credit-route.mjs';
 
 const at='2026-12-07T10:13:59.513Z';
@@ -79,4 +80,32 @@ test('matches retries and refuses switching an already credited receipt',async()
     assert.equal((await (await post({requestId:reqId,destination:'program:deposit:active'})).json()).replayed,true);
     assert.equal((await post({requestId:reqId,destination:'personal-account'})).status,409);
   });
+});
+
+test('bridge sends only to explicitly provisioned test Core and authenticates both requests',async()=>{
+  const key='a'.repeat(32);
+  assert.equal(createCoreReceiptCreditStore({origin:'',key}),undefined);
+  assert.throws(()=>createCoreReceiptCreditStore({origin:'https://api.va-tools.ru.',key}),/INVALID_RECEIPT_CREDIT_ORIGIN/);
+  const responses=[];
+  const snap=fixture();
+  const core=createServer(async (req,res)=>{
+    assert.equal(req.headers['x-professional-credit-key'],key);
+    assert.equal(req.headers.authorization,'Bearer owner');
+    assert.equal(req.url,'/internal/professional/payment-credits/receipt');
+    if(req.method==='GET') return res.writeHead(200).end(JSON.stringify(snap));
+    const chunks=[];
+    for await(const chunk of req) chunks.push(chunk);
+    responses.push(JSON.parse(Buffer.concat(chunks).toString()));
+    return res.writeHead(200).end(JSON.stringify({operationId:'receipt',replayed:false}));
+  });
+  await new Promise(resolve=>core.listen(0,'127.0.0.1',resolve));
+  try {
+    const store=createCoreReceiptCreditStore({origin:'http://127.0.0.1:'+core.address().port,key});
+    await withRoute(store,async ({get,post})=>{
+      assert.equal((await get()).status,200);
+      assert.equal((await post({requestId:reqId,destination:'program:deposit:active'})).status,200);
+    });
+    assert.equal(responses[0].plan.receipt.expectedFingerprint.length,64);
+    assert.equal(responses[0].expectedProgramRevisionAt,at);
+  } finally { await new Promise(resolve=>core.close(resolve)); }
 });
