@@ -1,3 +1,4 @@
+import { professionalRecordStockEnabled } from '../records/stock-save.js';
 import { apiRequest, apiResponseJson as responseJson } from '../auth.js';
 import { flushBusinessPersistence } from '../business-persistence.js';
 import { applyFinancePatch, hydrateFinanceFromServer } from './data.js';
@@ -170,7 +171,10 @@ export async function recordPaymentIncome({
   if (Math.abs(received - applied - tipsTotal) > 0.009) return null;
 
   if(paymentTiming&&!supportsFinancePrepayment((await refreshFinanceState()).articleCatalog))throw new Error('Обновление Core для предоплаты ещё недоступно.');
-  const response = await apiRequest('/finance/operations/payment', {
+  const paymentPath=source.type==='record'&&professionalRecordStockEnabled()
+    ?'/professional/inventory/records/'+encodeURIComponent(source.id)+'/payment-with-stock'
+    :'/finance/operations/payment';
+  const response = await apiRequest(paymentPath, {
     method: 'POST',
     body: JSON.stringify({
       source,

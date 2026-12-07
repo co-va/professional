@@ -116,6 +116,6 @@ export function hasRecordEvent(recordId, type) {
   return getRecordEvents(recordId).some((event) => event.type === type);
 }
 
-export function deleteRecordEvents(recordId) {
-  return deleteRecordEventRows(recordId);
+export function deleteRecordEvents(recordId,options) {
+  return deleteRecordEventRows(recordId,options);
 }
