@@ -2474,3 +2474,11 @@
  .v2-app--workspace [data-q-table-layout] [data-q-table-actions]>.ui-button{flex:0 1 auto;width:max-content;min-width:0;max-width:100%;height:var(--ui-button-height);margin:0;padding:0 6px;font-size:12px;white-space:nowrap}
  .v2-app--workspace .inventory-counterparty-header-actions>[data-company-order]{flex:0 0 auto;width:max-content;min-width:0;max-width:100%;height:var(--ui-button-height);margin:0;padding:0 12px;font-size:13px;border-radius:var(--ui-button-radius)}
 }
+
+/* Optional compact action in the shared Q navigation row. */
+[data-v2-q-header] [data-v2-q-navigation-action]{display:flex;align-items:center;justify-content:flex-end;min-width:0}
+@media (max-width:767px), (max-height:599px){
+  [data-v2-q-header]:has([data-v2-q-navigation-action])>[data-v2-z-dismiss]{
+    top:calc(var(--v2-surface-header-spacing) + var(--ui-button-height)/2)!important;
+  }
+}
