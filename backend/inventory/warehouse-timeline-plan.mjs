@@ -75,8 +75,16 @@ export function planWarehouseTimeline({item,offer,linked,versions,periods,expens
     desired.push({effectiveFrom:fact.effectiveFrom,unitCost:fact.unitCost,catalogId:fact.catalogId});
   }
   const lines=expenseFacts.map(line=>{
-    const unitCost=applicable(desired,day(line.effectiveOn));
+    const recorded=day(line.recordDate);
+    const effectiveOn=/^\d{4}-\d{2}-\d{2}$/.test(recorded)?recorded:day(line.occurredAt);
+    const unitCost=applicable(desired,effectiveOn);
     return {id:line.id,unitCost,amount:unitCost==null?null:money(Number(line.quantity)*unitCost)};
   });
   return {periods:desired,current:applicable(desired,today),lines};
+}
+
+export function lookupWarehouseRate({periods,on}){
+  const valid=periods.filter(row=>decimal(row.unitCost)!=null).map(row=>({effectiveFrom:day(row.effectiveFrom),unitCost:decimal(row.unitCost)}))
+    .sort((a,b)=>a.effectiveFrom.localeCompare(b.effectiveFrom));
+  return {unitCost:applicable(valid,day(on))};
 }
