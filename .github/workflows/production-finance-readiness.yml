@@ -1,0 +1,43 @@
+name: Professional / Production finance readiness
+
+# Keep this separate: deployment hooks may wait for the staging-smoke event.
+on:
+  workflow_run:
+    workflows: ['Professional / Staging smoke']
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: professional-production-finance-readiness
+  cancel-in-progress: true
+
+jobs:
+  readiness:
+    name: Production finance route
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Confirm production reaches the finance planner
+        shell: bash
+        run: |
+          set -euo pipefail
+          tmp="$(mktemp)"
+          trap 'rm -f "$tmp"' EXIT
+          for attempt in $(seq 1 60); do
+            code="$(curl -sS --max-time 5 -o "$tmp" -w '%{http_code}' https://prof.va-tools.ru/api/professional/finance/payment-plan || true)"
+            if [ "$code" = 405 ] && node -e 'const fs=require("node:fs"); process.exit(JSON.parse(fs.readFileSync(process.argv[1])).message==="Метод не поддерживается." ? 0 : 1)' "$tmp"; then
+              echo 'PASS: production nginx reached the finance planner; no data was written'
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "Finance planner did not reach expected production status (last HTTP: ${code:-unknown})"
+          exit 1
+
