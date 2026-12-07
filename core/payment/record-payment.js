@@ -557,6 +557,7 @@ async function openPaymentCorrection(record, payment, onSaved) {
   });
   if (!layer) return null;
   const host = layer.querySelector('[data-record-payment-correction-host]');
+  host.classList.add('record-screen--record-view');
   const header = recordQHeaderHost(layer)?.parentElement;
   const primaryHost = document.createElement('div');
   primaryHost.setAttribute('data-v2-q-navigation-action', '');
@@ -574,7 +575,7 @@ async function openPaymentCorrection(record, payment, onSaved) {
     <div data-record-payment-correction-summary>${v2ListEntries(summary.map(item => v2ListEntry({ ...item, interactive: false })))}</div>
     ${purposeExample ? `<div class="form-grid">
       ${select({ label: 'Назначение', name: 'recordPaymentPurpose', value: 'service',
-        options: [{ value: 'service', label: payment.paymentTiming === 'prepayment' ? 'Предоплата записи' : 'Оплата услуги' }, { value: 'deposit-example', label: 'Взнос по депозиту (пример)' }] })}
+        options: [{ value: 'service', label: payment.paymentTiming === 'prepayment' ? 'Предоплата' : 'Оплата услуги' }, { value: 'deposit-example', label: 'Взнос по депозиту (пример)' }] })}
     </div>
     <div data-record-payment-purpose-example hidden><div class="form-grid">
       <p class="ui-list__secondary">Тестовый депозит: 75 000 ₽, скидка 20%. Деньги не проводятся.</p>
