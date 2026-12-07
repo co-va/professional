@@ -7,8 +7,8 @@ const originalDate = '2026-12-07T10:00:00+03:00';
 const visitDate = '2026-12-27T16:00:00+03:00';
 function example(changes = {}) {
   return {
-    recordId: 'visit', personKey: 'person', recordedAt: visitDate, walletId: 'cash', additionalCash: 29_000,
-    program: { id: 'program', amountMode: 'fixed', amount: 75_000, benefitType: 'discount', benefitValue: 20 },
+    recordId: 'visit', personKey: 'person', recordedAt: visitDate, businessDay: '2026-12-27', walletId: 'cash', additionalCash: 29_000,
+    program: { id: 'program', name: '20% на услуги', amountMode: 'fixed', amount: 75_000, benefitType: 'discount', benefitValue: 20 },
     advances: [{ operationId: 'original-advance', occurredAt: originalDate, availableAmount: 1000, recordId: 'visit', personKey: 'person' }],
     serviceItems: [{ sourceId: 'service', sourceType: 'procedure', price: 3000, pricePercent: 0 }],
     ...changes,
