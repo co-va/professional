@@ -1,3 +1,4 @@
+import { planCounterpartyCard, planCounterpartyActivePriceList, planCounterpartyDiscounts } from './counterparty-plan.mjs';
 import { planStockTransfer } from './stock-transfer-plan.mjs';
 import {planPurchaseOrderItems,planOrderSupplier,planPurchaseOrderReceipt,planSupplierReturn,planPurchaseOrderPayment,planSupplierClaimSettlement} from './purchase-order-plan.mjs';
 
@@ -20,8 +21,8 @@ export function createPurchaseOrderPlanHandler(){
         data.push(part);
       }
       const {intent,revision,facts}=JSON.parse(Buffer.concat(data).toString('utf8'));
-      if(!/^[a-f0-9]{64}$/.test(revision??'')||!facts||!['lines','supplier','receipt','return','pay','claim-settlement','transfer'].includes(intent))throw Error('Некорректный запрос заказа.');
-      return send(200,{revision,plan:intent==='lines'?planPurchaseOrderItems(facts):intent==='supplier'?planOrderSupplier(facts):intent==='receipt'?planPurchaseOrderReceipt(facts):intent==='return'?planSupplierReturn(facts):intent==='pay'?planPurchaseOrderPayment(facts):intent==='claim-settlement'?planSupplierClaimSettlement(facts):planStockTransfer(facts)});
+      if(!/^[a-f0-9]{64}$/.test(revision??'')||!facts||!['lines','supplier','receipt','return','pay','claim-settlement','transfer','counterparty-card','counterparty-price-list','counterparty-discounts'].includes(intent))throw Error('Некорректный запрос заказа.');
+      return send(200,{revision,plan:intent==='lines'?planPurchaseOrderItems(facts):intent==='supplier'?planOrderSupplier(facts):intent==='receipt'?planPurchaseOrderReceipt(facts):intent==='return'?planSupplierReturn(facts):intent==='pay'?planPurchaseOrderPayment(facts):intent==='claim-settlement'?planSupplierClaimSettlement(facts):intent==='transfer'?planStockTransfer(facts):intent==='counterparty-card'?planCounterpartyCard(facts):intent==='counterparty-price-list'?planCounterpartyActivePriceList(facts):planCounterpartyDiscounts(facts)});
     }catch(error){return send(400,{message:error instanceof Error?error.message:'Некорректный запрос заказа.'});}
   };
 }
