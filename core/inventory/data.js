@@ -1,3 +1,5 @@
+import { canonicalInventoryUnit, stockQuantityForUnit } from './stock-movement-quantity.js';
+import { offerPrice, offerUnitPrice } from './supplier-offer-pricing.js';
 import { inventoryStockBalanceInThresholdUnits, isWeighedInventoryItem } from './completeness.js';
 
 let criteriaCatalog = null;
@@ -46,9 +48,49 @@ export function resolveInventoryPurchaseDisplay(item) {
     basePriceSource:quote!=null?'primary-offer':reference!=null?'reference':'unset',
     primarySupplier:offer?.supplier||''};
 }
+// Derive the warehouse-only view from inventory facts. The previous Core
+// response already included these properties: preserve its explicit values
+// when Professional ships first and only the old Core is live.
+const itemCollator = new Intl.Collator('ru',{numeric:true,sensitivity:'base'});
+const position = item => Number.isSafeInteger(item.position) && item.position > 0 ? item.position : Number.MAX_SAFE_INTEGER;
+function compareStockItems(left,right) {
+  return itemCollator.compare(String(left.manufacturer || ''),String(right.manufacturer || ''))
+    || position(left)-position(right) || itemCollator.compare(String(left.name || ''),String(right.name || ''))
+    || String(left.itemId || '').localeCompare(String(right.itemId || ''));
+}
+function warehouseOfferDisplay(offer) {
+  return { ...offer,
+    effectivePrice: Object.hasOwn(offer,'effectivePrice') ? offer.effectivePrice : offerPrice(offer),
+    unitPrice: Object.hasOwn(offer,'unitPrice') ? offer.unitPrice : offerUnitPrice(offer),
+  };
+}
+export function projectStockItem(item) {
+  const gross = item.grossWeight == null ? null : Number(item.grossWeight);
+  const tare = item.tareWeight == null ? 0 : Number(item.tareWeight);
+  const netPackageWeight = Object.hasOwn(item,'netPackageWeight') ? item.netPackageWeight
+    : gross == null ? null : Math.max(0,gross-tare);
+  const physical = canonicalInventoryUnit(item.unit);
+  const thresholdUnit = item.thresholdUnit || item.receiptUnit || (physical === 'г' ? 'шт.' : item.unit);
+  let factor = item.thresholdStockFactor;
+  if (!Object.hasOwn(item,'thresholdStockFactor')) {
+    if (canonicalInventoryUnit(thresholdUnit) === physical) factor = 1;
+    else {
+      try { factor = stockQuantityForUnit({ ...item, netPackageWeight:gross == null ? null : gross-tare }, 1, thresholdUnit); }
+      catch { factor = null; }
+    }
+  }
+  const balance = Number(item.balance || 0);
+  const balanceInThresholdUnit = Object.hasOwn(item,'balanceInThresholdUnit') ? item.balanceInThresholdUnit
+    : factor > 0 ? Math.round(balance / factor * 1000) / 1000 : balance === 0 ? 0 : null;
+  return resolveInventoryPurchaseDisplay({ ...item, netPackageWeight, thresholdStockFactor:factor, balanceInThresholdUnit,
+    saleUnit:item.saleUnit || physical, consumeUnit:item.consumeUnit || physical,
+    supplierOffers:asArray(item.supplierOffers).map(warehouseOfferDisplay),
+  });
+}
+
 export function applyInventorySnapshot(value = {}) {
   snapshot = {
-    items: asArray(value?.items).map(resolveInventoryPurchaseDisplay),
+    items: asArray(value?.items).map(projectStockItem).sort(compareStockItems),
     lots: asArray(value?.lots),
     movements: asArray(value?.movements),
     orders: asArray(value?.orders),

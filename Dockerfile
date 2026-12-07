@@ -12,6 +12,7 @@ COPY nginx-api.conf /etc/nginx/professional-api.conf
 COPY --from=build /src/node_modules /opt/professional-preview-builder/node_modules
 COPY --from=build /src/backend/ /opt/professional-preview-builder/backend/
 COPY --from=build /src/core/time/zone.js /src/core/time/math.js /opt/professional-preview-builder/core/time/
+COPY --from=build /src/core/inventory/stock-movement-quantity.js /src/core/inventory/supplier-offer-pricing.js /opt/professional-preview-builder/core/inventory/
 COPY scripts/build-web.mjs /opt/professional-preview-builder/build-web.mjs
 COPY scripts/refresh-preview.sh /usr/local/bin/professional-preview-refresh
 COPY scripts/start-preview.sh /docker-entrypoint.d/40-professional-preview.sh

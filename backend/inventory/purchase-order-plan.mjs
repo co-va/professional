@@ -1,3 +1,5 @@
+import { offerPrice } from '../../core/inventory/supplier-offer-pricing.js';
+export { offerPrice } from '../../core/inventory/supplier-offer-pricing.js';
 import { canonicalInventoryUnit } from './stock-movement-quantity.mjs';
 const txt=value=>String(value??'').trim();
 const obj=value=>value&&typeof value==='object'&&!Array.isArray(value)?value:{};
@@ -9,12 +11,6 @@ const price=value=>{
   return Number.isFinite(n)&&n>=0?n:null;
 };
 const packPrecision=n=>Math.round((n+Number.EPSILON)*10000)/10000;
-export function offerPrice(offer){
-  const list=price(offer.listPrice),actual=price(offer.actualPrice);
-  if(!offer.agreementPriced||list===null){if(actual!==null)return packPrecision(actual);}
-  if(list===null)return null;
-  return packPrecision(list*(1-Math.min(price(offer.discountPercent)??0,100)/100));
-}
 export function planPurchaseOrderItems({lines:input,items,offers,supplier}){
   const rows=Array.isArray(input)?input.map(obj):[];
   if(!rows.length||rows.length>500)throw Error('Выберите позиции заказа');
