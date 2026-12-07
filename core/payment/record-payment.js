@@ -513,10 +513,11 @@ function currentRecordPaymentPurpose(payment) {
   return payment.paymentTiming === 'prepayment' ? 'advance' : 'payment';
 }
 
-function recordPaymentPurposeOptions() {
+function recordPaymentPurposeOptions(payment) {
+  // The receipt keeps its server-recorded timing. It isn't a type switch.
+  const current = currentRecordPaymentPurpose(payment);
   return [
-    { value: 'advance', label: 'Предоплата' },
-    { value: 'payment', label: 'Оплата' },
+    { value: current, label: current === 'advance' ? 'Предоплата' : 'Оплата' },
     { value: 'program-example', label: 'Взнос по программе' },
     { value: 'account-example', label: 'Личный счёт' },
   ];
@@ -583,7 +584,7 @@ function createPaymentCorrectionBlock(host, record, payment, { wallets, deposits
   const purposeExample = paymentPurposePreviewEnabled(payment);
   const purposeField = purposeExample ? select({
     label: 'Назначение', name: 'recordPaymentPurpose', value: currentRecordPaymentPurpose(payment),
-    options: recordPaymentPurposeOptions(),
+    options: recordPaymentPurposeOptions(payment),
   }) : '';
   const dateField = exampleOnly ? '' : datePicker({
     label: 'Дата', name: 'recordPaymentCorrectionDate', value: paymentDateValue(payment), showYear: false,
