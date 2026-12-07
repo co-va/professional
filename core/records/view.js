@@ -773,9 +773,9 @@ export function openRecordView(record, {
         button(OPERATIONS_MENU_ICON, { data: 'data-record-view-actions data-v2-anchor-width="260" aria-haspopup="dialog" title="Действия"', aria: 'Действия' }),
       ].filter(Boolean).join('');
       setRecordHeaderRows(layer, ['<div class="ui-header-actions" data-record-view-toolbar data-v2-layer-gesture-ignore>'+controls+'</div>']);
-      const header=recordQHeaderHost(layer);
+      const header=recordQHeaderHost(layer)?.parentElement;
       header?.querySelector('[data-record-view-payment-header]')?.remove();
-      if(paymentControl)header?.insertAdjacentHTML('afterbegin','<div class="desktop-q-heading" data-v2-q-navigation-action data-record-view-payment-header data-v2-layer-gesture-ignore>'+paymentControl+'</div>');
+      if(paymentControl)header?.insertAdjacentHTML('beforeend','<div data-v2-q-navigation-action data-record-view-payment-header data-v2-layer-gesture-ignore>'+paymentControl+'</div>');
       layer.querySelector('[data-record-view-history]')?.addEventListener('click', () => void openHistory());
       layer.querySelector('[data-record-view-actions]')?.addEventListener('click', openActions);
     } else {
