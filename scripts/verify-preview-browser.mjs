@@ -2503,8 +2503,10 @@ try {
   await assignment.waitFor({state:'visible'});
   assert.match((await assignment.locator('[data-record-payment-correction-summary]').innerText()).replace(/\s/g,''), /^1000₽$/);
   assert.equal(await assignment.locator('.list-entry').count(),0,'No oversized list cards inside payment correction');
-  const purposeTrigger = assignment.locator('.ui-select').filter({has:page.locator('[name="recordPaymentPurpose"]')}).locator('[data-ui-select-trigger]');
-  assert.equal((await purposeTrigger.locator('.ui-select__value').innerText()).trim(),'Предоплата');
+  const purposeValue=assignment.locator('[name="recordPaymentPurpose"]');
+  assert.equal(await purposeValue.inputValue(),'Предоплата');
+  assert.equal(await purposeValue.getAttribute('readonly'),'');
+  assert.equal(await assignment.locator('[data-record-payment-purpose-date] [data-ui-select-trigger]').count(),0,'No simulated destination selector');
   const gaps = await assignment.evaluate(host=>{
     const summary = host.querySelector('[data-record-payment-correction-summary]').getBoundingClientRect();
     const row = host.querySelector('[data-record-payment-purpose-date] .two-column-layout');
@@ -2564,34 +2566,7 @@ try {
   assert.equal(await topup.isVisible(),false,'Editing the old payment hides the new payment draft');
   await setCorrectionDate(originalCorrectionDate);
 
-  await purposeTrigger.click();
-  const purposeChoices = page.locator('[data-ui-selector] [data-ui-select-option]:visible .ui-selector__option-label');
-  assert.deepEqual((await purposeChoices.allTextContents()).map(text=>text.trim()),['Предоплата','Взнос по программе','Личный счёт']);
-  await page.locator('[data-ui-select-option][data-value="account-example"]').click();
-  assert.match(await assignment.locator('[data-record-payment-purpose-discussion]').innerText(),/Платёж не меняется/);
-  assert.equal(await correctionSave.count(),0,'A proposed purpose cannot alter an old receipt');
-  await purposeTrigger.click();
-  await page.locator('[data-ui-select-option][data-value="program-example"]').click();
-  assert.equal(await page.locator('[data-payment-purpose-try]').count(),0,'A destination program must be selected first');
-  await assignment.locator('.ui-select').filter({has:page.locator('[name="recordPaymentPurposeProgram"]')}).locator('[data-ui-select-trigger]').click();
-  await page.locator('[data-ui-select-option][data-value="example"]').click();
-  await assignment.locator('[name="recordPaymentPurposeExtra"]').fill('29000');
-  const summary = assignment.locator('[data-payment-purpose-result]');
-  assert.match((await summary.innerText()).replace(/\s/g,''), /Зачётизплатежа1000₽.*Осталосьвнести45000₽/);
-  assert.ok(!(await assignment.locator('[data-record-payment-original-fields]').isVisible()));
-  assert.equal(await page.locator('[data-record-payment-correction-submit]').count(),0);
-  const tryPurpose = page.locator('[data-payment-purpose-try]');
-  const checkGeometry = await tryPurpose.evaluate(node => {
-    const header = node.closest('[data-v2-q-header]');
-    const back = header?.querySelector('[data-v2-z-dismiss]');
-    const r = node.getBoundingClientRect(), b = back?.getBoundingClientRect();
-    return { top: !!header, right: !!b && r.left > b.right, compact: r.width < 190,
-      sameRow: !!b && Math.abs(r.y+r.height/2-b.y-b.height/2)<4 };
-  });
-  assert.deepEqual(checkGeometry,{top:true,right:true,compact:true,sameRow:true});
-  await tryPurpose.click();
-  assert.match(await assignment.locator('[data-payment-purpose-status]').innerText(),/Исходный платёж и кошелёк не изменились/);
-  assert.deepEqual(purposeWrites, [], 'Purpose example never mutates Core');
+  assert.deepEqual(purposeWrites, [], 'Opening and editing an unsaved draft never mutates Core');
   page.off('request', recordWriteWatch);
   console.log('PASS: one upper payment button becomes Pay in the same Q; lower fields have no submit; no finance writes');
   await assignment.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
