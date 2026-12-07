@@ -8,6 +8,7 @@
   },
   "dependencies": {
     "exceljs": "4.4.0",
-    "pdfkit": "0.17.2"
+    "pdfkit": "0.17.2",
+    "pdf-parse": "1.1.1"
   }
 }
