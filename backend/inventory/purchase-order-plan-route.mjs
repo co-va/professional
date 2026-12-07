@@ -1,3 +1,4 @@
+import { planSupplierCatalogImport, projectSupplierCatalogPrices } from './supplier-catalog-import-plan.mjs';
 import { planWarehouseImport } from './warehouse-import-plan.mjs';
 import { planInventoryCriteria } from './inventory-criteria-plan.mjs';
 import { planConsumptionGroup, projectConsumptionGroups } from './consumption-group-plan.mjs';
@@ -60,6 +61,8 @@ const planners = Object.freeze({
   'consumption-group-read': projectConsumptionGroups,
   'inventory-criteria': planInventoryCriteria,
   'warehouse-import': planWarehouseImport,
+  'supplier-catalog-import': planSupplierCatalogImport,
+  'supplier-catalog-prices-read': projectSupplierCatalogPrices,
   'physical-movement': planPhysicalMovement,
 });
 
