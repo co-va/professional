@@ -494,7 +494,7 @@ function recordPaymentPurposeOptions(record) {
     { value: 'advance', label: 'Предоплата' },
     { value: 'service', label: 'Оплата услуги' },
     { value: 'program-example', label: 'Взнос по программе' },
-    { value: 'account-example', label: 'На личный счёт' },
+    { value: 'account-example', label: 'Личный счёт' },
     ...((record.products || []).length ? [{ value: 'product-example', label: 'Оплата товара' }] : []),
   ];
 }
