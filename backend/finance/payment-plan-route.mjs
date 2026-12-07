@@ -18,6 +18,8 @@ import { planOperationChange } from './operation-change-plan.mjs';
 
 import { planCanonicalFinanceSettlement } from './canonical-settlement-plan.mjs';
 
+import { planManualFinance } from './manual-finance-plan.mjs';
+
 const ROOT = '/finance/payment-plan';
 const reference = /^[wd][0-9]{1,6}$/;
 const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -88,7 +90,13 @@ const settlementItem = value => shape(value, {
   kind: value => ['product','procedure','other'].includes(value), price: amount,
   correctionMode: value => ['percent','money','none'].includes(value), correctionPercent: amount, correctionMoney: amount,
 });
+const manualWallet = ref => typeof ref === 'string' && /^(?:w[0-9]{1,6})?$/.test(ref);
+const manualLine = value => shape(value, {
+  ref: ref => typeof ref === 'string' && /^i[0-9]{1,6}$/.test(ref), quantity: amount, unitPrice: amount,
+});
+const manualAllocation = value => shape(value, { ref:manualWallet, amount });
 const inputs = {
+  'manual-finance': { lines:optionalList(manualLine), allocations:optionalList(manualAllocation), defaultWallet:manualWallet },
   'canonical-settlement': { pricePercent: amount, items: optionalList(settlementItem) },
   'operation-change': {
     mode: value => ['correct','payment-correction','cancel','reverse-entries'].includes(value),
@@ -141,7 +149,7 @@ const inputs = {
 const planners = { funding: planPaymentFunding, refund: planPaymentRefund,
   'discount-payment': planDepositDiscountPayment, 'discount-refund': planDepositDiscountRefund,
   'price-condition': planFinancePriceCondition, 'deposit-expiry': planDepositExpiry, 'deposit-opening': planDepositOpening, 'deposit-funding': planDepositFunding, 'deposit-history': planDepositHistory, 'personal-account': planPersonalAccount,
-  'settlement-execution': planSettlementExecution, 'personal-refund': planPersonalAccountRefund, 'operation-change': planOperationChange, 'canonical-settlement': planCanonicalFinanceSettlement };
+  'settlement-execution': planSettlementExecution, 'personal-refund': planPersonalAccountRefund, 'operation-change': planOperationChange, 'canonical-settlement': planCanonicalFinanceSettlement, 'manual-finance': planManualFinance };
 
 export function createPaymentPlanHandler() {
   return async (req, res) => {
