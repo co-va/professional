@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { planRecordConsumption } from '../inventory/record-consumption.mjs';
 import { prepareJournalCashRefund, previewJournalCashRefund } from '../../professional/finance/cash-refund-command.js';
 import { prepareJournalCashPayment, previewJournalCashPayment } from '../../professional/finance/cash-payment-command.js';
 
@@ -66,7 +67,9 @@ export function createJournalCashHandler({journalCashStore:store,clock=()=>new D
     }
     try{
       const input=req.method==='POST'?await choice(req,originalOperationId):null;
-      const facts=await store.facts({authorization,recordId});
+      const rawFacts=await store.facts({authorization,recordId});
+      const facts=rawFacts&&{...rawFacts,stockPostingAvailable:
+        rawFacts.stockPostingAvailable===true&&typeof store.recordStockFacts==='function'};
       if(!facts||facts.record?.id!==recordId||!facts.tenantId)return reply(res,404,{code:'RECORD_NOT_FOUND'});
       if(!input){
         if(originalOperationId){
@@ -89,6 +92,16 @@ export function createJournalCashHandler({journalCashStore:store,clock=()=>new D
       }
       const plan={...(originalOperationId?prepareJournalCashRefund(facts,input,{operationId}):
         prepareJournalCashPayment(facts,input,{operationId,now:clock()})),intent};
+      const recipe=facts.record.consumableTemplates;
+      if(!originalOperationId&&plan.data.paymentTiming==='settlement'&&plan.dueAfter===0&&Array.isArray(recipe)&&recipe.length){
+        const stock=await store.recordStockFacts({authorization,recordId,itemIds:[]});
+        if(stock?.record?.id!==recordId||!Array.isArray(stock.record.consumableTemplates))
+          throw new Error('PAYMENT_FACTS_CHANGED');
+        // Core checks both revisions before writing cash and warehouse changes.
+        // Never plan using a stale recipe returned by the first read.
+        const stockPlan=planRecordConsumption(stock,{templates:stock.record.consumableTemplates},{phase:'posted'});
+        plan.stockPlan=stockPlan;
+      }
       const saved=await store.commit({authorization,recordId,plan});
       if(saved?.operationId!==operationId)return reply(res,502,{code:'PAYMENT_RESULT_UNAVAILABLE'});
       return reply(res,200,{operationId,replayed:saved.replayed===true,due:saved.due});

@@ -15,9 +15,10 @@ function acceptedOrdinaryInput(facts, command) {
   if(!record?.id||!key(record.person?.key)||!facts.version||!key(command?.requestId))
     throw new Error('PAYMENT_FACTS_UNAVAILABLE');
   if(record.status==='cancelled'||rows(facts.recordEvents).some(e=>e.data?.type==='cancelled'))throw new Error('PAYMENT_CANCELLED');
-  // Reserved sources and stock posting use their incumbent protocols until migrated.
+  // Reserved sources retain their incumbent protocols. A visit with a recipe
+  // requires the same atomic stock writer as the payment bridge.
   if(!Array.isArray(payments)||record.loyaltyProgram||rows(facts.programs).length||
-     rows(record.consumableTemplates).length||rows(record.products).length||rows(command.depositAllocations).length||
+     rows(record.consumableTemplates).length&&facts.stockPostingAvailable!==true||rows(record.products).length||rows(command.depositAllocations).length||
      cents(command.personalAccountAmount??0)||facts.unhandledPriceCondition)
     throw new Error('PAYMENT_SCENARIO_NOT_MIGRATED');
 }
