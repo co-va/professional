@@ -1,3 +1,4 @@
+import { planPurchaseOrderChange } from './purchase-order-change-plan.mjs';
 import { planStockSupplierOffer } from './stock-supplier-offer-plan.mjs';
 import { planStockRanks } from './stock-ranks-plan.mjs';
 import { planClassificationGroup } from './classification-group-plan.mjs';
@@ -46,6 +47,7 @@ const planners = Object.freeze({
   'classification-group': planClassificationGroup,
   'stock-ranks': planStockRanks,
   'stock-supplier-offer': planStockSupplierOffer,
+  'purchase-order-change': planPurchaseOrderChange,
   'physical-movement': planPhysicalMovement,
 });
 
