@@ -1,4 +1,4 @@
-import {planPurchaseOrderItems,planOrderSupplier} from './purchase-order-plan.mjs';
+import {planPurchaseOrderItems,planOrderSupplier,planPurchaseOrderReceipt} from './purchase-order-plan.mjs';
 
 // Pure calculation, called by Core over the existing Professional HTTPS
 // service. No storage access or payments are accepted on this route.
@@ -19,8 +19,8 @@ export function createPurchaseOrderPlanHandler(){
         data.push(part);
       }
       const {intent,revision,facts}=JSON.parse(Buffer.concat(data).toString('utf8'));
-      if(!/^[a-f0-9]{64}$/.test(revision??'')||!facts||!['lines','supplier'].includes(intent))throw Error('Некорректный запрос заказа.');
-      return send(200,{revision,plan:intent==='lines'?planPurchaseOrderItems(facts):planOrderSupplier(facts)});
+      if(!/^[a-f0-9]{64}$/.test(revision??'')||!facts||!['lines','supplier','receipt'].includes(intent))throw Error('Некорректный запрос заказа.');
+      return send(200,{revision,plan:intent==='lines'?planPurchaseOrderItems(facts):intent==='supplier'?planOrderSupplier(facts):planPurchaseOrderReceipt(facts)});
     }catch(error){return send(400,{message:error instanceof Error?error.message:'Некорректный запрос заказа.'});}
   };
 }

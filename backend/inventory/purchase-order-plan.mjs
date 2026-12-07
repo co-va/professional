@@ -66,3 +66,62 @@ export function planOrderSupplier({id,companies}){
     throw Error('У контрагентов одинаковые названия. Уточните название.');
   return {id,supplier:company.name};
 }
+
+export function planPurchaseOrderReceipt({order,items,command}){
+  if(!command?.receivedAt)throw Error('Укажите дату получения заказа');
+  const receivedAt=new Date(String(command.receivedAt));
+  if(!Number.isFinite(receivedAt.getTime()))throw Error('Некорректная дата поступления');
+  if(order?.status==='received')return {noop:true};
+  if(order?.status!=='paid'||!order.financeOperationId)throw Error('Получить можно только оплаченный заказ');
+  if(!order.lines?.length)throw Error('Пустой заказ нельзя принять');
+  const byId=new Map(items.map(item=>[item.itemId,item]));
+  if(order.lines.some(line=>!byId.has(line.itemId)||txt(byId.get(line.itemId).unit)!==line.unit))
+    throw Error('Карточка материала изменилась или удалена. Проверьте заказ перед приходом');
+  const allocations=Array.isArray(command.allocations)?command.allocations.map(obj):null;
+  const rejected=Array.isArray(command.rejections)?command.rejections.map(obj):[];
+  const byLine=new Map(order.lines.map(line=>[txt(line.id)||line.itemId,line]));
+  function match(row){
+    if(row.lineId){
+      const line=byLine.get(txt(row.lineId));
+      return line&&(!row.itemId||line.itemId===txt(row.itemId))?line:null;
+    }
+    const matches=order.lines.filter(line=>line.itemId===txt(row.itemId));
+    return matches.length===1?matches[0]:null;
+  }
+  const counted=new Map(),parts=[],claims=[];
+  function add(row,rejection){
+    const line=match(row), locationId=txt(row.storageLocationId),packages=Number(row.packages),reason=txt(row.reason);
+    if(!line||(!rejection&&!locationId))throw Error(rejection?'Уточните предложение возврата.':'Уточните предложение или склад приёмки.');
+    if(!Number.isSafeInteger(packages)||packages<=0||rejection&&!reason)
+      throw Error(rejection?'Укажите число возвращённых упаковок и причину.':'Приёмка ведётся целыми упаковками.');
+    const lineId=txt(line.id)||line.itemId;
+    counted.set(lineId,(counted.get(lineId)??0)+packages);
+    if(rejection)claims.push({lineId,itemId:line.itemId,packages,packPrice:decimal(line.packPrice),
+      amount:Math.round(packages*decimal(line.packPrice)*100)/100,reason});
+    else parts.push({line,locationId,packages});
+  }
+  if(allocations){
+    if(allocations.length>500||rejected.length>500)throw Error('Слишком много строк приёмки.');
+    allocations.forEach(row=>add(row,false));rejected.forEach(row=>add(row,true));
+    for(const line of order.lines){
+      if((counted.get(txt(line.id)||line.itemId)??0)!==line.packages)
+        throw Error('Приёмка и возвраты должны точно совпадать с количеством в заказе: '+line.name);
+    }
+  }else{
+    if(rejected.length)throw Error('Для возврата при получении укажите распределение по складам.');
+    for(const line of order.lines)parts.push({line,locationId:'primary',packages:line.packages});
+  }
+  const lines=parts.map(({line,locationId,packages})=>{
+    const item=byId.get(line.itemId),weighted=['г','гр','гр.','грамм','граммы'].includes(String(line.unit).toLocaleLowerCase('ru-RU'));
+    const gross=item.grossWeight==null?0:decimal(item.grossWeight),tare=item.tareWeight==null?null:decimal(item.tareWeight);
+    const current=decimal(item.packageQuantity),saved=decimal(line.packageSize);
+    if(gross>0&&tare!==null&&tare>gross)throw Error('Масса тары превышает вес полной упаковки: '+txt(line.name));
+    const size=weighted&&gross>0?gross-(tare??0):current>0?current:saved>0?saved:0;
+    if(!weighted&&size<=0)throw Error('Проверьте количество в упаковке: '+txt(line.name));
+    return {itemId:line.itemId,quantity:packages*size,unitCost:size>0?decimal(line.packPrice)/size:null,
+      containerDelta:weighted?packages:null,storageLocationId:locationId,supplier:order.supplier,offerId:'',
+      note:[line.sku?'Артикул: '+line.sku:'',line.barcode?'Штрихкод: '+line.barcode:'',
+        weighted&&size===0?'Тюбики получены; вес содержимого пока не определён':''].filter(Boolean).join(' · ')};
+  });
+  return {noop:false,receivedAt:receivedAt.toISOString(),lines,claims};
+}
