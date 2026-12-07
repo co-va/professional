@@ -486,16 +486,15 @@ function paymentPurposePreviewDraft(record, payment, additionalAmount) {
 }
 
 function currentRecordPaymentPurpose(payment) {
-  return payment.paymentTiming === 'prepayment' ? 'advance' : 'service';
+  return payment.paymentTiming === 'prepayment' ? 'advance' : 'payment';
 }
 
-function recordPaymentPurposeOptions(record) {
+function recordPaymentPurposeOptions() {
   return [
     { value: 'advance', label: 'Предоплата' },
-    { value: 'service', label: 'Оплата услуги' },
+    { value: 'payment', label: 'Оплата' },
     { value: 'program-example', label: 'Взнос по программе' },
     { value: 'account-example', label: 'Личный счёт' },
-    ...((record.products || []).length ? [{ value: 'product-example', label: 'Оплата товара' }] : []),
   ];
 }
 
@@ -598,7 +597,7 @@ async function openPaymentCorrection(record, payment, onSaved) {
     <div data-record-payment-correction-summary>${v2ListEntries(summary.map(item => v2ListEntry({ ...item, interactive: false })))}</div>
     ${purposeExample ? `<div class="form-grid">
       ${select({ label: 'Назначение', name: 'recordPaymentPurpose', value: currentRecordPaymentPurpose(payment),
-        options: recordPaymentPurposeOptions(record) })}
+        options: recordPaymentPurposeOptions() })}
     </div>
     <div data-record-payment-purpose-discussion hidden>
       <p class="ui-list__secondary" role="status">Вариант для обсуждения. Платёж не меняется.</p>
