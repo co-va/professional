@@ -10,6 +10,7 @@ import {
   mountModal,
   openNotice,
   paymentMethods,
+  recordQHeaderHost,
   select,
   workspaceHeaderContext,
   escapeHtml,
@@ -464,7 +465,6 @@ async function openPaymentEntry(record, onCompleted = () => {}) {
 // command needs its own atomic Core persistence contract.
 function paymentPurposePreviewEnabled(payment) {
   return location.hostname === 'professional-volokovykh.msk1.amvera.tech'
-    && new URLSearchParams(location.search).get('payment-purpose') === 'example'
     && paymentAllocations(payment).length > 0;
 }
 
@@ -485,19 +485,17 @@ function paymentPurposePreviewDraft(record, payment, additionalAmount) {
     balance: financialMoney(principal - serviceDebit), canPreview };
 }
 
-function mountPaymentPurposeExample(host, record, payment, standard, syncStandard) {
+function mountPaymentPurposeExample(host, record, payment, standard, actionHost, syncStandard) {
   const pick = host.querySelector('[name="recordPaymentPurpose"]');
   const panel = host.querySelector('[data-record-payment-purpose-example]');
   const extra = panel.querySelector('[name="recordPaymentPurposeExtra"]');
   const preview = panel.querySelector('[data-payment-purpose-result]');
-  const apply = panel.querySelector('[data-payment-purpose-try]');
   const status = panel.querySelector('[data-payment-purpose-status]');
   const refresh = () => {
     const active = pick.value === 'deposit-example';
     panel.hidden = !active;
     if (standard) standard.hidden = active;
-    syncStandard();
-    if (!active) return;
+    if (!active) { syncStandard(); return; }
     const draft = paymentPurposePreviewDraft(record, payment, financialMoney(extra.value));
     preview.innerHTML = readOnlyReceipt({ totals: [
       { label: 'Зачёт из платежа', value: money(draft.credit) },
@@ -510,14 +508,15 @@ function mountPaymentPurposeExample(host, record, payment, standard, syncStandar
     status.textContent = draft.canPreview ? '' : draft.principal > 75000
       ? 'Взнос больше номинала примера.' : draft.principal < draft.serviceDebit
         ? 'Для примера добавь взнос, чтобы хватило на услугу.' : 'Для этой оплаты пример зачёта недоступен.';
-    apply.disabled = !draft.canPreview;
+    actionHost.innerHTML = button('Проверить', { variant: 'secondary', className: 'ui-button--content-width',
+      data: 'data-payment-purpose-try', disabled: !draft.canPreview });
+    actionHost.querySelector('[data-payment-purpose-try]')?.addEventListener('click', () => {
+      if (!draft.canPreview) return;
+      status.textContent = 'Пример проверен. Исходный платёж и кошелёк не изменились.';
+    });
   };
   pick.addEventListener('change', refresh);
   extra.addEventListener('input', refresh);
-  apply.addEventListener('click', () => {
-    if (apply.disabled) return;
-    status.textContent = 'Пример проверен. Исходный платёж и кошелёк не изменились.';
-  });
   refresh();
 }
 
@@ -527,16 +526,20 @@ async function openPaymentCorrection(record, payment, onSaved) {
   const initialAllocations = paymentAllocations(payment);
   const initialDepositAllocations = paymentDepositAllocations(payment);
   const purposeExample = paymentPurposePreviewEnabled(payment);
-  let wallets = [], deposits = [];
+  const exampleOnly = purposeExample && new URLSearchParams(location.search).get('payment-purpose') === 'example';
+  let wallets = [], deposits = [], sourceError = '';
   try {
-    if (purposeExample) await Promise.resolve();
+    if (exampleOnly) await Promise.resolve();
     else [wallets, deposits] = await Promise.all([
       loadWalletCatalog(),
       depositsForRecord(record, payment),
     ]);
   } catch (error) {
-    openNotice({ title: 'Изменить платёж', message: String(error?.message || 'Не удалось загрузить кошельки') });
-    return null;
+    sourceError = String(error?.message || 'Не удалось загрузить кошельки');
+    if (!purposeExample) {
+      openNotice({ title: 'Изменить платёж', message: sourceError });
+      return null;
+    }
   }
   const layer = mountPaymentQ(record, {
     title: 'Изменить платёж',
@@ -545,37 +548,41 @@ async function openPaymentCorrection(record, payment, onSaved) {
   });
   if (!layer) return null;
   const host = layer.querySelector('[data-record-payment-correction-host]');
-  host.innerHTML = `
-    ${readOnlyReceipt({ totals: [{ label: 'Оплата', value: money(payment.total), strong: true }] })}
+  const header = recordQHeaderHost(layer)?.parentElement;
+  const primaryHost = document.createElement('div');
+  primaryHost.setAttribute('data-v2-q-navigation-action', '');
+  primaryHost.setAttribute('data-record-payment-correction-primary', '');
+  primaryHost.setAttribute('data-v2-layer-gesture-ignore', '');
+  (header || host).append(primaryHost);
+  host.insertAdjacentHTML('beforeend', `
+    ${v2ListEntries([v2ListEntry({ title: 'Оплата', rightTop: money(payment.total), interactive: false })])}
     ${purposeExample ? `<div class="form-grid">
       ${select({ label: 'Назначение', name: 'recordPaymentPurpose', value: 'service',
-        options: [{ value: 'service', label: 'Текущее назначение' }, { value: 'deposit-example', label: 'Взнос по депозиту (пример)' }] })}
+        options: [{ value: 'service', label: payment.paymentTiming === 'prepayment' ? 'Предоплата записи' : 'Оплата услуги' }, { value: 'deposit-example', label: 'Взнос по депозиту (пример)' }] })}
     </div>
     <div data-record-payment-purpose-example hidden><div class="form-grid">
       <p class="ui-list__secondary">Тестовый депозит: 75 000 ₽, скидка 20%. Деньги не проводятся.</p>
       ${field({ label: 'Дополнительный взнос (пример)', name: 'recordPaymentPurposeExtra', type: 'number', value: 0, min: 0, step: '0.01', inputmode: 'decimal' })}
       <div data-payment-purpose-result></div>
       <p class="ui-list__secondary" role="status" data-payment-purpose-status></p>
-      ${actionBlock(button('Проверить изменение', { variant: 'secondary', data: 'data-payment-purpose-try' }))}
     </div></div>` : ''}
-    ${purposeExample ? '' : `<div data-record-payment-original-fields><div class="form-grid">
+    ${exampleOnly ? '' : sourceError
+      ? `<div data-record-payment-original-fields><p class="ui-list__secondary" role="status">${escapeHtml(sourceError)}</p></div>`
+      : `<div data-record-payment-original-fields><div class="form-grid">
       ${datePicker({ label: 'Дата оплаты', name: 'recordPaymentCorrectionDate', value: paymentDateValue(payment), showYear: false, modalVariant: 'bottom', modalClassName: 'modal--form-sheet', modalSurface: 'app', allowClear: false })}
       ${paymentMethods({ wallets, deposits, total: serviceAmount, showAction: false, showTotal: false, initialAllocations, initialDepositAllocations })}
-    </div></div>
-    <div class="modal-actions" data-record-payment-correction-primary></div>`}`;
+    </div></div>`}`);
   initDatePickers(host);
 
   let allocationState = null;
   let savingCorrection = false;
-  const primaryHost = host.querySelector('[data-record-payment-correction-primary]');
   const syncPrimary = () => {
-    if (!primaryHost || savingCorrection) return;
-    const exampleSelected = host.querySelector('[name="recordPaymentPurpose"]')?.value === 'deposit-example';
-    primaryHost.innerHTML = !exampleSelected && allocationState?.valid
-      ? button('Сохранить', { variant: 'secondary', data: 'data-record-payment-correction-submit' })
-      : '';
+    if (savingCorrection || host.querySelector('[name="recordPaymentPurpose"]')?.value === 'deposit-example') return;
+    primaryHost.innerHTML = exampleOnly ? ''
+      : button('Сохранить', { variant: 'secondary', className: 'ui-button--content-width',
+          data: 'data-record-payment-correction-submit', disabled: !allocationState?.valid });
     primaryHost.querySelector('[data-record-payment-correction-submit]')?.addEventListener('click', async (event) => {
-      if (savingCorrection || host.querySelector('[name="recordPaymentPurpose"]')?.value === 'deposit-example') return;
+      if (exampleOnly || !allocationState?.valid || savingCorrection || host.querySelector('[name="recordPaymentPurpose"]')?.value === 'deposit-example') return;
       savingCorrection = true;
       const submit = event.currentTarget;
       submit.disabled = true;
@@ -599,13 +606,13 @@ async function openPaymentCorrection(record, payment, onSaved) {
     });
   };
 
-  if (purposeExample) mountPaymentPurposeExample(host, record, payment, null, syncPrimary);
-  else {
-    initPaymentMethods(host.querySelector('[data-payment-methods]'), {
-      onChange: (next) => { allocationState = next; syncPrimary(); },
-    });
-    syncPrimary();
-  }
+  const methods = host.querySelector('[data-payment-methods]');
+  if (methods) initPaymentMethods(methods, {
+    onChange: (next) => { allocationState = next; syncPrimary(); },
+  });
+  if (purposeExample) mountPaymentPurposeExample(host, record, payment,
+    host.querySelector('[data-record-payment-original-fields]'), primaryHost, syncPrimary);
+  else syncPrimary();
   return layer;
 }
 
