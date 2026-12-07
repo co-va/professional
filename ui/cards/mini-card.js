@@ -104,6 +104,7 @@ function recordMarkup(layout = {}, { className = '', aria = '', interactive = fa
           </div>
           <div class="mini-card__record-stat mini-card__record-stat--discount">
             ${layout.discount ? `<span class="mini-card__record-stat-label">Скидка</span><strong class="mini-card__record-stat-value">${escapeHtml(layout.discount)}</strong>` : ''}
+            ${layout.paid ? `<span class="mini-card__record-stat-label">Оплачено</span><strong class="mini-card__record-stat-value" data-record-paid-amount>${escapeHtml(layout.paid)}</strong>` : ''}
           </div>
           <div class="mini-card__record-stat mini-card__record-stat--total">
             <span class="mini-card__record-stat-label">Итого</span>
