@@ -14,6 +14,8 @@ import { planPersonalAccount } from './personal-account-plan.mjs';
 
 import { planPersonalAccountRefund, planSettlementExecution } from './settlement-execution-plan.mjs';
 
+import { planOperationChange } from './operation-change-plan.mjs';
+
 const ROOT = '/finance/payment-plan';
 const reference = /^[wd][0-9]{1,6}$/;
 const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -75,7 +77,18 @@ const historyOperation = value => shape(value, {
   operationId: opRef, originalOperationId: opRef, sourceId: depositRef, sourceType: historyEnum,
   kind: historyEnum, status: historyEnum, occurredAt: historyDate, createdAt: historyDate, data: historyOperationData,
 });
+const reversalEntry = value => shape(value, {
+  ref: value => typeof value === 'string' && /^l[0-9]{1,6}$/.test(value),
+  direction: value => ['IN','OUT','other'].includes(value),
+});
 const inputs = {
+  'operation-change': {
+    mode: value => ['correct','payment-correction','cancel','reverse-entries'].includes(value),
+    kind: historyEnum, status: historyEnum, source: historyEnum, related: optionalBoolean, depositLinked: optionalBoolean,
+    prepayment: optionalBoolean, wholeGroup: optionalBoolean, groupPresent: optionalBoolean,
+    planTotal: amount, otherPaid: amount, serviceAmount: amount, tips: amount,
+    now:Number.isSafeInteger, occurredAt:Number.isSafeInteger, entries:optionalList(reversalEntry),
+  },
   'settlement-execution': {
     timing: value => typeof value === 'string' && /^[a-z-]{0,20}$/.test(value), occurredAt: Number.isSafeInteger,
     now: Number.isSafeInteger, visitStart: value => value == null || Number.isSafeInteger(value), visitDay: priceDay,
@@ -114,13 +127,13 @@ const inputs = {
   },
   refund: {
     payment: value => shape(value, paidFacts), priorRefunds: optionalList(value => shape(value, refundFacts)),
-    amount, hasRefundWallet: optionalBoolean,
+    amount, hasRefundWallet: optionalBoolean, correction: optionalBoolean,
   },
 };
 const planners = { funding: planPaymentFunding, refund: planPaymentRefund,
   'discount-payment': planDepositDiscountPayment, 'discount-refund': planDepositDiscountRefund,
   'price-condition': planFinancePriceCondition, 'deposit-expiry': planDepositExpiry, 'deposit-opening': planDepositOpening, 'deposit-funding': planDepositFunding, 'deposit-history': planDepositHistory, 'personal-account': planPersonalAccount,
-  'settlement-execution': planSettlementExecution, 'personal-refund': planPersonalAccountRefund };
+  'settlement-execution': planSettlementExecution, 'personal-refund': planPersonalAccountRefund, 'operation-change': planOperationChange };
 
 export function createPaymentPlanHandler() {
   return async (req, res) => {
