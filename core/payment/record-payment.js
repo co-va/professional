@@ -498,10 +498,7 @@ function createPaymentCorrectionBlock(host, record, payment, { wallets, deposits
   const serviceAmount = Math.max(0, Number(payment.serviceAmount || 0));
   const initialAllocations = paymentAllocations(payment);
   const initialDepositAllocations = paymentDepositAllocations(payment);
-  const purposeField = field({
-    label: 'Назначение', name: 'recordPaymentPurpose', readonly: true,
-    value: payment.paymentTiming === 'prepayment' ? 'Предоплата' : 'Оплата',
-  });
+  const purposeField = `<div class="field"><span>Назначение</span><strong data-record-payment-purpose-value>${payment.paymentTiming === 'prepayment' ? 'Предоплата' : 'Оплата'}</strong></div>`;
   const dateField = datePicker({
     label: 'Дата', name: 'recordPaymentCorrectionDate', value: paymentDateValue(payment), showYear: false,
     modalVariant: 'bottom', modalClassName: 'modal--form-sheet', modalSurface: 'app', allowClear: false,
