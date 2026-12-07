@@ -165,8 +165,8 @@ assert.match(shortage.transferMissingHint,/Нет учтённого остат�
 assert.match(transferSource,/missing\.hidden=!\(noStockMatch/);
 console.log('PASS: insufficient or missing source stock directs to recount, no zero-stock membership');
 
-// Core is the only owner of the saved price. Exercise the real card, stock
-// table and service helpers against both confirmed and absent server rates.
+// Exercise the real card, stock table and service helpers with source
+// prices, including a confirmed 15% supplier discount.
 const cardHelperBegin=editor.indexOf('export function stockCardCurrentExpense(');
 const cardHelperEnd=editor.indexOf('// One owner for coupled content quantities',cardHelperBegin);
 assert.ok(cardHelperBegin>=0&&cardHelperEnd>cardHelperBegin);
@@ -183,7 +183,7 @@ const expenseHelpers=new Function('stockTableStockUnitCost','stockTablePricingUn
   expenseStockHelpers.stockTableStockUnitCost,expenseStockHelpers.stockTablePricingUnitFactor,expenseStockHelpers.stockTablePackPriceConflict);
 const {procedureConsumableCost:expenseUnitCost,procedureConsumableSummary:expenseSummary,procedureConsumablePackPriceConflict:packConflict}=expenseHelpers;
 const expenseTube={itemId:'X7A',unit:'г',receiptUnit:'шт.',consumeUnit:'г',grossWeight:100,tareWeight:15,
-  primaryOfferId:'supplier',supplierOffers:[{offerId:'supplier',listPrice:1600,effectivePrice:1360,unitsPerOffer:null}],basePrice:1360,baseUnitPrice:16,consumeUnitPrice:16};
+  primaryOfferId:'supplier',supplierOffers:[{offerId:'supplier',listPrice:1600,discountPercent:15,agreementPriced:true,effectivePrice:1360,unitsPerOffer:null}],basePrice:1360,baseUnitPrice:16,consumeUnitPrice:16};
 const tableCost=expenseStockHelpers.stockTableReplacementUnitCost;
 assert.equal(expenseUnitCost(expenseTube,'г'),16);
 const owner={...expenseTube,baseUnitPrice:null,consumeUnitPrice:null,supplierOffers:[{offerId:'supplier',effectivePrice:1075.25}]};
