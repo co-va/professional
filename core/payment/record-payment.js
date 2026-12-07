@@ -20,7 +20,6 @@ import {
   correctFinanceOperation,
   getRecordPaymentState,
   getRefundsForPayment,
-  hardDeleteFinanceOperation,
   recordPaymentIncome,
   refreshFinanceState,
   recordRefundExpense,
@@ -720,35 +719,11 @@ async function openPaymentRefund(record, payment, onSaved) {
   return layer;
 }
 
-function openPaymentDeletion(payment, onSaved) {
-  if (!payment?.id) return null;
-  const layer = mountModal(document.body, modal(
-    `<div class="modal-title"><h2>Удалить оплату полностью?</h2><p>Данные этой оплаты будут удалены из финансовой истории без восстановления.</p></div>
-    <div class="modal-actions">${button('Удалить оплату', { variant: 'critical', data: 'data-record-payment-delete-confirm' })}</div>`,
-    { variant: 'x', surface: 'app', title: 'Удаление оплаты', className: 'modal--form-sheet' },
-  ));
-  layer?.querySelector('[data-record-payment-delete-confirm]')?.addEventListener('click', async (event) => {
-    const submit = event.currentTarget;
-    if (submit.disabled) return;
-    submit.disabled = true;
-    try {
-      await hardDeleteFinanceOperation(payment.id);
-      layer.v2Close?.();
-      onSaved?.();
-    } catch (error) {
-      openNotice({ message: String(error?.message || 'Не удалось удалить оплату') });
-      if (submit.isConnected) submit.disabled = false;
-    }
-  });
-  return layer;
-}
-
 function paymentActionsBody(state, extraActions = '', dropdown = false) {
   if (!state?.latestPayment) return '';
   const items = [
     button('Изменить платёж', { variant: 'secondary', data: 'data-record-payment-correct' }),
     button(dropdown ? 'Возврат оплаты' : 'Возврат', { variant: dropdown ? 'secondary' : 'danger', data: 'data-record-payment-refund' }),
-    button(dropdown ? 'Удалить оплату' : 'Удаление оплаты', { variant: dropdown ? 'secondary' : 'critical', className: dropdown ? 'ui-action-delete-text' : '', data: 'data-record-payment-delete' }),
     extraActions,
   ].filter(Boolean).join('');
   return dropdown ? '<div class="people-action-menu">'+items+'</div>' : actionBlock(items, { className: 'record-payment-actions' });
@@ -759,7 +734,6 @@ function bindPaymentBodyActions(host, record, state, onSaved) {
   if (!payment) return;
   host.querySelector('[data-record-payment-correct]')?.addEventListener('click', () => openPaymentCorrectionSelection(record, paymentStateForRecord(getRecord(record.id) || record), onSaved));
   host.querySelector('[data-record-payment-refund]')?.addEventListener('click', () => openPaymentRefund(record, payment, onSaved));
-  host.querySelector('[data-record-payment-delete]')?.addEventListener('click', () => openPaymentDeletion(payment, onSaved));
 }
 
 export function openRecordPayment(record, { onCompleted = () => {} } = {}) {
@@ -782,7 +756,6 @@ export function openRecordPaymentActions(record, { onSaved = () => {}, extraActi
   [
     '[data-record-payment-correct]',
     '[data-record-payment-refund]',
-    '[data-record-payment-delete]',
   ].forEach((selector) => layer.querySelector(selector)?.addEventListener('click', () => layer.v2Close?.()));
   return layer;
 }
