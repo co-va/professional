@@ -312,6 +312,7 @@ try {
           operations:journalPaidFixture?[{operationId:'smoke-existing-advance',kind:'payment',status:'completed',source,
             occurredAt:'2026-01-04T12:00:00Z',data:{paymentTiming:'prepayment',total:journalPaidFixture,serviceAmount:journalPaidFixture,
               settlement:journalPriceSettlement,allocations:[{walletId:'smoke-wallet-0',amount:journalPaidFixture}]}}]:[],ledger:[]});
+        if(url.pathname.endsWith('/auxiliary-state/finance'))return reply({wallets:smokeWallets,investments:[],loans:[]});
         if(url.pathname.endsWith('/finance')&&r.request().method()==='GET')return reply(finance());
         if(url.pathname.endsWith('/finance/settlements/record/smoke-price-record')&&r.request().method()==='PUT'){journalPriceSettlement=r.request().postDataJSON().settlement;return reply(finance());}
         if(url.pathname.endsWith('/business-state/records/smoke-price-record')&&r.request().method()==='PUT'){journalTestRecords=[r.request().postDataJSON().record];return reply(journalTestRecords[0]);}
@@ -2489,6 +2490,31 @@ try {
   });
   if (await paymentChoice.isVisible()) await paymentChoice.click();
   await assignment.waitFor({state:'visible'});
+  assert.match((await assignment.locator('[data-record-payment-correction-summary]').innerText()).replace(/\s/g,''), /Оплачено1000₽.*Коплате14200₽/);
+  const continuePayment = page.locator('[data-record-payment-correction-continue]');
+  const correctionSave = page.locator('[data-record-payment-correction-submit]');
+  assert.equal(await correctionSave.count(),0,'Opening the editor must not show Save');
+  await continuePayment.waitFor({state:'visible'});
+  const correctionDate = assignment.locator('[name="recordPaymentCorrectionDate"]');
+  const originalCorrectionDate = await correctionDate.inputValue();
+  const setCorrectionDate = value=>correctionDate.evaluate((node,v)=>{
+    node.value=v; node.dispatchEvent(new Event('change',{bubbles:true}));
+  },value);
+  await setCorrectionDate('2026-01-03');
+  await correctionSave.waitFor({state:'visible'});
+  assert.equal(await continuePayment.count(),0,'Unsaved edits cannot be mistaken for a new payment');
+  await setCorrectionDate(originalCorrectionDate);
+  await continuePayment.waitFor({state:'visible'});
+  assert.equal(await correctionSave.count(),0,'No Save when the original value is restored');
+  await continuePayment.click();
+  const topup = page.locator('[data-record-payment-entry-host]');
+  await topup.waitFor({state:'visible'});
+  await topup.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await topup.waitFor({state:'detached'});
+  await existingRecordQ.locator('[data-record-view-actions]').click();
+  await editPayment.click();
+  await assignment.waitFor({state:'visible'});
+
   await assignment.locator('.ui-select').filter({has:page.locator('[name="recordPaymentPurpose"]')}).locator('[data-ui-select-trigger]').click();
   await page.locator('[data-ui-select-option][data-value="deposit-example"]').click();
   await assignment.locator('[name="recordPaymentPurposeExtra"]').fill('29000');
@@ -2509,7 +2535,7 @@ try {
   assert.match(await assignment.locator('[data-payment-purpose-status]').innerText(),/Исходный платёж и кошелёк не изменились/);
   assert.deepEqual(purposeWrites, [], 'Purpose example never mutates Core');
   page.off('request', recordWriteWatch);
-  console.log('PASS: payment purpose example opens in existing payment editor; existing receipt kept and no Core writes');
+  console.log('PASS: compact payment editor shows paid and remaining, separate top-up and Save only on edit; purpose example has no Core writes');
   await assignment.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await assignment.waitFor({state:'detached'});
   assert.equal((await paidStat.innerText()).replace(/\s/g,''),'1000₽');
