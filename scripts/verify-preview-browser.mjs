@@ -2492,7 +2492,7 @@ try {
   await assignment.waitFor({state:'visible'});
   assert.match((await assignment.locator('[data-record-payment-correction-summary]').innerText()).replace(/\s/g,''), /Оплачено1000₽.*Коплате14200₽/);
   const purposeTrigger = assignment.locator('.ui-select').filter({has:page.locator('[name="recordPaymentPurpose"]')}).locator('[data-ui-select-trigger]');
-  assert.equal((await purposeTrigger.innerText()).trim(),'Предоплата');
+  assert.equal((await purposeTrigger.locator('.ui-select__value').innerText()).trim(),'Предоплата');
   const gaps = await assignment.evaluate(host=>{
     const summary = host.querySelector('[data-record-payment-correction-summary]').getBoundingClientRect();
     const purpose = host.querySelector('[name="recordPaymentPurpose"]').closest('.form-grid').getBoundingClientRect();
@@ -2525,7 +2525,7 @@ try {
   await assignment.waitFor({state:'visible'});
 
   await purposeTrigger.click();
-  const purposeChoices = page.locator('[data-ui-selector] [data-ui-select-option]:visible');
+  const purposeChoices = page.locator('[data-ui-selector] [data-ui-select-option]:visible .ui-selector__option-label');
   assert.deepEqual((await purposeChoices.allTextContents()).map(text=>text.trim()),['Предоплата','Оплата услуги','Взнос по программе','На личный счёт']);
   await page.locator('[data-ui-select-option][data-value="account-example"]').click();
   assert.match(await assignment.locator('[data-record-payment-purpose-discussion]').innerText(),/Платёж не меняется/);
