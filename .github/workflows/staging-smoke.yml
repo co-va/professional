@@ -82,6 +82,24 @@ jobs:
           esac
           echo 'PASS: production compiled assets, staging snapshot assets, MIME and unauthorized API denial'
 
+      - name: Confirm production reaches the finance planner
+        if: github.ref == 'refs/heads/main'
+        shell: bash
+        run: |
+          set -euo pipefail
+          tmp="$(mktemp)"
+          trap 'rm -f "$tmp"' EXIT
+          for attempt in $(seq 1 24); do
+            code="$(curl -sS --max-time 5 -o "$tmp" -w '%{http_code}' https://prof.va-tools.ru/api/professional/finance/payment-plan || true)"
+            if [ "$code" = 405 ] && node -e 'const fs=require("node:fs"); process.exit(JSON.parse(fs.readFileSync(process.argv[1])).message==="Метод не поддерживается." ? 0 : 1)' "$tmp"; then
+              echo 'PASS: production nginx reached the finance planner; no data was written'
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "Finance planner did not reach expected production status (last HTTP: ${code:-unknown})"
+          exit 1
+
       - name: Verify actual browser renders login and workspace
         run: |
           npm install --no-save --no-package-lock playwright@1.56.1

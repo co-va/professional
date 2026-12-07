@@ -108,4 +108,5 @@ jobs:
         run: |
           docker build --progress=plain -t professional-release .
           docker run --rm professional-release nginx -t
+          bash scripts/verify-image-runtime.sh professional-release
           bash scripts/verify-preview-routing.sh
