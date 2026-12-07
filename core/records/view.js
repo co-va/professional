@@ -21,7 +21,6 @@ import {
   recordQHeaderHost,
   select,
   twoColumnLayout,
-  compactRemoveButton,
   v2ListEntry,
   v2ListEntries,
 } from '../../ui/ui.js';
@@ -518,12 +517,12 @@ export function openRecordView(record, {
     let menu;
     if (paymentState.hasPayments) {
       const recordColumn = '<div class="people-action-menu" role="group" aria-label="Запись">' +
-        '<strong class="ui-list__title">Запись</strong>' +
+        '<h3 class="record-payment-section-heading">Запись</h3>' +
         button('Изменить', { variant: 'secondary', data: 'data-record-view-correct', aria: 'Изменить запись', disabled: cancelled }) +
         button('Отменить', { variant: 'secondary', data: 'data-record-view-cancel', aria: 'Отменить запись', disabled: cancelled }) +
         '</div>';
       const paymentColumn = '<div class="people-action-menu" role="group" aria-label="Оплата">' +
-        '<strong class="ui-list__title">Оплата</strong>' +
+        '<h3 class="record-payment-section-heading">Оплата</h3>' +
         button('Изменить', { variant: 'secondary', data: 'data-record-payment-correct', aria: 'Изменить платёж' }) +
         button('Возврат', { variant: 'secondary', data: 'data-record-payment-refund', aria: 'Возврат оплаты' }) +
         '</div>';
@@ -531,7 +530,7 @@ export function openRecordView(record, {
         (showHistory ? button('История', { variant: 'secondary', data: 'data-record-view-history' }) : '');
       menu = twoColumnLayout(recordColumn, paymentColumn, { ariaLabel: 'Действия записи и оплаты' }) +
         (more ? '<div class="people-action-menu">'+more+'</div>' : '') +
-        '<div class="ui-header-actions">'+compactRemoveButton({ aria: 'Удалить запись и оплату', data: 'data-record-view-delete title="Удалить запись и оплату"' })+'</div>';
+        '<div class="ui-header-actions">'+button('Удалить', { variant: 'delete-outline', className: 'ui-button--content-width', aria: 'Удалить запись и оплату', data: 'data-record-view-delete' })+'</div>';
     } else {
       const items = recordActionItems({ canEdit: !cancelled, canCancel: !cancelled, dropdown: qTools, showHistory, showNotes });
       menu = qTools ? '<div class="people-action-menu">'+items+'</div>' : actionBlock(items);
