@@ -34,3 +34,6 @@
     margin-inline:auto;
   }
 }
+
+/* Header actions may use their text width without redefining button height. */
+.ui-button.ui-button--content-width{width:auto;max-width:100%;white-space:nowrap}
