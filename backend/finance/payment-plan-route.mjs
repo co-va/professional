@@ -16,7 +16,7 @@ import { planPersonalAccountRefund, planSettlementExecution } from './settlement
 
 import { planOperationChange } from './operation-change-plan.mjs';
 
-import { planCanonicalFinanceSettlement } from './canonical-settlement-plan.mjs';
+import { planCanonicalFinanceSettlement, planFinanceRepricing } from './canonical-settlement-plan.mjs';
 
 import { planManualFinance } from './manual-finance-plan.mjs';
 
@@ -142,7 +142,16 @@ const positionAccounting = value => shape(value,{
   depositId:positionRef,confirmed:optionalBoolean,netAmount:amount,realDelta:amount,benefitDelta:amount,grossAmount:amount,
   benefitGranted:amount,benefitReversed:amount,benefitUsed:amount,benefitRestored:amount,
 });
+const repriceRow = value => shape(value,{
+  ref: value=>typeof value==='string'&&/^i[0-9]{1,6}$/.test(value),
+  kind: value=>typeof value==='string'&&/^(?:procedure|product|t[0-9]{1,6})$/.test(value),
+  matchId: value=>typeof value==='string'&&/^(?:m[0-9]{1,6})?$/.test(value),
+  price:amount,cost:amount,pricePercent:amount,
+  correctionMode:value=>['percent','money','none',''].includes(value),correctionMoney:amount,correctionPercent:amount,
+});
 const inputs = {
+  'reprice-settlement': { mode:value=>['calculate','reprice'].includes(value), pricePercent:amount,
+    items:optionalList(repriceRow), previous:value=>value==null||shape(value,{pricePercent:amount,planTotal:amount,items:optionalList(repriceRow)}) },
   'position-movements': { operations:optionalList(positionOperation), ledger:optionalList(positionEntry), lastId:positionRef },
   'position-deposit-details': { parts:optionalList(part), data:positionData, kind:movementKind, accounting:optionalList(positionAccounting) },
   'cash-components': { allocations:optionalList(cashComponentWallet), serviceAmount:amount, tips:amount },
@@ -206,7 +215,7 @@ const inputs = {
 const planners = { funding: planPaymentFunding, refund: planPaymentRefund,
   'discount-payment': planDepositDiscountPayment, 'discount-refund': planDepositDiscountRefund,
   'price-condition': planFinancePriceCondition, 'deposit-expiry': planDepositExpiry, 'deposit-opening': planDepositOpening, 'deposit-funding': planDepositFunding, 'deposit-history': planDepositHistory, 'personal-account': planPersonalAccount,
-  'settlement-execution': planSettlementExecution, 'personal-refund': planPersonalAccountRefund, 'operation-change': planOperationChange, 'canonical-settlement': planCanonicalFinanceSettlement, 'manual-finance': planManualFinance, 'special-finance': planSpecialFinance, 'deposit-activity':planDepositBalanceMovement,
+  'settlement-execution': planSettlementExecution, 'personal-refund': planPersonalAccountRefund, 'operation-change': planOperationChange, 'canonical-settlement': planCanonicalFinanceSettlement, 'reprice-settlement':planFinanceRepricing, 'manual-finance': planManualFinance, 'special-finance': planSpecialFinance, 'deposit-activity':planDepositBalanceMovement,
   'deposit-net-replay': ({operations,row,at,charge})=>depositHistoricalLedger(operations,row.depositId,row.terms,new Date(at),charge),
   'position-movements': ({operations,ledger,lastId})=>({positions:[...projectPositionMovements(operations,ledger,lastId)]}),
   'position-deposit-details': ({parts,data,kind,accounting})=>({parts:detailDepositPositionComponents(parts,data,kind,accounting)}),
