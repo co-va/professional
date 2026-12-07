@@ -4,6 +4,8 @@ import { planPaymentFunding, planPaymentRefund } from './payment-funding-plan.mj
 // and monetary facts, never account IDs, names, records, or credentials.
 import { planDepositDiscountPayment, planDepositDiscountRefund } from './deposit-discount-plan.mjs';
 
+import { planFinancePriceCondition } from './price-condition-plan.mjs';
+
 const ROOT = '/finance/payment-plan';
 const reference = /^[wd][0-9]{1,6}$/;
 const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -28,7 +30,20 @@ const discountSource = {
   settlementTotal: amount, discountTotal: amount, paidBefore: amount,
 };
 const savedDiscount = { sourcePresent: optionalBoolean, netAmount: amount, benefitAmount: amount };
+const priceDay = value => typeof value === 'string' && /^(?:\d{4}-\d{2}-\d{2})?$/.test(value);
+const priceRef = value => typeof value === 'string' && /^[dx][0-9]{1,6}$/.test(value);
+const priceDeposit = value => shape(value, {
+  ref: priceRef, state: value => ['active','expired','withdrawn','other'].includes(value),
+  fundedDay: priceDay, startDay: priceDay, endDay: priceDay,
+  termMode: value => typeof value === 'string' && /^[a-z-]{0,24}$/.test(value),
+  benefitType: value => typeof value === 'string' && /^[a-z-]{0,24}$/.test(value), percent: amount,
+});
+const extraPrice = value => shape(value, { ref: priceRef, percent: amount });
 const inputs = {
+  'price-condition': {
+    mode: value => ['automatic','selected','other'].includes(value), visitDay: priceDay, today: priceDay,
+    deposits: optionalList(priceDeposit), extra: optionalList(extraPrice),
+  },
   'discount-payment': discountSource,
   'discount-refund': {
     original: value => value == null || shape(value, discountSource),
@@ -44,7 +59,8 @@ const inputs = {
   },
 };
 const planners = { funding: planPaymentFunding, refund: planPaymentRefund,
-  'discount-payment': planDepositDiscountPayment, 'discount-refund': planDepositDiscountRefund };
+  'discount-payment': planDepositDiscountPayment, 'discount-refund': planDepositDiscountRefund,
+  'price-condition': planFinancePriceCondition };
 
 export function createPaymentPlanHandler() {
   return async (req, res) => {
