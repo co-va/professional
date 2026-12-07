@@ -496,7 +496,7 @@ function mountPaymentPurposeExample(host, record, payment, standard, syncStandar
   const refresh = () => {
     const active = pick.value === 'deposit-example';
     panel.hidden = !active;
-    standard.hidden = active;
+    if (standard) standard.hidden = active;
     syncStandard();
     if (!active) return;
     const draft = paymentPurposePreviewDraft(record, payment, financialMoney(extra.value));
@@ -527,10 +527,11 @@ async function openPaymentCorrection(record, payment, onSaved) {
   const serviceAmount = Math.max(0, Number(payment?.serviceAmount || 0));
   const initialAllocations = paymentAllocations(payment);
   const initialDepositAllocations = paymentDepositAllocations(payment);
-  let wallets;
-  let deposits;
+  const purposeExample = paymentPurposePreviewEnabled(payment);
+  let wallets = [], deposits = [];
   try {
-    [wallets, deposits] = await Promise.all([
+    if (purposeExample) await Promise.resolve();
+    else [wallets, deposits] = await Promise.all([
       loadWalletCatalog(),
       depositsForRecord(record, payment),
     ]);
@@ -545,7 +546,6 @@ async function openPaymentCorrection(record, payment, onSaved) {
   });
   if (!layer) return null;
   const host = layer.querySelector('[data-record-payment-correction-host]');
-  const purposeExample = paymentPurposePreviewEnabled(payment);
   host.innerHTML = `
     ${readOnlyReceipt({ totals: [{ label: 'Оплата', value: money(payment.total), strong: true }] })}
     ${purposeExample ? `<div class="form-grid">
@@ -559,11 +559,11 @@ async function openPaymentCorrection(record, payment, onSaved) {
       <p class="ui-list__secondary" role="status" data-payment-purpose-status></p>
       ${actionBlock(button('Проверить изменение', { variant: 'secondary', data: 'data-payment-purpose-try' }))}
     </div></div>` : ''}
-    <div data-record-payment-original-fields><div class="form-grid">
+    ${purposeExample ? '' : `<div data-record-payment-original-fields><div class="form-grid">
       ${datePicker({ label: 'Дата оплаты', name: 'recordPaymentCorrectionDate', value: paymentDateValue(payment), showYear: false, modalVariant: 'bottom', modalClassName: 'modal--form-sheet', modalSurface: 'app', allowClear: false })}
       ${paymentMethods({ wallets, deposits, total: serviceAmount, showAction: false, showTotal: false, initialAllocations, initialDepositAllocations })}
     </div></div>
-    <div class="modal-actions" data-record-payment-correction-primary></div>`;
+    <div class="modal-actions" data-record-payment-correction-primary></div>`}`;
   initDatePickers(host);
 
   let allocationState = null;
@@ -600,12 +600,13 @@ async function openPaymentCorrection(record, payment, onSaved) {
     });
   };
 
-  initPaymentMethods(host.querySelector('[data-payment-methods]'), {
-    onChange: (next) => { allocationState = next; syncPrimary(); },
-  });
-  if (purposeExample) mountPaymentPurposeExample(host, record, payment,
-    host.querySelector('[data-record-payment-original-fields]'), syncPrimary);
-  else syncPrimary();
+  if (purposeExample) mountPaymentPurposeExample(host, record, payment, null, syncPrimary);
+  else {
+    initPaymentMethods(host.querySelector('[data-payment-methods]'), {
+      onChange: (next) => { allocationState = next; syncPrimary(); },
+    });
+    syncPrimary();
+  }
   return layer;
 }
 
