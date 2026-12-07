@@ -20,6 +20,8 @@ import {
   recordZHost,
   recordQHeaderHost,
   select,
+  twoColumnLayout,
+  compactRemoveButton,
   v2ListEntry,
   v2ListEntries,
 } from '../../ui/ui.js';
@@ -38,7 +40,7 @@ import { shiftTimeDateKey } from '../time/math.js';
 import { getRecordProgramOptions, recordProgramSelection } from '../loyalty/record-program.js';
 import { normalizeWorkplaceTimeZone, zonedIntervalMoment, hasZonedIntervalEnded } from '../time/index.js';
 import { canAcceptRecordTips, openRecordPayment } from '../payment/record-payment.js';
-import { openRecordPaymentActions } from '../payment/record-payment.js';
+import { bindRecordPaymentActions } from '../payment/record-payment.js';
 import { openRecordSale } from '../sale/sale.js';
 import {
   cancelRecord,
@@ -382,7 +384,6 @@ export function openRecordView(record, {
 
   const confirmCancel = (source) => {
     const hasMoney = getRecordPaymentState(source).hasPayments;
-    if (hasMoney && hasAppointmentStarted(source)) return;
     const message = hasMoney
       ? 'Запись останется в истории, время освободится. Платёж не возвращается автоматически.'
       : 'Запись останется в истории, время освободится.';
@@ -398,7 +399,7 @@ export function openRecordView(record, {
     confirm.querySelector('[data-record-view-cancel-yes]')?.addEventListener('click', async (event) => {
       const submit = event.currentTarget;
       submit.disabled = true;
-      if ((hasMoney && hasAppointmentStarted(syncCurrent())) || !cancelRecord(source.id)) {
+      if (!cancelRecord(source.id)) {
         submit.disabled = false;
         return;
       }
@@ -467,10 +468,10 @@ export function openRecordView(record, {
       if (!hasCurrentProceduresSnapshot()) throw new Error('Не удалось загрузить список услуг.');
       const latest = syncCurrent();
       const payment = getRecordPaymentState(latest);
-      const scheduleOnly = payment.hasPayments;
-      if ((!initialStep || scheduleOnly) && (hasAppointmentStarted(latest) || latest.completed || latest.status === 'cancelled')) return;
-      if (scheduleOnly && (initialStep || !payment.payments.every(item => item.paymentTiming === 'prepayment'))) {
-        openNotice({ message: 'Платёж уже проведён. Для переноса доступна запись с предоплатой до начала визита.' });
+      const scheduleOnly = payment.hasPayments || latest.completed;
+      if (latest.status === 'cancelled') return;
+      if (scheduleOnly && initialStep) {
+        openNotice({ message: 'Услугу проведённой записи нельзя заменить здесь. Дату и время можно изменить в меню записи.' });
         return;
       }
       openRecords({
@@ -512,22 +513,34 @@ export function openRecordView(record, {
     const source = syncCurrent();
     const paymentState = getRecordPaymentState(source);
     const cancelled = source.status === 'cancelled';
-    const notStarted = !hasAppointmentStarted(source) && !source.completed;
-    const advanceOnly = paymentState.hasPayments && paymentState.payments.every(item => item.paymentTiming === 'prepayment');
-    const items = recordActionItems({
-      canEdit: !cancelled && notStarted && (!paymentState.hasPayments || advanceOnly),
-      canCancel: !cancelled && (!paymentState.hasPayments || notStarted),
-      dropdown: qTools,
-      showHistory: !qTools && capabilities.personHistory,
-      showNotes: qTools && capabilities.notes && hasNotesForTarget('record', source.id),
-    });
-    const actions = paymentState.hasPayments
-      ? openRecordPaymentActions(source, { anchor, extraActions: items, onSaved: () => { syncCurrent(); refreshDiscount(); } })
-      : mountModal(anchor || document.body, modal(
-        qTools ? '<div class="people-action-menu">'+items+'</div>' : actionBlock(items),
-        { variant: 'x', surface: 'app', ...(qTools ? { title: 'Действия', xRole: 'action', className: 'people-action-popup record-view-actions-popup' } : {}) },
-      ));
+    const showHistory = !qTools && capabilities.personHistory;
+    const showNotes = qTools && capabilities.notes && hasNotesForTarget('record', source.id);
+    let menu;
+    if (paymentState.hasPayments) {
+      const recordColumn = '<div class="people-action-menu" role="group" aria-label="Запись">' +
+        '<strong class="ui-list__title">Запись</strong>' +
+        button('Изменить', { variant: 'secondary', data: 'data-record-view-correct', aria: 'Изменить запись', disabled: cancelled }) +
+        button('Отменить', { variant: 'secondary', data: 'data-record-view-cancel', aria: 'Отменить запись', disabled: cancelled }) +
+        '</div>';
+      const paymentColumn = '<div class="people-action-menu" role="group" aria-label="Оплата">' +
+        '<strong class="ui-list__title">Оплата</strong>' +
+        button('Изменить', { variant: 'secondary', data: 'data-record-payment-correct', aria: 'Изменить платёж' }) +
+        button('Возврат', { variant: 'secondary', data: 'data-record-payment-refund', aria: 'Возврат оплаты' }) +
+        '</div>';
+      const more = (showNotes ? button('Заметки', { variant: 'secondary', data: 'data-record-view-notes' }) : '') +
+        (showHistory ? button('История', { variant: 'secondary', data: 'data-record-view-history' }) : '');
+      menu = twoColumnLayout(recordColumn, paymentColumn, { ariaLabel: 'Действия записи и оплаты' }) +
+        (more ? '<div class="people-action-menu">'+more+'</div>' : '') +
+        '<div class="ui-header-actions">'+compactRemoveButton({ aria: 'Удалить запись и оплату', data: 'data-record-view-delete title="Удалить запись и оплату"' })+'</div>';
+    } else {
+      const items = recordActionItems({ canEdit: !cancelled, canCancel: !cancelled, dropdown: qTools, showHistory, showNotes });
+      menu = qTools ? '<div class="people-action-menu">'+items+'</div>' : actionBlock(items);
+    }
+    const actions = mountModal(anchor || document.body, modal(menu,
+      { variant: 'x', surface: 'app', ...(qTools ? { title: 'Действия', xRole: 'action', className: 'people-action-popup record-view-actions-popup' } : {}) },
+    ));
     if (!actions) return;
+    if (paymentState.hasPayments) bindRecordPaymentActions(actions, source, () => { syncCurrent(); refreshDiscount(); });
 
     actions.querySelector('[data-record-view-correct]')?.addEventListener('click', () => {
       actions.v2Close?.();
