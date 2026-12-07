@@ -27,6 +27,8 @@ import { depositHistoricalLedger } from './deposit-net-ledger.mjs';
 
 import { splitCashByComponent } from './cash-component-plan.mjs';
 
+import { detailDepositPositionComponents, projectPositionMovements } from './position-movements-plan.mjs';
+
 const ROOT = '/finance/payment-plan';
 const reference = /^[wd][0-9]{1,6}$/;
 const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -105,7 +107,44 @@ const manualAllocation = value => shape(value, { ref:manualWallet, amount });
 const cashComponentWallet = value => shape(value, {
   walletId: value => typeof value === 'string' && /^w[0-9]{1,6}$/.test(value), amount, systemCash:optionalBoolean,
 });
+const positionRef = value => typeof value === 'string' && /^(?:[deinopwxyz][0-9]{1,6}|personal-account)?$/.test(value);
+const movementKind = value => typeof value === 'string' && /^[a-z-]{0,30}$/.test(value);
+const movementRoute = value => typeof value === 'string' && /^[A-Z_]{1,60}$/.test(value);
+const movementDirection = value => ['IN','OUT','other'].includes(value);
+const movementKey = value => typeof value === 'string' && /^(?:\["(?:procedure|product)","[in][0-9]{1,6}",[0-9]{1,6}\])?$/.test(value);
+const partId = value => typeof value === 'string' && /^(?:p[0-9]{1,6}|\["o[0-9]{1,6}",[0-9]{1,6}\])?$/.test(value);
+const part = value => shape(value,{
+  id:partId,originalPartId:partId,sourceKind:movementKind,sourceId:positionRef,sourceName:positionRef,entryId:positionRef,
+  component:movementKind,amount,positionKey:movementKey,positionId:positionRef,positionName:positionRef,
+  positionType:movementKind,route:movementRoute,
+});
+const positionItem = value => shape(value,{ sourceType:movementKind,sourceId:positionRef,name:positionRef,planAmount:amount });
+const linkedAllocation = value => shape(value,{ walletId:positionRef });
+const positionAllocation = value => shape(value,{
+  depositId:positionRef,amount,principalAmount:amount,benefitAmount:amount,name:positionRef,
+});
+const positionData = value => shape(value,{
+  allocations:optionalList(linkedAllocation),depositAllocations:optionalList(positionAllocation),
+  personalAccountAmount:amount,personalAccountRestored:amount,serviceAmount:amount,tips:amount,paymentTiming:movementKind,
+  settlement:value=>shape(value,{items:optionalList(positionItem), pricePercentTotal:amount}),
+  positionMovements:optionalList(part),depositDiscount:value=>shape(value,{depositId:positionRef}),
+  priceCondition:value=>shape(value,{depositId:positionRef,programType:movementKind}),
+});
+const positionOperation = value => shape(value,{
+  id:positionRef,operationId:positionRef,originalOperationId:positionRef,sourceId:positionRef,sourceType:positionRef,
+  occurredAt:historyDate,createdAt:historyDate,status:movementKind,kind:movementKind,data:positionData,
+});
+const positionEntry = value => shape(value,{
+  financeOperationId:positionRef,entryId:positionRef,walletId:positionRef,amount,direction:movementDirection,economicType:movementRoute,
+  data:value=>shape(value,{walletName:positionRef,component:movementKind}),
+});
+const positionAccounting = value => shape(value,{
+  depositId:positionRef,confirmed:optionalBoolean,netAmount:amount,realDelta:amount,benefitDelta:amount,grossAmount:amount,
+  benefitGranted:amount,benefitReversed:amount,benefitUsed:amount,benefitRestored:amount,
+});
 const inputs = {
+  'position-movements': { operations:optionalList(positionOperation), ledger:optionalList(positionEntry), lastId:positionRef },
+  'position-deposit-details': { parts:optionalList(part), data:positionData, kind:movementKind, accounting:optionalList(positionAccounting) },
   'cash-components': { allocations:optionalList(cashComponentWallet), serviceAmount:amount, tips:amount },
   'deposit-activity': { mode: value=>['consume','restore','reconsume'].includes(value), row:historyRow,
     operations:optionalList(historyOperation), allocation:value=>shape(value,{ amount, principalAmount:amount, benefitAmount:amount }),
@@ -169,6 +208,8 @@ const planners = { funding: planPaymentFunding, refund: planPaymentRefund,
   'price-condition': planFinancePriceCondition, 'deposit-expiry': planDepositExpiry, 'deposit-opening': planDepositOpening, 'deposit-funding': planDepositFunding, 'deposit-history': planDepositHistory, 'personal-account': planPersonalAccount,
   'settlement-execution': planSettlementExecution, 'personal-refund': planPersonalAccountRefund, 'operation-change': planOperationChange, 'canonical-settlement': planCanonicalFinanceSettlement, 'manual-finance': planManualFinance, 'special-finance': planSpecialFinance, 'deposit-activity':planDepositBalanceMovement,
   'deposit-net-replay': ({operations,row,at,charge})=>depositHistoricalLedger(operations,row.depositId,row.terms,new Date(at),charge),
+  'position-movements': ({operations,ledger,lastId})=>({positions:[...projectPositionMovements(operations,ledger,lastId)]}),
+  'position-deposit-details': ({parts,data,kind,accounting})=>({parts:detailDepositPositionComponents(parts,data,kind,accounting)}),
   'cash-components': ({allocations,serviceAmount,tips})=>{
     const entries=splitCashByComponent(allocations??[],serviceAmount,tips);
     if(!entries)throw new Error('Сумма по кошелькам не совпадает с оплатой');
