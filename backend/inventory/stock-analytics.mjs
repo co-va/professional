@@ -16,7 +16,7 @@ export function projectStockAnalytics(payload, today = new Date().toISOString().
   }).sort((a,b)=>a.effectiveFrom.localeCompare(b.effectiveFrom));
   if(new Set(known.map(row=>row.effectiveFrom)).size!==known.length)throw Error('Duplicate stored periods');
   const periods=known.map((row,i)=>({...row,effectiveTo:known[i+1]?.effectiveFrom??null}));
-  const current=[...periods].reverse().find(row=>row.effectiveFrom<=today)||periods[0]||null;
+  const current=periods.findLast(row=>row.effectiveFrom<=today)??null;
   const gross=decimal(item.grossWeight),tare=decimal(item.tareWeight);
   // Net weight is a diagnostic of the card's explicit measurements, not a
   // substitute for a missing conversion or a calculated historical price.
