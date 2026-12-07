@@ -1,3 +1,4 @@
+import { canonicalInventoryUnit } from './stock-movement-quantity.mjs';
 const txt=value=>String(value??'').trim();
 const obj=value=>value&&typeof value==='object'&&!Array.isArray(value)?value:{};
 const norm=value=>txt(value).replace(/\s+/g,' ').toLocaleUpperCase('ru-RU');
@@ -124,4 +125,53 @@ export function planPurchaseOrderReceipt({order,items,command}){
         weighted&&size===0?'Тюбики получены; вес содержимого пока не определён':''].filter(Boolean).join(' · ')};
   });
   return {noop:false,receivedAt:receivedAt.toISOString(),lines,claims};
+}
+
+export function planSupplierReturn({order,items,claims,balances,command,clock}){
+  const returnId=txt(command?.returnId),location=txt(command?.storageLocationId);
+  if(!returnId||returnId.length>128)throw Error('Не указан идентификатор возврата.');
+  if(!location)throw Error('Выберите склад возврата.');
+  const requested=Array.isArray(command.lines)?command.lines.map(obj):[];
+  if(!requested.length||requested.length>100)throw Error('Выберите возвращаемые товары.');
+  const occurredAt=new Date(String(command.occurredAt||clock));
+  if(!Number.isFinite(occurredAt.getTime()))throw Error('Дата возврата: неверная дата.');
+  if(order?.status!=='received')throw Error('Возврат возможен только после получения заказа.');
+  const ordered=order.lines,byItem=new Map(items.map(item=>[item.itemId,item])),byBalance=new Map();
+  for(const row of balances){
+    const summary=byBalance.get(row.itemId)??{stock:0,containers:0};
+    summary.stock+=(row.direction==='OUT'?-1:1)*decimal(row.quantity);
+    summary.containers+=decimal(row.containerDelta);
+    byBalance.set(row.itemId,summary);
+  }
+  const lines=[],claimParts=[],seen=new Set(),planned=new Map();
+  for(const requestedLine of requested){
+    const matches=ordered.filter(line=>requestedLine.lineId?txt(line.id)===txt(requestedLine.lineId)&&
+      (!requestedLine.itemId||line.itemId===txt(requestedLine.itemId)):line.itemId===txt(requestedLine.itemId));
+    if(matches.length!==1)throw Error('Уточните предложение возврата.');
+    const line=matches[0],item=byItem.get(line.itemId),key=txt(line.id)||line.itemId;
+    if(seen.has(key))throw Error('Повторяющиеся позиции возврата.');
+    seen.add(key);
+    if(!item)throw Error('Складская единица больше не доступна.');
+    const packages=Number(requestedLine.packages),reason=txt(requestedLine.reason);
+    if(!Number.isSafeInteger(packages)||packages<=0||!reason)throw Error('Укажите целые упаковки и причину возврата.');
+    const previous=claims.filter(c=>c.orderLineId?c.orderLineId===line.id:
+      c.itemId===line.itemId&&ordered.filter(v=>v.itemId===line.itemId).length===1).reduce((sum,c)=>sum+c.packages,0);
+    if(packages+previous>line.packages)throw Error('Возврат превышает количество оплаченных и полученных товаров.');
+    const unit=canonicalInventoryUnit(item.unit),weighted=unit==='г'||unit==='мл';
+    const gross=decimal(item.grossWeight),tare=item.tareWeight==null?null:decimal(item.tareWeight);
+    if(gross>0&&tare!==null&&tare>gross)throw Error('Масса тары превышает брутто.');
+    const size=unit==='г'&&gross>0?gross-(tare??0):
+      decimal(item.packageQuantity)>0?decimal(item.packageQuantity):decimal(line.packageSize);
+    if(!weighted&&size<=0)throw Error('Не указан размер упаковки.');
+    const stock=packages*size,used=planned.get(line.itemId)??{stock:0,containers:0};
+    const available=byBalance.get(line.itemId)??{stock:0,containers:0};
+    if(weighted&&available.containers<used.containers+packages)throw Error('Недостаточно банок на выбранном складе.');
+    if(stock+used.stock>available.stock+0.000001)throw Error('Недостаточный остаток на складе возврата.');
+    planned.set(line.itemId,{stock:used.stock+stock,containers:used.containers+(weighted?packages:0)});
+    lines.push({itemId:line.itemId,quantity:stock,direction:'OUT',storageLocationId:location,
+      ...(weighted?{containerDelta:-packages}:{}),note:reason});
+    claimParts.push({itemId:line.itemId,orderLineId:line.id||null,packages,packPrice:decimal(line.packPrice),
+      amount:Math.round(packages*decimal(line.packPrice)*100)/100,reason});
+  }
+  return {occurredAt:occurredAt.toISOString(),lines,claims:claimParts,note:txt(command.note)||'Возврат товара поставщику'};
 }
