@@ -20,6 +20,8 @@ import { planCanonicalFinanceSettlement, planFinanceRepricing, planStoredFinance
 
 import { planManualFinance } from './manual-finance-plan.mjs';
 
+import { planDepositHistoryDisplay, planExcelDepositRules } from './deposit-display-plan.mjs';
+
 import { planFinanceArticleClassification } from './article-classification-plan.mjs';
 
 import { planSpecialFinance } from './special-finance-plan.mjs';
@@ -180,6 +182,10 @@ const inputs = {
   'deposit-activity': { mode: value=>['consume','restore','reconsume'].includes(value), row:historyRow,
     operations:optionalList(historyOperation), allocation:value=>shape(value,{ amount, principalAmount:amount, benefitAmount:amount }),
     eligibilityDay:priceDay, paymentDay:priceDay, today:priceDay, historical:optionalBoolean, withdrawalPresent:optionalBoolean },
+  'deposit-display': { row:historyRow,operations:optionalList(historyOperation),presentDay:priceDay,
+    asOf:historyDate,fundedAt:historyDate,nominal:amount,amountMode:historyEnum,refundableAmount:amount,accountingComplete:optionalBoolean },
+  'deposit-excel-policy': { mode:value=>['term','funding'].includes(value),status:historyEnum,terms:historyTerms,
+    day:priceDay,initialAmount:amount,toAdd:amount,nominal:amount,amountMode:historyEnum },
   'deposit-net-replay': { row:historyRow, operations:optionalList(historyOperation), at:historyDate, charge:amount },
   'special-finance': { kind:historyEnum, amount, fromPresent:optionalBoolean, toPresent:optionalBoolean,
     sameWallet:optionalBoolean, walletPresent:optionalBoolean, correction:optionalBoolean,
@@ -243,6 +249,8 @@ const planners = { funding: planPaymentFunding, refund: planPaymentRefund,
   'discount-payment': planDepositDiscountPayment, 'discount-refund': planDepositDiscountRefund,
   'price-condition': planFinancePriceCondition, 'deposit-expiry': planDepositExpiry, 'deposit-opening': planDepositOpening, 'deposit-funding': planDepositFunding, 'deposit-history': planDepositHistory, 'personal-account': planPersonalAccount,
   'settlement-execution': planSettlementExecution, 'personal-refund': planPersonalAccountRefund, 'operation-change': planOperationChange, 'canonical-settlement': planCanonicalFinanceSettlement, 'reprice-settlement':planFinanceRepricing, 'stored-settlement':planStoredFinanceSettlement, 'manual-finance': planManualFinance, 'special-finance': planSpecialFinance, 'deposit-activity':planDepositBalanceMovement,
+  'deposit-display': planDepositHistoryDisplay,
+  'deposit-excel-policy': planExcelDepositRules,
   'deposit-net-replay': ({operations,row,at,charge})=>depositHistoricalLedger(operations,row.depositId,row.terms,new Date(at),charge),
   'position-movements': ({operations,ledger,lastId})=>({positions:[...projectPositionMovements(operations,ledger,lastId)]}),
   'position-deposit-details': ({parts,data,kind,accounting})=>({parts:detailDepositPositionComponents(parts,data,kind,accounting)}),
