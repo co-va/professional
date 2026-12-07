@@ -203,6 +203,22 @@ export function quoteWarehousePurchase(item,purchase,quantity=1,unit=''){
 export function currentWarehouseQuote(item,quantity=1,unit=''){
   return quoteWarehousePurchase(item,Object.hasOwn(item,'warehousePurchase')?item.warehousePurchase:currentPurchaseFact(item),quantity,unit);
 }
+// Include only archived catalogs that were already linked to this card.
+// Professional chooses which editions match today's supplier and which old
+// catalog facts are relevant; no current supplier is inferred from history.
+export function purchaseCatalogSources(item,companies){
+  const offer=primaryPurchaseOffer(item);
+  const known=new Set(Array.isArray(item?.purchaseCatalogIds)?item.purchaseCatalogIds:[]);
+  const sources=[];
+  for(const company of companies){
+    const primary=Boolean(offer?.catalogItemId&&company.id===offer.counterpartyId);
+    for(const list of company.priceLists||[]){
+      if(list.parserStatus!=='READY'||!day(list.effectiveFrom)||!primary&&!known.has(list.id))continue;
+      sources.push({offer:primary?offer:{},company,list,primary});
+    }
+  }
+  return sources;
+}
 export function catalogPurchaseFact(item,offer,company,list,rows){
   const date=day(list?.effectiveFrom);
   const receiptUnit=warehouseReceiptUnit(item);
@@ -220,7 +236,7 @@ export function catalogPurchaseFact(item,offer,company,list,rows){
     counterpartyId:company.id,catalogFilename:list.filename||null,sourceId:match.id,recordedAt:list.createdAt||'',revision:Number(list.revision)||0};
 }
 export function purchasePeriods(facts){
-  const ordered=facts.filter(x=>day(x.effectiveFrom)).sort((a,b)=>a.effectiveFrom.localeCompare(b.effectiveFrom)||a.revision-b.revision);
+  const ordered=facts.filter(x=>day(x.effectiveFrom)).sort((a,b)=>a.effectiveFrom.localeCompare(b.effectiveFrom)||Number(Boolean(a.primary))-Number(Boolean(b.primary))||a.revision-b.revision);
   const perDay=new Map();for(const fact of ordered)perDay.set(fact.effectiveFrom,fact);
   const result=[];
   for(const fact of perDay.values()){

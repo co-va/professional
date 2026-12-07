@@ -1,7 +1,7 @@
 import { apiRequest, getAuthToken } from '../auth.js';
 import { applyInventorySnapshot, applyInventoryPositionChanges, getInventoryItem, getInventoryItems, getInventoryCriteria, getInventorySnapshot, removeArchivedInventoryItems, setInventoryCriteriaCatalog } from './data.js';
 import { inventoryEndPosition } from './position-reorder-plan.js';
-import { catalogPurchaseFact, currentPurchaseFact, primaryPurchaseOffer, purchasePeriods, purchaseAt, quoteWarehousePurchase, warehouseToday } from './warehouse-pricing.js';
+import { catalogPurchaseFact, currentPurchaseFact, purchaseCatalogSources, purchasePeriods, purchaseAt, quoteWarehousePurchase, warehouseToday } from './warehouse-pricing.js';
 
 const SERVER_ORDER_UNAVAILABLE = 'Сервер склада ещё не обновлён. Порядок не сохранён.';
 // Navigation can reuse an already confirmed stock read briefly. Mutation
@@ -725,16 +725,11 @@ async function purchaseData(path,token){
 async function loadPurchaseHistories(items,token){
   const companies=await purchaseData('/inventory/counterparties',token);
   if(!Array.isArray(companies))throw Error('Контрагенты не подтверждены.');
+  const catalogSources=new Map(items.map(item=>[String(item.itemId),purchaseCatalogSources(item,companies)]));
   const sources=new Map();
-  for(const item of items){
-    const offer=primaryPurchaseOffer(item);
-    const company=companies.find(c=>c.id===offer?.counterpartyId);
-    if(!company||!offer?.catalogItemId)continue;
-    for(const list of company.priceLists||[]){
-      if(list.parserStatus!=='READY'||!list.effectiveFrom)continue;
-      const key=company.id+'|'+list.id;
-      if(!sources.has(key))sources.set(key,{company,list});
-    }
+  for(const list of catalogSources.values())for(const entry of list){
+    const key=entry.company.id+'|'+entry.list.id;
+    if(!sources.has(key))sources.set(key,entry);
   }
   const pages=new Map(),pending=[...sources.values()];
   // Read each source list once, bounded concurrency and complete pagination.
@@ -756,15 +751,12 @@ async function loadPurchaseHistories(items,token){
   await Promise.all(Array.from({length:Math.min(4,pending.length)},()=>worker()));
   const histories=new Map();
   for(const item of items){
-    const offer=primaryPurchaseOffer(item),company=companies.find(c=>c.id===offer?.counterpartyId);
     const facts=[];
-    if(company&&offer?.catalogItemId){
-      for(const list of company.priceLists||[]){
-        const rows=pages.get(company.id+'|'+list.id);
-        if(!rows)continue;
-        const fact=catalogPurchaseFact(item,offer,company,list,rows);
-        if(fact)facts.push(fact);
-      }
+    for(const {offer,company,list,primary} of catalogSources.get(String(item.itemId))||[]){
+      const rows=pages.get(company.id+'|'+list.id);
+      if(!rows)continue;
+      const fact=catalogPurchaseFact(item,offer,company,list,rows);
+      if(fact)facts.push({...fact,primary});
     }
     histories.set(String(item.itemId),purchasePeriods(facts));
   }

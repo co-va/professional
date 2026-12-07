@@ -131,3 +131,22 @@ console.log('PASS: independent Professional backend, loopback isolation, health,
     {effectiveFrom:'2026-12-01',revision:1},[{...live,id:'catalog-row',effectivePrice:777}]);
   assert.equal(dated.purchasePrice,122,'Dated purchase uses the original explicit price, not the outgoing derived field');
 }
+
+
+{
+  const {purchaseCatalogSources,catalogPurchaseFact,purchasePeriods,purchaseAt}=await import('../../core/inventory/warehouse-pricing.js');
+  const item={primaryOfferId:'active',receiptUnit:'шт.',identifierPairs:[{sku:'OLD',barcode:'123'}],
+    supplierOffers:[{offerId:'active',counterpartyId:'current',catalogItemId:'fresh-row',supplierSku:'NEW'}],
+    purchaseCatalogIds:['historic']};
+  const edition=(id,date,revision)=>({id,parserStatus:'READY',effectiveFrom:date,revision});
+  const old=edition('historic','2026-03-01',6),other=edition('unlinked','2026-04-01',7),fresh=edition('current-price','2026-06-01',1);
+  const scope=purchaseCatalogSources(item,[{id:'prev',priceLists:[old,other]},{id:'current',priceLists:[fresh]}]);
+  assert.deepEqual(scope.map(s=>[s.list.id,s.primary]),[['historic',false],['current-price',true]]);
+  const rows={'historic':[{id:'old-row',supplierSku:'OLD',barcode:'123',actualPrice:50}],
+    'current-price':[{id:'fresh-row',supplierSku:'NEW',actualPrice:150}]};
+  const dates=purchasePeriods(scope.map(s=>({...catalogPurchaseFact(item,s.offer,s.company,s.list,rows[s.list.id]),primary:s.primary})));
+  assert.equal(purchaseAt(dates,'2026-04-01').purchasePrice,50);
+  assert.equal(purchaseAt(dates,'2026-07-01').purchasePrice,150);
+  const sameDay=purchasePeriods([{...dates[0],primary:false},{...dates[1],effectiveFrom:dates[0].effectiveFrom,primary:true}]);
+  assert.equal(sameDay[0].purchasePrice,150,'Current supplier wins only when dates coincide');
+}
