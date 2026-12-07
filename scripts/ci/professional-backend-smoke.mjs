@@ -114,3 +114,20 @@ console.log('PASS: independent Professional backend, loopback isolation, health,
     assert.equal((await save()).status,400);
   }finally{await new Promise(resolve=>server.close(resolve));}
 }
+
+
+{
+  const {supplierPurchasePrice,catalogPurchaseFact}=await import('../../core/inventory/warehouse-pricing.js');
+  const {resolveInventoryPurchaseDisplay}=await import('../../core/inventory/data.js');
+  const live={offerId:'primary',listPrice:'125,5',discountPercent:20,actualPrice:122,agreementPriced:true,effectivePrice:777};
+  assert.equal(supplierPurchasePrice(live),100.4);
+  assert.equal(supplierPurchasePrice(live,{archived:true}),122);
+  assert.equal(supplierPurchasePrice({actualPrice:0,listPrice:125.5}),0);
+  assert.equal(supplierPurchasePrice({actualPrice:null,listPrice:null,effectivePrice:125.5}),null);
+  assert.equal(supplierPurchasePrice({effectivePrice:123}),123);
+  const item={primaryOfferId:'primary',supplierOffers:[live],receiptUnit:'шт.'};
+  assert.equal(resolveInventoryPurchaseDisplay(item).basePrice,100.4);
+  const dated=catalogPurchaseFact(item,{catalogItemId:'catalog-row'},{id:'supplier'},
+    {effectiveFrom:'2026-12-01',revision:1},[{...live,id:'catalog-row',effectivePrice:777}]);
+  assert.equal(dated.purchasePrice,122,'Dated purchase uses the original explicit price, not the outgoing derived field');
+}

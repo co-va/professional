@@ -129,6 +129,21 @@ const nonneg=v=>finite(v)!=null&&Number(v)>=0?Number(v):null;
 const day=v=>{const s=String(v??'').slice(0,10);return /^\d{4}-\d{2}-\d{2}$/.test(s)&&Number.isFinite(Date.parse(s+'T00:00:00Z'))&&new Date(s+'T00:00:00Z').toISOString().slice(0,10)===s?s:null;};
 export const warehouseToday=()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');};
 const ident=v=>String(v??'').trim().toUpperCase();
+// Prices for one purchased pack. A live agreement takes the list price
+// with its own discount; dated receipts and archived catalog rows retain
+// their explicit purchase price. Reuse this rule in the card and the Journal.
+export function supplierPurchasePrice(offer,{archived=false}={}){
+  if(!offer)return null;
+  const parse=value=>value==null||value===''||typeof value==='boolean'?null:
+    nonneg(Number(String(value).replace(',','.')));
+  // Older payloads with no raw price fields contain only the confirmed quote.
+  if(!['listPrice','actualPrice','discountPercent'].some(key=>Object.hasOwn(offer,key)))
+    return parse(offer.effectivePrice);
+  const list=parse(offer.listPrice),actual=parse(offer.actualPrice);
+  const calculated=list==null?null:list*(1-Math.min(parse(offer.discountPercent)??0,100)/100);
+  const selected=!archived&&offer.agreementPriced===true&&list!=null?calculated:actual??calculated;
+  return selected==null?null:Math.round((selected+Number.EPSILON)*10000)/10000;
+}
 export const primaryPurchaseOffer=item=>(item?.supplierOffers||[]).find(o=>item.primaryOfferId&&o.offerId===item.primaryOfferId)||null;
 // The existing stock table and card already display a default for legacy
 // records without a receipt unit. Use that same documented default for cost.
@@ -173,7 +188,7 @@ export function currentPurchaseFact(item){
   const receiptUnit=warehouseReceiptUnit(item);
   if(!['шт.','уп.'].includes(receiptUnit))return null;
   const offer=primaryPurchaseOffer(item);
-  const purchasePrice=item.primaryOfferId?nonneg(offer?.effectivePrice):nonneg(item.referencePrice);
+  const purchasePrice=item.primaryOfferId?supplierPurchasePrice(offer):nonneg(item.referencePrice);
   if(purchasePrice==null)return null;
   return {purchasePrice,receiptUnit,supplier:offer?.supplier||null,counterpartyId:offer?.counterpartyId||null,
     effectiveFrom:null,sourceId:offer?.catalogItemId||offer?.offerId||null};
@@ -199,7 +214,7 @@ export function catalogPurchaseFact(item,offer,company,list,rows){
   }));
   const exact=rows.find(row=>offer.catalogItemId&&String(row.id)===String(offer.catalogItemId));
   const match=exact||(matches.length===1?matches[0]:null);
-  const price=nonneg(match?.effectivePrice);
+  const price=supplierPurchasePrice(match,{archived:true});
   if(!match||price==null)return null;
   return {effectiveFrom:date,purchasePrice:price,receiptUnit,supplier:company.name||offer.supplier||null,
     counterpartyId:company.id,catalogFilename:list.filename||null,sourceId:match.id,recordedAt:list.createdAt||'',revision:Number(list.revision)||0};

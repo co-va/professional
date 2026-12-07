@@ -1,3 +1,4 @@
+import { supplierPurchasePrice } from './warehouse-pricing.js';
 import { isWeighedInventoryItem } from './completeness.js';
 import { inventoryStockBalanceInThresholdUnits, inventoryThresholdStockFactor } from './stock-threshold.js';
 
@@ -41,7 +42,7 @@ const purchaseValue=value=>{
 };
 export function resolveInventoryPurchaseDisplay(item) {
   const offer=asArray(item.supplierOffers).find(row=>row.isActive!==false&&row.offerId===item.primaryOfferId);
-  const quote=purchaseValue(offer?.effectivePrice);
+  const quote=supplierPurchasePrice(offer);
   const reference=purchaseValue(item.referencePrice);
   return {...item,basePrice:quote??(reference==null?null:Math.round((reference+Number.EPSILON)*10000)/10000),
     basePriceSource:quote!=null?'primary-offer':reference!=null?'reference':'unset',
