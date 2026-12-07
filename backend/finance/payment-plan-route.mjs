@@ -6,7 +6,7 @@ import { planDepositDiscountPayment, planDepositDiscountRefund } from './deposit
 
 import { planFinancePriceCondition } from './price-condition-plan.mjs';
 
-import { planDepositExpiry, planDepositOpening } from './deposit-lifecycle-plan.mjs';
+import { planDepositExpiry, planDepositFunding, planDepositOpening } from './deposit-lifecycle-plan.mjs';
 
 const ROOT = '/finance/payment-plan';
 const reference = /^[wd][0-9]{1,6}$/;
@@ -45,7 +45,16 @@ const depositTerm = value => shape(value, {
   ref: priceRef, state: value => ['active','expired','withdrawn','other'].includes(value),
   termMode: value => typeof value === 'string' && /^[a-z-]{0,24}$/.test(value), endDay: priceDay,
 });
+const depositFundingRow = value => shape(value, {
+  initialAmount: amount, principalBalance: amount, benefitBalance: amount, balance: amount, amountMode: value => typeof value === 'string' && /^[a-zA-Z-]{0,24}$/.test(value),
+  target: amount, benefitType: value => typeof value === 'string' && /^[a-z-]{0,24}$/.test(value), benefitValue: amount,
+  state: value => ['active','expired','withdrawn','other'].includes(value), termMode: value => typeof value === 'string' && /^[a-z-]{0,24}$/.test(value),
+  startDay: priceDay, endDay: priceDay, fundedAt: Number.isSafeInteger,
+});
 const inputs = {
+  'deposit-funding': { mode: value => ['add','correct','remove'].includes(value),
+    row: depositFundingRow, contribution: amount, previous: amount, count: Number.isSafeInteger,
+    occurredAt: Number.isSafeInteger, now: Number.isSafeInteger },
   'deposit-expiry': { today: priceDay, deposits: optionalList(depositTerm) },
   'deposit-opening': { initialAmount: amount, benefitValue: amount,
     benefitType: value => typeof value === 'string' && /^[a-z-]{0,24}$/.test(value) },
@@ -69,7 +78,7 @@ const inputs = {
 };
 const planners = { funding: planPaymentFunding, refund: planPaymentRefund,
   'discount-payment': planDepositDiscountPayment, 'discount-refund': planDepositDiscountRefund,
-  'price-condition': planFinancePriceCondition, 'deposit-expiry': planDepositExpiry, 'deposit-opening': planDepositOpening };
+  'price-condition': planFinancePriceCondition, 'deposit-expiry': planDepositExpiry, 'deposit-opening': planDepositOpening, 'deposit-funding': planDepositFunding };
 
 export function createPaymentPlanHandler() {
   return async (req, res) => {
