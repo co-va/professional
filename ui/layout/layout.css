@@ -97,6 +97,3 @@
 [data-inventory-transfer-rows] .inventory-editor-number .field>span:empty{display:none}
 [data-inventory-transfer-rows] .inventory-editor-number__suffix{bottom:17px}
 [data-inventory-transfer-actions][hidden]{display:none!important}
-
-/* Shared right-aligned action row; button variants own their own dimensions. */
-.layout-actions-end{display:flex;justify-content:flex-end;align-items:center}
