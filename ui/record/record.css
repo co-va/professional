@@ -176,3 +176,7 @@
 .record-creation-x .record-screen--state-view:has(>.record-confirmation-view__card){
   padding-top:0;
 }
+
+/* Small headings in the Journal payment editor and its Record / Payment menu. */
+.record-payment-section-heading{margin:0;font-size:16px;line-height:1.2;font-weight:750}
+.record-payment-section-heading--amount{font-size:20px;font-variant-numeric:tabular-nums}
