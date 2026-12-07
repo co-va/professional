@@ -795,21 +795,18 @@ async function openPaymentRefund(record, payment, onSaved) {
   return layer;
 }
 
-function paymentActionsBody(state, extraActions = '', dropdown = false) {
-  if (!state?.latestPayment) return '';
-  const items = [
-    button('Изменить платёж', { variant: 'secondary', data: 'data-record-payment-correct' }),
-    button(dropdown ? 'Возврат оплаты' : 'Возврат', { variant: dropdown ? 'secondary' : 'danger', data: 'data-record-payment-refund' }),
-    extraActions,
-  ].filter(Boolean).join('');
-  return dropdown ? '<div class="people-action-menu">'+items+'</div>' : actionBlock(items, { className: 'record-payment-actions' });
-}
-
-function bindPaymentBodyActions(host, record, state, onSaved) {
-  const payment = state?.latestPayment || null;
-  if (!payment) return;
-  host.querySelector('[data-record-payment-correct]')?.addEventListener('click', () => openPaymentCorrectionSelection(record, paymentStateForRecord(getRecord(record.id) || record), onSaved));
-  host.querySelector('[data-record-payment-refund]')?.addEventListener('click', () => openPaymentRefund(record, payment, onSaved));
+export function bindRecordPaymentActions(host, record, onSaved = () => {}) {
+  const active = () => paymentStateForRecord(getRecord(record.id) || record);
+  host.querySelector('[data-record-payment-correct]')?.addEventListener('click', () => {
+    host.v2Close?.();
+    openPaymentCorrectionSelection(record, active(), onSaved);
+  });
+  host.querySelector('[data-record-payment-refund]')?.addEventListener('click', () => {
+    const payment = active().latestPayment;
+    if (!payment) return;
+    host.v2Close?.();
+    void openPaymentRefund(record, payment, onSaved);
+  });
 }
 
 export function openRecordPayment(record, { onCompleted = () => {} } = {}) {
@@ -817,21 +814,3 @@ export function openRecordPayment(record, { onCompleted = () => {} } = {}) {
   return openPaymentEntry(record, onCompleted);
 }
 
-export function openRecordPaymentActions(record, { onSaved = () => {}, extraActions = '', anchor = null } = {}) {
-  if (!record?.id) return null;
-  const current = getRecord(record.id) || record;
-  const state = paymentStateForRecord(current);
-  if (!state?.latestPayment) return null;
-  const dropdown = Boolean(anchor?.matches?.('[data-record-view-actions]'));
-  const layer = mountModal(anchor || document.body, modal(
-    paymentActionsBody(state, extraActions, dropdown),
-    { variant: 'x', surface: 'app', ...(dropdown ? { title: 'Действия', xRole: 'action', className: 'people-action-popup record-view-actions-popup' } : {}) },
-  ));
-  if (!layer) return null;
-  bindPaymentBodyActions(layer, current, state, onSaved);
-  [
-    '[data-record-payment-correct]',
-    '[data-record-payment-refund]',
-  ].forEach((selector) => layer.querySelector(selector)?.addEventListener('click', () => layer.v2Close?.()));
-  return layer;
-}
