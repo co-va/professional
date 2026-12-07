@@ -133,7 +133,6 @@ export function paymentMethods({
   initialAllocations = [],
   initialDepositAllocations = [],
   initialPersonalAccountAmount = 0,
-  inline = false,
 } = {}) {
   const walletData = escapeHtml(JSON.stringify(Array.isArray(wallets) ? wallets.map((wallet) => ({ id: String(wallet?.id || ''), name: String(wallet?.name || '') })) : []));
   const depositData = escapeHtml(JSON.stringify(Array.isArray(deposits) ? deposits.map((deposit) => ({
@@ -157,7 +156,6 @@ export function paymentMethods({
     initialAllocations,
     initialDepositAllocations,
     initialPersonalAccountAmount,
-    inline,
   })}</div>`;
 }
 
