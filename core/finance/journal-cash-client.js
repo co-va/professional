@@ -49,9 +49,9 @@ async function perform(path,input,checkQuote){
   return {operationId:result.operationId,due:result.due,finish:()=>{if(pending.get(path)===current)pending.delete(path);}};
 }
 
-export async function tryProfessionalJournalCash(recordId,{allocations,serviceAmount,tips,expectedDue,finalizeDebt}={}){
+export async function tryProfessionalJournalCash(recordId,{allocations,serviceAmount,tips,expectedDue,finalizeDebt,paymentTiming}={}){
   const path='/professional/finance/journal-cash/'+encodeURIComponent(String(recordId||''));
-  const input={allocations:allocations.map(({walletId,amount})=>({walletId,amount})),serviceAmount,tips,expectedDue,finalizeDebt};
+  const input={allocations:allocations.map(({walletId,amount})=>({walletId,amount})),serviceAmount,tips,expectedDue,finalizeDebt,paymentTiming};
   return perform(path,input,estimate=>!Number.isFinite(expectedDue)||Math.round(100*estimate.due)===Math.round(100*expectedDue));
 }
 

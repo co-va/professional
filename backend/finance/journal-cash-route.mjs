@@ -5,7 +5,7 @@ import { prepareJournalCashPayment, previewJournalCashPayment } from '../../prof
 const route=/^\/finance\/journal-cash\/([a-zA-Z0-9_-]{1,160})(?:\/refunds\/([a-zA-Z0-9_%:-]{1,180}))?$/;
 const uuid=/^[a-zA-Z0-9][a-zA-Z0-9_-]{9,127}$/;
 const digest=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
-const keys=new Set(['requestId','allocations','serviceAmount','tips','depositAllocations','personalAccountAmount','finalizeDebt','expectedDue']);
+const keys=new Set(['requestId','allocations','serviceAmount','tips','depositAllocations','personalAccountAmount','finalizeDebt','expectedDue','paymentTiming']);
 
 function reply(res,status,body){
   res.setHeader('Cache-Control','private, no-store');
@@ -32,10 +32,12 @@ async function choice(req,originalOperationId){
     return {...raw,originalOperationId};
   }
   if(!raw||Array.isArray(raw)||typeof raw!=='object'||Object.keys(raw).some(k=>!keys.has(k))||
-     typeof raw.requestId!=='string'||!uuid.test(raw.requestId)||!Array.isArray(raw.allocations))
+     typeof raw.requestId!=='string'||!uuid.test(raw.requestId)||!Array.isArray(raw.allocations)||
+     (raw.paymentTiming!=null&&!['prepayment','settlement'].includes(raw.paymentTiming)))
     throw new Error('INVALID_PAYMENT_INPUT');
   return {
     requestId:raw.requestId,
+    ...(raw.paymentTiming==null?{}:{paymentTiming:raw.paymentTiming}),
     allocations:raw.allocations.map(item=>({walletId:String(item?.walletId||''),amount:item?.amount})),
     serviceAmount:raw.serviceAmount,expectedDue:raw.expectedDue,tips:raw.tips??0,depositAllocations:raw.depositAllocations??[],
     personalAccountAmount:raw.personalAccountAmount??0,finalizeDebt:raw.finalizeDebt??false,

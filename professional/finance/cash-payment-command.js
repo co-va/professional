@@ -37,7 +37,7 @@ function allocationFacts(allocations,wallets){
   return result;
 }
 
-function accountingFacts(operationId, allocations, tips, positions) {
+function accountingFacts(operationId, allocations, tips, positions, serviceType) {
   let remainingTips=tips;
   const byWallet=allocations.map(a=>({a,service:cents(a.amount),tips:0}));
   // Existing rule: tips draw from the system cash wallet before the others.
@@ -58,7 +58,7 @@ function accountingFacts(operationId, allocations, tips, positions) {
   for(const {a,service,tips:tip} of byWallet){
     if(service){
       const entry={entryId:operationId+'-entry-'+entries.length,walletId:a.walletId,walletName:a.walletName,
-        direction:'IN',economicType:'SERVICE_REVENUE',component:'service',amount:service/100};
+        direction:'IN',economicType:serviceType,component:'service',amount:service/100};
       entries.push(entry);
       let left=service;
       for(const position of positions){
@@ -140,16 +140,21 @@ export function previewJournalCashPayment(facts,{now=new Date()}={}){
   const basis=remainingPositions(settlement,facts.payments);
   const payment=planJournalPayment({record,settlement,payment:{paidTotal:basis.paid/100},timeZone:facts.timeZone,now});
   if(cents(payment.total)!==basis.remaining)throw new Error('PAYMENT_SCENARIO_NOT_MIGRATED');
-  if(payment.timing!=='settlement'||payment.problem||payment.total<=0)throw new Error('PAYMENT_SCENARIO_NOT_MIGRATED');
+  if(!payment.timing||payment.problem||payment.total<=0)throw new Error('PAYMENT_SCENARIO_NOT_MIGRATED');
+  if(payment.prepayment&&(
+    ['Отменил','Удалена'].includes(key(record.historicalAction))||
+    rows(facts.recordEvents).some(e=>['cancelled','completed'].includes(e.data?.type))
+  ))throw new Error('PAYMENT_CANCELLED');
 
   return {record,settlement,payment,positions:basis.positions};
 }
-/** Ordinary complete or partial cash settlement. Reads and writes are injected by
+/** Ordinary wallet advance or complete or partial settlement. Reads and writes are injected by
  * the server; no UI-supplied prices, timestamps, categories or facts. */
 export function prepareJournalCashPayment(facts,command,{operationId,now=new Date()}={}){
   acceptedOrdinaryInput(facts,command);
   if(!key(operationId))throw new Error('PAYMENT_FACTS_UNAVAILABLE');
   const {record,settlement,payment,positions}=previewJournalCashPayment(facts,{now});
+  if((command.paymentTiming??'settlement')!==payment.timing)throw new Error('PAYMENT_TIMING_CHANGED');
   const due=cents(payment.total);
   if(command.expectedDue!=null&&cents(command.expectedDue)!==due)throw new Error('PAYMENT_AMOUNT_CHANGED');
   const deleted=new Set(rows(facts.deletedWalletIds).map(key));
@@ -159,12 +164,15 @@ export function prepareJournalCashPayment(facts,command,{operationId,now=new Dat
   const received=cents(command.serviceAmount??payment.total);
   if(cash!==received+tips||received<=0||received>due)throw new Error('PAYMENT_AMOUNT_CHANGED');
   const dueAfter=due-received;
-  const {entries,parts}=accountingFacts(operationId,allocations,tips,positions);
-  const debt=(command.finalizeDebt===true||facts.debt?.id)?{personKey:record.person.key,outstandingAmount:dueAfter/100}:null;
+  if(payment.prepayment&&(tips>0||received>=due||command.finalizeDebt===true))
+    throw new Error('PAYMENT_PREPAYMENT_RESTRICTIONS');
+  const serviceType=payment.prepayment?'SERVICE_PREPAYMENT':'SERVICE_REVENUE';
+  const {entries,parts}=accountingFacts(operationId,allocations,tips,positions,serviceType);
+  const debt=!payment.prepayment&&(command.finalizeDebt===true||facts.debt?.id)?{personKey:record.person.key,outstandingAmount:dueAfter/100}:null;
   return {recordId:record.id,version:facts.version,requestId:command.requestId,operationId,occurredAt:now.toISOString(),
     settlement,entries,effects:{debt},dueAfter:dueAfter/100,data:{workplace:key(facts.workplace?.name),person:record.person,allocations,
       depositAllocations:[],personalAccountAmount:0,priceCondition:null,depositDiscount:null,
-      paymentTiming:'settlement',visitDate:key(record.date).slice(0,10),cashTotal:cash/100,
+      paymentTiming:payment.timing,visitDate:key(record.date).slice(0,10),cashTotal:cash/100,
       cashServiceAmount:received/100,total:cash/100,serviceAmount:received/100,tips:tips/100,settlement,
       positionMovements:parts}};
 }

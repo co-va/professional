@@ -27,7 +27,7 @@ test('Professional prepares cash, service allocation and tips without delegating
   assert.throws(()=>prepareJournalCashPayment(facts(),{...command,serviceAmount:2000},{operationId:'op',now}),/PAYMENT_AMOUNT_CHANGED/);
   assert.throws(()=>prepareJournalCashPayment(facts(),{...command,allocations:[{walletId:'invented',amount:3200}]},{operationId:'op',now}),/PAYMENT_WALLET_INVALID/);
   assert.throws(()=>prepareJournalCashPayment(facts(),command,{operationId:'op',now:new Date('2026-12-07T08:59:59Z')}),
-    /PAYMENT_SCENARIO_NOT_MIGRATED/);
+    /PAYMENT_TIMING_CHANGED/);
 });
 
 test('server endpoint requires bearer, checks current facts and replays only the same payment',async()=>{
@@ -102,4 +102,31 @@ test('Professional refunds a cash receipt against the saved position parts, neve
   assert.deepEqual(rest.entries.map(x=>[x.direction,x.economicType,x.amount]),
     [['OUT','SERVICE_REFUND',1700],['OUT','TIPS_REFUND',200]]);
   assert.equal(rest.dueAfter,3000);
+});
+
+test('Professional accepts a wallet advance, rejects full advance or tips, and carries the receipt into settlement',()=>{
+  const base=facts();
+  const before=new Date('2026-12-07T08:59:59Z');
+  const advance={requestId:'advance-001',allocations:[{walletId:'cash',amount:1000}],
+    serviceAmount:1000,expectedDue:3000,tips:0,paymentTiming:'prepayment'};
+  const planned=prepareJournalCashPayment(base,advance,{operationId:'advance',now:before});
+  assert.equal(planned.data.paymentTiming,'prepayment');
+  assert.equal(planned.entries[0].economicType,'SERVICE_PREPAYMENT');
+  assert.equal(planned.dueAfter,2000);
+  assert.equal(planned.effects.debt,null);
+  assert.throws(()=>prepareJournalCashPayment(base,{...advance,serviceAmount:3000,allocations:[{walletId:'cash',amount:3000}]},
+    {operationId:'full-advance',now:before}),/PAYMENT_PREPAYMENT_RESTRICTIONS/);
+  assert.throws(()=>prepareJournalCashPayment(base,{...advance,tips:100,allocations:[{walletId:'cash',amount:1100}]},
+    {operationId:'tip-advance',now:before}),/PAYMENT_PREPAYMENT_RESTRICTIONS/);
+  assert.throws(()=>prepareJournalCashPayment(base,advance,{operationId:'late-advance',now}),/PAYMENT_TIMING_CHANGED/);
+  assert.throws(()=>prepareJournalCashPayment({...base,recordEvents:[{data:{type:'completed'}}]},advance,
+    {operationId:'closed-advance',now:before}),/PAYMENT_CANCELLED/);
+  base.settlement=planned.settlement;
+  base.payments.push({kind:'payment',operationId:'advance',status:'completed',data:planned.data});
+  const rest=prepareJournalCashPayment(base,{...advance,requestId:'balance-001',paymentTiming:'settlement',
+    serviceAmount:2000,expectedDue:2000,allocations:[{walletId:'card',amount:2000}]},{operationId:'balance',now});
+  assert.equal(rest.data.paymentTiming,'settlement');
+  assert.equal(rest.entries[0].economicType,'SERVICE_REVENUE');
+  assert.equal(rest.dueAfter,0);
+  assert.deepEqual(rest.data.positionMovements.map(x=>[x.positionId,x.amount]),[['p1',200],['p2',1800]]);
 });

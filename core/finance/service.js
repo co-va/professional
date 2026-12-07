@@ -170,8 +170,8 @@ export async function recordPaymentIncome({
   if (maxAmount != null && applied > Math.max(0, financialNumber(maxAmount)) + 0.009) return null;
   if (Math.abs(received - applied - tipsTotal) > 0.009) return null;
 
-  if(paymentTiming==='settlement'&&source.type==='record'&&!preparedDeposits.length&&!personalAccountTotal){
-    const prepared=await tryProfessionalJournalCash(source.id,{allocations:preparedAllocations,serviceAmount:applied,tips:tipsTotal,finalizeDebt:finalizeDebt===true,expectedDue:maxAmount});
+  if(['settlement','prepayment'].includes(paymentTiming)&&source.type==='record'&&!preparedDeposits.length&&!personalAccountTotal){
+    const prepared=await tryProfessionalJournalCash(source.id,{allocations:preparedAllocations,serviceAmount:applied,tips:tipsTotal,finalizeDebt:finalizeDebt===true,expectedDue:maxAmount,paymentTiming});
     if(prepared){
       const state=await refreshFinanceState();
       const saved=operationProjection(state.operations.find(row=>row.operationId===prepared.operationId));
