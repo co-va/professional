@@ -1,3 +1,4 @@
+import { planCriteriaRecovery } from './criteria-recovery-plan.mjs';
 import { planSupplierCatalogImport, projectSupplierCatalogPrices } from './supplier-catalog-import-plan.mjs';
 import { planWarehouseImport } from './warehouse-import-plan.mjs';
 import { planInventoryCriteria } from './inventory-criteria-plan.mjs';
@@ -63,6 +64,7 @@ const planners = Object.freeze({
   'warehouse-import': planWarehouseImport,
   'supplier-catalog-import': planSupplierCatalogImport,
   'supplier-catalog-prices-read': projectSupplierCatalogPrices,
+  'criteria-recovery': planCriteriaRecovery,
   'physical-movement': planPhysicalMovement,
 });
 
