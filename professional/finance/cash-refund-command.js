@@ -18,7 +18,7 @@ export function previewJournalCashRefund(facts,originalOperationId){
   const original=rows(facts.payments).find(row=>row.kind==='payment'&&row.operationId===originalOperationId);
   if(!facts.record?.id||!facts.version||!original||original.status!=='completed'||
       !cashOnly(original)||original.data?.depositDiscount||!facts.settlement||
-      rows(original.data?.settlement?.items).some(i=>i.sourceType==='product')||
+      (rows(original.data?.settlement?.items).some(i=>i.sourceType==='product')&&facts.stockPostingAvailable!==true)||
       !Array.isArray(original.data?.positionMovements))
     throw new Error('PAYMENT_SCENARIO_NOT_MIGRATED');
   const originals=original.data.positionMovements;
@@ -83,7 +83,7 @@ export function prepareJournalCashRefund(facts,command,{operationId}={}){
         originalPartId:part.id,positionType:part.positionType,positionKey:part.positionKey,
         positionName:part.positionName,positionId:part.positionId,
         sourceKind:'wallet',sourceId:walletId,sourceName:walletName,entryId,
-        component:category,route:economicType,amount:usedAmount/100,
+        component:category,route:part.positionType==='product'?'PRODUCT_REFUND':economicType,amount:usedAmount/100,
       });
       left-=usedAmount;
     }

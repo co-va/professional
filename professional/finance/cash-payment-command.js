@@ -18,7 +18,7 @@ function acceptedOrdinaryInput(facts, command) {
   // Reserved sources retain their incumbent protocols. A visit with a recipe
   // requires the same atomic stock writer as the payment bridge.
   if(!Array.isArray(payments)||record.loyaltyProgram||rows(facts.programs).length||
-     rows(record.consumableTemplates).length&&facts.stockPostingAvailable!==true||rows(record.products).length||rows(command.depositAllocations).length||
+     rows(record.consumableTemplates).length&&facts.stockPostingAvailable!==true||rows(record.products).length&&facts.stockPostingAvailable!==true||rows(command.depositAllocations).length||
      cents(command.personalAccountAmount??0)||facts.unhandledPriceCondition)
     throw new Error('PAYMENT_SCENARIO_NOT_MIGRATED');
 }
@@ -50,11 +50,15 @@ function accountingFacts(operationId, allocations, tips, positions, serviceType)
   if(remainingTips)throw new Error('INVALID_PAYMENT_ALLOCATION');
   const entries=[];
   const parts=[];
+  const tipType=positions.some(position=>position.positionType==='procedure')?'procedure':'product';
+  const positionRoute=(entry,component,position)=>component==='tips'
+    ?(tipType==='product'?'PRODUCT_TIPS':entry.economicType)
+    :(position.positionType==='product'?'PRODUCT_REVENUE':entry.economicType);
   const put=(entry,wallet,component,position,amount)=>parts.push({
     id:JSON.stringify([operationId,parts.length]),sourceKind:'wallet',sourceId:wallet.walletId,
-    sourceName:wallet.walletName,entryId:entry.entryId,component,route:entry.economicType,
+    sourceName:wallet.walletName,entryId:entry.entryId,component,route:positionRoute(entry,component,position),
     positionId:position?.positionId||'',positionName:position?.positionName||'',
-    positionKey:position?.positionKey||'',positionType:'procedure',amount:amount/100,
+    positionKey:position?.positionKey||'',positionType:position?.positionType||tipType,amount:amount/100,
   });
   for(const {a,service,tips:tip} of byWallet){
     if(service){
@@ -84,12 +88,13 @@ function remainingPositions(settlement, payments){
   const seen=new Map();
   const positions=settlement.items.map(item=>{
     const id=key(item.sourceId),name=key(item.name);
-    if(!id||!name||item.sourceType!=='procedure')throw new Error('PAYMENT_SCENARIO_NOT_MIGRATED');
-    const k=JSON.stringify(['procedure',id]);
+    const type=item.sourceType;
+    if(!id||!name||!['procedure','product'].includes(type))throw new Error('PAYMENT_SCENARIO_NOT_MIGRATED');
+    const k=JSON.stringify([type,id]);
     const n=seen.get(k)||0;seen.set(k,n+1);
     const capacity=cents(item.planAmount);
-    return {positionId:id,positionName:name,positionType:'procedure',
-      positionKey:JSON.stringify(['procedure',id,n]),capacity,left:capacity};
+    return {positionId:id,positionName:name,positionType:type,
+      positionKey:JSON.stringify([type,id,n]),capacity,left:capacity};
   });
   const byKey=new Map(positions.map(row=>[row.positionKey,row]));
   let paid=0;

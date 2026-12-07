@@ -130,3 +130,24 @@ test('Professional accepts a wallet advance, rejects full advance or tips, and c
   assert.equal(rest.dueAfter,0);
   assert.deepEqual(rest.data.positionMovements.map(x=>[x.positionId,x.amount]),[['p1',200],['p2',1800]]);
 });
+
+test('Professional allocates a wallet payment and refund across distinct product and procedure positions',()=>{
+  const mixed=facts();
+  mixed.stockPostingAvailable=true;
+  mixed.record.products=[{id:'p1',name:'Товар',cost:500}]; // same ID in a different position type
+  const charge={...command,serviceAmount:3500,tips:0,allocations:[{walletId:'cash',amount:3500}]};
+  const plan=prepareJournalCashPayment(mixed,charge,{operationId:'mixed',now});
+  assert.equal(plan.settlement.planTotal,3500);
+  assert.deepEqual(plan.data.positionMovements.filter(x=>x.component==='position').map(x=>[x.positionType,x.positionId,x.route,x.amount]),[
+    ['procedure','p1','SERVICE_REVENUE',1200],['procedure','p2','SERVICE_REVENUE',1800],
+    ['product','p1','PRODUCT_REVENUE',500],
+  ]);
+  assert.equal(new Set(plan.data.positionMovements.map(x=>x.positionKey)).size,3);
+  const completed={...mixed,settlement:plan.settlement,payments:[
+    {operationId:'mixed',kind:'payment',status:'completed',occurredAt:now.toISOString(),data:plan.data},
+  ]};
+  const moneyBack=prepareJournalCashRefund(completed,{requestId:'refund-mixed-1',originalOperationId:'mixed',
+    walletId:'cash',amount:3500,occurredAt:now.toISOString(),reason:'Test'},{operationId:'mixed-refund'});
+  assert.equal(moneyBack.data.positionMovements.at(-1).route,'PRODUCT_REFUND');
+  assert.equal(moneyBack.data.positionMovements.at(-1).amount,500);
+});
