@@ -15,11 +15,10 @@ function acceptedOrdinaryInput(facts, command) {
   if(!record?.id||!key(record.person?.key)||!facts.version||!key(command?.requestId))
     throw new Error('PAYMENT_FACTS_UNAVAILABLE');
   if(record.status==='cancelled'||rows(facts.recordEvents).some(e=>e.data?.type==='cancelled'))throw new Error('PAYMENT_CANCELLED');
-  // Migration is incremental. Non-cash sources, prior payment/refund facts,
-  // programmes and stock posting keep their existing routes for now.
-  if(!Array.isArray(payments)||payments.length||record.loyaltyProgram||rows(facts.programs).length||
+  // Reserved sources and stock posting use their incumbent protocols until migrated.
+  if(!Array.isArray(payments)||record.loyaltyProgram||rows(facts.programs).length||
      rows(record.consumableTemplates).length||rows(record.products).length||rows(command.depositAllocations).length||
-     cents(command.personalAccountAmount??0)||command.finalizeDebt===true||facts.unhandledPriceCondition)
+     cents(command.personalAccountAmount??0)||facts.unhandledPriceCondition)
     throw new Error('PAYMENT_SCENARIO_NOT_MIGRATED');
 }
 
@@ -38,7 +37,7 @@ function allocationFacts(allocations,wallets){
   return result;
 }
 
-function accountingFacts(operationId, allocations, tips, settlement) {
+function accountingFacts(operationId, allocations, tips, positions) {
   let remainingTips=tips;
   const byWallet=allocations.map(a=>({a,service:cents(a.amount),tips:0}));
   // Existing rule: tips draw from the system cash wallet before the others.
@@ -50,16 +49,6 @@ function accountingFacts(operationId, allocations, tips, settlement) {
   if(remainingTips)throw new Error('INVALID_PAYMENT_ALLOCATION');
   const entries=[];
   const parts=[];
-  const seen=new Map();
-  const positions=settlement.items.map(item=>{
-    const id=key(item.sourceId),name=key(item.name);
-    if(!id||!name||item.sourceType!=='procedure')throw new Error('PAYMENT_FACTS_UNAVAILABLE');
-    const k=JSON.stringify(['procedure',id]);
-    const n=seen.get(k)||0;
-    seen.set(k,n+1);
-    return { positionId:id,positionName:name,positionType:'procedure',
-      positionKey:JSON.stringify(['procedure',id,n]),left:cents(item.planAmount) };
-  });
   const put=(entry,wallet,component,position,amount)=>parts.push({
     id:JSON.stringify([operationId,parts.length]),sourceKind:'wallet',sourceId:wallet.walletId,
     sourceName:wallet.walletName,entryId:entry.entryId,component,route:entry.economicType,
@@ -85,10 +74,48 @@ function accountingFacts(operationId, allocations, tips, settlement) {
       entries.push(entry);put(entry,a,'tips',null,tip);
     }
   }
-  if(positions.some(p=>p.left))throw new Error('INVALID_PAYMENT_ALLOCATION');
   return {entries,parts};
 }
 
+
+
+function remainingPositions(settlement, payments){
+  const seen=new Map();
+  const positions=settlement.items.map(item=>{
+    const id=key(item.sourceId),name=key(item.name);
+    if(!id||!name||item.sourceType!=='procedure')throw new Error('PAYMENT_SCENARIO_NOT_MIGRATED');
+    const k=JSON.stringify(['procedure',id]);
+    const n=seen.get(k)||0;seen.set(k,n+1);
+    const capacity=cents(item.planAmount);
+    return {positionId:id,positionName:name,positionType:'procedure',
+      positionKey:JSON.stringify(['procedure',id,n]),capacity,left:capacity};
+  });
+  const byKey=new Map(positions.map(row=>[row.positionKey,row]));
+  let paid=0;
+  for(const operation of payments){
+    if(!operation.status)throw new Error('PAYMENT_SCENARIO_NOT_MIGRATED');
+    if(operation.status!=='completed')continue;
+    const d=operation.data;
+    const refund=operation.kind==='refund';
+    if((!refund&&operation.kind!=='payment')||!d||rows(d.depositAllocations).length||
+       cents(d.personalAccountAmount??0)||cents(d.personalAccountRestored??0)||
+       !Array.isArray(d.positionMovements))throw new Error('PAYMENT_SCENARIO_NOT_MIGRATED');
+    let subtotal=0;
+    for(const part of d.positionMovements){
+      if(part.component==='tips')continue;
+      const position=byKey.get(part.positionKey);
+      if(!position||part.component!=='position'||part.sourceKind!=='wallet')
+        throw new Error('PAYMENT_SCENARIO_NOT_MIGRATED');
+      const amount=cents(part.amount);
+      subtotal+=amount;
+      position.left+=refund?amount:-amount;
+    }
+    if(subtotal!==cents(d.serviceAmount))throw new Error('PAYMENT_SCENARIO_NOT_MIGRATED');
+    paid+=refund?-subtotal:subtotal;
+  }
+  if(paid<0||positions.some(p=>p.left<0||p.left>p.capacity))throw new Error('PAYMENT_SCENARIO_NOT_MIGRATED');
+  return {positions,paid,remaining:positions.reduce((n,p)=>n+p.left,0)};
+}
 
 export function previewJournalCashPayment(facts,{now=new Date()}={}){
   acceptedOrdinaryInput(facts,{requestId:'preview-check'});
@@ -104,29 +131,40 @@ export function previewJournalCashPayment(facts,{now=new Date()}={}){
       correctionPercent:s.correctionPercent,correctionMoney:s.correctionMoney}:{})};
   });
   if(!items.length)throw new Error('PAYMENT_FACTS_UNAVAILABLE');
-  const settlement=calculateSettlement(items);
-  const payment=planJournalPayment({record,settlement,payment:{paidTotal:0},timeZone:facts.timeZone,now});
+  const prior=facts.payments.some(row=>row.status==='completed');
+  if(prior&&!facts.settlement)throw new Error('PAYMENT_SCENARIO_NOT_MIGRATED');
+  // Historical receipts lock the saved settlement and their position basis.
+  const settlement=prior?facts.settlement:calculateSettlement(items);
+  if(!rows(settlement.items).length||cents(settlement.pricePercent??0)||
+     rows(settlement.items).some(i=>cents(i.pricePercent??0)))throw new Error('PAYMENT_SCENARIO_NOT_MIGRATED');
+  const basis=remainingPositions(settlement,facts.payments);
+  const payment=planJournalPayment({record,settlement,payment:{paidTotal:basis.paid/100},timeZone:facts.timeZone,now});
+  if(cents(payment.total)!==basis.remaining)throw new Error('PAYMENT_SCENARIO_NOT_MIGRATED');
   if(payment.timing!=='settlement'||payment.problem||payment.total<=0)throw new Error('PAYMENT_SCENARIO_NOT_MIGRATED');
 
-  return {record,settlement,payment};
+  return {record,settlement,payment,positions:basis.positions};
 }
-/** Ordinary, first, full cash settlement. Reads and writes are injected by
+/** Ordinary complete or partial cash settlement. Reads and writes are injected by
  * the server; no UI-supplied prices, timestamps, categories or facts. */
 export function prepareJournalCashPayment(facts,command,{operationId,now=new Date()}={}){
   acceptedOrdinaryInput(facts,command);
   if(!key(operationId))throw new Error('PAYMENT_FACTS_UNAVAILABLE');
-  const {record,settlement,payment}=previewJournalCashPayment(facts,{now});
+  const {record,settlement,payment,positions}=previewJournalCashPayment(facts,{now});
   const due=cents(payment.total);
+  if(command.expectedDue!=null&&cents(command.expectedDue)!==due)throw new Error('PAYMENT_AMOUNT_CHANGED');
   const deleted=new Set(rows(facts.deletedWalletIds).map(key));
   const allocations=allocationFacts(command.allocations,rows(facts.wallets).filter(w=>!deleted.has(key(w.id))));
   const tips=cents(command.tips??0);
   const cash=allocations.reduce((n,a)=>n+cents(a.amount),0);
-  if(cash!==due+tips||cents(command.serviceAmount??payment.total)!==due)throw new Error('PAYMENT_AMOUNT_CHANGED');
-  const {entries,parts}=accountingFacts(operationId,allocations,tips,settlement);
+  const received=cents(command.serviceAmount??payment.total);
+  if(cash!==received+tips||received<=0||received>due)throw new Error('PAYMENT_AMOUNT_CHANGED');
+  const dueAfter=due-received;
+  const {entries,parts}=accountingFacts(operationId,allocations,tips,positions);
+  const debt=(command.finalizeDebt===true||facts.debt?.id)?{personKey:record.person.key,outstandingAmount:dueAfter/100}:null;
   return {recordId:record.id,version:facts.version,requestId:command.requestId,operationId,occurredAt:now.toISOString(),
-    settlement,entries,data:{workplace:key(facts.workplace?.name),person:record.person,allocations,
+    settlement,entries,effects:{debt},dueAfter:dueAfter/100,data:{workplace:key(facts.workplace?.name),person:record.person,allocations,
       depositAllocations:[],personalAccountAmount:0,priceCondition:null,depositDiscount:null,
       paymentTiming:'settlement',visitDate:key(record.date).slice(0,10),cashTotal:cash/100,
-      cashServiceAmount:due/100,total:cash/100,serviceAmount:due/100,tips:tips/100,settlement,
+      cashServiceAmount:received/100,total:cash/100,serviceAmount:received/100,tips:tips/100,settlement,
       positionMovements:parts}};
 }

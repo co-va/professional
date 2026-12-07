@@ -4,7 +4,7 @@ import { prepareJournalCashPayment, previewJournalCashPayment } from '../../prof
 const route=/^\/finance\/journal-cash\/([a-zA-Z0-9_-]{1,160})$/;
 const uuid=/^[a-zA-Z0-9][a-zA-Z0-9_-]{9,127}$/;
 const digest=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
-const keys=new Set(['requestId','allocations','serviceAmount','tips','depositAllocations','personalAccountAmount','finalizeDebt']);
+const keys=new Set(['requestId','allocations','serviceAmount','tips','depositAllocations','personalAccountAmount','finalizeDebt','expectedDue']);
 
 function reply(res,status,body){
   res.setHeader('Cache-Control','private, no-store');
@@ -29,7 +29,7 @@ async function choice(req){
   return {
     requestId:raw.requestId,
     allocations:raw.allocations.map(item=>({walletId:String(item?.walletId||''),amount:item?.amount})),
-    serviceAmount:raw.serviceAmount,tips:raw.tips??0,depositAllocations:raw.depositAllocations??[],
+    serviceAmount:raw.serviceAmount,expectedDue:raw.expectedDue,tips:raw.tips??0,depositAllocations:raw.depositAllocations??[],
     personalAccountAmount:raw.personalAccountAmount??0,finalizeDebt:raw.finalizeDebt??false,
   };
 }
@@ -58,12 +58,12 @@ export function createJournalCashHandler({journalCashStore:store,clock=()=>new D
         const stored=existing.data?.professionalWrite;
         if(stored?.intent!==intent||stored?.requestId!==input.requestId||existing.status!=='completed')
           return reply(res,409,{code:'PAYMENT_REQUEST_CONFLICT'});
-        return reply(res,200,{operationId,replayed:true});
+        return reply(res,200,{operationId,replayed:true,due:stored.due});
       }
       const plan={...prepareJournalCashPayment(facts,input,{operationId,now:clock()}),intent};
       const saved=await store.commit({authorization,recordId,plan});
       if(saved?.operationId!==operationId)return reply(res,502,{code:'PAYMENT_RESULT_UNAVAILABLE'});
-      return reply(res,200,{operationId,replayed:saved.replayed===true});
+      return reply(res,200,{operationId,replayed:saved.replayed===true,due:saved.due});
     }catch(error){
       if(error?.message==='INVALID_PAYMENT_INPUT')return reply(res,400,{code:'INVALID_PAYMENT_INPUT'});
       if([401,403,404].includes(error?.status))return reply(res,error.status,{code:'PAYMENT_ACCESS_DENIED'});

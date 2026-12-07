@@ -7,10 +7,10 @@ const errorForStatus=(status)=>status===409
 
 /** Only enabled in an explicitly connected Professional runtime. Never fall
  * back after POST, even on timeout: the original request may have committed. */
-export async function tryProfessionalJournalCash(recordId,{allocations,serviceAmount,tips}={}){
+export async function tryProfessionalJournalCash(recordId,{allocations,serviceAmount,tips,expectedDue,finalizeDebt}={}){
   if(globalThis.__PROFESSIONAL_JOURNAL_CASH__!==true)return null;
   const path='/professional/finance/journal-cash/'+encodeURIComponent(String(recordId||''));
-  const input={allocations:allocations.map(({walletId,amount})=>({walletId,amount})),serviceAmount,tips};
+  const input={allocations:allocations.map(({walletId,amount})=>({walletId,amount})),serviceAmount,tips,expectedDue,finalizeDebt};
   const fingerprint=JSON.stringify(input);
   let current=pending.get(recordId);
   if(current&&current.fingerprint!==fingerprint)
@@ -20,7 +20,7 @@ export async function tryProfessionalJournalCash(recordId,{allocations,serviceAm
     if(quote.status===404)return null;
     if(!quote.ok)throw new Error(errorForStatus(quote.status));
     const estimate=await quote.json();
-    if(estimate.available!==true||Math.round(100*estimate.due)!==Math.round(100*serviceAmount))
+    if(estimate.available!==true||Number.isFinite(expectedDue)&&Math.round(100*estimate.due)!==Math.round(100*expectedDue))
       throw new Error('Сумма к оплате изменилась. Откройте оплату заново.');
     current={fingerprint,requestId:crypto.randomUUID()};
     pending.set(recordId,current);
@@ -29,8 +29,8 @@ export async function tryProfessionalJournalCash(recordId,{allocations,serviceAm
     body:JSON.stringify({...input,requestId:current.requestId})});
   if(!response.ok)throw new Error(errorForStatus(response.status));
   const result=await response.json();
-  if(!result?.operationId)throw new Error(errorForStatus(502));
-  return {operationId:result.operationId,finish:()=>{if(pending.get(recordId)===current)pending.delete(recordId);}};
+  if(!result?.operationId||!Number.isFinite(result.due)||result.due<0)throw new Error(errorForStatus(502));
+  return {operationId:result.operationId,due:result.due,finish:()=>{if(pending.get(recordId)===current)pending.delete(recordId);}};
 }
 
 if(typeof window!=='undefined')window.addEventListener('professional:auth-logout',()=>pending.clear());

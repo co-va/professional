@@ -170,17 +170,17 @@ export async function recordPaymentIncome({
   if (maxAmount != null && applied > Math.max(0, financialNumber(maxAmount)) + 0.009) return null;
   if (Math.abs(received - applied - tipsTotal) > 0.009) return null;
 
-  if(paymentTiming==='settlement'&&source.type==='record'&&!preparedDeposits.length&&!personalAccountTotal&&finalizeDebt!==true){
-    const prepared=await tryProfessionalJournalCash(source.id,{allocations:preparedAllocations,serviceAmount:applied,tips:tipsTotal});
+  if(paymentTiming==='settlement'&&source.type==='record'&&!preparedDeposits.length&&!personalAccountTotal){
+    const prepared=await tryProfessionalJournalCash(source.id,{allocations:preparedAllocations,serviceAmount:applied,tips:tipsTotal,finalizeDebt:finalizeDebt===true,expectedDue:maxAmount});
     if(prepared){
       const state=await refreshFinanceState();
       const saved=operationProjection(state.operations.find(row=>row.operationId===prepared.operationId));
       if(!saved)throw new Error('Оплата сохранена, но ещё не появилась в Журнале. Обновите экран.');
       prepared.finish();
-      saved.due=0;
-      saved.paymentState='paid';
+      saved.due=prepared.due;
+      saved.paymentState=prepared.due<=0.009?'paid':'partial';
       notifyFinanceChanged({action:'payment',paymentId:saved.id,total:saved.total,
-        serviceAmount:saved.serviceAmount,personalAccountAmount:saved.personalAccountAmount,due:0,source:saved.source});
+        serviceAmount:saved.serviceAmount,personalAccountAmount:saved.personalAccountAmount,due:saved.due,source:saved.source});
       return saved;
     }
   }

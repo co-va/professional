@@ -37,8 +37,8 @@ test('server endpoint requires bearer, checks current facts and replays only the
       return snapshot;
     },commit:async ({plan})=>{
       writes++;
-      snapshot.payments.push({operationId:plan.operationId,status:'completed',data:{professionalWrite:{requestId:plan.requestId,intent:plan.intent}}});
-      return {operationId:plan.operationId,replayed:false};
+      snapshot.payments.push({operationId:plan.operationId,status:'completed',data:{professionalWrite:{requestId:plan.requestId,intent:plan.intent,due:plan.dueAfter}}});
+      return {operationId:plan.operationId,replayed:false,due:plan.dueAfter};
     }};
   const handler=createJournalCashHandler({journalCashStore:store,clock:()=>now});
   const server=createServer(async (req,res)=>{if(!await handler(req,res))res.writeHead(404).end();});
@@ -55,4 +55,29 @@ test('server endpoint requires bearer, checks current facts and replays only the
     assert.equal((await post({...command,tips:201})).status,409);
     assert.equal(writes,1);
   }finally{await new Promise(resolve=>server.close(resolve));}
+});
+
+test('partial cash, outstanding debt and next payment reuse the same settlement and position basis',()=>{
+  const base=facts();
+  const part=prepareJournalCashPayment(base,{
+    requestId:'partial-pay-001',allocations:[{walletId:'cash',amount:1000}],
+    serviceAmount:1000,expectedDue:3000,tips:0,finalizeDebt:true,
+  },{operationId:'part',now});
+  assert.equal(part.dueAfter,2000);
+  assert.deepEqual(part.effects.debt,{personKey:'client',outstandingAmount:2000});
+  assert.deepEqual(part.data.positionMovements.map(x=>[x.positionId,x.amount]),[['p1',1000]]);
+  base.payments.push({kind:'payment',status:'completed',data:part.data,operationId:'part'});
+  base.settlement=part.settlement;
+  base.debt={id:'debt'};
+  const rest=prepareJournalCashPayment(base,{
+    requestId:'partial-pay-002',allocations:[{walletId:'card',amount:2000}],
+    serviceAmount:2000,expectedDue:2000,tips:0,
+  },{operationId:'rest',now});
+  assert.equal(rest.dueAfter,0);
+  assert.deepEqual(rest.effects.debt,{personKey:'client',outstandingAmount:0});
+  assert.deepEqual(rest.data.positionMovements.map(x=>[x.positionId,x.amount]),[['p1',200],['p2',1800]]);
+  assert.throws(()=>prepareJournalCashPayment(base,{
+    requestId:'stale-payment-1',allocations:[{walletId:'cash',amount:1000}],
+    serviceAmount:1000,expectedDue:3000,tips:0,
+  },{operationId:'stale',now}),/PAYMENT_AMOUNT_CHANGED/);
 });
