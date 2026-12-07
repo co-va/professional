@@ -2476,9 +2476,27 @@
 }
 
 /* Optional compact action in the shared Q navigation row. */
-[data-v2-q-header] [data-v2-q-navigation-action]{display:flex;align-items:center;justify-content:flex-end;min-width:0}
+[data-v2-q-header]>[data-v2-q-navigation-action]{display:flex;align-items:center;justify-content:flex-end;min-width:0}
 @media (max-width:767px), (max-height:599px){
-  [data-v2-q-header]:has([data-v2-q-navigation-action])>[data-v2-z-dismiss]{
-    top:calc(var(--v2-surface-header-spacing) + var(--ui-button-height)/2)!important;
+  [data-v2-q-header]:has(>[data-v2-q-navigation-action]){
+    grid-template-columns:var(--ui-button-height) minmax(0,1fr)!important;
+    grid-template-rows:var(--ui-button-height) auto;
+    row-gap:var(--v2-surface-header-spacing);
+    padding-inline:18px!important;
+  }
+  [data-v2-q-header]:has(>[data-v2-q-navigation-action])>[data-v2-z-dismiss]{
+    position:static!important;grid-column:1;grid-row:1;justify-self:start;align-self:center;transform:none!important;inset:auto!important;margin:0!important;
+  }
+  [data-v2-q-header]>[data-v2-q-navigation-action]{grid-column:2;grid-row:1}
+  [data-v2-q-header]:has(>[data-v2-q-navigation-action])>[data-v2-q-header-content]{
+    grid-column:1/-1!important;grid-row:2;padding-left:0!important;
+  }
+}
+@media (min-width:768px) and (min-height:600px){
+  [data-v2-q-header]>[data-v2-q-navigation-action]{
+    position:absolute;
+    top:calc(env(safe-area-inset-top) + var(--v2-desktop-q-title-height)/2);
+    right:calc(var(--v2-desktop-q-inset) + var(--ui-compact-size) + var(--v2-surface-header-spacing));
+    transform:translateY(-50%);
   }
 }
