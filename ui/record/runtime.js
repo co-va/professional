@@ -217,6 +217,7 @@ export function recordConfirmationMiniCard({
   phone = '',
   duration = '',
   discountMoney = '',
+  paid = '',
   total = '',
   programControl = '',
   procedures = [],
@@ -246,6 +247,7 @@ export function recordConfirmationMiniCard({
         : (discountMoney
           ? `Скидка: ${contactDiscount ? `${contactDiscount} · ` : ''}${discountMoney}`
           : (contactDiscount ? `Скидка: ${contactDiscount}` : '')),
+      paid: viewer?paid:'',
       total,
       leftAction: viewer && serviceSettings ? {
         label: 'Настроить услуги',
