@@ -488,20 +488,24 @@ function paymentPurposePreviewDraft(record, payment, additionalAmount) {
 function mountPaymentPurposeExample(host, record, payment, standard, actionHost, syncStandard) {
   const pick = host.querySelector('[name="recordPaymentPurpose"]');
   const panel = host.querySelector('[data-record-payment-purpose-example]');
+  const program = panel.querySelector('[name="recordPaymentPurposeProgram"]');
+  const details = panel.querySelector('[data-payment-purpose-details]');
   const extra = panel.querySelector('[name="recordPaymentPurposeExtra"]');
   const preview = panel.querySelector('[data-payment-purpose-result]');
   const status = panel.querySelector('[data-payment-purpose-status]');
   const refresh = () => {
-    const active = pick.value === 'deposit-example';
+    const active = pick.value === 'program-example';
     panel.hidden = !active;
     if (standard) standard.hidden = active;
     if (!active) { syncStandard(); return; }
+    details.hidden = program.value !== 'example';
+    if (details.hidden) { actionHost.replaceChildren(); return; }
     const draft = paymentPurposePreviewDraft(record, payment, financialMoney(extra.value));
     preview.innerHTML = readOnlyReceipt({ totals: [
       { label: 'Зачёт из платежа', value: money(draft.credit) },
       { label: 'Новый взнос (пример)', value: money(draft.additionalAmount) },
-      { label: 'Внесено в депозит', value: money(draft.principal) },
-      { label: 'Долг по депозиту', value: money(draft.amountDue) },
+      { label: 'Внесено по программе', value: money(draft.principal) },
+      { label: 'Осталось внести', value: money(draft.amountDue) },
       { label: 'Услуга со скидкой 20%', value: money(draft.serviceDebit) },
       ...(draft.canPreview ? [{ label: 'Остаток на услуги', value: money(draft.balance), strong: true }] : []),
     ] });
@@ -516,6 +520,7 @@ function mountPaymentPurposeExample(host, record, payment, standard, actionHost,
     });
   };
   pick.addEventListener('change', refresh);
+  program.addEventListener('change', refresh);
   extra.addEventListener('input', refresh);
   refresh();
 }
@@ -575,13 +580,17 @@ async function openPaymentCorrection(record, payment, onSaved) {
     <div data-record-payment-correction-summary>${v2ListEntries(summary.map(item => v2ListEntry({ ...item, interactive: false })))}</div>
     ${purposeExample ? `<div class="form-grid">
       ${select({ label: 'Назначение', name: 'recordPaymentPurpose', value: 'service',
-        options: [{ value: 'service', label: payment.paymentTiming === 'prepayment' ? 'Предоплата' : 'Оплата услуги' }, { value: 'deposit-example', label: 'Взнос по депозиту (пример)' }] })}
+        options: [{ value: 'service', label: payment.paymentTiming === 'prepayment' ? 'Предоплата' : 'Оплата услуги' }, { value: 'program-example', label: 'Взнос по программе' }] })}
     </div>
     <div data-record-payment-purpose-example hidden><div class="form-grid">
-      <p class="ui-list__secondary">Тестовый депозит: 75 000 ₽, скидка 20%. Деньги не проводятся.</p>
+      ${select({ label: 'Программа', name: 'recordPaymentPurposeProgram', value: '',
+        options: [{ value: '', label: 'Выбрать программу' }, { value: 'example', label: 'Тестовая программа' }] })}
+      <div data-payment-purpose-details hidden><div class="form-grid">
+      <p class="ui-list__secondary">Тестовая программа: 75 000 ₽, скидка 20%. Деньги не проводятся.</p>
       ${field({ label: 'Дополнительный взнос (пример)', name: 'recordPaymentPurposeExtra', type: 'number', value: 0, min: 0, step: '0.01', inputmode: 'decimal' })}
       <div data-payment-purpose-result></div>
       <p class="ui-list__secondary" role="status" data-payment-purpose-status></p>
+      </div></div>
     </div></div>` : ''}
     ${exampleOnly ? '' : sourceError
       ? `<div data-record-payment-original-fields><p class="ui-list__secondary" role="status">${escapeHtml(sourceError)}</p></div>`
@@ -599,7 +608,7 @@ async function openPaymentCorrection(record, payment, onSaved) {
   const isDirty = () => String(dateInput?.value || '') !== initialDate
     || (initialSignature !== null && allocationSignature(allocationState) !== initialSignature);
   const syncPrimary = () => {
-    if (savingCorrection || host.querySelector('[name="recordPaymentPurpose"]')?.value === 'deposit-example') return;
+    if (savingCorrection || host.querySelector('[name="recordPaymentPurpose"]')?.value === 'program-example') return;
     const dirty = isDirty();
     const options = { variant: 'secondary', className: 'ui-button--content-width' };
     primaryHost.innerHTML = exampleOnly ? '' : dirty
@@ -607,12 +616,12 @@ async function openPaymentCorrection(record, payment, onSaved) {
       : outstanding > 0.009 && record.status !== 'cancelled'
         ? button('Доплатить', { ...options, data: 'data-record-payment-correction-continue' }) : '';
     primaryHost.querySelector('[data-record-payment-correction-continue]')?.addEventListener('click', () => {
-      if (isDirty() || host.querySelector('[name="recordPaymentPurpose"]')?.value === 'deposit-example') return;
+      if (isDirty() || host.querySelector('[name="recordPaymentPurpose"]')?.value === 'program-example') return;
       layer.v2Close?.();
       void openPaymentEntry(record, onSaved);
     });
     primaryHost.querySelector('[data-record-payment-correction-submit]')?.addEventListener('click', async (event) => {
-      if (exampleOnly || !isDirty() || !dateInput?.value || !allocationState?.valid || savingCorrection || host.querySelector('[name="recordPaymentPurpose"]')?.value === 'deposit-example') return;
+      if (exampleOnly || !isDirty() || !dateInput?.value || !allocationState?.valid || savingCorrection || host.querySelector('[name="recordPaymentPurpose"]')?.value === 'program-example') return;
       savingCorrection = true;
       const submit = event.currentTarget;
       submit.disabled = true;
