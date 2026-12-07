@@ -57,7 +57,8 @@ export function planPaymentRefund(value) {
   const tipsRemaining = money(number(payment.tips) - total(refunds, refund => money(refund.tips)));
   const serviceRemaining = money(number(payment.serviceAmount) - total(refunds, refund => money(refund.serviceAmount)));
   const remaining = money(tipsRemaining + serviceRemaining);
-  if (remaining <= 0.009) throw new Error('Оплата уже возвращена полностью');
+  if (remaining <= 0.009) throw new Error(input.correction === true
+    ? 'Некорректная сумма возврата' : 'Оплата уже возвращена полностью');
   const requested = Math.min(remaining, money(input.amount ?? remaining));
   if (requested <= 0) throw new Error('Некорректная сумма возврата');
   const serviceAmount = Math.min(requested, serviceRemaining);
