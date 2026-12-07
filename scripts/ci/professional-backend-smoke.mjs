@@ -163,3 +163,22 @@ console.log('PASS: independent Professional backend, loopback isolation, health,
   const done={...facts,salesMovements:[...facts.salesMovements,{lines:[line('IN','85',1)]}]};
   assert.equal(planRecordSaleReversal(done,now),null);
 }
+
+// Stock sale delta uses the same legacy physical quantity conversion as a recipe
+// but preserves the independent container counter. Never sell unavailable stock.
+{
+  const {planRecordSales}=await import('../../backend/inventory/record-sale.mjs');
+  const item={itemId:'physical',name:'Тюбик',unit:'г',saleUnit:'шт.',grossWeight:'100',tareWeight:'15',lastPurchasePrice:'12.1000',canSell:true};
+  const facts={items:[item],salesMovements:[],saleStockBalances:[{itemId:item.itemId,quantity:'170',direction:'IN'}]};
+  const now=new Date('2026-12-07T10:00:00Z');
+  const product=quantity=>[{inventoryItemId:item.itemId,unit:'шт.',quantity}];
+  const first=planRecordSales(facts,product(1),now);
+  assert.deepEqual(first,{saleReturn:null,saleOut:{occurredAt:now.toISOString(),
+    lines:[{itemId:'physical',quantity:85,containerDelta:-1}]}});
+  const old={...facts,salesMovements:[{lines:[{item:{itemId:item.itemId},quantity:'85',containerDelta:-1,direction:'OUT'}]}],
+    saleStockBalances:[...facts.saleStockBalances,{itemId:item.itemId,quantity:'85',direction:'OUT'}]};
+  assert.deepEqual(planRecordSales(old,product(1),now),{saleReturn:null,saleOut:null});
+  assert.equal(planRecordSales(old,product(2),now).saleOut.lines[0].quantity,85);
+  assert.throws(()=>planRecordSales(old,product(3),now),/Недостаточный остаток/);
+  assert.equal(planRecordSales(old,[],now).saleReturn.lines[0].quantity,85);
+}
