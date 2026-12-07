@@ -55,3 +55,37 @@ try {
   if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
 }
 console.log('PASS: independent Professional backend, loopback isolation, health, closed business routes, port collision, process startup/shutdown');
+
+
+// Compare the extracted Professional plan to the three persisted transitions
+// covered by the companion Core PostgreSQL lifecycle test. No production I/O.
+{
+  const {planRecordConsumption}=await import('../../backend/inventory/record-consumption.mjs');
+  const facts={stockVersion:'fixture',record:{id:'visit',date:'2026-12-05',from:'12:00',consumablesNote:'Примечание',
+    procedures:[{id:'dye'}]},timeZone:'Europe/Moscow',items:[{
+    itemId:'colour',unit:'г',grossWeight:'100',tareWeight:'15',canConsume:true,
+    unitCostPeriods:[{effectiveFrom:'2026-12-04',unitCost:'16'},{effectiveFrom:'2026-12-06',unitCost:'20'}],
+  }],movements:[]};
+  const recipe=quantity=>({templates:[{procedureId:'dye',groups:[{name:'Корни',items:[{itemId:'colour',unit:'г',quantity}]}]}]});
+  const get=(f,quantity,phase='posted')=>planRecordConsumption(f,recipe(quantity),{phase});
+  assert.equal(get(facts,10,'draft').recipe.posted,false);
+  assert.deepEqual(get(facts,10,'draft').movements,[]);
+  assert.equal(get(facts,10).recipe.note,'Примечание');
+  const initial=get(facts,10).movements;
+  assert.deepEqual(initial,[{procedureKey:'dye',occurredAt:'2026-12-05T09:00:00.000Z',
+    kind:'CONSUMPTION',lines:[{itemId:'colour',quantity:10,direction:'OUT',unitCost:16}]}]);
+  const posted={...facts,movements:initial.map(m=>({...m,lines:m.lines.map(l=>({...l,costKnown:true,item:{itemId:l.itemId}}))}))};
+  assert.deepEqual(get(posted,10).movements,[]);
+  assert.deepEqual(get(posted,14).movements[0].lines,[{itemId:'colour',quantity:4,direction:'OUT',unitCost:16}]);
+  const reverse=get(posted,0,'reverse');
+  assert.equal(reverse.recipe,null,'Reversal does not erase the saved recipe or its note');
+  assert.deepEqual(reverse.movements[0].lines,[{itemId:'colour',quantity:10,direction:'IN',unitCost:16}]);
+  const reversed={...posted,movements:[...posted.movements,...reverse.movements.map(m=>({...m,
+    lines:m.lines.map(l=>({...l,costKnown:true,item:{itemId:l.itemId}}))}))]};
+  assert.deepEqual(get(reversed,0,'reverse').movements,[]);
+  const beforeAll={...facts,record:{...facts.record,date:'2026-12-03'}};
+  assert.equal(get(beforeAll,10).movements[0].lines[0].unitCost,null,'No future rate for an earlier visit');
+  const converted=recipe(1);
+  converted.templates[0].groups[0].items[0].unit='шт.';
+  assert.equal(planRecordConsumption(facts,converted,{phase:'posted'}).movements[0].lines[0].quantity,85);
+}
