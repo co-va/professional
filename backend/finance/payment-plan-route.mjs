@@ -2,6 +2,8 @@ import { planPaymentFunding, planPaymentRefund } from './payment-funding-plan.mj
 
 // This route has no tenant lookup or writes. Core supplies throwaway references
 // and monetary facts, never account IDs, names, records, or credentials.
+import { planDepositDiscountPayment, planDepositDiscountRefund } from './deposit-discount-plan.mjs';
+
 const ROOT = '/finance/payment-plan';
 const reference = /^[wd][0-9]{1,6}$/;
 const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -21,7 +23,18 @@ const paidFacts = {
   personalAccountAmount: amount,
 };
 const refundFacts = { ...paidFacts, personalAccountRestored: amount };
+const discountSource = {
+  sourcePresent: optionalBoolean, netAmount: amount, programType: value => ['deposit','other'].includes(value),
+  settlementTotal: amount, discountTotal: amount, paidBefore: amount,
+};
+const savedDiscount = { sourcePresent: optionalBoolean, netAmount: amount, benefitAmount: amount };
 const inputs = {
+  'discount-payment': discountSource,
+  'discount-refund': {
+    original: value => value == null || shape(value, discountSource),
+    saved: value => value == null || shape(value, savedDiscount),
+    netAmount: amount, refundedBefore: amount,
+  },
   funding: {
     ...paidFacts, allocations: optionalList(allocation), hasAccountOwner: optionalBoolean,
   },
@@ -30,7 +43,8 @@ const inputs = {
     amount, hasRefundWallet: optionalBoolean,
   },
 };
-const planners = { funding: planPaymentFunding, refund: planPaymentRefund };
+const planners = { funding: planPaymentFunding, refund: planPaymentRefund,
+  'discount-payment': planDepositDiscountPayment, 'discount-refund': planDepositDiscountRefund };
 
 export function createPaymentPlanHandler() {
   return async (req, res) => {
