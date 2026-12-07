@@ -8,6 +8,8 @@ import { planFinancePriceCondition } from './price-condition-plan.mjs';
 
 import { planDepositExpiry, planDepositFunding, planDepositOpening } from './deposit-lifecycle-plan.mjs';
 
+import { planDepositHistory } from './deposit-history-plan.mjs';
+
 const ROOT = '/finance/payment-plan';
 const reference = /^[wd][0-9]{1,6}$/;
 const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -51,7 +53,27 @@ const depositFundingRow = value => shape(value, {
   state: value => ['active','expired','withdrawn','other'].includes(value), termMode: value => typeof value === 'string' && /^[a-z-]{0,24}$/.test(value),
   startDay: priceDay, endDay: priceDay, fundedAt: Number.isSafeInteger,
 });
+const historyEnum = value => typeof value === 'string' && /^[a-z-]{0,30}$/.test(value);
+const opRef = value => typeof value === 'string' && /^(?:o[0-9]{1,6})?$/.test(value);
+const depositRef = value => typeof value === 'string' && /^(?:d[0-9]{1,6})?$/.test(value);
+const historyDate = value => typeof value === 'string' && /^(?:\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z)?$/.test(value);
+const historyTerms = value => shape(value, { benefitType: historyEnum, termMode: historyEnum, termStartDate: priceDay, termEndDate: priceDay });
+const historyRow = value => shape(value, { depositId: depositRef, status: historyEnum, terms: historyTerms,
+  principalBalance: amount, benefitBalance: amount, balance: amount });
+const historyDiscount = value => shape(value, { depositId: depositRef, netAmount: amount, benefitAmount: amount });
+const historyCondition = value => shape(value, { depositId: depositRef, programType: historyEnum, type: historyEnum });
+const historyOperationData = value => shape(value, {
+  amount, total: amount, serviceAmount: amount, depositAllocations: optionalList(deposit),
+  settlement: value => shape(value,{ planTotal: amount, pricePercentTotal: amount }),
+  priceCondition: historyCondition, depositDiscount: historyDiscount,
+});
+const historyOperation = value => shape(value, {
+  operationId: opRef, originalOperationId: opRef, sourceId: depositRef, sourceType: historyEnum,
+  kind: historyEnum, status: historyEnum, occurredAt: historyDate, createdAt: historyDate, data: historyOperationData,
+});
 const inputs = {
+  'deposit-history': { row: historyRow, operations: optionalList(historyOperation),
+    withdrawal: value => value == null || shape(value, { amount, day: priceDay }) },
   'deposit-funding': { mode: value => ['add','correct','remove'].includes(value),
     row: depositFundingRow, contribution: amount, previous: amount, count: Number.isSafeInteger,
     occurredAt: Number.isSafeInteger, now: Number.isSafeInteger },
@@ -78,7 +100,7 @@ const inputs = {
 };
 const planners = { funding: planPaymentFunding, refund: planPaymentRefund,
   'discount-payment': planDepositDiscountPayment, 'discount-refund': planDepositDiscountRefund,
-  'price-condition': planFinancePriceCondition, 'deposit-expiry': planDepositExpiry, 'deposit-opening': planDepositOpening, 'deposit-funding': planDepositFunding };
+  'price-condition': planFinancePriceCondition, 'deposit-expiry': planDepositExpiry, 'deposit-opening': planDepositOpening, 'deposit-funding': planDepositFunding, 'deposit-history': planDepositHistory };
 
 export function createPaymentPlanHandler() {
   return async (req, res) => {
