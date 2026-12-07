@@ -254,7 +254,7 @@ try {
     {id:'smoke-catalog-c',name:'Крем другой марки',brand:'Марка Б',category:'Красители',unit:'шт.',listPrice:300}];
   const journalWorkplaceFixture=[{key:'smoke-day-a',name:'Тестовое пространство A',from:'09:00',to:'12:00',timeZone:'Europe/Moscow',color:'#AB80DE'},{key:'smoke-day-b',name:'Тестовое пространство B',from:'10:00',to:'13:00',timeZone:'Europe/Moscow',color:'#6CA57C'}];
   let journalWorkplaces=[],journalDays=[],journalTestProcedures=[],journalTestRecords=[],journalDepositFailure=false;
-  let journalPriceFixture=false, journalPriceSettlement=null, journalPrepaymentFixture=false, prepaymentWrites=0, journalPaidFixture=0;
+  let journalPriceFixture=false, journalPriceSettlement=null, journalPrepaymentFixture=false, prepaymentWrites=0, journalPaidFixture=0, journalSplitAdvance=false;
   let movementWrite=null,orderAssociationWrite=null,smokeCriteria=[];
   let repairWrites=0,repairReads=0;
   let timelineFixture=false,costReads=0,quoteReads=0;const datedQuotes=[];
@@ -311,7 +311,7 @@ try {
         const finance=()=>({articleCatalog:[{articleId:'mechanism-services',values:[{valueId:'services-prepayment',routes:['SERVICE_PREPAYMENT']}]}],settlements:[{source,settlement:journalPriceSettlement}],
           operations:journalPaidFixture?[{operationId:'smoke-existing-advance',kind:'payment',status:'completed',source,
             occurredAt:'2026-01-04T12:00:00Z',data:{paymentTiming:'prepayment',total:journalPaidFixture,serviceAmount:journalPaidFixture,
-              settlement:journalPriceSettlement,allocations:[{walletId:'smoke-wallet-0',amount:journalPaidFixture}]}}]:[],ledger:[]});
+              settlement:journalPriceSettlement,allocations:journalSplitAdvance?[{walletId:'smoke-wallet-0',amount:400},{walletId:'smoke-wallet-1',amount:600}]:[{walletId:'smoke-wallet-0',amount:journalPaidFixture}]}}]:[],ledger:[]});
         if(url.pathname.endsWith('/auxiliary-state/finance'))return reply({wallets:smokeWallets,investments:[],loans:[]});
         if(url.pathname.endsWith('/finance')&&r.request().method()==='GET')return reply(finance());
         if(url.pathname.endsWith('/finance/settlements/record/smoke-price-record')&&r.request().method()==='PUT'){journalPriceSettlement=r.request().postDataJSON().settlement;return reply(finance());}
@@ -2513,7 +2513,17 @@ try {
   assert.equal((await continuePayment.innerText()).replace(/\s/g,''),'Коплате:14200₽');
   assert.equal(await assignment.locator('[data-record-payment-inline-entry]').isVisible(),false);
   assert.equal((await assignment.locator('[data-record-payment-original-fields] [data-payment-allocation-amount="0"]').inputValue()).replace(/\s/g,''),'1000');
-  assert.equal(await assignment.locator('[data-record-payment-original-fields] [data-payment-allocation-row="0"] .two-column-layout').count(),1);
+  const originalHeading = assignment.locator('[data-record-payment-correction-summary]');
+  assert.ok(await originalHeading.evaluate(el=>Number(getComputedStyle(el).fontWeight)>=700),'Selected payment amount is an actual bold subheading');
+  const currentEntryButton = existingRecordQ.locator('[data-record-view-payment]');
+  const buttonColors = el=>{const s=getComputedStyle(el);return [s.backgroundColor,s.color,s.borderColor];};
+  assert.deepEqual(await continuePayment.evaluate(buttonColors),await currentEntryButton.evaluate(buttonColors),'Same primary H action as in Record');
+  const oldRow = assignment.locator('[data-record-payment-original-fields] [data-payment-allocation-row="0"]');
+  assert.ok(await oldRow.evaluate(node => {
+    const source=node.querySelector('[data-ui-select-trigger]').getBoundingClientRect();
+    const amount=node.querySelector('[data-payment-allocation-amount]').getBoundingClientRect();
+    return amount.top >= source.bottom && Math.abs(amount.width-source.width) < 3;
+  }),'Original wallet and amount each occupy a full row');
   const correctionDate = assignment.locator('[name="recordPaymentCorrectionDate"]');
   const originalCorrectionDate = await correctionDate.inputValue();
   const setCorrectionDate = value=>correctionDate.evaluate((node,v)=>{
@@ -2531,7 +2541,7 @@ try {
   assert.equal((await topup.locator('[data-payment-allocation-amount="0"]').inputValue()).replace(/\s/g,''),'14200');
   assert.equal(await topup.locator('[data-record-payment-entry-submit]').innerText(),'Оплатить');
   assert.equal(await assignment.isVisible(),true,'Primary action expands the remainder in the same editor');
-  assert.equal(await topup.locator('[data-payment-allocation-row="0"] .two-column-layout').count(),1);
+  assert.equal(await topup.locator('[data-payment-allocation-row="0"] .two-column-layout').count(),0);
   await setCorrectionDate('2026-01-03');
   assert.equal(await topup.isVisible(),false,'Editing the old payment hides the new payment draft');
   await setCorrectionDate(originalCorrectionDate);
@@ -2588,10 +2598,13 @@ try {
   const groupGeometry = await recordActions.locator('.two-column-layout').evaluate(node => {
     const [left,right] = [...node.children].map(c=>c.getBoundingClientRect());
     const remove = node.parentElement.querySelector('[data-record-view-delete]').getBoundingClientRect();
+    const headings=[...node.querySelectorAll('h3')];
     return { twoColumns: right.left > left.left && Math.abs(left.top-right.top)<2,
-      compactRight: remove.width<=28.1 && remove.left>=right.left };
+      compactRight: remove.width>38 && remove.width<120 && remove.left>=right.left-3,
+      boldHeadings: headings.length===2 && headings.every(h=>Number(getComputedStyle(h).fontWeight)>=700) };
   });
-  assert.deepEqual(groupGeometry,{twoColumns:true,compactRight:true});
+  assert.deepEqual(groupGeometry,{twoColumns:true,compactRight:true,boldHeadings:true});
+  assert.equal(await recordActions.locator('[data-record-view-delete]').innerText(),'Удалить');
   await recordActions.locator('[data-record-view-correct]').click();
   const timeAction = page.locator('[data-records-correct-time]');
   await timeAction.waitFor({state:'visible'});
@@ -2614,6 +2627,17 @@ try {
   assert.deepEqual(paidRecordChanges,[],'Inspecting/resolving dialogs safely cannot mutate a paid visit');
   page.off('request',destructiveWatch);
   console.log('PASS: paid or started Record has independent Record / Payment actions and one compact guarded deletion');
+  journalSplitAdvance=true;
+  await openPriceRecord();
+  await existingRecordQ.locator('[data-record-view-actions]').click();
+  await editPayment.click();
+  await assignment.waitFor({state:'visible'});
+  const split = assignment.locator('[data-record-payment-original-fields] [data-payment-allocation-row]');
+  assert.equal(await split.count(),2,'One payment can show two complete wallet rows');
+  assert.equal(await assignment.locator('[name="recordPaymentPurpose"]').count(),1,'One purpose applies to all payment sources');
+  assert.deepEqual(await split.locator('[data-payment-allocation-amount]').evaluateAll(nodes=>nodes.map(n=>n.value)),['400','600']);
+  console.log('PASS: two wallets retain separate full-width source and amount fields under one purpose');
+
 
 
 
