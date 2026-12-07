@@ -31,7 +31,7 @@ export function planStockTransfer({source,items,balances,clock}){
         const quantity = full ? 0 : Number(String((row.measurement == null ? row.quantity : row.expectedStockQuantity) ?? '').replace(',', '.'));
         if (!full && (!Number.isFinite(quantity) || quantity <= 0))
           throw new Error('Количество переноса должно быть положительным.');
-        let stock: number;
+        let stock;
         if (full) {
           stock = (amounts.get(itemId)?.stock??0);
           if (!(stock > EPSILON)) throw new Error('Нет учтённого остатка для перемещения: ' + item.name + '. Сначала проведите инвентаризацию, затем повторите перемещение.');
