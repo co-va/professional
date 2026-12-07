@@ -1,0 +1,26 @@
+import assert from 'node:assert/strict';
+import { planSettlementExecution, planPersonalAccountRefund } from '../../backend/finance/settlement-execution-plan.mjs';
+
+const now = Date.parse('2026-03-10T12:00:00Z');
+const upcoming = Date.parse('2026-03-12T12:00:00Z');
+const base={record:true,now,occurredAt:now,visitDay:'2026-03-12',visitStart:upcoming,timing:'prepayment',planTotal:100,paid:0,serviceAmount:50};
+assert.deepEqual(planSettlementExecution(base),{prepayment:true,historicalRecordPayment:false,remainingDue:50,fullyPaid:false});
+assert.throws(()=>planSettlementExecution({...base,serviceAmount:100}),/частичной/);
+assert.throws(()=>planSettlementExecution({...base,conditionalDepositBenefit:true}),/частичной/);
+assert.throws(()=>planSettlementExecution({...base,containsProducts:true}),/без условной/);
+assert.throws(()=>planSettlementExecution({...base,recordUnavailable:true}),/завершённой/);
+assert.throws(()=>planSettlementExecution({...base,occurredAt:now+60_001}),/будущем/);
+assert.throws(()=>planSettlementExecution({...base,timing:'settlement'}),/До начала визита/);
+assert.throws(()=>planSettlementExecution({...base,timing:'prepayment',visitStart:now}),/до начала визита/);
+assert.throws(()=>planSettlementExecution({...base,timing:'wrong'}),/Некорректный вид/);
+assert.throws(()=>planSettlementExecution({...base,tips:1}),/без чаевых/);
+const historical={...base,timing:'settlement',visitStart:Date.parse('2026-03-08T11:00:00Z'),visitDay:'2026-03-08'};
+assert.equal(planSettlementExecution({...historical,occurredAt:now}).historicalRecordPayment,false);
+assert.equal(planSettlementExecution({...historical,occurredAt:Date.parse('2026-03-08T12:00:00Z')}).historicalRecordPayment,true);
+const account={...historical, paid:60, serviceAmount:10,personalAccountAmount:10,balance:60,spendLimitPercent:50,alreadyUsed:45};
+assert.throws(()=>planSettlementExecution(account),/не более 5/);
+assert.equal(planSettlementExecution({...account,serviceAmount:5,personalAccountAmount:5}).remainingDue,35);
+assert.equal(planSettlementExecution({...historical,paid:50,serviceAmount:50}).fullyPaid,true);
+assert.deepEqual(planPersonalAccountRefund({original:50,restored:10,requested:80}),{amount:40});
+assert.throws(()=>planPersonalAccountRefund({original:50,restored:50}),/полностью/);
+console.log('PASS: prepayment timing and sources, historical settlement, cumulative account cap, and personal-account refunds');

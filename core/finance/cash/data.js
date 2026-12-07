@@ -59,12 +59,12 @@ export function getWalletHistory(id) {
 export function getWalletBalance(id) {
   return getWalletHistory(id).reduce((sum, movement) => {
     const value = Number(movement?.total);
-    return sum + (Number.isFinite(value) ? value : 0);
-  }, 0);
+    return sum + (Number.isFinite(value) ? Math.round(value * 100) : 0);
+  }, 0) / 100;
 }
 
 export function getWalletTotalBalance() {
-  return getWallets().reduce((sum, wallet) => sum + getWalletBalance(wallet.id), 0);
+  return getWallets().reduce((sum, wallet) => sum + Math.round(getWalletBalance(wallet.id) * 100), 0) / 100;
 }
 
 export function saveWallet(wallet) {

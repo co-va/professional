@@ -1,4 +1,5 @@
 import { createSupplierCatalogPlanHandler } from './inventory/supplier-catalog-plan-route.mjs';
+import { createPaymentPlanHandler } from './finance/payment-plan-route.mjs';
 import { createPurchaseOrderPlanHandler } from './inventory/purchase-order-plan-route.mjs';
 import { createRecordStockPlanHandler } from './inventory/record-stock-plan-route.mjs';
 import { createServer } from 'node:http';
@@ -13,6 +14,7 @@ export function createProfessionalBackend(options = {}) {
   const handleOrderExport = createOrderExportHandler(options);
   const handleRecordStockPlan = createRecordStockPlanHandler();
   const handleSupplierCatalogPlan = createSupplierCatalogPlanHandler();
+  const handlePaymentPlan = createPaymentPlanHandler();
   const handlePurchaseOrderPlan = createPurchaseOrderPlanHandler();
   const handleStockAnalytics = createStockAnalyticsHandler(options);
   const server = createServer({ requestTimeout: 30_000, headersTimeout: 10_000 }, async (req, res) => {
@@ -21,6 +23,7 @@ export function createProfessionalBackend(options = {}) {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     if (await handleRecordStockPlan(req,res)) return;
     if (await handleSupplierCatalogPlan(req,res)) return;
+    if (await handlePaymentPlan(req,res)) return;
     if (await handlePurchaseOrderPlan(req,res)) return;
     if (await handleStockAnalytics(req, res)) return;
     if (await handleOrderExport(req, res)) return;
