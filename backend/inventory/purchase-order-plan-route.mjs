@@ -1,0 +1,26 @@
+import {planPurchaseOrderItems,planOrderSupplier} from './purchase-order-plan.mjs';
+
+// Pure calculation, called by Core over the existing Professional HTTPS
+// service. No storage access or payments are accepted on this route.
+export function createPurchaseOrderPlanHandler(){
+  return async(req,res)=>{
+    if(req.url!=='/inventory/purchase-order-plan')return false;
+    const send=(status,value)=>{
+      res.setHeader('Cache-Control','private, no-store');
+      res.writeHead(status,{'content-type':'application/json; charset=utf-8'}).end(JSON.stringify(value));
+      return true;
+    };
+    if(req.method!=='POST'){res.setHeader('Allow','POST');return send(405,{message:'Метод не поддерживается.'});}
+    if(!/^application\/json(?:;|$)/i.test(req.headers['content-type']??''))return send(400,{message:'Некорректный запрос заказа.'});
+    try{
+      const data=[];let size=0;
+      for await(const part of req){
+        if((size+=part.length)>5_000_000)throw Error('Складской документ слишком большой.');
+        data.push(part);
+      }
+      const {intent,revision,facts}=JSON.parse(Buffer.concat(data).toString('utf8'));
+      if(!/^[a-f0-9]{64}$/.test(revision??'')||!facts||!['lines','supplier'].includes(intent))throw Error('Некорректный запрос заказа.');
+      return send(200,{revision,plan:intent==='lines'?planPurchaseOrderItems(facts):planOrderSupplier(facts)});
+    }catch(error){return send(400,{message:error instanceof Error?error.message:'Некорректный запрос заказа.'});}
+  };
+}
