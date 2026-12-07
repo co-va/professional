@@ -18,6 +18,7 @@ import {
   openNotice,
   recordConfirmationMiniCard,
   recordZHost,
+  recordQHeaderHost,
   select,
   v2ListEntry,
   v2ListEntries,
@@ -31,7 +32,7 @@ import { openPersonHistoryQ } from '../people/people.js';
 import { personDisplay } from '../people/presentation.js';
 import { getRecordPaymentState, resolveRecordSettlement } from '../finance/index.js';
 import { readFinanceState } from '../finance/data.js';
-import { recordPaymentReport, recordPaymentPresentation, recordPaymentButtonSummary, canOpenRecordPrepayment } from '../finance/prepayment-model.js';
+import { recordPaymentReport, recordPaymentPresentation, recordPaymentButtonSummary } from '../finance/prepayment-model.js';
 import { zonedDateTimeToDate } from '../time/zone.js';
 import { shiftTimeDateKey } from '../time/math.js';
 import { getRecordProgramOptions, recordProgramSelection } from '../loyalty/record-program.js';
@@ -718,6 +719,7 @@ export function openRecordView(record, {
       phone: capabilities.contactIdentity ? (person.phone || contactDisplay.phone || '') : professionalDisplay.phone,
       duration: durationText(appointmentMinutes),
       discountMoney: discountLabel,
+      paid: !readOnlyHistory && payment.paidTotal > 0.009 ? formatMoney(payment.paidTotal) : '',
       total: readOnlyHistory || !settlementReady ? '—' : formatMoney(settlement?.planTotal),
       procedures: [
         ...procedures.map((item) => {
@@ -749,6 +751,19 @@ export function openRecordView(record, {
     const cancelled = source.status === 'cancelled';
     const canOpenConsumables = capabilities.consumables && !readOnlyHistory && !cancelled && procedures.length > 0;
     const canOpenSale = capabilities.sale && !payment.hasPayments && !readOnlyHistory;
+    const tipsOnlyAvailable = !cancelled && !readOnlyHistory && canAcceptRecordTips(source, payment);
+    const paymentSummary=recordPaymentButtonSummary(payment);
+    const paymentStateLabel=`${paymentSummary.label}: ${formatMoney(paymentSummary.amount)}`;
+    const paymentClass=payment.tipsTotal>0.009?'record-payment-button--has-tips':'';
+    const paymentAria=payment.tipsTotal>0.009?`${paymentStateLabel}, есть Tips`:paymentStateLabel;
+    const paymentControl=readOnlyHistory?'':cancelled?button('Отменена',{disabled:true})
+      :payment.fullyPaid&&(!tipsOnlyAvailable||!discountReady)?button(paymentStateLabel,{disabled:true,className:paymentClass,aria:paymentAria})
+      :!discountReady?button(discountStatus==='loading'?'Проверяем скидку…':'Повторить проверку',{
+        data:'data-record-view-retry-discount',disabled:discountStatus==='loading',
+      }):button(paymentStateLabel,{
+        data:capabilities.payment?'data-record-view-payment':'',
+        disabled:!capabilities.payment,className:paymentClass,aria:paymentAria,
+      });
     if (qTools) {
       // The shared full-size pictogram buttons retain their 36px geometry.
       const controls = [
@@ -758,17 +773,14 @@ export function openRecordView(record, {
         button(OPERATIONS_MENU_ICON, { data: 'data-record-view-actions data-v2-anchor-width="260" aria-haspopup="dialog" title="Действия"', aria: 'Действия' }),
       ].filter(Boolean).join('');
       setRecordHeaderRows(layer, ['<div class="ui-header-actions" data-record-view-toolbar data-v2-layer-gesture-ignore>'+controls+'</div>']);
+      const header=recordQHeaderHost(layer);
+      header?.querySelector('[data-record-view-payment-header]')?.remove();
+      if(paymentControl)header?.insertAdjacentHTML('afterbegin','<div class="desktop-q-heading" data-record-view-payment-header data-v2-layer-gesture-ignore>'+paymentControl+'</div>');
       layer.querySelector('[data-record-view-history]')?.addEventListener('click', () => void openHistory());
       layer.querySelector('[data-record-view-actions]')?.addEventListener('click', openActions);
     } else {
       setRecordHeaderRows(layer, statusControls);
     }
-    const tipsOnlyAvailable = !cancelled && !readOnlyHistory && canAcceptRecordTips(source, payment);
-    const paymentSummary=recordPaymentButtonSummary(payment);
-    const paymentStateLabel=`${paymentSummary.label}: ${formatMoney(paymentSummary.amount)}`;
-    const paymentActionLabel = tipsOnlyAvailable ? 'Tips'
-      : canOpenRecordPrepayment(source,payment,settlement,recordWorkplaceTimeZone(source))
-        ? 'Предоплата' : paymentStateLabel;
     root.innerHTML = `<div class="record-screen record-screen--state-view record-screen--record-view">
       ${card}
       ${qTools && statusControls.length ? '<div class="record-status-controls">'+statusControls.join('')+'</div>' : ''}
@@ -780,31 +792,12 @@ export function openRecordView(record, {
         !qTools && capabilities.notes && hasNotesForTarget('record', source.id)
           ? button('Заметки', { variant: 'secondary', data: 'data-record-view-notes' })
           : '',
-        cancelled
-          ? button('Отменена', { disabled: true })
-          : payment.fullyPaid && (!tipsOnlyAvailable || !discountReady)
-          ? button(paymentStateLabel, {
-            disabled: true,
-            className: payment.tipsTotal > 0.009 ? 'record-payment-button--has-tips' : '',
-            aria: payment.tipsTotal > 0.009 ? `${paymentStateLabel}, есть Tips` : paymentStateLabel,
-          })
-          : !discountReady
-          ? button(discountStatus === 'loading' ? 'Проверяем скидку…' : 'Повторить проверку', { data: 'data-record-view-retry-discount', disabled: discountStatus === 'loading' })
-          : capabilities.payment
-            ? button(paymentActionLabel, {
-              data: 'data-record-view-payment',
-              className: payment.tipsTotal > 0.009 ? 'record-payment-button--has-tips' : '',
-              aria: payment.tipsTotal > 0.009 ? `${paymentActionLabel}, есть Tips` : paymentActionLabel,
-            })
-            : button(paymentStateLabel, {
-              disabled: true,
-              className: payment.tipsTotal > 0.009 ? 'record-payment-button--has-tips' : '',
-            }),
+        qTools ? '' : paymentControl,
         payment.fullyPaid && discountStatus === 'error' ? button('Повторить проверку', { data: 'data-record-view-retry-discount', variant: 'secondary' }) : '',
       ].filter(Boolean).join(''))}
     </div>`;
 
-    root.querySelector('[data-record-view-retry-discount]')?.addEventListener('click', refreshDiscount);
+    layer.querySelectorAll('[data-record-view-retry-discount]').forEach(control=>control.addEventListener('click',refreshDiscount));
     root.querySelector('[data-record-view-program]')?.addEventListener('change', async (event) => {
       const selector = event.currentTarget;
       if (selector.disabled) return;
@@ -878,7 +871,7 @@ export function openRecordView(record, {
         },
       });
     });
-    root.querySelector('[data-record-view-payment]')?.addEventListener('click', () => {
+    layer.querySelector('[data-record-view-payment]')?.addEventListener('click', () => {
       if (!capabilities.payment) return;
       openRecordPayment(syncCurrent(), {
         onCompleted: () => {
