@@ -18,7 +18,7 @@ const millis = v => {
   return Date.parse(v);
 };
 
-function acceptedCashReceipt(snapshot) {
+export function acceptedCashReceipt(snapshot) {
   const { tenantId, record, receipt, ledger, dependentOperations } = snapshot;
   const personKey = key(record?.personKey);
   const recordId = key(record?.id);

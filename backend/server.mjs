@@ -1,5 +1,6 @@
 import { createServer } from 'node:http';
 import { pathToFileURL } from 'node:url';
+import { createPaymentCreditHandler } from './finance/payment-credit-route.mjs';
 import { createOrderExportHandler } from './inventory/order-export-route.mjs';
 import { createStockAnalyticsHandler } from './inventory/stock-analytics.mjs';
 
@@ -7,12 +8,14 @@ import { createStockAnalyticsHandler } from './inventory/stock-analytics.mjs';
 // Listen only on loopback; a future approved API cutover must explicitly route
 // requests to authenticated domain handlers. Read-only domain operations are explicitly registered.
 export function createProfessionalBackend(options = {}) {
+  const handlePaymentCredit = createPaymentCreditHandler(options);
   const handleOrderExport = createOrderExportHandler(options);
   const handleStockAnalytics = createStockAnalyticsHandler(options);
   const server = createServer({ requestTimeout: 30_000, headersTimeout: 10_000 }, async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
     res.setHeader('X-Content-Type-Options', 'nosniff');
+    if (await handlePaymentCredit(req, res)) return;
     if (await handleStockAnalytics(req, res)) return;
     if (await handleOrderExport(req, res)) return;
     if (req.url !== '/health') {
