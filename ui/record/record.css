@@ -176,3 +176,21 @@
 .record-creation-x .record-screen--state-view:has(>.record-confirmation-view__card){
   padding-top:0;
 }
+
+/* Journal Q: the payment action belongs to the existing top navigation row. */
+.record-view-q [data-record-view-payment-header]{
+  display:flex;
+  align-items:center;
+  justify-content:flex-end;
+  min-width:0;
+}
+.record-view-q [data-record-view-payment-header]>.ui-button{
+  width:auto;
+  max-width:100%;
+  white-space:nowrap;
+}
+@media (max-width:767px), (max-height:599px){
+  .record-view-q [data-v2-q-header]:has([data-record-view-payment-header])>[data-v2-z-dismiss]{
+    top:calc(var(--v2-surface-header-spacing) + var(--ui-button-height)/2)!important;
+  }
+}
