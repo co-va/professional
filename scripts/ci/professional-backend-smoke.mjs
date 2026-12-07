@@ -89,3 +89,28 @@ console.log('PASS: independent Professional backend, loopback isolation, health,
   converted.templates[0].groups[0].items[0].unit='шт.';
   assert.equal(planRecordConsumption(facts,converted,{phase:'posted'}).movements[0].lines[0].quantity,85);
 }
+
+// Exercise the real HTTP entry point, not just the pure movement planner.
+{
+  const open={record:{id:'stock-smoke',date:'2026-12-07',from:'12:00',procedures:[{id:'p'}]},
+    events:[],payments:[],settlement:null,items:[{itemId:'dye',unit:'г',unitCostPeriods:[]}],movements:[],stockVersion:'v1'};
+  let version=open, captured;
+  const store={recordStockFacts:async ({itemIds})=>{assert.deepEqual(itemIds,['dye']);return version;},
+    commitRecordStock:async ({plan})=>{captured=plan;return {recordId:plan.recordId,recipe:plan.recipe};}};
+  const server=await startProfessionalBackend({port:0,journalCashStore:store});
+  const url='http://127.0.0.1:'+server.address().port+'/records/stock-smoke/consumables';
+  const save=(authorization='Bearer fixture')=>fetch(url,{method:'PUT',headers:{authorization,'content-type':'application/json'},
+    body:JSON.stringify({templates:[{procedureId:'p',groups:[{items:[{itemId:'dye',unit:'г',quantity:1}]}]}]})});
+  try{
+    assert.equal((await save('')).status,401);
+    assert.equal((await save()).status,200);
+    assert.equal(captured.recipe.posted,false);
+    assert.equal(captured.movements.length,0);
+    version={...open,settlement:{planTotal:100},payments:[{kind:'payment',serviceAmount:100}]};
+    assert.equal((await save()).status,200);
+    assert.equal(captured.recipe.posted,true);
+    assert.equal(captured.movements[0].kind,'CONSUMPTION');
+    version={...version,events:[{type:'no-show'}]};
+    assert.equal((await save()).status,400);
+  }finally{await new Promise(resolve=>server.close(resolve));}
+}

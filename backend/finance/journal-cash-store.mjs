@@ -10,8 +10,8 @@ export function createJournalCashStore({
   if(origin.username||origin.password||origin.pathname!=='/'||origin.search||origin.hash||
       ['api.va-tools.ru','prof.va-tools.ru'].includes(host)||!(origin.protocol==='https:'||origin.protocol==='http:'&&loopback))
     throw new Error('INVALID_JOURNAL_STORAGE_ORIGIN');
-  async function send(method,{authorization,recordId,plan}){
-    const url=new URL('/internal/professional/journal-cash/'+encodeURIComponent(recordId),origin);
+  async function send(method,{authorization,recordId,plan},segment=''){
+    const url=new URL('/internal/professional/journal-cash/'+encodeURIComponent(recordId)+segment,origin);
     const response=await fetchImpl(url,{method,signal:AbortSignal.timeout(12000),redirect:'error',cache:'no-store',
       headers:{authorization,'x-professional-journal-key':key,accept:'application/json',
         ...(method==='POST'?{'content-type':'application/json'}:{})},
@@ -19,5 +19,9 @@ export function createJournalCashStore({
     if(!response.ok)throw Object.assign(new Error('JOURNAL_STORAGE_REJECTED'),{status:response.status});
     return response.json();
   }
-  return {facts:v=>send('GET',v),commit:v=>send('POST',v)};
+  return {
+    facts:v=>send('GET',v),commit:v=>send('POST',v),
+    recordStockFacts:({itemIds,...v})=>send('POST',{...v,plan:{itemIds}},'/stock-facts'),
+    commitRecordStock:({itemIds,plan,...v})=>send('POST',{...v,plan:{itemIds,plan}},'/stock-commit'),
+  };
 }
