@@ -2525,6 +2525,12 @@ try {
   await assignment.waitFor({state:'visible'});
 
   await purposeTrigger.click();
+  const purposeChoices = page.locator('[data-ui-selector] [data-ui-select-option]:visible');
+  assert.deepEqual((await purposeChoices.allTextContents()).map(text=>text.trim()),['Предоплата','Оплата услуги','Взнос по программе','На личный счёт']);
+  await page.locator('[data-ui-select-option][data-value="account-example"]').click();
+  assert.match(await assignment.locator('[data-record-payment-purpose-discussion]').innerText(),/Платёж не меняется/);
+  assert.equal(await correctionSave.count(),0,'A proposed purpose cannot alter an old receipt');
+  await purposeTrigger.click();
   await page.locator('[data-ui-select-option][data-value="program-example"]').click();
   assert.equal(await page.locator('[data-payment-purpose-try]').count(),0,'A destination program must be selected first');
   await assignment.locator('.ui-select').filter({has:page.locator('[name="recordPaymentPurposeProgram"]')}).locator('[data-ui-select-trigger]').click();
