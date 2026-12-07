@@ -218,6 +218,21 @@ function addBreakdown(map, key, label, direction, amount) {
   map.set(id, current);
 }
 
+const reportCashRoutes = new Set([
+  'SERVICE_REVENUE','PRODUCT_REVENUE','SERVICE_PREPAYMENT','SERVICE_REFUND','PRODUCT_REFUND','TIPS_REFUND','TIPS','PRODUCT_TIPS',
+]);
+function reportCashParts(operation, entry, amount) {
+  const fallback = [{ economicType:String(entry?.economicType || ''), amount }];
+  if (!entry?.entryId || !['payment','refund'].includes(String(operation?.kind || ''))) return fallback;
+  const movements = Array.isArray(operation.data?.positionMovements) ? operation.data.positionMovements : [];
+  const parts = movements.filter(row => row?.sourceKind === 'wallet' && String(row.entryId) === String(entry.entryId) &&
+    String(row.sourceId) === String(entry.walletId));
+  const minor = n => Math.round(n * 100);
+  if (!parts.length || parts.some(row => !reportCashRoutes.has(row.route) || financialNumber(row.amount) <= 0) ||
+      parts.reduce((sum,row) => sum + minor(financialNumber(row.amount)), 0) !== minor(amount)) return fallback;
+  return parts.map(row => ({ economicType:row.route, amount:minor(financialNumber(row.amount))/100 }));
+}
+
 export function getZReport({ from = null, to = null } = {}) {
   const fromMs = reportBoundary(from, Number.NEGATIVE_INFINITY);
   const toMs = reportBoundary(to, Number.POSITIVE_INFINITY);
@@ -229,6 +244,8 @@ export function getZReport({ from = null, to = null } = {}) {
     return true;
   });
 
+  const state = readFinanceState();
+  const operations = new Map(state.operations.map(row => [String(row.operationId),row]));
   const walletMap = new Map();
   const articleMap = new Map();
   const economicMap = new Map();
@@ -262,29 +279,31 @@ export function getZReport({ from = null, to = null } = {}) {
 
     addBreakdown(walletMap, entry?.walletId, entry?.walletName || entry?.walletId, direction, amount);
     addBreakdown(articleMap, entry?.articleId || economicType, entry?.articleName || economicType, direction, amount);
-    addBreakdown(economicMap, economicType, economicType, direction, amount);
-
-    if (economicType === 'SERVICE_REVENUE') totals.serviceRevenue += direction === 'OUT' ? -amount : amount;
-    else if (economicType === 'OPERATING_REVENUE') totals.operatingRevenue += direction === 'OUT' ? -amount : amount;
-    else if (economicType === 'PRODUCT_REVENUE') totals.productRevenue += direction === 'OUT' ? -amount : amount;
-    else if (economicType === 'OPERATING_EXPENSE') totals.operatingExpense += direction === 'IN' ? -amount : amount;
-    else if (economicType === 'TAX') totals.tax += direction === 'IN' ? -amount : amount;
-    else if (economicType === 'TIPS') totals.tips += direction === 'OUT' ? -amount : amount;
-    else if (economicType === 'SERVICE_REFUND' || economicType === 'TIPS_REFUND' || economicType === 'REFUND') totals.refunds += direction === 'IN' ? -amount : amount;
-    else if (economicType === 'LOAN_RECEIVED') totals.loanReceived += direction === 'OUT' ? -amount : amount;
-    else if (economicType === 'LOAN_REPAYMENT') totals.loanRepaid += direction === 'IN' ? -amount : amount;
-    else if (economicType === 'INVESTMENT_RECEIVED') totals.investmentReceived += direction === 'OUT' ? -amount : amount;
-    else if (economicType === 'INVESTMENT_RETURN') totals.investmentReturned += direction === 'IN' ? -amount : amount;
-    else if (economicType === 'TRANSFER') {
-      if (direction === 'OUT') totals.transferOut += amount;
-      else totals.transferIn += amount;
-    } else if (economicType === 'REVERSAL') {
-      if (direction === 'OUT') totals.reversalsOut += amount;
-      else totals.reversalsIn += amount;
+    for (const part of reportCashParts(operations.get(String(entry.operationId)),entry,amount)) {
+      const { economicType, amount } = part;
+      addBreakdown(economicMap, economicType, economicType, direction, amount);
+      if (economicType === 'SERVICE_REVENUE') totals.serviceRevenue += direction === 'OUT' ? -amount : amount;
+      else if (economicType === 'OPERATING_REVENUE') totals.operatingRevenue += direction === 'OUT' ? -amount : amount;
+      else if (economicType === 'PRODUCT_REVENUE') totals.productRevenue += direction === 'OUT' ? -amount : amount;
+      else if (economicType === 'OPERATING_EXPENSE') totals.operatingExpense += direction === 'IN' ? -amount : amount;
+      else if (economicType === 'TAX') totals.tax += direction === 'IN' ? -amount : amount;
+      else if ((economicType === 'TIPS' || economicType === 'PRODUCT_TIPS')) totals.tips += direction === 'OUT' ? -amount : amount;
+      else if (economicType === 'SERVICE_REFUND' || economicType === 'PRODUCT_REFUND' || economicType === 'TIPS_REFUND' || economicType === 'REFUND') totals.refunds += direction === 'IN' ? -amount : amount;
+      else if (economicType === 'LOAN_RECEIVED') totals.loanReceived += direction === 'OUT' ? -amount : amount;
+      else if (economicType === 'LOAN_REPAYMENT') totals.loanRepaid += direction === 'IN' ? -amount : amount;
+      else if (economicType === 'INVESTMENT_RECEIVED') totals.investmentReceived += direction === 'OUT' ? -amount : amount;
+      else if (economicType === 'INVESTMENT_RETURN') totals.investmentReturned += direction === 'IN' ? -amount : amount;
+      else if (economicType === 'TRANSFER') {
+        if (direction === 'OUT') totals.transferOut += amount;
+        else totals.transferIn += amount;
+      } else if (economicType === 'REVERSAL') {
+        if (direction === 'OUT') totals.reversalsOut += amount;
+        else totals.reversalsIn += amount;
+      }
     }
   }
 
-  const loyalty=loyaltyReportTotals(readFinanceState().operations,fromMs,toMs);
+  const loyalty=loyaltyReportTotals(state.operations,fromMs,toMs);
   totals.incoming = Math.round(totals.incoming * 100) / 100;
   totals.outgoing = Math.round(totals.outgoing * 100) / 100;
   totals.netCash = Math.round((totals.incoming - totals.outgoing) * 100) / 100;
