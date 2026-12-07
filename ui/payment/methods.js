@@ -1,4 +1,3 @@
-import { twoColumnLayout } from '../layout/index.js';
 import { button } from '../buttons/index.js';
 import { select } from '../selectors/index.js';
 import { field } from '../inputs/index.js';
@@ -69,30 +68,29 @@ function paymentSourceOptions(wallets = [], deposits = [], personalAccount = nul
   ];
 }
 
-function allocationRow(index, wallets, deposits, personalAccount, initial = {}, inline = false) {
+function allocationRow(index, wallets, deposits, personalAccount, initial = {}) {
   const amount = initial?.amount == null ? '' : moneyInputText(initial.amount);
   const selected = initial?.depositId
     ? sourceKey('deposit', initial.depositId)
     : (initial?.personalAccount === true
       ? sourceKey('personal-account', personalAccount?.personKey || 'account')
       : (initial?.walletId ? sourceKey('wallet', initial.walletId) : ''));
-  const source = select({
-      label: inline ? (deposits.length || personalAccountAvailable(personalAccount) > 0 ? 'Источник' : 'Кошелёк') : 'Источник оплаты',
+  return `<div class="form-grid" data-payment-allocation-row="${index}">
+    ${select({
+      label: 'Источник оплаты',
       value: selected,
       options: paymentSourceOptions(wallets, deposits, personalAccount),
       data: `data-payment-allocation-source="${index}"`,
       aria: `Источник оплаты ${index + 1}`,
-    });
-  const amountField = field({
+    })}
+    ${field({
       label: 'Сумма',
       name: `paymentAllocationAmount${index}`,
       value: amount,
       type: 'text',
       inputmode: 'decimal',
       data: `data-payment-allocation-amount="${index}"`,
-    });
-  return `<div class="form-grid" data-payment-allocation-row="${index}">
-    ${inline ? twoColumnLayout(source, amountField, { ariaLabel: 'Источник и сумма' }) : source + amountField}
+    })}
   </div>`;
 }
 
@@ -162,7 +160,6 @@ export function paymentMethodsMarkup({
   initialPersonalAccountAmount = 0,
   showAction = true,
   showTotal = true,
-  inline = false,
 } = {}) {
   const initial = [
     ...(Array.isArray(initialDepositAllocations) ? initialDepositAllocations.map((item) => ({ ...item, depositId: item?.depositId || item?.id })) : []),
@@ -170,10 +167,10 @@ export function paymentMethodsMarkup({
     ...(Array.isArray(initialAllocations) ? initialAllocations : []),
   ];
   const rowCount = Math.max(1, initial.length);
-  return `<div class="form-grid" data-payment-allocation-owner${inline ? ' data-payment-inline-row' : ''}>
+  return `<div class="form-grid" data-payment-allocation-owner>
     ${showTotal ? `<div data-payment-remaining>${totalReceipt('К оплате', total)}</div>` : ''}
     <div class="form-grid" data-payment-allocation-rows>
-      ${Array.from({ length: rowCount }, (_, index) => allocationRow(index, wallets, deposits, personalAccount, initial[index] || { amount: total > 0 ? total : null }, inline)).join('')}
+      ${Array.from({ length: rowCount }, (_, index) => allocationRow(index, wallets, deposits, personalAccount, initial[index] || { amount: total > 0 ? total : null })).join('')}
     </div>
     <div data-payment-tips-row hidden></div>
     ${showAction ? `<div class="modal-actions">${button('Сохранить', { data: 'data-payment-allocation-submit' })}</div>` : ''}
@@ -193,7 +190,6 @@ export function initPaymentMethodsAllocation(root, {
   const tipsRow = root.querySelector('[data-payment-tips-row]');
   const submit = root.querySelector('[data-payment-allocation-submit]');
   const rowsHost = root.querySelector('[data-payment-allocation-rows]');
-  const inline = Boolean(root.querySelector('[data-payment-inline-row]'));
   const rows = () => [...root.querySelectorAll('[data-payment-allocation-row]')].map((part) => ({
     part,
     sourceInput: part.querySelector('input[data-payment-allocation-source]'),
@@ -282,7 +278,7 @@ export function initPaymentMethodsAllocation(root, {
 
   function appendEmptyRow(amount = null) {
     if (!rowsHost) return null;
-    rowsHost.insertAdjacentHTML('beforeend', allocationRow(nextIndex++, wallets, deposits, personalAccount, { amount }, inline));
+    rowsHost.insertAdjacentHTML('beforeend', allocationRow(nextIndex++, wallets, deposits, personalAccount, { amount }));
     const row = rows().at(-1);
     if (row) bindRow(row);
     return row || null;
