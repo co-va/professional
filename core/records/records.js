@@ -40,9 +40,8 @@ import {
   getAvailabilityGrid,
   minutesToTime,
   timeToMinutes,
-  zonedIntervalMoment,
 } from '../time/index.js';
-import { getWorkplaces, getWorkplaceWorkingDates, workplaceForId } from '../workplace-time.js';
+import { getWorkplaces, getWorkplaceWorkingDates } from '../workplace-time.js';
 import { getProfile } from '../profile/data.js';
 import { workplaceCardAppearance, workplaceCardFields, workplaceCardPhoto } from '../profile/card-presentation.js';
 import { getRecordPaymentState, resolveRecordSettlement } from '../finance/index.js';
@@ -961,8 +960,8 @@ export function openRecords({
     const view = owner.render({
       step: 'confirmation',
       headerActions: true,
-      body: `<div class="record-screen record-screen--state-view"><div class="record-confirmation-view__card">${card}</div></div>`,
-      action: { label: state.recordId ? 'Сохранить' : 'Подтвердить', data: 'data-records-confirm' },
+      body: `<div class="record-screen record-screen--state-view"><div class="record-confirmation-view__card">${card}</div>${scheduleOnly && getRecordPaymentState(existing).hasPayments ? '<p class="ui-list__secondary" data-record-move-payment-note>Изменятся дата и время записи. Дата и сумма платежа останутся прежними.</p>' : ''}</div>`,
+      action: { label: scheduleOnly ? 'Перенести' : state.recordId ? 'Сохранить' : 'Подтвердить', data: 'data-records-confirm' },
     });
     renderFooter(view, {
       '[data-records-confirm]': async (event) => {
@@ -1006,12 +1005,6 @@ export function openRecords({
         try {
           let saved;
           if (state.recordId && scheduleOnly) {
-            const current = getRecord(state.recordId);
-            const zone = workplaceForId(current?.workplaceId)?.timeZone;
-            const start = current && zonedIntervalMoment(current, 'from', zone);
-            const nextStart = current && zonedIntervalMoment({ ...current, date: state.date, from: state.from, to: state.to }, 'from', zone);
-            if (!start || !nextStart || start.getTime() <= Date.now() || nextStart.getTime() <= Date.now() || current.completed)
-              throw new Error('Время визита уже наступило. Перенос недоступен.');
             saved = updateRecord(state.recordId, { date: state.date, from: state.from, to: state.to }, { actionContext });
           } else if (state.recordId) {
             const primary = state.people[0] || state.person;
