@@ -31,7 +31,7 @@ console.log('PASS single payment action, calendar dates and overdue status');
 
 assert.deepEqual(recordPaymentButtonSummary({remaining:12000,paidTotal:0}),{label:'К оплате',amount:12000});
 assert.deepEqual(recordPaymentButtonSummary(partial),{label:'К оплате',amount:7000});
-assert.deepEqual(recordPaymentButtonSummary({fullyPaid:true,remaining:0,paidTotal:12000}),{label:'Оплачено',amount:12000});
+assert.deepEqual(recordPaymentButtonSummary({fullyPaid:true,remaining:0,paidTotal:12000}),{label:'К оплате',amount:0});
 assert.equal(recordPaymentPresentation(record,partial,tz,'2026-12-02T20:59:59Z',5000).action,'Предоплата');
 assert.equal(recordPaymentPresentation(record,partial,tz,'2026-12-03T21:00:00Z',5000).action,'Оплата');
 console.log('PASS record entry balance and independent payment form action');

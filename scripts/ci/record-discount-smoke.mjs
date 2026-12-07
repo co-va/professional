@@ -150,7 +150,7 @@ assert.match(payment, /if \(changed\) throw new Error\('Скидка или су
 assert.match(recordView, /void listPersonDeposits\(personKey,currentRecord\?\.date\)\.then/,
   'Record view refreshes current program conditions');
 assert.match(recordView,/discountStatus = 'error';\s*if \(layer\.isConnected\) render\(\)/,'Discount failure preserves the record view');
-assert.match(recordView,/!discountReady\s*\? button\(discountStatus/,'Payment is replaced by retry until the discount is verified');
+assert.match(recordView,/!discountReady\s*\?\s*button\(discountStatus/,'Payment is replaced by retry until the discount is verified');
 assert.match(editor,/durationPicker\(\{ label: 'Длительность', name: 'recordProcedureDuration'/,'Record adjustment uses shared duration wheel');
 assert.match(editor,/const canContinue = \(\) => selected\.size > 0 && \[\.\.\.selected\.values\(\)\]\.every\(entry => entry\.duration > 0\)/,'Zero-duration records are blocked');
 assert.match(creation, /loadRecordCreationOperationalState\(\), listPersonDeposits\(person\.key\)/,
