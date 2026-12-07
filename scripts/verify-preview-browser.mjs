@@ -2503,9 +2503,9 @@ try {
   await assignment.waitFor({state:'visible'});
   assert.match((await assignment.locator('[data-record-payment-correction-summary]').innerText()).replace(/\s/g,''), /^1000₽$/);
   assert.equal(await assignment.locator('.list-entry').count(),0,'No oversized list cards inside payment correction');
-  const purposeValue=assignment.locator('[name="recordPaymentPurpose"]');
-  assert.equal(await purposeValue.inputValue(),'Предоплата');
-  assert.equal(await purposeValue.getAttribute('readonly'),'');
+  const purposeValue=assignment.locator('[data-record-payment-purpose-value]');
+  assert.equal(await purposeValue.innerText(),'Предоплата');
+  assert.equal(await purposeValue.evaluate(el=>el.matches('input,button,select,[tabindex],[contenteditable="true"]')),false,'Purpose is plain information until real reassignment is supported');
   assert.equal(await assignment.locator('[data-record-payment-purpose-date] [data-ui-select-trigger]').count(),0,'No simulated destination selector');
   const gaps = await assignment.evaluate(host=>{
     const summary = host.querySelector('[data-record-payment-correction-summary]').getBoundingClientRect();
@@ -2632,7 +2632,7 @@ try {
   const split = assignment.locator('[data-record-payment-original-fields] [data-payment-allocation-row]');
   await split.first().waitFor({state:'visible'});
   assert.equal(await split.count(),2,'One payment can show two complete wallet rows');
-  assert.equal(await assignment.locator('[name="recordPaymentPurpose"]').count(),1,'One purpose applies to all payment sources');
+  assert.equal(await assignment.locator('[data-record-payment-purpose-value]').count(),1,'One purpose applies to all payment sources');
   assert.deepEqual(await split.locator('[data-payment-allocation-amount]').evaluateAll(nodes=>nodes.map(n=>n.value)),['400','600']);
   console.log('PASS: two wallets retain separate full-width source and amount fields under one purpose');
   journalSplitAdvance=false;
@@ -2645,8 +2645,8 @@ try {
   await receiptB.waitFor({state:'visible'});
   assert.equal(await assignment.locator('.list-entry').count(),0);
   assert.deepEqual((await assignment.locator('[data-record-payment-correction-summary]').allTextContents()).map(text=>text.replace(/\s/g,'')),['1000₽','500₽']);
-  assert.equal(await receiptA.locator('[name="recordPaymentPurpose"]').count(),1);
-  assert.equal(await receiptB.locator('[name="recordPaymentPurpose"]').count(),1);
+  assert.equal(await receiptA.locator('[data-record-payment-purpose-value]').count(),1);
+  assert.equal(await receiptB.locator('[data-record-payment-purpose-value]').count(),1);
   const oldDate=receiptA.locator('[name="recordPaymentCorrectionDate"]');
   const secondDate=receiptB.locator('[name="recordPaymentCorrectionDate"]');
   assert.equal(await oldDate.inputValue(),'2026-01-04');
