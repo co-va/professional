@@ -196,3 +196,15 @@ console.log('PASS: independent Professional backend, loopback isolation, health,
   await saveRecordStock('visit',recipe,{request,professional:false});
   assert.equal(sent[1].path,'/business-state/records/visit/consumables');
 }
+
+
+{
+  const {saveRecordProducts}=await import('../../core/records/stock-save.js');
+  const sent=[];
+  const request=async (path,options)=>{
+    sent.push([path,options.method,JSON.parse(options.body)]);
+    return new Response(JSON.stringify({message:'Нет остатка'}),{status:409});
+  };
+  await assert.rejects(saveRecordProducts('record',[],{request}),/Нет остатка/);
+  assert.deepEqual(sent,[['/professional/inventory/records/record/products','PUT',{products:[]}]]);
+}

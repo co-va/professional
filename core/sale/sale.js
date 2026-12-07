@@ -16,6 +16,7 @@ import { flushBusinessPersistence } from '../business-persistence.js';
 import { getRecord, refreshRecordsFromServer, updateRecord } from '../record/index.js';
 import { getProducts } from '../service/products/data.js';
 import { loadInventory } from '../inventory/service.js';
+import { professionalRecordStockEnabled, saveRecordProducts } from '../records/stock-save.js';
 
 function workplaceAssignment(item, workplaceId) {
   const id = String(workplaceId || '');
@@ -201,6 +202,13 @@ export function openRecordSale(record, { onSaved = () => {} } = {}) {
     workplaceId: current.workplaceId,
     selectedProducts: current.products || [],
     onSave: async (products) => {
+      if(professionalRecordStockEnabled()){
+        const confirmed=await saveRecordProducts(current.id,products);
+        await refreshRecordsFromServer();
+        const saved={...(getRecord(current.id)||current),products:confirmed.products};
+        onSaved(saved);
+        return saved;
+      }
       const updated = updateRecord(current.id, { products });
       if (!updated) throw new Error('Не удалось обновить состав продажи.');
       await flushBusinessPersistence();
