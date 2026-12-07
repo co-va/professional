@@ -2468,6 +2468,37 @@ try {
   assert.match((await paidStat.innerText()).replace(/\s/g,''),/^1000₽$/,'Saved advance is visible as money already paid inside the card');
   assert.match((await paymentText()).replace(/\s/g,''),/^Коплате:14200₽$/,'Same header labels the remaining balance after the advance');
   console.log('PASS: saved partial advance is visible in the card and deducted from the header balance');
+  // Use the real existing paid-record Q and payment menu, not a mock view.
+  await page.evaluate(() => {
+    const u = new URL(location.href);
+    u.searchParams.set('payment-purpose', 'example');
+    history.replaceState(history.state, '', u);
+  });
+  const purposeWrites = [];
+  const recordWriteWatch = (request) => {
+    if (isApi(request.url()) && !['GET','HEAD','OPTIONS'].includes(request.method()) &&
+        /\/(finance|loyalty|inventory|business-state\/records)(?:\/|\?|$)/.test(request.url())) purposeWrites.push(request.url());
+  };
+  page.on('request', recordWriteWatch);
+  await existingRecordQ.locator('[data-record-view-actions]').click();
+  const editPayment = page.locator('.record-view-actions-popup [data-record-payment-correct]');
+  assert.equal(await editPayment.innerText(), 'Изменить платёж');
+  await editPayment.click();
+  const assignment = page.locator('[data-record-payment-correction-host]');
+  await assignment.waitFor({state:'visible'});
+  await assignment.locator('.ui-select').filter({has:page.locator('[name="recordPaymentPurpose"]')}).locator('[data-ui-select-trigger]').click();
+  await page.locator('[data-ui-select-option][data-value="deposit-example"]').click();
+  await assignment.locator('[name="recordPaymentPurposeExtra"]').fill('29000');
+  const summary = assignment.locator('[data-payment-purpose-result]');
+  assert.match((await summary.innerText()).replace(/\s/g,''), /Зачётизплатежа1000₽.*Долгподепозиту45000₽/);
+  assert.ok(!(await assignment.locator('[data-record-payment-original-fields]').isVisible()));
+  assert.equal(await assignment.locator('[data-record-payment-correction-submit]').count(),0);
+  await assignment.locator('[data-payment-purpose-try]').click();
+  assert.match(await assignment.locator('[data-payment-purpose-status]').innerText(),/Исходный платёж и кошелёк не изменились/);
+  assert.deepEqual(purposeWrites, [], 'Purpose example never mutates Core');
+  page.off('request', recordWriteWatch);
+  console.log('PASS: payment purpose example opens in existing payment editor; existing receipt kept and no Core writes');
+
 
   assert.equal(errors.length,0,errors.join('\n'));
 } finally {await browser.close();}
