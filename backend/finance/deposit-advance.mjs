@@ -1,3 +1,4 @@
+import { acceptsProgramPaymentCredit } from './payment-credit-targets.mjs';
 import { calculateSettlement } from '../../core/finance/rules.js';
 import { depositFundingProgress } from '../../core/loyalty/deposit/funding-progress.js';
 
@@ -23,11 +24,11 @@ const timestamp = (v) => {
 // unrefunded/unapplied value of each referenced receipt. Never feed this
 // function a discount, prices or available amounts supplied by the browser.
 export function planDepositFromRecordAdvance({
-  recordId, personKey, program, recordedAt, serviceItems, advances, additionalCash = 0, walletId = '',
+  recordId, personKey, program, recordedAt, businessDay, serviceItems, advances, additionalCash = 0, walletId = '',
 }) {
   if (!key(recordId) || !key(personKey) || !key(program?.id)) throw new Error('MISSING_SOURCE');
-  if (program.benefitType !== 'discount' || program.archivedAt ||
-      (program.status && program.status !== 'active')) throw new Error('PROGRAM_NOT_AVAILABLE');
+  if (program.benefitType !== 'discount' || !acceptsProgramPaymentCredit(program, businessDay))
+    throw new Error('PROGRAM_NOT_AVAILABLE');
   const percent = Number(program.benefitValue);
   if (!Number.isFinite(percent) || percent <= 0 || percent > 100) throw new RangeError('INVALID_DISCOUNT');
   const now = timestamp(recordedAt);
