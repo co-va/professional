@@ -1,5 +1,7 @@
 import { clampPricePercent, resolvePriceConditionSources } from '../../core/loyalty/price-condition.js';
 
+import { depositHasEnded } from './deposit-lifecycle-plan.mjs';
+
 const isoDay = /^\d{4}-\d{2}-\d{2}$/;
 
 function visitCanUseDeposit(row, visitDay, today) {
@@ -7,7 +9,7 @@ function visitCanUseDeposit(row, visitDay, today) {
   const start = String(row.startDay ?? '');
   const end = String(row.endDay ?? '');
   const historical = visitDay < today;
-  if (row.state !== 'active' && !(row.state === 'expired' && historical && isoDay.test(end) && end < today)) return false;
+  if (row.state !== 'active' && !(row.state === 'expired' && historical && depositHasEnded(end, today))) return false;
   if (funded && funded > visitDay) return false;
   if (!['dated', 'fixed'].includes(row.termMode)) return true;
   return isoDay.test(end) && (!isoDay.test(start) || visitDay >= start) && visitDay <= end;
