@@ -254,7 +254,7 @@ try {
     {id:'smoke-catalog-c',name:'Крем другой марки',brand:'Марка Б',category:'Красители',unit:'шт.',listPrice:300}];
   const journalWorkplaceFixture=[{key:'smoke-day-a',name:'Тестовое пространство A',from:'09:00',to:'12:00',timeZone:'Europe/Moscow',color:'#AB80DE'},{key:'smoke-day-b',name:'Тестовое пространство B',from:'10:00',to:'13:00',timeZone:'Europe/Moscow',color:'#6CA57C'}];
   let journalWorkplaces=[],journalDays=[],journalTestProcedures=[],journalTestRecords=[],journalDepositFailure=false;
-  let journalPriceFixture=false, journalPriceSettlement=null;
+  let journalPriceFixture=false, journalPriceSettlement=null, journalPrepaymentFixture=false, prepaymentWrites=0;
   let movementWrite=null,orderAssociationWrite=null,smokeCriteria=[];
   let repairWrites=0,repairReads=0;
   let timelineFixture=false,costReads=0,quoteReads=0;const datedQuotes=[];
@@ -293,6 +293,14 @@ try {
       if(url.pathname.endsWith('/business-state/operational/days')&&r.request().method()==='PUT'){journalDays=r.request().postDataJSON().value;return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({value:journalDays})});}
       if(url.pathname.endsWith('/business-state/operational/procedures')&&r.request().method()==='PUT'){const value=r.request().postDataJSON().value;journalTestProcedures=value.filter(item=>item.id!=='smoke-movement-procedure');return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({value})});}
       if(journalDepositFailure&&url.pathname.endsWith('/loyalty/deposits/person/smoke-journal-person'))return r.fulfill({status:400,contentType:'application/json',body:JSON.stringify({message:'Synthetic discount request failed'})});
+      if(journalPrepaymentFixture&&url.pathname.endsWith('/finance')&&r.request().method()==='GET'){
+        const articleCatalog=[{articleId:'mechanism-services',values:[{valueId:'services-prepayment',routes:['SERVICE_PREPAYMENT']}]}];
+        return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({articleCatalog,settlements:[],operations:[],ledger:[]})});
+      }
+      if(journalPrepaymentFixture&&url.pathname.endsWith('/finance/operations/payment')&&r.request().method()==='POST'){
+        prepaymentWrites++;
+        return r.fulfill({status:409,contentType:'application/json',body:'{}'});
+      }
       if(journalPriceFixture){
         const reply=body=>r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(body)});
         const finance=()=>({settlements:[{source:{type:'record',id:'smoke-price-record'},settlement:journalPriceSettlement}],operations:[],ledger:[]});
@@ -2123,6 +2131,48 @@ try {
   const prepaymentEntry=existingRecordQ.locator('[data-record-view-payment]');
   await prepaymentEntry.waitFor({state:'visible'});
   assert.equal(await prepaymentEntry.innerText(),'Предоплата','A future visit has an explicit entry for an eligible advance');
+  journalPrepaymentFixture=true;
+  const advance=page.locator('[data-record-payment-entry-host]');
+  const advanceRow=advance.locator('[data-payment-allocation-row="0"]');
+  const advanceAmount=advanceRow.locator('[data-payment-allocation-amount]');
+  const advanceSubmit=advance.locator('[data-record-payment-entry-submit]');
+  const chooseAdvanceWallet=async()=>{
+    await advanceRow.locator('[data-ui-select-trigger]').click();
+    await page.locator('[data-ui-select-option][data-value="wallet:smoke-wallet-0"]').click();
+  };
+  const closeAdvance=async()=>{
+    await advance.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+    await advance.waitFor({state:'detached'});
+  };
+  await prepaymentEntry.click();
+  await advanceAmount.waitFor({state:'visible'});
+  assert.ok(await advanceAmount.isEditable(),'Amount accepts focus without a selected wallet at iPhone width');
+  await advanceAmount.click();
+  assert.ok(await advanceAmount.evaluate(node=>node===document.activeElement));
+  await advanceAmount.fill('400');
+  assert.equal(await advanceAmount.inputValue(),'400','A typed amount is not replaced by the suggested balance');
+  assert.ok(await advanceSubmit.isDisabled(),'An amount alone never enables payment');
+  await chooseAdvanceWallet();
+  assert.equal(await advanceAmount.inputValue(),'400','Selecting the wallet does not overwrite the typed amount');
+  const optionalAdvanceRow=advance.locator('[data-payment-allocation-row]').last();
+  assert.equal(await advance.locator('[data-payment-allocation-row]').count(),2);
+  assert.equal(await optionalAdvanceRow.locator('input[data-payment-allocation-source]').inputValue(),'');
+  assert.ok(await advanceSubmit.isEnabled(),'One complete row is enough even with an untouched optional row');
+  await optionalAdvanceRow.locator('[data-payment-allocation-amount]').fill('100');
+  assert.ok(await advanceSubmit.isDisabled(),'An explicitly drafted second amount cannot be silently ignored');
+  await optionalAdvanceRow.locator('[data-payment-allocation-amount]').clear();
+  assert.ok(await advanceSubmit.isEnabled(),'A cleared optional row does not block the first');
+  await closeAdvance();
+  await prepaymentEntry.click();
+  await advanceAmount.waitFor({state:'visible'});
+  await chooseAdvanceWallet();
+  await advanceAmount.fill('500');
+  assert.ok(await advanceSubmit.isEnabled(),'Choosing a wallet first still permits partial prepayment');
+  await closeAdvance();
+  assert.equal(prepaymentWrites,0,'UI entry test posts no money');
+  journalPrepaymentFixture=false;
+  console.log('PASS: flexible prepayment amount and wallet order on mobile; optional second row; no money posted');
+
   await page.clock.setSystemTime(new Date(2026,0,5,12,0));
   console.log('PASS: Journal exposes an explicit prepayment entry for a future eligible record');
   await existingRecordQ.locator('[data-record-view-service-settings]').click();
