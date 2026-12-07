@@ -9,13 +9,21 @@ import { createStockAnalyticsHandler } from './inventory/stock-analytics.mjs';
 // Listen only on loopback; a future approved API cutover must explicitly route
 // requests to authenticated domain handlers. Read-only domain operations are explicitly registered.
 export function createProfessionalBackend(options = {}) {
-  const handleRecordStock=createRecordConsumptionHandler({recordStockStore:options.recordStockStore??createRecordStockStore()});
+  const recordStockStore=options.recordStockStore??createRecordStockStore();
+  const stockCutover=Boolean(recordStockStore)&&(options.stockCutover??process.env.PROFESSIONAL_RECORD_STOCK_ENABLED==='1');
+  const handleRecordStock=createRecordConsumptionHandler({recordStockStore});
   const handleOrderExport = createOrderExportHandler(options);
   const handleStockAnalytics = createStockAnalyticsHandler(options);
   const server = createServer({ requestTimeout: 30_000, headersTimeout: 10_000 }, async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
     res.setHeader('X-Content-Type-Options', 'nosniff');
+    if(req.url==='/inventory/record-stock-mode.js'){
+      if(!['GET','HEAD'].includes(req.method)){res.setHeader('Allow','GET, HEAD');res.writeHead(405).end();return;}
+      res.setHeader('Content-Type','application/javascript; charset=utf-8');
+      res.writeHead(200).end(req.method==='HEAD'?undefined:'globalThis.__PROFESSIONAL_RECORD_STOCK__ = '+JSON.stringify(stockCutover)+';\n');
+      return;
+    }
     if (await handleRecordStock(req,res)) return;
     if (await handleStockAnalytics(req, res)) return;
     if (await handleOrderExport(req, res)) return;
