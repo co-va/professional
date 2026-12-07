@@ -31,7 +31,7 @@ import { openPersonHistoryQ } from '../people/people.js';
 import { personDisplay } from '../people/presentation.js';
 import { getRecordPaymentState, resolveRecordSettlement } from '../finance/index.js';
 import { readFinanceState } from '../finance/data.js';
-import { recordPaymentReport, recordPaymentPresentation, recordPaymentButtonSummary } from '../finance/prepayment-model.js';
+import { recordPaymentReport, recordPaymentPresentation, recordPaymentButtonSummary, canOpenRecordPrepayment } from '../finance/prepayment-model.js';
 import { zonedDateTimeToDate } from '../time/zone.js';
 import { shiftTimeDateKey } from '../time/math.js';
 import { getRecordProgramOptions, recordProgramSelection } from '../loyalty/record-program.js';
@@ -766,6 +766,9 @@ export function openRecordView(record, {
     const tipsOnlyAvailable = !cancelled && !readOnlyHistory && canAcceptRecordTips(source, payment);
     const paymentSummary=recordPaymentButtonSummary(payment);
     const paymentStateLabel=`${paymentSummary.label}: ${formatMoney(paymentSummary.amount)}`;
+    const paymentActionLabel = tipsOnlyAvailable ? 'Tips'
+      : canOpenRecordPrepayment(source,payment,settlement,recordWorkplaceTimeZone(source))
+        ? 'Предоплата' : paymentStateLabel;
     root.innerHTML = `<div class="record-screen record-screen--state-view record-screen--record-view">
       ${card}
       ${qTools && statusControls.length ? '<div class="record-status-controls">'+statusControls.join('')+'</div>' : ''}
@@ -788,10 +791,10 @@ export function openRecordView(record, {
           : !discountReady
           ? button(discountStatus === 'loading' ? 'Проверяем скидку…' : 'Повторить проверку', { data: 'data-record-view-retry-discount', disabled: discountStatus === 'loading' })
           : capabilities.payment
-            ? button(tipsOnlyAvailable ? 'Tips' : paymentStateLabel, {
+            ? button(paymentActionLabel, {
               data: 'data-record-view-payment',
               className: payment.tipsTotal > 0.009 ? 'record-payment-button--has-tips' : '',
-              aria: payment.tipsTotal > 0.009 ? `${paymentStateLabel}, есть Tips` : paymentStateLabel,
+              aria: payment.tipsTotal > 0.009 ? `${paymentActionLabel}, есть Tips` : paymentActionLabel,
             })
             : button(paymentStateLabel, {
               disabled: true,
