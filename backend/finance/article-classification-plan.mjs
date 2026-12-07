@@ -95,13 +95,18 @@ export function registeredFinanceArticle(catalog,articleId,valueId=''){
 }
 // Raw route owner is an internal accounting fact. It never implicitly fills
 // an explicitly empty canonical value, and prepayment is journal-owned.
+export function manualArticleStatus(row,direction) {
+ if(!row||row.archivedAt||row.economicType==='GROUP'||row.direction!==direction||RETIRED_SYSTEM_ARTICLE_KEYS.has(row.systemKey))return 'unavailable';
+ if(['DEPOSIT_RECEIVED','DEPOSIT_RETURN','PERSONAL_ACCOUNT_LIABILITY_IN','PERSONAL_ACCOUNT_LIABILITY_OUT','SERVICE_PREPAYMENT'].includes(row.economicType)||row.systemKey==='SERVICE_PREPAYMENT')return 'mechanism';
+ return 'eligible';
+}
 export function resolveManualArticle(raw,catalog,articleId,valueId,direction){
  const a=catalog.find(a=>a.articleId===articleId&&!a.archived);
  if(!a)return null;
  const v=valueId?a.values.find(v=>v.valueId===valueId&&!v.archived):null;
  if(valueId&&!v)return null;
  if(v?.routes.includes('SERVICE_PREPAYMENT'))return null;
- const eligible=raw.filter(r=>!r.archivedAt&&r.direction===direction&&r.economicType!=='GROUP'&&!RETIRED_SYSTEM_ARTICLE_KEYS.has(r.systemKey)&&!['DEPOSIT_RECEIVED','DEPOSIT_RETURN','PERSONAL_ACCOUNT_LIABILITY_IN','PERSONAL_ACCOUNT_LIABILITY_OUT','SERVICE_PREPAYMENT'].includes(r.economicType)&&r.systemKey!=='SERVICE_PREPAYMENT');
+ const eligible=raw.filter(row=>manualArticleStatus(row,direction)==='eligible');
  const direct=eligible.find(r=>r.articleId===(v?.valueId||a.articleId));
  const routes=v?v.routes:[...a.routes,...a.values.filter(v=>!v.archived&&!v.custom).flatMap(v=>v.routes)];
  const owner=direct||routes.flatMap(route=>eligible.filter(r=>r.systemKey===route))[0];
@@ -114,7 +119,7 @@ export function planFinanceArticleClassification({mode, raw: specifications = []
  const catalog = financeArticleCatalog(raw);
  if (mode === 'manual') {
   const resolved = resolveManualArticle(raw,catalog,manual.articleId,manual.valueId,manual.direction);
-  return {resolved};
+  return {resolved,status:raw.map(row=>({ref:row.articleId,status:manualArticleStatus(row,manual.direction)}))};
  }
  const classified = ledger.map(item=>{
   const result = item.registered ? registeredFinanceArticle(catalog,item.registered.articleId,item.registered.valueId)

@@ -36,3 +36,11 @@ const projected=planFinanceArticleClassification({mode:'snapshot',raw:[alias],le
 assert.equal(projected.classified[0].result.articleId,'a0');
 assert.equal(projected.classified[1].result.valueId,'products-tips');
 assert.equal(projected.classified[2].result,null);
+
+const rawManual = planFinanceArticleClassification({mode:'manual',raw:[
+  {...alias,articleId:'a0',direction:'IN',economicType:'DEPOSIT_RECEIVED',systemKey:'DEPOSIT_RECEIVED'},
+  {...alias,articleId:'a1',direction:'IN',archived:true},
+  {...alias,articleId:'a2',direction:'IN'},
+],manual:{articleId:'a2',valueId:'',direction:'IN'}});
+assert.deepEqual(rawManual.status.map(row=>row.status),['mechanism','unavailable','eligible']);
+assert.equal(rawManual.resolved.rawId,'a2');
