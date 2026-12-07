@@ -75,7 +75,7 @@ export function projectStockItem(item) {
   if (!Object.hasOwn(item,'thresholdStockFactor')) {
     if (canonicalInventoryUnit(thresholdUnit) === physical) factor = 1;
     else {
-      try { factor = stockQuantityForUnit({ ...item, netPackageWeight:gross == null ? null : gross-tare }, 1, thresholdUnit); }
+      try { factor = stockQuantityForUnit({ ...item, netPackageWeight:gross == null ? netPackageWeight : gross-tare }, 1, thresholdUnit); }
       catch { factor = null; }
     }
   }
