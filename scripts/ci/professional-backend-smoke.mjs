@@ -150,3 +150,16 @@ console.log('PASS: independent Professional backend, loopback isolation, health,
   const sameDay=purchasePeriods([{...dates[0],primary:false},{...dates[1],effectiveFrom:dates[0].effectiveFrom,primary:true}]);
   assert.equal(sameDay[0].purchasePrice,150,'Current supplier wins only when dates coincide');
 }
+
+
+{
+  const {planRecordSaleReversal}=await import('../../backend/inventory/record-sale.mjs');
+  const item={itemId:'physical',lastPurchasePrice:'12.1000'};
+  const line=(direction,quantity,containerDelta)=>({direction,quantity,containerDelta,item:{itemId:item.itemId}});
+  const facts={items:[item],salesMovements:[{lines:[line('OUT','170',-2)]},{lines:[line('IN','85',1)]}]};
+  const now=new Date('2026-12-07T10:00:00Z');
+  assert.deepEqual(planRecordSaleReversal(facts,now),{occurredAt:now.toISOString(),
+    lines:[{itemId:'physical',quantity:85,containerDelta:1,unitCost:12.1}]});
+  const done={...facts,salesMovements:[...facts.salesMovements,{lines:[line('IN','85',1)]}]};
+  assert.equal(planRecordSaleReversal(done,now),null);
+}

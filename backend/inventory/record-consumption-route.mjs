@@ -1,3 +1,4 @@
+import { planRecordSaleReversal } from './record-sale.mjs';
 import { planRecordConsumption } from './record-consumption.mjs';
 
 const path=/^\/records\/([a-zA-Z0-9_-]{1,160})(\/consumables)?$/;
@@ -57,8 +58,9 @@ export function createRecordConsumptionHandler({journalCashStore:store}={}) {
       try{
         const facts=await store.recordStockFacts({authorization,recordId,itemIds:[]});
         if(facts?.record?.id!==recordId||!Array.isArray(facts.salesMovements))throw Error('INCOMPLETE_STOCK_FACTS');
-        if(facts.salesMovements.length)return reply(res,409,{code:'RECORD_SALES_NOT_MIGRATED',message:'Удаление записи с продажей ещё не перенесено.'});
-        const plan=planRecordConsumption(facts,{}, {phase:'reverse'});
+        let plan;
+        try{plan={...planRecordConsumption(facts,{}, {phase:'reverse'}),saleReturn:planRecordSaleReversal(facts)};}
+        catch(error){return reply(res,409,{message:error.message});}
         const saved=await store.deleteRecordStock({authorization,recordId,plan});
         if(typeof saved?.deleted!=='number')throw Error('INVALID_STOCK_RECEIPT');
         return reply(res,200,saved);
