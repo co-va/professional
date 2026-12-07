@@ -1,6 +1,6 @@
 import { planRecordConsumption } from './record-consumption.mjs';
 
-const path=/^\/records\/([a-zA-Z0-9_-]{1,160})\/consumables$/;
+const path=/^\/records\/([a-zA-Z0-9_-]{1,160})(\/consumables)?$/;
 const arr=value=>Array.isArray(value)?value:[];
 const txt=value=>String(value??'').trim();
 const money=value=>Math.round(Math.max(0,Number(String(value??'').replace(',','.'))||0)*100)/100;
@@ -47,8 +47,26 @@ export function createRecordConsumptionHandler({journalCashStore:store}={}) {
   return async(req,res)=>{
     const match=path.exec(req.url??'');
     if(!match)return false;
-    if(req.method!=='PUT'){res.setHeader('Allow','PUT');return reply(res,405,{message:'Метод не поддерживается.'});}
+    const deleting=!match[2];
+    if(deleting&&req.method!=='DELETE')return false;
+    if(!deleting&&req.method!=='PUT'){res.setHeader('Allow','PUT');return reply(res,405,{message:'Метод не поддерживается.'});}
     if(!/^Bearer [^\s]+$/.test(req.headers.authorization??''))return reply(res,401,{message:'Требуется авторизация.'});
+    if(deleting){
+      if(!store?.recordStockFacts||!store?.deleteRecordStock)return reply(res,503,{message:'Удаление записи недоступно.'});
+      const recordId=match[1],authorization=req.headers.authorization;
+      try{
+        const facts=await store.recordStockFacts({authorization,recordId,itemIds:[]});
+        if(facts?.record?.id!==recordId||!Array.isArray(facts.salesMovements))throw Error('INCOMPLETE_STOCK_FACTS');
+        if(facts.salesMovements.length)return reply(res,409,{code:'RECORD_SALES_NOT_MIGRATED',message:'Удаление записи с продажей ещё не перенесено.'});
+        const plan=planRecordConsumption(facts,{}, {phase:'reverse'});
+        const saved=await store.deleteRecordStock({authorization,recordId,plan});
+        if(typeof saved?.deleted!=='number')throw Error('INVALID_STOCK_RECEIPT');
+        return reply(res,200,saved);
+      }catch(error){
+        const status=[401,403,404,409].includes(error.status)?error.status:502;
+        return reply(res,status,{message:status===409?'Склад или запись изменились. Обновите Журнал.':'Не удалось удалить запись.'});
+      }
+    }
     if(!store?.recordStockFacts||!store?.commitRecordStock)return reply(res,503,{message:'Сохранение расхода недоступно.'});
     let parsed;
     try{parsed=await parseInput(req);}catch{return reply(res,400,{message:'Некорректный шаблон расхода.'});}
