@@ -530,7 +530,7 @@ export function openRecordView(record, {
         (showHistory ? button('История', { variant: 'secondary', data: 'data-record-view-history' }) : '');
       menu = twoColumnLayout(recordColumn, paymentColumn, { ariaLabel: 'Действия записи и оплаты' }) +
         (more ? '<div class="people-action-menu">'+more+'</div>' : '') +
-        '<div class="layout-actions-end">'+button('Удалить', { variant: 'delete-outline', className: 'ui-button--content-width', aria: 'Удалить запись и оплату', data: 'data-record-view-delete' })+'</div>';
+        '<div class="record-payment-menu-footer">'+button('Удалить', { variant: 'delete-outline', className: 'ui-button--content-width', aria: 'Удалить запись и оплату', data: 'data-record-view-delete' })+'</div>';
     } else {
       const items = recordActionItems({ canEdit: !cancelled, canCancel: !cancelled, dropdown: qTools, showHistory, showNotes });
       menu = qTools ? '<div class="people-action-menu">'+items+'</div>' : actionBlock(items);
