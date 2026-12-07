@@ -10,6 +10,8 @@ import { planDepositExpiry, planDepositFunding, planDepositOpening } from './dep
 
 import { planDepositHistory } from './deposit-history-plan.mjs';
 
+import { planPersonalAccount } from './personal-account-plan.mjs';
+
 const ROOT = '/finance/payment-plan';
 const reference = /^[wd][0-9]{1,6}$/;
 const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -72,6 +74,12 @@ const historyOperation = value => shape(value, {
   kind: historyEnum, status: historyEnum, occurredAt: historyDate, createdAt: historyDate, data: historyOperationData,
 });
 const inputs = {
+  'personal-account': {
+    mode: value => ['movement','availability','record-debt','repay-debt'].includes(value),
+    direction: value => ['IN','OUT'].includes(value), amount, balance: amount, chargeTotal: amount,
+    spendLimitPercent: amount, outstandingAmount: amount, originalAmount: amount,
+    enforceSpendLimit: optionalBoolean, hasDebt: optionalBoolean,
+  },
   'deposit-history': { row: historyRow, operations: optionalList(historyOperation),
     withdrawal: value => value == null || shape(value, { amount, day: priceDay }) },
   'deposit-funding': { mode: value => ['add','correct','remove'].includes(value),
@@ -100,7 +108,7 @@ const inputs = {
 };
 const planners = { funding: planPaymentFunding, refund: planPaymentRefund,
   'discount-payment': planDepositDiscountPayment, 'discount-refund': planDepositDiscountRefund,
-  'price-condition': planFinancePriceCondition, 'deposit-expiry': planDepositExpiry, 'deposit-opening': planDepositOpening, 'deposit-funding': planDepositFunding, 'deposit-history': planDepositHistory };
+  'price-condition': planFinancePriceCondition, 'deposit-expiry': planDepositExpiry, 'deposit-opening': planDepositOpening, 'deposit-funding': planDepositFunding, 'deposit-history': planDepositHistory, 'personal-account': planPersonalAccount };
 
 export function createPaymentPlanHandler() {
   return async (req, res) => {
