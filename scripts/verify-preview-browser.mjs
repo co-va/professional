@@ -2460,6 +2460,22 @@ try {
   const paymentText=()=>existingRecordQ.locator('[data-record-view-payment]').innerText();
   await openPriceRecord();
   assert.match((await paymentText()).replace(/\s/g,''),/13600/,'Both procedures included in 20% discounted total');
+  const issueFromRecord=existingRecordQ.getByRole('button',{name:'Присвоить программу'});
+  await issueFromRecord.click();
+  const programChoices=page.locator('[data-person-program-options]');
+  await programChoices.locator('input[name="personProgramChoice"]').waitFor({state:'attached'});
+  await programChoices.locator('[data-ui-select-trigger]').click();
+  await page.locator('[data-ui-select-option][data-value="smoke-program-0"]').click();
+  await page.locator('[data-person-program-open]').click();
+  const fundProgram=page.locator('[data-deposit-fund-form]');
+  await fundProgram.waitFor({state:'visible'});
+  assert.equal(await fundProgram.locator('input[name="personName"]').isDisabled(),true);
+  assert.match(await fundProgram.locator('input[name="personName"]').inputValue(),/Тестовый|Клиент/i);
+  assert.equal(await fundProgram.locator('input[name="walletId"]').inputValue(),'','No new money is assumed');
+  await fundProgram.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await fundProgram.waitFor({state:'detached'});
+  console.log('PASS: Journal record opens the configured program form for the same client, before payment');
+
   await existingRecordQ.locator('[data-record-view-service-settings]').click();
   await page.locator('[data-record-view-service-index="1"]').click();
   const priceField=page.locator('[data-record-procedure-price]');
