@@ -355,7 +355,7 @@ async function openPaymentEntry(record, onCompleted = () => {}, inlineHost = nul
   const presentation=recordPaymentPresentation(getRecord(recordId)||current,state,paymentWorkplaceTimeZone(current));
   host.innerHTML = `
     ${inlineHost ? '' : readOnlyReceipt({ totals: [{ label: presentation.outstandingLabel, value: money(total), strong: true }] })}
-    ${paymentMethods({ wallets, deposits, personalAccount, total, showAction: false, showTotal: false, initialDepositAllocations, inline: Boolean(inlineHost) })}
+    ${paymentMethods({ wallets, deposits, personalAccount, total, showAction: false, showTotal: false, initialDepositAllocations })}
     ${actionBlock(button(inlineHost?'Оплатить':prepayment?'Предоплата':gratuityOnly ? 'Завершить' : 'Оплата', { data: 'data-record-payment-entry-submit', disabled: !gratuityOnly }))}
     ${prepayment?'<div data-record-prepayment-limit hidden role="status"></div>':''}`;
 
@@ -610,7 +610,7 @@ async function openPaymentCorrection(record, payment, onSaved) {
     modalVariant: 'bottom', modalClassName: 'modal--form-sheet', modalSurface: 'app', allowClear: false,
   });
   host.insertAdjacentHTML('beforeend', `
-    <strong class="ui-list__title" data-record-payment-correction-summary>${money(payment.total)}</strong>
+    <h3 class="record-payment-section-heading record-payment-section-heading--amount" data-record-payment-correction-summary>${money(payment.total)}</h3>
     <div data-record-payment-purpose-date>${purposeField && dateField
       ? twoColumnLayout(purposeField, dateField, { ariaLabel: 'Назначение и дата' }) : purposeField || dateField}</div>
     ${purposeExample ? `
@@ -630,7 +630,7 @@ async function openPaymentCorrection(record, payment, onSaved) {
     ${exampleOnly ? '' : sourceError
       ? `<div data-record-payment-original-fields><p class="ui-list__secondary" role="status">${escapeHtml(sourceError)}</p></div>`
       : `<div data-record-payment-original-fields><div class="form-grid">
-      ${paymentMethods({ wallets, deposits, total: serviceAmount, showAction: false, showTotal: false, initialAllocations, initialDepositAllocations, inline: true })}
+      ${paymentMethods({ wallets, deposits, total: serviceAmount, showAction: false, showTotal: false, initialAllocations, initialDepositAllocations })}
     </div></div>`}
     <div data-record-payment-entry-host data-record-payment-inline-entry hidden></div>`);
   initDatePickers(host);
@@ -656,7 +656,7 @@ async function openPaymentCorrection(record, payment, onSaved) {
     primaryHost.innerHTML = exampleOnly ? '' : dirty
       ? allocationState?.valid && dateInput?.value ? button('Сохранить', { ...options, data: 'data-record-payment-correction-submit' }) : ''
       : outstanding > 0.009 && record.status !== 'cancelled'
-        ? button('К оплате: '+money(outstanding), { ...options, data: 'data-record-payment-correction-continue' }) : '';
+        ? button('К оплате: '+money(outstanding), { className: 'ui-button--content-width', data: 'data-record-payment-correction-continue' }) : '';
     primaryHost.querySelector('[data-record-payment-correction-continue]')?.addEventListener('click', () => {
       if (isDirty() || isPurposeDraft()) return;
       if (!entry.hidden) return;
