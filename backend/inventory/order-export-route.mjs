@@ -44,13 +44,19 @@ export function createOrderExportHandler({ coreOrigin = process.env.PROFESSIONAL
         json(res, denied ? upstream.status : 502, denied ? 'Заказ недоступен.' : 'Не удалось получить данные заказа.');
         return true;
       }
-      const order = await upstream.json();
-      if (order?.orderId !== orderId || !Array.isArray(order.lines) || !Number.isFinite(Date.parse(order.createdAt)) ||
-          order.lines.some(line => !line || typeof line.article !== 'string' || typeof line.name !== 'string' ||
-            typeof line.packages !== 'number' || !Number.isFinite(line.packages))) {
+      const facts = await upstream.json();
+      const optionalArticle = value => value === null || typeof value === 'string';
+      if (facts?.orderId !== orderId || !Array.isArray(facts.lines) || !Number.isFinite(Date.parse(facts.createdAt)) ||
+          facts.lines.some(line => !line || !optionalArticle(line.savedArticle) || !optionalArticle(line.itemArticle) ||
+            typeof line.name !== 'string' || typeof line.packages !== 'number' || !Number.isFinite(line.packages))) {
         json(res, 502, 'Некорректные данные заказа.');
         return true;
       }
+      // A deliberately blank article is a saved fact. Use the current
+      // item's article only when the historical one was never recorded.
+      const order = { orderId: facts.orderId, createdAt: facts.createdAt, lines: facts.lines.map(line => ({
+        article: line.savedArticle ?? (line.itemArticle || '').trim(), name: line.name, packages: line.packages,
+      })) };
       const render = renderOrder || (await import('./order-export.mjs'))[format === 'xlsx' ? 'excel' : 'pdf'];
       const bytes = await (renderOrder ? render(order, format) : render(order));
       if (!Buffer.isBuffer(bytes) || !bytes.length) throw new Error('Empty export');

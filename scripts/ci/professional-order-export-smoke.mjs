@@ -10,12 +10,17 @@ const order = { orderId: 'order-123', createdAt: '2026-12-06T00:00:00Z', lines: 
 // Fail directly at the real renderer, rather than masking library failures behind HTTP 502.
 assert.ok((await excel(order)).length > 1000);
 assert.ok((await pdf(order)).length > 1000);
+const facts = { orderId: order.orderId, createdAt: order.createdAt, lines: [
+  { savedArticle: 'A001', itemArticle: 'NEW', name: 'Краситель', packages: 5 },
+  { savedArticle: '', itemArticle: 'MUST-NOT-APPEAR', name: '', packages: 2 },
+  { savedArticle: null, itemArticle: '  CURRENT  ', name: 'Запасной артикул', packages: 1 },
+] };
 const calls = [];
 const backend = await startProfessionalBackend({ port: 0, coreOrigin: 'http://127.0.0.1:9000',
   fetchImpl: async (url, opts) => {
     calls.push({ url: String(url), ...opts });
     const status = opts.headers.authorization === 'Bearer denied' ? 403 : 200;
-    return new Response(JSON.stringify(status === 200 ? order : {}), { status });
+    return new Response(JSON.stringify(status === 200 ? facts : {}), { status });
   },
 });
 try {
@@ -36,6 +41,7 @@ try {
   assert.equal(sheet.getCell('A3').value, null);
   assert.equal(sheet.getCell('B3').value, null);
   assert.equal(sheet.getCell('C3').value, 2);
+  assert.deepEqual(sheet.getRow(4).values.slice(1), ['CURRENT','Запасной артикул',1]);
   const p = await fetch(url + 'pdf', auth);
   assert.equal(p.status, 200, p.ok ? undefined : await p.text());
   assert.equal(p.headers.get('content-type'), 'application/pdf');
