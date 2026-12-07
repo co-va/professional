@@ -6,6 +6,7 @@ import { moveDesktopQTool } from '../../ui/v2/z-layout.js';
 import { escapeHtml } from '../../ui/utils/escape-html.js';
 import { getInventoryItem, getInventoryItems, getInventorySnapshot } from './data.js';
 import { stockItemMetrics } from './stock-metrics.js';
+import { currentWarehouseQuote } from './warehouse-pricing.js';
 import { createInventoryItem, updateInventoryItem } from './service.js';
 import { inventoryCriterionGroups, criterionOptions } from './classification.js';
 import { stockNestedCriteria, stockRootCriterion } from './stock-catalog.js';
@@ -255,6 +256,19 @@ function netContents(gross, tare, unit) {
   if (unit !== 'г' || tare == null) return gross;
   if (tare > gross) return null;
   return Math.round((gross - tare) * 1000) / 1000;
+}
+
+// Shared arithmetic for the open card, saved stock table and service estimate.
+export function stockConsumptionAmount(price,quantity,contents){
+  if([price,quantity,contents].some(value=>value==null||value===''))return null;
+  const [p,q,c]=[price,quantity,contents].map(Number);
+  return [p,q,c].every(Number.isFinite)&&p>=0&&q>=0&&c>0?p*q/c:null;
+}
+
+// One Professional domain calculation for the card, table and service.
+export function stockCardCurrentExpense(item,requestedUnit='',quantity=1){
+  const quote=currentWarehouseQuote(item,quantity,requestedUnit);
+  return {value:quote.amount,unit:quote.unit};
 }
 
 // One owner for coupled content quantities, physical weights and conversions.
@@ -510,19 +524,20 @@ export function openStockItemQEditor(itemId = '', defaults = {}, onSaved = () =>
     if (tareInput) tareInput.disabled = isPack || unit !== 'г';
     // An unknown tare counts as zero only for the visible net/cost calculation.
     const tare = unit === 'г' && !isPack ? optionalFinite(read('tareQuantity')) : null;
-    const net = netContents(gross, tare, unit);
+    const price = optionalFinite(read('purchasePrice'));
+    const net = netContents(gross,tare,unit);
     if (input('netQuantity')) input('netQuantity').value = net == null ? '' : formatPrice(net);
     for (const name of ['netQuantity', 'consumeQuantity']) {
       const suffix = input(name)?.closest('.stock-position-number')?.querySelector('.stock-position-unit');
       if (suffix) suffix.textContent = unit;
     }
-    const price = optionalFinite(read('purchasePrice'));
-    const quantity = optionalFinite(read('consumeQuantity'));
-    const denominator = net != null && net > 0 ? net
-      : gross == null && unit === 'шт.' && !isPack ? 1 : null;
-    const expense = price == null || quantity == null || denominator == null ? null
-      : price * quantity / denominator;
-    if (input('consumeCost')) input('consumeCost').value = expense == null ? '' : formatPrice(expense);
+    // Do not invent a rate for unsaved price or content changes.
+    const unchanged=!creating&&read('receiptUnit')===originalReceipt&&
+      price===optionalFinite(originalPrice)&&unit===original.grossUnit&&
+      gross===optionalFinite(original.grossQuantity)&&
+      tare===(unit==='г'&&!isPack?optionalFinite(original.tareQuantity):null);
+    const expense=unchanged?stockCardCurrentExpense(item).value:null;
+    if (input('consumeCost')) input('consumeCost').value=expense==null?'':formatPrice(expense);
     const markup = optionalFinite(read('markup'),true);
     const salePrice = price == null || markup == null ? null
       : read('markupMode') === 'amount' ? price + markup : price * (1 + markup / 100);

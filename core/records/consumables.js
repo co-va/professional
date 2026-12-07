@@ -2,11 +2,13 @@ import { actionBlock, button, compactButton, escapeHtml, field, modal, mountModa
 import { inventoryTable } from '../inventory/desktop.js';
 import { applyNestedTableHierarchy, nestedTableRows, setSharedActionVisible } from '../../ui/page/page.js';
 import { isV2DesktopWorkspace } from '../../ui/v2/geometry.js';
+import { moveDesktopQTool } from '../../ui/v2/z-layout.js';
+import { HISTORY_ICON } from '../../ui/buttons/index.js';
 import { apiRequest } from '../auth.js';
-import { getInventoryItems, getInventoryMovements } from '../inventory/data.js';
-import { loadInventory, previewInventoryHistoricalCosts, applyInventoryHistoricalCosts } from '../inventory/service.js';
+import { getInventoryItems } from '../inventory/data.js';
+import { loadInventory, quoteInventoryConsumption } from '../inventory/service.js';
 import { getRecords } from '../record/index.js';
-import { openConsumablePicker, procedureConsumableSummary, procedureConsumableUnit, procedureConsumableFactor } from '../service/procedures/consumables.js';
+import { openConsumablePicker, procedureConsumableUnit } from '../service/procedures/consumables.js';
 
 const clone = value => JSON.parse(JSON.stringify(value));
 const text = value => String(value ?? '').trim();
@@ -33,48 +35,10 @@ function actualGroups(record, procedureId) {
   return Array.isArray(template?.groups) ? clone(template.groups) : [];
 }
 
-// Posted expenses use the net historical movement cost for the same
-// procedure/item. Core aggregates identical items across recipes, so the
-// per-recipe allocation is proportional to the quantity actually consumed.
-export function recordExpenseViewCosts(recordId, posted, services, items, movements) {
-  const byId=new Map(items.map(item=>[text(item.itemId),item]));
-  const key=(serviceId,itemId)=>JSON.stringify([text(serviceId),text(itemId)]);
-  const ledger=new Map(), required=new Map();
-  if(posted) {
-    for(const movement of movements) {
-      if(movement.sourceType!=='record-consumption'||text(movement.sourceId||movement.recordId)!==text(recordId))continue;
-      for(const line of movement.lines||[]){
-        const k=key(movement.procedureKey,line.itemId);
-        const entry=ledger.get(k)||{quantity:0,amount:0,known:true,unit:line.unit};
-        const sign=line.direction==='OUT'?1:line.direction==='IN'?-1:0;
-        const qty=Number(line.quantity);
-        if(!sign||!Number.isFinite(qty)||qty<0||entry.unit!==line.unit){entry.known=false;ledger.set(k,entry);continue;}
-        entry.quantity+=sign*qty;
-        if(line.amount==null||line.amount===''||!Number.isFinite(Number(line.amount)))entry.known=false;
-        else entry.amount+=sign*Number(line.amount);
-        ledger.set(k,entry);
-      }
-    }
-    for(const service of services)for(const group of service.groups)for(const row of group.items){
-      const k=key(service.id,row.itemId), entry=required.get(k)||{quantity:0,known:true};
-      const historical=ledger.get(k), item=byId.get(text(row.itemId));
-      const factor=historical?procedureConsumableFactor({...item,unit:historical.unit},row.unit):null;
-      const qty=Number(row.quantity);
-      if(factor==null||!Number.isFinite(qty)||qty<=0)entry.known=false;
-      else entry.quantity+=qty*factor;
-      required.set(k,entry);
-    }
-  }
-  return (service,row,norm=false)=>{
-    if(!posted||norm){
-      const result=procedureConsumableSummary([row],items);
-      return result.calculated?result.total:null;
-    }
-    const k=key(service.id,row.itemId),entry=ledger.get(k),need=required.get(k);
-    if(!entry?.known||!need?.known||entry.quantity<=0||entry.amount<0||Math.abs(entry.quantity-need.quantity)>0.001)return null;
-    const factor=procedureConsumableFactor({...byId.get(text(row.itemId)),unit:entry.unit},row.unit);
-    return factor==null?null:entry.amount/entry.quantity*Number(row.quantity)*factor;
-  };
+// Every expense uses the Professional domain and original price on the record date.
+const finiteAmount=value=>value!==null&&value!==undefined&&value!==''&&Number.isFinite(Number(value))?Number(value):null;
+export function recordExpenseViewCosts(entries,quotes){
+  return new Map(entries.map((entry,index)=>[entry.k,quotes[index]?.itemId===entry.itemId?finiteAmount(quotes[index].amount):null]));
 }
 
 function expenseQuantityTotals(rows){
@@ -103,7 +67,8 @@ function expenseTotalsMarkup(rows){
 function expenseCostMarkup(costs){
   const known=costs.filter(value=>value!=null&&Number.isFinite(value));
   if(!known.length)return '<span class="record-expense-cost" title="Себестоимость не рассчитана">—</span>';
-  const total=known.reduce((sum,value)=>sum+value,0),partial=known.length!==costs.length;
+  // Sum the displayed monetary line amounts in integer kopecks, not hidden fractions.
+  const total=known.reduce((sum,value)=>sum+Math.round((value+Number.EPSILON)*100),0)/100,partial=known.length!==costs.length;
   return '<span class="record-expense-cost" title="'+(partial?'Неполная себестоимость':'Себестоимость')+'">'+escapeHtml(money(total))+(partial?'*':'')+'</span>';
 }
 
@@ -111,7 +76,17 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
   const data = services.map(service => ({
     ...service, groups: actualGroups(record, service.id), expanded: false, templateChoice: '',
   }));
-  let editing = false;
+  const hasActual = () => data.some(service => service.groups.some(group => group.items?.length));
+  let saved = hasActual();
+  let editing = !saved;
+  let historySelected = false;
+  const ensureNewRecipe = () => {
+    for (const service of data) if (!service.groups.length) {
+      service.groups.push({name:'',items:[]});
+      service.expanded = true;
+    }
+  };
+  if (editing) ensureNewRecipe();
   const expandedRead = new Map();
   let disposeReorders = [];
   let posted = record.consumablesPosted === true;
@@ -124,22 +99,15 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
     })),
   })));
   let initial = signature();
-  // A stored empty array is an explicit saved choice, not an invitation to
-  // restore a previous individual expense. Only new/unset records get a copy.
+  // New expenses start empty. Past visits are read only after explicit selection.
   const history = getRecords();
   const datesFor = service => previousTemplates(record, service.id, history);
-  if (!posted && !Array.isArray(record.consumableTemplates)) {
-    for (const service of data) {
-      const latest = datesFor(service)[0];
-      if (service.groups.length || !latest) continue;
-      service.groups = actualGroups(latest, service.id);
-      service.templateChoice = 'record:' + text(latest.id);
-      service.expanded = true;
-    }
-  }
+  const historyDates = [...new Map(data.flatMap(datesFor).map(previous => [text(previous.id), previous])).values()]
+    .sort((left,right) => visitMoment(right).localeCompare(visitMoment(left)));
   const panel = '<div class="ui-table-totals" data-table-totals-align="end"><output data-record-consumption-count aria-label="Количество позиций">0</output></div><div data-record-consumption-services></div><div data-record-consumption-costs></div>' +
-    '<div data-record-cost-repair hidden></div><div class="form-error" role="alert" data-record-consumption-error></div>' +
-    actionBlock(button('Редактировать', { variant: 'outline', data: 'data-record-consumption-action' }));
+    '<div class="form-error" role="alert" data-record-consumption-error></div>' +
+    button('Редактировать', { variant: 'outline', data: 'data-record-consumption-action' }) +
+    button(HISTORY_ICON, { variant: 'secondary', aria:'История', data:'data-record-consumption-history data-v2-anchor-width="260" aria-haspopup="dialog"' });
   const layer = mountModal(document.body, modal(panel, { title: 'Расходники', variant: 'q', surface: 'app', className: 'record-consumption-q service-consumables-q' }));
   if (!layer) return null;
   const host = layer.querySelector('[data-record-consumption-services]');
@@ -147,118 +115,65 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
   const count = layer.querySelector('[data-record-consumption-count]');
   const action = layer.querySelector('[data-record-consumption-action]');
   const error = layer.querySelector('[data-record-consumption-error]');
-  const actions = action?.closest('.modal-actions');
+  const historyAction = layer.querySelector('[data-record-consumption-history]');
+  moveDesktopQTool(action,{compactHeader:true,titleBelow:true});
+  moveDesktopQTool(historyAction,{compactHeader:true,titleBelow:true});
   let busy = false;
   let loaded = false;
-  let repairPlan=null,repairBusy=false;
-  const repairHost=layer.querySelector('[data-record-cost-repair]');
+  let priceSources=new Map(),costMap=new Map(),costSignature='',costRevision=0,costStatus='idle';
   const stock = () => new Map(getInventoryItems().map(item => [text(item.itemId), item]));
   const draft = () => data.map(({ id, groups }) => ({ procedureId: id, groups }));
   const sync = () => {
     const changed = signature() !== initial;
     count.textContent = String(data.reduce((sum,service)=>sum+service.groups.reduce((n,group)=>n+group.items.length,0),0));
-    const hasOpen = posted || data.some(service => service.expanded || service.groups.length);
-    setSharedActionVisible(actions, hasOpen || editing || changed);
-    const applying = editing || changed;
+    setSharedActionVisible(action, saved || changed || historySelected);
+    const applying = editing || changed || historySelected;
     action.textContent = applying ? 'Применить' : 'Редактировать';
     action.classList.toggle('ui-button--outline', !applying);
     action.disabled = busy;
-    syncRepairAction();
-    layer.querySelectorAll('[data-record-consumption-cost]').forEach(node => {
-      const service = data[Number(node.dataset.recordConsumptionCost)];
-      if (!service) return;
-      const rows = service.groups.flatMap(group => group.items || []);
-      const result = procedureConsumableSummary(rows, getInventoryItems());
-      node.textContent = result.calculated ? service.name + ' · Себестоимость: ' + money(result.total) +
-        (result.complete ? '' : ' · неполная') : '';
+    historyAction.disabled = busy || !historyDates.length;
+    updateCostLabels();
+    requestCosts();
+  };
+  function costEntries(){
+    const entries=[];
+    data.forEach((service,si)=>{
+      service.rows.filter(row=>row?.itemId).forEach((row,ri)=>entries.push({k:si+':-1:'+ri,procedureId:service.id,itemId:text(row.itemId),unit:text(row.unit),quantity:row.quantity??null,norm:true}));
+      service.groups.forEach((group,gi)=>group.items.forEach((row,ri)=>entries.push({k:si+':'+gi+':'+ri,procedureId:service.id,itemId:text(row.itemId),unit:text(row.unit),quantity:row.quantity??null,norm:false})));
     });
-  };
-  // A temporary recovery action is visible only for a posted record whose
-  // Core preview has candidates or unresolved evidence. No write on opening Q.
-  function syncRepairAction(){
-    const available=posted&&!editing&&signature()===initial&&
-      (repairPlan?.changes?.length||repairPlan?.unresolved?.length);
-    repairHost.hidden=!available;
-    repairHost.innerHTML=available?button('Проверить себестоимость',{
-      variant:'outline',data:'data-record-cost-repair-open',disabled:busy||repairBusy,
-    }):'';
+    return entries;
   }
-  async function checkRecordCosts(){
-    if(!posted||!layer.isConnected)return;
-    try{
-      const plan=await previewInventoryHistoricalCosts(text(record.id));
-      if(!layer.isConnected)return;
-      repairPlan=plan;syncRepairAction();
-    }catch{
-      // Older Core or temporary read failure must not block normal Record.
-      repairPlan=null;syncRepairAction();
-    }
+  function updateCostLabels(){
+    layer.querySelectorAll('[data-record-consumption-cost]').forEach(node=>{
+      const si=Number(node.dataset.recordConsumptionCost),service=data[si];
+      if(!service)return;
+      const entries=costEntries().filter(entry=>!entry.norm&&entry.procedureId===service.id);
+      const values=entries.map(entry=>costMap.get(entry.k));
+      const known=values.filter(value=>value!=null);
+      node.textContent=known.length?service.name+' · Себестоимость: '+money(known.reduce((sum,value)=>sum+Math.round(value*100),0)/100)+(known.length!==values.length?' · неполная':''):'';
+    });
   }
-  const repairReason={
-    'allocated-pack-price':'Цена партии совпадает с ценой упаковки',
-    'ambiguous-pack-conversion':'Не подтверждено содержимое упаковки',
-    'ambiguous-historical-source':'Неоднозначная историческая цена',
-    'inconsistent-saved-cost':'Не согласуются сохранённые сумма и цена',
-    'allocation-evidence':'Не согласуются распределения партии',
-    'unknown-cost':'Нет сохранённой цены',
-    'record-reversal':'Есть обратная корректировка расхода',
-  };
-  repairHost.addEventListener('click',async event=>{
-    if(!event.target.closest('[data-record-cost-repair-open]')||busy||repairBusy||editing)return;
-    repairBusy=true;syncRepairAction();
-    try{
-      // One review can recover the matching historical expense lines for
-      // the entire current tenant; no need to reopen each record individually.
-      const plan=await previewInventoryHistoricalCosts('');
-      if(!layer.isConnected)return;
-      if(!plan)throw new Error('Сервер ещё не поддерживает восстановление себестоимости.');
-      const groups=new Map();
-      for(const row of plan.changes){
-        const key=JSON.stringify([row.itemId,row.unit,row.historicalPackPrice,row.correctedFallbackRate,row.evidence]);
-        const group=groups.get(key)||{...row,lines:0,before:0,after:0};
-        group.lines++;group.before+=row.beforeAmount;group.after+=row.afterAmount;groups.set(key,group);
-      }
-      const rows=[...groups.values()];
-      const table=rows.length?inventoryTable(rows,[
-        {key:'name',label:'Наименование',render:row=>escapeHtml(row.name)+'<small class="ui-list__secondary">'+
-          escapeHtml(row.evidence.map(q=>money(q.packPrice)+' / '+expenseNumber(q.unitsPerOffer)+' '+row.unit).join('; '))+
-          ' · '+escapeHtml(String(row.lines))+' поз.</small>'},
-        {key:'before',label:'Было',narrow:true,render:row=>escapeHtml(money(row.before))},
-        {key:'after',label:'Станет',narrow:true,render:row=>escapeHtml(money(row.after))},
-      ],'Восстановление себестоимости'):'<p>Нет строк, для которых подтверждается ошибка резервной цены упаковки.</p>';
-      const unresolved=plan.unresolved.length?'<p class="ui-list__secondary">Требуют отдельной сверки: '+escapeHtml(String(plan.unresolved.length))+'</p>'+
-        '<div class="form-grid">'+plan.unresolved.map(row=>'<p class="ui-list__secondary">'+escapeHtml(row.name+' · '+(repairReason[row.reason]||row.reason))+
-          (row.amount==null?'':' · '+escapeHtml(money(row.amount)))+'</p>').join('')+'</div>':'';
-      const markup='<div class="form-grid"><p>Сохранённые расходы по всему Журналу. Изменяются только суммы себестоимости; количество, партии, остатки и платежи не изменяются.</p>'+
-        '<p><strong>'+escapeHtml(String(plan.changes.length))+' поз.</strong> · '+escapeHtml(money(plan.beforeAmount))+' → '+escapeHtml(money(plan.afterAmount))+'</p>'+
-        table+unresolved+'<p class="form-error" role="alert" data-cost-repair-error></p>'+
-        (plan.changes.length?actionBlock(button('Применить',{data:'data-cost-repair-apply'})):'')+'</div>';
-      const popup=mountModal(layer,modal(markup,{title:'Восстановление себестоимости',variant:'q',surface:'app'}));
-      if(!popup)throw new Error('Не удалось открыть проверку себестоимости.');
-      const apply=popup.querySelector('[data-cost-repair-apply]');
-      apply?.addEventListener('click',async()=>{
-        if(apply.disabled||busy||!layer.isConnected)return;
-        apply.disabled=true;busy=true;sync();
-        let confirmed=false;
-        try{
-          const result=await applyInventoryHistoricalCosts(plan);
-          confirmed=true;
-          await loadInventory();
-          if(layer.isConnected){
-            repairPlan=null;render();
-            await checkRecordCosts();
-          }
-          popup.v2Close?.();
-          if(result.unresolved?.length)openNotice({title:'Себестоимость',message:'Исправлено: '+result.updatedCount+'. Требуют сверки: '+result.unresolved.length+'.'});
-        }catch(e){
-          if(popup.isConnected)popup.querySelector('[data-cost-repair-error]').textContent=confirmed?
-            'Суммы исправлены. Не удалось обновить склад: '+text(e.message):text(e.message)||'Не удалось восстановить себестоимость.';
-          if(!confirmed)apply.disabled=false;
-        }finally{busy=false;if(layer.isConnected)sync();}
-      });
-    }catch(e){if(layer.isConnected)openNotice({title:'Себестоимость',message:text(e.message)||'Не удалось проверить себестоимость.'});}
-    finally{repairBusy=false;if(layer.isConnected)syncRepairAction();}
-  });
+  function requestCosts(){
+    const entries=costEntries(),date=text(record.date).slice(0,10);
+    const key=JSON.stringify([date,entries]);
+    if(key===costSignature)return;
+    costSignature=key;const revision=++costRevision;
+    costMap=new Map();priceSources=new Map();costStatus=entries.length?'loading':'idle';
+    updateCostLabels();
+    if(!entries.length)return;
+    const rows=entries.map(({itemId,unit,quantity})=>({itemId,unit,quantity:quantity===''?null:quantity}));
+    void quoteInventoryConsumption(date,rows).then(quotes=>{
+      if(!layer.isConnected||revision!==costRevision)return;
+      costMap=recordExpenseViewCosts(entries,quotes);
+      priceSources=new Map(entries.map((entry,i)=>[entry.k,quotes[i]?.itemId===entry.itemId?quotes[i]:null]));
+      costStatus='ready';
+      if(editing)updateCostLabels();else render();
+    }).catch(()=>{
+      if(!layer.isConnected||revision!==costRevision)return;
+      costStatus='error';
+      if(editing)updateCostLabels();else render();
+    });
+  }
   const addGroup = (service, name = '') => {
     const group = { name, items: [] };
     service.groups.push(group);
@@ -297,12 +212,12 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
   function render() {
     disposeReorders.forEach(dispose=>dispose());disposeReorders=[];
     const items=stock();
-    const viewCost=editing?null:recordExpenseViewCosts(record.id,posted,data,[...items.values()],getInventoryMovements());
+    const viewCost=editing?null:costMap;
     const makeRow=(row,si,gi,ri,norm=false)=>{
       const item=items.get(text(row.itemId));
       return {row,si,gi,ri,norm,k:si+':'+gi+':'+ri,
         title:item?.name||(loaded?'Товар недоступен':'…'),
-        unit:row.unit||(item?procedureConsumableUnit(item):''),cost:viewCost?viewCost(data[si],row,norm):null};
+        unit:row.unit||(item?procedureConsumableUnit(item):''),cost:viewCost?.get(si+':'+gi+':'+ri)??null};
     };
     const groups=data.map((service,si)=>({
       key:service,kind:'service',level:'group',name:service.name,si,rows:[],
@@ -320,14 +235,17 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
       ...(editing?[drag]:[]),
       {key:'name',label:'Наименование',render:row=>editable(row)?'<button type="button" class="service-consumable-replace" title="'+escapeHtml(row.title)+'" data-record-consumption-replace="'+row.k+'" aria-label="'+escapeHtml('Заменить '+row.title)+'">'+escapeHtml(row.title)+'</button>':escapeHtml(row.title)},
       {key:'usage',label:'Расход',narrow:true,render:usage},
-      ...(!editing?[{key:'cost',label:'Себестоимость',narrow:true,render:row=>expenseCostMarkup([row.cost])}]:[]),
+      ...(!editing?[{key:'cost',label:'Себестоимость',narrow:true,render:row=>priceSources.get(row.k)?.pricePeriod?'<button type="button" class="service-consumable-replace" data-record-expense-source="'+escapeHtml(row.k)+'">'+expenseCostMarkup([row.cost])+'</button>':expenseCostMarkup([row.cost])}]:[]),
       ...(editing?[{key:'remove',label:'',narrow:true,render:row=>editable(row)?compactButton({kind:'remove',data:'data-record-consumption-remove="'+row.k+'"',aria:'Убрать '+row.title}):''}]:[]),
     ];
     host.toggleAttribute('data-record-expense-view',!editing);
     host.innerHTML=inventoryTable(groups.flatMap(nestedTableRows),columns,'Расходники',{columnLayout:true});
     const allActual=groups.flatMap(nestedTableRows).filter(row=>!row.norm);
+    const costNotes=[];
+    if(allActual.length&&costStatus==='error')costNotes.push('Не удалось загрузить себестоимость');
+    else if(costStatus==='ready'&&allActual.some(row=>row.cost==null))costNotes.push('* Не все цены известны');
     layer.querySelector('[data-record-consumption-costs]').innerHTML=editing?data.map((service,si)=>'<p class="ui-list__secondary" data-record-consumption-cost="'+si+'"></p>').join(''):
-      (allActual.length?'<p class="record-expense-cost-note">'+(posted?'По складским движениям':'Расчётная себестоимость')+(allActual.some(row=>row.cost==null)?' · * неполная; — нет данных':'')+'</p>':'');
+      (costNotes.length?'<p class="record-expense-cost-note">'+costNotes.join(' · ')+'</p>':'');
     const entries=applyNestedTableHierarchy(host,groups,{
       // All groups are initially expanded, including historical/saved
       // recipes. Only an explicit user fold is retained during rerender.
@@ -346,11 +264,9 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
           count.removeAttribute('data-table-group-count');
           count.dataset.tableColumn='usage';count.innerHTML=expenseTotalsMarkup(rows.map(row=>row.row));
           const cost=doc.createElement('td');cost.dataset.tableColumn='cost';cost.innerHTML=expenseCostMarkup(rows.map(row=>row.cost));tr.append(cost);
-          // Keep the existing add/history actions accessible for unposted
-          // records; they share the heading rather than the numeric columns.
+          // Only the inline add action belongs to the service heading.
           if(group.kind==='service'&&!posted){
             wrap.insertAdjacentHTML('afterbegin',compactButton({kind:'add',data:'data-record-consumption-add="'+si+'"',aria:'Добавить группу: '+group.name}));
-            if(datesFor(data[si]).length)wrap.insertAdjacentHTML('beforeend',compactButton({kind:'history',data:'data-record-consumption-template="'+si+'" data-v2-anchor-width="260" aria-haspopup="dialog"',aria:'Расход предыдущих посещений: '+group.name}));
           }
           return;
         }
@@ -359,9 +275,6 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
           heading.append(wrap);
           wrap.insertAdjacentHTML('beforeend',compactButton({kind:'add',data:'data-record-consumption-add="'+si+'"',aria:'Добавить группу: '+group.name}));
           wrap.append(details);
-          if(datesFor(data[si]).length){
-            wrap.insertAdjacentHTML('beforeend',compactButton({kind:'history',data:'data-record-consumption-template="'+si+'" data-v2-anchor-width="260" aria-haspopup="dialog"',aria:'Расход предыдущих посещений: '+group.name}));
-          }
         }else if(group.kind==='recipe'&&editing){
           const gi=group.gi,k=si+':'+gi,original=data[si].groups[gi];
           tr.dataset.recordConsumptionRecipe=String(si);
@@ -425,6 +338,23 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
     const n = event.target.closest('button');
     if (!n || busy) return;
     const d = n.dataset;
+    if(d.recordExpenseSource!==undefined){
+      const quote=priceSources.get(d.recordExpenseSource),period=quote?.pricePeriod;
+      if(!period)return;
+      const date=value=>value?text(value).slice(0,10).split('-').reverse().join('.'):'—';
+      const source=mountModal(document.body,modal(
+        '<p>'+escapeHtml(stock().get(text(quote.itemId))?.name||quote.itemId)+'</p>'+
+        '<p>Ставка: '+escapeHtml(money(quote.unitCost)+' / '+text(quote.unit))+'</p>'+
+        '<p>Действует с '+escapeHtml(date(period.effectiveFrom))+' до '+escapeHtml(period.effectiveTo?date(period.effectiveTo)+' (не включая)':'следующего изменения цены')+'</p>'+
+        '<p>'+escapeHtml([period.counterpartyName,period.catalogFilename].filter(Boolean).join(' · ')||'Закупочная цена')+'</p>'+
+        (period.counterpartyId&&period.catalogId?actionBlock(button('Открыть каталог',{data:'data-record-expense-catalog'})):''),
+        {title:'Себестоимость',variant:'q',surface:'app'}));
+      source?.querySelector('[data-record-expense-catalog]')?.addEventListener('click',()=>{
+        source.v2Close?.();
+        void import('../inventory/counterparties.js').then(({openDatedCatalog})=>openDatedCatalog(period.counterpartyId,period.catalogId,{supplierName:period.counterpartyName,onSaved:()=>{costSignature='';requestCosts();}})).catch(cause=>openNotice({title:'Каталог',message:text(cause?.message)}));
+      });
+      return;
+    }
     if (d.recordConsumptionAdd !== undefined) {
       const si=Number(d.recordConsumptionAdd),service=data[si];
       if(!service)return;
@@ -433,8 +363,6 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
       expandedRead.set(service,true);
       expandedRead.set(group,true);
       render();
-    } else if(d.recordConsumptionTemplate !== undefined){
-      openHistoryTemplate(Number(d.recordConsumptionTemplate),n);
     } else if (!editing) return;
     else if (d.recordConsumptionPick !== undefined) {
       void pick(...d.recordConsumptionPick.split(':').map(Number));
@@ -463,39 +391,38 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
     } else return;
     error.textContent = ''; sync();
   });
-  function openHistoryTemplate(si,anchor){
-    const service=data[si];
-    if(!service||busy||(posted&&!editing))return;
-    const dates=datesFor(service);
-    if(!dates.length)return;
-    const choices=dates.map((previous,index)=>button(dateText(previous.date)+(previous.from?' · '+text(previous.from):''),{
+  historyAction.addEventListener('click',()=>{
+    if(busy||!historyDates.length)return;
+    const choices=historyDates.map((previous,index)=>button(dateText(previous.date)+(previous.from?' · '+text(previous.from):''),{
       variant:'secondary',data:'data-record-consumption-template-choice="'+index+'"',
-    })).join('')+button('Без индивидуального расхода',{variant:'secondary',data:'data-record-consumption-template-choice="standard"'});
-    const popup=mountModal(anchor,modal('<div class="people-action-menu">'+choices+'</div>',{
+    })).join('');
+    const popup=mountModal(historyAction,modal('<div class="people-action-menu">'+choices+'</div>',{
       title:'Расход предыдущих посещений',variant:'x',surface:'app',xRole:'action',className:'people-action-popup',
     }));
     popup?.querySelectorAll('[data-record-consumption-template-choice]').forEach(control=>control.addEventListener('click',()=>{
       if(busy||!layer.isConnected)return;
-      const choice=control.dataset.recordConsumptionTemplateChoice;
-      const previous=choice==='standard'?null:dates[Number(choice)];
-      if(choice!=='standard'&&!previous)return;
-      service.groups=previous?actualGroups(previous,service.id):[];
-      service.groups.forEach(group=>expandedRead.set(group,true));
-      service.templateChoice=previous?'record:'+text(previous.id):'standard';
-      service.expanded=true;
-      expandedRead.set(service,true);
+      const previous=historyDates[Number(control.dataset.recordConsumptionTemplateChoice)];
+      if(!previous)return;
+      for(const service of data){
+        if(!datesFor(service).some(candidate=>text(candidate.id)===text(previous.id)))continue;
+        service.groups=actualGroups(previous,service.id);
+        service.groups.forEach(group=>expandedRead.set(group,true));
+        service.expanded=true;
+        expandedRead.set(service,true);
+      }
+      historySelected=true;
       editing=false;
       popup.v2Close?.();
       error.textContent='';
       render();
     }));
-  }
+  });
   action.addEventListener('click', async () => {
     if (busy) return;
-    if (!editing && signature() === initial) {
+    if (!editing && !historySelected && signature() === initial) {
       editing = true;
       for (const service of data) {
-        if (service.expanded && !service.groups.length) addGroup(service);
+        if (!service.groups.length) addGroup(service);
         // Existing manual folds are preserved when entering edit mode.
         // Newly created groups have no saved fold and default to open.
       }
@@ -503,8 +430,10 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
       return;
     }
     if (signature() === initial) {
-      editing = false;
+      historySelected = false;
+      editing = !saved;
       for (const service of data) service.groups = service.groups.filter(group => group.items?.length);
+      if(editing)ensureNewRecipe();
       error.textContent = '';
       render();
       return;
@@ -532,10 +461,10 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
         method: 'PUT', body: JSON.stringify({ templates }), timeoutMs: 60000,
       });
       const payload = await response.json().catch(() => ({}));
-      if (response.status === 404) throw new Error('Сервер ещё не обновлён до версии сохранения расхода.');
+      if (response.status === 404) throw new Error('Не удалось сохранить расход.');
       if (!response.ok) throw new Error(Array.isArray(payload.message) ? payload.message.join('; ') : text(payload.message) || 'Не удалось сохранить расход.');
       if (text(payload.recordId) !== text(record.id) || !Array.isArray(payload.templates))
-        throw new Error('Сервер не подтвердил сохранение шаблона.');
+        throw new Error('Не удалось подтвердить сохранение расхода.');
       // The server is the owner of the saved template. Switch immediately
       // to plain reading mode only after the acknowledgement.
       for (const service of data) {
@@ -543,9 +472,12 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
       }
       initial = signature();
       posted = payload.posted === true;
-      editing = false;
+      saved = hasActual();
+      historySelected = false;
+      editing = !saved;
+      if(editing)ensureNewRecipe();
+      costSignature='';
       if (layer.isConnected) render();
-      if (payload.posted === true) await loadInventory().catch(() => null);
       await Promise.resolve().then(onSaved).catch(() => null);
     } catch(e) {
       if (layer.isConnected) error.textContent = text(e.message) || 'Расход не сохранён.';
@@ -555,7 +487,7 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
     loaded = true;
     if (layer.isConnected && !host.contains(document.activeElement) && !host.querySelector('.is-reordering')) render();
   });
-  void inventoryLoad.then(checkRecordCosts).catch(e => { if (layer.isConnected) error.textContent = text(e.message) || 'Склад недоступен.'; });
+  void inventoryLoad.catch(e => { if (layer.isConnected) error.textContent = text(e.message) || 'Склад недоступен.'; });
   render();
   return layer;
 }

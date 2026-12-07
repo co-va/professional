@@ -32,6 +32,8 @@ const settlement = runInNewContext(strip(read('core/finance/settlement.js'))
   getAllPeople: () => [person],
   getPersonPriceCondition,
   getWorkplaces: () => [],
+  supersededPersonalPricePercent: () => 0,
+  hasZonedIntervalEnded: () => false,
   ...rules,
 });
 const record = {
@@ -95,10 +97,44 @@ calc = scenario({ programPercent: 20, paid: true });
 assert.equal(calc.planTotal, 50000,
   'Historical paid settlement must never be repriced by a newly assigned program');
 assert.equal(calc.pricePercent, 0, 'Recorded paid discount remains historical');
+ 
+// Existing unpaid visit was edited after a Settlement snapshot was saved.
+const edited = { ...record, procedures: [
+  { id: 'procedure-1', name: 'Окраска', cost: 10000 },
+  { id: 'procedure-2', name: 'Стрижка', cost: 7000 },
+]};
+stored = rules.calculateSettlement([{sourceType:'procedure',sourceId:'procedure-1',price:10000}], {pricePercent:20});
+recordedPayments = [];
+active = true;
+calc = settlement.resolveRecordSettlement(edited);
+assert.equal(calc.items.length,2);
+assert.equal(calc.serviceTotal,17000);
+assert.equal(calc.planTotal,13600);
+const edit = runInNewContext(strip(read('core/payment/procedure-adjustment.js')) + '\n({getRecordProcedurePaymentAdjustment,saveRecordProcedurePaymentAdjustment})', {
+  numberValue: nonnegativeNumber, getRecord: () => edited,
+  getRecordPaymentState: settlement.getRecordPaymentState,
+  resolveRecordSettlement: settlement.resolveRecordSettlement,
+  calculateSettlement: rules.calculateSettlement,
+  saveSettlementSnapshot: async ({settlement:value}) => { stored=value; return value; },
+});
+assert.equal(edit.getRecordProcedurePaymentAdjustment(edited,'procedure-2').price,7000);
+await edit.saveRecordProcedurePaymentAdjustment(edited,'procedure-2',{price:9000});
+calc = settlement.resolveRecordSettlement(edited);
+assert.equal(calc.items[1].price,9000);
+assert.equal(calc.planTotal,15200);
+assert.equal(calc.items[0].price,10000,'First procedure price is preserved');
+assert.equal(settlement.resolveRecordSettlement({...edited,procedures:[edited.procedures[1]]}).planTotal,7200,'Removed service no longer affects unpaid total');
+recordedPayments = [{id:'payment-historical'}];
+assert.equal(settlement.resolveRecordSettlement({...edited,procedures:[edited.procedures[1]]}).planTotal,15200,'Paid history remains unchanged');
+recordedPayments = [];
+active = false;
+stored = null;
+
 
 const recordView = read('core/records/view.js');
 const creation = read('core/people/record-creation.js');
 const editor = read('core/records/records.js');
+assert.match(editor,/\{ \.\.\.item, duration, cost: price \}/,'Edited price is saved in the existing Record snapshot');
 const payment = read('core/payment/record-payment.js');
 const entryStart = payment.indexOf('async function openPaymentEntry(');
 const fetchIndex = payment.indexOf('loadVerifiedPaymentSource(() => listPersonDeposits(key,current?.date)', entryStart);
@@ -113,6 +149,10 @@ assert.match(payment, /if \(changed\) throw new Error\('Скидка или су
   'A changed program or due must reject stale payment');
 assert.match(recordView, /void listPersonDeposits\(personKey,currentRecord\?\.date\)\.then/,
   'Record view refreshes current program conditions');
+assert.match(recordView,/discountStatus = 'error';\s*if \(layer\.isConnected\) render\(\)/,'Discount failure preserves the record view');
+assert.match(recordView,/!discountReady\s*\? button\(discountStatus/,'Payment is replaced by retry until the discount is verified');
+assert.match(editor,/durationPicker\(\{ label: 'Длительность', name: 'recordProcedureDuration'/,'Record adjustment uses shared duration wheel');
+assert.match(editor,/const canContinue = \(\) => selected\.size > 0 && \[\.\.\.selected\.values\(\)\]\.every\(entry => entry\.duration > 0\)/,'Zero-duration records are blocked');
 assert.match(creation, /loadRecordCreationOperationalState\(\), listPersonDeposits\(person\.key\)/,
   'Contact-created Record preloads active program');
 assert.match(editor, /export async function openProcedureAdjustment/,

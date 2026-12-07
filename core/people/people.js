@@ -247,9 +247,17 @@ function openPersonHistorySort(anchor,state,refresh) {
   }));
 }
 
+const HISTORY_CONSUMPTION_INDICATOR = {
+  none: {color:'#A8AAAC',label:'Расходники не внесены'},
+  partial: {color:'#E58A25',label:'Расходники внесены по части процедур'},
+  all: {color:'#37B24D',label:'Расходники внесены по всем процедурам'},
+};
+
 function personHistoryMarkup(filtered = [], narrowed = false, selectedKind = '') {
   if (!filtered.length) return emptyState(narrowed ? 'Ничего не найдено' : 'Истории пока нет', narrowed ? 'Измените запрос или фильтр.' : 'Здесь появятся записи, продажи и связанные события.');
-  return v2ListEntries(filtered.map((item, index) => v2ListEntry({
+  return v2ListEntries(filtered.map((item, index) => {
+    const indicator = item.kind === 'record' ? HISTORY_CONSUMPTION_INDICATOR[item.consumptionCoverage] : null;
+    return v2ListEntry({
     overline: personHistoryKindLabel(item, selectedKind),
     title: item.title || (item.kind === 'finance' ? 'Финансовая операция' : 'Запись'),
     subtitle: item.subtitle || '',
@@ -259,9 +267,11 @@ function personHistoryMarkup(filtered = [], narrowed = false, selectedKind = '')
     rightBottom: item.amount == null ? '' : shortDateTime(item.occurredAt, ''),
     interactive: true,
     initial: '',
-    data: `data-person-history-item="${index}"`,
-    aria: `Открыть ${item.title || 'событие'}`,
-  })));
+    leadingSwatch: indicator?.color || '',
+    data: `data-person-history-item="${index}"`+(indicator ? ` data-record-consumption-coverage="${item.consumptionCoverage}"` : ''),
+    aria: `Открыть ${item.title || 'событие'}`+(indicator ? `. ${indicator.label}` : ''),
+    });
+  }));
 }
 
 function personQContext(person, { title = name(person) } = {}) {

@@ -1445,8 +1445,11 @@ function stockTablePreview(item,edit){
   const changes=edit.changes.get(String(item.itemId));
   if(!changes?.size)return item;
   const context=stockTableDraftContext(item,changes);
-  try{return {...context,...stockTablePatch(item,changes,inventoryCriterionGroups(),{partial:true}).patch};}
-  catch{return context;}
+  // Core's cached unit price belongs to the saved card, not a local price/content draft.
+  const pricingChanged=['price','contentAmount','tareWeight','consumeUnit','receiptUnit','packageQuantity'].some(key=>changes.has(key));
+  const preview=pricingChanged?{...context,baseUnitPrice:null}:context;
+  try{return {...preview,...stockTablePatch(item,changes,inventoryCriterionGroups(),{partial:true}).patch};}
+  catch{return preview;}
 }
 function stockTableUsage(item,edit){
   const indicator=(key,label)=>'<span class="stock-table-usage-mark" aria-label="'+label+': '+(item[key]===true?'Да':'Нет')+'">'+(item[key]===true?'✓':'')+'</span>';

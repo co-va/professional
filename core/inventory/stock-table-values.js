@@ -1,6 +1,6 @@
 // Desktop stock table: current catalog replacement cost is distinct from
 // historical FIFO costs. Use the existing receipt/content conversion facts.
-import {stockPackPieces} from './stock-item-editor.js';
+import {stockPackPieces,stockCardCurrentExpense} from './stock-item-editor.js';
 import {INVENTORY_TOTAL_SCOPE,inventoryDisplayBalance} from './stock-targets.js';
 import {isWeighedInventoryItem} from './completeness.js';
 
@@ -44,27 +44,83 @@ export function stockTableReceiptStockQuantity(item){
     ??(isWeighedInventoryItem(item)?positive(item.packageQuantity):null);
   return positive(item.packageQuantity);
 }
-export function stockTableCatalogQuote(item){
-  if(!item.primaryOfferId){
-    const value=number(item.referencePrice);
-    return {full:value,discounted:null,offer:null};
-  }
-  const offer=stockTablePrimaryOffer(item);
-  if(!offer)return {full:null,discounted:null,offer:null};
-  const source=number(offer.listPrice);
-  const rawDiscount=number(offer.effectivePrice??offer.actualPrice)
-    ??(source==null?null:source*(1-(number(offer.discountPercent)??0)/100));
-  const size=positive(offer.unitsPerOffer),receiptSize=stockTableReceiptStockQuantity(item);
-  // Same normalization as the existing order supplier quote. A known offered
-  // size with unknown receipt size is not a comparable receipt price.
-  const scale=size!=null?(receiptSize!=null?receiptSize/size:null):1;
-  return {full:source==null||scale==null?null:moneyRound(source*scale),
-    discounted:rawDiscount==null||scale==null?null:moneyRound(rawDiscount*scale),offer};
+// Pricing reads the same documented receipt contents as the open card.
+// Keep this fallback separate from physical stocktake/count calculations.
+function stockTablePricingContent(item){
+  const content=stockTableContent(item);
+  if(content.net>0)return content;
+  // The card's netContents uses the entered mass when no tare was specified.
+  if(content.unit==='г'&&content.gross>0&&content.tare==null)return {...content,net:content.gross};
+  return content;
 }
+export function stockTableCostReceiptQuantity(item){
+  const p=stockTableCanonicalItem(item);
+  p.receiptUnit=stockTableReceiptUnit(p);
+  const known=stockTableReceiptStockQuantity(p);
+  if(known>0)return known;
+  const content=stockTablePricingContent(p);
+  return content.unit===p.unit?positive(content.net):null;
+}
+function stockTablePurchaseEvidence(item){
+  const valid=value=>{const n=number(value);return n!=null&&n>=0?n:null;};
+  const reference=valid(item.referencePrice);
+  const offer=stockTablePrimaryOffer(item);
+  const list=valid(offer?.listPrice);
+  const actual=valid(offer?.effectivePrice)??valid(offer?.actualPrice)
+    ??(list==null?null:list*(1-Math.max(0,Math.min(100,number(offer?.discountPercent)??0))/100));
+  // basePrice is the exact read-only purchase value shown by supplierPurchase
+  // on the card. A missing list price must not suppress a confirmed quote.
+  const cardPrice=item.basePriceSource==='primary-offer'?valid(item.basePrice):null;
+  if(item.primaryOfferId&&(actual!=null||cardPrice!=null))
+    return {full:list,purchase:actual??cardPrice,units:positive(offer?.unitsPerOffer),offer};
+  if(item.primaryOfferId&&item.basePriceSource!=='reference')return {full:null,purchase:null,units:null,offer:null};
+  return {full:reference,purchase:reference,units:null,offer:null};
+}
+// Same current confirmed purchase quote used for the cost calculation.
+// A historical lot price is not the current purchase quote.
+export function stockTableCurrentPurchasePrice(item){
+  return stockTablePurchaseEvidence(item).purchase;
+}
+export function stockTableCatalogQuote(item){
+  const {full,purchase,units,offer}=stockTablePurchaseEvidence(item);
+  const linked=Boolean(offer||item.primaryOfferId&&item.basePriceSource==='primary-offer');
+  const receiptSize=stockTableCostReceiptQuantity(item);
+  const scale=units!=null?(receiptSize!=null?receiptSize/units:null):1;
+  return {full:full==null||scale==null?null:moneyRound(full*scale),
+    discounted:!linked||purchase==null||scale==null?null:moneyRound(purchase*scale),offer};
+}
+// Same Professional projection, requested in the ledger's unit.
+export function stockTableStockUnitCost(item,unit=item.unit,quantity=1){
+  return stockCardCurrentExpense(item,unit,quantity).value;
+}
+export function stockTablePricingUnitFactor(item,unit){
+  const known=stockTableUnitFactor(item,unit);
+  if(known!=null)return known;
+  const p=stockTableCanonicalItem(item),usage=stockTableCanonicalUnit(unit);
+  const content=stockTablePricingContent(p);
+  if(stockTableReceiptUnit(p)!=='шт.'||!(content.net>0))return null;
+  if(p.unit==='шт.'&&['г','мл'].includes(usage)&&usage===content.unit)return 1/content.net;
+  if(['г','мл'].includes(p.unit)&&usage==='шт.'&&p.unit===content.unit)return content.net;
+  return null;
+}
+// The stock read-only card and table display the same Professional result.
 export function stockTableReplacementUnitCost(item){
-  const {full}=stockTableCatalogQuote(item),content=stockTableContent(item);
-  if(full==null||full<0||!(content.net>0)||!content.unit)return null;
-  return {value:full/content.net,unit:content.unit};
+  const {value,unit}=stockCardCurrentExpense(item);
+  return value==null?null:{value,unit};
+}
+// Detect only the exact known pack-price-as-stock-unit conflict. This is
+// evidence of an unreliable historical rate, not permission to rewrite it.
+export function stockTablePackPriceConflict(item={},line={}){
+  const size=stockTableCostReceiptQuantity(item);
+  if(!(size>1)||stockTableCanonicalUnit(item.unit)!==stockTableCanonicalUnit(line.unit))return false;
+  const current=stockTableStockUnitCost(item);
+  if(current==null)return false;
+  const quote=stockTableCatalogQuote(item);
+  const prices=[quote.discounted,quote.full,item.basePrice,
+    ...(item.supplierOffers||[]).flatMap(offer=>[offer.effectivePrice,offer.actualPrice,offer.listPrice])];
+  const qty=number(line.quantity),amount=number(line.amount);
+  const saved=number(line.unitCost)??(qty>0&&amount!=null?amount/qty:null);
+  return saved!=null&&saved>current+0.0001&&prices.some(value=>number(value)!=null&&Math.abs(number(value)-saved)<=0.00011);
 }
 // Read-only canonicalization of legacy units, never a migration of stored data.
 export function stockTableCanonicalUnit(value){

@@ -132,7 +132,7 @@ assert.match(source, /const excludedPath = '\/'\+urlId\(companyId\)\+'\/catalog\
   'Excluded offers are queried separately by counterparty');
 assert.match(source, /rowIds: ids, excluded: true/,
   'Exclusions are stored using Core selection endpoint');
-assert.match(source, /openCounterpartyFiles\(company\?\[company\]:getCompanies\(\)\)/,
+assert.match(source, /openCounterpartyFiles\(company\?\[company\]:getCompanies\(\),onSaved\)/,
   'The single history action uses all loaded companies globally and exactly the selected company in Z2');
 const supplierMobileTools = source.slice(source.indexOf('const openCompanyProfile=()=>'),source.indexOf('  // No second GET to open a company already present'));
 assert.match(supplierMobileTools,/openCompanyEditor\(company,saved=>/,'The Profile action invokes the existing editor');
@@ -167,7 +167,7 @@ for(const company of [null,excelCompanies[1]]) {
     const open=buildExcelMenu(
       (onSaved,fixedCompany)=>calls.push(['import',onSaved,fixedCompany]),
       (path,name)=>calls.push(['template',path,name]),
-      companies=>calls.push(['history',companies]),
+      (companies,onSaved)=>calls.push(['history',companies,onSaved]),
       (target,markup)=>{assert.equal(target,anchor);return layer;},
       (markup,options)=>{assert.equal(options.variant,'x');assert.equal(options.xRole,'action');return markup;},
       (label,options)=>{tools.push({label,...options});return '<button>'+label+'</button>';},
@@ -184,7 +184,7 @@ for(const company of [null,excelCompanies[1]]) {
     assert.equal(typeof callback,'function','Each action must be wired');
     callback();
     assert.equal(closes,1,'Menu closes once before the action runs');
-    const expected=action==='import'?['import',excelOnSaved,company]:action==='template'?['template','/template/xlsx','counterparties-template.xlsx']:['history',company?[company]:excelCompanies];
+    const expected=action==='import'?['import',excelOnSaved,company]:action==='template'?['template','/template/xlsx','counterparties-template.xlsx']:['history',company?[company]:excelCompanies,excelOnSaved];
     assert.deepEqual(calls,[expected],'Correct operation and global/selected supplier scope');
   }
 }
@@ -224,7 +224,7 @@ assert.ok(selectedActions.indexOf("button('Скрыть'")
 assert.match(source, /Скрыть ' \+ ids\.length \+ ' позиций\? Их можно восстановить через «Скрытые»\./,
   'X confirmation has one short explanatory sentence');
 const hideAction = source.slice(source.indexOf("brandLayer?.querySelector('[data-company-selection-delete]')"),
-  source.indexOf("brandLayer?.querySelectorAll('[data-company-product]')", source.indexOf("brandLayer?.querySelector('[data-company-selection-delete]')")));
+  source.indexOf("tableHost.addEventListener('click',event=>{", source.indexOf("brandLayer?.querySelector('[data-company-selection-delete]')")));
 assert.match(hideAction, /variant: 'x', xRole: 'action', surface: 'app'/,
   'Hide confirmation is a compact X action modal, not a full-height Q');
 assert.doesNotMatch(hideAction, /variant: 'q'|<h[1-6]|v2-q-title|modal-title/,
@@ -454,7 +454,7 @@ assert.match(source, /companyCache\.token !== token[\s\S]*?sharedCatalogCache = 
 assert.match(source, /professional:auth-logout[\s\S]*?sharedCatalogCache = new Map\(\)/);
 assert.match(source, /currentCompanyCache\(\) !== state \|\| state\.generation !== generation/,
   'Obsolete catalog requests cannot populate the current cache');
-assert.match(source, /if \(cached && Array\.isArray\(cached\.statuses\)\)/,
+assert.match(source, /if \(cached && Array\.isArray\(cached\.statuses\) && Date\.now\(\) - cached\.at < 60000\)/,
   'Entries alone must not be treated as verified catalog links');
 assert.match(source, /initialCompanies: currentCompanies, catalogCache/,
   'The loaded company list is reused when opening the supplier detail');
@@ -466,8 +466,8 @@ const companyPart = source.slice(source.indexOf('async function openCompany('),
   source.indexOf('// A compact X selects an existing counterparty.', source.indexOf('async function openCompany(')));
 assert.match(companyPart, /for \(let skip = pageSize; skip < count; skip \+= pageSize \* parallel\)/,
   'Catalog pages load in bounded batches, not one-by-one');
-assert.match(companyPart, /renderCatalog\(entries, list\);[\s\S]*?await statusesPromise/,
-  'Ready brands must paint before waiting on optional link-status information');
+assert.match(companyPart, /await statusesPromise[\s\S]*?renderCatalog\(entries,list\);/,
+  'Clickable brands appear only after link classification and the complete catalog');
 
 // Exercise the actual account-cache reset, including an old in-flight map.
 const cacheSource = source.slice(source.indexOf('const COMPANY_CACHE_MS'),source.indexOf('const COUNTERPARTY_CARD_SCOPE'));
@@ -537,12 +537,13 @@ deferStatuses = {};
 await mockOpenCompany(supplierForCache.id, {}, () => {},
   { initialCompanies: [supplierForCache], catalogCache });
 await tickCatalog();
-assert.match(catalogLayers[0].list.innerHTML, /<READY>/,
-  'Previously imported catalog is visible before the link-status request finishes');
+assert.doesNotMatch(catalogLayers[0].list.innerHTML, /<READY>/,
+  'A new catalog must not expose clickable brands before classification finishes');
 assert.equal(catalogCache.size, 0, 'Incomplete status hydration must not mark cache as fully ready');
 deferStatuses.resolve();
 deferStatuses = null;
 await tickCatalog();
+assert.match(catalogLayers[0].list.innerHTML, /<READY>/,'Complete and classified catalog becomes visible');
 assert.equal(catalogCache.get(supplierForCache.id)?.entries?.length, 250);
 assert.equal(catalogCalls.length, 4,
   'First opening requests three pages and statuses, not supplier list or entire stock');
@@ -557,12 +558,16 @@ assert.equal(catalogCalls.length, requestCount,
 assert.match(catalogLayers[1].list.innerHTML, /<READY>/,
   'Cached assortment is rendered without another catalog round-trip');
 catalogCache.get(supplierForCache.id).at = Date.now() - 61_000;
+deferStatuses = {};
 await mockOpenCompany(supplierForCache.id, {}, () => {},
   { initialCompanies: [supplierForCache], catalogCache });
 await tickCatalog();
-assert.match(catalogLayers[2].list.innerHTML, /<READY>/,
-  'Old cached assortment remains visible while silently refreshing it');
+assert.doesNotMatch(catalogLayers[2].list.innerHTML, /<READY>/,
+  'Expired classification does not expose a stale clickable catalog');
+deferStatuses.resolve();
+deferStatuses = null;
 await tickCatalog();
+assert.match(catalogLayers[2].list.innerHTML, /<READY>/,'Refreshed classified assortment becomes visible');
 assert.equal(catalogCalls.length, requestCount + 4, 'Older cache must refresh from server');
 catalogCache.set(supplierForCache.id,{at:Date.now(),entries:[{id:'unverified'}]});
 await mockOpenCompany(supplierForCache.id, {}, () => {},
@@ -572,3 +577,6 @@ assert.equal(catalogCalls.length, requestCount + 8,
   'An entries-only cache must not skip verification of links');
 
 console.log('PASS: supplier list price, agreement discount, item exception, bulk update and stock isolation');
+
+assert.ok(source.includes('effectiveFrom:effectiveFrom()'),'Import submits explicitly selected effective date');
+assert.ok(source.includes("method:'PUT',body:{effectiveFrom:date.value}"),'Catalog dates are editable through Core');
