@@ -22,6 +22,9 @@ import { planManualFinance } from './manual-finance-plan.mjs';
 
 import { planSpecialFinance } from './special-finance-plan.mjs';
 
+import { planDepositBalanceMovement } from './deposit-balance-plan.mjs';
+import { depositHistoricalLedger } from './deposit-net-ledger.mjs';
+
 const ROOT = '/finance/payment-plan';
 const reference = /^[wd][0-9]{1,6}$/;
 const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -69,9 +72,9 @@ const historyEnum = value => typeof value === 'string' && /^[a-z-]{0,30}$/.test(
 const opRef = value => typeof value === 'string' && /^(?:o[0-9]{1,6})?$/.test(value);
 const depositRef = value => typeof value === 'string' && /^(?:d[0-9]{1,6})?$/.test(value);
 const historyDate = value => typeof value === 'string' && /^(?:\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z)?$/.test(value);
-const historyTerms = value => shape(value, { benefitType: historyEnum, termMode: historyEnum, termStartDate: priceDay, termEndDate: priceDay });
+const historyTerms = value => shape(value, { benefitType: historyEnum, benefitValue: amount, termMode: historyEnum, termStartDate: priceDay, termEndDate: priceDay });
 const historyRow = value => shape(value, { depositId: depositRef, status: historyEnum, terms: historyTerms,
-  principalBalance: amount, benefitBalance: amount, balance: amount });
+  principalBalance: amount, benefitBalance: amount, balance: amount, fundedDay:priceDay });
 const historyDiscount = value => shape(value, { depositId: depositRef, netAmount: amount, benefitAmount: amount });
 const historyCondition = value => shape(value, { depositId: depositRef, programType: historyEnum, type: historyEnum });
 const historyOperationData = value => shape(value, {
@@ -98,6 +101,10 @@ const manualLine = value => shape(value, {
 });
 const manualAllocation = value => shape(value, { ref:manualWallet, amount });
 const inputs = {
+  'deposit-activity': { mode: value=>['consume','restore','reconsume'].includes(value), row:historyRow,
+    operations:optionalList(historyOperation), allocation:value=>shape(value,{ amount, principalAmount:amount, benefitAmount:amount }),
+    eligibilityDay:priceDay, paymentDay:priceDay, today:priceDay, historical:optionalBoolean, withdrawalPresent:optionalBoolean },
+  'deposit-net-replay': { row:historyRow, operations:optionalList(historyOperation), at:historyDate, charge:amount },
   'special-finance': { kind:historyEnum, amount, fromPresent:optionalBoolean, toPresent:optionalBoolean,
     sameWallet:optionalBoolean, walletPresent:optionalBoolean, correction:optionalBoolean,
     role: value => value == null || ['raise','self','external'].includes(value) },
@@ -154,7 +161,8 @@ const inputs = {
 const planners = { funding: planPaymentFunding, refund: planPaymentRefund,
   'discount-payment': planDepositDiscountPayment, 'discount-refund': planDepositDiscountRefund,
   'price-condition': planFinancePriceCondition, 'deposit-expiry': planDepositExpiry, 'deposit-opening': planDepositOpening, 'deposit-funding': planDepositFunding, 'deposit-history': planDepositHistory, 'personal-account': planPersonalAccount,
-  'settlement-execution': planSettlementExecution, 'personal-refund': planPersonalAccountRefund, 'operation-change': planOperationChange, 'canonical-settlement': planCanonicalFinanceSettlement, 'manual-finance': planManualFinance, 'special-finance': planSpecialFinance };
+  'settlement-execution': planSettlementExecution, 'personal-refund': planPersonalAccountRefund, 'operation-change': planOperationChange, 'canonical-settlement': planCanonicalFinanceSettlement, 'manual-finance': planManualFinance, 'special-finance': planSpecialFinance, 'deposit-activity':planDepositBalanceMovement,
+  'deposit-net-replay': ({operations,row,at,charge})=>depositHistoricalLedger(operations,row.depositId,row.terms,new Date(at),charge) };
 
 export function createPaymentPlanHandler() {
   return async (req, res) => {
