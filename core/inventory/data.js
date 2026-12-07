@@ -1,4 +1,5 @@
-import { inventoryStockBalanceInThresholdUnits, isWeighedInventoryItem } from './completeness.js';
+import { isWeighedInventoryItem } from './completeness.js';
+import { inventoryStockBalanceInThresholdUnits, inventoryThresholdStockFactor } from './stock-threshold.js';
 
 let criteriaCatalog = null;
 if (typeof window !== 'undefined') window.addEventListener('professional:auth-logout', () => {
@@ -150,16 +151,8 @@ export function inventoryOrderSuggestions(mode = 'target') {
         : urgent ? (hasMinimum ? minimum : 0) + 1 : target;
       const needed = Math.max(0, desired - balance);
       if (needed <= 1e-9) return null;
-      // Desired stock quantity comes from Core's exact threshold->stock
-      // factor. Unknown conversions must never be treated as 1 stock unit.
-      const suppliedFactor = item.thresholdStockFactor;
-      if (Object.prototype.hasOwnProperty.call(item, 'thresholdStockFactor')
-        && (suppliedFactor == null || !(Number(suppliedFactor) > 0))) return null;
-      const weighed = isWeighedInventoryItem(item);
-      const legacySize = Number(item.packageQuantity);
-      const legacyFactor = weighed && Number.isFinite(legacySize) && legacySize > 0 ? legacySize : 1;
-      const factor = Object.prototype.hasOwnProperty.call(item, 'thresholdStockFactor')
-        ? Number(suppliedFactor) : legacyFactor;
+      const factor = inventoryThresholdStockFactor(item);
+      if (factor == null) return null;
       const suggestedQuantity = Number((needed * factor).toFixed(6));
       return { ...item, urgency: urgent ? 'urgent' : 'normal', suggestedQuantity };
     })

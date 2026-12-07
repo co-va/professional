@@ -1,11 +1,38 @@
 import assert from 'node:assert/strict';
 import {inventoryPurchaseStockLabels} from '../../core/inventory/completeness.js';
+import {inventoryThresholdStockFactor, inventoryStockBalanceInThresholdUnits} from '../../core/inventory/stock-threshold.js';
+import {applyInventorySnapshot, inventoryOrderSuggestions} from '../../core/inventory/data.js';
 import {stockIdentifierPairs} from '../../core/inventory/stock-identity.js';
 assert.deepEqual(inventoryPurchaseStockLabels(null),{balance:'—',minimum:'—',target:'—',thresholdBalance:'—'});
-const labels=inventoryPurchaseStockLabels({unit:'г',balance:157,minStock:1,targetStock:3,thresholdUnit:'шт.',balanceInThresholdUnit:1.57});
+const labels=inventoryPurchaseStockLabels({unit:'г',balance:157,minStock:1,targetStock:3,thresholdUnit:'шт.',packageQuantity:100,balanceInThresholdUnit:999});
 assert.equal(labels.balance,'157 г');assert.equal(labels.minimum,'1 шт.');assert.equal(labels.target,'3 шт.');assert.equal(labels.thresholdBalance,'1,57 шт.');
 assert.equal(inventoryPurchaseStockLabels({unit:'шт.',balance:0,minStock:0,targetStock:null}).minimum,'0 шт.');
 assert.equal(inventoryPurchaseStockLabels({unit:'шт.',balance:0,minStock:0,targetStock:null}).target,'—');
+const cases = [
+  [{unit:'г',balance:157,grossWeight:108,tareWeight:8,containerCount:4},100,1.57],
+  [{unit:'г',balance:80,receiptUnit:'мл',nominalUnit:'мл',nominalQuantity:100,packageQuantity:80},0.8,100],
+  [{unit:'г',balance:250,thresholdUnit:'кг'},1000,0.25],
+  [{unit:'шт.',balance:12,thresholdUnit:'пара',conversionRules:[{unit:'пары',stockPerUnit:2}]},2,6],
+  [{unit:'шт.',balance:20,receiptUnit:'уп.',packageQuantity:100},100,0.2],
+  [{unit:'г',balance:25,receiptUnit:'мл',nominalUnit:'мл',nominalQuantity:100,containerCount:4},null,null],
+  [{unit:'г',balance:0},null,0],
+  [{unit:'г',balance:-5,packageQuantity:85},85,null],
+];
+for (const [facts,factor,balance] of cases) {
+  const item={...facts,balanceInThresholdUnit:999,thresholdStockFactor:999};
+  assert.equal(inventoryThresholdStockFactor(item),factor);
+  assert.equal(inventoryStockBalanceInThresholdUnits(item),balance);
+}
+assert.equal(inventoryStockBalanceInThresholdUnits({unit:'г',balance:null}),null);
+globalThis.window={dispatchEvent(){}};
+applyInventorySnapshot({items:[
+  {itemId:'grams',unit:'г',balance:157,packageQuantity:100,minStock:1,targetStock:3,thresholdStockFactor:999,balanceInThresholdUnit:999},
+  {itemId:'pieces',unit:'шт.',balance:20,thresholdUnit:'уп.',packageQuantity:100,minStock:1.05,targetStock:2},
+  {itemId:'unconverted',unit:'г',balance:0,minStock:1},
+]});
+assert.deepEqual(inventoryOrderSuggestions().map(({itemId,suggestedQuantity})=>[itemId,suggestedQuantity]),[['grams',143],['pieces',180]]);
+assert.deepEqual(inventoryOrderSuggestions('minimum').map(({itemId})=>itemId),['pieces']);
+delete globalThis.window;
 console.log('PASS: confirmed stock balance and thresholds retain separate units, null and zero');
 
 // Actual save and intake paths on a synthetic account.

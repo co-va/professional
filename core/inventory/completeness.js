@@ -1,3 +1,6 @@
+import { inventoryStockBalanceInThresholdUnits } from './stock-threshold.js';
+export { inventoryStockBalanceInThresholdUnits };
+
 // Read-only inventory-card audit. Optional commercial fields (supplier,
 // discount, stock thresholds, prices) are not mistaken for mandatory fields.
 // Zero tare is a valid value; an unset tare is not.
@@ -93,33 +96,6 @@ export function inventoryStockThresholdStored(_item = {}, value = null) {
   if (!Number.isFinite(number) || number < 0)
     throw new Error('Укажите неотрицательный минимум и цель.');
   return number;
-}
-
-// Actual balance is stored in grams, while thresholds are set in tubes.
-// Convert balance only for recommendation comparisons. Physical containerCount
-// is a separate measurement and must not be used as remaining content.
-export function inventoryStockBalanceInThresholdUnits(item = {}) {
-  // The canonical server decides conversion. An explicit null means unknown,
-  // not grams disguised as pieces; never use a speculative fallback in that case.
-  if (Object.prototype.hasOwnProperty.call(item, 'balanceInThresholdUnit')) {
-    if (item.balanceInThresholdUnit == null) return null;
-    const precise = Number(item.balanceInThresholdUnit);
-    return Number.isFinite(precise) && precise >= 0 ? precise : null;
-  }
-  const balance = Number(item.balance);
-  if (!Number.isFinite(balance) || balance < 0) return null;
-  if (!isWeighedInventoryItem(item)) return balance;
-  const configured = Number(item.packageQuantity);
-  // Zero grams is zero tubes even when package capacity is not configured.
-  if (balance === 0) return 0;
-  // Core exposes netPackageWeight from grossWeight minus tareWeight. This is
-  // an actual known net weight of one tube, not a guessed physical count.
-  const knownNetWeight = Number(item.netPackageWeight);
-  const size = Number.isFinite(configured) && configured > 0 ? configured
-    : Number.isFinite(knownNetWeight) && knownNetWeight > 0 ? knownNetWeight
-    : null;
-  if (size == null) return null;
-  return balance / size;
 }
 
 // Same warehouse quantities and threshold units for catalog, order and manual links.
