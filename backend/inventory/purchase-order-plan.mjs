@@ -175,3 +175,35 @@ export function planSupplierReturn({order,items,claims,balances,command,clock}){
   }
   return {occurredAt:occurredAt.toISOString(),lines,claims:claimParts,note:txt(command.note)||'Возврат товара поставщику'};
 }
+
+function warehouseDate(raw,clock,title){
+  const timestamp=new Date(String(raw==null||raw===''?clock:raw));
+  if(!Number.isFinite(timestamp.getTime()))throw Error(title);
+  return timestamp.toISOString();
+}
+export function planPurchaseOrderPayment({order,command,clock}){
+  const walletId=txt(command?.walletId),walletName=txt(command?.walletName);
+  if(!walletId)throw Error('Выберите кошелёк');
+  const paidAt=warehouseDate(command.paidAt,clock,'Проверьте дату оплаты');
+  if(['paid','received'].includes(order?.status))return {noop:true};
+  if(order?.status!=='formed')throw Error('Нельзя оплатить заказ в текущем состоянии');
+  if(!order.lines?.length)throw Error('В заказе нет товаров');
+  return {noop:false,paidAt,walletId,walletName,
+    lines:order.lines.map(line=>({name:line.name,packages:line.packages,packPrice:decimal(line.packPrice)}))};
+}
+export function planSupplierClaimSettlement({claim,previous,claimId,command,clock}){
+  const id=txt(command?.settlementId),walletId=txt(command?.walletId),walletName=txt(command?.walletName);
+  const amount=Number(String(command?.amount??'').replace(',','.'));
+  if(!id||id.length>128)throw Error('Не указан идентификатор погашения.');
+  if(!walletId||!walletName)throw Error('Выберите кошелёк поступления.');
+  if(!Number.isFinite(amount)||amount<=0||Math.round(amount*100)/100!==amount)throw Error('Проверьте сумму возврата.');
+  const occurredAt=warehouseDate(command.occurredAt,clock,'Дата возврата денег: неверная дата.');
+  if(previous){
+    if(previous.claimId===claimId&&decimal(previous.amount)===amount)return {noop:true};
+    throw Error('Идентификатор погашения уже использован.');
+  }
+  if(!claim)throw Error('Задолженность поставщика не найдена.');
+  if(amount>decimal(claim.amount)-decimal(claim.settledAmount)+0.001)throw Error('Сумма превышает задолженность поставщика.');
+  return {noop:false,settlementId:id,walletId,walletName,amount,occurredAt,
+    nextAmount:Math.round((decimal(claim.settledAmount)+amount)*100)/100};
+}
