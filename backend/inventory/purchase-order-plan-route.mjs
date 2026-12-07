@@ -1,3 +1,4 @@
+import { planWarehouseTimeline } from './warehouse-timeline-plan.mjs';
 import { planStockCard } from './stock-card-plan.mjs';
 import { planCatalogPeriod, planCatalogRevision, planCatalogRelinks } from './catalog-revision-plan.mjs';
 import { planCounterpartyCard, planCounterpartyActivePriceList, planCounterpartyDiscounts } from './counterparty-plan.mjs';
@@ -23,8 +24,8 @@ export function createPurchaseOrderPlanHandler(){
         data.push(part);
       }
       const {intent,revision,facts}=JSON.parse(Buffer.concat(data).toString('utf8'));
-      if(!/^[a-f0-9]{64}$/.test(revision??'')||!facts||!['lines','supplier','receipt','return','pay','claim-settlement','transfer','counterparty-card','counterparty-price-list','counterparty-discounts','catalog-period','catalog-revision','catalog-relinks','stock-card'].includes(intent))throw Error('Некорректный запрос заказа.');
-      return send(200,{revision,plan:intent==='lines'?planPurchaseOrderItems(facts):intent==='supplier'?planOrderSupplier(facts):intent==='receipt'?planPurchaseOrderReceipt(facts):intent==='return'?planSupplierReturn(facts):intent==='pay'?planPurchaseOrderPayment(facts):intent==='claim-settlement'?planSupplierClaimSettlement(facts):intent==='transfer'?planStockTransfer(facts):intent==='counterparty-card'?planCounterpartyCard(facts):intent==='counterparty-price-list'?planCounterpartyActivePriceList(facts):intent==='counterparty-discounts'?planCounterpartyDiscounts(facts):intent==='catalog-period'?planCatalogPeriod(facts):intent==='catalog-revision'?planCatalogRevision(facts):intent==='catalog-relinks'?planCatalogRelinks(facts):planStockCard(facts)});
+      if(!/^[a-f0-9]{64}$/.test(revision??'')||!facts||!['lines','supplier','receipt','return','pay','claim-settlement','transfer','counterparty-card','counterparty-price-list','counterparty-discounts','catalog-period','catalog-revision','catalog-relinks','stock-card','warehouse-timeline'].includes(intent))throw Error('Некорректный запрос заказа.');
+      return send(200,{revision,plan:intent==='lines'?planPurchaseOrderItems(facts):intent==='supplier'?planOrderSupplier(facts):intent==='receipt'?planPurchaseOrderReceipt(facts):intent==='return'?planSupplierReturn(facts):intent==='pay'?planPurchaseOrderPayment(facts):intent==='claim-settlement'?planSupplierClaimSettlement(facts):intent==='transfer'?planStockTransfer(facts):intent==='counterparty-card'?planCounterpartyCard(facts):intent==='counterparty-price-list'?planCounterpartyActivePriceList(facts):intent==='counterparty-discounts'?planCounterpartyDiscounts(facts):intent==='catalog-period'?planCatalogPeriod(facts):intent==='catalog-revision'?planCatalogRevision(facts):intent==='catalog-relinks'?planCatalogRelinks(facts):intent==='stock-card'?planStockCard(facts):planWarehouseTimeline(facts)});
     }catch(error){return send(400,{message:error instanceof Error?error.message:'Некорректный запрос заказа.'});}
   };
 }
