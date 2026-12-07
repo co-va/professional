@@ -116,3 +116,19 @@ export function planResourceUse({quantity,limit,unit,action,stockQuantity,progre
   return { amount, remaining: round(remaining), writeOffQuantity: units ? round(units * stockAmount) : null,
     lineNote: 'Использование: ' + String(amount) + ' ' + unit };
 }
+
+export function planStorageLocation({operation,name,otherNames,balances,unfinished}) {
+  if (operation === 'archive') {
+    if (balances.some(value => Math.abs(Number(value)) > 0.000001))
+      throw Error('Нельзя закрыть место хранения с остатками.');
+    if (unfinished) throw Error('Здесь есть незавершённый ресурс использования.');
+    return { archive: true };
+  }
+  if (operation !== 'rename') throw Error('Некорректное действие с местом хранения.');
+  const label = String(name ?? '').trim();
+  if (!label || label.length > 120) throw Error('Название места хранения: 1–120 символов.');
+  const key = value => String(value).toLocaleLowerCase('ru-RU');
+  if (key(label) === 'основное' || otherNames.some(other => key(other) === key(label)))
+    throw Error('Такое место хранения уже существует.');
+  return { name: label };
+}
