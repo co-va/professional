@@ -39,7 +39,7 @@ import { flushBusinessPersistence } from '../business-persistence.js';
 import { loadWalletCatalog } from '../runtime/auxiliary-state.js';
 import { getProfile } from '../profile/data.js';
 import { readOnlyReceipt } from '../../ui/receipt/index.js';
-import { supportsFinancePrepayment, recordPaymentTiming, recordPaymentPresentation } from '../finance/prepayment-model.js';
+import { supportsFinancePrepayment, recordPaymentTiming, recordPaymentPresentation, canOpenRecordPrepayment } from '../finance/prepayment-model.js';
 
 const money = (value) => `${new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 }).format(Number(value || 0)).replaceAll('\u00a0', ' ')} ₽`;
 const paymentInFlightRecords = new Set();
@@ -313,7 +313,7 @@ async function openPaymentEntry(record, onCompleted = () => {}) {
     }
     total = Math.max(0, Number(settlement?.planTotal || 0) - Number(state?.paidTotal || 0));
     gratuityOnly = total <= 0.009 && Number(settlement?.serviceTotal || 0) > 0.009;
-    if(prepayment&&(total<=0.01||settlement.items?.some(i=>i.sourceType==='product')||Number(settlement.pricePercent||0)>0))throw new Error('Для этой записи предоплата пока недоступна.');
+    if(prepayment&&!canOpenRecordPrepayment(verifiedRecord,state,settlement,paymentWorkplaceTimeZone(verifiedRecord)))throw new Error('Для этой записи предоплата пока недоступна.');
     [deposits, personalAccount] = gratuityOnly||prepayment
       ? [[], null]
       : await Promise.all([
