@@ -2,7 +2,7 @@ import { apiRequest, apiResponseJson as responseJson } from '../auth.js';
 import { flushBusinessPersistence } from '../business-persistence.js';
 import { applyFinancePatch, hydrateFinanceFromServer } from './data.js';
 import { financialNumber } from './rules.js';
-import { tryProfessionalJournalCash } from './journal-cash-client.js';
+import { tryProfessionalJournalCash, tryProfessionalJournalCashRefund } from './journal-cash-client.js';
 import { supportsFinancePrepayment } from './prepayment-model.js';
 import './read.js';
 
@@ -261,9 +261,20 @@ export async function cancelPaymentOperation(paymentId, options = {}) {
   return cancelFinanceOperation(paymentId, options);
 }
 
-export async function recordRefundExpense(paymentId, { reason = '', amount = null, walletId = '', walletName = '', occurredAt = null } = {}) {
+export async function recordRefundExpense(paymentId, { recordId = '', reason = '', amount = null, walletId = '', walletName = '', occurredAt = null } = {}) {
   const id = String(paymentId || '');
   if (!id || !occurredAt) return null;
+  const date=occurredAt instanceof Date ? occurredAt.toISOString() : occurredAt;
+  const prepared=await tryProfessionalJournalCashRefund(recordId,id,{reason,amount,walletId,occurredAt:date});
+  if(prepared){
+    const state=await refreshFinanceState();
+    const refund=operationProjection(state.operations.find(item=>item.operationId===prepared.operationId));
+    if(!refund)throw new Error('Возврат сохранён, но ещё не появился в Журнале. Обновите экран.');
+    prepared.finish();
+    notifyFinanceChanged({action:'refund',paymentId:refund.id,originalPaymentId:id,total:refund.total,
+      serviceAmount:refund.serviceAmount,tips:refund.tips,source:refund.source||null});
+    return refund;
+  }
   const response = await apiRequest(`/finance/operations/${encodeURIComponent(id)}/refund`, {
     method: 'POST',
     body: JSON.stringify({ reason, amount, walletId, walletName, occurredAt: occurredAt instanceof Date ? occurredAt.toISOString() : occurredAt }),

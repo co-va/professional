@@ -691,6 +691,7 @@ async function openPaymentRefund(record, payment, onSaved) {
     sync();
     try {
       const refund = await recordRefundExpense(payment.id, {
+        recordId: record.id,
         amount,
         walletId: wallet?.id || '',
         walletName: wallet?.name || '',

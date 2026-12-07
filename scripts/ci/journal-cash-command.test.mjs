@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {createServer} from 'node:http';
+import {prepareJournalCashRefund,previewJournalCashRefund} from '../../professional/finance/cash-refund-command.js';
 import {prepareJournalCashPayment} from '../../professional/finance/cash-payment-command.js';
 import {createJournalCashHandler} from '../../backend/finance/journal-cash-route.mjs';
 
@@ -80,4 +81,25 @@ test('partial cash, outstanding debt and next payment reuse the same settlement 
     requestId:'stale-payment-1',allocations:[{walletId:'cash',amount:1000}],
     serviceAmount:1000,expectedDue:3000,tips:0,
   },{operationId:'stale',now}),/PAYMENT_AMOUNT_CHANGED/);
+});
+
+test('Professional refunds a cash receipt against the saved position parts, never above the outstanding receipt',()=>{
+  const base=facts();
+  const paid=prepareJournalCashPayment(base,command,{operationId:'paid-1',now});
+  base.settlement=paid.settlement;
+  base.payments.push({kind:'payment',status:'completed',data:paid.data,operationId:'paid-1'});
+  const refundInput={requestId:'refund-1001',originalOperationId:'paid-1',amount:1300,walletId:'cash',occurredAt:now.toISOString()};
+  const refund=prepareJournalCashRefund(base,refundInput,{operationId:'refund-1'});
+  assert.equal(refund.kind,'refund');
+  assert.equal(refund.originalOperationId,'paid-1');
+  assert.equal(refund.dueAfter,1300);
+  assert.deepEqual(refund.data.positionMovements.map(x=>[x.positionId,x.amount]),[['p1',1200],['p2',100]]);
+  assert.deepEqual(refund.entries.map(x=>[x.direction,x.economicType,x.amount]),[['OUT','SERVICE_REFUND',1300]]);
+  base.payments.push({kind:'refund',status:'completed',data:refund.data,operationId:'refund-1',originalOperationId:'paid-1'});
+  assert.equal(previewJournalCashRefund(base,'paid-1').remaining,1900);
+  assert.throws(()=>prepareJournalCashRefund(base,{...refundInput,amount:1901},{operationId:'invalid'}),/PAYMENT_AMOUNT_CHANGED/);
+  const rest=prepareJournalCashRefund(base,{...refundInput,amount:1900},{operationId:'refund-2'});
+  assert.deepEqual(rest.entries.map(x=>[x.direction,x.economicType,x.amount]),
+    [['OUT','SERVICE_REFUND',1700],['OUT','TIPS_REFUND',200]]);
+  assert.equal(rest.dueAfter,3000);
 });

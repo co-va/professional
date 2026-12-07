@@ -11,7 +11,7 @@ COPY nginx.conf /etc/nginx/conf.d/default.conf
 COPY nginx-api.conf /etc/nginx/professional-api.conf
 COPY --from=build /src/node_modules /opt/professional-preview-builder/node_modules
 COPY --from=build /src/backend/ /opt/professional-preview-builder/backend/
-COPY --from=build /src/professional/finance/cash-payment-command.js /src/professional/finance/journal-payment-plan.js /opt/professional-preview-builder/professional/finance/
+COPY --from=build /src/professional/finance/cash-payment-command.js /src/professional/finance/cash-refund-command.js /src/professional/finance/journal-payment-plan.js /opt/professional-preview-builder/professional/finance/
 COPY --from=build /src/core/finance/rules.js /src/core/finance/prepayment-model.js /opt/professional-preview-builder/core/finance/
 COPY --from=build /src/core/time/zone.js /src/core/time/math.js /src/core/time/payment-date.js /opt/professional-preview-builder/core/time/
 COPY scripts/build-web.mjs /opt/professional-preview-builder/build-web.mjs
