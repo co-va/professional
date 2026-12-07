@@ -98,3 +98,21 @@ export function planStockTargets({input, minStock}) {
     throw Error('Желаемый остаток должен быть больше критического.');
   return { mode, targetStock, locations: [...targets].map(([locationId, targetStock]) => ({locationId, targetStock})) };
 }
+
+export function planResourceUse({quantity,limit,unit,action,stockQuantity,progress,available}) {
+  const EPSILON = 0.000001;
+  const amount = quantity == null || quantity === '' ? null : Number(String(quantity).replace(',', '.'));
+  if (amount === null) throw Error('Укажите позицию и количество использования.');
+  if (!Number.isFinite(amount) || amount <= 0)
+    throw Error('Количество использования: укажите положительное число.');
+  if (!(Number(limit) > 0) || !unit) throw Error('Сначала настройте ресурс в карточке товара.');
+  const next = Number(progress) + amount;
+  const units = action === 'WRITE_OFF' ? Math.floor((next + EPSILON) / Number(limit)) : 0;
+  const remaining = action === 'WRITE_OFF' ? Math.max(0, next - units * Number(limit)) : next;
+  const stockAmount = Number(stockQuantity ?? 1);
+  if (Number(available) + EPSILON < Math.max(units * stockAmount, stockAmount))
+    throw Error('Недостаточно товара для использования в выбранном месте хранения.');
+  const round = value => Math.round(value * 1000) / 1000;
+  return { amount, remaining: round(remaining), writeOffQuantity: units ? round(units * stockAmount) : null,
+    lineNote: 'Использование: ' + String(amount) + ' ' + unit };
+}
