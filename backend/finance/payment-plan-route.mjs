@@ -25,6 +25,8 @@ import { planSpecialFinance } from './special-finance-plan.mjs';
 import { planDepositBalanceMovement } from './deposit-balance-plan.mjs';
 import { depositHistoricalLedger } from './deposit-net-ledger.mjs';
 
+import { splitCashByComponent } from './cash-component-plan.mjs';
+
 const ROOT = '/finance/payment-plan';
 const reference = /^[wd][0-9]{1,6}$/;
 const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -100,7 +102,11 @@ const manualLine = value => shape(value, {
   ref: ref => typeof ref === 'string' && /^i[0-9]{1,6}$/.test(ref), quantity: amount, unitPrice: amount,
 });
 const manualAllocation = value => shape(value, { ref:manualWallet, amount });
+const cashComponentWallet = value => shape(value, {
+  walletId: value => typeof value === 'string' && /^w[0-9]{1,6}$/.test(value), amount, systemCash:optionalBoolean,
+});
 const inputs = {
+  'cash-components': { allocations:optionalList(cashComponentWallet), serviceAmount:amount, tips:amount },
   'deposit-activity': { mode: value=>['consume','restore','reconsume'].includes(value), row:historyRow,
     operations:optionalList(historyOperation), allocation:value=>shape(value,{ amount, principalAmount:amount, benefitAmount:amount }),
     eligibilityDay:priceDay, paymentDay:priceDay, today:priceDay, historical:optionalBoolean, withdrawalPresent:optionalBoolean },
@@ -162,7 +168,12 @@ const planners = { funding: planPaymentFunding, refund: planPaymentRefund,
   'discount-payment': planDepositDiscountPayment, 'discount-refund': planDepositDiscountRefund,
   'price-condition': planFinancePriceCondition, 'deposit-expiry': planDepositExpiry, 'deposit-opening': planDepositOpening, 'deposit-funding': planDepositFunding, 'deposit-history': planDepositHistory, 'personal-account': planPersonalAccount,
   'settlement-execution': planSettlementExecution, 'personal-refund': planPersonalAccountRefund, 'operation-change': planOperationChange, 'canonical-settlement': planCanonicalFinanceSettlement, 'manual-finance': planManualFinance, 'special-finance': planSpecialFinance, 'deposit-activity':planDepositBalanceMovement,
-  'deposit-net-replay': ({operations,row,at,charge})=>depositHistoricalLedger(operations,row.depositId,row.terms,new Date(at),charge) };
+  'deposit-net-replay': ({operations,row,at,charge})=>depositHistoricalLedger(operations,row.depositId,row.terms,new Date(at),charge),
+  'cash-components': ({allocations,serviceAmount,tips})=>{
+    const entries=splitCashByComponent(allocations??[],serviceAmount,tips);
+    if(!entries)throw new Error('Сумма по кошелькам не совпадает с оплатой');
+    return { entries };
+  } };
 
 export function createPaymentPlanHandler() {
   return async (req, res) => {
