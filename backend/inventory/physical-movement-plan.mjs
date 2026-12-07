@@ -1,0 +1,70 @@
+import { canonicalInventoryUnit, stockQuantityForUnit } from './stock-movement-quantity.mjs';
+const OUT=new Set(['CONSUMPTION','SALE','WRITE_OFF','SUPPLIER_RETURN']), IN=new Set(['RECEIPT','RETURN']);
+const KINDS=new Set([...OUT,...IN,'ADJUSTMENT','CORRECTION']);
+const txt=value=>String(value??'').trim();
+const num=(value,fallback=0)=>{
+  const n=Number(String(value??'').replace(',','.'));
+  return Number.isFinite(n)?n:fallback;
+};
+const positive=value=>value==null||value===''?null:Math.max(0,num(value,NaN));
+function count(value,label,allowNegative=false){
+  if(value==null||value==='')return null;
+  const n=num(value,NaN);
+  if(!Number.isSafeInteger(n)||Math.abs(n)>2147483647||(!allowNegative&&n<0))throw Error(label+': укажите целое число.');
+  return n;
+}
+export function normalizePhysicalLines(kind,rows,items){
+  if(!KINDS.has(kind))throw Error('Неизвестный тип складского движения');
+  const byId=new Map(items.map(item=>[item.itemId,item])),result=[];
+  for(const row of Array.isArray(rows)?rows:[]){
+    const id=txt(row?.itemId),signed=num(row?.quantity),provided=txt(row?.direction).toUpperCase();
+    const direction=['IN','OUT'].includes(provided)?provided:IN.has(kind)?'IN':OUT.has(kind)?'OUT':signed<0?'OUT':'IN';
+    let quantity=Math.abs(signed);
+    const containerDelta=count(row?.containerDelta,'Изменение тюбиков',true);
+    const actualContainerCount=count(row?.actualContainerCount,'Фактические тюбики');
+    if(!id||!(quantity>0||containerDelta!==null&&containerDelta!==0||kind==='ADJUSTMENT'&&actualContainerCount!==null))continue;
+    const item=byId.get(id);
+    if(!item)throw Error('Одна из позиций склада не найдена');
+    const unit=txt(row.quantityUnit);
+    if(unit){
+      const net=item.grossWeight!=null&&item.tareWeight!=null?num(item.grossWeight)-num(item.tareWeight):null;
+      quantity=stockQuantityForUnit({...item,netPackageWeight:net},quantity,unit);
+      if(canonicalInventoryUnit(unit)==='шт.'&&canonicalInventoryUnit(item.unit)==='шт.'&&!Number.isSafeInteger(quantity))
+        throw Error('Количество штук должно быть целым');
+    }
+    const discount=positive(row.discountPercent);
+    result.push({itemId:id,quantity,direction,storageLocationId:txt(row.storageLocationId)||'primary',quantityUnit:unit,
+      unitCost:positive(row.unitCost??row.actualPrice),expectedQuantity:positive(row.expectedQuantity),actualQuantity:positive(row.actualQuantity),
+      containerDelta,expectedContainerCount:count(row.expectedContainerCount,'Учётные тюбики'),actualContainerCount,
+      supplier:txt(row.supplier),offerId:txt(row.offerId),listPrice:positive(row.listPrice),
+      discountPercent:discount==null?null:Math.min(100,discount),note:txt(row.note)});
+  }
+  return result;
+}
+export function planPhysicalMovement({kind,rows,items,normalizeOnly}){
+  const lines=normalizePhysicalLines(kind,rows,items);
+  if(normalizeOnly)return {lines};
+  if(!lines.length)throw Error('Добавьте хотя бы одну позицию');
+  const known=new Map(items.map(item=>[item.itemId,item.containerCount==null?null:Number(item.containerCount)]));
+  return {lines:lines.map(line=>{
+    const before=known.get(line.itemId);
+    let next=before,delta=line.containerDelta;
+    if(delta!==null&&line.actualContainerCount===null){
+      if(kind==='RECEIPT'&&delta<0)throw Error('Приход не может уменьшать число тюбиков.');
+      if(['CONSUMPTION','SALE','WRITE_OFF'].includes(kind)&&delta>0)throw Error('Расход не может увеличивать число тюбиков.');
+    }
+    if(kind==='ADJUSTMENT'&&line.actualContainerCount!==null){
+      if(line.expectedContainerCount!==before)throw Error('Количество тюбиков изменилось. Повторите инвентаризацию.');
+      next=line.actualContainerCount;
+      delta=before===null?null:next-before;
+    }else if(line.actualContainerCount!==null){
+      throw Error('Фактическое число тюбиков задаётся только инвентаризацией.');
+    }else if(delta!==null&&before!==null){
+      next=before+delta;
+      if(next<0)throw Error('Нельзя списать больше тюбиков, чем числится.');
+    }
+    known.set(line.itemId,next);
+    return {...line,beforeContainers:before,nextContainers:next,plannedContainerDelta:delta,
+      expectedContainerCount:kind==='ADJUSTMENT'&&line.actualContainerCount!==null?before:line.expectedContainerCount};
+  })};
+}
