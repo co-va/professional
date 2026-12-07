@@ -2471,11 +2471,7 @@ try {
   assert.match((await paymentText()).replace(/\s/g,''),/^Коплате:14200₽$/,'Same header labels the remaining balance after the advance');
   console.log('PASS: saved partial advance is visible in the card and deducted from the header balance');
   // Use the real existing paid-record Q and payment menu, not a mock view.
-  await page.evaluate(() => {
-    const u = new URL(location.href);
-    u.searchParams.set('payment-purpose', 'example');
-    history.replaceState(history.state, '', u);
-  });
+  // No query parameter: the regular Preview editor shows purpose as well.
   const purposeWrites = [];
   const recordWriteWatch = (request) => {
     if (isApi(request.url()) && !['GET','HEAD','OPTIONS'].includes(request.method()) &&
@@ -2499,8 +2495,17 @@ try {
   const summary = assignment.locator('[data-payment-purpose-result]');
   assert.match((await summary.innerText()).replace(/\s/g,''), /Зачётизплатежа1000₽.*Долгподепозиту45000₽/);
   assert.ok(!(await assignment.locator('[data-record-payment-original-fields]').isVisible()));
-  assert.equal(await assignment.locator('[data-record-payment-correction-submit]').count(),0);
-  await assignment.locator('[data-payment-purpose-try]').click();
+  assert.equal(await page.locator('[data-record-payment-correction-submit]').count(),0);
+  const tryPurpose = page.locator('[data-payment-purpose-try]');
+  const checkGeometry = await tryPurpose.evaluate(node => {
+    const header = node.closest('[data-v2-q-header]');
+    const back = header?.querySelector('[data-v2-z-dismiss]');
+    const r = node.getBoundingClientRect(), b = back?.getBoundingClientRect();
+    return { top: !!header, right: !!b && r.left > b.right, compact: r.width < 190,
+      sameRow: !!b && Math.abs(r.y+r.height/2-b.y-b.height/2)<4 };
+  });
+  assert.deepEqual(checkGeometry,{top:true,right:true,compact:true,sameRow:true});
+  await tryPurpose.click();
   assert.match(await assignment.locator('[data-payment-purpose-status]').innerText(),/Исходный платёж и кошелёк не изменились/);
   assert.deepEqual(purposeWrites, [], 'Purpose example never mutates Core');
   page.off('request', recordWriteWatch);
