@@ -2660,7 +2660,7 @@ try {
   assert.deepEqual(await split.locator('[data-payment-allocation-amount]').evaluateAll(nodes=>nodes.map(n=>n.value)),['400','600']);
   console.log('PASS: two wallets retain separate full-width source and amount fields under one purpose');
   journalSplitAdvance=false;
-  twoReceiptAt='2026-01-04T15:15:00Z';
+  twoReceiptAt='2026-01-04T15:15:27.347Z';
   await openPriceRecord();
   await existingRecordQ.locator('[data-record-view-actions]').click();
   await editPayment.click();
@@ -2685,7 +2685,7 @@ try {
   assert.equal(await secondDate.inputValue(),'2026-01-03');
   assert.equal(receiptCorrectionWrites.length,1);
   assert.equal(receiptCorrectionWrites[0].id,'smoke-second-advance');
-  assert.equal(receiptCorrectionWrites[0].patch.occurredAt,'2026-01-03T15:15:00.000Z');
+  assert.equal(receiptCorrectionWrites[0].patch.occurredAt,'2026-01-03T15:15:27.347Z');
   assert.equal(receiptCorrectionWrites[0].patch.serviceAmount,500);
   assert.equal(await oldDate.inputValue(),'2026-01-04');
   assert.equal((await receiptA.locator('[data-payment-allocation-amount="0"]').inputValue()).replace(/\s/g,''),'1000');
