@@ -254,7 +254,7 @@ try {
     {id:'smoke-catalog-c',name:'Крем другой марки',brand:'Марка Б',category:'Красители',unit:'шт.',listPrice:300}];
   const journalWorkplaceFixture=[{key:'smoke-day-a',name:'Тестовое пространство A',from:'09:00',to:'12:00',timeZone:'Europe/Moscow',color:'#AB80DE'},{key:'smoke-day-b',name:'Тестовое пространство B',from:'10:00',to:'13:00',timeZone:'Europe/Moscow',color:'#6CA57C'}];
   let journalWorkplaces=[],journalDays=[],journalTestProcedures=[],journalTestRecords=[],journalDepositFailure=false;
-  let journalPriceFixture=false, journalPriceSettlement=null, journalPrepaymentFixture=false, prepaymentWrites=0, journalPaidFixture=0, journalSplitAdvance=false;
+  let journalPriceFixture=false, journalPriceSettlement=null, journalPrepaymentFixture=false, prepaymentWrites=0, journalPaidFixture=0, journalSplitAdvance=false, twoReceiptAt='', receiptCorrectionWrites=[];
   let movementWrite=null,orderAssociationWrite=null,smokeCriteria=[];
   let repairWrites=0,repairReads=0;
   let timelineFixture=false,costReads=0,quoteReads=0;const datedQuotes=[];
@@ -311,8 +311,17 @@ try {
         const finance=()=>({articleCatalog:[{articleId:'mechanism-services',values:[{valueId:'services-prepayment',routes:['SERVICE_PREPAYMENT']}]}],settlements:[{source,settlement:journalPriceSettlement}],
           operations:journalPaidFixture?[{operationId:'smoke-existing-advance',kind:'payment',status:'completed',source,
             occurredAt:'2026-01-04T12:00:00Z',data:{paymentTiming:'prepayment',total:journalPaidFixture,serviceAmount:journalPaidFixture,
-              settlement:journalPriceSettlement,allocations:journalSplitAdvance?[{walletId:'smoke-wallet-0',amount:400},{walletId:'smoke-wallet-1',amount:600}]:[{walletId:'smoke-wallet-0',amount:journalPaidFixture}]}}]:[],ledger:[]});
+              settlement:journalPriceSettlement,allocations:journalSplitAdvance?[{walletId:'smoke-wallet-0',amount:400},{walletId:'smoke-wallet-1',amount:600}]:[{walletId:'smoke-wallet-0',amount:journalPaidFixture}]}},
+            ...(twoReceiptAt?[{operationId:'smoke-second-advance',kind:'payment',status:'completed',source,
+              occurredAt:twoReceiptAt,data:{paymentTiming:'prepayment',total:500,serviceAmount:500,
+              settlement:journalPriceSettlement,allocations:[{walletId:'smoke-wallet-1',amount:500}]}}]:[])]:[],ledger:[]});
         if(url.pathname.endsWith('/auxiliary-state/finance'))return reply({wallets:smokeWallets,investments:[],loans:[]});
+        if(r.request().method()==='PUT'&&/\/finance\/operations\/smoke-(existing|second)-advance$/.test(url.pathname)){
+          const id=url.pathname.split('/').at(-1), patch=r.request().postDataJSON();
+          receiptCorrectionWrites.push({id,patch});
+          if(id==='smoke-second-advance')twoReceiptAt=patch.occurredAt;
+          return reply(finance());
+        }
         if(url.pathname.endsWith('/finance')&&r.request().method()==='GET')return reply(finance());
         if(url.pathname.endsWith('/finance/settlements/record/smoke-price-record')&&r.request().method()==='PUT'){journalPriceSettlement=r.request().postDataJSON().settlement;return reply(finance());}
         if(url.pathname.endsWith('/business-state/records/smoke-price-record')&&r.request().method()==='PUT'){journalTestRecords=[r.request().postDataJSON().record];return reply(journalTestRecords[0]);}
@@ -2650,6 +2659,38 @@ try {
   assert.equal(await assignment.locator('[name="recordPaymentPurpose"]').count(),1,'One purpose applies to all payment sources');
   assert.deepEqual(await split.locator('[data-payment-allocation-amount]').evaluateAll(nodes=>nodes.map(n=>n.value)),['400','600']);
   console.log('PASS: two wallets retain separate full-width source and amount fields under one purpose');
+  journalSplitAdvance=false;
+  twoReceiptAt='2026-01-04T15:15:00Z';
+  await openPriceRecord();
+  await existingRecordQ.locator('[data-record-view-actions]').click();
+  await editPayment.click();
+  const receiptA=assignment.locator('[data-record-payment-receipt="smoke-existing-advance"]');
+  const receiptB=assignment.locator('[data-record-payment-receipt="smoke-second-advance"]');
+  await receiptB.waitFor({state:'visible'});
+  assert.equal(await assignment.locator('.list-entry').count(),0);
+  assert.deepEqual((await assignment.locator('[data-record-payment-correction-summary]').allTextContents()).map(text=>text.replace(/\s/g,'')),['1000₽','500₽']);
+  assert.equal(await receiptA.locator('[name="recordPaymentPurpose"]').count(),1);
+  assert.equal(await receiptB.locator('[name="recordPaymentPurpose"]').count(),1);
+  const oldDate=receiptA.locator('[name="recordPaymentCorrectionDate"]');
+  const secondDate=receiptB.locator('[name="recordPaymentCorrectionDate"]');
+  assert.equal(await oldDate.inputValue(),'2026-01-04');
+  assert.equal(await secondDate.inputValue(),'2026-01-04');
+  assert.doesNotMatch(await assignment.innerText(),/15:15|18:15/,'Exact time is retained but not shown');
+  await secondDate.evaluate(n=>{n.value='2026-01-03';n.dispatchEvent(new Event('change',{bubbles:true}));});
+  await Promise.all([
+    page.waitForResponse(res=>res.request().method()==='PUT'&&res.url().endsWith('/finance/operations/smoke-second-advance')&&res.ok()),
+    page.locator('[data-record-payment-correction-submit]').click(),
+  ]);
+  await page.locator('[data-record-payment-correction-submit]').waitFor({state:'detached'});
+  assert.equal(await secondDate.inputValue(),'2026-01-03');
+  assert.equal(receiptCorrectionWrites.length,1);
+  assert.equal(receiptCorrectionWrites[0].id,'smoke-second-advance');
+  assert.equal(receiptCorrectionWrites[0].patch.occurredAt,'2026-01-03T15:15:00.000Z');
+  assert.equal(receiptCorrectionWrites[0].patch.serviceAmount,500);
+  assert.equal(await oldDate.inputValue(),'2026-01-04');
+  assert.equal((await receiptA.locator('[data-payment-allocation-amount="0"]').inputValue()).replace(/\s/g,''),'1000');
+  console.log('PASS: two separately editable receipts in a single Q; saving one retains its exact time and never changes the other receipt');
+
 
 
 
