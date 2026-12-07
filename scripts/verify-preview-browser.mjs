@@ -2597,14 +2597,17 @@ try {
   assert.deepEqual(await paymentColumn.locator('button').allTextContents(),['Изменить','Возврат']);
   const groupGeometry = await recordActions.locator('.two-column-layout').evaluate(node => {
     const [left,right] = [...node.children].map(c=>c.getBoundingClientRect());
-    const remove = node.parentElement.querySelector('[data-record-view-delete]').getBoundingClientRect();
+    const footer = node.parentElement.querySelector('.record-payment-menu-footer');
+    const remove = footer.querySelector('[data-record-view-delete]').getBoundingClientRect();
+    const row = node.getBoundingClientRect();
     const headings=[...node.querySelectorAll('h3')];
     return { twoColumns: right.left > left.left && Math.abs(left.top-right.top)<2,
       compactRight: remove.width>38 && remove.width<120 && Math.abs(remove.right-right.right)<4,
+      separateFooter: remove.top-row.bottom>=10 && Math.abs(footer.getBoundingClientRect().width-row.width)<4,
       boldHeadings: headings.length===2 && headings.every(h=>Number(getComputedStyle(h).fontWeight)>=700),
-      geometry: { width:remove.width, right:remove.right, columnRight:right.right } };
+      geometry: { width:remove.width, right:remove.right, columnRight:right.right, gap:remove.top-row.bottom } };
   });
-  assert.ok(groupGeometry.twoColumns&&groupGeometry.compactRight&&groupGeometry.boldHeadings,JSON.stringify(groupGeometry));
+  assert.ok(groupGeometry.twoColumns&&groupGeometry.compactRight&&groupGeometry.boldHeadings&&groupGeometry.separateFooter,JSON.stringify(groupGeometry));
   assert.equal(await recordActions.locator('[data-record-view-delete]').innerText(),'Удалить');
   await recordActions.locator('[data-record-view-correct]').click();
   const timeAction = page.locator('[data-records-correct-time]');
