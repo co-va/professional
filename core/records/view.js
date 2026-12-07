@@ -754,12 +754,12 @@ export function openRecordView(record, {
     const tipsOnlyAvailable = !cancelled && !readOnlyHistory && canAcceptRecordTips(source, payment);
     const paymentSummary=recordPaymentButtonSummary(payment);
     const paymentStateLabel=`${paymentSummary.label}: ${formatMoney(paymentSummary.amount)}`;
-    const paymentClass=payment.tipsTotal>0.009?'record-payment-button--has-tips':'';
+    const paymentClass=[qTools?'ui-button--content-width':'',payment.tipsTotal>0.009?'record-payment-button--has-tips':''].filter(Boolean).join(' ');
     const paymentAria=payment.tipsTotal>0.009?`${paymentStateLabel}, есть Tips`:paymentStateLabel;
-    const paymentControl=readOnlyHistory?'':cancelled?button('Отменена',{disabled:true})
+    const paymentControl=readOnlyHistory?'':cancelled?button('Отменена',{disabled:true,className:paymentClass})
       :payment.fullyPaid&&(!tipsOnlyAvailable||!discountReady)?button(paymentStateLabel,{disabled:true,className:paymentClass,aria:paymentAria})
       :!discountReady?button(discountStatus==='loading'?'Проверяем скидку…':'Повторить проверку',{
-        data:'data-record-view-retry-discount',disabled:discountStatus==='loading',
+        data:'data-record-view-retry-discount',disabled:discountStatus==='loading',className:paymentClass,
       }):button(paymentStateLabel,{
         data:capabilities.payment?'data-record-view-payment':'',
         disabled:!capabilities.payment,className:paymentClass,aria:paymentAria,
@@ -775,7 +775,7 @@ export function openRecordView(record, {
       setRecordHeaderRows(layer, ['<div class="ui-header-actions" data-record-view-toolbar data-v2-layer-gesture-ignore>'+controls+'</div>']);
       const header=recordQHeaderHost(layer);
       header?.querySelector('[data-record-view-payment-header]')?.remove();
-      if(paymentControl)header?.insertAdjacentHTML('afterbegin','<div class="desktop-q-heading" data-record-view-payment-header data-v2-layer-gesture-ignore>'+paymentControl+'</div>');
+      if(paymentControl)header?.insertAdjacentHTML('afterbegin','<div class="desktop-q-heading" data-v2-q-navigation-action data-record-view-payment-header data-v2-layer-gesture-ignore>'+paymentControl+'</div>');
       layer.querySelector('[data-record-view-history]')?.addEventListener('click', () => void openHistory());
       layer.querySelector('[data-record-view-actions]')?.addEventListener('click', openActions);
     } else {
