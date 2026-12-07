@@ -295,8 +295,12 @@ try {
       if(journalDepositFailure&&url.pathname.endsWith('/loyalty/deposits/person/smoke-journal-person'))return r.fulfill({status:400,contentType:'application/json',body:JSON.stringify({message:'Synthetic discount request failed'})});
       if(journalPrepaymentFixture&&url.pathname.endsWith('/finance')&&r.request().method()==='GET'){
         const articleCatalog=[{articleId:'mechanism-services',values:[{valueId:'services-prepayment',routes:['SERVICE_PREPAYMENT']}]}];
-        return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({articleCatalog,settlements:[],operations:[],ledger:[]})});
+        const settlement={items:[{sourceType:'procedure',sourceId:'smoke-journal-service',name:'Тестовая услуга записи',price:1000,planAmount:1000}],serviceTotal:1000,planTotal:1000};
+        const settlements=[{source:{type:'record',id:'smoke-journal-record-a'},settlement}];
+        return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({articleCatalog,settlements,operations:[],ledger:[]})});
       }
+      if(journalPrepaymentFixture&&url.pathname.endsWith('/loyalty/deposits/person/smoke-journal-person'))
+        return r.fulfill({status:200,contentType:'application/json',body:'[]'});
       if(journalPrepaymentFixture&&url.pathname.endsWith('/finance/operations/payment')&&r.request().method()==='POST'){
         prepaymentWrites++;
         return r.fulfill({status:409,contentType:'application/json',body:'{}'});
@@ -2145,7 +2149,10 @@ try {
     await advance.waitFor({state:'detached'});
   };
   await prepaymentEntry.click();
-  await advanceAmount.waitFor({state:'visible'});
+  await advance.waitFor({state:'visible'});
+  await advanceAmount.waitFor({state:'visible',timeout:8500}).catch(async cause=>{
+    throw new Error('Prepayment entry failed to load: '+(await advance.innerText())+'; '+cause.message);
+  });
   assert.ok(await advanceAmount.isEditable(),'Amount accepts focus without a selected wallet at iPhone width');
   await advanceAmount.click();
   assert.ok(await advanceAmount.evaluate(node=>node===document.activeElement));
@@ -2164,7 +2171,10 @@ try {
   assert.ok(await advanceSubmit.isEnabled(),'A cleared optional row does not block the first');
   await closeAdvance();
   await prepaymentEntry.click();
-  await advanceAmount.waitFor({state:'visible'});
+  await advance.waitFor({state:'visible'});
+  await advanceAmount.waitFor({state:'visible',timeout:8500}).catch(async cause=>{
+    throw new Error('Prepayment entry failed to load: '+(await advance.innerText())+'; '+cause.message);
+  });
   await chooseAdvanceWallet();
   await advanceAmount.fill('500');
   assert.ok(await advanceSubmit.isEnabled(),'Choosing a wallet first still permits partial prepayment');
