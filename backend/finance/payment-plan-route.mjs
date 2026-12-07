@@ -20,6 +20,8 @@ import { planCanonicalFinanceSettlement, planFinanceRepricing, planStoredFinance
 
 import { planManualFinance } from './manual-finance-plan.mjs';
 
+import { planFinanceArticleClassification } from './article-classification-plan.mjs';
+
 import { planSpecialFinance } from './special-finance-plan.mjs';
 
 import { planDepositBalanceMovement } from './deposit-balance-plan.mjs';
@@ -109,6 +111,15 @@ const cashComponentWallet = value => shape(value, {
   walletId: value => typeof value === 'string' && /^w[0-9]{1,6}$/.test(value), amount, systemCash:optionalBoolean,
 });
 const positionRef = value => typeof value === 'string' && /^(?:[deinopwxyz][0-9]{1,6}|personal-account)?$/.test(value);
+const financeArticleRef = value => typeof value === 'string' && /^(?:[au][0-9]{1,6}|mechanism-[a-z-]{1,24}|(?:services|products|purchase|deposit|personal)-[a-z-]{1,24})?$/.test(value);
+const priceRefEntry = value => typeof value === 'string' && /^e[0-9]{1,6}$/.test(value);
+const financeArticleCode = value => typeof value === 'string' && /^[A-Z_]{0,80}$/.test(value);
+const financeDirection = value => ['IN','OUT','TRANSFER',''].includes(value);
+const financeArticleIdentity = value => shape(value,{articleId:financeArticleRef,valueId:financeArticleRef});
+const financeArticleRaw = value => shape(value,{
+  articleId:financeArticleRef,parentArticleId:financeArticleRef,systemKey:financeArticleCode,
+  economicType:financeArticleCode,direction:financeDirection,archived:optionalBoolean,
+});
 const movementKind = value => typeof value === 'string' && /^[a-z-]{0,30}$/.test(value);
 const movementRoute = value => typeof value === 'string' && /^[A-Z_]{1,60}$/.test(value);
 const movementDirection = value => ['IN','OUT','other'].includes(value);
@@ -156,6 +167,13 @@ const inputs = {
   'position-movements': { operations:optionalList(positionOperation), ledger:optionalList(positionEntry), lastId:positionRef },
   'position-deposit-details': { parts:optionalList(part), data:positionData, kind:movementKind, accounting:optionalList(positionAccounting) },
   'cash-components': { allocations:optionalList(cashComponentWallet), serviceAmount:amount, tips:amount },
+  'article-classification': { mode:value=>['snapshot','manual'].includes(value), raw:optionalList(financeArticleRaw),
+    manual:value=>shape(value,{articleId:financeArticleRef,valueId:financeArticleRef,direction:financeDirection}),
+    ledger:optionalList(value=>shape(value,{ref:priceRefEntry,registered:value=>value==null||financeArticleIdentity(value),
+      entry:value=>shape(value,{articleId:financeArticleRef,economicType:financeArticleCode,component:movementKind,direction:financeDirection}),
+      operation:value=>value==null||shape(value,{kind:movementKind,types:optionalList(value=>['product','procedure','other'].includes(value))}),
+    })),
+  },
   'imported-finance': { mode:value=>['payment','refund'].includes(value), total:amount, tips:amount, fromDeposit:optionalBoolean,
     allocations:optionalList(allocation), payment:value=>shape(value,paidFacts),
     priorRefunds:optionalList(value=>shape(value,refundFacts)) },
@@ -229,6 +247,7 @@ const planners = { funding: planPaymentFunding, refund: planPaymentRefund,
   'position-movements': ({operations,ledger,lastId})=>({positions:[...projectPositionMovements(operations,ledger,lastId)]}),
   'position-deposit-details': ({parts,data,kind,accounting})=>({parts:detailDepositPositionComponents(parts,data,kind,accounting)}),
   'imported-finance': planImportedFinance,
+  'article-classification': planFinanceArticleClassification,
   'cash-components': ({allocations,serviceAmount,tips})=>{
     const entries=splitCashByComponent(allocations??[],serviceAmount,tips);
     if(!entries)throw new Error('Сумма по кошелькам не совпадает с оплатой');
