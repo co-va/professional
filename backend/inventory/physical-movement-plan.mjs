@@ -68,3 +68,33 @@ export function planPhysicalMovement({kind,rows,items,normalizeOnly}){
       expectedContainerCount:kind==='ADJUSTMENT'&&line.actualContainerCount!==null?before:line.expectedContainerCount};
   })};
 }
+
+export function planStockTargets({input, minStock}) {
+  const clean = value => String(value ?? '').trim();
+  const mode = clean(input?.mode);
+  if (mode !== 'overall' && mode !== 'locations')
+    throw Error('Выберите расчёт: от общего или по складам.');
+  if (!Array.isArray(input.locations) || input.locations.length > 100)
+    throw Error('Передайте распределение по складам.');
+  const parseTarget = raw => {
+    if (raw == null || raw === '') return null;
+    const numeric = Number(String(raw).replace(',', '.'));
+    if (!Number.isFinite(numeric) || numeric < 0 || numeric > 999999999)
+      throw Error('Некорректный желаемый остаток.');
+    return Math.round(numeric * 1000) / 1000;
+  };
+  const targets = new Map();
+  for (const row of input.locations) {
+    const locationId = clean(row?.locationId);
+    if (!locationId || targets.has(locationId))
+      throw Error('Повторяющееся или пустое место хранения.');
+    const amount = parseTarget(row?.targetStock);
+    if (amount != null) targets.set(locationId, amount);
+  }
+  const manual = mode === 'overall' ? parseTarget(input.targetStock) : null;
+  const allocated = Math.round([...targets.values()].reduce((sum, value) => sum + value, 0) * 1000) / 1000;
+  const targetStock = manual == null ? (targets.size ? allocated : null) : Math.max(manual, allocated);
+  if (minStock != null && targetStock != null && targetStock <= Number(minStock))
+    throw Error('Желаемый остаток должен быть больше критического.');
+  return { mode, targetStock, locations: [...targets].map(([locationId, targetStock]) => ({locationId, targetStock})) };
+}
