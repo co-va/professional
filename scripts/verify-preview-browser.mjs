@@ -2485,6 +2485,11 @@ try {
   assert.equal(await editPayment.innerText(), 'Изменить платёж');
   await editPayment.click();
   const assignment = page.locator('[data-record-payment-correction-host]');
+  const paymentChoice = page.locator('[data-record-payment-correction-list] [data-record-payment-correction-id]').first();
+  await Promise.race([assignment.waitFor({state:'visible'}), paymentChoice.waitFor({state:'visible'})]).catch(async cause=>{
+    throw new Error('Payment editor not opened: '+(await page.locator('body').innerText()).slice(-1800),{cause});
+  });
+  if (await paymentChoice.isVisible()) await paymentChoice.click();
   await assignment.waitFor({state:'visible'});
   await assignment.locator('.ui-select').filter({has:page.locator('[name="recordPaymentPurpose"]')}).locator('[data-ui-select-trigger]').click();
   await page.locator('[data-ui-select-option][data-value="deposit-example"]').click();
