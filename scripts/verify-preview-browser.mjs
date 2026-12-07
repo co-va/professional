@@ -2655,6 +2655,7 @@ try {
   await editPayment.click();
   await assignment.waitFor({state:'visible'});
   const split = assignment.locator('[data-record-payment-original-fields] [data-payment-allocation-row]');
+  await split.first().waitFor({state:'visible'});
   assert.equal(await split.count(),2,'One payment can show two complete wallet rows');
   assert.equal(await assignment.locator('[name="recordPaymentPurpose"]').count(),1,'One purpose applies to all payment sources');
   assert.deepEqual(await split.locator('[data-payment-allocation-amount]').evaluateAll(nodes=>nodes.map(n=>n.value)),['400','600']);
