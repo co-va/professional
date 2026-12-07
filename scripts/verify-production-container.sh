@@ -2,13 +2,17 @@
 # Verify the packaged runtime through nginx without any production network.
 set -euo pipefail
 image="${1:?Docker image reference required}"
-container="$(docker run --network none --detach "$image")"
+# nginx resolves the existing Core upstream at process startup. Point that
+# unused upstream at closed loopback without enabling any external network.
+container="$(docker run --network none --add-host api.va-tools.ru:127.0.0.1 --detach "$image")"
 trap 'docker rm --force "$container" >/dev/null' EXIT
 
 if ! docker exec -i "$container" node --input-type=module - <<'NODE'
 import assert from 'node:assert/strict';
 import { setTimeout as sleep } from 'node:timers/promises';
 
+const origin = 'http://127.0.0.1:3000/api/professional';
+const finance = origin + '/finance/payment-plan';
 let ready = false;
 for (let attempt = 0; attempt < 20; attempt++) {
   try {
@@ -19,10 +23,16 @@ for (let attempt = 0; attempt < 20; attempt++) {
   await sleep(500);
 }
 assert.ok(ready, 'The packaged Professional calculation backend did not start');
-const origin = 'http://127.0.0.1:3000/api/professional';
-const finance = origin + '/finance/payment-plan';
-const cold = await fetch(finance, { signal: AbortSignal.timeout(2000) });
-assert.equal(cold.status, 405);
+let cold;
+for (let attempt = 0; attempt < 20; attempt++) {
+  try {
+    cold = await fetch(finance, { signal: AbortSignal.timeout(1000) });
+    if (cold.status === 405) break;
+    await cold.body?.cancel();
+  } catch { /* Wait for nginx itself to bind and serve the local route. */ }
+  await sleep(500);
+}
+assert.equal(cold?.status, 405, 'Production nginx did not serve the packaged finance route');
 assert.deepEqual(await cold.json(), { message: 'Метод не поддерживается.' });
 const revision = '0'.repeat(64);
 const quote = await fetch(finance, {
