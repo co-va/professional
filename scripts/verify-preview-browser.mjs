@@ -308,7 +308,7 @@ try {
       if(journalPriceFixture){
         const reply=body=>r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(body)});
         const source={type:'record',id:'smoke-price-record'};
-        const finance=()=>({settlements:[{source,settlement:journalPriceSettlement}],
+        const finance=()=>({articleCatalog:[{articleId:'mechanism-services',values:[{valueId:'services-prepayment',routes:['SERVICE_PREPAYMENT']}]}],settlements:[{source,settlement:journalPriceSettlement}],
           operations:journalPaidFixture?[{operationId:'smoke-existing-advance',kind:'payment',status:'completed',source,
             occurredAt:'2026-01-04T12:00:00Z',data:{paymentTiming:'prepayment',total:journalPaidFixture,serviceAmount:journalPaidFixture,
               settlement:journalPriceSettlement,allocations:[{walletId:'smoke-wallet-0',amount:journalPaidFixture}]}}]:[],ledger:[]});
@@ -2492,20 +2492,28 @@ try {
   });
   if (await paymentChoice.isVisible()) await paymentChoice.click();
   await assignment.waitFor({state:'visible'});
-  assert.match((await assignment.locator('[data-record-payment-correction-summary]').innerText()).replace(/\s/g,''), /Оплачено1000₽.*Коплате14200₽/);
+  assert.match((await assignment.locator('[data-record-payment-correction-summary]').innerText()).replace(/\s/g,''), /^1000₽$/);
+  assert.equal(await assignment.locator('.list-entry').count(),0,'No oversized list cards inside payment correction');
   const purposeTrigger = assignment.locator('.ui-select').filter({has:page.locator('[name="recordPaymentPurpose"]')}).locator('[data-ui-select-trigger]');
   assert.equal((await purposeTrigger.locator('.ui-select__value').innerText()).trim(),'Предоплата');
   const gaps = await assignment.evaluate(host=>{
     const summary = host.querySelector('[data-record-payment-correction-summary]').getBoundingClientRect();
-    const purpose = host.querySelector('[name="recordPaymentPurpose"]').closest('.form-grid').getBoundingClientRect();
-    return { gap: purpose.top-summary.bottom, display:getComputedStyle(host).display };
+    const row = host.querySelector('[data-record-payment-purpose-date] .two-column-layout');
+    const [left,right] = [...row.children].map(c=>c.getBoundingClientRect());
+    const purpose = row.getBoundingClientRect();
+    return { gap: purpose.top-summary.bottom, display:getComputedStyle(host).display, sameRow:right.left>left.left&&Math.abs(right.top-left.top)<2 };
   });
   assert.equal(gaps.display,'flex');
+  assert.ok(gaps.sameRow,'Purpose and original date are on one line');
   assert.ok(gaps.gap>=0&&gaps.gap<=16,'Payment layout must not spread rows vertically: '+JSON.stringify(gaps));
   const continuePayment = page.locator('[data-record-payment-correction-continue]');
   const correctionSave = page.locator('[data-record-payment-correction-submit]');
   assert.equal(await correctionSave.count(),0,'Opening the editor must not show Save');
   await continuePayment.waitFor({state:'visible'});
+  assert.equal((await continuePayment.innerText()).replace(/\s/g,''),'Коплате:14200₽');
+  assert.equal(await assignment.locator('[data-record-payment-inline-entry]').isVisible(),false);
+  assert.equal((await assignment.locator('[data-record-payment-original-fields] [data-payment-allocation-amount="0"]').inputValue()).replace(/\s/g,''),'1000');
+  assert.equal(await assignment.locator('[data-record-payment-original-fields] [data-payment-allocation-row="0"] .two-column-layout').count(),1);
   const correctionDate = assignment.locator('[name="recordPaymentCorrectionDate"]');
   const originalCorrectionDate = await correctionDate.inputValue();
   const setCorrectionDate = value=>correctionDate.evaluate((node,v)=>{
@@ -2518,13 +2526,15 @@ try {
   await continuePayment.waitFor({state:'visible'});
   assert.equal(await correctionSave.count(),0,'No Save when the original value is restored');
   await continuePayment.click();
-  const topup = page.locator('[data-record-payment-entry-host]');
-  await topup.waitFor({state:'visible'});
-  await topup.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
-  await topup.waitFor({state:'detached'});
-  await existingRecordQ.locator('[data-record-view-actions]').click();
-  await editPayment.click();
-  await assignment.waitFor({state:'visible'});
+  const topup = assignment.locator('[data-record-payment-inline-entry]');
+  await topup.locator('[data-payment-allocation-amount="0"]').waitFor({state:'visible'});
+  assert.equal((await topup.locator('[data-payment-allocation-amount="0"]').inputValue()).replace(/\s/g,''),'14200');
+  assert.equal(await topup.locator('[data-record-payment-entry-submit]').innerText(),'Оплатить');
+  assert.equal(await assignment.isVisible(),true,'Primary action expands the remainder in the same editor');
+  assert.equal(await topup.locator('[data-payment-allocation-row="0"] .two-column-layout').count(),1);
+  await setCorrectionDate('2026-01-03');
+  assert.equal(await topup.isVisible(),false,'Editing the old payment hides the new payment draft');
+  await setCorrectionDate(originalCorrectionDate);
 
   await purposeTrigger.click();
   const purposeChoices = page.locator('[data-ui-selector] [data-ui-select-option]:visible .ui-selector__option-label');
@@ -2555,7 +2565,7 @@ try {
   assert.match(await assignment.locator('[data-payment-purpose-status]').innerText(),/Исходный платёж и кошелёк не изменились/);
   assert.deepEqual(purposeWrites, [], 'Purpose example never mutates Core');
   page.off('request', recordWriteWatch);
-  console.log('PASS: compact payment editor shows paid and remaining, separate top-up and Save only on edit; purpose example has no Core writes');
+  console.log('PASS: compact dated payment, same-Q top-up with unapplied balance, Save only on change, no finance writes');
   await assignment.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await assignment.waitFor({state:'detached'});
   assert.equal((await paidStat.innerText()).replace(/\s/g,''),'1000₽');
