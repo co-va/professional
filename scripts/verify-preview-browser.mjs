@@ -2328,6 +2328,7 @@ try {
   assert.equal(await expenseTable.locator('[data-record-consumption-row]').count(),0,'New visit never copies prior actual expense on open');
   assert.equal(await expenseTable.locator('[data-record-consumption-name]').count(),1,'New visit starts with an empty recipe');
   assert.equal(await expenseAction.isVisible(),false,'No Apply until an expense is selected or entered');
+  await page.waitForFunction(() => Boolean(document.querySelector('.record-consumption-q [data-record-consumption-history]:not(:disabled)')));
   assert.equal(await expenseHistory.isEnabled(),true,'Earlier visit remains selectable');
   const quoteReadsBeforeHistory=quoteReads;
   await expenseHistory.click();
