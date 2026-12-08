@@ -121,7 +121,7 @@ function timelineRange({ workRanges = [], usages = [], day = '', neutralBaseline
   return { start, end, segments };
 }
 
-function slotsMarkup(start, end, { interactive = true, workStart = start, workEnd = end } = {}) {
+function slotsMarkup(start, end, { interactive = true, workStart = start, workEnd = end, rightAxis = false } = {}) {
   const slots = [];
   // Render even the first/last partial half-hour: WorkPlan accepts minute-
   // precision starts and ends. A missing edge slot would hide workable minutes
@@ -130,7 +130,9 @@ function slotsMarkup(start, end, { interactive = true, workStart = start, workEn
     const next = Math.min(Math.floor(minutes / 30) * 30 + 30, end);
     const label = minutesToTime(minutes);
     const nextLabel = minutesToTime(next);
-    const inner = `<span class="time-timeline__hour">${label}</span><span class="time-timeline__line"></span>`;
+    const inner = rightAxis
+      ? `<span class="time-timeline__hour">${minutes===start || minutes%60===0 ? label : ''}</span>`
+      : `<span class="time-timeline__hour">${label}</span><span class="time-timeline__line"></span>`;
     const insideWork = interactive && minutes >= workStart && minutes < workEnd;
     const duration = next - minutes;
     const partialSize = duration < 30 ? ` style="height:${duration}px;min-height:${duration}px"` : '';
@@ -255,11 +257,11 @@ function aggregateTimeline(columns = [], { day = '', usageRenderer = usageMarkup
       }
     }
     const endOfPair = ((Math.max(column.end, prepared[index-1]?.end || 0)-start)/total)*100;
-    const columnStyle = bookColumns ? ` style="--journal-work-from:${column.hasWorkPlan===false ? 100 : top}%;--journal-work-to:${column.hasWorkPlan===false ? 100 : top+height}%;--journal-divider-end:${endOfPair}%"` : '';
+    const columnStyle = bookColumns ? ` style="--journal-divider-end:${endOfPair}%"` : '';
     return `<div class="journal-work-column"${columnStyle}>${bookColumns&&index>0 ? '<i class="journal-work-column__divider" aria-hidden="true"></i>' : ''}${work}${usages}</div>`;
   }).join('');
 
-  return timelineColumnsFrame(columnHeadings || prepared.map(column => column.name), `<section class="time-timeline time-timeline--columns" data-time-timeline data-time-from="${escape(minutesToTime(start))}" data-time-to="${escape(minutesToTime(end))}" style="--time-total-minutes:${total}">${slotsMarkup(start, end, { interactive: false })}<div class="journal-work-columns">${fields}</div>${nowTrackMarkup(day,start,end)}</section>`);
+  return timelineColumnsFrame(columnHeadings || prepared.map(column => column.name), `<section class="time-timeline time-timeline--columns" data-time-timeline${bookColumns ? ' data-journal-workday-grid' : ''} data-time-from="${escape(minutesToTime(start))}" data-time-to="${escape(minutesToTime(end))}" style="--time-total-minutes:${total}">${slotsMarkup(start, end, { interactive: false, rightAxis: bookColumns })}<div class="journal-work-columns">${fields}</div>${nowTrackMarkup(day,start,end)}</section>`);
 }
 
 export function journalDayTimeline({

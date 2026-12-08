@@ -269,11 +269,6 @@ export function renderJournalDay(root, {
       return dispose;
     }
 
-    if (desktop && columns.length === 1 && columns[0].hasWorkPlan !== false) {
-      const only = columns[0];
-      renderInteractiveSingle(only.workplaceId, only, only.usages, desktopHeading(only.workplaceId,only.name));
-      return dispose;
-    }
     const headings = desktop ? columns.map(column => column.hasWorkPlan === false
       ? {name:column.name,workplaceId:column.workplaceId,working:false} : desktopHeading(column.workplaceId,column.name)) : null;
     const grids = new Map();

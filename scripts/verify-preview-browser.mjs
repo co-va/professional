@@ -3709,9 +3709,14 @@ try {
       line.top-rect(timeline).top,
       line.bottom-Math.max(rect(work[0]).bottom,rect(work[1]).bottom),
       line.bottom<=rect(columns).bottom+1,
-      work[0].querySelector('[data-time-slot-from="12:00"]')===null];
+      work[0].querySelector('[data-time-slot-from="12:00"]')===null,
+      rect(timeline.querySelector('.time-timeline__hour')).left >= rect(columns).right-1,
+      getComputedStyle(work[0]).backgroundColor==='rgb(255, 255, 255)',
+      getComputedStyle(timeline).backgroundColor==='rgba(0, 0, 0, 0)',
+      timeline.querySelectorAll('.time-timeline__line').length===0,
+      getComputedStyle(work[0].querySelectorAll('.journal-work-field__slot')[1]).boxShadow!=='none'];
   });
-  assert.ok(dividerCheck.slice(0,4).every(n=>Math.abs(n)<1)&&dividerCheck[4]&&dividerCheck[5],JSON.stringify(dividerCheck));
+  assert.ok(dividerCheck.slice(0,4).every(n=>Math.abs(n)<1)&&dividerCheck.slice(4).every(Boolean),JSON.stringify(dividerCheck));
   const inlineNote = page.locator('[data-h-inline] [data-note-reel="desktop-header-note"]');
   await inlineNote.waitFor({state:'visible'});
   assert.deepEqual(await inlineNote.evaluate(node=>[node.offsetWidth,node.offsetHeight]),[60,60],'The original square note card stays unchanged in the title row');
@@ -3836,7 +3841,7 @@ try {
   await desktopSaleX.waitFor({state:'detached'});
   const freeWorkday=page.locator('[data-journal-workday="smoke-day-a"]');
   assert.equal(await freeWorkday.isEnabled(),true,'A day without appointments can be unchecked');
-  await freeWorkday.uncheck();
+  await freeWorkday.click();
   await journalDayHeadings.nth(0).waitFor({state:'detached'});
   assert.equal(journalDays.some(day=>day.workplaceId==='smoke-day-a'&&day.date==='2026-01-06'),false,'Unchecking removes only this empty workday');
   assert.equal(journalDays.filter(day=>day.date==='2026-01-05').length,2,'Other shifts are unchanged');
