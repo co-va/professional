@@ -2,6 +2,8 @@ import { createSupplierCatalogPlanHandler } from './inventory/supplier-catalog-p
 import { createPaymentPlanHandler } from './finance/payment-plan-route.mjs';
 import { createPurchaseOrderPlanHandler } from './inventory/purchase-order-plan-route.mjs';
 import { createRecordStockPlanHandler } from './inventory/record-stock-plan-route.mjs';
+import { createCoreReceiptCreditStore } from './finance/core-receipt-credit-store.mjs';
+import { createPaymentCreditHandler } from './finance/payment-credit-route.mjs';
 import { createServer } from 'node:http';
 import { pathToFileURL } from 'node:url';
 import { createOrderExportHandler } from './inventory/order-export-route.mjs';
@@ -11,6 +13,7 @@ import { createStockAnalyticsHandler } from './inventory/stock-analytics.mjs';
 // Listen only on loopback; a future approved API cutover must explicitly route
 // requests to authenticated domain handlers. Read-only domain operations are explicitly registered.
 export function createProfessionalBackend(options = {}) {
+  const handlePaymentCredit = createPaymentCreditHandler({ paymentCreditStore: options.paymentCreditStore ?? createCoreReceiptCreditStore() });
   const handleOrderExport = createOrderExportHandler(options);
   const handleRecordStockPlan = createRecordStockPlanHandler();
   const handleSupplierCatalogPlan = createSupplierCatalogPlanHandler();
@@ -23,6 +26,7 @@ export function createProfessionalBackend(options = {}) {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     if (await handleRecordStockPlan(req,res)) return;
     if (await handleSupplierCatalogPlan(req,res)) return;
+    if (await handlePaymentCredit(req,res)) return;
     if (await handlePaymentPlan(req,res)) return;
     if (await handlePurchaseOrderPlan(req,res)) return;
     if (await handleStockAnalytics(req, res)) return;

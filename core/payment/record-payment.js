@@ -1,6 +1,7 @@
 import {
   actionBlock,
   button,
+  compactRemoveButton,
   datePicker,
   emptyState,
   field,
@@ -17,6 +18,7 @@ import {
   escapeHtml,
 } from '../../ui/ui.js';
 import {
+  cancelPaymentOperation,
   correctFinanceOperation,
   getRecordPaymentState,
   getRefundsForPayment,
@@ -38,6 +40,7 @@ import { flushBusinessPersistence } from '../business-persistence.js';
 import { loadWalletCatalog } from '../runtime/auxiliary-state.js';
 import { getProfile } from '../profile/data.js';
 import { readOnlyReceipt } from '../../ui/receipt/index.js';
+import { paymentCreditChoices, savePaymentCredit } from './receipt-credit-client.js';
 import { financialMoney } from '../finance/rules.js';
 import { supportsFinancePrepayment, recordPaymentTiming, recordPaymentPresentation, canOpenRecordPrepayment } from '../finance/prepayment-model.js';
 
@@ -494,45 +497,97 @@ function allocationSignature(state) {
   ]);
 }
 
-function createPaymentCorrectionBlock(host, record, payment, { wallets, deposits, sourceError }, onChange) {
+function walletRemovalPlan(payment, index) {
+  const allocations = paymentAllocations(payment);
+  const target = allocations[index];
+  const amount = financialMoney(target?.amount);
+  const occurredAt = new Date(payment.occurredAt || payment.paidAt || '');
+  if (!target?.walletId || !(amount > 0) || !Number.isFinite(occurredAt.getTime()) ||
+      Number(payment.tips || 0) > 0 || paymentDepositAllocations(payment).length ||
+      Number(payment.personalAccountAmount || 0) > 0) return null;
+  const sum = rows => financialMoney(rows.reduce((total,row) => total + financialMoney(row.amount),0));
+  if (sum(allocations) !== financialMoney(payment.serviceAmount)) return null;
+  const kept = allocations.filter((_, position) => position !== index);
+  return { target, amount, occurredAt, allocations: kept, serviceAmount: sum(kept) };
+}
+
+function createPaymentCorrectionBlock(host, record, payment, { wallets, deposits, sourceError, creditChoices = [], onRemove }, onChange) {
   const serviceAmount = Math.max(0, Number(payment.serviceAmount || 0));
   const initialAllocations = paymentAllocations(payment);
   const initialDepositAllocations = paymentDepositAllocations(payment);
-  const purposeField = `<div class="field"><span>Назначение</span><strong data-record-payment-purpose-value>${payment.paymentTiming === 'prepayment' ? 'Предоплата' : 'Оплата'}</strong></div>`;
+  const currentPurpose = payment.paymentTiming === 'prepayment' ? 'Предоплата' : 'Оплата';
+  const purposeField = creditChoices.length ? select({
+    label: 'Назначение', name: 'recordPaymentPurpose', value: '',
+    options: [{ value: '', label: currentPurpose }, ...creditChoices],
+  }) : `<div class="field"><span>Назначение</span><strong data-record-payment-purpose-value>${currentPurpose}</strong></div>`;
   const dateField = datePicker({
     label: 'Дата', name: 'recordPaymentCorrectionDate', value: paymentDateValue(payment), showYear: false,
     modalVariant: 'bottom', modalClassName: 'modal--form-sheet', modalSurface: 'app', allowClear: false,
   });
+  const amountActions = onRemove ? initialAllocations.map((allocation, index) => {
+    const plan = walletRemovalPlan(payment,index);
+    return plan ? compactRemoveButton({
+      aria: 'Убрать ' + money(plan.amount) + ' из оплаты: ' + (allocation.walletName || 'кошелёк'),
+      data: `data-record-payment-remove="${index}"`,
+    }) : '';
+  }) : [];
   host.insertAdjacentHTML('beforeend', `
     <h3 class="record-payment-section-heading record-payment-section-heading--amount" data-record-payment-correction-summary>${money(payment.total)}</h3>
     <div data-record-payment-purpose-date>${twoColumnLayout(purposeField, dateField, { ariaLabel: 'Назначение и дата' })}</div>
     ${sourceError
       ? `<div data-record-payment-original-fields><p class="ui-list__secondary" role="status">${escapeHtml(sourceError)}</p></div>`
       : `<div data-record-payment-original-fields><div class="form-grid">
-      ${paymentMethods({ wallets, deposits, total: serviceAmount, showAction: false, showTotal: false, initialAllocations, initialDepositAllocations })}
+      ${paymentMethods({ wallets, deposits, total: serviceAmount, showAction: false, showTotal: false, initialAllocations, initialDepositAllocations, amountActions })}
     </div></div>`}`);
 
   initDatePickers(host);
+  if (amountActions.some(Boolean)) host.querySelectorAll('[data-record-payment-remove]').forEach(control => {
+    control.addEventListener('click', () => onRemove(payment, Number(control.dataset.recordPaymentRemove)));
+  });
   let allocationState = null;
   let initialSignature = null;
   const dateInput = host.querySelector('[name="recordPaymentCorrectionDate"]');
   const initialDate = String(dateInput?.value || '');
-  const isDirty = () => String(dateInput?.value || '') !== initialDate
+  const purposeInput = creditChoices.length ? host.querySelector('input[name="recordPaymentPurpose"]') : null;
+  const originals = purposeInput?.closest('.field') ? host.querySelector('[data-record-payment-original-fields]') : null;
+  const dateFieldHost = purposeInput ? dateInput?.closest('.field') : null;
+  const chosenPurpose = () => creditChoices.find(row=>row.value===purposeInput?.value)?.value || '';
+  const sourceDirty = () => String(dateInput?.value || '') !== initialDate
     || (initialSignature !== null && allocationSignature(allocationState) !== initialSignature);
-  const canSave = () => isDirty() && Boolean(allocationState?.valid && dateInput?.value);
+  const isDirty = () => Boolean(chosenPurpose()) || sourceDirty();
+  const canSave = () => chosenPurpose() ? !sourceDirty() : sourceDirty() && Boolean(allocationState?.valid && dateInput?.value);
+  const retryKeys = new Map();
+  const syncEditor = () => {
+    const destination = chosenPurpose();
+    if (originals) originals.inert = Boolean(destination);
+    if (dateFieldHost) dateFieldHost.inert = Boolean(destination);
+    const purposeHost = purposeInput?.closest('.field');
+    if (purposeHost) purposeHost.inert = !destination && sourceDirty();
+    onChange();
+  };
+  purposeInput?.addEventListener('change', syncEditor);
+  purposeInput?.addEventListener('input', syncEditor);
   const methods = host.querySelector('[data-payment-methods]');
   if (methods) initPaymentMethods(methods, {
     onChange: (next) => {
       allocationState = next;
       if (initialSignature === null) initialSignature = allocationSignature(next);
-      onChange();
+      syncEditor();
     },
   });
-  dateInput?.addEventListener('input', onChange);
-  dateInput?.addEventListener('change', onChange);
+  dateInput?.addEventListener('input', syncEditor);
+  dateInput?.addEventListener('change', syncEditor);
   return {
     host, isDirty, canSave,
-    save: () => {
+    save: async () => {
+      const destination = chosenPurpose();
+      if (destination) {
+        const requestId = retryKeys.get(destination) || crypto.randomUUID();
+        retryKeys.set(destination, requestId);
+        await savePaymentCredit(payment.id, { destination, requestId });
+        await refreshFinanceState();
+        return true;
+      }
       const originalTime = new Date(payment.occurredAt || payment.paidAt || '');
       if (!Number.isFinite(originalTime.getTime())) throw new Error('В исходном платеже не указано время.');
       const nextDate = String(dateInput.value);
@@ -548,6 +603,32 @@ function createPaymentCorrectionBlock(host, record, payment, { wallets, deposits
       });
     },
   };
+}
+
+function confirmWalletRemoval(plan, onConfirm) {
+  const title = plan.allocations.length ? 'Убрать сумму из оплаты?' : 'Удалить платёж?';
+  const wallet = escapeHtml(plan.target.walletName || 'Кошелёк');
+  const dialog = mountModal(document.body, modal(
+    `<div class="modal-title"><p>${wallet}: ${money(plan.amount)}. Остальные суммы не изменятся.</p></div>
+      <div class="modal-actions">
+        ${button('Не удалять', { variant: 'secondary', data: 'data-modal-close' })}
+        ${button('Удалить', { variant: 'danger', data: 'data-record-payment-remove-confirm' })}
+      </div>`,
+    { variant: 'x', surface: 'app', title },
+  ));
+  const confirm = dialog?.querySelector('[data-record-payment-remove-confirm]');
+  confirm?.addEventListener('click', async () => {
+    if (confirm.disabled) return;
+    confirm.disabled = true;
+    try {
+      if (await onConfirm()) dialog.v2Close?.();
+    } catch (error) {
+      openNotice({ message: String(error?.message || 'Не удалось убрать сумму из оплаты') });
+    } finally {
+      if (confirm.isConnected) confirm.disabled = false;
+    }
+  });
+  return dialog;
 }
 
 async function openPaymentCorrection(record, onSaved = () => {}) {
@@ -583,7 +664,9 @@ async function openPaymentCorrection(record, onSaved = () => {}) {
         key ? listPersonDeposits(key, current.date) : Promise.resolve([]),
       ]);
     } catch (error) { sourceError = String(error?.message || 'Не удалось загрузить источники оплаты'); }
+    const creditRequests = Promise.all(payments.map(payment => paymentCreditChoices(payment.id)));
     const depositsByPayment = await Promise.all(payments.map(payment => depositsForRecord(current, payment, availableDeposits)));
+    const creditsByPayment = await creditRequests;
     if (!layer.isConnected || revision !== currentRevision) return;
     if (header) host.replaceChildren();
     else [...host.children].filter(child => child !== primaryHost).forEach(child => child.remove());
@@ -630,13 +713,49 @@ async function openPaymentCorrection(record, onSaved = () => {}) {
         }
       });
     };
+    const removeWalletRow = (payment, index) => {
+      if (!layer.isConnected || revision !== currentRevision || savingCorrection || paymentInFlightRecords.has(recordId)) return;
+      if (editors.some(editor => editor.isDirty())) {
+        openNotice({ message: 'Сначала сохраните или отмените другие изменения платежа.' });
+        return;
+      }
+      const plan = walletRemovalPlan(payment,index);
+      if (!plan) return;
+      confirmWalletRemoval(plan, async () => {
+        if (!layer.isConnected || revision !== currentRevision || savingCorrection || paymentInFlightRecords.has(recordId)) return false;
+        const latest = paymentStateForRecord(getRecord(recordId) || record);
+        const selected = latest.payments?.find(item => item.id === payment.id);
+        const checked = selected && walletRemovalPlan(selected,index);
+        if (!checked || JSON.stringify(checked) !== JSON.stringify(plan)) {
+          throw new Error('Платёж уже изменился. Откройте редактирование заново.');
+        }
+        savingCorrection = true;
+        paymentInFlightRecords.add(recordId);
+        try {
+          const result = checked.allocations.length
+            ? await correctFinanceOperation(payment.id, {
+              allocations: checked.allocations, depositAllocations: [],
+              serviceAmount: checked.serviceAmount, tips: 0, occurredAt: checked.occurredAt,
+            })
+            : await cancelPaymentOperation(payment.id, { occurredAt: new Date() });
+          if (!result) throw new Error('Сервер не подтвердил изменение оплаты.');
+          onSaved();
+        } finally {
+          paymentInFlightRecords.delete(recordId);
+          savingCorrection = false;
+          syncPrimary();
+        }
+        await renderEditors();
+        return true;
+      });
+    };
     payments.forEach((payment, index) => {
       const section = document.createElement('section');
       section.className = 'record-payment-receipt-block';
       section.setAttribute('data-record-payment-receipt', payment.id);
       host.append(section);
       editors.push(createPaymentCorrectionBlock(section, current, payment, {
-        wallets, deposits:depositsByPayment[index], sourceError,
+        wallets, deposits:depositsByPayment[index], sourceError, creditChoices:creditsByPayment[index], onRemove: getRefundsForPayment(payment.id).length ? null : removeWalletRow,
       }, syncPrimary));
     });
     host.append(entry);
