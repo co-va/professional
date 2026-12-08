@@ -2090,9 +2090,23 @@ try {
   console.log('PASS: right creation menu, separate Note/Event/Record paths and Record-only time slot');
   journalPicker=await openJournalPicker();
   await journalPicker.locator(dayB).click();
-  await page.locator('[data-timetable-conflict-rows]').waitFor({state:'visible'});
-  assert.equal(await page.locator('[data-timetable-conflict-rows]').evaluate(node=>Boolean(node.closest('.v2-layer--bottom'))),true,'Existing conflict editor opens in X');
-  assert.equal(await page.locator('[data-timetable-conflict-participant]').count(),2);
+  const conflictQ=page.locator('[data-v2-q="true"]').filter({has:page.locator('[data-timetable-conflict-rows]')});
+  await conflictQ.waitFor({state:'visible'});
+  assert.equal(await conflictQ.locator('[data-timetable-conflict-date]').getAttribute('datetime'),'2026-01-05');
+  assert.equal(await conflictQ.locator('[data-date-picker],input[type="date"]').count(),0,'Conflict date is read-only text');
+  const conflictParticipants=conflictQ.locator('[data-timetable-conflict-participant]');
+  assert.equal(await conflictParticipants.count(),2);
+  assert.match((await conflictParticipants.allTextContents()).join(' '),/Тестовое пространство A/);
+  assert.match((await conflictParticipants.allTextContents()).join(' '),/Тестовое пространство B/);
+  for(const participant of await conflictParticipants.all()){
+    assert.equal(await participant.locator('[data-time-open].ui-select__control').count(),2,'Each salon uses the shared time selectors');
+  }
+  await conflictQ.locator('[data-v2-q-header] [data-timetable-conflicts-save]').click();
+  assert.match(await conflictQ.locator('[data-timetable-conflict-error]').innerText(),/пересекается/);
+  await conflictParticipants.first().locator('[data-time-open]').first().click();
+  await wheel.waitFor({state:'visible'});
+  await wheel.locator('[data-time-save]').click();
+  await wheel.waitFor({state:'detached'});
   await page.locator('[data-timetable-conflict-rows]').evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await page.locator('[data-timetable-conflict-rows]').waitFor({state:'detached'});
   journalPicker=await openJournalPicker();
@@ -2106,7 +2120,7 @@ try {
   assert.equal(await journalPicker.locator(dayA).isChecked(),true,'Checked workplace uses existing WorkPlan creation');
   await journalPicker.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await journalPicker.waitFor({state:'detached'});
-  console.log('PASS: Mobile Journal shared toolbar, no V, anchored schedule checkbox, existing overlap X and working day on/off');
+  console.log('PASS: Mobile Journal shared toolbar, no V, anchored schedule checkbox, overlap Q with read-only date and time selectors, working day on/off');
 
   // Install a browser clock before a fresh document. The previous regression
   // scenarios use real time; only this isolated display test uses fake time.

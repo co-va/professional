@@ -587,7 +587,7 @@ export function renderJournal(root, options = {}) {
         workplaces:[...choice.active,...choice.available], workplaceId:selectedWorkplaceId,
         activeIds,busyIds,mode:'day',includeAggregate:false,recordCounts,onSelect:selectWorkplace,
         onSchedule:(id,checked)=>{
-          if(checked) applyTimetableWorkingDays({dates:[dateKey(selectedDate)],workplaceId:id,conflictVariant:'x',onSave:()=>selectWorkplace(id)});
+          if(checked) applyTimetableWorkingDays({dates:[dateKey(selectedDate)],workplaceId:id,onSave:()=>selectWorkplace(id)});
           else if(activeIds.has(id)&&!busyIds.has(id)) makeTimetableDayOff({date:selectedDate,workplaceIds:[id],onSave:()=>selectWorkplace(selectedWorkplaceId)});
         },
       });

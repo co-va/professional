@@ -257,6 +257,7 @@
 .v2-layer-portal--workspace{position:absolute;right:auto;bottom:auto}
 .v2-layer-portal--viewport{position:fixed;right:auto;bottom:auto}
 .v2-layer-portal.is-q{border-radius:0}
+.modal-q-actions{display:flex;justify-content:flex-end;align-items:center}
 .v2-layer-portal.is-q>.v2-layer-backdrop[data-v2-q="true"]>.v2-layer--standard{top:var(--v2-q-top,72px);left:var(--v2-q-left,16px);right:0;bottom:0;padding-top:0;background:var(--v2-inner-surface)}
 .v2-q-title,.v2-z-title{box-sizing:border-box;display:flex;align-items:center;width:100%;min-width:0;height:46px;min-height:46px;max-height:46px;margin:0;border:0;padding:0;background:transparent;box-shadow:none;overflow:hidden;font-size:23px;line-height:1;font-weight:800}
 .v2-layer-portal>.v2-layer-backdrop--contained{position:absolute;inset:0;width:auto;margin:0;pointer-events:auto}

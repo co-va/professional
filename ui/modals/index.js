@@ -21,7 +21,7 @@ function assertInformationalS(content = '') {
   throw new Error('S modal is informational only; use X for actions, editors and pickers.');
 }
 
-export function modal(content, { title = '', className = '', variant = 'q', surface = '', xRole = '' } = {}) {
+export function modal(content, { title = '', className = '', variant = 'q', surface = '', xRole = '', qActions = '' } = {}) {
   const resolvedVariant = MODAL_VARIANTS.has(variant) ? variant : 'q';
   if (resolvedVariant === 's') assertInformationalS(content);
   const resolvedTitle = title;
@@ -29,7 +29,11 @@ export function modal(content, { title = '', className = '', variant = 'q', surf
   const variantClass = `modal--${kind}`;
   const surfaceClass = MODAL_SURFACES.has(surface) ? `modal--surface-${surface}` : '';
   const classes = ['modal-sheet', className, variantClass, surfaceClass].filter(Boolean).join(' ');
-  if (resolvedVariant === 'q') content = v2QFrame(content, { header: resolvedTitle ? `<h2 class="v2-q-title">${escapeHtml(resolvedTitle)}</h2>` : '' });
+  if (resolvedVariant === 'q') {
+    const heading = resolvedTitle ? `<h2 class="v2-q-title">${escapeHtml(resolvedTitle)}</h2>` : '';
+    const actions = qActions ? `<div class="modal-q-actions">${qActions}</div>` : '';
+    content = v2QFrame(content, { header: heading + actions });
+  }
   let html = v2Layer(content, {
     kind,
     title: '',

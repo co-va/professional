@@ -273,7 +273,6 @@ export function applyTimetableWorkingDays({
   workingDays = getDays(),
   workplaces = getWorkplaces(),
   onSave = () => {},
-  conflictVariant = 'q',
 } = {}) {
   const selectedWorkplaceId = String(workplaceId || '');
   if (!selectedWorkplaceId || !Array.isArray(dates) || !dates.length) return false;
@@ -389,13 +388,16 @@ export function applyTimetableWorkingDays({
           timePicker({ name: `timetableConflictTo${entryIndex}_${participantIndex}`, label: 'Окончание', value: participant.to }),
           { ariaLabel: `Интервал ${participant.name}` },
         );
-        return `<div class="compact-form" data-timetable-conflict-participant="${participantIndex}"><div class="entity-details"><div><span>${escapeHtml(role)}</span><strong>${escapeHtml(participant.name)}</strong></div></div>${timeFields}</div>`;
+        return `<div class="compact-form" data-timetable-conflict-participant="${participantIndex}"><div><strong>${escapeHtml(participant.name)}</strong> <small>· ${escapeHtml(role)}</small></div>${timeFields}</div>`;
       }).join('');
-      return `<div class="compact-form" data-timetable-conflict-row="${entryIndex}"><div class="entity-details"><div><span>Дата</span><strong>${escapeHtml(formatDateLabel(entry.date))}</strong></div></div>${participants}<div class="form-error" data-timetable-conflict-error="${entryIndex}">${escapeHtml(entry.error || '')}</div></div>`;
+      return `<div class="compact-form" data-timetable-conflict-row="${entryIndex}"><time datetime="${escapeHtml(entry.date)}" data-timetable-conflict-date><strong>${escapeHtml(formatDateLabel(entry.date))}</strong></time>${participants}<div class="form-error" aria-live="polite" data-timetable-conflict-error="${entryIndex}">${escapeHtml(entry.error || '')}</div></div>`;
     };
 
-    const content = `<div class="modal-title"><h2>Конфликт времени</h2><p>Можно изменить время нового и уже существующих рабочих мест. Исправленные даты применяются сразу, остальные остаются для дальнейшей корректировки.</p></div><div data-timetable-conflict-rows></div>${button('Сохранить', { data: 'data-timetable-conflicts-save' })}`;
-    const m = mountModal(document.body, modal(content, { title: 'Конфликт времени', variant: conflictVariant === 'x' ? 'x' : 'q' }));
+    const content = `<div class="compact-form"><p>Задайте время так, чтобы рабочие интервалы не пересекались.</p><div class="compact-form" data-timetable-conflict-rows></div></div>`;
+    const m = mountModal(document.body, modal(content, {
+      title: 'Конфликт времени', variant: 'q', surface: 'app',
+      qActions: button('Сохранить', { data: 'data-timetable-conflicts-save' }),
+    }));
     if (!m) return;
     const rowsRoot = m.querySelector('[data-timetable-conflict-rows]');
 
@@ -456,7 +458,7 @@ export function applyTimetableWorkingDays({
       }
 
       if (!remaining.length) {
-        m.remove();
+        m.v2Close?.();
         return;
       }
 
