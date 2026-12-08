@@ -254,6 +254,7 @@ try {
     {id:'smoke-catalog-c',name:'Крем другой марки',brand:'Марка Б',category:'Красители',unit:'шт.',listPrice:300}];
   const journalWorkplaceFixture=[{key:'smoke-day-a',name:'Тестовое пространство A',from:'09:00',to:'12:00',timeZone:'Europe/Moscow',color:'#AB80DE'},{key:'smoke-day-b',name:'Тестовое пространство B',from:'10:00',to:'13:00',timeZone:'Europe/Moscow',color:'#6CA57C'}];
   let journalWorkplaces=[],journalDays=[],journalTestProcedures=[],journalTestRecords=[],journalDepositFailure=false;
+  let quickSaleUiFixture=false;
   let journalPriceFixture=false, journalPriceSettlement=null, journalPrepaymentFixture=false, prepaymentWrites=0, journalPaidFixture=0, journalSplitAdvance=false, twoReceiptAt='', receiptCorrectionWrites=[];
   let movementWrite=null,orderAssociationWrite=null,smokeCriteria=[];
   let repairWrites=0,repairReads=0;
@@ -348,7 +349,10 @@ try {
         url.pathname.endsWith('/inventory/counterparties/smoke-company/catalog/link-status')?{statuses:[{catalogItemId:'smoke-catalog-a',status:'linked',itemId:'smoke-stock-a'},{catalogItemId:'smoke-catalog-b',status:'unlinked'},{catalogItemId:'smoke-catalog-c',status:'unlinked'}]}:
         url.pathname.endsWith('/inventory/counterparties/smoke-company-2/catalog')?{items:[{id:'smoke-catalog-d',name:'Оксидант компании 2',brand:'Марка В',category:'Оксиданты',unit:'шт.',listPrice:150}],count:1,pageSize:500}:
         url.pathname.endsWith('/inventory/counterparties/smoke-company-2/catalog/link-status')?{statuses:[{catalogItemId:'smoke-catalog-d',status:'linked',itemId:'smoke-stock-b'}]}:
-        url.pathname.endsWith('/inventory')?smokeStock:
+        url.pathname.endsWith('/inventory')?(quickSaleUiFixture?{...smokeStock,items:[
+          {...smokeStock.items[0],itemId:'smoke-sale-shampoo',name:'Тестовый шампунь',canSell:true,saleUnit:'шт.',salePrice:750,saleQuantity:1,supplierOffers:[]},
+          ...smokeStock.items,
+        ]}:smokeStock):
         url.pathname.endsWith('/inventory/criteria')?smokeCriteria:
         url.pathname.endsWith('/auth/me')?{account:{id:'preview-smoke',email:'preview@example.invalid'},tenantId:'preview-smoke'}:
         url.pathname.endsWith('/profile')?{profile:{id:'preview-smoke-profile',platformAccountId:'preview-smoke'},workplaces:journalWorkplaces}:
@@ -1978,16 +1982,40 @@ try {
   await openActions();
   assert.deepEqual(await actionMenu.locator('button').allTextContents(),['Продажа','Запись','Заметки','События']);
   const standaloneSale=actionMenu.locator('[data-journal-create-action="sale"]');
-  assert.equal(await standaloneSale.isEnabled(),true,'Sale now opens the shared product selector');
+  assert.equal(await standaloneSale.isEnabled(),true,'Sale opens the shared product selector');
+  quickSaleUiFixture=true;
   await standaloneSale.click();
   const saleWorkplace=page.locator('.journal-create-popup [data-journal-create-action="smoke-day-a"]');
   if(await saleWorkplace.isVisible())await saleWorkplace.click();
-  const sale=page.locator('.sale-q');
+  const sale=page.locator('.sale-x');
   await sale.waitFor({state:'visible'});
-  assert.equal(await sale.locator('[data-sale-save]').innerText(),'К оплате');
+  assert.equal(await sale.locator('[data-sale-save]').innerText(),'Применить');
+  assert.equal(await sale.locator('[data-sale-client] input[name="salePerson"]').inputValue(),'');
+  assert.match(await sale.locator('[data-sale-client]').innerText(),/Без клиента/);
+  const product=()=>sale.locator('[data-sale-products] [data-ui-select-trigger]').first();
+  const choose=async()=>{
+    await product().click();
+    await page.locator('[data-ui-select-option]').filter({hasText:'Тестовый шампунь'}).click();
+  };
+  await choose();
+  const selectedRow=sale.locator('tbody tr').filter({has:sale.locator('[data-sale-remove-row]')}).first();
+  await selectedRow.locator('[data-sale-quantity-row]').fill('2');
+  assert.equal(await selectedRow.locator('[data-sale-quantity-row]').inputValue(),'2');
+  await selectedRow.locator('[data-sale-remove-row]').click();
+  assert.equal(await sale.locator('[data-sale-save]').isDisabled(),true);
+  await choose();
+  await sale.locator('tbody tr').first().locator('[data-sale-quantity-row]').fill('2');
+  await sale.locator('[data-sale-save]').click();
+  const payment=page.locator('.sale-payment-q');
+  await payment.waitFor({state:'visible'});
+  assert.match(await payment.locator('[data-standalone-sale-lines]').innerText(),/Тестовый шампунь · 2 шт/);
+  assert.equal(await payment.locator('[data-standalone-sale-pay]').isDisabled(),true,'No test write without connected sale API');
+  await payment.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await payment.waitFor({state:'detached'});
   assert.equal(await page.locator('[data-record-creation-flow]').count(),0,'No artificial Journal visit');
   await sale.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await sale.waitFor({state:'detached'});
+  quickSaleUiFixture=false;
   await openActions();
   await actionMenu.locator('[data-journal-create-action="note"]').click();
   const noteForm=page.locator('[data-professional-note-create]');
