@@ -1,19 +1,19 @@
 import { CALENDAR_ICON, DATA_EXCHANGE_ICON, WORKPLACES_ICON, WORKING_TIME_ICON, Z_REPORT_ICON, OPERATIONS_MENU_ICON } from '../ui/buttons/index.js';
 import { formatReportRubles as formatRubles, formatReportNumber as formatNumber } from '../ui/utils/values.js';
 import { recordDurationHours } from '../core/time/index.js';
-import { viewNavigation, initViewNavigation, ALL_WORKPLACES_ID, modal, mountModal, workspaceHeaderContext, button, actionBlock, escapeHtml } from '../ui/ui.js';
+import { viewNavigation, initViewNavigation, ALL_WORKPLACES_ID, modal, mountModal, workspaceHeaderContext, button } from '../ui/ui.js';
 import { setV2ZHeaderRows, clearV2ZHeaderRows } from '../ui/v2/z-layout.js';
 import { isV2DesktopWorkspace, V2_DESKTOP_MEDIA } from '../ui/v2/geometry.js';
 import { getWorkplaceContext, setWorkplaceContext } from '../core/workplace-context.js';
 import { readOnlyReceipt } from '../ui/receipt/index.js';
 import { canUseCapability } from '../core/access.js';
 import { getAllWorkplacesMonthStats, getWorkplaceMonthStatsMap, getWorkingDayTotalMinutes, getWorkingDays, getWorkplaces, resolveWorkingDayTime } from '../core/workplace-time.js';
-import { getActiveDayWorkplaces, getDayRemovalConflicts } from '../core/day/index.js';
+import { getActiveDayWorkplaces } from '../core/day/index.js';
 import { getRecordPaymentState } from '../core/finance/index.js';
 import { readFinanceState } from '../core/finance/data.js';
 import { recordPaymentReport, recordPaymentPresentation } from '../core/finance/prepayment-model.js';
 import { zonedDateTimeParts } from '../core/time/index.js';
-import { applyTimetableWorkingDays, makeTimetableDayOff, openTimetableDayEditor, openTimetableDayTimeEditor } from '../timetable/day-editor.js';
+import { applyTimetableWorkingDays, makeTimetableDayOff, openTimetableDayColumnTime, openTimetableDayEditor, openTimetableDayTimeEditor } from '../timetable/day-editor.js';
 import { getRecordsInRange, getRecordsForDay } from '../core/record/index.js';
 import { openJournalWorkplaceDropdown } from './workplace-control.js';
 import { renderJournalDay } from './день.js';
@@ -98,15 +98,17 @@ export function renderJournal(root, options = {}) {
   let selectedDate = professionalContext.date;
   let todayFlash = false;
   let desktopListSelection = null;
+  let desktopDaySelection = null;
   const listWorkplaceIds = () => getWorkplaces().map(item => String(item.key || '')).filter(id => id && (!desktopListSelection || desktopListSelection.has(id)));
   const calendarContext = () => ({ date: selectedDate, workplaceId: desktop() ? ALL_WORKPLACES_ID : selectedWorkplaceId,
-    workingWorkplaceIds: desktop() ? activeDayWorkplaces().map(item => String(item.workplaceId)) : null,
+    workingWorkplaceIds: desktop() ? activeDayWorkplaces().map(item => String(item.workplaceId))
+      .filter(id=>!desktopDaySelection || desktopDaySelection.has(id)) : null,
   });
   let disposeActiveView = () => {};
   let noteFocusTarget = null;
   let dayViewState = null;
   let graphLayer = null;
-  let dayOffConfirmation = null;
+
 
   root.dataset.journalContext = 'professional';
 
@@ -144,29 +146,6 @@ export function renderJournal(root, options = {}) {
         persistProfessionalContext();
         renderView();
       },
-    });
-  };
-
-  const confirmDesktopDayOff = id => {
-    const date=selectedDate;
-    const dayLabel=date.toLocaleDateString('ru-RU');
-    const space=activeDayWorkplaces().find(item=>String(item.workplaceId)===id);
-    if (!space || getDayRemovalConflicts(id,date).length || dayOffConfirmation?.isConnected) return;
-    dayOffConfirmation=mountModal(document.body,modal(
-      `<div class="modal-title"><h2>Сделать выходным?</h2><p>${escapeHtml(space.name)} · ${escapeHtml(dayLabel)}</p></div>
-      <div class="form-error" data-journal-day-off-error role="alert"></div>
-      ${actionBlock(button('Отмена',{variant:'secondary',data:'data-journal-day-off-cancel'})+
-        button('Выходной',{variant:'critical',data:'data-journal-day-off-confirm'}))}`,
-      {variant:'x',surface:'app',title:'Сделать выходным?'},
-    ));
-    const confirmation=dayOffConfirmation;
-    confirmation?.querySelector('[data-journal-day-off-cancel]')?.addEventListener('click',()=>confirmation.v2Close?.());
-    confirmation?.querySelector('[data-journal-day-off-confirm]')?.addEventListener('click',()=>{
-      if (makeTimetableDayOff({date,workplaceId:id,onSave:renderView})) confirmation.v2Close?.();
-      else {
-        confirmation.querySelector('[data-journal-day-off-error]').textContent=
-          getDayRemovalConflicts(id,date).length ? 'В этом пространстве есть записи или события.' : 'График изменился. Откройте день заново.';
-      }
     });
   };
 
@@ -399,6 +378,27 @@ export function renderJournal(root, options = {}) {
     return openJournalWorkplaceDropdown(anchor,{workplaces:getWorkplaces(),workplaceId:selectedWorkplaceId,mode:'list',includeAggregate:false,recordCounts,onSelect:selectWorkplace});
   };
 
+  const openDesktopDayWorkplaces = anchor => {
+    const {active,available}=dayWorkplaceChoices();
+    const activeIds=new Set(active.map(item=>String(item.key)));
+    const records=getRecordsForDay(dateKey(selectedDate));
+    const recordCounts={};
+    for (const record of records) {
+      if(record?.status==='cancelled') continue;
+      const id=String(record?.workplaceId || '');
+      if(id)recordCounts[id]=(recordCounts[id]||0)+1;
+    }
+    const selectedIds=desktopDaySelection || new Set([...activeIds,...Object.keys(recordCounts)]);
+    return openJournalWorkplaceDropdown(anchor,{
+      workplaces:[...active,...available],mode:'columns',activeIds,selectedIds,recordCounts,includeAggregate:false,
+      onVisibility:(id,visible)=>{
+        desktopDaySelection=new Set(selectedIds);
+        if(visible)desktopDaySelection.add(id);
+        else desktopDaySelection.delete(id);
+        renderView();
+      },
+    });
+  };
   const openDesktopListWorkplaces = anchor => {
     const choices = getWorkplaces();
     const shownInList = new Set(listWorkplaceIds());
@@ -505,7 +505,7 @@ export function renderJournal(root, options = {}) {
       variant: 'secondary', className: 'v2-desktop-tool-icon',
       data: `${data} title="${label}"`, aria: label, disabled,
     });
-    const desktopWorkplace = activeView === 'list' ? desktopIcon(WORKPLACES_ICON, 'Рабочее пространство', 'data-journal-desktop-workplaces data-v2-anchor-width="280" aria-haspopup="dialog"') : '';
+    const desktopWorkplace = ['day','list'].includes(activeView) ? desktopIcon(WORKPLACES_ICON, 'Рабочее пространство', 'data-journal-desktop-workplaces data-v2-anchor-width="280" aria-haspopup="dialog"') : '';
     const activeForDesktopTime = wide && activeView === 'day' ? activeDayWorkplaces() : [];
     const desktopClock = activeView === 'day' ? desktopIcon(WORKING_TIME_ICON, 'Рабочее время', 'data-journal-desktop-time data-ui-toolbar-picker data-v2-anchor-width="240"', !activeForDesktopTime.length) : '';
     const desktopGraph = canUseCapability('timetable.access')
@@ -575,7 +575,7 @@ export function renderJournal(root, options = {}) {
         options.onViewChange?.(activeView);
         renderView();
       });
-      headerRows[0]?.querySelector('[data-journal-desktop-workplaces]')?.addEventListener('click', event => openDesktopListWorkplaces(event.currentTarget));
+      headerRows[0]?.querySelector('[data-journal-desktop-workplaces]')?.addEventListener('click', event => activeView==='day' ? openDesktopDayWorkplaces(event.currentTarget) : openDesktopListWorkplaces(event.currentTarget));
       headerRows[0]?.querySelector('[data-journal-desktop-graph]')?.addEventListener('click', () => {
         if (graphLayer?.isConnected) return;
         const active = activeDayWorkplaces();
@@ -614,7 +614,8 @@ export function renderJournal(root, options = {}) {
         focusTarget: noteFocusTarget,
         onCreationFinished: renderView,
         onWorkplaceFieldClick: openDayTime,
-        onWorkplaceDayOff: wide ? confirmDesktopDayOff : undefined,
+        visibleWorkplaceIds: wide ? desktopDaySelection : null,
+        onWorkplaceClock: wide ? ({anchor,workplaceId})=>openTimetableDayColumnTime({anchor,date:selectedDate,workplaceId,onSave:renderView}) : undefined,
         onUsageSummary: ({ usages = [] } = {}) => {
           dayViewState = {
             choices: dayWorkplaceChoices(),
@@ -749,7 +750,6 @@ export function renderJournal(root, options = {}) {
 
   return () => {
     dayViewState = null;
-    dayOffConfirmation?.v2Close?.();
     disposeActiveView();
     refreshEvents.forEach((eventName) => window.removeEventListener(eventName, scheduleRefresh));
     window.removeEventListener('professional:journal-note-focus-request', focusJournalNotes);

@@ -3709,15 +3709,17 @@ try {
   assert.equal(await page.locator('[data-journal-day-columns] [data-journal-work-column]').count(),2,'Even with old saved selection, both spaces display on Desktop Day');
   const journalDayHeadings=page.locator('[data-journal-day-columns] .journal-day-columns__heading');
   assert.deepEqual(await journalDayHeadings.locator('strong').allTextContents(),['Тестовое пространство A','Тестовое пространство B']);
-  assert.deepEqual(await journalDayHeadings.locator('[data-journal-workplace-count]').allTextContents(),['1 / 1','0 / 0'],'Per-workplace counters use the same served rule as the header');
+  const firstHeadingMetrics=journalDayHeadings.first().locator('[data-journal-workplace-metrics]');
+  assert.match(await firstHeadingMetrics.innerText(),/3 ч\s*\/\s*1 ч/,'Workplace displays the shift and its booked duration');
+  assert.match(await firstHeadingMetrics.innerText(),/1 зп\s*\/\s*\d+ пр/);
+  assert.equal(await journalDayHeadings.locator('[data-journal-workplace-metrics]').count(),2,'Every visible workplace has a second row of metrics');
   const readableHeading=await journalDayHeadings.first().locator('strong').evaluate(node=>{
     const style=getComputedStyle(node);
     return [parseFloat(style.fontSize),Number(style.fontWeight)];
   });
   assert.ok(readableHeading[0]>=16&&readableHeading[1]>=700,JSON.stringify(readableHeading));
-  assert.equal(await journalDayHeadings.locator('.ui-compact-check .ui-check-input + .ui-compact-check__mark').count(),2,'Every Day checkbox uses the app standard visual mark');
-  assert.equal(await page.locator('[data-journal-workday="smoke-day-a"]:checked:disabled').count(),1,'A visit prevents removing the workday');
-  assert.equal(await journalDayHeadings.locator('.journal-day-columns__icon svg').count(),2,'House is inside each workplace heading');
+  assert.deepEqual(await journalDayHeadings.locator('[data-journal-column-clock]').evaluateAll(nodes=>nodes.map(node=>[node.dataset.journalColumnClock,getComputedStyle(node).borderTopWidth])),[['smoke-day-a','0px'],['smoke-day-b','0px']]);
+  assert.ok((await firstHeadingMetrics.boundingBox()).y>(await journalDayHeadings.first().locator('strong').boundingBox()).y,'Metrics have their own row below the title and clock');
   const dividerCheck=await page.locator('[data-journal-day-columns]').evaluate(node=>{
     const rect=n=>n.getBoundingClientRect();
     const line=rect(node.querySelector('.journal-work-column__divider'));
@@ -3790,7 +3792,7 @@ try {
   assert.equal(await desktopJournal.getByRole('tab',{name:'День',exact:true}).evaluate(node=>getComputedStyle(node).backgroundColor),'rgb(224, 214, 214)');
   const desktopHouse=desktopJournal.locator('[data-journal-desktop-workplaces]');
   const desktopClock=desktopJournal.locator('[data-journal-desktop-time]');
-  assert.equal(await desktopHouse.count(),0,'Desktop Day has no filter hiding working spaces');
+  assert.equal(await desktopHouse.count(),1,'The Day toolbar has a house for visible spaces');
   const sidebarMonth=page.locator('[data-v2-sidebar-month]');
   const onlyA=sidebarMonth.locator('[data-calendar-date="2026-01-06"]');
   const onlyB=sidebarMonth.locator('[data-calendar-date="2026-01-07"]');
@@ -3805,6 +3807,21 @@ try {
   assert.equal(await clockX.getByText('Сделать выходным').count(),0,'The clock never toggles a workday');
   await clockX.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await clockX.waitFor({state:'detached'});
+  // Open the actual clock attached to A, not the global clock control.
+  const shiftsBeforeColumnEdit=JSON.stringify(journalDays);
+  await page.locator('[data-journal-column-clock="smoke-day-a"]').click();
+  await range.waitFor({state:'visible'});
+  assert.equal(await range.locator('[name="dayWorkplaceFrom"]').inputValue(),'09:00');
+  assert.equal(await range.locator('[name="dayWorkplaceTo"]').inputValue(),'12:00');
+  await range.locator('[name="dayWorkplaceTo"]').evaluate(input=>{input.value='13:00';});
+  await range.locator('[data-day-workplace-time-save]').click();
+  const columnConflict=page.locator('[data-v2-x-role="editor"]').filter({has:page.locator('[data-timetable-conflicts-cancel]')});
+  await columnConflict.waitFor({state:'visible'});
+  assert.equal(await columnConflict.locator('[data-timetable-conflict-participant]').count(),2,'The column clock opens editable overlap in X');
+  assert.equal(await columnConflict.locator('[name="timetableConflictTo0_0"]').inputValue(),'13:00');
+  await columnConflict.locator('[data-timetable-conflicts-cancel]').click();
+  await columnConflict.waitFor({state:'detached'});
+  assert.equal(JSON.stringify(journalDays),shiftsBeforeColumnEdit,'Closing an overlap keeps original schedule');
   quickSaleUiFixture=true;
   assert.equal(await journalDayHeadings.count(),2,'Quick sale starts on a day with two active workplaces');
   desktopSalePosting={requests:[]};
@@ -3842,7 +3859,7 @@ try {
   await onlyA.click();
   await journalDayHeadings.nth(1).waitFor({state:'detached'});
   assert.equal(await journalDayHeadings.count(),1,'Switching to one workplace fills the single Day column');
-  assert.equal(await journalDayHeadings.locator('[data-journal-workplace-count]').count(),0,'Single workspace has its count only at the Journal title');
+  assert.equal(await journalDayHeadings.locator('[data-journal-workplace-metrics]').count(),1,'Even a single enabled space keeps its detailed metrics');
   await inlineNote.waitFor({state:'detached'});
   assert.equal(await desktopCounter.innerText(),'0 / 0','The counter follows the selected day');
   assertStableJournal(await desktopAnchors(),'A day without notes leaves title, controls and Z stationary');
@@ -3926,24 +3943,23 @@ try {
   assert.equal(await range.locator('[name="dayWorkplaceFrom"]').inputValue(),'09:00');
   await range.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await range.waitFor({state:'detached'});
-  const freeWorkday=page.locator('[data-journal-workday="smoke-day-a"]');
-  assert.equal(await freeWorkday.isEnabled(),true,'A day without appointments can be unchecked');
-  await freeWorkday.click();
-  const dayOffConfirm=page.locator('[data-journal-day-off-confirm]');
-  await dayOffConfirm.waitFor({state:'visible'});
-  assert.equal(await freeWorkday.isChecked(),true,'The checkbox stays checked while confirmation is open');
-  assert.equal(journalDays.some(day=>day.workplaceId==='smoke-day-a'&&day.date==='2026-01-06'),true);
-  await page.locator('[data-journal-day-off-cancel]').click();
-  await dayOffConfirm.waitFor({state:'detached'});
-  assert.equal(await freeWorkday.isChecked(),true,'Cancel preserves the workday');
-  await freeWorkday.click();
-  await Promise.all([
-    page.waitForResponse(response=>response.url().endsWith('/business-state/operational/days')&&response.request().method()==='PUT'&&response.ok()),
-    dayOffConfirm.click(),
-  ]);
-  await journalDayHeadings.nth(0).waitFor({state:'detached'});
-  assert.equal(journalDays.some(day=>day.workplaceId==='smoke-day-a'&&day.date==='2026-01-06'),false,'Confirmation removes only this empty workday');
-  assert.equal(journalDays.filter(day=>day.date==='2026-01-05').length,2,'Other shifts are unchanged');
+  const beforeVisibility=JSON.stringify(journalDays);
+  await desktopHouse.click();
+  const visibilityPopup=page.locator('.journal-workplace-popup');
+  const visibilityB=visibilityPopup.locator('[data-journal-workplace-visible="smoke-day-b"]');
+  assert.equal(await visibilityB.isChecked(),false,'Inactive space is initially not displayed');
+  await visibilityB.click();
+  await visibilityPopup.waitFor({state:'detached'});
+  assert.equal(await journalDayHeadings.count(),2,'An explicitly selected off-day space still has a column');
+  assert.equal(await page.locator('.journal-work-column__off').innerText(),'Выходной');
+  assert.equal(await page.locator('[data-journal-column-clock="smoke-day-b"]').isDisabled(),true);
+  assert.equal(await page.locator('[data-time-slot-workplace="smoke-day-b"]').count(),0,'An off day never exposes bookable slots');
+  await desktopHouse.click();
+  await visibilityB.click();
+  await visibilityPopup.waitFor({state:'detached'});
+  assert.equal(await journalDayHeadings.count(),1);
+  assert.equal(JSON.stringify(journalDays),beforeVisibility,'Toggling visible spaces never writes a schedule');
+  await sidebarMonth.locator('[data-calendar-date="2026-01-04"]').click();
   quickSaleUiFixture=true;
   await desktopActions.click();
   await page.locator('.journal-create-popup [data-journal-create-action="sale"]').click();

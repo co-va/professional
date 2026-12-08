@@ -2,6 +2,7 @@ import { localDateKey as dateKey } from '../core/time/index.js';
 import {
   ALL_WORKPLACES_ID,
   clearV2Y,
+  durationText,
   focusNoteReels,
   initDateNavigator,
   initJournalDayTimeline,
@@ -11,15 +12,15 @@ import {
   openNotice,
   setV2Y,
 } from '../ui/ui.js';
-import { getWorkplaces } from '../core/workplace-time.js';
-import { getDays, getDay, getDayTime, getDaysForDate, getDayRemovalConflicts, getScheduleConflicts } from '../core/day/index.js';
-import { createTimeGrid, getTimeGridMinuteState, getTimeUsagesForScope, minutesToTime } from '../core/time/index.js';
+import { getWorkplaces, resolveWorkplaceTime } from '../core/workplace-time.js';
+import { getDays, getDay, getDayTime, getDaysForDate, getScheduleConflicts } from '../core/day/index.js';
+import { createTimeGrid, getTimeGridMinuteState, getTimeUsagesForScope, minutesToTime, recordDurationHours } from '../core/time/index.js';
 import { getRecordPaymentState } from '../core/finance/index.js';
 import { indexActiveDDSMovementsBySource } from '../core/finance/read.js';
 import { getNotesForDay } from '../core/note/index.js';
 import { setV2ZHeaderInline } from '../ui/v2/z-layout.js';
 import { noteTargetLabel, noteVisibleForWorkplace } from './note-target.js';
-import { journalRecordCountLabel, summarizeJournalRecords } from './record-counter.js';
+import { formatReportRubles } from '../ui/utils/values.js';
 
 // The lightweight Journal chooser is available when Day becomes interactive.
 // Record/Event/Note data and editors still load only after a choice.
@@ -49,6 +50,7 @@ function withFinancialState(usages = [], paymentsByRecord = null) {
       ...usage,
       paid: Boolean(payment.fullyPaid),
       financialTotal: payment.planTotal,
+      financialPaid: payment.paidTotal,
     };
   });
 }
@@ -96,7 +98,8 @@ export function renderJournalDay(root, {
   workplaceId = '',
   onChange = () => {},
   onWorkplaceFieldClick = () => {},
-  onWorkplaceDayOff = () => false,
+  onWorkplaceClock = () => {},
+  visibleWorkplaceIds = null,
   navigationRoot = null,
   focusTarget = null,
   onCreationFinished = null,
@@ -129,7 +132,8 @@ export function renderJournalDay(root, {
       workplaceId,
       onChange,
       onWorkplaceFieldClick,
-      onWorkplaceDayOff,
+      onWorkplaceClock,
+      visibleWorkplaceIds,
       navigationRoot,
       focusTarget,
       onCreationFinished,
@@ -154,26 +158,28 @@ export function renderJournalDay(root, {
   const openSelectedUsage = ({ usageId }) => {
     void openUsage(usageById.get(String(usageId || '')), rerender);
   };
-  onUsageSummary({ usages: dayUsages });
-  const titleOf = id => workplaces.find(item => String(item.key || '') === String(id))?.name || 'Рабочее место';
-  const recordsByWorkplace=new Map();
-  if(desktop) for(const usage of dayUsages){
-    if(usage.type!=='record'||String(usage.date || '').slice(0,10)!==dayDate) continue;
-    const id=String(usage.workplaceId || '');
-    if(!recordsByWorkplace.has(id)) recordsByWorkplace.set(id,[]);
-    recordsByWorkplace.get(id).push(usage);
-  }
-  const now=new Date();
-  const desktopHeading = (id,name=titleOf(id),working=true,showCount=true) => {
-    const counts=summarizeJournalRecords(recordsByWorkplace.get(id) || [],workplaces,now);
+  const catalogSelection=desktop&&visibleWorkplaceIds!==null ? visibleWorkplaceIds : null;
+  const isVisible=id=>!catalogSelection||catalogSelection.has(String(id || ''));
+  const visibleDayUsages=catalogSelection ? dayUsages.filter(usage=>isVisible(usage.workplaceId)) : dayUsages;
+  onUsageSummary({ usages: visibleDayUsages });
+  const desktopHeading = (column) => {
+    const {workplaceId,name,from,to,usages,hasWorkPlan}=column;
+    const records=usages.filter(usage=>usage.type==='record' && String(usage.date || '').slice(0,10)===dayDate);
+    const working=hasWorkPlan!==false;
+    const shift=working ? Math.round(recordDurationHours({from,to})*60) : 0;
+    const booked=Math.round(records.reduce((sum,record)=>sum+recordDurationHours(record)*60,0));
+    const procedures=records.reduce((sum,record)=>sum+(Array.isArray(record.procedures)?record.procedures.length:0),0);
+    const total=records.reduce((sum,record)=>sum+Math.max(0,Number(record.financialTotal)||0),0);
+    const paid=records.reduce((sum,record)=>sum+Math.max(0,Number(record.financialPaid)||0),0);
     return {
-      name,workplaceId:id,working,
-      count:showCount ? `${counts.total} / ${counts.served}` : '',countLabel:journalRecordCountLabel(counts),
-      blocked:working&&(dayUsages.some(usage=>usage.type==='record'&&String(usage.workplaceId || '')===id)
-        || getDayRemovalConflicts(id,dayDate).length>0),
+      name,workplaceId,working,clockLabel:working ? `${from}–${to}` : '',
+      metrics:[
+        {text:`${durationText(shift)} / ${durationText(booked)}`,label:`По графику ${durationText(shift)}, по записям ${durationText(booked)}`},
+        {text:`${records.length} зп / ${procedures} пр`,label:`Записей: ${records.length}, процедур: ${procedures}`},
+        {text:`${formatReportRubles(total)} / ${formatReportRubles(paid)}`,label:`Сумма по записям: ${formatReportRubles(total)} Оплачено: ${formatReportRubles(paid)}`},
+      ],
     };
   };
-  const handleDayOff = ({workplaceId:id}) => onWorkplaceDayOff(id);
   const bookSlot = async ({from,id,grid}) => {
     const minuteState = getTimeGridMinuteState(grid,from);
     if (minuteState.state === 'occupied' && minuteState.usage) {
@@ -193,7 +199,7 @@ export function renderJournalDay(root, {
       from:time.from,to:time.to,usages,day:dayDate,clipUsagesToWorkRange:false,workplaceHeading:heading,
     });
     bindTimeline({onWorkFieldClick:()=>onWorkplaceFieldClick(id),onUsageClick:openSelectedUsage,
-      onWorkplaceDayOff:handleDayOff,onSlotClick:({from})=>bookSlot({from,id,grid:timeGrid})});
+      onWorkplaceClock,onSlotClick:({from})=>bookSlot({from,id,grid:timeGrid})});
   };
   const renderReadOnlyUsages = (usages) => {
     const range = usageDisplayRange(dayDate, usages);
@@ -205,7 +211,7 @@ export function renderJournalDay(root, {
     return true;
   };
   const dayNotes = getNotesForDay(dayDate);
-  const visibleNotes = dayNotes.filter((note) => noteVisibleForWorkplace(note, workplaceId, { allMode }));
+  const visibleNotes = dayNotes.filter(note=>noteVisibleForWorkplace(note, workplaceId, { allMode }));
   const relatedIds = focusTarget?.targetType && focusTarget?.targetId
     ? visibleNotes
       .filter((note) => note.targetType === focusTarget.targetType && note.targetId === focusTarget.targetId)
@@ -236,7 +242,7 @@ export function renderJournalDay(root, {
 
   if (allMode) {
     const days = workingDayRows;
-    const columns = days.map((day) => {
+    const columns = days.filter(day=>isVisible(day.workplaceId)).map((day) => {
       const currentId = String(day?.workplaceId || '');
       const workplace = workplaces.find((item) => String(item?.key || '') === currentId) || null;
       const time = getDayTime(day, workplaces);
@@ -260,7 +266,7 @@ export function renderJournalDay(root, {
     // disappear from aggregate Day. Add a readonly column for that workplace,
     // without inventing a WorkPlan or an editable working-time field.
     const scheduledIds = new Set(columns.map((column) => column.workplaceId));
-    const missingIds = [...new Set(dayUsages.map((usage) => String(usage?.workplaceId || '')))]
+    const missingIds = [...new Set(visibleDayUsages.map((usage) => String(usage?.workplaceId || '')))]
       .filter((id) => id && !scheduledIds.has(id));
     missingIds.forEach((id) => {
       const usages = projectUsages(dayUsages.filter((usage) => String(usage?.workplaceId || '') === id));
@@ -277,20 +283,34 @@ export function renderJournalDay(root, {
       });
     });
 
+    if (catalogSelection) {
+      const byId=new Map(columns.map(column=>[column.workplaceId,column]));
+      const visiblePlaces=workplaces.filter(place=>isVisible(place.key));
+      // An enabled workplace without a shift stays visible without creating
+      // any available time or altering the real schedule.
+      const bounds=columns.length ? {from:columns[0].from,to:columns[0].to} : null;
+      for(const place of visiblePlaces){
+        const id=String(place.key || '');
+        if(!id||byId.has(id)) continue;
+        const range=bounds || resolveWorkplaceTime(workplaces,id) || {from:'09:00',to:'18:00'};
+        columns.push({workplaceId:id,name:place.name,...range,usages:[],hasWorkPlan:false,isOffDay:true});
+      }
+      const order=new Map(workplaces.map((place,index)=>[String(place.key || ''),index]));
+      columns.sort((left,right)=>(order.get(left.workplaceId)??Infinity)-(order.get(right.workplaceId)??Infinity));
+    }
     if (!columns.length) {
-      timelineRoot.innerHTML = `<div class="time-day-state" aria-disabled="true">${days.length ? 'Не задано рабочее время' : 'Выходной день'}</div>`;
+      timelineRoot.innerHTML = `<div class="time-day-state" aria-disabled="true">${catalogSelection ? 'Выберите рабочие пространства в домике' : days.length ? 'Не задано рабочее время' : 'Выходной день'}</div>`;
       return dispose;
     }
 
-    const headings = desktop ? columns.map(column =>
-      desktopHeading(column.workplaceId,column.name,column.hasWorkPlan!==false,columns.length>1)) : null;
+    const headings = desktop ? columns.map(desktopHeading) : null;
     const grids = new Map();
     timelineRoot.innerHTML = journalDayTimeline({ columns, day: dayDate, columnHeadings:headings, bookColumns:desktop });
     bindTimeline({
       onWorkFieldClick: ({ workplaceId: nextWorkplaceId }) => {
         if (!desktop && nextWorkplaceId) onWorkplaceFieldClick(nextWorkplaceId);
       },
-      onWorkplaceDayOff:handleDayOff,
+      onWorkplaceClock,
       onSlotClick:({from,workplaceId:id})=>{
         const column=columns.find(item=>item.workplaceId===id && item.hasWorkPlan!==false);
         if (!desktop || !column) return;

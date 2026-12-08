@@ -1,5 +1,4 @@
-import { WORKPLACES_ICON } from '../buttons/index.js';
-import { compactCheck } from '../selection/check-list.js';
+import { WORKING_TIME_ICON } from '../buttons/index.js';
 import { timeToMinutes, minutesToTime, localDateKey } from '../../core/time/index.js';
 import { recordVisualState } from '../../core/record/state.js';
 
@@ -197,18 +196,19 @@ function timelineColumnsFrame(names, body) {
   const headings = names.map(value => {
     const label = escape((typeof value === 'string' ? value : value?.name) || 'Рабочее место');
     if (typeof value === 'string') return `<strong class="journal-day-columns__heading" title="${label}">${label}</strong>`;
-    const help = !value.working ? `${label}: нет смены` : value.blocked ? `${label}: есть запись или событие` : `${label}: рабочий день`;
-    const check = compactCheck({
-      checked:value.working,disabled:!value.working||value.blocked,
-      data:`data-journal-workday="${escape(value.workplaceId)}"`,
-      aria:!value.working ? `${value.name}: нет смены` : value.blocked ? `${value.name}: есть запись или событие` : `${value.name}: рабочий день`,
-    });
-    const count=value.count ? `<output class="journal-day-columns__count" data-journal-workplace-count aria-label="${escape(value.countLabel)}">${escape(value.count)}</output>` : '';
-    return `<div class="journal-day-columns__heading journal-day-columns__heading--working" title="${help}"><span class="journal-day-columns__icon" aria-hidden="true">${WORKPLACES_ICON}</span><strong>${label}</strong>${count}${check}</div>`;
+    const title = value.clockLabel ? `${label}: ${escape(value.clockLabel)}` : label;
+    const clockHint = value.working ? `Рабочее время: ${title}` : 'Выходной. Часы задаются в графике';
+    const clock = `<button type="button" class="journal-day-columns__clock" data-journal-column-clock="${escape(value.workplaceId)}" data-ui-toolbar-picker data-v2-anchor-width="240" aria-label="${clockHint}" title="${clockHint}" ${value.working?'':'disabled'}>${WORKING_TIME_ICON}</button>`;
+    const metrics = (value.metrics || []).map(({text, label: description}) =>
+      `<span title="${escape(description)}" aria-label="${escape(description)}">${escape(text)}</span>`).join('<span class="journal-day-columns__metric-divider" aria-hidden="true">|</span>');
+    return `<div class="journal-day-columns__heading journal-day-columns__heading--working" title="${title}">
+      <div class="journal-day-columns__title"><strong>${label}</strong>${clock}</div>
+      <output class="journal-day-columns__metrics" data-journal-workplace-metrics>${metrics}</output>
+    </div>`;
   }).join('');
   const desktop = names.some(value => typeof value === 'object');
   const desktopHeaders = desktop ? ' data-journal-workday-headings' : '';
-  const columnMin = desktop ? 212 : 104;
+  const columnMin = desktop ? 332 : 104;
   return `<div class="journal-day-columns" data-journal-day-columns><div class="journal-day-columns__inner" style="min-width:${56 + names.length * columnMin}px;--journal-column-count:${names.length};--journal-column-min:${columnMin}px"><div class="journal-day-columns__headings"${desktopHeaders}><span aria-hidden="true"></span>${headings}</div>${body}</div></div>`;
 }
 
@@ -267,7 +267,7 @@ function aggregateTimeline(columns = [], { day = '', usageRenderer = usageMarkup
     }
     const endOfPair = ((Math.max(column.end, prepared[index-1]?.end || 0)-start)/total)*100;
     const columnStyle = bookColumns ? ` style="--journal-divider-end:${endOfPair}%"` : '';
-    return `<div class="journal-work-column"${columnStyle}>${bookColumns&&index>0 ? '<i class="journal-work-column__divider" aria-hidden="true"></i>' : ''}${work}${usages}</div>`;
+    return `<div class="journal-work-column"${columnStyle}>${bookColumns&&index>0 ? '<i class="journal-work-column__divider" aria-hidden="true"></i>' : ''}${column.isOffDay?'<span class="journal-work-column__off">Выходной</span>':''}${work}${usages}</div>`;
   }).join('');
 
   return timelineColumnsFrame(columnHeadings || prepared.map(column => column.name), `<section class="time-timeline time-timeline--columns" data-time-timeline${bookColumns ? ' data-journal-workday-grid' : ''} data-time-from="${escape(minutesToTime(start))}" data-time-to="${escape(minutesToTime(end))}" style="--time-total-minutes:${total}">${slotsMarkup(start, end, { interactive: false, hoursOnly: bookColumns })}<div class="journal-work-columns">${fields}</div>${nowTrackMarkup(day,start,end)}</section>`);
@@ -324,12 +324,11 @@ export function initJournalDayTimeline(root, {
   onSlotClick = () => {},
   onUsageClick = () => {},
   onWorkFieldClick = () => {},
-  onWorkplaceDayOff = () => false,
+  onWorkplaceClock = () => {},
 } = {}) {
-  root.querySelectorAll('[data-journal-workday]').forEach(box=>box.addEventListener('change',()=>{
-    if (box.checked || box.disabled) return;
-    box.checked=true;
-    onWorkplaceDayOff({workplaceId:box.dataset.journalWorkday});
+  root.querySelectorAll('[data-journal-column-clock]').forEach(button=>button.addEventListener('click',()=>{
+    const workplaceId=button.dataset.journalColumnClock;
+    if(workplaceId)onWorkplaceClock({workplaceId,anchor:button});
   }));
   root.querySelectorAll('[data-journal-work-field]').forEach((field) => {
     const open = () => {
