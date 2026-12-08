@@ -757,10 +757,8 @@ export function renderJournal(root, options = {}) {
           const report=mobileTools?.querySelector('[data-journal-mobile-report]');
           const all=selectedWorkplaceId===ALL_WORKPLACES_ID;
           if(time)time.disabled=all||!dayViewState.choices.active.some(item=>String(item.key)===String(selectedWorkplaceId));
-          if (report) {
-            const hasSales = standaloneSalesInPeriod(readFinanceState().operations, getWorkplaces(), dateKey(selectedDate), false).length > 0;
-            report.disabled = !hasSales && !dayViewState.busyWorkplaces.size && !dayViewState.choices.active.length;
-          }
+          const hasSales = report && standaloneSalesInPeriod(readFinanceState().operations, getWorkplaces(), dateKey(selectedDate), false).length > 0;
+          if(report)report.disabled=dayViewState.busyWorkplaces.size===0 && !dayViewState.choices.active.length && !hasSales;
         },
         onChange: (nextDate) => {
           selectedDate = nextDate;
