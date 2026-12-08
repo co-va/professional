@@ -585,10 +585,8 @@ export function openRecordView(record, {
   const openServiceMenu = () => {
     if (!capabilities.procedureSettings) return;
     const source = syncCurrent();
-    if (getRecordPaymentState(source).hasPayments) {
-      openNotice({ message: 'После оплаты используйте корректировку оплаты.' });
-      return;
-    }
+    if (source.status === 'cancelled' || readOnlyHistory) return;
+    const durationOnly = source.completed || getRecordPaymentState(source).hasPayments;
     const procedures = Array.isArray(source.procedures) ? source.procedures : [];
     const settlement = resolveRecordSettlement(source);
     const byId = new Map((Array.isArray(settlement?.items) ? settlement.items : [])
@@ -728,7 +726,7 @@ export function openRecordView(record, {
       : [String(professionalDisplay.uei || '').trim(), professionalDisplay.name].filter(Boolean).join(' ');
     const card = recordConfirmationMiniCard({
       viewer: true,
-      serviceSettings: capabilities.procedureSettings && !payment.hasPayments && !readOnlyHistory,
+      serviceSettings: capabilities.procedureSettings && source.status !== 'cancelled' && !readOnlyHistory,
       repeat: capabilities.contactIdentity && !readOnlyHistory,
       workplace: workplaceName(source.workplaceId),
       contactDiscount: '',
@@ -771,7 +769,7 @@ export function openRecordView(record, {
     ].filter(Boolean);
     const cancelled = source.status === 'cancelled';
     const canOpenConsumables = capabilities.consumables && !readOnlyHistory && !cancelled && procedures.length > 0;
-    const canOpenSale = capabilities.sale && !payment.hasPayments && !readOnlyHistory;
+    const canOpenSale = capabilities.sale && !cancelled && !readOnlyHistory;
     const tipsOnlyAvailable = !cancelled && !readOnlyHistory && canAcceptRecordTips(source, payment);
     const paymentSummary=recordPaymentButtonSummary(payment);
     const paymentStateLabel=`${paymentSummary.label}: ${formatMoney(paymentSummary.amount)}`;
@@ -884,7 +882,7 @@ export function openRecordView(record, {
       } }).catch(error => openNotice({ title: 'Расходники', message: String(error?.message || 'Не удалось открыть расходники.') }));
     });
     layer.querySelector('[data-record-view-sale]')?.addEventListener('click', () => {
-      if (!capabilities.sale) return;
+      if (!canOpenSale) return;
       openRecordSale(syncCurrent(), {
         onSaved: (saved) => {
           currentRecord = saved;

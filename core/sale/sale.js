@@ -20,7 +20,8 @@ import { getRecord, refreshRecordsFromServer, updateRecord } from '../record/ind
 import { getProducts } from '../service/products/data.js';
 import { loadWalletCatalog } from '../runtime/auxiliary-state.js';
 import { apiRequest } from '../auth.js';
-import { recordPaymentIncome } from '../finance/service.js';
+import { recordPaymentIncome, refreshFinanceState } from '../finance/service.js';
+import { getRecordPaymentState } from '../finance/settlement.js';
 import { calculateSettlement } from '../finance/rules.js';
 import { loadInventory } from '../inventory/service.js';
 
@@ -65,6 +66,7 @@ function clientOptions(people) {
 export function openSale({
   workplaceId = '',
   selectedProducts = [],
+  preserveSavedProducts = false,
   inventoryOnly = false,
   optionalClient = false,
   actionLabel = 'Применить',
@@ -77,6 +79,10 @@ export function openSale({
   let rows=current.filter(item=>item?.id).map(item=>({
     key:String(nextRow++),productId:String(item.id),quantity:String(item.quantity??''),
   }));
+  const lockedRow = row => preserveSavedProducts && currentById.has(row.productId) && row.originalProduct === row.productId;
+  if (preserveSavedProducts) rows.forEach(row=>{row.originalProduct=row.productId;});
+  const hasChanges = () => rows.some(row=>row.productId && (!lockedRow(row) ||
+    Number(String(row.quantity).replace(',','.')) !== Number(currentById.get(row.productId)?.quantity)));
   let available=[], clients=[], ready=false, saving=false;
   const layer=mountModal(document.body,modal(
     `<div class="compact-form sale-x-content">
@@ -92,7 +98,7 @@ export function openSale({
   const buyer=layer.querySelector('[data-sale-client]');
   const saveButton=layer.querySelector('[data-sale-save]');
   const errorHost=layer.querySelector('[data-sale-error]');
-  const refreshSave=()=>{saveButton.disabled=!ready||saving||(inventoryOnly&&!rows.some(row=>row.productId));};
+  const refreshSave=()=>{saveButton.disabled=!ready||saving||(inventoryOnly&&!rows.some(row=>row.productId))||(preserveSavedProducts&&!hasChanges());};
   host.innerHTML=emptyState('Загрузка','Загружаем товары со склада.');
   if(buyer){
     const showClients=()=>{
@@ -125,13 +131,13 @@ export function openSale({
     host.innerHTML=dataTable({compact:true,columnLayout:true,caption:'Товары продажи',rows,columns:[
       {key:'product',label:'Товар',sortable:false,render:row=>select({
         name:'saleProduct-'+row.key,value:row.productId,options:productOptions(row),
-        searchable:true,allowCustom:false,aria:'Выбрать товар',data:`data-sale-product-row="${row.key}"`,
+        searchable:true,allowCustom:false,disabled:lockedRow(row),aria:'Выбрать товар',data:`data-sale-product-row="${row.key}"`,
       })},
       {key:'quantity',label:'Кол-во',sortable:false,narrow:true,render:row=>field({
         name:'saleQuantity-'+row.key,value:row.quantity,disabled:!row.productId,
         inputmode:'decimal',data:`data-sale-quantity-row="${row.key}" aria-label="Количество"`,
       })},
-      {key:'remove',label:'',sortable:false,narrow:true,render:row=>row.productId?compactRemoveButton({
+      {key:'remove',label:'',sortable:false,narrow:true,render:row=>row.productId&&!lockedRow(row)?compactRemoveButton({
         data:`data-sale-remove-row="${row.key}"`,aria:'Убрать товар из продажи',
       }):''},
     ]});
@@ -142,7 +148,7 @@ export function openSale({
     const input=event.target;
     if(!input.matches('input[data-sale-product-row]'))return;
     const row=rows.find(item=>item.key===input.dataset.saleProductRow);
-    if(!row||row.productId===input.value||rows.some(item=>item!==row&&item.productId&&item.productId===input.value))return;
+    if(!row||lockedRow(row)||row.productId===input.value||rows.some(item=>item!==row&&item.productId&&item.productId===input.value))return;
     const item=available.find(product=>String(product.id)===input.value);
     row.productId=item?String(item.id):'';
     const defaultQty=item?.inventoryItemId?(item.quantity??1):1;
@@ -154,11 +160,11 @@ export function openSale({
     const key=event.target.dataset.saleQuantityRow;
     if(key==null)return;
     const row=rows.find(item=>item.key===key);
-    if(row)row.quantity=event.target.value;
+    if(row){row.quantity=event.target.value;refreshSave();}
   });
   host.addEventListener('click',event=>{
     const remove=event.target.closest?.('[data-sale-remove-row]');
-    if(!remove)return;
+    if(!remove || rows.some(row=>row.key===remove.dataset.saleRemoveRow&&lockedRow(row)))return;
     rows=rows.filter(item=>item.key!==remove.dataset.saleRemoveRow);
     errorHost.textContent='';
     renderTable();
@@ -187,7 +193,12 @@ export function openSale({
       const existing=currentById.get(row.productId);
       const raw=String(row.quantity||'').trim();
       const quantity=Number(raw.replace(',','.'));
-      const unit=String(product?.unit||'шт.');
+      if (lockedRow(row) && quantity===Number(existing?.quantity)) {nextProducts.push(existing);continue;}
+      if (lockedRow(row) && quantity<Number(existing?.quantity)) {
+        errorHost.textContent='Количество уже внесённого товара можно только увеличить.';
+        return;
+      }
+      const unit=String((lockedRow(row)?existing?.unit:product?.unit)||'шт.');
       if(!product||!raw||!Number.isFinite(quantity)||quantity<=0||
         ((['шт.', 'уп.'].includes(product.unit) || ['шт','уп'].includes(unit)) && !Number.isSafeInteger(quantity))){
         errorHost.textContent='Проверьте количество: '+(product?.name||'товар');
@@ -221,14 +232,23 @@ export function openSale({
 export function openRecordSale(record, { onSaved = () => {} } = {}) {
   if (!record?.id) return null;
   const current = getRecord(record.id) || record;
+  if (current.status === 'cancelled') return null;
+  const originalProducts = JSON.stringify(current.products || []);
+  const preserveSavedProducts = Boolean(current.completed || getRecordPaymentState(current).hasPayments);
   return openSale({
     workplaceId: current.workplaceId,
+    preserveSavedProducts,
     selectedProducts: current.products || [],
     onSave: async (products) => {
+      const latest = getRecord(current.id);
+      if (!latest || latest.status === 'cancelled' || JSON.stringify(latest.products || []) !== originalProducts ||
+          (!preserveSavedProducts && (latest.completed || getRecordPaymentState(latest).hasPayments))) {
+        throw new Error('Запись изменилась. Откройте продажу заново.');
+      }
       const updated = updateRecord(current.id, { products });
       if (!updated) throw new Error('Не удалось обновить состав продажи.');
       await flushBusinessPersistence();
-      await refreshRecordsFromServer();
+      await Promise.all([refreshRecordsFromServer(), refreshFinanceState()]);
       const saved = getRecord(current.id) || updated;
       onSaved(saved);
       return saved;

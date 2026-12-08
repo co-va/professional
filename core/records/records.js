@@ -189,11 +189,12 @@ function timeConflictMessage(result, from, to) {
 
 export async function openProcedureAdjustment(record, procedureId, { onSaved = () => {} } = {}) {
   const source = getRecord(record?.id) || record;
-  if (!source?.id || getRecordPaymentState(source).hasPayments) return null;
+  if (!source?.id || source.status === 'cancelled') return null;
+  const durationOnly = source.completed || getRecordPaymentState(source).hasPayments;
   // Never open a price editor from an unverified deposit snapshot. The
   // program discount is automatically locked on its procedure lines.
   const personKey = String(source?.person?.key || source?.person?.id || '').trim();
-  if (personKey) {
+  if (personKey && !durationOnly) {
     try {
       await listPersonDeposits(personKey,source.date);
     } catch (error) {
@@ -203,10 +204,10 @@ export async function openProcedureAdjustment(record, procedureId, { onSaved = (
   }
   const procedure = (Array.isArray(source.procedures) ? source.procedures : [])
     .find((item) => String(item?.id || '') === String(procedureId || ''));
-  const adjustment = getRecordProcedurePaymentAdjustment(source, procedureId);
-  if (!procedure || !adjustment) return null;
+  const adjustment = durationOnly ? null : getRecordProcedurePaymentAdjustment(source, procedureId);
+  if (!procedure || (!durationOnly && !adjustment)) return null;
 
-  const priceFields = columnLayout([
+  const priceFields = durationOnly ? '' : columnLayout([
     field({ label: 'Цена', name: 'recordProcedurePrice', type: 'number', value: inputNumber(adjustment.price), inputmode: 'decimal', min: 0, step: '0.01', data: 'data-record-procedure-price' }),
     field({ label: 'Скидка %', name: 'recordProcedureDiscountPercent', type: 'number', value: inputNumber(adjustment.discountPercent), inputmode: 'decimal', min: 0, max: 100, step: '0.01', disabled: adjustment.programDiscount, data: 'data-record-procedure-discount-percent' }),
     field({ label: 'Скидка ₽', name: 'recordProcedureDiscountMoney', type: 'number', value: inputNumber(adjustment.discountMoney), inputmode: 'decimal', min: 0, step: '0.01', disabled: adjustment.programDiscount, data: 'data-record-procedure-discount-money' }),
@@ -217,7 +218,7 @@ export async function openProcedureAdjustment(record, procedureId, { onSaved = (
       ${priceFields}
       ${actionBlock([
         button('Сохранить', { data: 'data-record-procedure-adjustment-save' }),
-        button('Удалить услугу', { variant: 'critical', data: 'data-record-procedure-delete' }),
+        durationOnly ? '' : button('Удалить услугу', { variant: 'critical', data: 'data-record-procedure-delete' }),
       ].join(''))}
     </div>`,
     { variant: 'x', surface: 'app', title: procedure.name || 'Услуга', className: 'modal--form-sheet' },
@@ -228,7 +229,7 @@ export async function openProcedureAdjustment(record, procedureId, { onSaved = (
   const priceInput = editor.querySelector('[data-record-procedure-price]');
   const percentInput = editor.querySelector('[data-record-procedure-discount-percent]');
   const moneyInput = editor.querySelector('[data-record-procedure-discount-money]');
-  let correctionMode = adjustment.correctionMode;
+  let correctionMode = adjustment?.correctionMode;
   const numeric = (input) => Math.max(0, Number(String(input?.value || '0').replace(',', '.')) || 0);
   const syncDiscount = (origin = '') => {
     const price = numeric(priceInput);
@@ -250,16 +251,12 @@ export async function openProcedureAdjustment(record, procedureId, { onSaved = (
   priceInput?.addEventListener('input', () => syncDiscount('price'));
   percentInput?.addEventListener('input', () => syncDiscount('percent'));
   moneyInput?.addEventListener('input', () => syncDiscount('money'));
-  syncDiscount();
+  if (!durationOnly) syncDiscount();
 
   editor.querySelector('[data-record-procedure-adjustment-save]')?.addEventListener('click', async (event) => {
     const submit = event.currentTarget;
     const latest = getRecord(source.id) || source;
-    if (getRecordPaymentState(latest).hasPayments) {
-      editor.v2Close?.();
-      openNotice({ message: 'Оплата уже проведена. Используйте корректировку оплаты.' });
-      return;
-    }
+    const protectFinance = durationOnly || latest.completed || getRecordPaymentState(latest).hasPayments;
     const duration = Math.round(numeric(editor.querySelector('[name="recordProcedureDuration"]')));
     if (!duration) {
       openNotice({ title: 'Время услуги', message: 'Укажите длительность услуги.' });
@@ -267,7 +264,7 @@ export async function openProcedureAdjustment(record, procedureId, { onSaved = (
     }
     const price = numeric(priceInput);
     const nextProcedures = (Array.isArray(latest.procedures) ? latest.procedures : []).map((item) =>
-      String(item?.id || '') === String(procedureId || '') ? { ...item, duration, cost: price } : { ...item });
+      String(item?.id || '') === String(procedureId || '') ? { ...item, duration, ...(protectFinance ? {} : { cost: price }) } : { ...item });
     const oldDuration = totalDuration(latest.procedures);
     const newDuration = totalDuration(nextProcedures);
     const start = timeToMinutes(latest.from);
@@ -286,13 +283,18 @@ export async function openProcedureAdjustment(record, procedureId, { onSaved = (
 
     submit.disabled = true;
     try {
-      const savedSettlement = await saveRecordProcedurePaymentAdjustment(latest, procedureId, {
-        price,
-        correctionMode,
-        discountPercent: numeric(percentInput),
-        discountMoney: numeric(moneyInput),
-      });
-      if (!savedSettlement) throw new Error('Сервер не подтвердил стоимость услуги.');
+      if (!nextProcedures.some(item => String(item?.id || '') === String(procedureId || ''))) {
+        throw new Error('Услуга уже удалена из записи.');
+      }
+      if (!protectFinance) {
+        const savedSettlement = await saveRecordProcedurePaymentAdjustment(latest, procedureId, {
+          price,
+          correctionMode,
+          discountPercent: numeric(percentInput),
+          discountMoney: numeric(moneyInput),
+        });
+        if (!savedSettlement) throw new Error('Сервер не подтвердил стоимость услуги.');
+      }
       const updated = updateRecord(latest.id, { procedures: nextProcedures, to: nextTo });
       if (!updated) throw new Error('Не удалось сохранить длительность услуги.');
       if (await onSaved(updated) === false) {
@@ -309,7 +311,7 @@ export async function openProcedureAdjustment(record, procedureId, { onSaved = (
   editor.querySelector('[data-record-procedure-delete]')?.addEventListener('click', async (event) => {
     const submit = event.currentTarget;
     const latest = getRecord(source.id) || source;
-    if (getRecordPaymentState(latest).hasPayments) {
+    if (latest.completed || getRecordPaymentState(latest).hasPayments) {
       editor.v2Close?.();
       openNotice({ message: 'Оплата уже проведена. Используйте корректировку оплаты.' });
       return;

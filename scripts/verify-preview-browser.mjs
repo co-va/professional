@@ -257,7 +257,7 @@ try {
   let journalTestEventDeleted=false;
   let journalTestPeople=[];
   let journalTestNotes=[];
-  let quickSaleUiFixture=false;
+  let quickSaleUiFixture=false, journalClosedPriceFixture=false, journalPaidSaleFixture=false;
   let journalPriceFixture=false, journalPriceSettlement=null, journalPrepaymentFixture=false, prepaymentWrites=0, journalPaidFixture=0, journalSplitAdvance=false, twoReceiptAt='', receiptCorrectionWrites=[];
   let movementWrite=null,orderAssociationWrite=null,smokeCriteria=[];
   let repairWrites=0,repairReads=0;
@@ -347,7 +347,13 @@ try {
         }
         if(url.pathname.endsWith('/finance')&&r.request().method()==='GET')return reply(finance());
         if(url.pathname.endsWith('/finance/settlements/record/smoke-price-record')&&r.request().method()==='PUT'){journalPriceSettlement=r.request().postDataJSON().settlement;return reply(finance());}
-        if(url.pathname.endsWith('/business-state/records/smoke-price-record')&&r.request().method()==='PUT'){journalTestRecords=[r.request().postDataJSON().record];return reply(journalTestRecords[0]);}
+        if(url.pathname.endsWith('/business-state/records/smoke-price-record')&&r.request().method()==='PUT'){journalTestRecords=[r.request().postDataJSON().record];
+          if(journalPaidSaleFixture && journalTestRecords[0].products?.length){
+            const items=journalTestRecords[0].products.map(product=>({sourceType:'product',sourceId:product.id,name:product.name,price:product.cost,planAmount:product.cost}));
+            const total=items.reduce((sum,item)=>sum+item.price,0);
+            journalPriceSettlement={...journalPriceSettlement,items:[...journalPriceSettlement.items.filter(item=>item.sourceType!=='product'),...items],serviceTotal:19000+total,planTotal:15200+total};
+          }
+          return reply(journalTestRecords[0]);}
         if(url.pathname.endsWith('/loyalty/deposits/person/smoke-journal-person'))return reply([{depositId:'smoke-price-deposit',programId:'smoke-price-program',programName:'Тестовая скидка 20%',person:{key:'smoke-journal-person'},status:'active',balance:35000,fundedAt:'2026-01-01T10:00:00Z',terms:{termMode:'indefinite',benefitType:'discount',benefitValue:20},history:[]}]);
       }
       if(url.pathname.includes('/inventory/criteria')&&r.request().method()!=='GET')criteriaWrites.push(r.request().method());
@@ -385,7 +391,7 @@ try {
         url.pathname.endsWith('/loyalty/deposits/smoke-issued-1/settings')?{depositId:'smoke-issued-1',visibleToPersonOverride:r.request().postDataJSON()?.visibleToPerson}:
         url.pathname.endsWith('/loyalty/deposits')?[{depositId:'smoke-issued-1',programId:'smoke-program-0',programName:'Тестовый депозит 1',person:{key:'smoke-person',name:'Тестовый клиент',uei:'T001'},status:'active',balance:10000,fundedAmount:10000,cardSequence:1,fundedAt:'2026-01-01T10:00:00Z',terms:{amount:10000,amountMode:'fixed',termMode:'indefinite'},history:[{operationId:'smoke-funding',kind:'deposit-funding',direction:'in',amount:10000,occurredAt:'2026-01-01T10:00:00Z',recordedAt:'2026-01-02T10:00:00Z',origin:'application',walletName:'Наличные',recordId:'smoke-record'}]},{depositId:'smoke-issued-debt',programId:'smoke-program-0',programName:'Тестовый депозит 1',person:{key:'smoke-debt-person',name:'Долг'},status:'active',balance:20000,fundedAmount:20000,cardSequence:2,fundedAt:'2025-01-01T10:00:00Z',terms:{amount:50000,amountMode:'fixed',termMode:'dated',termStartDate:'2025-01-01',termEndDate:'2099-12-31'},history:[]},{depositId:'smoke-issued-future',programId:'smoke-program-0',programName:'Тестовый депозит 1',person:{key:'smoke-future-person',name:'Будущая карта'},status:'active',balance:20000,fundedAmount:20000,cardSequence:3,fundedAt:'2025-01-01T10:00:00Z',terms:{amount:50000,amountMode:'fixed',termMode:'dated',termStartDate:'2099-01-01',termEndDate:'2099-12-31'},history:[]}]:
         url.pathname.endsWith('/loyalty/personal-accounts')?[{personKey:'smoke-person',hasActivity:true,balance:0,debtTotal:0,movements:[{id:'smoke-event',kind:'funding',amount:100,occurredAt:'2026-01-01T10:00:00Z'}],debts:[]}]:
-        (url.pathname.endsWith('/business-state/journal') || (enableJournalList && (journalTestEvents.length || journalTestEventDeleted) && url.pathname.endsWith('/business-state')))?{records:[{id:'smoke-recipe-record',date:'2026-01-02',from:'10:00',to:'11:00',person:{key:'smoke-movement-person',uei:'T003',name:'Тестовый клиент'},procedures:[{id:'smoke-movement-procedure',name:'Тестовая процедура'},{id:'smoke-haircut',name:'Стрижка'}],consumablesPosted:true,consumableTemplates:[{procedureId:'smoke-movement-procedure',groups:[{name:'Корни',items:[{itemId:'smoke-stock-a',quantity:10,unit:'г'}]},{name:'Своя формула',items:[{itemId:'smoke-stock-a',quantity:20,unit:'г'}]}]}]},...journalTestRecords],recordEvents:[],events:journalTestEvents,notes:journalTestNotes,people:journalTestPeople,uei:{
+        (url.pathname.endsWith('/business-state/journal') || (enableJournalList && (journalTestEvents.length || journalTestEventDeleted) && url.pathname.endsWith('/business-state')))?{records:[{id:'smoke-recipe-record',date:'2026-01-02',from:'10:00',to:'11:00',person:{key:'smoke-movement-person',uei:'T003',name:'Тестовый клиент'},procedures:[{id:'smoke-movement-procedure',name:'Тестовая процедура'},{id:'smoke-haircut',name:'Стрижка'}],consumablesPosted:true,consumableTemplates:[{procedureId:'smoke-movement-procedure',groups:[{name:'Корни',items:[{itemId:'smoke-stock-a',quantity:10,unit:'г'}]},{name:'Своя формула',items:[{itemId:'smoke-stock-a',quantity:20,unit:'г'}]}]}]},...journalTestRecords],recordEvents:journalClosedPriceFixture?[{id:'smoke-closing-event',recordId:'smoke-price-record',type:'completed',createdAt:'2026-01-05T10:00:00Z'}]:[],events:journalTestEvents,notes:journalTestNotes,people:journalTestPeople,uei:{
           relations:Object.fromEntries(journalTestPeople.filter(person=>person.uei).map(person=>['person:'+person.key,person.uei])),
           entities:Object.fromEntries(journalTestPeople.filter(person=>person.uei).map(person=>[person.uei,{uei:person.uei,owner:'person:'+person.key,members:['person:'+person.key]}])),
         }}:
@@ -2614,7 +2620,7 @@ try {
   journalPriceFixture=true;
   journalPriceSettlement={items:[{sourceType:'procedure',sourceId:'smoke-color',name:'Окраска',price:10000,pricePercent:20,planAmount:8000}],serviceTotal:10000,planTotal:8000};
   journalTestRecords=[{id:'smoke-price-record',workplaceId:'smoke-day-a',date:'2026-01-05',from:'09:00',to:'12:00',person:{key:'smoke-journal-person',name:'Тестовый клиент'},procedures:[{id:'smoke-color',name:'Окраска',duration:120,cost:10000},{id:'smoke-cut',name:'Стрижка',duration:60,cost:7000}]}];
-  const openPriceRecord=async()=>{
+  const openPriceRecord=async({paid=false}={})=>{
     await page.reload({waitUntil:'domcontentloaded',timeout:60000});
     await journalTools.waitFor({state:'visible'});
     await page.evaluate(()=>window.dispatchEvent(new CustomEvent('professional:desktop-journal-date',{detail:{date:new Date(2026,0,5,12)}})));
@@ -2622,7 +2628,7 @@ try {
     await picker.locator('[data-journal-workplace-choice="smoke-day-a"]').click();
     await picker.waitFor({state:'detached'});
     await page.locator('[data-journal-timeline-host] [data-time-usage="smoke-price-record"]').click();
-    await existingRecordQ.locator('[data-record-view-payment]').waitFor({state:'visible'});
+    await existingRecordQ.locator(paid?'[data-record-view-sale]':'[data-record-view-payment]').waitFor({state:'visible'});
   };
   const paymentText=()=>existingRecordQ.locator('[data-record-view-payment]').innerText();
   await openPriceRecord();
@@ -2848,6 +2854,58 @@ try {
 
 
 
+
+  // The actual Journal record UI can save work after prepayment or closure.
+  const afterPaymentWrites=[];
+  const trackAfterPaymentWrite=request=>{
+    if(isApi(request.url())&&!['GET','HEAD','OPTIONS'].includes(request.method())&&/\/finance(?:\/|\?|$)/.test(request.url()))
+      afterPaymentWrites.push(request.url());
+  };
+  page.on('request',trackAfterPaymentWrite);
+  twoReceiptAt='';
+  const updatePaidDuration=async(minutes,expectedTo)=>{
+    assert.ok(await existingRecordQ.locator('[data-record-view-sale]').isEnabled());
+    await existingRecordQ.locator('[data-record-view-service-settings]').click();
+    assert.equal(await page.locator('[data-record-view-add-service]').count(),0);
+    await page.locator('[data-record-view-service-index="1"]').click();
+    const durationField=page.locator('[name="recordProcedureDuration"]');
+    await durationField.waitFor({state:'attached'});
+    assert.equal(await page.locator('[data-record-procedure-price],[data-record-procedure-delete]').count(),0);
+    await durationField.evaluate((node,value)=>{node.value=value;},String(minutes));
+    await page.locator('[data-record-procedure-adjustment-save]').click();
+    await durationField.waitFor({state:'detached'});
+    assert.equal(journalTestRecords[0].procedures[1].duration,minutes);
+    assert.equal(journalTestRecords[0].procedures[1].cost,9000);
+    assert.equal(journalTestRecords[0].to,expectedTo);
+    assert.equal(journalPriceSettlement.planTotal,15200);
+  };
+  await openPriceRecord();
+  await updatePaidDuration(45,'11:45');
+  assert.match((await paidStat.innerText()).replace(/\s/g,''),/^1000₽$/);
+  journalPaidFixture=15200;
+  journalClosedPriceFixture=true;
+  journalPaidSaleFixture=true;
+  quickSaleUiFixture=true;
+  await openPriceRecord({paid:true});
+  await updatePaidDuration(30,'11:30');
+  await existingRecordQ.locator('[data-record-view-sale]').click();
+  await sale.waitFor({state:'visible'});
+  await choose();
+  await sale.locator('[data-sale-quantity-row]:not(:disabled)').first().fill('2');
+  await sale.locator('[data-sale-save]').click();
+  await sale.waitFor({state:'detached'});
+  assert.equal(journalTestRecords[0].products.length,1);
+  assert.equal(journalTestRecords[0].products[0].inventoryItemId,'smoke-sale-shampoo');
+  assert.equal(journalTestRecords[0].products[0].quantity,2);
+  assert.match((await paidStat.innerText()).replace(/\s/g,''),/^15200₽$/);
+  assert.match((await paymentText()).replace(/\s/g,''),/^Коплате:1500₽$/);
+  assert.deepEqual(afterPaymentWrites,[],'A duration edit or added sale never writes, deletes or repeats an old payment');
+  page.off('request',trackAfterPaymentWrite);
+  journalPaidSaleFixture=false;
+  journalClosedPriceFixture=false;
+  quickSaleUiFixture=false;
+  journalPaidFixture=1000;
+  console.log('PASS: Journal updates service duration after prepayment and closure, adds a product to a paid Record and retains its previous receipt');
 
   // Isolate filter navigation from the finance and expense-history scenarios.
   enableJournalList=true;
