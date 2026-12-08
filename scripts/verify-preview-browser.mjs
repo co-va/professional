@@ -3688,6 +3688,7 @@ try {
   assert.equal(await journalDayHeadings.count(),2,'Both spaces have aligned Day headers');
   const inlineNote = page.locator('[data-h-inline] [data-note-reel="desktop-header-note"]');
   await inlineNote.waitFor({state:'visible'});
+  assert.deepEqual(await inlineNote.evaluate(node=>[node.offsetWidth,node.offsetHeight]),[60,60],'The original square note card stays unchanged in the title row');
   assert.equal(await page.locator('[data-v2-y-host] [data-note-reel]').count(),0,'Desktop notes never create a separate strip above Z');
   const desktopAnchors = () => shell.evaluate(node=>{
     const z=node.querySelector('.v2-front>.v2-z:not(.v2-z--layer)');

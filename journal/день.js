@@ -170,7 +170,7 @@ export function renderJournalDay(root, {
     : [];
 
   const renderY = () => {
-    const content = noteReels(visibleNotes, { relatedIds, targetLabel: noteTargetLabel, inline: desktop });
+    const content = noteReels(visibleNotes, { relatedIds, targetLabel: noteTargetLabel });
     const yRoot = desktop ? setV2ZHeaderInline(root, content) : setV2Y(root, content);
     if (!yRoot || yRoot.hidden) return;
     initNoteReels(yRoot, {
