@@ -602,7 +602,7 @@ export function openRecordView(record, {
     }));
     const menu = mountModal(document.body, modal(
       (rows.length ? v2ListEntries(rows) : emptyState('Услуги пока не выбраны'))
-        + actionBlock(button('Добавить услугу', { data: 'data-record-view-add-service' })),
+        + (durationOnly ? '' : actionBlock(button('Добавить услугу', { data: 'data-record-view-add-service' }))),
       { variant: 'x', surface: 'app', title: 'Услуги' },
     ));
     if (!menu) return;
