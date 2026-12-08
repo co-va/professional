@@ -61,7 +61,12 @@ export function planPhysicalMovement({kind,rows,items,normalizeOnly}){
       throw Error('Фактическое число тюбиков задаётся только инвентаризацией.');
     }else if(delta!==null&&before!==null){
       next=before+delta;
-      if(next<0)throw Error('Нельзя списать больше тюбиков, чем числится.');
+      if(next<0){
+        if(!['SALE','CONSUMPTION'].includes(kind))throw Error('Нельзя списать больше тюбиков, чем числится.');
+        // Quantity in the real stock unit can be negative, but a counted
+        // physical container total is no longer known until inventory.
+        next=null;
+      }
     }
     known.set(line.itemId,next);
     return {...line,beforeContainers:before,nextContainers:next,plannedContainerDelta:delta,

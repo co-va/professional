@@ -4,6 +4,9 @@ on:
     branches: [staging]
     paths:
       - 'core/sale/**'
+      - 'backend/inventory/record-sale-stock-plan.mjs'
+      - 'backend/inventory/physical-movement-plan.mjs'
+      - 'tests/sale-and-consumption-before-receipt.test.mjs'
       - 'core/finance/service.js'
       - 'journal/journal.js'
       - '.github/workflows/standalone-sale-staging.yml'
@@ -46,4 +49,5 @@ jobs:
           done
           export DATABASE_URL='postgresql://book:book_staging_local@127.0.0.1:54329/book_staging?schema=public'
           (cd server && npx prisma migrate deploy)
-          node --import ./tests/warehouse-db-smoke-bootstrap.mjs --test tests/standalone-sale-storage.test.mjs
+          cp "$GITHUB_WORKSPACE/tests/sale-and-consumption-before-receipt.test.mjs" tests/
+          node --import ./tests/warehouse-db-smoke-bootstrap.mjs --test tests/sale-and-consumption-before-receipt.test.mjs
