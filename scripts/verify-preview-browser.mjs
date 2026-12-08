@@ -2551,8 +2551,12 @@ try {
   assert.ok(await oldRow.evaluate(node => {
     const source=node.querySelector('[data-ui-select-trigger]').getBoundingClientRect();
     const amount=node.querySelector('[data-payment-allocation-amount]').getBoundingClientRect();
-    return amount.top >= source.bottom && Math.abs(amount.width-source.width) < 3;
-  }),'Original wallet and amount each occupy a full row');
+    const amountRow=node.querySelector('.payment-allocation-amount-action').getBoundingClientRect();
+    const remove=node.querySelector('[data-record-payment-remove]').getBoundingClientRect();
+    return amount.top >= source.bottom && Math.abs(amountRow.width-source.width) < 3 &&
+      remove.left>=amount.right && Math.abs(remove.right-amountRow.right)<3 &&
+      Math.abs((remove.top+remove.height/2)-(amount.top+amount.height/2))<3;
+  }),'Wallet occupies one row; the amount and its removal cross share the next row');
   const correctionDate = assignment.locator('[name="recordPaymentCorrectionDate"]');
   const originalCorrectionDate = await correctionDate.inputValue();
   const setCorrectionDate = value=>correctionDate.evaluate((node,v)=>{
