@@ -2780,6 +2780,11 @@ try {
   const paymentColumn = recordActions.getByRole('group',{name:'Оплата', exact:true});
   assert.deepEqual(await recordColumn.locator('button').allTextContents(),['Изменить','Отменить']);
   assert.deepEqual(await paymentColumn.locator('button').allTextContents(),['Изменить','Возврат']);
+  const cancelColor=await recordColumn.locator('[data-record-view-cancel]').evaluate(node=>getComputedStyle(node).color);
+  const refundColor=await paymentColumn.locator('[data-record-payment-refund]').evaluate(node=>getComputedStyle(node).color);
+  const deleteColor=await recordActions.locator('[data-record-view-delete]').evaluate(node=>getComputedStyle(node).color);
+  assert.equal(cancelColor,deleteColor,'Cancel uses the shared red foreground');
+  assert.equal(refundColor,deleteColor,'Refund uses the shared red foreground');
   const groupGeometry = await recordActions.locator('.two-column-layout').evaluate(node => {
     const [left,right] = [...node.children].map(c=>c.getBoundingClientRect());
     const footer = node.parentElement.querySelector('.record-payment-menu-footer');
@@ -2798,10 +2803,15 @@ try {
   const correctionDay=()=>correction.locator('[data-records-calendar] [data-calendar-date="2026-01-05"][data-calendar-current-month="true"]');
   const startRecordCorrection=async(target)=>{
     if(!(await recordActions.isVisible()))await existingRecordQ.locator('[data-record-view-actions]').click();
+    const originalMenuSize=await recordActions.boundingBox();
     await recordActions.locator('[data-record-view-correct]').click();
-    const menu=recordActions.locator('[data-record-move-menu]');
+    const menu=page.locator('.record-move-popup [data-record-move-menu]');
     await menu.waitFor({state:'visible'});
-    assert.equal(await correction.count(),0,'The inline list opens without another X layer');
+    assert.equal(await menu.evaluate(node=>Boolean(node.closest('.v2-layer-portal.is-anchored'))),true,'Move selector must be a separate anchored dropdown');
+    const retainedMenuSize=await recordActions.boundingBox();
+    assert.equal(retainedMenuSize.width,originalMenuSize.width);
+    assert.equal(retainedMenuSize.height,originalMenuSize.height,'Opening the selector cannot expand the action menu');
+    assert.equal(await correction.count(),0,'No full editor opens before an option is chosen');
     assert.doesNotMatch(await menu.innerText(),/Что изменить/);
     assert.deepEqual(await menu.locator('[data-record-move-target]:not(:disabled)').evaluateAll(rows=>rows.map(row=>row.dataset.recordMoveTarget)),['date','time','workplace']);
     assert.ok(await menu.locator('[data-record-move-target="person"]').isDisabled(),'Do not offer a write that can switch the payer');
