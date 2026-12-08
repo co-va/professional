@@ -5,6 +5,7 @@ import { createDay, findSuggestedInterval, getDay, getDayDraftScheduleConflicts,
 import { getWorkingTimeUsageConflicts } from '../core/time/index.js';
 import { isValidRange } from '../core/time/index.js';
 import { getWorkplaces, resolveWorkplaceTime } from '../core/workplace-time.js';
+import { moveDesktopQTool } from '../ui/v2/z-layout.js';
 
 
 function formatModalDate(value) {
@@ -393,12 +394,14 @@ export function applyTimetableWorkingDays({
       return `<div class="compact-form" data-timetable-conflict-row="${entryIndex}"><time datetime="${escapeHtml(entry.date)}" data-timetable-conflict-date><strong>${escapeHtml(formatDateLabel(entry.date))}</strong></time>${participants}<div class="form-error" aria-live="polite" data-timetable-conflict-error="${entryIndex}">${escapeHtml(entry.error || '')}</div></div>`;
     };
 
-    const content = `<div class="compact-form"><p>Задайте время так, чтобы рабочие интервалы не пересекались.</p><div class="compact-form" data-timetable-conflict-rows></div></div>`;
+    const saveMarkup = button('Сохранить', { data: 'data-timetable-conflicts-save' });
+    const content = `<div class="compact-form"><p>Задайте время так, чтобы рабочие интервалы не пересекались.</p><div class="compact-form" data-timetable-conflict-rows></div></div>${saveMarkup}`;
     const m = mountModal(document.body, modal(content, {
       title: 'Конфликт времени', variant: 'q', surface: 'app',
-      qActions: button('Сохранить', { data: 'data-timetable-conflicts-save' }),
     }));
     if (!m) return;
+    const saveButton = m.querySelector('[data-timetable-conflicts-save]');
+    moveDesktopQTool(saveButton, { compactHeader: true, titleBelow: true });
     const rowsRoot = m.querySelector('[data-timetable-conflict-rows]');
 
     const renderRows = () => {
@@ -414,7 +417,7 @@ export function applyTimetableWorkingDays({
     }));
 
     renderRows();
-    m.querySelector('[data-timetable-conflicts-save]')?.addEventListener('click', () => {
+    saveButton?.addEventListener('click', () => {
       const remaining = [];
       let applied = 0;
 

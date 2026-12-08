@@ -2105,7 +2105,14 @@ try {
     const [from,to]=node.querySelectorAll('[data-time-value]');
     from.value='10:00';to.value='13:00';
   }); // Explicit overlapping draft: the editor can suggest valid times on open.
-  await conflictQ.locator('[data-v2-q-header] [data-timetable-conflicts-save]').click();
+  const conflictSave=conflictQ.locator('[data-v2-q-header] .desktop-q-toolbar [data-timetable-conflicts-save].desktop-q-action-slot');
+  const saveLayout=await conflictSave.evaluate(node=>{
+    const button=node.getBoundingClientRect(), row=node.parentElement.getBoundingClientRect();
+    const title=node.closest('[data-v2-q-header]').querySelector('.v2-q-title').getBoundingClientRect();
+    return {compact:button.width<row.width/2,rightGap:Math.abs(row.right-button.right),aboveTitle:button.bottom<=title.top+1};
+  });
+  assert.deepEqual(saveLayout,{compact:true,rightGap:0,aboveTitle:true},'Save is the standard compact action at the right of the top Q row');
+  await conflictSave.click();
   assert.match(await conflictQ.locator('[data-timetable-conflict-error]').innerText(),/пересекается/);
   await conflictParticipants.first().locator('[data-time-open]').first().click();
   await wheel.waitFor({state:'visible'});
