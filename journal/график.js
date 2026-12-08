@@ -53,7 +53,9 @@ export function renderJournalGraphMode({
   };
   const selectedTimePlan = () => timePlans.get(timePlanKey()) || null;
   const isAllMode = () => selectedWorkplaceId === ALL_WORKPLACES_ID;
-  const isWorkingDate = (date) => !isAllMode() && datesForWorkplace(workingDays, selectedWorkplaceId).includes(date);
+  const isWorkingDate = (date) => isAllMode()
+    ? workingDays.some((day) => day?.date === date)
+    : Boolean(getDay(workingDays, selectedWorkplaceId, date));
   const syncApplyButton = (dates) => {
     const allMode = isAllMode();
     if (!dates.length) {
@@ -93,7 +95,7 @@ export function renderJournalGraphMode({
   };
   const guard = (event) => {
     const calendarButton = event.target.closest('[data-calendar-date]');
-    if (!calendarButton || !selection || isAllMode()) return;
+    if (!calendarButton || !selection) return;
     const date = calendarButton.dataset.calendarDate || '';
     if (!date || selection.isSelected(date)) return;
     const [first] = selection.getSelectedDates();

@@ -3201,6 +3201,20 @@ try {
   await jan9.click();
   assert.equal(await graphApply.innerText(),'Выходной','Normal day-off action returns after saving hours');
   await jan9.click();
+  await graphClock.click();
+  await graphTime.getByRole('button',{name:'Готово',exact:true}).click();
+  await graphTime.waitFor({state:'detached'});
+  await freeGraphDate.click();
+  const jan11=graphCalendar.locator('[data-calendar-date="2026-01-11"][data-calendar-current-month="true"]');
+  await jan11.click();
+  assert.equal(await graphApply.innerText(),'Рабочий');
+  const createGraphDays=page.waitForResponse(response=>response.url().endsWith('/business-state/operational/days')&&response.request().method()==='PUT'&&response.ok());
+  await graphApply.click();
+  const createdGraphDays=(await (await createGraphDays).json()).value;
+  for (const date of ['2026-01-08','2026-01-11']) {
+    const day=createdGraphDays.find(day=>day.workplaceId==='smoke-day-b'&&day.date===date);
+    assert.deepEqual([day?.from,day?.to],['10:00','13:00'],'Off days become working with the prepared interval');
+  }
   await graphButton.click();
   await graphCalendar.waitFor({state:'detached'});
   assert.equal(await graphButton.getAttribute('aria-pressed'),'false');
