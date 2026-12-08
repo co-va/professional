@@ -3868,7 +3868,14 @@ try {
   await qWorking.click();
   const qApply=scheduleQ.locator('[data-timetable-apply]');
   assert.equal(await qApply.innerText(),'Выходной');
-  assert.ok((await qApply.boundingBox()).y < (await scheduleQ.locator('[data-graph-q-time]').boundingBox()).y,'The contextual action sits above the square tools');
+  const graphHeadingRows=await scheduleQ.evaluate(node=>{
+    const rect=selector=>node.querySelector(selector).getBoundingClientRect();
+    const house=rect('[data-graph-q-workplace]'),clock=rect('[data-graph-q-time]'),action=rect('[data-timetable-apply]');
+    const month=rect('[data-graph-q-month] .calendar__header'),grid=rect('[data-graph-q-calendar] .calendar__grid');
+    return [house.left<clock.left&&clock.left<action.left,Math.abs((clock.top+clock.bottom)-(action.top+action.bottom))<2,
+      month.top>=action.bottom,grid.top>month.bottom];
+  });
+  assert.ok(graphHeadingRows.every(Boolean),JSON.stringify(graphHeadingRows));
   await qOff.click();
   assert.equal(await qOff.getAttribute('aria-pressed'),'false','Never mix a working day and an off day');
   await scheduleQ.locator('[data-graph-q-time]').click();
@@ -3878,6 +3885,33 @@ try {
   await scheduleQ.locator('[data-v2-q-close]').click();
   await scheduleQ.waitFor({state:'detached'});
   assert.equal(await leftCalendar.locator('.calendar__month').innerText(),sidebarReadBefore,'The sidebar stays on its month after closing Schedule');
+  await desktopJournal.locator('[data-journal-desktop-graph]').click();
+  const graphMonth=scheduleQ.locator('[data-graph-q-month]');
+  const initialGraphMonth=await graphMonth.locator('.calendar__month').innerText();
+  await graphMonth.locator('[data-calendar-next]').click();
+  assert.notEqual(await graphMonth.locator('.calendar__month').innerText(),initialGraphMonth,'Month switches from the dedicated header row');
+  await graphMonth.locator('[data-calendar-prev]').click();
+  assert.equal(await graphMonth.locator('.calendar__month').innerText(),initialGraphMonth);
+  await scheduleQ.locator('[data-graph-q-workplace]').click();
+  await page.locator('.journal-workplace-popup [data-journal-workplace-choice="smoke-day-b"]').click();
+  await scheduleQ.locator('[data-calendar-date="2026-01-06"]').click();
+  await scheduleQ.locator('[data-timetable-apply]').click();
+  const desktopConflict=page.locator('[data-v2-q="true"]').filter({has:page.locator('[data-timetable-conflicts-save]')});
+  await desktopConflict.waitFor({state:'visible'});
+  const conflictTopDate=desktopConflict.locator('[data-timetable-conflict-header-date] [data-timetable-conflict-date]');
+  assert.equal(await conflictTopDate.getAttribute('datetime'),'2026-01-06');
+  const conflictPlacement=await desktopConflict.evaluate(node=>{
+    const save=node.querySelector('[data-timetable-conflicts-save]').getBoundingClientRect();
+    const date=node.querySelector('[data-timetable-conflict-header-date] time').getBoundingClientRect();
+    const body=node.querySelector('[data-v2-q-body]').getBoundingClientRect();
+    return [date.top>=save.bottom-2,date.left<save.left,date.bottom<=body.top+1];
+  });
+  assert.ok(conflictPlacement.every(Boolean),JSON.stringify(conflictPlacement));
+  assert.equal(await desktopConflict.locator('[data-timetable-conflict-participant]').count(),2,'Both editable ranges stay in the Q');
+  await desktopConflict.locator('[data-v2-q-close]').click();
+  await desktopConflict.waitFor({state:'detached'});
+  await scheduleQ.locator('[data-v2-q-close]').click();
+  await scheduleQ.waitFor({state:'detached'});
   await desktopClock.click();
   await range.waitFor({state:'visible'});
   assert.equal(await range.locator('[name="dayWorkplaceFrom"]').inputValue(),'09:00');

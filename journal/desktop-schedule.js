@@ -1,5 +1,6 @@
 import { WORKPLACES_ICON, WORKING_TIME_ICON } from '../ui/buttons/index.js';
 import { ALL_WORKPLACES_ID, button, modal, mountModal } from '../ui/ui.js';
+import { bindCalendarHeaderHost } from '../ui/calendar/header-host.js';
 import { getWorkplaces } from '../core/workplace-time.js';
 import { openJournalWorkplaceDropdown } from './workplace-control.js';
 import { renderJournalGraphMode } from './график.js';
@@ -18,8 +19,9 @@ export function openDesktopJournalSchedule({ month, workplaceId } = {}) {
   const header = layer.querySelector('[data-v2-q-header-content]');
   const heading = header?.querySelector('.v2-q-title');
   if (!calendar || !label || !heading) { layer.v2Close?.(); return null; }
-  header.insertAdjacentHTML('beforeend', '<div class="desktop-q-toolbar ui-header-actions"><div data-graph-q-action hidden></div></div>'
-    + '<div class="desktop-q-toolbar ui-header-actions" data-desktop-q-secondary-tools>'+house+clock+'</div>');
+  header.insertAdjacentHTML('beforeend', '<div class="desktop-q-toolbar ui-header-actions" data-graph-q-tools>'+house+clock+'<div data-graph-q-action hidden></div></div>'
+    + '<div data-desktop-q-secondary-tools data-graph-q-month></div>');
+  const releaseMonth = bindCalendarHeaderHost(calendar,header.querySelector('[data-graph-q-month]'));
   const houseButton = header.querySelector('[data-graph-q-workplace]');
   const clockButton = header.querySelector('[data-graph-q-time]');
   let controls = null;
@@ -43,6 +45,6 @@ export function openDesktopJournalSchedule({ month, workplaceId } = {}) {
   }));
   clockButton.addEventListener('click',()=>controls?.openTime?.(clockButton));
   const close=layer.v2Close?.bind(layer);
-  if(close) layer.v2Close=()=>{dispose?.();close();};
+  if(close) layer.v2Close=()=>{releaseMonth();dispose?.();close();};
   return layer;
 }

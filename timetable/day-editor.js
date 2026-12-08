@@ -6,6 +6,7 @@ import { getWorkingTimeUsageConflicts } from '../core/time/index.js';
 import { isValidRange } from '../core/time/index.js';
 import { getWorkplaces, resolveWorkplaceTime } from '../core/workplace-time.js';
 import { moveDesktopQTool } from '../ui/v2/z-layout.js';
+import { isV2DesktopWorkspace } from '../ui/v2/geometry.js';
 
 
 function formatModalDate(value) {
@@ -445,10 +446,24 @@ export function applyTimetableWorkingDays({
     const saveButton = m.querySelector('[data-timetable-conflicts-save]');
     moveDesktopQTool(saveButton, { compactHeader: true, titleBelow: true });
     const rowsRoot = m.querySelector('[data-timetable-conflict-rows]');
+    const desktop = isV2DesktopWorkspace(m.closest('[data-v2-app]'));
+    const actionRow = desktop ? saveButton?.closest('.desktop-q-toolbar') : null;
+    const dateSlot = actionRow ? m.ownerDocument.createElement('div') : null;
+    if (dateSlot) {
+      dateSlot.dataset.desktopQSecondaryTools = '';
+      dateSlot.dataset.timetableConflictHeaderDate = '';
+    }
 
     const renderRows = () => {
       if (!rowsRoot) return;
       rowsRoot.innerHTML = activeEntries.map(rowMarkup).join('');
+      if (dateSlot) {
+        const date=activeEntries.length===1 ? rowsRoot.querySelector('[data-timetable-conflict-date]') : null;
+        if (date) {
+          dateSlot.replaceChildren(date);
+          if (!dateSlot.isConnected) actionRow.after(dateSlot);
+        } else dateSlot.remove();
+      }
       initTimePickers(rowsRoot);
     };
 
