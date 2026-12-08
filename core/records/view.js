@@ -463,15 +463,15 @@ export function openRecordView(record, {
     try {
       // A cold Journal can have Record snapshots without a hydrated Service catalog.
       // Reuse the same operational loader as Journal's creation flow.
-      if (!hasCurrentProceduresSnapshot()) await loadRecordCreationOperationalState();
+      if (initialStep && !hasCurrentProceduresSnapshot()) await loadRecordCreationOperationalState();
       if (!layer.isConnected) return;
-      if (!hasCurrentProceduresSnapshot()) throw new Error('Не удалось загрузить список услуг.');
+      if (initialStep && !hasCurrentProceduresSnapshot()) throw new Error('Не удалось загрузить список услуг.');
       const latest = syncCurrent();
       const payment = getRecordPaymentState(latest);
       const scheduleOnly = payment.hasPayments || latest.completed;
       if (latest.status === 'cancelled') return;
       if (scheduleOnly && initialStep) {
-        openNotice({ message: 'Услугу проведённой записи нельзя заменить здесь. Дату и время можно изменить в меню записи.' });
+        openNotice({ message: 'Услугу проведённой записи нельзя заменить здесь. Дату, время и рабочее пространство можно изменить в меню записи.' });
         return;
       }
       openRecords({

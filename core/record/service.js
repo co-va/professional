@@ -246,12 +246,12 @@ export function updateRecord(id, patch = {}, { actionContext = null } = {}) {
 }
 
 // Targeted editors use the server receipt for this write, not the result of another mutation.
-export async function updateRecordConfirmed(id, patch = {}) {
+export async function updateRecordConfirmed(id, patch = {}, { actionContext = null } = {}) {
   const prepared = prepareRecordUpdate(id, patch);
   if (!prepared) return null;
   const { current, nextDataPatch } = prepared;
   if (Object.keys(nextDataPatch).length && !await patchRecordRowConfirmed(id, nextDataPatch)) return null;
-  return finishRecordUpdate(id, current, patch, null);
+  return finishRecordUpdate(id, current, patch, actionContext);
 }
 
 function finishRecordUpdate(id, current, patch, actionContext) {
