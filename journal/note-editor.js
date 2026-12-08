@@ -22,9 +22,9 @@ export function professionalNoteEditorMarkup(note = {}, {
   formData = 'data-professional-note-editor',
 } = {}) {
   return `<form class="form-grid" ${formData}>
-    <div class="user-note-color-picker">${colorPicker({ name: 'color', value: note.color || NOTE_DEFAULT_COLOR })}</div>
-    ${datePicker({ label: 'Дата', name: 'date', value: note.date || '', required: false, allowClear: true })}
-    <div class="time-range-fields">
+    ${datePicker({ label: 'Дата', name: 'date', value: note.date || '', required: false, allowClear: true, anchored: true, modalSurface: 'app' })}
+    <div class="time-range-fields time-range-fields--with-color">
+      ${colorPicker({ name: 'color', value: note.color || NOTE_DEFAULT_COLOR, compact: true })}
       ${timePicker({ label: 'С', name: 'from', value: note.from || '', allowEmpty: true, minuteStep: 1 })}
       ${timePicker({ label: 'До', name: 'to', value: note.to || '', allowEmpty: true, minuteStep: 1 })}
     </div>

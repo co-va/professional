@@ -1,7 +1,9 @@
 import {
   colorPicker,
+  datePicker,
   field,
   initColorPickers,
+  initDatePickers,
   initTimePickers,
   openNotice,
   textareaField,
@@ -66,8 +68,9 @@ export function createJournalEventFlow({ owner, date, workplaceId, timeHint = ''
       step: 'event',
       title: false,
       body: `<form class="form-grid" data-event-create-form>
-        <div class="user-event-color-picker">${colorPicker({ name: 'color', value: state.color })}</div>
-        <div class="time-range-fields">
+        ${datePicker({ label: 'Дата', name: 'date', value: state.date, allowClear: false, anchored: true, modalSurface: 'app' })}
+        <div class="time-range-fields time-range-fields--with-color">
+          ${colorPicker({ name: 'color', value: state.color, compact: true })}
           ${timePicker({ label: 'С', name: 'from', value: state.from, minuteStep: 1 })}
           ${timePicker({ label: 'До', name: 'to', value: state.to, minuteStep: 1 })}
         </div>
@@ -77,18 +80,21 @@ export function createJournalEventFlow({ owner, date, workplaceId, timeHint = ''
       action: { label: 'Создать', data: 'data-event-create' },
     });
     if (!view) return;
+    initDatePickers(view.body);
     initTimePickers(view.body);
     initColorPickers(view.body);
 
     view.action?.addEventListener('click', async (event) => {
       const form = view.body.querySelector('[data-event-create-form]');
       const data = form ? new FormData(form) : new FormData();
+      state.date = String(data.get('date') || '').slice(0, 10);
       state.from = String(data.get('from') || state.from).slice(0, 5);
       state.to = String(data.get('to') || state.to).slice(0, 5);
       state.title = String(data.get('title') || '').trim();
       state.description = String(data.get('description') || '').trim();
       state.color = String(data.get('color') || state.color || '#777A7D');
 
+      if (!state.date) return openNotice({ title: 'Событие', message: 'Выберите дату.' });
       if (!state.title) return openNotice({ title: 'Событие', message: 'Укажите наименование события.' });
       if (!validateSelection()) return;
 

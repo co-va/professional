@@ -1058,7 +1058,10 @@
  .v2-app--workspace>.v2-layer-portal.is-q>.v2-layer-backdrop[data-v2-q="true"]>.v2-layer--standard.desktop-appearance-q .entity-card-appearance-q__selectors>.ui-select{min-width:0;width:100%;margin:0}
 }
 
-/* The shared color palette is an anchored Desktop picker, not a central editor. */
+/* Compact color opens as a field-anchored dropdown, without a second veil. */
+.v2-app--workspace>.v2-layer-portal.is-anchored>.v2-layer-backdrop[data-v2-x-role="picker"]:has(>.modal--color-dropdown){background:transparent}
+.v2-app--workspace>.v2-layer-portal.is-anchored>.v2-layer-backdrop[data-v2-x-role="picker"]>.modal--color-dropdown{background:var(--white);overflow:auto}
+/* The standard palette also anchors to its trigger on Desktop. */
 @media (min-width:768px) and (min-height:600px){
  .v2-app--workspace>.v2-layer-portal.is-anchored>.v2-layer-backdrop[data-v2-x-role="picker"]:has(>.modal--color-sheet){background:transparent}
  .v2-app--workspace>.v2-layer-portal.is-anchored>.v2-layer-backdrop[data-v2-x-role="picker"]>.v2-layer--bottom.modal--color-sheet{height:auto;min-height:0;max-height:var(--v2-anchor-max-height);padding:12px;border-radius:14px;background:var(--white);overflow:auto}

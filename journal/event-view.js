@@ -4,8 +4,10 @@ import { actionBlock } from '../ui/page/page.js';
 import {
   button,
   colorPicker,
+  datePicker,
   field,
   initColorPickers,
+  initDatePickers,
   initTimePickers,
   modal,
   mountModal,
@@ -92,8 +94,9 @@ export function openEventView(eventOrId, { onClose = () => {} } = {}) {
     if (!root || !current) return;
     sheet?.setAttribute('aria-label', 'Редактировать событие');
     root.innerHTML = `<form class="form-grid" data-event-edit-form>
-      <div class="user-event-color-picker">${colorPicker({ name: 'color', value: current.color || '#777A7D' })}</div>
-      <div class="time-range-fields">
+      ${datePicker({ label: 'Дата', name: 'date', value: current.date, allowClear: false, anchored: true, modalSurface: 'app' })}
+      <div class="time-range-fields time-range-fields--with-color">
+        ${colorPicker({ name: 'color', value: current.color || '#777A7D', compact: true })}
         ${timePicker({ label: 'С', name: 'from', value: current.from, minuteStep: 1 })}
         ${timePicker({ label: 'До', name: 'to', value: current.to, minuteStep: 1 })}
       </div>
@@ -101,6 +104,7 @@ export function openEventView(eventOrId, { onClose = () => {} } = {}) {
       ${textareaField({ label: 'Описание', name: 'description', value: current.description, rows: 6 })}
       ${actionBlock(button('Отмена', { variant: 'secondary', data: 'data-event-cancel' }) + button('Сохранить', { type: 'submit' }))}
     </form>`;
+    initDatePickers(root);
     initTimePickers(root);
     initColorPickers(root);
     root.querySelector('[data-event-cancel]')?.addEventListener('click', renderRead);
@@ -109,16 +113,18 @@ export function openEventView(eventOrId, { onClose = () => {} } = {}) {
       const form = event.currentTarget;
       const data = new FormData(form);
       const title = String(data.get('title') || '').trim();
+      const date = String(data.get('date') || '').slice(0, 10);
       const from = String(data.get('from') || '').slice(0, 5);
       const to = String(data.get('to') || '').slice(0, 5);
+      if (!date) return openNotice({ title: 'Событие', message: 'Выберите дату.' });
       if (!title) return openNotice({ title: 'Событие', message: 'Укажите наименование события.' });
       if (!timeRangeValid(from, to)) return openNotice({ title: 'Событие', message: 'Проверьте время события.' });
 
       // Changing an event's title/color is not a Time mutation.
       // A later WorkPlan change must not prevent editing those fields.
-      if (from !== current.from || to !== current.to) {
+      if (date !== current.date || from !== current.from || to !== current.to) {
         const availability = checkTimeAvailability({
-          date: current.date,
+          date,
           workplaceId: current.workplaceId,
           from,
           to,
@@ -130,6 +136,7 @@ export function openEventView(eventOrId, { onClose = () => {} } = {}) {
       const before = { ...current };
       const patch = {
         title,
+        date,
         description: String(data.get('description') || '').trim(),
         from,
         to,

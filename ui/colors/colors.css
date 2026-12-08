@@ -9,3 +9,8 @@
 /* Explicit transparent surface option, distinct from a white color. */
 .color-swatch--none{position:relative;background:#fff!important;overflow:hidden}
 .color-swatch--none::after{content:"";position:absolute;inset:0;background:linear-gradient(135deg,transparent 45%,#D62828 46%,#D62828 54%,transparent 55%);pointer-events:none}
+
+/* Compact color is an ordinary selector with a swatch instead of a text value. */
+.color-picker__compact .color-picker__swatch{flex:1 1 auto;min-width:0;width:auto;height:calc(var(--ui-selector-control-height) / 2)}
+.time-range-fields.time-range-fields--with-color{grid-template-columns:minmax(0,.7fr) repeat(2,minmax(0,1fr));align-items:end}
+.time-range-fields--with-color>*{min-width:0}

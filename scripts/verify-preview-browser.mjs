@@ -2059,6 +2059,28 @@ try {
   await actionMenu.locator('[data-journal-create-action="note"]').click();
   const noteForm=page.locator('[data-professional-note-create]');
   await noteForm.waitFor({state:'visible'});
+  const checkJournalSelectors = async form => {
+    const color=form.locator('[data-color-open]');
+    const times=form.locator('[data-time-open]');
+    const date=form.locator('[data-date-picker-open]');
+    assert.equal(await color.getAttribute('aria-label'),'Цвет');
+    assert.doesNotMatch(await color.innerText(),/Выбор цвета/);
+    const [day,swatch,from,to]=await Promise.all([date,color,times.first(),times.last()].map(control=>control.boundingBox()));
+    assert.ok(day.y+day.height<=swatch.y && swatch.x+swatch.width<=from.x && from.x+from.width<=to.x
+      && Math.abs(swatch.y-from.y)<1 && Math.abs(from.y-to.y)<1,'Date above; color, From and To on the same row');
+    assert.equal(await color.evaluate(node=>getComputedStyle(node).borderRadius),await times.first().evaluate(node=>getComputedStyle(node).borderRadius));
+  };
+  await checkJournalSelectors(noteForm);
+  const noteColor=noteForm.locator('[data-color-open]');
+  await noteColor.click();
+  const notePalette=page.locator('.v2-layer-portal.is-anchored .modal--color-dropdown');
+  await notePalette.waitFor({state:'visible'});
+  assert.equal(await notePalette.evaluate(node=>getComputedStyle(node.parentElement).backgroundColor),'rgba(0, 0, 0, 0)');
+  const noteColorOption=notePalette.locator('[data-color-option]').first();
+  const noteHex=await noteColorOption.getAttribute('data-color-option');
+  await noteColorOption.click();
+  assert.equal(await noteForm.locator('[data-color-value]').inputValue(),noteHex);
+  assert.equal(await noteColor.getAttribute('aria-expanded'),'false');
   await noteForm.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await noteForm.waitFor({state:'detached'});
   await openActions();
@@ -2967,8 +2989,10 @@ try {
   await eventForm.waitFor({state:'visible'});
   await eventForm.locator('[name="title"]').fill('Перерыв на обед');
   await eventForm.locator('[name="description"]').fill('Вернусь через полчаса');
+  await checkJournalSelectors(eventForm);
+  assert.equal(await eventForm.locator('[name="date"]').inputValue(),'2026-01-05');
   await eventForm.locator('[data-color-open]').click();
-  const chosenEventColor = page.locator('[data-color-option]').first();
+  const chosenEventColor = page.locator('.v2-layer-portal.is-anchored .modal--color-dropdown [data-color-option]').first();
   const eventColor = await chosenEventColor.getAttribute('data-color-option');
   await chosenEventColor.click();
   const [eventSave] = await Promise.all([
@@ -3048,6 +3072,7 @@ try {
   await eventEdit.click();
   const eventEditor=eventDetail.locator('[data-event-edit-form]');
   await eventEditor.waitFor({state:'visible'});
+  await checkJournalSelectors(eventEditor);
   assert.equal(await eventDelete.count(),0,'Destructive action is absent in edit mode');
   await assertActionPair(eventEditor.locator('[data-event-cancel]'),eventEditor.locator('[type="submit"]'));
   await eventEditor.locator('[data-event-cancel]').click();
