@@ -2971,7 +2971,14 @@ try {
     assert.equal(await page.locator('[data-record-procedure-price],[data-record-procedure-delete]').count(),0);
     await durationField.evaluate((node,value)=>{node.value=value;},String(minutes));
     await page.locator('[data-record-procedure-adjustment-save]').click();
-    await durationField.waitFor({state:'detached'});
+    await durationField.waitFor({state:'detached',timeout:8000}).catch(async cause=>{
+      const details=await page.evaluate(()=>({
+        url:location.href, time:new Date().toISOString(),
+        notice:[...document.querySelectorAll('.modal--top')].map(node=>node.innerText),
+        fields:[...document.querySelectorAll('[data-record-procedure-adjustment-save]')].map(node=>({disabled:node.disabled,label:node.innerText}))
+      }));
+      throw new Error('Paid duration did not save: '+JSON.stringify({minutes,expectedTo,details,record:journalTestRecords[0],errors}),{cause});
+    });
     assert.equal(journalTestRecords[0].procedures[1].duration,minutes);
     assert.equal(journalTestRecords[0].procedures[1].cost,9000);
     assert.equal(journalTestRecords[0].to,expectedTo);
