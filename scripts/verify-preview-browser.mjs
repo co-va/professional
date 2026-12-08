@@ -2006,7 +2006,7 @@ try {
   await choose();
   await sale.locator('tbody tr').first().locator('[data-sale-quantity-row]').fill('2');
   await sale.locator('[data-sale-save]').click();
-  const payment=page.locator('.sale-payment-q');
+  const payment=page.locator('[data-standalone-sale-lines]').locator('xpath=ancestor::div[contains(concat(" ",normalize-space(@class)," ")," compact-form ")]');
   await payment.waitFor({state:'visible'});
   assert.match(await payment.locator('[data-standalone-sale-lines]').innerText(),/Тестовый шампунь · 2 шт/);
   assert.equal(await payment.locator('[data-standalone-sale-pay]').isDisabled(),true,'No test write without connected sale API');
