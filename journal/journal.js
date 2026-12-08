@@ -571,6 +571,10 @@ export function renderJournal(root, options = {}) {
       (activeView === 'day' && oldView?.dataset.journalDayContext === 'professional') ||
       (activeView === 'list' && oldView?.dataset.journalListContext === 'professional')
     );
+    if (wide) {
+      disposeActiveView();
+      disposeActiveView = () => {};
+    }
     if (reusableDesktopView) {
       syncJournalHeader();
     } else {
@@ -578,10 +582,6 @@ export function renderJournal(root, options = {}) {
     }
     options.onCalendarContextChange?.(calendarContext());
     const viewRoot = root.querySelector('[data-journal-view]');
-    if (wide) {
-      disposeActiveView();
-      disposeActiveView = () => {};
-    }
     if (activeView === 'day') {
       disposeActiveView = renderJournalDay(viewRoot, {
         context: 'professional',

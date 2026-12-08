@@ -3658,6 +3658,7 @@ try {
     {date:'2026-01-06',workplaceId:'smoke-day-a',from:'09:00',to:'12:00'},
     {date:'2026-01-07',workplaceId:'smoke-day-b',from:'12:00',to:'17:00'},
   ];
+  journalTestNotes=[{id:'desktop-header-note',date:'2026-01-05',title:'Заметка в шапке',text:'Заголовок не должен двигаться',color:'#63E6BE'}];
   const desktopEntry={...unassignedVisit,id:'desktop-journal-a',workplaceId:'smoke-day-a',date:'2026-01-05',from:'10:00',to:'11:00',
     person:{key:'desktop-journal-person',name:'Клиент для Desktop'}};
   journalTestEvents=[{id:'desktop-journal-event',title:'Событие для Desktop',description:'Проверяем боковое превью',date:'2026-01-05',from:'13:00',to:'13:30',workplaceId:'smoke-day-b',color:'#9D4EDD'}];
@@ -3685,6 +3686,22 @@ try {
   assert.equal(await page.locator('[data-journal-day-columns] [data-journal-work-field]').count(),2,'Both spaces display on Desktop Day');
   const journalDayHeadings=page.locator('[data-journal-day-columns] .journal-day-columns__heading');
   assert.equal(await journalDayHeadings.count(),2,'Both spaces have aligned Day headers');
+  const inlineNote = page.locator('[data-h-inline] [data-note-reel="desktop-header-note"]');
+  await inlineNote.waitFor({state:'visible'});
+  assert.equal(await page.locator('[data-v2-y-host] [data-note-reel]').count(),0,'Desktop notes never create a separate strip above Z');
+  const desktopAnchors = () => shell.evaluate(node=>{
+    const z=node.querySelector('.v2-front>.v2-z:not(.v2-z--layer)');
+    const pos = selector => {
+      const r=z.querySelector(selector).getBoundingClientRect();
+      return [r.left,r.top];
+    };
+    return [pos('[data-h-title]'),pos('[data-view-navigation]'),pos('[data-journal-create-menu]'),
+      pos(':scope > [data-v2-z-body]')];
+  });
+  const withNotes = await desktopAnchors();
+  const assertStableJournal = (current, message) => {
+    assert.ok(current.every((box,index)=>box.every((v,axis)=>(index===3&&axis===0)||Math.abs(v-withNotes[index][axis])<=1)),message+' '+JSON.stringify({withNotes,current}));
+  };
   const todayButton=desktopJournal.locator('[data-view-shortcut]');
   assert.equal(await todayButton.count(),1);
   const controlSizes=await desktopJournal.locator('[data-view-navigation] button').evaluateAll(nodes=>nodes.map(node=>{
@@ -3731,6 +3748,8 @@ try {
   await onlyA.click();
   await journalDayHeadings.nth(1).waitFor({state:'detached'});
   assert.equal(await journalDayHeadings.count(),1,'Switching to a date with one space shows its one header');
+  await inlineNote.waitFor({state:'detached'});
+  assertStableJournal(await desktopAnchors(),'A day without notes leaves title, controls and Z stationary');
   assert.doesNotMatch(await onlyB.getAttribute('class'),/is-working/,'The following day only marks its active workplace in bold');
   await sidebarMonth.locator('[data-calendar-date="2026-01-05"]').click();
   quickSaleUiFixture=false;
@@ -3765,7 +3784,9 @@ try {
   assert.equal(await desktopJournal.locator('[data-journal-list-query].people-desktop-tools').count(),1,'Search and tool styles are shared with Desktop Clients');
   assert.equal(await desktopJournal.locator('[data-journal-list-filter]').evaluate(node=>getComputedStyle(node).color),'rgb(224, 214, 214)','The filter uses the Clients pearl color');
   assert.equal(await desktopJournalList.locator('table').count(),1,'All workplaces use one table');
-  assert.deepEqual(await desktopJournalList.locator('tbody[data-table-section]').evaluateAll(nodes=>nodes.map(node=>node.dataset.tableSection)), ['Тестовое пространство A','Тестовое пространство B']);
+  assert.deepEqual(await desktopJournalList.locator('tbody[data-table-section]').evaluateAll(nodes=>nodes.map(node=>node.dataset.tableSection)), ['Тестовое пространство A','Тестовое пространство B','Рабочее место'],'Previously imported records without a workplace are not hidden');
+  assert.equal(await inlineNote.count(),0,'Day notes do not leave a strip over the list');
+  assertStableJournal(await desktopAnchors(),'Opening List does not move the title or tools');
   assert.equal(await desktopJournalList.locator('thead tr').count(),2,'Workspace name and column labels are separate rows of the fixed header');
   const appListBox=desktopJournalList.locator('table').evaluate(table=>{
     const scroller=table.closest('.ui-data-table');
@@ -3793,6 +3814,7 @@ try {
   await todayButton.click();
   assert.equal(await desktopJournal.getByRole('tab',{name:'День',exact:true}).getAttribute('aria-selected'),'true','Today is a shortcut, not a held tab state');
   assert.equal(await shell.getAttribute('data-v2-desktop-surface'),'journal','Day returns to its standard working field');
+  assertStableJournal(await desktopAnchors(),'Today retains the same header and body positions');
   console.log('PASS: Desktop Journal uses compact retry, pearl actions and the shared bounded H list');
 
   assert.equal(errors.length,0,errors.join('\n'));

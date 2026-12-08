@@ -156,6 +156,21 @@ export function setV2ZHeaderRows(root, rows = [], { desktopTitle = null, desktop
   return [...host.querySelectorAll(':scope > [data-v2-z-header-row]')];
 }
 
+export function setV2ZHeaderInline(root, content = '') {
+  const titleRow = resolveZSurface(root)?.querySelector(':scope > [data-v2-z-header] > [data-h-title-row]');
+  if (!titleRow) return null;
+  let slot = titleRow.querySelector(':scope > [data-h-inline]');
+  if (!slot && content) {
+    slot = titleRow.ownerDocument.createElement('div');
+    slot.dataset.hInline = '';
+    titleRow.querySelector('[data-h-title]')?.after(slot);
+  }
+  if (!slot) return null;
+  slot.innerHTML = content;
+  slot.hidden = !content;
+  return slot;
+}
+
 export function clearV2ZHeaderRows(root) {
   const surface = resolveZSurface(root);
   const host = surface?.querySelector?.(':scope > [data-v2-z-header] > [data-v2-z-header-content]');

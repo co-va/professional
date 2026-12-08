@@ -17,6 +17,7 @@ import { createTimeGrid, getTimeGridMinuteState, getTimeUsagesForScope, minutesT
 import { getRecordPaymentState } from '../core/finance/index.js';
 import { indexActiveDDSMovementsBySource } from '../core/finance/read.js';
 import { getNotesForDay } from '../core/note/index.js';
+import { setV2ZHeaderInline } from '../ui/v2/z-layout.js';
 import { noteTargetLabel, noteVisibleForWorkplace } from './note-target.js';
 
 // The lightweight Journal chooser is available when Day becomes interactive.
@@ -115,7 +116,8 @@ export function renderJournalDay(root, {
   const bindTimeline=options=>dayTimelineDisposers.set(root,initJournalDayTimeline(timelineRoot,options));
   const dispose = () => {
     disposeDayTimeline(root);
-    clearV2Y(root);
+    if (desktop) setV2ZHeaderInline(root);
+    else clearV2Y(root);
   };
 
   const rerender = () => {
@@ -168,10 +170,8 @@ export function renderJournalDay(root, {
     : [];
 
   const renderY = () => {
-    const yRoot = setV2Y(root, noteReels(visibleNotes, {
-      relatedIds,
-      targetLabel: noteTargetLabel,
-    }));
+    const content = noteReels(visibleNotes, { relatedIds, targetLabel: noteTargetLabel, inline: desktop });
+    const yRoot = desktop ? setV2ZHeaderInline(root, content) : setV2Y(root, content);
     if (!yRoot || yRoot.hidden) return;
     initNoteReels(yRoot, {
       onOpen: async ({ noteId }) => {

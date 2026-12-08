@@ -2524,3 +2524,14 @@
 }
 
 @keyframes journal-today-flash{0%,55%{background:var(--desktop-h-secondary-ink);color:var(--desktop-table-header-ink)}100%{background:transparent;color:var(--white)}}
+
+/* Journal's Day and List replace only the body. Z and H have one title/tool geometry. */
+@media (min-width:768px) and (min-height:600px){
+ .v2-app--workspace [data-v2-z-header]:is([data-v2-desktop-journal] .v2-front>.v2-z:not(.v2-z--layer)>*){grid-template-rows:var(--h-title) var(--h-list-tool-row)}
+ .v2-app--workspace [data-v2-desktop-journal] .v2-front>.v2-z:not(.v2-z--layer)>[data-v2-z-header]>[data-h-title-row]{grid-template-columns:minmax(0,max-content) minmax(0,1fr) auto auto}
+ .v2-app--workspace [data-v2-z-header]:is([data-v2-desktop-journal] .v2-front>.v2-z:not(.v2-z--layer)>*)>[data-h-title-row]>[data-h-title]{max-inline-size:min(28vw,320px)}
+ .v2-app--workspace [data-v2-z-header]:is([data-v2-desktop-journal] .v2-front>.v2-z:not(.v2-z--layer)>*)>[data-h-title-row]>[data-h-inline]:not([hidden]){grid-column:2;justify-self:stretch;min-width:0;margin-inline-start:clamp(36px,14vw,190px)}
+ .v2-app--workspace [data-v2-z-header]:is([data-v2-desktop-journal] .v2-front>.v2-z:not(.v2-z--layer)>*)>[data-h-title-row]>[data-h-accessory]{grid-column:3}
+ .v2-app--workspace [data-v2-z-header]:is([data-v2-desktop-journal] .v2-front>.v2-z:not(.v2-z--layer)>*)>[data-h-title-row]>[data-h-back]{grid-column:4}
+ .v2-app--workspace [data-v2-desktop-journal] .v2-journal-desktop-toolbar{height:var(--h-list-tool-row)}
+}

@@ -48,10 +48,10 @@ function noteSticker(note = {}, {
   return `<article class="${classes}" style="${style}">${content}</article>`;
 }
 
-export function noteCard(note = {}, { targetLabel = '', related = false } = {}) {
+export function noteCard(note = {}, { targetLabel = '', related = false, inline = false } = {}) {
   const id = String(note?.id || '');
   return noteSticker(note, {
-    variant: 'compact',
+    variant: inline ? 'inline' : 'compact',
     interactive: true,
     dataAttribute: `data-note-reel="${escapeHtml(id)}"`,
     targetLabel,
@@ -61,6 +61,7 @@ export function noteCard(note = {}, { targetLabel = '', related = false } = {}) 
 
 export function noteReels(notes = [], {
   relatedIds = [],
+  inline = false,
   targetLabel = () => '',
 } = {}) {
   const values = Array.isArray(notes) ? notes : [];
@@ -69,8 +70,9 @@ export function noteReels(notes = [], {
   const cards = values.map((note) => noteCard(note, {
     targetLabel: targetLabel(note),
     related: related.has(String(note?.id || '')),
+    inline,
   })).join('');
-  return `<section class="note-reels" aria-label="Заметки">${v2HorizontalRail(cards, { className: 'note-reels__rail' })}</section>`;
+  return `<section class="note-reels${inline ? ' note-reels--inline' : ''}" aria-label="Заметки">${v2HorizontalRail(cards, { className: 'note-reels__rail' })}</section>`;
 }
 
 export function initNoteReels(root, { onOpen = () => {} } = {}) {

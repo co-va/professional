@@ -176,3 +176,13 @@
   line-height:1.18;
   -webkit-line-clamp:3;
 }
+
+/* Desktop H rail: the same note cards, fitted into the existing title row. */
+.note-reels--inline{height:var(--h-title);max-height:var(--h-title);padding:0;overflow:hidden}
+.note-reels--inline .note-reels__rail{height:100%;min-height:0;padding:0;gap:8px;align-items:center;overflow-x:auto;overflow-y:hidden;scrollbar-width:none}
+.note-reels--inline .v2-rail>*{flex:0 0 124px;width:124px;min-width:0;max-width:124px}
+.note-sticker--inline{height:calc(var(--h-title) - 6px);border-radius:8px;padding:3px 8px;gap:1px;justify-content:center;overflow:hidden;white-space:nowrap}
+.note-sticker--inline .note-sticker__tape{display:none}
+.note-sticker--inline .note-sticker__target{display:none}
+.note-sticker--inline .note-sticker__title,.note-sticker--inline .note-sticker__text{display:block;font-size:12px;line-height:1.04;white-space:nowrap}
+.note-sticker--inline:focus-visible{outline:2px solid currentColor;outline-offset:-3px}

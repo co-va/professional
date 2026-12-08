@@ -726,6 +726,7 @@ function renderWorkspace() {
   // On wide screens only Journal manifests as a full Z surface; all other
   // section roots are the ordinary H workspace, not a white page/modal.
   if (shell) {
+    shell.toggleAttribute('data-v2-desktop-journal', state.activeSection === 'journal');
     shell.dataset.v2DesktopSurface = state.activeSection === 'journal' && state.journalView !== 'list' ? 'journal' : 'list';
     syncV2YPlacement(shell);
   }
