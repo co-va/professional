@@ -2961,13 +2961,14 @@ try {
   console.log('PASS: Journal updates service duration after prepayment and closure, adds a product to a paid Record and retains its previous receipt');
 
   // Save a date-only move to the synthetic Record endpoint and verify the sent facts.
-  journalDays.push({date:'2026-01-06',workplaceId:'smoke-day-a',from:'09:00',to:'12:00'});
+  journalDays.push({date:'2026-01-06',workplaceId:'smoke-day-a',from:'10:00',to:'14:00'});
   const beforeDateMove=structuredClone(journalTestRecords[0]);
   await openPriceRecord();
   await startRecordCorrection('date');
   await correction.locator('[data-calendar-date="2026-01-06"][data-calendar-current-month="true"]').click();
-  const nextTime=correction.locator('[data-records-time]:not(:disabled):not([data-records-time="09:00"])').first();
+  const nextTime=correction.locator('[data-records-time]:not(:disabled)').first();
   const expectedNewStart=await nextTime.getAttribute('data-records-time');
+  assert.notEqual(expectedNewStart,beforeDateMove.from,'New fixture day must offer a different time');
   await nextTime.click();
   const savedDateRequest=page.waitForResponse(response=>response.request().method()==='PUT'&&response.url().endsWith('/business-state/records/smoke-price-record')&&response.ok());
   await correction.locator('[data-records-confirm]').click();
