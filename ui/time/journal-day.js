@@ -121,7 +121,7 @@ function timelineRange({ workRanges = [], usages = [], day = '', neutralBaseline
   return { start, end, segments };
 }
 
-function slotsMarkup(start, end, { interactive = true, workStart = start, workEnd = end, rightAxis = false } = {}) {
+function slotsMarkup(start, end, { interactive = true, workStart = start, workEnd = end, hoursOnly = false } = {}) {
   const slots = [];
   // Render even the first/last partial half-hour: WorkPlan accepts minute-
   // precision starts and ends. A missing edge slot would hide workable minutes
@@ -130,7 +130,7 @@ function slotsMarkup(start, end, { interactive = true, workStart = start, workEn
     const next = Math.min(Math.floor(minutes / 30) * 30 + 30, end);
     const label = minutesToTime(minutes);
     const nextLabel = minutesToTime(next);
-    const inner = rightAxis
+    const inner = hoursOnly
       ? `<span class="time-timeline__hour">${minutes===start || minutes%60===0 ? label : ''}</span>`
       : `<span class="time-timeline__hour">${label}</span><span class="time-timeline__line"></span>`;
     const insideWork = interactive && minutes >= workStart && minutes < workEnd;
@@ -261,7 +261,7 @@ function aggregateTimeline(columns = [], { day = '', usageRenderer = usageMarkup
     return `<div class="journal-work-column"${columnStyle}>${bookColumns&&index>0 ? '<i class="journal-work-column__divider" aria-hidden="true"></i>' : ''}${work}${usages}</div>`;
   }).join('');
 
-  return timelineColumnsFrame(columnHeadings || prepared.map(column => column.name), `<section class="time-timeline time-timeline--columns" data-time-timeline${bookColumns ? ' data-journal-workday-grid' : ''} data-time-from="${escape(minutesToTime(start))}" data-time-to="${escape(minutesToTime(end))}" style="--time-total-minutes:${total}">${slotsMarkup(start, end, { interactive: false, rightAxis: bookColumns })}<div class="journal-work-columns">${fields}</div>${nowTrackMarkup(day,start,end)}</section>`);
+  return timelineColumnsFrame(columnHeadings || prepared.map(column => column.name), `<section class="time-timeline time-timeline--columns" data-time-timeline${bookColumns ? ' data-journal-workday-grid' : ''} data-time-from="${escape(minutesToTime(start))}" data-time-to="${escape(minutesToTime(end))}" style="--time-total-minutes:${total}">${slotsMarkup(start, end, { interactive: false, hoursOnly: bookColumns })}<div class="journal-work-columns">${fields}</div>${nowTrackMarkup(day,start,end)}</section>`);
 }
 
 export function journalDayTimeline({

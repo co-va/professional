@@ -423,12 +423,14 @@ export function renderJournal(root, options = {}) {
     const openSaleHere = () => {
       const start = workplaceId => openStandaloneSale({workplaceId,onSaved:onCreated});
       if (desktop()) {
-        const catalog = getWorkplaces();
         const startDesktop = workplaceId => openStandaloneSale({workplaceId,presentation:'desktop-x',onSaved:onCreated});
-        const choices = active.length ? active.map(item=>({key:item.workplaceId,name:item.name})) : catalog.filter(item=>item?.key);
+        const earliest = [...active].sort((left,right)=>left.from.localeCompare(right.from)
+          || String(left.workplaceId).localeCompare(String(right.workplaceId)))[0];
+        if (earliest) return startDesktop(String(earliest.workplaceId));
+        const choices = getWorkplaces().filter(item=>item?.key);
         if (choices.length === 1) return startDesktop(String(choices[0].key));
         if (!choices.length) return openNotice({title:'Продажа',message:'Сначала добавьте рабочее пространство.'});
-        return openJournalActionMenu(anchor,{title:'Рабочее пространство продажи',items:choices.map(item=>({
+        return openJournalActionMenu(anchor,{title:'Куда отнести продажу?',items:choices.map(item=>({
           id:item.key,label:item.name,onSelect:()=>startDesktop(String(item.key)),
         }))});
       }

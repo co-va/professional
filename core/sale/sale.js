@@ -68,6 +68,7 @@ export function openSale({
   selectedProducts = [],
   preserveSavedProducts = false,
   inventoryOnly = false,
+  sellerCatalog = false,
   optionalClient = false,
   actionLabel = 'Применить',
   keepOpenOnSave = false,
@@ -83,6 +84,7 @@ export function openSale({
   if (preserveSavedProducts) rows.forEach(row=>{row.originalProduct=row.productId;});
   const hasChanges = () => rows.some(row=>row.productId && (!lockedRow(row) ||
     Number(String(row.quantity).replace(',','.')) !== Number(currentById.get(row.productId)?.quantity)));
+  const saleCost=product=>sellerCatalog ? costValue(product?.cost) : productCost(product,workplaceId);
   let available=[], clients=[], ready=false, saving=false;
   const layer=mountModal(document.body,modal(
     `<div class="compact-form sale-x-content">
@@ -126,7 +128,7 @@ export function openSale({
     const productOptions=row=>[{value:'',label:'Выбрать товар'},...available.flatMap(item=>{
       const id=String(item.id);
       if(id!==row.productId&&picked.has(id))return [];
-      return [{value:id,label:item.name||'Товар',meta:money(currentById.get(id)?.cost??productCost(item,workplaceId))}];
+      return [{value:id,label:item.name||'Товар',meta:money(currentById.get(id)?.cost??saleCost(item))}];
     })];
     host.innerHTML=dataTable({compact:true,columnLayout:true,caption:'Товары продажи',rows,columns:[
       {key:'product',label:'Товар',sortable:false,render:row=>select({
@@ -172,7 +174,7 @@ export function openSale({
 
   void loadInventory().then(()=>{
     if(!layer.isConnected)return;
-    const fresh=getProducts().filter(item=>(!inventoryOnly||item.inventoryItemId)&&productAvailable(item,workplaceId));
+    const fresh=getProducts().filter(item=>(!inventoryOnly||item.inventoryItemId)&&(sellerCatalog||productAvailable(item,workplaceId)));
     const shown=new Set(fresh.map(item=>String(item.id)));
     // Old saved lines stay editable even if the corresponding product was archived.
     available=[...fresh,...current.filter(item=>!shown.has(String(item.id)))];
@@ -209,9 +211,9 @@ export function openSale({
       const unitPrice=existing
         ? Number.isFinite(savedUnitPrice)&&savedUnitPrice>=0?savedUnitPrice:Number.isFinite(previousTotal)&&previousQuantity>0?previousTotal / previousQuantity:0
         : Number(product.inventoryItemId
-          ? Number(productCost(product, workplaceId))
+          ? Number(saleCost(product))
             / (Number(product.quantity) > 0 ? Number(product.quantity) : 1)
-          : productCost(product, workplaceId)) || 0;
+          : saleCost(product)) || 0;
       nextProducts.push({...existing,id:product.id,name:product.name,
         ...(product.inventoryItemId?{inventoryItemId:product.inventoryItemId}:{}),
         unit,quantity,unitPrice,cost: Math.round(unitPrice * quantity * 100) / 100});
@@ -328,6 +330,6 @@ function openSalePayment(products, {workplaceId, onSaved, person=null, productLa
 export function openStandaloneSale({workplaceId='',presentation='x',onSaved=()=>{}}={}) {
   // Desktop Journal resolves the workspace before opening this editor.
   if(presentation==='desktop-x'&&!workplaceId)return null;
-  return openSale({workplaceId,inventoryOnly:true,optionalClient:true,keepOpenOnSave:true,
+  return openSale({workplaceId,inventoryOnly:true,sellerCatalog:presentation==='desktop-x',optionalClient:true,keepOpenOnSave:true,
     onSave:(products,{person,productLayer})=>Boolean(openSalePayment(products,{workplaceId,onSaved,person,productLayer}))});
 }

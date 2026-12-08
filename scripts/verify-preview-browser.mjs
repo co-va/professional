@@ -276,6 +276,7 @@ try {
   let journalTestEventDeleted=false;
   let journalTestPeople=[];
   let journalTestNotes=[];
+  let desktopSalePosting=null;
   let quickSaleUiFixture=false, journalClosedPriceFixture=false, journalPaidSaleFixture=false, journalSaleOutOfStock=false, journalRecordReadsForSale=0;
   let desktopCounterFixture=false;
   const priceRecordEvents=()=>[
@@ -348,6 +349,18 @@ try {
       }
       if(journalPrepaymentFixture&&url.pathname.endsWith('/loyalty/deposits/person/smoke-journal-person'))
         return r.fulfill({status:200,contentType:'application/json',body:'[]'});
+      if(desktopSalePosting&&url.pathname.endsWith('/finance/sale-persistence')){
+        return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({version:1})});
+      }
+      if(desktopSalePosting&&url.pathname.endsWith('/finance/operations/payment')&&r.request().method()==='POST'){
+        const data=r.request().postDataJSON();
+        desktopSalePosting.requests.push(data);
+        return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({
+          payment:{state:'paid',due:0},
+          financePatch:{operation:{operationId:'desktop-standalone-smoke-payment',kind:'payment',status:'completed',source:data.source,
+            occurredAt:data.occurredAt,data:{...data,total:data.serviceAmount}}},
+        })});
+      }
       if(journalPrepaymentFixture&&url.pathname.endsWith('/finance/operations/payment')&&r.request().method()==='POST'){
         prepaymentWrites++;
         return r.fulfill({status:409,contentType:'application/json',body:'{}'});
@@ -3710,7 +3723,7 @@ try {
       line.bottom-Math.max(rect(work[0]).bottom,rect(work[1]).bottom),
       line.bottom<=rect(columns).bottom+1,
       work[0].querySelector('[data-time-slot-from="12:00"]')===null,
-      rect(timeline.querySelector('.time-timeline__hour')).left >= rect(columns).right-1,
+      rect(timeline.querySelector('.time-timeline__hour')).right <= rect(columns).left+1,
       getComputedStyle(work[0]).backgroundColor==='rgb(255, 255, 255)',
       getComputedStyle(timeline).backgroundColor==='rgba(0, 0, 0, 0)',
       timeline.querySelectorAll('.time-timeline__line').length===0,
@@ -3785,6 +3798,37 @@ try {
   assert.equal(await clockX.getByText('Сделать выходным').count(),0,'The clock never toggles a workday');
   await clockX.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await clockX.waitFor({state:'detached'});
+  quickSaleUiFixture=true;
+  assert.equal(await journalDayHeadings.count(),2,'Quick sale starts on a day with two active workplaces');
+  desktopSalePosting={requests:[]};
+  await desktopActions.click();
+  await page.locator('.journal-create-popup [data-journal-create-action="sale"]').click();
+  const desktopSaleX=page.locator('.sale-x[aria-label="Продажа"]');
+  await desktopSaleX.waitFor({state:'visible',timeout:8000});
+  assert.equal(await desktopSaleX.evaluate(node=>Boolean(node.closest('[data-v2-q="true"]'))),false,'Quick sale is not placed inside a Q');
+  assert.equal(await desktopSaleX.locator('[data-sale-workplace-picker]').count(),0,'No workspace step in quick sale');
+  await desktopSaleX.locator('[data-sale-products] table thead').waitFor({state:'visible',timeout:8000});
+  assert.equal(await desktopSaleX.locator('[data-sale-products] table thead').count(),1,'Quick sale starts with the shared table');
+  await desktopSaleX.locator('[data-sale-products] [data-ui-select-trigger]').first().click();
+  await page.locator('[data-ui-select-option]').filter({hasText:'Тестовый шампунь'}).click();
+  await desktopSaleX.locator('[data-sale-save]').click();
+  const desktopSaleLines=page.locator('[data-standalone-sale-lines]');
+  await desktopSaleLines.waitFor({state:'visible'});
+  assert.match(await desktopSaleLines.innerText(),/Тестовый шампунь/,'Product selection proceeds directly to Payment on a multi-space day');
+  const salePayment=page.locator('[data-v2-layer]').filter({has:desktopSaleLines});
+  const saleWalletRow=salePayment.locator('[data-payment-allocation-row="0"]');
+  await saleWalletRow.locator('[data-ui-select-trigger]').click();
+  await page.locator('[data-ui-select-option][data-value="wallet:smoke-wallet-0"]').click();
+  await saleWalletRow.locator('[data-payment-allocation-amount]').fill('750');
+  await salePayment.locator('[data-standalone-sale-pay]').click();
+  await desktopSaleLines.waitFor({state:'detached'});
+  await desktopSaleX.waitFor({state:'detached'});
+  assert.equal(desktopSalePosting.requests.length,1);
+  assert.equal(desktopSalePosting.requests[0].source.type,'standalone-sale');
+  assert.equal(desktopSalePosting.requests[0].workplace,'smoke-day-a','Posting automatically uses the earliest shift (09:00 before 12:00)');
+  assert.equal(desktopSalePosting.requests[0].serviceAmount,750);
+  desktopSalePosting=null;
+  quickSaleUiFixture=false;
   await onlyA.click();
   await journalDayHeadings.nth(1).waitFor({state:'detached'});
   assert.equal(await journalDayHeadings.count(),1,'Switching to one workplace fills the single Day column');
@@ -3828,23 +3872,20 @@ try {
   assert.equal(await range.locator('[name="dayWorkplaceFrom"]').inputValue(),'09:00');
   await range.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await range.waitFor({state:'detached'});
-  quickSaleUiFixture=true;
-  await desktopActions.click();
-  await page.locator('.journal-create-popup [data-journal-create-action="sale"]').click();
-  const desktopSaleX=page.locator('.sale-x[aria-label="Продажа"]');
-  await desktopSaleX.waitFor({state:'visible',timeout:8000});
-  assert.equal(await desktopSaleX.evaluate(node=>Boolean(node.closest('[data-v2-q="true"]'))),false,'Quick sale is not placed inside a Q');
-  assert.equal(await desktopSaleX.locator('[data-sale-workplace-picker]').count(),0,'No workspace step in quick sale');
-  await desktopSaleX.locator('[data-sale-products] table thead').waitFor({state:'visible',timeout:8000});
-  assert.equal(await desktopSaleX.locator('[data-sale-products] table thead').count(),1,'Quick sale starts with the shared table');
-  await desktopSaleX.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
-  await desktopSaleX.waitFor({state:'detached'});
   const freeWorkday=page.locator('[data-journal-workday="smoke-day-a"]');
   assert.equal(await freeWorkday.isEnabled(),true,'A day without appointments can be unchecked');
   await freeWorkday.click();
   await journalDayHeadings.nth(0).waitFor({state:'detached'});
   assert.equal(journalDays.some(day=>day.workplaceId==='smoke-day-a'&&day.date==='2026-01-06'),false,'Unchecking removes only this empty workday');
   assert.equal(journalDays.filter(day=>day.date==='2026-01-05').length,2,'Other shifts are unchanged');
+  quickSaleUiFixture=true;
+  await desktopActions.click();
+  await page.locator('.journal-create-popup [data-journal-create-action="sale"]').click();
+  const offDaySalePlace=page.locator('.journal-create-popup [data-journal-create-action="smoke-day-b"]');
+  await offDaySalePlace.click();
+  await desktopSaleX.locator('[data-sale-products] table thead').waitFor({state:'visible'});
+  await desktopSaleX.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await desktopSaleX.waitFor({state:'detached'});
   await sidebarMonth.locator('[data-calendar-date="2026-01-05"]').click();
   quickSaleUiFixture=false;
   await page.locator('[data-journal-day-columns] [data-time-usage="desktop-journal-a"]').click();
