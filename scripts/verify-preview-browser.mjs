@@ -3000,7 +3000,8 @@ try {
   const confirmEvent = page.locator('[data-v2-delete-confirmation]:has([data-event-delete-confirm])');
   await eventDelete.click();
   await confirmEvent.waitFor({state:'visible'});
-  assert.match(await confirmEvent.innerText(),/Удалить событие\?[\s\S]*Перерыв на обед/);
+  assert.equal(await confirmEvent.locator('h2').innerText(),`Удалить событие от ${eventDay}.${eventMonth}.${eventYear.slice(-2)}?`);
+  assert.doesNotMatch(await confirmEvent.innerText(),/Перерыв на обед/,'Confirmation does not show the event title');
   assert.equal(journalTestEventDeleted,false,'Opening confirmation never submits a deletion');
   await confirmEvent.locator('.v2-confirmation-safe').click();
   await confirmEvent.waitFor({state:'detached'});

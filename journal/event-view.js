@@ -156,8 +156,10 @@ export function openEventView(eventOrId, { onClose = () => {} } = {}) {
   const confirmDelete = () => {
     const snapshot = readCurrent();
     if (!snapshot) return;
+    const date = dateLabel(snapshot.date || '');
+    const prompt = date ? `Удалить событие от ${date}?` : 'Удалить событие?';
     const confirm = mountModal(document.body, modal(
-      `<div class="modal-title"><h2>Удалить событие?</h2><p>${esc(snapshot.title || 'Событие')}</p></div>${actionBlock(
+      `<div class="modal-title"><h2>${esc(prompt)}</h2></div>${actionBlock(
         button('Удалить', { variant: 'critical', data: 'data-event-delete-confirm' }),
       )}`, { variant: 'x', surface: 'app', title: 'Удалить событие' },
     ));
