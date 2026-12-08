@@ -188,7 +188,3 @@
 /* One compact form per recorded receipt, separated without list cards. */
 .record-payment-receipt-block{display:grid;align-content:start;gap:8px;min-width:0}
 .record-payment-receipt-block+.record-payment-receipt-block{border-block-start:1px solid var(--border);padding-block-start:12px;margin-block-start:4px}
-
-/* Record move choices expand inside the action list, without a second sheet. */
-.record-move-menu { padding-inline-start: 6px; }
-.record-move-menu .ui-button { min-width: 0; white-space: normal; overflow-wrap: normal; }
