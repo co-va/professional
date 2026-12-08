@@ -646,12 +646,13 @@ export function renderJournal(root, options = {}) {
     const mobileGraph = activeView === 'month' && canUseCapability('timetable.access')
       ? button(CALENDAR_ICON, { variant: graphActive ? 'pearl' : 'secondary', data: 'data-journal-mobile-graph aria-pressed="'+graphActive+'" title="'+graphLabel+'"', aria: graphLabel })
       : '';
+    const graphActionHost = '<div data-journal-graph-header-action hidden></div>';
     const mobileActions=wide?'':'<div class="ui-header-actions" data-journal-mobile-actions>'+
       button(WORKPLACES_ICON,{variant:'secondary',data:'data-journal-mobile-workplaces data-v2-anchor-width="280" aria-haspopup="dialog"',aria:'Рабочее пространство'})+
       mobileGraph+
       (activeView==='day'||(activeView==='month'&&monthMode==='graph')?button(WORKING_TIME_ICON,{variant:'secondary',data:'data-journal-mobile-time data-ui-toolbar-picker data-v2-anchor-width="240"',aria:'Рабочее время',disabled:activeView==='day'}):'')+
       (activeView==='day'||(activeView==='month'&&monthMode!=='graph')?button(Z_REPORT_ICON,{variant:'secondary',data:'data-journal-mobile-report',aria:'Z-отчёт',disabled:activeView==='day'}):'')+
-      (activeView==='list'?button(DATA_EXCHANGE_ICON,{variant:'secondary',data:'data-journal-mobile-excel',aria:'Обмен данными'}):'')+creationButton+'</div>';
+      (activeView==='list'?button(DATA_EXCHANGE_ICON,{variant:'secondary',data:'data-journal-mobile-excel',aria:'Обмен данными'}):'')+(graphActive?graphActionHost:creationButton)+'</div>';
     const headerRows = setV2ZHeaderRows(root, wide ? (activeView === 'list' ? [toolbar, secondaryNavigation] : [toolbar]) : [mobileActions,primaryNavigation,secondaryNavigation]);
     const mobileTools=wide?null:headerRows[0];
     const creationControl=headerRows[0]?.querySelector('[data-journal-create-menu]');
@@ -728,6 +729,7 @@ export function renderJournal(root, options = {}) {
         month: selectedDate,
         mode: monthMode,
         onGraphControls: (controls) => { graphControls = controls; },
+        graphActionRoot: mobileTools?.querySelector('[data-journal-graph-header-action]') || null,
         onDateFocus: (nextDate) => {
           selectedDate = nextDate;
           persistProfessionalContext();

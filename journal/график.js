@@ -23,6 +23,7 @@ export function renderJournalGraphMode({
   root,
   calendarRoot,
   actionsRoot,
+  compactAction = false,
   month,
   workplaceId = ALL_WORKPLACES_ID,
   onMonthChange = () => {},
@@ -35,13 +36,15 @@ export function renderJournalGraphMode({
   calendarRoot.dataset.journalGraphCalendar = '';
   let selectedWorkplaceId = workplaceId || ALL_WORKPLACES_ID;
   const initialMonth = new Date(month.getFullYear(), month.getMonth(), 1);
-  actionsRoot.innerHTML = actionBlock(button('Применить', {
+  const applyControl = button('Применить', {
     data: 'data-timetable-apply',
     aria: 'Применить',
+    className: compactAction ? 'ui-button--content-width' : '',
     disabled: true,
-  }));
+  });
+  actionsRoot.innerHTML = compactAction ? applyControl : actionBlock(applyControl);
   const applyButton = actionsRoot.querySelector('[data-timetable-apply]');
-  const applyActions = applyButton?.closest('.modal-actions');
+  const applyActions = compactAction ? actionsRoot : applyButton.closest('.modal-actions');
   let calendar; let selection; let selectionMode = null;
   const timePlans = new Map();
   const timePlanKey = () => {
@@ -66,14 +69,14 @@ export function renderJournalGraphMode({
     if (allMode) {
       onDateFocus(selectedDate);
       selectionMode = 'add-workplace';
-      applyButton.textContent = 'Применить';
+      applyButton.textContent = compactAction ? 'Рабочий' : 'Применить';
       applyButton.classList.remove('ui-button--danger');
       applyButton.setAttribute('aria-label', 'Применить');
     } else {
       onDateFocus(selectedDate);
       if (selectedTimePlan()) {
         selectionMode = 'set-time';
-        applyButton.textContent = 'Применить время';
+        applyButton.textContent = compactAction ? 'Рабочий' : 'Применить время';
         applyButton.classList.remove('ui-button--danger');
         applyButton.setAttribute('aria-label', 'Применить выбранное время к датам');
       } else {
