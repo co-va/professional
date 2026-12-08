@@ -1950,7 +1950,7 @@ try {
   await journalPicker.waitFor({state:'detached'});
   assert.equal(await journalTools.locator('[data-journal-mobile-time]').isEnabled(),true);
   assert.equal(await page.locator('[data-journal-day-columns]').count(),0,'Mobile uses the real single workplace grid');
-  assert.equal(await journalTools.locator('[data-journal-mobile-report]').isDisabled(),true);
+  assert.equal(await journalTools.locator('[data-journal-mobile-report]').isEnabled(),true,'A scheduled empty shift has a Z report');
   const clock=journalTools.locator('[data-journal-mobile-time]');
   await clock.click();
   const range=page.locator('.modal--time-range-sheet');
@@ -2137,11 +2137,16 @@ try {
   assert.equal(await nowMarker.isVisible(),false,'Other dates never show a current-time marker');
   console.log('PASS: red current-time line aligned to minute scale, moves automatically, does not intercept clicks, hides on other dates');
 
-  // A fresh two-workplace date checks the actual report and Q opening without
-  // touching the previous schedule mutation and stock fixtures.
+  // Compare scheduled work, an empty shift, and an off-duty catalog workplace.
+  journalWorkplaces=[...journalWorkplaceFixture,
+    {key:'smoke-day-c',name:'Тестовая пустая смена',from:'17:00',to:'19:00',timeZone:'Europe/Moscow'},
+    {key:'smoke-day-off',name:'Тестовое пространство выходного',from:'09:00',to:'12:00',timeZone:'Europe/Moscow'},
+  ];
   journalDays=[
     {date:'2026-01-05',workplaceId:'smoke-day-a',from:'09:00',to:'12:00'},
     {date:'2026-01-05',workplaceId:'smoke-day-b',from:'13:00',to:'17:00'},
+    {date:'2026-01-05',workplaceId:'smoke-day-c',from:'17:00',to:'19:00'},
+    {date:'2026-01-07',workplaceId:'smoke-day-off',from:'09:00',to:'12:00'},
   ];
   journalTestRecords=[
     ['smoke-journal-record-a','smoke-day-a','10:00','11:00',1000],
@@ -2347,21 +2352,23 @@ try {
     await journalTools.locator('[data-journal-mobile-report]').click();
     const receipt=page.locator('[data-read-only-sheet]');
     await receipt.waitFor({state:'visible'});
-    assert.equal(await receipt.evaluate(node=>Boolean(node.closest('[data-v2-q="true"]'))),true,'Journal report is Q');
+    assert.equal(await receipt.evaluate(node=>Boolean(node.closest('[data-v2-q="true"]'))),false,'Journal report is not a full Q');
+    assert.equal(await receipt.evaluate(node=>Boolean(node.closest('.modal--form-sheet'))),true,'Journal report is a compact sheet');
     const groups=await receipt.locator('.read-only-sheet__group').evaluateAll(nodes=>nodes.map(node=>Object.fromEntries([...node.querySelectorAll('.read-only-sheet__row')].map(row=>[row.querySelector('span').textContent,row.querySelector('strong').textContent]))));
     await receipt.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
     await receipt.waitFor({state:'detached'});
     return groups;
   };
   const reportA=await readReport();
-  assert.equal(reportA.length,3);
+  assert.equal(reportA.length,4,'Exclude the off-duty workplace, retain the empty shift');
   assert.ok('Тестовое пространство A' in reportA[0]);
   assert.ok('Тестовое пространство B' in reportA[1]);
-  assert.ok('Итого' in reportA[2]);
-  assert.deepEqual(reportA.map(g=>g['Кол-во записей']),['1','2','3']);
-  assert.deepEqual(reportA.map(g=>g['Сумма']),['1 000 р.','5 000 р.','6 000 р.']);
-  assert.deepEqual(reportA.map(g=>g['Средний чек записи']),['1 000 р.','2 500 р.','2 000 р.']);
-  assert.deepEqual(reportA.map(g=>g['Рабочие часы по графику']),['3','4','7']);
+  assert.ok('Тестовая пустая смена' in reportA[2]);
+  assert.ok('Итого' in reportA[3]);
+  assert.deepEqual(reportA.map(g=>g['Кол-во записей']),['1','2','0','3']);
+  assert.deepEqual(reportA.map(g=>g['Сумма']),['1 000 р.','5 000 р.','0 р.','6 000 р.']);
+  assert.deepEqual(reportA.map(g=>g['Средний чек записи']),['1 000 р.','2 500 р.','0 р.','2 000 р.']);
+  assert.deepEqual(reportA.map(g=>g['Рабочие часы по графику']),['3','4','2','9']);
   journalPicker=await openJournalPicker();
   await journalPicker.locator('[data-journal-workplace-choice="smoke-day-b"]').click();
   await journalPicker.waitFor({state:'detached'});

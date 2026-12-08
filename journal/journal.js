@@ -7,7 +7,7 @@ import { isV2DesktopWorkspace, V2_DESKTOP_MEDIA } from '../ui/v2/geometry.js';
 import { getWorkplaceContext, setWorkplaceContext } from '../core/workplace-context.js';
 import { readOnlyReceipt } from '../ui/receipt/index.js';
 import { canUseCapability } from '../core/access.js';
-import { getAllWorkplacesMonthStats, getWorkplaceMonthStats, getWorkplaceMonthStatsMap, getWorkingDayTotalMinutes, getWorkingDays, getWorkplaces } from '../core/workplace-time.js';
+import { getAllWorkplacesMonthStats, getWorkplaceMonthStats, getWorkplaceMonthStatsMap, getWorkingDayTotalMinutes, getWorkingDays, getWorkplaces, resolveWorkingDayTime } from '../core/workplace-time.js';
 import { getActiveDayWorkplaces, getAvailableDayWorkplaces } from '../core/day/index.js';
 import { getRecordPaymentState } from '../core/finance/index.js';
 import { readFinanceState } from '../core/finance/data.js';
@@ -374,19 +374,24 @@ export function renderJournal(root, options = {}) {
     const periodLabel = isMonth
       ? selectedDate.toLocaleDateString('ru-RU', { month: 'long', year: 'numeric' })
       : selectedDate.toLocaleDateString('ru-RU');
-    const spaces = new Map(catalog.filter(item => item?.key).map(item => [String(item.key), item.name || 'Рабочее пространство']));
-    // Preserve records from deleted/unassigned workplaces in the period.
-    const relevantDays = workingDays.filter(item => isMonth
-      ? String(item?.date || '').startsWith(monthPrefix(selectedDate))
-      : String(item?.date || '') === day);
-    for (const item of [...allRecords, ...relevantDays]) {
-      const id = String(item?.workplaceId || '');
+    const relevantDays = workingDays.filter(item =>
+      (isMonth ? String(item?.date || '').startsWith(monthPrefix(selectedDate)) : String(item?.date || '') === day)
+      && resolveWorkingDayTime(catalog, item));
+    // Keep scheduled shifts even with no records, and retain records from
+    // archived or unscheduled workplaces. Catalog membership alone is not work.
+    const activeIds = new Set([...allRecords, ...relevantDays].map(item => String(item?.workplaceId || '')));
+    const spaces = new Map(catalog.filter(item => item?.key && activeIds.has(String(item.key)))
+      .map(item => [String(item.key), item.name || 'Рабочее пространство']));
+    for (const id of activeIds) {
       if (!spaces.has(id)) spaces.set(id, id ? 'Рабочее пространство (архив)' : 'Без рабочего пространства');
     }
+    if (!spaces.size) return openNotice({ title: 'Z-отчёт', message: isMonth
+      ? 'В этом месяце нет рабочих смен и записей.'
+      : 'В этот день нет рабочих смен и записей.' });
     const reportGroup = (workplaceId, workplaceLabel, allMode = false) => {
       const paymentStates = allMode ? allPaymentStates : allPaymentStates.filter(({record}) => String(record?.workplaceId || '') === workplaceId);
       const records = paymentStates.map(({record}) => record);
-      const reportDays = allMode ? workingDays : workingDays.filter(item => String(item?.workplaceId || '') === workplaceId);
+      const reportDays = allMode ? relevantDays : relevantDays.filter(item => String(item?.workplaceId || '') === workplaceId);
       const procedureCount = records.reduce((sum, record) => sum + (Array.isArray(record?.procedures) ? record.procedures.length : 0), 0);
       const hours = records.reduce((sum, record) => sum + recordDurationHours(record), 0);
       const total = paymentStates.reduce((sum, { state }) => sum + Math.max(0, Number(state?.planTotal) || 0), 0);
@@ -441,7 +446,7 @@ export function renderJournal(root, options = {}) {
     mountModal(document.body, modal(readOnlyReceipt({
       title: 'Z - Отчет',
       groups,
-    }), { variant: 'q', surface: 'app', title: 'Z - Отчет' }));
+    }), { variant: 'x', surface: 'app', title: 'Z - Отчет', className: 'modal--form-sheet' }));
   };
 
   const openJournalSettings = () => {
@@ -546,7 +551,7 @@ export function renderJournal(root, options = {}) {
           variant: 'danger',
           onSelect: applyDayOff,
         } : null,
-        hasUsage ? {
+        (hasUsage || !isDayOff) ? {
           id: 'z-report',
           label: 'Z-Отчет',
           onSelect: openJournalZReport,
@@ -738,7 +743,7 @@ export function renderJournal(root, options = {}) {
           const report=mobileTools?.querySelector('[data-journal-mobile-report]');
           const all=selectedWorkplaceId===ALL_WORKPLACES_ID;
           if(time)time.disabled=all||!dayViewState.choices.active.some(item=>String(item.key)===String(selectedWorkplaceId));
-          if(report)report.disabled=dayViewState.busyWorkplaces.size===0;
+          if(report)report.disabled=dayViewState.busyWorkplaces.size===0&&!dayViewState.choices.active.length;
         },
         onChange: (nextDate) => {
           selectedDate = nextDate;
