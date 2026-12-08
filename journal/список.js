@@ -146,13 +146,13 @@ function renderDesktopRows(root, items, workplaces, focused) {
       services: (Array.isArray(value.procedures) ? value.procedures : []).map(item => item.name || item.title || '').filter(Boolean).join(', '),
       amount: payment.imported || formatMoney(payment.total), statusClass: recordListStatusClass(value, { paid: payment.paid }) };
   });
-  const singleLine = value => `<span title="${escapeHtml(value)}">${escapeHtml(value)}</span>`;
+  const singleLine = value => `<span data-table-cell-single-line title="${escapeHtml(value)}">${escapeHtml(value)}</span>`;
   root.innerHTML = dataTable({ caption: 'Записи и события', compact: true, columnLayout: true,
     columns: [
       {key:'date',label:'Дата',sortable:false},{key:'time',label:'Время',sortable:false},
       {key:'name',label:'Клиент / событие',sortable:false,render:row=>{
         const action = row.kind === 'event' ? eventActionData(row) : row.id ? `data-journal-list-record="${escapeHtml(row.id)}"` : '';
-        return action ? `<button type="button" ${action} title="${escapeHtml(row.name)}">${escapeHtml(row.name)}</button>` : singleLine(row.name);
+        return action ? `<button type="button" data-table-cell-single-line ${action} title="${escapeHtml(row.name)}">${escapeHtml(row.name)}</button>` : singleLine(row.name);
       }},
       {key:'phone',label:'Телефон',sortable:false},{key:'workplace',label:'Рабочее пространство',sortable:false,render:row=>singleLine(row.workplace)},
       {key:'services',label:'Услуги / описание',sortable:false,render:row=>singleLine(row.services)},{key:'amount',label:'Сумма',sortable:false},

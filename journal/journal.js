@@ -432,7 +432,7 @@ export function renderJournal(root, options = {}) {
       aria: 'Действия',
       className: wide ? '' : 'journal-create-menu-button',
     });
-    const toolbar = wide ? `<div class="v2-journal-desktop-toolbar"><div data-journal-primary-navigation>${primaryNavigation}</div><div data-journal-secondary-navigation>${activeView === 'list' ? '' : secondaryNavigation}</div><div class="v2-journal-desktop-actions">${activeView === 'day' ? button('Сегодня',{variant:'secondary',data:'data-journal-today'}) + button('Z-отчёт',{variant:'secondary',data:'data-journal-day-report'}) : ''}${activeView === 'list' ? button(DATA_EXCHANGE_ICON,{variant:'secondary',data:'data-journal-direct-excel title="Обмен данными" aria-haspopup="dialog"',aria:'Обмен данными'}) : ''}${creationButton}</div></div>` : '';
+    const toolbar = wide ? `<div class="v2-journal-desktop-toolbar"><div data-journal-primary-navigation>${primaryNavigation}</div><div data-journal-secondary-navigation>${activeView === 'list' ? '' : secondaryNavigation}</div><div class="v2-journal-desktop-actions">${activeView === 'day' ? button('Сегодня',{variant:'secondary',className:'ui-button--content-width',data:'data-journal-today'}) + button('Z-отчёт',{variant:'secondary',className:'ui-button--content-width',data:'data-journal-day-report'}) : ''}${activeView === 'list' ? button(DATA_EXCHANGE_ICON,{variant:'secondary',data:'data-journal-direct-excel title="Обмен данными" aria-haspopup="dialog"',aria:'Обмен данными'}) : ''}${creationButton}</div></div>` : '';
     const graphActive = activeView === 'month' && monthMode === 'graph';
     const graphLabel = graphActive ? 'Вернуться к месяцу' : 'График';
     const mobileGraph = activeView === 'month' && canUseCapability('timetable.access')
