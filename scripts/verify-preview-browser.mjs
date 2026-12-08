@@ -1951,6 +1951,14 @@ try {
   assert.equal(await journalTools.locator('[data-journal-mobile-time]').isEnabled(),true);
   assert.equal(await page.locator('[data-journal-day-columns]').count(),0,'Mobile uses the real single workplace grid');
   assert.equal(await journalTools.locator('[data-journal-mobile-report]').isEnabled(),true,'A scheduled empty shift has a Z report');
+  await journalTools.locator('[data-journal-mobile-report]').click();
+  const singleReport=page.locator('.modal--top [data-read-only-sheet]');
+  await singleReport.waitFor({state:'visible'});
+  assert.equal(await singleReport.locator('.read-only-sheet__group').count(),1,'One workplace has no duplicate grand total');
+  assert.match(await singleReport.innerText(),/Тестовое пространство A/);
+  assert.doesNotMatch(await singleReport.innerText(),/Итого/);
+  await singleReport.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await singleReport.waitFor({state:'detached'});
   const clock=journalTools.locator('[data-journal-mobile-time]');
   await clock.click();
   const range=page.locator('.modal--time-range-sheet');

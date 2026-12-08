@@ -442,7 +442,7 @@ export function renderJournal(root, options = {}) {
       ].flat();
     };
     const groups = [...spaces].map(([id, name]) => reportGroup(id, name));
-    groups.push(reportGroup('', 'Итого', true));
+    if (groups.length > 1) groups.push(reportGroup('', 'Итого', true));
     mountModal(document.body, modal(readOnlyReceipt({ groups }), {
       variant: 's', surface: 'app', title: 'Z-отчёт', className: 'modal--wide',
     }));
