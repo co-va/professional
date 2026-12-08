@@ -2895,7 +2895,8 @@ try {
   await choose();
   await sale.locator('[data-sale-quantity-row]:not(:disabled)').first().fill('2');
   await sale.locator('[data-sale-save]').click();
-  await sale.waitFor({state:'detached'});
+  await page.waitForFunction(()=>!document.querySelector('.sale-x')||document.querySelector('.sale-x [data-sale-error]')?.textContent?.trim(),null,{timeout:10000});
+  if(await sale.isVisible())throw new Error('Paid Record sale did not save: '+await sale.locator('[data-sale-error]').innerText());
   assert.equal(journalTestRecords[0].products.length,1);
   assert.equal(journalTestRecords[0].products[0].inventoryItemId,'smoke-sale-shampoo');
   assert.equal(journalTestRecords[0].products[0].quantity,2);
