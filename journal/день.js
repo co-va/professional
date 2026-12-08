@@ -15,6 +15,7 @@ import { getWorkplaces } from '../core/workplace-time.js';
 import { getDays, getDay, getDayTime, getDaysForDate, getScheduleConflicts } from '../core/day/index.js';
 import { createTimeGrid, getTimeGridMinuteState, getTimeUsagesForScope, minutesToTime } from '../core/time/index.js';
 import { getRecordPaymentState } from '../core/finance/index.js';
+import { indexActiveDDSMovementsBySource } from '../core/finance/read.js';
 import { getNotesForDay } from '../core/note/index.js';
 import { noteTargetLabel, noteVisibleForWorkplace } from './note-target.js';
 
@@ -34,12 +35,14 @@ function usageDisplayRange(date, usages = []) {
   return end > start ? { from: minutesToTime(start), to: minutesToTime(end) } : null;
 }
 
-function withFinancialState(usages = []) {
+function withFinancialState(usages = [], paymentsByRecord = null) {
   return (Array.isArray(usages) ? usages : []).map((usage) => {
     if (usage?.type !== 'record') return usage;
     // PaymentState already carries the canonical Settlement planTotal.
     // Reuse it instead of resolving the same Settlement again for the price.
-    const payment = getRecordPaymentState(usage);
+    const payment = paymentsByRecord
+      ? getRecordPaymentState(usage, { movements: paymentsByRecord.get(String(usage.id || usage.sourceId || '')) || [] })
+      : getRecordPaymentState(usage);
     return {
       ...usage,
       paid: Boolean(payment.fullyPaid),
@@ -95,6 +98,7 @@ export function renderJournalDay(root, {
   focusTarget = null,
   onCreationFinished = null,
   onUsageSummary = () => {},
+  desktop = false,
 } = {}) {
   disposeDayTimeline(root);
   root.dataset.journalDayContext = 'professional';
@@ -125,15 +129,20 @@ export function renderJournalDay(root, {
       focusTarget,
       onCreationFinished,
       onUsageSummary,
+      desktop,
     });
   };
 
   const workplaces = getWorkplaces();
   const allMode = workplaceId === ALL_WORKPLACES_ID;
+  const workplaceHeading = desktop && !allMode
+    ? workplaces.find(item => String(item.key || '') === String(workplaceId))?.name || 'Рабочее место' : '';
   const workingDayRows = getDaysForDate(getDays(), dayDate);
   // One Time-owned read for the visible day, shared by Journal timeline and V.
   // The V menu never needs to read or re-project all Record/Finance facts.
   const dayUsages = getTimeUsagesForScope({ date: dayDate });
+  const paymentIndex = desktop && dayUsages.some(item => item.type === 'record') ? indexActiveDDSMovementsBySource('record') : null;
+  const projectUsages = items => withFinancialState(items, paymentIndex);
   const usageById = new Map(dayUsages.map((usage) => [
     String(usage?.sourceId || usage?.id || ''), usage,
   ]));
@@ -145,7 +154,7 @@ export function renderJournalDay(root, {
     const range = usageDisplayRange(dayDate, usages);
     if (!range) return false;
     timelineRoot.innerHTML = journalDayTimeline({
-      ...range, usages, day: dayDate, interactiveSlots: false,
+      ...range, usages, day: dayDate, interactiveSlots: false, workplaceHeading,
     });
     bindTimeline({ onUsageClick: openSelectedUsage });
     return true;
@@ -194,7 +203,7 @@ export function renderJournalDay(root, {
         name: workplace?.name || 'Рабочее место',
         from: time.from,
         to: time.to,
-        usages: withFinancialState(dayUsages.filter((usage) => String(usage?.workplaceId || '') === currentId)),
+        usages: projectUsages(dayUsages.filter((usage) => String(usage?.workplaceId || '') === currentId)),
         conflict: getScheduleConflicts(days, {
           workplaceId: currentId,
           date: dayDate,
@@ -211,7 +220,7 @@ export function renderJournalDay(root, {
     const missingIds = [...new Set(dayUsages.map((usage) => String(usage?.workplaceId || '')))]
       .filter((id) => id && !scheduledIds.has(id));
     missingIds.forEach((id) => {
-      const usages = withFinancialState(dayUsages.filter((usage) => String(usage?.workplaceId || '') === id));
+      const usages = projectUsages(dayUsages.filter((usage) => String(usage?.workplaceId || '') === id));
       const range = usageDisplayRange(dayDate, usages);
       if (!range) return;
       const workplace = workplaces.find((item) => String(item?.key || '') === id);
@@ -241,7 +250,7 @@ export function renderJournalDay(root, {
   }
 
   const workingDay = getDay(getDays(), workplaceId, dayDate);
-  const workplaceUsages = withFinancialState(dayUsages.filter((usage) =>
+  const workplaceUsages = projectUsages(dayUsages.filter((usage) =>
     String(usage?.workplaceId || '') === String(workplaceId)));
   if (!workingDay) {
     if (!renderReadOnlyUsages(workplaceUsages)) {
@@ -267,6 +276,7 @@ export function renderJournalDay(root, {
     usages,
     day: dayDate,
     clipUsagesToWorkRange: false,
+    workplaceHeading,
   });
 
   bindTimeline({

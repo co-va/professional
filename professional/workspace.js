@@ -7,6 +7,7 @@ import { mountJournalMonthCalendar } from '../journal/месяц.js';
 import { renderJournalGraphMode } from '../journal/график.js';
 import { getWorkplaceContext, setWorkplaceContext } from '../core/workplace-context.js';
 import { getWorkplaces } from '../core/workplace-time.js';
+import { getActiveDayWorkplaces } from '../core/day/index.js';
 import { localDateKey } from '../core/time/index.js';
 import { settingsNavigationItems, renderSettingsSection } from '../settings/settings.js';
 import { render as renderProfile } from '../core/profile/profile.js';
@@ -428,7 +429,7 @@ function bindDesktopHeader(surface) {
   };
 }
 
-async function ensureWorkspaceState(section) {
+async function ensureWorkspaceState(section, { desktop = false } = {}) {
   const secondary = section === 'finance' || section === 'settings' ? ensureSecondary(section) : '';
   const tasks = [];
   if (section === 'journal' || section === 'profile' || section === 'workplaces' || section === 'people' || section === 'service' || section === 'settings') tasks.push(loadProfileState());
@@ -442,8 +443,8 @@ async function ensureWorkspaceState(section) {
     || section === 'inventory'
     || (section === 'finance' && secondary === 'cash')
     || (section === 'settings' && secondary === 'tags');
-  if (needsAuxiliary) tasks.push(loadAuxiliaryState(section === 'service' ? 'service' : ''));
-  if (section === 'people' || (section === 'settings' && secondary === 'documents')) tasks.push(loadTenantDocumentArchive());
+  if (needsAuxiliary) tasks.push(loadAuxiliaryState(section === 'people' ? 'people' : section === 'service' ? 'service' : ''));
+  if ((section === 'people' && !desktop) || (section === 'settings' && secondary === 'documents')) tasks.push(loadTenantDocumentArchive());
   await Promise.all(tasks);
 }
 
@@ -509,8 +510,10 @@ function bindDesktopCalendar(shell) {
       if(time){time.disabled=!controls?.canEditTime?.();time.addEventListener('click',()=>controls?.openTime?.());}
       return;
     }
+    const calendarWorkplaces = selected.workingWorkplaceIds ?? getActiveDayWorkplaces(selected.date, getWorkplaces())
+      .map(item => String(item.workplaceId)).filter(id => workplace === ALL_WORKPLACES_ID || id === workplace);
     mountJournalMonthCalendar(calendar, {
-      month, workplaceId: workplace || ALL_WORKPLACES_ID, selectedValue: localDateKey(selected.date), schedule,
+      month, workplaceId: workplace || ALL_WORKPLACES_ID, selectedValue: localDateKey(selected.date), schedule, workingWorkplaceIds: calendarWorkplaces,
       onMonthChange: (nextMonth) => { state.desktopCalendarMonth = nextMonth; },
       onDateSelect: (date) => {
         if (!canUseCapability('journal.day.access')) return;
@@ -568,13 +571,17 @@ function bindDesktopCalendar(shell) {
 async function renderActiveWorkspaceSurface(surface, calendarSync = () => {}) {
   const section = state.activeSection;
   const version = workspaceRenderVersion;
-  await ensureWorkspaceState(section);
+  const desktop = isV2DesktopWorkspace(surface.closest('[data-v2-app]'));
+  await ensureWorkspaceState(section, { desktop });
   if (version !== workspaceRenderVersion || !surface.isConnected) return null;
   ensureServerSync();
   const openNavigation = () => setNavigationOpen(true);
-  if (section === 'people') return renderPeople(surface, {
-    onDirectChat: (personKey) => navigate('chat', { navigationOpen: false, chatPersonKey: personKey }),
-  });
+  if (section === 'people') {
+    if (desktop) void loadTenantDocumentArchive().catch(error => console.error('Client documents load failed', error));
+    return renderPeople(surface, {
+      onDirectChat: (personKey) => navigate('chat', { navigationOpen: false, chatPersonKey: personKey }),
+    });
+  }
   if (section === 'finance') return renderFinanceSection(surface, ensureSecondary('finance'), {
     onDirectChat: (personKey) => navigate('chat', { navigationOpen: false, chatPersonKey: personKey }),
   });
@@ -586,7 +593,8 @@ async function renderActiveWorkspaceSurface(surface, calendarSync = () => {}) {
       onCalendarContextChange: (context) => {
         const previous = state.desktopCalendarContext;
         const dateChanged = !previous || localDateKey(previous.date) !== localDateKey(context.date);
-        const workplaceChanged = !previous || previous.workplaceId !== context.workplaceId;
+        const workplaceChanged = !previous || previous.workplaceId !== context.workplaceId
+          || (previous.workingWorkplaceIds || []).join('|') !== (context.workingWorkplaceIds || []).join('|');
         state.desktopCalendarContext = context;
         if (dateChanged) state.desktopCalendarMonth = context.date;
         if (dateChanged || workplaceChanged) calendarSync();

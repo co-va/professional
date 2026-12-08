@@ -11,7 +11,14 @@ const emptyFilters = () => ({ kind: '', action: '', visit: '', payment: '', from
 export const newJournalListView = () => ({ query: '', filters: emptyFilters(), sort: 'flow' });
 
 export function journalListQuery(view, { desktop = false } = {}) {
-  return `<div class="ui-header-query" data-journal-list-query${desktop ? ' data-ui-desktop-query' : ''} data-v2-layer-gesture-ignore>
+  if (desktop) return `<div class="people-desktop-tools" data-journal-list-query data-v2-layer-gesture-ignore>
+    ${field({ name: 'journalListSearch', type: 'search', value: view.query, placeholder: 'Поиск', autocomplete: 'off', data: 'data-journal-list-search aria-label="Поиск по записям и событиям"' })}
+    <div class="people-desktop-actions people-desktop-query-tools">
+      ${compactButton({ kind: 'filter', data: 'data-journal-list-filter data-v2-anchor-width="340" title="Фильтр" aria-haspopup="dialog" aria-pressed="false"' })}
+      ${compactButton({ kind: 'sort', data: 'data-journal-list-sort data-v2-anchor-width="270" title="Сортировка" aria-haspopup="dialog" aria-pressed="false"' })}
+    </div>
+  </div>`;
+  return `<div class="ui-header-query" data-journal-list-query data-v2-layer-gesture-ignore>
     <div class="ui-search-field">${field({ name: 'journalListSearch', type: 'search', value: view.query, placeholder: 'Поиск', autocomplete: 'off', data: 'data-journal-list-search aria-label="Поиск по записям и событиям"' })}</div>
     ${compactButton({ kind: 'filter', data: 'data-journal-list-filter data-v2-anchor-width="340" title="Фильтр" aria-haspopup="dialog" aria-pressed="false"' })}
     ${compactButton({ kind: 'sort', data: 'data-journal-list-sort data-v2-anchor-width="270" title="Сортировка" aria-haspopup="dialog" aria-pressed="false"' })}

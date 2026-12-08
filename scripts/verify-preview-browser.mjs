@@ -3655,6 +3655,8 @@ try {
   journalDays=[
     {date:'2026-01-05',workplaceId:'smoke-day-a',from:'09:00',to:'12:00'},
     {date:'2026-01-05',workplaceId:'smoke-day-b',from:'12:00',to:'17:00'},
+    {date:'2026-01-06',workplaceId:'smoke-day-a',from:'09:00',to:'12:00'},
+    {date:'2026-01-07',workplaceId:'smoke-day-b',from:'12:00',to:'17:00'},
   ];
   const desktopEntry={...unassignedVisit,id:'desktop-journal-a',workplaceId:'smoke-day-a',date:'2026-01-05',from:'10:00',to:'11:00',
     person:{key:'desktop-journal-person',name:'Клиент для Desktop'}};
@@ -3681,30 +3683,54 @@ try {
   assert.equal(await desktopActions.evaluate(node=>getComputedStyle(node).backgroundColor),'rgb(224, 214, 214)','The Desktop ellipsis uses pearl on H');
   assert.deepEqual(await desktopActions.evaluate(node=>[node.offsetWidth,node.offsetHeight]),[36,36]);
   assert.equal(await page.locator('[data-journal-day-columns] [data-journal-work-field]').count(),2,'Both spaces display on Desktop Day');
-  assert.equal(await desktopJournal.locator('[data-journal-primary-navigation] [data-journal-today]').count(),1,'Today sits next to the Day/List switch');
+  const journalDayHeadings=page.locator('[data-journal-day-columns] .journal-day-columns__heading');
+  assert.equal(await journalDayHeadings.count(),2,'Both spaces have aligned Day headers');
+  const todayButton=desktopJournal.locator('[data-view-shortcut]');
+  assert.equal(await todayButton.count(),1);
+  const controlSizes=await desktopJournal.locator('[data-view-navigation] button').evaluateAll(nodes=>nodes.map(node=>{
+    const box=node.getBoundingClientRect(), style=getComputedStyle(node);
+    return [box.width,box.height,style.fontSize,style.fontFamily];
+  }));
+  assert.deepEqual(controlSizes[0],controlSizes[1],'Today uses the same dimensions and font as Day');
+  assert.deepEqual(controlSizes[0],controlSizes[2],'Today uses the same dimensions and font as List');
+  assert.equal(await desktopJournal.locator('[data-view-navigation]').evaluate(node=>getComputedStyle(node).borderTopColor),'rgb(224, 214, 214)');
+  assert.equal(await desktopJournal.getByRole('tab',{name:'День',exact:true}).evaluate(node=>getComputedStyle(node).backgroundColor),'rgb(224, 214, 214)');
   const desktopHouse=desktopJournal.locator('[data-journal-desktop-workplaces]');
   const desktopClock=desktopJournal.locator('[data-journal-desktop-time]');
   await desktopHouse.click();
   const desktopWorkspacePicker=page.locator('.journal-workplace-popup');
   await desktopWorkspacePicker.locator('[data-journal-workplace-choice="smoke-day-a"]').click();
   await desktopWorkspacePicker.waitFor({state:'detached'});
+  assert.equal(await journalDayHeadings.count(),1,'One selected space still has its Day header');
+  const sidebarMonth=page.locator('[data-v2-sidebar-month]');
+  const onlyA=sidebarMonth.locator('[data-calendar-date="2026-01-06"]');
+  const onlyB=sidebarMonth.locator('[data-calendar-date="2026-01-07"]');
+  assert.match(await onlyA.getAttribute('class'),/is-working/);
+  assert.doesNotMatch(await onlyB.getAttribute('class'),/is-working/);
+  assert.equal(await onlyB.locator('.calendar__date-indicator').count(),1,'Other workspace is marked only by color');
   await desktopClock.click();
   await range.waitFor({state:'visible'});
   assert.equal(await range.locator('[name="dayWorkplaceFrom"]').inputValue(),'09:00');
   await range.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await range.waitFor({state:'detached'});
-  await desktopHouse.click();
-  await desktopWorkspacePicker.locator('[data-journal-workplace-choice="__all__"]').click();
-  await desktopWorkspacePicker.waitFor({state:'detached'});
   quickSaleUiFixture=true;
   await desktopActions.click();
   await page.locator('.journal-create-popup [data-journal-create-action="sale"]').click();
-  const desktopSaleQ=page.locator('[data-v2-q="true"]').filter({has:page.locator('[data-sale-products]')});
-  await desktopSaleQ.waitFor({state:'visible',timeout:8000});
-  assert.equal(await page.locator('.journal-create-popup [data-journal-create-action="smoke-day-a"]').count(),0,'Sale opens directly without the external workplace menu');
-  assert.equal(await desktopSaleQ.locator('[data-sale-workplace-picker]').count(),1,'When choosing between spaces, do it inside the sale');
-  await desktopSaleQ.locator('[data-v2-q-close]').click();
-  await desktopSaleQ.waitFor({state:'detached'});
+  const desktopSaleX=page.locator('.sale-x[aria-label="Продажа"]');
+  await desktopSaleX.waitFor({state:'visible',timeout:8000});
+  assert.equal(await desktopSaleX.evaluate(node=>Boolean(node.closest('[data-v2-q="true"]'))),false,'Quick sale is not placed inside a Q');
+  assert.equal(await desktopSaleX.locator('[data-sale-workplace-picker]').count(),0,'No workspace step in quick sale');
+  assert.equal(await desktopSaleX.locator('[data-sale-products] table thead').count(),1,'Quick sale starts with the shared table');
+  await desktopSaleX.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await desktopSaleX.waitFor({state:'detached'});
+  await desktopHouse.click();
+  await desktopWorkspacePicker.locator('[data-journal-workplace-choice="__all__"]').click();
+  await desktopWorkspacePicker.waitFor({state:'detached'});
+  assert.match(await onlyB.getAttribute('class'),/is-working/,'When both workplaces work on the selected date, show both schedules');
+  await onlyA.click();
+  assert.equal(await journalDayHeadings.count(),1,'Switching to a date with one space shows its one header');
+  assert.doesNotMatch(await onlyB.getAttribute('class'),/is-working/,'The following day only marks its active workplace in bold');
+  await sidebarMonth.locator('[data-calendar-date="2026-01-05"]').click();
   quickSaleUiFixture=false;
   await page.locator('[data-journal-day-columns] [data-time-usage="desktop-journal-a"]').click();
   const desktopVisit=page.locator('.record-view-q').last();
@@ -3717,9 +3743,11 @@ try {
   assert.ok(desktopVisitRows[0]<desktopVisitRows[1]&&desktopVisitRows[1]<desktopVisitRows[2],'Desktop visit: close, payment, then existing icons '+JSON.stringify(desktopVisitRows));
   await desktopClose.click();
   await desktopVisit.waitFor({state:'detached'});
+  const listStartedAt=Date.now();
   await desktopJournal.getByRole('tab',{name:'Список',exact:true}).click();
   const desktopJournalList=page.locator('[data-journal-desktop-list-host]');
   await desktopJournalList.locator('table').waitFor({state:'visible'});
+  console.log('Desktop Day → List, synthetic fixture: '+(Date.now()-listStartedAt)+' ms');
   assert.equal(await shell.getAttribute('data-v2-desktop-surface'),'list','Journal List is presented on H');
   assert.equal((await geometry()).background,'rgb(47, 51, 56)','List does not inherit Journal Z background');
   const oneRow=await desktopJournal.evaluate(node=>{
@@ -3731,10 +3759,15 @@ try {
   });
   assert.ok(oneRow.every((box,index)=>box&&Math.abs(box[1]-oneRow[0][1])<=6&&(!index||box[0]>oneRow[index-1][0])),'List switch, search, filter, sort and actions share one H row '+JSON.stringify(oneRow));
   assert.ok(oneRow[1][2]<=310,'Search does not stretch across H');
-  assert.equal(await desktopJournal.locator('[data-journal-list-query] input[type="search"]').evaluate(node=>getComputedStyle(node).backgroundColor),'rgb(255, 255, 255)','Desktop search uses the light Clients field');
+  assert.equal(await desktopClock.count(),0,'There is no working-time control in List');
+  assert.equal(await desktopJournal.locator('[data-journal-list-query].people-desktop-tools').count(),1,'Search and tool styles are shared with Desktop Clients');
+  assert.equal(await desktopJournal.locator('[data-journal-list-filter]').evaluate(node=>getComputedStyle(node).color),'rgb(224, 214, 214)','The filter uses the Clients pearl color');
+  assert.equal(await desktopJournalList.locator('table').count(),1,'All workplaces use one table');
+  assert.deepEqual(await desktopJournalList.locator('tbody[data-table-section]').evaluateAll(nodes=>nodes.map(node=>node.dataset.tableSection)), ['Тестовое пространство A','Тестовое пространство B']);
+  assert.equal(await desktopJournalList.locator('thead tr').count(),2,'Workspace name and column labels are separate rows of the fixed header');
   const appListBox=desktopJournalList.locator('table').evaluate(table=>{
     const scroller=table.closest('.ui-data-table');
-    const head=table.querySelector('thead th');
+    const head=table.querySelector('thead');
     const before=head.getBoundingClientRect().top;
     const canScroll=scroller.scrollHeight>scroller.clientHeight;
     scroller.scrollTop=180;
@@ -3744,18 +3777,19 @@ try {
   const listViewport=await appListBox;
   assert.ok(listViewport.canScroll&&listViewport.delta<=1&&listViewport.position==='sticky','Desktop list scrolls rows under a fixed shared header '+JSON.stringify(listViewport));
   const desktopRecordRow=desktopJournalList.locator('tbody tr').filter({hasText:'Клиент для Desktop'});
-  await desktopRecordRow.locator('td[data-table-column="workplace"]').click();
+  await desktopRecordRow.locator('td[data-table-column="date"]').click();
   await desktopVisit.waitFor({state:'visible'});
   await desktopClose.click();
   await desktopVisit.waitFor({state:'detached'});
   const desktopEventRow=desktopJournalList.locator('tbody tr').filter({hasText:'Событие для Desktop'});
-  await desktopEventRow.locator('td[data-table-column="workplace"]').click();
+  await desktopEventRow.locator('td[data-table-column="date"]').click();
   const desktopEventQ=page.locator('[data-v2-q="true"]').filter({has:page.locator('[data-event-view-host]')});
   await desktopEventQ.waitFor({state:'visible'});
   assert.match(await desktopEventQ.innerText(),/Проверяем боковое превью/);
   await desktopEventQ.locator('[data-v2-q-close]').click();
   await desktopEventQ.waitFor({state:'detached'});
-  await desktopJournal.getByRole('tab',{name:'День',exact:true}).click();
+  await todayButton.click();
+  assert.equal(await desktopJournal.getByRole('tab',{name:'День',exact:true}).getAttribute('aria-selected'),'true','Today is a shortcut, not a held tab state');
   assert.equal(await shell.getAttribute('data-v2-desktop-surface'),'journal','Day returns to its standard working field');
   console.log('PASS: Desktop Journal uses compact retry, pearl actions and the shared bounded H list');
 

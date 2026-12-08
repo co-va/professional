@@ -13,7 +13,6 @@ import {
   modal,
   mountModal,
 } from '../../ui/ui.js';
-import { moveDesktopQTool } from '../../ui/v2/z-layout.js';
 import { getPeople } from '../people/data.js';
 import { personDisplay } from '../people/presentation.js';
 import { loadBusinessState } from '../runtime/business-state.js';
@@ -66,8 +65,6 @@ function clientOptions(people) {
 
 export function openSale({
   workplaceId = '',
-  workplaces = null,
-  presentation = 'x',
   selectedProducts = [],
   preserveSavedProducts = false,
   inventoryOnly = false,
@@ -76,17 +73,6 @@ export function openSale({
   keepOpenOnSave = false,
   onSave = async () => true,
 } = {}) {
-  const desktopSale = presentation === 'q';
-  const workplaceOptions = desktopSale && Array.isArray(workplaces)
-    ? [...new Map(workplaces.flatMap((workplace) => {
-      const value = String(workplace?.key || workplace?.id || '').trim();
-      return value ? [[value, {value,label:workplace.name || workplace.title || 'Рабочее пространство'}]] : [];
-    })).values()]
-    : null;
-  let saleWorkplaceId = workplaceOptions
-    ? (workplaceOptions.find((option) => option.value === String(workplaceId))?.value
-      || (workplaceOptions.length === 1 ? workplaceOptions[0].value : ''))
-    : workplaceId;
   const current=Array.isArray(selectedProducts)?selectedProducts:[];
   const currentById=new Map(current.map(item=>[String(item.id||''),item]));
   let nextRow=0;
@@ -100,39 +86,20 @@ export function openSale({
   let available=[], clients=[], ready=false, saving=false;
   const layer=mountModal(document.body,modal(
     `<div class="compact-form sale-x-content">
-      ${desktopSale?'':'<div class="modal-title"><h2>Продажа</h2></div>'}
-      ${workplaceOptions?.length>1?'<div data-sale-workplace-picker></div>':''}
+      <div class="modal-title"><h2>Продажа</h2></div>
       ${optionalClient?'<div data-sale-client></div>':''}
       <div data-sale-products></div>
       <div class="form-error" role="alert" data-sale-error></div>
       ${actionBlock(button(actionLabel,{data:'data-sale-save',disabled:true}))}
-    </div>`,{variant:desktopSale?'q':'x',surface:'app',title:'Продажа',className:desktopSale?'sale-q':'modal--form-sheet sale-x'},
+    </div>`,{variant:'x',surface:'app',title:'Продажа',className:'modal--form-sheet sale-x'},
   ));
   if(!layer)return null;
   const host=layer.querySelector('[data-sale-products]');
   const buyer=layer.querySelector('[data-sale-client]');
   const saveButton=layer.querySelector('[data-sale-save]');
   const errorHost=layer.querySelector('[data-sale-error]');
-  if(desktopSale)moveDesktopQTool(saveButton);
-  const refreshSave=()=>{saveButton.disabled=!ready||saving||(workplaceOptions&&!saleWorkplaceId)||
-    (inventoryOnly&&!rows.some(row=>row.productId))||(preserveSavedProducts&&!hasChanges());};
-  const workplacePicker=layer.querySelector('[data-sale-workplace-picker]');
-  if(workplacePicker){
-    workplacePicker.innerHTML=select({
-      label:'Рабочее пространство',name:'saleWorkplace',value:saleWorkplaceId,
-      options:workplaceOptions,placeholder:'Выберите пространство',data:'data-sale-workplace',
-    });
-    workplacePicker.addEventListener('change',event=>{
-      const input=event.target;
-      if(!input.matches('input[data-sale-workplace]')||saving||input.value===saleWorkplaceId||
-        !workplaceOptions.some(option=>option.value===input.value))return;
-      saleWorkplaceId=input.value;
-      errorHost.textContent='';
-      if(ready)refreshAvailable();
-    });
-  }
-  if(workplaceOptions&&!saleWorkplaceId)renderTable();
-  else host.innerHTML=emptyState('Загрузка','Загружаем товары со склада.');
+  const refreshSave=()=>{saveButton.disabled=!ready||saving||(inventoryOnly&&!rows.some(row=>row.productId))||(preserveSavedProducts&&!hasChanges());};
+  host.innerHTML=emptyState('Загрузка','Загружаем товары со склада.');
   if(buyer){
     const showClients=()=>{
       if(!layer.isConnected)return;
@@ -150,13 +117,6 @@ export function openSale({
     rows=filled;
   }
   function renderTable(){
-    if(workplaceOptions&&!saleWorkplaceId){
-      host.innerHTML=workplaceOptions.length
-        ? emptyState('Выберите рабочее пространство','После выбора появятся товары и цены для продажи.')
-        : emptyState('Нет рабочих пространств','Чтобы оформить продажу, добавьте рабочее пространство.');
-      refreshSave();
-      return;
-    }
     if(!available.length){
       host.innerHTML=emptyState('Товаров пока нет','Создайте товар на складе и включите «Продажа».');
       return;
@@ -166,7 +126,7 @@ export function openSale({
     const productOptions=row=>[{value:'',label:'Выбрать товар'},...available.flatMap(item=>{
       const id=String(item.id);
       if(id!==row.productId&&picked.has(id))return [];
-      return [{value:id,label:item.name||'Товар',meta:money(currentById.get(id)?.cost??productCost(item,saleWorkplaceId))}];
+      return [{value:id,label:item.name||'Товар',meta:money(currentById.get(id)?.cost??productCost(item,workplaceId))}];
     })];
     host.innerHTML=dataTable({compact:true,columnLayout:true,caption:'Товары продажи',rows,columns:[
       {key:'product',label:'Товар',sortable:false,render:row=>select({
@@ -210,24 +170,15 @@ export function openSale({
     renderTable();
   });
 
-  function refreshAvailable(){
-    const fresh=getProducts().filter(item=>(!inventoryOnly||item.inventoryItemId)&&productAvailable(item,saleWorkplaceId));
+  void loadInventory().then(()=>{
+    if(!layer.isConnected)return;
+    const fresh=getProducts().filter(item=>(!inventoryOnly||item.inventoryItemId)&&productAvailable(item,workplaceId));
     const shown=new Set(fresh.map(item=>String(item.id)));
     // Old saved lines stay editable even if the corresponding product was archived.
     available=[...fresh,...current.filter(item=>!shown.has(String(item.id)))];
-    if(workplaceOptions&&saleWorkplaceId){
-      const previousCount=rows.length;
-      rows=rows.filter(row=>!row.productId||shown.has(row.productId));
-      if(rows.length!==previousCount)errorHost.textContent='Товары, недоступные в выбранном пространстве, убраны из продажи.';
-    }
+    ready=true;
     renderTable();
     refreshSave();
-  }
-
-  void loadInventory().then(()=>{
-    if(!layer.isConnected)return;
-    ready=true;
-    refreshAvailable();
   }).catch(error=>{
     if(!layer.isConnected)return;
     host.innerHTML='';
@@ -258,9 +209,9 @@ export function openSale({
       const unitPrice=existing
         ? Number.isFinite(savedUnitPrice)&&savedUnitPrice>=0?savedUnitPrice:Number.isFinite(previousTotal)&&previousQuantity>0?previousTotal / previousQuantity:0
         : Number(product.inventoryItemId
-          ? Number(productCost(product, saleWorkplaceId))
+          ? Number(productCost(product, workplaceId))
             / (Number(product.quantity) > 0 ? Number(product.quantity) : 1)
-          : productCost(product, saleWorkplaceId)) || 0;
+          : productCost(product, workplaceId)) || 0;
       nextProducts.push({...existing,id:product.id,name:product.name,
         ...(product.inventoryItemId?{inventoryItemId:product.inventoryItemId}:{}),
         unit,quantity,unitPrice,cost: Math.round(unitPrice * quantity * 100) / 100});
@@ -271,7 +222,7 @@ export function openSale({
     try{
       const key=buyer?.querySelector('input[name="salePerson"]')?.value||'';
       const person=key?clients.find(item=>item.key===key)||null:null;
-      const result=await onSave(nextProducts,{person,productLayer:layer,workplaceId:saleWorkplaceId});
+      const result=await onSave(nextProducts,{person,productLayer:layer});
       if(result!==false&&!keepOpenOnSave)layer.v2Close?.();
     } catch (error) {
       const message = String(error?.message || '');
@@ -374,8 +325,9 @@ function openSalePayment(products, {workplaceId, onSaved, person=null, productLa
   return layer;
 }
 
-export function openStandaloneSale({workplaceId='',workplaces=null,presentation='x',onSaved=()=>{}}={}) {
-  return openSale({workplaceId,workplaces,presentation,inventoryOnly:true,optionalClient:true,keepOpenOnSave:true,
-    onSave:(products,{person,productLayer,workplaceId:saleWorkplaceId})=>
-      Boolean(openSalePayment(products,{workplaceId:saleWorkplaceId,onSaved,person,productLayer}))});
+export function openStandaloneSale({workplaceId='',presentation='x',onSaved=()=>{}}={}) {
+  // Desktop Journal resolves the workspace before opening this editor.
+  if(presentation==='desktop-x'&&!workplaceId)return null;
+  return openSale({workplaceId,inventoryOnly:true,optionalClient:true,keepOpenOnSave:true,
+    onSave:(products,{person,productLayer})=>Boolean(openSalePayment(products,{workplaceId,onSaved,person,productLayer}))});
 }

@@ -189,6 +189,14 @@ function bindCurrentTime(root) {
   return stop;
 }
 
+function timelineColumnsFrame(names, body) {
+  const headings = names.map(name => {
+    const label = escape(name || 'Рабочее место');
+    return `<strong class="journal-day-columns__heading" title="${label}">${label}</strong>`;
+  }).join('');
+  return `<div class="journal-day-columns" data-journal-day-columns><div class="journal-day-columns__inner" style="min-width:${56 + names.length * 104}px;--journal-column-count:${names.length}"><div class="journal-day-columns__headings"><span aria-hidden="true"></span>${headings}</div>${body}</div></div>`;
+}
+
 function aggregateTimeline(columns = [], { day = '', usageRenderer = usageMarkup, neutralBaseline = null } = {}) {
   const prepared = (Array.isArray(columns) ? columns : []).map((column) => {
     const start = timeToMinutes(column?.from);
@@ -205,8 +213,6 @@ function aggregateTimeline(columns = [], { day = '', usageRenderer = usageMarkup
     neutralBaseline,
   });
   const total = end - start;
-  const minWidth = 56 + prepared.length * 104;
-  const headings = prepared.map((column) => `<strong class="journal-day-columns__heading">${escape(column?.name || 'Рабочее место')}</strong>`).join('');
 
   const fields = prepared.map((column) => {
     const top = ((column.start - start) / total) * 100;
@@ -229,7 +235,7 @@ function aggregateTimeline(columns = [], { day = '', usageRenderer = usageMarkup
     return `<div class="journal-work-column">${column?.hasWorkPlan === false ? '' : `<div class="journal-work-field${column?.conflict ? ' is-conflict' : ''}" role="button" tabindex="0" aria-label="Изменить рабочее пространство ${escape(column?.name || '')}" style="top:${top}%;height:${height}%" data-journal-work-field="${escape(column?.workplaceId || '')}"></div>`}${usages}</div>`;
   }).join('');
 
-  return `<div class="journal-day-columns" data-journal-day-columns><div class="journal-day-columns__inner" style="min-width:${minWidth}px;--journal-column-count:${prepared.length}"><div class="journal-day-columns__headings"><span aria-hidden="true"></span>${headings}</div><section class="time-timeline time-timeline--columns" data-time-timeline data-time-from="${escape(minutesToTime(start))}" data-time-to="${escape(minutesToTime(end))}" style="--time-total-minutes:${total}">${slotsMarkup(start, end, { interactive: false })}<div class="journal-work-columns">${fields}</div>${nowTrackMarkup(day,start,end)}</section></div></div>`;
+  return timelineColumnsFrame(prepared.map(column => column.name), `<section class="time-timeline time-timeline--columns" data-time-timeline data-time-from="${escape(minutesToTime(start))}" data-time-to="${escape(minutesToTime(end))}" style="--time-total-minutes:${total}">${slotsMarkup(start, end, { interactive: false })}<div class="journal-work-columns">${fields}</div>${nowTrackMarkup(day,start,end)}</section>`);
 }
 
 export function journalDayTimeline({
@@ -242,6 +248,7 @@ export function journalDayTimeline({
   neutralBaseline = null,
   clipUsagesToWorkRange = false,
   interactiveSlots = true,
+  workplaceHeading = '',
 } = {}) {
   if (Array.isArray(columns) && columns.length) return aggregateTimeline(columns, { day, usageRenderer, neutralBaseline });
   const workStart = timeToMinutes(from), workEnd = timeToMinutes(to);
@@ -272,7 +279,8 @@ const overlays = values.map((usage, index) => {
   return `<div class="time-timeline__usage" style="top:${top}%;height:${height}%${horizontal}" data-time-usage="${escape(usage.sourceId || usage.id)}">${renderUsage(usage, { interactive: true }, usageRenderer)}</div>`;
 }).join('');
 
-  return `<section class="time-timeline" data-time-timeline data-time-from="${escape(minutesToTime(start))}" data-time-to="${escape(minutesToTime(end))}" style="--time-total-minutes:${total}">${slotsMarkup(start, end, { interactive: interactiveSlots, workStart, workEnd })}<div class="time-timeline__usages">${overlays}</div>${nowTrackMarkup(day,start,end)}</section>`;
+  const timeline = `<section class="time-timeline" data-time-timeline data-time-from="${escape(minutesToTime(start))}" data-time-to="${escape(minutesToTime(end))}" style="--time-total-minutes:${total}">${slotsMarkup(start, end, { interactive: interactiveSlots, workStart, workEnd })}<div class="time-timeline__usages">${overlays}</div>${nowTrackMarkup(day,start,end)}</section>`;
+  return workplaceHeading ? timelineColumnsFrame([workplaceHeading], timeline) : timeline;
 }
 
 export function initJournalDayTimeline(root, {

@@ -2,6 +2,7 @@ import { initCalendar, ALL_WORKPLACES_ID } from '../ui/ui.js';
 import { renderJournalGraphMode } from './график.js';
 import { bindCalendarHeaderHost } from '../ui/calendar/index.js';
 import { getRecordPaymentState } from '../core/finance/index.js';
+import { indexActiveDDSMovementsBySource } from '../core/finance/read.js';
 import { createTimeGrid, shiftTimeDateKey, timeToMinutes } from '../core/time/index.js';
 import { getWorkplaces, getWorkingDays, getWorkingDayIndicators, resolveWorkingDayTime, getWorkingDayTotalMinutes } from '../core/workplace-time.js';
 import { getRecordsInRange, recordVisualState } from '../core/record/index.js';
@@ -56,7 +57,7 @@ function eventsByDate(events, workplaceId, allMode, prefix) {
   return index;
 }
 
-function dayRecordData({ dateKey, workplaceId, allMode, workingDays, workplaces, recordIndex, eventIndex }) {
+function dayRecordData({ dateKey, workplaceId, allMode, workingDays, workplaces, recordIndex, eventIndex, paymentsByRecord }) {
   const records = recordIndex.get(dateKey) || [];
   const events = eventIndex.get(dateKey) || [];
   const minutes = { paid: 0, active: 0, noShow: 0, event: 0 };
@@ -103,7 +104,9 @@ function dayRecordData({ dateKey, workplaceId, allMode, workingDays, workplaces,
     // "No-show" remains occupied and pink, regardless of payment status.
     if (record?.attendance === 'no-show') occupy(record, NO_SHOW);
     else {
-      const paid = Boolean(getRecordPaymentState(record).fullyPaid);
+      const paid = Boolean((paymentsByRecord
+        ? getRecordPaymentState(record, { movements: paymentsByRecord.get(String(record.id || '')) || [] })
+        : getRecordPaymentState(record)).fullyPaid);
       occupy(record, recordVisualState(record, { paid }) === 'paid' ? PAID : ACTIVE);
     }
   }
@@ -212,15 +215,25 @@ export function renderJournalMonth(root, {
 
 // Both Mobile Month and Desktop F use the same calendar and occupancy projection.
 export function mountJournalMonthCalendar(calendarRoot, {
-  month = new Date(), workplaceId = ALL_WORKPLACES_ID, selectedValue = '', schedule = false,
+  month = new Date(), workplaceId = ALL_WORKPLACES_ID, selectedValue = '', schedule = false, workingWorkplaceIds = null,
   onDateSelect = () => {}, onMonthChange = () => {},
 } = {}) {
   const workingDays = getWorkingDays();
   const workplaces = getWorkplaces();
+  const focusedIds = Array.isArray(workingWorkplaceIds) ? new Set(workingWorkplaceIds.map(String)) : null;
   const allMode = workplaceId === ALL_WORKPLACES_ID;
+  const focused = item => !focusedIds || focusedIds.has(String(item.workplaceId || ''));
+  const scopedDays = focusedIds ? workingDays.filter(focused) : workingDays;
+  const daysByDate = new Map();
+  for (const day of scopedDays) {
+    const dates = daysByDate.get(String(day.date || '')) || [];
+    dates.push(day);
+    daysByDate.set(String(day.date || ''), dates);
+  }
   // The calendar can navigate months internally, without remounting Journal.
   // Read/project a month only when it becomes visible; reuse it for its 28-31 cells.
   let indexMonth = '';
+  let paymentsByRecord = null;
   let recordIndex = new Map();
   let eventIndex = new Map();
   const dataForDisplayedMonth = (dateKey) => {
@@ -233,20 +246,21 @@ export function mountJournalMonthCalendar(calendarRoot, {
         to: `${prefix}-${String(lastDay).padStart(2, '0')}`,
         workplaceId: allMode ? '' : workplaceId,
       });
-      recordIndex = recordsByDate(records, workplaceId, allMode);
-      eventIndex = eventsByDate(getEvents(), workplaceId, allMode, prefix);
+      recordIndex = recordsByDate(records.filter(focused), workplaceId, allMode);
+      if (focusedIds && recordIndex.size && !paymentsByRecord) paymentsByRecord = indexActiveDDSMovementsBySource('record');
+      eventIndex = eventsByDate(getEvents().filter(focused), workplaceId, allMode, prefix);
       indexMonth = prefix;
     }
-    return { recordIndex, eventIndex };
+    return { recordIndex, eventIndex, paymentsByRecord };
   };
 
   return initCalendar(calendarRoot, {
     month,
     selectedValue,
-    workingDates: workingDatesForJournal(workingDays, workplaceId, allMode),
+    workingDates: workingDatesForJournal(scopedDays, workplaceId, allMode),
     renderDateContent: ({ dateKey, isCurrentMonth }) => {
       if (!isCurrentMonth) return '';
-      const data = dayRecordData({ dateKey, workplaceId, allMode, workingDays, workplaces, ...dataForDisplayedMonth(dateKey) });
+      const data = dayRecordData({ dateKey, workplaceId, allMode, workingDays: daysByDate.get(dateKey) || [], workplaces, ...dataForDisplayedMonth(dateKey) });
       if (!schedule) return dateContent(data);
       const bars = `<span class="calendar__graph-occupancy" aria-hidden="true">${data.minutes.paid + data.minutes.active + data.minutes.noShow > 0 ? '<span class="calendar__graph-occupancy-bar calendar__graph-occupancy-bar--record"></span>' : ''}${data.minutes.event > 0 ? '<span class="calendar__graph-occupancy-bar calendar__graph-occupancy-bar--event"></span>' : ''}</span>`;
       if (allMode) {
@@ -258,7 +272,8 @@ export function mountJournalMonthCalendar(calendarRoot, {
       return `${bars}${time ? `<span>${time.from}</span><span>${time.to}</span>` : ''}`;
     },
     resolveDateIndicators: ({ dateKey, isCurrentMonth }) => isCurrentMonth
-      ? getWorkingDayIndicators(workingDays, workplaces, dateKey, { excludeWorkplaceId: allMode ? '' : workplaceId })
+      ? getWorkingDayIndicators(workingDays, workplaces, dateKey, { excludeWorkplaceId: allMode || focusedIds ? '' : workplaceId })
+        .filter(item => !focusedIds || !focusedIds.has(String(item.workplaceId)))
       : [],
     onDateSelect: (dateKey) => {
       const [year, monthNumber, day] = String(dateKey).split('-').map(Number);

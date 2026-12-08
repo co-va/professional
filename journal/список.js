@@ -1,4 +1,6 @@
 import { ALL_WORKPLACES_ID, escapeHtml, v2ListEntries, v2ListEntry, shortDate, dataTable } from '../ui/ui.js';
+import { bindDataTableSections } from '../ui/page/page.js';
+import { indexActiveDDSMovementsBySource } from '../core/finance/read.js';
 import { isV2DesktopWorkspace } from '../ui/v2/geometry.js';
 import { getEvents } from '../core/event/index.js';
 import { getWorkplaces } from '../core/workplace-time.js';
@@ -37,8 +39,8 @@ function recordPresentation(record, workplaces) {
   return { workplace: workplaceName(workplaces, record?.workplaceId), person: record?.person || {} };
 }
 
-function paymentFor(record) {
-  const state = getRecordPaymentState(record);
+function paymentFor(record, movements = null) {
+  const state = getRecordPaymentState(record, { movements });
   const imported = !state.hasPayments && record.historicalTransfer
     ? String(record.historicalPaymentStatus || '') : '';
   return {
@@ -131,11 +133,17 @@ function bindListClicks(root, items, rerender, desktop) {
   }));
 }
 
-function renderDesktopRows(root, items, workplaces, focused) {
+function renderDesktopRows(root, items, workplaces, focused, narrowed) {
   const previousViewport = root.querySelector('.ui-data-table--compact');
   const previousScrollLeft = previousViewport?.scrollLeft || 0;
   const previousScrollTop = previousViewport?.scrollTop || 0;
-  const rows = items.map(({ kind, value, payment }) => {
+  const groupMap = new Map((narrowed ? [] : workplaces).map(workplace => [String(workplace.key),{ label: workplace.name || 'Рабочее пространство', rows: [], emptyText: 'Записей и событий пока нет' }]));
+  for (const item of items) {
+    const id = String(item.value?.workplaceId || '');
+    if (!groupMap.has(id)) groupMap.set(id, { label: workplaceName(workplaces, id), rows: [] });
+    groupMap.get(id).rows.push(item);
+  }
+  const toRow = ({ kind, value, payment }) => {
     if (kind === 'event') return {
       kind, id: value.id, date: shortDate(value.date), time: eventTime(value),
       name: eventTitle(value), phone: '', workplace: workplaceName(workplaces, value.workplaceId),
@@ -147,7 +155,9 @@ function renderDesktopRows(root, items, workplaces, focused) {
       phone: presentation.person.phone || '', workplace: presentation.workplace,
       services: (Array.isArray(value.procedures) ? value.procedures : []).map(item => item.name || item.title || '').filter(Boolean).join(', '),
       amount: payment.imported || formatMoney(payment.total), statusClass: recordListStatusClass(value, { paid: payment.paid }) };
-  });
+  };
+  const sections = [...groupMap.values()].map(group => ({...group,rows:group.rows.map(item=>({...toRow(item),focused:item===focused}))}));
+  const rows = sections.flatMap(section=>section.rows);
   const singleLine = value => `<span data-table-cell-single-line title="${escapeHtml(value)}">${escapeHtml(value)}</span>`;
   root.innerHTML = dataTable({ caption: 'Записи и события', compact: true, columnLayout: true,
     columns: [
@@ -156,17 +166,18 @@ function renderDesktopRows(root, items, workplaces, focused) {
         const action = row.kind === 'event' ? eventActionData(row) : row.id ? `data-journal-list-record="${escapeHtml(row.id)}"` : '';
         return action ? `<button type="button" data-table-cell-single-line ${action} title="${escapeHtml(row.name)}">${escapeHtml(row.name)}</button>` : singleLine(row.name);
       }},
-      {key:'phone',label:'Телефон',sortable:false},{key:'workplace',label:'Рабочее пространство',sortable:false,render:row=>singleLine(row.workplace)},
+      {key:'phone',label:'Телефон',sortable:false},
       {key:'services',label:'Услуги / описание',sortable:false,render:row=>singleLine(row.services)},{key:'amount',label:'Сумма',sortable:false},
-    ], rows });
-  [...root.querySelectorAll('tbody tr')].forEach((node, index) => {
+    ], sections });
+  [...root.querySelectorAll('tbody tr:not([data-table-group-level],[data-table-section-empty]):has(td[data-table-column])')].forEach((node, index) => {
     const row = rows[index];
     if (row?.statusClass) node.classList.add(row.statusClass);
     if (row?.fill) node.style.setProperty('--list-entry-fill', row.fill);
-    if (focused && items[index] === focused) node.dataset.journalDesktopFocus = '';
+    if (row?.focused) node.dataset.journalDesktopFocus = '';
   });
   const viewport = root.querySelector('.ui-data-table--compact');
   if (!viewport) return;
+  bindDataTableSections(viewport);
   viewport.scrollLeft = previousScrollLeft;
   if (previousViewport) {
     viewport.scrollTop = previousScrollTop;
@@ -185,7 +196,7 @@ function renderDesktopRows(root, items, workplaces, focused) {
   else if (rowTop < top) viewport.scrollTop += rowTop - top;
 }
 
-function renderItems(root, items, workplaces, { desktop, mode, focusCurrent, rerender }) {
+function renderItems(root, items, workplaces, { desktop, mode, focusCurrent, rerender, narrowed }) {
   const now = Date.now();
   const descending = mode === 'time-desc';
   let ordered;
@@ -211,7 +222,7 @@ function renderItems(root, items, workplaces, { desktop, mode, focusCurrent, rer
     if (focusCurrent) focused = pending[0]?.item;
   }
   if (desktop) {
-    renderDesktopRows(root, ordered, workplaces, focused);
+    renderDesktopRows(root, ordered, workplaces, focused, narrowed);
   } else {
     root.innerHTML = v2ListEntries(ordered.map(item => item.kind === 'event'
       ? eventEntry(item.value, item === focused)
@@ -269,44 +280,48 @@ function eventMatchesSearch(event, query) {
   return searchText(query).trim().split(/\s+/).every(word => text.includes(word));
 }
 
-function prepareItem(kind, value, workplaces) {
+function prepareItem(kind, value, workplaces, paymentsByRecord = null) {
   const zone = recordZone(value, workplaces);
   return {
     kind, value, zone,
     from: recordAppointmentTime(value, 'from', zone),
     to: recordAppointmentTime(value, 'to', zone),
-    payment: kind === 'record' ? paymentFor(value) : null,
+    payment: kind === 'record' ? paymentFor(value, paymentsByRecord ? paymentsByRecord.get(recordId(value)) || [] : null) : null,
   };
 }
 
-export function renderJournalList(root, { mode = 'flow', workplaceId = ALL_WORKPLACES_ID, query = '', filters = {} } = {}) {
+export function renderJournalList(root, { mode = 'flow', workplaceId = ALL_WORKPLACES_ID, workplaceIds = null, query = '', filters = {} } = {}) {
   root.dataset.journalListContext = 'professional';
   const desktop = isV2DesktopWorkspace(root.closest('[data-v2-app]'));
   root.toggleAttribute('data-journal-desktop-list-host', desktop);
-  const workplaces = getWorkplaces();
+  const included = desktop && Array.isArray(workplaceIds) ? new Set(workplaceIds.map(String)) : null;
+  const catalog = getWorkplaces();
+  const workplaces = included ? catalog.filter(item => included.has(String(item.key || ''))) : catalog;
+  const inScope = id => !included || included.has(String(id || ''));
   const { kind, action, visit, payment, from, to } = filters;
   const records = kind === 'event' ? [] : getJournalListRecords({ workplaceId, from, to }).filter(record => {
-    if (!matchesSearch(record, query)) return false;
+    if (!inScope(record.workplaceId) || !matchesSearch(record, query)) return false;
     if (!action && !visit && !payment) return true;
     const status = recordCriteria(record);
     return (!action || status.action === action) && (!visit || status.visit === visit) && (!payment || status.payment === payment);
   });
   const period = listPeriod({ from, to });
   const events = kind === 'record' || action || visit || payment ? [] : getEvents().filter(event =>
-    event.date && (workplaceId === ALL_WORKPLACES_ID || event.workplaceId === workplaceId)
+    event.date && inScope(event.workplaceId) && (workplaceId === ALL_WORKPLACES_ID || event.workplaceId === workplaceId)
     && (!period.from || event.date >= period.from) && (!period.to || event.date <= period.to)
     && eventMatchesSearch(event, query));
   const narrowed = Boolean(query.trim() || Object.values(filters).some(Boolean));
-  if (!records.length && !events.length) {
+  if (!records.length && !events.length && (!desktop || narrowed || !workplaces.length)) {
     root.innerHTML = `<p role="status">${narrowed ? 'Ничего не найдено.' : 'Записей и событий пока нет.'}</p>`;
     return;
   }
+  const paymentsByRecord = desktop && records.length ? indexActiveDDSMovementsBySource('record') : null;
   const items = [
-    ...records.map(record => prepareItem('record', record, workplaces)),
+    ...records.map(record => prepareItem('record', record, workplaces, paymentsByRecord)),
     ...events.map(event => prepareItem('event', event, workplaces)),
   ];
   renderItems(root, items, workplaces, {
-    desktop, mode, focusCurrent: !narrowed,
-    rerender: () => { if (root.isConnected) renderJournalList(root, { mode, workplaceId, query, filters }); },
+    desktop, mode, focusCurrent: !narrowed, narrowed,
+    rerender: () => { if (root.isConnected) renderJournalList(root, { mode, workplaceId, workplaceIds, query, filters }); },
   });
 }

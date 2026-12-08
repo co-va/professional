@@ -144,8 +144,18 @@ function desktopPersonDocumentsList(person, documents) {
   });
 }
 
-function openPersonDocuments(root, person, anchor = null) {
+async function openPersonDocuments(root, person, anchor = null) {
   const desktop = isV2DesktopWorkspace(root.closest('[data-v2-app]'));
+  if (desktop) {
+    try {
+      const { loadTenantDocumentArchive } = await import('../runtime/tenant-document-archive.js');
+      await loadTenantDocumentArchive();
+    } catch (error) {
+      if (root.isConnected) openNotice({title:'Документы / согласия',message:error?.message || 'Не удалось загрузить документы.'});
+      return null;
+    }
+    if (!root.isConnected || (anchor && !anchor.isConnected)) return null;
+  }
   const documents = personDocuments(person);
   const body = documents.length
     ? (desktop ? desktopPersonDocumentsList(person, documents) : documentTiles(documents.map((item) => personDocumentTile(person, item)), { layout: 'rail' }))

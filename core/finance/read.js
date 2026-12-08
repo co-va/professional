@@ -114,6 +114,18 @@ export function getActiveDDSMovements() {
   return getDDSMovements().filter(isActiveMovement);
 }
 
+export function indexActiveDDSMovementsBySource(type) {
+  const index = new Map();
+  for (const movement of getActiveDDSMovements()) {
+    if (movement.source?.type !== type || !movement.source?.id) continue;
+    const id = String(movement.source.id);
+    const entries = index.get(id) || [];
+    entries.push(movement);
+    index.set(id, entries);
+  }
+  return index;
+}
+
 export function getActiveDDSMovementsForSource(type, id) {
   const key = `${String(type || '')}:${String(id || '')}`;
   return getActiveDDSMovements().filter((item) => sourceKey(item?.source) === key);
