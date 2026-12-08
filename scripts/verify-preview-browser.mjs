@@ -3815,12 +3815,15 @@ try {
   const desktopSaleLines=page.locator('[data-standalone-sale-lines]');
   await desktopSaleLines.waitFor({state:'visible'});
   assert.match(await desktopSaleLines.innerText(),/Тестовый шампунь/,'Product selection proceeds directly to Payment on a multi-space day');
-  const salePayment=page.locator('[data-v2-layer]').filter({has:desktopSaleLines});
-  const saleWalletRow=salePayment.locator('[data-payment-allocation-row="0"]');
+  const saleWalletRow=page.locator('[data-standalone-sale-methods] [data-payment-allocation-row="0"]');
+  await saleWalletRow.waitFor({state:'visible',timeout:8500}).catch(async cause=>{
+    const saleError=await page.locator('[data-standalone-sale-error]').innerText();
+    throw new Error('Desktop sale wallet: '+saleError,{cause});
+  });
   await saleWalletRow.locator('[data-ui-select-trigger]').click();
   await page.locator('[data-ui-select-option][data-value="wallet:smoke-wallet-0"]').click();
   await saleWalletRow.locator('[data-payment-allocation-amount]').fill('750');
-  await salePayment.locator('[data-standalone-sale-pay]').click();
+  await page.locator('[data-standalone-sale-pay]').click({timeout:8500});
   await desktopSaleLines.waitFor({state:'detached'});
   await desktopSaleX.waitFor({state:'detached'});
   assert.equal(desktopSalePosting.requests.length,1);
