@@ -2198,7 +2198,6 @@ try {
     {name:'Мытьё',items:[{itemId:'smoke-stock-a',quantity:11,unit:'г'},{itemId:'smoke-stock-b',quantity:22,unit:'мл'}]},
     {name:'Укладка',items:[{itemId:'smoke-stock-a',quantity:33,unit:'г'}]},
   ]}];
-  enableJournalList=true;
   await page.reload({waitUntil:'domcontentloaded',timeout:60000});
   await journalTools.waitFor({state:'visible'});
   await page.evaluate(()=>window.dispatchEvent(new CustomEvent('professional:desktop-journal-date',{detail:{date:new Date(2026,0,5,12)}})));
@@ -2208,42 +2207,6 @@ try {
   const journalRecordA=page.locator('[data-journal-timeline-host] [data-time-usage="smoke-journal-record-a"]');
   await journalRecordA.waitFor({state:'visible'});
   assert.equal(await page.locator('[data-journal-timeline-host] [data-time-usage]').count(),1);
-  const journalView = label => shell.getByRole('tab', { name: label, exact: true });
-  const calendarJan5 = page.locator('[data-journal-month-calendar] [data-calendar-date="2026-01-05"][data-calendar-current-month="true"]');
-  const assertPickerSelection = async id => {
-    journalPicker = await openJournalPicker();
-    assert.equal(await journalPicker.locator('[data-journal-workplace-choice][aria-pressed="true"]').getAttribute('data-journal-workplace-choice'), id);
-  };
-  const pickSpace = async id => {
-    await journalPicker.locator(`[data-journal-workplace-choice="${id}"]`).click();
-    await journalPicker.waitFor({state:'detached'});
-  };
-  const assertListRecords = async expected => {
-    await page.waitForFunction(count => document.querySelectorAll('[data-journal-list-record]').length === count, expected.length);
-    assert.deepEqual((await page.locator('[data-journal-list-record]').evaluateAll(nodes => nodes.map(node => node.dataset.journalListRecord))).sort(), expected);
-  };
-  await journalView('Месяц').click();
-  assert.match(await calendarJan5.innerText(), /1 зап\./, 'Day choice filters Month');
-  await assertPickerSelection('smoke-day-a');
-  await pickSpace('smoke-day-b');
-  assert.match(await calendarJan5.innerText(), /2 зап\./, 'Changing Month choice filters calendar immediately');
-  await journalView('Список').click();
-  await assertListRecords(['smoke-journal-record-b1', 'smoke-journal-record-b2']);
-  await assertPickerSelection('smoke-day-b');
-  await pickSpace('smoke-day-off');
-  await journalView('День').click();
-  assert.match(await page.locator('[data-journal-timeline-host]').innerText(), /Выходной день/, 'A workplace without a shift stays selected');
-  await journalView('Месяц').click();
-  await assertPickerSelection('smoke-day-off');
-  await pickSpace('smoke-day-a');
-  await calendarJan5.click();
-  await journalRecordA.waitFor({state:'visible'});
-  await journalView('Список').click();
-  await assertListRecords(['smoke-journal-record-a']);
-  await journalView('День').click();
-  await journalRecordA.waitFor({state:'visible'});
-  enableJournalList=false;
-  console.log('PASS: shared Journal workplace selection and data in Day, Month and List, including a day off');
   journalDepositFailure=true;
   await journalRecordA.click();
   const existingRecordQ=page.locator('.record-view-q');
@@ -2805,6 +2768,68 @@ try {
 
 
 
+
+  // Isolate filter navigation from the finance and expense-history scenarios.
+  enableJournalList=true;
+  journalWorkplaces=[...journalWorkplaceFixture,
+    {key:'smoke-day-off',name:'Тестовое пространство выходного',from:'09:00',to:'12:00',timeZone:'Europe/Moscow'},
+  ];
+  journalDays=[
+    {date:'2026-01-05',workplaceId:'smoke-day-a',from:'09:00',to:'12:00'},
+    {date:'2026-01-05',workplaceId:'smoke-day-b',from:'13:00',to:'17:00'},
+    {date:'2026-01-07',workplaceId:'smoke-day-off',from:'09:00',to:'12:00'},
+  ];
+  journalTestRecords=[
+    ['smoke-journal-record-a','smoke-day-a','10:00','11:00'],
+    ['smoke-journal-record-b1','smoke-day-b','14:00','15:00'],
+    ['smoke-journal-record-b2','smoke-day-b','15:00','15:30'],
+  ].map(([id,workplaceId,from,to])=>({id,workplaceId,date:'2026-01-05',from,to,
+    person:{key:'smoke-journal-person',name:'Тестовый клиент'},procedures:[{id:'smoke-journal-service',name:'Тестовая услуга записи',cost:1000}]}));
+  await page.clock.setSystemTime(new Date(2026,0,5,12,0));
+  await page.reload({waitUntil:'domcontentloaded',timeout:60000});
+  await journalTools.waitFor({state:'visible'});
+  await page.evaluate(()=>window.dispatchEvent(new CustomEvent('professional:desktop-journal-date',{detail:{date:new Date(2026,0,5,12)}})));
+  journalPicker=await openJournalPicker();
+  await journalPicker.locator('[data-journal-workplace-choice="smoke-day-a"]').click();
+  await journalPicker.waitFor({state:'detached'});
+  const choiceRecordA=page.locator('[data-journal-timeline-host] [data-time-usage="smoke-journal-record-a"]');
+  await choiceRecordA.waitFor({state:'visible'});
+  const journalView = label => shell.getByRole('tab', { name: label, exact: true });
+  const calendarJan5 = page.locator('[data-journal-month-calendar] [data-calendar-date="2026-01-05"][data-calendar-current-month="true"]');
+  const assertPickerSelection = async id => {
+    journalPicker = await openJournalPicker();
+    assert.equal(await journalPicker.locator('[data-journal-workplace-choice][aria-pressed="true"]').getAttribute('data-journal-workplace-choice'), id);
+  };
+  const pickSpace = async id => {
+    await journalPicker.locator(`[data-journal-workplace-choice="${id}"]`).click();
+    await journalPicker.waitFor({state:'detached'});
+  };
+  const assertListRecords = async expected => {
+    await page.waitForFunction(count => document.querySelectorAll('[data-journal-list-record]').length === count, expected.length);
+    assert.deepEqual((await page.locator('[data-journal-list-record]').evaluateAll(nodes => nodes.map(node => node.dataset.journalListRecord))).sort(), expected);
+  };
+  await journalView('Месяц').click();
+  assert.match(await calendarJan5.innerText(), /1 зап\./, 'Day choice filters Month');
+  await assertPickerSelection('smoke-day-a');
+  await pickSpace('smoke-day-b');
+  assert.match(await calendarJan5.innerText(), /2 зап\./, 'Changing Month choice filters calendar immediately');
+  await journalView('Список').click();
+  await assertListRecords(['smoke-journal-record-b1', 'smoke-journal-record-b2']);
+  await assertPickerSelection('smoke-day-b');
+  await pickSpace('smoke-day-off');
+  await journalView('День').click();
+  assert.match(await page.locator('[data-journal-timeline-host]').innerText(), /Выходной день/, 'A workplace without a shift stays selected');
+  await journalView('Месяц').click();
+  await assertPickerSelection('smoke-day-off');
+  await pickSpace('smoke-day-a');
+  await calendarJan5.click();
+  await choiceRecordA.waitFor({state:'visible'});
+  await journalView('Список').click();
+  await assertListRecords(['smoke-journal-record-a']);
+  await journalView('День').click();
+  await choiceRecordA.waitFor({state:'visible'});
+  enableJournalList=false;
+  console.log('PASS: shared Journal workplace selection and data in Day, Month and List, including a day off');
 
   assert.equal(errors.length,0,errors.join('\n'));
 } finally {await browser.close();}
