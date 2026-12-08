@@ -2054,7 +2054,7 @@ try {
   await noteForm.waitFor({state:'detached'});
   await openActions();
   await actionMenu.locator('[data-journal-create-action="event"]').click();
-  const eventForm=page.locator('[data-event-create-form]');
+  const eventForm=page.locator('[data-v2-layer-kind="bottom"][data-v2-x-role="editor"] [data-event-create-form]');
   await eventForm.waitFor({state:'visible'});
   await eventForm.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await eventForm.waitFor({state:'detached'});
@@ -2915,32 +2915,22 @@ try {
   assert.equal(storedEvent.color,eventColor);
   await eventForm.waitFor({state:'detached'});
   const eventInDay = page.locator(`[data-journal-timeline-host] [data-time-usage="${storedEvent.id}"]`);
-  const eventDetail = page.locator('.user-event-detail-q [data-event-view-host]');
+  const eventDetail = page.locator('.journal-event-detail-x [data-event-view-host]');
   await eventInDay.click();
   await eventDetail.waitFor({state:'visible'});
   const dayEventPreview = await eventDetail.innerText();
-  const eventQ = page.locator('.user-event-detail-q');
-  const eventEdit = eventQ.locator('[data-v2-q-header] [data-event-edit]');
-  const eventDelete = eventQ.locator('[data-v2-q-header] [data-event-delete]');
-  await eventEdit.waitFor({state:'visible'});
-  await eventDelete.waitFor({state:'visible'});
-  const headerGeometry = await eventEdit.evaluate(edit => {
-    const header=edit.closest('[data-v2-q-header]');
-    const trash=header.querySelector('[data-event-delete]');
-    const back=header.querySelector('[data-v2-z-dismiss]').getBoundingClientRect();
-    const [left,right]=[trash,edit].map(node=>node.getBoundingClientRect());
-    const row=edit.parentElement.getBoundingClientRect();
-    const style=getComputedStyle(trash);
-    return {nearBack:left.left>=back.left && left.left-back.right<24,
-      sameRow:Math.abs(left.y-right.y)<1 && Math.abs(back.y+back.height/2-right.y-right.height/2)<20,
-      oppositeSides:left.left===row.left && right.right===row.right && right.left>left.right+32,
-      redOutline:style.color===getComputedStyle(document.documentElement).getPropertyValue('--ui-delete-foreground').trim()
-        || style.color==='rgb(235, 76, 66)',
-      transparent:style.backgroundColor==='rgba(0, 0, 0, 0)',
-      darkEdit:getComputedStyle(edit).backgroundColor!==style.backgroundColor};
-  });
-  assert.deepEqual(headerGeometry,{nearBack:true,sameRow:true,oppositeSides:true,redOutline:true,transparent:true,darkEdit:true});
-  assert.equal(await eventQ.locator('[data-v2-q-body] button').count(),0,'Event preview has no bottom actions');
+  const eventX = page.locator('[data-v2-layer-kind="bottom"] > .journal-event-detail-x');
+  await eventX.waitFor({state:'visible'});
+  assert.equal(await eventX.locator('h2').allTextContents().then(labels=>labels.join('|')),'Перерыв на обед');
+  const eventEdit = eventX.locator('[data-event-edit]');
+  const eventDelete = eventX.locator('[data-event-delete]');
+  assert.equal(await eventDelete.innerText(),'Удалить');
+  assert.equal(await eventEdit.innerText(),'Изменить');
+  const assertActionPair = async (leftAction,rightAction) => {
+    const [left,right]=await Promise.all([leftAction.boundingBox(),rightAction.boundingBox()]);
+    assert.ok(left&&right&&Math.abs(left.y-right.y)<1&&left.x+left.width<=right.x,'Actions are aligned left/right in one row');
+  };
+  await assertActionPair(eventDelete,eventEdit);
   await eventDetail.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await eventDetail.waitFor({state:'detached'});
   await journalView('Список').click();
@@ -2953,7 +2943,7 @@ try {
   assert.equal(await eventInList.evaluate(node => node.style.getPropertyValue('--list-entry-fill')),eventListTint === '#ffffff' ? '#f3f3f3' : eventListTint);
   await eventInList.click();
   await eventDetail.waitFor({state:'visible'});
-  assert.equal(await eventDetail.innerText(),dayEventPreview,'List opens the same Event Q as Day');
+  assert.equal(await eventDetail.innerText(),dayEventPreview,'List opens the same Event X as Day');
   await eventDetail.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await eventDetail.waitFor({state:'detached'});
   await listSearch.fill('полчаса');
@@ -2985,7 +2975,8 @@ try {
   await eventEdit.click();
   const eventEditor=eventDetail.locator('[data-event-edit-form]');
   await eventEditor.waitFor({state:'visible'});
-  assert.equal(await eventDelete.isVisible(),false,'Destructive action is hidden in edit mode');
+  assert.equal(await eventDelete.count(),0,'Destructive action is absent in edit mode');
+  await assertActionPair(eventEditor.locator('[data-event-cancel]'),eventEditor.locator('[type="submit"]'));
   await eventEditor.locator('[data-event-cancel]').click();
   await eventEdit.waitFor({state:'visible'});
   await eventEdit.click();
@@ -2998,17 +2989,29 @@ try {
   assert.equal((await eventUpdate.json()).description,'Обновлённое описание');
   await eventDelete.waitFor({state:'visible'});
   assert.match(await eventDetail.innerText(),/Обновлённое описание/);
+  const confirmEvent = page.locator('[data-v2-delete-confirmation]:has([data-event-delete-confirm])');
+  await eventDelete.click();
+  await confirmEvent.waitFor({state:'visible'});
+  assert.match(await confirmEvent.innerText(),/Удалить событие\?[\s\S]*Перерыв на обед/);
+  assert.equal(journalTestEventDeleted,false,'Opening confirmation never submits a deletion');
+  await confirmEvent.locator('.v2-confirmation-safe').click();
+  await confirmEvent.waitFor({state:'detached'});
+  await eventDetail.waitFor({state:'visible'});
+  assert.equal(journalTestEventDeleted,false,'Cancel keeps the stored event');
+  await eventDelete.click();
+  await confirmEvent.waitFor({state:'visible'});
   await Promise.all([
     page.waitForResponse(response => new URL(response.url()).pathname.endsWith('/events/'+storedEvent.id)
       && response.request().method()==='DELETE' && response.ok()),
-    eventDelete.click(),
+    confirmEvent.locator('[data-event-delete-confirm]').click(),
   ]);
+  await confirmEvent.waitFor({state:'detached'});
   await eventDetail.waitFor({state:'detached'});
   await eventInList.waitFor({state:'detached'});
   await assertListRecords(['smoke-journal-record-a']);
   enableJournalList=false;
-  console.log('PASS: compact Event Q header places red trash next to Back and edit on the right, no footer; edit persists and delete removes only the event');
-  console.log('PASS: saved colored Event shares Journal List with records, filters by type/search/workplace and opens the same Day Event Q after reload');
+  console.log('PASS: Event create and preview use X; preview title and left/right actions, edit saves, cancel preserves event and only explicit confirmation deletes it');
+  console.log('PASS: saved colored Event shares Journal List with records, filters by type/search/workplace and opens the same Day Event X after reload');
 
   assert.equal(errors.length,0,errors.join('\n'));
 } finally {await browser.close();}

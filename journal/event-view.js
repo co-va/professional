@@ -1,7 +1,5 @@
 import { escapeHtml as esc } from '../ui/utils/escape-html.js';
 import { isoDateLabel as dateLabel } from '../ui/utils/date-time.js';
-import { TRASH_ICON } from '../ui/buttons/index.js';
-import { moveDesktopQTool } from '../ui/v2/z-layout.js';
 import { actionBlock } from '../ui/page/page.js';
 import {
   button,
@@ -42,16 +40,15 @@ export function openEventView(eventOrId, { onClose = () => {} } = {}) {
   let current = readCurrent();
   if (!current) return null;
 
-  const editAction = button('✎', { className: 'ui-button--icon desktop-q-h-action', data: 'data-event-edit', aria: 'Редактировать событие' });
-  const deleteAction = button(TRASH_ICON, { data: 'data-event-delete data-q-leading-action', aria: 'Удалить событие' });
-  const layer = mountModal(document.body, modal(`<div data-event-view-host></div>${deleteAction}${editAction}`, {
-    variant: 'q',
+  const layer = mountModal(document.body, modal('<div data-event-view-host></div>', {
+    variant: 'x',
+    xRole: 'editor',
     surface: 'app',
-    title: 'Событие',
-    className: 'user-event-detail-q',
+    title: 'Просмотр события',
+    className: 'journal-event-detail-x',
   }));
   if (!layer) return null;
-  layer.setAttribute('aria-label', 'Событие');
+  const sheet = layer.querySelector('.journal-event-detail-x');
 
   const originalClose = layer.v2Close?.bind(layer);
   if (originalClose) {
@@ -62,31 +59,26 @@ export function openEventView(eventOrId, { onClose = () => {} } = {}) {
     };
   }
   const host = () => layer.querySelector('[data-event-view-host]');
-  const editButton = layer.querySelector('[data-event-edit]');
-  const deleteButton = layer.querySelector('[data-event-delete]');
-  for (const control of [deleteButton, editButton]) {
-    moveDesktopQTool(control, { compactHeader: true, titleBelow: true });
-  }
-  const setReadActions = (visible) => {
-    editButton.hidden = !visible;
-    deleteButton.hidden = !visible;
-  };
 
   const renderRead = () => {
     current = readCurrent();
     const root = host();
     if (!root || !current) return;
-    setReadActions(true);
+    sheet?.setAttribute('aria-label', 'Просмотр события');
     const attachedNotes = getNotesForTarget('event', eventId);
     const metaStyle = 'color:var(--text-secondary);font-size:13px;line-height:1.35;font-weight:650';
-    root.innerHTML = `<section class="form-grid event-view">
-      <h2 style="margin:0;font-size:23px;line-height:1.15">${esc(current.title || 'Событие')}</h2>
+    root.innerHTML = `<section class="compact-form event-view">
+      <div class="modal-title"><h2>${esc(current.title || 'Событие')}</h2></div>
       ${current.description ? `<div class="event-view__description" style="white-space:pre-wrap;overflow-wrap:anywhere;font-size:18px;line-height:1.5">${esc(current.description)}</div>` : ''}
       <div style="${metaStyle}">${esc(dateLabel(current.date || ''))}</div>
       <div style="${metaStyle}">${esc(current.from || '')}–${esc(current.to || '')}</div>
       ${noteAttachmentStickers(attachedNotes)}
-    </section>`;
+    </section>
+    ${actionBlock(button('Удалить', { variant: 'danger', data: 'data-event-delete' })
+      + button('Изменить', { data: 'data-event-edit' }))}`;
 
+    root.querySelector('[data-event-edit]')?.addEventListener('click', renderEdit);
+    root.querySelector('[data-event-delete]')?.addEventListener('click', confirmDelete);
     root.querySelectorAll('[data-note-attachment]').forEach((node) => node.addEventListener('click', () => {
       const noteId = String(node.dataset.noteAttachment || '');
       const note = attachedNotes.find((item) => String(item?.id || '') === noteId);
@@ -99,7 +91,7 @@ export function openEventView(eventOrId, { onClose = () => {} } = {}) {
     current = readCurrent();
     const root = host();
     if (!root || !current) return;
-    setReadActions(false);
+    sheet?.setAttribute('aria-label', 'Редактировать событие');
     root.innerHTML = `<form class="form-grid" data-event-edit-form>
       <div class="user-event-color-picker">${colorPicker({ name: 'color', value: current.color || '#777A7D' })}</div>
       <div class="time-range-fields">
@@ -108,7 +100,7 @@ export function openEventView(eventOrId, { onClose = () => {} } = {}) {
       </div>
       ${field({ label: 'Наименование', name: 'title', value: current.title, required: true })}
       ${textareaField({ label: 'Описание', name: 'description', value: current.description, rows: 6 })}
-      ${actionBlock(`${button('Сохранить', { type: 'submit' })}${button('Отмена', { variant: 'secondary', data: 'data-event-cancel' })}`)}
+      ${actionBlock(button('Отмена', { variant: 'secondary', data: 'data-event-cancel' }) + button('Сохранить', { type: 'submit' }))}
     </form>`;
     initTimePickers(root);
     initColorPickers(root);
@@ -162,24 +154,32 @@ export function openEventView(eventOrId, { onClose = () => {} } = {}) {
     });
   };
 
-  editButton.addEventListener('click', renderEdit);
-  deleteButton.addEventListener('click', async (event) => {
-    const submit = event.currentTarget;
-    submit.disabled = true;
-    const snapshot = { ...current };
-    if (!removeEvent(eventId)) {
-      submit.disabled = false;
-      return;
-    }
-    try {
-      await flushBusinessPersistence();
-      layer.v2Close?.();
-    } catch (error) {
-      createEvent(snapshot);
-      openNotice({ title: 'Не удалось удалить событие', message: String(error?.message || 'Сервер не подтвердил удаление.') });
-      if (submit.isConnected) submit.disabled = false;
-    }
-  });
+  const confirmDelete = () => {
+    const snapshot = readCurrent();
+    if (!snapshot) return;
+    const confirm = mountModal(document.body, modal(
+      `<div class="modal-title"><h2>Удалить событие?</h2><p>${esc(snapshot.title || 'Событие')}</p></div>${actionBlock(
+        button('Удалить', { variant: 'critical', data: 'data-event-delete-confirm' }),
+      )}`, { variant: 'x', surface: 'app', title: 'Удалить событие' },
+    ));
+    confirm?.querySelector('[data-event-delete-confirm]')?.addEventListener('click', async (event) => {
+      const submit = event.currentTarget;
+      submit.disabled = true;
+      if (!removeEvent(eventId)) {
+        submit.disabled = false;
+        return;
+      }
+      try {
+        await flushBusinessPersistence();
+        confirm.v2Close?.();
+        layer.v2Close?.();
+      } catch (error) {
+        createEvent(snapshot);
+        openNotice({ title: 'Не удалось удалить событие', message: String(error?.message || 'Сервер не подтвердил удаление.') });
+        if (submit.isConnected) submit.disabled = false;
+      }
+    });
+  };
 
   renderRead();
   return layer;
