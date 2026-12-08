@@ -2797,7 +2797,7 @@ try {
   const correction=page.locator('[data-record-creation-flow]');
   const correctionDay=()=>correction.locator('[data-records-calendar] [data-calendar-date="2026-01-05"][data-calendar-current-month="true"]');
   const startRecordCorrection=async(target)=>{
-    await existingRecordQ.locator('[data-record-view-actions]').click();
+    if(!(await recordActions.isVisible()))await existingRecordQ.locator('[data-record-view-actions]').click();
     await recordActions.locator('[data-record-view-correct]').click();
     await correction.locator('[data-ui-select-trigger][aria-label="Что изменить?"]').click();
     const menu=page.locator('[data-ui-selector]');
