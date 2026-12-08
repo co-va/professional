@@ -189,17 +189,20 @@ export function openSale({
       const quantity=Number(raw.replace(',','.'));
       const unit=String(product?.unit||'шт.');
       if(!product||!raw||!Number.isFinite(quantity)||quantity<=0||
-        (['шт.','уп.','шт','уп'].includes(unit)&&!Number.isSafeInteger(quantity))){
+        ((['шт.', 'уп.'].includes(product.unit) || ['шт','уп'].includes(unit)) && !Number.isSafeInteger(quantity))){
         errorHost.textContent='Проверьте количество: '+(product?.name||'товар');
         return;
       }
       const savedPrice=Number(existing?.unitPrice), previousTotal=Number(costValue(existing?.cost)), previousQuantity=Number(existing?.quantity);
       const unitPrice=existing
-        ? Number.isFinite(savedPrice)&&savedPrice>=0?savedPrice:Number.isFinite(previousTotal)&&previousQuantity>0?previousTotal/previousQuantity:0
-        : (Number(productCost(product,workplaceId))||0)/(product.inventoryItemId&&Number(product.quantity)>0?Number(product.quantity):1);
+        ? Number.isFinite(savedPrice)&&savedPrice>=0?savedPrice:Number.isFinite(previousTotal)&&previousQuantity>0?previousTotal / previousQuantity:0
+        : Number(product.inventoryItemId
+          ? Number(productCost(product, workplaceId))
+            / (Number(product.quantity) > 0 ? Number(product.quantity) : 1)
+          : productCost(product, workplaceId)) || 0;
       nextProducts.push({...existing,id:product.id,name:product.name,
         ...(product.inventoryItemId?{inventoryItemId:product.inventoryItemId}:{}),
-        unit,quantity,unitPrice,cost:Math.round(unitPrice*quantity*100)/100});
+        unit,quantity,unitPrice,cost: Math.round(unitPrice * quantity * 100) / 100});
     }
     saving=true;
     refreshSave();

@@ -1998,7 +1998,7 @@ try {
     await page.locator('[data-ui-select-option]').filter({hasText:'Тестовый шампунь'}).click();
   };
   await choose();
-  const selectedRow=sale.locator('tbody tr').filter({has:sale.locator('[data-sale-remove-row]')}).first();
+  const selectedRow=sale.locator('tbody tr:has([data-sale-remove-row])').first();
   await selectedRow.locator('[data-sale-quantity-row]').fill('2');
   assert.equal(await selectedRow.locator('[data-sale-quantity-row]').inputValue(),'2');
   await selectedRow.locator('[data-sale-remove-row]').click();
