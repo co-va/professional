@@ -1966,11 +1966,18 @@ try {
   await shell.waitFor({state:'visible'});
   await shell.locator('[data-v2-fe]').waitFor({state:'visible'});
   await page.setViewportSize({width:390,height:844});
-  await page.waitForFunction(()=>document.querySelector('[data-journal-mobile-workplaces]')&& !document.querySelector('[data-v2-app]')?.classList.contains('has-v2-modal'));
+  const journalTools=shell.locator('[data-journal-mobile-actions]');
+  // Wait for the mounted mobile Journal, not a toolbar from a prior layout.
+  await journalTools.waitFor({state:'visible'});
+  await page.waitForFunction(()=>!document.querySelector('[data-v2-app]')?.classList.contains('has-v2-modal'));
   // Journal toolbar and anchored day schedule picker; synthetic account only.
   await page.evaluate(()=>window.dispatchEvent(new CustomEvent('professional:desktop-journal-date',{detail:{date:new Date(2026,0,5,12)}})));
-  const journalTools=shell.locator('[data-journal-mobile-actions]');
-  await journalTools.waitFor({state:'visible'});
+  await journalTools.waitFor({state:'visible'}).catch(async cause=>{
+    const observed=await page.evaluate(()=>({width:innerWidth,app:document.querySelector('[data-v2-app]')?.className,
+      hasJournal:Boolean(document.querySelector('[data-journal-view]')),hasDay:Boolean(document.querySelector('[data-journal-timeline-host]')),
+      header:document.querySelector('[data-v2-z-header-content]')?.innerText?.slice(0,300),text:document.body.innerText.slice(0,400)}));
+    throw new Error('Journal toolbar after fixture date selection: '+JSON.stringify({observed,errors}),{cause});
+  });
   assert.equal(await shell.locator('[data-journal-settings]').count(),0,'Mobile Journal no longer uses V');
   assert.equal(await journalTools.locator('button').count(),4);
   for(const size of await journalTools.locator('button').evaluateAll(nodes=>nodes.map(n=>[n.getBoundingClientRect().width,n.getBoundingClientRect().height]))) assert.deepEqual(size,[36,36]);
