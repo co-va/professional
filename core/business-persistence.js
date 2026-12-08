@@ -126,8 +126,11 @@ async function runQueue() {
       } catch (error) {
         const status = Number(error?.status) || 0;
         const permanent = status >= 400 && status < 500;
-        if (!permanent || !item.scoped) reportError(error, item);
-        if (permanent) {
+        // A caller waiting for the receipt must see failure immediately.
+        // On an unclear response it can reread the record before retrying,
+        // rather than silently sending another potentially committed mutation.
+        if (!item.scoped) reportError(error, item);
+        if (permanent || item.scoped) {
           queue.shift();
           const failure = item.scoped ? error : lastError;
           if (!item.scoped) pendingPermanentError = failure;

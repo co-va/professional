@@ -222,7 +222,13 @@ export function openSale({
       const person=key?clients.find(item=>item.key===key)||null:null;
       const result=await onSave(nextProducts,{person,productLayer:layer});
       if(result!==false&&!keepOpenOnSave)layer.v2Close?.();
-    }catch(error){errorHost.textContent=String(error?.message||'Не удалось сохранить товары.');}
+    } catch (error) {
+      const message = String(error?.message || '');
+      const interrupted = error?.name === 'AbortError' || error instanceof TypeError || /fetch is aborted/i.test(message);
+      errorHost.textContent = interrupted
+        ? 'Сервер не подтвердил продажу. Перед повтором откройте запись заново.'
+        : (message || 'Не удалось сохранить товары.');
+    }
     finally{saving=false;if(layer.isConnected)refreshSave();}
   });
   return layer;
@@ -240,7 +246,8 @@ export async function openRecordSale(record, { onSaved = () => {}, canOpen = () 
     preserveSavedProducts,
     selectedProducts: current.products || [],
     onSave: async (products) => {
-      await refreshRecordsFromServer();
+      // The record was refreshed before opening this editor. An additional
+      // read of the entire Journal can time out before the write even starts.
       const latest = getRecord(current.id);
       if (!latest || latest.status === 'cancelled' || JSON.stringify(latest.products || []) !== originalProducts ||
           (!preserveSavedProducts && (latest.completed || getRecordPaymentState(latest).hasPayments))) {

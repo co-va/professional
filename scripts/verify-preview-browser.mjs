@@ -257,7 +257,7 @@ try {
   let journalTestEventDeleted=false;
   let journalTestPeople=[];
   let journalTestNotes=[];
-  let quickSaleUiFixture=false, journalClosedPriceFixture=false, journalPaidSaleFixture=false, journalSaleOutOfStock=false;
+  let quickSaleUiFixture=false, journalClosedPriceFixture=false, journalPaidSaleFixture=false, journalSaleOutOfStock=false, journalRecordReadsForSale=0;
   const priceRecordEvents=()=>journalClosedPriceFixture?[{id:'smoke-closing-event',recordId:'smoke-price-record',type:'completed',createdAt:'2026-01-05T10:00:00Z'}]:[];
   let journalPriceFixture=false, journalPriceSettlement=null, journalPrepaymentFixture=false, prepaymentWrites=0, journalPaidFixture=0, journalSplitAdvance=false, twoReceiptAt='', receiptCorrectionWrites=[];
   let movementWrite=null,orderAssociationWrite=null,smokeCriteria=[];
@@ -348,7 +348,10 @@ try {
         }
         if(url.pathname.endsWith('/finance')&&r.request().method()==='GET')return reply(finance());
         if(url.pathname.endsWith('/finance/settlements/record/smoke-price-record')&&r.request().method()==='PUT'){journalPriceSettlement=r.request().postDataJSON().settlement;return reply(finance());}
-        if(url.pathname.endsWith('/business-state/records')&&r.request().method()==='GET')return reply({records:journalTestRecords,recordEvents:priceRecordEvents()});
+        if(url.pathname.endsWith('/business-state/records')&&r.request().method()==='GET'){
+          if(journalPaidSaleFixture)journalRecordReadsForSale++;
+          return reply({records:journalTestRecords,recordEvents:priceRecordEvents()});
+        }
         if(url.pathname.endsWith('/business-state/records/smoke-price-record')&&r.request().method()==='PUT'){const payload=r.request().postDataJSON().record;
           if(journalSaleOutOfStock && payload.products?.length)
             return r.fulfill({status:400,contentType:'application/json',body:JSON.stringify({message:'Недостаточный остаток: Тестовый шампунь'})});
@@ -2900,7 +2903,11 @@ try {
     await sale.waitFor({state:'visible'});
     await choose();
     await sale.locator('[data-sale-quantity-row]:not(:disabled)').first().fill('2');
+    const readsBeforeSave=journalRecordReadsForSale;
+    const write=page.waitForResponse(response=>response.url().endsWith('/business-state/records/smoke-price-record')&&response.request().method()==='PUT');
     await sale.locator('[data-sale-save]').click();
+    await write;
+    assert.equal(journalRecordReadsForSale,readsBeforeSave,'Save must not wait on another read of the entire Journal');
   };
   journalSaleOutOfStock=true;
   await applyTestSale();
