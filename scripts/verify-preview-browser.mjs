@@ -3690,7 +3690,7 @@ try {
   assert.ok(desktopVisitRows[0]<desktopVisitRows[1]&&desktopVisitRows[1]<desktopVisitRows[2],'Desktop visit: close, payment, then existing icons '+JSON.stringify(desktopVisitRows));
   await desktopClose.click();
   await desktopVisit.waitFor({state:'detached'});
-  await desktopJournal.getByRole('button',{name:'Список',exact:true}).click();
+  await desktopJournal.getByRole('tab',{name:'Список',exact:true}).click();
   const desktopJournalList=page.locator('[data-journal-desktop-list-host]');
   await desktopJournalList.locator('table').waitFor({state:'visible'});
   assert.equal(await shell.getAttribute('data-v2-desktop-surface'),'list','Journal List is presented on H');
@@ -3706,7 +3706,7 @@ try {
   });
   const listViewport=await appListBox;
   assert.ok(listViewport.canScroll&&listViewport.delta<=1&&listViewport.position==='sticky','Desktop list scrolls rows under a fixed shared header '+JSON.stringify(listViewport));
-  await desktopJournal.getByRole('button',{name:'День',exact:true}).click();
+  await desktopJournal.getByRole('tab',{name:'День',exact:true}).click();
   assert.equal(await shell.getAttribute('data-v2-desktop-surface'),'journal','Day returns to its standard working field');
   console.log('PASS: Desktop Journal uses compact retry, pearl actions and the shared bounded H list');
 
