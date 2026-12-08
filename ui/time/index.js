@@ -67,15 +67,20 @@ export function bindTimeWheel(modalRoot, initialValues, onSelect=()=>{}) {
     },{passive:true});
   });
 
+  const tappedColumns = new Set();
   requestAnimationFrame(()=>requestAnimationFrame(()=>{
-    Object.entries(initialValues).forEach(([type,value])=>center(type,value));
+    Object.entries(initialValues).forEach(([type,value])=>{
+      if(!tappedColumns.has(type))center(type,value);
+    });
   }));
 
   modalRoot.querySelectorAll('[data-time-wheel-item]').forEach(item=>item.addEventListener('click',()=>{
-    const viewport=item.closest('.time-wheel__viewport');
-    if(!viewport)return;
-    selectOnly(viewport,item);
-    viewport.scrollTo({top:item.offsetTop-(viewport.clientHeight-item.offsetHeight)/2,behavior:'smooth'});
+    const {timeWheelType:type,value}=item.dataset;
+    if(!type||value==null)return;
+    tappedColumns.add(type);
+    // A tap selects immediately. Smooth travel can report the old centered
+    // item as selected again if Save is pressed before the animation settles.
+    center(type,value);
   }));
 
   return { syncColumn };
