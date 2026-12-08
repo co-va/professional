@@ -55,3 +55,8 @@
 .list-entry__overline{grid-column:1/-1;min-width:0;font-size:16px;line-height:1.2}
 .list-entry--top-overline :is(.list-entry__overline,.list-entry__main strong,.list-entry__main small){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .list-entry--top-overline .list-entry__right{align-self:start}
+
+/* Keep identity codes visible; only the name is allowed to be shortened. */
+.list-entry__title--prefixed{display:flex;align-items:baseline;gap:.3em;min-width:0;white-space:nowrap}
+.list-entry__title-prefix{flex:none}
+.list-entry__title-value{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

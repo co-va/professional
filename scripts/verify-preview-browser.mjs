@@ -2801,7 +2801,7 @@ try {
     ['smoke-journal-record-b2','smoke-day-b','15:00','15:30'],
   ].map(([id,workplaceId,from,to])=>({id,workplaceId,date:'2026-01-05',from,to,
     historicalVisit:id==='smoke-journal-record-b2'?'Не пришёл':'',
-    person:{key:'smoke-journal-person',name:'Тестовый клиент',phone:'+79999999999'},procedures:[{id:'smoke-journal-service',name:'Тестовая услуга записи',cost:1000}]}));
+    person:{key:'smoke-journal-person',name:'Тестовый клиент',surname:'Оченьдлиннаяфамилияклиента',uei:id.endsWith('b1')?'T001':'T002',phone:'+79999999999'},procedures:[{id:'smoke-journal-service',name:'Тестовая услуга записи',cost:1000}]}));
   await page.clock.setSystemTime(new Date(2026,0,5,12,0));
   await page.reload({waitUntil:'domcontentloaded',timeout:60000});
   await journalTools.waitFor({state:'visible'});
@@ -2835,6 +2835,15 @@ try {
   const recordCard = page.locator('[data-journal-list-record="smoke-journal-record-b1"]');
   assert.equal(await recordCard.locator('.list-entry__overline').innerText(),longJournalWorkplace);
   assert.match(await recordCard.locator('.list-entry__main').innerText(),/Тестовый клиент[\s\S]*\+79999999999/);
+  const identity = recordCard.locator('.list-entry__title--prefixed');
+  assert.equal(await identity.getAttribute('title'),'T001 Тестовый клиент Оченьдлиннаяфамилияклиента');
+  assert.deepEqual(await identity.evaluate(row=>{
+    const code=row.querySelector('.list-entry__title-prefix');
+    const name=row.querySelector('.list-entry__title-value');
+    const [a,b]=[code,name].map(el=>el.getBoundingClientRect());
+    return {code:code.textContent,codeFits:code.scrollWidth===code.clientWidth,
+      oneLine:Math.abs(a.top-b.top)<1&&a.right<=b.left,onlyNameTruncates:name.scrollWidth>name.clientWidth&&getComputedStyle(name).textOverflow==='ellipsis'};
+  }),{code:'T001',codeFits:true,oneLine:true,onlyNameTruncates:true});
   assert.match(await recordCard.locator('.list-entry__right').innerText(),/05\.01\.26 · 14:00[\s\S]*₽/);
   const cardLayout = await recordCard.evaluate(card => {
     const title=card.querySelector('.list-entry__overline');
@@ -2859,6 +2868,8 @@ try {
   for (const control of [listSearch, listFilter, listSort]) await control.waitFor({state:'visible'});
   assert.equal(await shell.getByRole('tab',{name:'Поток',exact:true}).count(),0,'No legacy segmented sort on Journal List');
   assert.equal(await page.locator('[data-journal-list-anchor]').count(),0,'No obsolete separator in the List');
+  await listSearch.fill('T001');
+  await assertListRecords(['smoke-journal-record-b1']);
   await listSearch.fill('Тестовый клиент');
   await assertListRecords(['smoke-journal-record-b1', 'smoke-journal-record-b2']);
   await listSearch.fill('неизвестный клиент');
