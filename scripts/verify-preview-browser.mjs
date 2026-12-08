@@ -3663,7 +3663,7 @@ try {
   journalTestEvents=[{id:'desktop-journal-event',title:'Событие для Desktop',description:'Проверяем боковое превью',date:'2026-01-05',from:'13:00',to:'13:30',workplaceId:'smoke-day-b',color:'#9D4EDD'}];
   journalTestRecords=[desktopEntry,...Array.from({length:24},(_,index)=>({
     ...desktopEntry,id:'desktop-journal-list-'+index,workplaceId:'smoke-day-b',person:{key:'smoke-journal-person',name:'Другой клиент'},
-    date:'2026-01-'+String(index+6).padStart(2,'0'),from:'13:00',to:'14:00',
+    date:'2026-01-'+String(index+8).padStart(2,'0'),from:'13:00',to:'14:00',
   }))];
   await page.setViewportSize({width:1280,height:900});
   desktopJournalReadFailure=true;
@@ -3729,6 +3729,7 @@ try {
   await desktopWorkspacePicker.waitFor({state:'detached'});
   assert.match(await onlyB.getAttribute('class'),/is-working/,'When both workplaces work on the selected date, show both schedules');
   await onlyA.click();
+  await journalDayHeadings.nth(1).waitFor({state:'detached'});
   assert.equal(await journalDayHeadings.count(),1,'Switching to a date with one space shows its one header');
   assert.doesNotMatch(await onlyB.getAttribute('class'),/is-working/,'The following day only marks its active workplace in bold');
   await sidebarMonth.locator('[data-calendar-date="2026-01-05"]').click();
