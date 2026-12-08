@@ -384,10 +384,10 @@ try {
           depositId:'smoke-unfunded-deposit',programId,person:{key:personKey},status:'pending',balance:0,fundedAmount:0,terms:{amountMode:'fixed',amount:10000}
         })});
       }
-      if(desktopJournalReadFailure&&url.pathname.endsWith('/finance')&&r.request().method()==='GET'){
+      if(desktopJournalReadFailure&&/^(?:\/api)?\/finance$/.test(url.pathname)&&r.request().method()==='GET'){
         return r.fulfill({status:400,contentType:'application/json',body:JSON.stringify({message:'Synthetic Journal read failure'})});
       }
-      if(standaloneReportFixture&&url.pathname.endsWith('/finance')&&r.request().method()==='GET'){
+      if(standaloneReportFixture&&/^(?:\/api)?\/finance$/.test(url.pathname)&&r.request().method()==='GET'){
         return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(standaloneReportFixture)});
       }
       if(journalPriceFixture){
