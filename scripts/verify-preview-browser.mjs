@@ -2457,7 +2457,7 @@ try {
   const recordActions=page.locator('.record-view-actions-popup');
   await recordActions.waitFor({state:'visible'});
   assert.equal(await recordActions.evaluate(node=>Boolean(node.closest('.v2-layer-portal.is-anchored'))),true);
-  assert.deepEqual(await recordActions.locator('.people-action-menu > button').allTextContents(),['Изменить запись','Отмена записи','Удалить']);
+  assert.deepEqual(await recordActions.locator('.people-action-menu > button').allTextContents(),['Изменить','Отмена записи','Удалить']);
   const menuDelete=recordActions.locator('[data-record-view-delete]');
   assert.equal(await menuDelete.evaluate(node=>getComputedStyle(node).color),'rgb(235, 76, 66)');
   await menuDelete.click();
