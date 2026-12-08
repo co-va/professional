@@ -1,3 +1,4 @@
+import { operationRequestId } from '../finance/operation-request-id.js';
 import {
   actionBlock,
   button,
@@ -272,7 +273,7 @@ function openSalePayment(products, {workplaceId, onSaved, person=null, productLa
   })));
   const total=Number(settlement.planTotal);
   if (!products.length || !(total>0)) throw new Error('Добавьте товар с ценой продажи.');
-  const operationId=crypto.randomUUID();
+  const operationId=operationRequestId();
   const layer=mountModal(document.body,modal(
     `<div class="compact-form">
       <div class="modal-title"><h2>Оплата продажи</h2></div>

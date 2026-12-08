@@ -2094,7 +2094,14 @@ try {
   await sale.locator('tbody tr').first().locator('[data-sale-quantity-row]').fill('2');
   await sale.locator('[data-sale-save]').click();
   const payment=page.locator('[data-standalone-sale-lines]').locator('xpath=ancestor::div[contains(concat(" ",normalize-space(@class)," ")," compact-form ")]');
-  await payment.waitFor({state:'visible'});
+  await payment.waitFor({state:'visible',timeout:8000}).catch(async cause=>{
+    const visibleModal = await sale.count();
+    const details = await page.evaluate(()=>({origin:location.origin, secure:isSecureContext,
+      nativeUuid:typeof globalThis.crypto?.randomUUID, cryptoRandom:typeof globalThis.crypto?.getRandomValues,
+      saleError:document.querySelector('[data-sale-error]')?.textContent,
+      activeLayers:[...document.querySelectorAll('[data-v2-layer] .v2-layer')].map(node=>node.getAttribute('aria-label'))}));
+    throw new Error('Standalone sale payment failed to open: '+JSON.stringify({visibleModal, details, errors}),{cause});
+  });
   assert.match(await payment.locator('[data-standalone-sale-lines]').innerText(),/Тестовый шампунь · 2 шт/);
   assert.equal(await payment.locator('[data-standalone-sale-pay]').isDisabled(),true,'No test write without connected sale API');
   await payment.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());

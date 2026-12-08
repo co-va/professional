@@ -1,3 +1,4 @@
+import { operationRequestId } from '../finance/operation-request-id.js';
 import {
   actionBlock,
   button,
@@ -589,7 +590,7 @@ function createPaymentCorrectionBlock(host, record, payment, { wallets, deposits
     save: async () => {
       const destination = chosenPurpose();
       if (destination) {
-        const requestId = retryKeys.get(destination) || crypto.randomUUID();
+        const requestId = retryKeys.get(destination) || operationRequestId();
         retryKeys.set(destination, requestId);
         await savePaymentCredit(payment.id, { destination, requestId });
         await refreshFinanceState();
