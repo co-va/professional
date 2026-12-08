@@ -1,28 +1,40 @@
-FROM node:22-alpine AS build
+FROM node:24-bookworm AS professional
 WORKDIR /src
 COPY . .
-RUN npm install --no-save --no-package-lock esbuild@0.25.12
-RUN node scripts/build-web.mjs
+RUN sed -i "s/const runtimeOverride = .*;/const runtimeOverride = '\/api';/" core/environment.js \
+ && npm install --no-save --no-package-lock esbuild@0.25.12 \
+ && node scripts/build-web.mjs
+RUN printf '%s\n' '3bce027076187834e29998e5bfc75859a734319e' > dist/__preview_revision \
+ && node --input-type=module -e 'await import("./backend/server.mjs")'
 
-FROM nginx:1.27-alpine
-# Keep the public trust store current; never disable upstream TLS validation.
-RUN apk add --no-cache --upgrade ca-certificates git nodejs font-dejavu && update-ca-certificates
-COPY nginx.conf /etc/nginx/conf.d/default.conf
-COPY nginx-api.conf /etc/nginx/professional-api.conf
-COPY --from=build /src/node_modules /opt/professional-preview-builder/node_modules
-COPY --from=build /src/backend/ /opt/professional-preview-builder/backend/
-COPY --from=build /src/package.json /opt/professional-preview-builder/package.json
-COPY --from=build /src/core/finance/rules.js /opt/professional-preview-builder/core/finance/rules.js
-COPY --from=build /src/core/finance/dds/special-finance-actions.js /opt/professional-preview-builder/core/finance/dds/special-finance-actions.js
-COPY --from=build /src/core/loyalty/price-condition.js /opt/professional-preview-builder/core/loyalty/price-condition.js
-COPY --from=build /src/core/time/zone.js /src/core/time/math.js /opt/professional-preview-builder/core/time/
-COPY --from=build /src/core/inventory/stock-movement-quantity.js /src/core/inventory/supplier-offer-pricing.js /opt/professional-preview-builder/core/inventory/
-COPY --from=build /src/core/loyalty/deposit/funding-progress.js /src/core/loyalty/deposit/term-window.js /opt/professional-preview-builder/core/loyalty/deposit/
-# Fail the build itself if the packaged Node server cannot resolve an import.
-RUN node --input-type=module -e 'await import("file:///opt/professional-preview-builder/backend/server.mjs")'
-COPY scripts/build-web.mjs /opt/professional-preview-builder/build-web.mjs
-COPY scripts/refresh-preview.sh /usr/local/bin/professional-preview-refresh
-COPY scripts/start-preview.sh /docker-entrypoint.d/40-professional-preview.sh
-RUN chmod 755 /usr/local/bin/professional-preview-refresh /docker-entrypoint.d/40-professional-preview.sh
-COPY --from=build /src/dist/ /usr/share/nginx/html/
+FROM node:24-bookworm AS core
+ARG CORE_REVISION=a14232d889f573948033325086ef0f84bfc0448e
+WORKDIR /src
+RUN git init -q && git fetch --no-tags --depth=1 https://github.com/co-va/core.git "$CORE_REVISION" \
+ && git checkout --detach -q FETCH_HEAD && test "$(git rev-parse HEAD)" = "$CORE_REVISION"
+RUN node scripts/build-pages.mjs \
+ && sed -i 's|https://prof\.va-tools\.ru/api/professional/|http://127.0.0.1:3100/|g' \
+    server/src/finance/professional-payment-plan.ts \
+    server/src/inventory/professional-purchase-order-plan.ts \
+    server/src/inventory/professional-record-stock-plan.ts
+WORKDIR /src/server
+RUN npm install --legacy-peer-deps && npx prisma generate && npm run build
+
+FROM postgres:16-bookworm
+RUN apt-get update && apt-get install -y --no-install-recommends nginx fonts-dejavu-core ca-certificates \
+ && rm -rf /var/lib/apt/lists/* /etc/nginx/sites-enabled/default
+COPY --from=core /usr/local/bin/node /usr/local/bin/node
+COPY --from=core /src/server/ /srv/core/server/
+COPY --from=core /src/core/ /srv/core/core/
+COPY --from=core /src/_site/ /srv/core/site/
+COPY --from=professional /src/dist/ /srv/professional/
+COPY --from=professional /src/backend/ /srv/professional-server/backend/
+COPY --from=professional /src/core/ /srv/professional-server/core/
+COPY --from=professional /src/node_modules/ /srv/professional-server/node_modules/
+COPY --from=professional /src/package.json /srv/professional-server/package.json
+COPY staging/runtime/nginx.conf /etc/nginx/conf.d/staging.conf
+COPY staging/runtime/start.sh /usr/local/bin/start-isolated-staging
+COPY staging/runtime/fixture.cjs /srv/core/server/scripts/receipt-staging-fixture.cjs
+RUN chmod 0755 /usr/local/bin/start-isolated-staging && nginx -t
 EXPOSE 3000
+ENTRYPOINT ["/usr/local/bin/start-isolated-staging"]
