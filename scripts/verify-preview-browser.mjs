@@ -3885,8 +3885,7 @@ try {
   await range.waitFor({state:'detached'});
   const freeWorkday=page.locator('[data-journal-workday="smoke-day-a"]');
   assert.equal(await freeWorkday.isEnabled(),true,'A day without appointments can be unchecked');
-  const freeMark=journalDayHeadings.locator('.ui-compact-check__mark');
-  await freeMark.click();
+  await freeWorkday.click();
   const dayOffConfirm=page.locator('[data-journal-day-off-confirm]');
   await dayOffConfirm.waitFor({state:'visible'});
   assert.equal(await freeWorkday.isChecked(),true,'The checkbox stays checked while confirmation is open');
@@ -3894,7 +3893,7 @@ try {
   await page.locator('[data-journal-day-off-cancel]').click();
   await dayOffConfirm.waitFor({state:'detached'});
   assert.equal(await freeWorkday.isChecked(),true,'Cancel preserves the workday');
-  await freeMark.click();
+  await freeWorkday.click();
   await Promise.all([
     page.waitForResponse(response=>response.url().endsWith('/business-state/operational/days')&&response.request().method()==='PUT'&&response.ok()),
     dayOffConfirm.click(),
