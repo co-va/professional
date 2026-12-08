@@ -3695,12 +3695,12 @@ try {
       const r=z.querySelector(selector).getBoundingClientRect();
       return [r.left,r.top];
     };
-    return [pos('[data-h-title]'),pos('[data-view-navigation]'),pos('[data-journal-create-menu]'),
+    return [pos('[data-h-title]'),pos('[data-view-navigation]'),pos('[data-journal-create-menu]'),pos('[data-journal-desktop-workplaces]'),
       pos(':scope > [data-v2-z-body]')];
   });
   const withNotes = await desktopAnchors();
   const assertStableJournal = (current, message) => {
-    assert.ok(current.every((box,index)=>box.every((v,axis)=>(index===3&&axis===0)||Math.abs(v-withNotes[index][axis])<=1)),message+' '+JSON.stringify({withNotes,current}));
+    assert.ok(current.every((box,index)=>box.every((v,axis)=>(index===4&&axis===0)||Math.abs(v-withNotes[index][axis])<=1)),message+' '+JSON.stringify({withNotes,current}));
   };
   const todayButton=desktopJournal.locator('[data-view-shortcut]');
   assert.equal(await todayButton.count(),1);
