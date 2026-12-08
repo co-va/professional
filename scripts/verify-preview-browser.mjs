@@ -3502,15 +3502,15 @@ try {
     occurredAt,data:{workplace,serviceAmount}
   });
   standaloneReportFixture={operations:[
-    saleOperation('report-sale-a','smoke-day-a','2026-01-14T22:00:00Z',1000),
-    saleOperation('report-sale-b','smoke-day-b','2026-01-16T10:00:00Z',700),
+    saleOperation('report-sale-a','smoke-day-a','2026-02-14T22:00:00Z',1000),
+    saleOperation('report-sale-b','smoke-day-b','2026-02-16T10:00:00Z',700),
   ],ledger:[
     {entryId:'report-sale-cash',operationId:'report-sale-a',component:'service',direction:'IN',walletId:'cash',walletName:'Касса',amount:400},
     {entryId:'report-sale-card',operationId:'report-sale-a',component:'service',direction:'IN',walletId:'card',walletName:'Карта',amount:600},
   ]};
   await page.reload({waitUntil:'domcontentloaded',timeout:60000});
   await journalTools.waitFor({state:'visible'});
-  await page.evaluate(()=>window.dispatchEvent(new CustomEvent('professional:desktop-journal-date',{detail:{date:new Date(2026,0,15,12)}})));
+  await page.evaluate(()=>window.dispatchEvent(new CustomEvent('professional:desktop-journal-date',{detail:{date:new Date(2026,1,15,12)}})));
   const saleDayReport=await readReport();
   assert.equal(saleDayReport.length,1,'Sale without work or visits has one day group, no grand total');
   assert.equal(saleDayReport[0]['Продажи без записи'],'1 000 р.');
@@ -3521,7 +3521,7 @@ try {
   assert.equal(saleDayReport[0]['Сумма'],'1 000 р.');
   await journalView('Месяц').click();
   const saleMonthReport=await readReport();
-  assert.equal(saleMonthReport.length,3,'Two sale workspaces plus the monthly total');
+  assert.equal(saleMonthReport.length,3,'Two sale workspaces plus the monthly total: '+JSON.stringify(saleMonthReport));
   assert.ok('Итого' in saleMonthReport[2]);
   assert.equal(saleMonthReport[2]['Продажи без записи'],'1 700 р.');
   assert.equal(saleMonthReport[2]['Кол-во записей'],'0');
