@@ -2457,7 +2457,12 @@ try {
   const recordActions=page.locator('.record-view-actions-popup');
   await recordActions.waitFor({state:'visible'});
   assert.equal(await recordActions.evaluate(node=>Boolean(node.closest('.v2-layer-portal.is-anchored'))),true);
-  assert.deepEqual(await recordActions.locator('.people-action-menu > button').allTextContents(),['Изменить','Отменить']);
+  const unpaidRecordColumn=recordActions.getByRole('group',{name:'Запись',exact:true});
+  assert.equal(await unpaidRecordColumn.getByRole('heading',{name:'Запись',exact:true}).count(),1);
+  assert.equal(await recordActions.getByRole('group',{name:'Оплата',exact:true}).count(),0);
+  assert.deepEqual(await unpaidRecordColumn.locator('button').allTextContents(),['Изменить','Отменить']);
+  const unpaidMenuWidth=(await recordActions.boundingBox()).width;
+  assert.ok(unpaidMenuWidth<=160,'Unpaid Record menu fits a single compact column');
   const cancelText=recordActions.locator('.people-action-menu > [data-record-view-cancel]');
   assert.equal(await cancelText.evaluate(node=>getComputedStyle(node).color),'rgb(235, 76, 66)');
   const menuDelete=recordActions.locator('.record-payment-menu-footer > [data-record-view-delete]');
@@ -2784,6 +2789,9 @@ try {
   const paymentColumn = recordActions.getByRole('group',{name:'Оплата', exact:true});
   assert.deepEqual(await recordColumn.locator('button').allTextContents(),['Изменить','Отменить']);
   assert.deepEqual(await paymentColumn.locator('button').allTextContents(),['Изменить','Возврат']);
+  assert.ok((await recordActions.boundingBox()).width>unpaidMenuWidth,'The same Record column gains width only when Payment is present');
+  assert.equal(await recordColumn.getByRole('heading',{name:'Запись',exact:true}).count(),1);
+  assert.equal(await paymentColumn.getByRole('heading',{name:'Оплата',exact:true}).count(),1);
   const cancelColor=await recordColumn.locator('[data-record-view-cancel]').evaluate(node=>getComputedStyle(node).color);
   const refundColor=await paymentColumn.locator('[data-record-payment-refund]').evaluate(node=>getComputedStyle(node).color);
   const deleteColor=await recordActions.locator('[data-record-view-delete]').evaluate(node=>getComputedStyle(node).color);
