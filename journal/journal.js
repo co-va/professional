@@ -20,6 +20,7 @@ import { renderJournalDay } from './день.js';
 import { openJournalActionMenu, openJournalAuxiliary, openJournalRecordAction } from './creation-flow.js';
 import { openNotice } from '../ui/modals/index.js';
 import { renderJournalMonth } from './месяц.js';
+import { openDesktopJournalSchedule } from './desktop-schedule.js';
 import { getJournalListRecords, renderJournalList } from './список.js';
 import { bindJournalListQuery, journalListQuery, newJournalListView } from './list-controls.js';
 import { openJournalExcel } from './excel.js';
@@ -115,6 +116,7 @@ export function renderJournal(root, options = {}) {
   let disposeActiveView = () => {};
   let noteFocusTarget = null;
   let dayViewState = null;
+  let graphLayer = null;
 
   root.dataset.journalContext = 'professional';
 
@@ -474,6 +476,7 @@ export function renderJournal(root, options = {}) {
       options.onViewChange?.(activeView);
     }
     dayViewState = null;
+    graphLayer?.v2Close?.();
     disposeActiveView();
     disposeActiveView = () => {};
     graphControls = null;
@@ -502,13 +505,15 @@ export function renderJournal(root, options = {}) {
     const desktopWorkplace = desktopIcon(WORKPLACES_ICON, 'Рабочее пространство', 'data-journal-desktop-workplaces data-v2-anchor-width="280" aria-haspopup="dialog"');
     const activeForDesktopTime = wide && activeView === 'day' ? activeDayWorkplaces() : [];
     const desktopClock = activeView === 'day' ? desktopIcon(WORKING_TIME_ICON, 'Рабочее время', 'data-journal-desktop-time data-ui-toolbar-picker data-v2-anchor-width="240"', !activeForDesktopTime.length) : '';
+    const desktopGraph = canUseCapability('timetable.access')
+      ? desktopIcon(CALENDAR_ICON,'График','data-journal-desktop-graph aria-haspopup="dialog"') : '';
     const desktopExtra = activeView === 'list'
       ? desktopIcon(DATA_EXCHANGE_ICON, 'Обмен данными', 'data-journal-direct-excel aria-haspopup="dialog"')
       : desktopIcon(Z_REPORT_ICON, 'Z-отчёт', 'data-journal-day-report');
     const toolbar = wide ? `<div class="v2-journal-desktop-toolbar v2-desktop-tool-row">
       <div class="v2-desktop-tool-context" data-journal-primary-navigation>${primaryNavigation}</div>
       <div data-journal-secondary-navigation>${secondaryNavigation}</div>
-      <div class="v2-journal-desktop-actions v2-desktop-tool-actions">${desktopWorkplace}${desktopClock}${desktopExtra}${creationButton}</div>
+      <div class="v2-journal-desktop-actions v2-desktop-tool-actions">${desktopWorkplace}${desktopGraph}${desktopClock}${desktopExtra}${creationButton}</div>
     </div>` : '';
     const graphActive = activeView === 'month' && monthMode === 'graph';
     const graphLabel = graphActive ? 'Вернуться к месяцу' : 'График';
@@ -560,6 +565,13 @@ export function renderJournal(root, options = {}) {
         renderView();
       });
       headerRows[0]?.querySelector('[data-journal-desktop-workplaces]')?.addEventListener('click', event => openDesktopWorkplaces(event.currentTarget));
+      headerRows[0]?.querySelector('[data-journal-desktop-graph]')?.addEventListener('click', () => {
+        if (graphLayer?.isConnected) return;
+        const active = activeDayWorkplaces();
+        const chosen = selectedWorkplaceId !== ALL_WORKPLACES_ID ? selectedWorkplaceId
+          : active.length === 1 ? active[0].workplaceId : getWorkplaces().length === 1 ? getWorkplaces()[0].key : '';
+        graphLayer = openDesktopJournalSchedule({ month: selectedDate, workplaceId: chosen });
+      });
       headerRows[0]?.querySelector('[data-journal-desktop-time]')?.addEventListener('click', event => openDesktopWorkplaces(event.currentTarget, { timeOnly: true }));
       headerRows[0]?.querySelector('[data-journal-day-report]')?.addEventListener('click', () => openJournalZReport());
       headerRows[0]?.querySelector('[data-journal-direct-excel]')?.addEventListener('click', event => openJournalExcel(document.body,{anchor:event.currentTarget,onImported:()=>renderView()}));

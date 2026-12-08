@@ -2534,9 +2534,10 @@
  .v2-app--workspace [data-v2-z-header]:is([data-v2-desktop-journal] .v2-front>.v2-z:not(.v2-z--layer)>*)>[data-h-title-row]>[data-h-accessory]{grid-column:3}
  .v2-app--workspace [data-v2-z-header]:is([data-v2-desktop-journal] .v2-front>.v2-z:not(.v2-z--layer)>*)>[data-h-title-row]>[data-h-back]{grid-column:4}
  .v2-app--workspace [data-v2-desktop-journal] .v2-journal-desktop-toolbar{height:var(--h-list-tool-row)}
- .v2-app--workspace .v2-journal-desktop-toolbar .v2-journal-desktop-actions{display:grid;grid-template-columns:repeat(4,var(--h-tools))}
+ .v2-app--workspace .v2-journal-desktop-toolbar .v2-journal-desktop-actions{display:grid;grid-template-columns:repeat(5,var(--h-tools))}
  .v2-app--workspace .v2-journal-desktop-actions>[data-journal-desktop-workplaces]{grid-area:1/1}
- .v2-app--workspace .v2-journal-desktop-actions>[data-journal-desktop-time]{grid-area:1/2}
- .v2-app--workspace .v2-journal-desktop-actions>:is([data-journal-direct-excel],[data-journal-day-report]){grid-area:1/3}
- .v2-app--workspace .v2-journal-desktop-actions>[data-journal-create-menu]{grid-area:1/4}
+ .v2-app--workspace .v2-journal-desktop-actions>[data-journal-desktop-graph]{grid-area:1/2}
+ .v2-app--workspace .v2-journal-desktop-actions>[data-journal-desktop-time]{grid-area:1/3}
+ .v2-app--workspace .v2-journal-desktop-actions>:is([data-journal-direct-excel],[data-journal-day-report]){grid-area:1/4}
+ .v2-app--workspace .v2-journal-desktop-actions>[data-journal-create-menu]{grid-area:1/5}
 }

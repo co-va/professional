@@ -24,6 +24,7 @@ export function renderJournalGraphMode({
   calendarRoot,
   actionsRoot,
   compactAction = false,
+  requireWorkplace = false,
   month,
   workplaceId = ALL_WORKPLACES_ID,
   onMonthChange = () => {},
@@ -166,6 +167,7 @@ export function renderJournalGraphMode({
     };
     calendar = initCalendar(calendarRoot, {
       month,
+      isDateDisabled: () => requireWorkplace && allMode,
       workingDates: allMode ? datesForAllWorkplaces(workingDays) : datesForWorkplace(workingDays, selectedWorkplaceId),
       renderDateContent: ({ dateKey, isCurrentMonth, isWorking }) => {
         if (!isCurrentMonth) return '';
