@@ -66,12 +66,11 @@ export function openEventView(eventOrId, { onClose = () => {} } = {}) {
     if (!root || !current) return;
     sheet?.setAttribute('aria-label', 'Просмотр события');
     const attachedNotes = getNotesForTarget('event', eventId);
-    const metaStyle = 'color:var(--text-secondary);font-size:13px;line-height:1.35;font-weight:650';
+    const metaStyle = 'color:var(--text-secondary);font-size:13px;line-height:1.35;font-weight:650;white-space:nowrap';
     root.innerHTML = `<section class="compact-form event-view">
       <div class="modal-title"><h2>${esc(current.title || 'Событие')}</h2></div>
       ${current.description ? `<div class="event-view__description" style="white-space:pre-wrap;overflow-wrap:anywhere;font-size:18px;line-height:1.5">${esc(current.description)}</div>` : ''}
-      <div style="${metaStyle}">${esc(dateLabel(current.date || ''))}</div>
-      <div style="${metaStyle}">${esc(current.from || '')}–${esc(current.to || '')}</div>
+      <div data-event-date-time style="${metaStyle}">${esc(dateLabel(current.date || ''))} ${esc(current.from || '')}–${esc(current.to || '')}</div>
       ${noteAttachmentStickers(attachedNotes)}
     </section>
     ${actionBlock(button('Удалить', { variant: 'danger', data: 'data-event-delete' })

@@ -2919,6 +2919,14 @@ try {
   await eventInDay.click();
   await eventDetail.waitFor({state:'visible'});
   const dayEventPreview = await eventDetail.innerText();
+  const [eventYear,eventMonth,eventDay] = storedEvent.date.split('-');
+  const dateTimeLine = eventDetail.locator('[data-event-date-time]');
+  assert.equal(await dateTimeLine.innerText(),`${eventDay}.${eventMonth}.${eventYear.slice(-2)} 09:00–09:30`);
+  assert.equal(await dateTimeLine.evaluate(node => {
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    return range.getClientRects().length;
+  }),1,'Event date and time occupy one line');
   const eventX = page.locator('[data-v2-layer-kind="bottom"] > .journal-event-detail-x');
   await eventX.waitFor({state:'visible'});
   assert.equal(await eventX.locator('h2').allTextContents().then(labels=>labels.join('|')),'Перерыв на обед');
