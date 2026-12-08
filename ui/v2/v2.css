@@ -431,8 +431,8 @@
  .v2-app--workspace .v2-desktop-list-actions .ui-button{width:auto}
 }
 
-/* Approved wide layout: Journal alone is edge-attached Z. Other sections
-   use the admin-style H workspace with independent, content-height lists.
+/* Approved wide layout: Journal Day and Month are edge-attached Z. Journal
+   List and other lists use the H workspace with independent table scrolling.
    Keep existing Z header/body owners and Mobile geometry intact. */
 @media (min-width:768px) and (min-height:600px){
   .v2-app--workspace[data-v2-desktop-surface="list"] .v2-front{background:var(--v2-base)}
@@ -478,8 +478,7 @@
  .v2-app--workspace .v2-journal-desktop-toolbar .segment-control button{background:transparent;color:var(--white)}
  .v2-app--workspace .v2-journal-desktop-toolbar .segment-control button.is-active{background:var(--text-secondary)}
  .v2-app--workspace .v2-journal-desktop-actions{display:flex;align-items:center;gap:8px;margin-left:auto}
- .v2-app--workspace .v2-journal-desktop-actions .ui-button{width:auto;height:var(--ui-button-height);min-height:var(--ui-button-height);border-radius:var(--radius-control);font-size:13px;padding:0 12px}
- .v2-app--workspace .v2-journal-desktop-actions .v2-journal-excel-icon{display:grid;place-items:center;width:32px;min-width:32px;padding:0}
+ .v2-app--workspace .v2-journal-desktop-actions .ui-button:not(.ui-button--icon){width:auto;font-size:13px}
  .v2-app--workspace .v2-journal-desktop-toolbar [data-journal-period-navigation]{color:var(--white)}
  .v2-app--workspace .v2-journal-desktop-toolbar [data-journal-period-navigation] .ui-compact-button{color:var(--white);border-color:var(--text-secondary)}
  .v2-app--workspace .journal-list-viewport{height:auto;min-height:0;overflow:visible}
@@ -585,19 +584,19 @@
  .people-desktop-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
  .people-desktop-actions .ui-button{box-sizing:border-box;width:auto;height:var(--h-tools);min-height:var(--h-tools);max-height:var(--h-tools);padding:0 12px;border-width:1px;border-radius:10px;font-size:13px;line-height:1}
  .v2-app--workspace .v2-front>.v2-z:has([data-people-desktop-toolbar]) [data-people-list-host]{min-height:0}
- .v2-app--workspace .v2-front>.v2-z:has([data-people-desktop-toolbar]) .ui-data-table--compact{
+ .v2-app--workspace .v2-front>.v2-z:has([data-people-desktop-toolbar],[data-journal-desktop-list-host]) .ui-data-table--compact{
    border-radius:14px;background:var(--white);border-color:var(--border);
  }
- .v2-app--workspace .v2-front>.v2-z:has([data-people-desktop-toolbar]) .ui-data-table--compact th{
+ .v2-app--workspace .v2-front>.v2-z:has([data-people-desktop-toolbar],[data-journal-desktop-list-host]) .ui-data-table--compact th{
    height:var(--h-list-row);box-sizing:border-box;padding:4px 12px;
    white-space:nowrap;overflow-wrap:normal;word-break:normal;
    border-bottom:1px solid #E0D6D6;
  }
- .v2-app--workspace .v2-front>.v2-z:has([data-people-desktop-toolbar]) .ui-data-table--compact tbody tr:not([data-table-group-level])>td{
+ .v2-app--workspace .v2-front>.v2-z:has([data-people-desktop-toolbar],[data-journal-desktop-list-host]) .ui-data-table--compact tbody tr:not([data-table-group-level])>td{
    box-sizing:border-box;padding:4px 12px;font-size:13px;color:var(--text);border-bottom:1px solid #E0D6D6;
  }
- .v2-app--workspace .v2-front>.v2-z:has([data-people-desktop-toolbar]) .ui-data-table--compact td>button{font-weight:650}
- .v2-app--workspace .v2-front>.v2-z:has([data-people-desktop-toolbar]) .ui-data-table--compact tbody tr{cursor:default}
+ .v2-app--workspace .v2-front>.v2-z:has([data-people-desktop-toolbar],[data-journal-desktop-list-host]) .ui-data-table--compact td>button{font-weight:650}
+ .v2-app--workspace .v2-front>.v2-z:has([data-people-desktop-toolbar],[data-journal-desktop-list-host]) .ui-data-table--compact tbody tr{cursor:default}
  .v2-app--workspace>.v2-header>.v2-desktop-toolbar-context,
  .v2-app--workspace>.v2-header>.v2-desktop-toolbar-user,
  .v2-app--workspace>.v2-header .v2-desktop-toolbar-divider,
@@ -606,7 +605,7 @@
  .v2-app--workspace>.v2-header:has(.v2-desktop-toolbar-context)::after{content:"";position:absolute;inset-inline-start:var(--v2-desktop-sidebar-width);inset-inline-end:0;bottom:-1px;height:1px;background:rgba(255,255,255,.14);pointer-events:none}
 }
 @media (min-width:768px) and (max-width:1024px) and (min-height:600px){
- .v2-app--workspace .v2-front>.v2-z:has([data-people-desktop-toolbar]) .ui-data-table--compact tbody tr:not([data-table-group-level])>td{padding:4px 8px}
+ .v2-app--workspace .v2-front>.v2-z:has([data-people-desktop-toolbar],[data-journal-desktop-list-host]) .ui-data-table--compact tbody tr:not([data-table-group-level])>td{padding:4px 8px}
 }
 
 /* Contacts: approved pearl controls; combined visit column.
@@ -654,33 +653,43 @@
 /* Desktop lists: the table is the only vertical scroll owner. Keep its
    actual header in the same table so columns never drift. */
 @media (min-width:768px) and (min-height:600px){
- .v2-app--workspace[data-v2-desktop-surface="list"] .v2-front>.v2-z:has([data-people-list-host],[data-wallet-history-host],[data-finance-article-table],[data-inventory-desktop-table])>[data-v2-z-body]{
+ .v2-app--workspace[data-v2-desktop-surface="list"] .v2-front>.v2-z:has([data-people-list-host],[data-wallet-history-host],[data-finance-article-table],[data-inventory-desktop-table],[data-journal-desktop-list-host])>[data-v2-z-body]{
    display:flex;flex-direction:column;overflow:hidden!important;
    padding-bottom:0;scrollbar-gutter:auto;
  }
- .v2-app--workspace[data-v2-desktop-surface="list"] .v2-front>.v2-z:has([data-people-list-host],[data-wallet-history-host],[data-finance-article-table],[data-inventory-desktop-table]) :is([data-v2-workspace-surface],.ui-page,[data-dds-history],section:has(>[data-people-list-host],>[data-wallet-history-host],>[data-finance-article-table]),[data-people-list-host],[data-wallet-history-host],[data-finance-article-table],[data-inventory-desktop-table]){
+ .v2-app--workspace[data-v2-desktop-surface="list"] .v2-front>.v2-z:has([data-people-list-host],[data-wallet-history-host],[data-finance-article-table],[data-inventory-desktop-table],[data-journal-desktop-list-host]) :is([data-v2-workspace-surface],.ui-page,[data-dds-history],section:has(>[data-people-list-host],>[data-wallet-history-host],>[data-finance-article-table]),[data-people-list-host],[data-wallet-history-host],[data-finance-article-table],[data-inventory-desktop-table],[data-journal-desktop-list-host]){
    display:flex;flex-direction:column;flex:1 1 auto;min-height:0;min-width:0;
  }
  /* The bounded frame belongs to the table viewport, never to the moving rows.
     Keep the H bottom inset outside the complete rounded frame. */
- .v2-app--workspace[data-v2-desktop-surface="list"] .v2-front>.v2-z:has([data-people-list-host],[data-wallet-history-host],[data-finance-article-table],[data-inventory-desktop-table])>[data-v2-z-body]{
+ .v2-app--workspace[data-v2-desktop-surface="list"] .v2-front>.v2-z:has([data-people-list-host],[data-wallet-history-host],[data-finance-article-table],[data-inventory-desktop-table],[data-journal-desktop-list-host])>[data-v2-z-body]{
    min-height:0;box-sizing:border-box;
  }
- .v2-app--workspace[data-v2-desktop-surface="list"] .v2-front>.v2-z :is([data-people-list-host],[data-wallet-history-host],[data-finance-article-table],[data-inventory-desktop-table]){
+ .v2-app--workspace[data-v2-desktop-surface="list"] .v2-front>.v2-z :is([data-people-list-host],[data-wallet-history-host],[data-finance-article-table],[data-inventory-desktop-table],[data-journal-desktop-list-host]){
    overflow:hidden;
  }
  .v2-app--workspace[data-v2-desktop-surface="list"] .v2-front>.v2-z section:has(>[data-wallet-history-host])>.v2-desktop-tool-row{flex:0 0 auto}
- .v2-app--workspace[data-v2-desktop-surface="list"] .v2-front>.v2-z :is([data-people-list-host],[data-wallet-history-host],[data-finance-article-table],[data-inventory-desktop-table])>.ui-data-table--compact{
+ .v2-app--workspace[data-v2-desktop-surface="list"] .v2-front>.v2-z :is([data-people-list-host],[data-wallet-history-host],[data-finance-article-table],[data-inventory-desktop-table],[data-journal-desktop-list-host])>.ui-data-table--compact{
    box-sizing:border-box;flex:0 1 auto;min-height:0;min-width:0;max-height:100%;max-width:100%;
    border:1px solid var(--border);border-radius:14px;background:var(--white);
    overflow:auto;overscroll-behavior:none;
  }
- .v2-app--workspace[data-v2-desktop-surface="list"] .v2-front>.v2-z :is([data-people-list-host],[data-wallet-history-host],[data-finance-article-table],[data-inventory-desktop-table])>.ui-data-table--compact table{
+ .v2-app--workspace[data-v2-desktop-surface="list"] .v2-front>.v2-z :is([data-people-list-host],[data-wallet-history-host],[data-finance-article-table],[data-inventory-desktop-table],[data-journal-desktop-list-host])>.ui-data-table--compact table{
    border-collapse:separate;border-spacing:0;
  }
- .v2-app--workspace[data-v2-desktop-surface="list"] .v2-front>.v2-z :is([data-people-list-host],[data-wallet-history-host],[data-finance-article-table],[data-inventory-desktop-table])>.ui-data-table--compact thead th{
+ .v2-app--workspace[data-v2-desktop-surface="list"] .v2-front>.v2-z :is([data-people-list-host],[data-wallet-history-host],[data-finance-article-table],[data-inventory-desktop-table],[data-journal-desktop-list-host])>.ui-data-table--compact thead th{
    position:sticky;top:0;z-index:2;background:var(--desktop-table-header-bg);
  }
+ .v2-app--workspace [data-journal-desktop-list-host]>.ui-data-table--compact table{table-layout:fixed;width:100%;min-width:880px}
+ .v2-app--workspace [data-journal-desktop-list-host] col[data-table-column="date"]{width:80px}
+ .v2-app--workspace [data-journal-desktop-list-host] col[data-table-column="time"]{width:116px}
+ .v2-app--workspace [data-journal-desktop-list-host] col[data-table-column="name"]{width:172px}
+ .v2-app--workspace [data-journal-desktop-list-host] col[data-table-column="phone"]{width:128px}
+ .v2-app--workspace [data-journal-desktop-list-host] col[data-table-column="workplace"]{width:180px}
+ .v2-app--workspace [data-journal-desktop-list-host] :is(th,td)[data-table-column="amount"]{text-align:right;font-variant-numeric:tabular-nums}
+ .v2-app--workspace [data-journal-desktop-list-host] col[data-table-column="amount"]{width:104px}
+ .v2-app--workspace [data-journal-desktop-list-host] .ui-data-table--compact :is(td,td>button,td>span){white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ .v2-app--workspace [data-journal-desktop-list-host] .ui-data-table--compact td>:is(button,span){display:block;max-width:100%}
 }
 
 /* One contact cell and combined metrics; compact rounded Contacts X. */

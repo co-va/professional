@@ -132,6 +132,7 @@ function bindListClicks(root, items, rerender) {
 }
 
 function renderDesktopRows(root, items, workplaces, focused) {
+  const previousScrollLeft = root.querySelector('.ui-data-table--compact')?.scrollLeft || 0;
   const rows = items.map(({ kind, value, payment }) => {
     if (kind === 'event') return {
       kind, id: value.id, date: shortDate(value.date), time: eventTime(value),
@@ -145,12 +146,16 @@ function renderDesktopRows(root, items, workplaces, focused) {
       services: (Array.isArray(value.procedures) ? value.procedures : []).map(item => item.name || item.title || '').filter(Boolean).join(', '),
       amount: payment.imported || formatMoney(payment.total), statusClass: recordListStatusClass(value, { paid: payment.paid }) };
   });
-  root.innerHTML = dataTable({ caption: 'Записи и события', compact: true,
+  const singleLine = value => `<span title="${escapeHtml(value)}">${escapeHtml(value)}</span>`;
+  root.innerHTML = dataTable({ caption: 'Записи и события', compact: true, columnLayout: true,
     columns: [
       {key:'date',label:'Дата',sortable:false},{key:'time',label:'Время',sortable:false},
-      {key:'name',label:'Клиент / событие',sortable:false,render:row=>`<button type="button" ${row.kind === 'event' ? eventActionData(row) : `data-journal-list-record="${escapeHtml(row.id)}"`}>${escapeHtml(row.name)}</button>`},
-      {key:'phone',label:'Телефон',sortable:false},{key:'workplace',label:'Рабочее пространство',sortable:false},
-      {key:'services',label:'Услуги / описание',sortable:false},{key:'amount',label:'Сумма',sortable:false},
+      {key:'name',label:'Клиент / событие',sortable:false,render:row=>{
+        const action = row.kind === 'event' ? eventActionData(row) : row.id ? `data-journal-list-record="${escapeHtml(row.id)}"` : '';
+        return action ? `<button type="button" ${action} title="${escapeHtml(row.name)}">${escapeHtml(row.name)}</button>` : singleLine(row.name);
+      }},
+      {key:'phone',label:'Телефон',sortable:false},{key:'workplace',label:'Рабочее пространство',sortable:false,render:row=>singleLine(row.workplace)},
+      {key:'services',label:'Услуги / описание',sortable:false,render:row=>singleLine(row.services)},{key:'amount',label:'Сумма',sortable:false},
     ], rows });
   [...root.querySelectorAll('tbody tr')].forEach((node, index) => {
     const row = rows[index];
@@ -158,10 +163,23 @@ function renderDesktopRows(root, items, workplaces, focused) {
     if (row?.fill) node.style.setProperty('--list-entry-fill', row.fill);
     if (focused && items[index] === focused) node.dataset.journalDesktopFocus = '';
   });
-  if (focused) root.querySelector('[data-journal-desktop-focus]')?.scrollIntoView({block:'nearest'});
+  const viewport = root.querySelector('.ui-data-table--compact');
+  if (!viewport) return;
+  viewport.scrollLeft = previousScrollLeft;
+  const focusRow = root.querySelector('[data-journal-desktop-focus]');
+  if (!focusRow) return;
+  // Reveal the current entry without scrolling H, the tools, or the page.
+  const tableTop = viewport.getBoundingClientRect().top + viewport.clientTop;
+  const headerHeight = viewport.querySelector('thead')?.getBoundingClientRect().height || 0;
+  const rowBottom = focusRow.getBoundingClientRect().bottom;
+  const rowTop = focusRow.getBoundingClientRect().top;
+  const bottom = tableTop + viewport.clientHeight;
+  const top = tableTop + headerHeight;
+  if (rowBottom > bottom) viewport.scrollTop += rowBottom - bottom;
+  else if (rowTop < top) viewport.scrollTop += rowTop - top;
 }
 
-function renderItems(root, items, workplaces, { mode, focusCurrent, rerender }) {
+function renderItems(root, items, workplaces, { desktop, mode, focusCurrent, rerender }) {
   const now = Date.now();
   const descending = mode === 'time-desc';
   let ordered;
@@ -186,7 +204,7 @@ function renderItems(root, items, workplaces, { mode, focusCurrent, rerender }) 
     ordered = [...completed, ...pending].map(({ item }) => item);
     if (focusCurrent) focused = pending[0]?.item;
   }
-  if (isV2DesktopWorkspace(root.closest('[data-v2-app]'))) {
+  if (desktop) {
     renderDesktopRows(root, ordered, workplaces, focused);
   } else {
     root.innerHTML = v2ListEntries(ordered.map(item => item.kind === 'event'
@@ -249,6 +267,8 @@ function prepareItem(kind, value, workplaces) {
 
 export function renderJournalList(root, { mode = 'flow', workplaceId = ALL_WORKPLACES_ID, query = '', filters = {} } = {}) {
   root.dataset.journalListContext = 'professional';
+  const desktop = isV2DesktopWorkspace(root.closest('[data-v2-app]'));
+  root.toggleAttribute('data-journal-desktop-list-host', desktop);
   const workplaces = getWorkplaces();
   const { kind, action, visit, payment, from, to } = filters;
   const records = kind === 'event' ? [] : getJournalListRecords({ workplaceId, from, to }).filter(record => {
@@ -272,7 +292,7 @@ export function renderJournalList(root, { mode = 'flow', workplaceId = ALL_WORKP
     ...events.map(event => prepareItem('event', event, workplaces)),
   ];
   renderItems(root, items, workplaces, {
-    mode, focusCurrent: !narrowed,
+    desktop, mode, focusCurrent: !narrowed,
     rerender: () => { if (root.isConnected) renderJournalList(root, { mode, workplaceId, query, filters }); },
   });
 }

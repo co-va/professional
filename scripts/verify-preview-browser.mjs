@@ -271,6 +271,7 @@ try {
   let journalWorkplaces=[],journalDays=[],journalTestProcedures=[],journalTestRecords=[],journalTestEvents=[],journalDepositFailure=false,enableJournalList=false;
   let standaloneReportFixture=null;
   let journalProgramAssignment=null;
+  let desktopJournalReadFailure=false;
   let journalCreditTransfer=null;
   let journalTestEventDeleted=false;
   let journalTestPeople=[];
@@ -365,6 +366,9 @@ try {
         return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({
           depositId:'smoke-unfunded-deposit',programId,person:{key:personKey},status:'pending',balance:0,fundedAmount:0,terms:{amountMode:'fixed',amount:10000}
         })});
+      }
+      if(desktopJournalReadFailure&&url.pathname.endsWith('/finance')&&r.request().method()==='GET'){
+        return r.fulfill({status:400,contentType:'application/json',body:JSON.stringify({message:'Synthetic Journal read failure'})});
       }
       if(standaloneReportFixture&&url.pathname.endsWith('/finance')&&r.request().method()==='GET'){
         return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(standaloneReportFixture)});
@@ -3640,6 +3644,71 @@ try {
   assert.match(creditWrites[0],/\/finance\/payment-credits\/smoke-existing-advance$/);
   page.off('request',watchCredits);
   console.log('PASS: an existing advance selects a real deposit target and submits a single reassignment');
+
+  // A separate Desktop session over mocked business facts preserves Mobile tests.
+  journalCreditTransfer=null;
+  journalProgramAssignment=null;
+  journalPriceFixture=false;
+  standaloneReportFixture={operations:[],ledger:[]};
+  enableJournalList=true;
+  journalWorkplaces=journalWorkplaceFixture;
+  journalDays=[
+    {date:'2026-01-05',workplaceId:'smoke-day-a',from:'09:00',to:'12:00'},
+    {date:'2026-01-05',workplaceId:'smoke-day-b',from:'12:00',to:'17:00'},
+  ];
+  const desktopEntry={...unassignedVisit,id:'desktop-journal-a',workplaceId:'smoke-day-a',date:'2026-01-05',from:'10:00',to:'11:00'};
+  journalTestRecords=[desktopEntry,...Array.from({length:24},(_,index)=>({
+    ...desktopEntry,id:'desktop-journal-list-'+index,workplaceId:'smoke-day-b',
+    date:'2026-01-'+String(index+6).padStart(2,'0'),from:'13:00',to:'14:00',
+  }))];
+  await page.setViewportSize({width:1280,height:900});
+  desktopJournalReadFailure=true;
+  await page.reload({waitUntil:'domcontentloaded',timeout:60000});
+  const journalRetry=page.locator('[data-workspace-load-error] [data-workspace-retry]');
+  await journalRetry.waitFor({state:'visible'});
+  assert.ok((await journalRetry.boundingBox()).width<160,'Failed Journal read uses a compact retry, not a full-width button');
+  desktopJournalReadFailure=false;
+  await journalRetry.click();
+  const desktopJournal=page.locator('.v2-journal-desktop-toolbar');
+  await desktopJournal.waitFor({state:'visible'});
+  await journalRetry.waitFor({state:'detached'});
+  await page.evaluate(()=>window.dispatchEvent(new CustomEvent('professional:desktop-journal-date',{detail:{date:new Date(2026,0,5,12)}})));
+  const desktopActions=desktopJournal.locator('[data-journal-create-menu]');
+  await desktopActions.waitFor({state:'visible'});
+  assert.equal(await page.locator('[data-journal-settings]').count(),0,'Desktop Journal has no V settings triangle');
+  assert.equal(await desktopActions.evaluate(node=>getComputedStyle(node).backgroundColor),'rgb(224, 214, 214)','The Desktop ellipsis uses pearl on H');
+  assert.deepEqual(await desktopActions.evaluate(node=>[node.offsetWidth,node.offsetHeight]),[36,36]);
+  assert.equal(await page.locator('[data-journal-day-columns] [data-journal-work-field]').count(),2,'Both spaces display on Desktop Day');
+  await page.locator('[data-journal-day-columns] [data-time-usage="desktop-journal-a"]').click();
+  const desktopVisit=page.locator('.record-view-q').last();
+  await desktopVisit.waitFor({state:'visible'});
+  const desktopClose=desktopVisit.locator('[data-v2-q-close]');
+  const desktopDue=desktopVisit.locator('[data-record-view-payment-header]');
+  const desktopVisitTools=desktopVisit.locator('[data-record-view-toolbar]');
+  await desktopDue.waitFor({state:'visible'});
+  const desktopVisitRows=await desktopVisit.evaluate(node=>['[data-v2-q-close]','[data-record-view-payment-header]','[data-record-view-toolbar]'].map(selector=>node.querySelector(selector).getBoundingClientRect().top));
+  assert.ok(desktopVisitRows[0]<desktopVisitRows[1]&&desktopVisitRows[1]<desktopVisitRows[2],'Desktop visit: close, payment, then existing icons '+JSON.stringify(desktopVisitRows));
+  await desktopClose.click();
+  await desktopVisit.waitFor({state:'detached'});
+  await desktopJournal.getByRole('button',{name:'Список',exact:true}).click();
+  const desktopJournalList=page.locator('[data-journal-desktop-list-host]');
+  await desktopJournalList.locator('table').waitFor({state:'visible'});
+  assert.equal(await shell.getAttribute('data-v2-desktop-surface'),'list','Journal List is presented on H');
+  assert.equal((await geometry()).background,'rgb(47, 51, 56)','List does not inherit Journal Z background');
+  const appListBox=desktopJournalList.locator('table').evaluate(table=>{
+    const scroller=table.closest('.ui-data-table');
+    const head=table.querySelector('thead th');
+    const before=head.getBoundingClientRect().top;
+    const canScroll=scroller.scrollHeight>scroller.clientHeight;
+    scroller.scrollTop=180;
+    const after=head.getBoundingClientRect().top;
+    return {canScroll,delta:Math.abs(before-after),position:getComputedStyle(head).position};
+  });
+  const listViewport=await appListBox;
+  assert.ok(listViewport.canScroll&&listViewport.delta<=1&&listViewport.position==='sticky','Desktop list scrolls rows under a fixed shared header '+JSON.stringify(listViewport));
+  await desktopJournal.getByRole('button',{name:'День',exact:true}).click();
+  assert.equal(await shell.getAttribute('data-v2-desktop-surface'),'journal','Day returns to its standard working field');
+  console.log('PASS: Desktop Journal uses compact retry, pearl actions and the shared bounded H list');
 
   assert.equal(errors.length,0,errors.join('\n'));
 } finally {await browser.close();}

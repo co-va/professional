@@ -1,5 +1,5 @@
 import { formatReportRubles, formatReportNumber } from '../../ui/utils/values.js';
-import { isV2DesktopWorkspace } from '../../ui/v2/geometry.js';
+import { isV2DesktopWorkspace, V2_DESKTOP_MEDIA } from '../../ui/v2/geometry.js';
 import { timeMinutes, recordDurationHours } from '../time/index.js';
 import { isoDateLabel as formatDate } from '../../ui/utils/date-time.js';
 import {
@@ -311,6 +311,9 @@ export function openRecordView(record, {
     : recordViewCapabilities(context);
   const capabilities = presentation === 'q' && !allowPersonHistory ? { ...baseCapabilities, personHistory: false } : baseCapabilities;
   const qTools = useQ && capabilities.settings && !readOnlyHistory;
+  const desktopViewport = qTools ? window.matchMedia?.(V2_DESKTOP_MEDIA) : null;
+  let syncQHeader = () => {};
+  const onDesktopViewportChange = () => syncQHeader();
   const professionalDisplay = accountProfessionalDisplay(professional);
   let currentRecord = readOnlyHistory ? record : (getRecord(record.id) || record);
   let startTimer = null;
@@ -326,6 +329,7 @@ export function openRecordView(record, {
       aInitials: professionalDisplay.initials,
     }),
     onClose: () => {
+      desktopViewport?.removeEventListener?.('change', onDesktopViewportChange);
       if (startTimer) clearTimeout(startTimer);
       startTimer = null;
       onClose();
@@ -334,6 +338,8 @@ export function openRecordView(record, {
   if (!layer) return null;
 
   const root = recordZHost(layer);
+  const qWorkspace = qTools ? layer.closest('.v2-app--workspace') : null;
+  if (qWorkspace) desktopViewport?.addEventListener?.('change', onDesktopViewportChange);
 
   const syncCurrent = () => {
     if (!readOnlyHistory) currentRecord = getRecord(currentRecord.id) || currentRecord;
@@ -819,10 +825,27 @@ export function openRecordView(record, {
         capabilities.consumables ? button(CONSUMABLES_ICON, { variant: 'secondary', data: 'data-record-view-consumables title="Расходники"', aria: 'Расходники', disabled: !canOpenConsumables }) : '',
         button(OPERATIONS_MENU_ICON, { data: 'data-record-view-actions aria-haspopup="dialog" title="Действия"', aria: 'Действия' }),
       ].filter(Boolean).join('');
-      setRecordHeaderRows(layer, ['<div class="ui-header-actions" data-record-view-toolbar data-v2-layer-gesture-ignore>'+controls+'</div>']);
-      const header=recordQHeaderHost(layer)?.parentElement;
+      const [toolbarRow] = setRecordHeaderRows(layer, [
+        `<div class="ui-header-actions" data-record-view-toolbar data-v2-layer-gesture-ignore>${controls}</div>`,
+      ]);
+      const headerContent = recordQHeaderHost(layer);
+      const header = headerContent?.parentElement;
       header?.querySelector('[data-record-view-payment-header]')?.remove();
-      if(paymentControl)header?.insertAdjacentHTML('beforeend','<div data-v2-q-navigation-action data-record-view-payment-header data-v2-layer-gesture-ignore>'+paymentControl+'</div>');
+      if (paymentControl) header?.insertAdjacentHTML('beforeend',
+        `<div data-v2-q-navigation-action data-record-view-payment-header data-v2-layer-gesture-ignore>${paymentControl}</div>`);
+      const paymentRow = header?.querySelector('[data-record-view-payment-header]');
+      syncQHeader = () => {
+        if (!toolbarRow || !paymentRow) return;
+        const desktop = Boolean(qWorkspace && desktopViewport?.matches);
+        // Desktop keeps its close row above the two standard Q action rows.
+        // On mobile the payment control stays alongside the back arrow.
+        toolbarRow.toggleAttribute('data-desktop-q-secondary-tools', desktop);
+        paymentRow.toggleAttribute('data-v2-q-navigation-action', !desktop);
+        paymentRow.classList.toggle('ui-header-actions', desktop);
+        if (desktop && paymentRow.parentElement !== headerContent) toolbarRow.before(paymentRow);
+        if (!desktop && paymentRow.parentElement !== header) header.append(paymentRow);
+      };
+      syncQHeader();
       layer.querySelector('[data-record-view-history]')?.addEventListener('click', () => void openHistory());
       layer.querySelector('[data-record-view-actions]')?.addEventListener('click', openActions);
     } else {

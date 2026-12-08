@@ -593,6 +593,11 @@ async function renderActiveWorkspaceSurface(surface, calendarSync = () => {}) {
       },
       onViewChange: (view) => {
         state.journalView = view;
+        const shell = surface.closest('[data-v2-app]');
+        if (shell) {
+          shell.dataset.v2DesktopSurface = view === 'list' ? 'list' : 'journal';
+          syncV2YPlacement(shell);
+        }
       },
     });
   }
@@ -713,7 +718,7 @@ function renderWorkspace() {
   // On wide screens only Journal manifests as a full Z surface; all other
   // section roots are the ordinary H workspace, not a white page/modal.
   if (shell) {
-    shell.dataset.v2DesktopSurface = state.activeSection === 'journal' ? 'journal' : 'list';
+    shell.dataset.v2DesktopSurface = state.activeSection === 'journal' && state.journalView !== 'list' ? 'journal' : 'list';
     syncV2YPlacement(shell);
   }
   const surface = shell?.querySelector('[data-v2-workspace-surface]');
@@ -787,7 +792,11 @@ function renderWorkspace() {
     console.error('Workspace UI render failed', error);
     if (disposed || renderVersion !== workspaceRenderVersion || !surface?.isConnected) return;
     if (isV2DesktopWorkspace(shell)) {
-      surface.innerHTML = '<div class="empty-state" data-workspace-load-error><strong>Не удалось открыть раздел</strong><span>Повторите попытку.</span><button type="button" class="ui-button" data-workspace-retry>Повторить</button></div>';
+      const isJournal = state.activeSection === 'journal';
+      const retry = button('Повторить', { variant: isJournal ? 'pearl' : 'primary', className: isJournal ? 'ui-button--content-width' : '', data: 'data-workspace-retry' });
+      surface.innerHTML = '<div class="empty-state" data-workspace-load-error><strong>' +
+        (isJournal ? 'Не удалось загрузить журнал' : 'Не удалось открыть раздел') +
+        '</strong><span>Повторите попытку.</span>' + retry + '</div>';
       surface.querySelector('[data-workspace-retry]')?.addEventListener('click', () => renderWorkspace());
     }
   });
