@@ -256,9 +256,8 @@ function accountProfessionalDisplay(professional = null) {
 function recordActionItems({ canEdit = false, canCancel = false, dropdown = false, showHistory = true, showNotes = false } = {}) {
   return [
     canEdit ? button('Изменить', { variant: 'secondary', data: 'data-record-view-correct aria-haspopup="dialog" data-v2-nested-picker data-v2-anchor-width="260"', aria: 'Изменить запись' }) : '',
-    canCancel ? button('Отмена записи', { variant: dropdown ? 'secondary' : 'danger', className: dropdown ? 'ui-action-delete-text' : '', data: 'data-record-view-cancel' }) : '',
+    canCancel ? button('Отменить', { variant: dropdown ? 'secondary' : 'danger', className: dropdown ? 'ui-action-delete-text' : '', data: 'data-record-view-cancel', aria: 'Отменить запись' }) : '',
     showNotes ? button('Заметки', { variant: 'secondary', data: 'data-record-view-notes' }) : '',
-    button('Удалить', { variant: dropdown ? 'secondary' : 'critical', className: dropdown ? 'ui-action-delete-text' : '', data: 'data-record-view-delete' }),
     showHistory ? button('История', { variant: 'secondary', data: 'data-record-view-history' }) : '',
   ].filter(Boolean).join('');
 }
@@ -531,12 +530,18 @@ export function openRecordView(record, {
       const more = (showNotes ? button('Заметки', { variant: 'secondary', data: 'data-record-view-notes' }) : '') +
         (showHistory ? button('История', { variant: 'secondary', data: 'data-record-view-history' }) : '');
       menu = twoColumnLayout(recordColumn, paymentColumn, { ariaLabel: 'Действия записи и оплаты' }) +
-        (more ? '<div class="people-action-menu">'+more+'</div>' : '') +
-        '<div class="record-payment-menu-footer">'+button('Удалить', { variant: 'delete-outline', className: 'ui-button--content-width', aria: 'Удалить запись и оплату', data: 'data-record-view-delete' })+'</div>';
+        (more ? '<div class="people-action-menu">'+more+'</div>' : '');
     } else {
       const items = recordActionItems({ canEdit: !cancelled, canCancel: !cancelled, dropdown: qTools, showHistory, showNotes });
       menu = qTools ? '<div class="people-action-menu">'+items+'</div>' : actionBlock(items);
     }
+    // Keep Delete a distinct button regardless of payment status.
+    menu += '<div class="record-payment-menu-footer">' +
+      button('Удалить', {
+        variant: 'delete-outline', className: 'ui-button--content-width',
+        aria: paymentState.hasPayments ? 'Удалить запись и оплату' : 'Удалить запись',
+        data: 'data-record-view-delete',
+      }) + '</div>';
     const actions = mountModal(anchor || document.body, modal(menu,
       { variant: 'x', surface: 'app', ...(qTools ? { title: 'Действия', xRole: 'action', className: 'people-action-popup record-view-actions-popup' } : {}) },
     ));

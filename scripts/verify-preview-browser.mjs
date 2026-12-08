@@ -2457,9 +2457,13 @@ try {
   const recordActions=page.locator('.record-view-actions-popup');
   await recordActions.waitFor({state:'visible'});
   assert.equal(await recordActions.evaluate(node=>Boolean(node.closest('.v2-layer-portal.is-anchored'))),true);
-  assert.deepEqual(await recordActions.locator('.people-action-menu > button').allTextContents(),['Изменить','Отмена записи','Удалить']);
-  const menuDelete=recordActions.locator('[data-record-view-delete]');
+  assert.deepEqual(await recordActions.locator('.people-action-menu > button').allTextContents(),['Изменить','Отменить']);
+  const cancelText=recordActions.locator('.people-action-menu > [data-record-view-cancel]');
+  assert.equal(await cancelText.evaluate(node=>getComputedStyle(node).color),'rgb(235, 76, 66)');
+  const menuDelete=recordActions.locator('.record-payment-menu-footer > [data-record-view-delete]');
   assert.equal(await menuDelete.evaluate(node=>getComputedStyle(node).color),'rgb(235, 76, 66)');
+  assert.equal(await menuDelete.evaluate(node=>node.classList.contains('ui-button--delete-outline')),true);
+  assert.equal(await menuDelete.getAttribute('aria-label'),'Удалить запись');
   await menuDelete.click();
   const deleteX=page.locator('[data-v2-delete-confirmation]:has([data-record-view-delete-confirm])');
   await deleteX.waitFor({state:'visible'});
