@@ -1961,14 +1961,17 @@ try {
   ];
   journalDays=[{date:'2026-01-05',workplaceId:'smoke-day-a',from:'09:00',to:'12:00'},{date:'2026-01-07',workplaceId:'smoke-day-b',from:'10:00',to:'13:00'}];
   journalTestProcedures=[{id:'smoke-journal-service',name:'Тестовая услуга записи',duration:30,cost:1000,workplaces:[{workplaceId:'smoke-day-b'}]},{id:'smoke-airtouch',name:'Тестовая сложная окраска',duration:0,cost:10000,workplaces:[]}];
-  await page.setViewportSize({width:1280,height:900});
+  // Load this phone-specific fixture at phone width, as on iPhone.
+  await page.setViewportSize({width:390,height:844});
   await page.reload({waitUntil:'domcontentloaded',timeout:60000});
   await shell.waitFor({state:'visible'});
-  await shell.locator('[data-v2-fe]').waitFor({state:'visible'});
-  await page.setViewportSize({width:390,height:844});
   const journalTools=shell.locator('[data-journal-mobile-actions]');
-  // Wait for the mounted mobile Journal, not a toolbar from a prior layout.
-  await journalTools.waitFor({state:'visible'});
+  await journalTools.waitFor({state:'visible'}).catch(async cause=>{
+    const state=await page.evaluate(()=>({width:innerWidth,app:document.querySelector('[data-v2-app]')?.outerHTML?.slice(0,350),
+      toolbar:document.querySelector('[data-journal-mobile-actions]')?.outerHTML?.slice(0,220),
+      text:document.body.innerText.slice(0,360)}));
+    throw new Error('Mobile Journal fixture did not open: '+JSON.stringify({state,errors}),{cause});
+  });
   await page.waitForFunction(()=>!document.querySelector('[data-v2-app]')?.classList.contains('has-v2-modal'));
   // Journal toolbar and anchored day schedule picker; synthetic account only.
   await page.evaluate(()=>window.dispatchEvent(new CustomEvent('professional:desktop-journal-date',{detail:{date:new Date(2026,0,5,12)}})));
