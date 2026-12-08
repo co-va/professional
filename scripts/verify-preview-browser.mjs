@@ -2997,6 +2997,53 @@ try {
     assert.deepEqual(journalTestRecords[0][key],beforeDateMove[key],'Date-only change preserves '+key);
   console.log('PASS: date and selected time reach the existing Record API without changing participant, products or services');
 
+  // A move across workplaces must keep the original Record, procedure duration and receipt.
+  const shortProcedure={...journalTestRecords[0].procedures[0],duration:40,cost:3000};
+  Object.assign(journalTestRecords[0],{date:'2026-01-05',from:'09:00',to:'09:40',procedures:[shortProcedure],products:[]});
+  journalPriceSettlement={items:[{sourceType:'procedure',sourceId:shortProcedure.id,name:shortProcedure.name,price:3000,planAmount:3000}],serviceTotal:3000,planTotal:3000};
+  const beforeWorkspaceMove=structuredClone(journalTestRecords[0]);
+  await openPriceRecord();
+  await paidStat.waitFor({state:'visible'});
+  const financeWritesDuringWorkspaceMove=[];
+  const watchWorkspaceFinance=request=>{
+    if(isApi(request.url())&&!['GET','HEAD','OPTIONS'].includes(request.method())&&/\/finance(?:\/|\?|$)/.test(new URL(request.url()).pathname))
+      financeWritesDuringWorkspaceMove.push(request.url());
+  };
+  page.on('request',watchWorkspaceFinance);
+  assert.match((await paidStat.innerText()).replace(/\s/g,''),/^1000₽$/);
+  await startRecordCorrection('workplace');
+  await correction.locator('[data-records-workplace="smoke-day-b"]').click();
+  await correctionDay().click();
+  await correction.locator('[data-records-time]:not(:disabled)').first().click();
+  const savedWorkplaceRequest=page.waitForResponse(response=>response.request().method()==='PUT'&&response.url().endsWith('/business-state/records/smoke-price-record')&&response.ok());
+  await correction.locator('[data-records-confirm]').click();
+  await savedWorkplaceRequest;
+  await correction.waitFor({state:'detached'});
+  assert.equal(journalTestRecords[0].id,beforeWorkspaceMove.id);
+  assert.equal(journalTestRecords[0].workplaceId,'smoke-day-b');
+  for(const key of ['person','products','procedures','createdBy'])
+    assert.deepEqual(journalTestRecords[0][key],beforeWorkspaceMove[key],'Moving workplaces preserves '+key);
+  const toMinutes=value=>{const [h,m]=value.split(':').map(Number);return h*60+m;};
+  assert.equal(toMinutes(journalTestRecords[0].to)-toMinutes(journalTestRecords[0].from),
+    toMinutes(beforeWorkspaceMove.to)-toMinutes(beforeWorkspaceMove.from));
+  assert.match((await paidStat.innerText()).replace(/\s/g,''),/^1000₽$/);
+  await existingRecordQ.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await existingRecordQ.waitFor({state:'detached'});
+  await page.evaluate(()=>window.dispatchEvent(new CustomEvent('professional:desktop-journal-date',{detail:{date:new Date(2026,0,5,12)}})));
+  const movedPicker=await openJournalPicker();
+  await movedPicker.locator('[data-journal-workplace-choice="smoke-day-b"]').click();
+  await movedPicker.waitFor({state:'detached'});
+  await page.locator('[data-journal-timeline-host] [data-time-usage="smoke-price-record"]').click();
+  await paidStat.waitFor({state:'visible'});
+  assert.match((await paidStat.innerText()).replace(/\s/g,''),/^1000₽$/);
+  await existingRecordQ.locator('[data-record-view-actions]').click();
+  assert.ok(await recordActions.locator('[data-record-payment-correct]').isEnabled(),'Same paid record still has the payment actions in its new workplace');
+  assert.deepEqual(financeWritesDuringWorkspaceMove,[]);
+  await recordActions.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await recordActions.waitFor({state:'detached'});
+  page.off('request',watchWorkspaceFinance);
+  console.log('PASS: workplace transfer and reopening the same Record preserve duration, original prepayment and its payment menu without financial mutations');
+
   // Isolate filter navigation from the finance and expense-history scenarios.
   enableJournalList=true;
   const longJournalWorkplace = 'Очень длинное название рабочего пространства, которое точно не помещается на экране телефона';
