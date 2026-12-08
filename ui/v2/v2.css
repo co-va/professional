@@ -640,8 +640,10 @@
  :is(.people-action-menu,.desktop-q-action-menu)>.ui-button{
    display:flex;align-items:center;gap:12px;width:100%;min-height:var(--ui-button-height);height:var(--ui-button-height);padding:0 12px;
    border:0;border-radius:0;background:transparent;color:#41484F;text-align:left;
-   font-size:14px;font-weight:550;white-space:normal;
+   font-size:14px;font-weight:550;white-space:nowrap;overflow:hidden;
  }
+ /* Compact action labels are one line; the button retains its full accessible name. */
+ :is(.people-action-menu,.desktop-q-action-menu)>.ui-button:not(:has(*)){display:block;text-overflow:ellipsis}
  :is(.people-action-menu,.desktop-q-action-menu)>.ui-button+.ui-button{border-top:1px solid #E0D6D6}
  :is(.people-action-menu,.desktop-q-action-menu)>.ui-button.ui-action-delete-text{color:var(--ui-delete-foreground)}
  :is(.people-action-menu,.desktop-q-action-menu)>.ui-button svg{flex:0 0 20px}

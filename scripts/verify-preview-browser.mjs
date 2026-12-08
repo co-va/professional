@@ -2813,6 +2813,13 @@ try {
     assert.equal(retainedMenuSize.height,originalMenuSize.height,'Opening the selector cannot expand the action menu');
     assert.equal(await correction.count(),0,'No full editor opens before an option is chosen');
     assert.doesNotMatch(await menu.innerText(),/Что изменить/);
+    const workspaceLabel=await menu.locator('[data-record-move-target="workplace"]').evaluate(node=>{
+      const range=document.createRange();range.selectNodeContents(node);
+      const lines=[...range.getClientRects()];
+      const button=node.getBoundingClientRect();
+      return {text:node.textContent,nowrap:getComputedStyle(node).whiteSpace,lines:lines.length,fits:lines.every(line=>line.right<=button.right)};
+    });
+    assert.deepEqual(workspaceLabel,{text:'Рабочее пространство',nowrap:'nowrap',lines:1,fits:true});
     assert.deepEqual(await menu.locator('[data-record-move-target]:not(:disabled)').evaluateAll(rows=>rows.map(row=>row.dataset.recordMoveTarget)),['date','time','workplace']);
     assert.ok(await menu.locator('[data-record-move-target="person"]').isDisabled(),'Do not offer a write that can switch the payer');
     await menu.locator('[data-record-move-target="'+target+'"]').click();

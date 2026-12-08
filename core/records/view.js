@@ -255,7 +255,7 @@ function accountProfessionalDisplay(professional = null) {
 
 function recordActionItems({ canEdit = false, canCancel = false, dropdown = false, showHistory = true, showNotes = false } = {}) {
   return [
-    canEdit ? button('Изменить', { variant: 'secondary', data: 'data-record-view-correct aria-haspopup="dialog" data-v2-nested-picker data-v2-anchor-width="220"', aria: 'Изменить запись' }) : '',
+    canEdit ? button('Изменить', { variant: 'secondary', data: 'data-record-view-correct aria-haspopup="dialog" data-v2-nested-picker data-v2-anchor-width="260"', aria: 'Изменить запись' }) : '',
     canCancel ? button('Отмена записи', { variant: dropdown ? 'secondary' : 'danger', className: dropdown ? 'ui-action-delete-text' : '', data: 'data-record-view-cancel' }) : '',
     showNotes ? button('Заметки', { variant: 'secondary', data: 'data-record-view-notes' }) : '',
     button('Удалить', { variant: dropdown ? 'secondary' : 'critical', className: dropdown ? 'ui-action-delete-text' : '', data: 'data-record-view-delete' }),
@@ -520,7 +520,7 @@ export function openRecordView(record, {
     if (paymentState.hasPayments) {
       const recordColumn = '<div class="people-action-menu" role="group" aria-label="Запись">' +
         '<h3 class="record-payment-section-heading">Запись</h3>' +
-        button('Изменить', { variant: 'secondary', data: 'data-record-view-correct aria-haspopup="dialog" data-v2-nested-picker data-v2-anchor-width="220"', aria: 'Изменить запись', disabled: cancelled }) +
+        button('Изменить', { variant: 'secondary', data: 'data-record-view-correct aria-haspopup="dialog" data-v2-nested-picker data-v2-anchor-width="260"', aria: 'Изменить запись', disabled: cancelled }) +
         button('Отменить', { variant: 'secondary', className: 'ui-action-delete-text', data: 'data-record-view-cancel', aria: 'Отменить запись', disabled: cancelled }) +
         '</div>';
       const paymentColumn = '<div class="people-action-menu" role="group" aria-label="Оплата">' +
