@@ -255,6 +255,7 @@ try {
   const journalWorkplaceFixture=[{key:'smoke-day-a',name:'Тестовое пространство A',from:'09:00',to:'12:00',timeZone:'Europe/Moscow',color:'#AB80DE'},{key:'smoke-day-b',name:'Тестовое пространство B',from:'10:00',to:'13:00',timeZone:'Europe/Moscow',color:'#6CA57C'}];
   let journalWorkplaces=[],journalDays=[],journalTestProcedures=[],journalTestRecords=[],journalTestEvents=[],journalDepositFailure=false,enableJournalList=false;
   let journalTestEventDeleted=false;
+  let journalTestPeople=[];
   let quickSaleUiFixture=false;
   let journalPriceFixture=false, journalPriceSettlement=null, journalPrepaymentFixture=false, prepaymentWrites=0, journalPaidFixture=0, journalSplitAdvance=false, twoReceiptAt='', receiptCorrectionWrites=[];
   let movementWrite=null,orderAssociationWrite=null,smokeCriteria=[];
@@ -378,7 +379,7 @@ try {
         url.pathname.endsWith('/loyalty/deposits/smoke-issued-1/settings')?{depositId:'smoke-issued-1',visibleToPersonOverride:r.request().postDataJSON()?.visibleToPerson}:
         url.pathname.endsWith('/loyalty/deposits')?[{depositId:'smoke-issued-1',programId:'smoke-program-0',programName:'Тестовый депозит 1',person:{key:'smoke-person',name:'Тестовый клиент',uei:'T001'},status:'active',balance:10000,fundedAmount:10000,cardSequence:1,fundedAt:'2026-01-01T10:00:00Z',terms:{amount:10000,amountMode:'fixed',termMode:'indefinite'},history:[{operationId:'smoke-funding',kind:'deposit-funding',direction:'in',amount:10000,occurredAt:'2026-01-01T10:00:00Z',recordedAt:'2026-01-02T10:00:00Z',origin:'application',walletName:'Наличные',recordId:'smoke-record'}]},{depositId:'smoke-issued-debt',programId:'smoke-program-0',programName:'Тестовый депозит 1',person:{key:'smoke-debt-person',name:'Долг'},status:'active',balance:20000,fundedAmount:20000,cardSequence:2,fundedAt:'2025-01-01T10:00:00Z',terms:{amount:50000,amountMode:'fixed',termMode:'dated',termStartDate:'2025-01-01',termEndDate:'2099-12-31'},history:[]},{depositId:'smoke-issued-future',programId:'smoke-program-0',programName:'Тестовый депозит 1',person:{key:'smoke-future-person',name:'Будущая карта'},status:'active',balance:20000,fundedAmount:20000,cardSequence:3,fundedAt:'2025-01-01T10:00:00Z',terms:{amount:50000,amountMode:'fixed',termMode:'dated',termStartDate:'2099-01-01',termEndDate:'2099-12-31'},history:[]}]:
         url.pathname.endsWith('/loyalty/personal-accounts')?[{personKey:'smoke-person',hasActivity:true,balance:0,debtTotal:0,movements:[{id:'smoke-event',kind:'funding',amount:100,occurredAt:'2026-01-01T10:00:00Z'}],debts:[]}]:
-        (url.pathname.endsWith('/business-state/journal') || (enableJournalList && (journalTestEvents.length || journalTestEventDeleted) && url.pathname.endsWith('/business-state')))?{records:[{id:'smoke-recipe-record',date:'2026-01-02',from:'10:00',to:'11:00',person:{key:'smoke-movement-person',uei:'T003',name:'Тестовый клиент'},procedures:[{id:'smoke-movement-procedure',name:'Тестовая процедура'},{id:'smoke-haircut',name:'Стрижка'}],consumablesPosted:true,consumableTemplates:[{procedureId:'smoke-movement-procedure',groups:[{name:'Корни',items:[{itemId:'smoke-stock-a',quantity:10,unit:'г'}]},{name:'Своя формула',items:[{itemId:'smoke-stock-a',quantity:20,unit:'г'}]}]}]},...journalTestRecords],recordEvents:[],events:journalTestEvents,people:[]}:
+        (url.pathname.endsWith('/business-state/journal') || (enableJournalList && (journalTestEvents.length || journalTestEventDeleted) && url.pathname.endsWith('/business-state')))?{records:[{id:'smoke-recipe-record',date:'2026-01-02',from:'10:00',to:'11:00',person:{key:'smoke-movement-person',uei:'T003',name:'Тестовый клиент'},procedures:[{id:'smoke-movement-procedure',name:'Тестовая процедура'},{id:'smoke-haircut',name:'Стрижка'}],consumablesPosted:true,consumableTemplates:[{procedureId:'smoke-movement-procedure',groups:[{name:'Корни',items:[{itemId:'smoke-stock-a',quantity:10,unit:'г'}]},{name:'Своя формула',items:[{itemId:'smoke-stock-a',quantity:20,unit:'г'}]}]}]},...journalTestRecords],recordEvents:[],events:journalTestEvents,people:journalTestPeople}:
         url.pathname.endsWith('/business-state/operational')?{procedures:[{id:'smoke-movement-procedure',name:'Тестовая процедура'},...journalTestProcedures],days:journalDays}:
         url.pathname.endsWith('/auth/email-verification/status')?{email:'preview@example.invalid',verified:true}:{};
       if (url.pathname.endsWith('/business-state/operational')) await operationalReady;
@@ -1930,6 +1931,11 @@ try {
   // Run schedule mutations after unrelated regression scenarios, with a fresh
   // synthetic fixture, so mutation-driven hydration cannot affect their data.
   journalWorkplaces=journalWorkplaceFixture;
+  journalTestPeople=[
+    {key:'smoke-picker-b',name:'Борис',uei:'R002',phones:['+79995550002']},
+    {key:'smoke-picker-a',name:'Анна',uei:'R001',phones:[]},
+    {key:'smoke-picker-v',name:'Вера',phones:[]},
+  ];
   journalDays=[{date:'2026-01-05',workplaceId:'smoke-day-a',from:'09:00',to:'12:00'},{date:'2026-01-07',workplaceId:'smoke-day-b',from:'10:00',to:'13:00'}];
   journalTestProcedures=[{id:'smoke-journal-service',name:'Тестовая услуга записи',duration:30,cost:1000,workplaces:[{workplaceId:'smoke-day-b'}]},{id:'smoke-airtouch',name:'Тестовая сложная окраска',duration:0,cost:10000,workplaces:[]}];
   await page.setViewportSize({width:1280,height:900});
@@ -2092,6 +2098,30 @@ try {
   await bookingCalendar.locator('[data-calendar-date="2026-01-07"][data-calendar-current-month="true"]:not(:disabled)').click();
   await directRecord.locator('[data-records-time]:not(:disabled)').first().waitFor({state:'visible'});
   console.log('PASS: independent full Record flow can select another workplace and date without navigating Journal');
+  await directRecord.locator('[data-records-time]:not(:disabled)').first().click();
+  const personQuery=directRecord.locator('[data-records-person-query]');
+  await personQuery.waitFor({state:'visible'});
+  const personSearch=personQuery.locator('[data-records-person-search]');
+  const personFilter=personQuery.locator('[data-records-person-filter]');
+  const personSort=personQuery.locator('[data-records-person-sort]');
+  assert.equal(await personSearch.getAttribute('placeholder'),'Поиск по имени или коду');
+  const [searchBox,filterBox,sortBox]=await Promise.all([personSearch,personFilter,personSort].map(control=>control.boundingBox()));
+  assert.ok(searchBox.x+searchBox.width<=filterBox.x&&filterBox.x+filterBox.width<=sortBox.x
+    &&Math.abs(searchBox.y+searchBox.height/2-sortBox.y-sortBox.height/2)<2,'Search, Filter, Sort appear in one row in that order');
+  const personOrder=()=>directRecord.locator('[data-records-person]').evaluateAll(nodes=>nodes.map(node=>node.dataset.recordsPerson));
+  await personSearch.fill('R002');
+  assert.deepEqual(await personOrder(),['smoke-picker-b']);
+  await personSearch.fill('');
+  await personFilter.click();
+  const personChoice=value=>page.locator(`[data-records-person-query-choice="${value}"]`);
+  await personChoice('code').click();
+  assert.deepEqual((await personOrder()).sort(),['smoke-picker-a','smoke-picker-b']);
+  await personSort.click();
+  await personChoice('name').click();
+  assert.deepEqual(await personOrder(),['smoke-picker-a','smoke-picker-b']);
+  await directRecord.locator('[data-records-person="smoke-picker-a"]').click();
+  assert.equal(await directRecord.getByText('Анна',{exact:false}).count()>0,true,'Original client confirmation step still works');
+  console.log('PASS: shared client selection search, Filter, Sort; lookup by code, functional filters and sort, then original selection');
   await directRecord.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await directRecord.waitFor({state:'detached'});
   const freeSlot=page.locator('[data-journal-timeline-host] [data-time-slot-from]:not(:disabled)').first();

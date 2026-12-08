@@ -30,6 +30,7 @@ import { getPeople, getPersonPriceCondition } from '../people/data.js';
 import { listPersonDeposits } from '../loyalty/deposit/data.js';
 import { openPersonCreate } from '../people/create.js';
 import { personDisplay } from '../people/presentation.js';
+import { bindPersonQuery, newPersonQuery, personQuery, queryPeople } from './person-query.js';
 import { getProcedures } from '../service/procedures/data.js';
 import { openProcedureEditor } from '../service/procedures/procedures.js';
 import { assignProceduresToWorkplace } from '../service/procedures/assignment.js';
@@ -773,7 +774,7 @@ export function openRecords({
     const all = getPeople();
     const capacity = groupCapacity(state.procedures);
     const groupMode = capacity > 1;
-    let filtered = all;
+    const query = newPersonQuery();
     const selected = new Map(state.people.map((item) => [String(item?.key || item?.id || ''), item]));
 
     const openAddPerson = () => {
@@ -805,9 +806,8 @@ export function openRecords({
     const render = () => {
       const body = `<div class="record-screen record-screen--people">
         ${groupMode ? `<div class="muted">Участники: ${selected.size} / ${capacity}</div>` : ''}
-        <div class="ui-search-field">${field({ name: 'recordsPersonSearch', type: 'search', placeholder: 'Поиск по имени или UEI', autocomplete: 'off', data: 'data-records-person-search' })}</div>
-        <div class="ui-search-divider" aria-hidden="true"></div>
-        <div class="record-person-list">${personRows(filtered)}</div>
+        ${personQuery(query)}
+        <div class="record-person-list">${personRows(queryPeople(all, query))}</div>
       </div>`;
       const view = owner.render({
         step: 'person',
@@ -815,19 +815,9 @@ export function openRecords({
         secondaryActions: professionalActions ? [{ label: '+ Добавить клиента', data: 'data-records-add-person', variant: 'secondary' }] : [],
         action: groupMode ? { label: 'Далее', data: 'data-records-person-next', disabled: selected.size === 0 } : null,
       });
-      view?.body?.querySelector('[data-records-person-search]')?.addEventListener('input', (event) => {
-        const query = event.target.value.trim().toLocaleLowerCase('ru');
-        const digits = query.replace(/\D/g, '');
-        filtered = all.filter((item) => {
-          const display = personDisplay(item);
-          return display.name.toLocaleLowerCase('ru').includes(query)
-            || display.phone.toLocaleLowerCase('ru').includes(query)
-            || (digits && display.phone.replace(/\D/g, '').includes(digits))
-            || display.uei.toLocaleLowerCase('ru').includes(query);
-        });
-        // Update only the list. Rebuilding Q destroys the focused search input.
+      bindPersonQuery(view?.body, query, () => {
         const rows = view?.body?.querySelector('.record-person-list');
-        if (rows) rows.innerHTML = personRows(filtered);
+        if (rows) rows.innerHTML = personRows(queryPeople(all, query));
       });
       view?.body?.addEventListener('click', (event) => {
         const node = event.target.closest('[data-records-person]');
