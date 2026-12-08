@@ -527,7 +527,17 @@ export function renderJournal(root, options = {}) {
       (activeView==='day'||(activeView==='month'&&monthMode==='graph')?button(WORKING_TIME_ICON,{variant:'secondary',data:'data-journal-mobile-time data-ui-toolbar-picker data-v2-anchor-width="240"',aria:'Рабочее время',disabled:activeView==='day'}):'')+
       (activeView==='day'||(activeView==='month'&&monthMode!=='graph')?button(Z_REPORT_ICON,{variant:'secondary',data:'data-journal-mobile-report',aria:'Z-отчёт',disabled:activeView==='day'}):'')+
       (activeView==='list'?button(DATA_EXCHANGE_ICON,{variant:'secondary',data:'data-journal-mobile-excel',aria:'Обмен данными'}):'')+(graphActive?graphActionHost:creationButton)+'</div>';
-    const headerRows = setV2ZHeaderRows(root, wide ? [toolbar] : [mobileActions,primaryNavigation,secondaryNavigation]);
+    const desktopAccessory = wide ? '<output data-journal-record-count title="Всего / обслужено" aria-label="Записи: всего 0, обслужено 0">0 / 0</output>' : '';
+    const headerRows = setV2ZHeaderRows(root, wide ? [toolbar] : [mobileActions,primaryNavigation,secondaryNavigation], { desktopAccessory });
+    const output = wide ? root.closest('[data-v2-z]')?.querySelector('[data-journal-record-count]') : null;
+    const updateRecordCount = (records = []) => {
+      if (!output) return;
+      const now = new Date();
+      const served = records.filter(record => record.status !== 'cancelled' && record.attendance !== 'no-show'
+        && (record.completed === true || (record.attendance === 'arrived' && recordHasEnded(record, now)))).length;
+      output.textContent = `${records.length} / ${served}`;
+      output.setAttribute('aria-label', `Записи: всего ${records.length}, обслужено ${served}`);
+    };
     const mobileTools=wide?null:headerRows[0];
     const creationControl=headerRows[0]?.querySelector('[data-journal-create-menu]');
     creationControl?.addEventListener('click',()=>openCreationMenu(creationControl));
@@ -612,6 +622,9 @@ export function renderJournal(root, options = {}) {
           const time=mobileTools?.querySelector('[data-journal-mobile-time]');
           const report=mobileTools?.querySelector('[data-journal-mobile-report]');
           const all=selectedWorkplaceId===ALL_WORKPLACES_ID;
+          if (wide) updateRecordCount(usages.filter(usage => usage.type === 'record'
+            && String(usage.date || '').slice(0,10) === dateKey(selectedDate)
+            && (all || String(usage.workplaceId || '') === selectedWorkplaceId)));
           if(time)time.disabled=all||!dayViewState.choices.active.some(item=>String(item.key)===String(selectedWorkplaceId));
           const hasSales = report && standaloneSalesInPeriod(readFinanceState().operations, getWorkplaces(), dateKey(selectedDate), false).length > 0;
           if(report)report.disabled=dayViewState.busyWorkplaces.size===0 && !dayViewState.choices.active.length && !hasSales;
@@ -662,6 +675,7 @@ export function renderJournal(root, options = {}) {
         mode: listView.sort, query: listView.query, filters: listView.filters,
         workplaceId: wide ? ALL_WORKPLACES_ID : selectedWorkplaceId,
         workplaceIds: wide && desktopListSelection ? listWorkplaceIds() : null,
+        onRecords: updateRecordCount,
       });
       bindJournalListQuery(secondaryNavigationRoot, listView, renderList);
       renderList();

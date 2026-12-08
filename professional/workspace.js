@@ -845,7 +845,6 @@ window.addEventListener('professional:auth-logout', () => {
   authenticatedAccount = null;
   state.desktopCalendarContext = null;
   state.desktopCalendarMonth = null;
-  state.desktopCalendarMode = 'records';
   workspaceReady = false;
   disposeView();
   disposeView = () => {};

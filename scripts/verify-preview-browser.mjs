@@ -277,7 +277,11 @@ try {
   let journalTestPeople=[];
   let journalTestNotes=[];
   let quickSaleUiFixture=false, journalClosedPriceFixture=false, journalPaidSaleFixture=false, journalSaleOutOfStock=false, journalRecordReadsForSale=0;
-  const priceRecordEvents=()=>journalClosedPriceFixture?[{id:'smoke-closing-event',recordId:'smoke-price-record',type:'completed',createdAt:'2026-01-05T10:00:00Z'}]:[];
+  let desktopCounterFixture=false;
+  const priceRecordEvents=()=>[
+    ...(journalClosedPriceFixture?[{id:'smoke-closing-event',recordId:'smoke-price-record',type:'completed',createdAt:'2026-01-05T10:00:00Z'}]:[]),
+    ...(desktopCounterFixture?[{id:'desktop-closing-event',recordId:'desktop-journal-a',type:'completed',createdAt:'2026-01-05T11:00:00Z'}]:[]),
+  ];
   let journalPriceFixture=false, journalPriceSettlement=null, journalPrepaymentFixture=false, prepaymentWrites=0, journalPaidFixture=0, journalSplitAdvance=false, twoReceiptAt='', receiptCorrectionWrites=[];
   let movementWrite=null,orderAssociationWrite=null,smokeCriteria=[];
   let repairWrites=0,repairReads=0;
@@ -3646,6 +3650,7 @@ try {
   console.log('PASS: an existing advance selects a real deposit target and submits a single reassignment');
 
   // A separate Desktop session over mocked business facts preserves Mobile tests.
+  desktopCounterFixture=true;
   journalCreditTransfer=null;
   journalProgramAssignment=null;
   journalPriceFixture=false;
@@ -3700,6 +3705,9 @@ try {
       pos(':scope > [data-v2-z-body]')];
   });
   const withNotes = await desktopAnchors();
+  const desktopCounter=page.locator('[data-h-accessory] [data-journal-record-count]');
+  assert.equal(await desktopCounter.innerText(),'1 / 1','Only the completed visit counts as served; the event is not a visit');
+  assert.ok((await desktopCounter.boundingBox()).x>(await inlineNote.boundingBox()).x,'Notes are between the title and the right counter');
   const assertStableJournal = (current, message) => {
     assert.ok(current.every((box,index)=>box.every((v,axis)=>(index===4&&axis===0)||Math.abs(v-withNotes[index][axis])<=1)),message+' '+JSON.stringify({withNotes,current}));
   };
@@ -3773,6 +3781,7 @@ try {
   await journalDayHeadings.nth(1).waitFor({state:'detached'});
   assert.equal(await journalDayHeadings.count(),1,'Switching to a date with one space shows its one header');
   await inlineNote.waitFor({state:'detached'});
+  assert.equal(await desktopCounter.innerText(),'0 / 0','The counter follows the selected day');
   assertStableJournal(await desktopAnchors(),'A day without notes leaves title, controls and Z stationary');
   assert.doesNotMatch(await onlyB.getAttribute('class'),/is-working/,'The following day only marks its active workplace in bold');
   await sidebarMonth.locator('[data-calendar-date="2026-01-05"]').click();

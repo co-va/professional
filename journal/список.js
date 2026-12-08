@@ -290,7 +290,7 @@ function prepareItem(kind, value, workplaces, paymentsByRecord = null) {
   };
 }
 
-export function renderJournalList(root, { mode = 'flow', workplaceId = ALL_WORKPLACES_ID, workplaceIds = null, query = '', filters = {} } = {}) {
+export function renderJournalList(root, { mode = 'flow', workplaceId = ALL_WORKPLACES_ID, workplaceIds = null, query = '', filters = {}, onRecords = () => {} } = {}) {
   root.dataset.journalListContext = 'professional';
   const desktop = isV2DesktopWorkspace(root.closest('[data-v2-app]'));
   root.toggleAttribute('data-journal-desktop-list-host', desktop);
@@ -305,6 +305,7 @@ export function renderJournalList(root, { mode = 'flow', workplaceId = ALL_WORKP
     const status = recordCriteria(record);
     return (!action || status.action === action) && (!visit || status.visit === visit) && (!payment || status.payment === payment);
   });
+  onRecords(records);
   const period = listPeriod({ from, to });
   const events = kind === 'record' || action || visit || payment ? [] : getEvents().filter(event =>
     event.date && inScope(event.workplaceId) && (workplaceId === ALL_WORKPLACES_ID || event.workplaceId === workplaceId)
@@ -322,6 +323,6 @@ export function renderJournalList(root, { mode = 'flow', workplaceId = ALL_WORKP
   ];
   renderItems(root, items, workplaces, {
     desktop, mode, focusCurrent: !narrowed, narrowed,
-    rerender: () => { if (root.isConnected) renderJournalList(root, { mode, workplaceId, workplaceIds, query, filters }); },
+    rerender: () => { if (root.isConnected) renderJournalList(root, { mode, workplaceId, workplaceIds, query, filters, onRecords }); },
   });
 }

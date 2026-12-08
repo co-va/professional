@@ -830,7 +830,7 @@
 .v2-app--workspace [data-h-title-row]>[data-h-title]{grid-column:1;justify-self:start;display:block;width:100%;min-width:0;margin:0!important;padding:0!important;text-align:left!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--white);font-size:30px;line-height:1.2;font-weight:720;letter-spacing:-.035em}
 .v2-app--workspace [data-h-title-row]>[data-h-accessory]{grid-column:2;justify-self:end}
 .v2-app--workspace [data-h-accessory]:empty{display:none}
-.v2-app--workspace :is([data-h-accessory]>:is([data-people-count],[data-service-count],[data-cash-total],[data-wallet-count]),.v2-section__accessory>[data-deposit-count]){color:var(--white);font-size:30px;line-height:1.2;font-weight:720;letter-spacing:-.035em;font-variant-numeric:tabular-nums;white-space:nowrap}
+.v2-app--workspace :is([data-h-accessory]>:is([data-people-count],[data-service-count],[data-cash-total],[data-wallet-count],[data-journal-record-count]),.v2-section__accessory>[data-deposit-count]){color:var(--white);font-size:30px;line-height:1.2;font-weight:720;letter-spacing:-.035em;font-variant-numeric:tabular-nums;white-space:nowrap}
  .v2-app--workspace .v2-section__heading{display:flex;align-items:center;justify-content:space-between;gap:16px;min-width:0}
  .v2-app--workspace .v2-section__accessory{flex:0 0 auto}
 .v2-app--workspace [data-h-back]{grid-column:3;justify-self:end;display:none;background:transparent;border:0;padding:0;color:var(--white);font:inherit;font-size:14px;line-height:1.2;min-height:36px;cursor:pointer}
@@ -2528,11 +2528,10 @@
 /* Journal's Day and List replace only the body. Z and H have one title/tool geometry. */
 @media (min-width:768px) and (min-height:600px){
  .v2-app--workspace [data-v2-z-header]:is([data-v2-desktop-journal] .v2-front>.v2-z:not(.v2-z--layer)>*){grid-template-rows:var(--h-title) var(--h-list-tool-row)}
- .v2-app--workspace [data-v2-desktop-journal] .v2-front>.v2-z:not(.v2-z--layer)>[data-v2-z-header]>[data-h-title-row]{grid-template-columns:minmax(0,max-content) minmax(0,1fr) auto auto}
+ .v2-app--workspace [data-v2-desktop-journal] .v2-front>.v2-z:not(.v2-z--layer)>[data-v2-z-header]>[data-h-title-row]{grid-template-columns:minmax(0,max-content) minmax(0,1fr) auto}
  .v2-app--workspace [data-v2-z-header]:is([data-v2-desktop-journal] .v2-front>.v2-z:not(.v2-z--layer)>*)>[data-h-title-row]>[data-h-title]{max-inline-size:min(28vw,320px)}
  .v2-app--workspace [data-v2-z-header]:is([data-v2-desktop-journal] .v2-front>.v2-z:not(.v2-z--layer)>*)>[data-h-title-row]>[data-h-inline]:not([hidden]){grid-column:2;justify-self:stretch;align-self:center;min-width:0;margin-inline-start:clamp(36px,14vw,190px)}
  .v2-app--workspace [data-v2-z-header]:is([data-v2-desktop-journal] .v2-front>.v2-z:not(.v2-z--layer)>*)>[data-h-title-row]>[data-h-accessory]{grid-column:3}
- .v2-app--workspace [data-v2-z-header]:is([data-v2-desktop-journal] .v2-front>.v2-z:not(.v2-z--layer)>*)>[data-h-title-row]>[data-h-back]{grid-column:4}
  .v2-app--workspace [data-v2-desktop-journal] .v2-journal-desktop-toolbar{height:var(--h-list-tool-row)}
  .v2-app--workspace .v2-journal-desktop-toolbar .v2-journal-desktop-actions{display:grid;grid-template-columns:repeat(5,var(--h-tools))}
  .v2-app--workspace .v2-journal-desktop-actions>[data-journal-desktop-workplaces]{grid-area:1/1}
@@ -2541,3 +2540,5 @@
  .v2-app--workspace .v2-journal-desktop-actions>:is([data-journal-direct-excel],[data-journal-day-report]){grid-area:1/4}
  .v2-app--workspace .v2-journal-desktop-actions>[data-journal-create-menu]{grid-area:1/5}
 }
+
+@media (min-width:768px) and (min-height:600px){[data-h-accessory]>[data-journal-record-count]{white-space:nowrap;letter-spacing:-.02em}}
