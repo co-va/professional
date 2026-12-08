@@ -1191,7 +1191,7 @@
  .v2-app--workspace .desktop-q-toolbar>.desktop-q-leading-icon.ui-compact-button--info>.small-action-button__info::after{top:7.5px;width:1.7px;height:6px}
  .v2-app--workspace .desktop-q-toolbar>.desktop-q-h-action.ui-button{background:var(--v2-base);border-color:var(--v2-base);color:var(--white)}
  .v2-app--workspace [data-personal-account-desktop-tools]+[data-personal-account-secondary-tools]{justify-content:flex-start}
- .v2-app--workspace .desktop-q-toolbar[data-desktop-q-secondary-tools]::before{display:none}
+ .v2-app--workspace .desktop-q-toolbar:is([data-desktop-q-secondary-tools],[data-graph-q-tools])::before{display:none}
 }
 
 /* One Desktop veil for Q/X/S and technical layers; preserve Mobile geometry. */

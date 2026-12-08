@@ -3865,14 +3865,23 @@ try {
   assert.equal(await leftCalendar.locator('[data-journal-graph-calendar]').count(),0,'Only the Q calendar is editable');
   const qWorking=scheduleQ.locator('[data-calendar-date="2026-01-06"]');
   const qOff=scheduleQ.locator('[data-calendar-date="2026-01-07"]');
+  const leftTools = () => scheduleQ.evaluate(node=>{
+    const row=node.querySelector('[data-graph-q-tools]').getBoundingClientRect();
+    return ['[data-graph-q-workplace]','[data-graph-q-time]'].map(selector=>node.querySelector(selector).getBoundingClientRect().left-row.left);
+  });
+  const withoutAction = await leftTools();
+  assert.ok(Math.abs(withoutAction[0])<1&&withoutAction[1]>0,'Square controls sit at the left edge before selecting dates');
   await qWorking.click();
   const qApply=scheduleQ.locator('[data-timetable-apply]');
   assert.equal(await qApply.innerText(),'Выходной');
+  assert.deepEqual(await leftTools(),withoutAction,'Selecting dates does not move the square controls');
   const graphHeadingRows=await scheduleQ.evaluate(node=>{
     const rect=selector=>node.querySelector(selector).getBoundingClientRect();
     const house=rect('[data-graph-q-workplace]'),clock=rect('[data-graph-q-time]'),action=rect('[data-timetable-apply]');
     const month=rect('[data-graph-q-month] .calendar__header'),grid=rect('[data-graph-q-calendar] .calendar__grid');
-    return [house.left<clock.left&&clock.left<action.left,Math.abs((clock.top+clock.bottom)-(action.top+action.bottom))<2,
+    const row=rect('[data-graph-q-tools]');
+    return [Math.abs(row.left-house.left)<1,Math.abs(row.right-action.right)<1,
+      house.left<clock.left&&clock.right<action.left,Math.abs((clock.top+clock.bottom)-(action.top+action.bottom))<2,
       month.top>=action.bottom,grid.top>month.bottom];
   });
   assert.ok(graphHeadingRows.every(Boolean),JSON.stringify(graphHeadingRows));
