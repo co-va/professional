@@ -2880,6 +2880,7 @@ try {
     assert.equal(journalPriceSettlement.planTotal,15200);
   };
   await openPriceRecord();
+  await paidStat.waitFor({state:'visible'});
   await updatePaidDuration(45,'11:45');
   assert.match((await paidStat.innerText()).replace(/\s/g,''),/^1000₽$/);
   journalPaidFixture=15200;
@@ -2887,6 +2888,7 @@ try {
   journalPaidSaleFixture=true;
   quickSaleUiFixture=true;
   await openPriceRecord({paid:true});
+  await paidStat.waitFor({state:'visible'});
   await updatePaidDuration(30,'11:30');
   await existingRecordQ.locator('[data-record-view-sale]').click();
   await sale.waitFor({state:'visible'});
