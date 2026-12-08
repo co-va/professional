@@ -3063,6 +3063,7 @@ try {
     {date:'2026-01-05',workplaceId:'smoke-day-a',from:'09:00',to:'12:00'},
     {date:'2026-01-05',workplaceId:'smoke-day-b',from:'13:00',to:'17:00'},
     {date:'2026-01-07',workplaceId:'smoke-day-off',from:'09:00',to:'12:00'},
+    {date:'2026-01-08',workplaceId:'smoke-day-a',from:'12:00',to:'15:00'},
     {date:'2026-01-09',workplaceId:'smoke-day-b',from:'10:00',to:'18:00'},
     {date:'2026-01-10',workplaceId:'smoke-day-b',from:'10:00',to:'18:00'},
   ];
@@ -3208,13 +3209,26 @@ try {
   const jan11=graphCalendar.locator('[data-calendar-date="2026-01-11"][data-calendar-current-month="true"]');
   await jan11.click();
   assert.equal(await graphApply.innerText(),'Рабочий');
-  const createGraphDays=page.waitForResponse(response=>response.url().endsWith('/business-state/operational/days')&&response.request().method()==='PUT'&&response.ok());
   await graphApply.click();
+  const graphConflict=page.locator('[data-v2-q="true"]').filter({has:page.locator('[data-timetable-conflict-rows]')});
+  await graphConflict.waitFor({state:'visible'});
+  const graphConflictDate=graphConflict.locator('[data-timetable-conflict-row]').filter({has:page.locator('[data-timetable-conflict-date][datetime="2026-01-08"]')});
+  assert.equal(await graphConflictDate.locator('[data-timetable-conflict-participant]').count(),2,'Both spaces share the existing conflict Q');
+  assert.equal(journalDays.some(day=>day.workplaceId==='smoke-day-b'&&['2026-01-08','2026-01-11'].includes(day.date)),false,'No dates saved while the conflict is unresolved');
+  const graphConflictSave=graphConflict.locator('[data-v2-q-header] [data-timetable-conflicts-save]');
+  await graphConflictSave.click();
+  assert.match(await graphConflictDate.locator('[data-timetable-conflict-error]').innerText(),/пересекается/);
+  assert.equal(journalDays.some(day=>day.workplaceId==='smoke-day-b'&&day.date==='2026-01-11'),false,'Unresolved Q still writes no part of the batch');
+  await graphConflictDate.locator('[name="timetableConflictTo0_0"]').evaluate(input=>{input.value='12:00';});
+  const createGraphDays=page.waitForResponse(response=>response.url().endsWith('/business-state/operational/days')&&response.request().method()==='PUT'&&response.ok());
+  await graphConflictSave.click();
   const createdGraphDays=(await (await createGraphDays).json()).value;
-  for (const date of ['2026-01-08','2026-01-11']) {
+  await graphConflict.waitFor({state:'detached'});
+  for (const [date,end] of [['2026-01-08','12:00'],['2026-01-11','13:00']]) {
     const day=createdGraphDays.find(day=>day.workplaceId==='smoke-day-b'&&day.date===date);
-    assert.deepEqual([day?.from,day?.to],['10:00','13:00'],'Off days become working with the prepared interval');
+    assert.deepEqual([day?.from,day?.to],['10:00',end],'Off days save the corrected or prepared interval as appropriate');
   }
+  assert.equal(createdGraphDays.find(day=>day.workplaceId==='smoke-day-a'&&day.date==='2026-01-08')?.from,'12:00','Adjacent shifts can meet at the same time');
   await graphButton.click();
   await graphCalendar.waitFor({state:'detached'});
   assert.equal(await graphButton.getAttribute('aria-pressed'),'false');

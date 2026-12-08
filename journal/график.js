@@ -327,17 +327,29 @@ export function renderJournalGraphMode({
         startSelectionSession(calendar?.getDisplayedMonth() || initialMonth);
         return;
       }
+      const finish = () => {
+        timePlans.delete(timePlanKey());
+        workingDays.splice(0, workingDays.length, ...getDays());
+        startSelectionSession(calendar?.getDisplayedMonth() || initialMonth);
+      };
       const result = applyTimetableTimeCorrection({
         dates, workplaceId: selectedWorkplaceId, from: plan.from, to: plan.to,
         workingDays: currentDays, createMissing: !correcting,
       });
+      if (result.reason === 'schedule-conflict') {
+        applyTimetableWorkingDays({
+          dates, workplaceId: selectedWorkplaceId, base: plan,
+          workingDays: currentDays, workplaces,
+          timeCorrection: correcting ? 'existing' : 'new',
+          onSave: finish,
+        });
+        return;
+      }
       if (!result.ok) {
         showTimePlanError(result.message);
         return;
       }
-      timePlans.delete(timePlanKey());
-      workingDays.splice(0, workingDays.length, ...getDays());
-      startSelectionSession(calendar?.getDisplayedMonth() || initialMonth);
+      finish();
       return;
     }
     const makeWorking = selectionMode === 'make-working';

@@ -271,6 +271,7 @@ export function applyTimetableWorkingDays({
   dates = [],
   workplaceId = '',
   base = null,
+  timeCorrection = null,
   workingDays = getDays(),
   workplaces = getWorkplaces(),
   onSave = () => {},
@@ -303,8 +304,8 @@ export function applyTimetableWorkingDays({
   function conflictParticipants(entry, base, workplaceId = selectedWorkplaceId) {
     const target = conflictParticipant({ workplaceId }, {
       target: true,
-      from: entry.suggested?.from || base.from,
-      to: entry.suggested?.to || base.to,
+      from: (!timeCorrection && entry.suggested?.from) || base.from,
+      to: (!timeCorrection && entry.suggested?.to) || base.to,
     });
     const seen = new Set([target.workplaceId]);
     const existing = [];
@@ -383,7 +384,7 @@ export function applyTimetableWorkingDays({
 
     const rowMarkup = (entry, entryIndex) => {
       const participants = entry.participants.map((participant, participantIndex) => {
-        const role = participant.target ? 'Добавляем' : 'Уже в графике';
+        const role = participant.target ? (timeCorrection === 'existing' ? 'Изменяем' : 'Добавляем') : 'Уже в графике';
         const timeFields = twoColumnLayout(
           timePicker({ name: `timetableConflictFrom${entryIndex}_${participantIndex}`, label: 'Начало', value: participant.from }),
           timePicker({ name: `timetableConflictTo${entryIndex}_${participantIndex}`, label: 'Окончание', value: participant.to }),
@@ -419,10 +420,21 @@ export function applyTimetableWorkingDays({
     renderRows();
     saveButton?.addEventListener('click', () => {
       const remaining = [];
-      let applied = 0;
+      const approved = [];
+      if (timeCorrection) workingDays = getDays();
 
       activeEntries.forEach((entry, entryIndex) => {
         const participants = readParticipants(entry, entryIndex);
+        if (timeCorrection) {
+          const stale = participants.some((participant) => {
+            const expected = !participant.target || timeCorrection === 'existing';
+            return Boolean(getDay(workingDays, participant.workplaceId, entry.date)) !== expected;
+          });
+          if (stale) {
+            remaining.push({ ...entry, participants, error: 'График изменился. Закройте окно и выберите даты заново.' });
+            return;
+          }
+        }
         if (participants.some((participant) => !isValidRange(participant.from, participant.to))) {
           remaining.push({ ...entry, participants, error: 'Окончание должно быть позже начала.' });
           return;
@@ -444,7 +456,18 @@ export function applyTimetableWorkingDays({
           return;
         }
 
-        participants.forEach((participant) => {
+        approved.push({ ...entry, participants, error: '' });
+      });
+
+      if (timeCorrection && remaining.length) {
+        const byDate = new Map([...approved, ...remaining].map((entry) => [entry.date, entry]));
+        activeEntries = activeEntries.map((entry) => byDate.get(entry.date));
+        renderRows();
+        return;
+      }
+
+      approved.forEach((entry) => {
+        entry.participants.forEach((participant) => {
           const existing = getDay(workingDays, participant.workplaceId, entry.date);
           if (existing) updateDayTime(workingDays, participant.workplaceId, entry.date, participant.from, participant.to);
           else {
@@ -452,10 +475,9 @@ export function applyTimetableWorkingDays({
             if (day) workingDays.push(day);
           }
         });
-        applied += 1;
       });
 
-      if (applied) {
+      if (approved.length) {
         saveDays(workingDays);
         onSave();
       }
@@ -509,6 +531,11 @@ export function applyTimetableWorkingDays({
   }
 
   const schedule = base || resolveWorkplaceTime(workplaces, selectedWorkplaceId);
+  if (timeCorrection && schedule) {
+    const entries = dates.map((date) => buildConflictEntry(date, schedule) || { date, conflicts: [] });
+    openWorkingDaysConflictModal(entries, schedule);
+    return true;
+  }
   if (!schedule) openWorkingTimePicker(dates, selectedWorkplaceId);
   else applyWorkingDays(dates, schedule, selectedWorkplaceId);
   return true;
@@ -579,7 +606,7 @@ export function applyTimetableTimeCorrection({
       };
     }
     if (getScheduleConflicts(workingDays, { workplaceId: id, date, from, to }).length) {
-      return { ok: false, message: `${formatModalDate(date)}: время пересекается с другим рабочим пространством.` };
+      return { ok: false, reason: 'schedule-conflict', message: `${formatModalDate(date)}: время пересекается с другим рабочим пространством.` };
     }
   }
   selected.forEach((date) => {
