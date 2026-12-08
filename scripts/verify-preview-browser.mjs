@@ -10,9 +10,7 @@ const target=process.argv[2];
 if(!target) throw Error('Preview URL required');
 const local=process.argv.includes('--local');
 const previewDockerOrigin = 'http://professional-volokovykh.msk1.amvera.tech:3000';
-const originArgs = local && new URL(target).origin === previewDockerOrigin
-  ? ['--unsafely-treat-insecure-origin-as-secure='+previewDockerOrigin] : [];
-const browser=await chromium.launch({headless:true,args:local?['--host-resolver-rules=MAP professional-volokovykh.msk1.amvera.tech 127.0.0.1','--no-proxy-server',...originArgs]:[]});
+const browser=await chromium.launch({headless:true,args:local?['--host-resolver-rules=MAP professional-volokovykh.msk1.amvera.tech 127.0.0.1','--no-proxy-server']:[]});
 try {
   // Independent Shared geometry regression, before any domain-specific smoke
   // can fail. Exercise actual button/miniCard renderers with real CSS.
@@ -212,6 +210,20 @@ try {
   console.log('PASS: location allocation uses per-location amounts, not aggregate stock');
   console.log('PASS: shared Q icon square 36x36 desktop/mobile; stock colors; centered outline mini-card gear');
   const page=await browser.newPage({serviceWorkers:'block',viewport:{width:1280,height:900}});
+  // The local Docker host is intentionally HTTP. Expose only the UUID
+  // primitive that production HTTPS already provides, using browser entropy.
+  if (local && new URL(target).origin === previewDockerOrigin) {
+    await page.addInitScript(origin=>{
+      if (location.origin !== origin || typeof crypto.randomUUID === 'function') return;
+      Object.defineProperty(crypto,'randomUUID',{configurable:true,value() {
+        const bytes=crypto.getRandomValues(new Uint8Array(16));
+        bytes[6]=(bytes[6]&15)|64;
+        bytes[8]=(bytes[8]&63)|128;
+        const h=Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('');
+        return [h.slice(0,8),h.slice(8,12),h.slice(12,16),h.slice(16,20),h.slice(20)].join('-');
+      }});
+    },previewDockerOrigin);
+  }
   const errors=[];
   const isApi=url=>new URL(url).pathname.startsWith('/api/')||new URL(url).hostname==='api.va-tools.ru';
   page.on('requestfailed',r=>{if(!isApi(r.url()))errors.push(r.url()+' '+r.failure()?.errorText);});
