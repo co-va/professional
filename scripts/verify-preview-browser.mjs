@@ -3105,6 +3105,8 @@ try {
   assert.deepEqual(await mobileActionOrder(),['workplaces','graph','report','create-menu']);
   assert.equal(await graphButton.getAttribute('aria-label'),'График');
   assert.equal(await graphButton.getAttribute('aria-pressed'),'false');
+  const graphBackground=()=>graphButton.evaluate(node=>getComputedStyle(node).backgroundColor);
+  assert.equal(await graphBackground(),'rgb(255, 255, 255)');
   const graphBox=await graphButton.boundingBox();
   assert.deepEqual([graphBox.width,graphBox.height],[36,36]);
   await assertPickerSelection('smoke-day-b');
@@ -3114,6 +3116,7 @@ try {
   const graphCalendar=page.locator('[data-journal-graph-calendar]');
   await graphCalendar.waitFor({state:'visible'});
   assert.equal(await graphButton.getAttribute('aria-pressed'),'true');
+  assert.equal(await graphBackground(),'rgb(224, 214, 214)');
   assert.deepEqual(await mobileActionOrder(),['workplaces','graph','time','create-menu']);
   await assertPickerSelection('smoke-day-b');
   await pickSpace('smoke-day-b');
@@ -3127,6 +3130,7 @@ try {
   await graphButton.click();
   await graphCalendar.waitFor({state:'detached'});
   assert.equal(await graphButton.getAttribute('aria-pressed'),'false');
+  assert.equal(await graphBackground(),'rgb(255, 255, 255)');
   assert.match(await calendarJan5.innerText(), /2 зап\./,'Returning from Graph retains the selected workplace and month');
   console.log('PASS: shared calendar icon opens the working schedule for the current workplace, with working time and selectable dates');
   await journalView('Список').click();

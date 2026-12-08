@@ -644,7 +644,7 @@ export function renderJournal(root, options = {}) {
     const graphActive = activeView === 'month' && monthMode === 'graph';
     const graphLabel = graphActive ? 'Вернуться к месяцу' : 'График';
     const mobileGraph = activeView === 'month' && canUseCapability('timetable.access')
-      ? button(CALENDAR_ICON, { variant: 'secondary', data: 'data-journal-mobile-graph aria-pressed="'+graphActive+'" title="'+graphLabel+'"', aria: graphLabel })
+      ? button(CALENDAR_ICON, { variant: graphActive ? 'pearl' : 'secondary', data: 'data-journal-mobile-graph aria-pressed="'+graphActive+'" title="'+graphLabel+'"', aria: graphLabel })
       : '';
     const mobileActions=wide?'':'<div class="ui-header-actions" data-journal-mobile-actions>'+
       button(WORKPLACES_ICON,{variant:'secondary',data:'data-journal-mobile-workplaces data-v2-anchor-width="280" aria-haspopup="dialog"',aria:'Рабочее пространство'})+

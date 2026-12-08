@@ -59,6 +59,7 @@ const BUTTON_VARIANTS = {
   primary: '',
   'delete-outline': 'ui-button--delete-outline',
   secondary: 'ui-button--secondary',
+  pearl: 'ui-button--pearl',
   danger: 'ui-button--danger',
   critical: 'ui-button--critical',
   outline: 'ui-button--outline',
