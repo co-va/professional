@@ -202,11 +202,15 @@ function canOpenApplicationModal(node) {
   return !applicationLayers().some((layer) => applicationLayerKey(layer) === key);
 }
 
-function applyXTransitionPolicy(node) {
+function applyXTransitionPolicy(node, root) {
   if (node?.dataset?.v2LayerKind !== 'bottom') return;
   const parent = applicationLayers().at(-1);
   if (parent?.dataset?.v2LayerKind !== 'bottom') return;
-  if (xLayerRole(parent) === 'action') parent.v2Close?.();
+  // A dropdown anchored to a control in an action menu must keep its anchor.
+  // Editors and all other X transitions still replace that action menu.
+  const nestedPicker = xLayerRole(node) === 'picker' &&
+    root?.matches?.('[data-v2-nested-picker]') && parent.contains(root);
+  if (xLayerRole(parent) === 'action' && !nestedPicker) parent.v2Close?.();
 }
 
 // Deletion confirmations share one safety policy across Mobile and Desktop.
@@ -269,7 +273,7 @@ export function mountV2Layer(html, { root = null } = {}) {
 
   const host = technical ? document.body : activeV2ModalSurface(root);
   if (!host) return null;
-  if (!technical) applyXTransitionPolicy(node);
+  if (!technical) applyXTransitionPolicy(node, root);
   const app = technical ? null : host.closest?.('[data-v2-app]');
   const active = document.activeElement;
   const candidate = root?.matches?.('button') ? root : (kind === 'bottom' && active?.matches?.('.v2-desktop-v') && app?.contains(active) ? active : null);

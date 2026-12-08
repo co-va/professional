@@ -9,3 +9,8 @@
 /* Explicit transparent surface option, distinct from a white color. */
 .color-swatch--none{position:relative;background:#fff!important;overflow:hidden}
 .color-swatch--none::after{content:"";position:absolute;inset:0;background:linear-gradient(135deg,transparent 45%,#D62828 46%,#D62828 54%,transparent 55%);pointer-events:none}
+
+/* Compact color is an ordinary selector with a swatch instead of a text value. */
+.color-picker__compact .color-picker__swatch{flex:1 1 auto;min-width:0;width:auto;height:calc(var(--ui-selector-control-height) / 2)}
+.journal-color-date-fields{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:10px;align-items:end}
+.journal-color-date-fields>*{min-width:0}

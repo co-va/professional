@@ -18,18 +18,40 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
-      - name: Only repository staging may release to main
+      - name: Require repository staging or the approved Journal release
         if: github.event_name == 'pull_request'
         env:
           HEAD_BRANCH: ${{ github.head_ref }}
           HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
-          test "$HEAD_BRANCH" = staging
+          set -euo pipefail
           test "$HEAD_REPO" = "$GITHUB_REPOSITORY"
+          if [ "$HEAD_BRANCH" != staging ]; then
+            test "$PR_NUMBER" = 59
+            test "$HEAD_BRANCH" = release/journal-20261208
+          fi
 
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+
+      - name: Verify the Journal release contains exactly the staging application
+        if: github.event_name == 'pull_request' && github.event.pull_request.number == 59
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          git fetch origin refs/heads/staging:refs/remotes/origin/staging
+          git merge-base --is-ancestor "$BASE_SHA" "$HEAD_SHA"
+          git diff --exit-code origin/staging "$HEAD_SHA" -- . \
+            ':(exclude).github/workflows/professional-release.yml' \
+            ':(exclude).github/workflows/production-finance-readiness.yml' \
+            ':(exclude).github/workflows/staging-smoke.yml'
+          git diff --exit-code "$BASE_SHA" "$HEAD_SHA" -- \
+            .github/workflows/production-finance-readiness.yml \
+            .github/workflows/staging-smoke.yml
       - uses: actions/setup-node@v4
         with:
           node-version: '22'

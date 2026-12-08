@@ -5,6 +5,7 @@ import { createDay, findSuggestedInterval, getDay, getDayDraftScheduleConflicts,
 import { getWorkingTimeUsageConflicts } from '../core/time/index.js';
 import { isValidRange } from '../core/time/index.js';
 import { getWorkplaces, resolveWorkplaceTime } from '../core/workplace-time.js';
+import { moveDesktopQTool } from '../ui/v2/z-layout.js';
 
 
 function formatModalDate(value) {
@@ -270,10 +271,10 @@ export function applyTimetableWorkingDays({
   dates = [],
   workplaceId = '',
   base = null,
+  timeCorrection = null,
   workingDays = getDays(),
   workplaces = getWorkplaces(),
   onSave = () => {},
-  conflictVariant = 'q',
 } = {}) {
   const selectedWorkplaceId = String(workplaceId || '');
   if (!selectedWorkplaceId || !Array.isArray(dates) || !dates.length) return false;
@@ -303,8 +304,8 @@ export function applyTimetableWorkingDays({
   function conflictParticipants(entry, base, workplaceId = selectedWorkplaceId) {
     const target = conflictParticipant({ workplaceId }, {
       target: true,
-      from: entry.suggested?.from || base.from,
-      to: entry.suggested?.to || base.to,
+      from: (!timeCorrection && entry.suggested?.from) || base.from,
+      to: (!timeCorrection && entry.suggested?.to) || base.to,
     });
     const seen = new Set([target.workplaceId]);
     const existing = [];
@@ -383,20 +384,25 @@ export function applyTimetableWorkingDays({
 
     const rowMarkup = (entry, entryIndex) => {
       const participants = entry.participants.map((participant, participantIndex) => {
-        const role = participant.target ? 'Добавляем' : 'Уже в графике';
+        const role = participant.target ? (timeCorrection === 'existing' ? 'Изменяем' : 'Добавляем') : 'Уже в графике';
         const timeFields = twoColumnLayout(
           timePicker({ name: `timetableConflictFrom${entryIndex}_${participantIndex}`, label: 'Начало', value: participant.from }),
           timePicker({ name: `timetableConflictTo${entryIndex}_${participantIndex}`, label: 'Окончание', value: participant.to }),
           { ariaLabel: `Интервал ${participant.name}` },
         );
-        return `<div class="compact-form" data-timetable-conflict-participant="${participantIndex}"><div class="entity-details"><div><span>${escapeHtml(role)}</span><strong>${escapeHtml(participant.name)}</strong></div></div>${timeFields}</div>`;
+        return `<div class="compact-form" data-timetable-conflict-participant="${participantIndex}"><div><strong>${escapeHtml(participant.name)}</strong> <small>· ${escapeHtml(role)}</small></div>${timeFields}</div>`;
       }).join('');
-      return `<div class="compact-form" data-timetable-conflict-row="${entryIndex}"><div class="entity-details"><div><span>Дата</span><strong>${escapeHtml(formatDateLabel(entry.date))}</strong></div></div>${participants}<div class="form-error" data-timetable-conflict-error="${entryIndex}">${escapeHtml(entry.error || '')}</div></div>`;
+      return `<div class="compact-form" data-timetable-conflict-row="${entryIndex}"><time datetime="${escapeHtml(entry.date)}" data-timetable-conflict-date><strong>${escapeHtml(formatDateLabel(entry.date))}</strong></time>${participants}<div class="form-error" aria-live="polite" data-timetable-conflict-error="${entryIndex}">${escapeHtml(entry.error || '')}</div></div>`;
     };
 
-    const content = `<div class="modal-title"><h2>Конфликт времени</h2><p>Можно изменить время нового и уже существующих рабочих мест. Исправленные даты применяются сразу, остальные остаются для дальнейшей корректировки.</p></div><div data-timetable-conflict-rows></div>${button('Сохранить', { data: 'data-timetable-conflicts-save' })}`;
-    const m = mountModal(document.body, modal(content, { title: 'Конфликт времени', variant: conflictVariant === 'x' ? 'x' : 'q' }));
+    const saveMarkup = button('Сохранить', { data: 'data-timetable-conflicts-save' });
+    const content = `<div class="compact-form"><p>Задайте время так, чтобы рабочие интервалы не пересекались.</p><div class="compact-form" data-timetable-conflict-rows></div></div>${saveMarkup}`;
+    const m = mountModal(document.body, modal(content, {
+      title: 'Конфликт времени', variant: 'q', surface: 'app',
+    }));
     if (!m) return;
+    const saveButton = m.querySelector('[data-timetable-conflicts-save]');
+    moveDesktopQTool(saveButton, { compactHeader: true, titleBelow: true });
     const rowsRoot = m.querySelector('[data-timetable-conflict-rows]');
 
     const renderRows = () => {
@@ -412,12 +418,23 @@ export function applyTimetableWorkingDays({
     }));
 
     renderRows();
-    m.querySelector('[data-timetable-conflicts-save]')?.addEventListener('click', () => {
+    saveButton?.addEventListener('click', () => {
       const remaining = [];
-      let applied = 0;
+      const approved = [];
+      if (timeCorrection) workingDays = getDays();
 
       activeEntries.forEach((entry, entryIndex) => {
         const participants = readParticipants(entry, entryIndex);
+        if (timeCorrection) {
+          const stale = participants.some((participant) => {
+            const expected = !participant.target || timeCorrection === 'existing';
+            return Boolean(getDay(workingDays, participant.workplaceId, entry.date)) !== expected;
+          });
+          if (stale) {
+            remaining.push({ ...entry, participants, error: 'График изменился. Закройте окно и выберите даты заново.' });
+            return;
+          }
+        }
         if (participants.some((participant) => !isValidRange(participant.from, participant.to))) {
           remaining.push({ ...entry, participants, error: 'Окончание должно быть позже начала.' });
           return;
@@ -439,7 +456,18 @@ export function applyTimetableWorkingDays({
           return;
         }
 
-        participants.forEach((participant) => {
+        approved.push({ ...entry, participants, error: '' });
+      });
+
+      if (timeCorrection && remaining.length) {
+        const byDate = new Map([...approved, ...remaining].map((entry) => [entry.date, entry]));
+        activeEntries = activeEntries.map((entry) => byDate.get(entry.date));
+        renderRows();
+        return;
+      }
+
+      approved.forEach((entry) => {
+        entry.participants.forEach((participant) => {
           const existing = getDay(workingDays, participant.workplaceId, entry.date);
           if (existing) updateDayTime(workingDays, participant.workplaceId, entry.date, participant.from, participant.to);
           else {
@@ -447,16 +475,15 @@ export function applyTimetableWorkingDays({
             if (day) workingDays.push(day);
           }
         });
-        applied += 1;
       });
 
-      if (applied) {
+      if (approved.length) {
         saveDays(workingDays);
         onSave();
       }
 
       if (!remaining.length) {
-        m.remove();
+        m.v2Close?.();
         return;
       }
 
@@ -504,6 +531,11 @@ export function applyTimetableWorkingDays({
   }
 
   const schedule = base || resolveWorkplaceTime(workplaces, selectedWorkplaceId);
+  if (timeCorrection && schedule) {
+    const entries = dates.map((date) => buildConflictEntry(date, schedule) || { date, conflicts: [] });
+    openWorkingDaysConflictModal(entries, schedule);
+    return true;
+  }
   if (!schedule) openWorkingTimePicker(dates, selectedWorkplaceId);
   else applyWorkingDays(dates, schedule, selectedWorkplaceId);
   return true;
@@ -574,7 +606,7 @@ export function applyTimetableTimeCorrection({
       };
     }
     if (getScheduleConflicts(workingDays, { workplaceId: id, date, from, to }).length) {
-      return { ok: false, message: `${formatModalDate(date)}: время пересекается с другим рабочим пространством.` };
+      return { ok: false, reason: 'schedule-conflict', message: `${formatModalDate(date)}: время пересекается с другим рабочим пространством.` };
     }
   }
   selected.forEach((date) => {

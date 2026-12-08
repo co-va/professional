@@ -88,6 +88,20 @@ export function patchRecordRow(id, patch = {}) {
   return clone(recordRowsState[index]);
 }
 
+// A failed sale draft must not leak into a later Record update.
+export async function patchRecordRowConfirmed(id, patch = {}) {
+  const recordId = normalizeId(id);
+  const position = recordRowsState.findIndex(row => normalizeId(row?.id) === recordId);
+  if (position < 0) return null;
+  const saved = await queueRecordUpsert({ ...recordRowsState[position], ...clone(patch) }, position, { scoped: true });
+  if (saved?.ok === false) throw saved.error;
+  if (normalizeId(saved?.id) !== recordId) throw new Error('Сервер не подтвердил сохранение записи.');
+  const currentPosition = recordRowsState.findIndex(row => normalizeId(row?.id) === recordId);
+  if (currentPosition < 0) return null;
+  recordRowsState[currentPosition] = clone(saved);
+  return clone(saved);
+}
+
 export function deleteRecordRow(id) {
   const recordId = normalizeId(id);
   const index = recordRowsState.findIndex((item) => normalizeId(item?.id) === recordId);

@@ -183,6 +183,7 @@ export function renderJournalMonth(root, {
   onMonthChange = () => {},
   onWorkplaceChange = () => {},
   onGraphControls = () => {},
+  graphActionRoot = null,
   navigationRoot = null,
 } = {}) {
   root.dataset.journalMonthContext = 'professional';
@@ -192,7 +193,8 @@ export function renderJournalMonth(root, {
     const disposeGraph = renderJournalGraphMode({
       root,
       calendarRoot,
-      actionsRoot: root.querySelector('[data-journal-month-actions]'),
+      actionsRoot: graphActionRoot || root.querySelector('[data-journal-month-actions]'),
+      compactAction: Boolean(graphActionRoot),
       month,
       workplaceId,
       onDateFocus,

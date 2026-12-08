@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
+import { localDateKey, termsActive } from '../../core/loyalty/deposit/term-window.js';
 
 const read = (path) => readFileSync(path, 'utf8');
 const stripImports = (source) => source
@@ -13,6 +14,7 @@ const deposits = runInNewContext(stripImports(read('core/loyalty/deposit/data.js
   + '\n({ hydrateDepositInstances, getPersonDepositPriceConditions, getDepositInstances })', {
   resolvePersonPriceCondition: price.resolvePersonPriceCondition,
   describePriceConditionConflict: price.describePriceConditionConflict,
+  localDateKey, termsActive,
 });
 const condition = runInNewContext(stripImports(read('core/people/data.js'))
   + '\ngetPersonPriceCondition', {

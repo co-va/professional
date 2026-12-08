@@ -1,5 +1,5 @@
 import { fullDateLabel as formatDateLabel } from '../ui/utils/date-time.js';
-import { actionBlock, button, initCalendar, initMultiSelect, modal, mountModal, openDayWorkplaceControl, timePicker, initTimePickers, escapeHtml, ALL_WORKPLACES_ID } from '../ui/ui.js';
+import { actionBlock, button, initCalendar, initMultiSelect, modal, mountModal, openDayWorkplaceControl, openDayWorkplaceTime, escapeHtml, ALL_WORKPLACES_ID } from '../ui/ui.js';
 import { getWorkplaces, resolveWorkplaceTime, getWorkingDayIndicators, getWorkingDayTotalMinutes } from '../core/workplace-time.js';
 import { getDays, getDay, getDayTime } from '../core/day/index.js';
 import { isValidRange } from '../core/time/index.js';
@@ -23,6 +23,7 @@ export function renderJournalGraphMode({
   root,
   calendarRoot,
   actionsRoot,
+  compactAction = false,
   month,
   workplaceId = ALL_WORKPLACES_ID,
   onMonthChange = () => {},
@@ -35,13 +36,15 @@ export function renderJournalGraphMode({
   calendarRoot.dataset.journalGraphCalendar = '';
   let selectedWorkplaceId = workplaceId || ALL_WORKPLACES_ID;
   const initialMonth = new Date(month.getFullYear(), month.getMonth(), 1);
-  actionsRoot.innerHTML = actionBlock(button('Применить', {
+  const applyControl = button('Применить', {
     data: 'data-timetable-apply',
     aria: 'Применить',
+    className: compactAction ? 'ui-button--content-width' : '',
     disabled: true,
-  }));
+  });
+  actionsRoot.innerHTML = compactAction ? applyControl : actionBlock(applyControl);
   const applyButton = actionsRoot.querySelector('[data-timetable-apply]');
-  const applyActions = applyButton?.closest('.modal-actions');
+  const applyActions = compactAction ? actionsRoot : applyButton.closest('.modal-actions');
   let calendar; let selection; let selectionMode = null;
   const timePlans = new Map();
   const timePlanKey = () => {
@@ -50,7 +53,9 @@ export function renderJournalGraphMode({
   };
   const selectedTimePlan = () => timePlans.get(timePlanKey()) || null;
   const isAllMode = () => selectedWorkplaceId === ALL_WORKPLACES_ID;
-  const isWorkingDate = (date) => !isAllMode() && datesForWorkplace(workingDays, selectedWorkplaceId).includes(date);
+  const isWorkingDate = (date) => isAllMode()
+    ? workingDays.some((day) => day?.date === date)
+    : Boolean(getDay(workingDays, selectedWorkplaceId, date));
   const syncApplyButton = (dates) => {
     const allMode = isAllMode();
     if (!dates.length) {
@@ -66,16 +71,17 @@ export function renderJournalGraphMode({
     if (allMode) {
       onDateFocus(selectedDate);
       selectionMode = 'add-workplace';
-      applyButton.textContent = 'Применить';
+      applyButton.textContent = compactAction ? 'Рабочий' : 'Применить';
       applyButton.classList.remove('ui-button--danger');
       applyButton.setAttribute('aria-label', 'Применить');
     } else {
       onDateFocus(selectedDate);
       if (selectedTimePlan()) {
-        selectionMode = 'set-time';
-        applyButton.textContent = 'Применить время';
+        const working = isWorkingDate(dates[0]);
+        selectionMode = working ? 'set-time' : 'make-working-with-time';
+        applyButton.textContent = working ? 'Сохранить' : 'Рабочий';
         applyButton.classList.remove('ui-button--danger');
-        applyButton.setAttribute('aria-label', 'Применить выбранное время к датам');
+        applyButton.setAttribute('aria-label', working ? 'Сохранить рабочее время' : 'Сделать рабочим с выбранным временем');
       } else {
         selectionMode = isWorkingDate(dates[0]) ? 'make-off' : 'make-working';
         const makeOff = selectionMode === 'make-off';
@@ -88,16 +94,28 @@ export function renderJournalGraphMode({
     if (applyActions) applyActions.hidden = false;
   };
   const guard = (event) => {
-    const calendarButton = event.target.closest('[data-calendar-date]'); if (!calendarButton || !selection || isAllMode() || selectedTimePlan()) return;
-    const date = calendarButton.dataset.calendarDate || ''; if (!date || selection.isSelected(date)) return;
-    const mode = isWorkingDate(date) ? 'make-off' : 'make-working';
-    if (!selectionMode) selectionMode = mode; else if (mode !== selectionMode) { event.preventDefault(); event.stopImmediatePropagation(); }
+    const calendarButton = event.target.closest('[data-calendar-date]');
+    if (!calendarButton || !selection) return;
+    const date = calendarButton.dataset.calendarDate || '';
+    if (!date || selection.isSelected(date)) return;
+    const [first] = selection.getSelectedDates();
+    if (first && isWorkingDate(first) !== isWorkingDate(date)) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }
   };
   calendarRoot.addEventListener('click', guard, true);
 
   const bindSelection = () => {
     selection?.destroy();
-    selection = initMultiSelect(calendarRoot, { onChange: syncApplyButton });
+    selection = initMultiSelect(calendarRoot, {
+      onChange: (dates) => {
+        if (!dates.length && (selectionMode === 'set-time' || selectionMode === 'make-working-with-time')) {
+          timePlans.delete(timePlanKey());
+        }
+        syncApplyButton(dates);
+      },
+    });
     syncApplyButton([]);
   };
 
@@ -242,39 +260,32 @@ export function renderJournalGraphMode({
     return mountModal(document.body, modal(content, { title, variant: 's', surface: 'app' }));
   }
 
-  function openGraphTimePlan() {
-    if (isAllMode()) return;
+  function openGraphTimePlan(anchor = null) {
+    if (isAllMode() || (anchor && !anchor.isConnected)) return;
     const month = calendar?.getDisplayedMonth?.() || initialMonth;
     const current = selectedTimePlan();
     const firstWorkingDay = workingDays.find((day) =>
       String(day?.workplaceId || '') === String(selectedWorkplaceId)
       && String(day?.date || '').startsWith(`${month.getFullYear()}-${String(month.getMonth() + 1).padStart(2, '0')}-`));
-    const base = current || resolveWorkplaceTime(workplaces, selectedWorkplaceId)
+    const [selectedDate] = selection?.getSelectedDates() || [];
+    const selectedDay = selectedDate ? getDay(workingDays, selectedWorkplaceId, selectedDate) : null;
+    const base = current || (selectedDay && getDayTime(selectedDay, workplaces))
+      || resolveWorkplaceTime(workplaces, selectedWorkplaceId)
       || getDayTime(firstWorkingDay, workplaces) || { from: '09:00', to: '18:00' };
 
-    const content = `<div class="compact-form">
-      <div class="modal-title"><h2>Рабочее время</h2><p>Выберите время до назначения дат. Оно применится к отмеченным дням после подтверждения; настройки пространства не изменятся.</p></div>
-      <div class="time-range-fields">
-        ${timePicker({ name: 'graphPlanFrom', label: 'С', value: base.from, minuteStep: 1 })}
-        ${timePicker({ name: 'graphPlanTo', label: 'До', value: base.to, minuteStep: 1 })}
-      </div>
-      <div class="form-error" data-graph-plan-error aria-live="polite"></div>
-      ${button('Выбрать время', { data: 'data-graph-plan-save' })}
-    </div>`;
-    const m = mountModal(document.body, modal(content, { title: 'Рабочее время', variant: 'x' }));
-    if (!m) return;
-    initTimePickers(m);
-    m.querySelector('[data-graph-plan-save]')?.addEventListener('click', () => {
-      const from = m.querySelector('[name="graphPlanFrom"]')?.value || '';
-      const to = m.querySelector('[name="graphPlanTo"]')?.value || '';
-      if (!isValidRange(from, to)) {
-        const error = m.querySelector('[data-graph-plan-error]');
-        if (error) error.textContent = 'Окончание должно быть позже начала.';
-        return;
-      }
-      timePlans.set(timePlanKey(), { from, to });
-      m.v2Close?.();
-      syncApplyButton(selection?.getSelectedDates?.() || []);
+    return openDayWorkplaceTime({
+      anchor,
+      title: 'Рабочее время',
+      from: base.from,
+      to: base.to,
+      minuteStep: 1,
+      saveLabel: 'Готово',
+      onSave: ({ from, to }) => {
+        if (!isValidRange(from, to)) return { ok: false, message: 'Окончание должно быть позже начала.' };
+        timePlans.set(timePlanKey(), { from, to });
+        syncApplyButton(selection?.getSelectedDates?.() || []);
+        return { ok: true };
+      },
     });
   }
 
@@ -305,18 +316,40 @@ export function renderJournalGraphMode({
       openAggregateWorkplaceApply(dates);
       return;
     }
-    if (selectionMode === 'set-time') {
+    if (selectionMode === 'set-time' || selectionMode === 'make-working-with-time') {
       const plan = selectedTimePlan();
       if (!plan) return;
+      const currentDays = getDays();
+      const correcting = selectionMode === 'set-time';
+      if (dates.some((date) => Boolean(getDay(currentDays, selectedWorkplaceId, date)) !== correcting)) {
+        showTimePlanError('График изменился. Выберите даты заново.');
+        workingDays.splice(0, workingDays.length, ...currentDays);
+        startSelectionSession(calendar?.getDisplayedMonth() || initialMonth);
+        return;
+      }
+      const finish = () => {
+        timePlans.delete(timePlanKey());
+        workingDays.splice(0, workingDays.length, ...getDays());
+        startSelectionSession(calendar?.getDisplayedMonth() || initialMonth);
+      };
       const result = applyTimetableTimeCorrection({
         dates, workplaceId: selectedWorkplaceId, from: plan.from, to: plan.to,
-        workingDays, createMissing: true,
+        workingDays: currentDays, createMissing: !correcting,
       });
+      if (result.reason === 'schedule-conflict') {
+        applyTimetableWorkingDays({
+          dates, workplaceId: selectedWorkplaceId, base: plan,
+          workingDays: currentDays, workplaces,
+          timeCorrection: correcting ? 'existing' : 'new',
+          onSave: finish,
+        });
+        return;
+      }
       if (!result.ok) {
         showTimePlanError(result.message);
         return;
       }
-      startSelectionSession(calendar?.getDisplayedMonth() || initialMonth);
+      finish();
       return;
     }
     const makeWorking = selectionMode === 'make-working';

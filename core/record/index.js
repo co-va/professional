@@ -22,6 +22,7 @@ export {
   setRecordAttendance,
   setRecordConfirmed,
   updateRecord,
+  updateRecordConfirmed,
 } from './service.js';
 export {
   appendRecordEvent,

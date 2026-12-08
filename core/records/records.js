@@ -24,12 +24,13 @@ import {
   v2ListEntries,
   v2ListEntry,
 } from '../../ui/ui.js';
-import { createRecord, getRecord, recordScheduleChanged, updateRecord } from '../record/index.js';
+import { createRecord, getRecord, recordScheduleChanged, refreshRecordsFromServer, updateRecord, updateRecordConfirmed } from '../record/index.js';
 import { flushBusinessPersistence } from '../business-persistence.js';
 import { getPeople, getPersonPriceCondition } from '../people/data.js';
 import { listPersonDeposits } from '../loyalty/deposit/data.js';
 import { openPersonCreate } from '../people/create.js';
 import { personDisplay } from '../people/presentation.js';
+import { bindPersonQuery, newPersonQuery, personQuery, queryPeople } from './person-query.js';
 import { getProcedures } from '../service/procedures/data.js';
 import { openProcedureEditor } from '../service/procedures/procedures.js';
 import { assignProceduresToWorkplace } from '../service/procedures/assignment.js';
@@ -122,7 +123,7 @@ function professionalProvider() {
     procedureDuration: (item, workplaceId) => procedureDurationForWorkplace(item, workplaceId),
     workingDates: (workplaceId) => getWorkplaceWorkingDates(workplaceId),
     timeRows({ workplaceId, date, procedures, state = {} }) {
-      const duration = Math.max(5, procedures.reduce((sum, item) => sum + (Number(item.duration) || 0), 0));
+      const duration = Math.max(5, state.correctionTarget ? state.originalDuration : totalDuration(procedures));
       return buildNaturalBookingTimeRows(getAvailabilityGrid({ date, workplaceId }), duration, {
         excludeId: state.recordId || '',
       });
@@ -188,11 +189,12 @@ function timeConflictMessage(result, from, to) {
 
 export async function openProcedureAdjustment(record, procedureId, { onSaved = () => {} } = {}) {
   const source = getRecord(record?.id) || record;
-  if (!source?.id || getRecordPaymentState(source).hasPayments) return null;
+  if (!source?.id || source.status === 'cancelled') return null;
+  const durationOnly = source.completed || getRecordPaymentState(source).hasPayments;
   // Never open a price editor from an unverified deposit snapshot. The
   // program discount is automatically locked on its procedure lines.
   const personKey = String(source?.person?.key || source?.person?.id || '').trim();
-  if (personKey) {
+  if (personKey && !durationOnly) {
     try {
       await listPersonDeposits(personKey,source.date);
     } catch (error) {
@@ -202,10 +204,10 @@ export async function openProcedureAdjustment(record, procedureId, { onSaved = (
   }
   const procedure = (Array.isArray(source.procedures) ? source.procedures : [])
     .find((item) => String(item?.id || '') === String(procedureId || ''));
-  const adjustment = getRecordProcedurePaymentAdjustment(source, procedureId);
-  if (!procedure || !adjustment) return null;
+  const adjustment = durationOnly ? null : getRecordProcedurePaymentAdjustment(source, procedureId);
+  if (!procedure || (!durationOnly && !adjustment)) return null;
 
-  const priceFields = columnLayout([
+  const priceFields = durationOnly ? '' : columnLayout([
     field({ label: 'Цена', name: 'recordProcedurePrice', type: 'number', value: inputNumber(adjustment.price), inputmode: 'decimal', min: 0, step: '0.01', data: 'data-record-procedure-price' }),
     field({ label: 'Скидка %', name: 'recordProcedureDiscountPercent', type: 'number', value: inputNumber(adjustment.discountPercent), inputmode: 'decimal', min: 0, max: 100, step: '0.01', disabled: adjustment.programDiscount, data: 'data-record-procedure-discount-percent' }),
     field({ label: 'Скидка ₽', name: 'recordProcedureDiscountMoney', type: 'number', value: inputNumber(adjustment.discountMoney), inputmode: 'decimal', min: 0, step: '0.01', disabled: adjustment.programDiscount, data: 'data-record-procedure-discount-money' }),
@@ -216,7 +218,7 @@ export async function openProcedureAdjustment(record, procedureId, { onSaved = (
       ${priceFields}
       ${actionBlock([
         button('Сохранить', { data: 'data-record-procedure-adjustment-save' }),
-        button('Удалить услугу', { variant: 'critical', data: 'data-record-procedure-delete' }),
+        durationOnly ? '' : button('Удалить услугу', { variant: 'critical', data: 'data-record-procedure-delete' }),
       ].join(''))}
     </div>`,
     { variant: 'x', surface: 'app', title: procedure.name || 'Услуга', className: 'modal--form-sheet' },
@@ -227,7 +229,7 @@ export async function openProcedureAdjustment(record, procedureId, { onSaved = (
   const priceInput = editor.querySelector('[data-record-procedure-price]');
   const percentInput = editor.querySelector('[data-record-procedure-discount-percent]');
   const moneyInput = editor.querySelector('[data-record-procedure-discount-money]');
-  let correctionMode = adjustment.correctionMode;
+  let correctionMode = adjustment?.correctionMode;
   const numeric = (input) => Math.max(0, Number(String(input?.value || '0').replace(',', '.')) || 0);
   const syncDiscount = (origin = '') => {
     const price = numeric(priceInput);
@@ -249,24 +251,35 @@ export async function openProcedureAdjustment(record, procedureId, { onSaved = (
   priceInput?.addEventListener('input', () => syncDiscount('price'));
   percentInput?.addEventListener('input', () => syncDiscount('percent'));
   moneyInput?.addEventListener('input', () => syncDiscount('money'));
-  syncDiscount();
+  if (!durationOnly) syncDiscount();
 
   editor.querySelector('[data-record-procedure-adjustment-save]')?.addEventListener('click', async (event) => {
     const submit = event.currentTarget;
-    const latest = getRecord(source.id) || source;
-    if (getRecordPaymentState(latest).hasPayments) {
-      editor.v2Close?.();
-      openNotice({ message: 'Оплата уже проведена. Используйте корректировку оплаты.' });
+    submit.disabled = true;
+    try {
+      await refreshRecordsFromServer();
+    } catch (error) {
+      openNotice({ title: 'Не удалось обновить запись', message: String(error?.message || 'Нет ответа от сервера.') });
+      if (submit.isConnected) submit.disabled = false;
       return;
     }
+    const latest = getRecord(source.id);
+    if (!latest || latest.status === 'cancelled') {
+      openNotice({ message: 'Запись больше недоступна.' });
+      if (submit.isConnected) submit.disabled = false;
+      return;
+    }
+    const protectFinance = durationOnly || latest.completed || getRecordPaymentState(latest).hasPayments;
     const duration = Math.round(numeric(editor.querySelector('[name="recordProcedureDuration"]')));
     if (!duration) {
       openNotice({ title: 'Время услуги', message: 'Укажите длительность услуги.' });
+      if (submit.isConnected) submit.disabled = false;
       return;
     }
     const price = numeric(priceInput);
     const nextProcedures = (Array.isArray(latest.procedures) ? latest.procedures : []).map((item) =>
-      String(item?.id || '') === String(procedureId || '') ? { ...item, duration, cost: price } : { ...item });
+      String(item?.id || '') === String(procedureId || '') ? (protectFinance ? { ...item, duration } : { ...item, duration, cost: price })
+      : { ...item });
     const oldDuration = totalDuration(latest.procedures);
     const newDuration = totalDuration(nextProcedures);
     const start = timeToMinutes(latest.from);
@@ -280,21 +293,27 @@ export async function openProcedureAdjustment(record, procedureId, { onSaved = (
       excludeId: latest.id,
     }).ok)) {
       openNotice({ title: 'Время услуги', message: 'Новая длительность пересекается с занятым или недоступным временем.' });
+      if (submit.isConnected) submit.disabled = false;
       return;
     }
 
     submit.disabled = true;
     try {
-      const savedSettlement = await saveRecordProcedurePaymentAdjustment(latest, procedureId, {
-        price,
-        correctionMode,
-        discountPercent: numeric(percentInput),
-        discountMoney: numeric(moneyInput),
-      });
-      if (!savedSettlement) throw new Error('Сервер не подтвердил стоимость услуги.');
-      const updated = updateRecord(latest.id, { procedures: nextProcedures, to: nextTo });
+      if (!nextProcedures.some(item => String(item?.id || '') === String(procedureId || ''))) {
+        throw new Error('Услуга уже удалена из записи.');
+      }
+      if (!protectFinance) {
+        const savedSettlement = await saveRecordProcedurePaymentAdjustment(latest, procedureId, {
+          price,
+          correctionMode,
+          discountPercent: numeric(percentInput),
+          discountMoney: numeric(moneyInput),
+        });
+        if (!savedSettlement) throw new Error('Сервер не подтвердил стоимость услуги.');
+      }
+      const updated = await updateRecordConfirmed(latest.id, { procedures: nextProcedures, to: nextTo });
       if (!updated) throw new Error('Не удалось сохранить длительность услуги.');
-      if (await onSaved(updated) === false) {
+      if (await onSaved(updated, { confirmed: true }) === false) {
         if (submit.isConnected) submit.disabled = false;
         return;
       }
@@ -308,7 +327,7 @@ export async function openProcedureAdjustment(record, procedureId, { onSaved = (
   editor.querySelector('[data-record-procedure-delete]')?.addEventListener('click', async (event) => {
     const submit = event.currentTarget;
     const latest = getRecord(source.id) || source;
-    if (getRecordPaymentState(latest).hasPayments) {
+    if (latest.completed || getRecordPaymentState(latest).hasPayments) {
       editor.v2Close?.();
       openNotice({ message: 'Оплата уже проведена. Используйте корректировку оплаты.' });
       return;
@@ -357,6 +376,7 @@ export function openRecords({
   record = null,
   person = null,
   initialStep = '',
+  correctionTarget = '',
   scheduleOnly = false,
   workplaceId = '',
   date = '',
@@ -380,7 +400,14 @@ export function openRecords({
     ? existing.group.participants
     : initialPerson ? [initialPerson] : [];
   const initialProcedures = existing ? existing.procedures : procedures;
+  const beforeStart = timeToMinutes(existing?.from);
+  const beforeEnd = timeToMinutes(existing?.to);
+  const originalSpan = beforeStart != null && beforeEnd != null ? (beforeEnd - beforeStart + 1440) % 1440 : 0;
+  const targetedEdit = existing && context === 'professional' && source.kind === 'professional' &&
+    ['date','time','workplace'].includes(correctionTarget);
   const state = {
+    correctionTarget: targetedEdit ? correctionTarget : '',
+    originalDuration: originalSpan || totalDuration(initialProcedures || []),
     recordId: String(existing?.id || ''),
     workplaceId: String(existing?.workplaceId ?? workplaceId ?? ''),
     date: existing?.date ? dateKey(existing.date) : date ? dateKey(date) : '',
@@ -438,6 +465,7 @@ export function openRecords({
   };
 
   const nextAfterTime = () => {
+    if (state.correctionTarget) return renderConfirmation();
     if (!state.procedures.length) return renderProcedures();
     if (!state.person && source.kind === 'professional') return renderPerson();
     return renderConfirmation();
@@ -519,6 +547,12 @@ export function openRecords({
     const view = owner.render({ step: 'workplace', body });
     view?.body?.querySelectorAll('[data-records-workplace]').forEach((node) => node.addEventListener('click', () => {
       state.workplaceId = String(node.dataset.recordsWorkplace || '');
+      if (state.correctionTarget === 'workplace') {
+        state.from = '';
+        state.to = '';
+        renderDates();
+        return;
+      }
       state.procedures = [];
       state.date = '';
       state.from = '';
@@ -773,7 +807,7 @@ export function openRecords({
     const all = getPeople();
     const capacity = groupCapacity(state.procedures);
     const groupMode = capacity > 1;
-    let filtered = all;
+    const query = newPersonQuery();
     const selected = new Map(state.people.map((item) => [String(item?.key || item?.id || ''), item]));
 
     const openAddPerson = () => {
@@ -805,9 +839,8 @@ export function openRecords({
     const render = () => {
       const body = `<div class="record-screen record-screen--people">
         ${groupMode ? `<div class="muted">Участники: ${selected.size} / ${capacity}</div>` : ''}
-        <div class="ui-search-field">${field({ name: 'recordsPersonSearch', type: 'search', placeholder: 'Поиск по имени или UEI', autocomplete: 'off', data: 'data-records-person-search' })}</div>
-        <div class="ui-search-divider" aria-hidden="true"></div>
-        <div class="record-person-list">${personRows(filtered)}</div>
+        ${personQuery(query)}
+        <div class="record-person-list">${personRows(queryPeople(all, query))}</div>
       </div>`;
       const view = owner.render({
         step: 'person',
@@ -815,19 +848,9 @@ export function openRecords({
         secondaryActions: professionalActions ? [{ label: '+ Добавить клиента', data: 'data-records-add-person', variant: 'secondary' }] : [],
         action: groupMode ? { label: 'Далее', data: 'data-records-person-next', disabled: selected.size === 0 } : null,
       });
-      view?.body?.querySelector('[data-records-person-search]')?.addEventListener('input', (event) => {
-        const query = event.target.value.trim().toLocaleLowerCase('ru');
-        const digits = query.replace(/\D/g, '');
-        filtered = all.filter((item) => {
-          const display = personDisplay(item);
-          return display.name.toLocaleLowerCase('ru').includes(query)
-            || display.phone.toLocaleLowerCase('ru').includes(query)
-            || (digits && display.phone.replace(/\D/g, '').includes(digits))
-            || display.uei.toLocaleLowerCase('ru').includes(query);
-        });
-        // Update only the list. Rebuilding Q destroys the focused search input.
+      bindPersonQuery(view?.body, query, () => {
         const rows = view?.body?.querySelector('.record-person-list');
-        if (rows) rows.innerHTML = personRows(filtered);
+        if (rows) rows.innerHTML = personRows(queryPeople(all, query));
       });
       view?.body?.addEventListener('click', (event) => {
         const node = event.target.closest('[data-records-person]');
@@ -875,7 +898,7 @@ export function openRecords({
     const body = actionBlock(actions.map(([label, step]) => button(label, {
       variant: 'secondary', data: `data-records-correct-${step}`,
     })).join(''));
-    const view = owner.render({ step: 'confirmation', title: 'Что изменить', body });
+    const view = owner.render({ step: 'confirmation', title: 'Изменить запись', body });
     actions.forEach(([, step]) => {
       view?.body?.querySelector(`[data-records-correct-${step}]`)?.addEventListener('click', () => {
         state.correcting = true;
@@ -920,7 +943,7 @@ export function openRecords({
     const personInfo = confirmationDisplay();
     const settlement = source.settlement
       ? source.settlement(state)
-      : resolveRecordSettlement({
+      : state.correctionTarget ? resolveRecordSettlement(existing) : resolveRecordSettlement({
         person: contact,
         date: state.date,
         procedures: state.procedures.map((entry) => ({
@@ -930,7 +953,9 @@ export function openRecords({
           duration: entry.duration,
         })),
       });
-    const effectiveDiscount = getPersonPriceCondition(contact,state.date || new Date());
+    const effectiveDiscount = state.correctionTarget
+      ? getPersonPriceCondition(contact, existing?.date || new Date())
+      : getPersonPriceCondition(contact,state.date || new Date());
     const contactDiscountPercent = Math.max(0, Math.min(100, Number(effectiveDiscount.percent) || 0));
     const discountMoney = Math.max(0, (Number(settlement?.serviceTotal) || 0) - (Number(settlement?.planTotal) || 0));
     const grossTotal = Number(settlement?.serviceTotal ?? (source.total ? source.total(state) : 0)) || 0;
@@ -960,8 +985,8 @@ export function openRecords({
     const view = owner.render({
       step: 'confirmation',
       headerActions: true,
-      body: `<div class="record-screen record-screen--state-view"><div class="record-confirmation-view__card">${card}</div>${scheduleOnly && getRecordPaymentState(existing).hasPayments ? '<p class="ui-list__secondary" data-record-move-payment-note>Изменятся дата и время записи. Дата и сумма платежа останутся прежними.</p>' : ''}</div>`,
-      action: { label: scheduleOnly ? 'Перенести' : state.recordId ? 'Сохранить' : 'Подтвердить', data: 'data-records-confirm' },
+      body: `<div class="record-screen record-screen--state-view"><div class="record-confirmation-view__card">${card}</div>${scheduleOnly && getRecordPaymentState(existing).hasPayments ? '<p class="ui-list__secondary" data-record-move-payment-note>Дата и сумма проведённого платежа останутся прежними.</p>' : ''}</div>`,
+      action: { label: state.correctionTarget || scheduleOnly ? 'Перенести' : state.recordId ? 'Сохранить' : 'Подтвердить', data: 'data-records-confirm' },
     });
     renderFooter(view, {
       '[data-records-confirm]': async (event) => {
@@ -1004,7 +1029,13 @@ export function openRecords({
         };
         try {
           let saved;
-          if (state.recordId && scheduleOnly) {
+          if (state.recordId && state.correctionTarget) {
+            const patch = { from: state.from, to: state.to,
+              ...(state.correctionTarget === 'time' ? {} : { date: state.date }),
+              ...(state.correctionTarget === 'workplace' ? { workplaceId: state.workplaceId } : {}),
+            };
+            saved = await updateRecordConfirmed(state.recordId, patch, { actionContext });
+          } else if (state.recordId && scheduleOnly) {
             saved = updateRecord(state.recordId, { date: state.date, from: state.from, to: state.to }, { actionContext });
           } else if (state.recordId) {
             const primary = state.people[0] || state.person;
@@ -1038,10 +1069,10 @@ export function openRecords({
           }
           // Record writes and lifecycle events must reach the server before
           // Journal closes the Q and reports success.
-          if (source.kind === 'professional') await flushBusinessPersistence();
+          if (source.kind === 'professional' && !state.correctionTarget) await flushBusinessPersistence();
           owner.commit();
           const callback = typeof onSaved === 'function' ? onSaved : onCreated;
-          callback(saved, stateSnapshot());
+          callback(saved, state.correctionTarget ? { ...stateSnapshot(), confirmed: true } : stateSnapshot());
         } catch (error) {
           if (source.onCreateError) source.onCreateError(error, state, { renderTimes, renderConfirmation });
           else openNotice({
@@ -1086,6 +1117,9 @@ export function openRecords({
       // Gear → add service keeps existing services/prices intact; it opens
       // the existing Record service selector instead of a second editor.
       if (initialStep === 'procedures' && !scheduleOnly) renderProcedures();
+      else if (state.correctionTarget === 'date') renderDates();
+      else if (state.correctionTarget === 'time') renderTimes();
+      else if (state.correctionTarget === 'workplace') renderWorkplaces();
       else renderCorrectionMenu();
       return;
     }

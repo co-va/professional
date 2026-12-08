@@ -11,19 +11,20 @@ export function personProgramActionTypes() {
 // Each Loyalty module provides these exports when its person-scoped workflow
 // is operational. A future E-card is automatically listed, and its own catalog
 // becomes selectable as soon as that module implements the shared contract.
-async function loadPersonProgramWorkflow(kind, person) {
+async function loadPersonProgramWorkflow(kind, person, assignOnly) {
   const module = await loadLoyaltyModule(kind);
-  if (typeof module.getPersonProgramChoices !== 'function'
-    || typeof module.openPersonProgramChoice !== 'function') return null;
+  const action = assignOnly ? module.assignPersonProgramChoice : module.openPersonProgramChoice;
+  if (typeof module.getPersonProgramChoices !== 'function' || typeof action !== 'function') return null;
   const settings = await module.getPersonProgramChoices(person);
   if (!settings || typeof settings !== 'object') return null;
-  return { module, settings };
+  return { action, settings };
 }
 
-export function openPersonProgramActions(root, person, { onChanged = () => {}, initialKind = '' } = {}) {
+export function openPersonProgramActions(root, person, { onChanged = () => {}, initialKind = '', assignOnly = false } = {}) {
   if (!person?.key) return null;
   const kinds = personProgramActionTypes();
-  const initial = kinds.some(item => item.id === initialKind) ? initialKind : '';
+  const initial = kinds.some(item => item.id === initialKind) ? initialKind
+    : assignOnly && kinds.length === 1 ? kinds[0].id : '';
   const layer = mountModal(root, modal(`<div class="form-grid">
     ${kinds.length ? select({
       label: 'Программа', name: 'personProgramKind', value: initial,
@@ -49,16 +50,18 @@ export function openPersonProgramActions(root, person, { onChanged = () => {}, i
   let workflow = null;
   let sequence = 0;
   let loading = false;
+  let saving = false;
 
   const updateAction = () => {
     const ready = Boolean(workflow
       && (workflow.settings.direct === true || choices.has(selectedChoice)));
     actionHost.hidden = !ready;
-    action.disabled = loading || !ready;
-    action.textContent = workflow?.settings.actionLabel || 'Оформить';
+    action.disabled = loading || saving || !ready;
+    action.textContent = assignOnly ? 'Присвоить' : workflow?.settings.actionLabel || 'Оформить';
   };
 
   layer.addEventListener('change', (event) => {
+    if (saving) return;
     if (event.target?.name === 'personProgramChoice') {
       selectedChoice = String(event.target.value || '');
       updateAction();
@@ -79,7 +82,7 @@ export function openPersonProgramActions(root, person, { onChanged = () => {}, i
     optionsHost.textContent = 'Загружаем программы…';
     loading = true;
     updateAction();
-    void loadPersonProgramWorkflow(kind, person).then((result) => {
+    void loadPersonProgramWorkflow(kind, person, assignOnly).then((result) => {
       if (!layer.isConnected || request !== sequence) return;
       loading = false;
       optionsHost.textContent = '';
@@ -121,15 +124,22 @@ export function openPersonProgramActions(root, person, { onChanged = () => {}, i
     if (action.disabled || !workflow
       || !personProgramActionTypes().some((item) => item.id === kind)) return;
     if (workflow.settings.direct !== true && !choices.has(selectedChoice)) return;
-    loading = true;
+    saving = true;
     updateAction();
     errorHost.textContent = '';
     try {
-      const opened = await workflow.module.openPersonProgramChoice(
-        root, person, workflow.settings.direct === true ? '' : selectedChoice, onChanged,
-      );
-      if (!opened) throw new Error('Не удалось открыть программу');
-      layer.v2Close?.();
+      const choice = workflow.settings.direct === true ? '' : selectedChoice;
+      if (assignOnly) {
+        const assignment = await workflow.action(person, choice);
+        if (!assignment) throw new Error('Сервер не подтвердил присвоение программы');
+        layer.v2Close?.();
+        openNotice({ title: 'Программа присвоена', message: 'Оплата не проводилась.' });
+        onChanged(assignment);
+      } else {
+        const opened = await workflow.action(root, person, choice, onChanged);
+        if (!opened) throw new Error('Не удалось открыть программу');
+        layer.v2Close?.();
+      }
     } catch (error) {
       if (layer.isConnected) {
         errorHost.textContent = error instanceof Error ? error.message : 'Не удалось открыть программу';
@@ -137,7 +147,7 @@ export function openPersonProgramActions(root, person, { onChanged = () => {}, i
         openNotice({ title: 'Программы', message: error instanceof Error ? error.message : 'Операция недоступна' });
       }
     } finally {
-      loading = false;
+      saving = false;
       if (layer.isConnected) updateAction();
     }
   });
