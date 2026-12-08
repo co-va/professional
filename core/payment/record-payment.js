@@ -516,10 +516,16 @@ function createPaymentCorrectionBlock(host, record, payment, { wallets, deposits
   const initialAllocations = paymentAllocations(payment);
   const initialDepositAllocations = paymentDepositAllocations(payment);
   const currentPurpose = payment.paymentTiming === 'prepayment' ? 'Предоплата' : 'Оплата';
-  const purposeField = creditChoices.length ? select({
+  // The hosted staging shell can update before its shared API does.
+  // Show the actual control in position, but never offer an unbacked destination.
+  const layoutOnly = !creditChoices.length && globalThis.location?.hostname === 'professional-volokovykh.msk1.amvera.tech';
+  const purposeSelect = (creditChoices.length || layoutOnly) ? select({
     label: 'Назначение', name: 'recordPaymentPurpose', value: '',
     options: [{ value: '', label: currentPurpose }, ...creditChoices],
-  }) : `<div class="field"><span>Назначение</span><strong data-record-payment-purpose-value>${currentPurpose}</strong></div>`;
+  }) : '';
+  const purposeField = layoutOnly
+    ? `<div aria-disabled="true" inert data-record-payment-purpose-preview-only>${purposeSelect}</div>`
+    : purposeSelect || `<div class="field"><span>Назначение</span><strong data-record-payment-purpose-value>${currentPurpose}</strong></div>`;
   const dateField = datePicker({
     label: 'Дата', name: 'recordPaymentCorrectionDate', value: paymentDateValue(payment), showYear: false,
     modalVariant: 'bottom', modalClassName: 'modal--form-sheet', modalSurface: 'app', allowClear: false,
@@ -534,6 +540,7 @@ function createPaymentCorrectionBlock(host, record, payment, { wallets, deposits
   host.insertAdjacentHTML('beforeend', `
     <h3 class="record-payment-section-heading record-payment-section-heading--amount" data-record-payment-correction-summary>${money(payment.total)}</h3>
     <div data-record-payment-purpose-date>${twoColumnLayout(purposeField, dateField, { ariaLabel: 'Назначение и дата' })}</div>
+    ${layoutOnly ? '<p class="ui-list__secondary" role="status">Смена назначения пока недоступна на staging.</p>' : ''}
     ${sourceError
       ? `<div data-record-payment-original-fields><p class="ui-list__secondary" role="status">${escapeHtml(sourceError)}</p></div>`
       : `<div data-record-payment-original-fields><div class="form-grid">

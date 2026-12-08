@@ -2503,10 +2503,17 @@ try {
   await assignment.waitFor({state:'visible'});
   assert.match((await assignment.locator('[data-record-payment-correction-summary]').innerText()).replace(/\s/g,''), /^1000₽$/);
   assert.equal(await assignment.locator('.list-entry').count(),0,'No oversized list cards inside payment correction');
-  const purposeValue=assignment.locator('[data-record-payment-purpose-value]');
-  assert.equal(await purposeValue.innerText(),'Предоплата');
-  assert.equal(await purposeValue.evaluate(el=>el.matches('input,button,select,[tabindex],[contenteditable="true"]')),false,'Purpose is plain information until real reassignment is supported');
-  assert.equal(await assignment.locator('[data-record-payment-purpose-date] [data-ui-select-trigger]').count(),0,'No simulated destination selector');
+  const isStagingPreview=new URL(target).hostname==='professional-volokovykh.msk1.amvera.tech';
+  if(isStagingPreview){
+    const disabledPurpose=assignment.locator('[data-record-payment-purpose-preview-only]');
+    assert.equal(await disabledPurpose.getAttribute('aria-disabled'),'true','Preview-only selector cannot write without available real destinations');
+    assert.equal(await disabledPurpose.evaluate(element=>element.inert),true);
+    assert.match(await disabledPurpose.innerText(),/Предоплата/);
+  } else {
+    const purposeValue=assignment.locator('[data-record-payment-purpose-value]');
+    assert.equal(await purposeValue.innerText(),'Предоплата');
+    assert.equal(await assignment.locator('[data-record-payment-purpose-date] [data-ui-select-trigger]').count(),0,'No unbacked destination selector on other hosts');
+  }
   const gaps = await assignment.evaluate(host=>{
     const summary = host.querySelector('[data-record-payment-correction-summary]').getBoundingClientRect();
     const row = host.querySelector('[data-record-payment-purpose-date] .two-column-layout');
