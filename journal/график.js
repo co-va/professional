@@ -75,10 +75,11 @@ export function renderJournalGraphMode({
     } else {
       onDateFocus(selectedDate);
       if (selectedTimePlan()) {
-        selectionMode = 'set-time';
-        applyButton.textContent = compactAction ? 'Рабочий' : 'Применить время';
+        const working = isWorkingDate(dates[0]);
+        selectionMode = working ? 'set-time' : 'make-working-with-time';
+        applyButton.textContent = working ? 'Сохранить' : 'Рабочий';
         applyButton.classList.remove('ui-button--danger');
-        applyButton.setAttribute('aria-label', 'Применить выбранное время к датам');
+        applyButton.setAttribute('aria-label', working ? 'Сохранить рабочее время' : 'Сделать рабочим с выбранным временем');
       } else {
         selectionMode = isWorkingDate(dates[0]) ? 'make-off' : 'make-working';
         const makeOff = selectionMode === 'make-off';
@@ -91,16 +92,28 @@ export function renderJournalGraphMode({
     if (applyActions) applyActions.hidden = false;
   };
   const guard = (event) => {
-    const calendarButton = event.target.closest('[data-calendar-date]'); if (!calendarButton || !selection || isAllMode() || selectedTimePlan()) return;
-    const date = calendarButton.dataset.calendarDate || ''; if (!date || selection.isSelected(date)) return;
-    const mode = isWorkingDate(date) ? 'make-off' : 'make-working';
-    if (!selectionMode) selectionMode = mode; else if (mode !== selectionMode) { event.preventDefault(); event.stopImmediatePropagation(); }
+    const calendarButton = event.target.closest('[data-calendar-date]');
+    if (!calendarButton || !selection || isAllMode()) return;
+    const date = calendarButton.dataset.calendarDate || '';
+    if (!date || selection.isSelected(date)) return;
+    const [first] = selection.getSelectedDates();
+    if (first && isWorkingDate(first) !== isWorkingDate(date)) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }
   };
   calendarRoot.addEventListener('click', guard, true);
 
   const bindSelection = () => {
     selection?.destroy();
-    selection = initMultiSelect(calendarRoot, { onChange: syncApplyButton });
+    selection = initMultiSelect(calendarRoot, {
+      onChange: (dates) => {
+        if (!dates.length && (selectionMode === 'set-time' || selectionMode === 'make-working-with-time')) {
+          timePlans.delete(timePlanKey());
+        }
+        syncApplyButton(dates);
+      },
+    });
     syncApplyButton([]);
   };
 
@@ -252,7 +265,10 @@ export function renderJournalGraphMode({
     const firstWorkingDay = workingDays.find((day) =>
       String(day?.workplaceId || '') === String(selectedWorkplaceId)
       && String(day?.date || '').startsWith(`${month.getFullYear()}-${String(month.getMonth() + 1).padStart(2, '0')}-`));
-    const base = current || resolveWorkplaceTime(workplaces, selectedWorkplaceId)
+    const [selectedDate] = selection?.getSelectedDates() || [];
+    const selectedDay = selectedDate ? getDay(workingDays, selectedWorkplaceId, selectedDate) : null;
+    const base = current || (selectedDay && getDayTime(selectedDay, workplaces))
+      || resolveWorkplaceTime(workplaces, selectedWorkplaceId)
       || getDayTime(firstWorkingDay, workplaces) || { from: '09:00', to: '18:00' };
 
     return openDayWorkplaceTime({
@@ -298,17 +314,27 @@ export function renderJournalGraphMode({
       openAggregateWorkplaceApply(dates);
       return;
     }
-    if (selectionMode === 'set-time') {
+    if (selectionMode === 'set-time' || selectionMode === 'make-working-with-time') {
       const plan = selectedTimePlan();
       if (!plan) return;
+      const currentDays = getDays();
+      const correcting = selectionMode === 'set-time';
+      if (dates.some((date) => Boolean(getDay(currentDays, selectedWorkplaceId, date)) !== correcting)) {
+        showTimePlanError('График изменился. Выберите даты заново.');
+        workingDays.splice(0, workingDays.length, ...currentDays);
+        startSelectionSession(calendar?.getDisplayedMonth() || initialMonth);
+        return;
+      }
       const result = applyTimetableTimeCorrection({
         dates, workplaceId: selectedWorkplaceId, from: plan.from, to: plan.to,
-        workingDays, createMissing: true,
+        workingDays: currentDays, createMissing: !correcting,
       });
       if (!result.ok) {
         showTimePlanError(result.message);
         return;
       }
+      timePlans.delete(timePlanKey());
+      workingDays.splice(0, workingDays.length, ...getDays());
       startSelectionSession(calendar?.getDisplayedMonth() || initialMonth);
       return;
     }

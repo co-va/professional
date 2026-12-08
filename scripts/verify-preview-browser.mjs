@@ -3063,6 +3063,8 @@ try {
     {date:'2026-01-05',workplaceId:'smoke-day-a',from:'09:00',to:'12:00'},
     {date:'2026-01-05',workplaceId:'smoke-day-b',from:'13:00',to:'17:00'},
     {date:'2026-01-07',workplaceId:'smoke-day-off',from:'09:00',to:'12:00'},
+    {date:'2026-01-09',workplaceId:'smoke-day-b',from:'10:00',to:'18:00'},
+    {date:'2026-01-10',workplaceId:'smoke-day-b',from:'10:00',to:'18:00'},
   ];
   journalTestRecords=[
     ['smoke-journal-record-a','smoke-day-a','10:00','11:00'],
@@ -3164,6 +3166,41 @@ try {
   assert.equal(await graphTime.locator('[name="dayWorkplaceFrom"]').inputValue(),'10:01','Draft hours reopen with the correction');
   await graphTime.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await graphTime.waitFor({state:'detached'});
+  await freeGraphDate.click();
+  const jan9=graphCalendar.locator('[data-calendar-date="2026-01-09"][data-calendar-current-month="true"]');
+  const jan10=graphCalendar.locator('[data-calendar-date="2026-01-10"][data-calendar-current-month="true"]');
+  await jan9.click();
+  assert.equal(await jan9.getAttribute('aria-pressed'),'false','Prepared hours must not allow mixed dates, off-day first');
+  assert.equal(await graphApply.innerText(),'Рабочий');
+  await freeGraphDate.click();
+  await jan9.click();
+  await jan10.click();
+  await graphClock.click();
+  assert.equal(await graphTime.locator('[name="dayWorkplaceTo"]').inputValue(),'18:00','Existing shifts provide the prefilled hours');
+  await graphTime.locator('[data-time-open]').last().click();
+  await graphWheel.locator('[data-time-wheel-type="hours"][data-value="18"].is-selected').waitFor();
+  await graphWheel.locator('[data-time-wheel-type="hours"][data-value="17"][data-cycle="2"]').click();
+  await graphWheel.locator('[data-time-save]').click();
+  await graphWheel.waitFor({state:'detached'});
+  assert.equal(await graphTime.locator('[name="dayWorkplaceTo"]').inputValue(),'17:00');
+  await graphTime.getByRole('button',{name:'Готово',exact:true}).click();
+  await graphTime.waitFor({state:'detached'});
+  await freeGraphDate.click();
+  assert.equal(await freeGraphDate.getAttribute('aria-pressed'),'false','Prepared hours must not allow mixed dates, workday first');
+  assert.equal(await graphApply.innerText(),'Сохранить');
+  assert.match(await jan9.innerText(),/18:00/,'Draft does not change the displayed shift until saved');
+  const saveGraphDays=page.waitForResponse(response=>response.url().endsWith('/business-state/operational/days')&&response.request().method()==='PUT'&&response.ok());
+  await graphApply.click();
+  const savedGraphDays=(await (await saveGraphDays).json()).value;
+  for (const date of ['2026-01-09','2026-01-10']) {
+    assert.equal(savedGraphDays.find(day=>day.workplaceId==='smoke-day-b'&&day.date===date)?.to,'17:00');
+  }
+  assert.ok(!savedGraphDays.some(day=>day.workplaceId==='smoke-day-b'&&day.date==='2026-01-08'),'Correction never writes an off day');
+  assert.match(await jan9.innerText(),/17:00/);
+  assert.match(await jan10.innerText(),/17:00/);
+  await jan9.click();
+  assert.equal(await graphApply.innerText(),'Выходной','Normal day-off action returns after saving hours');
+  await jan9.click();
   await graphButton.click();
   await graphCalendar.waitFor({state:'detached'});
   assert.equal(await graphButton.getAttribute('aria-pressed'),'false');
