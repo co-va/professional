@@ -2101,6 +2101,10 @@ try {
   for(const participant of await conflictParticipants.all()){
     assert.equal(await participant.locator('[data-time-open].ui-select__control').count(),2,'Each salon uses the shared time selectors');
   }
+  await conflictParticipants.first().evaluate(node=>{
+    const [from,to]=node.querySelectorAll('[data-time-value]');
+    from.value='10:00';to.value='13:00';
+  }); // Explicit overlapping draft: the editor can suggest valid times on open.
   await conflictQ.locator('[data-v2-q-header] [data-timetable-conflicts-save]').click();
   assert.match(await conflictQ.locator('[data-timetable-conflict-error]').innerText(),/пересекается/);
   await conflictParticipants.first().locator('[data-time-open]').first().click();
