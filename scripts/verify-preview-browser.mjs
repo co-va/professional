@@ -3720,6 +3720,7 @@ try {
   await desktopSaleX.waitFor({state:'visible',timeout:8000});
   assert.equal(await desktopSaleX.evaluate(node=>Boolean(node.closest('[data-v2-q="true"]'))),false,'Quick sale is not placed inside a Q');
   assert.equal(await desktopSaleX.locator('[data-sale-workplace-picker]').count(),0,'No workspace step in quick sale');
+  await desktopSaleX.locator('[data-sale-products] table thead').waitFor({state:'visible',timeout:8000});
   assert.equal(await desktopSaleX.locator('[data-sale-products] table thead').count(),1,'Quick sale starts with the shared table');
   await desktopSaleX.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await desktopSaleX.waitFor({state:'detached'});
