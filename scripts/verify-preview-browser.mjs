@@ -253,7 +253,7 @@ try {
     {id:'smoke-catalog-b',name:'Гель',brand:'Марка А',category:'Уход',productType:'Гель для ухода',unit:'',listPrice:200},
     {id:'smoke-catalog-c',name:'Крем другой марки',brand:'Марка Б',category:'Красители',unit:'шт.',listPrice:300}];
   const journalWorkplaceFixture=[{key:'smoke-day-a',name:'Тестовое пространство A',from:'09:00',to:'12:00',timeZone:'Europe/Moscow',color:'#AB80DE'},{key:'smoke-day-b',name:'Тестовое пространство B',from:'10:00',to:'13:00',timeZone:'Europe/Moscow',color:'#6CA57C'}];
-  let journalWorkplaces=[],journalDays=[],journalTestProcedures=[],journalTestRecords=[],journalDepositFailure=false;
+  let journalWorkplaces=[],journalDays=[],journalTestProcedures=[],journalTestRecords=[],journalDepositFailure=false,enableJournalList=false;
   let quickSaleUiFixture=false;
   let journalPriceFixture=false, journalPriceSettlement=null, journalPrepaymentFixture=false, prepaymentWrites=0, journalPaidFixture=0, journalSplitAdvance=false, twoReceiptAt='', receiptCorrectionWrites=[];
   let movementWrite=null,orderAssociationWrite=null,smokeCriteria=[];
@@ -356,7 +356,7 @@ try {
         url.pathname.endsWith('/inventory/criteria')?smokeCriteria:
         url.pathname.endsWith('/auth/me')?{account:{id:'preview-smoke',email:'preview@example.invalid'},tenantId:'preview-smoke'}:
         url.pathname.endsWith('/profile')?{profile:{id:'preview-smoke-profile',platformAccountId:'preview-smoke'},workplaces:journalWorkplaces}:
-        url.pathname.endsWith('/saas-access/me')?{tenantId:'preview-smoke',status:'ACTIVE',commercialMode:'LIVE',capabilities:['profile.access','workplaces.access','journal.day.access','journal.month.access','timetable.access','loyalty.deposit.access','loyalty.personal_account.access','finance.cash.access','finance.income_expense.access','inventory.stock.access','inventory.movements.access','inventory.counterparties.access','inventory.order.access','inventory.stocktake.access'].map(key=>({key,valueType:'BOOLEAN',enabled:true}))}:
+        url.pathname.endsWith('/saas-access/me')?{tenantId:'preview-smoke',status:'ACTIVE',commercialMode:'LIVE',capabilities:['profile.access','workplaces.access','journal.day.access','journal.month.access',...(enableJournalList ? ['journal.list.access'] : []),'timetable.access','loyalty.deposit.access','loyalty.personal_account.access','finance.cash.access','finance.income_expense.access','inventory.stock.access','inventory.movements.access','inventory.counterparties.access','inventory.order.access','inventory.stocktake.access'].map(key=>({key,valueType:'BOOLEAN',enabled:true}))}:
         url.pathname.endsWith('/auxiliary-state/wallets/recover')?{wallets:smokeWallets,recovered:[]}:
         url.pathname.endsWith('/auxiliary-state/finance')||url.pathname.endsWith('/auxiliary-state')?{wallets:smokeWallets,investments:[],loans:[]}:
         url.pathname.endsWith('/auxiliary-state/loyalty')?{wallets:smokeWallets,depositPrograms:Array.from({length:4},(_,i)=>({id:'smoke-program-'+i,name:'Тестовый депозит '+(i+1),amount:10000,amountMode:'fixed',status:'active',termMode:'indefinite'}))}:
@@ -2198,6 +2198,7 @@ try {
     {name:'Мытьё',items:[{itemId:'smoke-stock-a',quantity:11,unit:'г'},{itemId:'smoke-stock-b',quantity:22,unit:'мл'}]},
     {name:'Укладка',items:[{itemId:'smoke-stock-a',quantity:33,unit:'г'}]},
   ]}];
+  enableJournalList=true;
   await page.reload({waitUntil:'domcontentloaded',timeout:60000});
   await journalTools.waitFor({state:'visible'});
   await page.evaluate(()=>window.dispatchEvent(new CustomEvent('professional:desktop-journal-date',{detail:{date:new Date(2026,0,5,12)}})));
@@ -2241,6 +2242,7 @@ try {
   await assertListRecords(['smoke-journal-record-a']);
   await journalView('День').click();
   await journalRecordA.waitFor({state:'visible'});
+  enableJournalList=false;
   console.log('PASS: shared Journal workplace selection and data in Day, Month and List, including a day off');
   journalDepositFailure=true;
   await journalRecordA.click();
