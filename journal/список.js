@@ -59,6 +59,7 @@ function recordEntry(record, workplaces, { focus = false, paid = false, amountDu
   const id = recordId(record);
   return v2ListEntry({
     overline: presentation.workplace,
+    fullWidthOverline: true,
     title: name,
     subtitle: record?.person?.phone || '',
     rightTop: [shortDate(record?.date), String(record?.from || '')].filter(Boolean).join(' · '),

@@ -49,3 +49,9 @@
 
 .list-entry.has-fill .list-entry__content{background:var(--list-entry-fill)}
 [data-journal-list-context] .ui-data-table--compact tr.journal-list-table-event>td{background:var(--list-entry-fill)}
+
+/* Opt-in V2 heading: one full-width line above the two detail columns. */
+.list-entry--top-overline .list-entry__content{row-gap:5px}
+.list-entry__overline{grid-column:1/-1;min-width:0;font-size:16px;line-height:1.2}
+.list-entry--top-overline :is(.list-entry__overline,.list-entry__main strong,.list-entry__main small){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.list-entry--top-overline .list-entry__right{align-self:start}

@@ -2786,7 +2786,8 @@ try {
 
   // Isolate filter navigation from the finance and expense-history scenarios.
   enableJournalList=true;
-  journalWorkplaces=[...journalWorkplaceFixture,
+  const longJournalWorkplace = 'Очень длинное название рабочего пространства, которое точно не помещается на экране телефона';
+  journalWorkplaces=[...journalWorkplaceFixture.map(workplace=>workplace.key==='smoke-day-b'?{...workplace,name:longJournalWorkplace}:workplace),
     {key:'smoke-day-off',name:'Тестовое пространство выходного',from:'09:00',to:'12:00',timeZone:'Europe/Moscow'},
   ];
   journalDays=[
@@ -2800,7 +2801,7 @@ try {
     ['smoke-journal-record-b2','smoke-day-b','15:00','15:30'],
   ].map(([id,workplaceId,from,to])=>({id,workplaceId,date:'2026-01-05',from,to,
     historicalVisit:id==='smoke-journal-record-b2'?'Не пришёл':'',
-    person:{key:'smoke-journal-person',name:'Тестовый клиент'},procedures:[{id:'smoke-journal-service',name:'Тестовая услуга записи',cost:1000}]}));
+    person:{key:'smoke-journal-person',name:'Тестовый клиент',phone:'+79999999999'},procedures:[{id:'smoke-journal-service',name:'Тестовая услуга записи',cost:1000}]}));
   await page.clock.setSystemTime(new Date(2026,0,5,12,0));
   await page.reload({waitUntil:'domcontentloaded',timeout:60000});
   await journalTools.waitFor({state:'visible'});
@@ -2831,6 +2832,26 @@ try {
   assert.match(await calendarJan5.innerText(), /2 зап\./, 'Changing Month choice filters calendar immediately');
   await journalView('Список').click();
   await assertListRecords(['smoke-journal-record-b1', 'smoke-journal-record-b2']);
+  const recordCard = page.locator('[data-journal-list-record="smoke-journal-record-b1"]');
+  assert.equal(await recordCard.locator('.list-entry__overline').innerText(),longJournalWorkplace);
+  assert.match(await recordCard.locator('.list-entry__main').innerText(),/Тестовый клиент[\s\S]*\+79999999999/);
+  assert.match(await recordCard.locator('.list-entry__right').innerText(),/05\.01\.26 · 14:00[\s\S]*₽/);
+  const cardLayout = await recordCard.evaluate(card => {
+    const title=card.querySelector('.list-entry__overline');
+    const left=card.querySelector('.list-entry__main').getBoundingClientRect();
+    const right=card.querySelector('.list-entry__right').getBoundingClientRect();
+    const heading=title.getBoundingClientRect();
+    const ellipsis=getComputedStyle(title).textOverflow==='ellipsis'&&title.scrollWidth>title.clientWidth;
+    const height=card.getBoundingClientRect().height;
+    const saved=title.textContent;
+    title.textContent='Салон';
+    const sameHeight=card.getBoundingClientRect().height===height;
+    title.textContent=saved;
+    return {ellipsis,sameHeight,fullFirstLine:heading.top<left.top&&heading.top<right.top&&heading.right>=right.right-1,
+      twoDetailColumns:left.left<right.left&&Math.abs(left.top-right.top)<1};
+  });
+  assert.deepEqual(cardLayout,{ellipsis:true,sameHeight:true,fullFirstLine:true,twoDetailColumns:true});
+  console.log('PASS: Journal V2 workplace is a full first line; long labels do not enlarge the card and the details stay in two columns');
   const listQuery = page.locator('[data-v2-z-header] [data-journal-list-query]');
   const listSearch = listQuery.locator('[data-journal-list-search]');
   const listFilter = listQuery.locator('[data-journal-list-filter]');
