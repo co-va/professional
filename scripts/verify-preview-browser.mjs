@@ -2207,6 +2207,41 @@ try {
   const journalRecordA=page.locator('[data-journal-timeline-host] [data-time-usage="smoke-journal-record-a"]');
   await journalRecordA.waitFor({state:'visible'});
   assert.equal(await page.locator('[data-journal-timeline-host] [data-time-usage]').count(),1);
+  const journalView = label => shell.getByRole('tab', { name: label, exact: true });
+  const calendarJan5 = page.locator('[data-journal-month-calendar] [data-calendar-date="2026-01-05"][data-calendar-current-month="true"]');
+  const assertPickerSelection = async id => {
+    journalPicker = await openJournalPicker();
+    assert.equal(await journalPicker.locator('[data-journal-workplace-choice][aria-pressed="true"]').getAttribute('data-journal-workplace-choice'), id);
+  };
+  const pickSpace = async id => {
+    await journalPicker.locator(`[data-journal-workplace-choice="${id}"]`).click();
+    await journalPicker.waitFor({state:'detached'});
+  };
+  const assertListRecords = async expected => {
+    await page.waitForFunction(count => document.querySelectorAll('[data-journal-list-record]').length === count, expected.length);
+    assert.deepEqual((await page.locator('[data-journal-list-record]').evaluateAll(nodes => nodes.map(node => node.dataset.journalListRecord))).sort(), expected);
+  };
+  await journalView('Месяц').click();
+  assert.match(await calendarJan5.innerText(), /1 зап\./, 'Day choice filters Month');
+  await assertPickerSelection('smoke-day-a');
+  await pickSpace('smoke-day-b');
+  assert.match(await calendarJan5.innerText(), /2 зап\./, 'Changing Month choice filters calendar immediately');
+  await journalView('Список').click();
+  await assertListRecords(['smoke-journal-record-b1', 'smoke-journal-record-b2']);
+  await assertPickerSelection('smoke-day-b');
+  await pickSpace('smoke-day-off');
+  await journalView('День').click();
+  assert.match(await page.locator('[data-journal-timeline-host]').innerText(), /Выходной день/, 'A workplace without a shift stays selected');
+  await journalView('Месяц').click();
+  await assertPickerSelection('smoke-day-off');
+  await pickSpace('smoke-day-a');
+  await calendarJan5.click();
+  await journalRecordA.waitFor({state:'visible'});
+  await journalView('Список').click();
+  await assertListRecords(['smoke-journal-record-a']);
+  await journalView('День').click();
+  await journalRecordA.waitFor({state:'visible'});
+  console.log('PASS: shared Journal workplace selection and data in Day, Month and List, including a day off');
   journalDepositFailure=true;
   await journalRecordA.click();
   const existingRecordQ=page.locator('.record-view-q');

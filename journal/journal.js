@@ -7,7 +7,7 @@ import { isV2DesktopWorkspace, V2_DESKTOP_MEDIA } from '../ui/v2/geometry.js';
 import { getWorkplaceContext, setWorkplaceContext } from '../core/workplace-context.js';
 import { readOnlyReceipt } from '../ui/receipt/index.js';
 import { canUseCapability } from '../core/access.js';
-import { getAllWorkplacesMonthStats, getWorkplaceMonthStats, getWorkplaceMonthStatsMap, getWorkingDayTotalMinutes, getWorkingDays, getWorkplaces, resolveWorkingDayTime } from '../core/workplace-time.js';
+import { getAllWorkplacesMonthStats, getWorkplaceMonthStatsMap, getWorkingDayTotalMinutes, getWorkingDays, getWorkplaces, resolveWorkingDayTime } from '../core/workplace-time.js';
 import { getActiveDayWorkplaces, getAvailableDayWorkplaces } from '../core/day/index.js';
 import { getRecordPaymentState } from '../core/finance/index.js';
 import { readFinanceState } from '../core/finance/data.js';
@@ -25,12 +25,6 @@ import { openJournalExcel } from './excel.js';
 import { openStandaloneSale } from '../core/sale/sale.js';
 
 const JOURNAL_CONTEXT_SCOPE = 'journal';
-const WORKPLACE_CONTEXT_SCOPES = {
-  day: JOURNAL_CONTEXT_SCOPE,
-  month: 'journal:month',
-  graph: 'journal:graph',
-  list: 'journal:list',
-};
 
 const views = [
   { id: 'day', label: 'День', render: renderJournalDay, capability: 'journal.day.access' },
@@ -79,12 +73,8 @@ export function renderJournal(root, options = {}) {
   // The aggregate choice is valid even though it is not a catalog workplace.
   const contextWorkplaces = [...workplaces, { key: ALL_WORKPLACES_ID }];
   const professionalContext = getWorkplaceContext(contextWorkplaces, { scope: JOURNAL_CONTEXT_SCOPE });
-  const workplaceContexts = Object.fromEntries(Object.entries(WORKPLACE_CONTEXT_SCOPES)
-    .map(([mode, scope]) => [mode, getWorkplaceContext(contextWorkplaces, { scope }).workplaceId]));
-  const currentWorkplaceMode = () => activeView === 'month'
-    ? (monthMode === 'graph' ? 'graph' : 'month')
-    : activeView === 'calendar-only' ? 'day' : activeView;
-  let selectedWorkplaceId = workplaceContexts[currentWorkplaceMode()];
+  // All Journal views read and persist one selection, including dates with no shift.
+  let selectedWorkplaceId = professionalContext.workplaceId;
   let selectedDate = professionalContext.date;
   let disposeActiveView = () => {};
   let noteFocusTarget = null;
@@ -93,11 +83,7 @@ export function renderJournal(root, options = {}) {
   root.dataset.journalContext = 'professional';
 
   const persistProfessionalContext = () => {
-    const mode = currentWorkplaceMode();
-    workplaceContexts[mode] = selectedWorkplaceId;
-    setWorkplaceContext({ workplaceId: selectedWorkplaceId, date: selectedDate, scope: WORKPLACE_CONTEXT_SCOPES[mode] });
-    // The Journal date is shared; its Day workplace selection is not.
-    if (mode !== 'day') setWorkplaceContext({ date: selectedDate, scope: JOURNAL_CONTEXT_SCOPE });
+    setWorkplaceContext({ workplaceId: selectedWorkplaceId, date: selectedDate, scope: JOURNAL_CONTEXT_SCOPE });
     options.onCalendarContextChange?.({ date: selectedDate, workplaceId: selectedWorkplaceId });
   };
 
@@ -112,27 +98,12 @@ export function renderJournal(root, options = {}) {
     return String(active[0]?.workplaceId || catalog[0]?.key || '');
   };
 
-  const restoreWorkplaceContext = () => {
-    const candidate = workplaceContexts[currentWorkplaceMode()];
-    selectedWorkplaceId = resolveWorkplaceChoice(candidate);
-    if (selectedWorkplaceId && candidate !== selectedWorkplaceId) persistProfessionalContext();
-  };
-
   const activeDayWorkplaces = () => getActiveDayWorkplaces(selectedDate, getWorkplaces());
   const monthDraftIds = (date = selectedDate) => {
     const key = monthPrefix(date);
     if (!monthDraftWorkplaces.has(key)) monthDraftWorkplaces.set(key, new Set());
     return monthDraftWorkplaces.get(key);
   };
-  const monthWorkplaceVisible = (id, date = selectedDate) => {
-    const key = String(id || '');
-    if (key === ALL_WORKPLACES_ID) return true;
-    const catalog = getWorkplaces();
-    if (!catalog.some((item) => String(item?.key || '') === key)) return false;
-    return monthDraftIds(date).has(key)
-      || getWorkplaceMonthStats(getWorkingDays(), catalog, key, date).days > 0;
-  };
-
   const openDayTime = (workplaceId = '', anchor = null) => {
     const id = String(workplaceId || selectedWorkplaceId || '');
     if (!id || id === ALL_WORKPLACES_ID) return;
@@ -477,7 +448,6 @@ export function renderJournal(root, options = {}) {
             label: inGraph ? 'Месяц' : 'График',
             onSelect: () => {
               monthMode = inGraph ? 'view' : 'graph';
-              restoreWorkplaceContext();
               renderView();
             },
           } : null,
@@ -520,12 +490,13 @@ export function renderJournal(root, options = {}) {
       makeTimetableDayOff({
         date: selectedDate,
         workplaceIds,
-        onSave: () => selectWorkplace(ALL_WORKPLACES_ID),
+        onSave: renderView,
       });
     };
 
+    const dayChoices = [...dayChoice.active, ...dayChoice.available.filter(item => String(item.key) === selectedWorkplaceId)];
     const field = inlineWorkplaceSettings({
-      choices: dayChoice.active,
+      choices: dayChoices,
       workplaceId: selectedWorkplaceId,
       available: dayChoice.available,
       metaPending: true,
@@ -568,7 +539,7 @@ export function renderJournal(root, options = {}) {
         if (id) recordCounts[id] = (recordCounts[id] || 0) + 1;
       }
       return {
-        workplaces: dayChoice.active,
+        workplaces: dayChoices,
         recordCounts,
         aggregateCount,
       };
@@ -599,7 +570,7 @@ export function renderJournal(root, options = {}) {
         workplaces:[...choice.active,...choice.available],workplaceId:selectedWorkplaceId,mode:'month',includeAggregate:false,
         activeIds:choice.activeIds,workplaceStats:choice.stats,aggregateStats:choice.aggregateStats,
         onSelect:id=>{if(id!==ALL_WORKPLACES_ID&&!choice.activeIds.has(id))choice.extra.add(id);selectMonthWorkplace(id);if(id!==ALL_WORKPLACES_ID)afterSelection?.();},
-        onGraph:canUseCapability('timetable.access')?()=>{monthMode=inGraph?'view':'graph';restoreWorkplaceContext();renderView();}:null,
+        onGraph:canUseCapability('timetable.access')?()=>{monthMode=inGraph?'view':'graph';renderView();}:null,
         graphLabel:inGraph?'Месяц':'График',
       });
     }
@@ -654,7 +625,6 @@ export function renderJournal(root, options = {}) {
     if (!displayedViews.some(view => view.id === activeView)) {
       activeView = displayedViews[0]?.id || (desktop() ? 'calendar-only' : 'day');
       monthMode = 'view';
-      restoreWorkplaceContext();
       options.onViewChange?.(activeView);
     }
     dayViewState = null;
@@ -662,14 +632,9 @@ export function renderJournal(root, options = {}) {
     disposeActiveView = () => {};
     graphControls = null;
     const wide = desktop();
-    if (!wide) {
-      const resolved = resolveWorkplaceChoice(selectedWorkplaceId);
-      if (resolved !== selectedWorkplaceId) {
-        selectedWorkplaceId = resolved;
-        if (resolved) persistProfessionalContext();
-      }
-    } else if (activeView === 'month' && !monthWorkplaceVisible(selectedWorkplaceId)) {
-      selectedWorkplaceId = ALL_WORKPLACES_ID;
+    const resolved = resolveWorkplaceChoice(selectedWorkplaceId);
+    if (resolved !== selectedWorkplaceId) {
+      selectedWorkplaceId = resolved;
       persistProfessionalContext();
     }
 
@@ -774,18 +739,12 @@ export function renderJournal(root, options = {}) {
           const month = nextMonth.getMonth();
           const day = Math.min(selectedDate.getDate(), new Date(year, month + 1, 0).getDate());
           selectedDate = new Date(year, month, day);
-          if (desktop() && !monthWorkplaceVisible(selectedWorkplaceId)) {
-            selectedWorkplaceId = ALL_WORKPLACES_ID;
-            if (monthMode === 'graph') graphControls?.selectWorkplace(ALL_WORKPLACES_ID);
-            else renderView();
-          }
           persistProfessionalContext();
         },
         onDateSelect: (nextDate) => {
           selectedDate = nextDate;
           persistProfessionalContext();
           activeView = 'day';
-          restoreWorkplaceContext();
           options.onViewChange?.(activeView);
           renderView();
         },
@@ -807,7 +766,6 @@ export function renderJournal(root, options = {}) {
       initViewNavigation(primaryNavigationRoot, { views: displayedViews, activeView, onChange: (nextView) => {
         if (nextView !== 'month') monthMode = 'view';
         activeView = nextView;
-        restoreWorkplaceContext();
         options.onViewChange?.(activeView);
         renderView();
       } });
@@ -825,7 +783,6 @@ export function renderJournal(root, options = {}) {
     if (!Number.isNaN(nextDate.getTime())) selectedDate = nextDate;
     const targetWorkplaceId = String(detail.workplaceId || '');
     activeView = 'day';
-    restoreWorkplaceContext();
     if (selectedWorkplaceId !== ALL_WORKPLACES_ID && targetWorkplaceId) {
       selectedWorkplaceId = targetWorkplaceId;
     }
@@ -843,7 +800,6 @@ export function renderJournal(root, options = {}) {
     selectedDate = nextDate;
     activeView = 'day';
     monthMode = 'view';
-    restoreWorkplaceContext();
     persistProfessionalContext();
     options.onViewChange?.(activeView);
     renderView();
