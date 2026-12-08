@@ -1,4 +1,4 @@
-import { DATA_EXCHANGE_ICON, WORKPLACES_ICON, WORKING_TIME_ICON, Z_REPORT_ICON, OPERATIONS_MENU_ICON } from '../ui/buttons/index.js';
+import { CALENDAR_ICON, DATA_EXCHANGE_ICON, WORKPLACES_ICON, WORKING_TIME_ICON, Z_REPORT_ICON, OPERATIONS_MENU_ICON } from '../ui/buttons/index.js';
 import { formatReportRubles as formatRubles, formatReportNumber as formatNumber } from '../ui/utils/values.js';
 import { recordDurationHours } from '../core/time/index.js';
 import { viewNavigation, initViewNavigation, ALL_WORKPLACES_ID, modal, mountModal, openDayWorkplaceControl, openSharedProfileSettingsMenu, workspaceHeaderContext, button } from '../ui/ui.js';
@@ -416,6 +416,12 @@ export function renderJournal(root, options = {}) {
     }));
   };
 
+  const toggleMonthGraph = () => {
+    if (activeView !== 'month' || !canUseCapability('timetable.access')) return;
+    monthMode = monthMode === 'graph' ? 'view' : 'graph';
+    renderView();
+  };
+
   const openJournalSettings = () => {
     if (activeView === 'list') {
       openListWorkplaces();
@@ -443,10 +449,7 @@ export function renderJournal(root, options = {}) {
           canUseCapability('timetable.access') ? {
             id: 'calendar-mode',
             label: inGraph ? 'Месяц' : 'График',
-            onSelect: () => {
-              monthMode = inGraph ? 'view' : 'graph';
-              renderView();
-            },
+            onSelect: toggleMonthGraph,
           } : null,
           inGraph ? {
             id: 'graph-time',
@@ -562,13 +565,10 @@ export function renderJournal(root, options = {}) {
     }
     if(activeView==='month'){
       const choice=monthWorkplaceChoices({withStats:true});
-      const inGraph=monthMode==='graph';
       return openJournalWorkplaceDropdown(anchor,{
         workplaces:[...choice.active,...choice.available],workplaceId:selectedWorkplaceId,mode:'month',includeAggregate:false,
         activeIds:choice.activeIds,workplaceStats:choice.stats,aggregateStats:choice.aggregateStats,
         onSelect:id=>{if(id!==ALL_WORKPLACES_ID&&!choice.activeIds.has(id))choice.extra.add(id);selectMonthWorkplace(id);if(id!==ALL_WORKPLACES_ID)afterSelection?.();},
-        onGraph:canUseCapability('timetable.access')?()=>{monthMode=inGraph?'view':'graph';renderView();}:null,
-        graphLabel:inGraph?'Месяц':'График',
       });
     }
     const recordCounts={};const records=getJournalListRecords();
@@ -641,8 +641,14 @@ export function renderJournal(root, options = {}) {
       : '<div data-journal-period-navigation></div>';
     const creationButton=button(OPERATIONS_MENU_ICON,{data:'data-journal-create-menu aria-haspopup="dialog"',aria:'Действия',className:'journal-create-menu-button'});
     const toolbar = wide ? `<div class="v2-journal-desktop-toolbar"><div data-journal-primary-navigation>${primaryNavigation}</div><div data-journal-secondary-navigation>${activeView === 'list' ? '' : secondaryNavigation}</div><div class="v2-journal-desktop-actions">${activeView === 'day' ? button('Сегодня',{variant:'secondary',data:'data-journal-today'}) + button('Z-отчёт',{variant:'secondary',data:'data-journal-day-report'}) : ''}${activeView === 'list' ? button(DATA_EXCHANGE_ICON,{variant:'secondary',className:'v2-journal-excel-icon',data:'data-journal-direct-excel title="Обмен данными" aria-haspopup="dialog"',aria:'Обмен данными'}) : ''}${creationButton}</div></div>` : '';
-    const mobileActions=wide?'':'<div class="ui-header-actions" data-journal-mobile-actions>'+
+    const graphActive = activeView === 'month' && monthMode === 'graph';
+    const graphLabel = graphActive ? 'Вернуться к месяцу' : 'График';
+    const mobileGraph = activeView === 'month' && canUseCapability('timetable.access')
+      ? button(CALENDAR_ICON, { variant: 'secondary', data: 'data-journal-mobile-graph aria-pressed="'+graphActive+'" title="'+graphLabel+'"', aria: graphLabel })
+      : '';
+    const mobileActions=wide?'':'<div class="ui-header-actions" data-journal-mobile-actions">'+
       button(WORKPLACES_ICON,{variant:'secondary',data:'data-journal-mobile-workplaces data-v2-anchor-width="280" aria-haspopup="dialog"',aria:'Рабочее пространство'})+
+      mobileGraph+
       (activeView==='day'||(activeView==='month'&&monthMode==='graph')?button(WORKING_TIME_ICON,{variant:'secondary',data:'data-journal-mobile-time data-ui-toolbar-picker data-v2-anchor-width="240"',aria:'Рабочее время',disabled:activeView==='day'}):'')+
       (activeView==='day'||(activeView==='month'&&monthMode!=='graph')?button(Z_REPORT_ICON,{variant:'secondary',data:'data-journal-mobile-report',aria:'Z-отчёт',disabled:activeView==='day'}):'')+
       (activeView==='list'?button(DATA_EXCHANGE_ICON,{variant:'secondary',data:'data-journal-mobile-excel',aria:'Обмен данными'}):'')+creationButton+'</div>';
@@ -657,6 +663,7 @@ export function renderJournal(root, options = {}) {
       else if(graphControls?.canEditTime?.())graphControls.openTime();
       else openMobileWorkplaces(workplaceButton,()=>graphControls?.openTime?.());
     });
+    mobileTools?.querySelector('[data-journal-mobile-graph]')?.addEventListener('click',toggleMonthGraph);
     mobileTools?.querySelector('[data-journal-mobile-report]')?.addEventListener('click',openJournalZReport);
     mobileTools?.querySelector('[data-journal-mobile-excel]')?.addEventListener('click',event=>openJournalExcel(document.body,{anchor:event.currentTarget,onImported:()=>renderView()}));
     const primaryNavigationRoot = wide ? headerRows[0]?.querySelector('[data-journal-primary-navigation]') : headerRows[1] || null;
