@@ -12,5 +12,5 @@
 
 /* Compact color is an ordinary selector with a swatch instead of a text value. */
 .color-picker__compact .color-picker__swatch{flex:1 1 auto;min-width:0;width:auto;height:calc(var(--ui-selector-control-height) / 2)}
-.time-range-fields.time-range-fields--with-color{grid-template-columns:minmax(0,.7fr) repeat(2,minmax(0,1fr));align-items:end}
-.time-range-fields--with-color>*{min-width:0}
+.journal-color-date-fields{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:10px;align-items:end}
+.journal-color-date-fields>*{min-width:0}

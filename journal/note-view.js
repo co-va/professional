@@ -89,6 +89,7 @@ export function openNoteView(noteOrId, {
       const patch = readProfessionalNoteEditor(form, {
         currentContext: current.context || { scope: 'professional' },
         fallbackDate: current.date,
+        fallbackColor: current.color,
       });
       if (!patch.date) return openNotice({ title: 'Заметка', message: 'Укажите дату заметки.' });
       if (!patch.title && !patch.text) return openNotice({ title: 'Заметка', message: 'Укажите наименование или текст заметки.' });

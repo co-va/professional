@@ -256,6 +256,7 @@ try {
   let journalWorkplaces=[],journalDays=[],journalTestProcedures=[],journalTestRecords=[],journalTestEvents=[],journalDepositFailure=false,enableJournalList=false;
   let journalTestEventDeleted=false;
   let journalTestPeople=[];
+  let journalTestNotes=[];
   let quickSaleUiFixture=false;
   let journalPriceFixture=false, journalPriceSettlement=null, journalPrepaymentFixture=false, prepaymentWrites=0, journalPaidFixture=0, journalSplitAdvance=false, twoReceiptAt='', receiptCorrectionWrites=[];
   let movementWrite=null,orderAssociationWrite=null,smokeCriteria=[];
@@ -303,6 +304,11 @@ try {
         journalTestEvents=journalTestEvents.filter(row=>row.id!==id);
         journalTestEventDeleted=true;
         return r.fulfill({status:200,contentType:'application/json',body:'{}'});
+      }
+      if(/\/notes\/[^/]+$/.test(url.pathname)&&r.request().method()==='PUT'){
+        const {note}=r.request().postDataJSON();
+        journalTestNotes=[...journalTestNotes.filter(row=>row.id!==note.id),note];
+        return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(note)});
       }
       if(url.pathname.endsWith('/events')&&r.request().method()==='GET'){
         return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(journalTestEvents)});
@@ -379,7 +385,7 @@ try {
         url.pathname.endsWith('/loyalty/deposits/smoke-issued-1/settings')?{depositId:'smoke-issued-1',visibleToPersonOverride:r.request().postDataJSON()?.visibleToPerson}:
         url.pathname.endsWith('/loyalty/deposits')?[{depositId:'smoke-issued-1',programId:'smoke-program-0',programName:'Тестовый депозит 1',person:{key:'smoke-person',name:'Тестовый клиент',uei:'T001'},status:'active',balance:10000,fundedAmount:10000,cardSequence:1,fundedAt:'2026-01-01T10:00:00Z',terms:{amount:10000,amountMode:'fixed',termMode:'indefinite'},history:[{operationId:'smoke-funding',kind:'deposit-funding',direction:'in',amount:10000,occurredAt:'2026-01-01T10:00:00Z',recordedAt:'2026-01-02T10:00:00Z',origin:'application',walletName:'Наличные',recordId:'smoke-record'}]},{depositId:'smoke-issued-debt',programId:'smoke-program-0',programName:'Тестовый депозит 1',person:{key:'smoke-debt-person',name:'Долг'},status:'active',balance:20000,fundedAmount:20000,cardSequence:2,fundedAt:'2025-01-01T10:00:00Z',terms:{amount:50000,amountMode:'fixed',termMode:'dated',termStartDate:'2025-01-01',termEndDate:'2099-12-31'},history:[]},{depositId:'smoke-issued-future',programId:'smoke-program-0',programName:'Тестовый депозит 1',person:{key:'smoke-future-person',name:'Будущая карта'},status:'active',balance:20000,fundedAmount:20000,cardSequence:3,fundedAt:'2025-01-01T10:00:00Z',terms:{amount:50000,amountMode:'fixed',termMode:'dated',termStartDate:'2099-01-01',termEndDate:'2099-12-31'},history:[]}]:
         url.pathname.endsWith('/loyalty/personal-accounts')?[{personKey:'smoke-person',hasActivity:true,balance:0,debtTotal:0,movements:[{id:'smoke-event',kind:'funding',amount:100,occurredAt:'2026-01-01T10:00:00Z'}],debts:[]}]:
-        (url.pathname.endsWith('/business-state/journal') || (enableJournalList && (journalTestEvents.length || journalTestEventDeleted) && url.pathname.endsWith('/business-state')))?{records:[{id:'smoke-recipe-record',date:'2026-01-02',from:'10:00',to:'11:00',person:{key:'smoke-movement-person',uei:'T003',name:'Тестовый клиент'},procedures:[{id:'smoke-movement-procedure',name:'Тестовая процедура'},{id:'smoke-haircut',name:'Стрижка'}],consumablesPosted:true,consumableTemplates:[{procedureId:'smoke-movement-procedure',groups:[{name:'Корни',items:[{itemId:'smoke-stock-a',quantity:10,unit:'г'}]},{name:'Своя формула',items:[{itemId:'smoke-stock-a',quantity:20,unit:'г'}]}]}]},...journalTestRecords],recordEvents:[],events:journalTestEvents,people:journalTestPeople,uei:{
+        (url.pathname.endsWith('/business-state/journal') || (enableJournalList && (journalTestEvents.length || journalTestEventDeleted) && url.pathname.endsWith('/business-state')))?{records:[{id:'smoke-recipe-record',date:'2026-01-02',from:'10:00',to:'11:00',person:{key:'smoke-movement-person',uei:'T003',name:'Тестовый клиент'},procedures:[{id:'smoke-movement-procedure',name:'Тестовая процедура'},{id:'smoke-haircut',name:'Стрижка'}],consumablesPosted:true,consumableTemplates:[{procedureId:'smoke-movement-procedure',groups:[{name:'Корни',items:[{itemId:'smoke-stock-a',quantity:10,unit:'г'}]},{name:'Своя формула',items:[{itemId:'smoke-stock-a',quantity:20,unit:'г'}]}]}]},...journalTestRecords],recordEvents:[],events:journalTestEvents,notes:journalTestNotes,people:journalTestPeople,uei:{
           relations:Object.fromEntries(journalTestPeople.filter(person=>person.uei).map(person=>['person:'+person.key,person.uei])),
           entities:Object.fromEntries(journalTestPeople.filter(person=>person.uei).map(person=>[person.uei,{uei:person.uei,owner:'person:'+person.key,members:['person:'+person.key]}])),
         }}:
@@ -2066,11 +2072,15 @@ try {
     assert.equal(await color.getAttribute('aria-label'),'Цвет');
     assert.doesNotMatch(await color.innerText(),/Выбор цвета/);
     const [day,swatch,from,to]=await Promise.all([date,color,times.first(),times.last()].map(control=>control.boundingBox()));
-    assert.ok(day.y+day.height<=swatch.y && swatch.x+swatch.width<=from.x && from.x+from.width<=to.x
-      && Math.abs(swatch.y-from.y)<1 && Math.abs(from.y-to.y)<1,'Date above; color, From and To on the same row');
+    assert.ok(swatch.x+swatch.width<=day.x && Math.abs(swatch.y-day.y)<1
+      && day.y+day.height<=from.y && from.x+from.width<=to.x && Math.abs(from.y-to.y)<1,'Color and Date above; From and To together below');
+    assert.equal(await date.getAttribute('aria-label'),'Дата');
+    assert.equal(await date.locator('..').locator(':scope > span').count(),0,'No duplicate Date label');
     assert.equal(await color.evaluate(node=>getComputedStyle(node).borderRadius),await times.first().evaluate(node=>getComputedStyle(node).borderRadius));
   };
   await checkJournalSelectors(noteForm);
+  assert.equal(await noteForm.locator('[data-date-picker-open] .ui-select__value').innerText(),'Дата');
+  assert.equal(await noteForm.locator('[data-color-value]').inputValue(),'#CFC3FF');
   const noteColor=noteForm.locator('[data-color-open]');
   await noteColor.click();
   const notePalette=page.locator('.v2-layer-portal.is-anchored .modal--color-dropdown');
@@ -2991,8 +3001,9 @@ try {
   await eventForm.locator('[name="description"]').fill('Вернусь через полчаса');
   await checkJournalSelectors(eventForm);
   assert.equal(await eventForm.locator('[name="date"]').inputValue(),'2026-01-05');
+  assert.equal(await eventForm.locator('[data-color-value]').inputValue(),'#777A7D');
   await eventForm.locator('[data-color-open]').click();
-  const chosenEventColor = page.locator('.v2-layer-portal.is-anchored .modal--color-dropdown [data-color-option]').first();
+  const chosenEventColor = page.locator('.v2-layer-portal.is-anchored .modal--color-dropdown [data-color-option="#9D4EDD"]');
   const eventColor = await chosenEventColor.getAttribute('data-color-option');
   await chosenEventColor.click();
   const [eventSave] = await Promise.all([
@@ -3073,6 +3084,8 @@ try {
   const eventEditor=eventDetail.locator('[data-event-edit-form]');
   await eventEditor.waitFor({state:'visible'});
   await checkJournalSelectors(eventEditor);
+  assert.equal(await eventEditor.locator('[data-color-value]').inputValue(),eventColor);
+  assert.equal(await eventEditor.locator('[data-color-swatch]').evaluate(node=>getComputedStyle(node).backgroundColor),'rgb(157, 78, 221)','The persisted purple event swatch survives a reload and opening the editor');
   assert.equal(await eventDelete.count(),0,'Destructive action is absent in edit mode');
   await assertActionPair(eventEditor.locator('[data-event-cancel]'),eventEditor.locator('[type="submit"]'));
   await eventEditor.locator('[data-event-cancel]').click();
@@ -3084,7 +3097,9 @@ try {
       && response.request().method()==='PUT' && response.ok()),
     eventEditor.locator('[type="submit"]').click(),
   ]);
-  assert.equal((await eventUpdate.json()).description,'Обновлённое описание');
+  const updatedEvent=await eventUpdate.json();
+  assert.equal(updatedEvent.description,'Обновлённое описание');
+  assert.equal(updatedEvent.color,eventColor,'Editing description never overwrites the saved color');
   await eventDelete.waitFor({state:'visible'});
   assert.match(await eventDetail.innerText(),/Обновлённое описание/);
   const confirmEvent = page.locator('[data-v2-delete-confirmation]:has([data-event-delete-confirm])');
@@ -3109,7 +3124,26 @@ try {
   await eventDetail.waitFor({state:'detached'});
   await eventInList.waitFor({state:'detached'});
   await assertListRecords(['smoke-journal-record-a']);
+  journalTestNotes=[{id:'smoke-saved-colored-note',date:'2026-01-05',title:'Заметка с выбранным цветом',text:'Исходный текст',color:'#63E6BE'}];
+  await page.reload({waitUntil:'domcontentloaded',timeout:60000});
+  await journalTools.waitFor({state:'visible'});
+  if(await journalView('День').getAttribute('aria-selected')!=='true') await journalView('День').click();
+  await page.evaluate(()=>window.dispatchEvent(new CustomEvent('professional:desktop-journal-date',{detail:{date:new Date(2026,0,5,12)}})));
+  await page.locator('[data-note-reel="smoke-saved-colored-note"]').click();
+  await page.locator('[data-note-view-edit]').click();
+  const noteEditor=page.locator('[data-professional-note-edit-form]');
+  await checkJournalSelectors(noteEditor);
+  assert.equal(await noteEditor.locator('[data-color-value]').inputValue(),'#63E6BE');
+  assert.equal(await noteEditor.locator('[data-color-swatch]').evaluate(node=>getComputedStyle(node).backgroundColor),'rgb(99, 230, 190)');
+  await noteEditor.locator('[name="text"]').fill('Изменённый текст');
+  const [noteUpdated]=await Promise.all([
+    page.waitForResponse(response=>new URL(response.url()).pathname.endsWith('/notes/smoke-saved-colored-note')
+      && response.request().method()==='PUT' && response.ok()),
+    page.locator('[data-professional-note-save]').click(),
+  ]);
+  assert.equal((await noteUpdated.json()).color,'#63E6BE','Editing note text preserves the saved custom color');
   enableJournalList=false;
+  console.log('PASS: Event and Note editors preserve saved colors; Date and Color top row, From and To below');
   console.log('PASS: Event create and preview use X; preview title and left/right actions, edit saves, cancel preserves event and only explicit confirmation deletes it');
   console.log('PASS: saved colored Event shares Journal List with records, filters by type/search/workplace and opens the same Day Event X after reload');
 

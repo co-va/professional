@@ -40,6 +40,7 @@ export function createJournalNoteFlow({ owner, date, onCreated = () => {} } = {}
     Object.assign(state, readProfessionalNoteEditor(form, {
       currentContext: { scope: 'professional' },
       fallbackDate: '',
+      fallbackColor: state.color,
     }));
   };
 

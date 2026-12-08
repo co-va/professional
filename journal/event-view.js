@@ -3,18 +3,13 @@ import { isoDateLabel as dateLabel } from '../ui/utils/date-time.js';
 import { actionBlock } from '../ui/page/page.js';
 import {
   button,
-  colorPicker,
-  datePicker,
   field,
-  initColorPickers,
-  initDatePickers,
-  initTimePickers,
   modal,
   mountModal,
   openNotice,
   textareaField,
-  timePicker,
 } from '../ui/ui.js';
+import { initJournalScheduleFields, journalScheduleFields, readJournalColor } from './schedule-fields.js';
 import { checkTimeAvailability, timeToMinutes } from '../core/time/index.js';
 import { createEvent, readEvent, removeEvent, updateEvent } from '../core/event/index.js';
 import { getNotesForTarget } from '../core/note/index.js';
@@ -94,19 +89,12 @@ export function openEventView(eventOrId, { onClose = () => {} } = {}) {
     if (!root || !current) return;
     sheet?.setAttribute('aria-label', 'Редактировать событие');
     root.innerHTML = `<form class="form-grid" data-event-edit-form>
-      ${datePicker({ label: 'Дата', name: 'date', value: current.date, allowClear: false, anchored: true, modalSurface: 'app' })}
-      <div class="time-range-fields time-range-fields--with-color">
-        ${colorPicker({ name: 'color', value: current.color || '#777A7D', compact: true })}
-        ${timePicker({ label: 'С', name: 'from', value: current.from, minuteStep: 1 })}
-        ${timePicker({ label: 'До', name: 'to', value: current.to, minuteStep: 1 })}
-      </div>
+      ${journalScheduleFields({ ...current, color: current.color || '#777A7D' })}
       ${field({ label: 'Наименование', name: 'title', value: current.title, required: true })}
       ${textareaField({ label: 'Описание', name: 'description', value: current.description, rows: 6 })}
       ${actionBlock(button('Отмена', { variant: 'secondary', data: 'data-event-cancel' }) + button('Сохранить', { type: 'submit' }))}
     </form>`;
-    initDatePickers(root);
-    initTimePickers(root);
-    initColorPickers(root);
+    initJournalScheduleFields(root);
     root.querySelector('[data-event-cancel]')?.addEventListener('click', renderRead);
     root.querySelector('[data-event-edit-form]')?.addEventListener('submit', async (event) => {
       event.preventDefault();
@@ -140,7 +128,7 @@ export function openEventView(eventOrId, { onClose = () => {} } = {}) {
         description: String(data.get('description') || '').trim(),
         from,
         to,
-        color: String(data.get('color') || '#777A7D'),
+        color: readJournalColor(data, before.color || '#777A7D', form),
       };
       const submit = form.querySelector('[type="submit"]');
       if (submit) submit.disabled = true;
