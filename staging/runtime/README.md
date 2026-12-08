@@ -1,0 +1,7 @@
+# Isolated Professional receipt staging
+
+This branch builds only a separate test environment. Do **not** link it to the existing shared Professional project, production deployment, or a production database. It packages the Professional candidate and exact Core commit `0e4377aef2207bef10faeff1210d7ae5b25f6f6e`. The bundled PostgreSQL is loopback-only, stores synthetic data in `/data/receipt-staging-pg`, and does not accept an external DATABASE_URL. Core and Professional use loopback routes. The gateway does not proxy to the production API and does not expose Core's internal payment routes.
+
+For a new isolated Amvera project, link this exact branch. Set `ISOLATED_RECEIPT_STAGING=true` and `FRONTEND_ORIGIN` to **only the new dedicated test hostname**. Set `OWNER_EMAIL` to an address at `staging.invalid`, with a new `OWNER_PASSWORD` of at least 16 characters, and use new independent secret values for `JWT_SECRET`, `INTERNAL_PAYMENT_CREDIT_KEY`, and `STAGING_DATABASE_PASSWORD` (the last must be 32–128 hex characters). Do not use any existing production tokens, database URLs, or passwords. Attach persistent Amvera storage at `/data` for repeated tests.
+
+After deploy, check HTTP `/api/health`, `X-CO-VA-Preview: isolated-staging`, and `/__preview_revision`, then use the synthetic login. Journal fixture «Анна Тест» for the current day has one payment split between two wallets and a synthetic deposit programme. Exercise wallet correction or deposit credit only on this new host. Do not send the staging password in a visible build log or commit.

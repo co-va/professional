@@ -1,0 +1,50 @@
+name: Isolated receipt staging image
+on:
+  push:
+    branches: [candidate/isolated-receipt-staging]
+permissions:
+  contents: read
+jobs:
+  verify-staging-image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build isolated staging image
+        run: docker build --progress=plain -t receipt-staging .
+      - name: Start separate staging database and verify the actual gateway
+        shell: bash
+        run: |
+          set -euo pipefail
+          owner_password=$(openssl rand -hex 18)
+          root=http://127.0.0.1:3000
+          id=$(docker run -d -p 127.0.0.1:3000:3000 \
+            -e ISOLATED_RECEIPT_STAGING=true -e FRONTEND_ORIGIN="$root" \
+            -e OWNER_EMAIL=receipts@staging.invalid -e OWNER_PASSWORD="$owner_password" \
+            -e JWT_SECRET="$(openssl rand -hex 32)" \
+            -e INTERNAL_PAYMENT_CREDIT_KEY="$(openssl rand -hex 32)" \
+            -e STAGING_DATABASE_PASSWORD="$(openssl rand -hex 32)" receipt-staging)
+          trap 'docker logs "$id" 2>&1 || true; docker rm -f "$id" >/dev/null' EXIT
+          for n in {1..100}; do
+            if curl -fsS "$root/api/health" >/dev/null 2>&1; then break; fi
+            test "$(docker inspect -f '{{.State.Running}}' "$id")" = true
+            sleep 2
+          done
+          curl -fsS "$root/api/health"
+          curl -fsSI "$root/" | grep -qi 'x-co-va-preview: isolated-staging'
+          test "$(curl -sS -o /dev/null -w '%{http_code}' "$root/api/internal/professional/payment-credits/staging-receipt-split")" = 404
+          token=$(jq -nc --arg pass "$owner_password" '{email:"receipts@staging.invalid",password:$pass}' \
+            | curl -fsS -H 'Content-Type: application/json' --data-binary @- "$root/api/auth/login" \
+            | jq -er '.accessToken')
+          url="$root/api/professional/finance/payment-credits/staging-receipt-split"
+          curl -fsS -H "Authorization: Bearer $token" "$url" | jq -e '.targets | any(.label == "Тестовый депозит 20%")'
+          body='{"requestId":"receipt-staging-proof-001","destination":"program:deposit:receipt-stage-deposit"}'
+          touch /tmp/ledger-before /tmp/ledger-after
+          sql="SELECT \"entryId\",\"walletId\",amount,direction,\"occurredAt\" FROM \"FinanceLedgerEntry\" ORDER BY \"entryId\""
+          docker exec -u postgres "$id" psql -d receipt_staging -Atc "$sql" >/tmp/ledger-before
+          curl -fsS -H "Authorization: Bearer $token" -H 'Content-Type: application/json' -d "$body" "$url" | jq -e '.replayed == false'
+          curl -fsS -H "Authorization: Bearer $token" -H 'Content-Type: application/json' -d "$body" "$url" | jq -e '.replayed == true'
+          docker exec -u postgres "$id" psql -d receipt_staging -Atc "$sql" >/tmp/ledger-after
+          diff -u /tmp/ledger-before /tmp/ledger-after
