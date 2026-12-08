@@ -254,6 +254,7 @@ try {
     {id:'smoke-catalog-c',name:'Крем другой марки',brand:'Марка Б',category:'Красители',unit:'шт.',listPrice:300}];
   const journalWorkplaceFixture=[{key:'smoke-day-a',name:'Тестовое пространство A',from:'09:00',to:'12:00',timeZone:'Europe/Moscow',color:'#AB80DE'},{key:'smoke-day-b',name:'Тестовое пространство B',from:'10:00',to:'13:00',timeZone:'Europe/Moscow',color:'#6CA57C'}];
   let journalWorkplaces=[],journalDays=[],journalTestProcedures=[],journalTestRecords=[],journalTestEvents=[],journalDepositFailure=false,enableJournalList=false;
+  let journalTestEventDeleted=false;
   let quickSaleUiFixture=false;
   let journalPriceFixture=false, journalPriceSettlement=null, journalPrepaymentFixture=false, prepaymentWrites=0, journalPaidFixture=0, journalSplitAdvance=false, twoReceiptAt='', receiptCorrectionWrites=[];
   let movementWrite=null,orderAssociationWrite=null,smokeCriteria=[];
@@ -295,6 +296,12 @@ try {
         const {event}=r.request().postDataJSON();
         journalTestEvents=[...journalTestEvents.filter(row=>row.id!==event.id),event];
         return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(event)});
+      }
+      if(/\/events\/[^/]+$/.test(url.pathname)&&r.request().method()==='DELETE'){
+        const id=decodeURIComponent(url.pathname.split('/').at(-1));
+        journalTestEvents=journalTestEvents.filter(row=>row.id!==id);
+        journalTestEventDeleted=true;
+        return r.fulfill({status:200,contentType:'application/json',body:'{}'});
       }
       if(url.pathname.endsWith('/events')&&r.request().method()==='GET'){
         return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(journalTestEvents)});
@@ -371,7 +378,7 @@ try {
         url.pathname.endsWith('/loyalty/deposits/smoke-issued-1/settings')?{depositId:'smoke-issued-1',visibleToPersonOverride:r.request().postDataJSON()?.visibleToPerson}:
         url.pathname.endsWith('/loyalty/deposits')?[{depositId:'smoke-issued-1',programId:'smoke-program-0',programName:'Тестовый депозит 1',person:{key:'smoke-person',name:'Тестовый клиент',uei:'T001'},status:'active',balance:10000,fundedAmount:10000,cardSequence:1,fundedAt:'2026-01-01T10:00:00Z',terms:{amount:10000,amountMode:'fixed',termMode:'indefinite'},history:[{operationId:'smoke-funding',kind:'deposit-funding',direction:'in',amount:10000,occurredAt:'2026-01-01T10:00:00Z',recordedAt:'2026-01-02T10:00:00Z',origin:'application',walletName:'Наличные',recordId:'smoke-record'}]},{depositId:'smoke-issued-debt',programId:'smoke-program-0',programName:'Тестовый депозит 1',person:{key:'smoke-debt-person',name:'Долг'},status:'active',balance:20000,fundedAmount:20000,cardSequence:2,fundedAt:'2025-01-01T10:00:00Z',terms:{amount:50000,amountMode:'fixed',termMode:'dated',termStartDate:'2025-01-01',termEndDate:'2099-12-31'},history:[]},{depositId:'smoke-issued-future',programId:'smoke-program-0',programName:'Тестовый депозит 1',person:{key:'smoke-future-person',name:'Будущая карта'},status:'active',balance:20000,fundedAmount:20000,cardSequence:3,fundedAt:'2025-01-01T10:00:00Z',terms:{amount:50000,amountMode:'fixed',termMode:'dated',termStartDate:'2099-01-01',termEndDate:'2099-12-31'},history:[]}]:
         url.pathname.endsWith('/loyalty/personal-accounts')?[{personKey:'smoke-person',hasActivity:true,balance:0,debtTotal:0,movements:[{id:'smoke-event',kind:'funding',amount:100,occurredAt:'2026-01-01T10:00:00Z'}],debts:[]}]:
-        (url.pathname.endsWith('/business-state/journal') || (enableJournalList && journalTestEvents.length && url.pathname.endsWith('/business-state')))?{records:[{id:'smoke-recipe-record',date:'2026-01-02',from:'10:00',to:'11:00',person:{key:'smoke-movement-person',uei:'T003',name:'Тестовый клиент'},procedures:[{id:'smoke-movement-procedure',name:'Тестовая процедура'},{id:'smoke-haircut',name:'Стрижка'}],consumablesPosted:true,consumableTemplates:[{procedureId:'smoke-movement-procedure',groups:[{name:'Корни',items:[{itemId:'smoke-stock-a',quantity:10,unit:'г'}]},{name:'Своя формула',items:[{itemId:'smoke-stock-a',quantity:20,unit:'г'}]}]}]},...journalTestRecords],recordEvents:[],events:journalTestEvents,people:[]}:
+        (url.pathname.endsWith('/business-state/journal') || (enableJournalList && (journalTestEvents.length || journalTestEventDeleted) && url.pathname.endsWith('/business-state')))?{records:[{id:'smoke-recipe-record',date:'2026-01-02',from:'10:00',to:'11:00',person:{key:'smoke-movement-person',uei:'T003',name:'Тестовый клиент'},procedures:[{id:'smoke-movement-procedure',name:'Тестовая процедура'},{id:'smoke-haircut',name:'Стрижка'}],consumablesPosted:true,consumableTemplates:[{procedureId:'smoke-movement-procedure',groups:[{name:'Корни',items:[{itemId:'smoke-stock-a',quantity:10,unit:'г'}]},{name:'Своя формула',items:[{itemId:'smoke-stock-a',quantity:20,unit:'г'}]}]}]},...journalTestRecords],recordEvents:[],events:journalTestEvents,people:[]}:
         url.pathname.endsWith('/business-state/operational')?{procedures:[{id:'smoke-movement-procedure',name:'Тестовая процедура'},...journalTestProcedures],days:journalDays}:
         url.pathname.endsWith('/auth/email-verification/status')?{email:'preview@example.invalid',verified:true}:{};
       if (url.pathname.endsWith('/business-state/operational')) await operationalReady;
@@ -2912,6 +2919,28 @@ try {
   await eventInDay.click();
   await eventDetail.waitFor({state:'visible'});
   const dayEventPreview = await eventDetail.innerText();
+  const eventQ = page.locator('.user-event-detail-q');
+  const eventEdit = eventQ.locator('[data-v2-q-header] [data-event-edit]');
+  const eventDelete = eventQ.locator('[data-v2-q-header] [data-event-delete]');
+  await eventEdit.waitFor({state:'visible'});
+  await eventDelete.waitFor({state:'visible'});
+  const headerGeometry = await eventEdit.evaluate(edit => {
+    const header=edit.closest('[data-v2-q-header]');
+    const trash=header.querySelector('[data-event-delete]');
+    const back=header.querySelector('[data-v2-z-dismiss]').getBoundingClientRect();
+    const [left,right]=[trash,edit].map(node=>node.getBoundingClientRect());
+    const row=edit.parentElement.getBoundingClientRect();
+    const style=getComputedStyle(trash);
+    return {nearBack:left.left>=back.left && left.left-back.right<24,
+      sameRow:Math.abs(left.y-right.y)<1 && Math.abs(back.y+back.height/2-right.y-right.height/2)<20,
+      oppositeSides:left.left===row.left && right.right===row.right && right.left>left.right+32,
+      redOutline:style.color===getComputedStyle(document.documentElement).getPropertyValue('--ui-delete-foreground').trim()
+        || style.color==='rgb(235, 76, 66)',
+      transparent:style.backgroundColor==='rgba(0, 0, 0, 0)',
+      darkEdit:getComputedStyle(edit).backgroundColor!==style.backgroundColor};
+  });
+  assert.deepEqual(headerGeometry,{nearBack:true,sameRow:true,oppositeSides:true,redOutline:true,transparent:true,darkEdit:true});
+  assert.equal(await eventQ.locator('[data-v2-q-body] button').count(),0,'Event preview has no bottom actions');
   await eventDetail.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await eventDetail.waitFor({state:'detached'});
   await journalView('Список').click();
@@ -2953,7 +2982,32 @@ try {
   await eventInList.click();
   await eventDetail.waitFor({state:'visible'});
   assert.equal(await eventDetail.innerText(),dayEventPreview,'Saved event opens after reload');
+  await eventEdit.click();
+  const eventEditor=eventDetail.locator('[data-event-edit-form]');
+  await eventEditor.waitFor({state:'visible'});
+  assert.equal(await eventDelete.isVisible(),false,'Destructive action is hidden in edit mode');
+  await eventEditor.locator('[data-event-cancel]').click();
+  await eventEdit.waitFor({state:'visible'});
+  await eventEdit.click();
+  await eventEditor.locator('[name="description"]').fill('Обновлённое описание');
+  const [eventUpdate]=await Promise.all([
+    page.waitForResponse(response => new URL(response.url()).pathname.endsWith('/events/'+storedEvent.id)
+      && response.request().method()==='PUT' && response.ok()),
+    eventEditor.locator('[type="submit"]').click(),
+  ]);
+  assert.equal((await eventUpdate.json()).description,'Обновлённое описание');
+  await eventDelete.waitFor({state:'visible'});
+  assert.match(await eventDetail.innerText(),/Обновлённое описание/);
+  await Promise.all([
+    page.waitForResponse(response => new URL(response.url()).pathname.endsWith('/events/'+storedEvent.id)
+      && response.request().method()==='DELETE' && response.ok()),
+    eventDelete.click(),
+  ]);
+  await eventDetail.waitFor({state:'detached'});
+  await eventInList.waitFor({state:'detached'});
+  await assertListRecords(['smoke-journal-record-a']);
   enableJournalList=false;
+  console.log('PASS: compact Event Q header places red trash next to Back and edit on the right, no footer; edit persists and delete removes only the event');
   console.log('PASS: saved colored Event shares Journal List with records, filters by type/search/workplace and opens the same Day Event Q after reload');
 
   assert.equal(errors.length,0,errors.join('\n'));
