@@ -22,6 +22,7 @@ import { openNotice } from '../ui/modals/index.js';
 import { renderJournalMonth } from './месяц.js';
 import { getJournalListRecords, renderJournalList } from './список.js';
 import { openJournalExcel } from './excel.js';
+import { openStandaloneSale } from '../core/sale/sale.js';
 
 const JOURNAL_CONTEXT_SCOPE = 'journal';
 const WORKPLACE_CONTEXT_SCOPES = {
@@ -616,10 +617,18 @@ export function renderJournal(root, options = {}) {
       if(!active.length)return openNotice({title:'Событие',message:'На выбранную дату нет рабочего времени.'});
       return openJournalActionMenu(anchor,{title:'Рабочее пространство',items:active.map(item=>({id:item.workplaceId,label:item.name,onSelect:()=>createEventAt(item)}))});
     };
+    const openSaleHere = () => {
+      const start = workplaceId => openStandaloneSale({workplaceId,onSaved:onCreated});
+      if (id) return start(id);
+      const choices = getWorkplaces().filter(item=>item?.key);
+      if (choices.length === 1) return start(String(choices[0].key));
+      if (!choices.length) return openNotice({title:'Продажа',message:'Сначала добавьте рабочее пространство.'});
+      return openJournalActionMenu(anchor,{title:'Рабочее пространство',items:choices.map(item=>({
+        id:item.key,label:item.name,onSelect:()=>start(String(item.key)),
+      }))});
+    };
     return openJournalActionMenu(anchor,{items:[
-      // Standalone Sale requires the existing Finance/Inventory capability to
-      // complete atomically. Never simulate it by creating a timed Record.
-      {id:'sale',label:'Продажа',disabled:true,reason:'Продажа вне записи пока недоступна'},
+      {id:'sale',label:'Продажа',onSelect:openSaleHere},
       {id:'record',label:'Запись',onSelect:()=>openJournalRecordAction({onCreated,onCancel:onCreated})},
       {id:'note',label:'Заметки',onSelect:()=>openJournalAuxiliary({mode:'note',date,onCreated,onCancel:onCreated})},
       {id:'event',label:'События',onSelect:openEvent},

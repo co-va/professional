@@ -150,6 +150,7 @@ export async function recordPaymentIncome({
   tips = 0,
   occurredAt = null,
   paymentTiming = '',
+  saleItems = null,
 } = {}) {
   if (!source?.type || !source?.id || !settlement || !occurredAt) return null;
   const preparedAllocations = (Array.isArray(allocations) ? allocations : [])
@@ -184,6 +185,7 @@ export async function recordPaymentIncome({
       serviceAmount: applied,
       tips: tipsTotal,
       ...(paymentTiming?{paymentTiming}:{}),
+      ...(source.type==='standalone-sale'?{saleItems}:{}),
       occurredAt: occurredAt instanceof Date ? occurredAt.toISOString() : occurredAt,
     }),
   });

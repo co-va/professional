@@ -5,6 +5,8 @@ import {
   escapeHtml,
   field,
   initMultiSelect,
+  initPaymentMethods,
+  paymentMethods,
   modal,
   mountModal,
   page,
@@ -15,6 +17,10 @@ import {
 import { flushBusinessPersistence } from '../business-persistence.js';
 import { getRecord, refreshRecordsFromServer, updateRecord } from '../record/index.js';
 import { getProducts } from '../service/products/data.js';
+import { loadWalletCatalog } from '../runtime/auxiliary-state.js';
+import { apiRequest } from '../auth.js';
+import { recordPaymentIncome } from '../finance/service.js';
+import { calculateSettlement } from '../finance/rules.js';
 import { loadInventory } from '../inventory/service.js';
 
 function workplaceAssignment(item, workplaceId) {
@@ -67,6 +73,8 @@ function productRows(products, selected, currentById, workplaceId) {
 export function openSale({
   workplaceId = '',
   selectedProducts = [],
+  inventoryOnly = false,
+  actionLabel = 'Добавить',
   onSave = async () => true,
 } = {}) {
   const current = Array.isArray(selectedProducts) ? selectedProducts : [];
@@ -81,7 +89,7 @@ export function openSale({
       '<div data-sale-products></div>',
       '<div data-sale-amounts></div>',
       '<div class="form-error" role="alert" data-sale-error></div>',
-      actionBlock(button('Добавить', { data: 'data-sale-save', disabled: true })),
+      actionBlock(button(actionLabel, { data: 'data-sale-save', disabled: true })),
     ])}`,
     { variant: 'q', surface: 'app', title: 'Продажа', className: 'sale-q' },
   ));
@@ -114,7 +122,7 @@ export function openSale({
   });
   void loadInventory().then(() => {
     if (!layer.isConnected) return;
-    const fresh = getProducts().filter(item => productAvailable(item, workplaceId));
+    const fresh = getProducts().filter(item => (!inventoryOnly || item.inventoryItemId) && productAvailable(item, workplaceId));
     const shown = new Set(fresh.map(item => String(item.id)));
     // Historical sale rows stay visible even if the stock product was later
     // archived or its sale flag was disabled. They must remain removable.
@@ -210,4 +218,64 @@ export function openRecordSale(record, { onSaved = () => {} } = {}) {
       return saved;
     },
   });
+}
+
+function openSalePayment(products, {workplaceId, onSaved}) {
+  const settlement=calculateSettlement(products.map(item=>({
+    sourceType:'product',sourceId:item.inventoryItemId,name:item.name,price:Number(item.cost),
+    quantity:item.quantity,unit:item.unit,inventoryItemId:item.inventoryItemId,
+  })));
+  const total=Number(settlement.planTotal);
+  if (!products.length || !(total>0)) throw new Error('Добавьте товар с ценой продажи.');
+  const operationId=crypto.randomUUID();
+  const layer=mountModal(document.body,modal(
+    `<div class="compact-form">
+      <div data-standalone-sale-lines>${products.map(item=>`<p>${escapeHtml(item.name)} · ${escapeHtml(item.quantity)} ${escapeHtml(item.unit)}</p>`).join('')}</div>
+      <div data-standalone-sale-methods></div>
+      <div class="form-error" role="alert" data-standalone-sale-error></div>
+      ${actionBlock(button('Оплатить', {data:'data-standalone-sale-pay',disabled:true}))}
+    </div>`,{variant:'x',surface:'app',title:'Оплата продажи',className:'modal--form-sheet'},
+  ));
+  if (!layer) return false;
+  const methods=layer.querySelector('[data-standalone-sale-methods]');
+  const errorHost=layer.querySelector('[data-standalone-sale-error]');
+  const pay=layer.querySelector('[data-standalone-sale-pay]');
+  let allocation=null, supported=false, busy=false;
+  const ready=()=>supported && !busy && allocation?.valid &&
+    Math.abs(allocation.applied-total)<0.009 && !(allocation.tips>0);
+  const sync=()=>{pay.disabled=!ready();};
+  void Promise.all([
+    loadWalletCatalog(),
+    apiRequest('/finance/sale-persistence').then(async response=>response.ok &&
+      (await response.json()).version===1).catch(()=>false),
+  ]).then(([wallets,enabled])=>{
+    if (!layer.isConnected) return;
+    supported=enabled;
+    methods.innerHTML=paymentMethods({wallets,total,showAction:false});
+    if(!enabled)errorHost.textContent='Сохранение продажи без записи пока недоступно. Деньги не будут приняты.';
+    initPaymentMethods(methods.querySelector('[data-payment-methods]'),{onChange:next=>{allocation=next;sync();}});
+    sync();
+  }).catch(error=>{if(layer.isConnected)errorHost.textContent=String(error?.message||'Не удалось загрузить кассу.');});
+  pay.addEventListener('click',async ()=>{
+    if(!ready())return;
+    busy=true;sync();errorHost.textContent='';
+    try {
+      const paid=await recordPaymentIncome({
+        source:{type:'standalone-sale',id:operationId},workplace:workplaceId,settlement,
+        allocations:allocation.allocations,serviceAmount:total,occurredAt:new Date(),
+        saleItems:products.map(({inventoryItemId,quantity,unit,unitPrice})=>({inventoryItemId,quantity,unit,unitPrice})),
+      });
+      if(!paid || paid.paymentState!=='paid')throw new Error('Сервер не подтвердил продажу. Не принимайте оплату повторно.');
+      layer.v2Close?.();
+      onSaved?.(paid);
+    } catch (error) {
+      errorHost.textContent=String(error?.message||'Не удалось сохранить продажу.');
+    } finally {busy=false;if(layer.isConnected)sync();}
+  });
+  return layer;
+}
+
+export function openStandaloneSale({workplaceId='',onSaved=()=>{}}={}) {
+  return openSale({workplaceId,inventoryOnly:true,actionLabel:'К оплате',
+    onSave: products=>Boolean(openSalePayment(products,{workplaceId,onSaved}))});
 }
