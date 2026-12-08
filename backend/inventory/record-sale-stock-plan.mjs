@@ -36,8 +36,9 @@ export function planRecordSaleStock({ids, items, requested, previous}) {
       throw Error('Товар недоступен для продажи: ' + item.name);
     const debit = Math.max(0, diff), credit = Math.max(0, -diff);
     if (diff > EPSILON || countDiff > 0) {
-      if (number(item.balance) + (diff < -EPSILON || countDiff < 0 ? credit : 0) + EPSILON < debit)
-        throw Error('Недостаточный остаток: ' + item.name);
+      // A sale records a fact even before the purchase is received. The
+      // movement remains a debit in the real stock unit; a later receipt
+      // offsets the negative balance rather than fabricating a prior lot.
       sale.push({ itemId: id, quantity: debit, ...(countDiff > 0 ? { containerDelta: -countDiff } : {}) });
     }
     if (diff < -EPSILON || countDiff < 0)

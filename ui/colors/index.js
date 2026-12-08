@@ -28,23 +28,27 @@ function exactHex(value = '') {
   return /^#[0-9A-F]{6}$/.test(normalized) ? normalized : '';
 }
 
-export function colorPicker({ name = 'color', value = COLOR_PALETTE[0], colors = COLOR_PALETTE, required = false } = {}) {
+export function colorPicker({ name = 'color', value = COLOR_PALETTE[0], colors = COLOR_PALETTE, required = false, compact = false } = {}) {
   const palette = Array.isArray(colors) && colors.length ? colors : COLOR_PALETTE;
   const requested = exactHex(value);
   const selected = requested || (required ? '' : palette[0]);
   const swatchStyle = selected ? ` style="background:${escapeHtml(selected)}"` : '';
   const emptyClass = selected ? '' : ' is-empty';
-  return `<div class="color-picker" data-color-picker data-color-name="${escapeHtml(name)}" data-color-required="${required ? 'true' : 'false'}"><input type="hidden" name="${escapeHtml(name)}" value="${escapeHtml(selected)}" data-color-value><button type="button" class="color-picker__trigger" data-color-open><span class="color-picker__swatch${emptyClass}" data-color-swatch${swatchStyle}></span><span>Выбор цвета</span></button></div>`;
+  const trigger = compact
+    ? `<button type="button" class="ui-select__control color-picker__compact" data-color-open data-v2-anchor-width="246" aria-label="Цвет" aria-haspopup="dialog" aria-expanded="false"><span class="color-picker__swatch${emptyClass}" data-color-swatch${swatchStyle}></span><span class="ui-select__chevron" aria-hidden="true">⌄</span></button>`
+    : `<button type="button" class="color-picker__trigger" data-color-open><span class="color-picker__swatch${emptyClass}" data-color-swatch${swatchStyle}></span><span>Выбор цвета</span></button>`;
+  return `<div class="color-picker" data-color-picker data-color-name="${escapeHtml(name)}" data-color-required="${required ? 'true' : 'false'}"><input type="hidden" name="${escapeHtml(name)}" value="${escapeHtml(selected)}" data-color-value>${trigger}</div>`;
 }
 
 // Desktop uses the same anchored X picker as the shared select and duration controls.
 function mountColorPalette(root, content, title, anchor = null) {
   const desktop = Boolean(anchor?.matches?.('button') && isV2DesktopWorkspace(anchor.closest('[data-v2-app]')));
-  const anchored = desktop || Boolean(anchor?.matches?.('[data-ui-toolbar-picker]') && anchor.closest('[data-v2-app]'));
+  const compact = Boolean(anchor?.matches?.('.color-picker__compact') && anchor.closest('[data-v2-app]'));
+  const anchored = desktop || compact || Boolean(anchor?.matches?.('[data-ui-toolbar-picker]') && anchor.closest('[data-v2-app]'));
   return mountModal(anchored ? anchor : root, modal(content, {
     variant: 'x',
     title,
-    className: 'modal--color-sheet',
+    className: compact ? 'modal--color-sheet modal--color-dropdown' : 'modal--color-sheet',
     ...(anchored ? { xRole: 'picker' } : {}),
   }));
 }
@@ -59,6 +63,14 @@ export function initColorPickers(root, colors = COLOR_PALETTE) {
     open.onclick = () => {
       const palette = paletteColors.map((color) => `<button type="button" class="color-picker__option ${color === value.value ? 'is-selected' : ''}" data-color-option="${escapeHtml(color)}" aria-label="Цвет ${escapeHtml(color)}"><span style="background:${escapeHtml(color)}"></span></button>`).join('');
       const m = mountColorPalette(root, `<div class="compact-form"><div class="color-picker__palette" data-color-palette>${palette}</div></div>`, 'Выбор цвета', open);
+      if (m && open.hasAttribute('aria-expanded')) {
+        open.setAttribute('aria-expanded', 'true');
+        const close = m.v2Close?.bind(m);
+        m.v2Close = () => {
+          open.setAttribute('aria-expanded', 'false');
+          close?.();
+        };
+      }
       m?.querySelectorAll('[data-color-option]').forEach((option) => option.addEventListener('click', () => {
         value.value = option.dataset.colorOption || paletteColors[0];
         swatch.style.background = value.value;

@@ -150,8 +150,7 @@ export function openJournalWorkplaceControl({
 export function openJournalWorkplaceDropdown(anchor, {
   workplaces = [], workplaceId = ALL_WORKPLACES_ID, activeIds = new Set(),
   busyIds = new Set(), mode = 'day', aggregateLabel = 'График дня', includeAggregate = true,
-  onSelect = () => {}, onSchedule = () => {}, onGraph = null,
-  graphLabel = 'График', recordCounts = {}, aggregateCount = 0, workplaceStats = {}, aggregateStats = null,
+  onSelect = () => {}, onSchedule = () => {}, recordCounts = {}, aggregateCount = 0, workplaceStats = {}, aggregateStats = null,
 } = {}) {
   if (!anchor?.isConnected) return null;
   const day = mode === 'day';
@@ -173,8 +172,7 @@ export function openJournalWorkplaceDropdown(anchor, {
   const scheduled = day ? options.filter(item=>activeIds.has(String(item.key))) : options;
   const available = day ? options.filter(item=>!activeIds.has(String(item.key))) : [];
   const add = available.length ? '<div class="journal-workplace-available-label">'+ADD_ICON+'<span>Рабочее пространство</span></div>'+available.map(row).join('') : '';
-  const graph = typeof onGraph==='function' ? '<div class="people-action-menu">'+button(escapeHtml(graphLabel),{variant:'secondary',data:'data-journal-graph-mode'})+'</div>' : '';
-  const popup = mountModal(anchor,modal('<div class="inventory-storage-picker journal-workplace-dropdown">'+(includeAggregate?aggregate:'')+scheduled.map(row).join('')+add+graph+'</div>',{
+  const popup = mountModal(anchor,modal('<div class="inventory-storage-picker journal-workplace-dropdown">'+(includeAggregate?aggregate:'')+scheduled.map(row).join('')+add+'</div>',{
     title:'Рабочее пространство',variant:'x',xRole:'action',surface:'app',className:'people-action-popup inventory-storage-picker-x journal-workplace-popup',
   }));
   if(!popup)return null;
@@ -192,6 +190,5 @@ export function openJournalWorkplaceDropdown(anchor, {
     popup.v2Close?.();
     onSchedule(id,checked);
   }));
-  popup.querySelector('[data-journal-graph-mode]')?.addEventListener('click',()=>{popup.v2Close?.();onGraph?.();});
   return popup;
 }

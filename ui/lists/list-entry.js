@@ -20,7 +20,9 @@ function columnLines(lines = []) {
  */
 export function v2ListEntry({
   overline = '',
+  fullWidthOverline = false,
   title = '',
+  titlePrefix = '',
   subtitle = '',
   omitEmptySubtitle = false,
   rightTop = '',
@@ -30,6 +32,7 @@ export function v2ListEntry({
   columnEditor = '',
   selectionControl = '',
   image = '',
+  fillColor = '',
   initial = '?',
   leadingSwatch = '',
   leadingIcon = '',
@@ -60,7 +63,9 @@ export function v2ListEntry({
   const attrs = interactive
     ? `type="button" ${data} aria-pressed="${selected ? 'true' : 'false'}" ${aria ? `aria-label="${escapeHtml(aria)}"` : ''}`
     : '';
-  const style = image ? ` style="--list-entry-image:url('${escapeHtml(image)}')"` : '';
+  const fill = /^#[0-9A-Fa-f]{6}$/.test(String(fillColor || '')) ? String(fillColor) : '';
+  const styleValues = [image ? `--list-entry-image:url('${escapeHtml(image)}')` : '', fill ? `--list-entry-fill:${fill}` : ''].filter(Boolean);
+  const style = styleValues.length ? ` style="${styleValues.join(';')}"` : '';
   const secondLine = subtitle || '\u00a0';
   const subtitleHtml = subtitle || !omitEmptySubtitle ? `<small>${escapeHtml(secondLine)}</small>` : '';
   const swatch = leadingSwatch ? `<span class="list-entry__swatch" style="--list-entry-swatch:${escapeHtml(leadingSwatch)}" aria-hidden="true"></span>` : '';
@@ -84,8 +89,14 @@ export function v2ListEntry({
   const selectionAction = !interactive&&selectionControl ? selectionControl : selectable
     ? `<span class="list-entry__selector" aria-hidden="true"></span>`
     : '';
-  const firstLine = overline ? `<strong>${escapeHtml(overline)}</strong>` : '';
-  const classes = ['list-entry', image ? 'has-image' : '', columnMode ? 'list-entry--columns' : '', selectable ? 'is-selectable' : '', selected ? 'is-selected' : '', className].filter(Boolean).join(' ');
+  const topLine = !columnMode && fullWidthOverline && overline
+    ? `<strong class="list-entry__overline" title="${escapeHtml(overline)}">${escapeHtml(overline)}</strong>`
+    : '';
+  const firstLine = overline && !topLine ? `<strong>${escapeHtml(overline)}</strong>` : '';
+  const mainTitle = titlePrefix
+    ? `<strong class="list-entry__title--prefixed" title="${escapeHtml(titlePrefix)} ${escapeHtml(title)}"><span class="list-entry__title-prefix">${escapeHtml(titlePrefix)}</span> <span class="list-entry__title-value">${escapeHtml(title)}</span></strong>`
+    : `<strong>${escapeHtml(title)}</strong>`;
+  const classes = ['list-entry', image ? 'has-image' : '', columnMode ? 'list-entry--columns' : '', topLine ? 'list-entry--top-overline' : '', fill ? 'has-fill' : '', selectable ? 'is-selectable' : '', selected ? 'is-selected' : '', className].filter(Boolean).join(' ');
 
   if (columnMode) {
     const leadingSelection=!interactive&&selectionControl?selectionAction:'';
@@ -103,7 +114,7 @@ export function v2ListEntry({
   return `<${tag} class="${classes}"${attrs}${style}>
     <span class="list-entry__background" aria-hidden="true">${image ? '' : `<span>${escapeHtml(initial)}</span>`}</span>
     <span class="list-entry__content">
-      ${reorderAction}<span class="list-entry__main${swatch ? ' has-swatch' : ''}${leading ? ' has-leading-icon' : ''}">${swatch}${leading}${identityTitle || identitySubtitle ? `<span class="list-entry__text list-entry__identity"><strong>${escapeHtml(identityTitle)}</strong><small>${escapeHtml(identitySubtitle)}</small></span>` : ''}<span class="list-entry__text">${firstLine}<strong>${escapeHtml(title)}</strong>${subtitleHtml}</span></span>
+      ${topLine}${reorderAction}<span class="list-entry__main${swatch ? ' has-swatch' : ''}${leading ? ' has-leading-icon' : ''}">${swatch}${leading}${identityTitle || identitySubtitle ? `<span class="list-entry__text list-entry__identity"><strong>${escapeHtml(identityTitle)}</strong><small>${escapeHtml(identitySubtitle)}</small></span>` : ''}<span class="list-entry__text">${firstLine}${mainTitle}${subtitleHtml}</span></span>
       ${right}${mark}${toggleAction}${action}${deleteAction}${selectionAction}
     </span>
   </${tag}>`;

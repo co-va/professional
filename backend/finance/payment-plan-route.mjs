@@ -33,6 +33,8 @@ import { splitCashByComponent } from './cash-component-plan.mjs';
 
 import { detailDepositPositionComponents, projectPositionMovements } from './position-movements-plan.mjs';
 
+import { planReceiptDestinations } from './existing-receipt-plan.mjs';
+
 const ROOT = '/finance/payment-plan';
 const reference = /^[wd][0-9]{1,6}$/;
 const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -164,6 +166,12 @@ const repriceRow = value => shape(value,{
   correctionMode:value=>['percent','money','none',''].includes(value),correctionMoney:amount,correctionPercent:amount,
 });
 const inputs = {
+  'receipt-destinations': { amount, businessDay:priceDay, eligible:optionalBoolean,
+    programs:optionalList(value=>shape(value,{
+      ref:priceRef,status:value=>['active','other'].includes(value),termMode:movementKind,
+      termStartDate:priceDay,termEndDate:priceDay,amountMode:movementKind,amount,
+    })),
+  },
   'reprice-settlement': { mode:value=>['calculate','reprice'].includes(value), pricePercent:amount,
     items:optionalList(repriceRow), previous:value=>value==null||shape(value,{pricePercent:amount,planTotal:amount,items:optionalList(repriceRow)}) },
   'position-movements': { operations:optionalList(positionOperation), ledger:optionalList(positionEntry), lastId:positionRef },
@@ -245,7 +253,7 @@ const inputs = {
     amount, hasRefundWallet: optionalBoolean, correction: optionalBoolean,
   },
 };
-const planners = { funding: planPaymentFunding, refund: planPaymentRefund,
+const planners = { 'receipt-destinations':planReceiptDestinations, funding: planPaymentFunding, refund: planPaymentRefund,
   'discount-payment': planDepositDiscountPayment, 'discount-refund': planDepositDiscountRefund,
   'price-condition': planFinancePriceCondition, 'deposit-expiry': planDepositExpiry, 'deposit-opening': planDepositOpening, 'deposit-funding': planDepositFunding, 'deposit-history': planDepositHistory, 'personal-account': planPersonalAccount,
   'settlement-execution': planSettlementExecution, 'personal-refund': planPersonalAccountRefund, 'operation-change': planOperationChange, 'canonical-settlement': planCanonicalFinanceSettlement, 'reprice-settlement':planFinanceRepricing, 'stored-settlement':planStoredFinanceSettlement, 'manual-finance': planManualFinance, 'special-finance': planSpecialFinance, 'deposit-activity':planDepositBalanceMovement,

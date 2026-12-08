@@ -17,6 +17,7 @@ COPY --from=build /src/core/finance/dds/special-finance-actions.js /opt/professi
 COPY --from=build /src/core/loyalty/price-condition.js /opt/professional-preview-builder/core/loyalty/price-condition.js
 COPY --from=build /src/core/time/zone.js /src/core/time/math.js /opt/professional-preview-builder/core/time/
 COPY --from=build /src/core/inventory/stock-movement-quantity.js /src/core/inventory/supplier-offer-pricing.js /opt/professional-preview-builder/core/inventory/
+COPY --from=build /src/core/loyalty/deposit/funding-progress.js /src/core/loyalty/deposit/term-window.js /opt/professional-preview-builder/core/loyalty/deposit/
 # Fail the build itself if the packaged Node server cannot resolve an import.
 RUN node --input-type=module -e 'await import("file:///opt/professional-preview-builder/backend/server.mjs")'
 COPY scripts/build-web.mjs /opt/professional-preview-builder/build-web.mjs

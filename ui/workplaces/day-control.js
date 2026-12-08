@@ -90,6 +90,8 @@ export function openDayWorkplaceTime({
   title = '',
   from = '',
   to = '',
+  minuteStep = 15,
+  saveLabel = 'Сохранить',
   occupied = [],
   available = [],
   catalogTitle = 'Добавить рабочее пространство',
@@ -108,7 +110,7 @@ export function openDayWorkplaceTime({
   const addAction = Array.isArray(available) && available.length
     ? button('+ Добавить рабочее пространство', { variant: 'secondary', data: 'data-day-workplace-time-add' })
     : '';
-  const content = `<div class="compact-form"><div class="modal-title"><h2>${escapeHtml(title || 'Рабочее время')}</h2></div>${occupiedMarkup}<div class="time-range-fields">${timePicker({ name: 'dayWorkplaceFrom', label: 'Начало', value: from })}${timePicker({ name: 'dayWorkplaceTo', label: 'Окончание', value: to })}</div><div class="form-error" data-day-workplace-time-error aria-live="polite"></div>${addAction}${button('Сохранить', { data: 'data-day-workplace-time-save' })}</div>`;
+  const content = `<div class="compact-form"><div class="modal-title"><h2>${escapeHtml(title || 'Рабочее время')}</h2></div>${occupiedMarkup}<div class="time-range-fields">${timePicker({ name: 'dayWorkplaceFrom', label: 'Начало', value: from, minuteStep })}${timePicker({ name: 'dayWorkplaceTo', label: 'Окончание', value: to, minuteStep })}</div><div class="form-error" data-day-workplace-time-error aria-live="polite"></div>${addAction}${button(escapeHtml(saveLabel), { data: 'data-day-workplace-time-save' })}</div>`;
   const main = mountModal(anchor || document.body, modal(content, { title: title || 'Рабочее время', variant: 'x', xRole: anchor ? 'picker' : 'editor', className: anchor ? 'modal--time-range-sheet people-action-popup' : '' }));
   if (!main) return null;
   initTimePickers(main);

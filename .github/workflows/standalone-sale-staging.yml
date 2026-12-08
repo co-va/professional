@@ -1,0 +1,55 @@
+name: Journal storage staging integration
+on:
+  push:
+    branches: [staging]
+    paths:
+      - 'core/sale/**'
+      - 'core/payment/**'
+      - 'core/loyalty/**'
+      - 'backend/inventory/record-sale-stock-plan.mjs'
+      - 'backend/inventory/physical-movement-plan.mjs'
+      - 'scripts/integration/sale-and-consumption-before-receipt.test.mjs'
+      - 'core/finance/service.js'
+      - 'journal/journal.js'
+      - '.github/workflows/standalone-sale-staging.yml'
+permissions:
+  contents: read
+jobs:
+  atomic-sale:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Verify the Professional staging build
+        run: |
+          npm install --no-save --no-package-lock esbuild@0.25.12
+          node scripts/build-web.mjs
+      - name: Isolate the Core API and PostgreSQL
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PROFESSIONAL_PAYMENT_TEST_ROOT="$GITHUB_WORKSPACE"
+          core="$RUNNER_TEMP/standalone-sale-core"
+          git init -q "$core"
+          git -C "$core" fetch --no-tags --depth=1 https://github.com/co-va/core.git 450e7ae1acf2dfb9102c34c3cf0cb075765f98ae
+          git -C "$core" checkout --detach -q FETCH_HEAD
+          test "$(git -C "$core" rev-parse HEAD)" = "450e7ae1acf2dfb9102c34c3cf0cb075765f98ae"
+          cd "$core"
+          npm install --prefix server
+          (cd server && npm run prisma:generate && npm run build)
+          compose=(docker compose -p standalone_sale_acceptance -f docker-compose.staging.yml)
+          "${compose[@]}" up -d db
+          trap '"${compose[@]}" down -v' EXIT
+          for n in {1..30}; do
+            if "${compose[@]}" exec -T db pg_isready -U book -d book_staging >/dev/null 2>&1; then break; fi
+            sleep 2
+          done
+          export DATABASE_URL='postgresql://book:book_staging_local@127.0.0.1:54329/book_staging?schema=public'
+          (cd server && npx prisma migrate deploy)
+          cp "$GITHUB_WORKSPACE/scripts/integration/sale-and-consumption-before-receipt.test.mjs" tests/
+          node --import ./tests/warehouse-db-smoke-bootstrap.mjs --test tests/sale-and-consumption-before-receipt.test.mjs tests/standalone-sale-storage.test.mjs tests/payment-credit-storage.test.mjs tests/deposit-assignment-storage.test.mjs

@@ -133,6 +133,7 @@ export function paymentMethods({
   initialAllocations = [],
   initialDepositAllocations = [],
   initialPersonalAccountAmount = 0,
+  amountActions = [],
 } = {}) {
   const walletData = escapeHtml(JSON.stringify(Array.isArray(wallets) ? wallets.map((wallet) => ({ id: String(wallet?.id || ''), name: String(wallet?.name || '') })) : []));
   const depositData = escapeHtml(JSON.stringify(Array.isArray(deposits) ? deposits.map((deposit) => ({
@@ -156,6 +157,7 @@ export function paymentMethods({
     initialAllocations,
     initialDepositAllocations,
     initialPersonalAccountAmount,
+    amountActions,
   })}</div>`;
 }
 
@@ -379,3 +381,4 @@ export function initPaymentMethods(root, { onPay = () => {}, onChange = () => {}
   try { personalAccount = JSON.parse(root.dataset.paymentPersonalAccount || 'null'); } catch { personalAccount = null; }
   return initPaymentMethodsAllocation(root, { wallets, deposits, personalAccount, total, onPay, onChange });
 }
+

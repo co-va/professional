@@ -29,3 +29,15 @@
 .form-grid[data-manual-line-desktop]{grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1.15fr) var(--ui-compact-size);gap:8px;align-items:end;min-width:0}
 .form-grid[data-manual-line-desktop]>.field{min-width:0}
 .form-grid[data-manual-line-desktop]>.ui-compact-button{margin-bottom:calc((var(--ui-field-height) - var(--ui-compact-size))/2)}
+
+.payment-allocation-amount-action{display:grid;grid-template-columns:minmax(0,1fr) var(--ui-compact-size);align-items:end;gap:8px}
+.payment-allocation-amount-action>.ui-compact-button{margin-bottom:calc((var(--ui-field-height) - var(--ui-compact-size))/2)}
+
+/* The compact sale X uses the shared native table, not a separate card list. */
+.sale-x [data-sale-products] table{width:100%;table-layout:fixed}
+.sale-x col[data-table-column="quantity"]{width:66px}
+.sale-x col[data-table-column="remove"]{width:44px}
+.sale-x [data-sale-products] td>.field{margin:0;min-width:0}
+.sale-x [data-sale-products] td>.field:not(.ui-select)>span:empty{display:none}
+.sale-x td[data-table-column="quantity"] input{box-sizing:border-box;width:100%;min-width:0;padding-inline:5px}
+.sale-x td[data-table-column="remove"]{text-align:right}

@@ -1,12 +1,9 @@
 import {
-  colorPicker,
   field,
-  initColorPickers,
-  initTimePickers,
   openNotice,
   textareaField,
-  timePicker,
 } from '../ui/ui.js';
+import { initJournalScheduleFields, journalScheduleFields, readJournalColor } from './schedule-fields.js';
 import { checkTimeAvailability, minutesToTime, timeToMinutes } from '../core/time/index.js';
 import { createEvent, removeEvent } from '../core/event/index.js';
 import { flushBusinessPersistence } from '../core/business-persistence.js';
@@ -66,29 +63,26 @@ export function createJournalEventFlow({ owner, date, workplaceId, timeHint = ''
       step: 'event',
       title: false,
       body: `<form class="form-grid" data-event-create-form>
-        <div class="user-event-color-picker">${colorPicker({ name: 'color', value: state.color })}</div>
-        <div class="time-range-fields">
-          ${timePicker({ label: 'С', name: 'from', value: state.from, minuteStep: 1 })}
-          ${timePicker({ label: 'До', name: 'to', value: state.to, minuteStep: 1 })}
-        </div>
+        ${journalScheduleFields(state)}
         ${field({ label: 'Наименование', name: 'title', value: state.title, required: true })}
         ${textareaField({ label: 'Описание', name: 'description', value: state.description, rows: 6 })}
       </form>`,
       action: { label: 'Создать', data: 'data-event-create' },
     });
     if (!view) return;
-    initTimePickers(view.body);
-    initColorPickers(view.body);
+    initJournalScheduleFields(view.body);
 
     view.action?.addEventListener('click', async (event) => {
       const form = view.body.querySelector('[data-event-create-form]');
       const data = form ? new FormData(form) : new FormData();
+      state.date = String(data.get('date') || '').slice(0, 10);
       state.from = String(data.get('from') || state.from).slice(0, 5);
       state.to = String(data.get('to') || state.to).slice(0, 5);
       state.title = String(data.get('title') || '').trim();
       state.description = String(data.get('description') || '').trim();
-      state.color = String(data.get('color') || state.color || '#777A7D');
+      state.color = readJournalColor(data, state.color, form);
 
+      if (!state.date) return openNotice({ title: 'Событие', message: 'Выберите дату.' });
       if (!state.title) return openNotice({ title: 'Событие', message: 'Укажите наименование события.' });
       if (!validateSelection()) return;
 

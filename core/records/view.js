@@ -25,7 +25,7 @@ import {
   v2ListEntries,
 } from '../../ui/ui.js';
 import { readOnlyReceipt } from '../../ui/receipt/index.js';
-import { HISTORY_ICON, SALE_ICON, CONSUMABLES_ICON, OPERATIONS_MENU_ICON } from '../../ui/buttons/index.js';
+import { HISTORY_ICON, SALE_ICON, CONSUMABLES_ICON, OPERATIONS_MENU_ICON, PROGRAMS_ICON } from '../../ui/buttons/index.js';
 import { workplaceForId } from '../workplace-time.js';
 import { getAllPeople } from '../people/data.js';
 import { listPersonDeposits } from '../loyalty/deposit/data.js';
@@ -37,6 +37,7 @@ import { recordPaymentReport, recordPaymentPresentation, recordPaymentButtonSumm
 import { zonedDateTimeToDate } from '../time/zone.js';
 import { shiftTimeDateKey } from '../time/math.js';
 import { getRecordProgramOptions, recordProgramSelection } from '../loyalty/record-program.js';
+import { openPersonProgramActions, personProgramActionTypes } from '../loyalty/person-program-actions.js';
 import { normalizeWorkplaceTimeZone, zonedIntervalMoment, hasZonedIntervalEnded } from '../time/index.js';
 import { canAcceptRecordTips, openRecordPayment } from '../payment/record-payment.js';
 import { bindRecordPaymentActions } from '../payment/record-payment.js';
@@ -253,14 +254,9 @@ function accountProfessionalDisplay(professional = null) {
   };
 }
 
-function recordActionItems({ canEdit = false, canCancel = false, dropdown = false, showHistory = true, showNotes = false } = {}) {
-  return [
-    canEdit ? button('Изменить запись', { variant: 'secondary', data: 'data-record-view-correct' }) : '',
-    canCancel ? button('Отмена записи', { variant: dropdown ? 'secondary' : 'danger', data: 'data-record-view-cancel' }) : '',
-    showNotes ? button('Заметки', { variant: 'secondary', data: 'data-record-view-notes' }) : '',
-    button('Удалить', { variant: dropdown ? 'secondary' : 'critical', className: dropdown ? 'ui-action-delete-text' : '', data: 'data-record-view-delete' }),
-    showHistory ? button('История', { variant: 'secondary', data: 'data-record-view-history' }) : '',
-  ].filter(Boolean).join('');
+function recordActionsColumn(title, items) {
+  return '<div class="people-action-menu" role="group" aria-label="'+title+'">' +
+    '<h3 class="record-payment-section-heading">'+title+'</h3>'+items+'</div>';
 }
 
 // The calculated service norm is not a stock movement or an individual template.
@@ -456,27 +452,29 @@ export function openRecordView(record, {
   };
 
   let correctionLoading = false;
-  const openCorrection = async (initialStep = '') => {
+  let openingSale = false;
+  const openCorrection = async (initialStep = '', correctionTarget = '') => {
     if (correctionLoading) return;
     correctionLoading = true;
     try {
       // A cold Journal can have Record snapshots without a hydrated Service catalog.
       // Reuse the same operational loader as Journal's creation flow.
-      if (!hasCurrentProceduresSnapshot()) await loadRecordCreationOperationalState();
+      if (initialStep && !hasCurrentProceduresSnapshot()) await loadRecordCreationOperationalState();
       if (!layer.isConnected) return;
-      if (!hasCurrentProceduresSnapshot()) throw new Error('Не удалось загрузить список услуг.');
+      if (initialStep && !hasCurrentProceduresSnapshot()) throw new Error('Не удалось загрузить список услуг.');
       const latest = syncCurrent();
       const payment = getRecordPaymentState(latest);
       const scheduleOnly = payment.hasPayments || latest.completed;
       if (latest.status === 'cancelled') return;
       if (scheduleOnly && initialStep) {
-        openNotice({ message: 'Услугу проведённой записи нельзя заменить здесь. Дату и время можно изменить в меню записи.' });
+        openNotice({ message: 'Услугу проведённой записи нельзя заменить здесь. Дату, время и рабочее пространство можно изменить в меню записи.' });
         return;
       }
       openRecords({
         context: 'professional',
         record: latest,
         initialStep,
+        correctionTarget,
         scheduleOnly,
         professionalActions: true,
         onSaved: onProcedureSaved,
@@ -514,36 +512,59 @@ export function openRecordView(record, {
     const cancelled = source.status === 'cancelled';
     const showHistory = !qTools && capabilities.personHistory;
     const showNotes = qTools && capabilities.notes && hasNotesForTarget('record', source.id);
-    let menu;
-    if (paymentState.hasPayments) {
-      const recordColumn = '<div class="people-action-menu" role="group" aria-label="Запись">' +
-        '<h3 class="record-payment-section-heading">Запись</h3>' +
-        button('Изменить', { variant: 'secondary', data: 'data-record-view-correct', aria: 'Изменить запись', disabled: cancelled }) +
-        button('Отменить', { variant: 'secondary', data: 'data-record-view-cancel', aria: 'Отменить запись', disabled: cancelled }) +
-        '</div>';
-      const paymentColumn = '<div class="people-action-menu" role="group" aria-label="Оплата">' +
-        '<h3 class="record-payment-section-heading">Оплата</h3>' +
-        button('Изменить', { variant: 'secondary', data: 'data-record-payment-correct', aria: 'Изменить платёж' }) +
-        button('Возврат', { variant: 'secondary', data: 'data-record-payment-refund', aria: 'Возврат оплаты' }) +
-        '</div>';
-      const more = (showNotes ? button('Заметки', { variant: 'secondary', data: 'data-record-view-notes' }) : '') +
-        (showHistory ? button('История', { variant: 'secondary', data: 'data-record-view-history' }) : '');
-      menu = twoColumnLayout(recordColumn, paymentColumn, { ariaLabel: 'Действия записи и оплаты' }) +
-        (more ? '<div class="people-action-menu">'+more+'</div>' : '') +
-        '<div class="record-payment-menu-footer">'+button('Удалить', { variant: 'delete-outline', className: 'ui-button--content-width', aria: 'Удалить запись и оплату', data: 'data-record-view-delete' })+'</div>';
-    } else {
-      const items = recordActionItems({ canEdit: !cancelled, canCancel: !cancelled, dropdown: qTools, showHistory, showNotes });
-      menu = qTools ? '<div class="people-action-menu">'+items+'</div>' : actionBlock(items);
-    }
+    if (anchor) anchor.dataset.v2AnchorWidth = paymentState.hasPayments ? '260' : '156';
+    const recordColumn = recordActionsColumn('Запись',
+      button('Изменить', { variant: 'secondary', data: 'data-record-view-correct aria-haspopup="dialog" data-v2-nested-picker data-v2-anchor-width="260"', aria: 'Изменить запись', disabled: cancelled }) +
+      button('Отменить', { variant: 'secondary', className: 'ui-action-delete-text', data: 'data-record-view-cancel', aria: 'Отменить запись', disabled: cancelled }),
+    );
+    const paymentColumn = paymentState.hasPayments ? recordActionsColumn('Оплата',
+      button('Изменить', { variant: 'secondary', data: 'data-record-payment-correct', aria: 'Изменить платёж' }) +
+      button('Возврат', { variant: 'secondary', className: 'ui-action-delete-text', data: 'data-record-payment-refund', aria: 'Возврат оплаты' }),
+    ) : '';
+    const more = (showNotes ? button('Заметки', { variant: 'secondary', data: 'data-record-view-notes' }) : '') +
+      (showHistory ? button('История', { variant: 'secondary', data: 'data-record-view-history' }) : '');
+    let menu = (paymentColumn
+      ? twoColumnLayout(recordColumn, paymentColumn, { ariaLabel: 'Действия записи и оплаты' })
+      : recordColumn) + (more ? '<div class="people-action-menu">'+more+'</div>' : '');
+    // Keep Delete a distinct button regardless of payment status.
+    menu += '<div class="record-payment-menu-footer">' +
+      button('Удалить', {
+        variant: 'delete-outline', className: 'ui-button--content-width',
+        aria: paymentState.hasPayments ? 'Удалить запись и оплату' : 'Удалить запись',
+        data: 'data-record-view-delete',
+      }) + '</div>';
     const actions = mountModal(anchor || document.body, modal(menu,
       { variant: 'x', surface: 'app', ...(qTools ? { title: 'Действия', xRole: 'action', className: 'people-action-popup record-view-actions-popup' } : {}) },
     ));
     if (!actions) return;
     if (paymentState.hasPayments) bindRecordPaymentActions(actions, source, () => { syncCurrent(); refreshDiscount(); });
 
-    actions.querySelector('[data-record-view-correct]')?.addEventListener('click', () => {
-      actions.v2Close?.();
-      void openCorrection();
+    const changeRecord = actions.querySelector('[data-record-view-correct]');
+    let movePicker = null;
+    changeRecord?.addEventListener('click', () => {
+      if (movePicker?.isConnected) {
+        movePicker.v2Close?.();
+        return;
+      }
+      const choices = [
+        ['Дата', 'date'], ['Время', 'time'],
+        ['Рабочее пространство', 'workplace'], ['Клиент', 'person'],
+      ].map(([label, target]) => button(label, {
+        variant: 'secondary', data: 'data-record-move-target="' + target + '"', disabled: target === 'person',
+      })).join('');
+      const picker = mountModal(changeRecord, modal(
+        '<div class="people-action-menu" data-record-move-menu>' + choices + '</div>',
+        { variant: 'x', surface: 'app', xRole: 'picker', className: 'people-action-popup record-move-popup' },
+      ));
+      if (!picker) return;
+      movePicker = picker;
+      picker.addEventListener('click', event => {
+        const option = event.target.closest('[data-record-move-target]:not(:disabled)');
+        if (!option) return;
+        picker.v2Close?.();
+        actions.v2Close?.();
+        void openCorrection('', option.dataset.recordMoveTarget);
+      });
     });
 
     actions.querySelector('[data-record-view-cancel]')?.addEventListener('click', () => {
@@ -566,9 +587,10 @@ export function openRecordView(record, {
     });
   };
 
-  const onProcedureSaved = async (saved) => {
+  const onProcedureSaved = async (saved, { confirmed = false } = {}) => {
     currentRecord = saved;
     render();
+    if (confirmed) return true;
     try {
       await persistAndRefresh();
       render();
@@ -585,10 +607,8 @@ export function openRecordView(record, {
   const openServiceMenu = () => {
     if (!capabilities.procedureSettings) return;
     const source = syncCurrent();
-    if (getRecordPaymentState(source).hasPayments) {
-      openNotice({ message: 'После оплаты используйте корректировку оплаты.' });
-      return;
-    }
+    if (source.status === 'cancelled' || readOnlyHistory) return;
+    const durationOnly = source.completed || getRecordPaymentState(source).hasPayments;
     const procedures = Array.isArray(source.procedures) ? source.procedures : [];
     const settlement = resolveRecordSettlement(source);
     const byId = new Map((Array.isArray(settlement?.items) ? settlement.items : [])
@@ -604,7 +624,7 @@ export function openRecordView(record, {
     }));
     const menu = mountModal(document.body, modal(
       (rows.length ? v2ListEntries(rows) : emptyState('Услуги пока не выбраны'))
-        + actionBlock(button('Добавить услугу', { data: 'data-record-view-add-service' })),
+        + (durationOnly ? '' : actionBlock(button('Добавить услугу', { data: 'data-record-view-add-service' }))),
       { variant: 'x', surface: 'app', title: 'Услуги' },
     ));
     if (!menu) return;
@@ -728,7 +748,7 @@ export function openRecordView(record, {
       : [String(professionalDisplay.uei || '').trim(), professionalDisplay.name].filter(Boolean).join(' ');
     const card = recordConfirmationMiniCard({
       viewer: true,
-      serviceSettings: capabilities.procedureSettings && !payment.hasPayments && !readOnlyHistory,
+      serviceSettings: capabilities.procedureSettings && source.status !== 'cancelled' && !readOnlyHistory,
       repeat: capabilities.contactIdentity && !readOnlyHistory,
       workplace: workplaceName(source.workplaceId),
       contactDiscount: '',
@@ -771,7 +791,12 @@ export function openRecordView(record, {
     ].filter(Boolean);
     const cancelled = source.status === 'cancelled';
     const canOpenConsumables = capabilities.consumables && !readOnlyHistory && !cancelled && procedures.length > 0;
-    const canOpenSale = capabilities.sale && !payment.hasPayments && !readOnlyHistory;
+    const canOpenSale = capabilities.sale && !cancelled && !readOnlyHistory;
+    const canAssignProgram = capabilities.loyaltyProgram && !cancelled && !readOnlyHistory
+      && Boolean(personKey) && personProgramActionTypes().length > 0;
+    const programAction = canAssignProgram ? button(PROGRAMS_ICON, {
+      variant: 'secondary', data: 'data-record-assign-program title="Программы" aria-haspopup="dialog"', aria: 'Программы',
+    }) : '';
     const tipsOnlyAvailable = !cancelled && !readOnlyHistory && canAcceptRecordTips(source, payment);
     const paymentSummary=recordPaymentButtonSummary(payment);
     const paymentStateLabel=`${paymentSummary.label}: ${formatMoney(paymentSummary.amount)}`;
@@ -789,9 +814,10 @@ export function openRecordView(record, {
       // The shared full-size pictogram buttons retain their 36px geometry.
       const controls = [
         capabilities.personHistory ? button(HISTORY_ICON, { variant: 'secondary', data: 'data-record-view-history title="История"', aria: 'История', disabled: !personKey }) : '',
+        programAction,
         capabilities.sale ? button(SALE_ICON, { variant: 'secondary', data: 'data-record-view-sale title="Продажа"', aria: 'Продажа', disabled: !canOpenSale }) : '',
         capabilities.consumables ? button(CONSUMABLES_ICON, { variant: 'secondary', data: 'data-record-view-consumables title="Расходники"', aria: 'Расходники', disabled: !canOpenConsumables }) : '',
-        button(OPERATIONS_MENU_ICON, { data: 'data-record-view-actions data-v2-anchor-width="260" aria-haspopup="dialog" title="Действия"', aria: 'Действия' }),
+        button(OPERATIONS_MENU_ICON, { data: 'data-record-view-actions aria-haspopup="dialog" title="Действия"', aria: 'Действия' }),
       ].filter(Boolean).join('');
       setRecordHeaderRows(layer, ['<div class="ui-header-actions" data-record-view-toolbar data-v2-layer-gesture-ignore>'+controls+'</div>']);
       const header=recordQHeaderHost(layer)?.parentElement;
@@ -809,6 +835,7 @@ export function openRecordView(record, {
       ${programSelector}
       ${!discountReady ? '<p class="ui-list__secondary" role="status">'+(payment.hasPayments ? (discountStatus === 'loading' ? 'Обновляем остаток депозита…' : 'Не удалось обновить остаток депозита.') : (discountStatus === 'loading' ? 'Проверяем условия скидки…' : 'Не удалось проверить скидку. Оплата недоступна до проверки.'))+'</p>' : ''}
       ${readOnlyHistory ? '' : actionBlock([
+        !qTools ? programAction : '',
         !qTools && canOpenSale ? button('Продажа', { variant: 'secondary', data: 'data-record-view-sale' }) : '',
         !qTools && capabilities.notes && hasNotesForTarget('record', source.id)
           ? button('Заметки', { variant: 'secondary', data: 'data-record-view-notes' })
@@ -883,14 +910,28 @@ export function openRecordView(record, {
         render();
       } }).catch(error => openNotice({ title: 'Расходники', message: String(error?.message || 'Не удалось открыть расходники.') }));
     });
-    layer.querySelector('[data-record-view-sale]')?.addEventListener('click', () => {
-      if (!capabilities.sale) return;
-      openRecordSale(syncCurrent(), {
-        onSaved: (saved) => {
-          currentRecord = saved;
-          render();
-        },
+    layer.querySelector('[data-record-assign-program]')?.addEventListener('click', () => {
+      const latest = syncCurrent();
+      if (!canAssignProgram || latest.status === 'cancelled') return;
+      openPersonProgramActions(layer, historyPerson(latest), {
+        assignOnly: true,
+        onChanged: () => { if (layer.isConnected) refreshDiscount(); },
       });
+    });
+    layer.querySelector('[data-record-view-sale]')?.addEventListener('click', () => {
+      if (!canOpenSale || openingSale) return;
+      openingSale = true;
+      void openRecordSale(syncCurrent(), {
+        canOpen: () => layer.isConnected,
+        onSaved: (saved, { financeRefreshError = null } = {}) => {
+          currentRecord = saved;
+          if (!layer.isConnected) return;
+          render();
+          if (financeRefreshError) openNotice({ title: 'Товар сохранён', message: 'Не удалось обновить сумму к оплате. Откройте запись заново.' });
+        },
+      }).catch(error => {
+        if (layer.isConnected) openNotice({ title: 'Продажа', message: String(error?.message || 'Не удалось открыть продажу.') });
+      }).finally(() => { openingSale = false; });
     });
     layer.querySelector('[data-record-view-payment]')?.addEventListener('click', () => {
       if (!capabilities.payment) return;

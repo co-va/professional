@@ -47,6 +47,7 @@ import { createUEI, getUEI, listUEIs, normalizeUEI, releaseUEI, replaceUEI } fro
 import { crop, formObject, personOption as contactOption, openLoyaltySettingsMenu, renderDesktopProgramSection } from '../shared.js';
 import { openDepositExcelQ } from './excel.js';
 import {
+  assignDepositProgram,
   correctDepositFunding,
   deleteDepositFunding,
   deleteDeposit,
@@ -103,6 +104,7 @@ function depositHeaderContext({ title = 'Депозит', settingsData = '', set
 }
 
 function depositStatusLabel(status = '') {
+  if (status === 'pending') return 'Ожидает оплаты';
   if (status === 'expired') return 'Списан';
   if (status === 'closed') return 'Закрыт';
   return 'Активен';
@@ -1452,6 +1454,10 @@ export async function getPersonProgramChoices(person) {
       .filter((item) => item?.id && !item.archivedAt && (!item.status || item.status === 'active'))
       .map((item) => ({ value: String(item.id), label: String(item.name || 'Депозит') })),
   };
+}
+
+export async function assignPersonProgramChoice(person, programId) {
+  return assignDepositProgram({ programId, personKey: person?.key });
 }
 
 export async function openPersonProgramChoice(root, person, programId, onChanged = () => {}) {

@@ -194,6 +194,21 @@ async function assertPricePercentAvailable(programId='',person=null){
   }
 }
 
+// Assigning a program is an entitlement write, not a financial operation.
+export async function assignDepositProgram({programId='',personKey=''}={}){
+  const key = text(personKey);
+  const program = text(programId);
+  if (!key || !program) return null;
+  const response = await apiRequest('/loyalty/deposits/assign',{
+    method:'POST',
+    body:JSON.stringify({ programId: program, personKey: key }),
+  });
+  if (response.status === 404) throw new Error('Назначение программ без оплаты пока недоступно.');
+  const result = await payload(response, 'Не удалось присвоить программу');
+  if (!result?.depositId || !['pending','active'].includes(result.status)) return null;
+  return result.status === 'pending' ? upsertDeposit(result) : result;
+}
+
 export async function fundDeposit({programId='',person=null,amount=0,walletId='',walletName='',occurredAt=null}={}){
   if(!programId||!person?.key||!walletId||!occurredAt)return null;
   await assertPricePercentAvailable(programId,person);

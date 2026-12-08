@@ -1,14 +1,9 @@
 import {
-  colorPicker,
-  datePicker,
   field,
-  initColorPickers,
-  initDatePickers,
-  initTimePickers,
   select,
   textareaField,
-  timePicker,
 } from '../ui/ui.js';
+import { initJournalScheduleFields, journalScheduleFields, readJournalColor } from './schedule-fields.js';
 import { NOTE_DEFAULT_COLOR } from '../core/note/index.js';
 import {
   noteContextWithTarget,
@@ -22,12 +17,7 @@ export function professionalNoteEditorMarkup(note = {}, {
   formData = 'data-professional-note-editor',
 } = {}) {
   return `<form class="form-grid" ${formData}>
-    <div class="user-note-color-picker">${colorPicker({ name: 'color', value: note.color || NOTE_DEFAULT_COLOR })}</div>
-    ${datePicker({ label: 'Дата', name: 'date', value: note.date || '', required: false, allowClear: true })}
-    <div class="time-range-fields">
-      ${timePicker({ label: 'С', name: 'from', value: note.from || '', allowEmpty: true, minuteStep: 1 })}
-      ${timePicker({ label: 'До', name: 'to', value: note.to || '', allowEmpty: true, minuteStep: 1 })}
-    </div>
+    ${journalScheduleFields({ ...note, color: note.color || NOTE_DEFAULT_COLOR }, { allowEmpty: true })}
     ${select({
       label: 'Прикрепить к',
       name: 'target',
@@ -41,14 +31,13 @@ export function professionalNoteEditorMarkup(note = {}, {
 }
 
 export function initProfessionalNoteEditor(root) {
-  initDatePickers(root);
-  initTimePickers(root);
-  initColorPickers(root);
+  initJournalScheduleFields(root);
 }
 
 export function readProfessionalNoteEditor(form, {
   currentContext = { scope: 'professional' },
   fallbackDate = '',
+  fallbackColor = NOTE_DEFAULT_COLOR,
 } = {}) {
   const data = form ? new FormData(form) : new FormData();
   const target = parseNoteTargetValue(data.get('target'));
@@ -61,6 +50,6 @@ export function readProfessionalNoteEditor(form, {
     targetId: target.targetId,
     title: String(data.get('title') || '').trim(),
     text: String(data.get('text') || '').trim(),
-    color: String(data.get('color') || NOTE_DEFAULT_COLOR),
+    color: readJournalColor(data, fallbackColor, form),
   };
 }
