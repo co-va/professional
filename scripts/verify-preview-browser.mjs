@@ -3717,17 +3717,19 @@ try {
     const rect=node=>node.getBoundingClientRect();
     const bounds=rect(rail);
     const firstAtStart=Math.abs(rect(rail.firstElementChild).left-bounds.left)<2;
-    const titleGap=bounds.left-rect(row.querySelector('[data-h-title]')).right;
+    const title=row.querySelector('[data-h-title]');
+    const titleGap=bounds.left-rect(title).right;
+    const titleFits=title.scrollWidth<=title.clientWidth+1;
     const switchGap=bounds.left-rect(header.querySelector('[data-view-navigation]')).right;
     const actionsGap=rect(header.querySelector('[data-journal-desktop-workplaces]')).left-bounds.right;
     const counterGap=rect(row.querySelector('[data-journal-record-count]')).left-bounds.right;
     const scrollOwner=getComputedStyle(rail).overflowX;
     rail.scrollLeft=rail.scrollWidth;
     const last=rect(rail.lastElementChild);
-    return {firstAtStart,titleGap,switchGap,actionsGap,counterGap,scrollOwner,
+    return {firstAtStart,titleFits,titleGap,switchGap,actionsGap,counterGap,scrollOwner,
       didScroll:rail.scrollLeft>0,lastInside:last.left>=bounds.left-1&&last.right<=bounds.right+1};
   });
-  assert.ok(railCheck.firstAtStart && railCheck.titleGap>12 && railCheck.switchGap>=0
+  assert.ok(railCheck.firstAtStart && railCheck.titleFits && railCheck.titleGap>12 && railCheck.switchGap>=0
     && railCheck.actionsGap>=0 && railCheck.counterGap>12,JSON.stringify(railCheck));
   assert.ok(railCheck.scrollOwner==='auto'&&railCheck.didScroll&&railCheck.lastInside,JSON.stringify(railCheck));
   assert.deepEqual(await desktopAnchors(),withNotes,'Scrolling many notes does not move the header or body');
