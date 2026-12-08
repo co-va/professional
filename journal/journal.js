@@ -12,7 +12,7 @@ import { getActiveDayWorkplaces, getAvailableDayWorkplaces } from '../core/day/i
 import { getRecordPaymentState } from '../core/finance/index.js';
 import { readFinanceState } from '../core/finance/data.js';
 import { recordPaymentReport, recordPaymentPresentation } from '../core/finance/prepayment-model.js';
-import { hasZonedIntervalEnded } from '../core/time/index.js';
+import { hasZonedIntervalEnded, zonedDateTimeParts } from '../core/time/index.js';
 import { applyTimetableWorkingDays, makeTimetableDayOff, openTimetableDayTimeEditor } from '../timetable/day-editor.js';
 import { getRecordsInRange, getRecordsForDay } from '../core/record/index.js';
 import { journalWorkplaceSelect, openJournalWorkplaceControl, updateJournalWorkplaceMetas, openJournalWorkplaceDropdown } from './workplace-control.js';
@@ -26,6 +26,33 @@ import { openJournalExcel } from './excel.js';
 import { openStandaloneSale } from '../core/sale/sale.js';
 
 const JOURNAL_CONTEXT_SCOPE = 'journal';
+
+function standaloneSalesInPeriod(operations, catalog, period, isMonth) {
+  const zones = new Map(catalog.map(item => [String(item?.key || ''), item?.timeZone]));
+  return operations.filter(operation => {
+    if (operation.source?.type !== 'standalone-sale' || operation.status !== 'completed'
+      || !['payment', 'refund'].includes(operation.kind) || !(Number(operation.data?.serviceAmount) > 0)) return false;
+    const occurred = new Date(operation.occurredAt);
+    if (!Number.isFinite(occurred.getTime())) return false;
+    const key = zonedDateTimeParts(occurred, zones.get(String(operation.data?.workplace || ''))).date;
+    return isMonth ? key.startsWith(period) : key === period;
+  });
+}
+
+function standaloneSaleReport(operations, ledger) {
+  const ids = new Set(operations.map(operation => operation.operationId));
+  const gross = operations.reduce((sum, operation) => sum + (operation.kind === 'payment' ? Number(operation.data.serviceAmount) : 0), 0);
+  const refunds = operations.reduce((sum, operation) => sum + (operation.kind === 'refund' ? Number(operation.data.serviceAmount) : 0), 0);
+  const wallets = new Map();
+  for (const entry of ledger) {
+    if (!ids.has(entry.operationId) || entry.component !== 'service' || !entry.walletId
+      || !['IN', 'OUT'].includes(entry.direction)) continue;
+    const wallet = wallets.get(entry.walletId) || { label: entry.walletName || 'Кошелёк', amount: 0 };
+    wallet.amount += (entry.direction === 'OUT' ? -1 : 1) * Number(entry.amount || 0);
+    wallets.set(entry.walletId, wallet);
+  }
+  return { gross, refunds, net: gross - refunds, wallets: [...wallets.values()] };
+}
 
 const views = [
   { id: 'day', label: 'День', render: renderJournalDay, capability: 'journal.day.access' },
@@ -339,6 +366,7 @@ export function renderJournal(root, options = {}) {
     const catalog = getWorkplaces();
     const workingDays = getWorkingDays();
     const finance = readFinanceState();
+    const sales = standaloneSalesInPeriod(finance.operations, catalog, isMonth ? monthPrefix(selectedDate) : day, isMonth);
     const periodLabel = isMonth
       ? selectedDate.toLocaleDateString('ru-RU', { month: 'long', year: 'numeric' })
       : selectedDate.toLocaleDateString('ru-RU');
@@ -347,15 +375,18 @@ export function renderJournal(root, options = {}) {
       && resolveWorkingDayTime(catalog, item));
     // Keep scheduled shifts even with no records, and retain records from
     // archived or unscheduled workplaces. Catalog membership alone is not work.
-    const activeIds = new Set([...allRecords, ...relevantDays].map(item => String(item?.workplaceId || '')));
+    const activeIds = new Set([
+      ...[...allRecords, ...relevantDays].map(item => String(item?.workplaceId || '')),
+      ...sales.map(operation => String(operation.data?.workplace || '')),
+    ]);
     const spaces = new Map(catalog.filter(item => item?.key && activeIds.has(String(item.key)))
       .map(item => [String(item.key), item.name || 'Рабочее пространство']));
     for (const id of activeIds) {
       if (!spaces.has(id)) spaces.set(id, id ? 'Рабочее пространство (архив)' : 'Без рабочего пространства');
     }
     if (!spaces.size) return openNotice({ title: 'Z-отчёт', message: isMonth
-      ? 'В этом месяце нет рабочих смен и записей.'
-      : 'В этот день нет рабочих смен и записей.' });
+      ? 'В этом месяце нет рабочих смен, записей и продаж.'
+      : 'В этот день нет рабочих смен, записей и продаж.' });
     const reportGroup = (workplaceId, workplaceLabel, allMode = false) => {
       const paymentStates = allMode ? allPaymentStates : allPaymentStates.filter(({record}) => String(record?.workplaceId || '') === workplaceId);
       const records = paymentStates.map(({record}) => record);
@@ -402,11 +433,18 @@ export function renderJournal(root, options = {}) {
       ].filter(Boolean);
       const paymentReport=recordPaymentReport(finance.operations,finance.ledger,records.map(r=>String(r.id)));
       const paymentRows=paymentReport.prepayment>0?[{label:'Предоплата',value:formatRubles(paymentReport.prepayment)},...paymentReport.wallets.map(w=>({label:w.label,value:formatRubles(w.amount)}))]:[];
+      const saleOperations = allMode ? sales : sales.filter(operation => String(operation.data?.workplace || '') === workplaceId);
+      const saleReport = standaloneSaleReport(saleOperations, finance.ledger);
+      const salesRows = [
+        saleReport.gross > 0 ? { label: 'Продажи без записи', value: formatRubles(saleReport.gross) } : null,
+        saleReport.refunds > 0 ? { label: 'Возвраты продаж', value: formatRubles(saleReport.refunds) } : null,
+        ...saleReport.wallets.map(wallet => ({ label: `Продажи · ${wallet.label}`, value: formatRubles(wallet.amount) })),
+      ].filter(Boolean);
       return [
         summaryRows,
-        [...statusRows,...paymentRows],
+        [...statusRows,...paymentRows,...salesRows],
         [{ label: 'Tips', value: formatRubles(tipsTotal) }],
-        [{ label: 'Сумма', value: formatRubles(total), strong: true }],
+        [{ label: 'Сумма', value: formatRubles(total + saleReport.net), strong: true }],
       ].flat();
     };
     const groups = [...spaces].map(([id, name]) => reportGroup(id, name));
@@ -504,12 +542,13 @@ export function renderJournal(root, options = {}) {
       onAdd: addDayWorkplace,
     });
     const dayAtOpen = dateKey(selectedDate);
+    const hasSales = standaloneSalesInPeriod(readFinanceState().operations, getWorkplaces(), dayAtOpen, false).length > 0;
     const layer = openSharedProfileSettingsMenu({
       title: 'Настройки журнала',
       content: field.content,
       footer: field.footer,
       onMount: field.onMount,
-      actions: isDayOff && !hasUsage ? [] : [
+      actions: isDayOff && !hasUsage && !hasSales ? [] : [
         selectedActive ? {
           id: 'working-time',
           label: 'Рабочее время',
@@ -521,7 +560,7 @@ export function renderJournal(root, options = {}) {
           variant: 'danger',
           onSelect: applyDayOff,
         } : null,
-        (hasUsage || !isDayOff) ? {
+        (hasUsage || !isDayOff || hasSales) ? {
           id: 'z-report',
           label: 'Z-Отчет',
           onSelect: openJournalZReport,
@@ -717,7 +756,10 @@ export function renderJournal(root, options = {}) {
           const report=mobileTools?.querySelector('[data-journal-mobile-report]');
           const all=selectedWorkplaceId===ALL_WORKPLACES_ID;
           if(time)time.disabled=all||!dayViewState.choices.active.some(item=>String(item.key)===String(selectedWorkplaceId));
-          if(report)report.disabled=dayViewState.busyWorkplaces.size===0&&!dayViewState.choices.active.length;
+          if (report) {
+            const hasSales = standaloneSalesInPeriod(readFinanceState().operations, getWorkplaces(), dateKey(selectedDate), false).length > 0;
+            report.disabled = !hasSales && !dayViewState.busyWorkplaces.size && !dayViewState.choices.active.length;
+          }
         },
         onChange: (nextDate) => {
           selectedDate = nextDate;

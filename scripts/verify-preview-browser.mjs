@@ -254,6 +254,7 @@ try {
     {id:'smoke-catalog-c',name:'Крем другой марки',brand:'Марка Б',category:'Красители',unit:'шт.',listPrice:300}];
   const journalWorkplaceFixture=[{key:'smoke-day-a',name:'Тестовое пространство A',from:'09:00',to:'12:00',timeZone:'Europe/Moscow',color:'#AB80DE'},{key:'smoke-day-b',name:'Тестовое пространство B',from:'10:00',to:'13:00',timeZone:'Europe/Moscow',color:'#6CA57C'}];
   let journalWorkplaces=[],journalDays=[],journalTestProcedures=[],journalTestRecords=[],journalTestEvents=[],journalDepositFailure=false,enableJournalList=false;
+  let standaloneReportFixture=null;
   let journalTestEventDeleted=false;
   let journalTestPeople=[];
   let journalTestNotes=[];
@@ -328,6 +329,9 @@ try {
       if(journalPrepaymentFixture&&url.pathname.endsWith('/finance/operations/payment')&&r.request().method()==='POST'){
         prepaymentWrites++;
         return r.fulfill({status:409,contentType:'application/json',body:'{}'});
+      }
+      if(standaloneReportFixture&&url.pathname.endsWith('/finance')&&r.request().method()==='GET'){
+        return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(standaloneReportFixture)});
       }
       if(journalPriceFixture){
         const reply=body=>r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(body)});
@@ -3488,5 +3492,40 @@ try {
   console.log('PASS: Event create and preview use X; preview title and left/right actions, edit saves, cancel preserves event and only explicit confirmation deletes it');
   console.log('PASS: saved colored Event shares Journal List with records, filters by type/search/workplace and opens the same Day Event X after reload');
 
+  // Finance's stored standalone receipts, not artificial visits or shifts.
+  journalDays=[];
+  journalTestRecords=[];
+  journalTestEvents=[];
+  journalTestNotes=[];
+  const saleOperation=(id,workplace,occurredAt,serviceAmount)=>({
+    operationId:id,kind:'payment',status:'completed',source:{type:'standalone-sale',id:id+'-source'},
+    occurredAt,data:{workplace,serviceAmount}
+  });
+  standaloneReportFixture={operations:[
+    saleOperation('report-sale-a','smoke-day-a','2026-01-14T22:00:00Z',1000),
+    saleOperation('report-sale-b','smoke-day-b','2026-01-16T10:00:00Z',700),
+  ],ledger:[
+    {entryId:'report-sale-cash',operationId:'report-sale-a',component:'service',direction:'IN',walletId:'cash',walletName:'Касса',amount:400},
+    {entryId:'report-sale-card',operationId:'report-sale-a',component:'service',direction:'IN',walletId:'card',walletName:'Карта',amount:600},
+  ]};
+  await page.reload({waitUntil:'domcontentloaded',timeout:60000});
+  await journalTools.waitFor({state:'visible'});
+  await page.evaluate(()=>window.dispatchEvent(new CustomEvent('professional:desktop-journal-date',{detail:{date:new Date(2026,0,15,12)}})));
+  const saleDayReport=await readReport();
+  assert.equal(saleDayReport.length,1,'Sale without work or visits has one day group, no grand total');
+  assert.equal(saleDayReport[0]['Продажи без записи'],'1 000 р.');
+  assert.equal(saleDayReport[0]['Продажи · Касса'],'400 р.');
+  assert.equal(saleDayReport[0]['Продажи · Карта'],'600 р.');
+  assert.equal(saleDayReport[0]['Кол-во записей'],'0');
+  assert.equal(saleDayReport[0]['Средний чек записи'],'0 р.');
+  assert.equal(saleDayReport[0]['Сумма'],'1 000 р.');
+  await journalView('Месяц').click();
+  const saleMonthReport=await readReport();
+  assert.equal(saleMonthReport.length,3,'Two sale workspaces plus the monthly total');
+  assert.ok('Итого' in saleMonthReport[2]);
+  assert.equal(saleMonthReport[2]['Продажи без записи'],'1 700 р.');
+  assert.equal(saleMonthReport[2]['Кол-во записей'],'0');
+  assert.equal(saleMonthReport[2]['Сумма'],'1 700 р.');
+  console.log('PASS: standalone receipts with two wallets create Day and Month reports without inventing a visit or shift');
   assert.equal(errors.length,0,errors.join('\n'));
 } finally {await browser.close();}
