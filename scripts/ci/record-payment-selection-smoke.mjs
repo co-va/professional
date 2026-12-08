@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { operationRequestId } from '../../core/finance/operation-request-id.js';
 const source = readFileSync(new URL('../../core/payment/record-payment.js', import.meta.url), 'utf8');
 const read = readFileSync(new URL('../../core/finance/read.js', import.meta.url), 'utf8');
 const view=source.slice(source.indexOf('function allocationSignature('),source.indexOf('async function openPaymentCorrection('));
@@ -9,6 +10,7 @@ const payments = [
 ];
 const edits=[];
 const deps = {
+  operationRequestId,
   financialMoney:Number,
   paymentDateValue:p=>p.occurredAt.slice(0,10),
   occurredAtForDate:date=>new Date(date+'T09:00:00Z'),
