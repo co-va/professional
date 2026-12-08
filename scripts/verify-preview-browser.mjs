@@ -2632,12 +2632,12 @@ try {
   journalPriceFixture=true;
   journalPriceSettlement={items:[{sourceType:'procedure',sourceId:'smoke-color',name:'Окраска',price:10000,pricePercent:20,planAmount:8000}],serviceTotal:10000,planTotal:8000};
   journalTestRecords=[{id:'smoke-price-record',workplaceId:'smoke-day-a',date:'2026-01-05',from:'09:00',to:'12:00',person:{key:'smoke-journal-person',name:'Тестовый клиент'},procedures:[{id:'smoke-color',name:'Окраска',duration:120,cost:10000},{id:'smoke-cut',name:'Стрижка',duration:60,cost:7000}]}];
-  const openPriceRecord=async({paid=false}={})=>{
+  const openPriceRecord=async({paid=false,workspace='smoke-day-a'}={})=>{
     await page.reload({waitUntil:'domcontentloaded',timeout:60000});
     await journalTools.waitFor({state:'visible'});
     await page.evaluate(()=>window.dispatchEvent(new CustomEvent('professional:desktop-journal-date',{detail:{date:new Date(2026,0,5,12)}})));
     const picker=await openJournalPicker();
-    await picker.locator('[data-journal-workplace-choice="smoke-day-a"]').click();
+    await picker.locator('[data-journal-workplace-choice="'+workspace+'"]').click();
     await picker.waitFor({state:'detached'});
     await page.locator('[data-journal-timeline-host] [data-time-usage="smoke-price-record"]').click();
     await existingRecordQ.locator(paid?'[data-record-view-sale]':'[data-record-view-payment]').waitFor({state:'visible'});
@@ -3033,11 +3033,8 @@ try {
   assert.match((await paidStat.innerText()).replace(/\s/g,''),/^1000₽$/);
   await existingRecordQ.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await existingRecordQ.waitFor({state:'detached'});
-  await page.evaluate(()=>window.dispatchEvent(new CustomEvent('professional:desktop-journal-date',{detail:{date:new Date(2026,0,5,12)}})));
-  const movedPicker=await openJournalPicker();
-  await movedPicker.locator('[data-journal-workplace-choice="smoke-day-b"]').click();
-  await movedPicker.waitFor({state:'detached'});
-  await page.locator('[data-journal-timeline-host] [data-time-usage="smoke-price-record"]').click();
+  assert.equal(journalTestRecords[0].date,'2026-01-05');
+  await openPriceRecord({workspace:'smoke-day-b'});
   await paidStat.waitFor({state:'visible'});
   assert.match((await paidStat.innerText()).replace(/\s/g,''),/^1000₽$/);
   await existingRecordQ.locator('[data-record-view-actions]').click();
