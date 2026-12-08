@@ -2959,6 +2959,21 @@ try {
   journalPaidFixture=1000;
   console.log('PASS: Journal updates service duration after prepayment and closure, adds a product to a paid Record and retains its previous receipt');
 
+  // Save a date-only move to the synthetic Record endpoint and verify the sent facts.
+  journalDays.push({date:'2026-01-06',workplaceId:'smoke-day-a',from:'09:00',to:'12:00'});
+  const beforeDateMove=structuredClone(journalTestRecords[0]);
+  await openPriceRecord();
+  await startRecordCorrection('date');
+  await correction.locator('[data-calendar-date="2026-01-06"][data-calendar-current-month="true"]').click();
+  const savedDateRequest=page.waitForResponse(response=>response.request().method()==='PUT'&&response.url().endsWith('/business-state/records/smoke-price-record')&&response.ok());
+  await correction.locator('[data-records-confirm]').click();
+  await savedDateRequest;
+  await correction.waitFor({state:'detached'});
+  assert.equal(journalTestRecords[0].date,'2026-01-06');
+  for(const key of ['from','to','person','workplaceId','products','procedures','createdBy'])
+    assert.deepEqual(journalTestRecords[0][key],beforeDateMove[key],'Date-only change preserves '+key);
+  console.log('PASS: date-only move reaches the existing Record API without changing participant, original time, products or services');
+
   // Isolate filter navigation from the finance and expense-history scenarios.
   enableJournalList=true;
   const longJournalWorkplace = 'Очень длинное название рабочего пространства, которое точно не помещается на экране телефона';
