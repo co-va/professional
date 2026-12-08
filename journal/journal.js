@@ -26,6 +26,7 @@ import { openJournalExcel } from './excel.js';
 import { openStandaloneSale } from '../core/sale/sale.js';
 
 const JOURNAL_CONTEXT_SCOPE = 'journal';
+const JOURNAL_DESKTOP_SCOPE = 'journal:desktop';
 
 function standaloneSalesInPeriod(operations, catalog, period, isMonth) {
   const zones = new Map(catalog.map(item => [String(item?.key || ''), item?.timeZone]));
@@ -98,7 +99,9 @@ export function renderJournal(root, options = {}) {
   const contextWorkplaces = [...workplaces, { key: ALL_WORKPLACES_ID }];
   const professionalContext = getWorkplaceContext(contextWorkplaces, { scope: JOURNAL_CONTEXT_SCOPE });
   // All Journal views read and persist one selection, including dates with no shift.
-  let selectedWorkplaceId = professionalContext.workplaceId;
+  let selectedWorkplaceId = desktop()
+    ? getWorkplaceContext([{ key: ALL_WORKPLACES_ID }, ...workplaces], { scope: JOURNAL_DESKTOP_SCOPE }).workplaceId
+    : professionalContext.workplaceId;
   let selectedDate = professionalContext.date;
   let disposeActiveView = () => {};
   let noteFocusTarget = null;
@@ -107,6 +110,7 @@ export function renderJournal(root, options = {}) {
   root.dataset.journalContext = 'professional';
 
   const persistProfessionalContext = () => {
+    if (desktop()) setWorkplaceContext({ workplaceId: selectedWorkplaceId, scope: JOURNAL_DESKTOP_SCOPE });
     setWorkplaceContext({ workplaceId: desktop() ? undefined : selectedWorkplaceId, date: selectedDate, scope: JOURNAL_CONTEXT_SCOPE });
     options.onCalendarContextChange?.({ date: selectedDate, workplaceId: selectedWorkplaceId });
   };
@@ -116,8 +120,8 @@ export function renderJournal(root, options = {}) {
   const resolveWorkplaceChoice = candidate => {
     const catalog = getWorkplaces();
     const id = String(candidate || '');
-    if (desktop()) return ALL_WORKPLACES_ID;
     if (catalog.some(workplace => String(workplace?.key || '') === id && id)) return id;
+    if (desktop()) return ALL_WORKPLACES_ID;
     const active = activeView === 'day' ? getActiveDayWorkplaces(selectedDate, catalog) : [];
     return String(active[0]?.workplaceId || catalog[0]?.key || '');
   };
@@ -136,7 +140,7 @@ export function renderJournal(root, options = {}) {
       date: selectedDate,
       workplaceId: id,
       onSave: () => {
-        selectedWorkplaceId = id;
+        if (!desktop()) selectedWorkplaceId = id;
         persistProfessionalContext();
         renderView();
       },
@@ -371,6 +375,31 @@ export function renderJournal(root, options = {}) {
     return openJournalWorkplaceDropdown(anchor,{workplaces:getWorkplaces(),workplaceId:selectedWorkplaceId,mode:'list',includeAggregate:false,recordCounts,onSelect:selectWorkplace});
   };
 
+  const openDesktopWorkplaces = (anchor, { timeOnly = false } = {}) => {
+    const choices = timeOnly ? dayWorkplaceChoices().active : getWorkplaces();
+    const choose = id => timeOnly ? openDayTime(id, anchor) : selectWorkplace(id);
+    if (timeOnly) {
+      const current = choices.find(item => String(item.key) === selectedWorkplaceId);
+      if (current) return choose(String(current.key));
+      if (choices.length === 1) return choose(String(choices[0].key));
+      if (!choices.length) return;
+    }
+    const records = activeView === 'list' ? getJournalListRecords() : getRecordsForDay(dateKey(selectedDate));
+    const recordCounts = {};
+    let aggregateCount = 0;
+    for (const record of records) {
+      if (record?.status === 'cancelled') continue;
+      const workplaceId = String(record?.workplaceId || '');
+      if (workplaceId) recordCounts[workplaceId] = (recordCounts[workplaceId] || 0) + 1;
+      aggregateCount++;
+    }
+    return openJournalWorkplaceDropdown(anchor, {
+      workplaces: choices, workplaceId: selectedWorkplaceId,
+      mode: 'list', includeAggregate: !timeOnly, aggregateLabel: 'Все пространства',
+      recordCounts, aggregateCount, onSelect: choose,
+    });
+  };
+
   const openCreationMenu = anchor => {
     const date=dateKey(selectedDate);
     const id=selectedWorkplaceId===ALL_WORKPLACES_ID?'':String(selectedWorkplaceId||'');
@@ -386,6 +415,9 @@ export function renderJournal(root, options = {}) {
     };
     const openSaleHere = () => {
       const start = workplaceId => openStandaloneSale({workplaceId,onSaved:onCreated});
+      if (desktop()) return openStandaloneSale({
+        workplaceId: id, workplaces: getWorkplaces(), presentation: 'q', onSaved: onCreated,
+      });
       if (id) return start(id);
       const choices = getWorkplaces().filter(item=>item?.key);
       if (choices.length === 1) return start(String(choices[0].key));
@@ -424,15 +456,32 @@ export function renderJournal(root, options = {}) {
 
     const primaryNavigation = wide && displayedViews.length < 2 ? '' : viewNavigation({ views: displayedViews, activeView });
     const secondaryNavigation = activeView === 'list'
-      ? journalListQuery(listView)
+      ? journalListQuery(listView, { desktop: wide })
       : '<div data-journal-period-navigation></div>';
     const creationButton = button(OPERATIONS_MENU_ICON, {
       variant: wide ? 'pearl' : 'primary',
       data: 'data-journal-create-menu aria-haspopup="dialog"',
       aria: 'Действия',
-      className: wide ? '' : 'journal-create-menu-button',
+      className: wide ? 'v2-desktop-tool-icon v2-desktop-tool-accent' : 'journal-create-menu-button',
     });
-    const toolbar = wide ? `<div class="v2-journal-desktop-toolbar"><div data-journal-primary-navigation>${primaryNavigation}</div><div data-journal-secondary-navigation>${activeView === 'list' ? '' : secondaryNavigation}</div><div class="v2-journal-desktop-actions">${activeView === 'day' ? button('Сегодня',{variant:'secondary',className:'ui-button--content-width',data:'data-journal-today'}) + button('Z-отчёт',{variant:'secondary',className:'ui-button--content-width',data:'data-journal-day-report'}) : ''}${activeView === 'list' ? button(DATA_EXCHANGE_ICON,{variant:'secondary',data:'data-journal-direct-excel title="Обмен данными" aria-haspopup="dialog"',aria:'Обмен данными'}) : ''}${creationButton}</div></div>` : '';
+    const desktopIcon = (icon, label, data, disabled = false) => button(icon, {
+      variant: 'secondary', className: 'v2-desktop-tool-icon',
+      data: `${data} title="${label}"`, aria: label, disabled,
+    });
+    const desktopToday = availableViews.some(view => view.id === 'day')
+      ? button('Сегодня', {variant:'pearl',className:'ui-button--content-width',data:'data-journal-today title="Перейти на сегодня"'})
+      : '';
+    const desktopWorkplace = desktopIcon(WORKPLACES_ICON, 'Рабочее пространство', 'data-journal-desktop-workplaces data-v2-anchor-width="280" aria-haspopup="dialog"');
+    const activeForDesktopTime = wide ? activeDayWorkplaces() : [];
+    const desktopClock = desktopIcon(WORKING_TIME_ICON, 'Рабочее время', 'data-journal-desktop-time data-ui-toolbar-picker data-v2-anchor-width="240"', !activeForDesktopTime.length);
+    const desktopExtra = activeView === 'list'
+      ? desktopIcon(DATA_EXCHANGE_ICON, 'Обмен данными', 'data-journal-direct-excel aria-haspopup="dialog"')
+      : desktopIcon(Z_REPORT_ICON, 'Z-отчёт', 'data-journal-day-report');
+    const toolbar = wide ? `<div class="v2-journal-desktop-toolbar v2-desktop-tool-row">
+      <div class="v2-desktop-tool-context" data-journal-primary-navigation>${desktopToday}${primaryNavigation}</div>
+      <div data-journal-secondary-navigation>${secondaryNavigation}</div>
+      <div class="v2-journal-desktop-actions v2-desktop-tool-actions">${desktopWorkplace}${desktopClock}${desktopExtra}${creationButton}</div>
+    </div>` : '';
     const graphActive = activeView === 'month' && monthMode === 'graph';
     const graphLabel = graphActive ? 'Вернуться к месяцу' : 'График';
     const mobileGraph = activeView === 'month' && canUseCapability('timetable.access')
@@ -445,7 +494,7 @@ export function renderJournal(root, options = {}) {
       (activeView==='day'||(activeView==='month'&&monthMode==='graph')?button(WORKING_TIME_ICON,{variant:'secondary',data:'data-journal-mobile-time data-ui-toolbar-picker data-v2-anchor-width="240"',aria:'Рабочее время',disabled:activeView==='day'}):'')+
       (activeView==='day'||(activeView==='month'&&monthMode!=='graph')?button(Z_REPORT_ICON,{variant:'secondary',data:'data-journal-mobile-report',aria:'Z-отчёт',disabled:activeView==='day'}):'')+
       (activeView==='list'?button(DATA_EXCHANGE_ICON,{variant:'secondary',data:'data-journal-mobile-excel',aria:'Обмен данными'}):'')+(graphActive?graphActionHost:creationButton)+'</div>';
-    const headerRows = setV2ZHeaderRows(root, wide ? (activeView === 'list' ? [toolbar, secondaryNavigation] : [toolbar]) : [mobileActions,primaryNavigation,secondaryNavigation]);
+    const headerRows = setV2ZHeaderRows(root, wide ? [toolbar] : [mobileActions,primaryNavigation,secondaryNavigation]);
     const mobileTools=wide?null:headerRows[0];
     const creationControl=headerRows[0]?.querySelector('[data-journal-create-menu]');
     creationControl?.addEventListener('click',()=>openCreationMenu(creationControl));
@@ -464,17 +513,30 @@ export function renderJournal(root, options = {}) {
     mobileTools?.querySelector('[data-journal-mobile-excel]')?.addEventListener('click',event=>openJournalExcel(document.body,{anchor:event.currentTarget,onImported:()=>renderView()}));
     const primaryNavigationRoot = wide ? headerRows[0]?.querySelector('[data-journal-primary-navigation]') : headerRows[1] || null;
     const secondaryNavigationRoot = wide
-      ? (activeView === 'list' ? headerRows[1] : headerRows[0]?.querySelector('[data-journal-secondary-navigation]'))
+      ? headerRows[0]?.querySelector('[data-journal-secondary-navigation]')
       : headerRows[2] || null;
     if (wide) {
-      headerRows[0]?.querySelector('[data-journal-today]')?.addEventListener('click', () => { selectedDate = new Date(); persistProfessionalContext(); renderView(); });
+      headerRows[0]?.querySelector('[data-journal-today]')?.addEventListener('click', () => {
+        selectedDate = new Date();
+        activeView = 'day';
+        monthMode = 'view';
+        persistProfessionalContext();
+        options.onViewChange?.(activeView);
+        renderView();
+      });
+      headerRows[0]?.querySelector('[data-journal-desktop-workplaces]')?.addEventListener('click', event => openDesktopWorkplaces(event.currentTarget));
+      headerRows[0]?.querySelector('[data-journal-desktop-time]')?.addEventListener('click', event => openDesktopWorkplaces(event.currentTarget, { timeOnly: true }));
       headerRows[0]?.querySelector('[data-journal-day-report]')?.addEventListener('click', () => openJournalZReport());
       headerRows[0]?.querySelector('[data-journal-direct-excel]')?.addEventListener('click', event => openJournalExcel(document.body,{anchor:event.currentTarget,onImported:()=>renderView()}));
     }
     const periodNavigationRoot = secondaryNavigationRoot?.querySelector('[data-journal-period-navigation]') || null;
     const viewClass = activeView === 'list' ? ' class="journal-list-viewport"' : '';
     const oldView = root.querySelector(':scope > [data-journal-view]');
-    if (wide && activeView === 'day' && oldView?.dataset.journalDayContext === 'professional') {
+    const reusableDesktopView = wide && (
+      (activeView === 'day' && oldView?.dataset.journalDayContext === 'professional') ||
+      (activeView === 'list' && oldView?.dataset.journalListContext === 'professional')
+    );
+    if (reusableDesktopView) {
       syncJournalHeader();
     } else {
       root.innerHTML = `${workspaceHeaderContext(journalHeader())}<div data-journal-view${viewClass}></div>`;

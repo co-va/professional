@@ -123,16 +123,18 @@ function eventEntry(event, focus) {
   });
 }
 
-function bindListClicks(root, items, rerender) {
+function bindListClicks(root, items, rerender, desktop) {
   bindRecordClicks(root, items.filter(item => item.kind === 'record').map(item => item.value));
   root.querySelectorAll('[data-journal-list-event]').forEach(node => node.addEventListener('click', async () => {
     const { openEventView } = await import('./event-view.js');
-    if (node.isConnected) openEventView(node.dataset.journalListEvent, { onClose: rerender });
+    if (node.isConnected) openEventView(node.dataset.journalListEvent, { onClose: rerender, presentation: desktop ? 'q' : 'x' });
   }));
 }
 
 function renderDesktopRows(root, items, workplaces, focused) {
-  const previousScrollLeft = root.querySelector('.ui-data-table--compact')?.scrollLeft || 0;
+  const previousViewport = root.querySelector('.ui-data-table--compact');
+  const previousScrollLeft = previousViewport?.scrollLeft || 0;
+  const previousScrollTop = previousViewport?.scrollTop || 0;
   const rows = items.map(({ kind, value, payment }) => {
     if (kind === 'event') return {
       kind, id: value.id, date: shortDate(value.date), time: eventTime(value),
@@ -166,6 +168,10 @@ function renderDesktopRows(root, items, workplaces, focused) {
   const viewport = root.querySelector('.ui-data-table--compact');
   if (!viewport) return;
   viewport.scrollLeft = previousScrollLeft;
+  if (previousViewport) {
+    viewport.scrollTop = previousScrollTop;
+    return;
+  }
   const focusRow = root.querySelector('[data-journal-desktop-focus]');
   if (!focusRow) return;
   // Reveal the current entry without scrolling H, the tools, or the page.
@@ -216,7 +222,15 @@ function renderItems(root, items, workplaces, { desktop, mode, focusCurrent, rer
     if (focusCurrent && !descending) scrollToCurrentRecord(root);
     else root.scrollTop = 0;
   }
-  bindListClicks(root, ordered, rerender);
+  bindListClicks(root, ordered, rerender, desktop);
+  if (desktop) root.querySelectorAll('tbody tr').forEach(row => {
+    const action = row.querySelector('button[data-journal-list-record],button[data-journal-list-event]');
+    if (!action) return;
+    row.classList.add('journal-desktop-open-row');
+    row.addEventListener('click', event => {
+      if (!event.target.closest('button,a,input,select,textarea,[contenteditable="true"]')) action.click();
+    });
+  });
 }
 
 function listPeriod({ now = new Date(), from = '', to = '' } = {}) {

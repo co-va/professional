@@ -472,7 +472,16 @@
  .v2-app--workspace[data-v2-desktop-surface="journal"] .v2-front>[data-v2-z]>[data-v2-z-header]{background:var(--v2-base)!important;margin:0!important;padding:0 20px 12px!important;grid-template-columns:minmax(0,1fr)!important;color:var(--white)}
  .v2-app--workspace[data-v2-desktop-surface="journal"] .v2-front>[data-v2-z]>[data-v2-z-header]>[data-v2-z-header-content]{grid-column:1!important;padding:0!important}
  .v2-app--workspace[data-v2-desktop-surface="journal"] .v2-front>[data-v2-z]>[data-v2-z-body]{background:var(--v2-inner-surface);border-radius:var(--v2-z-radius) 0 0 0;padding:16px 18px 24px}
- .v2-app--workspace .v2-journal-desktop-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+ .v2-app--workspace .v2-journal-desktop-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0;flex-wrap:nowrap}
+ .v2-app--workspace .v2-journal-desktop-toolbar [data-journal-primary-navigation]{display:flex;align-items:center;gap:8px;flex:none}
+ .v2-app--workspace .v2-journal-desktop-toolbar [data-journal-secondary-navigation]{min-width:0;margin-right:auto}
+ .v2-app--workspace .ui-header-query[data-ui-desktop-query]{width:auto;min-width:0;flex-wrap:nowrap}
+ .v2-app--workspace .ui-header-query[data-ui-desktop-query] .ui-search-field{flex:0 1 270px;min-width:120px;max-width:270px}
+ .v2-app--workspace .ui-header-query[data-ui-desktop-query] input[type="search"]{background:var(--white);border-color:var(--white);color:var(--desktop-table-header-ink)}
+ .v2-app--workspace .ui-header-query[data-ui-desktop-query] input[type="search"]::placeholder{color:var(--desktop-table-header-ink);opacity:1}
+ .v2-app--workspace .ui-header-query[data-ui-desktop-query] .ui-compact-button{color:var(--white)}
+ .v2-app--workspace .ui-header-query[data-ui-desktop-query] .ui-compact-button[aria-pressed="true"]{color:var(--desktop-table-header-ink);background:var(--desktop-h-secondary-ink)}
+ .v2-app--workspace .v2-journal-desktop-toolbar .v2-journal-desktop-actions{flex:none;flex-wrap:nowrap}
  .v2-app--workspace .v2-journal-desktop-toolbar [data-journal-primary-navigation]:empty{display:none}
  .v2-app--workspace .v2-journal-desktop-toolbar .segment-control{width:auto;min-width:130px;margin:0;background:transparent;border-color:var(--text-secondary)}
  .v2-app--workspace .v2-journal-desktop-toolbar .segment-control button{background:transparent;color:var(--white)}
@@ -680,6 +689,7 @@
    position:sticky;top:0;z-index:2;background:var(--desktop-table-header-bg);
  }
  .v2-app--workspace [data-journal-desktop-list-host]>.ui-data-table--compact table{table-layout:fixed;width:100%;min-width:880px}
+ .v2-app--workspace [data-journal-desktop-list-host] .ui-data-table--compact tbody tr.journal-desktop-open-row{cursor:pointer}
  .v2-app--workspace [data-journal-desktop-list-host] col[data-table-column="date"]{width:80px}
  .v2-app--workspace [data-journal-desktop-list-host] col[data-table-column="time"]{width:116px}
  .v2-app--workspace [data-journal-desktop-list-host] col[data-table-column="name"]{width:172px}
