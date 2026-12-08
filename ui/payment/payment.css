@@ -37,7 +37,6 @@
 .sale-x [data-sale-products] table{width:100%;table-layout:fixed}
 .sale-x col[data-table-column="quantity"]{width:66px}
 .sale-x col[data-table-column="remove"]{width:44px}
-.sale-x .ui-data-table--compact :is(td,th){padding-inline:7px}
 .sale-x [data-sale-products] td>.field{margin:0;min-width:0}
 .sale-x [data-sale-products] td>.field:not(.ui-select)>span:empty{display:none}
 .sale-x td[data-table-column="quantity"] input{box-sizing:border-box;width:100%;min-width:0;padding-inline:5px}
