@@ -661,8 +661,11 @@ export function renderJournal(root, options = {}) {
     workplaceButton?.addEventListener('click',()=>openMobileWorkplaces(workplaceButton));
     mobileTools?.querySelector('[data-journal-mobile-time]')?.addEventListener('click',event=>{
       if(activeView==='day')openDayTime(selectedWorkplaceId,event.currentTarget);
-      else if(graphControls?.canEditTime?.())graphControls.openTime();
-      else openMobileWorkplaces(workplaceButton,()=>graphControls?.openTime?.());
+      else {
+        const clock = event.currentTarget;
+        if (graphControls?.canEditTime?.()) graphControls.openTime(clock);
+        else openMobileWorkplaces(workplaceButton, () => graphControls?.openTime?.(clock));
+      }
     });
     mobileTools?.querySelector('[data-journal-mobile-graph]')?.addEventListener('click',toggleMonthGraph);
     mobileTools?.querySelector('[data-journal-mobile-report]')?.addEventListener('click',openJournalZReport);

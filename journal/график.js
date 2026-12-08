@@ -1,5 +1,5 @@
 import { fullDateLabel as formatDateLabel } from '../ui/utils/date-time.js';
-import { actionBlock, button, initCalendar, initMultiSelect, modal, mountModal, openDayWorkplaceControl, timePicker, initTimePickers, escapeHtml, ALL_WORKPLACES_ID } from '../ui/ui.js';
+import { actionBlock, button, initCalendar, initMultiSelect, modal, mountModal, openDayWorkplaceControl, openDayWorkplaceTime, escapeHtml, ALL_WORKPLACES_ID } from '../ui/ui.js';
 import { getWorkplaces, resolveWorkplaceTime, getWorkingDayIndicators, getWorkingDayTotalMinutes } from '../core/workplace-time.js';
 import { getDays, getDay, getDayTime } from '../core/day/index.js';
 import { isValidRange } from '../core/time/index.js';
@@ -245,8 +245,8 @@ export function renderJournalGraphMode({
     return mountModal(document.body, modal(content, { title, variant: 's', surface: 'app' }));
   }
 
-  function openGraphTimePlan() {
-    if (isAllMode()) return;
+  function openGraphTimePlan(anchor = null) {
+    if (isAllMode() || (anchor && !anchor.isConnected)) return;
     const month = calendar?.getDisplayedMonth?.() || initialMonth;
     const current = selectedTimePlan();
     const firstWorkingDay = workingDays.find((day) =>
@@ -255,29 +255,19 @@ export function renderJournalGraphMode({
     const base = current || resolveWorkplaceTime(workplaces, selectedWorkplaceId)
       || getDayTime(firstWorkingDay, workplaces) || { from: '09:00', to: '18:00' };
 
-    const content = `<div class="compact-form">
-      <div class="modal-title"><h2>Рабочее время</h2><p>Выберите время до назначения дат. Оно применится к отмеченным дням после подтверждения; настройки пространства не изменятся.</p></div>
-      <div class="time-range-fields">
-        ${timePicker({ name: 'graphPlanFrom', label: 'С', value: base.from, minuteStep: 1 })}
-        ${timePicker({ name: 'graphPlanTo', label: 'До', value: base.to, minuteStep: 1 })}
-      </div>
-      <div class="form-error" data-graph-plan-error aria-live="polite"></div>
-      ${button('Выбрать время', { data: 'data-graph-plan-save' })}
-    </div>`;
-    const m = mountModal(document.body, modal(content, { title: 'Рабочее время', variant: 'x' }));
-    if (!m) return;
-    initTimePickers(m);
-    m.querySelector('[data-graph-plan-save]')?.addEventListener('click', () => {
-      const from = m.querySelector('[name="graphPlanFrom"]')?.value || '';
-      const to = m.querySelector('[name="graphPlanTo"]')?.value || '';
-      if (!isValidRange(from, to)) {
-        const error = m.querySelector('[data-graph-plan-error]');
-        if (error) error.textContent = 'Окончание должно быть позже начала.';
-        return;
-      }
-      timePlans.set(timePlanKey(), { from, to });
-      m.v2Close?.();
-      syncApplyButton(selection?.getSelectedDates?.() || []);
+    return openDayWorkplaceTime({
+      anchor,
+      title: 'Рабочее время',
+      from: base.from,
+      to: base.to,
+      minuteStep: 1,
+      saveLabel: 'Готово',
+      onSave: ({ from, to }) => {
+        if (!isValidRange(from, to)) return { ok: false, message: 'Окончание должно быть позже начала.' };
+        timePlans.set(timePlanKey(), { from, to });
+        syncApplyButton(selection?.getSelectedDates?.() || []);
+        return { ok: true };
+      },
     });
   }
 
