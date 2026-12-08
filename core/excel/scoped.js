@@ -3,6 +3,7 @@ import {
   v2ListEntries, v2ListEntry, v2Section,
 } from '../../ui/ui.js';
 import { apiRequest } from '../auth.js';
+import { moveDesktopQTool } from '../../ui/v2/z-layout.js';
 
 export function excelError(error) {
   const raw=error instanceof Error ? String(error.message||''):'';
@@ -90,7 +91,7 @@ function previewHtml(preview){
   return v2Section('Результат загрузки','<div>'+escapeHtml(line)+'</div>')
     +(issues.length?v2Section('Что исправить',v2ListEntries(issues)):'');
 }
-export async function chooseScopedImport(root,domain,{onImported=()=>{}}={}){
+export async function chooseScopedImport(root,domain,{onImported=()=>{},compactHeader=false}={}){
   // The native picker must open directly from a tap, including on iPhone.
   const file=await selectFile({accept:'.xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv'});
   if(!file)return;
@@ -104,12 +105,17 @@ export async function chooseScopedImport(root,domain,{onImported=()=>{}}={}){
   const layer=mountModal(root,modal('<div class="form-grid">'
     +'<div>'+escapeHtml(name)+'</div>'
     +'<div data-scoped-excel-preview aria-live="polite">Читаем файл…</div>'
-    +'</div>',{title:'Загрузка',variant:'q',surface:'app'}));
+    +'</div>'
+    +(compactHeader?button('Загрузить',{type:'button',data:'data-scoped-excel-apply hidden'}):''),
+    {title:'Загрузка',variant:'q',surface:'app'}));
   if(!layer)return;
   const host=layer.querySelector('[data-scoped-excel-preview]');
+  const headerAction=compactHeader?layer.querySelector('[data-scoped-excel-apply]'):null;
+  if(headerAction)moveDesktopQTool(headerAction,{compactHeader:true,titleBelow:true});
   let previewReady=false,saving=false;
   async function previewFile(){
     previewReady=false;
+    if(headerAction)headerAction.hidden=true;
     if(host)host.textContent='Читаем файл…';
     try{
       const res=await post('check',input);
@@ -117,12 +123,13 @@ export async function chooseScopedImport(root,domain,{onImported=()=>{}}={}){
       if(!layer.isConnected)return;
       previewReady=!data.failed&&Number(data.transferred)>0;
       host.innerHTML=previewHtml(data)
-        +(previewReady?button('Загрузить',{type:'button',data:'data-scoped-excel-apply'}):'');
+        +(previewReady&&!headerAction?button('Загрузить',{type:'button',data:'data-scoped-excel-apply'}):'');
+      if(headerAction){headerAction.hidden=!previewReady;headerAction.disabled=false;}
       if(!previewReady&&!data.failed&&!data.transferred)
         host.insertAdjacentHTML('beforeend','<div>Новых сведений нет.</div>');
     }catch(error){if(host&&layer.isConnected)host.textContent=excelError(error);}
   }
-  host?.addEventListener('click',async event=>{
+  layer.addEventListener('click',async event=>{
     const btn=event.target?.closest?.('[data-scoped-excel-apply]');
     if(!btn||!previewReady||saving)return;
     saving=true;previewReady=false;btn.disabled=true;

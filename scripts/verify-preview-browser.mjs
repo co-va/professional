@@ -2784,6 +2784,7 @@ try {
     ['smoke-journal-record-b1','smoke-day-b','14:00','15:00'],
     ['smoke-journal-record-b2','smoke-day-b','15:00','15:30'],
   ].map(([id,workplaceId,from,to])=>({id,workplaceId,date:'2026-01-05',from,to,
+    historicalVisit:id==='smoke-journal-record-b2'?'Не пришёл':'',
     person:{key:'smoke-journal-person',name:'Тестовый клиент'},procedures:[{id:'smoke-journal-service',name:'Тестовая услуга записи',cost:1000}]}));
   await page.clock.setSystemTime(new Date(2026,0,5,12,0));
   await page.reload({waitUntil:'domcontentloaded',timeout:60000});
@@ -2815,6 +2816,55 @@ try {
   assert.match(await calendarJan5.innerText(), /2 зап\./, 'Changing Month choice filters calendar immediately');
   await journalView('Список').click();
   await assertListRecords(['smoke-journal-record-b1', 'smoke-journal-record-b2']);
+  const listQuery = page.locator('[data-v2-z-header] [data-journal-list-query]');
+  const listSearch = listQuery.locator('[data-journal-list-search]');
+  const listFilter = listQuery.locator('[data-journal-list-filter]');
+  const listSort = listQuery.locator('[data-journal-list-sort]');
+  for (const control of [listSearch, listFilter, listSort]) await control.waitFor({state:'visible'});
+  assert.equal(await shell.getByRole('tab',{name:'Поток',exact:true}).count(),0,'No legacy segmented sort on Journal List');
+  assert.equal(await page.locator('[data-journal-list-anchor]').count(),0,'No obsolete separator in the List');
+  await listSearch.fill('Тестовый клиент');
+  await assertListRecords(['smoke-journal-record-b1', 'smoke-journal-record-b2']);
+  await listSearch.fill('неизвестный клиент');
+  await assertListRecords([]);
+  assert.equal(await page.locator('[data-journal-view] .ui-state-view__separator').count(),0,'No separator in the empty result');
+  await listSearch.fill('');
+  await listFilter.click();
+  const listFilterFields = page.locator('[data-journal-list-filter-fields]');
+  await listFilterFields.waitFor({state:'visible'});
+  await listFilterFields.locator('.ui-select:has(input[name="visit"]) [data-ui-select-trigger]').click();
+  await page.locator('[data-ui-select-option][data-value="no-show"]').click();
+  await assertListRecords(['smoke-journal-record-b2']);
+  assert.equal(await listFilter.getAttribute('aria-pressed'),'true');
+  await page.locator('[data-journal-list-filter-reset]').click();
+  await assertListRecords(['smoke-journal-record-b1', 'smoke-journal-record-b2']);
+  await listFilterFields.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await listFilterFields.waitFor({state:'detached'});
+  const listSortChoice = page.locator('[data-journal-list-sort-choice]');
+  const rowOrder = async () => page.locator('[data-journal-list-record]').evaluateAll(nodes=>nodes.map(node=>node.dataset.journalListRecord));
+  await listSort.click();
+  assert.equal(await listSortChoice.count(),3);
+  await listSortChoice.and(page.locator('[data-journal-list-sort-choice="time-desc"]')).click();
+  await listSortChoice.first().waitFor({state:'detached'});
+  assert.deepEqual(await rowOrder(),['smoke-journal-record-b2','smoke-journal-record-b1']);
+  await listSort.click();
+  await listSortChoice.and(page.locator('[data-journal-list-sort-choice="time"]')).click();
+  await listSortChoice.first().waitFor({state:'detached'});
+  assert.deepEqual(await rowOrder(),['smoke-journal-record-b1','smoke-journal-record-b2']);
+  await journalTools.locator('[data-journal-mobile-excel]').click();
+  const excelMenu = page.locator('[data-journal-excel-menu]');
+  await excelMenu.waitFor({state:'visible'});
+  assert.equal(await excelMenu.evaluate(node=>Boolean(node.closest('.v2-layer-portal.is-anchored'))),true);
+  assert.equal(await excelMenu.locator('button').count(),3);
+  await excelMenu.locator('[data-journal-excel-export]').click();
+  const exportQ = page.locator('.v2-layer--standard:has([data-journal-excel-export])');
+  await exportQ.waitFor({state:'visible'});
+  const exportAction = exportQ.locator('[data-v2-q-header] [data-journal-excel-submit]');
+  assert.equal(await exportAction.evaluate(btn=>btn.form?.hasAttribute('data-journal-excel-export')),true,'Q action submits its original form from the header');
+  assert.equal(await exportQ.locator('[data-v2-q-body] .segment-control,[data-v2-q-body] button[type="submit"]').count(),0);
+  await exportQ.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await exportQ.waitFor({state:'detached'});
+  console.log('PASS: Journal List standard fixed search, real filters, three sort options and clean Excel menu/export Q');
   await assertPickerSelection('smoke-day-b');
   await pickSpace('smoke-day-off');
   await journalView('День').click();

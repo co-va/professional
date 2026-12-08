@@ -1,9 +1,10 @@
-import { ALL_WORKPLACES_ID, emptyState, escapeHtml, v2ListEntries, v2ListEntry, shortDate, dataTable } from '../ui/ui.js';
+import { ALL_WORKPLACES_ID, escapeHtml, v2ListEntries, v2ListEntry, shortDate, dataTable } from '../ui/ui.js';
 import { isV2DesktopWorkspace } from '../ui/v2/geometry.js';
 import { getWorkplaces } from '../core/workplace-time.js';
 import { getRecordPaymentState } from '../core/finance/index.js';
 import { getRecordsInRange } from '../core/record/index.js';
 import { isRecordCompletedSide, recordActivityTime, recordAppointmentTime, recordListStatusClass } from '../core/record/index.js';
+import { recordCriteria } from './record-criteria.js';
 
 let recordViewModulePromise = null;
 function loadRecordViewModule() {
@@ -69,17 +70,11 @@ function recordEntry(record, workplaces, { focus = false, paid = false, amountDu
   });
 }
 
-function anchorEntry() {
-  return '<div class="journal-list-anchor" data-journal-list-anchor aria-hidden="true"></div>';
-}
-
-function scrollToFocus(root, selector) {
+function scrollToCurrentRecord(root) {
   requestAnimationFrame(() => {
-    const node = root.querySelector(selector);
-    if (!node) return;
-    const rootTop = root.getBoundingClientRect().top;
-    const nodeTop = node.getBoundingClientRect().top;
-    root.scrollTop += nodeTop - rootTop;
+    const node = root.querySelector('.journal-list-focus');
+    if (!node) { root.scrollTop = root.scrollHeight; return; }
+    root.scrollTop += node.getBoundingClientRect().top - root.getBoundingClientRect().top;
   });
 }
 
@@ -119,29 +114,28 @@ function renderDesktopRows(root, records, workplaces, focusId = '') {
   if(focusId) root.querySelector('[data-journal-desktop-focus]')?.scrollIntoView({block:'nearest'});
 }
 
-function renderTimeMode(root, records, workplaces) {
+function renderTimeMode(root, records, workplaces, descending = false, focusCurrent = true) {
   const now = Date.now();
   const ordered = [...records].sort((a, b) =>
     recordAppointmentTime(a, 'from', recordZone(a, workplaces))
       - recordAppointmentTime(b, 'from', recordZone(b, workplaces)));
   const focusIndex = ordered.findIndex((record) =>
     recordAppointmentTime(record, 'to', recordZone(record, workplaces)) > now);
-  const splitIndex = focusIndex >= 0 ? focusIndex : ordered.length;
-  if (isV2DesktopWorkspace(root.closest('[data-v2-app]'))) return renderDesktopRows(root, ordered, workplaces, recordId(ordered[splitIndex]));
-  const entries = ordered.flatMap((record, index) => {
+  const focused = descending || !focusCurrent ? null : ordered[focusIndex];
+  if (descending) ordered.reverse();
+  if (isV2DesktopWorkspace(root.closest('[data-v2-app]'))) return renderDesktopRows(root, ordered, workplaces, recordId(focused));
+  root.innerHTML = v2ListEntries(ordered.map(record => {
     const payment = paymentFor(record);
-    const row = recordEntry(record, workplaces, {
-      focus: index === splitIndex, paid: payment.paid, amountDue: payment.total, imported: payment.imported,
+    return recordEntry(record, workplaces, {
+      focus: record === focused, paid: payment.paid, amountDue: payment.total, imported: payment.imported,
     });
-    return index === splitIndex ? [anchorEntry(), row] : [row];
-  });
-  if (splitIndex === ordered.length) entries.push(anchorEntry());
-  root.innerHTML = v2ListEntries(entries);
+  }));
   bindRecordClicks(root, ordered);
-  scrollToFocus(root, '[data-journal-list-anchor]');
+  if (descending || !focusCurrent) root.scrollTop = 0;
+  else scrollToCurrentRecord(root);
 }
 
-function renderFlowMode(root, records, workplaces) {
+function renderFlowMode(root, records, workplaces, focusCurrent = true) {
   const now = Date.now();
   const prepared = records.map((record) => {
     const payment = paymentFor(record);
@@ -155,38 +149,61 @@ function renderFlowMode(root, records, workplaces) {
   const pending = prepared.filter((item) => !item.completed).sort((a, b) =>
     recordActivityTime(b.record, b.payment.activity, { timeZone: b.timeZone })
       - recordActivityTime(a.record, a.payment.activity, { timeZone: a.timeZone }));
-  if (isV2DesktopWorkspace(root.closest('[data-v2-app]'))) return renderDesktopRows(root, [...completed,...pending].map(item=>item.record), workplaces, recordId(pending[0]?.record));
+  if (isV2DesktopWorkspace(root.closest('[data-v2-app]'))) return renderDesktopRows(root, [...completed,...pending].map(item=>item.record), workplaces, recordId(focusCurrent ? pending[0]?.record : null));
   const entries = [
     ...completed.map(({ record, payment }) => recordEntry(record, workplaces, { paid: payment.paid, amountDue: payment.total, imported: payment.imported })),
-    anchorEntry(),
-    ...pending.map(({ record, payment }) => recordEntry(record, workplaces, { paid: payment.paid, amountDue: payment.total, imported: payment.imported })),
+    ...pending.map(({ record, payment }, index) => recordEntry(record, workplaces, { focus: focusCurrent && index === 0, paid: payment.paid, amountDue: payment.total, imported: payment.imported })),
   ];
   root.innerHTML = v2ListEntries(entries);
   bindRecordClicks(root, records);
-  scrollToFocus(root, '[data-journal-list-anchor]');
+  if (focusCurrent) scrollToCurrentRecord(root);
+  else root.scrollTop = 0;
 }
 
 // Journal List: previous 30 calendar days, today, and every future date.
-export function getJournalListRecords({ workplaceId = ALL_WORKPLACES_ID, now = new Date() } = {}) {
+export function getJournalListRecords({ workplaceId = ALL_WORKPLACES_ID, now = new Date(), from = '', to = '' } = {}) {
   const cutoff = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   cutoff.setDate(cutoff.getDate() - 30);
   const earliest = `${cutoff.getFullYear()}-${String(cutoff.getMonth() + 1).padStart(2, '0')}-${String(cutoff.getDate()).padStart(2, '0')}`;
   // Preserve the 30-day cutoff and unbounded future, but project only
   // matching Record rows rather than rebuilding all historical settlements.
   return getRecordsInRange({
-    from: earliest,
+    from: from || (to ? '' : earliest), to,
     workplaceId: workplaceId === ALL_WORKPLACES_ID ? '' : workplaceId,
   });
 }
 
-export function renderJournalList(root, { mode = 'flow', workplaceId = ALL_WORKPLACES_ID } = {}) {
+const searchText = value => String(value || '').toLocaleLowerCase('ru').replaceAll('ё', 'е');
+
+function matchesSearch(record, query) {
+  const words = searchText(query).trim().split(/\s+/).filter(Boolean);
+  if (!words.length) return true;
+  const person = record.person || {};
+  const phone = String(person.phone || '').replace(/\D/g, '');
+  const searchable = searchText([
+    person.name, person.surname, person.uei, person.phone, phone, person.email,
+    record.date, shortDate(record.date),
+    ...(Array.isArray(record.procedures) ? record.procedures : []).map(item => item.name || item.title),
+  ].join(' '));
+  return words.every(word => searchable.includes(word)
+    || (/^[+\d().-]+$/.test(word) && /\d/.test(word) && phone.includes(word.replace(/\D/g, ''))));
+}
+
+export function renderJournalList(root, { mode = 'flow', workplaceId = ALL_WORKPLACES_ID, query = '', filters = {} } = {}) {
   root.dataset.journalListContext = 'professional';
   const workplaces = getWorkplaces();
-  const visibleRecords = getJournalListRecords({ workplaceId });
+  const { action, visit, payment, from, to } = filters;
+  const visibleRecords = getJournalListRecords({ workplaceId, from, to }).filter(record => {
+    if (!matchesSearch(record, query)) return false;
+    if (!action && !visit && !payment) return true;
+    const status = recordCriteria(record);
+    return (!action || status.action === action) && (!visit || status.visit === visit) && (!payment || status.payment === payment);
+  });
+  const narrowed = Boolean(query.trim() || Object.values(filters).some(Boolean));
   if (!visibleRecords.length) {
-    root.innerHTML = emptyState('Список', 'Записей пока нет.');
+    root.innerHTML = `<p role="status">${narrowed ? 'Записи не найдены.' : 'Записей пока нет.'}</p>`;
     return;
   }
-  if (mode === 'time') renderTimeMode(root, visibleRecords, workplaces);
-  else renderFlowMode(root, visibleRecords, workplaces);
+  if (mode === 'time' || mode === 'time-desc') renderTimeMode(root, visibleRecords, workplaces, mode === 'time-desc', !narrowed);
+  else renderFlowMode(root, visibleRecords, workplaces, !narrowed);
 }
