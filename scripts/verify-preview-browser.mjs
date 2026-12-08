@@ -255,6 +255,7 @@ try {
   const journalWorkplaceFixture=[{key:'smoke-day-a',name:'Тестовое пространство A',from:'09:00',to:'12:00',timeZone:'Europe/Moscow',color:'#AB80DE'},{key:'smoke-day-b',name:'Тестовое пространство B',from:'10:00',to:'13:00',timeZone:'Europe/Moscow',color:'#6CA57C'}];
   let journalWorkplaces=[],journalDays=[],journalTestProcedures=[],journalTestRecords=[],journalTestEvents=[],journalDepositFailure=false,enableJournalList=false;
   let standaloneReportFixture=null;
+  let journalProgramAssignment=null;
   let journalTestEventDeleted=false;
   let journalTestPeople=[];
   let journalTestNotes=[];
@@ -329,6 +330,13 @@ try {
       if(journalPrepaymentFixture&&url.pathname.endsWith('/finance/operations/payment')&&r.request().method()==='POST'){
         prepaymentWrites++;
         return r.fulfill({status:409,contentType:'application/json',body:'{}'});
+      }
+      if(journalProgramAssignment&&url.pathname.endsWith('/loyalty/deposits/assign')&&r.request().method()==='POST'){
+        journalProgramAssignment.payload=r.request().postDataJSON();
+        const {programId,personKey}=journalProgramAssignment.payload;
+        return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({
+          depositId:'smoke-unfunded-deposit',programId,person:{key:personKey},status:'pending',balance:0,fundedAmount:0,terms:{amountMode:'fixed',amount:10000}
+        })});
       }
       if(standaloneReportFixture&&url.pathname.endsWith('/finance')&&r.request().method()==='GET'){
         return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(standaloneReportFixture)});
@@ -3493,6 +3501,7 @@ try {
   console.log('PASS: saved colored Event shares Journal List with records, filters by type/search/workplace and opens the same Day Event X after reload');
 
   // Finance's stored standalone receipts, not artificial visits or shifts.
+  const unassignedVisit=journalTestRecords.find(record=>record.id==='smoke-journal-record-a');
   journalDays=[];
   journalTestRecords=[];
   journalTestEvents=[];
@@ -3527,5 +3536,34 @@ try {
   assert.equal(saleMonthReport[2]['Кол-во записей'],'0');
   assert.equal(saleMonthReport[2]['Сумма'],'1 700 р.');
   console.log('PASS: standalone receipts with two wallets create Day and Month reports without inventing a visit or shift');
+  // Assign to an unpaid visit with no transfer or new cash receipt.
+  standaloneReportFixture={operations:[],ledger:[]};
+  journalProgramAssignment={payload:null};
+  journalDays=[{date:'2026-01-05',workplaceId:'smoke-day-a',from:'09:00',to:'12:00'}];
+  journalTestRecords=[unassignedVisit];
+  await page.reload({waitUntil:'domcontentloaded',timeout:60000});
+  await journalTools.waitFor({state:'visible'});
+  await page.evaluate(()=>window.dispatchEvent(new CustomEvent('professional:desktop-journal-date',{detail:{date:new Date(2026,0,5,12)}})));
+  await pickSpace('smoke-day-a');
+  await page.locator('[data-journal-timeline-host] [data-time-usage="smoke-journal-record-a"]').click();
+  const programGift=page.locator('[data-record-assign-program]');
+  const loyaltyWrites=[];
+  const watchAssignment=request=>{
+    if(!['GET','OPTIONS','HEAD'].includes(request.method())&&isApi(request.url())
+      && /\/(loyalty|finance)(\/|$)/.test(new URL(request.url()).pathname))loyaltyWrites.push(new URL(request.url()).pathname);
+  };
+  page.on('request',watchAssignment);
+  await programGift.click();
+  const programChoice=page.locator('.ui-select:has(input[name="personProgramChoice"])');
+  await programChoice.locator('[data-ui-select-trigger]').click();
+  await page.locator('[data-ui-select-option][data-value="smoke-program-0"]').click();
+  await page.locator('[data-person-program-open]').click();
+  await page.getByText('Оплата не проводилась.',{exact:true}).waitFor();
+  assert.deepEqual(journalProgramAssignment.payload,{programId:'smoke-program-0',personKey:unassignedVisit.person.key});
+  assert.equal(loyaltyWrites.length,1,'Program assignment writes only the assignment, never any payment');
+  assert.match(loyaltyWrites[0],/\/loyalty\/deposits\/assign$/);
+  page.off('request',watchAssignment);
+  console.log('PASS: an unpaid Journal visit assigns a program without posting payment');
+
   assert.equal(errors.length,0,errors.join('\n'));
 } finally {await browser.close();}

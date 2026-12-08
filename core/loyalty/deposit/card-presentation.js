@@ -43,6 +43,7 @@ export function depositFundingProgress(deposit = {}) {
 // changes the deposit lifecycle, recorded payments or canonical amounts.
 export function depositFundingListStatus(deposit = {}, at = new Date()) {
   const progress = depositFundingProgress(deposit);
+  if (deposit.status === 'pending') return { label: 'Ожидает оплаты', amount: progress.due };
   if (deposit.status !== 'active' || !progress.fixed) return null;
   if (progress.paid) return { label: 'Оплачено', amount: null };
   const day = `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, '0')}-${String(at.getDate()).padStart(2, '0')}`;
@@ -84,6 +85,7 @@ export function depositCardPhotoPosition(program = {}) {
 // One status label for the Deposit program and its assigned Person card.
 // Rendering still reflects each entity's actual status.
 export function depositCardStatusLabel(status = '') {
+  if (status === 'pending') return 'Ожидает оплаты';
   if (status === 'paused') return 'Приостановлена';
   if (status === 'closed' || status === 'ended') return 'Завершена';
   if (status === 'expired') return 'Списан';

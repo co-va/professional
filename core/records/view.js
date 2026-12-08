@@ -25,7 +25,7 @@ import {
   v2ListEntries,
 } from '../../ui/ui.js';
 import { readOnlyReceipt } from '../../ui/receipt/index.js';
-import { HISTORY_ICON, SALE_ICON, CONSUMABLES_ICON, OPERATIONS_MENU_ICON } from '../../ui/buttons/index.js';
+import { HISTORY_ICON, SALE_ICON, CONSUMABLES_ICON, OPERATIONS_MENU_ICON, PROGRAMS_ICON } from '../../ui/buttons/index.js';
 import { workplaceForId } from '../workplace-time.js';
 import { getAllPeople } from '../people/data.js';
 import { listPersonDeposits } from '../loyalty/deposit/data.js';
@@ -37,6 +37,7 @@ import { recordPaymentReport, recordPaymentPresentation, recordPaymentButtonSumm
 import { zonedDateTimeToDate } from '../time/zone.js';
 import { shiftTimeDateKey } from '../time/math.js';
 import { getRecordProgramOptions, recordProgramSelection } from '../loyalty/record-program.js';
+import { openPersonProgramActions, personProgramActionTypes } from '../loyalty/person-program-actions.js';
 import { normalizeWorkplaceTimeZone, zonedIntervalMoment, hasZonedIntervalEnded } from '../time/index.js';
 import { canAcceptRecordTips, openRecordPayment } from '../payment/record-payment.js';
 import { bindRecordPaymentActions } from '../payment/record-payment.js';
@@ -791,6 +792,11 @@ export function openRecordView(record, {
     const cancelled = source.status === 'cancelled';
     const canOpenConsumables = capabilities.consumables && !readOnlyHistory && !cancelled && procedures.length > 0;
     const canOpenSale = capabilities.sale && !cancelled && !readOnlyHistory;
+    const canAssignProgram = capabilities.loyaltyProgram && !cancelled && !readOnlyHistory
+      && Boolean(personKey) && personProgramActionTypes().length > 0;
+    const programAction = canAssignProgram ? button(PROGRAMS_ICON, {
+      variant: 'secondary', data: 'data-record-assign-program title="Программы" aria-haspopup="dialog"', aria: 'Программы',
+    }) : '';
     const tipsOnlyAvailable = !cancelled && !readOnlyHistory && canAcceptRecordTips(source, payment);
     const paymentSummary=recordPaymentButtonSummary(payment);
     const paymentStateLabel=`${paymentSummary.label}: ${formatMoney(paymentSummary.amount)}`;
@@ -808,6 +814,7 @@ export function openRecordView(record, {
       // The shared full-size pictogram buttons retain their 36px geometry.
       const controls = [
         capabilities.personHistory ? button(HISTORY_ICON, { variant: 'secondary', data: 'data-record-view-history title="История"', aria: 'История', disabled: !personKey }) : '',
+        programAction,
         capabilities.sale ? button(SALE_ICON, { variant: 'secondary', data: 'data-record-view-sale title="Продажа"', aria: 'Продажа', disabled: !canOpenSale }) : '',
         capabilities.consumables ? button(CONSUMABLES_ICON, { variant: 'secondary', data: 'data-record-view-consumables title="Расходники"', aria: 'Расходники', disabled: !canOpenConsumables }) : '',
         button(OPERATIONS_MENU_ICON, { data: 'data-record-view-actions aria-haspopup="dialog" title="Действия"', aria: 'Действия' }),
@@ -828,6 +835,7 @@ export function openRecordView(record, {
       ${programSelector}
       ${!discountReady ? '<p class="ui-list__secondary" role="status">'+(payment.hasPayments ? (discountStatus === 'loading' ? 'Обновляем остаток депозита…' : 'Не удалось обновить остаток депозита.') : (discountStatus === 'loading' ? 'Проверяем условия скидки…' : 'Не удалось проверить скидку. Оплата недоступна до проверки.'))+'</p>' : ''}
       ${readOnlyHistory ? '' : actionBlock([
+        !qTools ? programAction : '',
         !qTools && canOpenSale ? button('Продажа', { variant: 'secondary', data: 'data-record-view-sale' }) : '',
         !qTools && capabilities.notes && hasNotesForTarget('record', source.id)
           ? button('Заметки', { variant: 'secondary', data: 'data-record-view-notes' })
@@ -901,6 +909,14 @@ export function openRecordView(record, {
         syncCurrent();
         render();
       } }).catch(error => openNotice({ title: 'Расходники', message: String(error?.message || 'Не удалось открыть расходники.') }));
+    });
+    layer.querySelector('[data-record-assign-program]')?.addEventListener('click', () => {
+      const latest = syncCurrent();
+      if (!canAssignProgram || latest.status === 'cancelled') return;
+      openPersonProgramActions(layer, historyPerson(latest), {
+        assignOnly: true,
+        onChanged: () => { if (layer.isConnected) refreshDiscount(); },
+      });
     });
     layer.querySelector('[data-record-view-sale]')?.addEventListener('click', () => {
       if (!canOpenSale || openingSale) return;
