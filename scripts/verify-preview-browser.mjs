@@ -2353,7 +2353,8 @@ try {
     const receipt=page.locator('[data-read-only-sheet]');
     await receipt.waitFor({state:'visible'});
     assert.equal(await receipt.evaluate(node=>Boolean(node.closest('[data-v2-q="true"]'))),false,'Journal report is not a full Q');
-    assert.equal(await receipt.evaluate(node=>Boolean(node.closest('.modal--top'))),true,'Journal report uses the informational S modal');
+    assert.equal(await receipt.evaluate(node=>Boolean(node.closest('.modal--top.modal--wide'))),true,'Journal report uses the wider informational S modal');
+    assert.equal(await receipt.locator('.read-only-sheet__header').count(),0,'No large duplicate Z-report header');
     const groups=await receipt.locator('.read-only-sheet__group').evaluateAll(nodes=>nodes.map(node=>Object.fromEntries([...node.querySelectorAll('.read-only-sheet__row')].map(row=>[row.querySelector('span').textContent,row.querySelector('strong').textContent]))));
     await receipt.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
     await receipt.waitFor({state:'detached'});

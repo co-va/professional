@@ -404,7 +404,8 @@
   }
   .v2-app--workspace>.v2-layer-portal.is-q>.v2-layer-backdrop[data-v2-q="true"]>.v2-layer--standard>[data-v2-q-body]{padding-top:calc(var(--v2-desktop-q-content-start) - var(--v2-desktop-q-title-height) - var(--v2-desktop-q-tool-height) - var(--v2-desktop-q-secondary-tool-height))}
 
-  .v2-app--workspace>.v2-layer-portal>.v2-layer-backdrop>.v2-layer--top{top:0;left:50%;right:auto;width:min(440px,100%);max-height:80%;translate:-50% 0;border-radius:14px}
+  .v2-app--workspace>.v2-layer-portal>.v2-layer-backdrop>.v2-layer--top{top:0;left:50%;right:auto;width:min(var(--v2-s-width,440px),100%);max-height:80%;translate:-50% 0;border-radius:14px}
+  .v2-layer--top.modal--wide{--v2-s-width:520px}
 }
 
 /* Desktop F retains the calendar above its scrollable navigation. */

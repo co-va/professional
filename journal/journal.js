@@ -443,10 +443,9 @@ export function renderJournal(root, options = {}) {
     };
     const groups = [...spaces].map(([id, name]) => reportGroup(id, name));
     groups.push(reportGroup('', 'Итого', true));
-    mountModal(document.body, modal(readOnlyReceipt({
-      title: 'Z - Отчет',
-      groups,
-    }), { variant: 's', surface: 'app', title: 'Z - Отчет' }));
+    mountModal(document.body, modal(readOnlyReceipt({ groups }), {
+      variant: 's', surface: 'app', title: 'Z-отчёт', className: 'modal--wide',
+    }));
   };
 
   const openJournalSettings = () => {
