@@ -375,6 +375,7 @@ export function openRecords({
   record = null,
   person = null,
   initialStep = '',
+  correctionTarget = '',
   scheduleOnly = false,
   workplaceId = '',
   date = '',
@@ -401,9 +402,10 @@ export function openRecords({
   const beforeStart = timeToMinutes(existing?.from);
   const beforeEnd = timeToMinutes(existing?.to);
   const originalSpan = beforeStart != null && beforeEnd != null ? (beforeEnd - beforeStart + 1440) % 1440 : 0;
-  const targetedEdit = Boolean(existing && context === 'professional' && source.kind === 'professional' && initialStep !== 'procedures');
+  const targetedEdit = existing && context === 'professional' && source.kind === 'professional' &&
+    ['date','time','workplace'].includes(correctionTarget);
   const state = {
-    correctionTarget: '',
+    correctionTarget: targetedEdit ? correctionTarget : '',
     originalDuration: originalSpan || totalDuration(initialProcedures || []),
     recordId: String(existing?.id || ''),
     workplaceId: String(existing?.workplaceId ?? workplaceId ?? ''),
@@ -469,7 +471,6 @@ export function openRecords({
   };
 
   const nextAfterDate = () => {
-    if (state.correctionTarget === 'date') return renderConfirmation();
     state.from = '';
     state.to = '';
     renderTimes();
@@ -886,29 +887,6 @@ export function openRecords({
 
   const renderCorrectionMenu = () => {
     enterStep('correction', renderCorrectionMenu);
-    if (targetedEdit) {
-      state.correctionTarget = '';
-      const options = [
-        { value: '', label: 'Что изменить?', disabled: true },
-        { value: 'date', label: 'Дата' },
-        { value: 'time', label: 'Время' },
-        { value: 'workplace', label: 'Рабочее пространство' },
-        { value: 'person', label: 'Клиент', disabled: true },
-      ];
-      const view = owner.render({ step: 'confirmation', title: 'Изменить запись', body:
-        select({ name: 'recordCorrectionTarget', value: '', options, allowCustom: false, aria: 'Что изменить?', data: 'data-records-correction-target' })
-        + '<p class="ui-list__secondary">Смена клиента пока недоступна.</p>',
-      });
-      view?.body?.querySelector('[name="recordCorrectionTarget"]')?.addEventListener('change', event => {
-        const target = event.target.value;
-        if (!['date', 'time', 'workplace'].includes(target)) return;
-        state.correctionTarget = target;
-        if (target === 'date') renderDates();
-        else if (target === 'time') renderTimes();
-        else renderWorkplaces();
-      });
-      return;
-    }
     const actions = scheduleOnly ? [['Дата', 'date'], ['Время', 'time']] : [
       ['Пространство', 'workplace'],
       ['Услуги', 'procedures'],
@@ -919,7 +897,7 @@ export function openRecords({
     const body = actionBlock(actions.map(([label, step]) => button(label, {
       variant: 'secondary', data: `data-records-correct-${step}`,
     })).join(''));
-    const view = owner.render({ step: 'confirmation', title: 'Что изменить', body });
+    const view = owner.render({ step: 'confirmation', title: 'Изменить запись', body });
     actions.forEach(([, step]) => {
       view?.body?.querySelector(`[data-records-correct-${step}]`)?.addEventListener('click', () => {
         state.correcting = true;
@@ -1049,9 +1027,10 @@ export function openRecords({
         try {
           let saved;
           if (state.recordId && state.correctionTarget) {
-            const patch = state.correctionTarget === 'date' ? { date: state.date }
-              : state.correctionTarget === 'time' ? { from: state.from, to: state.to }
-              : { workplaceId: state.workplaceId, date: state.date, from: state.from, to: state.to };
+            const patch = { from: state.from, to: state.to,
+              ...(state.correctionTarget === 'time' ? {} : { date: state.date }),
+              ...(state.correctionTarget === 'workplace' ? { workplaceId: state.workplaceId } : {}),
+            };
             saved = await updateRecordConfirmed(state.recordId, patch, { actionContext });
           } else if (state.recordId && scheduleOnly) {
             saved = updateRecord(state.recordId, { date: state.date, from: state.from, to: state.to }, { actionContext });
@@ -1135,6 +1114,9 @@ export function openRecords({
       // Gear → add service keeps existing services/prices intact; it opens
       // the existing Record service selector instead of a second editor.
       if (initialStep === 'procedures' && !scheduleOnly) renderProcedures();
+      else if (state.correctionTarget === 'date') renderDates();
+      else if (state.correctionTarget === 'time') renderTimes();
+      else if (state.correctionTarget === 'workplace') renderWorkplaces();
       else renderCorrectionMenu();
       return;
     }

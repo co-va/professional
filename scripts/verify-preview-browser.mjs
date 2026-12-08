@@ -2799,11 +2799,13 @@ try {
   const startRecordCorrection=async(target)=>{
     if(!(await recordActions.isVisible()))await existingRecordQ.locator('[data-record-view-actions]').click();
     await recordActions.locator('[data-record-view-correct]').click();
-    await correction.locator('[data-ui-select-trigger][aria-label="Что изменить?"]').click();
-    const menu=page.locator('[data-ui-selector]');
-    assert.deepEqual(await menu.locator('[data-ui-select-option]:not(:disabled)').evaluateAll(rows=>rows.map(row=>row.dataset.value)),['date','time','workplace']);
-    assert.ok(await menu.locator('[data-ui-select-option][data-value="person"]').isDisabled(),'Do not offer a write that can switch the payer');
-    await menu.locator('[data-ui-select-option][data-value="'+target+'"]').click();
+    const menu=recordActions.locator('[data-record-move-menu]');
+    await menu.waitFor({state:'visible'});
+    assert.equal(await correction.count(),0,'The inline list opens without another X layer');
+    assert.doesNotMatch(await menu.innerText(),/Что изменить/);
+    assert.deepEqual(await menu.locator('[data-record-move-target]:not(:disabled)').evaluateAll(rows=>rows.map(row=>row.dataset.recordMoveTarget)),['date','time','workplace']);
+    assert.ok(await menu.locator('[data-record-move-target="person"]').isDisabled(),'Do not offer a write that can switch the payer');
+    await menu.locator('[data-record-move-target="'+target+'"]').click();
   };
   const closeCorrection=async()=>{
     await correction.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
@@ -2811,9 +2813,8 @@ try {
   };
   await startRecordCorrection('date');
   await correctionDay().click();
-  await correction.locator('[data-records-confirm]').waitFor({state:'visible'});
-  assert.equal(await correction.locator('[data-records-time],[data-records-procedure]').count(),0,'Date only must not open another step');
-  assert.match(await correction.innerText(),/09:00\s*[-–]\s*12:00/);
+  await correction.locator('[data-records-time]:not(:disabled)').first().waitFor({state:'visible'});
+  assert.equal(await correction.locator('[data-records-procedure]').count(),0,'Date transfer goes from date to time without services');
   await closeCorrection();
   await startRecordCorrection('time');
   await correction.locator('[data-records-time]:not(:disabled)').first().waitFor({state:'visible'});
@@ -2965,14 +2966,18 @@ try {
   await openPriceRecord();
   await startRecordCorrection('date');
   await correction.locator('[data-calendar-date="2026-01-06"][data-calendar-current-month="true"]').click();
+  const nextTime=correction.locator('[data-records-time]:not(:disabled):not([data-records-time="09:00"])').first();
+  const expectedNewStart=await nextTime.getAttribute('data-records-time');
+  await nextTime.click();
   const savedDateRequest=page.waitForResponse(response=>response.request().method()==='PUT'&&response.url().endsWith('/business-state/records/smoke-price-record')&&response.ok());
   await correction.locator('[data-records-confirm]').click();
   await savedDateRequest;
   await correction.waitFor({state:'detached'});
   assert.equal(journalTestRecords[0].date,'2026-01-06');
-  for(const key of ['from','to','person','workplaceId','products','procedures','createdBy'])
+  assert.equal(journalTestRecords[0].from,expectedNewStart,'Date change uses the selected time');
+  for(const key of ['person','workplaceId','products','procedures','createdBy'])
     assert.deepEqual(journalTestRecords[0][key],beforeDateMove[key],'Date-only change preserves '+key);
-  console.log('PASS: date-only move reaches the existing Record API without changing participant, original time, products or services');
+  console.log('PASS: date and selected time reach the existing Record API without changing participant, products or services');
 
   // Isolate filter navigation from the finance and expense-history scenarios.
   enableJournalList=true;

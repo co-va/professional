@@ -11,7 +11,6 @@ function normalizeOptions(options = []) {
     return {
       value: String(item.value ?? ''),
       label: String(item.label ?? item.value ?? ''),
-      ...(item.disabled === true ? { disabled: true } : {}),
       displayLabel: item.displayLabel == null ? null : String(item.displayLabel),
       meta: String(item.meta ?? ''),
       indicatorColor: String(item.indicatorColor ?? '').trim(),
@@ -73,7 +72,7 @@ function ensureSelectorEvents() {
 
   document.addEventListener('click', (event) => {
     const option = event.target.closest?.('[data-ui-select-option]');
-    if (!option || option.disabled) return;
+    if (!option) return;
     const surface = option.closest('[data-ui-selector]');
     if (!surface) return;
     commitSelectorValue(
@@ -102,8 +101,8 @@ function ensureSelectorEvents() {
       if (!query) return;
       const options = JSON.parse(surface.dataset.options || '[]');
       const exact = options.find((option) => option.label.toLocaleLowerCase('ru') === query.toLocaleLowerCase('ru') || option.value.toLocaleLowerCase('ru') === query.toLocaleLowerCase('ru'));
-      if (exact && !exact.disabled) commitSelectorValue(surface, exact.value, exact.label, exact.meta, exact.indicatorColor);
-      else if (!exact && surface.dataset.allowCustom === 'true') commitSelectorValue(surface, query, query);
+      if (exact) commitSelectorValue(surface, exact.value, exact.label, exact.meta, exact.indicatorColor);
+      else if (surface.dataset.allowCustom === 'true') commitSelectorValue(surface, query, query);
       return;
     }
     if (event.key !== 'Escape') return;
@@ -122,7 +121,7 @@ function openSelector(trigger) {
   const currentValue = String(input.value ?? '');
   const selectedIndex = options.findIndex((option) => String(option.value ?? '') === currentValue);
   const optionMarkup = options.map((option, index) => `
-    <button type="button" class="ui-selector__option${index === selectedIndex ? ' is-current' : ''}" data-ui-select-option${option.disabled ? ' disabled' : ''} data-value="${escapeHtml(option.value)}" data-meta="${escapeHtml(option.meta || '')}" data-indicator-color="${escapeHtml(option.indicatorColor || '')}"${option.fieldState ? ` data-field-state="${escapeHtml(option.fieldState)}"` : ''}>
+    <button type="button" class="ui-selector__option${index === selectedIndex ? ' is-current' : ''}" data-ui-select-option data-value="${escapeHtml(option.value)}" data-meta="${escapeHtml(option.meta || '')}" data-indicator-color="${escapeHtml(option.indicatorColor || '')}"${option.fieldState ? ` data-field-state="${escapeHtml(option.fieldState)}"` : ''}>
       <span class="ui-selector__option-indicator"${option.indicatorColor ? ` style="--ui-select-indicator:${escapeHtml(option.indicatorColor)}"` : ' hidden'} aria-hidden="true"></span>
       <span class="ui-selector__option-main"><span class="ui-selector__option-label">${escapeHtml(option.label)}</span>${option.meta ? `<small>${escapeHtml(option.meta)}</small>` : ''}</span>
     </button>`).join('');

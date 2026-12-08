@@ -255,7 +255,7 @@ function accountProfessionalDisplay(professional = null) {
 
 function recordActionItems({ canEdit = false, canCancel = false, dropdown = false, showHistory = true, showNotes = false } = {}) {
   return [
-    canEdit ? button('Изменить запись', { variant: 'secondary', data: 'data-record-view-correct' }) : '',
+    canEdit ? button('Изменить', { variant: 'secondary', data: 'data-record-view-correct aria-expanded="false"', aria: 'Изменить запись' }) : '',
     canCancel ? button('Отмена записи', { variant: dropdown ? 'secondary' : 'danger', data: 'data-record-view-cancel' }) : '',
     showNotes ? button('Заметки', { variant: 'secondary', data: 'data-record-view-notes' }) : '',
     button('Удалить', { variant: dropdown ? 'secondary' : 'critical', className: dropdown ? 'ui-action-delete-text' : '', data: 'data-record-view-delete' }),
@@ -457,7 +457,7 @@ export function openRecordView(record, {
 
   let correctionLoading = false;
   let openingSale = false;
-  const openCorrection = async (initialStep = '') => {
+  const openCorrection = async (initialStep = '', correctionTarget = '') => {
     if (correctionLoading) return;
     correctionLoading = true;
     try {
@@ -478,6 +478,7 @@ export function openRecordView(record, {
         context: 'professional',
         record: latest,
         initialStep,
+        correctionTarget,
         scheduleOnly,
         professionalActions: true,
         onSaved: onProcedureSaved,
@@ -519,7 +520,7 @@ export function openRecordView(record, {
     if (paymentState.hasPayments) {
       const recordColumn = '<div class="people-action-menu" role="group" aria-label="Запись">' +
         '<h3 class="record-payment-section-heading">Запись</h3>' +
-        button('Изменить', { variant: 'secondary', data: 'data-record-view-correct', aria: 'Изменить запись', disabled: cancelled }) +
+        button('Изменить', { variant: 'secondary', data: 'data-record-view-correct aria-expanded="false"', aria: 'Изменить запись', disabled: cancelled }) +
         button('Отменить', { variant: 'secondary', data: 'data-record-view-cancel', aria: 'Отменить запись', disabled: cancelled }) +
         '</div>';
       const paymentColumn = '<div class="people-action-menu" role="group" aria-label="Оплата">' +
@@ -542,9 +543,31 @@ export function openRecordView(record, {
     if (!actions) return;
     if (paymentState.hasPayments) bindRecordPaymentActions(actions, source, () => { syncCurrent(); refreshDiscount(); });
 
-    actions.querySelector('[data-record-view-correct]')?.addEventListener('click', () => {
-      actions.v2Close?.();
-      void openCorrection();
+    const changeRecord = actions.querySelector('[data-record-view-correct]');
+    changeRecord?.addEventListener('click', () => {
+      const current = actions.querySelector('[data-record-move-menu]');
+      if (current) {
+        current.remove();
+        changeRecord.setAttribute('aria-expanded', 'false');
+        return;
+      }
+      const dropdown = document.createElement('div');
+      dropdown.className = 'people-action-menu record-move-menu';
+      dropdown.dataset.recordMoveMenu = '';
+      dropdown.innerHTML = [
+        ['Дата', 'date'], ['Время', 'time'],
+        ['Рабочее пространство', 'workplace'], ['Клиент', 'person'],
+      ].map(([label, target]) => button(label, {
+        variant: 'secondary', data: 'data-record-move-target="' + target + '"', disabled: target === 'person',
+      })).join('');
+      changeRecord.after(dropdown);
+      changeRecord.setAttribute('aria-expanded', 'true');
+      dropdown.addEventListener('click', event => {
+        const option = event.target.closest('[data-record-move-target]:not(:disabled)');
+        if (!option) return;
+        actions.v2Close?.();
+        void openCorrection('', option.dataset.recordMoveTarget);
+      });
     });
 
     actions.querySelector('[data-record-view-cancel]')?.addEventListener('click', () => {
