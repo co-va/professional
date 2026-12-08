@@ -15,8 +15,7 @@ import {
 import { getPeople } from '../people/data.js';
 import { personDisplay } from '../people/presentation.js';
 import { loadBusinessState } from '../runtime/business-state.js';
-import { flushBusinessPersistence } from '../business-persistence.js';
-import { getRecord, refreshRecordsFromServer, updateRecord } from '../record/index.js';
+import { getRecord, refreshRecordsFromServer, updateRecordConfirmed } from '../record/index.js';
 import { getProducts } from '../service/products/data.js';
 import { loadWalletCatalog } from '../runtime/auxiliary-state.js';
 import { apiRequest } from '../auth.js';
@@ -229,10 +228,11 @@ export function openSale({
   return layer;
 }
 
-export function openRecordSale(record, { onSaved = () => {} } = {}) {
+export async function openRecordSale(record, { onSaved = () => {}, canOpen = () => true } = {}) {
   if (!record?.id) return null;
-  const current = getRecord(record.id) || record;
-  if (current.status === 'cancelled') return null;
+  await refreshRecordsFromServer();
+  const current = getRecord(record.id);
+  if (!canOpen() || !current || current.status === 'cancelled') return null;
   const originalProducts = JSON.stringify(current.products || []);
   const preserveSavedProducts = Boolean(current.completed || getRecordPaymentState(current).hasPayments);
   return openSale({
@@ -240,17 +240,18 @@ export function openRecordSale(record, { onSaved = () => {} } = {}) {
     preserveSavedProducts,
     selectedProducts: current.products || [],
     onSave: async (products) => {
+      await refreshRecordsFromServer();
       const latest = getRecord(current.id);
       if (!latest || latest.status === 'cancelled' || JSON.stringify(latest.products || []) !== originalProducts ||
           (!preserveSavedProducts && (latest.completed || getRecordPaymentState(latest).hasPayments))) {
         throw new Error('Запись изменилась. Откройте продажу заново.');
       }
-      const updated = updateRecord(current.id, { products });
+      const updated = await updateRecordConfirmed(current.id, { products });
       if (!updated) throw new Error('Не удалось обновить состав продажи.');
-      await flushBusinessPersistence();
-      await Promise.all([refreshRecordsFromServer(), refreshFinanceState()]);
+      let financeRefreshError = null;
+      await refreshFinanceState().catch(error => { financeRefreshError = error; });
       const saved = getRecord(current.id) || updated;
-      onSaved(saved);
+      onSaved(saved, { financeRefreshError });
       return saved;
     },
   });

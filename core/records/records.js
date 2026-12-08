@@ -24,7 +24,7 @@ import {
   v2ListEntries,
   v2ListEntry,
 } from '../../ui/ui.js';
-import { createRecord, getRecord, recordScheduleChanged, updateRecord } from '../record/index.js';
+import { createRecord, getRecord, recordScheduleChanged, refreshRecordsFromServer, updateRecord, updateRecordConfirmed } from '../record/index.js';
 import { flushBusinessPersistence } from '../business-persistence.js';
 import { getPeople, getPersonPriceCondition } from '../people/data.js';
 import { listPersonDeposits } from '../loyalty/deposit/data.js';
@@ -255,11 +255,25 @@ export async function openProcedureAdjustment(record, procedureId, { onSaved = (
 
   editor.querySelector('[data-record-procedure-adjustment-save]')?.addEventListener('click', async (event) => {
     const submit = event.currentTarget;
-    const latest = getRecord(source.id) || source;
+    submit.disabled = true;
+    try {
+      await refreshRecordsFromServer();
+    } catch (error) {
+      openNotice({ title: 'Не удалось обновить запись', message: String(error?.message || 'Нет ответа от сервера.') });
+      if (submit.isConnected) submit.disabled = false;
+      return;
+    }
+    const latest = getRecord(source.id);
+    if (!latest || latest.status === 'cancelled') {
+      openNotice({ message: 'Запись больше недоступна.' });
+      if (submit.isConnected) submit.disabled = false;
+      return;
+    }
     const protectFinance = durationOnly || latest.completed || getRecordPaymentState(latest).hasPayments;
     const duration = Math.round(numeric(editor.querySelector('[name="recordProcedureDuration"]')));
     if (!duration) {
       openNotice({ title: 'Время услуги', message: 'Укажите длительность услуги.' });
+      if (submit.isConnected) submit.disabled = false;
       return;
     }
     const price = numeric(priceInput);
@@ -278,6 +292,7 @@ export async function openProcedureAdjustment(record, procedureId, { onSaved = (
       excludeId: latest.id,
     }).ok)) {
       openNotice({ title: 'Время услуги', message: 'Новая длительность пересекается с занятым или недоступным временем.' });
+      if (submit.isConnected) submit.disabled = false;
       return;
     }
 
@@ -295,9 +310,9 @@ export async function openProcedureAdjustment(record, procedureId, { onSaved = (
         });
         if (!savedSettlement) throw new Error('Сервер не подтвердил стоимость услуги.');
       }
-      const updated = updateRecord(latest.id, { procedures: nextProcedures, to: nextTo });
+      const updated = await updateRecordConfirmed(latest.id, { procedures: nextProcedures, to: nextTo });
       if (!updated) throw new Error('Не удалось сохранить длительность услуги.');
-      if (await onSaved(updated) === false) {
+      if (await onSaved(updated, { confirmed: true }) === false) {
         if (submit.isConnected) submit.disabled = false;
         return;
       }

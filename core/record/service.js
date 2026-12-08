@@ -1,6 +1,6 @@
 import { checkTimeAvailability } from '../time/index.js';
 import { preserveNotesForTarget } from '../note/index.js';
-import { deleteRecordRow, hydrateRecordStateFromServer, insertRecordRow, patchRecordRow } from './data.js';
+import { deleteRecordRow, hydrateRecordStateFromServer, insertRecordRow, patchRecordRow, patchRecordRowConfirmed } from './data.js';
 import { appendRecordEvent, deleteRecordEvents, RECORD_EVENT_TYPES } from './events.js';
 import { getRecord } from './read.js';
 import { apiRequest, apiResponseJson as responseJson } from '../auth.js';
@@ -207,7 +207,7 @@ export function createRecord({
   return record;
 }
 
-export function updateRecord(id, patch = {}, { actionContext = null } = {}) {
+function prepareRecordUpdate(id, patch) {
   const current = getRecord(id);
   if (!current || current.status === 'cancelled') return null;
 
@@ -233,11 +233,28 @@ export function updateRecord(id, patch = {}, { actionContext = null } = {}) {
     excludeId: id,
   }).ok) return null;
 
-  if (Object.keys(nextDataPatch).length) {
-    nextDataPatch.updatedAt = new Date().toISOString();
-    if (!patchRecordRow(id, nextDataPatch)) return null;
-  }
+  if (Object.keys(nextDataPatch).length) nextDataPatch.updatedAt = new Date().toISOString();
+  return { current, nextDataPatch };
+}
 
+export function updateRecord(id, patch = {}, { actionContext = null } = {}) {
+  const prepared = prepareRecordUpdate(id, patch);
+  if (!prepared) return null;
+  const { current, nextDataPatch } = prepared;
+  if (Object.keys(nextDataPatch).length && !patchRecordRow(id, nextDataPatch)) return null;
+  return finishRecordUpdate(id, current, patch, actionContext);
+}
+
+// Targeted editors use the server receipt for this write, not the result of another mutation.
+export async function updateRecordConfirmed(id, patch = {}) {
+  const prepared = prepareRecordUpdate(id, patch);
+  if (!prepared) return null;
+  const { current, nextDataPatch } = prepared;
+  if (Object.keys(nextDataPatch).length && !await patchRecordRowConfirmed(id, nextDataPatch)) return null;
+  return finishRecordUpdate(id, current, patch, null);
+}
+
+function finishRecordUpdate(id, current, patch, actionContext) {
   const updatedData = getRecord(id);
   if (recordScheduleChanged(current, updatedData)) {
     appendRecordEvent(id, RECORD_EVENT_TYPES.RESCHEDULED, {

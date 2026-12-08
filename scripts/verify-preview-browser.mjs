@@ -257,7 +257,7 @@ try {
   let journalTestEventDeleted=false;
   let journalTestPeople=[];
   let journalTestNotes=[];
-  let quickSaleUiFixture=false, journalClosedPriceFixture=false, journalPaidSaleFixture=false;
+  let quickSaleUiFixture=false, journalClosedPriceFixture=false, journalPaidSaleFixture=false, journalSaleOutOfStock=false;
   const priceRecordEvents=()=>journalClosedPriceFixture?[{id:'smoke-closing-event',recordId:'smoke-price-record',type:'completed',createdAt:'2026-01-05T10:00:00Z'}]:[];
   let journalPriceFixture=false, journalPriceSettlement=null, journalPrepaymentFixture=false, prepaymentWrites=0, journalPaidFixture=0, journalSplitAdvance=false, twoReceiptAt='', receiptCorrectionWrites=[];
   let movementWrite=null,orderAssociationWrite=null,smokeCriteria=[];
@@ -349,7 +349,10 @@ try {
         if(url.pathname.endsWith('/finance')&&r.request().method()==='GET')return reply(finance());
         if(url.pathname.endsWith('/finance/settlements/record/smoke-price-record')&&r.request().method()==='PUT'){journalPriceSettlement=r.request().postDataJSON().settlement;return reply(finance());}
         if(url.pathname.endsWith('/business-state/records')&&r.request().method()==='GET')return reply({records:journalTestRecords,recordEvents:priceRecordEvents()});
-        if(url.pathname.endsWith('/business-state/records/smoke-price-record')&&r.request().method()==='PUT'){journalTestRecords=[r.request().postDataJSON().record];
+        if(url.pathname.endsWith('/business-state/records/smoke-price-record')&&r.request().method()==='PUT'){const payload=r.request().postDataJSON().record;
+          if(journalSaleOutOfStock && payload.products?.length)
+            return r.fulfill({status:400,contentType:'application/json',body:JSON.stringify({message:'Недостаточный остаток: Тестовый шампунь'})});
+          journalTestRecords=[payload];
           if(journalPaidSaleFixture && journalTestRecords[0].products?.length){
             const items=journalTestRecords[0].products.map(product=>({sourceType:'product',sourceId:product.id,name:product.name,price:product.cost,planAmount:product.cost}));
             const total=items.reduce((sum,item)=>sum+item.price,0);
@@ -2892,11 +2895,23 @@ try {
   await openPriceRecord({paid:true});
   await paidStat.waitFor({state:'visible'});
   await updatePaidDuration(30,'11:30');
-  await existingRecordQ.locator('[data-record-view-sale]').click();
-  await sale.waitFor({state:'visible'});
-  await choose();
-  await sale.locator('[data-sale-quantity-row]:not(:disabled)').first().fill('2');
-  await sale.locator('[data-sale-save]').click();
+  const applyTestSale=async()=>{
+    await existingRecordQ.locator('[data-record-view-sale]').click();
+    await sale.waitFor({state:'visible'});
+    await choose();
+    await sale.locator('[data-sale-quantity-row]:not(:disabled)').first().fill('2');
+    await sale.locator('[data-sale-save]').click();
+  };
+  journalSaleOutOfStock=true;
+  await applyTestSale();
+  await sale.getByText('Недостаточный остаток: Тестовый шампунь',{exact:true}).waitFor({state:'visible'});
+  await sale.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await sale.waitFor({state:'detached'});
+  // Retry the duration immediately, in the same Record, while the sale is still impossible.
+  await updatePaidDuration(35,'11:35');
+  assert.equal((journalTestRecords[0].products||[]).length,0,'Rejected sale must never enter a later duration payload');
+  journalSaleOutOfStock=false;
+  await applyTestSale();
   await page.waitForFunction(()=>!document.querySelector('.sale-x')||document.querySelector('.sale-x [data-sale-error]')?.textContent?.trim(),null,{timeout:10000});
   if(await sale.isVisible())throw new Error('Paid Record sale did not save: '+await sale.locator('[data-sale-error]').innerText());
   assert.equal(journalTestRecords[0].products.length,1);

@@ -124,13 +124,15 @@ async function runQueue() {
         item.resolve?.(result);
         markMutationCompleted(item.path);
       } catch (error) {
-        reportError(error, item);
         const status = Number(error?.status) || 0;
-        if (status >= 400 && status < 500) {
+        const permanent = status >= 400 && status < 500;
+        if (!permanent || !item.scoped) reportError(error, item);
+        if (permanent) {
           queue.shift();
-          pendingPermanentError = lastError;
-          item.resolve?.({ ok: false, error: lastError });
-          discardImmediateRecordEvents(failedRecordMutationId(item), lastError);
+          const failure = item.scoped ? error : lastError;
+          if (!item.scoped) pendingPermanentError = failure;
+          item.resolve?.({ ok: false, error: failure });
+          discardImmediateRecordEvents(failedRecordMutationId(item), failure);
           continue;
         }
         await sleep(1200);
@@ -144,11 +146,11 @@ async function runQueue() {
   }
 }
 
-function enqueue(path, options, fallbackMessage) {
+function enqueue(path, options, fallbackMessage, { scoped = false } = {}) {
   if (!serverReady) return Promise.resolve();
   let resolve;
   const done = new Promise((doneResolve) => { resolve = doneResolve; });
-  queue.push({ path, options, fallbackMessage, resolve });
+  queue.push({ path, options, fallbackMessage, resolve, scoped });
   void runQueue();
   return done;
 }
@@ -188,13 +190,13 @@ export function queueUEIStore(uei) {
   }, 'Не удалось сохранить UEI на сервере');
 }
 
-export function queueRecordUpsert(record, position = 0) {
+export function queueRecordUpsert(record, position = 0, options = {}) {
   const id = String(record?.id || '').trim();
   if (!id) return Promise.resolve();
   return enqueue(`/business-state/records/${encodeURIComponent(id)}`, {
     method: 'PUT',
     body: JSON.stringify({ record, position }),
-  }, 'Не удалось сохранить запись на сервере');
+  }, 'Не удалось сохранить запись на сервере', options);
 }
 
 export function queueRecordDelete(id) {

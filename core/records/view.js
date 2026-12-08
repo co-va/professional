@@ -456,6 +456,7 @@ export function openRecordView(record, {
   };
 
   let correctionLoading = false;
+  let openingSale = false;
   const openCorrection = async (initialStep = '') => {
     if (correctionLoading) return;
     correctionLoading = true;
@@ -566,9 +567,10 @@ export function openRecordView(record, {
     });
   };
 
-  const onProcedureSaved = async (saved) => {
+  const onProcedureSaved = async (saved, { confirmed = false } = {}) => {
     currentRecord = saved;
     render();
+    if (confirmed) return true;
     try {
       await persistAndRefresh();
       render();
@@ -882,13 +884,19 @@ export function openRecordView(record, {
       } }).catch(error => openNotice({ title: 'Расходники', message: String(error?.message || 'Не удалось открыть расходники.') }));
     });
     layer.querySelector('[data-record-view-sale]')?.addEventListener('click', () => {
-      if (!canOpenSale) return;
-      openRecordSale(syncCurrent(), {
-        onSaved: (saved) => {
+      if (!canOpenSale || openingSale) return;
+      openingSale = true;
+      void openRecordSale(syncCurrent(), {
+        canOpen: () => layer.isConnected,
+        onSaved: (saved, { financeRefreshError = null } = {}) => {
           currentRecord = saved;
+          if (!layer.isConnected) return;
           render();
+          if (financeRefreshError) openNotice({ title: 'Товар сохранён', message: 'Не удалось обновить сумму к оплате. Откройте запись заново.' });
         },
-      });
+      }).catch(error => {
+        if (layer.isConnected) openNotice({ title: 'Продажа', message: String(error?.message || 'Не удалось открыть продажу.') });
+      }).finally(() => { openingSale = false; });
     });
     layer.querySelector('[data-record-view-payment]')?.addEventListener('click', () => {
       if (!capabilities.payment) return;
