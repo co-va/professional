@@ -81,6 +81,7 @@ export function openTimetableDayTimeEditor({
   date,
   workplaceId = '',
   onSave = () => {},
+  existingOnly = false,
 } = {}) {
   const day = dateKey(date);
   const id = String(workplaceId || '');
@@ -89,6 +90,7 @@ export function openTimetableDayTimeEditor({
   const workplaces = getWorkplaces();
   const workingDays = getDays();
   const existing = getDay(workingDays, id, day);
+  if (existingOnly && !existing) return null;
   const current = getDayTime(existing, workplaces) || resolveWorkplaceTime(workplaces, id);
   if (!current) return null;
 
@@ -109,15 +111,23 @@ export function openTimetableDayTimeEditor({
         };
       }
 
-      const schedule = getScheduleConflicts(workingDays, { workplaceId: id, date: day, from, to });
+      const latestDays = existingOnly ? getDays() : workingDays;
+      const latest = getDay(latestDays, id, day);
+      if (existingOnly) {
+        const latestTime = getDayTime(latest, getWorkplaces());
+        if (latestTime?.from !== current.from || latestTime?.to !== current.to) {
+          return { ok: false, message: 'График изменился. Откройте рабочее время заново.' };
+        }
+      }
+      const schedule = getScheduleConflicts(latestDays, { workplaceId: id, date: day, from, to });
       if (schedule.length) return { ok: false, message: 'Время пересекается с другим рабочим пространством.' };
 
-      if (existing) updateDayTime(workingDays, id, day, from, to);
+      if (latest) updateDayTime(latestDays, id, day, from, to);
       else {
         const created = createDay({ date: day, workplaceId: id, from, to });
-        if (created) workingDays.push(created);
+        if (created) latestDays.push(created);
       }
-      const saved = saveDays(workingDays);
+      const saved = saveDays(latestDays);
       if (saved?.ok === false) return { ok: false, message: 'Не удалось сохранить рабочее время.' };
       onSave({ date: day, workplaceId: id, from, to });
       return { ok: true };
@@ -129,6 +139,8 @@ export function openTimetableDayEditor({
   date,
   focusWorkplaceId = '',
   onSave = () => {},
+  anchor = null,
+  desktopClock = false,
 } = {}) {
   const day = dateKey(date);
   if (!day) return null;
@@ -136,7 +148,11 @@ export function openTimetableDayEditor({
   const workplaces = getWorkplaces();
   const workingDays = getDays();
   const entries = dayEntries(day, workingDays, workplaces);
-  const focusId = String(focusWorkplaceId || '');
+  const focusId = desktopClock ? '' : String(focusWorkplaceId || '');
+  if (desktopClock && entries.length < 2) {
+    if (!entries.length) return null;
+    return openTimetableDayTimeEditor({ anchor, date: day, workplaceId: entries[0].workplaceId, onSave, existingOnly: true });
+  }
 
   if (focusId && !entries.some((entry) => entry.workplaceId === focusId)) {
     const draft = suggestedEntry({ workplaceId: focusId, date: day, workingDays, workplaces });
@@ -145,9 +161,15 @@ export function openTimetableDayEditor({
   if (focusId) entries.sort((left, right) => Number(right.workplaceId === focusId) - Number(left.workplaceId === focusId));
 
   const rowMarkup = (entry, index) => `<div class="compact-form" data-aggregate-workplace="${escapeHtml(entry.workplaceId)}"><strong>${escapeHtml(entry.name)}</strong><div class="time-range-fields">${timePicker({ name: `aggregateFrom${index}`, label: 'Начало', value: entry.from })}${timePicker({ name: `aggregateTo${index}`, label: 'Окончание', value: entry.to })}</div><div class="form-error" data-aggregate-error="${index}" aria-live="polite"></div></div>`;
-  const title = formatModalDate(day);
-  const content = `<div class="compact-form"><div class="modal-title"><h2>${escapeHtml(title)}</h2></div><div data-aggregate-day-rows>${entries.map(rowMarkup).join('')}</div>${button('+ Добавить рабочее пространство', { variant: 'secondary', data: 'data-aggregate-day-add' })}${button('Применить', { data: 'data-aggregate-day-apply' })}</div>`;
-  const main = mountModal(document.body, modal(content, { title, variant: 'q' }));
+  const title = desktopClock ? 'Рабочее время' : formatModalDate(day);
+  const rows = entries.map(rowMarkup).join('');
+  const apply = button(desktopClock ? 'Сохранить' : 'Применить', { data: 'data-aggregate-day-apply' });
+  const titleContent = `<div class="modal-title"><h2>${escapeHtml(title)}</h2>${desktopClock ? `<p>${escapeHtml(formatDateLabel(day))}</p>` : ''}</div>`;
+  const actions = desktopClock
+    ? `<div class="form-error" data-aggregate-save-error aria-live="polite"></div><div class="modal-actions">${apply}</div>`
+    : `${button('+ Добавить рабочее пространство', { variant: 'secondary', data: 'data-aggregate-day-add' })}${apply}`;
+  const content = `<div class="compact-form">${titleContent}<div data-aggregate-day-rows${desktopClock ? ' class="compact-form"' : ''}>${rows}</div>${actions}</div>`;
+  const main = mountModal(document.body, modal(content, { title, variant: desktopClock ? 'x' : 'q' }));
   if (!main) return null;
 
   initTimePickers(main);
@@ -249,17 +271,36 @@ export function openTimetableDayEditor({
     const result = validate();
     if (!result.ok) return;
 
+    const latestDays = desktopClock ? getDays() : workingDays;
+    const saveError = main.querySelector('[data-aggregate-save-error]');
+    if (desktopClock) {
+      const current = new Map(dayEntries(day, latestDays, getWorkplaces()).map(entry => [entry.workplaceId, entry]));
+      const stale = current.size !== entries.length || entries.some(entry => {
+        const latest = current.get(entry.workplaceId);
+        return latest?.from !== entry.from || latest?.to !== entry.to;
+      });
+      if (stale) {
+        saveError.textContent = 'График изменился. Откройте рабочее время заново.';
+        return;
+      }
+    }
+
     result.values.forEach((value) => {
-      const existing = getDay(workingDays, value.workplaceId, day);
-      if (existing) updateDayTime(workingDays, value.workplaceId, day, value.from, value.to);
+      const existing = getDay(latestDays, value.workplaceId, day);
+      if (existing) updateDayTime(latestDays, value.workplaceId, day, value.from, value.to);
       else {
         const nextDay = createDay({ date: day, workplaceId: value.workplaceId, from: value.from, to: value.to });
-        if (nextDay) workingDays.push(nextDay);
+        if (nextDay) latestDays.push(nextDay);
       }
     });
 
-    saveDays(workingDays);
-    main.remove();
+    const saved = saveDays(latestDays);
+    if (desktopClock && !saved?.ok) {
+      saveError.textContent = 'Не удалось сохранить рабочее время.';
+      return;
+    }
+    if (desktopClock) main.v2Close?.();
+    else main.remove();
     onSave({ date: day, values: result.values });
   });
 

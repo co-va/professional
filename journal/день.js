@@ -12,7 +12,7 @@ import {
   setV2Y,
 } from '../ui/ui.js';
 import { getWorkplaces } from '../core/workplace-time.js';
-import { getDays, getDay, getDayTime, getDaysForDate, getScheduleConflicts } from '../core/day/index.js';
+import { getDays, getDay, getDayTime, getDaysForDate, getDayRemovalConflicts, getScheduleConflicts } from '../core/day/index.js';
 import { createTimeGrid, getTimeGridMinuteState, getTimeUsagesForScope, minutesToTime } from '../core/time/index.js';
 import { getRecordPaymentState } from '../core/finance/index.js';
 import { indexActiveDDSMovementsBySource } from '../core/finance/read.js';
@@ -95,6 +95,7 @@ export function renderJournalDay(root, {
   workplaceId = '',
   onChange = () => {},
   onWorkplaceFieldClick = () => {},
+  onWorkplaceDayOff = () => false,
   navigationRoot = null,
   focusTarget = null,
   onCreationFinished = null,
@@ -127,6 +128,7 @@ export function renderJournalDay(root, {
       workplaceId,
       onChange,
       onWorkplaceFieldClick,
+      onWorkplaceDayOff,
       navigationRoot,
       focusTarget,
       onCreationFinished,
@@ -152,6 +154,34 @@ export function renderJournalDay(root, {
     void openUsage(usageById.get(String(usageId || '')), rerender);
   };
   onUsageSummary({ usages: dayUsages });
+  const titleOf = id => workplaces.find(item => String(item.key || '') === String(id))?.name || 'Рабочее место';
+  const desktopHeading = (id, name = titleOf(id)) => ({
+    name, workplaceId:id, working:true,
+    blocked:dayUsages.some(usage=>usage.type==='record' && String(usage.workplaceId || '')===id)
+      || getDayRemovalConflicts(id,dayDate).length>0,
+  });
+  const handleDayOff = ({workplaceId:id}) => onWorkplaceDayOff(id);
+  const bookSlot = async ({from,id,grid}) => {
+    const minuteState = getTimeGridMinuteState(grid,from);
+    if (minuteState.state === 'occupied' && minuteState.usage) {
+      const usage = usageById.get(String(minuteState.usage.sourceId || '')) || minuteState.usage;
+      await openUsage(usage,rerender);
+      return;
+    }
+    if (minuteState.state !== 'free' || !root.isConnected) return;
+    openJournalCreation({
+      date:dayDate,workplaceId:id,timeHint:from,timeGrid:grid,
+      onCreated:onCreationFinished || rerender,onCancel:onCreationFinished || rerender,
+    });
+  };
+  const renderInteractiveSingle = (id,time,usages,heading) => {
+    const timeGrid=createTimeGrid({date:dayDate,workplaceId:id,plan:time,usages});
+    timelineRoot.innerHTML=journalDayTimeline({
+      from:time.from,to:time.to,usages,day:dayDate,clipUsagesToWorkRange:false,workplaceHeading:heading,
+    });
+    bindTimeline({onWorkFieldClick:()=>onWorkplaceFieldClick(id),onUsageClick:openSelectedUsage,
+      onWorkplaceDayOff:handleDayOff,onSlotClick:({from})=>bookSlot({from,id,grid:timeGrid})});
+  };
   const renderReadOnlyUsages = (usages) => {
     const range = usageDisplayRange(dayDate, usages);
     if (!range) return false;
@@ -239,10 +269,25 @@ export function renderJournalDay(root, {
       return dispose;
     }
 
-    timelineRoot.innerHTML = journalDayTimeline({ columns, day: dayDate });
+    if (desktop && columns.length === 1 && columns[0].hasWorkPlan !== false) {
+      const only = columns[0];
+      renderInteractiveSingle(only.workplaceId, only, only.usages, desktopHeading(only.workplaceId,only.name));
+      return dispose;
+    }
+    const headings = desktop ? columns.map(column => column.hasWorkPlan === false
+      ? {name:column.name,workplaceId:column.workplaceId,working:false} : desktopHeading(column.workplaceId,column.name)) : null;
+    const grids = new Map();
+    timelineRoot.innerHTML = journalDayTimeline({ columns, day: dayDate, columnHeadings:headings, bookColumns:desktop });
     bindTimeline({
       onWorkFieldClick: ({ workplaceId: nextWorkplaceId }) => {
-        if (nextWorkplaceId) onWorkplaceFieldClick(nextWorkplaceId);
+        if (!desktop && nextWorkplaceId) onWorkplaceFieldClick(nextWorkplaceId);
+      },
+      onWorkplaceDayOff:handleDayOff,
+      onSlotClick:({from,workplaceId:id})=>{
+        const column=columns.find(item=>item.workplaceId===id && item.hasWorkPlan!==false);
+        if (!desktop || !column) return;
+        if(!grids.has(id))grids.set(id,createTimeGrid({date:dayDate,workplaceId:id,plan:column,usages:column.usages}));
+        return bookSlot({from,id,grid:grids.get(id)});
       },
       onUsageClick: openSelectedUsage,
     });
@@ -267,41 +312,6 @@ export function renderJournalDay(root, {
     return dispose;
   }
 
-  const usages = workplaceUsages;
-  const timeGrid = createTimeGrid({ date: dayDate, workplaceId, plan: time, usages });
-
-  timelineRoot.innerHTML = journalDayTimeline({
-    from: time.from,
-    to: time.to,
-    usages,
-    day: dayDate,
-    clipUsagesToWorkRange: false,
-    workplaceHeading,
-  });
-
-  bindTimeline({
-    onWorkFieldClick: () => onWorkplaceFieldClick(workplaceId),
-    onUsageClick: openSelectedUsage,
-    onSlotClick: async ({ from }) => {
-      const minuteState = getTimeGridMinuteState(timeGrid, from);
-      if (minuteState.state === 'occupied' && minuteState.usage) {
-        const usage = usageById.get(String(minuteState.usage.sourceId || '')) || minuteState.usage;
-        await openUsage(usage, rerender);
-        return;
-      }
-      if (minuteState.state !== 'free') return;
-
-      if (!root.isConnected) return;
-      openJournalCreation({
-        date: dayDate,
-        workplaceId,
-        timeHint: from,
-        timeGrid,
-        onCreated: onCreationFinished || rerender,
-        onCancel: onCreationFinished || rerender,
-      });
-    },
-  });
-
+  renderInteractiveSingle(workplaceId,time,workplaceUsages,workplaceHeading);
   return dispose;
 }

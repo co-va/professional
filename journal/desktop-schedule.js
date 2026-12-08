@@ -16,14 +16,19 @@ export function openDesktopJournalSchedule({ month, workplaceId } = {}) {
   const calendar = layer.querySelector('[data-graph-q-calendar]');
   const label = layer.querySelector('[data-graph-q-workplace-label]');
   const header = layer.querySelector('[data-v2-q-header-content]');
-  if (!calendar || !label || !header) { layer.v2Close?.(); return null; }
-  header.innerHTML = '<div class="desktop-q-toolbar ui-header-actions">'+house+clock+'<div class="desktop-q-action-slot" data-graph-q-action hidden></div></div>';
+  const heading = header?.querySelector('.v2-q-title');
+  if (!calendar || !label || !heading) { layer.v2Close?.(); return null; }
+  header.insertAdjacentHTML('beforeend', '<div class="desktop-q-toolbar ui-header-actions"><div data-graph-q-action hidden></div></div>'
+    + '<div class="desktop-q-toolbar ui-header-actions" data-desktop-q-secondary-tools>'+house+clock+'</div>');
   const houseButton = header.querySelector('[data-graph-q-workplace]');
   const clockButton = header.querySelector('[data-graph-q-time]');
   let controls = null;
   const syncScope = () => {
     const item = getWorkplaces().find(place=>String(place.key || '')===selected);
-    label.textContent = item?.name || 'Выберите рабочее пространство';
+    heading.textContent = item?.name ? `График · ${item.name}` : 'График';
+    heading.title = heading.textContent;
+    label.hidden = Boolean(item);
+    label.textContent = item ? '' : 'Выберите рабочее пространство';
     clockButton.disabled = !controls?.canEditTime?.();
   };
   const dispose = renderJournalGraphMode({

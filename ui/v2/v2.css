@@ -2536,7 +2536,8 @@
    min-width:0;
  }
   .v2-app--workspace [data-v2-z-header]:is([data-v2-desktop-journal] .v2-front>.v2-z:not(.v2-z--layer)>*)>[data-h-title-row]>[data-h-inline]>.note-reels{box-sizing:border-box;padding-inline:0}
-  .v2-app--workspace [data-v2-z-header]:is([data-v2-desktop-journal] .v2-front>.v2-z:not(.v2-z--layer)>*)>[data-h-title-row]>[data-h-inline] .note-reels__rail{justify-content:flex-start;overscroll-behavior-x:contain}
+  .v2-app--workspace [data-v2-z-header]:is([data-v2-desktop-journal] .v2-front>.v2-z:not(.v2-z--layer)>*)>[data-h-title-row]>[data-h-inline] .note-reels__rail{direction:rtl;justify-content:flex-start;overscroll-behavior-x:contain}
+  .v2-app--workspace [data-v2-z-header]:is([data-v2-desktop-journal] .v2-front>.v2-z:not(.v2-z--layer)>*)>[data-h-title-row]>[data-h-inline] .note-reels__rail>*{direction:ltr}
  .v2-app--workspace [data-v2-z-header]:is([data-v2-desktop-journal] .v2-front>.v2-z:not(.v2-z--layer)>*)>[data-h-title-row]>[data-h-accessory]{grid-column:3}
  .v2-app--workspace [data-v2-desktop-journal] .v2-journal-desktop-toolbar{height:var(--h-list-tool-row)}
  .v2-app--workspace .v2-journal-desktop-toolbar .v2-journal-desktop-actions{display:grid;grid-template-columns:repeat(5,var(--h-tools))}

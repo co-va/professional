@@ -1,3 +1,4 @@
+import { WORKPLACES_ICON } from '../buttons/index.js';
 import { timeToMinutes, minutesToTime, localDateKey } from '../../core/time/index.js';
 import { recordVisualState } from '../../core/record/state.js';
 
@@ -190,14 +191,17 @@ function bindCurrentTime(root) {
 }
 
 function timelineColumnsFrame(names, body) {
-  const headings = names.map(name => {
-    const label = escape(name || 'Рабочее место');
-    return `<strong class="journal-day-columns__heading" title="${label}">${label}</strong>`;
+  const headings = names.map(value => {
+    const label = escape((typeof value === 'string' ? value : value?.name) || 'Рабочее место');
+    if (typeof value === 'string') return `<strong class="journal-day-columns__heading" title="${label}">${label}</strong>`;
+    const help = !value.working ? `${label}: нет смены` : value.blocked ? `${label}: есть запись или событие` : `${label}: рабочий день`;
+    return `<label class="journal-day-columns__heading journal-day-columns__heading--working" title="${help}"><span class="journal-day-columns__icon" aria-hidden="true">${WORKPLACES_ICON}</span><strong>${label}</strong><input type="checkbox" ${value.working ? 'checked' : ''} ${!value.working || value.blocked ? 'disabled' : ''} data-journal-workday="${escape(value.workplaceId)}" aria-label="${help}"></label>`;
   }).join('');
-  return `<div class="journal-day-columns" data-journal-day-columns><div class="journal-day-columns__inner" style="min-width:${56 + names.length * 104}px;--journal-column-count:${names.length}"><div class="journal-day-columns__headings"><span aria-hidden="true"></span>${headings}</div>${body}</div></div>`;
+  const desktopHeaders = names.some(value => typeof value === 'object') ? ' data-journal-workday-headings' : '';
+  return `<div class="journal-day-columns" data-journal-day-columns><div class="journal-day-columns__inner" style="min-width:${56 + names.length * 104}px;--journal-column-count:${names.length}"><div class="journal-day-columns__headings"${desktopHeaders}><span aria-hidden="true"></span>${headings}</div>${body}</div></div>`;
 }
 
-function aggregateTimeline(columns = [], { day = '', usageRenderer = usageMarkup, neutralBaseline = null } = {}) {
+function aggregateTimeline(columns = [], { day = '', usageRenderer = usageMarkup, neutralBaseline = null, columnHeadings, bookColumns } = {}) {
   const prepared = (Array.isArray(columns) ? columns : []).map((column) => {
     const start = timeToMinutes(column?.from);
     const end = timeToMinutes(column?.to);
@@ -214,7 +218,7 @@ function aggregateTimeline(columns = [], { day = '', usageRenderer = usageMarkup
   });
   const total = end - start;
 
-  const fields = prepared.map((column) => {
+  const fields = prepared.map((column, index) => {
     const top = ((column.start - start) / total) * 100;
     const height = ((column.end - column.start) / total) * 100;
     const usages = column.usages.map((usage) => {
@@ -232,10 +236,30 @@ function aggregateTimeline(columns = [], { day = '', usageRenderer = usageMarkup
       const markup = renderUsage(usage, { interactive: true }, usageRenderer);
       return `<div class="journal-work-field__usage" style="top:${usageTop}%;height:${usageHeight}%" data-time-usage="${escape(usage.sourceId || usage.id)}">${markup}</div>`;
     }).join('');
-    return `<div class="journal-work-column">${column?.hasWorkPlan === false ? '' : `<div class="journal-work-field${column?.conflict ? ' is-conflict' : ''}" role="button" tabindex="0" aria-label="Изменить рабочее пространство ${escape(column?.name || '')}" style="top:${top}%;height:${height}%" data-journal-work-field="${escape(column?.workplaceId || '')}"></div>`}${usages}</div>`;
+    const style=`top:${top}%;height:${height}%`;
+    let work='';
+    if (column.hasWorkPlan!==false) {
+      if(bookColumns){
+        const id=escape(column.workplaceId || '');
+        const name=escape(column.name || 'Рабочее место');
+        const slots=[];
+        for(let minute=column.start;minute<column.end;){
+          const next=Math.min(column.end,Math.floor(minute/30)*30+30);
+          const from=minutesToTime(minute),to=minutesToTime(next);
+          slots.push(`<button type="button" class="journal-work-field__slot" aria-label="${name}, ${from}–${to}" data-time-slot-from="${from}" data-time-slot-to="${to}" data-time-slot-workplace="${id}" style="flex-grow:${next-minute}"></button>`);
+          minute=next;
+        }
+        work=`<div class="journal-work-field journal-work-field--slots${column.conflict ? ' is-conflict' : ''}" style="${style}" data-journal-work-column="${id}">${slots.join('')}</div>`;
+      }else{
+        work=`<div class="journal-work-field${column.conflict ? ' is-conflict' : ''}" role="button" tabindex="0" aria-label="Изменить рабочее пространство ${escape(column.name || '')}" style="${style}" data-journal-work-field="${escape(column.workplaceId || '')}"></div>`;
+      }
+    }
+    const endOfPair = ((Math.max(column.end, prepared[index-1]?.end || 0)-start)/total)*100;
+    const columnStyle = bookColumns ? ` style="--journal-work-from:${column.hasWorkPlan===false ? 100 : top}%;--journal-work-to:${column.hasWorkPlan===false ? 100 : top+height}%;--journal-divider-end:${endOfPair}%"` : '';
+    return `<div class="journal-work-column"${columnStyle}>${bookColumns&&index>0 ? '<i class="journal-work-column__divider" aria-hidden="true"></i>' : ''}${work}${usages}</div>`;
   }).join('');
 
-  return timelineColumnsFrame(prepared.map(column => column.name), `<section class="time-timeline time-timeline--columns" data-time-timeline data-time-from="${escape(minutesToTime(start))}" data-time-to="${escape(minutesToTime(end))}" style="--time-total-minutes:${total}">${slotsMarkup(start, end, { interactive: false })}<div class="journal-work-columns">${fields}</div>${nowTrackMarkup(day,start,end)}</section>`);
+  return timelineColumnsFrame(columnHeadings || prepared.map(column => column.name), `<section class="time-timeline time-timeline--columns" data-time-timeline data-time-from="${escape(minutesToTime(start))}" data-time-to="${escape(minutesToTime(end))}" style="--time-total-minutes:${total}">${slotsMarkup(start, end, { interactive: false })}<div class="journal-work-columns">${fields}</div>${nowTrackMarkup(day,start,end)}</section>`);
 }
 
 export function journalDayTimeline({
@@ -249,8 +273,10 @@ export function journalDayTimeline({
   clipUsagesToWorkRange = false,
   interactiveSlots = true,
   workplaceHeading = '',
+  columnHeadings = null,
+  bookColumns = false,
 } = {}) {
-  if (Array.isArray(columns) && columns.length) return aggregateTimeline(columns, { day, usageRenderer, neutralBaseline });
+  if (Array.isArray(columns) && columns.length) return aggregateTimeline(columns, { day, usageRenderer, neutralBaseline, columnHeadings, bookColumns });
   const workStart = timeToMinutes(from), workEnd = timeToMinutes(to);
   if (workStart == null || workEnd == null || workEnd <= workStart) return '';
 
@@ -287,7 +313,12 @@ export function initJournalDayTimeline(root, {
   onSlotClick = () => {},
   onUsageClick = () => {},
   onWorkFieldClick = () => {},
+  onWorkplaceDayOff = () => false,
 } = {}) {
+  root.querySelectorAll('[data-journal-workday]').forEach(box=>box.addEventListener('change',()=>{
+    if (box.checked || box.disabled) return;
+    if (onWorkplaceDayOff({workplaceId:box.dataset.journalWorkday}) !== true) box.checked=true;
+  }));
   root.querySelectorAll('[data-journal-work-field]').forEach((field) => {
     const open = () => {
       const workplaceId = String(field.dataset.journalWorkField || '');
@@ -305,6 +336,7 @@ export function initJournalDayTimeline(root, {
     onSlotClick({
       from: slot.dataset.timeSlotFrom || '',
       to: slot.dataset.timeSlotTo || '',
+      workplaceId: slot.dataset.timeSlotWorkplace || '',
     });
   }));
 
