@@ -9,7 +9,10 @@ import { dataTable, initTableTotalsAlignment, createTableGroupDisclosure, syncTa
 const target=process.argv[2];
 if(!target) throw Error('Preview URL required');
 const local=process.argv.includes('--local');
-const browser=await chromium.launch({headless:true,args:local?['--host-resolver-rules=MAP professional-volokovykh.msk1.amvera.tech 127.0.0.1','--no-proxy-server']:[]});
+const previewDockerOrigin = 'http://professional-volokovykh.msk1.amvera.tech:3000';
+const originArgs = local && new URL(target).origin === previewDockerOrigin
+  ? ['--unsafely-treat-insecure-origin-as-secure='+previewDockerOrigin] : [];
+const browser=await chromium.launch({headless:true,args:local?['--host-resolver-rules=MAP professional-volokovykh.msk1.amvera.tech 127.0.0.1','--no-proxy-server',...originArgs]:[]});
 try {
   // Independent Shared geometry regression, before any domain-specific smoke
   // can fail. Exercise actual button/miniCard renderers with real CSS.
