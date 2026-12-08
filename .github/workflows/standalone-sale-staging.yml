@@ -1,9 +1,11 @@
-name: Standalone sale staging integration
+name: Journal storage staging integration
 on:
   push:
     branches: [staging]
     paths:
       - 'core/sale/**'
+      - 'core/payment/**'
+      - 'core/loyalty/**'
       - 'backend/inventory/record-sale-stock-plan.mjs'
       - 'backend/inventory/physical-movement-plan.mjs'
       - 'tests/sale-and-consumption-before-receipt.test.mjs'
@@ -34,9 +36,9 @@ jobs:
           export PROFESSIONAL_PAYMENT_TEST_ROOT="$GITHUB_WORKSPACE"
           core="$RUNNER_TEMP/standalone-sale-core"
           git init -q "$core"
-          git -C "$core" fetch --no-tags --depth=1 https://github.com/co-va/core.git f10c4047c81c979279b2764a93c8582ecc1c9c4b
+          git -C "$core" fetch --no-tags --depth=1 https://github.com/co-va/core.git cb5cbb3de7cd017c6cd18cfbfd3b9205b2f31f1e
           git -C "$core" checkout --detach -q FETCH_HEAD
-          test "$(git -C "$core" rev-parse HEAD)" = "f10c4047c81c979279b2764a93c8582ecc1c9c4b"
+          test "$(git -C "$core" rev-parse HEAD)" = "cb5cbb3de7cd017c6cd18cfbfd3b9205b2f31f1e"
           cd "$core"
           npm install --prefix server
           (cd server && npm run prisma:generate && npm run build)
@@ -50,4 +52,4 @@ jobs:
           export DATABASE_URL='postgresql://book:book_staging_local@127.0.0.1:54329/book_staging?schema=public'
           (cd server && npx prisma migrate deploy)
           cp "$GITHUB_WORKSPACE/tests/sale-and-consumption-before-receipt.test.mjs" tests/
-          node --import ./tests/warehouse-db-smoke-bootstrap.mjs --test tests/sale-and-consumption-before-receipt.test.mjs
+          node --import ./tests/warehouse-db-smoke-bootstrap.mjs --test tests/sale-and-consumption-before-receipt.test.mjs tests/standalone-sale-storage.test.mjs tests/payment-credit-storage.test.mjs tests/deposit-assignment-storage.test.mjs

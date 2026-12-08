@@ -256,6 +256,7 @@ try {
   let journalWorkplaces=[],journalDays=[],journalTestProcedures=[],journalTestRecords=[],journalTestEvents=[],journalDepositFailure=false,enableJournalList=false;
   let standaloneReportFixture=null;
   let journalProgramAssignment=null;
+  let journalCreditTransfer=null;
   let journalTestEventDeleted=false;
   let journalTestPeople=[];
   let journalTestNotes=[];
@@ -330,6 +331,18 @@ try {
       if(journalPrepaymentFixture&&url.pathname.endsWith('/finance/operations/payment')&&r.request().method()==='POST'){
         prepaymentWrites++;
         return r.fulfill({status:409,contentType:'application/json',body:'{}'});
+      }
+      if(journalCreditTransfer&&url.pathname.endsWith('/finance/payment-credits/smoke-existing-advance')){
+        const operationId='smoke-existing-advance';
+        if(r.request().method()==='GET') return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({
+          operationId,targets:[{value:'program:deposit:smoke-price-program',label:'Тестовый депозит'}],
+        })});
+        if(r.request().method()==='POST'){
+          const {destination,requestId}=r.request().postDataJSON();
+          journalCreditTransfer={destination,requestId};
+          journalPaidFixture=0;
+          return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({operationId,destination,amount:1000})});
+        }
       }
       if(journalProgramAssignment&&url.pathname.endsWith('/loyalty/deposits/assign')&&r.request().method()==='POST'){
         journalProgramAssignment.payload=r.request().postDataJSON();
@@ -3564,6 +3577,39 @@ try {
   assert.match(loyaltyWrites[0],/\/loyalty\/deposits\/assign$/);
   page.off('request',watchAssignment);
   console.log('PASS: an unpaid Journal visit assigns a program without posting payment');
+
+  // Reassign a stored receipt through the real purpose selector and refresh the visit.
+  standaloneReportFixture=null;
+  journalCreditTransfer={};
+  journalPriceFixture=true;
+  journalPaidFixture=1000;
+  twoReceiptAt='';
+  journalTestRecords=[{id:'smoke-price-record',workplaceId:'smoke-day-a',date:'2026-01-05',from:'09:00',to:'12:00',
+    person:{key:'smoke-journal-person',name:'Тестовый клиент'},
+    procedures:[{id:'smoke-color',name:'Окраска',duration:180,cost:10000}]}];
+  journalPriceSettlement={items:[{sourceType:'procedure',sourceId:'smoke-color',name:'Окраска',price:10000,pricePercent:20,planAmount:8000}],serviceTotal:10000,planTotal:8000};
+  await openPriceRecord();
+  const creditWrites=[];
+  const watchCredits=request=>{
+    if(!['GET','OPTIONS','HEAD'].includes(request.method())&&isApi(request.url())
+      && /\/(loyalty|finance)(\/|$)/.test(new URL(request.url()).pathname))creditWrites.push(new URL(request.url()).pathname);
+  };
+  page.on('request',watchCredits);
+  await existingRecordQ.locator('[data-record-view-actions]').click();
+  await editPayment.click();
+  const realPurpose=assignment.locator('.ui-select:has(input[name="recordPaymentPurpose"])');
+  await realPurpose.locator('[data-ui-select-trigger]').click();
+  await page.locator('[data-ui-select-option]').filter({hasText:'Тестовый депозит'}).click();
+  await Promise.all([
+    page.waitForResponse(response=>response.url().endsWith('/finance/payment-credits/smoke-existing-advance') && response.request().method()==='POST' && response.ok()),
+    correctionSave.click(),
+  ]);
+  assert.equal(journalCreditTransfer.destination,'program:deposit:smoke-price-program');
+  assert.match(journalCreditTransfer.requestId,/^[0-9a-f-]{36}$/i);
+  assert.equal(creditWrites.length,1,'Changing purpose posts no second receipt or new funding payment');
+  assert.match(creditWrites[0],/\/finance\/payment-credits\/smoke-existing-advance$/);
+  page.off('request',watchCredits);
+  console.log('PASS: an existing advance selects a real deposit target and submits a single reassignment');
 
   assert.equal(errors.length,0,errors.join('\n'));
 } finally {await browser.close();}

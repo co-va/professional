@@ -206,7 +206,7 @@ export async function assignDepositProgram({programId='',personKey=''}={}){
   if (response.status === 404) throw new Error('Назначение программ без оплаты пока недоступно.');
   const result = await payload(response, 'Не удалось присвоить программу');
   if (!result?.depositId || !['pending','active'].includes(result.status)) return null;
-  return upsertDeposit(result);
+  return result.status === 'pending' ? upsertDeposit(result) : result;
 }
 
 export async function fundDeposit({programId='',person=null,amount=0,walletId='',walletName='',occurredAt=null}={}){
