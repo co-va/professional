@@ -43,7 +43,7 @@ export function openEventView(eventOrId, { onClose = () => {} } = {}) {
   if (!current) return null;
 
   const editAction = button('✎', { className: 'ui-button--icon desktop-q-h-action', data: 'data-event-edit', aria: 'Редактировать событие' });
-  const deleteAction = button(TRASH_ICON, { data: 'data-event-delete', aria: 'Удалить событие' });
+  const deleteAction = button(TRASH_ICON, { data: 'data-event-delete data-q-leading-action', aria: 'Удалить событие' });
   const layer = mountModal(document.body, modal(`<div data-event-view-host></div>${deleteAction}${editAction}`, {
     variant: 'q',
     surface: 'app',

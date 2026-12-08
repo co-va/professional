@@ -1850,8 +1850,10 @@
 .v2-app--workspace [data-q-title-below]>[data-v2-q-header]{align-items:start!important}
 .v2-app--workspace [data-q-title-below]>[data-v2-q-header]>[data-v2-z-dismiss]{align-self:start;margin-top:0}
 .v2-app--workspace [data-q-title-below]>[data-v2-q-header]>[data-v2-q-header-content]>.ui-header-actions{justify-content:flex-end;min-height:var(--ui-button-height);width:100%}
-/* Event preview uses the existing Q toolbar, with its explicitly separated delete action. */
-.v2-app--workspace .user-event-detail-q [data-v2-q-header] [data-event-delete].ui-button{order:-1;margin-inline-end:auto;background:transparent;border-color:transparent;color:var(--ui-delete-foreground)}
+/* Explicit leading slot in the shared Q action row; trailing actions stay on the right. */
+.v2-app--workspace [data-v2-q-header] .desktop-q-toolbar>[data-q-leading-action]{order:-1;margin-inline-end:auto}
+/* Event preview colors; the shared Q toolbar owns all positioning. */
+.v2-app--workspace .user-event-detail-q [data-v2-q-header] [data-event-delete].ui-button{background:transparent;border-color:transparent;color:var(--ui-delete-foreground)}
 .v2-app--workspace .user-event-detail-q [data-v2-q-header] [data-event-delete]:disabled{opacity:.55}
 .v2-app--workspace .user-event-detail-q [data-v2-q-header] [data-event-edit].ui-button{background:var(--v2-base);border-color:var(--v2-base);color:var(--white);font-size:22px}
 .v2-app--workspace [data-q-compact-header] [data-desktop-q-secondary-tools]{min-width:0;width:100%;margin:0}
