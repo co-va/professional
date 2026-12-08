@@ -953,7 +953,9 @@ export function openRecords({
           duration: entry.duration,
         })),
       });
-    const effectiveDiscount = getPersonPriceCondition(contact, (state.correctionTarget ? existing?.date : state.date) || new Date());
+    const effectiveDiscount = state.correctionTarget
+      ? getPersonPriceCondition(contact, existing?.date || new Date())
+      : getPersonPriceCondition(contact,state.date || new Date());
     const contactDiscountPercent = Math.max(0, Math.min(100, Number(effectiveDiscount.percent) || 0));
     const discountMoney = Math.max(0, (Number(settlement?.serviceTotal) || 0) - (Number(settlement?.planTotal) || 0));
     const grossTotal = Number(settlement?.serviceTotal ?? (source.total ? source.total(state) : 0)) || 0;
