@@ -3557,6 +3557,7 @@ try {
   await page.reload({waitUntil:'domcontentloaded',timeout:60000});
   await journalTools.waitFor({state:'visible'});
   await page.evaluate(()=>window.dispatchEvent(new CustomEvent('professional:desktop-journal-date',{detail:{date:new Date(2026,0,5,12)}})));
+  journalPicker=await openJournalPicker();
   await pickSpace('smoke-day-a');
   await page.locator('[data-journal-timeline-host] [data-time-usage="smoke-journal-record-a"]').click();
   const programGift=page.locator('[data-record-assign-program]');

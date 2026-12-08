@@ -278,7 +278,8 @@ export async function openProcedureAdjustment(record, procedureId, { onSaved = (
     }
     const price = numeric(priceInput);
     const nextProcedures = (Array.isArray(latest.procedures) ? latest.procedures : []).map((item) =>
-      String(item?.id || '') === String(procedureId || '') ? { ...item, duration, ...(protectFinance ? {} : { cost: price }) } : { ...item });
+      String(item?.id || '') === String(procedureId || '') ? (protectFinance ? { ...item, duration } : { ...item, duration, cost: price })
+      : { ...item });
     const oldDuration = totalDuration(latest.procedures);
     const newDuration = totalDuration(nextProcedures);
     const start = timeToMinutes(latest.from);

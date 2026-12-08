@@ -110,7 +110,9 @@ export function openEventView(eventOrId, { onClose = () => {} } = {}) {
 
       // Changing an event's title/color is not a Time mutation.
       // A later WorkPlan change must not prevent editing those fields.
-      if (date !== current.date || from !== current.from || to !== current.to) {
+      let placementChanged = date !== current.date;
+      if (from !== current.from || to !== current.to) placementChanged = true;
+      if (placementChanged) {
         const availability = checkTimeAvailability({
           date,
           workplaceId: current.workplaceId,

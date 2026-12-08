@@ -393,14 +393,14 @@ export function renderJournal(root, options = {}) {
       const reportDays = allMode ? relevantDays : relevantDays.filter(item => String(item?.workplaceId || '') === workplaceId);
       const procedureCount = records.reduce((sum, record) => sum + (Array.isArray(record?.procedures) ? record.procedures.length : 0), 0);
       const hours = records.reduce((sum, record) => sum + recordDurationHours(record), 0);
-      const total = paymentStates.reduce((sum, { state }) => sum + Math.max(0, Number(state?.planTotal) || 0), 0);
-      const averageRecord = records.length ? total / records.length : 0;
-      const averageProcedure = procedureCount ? total / procedureCount : 0;
-      const averageHour = hours ? total / hours : 0;
+      const totalForVisits = paymentStates.reduce((sum, { state }) => sum + Math.max(0, Number(state?.planTotal) || 0), 0);
+      const averageRecord = records.length ? totalForVisits / records.length : 0;
+      const averageProcedure = procedureCount ? totalForVisits / procedureCount : 0;
+      const averageHour = hours ? totalForVisits / hours : 0;
       const workingDayStats = isMonth ? getAllWorkplacesMonthStats(reportDays, catalog, selectedDate) : null;
       const scheduledHours = (isMonth ? workingDayStats.totalMinutes : getWorkingDayTotalMinutes(reportDays, catalog, day)) / 60;
       const workingDayCount = Math.max(0, Number(workingDayStats?.days || 0));
-      const averageWorkingDay = workingDayCount ? total / workingDayCount : 0;
+      const averageWorkingDay = workingDayCount ? totalForVisits / workingDayCount : 0;
       const paidTotal = paymentStates.reduce((sum, item) => sum + Math.max(0, Number(item.state?.paidTotal) || 0), 0);
       const tipsTotal = paymentStates.reduce((sum, item) => sum + Math.max(0, Number(item.state?.tipsTotal) || 0), 0);
       const outstanding = paymentStates.filter((item) => Math.max(0, Number(item.state?.remaining) || 0) > 0.009);
@@ -440,11 +440,12 @@ export function renderJournal(root, options = {}) {
         saleReport.refunds > 0 ? { label: 'Возвраты продаж', value: formatRubles(saleReport.refunds) } : null,
         ...saleReport.wallets.map(wallet => ({ label: `Продажи · ${wallet.label}`, value: formatRubles(wallet.amount) })),
       ].filter(Boolean);
+      const total = totalForVisits + saleReport.net;
       return [
         summaryRows,
         [...statusRows,...paymentRows,...salesRows],
         [{ label: 'Tips', value: formatRubles(tipsTotal) }],
-        [{ label: 'Сумма', value: formatRubles(total + saleReport.net), strong: true }],
+        [{ label: 'Сумма', value: formatRubles(total), strong: true }],
       ].flat();
     };
     const groups = [...spaces].map(([id, name]) => reportGroup(id, name));
@@ -518,7 +519,7 @@ export function renderJournal(root, options = {}) {
     const isDayOff = !active.length;
     // Occupancy is read from the already rendered Day timeline, never on V.
     // Unknown occupancy conservatively offers Z, not a destructive Day-off.
-    const hasUsage = !dayViewState || (allMode
+    const hasScheduleUsage = !dayViewState || (allMode
       ? dayViewState.busyWorkplaces.size > 0
       : dayViewState.busyWorkplaces.has(String(selectedWorkplaceId || '')));
     const activeIds = active.map((item) => item.workplaceId);
@@ -542,25 +543,25 @@ export function renderJournal(root, options = {}) {
       onAdd: addDayWorkplace,
     });
     const dayAtOpen = dateKey(selectedDate);
-    const hasSales = standaloneSalesInPeriod(readFinanceState().operations, getWorkplaces(), dayAtOpen, false).length > 0;
+    const hasUsage = hasScheduleUsage || standaloneSalesInPeriod(readFinanceState().operations, getWorkplaces(), dayAtOpen, false).length > 0;
     const layer = openSharedProfileSettingsMenu({
       title: 'Настройки журнала',
       content: field.content,
       footer: field.footer,
       onMount: field.onMount,
-      actions: isDayOff && !hasUsage && !hasSales ? [] : [
+      actions: isDayOff && !hasUsage ? [] : [
         selectedActive ? {
           id: 'working-time',
           label: 'Рабочее время',
           onSelect: () => openDayTime(selectedWorkplaceId),
         } : null,
-        !isDayOff && !hasUsage ? {
+        !isDayOff && !hasScheduleUsage ? {
           id: 'day-off',
           label: 'Применить выходной',
           variant: 'danger',
           onSelect: applyDayOff,
         } : null,
-        (hasUsage || !isDayOff || hasSales) ? {
+        (hasUsage || !isDayOff) ? {
           id: 'z-report',
           label: 'Z-Отчет',
           onSelect: openJournalZReport,

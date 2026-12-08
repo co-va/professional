@@ -192,6 +192,7 @@ export function openSale({
       const existing=currentById.get(row.productId);
       const raw=String(row.quantity||'').trim();
       const quantity=Number(raw.replace(',','.'));
+      // Historical sale rows stay visible and keep their original price.
       if (lockedRow(row) && quantity===Number(existing?.quantity)) {nextProducts.push(existing);continue;}
       if (lockedRow(row) && quantity<Number(existing?.quantity)) {
         errorHost.textContent='Количество уже внесённого товара можно только увеличить.';
@@ -203,9 +204,9 @@ export function openSale({
         errorHost.textContent='Проверьте количество: '+(product?.name||'товар');
         return;
       }
-      const savedPrice=Number(existing?.unitPrice), previousTotal=Number(costValue(existing?.cost)), previousQuantity=Number(existing?.quantity);
+      const savedUnitPrice=Number(existing?.unitPrice), previousTotal=Number(costValue(existing?.cost)), previousQuantity=Number(existing?.quantity);
       const unitPrice=existing
-        ? Number.isFinite(savedPrice)&&savedPrice>=0?savedPrice:Number.isFinite(previousTotal)&&previousQuantity>0?previousTotal / previousQuantity:0
+        ? Number.isFinite(savedUnitPrice)&&savedUnitPrice>=0?savedUnitPrice:Number.isFinite(previousTotal)&&previousQuantity>0?previousTotal / previousQuantity:0
         : Number(product.inventoryItemId
           ? Number(productCost(product, workplaceId))
             / (Number(product.quantity) > 0 ? Number(product.quantity) : 1)
