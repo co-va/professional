@@ -2528,9 +2528,15 @@
 /* Journal's Day and List replace only the body. Z and H have one title/tool geometry. */
 @media (min-width:768px) and (min-height:600px){
  .v2-app--workspace [data-v2-z-header]:is([data-v2-desktop-journal] .v2-front>.v2-z:not(.v2-z--layer)>*){grid-template-rows:var(--h-title) var(--h-list-tool-row)}
- .v2-app--workspace [data-v2-desktop-journal] .v2-front>.v2-z:not(.v2-z--layer)>[data-v2-z-header]>[data-h-title-row]{grid-template-columns:minmax(0,max-content) minmax(0,1fr) auto}
- .v2-app--workspace [data-v2-z-header]:is([data-v2-desktop-journal] .v2-front>.v2-z:not(.v2-z--layer)>*)>[data-h-title-row]>[data-h-title]{max-inline-size:min(28vw,320px)}
- .v2-app--workspace [data-v2-z-header]:is([data-v2-desktop-journal] .v2-front>.v2-z:not(.v2-z--layer)>*)>[data-h-title-row]>[data-h-inline]:not([hidden]){grid-column:2;justify-self:stretch;align-self:center;min-width:0;margin-inline-start:clamp(36px,14vw,190px)}
+ .v2-app--workspace [data-v2-desktop-journal] .v2-front>.v2-z:not(.v2-z--layer)>[data-v2-z-header]>[data-h-title-row]{position:relative;grid-template-columns:minmax(0,max-content) minmax(0,1fr) auto}
+ .v2-app--workspace [data-v2-z-header]:is([data-v2-desktop-journal] .v2-front>.v2-z:not(.v2-z--layer)>*)>[data-h-title-row]>[data-h-title]{max-inline-size:min(26%,320px)}
+ .v2-app--workspace [data-v2-z-header]:is([data-v2-desktop-journal] .v2-front>.v2-z:not(.v2-z--layer)>*)>[data-h-title-row]>[data-h-inline]:not([hidden]){
+   position:absolute;inset-block-start:50%;transform:translateY(-50%);
+   inset-inline-start:30%;inset-inline-end:max(17%,min(40%,calc(5 * var(--h-tools) + 44px)));
+   min-width:0;
+ }
+  .v2-app--workspace [data-v2-z-header]:is([data-v2-desktop-journal] .v2-front>.v2-z:not(.v2-z--layer)>*)>[data-h-title-row]>[data-h-inline]>.note-reels{box-sizing:border-box;padding-inline:0}
+  .v2-app--workspace [data-v2-z-header]:is([data-v2-desktop-journal] .v2-front>.v2-z:not(.v2-z--layer)>*)>[data-h-title-row]>[data-h-inline] .note-reels__rail{justify-content:flex-start;overscroll-behavior-x:contain}
  .v2-app--workspace [data-v2-z-header]:is([data-v2-desktop-journal] .v2-front>.v2-z:not(.v2-z--layer)>*)>[data-h-title-row]>[data-h-accessory]{grid-column:3}
  .v2-app--workspace [data-v2-desktop-journal] .v2-journal-desktop-toolbar{height:var(--h-list-tool-row)}
  .v2-app--workspace .v2-journal-desktop-toolbar .v2-journal-desktop-actions{display:grid;grid-template-columns:repeat(5,var(--h-tools))}

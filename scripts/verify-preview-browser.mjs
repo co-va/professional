@@ -3663,7 +3663,11 @@ try {
     {date:'2026-01-06',workplaceId:'smoke-day-a',from:'09:00',to:'12:00'},
     {date:'2026-01-07',workplaceId:'smoke-day-b',from:'12:00',to:'17:00'},
   ];
-  journalTestNotes=[{id:'desktop-header-note',date:'2026-01-05',title:'Заметка в шапке',text:'Заголовок не должен двигаться',color:'#63E6BE'}];
+  journalTestNotes=Array.from({length:18},(_,index)=>({
+    id:index ? 'desktop-header-overflow-'+index : 'desktop-header-note',
+    date:'2026-01-05',title:index ? 'Заметка '+index : 'Заметка в шапке',
+    text:'Заголовок не должен двигаться',color:'#63E6BE',
+  }));
   const desktopEntry={...unassignedVisit,id:'desktop-journal-a',workplaceId:'smoke-day-a',date:'2026-01-05',from:'10:00',to:'11:00',
     person:{key:'desktop-journal-person',name:'Клиент для Desktop'}};
   journalTestEvents=[{id:'desktop-journal-event',title:'Событие для Desktop',description:'Проверяем боковое превью',date:'2026-01-05',from:'13:00',to:'13:30',workplaceId:'smoke-day-b',color:'#9D4EDD'}];
@@ -3707,7 +3711,26 @@ try {
   const withNotes = await desktopAnchors();
   const desktopCounter=page.locator('[data-h-accessory] [data-journal-record-count]');
   assert.equal(await desktopCounter.innerText(),'1 / 1','Only the completed visit counts as served; the event is not a visit');
-  assert.ok((await desktopCounter.boundingBox()).x>(await inlineNote.boundingBox()).x,'Notes are between the title and the right counter');
+  const railCheck = await page.locator('[data-h-inline] .note-reels__rail').evaluate(rail=>{
+    const row=rail.closest('[data-h-title-row]');
+    const header=row.closest('[data-v2-z-header]');
+    const rect=node=>node.getBoundingClientRect();
+    const bounds=rect(rail);
+    const firstAtStart=Math.abs(rect(rail.firstElementChild).left-bounds.left)<2;
+    const titleGap=bounds.left-rect(row.querySelector('[data-h-title]')).right;
+    const switchGap=bounds.left-rect(header.querySelector('[data-view-navigation]')).right;
+    const actionsGap=rect(header.querySelector('[data-journal-desktop-workplaces]')).left-bounds.right;
+    const counterGap=rect(row.querySelector('[data-journal-record-count]')).left-bounds.right;
+    const scrollOwner=getComputedStyle(rail).overflowX;
+    rail.scrollLeft=rail.scrollWidth;
+    const last=rect(rail.lastElementChild);
+    return {firstAtStart,titleGap,switchGap,actionsGap,counterGap,scrollOwner,
+      didScroll:rail.scrollLeft>0,lastInside:last.left>=bounds.left-1&&last.right<=bounds.right+1};
+  });
+  assert.ok(railCheck.firstAtStart && railCheck.titleGap>12 && railCheck.switchGap>=0
+    && railCheck.actionsGap>=0 && railCheck.counterGap>12,JSON.stringify(railCheck));
+  assert.ok(railCheck.scrollOwner==='auto'&&railCheck.didScroll&&railCheck.lastInside,JSON.stringify(railCheck));
+  assert.deepEqual(await desktopAnchors(),withNotes,'Scrolling many notes does not move the header or body');
   const assertStableJournal = (current, message) => {
     assert.ok(current.every((box,index)=>box.every((v,axis)=>(index===4&&axis===0)||Math.abs(v-withNotes[index][axis])<=1)),message+' '+JSON.stringify({withNotes,current}));
   };
