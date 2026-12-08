@@ -253,7 +253,7 @@ try {
     {id:'smoke-catalog-b',name:'Гель',brand:'Марка А',category:'Уход',productType:'Гель для ухода',unit:'',listPrice:200},
     {id:'smoke-catalog-c',name:'Крем другой марки',brand:'Марка Б',category:'Красители',unit:'шт.',listPrice:300}];
   const journalWorkplaceFixture=[{key:'smoke-day-a',name:'Тестовое пространство A',from:'09:00',to:'12:00',timeZone:'Europe/Moscow',color:'#AB80DE'},{key:'smoke-day-b',name:'Тестовое пространство B',from:'10:00',to:'13:00',timeZone:'Europe/Moscow',color:'#6CA57C'}];
-  let journalWorkplaces=[],journalDays=[],journalTestProcedures=[],journalTestRecords=[],journalDepositFailure=false,enableJournalList=false;
+  let journalWorkplaces=[],journalDays=[],journalTestProcedures=[],journalTestRecords=[],journalTestEvents=[],journalDepositFailure=false,enableJournalList=false;
   let quickSaleUiFixture=false;
   let journalPriceFixture=false, journalPriceSettlement=null, journalPrepaymentFixture=false, prepaymentWrites=0, journalPaidFixture=0, journalSplitAdvance=false, twoReceiptAt='', receiptCorrectionWrites=[];
   let movementWrite=null,orderAssociationWrite=null,smokeCriteria=[];
@@ -290,6 +290,14 @@ try {
       if(url.pathname.endsWith('/inventory/cost-repair/preview')||url.pathname.endsWith('/inventory/cost-repair/apply')){
         if(url.pathname.endsWith('/preview'))repairReads++;else repairWrites++;
         return r.fulfill({status:410,contentType:'application/json',body:'{}'});
+      }
+      if(/\/events\/[^/]+$/.test(url.pathname)&&r.request().method()==='PUT'){
+        const {event}=r.request().postDataJSON();
+        journalTestEvents=[...journalTestEvents.filter(row=>row.id!==event.id),event];
+        return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(event)});
+      }
+      if(url.pathname.endsWith('/events')&&r.request().method()==='GET'){
+        return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(journalTestEvents)});
       }
       if(url.pathname.endsWith('/business-state/operational/days')&&r.request().method()==='PUT'){journalDays=r.request().postDataJSON().value;return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({value:journalDays})});}
       if(url.pathname.endsWith('/business-state/operational/procedures')&&r.request().method()==='PUT'){const value=r.request().postDataJSON().value;journalTestProcedures=value.filter(item=>item.id!=='smoke-movement-procedure');return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({value})});}
@@ -363,7 +371,7 @@ try {
         url.pathname.endsWith('/loyalty/deposits/smoke-issued-1/settings')?{depositId:'smoke-issued-1',visibleToPersonOverride:r.request().postDataJSON()?.visibleToPerson}:
         url.pathname.endsWith('/loyalty/deposits')?[{depositId:'smoke-issued-1',programId:'smoke-program-0',programName:'Тестовый депозит 1',person:{key:'smoke-person',name:'Тестовый клиент',uei:'T001'},status:'active',balance:10000,fundedAmount:10000,cardSequence:1,fundedAt:'2026-01-01T10:00:00Z',terms:{amount:10000,amountMode:'fixed',termMode:'indefinite'},history:[{operationId:'smoke-funding',kind:'deposit-funding',direction:'in',amount:10000,occurredAt:'2026-01-01T10:00:00Z',recordedAt:'2026-01-02T10:00:00Z',origin:'application',walletName:'Наличные',recordId:'smoke-record'}]},{depositId:'smoke-issued-debt',programId:'smoke-program-0',programName:'Тестовый депозит 1',person:{key:'smoke-debt-person',name:'Долг'},status:'active',balance:20000,fundedAmount:20000,cardSequence:2,fundedAt:'2025-01-01T10:00:00Z',terms:{amount:50000,amountMode:'fixed',termMode:'dated',termStartDate:'2025-01-01',termEndDate:'2099-12-31'},history:[]},{depositId:'smoke-issued-future',programId:'smoke-program-0',programName:'Тестовый депозит 1',person:{key:'smoke-future-person',name:'Будущая карта'},status:'active',balance:20000,fundedAmount:20000,cardSequence:3,fundedAt:'2025-01-01T10:00:00Z',terms:{amount:50000,amountMode:'fixed',termMode:'dated',termStartDate:'2099-01-01',termEndDate:'2099-12-31'},history:[]}]:
         url.pathname.endsWith('/loyalty/personal-accounts')?[{personKey:'smoke-person',hasActivity:true,balance:0,debtTotal:0,movements:[{id:'smoke-event',kind:'funding',amount:100,occurredAt:'2026-01-01T10:00:00Z'}],debts:[]}]:
-        url.pathname.endsWith('/business-state/journal')?{records:[{id:'smoke-recipe-record',date:'2026-01-02',from:'10:00',to:'11:00',person:{key:'smoke-movement-person',uei:'T003',name:'Тестовый клиент'},procedures:[{id:'smoke-movement-procedure',name:'Тестовая процедура'},{id:'smoke-haircut',name:'Стрижка'}],consumablesPosted:true,consumableTemplates:[{procedureId:'smoke-movement-procedure',groups:[{name:'Корни',items:[{itemId:'smoke-stock-a',quantity:10,unit:'г'}]},{name:'Своя формула',items:[{itemId:'smoke-stock-a',quantity:20,unit:'г'}]}]}]},...journalTestRecords],recordEvents:[],people:[]}:
+        url.pathname.endsWith('/business-state/journal')?{records:[{id:'smoke-recipe-record',date:'2026-01-02',from:'10:00',to:'11:00',person:{key:'smoke-movement-person',uei:'T003',name:'Тестовый клиент'},procedures:[{id:'smoke-movement-procedure',name:'Тестовая процедура'},{id:'smoke-haircut',name:'Стрижка'}],consumablesPosted:true,consumableTemplates:[{procedureId:'smoke-movement-procedure',groups:[{name:'Корни',items:[{itemId:'smoke-stock-a',quantity:10,unit:'г'}]},{name:'Своя формула',items:[{itemId:'smoke-stock-a',quantity:20,unit:'г'}]}]}]},...journalTestRecords],recordEvents:[],events:journalTestEvents,people:[]}:
         url.pathname.endsWith('/business-state/operational')?{procedures:[{id:'smoke-movement-procedure',name:'Тестовая процедура'},...journalTestProcedures],days:journalDays}:
         url.pathname.endsWith('/auth/email-verification/status')?{email:'preview@example.invalid',verified:true}:{};
       if (url.pathname.endsWith('/business-state/operational')) await operationalReady;
@@ -2878,8 +2886,74 @@ try {
   await assertListRecords(['smoke-journal-record-a']);
   await journalView('День').click();
   await choiceRecordA.waitFor({state:'visible'});
-  enableJournalList=false;
   console.log('PASS: shared Journal workplace selection and data in Day, Month and List, including a day off');
+
+  // Use the real creation dialog against the synthetic route, then compare the
+  // same saved event's Day and List entry points, including a document reload.
+  await openActions();
+  await actionMenu.locator('[data-journal-create-action="event"]').click();
+  await eventForm.waitFor({state:'visible'});
+  await eventForm.locator('[name="title"]').fill('Перерыв на обед');
+  await eventForm.locator('[name="description"]').fill('Вернусь через полчаса');
+  await eventForm.locator('[data-color-open]').click();
+  const chosenEventColor = page.locator('[data-color-option]').first();
+  const eventColor = await chosenEventColor.getAttribute('data-color-option');
+  await chosenEventColor.click();
+  const [eventSave] = await Promise.all([
+    page.waitForResponse(response => /\/events\/[^/]+$/.test(new URL(response.url()).pathname)
+      && response.request().method() === 'PUT' && response.ok()),
+    page.locator('[data-event-create]').click(),
+  ]);
+  const storedEvent = await eventSave.json();
+  assert.equal(storedEvent.color,eventColor);
+  await eventForm.waitFor({state:'detached'});
+  const eventInDay = page.locator(`[data-journal-timeline-host] [data-time-usage="${storedEvent.id}"]`);
+  const eventDetail = page.locator('.user-event-detail-q [data-event-view-host]');
+  await eventInDay.click();
+  await eventDetail.waitFor({state:'visible'});
+  const dayEventPreview = await eventDetail.innerText();
+  await eventDetail.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await eventDetail.waitFor({state:'detached'});
+  await journalView('Список').click();
+  const eventInList = page.locator(`[data-journal-list-event="${storedEvent.id}"]`);
+  await eventInList.waitFor({state:'visible'});
+  assert.match(await eventInList.innerText(),/Событие[\s\S]*Перерыв на обед[\s\S]*Вернусь через полчаса/);
+  assert.match(await eventInList.innerText(),/09:00–09:30/);
+  const eventListTint = '#' + [1,3,5].map(i=>Math.round(255-(255-parseInt(eventColor.slice(i,i+2),16))*0.27).toString(16).padStart(2,'0')).join('');
+  assert.equal(await eventInList.evaluate(node => node.style.getPropertyValue('--list-entry-fill')),eventListTint === '#ffffff' ? '#f3f3f3' : eventListTint);
+  await eventInList.click();
+  await eventDetail.waitFor({state:'visible'});
+  assert.equal(await eventDetail.innerText(),dayEventPreview,'List opens the same Event Q as Day');
+  await eventDetail.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await eventDetail.waitFor({state:'detached'});
+  await listSearch.fill('полчаса');
+  await assertListRecords([]);
+  await eventInList.waitFor({state:'visible'});
+  await listSearch.fill('');
+  await listFilter.click();
+  await listFilterFields.locator('.ui-select:has(input[name="kind"]) [data-ui-select-trigger]').click();
+  await page.locator('[data-ui-select-option][data-value="event"]').click();
+  await assertListRecords([]);
+  await eventInList.waitFor({state:'visible'});
+  await page.locator('[data-journal-list-filter-reset]').click();
+  await listFilterFields.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await listFilterFields.waitFor({state:'detached'});
+  await assertListRecords(['smoke-journal-record-a']);
+  await assertPickerSelection('smoke-day-a');
+  await pickSpace('smoke-day-b');
+  await eventInList.waitFor({state:'detached'});
+  await assertPickerSelection('smoke-day-b');
+  await pickSpace('smoke-day-a');
+  await eventInList.waitFor({state:'visible'});
+  await page.reload({waitUntil:'domcontentloaded',timeout:60000});
+  await journalTools.waitFor({state:'visible'});
+  if(await journalView('Список').getAttribute('aria-selected')!=='true') await journalView('Список').click();
+  await eventInList.waitFor({state:'visible'});
+  await eventInList.click();
+  await eventDetail.waitFor({state:'visible'});
+  assert.equal(await eventDetail.innerText(),dayEventPreview,'Saved event opens after reload');
+  enableJournalList=false;
+  console.log('PASS: saved colored Event shares Journal List with records, filters by type/search/workplace and opens the same Day Event Q after reload');
 
   assert.equal(errors.length,0,errors.join('\n'));
 } finally {await browser.close();}

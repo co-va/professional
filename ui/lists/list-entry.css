@@ -46,3 +46,6 @@
  .v2-app--workspace[data-v2-desktop-surface="list"] .v2-front>.v2-z:has([data-v2-z-header-row]>.v2-desktop-tool-row,[data-people-desktop-toolbar]) .list-entry--columns .list-entry__content{padding-block:2px}
  .v2-app--workspace[data-v2-desktop-surface="list"] .v2-front>.v2-z:has([data-v2-z-header-row]>.v2-desktop-tool-row,[data-people-desktop-toolbar]) .list-entry__column{grid-template-rows:repeat(3,12px);gap:1px;line-height:12px}
 }
+
+.list-entry.has-fill .list-entry__content{background:var(--list-entry-fill)}
+[data-journal-list-context] .ui-data-table--compact tr.journal-list-table-event>td{background:var(--list-entry-fill)}

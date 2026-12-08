@@ -7,12 +7,12 @@ const sortOptions = [
   ['time-desc', 'По времени: сначала поздние'],
 ];
 
-const emptyFilters = () => ({ action: '', visit: '', payment: '', from: '', to: '' });
+const emptyFilters = () => ({ kind: '', action: '', visit: '', payment: '', from: '', to: '' });
 export const newJournalListView = () => ({ query: '', filters: emptyFilters(), sort: 'flow' });
 
 export function journalListQuery(view) {
   return `<div class="ui-header-query" data-journal-list-query data-v2-layer-gesture-ignore>
-    <div class="ui-search-field">${field({ name: 'journalListSearch', type: 'search', value: view.query, placeholder: 'Поиск', autocomplete: 'off', data: 'data-journal-list-search aria-label="Поиск по записям"' })}</div>
+    <div class="ui-search-field">${field({ name: 'journalListSearch', type: 'search', value: view.query, placeholder: 'Поиск', autocomplete: 'off', data: 'data-journal-list-search aria-label="Поиск по записям и событиям"' })}</div>
     ${compactButton({ kind: 'filter', data: 'data-journal-list-filter data-v2-anchor-width="340" title="Фильтр" aria-haspopup="dialog" aria-pressed="false"' })}
     ${compactButton({ kind: 'sort', data: 'data-journal-list-sort data-v2-anchor-width="270" title="Сортировка" aria-haspopup="dialog" aria-pressed="false"' })}
   </div>`;
@@ -22,12 +22,14 @@ function filterOptions(entries) {
   return [{ value: '', label: 'Все' }, ...entries.map(([value, label]) => ({ value, label }))];
 }
 
-function filterFields({ action, visit, payment, from, to }) {
+function filterFields({ kind, action, visit, payment, from, to }) {
   return '<div class="form-grid">'
+    + select({ label: 'Тип', name: 'kind', value: kind, options: filterOptions([['record', 'Записи'], ['event', 'События']]) })
+    + '<div class="form-grid" data-journal-record-only-filters' + (kind === 'event' ? ' hidden' : '') + '>'
     + select({ label: 'Запись', name: 'action', value: action, options: filterOptions(Object.entries(actionLabels)) })
     + select({ label: 'Посещение', name: 'visit', value: visit, options: filterOptions(Object.entries(visitLabels)) })
     + select({ label: 'Оплата', name: 'payment', value: payment, options: filterOptions(paymentLabels.map(value => [value, value])) })
-    + '<div class="form-grid form-grid--two">'
+    + '</div><div class="form-grid form-grid--two">'
     + datePicker({ name: 'from', value: from, placeholder: 'С даты', anchored: true, allowClear: true, modalSurface: 'app' })
     + datePicker({ name: 'to', value: to, placeholder: 'По дату', anchored: true, allowClear: true, modalSurface: 'app' })
     + '</div></div>';
@@ -51,6 +53,15 @@ function openFilters(anchor, view, update) {
     const key = event.target?.name;
     if (!Object.hasOwn(draft, key)) return;
     draft[key] = String(event.target.value || '');
+    if (key === 'kind') {
+      if (draft.kind === 'event') {
+        draft.action = draft.visit = draft.payment = '';
+        host.innerHTML = filterFields(draft);
+        initDatePickers(host);
+      } else {
+        host.querySelector('[data-journal-record-only-filters]').hidden = false;
+      }
+    }
     actions.hidden = !Object.values(draft).some(Boolean);
     const invalid = Boolean(draft.from && draft.to && draft.from > draft.to);
     error.hidden = !invalid;
