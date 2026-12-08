@@ -68,13 +68,21 @@ function paymentSourceOptions(wallets = [], deposits = [], personalAccount = nul
   ];
 }
 
-function allocationRow(index, wallets, deposits, personalAccount, initial = {}) {
+function allocationRow(index, wallets, deposits, personalAccount, initial = {}, amountAction = '') {
   const amount = initial?.amount == null ? '' : moneyInputText(initial.amount);
   const selected = initial?.depositId
     ? sourceKey('deposit', initial.depositId)
     : (initial?.personalAccount === true
       ? sourceKey('personal-account', personalAccount?.personKey || 'account')
       : (initial?.walletId ? sourceKey('wallet', initial.walletId) : ''));
+  const amountField = field({
+    label: 'Сумма',
+    name: `paymentAllocationAmount${index}`,
+    value: amount,
+    type: 'text',
+    inputmode: 'decimal',
+    data: `data-payment-allocation-amount="${index}"`,
+  });
   return `<div class="form-grid" data-payment-allocation-row="${index}">
     ${select({
       label: 'Источник оплаты',
@@ -83,14 +91,7 @@ function allocationRow(index, wallets, deposits, personalAccount, initial = {}) 
       data: `data-payment-allocation-source="${index}"`,
       aria: `Источник оплаты ${index + 1}`,
     })}
-    ${field({
-      label: 'Сумма',
-      name: `paymentAllocationAmount${index}`,
-      value: amount,
-      type: 'text',
-      inputmode: 'decimal',
-      data: `data-payment-allocation-amount="${index}"`,
-    })}
+    ${amountAction ? `<div class="payment-allocation-amount-action">${amountField}${amountAction}</div>` : amountField}
   </div>`;
 }
 
@@ -160,6 +161,7 @@ export function paymentMethodsMarkup({
   initialPersonalAccountAmount = 0,
   showAction = true,
   showTotal = true,
+  amountActions = [],
 } = {}) {
   const initial = [
     ...(Array.isArray(initialDepositAllocations) ? initialDepositAllocations.map((item) => ({ ...item, depositId: item?.depositId || item?.id })) : []),
@@ -170,7 +172,7 @@ export function paymentMethodsMarkup({
   return `<div class="form-grid" data-payment-allocation-owner>
     ${showTotal ? `<div data-payment-remaining>${totalReceipt('К оплате', total)}</div>` : ''}
     <div class="form-grid" data-payment-allocation-rows>
-      ${Array.from({ length: rowCount }, (_, index) => allocationRow(index, wallets, deposits, personalAccount, initial[index] || { amount: total > 0 ? total : null })).join('')}
+      ${Array.from({ length: rowCount }, (_, index) => allocationRow(index, wallets, deposits, personalAccount, initial[index] || { amount: total > 0 ? total : null }, amountActions[index] || '')).join('')}
     </div>
     <div data-payment-tips-row hidden></div>
     ${showAction ? `<div class="modal-actions">${button('Сохранить', { data: 'data-payment-allocation-submit' })}</div>` : ''}
@@ -365,3 +367,4 @@ export function initPaymentMethodsAllocation(root, {
   const initial = sync();
   return { state, sync, initial };
 }
+
