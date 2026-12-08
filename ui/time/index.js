@@ -85,7 +85,7 @@ export function timePicker({name,label,value='',minuteStep=15,min='00:00',max='2
   const raw=String(value||'').trim();
   const stored=allowEmpty&&!raw?'':text(raw);
   const visible=stored||placeholder;
-  return `<div class="time-picker" data-time-picker="${esc(name)}" data-time-minute-step="${Number(minuteStep)||15}" data-time-min="${esc(min)}" data-time-max="${esc(max)}" data-time-allow-empty="${allowEmpty?'true':'false'}" data-time-placeholder="${esc(placeholder)}"><span class="time-picker__label">${esc(label)}</span><button type="button" class="time-picker__button" data-time-open>${esc(visible)}</button><input type="hidden" name="${esc(name)}" value="${esc(stored)}" data-time-value></div>`;
+  return `<div class="time-picker" data-time-picker="${esc(name)}" data-time-minute-step="${Number(minuteStep)||15}" data-time-min="${esc(min)}" data-time-max="${esc(max)}" data-time-allow-empty="${allowEmpty?'true':'false'}" data-time-placeholder="${esc(placeholder)}"><span class="time-picker__label">${esc(label)}</span><button type="button" class="time-picker__button ui-select__control" data-time-open aria-haspopup="dialog"><span class="ui-select__value" data-time-visible>${esc(visible)}</span><span class="ui-select__chevron" aria-hidden="true">⌄</span></button><input type="hidden" name="${esc(name)}" value="${esc(stored)}" data-time-value></div>`;
 }
 
 export function initTimePickers(root){root.querySelectorAll('[data-time-picker]').forEach(host=>host.querySelector('[data-time-open]')?.addEventListener('click',()=>open(host)))}
@@ -145,13 +145,13 @@ function open(host){
     allowEmpty:host.dataset.timeAllowEmpty==='true',
     onClear:()=>{
       hidden.value='';
-      host.querySelector('[data-time-open]').textContent=host.dataset.timePlaceholder||'—';
+      host.querySelector('[data-time-visible]').textContent=host.dataset.timePlaceholder||'—';
       hidden.dispatchEvent(new Event('input',{bubbles:true}));
       hidden.dispatchEvent(new Event('change',{bubbles:true}));
     },
     onSave:(value)=>{
       hidden.value=value;
-      host.querySelector('[data-time-open]').textContent=value;
+      host.querySelector('[data-time-visible]').textContent=value;
       hidden.dispatchEvent(new Event('input',{bubbles:true}));
       hidden.dispatchEvent(new Event('change',{bubbles:true}));
     },

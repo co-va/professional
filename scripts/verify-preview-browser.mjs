@@ -696,6 +696,8 @@ try {
   assert.ok(await analyticsHistory.locator('[data-inventory-table]').isVisible());
   assert.deepEqual(await analyticsQ.locator('.stock-purchase-chart__bar').evaluateAll(nodes=>nodes.map(node=>getComputedStyle(node).fill)),['none','none']);
   const dateControl=analyticsQ.locator('[data-date-picker-open]');
+  const dateControlRadius=await dateControl.evaluate(node=>getComputedStyle(node).borderTopLeftRadius);
+  assert.ok(parseFloat(dateControlRadius)>0,'Date picker has rounded corners');
   await dateControl.click();
   const analyticsCalendar=page.locator('[data-date-picker-calendar]');
   await analyticsCalendar.locator('.calendar__grid').waitFor({state:'visible'});
@@ -1968,12 +1970,17 @@ try {
   assert.ok(rangeBox.width<=240.5&&rangeBox.y>=clockBox.y+clockBox.height-1,'Range is compact and anchored below clock');
   assert.equal(await range.locator('[name="dayWorkplaceFrom"]').inputValue(),'09:00');
   assert.equal(await range.locator('[name="dayWorkplaceTo"]').inputValue(),'12:00');
-  await range.locator('[data-time-picker="dayWorkplaceFrom"] [data-time-open]').click();
+  const timeButtons=range.locator('[data-time-open]');
+  assert.deepEqual(await timeButtons.evaluateAll(nodes=>nodes.map(node=>getComputedStyle(node).borderTopLeftRadius)),[dateControlRadius,dateControlRadius],'Both time selectors use the same rounded appearance as date');
+  assert.equal(await timeButtons.locator('.ui-select__chevron').count(),2);
+  await timeButtons.first().click();
   const wheel=page.locator('.modal--time-picker-sheet');
   await wheel.waitFor({state:'visible'});
   assert.equal(await wheel.evaluate(node=>Boolean(node.closest('.v2-layer-portal.is-anchored'))),true,'Shared time wheel opens beside time field');
   await wheel.locator('[data-time-save]').click();
   await wheel.waitFor({state:'detached'});
+  assert.equal(await timeButtons.first().locator('.ui-select__chevron').count(),1,'Saving time preserves the selector appearance');
+  assert.equal(await timeButtons.first().locator('[data-time-visible]').innerText(),await range.locator('[name="dayWorkplaceFrom"]').inputValue(),'Displayed and stored times stay synchronized');
   await range.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await range.waitFor({state:'detached'});
   console.log('PASS: clock opens compact existing range and shared anchored TimePicker');
