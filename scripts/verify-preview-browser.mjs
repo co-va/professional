@@ -1961,26 +1961,16 @@ try {
   ];
   journalDays=[{date:'2026-01-05',workplaceId:'smoke-day-a',from:'09:00',to:'12:00'},{date:'2026-01-07',workplaceId:'smoke-day-b',from:'10:00',to:'13:00'}];
   journalTestProcedures=[{id:'smoke-journal-service',name:'Тестовая услуга записи',duration:30,cost:1000,workplaces:[{workplaceId:'smoke-day-b'}]},{id:'smoke-airtouch',name:'Тестовая сложная окраска',duration:0,cost:10000,workplaces:[]}];
-  // Load this phone-specific fixture at phone width, as on iPhone.
-  await page.setViewportSize({width:390,height:844});
+  await page.setViewportSize({width:1280,height:900});
   await page.reload({waitUntil:'domcontentloaded',timeout:60000});
   await shell.waitFor({state:'visible'});
-  const journalTools=shell.locator('[data-journal-mobile-actions]');
-  await journalTools.waitFor({state:'visible'}).catch(async cause=>{
-    const state=await page.evaluate(()=>({width:innerWidth,app:document.querySelector('[data-v2-app]')?.outerHTML?.slice(0,350),
-      toolbar:document.querySelector('[data-journal-mobile-actions]')?.outerHTML?.slice(0,220),
-      text:document.body.innerText.slice(0,360)}));
-    throw new Error('Mobile Journal fixture did not open: '+JSON.stringify({state,errors}),{cause});
-  });
-  await page.waitForFunction(()=>!document.querySelector('[data-v2-app]')?.classList.contains('has-v2-modal'));
+  await shell.locator('[data-v2-fe]').waitFor({state:'visible'});
+  await page.setViewportSize({width:390,height:844});
+  await page.waitForFunction(()=>document.querySelector('[data-journal-mobile-workplaces]')&& !document.querySelector('[data-v2-app]')?.classList.contains('has-v2-modal'));
   // Journal toolbar and anchored day schedule picker; synthetic account only.
   await page.evaluate(()=>window.dispatchEvent(new CustomEvent('professional:desktop-journal-date',{detail:{date:new Date(2026,0,5,12)}})));
-  await journalTools.waitFor({state:'visible'}).catch(async cause=>{
-    const observed=await page.evaluate(()=>({width:innerWidth,app:document.querySelector('[data-v2-app]')?.className,
-      hasJournal:Boolean(document.querySelector('[data-journal-view]')),hasDay:Boolean(document.querySelector('[data-journal-timeline-host]')),
-      header:document.querySelector('[data-v2-z-header-content]')?.innerText?.slice(0,300),text:document.body.innerText.slice(0,400)}));
-    throw new Error('Journal toolbar after fixture date selection: '+JSON.stringify({observed,errors}),{cause});
-  });
+  const journalTools=shell.locator('[data-journal-mobile-actions]');
+  await journalTools.waitFor({state:'visible'});
   assert.equal(await shell.locator('[data-journal-settings]').count(),0,'Mobile Journal no longer uses V');
   assert.equal(await journalTools.locator('button').count(),4);
   for(const size of await journalTools.locator('button').evaluateAll(nodes=>nodes.map(n=>[n.getBoundingClientRect().width,n.getBoundingClientRect().height]))) assert.deepEqual(size,[36,36]);
@@ -3110,7 +3100,9 @@ try {
   await pickSpace('smoke-day-b');
   assert.match(await calendarJan5.innerText(), /2 зап\./, 'Changing Month choice filters calendar immediately');
   const graphButton=journalTools.locator('[data-journal-mobile-graph]');
+  const mobileActionOrder=()=>journalTools.locator('button').evaluateAll(nodes=>nodes.map(node=>['workplaces','graph','report','time','create-menu'].find(key=>node.hasAttribute('data-journal-mobile-'+key)||node.hasAttribute('data-journal-'+key))));
   await graphButton.waitFor({state:'visible'});
+  assert.deepEqual(await mobileActionOrder(),['workplaces','graph','report','create-menu']);
   assert.equal(await graphButton.getAttribute('aria-label'),'График');
   assert.equal(await graphButton.getAttribute('aria-pressed'),'false');
   const graphBox=await graphButton.boundingBox();
@@ -3122,6 +3114,7 @@ try {
   const graphCalendar=page.locator('[data-journal-graph-calendar]');
   await graphCalendar.waitFor({state:'visible'});
   assert.equal(await graphButton.getAttribute('aria-pressed'),'true');
+  assert.deepEqual(await mobileActionOrder(),['workplaces','graph','time','create-menu']);
   await assertPickerSelection('smoke-day-b');
   await pickSpace('smoke-day-b');
   await journalTools.locator('[data-journal-mobile-time]').click();

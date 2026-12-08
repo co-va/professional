@@ -646,7 +646,7 @@ export function renderJournal(root, options = {}) {
     const mobileGraph = activeView === 'month' && canUseCapability('timetable.access')
       ? button(CALENDAR_ICON, { variant: 'secondary', data: 'data-journal-mobile-graph aria-pressed="'+graphActive+'" title="'+graphLabel+'"', aria: graphLabel })
       : '';
-    const mobileActions=wide?'':'<div class="ui-header-actions" data-journal-mobile-actions">'+
+    const mobileActions=wide?'':'<div class="ui-header-actions" data-journal-mobile-actions>'+
       button(WORKPLACES_ICON,{variant:'secondary',data:'data-journal-mobile-workplaces data-v2-anchor-width="280" aria-haspopup="dialog"',aria:'Рабочее пространство'})+
       mobileGraph+
       (activeView==='day'||(activeView==='month'&&monthMode==='graph')?button(WORKING_TIME_ICON,{variant:'secondary',data:'data-journal-mobile-time data-ui-toolbar-picker data-v2-anchor-width="240"',aria:'Рабочее время',disabled:activeView==='day'}):'')+
