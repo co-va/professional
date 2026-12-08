@@ -1,4 +1,5 @@
 import { WORKPLACES_ICON } from '../buttons/index.js';
+import { compactCheck } from '../selection/check-list.js';
 import { timeToMinutes, minutesToTime, localDateKey } from '../../core/time/index.js';
 import { recordVisualState } from '../../core/record/state.js';
 
@@ -197,10 +198,18 @@ function timelineColumnsFrame(names, body) {
     const label = escape((typeof value === 'string' ? value : value?.name) || 'Рабочее место');
     if (typeof value === 'string') return `<strong class="journal-day-columns__heading" title="${label}">${label}</strong>`;
     const help = !value.working ? `${label}: нет смены` : value.blocked ? `${label}: есть запись или событие` : `${label}: рабочий день`;
-    return `<label class="journal-day-columns__heading journal-day-columns__heading--working" title="${help}"><span class="journal-day-columns__icon" aria-hidden="true">${WORKPLACES_ICON}</span><strong>${label}</strong><input type="checkbox" ${value.working ? 'checked' : ''} ${!value.working || value.blocked ? 'disabled' : ''} data-journal-workday="${escape(value.workplaceId)}" aria-label="${help}"></label>`;
+    const check = compactCheck({
+      checked:value.working,disabled:!value.working||value.blocked,
+      data:`data-journal-workday="${escape(value.workplaceId)}"`,
+      aria:!value.working ? `${value.name}: нет смены` : value.blocked ? `${value.name}: есть запись или событие` : `${value.name}: рабочий день`,
+    });
+    const count=value.count ? `<output class="journal-day-columns__count" data-journal-workplace-count aria-label="${escape(value.countLabel)}">${escape(value.count)}</output>` : '';
+    return `<div class="journal-day-columns__heading journal-day-columns__heading--working" title="${help}"><span class="journal-day-columns__icon" aria-hidden="true">${WORKPLACES_ICON}</span><strong>${label}</strong>${count}${check}</div>`;
   }).join('');
-  const desktopHeaders = names.some(value => typeof value === 'object') ? ' data-journal-workday-headings' : '';
-  return `<div class="journal-day-columns" data-journal-day-columns><div class="journal-day-columns__inner" style="min-width:${56 + names.length * 104}px;--journal-column-count:${names.length}"><div class="journal-day-columns__headings"${desktopHeaders}><span aria-hidden="true"></span>${headings}</div>${body}</div></div>`;
+  const desktop = names.some(value => typeof value === 'object');
+  const desktopHeaders = desktop ? ' data-journal-workday-headings' : '';
+  const columnMin = desktop ? 212 : 104;
+  return `<div class="journal-day-columns" data-journal-day-columns><div class="journal-day-columns__inner" style="min-width:${56 + names.length * columnMin}px;--journal-column-count:${names.length};--journal-column-min:${columnMin}px"><div class="journal-day-columns__headings"${desktopHeaders}><span aria-hidden="true"></span>${headings}</div>${body}</div></div>`;
 }
 
 function aggregateTimeline(columns = [], { day = '', usageRenderer = usageMarkup, neutralBaseline = null, columnHeadings, bookColumns } = {}) {
@@ -319,7 +328,8 @@ export function initJournalDayTimeline(root, {
 } = {}) {
   root.querySelectorAll('[data-journal-workday]').forEach(box=>box.addEventListener('change',()=>{
     if (box.checked || box.disabled) return;
-    if (onWorkplaceDayOff({workplaceId:box.dataset.journalWorkday}) !== true) box.checked=true;
+    box.checked=true;
+    onWorkplaceDayOff({workplaceId:box.dataset.journalWorkday});
   }));
   root.querySelectorAll('[data-journal-work-field]').forEach((field) => {
     const open = () => {

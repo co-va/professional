@@ -3708,7 +3708,14 @@ try {
   assert.deepEqual(await desktopActions.evaluate(node=>[node.offsetWidth,node.offsetHeight]),[36,36]);
   assert.equal(await page.locator('[data-journal-day-columns] [data-journal-work-column]').count(),2,'Even with old saved selection, both spaces display on Desktop Day');
   const journalDayHeadings=page.locator('[data-journal-day-columns] .journal-day-columns__heading');
-  assert.deepEqual(await journalDayHeadings.allTextContents(),['Тестовое пространство A','Тестовое пространство B']);
+  assert.deepEqual(await journalDayHeadings.locator('strong').allTextContents(),['Тестовое пространство A','Тестовое пространство B']);
+  assert.deepEqual(await journalDayHeadings.locator('[data-journal-workplace-count]').allTextContents(),['1 / 1','0 / 0'],'Per-workplace counters use the same served rule as the header');
+  const readableHeading=await journalDayHeadings.first().locator('strong').evaluate(node=>{
+    const style=getComputedStyle(node);
+    return [parseFloat(style.fontSize),Number(style.fontWeight)];
+  });
+  assert.ok(readableHeading[0]>=16&&readableHeading[1]>=700,JSON.stringify(readableHeading));
+  assert.equal(await journalDayHeadings.locator('.ui-compact-check .ui-check-input + .ui-compact-check__mark').count(),2,'Every Day checkbox uses the app standard visual mark');
   assert.equal(await page.locator('[data-journal-workday="smoke-day-a"]:checked:disabled').count(),1,'A visit prevents removing the workday');
   assert.equal(await journalDayHeadings.locator('.journal-day-columns__icon svg').count(),2,'House is inside each workplace heading');
   const dividerCheck=await page.locator('[data-journal-day-columns]').evaluate(node=>{
@@ -3835,6 +3842,7 @@ try {
   await onlyA.click();
   await journalDayHeadings.nth(1).waitFor({state:'detached'});
   assert.equal(await journalDayHeadings.count(),1,'Switching to one workplace fills the single Day column');
+  assert.equal(await journalDayHeadings.locator('[data-journal-workplace-count]').count(),0,'Single workspace has its count only at the Journal title');
   await inlineNote.waitFor({state:'detached'});
   assert.equal(await desktopCounter.innerText(),'0 / 0','The counter follows the selected day');
   assertStableJournal(await desktopAnchors(),'A day without notes leaves title, controls and Z stationary');
@@ -3877,9 +3885,22 @@ try {
   await range.waitFor({state:'detached'});
   const freeWorkday=page.locator('[data-journal-workday="smoke-day-a"]');
   assert.equal(await freeWorkday.isEnabled(),true,'A day without appointments can be unchecked');
-  await freeWorkday.click();
+  const freeMark=journalDayHeadings.locator('.ui-compact-check__mark');
+  await freeMark.click();
+  const dayOffConfirm=page.locator('[data-journal-day-off-confirm]');
+  await dayOffConfirm.waitFor({state:'visible'});
+  assert.equal(await freeWorkday.isChecked(),true,'The checkbox stays checked while confirmation is open');
+  assert.equal(journalDays.some(day=>day.workplaceId==='smoke-day-a'&&day.date==='2026-01-06'),true);
+  await page.locator('[data-journal-day-off-cancel]').click();
+  await dayOffConfirm.waitFor({state:'detached'});
+  assert.equal(await freeWorkday.isChecked(),true,'Cancel preserves the workday');
+  await freeMark.click();
+  await Promise.all([
+    page.waitForResponse(response=>response.url().endsWith('/business-state/operational/days')&&response.request().method()==='PUT'&&response.ok()),
+    dayOffConfirm.click(),
+  ]);
   await journalDayHeadings.nth(0).waitFor({state:'detached'});
-  assert.equal(journalDays.some(day=>day.workplaceId==='smoke-day-a'&&day.date==='2026-01-06'),false,'Unchecking removes only this empty workday');
+  assert.equal(journalDays.some(day=>day.workplaceId==='smoke-day-a'&&day.date==='2026-01-06'),false,'Confirmation removes only this empty workday');
   assert.equal(journalDays.filter(day=>day.date==='2026-01-05').length,2,'Other shifts are unchanged');
   quickSaleUiFixture=true;
   await desktopActions.click();

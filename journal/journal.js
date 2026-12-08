@@ -1,7 +1,7 @@
 import { CALENDAR_ICON, DATA_EXCHANGE_ICON, WORKPLACES_ICON, WORKING_TIME_ICON, Z_REPORT_ICON, OPERATIONS_MENU_ICON } from '../ui/buttons/index.js';
 import { formatReportRubles as formatRubles, formatReportNumber as formatNumber } from '../ui/utils/values.js';
 import { recordDurationHours } from '../core/time/index.js';
-import { viewNavigation, initViewNavigation, ALL_WORKPLACES_ID, modal, mountModal, workspaceHeaderContext, button } from '../ui/ui.js';
+import { viewNavigation, initViewNavigation, ALL_WORKPLACES_ID, modal, mountModal, workspaceHeaderContext, button, actionBlock, escapeHtml } from '../ui/ui.js';
 import { setV2ZHeaderRows, clearV2ZHeaderRows } from '../ui/v2/z-layout.js';
 import { isV2DesktopWorkspace, V2_DESKTOP_MEDIA } from '../ui/v2/geometry.js';
 import { getWorkplaceContext, setWorkplaceContext } from '../core/workplace-context.js';
@@ -12,7 +12,7 @@ import { getActiveDayWorkplaces, getDayRemovalConflicts } from '../core/day/inde
 import { getRecordPaymentState } from '../core/finance/index.js';
 import { readFinanceState } from '../core/finance/data.js';
 import { recordPaymentReport, recordPaymentPresentation } from '../core/finance/prepayment-model.js';
-import { hasZonedIntervalEnded, zonedDateTimeParts } from '../core/time/index.js';
+import { zonedDateTimeParts } from '../core/time/index.js';
 import { applyTimetableWorkingDays, makeTimetableDayOff, openTimetableDayEditor, openTimetableDayTimeEditor } from '../timetable/day-editor.js';
 import { getRecordsInRange, getRecordsForDay } from '../core/record/index.js';
 import { openJournalWorkplaceDropdown } from './workplace-control.js';
@@ -25,6 +25,7 @@ import { getJournalListRecords, renderJournalList } from './список.js';
 import { bindJournalListQuery, journalListQuery, newJournalListView } from './list-controls.js';
 import { openJournalExcel } from './excel.js';
 import { openStandaloneSale } from '../core/sale/sale.js';
+import { journalRecordCountLabel, summarizeJournalRecords } from './record-counter.js';
 
 const JOURNAL_CONTEXT_SCOPE = 'journal';
 
@@ -76,12 +77,6 @@ function monthPrefix(date) {
 
 
 
-function recordHasEnded(record = null, now = new Date()) {
-  const workplace = getWorkplaces().find((entry) =>
-    String(entry?.key || '') === String(record?.workplaceId || ''));
-  return hasZonedIntervalEnded(record, workplace?.timeZone || '', now);
-}
-
 export function renderJournal(root, options = {}) {
   const availableViews = views.filter((view) => canUseCapability(view.capability));
   const desktop = () => isV2DesktopWorkspace(root.closest('[data-v2-app]'));
@@ -111,6 +106,7 @@ export function renderJournal(root, options = {}) {
   let noteFocusTarget = null;
   let dayViewState = null;
   let graphLayer = null;
+  let dayOffConfirmation = null;
 
   root.dataset.journalContext = 'professional';
 
@@ -148,6 +144,29 @@ export function renderJournal(root, options = {}) {
         persistProfessionalContext();
         renderView();
       },
+    });
+  };
+
+  const confirmDesktopDayOff = id => {
+    const date=selectedDate;
+    const dayLabel=date.toLocaleDateString('ru-RU');
+    const space=activeDayWorkplaces().find(item=>String(item.workplaceId)===id);
+    if (!space || getDayRemovalConflicts(id,date).length || dayOffConfirmation?.isConnected) return;
+    dayOffConfirmation=mountModal(document.body,modal(
+      `<div class="modal-title"><h2>Сделать выходным?</h2><p>${escapeHtml(space.name)} · ${escapeHtml(dayLabel)}</p></div>
+      <div class="form-error" data-journal-day-off-error role="alert"></div>
+      ${actionBlock(button('Отмена',{variant:'secondary',data:'data-journal-day-off-cancel'})+
+        button('Выходной',{variant:'critical',data:'data-journal-day-off-confirm'}))}`,
+      {variant:'x',surface:'app',title:'Сделать выходным?'},
+    ));
+    const confirmation=dayOffConfirmation;
+    confirmation?.querySelector('[data-journal-day-off-cancel]')?.addEventListener('click',()=>confirmation.v2Close?.());
+    confirmation?.querySelector('[data-journal-day-off-confirm]')?.addEventListener('click',()=>{
+      if (makeTimetableDayOff({date,workplaceId:id,onSave:renderView})) confirmation.v2Close?.();
+      else {
+        confirmation.querySelector('[data-journal-day-off-error]').textContent=
+          getDayRemovalConflicts(id,date).length ? 'В этом пространстве есть записи или события.' : 'График изменился. Откройте день заново.';
+      }
     });
   };
 
@@ -516,11 +535,9 @@ export function renderJournal(root, options = {}) {
     const output = wide ? root.closest('[data-v2-z]')?.querySelector('[data-journal-record-count]') : null;
     const updateRecordCount = (records = []) => {
       if (!output) return;
-      const now = new Date();
-      const served = records.filter(record => record.status !== 'cancelled' && record.attendance !== 'no-show'
-        && (record.completed === true || (record.attendance === 'arrived' && recordHasEnded(record, now)))).length;
-      output.textContent = `${records.length} / ${served}`;
-      output.setAttribute('aria-label', `Записи: всего ${records.length}, обслужено ${served}`);
+      const counts=summarizeJournalRecords(records,getWorkplaces());
+      output.textContent = `${counts.total} / ${counts.served}`;
+      output.setAttribute('aria-label',journalRecordCountLabel(counts));
     };
     const mobileTools=wide?null:headerRows[0];
     const creationControl=headerRows[0]?.querySelector('[data-journal-create-menu]');
@@ -597,10 +614,7 @@ export function renderJournal(root, options = {}) {
         focusTarget: noteFocusTarget,
         onCreationFinished: renderView,
         onWorkplaceFieldClick: openDayTime,
-        onWorkplaceDayOff: id => {
-          if (!wide || getDayRemovalConflicts(id,selectedDate).length) return false;
-          return makeTimetableDayOff({date:selectedDate,workplaceId:id,onSave:renderView});
-        },
+        onWorkplaceDayOff: wide ? confirmDesktopDayOff : undefined,
         onUsageSummary: ({ usages = [] } = {}) => {
           dayViewState = {
             choices: dayWorkplaceChoices(),
@@ -735,6 +749,7 @@ export function renderJournal(root, options = {}) {
 
   return () => {
     dayViewState = null;
+    dayOffConfirmation?.v2Close?.();
     disposeActiveView();
     refreshEvents.forEach((eventName) => window.removeEventListener(eventName, scheduleRefresh));
     window.removeEventListener('professional:journal-note-focus-request', focusJournalNotes);

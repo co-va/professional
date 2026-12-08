@@ -19,6 +19,7 @@ import { indexActiveDDSMovementsBySource } from '../core/finance/read.js';
 import { getNotesForDay } from '../core/note/index.js';
 import { setV2ZHeaderInline } from '../ui/v2/z-layout.js';
 import { noteTargetLabel, noteVisibleForWorkplace } from './note-target.js';
+import { journalRecordCountLabel, summarizeJournalRecords } from './record-counter.js';
 
 // The lightweight Journal chooser is available when Day becomes interactive.
 // Record/Event/Note data and editors still load only after a choice.
@@ -155,11 +156,23 @@ export function renderJournalDay(root, {
   };
   onUsageSummary({ usages: dayUsages });
   const titleOf = id => workplaces.find(item => String(item.key || '') === String(id))?.name || 'Рабочее место';
-  const desktopHeading = (id, name = titleOf(id)) => ({
-    name, workplaceId:id, working:true,
-    blocked:dayUsages.some(usage=>usage.type==='record' && String(usage.workplaceId || '')===id)
-      || getDayRemovalConflicts(id,dayDate).length>0,
-  });
+  const recordsByWorkplace=new Map();
+  if(desktop) for(const usage of dayUsages){
+    if(usage.type!=='record'||String(usage.date || '').slice(0,10)!==dayDate) continue;
+    const id=String(usage.workplaceId || '');
+    if(!recordsByWorkplace.has(id)) recordsByWorkplace.set(id,[]);
+    recordsByWorkplace.get(id).push(usage);
+  }
+  const now=new Date();
+  const desktopHeading = (id,name=titleOf(id),working=true,showCount=true) => {
+    const counts=summarizeJournalRecords(recordsByWorkplace.get(id) || [],workplaces,now);
+    return {
+      name,workplaceId:id,working,
+      count:showCount ? `${counts.total} / ${counts.served}` : '',countLabel:journalRecordCountLabel(counts),
+      blocked:working&&(dayUsages.some(usage=>usage.type==='record'&&String(usage.workplaceId || '')===id)
+        || getDayRemovalConflicts(id,dayDate).length>0),
+    };
+  };
   const handleDayOff = ({workplaceId:id}) => onWorkplaceDayOff(id);
   const bookSlot = async ({from,id,grid}) => {
     const minuteState = getTimeGridMinuteState(grid,from);
@@ -269,8 +282,8 @@ export function renderJournalDay(root, {
       return dispose;
     }
 
-    const headings = desktop ? columns.map(column => column.hasWorkPlan === false
-      ? {name:column.name,workplaceId:column.workplaceId,working:false} : desktopHeading(column.workplaceId,column.name)) : null;
+    const headings = desktop ? columns.map(column =>
+      desktopHeading(column.workplaceId,column.name,column.hasWorkPlan!==false,columns.length>1)) : null;
     const grids = new Map();
     timelineRoot.innerHTML = journalDayTimeline({ columns, day: dayDate, columnHeadings:headings, bookColumns:desktop });
     bindTimeline({
