@@ -446,7 +446,7 @@ export function renderJournal(root, options = {}) {
     mountModal(document.body, modal(readOnlyReceipt({
       title: 'Z - Отчет',
       groups,
-    }), { variant: 'x', surface: 'app', title: 'Z - Отчет', className: 'modal--form-sheet' }));
+    }), { variant: 's', surface: 'app', title: 'Z - Отчет' }));
   };
 
   const openJournalSettings = () => {
