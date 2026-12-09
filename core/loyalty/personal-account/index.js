@@ -376,7 +376,9 @@ function openPersonalAccountInfo(root) {
   ))}`, { variant: 'technical', surface: 'app', title: 'Как работает Личный счёт' }));
 }
 
-function bindAccountTools(layer, person, account, refresh) {
+const ACCOUNT_Q_TITLE = 'Личный счёт';
+
+function bindAccountTools(layer, person, account, refresh, { loading = false } = {}) {
   const header = layer.querySelector('[data-v2-q-header-content]');
   if (!header) return;
   const sheet = header.closest('.v2-layer--standard');
@@ -386,15 +388,26 @@ function bindAccountTools(layer, person, account, refresh) {
     sheet.setAttribute('data-q-controls-below-back', '');
     sheet.setAttribute('data-q-title-with-back', '');
   }
-  header.innerHTML = `<div class="desktop-q-heading"><h2 class="v2-q-title">Личный счёт</h2></div>
-    <div class="desktop-q-toolbar" data-personal-account-desktop-tools data-q-primary-leading data-v2-layer-gesture-ignore>
-      ${personalAccountInfoButton({ desktop: true })}
-      ${compactButton({ kind: 'settings', className: 'desktop-q-action-slot desktop-q-leading-icon', data: 'data-personal-account-limit title="Лимит оплаты"', aria: 'Лимит оплаты' })}
-      ${button('Пополнить', { className: 'desktop-q-action-slot desktop-q-h-action', data: 'data-personal-account-fund' })}
-    </div>
-    <div class="desktop-q-toolbar" data-desktop-q-secondary-tools data-personal-account-secondary-tools data-v2-layer-gesture-ignore>
-      ${compactCheck({ label: 'Показать', checked: account?.visibleToEndUser !== false, data: 'data-personal-account-q-visible', aria: 'Показать карту клиенту' })}
-    </div>`;
+  if (!header.querySelector('[data-personal-account-desktop-tools]')) {
+    // Reuse the heading the Q was opened with. Only the tool rows get filled.
+    const title = header.querySelector(':scope > .v2-q-title');
+    if (!title) return;
+    const heading = header.ownerDocument.createElement('div');
+    heading.className = 'desktop-q-heading';
+    title.replaceWith(heading);
+    heading.append(title);
+    header.insertAdjacentHTML('beforeend', `
+      <div class="desktop-q-toolbar" data-personal-account-desktop-tools data-q-primary-leading data-v2-layer-gesture-ignore></div>
+      <div class="desktop-q-toolbar" data-desktop-q-secondary-tools data-personal-account-secondary-tools data-v2-layer-gesture-ignore></div>`);
+  }
+  if (loading) return;
+  header.querySelector('[data-personal-account-desktop-tools]').innerHTML = [
+    personalAccountInfoButton({ desktop: true }),
+    compactButton({ kind: 'settings', className: 'desktop-q-action-slot desktop-q-leading-icon', data: 'data-personal-account-limit title="Лимит оплаты"', aria: 'Лимит оплаты' }),
+    button('Пополнить', { className: 'desktop-q-action-slot desktop-q-h-action', data: 'data-personal-account-fund' }),
+  ].join('');
+  header.querySelector('[data-personal-account-secondary-tools]').innerHTML =
+    compactCheck({ label: 'Показать', checked: account?.visibleToEndUser !== false, data: 'data-personal-account-q-visible', aria: 'Показать карту клиенту' });
   header.querySelector('[data-personal-account-info]')?.addEventListener('click', () => openPersonalAccountInfo(layer));
   bindAccountVisibility(header.querySelector('[data-personal-account-q-visible]'), person, refresh);
   header.querySelector('[data-personal-account-fund]')?.addEventListener('click', () => openMoneyX(layer, person, account, 'fund', refresh, { desktop: true }));
@@ -454,11 +467,27 @@ export async function openPersonalAccountForPerson(root, person = {}, snapshot =
   const layer = mountModal(root, modal('<div data-personal-account-q-host></div>', {
     variant: 'q',
     surface: 'app',
-    title: personLabel(person),
+    title: ACCOUNT_Q_TITLE,
     className: 'loyalty-personal-account-q',
   }));
   if (!layer) return null;
-  const account = snapshot || await loadPersonalAccount(personKey(person));
+  if (snapshot) {
+    renderDetail(layer, root, person, snapshot, onChanged);
+    return layer;
+  }
+  bindAccountTools(layer, person, null, null, { loading: true });
+  const host = layer.querySelector('[data-personal-account-q-host]');
+  host?.setAttribute('aria-busy', 'true');
+  if (host) host.innerHTML = '<p role="status">Загрузка…</p>';
+  let account;
+  try {
+    account = await loadPersonalAccount(personKey(person));
+  } catch {
+    if (layer.isConnected && host) host.innerHTML = '<p role="status">Не удалось загрузить личный счёт.</p>';
+    return layer;
+  } finally {
+    host?.removeAttribute('aria-busy');
+  }
   if (layer.isConnected) renderDetail(layer, root, person, account || {}, onChanged);
   return layer;
 }

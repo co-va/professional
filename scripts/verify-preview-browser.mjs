@@ -298,6 +298,7 @@ try {
   let desktopJournalReadFailure=false;
   let journalCreditTransfer=null;
   let journalAccountBalance=0;
+  let holdJournalAccount=null;
   let journalMorePrograms=false;
   let journalTestEventDeleted=false;
   let journalTestPeople=[];
@@ -453,9 +454,10 @@ try {
             journalPriceSettlement={...journalPriceSettlement,items:[...journalPriceSettlement.items.filter(item=>item.sourceType!=='product'),...items],serviceTotal:19000+total,planTotal:15200+total};
           }
           return reply(journalTestRecords[0]);}
-        if(url.pathname.endsWith('/loyalty/personal-accounts/person/smoke-journal-person'))return reply({
-          personKey:'smoke-journal-person',balance:journalAccountBalance,debtTotal:0,movements:[],debts:[],
-        });
+        if(url.pathname.endsWith('/loyalty/personal-accounts/person/smoke-journal-person')){
+          if(holdJournalAccount) await holdJournalAccount;
+          return reply({personKey:'smoke-journal-person',balance:journalAccountBalance,debtTotal:0,movements:[],debts:[]});
+        }
         if(url.pathname.endsWith('/loyalty/deposits/person/smoke-journal-person')){
           const deposit={depositId:'smoke-price-deposit',programId:'smoke-price-program',programName:'Тестовая скидка 20%',person:{key:'smoke-journal-person'},status:'active',balance:journalCreditTransfer?.destination ? 36000 : 35000,fundedAt:'2026-01-01T10:00:00Z',terms:{termMode:'indefinite',benefitType:'discount',benefitValue:20},history:[]};
           return reply(journalMorePrograms ? [deposit,
@@ -2082,7 +2084,7 @@ try {
   assert.equal(await personalQ.locator('[data-personal-account-summary]').count(),1,'Saved visual card in account Q');
   assert.equal(await personalQ.locator('.v2-section__title').filter({hasText:'Задолженности'}).count(),0,'No empty debt section');
   await personalQ.locator('[data-personal-account-summary]').click();
-  const accountSummary=page.getByRole('dialog',{name:'Личный счёт',exact:true});
+  const accountSummary=page.getByRole('dialog',{name:'Личный счёт',exact:true}).filter({has:page.locator('.read-only-sheet')});
   await accountSummary.locator('.read-only-sheet').waitFor({timeout:10000});
   await accountSummary.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   assert.equal(await personalQ.locator('[data-personal-account-actions]').count(),0,'Desktop Q has no V');
@@ -3973,9 +3975,33 @@ try {
   assert.equal(await page.locator('[data-record-view-program]').count(),0,'Multiple deposits do not restore the selector');
   assert.ok(await programRail.evaluate(node=>node.scrollWidth>node.clientWidth),'Programs overflow horizontally within the rail');
   await recordAccount.scrollIntoViewIfNeeded();
-  await recordAccount.click();
+  let releaseJournalAccount;
+  holdJournalAccount=new Promise(resolve=>{releaseJournalAccount=resolve;});
   const accountDetail=page.locator('.loyalty-personal-account-q');
+  const accountHeader=accountDetail.locator('[data-v2-q-header] .v2-q-title:visible');
+  const headingOffset=()=>accountDetail.evaluate(q=>{
+    const title=q.querySelector('.v2-q-title').getBoundingClientRect();
+    const back=q.querySelector('[data-v2-z-dismiss]').getBoundingClientRect();
+    return (title.top+title.bottom-back.top-back.bottom)/2;
+  });
+  let loadingHeadingOffset;
+  try {
+    await recordAccount.click();
+    await accountDetail.locator('[aria-busy="true"]').waitFor({state:'visible'});
+    assert.equal(await accountHeader.textContent(),'Личный счёт','First paint is never the client name');
+    await accountHeader.evaluate(node=>node.setAttribute('data-smoke-initial-heading',''));
+    assert.equal(await accountDetail.locator('[data-personal-account-fund]').count(),0,'No account actions until data arrives');
+    loadingHeadingOffset=await headingOffset();
+    assert.ok(Math.abs(loadingHeadingOffset)<6,'Loading title is already in the Back row');
+  } finally {
+    holdJournalAccount=null;
+    releaseJournalAccount();
+  }
   await accountDetail.locator('[data-personal-account-summary]').waitFor({state:'visible'});
+  assert.equal(await accountHeader.textContent(),'Личный счёт');
+  assert.equal(await accountHeader.getAttribute('data-smoke-initial-heading'),'','The original title node remains in place');
+  assert.ok(Math.abs((await headingOffset())-loadingHeadingOffset)<2,'Title does not move after the account response');
+  console.log('PASS: Personal account starts with the final title in the Back row while the request is held');
   const accountRows=await accountDetail.evaluate(q=>{
     const rect=selector=>q.querySelector(selector)?.getBoundingClientRect().toJSON();
     return {back:rect('[data-v2-z-dismiss]'),title:rect('.v2-q-title'),

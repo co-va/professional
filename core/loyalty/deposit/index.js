@@ -1097,12 +1097,14 @@ function depositDeleteFooter(desktop) {
     : `<div class="deposit-instance-footer" data-q-footer-end><div data-q-footer-end-action>${remove}</div></div>`;
 }
 
+const DEPOSIT_Q_TITLE = 'Депозит';
+
 function bindDepositTools(layer, settings, desktop) {
   const titleHost = layer.querySelector('[data-v2-q-header-content]');
   const header = titleHost?.parentElement;
   const sheet = header?.closest('.v2-layer--standard');
   if (!sheet) return;
-  const title = '<div class="desktop-q-heading"><h2 class="v2-q-title">Депозит</h2></div>';
+  const title = `<div class="desktop-q-heading"><h2 class="v2-q-title">${DEPOSIT_Q_TITLE}</h2></div>`;
   const controls = `
       ${compactCheck({ label: 'Показать', checked: settings.checked, data: 'data-deposit-desktop-visible', aria: 'Показать карту клиенту' })}
       <div class="desktop-q-tools">
@@ -1187,7 +1189,7 @@ async function openDepositQ(root, depositId, onChanged = () => {}, { initial = n
   const layer = mountModal(root, modal('<div data-deposit-instance-q-host></div>', {
     variant: 'q',
     surface: 'app',
-    title: initialDeposit.programName || 'Депозит',
+    title: DEPOSIT_Q_TITLE,
     className: 'loyalty-deposit-instance-q',
   }));
   if (!layer) return null;
