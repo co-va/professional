@@ -3854,7 +3854,7 @@ try {
     person:{key:'smoke-journal-person',name:'Другой клиент'},
     date:'2026-01-'+String(index+8).padStart(2,'0'),from:'13:00',to:'14:00',
     ...(index===2?{historicalVisit:'Не пришёл'}:{}),
-    ...(index===0?{source:'journal',createdBy:{}}:{}),
+    ...(index===0?{source:'manual',createdBy:{name:'Имя из старой записи'}}:{}),
     ...(index===1?{source:'online-booking',createdBy:{},historicalCreatorName:'Самозапись'}:{}),
   }))];
   await page.setViewportSize({width:1280,height:900});

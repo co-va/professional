@@ -59,7 +59,7 @@ export function recordCreationDetails(record,{createdEvent=null,owner={},profile
   const professional=isProfileActor(actor,profile)||/^(admin|administrator|professional|profile)$/.test(role)
     // The Professional manual flow stores "journal"; older records use the
     // record service's "manual" default even without an explicit actor.
-    || (['journal','manual'].includes(source)&&!role&&!actorAccount&&!name);
+    || (['journal','manual'].includes(source)&&!/^(user|client|customer)$/.test(role));
   return {
     name:professional?'Администратор':name,
     displayName:professional?'Администратор':name||'Не указан',
