@@ -4014,6 +4014,35 @@ try {
   });
   assert.ok(scrollGeometry.scroll>10&&scrollGeometry.over&&scrollGeometry.delta.slice(0,3).every(n=>Math.abs(n)<1)
     && Math.abs(scrollGeometry.delta[3]+scrollGeometry.scroll)<1,JSON.stringify(scrollGeometry));
+  await onlyA.click();
+  const dayGrid = page.locator('[data-journal-day-columns]');
+  const verticalScroll = await dayGrid.evaluate(async root=>{
+    const rect=node=>node.getBoundingClientRect();
+    const header=root.querySelector('[data-journal-workday-headings]');
+    const head=root.querySelector('.journal-day-columns__axis-head');
+    const axis=root.querySelector('[data-journal-pinned-axis]');
+    const workplace=root.querySelector('[data-journal-column-clock="smoke-day-b"]');
+    const grid=root.querySelector('[data-journal-work-column="smoke-day-a"]');
+    const body=root.closest('[data-v2-z-body]');
+    const date=body.parentElement.querySelector('[data-journal-period-navigation]');
+    const before=[rect(header).top,rect(date).top,rect(grid).top,rect(workplace).left,rect(axis).left,rect(head).left];
+    root.scrollTop=180;
+    root.scrollLeft=130;
+    await new Promise(resolve=>requestAnimationFrame(resolve));
+    const delta=[rect(header).top,rect(date).top,rect(grid).top,rect(workplace).left,rect(axis).left,rect(head).left].map((pos,i)=>pos-before[i]);
+    const box=rect(header);
+    const coversGrid=header.contains(document.elementFromPoint(rect(root).left+70,box.top+12));
+    return {x:root.scrollLeft,y:root.scrollTop,outerY:body.scrollTop,delta,coversGrid};
+  });
+  assert.ok(verticalScroll.x>10&&verticalScroll.y>80&&verticalScroll.outerY===0&&verticalScroll.coversGrid
+    && [0,1,4,5].every(i=>Math.abs(verticalScroll.delta[i])<1)
+    && Math.abs(verticalScroll.delta[2]+verticalScroll.y)<1
+    && Math.abs(verticalScroll.delta[3]+verticalScroll.x)<1,JSON.stringify(verticalScroll));
+  await offDayClock.click();
+  await range.waitFor({state:'visible'});
+  assert.equal(await range.locator('[name="dayWorkplaceFrom"]').inputValue(),'21:00','The pinned header clock opens the correct space after scrolling');
+  await range.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await range.waitFor({state:'detached'});
   await page.setViewportSize({width:1280,height:900});
   await sidebarMonth.locator('[data-calendar-date="2026-01-04"]').click();
   quickSaleUiFixture=true;
