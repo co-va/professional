@@ -2100,12 +2100,20 @@ function openPersonEdit(baseRoot, key, callbacks = {}) {
     void listHistoricalLinkOptions().then(options => {
       if (!layer.isConnected || !options.length) return;
       archivedOptions = new Map(options.map(item => [item.sourceKey,item]));
+      const spaces = new Map(getWorkplaces().map(item => [String(item.key), item.name]));
+      const visitLabel = visit => {
+        const moment = [visit.date ? shortDate(visit.date) : '', visit.from].filter(Boolean).join(' ');
+        const workplace = spaces.get(String(visit.workplaceId || ''));
+        const service = (Array.isArray(visit.procedures) ? visit.procedures : []).find(row => row?.name)?.name;
+        return [moment,workplace,service].filter(Boolean).join(' · ');
+      };
       archivedSlot.innerHTML = select({
         label: 'Связать', name: 'ueiArchivedSource', searchable: true, placeholder: 'Выбрать старую карточку',
+        data: 'data-ui-select-explicit-choice',
         options: [{value:'',label:'Выбрать старую карточку'},...options.map(item => {
-          const day = item.visit?.date ? shortDate(item.visit.date) : '';
-          const time = String(item.visit?.from || '').trim();
-          return {value:item.sourceKey,label:item.name,meta:[day,time].filter(Boolean).join(' ')};
+          const details = [...new Set(item.recent.map(visitLabel).filter(Boolean))].slice(0,2);
+          const phone = item.phoneTail ? `тел. •${item.phoneTail}` : '';
+          return {value:item.sourceKey,label:[item.code,item.name].filter(Boolean).join(' '),meta:[phone,details.join(' / ')].filter(Boolean).join(' · ')};
         })],
       });
       archivedSlot.hidden = false;

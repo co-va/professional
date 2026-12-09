@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import vm from 'node:vm';
 const cases = new Map();
 const out = (key, value) => cases.set(key, value);
 const root = new URL('../../', import.meta.url);
@@ -33,6 +34,16 @@ const history = await import(fixtureURL(rewrite(await read('core/people/history.
   './metadata.js':emptyRecords,'../finance/index.js':finance,'../finance/read.js':financeProject,
 })));
 
+const readUI = fixtureURL('export const shortDate=x=>x;');
+const recordsForList = fixtureURL('export const getRecordRows=()=>globalThis.historicalContactFixture.records;export const getRecordEventRows=()=>[];');
+const recordForList = fixtureURL('export const readRecord=x=>x;');
+const lifecycleForList = fixtureURL('export const projectRecordLifecycle=x=>({...x,attendance:"arrived",status:"active"});');
+const movementsForList = fixtureURL('export const getActiveDDSMovements=()=>globalThis.historicalContactFixture.movements;');
+const financeForList = fixtureURL('export const getSettlementTotalsForRecords=()=>({});export const getRecordPaymentState=()=>({remaining:0});export const calculateSettlementTotals=(_,movements)=>({factTotal:movements.reduce((sum,row)=>sum+row.amount,0)});');
+const listIndex = await import(fixtureURL(rewrite(await read('core/people/metadata.js'), {
+  '../../ui/ui.js':readUI,'../finance/index.js':financeForList,'../finance/read.js':movementsForList,
+  '../record/index.js':recordForList,'./data.js':peopleURL,'../record/data.js':recordsForList,'../record/state.js':lifecycleForList,
+})));
 const old = 'temporary-A'; const old2 = 'temporary-B'; const client = 'principal-A'; const client2 = 'principal-B';
 const target = {key:client,uei:'1107'};
 const target2 = {key:client2,uei:'1108'};
@@ -117,3 +128,43 @@ assert.deepEqual((await (async()=>{
   return history.getPersonHistory(client2);
 })()).map(x=>x.id),['record:missing-b']);
 console.log('PASS: existing exact registry links unite history without prompting; only missing ones are offered in Contacts');
+
+const homonyms = makeState();
+homonyms.records = [
+  {...visit('a-early',old),from:'12:00',workplaceId:'site-a'},
+  {...visit('a-late',old),from:'14:30',workplaceId:'site-a'},
+  {...visit('b-evening',old2),from:'14:30',workplaceId:'site-b'},
+];
+const sameName = key => { const f=archived(key); f.data.deleted.data.name='Татьяна'; return f; };
+const candidates = repair.indexHistoricalLinkOptions(homonyms,[sameName(old),sameName(old2)]).options;
+assert.equal(candidates.length,2);
+assert.ok(candidates.every(x=>x.name==='Татьяна'&&x.visit.from==='14:30'));
+assert.deepEqual(new Set(candidates.map(x=>x.visit.workplaceId)),new Set(['site-a','site-b']));
+assert.deepEqual(candidates.find(x=>x.sourceKey===old).recent.map(x=>x.id),['a-late','a-early']);
+
+const sel = await read('ui/selectors/index.js');
+const handlers = {};
+const keys = [];
+const sandbox = {document:{addEventListener(key,fn){ handlers[key]=fn; }},selectorEventsReady:false,
+  commitSelectorValue:(_,key)=>keys.push(key)};
+vm.runInNewContext(sel.slice(sel.indexOf('function ensureSelectorEvents'),sel.indexOf('function openSelector'))+
+  '\nensureSelectorEvents();',sandbox);
+const surface={dataset:{options:JSON.stringify(candidates.map(x=>({value:x.sourceKey,label:x.name})))},uiSourceTrigger:{hasAttribute:()=>true}};
+handlers.keydown({key:'Enter',target:{closest:()=>({value:'Татьяна',closest:()=>surface})},preventDefault(){}});
+assert.deepEqual(keys,[]);
+console.log('PASS: archive homonyms show latest time/workplace and earlier options; Enter does not silently choose');
+
+registry.hydrateUEIFromServer(structuredClone(stored.uei)); // Simulate reload after both saves.
+stub.records = stored.records.map(r => ({...r,date:r.id==='other-a'?'2026-09-10':r.date}));
+stub.movements = [
+  {source:{type:'record',id:'missing-a'},amount:3000},
+  {source:{type:'record',id:'other-a'},amount:5400},
+  {source:{type:'record',id:'missing-b'},amount:7000},
+];
+const verifiedIndex = listIndex.buildPersonVisitIndex({finance:true});
+assert.equal(verifiedIndex.get(client).firstVisit,'2026-09-10');
+assert.equal(verifiedIndex.get(client).visitCount,3);
+assert.equal(verifiedIndex.get(client).paidTotal,8400);
+assert.equal(verifiedIndex.get(client2).paidTotal,7000);
+assert.deepEqual((await history.getPersonHistory(client)).find(x=>x.recordId==='missing-a').paymentIds,['payment-a']);
+console.log('PASS: verified old memberships use the same source keys in list and detail; visit totals, payment IDs and amounts survive reload');

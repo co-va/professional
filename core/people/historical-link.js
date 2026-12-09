@@ -97,6 +97,8 @@ export async function saveHistoricalLink(record, target) {
   }
 }
 
+const slotOrder = record => `${text(record?.date)}T${text(record?.from)}`;
+
 export function indexHistoricalLinkOptions(state, facts) {
   const people = new Set(list(state?.people).map(person => text(person?.key)));
   const visits = new Map();
@@ -104,9 +106,8 @@ export function indexHistoricalLinkOptions(state, facts) {
     const key = sourceOf(visit);
     // Never offer a real contact or an identity associated with another code.
     if (!key || !text(visit?.id) || people.has(key) || state?.uei?.relations?.[`person:${key}`]) continue;
-    const day = text(visit?.date);
-    const prev = visits.get(key);
-    if (!prev || day > text(prev.date)) visits.set(key, visit);
+    if (!visits.has(key)) visits.set(key, []);
+    visits.get(key).push(visit);
   }
   const sources = [...visits].map(([key]) => key);
   const latest = new Map();
@@ -118,14 +119,20 @@ export function indexHistoricalLinkOptions(state, facts) {
     latest.set(key, fact);
   }
   const options = [];
-  for (const [sourceKey, visit] of visits) {
+  for (const [sourceKey, rows] of visits) {
     const fact = latest.get(sourceKey);
     if (!isArchivedQuickContact(fact, sourceKey)) continue;
     const archived = (fact.before ?? fact.data?.deleted).data;
     const name = [text(archived.name),text(archived.surname)].filter(Boolean).join(' ');
-    options.push({sourceKey, visit, name: name || 'Карточка без имени'});
+    const recent = [...rows].sort((a,b) => slotOrder(b).localeCompare(slotOrder(a))
+      || text(a.id).localeCompare(text(b.id))).slice(0, 3);
+    const visit = recent[0];
+    const code = [archived.uei, ...recent.map(row => row?.person?.uei)]
+      .map(text).find(value => /^[0-9A-Za-zА-Яа-яЁё]{4}$/.test(value) && value !== '0000') || '';
+    const phone = recent.map(row => text(row?.person?.phone).replace(/\D/g,'')).find(value => value.length >= 10);
+    options.push({sourceKey, visit, recent, code, phoneTail: phone ? phone.slice(-4) : '', name: name || 'Карточка без имени'});
   }
-  options.sort((a,b) => a.name.localeCompare(b.name,'ru') || text(b.visit.date).localeCompare(text(a.visit.date)));
+  options.sort((a,b) => a.name.localeCompare(b.name,'ru') || slotOrder(b.visit).localeCompare(slotOrder(a.visit)));
   return { sources, options };
 }
 

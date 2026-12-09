@@ -122,21 +122,20 @@ function personKeyFromUEIMember(member) {
   return '';
 }
 
-function identityKeysForUEI(uei, people = []) {
+function identityKeysForUEI(uei, known) {
   if (!uei) return [];
-  const known = new Set(people.map((person) => person.key));
   return [...new Set(getMembers(uei)
     .map(personKeyFromUEIMember)
     .filter((key) => key && (known.has(key) || getUEI('person', key) === uei)))];
 }
 
-export function getIdentityMemberKeys(key) {
+export function getIdentityMemberKeys(key, { knownKeys } = {}) {
   const target = String(key || '').trim();
   if (!target) return [];
-  const people = getAllPeople();
   const code = getUEI('person', target);
   if (!code) return [target];
-  const keys = identityKeysForUEI(code, people);
+  const known = knownKeys || new Set(peopleState.map(person => person.key));
+  const keys = identityKeysForUEI(code, known);
   return keys.includes(target) ? keys : [target];
 }
 

@@ -12,6 +12,30 @@ const local=process.argv.includes('--local');
 const previewDockerOrigin = 'http://professional-volokovykh.msk1.amvera.tech:3000';
 const browser=await chromium.launch({headless:true,args:local?['--host-resolver-rules=MAP professional-volokovykh.msk1.amvera.tech 127.0.0.1','--no-proxy-server']:[]});
 try {
+
+  // Scoped archive choice: the real selector handler, no tenant data or network requests.
+  const archivedPicker=await browser.newPage({viewport:{width:390,height:844}});
+  await archivedPicker.setContent('<div id="archive-choice-fixture"></div>');
+  const pickerModule=readFileSync('ui/selectors/index.js','utf8').replace(/^import .*;\r?\n/gm,'');
+  await archivedPicker.addScriptTag({type:'module',content:"  const escapeHtml = value => String(value).replaceAll('&','&amp;').replaceAll('\"','&quot;').replaceAll('<','&lt;').replaceAll('>','&gt;');\n  const modal = content => content;\n  function mountModal(_anchor,content) {\n    const layer=document.createElement('div');\n    layer.setAttribute('data-modal','');\n    layer.innerHTML=content;\n    layer.v2Close=()=>layer.remove();\n    document.body.append(layer);\n    return layer;\n  }"+'\n'+pickerModule+'\n'+`
+    document.querySelector('#archive-choice-fixture').innerHTML=select({
+      name:'fakeArchive',searchable:true,data:'data-ui-select-explicit-choice',
+      options:[{value:'',label:'Выбрать'},
+        {value:'alice-one',label:'Татьяна',meta:'15.10.26 15:00 · Бьюти · Окраска'},
+        {value:'alice-two',label:'Татьяна',meta:'15.10.26 15:00 · Дом · Стрижка'}],
+    });
+  `});
+  await archivedPicker.locator('[data-ui-select-trigger]').click();
+  const archiveSearch=archivedPicker.locator('[data-ui-selector-search]');
+  await archiveSearch.fill('Татьяна');
+  await archiveSearch.press('Enter');
+  assert.equal(await archivedPicker.locator('[name="fakeArchive"]').inputValue(),'','Identical names cannot be chosen through search Enter');
+  const explicitArchive=archivedPicker.locator('[data-ui-select-option][data-value="alice-two"]');
+  assert.match(await explicitArchive.innerText(),/Дом · Стрижка/);
+  await explicitArchive.click();
+  assert.equal(await archivedPicker.locator('[name="fakeArchive"]').inputValue(),'alice-two');
+  await archivedPicker.close();
+  console.log('PASS: identical archived names show visit context and require an explicit choice');
   // Independent Shared geometry regression, before any domain-specific smoke
   // can fail. Exercise actual button/miniCard renderers with real CSS.
   const geometryPage=await browser.newPage({viewport:{width:1280,height:900}});
