@@ -1468,7 +1468,6 @@
             "journal.note"
           ],
           "to": [
-            "journal.event",
             "records.prof"
           ]
         }
@@ -1483,7 +1482,6 @@
             "journal.note"
           ],
           "to": [
-            "journal.event",
             "records.prof"
           ]
         }
@@ -1550,7 +1548,6 @@
             "journal.list"
           ],
           "to": [
-            "journal.event",
             "records.prof"
           ]
         }
@@ -1565,7 +1562,6 @@
             "journal.list"
           ],
           "to": [
-            "journal.event",
             "records.prof"
           ]
         }
@@ -1580,7 +1576,6 @@
             "journal.list"
           ],
           "to": [
-            "journal.event",
             "records.prof"
           ]
         }
@@ -1595,7 +1590,6 @@
             "journal.list"
           ],
           "to": [
-            "journal.event",
             "records.prof"
           ]
         }
@@ -1610,7 +1604,6 @@
             "journal.list"
           ],
           "to": [
-            "journal.event",
             "records.prof"
           ]
         }
@@ -1625,7 +1618,6 @@
             "journal.list"
           ],
           "to": [
-            "journal.event",
             "records.prof"
           ]
         }
@@ -1640,8 +1632,7 @@
             "journal.event"
           ],
           "to": [
-            "records.prof",
-            "journal.event"
+            "records.prof"
           ]
         }
       ]
@@ -1655,8 +1646,7 @@
             "journal.event"
           ],
           "to": [
-            "records.prof",
-            "journal.event"
+            "records.prof"
           ]
         }
       ]
