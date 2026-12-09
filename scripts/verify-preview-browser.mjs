@@ -4761,11 +4761,27 @@ try {
   const clientEditForm=clientEditQ.locator('[data-person-edit-form]');
   const clientSave=clientEditQ.locator('[data-v2-q-header] [data-person-q-save]');
   const clientName=clientEditForm.locator('[name="name"]');
+  async function checkClientEditHeader(mobile) {
+    await clientSave.waitFor({state:'visible'});
+    // Compare the rendered header, rather than only checking DOM ancestry.
+    const dims=await clientEditQ.evaluate((q,mobile)=>{
+      const rect=selector=>q.querySelector(selector)?.getBoundingClientRect().toJSON();
+      return {title:rect('[data-v2-q-header] .v2-q-title'),
+        dismiss:rect(mobile?'[data-v2-z-dismiss]':'[data-v2-q-close]'),
+        action:rect('[data-person-q-save]'),row:rect('[data-v2-q-header] .desktop-q-toolbar'),
+        body:rect('[data-v2-q-body]')};
+    },mobile);
+    const {title,dismiss,action,row,body}=dims;
+    assert.ok(Math.abs((title.top+title.bottom)-(dismiss.top+dismiss.bottom))<12 &&
+      action.top>=Math.max(title.bottom,dismiss.bottom) && action.bottom<=body.top+2 &&
+      Math.abs(action.right-row.right)<2,
+      'Client title and dismiss share row one; Save is right-aligned on row two: '+JSON.stringify(dims));
+  }
   await clientName.waitFor({state:'visible'});
   assert.equal(await clientEditForm.locator('[data-person-q-save]').count(),0,'No duplicate Save at the bottom of the client form');
   assert.equal(await clientSave.isVisible(),false,'Client Save is hidden until editing');
   await clientName.fill('Изменение только для проверки');
-  await clientSave.waitFor({state:'visible'});
+  await checkClientEditHeader(false);
   await clientName.fill(desktopClientName);
   await clientSave.waitFor({state:'hidden'});
   await clientEditQ.locator('[data-v2-q-close]').click();
@@ -4773,17 +4789,28 @@ try {
   await page.locator('tr').filter({has:desktopEdit}).locator('[data-table-column="name"]').click();
   const clientCard=page.locator('.people-overview-layer [data-person-card]');
   await clientCard.waitFor({state:'visible'});
+  await page.setViewportSize({width:1024,height:768});
+  await clientCard.click();
+  await clientName.waitFor({state:'visible'});
+  await clientName.fill('Проверка с открытой клавиатурой');
+  await page.evaluate(()=>{document.documentElement.style.setProperty('--ui-keyboard-inset','300px');document.documentElement.classList.add('keyboard-open');});
+  await checkClientEditHeader(false);
+  await page.evaluate(()=>{document.documentElement.style.removeProperty('--ui-keyboard-inset');document.documentElement.classList.remove('keyboard-open');});
+  await clientName.fill(desktopClientName);
+  await clientSave.waitFor({state:'hidden'});
+  await clientEditQ.locator('[data-v2-q-close]').click();
+  await clientEditQ.waitFor({state:'detached'});
   await page.setViewportSize({width:390,height:844});
   await clientCard.click();
   await clientName.waitFor({state:'visible'});
-  assert.equal(await clientEditQ.getAttribute('data-q-title-below'),'');
+  assert.equal(await clientEditQ.getAttribute('data-q-title-with-back'),'');
   assert.equal(await clientEditForm.locator('[data-person-q-save]').count(),0);
   await clientName.fill('Изменение на телефоне');
-  await clientSave.waitFor({state:'visible'});
+  await checkClientEditHeader(true);
   assert.equal(await clientSave.evaluate(node=>!node.classList.contains('ui-button--secondary')),true);
   await clientName.fill(desktopClientName);
   await clientSave.waitFor({state:'hidden'});
-  console.log('PASS: Clients data editor uses one existing header Save on Desktop and Mobile and hides it on a clean form');
+  console.log('PASS: Clients data editor keeps the title with Back or close and Save at the right of row two on Mobile and Desktop, including with keyboard');
 
   assert.equal(errors.length,0,errors.join('\n'));
 } finally {await browser.close();}

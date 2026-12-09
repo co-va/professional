@@ -2050,7 +2050,7 @@ function openPersonEdit(baseRoot, key, callbacks = {}) {
   const form = layer.querySelector('[data-person-edit-form]');
   const action = layer.querySelector('[data-person-q-save]');
   const actions = action?.closest('.modal-actions');
-  moveDesktopQTool(action, { compactHeader: true, titleBelow: true });
+  moveDesktopQTool(action, { actionBelowTitle: true });
   const initialState = formSnapshot(form);
   const archivedSlot = layer.querySelector('[data-person-archived-source]');
   let archivedOptions = new Map();

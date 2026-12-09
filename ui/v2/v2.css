@@ -2540,6 +2540,16 @@
  }
 }
 
+/* Keep the existing Q heading next to Back, with a separate right action row. */
+@media (max-width:767px), (max-height:599px){
+ .v2-app--workspace [data-q-compact-header][data-q-title-with-back]>[data-v2-q-header]>[data-v2-q-header-content]{display:contents!important}
+ .v2-app--workspace [data-q-compact-header][data-q-title-with-back]>[data-v2-q-header] .desktop-q-heading{grid-column:2!important;grid-row:1;align-self:center;min-width:0}
+ .v2-app--workspace [data-q-compact-header][data-q-title-with-back]>[data-v2-q-header] .desktop-q-heading>.v2-q-title{margin:0;font-size:clamp(15px,4.7vw,20px);line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ .v2-app--workspace [data-q-compact-header][data-q-title-with-back]>[data-v2-q-header] .desktop-q-toolbar{grid-column:1/-1;grid-row:2;display:flex;align-items:center;justify-content:flex-end;min-height:var(--ui-button-height)}
+ .v2-app--workspace [data-q-compact-header][data-q-title-with-back] .desktop-q-action-slot[hidden]{display:none!important}
+ .v2-app--workspace [data-q-compact-header][data-q-title-with-back] .desktop-q-action-slot>.ui-button{width:max-content;max-width:100%;white-space:nowrap}
+}
+
 .v2-app--workspace .v2-layer--standard [data-v2-q-body] [data-q-footer-end]{display:grid!important;grid-template-columns:minmax(0,1fr);justify-items:end!important;align-items:center}
 .v2-app--workspace .v2-layer--standard [data-v2-q-body] [data-q-footer-end]>[data-q-footer-end-action]{display:flex;justify-self:end;width:max-content;max-width:100%}
 
