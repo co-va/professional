@@ -2057,6 +2057,7 @@ try {
   await journalPicker.waitFor({state:'detached'});
   assert.equal(await journalTools.locator('[data-journal-mobile-time]').isEnabled(),true);
   assert.equal(await page.locator('[data-journal-day-columns]').count(),0,'Mobile uses the real single workplace grid');
+  assert.equal(await page.locator('[data-time-slot-from="09:00"]').getAttribute('data-time-slot-to'),'09:30','Mobile keeps half-hour slots');
   assert.equal(await journalTools.locator('[data-journal-mobile-report]').isEnabled(),true,'A scheduled empty shift has a Z report');
   await journalTools.locator('[data-journal-mobile-report]').click();
   const singleReport=page.locator('.modal--top [data-read-only-sheet]');
@@ -3739,6 +3740,16 @@ try {
       getComputedStyle(work[0].querySelectorAll('.journal-work-field__slot')[1]).boxShadow!=='none'];
   });
   assert.ok(dividerCheck.slice(0,4).every(n=>Math.abs(n)<1)&&dividerCheck.slice(4).every(Boolean),JSON.stringify(dividerCheck));
+  const quarterHourGrid = await page.locator('[data-journal-workday-grid]').evaluate(node=>{
+    const slots=[...node.querySelectorAll('[data-journal-work-column="smoke-day-a"] .journal-work-field__slot')].slice(0,4);
+    const axes=[...node.querySelectorAll(':scope > .time-timeline__slot')].slice(0,5);
+    const axisHour=axes[4].getBoundingClientRect().top-axes[0].getBoundingClientRect().top;
+    const columnHour=slots[3].getBoundingClientRect().bottom-slots[0].getBoundingClientRect().top;
+    const sameWidth=slots.every(slot=>slot.getBoundingClientRect().width===slots[0].getBoundingClientRect().width);
+    return {intervals:slots.map(slot=>[slot.dataset.timeSlotFrom,slot.dataset.timeSlotTo]),axisHour,columnHour,sameWidth};
+  });
+  assert.deepEqual(quarterHourGrid.intervals,[['09:00','09:15'],['09:15','09:30'],['09:30','09:45'],['09:45','10:00']]);
+  assert.ok(quarterHourGrid.axisHour>60&&Math.abs(quarterHourGrid.axisHour-quarterHourGrid.columnHour)<1&&quarterHourGrid.sameWidth,JSON.stringify(quarterHourGrid));
   const inlineNote = page.locator('[data-h-inline] [data-note-reel="desktop-header-note"]');
   await inlineNote.waitFor({state:'visible'});
   assert.deepEqual(await inlineNote.evaluate(node=>[node.offsetWidth,node.offsetHeight]),[60,60],'The original square note card stays unchanged in the title row');

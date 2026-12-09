@@ -3,6 +3,12 @@ import { timeToMinutes, minutesToTime, localDateKey } from '../../core/time/inde
 import { recordVisualState } from '../../core/record/state.js';
 
 const DAY_MINUTES = 24 * 60;
+const DESKTOP_GRID_STEP = 15;
+const DESKTOP_GRID_PX_PER_MINUTE = 1.2;
+
+function nextGridBoundary(minute, end, step) {
+  return Math.min(end, (Math.floor(minute / step) + 1) * step);
+}
 
 const escape = (value) => String(value ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#039;');
 const moneyText = (value) => `${Math.max(0, Number(value) || 0).toLocaleString('ru-RU')} ₽`;
@@ -123,11 +129,10 @@ function timelineRange({ workRanges = [], usages = [], day = '', neutralBaseline
 
 function slotsMarkup(start, end, { interactive = true, workStart = start, workEnd = end, hoursOnly = false } = {}) {
   const slots = [];
-  // Render even the first/last partial half-hour: WorkPlan accepts minute-
-  // precision starts and ends. A missing edge slot would hide workable minutes
-  // and shift the Record overlays relative to the Time scale.
+  const step = hoursOnly ? DESKTOP_GRID_STEP : 30;
+  // Partial edge rows stay proportional so bookings and the clock align.
   for (let minutes = start; minutes < end;) {
-    const next = Math.min(Math.floor(minutes / 30) * 30 + 30, end);
+    const next = nextGridBoundary(minutes, end, step);
     const label = minutesToTime(minutes);
     const nextLabel = minutesToTime(next);
     const inner = hoursOnly
@@ -135,7 +140,8 @@ function slotsMarkup(start, end, { interactive = true, workStart = start, workEn
       : `<span class="time-timeline__hour">${label}</span><span class="time-timeline__line"></span>`;
     const insideWork = interactive && minutes >= workStart && minutes < workEnd;
     const duration = next - minutes;
-    const partialSize = duration < 30 ? ` style="height:${duration}px;min-height:${duration}px"` : '';
+    const height = hoursOnly ? duration * DESKTOP_GRID_PX_PER_MINUTE : duration;
+    const partialSize = hoursOnly || duration < step ? ` style="height:${height}px;min-height:${height}px"` : '';
     slots.push(insideWork
       ? `<button type="button" class="time-timeline__slot"${partialSize} data-time-slot-from="${label}" data-time-slot-to="${nextLabel}" aria-label="${label}–${nextLabel}">${inner}</button>`
       : `<div class="time-timeline__slot time-timeline__slot--readonly${interactive ? ' time-timeline__slot--outside-work' : ''}"${partialSize} aria-hidden="true">${inner}</div>`);
@@ -255,7 +261,7 @@ function aggregateTimeline(columns = [], { day = '', usageRenderer = usageMarkup
         const name=escape(column.name || 'Рабочее место');
         const slots=[];
         for(let minute=column.start;minute<column.end;){
-          const next=Math.min(column.end,Math.floor(minute/30)*30+30);
+          const next=nextGridBoundary(minute,column.end,DESKTOP_GRID_STEP);
           const from=minutesToTime(minute),to=minutesToTime(next);
           slots.push(`<button type="button" class="journal-work-field__slot" aria-label="${name}, ${from}–${to}" data-time-slot-from="${from}" data-time-slot-to="${to}" data-time-slot-workplace="${id}" style="flex-grow:${next-minute}"></button>`);
           minute=next;
