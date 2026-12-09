@@ -126,7 +126,7 @@ function openJournalExport(root,{recordIds=null}={}){
       {value:'xlsx',label:'Excel'},{value:'csv',label:'CSV'},
     ]})
     +'</form>'
-    +button('Выгрузить',{type:'submit',data:'form="'+formId+'" data-journal-excel-submit'});
+    +button('Выгрузить',{data:'data-journal-excel-submit'});
   const layer=mountModal(root,modal(markup,{
     title:recordIds?'Выгрузка выбранных':'Выгрузка',variant:'q',surface:'app',
   }));
@@ -136,9 +136,9 @@ function openJournalExport(root,{recordIds=null}={}){
   const submit=layer.querySelector('[data-journal-excel-submit]');
   moveDesktopQTool(submit,{compactHeader:true,titleBelow:true});
   let running=false;
-  form?.addEventListener('submit',async event=>{
+  const runExport=async event=>{
     event.preventDefault();
-    if(running)return;
+    if(!form||running)return;
     const data=new FormData(form);
     const from=String(data.get('from')||''),to=String(data.get('to')||'');
     if(!recordIds&&(!from||!to)){openNotice({title:'Выгрузка',message:'Выберите период «С — По»'});return;}
@@ -157,7 +157,9 @@ function openJournalExport(root,{recordIds=null}={}){
       layer.v2Close?.();
     }catch(error){reportExcelError(error);}
     finally{running=false;if(submit)submit.disabled=false;}
-  });
+  };
+  form?.addEventListener('submit',runExport);
+  submit?.addEventListener('click',runExport);
 }
 export function openJournalExcel(root,{onImported=()=>{},anchor=null,selectedRecordIds=[]}={}){
   const actions=[

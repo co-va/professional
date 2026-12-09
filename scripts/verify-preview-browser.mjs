@@ -4503,8 +4503,11 @@ try {
   await selectedExportForm.locator('.ui-select:has(input[name="format"]) [data-ui-select-trigger]').click();
   await page.locator('[data-ui-select-option][data-value="csv"]').click();
   const [pickedDownload]=await Promise.all([
-    page.waitForEvent('download'),page.locator('[data-journal-excel-submit]').click(),
-  ]);
+    page.waitForEvent('download',{timeout:12000}),page.locator('[data-journal-excel-submit]').click(),
+  ]).catch(async error=>{
+    const activeLayers=await page.locator('[data-v2-layer]:visible').allTextContents();
+    throw new Error('Selected export did not start a download: '+JSON.stringify(activeLayers),{cause:error});
+  });
   assert.match(pickedDownload.suggestedFilename(),/\.csv$/i);
   const pickedBytes=[];
   for await (const chunk of await pickedDownload.createReadStream())pickedBytes.push(chunk);
