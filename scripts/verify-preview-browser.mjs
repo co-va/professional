@@ -2461,6 +2461,9 @@ try {
     {name:'Мытьё',items:[{itemId:'smoke-stock-a',quantity:11,unit:'г'},{itemId:'smoke-stock-b',quantity:22,unit:'мл'}]},
     {name:'Укладка',items:[{itemId:'smoke-stock-a',quantity:33,unit:'г'}]},
   ]}];
+  // Seed the earlier recipe independently from the visit undergoing concurrent
+  // unrelated edits in this scenario, so the history check has a durable source.
+  journalTestRecords.push({...journalTestRecords[0],id:'smoke-journal-recipe-history',date:'2026-01-03'});
   await page.reload({waitUntil:'domcontentloaded',timeout:60000});
   await journalTools.waitFor({state:'visible'});
   await page.evaluate(()=>window.dispatchEvent(new CustomEvent('professional:desktop-journal-date',{detail:{date:new Date(2026,0,5,12)}})));
