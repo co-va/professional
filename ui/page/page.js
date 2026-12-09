@@ -48,7 +48,10 @@ export function dataTable({ columns = [], rows = [], sections = null, caption = 
   const heading = () => `<tr>${columns.map(c => `<th scope="col" data-table-column="${escapeHtml(c.key)}"${c.narrow ? ' data-table-narrow' : ''} aria-sort="${sortKey === c.key ? descending ? 'descending' : 'ascending' : 'none'}">${typeof c.header === 'function' ? c.header() : c.sortable === false ? escapeHtml(c.label) : `<button type="button" data-table-sort="${escapeHtml(c.key)}">${escapeHtml(c.label)}${sortKey === c.key ? descending ? ' ↓' : ' ↑' : ''}</button>`}</th>`).join('')}</tr>`;
   const cells = items => values(items).map(row => `<tr>${columns.map(c => `<td data-table-column="${escapeHtml(c.key)}"${c.narrow ? ' data-table-narrow' : ''}>${typeof c.render === 'function' ? c.render(row) : escapeHtml(row[c.key] ?? '')}</td>`).join('')}</tr>`).join('');
   const grouped = Array.isArray(sections) && sections.length > 0;
-  const sectionName = (section, data) => `<tr data-table-group-level="group"><th colspan="${columns.length}" ${data}>${escapeHtml(section.label)}</th></tr>`;
+  const sectionName = (section, data) => {
+    const custom = typeof section.header === 'function';
+    return `<tr data-table-group-level="group"><th colspan="${columns.length}" ${data}${custom?' data-table-context-heading':''}>${custom ? section.header() : escapeHtml(section.label)}</th></tr>`;
+  };
   const head = grouped ? sectionName(sections[0], 'data-table-active-section') + heading() : heading();
   const body = grouped
     ? sections.map((section, index) => `<tbody data-table-section="${escapeHtml(section.label)}">${index ? sectionName(section, 'scope="rowgroup"') + heading() : ''}${cells(section.rows)}${!section.rows.length ? `<tr data-table-section-empty><td colspan="${columns.length}">${escapeHtml(section.emptyText || 'Нет данных')}</td></tr>` : ''}</tbody>`).join('')

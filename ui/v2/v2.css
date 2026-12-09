@@ -699,14 +699,16 @@
  .v2-app--workspace .ui-data-table--compact[data-table-sectioned] thead{position:sticky;top:0;z-index:2}
  .v2-app--workspace .ui-data-table--compact[data-table-sectioned] thead th{position:static;background:var(--desktop-table-header-bg)}
  .v2-app--workspace .ui-data-table--compact[data-table-sectioned] tr[data-table-group-level="group"]>th{background:var(--desktop-table-system-bg);color:var(--desktop-table-system-ink);height:var(--h-group,30px);text-align:left}
- .v2-app--workspace [data-journal-desktop-list-host]>.ui-data-table--compact table{table-layout:fixed;width:100%;min-width:700px}
+ .v2-app--workspace .ui-data-table--compact[data-table-sectioned] tr[data-table-group-level="group"]>th[data-table-context-heading]{background:var(--v2-inner-surface);color:var(--text);text-align:center}
+ .v2-app--workspace [data-journal-desktop-list-host]>.ui-data-table--compact table{table-layout:fixed;width:100%;min-width:328px}
  .v2-app--workspace [data-journal-desktop-list-host] .ui-data-table--compact tbody tr.journal-desktop-open-row{cursor:pointer}
- .v2-app--workspace [data-journal-desktop-list-host] col[data-table-column="date"]{width:80px}
- .v2-app--workspace [data-journal-desktop-list-host] col[data-table-column="time"]{width:116px}
- .v2-app--workspace [data-journal-desktop-list-host] col[data-table-column="name"]{width:172px}
- .v2-app--workspace [data-journal-desktop-list-host] col[data-table-column="phone"]{width:128px}
- .v2-app--workspace [data-journal-desktop-list-host] :is(th,td)[data-table-column="amount"]{text-align:right;font-variant-numeric:tabular-nums}
- .v2-app--workspace [data-journal-desktop-list-host] col[data-table-column="amount"]{width:104px}
+ .v2-app--workspace [data-journal-desktop-list-host] col[data-table-column="date"]{width:90px}
+ .journal-list-stack{display:grid;align-content:center;gap:2px;min-width:0;font-size:13px;line-height:1.15}
+ .journal-list-stack>button{display:block;min-width:0;text-align:left;border:0;background:none;color:inherit;font:inherit;font-weight:650;cursor:pointer}
+ .journal-list-stack__detail{font-size:12px;color:var(--text-secondary)}
+ .journal-list-stack--services .journal-list-stack__detail{color:inherit;font-weight:650;text-align:right;font-variant-numeric:tabular-nums}
+ .journal-list-workplace-icon{display:inline-grid;place-items:center;flex:none}
+ .journal-list-workplace-icon svg{width:16px;height:16px}
  .v2-app--workspace .ui-data-table--compact [data-table-cell-single-line]{display:block;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 }
 
@@ -718,6 +720,7 @@
 
 }
 .people-sort-popup :is(.people-action-menu,.desktop-q-action-menu)>.ui-button[aria-pressed="true"]{font-weight:750;background:var(--surface-soft);border-radius:8px}
+ .people-sort-popup .people-action-menu>.ui-button[role="switch"][aria-checked="true"]{font-weight:750;background:var(--surface-soft)}
  .v2-app--workspace>.v2-layer-portal.is-anchored>.v2-layer-backdrop>.v2-layer--bottom.people-filter-popup{padding:16px}
  .people-filter-popup [data-people-filter-fields]>.form-grid{gap:8px}
  .people-filter-popup [data-people-filter-fields] .field.ui-select:has(>span){display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);align-items:center;gap:10px}

@@ -1,4 +1,4 @@
-import { compactButton } from '../ui/buttons/index.js';
+import { compactButton, WORKPLACES_ICON } from '../ui/buttons/index.js';
 import { escapeHtml } from '../ui/utils/escape-html.js';
 
 export function mobileDayWorkplacePages(catalog, activeIds, shownIds) {
@@ -6,7 +6,7 @@ export function mobileDayWorkplacePages(catalog, activeIds, shownIds) {
     .sort((left, right) => Number(activeIds.has(String(right.key))) - Number(activeIds.has(String(left.key))));
 }
 
-export function mobileDayPager(pages, index, { graph = false, month = false } = {}) {
+export function mobileDayPager(pages, index, { graph = false, month = false, list = false } = {}) {
   const page = pages[index];
   if (!page) return '';
   const count = pages.length;
@@ -19,10 +19,12 @@ export function mobileDayPager(pages, index, { graph = false, month = false } = 
     disabled: index + delta < 0 || index + delta >= count,
   });
   const position = arrows ? '<span aria-label="Пространство ' + (index + 1) + ' из ' + count + '">' + (index + 1) + '/' + count + '</span>' : '';
-  return '<nav class="journal-mobile-day-pager" aria-label="Рабочие пространства '+(graph?'графика':month?'месяца':'дня')+'" '
-    +(graph?'data-journal-graph-pager':month?'data-journal-month-pager':'data-journal-mobile-day-pager')+(arrows||graph?'':' hidden')+'>'
+  const mode=list?'списка':graph?'графика':month?'месяца':'дня';
+  const marker=list?'data-journal-list-pager':graph?'data-journal-graph-pager':month?'data-journal-month-pager':'data-journal-mobile-day-pager';
+  const home=list?'<span class="journal-list-workplace-icon" aria-hidden="true">'+WORKPLACES_ICON+'</span>':'';
+  return '<nav class="journal-mobile-day-pager" aria-label="Рабочие пространства '+mode+'" '+marker+(arrows||graph||list?'':' hidden')+'>'
     + (arrows ? arrow(-1) : '')
-    + '<output tabindex="-1" aria-live="polite" data-journal-mobile-day-current="' + escapeHtml(String(page.key)) + '"><strong title="' + name + '">' + name + '</strong>' + position + '</output>'
+    + '<output tabindex="-1" aria-live="polite" data-journal-mobile-day-current="' + escapeHtml(String(page.key)) + '">' + home + '<strong title="' + name + '">' + name + '</strong>' + position + '</output>'
     + (arrows ? arrow(1) : '') + '</nav>';
 }
 
@@ -30,6 +32,10 @@ export function renderCalendarWorkplacePager(holder, pages, selectedId, onSelect
   if (!holder) return;
   const index = pages.findIndex(place=>String(place.key)===String(selectedId));
   holder.innerHTML = mobileDayPager(pages,index,{graph,month:!graph});
+  bindWorkplacePager(holder,pages,index,onSelect);
+}
+
+export function bindWorkplacePager(holder,pages,index,onSelect) {
   holder.querySelectorAll('[data-journal-workplace-step]').forEach(control=>{
     control.addEventListener('click',()=>{
       const next = pages[index + Number(control.dataset.journalWorkplaceStep)];
