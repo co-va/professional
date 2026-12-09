@@ -2047,7 +2047,12 @@ try {
   const assertMobileDayMetrics=async(expected)=>{
     const actual=(await mobileDayMetrics.innerText()).replace(/\s+/g,' ').trim();
     assert.match(actual,expected);
-    assert.equal(await mobileDayMetrics.evaluate(node=>node.scrollWidth<=node.clientWidth+1),true,'All metrics fit the mobile H subtitle');
+    const layout=await mobileDayMetrics.evaluate(node=>{
+      const subtitle=node.getBoundingClientRect();
+      const header=node.closest('[data-v2-header]').getBoundingClientRect();
+      return {scroll:node.scrollWidth,width:node.clientWidth,bottom:subtitle.bottom,headerBottom:header.bottom};
+    });
+    assert.ok(layout.scroll<=layout.width+1&&layout.bottom<=layout.headerBottom+1,'All metrics fit the mobile H subtitle: '+JSON.stringify(layout));
   };
   const mobileSpace=mobilePager.locator('[data-journal-mobile-day-current]');
   const previousSpace=mobilePager.locator('[data-journal-workplace-step="-1"]');

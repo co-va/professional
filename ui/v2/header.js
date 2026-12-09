@@ -2,7 +2,9 @@ import { text, dataAttributes } from './html.js';
 import { WORKPLACES_ICON } from '../buttons/index.js';
 
 const STACKED_TITLE_LABEL_STYLE = 'display:block;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis';
-const STACKED_TITLE_SUBTITLE_STYLE = 'display:block;min-width:0;margin-top:1px;color:#fff;font-size:13px;line-height:1.1;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:.82';
+const STACKED_TITLE_SUBTITLE_BASE = 'display:block;min-width:0;margin-top:1px;color:#fff;font-size:13px;line-height:1.1;font-weight:600;opacity:.82';
+const STACKED_TITLE_SUBTITLE_STYLE = STACKED_TITLE_SUBTITLE_BASE + ';white-space:nowrap;overflow:hidden;text-overflow:ellipsis';
+const WRAPPING_TITLE_SUBTITLE_STYLE = STACKED_TITLE_SUBTITLE_BASE + ';white-space:normal;overflow-wrap:anywhere;font-variant-numeric:tabular-nums';
 
 function defaultChatBadge() {
   if (typeof globalThis === 'undefined') return 0;
@@ -25,11 +27,13 @@ function titleControl(slot = '') {
   if (!slot || typeof slot !== 'object') return `<h1 class="v2-header__title">${text(slot)}</h1>`;
   const label = text(slot.label || '');
   const subtitle = text(slot.subtitle || '');
-  const content = `<span class="v2-header__title-label"${subtitle ? ` style="${STACKED_TITLE_LABEL_STYLE}"` : ''}>${label}</span>${subtitle ? `<span class="v2-header__title-subtitle" style="${STACKED_TITLE_SUBTITLE_STYLE}">${subtitle}</span>` : ''}`;
+  const subtitleStyle = slot.subtitleWrap ? WRAPPING_TITLE_SUBTITLE_STYLE : STACKED_TITLE_SUBTITLE_STYLE;
+  const content = `<span class="v2-header__title-label"${subtitle ? ` style="${STACKED_TITLE_LABEL_STYLE}"` : ''}>${label}</span>${subtitle ? `<span class="v2-header__title-subtitle" style="${subtitleStyle}">${subtitle}</span>` : ''}`;
   if (slot.data) {
     return `<button type="button" class="v2-header__title v2-header__title-control"${dataAttributes(slot.data)} aria-label="${text(slot.aria || label)}">${content}</button>`;
   }
-  return `<div class="v2-header__title" aria-label="${text(slot.aria || label)}">${content}</div>`;
+  const aria = slot.aria || (slot.subtitleWrap && subtitle ? (slot.label || '') + ', ' + (slot.subtitle || '') : slot.label || '');
+  return `<div class="v2-header__title" aria-label="${text(aria)}">${content}</div>`;
 }
 
 function actionControl(slot = {}, role = '') {

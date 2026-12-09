@@ -237,9 +237,12 @@ export function renderJournal(root, options = {}) {
     const context = root.querySelector('[data-workspace-header-context]');
     if (!context) return;
     const { title, subtitle } = journalHeader(options);
-    if (context.dataset.workspaceTitle === title && context.dataset.workspaceSubtitle === subtitle) return;
+    const wrap = !desktop() && activeView === 'day' && Boolean(subtitle);
+    if (context.dataset.workspaceTitle === title && context.dataset.workspaceSubtitle === subtitle
+        && context.hasAttribute('data-workspace-subtitle-wrap') === wrap) return;
     context.dataset.workspaceTitle = title;
     context.dataset.workspaceSubtitle = subtitle;
+    context.toggleAttribute('data-workspace-subtitle-wrap',wrap);
     window.dispatchEvent(new CustomEvent('va-tools:v2-context-changed'));
   };
 
