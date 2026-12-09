@@ -3845,7 +3845,7 @@ try {
   const desktopEntry={...unassignedVisit,id:'desktop-journal-a',workplaceId:'smoke-day-a',date:'2026-01-05',from:'10:00',to:'11:00',
     personKey:'desktop-journal-person',person:{id:'not-a-client-code',name:'Имя из старой записи',phone:'+79999999999'}};
   journalTestEvents=[{id:'desktop-journal-event',title:'Событие для Desktop',description:'Проверяем боковое превью',date:'2026-01-05',from:'13:00',to:'13:30',workplaceId:'smoke-day-b',color:'#9D4EDD'}];
-  journalTestRecords=[desktopEntry,...Array.from({length:24},(_,index)=>({
+  journalTestRecords=[desktopEntry,{...desktopEntry,id:'desktop-journal-old',date:'2025-08-03'},...Array.from({length:24},(_,index)=>({
     ...desktopEntry,id:'desktop-journal-list-'+index,workplaceId:'smoke-day-b',personKey:'smoke-journal-person',
     person:{key:'smoke-journal-person',name:'Другой клиент'},
     date:'2026-01-'+String(index+8).padStart(2,'0'),from:'13:00',to:'14:00',
@@ -4404,6 +4404,16 @@ try {
       (combined?'Combined':'Single')+' list retains readable time and aligned amounts '+JSON.stringify(layout));
   };
   await verifyListColumns(false);
+  assert.equal(await desktopJournalList.locator('[data-journal-list-record="desktop-journal-old"]').count(),0,'The default list starts 30 days ago');
+  await desktopJournal.locator('[data-journal-list-filter]').click();
+  const desktopPeriodFields=page.locator('[data-journal-list-filter-fields]');
+  await desktopPeriodFields.locator('.ui-select:has(input[name="period"]) [data-ui-select-trigger]').click();
+  await page.locator('[data-ui-select-option][data-value="all"]').click();
+  assert.equal(await desktopJournalList.locator('[data-journal-list-record="desktop-journal-old"]').count(),1,'All time includes history beyond the default window');
+  await page.locator('[data-journal-list-filter-reset]').click();
+  assert.equal(await desktopJournalList.locator('[data-journal-list-record="desktop-journal-old"]').count(),0);
+  await desktopPeriodFields.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await desktopPeriodFields.waitFor({state:'detached'});
   const desktopScopeSearch=desktopJournal.locator('[data-journal-list-search]');
   await desktopScopeSearch.fill('Событие для Desktop');
   assert.match(await desktopJournalList.locator('tbody').innerText(),/Ничего не найдено/);

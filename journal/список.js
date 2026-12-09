@@ -241,17 +241,17 @@ function renderItems(root, items, workplaces, { desktop, mode, focusCurrent, rer
 
 }
 
-function listPeriod({ now = new Date(), from = '', to = '' } = {}) {
+function listPeriod({ now = new Date(), from = '', to = '', allTime = false } = {}) {
   const cutoff = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   cutoff.setDate(cutoff.getDate() - 30);
   const earliest = `${cutoff.getFullYear()}-${String(cutoff.getMonth() + 1).padStart(2, '0')}-${String(cutoff.getDate()).padStart(2, '0')}`;
-  return { from: from || (to ? '' : earliest), to };
+  return allTime ? { from:'', to:'' } : { from: from || (to ? '' : earliest), to };
 }
 
 // Default List period: previous 30 calendar days, today, and every future date.
-export function getJournalListRecords({ workplaceId = ALL_WORKPLACES_ID, now, from, to } = {}) {
+export function getJournalListRecords({ workplaceId = ALL_WORKPLACES_ID, now, from, to, allTime = false } = {}) {
   return getRecordsInRange({
-    ...listPeriod({ now, from, to }),
+    ...listPeriod({ now, from, to, allTime }),
     workplaceId: workplaceId === ALL_WORKPLACES_ID ? '' : workplaceId,
   });
 }
@@ -298,14 +298,15 @@ export function renderJournalList(root, { mode = 'flow', combined = false, workp
   const workplaces = included ? [...included].map(id=>catalogById.get(id)).filter(Boolean) : catalog;
   const inScope = id => !included || included.has(String(id || ''));
   const { kind, action, visit, payment, from, to } = filters;
-  const records = kind === 'event' ? [] : getJournalListRecords({ workplaceId, from, to }).filter(record => {
+  const allTime = filters.period === 'all';
+  const records = kind === 'event' ? [] : getJournalListRecords({ workplaceId, from, to, allTime }).filter(record => {
     if (!inScope(record.workplaceId) || !matchesSearch(record, query)) return false;
     if (!action && !visit && !payment) return true;
     const status = recordCriteria(record);
     return (!action || status.action === action) && (!visit || status.visit === visit) && (!payment || status.payment === payment);
   });
   onRecords(records);
-  const period = listPeriod({ from, to });
+  const period = listPeriod({ from, to, allTime });
   const events = kind === 'record' || action || visit || payment ? [] : getEvents().filter(event =>
     event.date && inScope(event.workplaceId) && (workplaceId === ALL_WORKPLACES_ID || event.workplaceId === workplaceId)
     && (!period.from || event.date >= period.from) && (!period.to || event.date <= period.to)

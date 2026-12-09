@@ -7,7 +7,7 @@ const sortOptions = [
   ['time-desc', 'По времени: сначала поздние'],
 ];
 
-const emptyFilters = () => ({ kind: '', action: '', visit: '', payment: '', from: '', to: '' });
+const emptyFilters = () => ({ kind: '', action: '', visit: '', payment: '', period: '', from: '', to: '' });
 export const newJournalListView = () => ({ query: '', filters: emptyFilters(), sort: 'flow', combined: false });
 
 export function journalListQuery(view, { desktop = false } = {}) {
@@ -29,14 +29,20 @@ function filterOptions(entries) {
   return [{ value: '', label: 'Все' }, ...entries.map(([value, label]) => ({ value, label }))];
 }
 
-function filterFields({ kind, action, visit, payment, from, to }) {
+function filterFields({ kind, action, visit, payment, period, from, to }) {
   return '<div class="form-grid">'
     + select({ label: 'Тип', name: 'kind', value: kind, options: filterOptions([['record', 'Записи'], ['event', 'События']]) })
     + '<div class="form-grid" data-journal-record-only-filters' + (kind === 'event' ? ' hidden' : '') + '>'
     + select({ label: 'Запись', name: 'action', value: action, options: filterOptions(Object.entries(actionLabels)) })
     + select({ label: 'Посещение', name: 'visit', value: visit, options: filterOptions(Object.entries(visitLabels)) })
     + select({ label: 'Оплата', name: 'payment', value: payment, options: filterOptions(paymentLabels.map(value => [value, value])) })
-    + '</div><div class="form-grid form-grid--two">'
+    + '</div>'
+    + select({ label:'Период', name:'period', value:period, options:[
+      {value:'',label:'Последние 30 дней и будущие'},
+      {value:'all',label:'За всё время'},
+      {value:'range',label:'Выбрать даты'},
+    ] })
+    + '<div class="form-grid form-grid--two" data-journal-list-date-range' + (period==='range'?'':' hidden') + '>'
     + datePicker({ name: 'from', value: from, placeholder: 'С даты', anchored: true, allowClear: true, modalSurface: 'app' })
     + datePicker({ name: 'to', value: to, placeholder: 'По дату', anchored: true, allowClear: true, modalSurface: 'app' })
     + '</div></div>';
@@ -68,6 +74,11 @@ function openFilters(anchor, view, update) {
       } else {
         host.querySelector('[data-journal-record-only-filters]').hidden = false;
       }
+    }
+    if (key === 'period') {
+      if (draft.period !== 'range') draft.from = draft.to = '';
+      host.innerHTML = filterFields(draft);
+      initDatePickers(host);
     }
     actions.hidden = !Object.values(draft).some(Boolean);
     const invalid = Boolean(draft.from && draft.to && draft.from > draft.to);
