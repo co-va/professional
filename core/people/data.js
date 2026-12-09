@@ -79,7 +79,17 @@ export function readPersonIdentity(key) {
   const id = String(key || '').trim();
   if (!id) return null;
   const person = peopleState.find(item=>item.key===id);
-  return person ? { name: person.name, surname: person.surname, phone: person.phones?.[0] || '' } : null;
+  if (!person) return null;
+  const code = getUEI('person', id);
+  const memberKeys = code ? getMembers(code).map(personKeyFromUEIMember) : [];
+  // Use the canonical contact only when the registry explicitly links both people.
+  const ownerKey = memberKeys.includes(id) ? memberKeys[0] : '';
+  const owner = ownerKey && ownerKey !== id ? peopleState.find(item => item.key === ownerKey) : null;
+  return {
+    name: person.name,
+    surname: person.surname,
+    phone: person.phones?.[0] || owner?.phones?.[0] || '',
+  };
 }
 
 export function getAllPeople() {
