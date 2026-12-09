@@ -469,9 +469,12 @@
 }
 
 /* An opted-in workspace body delegates both axes to one inner scrollport. */
-.v2-app--workspace [data-v2-z-body]:has([data-v2-body-scrollport]){display:flex;flex-direction:column;overflow:hidden}
-.v2-app--workspace [data-v2-z-body] :is(div,section,main,article):has([data-v2-body-scrollport]){display:flex;flex-direction:column;flex:1 1 auto;min-width:0;min-height:0}
-.v2-app--workspace [data-v2-z-body] [data-v2-body-scrollport]{flex:1 1 auto;min-height:0;min-width:0;overflow:auto;overscroll-behavior:contain}
+.v2-app--workspace [data-v2-z-body]:has([data-v2-body-scrollport]),
+.v2-app--workspace [data-v2-q-body]:has([data-v2-body-scrollport]){display:flex;flex-direction:column;overflow:hidden}
+.v2-app--workspace [data-v2-z-body] :is(div,section,main,article):has([data-v2-body-scrollport]),
+.v2-app--workspace [data-v2-q-body] :is(div,section,main,article):has([data-v2-body-scrollport]){display:flex;flex-direction:column;flex:1 1 auto;min-width:0;min-height:0}
+.v2-app--workspace [data-v2-z-body] [data-v2-body-scrollport],
+.v2-app--workspace [data-v2-q-body] [data-v2-body-scrollport]{flex:1 1 auto;min-height:0;min-width:0;overflow:auto;overscroll-behavior:contain}
 
 /* Journal header controls belong to H; only the working body manifests Z. */
 @media (min-width:768px) and (min-height:600px){

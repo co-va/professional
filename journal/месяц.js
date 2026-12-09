@@ -191,9 +191,13 @@ export function renderJournalMonth(root, {
   onGraphControls = () => {},
   graphActionRoot = null,
   navigationRoot = null,
+  showWorkplacePager = false,
 } = {}) {
   root.dataset.journalMonthContext = 'professional';
-  root.innerHTML = '<div data-journal-month-calendar data-calendar-workspace-host></div><div data-journal-month-actions></div>';
+  const monthBody = '<div data-journal-month-calendar data-calendar-workspace-host></div><div data-journal-month-actions></div>';
+  root.innerHTML = showWorkplacePager
+    ? '<div data-v2-body-scrollport><p data-journal-calendar-empty hidden>Выберите рабочие пространства в домике</p>'+monthBody+'</div><div data-journal-calendar-pager-host></div>'
+    : monthBody;
   const calendarRoot = root.querySelector('[data-journal-month-calendar]');
   if (mode === 'graph') {
     const disposeGraph = renderJournalGraphMode({
@@ -201,6 +205,7 @@ export function renderJournalMonth(root, {
       calendarRoot,
       actionsRoot: graphActionRoot || root.querySelector('[data-journal-month-actions]'),
       compactAction: Boolean(graphActionRoot),
+      requireWorkplace: true,
       month,
       workplaceId,
       onDateFocus,
@@ -212,7 +217,13 @@ export function renderJournalMonth(root, {
     return () => { disposeHeader(); disposeGraph?.(); };
   }
 
-  mountJournalMonthCalendar(calendarRoot, { month, workplaceId, onDateSelect, onMonthChange });
+  if (showWorkplacePager && workplaceId === ALL_WORKPLACES_ID) {
+    const hint=root.querySelector('[data-journal-calendar-empty]');
+    if(hint)hint.hidden=false;
+    initCalendar(calendarRoot,{month,onMonthChange,isDateDisabled:()=>true});
+  }else{
+    mountJournalMonthCalendar(calendarRoot, { month, workplaceId, onDateSelect, onMonthChange });
+  }
   return bindCalendarHeaderHost(calendarRoot, navigationRoot);
 }
 
