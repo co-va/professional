@@ -1834,10 +1834,6 @@ function contactAnchor(person) {
   return null;
 }
 
-function hasContact(person) {
-  return Boolean(contactAnchor(person));
-}
-
 function ueiData(person, all) {
   const current = person.uei || getUEI('person', person.key) || '';
   const existing = getOptions('person', person.key);
@@ -1845,7 +1841,7 @@ function ueiData(person, all) {
   const detachable = members.map((member) => {
     const id = member.startsWith('person:') ? member.slice(7) : member;
     const item = all.find((candidate) => candidate.key === id);
-    return item ? contactAnchor(item) : null;
+    return item ? contactAnchor(item) || { value: id, label: [item.name, item.surname].filter(Boolean).join(' ') || 'Карточка без контактов' } : null;
   }).filter(Boolean);
   return {
     value: current,
@@ -1926,15 +1922,12 @@ function savePersonUei(root, key) {
     return key;
   }
   if (linkValue) {
-    if (!hasContact(person)) {
-      const targetMembers = getMembers(linkValue);
-      const targetOwner = targetMembers[0]?.startsWith('person:') ? targetMembers[0].slice(7) : targetMembers[0];
-      savePeople(all.filter((item) => item.key !== person.key));
-      return targetOwner || key;
-    }
-    applyUEI({ entityType: 'person', entityId: key, currentUEI: current, value, linkValue, identifiers });
-    savePeople(all);
-    return key;
+    // Linking is not deletion. A name-only contact can be the owner of visits,
+    // payments and audit history even if it has no phone, email or Telegram.
+    const result = applyUEI({ entityType: 'person', entityId: key, currentUEI: current, value, linkValue, identifiers });
+    const targetMember = getMembers(result.uei)[0];
+    const targetOwner = targetMember?.startsWith('person:') ? targetMember.slice(7) : targetMember;
+    return all.some(item => item.key === targetOwner) ? targetOwner : key;
   }
   if (value && value !== current) {
     applyUEI({ entityType: 'person', entityId: key, currentUEI: current, value, linkValue: '', identifiers });
