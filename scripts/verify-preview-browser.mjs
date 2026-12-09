@@ -3906,7 +3906,28 @@ try {
   const onlyA=sidebarMonth.locator('[data-calendar-date="2026-01-06"]');
   const onlyB=sidebarMonth.locator('[data-calendar-date="2026-01-07"]');
   assert.match(await onlyA.getAttribute('class'),/is-working/);
-  assert.match(await onlyB.getAttribute('class'),/is-working/,'Both schedules project when both work on the selected day');
+  assert.match(await onlyB.getAttribute('class'),/is-working/,'Every workspace contributes to bold working dates');
+  const sidebarDay=sidebarMonth.locator('[data-calendar-date="2026-01-05"]');
+  assert.equal(await sidebarMonth.locator('.calendar__date-count').count(),0,'Desktop F month shows no numeric counters');
+  assert.deepEqual((await sidebarDay.locator('.calendar__date-indicator').evaluateAll(nodes=>nodes.map(node=>[
+    node.getAttribute('aria-label'),node.style.getPropertyValue('--calendar-indicator'),
+  ]))).sort(),[['Тестовое пространство A','#AB80DE'],['Тестовое пространство B','#6CA57C']]);
+  assert.equal(await onlyA.locator('.calendar__date-indicator').count(),1);
+  assert.equal(await onlyB.locator('.calendar__date-indicator').count(),1);
+  const sidebarPaint=await sidebarDay.evaluate(cell=>{
+    const fill=cell.querySelector('.calendar__date-fill');
+    const box=cell.getBoundingClientRect();
+    return {cellHeight:box.height,fillHeight:fill?.getBoundingClientRect().height||0,
+      gradient:fill?.style.getPropertyValue('--calendar-date-fill')||'',
+      weight:Number(getComputedStyle(cell.querySelector('.calendar__date-number')).fontWeight)};
+  });
+  assert.ok(sidebarPaint.cellHeight>=45&&sidebarPaint.cellHeight<58&&sidebarPaint.fillHeight>sidebarPaint.cellHeight-4
+    &&sidebarPaint.weight>=700,JSON.stringify(sidebarPaint));
+  assert.match(sidebarPaint.gradient,/#(?:EFFFBB|DDE8D7)/i,'Sidebar month shares the real mobile record colors');
+  assert.match(sidebarPaint.gradient,/#777A7D/i,'Sidebar month shares the real mobile event color from another workplace');
+  const sidebarOff=sidebarMonth.locator('[data-calendar-date="2026-01-04"]');
+  assert.equal(await sidebarOff.locator('.calendar__date-indicator,.calendar__date-fill').count(),0);
+  assert.equal(await sidebarOff.locator('.calendar__date-number').evaluate(node=>Number(getComputedStyle(node).fontWeight)),400);
   assert.equal(await desktopClock.count(),0,'The Day toolbar has no duplicate time control');
   assert.deepEqual(await desktopJournal.locator('.v2-journal-desktop-actions button').evaluateAll(nodes=>nodes.map(node=>node.getAttribute('aria-label'))),['Рабочее пространство','График','Z-отчёт','Действия']);
   const shiftsBeforeColumnEdit=JSON.stringify(journalDays);
@@ -3971,8 +3992,9 @@ try {
   await inlineNote.waitFor({state:'detached'});
   assert.equal(await desktopCounter.innerText(),'0 / 0','The counter follows the selected day');
   assertStableJournal(await desktopAnchors(),'A day without notes leaves title, controls and Z stationary');
-  assert.doesNotMatch(await onlyB.getAttribute('class'),/is-working/,'Only the active workplace stays bold');
-  assert.equal(await onlyB.locator('.calendar__date-indicator').count(),1,'Other workspace is marked only by color');
+  assert.match(await onlyB.getAttribute('class'),/is-working/,'Choosing a day with only A does not hide B from the sidebar month');
+  assert.equal(await onlyB.locator('.calendar__date-indicator').count(),1,'B retains its workspace color');
+  assert.equal(await sidebarDay.locator('.calendar__date-indicator').count(),2,'Both spaces remain visible on their shared date');
 
   const leftCalendar=page.locator('[data-v2-desktop-calendar]');
   assert.equal(await leftCalendar.locator('[data-view-navigation]').count(),0,'The left month has no Records/Schedule switch');

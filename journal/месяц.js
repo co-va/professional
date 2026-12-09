@@ -161,9 +161,10 @@ function busyLabel(total) {
     : hours ? `${hours} ч` : `${minutes} м`;
 }
 
-function dateContent(data) {
+function dateContent(data, { showCounters = true } = {}) {
   const gradient = usageGradient(data);
   const fill = gradient ? `<span class="calendar__date-fill" style="--calendar-date-fill:${gradient}" aria-hidden="true"></span>` : '';
+  if (!showCounters) return fill;
   const count = data.count ? `<span>${data.count} зап.</span>` : '';
   const busy = data.busy ? `<span>${busyLabel(data.busy)}</span>` : '';
   const details = count || busy ? `<span class="calendar__date-count">${count}${busy}</span>` : '';
@@ -215,17 +216,14 @@ export function renderJournalMonth(root, {
 
 // Both Mobile Month and Desktop F use the same calendar and occupancy projection.
 export function mountJournalMonthCalendar(calendarRoot, {
-  month = new Date(), workplaceId = ALL_WORKPLACES_ID, selectedValue = '', schedule = false, workingWorkplaceIds = null,
+  month = new Date(), workplaceId = ALL_WORKPLACES_ID, selectedValue = '', schedule = false, compactSidebar = false,
   onDateSelect = () => {}, onMonthChange = () => {},
 } = {}) {
   const workingDays = getWorkingDays();
   const workplaces = getWorkplaces();
-  const focusedIds = Array.isArray(workingWorkplaceIds) ? new Set(workingWorkplaceIds.map(String)) : null;
   const allMode = workplaceId === ALL_WORKPLACES_ID;
-  const focused = item => !focusedIds || focusedIds.has(String(item.workplaceId || ''));
-  const scopedDays = focusedIds ? workingDays.filter(focused) : workingDays;
   const daysByDate = new Map();
-  for (const day of scopedDays) {
+  for (const day of workingDays) {
     const dates = daysByDate.get(String(day.date || '')) || [];
     dates.push(day);
     daysByDate.set(String(day.date || ''), dates);
@@ -246,9 +244,9 @@ export function mountJournalMonthCalendar(calendarRoot, {
         to: `${prefix}-${String(lastDay).padStart(2, '0')}`,
         workplaceId: allMode ? '' : workplaceId,
       });
-      recordIndex = recordsByDate(records.filter(focused), workplaceId, allMode);
-      if (focusedIds && recordIndex.size && !paymentsByRecord) paymentsByRecord = indexActiveDDSMovementsBySource('record');
-      eventIndex = eventsByDate(getEvents().filter(focused), workplaceId, allMode, prefix);
+      recordIndex = recordsByDate(records, workplaceId, allMode);
+      if (compactSidebar && recordIndex.size && !paymentsByRecord) paymentsByRecord = indexActiveDDSMovementsBySource('record');
+      eventIndex = eventsByDate(getEvents(), workplaceId, allMode, prefix);
       indexMonth = prefix;
     }
     return { recordIndex, eventIndex, paymentsByRecord };
@@ -257,11 +255,11 @@ export function mountJournalMonthCalendar(calendarRoot, {
   return initCalendar(calendarRoot, {
     month,
     selectedValue,
-    workingDates: workingDatesForJournal(scopedDays, workplaceId, allMode),
+    workingDates: workingDatesForJournal(workingDays, workplaceId, allMode),
     renderDateContent: ({ dateKey, isCurrentMonth }) => {
       if (!isCurrentMonth) return '';
       const data = dayRecordData({ dateKey, workplaceId, allMode, workingDays: daysByDate.get(dateKey) || [], workplaces, ...dataForDisplayedMonth(dateKey) });
-      if (!schedule) return dateContent(data);
+      if (!schedule) return dateContent(data,{showCounters:!compactSidebar});
       const bars = `<span class="calendar__graph-occupancy" aria-hidden="true">${data.minutes.paid + data.minutes.active + data.minutes.noShow > 0 ? '<span class="calendar__graph-occupancy-bar calendar__graph-occupancy-bar--record"></span>' : ''}${data.minutes.event > 0 ? '<span class="calendar__graph-occupancy-bar calendar__graph-occupancy-bar--event"></span>' : ''}</span>`;
       if (allMode) {
         const duration = getWorkingDayTotalMinutes(workingDays, workplaces, dateKey);
@@ -272,8 +270,7 @@ export function mountJournalMonthCalendar(calendarRoot, {
       return `${bars}${time ? `<span>${time.from}</span><span>${time.to}</span>` : ''}`;
     },
     resolveDateIndicators: ({ dateKey, isCurrentMonth }) => isCurrentMonth
-      ? getWorkingDayIndicators(workingDays, workplaces, dateKey, { excludeWorkplaceId: allMode || focusedIds ? '' : workplaceId })
-        .filter(item => !focusedIds || !focusedIds.has(String(item.workplaceId)))
+      ? getWorkingDayIndicators(workingDays, workplaces, dateKey, { excludeWorkplaceId: allMode ? '' : workplaceId })
       : [],
     onDateSelect: (dateKey) => {
       const [year, monthNumber, day] = String(dateKey).split('-').map(Number);

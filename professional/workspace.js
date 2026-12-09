@@ -6,7 +6,6 @@ import { renderJournal } from '../journal/journal.js';
 import { mountJournalMonthCalendar } from '../journal/месяц.js';
 import { getWorkplaceContext, setWorkplaceContext } from '../core/workplace-context.js';
 import { getWorkplaces } from '../core/workplace-time.js';
-import { getActiveDayWorkplaces } from '../core/day/index.js';
 import { localDateKey } from '../core/time/index.js';
 import { settingsNavigationItems, renderSettingsSection } from '../settings/settings.js';
 import { render as renderProfile } from '../core/profile/profile.js';
@@ -475,13 +474,10 @@ function bindDesktopCalendar(shell) {
     delete host.dataset.sidebarCalendarInitializing;
     const selected = context();
     const month = state.desktopCalendarMonth || selected.date;
-    const workplace = selected.workplaceId;
     host.innerHTML = '<div data-v2-sidebar-month></div>';
     const calendar = host.querySelector('[data-v2-sidebar-month]');
-    const calendarWorkplaces = selected.workingWorkplaceIds ?? getActiveDayWorkplaces(selected.date, getWorkplaces())
-      .map(item => String(item.workplaceId)).filter(id => workplace === ALL_WORKPLACES_ID || id === workplace);
     mountJournalMonthCalendar(calendar, {
-      month, workplaceId: workplace || ALL_WORKPLACES_ID, selectedValue: localDateKey(selected.date), workingWorkplaceIds: calendarWorkplaces,
+      month, workplaceId: ALL_WORKPLACES_ID, selectedValue: localDateKey(selected.date), compactSidebar: true,
       onMonthChange: (nextMonth) => { state.desktopCalendarMonth = nextMonth; },
       onDateSelect: (date) => {
         if (!canUseCapability('journal.day.access')) return;
@@ -560,11 +556,9 @@ async function renderActiveWorkspaceSurface(surface, calendarSync = () => {}) {
       onCalendarContextChange: (context) => {
         const previous = state.desktopCalendarContext;
         const dateChanged = !previous || localDateKey(previous.date) !== localDateKey(context.date);
-        const workplaceChanged = !previous || previous.workplaceId !== context.workplaceId
-          || (previous.workingWorkplaceIds || []).join('|') !== (context.workingWorkplaceIds || []).join('|');
         state.desktopCalendarContext = context;
         if (dateChanged) state.desktopCalendarMonth = context.date;
-        if (dateChanged || workplaceChanged) calendarSync();
+        if (dateChanged) calendarSync();
       },
       onViewChange: (view) => {
         state.journalView = view;

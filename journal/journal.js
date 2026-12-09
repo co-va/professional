@@ -103,10 +103,7 @@ export function renderJournal(root, options = {}) {
   let mobileDaySelection = Array.isArray(professionalContext.visibleWorkplaceIds)
     ? new Set(professionalContext.visibleWorkplaceIds) : null;
   const listWorkplaceIds = () => getWorkplaces().map(item => String(item.key || '')).filter(id => id && (!desktopListSelection || desktopListSelection.has(id)));
-  const calendarContext = () => ({ date: selectedDate, workplaceId: desktop() ? ALL_WORKPLACES_ID : selectedWorkplaceId,
-    workingWorkplaceIds: desktop() ? activeDayWorkplaces().map(item => String(item.workplaceId))
-      .filter(id=>!desktopDaySelection || desktopDaySelection.has(id)) : null,
-  });
+  const calendarContext = () => ({ date: selectedDate, workplaceId: desktop() ? ALL_WORKPLACES_ID : selectedWorkplaceId });
   let disposeActiveView = () => {};
   let noteFocusTarget = null;
   let graphLayer = null;
