@@ -1953,7 +1953,7 @@ try {
     Math.abs(mobileDepositGeometry.bottomInset-mobileDepositGeometry.sheetPaddingBottom)<2,
     'Back alone, then left visibility and right payment; compact right-aligned Delete: '+JSON.stringify(mobileDepositGeometry));
   await mobileDepositDelete.click();
-  const deleteDepositConfirmation=page.getByRole('dialog',{name:'Удалить карту',exact:true});
+  const deleteDepositConfirmation=page.getByRole('alertdialog',{name:'Удалить карту',exact:true});
   await deleteDepositConfirmation.waitFor({state:'visible'});
   await deleteDepositConfirmation.locator('[data-cancel-deposit-delete]').click();
   await deleteDepositConfirmation.waitFor({state:'detached'});
@@ -3992,6 +3992,11 @@ try {
   await fundAccountX.locator('[data-personal-account-money-form]').waitFor({state:'visible'});
   await fundAccountX.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await fundAccountX.waitFor({state:'detached'});
+  await accountDetail.locator('[data-personal-account-limit]').click();
+  const limitAccountX=page.getByRole('dialog',{name:'Лимит оплаты',exact:true});
+  await limitAccountX.locator('[data-personal-account-settings-form]').waitFor({state:'visible'});
+  await limitAccountX.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await limitAccountX.waitFor({state:'detached'});
   await accountDetail.evaluate(node=>node.v2Close?.());
   journalAccountBalance=2400;
   await openPriceRecord();
