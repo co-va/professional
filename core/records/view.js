@@ -27,9 +27,7 @@ import {
 import { readOnlyReceipt } from '../../ui/receipt/index.js';
 import { HISTORY_ICON, SALE_ICON, CONSUMABLES_ICON, OPERATIONS_MENU_ICON, PROGRAMS_ICON } from '../../ui/buttons/index.js';
 import { workplaceForId } from '../workplace-time.js';
-import { getAllPeople, getIdentityOwner, getPeople } from '../people/data.js';
-import { getUEI } from '../uei.js';
-import { inspectHistoricalLink, saveHistoricalLink } from '../people/historical-link.js';
+import { getAllPeople, getIdentityOwner } from '../people/data.js';
 import { listPersonDeposits } from '../loyalty/deposit/data.js';
 import { openPersonHistoryQ } from '../people/people.js';
 import { personDisplay, recordPersonDisplay } from '../people/presentation.js';
@@ -512,94 +510,6 @@ export function openRecordView(record, {
     });
   };
 
-  const missingHistoricalContact = source => {
-    const key = String(source?.person?.key || '').trim();
-    return !!key && !!source?.id && !getUEI('person', key)
-      && !getAllPeople().some(person => person.key === key);
-  };
-
-  let openingHistoryLink = false;
-  const openHistoryLink = async source => {
-    if (openingHistoryLink || !missingHistoricalContact(source)) return;
-    openingHistoryLink = true;
-    try {
-      const proof = await inspectHistoricalLink(source);
-      if (!layer.isConnected) return;
-      if (!proof) {
-        openNotice({ title: 'Связать историю', message: 'Исходная карточка не найдена в истории. Ничего не изменено.' });
-        return;
-      }
-      const people = getPeople().filter(person => person.uei);
-      if (!people.length) {
-        openNotice({ title: 'Связать историю', message: 'Нет карточек с кодом клиента.' });
-        return;
-      }
-      const choice = select({
-        label: 'Клиент', name: 'historicalLinkTarget', value: '', searchable: true,
-        options: [{ value: '', label: 'Выбрать клиента' }, ...people.map(person => ({
-          value: person.key, label: personDisplay(person).title,
-        }))],
-      });
-      const visitName = [source.person?.name, source.person?.surname].filter(Boolean).join(' ');
-      const visit = [visitName, formatDate(source.date), source.from].filter(Boolean).join(' · ');
-      const popup = mountModal(document.body, modal(
-        `<div class="modal-title"><p>${escapeHtml(visit)}</p></div>
-        <div data-historical-link-input>${choice}</div><p data-historical-link-review hidden></p>`
-        + actionBlock(
-          button('Отмена', { variant: 'secondary', data: 'data-historical-link-cancel' }) +
-          button('Далее', { data: 'data-historical-link-confirm', disabled: true }),
-        ),
-        { variant: 'x', surface: 'app', title: 'Связать историю' },
-      ));
-      if (!popup) return;
-      const submit = popup.querySelector('[data-historical-link-confirm]');
-      const cancel = popup.querySelector('[data-historical-link-cancel]');
-      const field = popup.querySelector('[name="historicalLinkTarget"]');
-      const review = popup.querySelector('[data-historical-link-review]');
-      const input = popup.querySelector('[data-historical-link-input]');
-      if (!submit || !cancel || !field || !review || !input) { popup.v2Close?.(); return; }
-      let target = null;
-      const reset = () => {
-        target = null;
-        submit.textContent = 'Далее';
-        submit.disabled = !field.value;
-        cancel.textContent = 'Отмена';
-        review.hidden = true;
-        input.hidden = false;
-      };
-      field.addEventListener('change', reset);
-      cancel.addEventListener('click', () => target ? reset() : popup.v2Close?.());
-      submit.addEventListener('click', async () => {
-        if (submit.disabled) return;
-        if (!target) {
-          target = people.find(person => person.key === field.value) || null;
-          if (!target) return;
-          review.textContent = `Добавить все визиты и платежи этой карточки в историю «${personDisplay(target).title}»? Сами записи и платежи не изменятся.`;
-          input.hidden = true;
-          review.hidden = false;
-          submit.textContent = 'Связать';
-          cancel.textContent = 'Назад';
-          return;
-        }
-        submit.disabled = true;
-        cancel.disabled = true;
-        try {
-          await saveHistoricalLink(source, target);
-          popup.v2Close?.();
-          if (layer.isConnected) render();
-        } catch (error) {
-          if (popup.isConnected) {
-            openNotice({ title: 'Не удалось связать историю', message: String(error?.message || 'Попробуйте открыть журнал заново.') });
-            cancel.disabled = false;
-            submit.disabled = false;
-          }
-        }
-      });
-    } catch (error) {
-      if (layer.isConnected) openNotice({ title: 'Не удалось проверить историю', message: String(error?.message || 'Попробуйте позже.') });
-    } finally { openingHistoryLink = false; }
-  };
-
   const openActions = (event) => {
     const trigger = event?.currentTarget;
     const anchor = trigger?.v2DesktopAnchor || (trigger?.matches?.('button') && trigger.getBoundingClientRect().width > 0 ? trigger : null);
@@ -608,7 +518,6 @@ export function openRecordView(record, {
     const paymentState = getRecordPaymentState(source);
     const cancelled = source.status === 'cancelled';
     const showHistory = !qTools && capabilities.personHistory;
-    const showHistoryLink = capabilities.contactIdentity && capabilities.personHistory && !readOnlyHistory && missingHistoricalContact(source);
     const showNotes = qTools && capabilities.notes && hasNotesForTarget('record', source.id);
     if (anchor) anchor.dataset.v2AnchorWidth = paymentState.hasPayments ? '260' : '156';
     const recordColumn = recordActionsColumn('Запись',
@@ -620,8 +529,7 @@ export function openRecordView(record, {
       button('Возврат', { variant: 'secondary', className: 'ui-action-delete-text', data: 'data-record-payment-refund', aria: 'Возврат оплаты' }),
     ) : '';
     const more = (showNotes ? button('Заметки', { variant: 'secondary', data: 'data-record-view-notes' }) : '') +
-      (showHistory ? button('История', { variant: 'secondary', data: 'data-record-view-history' }) : '') +
-      (showHistoryLink ? button('Связать историю', { variant: 'secondary', data: 'data-record-view-history-link' }) : '');
+      (showHistory ? button('История', { variant: 'secondary', data: 'data-record-view-history' }) : '');
     let menu = (paymentColumn
       ? twoColumnLayout(recordColumn, paymentColumn, { ariaLabel: 'Действия записи и оплаты' })
       : recordColumn) + (more ? '<div class="people-action-menu">'+more+'</div>' : '');
@@ -679,10 +587,6 @@ export function openRecordView(record, {
     actions.querySelector('[data-record-view-history]')?.addEventListener('click', () => {
       actions.v2Close?.();
       void openHistory(source);
-    });
-    actions.querySelector('[data-record-view-history-link]')?.addEventListener('click', () => {
-      actions.v2Close?.();
-      void openHistoryLink(source);
     });
     actions.querySelector('[data-record-view-notes]')?.addEventListener('click', () => {
       actions.v2Close?.();

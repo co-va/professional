@@ -96,3 +96,50 @@ export async function saveHistoricalLink(record, target) {
     saving = false;
   }
 }
+
+export function indexHistoricalLinkOptions(state, facts) {
+  const people = new Set(list(state?.people).map(person => text(person?.key)));
+  const visits = new Map();
+  for (const visit of list(state?.records)) {
+    const key = sourceOf(visit);
+    // Never offer a real contact or an identity associated with another code.
+    if (!key || !text(visit?.id) || people.has(key) || state?.uei?.relations?.[`person:${key}`]) continue;
+    const day = text(visit?.date);
+    const prev = visits.get(key);
+    if (!prev || day > text(prev.date)) visits.set(key, visit);
+  }
+  const sources = [...visits].map(([key]) => key);
+  const latest = new Map();
+  const compare = (a,b) => text(a?.occurredAt).localeCompare(text(b?.occurredAt)) ||
+    text(a?.recordedAt).localeCompare(text(b?.recordedAt));
+  for (const fact of list(facts)) {
+    const key = text(fact?.entityId);
+    if (fact?.entityType !== 'person' || !visits.has(key) || (latest.has(key) && compare(latest.get(key),fact) >= 0)) continue;
+    latest.set(key, fact);
+  }
+  const options = [];
+  for (const [sourceKey, visit] of visits) {
+    const fact = latest.get(sourceKey);
+    if (!isArchivedQuickContact(fact, sourceKey)) continue;
+    const archived = (fact.before ?? fact.data?.deleted).data;
+    const name = [text(archived.name),text(archived.surname)].filter(Boolean).join(' ');
+    options.push({sourceKey, visit, name: name || 'Карточка без имени'});
+  }
+  options.sort((a,b) => a.name.localeCompare(b.name,'ru') || text(b.visit.date).localeCompare(text(a.visit.date)));
+  return { sources, options };
+}
+
+export async function listHistoricalLinkOptions() {
+  const session = getAuthToken();
+  if (!session) return [];
+  const response = await apiRequest('/business-state');
+  if (!response.ok) throw Error('Не удалось загрузить старые карточки.');
+  const state = await response.json();
+  const { sources } = indexHistoricalLinkOptions(state, []);
+  const facts = [];
+  for (let offset=0;offset<sources.length;offset+=32) {
+    if (getAuthToken() !== session) return [];
+    facts.push(...await loadHistoryFacts({entityType:'person',personKeys:sources.slice(offset,offset+32),limit:2000}));
+  }
+  return getAuthToken() === session ? indexHistoricalLinkOptions(state,facts).options : [];
+}

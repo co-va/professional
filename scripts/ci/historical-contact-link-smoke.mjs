@@ -103,3 +103,17 @@ await assert.rejects(repair.saveHistoricalLink(missing,target),/не найде�
 assert.equal(calls.filter(([_,method])=>method==='PUT').length,2);
 out('Missing archived proof prevents every write',true);
 for(const [name] of cases) console.log('PASS:',name);
+
+const unlinked = makeState();
+unlinked.uei.relations['person:'+old2] = '1108';
+unlinked.uei.entities['1108'].members.push('person:'+old2);
+const index = repair.indexHistoricalLinkOptions(unlinked,[archived(old),archived(old2),archived(client)]);
+assert.deepEqual(index.sources,[old]);
+assert.deepEqual(index.options.map(x=>x.sourceKey),[old]);
+registry.hydrateUEIFromServer(unlinked.uei);
+assert.deepEqual(people.getIdentityMemberKeys(client2),[client2,old2]);
+assert.deepEqual((await (async()=>{
+  stub.history = query => facts.filter(fact => query.personKeys.includes(fact.personKey));
+  return history.getPersonHistory(client2);
+})()).map(x=>x.id),['record:missing-b']);
+console.log('PASS: existing exact registry links unite history without prompting; only missing ones are offered in Contacts');

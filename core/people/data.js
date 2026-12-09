@@ -1,7 +1,7 @@
 import { normalizeStringList as normalizeStrings } from '../../ui/utils/values.js';
 import { normalizePhoneForStorage, phonesMatch } from '../phone/index.js';
 import { apiRequest, getAuthToken } from '../auth.js';
-import { getMembers, getUEI, historicalPersonLink } from '../uei.js';
+import { getMembers, getUEI } from '../uei.js';
 import { flushBusinessPersistence, isBusinessServerReady, queuePersonDelete, queuePersonUpsert } from '../business-persistence.js';
 import { getTags } from '../../settings/tags/data.js';
 import { getDepositInstances, getPersonDepositPriceConditions } from '../loyalty/deposit/data.js';
@@ -84,7 +84,7 @@ export function readPersonIdentity(key) {
   // Use the canonical contact only when the registry explicitly links both people.
   const ownerKey = memberKeys.includes(id) ? memberKeys[0] : '';
   const owner = ownerKey && ownerKey !== id ? peopleState.find(item => item.key === ownerKey) : null;
-  if (!person && (!owner || !historicalPersonLink(code, id))) return null;
+  if (!person && !owner) return null;
   return {
     name: person?.name || owner?.name || '',
     surname: person ? person.surname : owner?.surname || '',
@@ -127,7 +127,7 @@ function identityKeysForUEI(uei, people = []) {
   const known = new Set(people.map((person) => person.key));
   return [...new Set(getMembers(uei)
     .map(personKeyFromUEIMember)
-    .filter((key) => key && (known.has(key) || historicalPersonLink(uei, key))))];
+    .filter((key) => key && (known.has(key) || getUEI('person', key) === uei)))];
 }
 
 export function getIdentityMemberKeys(key) {

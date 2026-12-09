@@ -59,6 +59,7 @@ import { personDisplay } from './presentation.js';
 import { openPeopleExcelMenu } from './excel.js';
 import { personCardAppearance, personCardFields } from './card-presentation.js';
 import { getCurrentPersonHistory, getPersonHistory, personHistoryTypes } from './history.js';
+import { listHistoricalLinkOptions, saveHistoricalLink } from './historical-link.js';
 import { formatPersonVisitDate, buildPersonVisitIndex } from './metadata.js';
 import { checkControl, compactCheck } from '../../ui/selection/check-list.js';
 import { getProfile } from '../profile/data.js';
@@ -1867,7 +1868,7 @@ function personDataFields(person, all) {
   const programDiscount = discount.sources.find((source) => source.type === 'program') || null;
   const manualPercent = discount.sources.find((source) => source.type === 'personal')?.percent || 0;
   return [
-    `<section class="v2-section"><div class="form-grid people-uei-editor">${uei(ueiData(person, all))}</div></section>`,
+    `<section class="v2-section"><div class="form-grid people-uei-editor">${uei(ueiData(person, all))}${person.uei ? '<div data-person-archived-source hidden></div>' : ''}</div></section>`,
     v2Section('Персональные данные', `<div class="form-grid">
       ${field({ label: 'Имя', name: 'name', value: person.name, required: true })}
       ${field({ label: 'Фамилия', name: 'surname', value: person.surname })}
@@ -1892,7 +1893,7 @@ function personDataFields(person, all) {
 function formSnapshot(form) {
   if (!form) return '';
   return JSON.stringify({
-    fields: [...new FormData(form).entries()].filter(([key]) => key !== 'discountPercent').map(([key, value]) => [key, typeof value === 'string' ? value : '']),
+    fields: [...new FormData(form).entries()] .filter(([key]) => key !== 'discountPercent' && key !== 'ueiArchivedSource').map(([key, value]) => [key, typeof value === 'string' ? value : '']),
     tags: collectTags(form, 'person-tags'),
   });
 }
@@ -2049,6 +2050,9 @@ function openPersonEdit(baseRoot, key, callbacks = {}) {
   const action = layer.querySelector('[data-person-q-save]');
   const actions = action?.closest('.modal-actions');
   const initialState = formSnapshot(form);
+  const archivedSlot = layer.querySelector('[data-person-archived-source]');
+  let archivedOptions = new Map();
+  const archivedKey = () => String(layer.querySelector('[name="ueiArchivedSource"]')?.value || '');
   const discountField = layer.querySelector('[name="discountPercent"]');
   let initialManualDiscount = String(getPersonPriceCondition(person).sources
     .find((source) => source.type === 'personal')?.percent || '');
@@ -2056,14 +2060,15 @@ function openPersonEdit(baseRoot, key, callbacks = {}) {
   let saving = false;
   // A locked program discount is a view of the program, NOT a personal
   // discount edit. Ignore that derived value in dirty-state detection.
-  const isDirty = () => formSnapshot(form) !== initialState
+  const personDataDirty = () => formSnapshot(form) !== initialState
     || Boolean(discountField && !discountField.disabled
       && String(discountField.value || '') !== initialManualDiscount);
+  const isDirty = () => personDataDirty() || !!archivedKey();
   const syncAction = () => {
     if (!action) return;
     const visible = isDirty();
     action.hidden = !visible;
-    action.disabled = saving || !discountVerified;
+    action.disabled = saving || (!discountVerified && !archivedKey());
     if (actions) actions.hidden = !visible;
     notifyContext();
   };
@@ -2091,16 +2096,44 @@ function openPersonEdit(baseRoot, key, callbacks = {}) {
     syncAction();
   });
 
+  if (archivedSlot) {
+    void listHistoricalLinkOptions().then(options => {
+      if (!layer.isConnected || !options.length) return;
+      archivedOptions = new Map(options.map(item => [item.sourceKey,item]));
+      archivedSlot.innerHTML = select({
+        label: 'Связать', name: 'ueiArchivedSource', searchable: true, placeholder: 'Выбрать старую карточку',
+        options: [{value:'',label:'Выбрать старую карточку'},...options.map(item => {
+          const day = item.visit?.date ? shortDate(item.visit.date) : '';
+          const time = String(item.visit?.from || '').trim();
+          return {value:item.sourceKey,label:item.name,meta:[day,time].filter(Boolean).join(' ')};
+        })],
+      });
+      archivedSlot.hidden = false;
+      archivedSlot.querySelector('[name="ueiArchivedSource"]')?.addEventListener('change', syncAction);
+    }).catch(() => {
+      // Ordinary contact edits remain available when the archive cannot be read.
+    });
+  }
+
   const save = async () => {
-    if (saving || !discountVerified || !isDirty()) return;
+    const selectedArchiveKey = archivedKey();
+    if (saving || (!discountVerified && !selectedArchiveKey) || !isDirty()) return;
     saving = true;
     syncAction();
     const errorNode = layer.querySelector('[data-person-edit-error]');
     if (errorNode) errorNode.textContent = '';
     try {
       if (!isBusinessServerReady()) throw new Error('Нет соединения с сервером. Изменения не сохранены.');
-      savePersonData(layer, key);
-      const nextKey = savePersonUei(layer, key);
+      let nextKey = key;
+      if (selectedArchiveKey) {
+        const archived = archivedOptions.get(selectedArchiveKey);
+        if (!archived) throw new Error('Старая карточка больше не доступна. Откройте данные клиента заново.');
+        if (personDataDirty()) throw new Error('Сначала сохраните изменения карточки отдельно от связки.');
+        await saveHistoricalLink(archived.visit, person);
+      } else {
+        savePersonData(layer, key);
+        nextKey = savePersonUei(layer, key);
+      }
       // The Q must not close on a successful local write while the real
       // server mutation is still queued, retrying or rejected.
       await flushBusinessPersistence();
