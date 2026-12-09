@@ -54,6 +54,7 @@ import {
   fundDeposit,
   fundExistingDeposit,
   getDepositInstances,
+  isActiveDepositAssignment,
   getDepositPrograms,
   listAllDeposits,
   listPersonDeposits,
@@ -1365,18 +1366,24 @@ function personDepositCard(deposit, { interactive = true, summary = false, showB
 }
 
 
-export function getPersonLoyaltyCards(person = {}, { refresh = true, showBalance = false, currentOnly = false } = {}) {
+export function getPersonLoyaltyCards(person = {}, { refresh = true, surface = 'contact' } = {}) {
   const key = String(person?.key || person?.id || '').trim();
+  const inRecord = surface === 'record';
+  const today = new Date();
+  const dateKey = `${today.getFullYear()}-${String(today.getMonth()+1).padStart(2,'0')}-${String(today.getDate()).padStart(2,'0')}`;
   const deposits = key ? getDepositInstances().filter(item => {
     const owner = item?.person && typeof item.person === 'object' ? item.person : {};
+    const end = String(item?.terms?.termEndDate || '').slice(0,10);
+    // An unfunded assignment must remain reachable for the first payment.
+    const pending = item.status === 'pending' && (!end || end >= dateKey);
     return String(owner.key || owner.personKey || owner.id || '') === key
-      && (!currentOnly || !['closed', 'expired', 'cancelled'].includes(item.status));
+      && (!inRecord || pending || isActiveDepositAssignment(item, today));
   }) : [];
   return {
     cards: deposits.map(deposit => {
       const id = String(deposit.depositId || deposit.id || '');
       return {
-        key: 'deposit:' + id, markup: personDepositCard(deposit, { showBalance }),
+        key: 'deposit:' + id, markup: personDepositCard(deposit, { showBalance: inRecord }),
         detail: {
           title: deposit.programName || 'Депозит',
           open: (root, currentPerson, onChanged) =>
@@ -1384,7 +1391,8 @@ export function getPersonLoyaltyCards(person = {}, { refresh = true, showBalance
         },
       };
     }),
-    refreshPromise: refresh && key ? listPersonDeposits(key) : null,
+    // Journal already fetches the visit's deposit snapshot for pricing.
+    refreshPromise: refresh && key && !inRecord ? listPersonDeposits(key) : null,
   };
 }
 export async function openDepositForPerson(root, person = null) {

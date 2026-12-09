@@ -479,11 +479,11 @@ export async function openPersonalAccountForPerson(root, person = {}, snapshot =
 }
 
 
-export function getPersonLoyaltyCards(person = {}, { refresh = true } = {}) {
+export function getPersonLoyaltyCards(person = {}, { refresh = true, surface = 'contact' } = {}) {
   const key = personKey(person);
   const account = key ? getCachedPersonalAccount(key) : null;
   return {
-    cards: account ? [{
+    cards: account && (surface !== 'record' || Number(account.balance) > 0 || Number(account.debtTotal) > 0) ? [{
       key: 'personal-account',
       markup: personalAccountVisualCard({
         person, balance: account.balance || 0, debt: account.debtTotal || 0,
@@ -492,7 +492,7 @@ export function getPersonLoyaltyCards(person = {}, { refresh = true } = {}) {
       }),
       detail: {
         title: 'Личный счёт',
-        open: (root, currentPerson) => openPersonalAccountForPerson(root, currentPerson),
+        open: (root, currentPerson, onChanged) => openPersonalAccountForPerson(root, currentPerson, null, onChanged),
       },
     }] : [],
     refreshPromise: refresh && key ? loadPersonalAccount(key) : null,

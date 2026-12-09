@@ -30,13 +30,13 @@ export function loyaltyNavigationItems() {
  * Single E-type registry. Each registered E module supplies its own Person
  * cards, detail body and opening action. Contacts never enumerate E types.
  */
-export async function collectPersonLoyaltyCards(person = {}, { refresh = true } = {}) {
+export async function collectPersonLoyaltyCards(person = {}, { refresh = true, surface = 'contact' } = {}) {
   const groups = await Promise.all(loyaltyNavigationItems().map(async ({ id }) => {
     const owner = await loadLoyaltyModule(id);
     if (typeof owner.getPersonLoyaltyCards !== 'function') {
       throw new Error(`Loyalty E "${id}" has no Person card contract`);
     }
-    const result = await owner.getPersonLoyaltyCards(person, { refresh });
+    const result = await owner.getPersonLoyaltyCards(person, { refresh, surface });
     if (!result || !Array.isArray(result.cards)) {
       throw new Error(`Loyalty E "${id}" returned an invalid Person card contract`);
     }

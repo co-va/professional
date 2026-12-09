@@ -1733,7 +1733,7 @@ async function renderPersonOverview(layer, baseRoot, key, options = {}) {
   }
 }
 
-async function openPersonRelationshipQ(root, person, detail, options = {}) {
+export async function openPersonRelationshipQ(root, person, detail, options = {}) {
   // The E owner supplies its original Q with full V actions. Contacts has
   // no Loyalty-specific type branches, menu copies, or business logic.
   if (typeof detail?.open === 'function') {

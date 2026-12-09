@@ -572,10 +572,10 @@ function personBonusDetail({ program = {}, participant = null }) {
 }
 
 
-export function getPersonLoyaltyCards(person = {}) {
+export function getPersonLoyaltyCards(person = {}, { surface = 'contact' } = {}) {
   const key = String(person?.key || person?.id || '').trim();
   return {
-    cards: getBonusAssignmentsForPerson(key).map(item => {
+    cards: getBonusAssignmentsForPerson(key, { includeHidden: surface === 'record' }).map(item => {
       const id = String(item.program?.id || '');
       return {
         key: 'bonus:' + id,

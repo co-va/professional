@@ -297,6 +297,8 @@ try {
   let journalProgramAssignment=null;
   let desktopJournalReadFailure=false;
   let journalCreditTransfer=null;
+  let journalAccountBalance=0;
+  let journalMorePrograms=false;
   let journalTestEventDeleted=false;
   let journalTestPeople=[];
   let journalTestNotes=[];
@@ -451,7 +453,16 @@ try {
             journalPriceSettlement={...journalPriceSettlement,items:[...journalPriceSettlement.items.filter(item=>item.sourceType!=='product'),...items],serviceTotal:19000+total,planTotal:15200+total};
           }
           return reply(journalTestRecords[0]);}
-        if(url.pathname.endsWith('/loyalty/deposits/person/smoke-journal-person'))return reply([{depositId:'smoke-price-deposit',programId:'smoke-price-program',programName:'Тестовая скидка 20%',person:{key:'smoke-journal-person'},status:'active',balance:journalCreditTransfer?.destination ? 36000 : 35000,fundedAt:'2026-01-01T10:00:00Z',terms:{termMode:'indefinite',benefitType:'discount',benefitValue:20},history:[]}]);
+        if(url.pathname.endsWith('/loyalty/personal-accounts/person/smoke-journal-person'))return reply({
+          personKey:'smoke-journal-person',balance:journalAccountBalance,debtTotal:0,movements:[],debts:[],
+        });
+        if(url.pathname.endsWith('/loyalty/deposits/person/smoke-journal-person')){
+          const deposit={depositId:'smoke-price-deposit',programId:'smoke-price-program',programName:'Тестовая скидка 20%',person:{key:'smoke-journal-person'},status:'active',balance:journalCreditTransfer?.destination ? 36000 : 35000,fundedAt:'2026-01-01T10:00:00Z',terms:{termMode:'indefinite',benefitType:'discount',benefitValue:20},history:[]};
+          return reply(journalMorePrograms ? [deposit,
+            {...deposit,depositId:'smoke-second-card',programName:'Вторая карта',terms:{termMode:'indefinite'}},
+            {...deposit,depositId:'smoke-expired-card',programName:'Истекла',status:'expired',terms:{termMode:'dated',termStartDate:'2020-01-01',termEndDate:'2020-12-31'}},
+          ] : [deposit]);
+        }
       }
       if(/\/business-state\/record-events\/[^/]+$/.test(url.pathname)&&r.request().method()==='PUT'){
         const {event}=r.request().postDataJSON();
@@ -3900,11 +3911,36 @@ try {
   await recordDeposit.waitFor({state:'visible'});
   assert.match(await recordDeposit.innerText(),/36\s*000\s*₽/);
   assert.equal(await page.locator('[data-record-view-program]').count(),0,'One deposit is an opening card, not a selector');
+  assert.equal(await page.locator('[data-record-assigned-programs] [data-person-program="personal-account"]').count(),0,'Zero account balance has no card in Journal');
   await recordDeposit.click();
   const depositDetail = page.locator('.loyalty-deposit-instance-q');
   await depositDetail.locator('[data-deposit-summary]').waitFor({state:'visible'});
   await depositDetail.evaluate(node => node.v2Close?.());
   console.log('PASS: an existing advance selects a deposit once; the visit shows its refreshed balance and opens the standard deposit detail');
+
+  journalMorePrograms=true;
+  journalAccountBalance=-13400;
+  await openPriceRecord();
+  const programRail=page.locator('[data-record-assigned-programs] [data-entity-card-rail]');
+  const recordAccount=programRail.locator('[data-person-program="personal-account"]');
+  await recordAccount.waitFor({state:'visible'});
+  assert.match(await recordAccount.innerText(),/13\s*400\s*₽/);
+  assert.equal(await programRail.locator('[data-person-program="deposit:smoke-expired-card"]').count(),0);
+  assert.equal(await programRail.locator('[data-person-program]').count(),3,'Two current deposits plus the nonzero account');
+  assert.equal(await page.locator('[data-record-view-program]').count(),0,'Multiple deposits do not restore the selector');
+  assert.ok(await programRail.evaluate(node=>node.scrollWidth>node.clientWidth),'Programs overflow horizontally within the rail');
+  await recordAccount.scrollIntoViewIfNeeded();
+  await recordAccount.click();
+  const accountDetail=page.locator('.loyalty-personal-account-q');
+  await accountDetail.locator('[data-personal-account-summary]').waitFor({state:'visible'});
+  await accountDetail.evaluate(node=>node.v2Close?.());
+  journalAccountBalance=2400;
+  await openPriceRecord();
+  await recordAccount.waitFor({state:'visible'});
+  assert.match(await recordAccount.innerText(),/2\s*400\s*₽/);
+  console.log('PASS: Journal shows a horizontal rail, active cards only, hides zero accounts and opens the standard Q for debt or credit');
+  journalMorePrograms=false;
+  journalAccountBalance=0;
 
   // A separate Desktop session over mocked business facts preserves Mobile tests.
   await page.clock.setSystemTime(new Date(2026,0,10,16,0));
