@@ -3266,33 +3266,30 @@ try {
   const calendarJan5 = page.locator('[data-journal-month-calendar] [data-calendar-date="2026-01-05"][data-calendar-current-month="true"]');
   const monthPager=page.locator('[data-journal-month-pager]');
   const monthSpace=monthPager.locator('[data-journal-mobile-day-current]');
+  const mobileListPager=page.locator('[data-journal-mobile-list-pager]');
+  const mobileListSpace=mobileListPager.locator('[data-journal-mobile-day-current]');
+  const currentPager=()=>monthPager.or(mobileListPager);
+  const currentPagerSpace=()=>currentPager().locator('[data-journal-mobile-day-current]');
   const assertPickerSelection = async id => {
     journalPicker = await openJournalPicker();
-    if(await monthSpace.count()){
-      assert.equal(await monthSpace.getAttribute('data-journal-mobile-day-current'),id);
-      assert.equal(await journalPicker.locator(`[data-journal-workplace-visible="${id}"]`).isChecked(),true);
-    }else{
-      assert.equal(await journalPicker.locator('[data-journal-workplace-choice][aria-pressed="true"]').getAttribute('data-journal-workplace-choice'), id);
-    }
+    assert.equal(await currentPagerSpace().getAttribute('data-journal-mobile-day-current'),id);
+    assert.equal(await journalPicker.locator(`[data-journal-workplace-visible="${id}"]`).isChecked(),true);
+    assert.ok(await journalPicker.locator('[data-journal-workplace-visible]').count()>1,'House offers visibility checkboxes, not a single selection');
   };
   const pickSpace = async id => {
-    if(await monthSpace.count()){
-      const check=journalPicker.locator(`[data-journal-workplace-visible="${id}"]`);
-      if(await check.isChecked())await closeJournalPicker(journalPicker);
-      else {
-        await check.click();
-        await journalPicker.waitFor({state:'detached'});
-      }
-      const prev=monthPager.locator('[data-journal-workplace-step="-1"]');
-      const next=monthPager.locator('[data-journal-workplace-step="1"]');
-      if(await monthSpace.getAttribute('data-journal-mobile-day-current')===id)return;
-      while(await prev.count()&&await prev.isEnabled())await prev.click();
-      while(await monthSpace.getAttribute('data-journal-mobile-day-current')!==id&&await next.count()&&await next.isEnabled())await next.click();
-      assert.equal(await monthSpace.getAttribute('data-journal-mobile-day-current'),id);
-      return;
+    const check=journalPicker.locator(`[data-journal-workplace-visible="${id}"]`);
+    if(await check.isChecked())await closeJournalPicker(journalPicker);
+    else {
+      await check.click();
+      await journalPicker.waitFor({state:'detached'});
     }
-    await journalPicker.locator(`[data-journal-workplace-choice="${id}"]`).click();
-    await journalPicker.waitFor({state:'detached'});
+    const prev=currentPager().locator('[data-journal-workplace-step="-1"]');
+    const next=currentPager().locator('[data-journal-workplace-step="1"]');
+    const shown=()=>currentPagerSpace().getAttribute('data-journal-mobile-day-current');
+    if(await shown()===id)return;
+    while(await prev.count()&&await prev.isEnabled())await prev.click();
+    while(await shown()!==id&&await next.count()&&await next.isEnabled())await next.click();
+    assert.equal(await shown(),id);
   };
   const assertListRecords = async expected => {
     await page.waitForFunction(count => document.querySelectorAll('[data-journal-list-record]').length === count, expected.length);
@@ -3462,6 +3459,14 @@ try {
   console.log('PASS: shared calendar icon opens the working schedule for the current workplace, with working time and selectable dates');
   await journalView('Список').click();
   await assertListRecords(['smoke-journal-record-b1', 'smoke-journal-record-b2']);
+  assert.equal(await mobileListSpace.getAttribute('data-journal-mobile-day-current'),'smoke-day-b');
+  const footerLayout=await mobileListPager.evaluate(node=>{
+    const list=node.previousElementSibling;
+    return Boolean(list?.matches('[data-journal-mobile-list-content][data-v2-body-scrollport]'))
+      && !node.closest('[data-v2-z-header]')
+      && node.getBoundingClientRect().top>=list.getBoundingClientRect().bottom-1;
+  });
+  assert.equal(footerLayout,true,'Mobile List uses a footer outside its scrolling records');
   const recordCard = page.locator('[data-journal-list-record="smoke-journal-record-b1"]');
   assert.equal(await recordCard.locator('.list-entry__overline').innerText(),longJournalWorkplace);
   assert.match(await recordCard.locator('.list-entry__main').innerText(),/Тестовый клиент[\s\S]*\+79999999999/);
@@ -3544,6 +3549,8 @@ try {
   console.log('PASS: Journal List standard fixed search, real filters, three sort options and clean Excel menu/export Q');
   await assertPickerSelection('smoke-day-b');
   await pickSpace('smoke-day-off');
+  await assertListRecords([]);
+  assert.equal(await mobileListSpace.getAttribute('data-journal-mobile-day-current'),'smoke-day-off','A checked workspace remains selectable even with no records');
   await journalView('День').click();
   assert.match(await page.locator('[data-journal-timeline-host]').innerText(), /Выходной день/, 'A workplace without a shift stays selected');
   await journalView('Месяц').click();

@@ -356,11 +356,16 @@ export function renderJournalList(root, { mode = 'flow', combined = false, workp
   root.dataset.journalListContext = 'professional';
   const desktop = isV2DesktopWorkspace(root.closest('[data-v2-app]'));
   root.toggleAttribute('data-journal-desktop-list-host', desktop);
-  const included = desktop && Array.isArray(workplaceIds) ? new Set(workplaceIds.map(String)) : null;
+  const included = Array.isArray(workplaceIds) ? new Set(workplaceIds.map(String)) : null;
   const catalog = getWorkplaces();
   const catalogById = new Map(catalog.map(item=>[String(item.key || ''),item]));
   const workplaces = included ? [...included].map(id=>catalogById.get(id)).filter(Boolean) : catalog;
   const inScope = id => !included || included.has(String(id || ''));
+  if (included && !workplaces.length) {
+    onRecords([]);
+    root.innerHTML = '<p role="status">Выберите рабочие пространства в домике.</p>';
+    return;
+  }
   const { kind, action, visit, payment, from, to } = filters;
   const allTime = filters.period === 'all';
   const records = kind === 'event' ? [] : getJournalListRecords({ workplaceId, from, to, allTime }).filter(record => {
@@ -376,8 +381,8 @@ export function renderJournalList(root, { mode = 'flow', combined = false, workp
     && (!period.from || event.date >= period.from) && (!period.to || event.date <= period.to)
     && eventMatchesSearch(event, query));
   const narrowed = Boolean(query.trim() || Object.values(filters).some(Boolean));
-  if ((desktop && !workplaces.length) || (!desktop && !records.length && !events.length)) {
-    root.innerHTML = `<p role="status">${desktop ? 'Выберите рабочие пространства в домике.' : narrowed ? 'Ничего не найдено.' : 'Записей и событий пока нет.'}</p>`;
+  if (!desktop && !records.length && !events.length) {
+    root.innerHTML = `<p role="status">${narrowed ? 'Ничего не найдено.' : 'Записей и событий пока нет.'}</p>`;
     return;
   }
   const paymentsByRecord = desktop && records.length ? indexActiveDDSMovementsBySource('record') : null;

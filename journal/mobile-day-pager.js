@@ -6,7 +6,7 @@ export function mobileDayWorkplacePages(catalog, activeIds, shownIds) {
     .sort((left, right) => Number(activeIds.has(String(right.key))) - Number(activeIds.has(String(left.key))));
 }
 
-export function mobileDayPager(pages, index, { graph = false, month = false, list = false } = {}) {
+export function mobileDayPager(pages, index, { graph = false, month = false, list = false, mobileList = false } = {}) {
   const page = pages[index];
   if (!page) return '';
   const count = pages.length;
@@ -19,10 +19,10 @@ export function mobileDayPager(pages, index, { graph = false, month = false, lis
     disabled: index + delta < 0 || index + delta >= count,
   });
   const position = arrows ? '<span aria-label="Пространство ' + (index + 1) + ' из ' + count + '">' + (index + 1) + '/' + count + '</span>' : '';
-  const mode=list?'списка':graph?'графика':month?'месяца':'дня';
-  const marker=list?'data-journal-list-pager':graph?'data-journal-graph-pager':month?'data-journal-month-pager':'data-journal-mobile-day-pager';
+  const mode=list||mobileList?'списка':graph?'графика':month?'месяца':'дня';
+  const marker=mobileList?'data-journal-mobile-list-pager':list?'data-journal-list-pager':graph?'data-journal-graph-pager':month?'data-journal-month-pager':'data-journal-mobile-day-pager';
   const home=list?'<span class="journal-list-workplace-icon" aria-hidden="true">'+WORKPLACES_ICON+'</span>':'';
-  return '<nav class="journal-mobile-day-pager" aria-label="Рабочие пространства '+mode+'" '+marker+(arrows||graph||list?'':' hidden')+'>'
+  return '<nav class="journal-mobile-day-pager" aria-label="Рабочие пространства '+mode+'" '+marker+(arrows||graph||list||mobileList?'':' hidden')+'>'
     + (arrows ? arrow(-1) : '')
     + '<output tabindex="-1" aria-live="polite" data-journal-mobile-day-current="' + escapeHtml(String(page.key)) + '">' + home + '<strong title="' + name + '">' + name + '</strong>' + position + '</output>'
     + (arrows ? arrow(1) : '') + '</nav>';

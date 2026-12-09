@@ -21,11 +21,11 @@ import { openJournalActionMenu, openJournalAuxiliary, openJournalRecordAction } 
 import { openNotice } from '../ui/modals/index.js';
 import { renderJournalMonth } from './месяц.js';
 import { openDesktopJournalSchedule } from './desktop-schedule.js';
-import { getJournalListRecords, renderJournalList } from './список.js';
+import { renderJournalList } from './список.js';
 import { bindJournalListQuery, journalListQuery, newJournalListView } from './list-controls.js';
 import { openJournalExcel } from './excel.js';
 import { openStandaloneSale } from '../core/sale/sale.js';
-import { mobileDayPager, mobileDayWorkplacePages, renderCalendarWorkplacePager } from './mobile-day-pager.js';
+import { bindWorkplacePager, mobileDayPager, mobileDayWorkplacePages, renderCalendarWorkplacePager } from './mobile-day-pager.js';
 
 const JOURNAL_CONTEXT_SCOPE = 'journal';
 const DESKTOP_DAY_CONTEXT_SCOPE = 'journal:desktop';
@@ -352,19 +352,14 @@ export function renderJournal(root, options = {}) {
 
   const openMobileWorkplaces = anchor => {
     const graph=activeView==='month'&&monthMode==='graph';
-    if (activeView === 'day' || activeView === 'month') {
-      return openJournalWorkplaceDropdown(anchor,{
-        ...dayWorkplaceScope(false),mode:'columns',includeAggregate:false,
-        onVisibility:(id,visible)=>{
-          setDayWorkplaceVisibility(false,id,visible);
-          if(graph) refreshMobileGraphScope?.();
-          else renderView();
-        },
-      });
-    }
-    const recordCounts={};const records=getJournalListRecords();
-    for(const record of records){const id=String(record?.workplaceId||'');if(id)recordCounts[id]=(recordCounts[id]||0)+1;}
-    return openJournalWorkplaceDropdown(anchor,{workplaces:getWorkplaces(),workplaceId:selectedWorkplaceId,mode:'list',includeAggregate:false,recordCounts,onSelect:selectWorkplace});
+    return openJournalWorkplaceDropdown(anchor,{
+      ...dayWorkplaceScope(false),mode:'columns',includeAggregate:false,
+      onVisibility:(id,visible)=>{
+        setDayWorkplaceVisibility(false,id,visible);
+        if(graph) refreshMobileGraphScope?.();
+        else renderView();
+      },
+    });
   };
 
   const openDesktopDayWorkplaces = anchor => openJournalWorkplaceDropdown(anchor,{
@@ -431,7 +426,8 @@ export function renderJournal(root, options = {}) {
     const wide = desktop();
     const mobileDay = !wide && activeView === 'day';
     const mobileCalendar = !wide && activeView === 'month';
-    const mobileWorkplaceView = mobileDay || mobileCalendar;
+    const mobileList = !wide && activeView === 'list';
+    const mobileWorkplaceView = mobileDay || mobileCalendar || mobileList;
     const activeIds = mobileWorkplaceView ? new Set(activeDayWorkplaces().map(item=>String(item.workplaceId))) : new Set();
     const pages = mobileWorkplaceView ? mobileDayWorkplacePages(
       getWorkplaces(), activeIds, mobileDaySelection || new Set([...activeIds,resolveWorkplaceChoice(selectedWorkplaceId)]),
@@ -661,18 +657,28 @@ export function renderJournal(root, options = {}) {
         renderCalendarWorkplacePager(viewRoot.querySelector('[data-journal-calendar-pager-host]'),pages,selectedWorkplaceId,selectWorkplace);
       }
     } else if (activeView === 'list') {
+      let listRoot=viewRoot;
+      if(mobileList){
+        viewRoot.innerHTML='<div data-journal-mobile-list-content data-v2-body-scrollport></div>'
+          +mobileDayPager(pages,pageIndex,{mobileList:true});
+        listRoot=viewRoot.querySelector('[data-journal-mobile-list-content]');
+        bindWorkplacePager(viewRoot,pages,pageIndex,id=>{
+          selectWorkplace(id);
+          root.querySelector('[data-journal-mobile-list-pager] output')?.focus({preventScroll:true});
+        });
+      }
       const renderList = () => {
         const listPages=wide ? dayWorkplaceScope(true).pages : [];
         const combined=wide && listView.combined;
         const selectedIndex=listPages.findIndex(item=>String(item.key)===desktopListWorkplaceId);
         const index=Math.max(0,selectedIndex);
         const page=listPages[index];
-        renderJournalList(viewRoot, {
+        renderJournalList(listRoot, {
           mode:listView.sort,combined,query:listView.query,filters:listView.filters,
           workplaceId:wide ? ALL_WORKPLACES_ID : selectedWorkplaceId,
           selectedRecordIds:wide ? desktopListSelectedIds : null,
           onRecords:records=>{ if(wide)desktopListVisibleRecords=records; },
-          workplaceIds:wide ? (combined ? listPages.map(place=>String(place.key)) : page ? [String(page.key)] : []) : null,
+          workplaceIds:wide ? (combined ? listPages.map(place=>String(place.key)) : page ? [String(page.key)] : []) : pageIndex>=0 ? [selectedWorkplaceId] : [],
           workplacePager:wide && page && !combined ? {pages:listPages,index,onSelect:id=>{
             desktopListWorkplaceId=id;
             setWorkplaceContext({scope:DESKTOP_DAY_CONTEXT_SCOPE,workplaceId:id});
