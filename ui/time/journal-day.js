@@ -197,8 +197,8 @@ function timelineColumnsFrame(names, body) {
     const label = escape((typeof value === 'string' ? value : value?.name) || 'Рабочее место');
     if (typeof value === 'string') return `<strong class="journal-day-columns__heading" title="${label}">${label}</strong>`;
     const title = value.clockLabel ? `${label}: ${escape(value.clockLabel)}` : label;
-    const clockHint = value.working ? `Рабочее время: ${title}` : 'Выходной. Часы задаются в графике';
-    const clock = `<button type="button" class="journal-day-columns__clock" data-journal-column-clock="${escape(value.workplaceId)}" data-ui-toolbar-picker data-v2-anchor-width="240" aria-label="${clockHint}" title="${clockHint}" ${value.working?'':'disabled'}>${WORKING_TIME_ICON}</button>`;
+    const clockHint = value.working ? `Рабочее время: ${title}` : `Сделать день рабочим: ${label}`;
+    const clock = `<button type="button" class="journal-day-columns__clock" data-journal-column-clock="${escape(value.workplaceId)}" data-ui-toolbar-picker data-v2-anchor-width="240" aria-label="${clockHint}" title="${clockHint}">${WORKING_TIME_ICON}</button>`;
     const metrics = (value.metrics || []).map(({text, label: description}) =>
       `<span title="${escape(description)}" aria-label="${escape(description)}">${escape(text)}</span>`).join('<span class="journal-day-columns__metric-divider" aria-hidden="true">|</span>');
     return `<div class="journal-day-columns__heading journal-day-columns__heading--working" title="${title}">

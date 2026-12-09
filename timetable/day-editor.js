@@ -93,15 +93,22 @@ export function openTimetableDayTimeEditor({
   const workingDays = getDays();
   const existing = getDay(workingDays, id, day);
   if (existingOnly && !existing) return null;
-  const current = getDayTime(existing, workplaces) || resolveWorkplaceTime(workplaces, id);
+  const conflictX = conflictPresentation === 'x';
+  const workplace = workplaces.find(item => String(item?.key || '') === id);
+  if (conflictX && !workplace) return null;
+  const creatingFromColumn = conflictX && !existing;
+  const originalTime = getDayTime(existing, workplaces);
+  const current = originalTime || resolveWorkplaceTime(workplaces, id)
+    || (creatingFromColumn ? { from: '00:00', to: '00:00' } : null);
   if (!current) return null;
 
   return openDayWorkplaceTime({
     anchor,
-    title: 'Время работы',
+    title: creatingFromColumn ? `Рабочий день · ${workplace.name || 'Рабочее пространство'}` : 'Время работы',
+    saveLabel: creatingFromColumn ? 'Сделать рабочим' : 'Сохранить',
     from: current.from,
     to: current.to,
-    minuteStep: conflictPresentation === 'x' ? 1 : 15,
+    minuteStep: conflictX ? 1 : 15,
     onSave: ({ from, to }) => {
       if (!isValidRange(from, to)) return { ok: false, message: 'Окончание должно быть позже начала.' };
 
@@ -114,22 +121,24 @@ export function openTimetableDayTimeEditor({
         };
       }
 
-      const latestDays = existingOnly ? getDays() : workingDays;
+      const latestDays = existingOnly || conflictX ? getDays() : workingDays;
       const latest = getDay(latestDays, id, day);
-      if (existingOnly) {
-        const latestTime = getDayTime(latest, getWorkplaces());
-        if (latestTime?.from !== current.from || latestTime?.to !== current.to) {
+      const latestWorkplaces = conflictX ? getWorkplaces() : workplaces;
+      if (existingOnly || conflictX) {
+        const latestTime = getDayTime(latest, latestWorkplaces);
+        const stale = Boolean(latest) !== Boolean(existing)
+          || latestTime?.from !== originalTime?.from || latestTime?.to !== originalTime?.to;
+        if (stale || (conflictX && !latestWorkplaces.some(item => String(item?.key || '') === id))) {
           return { ok: false, message: 'График изменился. Откройте рабочее время заново.' };
         }
       }
-      const conflictX = conflictPresentation === 'x';
       const scheduleRows = conflictX
-        ? dayEntries(day, latestDays, getWorkplaces()).map(entry => ({ ...entry, date: day }))
+        ? dayEntries(day, latestDays, latestWorkplaces).map(entry => ({ ...entry, date: day }))
         : latestDays;
       const schedule = getScheduleConflicts(scheduleRows, { workplaceId: id, date: day, from, to });
       if (schedule.length) {
         if (conflictX && applyTimetableWorkingDays({
-          dates: [day], workplaceId: id, base: { from, to }, timeCorrection: 'existing',
+          dates: [day], workplaceId: id, base: { from, to }, timeCorrection: creatingFromColumn ? 'new' : 'existing',
           workingDays: latestDays, conflictPresentation: 'x',
           onSave: () => {
             const saved = getDayTime(getDay(getDays(), id, day), getWorkplaces());
@@ -153,7 +162,7 @@ export function openTimetableDayTimeEditor({
 }
 
 export function openTimetableDayColumnTime(options = {}) {
-  return openTimetableDayTimeEditor({ ...options, existingOnly: true, conflictPresentation: 'x' });
+  return openTimetableDayTimeEditor({ ...options, conflictPresentation: 'x' });
 }
 
 export function openTimetableDayEditor({
