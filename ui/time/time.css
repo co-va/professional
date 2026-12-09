@@ -27,8 +27,9 @@
 .v2-app--workspace>.v2-layer-portal.is-anchored .modal--time-range-sheet .modal-title{margin:0}
 .v2-app--workspace>.v2-layer-portal.is-anchored .modal--time-range-sheet .modal-title h2{font-size:14px;line-height:20px;font-weight:650;color:var(--text)}
 .v2-app--workspace>.v2-layer-portal.is-anchored .modal--time-range-sheet .form-error:empty{display:none}
-.day-workplace-time-actions{display:flex;align-items:center;gap:8px}
-.day-workplace-time-actions>[data-day-workplace-time-save]{margin-inline-start:auto}
+.day-workplace-time-actions{display:grid;grid-template-columns:minmax(0,1fr) max-content;align-items:center;gap:8px}
+.v2-app--workspace .modal--time-range-sheet .day-workplace-time-actions>[data-day-workplace-time-off]{grid-column:1;grid-row:1;justify-self:start;margin:0}
+.v2-app--workspace .modal--time-range-sheet .day-workplace-time-actions>[data-day-workplace-time-save]{grid-column:2;grid-row:1;justify-self:end;margin:0}
 /* Current-time marker uses the same geometry as Record overlays; no hit area. */
 .time-timeline__now-track{z-index:4}
 .time-timeline__now{position:absolute;left:0;right:0;height:0;border-top:1px solid #E53935;pointer-events:none}
