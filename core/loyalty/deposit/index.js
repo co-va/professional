@@ -1108,7 +1108,7 @@ function bindDepositTools(layer, settings, desktop) {
     // The card itself already displays the name. Keep the dialog's accessible title.
     layer.setAttribute('data-q-compact-header', '');
     layer.setAttribute('data-q-controls-below-back', '');
-    titleHost.innerHTML = `<div class="ui-header-actions" data-deposit-mobile-tools data-v2-layer-gesture-ignore>${controls}</div>`;
+    titleHost.innerHTML = `<div data-q-control-row data-deposit-mobile-tools data-v2-layer-gesture-ignore>${controls}</div>`;
   }
   const visible = header.querySelector('[data-deposit-desktop-visible]');
   visible?.addEventListener('change', async () => {

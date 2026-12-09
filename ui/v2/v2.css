@@ -2535,7 +2535,7 @@
  .v2-app--workspace [data-q-compact-header][data-q-controls-below-back]>[data-v2-q-header]>[data-v2-q-header-content]{
   grid-column:1/-1!important;grid-row:2;padding-left:0!important;
  }
- .v2-app--workspace [data-q-compact-header][data-q-controls-below-back]>[data-v2-q-header]>[data-v2-q-header-content]>.ui-header-actions{
+ .v2-app--workspace [data-q-compact-header][data-q-controls-below-back]>[data-v2-q-header]>[data-v2-q-header-content]>[data-q-control-row]{
   display:flex;align-items:center;justify-content:space-between;flex-wrap:nowrap;min-width:0;width:100%;min-height:var(--ui-button-height);
  }
 }
