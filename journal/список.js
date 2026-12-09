@@ -7,7 +7,10 @@ import { getEvents } from '../core/event/index.js';
 import { getWorkplaces } from '../core/workplace-time.js';
 import { recordPersonDisplay } from '../core/people/presentation.js';
 import { getRecordPaymentState } from '../core/finance/index.js';
-import { getRecordsInRange } from '../core/record/index.js';
+import { getAllRecordEvents, getRecordsInRange } from '../core/record/index.js';
+import { getPeople } from '../core/people/data.js';
+import { getProfile } from '../core/profile/data.js';
+import { indexCreationAccounts, recordCreationDetails } from './record-origin.js';
 import { isRecordCompletedSide, recordActivityTime, recordAppointmentTime, recordListStatusClass } from '../core/record/index.js';
 import { recordCriteria } from './record-criteria.js';
 
@@ -137,12 +140,31 @@ function renderDesktopRows(root, items, workplaces, focused, narrowed, workplace
     ? root.querySelector('.ui-data-table--compact') : null;
   const previousScrollTop = previousViewport?.scrollTop || 0;
   root.dataset.journalListWorkplace=viewKey;
-  const rows=items.map(({kind,value,payment},index)=>{
+  const records=items.filter(item=>item.kind==='record');
+  const profile=records.length?getProfile():null;
+  const people=records.length?getPeople():[];
+  const peopleById=new Map(people.map(person=>[String(person.key),person]));
+  const peopleByAccount=indexCreationAccounts(people);
+  const createdByRecord=new Map();
+  if(records.length)for(const event of getAllRecordEvents()){
+    if(event.type!=='created')continue;
+    const id=String(event.recordId);
+    const previous=createdByRecord.get(id);
+    if(!previous||Date.parse(event.at)<Date.parse(previous.at))createdByRecord.set(id,event);
+  }
+  const rows=items.map(({kind,value,payment,zone},index)=>{
     if(kind==='event')return {
       kind,id:value.id,workplace:workplaceNames.get(String(value.workplaceId)),focused:items[index]===focused,date:shortDate(value.date),time:eventTime(value),name:eventTitle(value),phone:'',
-      services:value.description || 'Событие',amount:'',fill:eventFill(value),statusClass:'journal-list-table-event',
+      services:value.description || 'Событие',amount:'',author:'',created:'',fill:eventFill(value),statusClass:'journal-list-table-event',
     };
+    const origin=recordCreationDetails(value,{
+      createdEvent:createdByRecord.get(String(recordId(value))),
+      owner:peopleById.get(String(value.personKey||value.person?.key||'')),
+      profile,peopleByAccount,timeZone:zone,
+    });
+    const creationDate=/^\d{4}-\d{2}-\d{2}$/.test(origin.date)?shortDate(origin.date):origin.date;
     return {
+      author:origin.displayName||'—',created:[creationDate,origin.time].filter(Boolean).join(' – '),
       kind,id:recordId(value),workplace:workplaceNames.get(String(value.workplaceId)),date:shortDate(value.date),time:[value.from,value.to].filter(Boolean).join(' – '),
       name:recordPersonDisplay(value).title,phone:value.person?.phone || '',
       services:(Array.isArray(value.procedures)?value.procedures:[]).map(item=>item.name||item.title||'').filter(Boolean).join(', '),
@@ -176,6 +198,7 @@ function renderDesktopRows(root, items, workplaces, focused, narrowed, workplace
         return stacked(`<button type="button" data-table-cell-single-line ${action} title="${escapeHtml(row.name)}">${escapeHtml(row.name)}</button>`,row.phone);
       }},
       {key:'services',...pairedHeading('Услуги','Сумма'),sortable:false,render:row=>stacked(singleLine(row.services),row.amount,'journal-list-stack--services')},
+      {key:'origin',...pairedHeading('Кто записал','Дата и время'),sortable:false,render:row=>stacked(singleLine(row.author),row.created,'journal-list-stack--date')},
     ],
     sections:[{
       label:name, rows, emptyText:narrowed?'Ничего не найдено':'Записей и событий пока нет',

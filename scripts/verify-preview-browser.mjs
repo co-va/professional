@@ -3841,8 +3841,12 @@ try {
   const desktopClientCode='D012';
   const desktopClientName='Клиент для Desktop';
   const desktopClientSurname='ДлиннаяФамилияКотораяМожетНеПоместитьсяВКолонке';
-  journalTestPeople=[...journalTestPeople,{key:'desktop-journal-person',uei:desktopClientCode,name:desktopClientName,surname:desktopClientSurname}];
+  journalTestPeople=[...journalTestPeople,
+    {key:'desktop-journal-person',uei:desktopClientCode,name:desktopClientName,surname:desktopClientSurname},
+    {key:'desktop-journal-creator',name:'Автор тестовой записи',accounts:['desktop-creator-account']},
+  ];
   const desktopEntry={...unassignedVisit,id:'desktop-journal-a',workplaceId:'smoke-day-a',date:'2026-01-05',from:'10:00',to:'11:00',
+    createdAt:'2026-01-02T18:43:00Z',createdBy:{type:'user',accountId:'desktop-creator-account'},
     personKey:'desktop-journal-person',person:{id:'not-a-client-code',name:'Имя из старой записи',phone:'+79999999999'}};
   journalTestEvents=[{id:'desktop-journal-event',title:'Событие для Desktop',description:'Проверяем боковое превью',date:'2026-01-05',from:'13:00',to:'13:30',workplaceId:'smoke-day-b',color:'#9D4EDD'}];
   journalTestRecords=[desktopEntry,{...desktopEntry,id:'desktop-journal-old',date:'2025-08-03'},...Array.from({length:24},(_,index)=>({
@@ -4384,7 +4388,7 @@ try {
   assert.equal(await listPager.locator('output strong').textContent(),listA);
   assert.match(await listPager.locator('output').innerText(),/1\/2/);
   assert.equal(await listPager.locator('output svg').count(),1,'Workspace house icon lives in the table header');
-  assert.equal(await desktopJournalList.locator('thead tr:last-child th[data-table-column]').count(),4,'Selection plus three paired content columns');
+  assert.equal(await desktopJournalList.locator('thead tr:last-child th[data-table-column]').count(),5,'Selection plus four paired content columns');
   assert.equal(await desktopJournalList.locator('tbody tr').count(),1,'Ordinary list only shows the current checked workplace');
   const verifyListColumns=async combined=>{
     const layout=await desktopJournalList.locator('table').evaluate(table=>{
@@ -4398,7 +4402,7 @@ try {
         amountBelow:amount.getBoundingClientRect().top>serviceLabel.getBoundingClientRect().top,
         amountLeft:getComputedStyle(amount).textAlign==='left',amountWeight:Number(getComputedStyle(amount).fontWeight)};
     });
-    assert.deepEqual(layout.heading,[['Дата','Время'],['Клиент / событие','Телефон'],['Услуги','Сумма']]);
+    assert.deepEqual(layout.heading,[['Дата','Время'],['Клиент / событие','Телефон'],['Услуги','Сумма'],['Кто записал','Дата и время']]);
     assert.equal(layout.headerCase,'uppercase','Paired labels keep the standard table heading casing');
     assert.match(layout.time,/^\d\d:\d\d – \d\d:\d\d$/);
     assert.ok(layout.inView&&layout.fullTime&&layout.amountBelow&&layout.amountLeft&&layout.amountWeight>=700,
@@ -4448,9 +4452,11 @@ try {
     const parts=[...stack.children];
     return {key:cell.dataset.tableColumn,parts:parts.map(p=>p.textContent),stacked:parts.length===2&&parts[0].getBoundingClientRect().top<parts[1].getBoundingClientRect().top};
   }));
-  assert.deepEqual(blocks.map(block=>block.key),['date','name','services']);
+  assert.deepEqual(blocks.map(block=>block.key),['date','name','services','origin']);
   assert.ok(blocks.every(block=>block.stacked),JSON.stringify(blocks));
   assert.equal(blocks[1].parts[1],'+79999999999');
+  assert.equal(blocks[3].parts[0],'Автор тестовой записи');
+  assert.match(blocks[3].parts[1],/^02\.01\.(?:20)?26 – 21:43$/,'Creation moment is separate from the visit and uses workplace time');
   await listNext.click();
   assert.equal(await listPager.locator('output strong').textContent(),listB);
   assert.equal(await desktopJournalList.locator('tbody tr').filter({hasText:desktopClientName}).count(),0);
@@ -4468,6 +4474,7 @@ try {
   assert.ok(listViewport.canScroll&&listViewport.delta<=1&&listViewport.position==='sticky','Desktop list scrolls rows under a fixed shared header '+JSON.stringify(listViewport));
 
   const desktopEventRow=desktopJournalList.locator('tbody tr').filter({hasText:'Событие для Desktop'});
+  assert.equal((await desktopEventRow.locator('td[data-table-column="origin"]').innerText()).trim(),'','Events do not show recording provenance');
   await desktopEventRow.locator('td[data-table-column="date"]').click();
   const desktopEventQ=page.locator('[data-v2-q="true"]').filter({has:page.locator('[data-event-view-host]')});
   await desktopEventQ.waitFor({state:'visible'});

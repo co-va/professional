@@ -5,6 +5,7 @@ import {
 } from '../ui/ui.js';
 import { getRecordsInRange, getRecordEvents, refreshRecordsFromServer } from '../core/record/index.js';
 import { moveDesktopQTool } from '../ui/v2/z-layout.js';
+import { actorName, indexCreationAccounts, recordCreationDetails, splitMoment } from './record-origin.js';
 import { actionLabels, visitLabels, paymentLabels, recordCriteria } from './record-criteria.js';
 import { getWorkplaces } from '../core/workplace-time.js';
 import { getPeople } from '../core/people/data.js';
@@ -17,28 +18,6 @@ const integrationLabels={
   'account-journal':'Приложение','user':'Приложение',
   'journal':'Журнал','manual':'Журнал',
 };
-function splitMoment(value,timeZone=''){
-  const date=new Date(String(value||''));
-  if(!Number.isFinite(date.getTime()))return {date:'',time:''};
-  const parts=new Intl.DateTimeFormat('ru-RU',{
-    timeZone:timeZone||'UTC',year:'numeric',month:'2-digit',day:'2-digit',
-    hour:'2-digit',minute:'2-digit',hourCycle:'h23',
-  }).formatToParts(date);
-  const key=Object.fromEntries(parts.map(part=>[part.type,part.value]));
-  return {date:[key.year,key.month,key.day].join('-'),time:key.hour+':'+key.minute};
-}
-function actorName(actor,record,person,profile){
-  const name=String(actor?.name||actor?.displayName||'').trim();
-  if(name)return name;
-  const profileId=String(actor?.profileId||'');
-  const accountId=String(actor?.accountId||'');
-  if(profile && (profileId && [profile.id,profile.key].includes(profileId)
-    || accountId && accountId===profile.platformAccountId))
-    return [profile.name,profile.surname].filter(Boolean).join(' ');
-  if(accountId && Array.isArray(person.accounts) && person.accounts.includes(accountId))
-    return [person.name,person.surname].filter(Boolean).join(' ');
-  return String(record?.historicalCreatorName||'');
-}
 function quotedServicesTotal(record){
   if(record?.historicalQuotedTotal!==undefined && record?.historicalQuotedTotal!==null
     && record?.historicalQuotedTotal!=='')return Number(record.historicalQuotedTotal);
@@ -49,7 +28,9 @@ function quotedServicesTotal(record){
 }
 function getRows(from,to,{action='',visit='',payment='',workplaceId='',recordIds=null}={}){
   const catalog=getWorkplaces();
-  const persons=new Map(getPeople().map(person=>[String(person.key),person]));
+  const people=getPeople();
+  const persons=new Map(people.map(person=>[String(person.key),person]));
+  const peopleByAccount=indexCreationAccounts(people);
   const profile=getProfile();
   const selected=recordIds ? new Set(recordIds.map(String)) : null;
   return getRecordsInRange({from,to,workplaceId}).flatMap(record=>{
@@ -64,13 +45,11 @@ function getRows(from,to,{action='',visit='',payment='',workplaceId='',recordIds
     const place=catalog.find(w=>String(w.key)===String(record.workplaceId));
     const timezone=String(place?.timeZone||'');
     const createdEvent=events.find(event=>event.type==='created');
-    const created=splitMoment(record.createdAt||createdEvent?.at,timezone);
+    const created=recordCreationDetails(record,{createdEvent,owner,profile,peopleByAccount,timeZone:timezone});
     const changedEvent=[...events].reverse().find(event=>
       event.type==='cancelled'||event.type==='rescheduled');
     const changed=splitMoment(changedEvent?.at,timezone);
     const actionStatus=actionLabels[actionForExport]||'Записался';
-    const creator=String(record.historicalCreatorName||'')
-      ||actorName(record.createdBy||createdEvent?.actor,record,owner,profile);
     const changer=String(record.historicalChangedBy||'')
       ||(changedEvent?actorName(changedEvent.actor,{},owner,profile):'');
     return [{
@@ -82,9 +61,9 @@ function getRows(from,to,{action='',visit='',payment='',workplaceId='',recordIds
       phone:String(record.person?.phone||owner.phones?.[0]||''),
       email:String(record.person?.email||owner.emails?.[0]||''),
       date:String(record.date||''),from:String(record.from||''),to:String(record.to||''),
-      creatorName:creator,
-      createdDate:String(record.historicalCreatedDate||created.date||''),
-      createdTime:String(record.historicalCreatedTime||created.time||''),
+      creatorName:created.name,
+      createdDate:created.date,
+      createdTime:created.time,
       actionStatus,changedBy:changer,
       changedDate:String(record.historicalChangedDate||changed.date||''),
       changedTime:String(record.historicalChangedTime||changed.time||''),
