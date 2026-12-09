@@ -2540,6 +2540,8 @@
  }
 }
 
+[data-v2-q-body] [data-q-footer-end]{display:flex;justify-content:flex-end;align-items:center}
+
 /* Optional compact action in the shared Q navigation row. */
 [data-v2-q-header]>[data-v2-q-navigation-action]{display:flex;align-items:center;justify-content:flex-end;min-width:0}
 @media (max-width:767px), (max-height:599px){

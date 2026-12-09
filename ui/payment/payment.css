@@ -50,6 +50,3 @@
   }
 }
 
-@media (max-width:767px), (max-height:599px){
-  .loyalty-deposit-instance-q .deposit-instance-footer{display:flex;justify-content:flex-end}
-}

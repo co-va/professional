@@ -1089,10 +1089,19 @@ function depositInstanceSettings(root, layer, deposit, effectiveVisible, render,
   };
 }
 
+function depositDeleteFooter(desktop) {
+  const remove = button('Удалить', {
+    variant: 'danger', className: desktop ? '' : 'ui-button--content-width', data: 'data-deposit-instance-delete data-ui-keyboard-action="auxiliary"',
+  });
+  return desktop ? actionBlock(remove, { className: 'deposit-instance-footer' })
+    : `<div class="deposit-instance-footer" data-q-footer-end>${remove}</div>`;
+}
+
 function bindDepositTools(layer, settings, desktop) {
   const titleHost = layer.querySelector('[data-v2-q-header-content]');
   const header = titleHost?.parentElement;
-  if (!header) return;
+  const sheet = header?.closest('.v2-layer--standard');
+  if (!sheet) return;
   const title = `<h2 class="v2-q-title">${escapeHtml(settings.title)}</h2>`;
   const controls = `
       ${compactCheck({ label: 'Показать', checked: settings.checked, data: 'data-deposit-desktop-visible', aria: 'Показать карту клиенту' })}
@@ -1100,14 +1109,14 @@ function bindDepositTools(layer, settings, desktop) {
         ${compactButton({ kind: 'payment', data: 'data-deposit-desktop-payment title="Платёж / Возврат"', aria: 'Платёж / Возврат' })}
       </div>`;
   if (desktop) {
-    layer.removeAttribute('data-q-compact-header');
-    layer.removeAttribute('data-q-controls-below-back');
+    sheet.removeAttribute('data-q-compact-header');
+    sheet.removeAttribute('data-q-controls-below-back');
     titleHost.innerHTML = `<div class="desktop-q-heading">${title}</div>
       <div class="desktop-q-toolbar" data-v2-layer-gesture-ignore>${controls}</div>`;
   } else {
     // The card itself already displays the name. Keep the dialog's accessible title.
-    layer.setAttribute('data-q-compact-header', '');
-    layer.setAttribute('data-q-controls-below-back', '');
+    sheet.setAttribute('data-q-compact-header', '');
+    sheet.setAttribute('data-q-controls-below-back', '');
     titleHost.innerHTML = `<div data-q-control-row data-deposit-mobile-tools data-v2-layer-gesture-ignore>${controls}</div>`;
   }
   const visible = header.querySelector('[data-deposit-desktop-visible]');
@@ -1202,9 +1211,7 @@ async function openDepositQ(root, depositId, onChanged = () => {}, { initial = n
       depositHeaderContext({ title: deposit.programName || 'Депозит' }),
       personDepositCard(deposit, { interactive: true, summary: true }),
       v2Section('История', historyListMarkup(deposit, items)),
-      actionBlock(button('Удалить', {
-        variant: 'danger', className: desktop ? '' : 'ui-button--content-width', data: 'data-deposit-instance-delete data-ui-keyboard-action="auxiliary"',
-      }), { className: 'deposit-instance-footer' }),
+      depositDeleteFooter(desktop),
     ]);
     bindDepositTools(layer, settings, desktop);
     bindDepositHistory(host, items, { deposit, onSaved: async () => {
