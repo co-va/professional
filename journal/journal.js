@@ -510,7 +510,8 @@ export function renderJournal(root, options = {}) {
     const stepMobileDay = (delta,focus=false) => {
       const target = pages[pageIndex + delta];
       if (!target || root.querySelector('[data-record-creation-flow]')) return;
-      mobileDayDirection = delta;
+      // A button is an immediate navigation control; only touch conveys motion.
+      mobileDayDirection = focus ? 0 : delta;
       selectWorkplace(String(target.key));
       if (focus) root.closest('[data-v2-z]')?.querySelector('[data-journal-mobile-day-current]')?.focus({preventScroll:true});
     };
