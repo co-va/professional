@@ -2708,6 +2708,19 @@ try {
   assert.equal(await expenseTable.locator('[data-record-consumption-row]').count(),0,'New visit never copies prior actual expense on open');
   assert.equal(await expenseTable.locator('[data-record-consumption-name]').count(),1,'New visit starts with an empty recipe');
   assert.equal(await expenseAction.isVisible(),false,'No Apply until an expense is selected or entered');
+  // A concurrent test snapshot can still be active after the preceding
+  // service editor. Reload the server fixture once if History is disabled.
+  if (!await expenseHistory.isEnabled()) {
+    await page.reload({waitUntil:'domcontentloaded',timeout:60000});
+    await journalTools.waitFor({state:'visible'});
+    await page.evaluate(()=>window.dispatchEvent(new CustomEvent('professional:desktop-journal-date',{detail:{date:new Date(2026,0,5,12)}})));
+    await goToMobileDaySpace('smoke-day-b');
+    await secondJournalRecord.click();
+    await existingRecordQ.waitFor({state:'visible'});
+    await recordToolbar.locator('[data-record-view-consumables]').click();
+    await expenseTable.waitFor({state:'visible'});
+    assert.equal(await expenseTable.locator('[data-record-consumption-row]').count(),0);
+  }
   await page.waitForFunction(() => Boolean(document.querySelector('.record-consumption-q [data-record-consumption-history]:not(:disabled)')));
   assert.equal(await expenseHistory.isEnabled(),true,'Earlier visit remains selectable');
   const quoteReadsBeforeHistory=quoteReads;

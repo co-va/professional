@@ -92,10 +92,11 @@ assert.match(journalSource, /label: 'Сумма', value: formatRubles\(total\), 
   'Day/Month Z-report keeps its existing receipt layout');
 assert.doesNotMatch(journalSource, /label: 'Стоимость услуг и товаров'/,
   'No unapproved receipt group may be introduced');
-assert.match(journalSource, /actions: isDayOff && !hasUsage \? \[\] : \[/,
-  'Historical records on a day without a WorkPlan must keep the Day report action');
-assert.match(journalSource, /dayViewState\.busyWorkplaces\.has\(String\(selectedWorkplaceId \|\| ''\)\)/,
-  'A single-workplace report must use its own occupancy, not other workplaces');
+assert.match(journalSource, /activeIds = new Set\(\[\s*\.\.\.\[\.\.\.allRecords, \.\.\.relevantDays\]/,
+  'Historical records on days without a WorkPlan still form report groups');
+assert.match(journalSource, /records = paymentStates\.map/);
+assert.match(journalSource, /allPaymentStates\.filter\(\(\{record\}\) => String\(record\?\.workplaceId \|\| ''\) === workplaceId\)/,
+  'A report group is scoped to its own workplace');
 
 const recordFlowSource = readFileSync('core/records/records.js', 'utf8');
 assert.match(recordFlowSource, /const unchangedSchedule = currentRecord && !recordScheduleChanged\(currentRecord, state\)/,
@@ -136,7 +137,7 @@ for(const markup of [single,aggregate]){
 }
 assert.match(daySource, /openRecordView\(source, \{ onClose: rerender, presentation: 'q', allowPersonHistory: true \}\)/);
 assert.match(journalSource, /groups\.push\(reportGroup\('', 'Итого', true\)\)/);
-assert.match(journalSource, /if\(report\)report\.disabled=dayViewState\.busyWorkplaces\.size===0/);
+assert.match(journalSource, /if\(report\)report\.disabled=usages\.length===0 && !activeIds\.size && !hasSales/);
 assert.match(css, /\.time-timeline--columns \.time-timeline__slot\{[^}]*pointer-events:none/);
 assert.match(css, /\.journal-work-field\{[^}]*z-index:0/);
 assert.doesNotMatch(css, /\.journal-work-columns\{[^}]*z-index:2/);
