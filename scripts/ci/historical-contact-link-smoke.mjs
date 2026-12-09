@@ -110,7 +110,10 @@ assert.equal(calls.filter(([_,method])=>method==='PUT').length,2);
 out('Repeat is idempotent and changed visit, changed target and conflicting links are rejected',true);
 
 stub.history = query => query.entityType === 'person' ? [archived('unknown-source')] : [];
-await assert.rejects(repair.saveHistoricalLink(missing,target),/не найдена/);
+const noEvidenceVisit=visit('without-proof','unknown-person-key');
+stored.records.push(noEvidenceVisit);
+await assert.rejects(repair.saveHistoricalLink(noEvidenceVisit,target),/не найдена/);
+stored.records.pop();
 assert.equal(calls.filter(([_,method])=>method==='PUT').length,2);
 out('Missing archived proof prevents every write',true);
 for(const [name] of cases) console.log('PASS:',name);
@@ -212,3 +215,32 @@ assert.equal(written.length,2);
 assert.deepEqual(new Set(registry.getMembers('1033')),new Set(['registered','phone-only','first-owner','name-only'].map(pm)));
 assert.equal(registry.getUEI('person','namesake'),'1034');
 console.log('PASS: existing exact chains read as one without writes; successive new links carry all members; detached and unrelated identities do not merge');
+
+const separated = makeState();
+separated.people=[{key:client,name:'Татьяна',phones:['+70000000001']},
+  {key:client2,name:'Другая Татьяна',phones:['+70000000002']},
+  {key:'live-name-only',name:'Татьяна',phones:[]}];
+separated.records=[
+  {id:'september',date:'2026-09-27',from:'14:00',person:{key:'old-no-audit',name:'Татьяна'}},
+  {id:'unrelated',date:'2026-10-07',from:'16:00',person:{key:'myself',name:'Меня'}},
+  {id:'other-name',date:'2026-09-27',from:'14:00',person:{key:'namesake-phone',name:'Татьяна',phone:'+70000000002'}},
+  {id:'live-history',date:'2026-08-03',from:'10:00',person:{key:'live-name-only',name:'Татьяна'}},
+];
+const filtered=repair.indexHistoricalLinkOptions(separated,[],target).options;
+assert.deepEqual(filtered.map(x=>x.visit.id),['september','live-history']);
+const selectSept={sourceKey:'old-no-audit',recordId:'september',event:null};
+const map = repair.prepareHistoricalLink(separated,selectSept,target);
+assert.equal(map.store.relations['person:old-no-audit'],'1107');
+assert.equal(map.store.relations['person:myself'],undefined);
+assert.throws(()=>repair.prepareHistoricalLink(separated,{sourceKey:'namesake-phone',recordId:'other-name'},target),/не совпадает/);
+const misfiled=structuredClone(separated);
+misfiled.uei.relations['person:old-no-audit']='1108';
+misfiled.uei.entities['1108'].members.push('person:old-no-audit');
+assert.throws(()=>repair.prepareHistoricalLink(misfiled,selectSept,target),/другую связь/);
+misfiled.uei.entities['1108'].history.push({key:'person:old-no-audit',historicalLink:{date:'2026-09-27'},identifiers:[]});
+const fixed=repair.prepareHistoricalLink(misfiled,selectSept,target).store;
+assert.equal(fixed.relations['person:old-no-audit'],'1107');
+assert.equal(fixed.relations['person:'+client2],'1108');
+assert.ok(!fixed.entities['1108'].members.includes('person:old-no-audit'));
+assert.deepEqual(misfiled.records,separated.records);
+console.log('PASS: confirmed paid-visit source can be selected even without a deletion snapshot; excludes unrelated contacts and conflicting phones; only a previously recovered archive alias may change its existing link');

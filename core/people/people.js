@@ -2097,7 +2097,7 @@ function openPersonEdit(baseRoot, key, callbacks = {}) {
   });
 
   if (archivedSlot) {
-    void listHistoricalLinkOptions().then(options => {
+    void listHistoricalLinkOptions(person).then(options => {
       if (!layer.isConnected || !options.length) return;
       archivedOptions = new Map(options.map(item => [item.sourceKey,item]));
       const spaces = new Map(getWorkplaces().map(item => [String(item.key), item.name]));
@@ -2113,7 +2113,8 @@ function openPersonEdit(baseRoot, key, callbacks = {}) {
         options: [{value:'',label:'Выбрать старую карточку'},...options.map(item => {
           const details = [...new Set(item.recent.map(visitLabel).filter(Boolean))].slice(0,2);
           const phone = item.phoneTail ? `тел. •${item.phoneTail}` : '';
-          return {value:item.sourceKey,label:[item.code,item.name].filter(Boolean).join(' '),meta:[phone,details.join(' / ')].filter(Boolean).join(' · ')};
+          const fromCode = item.origin ? `Сейчас код ${item.origin}` : '';
+          return {value:item.sourceKey,label:[item.code,item.name].filter(Boolean).join(' '),meta:[fromCode,phone,details.join(' / ')].filter(Boolean).join(' · ')};
         })],
       });
       archivedSlot.hidden = false;

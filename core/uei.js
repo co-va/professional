@@ -205,12 +205,21 @@ export function historicalPersonLink(uei, sourceKey) {
   return fact?.historicalLink ? { ...fact.historicalLink } : null;
 }
 
-export function planHistoricalPersonLink(value, { sourceKey, targetCode, sourceDate } = {}) {
+export function planHistoricalPersonLink(value, { sourceKey, targetCode, sourceDate, moveFrom = '' } = {}) {
   const store = normalizeStore(value);
   const member = relationKey('person', sourceKey);
   const code = normalizeUEI(targetCode);
   const current = store.relations[member];
-  if (current && current !== code) throw Error('Эта история уже связана с другим клиентом.');
+  if (current && current !== code) {
+    const source = store.entities[current];
+    if (current !== moveFrom || source?.owner?.id === sourceKey || !source?.members?.includes(member) ||
+        !source.history?.some(fact => fact.key === member && fact.historicalLink)) {
+      throw Error('Эта история уже связана с другим клиентом.');
+    }
+    // Move just the previously recovered archived member. The other client's
+    // actual card, own archive members, visits and payments are unchanged.
+    releaseRelation(store, 'person', sourceKey, current);
+  }
   const result = assignExistingUEI(store, { entityType: 'person', entityId: sourceKey, value: code });
   if (result.changed) {
     const fact = store.entities[code].history.find(item => item.key === member);
