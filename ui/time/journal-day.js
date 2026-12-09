@@ -221,7 +221,7 @@ function timelineColumnsFrame(names, body) {
   const desktopHeaders = desktop ? ' data-journal-workday-headings' : '';
   const columnMin = desktop ? 332 : 104;
   const axisHead = desktop ? ' class="journal-day-columns__axis-head"' : '';
-  return `<div class="journal-day-columns" data-journal-day-columns><div class="journal-day-columns__inner" style="min-width:${56 + names.length * columnMin}px;--journal-column-count:${names.length};--journal-column-min:${columnMin}px"><div class="journal-day-columns__headings"${desktopHeaders}><span${axisHead} aria-hidden="true"></span>${headings}</div>${body}</div></div>`;
+  return `<div class="journal-day-columns" data-journal-day-columns${desktop ? ' data-v2-body-scrollport' : ''}><div class="journal-day-columns__inner" style="min-width:${56 + names.length * columnMin}px;--journal-column-count:${names.length};--journal-column-min:${columnMin}px"><div class="journal-day-columns__headings"${desktopHeaders}><span${axisHead} aria-hidden="true"></span>${headings}</div>${body}</div></div>`;
 }
 
 function aggregateTimeline(columns = [], { day = '', usageRenderer = usageMarkup, neutralBaseline = null, columnHeadings, bookColumns } = {}) {

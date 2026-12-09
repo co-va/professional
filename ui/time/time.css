@@ -52,7 +52,6 @@
 .journal-work-field--slots{display:flex;flex-direction:column;cursor:default}
 .journal-work-field__slot{flex-basis:0;min-height:0;border:0;padding:0;background:transparent;cursor:pointer}
 .journal-work-field__slot:is(:hover,:focus-visible){background:color-mix(in srgb,var(--border) 60%,transparent)}
-.journal-day-columns:has([data-journal-workday-headings]){flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain}
 .journal-day-columns__headings[data-journal-workday-headings]{position:sticky;inset-block-start:0;z-index:6;background:var(--v2-inner-surface);padding-block-end:0;align-items:stretch}
 [data-journal-workday-headings]>.journal-day-columns__heading{padding-block-end:10px}
 /* The time gutter and its header mask stay over the scrolling column content. */
