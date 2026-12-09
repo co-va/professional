@@ -4408,6 +4408,7 @@ try {
   await desktopJournal.locator('[data-journal-list-filter]').click();
   const desktopPeriodFields=page.locator('[data-journal-list-filter-fields]');
   await desktopPeriodFields.locator('.ui-select:has(input[name="period"]) [data-ui-select-trigger]').click();
+  assert.equal(await page.locator('[data-ui-select-option]:visible').last().getAttribute('data-value'),'all','All time is the last period option');
   await page.locator('[data-ui-select-option][data-value="all"]').click();
   assert.equal(await desktopJournalList.locator('[data-journal-list-record="desktop-journal-old"]').count(),1,'All time includes history beyond the default window');
   await page.locator('[data-journal-list-filter-reset]').click();
@@ -4470,9 +4471,11 @@ try {
   await desktopScopeSort.click();
   assert.equal(await listModeSwitch.getAttribute('aria-checked'),'false');
   await listModeSwitch.click();
+  await listModeSwitch.waitFor({state:'detached'});
+  await desktopScopeSort.click();
   assert.equal(await listModeSwitch.getAttribute('aria-checked'),'true');
   assert.equal(await page.locator('[data-journal-list-sort-choice="time"]').getAttribute('aria-pressed'),'true','Changing mode preserves the sort');
-  await page.keyboard.press('Escape');
+  await listModeSwitch.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await listModeSwitch.waitFor({state:'detached'});
   assert.equal(await listPager.count(),0,'Aggregate mode has no individual workplace pager');
   assert.equal(await desktopJournalList.locator('thead th[data-table-column="workplace"]').textContent(),'Пространство');
@@ -4493,9 +4496,11 @@ try {
   await desktopScopeSort.click();
   assert.equal(await listModeSwitch.getAttribute('aria-checked'),'true');
   await listModeSwitch.click();
+  await listModeSwitch.waitFor({state:'detached'});
+  await desktopScopeSort.click();
   assert.equal(await listModeSwitch.getAttribute('aria-checked'),'false');
   assert.equal(await page.locator('[data-journal-list-sort-choice="time"]').getAttribute('aria-pressed'),'true','Returning to one workspace also preserves the sort');
-  await page.keyboard.press('Escape');
+  await listModeSwitch.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await listModeSwitch.waitFor({state:'detached'});
   assert.equal(await listPager.locator('output strong').innerText(),listB,'Returning to local sort restores current workspace');
   assert.equal(await desktopJournalList.locator('thead th[data-table-column="workplace"]').count(),0);

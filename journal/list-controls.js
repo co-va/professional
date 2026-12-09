@@ -39,8 +39,8 @@ function filterFields({ kind, action, visit, payment, period, from, to }) {
     + '</div>'
     + select({ label:'Период', name:'period', value:period, options:[
       {value:'',label:'Последние 30 дней и будущие'},
-      {value:'all',label:'За всё время'},
       {value:'range',label:'Выбрать даты'},
+      {value:'all',label:'За всё время'},
     ] })
     + '<div class="form-grid form-grid--two" data-journal-list-date-range' + (period==='range'?'':' hidden') + '>'
     + datePicker({ name: 'from', value: from, placeholder: 'С даты', anchored: true, allowClear: true, modalSurface: 'app' })
@@ -110,9 +110,9 @@ function openSort(anchor, view, update, desktop) {
   const popup = mountModal(anchor, modal(`${listMode}<div class="people-action-menu" role="group" aria-label="Варианты сортировки">${options}</div>`, {
     title: 'Сортировка', variant: 'x', surface: 'app', xRole: 'action', className: 'people-action-popup people-sort-popup',
   }));
-  popup?.querySelector('[data-journal-list-combined]')?.addEventListener('click', event => {
+  popup?.querySelector('[data-journal-list-combined]')?.addEventListener('click', () => {
     view.combined = !view.combined;
-    event.currentTarget.setAttribute('aria-checked', String(view.combined));
+    popup.v2Close?.();
     update();
   });
   popup?.querySelectorAll('[data-journal-list-sort-choice]').forEach(control => control.addEventListener('click', () => {
