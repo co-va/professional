@@ -4289,7 +4289,26 @@ try {
   assert.equal(await desktopJournal.getByRole('tab',{name:'День',exact:true}).getAttribute('aria-selected'),'true','Today is a shortcut, not a held tab state');
   assert.equal(await shell.getAttribute('data-v2-desktop-surface'),'journal','Day returns to its standard working field');
   assertStableJournal(await desktopAnchors(),'Today retains the same header and body positions');
-  console.log('PASS: Desktop Journal uses compact retry, pearl actions and the shared bounded H list');
+
+  await onlyA.click();
+  const offDayColumnClock=page.locator('[data-journal-column-clock="smoke-day-b"]');
+  await offDayColumnClock.waitFor({state:'visible'});
+  assert.equal(await page.locator('.journal-work-column__off').innerText(),'Выходной');
+  await shell.locator('[data-v2-root-item="loyalty"]').click();
+  await desktopJournal.waitFor({state:'hidden'});
+  await shell.locator('[data-v2-root-item="journal"]').click();
+  await offDayColumnClock.waitFor({state:'visible'});
+  await page.reload({waitUntil:'domcontentloaded',timeout:60000});
+  await offDayColumnClock.waitFor({state:'visible'});
+  assert.equal(await page.locator('.journal-work-column__off').innerText(),'Выходной','A checked off-day column survives leaving and reloading');
+  await desktopHouse.click();
+  assert.equal(await visibilityB.isChecked(),true,'The restored column is still checked in the Desktop House');
+  await visibilityB.click();
+  await visibilityPopup.waitFor({state:'detached'});
+  await page.reload({waitUntil:'domcontentloaded',timeout:60000});
+  await journalDayHeadings.first().waitFor({state:'visible'});
+  assert.deepEqual(await journalDayHeadings.locator('strong').allTextContents(),['Тестовое пространство A'],'An explicitly hidden workplace stays hidden after reload');
+  console.log('PASS: Desktop Journal uses compact retry, pearl actions, the shared bounded H list and persistent column visibility');
 
   assert.equal(errors.length,0,errors.join('\n'));
 } finally {await browser.close();}

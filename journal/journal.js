@@ -29,6 +29,7 @@ import { journalRecordCountLabel, summarizeJournalRecords } from './record-count
 import { mobileDayPager, mobileDayWorkplacePages } from './mobile-day-pager.js';
 
 const JOURNAL_CONTEXT_SCOPE = 'journal';
+const DESKTOP_DAY_CONTEXT_SCOPE = 'journal:desktop';
 
 function standaloneSalesInPeriod(operations, catalog, period, isMonth) {
   const zones = new Map(catalog.map(item => [String(item?.key || ''), item?.timeZone]));
@@ -99,7 +100,9 @@ export function renderJournal(root, options = {}) {
   let selectedDate = professionalContext.date;
   let todayFlash = false;
   let desktopListSelection = null;
-  let desktopDaySelection = null;
+  const desktopContext = getWorkplaceContext(workplaces,{scope:DESKTOP_DAY_CONTEXT_SCOPE});
+  let desktopDaySelection = Array.isArray(desktopContext.visibleWorkplaceIds)
+    ? new Set(desktopContext.visibleWorkplaceIds) : null;
   let mobileDaySelection = Array.isArray(professionalContext.visibleWorkplaceIds)
     ? new Set(professionalContext.visibleWorkplaceIds) : null;
   const listWorkplaceIds = () => getWorkplaces().map(item => String(item.key || '')).filter(id => id && (!desktopListSelection || desktopListSelection.has(id)));
@@ -407,6 +410,7 @@ export function renderJournal(root, options = {}) {
         desktopDaySelection=new Set(selectedIds);
         if(visible)desktopDaySelection.add(id);
         else desktopDaySelection.delete(id);
+        setWorkplaceContext({scope:DESKTOP_DAY_CONTEXT_SCOPE,visibleWorkplaceIds:[...desktopDaySelection]});
         renderView();
       },
     });
