@@ -168,3 +168,47 @@ assert.equal(verifiedIndex.get(client).paidTotal,8400);
 assert.equal(verifiedIndex.get(client2).paidTotal,7000);
 assert.deepEqual((await history.getPersonHistory(client)).find(x=>x.recordId==='missing-a').paymentIds,['payment-a']);
 console.log('PASS: verified old memberships use the same source keys in list and detail; visit totals, payment IDs and amounts survive reload');
+
+const pm = id => 'person:'+id;
+const entity = (uei,id,keys,history=[]) => ({uei,owner:{type:'person',id},members:keys.map(pm),history});
+const crumb = {key:pm('name-only'),type:'person',id:'name-only',identifiers:[],historicalLink:{date:'2026-10-15'}};
+const legacyChain = {
+  // Both old links moved the old owner, but not the other linked contacts.
+  entities:{
+    '1031':entity('1031','first-owner',['name-only'],[crumb]),
+    '1032':entity('1032','phone-only',['first-owner']),
+    '1033':entity('1033','registered',['registered','phone-only']),
+    '1034':entity('1034','namesake',['namesake']),
+  },
+  relations:{[pm('name-only')]:'1031',[pm('first-owner')]:'1032',[pm('phone-only')]:'1033',
+    [pm('registered')]:'1033',[pm('namesake')]:'1034'},
+  revoked:[],
+};
+const priorChain = structuredClone(legacyChain);
+registry.hydrateUEIFromServer(legacyChain);
+assert.deepEqual(legacyChain,priorChain);
+assert.deepEqual(new Set(registry.getMembers('1033')),new Set(['registered','phone-only','first-owner','name-only'].map(pm)));
+assert.equal(people.getIdentityMemberKeys('registered').length,4);
+assert.deepEqual(registry.historicalPersonLink('1033','name-only'),{date:'2026-10-15'});
+assert.equal(registry.getUEI('person','namesake'),'1034');
+assert.ok(!registry.getOptions('person','namesake').some(option=>['1031','1032'].includes(option.value)));
+
+const deliberatelySeparate = structuredClone(legacyChain);
+deliberatelySeparate.entities['1031'].owner = {type:'person',id:'name-only'};
+registry.hydrateUEIFromServer(deliberatelySeparate);
+assert.equal(registry.getUEI('person','name-only'),'1031');
+const newChain = structuredClone(legacyChain);
+newChain.entities['1031'] = entity('1031','first-owner',['first-owner','name-only'],[crumb]);
+newChain.entities['1032'] = entity('1032','phone-only',['phone-only']);
+newChain.entities['1033'] = entity('1033','registered',['registered']);
+Object.assign(newChain.relations,{[pm('first-owner')]:'1031',[pm('phone-only')]:'1032'});
+const written=[];
+stub.legacyPush=x=>written.push(structuredClone(x));
+registry.hydrateUEIFromServer(newChain);
+assert.equal(written.length,0);
+registry.linkUEI({entityType:'person',entityId:'first-owner',value:'1032'});
+registry.linkUEI({entityType:'person',entityId:'phone-only',value:'1033'});
+assert.equal(written.length,2);
+assert.deepEqual(new Set(registry.getMembers('1033')),new Set(['registered','phone-only','first-owner','name-only'].map(pm)));
+assert.equal(registry.getUEI('person','namesake'),'1034');
+console.log('PASS: existing exact chains read as one without writes; successive new links carry all members; detached and unrelated identities do not merge');

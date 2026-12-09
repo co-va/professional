@@ -28,7 +28,7 @@ function writeStore(store) {
 }
 
 export function hydrateUEIFromServer(value = {}) {
-  storeState = normalizeStore(value);
+  storeState = reconcileChainedPersonLinks(normalizeStore(value));
   return clone(storeState);
 }
 
@@ -98,7 +98,7 @@ export function getMembers(uei) {
 
 export function getOptions(entityType, entityId) {
   const current = getUEI(entityType, entityId);
-  return listUEIs().filter(entity => entity.uei !== current).map(entity => ({ value: entity.uei, label: entity.uei }));
+  return listUEIs().filter(entity => entity.uei !== current && !entity.mergedInto).map(entity => ({ value: entity.uei, label: entity.uei }));
 }
 
 export function createUEI({ entityType, entityId, value, identifiers = [] } = {}) {
@@ -115,13 +115,73 @@ export function createUEI({ entityType, entityId, value, identifiers = [] } = {}
   return uei;
 }
 
+function verifiedPersonGroup(store, code) {
+  const group = store.entities[code];
+  const owner = group?.owner?.type === 'person' && group.owner.id
+    ? relationKey('person', group.owner.id) : '';
+  const members = Array.isArray(group?.members) ? group.members : [];
+  if (!owner || !members.length || members.some(member => typeof member !== 'string' || !member.startsWith('person:') || store.relations[member] !== code)) return null;
+  return { group, owner, members };
+}
+
+function mergeVerifiedPersonGroups(store, sourceCode, targetCode) {
+  const source = verifiedPersonGroup(store, sourceCode);
+  const target = verifiedPersonGroup(store, targetCode);
+  if (!source || !target || sourceCode === targetCode || !target.members.includes(target.owner)) return false;
+  const targetHistory = Array.isArray(target.group.history) ? target.group.history : [];
+  target.group.history = targetHistory;
+  const carried = new Set([...source.members, source.owner]);
+  for (const fact of Array.isArray(source.group.history) ? source.group.history : []) {
+    if (!carried.has(fact.key)) continue;
+    const previous = targetHistory.find(item => item.key === fact.key);
+    if (!previous) targetHistory.push(clone(fact));
+    else {
+      previous.identifiers = [...new Set([...(previous.identifiers || []), ...(fact.identifiers || [])])];
+      if (!previous.historicalLink && fact.historicalLink) previous.historicalLink = clone(fact.historicalLink);
+    }
+  }
+  for (const member of source.members) {
+    if (!target.members.includes(member)) target.members.push(member);
+    store.relations[member] = targetCode;
+  }
+  // Preserve the reserved old code, but do not offer it as another active identity.
+  source.group.members = [];
+  source.group.owner = null;
+  source.group.history = (Array.isArray(source.group.history) ? source.group.history : []).filter(fact => !carried.has(fact.key));
+  source.group.mergedInto = targetCode;
+  return true;
+}
+
+function reconcileChainedPersonLinks(store) {
+  // Older linking changed one Person relation but left their old code's owner
+  // and remaining members in place. Require both exact stored memberships:
+  // never infer a person from a name, phone or historical identifier.
+  let changed;
+  do {
+    changed = false;
+    for (const code of Object.keys(store.entities)) {
+      const source = verifiedPersonGroup(store, code);
+      if (!source || source.members.includes(source.owner)) continue;
+      const next = store.relations[source.owner];
+      const target = next && verifiedPersonGroup(store, next);
+      if (!target || !target.members.includes(source.owner)) continue;
+      changed = mergeVerifiedPersonGroups(store, code, next) || changed;
+    }
+  } while (changed);
+  return store;
+}
+
 function assignExistingUEI(store, { entityType, entityId, value, identifiers = [] } = {}) {
   const uei = normalizeUEI(value);
   if (uei === EMPTY) throw Error('0000 не является действительным UEI.');
-  if (!store.entities[uei]) throw Error('Такого UEI ещё нет. Сначала создайте его.');
+  if (!store.entities[uei] || store.entities[uei].mergedInto) throw Error('Такого действующего кода нет. Выберите карточку заново.');
   const key = relationKey(entityType, entityId);
   const current = store.relations[key] || '';
   if (current === uei) return { uei, changed: false };
+  if (entityType === 'person' && current && mergeVerifiedPersonGroups(store, current, uei)) {
+    recordHistory(store.entities[uei], entityType, entityId, identifiers);
+    return { uei, changed: true };
+  }
   if (current && store.entities[current]) store.entities[current].members = store.entities[current].members.filter(member => member !== key);
   const entity = ensureEntity(store, uei, entityType, entityId);
   recordHistory(entity, entityType, entityId, identifiers);
