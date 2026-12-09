@@ -303,6 +303,9 @@ export function renderJournalDay(root, {
       return dispose;
     }
 
+    // Keep scheduled workplaces at the left of the Desktop Day while
+    // retaining the established relative order within each group.
+    if (desktop) columns.sort((left,right)=>Number(left.hasWorkPlan===false)-Number(right.hasWorkPlan===false));
     const headings = desktop ? columns.map(desktopHeading) : null;
     const grids = new Map();
     timelineRoot.innerHTML = journalDayTimeline({ columns, day: dayDate, columnHeadings:headings, bookColumns:desktop });

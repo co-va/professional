@@ -13,7 +13,7 @@ import { getRecordPaymentState } from '../core/finance/index.js';
 import { readFinanceState } from '../core/finance/data.js';
 import { recordPaymentReport, recordPaymentPresentation } from '../core/finance/prepayment-model.js';
 import { zonedDateTimeParts } from '../core/time/index.js';
-import { applyTimetableWorkingDays, makeTimetableDayOff, openTimetableDayColumnTime, openTimetableDayEditor, openTimetableDayTimeEditor } from '../timetable/day-editor.js';
+import { applyTimetableWorkingDays, makeTimetableDayOff, openTimetableDayColumnTime, openTimetableDayTimeEditor } from '../timetable/day-editor.js';
 import { getRecordsInRange, getRecordsForDay } from '../core/record/index.js';
 import { openJournalWorkplaceDropdown } from './workplace-control.js';
 import { renderJournalDay } from './день.js';
@@ -506,8 +506,6 @@ export function renderJournal(root, options = {}) {
       data: `${data} title="${label}"`, aria: label, disabled,
     });
     const desktopWorkplace = ['day','list'].includes(activeView) ? desktopIcon(WORKPLACES_ICON, 'Рабочее пространство', 'data-journal-desktop-workplaces data-v2-anchor-width="280" aria-haspopup="dialog"') : '';
-    const activeForDesktopTime = wide && activeView === 'day' ? activeDayWorkplaces() : [];
-    const desktopClock = activeView === 'day' ? desktopIcon(WORKING_TIME_ICON, 'Рабочее время', 'data-journal-desktop-time data-ui-toolbar-picker data-v2-anchor-width="240"', !activeForDesktopTime.length) : '';
     const desktopGraph = canUseCapability('timetable.access')
       ? desktopIcon(CALENDAR_ICON,'График','data-journal-desktop-graph aria-haspopup="dialog"') : '';
     const desktopExtra = activeView === 'list'
@@ -516,7 +514,7 @@ export function renderJournal(root, options = {}) {
     const toolbar = wide ? `<div class="v2-journal-desktop-toolbar v2-desktop-tool-row">
       <div class="v2-desktop-tool-context" data-journal-primary-navigation>${primaryNavigation}</div>
       <div data-journal-secondary-navigation>${secondaryNavigation}</div>
-      <div class="v2-journal-desktop-actions v2-desktop-tool-actions">${desktopWorkplace}${desktopGraph}${desktopClock}${desktopExtra}${creationButton}</div>
+      <div class="v2-journal-desktop-actions v2-desktop-tool-actions">${desktopWorkplace}${desktopGraph}${desktopExtra}${creationButton}</div>
     </div>` : '';
     const graphActive = activeView === 'month' && monthMode === 'graph';
     const graphLabel = graphActive ? 'Вернуться к месяцу' : 'График';
@@ -582,7 +580,6 @@ export function renderJournal(root, options = {}) {
         const chosen = active.length === 1 ? active[0].workplaceId : getWorkplaces().length === 1 ? getWorkplaces()[0].key : '';
         graphLayer = openDesktopJournalSchedule({ month: selectedDate, workplaceId: chosen });
       });
-      headerRows[0]?.querySelector('[data-journal-desktop-time]')?.addEventListener('click', event => openTimetableDayEditor({date:selectedDate,anchor:event.currentTarget,desktopClock:true,onSave:renderView}));
       headerRows[0]?.querySelector('[data-journal-day-report]')?.addEventListener('click', () => openJournalZReport());
       headerRows[0]?.querySelector('[data-journal-direct-excel]')?.addEventListener('click', event => openJournalExcel(document.body,{anchor:event.currentTarget,onImported:()=>renderView()}));
     }

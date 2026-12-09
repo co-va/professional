@@ -54,6 +54,12 @@
 .journal-work-field__slot:is(:hover,:focus-visible){background:color-mix(in srgb,var(--border) 60%,transparent)}
 .journal-day-columns__headings[data-journal-workday-headings]{padding-block-end:0;align-items:stretch}
 [data-journal-workday-headings]>.journal-day-columns__heading{padding-block-end:10px}
+/* The time gutter and its header mask stay over the scrolling column content. */
+:is(.journal-day-columns__axis-head,.journal-day-columns__axis){position:sticky;inset-inline-start:0;z-index:5;background:var(--v2-inner-surface)}
+.journal-day-columns__axis{justify-self:start;width:56px}
+.journal-day-columns__axis .time-timeline__slot{grid-template-columns:1fr}
+.journal-day-columns__axis-now{border:0}
+.journal-day-columns__axis-now>span{right:0}
 [data-journal-workday-headings]>.journal-day-columns__heading+.journal-day-columns__heading{border-inline-start:1px solid var(--border)}
 .journal-work-column__divider{position:absolute;inset-block:-8px calc(100% - var(--journal-divider-end));inset-inline-start:0;border-inline-start:1px solid var(--border);pointer-events:none;z-index:4}
 [data-journal-workday-grid] .journal-work-field--slots{background:var(--white)}

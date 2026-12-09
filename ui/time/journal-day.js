@@ -159,15 +159,18 @@ export function journalNowPosition({day='',start,end,now=new Date()}={}) {
   return {label:minutesToTime(minute),percent:(minute-start)/(end-start)*100};
 }
 
-function nowTrackMarkup(day,start,end) {
+const NOW_LABEL_MARKUP = '<span data-time-now-label></span>';
+
+function nowTrackMarkup(day,start,end,{pinnedLabel=false}={}) {
   if(!day)return '';
-  return `<div class="time-timeline__now-track" data-time-now-track data-time-now-day="${escape(day)}" data-time-now-start="${start}" data-time-now-end="${end}" aria-hidden="true"><div class="time-timeline__now" data-time-now hidden><span data-time-now-label></span></div></div>`;
+  return `<div class="time-timeline__now-track" data-time-now-track data-time-now-day="${escape(day)}" data-time-now-start="${start}" data-time-now-end="${end}" aria-hidden="true"><div class="time-timeline__now" data-time-now hidden>${pinnedLabel ? '' : NOW_LABEL_MARKUP}</div></div>`;
 }
 
 function bindCurrentTime(root) {
   const track=root.querySelector('[data-time-now-track]');
   const marker=track?.querySelector('[data-time-now]');
-  const label=marker?.querySelector('[data-time-now-label]');
+  const pinnedLabel=root.querySelector('[data-journal-pinned-now]');
+  const label=(pinnedLabel||marker)?.querySelector('[data-time-now-label]');
   if(!track||!marker||!label)return ()=>{};
   let timer=0,disposed=false;
   const stop=()=>{
@@ -184,9 +187,11 @@ function bindCurrentTime(root) {
     const now=new Date();
     const position=journalNowPosition({day:track.dataset.timeNowDay,start:Number(track.dataset.timeNowStart),end:Number(track.dataset.timeNowEnd),now});
     marker.hidden=!position;
+    if(pinnedLabel)pinnedLabel.hidden=!position;
     if(position){
       label.textContent=position.label;
       marker.style.top=position.percent+'%';
+      if(pinnedLabel)pinnedLabel.style.top=marker.style.top;
     }
     // Align with wall-clock minute boundaries, never count elapsed ticks.
     // Recalculate when iOS returns from sleep or a backgrounded web app.
@@ -215,7 +220,8 @@ function timelineColumnsFrame(names, body) {
   const desktop = names.some(value => typeof value === 'object');
   const desktopHeaders = desktop ? ' data-journal-workday-headings' : '';
   const columnMin = desktop ? 332 : 104;
-  return `<div class="journal-day-columns" data-journal-day-columns><div class="journal-day-columns__inner" style="min-width:${56 + names.length * columnMin}px;--journal-column-count:${names.length};--journal-column-min:${columnMin}px"><div class="journal-day-columns__headings"${desktopHeaders}><span aria-hidden="true"></span>${headings}</div>${body}</div></div>`;
+  const axisHead = desktop ? ' class="journal-day-columns__axis-head"' : '';
+  return `<div class="journal-day-columns" data-journal-day-columns><div class="journal-day-columns__inner" style="min-width:${56 + names.length * columnMin}px;--journal-column-count:${names.length};--journal-column-min:${columnMin}px"><div class="journal-day-columns__headings"${desktopHeaders}><span${axisHead} aria-hidden="true"></span>${headings}</div>${body}</div></div>`;
 }
 
 function aggregateTimeline(columns = [], { day = '', usageRenderer = usageMarkup, neutralBaseline = null, columnHeadings, bookColumns } = {}) {
@@ -276,7 +282,11 @@ function aggregateTimeline(columns = [], { day = '', usageRenderer = usageMarkup
     return `<div class="journal-work-column"${columnStyle}>${bookColumns&&index>0 ? '<i class="journal-work-column__divider" aria-hidden="true"></i>' : ''}${column.isOffDay?'<span class="journal-work-column__off">Выходной</span>':''}${work}${usages}</div>`;
   }).join('');
 
-  return timelineColumnsFrame(columnHeadings || prepared.map(column => column.name), `<section class="time-timeline time-timeline--columns" data-time-timeline${bookColumns ? ' data-journal-workday-grid' : ''} data-time-from="${escape(minutesToTime(start))}" data-time-to="${escape(minutesToTime(end))}" style="--time-total-minutes:${total}">${slotsMarkup(start, end, { interactive: false, hoursOnly: bookColumns })}<div class="journal-work-columns">${fields}</div>${nowTrackMarkup(day,start,end)}</section>`);
+  const rows = slotsMarkup(start,end,{interactive:false,hoursOnly:bookColumns});
+  const axis = bookColumns
+    ? `<div class="journal-day-columns__axis" data-journal-pinned-axis aria-hidden="true">${rows}${day ? `<div class="time-timeline__now journal-day-columns__axis-now" data-journal-pinned-now hidden>${NOW_LABEL_MARKUP}</div>` : ''}</div>`
+    : rows;
+  return timelineColumnsFrame(columnHeadings || prepared.map(column => column.name), `<section class="time-timeline time-timeline--columns" data-time-timeline${bookColumns ? ' data-journal-workday-grid' : ''} data-time-from="${escape(minutesToTime(start))}" data-time-to="${escape(minutesToTime(end))}" style="--time-total-minutes:${total}">${axis}<div class="journal-work-columns">${fields}</div>${nowTrackMarkup(day,start,end,{pinnedLabel:bookColumns})}</section>`);
 }
 
 export function journalDayTimeline({

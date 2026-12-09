@@ -3742,7 +3742,7 @@ try {
   assert.ok(dividerCheck.slice(0,4).every(n=>Math.abs(n)<1)&&dividerCheck.slice(4).every(Boolean),JSON.stringify(dividerCheck));
   const quarterHourGrid = await page.locator('[data-journal-workday-grid]').evaluate(node=>{
     const slots=[...node.querySelectorAll('[data-journal-work-column="smoke-day-a"] .journal-work-field__slot')].slice(0,4);
-    const axes=[...node.querySelectorAll(':scope > .time-timeline__slot')].slice(0,5);
+    const axes=[...node.querySelectorAll('[data-journal-pinned-axis] > .time-timeline__slot')].slice(0,5);
     const axisHour=axes[4].getBoundingClientRect().top-axes[0].getBoundingClientRect().top;
     const columnHour=slots[3].getBoundingClientRect().bottom-slots[0].getBoundingClientRect().top;
     const sameWidth=slots.every(slot=>slot.getBoundingClientRect().width===slots[0].getBoundingClientRect().width);
@@ -3809,16 +3809,8 @@ try {
   const onlyB=sidebarMonth.locator('[data-calendar-date="2026-01-07"]');
   assert.match(await onlyA.getAttribute('class'),/is-working/);
   assert.match(await onlyB.getAttribute('class'),/is-working/,'Both schedules project when both work on the selected day');
-  await desktopClock.click();
-  const clockX=page.locator('[data-v2-layer-kind="bottom"]').filter({has:page.locator('[data-aggregate-day-rows]')});
-  await clockX.waitFor({state:'visible'});
-  assert.equal(await clockX.locator('[data-aggregate-workplace]').count(),2,'One time editor row per active space');
-  assert.deepEqual(await clockX.locator('[data-aggregate-workplace] strong').allTextContents(),['Тестовое пространство A','Тестовое пространство B']);
-  assert.equal(await clockX.locator('[name="aggregateFrom0"]').inputValue(),'09:00');
-  assert.equal(await clockX.getByText('Сделать выходным').count(),0,'The clock never toggles a workday');
-  await clockX.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
-  await clockX.waitFor({state:'detached'});
-  // Open the actual clock attached to A, not the global clock control.
+  assert.equal(await desktopClock.count(),0,'The Day toolbar has no duplicate time control');
+  assert.deepEqual(await desktopJournal.locator('.v2-journal-desktop-actions button').evaluateAll(nodes=>nodes.map(node=>node.getAttribute('aria-label'))),['Рабочее пространство','График','Z-отчёт','Действия']);
   const shiftsBeforeColumnEdit=JSON.stringify(journalDays);
   await page.locator('[data-journal-column-clock="smoke-day-a"]').click();
   await range.waitFor({state:'visible'});
@@ -3949,7 +3941,7 @@ try {
   await desktopConflict.waitFor({state:'detached'});
   await scheduleQ.locator('[data-v2-q-close]').click();
   await scheduleQ.waitFor({state:'detached'});
-  await desktopClock.click();
+  await page.locator('[data-journal-column-clock="smoke-day-a"]').click();
   await range.waitFor({state:'visible'});
   assert.equal(await range.locator('[name="dayWorkplaceFrom"]').inputValue(),'09:00');
   await range.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
@@ -3998,6 +3990,31 @@ try {
   assert.deepEqual([newColumnShift?.from,newColumnShift?.to],['21:00','22:30'],'Custom hours create a one-day shift in the chosen space');
   assert.deepEqual(afterColumnCreate.filter(day=>day!==newColumnShift),JSON.parse(beforeVisibility),'Other dates and workplaces stay unchanged');
   await page.locator('[data-time-slot-workplace="smoke-day-b"][data-time-slot-from="21:00"]').waitFor({state:'visible'});
+  await sidebarMonth.locator('[data-calendar-date="2026-01-07"]').click();
+  assert.deepEqual(await journalDayHeadings.locator('strong').allTextContents(),['Тестовое пространство B','Тестовое пространство A'],'Active workplaces are first even when their catalog order is later');
+  assert.equal(await journalDayHeadings.last().locator('[data-journal-column-clock]').getAttribute('data-journal-column-clock'),'smoke-day-a','The selected off-day workplace is still displayed to the right');
+  await page.setViewportSize({width:900,height:900});
+  const scrollGeometry=await page.locator('[data-journal-day-columns]').evaluate(async root=>{
+    const rect=node=>node.getBoundingClientRect();
+    const axis=root.querySelector('[data-journal-pinned-axis]');
+    const head=root.querySelector('.journal-day-columns__axis-head');
+    const column=root.querySelector('[data-journal-work-column="smoke-day-b"]');
+    const label=axis.querySelector('.time-timeline__hour');
+    const before=[rect(axis).left,rect(head).left,rect(label).left,rect(column).left];
+    root.scrollLeft=130;
+    await new Promise(resolve=>requestAnimationFrame(resolve));
+    const delta=[rect(axis).left,rect(head).left,rect(label).left,rect(column).left].map((pos,i)=>pos-before[i]);
+    const box=rect(axis);
+    const body=root.closest('[data-v2-z-body]');
+    const sampleY=Math.max(box.top,body?.getBoundingClientRect().top||0)+24;
+    const over=axis.contains(document.elementFromPoint(box.left+8,sampleY));
+    const result={scroll:root.scrollLeft,delta,over};
+    root.scrollLeft=0;
+    return result;
+  });
+  assert.ok(scrollGeometry.scroll>10&&scrollGeometry.over&&scrollGeometry.delta.slice(0,3).every(n=>Math.abs(n)<1)
+    && Math.abs(scrollGeometry.delta[3]+scrollGeometry.scroll)<1,JSON.stringify(scrollGeometry));
+  await page.setViewportSize({width:1280,height:900});
   await sidebarMonth.locator('[data-calendar-date="2026-01-04"]').click();
   quickSaleUiFixture=true;
   await desktopActions.click();
