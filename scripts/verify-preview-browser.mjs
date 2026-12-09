@@ -3795,7 +3795,7 @@ try {
   journalTestRecords=[desktopEntry,...Array.from({length:24},(_,index)=>({
     ...desktopEntry,id:'desktop-journal-list-'+index,workplaceId:'smoke-day-b',person:{key:'smoke-journal-person',name:'Другой клиент'},
     date:'2026-01-'+String(index+8).padStart(2,'0'),from:'13:00',to:'14:00',
-    ...(index===2?{attendance:'no-show'}:{}),
+    ...(index===2?{historicalVisit:'Не пришёл'}:{}),
   }))];
   await page.setViewportSize({width:1280,height:900});
   await page.evaluate(()=>localStorage.setItem('professional:workplace-context:journal:desktop',JSON.stringify({workplaceId:'smoke-day-a'})));
