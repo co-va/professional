@@ -152,18 +152,19 @@ function renderDesktopRows(root, items, workplaces, focused, narrowed, workplace
   const singleLine = (value, css='') => value
     ? `<span class="${css}" data-table-cell-single-line title="${escapeHtml(value)}">${escapeHtml(value)}</span>` : '';
   const stacked = (top,bottom, css='') => `<div class="journal-list-stack ${css}">${top}${singleLine(bottom,'journal-list-stack__detail')}</div>`;
+  const pairedHeading = (label, detail) => ({label, header:()=>`<span class="journal-list-heading"><span>${escapeHtml(label)}</span><span class="journal-list-heading__detail">${escapeHtml(detail)}</span></span>`});
   const name=combined ? 'Все выбранные пространства' : workplace.name || 'Рабочее пространство';
   const pager=workplacePager || {pages:[workplace],index:0,onSelect:()=>{}};
   root.innerHTML=dataTable({
     caption:'Записи и события',compact:true,columnLayout:true,
     columns:[
       ...(combined?[{key:'workplace',label:'Пространство',sortable:false,render:row=>singleLine(row.workplace)}]:[]),
-      {key:'date',label:'Дата / время',sortable:false,render:row=>stacked(singleLine(row.date),row.time)},
-      {key:'name',label:'Клиент / событие',sortable:false,render:row=>{
+      {key:'date',...pairedHeading('Дата','Время'),sortable:false,render:row=>stacked(singleLine(row.date),row.time,'journal-list-stack--date')},
+      {key:'name',...pairedHeading('Клиент / событие','Телефон'),sortable:false,render:row=>{
         const action=row.kind==='event'?eventActionData(row):`data-journal-list-record="${escapeHtml(row.id)}"`;
         return stacked(`<button type="button" data-table-cell-single-line ${action} title="${escapeHtml(row.name)}">${escapeHtml(row.name)}</button>`,row.phone);
       }},
-      {key:'services',label:'Услуги / сумма',sortable:false,render:row=>stacked(singleLine(row.services),row.amount,'journal-list-stack--services')},
+      {key:'services',...pairedHeading('Услуги','Сумма'),sortable:false,render:row=>stacked(singleLine(row.services),row.amount,'journal-list-stack--services')},
     ],
     sections:[{
       label:name, rows, emptyText:narrowed?'Ничего не найдено':'Записей и событий пока нет',

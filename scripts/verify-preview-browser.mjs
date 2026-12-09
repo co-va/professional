@@ -4386,6 +4386,24 @@ try {
   assert.equal(await listPager.locator('output svg').count(),1,'Workspace house icon lives in the table header');
   assert.equal(await desktopJournalList.locator('thead tr:last-child th[data-table-column]').count(),3,'Three paired content columns');
   assert.equal(await desktopJournalList.locator('tbody tr').count(),1,'Ordinary list only shows the current checked workplace');
+  const verifyListColumns=async combined=>{
+    const layout=await desktopJournalList.locator('table').evaluate(table=>{
+      const scroller=table.closest('.ui-data-table');
+      const heading=Array.from(table.querySelectorAll('thead .journal-list-heading')).map(node=>Array.from(node.children,child=>child.textContent));
+      const date=table.querySelector('tbody .journal-list-stack--date .journal-list-stack__detail');
+      const service=table.querySelector('tbody .journal-list-stack--services');
+      const [serviceLabel,amount]=service.children;
+      return {heading,inView:scroller.scrollWidth<=scroller.clientWidth+1,time:date.textContent,
+        fullTime:date.scrollWidth<=date.clientWidth+1,
+        amountBelow:amount.getBoundingClientRect().top>serviceLabel.getBoundingClientRect().top,
+        amountLeft:getComputedStyle(amount).textAlign==='left',amountWeight:Number(getComputedStyle(amount).fontWeight)};
+    });
+    assert.deepEqual(layout.heading,[['Дата','Время'],['Клиент / событие','Телефон'],['Услуги','Сумма']]);
+    assert.match(layout.time,/^\d\d:\d\d – \d\d:\d\d$/);
+    assert.ok(layout.inView&&layout.fullTime&&layout.amountBelow&&layout.amountLeft&&layout.amountWeight>=700,
+      (combined?'Combined':'Single')+' list retains readable time and aligned amounts '+JSON.stringify(layout));
+  };
+  await verifyListColumns(false);
   const desktopScopeSearch=desktopJournal.locator('[data-journal-list-search]');
   await desktopScopeSearch.fill('Событие для Desktop');
   assert.match(await desktopJournalList.locator('tbody').innerText(),/Ничего не найдено/);
@@ -4448,6 +4466,10 @@ try {
   await listModeSwitch.waitFor({state:'detached'});
   assert.equal(await listPager.count(),0,'Aggregate mode has no individual workplace pager');
   assert.equal(await desktopJournalList.locator('thead th[data-table-column="workplace"]').textContent(),'Пространство');
+  await verifyListColumns(true);
+  await page.setViewportSize({width:1024,height:900});
+  await verifyListColumns(true);
+  await page.setViewportSize({width:1280,height:900});
   const allFirstPlaces=await desktopJournalList.locator('tbody td[data-table-column="workplace"]').allTextContents();
   assert.deepEqual(allFirstPlaces.slice(0,2),[listA,listB],'Chronological stream combines both workspaces in order');
   await desktopJournal.locator('[data-journal-desktop-workplaces]').click();
