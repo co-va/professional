@@ -1100,10 +1100,14 @@ function bindDepositTools(layer, settings, desktop) {
         ${compactButton({ kind: 'payment', data: 'data-deposit-desktop-payment title="Платёж / Возврат"', aria: 'Платёж / Возврат' })}
       </div>`;
   if (desktop) {
+    layer.removeAttribute('data-q-compact-header');
+    layer.removeAttribute('data-q-controls-below-back');
     titleHost.innerHTML = `<div class="desktop-q-heading">${title}</div>
       <div class="desktop-q-toolbar" data-v2-layer-gesture-ignore>${controls}</div>`;
   } else {
     // The card itself already displays the name. Keep the dialog's accessible title.
+    layer.setAttribute('data-q-compact-header', '');
+    layer.setAttribute('data-q-controls-below-back', '');
     titleHost.innerHTML = `<div class="ui-header-actions" data-deposit-mobile-tools data-v2-layer-gesture-ignore>${controls}</div>`;
   }
   const visible = header.querySelector('[data-deposit-desktop-visible]');
@@ -1199,7 +1203,7 @@ async function openDepositQ(root, depositId, onChanged = () => {}, { initial = n
       personDepositCard(deposit, { interactive: true, summary: true }),
       v2Section('История', historyListMarkup(deposit, items)),
       actionBlock(button('Удалить', {
-        variant: 'danger', data: 'data-deposit-instance-delete data-ui-keyboard-action="auxiliary"',
+        variant: 'danger', className: desktop ? '' : 'ui-button--content-width', data: 'data-deposit-instance-delete data-ui-keyboard-action="auxiliary"',
       }), { className: 'deposit-instance-footer' }),
     ]);
     bindDepositTools(layer, settings, desktop);
