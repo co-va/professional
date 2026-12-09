@@ -12,8 +12,8 @@ const RECORD_COLOR = '#EFFFBB';
 const PAID_COLOR = '#DDE8D7';
 const NO_SHOW_COLOR = '#F1DADA';
 const EVENT_COLOR = '#777A7D';
-const SIDEBAR_UNPAID = '#FFC04C';
-const SIDEBAR_PAID = '#58BA78';
+const SIDEBAR_UNPAID = 'var(--journal-record-unpaid-bg)';
+const SIDEBAR_PAID = 'var(--journal-record-paid-head)';
 
 // Visual priorities only: an occupied minute is counted once, even if two
 // different sources unexpectedly overlap. This does not change owner statuses.

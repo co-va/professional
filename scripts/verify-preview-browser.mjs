@@ -3933,20 +3933,20 @@ try {
   });
   assert.ok(sidebarPaint.cellHeight>=45&&sidebarPaint.cellHeight<58&&sidebarPaint.fillHeight>sidebarPaint.cellHeight-4
     &&sidebarPaint.weight>=700,JSON.stringify(sidebarPaint));
-  assert.match(sidebarPaint.gradient,/#FFC04C/i,'An unpaid visit paints amber in the dark sidebar');
+  assert.match(sidebarPaint.gradient,/--journal-record-unpaid-bg/,'An unpaid visit uses the shared light yellow-green');
   assert.match(sidebarPaint.gradient,/#777A7D/i,'Events keep the calendar color across workplaces');
   const sidebarDate = day=>sidebarMonth.locator('[data-calendar-date="2026-01-'+day+'"]');
   const dueMark = cell=>cell.locator('.calendar__payment-reminder');
-  const occupationColor = cell=>cell.locator('.calendar__date-fill').getAttribute('style');
+  const occupationColor = cell=>cell.locator('.calendar__date-fill').evaluate(node=>getComputedStyle(node).backgroundImage);
   await dueMark(sidebarDay).waitFor({state:'visible'});
   assert.equal(await dueMark(sidebarDay).innerText(),'!','An already ended unpaid record has a non-color reminder');
-  assert.match(await occupationColor(sidebarDate('08')),/#58BA78/i,'Paid visits paint green, not amber');
+  assert.match(await occupationColor(sidebarDate('08')),/rgb\(180, 209, 184\)/,'Paid visits use the same green as the paid record heading');
   assert.equal(await dueMark(sidebarDate('08')).count(),0,'Fully paid dates have no reminder');
-  assert.match(await occupationColor(sidebarDate('09')),/#FFC04C/i,'Partially paid visits are amber while money remains due');
+  assert.match(await occupationColor(sidebarDate('09')),/rgb\(239, 255, 187\)/,'Partially paid visits use the light yellow-green while money remains due');
   await dueMark(sidebarDate('09')).waitFor({state:'visible'});
-  assert.match(await occupationColor(sidebarDate('10')),/#F1DADA/i,'A no-show keeps its own calendar color');
+  assert.match(await occupationColor(sidebarDate('10')),/rgb\(241, 218, 218\)/,'A no-show keeps its own calendar color');
   assert.equal(await dueMark(sidebarDate('10')).count(),0,'A no-show never creates a reminder');
-  assert.match(await occupationColor(sidebarDate('11')),/#FFC04C/i,'A future booking still shows as unpaid in the calendar');
+  assert.match(await occupationColor(sidebarDate('11')),/rgb\(239, 255, 187\)/,'A future booking still shows as unpaid in the calendar');
   assert.equal(await dueMark(sidebarDate('11')).count(),0,'Future appointments are not flagged as overdue');
   const sidebarOff=sidebarMonth.locator('[data-calendar-date="2026-01-04"]');
   assert.equal(await sidebarOff.locator('.calendar__date-indicator,.calendar__date-fill').count(),0);
