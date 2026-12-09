@@ -4419,6 +4419,7 @@ try {
     const canScroll=scroller.scrollHeight>scroller.clientHeight;
     scroller.scrollTop=180;
     const after=head.getBoundingClientRect().top;
+    scroller.scrollTop=0;
     return {canScroll,delta:Math.abs(before-after),position:getComputedStyle(head).position};
   });
   const listViewport=await appListBox;
@@ -4446,7 +4447,7 @@ try {
   await page.keyboard.press('Escape');
   await listModeSwitch.waitFor({state:'detached'});
   assert.equal(await listPager.count(),0,'Aggregate mode has no individual workplace pager');
-  assert.equal(await desktopJournalList.locator('thead th[data-table-column="workplace"]').innerText(),'Пространство');
+  assert.equal(await desktopJournalList.locator('thead th[data-table-column="workplace"]').textContent(),'Пространство');
   const allFirstPlaces=await desktopJournalList.locator('tbody td[data-table-column="workplace"]').allTextContents();
   assert.deepEqual(allFirstPlaces.slice(0,2),[listA,listB],'Chronological stream combines both workspaces in order');
   await desktopJournal.locator('[data-journal-desktop-workplaces]').click();

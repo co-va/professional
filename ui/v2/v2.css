@@ -699,7 +699,7 @@
  .v2-app--workspace .ui-data-table--compact[data-table-sectioned] thead{position:sticky;top:0;z-index:2}
  .v2-app--workspace .ui-data-table--compact[data-table-sectioned] thead th{position:static;background:var(--desktop-table-header-bg)}
  .v2-app--workspace .ui-data-table--compact[data-table-sectioned] tr[data-table-group-level="group"]>th{background:var(--desktop-table-system-bg);color:var(--desktop-table-system-ink);height:var(--h-group,30px);text-align:left}
- .v2-app--workspace .ui-data-table--compact[data-table-sectioned] tr[data-table-group-level="group"]>th[data-table-context-heading]{background:var(--v2-inner-surface);color:var(--text);text-align:center}
+ .v2-app--workspace .ui-data-table--compact[data-table-sectioned] tr[data-table-group-level="group"]>th[data-table-context-heading]{background:var(--v2-inner-surface);color:var(--text);text-align:center;text-transform:none;font-size:16px}
  .v2-app--workspace [data-journal-desktop-list-host]>.ui-data-table--compact table{table-layout:fixed;width:100%;min-width:328px}
  .v2-app--workspace [data-journal-desktop-list-host] .ui-data-table--compact tbody tr.journal-desktop-open-row{cursor:pointer}
  .v2-app--workspace [data-journal-desktop-list-host] col[data-table-column="date"]{width:90px}
