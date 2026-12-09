@@ -2042,19 +2042,67 @@ try {
     assert.equal(await popup.evaluate(node=>Boolean(node.closest('.v2-layer-portal.is-anchored'))),true,'Workplace opens beside icon, not a bottom sheet');
     return popup;
   };
+  const mobilePager=page.locator('[data-journal-mobile-day-pager]');
+  const mobileSpace=mobilePager.locator('[data-journal-mobile-day-current]');
+  const previousSpace=mobilePager.locator('[data-journal-workplace-step="-1"]');
+  const nextSpace=mobilePager.locator('[data-journal-workplace-step="1"]');
+  const closeJournalPicker=async popup=>{
+    await popup.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+    await popup.waitFor({state:'detached'});
+  };
+  const goToMobileDaySpace=async id=>{
+    if(await mobileSpace.getAttribute('data-journal-mobile-day-current')===id)return;
+    const popup=await openJournalPicker();
+    const check=popup.locator('[data-journal-workplace-visible="'+id+'"]');
+    if(!(await check.isChecked())){
+      await check.click();
+      await popup.waitFor({state:'detached'});
+    }else await closeJournalPicker(popup);
+    while(await previousSpace.count()&&await previousSpace.isEnabled()) await previousSpace.click();
+    while(await mobileSpace.getAttribute('data-journal-mobile-day-current')!==id&&await nextSpace.count()&&await nextSpace.isEnabled())await nextSpace.click();
+    assert.equal(await mobileSpace.getAttribute('data-journal-mobile-day-current'),id);
+  };
   let journalPicker=await openJournalPicker();
-  const dayA='[data-journal-workplace-schedule="smoke-day-a"]',dayB='[data-journal-workplace-schedule="smoke-day-b"]';
+  const dayA='[data-journal-workplace-visible="smoke-day-a"]',dayB='[data-journal-workplace-visible="smoke-day-b"]';
   assert.equal(await journalPicker.locator(dayA).isChecked(),true);
   assert.equal(await journalPicker.locator(dayB).isChecked(),false);
-  assert.match(await journalPicker.innerText(),/Без расписания/);
-  assert.equal(await journalPicker.locator('[data-journal-workplace-choice]').count(),2,'Only real workplaces, no aggregate Day');
-  await journalPicker.locator('[data-journal-workplace-choice="smoke-day-b"]').click();
+  assert.match(await journalPicker.innerText(),/Выходной/);
+  assert.equal(await journalPicker.locator('[data-journal-workplace-schedule]').count(),0,'House controls visibility, not schedule');
+  assert.equal(await mobilePager.locator('button').count(),0,'No arrows for one space');
+  const phoneScheduleBefore=JSON.stringify(journalDays);
+  await journalPicker.locator(dayB).click();
   await journalPicker.waitFor({state:'detached'});
-  assert.match(await page.locator('[data-journal-timeline-host]').innerText(),/Выходной день/,'Selecting an unscheduled workplace does not create WorkPlan');
-  journalPicker=await openJournalPicker();
-  assert.equal(await journalPicker.locator(dayB).isChecked(),false);
-  await journalPicker.locator('[data-journal-workplace-choice="smoke-day-a"]').click();
-  await journalPicker.waitFor({state:'detached'});
+  assert.equal(await mobileSpace.getAttribute('data-journal-mobile-day-current'),'smoke-day-a','Adding a page does not navigate there');
+  assert.match(await mobileSpace.innerText(),/1\/2/);
+  assert.equal(await previousSpace.isDisabled(),true);
+  const mobileDate=page.locator('[data-journal-period-navigation]');
+  const phoneDateBefore=await mobileDate.innerText();
+  await nextSpace.click();
+  assert.match(await page.locator('[data-journal-timeline-host]').innerText(),/Выходной день/);
+  assert.match(await mobileSpace.innerText(),/2\/2/);
+  assert.equal(await nextSpace.isDisabled(),true);
+  const swipe=async (dx,dy)=>{
+    const target=page.locator('[data-journal-mobile-day-swipe]');
+    await target.evaluate((node,{dx,dy})=>{
+      const options={bubbles:true,pointerType:'touch',pointerId:71,isPrimary:true};
+      node.dispatchEvent(new PointerEvent('pointerdown',{...options,clientX:130,clientY:100}));
+      node.dispatchEvent(new PointerEvent('pointermove',{...options,clientX:130+dx,clientY:100+dy}));
+      node.dispatchEvent(new PointerEvent('pointerup',{...options,clientX:130+dx,clientY:100+dy}));
+    },{dx,dy});
+  };
+  await swipe(14,100);
+  assert.equal(await mobileSpace.getAttribute('data-journal-mobile-day-current'),'smoke-day-b','Vertical scroll is not a page change');
+  await swipe(90,4);
+  assert.equal(await mobileSpace.getAttribute('data-journal-mobile-day-current'),'smoke-day-a','Swipe changes the visible Z');
+  assert.equal(await mobileDate.innerText(),phoneDateBefore);
+  assert.equal(JSON.stringify(journalDays),phoneScheduleBefore,'Choosing and paging never writes WorkPlan');
+  await page.evaluate(()=>window.dispatchEvent(new CustomEvent('professional:desktop-journal-date',{detail:{date:new Date(2026,0,7,12)}})));
+  assert.match(await mobileSpace.innerText(),/2\/2/,'A working space earlier in the pager outranks an off-day space from the catalog');
+  await previousSpace.click();
+  assert.equal(await mobileSpace.getAttribute('data-journal-mobile-day-current'),'smoke-day-b');
+  assert.match(await mobileSpace.innerText(),/1\/2/);
+  await page.evaluate(()=>window.dispatchEvent(new CustomEvent('professional:desktop-journal-date',{detail:{date:new Date(2026,0,5,12)}})));
+  await goToMobileDaySpace('smoke-day-a');
   assert.equal(await journalTools.locator('[data-journal-mobile-time]').isEnabled(),true);
   assert.equal(await page.locator('[data-journal-day-columns]').count(),0,'Mobile uses the real single workplace grid');
   assert.equal(await page.locator('[data-time-slot-from="09:00"]').getAttribute('data-time-slot-to'),'09:30','Mobile keeps half-hour slots');
@@ -2251,8 +2299,11 @@ try {
   await slotCreation.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await slotCreation.waitFor({state:'detached'});
   console.log('PASS: right creation menu, separate Note/Event/Record paths and Record-only time slot');
-  journalPicker=await openJournalPicker();
-  await journalPicker.locator(dayB).click();
+  await goToMobileDaySpace('smoke-day-b');
+  await clock.click();
+  await range.waitFor({state:'visible'});
+  assert.equal(await range.locator('[name="dayWorkplaceFrom"]').inputValue(),'10:00','The phone clock follows the visible workplace');
+  await range.getByRole('button',{name:'Сделать рабочим',exact:true}).click();
   const conflictQ=page.locator('[data-v2-q="true"]').filter({has:page.locator('[data-timetable-conflict-rows]')});
   await conflictQ.waitFor({state:'visible'});
   assert.equal(await conflictQ.locator('[data-timetable-conflict-date]').getAttribute('datetime'),'2026-01-05');
@@ -2283,18 +2334,18 @@ try {
   await wheel.waitFor({state:'detached'});
   await page.locator('[data-timetable-conflict-rows]').evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await page.locator('[data-timetable-conflict-rows]').waitFor({state:'detached'});
-  journalPicker=await openJournalPicker();
-  await journalPicker.locator(dayA).click();
-  await journalPicker.waitFor({state:'detached'});
-  journalPicker=await openJournalPicker();
-  assert.equal(await journalPicker.locator(dayA).isChecked(),false,'Unchecked free working day is off');
-  await journalPicker.locator(dayA).click();
-  await journalPicker.waitFor({state:'detached'});
-  journalPicker=await openJournalPicker();
-  assert.equal(await journalPicker.locator(dayA).isChecked(),true,'Checked workplace uses existing WorkPlan creation');
-  await journalPicker.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
-  await journalPicker.waitFor({state:'detached'});
-  console.log('PASS: Mobile Journal shared toolbar, no V, anchored schedule checkbox, overlap Q with read-only date and time selectors, working day on/off');
+  await goToMobileDaySpace('smoke-day-a');
+  await clock.click();
+  await range.waitFor({state:'visible'});
+  await range.getByRole('button',{name:'Сделать выходным',exact:true}).click();
+  await page.locator('[data-timetable-column-day-off-confirm]').click();
+  await range.waitFor({state:'detached'});
+  assert.match(await page.locator('[data-journal-timeline-host]').innerText(),/Выходной день/,'A day off remains on screen');
+  await clock.click();
+  await range.getByRole('button',{name:'Сделать рабочим',exact:true}).click();
+  await range.waitFor({state:'detached'});
+  await page.locator('[data-journal-timeline-host] [data-time-slot-from="09:00"]').waitFor({state:'visible'});
+  console.log('PASS: Mobile Journal uses arrows and swipe between single spaces, a visibility-only House, personal hours, and mobile Q for overlaps');
 
   // Install a browser clock before a fresh document. The previous regression
   // scenarios use real time; only this isolated display test uses fake time.
@@ -2302,9 +2353,7 @@ try {
   await page.reload({waitUntil:'domcontentloaded',timeout:60000});
   await journalTools.waitFor({state:'visible'});
   await page.evaluate(()=>window.dispatchEvent(new CustomEvent('professional:desktop-journal-date',{detail:{date:new Date(2026,0,5,12)}})));
-  journalPicker=await openJournalPicker();
-  await journalPicker.locator('[data-journal-workplace-choice="smoke-day-a"]').click();
-  await journalPicker.waitFor({state:'detached'});
+  await goToMobileDaySpace('smoke-day-a');
   const nowMarker=page.locator('[data-journal-timeline-host] [data-time-now]');
   await nowMarker.waitFor({state:'visible'});
   // Journal can refresh the timeline during a clock tick. Sample the live
@@ -2333,9 +2382,7 @@ try {
   assert.ok(Math.abs(nextClock.y-nextClock.height*nextClock.percent/100)<1,'Minute label and marker position stay aligned');
   assert.ok(Math.abs(nextClock.percent-83/180*100)<0.001);
   await page.evaluate(()=>window.dispatchEvent(new CustomEvent('professional:desktop-journal-date',{detail:{date:new Date(2026,0,7,12)}})));
-  journalPicker=await openJournalPicker();
-  await journalPicker.locator('[data-journal-workplace-choice="smoke-day-b"]').click();
-  await journalPicker.waitFor({state:'detached'});
+  await goToMobileDaySpace('smoke-day-b');
   await nowMarker.waitFor({state:'attached'});
   assert.equal(await nowMarker.isVisible(),false,'Other dates never show a current-time marker');
   console.log('PASS: red current-time line aligned to minute scale, moves automatically, does not intercept clicks, hides on other dates');
@@ -2364,9 +2411,7 @@ try {
   await page.reload({waitUntil:'domcontentloaded',timeout:60000});
   await journalTools.waitFor({state:'visible'});
   await page.evaluate(()=>window.dispatchEvent(new CustomEvent('professional:desktop-journal-date',{detail:{date:new Date(2026,0,5,12)}})));
-  journalPicker=await openJournalPicker();
-  await journalPicker.locator('[data-journal-workplace-choice="smoke-day-a"]').click();
-  await journalPicker.waitFor({state:'detached'});
+  await goToMobileDaySpace('smoke-day-a');
   const journalRecordA=page.locator('[data-journal-timeline-host] [data-time-usage="smoke-journal-record-a"]');
   await journalRecordA.waitFor({state:'visible'});
   assert.equal(await page.locator('[data-journal-timeline-host] [data-time-usage]').count(),1);
@@ -2582,9 +2627,7 @@ try {
   assert.deepEqual(reportA.map(g=>g['Сумма']),['1 000 р.','5 000 р.','0 р.','6 000 р.']);
   assert.deepEqual(reportA.map(g=>g['Средний чек записи']),['1 000 р.','2 500 р.','0 р.','2 000 р.']);
   assert.deepEqual(reportA.map(g=>g['Рабочие часы по графику']),['3','4','2','9']);
-  journalPicker=await openJournalPicker();
-  await journalPicker.locator('[data-journal-workplace-choice="smoke-day-b"]').click();
-  await journalPicker.waitFor({state:'detached'});
+  await goToMobileDaySpace('smoke-day-b');
   await page.locator('[data-journal-timeline-host] [data-time-usage="smoke-journal-record-b1"]').waitFor({state:'visible'});
   assert.equal(await page.locator('[data-journal-timeline-host] [data-time-usage]').count(),2);
   assert.deepEqual(await readReport(),reportA,'Report includes all workplaces irrespective of the selected one');
@@ -2651,9 +2694,7 @@ try {
   await page.reload({waitUntil:'domcontentloaded',timeout:60000});
   await journalTools.waitFor({state:'visible'});
   await page.evaluate(()=>window.dispatchEvent(new CustomEvent('professional:desktop-journal-date',{detail:{date:new Date(2026,0,5,12)}})));
-  journalPicker=await openJournalPicker();
-  await journalPicker.locator('[data-journal-workplace-choice="smoke-day-a"]').click();
-  await journalPicker.waitFor({state:'detached'});
+  await goToMobileDaySpace('smoke-day-a');
   await journalRecordA.waitFor({state:'visible'});
   await journalRecordA.click();
   await existingRecordQ.waitFor({state:'visible'});
@@ -2710,9 +2751,7 @@ try {
     await page.reload({waitUntil:'domcontentloaded',timeout:60000});
     await journalTools.waitFor({state:'visible'});
     await page.evaluate(()=>window.dispatchEvent(new CustomEvent('professional:desktop-journal-date',{detail:{date:new Date(2026,0,5,12)}})));
-    const picker=await openJournalPicker();
-    await picker.locator('[data-journal-workplace-choice="'+workspace+'"]').click();
-    await picker.waitFor({state:'detached'});
+    await goToMobileDaySpace(workspace);
     await page.locator('[data-journal-timeline-host] [data-time-usage="smoke-price-record"]').click();
     await existingRecordQ.locator(paid?'[data-record-view-sale]':'[data-record-view-payment]').waitFor({state:'visible'});
   };
@@ -3154,9 +3193,7 @@ try {
   await page.reload({waitUntil:'domcontentloaded',timeout:60000});
   await journalTools.waitFor({state:'visible'});
   await page.evaluate(()=>window.dispatchEvent(new CustomEvent('professional:desktop-journal-date',{detail:{date:new Date(2026,0,5,12)}})));
-  journalPicker=await openJournalPicker();
-  await journalPicker.locator('[data-journal-workplace-choice="smoke-day-a"]').click();
-  await journalPicker.waitFor({state:'detached'});
+  await goToMobileDaySpace('smoke-day-a');
   const choiceRecordA=page.locator('[data-journal-timeline-host] [data-time-usage="smoke-journal-record-a"]');
   await choiceRecordA.waitFor({state:'visible'});
   const journalView = label => shell.getByRole('tab', { name: label, exact: true });
@@ -3608,8 +3645,7 @@ try {
   await page.reload({waitUntil:'domcontentloaded',timeout:60000});
   await journalTools.waitFor({state:'visible'});
   await page.evaluate(()=>window.dispatchEvent(new CustomEvent('professional:desktop-journal-date',{detail:{date:new Date(2026,0,5,12)}})));
-  journalPicker=await openJournalPicker();
-  await pickSpace('smoke-day-a');
+  await goToMobileDaySpace('smoke-day-a');
   await page.locator('[data-journal-timeline-host] [data-time-usage="smoke-journal-record-a"]').click();
   const programGift=page.locator('[data-record-assign-program]');
   const loyaltyWrites=[];

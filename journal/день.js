@@ -210,6 +210,11 @@ export function renderJournalDay(root, {
     bindTimeline({ onUsageClick: openSelectedUsage });
     return true;
   };
+  if (!desktop && !workplaceId) {
+    timelineRoot.innerHTML = '<div class="time-day-state">Выберите рабочие пространства в домике</div>';
+    return dispose;
+  }
+
   const dayNotes = getNotesForDay(dayDate);
   const visibleNotes = dayNotes.filter(note=>noteVisibleForWorkplace(note, workplaceId, { allMode }));
   const relatedIds = focusTarget?.targetType && focusTarget?.targetId

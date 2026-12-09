@@ -77,3 +77,15 @@
 .journal-day-columns__metric-divider{color:var(--text-secondary)}
 .journal-day-columns__clock:disabled{opacity:.5;cursor:default}
 .journal-work-column__off{display:block;color:var(--text-secondary);text-align:center;padding:12px 0;pointer-events:none}
+
+/* Mobile Journal Day projects one workplace; date navigation stays separate. */
+.journal-mobile-day-pager{display:flex;align-items:center;justify-content:center;gap:8px;min-width:0}
+.journal-mobile-day-pager>output{display:flex;align-items:center;gap:6px;min-width:0;color:var(--text);font-variant-numeric:tabular-nums}
+.journal-mobile-day-pager>output>strong{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.journal-mobile-day-pager>output>span{flex:none;color:var(--text-secondary)}
+[data-journal-mobile-day-swipe]{touch-action:pan-y pinch-zoom}
+[data-journal-mobile-day-enter]{overflow-x:clip}
+[data-journal-mobile-day-enter="next"]>*{animation:journal-day-enter .18s ease-out both;--journal-day-entry:22%}
+[data-journal-mobile-day-enter="previous"]>*{animation:journal-day-enter .18s ease-out both;--journal-day-entry:-22%}
+@keyframes journal-day-enter{from{transform:translateX(var(--journal-day-entry))}to{transform:none}}
+@media(prefers-reduced-motion:reduce){[data-journal-mobile-day-enter]>*{animation:none}}
