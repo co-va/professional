@@ -3873,7 +3873,7 @@ try {
   });
   const withNotes = await desktopAnchors();
   const desktopCounter=page.locator('[data-h-accessory] [data-journal-record-count]');
-  assert.equal(await desktopCounter.innerText(),'1 / 1','Only the completed visit counts as served; the event is not a visit');
+  assert.equal(await desktopCounter.count(),0,'The desktop H has no redundant aggregate counter');
   const railCheck = await page.locator('[data-h-inline] .note-reels__rail').evaluate(rail=>{
     const row=rail.closest('[data-h-title-row]');
     const header=row.closest('[data-v2-z-header]');
@@ -3885,15 +3885,15 @@ try {
     const titleFits=title.scrollWidth<=title.clientWidth+1;
     const switchGap=bounds.left-rect(header.querySelector('[data-view-navigation]')).right;
     const actionsGap=rect(header.querySelector('[data-journal-desktop-graph]')).left-bounds.right;
-    const counterGap=rect(row.querySelector('[data-journal-record-count]')).left-bounds.right;
+    const rightGap=rect(row).right-bounds.right;
     const scrollOwner=getComputedStyle(rail).overflowX;
     rail.scrollLeft=-rail.scrollWidth;
     const last=rect(rail.lastElementChild);
-    return {firstAtStart,titleFits,titleGap,switchGap,actionsGap,counterGap,scrollOwner,
+    return {firstAtStart,titleFits,titleGap,switchGap,actionsGap,rightGap,scrollOwner,
       didScroll:rail.scrollLeft<0,lastInside:last.left>=bounds.left-1&&last.right<=bounds.right+1};
   });
   assert.ok(railCheck.firstAtStart && railCheck.titleFits && railCheck.titleGap>12 && railCheck.switchGap>=0
-    && railCheck.actionsGap>=0 && railCheck.counterGap>12,JSON.stringify(railCheck));
+    && railCheck.actionsGap>=0 && railCheck.rightGap>12,JSON.stringify(railCheck));
   assert.ok(railCheck.scrollOwner==='auto'&&railCheck.didScroll&&railCheck.lastInside,JSON.stringify(railCheck));
   assert.deepEqual(await desktopAnchors(),withNotes,'Scrolling many notes does not move the header or body');
   const assertStableJournal = (current, message) => {
@@ -3918,6 +3918,24 @@ try {
   assert.match(await onlyA.getAttribute('class'),/is-working/);
   assert.match(await onlyB.getAttribute('class'),/is-working/,'Every workspace contributes to bold working dates');
   const sidebarDay=sidebarMonth.locator('[data-calendar-date="2026-01-05"]');
+  const sidebarToday=sidebarMonth.locator('.calendar__date.is-today');
+  const pearlColor=await desktopActions.evaluate(node=>getComputedStyle(node).backgroundColor);
+  const checkSidebarToday=async()=>{
+    const todayStyle=await sidebarToday.evaluate(cell=>{
+      const number=cell.querySelector('.calendar__date-number');
+      const fill=cell.querySelector('.calendar__date-fill');
+      return {day:getComputedStyle(cell).backgroundColor,number:getComputedStyle(number).color,
+        shadow:getComputedStyle(number).textShadow,occupancyHeight:fill?.getBoundingClientRect().height||0};
+    });
+    assert.equal(todayStyle.day,pearlColor,'Today has the same beige fill as the ellipsis');
+    assert.equal(todayStyle.number,'rgb(17, 17, 17)','Today stays black even on a weekend');
+    assert.equal(todayStyle.shadow,'none');
+    assert.ok(todayStyle.occupancyHeight>0&&todayStyle.occupancyHeight<=5,'A thin occupancy strip keeps Today mostly beige without hiding its bookings');
+  };
+  await checkSidebarToday();
+  const selectedStyle=await sidebarDay.evaluate(cell=>({background:getComputedStyle(cell).backgroundColor,
+    border:getComputedStyle(cell,'::after').borderTopColor}));
+  assert.deepEqual(selectedStyle,{background:'rgba(0, 0, 0, 0)',border:pearlColor},'Another selected date has a beige outline and no selection fill');
   assert.equal(await sidebarMonth.locator('.calendar__date-count').count(),0,'Desktop F month shows no numeric counters');
   assert.deepEqual((await sidebarDay.locator('.calendar__date-indicator').evaluateAll(nodes=>nodes.map(node=>[
     node.getAttribute('aria-label'),node.style.getPropertyValue('--calendar-indicator'),
@@ -4007,7 +4025,7 @@ try {
   assert.equal(await journalDayHeadings.count(),1,'Switching to one workplace fills the single Day column');
   assert.equal(await journalDayHeadings.locator('[data-journal-workplace-metrics]').count(),1,'Even a single enabled space keeps its detailed metrics');
   await inlineNote.waitFor({state:'detached'});
-  assert.equal(await desktopCounter.innerText(),'0 / 0','The counter follows the selected day');
+  assert.equal(await desktopCounter.count(),0,'Changing the date does not bring back the general counter');
   assertStableJournal(await desktopAnchors(),'A day without notes leaves title, controls and Z stationary');
   assert.match(await onlyB.getAttribute('class'),/is-working/,'Choosing a day with only A does not hide B from the sidebar month');
   assert.equal(await onlyB.locator('.calendar__date-indicator').count(),1,'B retains its workspace color');
@@ -4249,6 +4267,7 @@ try {
   assert.ok(oneRow.every((box,index)=>box&&Math.abs(box[1]-oneRow[0][1])<=6&&(!index||box[0]>oneRow[index-1][0])),'List switch, search, filter, sort and actions share one H row '+JSON.stringify(oneRow));
   assert.ok(oneRow[1][2]<=310,'Search does not stretch across H');
   assert.equal(await desktopClock.count(),0,'There is no working-time control in List');
+  assert.equal(await desktopCounter.count(),0,'List also has no overall count in H');
   assert.equal(await desktopJournal.locator('[data-journal-list-query].people-desktop-tools').count(),1,'Search and tool styles are shared with Desktop Clients');
   assert.equal(await desktopJournal.locator('[data-journal-list-filter]').evaluate(node=>getComputedStyle(node).color),'rgb(224, 214, 214)','The filter uses the Clients pearl color');
   assert.equal(await desktopJournalList.locator('table').count(),1,'All workplaces use one table');
@@ -4283,6 +4302,8 @@ try {
   assert.equal(await desktopJournal.getByRole('tab',{name:'День',exact:true}).getAttribute('aria-selected'),'true','Today is a shortcut, not a held tab state');
   assert.equal(await shell.getAttribute('data-v2-desktop-surface'),'journal','Day returns to its standard working field');
   assertStableJournal(await desktopAnchors(),'Today retains the same header and body positions');
+  assert.equal(await sidebarToday.getAttribute('aria-pressed'),'true');
+  await checkSidebarToday();
 
   await onlyA.click();
   const offDayColumnClock=page.locator('[data-journal-column-clock="smoke-day-b"]');

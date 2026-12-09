@@ -25,7 +25,6 @@ import { getJournalListRecords, renderJournalList } from './список.js';
 import { bindJournalListQuery, journalListQuery, newJournalListView } from './list-controls.js';
 import { openJournalExcel } from './excel.js';
 import { openStandaloneSale } from '../core/sale/sale.js';
-import { journalRecordCountLabel, summarizeJournalRecords } from './record-counter.js';
 import { mobileDayPager, mobileDayWorkplacePages } from './mobile-day-pager.js';
 
 const JOURNAL_CONTEXT_SCOPE = 'journal';
@@ -557,16 +556,7 @@ export function renderJournal(root, options = {}) {
       (activeView==='day'||(activeView==='month'&&monthMode==='graph')?button(WORKING_TIME_ICON,{variant:'secondary',data:'data-journal-mobile-time data-ui-toolbar-picker data-v2-anchor-width="240"',aria:'Рабочее время',disabled:activeView==='day'&&pageIndex<0}):'')+
       (activeView==='day'||(activeView==='month'&&monthMode!=='graph')?button(Z_REPORT_ICON,{variant:'secondary',data:'data-journal-mobile-report',aria:'Z-отчёт',disabled:activeView==='day'}):'')+
       (activeView==='list'?button(DATA_EXCHANGE_ICON,{variant:'secondary',data:'data-journal-mobile-excel',aria:'Обмен данными'}):'')+(graphActive?graphActionHost:creationButton)+'</div>';
-    const desktopAccessory = wide ? '<output data-journal-record-count title="Всего / обслужено" aria-label="Записи: всего 0, обслужено 0">0 / 0</output>' : '';
-    const pager = mobileDay ? mobileDayPager(pages,pageIndex) : '';
-    const headerRows = setV2ZHeaderRows(root, wide ? [toolbar] : [mobileActions,primaryNavigation,secondaryNavigation], { desktopAccessory });
-    const output = wide ? root.closest('[data-v2-z]')?.querySelector('[data-journal-record-count]') : null;
-    const updateRecordCount = (records = []) => {
-      if (!output) return;
-      const counts=summarizeJournalRecords(records,getWorkplaces());
-      output.textContent = `${counts.total} / ${counts.served}`;
-      output.setAttribute('aria-label',journalRecordCountLabel(counts));
-    };
+    const headerRows = setV2ZHeaderRows(root, wide ? [toolbar] : [mobileActions,primaryNavigation,secondaryNavigation]);
     const mobileTools=wide?null:headerRows[0];
     const creationControl=headerRows[0]?.querySelector('[data-journal-create-menu]');
     creationControl?.addEventListener('click',()=>openCreationMenu(creationControl));
@@ -651,8 +641,6 @@ export function renderJournal(root, options = {}) {
             syncJournalHeader({daySubtitle:[operational,financial].filter(Boolean).join('\n')});
           }
           const report=mobileTools?.querySelector('[data-journal-mobile-report]');
-          if (wide) updateRecordCount(usages.filter(usage => usage.type === 'record'
-            && String(usage.date || '').slice(0,10) === dateKey(selectedDate)));
           const hasSales = report && standaloneSalesInPeriod(readFinanceState().operations, getWorkplaces(), dateKey(selectedDate), false).length > 0;
           if(report)report.disabled=usages.length===0 && !activeIds.size && !hasSales;
         },
@@ -702,7 +690,6 @@ export function renderJournal(root, options = {}) {
         mode: listView.sort, query: listView.query, filters: listView.filters,
         workplaceId: wide ? ALL_WORKPLACES_ID : selectedWorkplaceId,
         workplaceIds: wide && desktopListSelection ? listWorkplaceIds() : null,
-        onRecords: updateRecordCount,
       });
       bindJournalListQuery(secondaryNavigationRoot, listView, renderList);
       renderList();
