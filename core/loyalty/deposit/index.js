@@ -1152,8 +1152,8 @@ function bindDepositTools(layer, settings, desktop) {
   });
 }
 
-function bindDepositDelete(layer, host, settings) {
-  host.querySelector('[data-deposit-instance-delete]')?.addEventListener('click', () => {
+function bindDepositDelete(layer, settings) {
+  layer.querySelector('[data-deposit-instance-delete]')?.addEventListener('click', () => {
     const action = settings.actions.find(item => item.id === 'delete');
     if (!action) return;
     const confirmation = mountModal(layer, modal(`<div class="modal-title"><h2>Удалить карту?</h2><p>${escapeHtml(settings.title)}</p></div>
@@ -1211,15 +1211,18 @@ async function openDepositQ(root, depositId, onChanged = () => {}, { initial = n
       depositHeaderContext({ title: deposit.programName || 'Депозит' }),
       personDepositCard(deposit, { interactive: true, summary: true }),
       v2Section('История', historyListMarkup(deposit, items)),
-      depositDeleteFooter(desktop),
+      desktop ? depositDeleteFooter(true) : '',
     ]);
+    const sheet = host.closest('.v2-layer--standard');
+    sheet?.querySelector(':scope > [data-q-footer-end]')?.remove();
+    if (!desktop) sheet?.insertAdjacentHTML('beforeend', depositDeleteFooter(false));
     bindDepositTools(layer, settings, desktop);
     bindDepositHistory(host, items, { deposit, onSaved: async () => {
       await render();
       await onChanged?.();
     } });
     host.querySelector('[data-deposit-summary]')?.addEventListener('click', () => openDepositSummaryS(layer, deposit));
-    bindDepositDelete(layer, host, settings);
+    bindDepositDelete(layer, settings);
     notifyContext();
   };
 

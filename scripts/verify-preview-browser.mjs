@@ -1929,14 +1929,16 @@ try {
   const mobileDepositPayment=mobileDepositTools.locator('[data-deposit-desktop-payment]');
   assert.ok(await mobileDepositPayment.isVisible(),'The shared payment icon is in the upper Mobile Q row');
   assert.ok(await mobileDepositTools.locator('[data-deposit-desktop-visible]').isVisible(),'Mobile keeps the card visibility control');
-  const mobileDepositDelete=issuedQ.locator('[data-deposit-instance-q-host] [data-deposit-instance-delete]');
+  const mobileDepositDelete=issuedQ.locator(':scope > [data-q-footer-end] [data-deposit-instance-delete]');
   assert.ok(await mobileDepositDelete.isVisible(),'Delete stays apart at the bottom of the Q');
   assert.equal(await issuedQ.locator('[data-v2-q-header] .v2-q-title:visible').count(),0,'The card is the only visible place displaying the deposit title');
   const mobileDepositGeometry=await issuedQ.evaluate(q=>{
     const rect=selector=>q.querySelector(selector)?.getBoundingClientRect().toJSON();
     return {back:rect('[data-v2-z-dismiss]'),payment:rect('[data-deposit-desktop-payment]'),
       visible:rect('[data-deposit-desktop-visible]'),remove:rect('[data-deposit-instance-delete]'),
-      controls:rect('[data-q-control-row]'),footer:rect('.deposit-instance-footer'),
+      controls:rect('[data-q-control-row]'),footer:rect('.deposit-instance-footer'),body:rect('[data-v2-q-body]'),
+      bottomInset:q.getBoundingClientRect().bottom-(rect('.deposit-instance-footer')?.bottom??0),
+      sheetPaddingBottom:parseFloat(getComputedStyle(q).paddingBottom),
       footerStyles:['.deposit-instance-footer','[data-deposit-instance-delete]'].map(selector=>{
         const el=q.querySelector(selector),style=getComputedStyle(el);
         return {selector,display:style.display,justifyItems:style.justifyItems,justifySelf:style.justifySelf,marginInlineStart:style.marginInlineStart,marginInlineEnd:style.marginInlineEnd,style:el.getAttribute('style'),inQBody:Boolean(el.closest('[data-v2-q-body]'))};
@@ -1946,8 +1948,16 @@ try {
   assert.ok(depositPay.top>=depositBack.bottom && depositVisible.right<depositPay.left &&
     Math.abs(depositVisible.top+depositVisible.height/2-depositPay.top-depositPay.height/2)<4 &&
     Math.abs(depositVisible.left-depositControls.left)<2 && Math.abs(depositPay.right-depositControls.right)<2 &&
-    depositRemove.width<depositFooter.width/2 && Math.abs(depositRemove.right-depositFooter.right)<2,
+    depositRemove.width<depositFooter.width/2 && Math.abs(depositRemove.right-depositFooter.right)<2 &&
+    mobileDepositGeometry.body.bottom<=depositFooter.top+2 &&
+    Math.abs(mobileDepositGeometry.bottomInset-mobileDepositGeometry.sheetPaddingBottom)<2,
     'Back alone, then left visibility and right payment; compact right-aligned Delete: '+JSON.stringify(mobileDepositGeometry));
+  await mobileDepositDelete.click();
+  const deleteDepositConfirmation=page.getByRole('dialog',{name:'Удалить карту',exact:true});
+  await deleteDepositConfirmation.waitFor({state:'visible'});
+  await deleteDepositConfirmation.locator('[data-cancel-deposit-delete]').click();
+  await deleteDepositConfirmation.waitFor({state:'detached'});
+  console.log('PASS: Mobile deposit Delete is pinned to the lower edge outside the history and opens its existing confirmation');
   await mobileDepositPayment.click();
   await page.locator('[data-deposit-desktop-operation="payment"]').click();
   const mobileDepositPaymentForm=page.locator('[data-deposit-payment-host] [data-deposit-payment-form]').first();
@@ -3963,11 +3973,37 @@ try {
   await recordAccount.click();
   const accountDetail=page.locator('.loyalty-personal-account-q');
   await accountDetail.locator('[data-personal-account-summary]').waitFor({state:'visible'});
+  const accountRows=await accountDetail.evaluate(q=>{
+    const rect=selector=>q.querySelector(selector)?.getBoundingClientRect().toJSON();
+    return {back:rect('[data-v2-z-dismiss]'),title:rect('.v2-q-title'),
+      tools:rect('[data-q-primary-leading]'),help:rect('[data-personal-account-info]'),
+      limit:rect('[data-personal-account-limit]'),fund:rect('[data-personal-account-fund]'),
+      visibility:rect('[data-personal-account-q-visible]'),card:rect('[data-personal-account-summary]')};
+  });
+  assert.equal(await accountDetail.locator('[data-personal-account-actions]').count(),0,'No floating account triangle on Mobile');
+  assert.equal(await accountDetail.locator('[data-personal-account-withdraw]').count(),0,'Debt alone cannot be withdrawn');
+  const {back:paBack,title:paTitle,tools:paTools,help:paHelp,limit:paLimit,fund:paFund,visibility:paVisible,card:paCard}=accountRows;
+  assert.ok(Math.abs((paBack.top+paBack.bottom)-(paTitle.top+paTitle.bottom))<12 &&
+    paTools.top>=Math.max(paTitle.bottom,paBack.bottom) && paHelp.right<=paLimit.left && paLimit.right<paFund.left &&
+    Math.abs(paFund.right-paTools.right)<2 && paVisible.top>=paTools.bottom && paCard.top>=paVisible.bottom,
+    'Mobile personal account uses title with Back, help/settings/fund on row two and visibility on row three: '+JSON.stringify(accountRows));
+  await accountDetail.locator('[data-personal-account-fund]').click();
+  const fundAccountX=page.getByRole('dialog',{name:'Пополнить Личный счёт',exact:true});
+  await fundAccountX.locator('[data-personal-account-money-form]').waitFor({state:'visible'});
+  await fundAccountX.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await fundAccountX.waitFor({state:'detached'});
   await accountDetail.evaluate(node=>node.v2Close?.());
   journalAccountBalance=2400;
   await openPriceRecord();
   await recordAccount.waitFor({state:'visible'});
   assert.match(await recordAccount.innerText(),/2\s*400\s*₽/);
+  await recordAccount.scrollIntoViewIfNeeded();
+  await recordAccount.click();
+  const mobileAccountRefund=accountDetail.locator(':scope > [data-q-footer-end] [data-personal-account-withdraw]');
+  await mobileAccountRefund.waitFor({state:'visible'});
+  assert.equal(await accountDetail.locator('[data-v2-q-header] [data-personal-account-withdraw]').count(),0);
+  await accountDetail.evaluate(node=>node.v2Close?.());
+  console.log('PASS: Mobile personal account displays stable action rows, opens the existing top-up form and offers refund only for credit');
   console.log('PASS: Journal shows a horizontal rail, active cards only, hides zero accounts and opens the standard Q for debt or credit');
   journalMorePrograms=false;
   journalAccountBalance=0;
