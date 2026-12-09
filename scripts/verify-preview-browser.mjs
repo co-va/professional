@@ -1929,7 +1929,18 @@ try {
   const mobileDepositPayment=mobileDepositTools.locator('[data-deposit-desktop-payment]');
   assert.ok(await mobileDepositPayment.isVisible(),'The shared payment icon is in the upper Mobile Q row');
   assert.ok(await mobileDepositTools.locator('[data-deposit-desktop-visible]').isVisible(),'Mobile keeps the card visibility control');
-  assert.ok(await issuedQ.locator('[data-deposit-instance-q-host] [data-deposit-instance-delete]').isVisible(),'Delete stays apart at the bottom of the Q');
+  const mobileDepositDelete=issuedQ.locator('[data-deposit-instance-q-host] [data-deposit-instance-delete]');
+  assert.ok(await mobileDepositDelete.isVisible(),'Delete stays apart at the bottom of the Q');
+  assert.equal(await issuedQ.locator('[data-v2-q-header] .v2-q-title:visible').count(),0,'The card is the only visible place displaying the deposit title');
+  assert.equal(await issuedQ.evaluate(q=>{
+    const rect=selector=>q.querySelector(selector)?.getBoundingClientRect();
+    const back=rect('[data-v2-z-dismiss]'), payment=rect('[data-deposit-desktop-payment]');
+    const visible=rect('[data-deposit-desktop-visible]'), remove=rect('[data-deposit-instance-delete]');
+    const footer=rect('.deposit-instance-footer');
+    return !!(back&&payment&&visible&&remove&&footer) && payment.top>=back.bottom &&
+      visible.right<payment.left && Math.abs(visible.top+visible.height/2-payment.top-payment.height/2)<4 &&
+      remove.width<footer.width/2 && Math.abs(remove.right-footer.right)<2;
+  }),true,'Back alone, then left visibility and right payment; compact right-aligned Delete');
   await mobileDepositPayment.click();
   await page.locator('[data-deposit-desktop-operation="payment"]').click();
   const mobileDepositPaymentForm=page.locator('[data-deposit-payment-host] [data-deposit-payment-form]').first();
