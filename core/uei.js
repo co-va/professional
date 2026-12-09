@@ -115,20 +115,48 @@ export function createUEI({ entityType, entityId, value, identifiers = [] } = {}
   return uei;
 }
 
-export function linkUEI({ entityType, entityId, value, identifiers = [] } = {}) {
+function assignExistingUEI(store, { entityType, entityId, value, identifiers = [] } = {}) {
   const uei = normalizeUEI(value);
   if (uei === EMPTY) throw Error('0000 не является действительным UEI.');
-  const store = readStore();
   if (!store.entities[uei]) throw Error('Такого UEI ещё нет. Сначала создайте его.');
   const key = relationKey(entityType, entityId);
   const current = store.relations[key] || '';
-  if (current === uei) return uei;
+  if (current === uei) return { uei, changed: false };
   if (current && store.entities[current]) store.entities[current].members = store.entities[current].members.filter(member => member !== key);
   const entity = ensureEntity(store, uei, entityType, entityId);
   recordHistory(entity, entityType, entityId, identifiers);
   store.relations[key] = uei;
-  writeStore(store);
-  return uei;
+  return { uei, changed: true };
+}
+
+export function linkUEI(options = {}) {
+  const store = readStore();
+  const result = assignExistingUEI(store, options);
+  if (result.changed) writeStore(store);
+  return result.uei;
+}
+
+// Compose a single legacy identity write from freshly read server state.
+// The original Record and Finance identifiers do not change.
+export function historicalPersonLink(uei, sourceKey) {
+  const entry = storeState.entities[uei];
+  if (!entry || getUEI('person', sourceKey) !== uei) return null;
+  const fact = entry.history?.find(item => item.key === relationKey('person', sourceKey));
+  return fact?.historicalLink ? { ...fact.historicalLink } : null;
+}
+
+export function planHistoricalPersonLink(value, { sourceKey, targetCode, sourceDate } = {}) {
+  const store = normalizeStore(value);
+  const member = relationKey('person', sourceKey);
+  const code = normalizeUEI(targetCode);
+  const current = store.relations[member];
+  if (current && current !== code) throw Error('Эта история уже связана с другим клиентом.');
+  const result = assignExistingUEI(store, { entityType: 'person', entityId: sourceKey, value: code });
+  if (result.changed) {
+    const fact = store.entities[code].history.find(item => item.key === member);
+    if (fact) fact.historicalLink = { date: /^\d{4}-\d{2}-\d{2}$/.test(sourceDate || '') ? sourceDate : '' };
+  }
+  return { store, changed: result.changed };
 }
 
 export function detachUEI({ entityType, entityId, uei, explicit = true } = {}) {

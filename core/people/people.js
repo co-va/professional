@@ -44,7 +44,7 @@ import {
   openEntityCardAppearanceQ,
 } from '../../ui/ui.js';
 import { ADD_ICON, BULK_ICON, DATA_EXCHANGE_ICON, VIEW_ICON } from '../../ui/buttons/index.js';
-import { applyUEI, detachUEI, getMembers, getOptions, getUEI, normalizeUEI, listUEIs, persistCurrentUEI } from '../uei.js';
+import { applyUEI, detachUEI, getMembers, historicalPersonLink, getOptions, getUEI, normalizeUEI, listUEIs, persistCurrentUEI } from '../uei.js';
 import { selectionTrigger } from '../../ui/selectors/index.js';
 import { LINK_TYPES, linkTypeOptions } from '../../ui/links/index.js';
 import { getTags } from '../../settings/tags/data.js';
@@ -1841,7 +1841,11 @@ function ueiData(person, all) {
   const detachable = members.map((member) => {
     const id = member.startsWith('person:') ? member.slice(7) : member;
     const item = all.find((candidate) => candidate.key === id);
-    return item ? contactAnchor(item) || { value: id, label: [item.name, item.surname].filter(Boolean).join(' ') || 'Карточка без контактов' } : null;
+    if (item) return contactAnchor(item) || { value: id, label: [item.name, item.surname].filter(Boolean).join(' ') || 'Карточка без контактов' };
+    const archived = historicalPersonLink(current, id);
+    if (!archived) return null;
+    const date = archived.date ? shortDate(archived.date) : '';
+    return { value: id, label: date ? `История записи от ${date}` : 'Восстановленная история' };
   }).filter(Boolean);
   return {
     value: current,

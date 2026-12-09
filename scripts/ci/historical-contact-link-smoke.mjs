@@ -1,0 +1,105 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+const cases = new Map();
+const out = (key, value) => cases.set(key, value);
+const root = new URL('../../', import.meta.url);
+const fixtureURL = source => 'data:text/javascript;charset=utf-8,' + encodeURIComponent(source);
+const read = path => readFile(new URL(path, root), 'utf8');
+const rewrite = (source, replacements) => Object.entries(replacements).reduce((s,[from,to])=>s.replaceAll("'" + from + "'", JSON.stringify(to)),source);
+const stub = {people:[]};
+globalThis.historicalContactFixture = stub;
+const auth = fixtureURL('export const getAuthToken=()=>globalThis.historicalContactFixture.token;export const apiRequest=(...args)=>globalThis.historicalContactFixture.request(...args);');
+const persistence = fixtureURL('export const queueUEIStore=(...args)=>globalThis.historicalContactFixture.legacyPush(...args);export const isBusinessServerReady=()=>true;export const flushBusinessPersistence=async()=>{};');
+const queries = fixtureURL('export const loadHistoryFacts=(...args)=>globalThis.historicalContactFixture.history(...args);');
+const format = fixtureURL(await read('core/uei-format.js'));
+const registryURL = fixtureURL(rewrite(await read('core/uei.js'), {'./uei-format.js':format,'./business-persistence.js':persistence}));
+const registry = await import(registryURL);
+const repair = await import(fixtureURL(rewrite(await read('core/people/historical-link.js'), {
+  '../auth.js':auth,'../business-persistence.js':persistence,'../history/service.js':queries,'../uei.js':registryURL,
+})));
+const contactSource = (await read('core/people/data.js')).replace(/^import .*;\n/gm,'');
+const isolatedContactData = contactSource.slice(
+  contactSource.indexOf('// Narrow read for display'), contactSource.indexOf('export function findIdentityOwnerByAccountId'),
+);
+const peopleURL = fixtureURL('import { getMembers, getUEI, historicalPersonLink } from ' + JSON.stringify(registryURL) + ';' +
+  'const peopleState=globalThis.historicalContactFixture.people;const normalizePerson=x=>x;const clone=structuredClone;' + isolatedContactData);
+const people = await import(peopleURL);
+const emptyRecords = fixtureURL('export const getPersonRecords=()=>[];');
+const record = fixtureURL('export const recordListStatusClass=()=>"";');
+const finance = fixtureURL('export const getRecordPaymentState=()=>({});');
+const financeProject = fixtureURL('export const recordFinanceFromHistoryFacts=(facts,id)=>({paymentIds:facts.filter(f=>f.entityType==="finance-operation"&&f.recordId===id).map(f=>f.entityId)});export const financeHistoryOperation=f=>({...f.data.current,id:f.entityId});');
+const history = await import(fixtureURL(rewrite(await read('core/people/history.js'), {
+  '../history/service.js':queries,'./data.js':peopleURL,'../record/index.js':record,
+  './metadata.js':emptyRecords,'../finance/index.js':finance,'../finance/read.js':financeProject,
+})));
+
+const old = 'temporary-A'; const old2 = 'temporary-B'; const client = 'principal-A'; const client2 = 'principal-B';
+const target = {key:client,uei:'1107'};
+const target2 = {key:client2,uei:'1108'};
+const visit = (id,key) => ({id,person:{key},date:'2026-10-15',from:'12:00',to:'13:00'});
+const missing = visit('missing-a',old); const missingSecond = visit('missing-b',old2);
+const ueiEntry = (uei,id) => ({uei,owner:{type:'person',id},members:['person:'+id],history:[]});
+const makeState = () => ({
+  people:[{key:client,name:'Алексей',phones:['+70000000001']},{key:client2,name:'Алексей',phones:['+70000000002']}],
+  records:[missing,visit('other-a',old),missingSecond,visit('primary',client)],
+  uei:{entities:{'1107':ueiEntry('1107',client),'1108':ueiEntry('1108',client2)},relations:{['person:'+client]:'1107',['person:'+client2]:'1108'},revoked:[]},
+});
+let stored = makeState(); const calls = [];
+stub.people.push(...stored.people);
+stub.token = 'synthetic';
+stub.legacyPush = () => { throw Error('Recovery must not use the optimistic/background write path'); };
+const archived = key => ({entityType:'person',entityId:key,personKey:key,eventType:'delete',status:'deleted',
+  data:{deleted:{key,data:{key,phones:[],emails:[],telegrams:[],accounts:[]}}},
+});
+const facts = [
+  ...stored.records.map(row=>({entityType:'record',entityId:row.id,personKey:row.person.key,data:{current:row}})),
+  {entityType:'finance-operation',entityId:'payment-a',recordId:missing.id,personKey:old},
+  {entityType:'finance-operation',entityId:'deposit-a',personKey:old,data:{current:{kind:'deposit-funding',status:'active',total:500,data:{}}}},
+  {entityType:'finance-operation',entityId:'payment-b',recordId:missingSecond.id,personKey:old2},
+];
+stub.history = query => query.entityType === 'person' ? [archived(query.entityId)] :
+  facts.filter(fact => query.personKeys.includes(fact.personKey));
+stub.request = async (path,options={}) => {
+  calls.push([path,options.method || 'GET']);
+  if(path==='/business-state') return {ok:true,json:async()=>structuredClone(stored)};
+  assert.equal(path,'/business-state/uei');assert.equal(options.method,'PUT');
+  stored.uei = JSON.parse(options.body).uei;
+  return {ok:true,json:async()=>structuredClone(stored.uei)};
+};
+registry.hydrateUEIFromServer(stored.uei);
+const before = structuredClone(stored);
+assert.deepEqual((await history.getPersonHistory(client)).map(row=>row.id),['record:primary']);
+assert.ok(await repair.inspectHistoricalLink(missing));assert.equal(calls.length,0);
+out('Before explicit confirmation, history is unchanged and inspection is read only',true);
+
+await repair.saveHistoricalLink(missing,target);
+await repair.saveHistoricalLink(missingSecond,target2);
+assert.deepEqual(stored.records,before.records);
+assert.deepEqual(stored.people,before.people);
+assert.deepEqual(people.getIdentityMemberKeys(client),[client,old]);
+assert.deepEqual(people.getIdentityMemberKeys(old2),[client2,old2]);
+assert.deepEqual(people.getIdentityOwner(old),before.people[0] && {...before.people[0],uei:'1107'});
+assert.equal(people.readPersonIdentity(old).phone,'+70000000001');
+assert.deepEqual(registry.historicalPersonLink('1107',old),{date:'2026-10-15'});
+const historyA=await history.getPersonHistory(client);
+const historyB=await history.getPersonHistory(client2);
+assert.deepEqual(historyA.map(x=>x.id).sort(),['finance:deposit-a','record:missing-a','record:other-a','record:primary']);
+assert.deepEqual(historyA.find(x=>x.recordId===missing.id).paymentIds,['payment-a']);
+assert.deepEqual(historyB.map(x=>x.id),['record:missing-b']);
+assert.deepEqual(historyB[0].paymentIds,['payment-b']);
+assert.equal(calls.filter(([_,method])=>method==='PUT').length,2);
+out('Both old links recover distinct exact visit and payment histories; no Person, Record or Finance writes',true);
+
+await repair.saveHistoricalLink(missing,target);
+assert.equal(calls.filter(([_,method])=>method==='PUT').length,2);
+await assert.rejects(repair.saveHistoricalLink(missing,target2),/другую связь/);
+await assert.rejects(repair.saveHistoricalLink({...missing,id:'another-visit'},target),/изменилась/);
+await assert.rejects(repair.saveHistoricalLink(missing,{...target,uei:'9999'}),/Карточка клиента изменилась/);
+assert.equal(calls.filter(([_,method])=>method==='PUT').length,2);
+out('Repeat is idempotent and changed visit, changed target and conflicting links are rejected',true);
+
+stub.history = query => query.entityType === 'person' ? [archived('unknown-source')] : [];
+await assert.rejects(repair.saveHistoricalLink(missing,target),/не найдена/);
+assert.equal(calls.filter(([_,method])=>method==='PUT').length,2);
+out('Missing archived proof prevents every write',true);
+for(const [name] of cases) console.log('PASS:',name);
