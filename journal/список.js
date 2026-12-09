@@ -1,3 +1,4 @@
+import { compactCheck } from '../ui/selection/check-list.js';
 import { ALL_WORKPLACES_ID, escapeHtml, v2ListEntries, v2ListEntry, shortDate, dataTable } from '../ui/ui.js';
 import { bindWorkplacePager, mobileDayPager } from './mobile-day-pager.js';
 import { indexActiveDDSMovementsBySource } from '../core/finance/read.js';
@@ -128,7 +129,7 @@ function bindListClicks(root, items, rerender, desktop) {
   }));
 }
 
-function renderDesktopRows(root, items, workplaces, focused, narrowed, workplacePager, combined) {
+function renderDesktopRows(root, items, workplaces, focused, narrowed, workplacePager, combined, selectedRecordIds) {
   const workplace = workplaces[0];
   const workplaceNames=new Map(workplaces.map(place=>[String(place.key),place.name]));
   const viewKey=combined ? 'all' : String(workplace.key);
@@ -152,13 +153,23 @@ function renderDesktopRows(root, items, workplaces, focused, narrowed, workplace
   const singleLine = (value, css='') => value
     ? `<span class="${css}" data-table-cell-single-line title="${escapeHtml(value)}">${escapeHtml(value)}</span>` : '';
   const stacked = (top,bottom, css='') => `<div class="journal-list-stack ${css}">${top}${singleLine(bottom,'journal-list-stack__detail')}</div>`;
-  const pairedHeading = (label, detail) => ({label, header:()=>`<span class="journal-list-heading"><span>${escapeHtml(label)}</span><span class="journal-list-heading__detail">${escapeHtml(detail)}</span></span>`});
+  const recordRows=rows.filter(row=>row.kind==='record'&&row.id);
+  const allChecked=recordRows.length>0&&recordRows.every(row=>selectedRecordIds?.has(String(row.id)));
+  const pairedHeading = (label, detail) => ({label, header:()=>`<span class="journal-list-heading"><span>${escapeHtml(label)}</span>${detail?`<span class="journal-list-heading__detail">${escapeHtml(detail)}</span>`:''}</span>`});
   const name=combined ? 'Все выбранные пространства' : workplace.name || 'Рабочее пространство';
   const pager=workplacePager || {pages:[workplace],index:0,onSelect:()=>{}};
   root.innerHTML=dataTable({
     caption:'Записи и события',compact:true,columnLayout:true,
     columns:[
-      ...(combined?[{key:'workplace',label:'Пространство',sortable:false,render:row=>singleLine(row.workplace)}]:[]),
+      ...(selectedRecordIds?[{
+        key:'select',label:'Выбор записей',sortable:false,
+        header:()=>compactCheck({checked:allChecked,disabled:!recordRows.length,aria:'Выбрать все записи в таблице',data:'data-journal-list-check-all'}),
+        render:row=>row.kind==='record'&&row.id ? compactCheck({
+          checked:selectedRecordIds.has(String(row.id)),aria:'Выбрать запись: '+row.name,
+          data:'data-journal-list-check="'+escapeHtml(row.id)+'"',
+        }) : '',
+      }]:[]),
+      ...(combined?[{key:'workplace',...pairedHeading('Пространство'),sortable:false,render:row=>singleLine(row.workplace)}]:[]),
       {key:'date',...pairedHeading('Дата','Время'),sortable:false,render:row=>stacked(singleLine(row.date),row.time,'journal-list-stack--date')},
       {key:'name',...pairedHeading('Клиент / событие','Телефон'),sortable:false,render:row=>{
         const action=row.kind==='event'?eventActionData(row):`data-journal-list-record="${escapeHtml(row.id)}"`;
@@ -184,10 +195,40 @@ function renderDesktopRows(root, items, workplaces, focused, narrowed, workplace
     if(button){
       tr.classList.add('journal-desktop-open-row');
       tr.addEventListener('click',event=>{
-        if(!event.target.closest('button,a,input,select,textarea,[contenteditable="true"]'))button.click();
+        if(!event.target.closest('button,a,input,select,textarea,label,[data-table-column="select"],[contenteditable="true"]'))button.click();
       });
     }
   });
+  if(selectedRecordIds){
+    const selectAll=viewport.querySelector('[data-journal-list-check-all]');
+    const checks=[...viewport.querySelectorAll('[data-journal-list-check]')];
+    const sync=()=>{
+      let count=0;
+      for(const check of checks){
+        check.checked=selectedRecordIds.has(check.dataset.journalListCheck);
+        if(check.checked)count++;
+      }
+      if(selectAll){
+        selectAll.checked=checks.length>0&&count===checks.length;
+        selectAll.indeterminate=count>0&&count<checks.length;
+      }
+    };
+    selectAll?.addEventListener('change',()=>{
+      for(const check of checks){
+        const id=check.dataset.journalListCheck;
+        if(selectAll.checked)selectedRecordIds.add(id);
+        else selectedRecordIds.delete(id);
+      }
+      sync();
+    });
+    checks.forEach(check=>check.addEventListener('change',()=>{
+      const id=check.dataset.journalListCheck;
+      if(check.checked)selectedRecordIds.add(id);
+      else selectedRecordIds.delete(id);
+      sync();
+    }));
+    sync();
+  }
   if(previousViewport){viewport.scrollTop=previousScrollTop;return;}
   const focusRow=root.querySelector('[data-journal-desktop-focus]');
   if(!focusRow)return;
@@ -200,7 +241,7 @@ function renderDesktopRows(root, items, workplaces, focused, narrowed, workplace
   else if(box.top<top)viewport.scrollTop+=box.top-top;
 }
 
-function renderItems(root, items, workplaces, { desktop, mode, focusCurrent, rerender, narrowed, workplacePager, combined }) {
+function renderItems(root, items, workplaces, { desktop, mode, focusCurrent, rerender, narrowed, workplacePager, combined, selectedRecordIds }) {
   const now = Date.now();
   const descending = mode === 'time-desc';
   let ordered;
@@ -226,7 +267,7 @@ function renderItems(root, items, workplaces, { desktop, mode, focusCurrent, rer
     if (focusCurrent) focused = pending[0]?.item;
   }
   if (desktop) {
-    renderDesktopRows(root, ordered, workplaces, focused, narrowed, workplacePager, combined);
+    renderDesktopRows(root, ordered, workplaces, focused, narrowed, workplacePager, combined, selectedRecordIds);
   } else {
     root.innerHTML = v2ListEntries(ordered.map(item => item.kind === 'event'
       ? eventEntry(item.value, item === focused)
@@ -288,7 +329,7 @@ function prepareItem(kind, value, workplaces, paymentsByRecord = null) {
   };
 }
 
-export function renderJournalList(root, { mode = 'flow', combined = false, workplaceId = ALL_WORKPLACES_ID, workplaceIds = null, query = '', filters = {}, workplacePager = null, onRecords = () => {} } = {}) {
+export function renderJournalList(root, { mode = 'flow', combined = false, workplaceId = ALL_WORKPLACES_ID, workplaceIds = null, query = '', filters = {}, workplacePager = null, selectedRecordIds = null, onRecords = () => {} } = {}) {
   root.dataset.journalListContext = 'professional';
   const desktop = isV2DesktopWorkspace(root.closest('[data-v2-app]'));
   root.toggleAttribute('data-journal-desktop-list-host', desktop);
@@ -322,7 +363,7 @@ export function renderJournalList(root, { mode = 'flow', combined = false, workp
     ...events.map(event => prepareItem('event', event, workplaces)),
   ];
   renderItems(root, items, workplaces, {
-    desktop, mode, combined, focusCurrent: !narrowed, narrowed, workplacePager,
-    rerender: () => { if (root.isConnected) renderJournalList(root, { mode, combined, workplaceId, workplaceIds, query, filters, workplacePager, onRecords }); },
+    desktop, mode, combined, focusCurrent: !narrowed, narrowed, workplacePager, selectedRecordIds,
+    rerender: () => { if (root.isConnected) renderJournalList(root, { mode, combined, workplaceId, workplaceIds, query, filters, workplacePager, selectedRecordIds, onRecords }); },
   });
 }

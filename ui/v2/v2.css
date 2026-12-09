@@ -703,17 +703,20 @@
  .v2-app--workspace [data-journal-desktop-list-host]>.ui-data-table--compact table{table-layout:fixed;width:100%;min-width:328px}
  .v2-app--workspace [data-journal-desktop-list-host] .ui-data-table--compact tbody tr.journal-desktop-open-row{cursor:pointer}
  .v2-app--workspace [data-journal-desktop-list-host] col[data-table-column="date"]{width:130px}
+ .v2-app--workspace [data-journal-desktop-list-host] col[data-table-column="select"]{width:44px}
+ [data-journal-desktop-list-host] [data-table-column="select"] .ui-compact-check{display:inline-grid;place-items:center;min-width:0;width:24px;gap:0}
+ [data-journal-desktop-list-host] [data-table-column="select"] .ui-compact-check__label:empty{display:none}
  .v2-app--workspace [data-journal-desktop-list-host] col[data-table-column="name"]{width:37%}
  .v2-app--workspace [data-journal-desktop-list-host] col[data-table-column="workplace"]{width:22%}
  .v2-app--workspace [data-journal-desktop-list-host] col[data-table-column="workplace"]~col[data-table-column="name"]{width:29%}
- .journal-list-heading{display:grid;gap:2px;text-align:left;text-transform:none;font-size:13px;line-height:1.15}
+ .journal-list-heading{display:grid;gap:2px;margin-inline:6px;text-align:left;font-size:13px;line-height:1.15}
  .journal-list-heading__detail{font-size:12px;font-weight:500;color:color-mix(in srgb,var(--desktop-table-header-ink) 80%,var(--desktop-table-header-bg))}
  .journal-list-stack{display:grid;align-content:center;gap:2px;min-width:0;font-size:13px;line-height:1.15}
- .journal-list-stack>button{display:block;min-width:0;text-align:left;border:0;background:none;color:inherit;font:inherit;font-weight:650;cursor:pointer}
+ .journal-list-stack>button{display:block;min-width:0;text-align:left;padding:0;border:0;background:none;color:inherit;font:inherit;font-weight:650;cursor:pointer}
  .journal-list-stack__detail{font-size:12px;color:var(--text-secondary)}
  .journal-list-stack--date .journal-list-stack__detail{color:color-mix(in srgb,var(--text) 83%,var(--white));font-variant-numeric:tabular-nums}
  .journal-list-stack--services .journal-list-stack__detail{color:inherit;font-size:13px;font-weight:750;text-align:left;font-variant-numeric:tabular-nums}
- [data-table-context-heading] [data-journal-list-pager]>output{font-size:16px;text-transform:none}
+ [data-table-context-heading] [data-journal-list-pager]>output{font-size:16px}
  .journal-list-workplace-icon{display:inline-grid;place-items:center;flex:none}
  .journal-list-workplace-icon svg{width:16px;height:16px}
  .v2-app--workspace .ui-data-table--compact [data-table-cell-single-line]{display:block;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

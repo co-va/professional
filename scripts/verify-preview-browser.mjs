@@ -4381,24 +4381,25 @@ try {
   const listNext=listPager.locator('[data-journal-workplace-step="1"]');
   const listPrev=listPager.locator('[data-journal-workplace-step="-1"]');
   const listA='Тестовое пространство A',listB='Тестовое пространство B';
-  assert.equal(await listPager.locator('output strong').innerText(),listA);
+  assert.equal(await listPager.locator('output strong').textContent(),listA);
   assert.match(await listPager.locator('output').innerText(),/1\/2/);
   assert.equal(await listPager.locator('output svg').count(),1,'Workspace house icon lives in the table header');
-  assert.equal(await desktopJournalList.locator('thead tr:last-child th[data-table-column]').count(),3,'Three paired content columns');
+  assert.equal(await desktopJournalList.locator('thead tr:last-child th[data-table-column]').count(),4,'Selection plus three paired content columns');
   assert.equal(await desktopJournalList.locator('tbody tr').count(),1,'Ordinary list only shows the current checked workplace');
   const verifyListColumns=async combined=>{
     const layout=await desktopJournalList.locator('table').evaluate(table=>{
       const scroller=table.closest('.ui-data-table');
-      const heading=Array.from(table.querySelectorAll('thead .journal-list-heading')).map(node=>Array.from(node.children,child=>child.textContent));
+      const heading=Array.from(table.querySelectorAll('thead th:not([data-table-column="workplace"]) .journal-list-heading')).map(node=>Array.from(node.children,child=>child.textContent));
       const date=table.querySelector('tbody .journal-list-stack--date .journal-list-stack__detail');
       const service=table.querySelector('tbody .journal-list-stack--services');
       const [serviceLabel,amount]=service.children;
-      return {heading,inView:scroller.scrollWidth<=scroller.clientWidth+1,time:date.textContent,
+      return {heading,headerCase:getComputedStyle(table.querySelector('thead .journal-list-heading')).textTransform,inView:scroller.scrollWidth<=scroller.clientWidth+1,time:date.textContent,
         fullTime:date.scrollWidth<=date.clientWidth+1,
         amountBelow:amount.getBoundingClientRect().top>serviceLabel.getBoundingClientRect().top,
         amountLeft:getComputedStyle(amount).textAlign==='left',amountWeight:Number(getComputedStyle(amount).fontWeight)};
     });
     assert.deepEqual(layout.heading,[['Дата','Время'],['Клиент / событие','Телефон'],['Услуги','Сумма']]);
+    assert.equal(layout.headerCase,'uppercase','Paired labels keep the standard table heading casing');
     assert.match(layout.time,/^\d\d:\d\d – \d\d:\d\d$/);
     assert.ok(layout.inView&&layout.fullTime&&layout.amountBelow&&layout.amountLeft&&layout.amountWeight>=700,
       (combined?'Combined':'Single')+' list retains readable time and aligned amounts '+JSON.stringify(layout));
@@ -4418,7 +4419,7 @@ try {
   const desktopScopeSearch=desktopJournal.locator('[data-journal-list-search]');
   await desktopScopeSearch.fill('Событие для Desktop');
   assert.match(await desktopJournalList.locator('tbody').innerText(),/Ничего не найдено/);
-  assert.equal(await listPager.locator('output strong').innerText(),listA,'Keep even an empty workplace header while searching');
+  assert.equal(await listPager.locator('output strong').textContent(),listA,'Keep even an empty workplace header while searching');
   await desktopScopeSearch.fill('');
   assert.equal(await inlineNote.count(),0,'Day notes do not leave a strip over the list');
   assertStableJournal(await desktopAnchors(),'Opening List does not move the title or tools');
@@ -4426,11 +4427,15 @@ try {
   const desktopRecordRow=desktopJournalList.locator('tbody tr').filter({hasText:desktopClientName});
   assert.equal(await desktopRecordRow.locator('td[data-table-column="name"] button').getAttribute('title'),
     [desktopClientCode,desktopClientName,desktopClientSurname].join(' '),'List uses the same canonical code and name as Day');
+  const recordFlag=desktopRecordRow.locator('[data-journal-list-check]');
+  await recordFlag.check();
+  assert.equal(await desktopJournalList.locator('[data-journal-list-check-all]').isChecked(),true);
+  assert.equal(await desktopVisit.count(),0,'Selecting a record does not open its preview');
   await desktopRecordRow.locator('td[data-table-column="date"]').click();
   await desktopVisit.waitFor({state:'visible'});
   await desktopClose.click();
   await desktopVisit.waitFor({state:'detached'});
-  const blocks=await desktopRecordRow.locator('td').evaluateAll(cells=>cells.map(cell=>{
+  const blocks=await desktopRecordRow.locator('td:not([data-table-column="select"])').evaluateAll(cells=>cells.map(cell=>{
     const stack=cell.querySelector('.journal-list-stack');
     const parts=[...stack.children];
     return {key:cell.dataset.tableColumn,parts:parts.map(p=>p.textContent),stacked:parts.length===2&&parts[0].getBoundingClientRect().top<parts[1].getBoundingClientRect().top};
@@ -4439,7 +4444,7 @@ try {
   assert.ok(blocks.every(block=>block.stacked),JSON.stringify(blocks));
   assert.equal(blocks[1].parts[1],'+79999999999');
   await listNext.click();
-  assert.equal(await listPager.locator('output strong').innerText(),listB);
+  assert.equal(await listPager.locator('output strong').textContent(),listB);
   assert.equal(await desktopJournalList.locator('tbody tr').filter({hasText:desktopClientName}).count(),0);
   const appListBox=desktopJournalList.locator('table').evaluate(table=>{
     const scroller=table.closest('.ui-data-table');
@@ -4485,6 +4490,28 @@ try {
   await page.setViewportSize({width:1280,height:900});
   const allFirstPlaces=await desktopJournalList.locator('tbody td[data-table-column="workplace"]').allTextContents();
   assert.deepEqual(allFirstPlaces.slice(0,2),[listA,listB],'Chronological stream combines both workspaces in order');
+  assert.equal(await desktopJournalList.locator('[data-journal-list-check="desktop-journal-a"]').isChecked(),true,'A selection carries over into the combined list');
+  assert.equal(await desktopJournalList.locator('[data-journal-list-check-all]').evaluate(input=>input.indeterminate),true,'Header selection indicates that only some records are marked');
+  assert.equal(await desktopJournalList.locator('tbody tr').filter({hasText:'Событие для Desktop'}).locator('[data-journal-list-check]').count(),0,'Non-record rows are not selectable for record export');
+  await desktopJournal.locator('[data-journal-direct-excel]').click();
+  const selectedExport=page.locator('[data-journal-excel-export-selected]');
+  assert.match(await selectedExport.innerText(),/Выбранные|выбранные/);
+  await selectedExport.click();
+  const selectedExportForm=page.locator('[data-journal-excel-export]');
+  assert.match(await selectedExportForm.innerText(),/Выбрано записей: 1/);
+  assert.equal(await selectedExportForm.locator('[name="from"],[name="to"]').count(),0,'Selected export does not ask for a date range');
+  await selectedExportForm.locator('.ui-select:has(input[name="format"]) [data-ui-select-trigger]').click();
+  await page.locator('[data-ui-select-option][data-value="csv"]').click();
+  const [pickedDownload]=await Promise.all([
+    page.waitForEvent('download'),page.locator('[data-journal-excel-submit]').click(),
+  ]);
+  assert.match(pickedDownload.suggestedFilename(),/\.csv$/i);
+  const pickedBytes=[];
+  for await (const chunk of await pickedDownload.createReadStream())pickedBytes.push(chunk);
+  const pickedCsv=Buffer.concat(pickedBytes).toString('utf8');
+  assert.match(pickedCsv,/05[./-]01[./-]2026|2026-01-05/);
+  assert.ok(pickedCsv.includes(listA)&&!pickedCsv.includes(listB),'CSV exports only selected records');
+  await selectedExportForm.waitFor({state:'detached'});
   await desktopJournal.locator('[data-journal-desktop-workplaces]').click();
   assert.equal(await visibilityB.isChecked(),true,'List uses the same House flags as Day');
   await visibilityB.click();
@@ -4502,10 +4529,10 @@ try {
   assert.equal(await page.locator('[data-journal-list-sort-choice="time"]').getAttribute('aria-pressed'),'true','Returning to one workspace also preserves the sort');
   await listModeSwitch.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await listModeSwitch.waitFor({state:'detached'});
-  assert.equal(await listPager.locator('output strong').innerText(),listB,'Returning to local sort restores current workspace');
+  assert.equal(await listPager.locator('output strong').textContent(),listB,'Returning to local sort restores current workspace');
   assert.equal(await desktopJournalList.locator('thead th[data-table-column="workplace"]').count(),0);
   await listPrev.click();
-  assert.equal(await listPager.locator('output strong').innerText(),listA);
+  assert.equal(await listPager.locator('output strong').textContent(),listA);
   await todayButton.click();
   assert.equal(await desktopJournal.getByRole('tab',{name:'День',exact:true}).getAttribute('aria-selected'),'true','Today is a shortcut, not a held tab state');
   assert.equal(await shell.getAttribute('data-v2-desktop-surface'),'journal','Day returns to its standard working field');

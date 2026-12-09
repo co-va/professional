@@ -47,11 +47,13 @@ function quotedServicesTotal(record){
     .filter(item=>item.sourceType==='procedure')
     .reduce((sum,item)=>sum+Math.max(0,Number(item.planAmount)||0),0);
 }
-function getRows(from,to,{action='',visit='',payment='',workplaceId=''}={}){
+function getRows(from,to,{action='',visit='',payment='',workplaceId='',recordIds=null}={}){
   const catalog=getWorkplaces();
   const persons=new Map(getPeople().map(person=>[String(person.key),person]));
   const profile=getProfile();
+  const selected=recordIds ? new Set(recordIds.map(String)) : null;
   return getRecordsInRange({from,to,workplaceId}).flatMap(record=>{
+    if(selected&&!selected.has(String(record.id)))return [];
     const events=getRecordEvents(record.id);
     const status=recordCriteria(record,events);
     const actionForExport=status.action;
@@ -99,11 +101,11 @@ function getRows(from,to,{action='',visit='',payment='',workplaceId=''}={}){
     }];
   });
 }
-function openJournalExport(root){
+function openJournalExport(root,{recordIds=null}={}){
   const places=getWorkplaces();
   const formId = 'journal-excel-export-form';
   const markup='<form class="form-grid" id="'+formId+'" data-journal-excel-export>'
-    +twoColumnLayout(
+    +(recordIds ? '<p>Выбрано записей: '+recordIds.length+'</p>' : twoColumnLayout(
       datePicker({label:'С',name:'from',required:true,allowClear:false,showYear:true}),
       datePicker({label:'По',name:'to',required:true,allowClear:false,showYear:true}),
       {ariaLabel:'Период выгрузки'})
@@ -119,14 +121,14 @@ function openJournalExport(root){
     ]})
     +select({label:'Рабочее пространство',name:'workplaceId',value:'',options:[
       {value:'',label:'Все'},...places.map(p=>({value:p.key,label:p.name})),
-    ]})
+    ]}))
     +select({label:'Формат',name:'format',value:'xlsx',options:[
       {value:'xlsx',label:'Excel'},{value:'csv',label:'CSV'},
     ]})
     +'</form>'
     +button('Выгрузить',{type:'submit',data:'form="'+formId+'" data-journal-excel-submit'});
   const layer=mountModal(root,modal(markup,{
-    title:'Выгрузка',variant:'q',surface:'app',
+    title:recordIds?'Выгрузка выбранных':'Выгрузка',variant:'q',surface:'app',
   }));
   if(!layer)return;
   initDatePickers(layer);
@@ -139,7 +141,7 @@ function openJournalExport(root){
     if(running)return;
     const data=new FormData(form);
     const from=String(data.get('from')||''),to=String(data.get('to')||'');
-    if(!from||!to){openNotice({title:'Выгрузка',message:'Выберите период «С — По»'});return;}
+    if(!recordIds&&(!from||!to)){openNotice({title:'Выгрузка',message:'Выберите период «С — По»'});return;}
     if(from>to){openNotice({title:'Выгрузка',message:'Дата «С» не может быть позже «По»'});return;}
     running=true;
     if(submit)submit.disabled=true;
@@ -148,7 +150,7 @@ function openJournalExport(root){
         action:String(data.get('action')||''),
         visit:String(data.get('visit')||''),
         payment:String(data.get('payment')||''),
-        workplaceId:String(data.get('workplaceId')||''),
+        workplaceId:String(data.get('workplaceId')||''),recordIds,
       });
       if(String(data.get('format'))==='csv')exportScopedCsv('records',rows);
       else await exportScopedWorkbook('records',rows);
@@ -157,8 +159,10 @@ function openJournalExport(root){
     finally{running=false;if(submit)submit.disabled=false;}
   });
 }
-export function openJournalExcel(root,{onImported=()=>{},anchor=null}={}){
+export function openJournalExcel(root,{onImported=()=>{},anchor=null,selectedRecordIds=[]}={}){
   const actions=[
+    ...(selectedRecordIds.length?[{key:'export-selected',name:'Выгрузить выбранные ('+selectedRecordIds.length+')',
+      run:()=>openJournalExport(root,{recordIds:selectedRecordIds})}]:[]),
     {key:'export',name:'Выгрузка',run:()=>openJournalExport(root)},
     {key:'import',name:'Загрузка',run:()=>chooseScopedImport(root,'records',{
       onImported:async()=>{await refreshRecordsFromServer();await onImported();},
@@ -167,7 +171,7 @@ export function openJournalExcel(root,{onImported=()=>{},anchor=null}={}){
     {key:'template',name:'Шаблон',run:()=>exportScopedWorkbook('records',[],{template:true})},
   ];
   const layer=mountModal(anchor||root,modal('<div class="people-action-menu" data-journal-excel-menu>'
-    +actions.map(item=>button(anchor?desktopExcelActionLabel(item.key,item.name):item.name,{variant:'secondary',data:'data-journal-excel-'+item.key})).join('')
+    +actions.map(item=>button(anchor&&item.key!=='export-selected'?desktopExcelActionLabel(item.key,item.name):item.name,{variant:'secondary',data:'data-journal-excel-'+item.key})).join('')
     +'</div>',{title:'Excel',variant:'x',surface:'app',xRole:'action',className:'people-action-popup'}));
   if(!layer)return;
   actions.forEach(item=>layer.querySelector('[data-journal-excel-'+item.key+']')?.addEventListener('click',()=>{

@@ -86,6 +86,8 @@ export function renderJournal(root, options = {}) {
     ? options.initialView
     : (visibleViews()[0]?.id || (desktop() ? 'calendar-only' : 'day'));
   const listView = newJournalListView();
+  const desktopListSelectedIds=new Set();
+  let desktopListVisibleRecords=[];
   let monthMode = 'view';
   let graphControls = null;
   let refreshMobileGraphScope = null;
@@ -538,7 +540,10 @@ export function renderJournal(root, options = {}) {
         });
       });
       headerRows[0]?.querySelector('[data-journal-day-report]')?.addEventListener('click', () => openJournalZReport());
-      headerRows[0]?.querySelector('[data-journal-direct-excel]')?.addEventListener('click', event => openJournalExcel(document.body,{anchor:event.currentTarget,onImported:()=>renderView()}));
+      headerRows[0]?.querySelector('[data-journal-direct-excel]')?.addEventListener('click', event => openJournalExcel(document.body,{
+        anchor:event.currentTarget,onImported:()=>renderView(),
+        selectedRecordIds:desktopListVisibleRecords.map(record=>String(record.id)).filter(id=>desktopListSelectedIds.has(id)),
+      }));
     }
     const periodNavigationRoot = secondaryNavigationRoot?.querySelector('[data-journal-period-navigation]') || null;
     const viewClass = activeView === 'list' ? ' class="journal-list-viewport"' : '';
@@ -665,6 +670,8 @@ export function renderJournal(root, options = {}) {
         renderJournalList(viewRoot, {
           mode:listView.sort,combined,query:listView.query,filters:listView.filters,
           workplaceId:wide ? ALL_WORKPLACES_ID : selectedWorkplaceId,
+          selectedRecordIds:wide ? desktopListSelectedIds : null,
+          onRecords:records=>{ if(wide)desktopListVisibleRecords=records; },
           workplaceIds:wide ? (combined ? listPages.map(place=>String(place.key)) : page ? [String(page.key)] : []) : null,
           workplacePager:wide && page && !combined ? {pages:listPages,index,onSelect:id=>{
             desktopListWorkplaceId=id;
