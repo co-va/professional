@@ -102,15 +102,22 @@ export function renderJournalDay(root, {
   visibleWorkplaceIds = null,
   navigationRoot = null,
   focusTarget = null,
+  workplacePager = null,
   onCreationFinished = null,
   onUsageSummary = () => {},
   desktop = false,
 } = {}) {
   disposeDayTimeline(root);
   root.dataset.journalDayContext = 'professional';
-  root.innerHTML = navigationRoot
-    ? '<div data-journal-day-content><div data-journal-timeline-host></div></div>'
-    : '<div data-journal-day-navigator></div><div data-journal-day-content><div data-journal-timeline-host></div></div>';
+  const pager = !desktop ? workplacePager : null;
+  const scrollport = pager?.visible ? ' data-v2-body-scrollport' : '';
+  const navigator = navigationRoot ? '' : '<div data-journal-day-navigator></div>';
+  root.innerHTML = navigator
+    + `<div data-journal-day-content${scrollport}><div data-journal-timeline-host></div></div>`
+    + (pager?.markup || '');
+  if (pager?.visible) root.querySelectorAll('[data-journal-workplace-step]').forEach(control=>{
+    control.addEventListener('click',()=>pager.onStep(Number(control.dataset.journalWorkplaceStep)));
+  });
 
   const navigatorRoot = navigationRoot || root.querySelector('[data-journal-day-navigator]');
   if (navigatorRoot) initDateNavigator(navigatorRoot, { date, onChange });
@@ -136,6 +143,7 @@ export function renderJournalDay(root, {
       visibleWorkplaceIds,
       navigationRoot,
       focusTarget,
+      workplacePager,
       onCreationFinished,
       onUsageSummary,
       desktop,

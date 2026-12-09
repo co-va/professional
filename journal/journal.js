@@ -26,7 +26,7 @@ import { bindJournalListQuery, journalListQuery, newJournalListView } from './li
 import { openJournalExcel } from './excel.js';
 import { openStandaloneSale } from '../core/sale/sale.js';
 import { journalRecordCountLabel, summarizeJournalRecords } from './record-counter.js';
-import { bindMobileDaySwipe, mobileDayPager, mobileDayWorkplacePages } from './mobile-day-pager.js';
+import { mobileDayPager, mobileDayWorkplacePages } from './mobile-day-pager.js';
 
 const JOURNAL_CONTEXT_SCOPE = 'journal';
 
@@ -100,8 +100,8 @@ export function renderJournal(root, options = {}) {
   let todayFlash = false;
   let desktopListSelection = null;
   let desktopDaySelection = null;
-  let mobileDaySelection = null;
-  let mobileDayDirection = 0;
+  let mobileDaySelection = Array.isArray(professionalContext.visibleWorkplaceIds)
+    ? new Set(professionalContext.visibleWorkplaceIds) : null;
   const listWorkplaceIds = () => getWorkplaces().map(item => String(item.key || '')).filter(id => id && (!desktopListSelection || desktopListSelection.has(id)));
   const calendarContext = () => ({ date: selectedDate, workplaceId: desktop() ? ALL_WORKPLACES_ID : selectedWorkplaceId,
     workingWorkplaceIds: desktop() ? activeDayWorkplaces().map(item => String(item.workplaceId))
@@ -115,7 +115,11 @@ export function renderJournal(root, options = {}) {
   root.dataset.journalContext = 'professional';
 
   const persistProfessionalContext = () => {
-    setWorkplaceContext({ workplaceId: desktop() ? undefined : selectedWorkplaceId, date: selectedDate, scope: JOURNAL_CONTEXT_SCOPE });
+    const wide = desktop();
+    setWorkplaceContext({
+      workplaceId: wide ? undefined : selectedWorkplaceId, date: selectedDate, scope: JOURNAL_CONTEXT_SCOPE,
+      visibleWorkplaceIds: !wide && mobileDaySelection ? [...mobileDaySelection] : undefined,
+    });
     if (!desktop()) options.onCalendarContextChange?.(calendarContext());
   };
 
@@ -154,7 +158,6 @@ export function renderJournal(root, options = {}) {
 
   const selectWorkplace = (nextId) => {
     selectedWorkplaceId = resolveWorkplaceChoice(nextId || selectedWorkplaceId);
-    if (!desktop() && activeView !== 'day' && selectedWorkplaceId) mobileDaySelection?.add(selectedWorkplaceId);
     persistProfessionalContext();
     renderView();
   };
@@ -369,6 +372,7 @@ export function renderJournal(root, options = {}) {
           mobileDaySelection=new Set(selectedIds);
           if(visible)mobileDaySelection.add(id);
           else mobileDaySelection.delete(id);
+          persistProfessionalContext();
           renderView();
         },
       });
@@ -496,8 +500,6 @@ export function renderJournal(root, options = {}) {
     const pages = mobileDay ? mobileDayWorkplacePages(
       getWorkplaces(), activeIds, mobileDaySelection || new Set([...activeIds,resolveWorkplaceChoice(selectedWorkplaceId)]),
     ) : [];
-    const direction = mobileDayDirection;
-    mobileDayDirection = 0;
     const resolved = mobileDay && pages.length
       ? String(pages.find(item=>String(item.key)===selectedWorkplaceId)?.key || pages[0].key)
       : resolveWorkplaceChoice(selectedWorkplaceId);
@@ -507,13 +509,11 @@ export function renderJournal(root, options = {}) {
     }
 
     const pageIndex = pages.findIndex(item=>String(item.key)===selectedWorkplaceId);
-    const stepMobileDay = (delta,focus=false) => {
+    const stepMobileDay = delta => {
       const target = pages[pageIndex + delta];
       if (!target || root.querySelector('[data-record-creation-flow]')) return;
-      // A button is an immediate navigation control; only touch conveys motion.
-      mobileDayDirection = focus ? 0 : delta;
       selectWorkplace(String(target.key));
-      if (focus) root.closest('[data-v2-z]')?.querySelector('[data-journal-mobile-day-current]')?.focus({preventScroll:true});
+      root.querySelector('[data-journal-mobile-day-current]')?.focus({preventScroll:true});
     };
     const shortcut = wide && availableViews.some(view => view.id === 'day') ? { label: 'Сегодня', title: 'Перейти на сегодня' } : null;
     const primaryNavigation = wide && displayedViews.length < 2 && !shortcut ? '' : viewNavigation({ views: displayedViews, activeView, shortcut });
@@ -555,10 +555,7 @@ export function renderJournal(root, options = {}) {
       (activeView==='list'?button(DATA_EXCHANGE_ICON,{variant:'secondary',data:'data-journal-mobile-excel',aria:'Обмен данными'}):'')+(graphActive?graphActionHost:creationButton)+'</div>';
     const desktopAccessory = wide ? '<output data-journal-record-count title="Всего / обслужено" aria-label="Записи: всего 0, обслужено 0">0 / 0</output>' : '';
     const pager = mobileDay ? mobileDayPager(pages,pageIndex) : '';
-    const headerRows = setV2ZHeaderRows(root, wide ? [toolbar] : [mobileActions,primaryNavigation,secondaryNavigation,pager], { desktopAccessory });
-    if (pager) root.closest('[data-v2-z]')?.querySelectorAll('[data-journal-workplace-step]').forEach(control=>{
-      control.addEventListener('click',()=>stepMobileDay(Number(control.dataset.journalWorkplaceStep),true));
-    });
+    const headerRows = setV2ZHeaderRows(root, wide ? [toolbar] : [mobileActions,primaryNavigation,secondaryNavigation], { desktopAccessory });
     const output = wide ? root.closest('[data-v2-z]')?.querySelector('[data-journal-record-count]') : null;
     const updateRecordCount = (records = []) => {
       if (!output) return;
@@ -638,6 +635,7 @@ export function renderJournal(root, options = {}) {
         workplaceId: wide ? ALL_WORKPLACES_ID : pageIndex>=0 ? selectedWorkplaceId : '',
         navigationRoot: periodNavigationRoot,
         focusTarget: noteFocusTarget,
+        workplacePager: mobileDay ? { markup:pager, visible:pages.length>1, onStep:stepMobileDay } : null,
         onCreationFinished: renderView,
         onWorkplaceFieldClick: openDayTime,
         visibleWorkplaceIds: wide ? desktopDaySelection : null,
@@ -655,13 +653,6 @@ export function renderJournal(root, options = {}) {
           renderView();
         },
       }) || (() => {});
-      const timeline = mobileDay ? viewRoot.querySelector('[data-journal-timeline-host]') : null;
-      if(timeline && pages.length>1){
-        const disposeTimeline=disposeActiveView;
-        const disposeSwipe=bindMobileDaySwipe(timeline,stepMobileDay);
-        disposeActiveView=()=>{disposeSwipe();disposeTimeline();};
-      }
-      if(timeline && direction)timeline.dataset.journalMobileDayEnter=direction>0?'next':'previous';
       noteFocusTarget = null;
     } else if (activeView === 'month') {
       disposeActiveView = renderJournalMonth(viewRoot, {
@@ -676,7 +667,6 @@ export function renderJournal(root, options = {}) {
         },
         onWorkplaceChange: (nextId) => {
           selectedWorkplaceId = resolveWorkplaceChoice(nextId);
-          if (!desktop() && selectedWorkplaceId) mobileDaySelection?.add(selectedWorkplaceId);
           persistProfessionalContext();
           syncJournalHeader();
           if (selectedWorkplaceId !== nextId && !desktop()) queueMicrotask(renderView);
@@ -731,7 +721,6 @@ export function renderJournal(root, options = {}) {
     activeView = 'day';
     if (!desktop() && selectedWorkplaceId !== ALL_WORKPLACES_ID && targetWorkplaceId) {
       selectedWorkplaceId = targetWorkplaceId;
-      mobileDaySelection?.add(targetWorkplaceId);
     }
     noteFocusTarget = { targetType, targetId };
     persistProfessionalContext();

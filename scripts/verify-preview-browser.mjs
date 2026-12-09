@@ -2020,7 +2020,7 @@ try {
     {key:'smoke-picker-a',name:'Анна',uei:'R001',phones:[]},
     {key:'smoke-picker-v',name:'Вера',phones:[]},
   ];
-  journalDays=[{date:'2026-01-05',workplaceId:'smoke-day-a',from:'09:00',to:'12:00'},{date:'2026-01-07',workplaceId:'smoke-day-b',from:'10:00',to:'13:00'}];
+  journalDays=[{date:'2026-01-05',workplaceId:'smoke-day-a',from:'09:00',to:'12:00'},{date:'2026-01-07',workplaceId:'smoke-day-b',from:'10:00',to:'13:00'},{date:'2026-01-12',workplaceId:'smoke-day-a',from:'06:00',to:'23:00'}];
   journalTestProcedures=[{id:'smoke-journal-service',name:'Тестовая услуга записи',duration:30,cost:1000,workplaces:[{workplaceId:'smoke-day-b'}]},{id:'smoke-airtouch',name:'Тестовая сложная окраска',duration:0,cost:10000,workplaces:[]}];
   await page.setViewportSize({width:1280,height:900});
   await page.reload({waitUntil:'domcontentloaded',timeout:60000});
@@ -2082,7 +2082,7 @@ try {
   assert.match(await mobileSpace.innerText(),/2\/2/);
   assert.equal(await nextSpace.isDisabled(),true);
   const swipe=async (dx,dy)=>{
-    const target=page.locator('[data-journal-mobile-day-swipe]');
+    const target=page.locator('[data-journal-timeline-host]');
     await target.evaluate((node,{dx,dy})=>{
       const options={bubbles:true,pointerType:'touch',pointerId:71,isPrimary:true};
       node.dispatchEvent(new PointerEvent('pointerdown',{...options,clientX:130,clientY:100}));
@@ -2090,12 +2090,49 @@ try {
       node.dispatchEvent(new PointerEvent('pointerup',{...options,clientX:130+dx,clientY:100+dy}));
     },{dx,dy});
   };
-  await swipe(14,100);
-  assert.equal(await mobileSpace.getAttribute('data-journal-mobile-day-current'),'smoke-day-b','Vertical scroll is not a page change');
   await swipe(90,4);
-  assert.equal(await mobileSpace.getAttribute('data-journal-mobile-day-current'),'smoke-day-a','Swipe changes the visible Z');
+  assert.equal(await mobileSpace.getAttribute('data-journal-mobile-day-current'),'smoke-day-b','The workspace pager never handles a swipe');
+  assert.equal(await page.locator('[data-journal-timeline-host][data-v2-layer-gesture-ignore]').count(),0,'The timeline does not claim the standard Z gesture');
+  await previousSpace.click();
+  assert.equal(await mobileSpace.getAttribute('data-journal-mobile-day-current'),'smoke-day-a','The bottom arrow changes the visible space');
   assert.equal(await mobileDate.innerText(),phoneDateBefore);
   assert.equal(JSON.stringify(journalDays),phoneScheduleBefore,'Choosing and paging never writes WorkPlan');
+  await mobileEdge.waitFor({state:'visible'});
+  const journalEdge=await mobileEdge.boundingBox();
+  const journalEdgeX=journalEdge.x+Math.min(8,journalEdge.width/2);
+  const journalEdgeY=journalEdge.y+journalEdge.height/2;
+  await page.mouse.move(journalEdgeX,journalEdgeY);
+  await page.mouse.down();
+  await page.mouse.move(journalEdgeX+Math.min(240,390-journalEdgeX-12),journalEdgeY,{steps:12});
+  await page.mouse.up();
+  await page.waitForFunction(()=>document.querySelector('[data-v2-app]').classList.contains('is-deck-open'));
+  await shell.locator('[data-v2-root-item="inventory"]').click();
+  await shell.locator('[data-v2-secondary-item="stock"]').click();
+  await stockBrand.waitFor({state:'visible'});
+  await page.evaluate(()=>{location.hash='journal';});
+  await mobilePager.waitFor({state:'visible'});
+  await page.reload({waitUntil:'domcontentloaded',timeout:60000});
+  await mobilePager.waitFor({state:'visible'});
+  journalPicker=await openJournalPicker();
+  assert.equal(await journalPicker.locator(dayB).isChecked(),true,'A selected off-day space is restored after leaving and reopening the Journal');
+  await closeJournalPicker(journalPicker);
+  assert.match(await mobileSpace.innerText(),/1\/2/);
+  await page.evaluate(()=>window.dispatchEvent(new CustomEvent('professional:desktop-journal-date',{detail:{date:new Date(2026,0,12,12)}})));
+  const pinnedMobilePager=await mobilePager.evaluate(async nav=>{
+    const scroller=nav.previousElementSibling;
+    const timeline=scroller.querySelector('[data-journal-timeline-host]');
+    const before=[nav.getBoundingClientRect().top,timeline.getBoundingClientRect().top];
+    scroller.scrollTop=160;
+    await new Promise(resolve=>requestAnimationFrame(resolve));
+    const after=[nav.getBoundingClientRect().top,timeline.getBoundingClientRect().top];
+    const out={inBody:!nav.closest('[data-v2-z-header]'),navY:after[0]-before[0],gridY:after[1]-before[1],
+      scroll:scroller.scrollTop,bottom:nav.getBoundingClientRect().bottom,viewport:window.innerHeight};
+    scroller.scrollTop=0;
+    return out;
+  });
+  assert.ok(pinnedMobilePager.inBody&&pinnedMobilePager.bottom<=pinnedMobilePager.viewport
+    &&pinnedMobilePager.scroll>100&&Math.abs(pinnedMobilePager.navY)<1
+    &&Math.abs(pinnedMobilePager.gridY+pinnedMobilePager.scroll)<1,JSON.stringify(pinnedMobilePager));
   await page.evaluate(()=>window.dispatchEvent(new CustomEvent('professional:desktop-journal-date',{detail:{date:new Date(2026,0,7,12)}})));
   assert.match(await mobileSpace.innerText(),/2\/2/,'A working space earlier in the pager outranks an off-day space from the catalog');
   await previousSpace.click();
@@ -2345,7 +2382,7 @@ try {
   await range.getByRole('button',{name:'Сделать рабочим',exact:true}).click();
   await range.waitFor({state:'detached'});
   await page.locator('[data-journal-timeline-host] [data-time-slot-from="09:00"]').waitFor({state:'visible'});
-  console.log('PASS: Mobile Journal uses arrows and swipe between single spaces, a visibility-only House, personal hours, and mobile Q for overlaps');
+  console.log('PASS: Mobile Journal uses a fixed bottom pager without hijacking Z gestures; House visibility, personal hours and mobile overlap Q work');
 
   // Install a browser clock before a fresh document. The previous regression
   // scenarios use real time; only this isolated display test uses fake time.
@@ -3170,6 +3207,13 @@ try {
 
   // Isolate filter navigation from the finance and expense-history scenarios.
   enableJournalList=true;
+  // Next: independent default-selection scenario, not the explicit Day deck checked above.
+  await page.evaluate(()=>{
+    const key='professional:workplace-context:journal';
+    const current=JSON.parse(localStorage.getItem(key)||'{}');
+    delete current.visibleWorkplaceIds;
+    localStorage.setItem(key,JSON.stringify(current));
+  });
   const longJournalWorkplace = 'Очень длинное название рабочего пространства, которое точно не помещается на экране телефона';
   journalWorkplaces=[...journalWorkplaceFixture.map(workplace=>workplace.key==='smoke-day-b'?{...workplace,name:longJournalWorkplace}:workplace),
     {key:'smoke-day-off',name:'Тестовое пространство выходного',from:'09:00',to:'12:00',timeZone:'Europe/Moscow'},
