@@ -279,7 +279,10 @@ try {
   let desktopSalePosting=null;
   let quickSaleUiFixture=false, journalClosedPriceFixture=false, journalPaidSaleFixture=false, journalSaleOutOfStock=false, journalRecordReadsForSale=0;
   let desktopCounterFixture=false;
+  const journalConfirmationEvents=[];
   const priceRecordEvents=()=>[
+    ...journalConfirmationEvents,
+    ...(desktopCounterFixture?[{id:'desktop-confirmation-event',recordId:'desktop-journal-list-3',type:'confirmed',at:'2026-01-05T11:00:00Z'}]:[]),
     ...(journalClosedPriceFixture?[{id:'smoke-closing-event',recordId:'smoke-price-record',type:'completed',createdAt:'2026-01-05T10:00:00Z'}]:[]),
     ...(desktopCounterFixture?[{id:'desktop-closing-event',recordId:'desktop-journal-a',type:'completed',createdAt:'2026-01-05T11:00:00Z'}]:[]),
   ];
@@ -425,6 +428,13 @@ try {
           }
           return reply(journalTestRecords[0]);}
         if(url.pathname.endsWith('/loyalty/deposits/person/smoke-journal-person'))return reply([{depositId:'smoke-price-deposit',programId:'smoke-price-program',programName:'Тестовая скидка 20%',person:{key:'smoke-journal-person'},status:'active',balance:35000,fundedAt:'2026-01-01T10:00:00Z',terms:{termMode:'indefinite',benefitType:'discount',benefitValue:20},history:[]}]);
+      }
+      if(/\/business-state\/record-events\/[^/]+$/.test(url.pathname)&&r.request().method()==='PUT'){
+        const {event}=r.request().postDataJSON();
+        if(event.recordId==='smoke-journal-record-b1'&&['confirmed','unconfirmed'].includes(event.type)){
+          journalConfirmationEvents.push(event);
+          return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({event})});
+        }
       }
       if(url.pathname.endsWith('/business-state/records')&&r.request().method()==='GET'){
         return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({records:previewRecords(),recordEvents:priceRecordEvents()})});
@@ -3468,6 +3478,28 @@ try {
   });
   assert.equal(footerLayout,true,'Mobile List uses a footer outside its scrolling records');
   const recordCard = page.locator('[data-journal-list-record="smoke-journal-record-b1"]');
+  const confirmationSelector='[data-status-expires-at][aria-label="Запись подтверждена"]';
+  const restoreConfirmationClock=await page.evaluate(()=>Date.now());
+  await page.clock.setSystemTime(new Date('2026-01-05T08:30:00Z'));
+  assert.equal(await recordCard.locator(confirmationSelector).count(),0);
+  await recordCard.click();
+  const confirmationQ=page.locator('.record-view-q').last();
+  const confirmedToggle=confirmationQ.locator('[data-record-view-confirmed]');
+  await confirmedToggle.waitFor({state:'visible'});
+  const bookConfirmed=page.waitForResponse(response=>response.url().includes('/business-state/record-events/')&&response.request().method()==='PUT'&&response.ok());
+  await confirmedToggle.click();
+  await bookConfirmed;
+  await confirmationQ.locator('[data-v2-q-close]').click();
+  await confirmationQ.waitFor({state:'detached'});
+  await recordCard.locator(confirmationSelector).waitFor({state:'visible'});
+  assert.equal(await page.locator('[data-journal-list-record="smoke-journal-record-b2"]').locator(confirmationSelector).count(),0);
+  await journalView('День').click();
+  await page.locator('[data-time-usage="smoke-journal-record-b1"]').locator(confirmationSelector).waitFor({state:'visible'});
+  await page.clock.setSystemTime(new Date('2026-01-05T11:01:00Z'));
+  await page.clock.runFor(15000);
+  assert.equal(await page.locator('[data-time-usage="smoke-journal-record-b1"]').locator(confirmationSelector).count(),0,'The mark expires at the workplace-local appointment start');
+  await page.clock.setSystemTime(new Date(restoreConfirmationClock));
+  await journalView('Список').click();
   assert.equal(await recordCard.locator('.list-entry__overline').innerText(),longJournalWorkplace);
   assert.match(await recordCard.locator('.list-entry__main').innerText(),/Тестовый клиент[\s\S]*\+79999999999/);
   const identity = recordCard.locator('.list-entry__title--prefixed');
@@ -4358,6 +4390,9 @@ try {
   await desktopSaleX.waitFor({state:'detached'});
   await sidebarMonth.locator('[data-calendar-date="2026-01-05"]').click();
   quickSaleUiFixture=false;
+  await page.evaluate(()=>window.dispatchEvent(new CustomEvent('professional:desktop-journal-date',{detail:{date:new Date(2026,0,11,12)}})));
+  await page.locator('[data-journal-day-columns] [data-time-usage="desktop-journal-list-3"]').locator(confirmationSelector).waitFor({state:'visible'});
+  await sidebarMonth.locator('[data-calendar-date="2026-01-05"]').click();
   await page.locator('[data-journal-day-columns] [data-time-usage="desktop-journal-a"]').click();
   const desktopVisit=page.locator('.record-view-q').last();
   await desktopVisit.waitFor({state:'visible'});
@@ -4468,6 +4503,9 @@ try {
   assert.match(blocks[3].parts[1],/^02\.01\.(?:20)?26 – 21:43$/,'Creation moment is separate from the visit and uses workplace time');
   await listNext.click();
   assert.equal(await listPager.locator('output strong').textContent(),listB);
+  const desktopConfirmed=desktopJournalList.locator('[data-journal-list-record="desktop-journal-list-3"]');
+  assert.equal(await desktopConfirmed.locator(confirmationSelector).count(),1,'Desktop List shows the green marker for a future confirmed record');
+  assert.equal(await desktopJournalList.locator('[data-journal-list-record="desktop-journal-list-1"]').locator(confirmationSelector).count(),0);
   assert.equal(await desktopJournalList.locator('tbody tr').filter({hasText:desktopClientName}).count(),0);
   const originFor=id=>desktopJournalList.locator('tbody tr').filter({has:page.locator('[data-journal-list-record="'+id+'"]')}).locator('td[data-table-column="origin"] .journal-list-stack>span').first();
   assert.equal(await originFor('desktop-journal-list-0').innerText(),'Администратор');

@@ -755,9 +755,16 @@ export function renderJournal(root, options = {}) {
     'professional:workplaces-changed',
   ];
   refreshEvents.forEach((eventName) => window.addEventListener(eventName, scheduleRefresh));
+  const confirmationExpiry=window.setInterval(()=>{
+    const now=Date.now();
+    root.querySelectorAll('[data-status-expires-at]').forEach(mark=>{
+      if(Number(mark.dataset.statusExpiresAt)<=now)mark.remove();
+    });
+  },15000);
   renderView();
 
   return () => {
+    window.clearInterval(confirmationExpiry);
     disposeActiveView();
     refreshEvents.forEach((eventName) => window.removeEventListener(eventName, scheduleRefresh));
     window.removeEventListener('professional:journal-note-focus-request', focusJournalNotes);

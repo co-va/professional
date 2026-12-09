@@ -1,3 +1,5 @@
+import { recordConfirmationMark } from '../ui/record/confirmation-mark.js';
+import { statusMarkMarkup } from '../ui/utils/status-mark.js';
 import { compactCheck } from '../ui/selection/check-list.js';
 import { ALL_WORKPLACES_ID, escapeHtml, v2ListEntries, v2ListEntry, shortDate, dataTable } from '../ui/ui.js';
 import { bindWorkplacePager, mobileDayPager } from './mobile-day-pager.js';
@@ -55,7 +57,7 @@ function recordId(record) {
   return String(record?.id || record?.sourceId || '');
 }
 
-function recordEntry(record, workplaces, { focus = false, paid = false, amountDue = 0, imported = '' } = {}) {
+function recordEntry(record, workplaces, { focus = false, paid = false, amountDue = 0, imported = '', confirmationMark = null } = {}) {
   const presentation = recordPresentation(record, workplaces);
   const {name,uei:code} = presentation.client;
   const classes = [recordListStatusClass(record, { paid }), focus ? 'journal-list-focus' : ''].filter(Boolean).join(' ');
@@ -68,6 +70,7 @@ function recordEntry(record, workplaces, { focus = false, paid = false, amountDu
     subtitle: record?.person?.phone || '',
     rightTop: [shortDate(record?.date), String(record?.from || '')].filter(Boolean).join(' · '),
     rightBottom: imported || formatMoney(amountDue),
+    statusMark:confirmationMark,
     interactive: Boolean(id),
     data: id ? `data-journal-list-record="${escapeHtml(id)}"` : '',
     aria: id ? `Открыть запись ${[code, name].filter(Boolean).join(' ')}` : '',
@@ -168,6 +171,7 @@ function renderDesktopRows(root, items, workplaces, focused, narrowed, workplace
       kind,id:recordId(value),workplace:workplaceNames.get(String(value.workplaceId)),date:shortDate(value.date),time:[value.from,value.to].filter(Boolean).join(' – '),
       name:recordPersonDisplay(value).title,phone:value.person?.phone || '',
       services:(Array.isArray(value.procedures)?value.procedures:[]).map(item=>item.name||item.title||'').filter(Boolean).join(', '),
+      confirmationMark:recordConfirmationMark(value,{timeZone:zone}),
       amount:payment.imported||formatMoney(payment.total),statusClass:recordListStatusClass(value,{paid:payment.paid}),
       focused:items[index]===focused,
     };
@@ -195,7 +199,8 @@ function renderDesktopRows(root, items, workplaces, focused, narrowed, workplace
       {key:'date',...pairedHeading('Дата','Время'),sortable:false,render:row=>stacked(singleLine(row.date),row.time,'journal-list-stack--date')},
       {key:'name',...pairedHeading('Клиент / событие','Телефон'),sortable:false,render:row=>{
         const action=row.kind==='event'?eventActionData(row):`data-journal-list-record="${escapeHtml(row.id)}"`;
-        return stacked(`<button type="button" data-table-cell-single-line ${action} title="${escapeHtml(row.name)}">${escapeHtml(row.name)}</button>`,row.phone);
+        const mark=statusMarkMarkup(row.confirmationMark);
+        return stacked(`<button type="button" class="journal-list-client" ${action} title="${escapeHtml(row.name)}">${mark}${singleLine(row.name)}</button>`,row.phone);
       }},
       {key:'services',...pairedHeading('Услуги','Сумма'),sortable:false,render:row=>stacked(singleLine(row.services),row.amount,'journal-list-stack--services')},
       {key:'origin',...pairedHeading('Кто записал','Дата и время'),sortable:false,render:row=>stacked(singleLine(row.author),row.created,'journal-list-stack--date')},
@@ -296,6 +301,7 @@ function renderItems(root, items, workplaces, { desktop, mode, focusCurrent, rer
       ? eventEntry(item.value, item === focused)
       : recordEntry(item.value, workplaces, {
         focus: item === focused,
+        confirmationMark:recordConfirmationMark(item.value,{timeZone:item.zone,now}),
         paid: item.payment.paid, amountDue: item.payment.total, imported: item.payment.imported,
       })));
     if (focusCurrent && !descending) scrollToCurrentRecord(root);

@@ -1,3 +1,4 @@
+import { recordConfirmationMark } from '../ui/record/confirmation-mark.js';
 import { localDateKey as dateKey } from '../core/time/index.js';
 import {
   ALL_WORKPLACES_ID,
@@ -175,7 +176,10 @@ export function renderJournalDay(root, {
   const dayUsages = getTimeUsagesForScope({ date: dayDate });
   const paymentIndex = dayUsages.some(item=>item.type==='record' && (allMode || String(item.workplaceId || '')===String(workplaceId)))
     ? indexActiveDDSMovementsBySource('record') : null;
-  const projectUsages = items => withFinancialState(items, paymentIndex);
+  const timeZones=new Map(workplaces.map(place=>[String(place.key),place.timeZone]));
+  const projectUsages = items => withFinancialState(items, paymentIndex).map(usage=>usage.type==='record' ? {
+    ...usage, confirmationMark:recordConfirmationMark(usage,{timeZone:timeZones.get(String(usage.workplaceId))}),
+  } : usage);
   const usageById = new Map(dayUsages.map((usage) => [
     String(usage?.sourceId || usage?.id || ''), usage,
   ]));

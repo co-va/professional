@@ -2580,3 +2580,10 @@
   .v2-app--workspace [data-graph-q-calendar]{padding-block-start:calc(var(--ui-compact-size) + 12px)}
   .v2-app--workspace [data-v2-q-header] [data-timetable-conflict-header-date]{justify-self:start;color:var(--text);font-size:16px;text-align:start}
 }
+
+/* Confirmation is separate from the record's payment colors. */
+.v2-app--workspace .list-entry__status-mark[data-status-expires-at]{color:#18723A;font-size:15px;font-weight:800;line-height:1;flex:none}
+.v2-app--workspace .journal-record__head-status{display:inline-flex;align-items:baseline;gap:6px;min-width:0}
+.v2-app--workspace .list-entry--top-overline .list-entry__content>.list-entry__status-mark[data-status-expires-at]{position:absolute;inset-block-start:13px;inset-inline-end:14px}
+.v2-app--workspace .list-entry--top-overline .list-entry__content:has(>.list-entry__status-mark[data-status-expires-at])>.list-entry__overline{padding-inline-end:22px}
+.v2-app--workspace [data-journal-desktop-list-host] .journal-list-stack>.journal-list-client{display:flex;align-items:baseline;gap:6px;max-width:100%}

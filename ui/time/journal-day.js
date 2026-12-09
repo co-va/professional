@@ -1,3 +1,4 @@
+import { statusMarkMarkup } from '../utils/status-mark.js';
 import { WORKING_TIME_ICON } from '../buttons/index.js';
 import { timeToMinutes, minutesToTime, localDateKey } from '../../core/time/index.js';
 import { recordVisualState } from '../../core/record/state.js';
@@ -27,7 +28,9 @@ function recordMarkup(usage, { interactive = true } = {}) {
   const services = (usage.procedures || []).map((item) => `<span class="journal-record__service">${escape(item.name)}</span>`).join('');
   const visualState = recordVisualState(usage, { paid: Boolean(usage?.paid) });
   const statusClass = visualState === 'paid' || visualState === 'no-show' ? ` journal-record--${visualState}` : '';
-  const content = `<span class="journal-record__head"><strong class="journal-record__identity" title="${escape(title)}">${identity}</strong><strong class="journal-record__total">${escape(total)}</strong></span>${phone}${services}${overlapMarkup(usage)}`;
+  const mark=statusMarkMarkup(usage.confirmationMark);
+  const price=`<strong class="journal-record__total">${escape(total)}</strong>`;
+  const content = `<span class="journal-record__head"><strong class="journal-record__identity" title="${escape(title)}">${identity}</strong>${mark?`<span class="journal-record__head-status">${mark}${price}</span>`:price}</span>${phone}${services}${overlapMarkup(usage)}`;
   return interactive
     ? `<button type="button" class="journal-record${statusClass}" data-journal-usage="${escape(usage.sourceId || usage.id)}">${content}</button>`
     : `<div class="journal-record${statusClass}" aria-disabled="true">${content}</div>`;
