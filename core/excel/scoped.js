@@ -22,10 +22,10 @@ async function post(path,body) {
   }
   return res;
 }
-export async function exportScopedWorkbook(domain,rows,{template=false}={}){
+export async function exportScopedWorkbook(domain,rows,{template=false,downloadRoot=document.body}={}){
   const response=await post('table',{domain,rows,template});
   const title=domain==='records'?'Записи':'Финансы';
-  downloadBlob(await response.blob(),template?title+'-шаблон.xlsx':title+'.xlsx');
+  downloadBlob(await response.blob(),template?title+'-шаблон.xlsx':title+'.xlsx',downloadRoot);
 }
 // CSV cannot merge group headers. It retains the exact XLSX column order.
 const RECORD_LABELS=[
@@ -75,9 +75,9 @@ export function buildScopedCsv(domain,rows){
   return '\uFEFF'+[labels.map(([,label])=>label),...fields]
     .map(line=>line.map(csvCell).join(';')).join('\r\n');
 }
-export function exportScopedCsv(domain,rows){
+export function exportScopedCsv(domain,rows,{downloadRoot=document.body}={}){
   downloadBlob(new Blob([buildScopedCsv(domain,rows)],{type:'text/csv;charset=utf-8'}),
-    (domain==='records'?'Записи':'Финансы')+'.csv');
+    (domain==='records'?'Записи':'Финансы')+'.csv',downloadRoot);
 }
 function previewHtml(preview){
   const saved=Number(preview.transferred||0),unchanged=Number(preview.unchanged||0),errors=Number(preview.failed||0);
@@ -147,12 +147,12 @@ export async function chooseScopedImport(root,domain,{onImported=()=>{},compactH
   await previewFile();
 }
 
-export function downloadBlob(blob, filename) {
+export function downloadBlob(blob, filename, downloadRoot=document.body) {
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
   link.download = filename;
-  document.body.appendChild(link);
+  (downloadRoot?.isConnected ? downloadRoot : document.body).appendChild(link);
   link.click();
   link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);

@@ -152,8 +152,9 @@ function openJournalExport(root,{recordIds=null}={}){
         payment:String(data.get('payment')||''),
         workplaceId:String(data.get('workplaceId')||''),recordIds,
       });
-      if(String(data.get('format'))==='csv')exportScopedCsv('records',rows);
-      else await exportScopedWorkbook('records',rows);
+      // Inside the active Q, the download link is not treated as an outside click.
+      if(String(data.get('format'))==='csv')exportScopedCsv('records',rows,{downloadRoot:layer});
+      else await exportScopedWorkbook('records',rows,{downloadRoot:layer});
       layer.v2Close?.();
     }catch(error){reportExcelError(error);}
     finally{running=false;if(submit)submit.disabled=false;}

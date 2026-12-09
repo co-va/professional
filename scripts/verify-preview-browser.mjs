@@ -4510,11 +4510,18 @@ try {
   assert.equal(await selectedExportForm.locator('[name="from"],[name="to"]').count(),0,'Selected export does not ask for a date range');
   await selectedExportForm.locator('.ui-select:has(input[name="format"]) [data-ui-select-trigger]').click();
   await page.locator('[data-ui-select-option][data-value="csv"]').click();
+  await page.evaluate(()=>{
+    document.addEventListener('click',event=>{
+      const link=event.target.closest('a[download]');
+      if(link)queueMicrotask(()=>{window.__journalDownloadClick={name:link.download,prevented:event.defaultPrevented};});
+    },{capture:true});
+  });
   const [pickedDownload]=await Promise.all([
     page.waitForEvent('download',{timeout:12000}),page.locator('[data-journal-excel-submit]').click(),
   ]).catch(async error=>{
     const activeLayers=await page.locator('[data-v2-layer]:visible').allTextContents();
-    throw new Error('Selected export did not start a download: '+JSON.stringify(activeLayers),{cause:error});
+    const click=await page.evaluate(()=>window.__journalDownloadClick);
+    throw new Error('Selected export did not start a download: '+JSON.stringify({activeLayers,click}),{cause:error});
   });
   assert.match(pickedDownload.suggestedFilename(),/\.csv$/i);
   const pickedBytes=[];
