@@ -223,20 +223,20 @@ export function renderJournal(root, options = {}) {
     return getWorkplaces().find((item) => String(item?.key || '') === String(selectedWorkplaceId || ''))?.name || 'Журнал';
   };
 
-  const journalHeader = () => {
+  const journalHeader = ({daySubtitle = ''} = {}) => {
     if (desktop()) return {title:'Журнал',subtitle:''};
     const aggregate = selectedWorkplaceId === ALL_WORKPLACES_ID || !selectedWorkplaceId;
     const graph = activeView === 'month' && monthMode === 'graph';
     return {
       title: aggregate ? (graph ? 'График' : 'Журнал') : journalTitle(),
-      subtitle: aggregate ? '' : (graph ? 'График' : 'Журнал'),
+      subtitle: activeView === 'day' ? daySubtitle : aggregate ? '' : (graph ? 'График' : 'Журнал'),
     };
   };
 
-  const syncJournalHeader = () => {
+  const syncJournalHeader = (options = {}) => {
     const context = root.querySelector('[data-workspace-header-context]');
     if (!context) return;
-    const { title, subtitle } = journalHeader();
+    const { title, subtitle } = journalHeader(options);
     if (context.dataset.workspaceTitle === title && context.dataset.workspaceSubtitle === subtitle) return;
     context.dataset.workspaceTitle = title;
     context.dataset.workspaceSubtitle = subtitle;
@@ -640,7 +640,8 @@ export function renderJournal(root, options = {}) {
         onWorkplaceFieldClick: openDayTime,
         visibleWorkplaceIds: wide ? desktopDaySelection : null,
         onWorkplaceClock: wide ? ({anchor,workplaceId})=>openTimetableDayColumnTime({anchor,date:selectedDate,workplaceId,onSave:renderView}) : undefined,
-        onUsageSummary: ({ usages = [] } = {}) => {
+        onUsageSummary: ({ usages = [], metrics = [] } = {}) => {
+          if (!wide) syncJournalHeader({daySubtitle:metrics.map(metric=>metric.text).join(' | ')});
           const report=mobileTools?.querySelector('[data-journal-mobile-report]');
           if (wide) updateRecordCount(usages.filter(usage => usage.type === 'record'
             && String(usage.date || '').slice(0,10) === dateKey(selectedDate)));

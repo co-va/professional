@@ -55,6 +55,21 @@ function withFinancialState(usages = [], paymentsByRecord = null) {
   });
 }
 
+function workplaceDayMetrics(day, time, usages) {
+  const records = usages.filter(usage=>usage.type==='record' && String(usage.date || '').slice(0,10)===day);
+  const shift = time ? Math.round(recordDurationHours(time)*60) : 0;
+  const booked = Math.round(records.reduce((sum,record)=>sum+recordDurationHours(record)*60,0));
+  const procedures = records.reduce((sum,record)=>sum+(Array.isArray(record.procedures)?record.procedures.length:0),0);
+  const total = records.reduce((sum,record)=>sum+Math.max(0,Number(record.financialTotal)||0),0);
+  const paid = records.reduce((sum,record)=>sum+Math.max(0,Number(record.financialPaid)||0),0);
+  const [shiftText,bookedText,totalText,paidText] = [durationText(shift),durationText(booked),formatReportRubles(total),formatReportRubles(paid)];
+  return [
+    {text:`${shiftText} / ${bookedText}`,label:`По графику ${shiftText}, по записям ${bookedText}`},
+    {text:`${records.length} зп / ${procedures} пр`,label:`Записей: ${records.length}, процедур: ${procedures}`},
+    {text:`${totalText} / ${paidText}`,label:`Сумма по записям: ${totalText} Оплачено: ${paidText}`},
+  ];
+}
+
 async function openExistingRecord(record, rerender = () => {}) {
   const { openRecordView } = await import('../core/records/view.js');
   const source = record?.id ? record : { ...record, id: record?.sourceId };
@@ -158,7 +173,8 @@ export function renderJournalDay(root, {
   // One Time-owned read for the visible day, shared by Journal timeline and V.
   // The V menu never needs to read or re-project all Record/Finance facts.
   const dayUsages = getTimeUsagesForScope({ date: dayDate });
-  const paymentIndex = desktop && dayUsages.some(item => item.type === 'record') ? indexActiveDDSMovementsBySource('record') : null;
+  const paymentIndex = dayUsages.some(item=>item.type==='record' && (allMode || String(item.workplaceId || '')===String(workplaceId)))
+    ? indexActiveDDSMovementsBySource('record') : null;
   const projectUsages = items => withFinancialState(items, paymentIndex);
   const usageById = new Map(dayUsages.map((usage) => [
     String(usage?.sourceId || usage?.id || ''), usage,
@@ -169,23 +185,13 @@ export function renderJournalDay(root, {
   const catalogSelection=desktop&&visibleWorkplaceIds!==null ? visibleWorkplaceIds : null;
   const isVisible=id=>!catalogSelection||catalogSelection.has(String(id || ''));
   const visibleDayUsages=catalogSelection ? dayUsages.filter(usage=>isVisible(usage.workplaceId)) : dayUsages;
-  onUsageSummary({ usages: visibleDayUsages });
+  if (desktop || allMode || !workplaceId) onUsageSummary({ usages: visibleDayUsages });
   const desktopHeading = (column) => {
     const {workplaceId,name,from,to,usages,hasWorkPlan}=column;
-    const records=usages.filter(usage=>usage.type==='record' && String(usage.date || '').slice(0,10)===dayDate);
     const working=hasWorkPlan!==false;
-    const shift=working ? Math.round(recordDurationHours({from,to})*60) : 0;
-    const booked=Math.round(records.reduce((sum,record)=>sum+recordDurationHours(record)*60,0));
-    const procedures=records.reduce((sum,record)=>sum+(Array.isArray(record.procedures)?record.procedures.length:0),0);
-    const total=records.reduce((sum,record)=>sum+Math.max(0,Number(record.financialTotal)||0),0);
-    const paid=records.reduce((sum,record)=>sum+Math.max(0,Number(record.financialPaid)||0),0);
     return {
       name,workplaceId,working,clockLabel:working ? `${from}–${to}` : '',
-      metrics:[
-        {text:`${durationText(shift)} / ${durationText(booked)}`,label:`По графику ${durationText(shift)}, по записям ${durationText(booked)}`},
-        {text:`${records.length} зп / ${procedures} пр`,label:`Записей: ${records.length}, процедур: ${procedures}`},
-        {text:`${formatReportRubles(total)} / ${formatReportRubles(paid)}`,label:`Сумма по записям: ${formatReportRubles(total)} Оплачено: ${formatReportRubles(paid)}`},
-      ],
+      metrics:workplaceDayMetrics(dayDate,working ? {from,to} : null,usages),
     };
   };
   const bookSlot = async ({from,id,grid}) => {
@@ -341,6 +347,8 @@ export function renderJournalDay(root, {
   const workingDay = getDay(getDays(), workplaceId, dayDate);
   const workplaceUsages = projectUsages(dayUsages.filter((usage) =>
     String(usage?.workplaceId || '') === String(workplaceId)));
+  const time = getDayTime(workingDay, workplaces);
+  if (!desktop) onUsageSummary({ usages:visibleDayUsages, metrics:workplaceDayMetrics(dayDate,time,workplaceUsages) });
   if (!workingDay) {
     if (!renderReadOnlyUsages(workplaceUsages)) {
       timelineRoot.innerHTML = '<div class="time-day-state" aria-disabled="true">Выходной день</div>';
@@ -348,7 +356,6 @@ export function renderJournalDay(root, {
     return dispose;
   }
 
-  const time = getDayTime(workingDay, workplaces);
   if (!time) {
     if (!renderReadOnlyUsages(workplaceUsages)) {
       timelineRoot.innerHTML = '<div class="time-day-state" aria-disabled="true">Не задано рабочее время</div>';
