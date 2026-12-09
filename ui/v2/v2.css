@@ -2540,8 +2540,8 @@
  }
 }
 
-.v2-app--workspace .v2-layer--standard [data-v2-q-body] [data-q-footer-end]{display:grid;grid-template-columns:minmax(0,1fr);justify-items:end;align-items:center}
-.v2-app--workspace .v2-layer--standard [data-v2-q-body] [data-q-footer-end]>.ui-button--content-width{justify-self:end;margin-inline:0!important}
+.v2-app--workspace .v2-layer--standard [data-v2-q-body] [data-q-footer-end]{display:grid!important;grid-template-columns:minmax(0,1fr);justify-items:end!important;align-items:center}
+.v2-app--workspace .v2-layer--standard [data-v2-q-body] [data-q-footer-end]>[data-q-footer-end-action]{display:flex;justify-self:end;width:max-content;max-width:100%}
 
 /* Optional compact action in the shared Q navigation row. */
 [data-v2-q-header]>[data-v2-q-navigation-action]{display:flex;align-items:center;justify-content:flex-end;min-width:0}

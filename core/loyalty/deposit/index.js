@@ -1094,7 +1094,7 @@ function depositDeleteFooter(desktop) {
     variant: 'danger', className: desktop ? '' : 'ui-button--content-width', data: 'data-deposit-instance-delete data-ui-keyboard-action="auxiliary"',
   });
   return desktop ? actionBlock(remove, { className: 'deposit-instance-footer' })
-    : `<div class="deposit-instance-footer" data-q-footer-end>${remove}</div>`;
+    : `<div class="deposit-instance-footer" data-q-footer-end><div data-q-footer-end-action>${remove}</div></div>`;
 }
 
 function bindDepositTools(layer, settings, desktop) {
