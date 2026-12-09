@@ -4512,31 +4512,18 @@ try {
   const selectedExport=page.locator('[data-journal-excel-export-selected]');
   assert.match(await selectedExport.innerText(),/Выбранные|выбранные/);
   await selectedExport.click();
-  const selectedExportForm=page.locator('[data-journal-excel-export]');
-  assert.match(await selectedExportForm.innerText(),/Выбрано записей: 1/);
-  assert.equal(await selectedExportForm.locator('[name="from"],[name="to"]').count(),0,'Selected export does not ask for a date range');
-  await selectedExportForm.locator('.ui-select:has(input[name="format"]) [data-ui-select-trigger]').click();
-  await page.locator('[data-ui-select-option][data-value="csv"]').click();
-  await page.evaluate(()=>{
-    document.addEventListener('click',event=>{
-      const link=event.target.closest('a[download]');
-      if(link)queueMicrotask(()=>{window.__journalDownloadClick={name:link.download,prevented:event.defaultPrevented};});
-    },{capture:true});
-  });
-  const [pickedDownload]=await Promise.all([
-    page.waitForEvent('download',{timeout:12000}),page.locator('[data-journal-excel-submit]').click(),
-  ]).catch(async error=>{
-    const activeLayers=await page.locator('[data-v2-layer]:visible').allTextContents();
-    const click=await page.evaluate(()=>window.__journalDownloadClick);
-    throw new Error('Selected export did not start a download: '+JSON.stringify({activeLayers,click}),{cause:error});
-  });
-  assert.match(pickedDownload.suggestedFilename(),/\.csv$/i);
-  const pickedBytes=[];
-  for await (const chunk of await pickedDownload.createReadStream())pickedBytes.push(chunk);
-  const pickedCsv=Buffer.concat(pickedBytes).toString('utf8');
+  const pickedExport=page.locator('[data-journal-selected-export]');
+  const pickedLink=pickedExport.locator('[data-journal-download="csv"]');
+  assert.match(await pickedExport.locator('..').innerText(),/Выбрано записей: 1/);
+  const pickedCsv=await pickedLink.evaluate(async a=>(await fetch(a.href)).text());
   assert.match(pickedCsv,/05[./-]01[./-]2026|2026-01-05/);
   assert.ok(pickedCsv.includes(listA)&&!pickedCsv.includes(listB),'CSV exports only selected records');
-  await selectedExportForm.waitFor({state:'detached'});
+  const [pickedDownload]=await Promise.all([
+    page.waitForEvent('download',{timeout:12000}),pickedLink.click(),
+  ]);
+  assert.match(pickedDownload.suggestedFilename(),/\.csv$/i);
+  await pickedExport.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await pickedExport.waitFor({state:'detached'});
   await desktopJournal.locator('[data-journal-desktop-workplaces]').click();
   assert.equal(await visibilityB.isChecked(),true,'List uses the same House flags as Day');
   await visibilityB.click();

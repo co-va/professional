@@ -22,10 +22,14 @@ async function post(path,body) {
   }
   return res;
 }
-export async function exportScopedWorkbook(domain,rows,{template=false,downloadRoot=document.body}={}){
+export async function prepareScopedWorkbook(domain,rows,{template=false}={}){
   const response=await post('table',{domain,rows,template});
   const title=domain==='records'?'Записи':'Финансы';
-  downloadBlob(await response.blob(),template?title+'-шаблон.xlsx':title+'.xlsx',downloadRoot);
+  return {blob:await response.blob(),filename:template?title+'-шаблон.xlsx':title+'.xlsx'};
+}
+export async function exportScopedWorkbook(domain,rows,options={}){
+  const {blob,filename}=await prepareScopedWorkbook(domain,rows,options);
+  downloadBlob(blob,filename);
 }
 // CSV cannot merge group headers. It retains the exact XLSX column order.
 const RECORD_LABELS=[
@@ -75,9 +79,9 @@ export function buildScopedCsv(domain,rows){
   return '\uFEFF'+[labels.map(([,label])=>label),...fields]
     .map(line=>line.map(csvCell).join(';')).join('\r\n');
 }
-export function exportScopedCsv(domain,rows,{downloadRoot=document.body}={}){
+export function exportScopedCsv(domain,rows){
   downloadBlob(new Blob([buildScopedCsv(domain,rows)],{type:'text/csv;charset=utf-8'}),
-    (domain==='records'?'Записи':'Финансы')+'.csv',downloadRoot);
+    (domain==='records'?'Записи':'Финансы')+'.csv');
 }
 function previewHtml(preview){
   const saved=Number(preview.transferred||0),unchanged=Number(preview.unchanged||0),errors=Number(preview.failed||0);
@@ -147,12 +151,12 @@ export async function chooseScopedImport(root,domain,{onImported=()=>{},compactH
   await previewFile();
 }
 
-export function downloadBlob(blob, filename, downloadRoot=document.body) {
+export function downloadBlob(blob, filename) {
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
   link.download = filename;
-  (downloadRoot?.isConnected ? downloadRoot : document.body).appendChild(link);
+  document.body.appendChild(link);
   link.click();
   link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);

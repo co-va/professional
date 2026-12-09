@@ -11,7 +11,7 @@ import { getWorkplaces } from '../core/workplace-time.js';
 import { getPeople } from '../core/people/data.js';
 import { getProfile } from '../core/profile/data.js';
 import { resolveRecordSettlement } from '../core/finance/settlement.js';
-import { chooseScopedImport, exportScopedCsv, exportScopedWorkbook, reportExcelError } from '../core/excel/scoped.js';
+import { buildScopedCsv, chooseScopedImport, exportScopedCsv, exportScopedWorkbook, prepareScopedWorkbook, reportExcelError } from '../core/excel/scoped.js';
 
 const integrationLabels={
   'online-booking':'Онлайн-запись','public-booking':'Онлайн-запись',
@@ -80,11 +80,52 @@ function getRows(from,to,{action='',visit='',payment='',workplaceId='',recordIds
     }];
   });
 }
-function openJournalExport(root,{recordIds=null}={}){
+function openSelectedJournalExport(root,recordIds){
+  const rows=getRows('','',{recordIds});
+  const layer=mountModal(root,modal(
+    '<p>Выбрано записей: '+rows.length+'</p>'
+    +'<div class="people-action-menu" data-journal-selected-export>'
+    +'<a class="ui-button ui-button--primary" data-journal-download="csv">Скачать CSV</a>'
+    +button('Подготовить Excel',{variant:'secondary',data:'data-journal-prepare-xlsx'})
+    +'<a class="ui-button ui-button--secondary" data-journal-download="xlsx" hidden>Скачать Excel</a>'
+    +'</div>',
+    {title:'Выгрузка выбранных',variant:'q',surface:'app'},
+  ));
+  if(!layer)return;
+  const urls=[];
+  const attach=(link,blob,filename)=>{
+    const url=URL.createObjectURL(blob);
+    urls.push(url);
+    link.href=url;
+    link.download=filename;
+    link.hidden=false;
+  };
+  attach(layer.querySelector('[data-journal-download="csv"]'),
+    new Blob([buildScopedCsv('records',rows)],{type:'text/csv;charset=utf-8'}),'Записи.csv');
+  const prepare=layer.querySelector('[data-journal-prepare-xlsx]');
+  prepare?.addEventListener('click',async ()=>{
+    prepare.disabled=true;
+    try{
+      const {blob,filename}=await prepareScopedWorkbook('records',rows);
+      if(!layer.isConnected)return;
+      attach(layer.querySelector('[data-journal-download="xlsx"]'),blob,filename);
+      prepare.hidden=true;
+    }catch(error){reportExcelError(error);}
+    finally{prepare.disabled=false;}
+  });
+  const observer=new MutationObserver(()=>{
+    if(layer.isConnected)return;
+    observer.disconnect();
+    for(const url of urls)URL.revokeObjectURL(url);
+  });
+  observer.observe(document.body,{childList:true,subtree:true});
+}
+
+function openJournalExport(root){
   const places=getWorkplaces();
   const formId = 'journal-excel-export-form';
   const markup='<form class="form-grid" id="'+formId+'" data-journal-excel-export>'
-    +(recordIds ? '<p>Выбрано записей: '+recordIds.length+'</p>' : twoColumnLayout(
+    +twoColumnLayout(
       datePicker({label:'С',name:'from',required:true,allowClear:false,showYear:true}),
       datePicker({label:'По',name:'to',required:true,allowClear:false,showYear:true}),
       {ariaLabel:'Период выгрузки'})
@@ -100,14 +141,14 @@ function openJournalExport(root,{recordIds=null}={}){
     ]})
     +select({label:'Рабочее пространство',name:'workplaceId',value:'',options:[
       {value:'',label:'Все'},...places.map(p=>({value:p.key,label:p.name})),
-    ]}))
+    ]})
     +select({label:'Формат',name:'format',value:'xlsx',options:[
       {value:'xlsx',label:'Excel'},{value:'csv',label:'CSV'},
     ]})
     +'</form>'
     +button('Выгрузить',{type:'submit',data:'form="'+formId+'" data-journal-excel-submit'});
   const layer=mountModal(root,modal(markup,{
-    title:recordIds?'Выгрузка выбранных':'Выгрузка',variant:'q',surface:'app',
+    title:'Выгрузка',variant:'q',surface:'app',
   }));
   if(!layer)return;
   initDatePickers(layer);
@@ -120,7 +161,7 @@ function openJournalExport(root,{recordIds=null}={}){
     if(!form||running)return;
     const data=new FormData(form);
     const from=String(data.get('from')||''),to=String(data.get('to')||'');
-    if(!recordIds&&(!from||!to)){openNotice({title:'Выгрузка',message:'Выберите период «С — По»'});return;}
+    if(!from||!to){openNotice({title:'Выгрузка',message:'Выберите период «С — По»'});return;}
     if(from>to){openNotice({title:'Выгрузка',message:'Дата «С» не может быть позже «По»'});return;}
     running=true;
     if(submit)submit.disabled=true;
@@ -129,22 +170,20 @@ function openJournalExport(root,{recordIds=null}={}){
         action:String(data.get('action')||''),
         visit:String(data.get('visit')||''),
         payment:String(data.get('payment')||''),
-        workplaceId:String(data.get('workplaceId')||''),recordIds,
+        workplaceId:String(data.get('workplaceId')||''),
       });
-      // Inside the active Q, the download link is not treated as an outside click.
-      if(String(data.get('format'))==='csv')exportScopedCsv('records',rows,{downloadRoot:layer});
-      else await exportScopedWorkbook('records',rows,{downloadRoot:layer});
+      if(String(data.get('format'))==='csv')exportScopedCsv('records',rows);
+      else await exportScopedWorkbook('records',rows);
       layer.v2Close?.();
     }catch(error){reportExcelError(error);}
     finally{running=false;if(submit)submit.disabled=false;}
   };
   form?.addEventListener('submit',runExport);
-  if(recordIds)submit?.addEventListener('click',runExport);
 }
 export function openJournalExcel(root,{onImported=()=>{},anchor=null,selectedRecordIds=[]}={}){
   const actions=[
     ...(selectedRecordIds.length?[{key:'export-selected',name:'Выгрузить выбранные ('+selectedRecordIds.length+')',
-      run:()=>openJournalExport(root,{recordIds:selectedRecordIds})}]:[]),
+      run:()=>openSelectedJournalExport(root,selectedRecordIds)}]:[]),
     {key:'export',name:'Выгрузка',run:()=>openJournalExport(root)},
     {key:'import',name:'Загрузка',run:()=>chooseScopedImport(root,'records',{
       onImported:async()=>{await refreshRecordsFromServer();await onImported();},
