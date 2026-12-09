@@ -3494,7 +3494,10 @@ try {
   await recordCard.locator(confirmationSelector).waitFor({state:'visible'});
   assert.equal(await page.locator('[data-journal-list-record="smoke-journal-record-b2"]').locator(confirmationSelector).count(),0);
   await journalView('День').click();
-  await page.locator('[data-time-usage="smoke-journal-record-b1"]').locator(confirmationSelector).waitFor({state:'visible'});
+  await page.evaluate(()=>window.dispatchEvent(new CustomEvent('professional:desktop-journal-date',{detail:{date:new Date(2026,0,5,12)}})));
+  const confirmedDayBooking=page.locator('[data-time-usage="smoke-journal-record-b1"]');
+  await confirmedDayBooking.waitFor({state:'visible'});
+  await confirmedDayBooking.locator(confirmationSelector).waitFor({state:'visible'});
   await page.clock.setSystemTime(new Date('2026-01-05T11:01:00Z'));
   await page.clock.runFor(15000);
   assert.equal(await page.locator('[data-time-usage="smoke-journal-record-b1"]').locator(confirmationSelector).count(),0,'The mark expires at the workplace-local appointment start');
