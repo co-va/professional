@@ -3908,7 +3908,8 @@ try {
   assert.match(creditWrites[0],/\/finance\/payment-credits\/smoke-existing-advance$/);
   page.off('request',watchCredits);
   const recordDeposit = page.locator('[data-record-assigned-programs] [data-person-program="deposit:smoke-price-deposit"]');
-  await recordDeposit.waitFor({state:'visible'});
+  // The card stays open while the post-save account read is still in flight.
+  await recordDeposit.filter({hasText:/36\s*000\s*₽/}).waitFor({state:'visible'});
   assert.match(await recordDeposit.innerText(),/36\s*000\s*₽/);
   assert.equal(await page.locator('[data-record-view-program]').count(),0,'One deposit is an opening card, not a selector');
   assert.equal(await page.locator('[data-record-assigned-programs] [data-person-program="personal-account"]').count(),0,'Zero account balance has no card in Journal');
