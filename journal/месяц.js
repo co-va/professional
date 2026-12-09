@@ -3,7 +3,7 @@ import { renderJournalGraphMode } from './график.js';
 import { bindCalendarHeaderHost } from '../ui/calendar/index.js';
 import { getRecordPaymentState } from '../core/finance/index.js';
 import { indexActiveDDSMovementsBySource } from '../core/finance/read.js';
-import { createTimeGrid, shiftTimeDateKey, timeToMinutes } from '../core/time/index.js';
+import { createTimeGrid, hasZonedIntervalEnded, shiftTimeDateKey, timeToMinutes } from '../core/time/index.js';
 import { getWorkplaces, getWorkingDays, getWorkingDayIndicators, resolveWorkingDayTime, getWorkingDayTotalMinutes } from '../core/workplace-time.js';
 import { getRecordsInRange, recordVisualState } from '../core/record/index.js';
 import { getEvents } from '../core/event/index.js';
@@ -12,6 +12,8 @@ const RECORD_COLOR = '#EFFFBB';
 const PAID_COLOR = '#DDE8D7';
 const NO_SHOW_COLOR = '#F1DADA';
 const EVENT_COLOR = '#777A7D';
+const SIDEBAR_UNPAID = '#FFC04C';
+const SIDEBAR_PAID = '#58BA78';
 
 // Visual priorities only: an occupied minute is counted once, even if two
 // different sources unexpectedly overlap. This does not change owner statuses.
@@ -57,10 +59,11 @@ function eventsByDate(events, workplaceId, allMode, prefix) {
   return index;
 }
 
-function dayRecordData({ dateKey, workplaceId, allMode, workingDays, workplaces, recordIndex, eventIndex, paymentsByRecord }) {
+function dayRecordData({ dateKey, workplaceId, allMode, workingDays, workplaces, recordIndex, eventIndex, paymentsByRecord, paymentReminderZones }) {
   const records = recordIndex.get(dateKey) || [];
   const events = eventIndex.get(dateKey) || [];
   const minutes = { paid: 0, active: 0, noShow: 0, event: 0 };
+  let paymentReminder = false;
 
   // Day owns planned work, Record/Event own actual occupancy. A later schedule
   // correction must not hide an existing appointment from the Month.
@@ -104,10 +107,18 @@ function dayRecordData({ dateKey, workplaceId, allMode, workingDays, workplaces,
     // "No-show" remains occupied and pink, regardless of payment status.
     if (record?.attendance === 'no-show') occupy(record, NO_SHOW);
     else {
-      const paid = Boolean((paymentsByRecord
+      const payment = paymentsByRecord
         ? getRecordPaymentState(record, { movements: paymentsByRecord.get(String(record.id || '')) || [] })
-        : getRecordPaymentState(record)).fullyPaid);
-      occupy(record, recordVisualState(record, { paid }) === 'paid' ? PAID : ACTIVE);
+        : getRecordPaymentState(record);
+      occupy(record, recordVisualState(record, { paid:payment.fullyPaid }) === 'paid' ? PAID : ACTIVE);
+      const id = String(record.workplaceId || '');
+      // A reminder belongs to the date the record opens on, even if a visit
+      // ended after midnight. An event or a future unpaid booking is not a reminder.
+      if (paymentReminderZones && !paymentReminder && inScope(id) && Number(payment.remaining)>0.009
+          && String(record.date || '').slice(0,10) === dateKey
+          && (record.completed === true || hasZonedIntervalEnded(record,paymentReminderZones.get(id) || ''))) {
+        paymentReminder = true;
+      }
     }
   }
   for (const event of events) occupy(event, EVENT);
@@ -126,15 +137,15 @@ function dayRecordData({ dateKey, workplaceId, allMode, workingDays, workplaces,
   const busy = minutes.paid + minutes.active + minutes.noShow + minutes.event;
   return {
     count: records.filter((record) => String(record?.date || '').slice(0, 10) === dateKey).length,
-    capacity, minutes, busy,
+    capacity, minutes, busy, paymentReminder,
   };
 }
 
-function usageGradient({ capacity, minutes }) {
+function usageGradient({ capacity, minutes }, sidebar = false) {
   if (!(capacity > 0)) return '';
   const values = [
-    { color: PAID_COLOR, minutes: minutes.paid },
-    { color: RECORD_COLOR, minutes: minutes.active },
+    { color: sidebar ? SIDEBAR_PAID : PAID_COLOR, minutes: minutes.paid },
+    { color: sidebar ? SIDEBAR_UNPAID : RECORD_COLOR, minutes: minutes.active },
     { color: NO_SHOW_COLOR, minutes: minutes.noShow },
     { color: EVENT_COLOR, minutes: minutes.event },
   ];
@@ -161,10 +172,15 @@ function busyLabel(total) {
     : hours ? `${hours} ч` : `${minutes} м`;
 }
 
-function dateContent(data, { showCounters = true } = {}) {
-  const gradient = usageGradient(data);
+function dateContent(data, sidebar = false) {
+  const gradient = usageGradient(data,sidebar);
   const fill = gradient ? `<span class="calendar__date-fill" style="--calendar-date-fill:${gradient}" aria-hidden="true"></span>` : '';
-  if (!showCounters) return fill;
+  if (sidebar) {
+    const reminder = data.paymentReminder
+      ? '<span class="calendar__payment-reminder" role="img" aria-label="Есть записи с остатком к оплате" title="Есть записи с остатком к оплате">!</span>'
+      : '';
+    return fill + reminder;
+  }
   const count = data.count ? `<span>${data.count} зап.</span>` : '';
   const busy = data.busy ? `<span>${busyLabel(data.busy)}</span>` : '';
   const details = count || busy ? `<span class="calendar__date-count">${count}${busy}</span>` : '';
@@ -222,6 +238,8 @@ export function mountJournalMonthCalendar(calendarRoot, {
   const workingDays = getWorkingDays();
   const workplaces = getWorkplaces();
   const allMode = workplaceId === ALL_WORKPLACES_ID;
+  const paymentReminderZones = compactSidebar
+    ? new Map(workplaces.map(item=>[String(item.key || ''),item.timeZone || ''])) : null;
   const daysByDate = new Map();
   for (const day of workingDays) {
     const dates = daysByDate.get(String(day.date || '')) || [];
@@ -258,8 +276,8 @@ export function mountJournalMonthCalendar(calendarRoot, {
     workingDates: workingDatesForJournal(workingDays, workplaceId, allMode),
     renderDateContent: ({ dateKey, isCurrentMonth }) => {
       if (!isCurrentMonth) return '';
-      const data = dayRecordData({ dateKey, workplaceId, allMode, workingDays: daysByDate.get(dateKey) || [], workplaces, ...dataForDisplayedMonth(dateKey) });
-      if (!schedule) return dateContent(data,{showCounters:!compactSidebar});
+      const data = dayRecordData({ dateKey, workplaceId, allMode, workingDays: daysByDate.get(dateKey) || [], workplaces, paymentReminderZones, ...dataForDisplayedMonth(dateKey) });
+      if (!schedule) return dateContent(data,compactSidebar);
       const bars = `<span class="calendar__graph-occupancy" aria-hidden="true">${data.minutes.paid + data.minutes.active + data.minutes.noShow > 0 ? '<span class="calendar__graph-occupancy-bar calendar__graph-occupancy-bar--record"></span>' : ''}${data.minutes.event > 0 ? '<span class="calendar__graph-occupancy-bar calendar__graph-occupancy-bar--event"></span>' : ''}</span>`;
       if (allMode) {
         const duration = getWorkingDayTotalMinutes(workingDays, workplaces, dateKey);
