@@ -703,8 +703,9 @@
  .v2-app--workspace [data-journal-desktop-list-host]>.ui-data-table--compact table{table-layout:fixed;width:100%;min-width:328px}
  .v2-app--workspace [data-journal-desktop-list-host] .ui-data-table--compact tbody tr.journal-desktop-open-row{cursor:pointer}
  .v2-app--workspace [data-journal-desktop-list-host] col[data-table-column="date"]{width:130px}
- .v2-app--workspace [data-journal-desktop-list-host] col[data-table-column="select"]{width:44px}
- [data-journal-desktop-list-host] [data-table-column="select"] .ui-compact-check{display:inline-grid;place-items:center;min-width:0;width:24px;gap:0}
+ .v2-app--workspace [data-journal-desktop-list-host] col[data-table-column="select"]{width:56px}
+ [data-journal-desktop-list-host] .ui-data-table--compact tbody tr:not([data-table-group-level])>td[data-table-column="select"]{text-overflow:clip}
+ [data-journal-desktop-list-host] [data-table-column="select"] .ui-compact-check{display:grid;place-items:center;width:var(--ui-compact-size,28px);margin-inline:auto;gap:0}
  [data-journal-desktop-list-host] [data-table-column="select"] .ui-compact-check__label:empty{display:none}
  .v2-app--workspace [data-journal-desktop-list-host] col[data-table-column="name"]{width:37%}
  .v2-app--workspace [data-journal-desktop-list-host] col[data-table-column="workplace"]{width:22%}
@@ -777,7 +778,7 @@
 @media (min-width:768px) and (min-height:600px){
  .v2-app--workspace .v2-front>.v2-z:has([data-people-desktop-toolbar]) .ui-data-table--compact :is(th,td)[data-table-column="select"]{padding:0 4px;text-align:center}
  .v2-app--workspace [data-people-list-host] .ui-compact-check{display:inline-grid;place-items:center;width:36px;height:40px;min-height:40px;touch-action:manipulation}
- .v2-app--workspace [data-people-list-host] .ui-check-input:indeterminate+.ui-compact-check__mark::after{content:'−';font-weight:750;color:var(--text)}
+ .v2-app--workspace :is([data-people-list-host],[data-journal-desktop-list-host]) .ui-check-input:indeterminate+.ui-compact-check__mark::after{content:'−';font-weight:750;color:var(--text)}
  .v2-app--workspace .v2-front>.v2-z:has([data-people-desktop-toolbar]) .ui-data-table--compact :is(th,td)[data-table-column="edit"]{width:36px;min-width:36px;padding:0 2px;text-align:center}
  .v2-app--workspace [data-people-list-host] .ui-data-table--compact td>.people-table-edit{display:grid;place-items:center;box-sizing:border-box;width:var(--ui-compact-size);height:var(--ui-compact-size);min-height:var(--ui-compact-size);padding:0;margin:auto;border:0;background:transparent;color:var(--text);font-size:20px;font-weight:400;line-height:1;touch-action:manipulation;cursor:pointer}
 

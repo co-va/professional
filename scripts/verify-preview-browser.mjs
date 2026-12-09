@@ -4428,6 +4428,14 @@ try {
   assert.equal(await desktopRecordRow.locator('td[data-table-column="name"] button').getAttribute('title'),
     [desktopClientCode,desktopClientName,desktopClientSurname].join(' '),'List uses the same canonical code and name as Day');
   const recordFlag=desktopRecordRow.locator('[data-journal-list-check]');
+  const recordFlagLayout=await recordFlag.evaluate(input=>{
+    const mark=input.nextElementSibling;
+    const label=input.parentElement;
+    const cell=input.closest('td');
+    const m=mark.getBoundingClientRect(),r=label.getBoundingClientRect(),c=cell.getBoundingClientRect();
+    return {fits:m.left>=r.left-1&&m.right<=r.right+1&&r.left>=c.left&&r.right<=c.right,overflow:getComputedStyle(cell).textOverflow};
+  });
+  assert.ok(recordFlagLayout.fits&&recordFlagLayout.overflow==='clip',JSON.stringify(recordFlagLayout));
   await recordFlag.check();
   assert.equal(await desktopJournalList.locator('[data-journal-list-check-all]').isChecked(),true);
   assert.equal(await desktopVisit.count(),0,'Selecting a record does not open its preview');
