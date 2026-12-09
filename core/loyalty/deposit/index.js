@@ -1343,11 +1343,19 @@ function assignedDepositFields(deposit) {
   return fields;
 }
 
-function personDepositCard(deposit, { interactive = true, summary = false } = {}) {
+function personDepositCard(deposit, { interactive = true, summary = false, showBalance = false } = {}) {
   const program = getDepositPrograms().find(item => String(item.id) === String(deposit?.programId)) || {};
+  const appearance = depositCardAppearance(program);
+  const fields = assignedDepositFields(deposit);
+  if (showBalance && !appearance.lines.some(row => Object.values(row.cells).some(cell => cell.field === 'balance'))) {
+    // Journal needs the live balance even if the configured card shows only the nominal.
+    const bottom = appearance.lines.at(-1).cells;
+    const column = ['right', 'center', 'left'].find(key => !bottom[key].field) || 'right';
+    bottom[column] = { ...bottom[column], field: 'balance', bold: true, align: column };
+  }
   return entityVisualCard({
-    appearance: depositCardAppearance(program),
-    fields: assignedDepositFields(deposit),
+    appearance,
+    fields,
     image: depositCardPhoto(program),
     imagePosition: depositCardPhotoPosition(program),
     interactive,
@@ -1357,17 +1365,18 @@ function personDepositCard(deposit, { interactive = true, summary = false } = {}
 }
 
 
-export function getPersonLoyaltyCards(person = {}, { refresh = true } = {}) {
+export function getPersonLoyaltyCards(person = {}, { refresh = true, showBalance = false, currentOnly = false } = {}) {
   const key = String(person?.key || person?.id || '').trim();
   const deposits = key ? getDepositInstances().filter(item => {
     const owner = item?.person && typeof item.person === 'object' ? item.person : {};
-    return String(owner.key || owner.personKey || owner.id || '') === key;
+    return String(owner.key || owner.personKey || owner.id || '') === key
+      && (!currentOnly || !['closed', 'expired', 'cancelled'].includes(item.status));
   }) : [];
   return {
     cards: deposits.map(deposit => {
       const id = String(deposit.depositId || deposit.id || '');
       return {
-        key: 'deposit:' + id, markup: personDepositCard(deposit),
+        key: 'deposit:' + id, markup: personDepositCard(deposit, { showBalance }),
         detail: {
           title: deposit.programName || 'Депозит',
           open: (root, currentPerson, onChanged) =>

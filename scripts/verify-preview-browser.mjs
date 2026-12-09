@@ -451,7 +451,7 @@ try {
             journalPriceSettlement={...journalPriceSettlement,items:[...journalPriceSettlement.items.filter(item=>item.sourceType!=='product'),...items],serviceTotal:19000+total,planTotal:15200+total};
           }
           return reply(journalTestRecords[0]);}
-        if(url.pathname.endsWith('/loyalty/deposits/person/smoke-journal-person'))return reply([{depositId:'smoke-price-deposit',programId:'smoke-price-program',programName:'Тестовая скидка 20%',person:{key:'smoke-journal-person'},status:'active',balance:35000,fundedAt:'2026-01-01T10:00:00Z',terms:{termMode:'indefinite',benefitType:'discount',benefitValue:20},history:[]}]);
+        if(url.pathname.endsWith('/loyalty/deposits/person/smoke-journal-person'))return reply([{depositId:'smoke-price-deposit',programId:'smoke-price-program',programName:'Тестовая скидка 20%',person:{key:'smoke-journal-person'},status:'active',balance:journalCreditTransfer?.destination ? 36000 : 35000,fundedAt:'2026-01-01T10:00:00Z',terms:{termMode:'indefinite',benefitType:'discount',benefitValue:20},history:[]}]);
       }
       if(/\/business-state\/record-events\/[^/]+$/.test(url.pathname)&&r.request().method()==='PUT'){
         const {event}=r.request().postDataJSON();
@@ -3878,6 +3878,15 @@ try {
   const realPurpose=assignment.locator('.ui-select:has(input[name="recordPaymentPurpose"])');
   await realPurpose.locator('[data-ui-select-trigger]').click();
   await page.locator('[data-ui-select-option]').filter({hasText:'Тестовый депозит'}).click();
+  await correctionSave.waitFor({state:'visible'});
+  assert.equal(await correctionSave.evaluate(node => {
+    const row = node.closest('[data-record-payment-correction-primary]');
+    const header = node.closest('[data-v2-q-header-content]');
+    const title = header?.querySelector('.v2-q-title');
+    return row?.parentElement === header && !!title &&
+      node.getBoundingClientRect().top >= title.getBoundingClientRect().bottom &&
+      !node.classList.contains('ui-button--secondary') && !node.disabled;
+  }),true,'Save is a primary action on its own row below the Q title');
   await Promise.all([
     page.waitForResponse(response=>response.url().endsWith('/finance/payment-credits/smoke-existing-advance') && response.request().method()==='POST' && response.ok()),
     correctionSave.click(),
@@ -3887,7 +3896,15 @@ try {
   assert.equal(creditWrites.length,1,'Changing purpose posts no second receipt or new funding payment');
   assert.match(creditWrites[0],/\/finance\/payment-credits\/smoke-existing-advance$/);
   page.off('request',watchCredits);
-  console.log('PASS: an existing advance selects a real deposit target and submits a single reassignment');
+  const recordDeposit = page.locator('[data-record-assigned-programs] [data-person-program="deposit:smoke-price-deposit"]');
+  await recordDeposit.waitFor({state:'visible'});
+  assert.match(await recordDeposit.innerText(),/36\s*000\s*₽/);
+  assert.equal(await page.locator('[data-record-view-program]').count(),0,'One deposit is an opening card, not a selector');
+  await recordDeposit.click();
+  const depositDetail = page.locator('.loyalty-deposit-instance-q');
+  await depositDetail.locator('[data-deposit-summary]').waitFor({state:'visible'});
+  await depositDetail.evaluate(node => node.v2Close?.());
+  console.log('PASS: an existing advance selects a deposit once; the visit shows its refreshed balance and opens the standard deposit detail');
 
   // A separate Desktop session over mocked business facts preserves Mobile tests.
   await page.clock.setSystemTime(new Date(2026,0,10,16,0));

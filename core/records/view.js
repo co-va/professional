@@ -5,8 +5,8 @@ import { isoDateLabel as formatDate } from '../../ui/utils/date-time.js';
 import {
   actionBlock,
   emptyState,
+  entityCardStack,
   escapeHtml,
-  field,
   bindRecordSettings,
   button,
   durationText,
@@ -28,7 +28,8 @@ import { readOnlyReceipt } from '../../ui/receipt/index.js';
 import { HISTORY_ICON, SALE_ICON, CONSUMABLES_ICON, OPERATIONS_MENU_ICON, PROGRAMS_ICON } from '../../ui/buttons/index.js';
 import { workplaceForId } from '../workplace-time.js';
 import { getAllPeople, getIdentityOwner } from '../people/data.js';
-import { listPersonDeposits } from '../loyalty/deposit/data.js';
+import { listPersonDeposits, loadDepositPrograms } from '../loyalty/deposit/data.js';
+import { loadLoyaltyModule } from '../loyalty/index.js';
 import { openPersonHistoryQ } from '../people/people.js';
 import { personDisplay, recordPersonDisplay } from '../people/presentation.js';
 import { getRecordPaymentState, refreshFinanceState, resolveRecordSettlement } from '../finance/index.js';
@@ -317,6 +318,9 @@ export function openRecordView(record, {
   const professionalDisplay = accountProfessionalDisplay(professional);
   let currentRecord = readOnlyHistory ? record : (getRecord(record.id) || record);
   let startTimer = null;
+  let depositCards = [];
+  let depositRefresh = 0;
+  let openingDeposit = false;
   let discountStatus = readOnlyHistory || !String(currentRecord?.person?.key || currentRecord?.person?.id || '').trim() ? 'ready' : 'loading';
   const layer = (useQ ? mountRecordQ : mountRecordZ)({
     settings: capabilities.settings && !qTools,
@@ -720,10 +724,9 @@ export function openRecordView(record, {
     };
     const storedProgramKey = String(source?.loyaltyProgram?.key || '');
     const selectedProgramKey = programs.find((item) => item.key === storedProgramKey)?.key || programs[0]?.key || '';
-    const programSelector = !programs.length ? ''
-      : payment.hasPayments || source.status === 'cancelled'
-        ? field({ label: 'Программа', value: programLabel(programs.find((item) => item.key === selectedProgramKey)), readonly: true })
-        : select({
+    // Only keep the visit's discount choice when there is a real choice to make.
+    const programSelector = programs.length > 1 && !payment.hasPayments && source.status !== 'cancelled'
+        ? select({
           label: 'Программа',
           name: 'recordLoyaltyProgram',
           value: selectedProgramKey,
@@ -736,7 +739,9 @@ export function openRecordView(record, {
           }),
           data: 'data-record-view-program',
           aria: 'Выбрать программу записи',
-        });
+        }) : '';
+    const assignedProgramCards = capabilities.loyaltyProgram && !readOnlyHistory && discountReady && depositCards.length
+      ? `<div data-record-assigned-programs>${entityCardStack(depositCards.map(card => card.markup))}</div>` : '';
     const discountLabel = readOnlyHistory || !settlementReady ? '' : settlementDiscountLabel(settlement);
     const fromMinutes = timeMinutes(source.from);
     const toMinutes = timeMinutes(source.to);
@@ -850,6 +855,7 @@ export function openRecordView(record, {
       ${card}
       ${qTools && statusControls.length ? '<div class="record-status-controls">'+statusControls.join('')+'</div>' : ''}
       ${!qTools && canOpenConsumables ? recordConsumablesSticker(source, payment) : ''}
+      ${assignedProgramCards}
       ${programSelector}
       ${!discountReady ? '<p class="ui-list__secondary" role="status">'+(payment.hasPayments ? (discountStatus === 'loading' ? 'Обновляем остаток депозита…' : 'Не удалось обновить остаток депозита.') : (discountStatus === 'loading' ? 'Проверяем условия скидки…' : 'Не удалось проверить скидку. Оплата недоступна до проверки.'))+'</p>' : ''}
       ${readOnlyHistory ? '' : actionBlock([
@@ -864,6 +870,19 @@ export function openRecordView(record, {
     </div>`;
 
     layer.querySelectorAll('[data-record-view-retry-discount]').forEach(control=>control.addEventListener('click',refreshDiscount));
+    root.querySelectorAll('[data-record-assigned-programs] [data-person-program]').forEach(card => {
+      card.addEventListener('click', async () => {
+        if (openingDeposit) return;
+        const detail = depositCards.find(item => item.key === card.dataset.personProgram)?.detail;
+        if (!detail) return;
+        openingDeposit = true;
+        try {
+          await detail.open(layer, historyPerson(syncCurrent()), refreshDiscount);
+        } catch (error) {
+          if (layer.isConnected) openNotice({ title: 'Депозит', message: String(error?.message || 'Не удалось открыть депозит.') });
+        } finally { openingDeposit = false; }
+      });
+    });
     root.querySelector('[data-record-view-program]')?.addEventListener('change', async (event) => {
       const selector = event.currentTarget;
       if (selector.disabled) return;
@@ -1001,14 +1020,25 @@ export function openRecordView(record, {
   function refreshDiscount() {
     const personKey = String(currentRecord?.person?.key || currentRecord?.person?.id || '').trim();
     if (readOnlyHistory || !personKey) { discountStatus = 'ready'; if (layer.isConnected) render(); return; }
+    const request = ++depositRefresh;
     discountStatus = 'loading';
     if (layer.isConnected) render();
-    void listPersonDeposits(personKey,currentRecord?.date).then(() => {
+    void Promise.all([
+      listPersonDeposits(personKey,currentRecord?.date),
+      capabilities.loyaltyProgram ? loadLoyaltyModule('deposit').catch(() => null) : null,
+      capabilities.loyaltyProgram ? loadDepositPrograms().catch(() => null) : null,
+    ]).then(([, depositModule]) => {
+      if (request !== depositRefresh || !layer.isConnected) return;
+      depositCards = depositModule?.getPersonLoyaltyCards({ key: personKey }, {
+        refresh: false, showBalance: true, currentOnly: true,
+      }).cards || [];
       discountStatus = 'ready';
-      if (layer.isConnected) render();
+      render();
     }).catch(() => {
+      if (request !== depositRefresh || !layer.isConnected) return;
+      depositCards = [];
       discountStatus = 'error';
-      if (layer.isConnected) render();
+      render();
     });
   }
   refreshDiscount();

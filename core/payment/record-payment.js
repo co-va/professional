@@ -648,9 +648,9 @@ async function openPaymentCorrection(record, onSaved = () => {}) {
   if (!layer) return null;
   const host = layer.querySelector('[data-record-payment-correction-host]');
   host.classList.add('record-screen--record-view');
-  const header = recordQHeaderHost(layer)?.parentElement;
+  const header = recordQHeaderHost(layer);
   const primaryHost = document.createElement('div');
-  primaryHost.setAttribute('data-v2-q-navigation-action', '');
+  primaryHost.className = 'desktop-q-toolbar record-payment-correction-actions';
   primaryHost.setAttribute('data-record-payment-correction-primary', '');
   primaryHost.setAttribute('data-v2-layer-gesture-ignore', '');
   (header || host).append(primaryHost);
@@ -697,7 +697,7 @@ async function openPaymentCorrection(record, onSaved = () => {}) {
       if (active) resetDraft();
       if (!entry.hidden && entry.dataset.paymentEntryRetry !== 'true') return;
       primaryHost.innerHTML = active
-        ? active.canSave() ? button('Сохранить', { variant: 'secondary', className: 'ui-button--content-width', data: 'data-record-payment-correction-submit' }) : ''
+        ? active.canSave() ? button('Сохранить', { className: 'ui-button--content-width', data: 'data-record-payment-correction-submit' }) : ''
         : outstanding > 0.009 && current.status !== 'cancelled'
           ? button('К оплате: '+money(outstanding), { className: 'ui-button--content-width', data: 'data-record-payment-correction-continue' }) : '';
       primaryHost.querySelector('[data-record-payment-correction-continue]')?.addEventListener('click', event => {
