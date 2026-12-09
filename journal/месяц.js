@@ -2,6 +2,7 @@ import { initCalendar, ALL_WORKPLACES_ID } from '../ui/ui.js';
 import { renderJournalGraphMode } from './график.js';
 import { bindCalendarHeaderHost } from '../ui/calendar/index.js';
 import { getRecordPaymentState } from '../core/finance/index.js';
+import { indexActiveDDSMovementsBySource } from '../core/finance/read.js';
 import { createTimeGrid, shiftTimeDateKey, timeToMinutes } from '../core/time/index.js';
 import { getWorkplaces, getWorkingDays, getWorkingDayIndicators, resolveWorkingDayTime, getWorkingDayTotalMinutes } from '../core/workplace-time.js';
 import { getRecordsInRange, recordVisualState } from '../core/record/index.js';
@@ -11,6 +12,8 @@ const RECORD_COLOR = '#EFFFBB';
 const PAID_COLOR = '#DDE8D7';
 const NO_SHOW_COLOR = '#F1DADA';
 const EVENT_COLOR = '#777A7D';
+const SIDEBAR_UNPAID = 'var(--journal-record-unpaid-bg)';
+const SIDEBAR_PAID = 'var(--journal-record-paid-head)';
 
 // Visual priorities only: an occupied minute is counted once, even if two
 // different sources unexpectedly overlap. This does not change owner statuses.
@@ -56,7 +59,7 @@ function eventsByDate(events, workplaceId, allMode, prefix) {
   return index;
 }
 
-function dayRecordData({ dateKey, workplaceId, allMode, workingDays, workplaces, recordIndex, eventIndex }) {
+function dayRecordData({ dateKey, workplaceId, allMode, workingDays, workplaces, recordIndex, eventIndex, paymentsByRecord }) {
   const records = recordIndex.get(dateKey) || [];
   const events = eventIndex.get(dateKey) || [];
   const minutes = { paid: 0, active: 0, noShow: 0, event: 0 };
@@ -103,7 +106,9 @@ function dayRecordData({ dateKey, workplaceId, allMode, workingDays, workplaces,
     // "No-show" remains occupied and pink, regardless of payment status.
     if (record?.attendance === 'no-show') occupy(record, NO_SHOW);
     else {
-      const paid = Boolean(getRecordPaymentState(record).fullyPaid);
+      const paid = Boolean((paymentsByRecord
+        ? getRecordPaymentState(record, { movements: paymentsByRecord.get(String(record.id || '')) || [] })
+        : getRecordPaymentState(record)).fullyPaid);
       occupy(record, recordVisualState(record, { paid }) === 'paid' ? PAID : ACTIVE);
     }
   }
@@ -127,11 +132,11 @@ function dayRecordData({ dateKey, workplaceId, allMode, workingDays, workplaces,
   };
 }
 
-function usageGradient({ capacity, minutes }) {
+function usageGradient({ capacity, minutes }, sidebar = false) {
   if (!(capacity > 0)) return '';
   const values = [
-    { color: PAID_COLOR, minutes: minutes.paid },
-    { color: RECORD_COLOR, minutes: minutes.active },
+    { color: sidebar ? SIDEBAR_PAID : PAID_COLOR, minutes: minutes.paid },
+    { color: sidebar ? SIDEBAR_UNPAID : RECORD_COLOR, minutes: minutes.active },
     { color: NO_SHOW_COLOR, minutes: minutes.noShow },
     { color: EVENT_COLOR, minutes: minutes.event },
   ];
@@ -158,9 +163,10 @@ function busyLabel(total) {
     : hours ? `${hours} ч` : `${minutes} м`;
 }
 
-function dateContent(data) {
-  const gradient = usageGradient(data);
+function dateContent(data, sidebar = false) {
+  const gradient = usageGradient(data,sidebar);
   const fill = gradient ? `<span class="calendar__date-fill" style="--calendar-date-fill:${gradient}" aria-hidden="true"></span>` : '';
+  if (sidebar) return fill;
   const count = data.count ? `<span>${data.count} зап.</span>` : '';
   const busy = data.busy ? `<span>${busyLabel(data.busy)}</span>` : '';
   const details = count || busy ? `<span class="calendar__date-count">${count}${busy}</span>` : '';
@@ -185,9 +191,13 @@ export function renderJournalMonth(root, {
   onGraphControls = () => {},
   graphActionRoot = null,
   navigationRoot = null,
+  showWorkplacePager = false,
 } = {}) {
   root.dataset.journalMonthContext = 'professional';
-  root.innerHTML = '<div data-journal-month-calendar data-calendar-workspace-host></div><div data-journal-month-actions></div>';
+  const monthBody = '<div data-journal-month-calendar data-calendar-workspace-host></div><div data-journal-month-actions></div>';
+  root.innerHTML = showWorkplacePager
+    ? '<div data-v2-body-scrollport><p data-journal-calendar-empty hidden>Выберите рабочие пространства в домике</p>'+monthBody+'</div><div data-journal-calendar-pager-host></div>'
+    : monthBody;
   const calendarRoot = root.querySelector('[data-journal-month-calendar]');
   if (mode === 'graph') {
     const disposeGraph = renderJournalGraphMode({
@@ -195,6 +205,7 @@ export function renderJournalMonth(root, {
       calendarRoot,
       actionsRoot: graphActionRoot || root.querySelector('[data-journal-month-actions]'),
       compactAction: Boolean(graphActionRoot),
+      requireWorkplace: true,
       month,
       workplaceId,
       onDateFocus,
@@ -206,21 +217,34 @@ export function renderJournalMonth(root, {
     return () => { disposeHeader(); disposeGraph?.(); };
   }
 
-  mountJournalMonthCalendar(calendarRoot, { month, workplaceId, onDateSelect, onMonthChange });
+  if (showWorkplacePager && workplaceId === ALL_WORKPLACES_ID) {
+    const hint=root.querySelector('[data-journal-calendar-empty]');
+    if(hint)hint.hidden=false;
+    initCalendar(calendarRoot,{month,onMonthChange,isDateDisabled:()=>true});
+  }else{
+    mountJournalMonthCalendar(calendarRoot, { month, workplaceId, onDateSelect, onMonthChange });
+  }
   return bindCalendarHeaderHost(calendarRoot, navigationRoot);
 }
 
 // Both Mobile Month and Desktop F use the same calendar and occupancy projection.
 export function mountJournalMonthCalendar(calendarRoot, {
-  month = new Date(), workplaceId = ALL_WORKPLACES_ID, selectedValue = '', schedule = false,
+  month = new Date(), workplaceId = ALL_WORKPLACES_ID, selectedValue = '', schedule = false, compactSidebar = false,
   onDateSelect = () => {}, onMonthChange = () => {},
 } = {}) {
   const workingDays = getWorkingDays();
   const workplaces = getWorkplaces();
   const allMode = workplaceId === ALL_WORKPLACES_ID;
+  const daysByDate = new Map();
+  for (const day of workingDays) {
+    const dates = daysByDate.get(String(day.date || '')) || [];
+    dates.push(day);
+    daysByDate.set(String(day.date || ''), dates);
+  }
   // The calendar can navigate months internally, without remounting Journal.
   // Read/project a month only when it becomes visible; reuse it for its 28-31 cells.
   let indexMonth = '';
+  let paymentsByRecord = null;
   let recordIndex = new Map();
   let eventIndex = new Map();
   const dataForDisplayedMonth = (dateKey) => {
@@ -234,10 +258,11 @@ export function mountJournalMonthCalendar(calendarRoot, {
         workplaceId: allMode ? '' : workplaceId,
       });
       recordIndex = recordsByDate(records, workplaceId, allMode);
+      if (compactSidebar && recordIndex.size && !paymentsByRecord) paymentsByRecord = indexActiveDDSMovementsBySource('record');
       eventIndex = eventsByDate(getEvents(), workplaceId, allMode, prefix);
       indexMonth = prefix;
     }
-    return { recordIndex, eventIndex };
+    return { recordIndex, eventIndex, paymentsByRecord };
   };
 
   return initCalendar(calendarRoot, {
@@ -246,8 +271,8 @@ export function mountJournalMonthCalendar(calendarRoot, {
     workingDates: workingDatesForJournal(workingDays, workplaceId, allMode),
     renderDateContent: ({ dateKey, isCurrentMonth }) => {
       if (!isCurrentMonth) return '';
-      const data = dayRecordData({ dateKey, workplaceId, allMode, workingDays, workplaces, ...dataForDisplayedMonth(dateKey) });
-      if (!schedule) return dateContent(data);
+      const data = dayRecordData({ dateKey, workplaceId, allMode, workingDays: daysByDate.get(dateKey) || [], workplaces, ...dataForDisplayedMonth(dateKey) });
+      if (!schedule) return dateContent(data,compactSidebar);
       const bars = `<span class="calendar__graph-occupancy" aria-hidden="true">${data.minutes.paid + data.minutes.active + data.minutes.noShow > 0 ? '<span class="calendar__graph-occupancy-bar calendar__graph-occupancy-bar--record"></span>' : ''}${data.minutes.event > 0 ? '<span class="calendar__graph-occupancy-bar calendar__graph-occupancy-bar--event"></span>' : ''}</span>`;
       if (allMode) {
         const duration = getWorkingDayTotalMinutes(workingDays, workplaces, dateKey);

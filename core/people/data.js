@@ -74,6 +74,14 @@ export function hydratePeopleFromServer(people = []) {
   return clone(peopleState);
 }
 
+// Narrow read for display: use the exact linked contact, never a phone guess.
+export function readPersonIdentity(key) {
+  const id = String(key || '').trim();
+  if (!id) return null;
+  const person = peopleState.find(item=>item.key===id);
+  return person ? { name: person.name, surname: person.surname, phone: person.phones?.[0] || '' } : null;
+}
+
 export function getAllPeople() {
   const stored = clone(peopleState).map(normalizePerson).filter((person) => person.key);
   return stored.map((person) => ({

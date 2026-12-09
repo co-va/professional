@@ -24,6 +24,7 @@ export function renderJournalGraphMode({
   calendarRoot,
   actionsRoot,
   compactAction = false,
+  requireWorkplace = false,
   month,
   workplaceId = ALL_WORKPLACES_ID,
   onMonthChange = () => {},
@@ -166,9 +167,10 @@ export function renderJournalGraphMode({
     };
     calendar = initCalendar(calendarRoot, {
       month,
-      workingDates: allMode ? datesForAllWorkplaces(workingDays) : datesForWorkplace(workingDays, selectedWorkplaceId),
+      isDateDisabled: () => requireWorkplace && allMode,
+      workingDates: allMode ? (requireWorkplace ? [] : datesForAllWorkplaces(workingDays)) : datesForWorkplace(workingDays, selectedWorkplaceId),
       renderDateContent: ({ dateKey, isCurrentMonth, isWorking }) => {
-        if (!isCurrentMonth) return '';
+        if (!isCurrentMonth || (requireWorkplace && allMode)) return '';
         const usage = occupancyForDate(dateKey);
         const stripes = !usage ? '' : `<span class="calendar__graph-occupancy" role="img" aria-label="${usage.record && usage.event ? 'Есть запись и событие' : usage.record ? 'Есть запись' : 'Есть событие'}">${usage.record ? '<span class="calendar__graph-occupancy-bar calendar__graph-occupancy-bar--record"></span>' : ''}${usage.event ? '<span class="calendar__graph-occupancy-bar calendar__graph-occupancy-bar--event"></span>' : ''}</span>`;
         if (!isWorking) return stripes;
@@ -176,7 +178,7 @@ export function renderJournalGraphMode({
         const time = getDayTime(workingDayForDate(workingDays, selectedWorkplaceId, dateKey), workplaces);
         return time ? `${stripes}<span>${time.from}</span><span>${time.to}</span>` : stripes;
       },
-      resolveDateIndicators: ({ dateKey, isCurrentMonth }) => isCurrentMonth
+      resolveDateIndicators: ({ dateKey, isCurrentMonth }) => isCurrentMonth && !(requireWorkplace && allMode)
         ? getWorkingDayIndicators(workingDays, workplaces, dateKey, { excludeWorkplaceId: allMode ? '' : selectedWorkplaceId })
         : [],
       onDateSelect: (date) => {
@@ -302,7 +304,7 @@ export function renderJournalGraphMode({
     startSelectionSession(calendar?.getDisplayedMonth() || initialMonth);
   }
 
-  if (workplaces.length) startSelectionSession(initialMonth); else calendar = initCalendar(calendarRoot, { month: initialMonth, workingDates: [] });
+  if (workplaces.length) startSelectionSession(initialMonth); else calendar = initCalendar(calendarRoot, { month: initialMonth, workingDates: [], isDateDisabled: () => requireWorkplace });
   onControls({
     selectWorkplace: selectGraphWorkplace,
     openTime: openGraphTimePlan,
@@ -396,7 +398,7 @@ export function renderJournalGraphMode({
       }
       const month = calendar?.getDisplayedMonth?.() || initialMonth;
       if (workplaces.length) startSelectionSession(month);
-      else calendar = initCalendar(calendarRoot, { month, workingDates: [] });
+      else calendar = initCalendar(calendarRoot, { month, workingDates: [], isDateDisabled: () => requireWorkplace });
       
     });
   };

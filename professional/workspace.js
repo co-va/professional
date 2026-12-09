@@ -4,7 +4,6 @@ import { inventoryNavigationItems, renderInventorySection } from '../core/invent
 import { loyaltyNavigationItems, loyaltyWorkspaceNavigationItems, renderLoyaltySection } from '../core/loyalty/index.js';
 import { renderJournal } from '../journal/journal.js';
 import { mountJournalMonthCalendar } from '../journal/месяц.js';
-import { renderJournalGraphMode } from '../journal/график.js';
 import { getWorkplaceContext, setWorkplaceContext } from '../core/workplace-context.js';
 import { getWorkplaces } from '../core/workplace-time.js';
 import { localDateKey } from '../core/time/index.js';
@@ -26,7 +25,7 @@ import { getJournalTimeUsages } from '../journal/time-usage-source.js';
 import { configureWorkplaceSource } from '../core/workplace-time.js';
 import { configureTimeUsageSource } from '../core/time/index.js';
 import { activateDemo, canUseCapability, getAccess, loadAccess } from '../core/access.js';
-import { ALL_WORKPLACES_ID, calendar as calendarMarkup, viewNavigation, initViewNavigation, select, button, modal, mountModal, mountV2ZLayer, openNotice, initV2WorkspaceInteraction, setV2DeckOpen, v2CardDeck, v2Header, v2Shell, v2Sticker, v2ZLayer } from '../ui/ui.js';
+import { ALL_WORKPLACES_ID, calendar as calendarMarkup, button, modal, mountModal, mountV2ZLayer, openNotice, initV2WorkspaceInteraction, setV2DeckOpen, v2CardDeck, v2Header, v2Shell, v2Sticker, v2ZLayer } from '../ui/ui.js';
 import { startPlatformNotices } from '../core/platform-notices.js';
 import { setThemeColor } from '../ui/viewport/index.js';
 import { isV2DesktopWorkspace, V2_DESKTOP_MEDIA } from '../ui/v2/geometry.js';
@@ -57,7 +56,6 @@ const state = {
   navigationEnterZ: false,
   chatPersonKey: '',
   journalView: 'day',
-  desktopCalendarMode: 'records',
   desktopCalendarMonth: null,
   desktopCalendarContext: null,
   secondary: {
@@ -373,7 +371,7 @@ function syncWorkspaceHeader(surface) {
     desktopWorkplacesAllowed: sectionAllowed('workplaces'),
     desktopWorkplacesActive: (root === 'profile' || root === 'workplaces') && state.activeSection !== 'chat',
     desktopContext: state.activeSection === 'chat' ? 'Чат' : (root === 'workplaces' ? 'Рабочие пространства' : rootDisplayLabel(root)) + (root !== 'journal' && title && title !== rootDisplayLabel(root) ? ' / ' + title : ''),
-    b: subtitle ? { label: title, subtitle } : title,
+    b: subtitle ? { label: title, subtitle, subtitleLines: context?.hasAttribute('data-workspace-subtitle-lines') } : title,
     c: cVisible ? {
       kind: 'text',
       label: primaryLabel(cSource),
@@ -428,7 +426,7 @@ function bindDesktopHeader(surface) {
   };
 }
 
-async function ensureWorkspaceState(section) {
+async function ensureWorkspaceState(section, { desktop = false } = {}) {
   const secondary = section === 'finance' || section === 'settings' ? ensureSecondary(section) : '';
   const tasks = [];
   if (section === 'journal' || section === 'profile' || section === 'workplaces' || section === 'people' || section === 'service' || section === 'settings') tasks.push(loadProfileState());
@@ -442,8 +440,8 @@ async function ensureWorkspaceState(section) {
     || section === 'inventory'
     || (section === 'finance' && secondary === 'cash')
     || (section === 'settings' && secondary === 'tags');
-  if (needsAuxiliary) tasks.push(loadAuxiliaryState(section === 'service' ? 'service' : ''));
-  if (section === 'people' || (section === 'settings' && secondary === 'documents')) tasks.push(loadTenantDocumentArchive());
+  if (needsAuxiliary) tasks.push(loadAuxiliaryState(section === 'people' ? 'people' : section === 'service' ? 'service' : ''));
+  if ((section === 'people' && !desktop) || (section === 'settings' && secondary === 'documents')) tasks.push(loadTenantDocumentArchive());
   await Promise.all(tasks);
 }
 
@@ -453,11 +451,8 @@ function bindDesktopCalendar(shell) {
   let disposed = false;
   let ready = false;
   let loading = null;
-  let disposeGraph = () => {};
-  let graphActive = false;
   const media = typeof window.matchMedia === 'function' ? window.matchMedia(V2_DESKTOP_MEDIA) : null;
   const allowed = () => isV2DesktopWorkspace(shell) && canUseCapability('journal.month.access');
-  const modes = [{ id: 'records', label: 'Записи' }, ...(canUseCapability('timetable.access') ? [{ id: 'schedule', label: 'График' }] : [])];
   const context = () => state.desktopCalendarContext || getWorkplaceContext([...getWorkplaces(), { key: ALL_WORKPLACES_ID }], { scope: 'journal' });
   // Use the canonical date grid while the server-owned occupancy is unknown.
   // Reveal F only once the first real calendar has its final height.
@@ -467,50 +462,22 @@ function bindDesktopCalendar(shell) {
     if (host.querySelector('[data-v2-sidebar-month]')) return;
     const selected = context();
     const month = state.desktopCalendarMonth || selected.date;
-    const active = modes.some(item => item.id === state.desktopCalendarMode) ? state.desktopCalendarMode : 'records';
     host.dataset.sidebarCalendarInitializing = '';
-    host.innerHTML = viewNavigation({ views: modes, activeView: active })
-      + '<div data-v2-sidebar-month>' + calendarMarkup({ month, selectedValue: localDateKey(selected.date) }) + '</div>';
+    host.innerHTML = '<div data-v2-sidebar-month>' + calendarMarkup({ month, selectedValue: localDateKey(selected.date) }) + '</div>';
   };
   const render = () => {
     if (disposed || !host.isConnected) return;
     host.hidden = !allowed();
-    if (!allowed() || !ready) { disposeGraph(); disposeGraph = () => {}; graphActive = false; return; }
+    if (!allowed() || !ready) return;
     host.removeAttribute('aria-busy');
     host.inert = false;
     delete host.dataset.sidebarCalendarInitializing;
-    disposeGraph(); disposeGraph = () => {}; graphActive = false;
-    if (!modes.some(item => item.id === state.desktopCalendarMode)) state.desktopCalendarMode = 'records';
-    const active = state.desktopCalendarMode;
     const selected = context();
     const month = state.desktopCalendarMonth || selected.date;
-    const schedule = active === 'schedule';
-    const workplace = schedule ? getWorkplaceContext([...getWorkplaces(), { key: ALL_WORKPLACES_ID }], { scope: 'journal:graph' }).workplaceId : selected.workplaceId;
-    host.innerHTML = viewNavigation({ views: modes, activeView: active }) + '<div data-v2-sidebar-month></div>';
-    initViewNavigation(host, { views: modes, activeView: active, onChange: (mode) => {
-      state.desktopCalendarMode = mode;
-      render();
-    } });
+    host.innerHTML = '<div data-v2-sidebar-month></div>';
     const calendar = host.querySelector('[data-v2-sidebar-month]');
-    if (schedule) {
-      host.insertAdjacentHTML('beforeend', '<div data-sidebar-graph-controls></div><div data-sidebar-graph-actions></div>');
-      const controlsHost = host.querySelector('[data-sidebar-graph-controls]');
-      controlsHost.innerHTML = select({name:'sidebarGraphWorkplace',value:workplace || ALL_WORKPLACES_ID,options:[{value:ALL_WORKPLACES_ID,label:'Все пространства'},...getWorkplaces().map(item=>({value:item.key,label:item.name}))]}) + button('Рабочее время',{variant:'secondary',data:'data-sidebar-graph-time'});
-      let controls = null;
-      graphActive = true;
-      disposeGraph = renderJournalGraphMode({
-        root:host,calendarRoot:calendar,actionsRoot:host.querySelector('[data-sidebar-graph-actions]'),month,workplaceId:workplace || ALL_WORKPLACES_ID,
-        onMonthChange:nextMonth=>{state.desktopCalendarMonth=nextMonth;},
-        onWorkplaceChange:id=>{setWorkplaceContext({workplaceId:id,scope:'journal:graph'}); const time=controlsHost.querySelector('[data-sidebar-graph-time]'); if(time)time.disabled=id===ALL_WORKPLACES_ID;},
-        onControls:value=>{controls=value;},
-      }) || (()=>{});
-      controlsHost.querySelector('[name="sidebarGraphWorkplace"]')?.addEventListener('change',event=>controls?.selectWorkplace(event.target.value));
-      const time=controlsHost.querySelector('[data-sidebar-graph-time]');
-      if(time){time.disabled=!controls?.canEditTime?.();time.addEventListener('click',()=>controls?.openTime?.());}
-      return;
-    }
     mountJournalMonthCalendar(calendar, {
-      month, workplaceId: workplace || ALL_WORKPLACES_ID, selectedValue: localDateKey(selected.date), schedule,
+      month, workplaceId: ALL_WORKPLACES_ID, selectedValue: localDateKey(selected.date), compactSidebar: true,
       onMonthChange: (nextMonth) => { state.desktopCalendarMonth = nextMonth; },
       onDateSelect: (date) => {
         if (!canUseCapability('journal.day.access')) return;
@@ -529,8 +496,8 @@ function bindDesktopCalendar(shell) {
   const sync = () => {
     if (disposed || !host.isConnected) return;
     host.hidden = !allowed();
-    if (!allowed()) { disposeGraph(); disposeGraph=()=>{}; graphActive=false; return; }
-    if (ready) { if(!graphActive) render(); return; }
+    if (!allowed()) return;
+    if (ready) { render(); return; }
     if (loading) return;
     reserve();
     loading = Promise.all([loadProfileState(), loadBusinessState(), loadOperationalState(), loadFinanceState()])
@@ -559,7 +526,6 @@ function bindDesktopCalendar(shell) {
   sync();
   return { sync, dispose: () => {
     disposed = true;
-    disposeGraph();
     events.forEach(name => window.removeEventListener(name, schedule));
     media?.removeEventListener?.('change', sync);
   } };
@@ -568,13 +534,17 @@ function bindDesktopCalendar(shell) {
 async function renderActiveWorkspaceSurface(surface, calendarSync = () => {}) {
   const section = state.activeSection;
   const version = workspaceRenderVersion;
-  await ensureWorkspaceState(section);
+  const desktop = isV2DesktopWorkspace(surface.closest('[data-v2-app]'));
+  await ensureWorkspaceState(section, { desktop });
   if (version !== workspaceRenderVersion || !surface.isConnected) return null;
   ensureServerSync();
   const openNavigation = () => setNavigationOpen(true);
-  if (section === 'people') return renderPeople(surface, {
-    onDirectChat: (personKey) => navigate('chat', { navigationOpen: false, chatPersonKey: personKey }),
-  });
+  if (section === 'people') {
+    if (desktop) void loadTenantDocumentArchive().catch(error => console.error('Client documents load failed', error));
+    return renderPeople(surface, {
+      onDirectChat: (personKey) => navigate('chat', { navigationOpen: false, chatPersonKey: personKey }),
+    });
+  }
   if (section === 'finance') return renderFinanceSection(surface, ensureSecondary('finance'), {
     onDirectChat: (personKey) => navigate('chat', { navigationOpen: false, chatPersonKey: personKey }),
   });
@@ -586,13 +556,17 @@ async function renderActiveWorkspaceSurface(surface, calendarSync = () => {}) {
       onCalendarContextChange: (context) => {
         const previous = state.desktopCalendarContext;
         const dateChanged = !previous || localDateKey(previous.date) !== localDateKey(context.date);
-        const workplaceChanged = !previous || previous.workplaceId !== context.workplaceId;
         state.desktopCalendarContext = context;
         if (dateChanged) state.desktopCalendarMonth = context.date;
-        if (dateChanged || workplaceChanged) calendarSync();
+        if (dateChanged) calendarSync();
       },
       onViewChange: (view) => {
         state.journalView = view;
+        const shell = surface.closest('[data-v2-app]');
+        if (shell) {
+          shell.dataset.v2DesktopSurface = view === 'list' ? 'list' : 'journal';
+          syncV2YPlacement(shell);
+        }
       },
     });
   }
@@ -709,11 +683,21 @@ function renderWorkspace() {
 
   state.navigationEnterZ = false;
 
+  // On Desktop the current root's E deck is visible directly in the sidebar.
+  // Keep the visual chevron and its accessible state tied to the same deck.
+  const expandableRoots = new Set(rootItems.filter(item=>item.childrenCount>0).map(item=>item.id));
+  shell?.querySelectorAll('[data-v2-root-item]').forEach(control=>{
+    const id = control.dataset.v2RootItem;
+    if (wide && expandableRoots.has(id)) control.setAttribute('aria-expanded',String(id===root && Boolean(eDeck)));
+    else control.removeAttribute('aria-expanded');
+  });
+
   // Preserve the shared Z DOM contract for Mobile and existing controllers.
   // On wide screens only Journal manifests as a full Z surface; all other
   // section roots are the ordinary H workspace, not a white page/modal.
   if (shell) {
-    shell.dataset.v2DesktopSurface = state.activeSection === 'journal' ? 'journal' : 'list';
+    shell.toggleAttribute('data-v2-desktop-journal', state.activeSection === 'journal');
+    shell.dataset.v2DesktopSurface = state.activeSection === 'journal' && state.journalView !== 'list' ? 'journal' : 'list';
     syncV2YPlacement(shell);
   }
   const surface = shell?.querySelector('[data-v2-workspace-surface]');
@@ -787,7 +771,11 @@ function renderWorkspace() {
     console.error('Workspace UI render failed', error);
     if (disposed || renderVersion !== workspaceRenderVersion || !surface?.isConnected) return;
     if (isV2DesktopWorkspace(shell)) {
-      surface.innerHTML = '<div class="empty-state" data-workspace-load-error><strong>Не удалось открыть раздел</strong><span>Повторите попытку.</span><button type="button" class="ui-button" data-workspace-retry>Повторить</button></div>';
+      const isJournal = state.activeSection === 'journal';
+      const retry = button('Повторить', { variant: isJournal ? 'pearl' : 'primary', className: isJournal ? 'ui-button--content-width' : '', data: 'data-workspace-retry' });
+      surface.innerHTML = '<div class="empty-state" data-workspace-load-error><strong>' +
+        (isJournal ? 'Не удалось загрузить журнал' : 'Не удалось открыть раздел') +
+        '</strong><span>Повторите попытку.</span>' + retry + '</div>';
       surface.querySelector('[data-workspace-retry]')?.addEventListener('click', () => renderWorkspace());
     }
   });
@@ -860,7 +848,6 @@ window.addEventListener('professional:auth-logout', () => {
   authenticatedAccount = null;
   state.desktopCalendarContext = null;
   state.desktopCalendarMonth = null;
-  state.desktopCalendarMode = 'records';
   workspaceReady = false;
   disposeView();
   disposeView = () => {};

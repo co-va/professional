@@ -31,21 +31,23 @@ function timeRangeValid(from, to) {
   return start != null && end != null && end > start;
 }
 
-export function openEventView(eventOrId, { onClose = () => {} } = {}) {
+export function openEventView(eventOrId, { onClose = () => {}, presentation = 'x' } = {}) {
   const eventId = String(typeof eventOrId === 'object' ? eventOrId?.id : eventOrId || '');
   const readCurrent = () => readEvent(eventId);
   let current = readCurrent();
   if (!current) return null;
 
+  const sidePreview = presentation === 'q';
+  const sheetClass = sidePreview ? 'journal-event-detail-q' : 'journal-event-detail-x';
   const layer = mountModal(document.body, modal('<div data-event-view-host></div>', {
-    variant: 'x',
+    variant: sidePreview ? 'q' : 'x',
     xRole: 'editor',
     surface: 'app',
-    title: 'Просмотр события',
-    className: 'journal-event-detail-x',
+    title: sidePreview ? current.title || 'Событие' : 'Просмотр события',
+    className: sheetClass,
   }));
   if (!layer) return null;
-  const sheet = layer.querySelector('.journal-event-detail-x');
+  const sheet = layer.querySelector('.' + sheetClass);
 
   const originalClose = layer.v2Close?.bind(layer);
   if (originalClose) {
@@ -62,10 +64,12 @@ export function openEventView(eventOrId, { onClose = () => {} } = {}) {
     const root = host();
     if (!root || !current) return;
     sheet?.setAttribute('aria-label', 'Просмотр события');
+    const heading = sidePreview ? sheet?.querySelector('.v2-q-title') : null;
+    if (heading) heading.textContent = current.title || 'Событие';
     const attachedNotes = getNotesForTarget('event', eventId);
     const metaStyle = 'color:var(--text-secondary);font-size:13px;line-height:1.35;font-weight:650;white-space:nowrap';
     root.innerHTML = `<section class="compact-form event-view">
-      <div class="modal-title"><h2>${esc(current.title || 'Событие')}</h2></div>
+      ${sidePreview ? '' : `<div class="modal-title"><h2>${esc(current.title || 'Событие')}</h2></div>`}
       ${current.description ? `<div class="event-view__description" style="white-space:pre-wrap;overflow-wrap:anywhere;font-size:18px;line-height:1.5">${esc(current.description)}</div>` : ''}
       <div data-event-date-time style="${metaStyle}">${esc(dateLabel(current.date || ''))} ${esc(current.from || '')}–${esc(current.to || '')}</div>
       ${noteAttachmentStickers(attachedNotes)}

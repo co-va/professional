@@ -1,11 +1,12 @@
 import { dayDate as dateKey } from '../core/day/rules.js';
 import { fullDateLabel as formatDateLabel } from '../ui/utils/date-time.js';
-import { button, escapeHtml, initTimePickers, modal, mountModal, openDayWorkplaceControl, openDayWorkplaceTime, timePicker, twoColumnLayout } from '../ui/ui.js';
+import { actionBlock, button, escapeHtml, initTimePickers, modal, mountModal, openDayWorkplaceControl, openDayWorkplaceTime, timePicker, twoColumnLayout } from '../ui/ui.js';
 import { createDay, findSuggestedInterval, getDay, getDayDraftScheduleConflicts, getDayRemovalConflicts, getDayTime, getDays, getDaysForDate, getScheduleConflicts, removeDay, saveDays, updateDayTime } from '../core/day/index.js';
 import { getWorkingTimeUsageConflicts } from '../core/time/index.js';
 import { isValidRange } from '../core/time/index.js';
 import { getWorkplaces, resolveWorkplaceTime } from '../core/workplace-time.js';
 import { moveDesktopQTool } from '../ui/v2/z-layout.js';
+import { isV2DesktopWorkspace } from '../ui/v2/geometry.js';
 
 
 function formatModalDate(value) {
@@ -76,11 +77,46 @@ export function makeTimetableDayOff({
   return true;
 }
 
+function openColumnDayOffConfirmation({ day, id, name, originalTime, onSave, closePicker }) {
+  const title = 'Сделать день выходным?';
+  const date = formatDateLabel(day);
+  const confirmation = mountModal(document.body, modal(
+    `<div class="modal-title"><h2>${title}</h2><p>${escapeHtml(name)} · ${escapeHtml(date)}</p></div>
+      <div class="form-error" data-timetable-column-day-off-error aria-live="polite"></div>${actionBlock(
+        button('Отмена', { variant: 'secondary', data: 'data-timetable-column-day-off-cancel' })
+        + button('Выходной', { variant: 'critical', data: 'data-timetable-column-day-off-confirm' }),
+      )}`, { title, variant: 'x', surface: 'app' },
+  ));
+  confirmation?.querySelector('[data-timetable-column-day-off-cancel]')?.addEventListener('click', () => confirmation.v2Close?.());
+  confirmation?.querySelector('[data-timetable-column-day-off-confirm]')?.addEventListener('click', () => {
+    const error = confirmation.querySelector('[data-timetable-column-day-off-error]');
+    const latest = getDay(getDays(), id, day);
+    const latestTime = getDayTime(latest, getWorkplaces());
+    if (!latest || latestTime?.from !== originalTime?.from || latestTime?.to !== originalTime?.to) {
+      error.textContent = 'График изменился. Откройте рабочее время заново.';
+      return;
+    }
+    const result = applyTimetableDaysOff({ dates: [day], workplaceId: id });
+    if (!result.changed) {
+      error.textContent = result.blocked.length
+        ? 'Нельзя сделать выходным: здесь есть записи или события.'
+        : 'Не удалось убрать рабочее время.';
+      return;
+    }
+    confirmation.v2Close?.();
+    closePicker();
+    onSave({ date: day, workplaceId: id, workplaceIds: [id] });
+  });
+}
+
 export function openTimetableDayTimeEditor({
   anchor = null,
   date,
   workplaceId = '',
   onSave = () => {},
+  existingOnly = false,
+  personalClock = false,
+  conflictPresentation = 'q',
 } = {}) {
   const day = dateKey(date);
   const id = String(workplaceId || '');
@@ -89,14 +125,29 @@ export function openTimetableDayTimeEditor({
   const workplaces = getWorkplaces();
   const workingDays = getDays();
   const existing = getDay(workingDays, id, day);
-  const current = getDayTime(existing, workplaces) || resolveWorkplaceTime(workplaces, id);
+  if (existingOnly && !existing) return null;
+  const personal = personalClock || conflictPresentation === 'x';
+  const workplace = workplaces.find(item => String(item?.key || '') === id);
+  if (personal && !workplace) return null;
+  const creatingFromColumn = personal && !existing;
+  const originalTime = getDayTime(existing, workplaces);
+  const current = originalTime || resolveWorkplaceTime(workplaces, id)
+    || (creatingFromColumn ? { from: '00:00', to: '00:00' } : null);
   if (!current) return null;
 
   return openDayWorkplaceTime({
     anchor,
-    title: 'Время работы',
+    title: creatingFromColumn ? `Рабочий день · ${workplace.name || 'Рабочее пространство'}` : 'Время работы',
+    saveLabel: creatingFromColumn ? 'Сделать рабочим' : 'Сохранить',
     from: current.from,
     to: current.to,
+    minuteStep: personal ? 1 : 15,
+    compactActions: personal,
+    onDayOff: personal && existing && getDayRemovalConflicts(id, day).length === 0
+      ? ({ close }) => openColumnDayOffConfirmation({
+        day, id, name: workplace.name || 'Рабочее пространство', originalTime, onSave, closePicker: close,
+      })
+      : null,
     onSave: ({ from, to }) => {
       if (!isValidRange(from, to)) return { ok: false, message: 'Окончание должно быть позже начала.' };
 
@@ -109,15 +160,39 @@ export function openTimetableDayTimeEditor({
         };
       }
 
-      const schedule = getScheduleConflicts(workingDays, { workplaceId: id, date: day, from, to });
-      if (schedule.length) return { ok: false, message: 'Время пересекается с другим рабочим пространством.' };
+      const latestDays = existingOnly || personal ? getDays() : workingDays;
+      const latest = getDay(latestDays, id, day);
+      const latestWorkplaces = personal ? getWorkplaces() : workplaces;
+      if (existingOnly || personal) {
+        const latestTime = getDayTime(latest, latestWorkplaces);
+        const stale = Boolean(latest) !== Boolean(existing)
+          || latestTime?.from !== originalTime?.from || latestTime?.to !== originalTime?.to;
+        if (stale || (personal && !latestWorkplaces.some(item => String(item?.key || '') === id))) {
+          return { ok: false, message: 'График изменился. Откройте рабочее время заново.' };
+        }
+      }
+      const scheduleRows = personal
+        ? dayEntries(day, latestDays, latestWorkplaces).map(entry => ({ ...entry, date: day }))
+        : latestDays;
+      const schedule = getScheduleConflicts(scheduleRows, { workplaceId: id, date: day, from, to });
+      if (schedule.length) {
+        if (personal && applyTimetableWorkingDays({
+          dates: [day], workplaceId: id, base: { from, to }, timeCorrection: creatingFromColumn ? 'new' : 'existing',
+          workingDays: latestDays, conflictPresentation,
+          onSave: () => {
+            const saved = getDayTime(getDay(getDays(), id, day), getWorkplaces());
+            onSave({ date: day, workplaceId: id, from: saved?.from, to: saved?.to });
+          },
+        })) return { ok: true };
+        return { ok: false, message: 'Время пересекается с другим рабочим пространством.' };
+      }
 
-      if (existing) updateDayTime(workingDays, id, day, from, to);
+      if (latest) updateDayTime(latestDays, id, day, from, to);
       else {
         const created = createDay({ date: day, workplaceId: id, from, to });
-        if (created) workingDays.push(created);
+        if (created) latestDays.push(created);
       }
-      const saved = saveDays(workingDays);
+      const saved = saveDays(latestDays);
       if (saved?.ok === false) return { ok: false, message: 'Не удалось сохранить рабочее время.' };
       onSave({ date: day, workplaceId: id, from, to });
       return { ok: true };
@@ -125,10 +200,16 @@ export function openTimetableDayTimeEditor({
   });
 }
 
+export function openTimetableDayColumnTime(options = {}) {
+  return openTimetableDayTimeEditor({ ...options, conflictPresentation: 'x' });
+}
+
 export function openTimetableDayEditor({
   date,
   focusWorkplaceId = '',
   onSave = () => {},
+  anchor = null,
+  desktopClock = false,
 } = {}) {
   const day = dateKey(date);
   if (!day) return null;
@@ -136,7 +217,11 @@ export function openTimetableDayEditor({
   const workplaces = getWorkplaces();
   const workingDays = getDays();
   const entries = dayEntries(day, workingDays, workplaces);
-  const focusId = String(focusWorkplaceId || '');
+  const focusId = desktopClock ? '' : String(focusWorkplaceId || '');
+  if (desktopClock && entries.length < 2) {
+    if (!entries.length) return null;
+    return openTimetableDayTimeEditor({ anchor, date: day, workplaceId: entries[0].workplaceId, onSave, existingOnly: true });
+  }
 
   if (focusId && !entries.some((entry) => entry.workplaceId === focusId)) {
     const draft = suggestedEntry({ workplaceId: focusId, date: day, workingDays, workplaces });
@@ -145,9 +230,15 @@ export function openTimetableDayEditor({
   if (focusId) entries.sort((left, right) => Number(right.workplaceId === focusId) - Number(left.workplaceId === focusId));
 
   const rowMarkup = (entry, index) => `<div class="compact-form" data-aggregate-workplace="${escapeHtml(entry.workplaceId)}"><strong>${escapeHtml(entry.name)}</strong><div class="time-range-fields">${timePicker({ name: `aggregateFrom${index}`, label: 'Начало', value: entry.from })}${timePicker({ name: `aggregateTo${index}`, label: 'Окончание', value: entry.to })}</div><div class="form-error" data-aggregate-error="${index}" aria-live="polite"></div></div>`;
-  const title = formatModalDate(day);
-  const content = `<div class="compact-form"><div class="modal-title"><h2>${escapeHtml(title)}</h2></div><div data-aggregate-day-rows>${entries.map(rowMarkup).join('')}</div>${button('+ Добавить рабочее пространство', { variant: 'secondary', data: 'data-aggregate-day-add' })}${button('Применить', { data: 'data-aggregate-day-apply' })}</div>`;
-  const main = mountModal(document.body, modal(content, { title, variant: 'q' }));
+  const title = desktopClock ? 'Рабочее время' : formatModalDate(day);
+  const rows = entries.map(rowMarkup).join('');
+  const apply = button(desktopClock ? 'Сохранить' : 'Применить', { data: 'data-aggregate-day-apply' });
+  const titleContent = `<div class="modal-title"><h2>${escapeHtml(title)}</h2>${desktopClock ? `<p>${escapeHtml(formatDateLabel(day))}</p>` : ''}</div>`;
+  const actions = desktopClock
+    ? `<div class="form-error" data-aggregate-save-error aria-live="polite"></div><div class="modal-actions">${apply}</div>`
+    : `${button('+ Добавить рабочее пространство', { variant: 'secondary', data: 'data-aggregate-day-add' })}${apply}`;
+  const content = `<div class="compact-form">${titleContent}<div data-aggregate-day-rows${desktopClock ? ' class="compact-form"' : ''}>${rows}</div>${actions}</div>`;
+  const main = mountModal(document.body, modal(content, { title, variant: desktopClock ? 'x' : 'q' }));
   if (!main) return null;
 
   initTimePickers(main);
@@ -249,17 +340,36 @@ export function openTimetableDayEditor({
     const result = validate();
     if (!result.ok) return;
 
+    const latestDays = desktopClock ? getDays() : workingDays;
+    const saveError = main.querySelector('[data-aggregate-save-error]');
+    if (desktopClock) {
+      const current = new Map(dayEntries(day, latestDays, getWorkplaces()).map(entry => [entry.workplaceId, entry]));
+      const stale = current.size !== entries.length || entries.some(entry => {
+        const latest = current.get(entry.workplaceId);
+        return latest?.from !== entry.from || latest?.to !== entry.to;
+      });
+      if (stale) {
+        saveError.textContent = 'График изменился. Откройте рабочее время заново.';
+        return;
+      }
+    }
+
     result.values.forEach((value) => {
-      const existing = getDay(workingDays, value.workplaceId, day);
-      if (existing) updateDayTime(workingDays, value.workplaceId, day, value.from, value.to);
+      const existing = getDay(latestDays, value.workplaceId, day);
+      if (existing) updateDayTime(latestDays, value.workplaceId, day, value.from, value.to);
       else {
         const nextDay = createDay({ date: day, workplaceId: value.workplaceId, from: value.from, to: value.to });
-        if (nextDay) workingDays.push(nextDay);
+        if (nextDay) latestDays.push(nextDay);
       }
     });
 
-    saveDays(workingDays);
-    main.remove();
+    const saved = saveDays(latestDays);
+    if (desktopClock && !saved?.ok) {
+      saveError.textContent = 'Не удалось сохранить рабочее время.';
+      return;
+    }
+    if (desktopClock) main.v2Close?.();
+    else main.remove();
     onSave({ date: day, values: result.values });
   });
 
@@ -272,21 +382,37 @@ export function applyTimetableWorkingDays({
   workplaceId = '',
   base = null,
   timeCorrection = null,
+  conflictPresentation = 'q',
   workingDays = getDays(),
   workplaces = getWorkplaces(),
   onSave = () => {},
 } = {}) {
   const selectedWorkplaceId = String(workplaceId || '');
   if (!selectedWorkplaceId || !Array.isArray(dates) || !dates.length) return false;
+  const conflictX = conflictPresentation === 'x';
+  const conflictDayRows = date => conflictX
+    ? dayEntries(date, workingDays, getWorkplaces()).map(entry => ({ ...entry, date }))
+    : workingDays;
+  const originalDayRows = conflictX ? new Map(dates.map(date => [date, conflictDayRows(date)])) : null;
+  const staleConflictDay = date => {
+    if (!originalDayRows) return false;
+    const original = originalDayRows.get(date) || [];
+    const current = new Map(conflictDayRows(date).map(entry => [entry.workplaceId, entry]));
+    return current.size !== original.length || original.some(entry => {
+      const currentEntry = current.get(entry.workplaceId);
+      return currentEntry?.from !== entry.from || currentEntry?.to !== entry.to;
+    });
+  };
 
   function conflictWorkplaceLabel(day) {
     return workplaces.find((item) => String(item?.key || '') === String(day?.workplaceId || ''))?.name || 'Другое место работы';
   }
 
   function buildConflictEntry(date, base, workplaceId = selectedWorkplaceId) {
-    const conflicts = getScheduleConflicts(workingDays, { workplaceId, date, from: base.from, to: base.to });
+    const rows = conflictDayRows(date);
+    const conflicts = getScheduleConflicts(rows, { workplaceId, date, from: base.from, to: base.to });
     if (!conflicts.length) return null;
-    const suggested = findSuggestedInterval(workingDays, { workplaceId, date, baseFrom: base.from, baseTo: base.to });
+    const suggested = findSuggestedInterval(rows, { workplaceId, date, baseFrom: base.from, baseTo: base.to });
     return { date, conflicts, suggested };
   }
 
@@ -320,7 +446,7 @@ export function applyTimetableWorkingDays({
 
   function draftDaysForConflict(date, participants) {
     const ids = new Set(participants.map((item) => String(item?.workplaceId || '')));
-    const untouched = workingDays.filter((day) => String(day?.date || '').slice(0, 10) !== String(date || '').slice(0, 10)
+    const untouched = conflictDayRows(date).filter((day) => String(day?.date || '').slice(0, 10) !== String(date || '').slice(0, 10)
       || !ids.has(String(day?.workplaceId || '')));
     const drafts = participants.map((item) => ({ date, workplaceId: item.workplaceId, from: item.from, to: item.to }));
     return [...untouched, ...drafts];
@@ -386,8 +512,8 @@ export function applyTimetableWorkingDays({
       const participants = entry.participants.map((participant, participantIndex) => {
         const role = participant.target ? (timeCorrection === 'existing' ? 'Изменяем' : 'Добавляем') : 'Уже в графике';
         const timeFields = twoColumnLayout(
-          timePicker({ name: `timetableConflictFrom${entryIndex}_${participantIndex}`, label: 'Начало', value: participant.from }),
-          timePicker({ name: `timetableConflictTo${entryIndex}_${participantIndex}`, label: 'Окончание', value: participant.to }),
+          timePicker({ name: `timetableConflictFrom${entryIndex}_${participantIndex}`, label: 'Начало', value: participant.from, minuteStep: conflictX ? 1 : 15 }),
+          timePicker({ name: `timetableConflictTo${entryIndex}_${participantIndex}`, label: 'Окончание', value: participant.to, minuteStep: conflictX ? 1 : 15 }),
           { ariaLabel: `Интервал ${participant.name}` },
         );
         return `<div class="compact-form" data-timetable-conflict-participant="${participantIndex}"><div><strong>${escapeHtml(participant.name)}</strong> <small>· ${escapeHtml(role)}</small></div>${timeFields}</div>`;
@@ -396,18 +522,37 @@ export function applyTimetableWorkingDays({
     };
 
     const saveMarkup = button('Сохранить', { data: 'data-timetable-conflicts-save' });
-    const content = `<div class="compact-form"><p>Задайте время так, чтобы рабочие интервалы не пересекались.</p><div class="compact-form" data-timetable-conflict-rows></div></div>${saveMarkup}`;
+    const form = '<div class="compact-form"><p>Задайте время так, чтобы рабочие интервалы не пересекались.</p><div class="compact-form" data-timetable-conflict-rows></div></div>';
+    const content = conflictX
+      ? '<div class="modal-title"><h2>Конфликт времени</h2></div>' + form
+        + actionBlock(button('Отмена', { variant: 'secondary', data: 'data-timetable-conflicts-cancel' }) + saveMarkup)
+      : form + saveMarkup;
     const m = mountModal(document.body, modal(content, {
-      title: 'Конфликт времени', variant: 'q', surface: 'app',
+      title: 'Конфликт времени', variant: conflictX ? 'x' : 'q', surface: 'app',
     }));
-    if (!m) return;
+    if (!m) return null;
     const saveButton = m.querySelector('[data-timetable-conflicts-save]');
-    moveDesktopQTool(saveButton, { compactHeader: true, titleBelow: true });
+    if (conflictX) m.querySelector('[data-timetable-conflicts-cancel]')?.addEventListener('click', () => m.v2Close?.());
+    else moveDesktopQTool(saveButton, { compactHeader: true, titleBelow: true });
     const rowsRoot = m.querySelector('[data-timetable-conflict-rows]');
+    const desktop = isV2DesktopWorkspace(m.closest('[data-v2-app]'));
+    const actionRow = desktop && !conflictX ? saveButton?.closest('.desktop-q-toolbar') : null;
+    const dateSlot = actionRow ? m.ownerDocument.createElement('div') : null;
+    if (dateSlot) {
+      dateSlot.dataset.desktopQSecondaryTools = '';
+      dateSlot.dataset.timetableConflictHeaderDate = '';
+    }
 
     const renderRows = () => {
       if (!rowsRoot) return;
       rowsRoot.innerHTML = activeEntries.map(rowMarkup).join('');
+      if (dateSlot) {
+        const date=activeEntries.length===1 ? rowsRoot.querySelector('[data-timetable-conflict-date]') : null;
+        if (date) {
+          dateSlot.replaceChildren(date);
+          if (!dateSlot.isConnected) actionRow.after(dateSlot);
+        } else dateSlot.remove();
+      }
       initTimePickers(rowsRoot);
     };
 
@@ -430,7 +575,7 @@ export function applyTimetableWorkingDays({
             const expected = !participant.target || timeCorrection === 'existing';
             return Boolean(getDay(workingDays, participant.workplaceId, entry.date)) !== expected;
           });
-          if (stale) {
+          if (stale || staleConflictDay(entry.date)) {
             remaining.push({ ...entry, participants, error: 'График изменился. Закройте окно и выберите даты заново.' });
             return;
           }
@@ -478,7 +623,12 @@ export function applyTimetableWorkingDays({
       });
 
       if (approved.length) {
-        saveDays(workingDays);
+        const saved = saveDays(workingDays);
+        if (conflictX && !saved?.ok) {
+          activeEntries = approved.map(entry => ({ ...entry, error: 'Не удалось сохранить рабочее время.' }));
+          renderRows();
+          return;
+        }
         onSave();
       }
 
@@ -490,6 +640,7 @@ export function applyTimetableWorkingDays({
       activeEntries = remaining;
       renderRows();
     });
+    return m;
   }
 
   function applyWorkingDays(dates, base, workplaceId = selectedWorkplaceId) {
@@ -533,8 +684,8 @@ export function applyTimetableWorkingDays({
   const schedule = base || resolveWorkplaceTime(workplaces, selectedWorkplaceId);
   if (timeCorrection && schedule) {
     const entries = dates.map((date) => buildConflictEntry(date, schedule) || { date, conflicts: [] });
-    openWorkingDaysConflictModal(entries, schedule);
-    return true;
+    const opened = openWorkingDaysConflictModal(entries, schedule);
+    return conflictX ? Boolean(opened) : true;
   }
   if (!schedule) openWorkingTimePicker(dates, selectedWorkplaceId);
   else applyWorkingDays(dates, schedule, selectedWorkplaceId);

@@ -22,10 +22,14 @@ async function post(path,body) {
   }
   return res;
 }
-export async function exportScopedWorkbook(domain,rows,{template=false}={}){
+export async function prepareScopedWorkbook(domain,rows,{template=false}={}){
   const response=await post('table',{domain,rows,template});
   const title=domain==='records'?'Записи':'Финансы';
-  downloadBlob(await response.blob(),template?title+'-шаблон.xlsx':title+'.xlsx');
+  return {blob:await response.blob(),filename:template?title+'-шаблон.xlsx':title+'.xlsx'};
+}
+export async function exportScopedWorkbook(domain,rows,options={}){
+  const {blob,filename}=await prepareScopedWorkbook(domain,rows,options);
+  downloadBlob(blob,filename);
 }
 // CSV cannot merge group headers. It retains the exact XLSX column order.
 const RECORD_LABELS=[

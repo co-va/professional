@@ -88,7 +88,7 @@ export function listUEIs() {
     .sort((a, b) => a.uei.localeCompare(b.uei));
 }
 
-export function getUEI(entityType, entityId) { return readStore().relations[relationKey(entityType, entityId)] || ''; }
+export function getUEI(entityType, entityId) { return storeState.relations[relationKey(entityType, entityId)] || ''; }
 
 export function getMembers(uei) {
   const normalized = normalizeUEI(uei);

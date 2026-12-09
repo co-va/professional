@@ -150,21 +150,23 @@ export function openJournalWorkplaceControl({
 export function openJournalWorkplaceDropdown(anchor, {
   workplaces = [], workplaceId = ALL_WORKPLACES_ID, activeIds = new Set(),
   busyIds = new Set(), mode = 'day', aggregateLabel = 'График дня', includeAggregate = true,
-  onSelect = () => {}, onSchedule = () => {}, recordCounts = {}, aggregateCount = 0, workplaceStats = {}, aggregateStats = null,
+  selectedIds = null, onVisibility = () => {}, onSelect = () => {}, onSchedule = () => {}, recordCounts = {}, aggregateCount = 0, workplaceStats = {}, aggregateStats = null,
 } = {}) {
   if (!anchor?.isConnected) return null;
   const day = mode === 'day';
+  const columns = mode === 'columns';
   const options = workplaces.filter(item => String(item?.key || ''));
   const row = item => {
     const id = String(item.key);
     const scheduled = activeIds.has(id);
+    const selected = selectedIds ? selectedIds.has(id) : id === workplaceId;
     const label = item.name || 'Без названия';
-    const meta = day ? (scheduled ? workplaceMeta(item,recordCounts[id]) : 'Без расписания') : mode==='month' ? monthStatsText(workplaceStats[id]) : recordCountText(recordCounts[id]);
+    const meta = day || columns ? (scheduled ? workplaceMeta(item,recordCounts[id]) : columns ? 'Выходной' : 'Без расписания') : mode==='month' ? monthStatsText(workplaceStats[id]) : recordCountText(recordCounts[id]);
     const indicator = '<span class="ui-selector__option-indicator" style="--ui-select-indicator:'+escapeHtml(item.indicatorColor||item.color||WORKPLACE_FALLBACK_COLOR)+'" aria-hidden="true"></span>';
-    const choice = button(indicator+'<span class="journal-workplace-choice-copy"><span>'+escapeHtml(label)+'</span>'+(meta?'<small>'+escapeHtml(meta)+'</small>':'')+'</span>'+(id===workplaceId?'<span class="inventory-storage-selected" aria-hidden="true">✓</span>':''),{
-      variant:'secondary', data:'data-journal-workplace-choice="'+escapeHtml(id)+'" aria-pressed="'+(id===workplaceId)+'"', aria:label,
+    const choice = button(indicator+'<span class="journal-workplace-choice-copy"><span>'+escapeHtml(label)+'</span>'+(meta?'<small>'+escapeHtml(meta)+'</small>':'')+'</span>'+(selected&&!columns?'<span class="inventory-storage-selected" aria-hidden="true">✓</span>':''),{
+      variant:'secondary', data:'data-journal-workplace-choice="'+escapeHtml(id)+'" aria-pressed="'+selected+'"', aria:label,
     });
-    const check = day ? compactCheck({checked:scheduled,disabled:scheduled&&busyIds.has(id),aria:'Рабочий день: '+label,data:'data-journal-workplace-schedule="'+escapeHtml(id)+'"'}) : '';
+    const check = day ? compactCheck({checked:scheduled,disabled:scheduled&&busyIds.has(id),aria:'Рабочий день: '+label,data:'data-journal-workplace-schedule="'+escapeHtml(id)+'"'}) : columns ? compactCheck({checked:selected,aria:'Показать: '+label,data:'data-journal-workplace-visible="'+escapeHtml(id)+'"'}) : '';
     return '<div class="people-action-menu inventory-storage-choice-row journal-workplace-choice-row">'+choice+check+'</div>';
   };
   const aggregateMeta = mode==='month'?monthStatsText(aggregateStats):recordCountText(aggregateCount);
@@ -181,8 +183,14 @@ export function openJournalWorkplaceDropdown(anchor, {
     if(id===ALL_WORKPLACES_ID?!includeAggregate:!options.some(item=>String(item.key)===id))return;
     popup.v2Close?.();
     // Selecting a workplace is a view change; only its checkbox edits WorkPlan.
-    if(includeAggregate&&day&&id!==ALL_WORKPLACES_ID&&!activeIds.has(id))onSchedule(id,true);
+    if(columns)onVisibility(id,!selectedIds?.has(id));
+    else if(includeAggregate&&day&&id!==ALL_WORKPLACES_ID&&!activeIds.has(id))onSchedule(id,true);
     else onSelect(id);
+  }));
+  popup.querySelectorAll('[data-journal-workplace-visible]').forEach(control=>control.addEventListener('change',()=>{
+    const id=control.dataset.journalWorkplaceVisible,checked=control.checked;
+    popup.v2Close?.();
+    onVisibility(id,checked);
   }));
   popup.querySelectorAll('[data-journal-workplace-schedule]').forEach(control=>control.addEventListener('change',()=>{
     const id=control.dataset.journalWorkplaceSchedule,checked=control.checked;

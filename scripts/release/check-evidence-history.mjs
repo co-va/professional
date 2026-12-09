@@ -442,11 +442,52 @@ for(const entry of stockAnalyticsEvidence){
   entries.set(entry.sha,{original:entry.original,replacement});
 }
 
+// This fixed batch preserves immutable staging evidence and corrects only
+// the pre-catalog names. The pinned parser and exact final-blob check still run.
+const journalVocabularyCutoff = '4bb8a8da644c29a5b0c533521efee579d3c96b04';
+const journalVocabulary = JSON.parse(readFileSync(new URL('./legacy-evidence-journal-20261209.json', import.meta.url), 'utf8'));
+assert.equal(journalVocabulary.version, 1);
+assert.equal(journalVocabulary.cutoff, journalVocabularyCutoff);
+assert.equal(journalVocabulary.entries.length, 120);
+git(['merge-base','--is-ancestor',journalVocabularyCutoff,head]);
+const journalEntries=new Map();
+for(const item of journalVocabulary.entries){
+  assert.ok(sha.test(item.sha)&&!entries.has(item.sha)&&!journalEntries.has(item.sha));
+  git(['merge-base','--is-ancestor',item.sha,journalVocabularyCutoff]);
+  const original=git(['show','-s','--format=%B',item.sha]);
+  assert.throws(()=>parseEvidence(original),'Valid evidence must not be rewritten');
+  const pending=[...item.lines];
+  assert.ok(pending.length>0);
+  const updated=original.split(/\r?\n/).map(line=>{
+    if(!line.startsWith(prefix))return line;
+    const record=JSON.parse(line.slice(prefix.length));
+    const replacement=pending[0];
+    if(!replacement||JSON.stringify(record.criteria)!==JSON.stringify(replacement.from))return line;
+    assert.throws(()=>parseEvidence(line),'Only records the pinned parser rejected are corrected');
+    for(const criterion of record.criteria){
+      let valid=false;
+      try{parseEvidence(prefix+JSON.stringify({...record,criteria:[criterion]}));valid=true;}catch{}
+      if(valid)assert.ok(replacement.to.includes(criterion),'Valid criteria must be retained');
+    }
+    const next=prefix+JSON.stringify({...record,criteria:replacement.to});
+    assert.equal(parseEvidence(next).length,1);
+    pending.shift();
+    return next;
+  }).join('\n');
+  assert.equal(pending.length,0);
+  assert.equal(parseEvidence(updated).length,original.split(/\r?\n/).filter(line=>line.startsWith(prefix)).length);
+  journalEntries.set(item.sha,updated);
+}
+
 const ancestor = git(['merge-base',base,head]).trim();
 const files = git(['diff','--name-only','--no-renames','-z',ancestor,head]).split('\0').filter(Boolean);
 const applied = [];
 const commits = git(['rev-list',ancestor+'..'+head]).trim().split('\n').filter(Boolean).map(sha => {
   let message = git(['show','-s','--format=%B',sha]);
+  if(journalEntries.has(sha)){
+    message=journalEntries.get(sha);
+    applied.push(sha);
+  }
   const entry = entries.get(sha);
   if (entry) {
     assert.ok(message.includes(entry.original));

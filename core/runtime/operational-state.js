@@ -4,6 +4,7 @@ import { hydrateCurrentProceduresFromServer } from '../../core/service/procedure
 
 let operationalStateRequest = null;
 let recordCreationHydrated = false;
+let daysHydrated = false;
 let operationalEpoch=0;
 
 function clone(value){return value==null?value:JSON.parse(JSON.stringify(value));}
@@ -18,7 +19,11 @@ async function payload(response,fallback){
   }
   return value;
 }
-function hydrateDays(remote={}){hydrateDaysFromServer(Array.isArray(remote.days)?clone(remote.days):[]);}
+function hydrateDays(remote={}){
+  if(daysHydrated)return;
+  hydrateDaysFromServer(Array.isArray(remote.days)?clone(remote.days):[]);
+  daysHydrated=true;
+}
 function hydrateRecordCreation(remote={}){
   hydrateDays(remote);
   hydrateCurrentProceduresFromServer(Array.isArray(remote.procedures)?clone(remote.procedures):[]);
@@ -27,6 +32,7 @@ function resetOperationalLoad(){
   operationalEpoch+=1;
   operationalStateRequest=null;
   recordCreationHydrated=false;
+  daysHydrated=false;
 }
 export function requestOperationalState(){
   if(!operationalStateRequest){

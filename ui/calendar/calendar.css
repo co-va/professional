@@ -37,20 +37,21 @@
 @media (min-width:768px) and (min-height:600px){
   [data-v2-desktop-calendar] .calendar{margin-top:8px;color:var(--white)}
   [data-v2-desktop-calendar] .calendar__weekdays span{color:var(--text-muted)}
-  [data-v2-desktop-calendar] .calendar__grid{grid-auto-rows:minmax(58px,auto);gap:2px}
-  [data-v2-desktop-calendar] .calendar__date{min-height:58px;padding:4px 1px;background:transparent;color:var(--white)}
+  [data-v2-sidebar-month] .calendar__grid{grid-auto-rows:minmax(48px,auto);gap:2px}
+  [data-v2-sidebar-month] .calendar__date{min-height:48px;padding:4px 1px;background:transparent;color:var(--white)}
   [data-v2-desktop-calendar] .calendar__date:not(.is-neighbor){border-color:var(--text-secondary);background:transparent}
   [data-v2-desktop-calendar] .calendar__date-number{font-size:16px}
-  [data-v2-desktop-calendar] .calendar__date.is-working .calendar__date-number{font-size:18px;font-weight:800}
-  [data-v2-desktop-calendar] .calendar__date.is-weekend .calendar__date-number{color:var(--danger)}
+  [data-v2-sidebar-month] .calendar__date:has(.calendar__date-fill) .calendar__date-number{text-shadow:0 1px 2px var(--v2-base),0 0 2px var(--v2-base)}
   [data-v2-desktop-calendar] .calendar__date.is-neighbor .calendar__date-number{color:var(--text-muted);font-weight:400}
-  [data-v2-desktop-calendar] .calendar__date.is-neighbor.is-weekend .calendar__date-number{color:var(--danger)}
-  [data-v2-desktop-calendar] .calendar__date.is-today{border-color:var(--white)}
-  [data-v2-desktop-calendar] .calendar__date.is-selected{box-shadow:inset 0 0 0 1px var(--white)}
-  [data-v2-desktop-calendar] .calendar__date-content{font-size:10px;min-height:20px;margin-top:2px;color:var(--white)}
-  [data-v2-desktop-calendar] .calendar__date-fill{inset:auto 2px 1px;height:5px;border-radius:2px}
-  [data-v2-desktop-calendar] .calendar__date-count{font-size:10px;color:var(--white)}
-  [data-v2-desktop-calendar] .calendar__date-indicators{margin-top:1px;min-height:6px}
+  [data-v2-sidebar-month] .calendar__date.is-weekend:not(.is-today) .calendar__date-number{color:#D38B87}
+  [data-v2-sidebar-month] .calendar__date.is-today{border-color:var(--desktop-h-secondary-ink,#E0D6D6);background:var(--desktop-h-secondary-ink,#E0D6D6)}
+  [data-v2-sidebar-month] .calendar__date.is-today .calendar__date-number{color:#111;text-shadow:none}
+  [data-v2-sidebar-month] .calendar__date.is-today .calendar__date-fill{inset:auto 0 0;height:4px}
+  [data-v2-sidebar-month] .calendar__date.is-selected{box-shadow:none}
+  [data-v2-sidebar-month] .calendar__date.is-selected:not(.is-today)::after{content:"";position:absolute;inset:0;z-index:2;border:1px solid var(--desktop-h-secondary-ink,#E0D6D6);border-radius:inherit;pointer-events:none}
+  [data-v2-sidebar-month] .calendar__date-content{display:contents}
+  [data-v2-sidebar-month] .calendar__date-indicators{margin-top:3px;min-height:7px}
+  [data-v2-sidebar-month] .calendar__date-indicator{border-color:var(--v2-base)}
   [data-v2-desktop-calendar] [data-journal-graph-calendar] .calendar__date{padding-top:15px}
   [data-v2-desktop-calendar] [data-journal-graph-calendar] .calendar__graph-occupancy{top:3px;left:3px;right:3px;gap:2px}
   [data-v2-desktop-calendar] [data-journal-graph-calendar] .calendar__graph-occupancy-bar{height:4px}
@@ -65,7 +66,6 @@
  [data-v2-desktop-calendar] [data-sidebar-graph-controls]{display:grid;gap:6px;margin-top:8px}
  [data-v2-desktop-calendar] [data-sidebar-graph-controls] .ui-button,[data-v2-desktop-calendar] [data-sidebar-graph-actions] .ui-button{min-height:32px;height:32px;font-size:13px}
  [data-v2-desktop-calendar] .calendar__header .ui-compact-button{color:var(--white);border-color:var(--text-secondary)}
- [data-v2-desktop-calendar] .calendar__date.is-today.is-selected{background:transparent}
 }
 
 /* Shared date-only picker: no service/content rows; working calendar keeps its geometry. */

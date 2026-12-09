@@ -43,11 +43,46 @@ export function sortedTableRows(rows = [], key = '', descending = false) {
   return [...rows].sort((a, b) => String(a[key] ?? '').localeCompare(String(b[key] ?? ''), 'ru', { numeric: true }) * (descending ? -1 : 1));
 }
 
-export function dataTable({ columns = [], rows = [], caption = '', sortKey = '', descending = false, compact = false, columnLayout = false } = {}) {
-  const values = sortKey ? sortedTableRows(rows, sortKey, descending) : rows;
-  return `<div class="ui-data-table${compact ? ' ui-data-table--compact' : ''}" tabindex="0" role="region" aria-label="${escapeHtml(caption)}"><table>
-    <caption${compact ? ' class="sr-only"' : ''}>${escapeHtml(caption)}</caption>${columnLayout ? `<colgroup>${columns.map(c=>`<col data-table-column="${escapeHtml(c.key)}">`).join('')}</colgroup>` : ''}<thead><tr>${columns.map(c => `<th scope="col" data-table-column="${escapeHtml(c.key)}"${c.narrow ? ' data-table-narrow' : ''} aria-sort="${sortKey === c.key ? descending ? 'descending' : 'ascending' : 'none'}">${typeof c.header === 'function' ? c.header() : c.sortable === false ? escapeHtml(c.label) : `<button type="button" data-table-sort="${escapeHtml(c.key)}">${escapeHtml(c.label)}${sortKey === c.key ? descending ? ' ↓' : ' ↑' : ''}</button>`}</th>`).join('')}</tr></thead>
-    <tbody>${values.map(row => `<tr>${columns.map(c => `<td data-table-column="${escapeHtml(c.key)}"${c.narrow ? ' data-table-narrow' : ''}>${typeof c.render === 'function' ? c.render(row) : escapeHtml(row[c.key] ?? '')}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+export function dataTable({ columns = [], rows = [], sections = null, caption = '', sortKey = '', descending = false, compact = false, columnLayout = false } = {}) {
+  const values = items => sortKey ? sortedTableRows(items, sortKey, descending) : items;
+  const heading = () => `<tr>${columns.map(c => `<th scope="col" data-table-column="${escapeHtml(c.key)}"${c.narrow ? ' data-table-narrow' : ''} aria-sort="${sortKey === c.key ? descending ? 'descending' : 'ascending' : 'none'}">${typeof c.header === 'function' ? c.header() : c.sortable === false ? escapeHtml(c.label) : `<button type="button" data-table-sort="${escapeHtml(c.key)}">${escapeHtml(c.label)}${sortKey === c.key ? descending ? ' ↓' : ' ↑' : ''}</button>`}</th>`).join('')}</tr>`;
+  const cells = items => values(items).map(row => `<tr>${columns.map(c => `<td data-table-column="${escapeHtml(c.key)}"${c.narrow ? ' data-table-narrow' : ''}>${typeof c.render === 'function' ? c.render(row) : escapeHtml(row[c.key] ?? '')}</td>`).join('')}</tr>`).join('');
+  const grouped = Array.isArray(sections) && sections.length > 0;
+  const sectionName = (section, data) => {
+    const custom = typeof section.header === 'function';
+    return `<tr data-table-group-level="group"><th colspan="${columns.length}" ${data}${custom?' data-table-context-heading':''}>${custom ? section.header() : escapeHtml(section.label)}</th></tr>`;
+  };
+  const head = grouped ? sectionName(sections[0], 'data-table-active-section') + heading() : heading();
+  const body = grouped
+    ? sections.map((section, index) => `<tbody data-table-section="${escapeHtml(section.label)}">${index ? sectionName(section, 'scope="rowgroup"') + heading() : ''}${cells(section.rows)}${!section.rows.length ? `<tr data-table-section-empty><td colspan="${columns.length}">${escapeHtml(section.emptyText || 'Нет данных')}</td></tr>` : ''}</tbody>`).join('')
+    : `<tbody>${cells(rows)}</tbody>`;
+  return `<div class="ui-data-table${compact ? ' ui-data-table--compact' : ''}"${grouped ? ' data-table-sectioned' : ''} tabindex="0" role="region" aria-label="${escapeHtml(caption)}"><table>
+    <caption${compact ? ' class="sr-only"' : ''}>${escapeHtml(caption)}</caption>${columnLayout ? `<colgroup>${columns.map(c=>`<col data-table-column="${escapeHtml(c.key)}">`).join('')}</colgroup>` : ''}<thead>${head}</thead>
+    ${body}</table></div>`;
+}
+
+export function bindDataTableSections(viewport) {
+  const heading = viewport?.querySelector('[data-table-active-section]');
+  const head = heading?.closest('thead');
+  if (!head) return;
+  const sections = [...viewport.querySelectorAll('tbody[data-table-section]')];
+  let pending = false;
+  const sync = () => {
+    pending = false;
+    if (!viewport.isConnected) return;
+    const edge = head.getBoundingClientRect().bottom + 1;
+    let current = sections[0];
+    for (const section of sections.slice(1)) {
+      if (section.getBoundingClientRect().top > edge) break;
+      current = section;
+    }
+    const label = current?.dataset.tableSection || '';
+    if (heading.textContent !== label) heading.textContent = label;
+  };
+  viewport.addEventListener('scroll', () => {
+    if (!pending) { pending = true; requestAnimationFrame(sync); }
+  }, { passive: true });
+  sync();
 }
 
 // The common DataTable owns its disclosure markup and nested visibility.
