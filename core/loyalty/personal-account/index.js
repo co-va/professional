@@ -386,7 +386,7 @@ function bindAccountTools(layer, person, account, refresh) {
     sheet.setAttribute('data-q-controls-below-back', '');
     sheet.setAttribute('data-q-title-with-back', '');
   }
-  header.innerHTML = `<div class="desktop-q-heading"><h2 class="v2-q-title">${escapeHtml(personLabel(person))}</h2></div>
+  header.innerHTML = `<div class="desktop-q-heading"><h2 class="v2-q-title">Личный счёт</h2></div>
     <div class="desktop-q-toolbar" data-personal-account-desktop-tools data-q-primary-leading data-v2-layer-gesture-ignore>
       ${personalAccountInfoButton({ desktop: true })}
       ${compactButton({ kind: 'settings', className: 'desktop-q-action-slot desktop-q-leading-icon', data: 'data-personal-account-limit title="Лимит оплаты"', aria: 'Лимит оплаты' })}

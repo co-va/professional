@@ -1915,6 +1915,7 @@ try {
   await issuedQ.locator('.entity-visual-card').waitFor({timeout:15000});
   await issuedQ.locator('[data-deposit-history-entry]').first().waitFor({timeout:10000});
   assert.equal(await issuedQ.locator('.v2-section__title').filter({hasText:'История'}).count(),1);
+  assert.equal(await issuedQ.locator('[data-v2-q-header] .v2-q-title').textContent(),'Депозит','Desktop uses only the surface type as heading');
   await issuedQ.locator('[data-v2-q-close]').click();
   // Open the same issued deposit through the Mobile rendering path.
   await programDetail.locator('[data-h-back]').click();
@@ -1931,10 +1932,10 @@ try {
   assert.ok(await mobileDepositTools.locator('[data-deposit-desktop-visible]').isVisible(),'Mobile keeps the card visibility control');
   const mobileDepositDelete=issuedQ.locator(':scope > [data-q-footer-end] [data-deposit-instance-delete]');
   assert.ok(await mobileDepositDelete.isVisible(),'Delete stays apart at the bottom of the Q');
-  assert.equal(await issuedQ.locator('[data-v2-q-header] .v2-q-title:visible').count(),0,'The card is the only visible place displaying the deposit title');
+  assert.equal(await issuedQ.locator('[data-v2-q-header] .v2-q-title:visible').textContent(),'Депозит','Program name stays on the card');
   const mobileDepositGeometry=await issuedQ.evaluate(q=>{
     const rect=selector=>q.querySelector(selector)?.getBoundingClientRect().toJSON();
-    return {back:rect('[data-v2-z-dismiss]'),payment:rect('[data-deposit-desktop-payment]'),
+    return {back:rect('[data-v2-z-dismiss]'),title:rect('.v2-q-title'),payment:rect('[data-deposit-desktop-payment]'),
       visible:rect('[data-deposit-desktop-visible]'),remove:rect('[data-deposit-instance-delete]'),
       controls:rect('[data-q-control-row]'),footer:rect('.deposit-instance-footer'),body:rect('[data-v2-q-body]'),
       bottomInset:q.getBoundingClientRect().bottom-(rect('.deposit-instance-footer')?.bottom??0),
@@ -1944,14 +1945,15 @@ try {
         return {selector,display:style.display,justifyItems:style.justifyItems,justifySelf:style.justifySelf,marginInlineStart:style.marginInlineStart,marginInlineEnd:style.marginInlineEnd,style:el.getAttribute('style'),inQBody:Boolean(el.closest('[data-v2-q-body]'))};
       })};
   });
-  const {back:depositBack,payment:depositPay,visible:depositVisible,remove:depositRemove,controls:depositControls,footer:depositFooter}=mobileDepositGeometry;
-  assert.ok(depositPay.top>=depositBack.bottom && depositVisible.right<depositPay.left &&
+  const {back:depositBack,title:depositTitle,payment:depositPay,visible:depositVisible,remove:depositRemove,controls:depositControls,footer:depositFooter}=mobileDepositGeometry;
+  assert.ok(Math.abs((depositTitle.top+depositTitle.bottom)-(depositBack.top+depositBack.bottom))<12 &&
+    depositPay.top>=Math.max(depositBack.bottom,depositTitle.bottom) && depositVisible.right<depositPay.left &&
     Math.abs(depositVisible.top+depositVisible.height/2-depositPay.top-depositPay.height/2)<4 &&
     Math.abs(depositVisible.left-depositControls.left)<2 && Math.abs(depositPay.right-depositControls.right)<2 &&
     depositRemove.width<depositFooter.width/2 && Math.abs(depositRemove.right-depositFooter.right)<2 &&
     mobileDepositGeometry.body.bottom<=depositFooter.top+2 &&
     Math.abs(mobileDepositGeometry.bottomInset-mobileDepositGeometry.sheetPaddingBottom)<2,
-    'Back alone, then left visibility and right payment; compact right-aligned Delete: '+JSON.stringify(mobileDepositGeometry));
+    'Deposit title alongside Back, then left visibility and right payment; compact right-aligned Delete: '+JSON.stringify(mobileDepositGeometry));
   await mobileDepositDelete.click();
   const deleteDepositConfirmation=page.getByRole('alertdialog',{name:'Удалить карту',exact:true});
   await deleteDepositConfirmation.waitFor({state:'visible'});
@@ -2041,6 +2043,7 @@ try {
   const personalQ=page.locator('.loyalty-personal-account-q');
   const personalTools=personalQ.locator('[data-personal-account-desktop-tools]');
   await personalTools.waitFor({timeout:10000});
+  assert.equal(await personalQ.locator('[data-v2-q-header] .v2-q-title').textContent(),'Личный счёт','Desktop account heading does not duplicate the client name');
   for(const selector of ['[data-personal-account-fund]','[data-personal-account-limit]']) assert.equal(await personalTools.locator(selector).count(),1);
   assert.equal(await personalQ.locator('[data-desktop-q-secondary-tools] [data-personal-account-q-visible]').count(),1,'Visibility on second row');
   assert.equal(await personalQ.locator('[data-personal-account-info]').count(),1,'One help button in account Q');
@@ -3980,6 +3983,7 @@ try {
       limit:rect('[data-personal-account-limit]'),fund:rect('[data-personal-account-fund]'),
       visibility:rect('[data-personal-account-q-visible]'),card:rect('[data-personal-account-summary]')};
   });
+  assert.equal(await accountDetail.locator('[data-v2-q-header] .v2-q-title').textContent(),'Личный счёт','Mobile account heading does not duplicate the client name');
   assert.equal(await accountDetail.locator('[data-personal-account-actions]').count(),0,'No floating account triangle on Mobile');
   assert.equal(await accountDetail.locator('[data-personal-account-withdraw]').count(),0,'Debt alone cannot be withdrawn');
   const {back:paBack,title:paTitle,tools:paTools,help:paHelp,limit:paLimit,fund:paFund,visibility:paVisible,card:paCard}=accountRows;

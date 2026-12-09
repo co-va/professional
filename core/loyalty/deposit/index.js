@@ -1102,7 +1102,7 @@ function bindDepositTools(layer, settings, desktop) {
   const header = titleHost?.parentElement;
   const sheet = header?.closest('.v2-layer--standard');
   if (!sheet) return;
-  const title = `<h2 class="v2-q-title">${escapeHtml(settings.title)}</h2>`;
+  const title = '<div class="desktop-q-heading"><h2 class="v2-q-title">Депозит</h2></div>';
   const controls = `
       ${compactCheck({ label: 'Показать', checked: settings.checked, data: 'data-deposit-desktop-visible', aria: 'Показать карту клиенту' })}
       <div class="desktop-q-tools">
@@ -1111,13 +1111,15 @@ function bindDepositTools(layer, settings, desktop) {
   if (desktop) {
     sheet.removeAttribute('data-q-compact-header');
     sheet.removeAttribute('data-q-controls-below-back');
-    titleHost.innerHTML = `<div class="desktop-q-heading">${title}</div>
+    sheet.removeAttribute('data-q-title-with-back');
+    titleHost.innerHTML = `${title}
       <div class="desktop-q-toolbar" data-v2-layer-gesture-ignore>${controls}</div>`;
   } else {
-    // The card itself already displays the name. Keep the dialog's accessible title.
+    // Use the surface type as the heading; the program name stays on the card.
     sheet.setAttribute('data-q-compact-header', '');
     sheet.setAttribute('data-q-controls-below-back', '');
-    titleHost.innerHTML = `<div data-q-control-row data-deposit-mobile-tools data-v2-layer-gesture-ignore>${controls}</div>`;
+    sheet.setAttribute('data-q-title-with-back', '');
+    titleHost.innerHTML = `${title}<div data-q-control-row data-deposit-mobile-tools data-v2-layer-gesture-ignore>${controls}</div>`;
   }
   const visible = header.querySelector('[data-deposit-desktop-visible]');
   visible?.addEventListener('change', async () => {
