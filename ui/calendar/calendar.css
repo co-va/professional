@@ -42,9 +42,8 @@
   [data-v2-desktop-calendar] .calendar__date:not(.is-neighbor){border-color:var(--text-secondary);background:transparent}
   [data-v2-desktop-calendar] .calendar__date-number{font-size:16px}
   [data-v2-sidebar-month] .calendar__date:has(.calendar__date-fill) .calendar__date-number{text-shadow:0 1px 2px var(--v2-base),0 0 2px var(--v2-base)}
-  [data-v2-desktop-calendar] .calendar__date.is-weekend .calendar__date-number{color:var(--danger)}
   [data-v2-desktop-calendar] .calendar__date.is-neighbor .calendar__date-number{color:var(--text-muted);font-weight:400}
-  [data-v2-desktop-calendar] .calendar__date.is-neighbor.is-weekend .calendar__date-number{color:var(--danger)}
+  [data-v2-sidebar-month] .calendar__date.is-weekend:not(.is-today) .calendar__date-number{color:#D38B87}
   [data-v2-sidebar-month] .calendar__date.is-today{border-color:var(--desktop-h-secondary-ink,#E0D6D6);background:var(--desktop-h-secondary-ink,#E0D6D6)}
   [data-v2-sidebar-month] .calendar__date.is-today .calendar__date-number{color:#111;text-shadow:none}
   [data-v2-sidebar-month] .calendar__date.is-today .calendar__date-fill{inset:auto 0 0;height:4px}

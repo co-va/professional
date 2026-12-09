@@ -3981,6 +3981,9 @@ try {
   assert.match(await occupationColor(sidebarDate('10')),/rgb\(241, 218, 218\)/,'A no-show keeps its own calendar color');
   assert.match(await occupationColor(sidebarDate('11')),/rgb\(239, 255, 187\)/,'A future booking still shows as unpaid in the calendar');
   const sidebarOff=sidebarMonth.locator('[data-calendar-date="2026-01-04"]');
+  const mutedRed='rgb(211, 139, 135)';
+  assert.equal(await sidebarOff.locator('.calendar__date-number').evaluate(node=>getComputedStyle(node).color),mutedRed);
+  assert.equal(await sidebarMonth.locator('.calendar__date.is-neighbor.is-weekend .calendar__date-number').first().evaluate(node=>getComputedStyle(node).color),mutedRed);
   assert.equal(await sidebarOff.locator('.calendar__date-indicator,.calendar__date-fill').count(),0);
   assert.equal(await sidebarOff.locator('.calendar__date-number').evaluate(node=>Number(getComputedStyle(node).fontWeight)),400);
   assert.equal(await desktopClock.count(),0,'The Day toolbar has no duplicate time control');
