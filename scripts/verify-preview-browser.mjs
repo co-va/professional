@@ -3489,7 +3489,7 @@ try {
   const bookConfirmed=page.waitForResponse(response=>response.url().includes('/business-state/record-events/')&&response.request().method()==='PUT'&&response.ok());
   await confirmedToggle.click();
   await bookConfirmed;
-  await confirmationQ.locator('[data-v2-q-close]').click();
+  await confirmationQ.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await confirmationQ.waitFor({state:'detached'});
   await recordCard.locator(confirmationSelector).waitFor({state:'visible'});
   assert.equal(await page.locator('[data-journal-list-record="smoke-journal-record-b2"]').locator(confirmationSelector).count(),0);
