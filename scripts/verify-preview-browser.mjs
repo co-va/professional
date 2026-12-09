@@ -3854,6 +3854,8 @@ try {
     person:{key:'smoke-journal-person',name:'Другой клиент'},
     date:'2026-01-'+String(index+8).padStart(2,'0'),from:'13:00',to:'14:00',
     ...(index===2?{historicalVisit:'Не пришёл'}:{}),
+    ...(index===0?{source:'journal',createdBy:{}}:{}),
+    ...(index===1?{source:'online-booking',createdBy:{},historicalCreatorName:'Самозапись'}:{}),
   }))];
   await page.setViewportSize({width:1280,height:900});
   await page.evaluate(()=>localStorage.setItem('professional:workplace-context:journal:desktop',JSON.stringify({workplaceId:'smoke-day-a'})));
@@ -4460,6 +4462,9 @@ try {
   await listNext.click();
   assert.equal(await listPager.locator('output strong').textContent(),listB);
   assert.equal(await desktopJournalList.locator('tbody tr').filter({hasText:desktopClientName}).count(),0);
+  const originFor=id=>desktopJournalList.locator('tbody tr').filter({has:page.locator('[data-journal-list-record="'+id+'"]')}).locator('td[data-table-column="origin"] .journal-list-stack>span').first();
+  assert.equal(await originFor('desktop-journal-list-0').innerText(),'Администратор');
+  assert.equal(await originFor('desktop-journal-list-1').innerText(),'Не указан');
   const appListBox=desktopJournalList.locator('table').evaluate(table=>{
     const scroller=table.closest('.ui-data-table');
     const head=table.querySelector('thead');

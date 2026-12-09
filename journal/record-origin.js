@@ -50,16 +50,19 @@ export function recordCreationDetails(record,{createdEvent=null,owner={},profile
   const actor=stored&&Object.values(stored).some(Boolean)?stored:createdEvent?.actor;
   const actorAccount=String(actor?.accountId||'');
   const creator=peopleByAccount?.get(actorAccount)||owner;
-  const name=String(record.historicalCreatorName||'').trim() || actorName(actor,record,creator,profile);
+  const historicalName=String(record.historicalCreatorName||'').trim();
+  const normalizedName=name=>/^(?:самозапись|онлайн[- ]запись|[-–—])$/iu.test(name)?'':name;
+  const name=normalizedName(historicalName) || normalizedName(actorName(actor,{},creator,profile));
   const moment=splitMoment(record.createdAt||createdEvent?.at,timeZone);
-  const source=String(record.source||'');
+  const source=String(record.source||createdEvent?.source||'').toLowerCase();
   const role=String(actor?.role||actor?.kind||actor?.type||'').toLowerCase();
-  const fallback=isProfileActor(actor,profile)?'Профиль'
-    : /^(admin|administrator)$/.test(role)?'Администратор'
-    : ['online-booking','public-booking'].includes(source)?'Самозапись':'';
+  const professional=isProfileActor(actor,profile)||/^(admin|administrator|professional|profile)$/.test(role)
+    // The Professional manual flow stores "journal"; older records use the
+    // record service's "manual" default even without an explicit actor.
+    || (['journal','manual'].includes(source)&&!role&&!actorAccount&&!name);
   return {
-    name,
-    displayName:name||fallback,
+    name:professional?'Администратор':name,
+    displayName:professional?'Администратор':name||'Не указан',
     date:String(record.historicalCreatedDate||moment.date||''),
     time:String(record.historicalCreatedTime||moment.time||''),
   };
