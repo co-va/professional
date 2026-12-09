@@ -77,6 +77,38 @@ export function makeTimetableDayOff({
   return true;
 }
 
+function openColumnDayOffConfirmation({ day, id, name, originalTime, onSave, closePicker }) {
+  const title = 'Сделать день выходным?';
+  const date = formatDateLabel(day);
+  const confirmation = mountModal(document.body, modal(
+    `<div class="modal-title"><h2>${title}</h2><p>${escapeHtml(name)} · ${escapeHtml(date)}</p></div>
+      <div class="form-error" data-timetable-column-day-off-error aria-live="polite"></div>${actionBlock(
+        button('Отмена', { variant: 'secondary', data: 'data-timetable-column-day-off-cancel' })
+        + button('Выходной', { variant: 'critical', data: 'data-timetable-column-day-off-confirm' }),
+      )}`, { title, variant: 'x', surface: 'app' },
+  ));
+  confirmation?.querySelector('[data-timetable-column-day-off-cancel]')?.addEventListener('click', () => confirmation.v2Close?.());
+  confirmation?.querySelector('[data-timetable-column-day-off-confirm]')?.addEventListener('click', () => {
+    const error = confirmation.querySelector('[data-timetable-column-day-off-error]');
+    const latest = getDay(getDays(), id, day);
+    const latestTime = getDayTime(latest, getWorkplaces());
+    if (!latest || latestTime?.from !== originalTime?.from || latestTime?.to !== originalTime?.to) {
+      error.textContent = 'График изменился. Откройте рабочее время заново.';
+      return;
+    }
+    const result = applyTimetableDaysOff({ dates: [day], workplaceId: id });
+    if (!result.changed) {
+      error.textContent = result.blocked.length
+        ? 'Нельзя сделать выходным: здесь есть записи или события.'
+        : 'Не удалось убрать рабочее время.';
+      return;
+    }
+    confirmation.v2Close?.();
+    closePicker();
+    onSave({ date: day, workplaceId: id, workplaceIds: [id] });
+  });
+}
+
 export function openTimetableDayTimeEditor({
   anchor = null,
   date,
@@ -109,6 +141,12 @@ export function openTimetableDayTimeEditor({
     from: current.from,
     to: current.to,
     minuteStep: conflictX ? 1 : 15,
+    compactActions: conflictX,
+    onDayOff: conflictX && existing && getDayRemovalConflicts(id, day).length === 0
+      ? ({ close }) => openColumnDayOffConfirmation({
+        day, id, name: workplace.name || 'Рабочее пространство', originalTime, onSave, closePicker: close,
+      })
+      : null,
     onSave: ({ from, to }) => {
       if (!isValidRange(from, to)) return { ok: false, message: 'Окончание должно быть позже начала.' };
 

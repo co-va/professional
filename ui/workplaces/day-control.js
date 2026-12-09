@@ -1,4 +1,4 @@
-import { button } from '../buttons/index.js';
+import { button, CALENDAR_OFF_ICON } from '../buttons/index.js';
 import { openHeaderControl } from '../header/index.js';
 import { list } from '../lists/list.js';
 import { modal, mountModal } from '../modals/index.js';
@@ -92,6 +92,8 @@ export function openDayWorkplaceTime({
   to = '',
   minuteStep = 15,
   saveLabel = 'Сохранить',
+  compactActions = false,
+  onDayOff = null,
   occupied = [],
   available = [],
   catalogTitle = 'Добавить рабочее пространство',
@@ -110,13 +112,26 @@ export function openDayWorkplaceTime({
   const addAction = Array.isArray(available) && available.length
     ? button('+ Добавить рабочее пространство', { variant: 'secondary', data: 'data-day-workplace-time-add' })
     : '';
-  const content = `<div class="compact-form"><div class="modal-title"><h2>${escapeHtml(title || 'Рабочее время')}</h2></div>${occupiedMarkup}<div class="time-range-fields">${timePicker({ name: 'dayWorkplaceFrom', label: 'Начало', value: from, minuteStep })}${timePicker({ name: 'dayWorkplaceTo', label: 'Окончание', value: to, minuteStep })}</div><div class="form-error" data-day-workplace-time-error aria-live="polite"></div>${addAction}${button(escapeHtml(saveLabel), { data: 'data-day-workplace-time-save' })}</div>`;
+  const save = button(escapeHtml(saveLabel), {
+    data: 'data-day-workplace-time-save',
+    className: compactActions ? 'ui-button--content-width' : '',
+  });
+  const dayOff = typeof onDayOff === 'function' ? button(CALENDAR_OFF_ICON, {
+    variant: 'secondary',
+    data: 'data-day-workplace-time-off title="Сделать выходным" aria-haspopup="dialog"',
+    aria: 'Сделать выходным',
+  }) : '';
+  const actions = compactActions ? `<div class="day-workplace-time-actions">${dayOff}${save}</div>` : save;
+  const content = `<div class="compact-form"><div class="modal-title"><h2>${escapeHtml(title || 'Рабочее время')}</h2></div>${occupiedMarkup}<div class="time-range-fields">${timePicker({ name: 'dayWorkplaceFrom', label: 'Начало', value: from, minuteStep })}${timePicker({ name: 'dayWorkplaceTo', label: 'Окончание', value: to, minuteStep })}</div><div class="form-error" data-day-workplace-time-error aria-live="polite"></div>${addAction}${actions}</div>`;
   const main = mountModal(anchor || document.body, modal(content, { title: title || 'Рабочее время', variant: 'x', xRole: anchor ? 'picker' : 'editor', className: anchor ? 'modal--time-range-sheet people-action-popup' : '' }));
   if (!main) return null;
   initTimePickers(main);
   main.querySelector('[data-day-workplace-time-add]')?.addEventListener('click', () => {
     main.remove();
     openCatalog({ workplaces: available, title: catalogTitle, onSelect: onAdd });
+  });
+  main.querySelector('[data-day-workplace-time-off]')?.addEventListener('click', () => {
+    onDayOff({ close: () => main.v2Close?.() });
   });
   main.querySelector('[data-day-workplace-time-save]')?.addEventListener('click', () => {
     const nextFrom = main.querySelector('[name="dayWorkplaceFrom"]')?.value || '';
