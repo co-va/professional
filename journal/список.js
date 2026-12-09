@@ -4,7 +4,7 @@ import { indexActiveDDSMovementsBySource } from '../core/finance/read.js';
 import { isV2DesktopWorkspace } from '../ui/v2/geometry.js';
 import { getEvents } from '../core/event/index.js';
 import { getWorkplaces } from '../core/workplace-time.js';
-import { personDisplay } from '../core/people/presentation.js';
+import { recordPersonDisplay } from '../core/people/presentation.js';
 import { getRecordPaymentState } from '../core/finance/index.js';
 import { getRecordsInRange } from '../core/record/index.js';
 import { isRecordCompletedSide, recordActivityTime, recordAppointmentTime, recordListStatusClass } from '../core/record/index.js';
@@ -21,10 +21,6 @@ function formatMoney(value = 0) {
   return `${new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 }).format(amount).replaceAll('\u00a0', ' ')} ₽`;
 }
 
-function personName(person = {}, fallback = 'Человек') {
-  return [person?.name, person?.surname].filter(Boolean).join(' ').trim() || fallback;
-}
-
 function workplaceName(workplaces, workplaceId) {
   const workplace = workplaces.find((item) => String(item?.key || '') === String(workplaceId || ''));
   return workplace?.name || 'Рабочее место';
@@ -36,7 +32,7 @@ function recordZone(record, workplaces) {
 }
 
 function recordPresentation(record, workplaces) {
-  return { workplace: workplaceName(workplaces, record?.workplaceId), person: record?.person || {} };
+  return { workplace: workplaceName(workplaces, record?.workplaceId), client: recordPersonDisplay(record) };
 }
 
 function paymentFor(record, movements = null) {
@@ -57,8 +53,7 @@ function recordId(record) {
 
 function recordEntry(record, workplaces, { focus = false, paid = false, amountDue = 0, imported = '' } = {}) {
   const presentation = recordPresentation(record, workplaces);
-  const name = personName(presentation.person, 'Человек');
-  const code = personDisplay(presentation.person).uei;
+  const {name,uei:code} = presentation.client;
   const classes = [recordListStatusClass(record, { paid }), focus ? 'journal-list-focus' : ''].filter(Boolean).join(' ');
   const id = recordId(record);
   return v2ListEntry({
@@ -151,8 +146,8 @@ function renderDesktopRows(root, items, workplaces, focused, narrowed) {
     };
     const presentation = recordPresentation(value, workplaces);
     return { kind, id: recordId(value), date: shortDate(value.date), time: [value.from, value.to].filter(Boolean).join(' – '),
-      name: [personDisplay(presentation.person).uei, personName(presentation.person)].filter(Boolean).join(' '),
-      phone: presentation.person.phone || '', workplace: presentation.workplace,
+      name: presentation.client.title,
+      phone: value.person?.phone || '', workplace: presentation.workplace,
       services: (Array.isArray(value.procedures) ? value.procedures : []).map(item => item.name || item.title || '').filter(Boolean).join(', '),
       amount: payment.imported || formatMoney(payment.total), statusClass: recordListStatusClass(value, { paid: payment.paid }) };
   };
@@ -266,8 +261,9 @@ function matchesSearch(record, query) {
   if (!words.length) return true;
   const person = record.person || {};
   const phone = String(person.phone || '').replace(/\D/g, '');
+  const client = recordPersonDisplay(record);
   const searchable = searchText([
-    person.name, person.surname, personDisplay(person).uei, person.phone, phone, person.email,
+    client.firstName, client.surname, client.uei, person.phone, phone, person.email,
     record.date, shortDate(record.date),
     ...(Array.isArray(record.procedures) ? record.procedures : []).map(item => item.name || item.title),
   ].join(' '));

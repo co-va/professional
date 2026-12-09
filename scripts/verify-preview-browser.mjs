@@ -3789,11 +3789,16 @@ try {
     date:'2026-01-05',title:index ? 'Заметка '+index : 'Заметка в шапке',
     text:'Заголовок не должен двигаться',color:'#63E6BE',
   }));
+  const desktopClientCode='D012';
+  const desktopClientName='Клиент для Desktop';
+  const desktopClientSurname='ДлиннаяФамилияКотораяМожетНеПоместитьсяВКолонке';
+  journalTestPeople=[...journalTestPeople,{key:'desktop-journal-person',uei:desktopClientCode,name:desktopClientName,surname:desktopClientSurname}];
   const desktopEntry={...unassignedVisit,id:'desktop-journal-a',workplaceId:'smoke-day-a',date:'2026-01-05',from:'10:00',to:'11:00',
-    person:{key:'desktop-journal-person',name:'Клиент для Desktop'}};
+    personKey:'desktop-journal-person',person:{id:'not-a-client-code',name:'Имя из старой записи'}};
   journalTestEvents=[{id:'desktop-journal-event',title:'Событие для Desktop',description:'Проверяем боковое превью',date:'2026-01-05',from:'13:00',to:'13:30',workplaceId:'smoke-day-b',color:'#9D4EDD'}];
   journalTestRecords=[desktopEntry,...Array.from({length:24},(_,index)=>({
-    ...desktopEntry,id:'desktop-journal-list-'+index,workplaceId:'smoke-day-b',person:{key:'smoke-journal-person',name:'Другой клиент'},
+    ...desktopEntry,id:'desktop-journal-list-'+index,workplaceId:'smoke-day-b',personKey:'smoke-journal-person',
+    person:{key:'smoke-journal-person',name:'Другой клиент'},
     date:'2026-01-'+String(index+8).padStart(2,'0'),from:'13:00',to:'14:00',
     ...(index===2?{historicalVisit:'Не пришёл'}:{}),
   }))];
@@ -3818,6 +3823,17 @@ try {
   assert.equal(await page.locator('[data-journal-day-columns] [data-journal-work-column]').count(),2,'Even with old saved selection, both spaces display on Desktop Day');
   const journalDayHeadings=page.locator('[data-journal-day-columns] .journal-day-columns__heading');
   assert.deepEqual(await journalDayHeadings.locator('strong').allTextContents(),['Тестовое пространство A','Тестовое пространство B']);
+  const dayClient=page.locator('[data-time-usage="desktop-journal-a"] .journal-record__head');
+  assert.equal(await dayClient.locator('.journal-record__identity').getAttribute('title'),
+    [desktopClientCode,desktopClientName,desktopClientSurname].join(' '),'Client identity comes from the current card, not the snapshot or its ID');
+  const dayIdentity=await dayClient.evaluate(head=>{
+    const rect=node=>node.getBoundingClientRect();
+    const [code,name,surname,total]=['.journal-record__client-code','.journal-record__client-name','.journal-record__client-surname','.journal-record__total'].map(selector=>head.querySelector(selector));
+    return {parts:[code.textContent,name.textContent,surname.textContent],noWrap:[code,name,surname,total].every(node=>Math.abs(rect(node).top-rect(code).top)<1),
+      primaryFits:[code,name].every(node=>node.scrollWidth<=node.clientWidth+1),totalAtRight:rect(total).left>=rect(name).right};
+  });
+  assert.deepEqual(dayIdentity.parts,[desktopClientCode,desktopClientName,desktopClientSurname]);
+  assert.ok(dayIdentity.noWrap&&dayIdentity.primaryFits&&dayIdentity.totalAtRight,JSON.stringify(dayIdentity));
   const firstHeadingMetrics=journalDayHeadings.first().locator('[data-journal-workplace-metrics]');
   assert.match(await firstHeadingMetrics.innerText(),/3 ч\s*\/\s*1 ч/,'Workplace displays the shift and its booked duration');
   assert.match(await firstHeadingMetrics.innerText(),/1 зп\s*\/\s*\d+ пр/);
@@ -4309,7 +4325,9 @@ try {
   });
   const listViewport=await appListBox;
   assert.ok(listViewport.canScroll&&listViewport.delta<=1&&listViewport.position==='sticky','Desktop list scrolls rows under a fixed shared header '+JSON.stringify(listViewport));
-  const desktopRecordRow=desktopJournalList.locator('tbody tr').filter({hasText:'Клиент для Desktop'});
+  const desktopRecordRow=desktopJournalList.locator('tbody tr').filter({hasText:desktopClientName});
+  assert.equal(await desktopRecordRow.locator('td[data-table-column="name"] button').getAttribute('title'),
+    [desktopClientCode,desktopClientName,desktopClientSurname].join(' '),'List uses the same canonical code and name as Day');
   await desktopRecordRow.locator('td[data-table-column="date"]').click();
   await desktopVisit.waitFor({state:'visible'});
   await desktopClose.click();

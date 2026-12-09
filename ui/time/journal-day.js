@@ -1,6 +1,7 @@
 import { WORKING_TIME_ICON } from '../buttons/index.js';
 import { timeToMinutes, minutesToTime, localDateKey } from '../../core/time/index.js';
 import { recordVisualState } from '../../core/record/state.js';
+import { recordPersonDisplay } from '../../core/people/presentation.js';
 
 const DAY_MINUTES = 24 * 60;
 const DESKTOP_GRID_STEP = 15;
@@ -16,15 +17,17 @@ const overlapMarkup = (usage) => usage?.overlap ? '<span class="journal-usage__o
 
 function recordMarkup(usage, { interactive = true } = {}) {
   const person = usage?.person || {};
-  const name = [person.name, person.surname].filter(Boolean).join(' ') || 'Без имени';
-  const id = String(person.uei || person.id || '').trim();
-  const identity = id ? `${escape(id)} - ${escape(name)}` : escape(name);
+  const {uei,firstName,surname,name,title} = recordPersonDisplay(usage);
+  const code = uei ? `<span class="journal-record__client-code">${escape(uei)}</span>` : '';
+  const primaryName = `<span class="journal-record__client-name">${escape(firstName || name)}</span>`;
+  const familyName = firstName && surname ? `<span class="journal-record__client-surname">${escape(surname)}</span>` : '';
+  const identity = [code,primaryName,familyName].filter(Boolean).join(' ');
   const total = moneyText(usage?.financialTotal ?? usage?.finance?.planTotal ?? usage?.finance?.dueTotal ?? 0);
   const phone = person.phone ? `<span class="journal-record__phone">${escape(person.phone)}</span>` : '';
   const services = (usage.procedures || []).map((item) => `<span class="journal-record__service">${escape(item.name)}</span>`).join('');
   const visualState = recordVisualState(usage, { paid: Boolean(usage?.paid) });
   const statusClass = visualState === 'paid' || visualState === 'no-show' ? ` journal-record--${visualState}` : '';
-  const content = `<span class="journal-record__head"><strong class="journal-record__identity">${identity}</strong><strong class="journal-record__total">${escape(total)}</strong></span>${phone}${services}${overlapMarkup(usage)}`;
+  const content = `<span class="journal-record__head"><strong class="journal-record__identity" title="${escape(title)}">${identity}</strong><strong class="journal-record__total">${escape(total)}</strong></span>${phone}${services}${overlapMarkup(usage)}`;
   return interactive
     ? `<button type="button" class="journal-record${statusClass}" data-journal-usage="${escape(usage.sourceId || usage.id)}">${content}</button>`
     : `<div class="journal-record${statusClass}" aria-disabled="true">${content}</div>`;

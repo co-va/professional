@@ -30,7 +30,7 @@ import { workplaceForId } from '../workplace-time.js';
 import { getAllPeople } from '../people/data.js';
 import { listPersonDeposits } from '../loyalty/deposit/data.js';
 import { openPersonHistoryQ } from '../people/people.js';
-import { personDisplay } from '../people/presentation.js';
+import { personDisplay, recordPersonDisplay } from '../people/presentation.js';
 import { getRecordPaymentState, refreshFinanceState, resolveRecordSettlement } from '../finance/index.js';
 import { readFinanceState } from '../finance/data.js';
 import { recordPaymentReport, recordPaymentPresentation, recordPaymentButtonSummary } from '../finance/prepayment-model.js';
@@ -321,7 +321,7 @@ export function openRecordView(record, {
   const layer = (useQ ? mountRecordQ : mountRecordZ)({
     settings: capabilities.settings && !qTools,
     title: useQ ? '' : capabilities.contactIdentity
-      ? (personDisplay(currentRecord.person || {}).name || 'Запись')
+      ? (recordPersonDisplay(currentRecord).title || 'Запись')
       : (professionalDisplay.name || 'Запись'),
     className: useQ ? 'record-view-q journal-view-z' : 'record-view-z journal-view-z',
     ...(capabilities.contactIdentity ? {} : {
@@ -736,21 +736,15 @@ export function openRecordView(record, {
           data: 'data-record-view-program',
           aria: 'Выбрать программу записи',
         });
-    const contact = capabilities.contactIdentity
-      ? (getAllPeople().find((item) => String(item?.key || item?.id || '').trim() === personKey) || source.person || {})
-      : (source.person || {});
     const discountLabel = readOnlyHistory || !settlementReady ? '' : settlementDiscountLabel(settlement);
     const fromMinutes = timeMinutes(source.from);
     const toMinutes = timeMinutes(source.to);
     const appointmentMinutes = fromMinutes != null && toMinutes != null && toMinutes > fromMinutes
       ? toMinutes - fromMinutes
       : procedures.reduce((sum, item) => sum + (Number(item?.duration) || 0), 0);
-    const contactDisplay = capabilities.contactIdentity ? personDisplay(contact) : professionalDisplay;
-    const recordName = [source?.person?.name, source?.person?.surname]
-      .map((value) => String(value || '').trim()).filter(Boolean).join(' ');
+    const contactDisplay = capabilities.contactIdentity ? recordPersonDisplay(source) : professionalDisplay;
     const identity = capabilities.contactIdentity
-      ? [String(contactDisplay.uei || person.uei || '').trim(), recordName || contactDisplay.name]
-        .filter(Boolean).join(' ')
+      ? contactDisplay.title
       : [String(professionalDisplay.uei || '').trim(), professionalDisplay.name].filter(Boolean).join(' ');
     const card = recordConfirmationMiniCard({
       viewer: true,
