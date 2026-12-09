@@ -1936,7 +1936,11 @@ try {
     const rect=selector=>q.querySelector(selector)?.getBoundingClientRect().toJSON();
     return {back:rect('[data-v2-z-dismiss]'),payment:rect('[data-deposit-desktop-payment]'),
       visible:rect('[data-deposit-desktop-visible]'),remove:rect('[data-deposit-instance-delete]'),
-      controls:rect('[data-q-control-row]'),footer:rect('.deposit-instance-footer')};
+      controls:rect('[data-q-control-row]'),footer:rect('.deposit-instance-footer'),
+      footerStyles:['.deposit-instance-footer','[data-deposit-instance-delete]'].map(selector=>{
+        const el=q.querySelector(selector),style=getComputedStyle(el);
+        return {selector,display:style.display,justifyItems:style.justifyItems,justifySelf:style.justifySelf,marginInlineStart:style.marginInlineStart,marginInlineEnd:style.marginInlineEnd,style:el.getAttribute('style'),inQBody:Boolean(el.closest('[data-v2-q-body]'))};
+      })};
   });
   const {back:depositBack,payment:depositPay,visible:depositVisible,remove:depositRemove,controls:depositControls,footer:depositFooter}=mobileDepositGeometry;
   assert.ok(depositPay.top>=depositBack.bottom && depositVisible.right<depositPay.left &&
