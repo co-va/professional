@@ -683,6 +683,15 @@ function renderWorkspace() {
 
   state.navigationEnterZ = false;
 
+  // On Desktop the current root's E deck is visible directly in the sidebar.
+  // Keep the visual chevron and its accessible state tied to the same deck.
+  const expandableRoots = new Set(rootItems.filter(item=>item.childrenCount>0).map(item=>item.id));
+  shell?.querySelectorAll('[data-v2-root-item]').forEach(control=>{
+    const id = control.dataset.v2RootItem;
+    if (wide && expandableRoots.has(id)) control.setAttribute('aria-expanded',String(id===root && Boolean(eDeck)));
+    else control.removeAttribute('aria-expanded');
+  });
+
   // Preserve the shared Z DOM contract for Mobile and existing controllers.
   // On wide screens only Journal manifests as a full Z surface; all other
   // section roots are the ordinary H workspace, not a white page/modal.

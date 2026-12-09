@@ -3920,6 +3920,26 @@ try {
   const sidebarDay=sidebarMonth.locator('[data-calendar-date="2026-01-05"]');
   const sidebarToday=sidebarMonth.locator('.calendar__date.is-today');
   const pearlColor=await desktopActions.evaluate(node=>getComputedStyle(node).backgroundColor);
+  const financeRoot=shell.locator('[data-v2-root-item="finance"]');
+  const journalRoot=shell.locator('[data-v2-root-item="journal"]');
+  const navChevron=control=>control.evaluate(node=>{
+    const style=getComputedStyle(node,'::after');
+    return [style.content,style.transform,style.borderRightColor];
+  });
+  assert.equal(await financeRoot.getAttribute('aria-expanded'),'false');
+  const financeChevronClosed=await navChevron(financeRoot);
+  assert.notEqual(financeChevronClosed[0],'none','Collapsed branches have a chevron');
+  assert.equal(financeChevronClosed[2],pearlColor,'Chevron uses the same beige as the sidebar text');
+  assert.equal(await journalRoot.getAttribute('aria-expanded'),null,'Journal has no nested menu and no disclosure state');
+  const sidebarPalette=await shell.locator('.v2-card-deck [data-v2-root-item]:visible').evaluateAll(nodes=>nodes.map(node=>({
+    label:node.querySelector('strong')?.textContent?.trim()||'',
+    ink:getComputedStyle(node.querySelector('strong')||node).color,
+    icon:node.querySelector('.v2-nav-icon svg')?getComputedStyle(node.querySelector('.v2-nav-icon svg')).stroke:null,
+  })));
+  for(const label of ['Клиенты','Журнал','Сервис','Лояльность','Финансы','Склад']){
+    const entry=sidebarPalette.find(item=>item.label===label);
+    assert.deepEqual(entry,{label,ink:pearlColor,icon:pearlColor},'The sidebar label and icon share the beige date outline');
+  }
   const checkSidebarToday=async()=>{
     const todayStyle=await sidebarToday.evaluate(cell=>{
       const number=cell.querySelector('.calendar__date-number');
@@ -4323,6 +4343,14 @@ try {
   await page.reload({waitUntil:'domcontentloaded',timeout:60000});
   await journalDayHeadings.first().waitFor({state:'visible'});
   assert.deepEqual(await journalDayHeadings.locator('strong').allTextContents(),['Тестовое пространство A'],'An explicitly hidden workplace stays hidden after reload');
+  await financeRoot.click();
+  await shell.locator('[data-v2-secondary-item]').first().waitFor({state:'visible'});
+  assert.equal(await financeRoot.getAttribute('aria-expanded'),'true');
+  const financeChevronOpen=await navChevron(financeRoot);
+  assert.notEqual(financeChevronOpen[1],financeChevronClosed[1],'Chevron points differently after expansion');
+  await journalRoot.click();
+  assert.equal(await financeRoot.getAttribute('aria-expanded'),'false');
+  assert.deepEqual(await navChevron(financeRoot),financeChevronClosed);
   console.log('PASS: Desktop Journal uses compact retry, pearl actions, the shared bounded H list and persistent column visibility');
 
   assert.equal(errors.length,0,errors.join('\n'));

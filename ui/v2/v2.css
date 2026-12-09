@@ -342,8 +342,10 @@
   .v2-app--workspace .v2-card-deck--x{display:contents;pointer-events:auto;transform:none;opacity:1;filter:none}
   .v2-app--workspace .v2-card-deck--y{position:static;order:var(--v2-desktop-nav-order);flex:none;display:flex;gap:2px;padding-left:36px;align-items:stretch;opacity:1;pointer-events:auto;overflow:visible;scroll-snap-type:none;transform:none;perspective:none}
   .v2-app--workspace .v2-card-deck::before,.v2-app--workspace .v2-card-deck::after{display:none}
-  .v2-app--workspace .v2-card-deck .v2-card-deck__card{order:var(--v2-desktop-nav-order);width:100%;height:auto;min-height:48px;margin:0;padding:12px 14px;flex-direction:row;align-items:center;justify-content:flex-start;gap:12px;border:0;border-radius:10px;background:transparent;color:var(--v2-white);box-shadow:none;transform:none;opacity:1;filter:none;z-index:auto;touch-action:manipulation;scroll-snap-align:none;will-change:auto}
+  .v2-app--workspace .v2-card-deck .v2-card-deck__card{order:var(--v2-desktop-nav-order);width:100%;height:auto;min-height:48px;margin:0;padding:12px 14px;flex-direction:row;align-items:center;justify-content:flex-start;gap:12px;border:0;border-radius:10px;background:transparent;color:var(--desktop-h-secondary-ink,#E0D6D6);box-shadow:none;transform:none;opacity:1;filter:none;z-index:auto;touch-action:manipulation;scroll-snap-align:none;will-change:auto}
   .v2-app--workspace .v2-card-deck .v2-card-deck__card.is-active{background:#484e54}
+  .v2-app--workspace .v2-card-deck__card[data-v2-root-item][aria-expanded]::after{content:"";flex:none;width:7px;height:7px;margin-inline-start:auto;margin-inline-end:3px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(-45deg)}
+  .v2-app--workspace .v2-card-deck__card[data-v2-root-item][aria-expanded="true"]::after{transform:rotate(45deg)}
   .v2-app--workspace .v2-card-deck .v2-card-deck__card strong{font-size:14px;font-weight:500;line-height:1.15}
   .v2-app--workspace .v2-card-deck .v2-card-deck__card.is-active strong{font-weight:650}
   .v2-app--workspace .v2-card-deck--y .v2-card-deck__card{min-height:36px;padding:8px 12px}
