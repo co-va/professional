@@ -126,7 +126,7 @@ function openJournalExport(root,{recordIds=null}={}){
       {value:'xlsx',label:'Excel'},{value:'csv',label:'CSV'},
     ]})
     +'</form>'
-    +button('Выгрузить',{data:'data-journal-excel-submit'});
+    +button('Выгрузить',{type:'submit',data:'form="'+formId+'" data-journal-excel-submit'});
   const layer=mountModal(root,modal(markup,{
     title:recordIds?'Выгрузка выбранных':'Выгрузка',variant:'q',surface:'app',
   }));
@@ -159,7 +159,7 @@ function openJournalExport(root,{recordIds=null}={}){
     finally{running=false;if(submit)submit.disabled=false;}
   };
   form?.addEventListener('submit',runExport);
-  submit?.addEventListener('click',runExport);
+  if(recordIds)submit?.addEventListener('click',runExport);
 }
 export function openJournalExcel(root,{onImported=()=>{},anchor=null,selectedRecordIds=[]}={}){
   const actions=[
