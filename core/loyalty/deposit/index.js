@@ -1089,21 +1089,24 @@ function depositInstanceSettings(root, layer, deposit, effectiveVisible, render,
   };
 }
 
-function openDepositSettings(root, layer, deposit, effectiveVisible, render, onChanged) {
-  const settings = depositInstanceSettings(root, layer, deposit, effectiveVisible, render, onChanged);
-  return openDepositSettingsMenu(settings);
-}
-
-function bindDesktopDepositTools(layer, settings) {
-  const header = layer.querySelector('[data-v2-q-header-content]');
+function bindDepositTools(layer, settings, desktop) {
+  const titleHost = layer.querySelector('[data-v2-q-header-content]');
+  const header = titleHost?.parentElement;
   if (!header) return;
-  header.innerHTML = `<div class="desktop-q-heading"><h2 class="v2-q-title">${escapeHtml(settings.title)}</h2></div>
-    <div class="desktop-q-toolbar" data-v2-layer-gesture-ignore>
+  const title = `<h2 class="v2-q-title">${escapeHtml(settings.title)}</h2>`;
+  const controls = `
       ${compactCheck({ label: 'Показать', checked: settings.checked, data: 'data-deposit-desktop-visible', aria: 'Показать карту клиенту' })}
       <div class="desktop-q-tools">
         ${compactButton({ kind: 'payment', data: 'data-deposit-desktop-payment title="Платёж / Возврат"', aria: 'Платёж / Возврат' })}
-      </div>
-    </div>`;
+      </div>`;
+  header.querySelector(':scope > [data-deposit-mobile-tools]')?.remove();
+  if (desktop) {
+    titleHost.innerHTML = `<div class="desktop-q-heading">${title}</div>
+      <div class="desktop-q-toolbar" data-v2-layer-gesture-ignore>${controls}</div>`;
+  } else {
+    titleHost.innerHTML = title;
+    header.insertAdjacentHTML('beforeend', `<div class="ui-header-actions" data-v2-q-navigation-action data-deposit-mobile-tools data-v2-layer-gesture-ignore>${controls}</div>`);
+  }
   const visible = header.querySelector('[data-deposit-desktop-visible]');
   visible?.addEventListener('change', async () => {
     const requested = Boolean(visible.checked);
@@ -1190,32 +1193,23 @@ async function openDepositQ(root, depositId, onChanged = () => {}, { initial = n
     const host = layer.querySelector('[data-deposit-instance-q-host]');
     if (!host) return;
     const desktop = isV2DesktopWorkspace(layer.closest('[data-v2-app]'));
-    const header = layer.querySelector('[data-v2-q-header-content]');
-    if (!desktop && header?.querySelector('.desktop-q-toolbar')) header.innerHTML = `<h2 class="v2-q-title">${escapeHtml(deposit.programName || 'Депозит')}</h2>`;
     const items = depositHistoryNewest(deposit);
     const settings = depositInstanceSettings(root, layer, deposit, effectiveVisible, render, onChanged);
     host.innerHTML = page([
-      depositHeaderContext({
-        title: deposit.programName || 'Депозит',
-        settingsData: desktop ? '' : 'data-deposit-instance-settings',
-        settingsAria: 'Настройки депозита',
-      }),
+      depositHeaderContext({ title: deposit.programName || 'Депозит' }),
       personDepositCard(deposit, { interactive: true, summary: true }),
       v2Section('История', historyListMarkup(deposit, items)),
-      desktop ? actionBlock(button('Удалить', {
+      actionBlock(button('Удалить', {
         variant: 'danger', data: 'data-deposit-instance-delete data-ui-keyboard-action="auxiliary"',
-      })) : '',
+      })),
     ]);
-    if (desktop) bindDesktopDepositTools(layer, settings);
-    else host.querySelector('[data-deposit-instance-settings]')?.addEventListener('click', () => {
-      openDepositSettings(root, layer, deposit, effectiveVisible, render, onChanged);
-    });
+    bindDepositTools(layer, settings, desktop);
     bindDepositHistory(host, items, { deposit, onSaved: async () => {
       await render();
       await onChanged?.();
     } });
     host.querySelector('[data-deposit-summary]')?.addEventListener('click', () => openDepositSummaryS(layer, deposit));
-    if (desktop) bindDepositDelete(layer, host, settings);
+    bindDepositDelete(layer, host, settings);
     notifyContext();
   };
 
