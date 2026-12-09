@@ -372,7 +372,7 @@ function syncWorkspaceHeader(surface) {
     desktopWorkplacesAllowed: sectionAllowed('workplaces'),
     desktopWorkplacesActive: (root === 'profile' || root === 'workplaces') && state.activeSection !== 'chat',
     desktopContext: state.activeSection === 'chat' ? 'Чат' : (root === 'workplaces' ? 'Рабочие пространства' : rootDisplayLabel(root)) + (root !== 'journal' && title && title !== rootDisplayLabel(root) ? ' / ' + title : ''),
-    b: subtitle ? { label: title, subtitle, subtitleWrap: context?.hasAttribute('data-workspace-subtitle-wrap') } : title,
+    b: subtitle ? { label: title, subtitle, subtitleLines: context?.hasAttribute('data-workspace-subtitle-lines') } : title,
     c: cVisible ? {
       kind: 'text',
       label: primaryLabel(cSource),

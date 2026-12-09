@@ -237,12 +237,12 @@ export function renderJournal(root, options = {}) {
     const context = root.querySelector('[data-workspace-header-context]');
     if (!context) return;
     const { title, subtitle } = journalHeader(options);
-    const wrap = !desktop() && activeView === 'day' && Boolean(subtitle);
+    const keepLines = !desktop() && activeView === 'day' && Boolean(subtitle);
     if (context.dataset.workspaceTitle === title && context.dataset.workspaceSubtitle === subtitle
-        && context.hasAttribute('data-workspace-subtitle-wrap') === wrap) return;
+        && context.hasAttribute('data-workspace-subtitle-lines') === keepLines) return;
     context.dataset.workspaceTitle = title;
     context.dataset.workspaceSubtitle = subtitle;
-    context.toggleAttribute('data-workspace-subtitle-wrap',wrap);
+    context.toggleAttribute('data-workspace-subtitle-lines',keepLines);
     window.dispatchEvent(new CustomEvent('va-tools:v2-context-changed'));
   };
 
@@ -644,7 +644,11 @@ export function renderJournal(root, options = {}) {
         visibleWorkplaceIds: wide ? desktopDaySelection : null,
         onWorkplaceClock: wide ? ({anchor,workplaceId})=>openTimetableDayColumnTime({anchor,date:selectedDate,workplaceId,onSave:renderView}) : undefined,
         onUsageSummary: ({ usages = [], metrics = [] } = {}) => {
-          if (!wide) syncJournalHeader({daySubtitle:metrics.map(metric=>metric.text).join(' | ')});
+          if (!wide) {
+            const operational = metrics.slice(0,2).map(metric=>metric.text).join(' | ');
+            const financial = metrics[2]?.text || '';
+            syncJournalHeader({daySubtitle:[operational,financial].filter(Boolean).join('\n')});
+          }
           const report=mobileTools?.querySelector('[data-journal-mobile-report]');
           if (wide) updateRecordCount(usages.filter(usage => usage.type === 'record'
             && String(usage.date || '').slice(0,10) === dateKey(selectedDate)));

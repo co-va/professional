@@ -2045,14 +2045,17 @@ try {
   const mobilePager=page.locator('[data-journal-mobile-day-pager]');
   const mobileDayMetrics=shell.locator('.v2-header__title-subtitle');
   const assertMobileDayMetrics=async(expected)=>{
-    const actual=(await mobileDayMetrics.innerText()).replace(/\s+/g,' ').trim();
+    const actual=(await mobileDayMetrics.innerText()).split('\n').map(line=>line.replace(/\s+/g,' ').trim()).join('\n');
     assert.match(actual,expected);
     const layout=await mobileDayMetrics.evaluate(node=>{
       const subtitle=node.getBoundingClientRect();
       const header=node.closest('[data-v2-header]').getBoundingClientRect();
-      return {scroll:node.scrollWidth,width:node.clientWidth,bottom:subtitle.bottom,headerBottom:header.bottom};
+      const range=document.createRange();
+      range.selectNodeContents(node);
+      const lines=new Set([...range.getClientRects()].filter(rect=>rect.width>0).map(rect=>Math.round(rect.top))).size;
+      return {scroll:node.scrollWidth,width:node.clientWidth,bottom:subtitle.bottom,headerBottom:header.bottom,lines};
     });
-    assert.ok(layout.scroll<=layout.width+1&&layout.bottom<=layout.headerBottom+1,'All metrics fit the mobile H subtitle: '+JSON.stringify(layout));
+    assert.ok(layout.lines===2&&layout.scroll<=layout.width+1&&layout.bottom<=layout.headerBottom+1,'Both fixed metric rows fit the mobile H subtitle: '+JSON.stringify(layout));
   };
   const mobileSpace=mobilePager.locator('[data-journal-mobile-day-current]');
   const previousSpace=mobilePager.locator('[data-journal-workplace-step="-1"]');
@@ -2085,14 +2088,14 @@ try {
   await journalPicker.waitFor({state:'detached'});
   assert.equal(await mobileSpace.getAttribute('data-journal-mobile-day-current'),'smoke-day-a','Adding a page does not navigate there');
   assert.match(await mobileSpace.innerText(),/1\/2/);
-  await assertMobileDayMetrics(/^3 ч \/ 0 мин \| 0 зп \/ 0 пр \| 0 р\. \/ 0 р\.$/);
+  await assertMobileDayMetrics(/^3 ч \/ 0 мин \| 0 зп \/ 0 пр\n0 р\. \/ 0 р\.$/);
   assert.equal(await previousSpace.isDisabled(),true);
   const mobileDate=page.locator('[data-journal-period-navigation]');
   const phoneDateBefore=await mobileDate.innerText();
   await nextSpace.click();
   assert.match(await page.locator('[data-journal-timeline-host]').innerText(),/Выходной день/);
   assert.match(await mobileSpace.innerText(),/2\/2/);
-  await assertMobileDayMetrics(/^0 мин \/ 0 мин \| 0 зп \/ 0 пр \| 0 р\. \/ 0 р\.$/);
+  await assertMobileDayMetrics(/^0 мин \/ 0 мин \| 0 зп \/ 0 пр\n0 р\. \/ 0 р\.$/);
   assert.equal(await nextSpace.isDisabled(),true);
   const swipe=async (dx,dy)=>{
     const target=page.locator('[data-journal-timeline-host]');
@@ -2667,7 +2670,7 @@ try {
     await receipt.waitFor({state:'detached'});
     return groups;
   };
-  await assertMobileDayMetrics(/^3 ч \/ 1 ч \| 1 зп \/ 1 пр \| 1 000 р\. \/ 0 р\.$/);
+  await assertMobileDayMetrics(/^3 ч \/ 1 ч \| 1 зп \/ 1 пр\n1 000 р\. \/ 0 р\.$/);
   const reportA=await readReport();
   assert.equal(reportA.length,4,'Exclude the off-duty workplace, retain the empty shift');
   assert.ok('Тестовое пространство A' in reportA[0]);
@@ -2681,7 +2684,7 @@ try {
   await goToMobileDaySpace('smoke-day-b');
   await page.locator('[data-journal-timeline-host] [data-time-usage="smoke-journal-record-b1"]').waitFor({state:'visible'});
   assert.equal(await page.locator('[data-journal-timeline-host] [data-time-usage]').count(),2);
-  await assertMobileDayMetrics(/^4 ч \/ 1 ч 30 мин \| 2 зп \/ 2 пр \| 5 000 р\. \/ 0 р\.$/);
+  await assertMobileDayMetrics(/^4 ч \/ 1 ч 30 мин \| 2 зп \/ 2 пр\n5 000 р\. \/ 0 р\.$/);
   assert.deepEqual(await readReport(),reportA,'Report includes all workplaces irrespective of the selected one');
   const secondJournalRecord=page.locator('[data-journal-timeline-host] [data-time-usage="smoke-journal-record-b1"]');
   await secondJournalRecord.click();
