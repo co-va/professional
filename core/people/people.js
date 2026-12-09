@@ -65,6 +65,7 @@ import { checkControl, compactCheck } from '../../ui/selection/check-list.js';
 import { getProfile } from '../profile/data.js';
 import { normalizePhoneForStorage } from '../phone/index.js';
 import { isV2DesktopWorkspace } from '../../ui/v2/geometry.js';
+import { moveDesktopQTool } from '../../ui/v2/z-layout.js';
 import { getRecord, getRecords } from '../record/index.js';
 import { getProcedures, hasCurrentProceduresSnapshot } from '../service/procedures/data.js';
 import { getWorkplaces, isWorkplacesServerReady } from '../profile/workplaces/data.js';
@@ -2049,6 +2050,7 @@ function openPersonEdit(baseRoot, key, callbacks = {}) {
   const form = layer.querySelector('[data-person-edit-form]');
   const action = layer.querySelector('[data-person-q-save]');
   const actions = action?.closest('.modal-actions');
+  moveDesktopQTool(action, { compactHeader: true, titleBelow: true });
   const initialState = formSnapshot(form);
   const archivedSlot = layer.querySelector('[data-person-archived-source]');
   let archivedOptions = new Map();

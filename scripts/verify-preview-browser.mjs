@@ -4735,5 +4735,37 @@ try {
   assert.deepEqual(await navChevron(financeRoot),financeChevronClosed);
   console.log('PASS: Desktop Journal uses compact retry, pearl actions, the shared bounded H list and persistent column visibility');
 
+  await shell.locator('[data-v2-root-item="people"]').click();
+  const desktopEdit=page.locator('[data-people-row-edit="desktop-journal-person"]');
+  await desktopEdit.waitFor({state:'visible'});
+  await desktopEdit.click();
+  const clientEditQ=page.locator('.people-edit-q');
+  const clientEditForm=clientEditQ.locator('[data-person-edit-form]');
+  const clientSave=clientEditQ.locator('[data-v2-q-header] [data-person-q-save]');
+  const clientName=clientEditForm.locator('[name="name"]');
+  await clientName.waitFor({state:'visible'});
+  assert.equal(await clientEditForm.locator('[data-person-q-save]').count(),0,'No duplicate Save at the bottom of the client form');
+  assert.equal(await clientSave.isVisible(),false,'Client Save is hidden until editing');
+  await clientName.fill('Изменение только для проверки');
+  await clientSave.waitFor({state:'visible'});
+  await clientName.fill(desktopClientName);
+  await clientSave.waitFor({state:'hidden'});
+  await clientEditQ.locator('[data-v2-q-close]').click();
+  await clientEditQ.waitFor({state:'detached'});
+  await page.locator('tr').filter({has:desktopEdit}).locator('[data-table-column="name"]').click();
+  const clientCard=page.locator('.people-overview-layer [data-person-card]');
+  await clientCard.waitFor({state:'visible'});
+  await page.setViewportSize({width:390,height:844});
+  await clientCard.click();
+  await clientName.waitFor({state:'visible'});
+  assert.equal(await clientEditQ.getAttribute('data-q-title-below'),'');
+  assert.equal(await clientEditForm.locator('[data-person-q-save]').count(),0);
+  await clientName.fill('Изменение на телефоне');
+  await clientSave.waitFor({state:'visible'});
+  assert.equal(await clientSave.evaluate(node=>!node.classList.contains('ui-button--secondary')),true);
+  await clientName.fill(desktopClientName);
+  await clientSave.waitFor({state:'hidden'});
+  console.log('PASS: Clients data editor uses one existing header Save on Desktop and Mobile and hides it on a clean form');
+
   assert.equal(errors.length,0,errors.join('\n'));
 } finally {await browser.close();}
