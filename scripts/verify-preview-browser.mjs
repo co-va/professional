@@ -4900,7 +4900,7 @@ try {
     if (viewport.width<768) {
       const first=profileTools.locator('[data-profile-mobile-toolbar]');
       const second=profileTools.locator('[data-profile-mobile-account-tools]');
-      for(const selector of ['[data-profile-workplaces-jump]','[data-profile-tool="controls"]','[data-profile-tool="logout"]'])
+      for(const selector of ['[data-profile-tool="controls"]','[data-profile-tool="logout"]'])
         await first.locator(selector).waitFor({state:'visible'});
       for(const selector of ['[data-profile-tool="appearance"]','[data-profile-tool="password"]','[data-profile-workplace-add]'])
         await second.locator(selector).waitFor({state:'visible'});
@@ -4913,6 +4913,7 @@ try {
       assert.equal(await page.locator('[data-v2-workspace-primary]').count(),0,'Add is only in the Profile Z header');
       assert.equal(await profileSurface.locator('[data-profile-settings]').count(),0,'No triangle source on mobile');
     } else await profileTools.locator('[data-profile-desktop-add]').waitFor({state:'visible'});
+    assert.equal(await page.locator('[data-desktop-workplaces], [data-profile-workplaces-jump]').count(),0,'No redundant Home in the profile');
     await profileCard.click();
     const profileEditor=page.locator('[data-profile-data-form]');
     await profileEditor.waitFor({state:'visible'});

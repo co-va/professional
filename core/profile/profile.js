@@ -1,4 +1,4 @@
-import { ADD_ICON, VIEW_ICON, WORKPLACES_ICON } from '../../ui/buttons/index.js';
+import { ADD_ICON, VIEW_ICON } from '../../ui/buttons/index.js';
 import { button, compactButton, setV2ZHeaderRows, collectRepeatedField, entityVisualCard, escapeHtml, field, modal, mountModal, openEntityCardAppearanceQ, openSharedProfileDataEditor, openSharedProfileSettingsMenu, openSharedPasswordAction, page, repeatedField, searchableSelect, select, textareaField, v2HorizontalRail, v2Section, workspaceHeaderContext } from '../../ui/ui.js';
 import { canUseCapability, getAccess, getLimit, loadAccess, requestLiveMode } from '../../core/access.js';
 import { changePassword, logout } from '../../core/auth.js';
@@ -338,7 +338,6 @@ const PROFILE_EXIT_ICON='<svg viewBox="0 0 24 24" width="20" height="20" fill="n
 function renderMobileProfileTools(root,navigateBack,options,workplacesAllowed){
   const actions=profileSettingsActions(root,navigateBack,options);
   const quick=[
-    workplacesAllowed?button(WORKPLACES_ICON,{variant:'secondary',data:'data-profile-workplaces-jump title="Рабочие пространства"',aria:'Рабочие пространства'}):'',
     button(PROFILE_BELL_ICON,{variant:'secondary',data:'data-profile-tool="controls" title="Документы / Уведомления"',aria:'Документы / Уведомления'}),
     button(PROFILE_EXIT_ICON,{variant:'secondary',data:'data-profile-tool="logout" title="Выход"',aria:'Выход'}),
   ].join('');
@@ -352,9 +351,6 @@ function renderMobileProfileTools(root,navigateBack,options,workplacesAllowed){
     '<div class="icon-button-group" data-profile-mobile-account-tools>'+other+'</div>',
   ]);
   for(const row of rows){
-    row.querySelector('[data-profile-workplaces-jump]')?.addEventListener('click',()=>{
-      root.querySelector('.v2-profile-workplaces,.v2-profile-empty')?.scrollIntoView({block:'start'});
-    });
     row.querySelector('[data-profile-workplace-add]')?.addEventListener('click',()=>openWorkplace(root,null,navigateBack,options));
     row.querySelectorAll('[data-profile-tool]').forEach(control=>{
       const action=actions.find(item=>item.id===control.dataset.profileTool);
