@@ -44,7 +44,7 @@ import {
   openEntityCardAppearanceQ,
 } from '../../ui/ui.js';
 import { ADD_ICON, BULK_ICON, DATA_EXCHANGE_ICON, VIEW_ICON } from '../../ui/buttons/index.js';
-import { applyUEI, detachUEI, getMembers, getOptions, getUEI, normalizeUEI, listUEIs, persistCurrentUEI } from '../uei.js';
+import { applyUEI, detachUEI, getMembers, historicalPersonLink, getOptions, getUEI, normalizeUEI, listUEIs, persistCurrentUEI } from '../uei.js';
 import { selectionTrigger } from '../../ui/selectors/index.js';
 import { LINK_TYPES, linkTypeOptions } from '../../ui/links/index.js';
 import { getTags } from '../../settings/tags/data.js';
@@ -59,11 +59,13 @@ import { personDisplay } from './presentation.js';
 import { openPeopleExcelMenu } from './excel.js';
 import { personCardAppearance, personCardFields } from './card-presentation.js';
 import { getCurrentPersonHistory, getPersonHistory, personHistoryTypes } from './history.js';
+import { listHistoricalLinkOptions, saveHistoricalLink } from './historical-link.js';
 import { formatPersonVisitDate, buildPersonVisitIndex } from './metadata.js';
 import { checkControl, compactCheck } from '../../ui/selection/check-list.js';
 import { getProfile } from '../profile/data.js';
 import { normalizePhoneForStorage } from '../phone/index.js';
 import { isV2DesktopWorkspace } from '../../ui/v2/geometry.js';
+import { moveDesktopQTool } from '../../ui/v2/z-layout.js';
 import { getRecord, getRecords } from '../record/index.js';
 import { getProcedures, hasCurrentProceduresSnapshot } from '../service/procedures/data.js';
 import { getWorkplaces, isWorkplacesServerReady } from '../profile/workplaces/data.js';
@@ -1732,7 +1734,7 @@ async function renderPersonOverview(layer, baseRoot, key, options = {}) {
   }
 }
 
-async function openPersonRelationshipQ(root, person, detail, options = {}) {
+export async function openPersonRelationshipQ(root, person, detail, options = {}) {
   // The E owner supplies its original Q with full V actions. Contacts has
   // no Loyalty-specific type branches, menu copies, or business logic.
   if (typeof detail?.open === 'function') {
@@ -1841,7 +1843,11 @@ function ueiData(person, all) {
   const detachable = members.map((member) => {
     const id = member.startsWith('person:') ? member.slice(7) : member;
     const item = all.find((candidate) => candidate.key === id);
-    return item ? contactAnchor(item) || { value: id, label: [item.name, item.surname].filter(Boolean).join(' ') || 'Карточка без контактов' } : null;
+    if (item) return contactAnchor(item) || { value: id, label: [item.name, item.surname].filter(Boolean).join(' ') || 'Карточка без контактов' };
+    const archived = historicalPersonLink(current, id);
+    if (!archived) return null;
+    const date = archived.date ? shortDate(archived.date) : '';
+    return { value: id, label: date ? `История записи от ${date}` : 'Восстановленная история' };
   }).filter(Boolean);
   return {
     value: current,
@@ -1863,7 +1869,7 @@ function personDataFields(person, all) {
   const programDiscount = discount.sources.find((source) => source.type === 'program') || null;
   const manualPercent = discount.sources.find((source) => source.type === 'personal')?.percent || 0;
   return [
-    `<section class="v2-section"><div class="form-grid people-uei-editor">${uei(ueiData(person, all))}</div></section>`,
+    `<section class="v2-section"><div class="form-grid people-uei-editor">${uei(ueiData(person, all))}${person.uei ? '<div data-person-archived-source hidden></div>' : ''}</div></section>`,
     v2Section('Персональные данные', `<div class="form-grid">
       ${field({ label: 'Имя', name: 'name', value: person.name, required: true })}
       ${field({ label: 'Фамилия', name: 'surname', value: person.surname })}
@@ -1888,7 +1894,7 @@ function personDataFields(person, all) {
 function formSnapshot(form) {
   if (!form) return '';
   return JSON.stringify({
-    fields: [...new FormData(form).entries()].filter(([key]) => key !== 'discountPercent').map(([key, value]) => [key, typeof value === 'string' ? value : '']),
+    fields: [...new FormData(form).entries()] .filter(([key]) => key !== 'discountPercent' && key !== 'ueiArchivedSource').map(([key, value]) => [key, typeof value === 'string' ? value : '']),
     tags: collectTags(form, 'person-tags'),
   });
 }
@@ -2044,7 +2050,11 @@ function openPersonEdit(baseRoot, key, callbacks = {}) {
   const form = layer.querySelector('[data-person-edit-form]');
   const action = layer.querySelector('[data-person-q-save]');
   const actions = action?.closest('.modal-actions');
+  moveDesktopQTool(action, { actionBelowTitle: true });
   const initialState = formSnapshot(form);
+  const archivedSlot = layer.querySelector('[data-person-archived-source]');
+  let archivedOptions = new Map();
+  const archivedKey = () => String(layer.querySelector('[name="ueiArchivedSource"]')?.value || '');
   const discountField = layer.querySelector('[name="discountPercent"]');
   let initialManualDiscount = String(getPersonPriceCondition(person).sources
     .find((source) => source.type === 'personal')?.percent || '');
@@ -2052,9 +2062,10 @@ function openPersonEdit(baseRoot, key, callbacks = {}) {
   let saving = false;
   // A locked program discount is a view of the program, NOT a personal
   // discount edit. Ignore that derived value in dirty-state detection.
-  const isDirty = () => formSnapshot(form) !== initialState
+  const personDataDirty = () => formSnapshot(form) !== initialState
     || Boolean(discountField && !discountField.disabled
       && String(discountField.value || '') !== initialManualDiscount);
+  const isDirty = () => personDataDirty() || !!archivedKey();
   const syncAction = () => {
     if (!action) return;
     const visible = isDirty();
@@ -2087,7 +2098,36 @@ function openPersonEdit(baseRoot, key, callbacks = {}) {
     syncAction();
   });
 
+  if (archivedSlot) {
+    void listHistoricalLinkOptions(person).then(options => {
+      if (!layer.isConnected || !options.length) return;
+      archivedOptions = new Map(options.map(item => [item.sourceKey,item]));
+      const spaces = new Map(getWorkplaces().map(item => [String(item.key), item.name]));
+      const visitLabel = visit => {
+        const moment = [visit.date ? shortDate(visit.date) : '', visit.from].filter(Boolean).join(' ');
+        const workplace = spaces.get(String(visit.workplaceId || ''));
+        const service = (Array.isArray(visit.procedures) ? visit.procedures : []).find(row => row?.name)?.name;
+        return [moment,workplace,service].filter(Boolean).join(' · ');
+      };
+      archivedSlot.innerHTML = select({
+        label: 'Связать', name: 'ueiArchivedSource', searchable: true, placeholder: 'Выбрать старую карточку',
+        data: 'data-ui-select-explicit-choice',
+        options: [{value:'',label:'Выбрать старую карточку'},...options.map(item => {
+          const details = [...new Set(item.recent.map(visitLabel).filter(Boolean))].slice(0,2);
+          const phone = item.phoneTail ? `тел. •${item.phoneTail}` : '';
+          const fromCode = item.origin ? `Сейчас код ${item.origin}` : '';
+          return {value:item.sourceKey,label:[item.code,item.name].filter(Boolean).join(' '),meta:[fromCode,phone,details.join(' / ')].filter(Boolean).join(' · ')};
+        })],
+      });
+      archivedSlot.hidden = false;
+      archivedSlot.querySelector('[name="ueiArchivedSource"]')?.addEventListener('change', syncAction);
+    }).catch(() => {
+      // Ordinary contact edits remain available when the archive cannot be read.
+    });
+  }
+
   const save = async () => {
+    const selectedArchiveKey = archivedKey();
     if (saving || !discountVerified || !isDirty()) return;
     saving = true;
     syncAction();
@@ -2095,8 +2135,16 @@ function openPersonEdit(baseRoot, key, callbacks = {}) {
     if (errorNode) errorNode.textContent = '';
     try {
       if (!isBusinessServerReady()) throw new Error('Нет соединения с сервером. Изменения не сохранены.');
-      savePersonData(layer, key);
-      const nextKey = savePersonUei(layer, key);
+      let nextKey = key;
+      if (selectedArchiveKey) {
+        const archived = archivedOptions.get(selectedArchiveKey);
+        if (!archived) throw new Error('Старая карточка больше не доступна. Откройте данные клиента заново.');
+        if (personDataDirty()) throw new Error('Сначала сохраните изменения карточки отдельно от связки.');
+        await saveHistoricalLink(archived.visit, person);
+      } else {
+        savePersonData(layer, key);
+        nextKey = savePersonUei(layer, key);
+      }
       // The Q must not close on a successful local write while the real
       // server mutation is still queued, retrying or rejected.
       await flushBusinessPersistence();

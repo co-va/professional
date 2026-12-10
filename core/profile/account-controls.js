@@ -1,7 +1,9 @@
-import { apiRequest } from '../../core/auth.js';
+import { apiRequest, changePassword, logout } from '../../core/auth.js';
 import { disablePlatformPush, enablePlatformPush, getPlatformPushState } from '../../core/platform-notices.js';
-import { button, compactButton, documentTile, documentTiles, emptyState, escapeHtml, field, modal, mountModal, openDocumentViewer, v2Section } from '../../ui/ui.js';
+import { button, compactButton, documentTile, documentTiles, emptyState, escapeHtml, field, modal, mountModal, openDocumentViewer, openSharedPasswordAction, v2Section } from '../../ui/ui.js';
 import { notificationSettings } from '../../ui/settings/index.js';
+import { placeQTitleWithBack } from '../../ui/v2/z-layout.js';
+import { ACCOUNT_EXIT_ICON, ACCOUNT_PASSWORD_ICON } from '../../ui/buttons/index.js';
 
 async function request(path, options = {}) {
   const response = await apiRequest(path, options);
@@ -238,12 +240,52 @@ export async function renderAccountControlsPanel(root){
   }
 }
 
+export function openAccountMenu(anchor) {
+  if (!anchor) return null;
+  anchor.dataset.v2AnchorWidth = '190';
+  const layer = mountModal(anchor, modal(
+    '<div class="desktop-q-action-menu" data-profile-exit-menu>' +
+      button(ACCOUNT_PASSWORD_ICON + '<span>Заменить пароль</span>', { variant: 'secondary', data: 'data-profile-exit-password' }) +
+      button(ACCOUNT_EXIT_ICON + '<span>Выход</span>', { variant: 'danger', className: 'ui-action-delete-text', data: 'data-profile-exit-confirm' }) +
+    '</div>', { variant: 'x', xRole: 'picker', className: 'desktop-q-action-popup', title: 'Действия аккаунта' },
+  ));
+  layer?.querySelector('[data-profile-exit-password]')?.addEventListener('click', () => {
+    layer.v2Close?.();
+    openSharedPasswordAction({
+      title: 'Заменить пароль',
+      onSubmit: ({currentPassword,newPassword}) => changePassword(currentPassword,newPassword),
+    });
+  });
+  layer?.querySelector('[data-profile-exit-confirm]')?.addEventListener('click', () => {
+    layer.v2Close?.();
+    openLogoutConfirmation();
+  });
+  return layer;
+}
+
+function openLogoutConfirmation() {
+  const title = 'Вы уверены, что хотите выйти?';
+  const layer = mountModal(document.body, modal(
+    '<div class="modal-title"><h2>' + title + '</h2></div><div class="modal-actions">' +
+      button('Отмена', { variant: 'secondary', data: 'data-cancel-profile-logout data-modal-autofocus' }) +
+      button('Выйти', { variant: 'danger', data: 'data-confirm-profile-logout' }) +
+    '</div>', { variant: 'x', surface: 'app', title },
+  ));
+  layer?.querySelector('[data-cancel-profile-logout]')?.addEventListener('click', () => layer.v2Close?.());
+  layer?.querySelector('[data-confirm-profile-logout]')?.addEventListener('click', () => {
+    layer.v2Close?.();
+    logout();
+  }, { once: true });
+  return layer;
+}
+
 export function openAccountControlsModal() {
   const layer = mountModal(document.body, modal('<div data-profile-account-controls-panel></div>', {
     variant: 'q',
     title: 'Документы / Уведомления',
     className: 'modal--account-controls',
   }));
+  placeQTitleWithBack(layer);
   const host = layer?.querySelector('[data-profile-account-controls-panel]');
   if (host) void renderAccountControlsPanel(host);
   return layer;

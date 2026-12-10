@@ -173,7 +173,14 @@ const cardView = read('ui/cards/entity-card-constructor.js');
 assert(cardView.includes('export const ENTITY_CARD_LINE_COUNT = 9;'), 'Card View: nine rows required');
 assert(cardView.includes("const COLUMNS = ['left','center','right'];"), 'Card View: three independent columns required');
 assert(cardView.includes("[['photo','Фото'],['background','Фон'],['card','Карта']]"), 'Card View: Photo / Background / Card navigation changed');
-assert(entity.includes('.entity-card-editor__photo>.ui-button:only-child{grid-column:1/-1}'), 'Card View: single photo button must fill row');
+const appearanceQ = read('ui/cards/appearance-q.js');
+assert(appearanceQ.includes("photoActionsHost: headerHost.querySelector('[data-card-photo-heading]')") &&
+  cardView.includes("photoActionsHost.innerHTML=showAdd?photoSelect('Добавить фото',true):'';"),
+  'Card View: Add Photo belongs in the shared Q header when a photo is absent');
+assert(cardView.includes('ui-button ui-button--content-width') &&
+  entity.includes('[data-card-photo-heading]:not([hidden]){display:flex;justify-content:flex-end}') &&
+  !entity.includes('.entity-card-editor__photo>.ui-button:only-child{grid-column:1/-1}'),
+  'Card View: Add Photo uses the compact content-width button, not a full row');
 assert(entity.includes('white-space:nowrap;'), 'Card View: photo button text must not wrap');
 assert(entity.includes('--entity-card-control-height:calc((100cqw - 8 * var(--entity-card-control-gap)) / 9)'), 'Card View: unified editor control height changed');
 assert(entity.includes('grid-template-columns:repeat(3,minmax(0,1fr)) 10px repeat(4,minmax(0,1fr))'), 'Card View: 3+4 formatting tool groups changed');

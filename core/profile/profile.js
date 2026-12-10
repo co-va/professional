@@ -1,7 +1,6 @@
-import { VIEW_ICON } from '../../ui/buttons/index.js';
-import { button, compactButton, setV2ZHeaderRows, collectRepeatedField, entityVisualCard, escapeHtml, field, modal, mountModal, openEntityCardAppearanceQ, openSharedProfileDataEditor, openSharedProfileSettingsMenu, openSharedPasswordAction, page, repeatedField, searchableSelect, select, textareaField, v2HorizontalRail, v2Section, workspaceHeaderContext, workplaceAddButton } from '../../ui/ui.js';
+import { ACCOUNT_SETTINGS_ICON, ADD_ICON, VIEW_ICON } from '../../ui/buttons/index.js';
+import { button, compactButton, setV2ZHeaderRows, collectRepeatedField, entityVisualCard, escapeHtml, field, modal, mountModal, openEntityCardAppearanceQ, openSharedProfileDataEditor, openSharedProfileSettingsMenu, page, repeatedField, searchableSelect, select, textareaField, v2HorizontalRail, v2Section, workspaceHeaderContext } from '../../ui/ui.js';
 import { canUseCapability, getAccess, getLimit, loadAccess, requestLiveMode } from '../../core/access.js';
-import { changePassword, logout } from '../../core/auth.js';
 import { getProfessionCatalog, getProfile, saveProfile as saveProfileData } from './data.js';
 import { getWorkplaces, saveWorkplaces, upsertWorkplace } from './workplaces/data.js';
 import { bindWorkplaceForm, workplaceForm } from './workplaces/workplaces.js';
@@ -11,7 +10,6 @@ import { loadProfileState } from './runtime.js';
 import { loadOperationalState } from '../runtime/operational-state.js';
 import { isV2DesktopWorkspace } from '../../ui/v2/geometry.js';
 import { bindDesktopRailControls } from '../../ui/v2/horizontal-affordance.js';
-import { moveDesktopQTool } from '../../ui/v2/z-layout.js';
 
 const EXPERIENCES=['Без опыта','До 1 года','1–3 года','3–5 лет','5–10 лет','10–15 лет','15–20 лет','Более 20 лет'];
 const fullName=p=>[p.name,p.surname].filter(Boolean).join(' ')||'Ваш профиль';
@@ -131,19 +129,6 @@ function openProfileData(root,navigateBack,options={}){
     persist:saveProfileData,
     onSaved:()=>renderProfile(root,navigateBack,options),
     onOpen:(layer)=>{
-      if(isV2DesktopWorkspace(layer.closest('[data-v2-app]'))){
-        const form=layer.querySelector('[data-profile-data-form]');
-        const save=layer.querySelector('[data-save-profile]');
-        if(form&&save){
-          form.insertAdjacentHTML('beforeend',button('Изменить пароль',{variant:'outline',data:'data-profile-change-password'}));
-          const password=form.querySelector('[data-profile-change-password]');
-          password.addEventListener('click',()=>openSharedPasswordAction({onSubmit:({currentPassword,newPassword})=>changePassword(currentPassword,newPassword)}));
-          moveDesktopQTool(password);
-          form.id ||= 'profile-data-'+crypto.randomUUID();
-          save.setAttribute('form',form.id);
-          moveDesktopQTool(save);
-        }
-      }
       if(!accountEmail)return;
       const primary=layer.querySelector('[data-repeated-name="profileEmails"] [data-repeated-row] input[name="profileEmails"]');
       if(!primary)return;
@@ -266,9 +251,11 @@ function profileSettingsActions(root,navigateBack,options={}){
   return [
       ...commercialActions,
       {id:'appearance',label:'Вид',onSelect:()=>openProfileAppearanceQ(root,{navigateBack,options})},
-      {id:'password',label:'Изменить пароль',onSelect:()=>openSharedPasswordAction({onSubmit:({currentPassword,newPassword})=>changePassword(currentPassword,newPassword)})},
       {id:'controls',label:'Документы / Уведомления',onSelect:()=>import('./account-controls.js').then(({openAccountControlsModal})=>openAccountControlsModal())},
-      {id:'logout',label:'Выход',variant:'danger',onSelect:()=>logout()},
+      {id:'account',label:'Аккаунт',onSelect:(event)=>{
+        const anchor=event?.currentTarget;
+        return import('./account-controls.js').then(({openAccountMenu})=>openAccountMenu(anchor));
+      }},
   ];
 }
 
@@ -278,13 +265,13 @@ function openProfileSettings(root,navigateBack,options={}){
 
 function renderDesktopProfileTools(root,navigateBack,options,workplacesAllowed,title){
   const actions=profileSettingsActions(root,navigateBack,options)
-    .filter(action=>!['controls','logout','demo-status','password'].includes(action.id))
+    .filter(action=>!['controls','account','demo-status','password'].includes(action.id))
     .map(action=>{
       if(action.id==='live-request')return {...action,label:'DEMO',aria:action.label};
       if(action.id==='live-tools')return {...action,label:'LIVE',aria:action.label};
       return action;
     });
-  const add=workplacesAllowed?button('<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',{
+  const add=workplacesAllowed?button(ADD_ICON,{
     variant:'secondary',className:'v2-desktop-tool-primary',data:'data-profile-desktop-add',aria:'Добавить рабочее пространство',
   }):'';
   const markup='<div class="v2-desktop-tool-row" data-profile-desktop-toolbar><div class="v2-desktop-tool-actions">'+
@@ -331,13 +318,31 @@ function openWorkplace(root,existing,navigateBack,options={}){
   openWorkplaceQ(root,existing,navigateBack,options);
 }
 
-function rootAddSource(){
-  return workplaceAddButton({
-    label:'+',
-    className:'v2-primary-source-only',
-    variant:'',
-    data:'data-add-workplace data-v2-primary-action data-v2-primary-label="+"',
-  });
+const PROFILE_BELL_ICON='<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18s-3-2-3-9"/><path d="M10 21h4"/></svg>';
+
+function renderMobileProfileTools(root,navigateBack,options,workplacesAllowed){
+  const actions=profileSettingsActions(root,navigateBack,options);
+  const quick=[
+    button(PROFILE_BELL_ICON,{variant:'secondary',data:'data-profile-tool="controls" title="Документы / Уведомления"',aria:'Документы / Уведомления'}),
+    button(ACCOUNT_SETTINGS_ICON,{variant:'secondary',data:'data-profile-tool="account" title="Аккаунт"',aria:'Аккаунт'}),
+  ].join('');
+  const other=actions.filter(action=>!['controls','account','demo-status'].includes(action.id)).map(action=>{
+    const data='data-profile-tool="'+action.id+'" title="'+escapeHtml(action.label)+'"';
+    const label=action.id==='appearance'?VIEW_ICON:action.id==='live-tools'?'LIVE':'DEMO';
+    return button(label,{variant:'secondary',className:'ui-button--content-width',data,aria:action.label,disabled:Boolean(action.disabled)});
+  }).join('')+(workplacesAllowed?button(ADD_ICON,{data:'data-profile-workplace-add title="Добавить рабочее пространство"',aria:'Добавить рабочее пространство'}):'');
+  const rows=setV2ZHeaderRows(root,[
+    '<div class="ui-header-actions ui-header-actions--plain" data-profile-mobile-toolbar>'+quick+'</div>',
+    '<div class="icon-button-group ui-header-actions--end" data-profile-mobile-account-tools>'+other+'</div>',
+  ]);
+  for(const row of rows){
+    row.querySelector('[data-profile-workplace-add]')?.addEventListener('click',()=>openWorkplace(root,null,navigateBack,options));
+    row.querySelectorAll('[data-profile-tool]').forEach(control=>{
+      const action=actions.find(item=>item.id===control.dataset.profileTool);
+      if(!action||action.disabled)return;
+      control.addEventListener('click',action.onSelect);
+    });
+  }
 }
 
 function renderProfile(root,navigateBack,options={}){
@@ -349,22 +354,20 @@ function renderProfile(root,navigateBack,options={}){
   const desktopRoot=isV2DesktopWorkspace(root.closest('[data-v2-app]'))&&!profileOnly;
   const desktopOverview=desktopRoot&&!workplaceOnly;
   root.innerHTML=page([
-    workplaceOnly?workspaceHeaderContext({title:'Рабочие пространства',v:desktopRoot?null:{data:'data-profile-settings',aria:'Настройки'}}):profileContext(p,desktopOverview||profileOnly?'Профиль':fullName(p),{includeSettings:!desktopRoot}),
+    workplaceOnly?workspaceHeaderContext({title:'Рабочие пространства'}):profileContext(p,desktopOverview||profileOnly?'Профиль':fullName(p),{includeSettings:profileOnly}),
     workplaceOnly?'':desktopOverview?v2Section('Профиль',profileCard(p)):profileCard(p),
-    workplacesAllowed&&!profileOnly?(workplaceOnly?workplaceRail():v2Section('Рабочие пространства',workplaceRail())):'',
-    workplacesAllowed&&!profileOnly&&!desktopRoot?rootAddSource():''
+    workplacesAllowed&&!profileOnly?(workplaceOnly?workplaceRail():v2Section('Рабочие пространства',workplaceRail())):''
   ]);
   if(desktopRoot){
     renderDesktopProfileTools(root,navigateBack,options,workplacesAllowed,workplaceOnly?'Рабочие пространства':'Профиль');
     bindDesktopWorkplaceRail(root);
-  }
+  } else if(!profileOnly) renderMobileProfileTools(root,navigateBack,options,workplacesAllowed);
   root.querySelector('[data-profile-settings]')?.addEventListener('click',()=>openProfileSettings(root,navigateBack,options));
   root.querySelector('[data-profile-card]')?.addEventListener('click',()=>openProfileData(root,navigateBack,options));
-  root.querySelector('[data-add-workplace]')?.addEventListener('click',()=>openWorkplace(root,null,navigateBack,options));
   root.querySelectorAll('[data-workplace]').forEach(el=>el.addEventListener('click',()=>openWorkplace(root,getWorkplaces().find(w=>w.key===el.dataset.workplace)||null,navigateBack,options)));
 }
 
-// Desktop account entry uses the existing profile data/card/settings in Q.
+// Desktop account entry uses the existing profile data and settings in Q.
 export function openDesktopProfileQ(root,options={}){
   if(!canUseCapability('profile.access'))return null;
   const layer=mountModal(root,modal('<div data-desktop-profile-content></div>',{title:'Профиль',variant:'q',surface:'app'}));

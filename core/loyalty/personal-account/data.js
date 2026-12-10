@@ -23,8 +23,9 @@ function money(value) {
 function normalizeAccount(value = {}) {
   const account = clone(value) || {};
   account.personKey = text(account.personKey);
-  account.balance = money(account.balance);
-  account.debtTotal = money(account.debtTotal);
+  const signedBalance = Number(String(account.balance ?? '').replace(',', '.'));
+  account.balance = money(signedBalance);
+  account.debtTotal = Math.max(money(account.debtTotal), money(-signedBalance));
   account.spendLimitPercent = Math.max(0, Math.min(100, Number(account.spendLimitPercent ?? 100) || 0));
   account.visibleToEndUser = account.visibleToEndUser !== false;
   account.movements = list(account.movements).map((item) => ({

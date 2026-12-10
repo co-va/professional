@@ -215,16 +215,16 @@ export function bindMobileQTableLayout(layer,{query,totals,table,actions=null}={
  * Keep its original node, listeners and any existing Save visibility wrapper.
  * Mobile and non-Q surfaces are no-ops; field-local controls stay in place.
  */
-export function moveDesktopQTool(control, { desktopLabel = '', compactHeader = false, titleBelow = false } = {}) {
+export function moveDesktopQTool(control, { desktopLabel = '', compactHeader = false, titleBelow = false, actionBelowTitle = false } = {}) {
   // Destructive page actions must remain separate at the bottom right.
   if (control?.matches?.('.ui-button--danger,.ui-button--critical,.ui-button--delete-outline')) return false;
   const sheet = control?.closest?.('.v2-layer--standard');
   const body = control?.closest?.('[data-v2-q-body]');
   if (!sheet || !body || !sheet.closest('[data-v2-q="true"]')) return false;
   const desktop = isV2DesktopWorkspace(sheet.closest('[data-v2-app]'));
-  if (!desktop && !compactHeader) return false;
+  if (!desktop && !compactHeader && !actionBelowTitle) return false;
   // Desktop always uses the canonical title and toolbar rows.
-  compactHeader = compactHeader && !desktop;
+  compactHeader = compactHeader && !desktop && !actionBelowTitle;
   const header = sheet.querySelector(':scope > [data-v2-q-header] > [data-v2-q-header-content]');
   if (!header) return false;
   let row = header.querySelector(':scope > .desktop-q-toolbar');
@@ -248,6 +248,11 @@ export function moveDesktopQTool(control, { desktopLabel = '', compactHeader = f
     if (compactHeader && titleBelow && heading) header.insertBefore(row, heading);
     else header.append(row);
     if (!compactHeader) sheet.classList.add('desktop-q-fixed-tools');
+    if (actionBelowTitle) {
+      sheet.setAttribute('data-q-compact-header', '');
+      sheet.setAttribute('data-q-controls-below-back', '');
+      sheet.setAttribute('data-q-title-with-back', '');
+    }
   }
   const actions = control.closest('.modal-actions');
   // The existing save controller owns this wrapper's visibility and inert
@@ -261,10 +266,32 @@ export function moveDesktopQTool(control, { desktopLabel = '', compactHeader = f
     control.title = originalLabel;
     control.textContent = desktopLabel;
   }
+  // Once moved, the header action must not behave like a floating body footer.
+  if (actionBelowTitle && slot === actions) slot.classList.remove('profile-actions', 'modal-actions');
   slot.classList.add('desktop-q-action-slot');
   row.append(slot);
   if (previous?.matches('.app-settings-panel') && !previous.children.length) previous.remove();
   return true;
+}
+
+// Keep a submit control connected to the same form after moving it into the Q header.
+export function moveQFormSave(form, control) {
+  if (!form || !control || !moveDesktopQTool(control, { actionBelowTitle: true })) return false;
+  form.id ||= 'q-form-'+crypto.randomUUID();
+  control.setAttribute('form', form.id);
+  return true;
+}
+
+export function placeQTitleWithBack(layer) {
+  const title = layer?.querySelector('[data-v2-q-header-content] > .v2-q-title');
+  const sheet = title?.closest('.v2-layer--standard');
+  if (!sheet) return;
+  const heading = title.ownerDocument.createElement('div');
+  heading.className = 'desktop-q-heading';
+  title.replaceWith(heading);
+  heading.append(title);
+  sheet.setAttribute('data-q-compact-header', '');
+  sheet.setAttribute('data-q-title-with-back', '');
 }
 
 /** Desktop Q destructive footer, using the existing measured modal-actions

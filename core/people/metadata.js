@@ -3,7 +3,6 @@ import { getSettlementTotalsForRecords, getRecordPaymentState, calculateSettleme
 import { getActiveDDSMovements } from '../finance/read.js';
 import { readRecord } from '../record/index.js';
 import { getIdentityMemberKeys, getAllPeople } from './data.js';
-import { getMembers } from '../uei.js';
 import { getRecordRows, getRecordEventRows } from '../record/data.js';
 import { projectRecordLifecycle } from '../record/state.js';
 
@@ -80,11 +79,7 @@ export function buildPersonVisitIndex({ finance = false } = {}) {
   const index = new Map();
   for (const person of people) {
     const key = String(person.key);
-    const linked = person.uei ? [...new Set(getMembers(person.uei).map(member => {
-      const value = String(member || '');
-      return value.startsWith('person:') ? value.slice(7) : value.includes(':') ? '' : value;
-    }).filter(value => known.has(value)))] : [];
-    const keys = linked.length ? linked : [key];
+    const keys = getIdentityMemberKeys(key, { knownKeys: known });
     let count = 0, first = '', last = '', visitCount = 0, paidTotal = 0, debt = 0, firstAttended='', lastAttended='';
     for (const id of keys) {
       const item = byPerson.get(id);

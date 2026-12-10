@@ -441,10 +441,10 @@ function personReferralDetail({ program = {}, relation = null }) {
 }
 
 
-export function getPersonLoyaltyCards(person = {}) {
+export function getPersonLoyaltyCards(person = {}, { surface = 'contact' } = {}) {
   const key = String(person?.key || person?.id || '').trim();
   return {
-    cards: getReferralAssignmentsForPerson(key).map(item => {
+    cards: getReferralAssignmentsForPerson(key, { includeHidden: surface === 'record' }).map(item => {
       const id = String(item.program?.id || '');
       return {
         key: 'referral:' + id,

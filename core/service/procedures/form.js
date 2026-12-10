@@ -94,7 +94,7 @@ export function bindProcedureEditor(root, {
     busy: () => saving,
   });
 
-  moveDesktopQTool(primary, { compactHeader: true, titleBelow: true });
+  moveDesktopQTool(primary, { actionBelowTitle: true });
   const deleteButton = root.querySelector('[data-procedure-editor-delete]');
   if (deleteButton) {
     pinDesktopQDanger(deleteButton, { allViewports: true });

@@ -46,6 +46,7 @@ import {
   relationshipDetailsSection,
   relationshipHistoryList,
   relationshipStatusLabel,
+  isCurrentProgramInstance,
   normalizeOptionalUei,
   openLoyaltyProgramSettings,
   openLoyaltySettingsMenu,
@@ -493,10 +494,12 @@ function personCertificateDetail({ instance = {}, program = {} }) {
 }
 
 
-export function getPersonLoyaltyCards(person = {}) {
+export function getPersonLoyaltyCards(person = {}, { surface = 'contact' } = {}) {
   const key = String(person?.key || person?.id || '').trim();
   return {
-    cards: getCertificateAssignmentsForPerson(key).map(item => {
+    cards: getCertificateAssignmentsForPerson(key, { includeHidden: surface === 'record' })
+      .filter(({ instance }) => surface !== 'record' || isCurrentProgramInstance(instance))
+      .map(item => {
       const id = String(item.instance?.id || '');
       return {
         key: 'certificate:' + id,
