@@ -2760,8 +2760,10 @@ try {
   await menuDelete.click();
   const deleteX=page.locator('[data-v2-delete-confirmation]:has([data-record-view-delete-confirm])');
   await deleteX.waitFor({state:'visible'});
-  const deleteLeft=await deleteX.locator('[data-record-view-delete-confirm]').boundingBox();
-  const deleteRight=await deleteX.locator('.v2-confirmation-safe').boundingBox();
+  // Measure both buttons in one frame; the whole confirmation moves as it opens.
+  const [deleteLeft,deleteRight]=await deleteX.evaluate(root=>
+    ['[data-record-view-delete-confirm]','.v2-confirmation-safe']
+      .map(selector=>root.querySelector(selector).getBoundingClientRect().toJSON()));
   assert.ok(Math.abs(deleteLeft.y-deleteRight.y)<1&&deleteLeft.x+deleteLeft.width<=deleteRight.x,'Deletion X uses shared left/right confirmation');
   await deleteX.locator('.v2-confirmation-safe').click();
   await deleteX.waitFor({state:'detached'});
@@ -2771,8 +2773,9 @@ try {
   await recordActions.locator('[data-record-view-cancel]').click();
   const cancelX=page.locator('[data-v2-layer]:has([data-record-view-cancel-yes])');
   await cancelX.waitFor({state:'visible'});
-  const cancelLeft=await cancelX.locator('[data-record-view-cancel-yes]').boundingBox();
-  const cancelRight=await cancelX.locator('[data-record-view-cancel-no]').boundingBox();
+  const [cancelLeft,cancelRight]=await cancelX.evaluate(root=>
+    ['[data-record-view-cancel-yes]','[data-record-view-cancel-no]']
+      .map(selector=>root.querySelector(selector).getBoundingClientRect().toJSON()));
   assert.ok(Math.abs(cancelLeft.y-cancelRight.y)<1&&cancelLeft.x+cancelLeft.width<=cancelRight.x,'Record cancellation X uses shared horizontal footer');
   await cancelX.locator('[data-record-view-cancel-no]').click();
   await cancelX.waitFor({state:'detached'});
