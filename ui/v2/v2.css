@@ -2621,3 +2621,7 @@
 .v2-app--workspace .list-entry--top-overline .list-entry__content>.list-entry__status-mark[data-status-expires-at]{position:absolute;inset-block-start:13px;inset-inline-end:14px}
 .v2-app--workspace .list-entry--top-overline .list-entry__content:has(>.list-entry__status-mark[data-status-expires-at])>.list-entry__overline{padding-inline-end:22px}
 .v2-app--workspace [data-journal-desktop-list-host] .journal-list-stack>.journal-list-client{display:flex;align-items:baseline;gap:6px;max-width:100%}
+
+/* Bare header glyphs keep the surrounding Z surface visible. */
+.ui-header-actions--plain > .ui-button--icon{background:transparent;border-color:transparent;color:var(--text)}
+.ui-header-actions--end{justify-content:flex-end}

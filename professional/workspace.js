@@ -163,7 +163,8 @@ function rootDisplayLabel(section) {
 }
 
 function allowedRootItems(wide = false) {
-  const sections = wide ? ROOT_SECTIONS.filter(item => item.id !== 'profile') : ROOT_SECTIONS;
+  // Profile has one entry via the avatar; it remains a valid route.
+  const sections = ROOT_SECTIONS.filter(item => item.id !== 'profile');
   return sections
     .filter((item) => sectionAllowed(item.id))
     .map(({ id }) => {
@@ -363,9 +364,11 @@ function syncWorkspaceHeader(surface) {
     : workspaceProfileASlot();
 
   const accountSlot = workspaceProfileASlot();
+  const ownPhoto = state.navigationOpen || contextRoot === surface ||
+    (!contextRoot.closest('[data-v2-q="true"]') && ['journal','profile','workplaces'].includes(root));
   const markup = v2Header({
     a: isV2DesktopWorkspace(header.closest('[data-v2-app]')) ? accountSlot
-      : contextRoot === surface ? { ...aSlot, data: accountSlot.data, aria: accountSlot.aria } : aSlot,
+      : ownPhoto ? { ...(state.navigationOpen ? accountSlot : aSlot), data: accountSlot.data, aria: accountSlot.aria } : aSlot,
     desktopAccount: accountSlot.label,
     desktopContextRedundant: false,
     desktopToolbar: true,

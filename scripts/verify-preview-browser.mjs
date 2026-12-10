@@ -4889,7 +4889,9 @@ try {
   const profileTools=page.locator('[data-v2-z-header]');
   for(const viewport of [{width:390,height:844},{width:1280,height:900}]){
     await page.setViewportSize(viewport);
-    await page.goto(new URL('#journal',target).href);
+    await page.goto(new URL('?profile-smoke='+viewport.width+'#journal',target).href);
+    await page.locator('.v2-app--workspace').waitFor({state:'visible'});
+    assert.equal(await page.locator('[data-v2-root-item="profile"],[data-v2-secondary-item="profile"]').count(),0,'Profile is absent from menu cards');
     await profilePhoto.click();
     const profileCard=profileSurface.locator('[data-profile-card]');
     const workplaceCard=profileSurface.locator('.v2-profile-workplaces [data-workplace]').first();
@@ -4905,11 +4907,16 @@ try {
       for(const selector of ['[data-profile-tool="appearance"]','[data-profile-tool="password"]','[data-profile-workplace-add]'])
         await second.locator(selector).waitFor({state:'visible'});
       const rows=await profileTools.evaluate(header=>{
-        const top=header.querySelector('[data-profile-mobile-toolbar]').getBoundingClientRect();
-        const lower=header.querySelector('[data-profile-mobile-account-tools]').getBoundingClientRect();
-        return lower.top>=top.bottom;
+        const upper=header.querySelector('[data-profile-mobile-toolbar]');
+        const bottom=header.querySelector('[data-profile-mobile-account-tools]');
+        const top=upper.getBoundingClientRect(),lower=bottom.getBoundingClientRect();
+        return {lowerRow:lower.top>=top.bottom, aligned:getComputedStyle(bottom).justifyContent==='flex-end',
+          bare:[...upper.querySelectorAll('button')].every(button=>{
+            const style=getComputedStyle(button);
+            return style.backgroundColor==='rgba(0, 0, 0, 0)'&&style.borderTopColor==='rgba(0, 0, 0, 0)';
+          })};
       });
-      assert.ok(rows,'Profile controls and add are in a distinct lower header row');
+      assert.deepEqual(rows,{lowerRow:true,aligned:true,bare:true},'Profile has two right-aligned rows and bare navigation glyphs');
       assert.equal(await page.locator('[data-v2-workspace-primary]').count(),0,'Add is only in the Profile Z header');
       assert.equal(await profileSurface.locator('[data-profile-settings]').count(),0,'No triangle source on mobile');
     } else await profileTools.locator('[data-profile-desktop-add]').waitFor({state:'visible'});

@@ -347,8 +347,8 @@ function renderMobileProfileTools(root,navigateBack,options,workplacesAllowed){
     return button(label,{variant:'secondary',className:'ui-button--content-width',data,aria:action.label,disabled:Boolean(action.disabled)});
   }).join('')+(workplacesAllowed?button(ADD_ICON,{data:'data-profile-workplace-add title="Добавить рабочее пространство"',aria:'Добавить рабочее пространство'}):'');
   const rows=setV2ZHeaderRows(root,[
-    '<div class="ui-header-actions" data-profile-mobile-toolbar>'+quick+'</div>',
-    '<div class="icon-button-group" data-profile-mobile-account-tools>'+other+'</div>',
+    '<div class="ui-header-actions ui-header-actions--plain" data-profile-mobile-toolbar>'+quick+'</div>',
+    '<div class="icon-button-group ui-header-actions--end" data-profile-mobile-account-tools>'+other+'</div>',
   ]);
   for(const row of rows){
     row.querySelector('[data-profile-workplace-add]')?.addEventListener('click',()=>openWorkplace(root,null,navigateBack,options));
