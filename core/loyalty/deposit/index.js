@@ -400,9 +400,9 @@ function effectiveDepositVisibility(deposit, program) {
     : program?.showToAll !== false;
 }
 
-function programVisibilityCheck(program, labelled = false) {
+function programVisibilityCheck(program, label = 'Показать всем') {
   return compactCheck({
-    ...(labelled ? { label: 'Показать всем' } : {}),
+    label,
     checked: program?.showToAll !== false,
     data: 'data-deposit-program-visible title="Видимость по умолчанию; личные настройки карт сохраняются"',
     aria: 'Показать всем по умолчанию',
@@ -417,7 +417,7 @@ function issuedList(items = [], desktop = false, program = {}) {
       { key: 'name', label: 'Клиент', sortable: false, render: row => `<button type="button" data-deposit-instance="${escapeHtml(row.id)}">${escapeHtml(row.name)}</button>` },
       { key: 'nominal', label: 'Номинал', sortable: false }, { key: 'funded', label: 'Внесено', sortable: false },
       { key: 'balance', label: 'Остаток', sortable: false }, { key: 'status', label: 'Состояние', sortable: false, render: row => `<div class="deposit-list-status"><span>${escapeHtml(row.status)}</span>${row.statusAmount != null ? `<span class="deposit-list-status__amount">${escapeHtml(money(row.statusAmount))}</span>` : ''}</div>` },
-      { key: 'visible', label: 'Показать', sortable: false, narrow: true, header: () => programVisibilityCheck(program, true), render: row => compactCheck({
+      { key: 'visible', label: 'Показать', sortable: false, narrow: true, header: () => programVisibilityCheck(program), render: row => compactCheck({
         checked: row.visible, data: `data-deposit-row-visible="${escapeHtml(row.id)}"`, aria: `Показать карту клиенту ${row.name}`,
       }) },
     ],
@@ -1060,7 +1060,9 @@ function bindProgramTools(layer, program, settings, desktop, query, apply) {
     ${compactButton({kind:'sort',data:`data-deposit-issued-sort aria-pressed="${query.sort !== 'original'}"`,aria:'Сортировка депозитов'})}
     ${compactButton({kind:'filter',data:`data-deposit-issued-filter aria-pressed="${query.filter !== 'all'}"`,aria:'Фильтр депозитов'})}
   </div>`;
-  const [tools, queries] = setV2ZHeaderRows(layer, [toolsMarkup, queryMarkup], { desktopTitle: settings.title });
+  const visibilityMarkup = desktop ? '' : `<div data-deposit-mobile-visibility>${programVisibilityCheck(program,'Показать')}</div>`;
+  const [tools, queries, visibilityRow] = setV2ZHeaderRows(layer, [toolsMarkup, queryMarkup, visibilityMarkup], { desktopTitle: settings.title });
+  bindProgramVisibility(visibilityRow?.querySelector('[data-deposit-program-visible]'),settings.onToggle,'Настройки программы');
   queries?.querySelector('[data-deposit-issued-search]')?.addEventListener('input', event => {
     query.search = event.target.value;
     apply();
@@ -1311,7 +1313,7 @@ async function openProgramLayer(root, programId, { person = null, onChanged = ()
     layer.innerHTML = page([
       depositHeaderContext({ title: program.name || 'Депозит' }),
       v2Section('Оформленные депозиты', '<div data-deposit-issued-list></div>', {
-        accessory: desktop ? '<output data-deposit-count aria-live="polite"></output>' : programVisibilityCheck(program,true),
+        accessory: desktop ? '<output data-deposit-count aria-live="polite"></output>' : '',
       }),
       actionBlock(
         button('Удалить', { variant: 'danger', className:'ui-button--content-width', data: 'data-deposit-program-action="delete" data-ui-keyboard-action="auxiliary" title="Удалить программу"', aria: 'Удалить программу' }),
@@ -1370,7 +1372,6 @@ async function openProgramLayer(root, programId, { person = null, onChanged = ()
         } else node.addEventListener('click', open);
       });
     };
-    if (!desktop) bindProgramVisibility(layer.querySelector('[data-deposit-program-visible]'),settings.onToggle,'Настройки программы');
     bindProgramTools(layer,program,settings,desktop,query,renderIssued);
     renderIssued();
     notifyContext();

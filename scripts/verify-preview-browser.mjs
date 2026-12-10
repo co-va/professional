@@ -1949,7 +1949,18 @@ try {
   await programDetail.locator('[data-deposit-program-toolbar]').waitFor({state:'visible'});
   assert.equal(await programDetail.locator('[data-deposit-program-settings]').count(),0,'Mobile has no floating triangle');
   assert.equal(await programDetail.locator('[data-deposit-program-query] [data-deposit-program-action="copy"]').count(),1);
-  assert.equal(await programDetail.locator('[data-deposit-program-visible]').isVisible(),true);
+  const programVisibilityRow=programDetail.locator('[data-v2-z-header] [data-deposit-mobile-visibility]');
+  assert.equal(await programVisibilityRow.locator('[data-deposit-program-visible]').isVisible(),true);
+  assert.equal((await programVisibilityRow.textContent()).trim(),'Показать');
+  const visibilityOrder=await programDetail.evaluate(layer=>{
+    const row=layer.querySelector('[data-deposit-mobile-visibility]').getBoundingClientRect();
+    const search=layer.querySelector('[data-deposit-program-query]').getBoundingClientRect();
+    const title=layer.querySelector('.v2-section__title').getBoundingClientRect();
+    const card=layer.querySelector('.deposit-issued-mobile-row').getBoundingClientRect();
+    return {search:search.bottom,rowTop:row.top,rowBottom:row.bottom,titleTop:title.top,titleBottom:title.bottom,cardTop:card.top};
+  });
+  assert.ok(visibilityOrder.rowTop>=visibilityOrder.search&&visibilityOrder.titleTop-visibilityOrder.rowBottom>=8&&visibilityOrder.cardTop-visibilityOrder.titleBottom>=8,
+    'Mobile visibility is in the header with ordinary spacing above the title and cards: '+JSON.stringify(visibilityOrder));
   const mobileIssuedVisibility=programDetail.locator('.deposit-issued-mobile-row [data-deposit-row-visible="smoke-issued-1"]');
   await mobileIssuedVisibility.uncheck();
   await page.waitForFunction(()=>{const input=document.querySelector('[data-deposit-row-visible="smoke-issued-1"]');return input&&!input.disabled&&!input.checked;});
