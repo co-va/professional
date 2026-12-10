@@ -60,6 +60,8 @@ import {
   listPersonDeposits,
   loadDepositPrograms,
   saveDepositPrograms,
+  setIndividualDepositVisibility,
+  setProgramVisibility,
   updateDepositSettings,
   withdrawDeposit,
 } from './data.js';
@@ -449,14 +451,6 @@ function issuedList(items = [], desktop = false, program = {}) {
       aria: `Показать карту клиенту ${contactLabel(depositPerson(deposit))}`,
     }),
   })));
-}
-
-async function setProgramVisibility(programId, showToAll) {
-  const now = new Date().toISOString();
-  const next = getDepositPrograms().map((item) => String(item?.id) === String(programId)
-    ? { ...item, showToAll: Boolean(showToAll), updatedAt: now }
-    : item);
-  await saveDepositPrograms(next);
 }
 
 async function deleteProgram(programId) {
@@ -1110,7 +1104,7 @@ function depositInstanceSettings(root, layer, deposit, effectiveVisible, render,
     title: deposit.programName || 'Депозит',
     checked: effectiveVisible,
     onToggle: async (checked) => {
-      await updateDepositSettings(deposit.depositId, { visibleToPerson: checked });
+      await setIndividualDepositVisibility(deposit.programId, deposit.depositId, checked);
       await render();
       await onChanged?.();
       return checked;
@@ -1388,7 +1382,13 @@ async function openProgramLayer(root, programId, { person = null, onChanged = ()
           cardWrites += 1;
           syncVisibility();
           try {
-            const saved = await updateDepositSettings(id, { visibleToPerson: checked });
+            const previousDefault = program.showToAll !== false;
+            const { deposit: saved, defaultVisible } = await setIndividualDepositVisibility(program.id, id, checked);
+            if (previousDefault !== defaultVisible) {
+              // Refresh the saved overrides before interpreting inherited rows.
+              await render();
+              return checked;
+            }
             const deposit = issued.find(item => String(item.depositId) === id);
             if (deposit) deposit.visibleToPersonOverride = saved?.visibleToPersonOverride ?? checked;
             if (['shown','hidden'].includes(query.filter)) renderIssued();

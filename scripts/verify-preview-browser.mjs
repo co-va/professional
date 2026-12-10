@@ -1950,13 +1950,17 @@ try {
   await firstVisibility.uncheck();
   await page.waitForFunction(()=>document.querySelector('[data-deposit-count]')?.textContent==='3 / 2');
   assert.equal(await defaultDepositVisibility.evaluate(input=>input.indeterminate),true,'Header displays mixed visibility');
+  assert.equal(smokeDepositPrograms.find(program=>program.id==='smoke-program-0').showToAll,false,'Hiding one card makes the next card hidden by default');
+  assert.equal(issuedOverrides['smoke-issued-debt'],true,'Other already-issued cards stay visible');
+  assert.equal(issuedOverrides['smoke-issued-future'],true,'Manual mode preserves each other inherited card');
   await programDetail.locator('[data-deposit-row-visible="smoke-issued-debt"]').uncheck();
   await programDetail.locator('[data-deposit-row-visible="smoke-issued-future"]').uncheck();
   await page.waitForFunction(()=>document.querySelector('[data-deposit-count]')?.textContent==='3 / 0');
-  assert.equal(await defaultDepositVisibility.isChecked(),false,'Clearing each card clears the header even while the old program default is on');
+  assert.equal(await defaultDepositVisibility.isChecked(),false,'Clearing each card clears the header');
   assert.equal(await defaultDepositVisibility.evaluate(input=>input.indeterminate),false);
   await defaultDepositVisibility.check();
   await page.waitForFunction(()=>document.querySelector('[data-deposit-count]')?.textContent==='3 / 3');
+  assert.equal(smokeDepositPrograms.find(program=>program.id==='smoke-program-0').showToAll,true,'Show all also restores automatic visibility for future cards');
   await defaultDepositVisibility.uncheck();
   await page.waitForFunction(()=>document.querySelector('[data-deposit-count]')?.textContent==='3 / 0');
   assert.equal(await defaultDepositVisibility.isChecked(),false);
