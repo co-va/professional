@@ -298,7 +298,7 @@ try {
   let journalWorkplaces=[],journalDays=[],journalTestProcedures=[],journalTestRecords=[],journalTestEvents=[],journalDepositFailure=false,enableJournalList=false;
   let standaloneReportFixture=null;
   let journalProgramAssignment=null;
-  let issuedOverride;
+  const issuedOverrides={};
   let smokeDepositPrograms=Array.from({length:4},(_,i)=>({id:'smoke-program-'+i,name:'Тестовый депозит '+(i+1),amount:10000,amountMode:'fixed',status:'active',termMode:'indefinite'}));
   let desktopJournalReadFailure=false;
   let journalCreditTransfer=null;
@@ -517,8 +517,8 @@ try {
         url.pathname.endsWith('/auxiliary-state/finance')||url.pathname.endsWith('/auxiliary-state')?{wallets:smokeWallets,investments:[],loans:[]}:
         url.pathname.endsWith('/auxiliary-state/depositPrograms')&&r.request().method()==='PUT'?{depositPrograms:(smokeDepositPrograms=r.request().postDataJSON().value)}:
         url.pathname.endsWith('/auxiliary-state/loyalty')?{wallets:smokeWallets,depositPrograms:smokeDepositPrograms}:
-        url.pathname.endsWith('/loyalty/deposits/smoke-issued-1/settings')?{depositId:'smoke-issued-1',visibleToPersonOverride:(issuedOverride=r.request().postDataJSON()?.visibleToPerson)}:
-        url.pathname.endsWith('/loyalty/deposits')?[{depositId:'smoke-issued-1',visibleToPersonOverride:issuedOverride,programId:'smoke-program-0',programName:'Тестовый депозит 1',person:{key:'smoke-person',name:'Тестовый клиент',uei:'T001'},status:'active',balance:10000,fundedAmount:10000,cardSequence:1,fundedAt:'2026-01-01T10:00:00Z',terms:{amount:10000,amountMode:'fixed',termMode:'indefinite'},history:[{operationId:'smoke-funding',kind:'deposit-funding',direction:'in',amount:10000,occurredAt:'2026-01-01T10:00:00Z',recordedAt:'2026-01-02T10:00:00Z',origin:'application',walletName:'Наличные',recordId:'smoke-record'}]},{depositId:'smoke-issued-debt',programId:'smoke-program-0',programName:'Тестовый депозит 1',person:{key:'smoke-debt-person',name:'Долг'},status:'active',balance:20000,fundedAmount:20000,cardSequence:2,fundedAt:'2025-01-01T10:00:00Z',terms:{amount:50000,amountMode:'fixed',termMode:'dated',termStartDate:'2025-01-01',termEndDate:'2099-12-31'},history:[]},{depositId:'smoke-issued-future',programId:'smoke-program-0',programName:'Тестовый депозит 1',person:{key:'smoke-future-person',name:'Будущая карта'},status:'active',balance:20000,fundedAmount:20000,cardSequence:3,fundedAt:'2025-01-01T10:00:00Z',terms:{amount:50000,amountMode:'fixed',termMode:'dated',termStartDate:'2099-01-01',termEndDate:'2099-12-31'},history:[]}]:
+        /\/loyalty\/deposits\/smoke-issued-[^/]+\/settings$/.test(url.pathname)?{depositId:url.pathname.split('/').at(-2),visibleToPersonOverride:(issuedOverrides[url.pathname.split('/').at(-2)]=r.request().postDataJSON()?.visibleToPerson)}:
+        url.pathname.endsWith('/loyalty/deposits')?[{depositId:'smoke-issued-1',visibleToPersonOverride:issuedOverrides['smoke-issued-1'],programId:'smoke-program-0',programName:'Тестовый депозит 1',person:{key:'smoke-person',name:'Тестовый клиент',uei:'T001'},status:'active',balance:10000,fundedAmount:10000,cardSequence:1,fundedAt:'2026-01-01T10:00:00Z',terms:{amount:10000,amountMode:'fixed',termMode:'indefinite'},history:[{operationId:'smoke-funding',kind:'deposit-funding',direction:'in',amount:10000,occurredAt:'2026-01-01T10:00:00Z',recordedAt:'2026-01-02T10:00:00Z',origin:'application',walletName:'Наличные',recordId:'smoke-record'}]},{depositId:'smoke-issued-debt',visibleToPersonOverride:issuedOverrides['smoke-issued-debt'],programId:'smoke-program-0',programName:'Тестовый депозит 1',person:{key:'smoke-debt-person',name:'Долг'},status:'active',balance:20000,fundedAmount:20000,cardSequence:2,fundedAt:'2025-01-01T10:00:00Z',terms:{amount:50000,amountMode:'fixed',termMode:'dated',termStartDate:'2025-01-01',termEndDate:'2099-12-31'},history:[]},{depositId:'smoke-issued-future',visibleToPersonOverride:issuedOverrides['smoke-issued-future'],programId:'smoke-program-0',programName:'Тестовый депозит 1',person:{key:'smoke-future-person',name:'Будущая карта'},status:'active',balance:20000,fundedAmount:20000,cardSequence:3,fundedAt:'2025-01-01T10:00:00Z',terms:{amount:50000,amountMode:'fixed',termMode:'dated',termStartDate:'2099-01-01',termEndDate:'2099-12-31'},history:[]}]:
         url.pathname.endsWith('/loyalty/personal-accounts')?[{personKey:'smoke-person',hasActivity:true,balance:0,debtTotal:0,movements:[{id:'smoke-event',kind:'funding',amount:100,occurredAt:'2026-01-01T10:00:00Z'}],debts:[]}]:
         (url.pathname.endsWith('/business-state/journal') || (enableJournalList && (journalTestEvents.length || journalTestEventDeleted) && url.pathname.endsWith('/business-state')))?{records:previewRecords(),recordEvents:priceRecordEvents(),events:journalTestEvents,notes:journalTestNotes,people:journalTestPeople,uei:{
           relations:Object.fromEntries(journalTestPeople.filter(person=>person.uei).map(person=>['person:'+person.key,person.uei])),
@@ -1932,7 +1932,7 @@ try {
   const defaultDepositVisibility=programDetail.locator('thead [data-deposit-program-visible]');
   assert.equal(await defaultDepositVisibility.count(),1,'Program visibility default is in the table heading');
   assert.equal((await programDetail.locator('thead [data-table-column="visible"]').textContent()).trim(),'','Desktop uses only a checkbox in the heading');
-  assert.equal(await defaultDepositVisibility.getAttribute('aria-label'),'Показать всем по умолчанию','Checkbox keeps an accessible label');
+  assert.equal(await defaultDepositVisibility.getAttribute('aria-label'),'Показать или скрыть все карты программы','Checkbox keeps an accessible label');
   const programDelete=programDetail.locator('.v2-desktop-danger-footer [data-deposit-program-action="delete"]');
   assert.equal(await programDelete.count(),1,'Delete belongs to the single bottom danger footer');
   assert.equal(await programDelete.textContent(),'Удалить','Delete uses the approved text action');
@@ -1949,11 +1949,22 @@ try {
   const firstVisibility=programDetail.locator('[data-deposit-row-visible="smoke-issued-1"]');
   await firstVisibility.uncheck();
   await page.waitForFunction(()=>document.querySelector('[data-deposit-count]')?.textContent==='3 / 2');
+  assert.equal(await defaultDepositVisibility.evaluate(input=>input.indeterminate),true,'Header displays mixed visibility');
+  await programDetail.locator('[data-deposit-row-visible="smoke-issued-debt"]').uncheck();
+  await programDetail.locator('[data-deposit-row-visible="smoke-issued-future"]').uncheck();
+  await page.waitForFunction(()=>document.querySelector('[data-deposit-count]')?.textContent==='3 / 0');
+  assert.equal(await defaultDepositVisibility.isChecked(),false,'Clearing each card clears the header even while the old program default is on');
+  assert.equal(await defaultDepositVisibility.evaluate(input=>input.indeterminate),false);
+  await defaultDepositVisibility.check();
+  await page.waitForFunction(()=>document.querySelector('[data-deposit-count]')?.textContent==='3 / 3');
   await defaultDepositVisibility.uncheck();
   await page.waitForFunction(()=>document.querySelector('[data-deposit-count]')?.textContent==='3 / 0');
+  assert.equal(await defaultDepositVisibility.isChecked(),false);
+  assert.equal(await defaultDepositVisibility.evaluate(input=>input.indeterminate),false);
   await defaultDepositVisibility.check();
+  await page.waitForFunction(()=>document.querySelector('[data-deposit-count]')?.textContent==='3 / 3');
+  await firstVisibility.uncheck();
   await page.waitForFunction(()=>document.querySelector('[data-deposit-count]')?.textContent==='3 / 2');
-  assert.equal(await firstVisibility.isChecked(),false,'Changing the default does not overwrite a private exception');
   const issuedSearch=programDetail.locator('[data-deposit-issued-search]');
   await issuedSearch.fill('Тестовый клиент');
   assert.equal(await programDetail.locator('[data-deposit-open-row]').count(),1);
@@ -2011,7 +2022,7 @@ try {
   assert.equal(await issuedQ.count(),0,'Mobile visibility can change without opening the card');
   await mobileIssuedVisibility.check();
   await page.waitForFunction(()=>{const input=document.querySelector('[data-deposit-row-visible="smoke-issued-1"]');return input&&!input.disabled&&input.checked;});
-  console.log('PASS: Deposit program shares tools on both widths, with search, sorting, filtering, and a visibility default that preserves card exceptions');
+  console.log('PASS: Deposit program shares tools on both widths, with search, sorting, filtering, and a visibility checkbox that reflects actual card states');
   await programDetail.locator('[data-deposit-instance]').first().click();
   await issuedQ.locator('.entity-visual-card').waitFor({timeout:15000});
   await issuedQ.locator('[data-deposit-history-entry]').first().waitFor({timeout:10000});

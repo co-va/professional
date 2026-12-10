@@ -404,8 +404,8 @@ function programVisibilityCheck(program, label = '') {
   return compactCheck({
     label,
     checked: program?.showToAll !== false,
-    data: 'data-deposit-program-visible title="Видимость по умолчанию; личные настройки карт сохраняются"',
-    aria: 'Показать всем по умолчанию',
+    data: 'data-deposit-program-visible title="Показать или скрыть все карты программы"',
+    aria: 'Показать или скрыть все карты программы',
   });
 }
 
@@ -959,13 +959,6 @@ function openRootSettings(root, rerender) {
 function programSettings(root, program, { person = null, rerender = async () => {}, onChanged = () => {}, desktop = false } = {}) {
   return {
     title: program.name || 'Депозит',
-    checked: program?.showToAll !== false,
-    onToggle: async (checked) => {
-      await setProgramVisibility(program.id, checked);
-      await rerender();
-      await onChanged?.();
-      return checked;
-    },
     actions: [
       { id: 'code', onSelect: () => openProgramCodeX(program, async () => {
         await rerender();
@@ -1073,7 +1066,6 @@ function bindProgramTools(layer, program, settings, desktop, query, apply) {
       </div>`,`<div data-deposit-mobile-visibility>${programVisibilityCheck(program,'Показать')}</div>`];
   const headerRows = setV2ZHeaderRows(layer, rows, { desktopTitle: settings.title });
   const queries = (desktop ? headerRows[0] : headerRows[1])?.querySelector('[data-deposit-program-query]');
-  bindProgramVisibility(headerRows[2]?.querySelector('[data-deposit-program-visible]'),settings.onToggle,'Настройки программы');
   queries?.querySelector('[data-deposit-issued-search]')?.addEventListener('input', event => {
     query.search = event.target.value;
     apply();
@@ -1333,29 +1325,78 @@ async function openProgramLayer(root, programId, { person = null, onChanged = ()
     ]);
     const list = layer.querySelector('[data-deposit-issued-list]');
     const counter = layer.querySelector('[data-deposit-count]');
-    const updateCount = () => {
-      if (!counter) return;
+    let cardWrites = 0;
+    let bulkBusy = false;
+    const syncVisibility = () => {
       const shown = issued.filter(deposit => effectiveDepositVisibility(deposit,program)).length;
-      counter.textContent = `${issued.length} / ${shown}`;
-      counter.setAttribute('aria-label', `Оформлено депозитов: ${issued.length}. Показано клиентам: ${shown}`);
+      if (counter) {
+        counter.textContent = `${issued.length} / ${shown}`;
+        counter.setAttribute('aria-label', `Оформлено депозитов: ${issued.length}. Показано клиентам: ${shown}`);
+      }
+      const all = layer.querySelector('[data-deposit-program-visible]');
+      if (!all) return;
+      all.checked = issued.length ? shown === issued.length : program.showToAll !== false;
+      all.indeterminate = shown > 0 && shown < issued.length;
+      all.disabled = bulkBusy || cardWrites > 0;
     };
-    updateCount();
+    const applyVisibilityToProgram = async checked => {
+      bulkBusy = true;
+      layer.querySelectorAll('[data-deposit-row-visible]').forEach(control => { control.disabled = true; });
+      const notUpdated = [];
+      let error = null;
+      try {
+        if ((program.showToAll !== false) !== checked) await setProgramVisibility(program.id, checked);
+        // Cards without an override already follow the program. Write only
+        // existing exceptions that differ from the explicit all-cards action.
+        for (const deposit of issued) {
+          if (typeof deposit.visibleToPersonOverride !== 'boolean' || deposit.visibleToPersonOverride === checked) continue;
+          try {
+            await updateDepositSettings(deposit.depositId, { visibleToPerson: checked });
+          } catch {
+            notUpdated.push(deposit.depositId);
+          }
+        }
+        if (notUpdated.length) error = new Error(`Не удалось изменить видимость части карт: ${notUpdated.length}.`);
+      } catch (cause) {
+        error = cause;
+      } finally {
+        try {
+          await render();
+          await onChanged?.();
+        } catch (cause) {
+          error ||= cause;
+        } finally {
+          bulkBusy = false;
+          layer.querySelectorAll('[data-deposit-row-visible]').forEach(control => { control.disabled = false; });
+          if (error) syncVisibility();
+        }
+      }
+      if (error) throw error;
+      return checked;
+    };
     let openingDeposit = false;
     const renderIssued = () => {
       const current = displayedDeposits(issued,program,query);
       list.innerHTML = (desktop || current.length ? issuedList(current,desktop,program) : '') +
         (!current.length ? (issued.length ? emptyState('Карты не найдены','Измените поиск или фильтр.') : emptyState('Депозитов пока нет','Оформленные депозиты этой программы появятся здесь.')) : '');
-      if (desktop) bindProgramVisibility(list.querySelector('[data-deposit-program-visible]'),settings.onToggle,'Настройки программы');
+      if (desktop) bindProgramVisibility(list.querySelector('[data-deposit-program-visible]'),applyVisibilityToProgram,'Настройки программы');
+      syncVisibility();
       list.querySelectorAll('[data-deposit-row-visible]').forEach(control => {
+        control.disabled = bulkBusy;
         bindProgramVisibility(control, async checked => {
           const id = control.dataset.depositRowVisible;
-          const saved = await updateDepositSettings(id, { visibleToPerson: checked });
-          const deposit = issued.find(item => String(item.depositId) === id);
-          const resolved = saved ? effectiveDepositVisibility(saved, program) : checked;
-          if (deposit) deposit.visibleToPersonOverride = saved?.visibleToPersonOverride ?? checked;
-          updateCount();
-          if (['shown','hidden'].includes(query.filter)) renderIssued();
-          return resolved;
+          cardWrites += 1;
+          syncVisibility();
+          try {
+            const saved = await updateDepositSettings(id, { visibleToPerson: checked });
+            const deposit = issued.find(item => String(item.depositId) === id);
+            if (deposit) deposit.visibleToPersonOverride = saved?.visibleToPersonOverride ?? checked;
+            if (['shown','hidden'].includes(query.filter)) renderIssued();
+            return deposit ? effectiveDepositVisibility(deposit, program) : checked;
+          } finally {
+            cardWrites -= 1;
+            syncVisibility();
+          }
         }, 'Настройки карты');
       });
       list.querySelectorAll('[data-deposit-instance]').forEach((node) => {
@@ -1384,6 +1425,7 @@ async function openProgramLayer(root, programId, { person = null, onChanged = ()
       });
     };
     bindProgramTools(layer,program,settings,desktop,query,renderIssued);
+    if (!desktop) bindProgramVisibility(layer.querySelector('[data-deposit-program-visible]'),applyVisibilityToProgram,'Настройки программы');
     renderIssued();
     notifyContext();
   };
