@@ -4891,23 +4891,34 @@ try {
     await page.setViewportSize(viewport);
     await page.goto(new URL('#journal',target).href);
     await profilePhoto.click();
-    const profileData=profileTools.locator('[data-profile-data-entry]');
-    await profileData.waitFor({state:'visible'});
+    const profileCard=profileSurface.locator('[data-profile-card]');
+    const workplaceCard=profileSurface.locator('.v2-profile-workplaces [data-workplace]').first();
+    await profileCard.waitFor({state:'visible'});
+    await workplaceCard.waitFor({state:'visible'});
+    assert.ok(await profileCard.evaluate(node=>Boolean(node.compareDocumentPosition(node.closest('[data-v2-workspace-surface]').querySelector('[data-workplace]'))&Node.DOCUMENT_POSITION_FOLLOWING)),
+      'Profile card comes before workplaces, in the same view');
     if (viewport.width<768) {
-      await profileTools.locator('[data-profile-mobile-toolbar] [data-profile-workplace-add]').waitFor({state:'visible'});
-      assert.equal(await profileTools.locator('[data-profile-mobile-toolbar] [data-profile-tool="appearance"]').count(),1);
-      assert.equal(await profileTools.locator('[data-profile-mobile-account-tools] [data-profile-tool="password"]').count(),1);
+      const first=profileTools.locator('[data-profile-mobile-toolbar]');
+      const second=profileTools.locator('[data-profile-mobile-account-tools]');
+      for(const selector of ['[data-profile-workplaces-jump]','[data-profile-tool="controls"]','[data-profile-tool="logout"]'])
+        await first.locator(selector).waitFor({state:'visible'});
+      for(const selector of ['[data-profile-tool="appearance"]','[data-profile-tool="password"]','[data-profile-workplace-add]'])
+        await second.locator(selector).waitFor({state:'visible'});
+      const rows=await profileTools.evaluate(header=>{
+        const top=header.querySelector('[data-profile-mobile-toolbar]').getBoundingClientRect();
+        const lower=header.querySelector('[data-profile-mobile-account-tools]').getBoundingClientRect();
+        return lower.top>=top.bottom;
+      });
+      assert.ok(rows,'Profile controls and add are in a distinct lower header row');
       assert.equal(await page.locator('[data-v2-workspace-primary]').count(),0,'Add is only in the Profile Z header');
       assert.equal(await profileSurface.locator('[data-profile-settings]').count(),0,'No triangle source on mobile');
     } else await profileTools.locator('[data-profile-desktop-add]').waitFor({state:'visible'});
-    await profileSurface.locator('.v2-profile-workplaces [data-workplace]').first().waitFor({state:'visible'});
-    assert.equal(await profileSurface.locator('[data-profile-card]').count(),0,'No intermediary profile card');
-    await profileData.click();
+    await profileCard.click();
     const profileEditor=page.locator('[data-profile-data-form]');
     await profileEditor.waitFor({state:'visible'});
     await profileEditor.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   }
-  console.log('PASS: Avatar opens the profile and workplaces without an intermediary card on Mobile and Desktop');
+  console.log('PASS: Avatar opens the combined profile and workplaces, with mobile controls in two rows');
 
   assert.equal(errors.length,0,errors.join('\n'));
 } finally {await browser.close();}
