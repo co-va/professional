@@ -140,6 +140,41 @@ export async function saveDepositPrograms(next=[]){
   return getDepositPrograms();
 }
 
+export async function setProgramVisibility(programId, showToAll) {
+  const next = getDepositPrograms().map((item) => String(item?.id) === String(programId)
+    ? { ...item, showToAll: Boolean(showToAll) }
+    : item);
+  await saveDepositPrograms(next);
+}
+
+// Leave already-issued cards as they are when moving from automatic to
+// manual visibility. Only inherited visible cards need an explicit value.
+let individualVisibilityWrites = Promise.resolve();
+export function setIndividualDepositVisibility(programId, depositId, visibleToPerson) {
+  const write = individualVisibilityWrites.then(async () => {
+    await loadDepositPrograms();
+    const program = getDepositPrograms().find(item => text(item.id) === text(programId));
+    if (!program) throw new Error('Депозитная программа не найдена.');
+    if (!visibleToPerson && program.showToAll !== false) {
+      const issued = (await listAllDeposits()).filter(item => text(item.programId) === text(programId));
+      const preserved = [];
+      for (const card of issued) {
+        if (text(card.depositId) === text(depositId) || typeof card.visibleToPersonOverride === 'boolean') continue;
+        const saved = await updateDepositSettings(card.depositId, { visibleToPerson: true });
+        if (saved?.visibleToPersonOverride !== true) throw new Error('Не удалось сохранить видимость ранее оформленной карты.');
+        preserved.push(text(card.depositId));
+      }
+      const deposit = await updateDepositSettings(depositId, { visibleToPerson: false });
+      await setProgramVisibility(programId, false);
+      return { deposit, defaultVisible: false, preserved };
+    }
+    const deposit = await updateDepositSettings(depositId, { visibleToPerson });
+    return { deposit, defaultVisible: program.showToAll !== false };
+  });
+  individualVisibilityWrites = write.catch(() => {});
+  return write;
+}
+
 export async function listPersonDeposits(personKey='',asOf=''){
   const key=text(personKey);
   if(!key)return [];
