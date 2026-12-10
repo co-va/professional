@@ -4972,16 +4972,13 @@ try {
       console.log('PASS: Managed LIVE status opens a compact X; tariff selection still opens a Q');
     } else {
       await profileTools.locator('[data-profile-desktop-add]').waitFor({state:'visible'});
-      await page.locator('[data-desktop-logout]').click();
-      const confirmation=page.getByRole('dialog',{name:'Вы уверены, что хотите выйти?',exact:true});
-      await confirmation.locator('[data-cancel-profile-logout]').click();
-      await confirmation.waitFor({state:'detached'});
+      await checkProfileExit(page.locator('[data-desktop-logout]'));
     }
     assert.equal(await page.locator('[data-desktop-workplaces], [data-profile-workplaces-jump]').count(),0,'No redundant Home in the profile');
     await profileCard.click();
     const profileEditor=page.locator('[data-profile-data-form]');
     await profileEditor.waitFor({state:'visible'});
-    if(viewport.width<768)assert.equal(await page.locator('[data-profile-change-password]').count(),0);
+    assert.equal(await page.locator('[data-profile-change-password]').count(),0);
     await profileEditor.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
     await profileEditor.waitFor({state:'detached'});
     await profileTools.locator(viewport.width<768?'[data-profile-tool="appearance"]':'[data-profile-desktop-action="appearance"]').click();
@@ -5015,6 +5012,7 @@ try {
     await cardAppearance.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
     await cardAppearance.waitFor({state:'detached'});
   }
+  console.log('PASS: Profile exit icon uses one anchored account menu on Mobile and Desktop and opens the existing password and confirmation X flows');
   console.log('PASS: Shared appearance editor puts compact Add Photo in Q, Delete left and Replace right, with background chevrons on both widths');
   console.log('PASS: Avatar opens the combined profile and workplaces, with mobile controls in two rows');
 

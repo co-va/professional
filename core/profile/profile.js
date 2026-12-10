@@ -1,7 +1,6 @@
 import { ADD_ICON, VIEW_ICON } from '../../ui/buttons/index.js';
-import { button, compactButton, setV2ZHeaderRows, collectRepeatedField, entityVisualCard, escapeHtml, field, modal, mountModal, openEntityCardAppearanceQ, openSharedProfileDataEditor, openSharedProfileSettingsMenu, openSharedPasswordAction, page, repeatedField, searchableSelect, select, textareaField, v2HorizontalRail, v2Section, workspaceHeaderContext } from '../../ui/ui.js';
+import { button, compactButton, setV2ZHeaderRows, collectRepeatedField, entityVisualCard, escapeHtml, field, modal, mountModal, openEntityCardAppearanceQ, openSharedProfileDataEditor, openSharedProfileSettingsMenu, page, repeatedField, searchableSelect, select, textareaField, v2HorizontalRail, v2Section, workspaceHeaderContext } from '../../ui/ui.js';
 import { canUseCapability, getAccess, getLimit, loadAccess, requestLiveMode } from '../../core/access.js';
-import { changePassword } from '../../core/auth.js';
 import { getProfessionCatalog, getProfile, saveProfile as saveProfileData } from './data.js';
 import { getWorkplaces, saveWorkplaces, upsertWorkplace } from './workplaces/data.js';
 import { bindWorkplaceForm, workplaceForm } from './workplaces/workplaces.js';
@@ -135,10 +134,6 @@ function openProfileData(root,navigateBack,options={}){
         const form=layer.querySelector('[data-profile-data-form]');
         const save=layer.querySelector('[data-save-profile]');
         if(form&&save){
-          form.insertAdjacentHTML('beforeend',button('Изменить пароль',{variant:'outline',data:'data-profile-change-password'}));
-          const password=form.querySelector('[data-profile-change-password]');
-          password.addEventListener('click',()=>openSharedPasswordAction({onSubmit:({currentPassword,newPassword})=>changePassword(currentPassword,newPassword)}));
-          moveDesktopQTool(password);
           form.id ||= 'profile-data-'+crypto.randomUUID();
           save.setAttribute('form',form.id);
           moveDesktopQTool(save);
@@ -269,8 +264,7 @@ function profileSettingsActions(root,navigateBack,options={}){
       {id:'controls',label:'Документы / Уведомления',onSelect:()=>import('./account-controls.js').then(({openAccountControlsModal})=>openAccountControlsModal())},
       {id:'logout',label:'Выход',variant:'danger',onSelect:(event)=>{
         const anchor=event?.currentTarget;
-        return import('./account-controls.js').then(({openProfileExitMenu,openLogoutConfirmation})=>
-          anchor?openProfileExitMenu(anchor):openLogoutConfirmation());
+        return import('./account-controls.js').then(({openProfileExitMenu})=>openProfileExitMenu(anchor));
       }},
   ];
 }

@@ -262,7 +262,7 @@ export function openProfileExitMenu(anchor) {
   return layer;
 }
 
-export function openLogoutConfirmation() {
+function openLogoutConfirmation() {
   const title = 'Вы уверены, что хотите выйти?';
   const layer = mountModal(document.body, modal(
     '<div class="modal-title"><h2>' + title + '</h2></div><div class="modal-actions">' +
