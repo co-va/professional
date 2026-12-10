@@ -1948,7 +1948,9 @@ try {
   await programs.locator('[data-deposit-program]').first().click();
   await programDetail.locator('[data-deposit-program-toolbar]').waitFor({state:'visible'});
   assert.equal(await programDetail.locator('[data-deposit-program-settings]').count(),0,'Mobile has no floating triangle');
-  assert.equal(await programDetail.locator('[data-deposit-program-query] [data-deposit-program-action="copy"]').count(),1);
+  const copyInSearch=programDetail.locator('[data-deposit-program-query] [data-deposit-program-action="copy"]');
+  assert.equal(await copyInSearch.count(),1);
+  assert.equal(await copyInSearch.evaluate(node=>getComputedStyle(node).borderTopWidth),'0px','Copy in search has no outline');
   const programVisibilityRow=programDetail.locator('[data-v2-z-header] [data-deposit-mobile-visibility]');
   assert.equal(await programVisibilityRow.locator('[data-deposit-program-visible]').isVisible(),true);
   assert.equal((await programVisibilityRow.textContent()).trim(),'Показать');
@@ -1962,6 +1964,7 @@ try {
   assert.ok(visibilityOrder.rowTop>=visibilityOrder.search&&visibilityOrder.titleTop-visibilityOrder.rowBottom>=8&&visibilityOrder.cardTop-visibilityOrder.titleBottom>=8,
     'Mobile visibility is in the header with ordinary spacing above the title and cards: '+JSON.stringify(visibilityOrder));
   const mobileIssuedVisibility=programDetail.locator('.deposit-issued-mobile-row [data-deposit-row-visible="smoke-issued-1"]');
+  assert.ok(await mobileIssuedVisibility.evaluate(input=>Boolean(input.closest('.list-entry__content')?.querySelector('[data-deposit-instance]'))&&!input.closest('[data-deposit-instance]')),'Independent checkbox is inside the V2 card, not outside or inside its opening button');
   await mobileIssuedVisibility.uncheck();
   await page.waitForFunction(()=>{const input=document.querySelector('[data-deposit-row-visible="smoke-issued-1"]');return input&&!input.disabled&&!input.checked;});
   assert.equal(await issuedQ.count(),0,'Mobile visibility can change without opening the card');

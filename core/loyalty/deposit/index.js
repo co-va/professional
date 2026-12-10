@@ -1,5 +1,5 @@
 import { dataTable, setSharedActionVisible } from '../../../ui/page/page.js';
-import { DATA_EXCHANGE_ICON, VIEW_ICON, PROGRAM_DUPLICATE_ICON } from '../../../ui/buttons/index.js';
+import { DATA_EXCHANGE_ICON, VIEW_ICON } from '../../../ui/buttons/index.js';
 import { moveDesktopQTool } from '../../../ui/v2/z-layout.js';
 import { isV2DesktopWorkspace } from '../../../ui/v2/geometry.js';
 import { compactCheck } from '../../../ui/selection/check-list.js';
@@ -429,22 +429,26 @@ function issuedList(items = [], desktop = false, program = {}) {
         status: fundingState?.label ?? depositStatusLabel(deposit.status), statusAmount: fundingState?.amount ?? null };
     }),
   });
-  return v2ListEntries(items.map((deposit) => `<div class="deposit-issued-mobile-row">${v2ListEntry({
+  return v2ListEntries(items.map((deposit) => v2ListEntry({
     title: contactLabel(depositPerson(deposit)),
     subtitle: depositUei(deposit),
     rightTop: money(deposit?.balance),
     rightBottom: deposit?.status === 'active' && depositFundingProgress(deposit).fixed
       ? (depositFundingProgress(deposit).paid ? 'Оплачено' : 'К оплате ' + money(depositFundingProgress(deposit).due))
       : depositStatusLabel(deposit?.status),
-    interactive: true,
+    interactive: false,
     initial: '',
-    data: `data-deposit-instance="${escapeHtml(deposit.depositId)}"`,
-    aria: `Открыть депозит ${contactLabel(depositPerson(deposit))}`,
-  })}${compactCheck({
-    checked: effectiveDepositVisibility(deposit, program),
-    data: `data-deposit-row-visible="${escapeHtml(deposit.depositId)}"`,
-    aria: `Показать карту клиенту ${contactLabel(depositPerson(deposit))}`,
-  })}</div>`));
+    className:'deposit-issued-mobile-row',
+    mainAction: {
+      data: `data-deposit-instance="${escapeHtml(deposit.depositId)}"`,
+      aria: `Открыть депозит ${contactLabel(depositPerson(deposit))}`,
+    },
+    selectionControl: compactCheck({
+      checked: effectiveDepositVisibility(deposit, program),
+      data: `data-deposit-row-visible="${escapeHtml(deposit.depositId)}"`,
+      aria: `Показать карту клиенту ${contactLabel(depositPerson(deposit))}`,
+    }),
+  })));
 }
 
 async function setProgramVisibility(programId, showToAll) {
@@ -1055,7 +1059,7 @@ function bindProgramTools(layer, program, settings, desktop, query, apply) {
     </div>`;
   const toolsMarkup = desktop ? `<div class="v2-desktop-tool-row">${top}</div>` : top;
   const queryMarkup = `<div class="ui-header-query" data-deposit-program-query>
-    ${button(PROGRAM_DUPLICATE_ICON, { variant: 'secondary', className: 'v2-desktop-tool-icon v2-desktop-tool-icon--unfilled', data: 'data-deposit-program-action="copy" title="Дублирование программы"', aria: 'Дублирование программы' })}
+    ${compactButton({ kind:'program-copy', data:'data-deposit-program-action="copy" title="Дублирование программы"' })}
     <div class="people-search ui-search-field">${field({name:'issuedDepositSearch',type:'search',placeholder:'Поиск',value:query.search,autocomplete:'off',data:'data-deposit-issued-search',aria:'Поиск оформленных депозитов'})}</div>
     ${compactButton({kind:'sort',data:`data-deposit-issued-sort aria-pressed="${query.sort !== 'original'}"`,aria:'Сортировка депозитов'})}
     ${compactButton({kind:'filter',data:`data-deposit-issued-filter aria-pressed="${query.filter !== 'all'}"`,aria:'Фильтр депозитов'})}
