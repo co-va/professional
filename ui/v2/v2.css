@@ -2547,7 +2547,9 @@
  .v2-app--workspace [data-q-compact-header][data-q-title-with-back]>[data-v2-q-header] .desktop-q-heading>.v2-q-title{margin:0;font-size:clamp(15px,4.7vw,20px);line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
  .v2-app--workspace [data-q-compact-header][data-q-title-with-back]>[data-v2-q-header] .desktop-q-toolbar{grid-column:1/-1;grid-row:2;display:flex;align-items:center;justify-content:flex-end;min-height:var(--ui-button-height)}
  .v2-app--workspace [data-q-compact-header][data-q-title-with-back]>[data-v2-q-header] [data-q-control-row]{grid-column:1/-1;grid-row:2}
- .v2-app--workspace [data-q-compact-header][data-q-title-with-back] .desktop-q-action-slot[hidden]{display:none!important}
+ .v2-app--workspace [data-q-compact-header][data-q-title-with-back] .desktop-q-action-slot:is([hidden],[data-ui-action-hidden]){display:none!important}
+ .v2-app--workspace [data-q-compact-header][data-q-title-with-back]>[data-v2-q-header]:has(.desktop-q-toolbar:has(>.desktop-q-action-slot):not(:has(>.desktop-q-action-slot:not([hidden],[data-ui-action-hidden])))):not(:has([data-desktop-q-secondary-tools])){grid-template-rows:var(--ui-button-height)}
+ .v2-app--workspace [data-q-compact-header][data-q-title-with-back]>[data-v2-q-header] .desktop-q-toolbar:has(>.desktop-q-action-slot):not(:has(>.desktop-q-action-slot:not([hidden],[data-ui-action-hidden]))){display:none}
  .v2-app--workspace [data-q-compact-header][data-q-title-with-back] .desktop-q-action-slot>.ui-button{width:max-content;max-width:100%;white-space:nowrap}
  .v2-app--workspace [data-q-compact-header][data-q-title-with-back]>[data-v2-q-header] [data-q-primary-leading]{justify-content:flex-start;gap:var(--v2-surface-header-spacing)}
  .v2-app--workspace [data-q-compact-header][data-q-title-with-back]>[data-v2-q-header] [data-q-primary-leading]>.desktop-q-h-action{margin-inline-start:auto;width:max-content;max-width:100%;white-space:nowrap}

@@ -274,6 +274,14 @@ export function moveDesktopQTool(control, { desktopLabel = '', compactHeader = f
   return true;
 }
 
+// Keep a submit control connected to the same form after moving it into the Q header.
+export function moveQFormSave(form, control) {
+  if (!form || !control || !moveDesktopQTool(control, { actionBelowTitle: true })) return false;
+  form.id ||= 'q-form-'+crypto.randomUUID();
+  control.setAttribute('form', form.id);
+  return true;
+}
+
 export function placeQTitleWithBack(layer) {
   const title = layer?.querySelector('[data-v2-q-header-content] > .v2-q-title');
   const sheet = title?.closest('.v2-layer--standard');

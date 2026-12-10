@@ -4922,6 +4922,27 @@ try {
     await password.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
     await password.waitFor({state:'detached'});
   }
+  async function checkProfileFormHeader(dialog,inputSelector,saveSelector,mobile,noDraftYet=true) {
+    const input=dialog.locator(inputSelector);
+    const save=dialog.locator(saveSelector);
+    await input.waitFor({state:'visible'});
+    assert.equal(await save.isVisible(),!noDraftYet);
+    const original=await input.inputValue();
+    await input.fill(original+' Проверка');
+    await save.waitFor({state:'visible'});
+    assert.equal(await save.evaluate(node=>Boolean(node.form&&node.closest('[data-v2-q-header]'))),true,
+      'Save stays associated with the form in the header');
+    const g=await dialog.evaluate((q,{saveSelector,mobile})=>{
+      const rect=selector=>q.querySelector(selector)?.getBoundingClientRect().toJSON();
+      return {title:rect('.v2-q-title'),dismiss:rect(mobile?'[data-v2-z-dismiss]':'[data-v2-q-close]'),
+        action:rect(saveSelector),body:rect('[data-v2-q-body]'),tools:rect('.desktop-q-toolbar')};
+    },{saveSelector,mobile});
+    assert.ok(Math.abs(g.title.top+g.title.bottom-g.dismiss.top-g.dismiss.bottom)<12 &&
+      g.action.top>=Math.max(g.title.bottom,g.dismiss.bottom) && g.action.bottom<=g.body.top+2 &&
+      Math.abs(g.action.right-g.tools.right)<2,'Title and Back share row one; Save is right on row two: '+JSON.stringify(g));
+    await input.fill(original);
+    await save.waitFor({state:'hidden'});
+  }
   for(const viewport of [{width:390,height:844},{width:1280,height:900}]){
     await page.setViewportSize(viewport);
     await page.goto(new URL('?profile-smoke='+viewport.width+'#journal',target).href);
@@ -4992,8 +5013,14 @@ try {
     const profileEditor=page.locator('[data-profile-data-form]');
     await profileEditor.waitFor({state:'visible'});
     assert.equal(await page.locator('[data-profile-change-password]').count(),0);
+    await checkProfileFormHeader(page.getByRole('dialog',{name:'Данные профиля',exact:true}),'[name="profileName"]','[data-save-profile]',viewport.width<768);
     await profileEditor.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
     await profileEditor.waitFor({state:'detached'});
+    await workplaceCard.click();
+    const workplaceEditor=page.getByRole('dialog',{name:'Рабочее пространство',exact:true});
+    await checkProfileFormHeader(workplaceEditor,'[name="workplaceName"]','[data-workplace-primary]',viewport.width<768);
+    await workplaceEditor.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+    await workplaceEditor.waitFor({state:'detached'});
     await profileTools.locator(viewport.width<768?'[data-profile-tool="appearance"]':'[data-profile-desktop-action="appearance"]').click();
     const cardAppearance=page.getByRole('dialog',{name:'Вид',exact:true});
     await cardAppearance.locator('[data-card-tab="photo"]').click();
@@ -5026,6 +5053,7 @@ try {
     await cardAppearance.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
     await cardAppearance.waitFor({state:'detached'});
   }
+  console.log('PASS: Profile and Workplace editors share the same title and conditional Save rows on both widths');
   console.log('PASS: Profile exit icon uses one anchored account menu on Mobile and Desktop and opens the existing password and confirmation X flows');
   console.log('PASS: Shared appearance editor puts compact Add Photo in Q, Delete left and Replace right, with background chevrons on both widths');
   console.log('PASS: Avatar opens the combined profile and workplaces, with mobile controls in two rows');

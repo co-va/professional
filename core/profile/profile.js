@@ -10,7 +10,6 @@ import { loadProfileState } from './runtime.js';
 import { loadOperationalState } from '../runtime/operational-state.js';
 import { isV2DesktopWorkspace } from '../../ui/v2/geometry.js';
 import { bindDesktopRailControls } from '../../ui/v2/horizontal-affordance.js';
-import { moveDesktopQTool } from '../../ui/v2/z-layout.js';
 
 const EXPERIENCES=['Без опыта','До 1 года','1–3 года','3–5 лет','5–10 лет','10–15 лет','15–20 лет','Более 20 лет'];
 const fullName=p=>[p.name,p.surname].filter(Boolean).join(' ')||'Ваш профиль';
@@ -130,15 +129,6 @@ function openProfileData(root,navigateBack,options={}){
     persist:saveProfileData,
     onSaved:()=>renderProfile(root,navigateBack,options),
     onOpen:(layer)=>{
-      if(isV2DesktopWorkspace(layer.closest('[data-v2-app]'))){
-        const form=layer.querySelector('[data-profile-data-form]');
-        const save=layer.querySelector('[data-save-profile]');
-        if(form&&save){
-          form.id ||= 'profile-data-'+crypto.randomUUID();
-          save.setAttribute('form',form.id);
-          moveDesktopQTool(save);
-        }
-      }
       if(!accountEmail)return;
       const primary=layer.querySelector('[data-repeated-name="profileEmails"] [data-repeated-row] input[name="profileEmails"]');
       if(!primary)return;

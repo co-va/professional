@@ -1,6 +1,6 @@
 import { actionBlock, button, compactButton, openNotice, collectLinks, colorPicker, escapeHtml, field, initColorPickers, initLinks, initTimePickers, links, mountModal, modal, phoneField, select, textareaField, timePicker } from '../../../ui/ui.js';
 import { compactCheck } from '../../../ui/selection/check-list.js';
-import { moveDesktopQTool } from '../../../ui/v2/z-layout.js';
+import { moveQFormSave } from '../../../ui/v2/z-layout.js';
 import { isV2DesktopWorkspace } from '../../../ui/v2/geometry.js';
 import { getProfile } from '../data.js';
 import { canUseCapability } from '../../access.js';
@@ -181,12 +181,8 @@ export function bindWorkplaceForm(root,existing=null,{onSaved=()=>{},onDeleted=(
 
   const primary=root.querySelector('[data-workplace-primary]');
   const primaryActions=primary?.closest('.modal-actions');
+  moveQFormSave(form,primary);
   if(isV2DesktopWorkspace(root.closest('[data-v2-app]'))){
-    if(primary){
-      form.id ||= 'workplace-data-'+crypto.randomUUID();
-      primary.setAttribute('form',form.id);
-      moveDesktopQTool(primary);
-    }
     // Reuse the two existing Q tool rows without moving the content baseline.
     const toolbar=root.querySelector('[data-v2-q-header-content] > .desktop-q-toolbar');
     const top=form.querySelector('.workplace-booking-top');
@@ -222,7 +218,7 @@ export function bindWorkplaceForm(root,existing=null,{onSaved=()=>{},onDeleted=(
     }
   }
   const initial=formSnapshot(form);
-  let dirty=!existing;
+  let dirty=false;
 
   const syncPrimary=()=>{
     if(!primary)return;
@@ -230,7 +226,7 @@ export function bindWorkplaceForm(root,existing=null,{onSaved=()=>{},onDeleted=(
     if(primaryActions)primaryActions.hidden=!dirty;
   };
   const syncDirty=()=>{
-    dirty=!existing||formSnapshot(form)!==initial;
+    dirty=formSnapshot(form)!==initial;
     syncPrimary();
   };
 
