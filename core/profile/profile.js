@@ -266,9 +266,12 @@ function profileSettingsActions(root,navigateBack,options={}){
   return [
       ...commercialActions,
       {id:'appearance',label:'Вид',onSelect:()=>openProfileAppearanceQ(root,{navigateBack,options})},
-      {id:'password',label:'Изменить пароль',onSelect:()=>openSharedPasswordAction({onSubmit:({currentPassword,newPassword})=>changePassword(currentPassword,newPassword)})},
       {id:'controls',label:'Документы / Уведомления',onSelect:()=>import('./account-controls.js').then(({openAccountControlsModal})=>openAccountControlsModal())},
-      {id:'logout',label:'Выход',variant:'danger',onSelect:()=>import('./account-controls.js').then(({openLogoutConfirmation})=>openLogoutConfirmation())},
+      {id:'logout',label:'Выход',variant:'danger',onSelect:(event)=>{
+        const anchor=event?.currentTarget;
+        return import('./account-controls.js').then(({openProfileExitMenu,openLogoutConfirmation})=>
+          anchor?openProfileExitMenu(anchor):openLogoutConfirmation());
+      }},
   ];
 }
 
@@ -331,7 +334,6 @@ function openWorkplace(root,existing,navigateBack,options={}){
   openWorkplaceQ(root,existing,navigateBack,options);
 }
 
-const PROFILE_KEY_ICON='<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="4"/><path d="m11 11 8 8m-3-3 2-2m0 4 2-2"/></svg>';
 const PROFILE_BELL_ICON='<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18s-3-2-3-9"/><path d="M10 21h4"/></svg>';
 const PROFILE_EXIT_ICON='<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4m7 14 5-5-5-5m5 5H9"/></svg>';
 
@@ -343,7 +345,7 @@ function renderMobileProfileTools(root,navigateBack,options,workplacesAllowed){
   ].join('');
   const other=actions.filter(action=>!['controls','logout','demo-status'].includes(action.id)).map(action=>{
     const data='data-profile-tool="'+action.id+'" title="'+escapeHtml(action.label)+'"';
-    const label=action.id==='appearance'?VIEW_ICON:action.id==='password'?PROFILE_KEY_ICON:action.id==='live-tools'?'LIVE':'DEMO';
+    const label=action.id==='appearance'?VIEW_ICON:action.id==='live-tools'?'LIVE':'DEMO';
     return button(label,{variant:'secondary',className:'ui-button--content-width',data,aria:action.label,disabled:Boolean(action.disabled)});
   }).join('')+(workplacesAllowed?button(ADD_ICON,{data:'data-profile-workplace-add title="Добавить рабочее пространство"',aria:'Добавить рабочее пространство'}):'');
   const rows=setV2ZHeaderRows(root,[

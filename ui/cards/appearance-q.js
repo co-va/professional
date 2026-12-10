@@ -78,14 +78,15 @@ export function openEntityCardAppearanceQ(root, {
       data: 'data-card-q-save',
       aria: 'Сохранить вид карты',
     });
+    const photoAction = `<div data-card-photo-heading${desktop?' class="desktop-q-action-slot"':''} hidden></div>`;
     const selectors = `<div class="entity-card-appearance-q__selectors"${desktop ? ' data-desktop-q-secondary-tools data-v2-layer-gesture-ignore' : ''}>${typeSelector}${targetSelector}</div>`;
     if (desktop) {
       // The shared Q reserves the title/close line even without a title.
       // Save and selectors occupy fixed tool rows above the sole body constructor.
-      headerHost.innerHTML = `<div class="desktop-q-toolbar" data-v2-layer-gesture-ignore>${actionBlock(saveMarkup, { className: 'desktop-q-action-slot' })}</div>${selectors}`;
+      headerHost.innerHTML = `<div class="desktop-q-toolbar" data-v2-layer-gesture-ignore>${photoAction}${actionBlock(saveMarkup, { className: 'desktop-q-action-slot' })}</div>${selectors}`;
       host.innerHTML = '<div data-entity-card-appearance-constructor></div>';
     } else {
-      headerHost.innerHTML = typeSelector || targetSelector ? selectors : '';
+      headerHost.innerHTML = photoAction + (typeSelector || targetSelector ? selectors : '');
       host.innerHTML = `<div data-entity-card-appearance-constructor></div>${actionBlock(saveMarkup)}`;
     }
 
@@ -115,6 +116,7 @@ export function openEntityCardAppearanceQ(root, {
       photo: editor.photo || '',
       photoPosition: editor.photoPosition || '50% 50%',
       allowPhoto: canEditPhoto,
+      photoActionsHost: headerHost.querySelector('[data-card-photo-heading]'),
       onSave: async ({ appearance, photo }) => {
         await save({ type, target, appearance, photo, editor });
         layer.v2Close?.();

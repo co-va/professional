@@ -1,6 +1,6 @@
-import { apiRequest, logout } from '../../core/auth.js';
+import { apiRequest, changePassword, logout } from '../../core/auth.js';
 import { disablePlatformPush, enablePlatformPush, getPlatformPushState } from '../../core/platform-notices.js';
-import { button, compactButton, documentTile, documentTiles, emptyState, escapeHtml, field, modal, mountModal, openDocumentViewer, v2Section } from '../../ui/ui.js';
+import { button, compactButton, documentTile, documentTiles, emptyState, escapeHtml, field, modal, mountModal, openDocumentViewer, openSharedPasswordAction, v2Section } from '../../ui/ui.js';
 import { notificationSettings } from '../../ui/settings/index.js';
 import { placeQTitleWithBack } from '../../ui/v2/z-layout.js';
 
@@ -237,6 +237,29 @@ export async function renderAccountControlsPanel(root){
   }catch(error){
     root.innerHTML=emptyState('Раздел недоступен',error instanceof Error?error.message:'Не удалось загрузить данные');
   }
+}
+
+export function openProfileExitMenu(anchor) {
+  if (!anchor) return null;
+  anchor.dataset.v2AnchorWidth = '190';
+  const layer = mountModal(anchor, modal(
+    '<div class="desktop-q-action-menu" data-profile-exit-menu>' +
+      button('Заменить пароль', { variant: 'secondary', data: 'data-profile-exit-password' }) +
+      button('Выход', { variant: 'danger', className: 'ui-action-delete-text', data: 'data-profile-exit-confirm' }) +
+    '</div>', { variant: 'x', xRole: 'picker', className: 'desktop-q-action-popup', title: 'Действия аккаунта' },
+  ));
+  layer?.querySelector('[data-profile-exit-password]')?.addEventListener('click', () => {
+    layer.v2Close?.();
+    openSharedPasswordAction({
+      title: 'Заменить пароль',
+      onSubmit: ({currentPassword,newPassword}) => changePassword(currentPassword,newPassword),
+    });
+  });
+  layer?.querySelector('[data-profile-exit-confirm]')?.addEventListener('click', () => {
+    layer.v2Close?.();
+    openLogoutConfirmation();
+  });
+  return layer;
 }
 
 export function openLogoutConfirmation() {

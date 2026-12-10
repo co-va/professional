@@ -4889,6 +4889,26 @@ try {
   const profilePhoto=page.locator('[data-workspace-profile-photo]');
   const profileSurface=page.locator('[data-v2-workspace-surface]');
   const profileTools=page.locator('[data-v2-z-header]');
+  async function checkProfileExit(trigger) {
+    await trigger.click();
+    const menu=page.locator('.v2-layer-portal.is-anchored [data-profile-exit-menu]');
+    await menu.waitFor({state:'visible'});
+    assert.equal(await menu.locator('[data-profile-exit-password]').textContent(),'Заменить пароль');
+    assert.equal(await menu.locator('[data-profile-exit-confirm]').textContent(),'Выход');
+    const confirmation=page.getByRole('dialog',{name:'Вы уверены, что хотите выйти?',exact:true});
+    assert.equal(await confirmation.count(),0,'The icon opens only the action menu');
+    await menu.locator('[data-profile-exit-confirm]').click();
+    await confirmation.waitFor({state:'visible'});
+    await confirmation.locator('[data-cancel-profile-logout]').click();
+    await confirmation.waitFor({state:'detached'});
+    await trigger.click();
+    await menu.locator('[data-profile-exit-password]').click();
+    const password=page.getByRole('dialog',{name:'Заменить пароль',exact:true});
+    await password.locator('[data-shared-password-form]').waitFor({state:'visible'});
+    assert.equal(await password.evaluate(node=>node.closest('[data-v2-layer]')?.dataset.v2LayerKind),'bottom');
+    await password.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+    await password.waitFor({state:'detached'});
+  }
   for(const viewport of [{width:390,height:844},{width:1280,height:900}]){
     await page.setViewportSize(viewport);
     await page.goto(new URL('?profile-smoke='+viewport.width+'#journal',target).href);
@@ -4906,7 +4926,7 @@ try {
       const second=profileTools.locator('[data-profile-mobile-account-tools]');
       for(const selector of ['[data-profile-tool="controls"]','[data-profile-tool="logout"]'])
         await first.locator(selector).waitFor({state:'visible'});
-      for(const selector of ['[data-profile-tool="appearance"]','[data-profile-tool="password"]','[data-profile-workplace-add]'])
+      for(const selector of ['[data-profile-tool="appearance"]','[data-profile-workplace-add]'])
         await second.locator(selector).waitFor({state:'visible'});
       const rows=await profileTools.evaluate(header=>{
         const upper=header.querySelector('[data-profile-mobile-toolbar]');
@@ -4933,13 +4953,8 @@ try {
       assert.deepEqual(heading,{sameRow:true,noExtraRow:true},'Documents and Notices title is in the Back row');
       await documents.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
       await documents.waitFor({state:'detached'});
-      await first.locator('[data-profile-tool="logout"]').click();
-      const confirmation=page.getByRole('dialog',{name:'Вы уверены, что хотите выйти?',exact:true});
-      await confirmation.waitFor({state:'visible'});
-      assert.equal(await confirmation.locator('[data-confirm-profile-logout]').textContent(),'Выйти');
-      await confirmation.locator('[data-cancel-profile-logout]').click();
-      await confirmation.waitFor({state:'detached'});
-      await profileCard.waitFor({state:'visible'});
+      assert.equal(await second.locator('[data-profile-tool="password"]').count(),0,'No duplicate password icon');
+      await checkProfileExit(first.locator('[data-profile-tool="logout"]'));
       const liveLink=second.locator('[data-profile-tool="live-tools"]');
       await liveLink.click();
       const liveDialog=page.getByRole('dialog',{name:'LIVE',exact:true});
@@ -4966,8 +4981,41 @@ try {
     await profileCard.click();
     const profileEditor=page.locator('[data-profile-data-form]');
     await profileEditor.waitFor({state:'visible'});
+    if(viewport.width<768)assert.equal(await page.locator('[data-profile-change-password]').count(),0);
     await profileEditor.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+    await profileEditor.waitFor({state:'detached'});
+    await profileTools.locator(viewport.width<768?'[data-profile-tool="appearance"]':'[data-profile-desktop-action="appearance"]').click();
+    const cardAppearance=page.getByRole('dialog',{name:'Вид',exact:true});
+    const addPhoto=cardAppearance.locator('[data-v2-q-header] [data-card-photo-input]');
+    await addPhoto.waitFor({state:'visible'});
+    assert.equal(await addPhoto.getAttribute('aria-label'),'Добавить фото');
+    assert.equal(await cardAppearance.locator('[data-card-workspace] [data-card-photo-input]').count(),0);
+    const addBox=await addPhoto.evaluate(input=>{
+      const label=input.parentElement,header=input.closest('[data-v2-q-header]');
+      return {x:label.getBoundingClientRect().width,available:header.getBoundingClientRect().width};
+    });
+    assert.ok(addBox.x<addBox.available/2,'Add Photo is not a full-width button');
+    await addPhoto.setInputFiles({name:'portrait.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jf5sAAAAASUVORK5CYII=','base64')});
+    const remove=cardAppearance.locator('[data-card-photo-remove]');
+    await remove.waitFor({state:'visible'});
+    const replace=cardAppearance.locator('[data-card-workspace] [data-card-photo-input]');
+    assert.equal(await replace.getAttribute('aria-label'),'Заменить фото');
+    const order=await remove.evaluate(node=>{
+      const r=node.getBoundingClientRect();
+      const p=node.parentElement.querySelector('[data-card-photo-input]').parentElement.getBoundingClientRect();
+      return r.right<=p.left&&Math.abs(r.top-p.top)<2;
+    });
+    assert.ok(order,'Delete photo is left and Replace photo right in the body');
+    assert.equal(await addPhoto.count(),0,'No duplicate header action after adding a photo');
+    await cardAppearance.locator('[data-card-tab="background"]').click();
+    assert.equal(await cardAppearance.locator('[data-card-gradient-color] [data-color-open] .ui-select__chevron:visible').count(),3);
+    await cardAppearance.locator('[data-card-tab="photo"]').click();
+    await remove.click();
+    await addPhoto.waitFor({state:'visible'});
+    await cardAppearance.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+    await cardAppearance.waitFor({state:'detached'});
   }
+  console.log('PASS: Shared appearance editor puts compact Add Photo in Q, Delete left and Replace right, with background chevrons on both widths');
   console.log('PASS: Avatar opens the combined profile and workplaces, with mobile controls in two rows');
 
   assert.equal(errors.length,0,errors.join('\n'));

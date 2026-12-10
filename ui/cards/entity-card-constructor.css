@@ -40,31 +40,27 @@
 .entity-card-editor__tabs button{min-height:38px}
 .entity-card-editor__workspace{min-height:236px}
 .entity-card-editor>[data-card-error]:empty{display:none}
-.entity-card-editor__photo{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.entity-card-editor__photo{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.entity-card-editor__photo-add,[data-card-photo-heading]:not([hidden]){display:flex;justify-content:flex-end}
 .entity-card-editor__photo>.ui-button{
   box-sizing:border-box;
   min-width:0;
-  width:100%;
   padding:0 6px;
   white-space:nowrap;
   font-size:clamp(12px,3.5vw,14px);
 }
-.entity-card-editor__photo>.ui-button:only-child{grid-column:1/-1}
 .entity-card-editor__background{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
 .entity-card-editor__background [data-card-gradient-color]{min-width:0}
-.entity-card-editor__background .color-picker__trigger{
+.entity-card-editor__background .color-picker__compact{
   box-sizing:border-box;
   width:100%;
   min-width:0;
   min-height:0;
   height:var(--entity-card-control-height);
-  padding:0 4px;
-  justify-content:center;
 }
 .entity-card-editor__background .color-picker__swatch{
   max-height:calc(var(--entity-card-control-height) - 6px);
 }
-.entity-card-editor__background .color-picker__trigger>span:last-child{display:none}
 .entity-card-editor__direction{grid-column:1/-1}
 
 /* One height for every editor control: the square size of a nine-position row.
