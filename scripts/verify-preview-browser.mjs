@@ -4918,7 +4918,7 @@ try {
 
   await clientEditQ.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await clientEditQ.waitFor({state:'detached'});
-  await clientCard.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await clientCard.evaluate(node=>node.closest('.people-overview-layer[data-v2-z-layer]').v2Close());
   await clientCard.waitFor({state:'detached'});
   const profilePhoto=page.locator('[data-workspace-profile-photo]');
   const profileSurface=page.locator('[data-v2-workspace-surface]');
@@ -5140,7 +5140,7 @@ try {
     const productOpenEditor=page.locator('[data-product-open-editor]');
     await productOpenEditor.click();
     await checkServiceEditor(page.locator('.service-product-editor-layer'),'[name="serviceRetailAbout"]','[data-service-retail-price-apply]',viewport.width<768);
-    await productOpenEditor.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+    await productOpenEditor.evaluate(node=>node.closest('.service-product-overview-layer[data-v2-z-layer]').v2Close());
     await productOpenEditor.waitFor({state:'detached'});
   }
   quickSaleUiFixture=false;
