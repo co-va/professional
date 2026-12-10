@@ -4912,9 +4912,11 @@ try {
   console.log('PASS: Clients data editor keeps the title with Back or close and Save at the right of row two on Mobile and Desktop, including with keyboard');
 
   await clientEditQ.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await clientEditQ.waitFor({state:'detached'});
+  await clientCard.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await clientCard.waitFor({state:'detached'});
   const profilePhoto=page.locator('[data-workspace-profile-photo]');
   const profileSurface=page.locator('[data-v2-workspace-surface]');
-  const profileTools=page.locator('[data-v2-z-header]');
   async function checkProfileExit(trigger) {
     assert.equal(await trigger.getAttribute('aria-label'),'Аккаунт');
     assert.equal(await trigger.locator('svg').count(),1);
@@ -4984,6 +4986,8 @@ try {
     const workplaceCard=profileSurface.locator('.v2-profile-workplaces [data-workplace]').first();
     await profileCard.waitFor({state:'visible'});
     await workplaceCard.waitFor({state:'visible'});
+    const profileToolbar=viewport.width<768?'[data-profile-mobile-toolbar]':'[data-profile-desktop-add]';
+    const profileTools=page.locator('[data-v2-z-header]').filter({has:page.locator(profileToolbar)});
     assert.ok(await profileCard.evaluate(node=>Boolean(node.compareDocumentPosition(node.closest('[data-v2-workspace-surface]').querySelector('[data-workplace]'))&Node.DOCUMENT_POSITION_FOLLOWING)),
       'Profile card comes before workplaces, in the same view');
     if (viewport.width<768) {
@@ -5128,8 +5132,11 @@ try {
     await procedureOverview.waitFor({state:'detached'});
     await page.locator('[data-view-navigation]').getByRole('tab',{name:'Товары',exact:true}).click();
     await page.locator('[data-service-position="inventory:smoke-sale-shampoo"]').click();
-    await page.locator('[data-product-open-editor]').click();
+    const productOpenEditor=page.locator('[data-product-open-editor]');
+    await productOpenEditor.click();
     await checkServiceEditor(page.locator('.service-product-editor-layer'),'[name="serviceRetailAbout"]','[data-service-retail-price-apply]',viewport.width<768);
+    await productOpenEditor.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+    await productOpenEditor.waitFor({state:'detached'});
   }
   quickSaleUiFixture=false;
   console.log('PASS: Service and retail item editors share title with Back and conditional H Save on both widths');
