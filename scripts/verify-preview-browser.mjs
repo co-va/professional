@@ -5057,6 +5057,48 @@ try {
   console.log('PASS: Profile exit icon uses one anchored account menu on Mobile and Desktop and opens the existing password and confirmation X flows');
   console.log('PASS: Shared appearance editor puts compact Add Photo in Q, Delete left and Replace right, with background chevrons on both widths');
   console.log('PASS: Avatar opens the combined profile and workplaces, with mobile controls in two rows');
+  quickSaleUiFixture=true;
+  async function checkServiceEditor(dialog,fieldSelector,primarySelector,mobile) {
+    const field=dialog.locator(fieldSelector);
+    const save=dialog.locator(primarySelector);
+    await field.waitFor({state:'visible'});
+    assert.equal(await save.isVisible(),false,'Service Save starts hidden');
+    const original=await field.inputValue();
+    await field.fill(original+' Проверка');
+    await save.waitFor({state:'visible'});
+    const geometry=await dialog.evaluate((q,{primarySelector,mobile})=>{
+      const rect=selector=>q.querySelector(selector)?.getBoundingClientRect().toJSON();
+      const action=q.querySelector(primarySelector);
+      return {title:rect('.v2-q-title'),dismiss:rect(mobile?'[data-v2-z-dismiss]':'[data-v2-q-close]'),
+        action:rect(primarySelector),tools:rect('.desktop-q-toolbar'),body:rect('[data-v2-q-body]'),
+        primary: !action.classList.contains('ui-button--secondary') && !action.classList.contains('ui-button--outline')};
+    },{primarySelector,mobile});
+    const {title,dismiss,action,tools,body,primary}=geometry;
+    assert.ok(primary&&Math.abs(title.top+title.bottom-dismiss.top-dismiss.bottom)<12 &&
+      action.top>=Math.max(title.bottom,dismiss.bottom)&&action.bottom<=body.top+2&&Math.abs(action.right-tools.right)<2,
+      'Service title with Back or close, primary Save on the next row: '+JSON.stringify(geometry));
+    await field.fill(original);
+    await save.waitFor({state:'hidden'});
+    await dialog.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+    await dialog.waitFor({state:'detached'});
+  }
+  for(const viewport of [{width:390,height:844},{width:1280,height:900}]){
+    await page.setViewportSize(viewport);
+    await page.goto(new URL('?service-smoke='+viewport.width+'#service',target).href);
+    const procedureRow=page.locator('[data-service-position="smoke-movement-procedure"]');
+    await procedureRow.click();
+    await page.locator('[data-procedure-open-editor]').click();
+    await checkServiceEditor(page.locator('.service-procedure-editor-layer'),'[name="procedureName"]','[data-procedure-editor-primary]',viewport.width<768);
+    const procedureOverview=page.locator('[data-service-overview="procedure:smoke-movement-procedure"]');
+    await procedureOverview.evaluate(node=>node.v2Close?.());
+    await procedureOverview.waitFor({state:'detached'});
+    await page.locator('[data-view-navigation]').getByRole('button',{name:'Товары',exact:true}).click();
+    await page.locator('[data-service-position="inventory:smoke-sale-shampoo"]').click();
+    await page.locator('[data-product-open-editor]').click();
+    await checkServiceEditor(page.locator('.service-product-editor-layer'),'[name="serviceRetailAbout"]','[data-service-retail-price-apply]',viewport.width<768);
+  }
+  quickSaleUiFixture=false;
+  console.log('PASS: Service and retail item editors share title with Back and conditional H Save on both widths');
 
   assert.equal(errors.length,0,errors.join('\n'));
 } finally {await browser.close();}

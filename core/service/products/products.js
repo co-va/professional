@@ -288,7 +288,7 @@ function openInventoryRetailEditorQ(itemId, {
     onChanged();
   };
 
-  moveDesktopQTool(primary, { compactHeader: true, titleBelow: true });
+  moveDesktopQTool(primary, { actionBelowTitle: true });
   const deleteButton = layer.querySelector('[data-service-retail-product-delete]');
   if (deleteButton) {
     deleteButton.title = 'Снять с продажи';
@@ -431,7 +431,7 @@ export function openProductEditor(root, existing = null, {
     busy: () => saving,
   });
 
-  moveDesktopQTool(primary, { compactHeader: true, titleBelow: true });
+  moveDesktopQTool(primary, { actionBelowTitle: true });
   const deleteButton = layer.querySelector('[data-product-editor-delete]');
   if (deleteButton) {
     pinDesktopQDanger(deleteButton, { allViewports: true });
