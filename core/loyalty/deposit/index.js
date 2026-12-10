@@ -1327,7 +1327,7 @@ async function openProgramLayer(root, programId, { person = null, onChanged = ()
         counter.textContent = `${issued.length} / ${shown}`;
         counter.setAttribute('aria-label', `Оформлено депозитов: ${issued.length}. Показано клиентам: ${shown}`);
       }
-      const all = layer.querySelector('[data-deposit-program-visible]');
+      const all = (desktop ? list : layer).querySelector('[data-deposit-program-visible]');
       if (!all) return;
       all.checked = issued.length ? shown === issued.length : program.showToAll !== false;
       all.indeterminate = shown > 0 && shown < issued.length;
@@ -1382,13 +1382,11 @@ async function openProgramLayer(root, programId, { person = null, onChanged = ()
           cardWrites += 1;
           syncVisibility();
           try {
-            const previousDefault = program.showToAll !== false;
-            const { deposit: saved, defaultVisible } = await setIndividualDepositVisibility(program.id, id, checked);
-            if (previousDefault !== defaultVisible) {
-              // Refresh the saved overrides before interpreting inherited rows.
-              await render();
-              return checked;
+            const { deposit: saved, defaultVisible, preserved = [] } = await setIndividualDepositVisibility(program.id, id, checked);
+            for (const item of issued) {
+              if (preserved.includes(String(item.depositId))) item.visibleToPersonOverride = true;
             }
+            program.showToAll = defaultVisible;
             const deposit = issued.find(item => String(item.depositId) === id);
             if (deposit) deposit.visibleToPersonOverride = saved?.visibleToPersonOverride ?? checked;
             if (['shown','hidden'].includes(query.filter)) renderIssued();

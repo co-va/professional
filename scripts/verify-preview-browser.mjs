@@ -1948,8 +1948,10 @@ try {
   assert.equal(await depositCount.textContent(),'3 / 3','Issued / visible count');
   const firstVisibility=programDetail.locator('[data-deposit-row-visible="smoke-issued-1"]');
   await firstVisibility.uncheck();
-  await page.waitForFunction(()=>document.querySelector('[data-deposit-count]')?.textContent==='3 / 2');
-  assert.equal(await defaultDepositVisibility.evaluate(input=>input.indeterminate),true,'Header displays mixed visibility');
+  await page.waitForFunction(()=>{
+    const header = document.querySelector('thead [data-deposit-program-visible]');
+    return document.querySelector('[data-deposit-count]')?.textContent==='3 / 2' && header?.indeterminate && !header.disabled;
+  });
   assert.equal(smokeDepositPrograms.find(program=>program.id==='smoke-program-0').showToAll,false,'Hiding one card makes the next card hidden by default');
   assert.equal(issuedOverrides['smoke-issued-debt'],true,'Other already-issued cards stay visible');
   assert.equal(issuedOverrides['smoke-issued-future'],true,'Manual mode preserves each other inherited card');

@@ -158,14 +158,16 @@ export function setIndividualDepositVisibility(programId, depositId, visibleToPe
     if (!program) throw new Error('Депозитная программа не найдена.');
     if (!visibleToPerson && program.showToAll !== false) {
       const issued = (await listAllDeposits()).filter(item => text(item.programId) === text(programId));
+      const preserved = [];
       for (const card of issued) {
         if (text(card.depositId) === text(depositId) || typeof card.visibleToPersonOverride === 'boolean') continue;
         const saved = await updateDepositSettings(card.depositId, { visibleToPerson: true });
         if (saved?.visibleToPersonOverride !== true) throw new Error('Не удалось сохранить видимость ранее оформленной карты.');
+        preserved.push(text(card.depositId));
       }
       const deposit = await updateDepositSettings(depositId, { visibleToPerson: false });
       await setProgramVisibility(programId, false);
-      return { deposit, defaultVisible: false };
+      return { deposit, defaultVisible: false, preserved };
     }
     const deposit = await updateDepositSettings(depositId, { visibleToPerson });
     return { deposit, defaultVisible: program.showToAll !== false };
