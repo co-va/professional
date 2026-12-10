@@ -96,7 +96,7 @@ function ensureSelectorEvents() {
     if (search && event.key === 'Enter') {
       event.preventDefault();
       const surface = search.closest('[data-ui-selector]');
-      if (!surface) return;
+      if (!surface || surface.uiSourceTrigger?.hasAttribute('data-ui-select-explicit-choice')) return;
       const query = search.value.trim();
       if (!query) return;
       const options = JSON.parse(surface.dataset.options || '[]');

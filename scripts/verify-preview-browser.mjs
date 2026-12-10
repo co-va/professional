@@ -12,6 +12,30 @@ const local=process.argv.includes('--local');
 const previewDockerOrigin = 'http://professional-volokovykh.msk1.amvera.tech:3000';
 const browser=await chromium.launch({headless:true,args:local?['--host-resolver-rules=MAP professional-volokovykh.msk1.amvera.tech 127.0.0.1','--no-proxy-server']:[]});
 try {
+
+  // Scoped archive choice: the real selector handler, no tenant data or network requests.
+  const archivedPicker=await browser.newPage({viewport:{width:390,height:844}});
+  await archivedPicker.setContent('<div id="archive-choice-fixture"></div>');
+  const pickerModule=readFileSync('ui/selectors/index.js','utf8').replace(/^import .*;\r?\n/gm,'');
+  await archivedPicker.addScriptTag({type:'module',content:"  const escapeHtml = value => String(value).replaceAll('&','&amp;').replaceAll('\"','&quot;').replaceAll('<','&lt;').replaceAll('>','&gt;');\n  const modal = content => content;\n  function mountModal(_anchor,content) {\n    const layer=document.createElement('div');\n    layer.setAttribute('data-modal','');\n    layer.innerHTML=content;\n    layer.v2Close=()=>layer.remove();\n    document.body.append(layer);\n    return layer;\n  }"+'\n'+pickerModule+'\n'+`
+    document.querySelector('#archive-choice-fixture').innerHTML=select({
+      name:'fakeArchive',searchable:true,data:'data-ui-select-explicit-choice',
+      options:[{value:'',label:'Выбрать'},
+        {value:'alice-one',label:'Татьяна',meta:'15.10.26 15:00 · Бьюти · Окраска'},
+        {value:'alice-two',label:'Татьяна',meta:'15.10.26 15:00 · Дом · Стрижка'}],
+    });
+  `});
+  await archivedPicker.locator('[data-ui-select-trigger]').click();
+  const archiveSearch=archivedPicker.locator('[data-ui-selector-search]');
+  await archiveSearch.fill('Татьяна');
+  await archiveSearch.press('Enter');
+  assert.equal(await archivedPicker.locator('[name="fakeArchive"]').inputValue(),'','Identical names cannot be chosen through search Enter');
+  const explicitArchive=archivedPicker.locator('[data-ui-select-option][data-value="alice-two"]');
+  assert.match(await explicitArchive.innerText(),/Дом · Стрижка/);
+  await explicitArchive.click();
+  assert.equal(await archivedPicker.locator('[name="fakeArchive"]').inputValue(),'alice-two');
+  await archivedPicker.close();
+  console.log('PASS: identical archived names show visit context and require an explicit choice');
   // Independent Shared geometry regression, before any domain-specific smoke
   // can fail. Exercise actual button/miniCard renderers with real CSS.
   const geometryPage=await browser.newPage({viewport:{width:1280,height:900}});
@@ -227,7 +251,10 @@ try {
   const errors=[];
   const isApi=url=>new URL(url).pathname.startsWith('/api/')||new URL(url).hostname==='api.va-tools.ru';
   page.on('requestfailed',r=>{if(!isApi(r.url()))errors.push(r.url()+' '+r.failure()?.errorText);});
-  page.on('response',r=>{if(r.status()>=400&&!isApi(r.url()))errors.push(r.status()+' '+r.url());});
+  page.on('response',r=>{
+    if(r.status()===429)console.log('Preview throttled:',new URL(r.url()).pathname);
+    if(r.status()>=400&&!isApi(r.url()))errors.push(r.status()+' '+r.url());
+  });
   page.on('pageerror',e=>errors.push(e.message));
   page.on('console',message=>{if(message.type()==='error')console.log('BROWSER ERROR:',message.text());});
   // Hold the operational response to exercise the initial Desktop render.
@@ -273,12 +300,16 @@ try {
   let journalProgramAssignment=null;
   let desktopJournalReadFailure=false;
   let journalCreditTransfer=null;
+  let journalAccountBalance=0;
+  let holdJournalAccount=null;
+  let journalMorePrograms=false;
   let journalTestEventDeleted=false;
   let journalTestPeople=[];
   let journalTestNotes=[];
   let desktopSalePosting=null;
   let quickSaleUiFixture=false, journalClosedPriceFixture=false, journalPaidSaleFixture=false, journalSaleOutOfStock=false, journalRecordReadsForSale=0;
   let desktopCounterFixture=false;
+  let profileCommercialMode='admin';
   const journalConfirmationEvents=[];
   const priceRecordEvents=()=>[
     ...journalConfirmationEvents,
@@ -298,6 +329,7 @@ try {
   const criteriaWrites=[];
   const catalogWrites=[];
   const previewRecords=()=>[{id:'smoke-recipe-record',date:'2026-01-02',from:'10:00',to:'11:00',person:{key:'smoke-movement-person',uei:'T003',name:'Тестовый клиент'},procedures:[{id:'smoke-movement-procedure',name:'Тестовая процедура'},{id:'smoke-haircut',name:'Стрижка'}],consumablesPosted:true,consumableTemplates:[{procedureId:'smoke-movement-procedure',groups:[{name:'Корни',items:[{itemId:'smoke-stock-a',quantity:10,unit:'г'}]},{name:'Своя формула',items:[{itemId:'smoke-stock-a',quantity:20,unit:'г'}]}]}]},...journalTestRecords];
+  const previewAssets=new Map();
   await page.route('**/*',async r=>{
     const url=new URL(r.request().url());
     if(isApi(url.href)) {
@@ -427,7 +459,17 @@ try {
             journalPriceSettlement={...journalPriceSettlement,items:[...journalPriceSettlement.items.filter(item=>item.sourceType!=='product'),...items],serviceTotal:19000+total,planTotal:15200+total};
           }
           return reply(journalTestRecords[0]);}
-        if(url.pathname.endsWith('/loyalty/deposits/person/smoke-journal-person'))return reply([{depositId:'smoke-price-deposit',programId:'smoke-price-program',programName:'Тестовая скидка 20%',person:{key:'smoke-journal-person'},status:'active',balance:35000,fundedAt:'2026-01-01T10:00:00Z',terms:{termMode:'indefinite',benefitType:'discount',benefitValue:20},history:[]}]);
+        if(url.pathname.endsWith('/loyalty/personal-accounts/person/smoke-journal-person')){
+          if(holdJournalAccount) await holdJournalAccount;
+          return reply({personKey:'smoke-journal-person',balance:journalAccountBalance,debtTotal:0,movements:[],debts:[]});
+        }
+        if(url.pathname.endsWith('/loyalty/deposits/person/smoke-journal-person')){
+          const deposit={depositId:'smoke-price-deposit',programId:'smoke-price-program',programName:'Тестовая скидка 20%',person:{key:'smoke-journal-person'},status:'active',balance:journalCreditTransfer?.destination ? 36000 : 35000,fundedAt:'2026-01-01T10:00:00Z',terms:{termMode:'indefinite',benefitType:'discount',benefitValue:20},history:[]};
+          return reply(journalMorePrograms ? [deposit,
+            {...deposit,depositId:'smoke-second-card',programName:'Вторая карта',terms:{termMode:'indefinite'}},
+            {...deposit,depositId:'smoke-expired-card',programName:'Истекла',status:'expired',terms:{termMode:'dated',termStartDate:'2020-01-01',termEndDate:'2020-12-31'}},
+          ] : [deposit]);
+        }
       }
       if(/\/business-state\/record-events\/[^/]+$/.test(url.pathname)&&r.request().method()==='PUT'){
         const {event}=r.request().postDataJSON();
@@ -467,6 +509,7 @@ try {
         url.pathname.endsWith('/inventory/criteria')?smokeCriteria:
         url.pathname.endsWith('/auth/me')?{account:{id:'preview-smoke',email:'preview@example.invalid'},tenantId:'preview-smoke'}:
         url.pathname.endsWith('/profile')?{profile:{id:'preview-smoke-profile',platformAccountId:'preview-smoke'},workplaces:journalWorkplaces}:
+        url.pathname.endsWith('/saas-commercial/me')?{tenantId:'preview-smoke',access:{commercialMode:'LIVE'},selfServiceManaged:profileCommercialMode==='self',tariffOffers:{professional:[{key:'tariff.start',name:'Start',purchasable:true}],periods:[{months:1,accessDays:30,bonusDays:0}]}}:
         url.pathname.endsWith('/saas-access/me')?{tenantId:'preview-smoke',status:'ACTIVE',commercialMode:'LIVE',capabilities:['profile.access','workplaces.access','journal.day.access','journal.month.access',...(enableJournalList ? ['journal.list.access'] : []),...(desktopCounterFixture ? ['people.access','services.access','finance.dds.access'] : []),'timetable.access','loyalty.deposit.access','loyalty.personal_account.access','finance.cash.access','finance.income_expense.access','inventory.stock.access','inventory.movements.access','inventory.counterparties.access','inventory.order.access','inventory.stocktake.access'].map(key=>({key,valueType:'BOOLEAN',enabled:true}))}:
         url.pathname.endsWith('/auxiliary-state/wallets/recover')?{wallets:smokeWallets,recovered:[]}:
         url.pathname.endsWith('/auxiliary-state/finance')||url.pathname.endsWith('/auxiliary-state')?{wallets:smokeWallets,investments:[],loans:[]}:
@@ -484,6 +527,28 @@ try {
       return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(body)});
     }
     if(url.origin!==new URL(target).origin) return r.abort();
+    // Playwright routing disables the browser HTTP cache. Reuse only successful
+    // immutable preview assets across reloads; HTML and API responses never use this cache.
+    if(r.request().method()==='GET' && /^\/assets\/[a-z\d]{12,}\//i.test(url.pathname)){
+      if(!previewAssets.has(url.href)){
+        const asset=(async()=>{
+          const response=await r.fetch();
+          const headers={...response.headers()};
+          delete headers['content-encoding'];
+          delete headers['content-length'];
+          const status=response.status();
+          return {status,headers,body:await response.body()};
+        })();
+        previewAssets.set(url.href,asset);
+      }
+      try {
+        const response=await previewAssets.get(url.href);
+        if(response.status!==200)previewAssets.delete(url.href);
+        return r.fulfill(response);
+      } catch {
+        previewAssets.delete(url.href);
+      }
+    }
     return r.continue();
   });
   await page.goto(target,{waitUntil:'domcontentloaded',timeout:60000});
@@ -1880,6 +1945,7 @@ try {
   await issuedQ.locator('.entity-visual-card').waitFor({timeout:15000});
   await issuedQ.locator('[data-deposit-history-entry]').first().waitFor({timeout:10000});
   assert.equal(await issuedQ.locator('.v2-section__title').filter({hasText:'История'}).count(),1);
+  assert.equal(await issuedQ.locator('[data-v2-q-header] .v2-q-title').textContent(),'Депозит','Desktop uses only the surface type as heading');
   await issuedQ.locator('[data-v2-q-close]').click();
   // Open the same issued deposit through the Mobile rendering path.
   await programDetail.locator('[data-h-back]').click();
@@ -1889,7 +1955,47 @@ try {
   await issuedQ.locator('.entity-visual-card').waitFor({timeout:15000});
   await issuedQ.locator('[data-deposit-history-entry]').first().waitFor({timeout:10000});
   assert.equal(await issuedQ.locator('[data-deposit-card-history]').count(),0,'No second Mobile history Q');
-  assert.equal(await issuedQ.locator('[data-deposit-instance-settings]').count(),1,'Mobile V is preserved');
+  assert.equal(await issuedQ.locator('[data-deposit-instance-settings]').count(),0,'Mobile deposit has no floating V menu');
+  const mobileDepositTools=issuedQ.locator('[data-v2-q-header] [data-deposit-mobile-tools]');
+  const mobileDepositPayment=mobileDepositTools.locator('[data-deposit-desktop-payment]');
+  assert.ok(await mobileDepositPayment.isVisible(),'The shared payment icon is in the upper Mobile Q row');
+  assert.ok(await mobileDepositTools.locator('[data-deposit-desktop-visible]').isVisible(),'Mobile keeps the card visibility control');
+  const mobileDepositDelete=issuedQ.locator(':scope > [data-q-footer-end] [data-deposit-instance-delete]');
+  assert.ok(await mobileDepositDelete.isVisible(),'Delete stays apart at the bottom of the Q');
+  assert.equal(await issuedQ.locator('[data-v2-q-header] .v2-q-title:visible').textContent(),'Депозит','Program name stays on the card');
+  const mobileDepositGeometry=await issuedQ.evaluate(q=>{
+    const rect=selector=>q.querySelector(selector)?.getBoundingClientRect().toJSON();
+    return {back:rect('[data-v2-z-dismiss]'),title:rect('.v2-q-title'),payment:rect('[data-deposit-desktop-payment]'),
+      visible:rect('[data-deposit-desktop-visible]'),remove:rect('[data-deposit-instance-delete]'),
+      controls:rect('[data-q-control-row]'),footer:rect('.deposit-instance-footer'),body:rect('[data-v2-q-body]'),
+      bottomInset:q.getBoundingClientRect().bottom-(rect('.deposit-instance-footer')?.bottom??0),
+      sheetPaddingBottom:parseFloat(getComputedStyle(q).paddingBottom),
+      footerStyles:['.deposit-instance-footer','[data-deposit-instance-delete]'].map(selector=>{
+        const el=q.querySelector(selector),style=getComputedStyle(el);
+        return {selector,display:style.display,justifyItems:style.justifyItems,justifySelf:style.justifySelf,marginInlineStart:style.marginInlineStart,marginInlineEnd:style.marginInlineEnd,style:el.getAttribute('style'),inQBody:Boolean(el.closest('[data-v2-q-body]'))};
+      })};
+  });
+  const {back:depositBack,title:depositTitle,payment:depositPay,visible:depositVisible,remove:depositRemove,controls:depositControls,footer:depositFooter}=mobileDepositGeometry;
+  assert.ok(Math.abs((depositTitle.top+depositTitle.bottom)-(depositBack.top+depositBack.bottom))<12 &&
+    depositPay.top>=Math.max(depositBack.bottom,depositTitle.bottom) && depositVisible.right<depositPay.left &&
+    Math.abs(depositVisible.top+depositVisible.height/2-depositPay.top-depositPay.height/2)<4 &&
+    Math.abs(depositVisible.left-depositControls.left)<2 && Math.abs(depositPay.right-depositControls.right)<2 &&
+    depositRemove.width<depositFooter.width/2 && Math.abs(depositRemove.right-depositFooter.right)<2 &&
+    mobileDepositGeometry.body.bottom<=depositFooter.top+2 &&
+    Math.abs(mobileDepositGeometry.bottomInset-mobileDepositGeometry.sheetPaddingBottom)<2,
+    'Deposit title alongside Back, then left visibility and right payment; compact right-aligned Delete: '+JSON.stringify(mobileDepositGeometry));
+  await mobileDepositDelete.click();
+  const deleteDepositConfirmation=page.getByRole('alertdialog',{name:'Удалить карту',exact:true});
+  await deleteDepositConfirmation.waitFor({state:'visible'});
+  await deleteDepositConfirmation.locator('[data-cancel-deposit-delete]').click();
+  await deleteDepositConfirmation.waitFor({state:'detached'});
+  console.log('PASS: Mobile deposit Delete is pinned to the lower edge outside the history and opens its existing confirmation');
+  await mobileDepositPayment.click();
+  await page.locator('[data-deposit-desktop-operation="payment"]').click();
+  const mobileDepositPaymentForm=page.locator('[data-deposit-payment-host] [data-deposit-payment-form]').first();
+  await mobileDepositPaymentForm.waitFor({state:'visible'});
+  await mobileDepositPaymentForm.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await mobileDepositPaymentForm.waitFor({state:'detached'});
   assert.equal(await page.locator('[data-v2-q="true"]').count(),1,'One Mobile Q for card and history');
   await issuedQ.locator('[data-deposit-summary]').click();
   const summaryS=page.getByRole('dialog',{name:'Оформление депозита',exact:true});
@@ -1967,6 +2073,7 @@ try {
   const personalQ=page.locator('.loyalty-personal-account-q');
   const personalTools=personalQ.locator('[data-personal-account-desktop-tools]');
   await personalTools.waitFor({timeout:10000});
+  assert.equal(await personalQ.locator('[data-v2-q-header] .v2-q-title').textContent(),'Личный счёт','Desktop account heading does not duplicate the client name');
   for(const selector of ['[data-personal-account-fund]','[data-personal-account-limit]']) assert.equal(await personalTools.locator(selector).count(),1);
   assert.equal(await personalQ.locator('[data-desktop-q-secondary-tools] [data-personal-account-q-visible]').count(),1,'Visibility on second row');
   assert.equal(await personalQ.locator('[data-personal-account-info]').count(),1,'One help button in account Q');
@@ -2005,7 +2112,7 @@ try {
   assert.equal(await personalQ.locator('[data-personal-account-summary]').count(),1,'Saved visual card in account Q');
   assert.equal(await personalQ.locator('.v2-section__title').filter({hasText:'Задолженности'}).count(),0,'No empty debt section');
   await personalQ.locator('[data-personal-account-summary]').click();
-  const accountSummary=page.getByRole('dialog',{name:'Личный счёт',exact:true});
+  const accountSummary=page.getByRole('dialog',{name:'Личный счёт',exact:true}).filter({has:page.locator('.read-only-sheet')});
   await accountSummary.locator('.read-only-sheet').waitFor({timeout:10000});
   await accountSummary.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   assert.equal(await personalQ.locator('[data-personal-account-actions]').count(),0,'Desktop Q has no V');
@@ -3854,6 +3961,15 @@ try {
   const realPurpose=assignment.locator('.ui-select:has(input[name="recordPaymentPurpose"])');
   await realPurpose.locator('[data-ui-select-trigger]').click();
   await page.locator('[data-ui-select-option]').filter({hasText:'Тестовый депозит'}).click();
+  await correctionSave.waitFor({state:'visible'});
+  assert.equal(await correctionSave.evaluate(node => {
+    const row = node.closest('[data-record-payment-correction-primary]');
+    const header = node.closest('[data-v2-q-header-content]');
+    const title = header?.querySelector('.v2-q-title');
+    return row?.parentElement === header && !!title &&
+      node.getBoundingClientRect().top >= title.getBoundingClientRect().bottom &&
+      !node.classList.contains('ui-button--secondary') && !node.disabled;
+  }),true,'Save is a primary action on its own row below the Q title');
   await Promise.all([
     page.waitForResponse(response=>response.url().endsWith('/finance/payment-credits/smoke-existing-advance') && response.request().method()==='POST' && response.ok()),
     correctionSave.click(),
@@ -3863,7 +3979,97 @@ try {
   assert.equal(creditWrites.length,1,'Changing purpose posts no second receipt or new funding payment');
   assert.match(creditWrites[0],/\/finance\/payment-credits\/smoke-existing-advance$/);
   page.off('request',watchCredits);
-  console.log('PASS: an existing advance selects a real deposit target and submits a single reassignment');
+  const recordDeposit = page.locator('[data-record-assigned-programs] [data-person-program="deposit:smoke-price-deposit"]');
+  // The card stays open while the post-save account read is still in flight.
+  await recordDeposit.filter({hasText:/36\s*000\s*₽/}).waitFor({state:'visible'});
+  assert.match(await recordDeposit.innerText(),/36\s*000\s*₽/);
+  assert.equal(await page.locator('[data-record-view-program]').count(),0,'One deposit is an opening card, not a selector');
+  assert.equal(await page.locator('[data-record-assigned-programs] [data-person-program="personal-account"]').count(),0,'Zero account balance has no card in Journal');
+  await recordDeposit.click();
+  const depositDetail = page.locator('.loyalty-deposit-instance-q');
+  await depositDetail.locator('[data-deposit-summary]').waitFor({state:'visible'});
+  await depositDetail.evaluate(node => node.v2Close?.());
+  console.log('PASS: an existing advance selects a deposit once; the visit shows its refreshed balance and opens the standard deposit detail');
+
+  journalMorePrograms=true;
+  journalAccountBalance=-13400;
+  await openPriceRecord();
+  const programRail=page.locator('[data-record-assigned-programs] [data-entity-card-rail]');
+  const recordAccount=programRail.locator('[data-person-program="personal-account"]');
+  await recordAccount.waitFor({state:'visible'});
+  assert.match(await recordAccount.innerText(),/13\s*400\s*₽/);
+  assert.equal(await programRail.locator('[data-person-program="deposit:smoke-expired-card"]').count(),0);
+  assert.equal(await programRail.locator('[data-person-program]').count(),3,'Two current deposits plus the nonzero account');
+  assert.equal(await page.locator('[data-record-view-program]').count(),0,'Multiple deposits do not restore the selector');
+  assert.ok(await programRail.evaluate(node=>node.scrollWidth>node.clientWidth),'Programs overflow horizontally within the rail');
+  await recordAccount.scrollIntoViewIfNeeded();
+  let releaseJournalAccount;
+  holdJournalAccount=new Promise(resolve=>{releaseJournalAccount=resolve;});
+  const accountDetail=page.locator('.loyalty-personal-account-q');
+  const accountHeader=accountDetail.locator('[data-v2-q-header] .v2-q-title:visible');
+  const headingOffset=()=>accountDetail.evaluate(q=>{
+    const title=q.querySelector('.v2-q-title').getBoundingClientRect();
+    const back=q.querySelector('[data-v2-z-dismiss]').getBoundingClientRect();
+    return (title.top+title.bottom-back.top-back.bottom)/2;
+  });
+  let loadingHeadingOffset;
+  try {
+    await recordAccount.click();
+    await accountDetail.locator('[aria-busy="true"]').waitFor({state:'visible'});
+    assert.equal(await accountHeader.textContent(),'Личный счёт','First paint is never the client name');
+    await accountHeader.evaluate(node=>node.setAttribute('data-smoke-initial-heading',''));
+    assert.equal(await accountDetail.locator('[data-personal-account-fund]').count(),0,'No account actions until data arrives');
+    loadingHeadingOffset=await headingOffset();
+    assert.ok(Math.abs(loadingHeadingOffset)<6,'Loading title is already in the Back row');
+  } finally {
+    holdJournalAccount=null;
+    releaseJournalAccount();
+  }
+  await accountDetail.locator('[data-personal-account-summary]').waitFor({state:'visible'});
+  assert.equal(await accountHeader.textContent(),'Личный счёт');
+  assert.equal(await accountHeader.getAttribute('data-smoke-initial-heading'),'','The original title node remains in place');
+  assert.ok(Math.abs((await headingOffset())-loadingHeadingOffset)<2,'Title does not move after the account response');
+  console.log('PASS: Personal account starts with the final title in the Back row while the request is held');
+  const accountRows=await accountDetail.evaluate(q=>{
+    const rect=selector=>q.querySelector(selector)?.getBoundingClientRect().toJSON();
+    return {back:rect('[data-v2-z-dismiss]'),title:rect('.v2-q-title'),
+      tools:rect('[data-q-primary-leading]'),help:rect('[data-personal-account-info]'),
+      limit:rect('[data-personal-account-limit]'),fund:rect('[data-personal-account-fund]'),
+      visibility:rect('[data-personal-account-q-visible]'),card:rect('[data-personal-account-summary]')};
+  });
+  assert.equal(await accountDetail.locator('[data-v2-q-header] .v2-q-title').textContent(),'Личный счёт','Mobile account heading does not duplicate the client name');
+  assert.equal(await accountDetail.locator('[data-personal-account-actions]').count(),0,'No floating account triangle on Mobile');
+  assert.equal(await accountDetail.locator('[data-personal-account-withdraw]').count(),0,'Debt alone cannot be withdrawn');
+  const {back:paBack,title:paTitle,tools:paTools,help:paHelp,limit:paLimit,fund:paFund,visibility:paVisible,card:paCard}=accountRows;
+  assert.ok(Math.abs((paBack.top+paBack.bottom)-(paTitle.top+paTitle.bottom))<12 &&
+    paTools.top>=Math.max(paTitle.bottom,paBack.bottom) && paHelp.right<=paLimit.left && paLimit.right<paFund.left &&
+    Math.abs(paFund.right-paTools.right)<2 && paVisible.top>=paTools.bottom && paCard.top>=paVisible.bottom,
+    'Mobile personal account uses title with Back, help/settings/fund on row two and visibility on row three: '+JSON.stringify(accountRows));
+  await accountDetail.locator('[data-personal-account-fund]').click();
+  const fundAccountX=page.getByRole('dialog',{name:'Пополнить Личный счёт',exact:true});
+  await fundAccountX.locator('[data-personal-account-money-form]').waitFor({state:'visible'});
+  await fundAccountX.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await fundAccountX.waitFor({state:'detached'});
+  await accountDetail.locator('[data-personal-account-limit]').click();
+  const limitAccountX=page.getByRole('dialog',{name:'Лимит оплаты',exact:true});
+  await limitAccountX.locator('[data-personal-account-settings-form]').waitFor({state:'visible'});
+  await limitAccountX.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await limitAccountX.waitFor({state:'detached'});
+  await accountDetail.evaluate(node=>node.v2Close?.());
+  journalAccountBalance=2400;
+  await openPriceRecord();
+  await recordAccount.waitFor({state:'visible'});
+  assert.match(await recordAccount.innerText(),/2\s*400\s*₽/);
+  await recordAccount.scrollIntoViewIfNeeded();
+  await recordAccount.click();
+  const mobileAccountRefund=accountDetail.locator(':scope > [data-q-footer-end] [data-personal-account-withdraw]');
+  await mobileAccountRefund.waitFor({state:'visible'});
+  assert.equal(await accountDetail.locator('[data-v2-q-header] [data-personal-account-withdraw]').count(),0);
+  await accountDetail.evaluate(node=>node.v2Close?.());
+  console.log('PASS: Mobile personal account displays stable action rows, opens the existing top-up form and offers refund only for credit');
+  console.log('PASS: Journal shows a horizontal rail, active cards only, hides zero accounts and opens the standard Q for debt or credit');
+  journalMorePrograms=false;
+  journalAccountBalance=0;
 
   // A separate Desktop session over mocked business facts preserves Mobile tests.
   await page.clock.setSystemTime(new Date(2026,0,10,16,0));
@@ -4645,6 +4851,283 @@ try {
   assert.equal(await financeRoot.getAttribute('aria-expanded'),'false');
   assert.deepEqual(await navChevron(financeRoot),financeChevronClosed);
   console.log('PASS: Desktop Journal uses compact retry, pearl actions, the shared bounded H list and persistent column visibility');
+
+  await shell.locator('[data-v2-root-item="people"]').click();
+  const desktopEdit=page.locator('[data-people-row-edit="desktop-journal-person"]');
+  await desktopEdit.waitFor({state:'visible'});
+  await desktopEdit.click();
+  const clientEditQ=page.locator('.people-edit-q');
+  const clientEditForm=clientEditQ.locator('[data-person-edit-form]');
+  const clientSave=clientEditQ.locator('[data-v2-q-header] [data-person-q-save]');
+  const clientName=clientEditForm.locator('[name="name"]');
+  async function checkClientEditHeader(mobile) {
+    await clientSave.waitFor({state:'visible'});
+    // Compare the rendered header, rather than only checking DOM ancestry.
+    const dims=await clientEditQ.evaluate((q,mobile)=>{
+      const rect=selector=>q.querySelector(selector)?.getBoundingClientRect().toJSON();
+      return {title:rect('[data-v2-q-header] .v2-q-title'),
+        dismiss:rect(mobile?'[data-v2-z-dismiss]':'[data-v2-q-close]'),
+        action:rect('[data-person-q-save]'),row:rect('[data-v2-q-header] .desktop-q-toolbar'),
+        body:rect('[data-v2-q-body]')};
+    },mobile);
+    const {title,dismiss,action,row,body}=dims;
+    assert.ok(Math.abs((title.top+title.bottom)-(dismiss.top+dismiss.bottom))<12 &&
+      action.top>=Math.max(title.bottom,dismiss.bottom) && action.bottom<=body.top+2 &&
+      Math.abs(action.right-row.right)<2,
+      'Client title and dismiss share row one; Save is right-aligned on row two: '+JSON.stringify(dims));
+  }
+  await clientName.waitFor({state:'visible'});
+  assert.equal(await clientEditForm.locator('[data-person-q-save]').count(),0,'No duplicate Save at the bottom of the client form');
+  assert.equal(await clientSave.isVisible(),false,'Client Save is hidden until editing');
+  await clientName.fill('Изменение только для проверки');
+  await checkClientEditHeader(false);
+  await clientName.fill(desktopClientName);
+  await clientSave.waitFor({state:'hidden'});
+  await clientEditQ.locator('[data-v2-q-close]').click();
+  await clientEditQ.waitFor({state:'detached'});
+  await page.locator('tr').filter({has:desktopEdit}).locator('[data-table-column="name"]').click();
+  const clientCard=page.locator('.people-overview-layer [data-person-card]');
+  await clientCard.waitFor({state:'visible'});
+  await page.setViewportSize({width:1024,height:768});
+  await clientCard.click();
+  await clientName.waitFor({state:'visible'});
+  await clientName.fill('Проверка с открытой клавиатурой');
+  await page.evaluate(()=>{document.documentElement.style.setProperty('--ui-keyboard-inset','300px');document.documentElement.classList.add('keyboard-open');});
+  await checkClientEditHeader(false);
+  await page.evaluate(()=>{document.documentElement.style.removeProperty('--ui-keyboard-inset');document.documentElement.classList.remove('keyboard-open');});
+  await clientName.fill(desktopClientName);
+  await clientSave.waitFor({state:'hidden'});
+  await clientEditQ.locator('[data-v2-q-close]').click();
+  await clientEditQ.waitFor({state:'detached'});
+  await page.setViewportSize({width:390,height:844});
+  await clientCard.click();
+  await clientName.waitFor({state:'visible'});
+  assert.equal(await clientEditQ.getAttribute('data-q-title-with-back'),'');
+  assert.equal(await clientEditForm.locator('[data-person-q-save]').count(),0);
+  await clientName.fill('Изменение на телефоне');
+  await checkClientEditHeader(true);
+  assert.equal(await clientSave.evaluate(node=>!node.classList.contains('ui-button--secondary')),true);
+  await clientName.fill(desktopClientName);
+  await clientSave.waitFor({state:'hidden'});
+  console.log('PASS: Clients data editor keeps the title with Back or close and Save at the right of row two on Mobile and Desktop, including with keyboard');
+
+  await clientEditQ.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  const profilePhoto=page.locator('[data-workspace-profile-photo]');
+  const profileSurface=page.locator('[data-v2-workspace-surface]');
+  const profileTools=page.locator('[data-v2-z-header]');
+  async function checkProfileExit(trigger) {
+    assert.equal(await trigger.getAttribute('aria-label'),'Аккаунт');
+    assert.equal(await trigger.locator('svg').count(),1);
+    await trigger.click();
+    const menu=page.locator('.v2-layer-portal.is-anchored [data-profile-exit-menu]');
+    await menu.waitFor({state:'visible'});
+    assert.equal(await menu.locator('[data-profile-exit-password]').textContent(),'Заменить пароль');
+    assert.equal(await menu.locator('[data-profile-exit-confirm]').textContent(),'Выход');
+    assert.equal(await menu.locator('button>svg').count(),2,'Both account actions have their glyph');
+    const exitRed=await menu.locator('[data-profile-exit-confirm]').evaluate(node=>{
+      const style=getComputedStyle(node);
+      const probe=document.createElement('span');
+      probe.style.color='var(--ui-delete-foreground)';
+      node.append(probe);
+      const red=getComputedStyle(probe).color;
+      probe.remove();
+      return style.color===red;
+    });
+    assert.ok(exitRed,'The exit action uses the destructive text color');
+    const confirmation=page.getByRole('dialog',{name:'Вы уверены, что хотите выйти?',exact:true});
+    assert.equal(await confirmation.count(),0,'The icon opens only the action menu');
+    await menu.locator('[data-profile-exit-confirm]').click();
+    await confirmation.waitFor({state:'visible'});
+    await confirmation.locator('[data-cancel-profile-logout]').click();
+    await confirmation.waitFor({state:'detached'});
+    await trigger.click();
+    await menu.locator('[data-profile-exit-password]').click();
+    const password=page.getByRole('dialog',{name:'Заменить пароль',exact:true});
+    await password.locator('[data-shared-password-form]').waitFor({state:'visible'});
+    assert.equal(await password.evaluate(node=>node.closest('[data-v2-layer]')?.dataset.v2LayerKind),'bottom');
+    await password.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+    await password.waitFor({state:'detached'});
+  }
+  async function checkProfileFormHeader(dialog,inputSelector,saveSelector,mobile,noDraftYet=true) {
+    const input=dialog.locator(inputSelector);
+    const save=dialog.locator(saveSelector);
+    await input.waitFor({state:'visible'});
+    assert.equal(await save.isVisible(),!noDraftYet);
+    const original=await input.inputValue();
+    await input.fill(original+' Проверка');
+    await save.waitFor({state:'visible'});
+    assert.equal(await save.evaluate(node=>Boolean(node.form&&node.closest('[data-v2-q-header]'))),true,
+      'Save stays associated with the form in the header');
+    const g=await dialog.evaluate((q,{saveSelector,mobile})=>{
+      const rect=selector=>q.querySelector(selector)?.getBoundingClientRect().toJSON();
+      return {title:rect('.v2-q-title'),dismiss:rect(mobile?'[data-v2-z-dismiss]':'[data-v2-q-close]'),
+        action:rect(saveSelector),body:rect('[data-v2-q-body]'),tools:rect('.desktop-q-toolbar')};
+    },{saveSelector,mobile});
+    assert.ok(Math.abs(g.title.top+g.title.bottom-g.dismiss.top-g.dismiss.bottom)<12 &&
+      g.action.top>=Math.max(g.title.bottom,g.dismiss.bottom) && g.action.bottom<=g.body.top+2 &&
+      Math.abs(g.action.right-g.tools.right)<2,'Title and Back share row one; Save is right on row two: '+JSON.stringify(g));
+    await input.fill(original);
+    await save.waitFor({state:'hidden'});
+  }
+  for(const viewport of [{width:390,height:844},{width:1280,height:900}]){
+    await page.setViewportSize(viewport);
+    await page.goto(new URL('?profile-smoke='+viewport.width+'#journal',target).href);
+    await page.locator('.v2-app--workspace').waitFor({state:'visible'});
+    assert.equal(await page.locator('[data-v2-root-item="profile"],[data-v2-secondary-item="profile"]').count(),0,'Profile is absent from menu cards');
+    await profilePhoto.click();
+    const profileCard=profileSurface.locator('[data-profile-card]');
+    const workplaceCard=profileSurface.locator('.v2-profile-workplaces [data-workplace]').first();
+    await profileCard.waitFor({state:'visible'});
+    await workplaceCard.waitFor({state:'visible'});
+    assert.ok(await profileCard.evaluate(node=>Boolean(node.compareDocumentPosition(node.closest('[data-v2-workspace-surface]').querySelector('[data-workplace]'))&Node.DOCUMENT_POSITION_FOLLOWING)),
+      'Profile card comes before workplaces, in the same view');
+    if (viewport.width<768) {
+      const first=profileTools.locator('[data-profile-mobile-toolbar]');
+      const second=profileTools.locator('[data-profile-mobile-account-tools]');
+      for(const selector of ['[data-profile-tool="controls"]','[data-profile-tool="account"]'])
+        await first.locator(selector).waitFor({state:'visible'});
+      for(const selector of ['[data-profile-tool="appearance"]','[data-profile-workplace-add]'])
+        await second.locator(selector).waitFor({state:'visible'});
+      const rows=await profileTools.evaluate(header=>{
+        const upper=header.querySelector('[data-profile-mobile-toolbar]');
+        const bottom=header.querySelector('[data-profile-mobile-account-tools]');
+        const top=upper.getBoundingClientRect(),lower=bottom.getBoundingClientRect();
+        return {lowerRow:lower.top>=top.bottom, aligned:getComputedStyle(bottom).justifyContent==='flex-end',
+          bare:[...upper.querySelectorAll('button')].every(button=>{
+            const style=getComputedStyle(button);
+            return style.backgroundColor==='rgba(0, 0, 0, 0)'&&style.borderTopColor==='rgba(0, 0, 0, 0)';
+          })};
+      });
+      assert.deepEqual(rows,{lowerRow:true,aligned:true,bare:true},'Profile has two right-aligned rows and bare navigation glyphs');
+      assert.equal(await page.locator('[data-v2-workspace-primary]').count(),0,'Add is only in the Profile Z header');
+      assert.equal(await profileSurface.locator('[data-profile-settings]').count(),0,'No triangle source on mobile');
+      await first.locator('[data-profile-tool="controls"]').click();
+      const documents=page.getByRole('dialog',{name:'Документы / Уведомления',exact:true});
+      await documents.waitFor({state:'visible'});
+      const heading=await documents.evaluate(q=>{
+        const back=q.querySelector('[data-v2-z-dismiss]').getBoundingClientRect();
+        const title=q.querySelector('.v2-q-title').getBoundingClientRect();
+        const body=q.querySelector('[data-v2-q-body]').getBoundingClientRect();
+        return {sameRow:Math.abs(back.top+back.bottom-title.top-title.bottom)<12, noExtraRow:body.top-Math.max(back.bottom,title.bottom)<34};
+      });
+      assert.deepEqual(heading,{sameRow:true,noExtraRow:true},'Documents and Notices title is in the Back row');
+      await documents.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+      await documents.waitFor({state:'detached'});
+      assert.equal(await second.locator('[data-profile-tool="password"]').count(),0,'No duplicate password icon');
+      await checkProfileExit(first.locator('[data-profile-tool="account"]'));
+      const liveLink=second.locator('[data-profile-tool="live-tools"]');
+      await liveLink.click();
+      const liveDialog=page.getByRole('dialog',{name:'LIVE',exact:true});
+      await liveDialog.locator('[data-commercial-protected-close]').waitFor({state:'visible'});
+      assert.equal(await liveDialog.evaluate(node=>node.closest('[data-v2-layer]')?.dataset.v2LayerKind),'bottom','Individual access is a short X');
+      await liveDialog.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+      await liveDialog.waitFor({state:'detached'});
+      profileCommercialMode='self';
+      await liveLink.click();
+      await liveDialog.locator('[data-commercial-confirm]').waitFor({state:'visible'});
+      assert.equal(await liveDialog.evaluate(node=>node.closest('[data-v2-layer]')?.dataset.v2LayerKind),'standard','Plan selection remains a Q');
+      await liveDialog.locator('[data-v2-z-dismiss]').click();
+      await liveDialog.waitFor({state:'detached'});
+      profileCommercialMode='admin';
+      console.log('PASS: Managed LIVE status opens a compact X; tariff selection still opens a Q');
+    } else {
+      await profileTools.locator('[data-profile-desktop-add]').waitFor({state:'visible'});
+      await checkProfileExit(page.locator('[data-desktop-account-menu]'));
+    }
+    assert.equal(await page.locator('[data-desktop-workplaces], [data-profile-workplaces-jump]').count(),0,'No redundant Home in the profile');
+    await profileCard.click();
+    const profileEditor=page.locator('[data-profile-data-form]');
+    await profileEditor.waitFor({state:'visible'});
+    assert.equal(await page.locator('[data-profile-change-password]').count(),0);
+    await checkProfileFormHeader(page.getByRole('dialog',{name:'Данные профиля',exact:true}),'[name="profileName"]','[data-save-profile]',viewport.width<768);
+    await profileEditor.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+    await profileEditor.waitFor({state:'detached'});
+    await workplaceCard.click();
+    const workplaceEditor=page.getByRole('dialog',{name:'Рабочее пространство',exact:true});
+    await checkProfileFormHeader(workplaceEditor,'[name="workplaceName"]','[data-workplace-primary]',viewport.width<768);
+    await workplaceEditor.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+    await workplaceEditor.waitFor({state:'detached'});
+    await profileTools.locator(viewport.width<768?'[data-profile-tool="appearance"]':'[data-profile-desktop-action="appearance"]').click();
+    const cardAppearance=page.getByRole('dialog',{name:'Вид',exact:true});
+    await cardAppearance.locator('[data-card-tab="photo"]').click();
+    const addPhoto=cardAppearance.locator('[data-v2-q-header] [data-card-photo-input]');
+    await addPhoto.waitFor({state:'visible'});
+    assert.equal(await addPhoto.getAttribute('aria-label'),'Добавить фото');
+    assert.equal(await cardAppearance.locator('[data-card-workspace] [data-card-photo-input]').count(),0);
+    const addBox=await addPhoto.evaluate(input=>{
+      const label=input.parentElement,header=input.closest('[data-v2-q-header]');
+      return {x:label.getBoundingClientRect().width,available:header.getBoundingClientRect().width};
+    });
+    assert.ok(addBox.x<addBox.available/2,'Add Photo is not a full-width button');
+    await addPhoto.setInputFiles({name:'portrait.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jf5sAAAAASUVORK5CYII=','base64')});
+    const remove=cardAppearance.locator('[data-card-photo-remove]');
+    await remove.waitFor({state:'visible'});
+    const replace=cardAppearance.locator('[data-card-workspace] [data-card-photo-input]');
+    assert.equal(await replace.getAttribute('aria-label'),'Заменить фото');
+    const order=await remove.evaluate(node=>{
+      const r=node.getBoundingClientRect();
+      const p=node.parentElement.querySelector('[data-card-photo-input]').parentElement.getBoundingClientRect();
+      return r.right<=p.left&&Math.abs(r.top-p.top)<2;
+    });
+    assert.ok(order,'Delete photo is left and Replace photo right in the body');
+    assert.equal(await addPhoto.count(),0,'No duplicate header action after adding a photo');
+    await cardAppearance.locator('[data-card-tab="background"]').click();
+    assert.equal(await cardAppearance.locator('[data-card-gradient-color] [data-color-open] .ui-select__chevron:visible').count(),3);
+    await cardAppearance.locator('[data-card-tab="photo"]').click();
+    await remove.click();
+    await addPhoto.waitFor({state:'visible'});
+    await cardAppearance.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+    await cardAppearance.waitFor({state:'detached'});
+  }
+  console.log('PASS: Profile and Workplace editors share the same title and conditional Save rows on both widths');
+  console.log('PASS: Profile exit icon uses one anchored account menu on Mobile and Desktop and opens the existing password and confirmation X flows');
+  console.log('PASS: Shared appearance editor puts compact Add Photo in Q, Delete left and Replace right, with background chevrons on both widths');
+  console.log('PASS: Avatar opens the combined profile and workplaces, with mobile controls in two rows');
+  quickSaleUiFixture=true;
+  async function checkServiceEditor(dialog,fieldSelector,primarySelector,mobile) {
+    const field=dialog.locator(fieldSelector);
+    const save=dialog.locator(primarySelector);
+    await field.waitFor({state:'visible'});
+    assert.equal(await save.isVisible(),false,'Service Save starts hidden');
+    const original=await field.inputValue();
+    await field.fill(original+' Проверка');
+    await save.waitFor({state:'visible'});
+    const geometry=await dialog.evaluate((q,{primarySelector,mobile})=>{
+      const rect=selector=>q.querySelector(selector)?.getBoundingClientRect().toJSON();
+      const action=q.querySelector(primarySelector);
+      return {title:rect('.v2-q-title'),dismiss:rect(mobile?'[data-v2-z-dismiss]':'[data-v2-q-close]'),
+        action:rect(primarySelector),tools:rect('.desktop-q-toolbar'),body:rect('[data-v2-q-body]'),
+        primary: !action.classList.contains('ui-button--secondary') && !action.classList.contains('ui-button--outline')};
+    },{primarySelector,mobile});
+    const {title,dismiss,action,tools,body,primary}=geometry;
+    assert.ok(primary&&Math.abs(title.top+title.bottom-dismiss.top-dismiss.bottom)<12 &&
+      action.top>=Math.max(title.bottom,dismiss.bottom)&&action.bottom<=body.top+2&&Math.abs(action.right-tools.right)<2,
+      'Service title with Back or close, primary Save on the next row: '+JSON.stringify(geometry));
+    await field.fill(original);
+    await save.waitFor({state:'hidden'});
+    await dialog.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+    await dialog.waitFor({state:'detached'});
+  }
+  for(const viewport of [{width:390,height:844},{width:1280,height:900}]){
+    await page.setViewportSize(viewport);
+    await page.goto(new URL('?service-smoke='+viewport.width+'#journal',target).href);
+    await page.locator('.v2-app--workspace').waitFor({state:'visible'});
+    await page.evaluate(()=>{location.hash='service';});
+    await page.locator('[data-service-catalog]').waitFor({state:'visible'});
+    const procedureRow=page.locator('[data-service-position="smoke-movement-procedure"]');
+    await procedureRow.click();
+    await page.locator('[data-procedure-open-editor]').click();
+    await checkServiceEditor(page.locator('.service-procedure-editor-layer'),'[name="procedureName"]','[data-procedure-editor-primary]',viewport.width<768);
+    const procedureOverview=page.locator('[data-service-overview="procedure:smoke-movement-procedure"]');
+    await procedureOverview.evaluate(node=>node.v2Close?.());
+    await procedureOverview.waitFor({state:'detached'});
+    await page.locator('[data-view-navigation]').getByRole('tab',{name:'Товары',exact:true}).click();
+    await page.locator('[data-service-position="inventory:smoke-sale-shampoo"]').click();
+    await page.locator('[data-product-open-editor]').click();
+    await checkServiceEditor(page.locator('.service-product-editor-layer'),'[name="serviceRetailAbout"]','[data-service-retail-price-apply]',viewport.width<768);
+  }
+  quickSaleUiFixture=false;
+  console.log('PASS: Service and retail item editors share title with Back and conditional H Save on both widths');
 
   assert.equal(errors.length,0,errors.join('\n'));
 } finally {await browser.close();}

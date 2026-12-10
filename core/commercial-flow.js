@@ -16,6 +16,9 @@ function price(minor) {
 function isAdminManaged(data) {
   return data.access?.commercialMode === 'LIVE' && data.selfServiceManaged !== true;
 }
+function isManagedStatus(data, manage) {
+  return manage && isAdminManaged(data) && data.order?.status !== 'PENDING';
+}
 function pendingContent(data) {
   const order = data.order || {};
   const name = order.tariffKey === 'tariff.pro' ? 'Pro' : order.tariffKey === 'tariff.start-plus' ? 'Start+' : 'LIVE';
@@ -45,7 +48,7 @@ function selectionContent(data) {
 }
 function content(data, {manage = false} = {}) {
   if (data.order?.status === 'PENDING') return pendingContent(data);
-  if (manage && isAdminManaged(data)) {
+  if (isManagedStatus(data, manage)) {
     return '<div class="modal-title"><h2>Индивидуальный доступ</h2>' +
       '<p>Текущие условия назначены администратором и сохраняются.</p></div>' +
       actionBlock(button('Продолжить работать', {data:'data-commercial-protected-close'}));
@@ -148,7 +151,7 @@ function bindSelection(layer, data, finish) {
 }
 function bind(layer, data, finish, opts) {
   if (data.order?.status === 'PENDING') return bindPending(layer,finish);
-  if (opts.manage && isAdminManaged(data)) {
+  if (isManagedStatus(data, opts.manage)) {
     layer.querySelector('[data-commercial-protected-close]')?.addEventListener('click', () => {
       layer.v2Close?.();
       finish({access:data.access,commercial:data,protectedGrant:true});
@@ -168,13 +171,21 @@ export function openCommercialLiveFlow({required = false,manage = false} = {}) {
       return {access:data.access,commercial:data,order:data.order || null};
     }
     return new Promise(resolve => {
+      const compact = !required && isManagedStatus(data, manage);
       const layer = mountModal(document.body,modal(content(data,{manage}),{
-        variant:'q',title:'LIVE',surface:'app',
+        variant:compact?'x':'q',title:'LIVE',surface:'app',
       }));
       if (!layer) return resolve({cancelled:true});
       const close = layer.querySelector('[data-modal-close]');
       if (required) close?.remove();
-      else close?.addEventListener('click',() => resolve({cancelled:true}),{once:true});
+      else {
+        const closeSheet = layer.v2Close;
+        layer.v2Close = () => {
+          closeSheet?.();
+          // An explicit Continue resolves with the current access in the same click.
+          queueMicrotask(() => resolve({cancelled:true}));
+        };
+      }
       placeCommercialAction(layer);
       bind(layer,data,resolve,{manage});
     });

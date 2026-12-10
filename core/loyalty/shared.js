@@ -42,6 +42,15 @@ export const money = (value) => `${new Intl.NumberFormat('ru-RU', { maximumFract
 export const text = (value) => String(value ?? '').trim();
 export const uid = (prefix = 'loyalty') => globalThis.crypto?.randomUUID?.() || `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
+// The Journal shows the programs active now, independent of the visit date.
+export function isCurrentProgramInstance(instance = {}, now = new Date()) {
+  const localDay = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`;
+  const dayKey = value => String(value || '').match(/^\d{4}-\d{2}-\d{2}/)?.[0] || '';
+  const start = dayKey(instance.startsAt || instance.issuedAt);
+  const end = dayKey(instance.expiresAt);
+  return instance.status === 'active' && (!start || start <= localDay) && (!end || end >= localDay);
+}
+
 export function relationshipStatusLabel(value = '') {
   if (value === 'used' || value === 'closed' || value === 'ended') return 'Завершено';
   if (value === 'paused') return 'Приостановлено';

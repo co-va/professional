@@ -54,6 +54,7 @@ import {
   fundDeposit,
   fundExistingDeposit,
   getDepositInstances,
+  isActiveDepositAssignment,
   getDepositPrograms,
   listAllDeposits,
   listPersonDeposits,
@@ -1088,21 +1089,40 @@ function depositInstanceSettings(root, layer, deposit, effectiveVisible, render,
   };
 }
 
-function openDepositSettings(root, layer, deposit, effectiveVisible, render, onChanged) {
-  const settings = depositInstanceSettings(root, layer, deposit, effectiveVisible, render, onChanged);
-  return openDepositSettingsMenu(settings);
+function depositDeleteFooter(desktop) {
+  const remove = button('Удалить', {
+    variant: 'danger', className: desktop ? '' : 'ui-button--content-width', data: 'data-deposit-instance-delete data-ui-keyboard-action="auxiliary"',
+  });
+  return desktop ? actionBlock(remove, { className: 'deposit-instance-footer' })
+    : `<div class="deposit-instance-footer" data-q-footer-end><div data-q-footer-end-action>${remove}</div></div>`;
 }
 
-function bindDesktopDepositTools(layer, settings) {
-  const header = layer.querySelector('[data-v2-q-header-content]');
-  if (!header) return;
-  header.innerHTML = `<div class="desktop-q-heading"><h2 class="v2-q-title">${escapeHtml(settings.title)}</h2></div>
-    <div class="desktop-q-toolbar" data-v2-layer-gesture-ignore>
+const DEPOSIT_Q_TITLE = 'Депозит';
+
+function bindDepositTools(layer, settings, desktop) {
+  const titleHost = layer.querySelector('[data-v2-q-header-content]');
+  const header = titleHost?.parentElement;
+  const sheet = header?.closest('.v2-layer--standard');
+  if (!sheet) return;
+  const title = `<div class="desktop-q-heading"><h2 class="v2-q-title">${DEPOSIT_Q_TITLE}</h2></div>`;
+  const controls = `
       ${compactCheck({ label: 'Показать', checked: settings.checked, data: 'data-deposit-desktop-visible', aria: 'Показать карту клиенту' })}
       <div class="desktop-q-tools">
         ${compactButton({ kind: 'payment', data: 'data-deposit-desktop-payment title="Платёж / Возврат"', aria: 'Платёж / Возврат' })}
-      </div>
-    </div>`;
+      </div>`;
+  if (desktop) {
+    sheet.removeAttribute('data-q-compact-header');
+    sheet.removeAttribute('data-q-controls-below-back');
+    sheet.removeAttribute('data-q-title-with-back');
+    titleHost.innerHTML = `${title}
+      <div class="desktop-q-toolbar" data-v2-layer-gesture-ignore>${controls}</div>`;
+  } else {
+    // Use the surface type as the heading; the program name stays on the card.
+    sheet.setAttribute('data-q-compact-header', '');
+    sheet.setAttribute('data-q-controls-below-back', '');
+    sheet.setAttribute('data-q-title-with-back', '');
+    titleHost.innerHTML = `${title}<div data-q-control-row data-deposit-mobile-tools data-v2-layer-gesture-ignore>${controls}</div>`;
+  }
   const visible = header.querySelector('[data-deposit-desktop-visible]');
   visible?.addEventListener('change', async () => {
     const requested = Boolean(visible.checked);
@@ -1136,8 +1156,8 @@ function bindDesktopDepositTools(layer, settings) {
   });
 }
 
-function bindDepositDelete(layer, host, settings) {
-  host.querySelector('[data-deposit-instance-delete]')?.addEventListener('click', () => {
+function bindDepositDelete(layer, settings) {
+  layer.querySelector('[data-deposit-instance-delete]')?.addEventListener('click', () => {
     const action = settings.actions.find(item => item.id === 'delete');
     if (!action) return;
     const confirmation = mountModal(layer, modal(`<div class="modal-title"><h2>Удалить карту?</h2><p>${escapeHtml(settings.title)}</p></div>
@@ -1169,7 +1189,7 @@ async function openDepositQ(root, depositId, onChanged = () => {}, { initial = n
   const layer = mountModal(root, modal('<div data-deposit-instance-q-host></div>', {
     variant: 'q',
     surface: 'app',
-    title: initialDeposit.programName || 'Депозит',
+    title: DEPOSIT_Q_TITLE,
     className: 'loyalty-deposit-instance-q',
   }));
   if (!layer) return null;
@@ -1189,32 +1209,24 @@ async function openDepositQ(root, depositId, onChanged = () => {}, { initial = n
     const host = layer.querySelector('[data-deposit-instance-q-host]');
     if (!host) return;
     const desktop = isV2DesktopWorkspace(layer.closest('[data-v2-app]'));
-    const header = layer.querySelector('[data-v2-q-header-content]');
-    if (!desktop && header?.querySelector('.desktop-q-toolbar')) header.innerHTML = `<h2 class="v2-q-title">${escapeHtml(deposit.programName || 'Депозит')}</h2>`;
     const items = depositHistoryNewest(deposit);
     const settings = depositInstanceSettings(root, layer, deposit, effectiveVisible, render, onChanged);
     host.innerHTML = page([
-      depositHeaderContext({
-        title: deposit.programName || 'Депозит',
-        settingsData: desktop ? '' : 'data-deposit-instance-settings',
-        settingsAria: 'Настройки депозита',
-      }),
+      depositHeaderContext({ title: deposit.programName || 'Депозит' }),
       personDepositCard(deposit, { interactive: true, summary: true }),
       v2Section('История', historyListMarkup(deposit, items)),
-      desktop ? actionBlock(button('Удалить', {
-        variant: 'danger', data: 'data-deposit-instance-delete data-ui-keyboard-action="auxiliary"',
-      })) : '',
+      desktop ? depositDeleteFooter(true) : '',
     ]);
-    if (desktop) bindDesktopDepositTools(layer, settings);
-    else host.querySelector('[data-deposit-instance-settings]')?.addEventListener('click', () => {
-      openDepositSettings(root, layer, deposit, effectiveVisible, render, onChanged);
-    });
+    const sheet = host.closest('.v2-layer--standard');
+    sheet?.querySelector(':scope > [data-q-footer-end]')?.remove();
+    if (!desktop) sheet?.insertAdjacentHTML('beforeend', depositDeleteFooter(false));
+    bindDepositTools(layer, settings, desktop);
     bindDepositHistory(host, items, { deposit, onSaved: async () => {
       await render();
       await onChanged?.();
     } });
     host.querySelector('[data-deposit-summary]')?.addEventListener('click', () => openDepositSummaryS(layer, deposit));
-    if (desktop) bindDepositDelete(layer, host, settings);
+    bindDepositDelete(layer, settings);
     notifyContext();
   };
 
@@ -1343,11 +1355,19 @@ function assignedDepositFields(deposit) {
   return fields;
 }
 
-function personDepositCard(deposit, { interactive = true, summary = false } = {}) {
+function personDepositCard(deposit, { interactive = true, summary = false, showBalance = false } = {}) {
   const program = getDepositPrograms().find(item => String(item.id) === String(deposit?.programId)) || {};
+  const appearance = depositCardAppearance(program);
+  const fields = assignedDepositFields(deposit);
+  if (showBalance && !appearance.lines.some(row => Object.values(row.cells).some(cell => cell.field === 'balance'))) {
+    // Journal needs the live balance even if the configured card shows only the nominal.
+    const bottom = appearance.lines.at(-1).cells;
+    const column = ['right', 'center', 'left'].find(key => !bottom[key].field) || 'right';
+    bottom[column] = { ...bottom[column], field: 'balance', bold: true, align: column };
+  }
   return entityVisualCard({
-    appearance: depositCardAppearance(program),
-    fields: assignedDepositFields(deposit),
+    appearance,
+    fields,
     image: depositCardPhoto(program),
     imagePosition: depositCardPhotoPosition(program),
     interactive,
@@ -1357,17 +1377,24 @@ function personDepositCard(deposit, { interactive = true, summary = false } = {}
 }
 
 
-export function getPersonLoyaltyCards(person = {}, { refresh = true } = {}) {
+export function getPersonLoyaltyCards(person = {}, { refresh = true, surface = 'contact' } = {}) {
   const key = String(person?.key || person?.id || '').trim();
+  const inRecord = surface === 'record';
+  const today = new Date();
+  const dateKey = `${today.getFullYear()}-${String(today.getMonth()+1).padStart(2,'0')}-${String(today.getDate()).padStart(2,'0')}`;
   const deposits = key ? getDepositInstances().filter(item => {
     const owner = item?.person && typeof item.person === 'object' ? item.person : {};
-    return String(owner.key || owner.personKey || owner.id || '') === key;
+    const end = String(item?.terms?.termEndDate || '').slice(0,10);
+    // An unfunded assignment must remain reachable for the first payment.
+    const pending = item.status === 'pending' && (!end || end >= dateKey);
+    return String(owner.key || owner.personKey || owner.id || '') === key
+      && (!inRecord || pending || isActiveDepositAssignment(item, today));
   }) : [];
   return {
     cards: deposits.map(deposit => {
       const id = String(deposit.depositId || deposit.id || '');
       return {
-        key: 'deposit:' + id, markup: personDepositCard(deposit),
+        key: 'deposit:' + id, markup: personDepositCard(deposit, { showBalance: inRecord }),
         detail: {
           title: deposit.programName || 'Депозит',
           open: (root, currentPerson, onChanged) =>
@@ -1375,7 +1402,8 @@ export function getPersonLoyaltyCards(person = {}, { refresh = true } = {}) {
         },
       };
     }),
-    refreshPromise: refresh && key ? listPersonDeposits(key) : null,
+    // Journal already fetches the visit's deposit snapshot for pricing.
+    refreshPromise: refresh && key && !inRecord ? listPersonDeposits(key) : null,
   };
 }
 export async function openDepositForPerson(root, person = null) {

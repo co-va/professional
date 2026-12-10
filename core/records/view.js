@@ -5,8 +5,8 @@ import { isoDateLabel as formatDate } from '../../ui/utils/date-time.js';
 import {
   actionBlock,
   emptyState,
+  entityCardRail,
   escapeHtml,
-  field,
   bindRecordSettings,
   button,
   durationText,
@@ -19,7 +19,6 @@ import {
   recordConfirmationMiniCard,
   recordZHost,
   recordQHeaderHost,
-  select,
   twoColumnLayout,
   v2ListEntry,
   v2ListEntries,
@@ -27,16 +26,16 @@ import {
 import { readOnlyReceipt } from '../../ui/receipt/index.js';
 import { HISTORY_ICON, SALE_ICON, CONSUMABLES_ICON, OPERATIONS_MENU_ICON, PROGRAMS_ICON } from '../../ui/buttons/index.js';
 import { workplaceForId } from '../workplace-time.js';
-import { getAllPeople } from '../people/data.js';
-import { listPersonDeposits } from '../loyalty/deposit/data.js';
-import { openPersonHistoryQ } from '../people/people.js';
+import { getAllPeople, getIdentityOwner } from '../people/data.js';
+import { listPersonDeposits, loadDepositPrograms } from '../loyalty/deposit/data.js';
+import { collectPersonLoyaltyCards } from '../loyalty/index.js';
+import { openPersonHistoryQ, openPersonRelationshipQ } from '../people/people.js';
 import { personDisplay, recordPersonDisplay } from '../people/presentation.js';
 import { getRecordPaymentState, refreshFinanceState, resolveRecordSettlement } from '../finance/index.js';
 import { readFinanceState } from '../finance/data.js';
 import { recordPaymentReport, recordPaymentPresentation, recordPaymentButtonSummary } from '../finance/prepayment-model.js';
 import { zonedDateTimeToDate } from '../time/zone.js';
 import { shiftTimeDateKey } from '../time/math.js';
-import { getRecordProgramOptions, recordProgramSelection } from '../loyalty/record-program.js';
 import { openPersonProgramActions, personProgramActionTypes } from '../loyalty/person-program-actions.js';
 import { normalizeWorkplaceTimeZone, zonedIntervalMoment, hasZonedIntervalEnded } from '../time/index.js';
 import { canAcceptRecordTips, openRecordPayment } from '../payment/record-payment.js';
@@ -57,7 +56,6 @@ import { openPersonRecordCreation } from '../people/record-creation.js';
 import { getProcedures, hasCurrentProceduresSnapshot } from '../service/procedures/data.js';
 import { loadRecordCreationOperationalState } from '../runtime/operational-state.js';
 import { proceduresForWorkplace, procedureCostForWorkplace, procedureDurationForWorkplace } from '../service/procedures/selection.js';
-import { setRecordLoyaltyProgram } from './program-selection.js';
 
 
 function formatMoney(value) {
@@ -317,6 +315,9 @@ export function openRecordView(record, {
   const professionalDisplay = accountProfessionalDisplay(professional);
   let currentRecord = readOnlyHistory ? record : (getRecord(record.id) || record);
   let startTimer = null;
+  let loyaltyCards = [];
+  let loyaltyRefresh = 0;
+  let openingProgram = false;
   let discountStatus = readOnlyHistory || !String(currentRecord?.person?.key || currentRecord?.person?.id || '').trim() ? 'ready' : 'loading';
   const layer = (useQ ? mountRecordQ : mountRecordZ)({
     settings: capabilities.settings && !qTools,
@@ -349,6 +350,7 @@ export function openRecordView(record, {
   const historyPerson = (source) => {
     const personKey = String(source?.person?.key || source?.person?.id || '').trim();
     const person = getAllPeople().find((item) => String(item?.key || item?.id || '').trim() === personKey)
+      || getIdentityOwner(personKey)
       || source?.person
       || {};
     return person?.key ? person : { ...person, key: personKey };
@@ -708,34 +710,8 @@ export function openRecordView(record, {
     const personKey = String(source?.person?.key || source?.person?.id || '').trim();
     const discountReady = discountStatus === 'ready';
     const settlementReady = discountReady || payment.hasPayments;
-    const programs = capabilities.loyaltyProgram && !readOnlyHistory && discountReady
-      ? getRecordProgramOptions(personKey,source.date).sort((left, right) => Number(right.type === 'deposit') - Number(left.type === 'deposit'))
-      : [];
-    const programLabel = (program) => {
-      const name = String(program?.name || 'Депозит');
-      return program?.type === 'deposit' && program.balance != null
-        ? `${name}: ${formatMoney(program.balance)}`
-        : name;
-    };
-    const storedProgramKey = String(source?.loyaltyProgram?.key || '');
-    const selectedProgramKey = programs.find((item) => item.key === storedProgramKey)?.key || programs[0]?.key || '';
-    const programSelector = !programs.length ? ''
-      : payment.hasPayments || source.status === 'cancelled'
-        ? field({ label: 'Программа', value: programLabel(programs.find((item) => item.key === selectedProgramKey)), readonly: true })
-        : select({
-          label: 'Программа',
-          name: 'recordLoyaltyProgram',
-          value: selectedProgramKey,
-          options: programs.map((item) => {
-            const label = programLabel(item);
-            const amount = item.type === 'deposit' && item.balance != null ? formatMoney(item.balance) : '';
-            const name = String(item.name || 'Депозит');
-            const split = Boolean(amount) && label.length > 25;
-            return { value: item.key, label: split ? `${name}:` : label, meta: split ? amount : item.typeLabel };
-          }),
-          data: 'data-record-view-program',
-          aria: 'Выбрать программу записи',
-        });
+    const assignedProgramCards = capabilities.loyaltyProgram && !readOnlyHistory && loyaltyCards.length
+      ? `<div data-record-assigned-programs>${entityCardRail(loyaltyCards.map(card => card.markup))}</div>` : '';
     const discountLabel = readOnlyHistory || !settlementReady ? '' : settlementDiscountLabel(settlement);
     const fromMinutes = timeMinutes(source.from);
     const toMinutes = timeMinutes(source.to);
@@ -849,7 +825,7 @@ export function openRecordView(record, {
       ${card}
       ${qTools && statusControls.length ? '<div class="record-status-controls">'+statusControls.join('')+'</div>' : ''}
       ${!qTools && canOpenConsumables ? recordConsumablesSticker(source, payment) : ''}
-      ${programSelector}
+      ${assignedProgramCards}
       ${!discountReady ? '<p class="ui-list__secondary" role="status">'+(payment.hasPayments ? (discountStatus === 'loading' ? 'Обновляем остаток депозита…' : 'Не удалось обновить остаток депозита.') : (discountStatus === 'loading' ? 'Проверяем условия скидки…' : 'Не удалось проверить скидку. Оплата недоступна до проверки.'))+'</p>' : ''}
       ${readOnlyHistory ? '' : actionBlock([
         !qTools ? programAction : '',
@@ -863,32 +839,16 @@ export function openRecordView(record, {
     </div>`;
 
     layer.querySelectorAll('[data-record-view-retry-discount]').forEach(control=>control.addEventListener('click',refreshDiscount));
-    root.querySelector('[data-record-view-program]')?.addEventListener('change', async (event) => {
-      const selector = event.currentTarget;
-      if (selector.disabled) return;
-      const latest = syncCurrent();
-      if (getRecordPaymentState(latest).hasPayments || latest.status === 'cancelled') {
-        openNotice({ message: 'Программу оплаченной или отменённой записи изменять нельзя.' });
-        render();
-        return;
-      }
-      const nextProgram = programs.find((item) => item.key === String(selector.value || '')) || null;
-      if (!nextProgram) return;
-      selector.disabled = true;
-      try {
-        const updated = setRecordLoyaltyProgram(latest, recordProgramSelection(nextProgram));
-        if (!updated) throw new Error('Не удалось изменить программу записи.');
-        await persistAndRefresh();
-        currentRecord = getRecord(updated.id) || updated;
-        render();
-      } catch (error) {
-        await refreshRecordsFromServer().catch(() => null);
-        syncCurrent();
-        render();
-        openNotice({ title: 'Не удалось сохранить', message: String(error?.message || 'Сервер не подтвердил выбор программы.') });
-      } finally {
-        if (selector.isConnected) selector.disabled = false;
-      }
+    root.querySelectorAll('[data-record-assigned-programs] [data-person-program]').forEach(card => {
+      card.addEventListener('click', async () => {
+        if (openingProgram) return;
+        const detail = loyaltyCards.find(item => item.key === card.dataset.personProgram)?.detail;
+        if (!detail) return;
+        openingProgram = true;
+        try {
+          await openPersonRelationshipQ(layer, historyPerson(syncCurrent()), detail, { onNativeChanged: refreshDiscount });
+        } finally { openingProgram = false; }
+      });
     });
 
     root.querySelector('[data-record-view-service-settings]')?.addEventListener('click', (event) => {
@@ -1000,15 +960,35 @@ export function openRecordView(record, {
   function refreshDiscount() {
     const personKey = String(currentRecord?.person?.key || currentRecord?.person?.id || '').trim();
     if (readOnlyHistory || !personKey) { discountStatus = 'ready'; if (layer.isConnected) render(); return; }
+    const request = ++loyaltyRefresh;
     discountStatus = 'loading';
     if (layer.isConnected) render();
-    void listPersonDeposits(personKey,currentRecord?.date).then(() => {
+    const pricing = listPersonDeposits(personKey,currentRecord?.date).then(() => {
+      if (request !== loyaltyRefresh || !layer.isConnected) return;
       discountStatus = 'ready';
-      if (layer.isConnected) render();
+      render();
     }).catch(() => {
+      if (request !== loyaltyRefresh || !layer.isConnected) return;
       discountStatus = 'error';
-      if (layer.isConnected) render();
+      render();
     });
+    if (!capabilities.loyaltyProgram) return pricing;
+    const person = historyPerson(currentRecord);
+    return Promise.all([pricing, loadDepositPrograms().catch(() => null)])
+      .then(async () => {
+        if (request !== loyaltyRefresh || !layer.isConnected) return;
+        const result = await collectPersonLoyaltyCards(person, { surface: 'record', refresh: true });
+        if (result.refreshPromise) await result.refreshPromise;
+        if (request !== loyaltyRefresh || !layer.isConnected) return;
+        const { cards } = await collectPersonLoyaltyCards(person, { surface: 'record', refresh: false });
+        if (request !== loyaltyRefresh || !layer.isConnected) return;
+        loyaltyCards = cards;
+        render();
+      }).catch(() => {
+        if (request !== loyaltyRefresh || !layer.isConnected) return;
+        loyaltyCards = [];
+        render();
+      });
   }
   refreshDiscount();
   return layer;

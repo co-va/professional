@@ -41,3 +41,12 @@
 .sale-x [data-sale-products] td>.field:not(.ui-select)>span:empty{display:none}
 .sale-x td[data-table-column="quantity"] input{box-sizing:border-box;width:100%;min-width:0;padding-inline:5px}
 .sale-x td[data-table-column="remove"]{text-align:right}
+
+/* Payment correction uses the normal Q action row, not the title row. */
+.record-payment-correction-q [data-v2-q-header-content]>.record-payment-correction-actions{display:flex;align-items:center;justify-content:flex-end;min-width:0}
+@media (min-width:768px) and (min-height:600px){
+  .v2-app--workspace>.v2-layer-portal.is-q>.v2-layer-backdrop[data-v2-q="true"]>.v2-layer--standard.record-payment-correction-q{
+    --v2-desktop-q-content-start:calc(var(--v2-desktop-q-title-height) + var(--v2-desktop-q-tool-height) + 8px);
+  }
+}
+

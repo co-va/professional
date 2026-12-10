@@ -180,25 +180,28 @@ function fieldControl(line,fields,appearance){
   });
 }
 
+// The label owns the native input for iOS; do not delegate to a hidden picker.
+function photoSelect(label, primary = false) {
+  return `<label class="ui-button ui-button--content-width ${primary?'':'ui-button--secondary '}entity-card-editor__photo-select">
+    ${escapeHtml(label)}
+    <input type="file" accept="image/*" data-card-photo-input aria-label="${escapeHtml(label)}">
+  </label>`;
+}
+
 function editorWorkspace(state,fields,allowPhoto=true){
   if(allowPhoto && state.tab==='photo'){
-    const label=state.photo?'Заменить фото':'Добавить фото';
-    // Native file input receives the tap directly. Programmatic input.click()
-    // on a hidden detached picker can fail without feedback in iOS WebKit.
+    if(!state.photo)return '';
     return `<div class="entity-card-editor__photo">
-      <label class="ui-button ui-button--secondary entity-card-editor__photo-select">
-        ${escapeHtml(label)}
-        <input type="file" accept="image/*" data-card-photo-input aria-label="${escapeHtml(label)}">
-      </label>
-      ${state.photo?button('Удалить фото',{variant:'outline',className:'ui-button--delete-outline',data:'data-card-photo-remove'}):''}
+      ${button('Удалить фото',{variant:'delete-outline',className:'ui-button--content-width',data:'data-card-photo-remove'})}
+      ${photoSelect('Заменить фото')}
     </div>`;
   }
   if(state.tab==='background'){
     const g=state.appearance.gradient;
     return `<div class="entity-card-editor__background">
-      <div data-card-gradient-color="from">${colorPicker({name:'entityCardGradientFrom',value:g.from})}</div>
-      <div data-card-gradient-color="mid">${colorPicker({name:'entityCardGradientMid',value:g.mid})}</div>
-      <div data-card-gradient-color="to">${colorPicker({name:'entityCardGradientTo',value:g.to})}</div>
+      <div data-card-gradient-color="from">${colorPicker({name:'entityCardGradientFrom',value:g.from,compact:true})}</div>
+      <div data-card-gradient-color="mid">${colorPicker({name:'entityCardGradientMid',value:g.mid,compact:true})}</div>
+      <div data-card-gradient-color="to">${colorPicker({name:'entityCardGradientTo',value:g.to,compact:true})}</div>
       <div class="entity-card-editor__direction">${rangeField({label:'Направление',name:'entityCardGradientAngle',value:g.angle,min:0,max:360,step:5,data:'data-card-gradient-angle',aria:'Направление градиента'})}</div>
     </div>`;
   }
@@ -240,7 +243,7 @@ function editorWorkspace(state,fields,allowPhoto=true){
   </div>`;
 }
 
-export function mountEntityCardConstructor(root,{appearance={},fields=[],photo='',photoPosition='50% 50%',allowPhoto=true,onSave=async()=>{},onPhotoChange=()=>{},onStateChange=()=>{}}={}) {
+export function mountEntityCardConstructor(root,{appearance={},fields=[],photo='',photoPosition='50% 50%',allowPhoto=true,photoActionsHost=null,onSave=async()=>{},onPhotoChange=()=>{},onStateChange=()=>{}}={}) {
   if(!root)return null;
   const state={
     appearance:normalizeEntityCardAppearance(appearance),
@@ -273,7 +276,13 @@ export function mountEntityCardConstructor(root,{appearance={},fields=[],photo='
   };
 
   const render=()=>{
+    const showAdd=allowPhoto && state.tab==='photo' && !state.photo;
+    if (photoActionsHost) {
+      photoActionsHost.hidden=!showAdd;
+      photoActionsHost.innerHTML=showAdd?photoSelect('Добавить фото',true):'';
+    }
     root.innerHTML=`<div class="entity-card-editor" data-entity-card-editor>
+      ${showAdd&&!photoActionsHost?`<div class="entity-card-editor__photo-add">${photoSelect('Добавить фото',true)}</div>`:''}
       <div class="entity-card-editor__preview" data-card-preview>${entityVisualCard({appearance:state.appearance,fields,image:state.photo,imagePosition:state.photoPosition})}</div>
       <div class="segment-control entity-card-editor__tabs" role="group" aria-label="Вид карты">
         ${(allowPhoto?[['photo','Фото'],['background','Фон'],['card','Карта']]:[['background','Фон'],['card','Карта']]).map(([value,label])=>`<button type="button" class="${state.tab===value?'is-active':''}" data-card-tab="${value}" aria-pressed="${state.tab===value?'true':'false'}">${label}</button>`).join('')}
@@ -362,7 +371,7 @@ export function mountEntityCardConstructor(root,{appearance={},fields=[],photo='
       markDirty();
     });
 
-    root.querySelector('[data-card-photo-input]')?.addEventListener('change',async(event)=>{
+    (photoActionsHost?.querySelector('[data-card-photo-input]') || root.querySelector('[data-card-photo-input]'))?.addEventListener('change',async(event)=>{
       const file=event.currentTarget.files?.[0];
       if(!file)return;
       try{

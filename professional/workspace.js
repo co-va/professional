@@ -9,8 +9,7 @@ import { getWorkplaces } from '../core/workplace-time.js';
 import { localDateKey } from '../core/time/index.js';
 import { settingsNavigationItems, renderSettingsSection } from '../settings/settings.js';
 import { render as renderProfile } from '../core/profile/profile.js';
-import { logout } from '../core/auth.js';
-import { openAccountControlsModal } from '../core/profile/account-controls.js';
+import { openAccountControlsModal, openAccountMenu } from '../core/profile/account-controls.js';
 import { getProfile } from '../core/profile/data.js';
 import { renderChat } from '../chat/chat.js';
 import { getWorkplaces as getWorkplaceEntities } from '../core/profile/workplaces/data.js';
@@ -25,7 +24,7 @@ import { getJournalTimeUsages } from '../journal/time-usage-source.js';
 import { configureWorkplaceSource } from '../core/workplace-time.js';
 import { configureTimeUsageSource } from '../core/time/index.js';
 import { activateDemo, canUseCapability, getAccess, loadAccess } from '../core/access.js';
-import { ALL_WORKPLACES_ID, calendar as calendarMarkup, button, modal, mountModal, mountV2ZLayer, openNotice, initV2WorkspaceInteraction, setV2DeckOpen, v2CardDeck, v2Header, v2Shell, v2Sticker, v2ZLayer } from '../ui/ui.js';
+import { ALL_WORKPLACES_ID, calendar as calendarMarkup, button, mountV2ZLayer, openNotice, initV2WorkspaceInteraction, setV2DeckOpen, v2CardDeck, v2Header, v2Shell, v2Sticker, v2ZLayer } from '../ui/ui.js';
 import { startPlatformNotices } from '../core/platform-notices.js';
 import { setThemeColor } from '../ui/viewport/index.js';
 import { isV2DesktopWorkspace, V2_DESKTOP_MEDIA } from '../ui/v2/geometry.js';
@@ -163,7 +162,8 @@ function rootDisplayLabel(section) {
 }
 
 function allowedRootItems(wide = false) {
-  const sections = wide ? ROOT_SECTIONS.filter(item => item.id !== 'profile') : ROOT_SECTIONS;
+  // Profile has one entry via the avatar; it remains a valid route.
+  const sections = ROOT_SECTIONS.filter(item => item.id !== 'profile');
   return sections
     .filter((item) => sectionAllowed(item.id))
     .map(({ id }) => {
@@ -320,6 +320,7 @@ function workspaceProfileASlot() {
     image: String(profile.photo || ''),
     imagePosition: `${crop(profile.photoCropX)}% ${crop(profile.photoCropY)}%`,
     initials: name.slice(0, 1).toUpperCase() || '?',
+    ...(sectionAllowed('profile') || sectionAllowed('workplaces') ? { data: 'data-workspace-profile-photo', aria: 'Открыть профиль и рабочие пространства' } : {}),
   };
 }
 
@@ -362,13 +363,16 @@ function syncWorkspaceHeader(surface) {
     : workspaceProfileASlot();
 
   const accountSlot = workspaceProfileASlot();
+  const ownPhoto = state.navigationOpen || contextRoot === surface ||
+    (!contextRoot.closest('[data-v2-q="true"]') && ['journal','profile','workplaces'].includes(root));
   const markup = v2Header({
-    a: isV2DesktopWorkspace(header.closest('[data-v2-app]')) ? accountSlot : aSlot,
+    a: isV2DesktopWorkspace(header.closest('[data-v2-app]')) ? accountSlot
+      : ownPhoto ? { ...(state.navigationOpen ? accountSlot : aSlot), data: accountSlot.data, aria: accountSlot.aria } : aSlot,
     desktopAccount: accountSlot.label,
     desktopContextRedundant: false,
     desktopToolbar: true,
     desktopProfileAllowed: sectionAllowed('profile'),
-    desktopWorkplacesAllowed: sectionAllowed('workplaces'),
+    desktopWorkplacesAllowed: sectionAllowed('workplaces') && root !== 'profile' && root !== 'workplaces',
     desktopWorkplacesActive: (root === 'profile' || root === 'workplaces') && state.activeSection !== 'chat',
     desktopContext: state.activeSection === 'chat' ? 'Чат' : (root === 'workplaces' ? 'Рабочие пространства' : rootDisplayLabel(root)) + (root !== 'journal' && title && title !== rootDisplayLabel(root) ? ' / ' + title : ''),
     b: subtitle ? { label: title, subtitle, subtitleLines: context?.hasAttribute('data-workspace-subtitle-lines') } : title,
@@ -404,26 +408,16 @@ function syncWorkspaceHeader(surface) {
 
 function bindDesktopHeader(surface) {
   const openProfile = () => navigate(sectionAllowed('profile') ? 'profile' : 'workplaces', { navigationOpen: false });
+  const photo = app.querySelector('[data-workspace-profile-photo]');
+  if (photo) photo.onclick = openProfile;
   const profile = app.querySelector('[data-desktop-profile]');
   if (profile) profile.onclick = openProfile;
   const workplaces = app.querySelector('[data-desktop-workplaces]');
   if (workplaces) workplaces.onclick = openProfile;
   const notice = app.querySelector('[data-desktop-notices]');
   if (notice) notice.onclick = () => openAccountControlsModal();
-  const exit = app.querySelector('[data-desktop-logout]');
-  if (exit) exit.onclick = () => {
-    exit.dataset.v2AnchorWidth = '180';
-    const popup = mountModal(exit, modal('<div class="desktop-q-action-menu">'+
-      button('Выйти', {variant:'danger',data:'data-desktop-confirm-logout'})+
-      button('Отмена', {variant:'secondary',data:'data-desktop-cancel-logout'})+'</div>', {
-      variant:'x',xRole:'picker',className:'desktop-q-action-popup',
-    }));
-    popup?.querySelector('[data-desktop-cancel-logout]')?.addEventListener('click',()=>popup.v2Close?.());
-    popup?.querySelector('[data-desktop-confirm-logout]')?.addEventListener('click',()=>{
-      popup.v2Close?.();
-      logout();
-    });
-  };
+  const accountMenu = app.querySelector('[data-desktop-account-menu]');
+  if (accountMenu) accountMenu.onclick = () => openAccountMenu(accountMenu);
 }
 
 async function ensureWorkspaceState(section, { desktop = false } = {}) {
@@ -630,7 +624,7 @@ function renderWorkspace() {
     desktopContextRedundant: false,
     desktopToolbar: true,
     desktopProfileAllowed: sectionAllowed('profile'),
-    desktopWorkplacesAllowed: sectionAllowed('workplaces'),
+    desktopWorkplacesAllowed: sectionAllowed('workplaces') && root !== 'profile' && root !== 'workplaces',
     desktopWorkplacesActive: (root === 'profile' || root === 'workplaces') && state.activeSection !== 'chat',
     desktopContext: state.activeSection === 'chat' ? 'Чат' : rootDisplayLabel(root),
     b: state.activeSection === 'chat' ? 'Чат' : rootDisplayLabel(root),

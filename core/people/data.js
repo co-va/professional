@@ -79,7 +79,17 @@ export function readPersonIdentity(key) {
   const id = String(key || '').trim();
   if (!id) return null;
   const person = peopleState.find(item=>item.key===id);
-  return person ? { name: person.name, surname: person.surname, phone: person.phones?.[0] || '' } : null;
+  const code = getUEI('person', id);
+  const memberKeys = code ? getMembers(code).map(personKeyFromUEIMember) : [];
+  // Use the canonical contact only when the registry explicitly links both people.
+  const ownerKey = memberKeys.includes(id) ? memberKeys[0] : '';
+  const owner = ownerKey && ownerKey !== id ? peopleState.find(item => item.key === ownerKey) : null;
+  if (!person && !owner) return null;
+  return {
+    name: person?.name || owner?.name || '',
+    surname: person ? person.surname : owner?.surname || '',
+    phone: person?.phones?.[0] || owner?.phones?.[0] || '',
+  };
 }
 
 export function getAllPeople() {
@@ -112,29 +122,28 @@ function personKeyFromUEIMember(member) {
   return '';
 }
 
-function identityKeysForUEI(uei, people = []) {
+function identityKeysForUEI(uei, known) {
   if (!uei) return [];
-  const known = new Set(people.map((person) => person.key));
   return [...new Set(getMembers(uei)
     .map(personKeyFromUEIMember)
-    .filter((key) => key && known.has(key)))];
+    .filter((key) => key && (known.has(key) || getUEI('person', key) === uei)))];
 }
 
-export function getIdentityMemberKeys(key) {
+export function getIdentityMemberKeys(key, { knownKeys } = {}) {
   const target = String(key || '').trim();
   if (!target) return [];
-  const people = getAllPeople();
-  const person = people.find((item) => item.key === target);
-  if (!person) return [target];
-  if (!person.uei) return [target];
-  const keys = identityKeysForUEI(person.uei, people);
-  return keys.length ? keys : [target];
+  const code = getUEI('person', target);
+  if (!code) return [target];
+  const known = knownKeys || new Set(peopleState.map(person => person.key));
+  const keys = identityKeysForUEI(code, known);
+  return keys.includes(target) ? keys : [target];
 }
 
 export function getIdentityPeople(key) {
-  const keys = new Set(getIdentityMemberKeys(key));
-  if (!keys.size) return [];
-  return getAllPeople().filter((person) => keys.has(person.key));
+  const keys = getIdentityMemberKeys(key);
+  if (!keys.length) return [];
+  const byKey = new Map(getAllPeople().map(person => [person.key, person]));
+  return keys.map(member => byKey.get(member)).filter(Boolean);
 }
 
 export function getIdentityOwner(key) {

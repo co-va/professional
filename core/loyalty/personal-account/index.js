@@ -38,7 +38,6 @@ import {
   loyaltyVisualCard,
   money,
   notifyLoyaltyContext,
-  openLoyaltySettingsMenu,
   personLabel,
 } from '../shared.js';
 import {
@@ -377,19 +376,38 @@ function openPersonalAccountInfo(root) {
   ))}`, { variant: 'technical', surface: 'app', title: 'Как работает Личный счёт' }));
 }
 
-function bindDesktopAccountTools(layer, person, account, refresh) {
+const ACCOUNT_Q_TITLE = 'Личный счёт';
+
+function bindAccountTools(layer, person, account, refresh, { loading = false } = {}) {
   const header = layer.querySelector('[data-v2-q-header-content]');
   if (!header) return;
-  header.closest('.v2-layer--standard')?.classList.add('desktop-q-fixed-tools');
-  header.innerHTML = `<div class="desktop-q-heading"><h2 class="v2-q-title">${escapeHtml(personLabel(person))}</h2></div>
-    <div class="desktop-q-toolbar" data-personal-account-desktop-tools data-v2-layer-gesture-ignore>
-      ${personalAccountInfoButton({ desktop: true })}
-      ${compactButton({ kind: 'settings', className: 'desktop-q-action-slot desktop-q-leading-icon', data: 'data-personal-account-limit title="Лимит оплаты"', aria: 'Лимит оплаты' })}
-      ${button('Пополнить', { className: 'desktop-q-action-slot desktop-q-h-action', data: 'data-personal-account-fund' })}
-    </div>
-    <div class="desktop-q-toolbar" data-desktop-q-secondary-tools data-personal-account-secondary-tools data-v2-layer-gesture-ignore>
-      ${compactCheck({ label: 'Показать', checked: account?.visibleToEndUser !== false, data: 'data-personal-account-q-visible', aria: 'Показать карту клиенту' })}
-    </div>`;
+  const sheet = header.closest('.v2-layer--standard');
+  if (sheet) {
+    sheet.classList.add('desktop-q-fixed-tools');
+    sheet.setAttribute('data-q-compact-header', '');
+    sheet.setAttribute('data-q-controls-below-back', '');
+    sheet.setAttribute('data-q-title-with-back', '');
+  }
+  if (!header.querySelector('[data-personal-account-desktop-tools]')) {
+    // Reuse the heading the Q was opened with. Only the tool rows get filled.
+    const title = header.querySelector(':scope > .v2-q-title');
+    if (!title) return;
+    const heading = header.ownerDocument.createElement('div');
+    heading.className = 'desktop-q-heading';
+    title.replaceWith(heading);
+    heading.append(title);
+    header.insertAdjacentHTML('beforeend', `
+      <div class="desktop-q-toolbar" data-personal-account-desktop-tools data-q-primary-leading data-v2-layer-gesture-ignore></div>
+      <div class="desktop-q-toolbar" data-desktop-q-secondary-tools data-personal-account-secondary-tools data-v2-layer-gesture-ignore></div>`);
+  }
+  if (loading) return;
+  header.querySelector('[data-personal-account-desktop-tools]').innerHTML = [
+    personalAccountInfoButton({ desktop: true }),
+    compactButton({ kind: 'settings', className: 'desktop-q-action-slot desktop-q-leading-icon', data: 'data-personal-account-limit title="Лимит оплаты"', aria: 'Лимит оплаты' }),
+    button('Пополнить', { className: 'desktop-q-action-slot desktop-q-h-action', data: 'data-personal-account-fund' }),
+  ].join('');
+  header.querySelector('[data-personal-account-secondary-tools]').innerHTML =
+    compactCheck({ label: 'Показать', checked: account?.visibleToEndUser !== false, data: 'data-personal-account-q-visible', aria: 'Показать карту клиенту' });
   header.querySelector('[data-personal-account-info]')?.addEventListener('click', () => openPersonalAccountInfo(layer));
   bindAccountVisibility(header.querySelector('[data-personal-account-q-visible]'), person, refresh);
   header.querySelector('[data-personal-account-fund]')?.addEventListener('click', () => openMoneyX(layer, person, account, 'fund', refresh, { desktop: true }));
@@ -399,15 +417,10 @@ function bindDesktopAccountTools(layer, person, account, refresh) {
 function renderDetail(layer, root, person, account, onChanged = () => {}) {
   const host = layer.querySelector('[data-personal-account-q-host]') || layer;
   const desktop = isV2DesktopWorkspace(layer.closest('[data-v2-app]'));
-  const header = layer.querySelector('[data-v2-q-header-content]');
-  if (!desktop && header?.querySelector('.desktop-q-toolbar')) {
-    header.innerHTML = `<h2 class="v2-q-title">${escapeHtml(personLabel(person))}</h2>`;
-    header.closest('.v2-layer--standard')?.classList.remove('desktop-q-fixed-tools');
-  }
   const debts = outstandingDebts(account);
   const canWithdraw = Number(account?.balance || 0) > 0.009;
   host.innerHTML = page([
-    loyaltyHeader(personLabel(person), { settings: !desktop, settingsData: 'data-personal-account-actions' }),
+    loyaltyHeader(personLabel(person)),
     personalAccountVisualCard({
       person, balance: account?.balance, debt: account?.debtTotal,
       data: 'data-personal-account-summary', aria: 'Информация о личном счёте',
@@ -426,29 +439,14 @@ function renderDetail(layer, root, person, account, onChanged = () => {}) {
   host.querySelector('[data-personal-account-summary]')?.addEventListener('click', () => {
     mountModal(layer, modal(accountInfo(person, account), { variant: 's', surface: 'app', title: 'Личный счёт' }));
   });
-  if (desktop) {
-    bindDesktopAccountTools(layer, person, account, refresh);
-    host.querySelector('[data-personal-account-withdraw]')?.addEventListener('click', () => openMoneyX(layer, person, account, 'withdraw', refresh, { desktop: true }));
-  } else host.querySelector('[data-personal-account-actions]')?.addEventListener('click', () => {
-    const actions = [
-      { id: 'fund', label: 'Пополнить', onSelect: () => openMoneyX(root, person, account, 'fund', refresh) },
-      ...(canWithdraw ? [{ id: 'withdraw', label: 'Вернуть деньги', onSelect: () => openMoneyX(root, person, account, 'withdraw', refresh) }] : []),
-      { id: 'settings', label: 'Настройки', onSelect: () => openSettingsX(root, person, account, refresh) },
-    ];
-    openLoyaltySettingsMenu({
-      title: 'Личный счёт',
-      checked: account?.visibleToEndUser !== false,
-      onToggle: async (value) => {
-        const saved = await updatePersonalAccountSettings(personKey(person), {
-          spendLimitPercent: account?.spendLimitPercent ?? 100,
-          visibleToEndUser: value,
-        });
-        await refresh(saved);
-        return saved?.visibleToEndUser !== false;
-      },
-      actions,
-    });
-  });
+  bindAccountTools(layer, person, account, refresh);
+  const sheet = host.closest('.v2-layer--standard');
+  sheet?.querySelector(':scope > [data-q-footer-end]')?.remove();
+  if (!desktop && canWithdraw) {
+    const withdraw = button('Возврат', { variant: 'danger', className: 'ui-button--content-width', data: 'data-personal-account-withdraw data-ui-keyboard-action="auxiliary"' });
+    sheet?.insertAdjacentHTML('beforeend', `<div data-q-footer-end><div data-q-footer-end-action>${withdraw}</div></div>`);
+  }
+  layer.querySelector('[data-personal-account-withdraw]')?.addEventListener('click', () => openMoneyX(layer, person, account, 'withdraw', refresh, { desktop: true }));
   host.querySelectorAll('[data-personal-account-debt]').forEach((node) => {
     node.addEventListener('click', () => {
       const debt = (Array.isArray(account?.debts) ? account.debts : []).find((item) => String(item?.id || '') === String(node.dataset.personalAccountDebt || ''));
@@ -469,21 +467,37 @@ export async function openPersonalAccountForPerson(root, person = {}, snapshot =
   const layer = mountModal(root, modal('<div data-personal-account-q-host></div>', {
     variant: 'q',
     surface: 'app',
-    title: personLabel(person),
+    title: ACCOUNT_Q_TITLE,
     className: 'loyalty-personal-account-q',
   }));
   if (!layer) return null;
-  const account = snapshot || await loadPersonalAccount(personKey(person));
+  if (snapshot) {
+    renderDetail(layer, root, person, snapshot, onChanged);
+    return layer;
+  }
+  bindAccountTools(layer, person, null, null, { loading: true });
+  const host = layer.querySelector('[data-personal-account-q-host]');
+  host?.setAttribute('aria-busy', 'true');
+  if (host) host.innerHTML = '<p role="status">Загрузка…</p>';
+  let account;
+  try {
+    account = await loadPersonalAccount(personKey(person));
+  } catch {
+    if (layer.isConnected && host) host.innerHTML = '<p role="status">Не удалось загрузить личный счёт.</p>';
+    return layer;
+  } finally {
+    host?.removeAttribute('aria-busy');
+  }
   if (layer.isConnected) renderDetail(layer, root, person, account || {}, onChanged);
   return layer;
 }
 
 
-export function getPersonLoyaltyCards(person = {}, { refresh = true } = {}) {
+export function getPersonLoyaltyCards(person = {}, { refresh = true, surface = 'contact' } = {}) {
   const key = personKey(person);
   const account = key ? getCachedPersonalAccount(key) : null;
   return {
-    cards: account ? [{
+    cards: account && (surface !== 'record' || Number(account.balance) > 0 || Number(account.debtTotal) > 0) ? [{
       key: 'personal-account',
       markup: personalAccountVisualCard({
         person, balance: account.balance || 0, debt: account.debtTotal || 0,
@@ -492,7 +506,7 @@ export function getPersonLoyaltyCards(person = {}, { refresh = true } = {}) {
       }),
       detail: {
         title: 'Личный счёт',
-        open: (root, currentPerson) => openPersonalAccountForPerson(root, currentPerson),
+        open: (root, currentPerson, onChanged) => openPersonalAccountForPerson(root, currentPerson, null, onChanged),
       },
     }] : [],
     refreshPromise: refresh && key ? loadPersonalAccount(key) : null,

@@ -6,6 +6,7 @@ import { actionBlock, setSharedActionVisible } from '../page/page.js';
 import { modal, mountModal, openNotice } from '../modals/index.js';
 import { settingsPanel } from '../settings/index.js';
 import { v2ListEntry, v2ListEntries } from '../lists/list-entry.js';
+import { moveQFormSave } from '../v2/z-layout.js';
 
 
 /** One form lifecycle for Professional profile personal/contact/professional fields. */
@@ -35,6 +36,7 @@ export function openSharedProfileDataEditor({
   const form = layer.querySelector('[data-profile-data-form]');
   const saveButton = layer.querySelector('[data-save-profile]');
   const saveActions = saveButton?.closest('.modal-actions');
+  moveQFormSave(form, saveButton);
   const errorNode = layer.querySelector('[data-profile-error]');
   const signature = () => JSON.stringify([...new FormData(form).entries()].map(
     ([key, value]) => [key, typeof value === 'string' ? value : ''],
