@@ -5084,7 +5084,10 @@ try {
   }
   for(const viewport of [{width:390,height:844},{width:1280,height:900}]){
     await page.setViewportSize(viewport);
-    await page.goto(new URL('?service-smoke='+viewport.width+'#service',target).href);
+    await page.goto(new URL('?service-smoke='+viewport.width+'#journal',target).href);
+    await page.locator('.v2-app--workspace').waitFor({state:'visible'});
+    await page.evaluate(()=>{location.hash='service';});
+    await page.locator('[data-service-catalog]').waitFor({state:'visible'});
     const procedureRow=page.locator('[data-service-position="smoke-movement-procedure"]');
     await procedureRow.click();
     await page.locator('[data-procedure-open-editor]').click();
