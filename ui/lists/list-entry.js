@@ -30,7 +30,6 @@ export function v2ListEntry({
   rightBottom = '',
   columns = [],
   columnAction = null,
-  mainAction = null,
   columnEditor = '',
   selectionControl = '',
   image = '',
@@ -113,16 +112,11 @@ export function v2ListEntry({
     </${tag}>`;
   }
 
-  // Composite cards keep the primary action and secondary checkbox as siblings.
-  const main = `<span class="list-entry__main${swatch ? ' has-swatch' : ''}${leading ? ' has-leading-icon' : ''}">${swatch}${leading}${identityTitle || identitySubtitle ? `<span class="list-entry__text list-entry__identity"><strong>${escapeHtml(identityTitle)}</strong><small>${escapeHtml(identitySubtitle)}</small></span>` : ''}<span class="list-entry__text">${firstLine}${mainTitle}${subtitleHtml}</span></span>`;
-  const content = !interactive && mainAction
-    ? `<button type="button" class="list-entry__main-action" ${mainAction.data || ''} aria-label="${escapeHtml(mainAction.aria || 'Открыть')}">${main}${right}</button>`
-    : main + right;
   return `<${tag} class="${classes}"${attrs}${style}>
     <span class="list-entry__background" aria-hidden="true">${image ? '' : `<span>${escapeHtml(initial)}</span>`}</span>
     <span class="list-entry__content">
-      ${topLine}${reorderAction}${content}
-      ${mark}${toggleAction}${action}${deleteAction}${selectionAction}
+      ${topLine}${reorderAction}<span class="list-entry__main${swatch ? ' has-swatch' : ''}${leading ? ' has-leading-icon' : ''}">${swatch}${leading}${identityTitle || identitySubtitle ? `<span class="list-entry__text list-entry__identity"><strong>${escapeHtml(identityTitle)}</strong><small>${escapeHtml(identitySubtitle)}</small></span>` : ''}<span class="list-entry__text">${firstLine}${mainTitle}${subtitleHtml}</span></span>
+      ${right}${mark}${toggleAction}${action}${deleteAction}${selectionAction}
     </span>
   </${tag}>`;
 }

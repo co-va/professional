@@ -60,6 +60,3 @@
 .list-entry__title--prefixed{display:flex;align-items:baseline;gap:.3em;min-width:0;white-space:nowrap}
 .list-entry__title-prefix{flex:none}
 .list-entry__title-value{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-
-.list-entry__content:has(>.list-entry__main-action){grid-template-columns:minmax(0,1fr) auto}
-.list-entry__main-action{display:grid;grid-template-columns:minmax(0,1fr) auto;align-self:stretch;align-items:center;gap:8px;min-width:0;border:0;padding:0;background:transparent;color:inherit;text-align:inherit;font:inherit;cursor:pointer}

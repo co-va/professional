@@ -2627,7 +2627,3 @@
 /* Bare header glyphs keep the surrounding Z surface visible. */
 .ui-header-actions--plain > .ui-button--icon{background:transparent;border-color:transparent;color:var(--text)}
 .ui-header-actions--end{justify-content:flex-end}
-
-.v2-app--workspace [data-v2-z-body] .v2-compact-danger-footer{left:auto;right:var(--ui-action-inset);width:max-content}
-.v2-app--workspace [data-v2-z-body] .v2-compact-danger-footer>.ui-button--content-width{width:auto!important;min-width:0!important}
-.v2-app--workspace .loyalty-deposit-program-z thead [data-table-column="visible"] .ui-compact-check{display:grid;margin:auto}
