@@ -529,7 +529,9 @@ try {
     if(url.origin!==new URL(target).origin) return r.abort();
     // Playwright routing disables the browser HTTP cache. Reuse only successful
     // immutable preview assets across reloads; HTML and API responses never use this cache.
-    if(r.request().method()==='GET' && /^\/assets\/[a-z\d]{12,}\//i.test(url.pathname)){
+    // The local Docker host is mapped by Chromium only. Route.fetch uses the
+    // Node network stack and would try the public host before falling back.
+    if(!local && r.request().method()==='GET' && /^\/assets\/[a-z\d]{12,}\//i.test(url.pathname)){
       if(!previewAssets.has(url.href)){
         const asset=(async()=>{
           const response=await r.fetch();
