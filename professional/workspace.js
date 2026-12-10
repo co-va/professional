@@ -320,6 +320,7 @@ function workspaceProfileASlot() {
     image: String(profile.photo || ''),
     imagePosition: `${crop(profile.photoCropX)}% ${crop(profile.photoCropY)}%`,
     initials: name.slice(0, 1).toUpperCase() || '?',
+    ...(sectionAllowed('profile') || sectionAllowed('workplaces') ? { data: 'data-workspace-profile-photo', aria: 'Открыть профиль и рабочие пространства' } : {}),
   };
 }
 
@@ -363,7 +364,8 @@ function syncWorkspaceHeader(surface) {
 
   const accountSlot = workspaceProfileASlot();
   const markup = v2Header({
-    a: isV2DesktopWorkspace(header.closest('[data-v2-app]')) ? accountSlot : aSlot,
+    a: isV2DesktopWorkspace(header.closest('[data-v2-app]')) ? accountSlot
+      : contextRoot === surface ? { ...aSlot, data: accountSlot.data, aria: accountSlot.aria } : aSlot,
     desktopAccount: accountSlot.label,
     desktopContextRedundant: false,
     desktopToolbar: true,
@@ -404,6 +406,8 @@ function syncWorkspaceHeader(surface) {
 
 function bindDesktopHeader(surface) {
   const openProfile = () => navigate(sectionAllowed('profile') ? 'profile' : 'workplaces', { navigationOpen: false });
+  const photo = app.querySelector('[data-workspace-profile-photo]');
+  if (photo) photo.onclick = openProfile;
   const profile = app.querySelector('[data-desktop-profile]');
   if (profile) profile.onclick = openProfile;
   const workplaces = app.querySelector('[data-desktop-workplaces]');

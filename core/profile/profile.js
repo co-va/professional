@@ -42,19 +42,6 @@ function profileContext(p,title=fullName(p),{includeSettings=true}={}){
   });
 }
 
-function profileCard(p){
-  const workplaces=canUseCapability('workplaces.access')?getWorkplaces():[];
-  return entityVisualCard({
-    appearance:profileCardAppearance(p),
-    fields:profileCardFields(p,workplaces),
-    image:p.photo||'',
-    imagePosition:avatarPosition(p),
-    interactive:true,
-    data:'data-profile-card',
-    aria:'Открыть данные профиля',
-  });
-}
-
 function workplaceRail(){
   const items=getWorkplaces();
   if(!items.length){
@@ -350,7 +337,7 @@ function renderProfile(root,navigateBack,options={}){
   const desktopOverview=desktopRoot&&!workplaceOnly;
   root.innerHTML=page([
     workplaceOnly?workspaceHeaderContext({title:'Рабочие пространства',v:desktopRoot?null:{data:'data-profile-settings',aria:'Настройки'}}):profileContext(p,desktopOverview||profileOnly?'Профиль':fullName(p),{includeSettings:!desktopRoot}),
-    workplaceOnly?'':desktopOverview?v2Section('Профиль',profileCard(p)):profileCard(p),
+    workplaceOnly?'':button('Данные профиля',{variant:'secondary',className:'ui-button--content-width',data:'data-profile-data-entry'}),
     workplacesAllowed&&!profileOnly?(workplaceOnly?workplaceRail():v2Section('Рабочие пространства',workplaceRail())):'',
     workplacesAllowed&&!profileOnly&&!desktopRoot?rootAddSource():''
   ]);
@@ -359,12 +346,12 @@ function renderProfile(root,navigateBack,options={}){
     bindDesktopWorkplaceRail(root);
   }
   root.querySelector('[data-profile-settings]')?.addEventListener('click',()=>openProfileSettings(root,navigateBack,options));
-  root.querySelector('[data-profile-card]')?.addEventListener('click',()=>openProfileData(root,navigateBack,options));
+  root.querySelector('[data-profile-data-entry]')?.addEventListener('click',()=>openProfileData(root,navigateBack,options));
   root.querySelector('[data-add-workplace]')?.addEventListener('click',()=>openWorkplace(root,null,navigateBack,options));
   root.querySelectorAll('[data-workplace]').forEach(el=>el.addEventListener('click',()=>openWorkplace(root,getWorkplaces().find(w=>w.key===el.dataset.workplace)||null,navigateBack,options)));
 }
 
-// Desktop account entry uses the existing profile data/card/settings in Q.
+// Desktop account entry uses the existing profile data and settings in Q.
 export function openDesktopProfileQ(root,options={}){
   if(!canUseCapability('profile.access'))return null;
   const layer=mountModal(root,modal('<div data-desktop-profile-content></div>',{title:'Профиль',variant:'q',surface:'app'}));

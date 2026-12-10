@@ -20,7 +20,10 @@ function avatarControl(slot = {}) {
   const body = image
     ? `<span class="v2-header__avatar" style="--v2-avatar:url('${text(image)}');--v2-avatar-position:${text(slot.imagePosition || '50% 50%')}" aria-hidden="true"></span>`
     : `<span class="v2-header__avatar v2-header__avatar--initials" aria-hidden="true">${initials || label.slice(0, 1)}</span>`;
-  return `<div class="v2-header__slot v2-header__slot--a"><div class="v2-header__control v2-header__control--avatar" aria-hidden="true">${body}</div></div>`;
+  const control = slot.data
+    ? `<button type="button" class="v2-header__control v2-header__control--avatar"${dataAttributes(slot.data)} aria-label="${text(slot.aria || label)}">${body}</button>`
+    : `<div class="v2-header__control v2-header__control--avatar" aria-hidden="true">${body}</div>`;
+  return `<div class="v2-header__slot v2-header__slot--a">${control}</div>`;
 }
 
 function titleControl(slot = '') {

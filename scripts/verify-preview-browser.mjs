@@ -4883,5 +4883,22 @@ try {
   await clientSave.waitFor({state:'hidden'});
   console.log('PASS: Clients data editor keeps the title with Back or close and Save at the right of row two on Mobile and Desktop, including with keyboard');
 
+  await clientEditQ.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  const profilePhoto=page.locator('[data-workspace-profile-photo]');
+  const profileSurface=page.locator('[data-v2-workspace-surface]');
+  for(const viewport of [{width:390,height:844},{width:1280,height:900}]){
+    await page.setViewportSize(viewport);
+    await page.goto(new URL('#journal',target).href);
+    await profilePhoto.click();
+    await profileSurface.locator('[data-profile-data-entry]').waitFor({state:'visible'});
+    await profileSurface.locator('.v2-profile-workplaces [data-workplace]').first().waitFor({state:'visible'});
+    assert.equal(await profileSurface.locator('[data-profile-card]').count(),0,'No intermediary profile card');
+    await profileSurface.locator('[data-profile-data-entry]').click();
+    const profileEditor=page.locator('[data-profile-data-form]');
+    await profileEditor.waitFor({state:'visible'});
+    await profileEditor.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  }
+  console.log('PASS: Avatar opens the profile and workplaces without an intermediary card on Mobile and Desktop');
+
   assert.equal(errors.length,0,errors.join('\n'));
 } finally {await browser.close();}
