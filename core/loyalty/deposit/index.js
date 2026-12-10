@@ -44,7 +44,7 @@ import { personDisplay } from '../../people/presentation.js';
 import { getCardAppearanceTemplate, saveCardAppearanceTemplate } from '../../card-appearance-templates.js';
 import { flushBusinessPersistence, isBusinessServerReady } from '../../business-persistence.js';
 import { createUEI, getUEI, listUEIs, normalizeUEI, releaseUEI, replaceUEI } from '../../uei.js';
-import { crop, formObject, personOption as contactOption, openLoyaltySettingsMenu, renderDesktopProgramSection } from '../shared.js';
+import { crop, formObject, personOption as contactOption, renderDesktopProgramSection } from '../shared.js';
 import { openDepositExcelQ } from './excel.js';
 import {
   assignDepositProgram,
@@ -400,8 +400,16 @@ function effectiveDepositVisibility(deposit, program) {
     : program?.showToAll !== false;
 }
 
+function programVisibilityCheck(program, labelled = false) {
+  return compactCheck({
+    ...(labelled ? { label: 'Показать всем' } : {}),
+    checked: program?.showToAll !== false,
+    data: 'data-deposit-program-visible title="Видимость по умолчанию; личные настройки карт сохраняются"',
+    aria: 'Показать всем по умолчанию',
+  });
+}
+
 function issuedList(items = [], desktop = false, program = {}) {
-  if (!items.length) return emptyState('Депозитов пока нет', 'Оформленные депозиты этой программы появятся здесь.');
   if (desktop) return dataTable({
     compact: true, caption: 'Оформленные депозиты',
     columns: [
@@ -409,7 +417,7 @@ function issuedList(items = [], desktop = false, program = {}) {
       { key: 'name', label: 'Клиент', sortable: false, render: row => `<button type="button" data-deposit-instance="${escapeHtml(row.id)}">${escapeHtml(row.name)}</button>` },
       { key: 'nominal', label: 'Номинал', sortable: false }, { key: 'funded', label: 'Внесено', sortable: false },
       { key: 'balance', label: 'Остаток', sortable: false }, { key: 'status', label: 'Состояние', sortable: false, render: row => `<div class="deposit-list-status"><span>${escapeHtml(row.status)}</span>${row.statusAmount != null ? `<span class="deposit-list-status__amount">${escapeHtml(money(row.statusAmount))}</span>` : ''}</div>` },
-      { key: 'visible', label: 'Показать', sortable: false, narrow: true, render: row => compactCheck({
+      { key: 'visible', label: 'Показать', sortable: false, narrow: true, header: () => programVisibilityCheck(program, true), render: row => compactCheck({
         checked: row.visible, data: `data-deposit-row-visible="${escapeHtml(row.id)}"`, aria: `Показать карту клиенту ${row.name}`,
       }) },
     ],
@@ -421,7 +429,7 @@ function issuedList(items = [], desktop = false, program = {}) {
         status: fundingState?.label ?? depositStatusLabel(deposit.status), statusAmount: fundingState?.amount ?? null };
     }),
   });
-  return v2ListEntries(items.map((deposit) => v2ListEntry({
+  return v2ListEntries(items.map((deposit) => `<div class="deposit-issued-mobile-row">${v2ListEntry({
     title: contactLabel(depositPerson(deposit)),
     subtitle: depositUei(deposit),
     rightTop: money(deposit?.balance),
@@ -432,7 +440,11 @@ function issuedList(items = [], desktop = false, program = {}) {
     initial: '',
     data: `data-deposit-instance="${escapeHtml(deposit.depositId)}"`,
     aria: `Открыть депозит ${contactLabel(depositPerson(deposit))}`,
-  })));
+  })}${compactCheck({
+    checked: effectiveDepositVisibility(deposit, program),
+    data: `data-deposit-row-visible="${escapeHtml(deposit.depositId)}"`,
+    aria: `Показать карту клиенту ${contactLabel(depositPerson(deposit))}`,
+  })}</div>`));
 }
 
 async function setProgramVisibility(programId, showToAll) {
@@ -940,10 +952,6 @@ function openRootSettings(root, rerender) {
   });
 }
 
-function openDepositSettingsMenu(options = {}) {
-  return openLoyaltySettingsMenu(options);
-}
-
 function programSettings(root, program, { person = null, rerender = async () => {}, onChanged = () => {}, desktop = false } = {}) {
   return {
     title: program.name || 'Депозит',
@@ -955,7 +963,7 @@ function programSettings(root, program, { person = null, rerender = async () => 
       return checked;
     },
     actions: [
-      { id: 'code', label: `UEI · ${programUei(program) || 'не задан'}`, onSelect: () => openProgramCodeX(program, async () => {
+      { id: 'code', onSelect: () => openProgramCodeX(program, async () => {
         await rerender();
         await onChanged?.();
       }, { desktop }) },
@@ -985,10 +993,6 @@ function programSettings(root, program, { person = null, rerender = async () => 
   };
 }
 
-function openProgramSettings(root, program, options) {
-  return openDepositSettingsMenu(programSettings(root, program, options));
-}
-
 function bindProgramVisibility(control, save, title) {
   control?.addEventListener('change', async () => {
     const requested = Boolean(control.checked);
@@ -1005,16 +1009,65 @@ function bindProgramVisibility(control, save, title) {
   });
 }
 
-function bindDesktopProgramTools(layer, program, settings) {
-  const toolsMarkup = `<div class="v2-desktop-tool-row" data-deposit-program-toolbar>
-    <div class="v2-desktop-tool-actions">
-      ${button(PROGRAM_DUPLICATE_ICON, { variant: 'secondary', className: 'v2-desktop-tool-icon v2-desktop-tool-icon--unfilled', data: 'data-deposit-program-action="copy" title="Дублирование программы"', aria: 'Дублирование программы' })}
-      ${button(escapeHtml(programUei(program) || 'Код'), { variant: 'secondary', data: 'data-deposit-program-action="code"', aria: 'Изменить код программы' })}
-      ${button('+', { variant: 'secondary', className: 'v2-desktop-tool-primary', data: 'data-deposit-program-action="fund" title="Оформить карту"', aria: 'Оформить карту' })}
-    </div>
+const ISSUED_SORTS = [['original','По умолчанию'],['name','По имени клиента'],['newest','Сначала новые'],['balance','По остатку']];
+const ISSUED_FILTERS = [['all','Все карты'],['shown','Показанные'],['hidden','Скрытые'],['active','Действующие'],['expired','Списанные'],['closed','Закрытые'],['pending','Ожидают оплаты']];
+
+function displayedDeposits(items, program, query) {
+  const match = query.search.trim().toLocaleLowerCase('ru');
+  const matching = items.filter(deposit => {
+    const person = depositPerson(deposit);
+    const shown = effectiveDepositVisibility(deposit, program);
+    if ((query.filter === 'shown' && !shown) || (query.filter === 'hidden' && shown)) return false;
+    if (['active','expired','closed','pending'].includes(query.filter) && deposit.status !== query.filter) return false;
+    const value = [contactLabel(person), person.uei, person.phone, depositUei(deposit)].filter(Boolean).join(' ').toLocaleLowerCase('ru');
+    return !match || value.includes(match) || (match.replace(/[^\d]/g,'').length >= 5 && /^[+\d\s()-]+$/.test(match) && value.replace(/[^\d]/g,'').includes(match.replace(/[^\d]/g,'')));
+  });
+  const date = deposit => Date.parse(deposit.fundedAt || deposit.createdAt || '') || 0;
+  if (query.sort === 'name') matching.sort((a,b) => contactLabel(depositPerson(a)).localeCompare(contactLabel(depositPerson(b)),'ru'));
+  else if (query.sort === 'newest') matching.sort((a,b) => date(b)-date(a));
+  else if (query.sort === 'balance') matching.sort((a,b) => Number(b.balance || 0)-Number(a.balance || 0));
+  return matching;
+}
+
+function bindIssuedChoice(anchor, query, key, options, title, apply) {
+  if (!anchor) return;
+  anchor.addEventListener('click', () => {
+    anchor.dataset.v2AnchorWidth = '235';
+    const choices = options.map(([value,label]) => button(label,{
+      variant:'secondary', data:`data-issued-option="${value}" aria-pressed="${query[key] === value}"`,
+    })).join('');
+    const popup = mountModal(anchor, modal(`<div class="people-action-menu">${choices}</div>`, {
+      title, variant:'x', xRole:'picker', className:'people-action-popup people-sort-popup', surface:'app',
+    }));
+    popup?.querySelectorAll('[data-issued-option]').forEach(control => control.addEventListener('click', () => {
+      query[key] = control.dataset.issuedOption;
+      anchor.setAttribute('aria-pressed',String(query[key] !== options[0][0]));
+      popup.v2Close?.();
+      apply();
+    }));
+  });
+}
+
+function bindProgramTools(layer, program, settings, desktop, query, apply) {
+  const top = `<div data-deposit-program-toolbar class="${desktop?'v2-desktop-tool-actions':'ui-header-actions'}">
+      ${button(escapeHtml(programUei(program) || 'Код'), { variant: 'secondary', className:'ui-button--content-width', data: 'data-deposit-program-action="code"', aria: 'Изменить код программы' })}
+      ${button('+', { variant: desktop?'secondary':'primary', className: 'v2-desktop-tool-primary', data: 'data-deposit-program-action="fund" title="Оформить карту"', aria: 'Оформить карту' })}
+    </div>`;
+  const toolsMarkup = desktop ? `<div class="v2-desktop-tool-row">${top}</div>` : top;
+  const queryMarkup = `<div class="ui-header-query" data-deposit-program-query>
+    ${button(PROGRAM_DUPLICATE_ICON, { variant: 'secondary', className: 'v2-desktop-tool-icon v2-desktop-tool-icon--unfilled', data: 'data-deposit-program-action="copy" title="Дублирование программы"', aria: 'Дублирование программы' })}
+    <div class="people-search ui-search-field">${field({name:'issuedDepositSearch',type:'search',placeholder:'Поиск',value:query.search,autocomplete:'off',data:'data-deposit-issued-search',aria:'Поиск оформленных депозитов'})}</div>
+    ${compactButton({kind:'sort',data:`data-deposit-issued-sort aria-pressed="${query.sort !== 'original'}"`,aria:'Сортировка депозитов'})}
+    ${compactButton({kind:'filter',data:`data-deposit-issued-filter aria-pressed="${query.filter !== 'all'}"`,aria:'Фильтр депозитов'})}
   </div>`;
-  const [tools] = setV2ZHeaderRows(layer, [toolsMarkup], { desktopTitle: settings.title });
-  const controls = [...(tools?.querySelectorAll('[data-deposit-program-action]') || [])];
+  const [tools, queries] = setV2ZHeaderRows(layer, [toolsMarkup, queryMarkup], { desktopTitle: settings.title });
+  queries?.querySelector('[data-deposit-issued-search]')?.addEventListener('input', event => {
+    query.search = event.target.value;
+    apply();
+  });
+  bindIssuedChoice(queries?.querySelector('[data-deposit-issued-sort]'),query,'sort',ISSUED_SORTS,'Сортировка депозитов',apply);
+  bindIssuedChoice(queries?.querySelector('[data-deposit-issued-filter]'),query,'filter',ISSUED_FILTERS,'Фильтр депозитов',apply);
+  const controls = [...(tools?.querySelectorAll('[data-deposit-program-action]') || []), ...(queries?.querySelectorAll('[data-deposit-program-action]') || [])];
   const remove = layer.querySelector('[data-deposit-program-action="delete"]');
   if (remove) controls.push(remove);
   controls.forEach(control => {
@@ -1237,94 +1290,89 @@ async function openDepositQ(root, depositId, onChanged = () => {}, { initial = n
 async function openProgramLayer(root, programId, { person = null, onChanged = () => {} } = {}) {
   const layer = mountV2ZLayer(root, v2ZLayer('', { className: 'loyalty-deposit-program-z' }), { stack: true });
   if (!layer) return null;
+  const query = { search:'', sort:'original', filter:'all' };
   const render = async () => {
     await loadDepositPrograms();
     const program = getDepositPrograms().find((item) => String(item?.id) === String(programId));
+    if (!layer.isConnected) return;
     if (!program) {
       layer.v2Close?.();
       await onChanged?.();
       return;
     }
     const allDeposits = await listAllDeposits();
+    if (!layer.isConnected) return;
     const issued = allDeposits.filter((item) => String(item?.programId) === String(program.id));
     for (const deposit of issued) {
       if (getUEI(ASSIGNED_DEPOSIT_UEI_TYPE, deposit.depositId)) releaseUEI({ entityType: ASSIGNED_DEPOSIT_UEI_TYPE, entityId: deposit.depositId });
     }
     const desktop = isV2DesktopWorkspace(layer.closest('[data-v2-app]'));
-    const visibility = new Map(issued.map(deposit => [String(deposit.depositId), effectiveDepositVisibility(deposit, program)]));
+    const settings = programSettings(layer, program, { person, rerender: render, onChanged, desktop });
     layer.innerHTML = page([
-      depositHeaderContext({
-        title: program.name || 'Депозит',
-        settingsData: desktop ? '' : 'data-deposit-program-settings',
-        settingsAria: 'Настройки депозитной программы',
+      depositHeaderContext({ title: program.name || 'Депозит' }),
+      v2Section('Оформленные депозиты', '<div data-deposit-issued-list></div>', {
+        accessory: desktop ? '<output data-deposit-count aria-live="polite"></output>' : programVisibilityCheck(program,true),
       }),
-      v2Section('Оформленные депозиты', issuedList(issued, desktop, program), {
-        accessory: desktop ? '<output data-deposit-count aria-live="polite"></output>' : '',
-      }),
-      desktop ? actionBlock(
-        button('Удалить', { variant: 'danger', data: 'data-deposit-program-action="delete" data-ui-keyboard-action="auxiliary" title="Удалить программу"', aria: 'Удалить программу' }),
-        { className: 'v2-desktop-danger-footer' },
-      ) : '',
+      actionBlock(
+        button('Удалить', { variant: 'danger', className:'ui-button--content-width', data: 'data-deposit-program-action="delete" data-ui-keyboard-action="auxiliary" title="Удалить программу"', aria: 'Удалить программу' }),
+        { className: 'v2-desktop-danger-footer v2-compact-danger-footer' },
+      ),
     ]);
-    if (desktop) {
-      const counter = layer.querySelector('[data-deposit-count]');
-      const updateCount = () => {
-        if (!counter?.isConnected) return;
-        const total = issued.length;
-        const shown = [...visibility.values()].filter(Boolean).length;
-        counter.textContent = `${total} / ${shown}`;
-        counter.setAttribute('aria-label', `Оформлено депозитов: ${total}. Показано клиентам: ${shown}`);
-      };
-      updateCount();
-      bindDesktopProgramTools(layer, program, programSettings(layer, program, { person, rerender: render, onChanged, desktop: true }));
-      layer.querySelectorAll('[data-deposit-row-visible]').forEach(control => {
+    const list = layer.querySelector('[data-deposit-issued-list]');
+    const counter = layer.querySelector('[data-deposit-count]');
+    const updateCount = () => {
+      if (!counter) return;
+      const shown = issued.filter(deposit => effectiveDepositVisibility(deposit,program)).length;
+      counter.textContent = `${issued.length} / ${shown}`;
+      counter.setAttribute('aria-label', `Оформлено депозитов: ${issued.length}. Показано клиентам: ${shown}`);
+    };
+    updateCount();
+    let openingDeposit = false;
+    const renderIssued = () => {
+      const current = displayedDeposits(issued,program,query);
+      list.innerHTML = (desktop || current.length ? issuedList(current,desktop,program) : '') +
+        (!current.length ? (issued.length ? emptyState('Карты не найдены','Измените поиск или фильтр.') : emptyState('Депозитов пока нет','Оформленные депозиты этой программы появятся здесь.')) : '');
+      if (desktop) bindProgramVisibility(list.querySelector('[data-deposit-program-visible]'),settings.onToggle,'Настройки программы');
+      list.querySelectorAll('[data-deposit-row-visible]').forEach(control => {
         bindProgramVisibility(control, async checked => {
           const id = control.dataset.depositRowVisible;
           const saved = await updateDepositSettings(id, { visibleToPerson: checked });
+          const deposit = issued.find(item => String(item.depositId) === id);
           const resolved = saved ? effectiveDepositVisibility(saved, program) : checked;
-          visibility.set(id, resolved);
+          if (deposit) deposit.visibleToPersonOverride = saved?.visibleToPersonOverride ?? checked;
           updateCount();
+          if (['shown','hidden'].includes(query.filter)) renderIssued();
           return resolved;
         }, 'Настройки карты');
       });
-    } else {
-      setV2ZHeaderRows(layer, []);
-      layer.querySelector('[data-deposit-program-settings]')?.addEventListener('click', () => openProgramSettings(root, program, {
-        person,
-        rerender: render,
-        onChanged,
-      }));
-    }
-    let openingDeposit = false;
-    layer.querySelectorAll('[data-deposit-instance]').forEach((node) => {
-      const open = async () => {
-        if (openingDeposit) return;
-        openingDeposit = true;
-        try {
-          const detail = await openDepositQ(layer, node.dataset.depositInstance, async () => {
-            await render();
-            await onChanged?.();
-          });
-          if (!detail) openNotice({ title: 'Депозит', message: 'Не удалось открыть оформленную карту.' });
-        } catch (error) {
-          openNotice({ title: 'Депозит', message: error instanceof Error ? error.message : 'Не удалось открыть оформленную карту.' });
-        } finally {
-          openingDeposit = false;
-        }
-      };
-      if (desktop) {
-        const row = node.closest('tr');
+      list.querySelectorAll('[data-deposit-instance]').forEach((node) => {
+        const open = async () => {
+          if (openingDeposit) return;
+          openingDeposit = true;
+          try {
+            const detail = await openDepositQ(layer, node.dataset.depositInstance, async () => {
+              await render();
+              await onChanged?.();
+            });
+            if (!detail) openNotice({ title: 'Депозит', message: 'Не удалось открыть оформленную карту.' });
+          } catch (error) {
+            openNotice({ title: 'Депозит', message: error instanceof Error ? error.message : 'Не удалось открыть оформленную карту.' });
+          } finally {
+            openingDeposit = false;
+          }
+        };
+        const row = desktop ? node.closest('tr') : null;
         if (row) {
           row.dataset.depositOpenRow = node.dataset.depositInstance;
-          // The native client button remains keyboard-accessible. The whole
-          // row delegates to the same Q, except the independent visibility cell.
           row.addEventListener('click', event => {
-            if (event.target.closest('[data-table-column="visible"]')) return;
-            void open();
+            if (!event.target.closest('[data-table-column="visible"]')) void open();
           });
         } else node.addEventListener('click', open);
-      } else node.addEventListener('click', open);
-    });
+      });
+    };
+    if (!desktop) bindProgramVisibility(layer.querySelector('[data-deposit-program-visible]'),settings.onToggle,'Настройки программы');
+    bindProgramTools(layer,program,settings,desktop,query,renderIssued);
+    renderIssued();
     notifyContext();
   };
   await render();
