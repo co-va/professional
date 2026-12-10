@@ -162,7 +162,7 @@ function rootDisplayLabel(section) {
 }
 
 function allowedRootItems(wide = false) {
-  // Profile has one entry via the avatar; it remains a valid route.
+  // The avatar is the only menu entry; Profile remains a valid route.
   const sections = ROOT_SECTIONS.filter(item => item.id !== 'profile');
   return sections
     .filter((item) => sectionAllowed(item.id))

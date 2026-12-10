@@ -4971,7 +4971,7 @@ try {
   }
   for(const viewport of [{width:390,height:844},{width:1280,height:900}]){
     await page.setViewportSize(viewport);
-    await page.goto(new URL('?profile-smoke='+viewport.width+'#journal',target).href);
+    await page.goto(new URL('?profile-smoke='+viewport.width+'#journal',target).href, { waitUntil: 'domcontentloaded' });
     await page.locator('.v2-app--workspace').waitFor({state:'visible'});
     assert.equal(await page.locator('[data-v2-root-item="profile"],[data-v2-secondary-item="profile"]').count(),0,'Profile is absent from menu cards');
     await profilePhoto.click();

@@ -2070,7 +2070,7 @@ function openPersonEdit(baseRoot, key, callbacks = {}) {
     if (!action) return;
     const visible = isDirty();
     action.hidden = !visible;
-    action.disabled = saving || (!discountVerified && !archivedKey());
+    action.disabled = saving || !discountVerified;
     if (actions) actions.hidden = !visible;
     notifyContext();
   };
@@ -2128,7 +2128,7 @@ function openPersonEdit(baseRoot, key, callbacks = {}) {
 
   const save = async () => {
     const selectedArchiveKey = archivedKey();
-    if (saving || (!discountVerified && !selectedArchiveKey) || !isDirty()) return;
+    if (saving || !discountVerified || !isDirty()) return;
     saving = true;
     syncAction();
     const errorNode = layer.querySelector('[data-person-edit-error]');

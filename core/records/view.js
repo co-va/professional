@@ -963,32 +963,32 @@ export function openRecordView(record, {
     const request = ++loyaltyRefresh;
     discountStatus = 'loading';
     if (layer.isConnected) render();
-    const pricing = listPersonDeposits(personKey,currentRecord?.date).then(() => {
+    const programs = capabilities.loyaltyProgram ? loadDepositPrograms().catch(() => null) : null;
+    void listPersonDeposits(personKey,currentRecord?.date).then(() => {
       if (request !== loyaltyRefresh || !layer.isConnected) return;
       discountStatus = 'ready';
       render();
     }).catch(() => {
-      if (request !== loyaltyRefresh || !layer.isConnected) return;
+      if (request !== loyaltyRefresh) return;
       discountStatus = 'error';
+      if (layer.isConnected) render();
+    }).then(async () => {
+      if (!programs) return;
+      await programs;
+      if (request !== loyaltyRefresh || !layer.isConnected) return;
+      const person = historyPerson(currentRecord);
+      const result = await collectPersonLoyaltyCards(person, { surface: 'record', refresh: true });
+      if (result.refreshPromise) await result.refreshPromise;
+      if (request !== loyaltyRefresh || !layer.isConnected) return;
+      const { cards } = await collectPersonLoyaltyCards(person, { surface: 'record', refresh: false });
+      if (request !== loyaltyRefresh || !layer.isConnected) return;
+      loyaltyCards = cards;
+      render();
+    }).catch(() => {
+      if (request !== loyaltyRefresh || !layer.isConnected) return;
+      loyaltyCards = [];
       render();
     });
-    if (!capabilities.loyaltyProgram) return pricing;
-    const person = historyPerson(currentRecord);
-    return Promise.all([pricing, loadDepositPrograms().catch(() => null)])
-      .then(async () => {
-        if (request !== loyaltyRefresh || !layer.isConnected) return;
-        const result = await collectPersonLoyaltyCards(person, { surface: 'record', refresh: true });
-        if (result.refreshPromise) await result.refreshPromise;
-        if (request !== loyaltyRefresh || !layer.isConnected) return;
-        const { cards } = await collectPersonLoyaltyCards(person, { surface: 'record', refresh: false });
-        if (request !== loyaltyRefresh || !layer.isConnected) return;
-        loyaltyCards = cards;
-        render();
-      }).catch(() => {
-        if (request !== loyaltyRefresh || !layer.isConnected) return;
-        loyaltyCards = [];
-        render();
-      });
   }
   refreshDiscount();
   return layer;
