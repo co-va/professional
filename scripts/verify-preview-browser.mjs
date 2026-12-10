@@ -306,6 +306,7 @@ try {
   let desktopSalePosting=null;
   let quickSaleUiFixture=false, journalClosedPriceFixture=false, journalPaidSaleFixture=false, journalSaleOutOfStock=false, journalRecordReadsForSale=0;
   let desktopCounterFixture=false;
+  let profileCommercialMode='admin';
   const journalConfirmationEvents=[];
   const priceRecordEvents=()=>[
     ...journalConfirmationEvents,
@@ -504,6 +505,7 @@ try {
         url.pathname.endsWith('/inventory/criteria')?smokeCriteria:
         url.pathname.endsWith('/auth/me')?{account:{id:'preview-smoke',email:'preview@example.invalid'},tenantId:'preview-smoke'}:
         url.pathname.endsWith('/profile')?{profile:{id:'preview-smoke-profile',platformAccountId:'preview-smoke'},workplaces:journalWorkplaces}:
+        url.pathname.endsWith('/saas-commercial/me')?{tenantId:'preview-smoke',access:{commercialMode:'LIVE'},selfServiceManaged:profileCommercialMode==='self',tariffOffers:{professional:[{key:'tariff.start',name:'Start',purchasable:true}],periods:[{months:1,accessDays:30,bonusDays:0}]}}:
         url.pathname.endsWith('/saas-access/me')?{tenantId:'preview-smoke',status:'ACTIVE',commercialMode:'LIVE',capabilities:['profile.access','workplaces.access','journal.day.access','journal.month.access',...(enableJournalList ? ['journal.list.access'] : []),...(desktopCounterFixture ? ['people.access','services.access','finance.dds.access'] : []),'timetable.access','loyalty.deposit.access','loyalty.personal_account.access','finance.cash.access','finance.income_expense.access','inventory.stock.access','inventory.movements.access','inventory.counterparties.access','inventory.order.access','inventory.stocktake.access'].map(key=>({key,valueType:'BOOLEAN',enabled:true}))}:
         url.pathname.endsWith('/auxiliary-state/wallets/recover')?{wallets:smokeWallets,recovered:[]}:
         url.pathname.endsWith('/auxiliary-state/finance')||url.pathname.endsWith('/auxiliary-state')?{wallets:smokeWallets,investments:[],loans:[]}:
@@ -4938,6 +4940,21 @@ try {
       await confirmation.locator('[data-cancel-profile-logout]').click();
       await confirmation.waitFor({state:'detached'});
       await profileCard.waitFor({state:'visible'});
+      const liveLink=second.locator('[data-profile-tool="live-tools"]');
+      await liveLink.click();
+      const liveDialog=page.getByRole('dialog',{name:'LIVE',exact:true});
+      await liveDialog.locator('[data-commercial-protected-close]').waitFor({state:'visible'});
+      assert.equal(await liveDialog.evaluate(node=>node.closest('[data-v2-layer]')?.dataset.v2LayerKind),'bottom','Individual access is a short X');
+      await liveDialog.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+      await liveDialog.waitFor({state:'detached'});
+      profileCommercialMode='self';
+      await liveLink.click();
+      await liveDialog.locator('[data-commercial-confirm]').waitFor({state:'visible'});
+      assert.equal(await liveDialog.evaluate(node=>node.closest('[data-v2-layer]')?.dataset.v2LayerKind),'standard','Plan selection remains a Q');
+      await liveDialog.locator('[data-v2-z-dismiss]').click();
+      await liveDialog.waitFor({state:'detached'});
+      profileCommercialMode='admin';
+      console.log('PASS: Managed LIVE status opens a compact X; tariff selection still opens a Q');
     } else {
       await profileTools.locator('[data-profile-desktop-add]').waitFor({state:'visible'});
       await page.locator('[data-desktop-logout]').click();
