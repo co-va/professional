@@ -1,7 +1,7 @@
 import { ADD_ICON, VIEW_ICON } from '../../ui/buttons/index.js';
 import { button, compactButton, setV2ZHeaderRows, collectRepeatedField, entityVisualCard, escapeHtml, field, modal, mountModal, openEntityCardAppearanceQ, openSharedProfileDataEditor, openSharedProfileSettingsMenu, openSharedPasswordAction, page, repeatedField, searchableSelect, select, textareaField, v2HorizontalRail, v2Section, workspaceHeaderContext } from '../../ui/ui.js';
 import { canUseCapability, getAccess, getLimit, loadAccess, requestLiveMode } from '../../core/access.js';
-import { changePassword, logout } from '../../core/auth.js';
+import { changePassword } from '../../core/auth.js';
 import { getProfessionCatalog, getProfile, saveProfile as saveProfileData } from './data.js';
 import { getWorkplaces, saveWorkplaces, upsertWorkplace } from './workplaces/data.js';
 import { bindWorkplaceForm, workplaceForm } from './workplaces/workplaces.js';
@@ -268,7 +268,7 @@ function profileSettingsActions(root,navigateBack,options={}){
       {id:'appearance',label:'Вид',onSelect:()=>openProfileAppearanceQ(root,{navigateBack,options})},
       {id:'password',label:'Изменить пароль',onSelect:()=>openSharedPasswordAction({onSubmit:({currentPassword,newPassword})=>changePassword(currentPassword,newPassword)})},
       {id:'controls',label:'Документы / Уведомления',onSelect:()=>import('./account-controls.js').then(({openAccountControlsModal})=>openAccountControlsModal())},
-      {id:'logout',label:'Выход',variant:'danger',onSelect:()=>logout()},
+      {id:'logout',label:'Выход',variant:'danger',onSelect:()=>import('./account-controls.js').then(({openLogoutConfirmation})=>openLogoutConfirmation())},
   ];
 }
 
@@ -355,7 +355,7 @@ function renderMobileProfileTools(root,navigateBack,options,workplacesAllowed){
     row.querySelectorAll('[data-profile-tool]').forEach(control=>{
       const action=actions.find(item=>item.id===control.dataset.profileTool);
       if(!action||action.disabled)return;
-      control.addEventListener('click',()=>action.id==='logout'?openSharedProfileSettingsMenu({actions:[action]}):action.onSelect());
+      control.addEventListener('click',action.onSelect);
     });
   }
 }

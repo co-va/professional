@@ -1,4 +1,4 @@
-import { apiRequest } from '../../core/auth.js';
+import { apiRequest, logout } from '../../core/auth.js';
 import { disablePlatformPush, enablePlatformPush, getPlatformPushState } from '../../core/platform-notices.js';
 import { button, compactButton, documentTile, documentTiles, emptyState, escapeHtml, field, modal, mountModal, openDocumentViewer, v2Section } from '../../ui/ui.js';
 import { notificationSettings } from '../../ui/settings/index.js';
@@ -237,6 +237,22 @@ export async function renderAccountControlsPanel(root){
   }catch(error){
     root.innerHTML=emptyState('Раздел недоступен',error instanceof Error?error.message:'Не удалось загрузить данные');
   }
+}
+
+export function openLogoutConfirmation() {
+  const title = 'Вы уверены, что хотите выйти?';
+  const layer = mountModal(document.body, modal(
+    '<div class="modal-title"><h2>' + title + '</h2></div><div class="modal-actions">' +
+      button('Отмена', { variant: 'secondary', data: 'data-cancel-profile-logout data-modal-autofocus' }) +
+      button('Выйти', { variant: 'danger', data: 'data-confirm-profile-logout' }) +
+    '</div>', { variant: 'x', surface: 'app', title },
+  ));
+  layer?.querySelector('[data-cancel-profile-logout]')?.addEventListener('click', () => layer.v2Close?.());
+  layer?.querySelector('[data-confirm-profile-logout]')?.addEventListener('click', () => {
+    layer.v2Close?.();
+    logout();
+  }, { once: true });
+  return layer;
 }
 
 export function openAccountControlsModal() {

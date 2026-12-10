@@ -4931,7 +4931,20 @@ try {
       assert.deepEqual(heading,{sameRow:true,noExtraRow:true},'Documents and Notices title is in the Back row');
       await documents.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
       await documents.waitFor({state:'detached'});
-    } else await profileTools.locator('[data-profile-desktop-add]').waitFor({state:'visible'});
+      await first.locator('[data-profile-tool="logout"]').click();
+      const confirmation=page.getByRole('dialog',{name:'Вы уверены, что хотите выйти?',exact:true});
+      await confirmation.waitFor({state:'visible'});
+      assert.equal(await confirmation.locator('[data-confirm-profile-logout]').textContent(),'Выйти');
+      await confirmation.locator('[data-cancel-profile-logout]').click();
+      await confirmation.waitFor({state:'detached'});
+      await profileCard.waitFor({state:'visible'});
+    } else {
+      await profileTools.locator('[data-profile-desktop-add]').waitFor({state:'visible'});
+      await page.locator('[data-desktop-logout]').click();
+      const confirmation=page.getByRole('dialog',{name:'Вы уверены, что хотите выйти?',exact:true});
+      await confirmation.locator('[data-cancel-profile-logout]').click();
+      await confirmation.waitFor({state:'detached'});
+    }
     assert.equal(await page.locator('[data-desktop-workplaces], [data-profile-workplaces-jump]').count(),0,'No redundant Home in the profile');
     await profileCard.click();
     const profileEditor=page.locator('[data-profile-data-form]');
