@@ -3,6 +3,7 @@ import { disablePlatformPush, enablePlatformPush, getPlatformPushState } from '.
 import { button, compactButton, documentTile, documentTiles, emptyState, escapeHtml, field, modal, mountModal, openDocumentViewer, openSharedPasswordAction, v2Section } from '../../ui/ui.js';
 import { notificationSettings } from '../../ui/settings/index.js';
 import { placeQTitleWithBack } from '../../ui/v2/z-layout.js';
+import { ACCOUNT_EXIT_ICON, ACCOUNT_PASSWORD_ICON } from '../../ui/buttons/index.js';
 
 async function request(path, options = {}) {
   const response = await apiRequest(path, options);
@@ -239,13 +240,13 @@ export async function renderAccountControlsPanel(root){
   }
 }
 
-export function openProfileExitMenu(anchor) {
+export function openAccountMenu(anchor) {
   if (!anchor) return null;
   anchor.dataset.v2AnchorWidth = '190';
   const layer = mountModal(anchor, modal(
     '<div class="desktop-q-action-menu" data-profile-exit-menu>' +
-      button('Заменить пароль', { variant: 'secondary', data: 'data-profile-exit-password' }) +
-      button('Выход', { variant: 'danger', className: 'ui-action-delete-text', data: 'data-profile-exit-confirm' }) +
+      button(ACCOUNT_PASSWORD_ICON + '<span>Заменить пароль</span>', { variant: 'secondary', data: 'data-profile-exit-password' }) +
+      button(ACCOUNT_EXIT_ICON + '<span>Выход</span>', { variant: 'danger', className: 'ui-action-delete-text', data: 'data-profile-exit-confirm' }) +
     '</div>', { variant: 'x', xRole: 'picker', className: 'desktop-q-action-popup', title: 'Действия аккаунта' },
   ));
   layer?.querySelector('[data-profile-exit-password]')?.addEventListener('click', () => {

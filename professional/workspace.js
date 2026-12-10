@@ -9,7 +9,7 @@ import { getWorkplaces } from '../core/workplace-time.js';
 import { localDateKey } from '../core/time/index.js';
 import { settingsNavigationItems, renderSettingsSection } from '../settings/settings.js';
 import { render as renderProfile } from '../core/profile/profile.js';
-import { openAccountControlsModal, openProfileExitMenu } from '../core/profile/account-controls.js';
+import { openAccountControlsModal, openAccountMenu } from '../core/profile/account-controls.js';
 import { getProfile } from '../core/profile/data.js';
 import { renderChat } from '../chat/chat.js';
 import { getWorkplaces as getWorkplaceEntities } from '../core/profile/workplaces/data.js';
@@ -416,8 +416,8 @@ function bindDesktopHeader(surface) {
   if (workplaces) workplaces.onclick = openProfile;
   const notice = app.querySelector('[data-desktop-notices]');
   if (notice) notice.onclick = () => openAccountControlsModal();
-  const exit = app.querySelector('[data-desktop-logout]');
-  if (exit) exit.onclick = () => openProfileExitMenu(exit);
+  const accountMenu = app.querySelector('[data-desktop-account-menu]');
+  if (accountMenu) accountMenu.onclick = () => openAccountMenu(accountMenu);
 }
 
 async function ensureWorkspaceState(section, { desktop = false } = {}) {

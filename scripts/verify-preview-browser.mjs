@@ -4890,11 +4890,24 @@ try {
   const profileSurface=page.locator('[data-v2-workspace-surface]');
   const profileTools=page.locator('[data-v2-z-header]');
   async function checkProfileExit(trigger) {
+    assert.equal(await trigger.getAttribute('aria-label'),'Аккаунт');
+    assert.equal(await trigger.locator('svg').count(),1);
     await trigger.click();
     const menu=page.locator('.v2-layer-portal.is-anchored [data-profile-exit-menu]');
     await menu.waitFor({state:'visible'});
     assert.equal(await menu.locator('[data-profile-exit-password]').textContent(),'Заменить пароль');
     assert.equal(await menu.locator('[data-profile-exit-confirm]').textContent(),'Выход');
+    assert.equal(await menu.locator('button>svg').count(),2,'Both account actions have their glyph');
+    const exitRed=await menu.locator('[data-profile-exit-confirm]').evaluate(node=>{
+      const style=getComputedStyle(node);
+      const probe=document.createElement('span');
+      probe.style.color='var(--ui-delete-foreground)';
+      node.append(probe);
+      const red=getComputedStyle(probe).color;
+      probe.remove();
+      return style.color===red;
+    });
+    assert.ok(exitRed,'The exit action uses the destructive text color');
     const confirmation=page.getByRole('dialog',{name:'Вы уверены, что хотите выйти?',exact:true});
     assert.equal(await confirmation.count(),0,'The icon opens only the action menu');
     await menu.locator('[data-profile-exit-confirm]').click();
@@ -4924,7 +4937,7 @@ try {
     if (viewport.width<768) {
       const first=profileTools.locator('[data-profile-mobile-toolbar]');
       const second=profileTools.locator('[data-profile-mobile-account-tools]');
-      for(const selector of ['[data-profile-tool="controls"]','[data-profile-tool="logout"]'])
+      for(const selector of ['[data-profile-tool="controls"]','[data-profile-tool="account"]'])
         await first.locator(selector).waitFor({state:'visible'});
       for(const selector of ['[data-profile-tool="appearance"]','[data-profile-workplace-add]'])
         await second.locator(selector).waitFor({state:'visible'});
@@ -4954,7 +4967,7 @@ try {
       await documents.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
       await documents.waitFor({state:'detached'});
       assert.equal(await second.locator('[data-profile-tool="password"]').count(),0,'No duplicate password icon');
-      await checkProfileExit(first.locator('[data-profile-tool="logout"]'));
+      await checkProfileExit(first.locator('[data-profile-tool="account"]'));
       const liveLink=second.locator('[data-profile-tool="live-tools"]');
       await liveLink.click();
       const liveDialog=page.getByRole('dialog',{name:'LIVE',exact:true});
@@ -4972,7 +4985,7 @@ try {
       console.log('PASS: Managed LIVE status opens a compact X; tariff selection still opens a Q');
     } else {
       await profileTools.locator('[data-profile-desktop-add]').waitFor({state:'visible'});
-      await checkProfileExit(page.locator('[data-desktop-logout]'));
+      await checkProfileExit(page.locator('[data-desktop-account-menu]'));
     }
     assert.equal(await page.locator('[data-desktop-workplaces], [data-profile-workplaces-jump]').count(),0,'No redundant Home in the profile');
     await profileCard.click();
@@ -4983,6 +4996,7 @@ try {
     await profileEditor.waitFor({state:'detached'});
     await profileTools.locator(viewport.width<768?'[data-profile-tool="appearance"]':'[data-profile-desktop-action="appearance"]').click();
     const cardAppearance=page.getByRole('dialog',{name:'Вид',exact:true});
+    await cardAppearance.locator('[data-card-tab="photo"]').click();
     const addPhoto=cardAppearance.locator('[data-v2-q-header] [data-card-photo-input]');
     await addPhoto.waitFor({state:'visible'});
     assert.equal(await addPhoto.getAttribute('aria-label'),'Добавить фото');

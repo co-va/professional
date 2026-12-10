@@ -1,4 +1,4 @@
-import { ADD_ICON, VIEW_ICON } from '../../ui/buttons/index.js';
+import { ACCOUNT_SETTINGS_ICON, ADD_ICON, VIEW_ICON } from '../../ui/buttons/index.js';
 import { button, compactButton, setV2ZHeaderRows, collectRepeatedField, entityVisualCard, escapeHtml, field, modal, mountModal, openEntityCardAppearanceQ, openSharedProfileDataEditor, openSharedProfileSettingsMenu, page, repeatedField, searchableSelect, select, textareaField, v2HorizontalRail, v2Section, workspaceHeaderContext } from '../../ui/ui.js';
 import { canUseCapability, getAccess, getLimit, loadAccess, requestLiveMode } from '../../core/access.js';
 import { getProfessionCatalog, getProfile, saveProfile as saveProfileData } from './data.js';
@@ -262,9 +262,9 @@ function profileSettingsActions(root,navigateBack,options={}){
       ...commercialActions,
       {id:'appearance',label:'Вид',onSelect:()=>openProfileAppearanceQ(root,{navigateBack,options})},
       {id:'controls',label:'Документы / Уведомления',onSelect:()=>import('./account-controls.js').then(({openAccountControlsModal})=>openAccountControlsModal())},
-      {id:'logout',label:'Выход',variant:'danger',onSelect:(event)=>{
+      {id:'account',label:'Аккаунт',onSelect:(event)=>{
         const anchor=event?.currentTarget;
-        return import('./account-controls.js').then(({openProfileExitMenu})=>openProfileExitMenu(anchor));
+        return import('./account-controls.js').then(({openAccountMenu})=>openAccountMenu(anchor));
       }},
   ];
 }
@@ -275,7 +275,7 @@ function openProfileSettings(root,navigateBack,options={}){
 
 function renderDesktopProfileTools(root,navigateBack,options,workplacesAllowed,title){
   const actions=profileSettingsActions(root,navigateBack,options)
-    .filter(action=>!['controls','logout','demo-status','password'].includes(action.id))
+    .filter(action=>!['controls','account','demo-status','password'].includes(action.id))
     .map(action=>{
       if(action.id==='live-request')return {...action,label:'DEMO',aria:action.label};
       if(action.id==='live-tools')return {...action,label:'LIVE',aria:action.label};
@@ -329,15 +329,14 @@ function openWorkplace(root,existing,navigateBack,options={}){
 }
 
 const PROFILE_BELL_ICON='<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18s-3-2-3-9"/><path d="M10 21h4"/></svg>';
-const PROFILE_EXIT_ICON='<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4m7 14 5-5-5-5m5 5H9"/></svg>';
 
 function renderMobileProfileTools(root,navigateBack,options,workplacesAllowed){
   const actions=profileSettingsActions(root,navigateBack,options);
   const quick=[
     button(PROFILE_BELL_ICON,{variant:'secondary',data:'data-profile-tool="controls" title="Документы / Уведомления"',aria:'Документы / Уведомления'}),
-    button(PROFILE_EXIT_ICON,{variant:'secondary',data:'data-profile-tool="logout" title="Выход"',aria:'Выход'}),
+    button(ACCOUNT_SETTINGS_ICON,{variant:'secondary',data:'data-profile-tool="account" title="Аккаунт"',aria:'Аккаунт'}),
   ].join('');
-  const other=actions.filter(action=>!['controls','logout','demo-status'].includes(action.id)).map(action=>{
+  const other=actions.filter(action=>!['controls','account','demo-status'].includes(action.id)).map(action=>{
     const data='data-profile-tool="'+action.id+'" title="'+escapeHtml(action.label)+'"';
     const label=action.id==='appearance'?VIEW_ICON:action.id==='live-tools'?'LIVE':'DEMO';
     return button(label,{variant:'secondary',className:'ui-button--content-width',data,aria:action.label,disabled:Boolean(action.disabled)});

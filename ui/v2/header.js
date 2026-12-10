@@ -1,5 +1,5 @@
 import { text, dataAttributes } from './html.js';
-import { WORKPLACES_ICON } from '../buttons/index.js';
+import { ACCOUNT_SETTINGS_ICON, WORKPLACES_ICON } from '../buttons/index.js';
 
 const STACKED_TITLE_LABEL_STYLE = 'display:block;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis';
 const STACKED_TITLE_SUBTITLE_BASE = 'display:block;min-width:0;margin-top:1px;color:#fff;font-size:13px;line-height:1.1;font-weight:600;opacity:.82';
@@ -71,7 +71,7 @@ export function v2Header({ a = null, b = '', c = null, d = null, desktopAccount 
   const headerClasses = ['v2-header', c && !c.hidden ? 'has-c' : '', d && !d.hidden ? 'has-d' : ''].filter(Boolean).join(' ');
   return `<header class="${headerClasses}" data-v2-header${desktopContextRedundant ? ' data-v2-desktop-context-redundant' : ''}>
     ${avatarControl(a)}
-    ${desktopToolbar ? `<div class="v2-desktop-toolbar-context"><span>Кабинет</span><span class="v2-desktop-toolbar-divider">/</span><span>${text(desktopContext)}</span></div><div class="v2-desktop-toolbar-user">${desktopProfileAllowed ? `<button type="button" data-desktop-profile>${text(desktopAccount)}</button>` : `<span>${text(desktopAccount)}</span>`}${desktopWorkplacesAllowed ? `<button type="button" data-desktop-workplaces aria-label="Рабочие пространства" title="Рабочие пространства"${desktopWorkplacesActive ? ' aria-current="page"' : ''}>${WORKPLACES_ICON}</button>` : ''}<button type="button" data-desktop-notices aria-label="Уведомления"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18s-3-2-3-9"></path><path d="M10 21h4"></path></svg></button><button type="button" data-desktop-logout aria-label="Выйти из аккаунта"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><path d="m16 17 5-5-5-5"></path><path d="M21 12H9"></path></svg></button></div>` : desktopAccount ? `<span class="v2-header__desktop-account">${text(desktopAccount)}</span>` : ''}
+    ${desktopToolbar ? `<div class="v2-desktop-toolbar-context"><span>Кабинет</span><span class="v2-desktop-toolbar-divider">/</span><span>${text(desktopContext)}</span></div><div class="v2-desktop-toolbar-user">${desktopProfileAllowed ? `<button type="button" data-desktop-profile>${text(desktopAccount)}</button>` : `<span>${text(desktopAccount)}</span>`}${desktopWorkplacesAllowed ? `<button type="button" data-desktop-workplaces aria-label="Рабочие пространства" title="Рабочие пространства"${desktopWorkplacesActive ? ' aria-current="page"' : ''}>${WORKPLACES_ICON}</button>` : ''}<button type="button" data-desktop-notices aria-label="Уведомления"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18s-3-2-3-9"></path><path d="M10 21h4"></path></svg></button><button type="button" data-desktop-account-menu aria-label="Аккаунт" title="Аккаунт">${ACCOUNT_SETTINGS_ICON}</button></div>` : desktopAccount ? `<span class="v2-header__desktop-account">${text(desktopAccount)}</span>` : ''}
     ${title}
     ${actionControl(c, 'c')}
     ${actionControl(d, 'd')}
