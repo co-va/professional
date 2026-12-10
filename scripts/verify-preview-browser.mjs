@@ -5140,8 +5140,9 @@ try {
     const productOpenEditor=page.locator('[data-product-open-editor]');
     await productOpenEditor.click();
     await checkServiceEditor(page.locator('.service-product-editor-layer'),'[name="serviceRetailAbout"]','[data-service-retail-price-apply]',viewport.width<768);
-    await productOpenEditor.evaluate(node=>node.closest('.service-product-overview-layer[data-v2-z-layer]').v2Close());
-    await productOpenEditor.waitFor({state:'detached'});
+    const productOverview=page.locator('[data-service-overview^="product:"]').filter({has:productOpenEditor});
+    await productOverview.evaluate(node=>node.v2Close());
+    await productOverview.waitFor({state:'detached'});
   }
   quickSaleUiFixture=false;
   console.log('PASS: Service and retail item editors share title with Back and conditional H Save on both widths');
