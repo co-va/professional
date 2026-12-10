@@ -251,7 +251,10 @@ try {
   const errors=[];
   const isApi=url=>new URL(url).pathname.startsWith('/api/')||new URL(url).hostname==='api.va-tools.ru';
   page.on('requestfailed',r=>{if(!isApi(r.url()))errors.push(r.url()+' '+r.failure()?.errorText);});
-  page.on('response',r=>{if(r.status()>=400&&!isApi(r.url()))errors.push(r.status()+' '+r.url());});
+  page.on('response',r=>{
+    if(r.status()===429)console.log('Preview throttled:',new URL(r.url()).pathname);
+    if(r.status()>=400&&!isApi(r.url()))errors.push(r.status()+' '+r.url());
+  });
   page.on('pageerror',e=>errors.push(e.message));
   page.on('console',message=>{if(message.type()==='error')console.log('BROWSER ERROR:',message.text());});
   // Hold the operational response to exercise the initial Desktop render.
@@ -328,6 +331,7 @@ try {
   const criteriaWrites=[];
   const catalogWrites=[];
   const previewRecords=()=>[{id:'smoke-recipe-record',date:'2026-01-02',from:'10:00',to:'11:00',person:{key:'smoke-movement-person',uei:'T003',name:'Тестовый клиент'},procedures:[{id:'smoke-movement-procedure',name:'Тестовая процедура'},{id:'smoke-haircut',name:'Стрижка'}],consumablesPosted:true,consumableTemplates:[{procedureId:'smoke-movement-procedure',groups:[{name:'Корни',items:[{itemId:'smoke-stock-a',quantity:10,unit:'г'}]},{name:'Своя формула',items:[{itemId:'smoke-stock-a',quantity:20,unit:'г'}]}]}]},...journalTestRecords];
+  const previewAssets=new Map();
   await page.route('**/*',async r=>{
     const url=new URL(r.request().url());
     if(isApi(url.href)) {
@@ -526,6 +530,28 @@ try {
       return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(body)});
     }
     if(url.origin!==new URL(target).origin) return r.abort();
+    // Playwright routing disables the browser HTTP cache. Reuse only successful
+    // immutable preview assets across reloads; HTML and API responses never use this cache.
+    if(r.request().method()==='GET' && /^\/assets\/[a-z\d]{12,}\//i.test(url.pathname)){
+      if(!previewAssets.has(url.href)){
+        const asset=(async()=>{
+          const response=await r.fetch();
+          const headers={...response.headers()};
+          delete headers['content-encoding'];
+          delete headers['content-length'];
+          const status=response.status();
+          return {status,headers,body:await response.body()};
+        })();
+        previewAssets.set(url.href,asset);
+      }
+      try {
+        const response=await previewAssets.get(url.href);
+        if(response.status!==200)previewAssets.delete(url.href);
+        return r.fulfill(response);
+      } catch {
+        previewAssets.delete(url.href);
+      }
+    }
     return r.continue();
   });
   await page.goto(target,{waitUntil:'domcontentloaded',timeout:60000});
@@ -1889,6 +1915,19 @@ try {
   const programDetail=page.locator('.loyalty-deposit-program-z');
   await programDetail.locator('[data-deposit-program-toolbar]').waitFor({timeout:15000});
   assert.equal(await programDetail.locator('[data-deposit-program-settings]').count(),0,'Desktop program has no V source');
+  const desktopProgramTools=await programDetail.locator('[data-deposit-program-query]').evaluate(row=>{
+    const action=selector=>row.querySelector(selector);
+    const input=action('[data-deposit-issued-search]').getBoundingClientRect();
+    const fund=action('[data-deposit-program-action="fund"]').getBoundingClientRect();
+    const code=action('[data-deposit-program-action="code"]').getBoundingClientRect();
+    const tools=['[data-deposit-program-action="copy"]','[data-deposit-issued-sort]','[data-deposit-issued-filter]'].map(action);
+    const r=row.getBoundingClientRect();
+    return {compact:input.width<=300.5&&input.right<code.left,
+      oneRow:tools.every(node=>Math.abs(node.getBoundingClientRect().y+node.getBoundingClientRect().height/2-(input.y+input.height/2))<4)&&Math.abs(fund.y+fund.height/2-(input.y+input.height/2))<4,
+      right:Math.abs(fund.right-r.right)<4,
+      light:tools.every(node=>{const style=getComputedStyle(node);return style.borderTopWidth==='0px'&&style.color==='rgb(224, 214, 214)';})};
+  });
+  assert.deepEqual(desktopProgramTools,{compact:true,oneRow:true,right:true,light:true},'Deposit desktop reuses compact H search and light unframed tools in a single row');
   for(const action of ['code','copy','fund','delete']) assert.equal(await programDetail.locator(`[data-deposit-program-action="${action}"]`).count(),1);
   const defaultDepositVisibility=programDetail.locator('thead [data-deposit-program-visible]');
   assert.equal(await defaultDepositVisibility.count(),1,'Program visibility default is in the table heading');

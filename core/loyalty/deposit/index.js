@@ -1057,23 +1057,30 @@ function bindProgramTools(layer, program, settings, desktop, query, apply) {
       ${button(escapeHtml(programUei(program) || 'Код'), { variant: 'secondary', className:'ui-button--content-width', data: 'data-deposit-program-action="code"', aria: 'Изменить код программы' })}
       ${button('+', { variant: desktop?'secondary':'primary', className: 'v2-desktop-tool-primary', data: 'data-deposit-program-action="fund" title="Оформить карту"', aria: 'Оформить карту' })}
     </div>`;
-  const toolsMarkup = desktop ? `<div class="v2-desktop-tool-row">${top}</div>` : top;
-  const queryMarkup = `<div class="ui-header-query" data-deposit-program-query>
-    ${compactButton({ kind:'program-copy', data:'data-deposit-program-action="copy" title="Дублирование программы"' })}
-    <div class="people-search ui-search-field">${field({name:'issuedDepositSearch',type:'search',placeholder:'Поиск',value:query.search,autocomplete:'off',data:'data-deposit-issued-search',aria:'Поиск оформленных депозитов'})}</div>
-    ${compactButton({kind:'sort',data:`data-deposit-issued-sort aria-pressed="${query.sort !== 'original'}"`,aria:'Сортировка депозитов'})}
-    ${compactButton({kind:'filter',data:`data-deposit-issued-filter aria-pressed="${query.filter !== 'all'}"`,aria:'Фильтр депозитов'})}
-  </div>`;
-  const visibilityMarkup = desktop ? '' : `<div data-deposit-mobile-visibility>${programVisibilityCheck(program,'Показать')}</div>`;
-  const [tools, queries, visibilityRow] = setV2ZHeaderRows(layer, [toolsMarkup, queryMarkup, visibilityMarkup], { desktopTitle: settings.title });
-  bindProgramVisibility(visibilityRow?.querySelector('[data-deposit-program-visible]'),settings.onToggle,'Настройки программы');
+  const copy = compactButton({ kind:'program-copy', data:'data-deposit-program-action="copy" title="Дублирование программы"' });
+  const search = field({name:'issuedDepositSearch',type:'search',placeholder:'Поиск',value:query.search,autocomplete:'off',data:'data-deposit-issued-search',aria:'Поиск оформленных депозитов'});
+  const sorting = compactButton({kind:'sort',data:`data-deposit-issued-sort aria-pressed="${query.sort !== 'original'}"`,aria:'Сортировка депозитов'});
+  const filter = compactButton({kind:'filter',data:`data-deposit-issued-filter aria-pressed="${query.filter !== 'all'}"`,aria:'Фильтр депозитов'});
+  const rows = desktop
+    ? [`<section data-people-desktop-toolbar><div class="people-desktop-tools" data-deposit-program-query>
+        <div class="people-desktop-actions people-desktop-query-tools">${copy}</div>
+        ${search}
+        <div class="people-desktop-actions people-desktop-query-tools">${sorting}${filter}</div>
+        ${top}
+      </div></section>`]
+    : [top, `<div class="ui-header-query" data-deposit-program-query>
+        ${copy}<div class="people-search ui-search-field">${search}</div>${sorting}${filter}
+      </div>`,`<div data-deposit-mobile-visibility>${programVisibilityCheck(program,'Показать')}</div>`];
+  const headerRows = setV2ZHeaderRows(layer, rows, { desktopTitle: settings.title });
+  const queries = (desktop ? headerRows[0] : headerRows[1])?.querySelector('[data-deposit-program-query]');
+  bindProgramVisibility(headerRows[2]?.querySelector('[data-deposit-program-visible]'),settings.onToggle,'Настройки программы');
   queries?.querySelector('[data-deposit-issued-search]')?.addEventListener('input', event => {
     query.search = event.target.value;
     apply();
   });
   bindIssuedChoice(queries?.querySelector('[data-deposit-issued-sort]'),query,'sort',ISSUED_SORTS,'Сортировка депозитов',apply);
   bindIssuedChoice(queries?.querySelector('[data-deposit-issued-filter]'),query,'filter',ISSUED_FILTERS,'Фильтр депозитов',apply);
-  const controls = [...(tools?.querySelectorAll('[data-deposit-program-action]') || []), ...(queries?.querySelectorAll('[data-deposit-program-action]') || [])];
+  const controls = headerRows.flatMap(row => [...row.querySelectorAll('[data-deposit-program-action]')]);
   const remove = layer.querySelector('[data-deposit-program-action="delete"]');
   if (remove) controls.push(remove);
   controls.forEach(control => {
