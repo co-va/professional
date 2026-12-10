@@ -4969,10 +4969,15 @@ try {
     await input.fill(original);
     await save.waitFor({state:'hidden'});
   }
-  for(const viewport of [{width:390,height:844},{width:1280,height:900}]){
+  // These scenarios test navigation in the signed-in workspace, not a document
+  // reload. Use the same hash router as the rest of the smoke and wait for Journal.
+  async function returnToJournal(viewport) {
     await page.setViewportSize(viewport);
-    await page.goto(new URL('?profile-smoke='+viewport.width+'#journal',target).href, { waitUntil: 'domcontentloaded' });
-    await page.locator('.v2-app--workspace').waitFor({state:'visible'});
+    await page.evaluate(()=>{location.hash='journal';});
+    await page.locator('[data-journal-view]').first().waitFor({state:'visible'});
+  }
+  for(const viewport of [{width:390,height:844},{width:1280,height:900}]){
+    await returnToJournal(viewport);
     assert.equal(await page.locator('[data-v2-root-item="profile"],[data-v2-secondary-item="profile"]').count(),0,'Profile is absent from menu cards');
     await profilePhoto.click();
     const profileCard=profileSurface.locator('[data-profile-card]');
@@ -5109,11 +5114,11 @@ try {
     await dialog.waitFor({state:'detached'});
   }
   for(const viewport of [{width:390,height:844},{width:1280,height:900}]){
-    await page.setViewportSize(viewport);
-    await page.goto(new URL('?service-smoke='+viewport.width+'#journal',target).href);
-    await page.locator('.v2-app--workspace').waitFor({state:'visible'});
+    await returnToJournal(viewport);
     await page.evaluate(()=>{location.hash='service';});
     await page.locator('[data-service-catalog]').waitFor({state:'visible'});
+    const servicesTab=page.locator('[data-view-navigation]').getByRole('tab',{name:'Услуги',exact:true});
+    if (await servicesTab.getAttribute('aria-selected')!=='true') await servicesTab.click();
     const procedureRow=page.locator('[data-service-position="smoke-movement-procedure"]');
     await procedureRow.click();
     await page.locator('[data-procedure-open-editor]').click();
