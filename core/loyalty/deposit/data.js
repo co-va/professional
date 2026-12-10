@@ -141,9 +141,8 @@ export async function saveDepositPrograms(next=[]){
 }
 
 export async function setProgramVisibility(programId, showToAll) {
-  const now = new Date().toISOString();
   const next = getDepositPrograms().map((item) => String(item?.id) === String(programId)
-    ? { ...item, showToAll: Boolean(showToAll), updatedAt: now }
+    ? { ...item, showToAll: Boolean(showToAll) }
     : item);
   await saveDepositPrograms(next);
 }
