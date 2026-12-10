@@ -400,7 +400,7 @@ function effectiveDepositVisibility(deposit, program) {
     : program?.showToAll !== false;
 }
 
-function programVisibilityCheck(program, label = 'Показать всем') {
+function programVisibilityCheck(program, label = '') {
   return compactCheck({
     label,
     checked: program?.showToAll !== false,

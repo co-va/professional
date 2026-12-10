@@ -1931,6 +1931,8 @@ try {
   for(const action of ['code','copy','fund','delete']) assert.equal(await programDetail.locator(`[data-deposit-program-action="${action}"]`).count(),1);
   const defaultDepositVisibility=programDetail.locator('thead [data-deposit-program-visible]');
   assert.equal(await defaultDepositVisibility.count(),1,'Program visibility default is in the table heading');
+  assert.equal((await programDetail.locator('thead [data-table-column="visible"]').textContent()).trim(),'','Desktop uses only a checkbox in the heading');
+  assert.equal(await defaultDepositVisibility.getAttribute('aria-label'),'Показать всем по умолчанию','Checkbox keeps an accessible label');
   const programDelete=programDetail.locator('.v2-desktop-danger-footer [data-deposit-program-action="delete"]');
   assert.equal(await programDelete.count(),1,'Delete belongs to the single bottom danger footer');
   assert.equal(await programDelete.textContent(),'Удалить','Delete uses the approved text action');
