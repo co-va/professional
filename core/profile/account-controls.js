@@ -2,6 +2,7 @@ import { apiRequest } from '../../core/auth.js';
 import { disablePlatformPush, enablePlatformPush, getPlatformPushState } from '../../core/platform-notices.js';
 import { button, compactButton, documentTile, documentTiles, emptyState, escapeHtml, field, modal, mountModal, openDocumentViewer, v2Section } from '../../ui/ui.js';
 import { notificationSettings } from '../../ui/settings/index.js';
+import { placeQTitleWithBack } from '../../ui/v2/z-layout.js';
 
 async function request(path, options = {}) {
   const response = await apiRequest(path, options);
@@ -244,6 +245,7 @@ export function openAccountControlsModal() {
     title: 'Документы / Уведомления',
     className: 'modal--account-controls',
   }));
+  placeQTitleWithBack(layer);
   const host = layer?.querySelector('[data-profile-account-controls-panel]');
   if (host) void renderAccountControlsPanel(host);
   return layer;

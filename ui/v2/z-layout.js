@@ -274,6 +274,18 @@ export function moveDesktopQTool(control, { desktopLabel = '', compactHeader = f
   return true;
 }
 
+export function placeQTitleWithBack(layer) {
+  const title = layer?.querySelector('[data-v2-q-header-content] > .v2-q-title');
+  const sheet = title?.closest('.v2-layer--standard');
+  if (!sheet) return;
+  const heading = title.ownerDocument.createElement('div');
+  heading.className = 'desktop-q-heading';
+  title.replaceWith(heading);
+  heading.append(title);
+  sheet.setAttribute('data-q-compact-header', '');
+  sheet.setAttribute('data-q-title-with-back', '');
+}
+
 /** Desktop Q destructive footer, using the existing measured modal-actions
  * owner. The original control and its confirmation handler are retained. */
 export function pinDesktopQDanger(control, { allViewports = false } = {}) {

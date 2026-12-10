@@ -4919,6 +4919,18 @@ try {
       assert.deepEqual(rows,{lowerRow:true,aligned:true,bare:true},'Profile has two right-aligned rows and bare navigation glyphs');
       assert.equal(await page.locator('[data-v2-workspace-primary]').count(),0,'Add is only in the Profile Z header');
       assert.equal(await profileSurface.locator('[data-profile-settings]').count(),0,'No triangle source on mobile');
+      await first.locator('[data-profile-tool="controls"]').click();
+      const documents=page.getByRole('dialog',{name:'Документы / Уведомления',exact:true});
+      await documents.waitFor({state:'visible'});
+      const heading=await documents.evaluate(q=>{
+        const back=q.querySelector('[data-v2-z-dismiss]').getBoundingClientRect();
+        const title=q.querySelector('.v2-q-title').getBoundingClientRect();
+        const body=q.querySelector('[data-v2-q-body]').getBoundingClientRect();
+        return {sameRow:Math.abs(back.top+back.bottom-title.top-title.bottom)<12, noExtraRow:body.top-Math.max(back.bottom,title.bottom)<34};
+      });
+      assert.deepEqual(heading,{sameRow:true,noExtraRow:true},'Documents and Notices title is in the Back row');
+      await documents.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+      await documents.waitFor({state:'detached'});
     } else await profileTools.locator('[data-profile-desktop-add]').waitFor({state:'visible'});
     assert.equal(await page.locator('[data-desktop-workplaces], [data-profile-workplaces-jump]').count(),0,'No redundant Home in the profile');
     await profileCard.click();
