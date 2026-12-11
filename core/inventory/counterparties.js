@@ -980,9 +980,11 @@ function openStockSupplierBrand(company,brand,categories,onLinked,{zLayer=null,z
         if(zLayer){
           const top=header.ownerDocument.createElement('div');
           top.className='ui-header-actions inventory-counterparty-top-row';
+          top.setAttribute('data-surface-actions-split','');
           top.append(headerActions,right);
           orderRow=header.ownerDocument.createElement('div');
           orderRow.className='ui-header-actions inventory-counterparty-order-row';
+          orderRow.setAttribute('data-surface-actions-below','');
           orderRow.hidden=true;
           if(create)orderRow.append(create);
           stack.append(top,orderRow);

@@ -1369,7 +1369,7 @@ try {
   const exchange=await mobileCatalog.locator('[data-company-upload]').boundingBox();
   const editor=await mobileCatalog.locator('[data-company-catalog-name-editor]').boundingBox();
   const eye=await mobileCatalog.locator('[data-company-hidden]').boundingBox();
-  assert.ok(topProfile.x<eye.x&&eye.x<editor.x&&editor.x<exchange.x&&Math.abs(topProfile.y-exchange.y)<3,'Profile and hidden on the left; editor and exchange on the right');
+  assert.ok(topProfile.x<eye.x&&eye.x<editor.x&&editor.x<exchange.x&&Math.abs(topProfile.y-exchange.y)<3,'Profile and hidden on the left; editor and exchange on the right '+JSON.stringify({topProfile,eye,editor,exchange}));
   const supplierGroup=mobileCatalog.locator('tr[data-table-group-level="system"] details').first();
   await supplierGroup.locator('summary').click();
   assert.equal(await supplierGroup.evaluate(node=>node.open),false,'Manufacturer collapses in place');
@@ -1414,7 +1414,7 @@ try {
   assert.equal(await catalogOrder.textContent(),'Заказать');
   const activeOrder=await catalogOrder.boundingBox();
   const queryBox=await mobileCatalogSearch.boundingBox();
-  assert.ok(Math.abs(activeOrder.x+activeOrder.width-exchange.x-exchange.width)<3&&activeOrder.y>exchange.y&&activeOrder.y<queryBox.y,'Order appears at the right of the header, above search');
+  assert.ok(Math.abs(activeOrder.x+activeOrder.width-exchange.x-exchange.width)<3&&activeOrder.y>exchange.y&&activeOrder.y<queryBox.y,'Order appears at the right of the header, above search '+JSON.stringify({activeOrder,exchange,queryBox}));
   await orderQuantity.fill('');
   await catalogOrder.waitFor({state:'hidden'});
   await mobileCatalogRow.locator('[data-company-product-check]').uncheck();
