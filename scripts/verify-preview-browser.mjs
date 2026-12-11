@@ -1440,7 +1440,7 @@ try {
   await orderQuantity.fill('2');
   await catalogOrder.waitFor({state:'visible'});
   assert.equal(await catalogOrder.textContent(),'Заказать');
-  assert.equal(await mobileCatalog.locator('[data-inline-editor-bulk]').isVisible(),false,'Order replaces the selection action in the same slot');
+  assert.equal(await mobileCatalog.locator('[data-company-catalog-bulk]').isVisible(),false,'Order replaces the selection action in the same slot');
   const orderGeometry=await mobileCatalog.evaluate(node=>{
     const rect=selector=>node.querySelector(selector).getBoundingClientRect().toJSON();
     return {order:rect('[data-stock-supplier-create-selected]'),back:rect('[data-v2-z-dismiss]'),exchange:rect('[data-company-upload]'),search:rect('[name="stockSupplierSearch"]')};
@@ -1471,7 +1471,7 @@ try {
   assert.ok(await mobileCatalog.locator('[data-company-hidden]').evaluate(node=>parseFloat(getComputedStyle(node).borderTopLeftRadius)>0),'Rounded eye fill');
   const mobileHiddenCheck=mobileCatalog.locator('[data-company-product-check="smoke-hidden-catalog"]');
   await mobileHiddenCheck.check();
-  const mobileSelection=mobileCatalog.locator('[data-inline-editor-bulk]');
+  const mobileSelection=mobileCatalog.locator('[data-company-catalog-bulk]');
   assert.equal(await mobileSelection.innerText(),'Восстановить');
   assert.equal(await catalogOrder.isVisible(),false);
   assert.ok(await mobileSelection.evaluate(node=>Boolean(node.closest('.inventory-counterparty-order-row'))),'Selection shares the order slot above the table');
@@ -1589,7 +1589,7 @@ try {
   await linkedStockOverview.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await linkedStockOverview.waitFor({state:'detached'});
   console.log('PASS: confirmed catalog link opens the exact existing stock overview');
-  const companyAction=catalog.locator('[data-inline-editor-bulk]');
+  const companyAction=catalog.locator('[data-company-catalog-bulk]');
   const catalogApply=catalog.locator('[data-stock-supplier-create-selected]');
   assert.equal(await companyAction.isVisible(),false);
   assert.equal(await catalogApply.isVisible(),false);
@@ -1616,12 +1616,12 @@ try {
   await nameEditor.click();
   await setCatalogColumns(['code','shortName','name','sku','barcode','unit','packageQuantity','availability','price','note',...originalColumns.filter(key=>['balance','thresholds','quantity','total'].includes(key))]);
   await page.locator('[data-inline-editor-enter]').click();
-  const bulkApply=catalog.locator('[data-inline-editor-bulk]');
+  const bulkApply=catalog.locator('[data-company-catalog-bulk]');
   const checkA=catalog.locator('[data-company-product-check="smoke-catalog-a"]'),checkB=catalog.locator('[data-company-product-check="smoke-catalog-b"]');
   assert.equal(await bulkApply.isVisible(),false);
   await checkA.check();await checkB.check();
   assert.ok(await bulkApply.isVisible(),'Selection enabled in editor');
-  assert.equal(await catalog.locator('[data-v2-z-header-content] [data-inline-editor-bulk]').count(),1,'One header action slot');
+  assert.equal(await catalog.locator('[data-v2-z-header-content] [data-company-catalog-bulk]').count(),1,'One header action slot');
   assert.equal(await bulkApply.textContent(),'Применить');
   await bulkApply.click();
   const bulkField=page.locator('[name="catalogBulkField"]');
@@ -1729,7 +1729,7 @@ try {
   assert.equal(await catalogApply.isVisible(),false,'Order requires positive quantity');
   assert.equal(await companyAction.textContent(),'Действия');
   assert.ok(await companyAction.evaluate(node=>Boolean(node.closest('[data-v2-z-header-content]'))),'Selection action belongs to the single header container');
-  assert.equal(await catalog.locator('[data-inline-editor-bulk]').count(),1,'One Apply in both modes');
+  assert.equal(await catalog.locator('[data-company-catalog-bulk]').count(),1,'One Apply in both modes');
   assert.equal(await catalog.locator('[data-company-catalog-hide]').count(),0);
   await companyAction.click();
   const menuChoices=page.locator('[data-company-catalog-choice]');
