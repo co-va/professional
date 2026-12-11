@@ -1860,9 +1860,23 @@ try {
       const search=sheet.querySelector('[data-movement-document-search]');
       const summary=sheet.querySelector('[data-movement-document-summary]');
       const note=sheet.querySelector('[name="note"]');
-      const tail=document.createElement('div');
-      tail.style.height='1000px';
-      sheet.querySelector('[data-movement-document-table]').append(tail);
+      const catalog=sheet.querySelector('[data-movement-document-table]');
+      const tbody=catalog.querySelector('tbody');
+      const tail=[];
+      // Keep padding rows inside the native table so the sticky header
+      // is tested while table rows, not a trailing spacer, are scrolling.
+      if(tbody){
+        for(let i=0;i<30;i++){
+          const row=tbody.insertRow();
+          const cell=row.insertCell();
+          cell.colSpan=4;cell.textContent='Длинный список';
+          tail.push(row);
+        }
+      }else{
+        const spacer=document.createElement('div');
+        spacer.style.height='1000px';
+        catalog.append(spacer);tail.push(spacer);
+      }
       const top=node=>node.getBoundingClientRect().top;
       body.scrollTop=Math.max(0,top(summary)-top(body)+30);
       const before=[top(summary),top(note),top(search),body.scrollTop];
@@ -1872,7 +1886,7 @@ try {
       const clipped=top(summary)-top(body)<=1;
       const headerBelow=nativeHeader ? Math.abs(top(nativeHeader)-summary.getBoundingClientRect().bottom)<=2 : true;
       const opaque=getComputedStyle(summary).backgroundColor==='rgb(245, 245, 243)';
-      body.scrollTop=0;tail.remove();
+      body.scrollTop=0;tail.forEach(row=>row.remove());
       return [Math.abs(before[0]-after[0])<1,after[1]<before[1]-50,Math.abs(before[2]-after[2])<1,after[3]>before[3],clipped,headerBelow,opaque];
     });
     assert.deepEqual(desktop?sticky:sticky.slice(0,4),desktop?[true,true,true,true,true,true,true]:[true,true,true,true],'Pinned counter is opaque, flush with the clip edge, and above the native header');
