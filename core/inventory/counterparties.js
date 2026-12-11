@@ -6,6 +6,7 @@ import {bindDesktopRailControls} from '../../ui/v2/horizontal-affordance.js';
 import {
   actionBlock, button, compactButton, emptyState, field, textareaField, modal, mountModal, openNotice, datePicker, initDatePickers,
   page, select, list, v2ListEntries, v2ListEntry, v2Section, workspaceHeaderContext,
+  repeatedField, initRepeatedFields, collectRepeatedField, links, initLinks, collectLinks,
   mountV2ZLayer, v2ZLayer, v2ZBodySections, setV2ZHeaderRows,
   entityVisualCard, entityCardStack, entityCardRail, openEntityCardAppearanceQ, normalizeEntityCardAppearance,
 } from '../../ui/ui.js';
@@ -180,7 +181,34 @@ function companyDiscountOptions(value) {
   return options;
 }
 
-function companyForm(company = {}) {
+const COUNTERPARTY_LINKS='counterparty-links';
+const stringList=value=>Array.isArray(value)?value.filter(item=>typeof item==='string'&&item.trim()):[];
+const storedLinks=company=>Array.isArray(company.extraLinks)?company.extraLinks.filter(link=>link?.type&&link?.url):[];
+
+function companyContactFields(company,multiple){
+  if(!multiple)return field({label:'Телефон',name:'phone',value:company.phone||'',type:'tel'})+
+    field({label:'Email',name:'email',value:company.email||'',type:'email'})+
+    field({label:'Сайт',name:'website',value:company.website||''});
+  return repeatedField({ label:'Телефон', name:'companyPhones', values:[company.phone,...stringList(company.extraPhones)].filter(Boolean), type:'tel', addInHeader:true })+
+    repeatedField({ label:'Email', name:'companyEmails', values:[company.email,...stringList(company.extraEmails)].filter(Boolean), type:'email', addInHeader:true })+
+    links({ links:[...(company.website?[{type:'Сайт',url:company.website}]:[]),...storedLinks(company)],
+      name:COUNTERPARTY_LINKS, label:'Ссылки', compact:true, addInHeader:true });
+}
+
+function collectCompanyForm(form,multiple){
+  const data=new FormData(form);
+  const input=Object.fromEntries(['name','kind','contactName','note','discountPercent','phone','email','website']
+    .map(key=>[key,String(data.get(key)??'').trim()]));
+  if(!multiple)return input;
+  const [phone='',...extraPhones]=collectRepeatedField(form,'companyPhones');
+  const [email='',...extraEmails]=collectRepeatedField(form,'companyEmails');
+  const extraLinks=collectLinks(form,COUNTERPARTY_LINKS);
+  const primarySite=extraLinks.findIndex(link=>link.type==='Сайт');
+  const website=primarySite<0?'':extraLinks.splice(primarySite,1)[0].url;
+  return {...input,phone,email,website,extraPhones,extraEmails,extraLinks};
+}
+
+function companyForm(company = {},multiple=false) {
   company = company || {};
   const discount=company.discountPercent==null?'':String(Number(company.discountPercent));
   const companyData = `<div class="form-grid">
@@ -191,9 +219,7 @@ function companyForm(company = {}) {
   </div>`;
   const contacts = `<div class="form-grid">
     ${field({ label: 'Контактное лицо', name: 'contactName', value: company.contactName || '' })}
-    ${field({ label: 'Телефон', name: 'phone', value: company.phone || '', type: 'tel' })}
-    ${field({ label: 'Email', name: 'email', value: company.email || '', type: 'email' })}
-    ${field({ label: 'Сайт', name: 'website', value: company.website || '' })}
+    ${companyContactFields(company,multiple)}
   </div>`;
   return `<form class="form-grid" data-counterparty-form>
     <div class="v2-profile-data-grid">
@@ -215,6 +241,12 @@ function counterpartyFieldMismatch(input, stored) {
   for (const [key, label] of fields) {
     if (String(input[key] ?? '').trim() !== String(stored[key] ?? '').trim()) return label;
   }
+  for(const [key,label] of [['extraPhones','Телефон'],['extraEmails','Email'],['extraLinks','Ссылки']]){
+    if(!Object.hasOwn(input,key))continue;
+    const value=stored[key];
+    if(!Array.isArray(value)||JSON.stringify(input[key])!==JSON.stringify(key==='extraLinks'
+      ? value.map(link=>({type:link?.type,url:link?.url})) : value))return label;
+  }
   const expected = input.discountPercent;
   const actual = stored.discountPercent == null ? null : Number(stored.discountPercent);
   if (expected !== actual) return 'Скидка по договору';
@@ -224,8 +256,12 @@ function counterpartyFieldMismatch(input, stored) {
 export function openInventoryCounterpartyCreation(onSaved){return openCompanyEditor(null,onSaved);}
 
 let companyFormSequence=0;
-function openCompanyEditor(company, onSaved) {
-  const layer = mountModal(document.body, modal(companyForm(company), {
+async function openCompanyEditor(company, onSaved) {
+  const token=getAuthToken();
+  const multiple=Array.isArray(company?.extraPhones)||
+    await json('/contact-fields').then(result=>result?.multiple===true,()=>false);
+  if(token!==getAuthToken())return null;
+  const layer = mountModal(document.body, modal(companyForm(company,multiple), {
     title: 'Контрагент', variant: 'q', surface: 'app',
   }));
   const form = layer?.querySelector('[data-counterparty-form]');
@@ -236,7 +272,8 @@ function openCompanyEditor(company, onSaved) {
   if(!form.id){do {form.id='counterparty-form-'+(++companyFormSequence);} while(form.ownerDocument.getElementById(form.id)!==form);}
   save.setAttribute('form',form.id);
   moveDesktopQTool(save,{actionBelowTitle:true});
-  const snapshot=()=>JSON.stringify([...new FormData(form)].map(([key,value])=>[key,String(value).trim()]));
+  if(multiple){initRepeatedFields(form);initLinks(form);}
+  const snapshot=()=>JSON.stringify(collectCompanyForm(form,multiple));
   const initial=snapshot();
   let busy=false;
   const syncAction=()=>{
@@ -252,7 +289,7 @@ function openCompanyEditor(company, onSaved) {
     event.preventDefault();
     if(busy||snapshot()===initial)return;
     const error = form.querySelector('[data-counterparty-error]');
-    const input = Object.fromEntries(new FormData(form).entries());
+    const input = collectCompanyForm(form,multiple);
     if (!String(input.name || '').trim()) { error.textContent = 'Укажите название'; return; }
     const rawDiscount = String(input.discountPercent ?? '').trim();
     const discount = rawDiscount === '' ? null : Number(rawDiscount.replace(',', '.'));
@@ -261,12 +298,21 @@ function openCompanyEditor(company, onSaved) {
       return;
     }
     input.discountPercent = discount;
+    const limits={phone:100,email:254,website:500};
+    const exceedsLimit=Object.entries(limits).some(([key,max])=>input[key].length>max)
+      || input.extraPhones?.some(value=>value.length>limits.phone)
+      || input.extraEmails?.some(value=>value.length>limits.email)
+      || input.extraLinks?.some(link=>link.url.length>limits.website);
+    if(exceedsLimit){error.textContent='Слишком длинный телефон, email или ссылка.';return;}
+    const body={...input};
+    const previousDiscount=company?.discountPercent==null?null:Number(company.discountPercent);
+    if(company?.id&&discount===previousDiscount)delete body.discountPercent;
     busy = true;
     save.disabled = true;
     let created = null;
     try {
       const updated = await json(company?.id ? '/' + urlId(company.id) : '', {
-        method: company?.id ? 'PUT' : 'POST', body: input,
+        method: company?.id ? 'PUT' : 'POST', body,
       });
       if (!company?.id) created = updated;
       // Verify the persisted Core row, never fill missing confirmation from the old company.

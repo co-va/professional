@@ -320,7 +320,7 @@ try {
     ...(desktopCounterFixture?[{id:'desktop-closing-event',recordId:'desktop-journal-a',type:'completed',createdAt:'2026-01-05T11:00:00Z'}]:[]),
   ];
   let journalPriceFixture=false, journalPriceSettlement=null, journalPrepaymentFixture=false, prepaymentWrites=0, journalPaidFixture=0, journalSplitAdvance=false, twoReceiptAt='', receiptCorrectionWrites=[];
-  let movementWrite=null,orderAssociationWrite=null,smokeCriteria=[];
+  let movementWrite=null,orderAssociationWrite=null,smokeCriteria=[],counterpartyCreated=null;
   let repairWrites=0,repairReads=0;
   let timelineFixture=false,costReads=0,quoteReads=0;const datedQuotes=[];
   const sourceLists=()=>[
@@ -505,7 +505,14 @@ try {
         movementWrite=r.request().postDataJSON();
         return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(smokeStock)});
       }
-      const body=url.pathname.endsWith('/inventory/counterparties')?[{id:'smoke-company',name:'Тестовый контрагент',kind:'SUPPLIER',priceLists:sourceLists()},{id:'smoke-company-2',name:'Второй контрагент',kind:'SUPPLIER'},{id:'smoke-company-3',name:'Без заказов',kind:'STORE'}]:
+      if(url.pathname.endsWith('/inventory/counterparties/contact-fields')){
+        return r.fulfill({status:200,json:{multiple:true}});
+      }
+      if(url.pathname.endsWith('/inventory/counterparties')&&r.request().method()==='POST'){
+        counterpartyCreated={id:'smoke-new-company',...r.request().postDataJSON()};
+        return r.fulfill({status:201,json:counterpartyCreated});
+      }
+      const body=url.pathname.endsWith('/inventory/counterparties')?[{id:'smoke-company',name:'Тестовый контрагент',kind:'SUPPLIER',phone:'+79990000000',email:'orders@example.com',website:'https://example.com',extraPhones:['+79990000001'],extraEmails:['accounts@example.com'],extraLinks:[{type:'Instagram',url:'https://www.instagram.com/supplier/'}],priceLists:sourceLists()},{id:'smoke-company-2',name:'Второй контрагент',kind:'SUPPLIER'},{id:'smoke-company-3',name:'Без заказов',kind:'STORE'},...(counterpartyCreated?[counterpartyCreated]:[])]:
         url.pathname.endsWith('/inventory/counterparties/smoke-company/catalog')?(url.searchParams.get('excluded')==='true'?{items:[{id:'smoke-hidden-catalog',name:'Скрытый краситель',brand:'Марка А',category:'Красители',unit:'шт.',listPrice:100}],count:1,pageSize:500}:{items:companyCatalogRows,count:3,pageSize:500}):
         url.pathname.endsWith('/inventory/counterparties/smoke-company/catalog/link-status')?{statuses:[{catalogItemId:'smoke-catalog-a',status:'linked',itemId:'smoke-stock-a'},{catalogItemId:'smoke-catalog-b',status:'unlinked'},{catalogItemId:'smoke-catalog-c',status:'unlinked'}]}:
         url.pathname.endsWith('/inventory/counterparties/smoke-company-2/catalog')?{items:[{id:'smoke-catalog-d',name:'Оксидант компании 2',brand:'Марка В',category:'Оксиданты',unit:'шт.',listPrice:150}],count:1,pageSize:500}:
@@ -1302,9 +1309,35 @@ try {
     await picker.locator('[data-ui-select-option][data-value="17"]').click();
     assert.equal(await discount.inputValue(),'17');
     await save.waitFor({state:'visible'});
-    await sheet.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
-    await form.waitFor({state:'detached'});
-    console.log('PASS: '+surface+' counterparty header action follows real edits and discount uses shared selector');
+    const phone=form.locator('[name="companyPhones"]'),email=form.locator('[name="companyEmails"]');
+    await form.locator('[data-repeated-add="companyPhones"]').click();
+    await form.locator('[data-repeated-add="companyEmails"]').click();
+    await form.locator('[data-add-link="counterparty-links"]').click();
+    assert.equal(await phone.count(),2);
+    assert.equal(await email.count(),2);
+    assert.equal(await form.locator('[data-link-row]').count(),2);
+    if(surface==='Desktop'){
+      await name.fill('Контрагент с контактами');
+      await phone.nth(0).fill('+79990000000');
+      await phone.nth(1).fill('+79990000001');
+      await email.nth(0).fill('orders@example.com');
+      await email.nth(1).fill('accounts@example.com');
+      await form.locator('[name="linkUrl"]').nth(0).fill('https://www.instagram.com/supplier/');
+      await form.locator('[data-link-row]').nth(1).locator('[data-ui-select-trigger]').click();
+      await page.locator('[data-ui-selector] [data-ui-select-option][data-value="Сайт"]').click();
+      await form.locator('[name="linkUrl"]').nth(1).fill('https://example.com');
+      await save.click();
+      await form.waitFor({state:'detached'});
+      assert.equal(counterpartyCreated.phone,'+79990000000');
+      assert.deepEqual(counterpartyCreated.extraPhones,['+79990000001']);
+      assert.deepEqual(counterpartyCreated.extraEmails,['accounts@example.com']);
+      assert.equal(counterpartyCreated.website,'https://example.com');
+      assert.deepEqual(counterpartyCreated.extraLinks,[{type:'Instagram',url:'https://www.instagram.com/supplier/'}]);
+    }else{
+      await sheet.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+      await form.waitFor({state:'detached'});
+    }
+    console.log('PASS: '+surface+' counterparty conditional action, discount selector and repeated contacts');
   };
   await checkCounterpartyToolbar('Mobile');
   await checkCounterpartyForm('Mobile');
@@ -1643,6 +1676,9 @@ try {
   const profileEditor=page.locator('[data-counterparty-form]');
   await profileEditor.waitFor({state:'visible'});
   assert.equal(await profileEditor.locator('[name="name"]').inputValue(),'Тестовый контрагент');
+  assert.deepEqual(await profileEditor.locator('[name="companyPhones"]').evaluateAll(nodes=>nodes.map(node=>node.value)),['+79990000000','+79990000001']);
+  assert.deepEqual(await profileEditor.locator('[name="companyEmails"]').evaluateAll(nodes=>nodes.map(node=>node.value)),['orders@example.com','accounts@example.com']);
+  assert.deepEqual(await profileEditor.locator('[data-link-row]').evaluateAll(nodes=>nodes.map(node=>[node.querySelector('[name="linkType"]').value,node.querySelector('[name="linkUrl"]').value])),[['Сайт','https://example.com'],['Instagram','https://www.instagram.com/supplier/']]);
   await profileEditor.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await profileEditor.waitFor({state:'detached'});
   await catalog.locator('[data-company-hidden]').click();
