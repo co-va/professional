@@ -1781,6 +1781,13 @@ try {
   await hiddenMode.click();
   await hiddenCheck.waitFor({state:'visible'});
   assert.equal(await hiddenMode.getAttribute('aria-pressed'),'false');
+  console.log('PASS: hidden supplier table keeps the toolbar, saves availability and restores only the ordered row');
+  // Reset the isolated hidden-order fixture before the existing catalog/order scenarios.
+  hiddenFlag=true;
+  smokeStock.orders=smokeStock.orders.filter(row=>row.orderId!=='77881234-9abc-4def-8123-123456789abc');
+  smokeStock.items[0].supplierOffers=smokeStock.items[0].supplierOffers.filter(offer=>offer.offerId!=='smoke-hidden-offer');
+  await hiddenMode.click();
+  await catalog.locator('[data-company-product-check="smoke-hidden-other"]').waitFor({state:'visible'});
   await catalog.evaluate(node=>node.v2Close?.());
   await catalog.waitFor({state:'detached'});
   console.log('PASS: split counterparties opens the full grouped catalog Z');
