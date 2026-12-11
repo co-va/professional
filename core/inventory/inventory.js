@@ -576,7 +576,7 @@ function bindMovementSubmit({form,saveButton,errorHost,root,movement,record,move
           ? Number(inventoryPackPieceCount(item)) : receipt && inputUnit === 'шт.' ? 1 : 0;
         const receivedContainers = receipt && isWeighedInventoryItem(item) && knownPieces > 0
           ? quantity * knownPieces : null;
-        let quantityLine={quantity,...(consume&&inputUnit!==item.unit?{quantityUnit:inputUnit}:{})};
+        let quantityLine={quantity,...(consume&&inputUnit!==item.unit?{quantityUnit: inputUnit}:{})};
         if(receipt){
           try{quantityLine=receiptDocumentQuantity(item,quantity);}
           catch(error){errorHost.textContent=item.name+': '+error.message+'.';return;}
