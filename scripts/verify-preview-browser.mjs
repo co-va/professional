@@ -1206,6 +1206,40 @@ try {
   await shell.locator('[data-v2-root-item="inventory"]').click({timeout:15000});
   await page.waitForFunction(()=>document.querySelector('[data-v2-app]').classList.contains('is-e-open'));
   await shell.locator('[data-v2-secondary-item="counterparties"]').click({timeout:15000});
+  const checkCardTextColor=async(dialog)=>{
+    await dialog.locator('[data-card-tab="card"]').click();
+    const text=dialog.locator('[data-card-text-color]');
+    const trigger=text.locator('[data-color-open]');
+    const value=text.locator('[data-color-value]');
+    assert.equal(await trigger.locator('.ui-select__chevron:visible').count(),1);
+    await dialog.locator('[data-card-line-select="1"]').click();
+    const adjacent=await value.inputValue();
+    await dialog.locator('[data-card-line-select="0"]').click();
+    const original=await value.inputValue();
+    const selected=original==='#FF1111'?'#FFFF00':'#FF1111';
+    await trigger.click();
+    assert.equal(await trigger.getAttribute('aria-expanded'),'true');
+    await page.locator('[data-color-palette]:visible [data-color-option="'+selected+'"]').click();
+    assert.equal(await trigger.getAttribute('aria-expanded'),'false');
+    assert.equal(await value.inputValue(),selected);
+    await dialog.locator('[data-card-line-select="1"]').click();
+    assert.equal(await value.inputValue(),adjacent,'Changing one row does not recolor the next');
+    await dialog.locator('[data-card-line-select="0"]').click();
+    assert.equal(await value.inputValue(),selected,'Changing rows preserves the selected color');
+    await dialog.locator('[data-card-tab="background"]').click();
+    assert.equal(await dialog.locator('[data-card-gradient-color] [data-color-open] .ui-select__chevron:visible').count(),3);
+    await dialog.locator('[data-card-tab="card"]').click();
+    assert.equal(await value.inputValue(),selected,'Switching tabs preserves the text color');
+    await dialog.locator('[data-card-line-select="1"]').click();
+    assert.equal(await value.inputValue(),adjacent,'Adjacent row retains its own color');
+  };
+  const checkCounterpartyAppearance=async()=>{
+    await page.locator('[data-counterparty-desktop-view]').click();
+    const dialog=page.getByRole('dialog',{name:'Вид',exact:true});
+    await checkCardTextColor(dialog);
+    await dialog.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+    await dialog.waitFor({state:'detached'});
+  };
   const checkCounterpartyToolbar=async(surface)=>{
     const cards=page.locator('[data-counterparties-list] [data-counterparty-open]');
     const search=page.locator('input[data-inventory-counterparty-search]');
@@ -1240,6 +1274,7 @@ try {
     console.log('PASS: '+surface+' counterparty search, type filter, sort and reset');
   };
   await checkCounterpartyToolbar('Mobile');
+  await checkCounterpartyAppearance();
   const mobileSupplier=page.locator('[data-counterparty-open="smoke-company"]');
   await mobileSupplier.waitFor({state:'visible',timeout:20000});
   await mobileSupplier.click();
@@ -1357,6 +1392,8 @@ try {
   assert.equal(await orders.locator('[data-inventory-order="smoke-legacy-order"]').count(),1);
   await shell.locator('[data-v2-secondary-item="counterparties"]').click({timeout:15000});
   await checkCounterpartyToolbar('Desktop');
+  await checkCounterpartyAppearance();
+  console.log('PASS: shared card text color selector in Counterparties at both widths');
   const companyCards=page.locator('[data-counterparties-list] [data-counterparty-open]');
   const companySearch=page.locator('[data-inventory-counterparty-search]');
   await companyCards.first().waitFor({state:'visible',timeout:20000});
@@ -5567,6 +5604,7 @@ try {
     assert.equal(await addPhoto.count(),0,'No duplicate header action after adding a photo');
     await cardAppearance.locator('[data-card-tab="background"]').click();
     assert.equal(await cardAppearance.locator('[data-card-gradient-color] [data-color-open] .ui-select__chevron:visible').count(),3);
+    await checkCardTextColor(cardAppearance);
     await cardAppearance.locator('[data-card-tab="photo"]').click();
     await remove.click();
     await addPhoto.waitFor({state:'visible'});
