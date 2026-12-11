@@ -1621,7 +1621,7 @@ try {
   assert.equal(await bulkApply.isVisible(),false);
   await checkA.check();await checkB.check();
   assert.ok(await bulkApply.isVisible(),'Selection enabled in editor');
-  assert.equal(await catalog.locator('[data-v2-z-header-content] [data-company-catalog-selection-actions]').count(),1,'One header action slot');
+  assert.equal(await catalog.locator('[data-v2-z-header-content] [data-inline-editor-bulk]').count(),1,'One header action slot');
   assert.equal(await bulkApply.textContent(),'Применить');
   await bulkApply.click();
   const bulkField=page.locator('[name="catalogBulkField"]');
@@ -1728,7 +1728,7 @@ try {
   assert.ok(await companyAction.isVisible());
   assert.equal(await catalogApply.isVisible(),false,'Order requires positive quantity');
   assert.equal(await companyAction.textContent(),'Действия');
-  assert.ok(await companyAction.evaluate(node=>Boolean(node.closest('[data-inline-editor-actions]'))),'Selection action belongs to the single header container');
+  assert.ok(await companyAction.evaluate(node=>Boolean(node.closest('[data-v2-z-header-content]'))),'Selection action belongs to the single header container');
   assert.equal(await catalog.locator('[data-inline-editor-bulk]').count(),1,'One Apply in both modes');
   assert.equal(await catalog.locator('[data-company-catalog-hide]').count(),0);
   await companyAction.click();

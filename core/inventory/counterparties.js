@@ -1,5 +1,5 @@
 import { stockIdentifierPairs, stockIdentityLabel } from './stock-identity.js';
-import {bindDesktopTableEnter,inlineEditorMenuFooter, prepareInlineEditorAnchor,bindInlineEditorEnter,mountInlineSave,syncInlineBulk} from '../../ui/lists/inline-editor.js';
+import {bindDesktopTableEnter,inlineEditorMenuFooter, prepareInlineEditorAnchor,bindInlineEditorEnter} from '../../ui/lists/inline-editor.js';
 import {inventoryDesktop,inventoryDesktopHeader,inventoryDesktopFilter,inventoryDesktopSort,inventoryTable,inventoryRowButton,applyInventoryTableHierarchy} from './desktop.js';
 import {DATA_EXCHANGE_ICON,VIEW_ICON,BULK_ICON,STORAGE_ADD_ICON,desktopExcelActionLabel} from '../../ui/buttons/index.js';
 import {bindDesktopRailControls} from '../../ui/v2/horizontal-affordance.js';
@@ -1040,16 +1040,18 @@ function openStockSupplierBrand(company,brand,categories,onLinked,{zLayer=null,z
       }
       toolbar.querySelector('[data-stock-supplier-view]')?.addEventListener('click',event=>openColumns(event.currentTarget));
       if(zLayer){
-        host.insertAdjacentHTML('beforeend',button('Сохранить',{data:'data-company-catalog-name-save data-inline-editor-save hidden'}));
-        saveNamesControl=mountInlineSave(host,{bulkLabel:'Действия',onBulk:anchor=>editingNames?openBulkDraft(anchor):hiddenCatalog?void restoreSelected():openViewApply(anchor)});
-        const selectionActions=saveNamesControl?.parentElement;
-         if(selectionActions){
-           selectionAction=selectionActions.querySelector('[data-inline-editor-bulk]');
-           selectionActions.setAttribute('data-company-catalog-selection-actions','');
-           if(create)selectionActions.prepend(create);
-           (orderRow||right).append(selectionActions);
-         }
-         saveNamesControl?.addEventListener('click',()=>void saveNames());
+        const actionRow=orderRow||right;
+        actionRow.insertAdjacentHTML('beforeend',
+          button('Действия',{variant:'secondary',className:'ui-button--content-width',data:'data-company-catalog-action data-inline-editor-bulk hidden'})+
+          button('Сохранить',{className:'ui-button--content-width',data:'data-company-catalog-action data-company-catalog-name-save hidden'}));
+        selectionAction=actionRow.querySelector('[data-inline-editor-bulk]');
+        saveNamesControl=actionRow.querySelector('[data-company-catalog-name-save]');
+        selectionAction?.addEventListener('click',event=>{
+          if(editingNames)openBulkDraft(event.currentTarget);
+          else if(hiddenCatalog)void restoreSelected();
+          else openViewApply(event.currentTarget);
+        });
+        saveNamesControl?.addEventListener('click',()=>void saveNames());
       }
     }
   }
@@ -1158,7 +1160,7 @@ function openStockSupplierBrand(company,brand,categories,onLinked,{zLayer=null,z
     if(create){
       if(!zLayer)create.textContent=ordering.length?'Заказ':'Остатки';
       if(zLayer)create.hidden=editingNames||!ordering.length;
-      if(selectionAction)syncInlineBulk(host,{visible:selected.size>0&&create.hidden,busy:busy||orderUncertain});
+      if(selectionAction){selectionAction.hidden=!selected.size||!create.hidden;selectionAction.disabled=busy||orderUncertain;}
        if(orderRow)orderRow.hidden=create.hidden&&selectionAction?.hidden!==false&&saveNamesControl?.hidden!==false&&!hiddenCatalog;
       create.disabled=busy||invalid||orderUncertain||!selected.size;
     }
