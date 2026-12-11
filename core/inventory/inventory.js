@@ -3997,7 +3997,7 @@ function renderStock(root) {
 }
 
 function movementOperationChoices(){
-  return ['RECEIPT','CONSUMPTION','TRANSFER','WRITE_OFF','RETURN',...(canUseCapability('inventory.stocktake.access')?['ADJUSTMENT']:[])].map(kind=>({kind,label:movementTitle({kind})}));
+  return ['RECEIPT','CONSUMPTION','TRANSFER','WRITE_OFF',...(canUseCapability('inventory.stocktake.access')?['ADJUSTMENT']:[])].map(kind=>({kind,label:movementTitle({kind})}));
 }
 function openMovementOperations(anchor,root,refresh){
   const menu=mountModal(anchor,modal('<div class="people-action-menu">'+movementOperationChoices().map(({kind,label})=>button(label,{variant:'secondary',data:'data-movement-operation="'+kind+'"'})).join('')+'</div>',{title:'Операция',variant:'x',xRole:'action',surface:'app',className:'people-action-popup'}));

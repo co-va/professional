@@ -1972,6 +1972,8 @@ try {
   await journalSearch.fill('');
   assert.equal(await page.locator('.list-entry [data-inventory-movement]').count(),7);
   await page.locator('[data-inventory-add-movement]').click();
+  await page.locator('[data-movement-operation="WRITE_OFF"]').waitFor({state:'visible'});
+  assert.equal(await page.locator('[data-movement-operation="RETURN"]').count(),0,'No standalone stock return on mobile');
   await page.locator('[data-movement-operation="WRITE_OFF"]').click();
   const phoneMovement=page.locator('.inventory-movement-document-q');
   await phoneMovement.waitFor({state:'visible'});
@@ -2086,13 +2088,11 @@ try {
   console.log('PASS: consumption inline search, selection, desktop native header and sticky counter at tablet width');
   await page.setViewportSize({width:1280,height:900});
   await page.locator('[data-inventory-add-movement]').click();
-  await page.locator('[data-movement-operation="RETURN"]').click();
-  await movementQ.waitFor({state:'visible'});
-  await checkInlineMovementCatalog(movementQ,{desktop:true,unit:'г',containers:true});
-  await movementQ.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
-  await movementQ.waitFor({state:'detached'});
-  console.log('PASS: return has inline search, native table and sticky shell');
-  await page.locator('[data-inventory-add-movement]').click();
+  await page.locator('[data-movement-operation="WRITE_OFF"]').waitFor({state:'visible'});
+  assert.equal(await page.locator('[data-movement-operation="RETURN"]').count(),0,'No standalone stock return on desktop');
+  for(const kind of ['RECEIPT','CONSUMPTION','TRANSFER','WRITE_OFF','ADJUSTMENT'])
+    assert.equal(await page.locator('[data-movement-operation="'+kind+'"]').count(),1,'Keep available stock operation: '+kind);
+  console.log('PASS: stock operation menu excludes standalone returns on desktop and mobile');
   await page.locator('[data-movement-operation="WRITE_OFF"]').click();
   await movementQ.waitFor({state:'visible'});
   await checkInlineMovementCatalog(movementQ,{desktop:true,unit:'г',writeOff:true});
