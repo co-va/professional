@@ -1363,8 +1363,12 @@ try {
   assert.deepEqual(await mobileCatalog.locator('tr[data-table-group-level="system"] summary').allTextContents(),['Марка А','Марка Б']);
   for(const control of ['data-stock-supplier-filter','data-stock-supplier-sort','data-company-catalog-name-editor','data-company-upload','data-company-hidden','data-company-profile'])
     assert.ok(await mobileCatalog.locator('['+control+']').isVisible(),control+' is visible on mobile');
-  const orderButtonBox=await mobileCatalog.locator('[data-company-order]').boundingBox();
-  assert.ok(orderButtonBox&&Math.abs(orderButtonBox.height-36)<=1&&orderButtonBox.width<130);
+  const catalogOrder=mobileCatalog.locator('[data-stock-supplier-create-selected]');
+  assert.equal(await catalogOrder.isVisible(),false,'Order stays hidden until a quantity is selected');
+  const topProfile=await mobileCatalog.locator('[data-company-profile]').boundingBox();
+  const exchange=await mobileCatalog.locator('[data-company-upload]').boundingBox();
+  const editor=await mobileCatalog.locator('[data-company-catalog-name-editor]').boundingBox();
+  assert.ok(topProfile.y<exchange.y && Math.abs(exchange.y-editor.y)<2 && editor.x<exchange.x,'Profile is above editor and exchange');
   const supplierGroup=mobileCatalog.locator('tr[data-table-group-level="system"] details').first();
   await supplierGroup.locator('summary').click();
   assert.equal(await supplierGroup.evaluate(node=>node.open),false,'Manufacturer collapses in place');
@@ -1403,6 +1407,16 @@ try {
     assert.ok(report.height===36&&report.top>=2&&report.bottom>=2&&report.borders.every(value=>parseFloat(value)>0),'Catalog input has all four borders inside a standard row '+JSON.stringify(report));
   };
   await checkCatalogInput(mobileCatalogRow.locator('[data-stock-supplier-quantity]'));
+  const orderQuantity=mobileCatalogRow.locator('[data-stock-supplier-quantity]');
+  await orderQuantity.fill('2');
+  await catalogOrder.waitFor({state:'visible'});
+  assert.equal(await catalogOrder.textContent(),'Заказать');
+  const activeOrder=await catalogOrder.boundingBox();
+  assert.ok(activeOrder.x>exchange.x&&Math.abs(activeOrder.y-exchange.y)<3,'Order appears on the right of the action row');
+  await orderQuantity.fill('');
+  await catalogOrder.waitFor({state:'hidden'});
+  await mobileCatalogRow.locator('[data-company-product-check]').uncheck();
+
   await catalogName.click();
   const mobileProduct=page.getByRole('dialog',{name:'Данные товара',exact:true});
   await mobileProduct.waitFor({state:'visible'});
@@ -1486,6 +1500,9 @@ try {
   await companyCards.first().click();
   const catalog=page.locator('[data-v2-z-layer].stock-supplier-catalog-z');
   await catalog.waitFor({state:'visible',timeout:20000});
+  assert.equal(await catalog.locator('[data-h-accessory] [data-company-profile],[data-h-accessory] [data-company-hidden]').count(),2);
+  assert.equal(await catalog.locator('[data-h-accessory] [data-company-profile]').evaluate(node=>getComputedStyle(node).borderTopWidth),'0px');
+
   for(const kind of ['filter','sort']){
     const control=catalog.locator('[data-stock-supplier-'+kind+']');
     assert.equal(await control.evaluate(node=>getComputedStyle(node).borderTopWidth),'0px','Desktop '+kind+' has no outline');

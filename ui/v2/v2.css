@@ -1499,8 +1499,6 @@
  .v2-app--workspace .catalog-bulk-popup [data-catalog-bulk-value][hidden]{display:none!important}
  .v2-app--workspace .stock-supplier-catalog-z [data-inline-editor-actions]:not([data-inline-editor-selection-actions])>[data-inline-editor-bulk]{min-width:100px;background:var(--v2-base);color:var(--white);border:1px solid var(--white)}
  .v2-app--workspace .stock-supplier-catalog-z [data-stock-supplier-create-selected][hidden]{display:none!important}
- .v2-app--workspace .stock-supplier-catalog-z :is([data-company-profile],[data-company-hidden]){display:grid;place-items:center;box-sizing:border-box;width:var(--h-tools);min-width:var(--h-tools);max-width:var(--h-tools);height:var(--h-tools);min-height:var(--h-tools);max-height:var(--h-tools);padding:0;background:var(--white);color:var(--desktop-table-header-ink);border:1px solid var(--white);border-radius:10px}
- .v2-app--workspace .stock-supplier-catalog-z [data-company-profile]{background:var(--desktop-h-secondary-ink);border-color:var(--desktop-h-secondary-ink)}
 
 
  .v2-app--workspace :is(.stock-supplier-catalog-q,.stock-supplier-catalog-z) [data-stock-supplier-create-selected]{width:var(--v2-desktop-q-button-width);min-width:var(--v2-desktop-q-button-width);max-width:var(--v2-desktop-q-button-width)}
@@ -2255,6 +2253,12 @@
 .v2-app--workspace .stock-mobile-table-progress>span{position:absolute;top:0;height:3px;background:var(--text-secondary);border-radius:3px}
 .v2-app--workspace .stock-mobile-table-frame [hidden]{display:none!important}
 .v2-app--workspace .inventory-counterparty-header-actions [hidden]{display:none!important}
+.v2-app--workspace .stock-supplier-catalog-z .inventory-counterparty-header-actions :is([data-company-profile],[data-company-hidden]){background:transparent;border:0}
+.v2-app--workspace .stock-supplier-catalog-z [data-h-accessory] .inventory-counterparty-header-actions{color:var(--desktop-h-secondary-ink)}
+.v2-app--workspace .stock-supplier-catalog-z [data-h-accessory] :is([data-company-profile],[data-company-hidden]){color:inherit}
+.v2-app--workspace .inventory-counterparty-operation-row{justify-content:flex-start}
+.v2-app--workspace .inventory-counterparty-operation-row>[data-stock-supplier-create-selected]{margin-inline-start:auto}
+.v2-app--workspace .inventory-counterparty-operation-row>[data-stock-supplier-create-selected][hidden]{display:none!important}
 
 /* Shared table action row: explicit bulk action beside Save, not a toolbar state. */
 .v2-app--workspace [data-inline-editor-actions]{position:sticky;bottom:12px;z-index:8;display:flex;align-items:center;justify-content:flex-end;gap:8px;max-width:100%;width:max-content;margin:8px 0 0 auto;align-self:flex-end;flex:0 0 auto;pointer-events:none}
@@ -2519,7 +2523,6 @@
  .v2-app--workspace [data-q-table-layout] [data-q-table-actions]:not([hidden]){position:static;display:flex;flex:0 0 auto;flex-direction:row;align-items:center;justify-content:flex-end;gap:4px;padding:8px 0 0;margin:0;min-height:0;background:transparent}
  .v2-app--workspace [data-q-table-layout] [data-q-table-actions][hidden]{display:none!important}
  .v2-app--workspace [data-q-table-layout] [data-q-table-actions]>.ui-button{flex:0 1 auto;width:max-content;min-width:0;max-width:100%;height:var(--ui-button-height);margin:0;padding:0 6px;font-size:12px;white-space:nowrap}
- .v2-app--workspace .inventory-counterparty-header-actions>[data-company-order]{flex:0 0 auto;width:max-content;min-width:0;max-width:100%;height:var(--ui-button-height);margin:0;padding:0 12px;font-size:13px;border-radius:var(--ui-button-radius)}
 }
 
 /* A mobile Q can keep Back alone above a full-width pair of controls. */

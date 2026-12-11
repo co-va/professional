@@ -882,7 +882,7 @@ function stockSupplierFilterFields(categories,state,companyWide=false){
     [['Артикул','sku'],['Штрихкод','barcode'],['Единица','unit'],['В упаковке','packageQuantity'],['Цена','price'],['Закупочная цена','purchase'],['Примечание','note']].map(([label,name])=>fieldFor(label,name,presence)).join('')+'</div>';
 }
 
-function openStockSupplierBrand(company,brand,categories,onLinked,{zLayer=null,zHost=null,openProfile=null,openHidden=null,openUpload=null,openOrder=null,knownStatuses=null,onReload=null,hiddenCatalog=false,intakeOnly=false}={}) {
+function openStockSupplierBrand(company,brand,categories,onLinked,{zLayer=null,zHost=null,openProfile=null,openHidden=null,openUpload=null,knownStatuses=null,onReload=null,hiddenCatalog=false,intakeOnly=false}={}) {
   const companyWide=Boolean(zLayer||hiddenCatalog);
   const allRows=[...categories.values()].flat();
   const byId=new Map(allRows.map(row=>[String(row.id),row]));
@@ -957,24 +957,27 @@ function openStockSupplierBrand(company,brand,categories,onLinked,{zLayer=null,z
       search=toolbar.querySelector('[name="stockSupplierSearch"]');
       const right=header.ownerDocument.createElement('div');
       right.className=mobileCatalog?'ui-header-actions inventory-counterparty-header-actions':'people-desktop-actions people-desktop-actions--right';
+      const headerActions=header.ownerDocument.createElement('div');
       if(zLayer){
-        right.innerHTML=(mobileCatalog?button('Заказ',{data:'data-company-order',aria:'Заказ'}):'')+button(BULK_ICON,{variant:'secondary',className:'people-desktop-icon',data:'data-company-catalog-name-editor title="Редактор" aria-pressed="false"',aria:'Редактор'})+button('Заказ',{data:'data-stock-supplier-create-selected hidden'})+
-          button(DATA_EXCHANGE_ICON,{variant:'secondary',className:'people-desktop-icon',data:'data-company-upload title="Обмен данными" aria-haspopup="dialog"',aria:'Обмен данными'})+
-          compactButton({kind:'hidden',data:'data-company-hidden title="Скрытые позиции"',aria:'Скрытые позиции'})+
+        headerActions.className='ui-header-actions inventory-counterparty-header-actions';
+        headerActions.innerHTML=compactButton({kind:'hidden',data:'data-company-hidden title="Скрытые позиции"',aria:'Скрытые позиции'})+
           compactButton({kind:'profile',data:'data-company-profile title="Профиль контрагента"',aria:'Профиль контрагента'});
-        right.querySelector('[data-company-order]')?.addEventListener('click',()=>openOrder?.());
+        headerActions.querySelector('[data-company-profile]')?.addEventListener('click',()=>openProfile?.());
+        headerActions.querySelector('[data-company-hidden]')?.addEventListener('click',()=>openHidden?.());
+        if(!mobileCatalog)header.parentElement.querySelector('[data-h-accessory]')?.append(headerActions);
+        right.innerHTML=button(BULK_ICON,{variant:'secondary',className:'people-desktop-icon',data:'data-company-catalog-name-editor title="Редактор" aria-pressed="false"',aria:'Редактор'})+
+          button(DATA_EXCHANGE_ICON,{variant:'secondary',className:'people-desktop-icon',data:'data-company-upload title="Обмен данными" aria-haspopup="dialog"',aria:'Обмен данными'})+
+          button(mobileCatalog?'Заказать':'Заказ',{data:'data-stock-supplier-create-selected hidden'});
         editControl=right.querySelector('[data-company-catalog-name-editor]');
         create=right.querySelector('[data-stock-supplier-create-selected]');
         editControl?.addEventListener('click',event=>{if(busy||orderUncertain)return;if(editingNames){if(catalogEdits.size)return;editingNames=false;selected.clear();errorHost.hidden=true;render();return;}openColumns(event.currentTarget,true);});
-        right.querySelector('[data-company-profile]')?.addEventListener('click',()=>openProfile?.());
-        right.querySelector('[data-company-hidden]')?.addEventListener('click',()=>openHidden?.());
         right.querySelector('[data-company-upload]')?.addEventListener('click',event=>{if(!busy&&!orderUncertain)openUpload?.(event.currentTarget);});
-
       }
       if(actions){right.prepend(actions);actions.style.margin='0';}
       if(mobileCatalog){
         const stack=header.ownerDocument.createElement('div');
         stack.className='ui-header-action-stack';
+        if(zLayer){stack.append(headerActions);right.classList.add('inventory-counterparty-operation-row');}
         if(right.childElementCount)stack.append(right);
         const searchField=search?.closest('.field');
         if(searchField){const wrapper=header.ownerDocument.createElement('div');wrapper.className='ui-search-field';searchField.before(wrapper);wrapper.append(searchField);}
@@ -1105,9 +1108,8 @@ function openStockSupplierBrand(company,brand,categories,onLinked,{zLayer=null,z
       totalHost.textContent=sums.some(sum=>sum==null)?'—':money(Math.round(sums.reduce((a,b)=>a+b,0)*100)/100);
     }
     if(create){
-      create.textContent=hiddenCatalog?'Восстановить':ordering.length?'Заказ':'Остатки';
+      create.textContent=hiddenCatalog?'Восстановить':ordering.length?(mobileCatalog?'Заказать':'Заказ'):'Остатки';
       if(zLayer)create.hidden=editingNames||!ordering.length;
-      if(mobileCatalog&&zLayer){const startOrder=layer.querySelector('[data-company-order]');if(startOrder)startOrder.hidden=!create.hidden||editingNames;}
       create.disabled=busy||invalid||orderUncertain||!selected.size;
     }
     host.querySelectorAll('[data-stock-supplier-line-total]').forEach(node=>{
@@ -2053,7 +2055,6 @@ async function openCompany(companyId, root, onChanged = () => {}, { initialCompa
     },{
       zLayer:layer,zHost:list,knownStatuses:catalogLinkStatuses,openProfile:openCompanyProfile,openHidden:openExcludedCatalogItems,
       openUpload:anchor=>openCounterpartyExcelMenu(anchor,{company,onSaved:async()=>{catalogCache?.delete(String(companyId));await refresh();await onChanged();}}),
-      openOrder:async()=>{const {openOrderForCounterparty}=await import('./orders.js');if(layer.isConnected)openOrderForCounterparty(layer,company,()=>onChanged());},
       onReload:()=>showCatalog(),
     });
   };
