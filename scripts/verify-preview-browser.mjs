@@ -1947,12 +1947,12 @@ try {
   assert.equal(await phoneMovement.locator('[name="movementKind"], [data-inventory-movement-next], [data-movement-document-add]').count(),0);
   const phoneRow=phoneMovement.locator('[data-movement-mobile-item="smoke-stock-a"]');
   await phoneRow.waitFor({state:'visible'});
-  await phoneRow.locator('[data-movement-quantity]').fill('30');
+  await phoneRow.locator('[data-writeoff-expense]').fill('30');
   assert.equal(await phoneRow.locator('[data-movement-mobile-check]').isChecked(),true);
   const phoneSearch=phoneMovement.locator('[data-movement-document-search]');
   await phoneSearch.fill('zzzz-unmatched');
   await phoneRow.waitFor({state:'hidden'});
-  assert.equal(await phoneRow.locator('[data-movement-quantity]').inputValue(),'30');
+  assert.equal(await phoneRow.locator('[data-writeoff-expense]').inputValue(),'30');
   await phoneSearch.fill('');
   await phoneRow.waitFor({state:'visible'});
   await phoneRow.locator('[data-movement-mobile-check]').locator('..').click();
@@ -1967,7 +1967,7 @@ try {
     assert.equal(await receipt.locator('[data-movement-document-add]').count(),0,'No intermediate picker');
     if(desktop){
       const headers=receipt.locator('[data-movement-document-table] thead th');
-      assert.deepEqual(await headers.allTextContents(),['','Наименование',...(writeOff?['Ед.','Кол-во']:['Кол-во','Ед.']),...(containers?['Тара, шт.']:[])]);
+      assert.deepEqual(await headers.allTextContents(),['','Наименование',...(writeOff?['Приёмка','Расход']:['Кол-во','Ед.']),...(containers?['Тара, шт.']:[])]);
       assert.equal(await headers.nth(1).evaluate(node=>getComputedStyle(node).backgroundColor),'rgb(224, 214, 214)');
       const rows=await receipt.evaluate(sheet=>{
         const save=sheet.querySelector('[data-inventory-movement-save]').getBoundingClientRect();
@@ -1982,8 +1982,9 @@ try {
     assert.match(await count.textContent(),/^\d+ \/ 0$/);
     const tube=receipt.locator('[data-movement-catalog-item="smoke-stock-a"]');
     if(writeOff){
-      assert.equal(await tube.locator('[name="movementWriteOffUnit-smoke-stock-a"]').inputValue(),unit);
-      assert.equal(await tube.locator('[data-movement-containers]').count(),0,'Write-off never asks for two amounts');
+      assert.equal(await tube.locator('[data-writeoff-receipt]').getAttribute('placeholder'),'шт.');
+      assert.equal(await tube.locator('[data-writeoff-expense]').getAttribute('placeholder'),unit);
+      assert.equal(await tube.locator('[data-ui-select-trigger],[data-movement-containers]').count(),0,'No unit selector or tare field');
     }else{
       assert.equal(await tube.locator('[data-movement-input-unit]').textContent(),unit,'Use the configured unit for this operation');
       assert.equal(await tube.locator('[data-ui-select-trigger]').count(),0,'The unit is read-only');
@@ -1993,7 +1994,7 @@ try {
     assert.equal(await receipt.locator('[data-movement-catalog-item="smoke-stock-b"]').count(),0);
     await receipt.locator('[data-movement-mobile-check="smoke-stock-a"]').check();
     assert.match(await count.textContent(),/^\d+ \/ 1$/);
-    assert.equal(await receipt.locator('[name="quantity-smoke-stock-a"]').count(),1);
+    assert.equal(await tube.locator(writeOff?'[data-writeoff-expense]':'[data-movement-quantity]').count(),1);
     await search.fill('');
     assert.equal(await receipt.locator('[data-movement-mobile-check="smoke-stock-a"]').isChecked(),true);
   };
@@ -2064,8 +2065,8 @@ try {
   await second.uncheck();
   assert.match(await movementQ.locator('[data-movement-document-count]').textContent(),/ \/ 1$/);
   await selectMovement('storageLocationId','smoke-storage');
-  await selectMovement('movementWriteOffUnit-smoke-stock-a','шт.');
-  await movementQ.locator('[name="quantity-smoke-stock-a"]').fill('1');
+  await movementQ.locator('[name="writeoff-receipt-smoke-stock-a"]').fill('1');
+  await movementQ.locator('[name="writeoff-expense-smoke-stock-a"]').fill('20');
   await movementQ.locator('[name="note"]').fill('Тестовое списание');
   await movementSave.click();
   await movementQ.waitFor({state:'detached',timeout:15000});
@@ -2074,8 +2075,8 @@ try {
   assert.ok(!movementWrite?.recordId,'Manual write-off has no record linkage');
   assert.equal(movementWrite?.note,'Тестовое списание');
   assert.equal(movementWrite?.lines?.length,1);
-  assert.equal(movementWrite?.lines?.[0]?.quantity,1);
-  assert.equal(movementWrite?.lines?.[0]?.quantityUnit,'шт.');
+  assert.equal(movementWrite?.lines?.[0]?.quantity,10,'Gross 20 g less 10 g of tare');
+  assert.equal(movementWrite?.lines?.[0]?.quantityUnit,undefined,'Already in stock grams');
   assert.equal(movementWrite?.lines?.[0]?.containerDelta,-1);
   assert.equal(movementWrite?.lines?.[0]?.storageLocationId,'smoke-storage');
   assert.equal(errors.length,0,errors.join('\n'));

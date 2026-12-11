@@ -95,18 +95,46 @@ export function movementDocumentUnit(item,kind,correcting=false){
 
 
 
-/** A write-off accepts the card's receipt or expense unit, not two amounts. */
-export function writeOffMovementUnits(item){
+
+export function writeOffDocumentUnits(item){
   const stock=canonicalInventoryUnit(item.unit);
-  if(!stock)return [];
   const expense=canonicalInventoryUnit(item.consumeUnit)||(!String(item.consumeUnit??'').trim()?stock:null);
   const receipt=canonicalInventoryUnit(item.receiptUnit);
+  return {stock,expense,receipt:receipt==='шт.'||receipt==='уп.'?receipt:null};
+}
+
+/** For discarded weighed containers the two fields are count and gross weight,
+ * never two separate amounts to add. Single expense amounts are always net. */
+export function writeOffDocumentLine(item,{receipt,expense},{piecesPerPackage=0}={}){
+  const units=writeOffDocumentUnits(item);
+  const numeric=(value,label,integer=false)=>{
+    if(value==null||String(value).trim()==='')return null;
+    const n=Number(String(value).replace(',','.'));
+    if(!Number.isFinite(n)||n<0||integer&&!Number.isSafeInteger(n))throw Error('Проверьте '+label+'.');
+    return n||null;
+  };
+  const count=numeric(receipt,'количество штук или упаковок',true);
+  const amount=numeric(expense,'количество в единице расхода',['шт.','уп.'].includes(units.expense));
+  if(!units.stock||count!==null&&!units.receipt||amount!==null&&!units.expense)
+    throw Error('Проверьте единицы приёмки и расхода в карточке.');
+  if(count===null&&amount===null)throw Error('Укажите положительное количество.');
+  const measured=units.stock==='г'||units.stock==='мл';
   const gross=Number(String(item.grossWeight??'').replace(',','.'));
   const tare=Number(String(item.tareWeight??'').replace(',','.'));
-  const net=item.grossWeight!=null&&item.tareWeight!=null?gross-tare:null;
-  return [...new Set([expense,receipt==='шт.'||receipt==='уп.'?receipt:null])].filter(unit=>{
-    if(!unit)return false;
-    try{return stockQuantityForUnit({...item,netPackageWeight:net},1,unit,false)>0;}
-    catch{return false;}
-  });
+  const hasTare=item.tareWeight!=null&&String(item.tareWeight).trim()!==''&&Number.isFinite(tare)&&tare>=0;
+  const facts={...item,netPackageWeight:item.grossWeight!=null&&hasTare?gross-tare:null};
+  let unit=amount===null?units.receipt:units.expense,quantity=amount??count;
+  let containers=count!==null&&measured?(units.receipt==='шт.'?count:count*piecesPerPackage):0;
+  if(count!==null&&amount!==null){
+    if(units.expense!=='г'||units.receipt!=='шт.')throw Error('Укажите либо количество приёмки, либо количество расхода.');
+    if(!hasTare)throw Error('Укажите вес тары в карточке.');
+    quantity=Math.round((amount-count*tare)*1000)/1000;
+    if(!(quantity>0))throw Error('Общий вес должен быть больше веса тары.');
+    if(units.stock==='г'&&facts.netPackageWeight>0&&quantity>count*facts.netPackageWeight+0.001)
+      throw Error('Масса продукта превышает содержимое указанного количества.');
+    unit='г';
+  }
+  stockQuantityForUnit(facts,quantity,unit);
+  return {quantity,...(unit!==item.unit?{quantityUnit:unit}:{}),
+    ...(Number.isSafeInteger(containers)&&containers>0?{containerDelta:-containers}:{})};
 }

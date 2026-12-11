@@ -1,6 +1,6 @@
 import {applyNestedTableHierarchy} from '../../ui/page/page.js';
 import { stockIdentitySearchValues } from './stock-identity.js';
-import { movementDocumentUnit, writeOffMovementUnits } from './stock-movement-quantity.js';
+import { movementDocumentUnit, writeOffDocumentUnits, writeOffDocumentLine } from './stock-movement-quantity.js';
 import { stocktakeUnits, stocktakeMeasure, stocktakeCountTotals, stocktakeBalanceLabel } from './stocktake-units.js';
 import {inventoryDesktop,inventoryDesktopHeader,inventoryDesktopFilter,inventoryDesktopSort,inventoryTable,inventoryRowButton,bindInventoryTableRows,applyInventoryTableHierarchy} from './desktop.js';
 import {DATA_EXCHANGE_ICON,GROUP_ICON,VIEW_ICON,STORAGE_ICON,BULK_ICON,ADD_ICON,OPERATIONS_MENU_ICON} from '../../ui/buttons/index.js';
@@ -531,6 +531,16 @@ function bindMovementSubmit({form,saveButton,errorHost,root,movement,record,move
         const item = getInventoryItem(itemId);
         if (!item) { errorHost.textContent = 'Один из материалов больше не доступен.'; return; }
         if(actualKind==='CONSUMPTION'&&!correcting&&item.canConsume===false){errorHost.textContent='Позиция не предназначена для расхода: '+item.name;return;}
+        if(actualKind==='WRITE_OFF'&&!correcting){
+          try{
+            const line=writeOffDocumentLine(item,{
+              receipt:element.querySelector('[data-writeoff-receipt]')?.value,
+              expense:element.querySelector('[data-writeoff-expense]')?.value,
+            },{piecesPerPackage:Number(inventoryPackPieceCount(item))||0});
+            lines.push({itemId,...line});
+          }catch(error){errorHost.textContent=item.name+': '+error.message;return;}
+          continue;
+        }
         const quantityRaw = element.querySelector('[name^="quantity-"]')?.value.trim() || '';
         const quantity = Number(quantityRaw.replace(',', '.'));
         const tubeRaw = element.querySelector('[name^="containers-"]')?.value.trim() || '';
@@ -549,17 +559,13 @@ function bindMovementSubmit({form,saveButton,errorHost,root,movement,record,move
           : ['CONSUMPTION', 'SALE', 'WRITE_OFF'].includes(actualKind);
         const consume = actualKind === 'CONSUMPTION' && !correcting;
         const receipt = actualKind === 'RECEIPT' && !correcting;
-        const writeOff = actualKind === 'WRITE_OFF' && !correcting;
         const inputUnit = consume || receipt ? movementDocumentUnit(item,actualKind) : element.dataset.quantityUnit || item.unit;
-        if(writeOff&&!writeOffMovementUnits(item).includes(inputUnit)){
-          errorHost.textContent='Проверьте единицы приёмки и расхода в карточке: '+item.name;return;
-        }
         if(!inputUnit){
           errorHost.textContent=(receipt?'Укажите единицу приёмки в карточке: ':'Укажите единицу расхода в карточке: ')+item.name;
           return;
         }
-        const wholeContainer = (consume || writeOff) && ['шт.', 'уп.'].includes(inputUnit) && ['г', 'мл'].includes(movementUnitLabel(item.unit));
-        if ((receipt || writeOff || consume && (inputUnit === 'уп.' || wholeContainer))
+        const wholeContainer = consume && ['шт.', 'уп.'].includes(inputUnit) && ['г', 'мл'].includes(movementUnitLabel(item.unit));
+        if ((receipt || consume && (inputUnit === 'уп.' || wholeContainer))
             && ['шт.', 'уп.'].includes(inputUnit) && !Number.isSafeInteger(quantity)) {
           errorHost.textContent = 'Укажите целое количество упаковок или штук: ' + item.name;
           return;
@@ -570,15 +576,13 @@ function bindMovementSubmit({form,saveButton,errorHost,root,movement,record,move
           ? Number(inventoryPackPieceCount(item)) : receipt && inputUnit === 'шт.' ? 1 : 0;
         const receivedContainers = receipt && isWeighedInventoryItem(item) && knownPieces > 0
           ? quantity * knownPieces : null;
-        const containersPerUnit=writeOff&&inputUnit==='уп.'?Number(inventoryPackPieceCount(item)):1;
-        const outgoingContainers=wholeContainer&&containersPerUnit>0?quantity*containersPerUnit:null;
         lines.push({
           itemId, quantity,
           // Core translates an explicitly different unit only once.
-          ...((consume || receipt || writeOff) && inputUnit !== item.unit ? { quantityUnit: inputUnit } : {}),
+          ...((consume || receipt) && inputUnit !== item.unit ? { quantityUnit: inputUnit } : {}),
           ...(tubeCount != null ? { containerDelta: outgoing ? -tubeCount : tubeCount }
             : receivedContainers != null ? { containerDelta: receivedContainers }
-            : outgoingContainers != null ? { containerDelta: -outgoingContainers } : {}),
+            : wholeContainer ? { containerDelta: -quantity } : {}),
           ...(direction ? { direction } : {}),
         });
       }
@@ -724,7 +728,7 @@ function openMovementDocument(root,{movement,kind,record,onSaved,movementRequest
     '<div data-movement-document-table></div>'+
     '<p class="form-error" data-inventory-movement-error role="alert"></p>'+
     actionBlock(button(correcting?'Исправить':'Сохранить',{type:'submit',data:'data-inventory-movement-save',disabled:!actualKind||!initialRows.size}))+'</form>';
-  const layer=mountModal(root,modal(markup,{title:kind?movementTitle({kind}):'Движение',variant:'q',surface:'app',className:(desktop?'inventory-movement-desktop-q ':'')+'inventory-movement-document-q'+(sharedCatalog?' inventory-inline-movement-catalog-q':'')}));
+  const layer=mountModal(root,modal(markup,{title:kind?movementTitle({kind}):'Движение',variant:'q',surface:'app',className:(desktop?'inventory-movement-desktop-q ':'')+'inventory-movement-document-q'+(sharedCatalog?' inventory-inline-movement-catalog-q':'')+(actualKind==='WRITE_OFF'&&!correcting?' inventory-writeoff-q':'')}));
   if(!layer)return;
   const form=layer.querySelector('[data-inventory-movement-form]'),host=form.querySelector('[data-movement-document-table]');
   bindDesktopQStickyCatalog(form,form.querySelector('[data-movement-document-summary]'));
@@ -782,15 +786,18 @@ function openMovementDocument(root,{movement,kind,record,onSaved,movementRequest
   const showContainers=(item,draft)=>!writeOffEditor&&isWeighedInventoryItem(item)&&(item.receiptUnit==='шт.'||Boolean(inventoryPackPieceCount(item)))&&
     (actualKind==='RETURN'||draft.containers!=='');
   const quantityField=(item,draft)=>field({name:'quantity-'+item.itemId,label:'',value:draft.quantity,type:'number',min:'0',step:'0.001',inputmode:'decimal',placeholder:!inlineCatalog?'—':movementUnitLabel(draft.unit),data:'data-movement-quantity'});
-  const unitField=(item,draft)=>{
-    const choices=writeOffEditor?writeOffMovementUnits(item):[];
-    if(choices.length>1)return select({name:'movementWriteOffUnit-'+item.itemId,
-      value:draft.unit,aria:'Единица списания: '+item.name,options:choices.map(value=>({value,label:movementUnitLabel(value)}))});
-    return '<span data-movement-input-unit>'+escapeHtml(movementUnitLabel(draft.unit)||'Не задана')+'</span>';
+  const unitField=(_item,draft)=>'<span data-movement-input-unit>'+escapeHtml(movementUnitLabel(draft.unit)||'Не задана')+'</span>';
+  const writeOffField=(item,draft,kind)=>{
+    const configured=writeOffDocumentUnits(item),unit=configured[kind];
+    if(!unit)return '<span>—</span>';
+    return field({name:'writeoff-'+kind+'-'+item.itemId,label:'',value:draft[kind]||'',type:'number',min:'0',
+      step:kind==='receipt'||['шт.','уп.'].includes(unit)?'1':'0.001',
+      inputmode:kind==='receipt'?'numeric':'decimal',placeholder:movementUnitLabel(unit),
+      data:'data-writeoff-'+kind+' aria-label="'+escapeHtml((kind==='receipt'?'Приёмка':'Расход')+': '+item.name+', '+unit)+'"'});
   };
   const containerField=(item,draft)=>field({name:'containers-'+item.itemId,label:'',value:draft.containers,type:'number',min:'0',step:'1',inputmode:'numeric',placeholder:!inlineCatalog?'—':'шт',data:'data-movement-containers'});
   const newDraft=(item,selected=false)=>{
-    const unit=writeOffEditor?writeOffMovementUnits(item)[0]||'':movementDocumentUnit(item,actualKind,correcting);
+    const unit=movementDocumentUnit(item,actualKind,correcting);
     return {quantity:String(selected&&actualKind==='CONSUMPTION'&&unit===item.consumeUnit?item.consumeQuantity??'':''),unit,containers:'',direction:''};
   };
   const selectMobile=(id,checked,prefill=true)=>{
@@ -814,7 +821,10 @@ function openMovementDocument(root,{movement,kind,record,onSaved,movementRequest
       host.innerHTML=inventoryTable(rendered,[
         {key:'select',label:'',narrow:true,render:item=>compactCheck({checked:ids.has(String(item.itemId)),aria:'Выбрать '+item.name,data:'data-movement-mobile-check="'+escapeHtml(item.itemId)+'"'})},
         {key:'name',label:'Наименование',render:item=>movementItemName(item)+'<small class="ui-list__secondary">'+escapeHtml(stocktakeBalanceLabel(item,stockTableBalanceValues(item,warehouse()||INVENTORY_TOTAL_SCOPE)))+'</small>'},
-        ...(writeOffEditor?[unitColumn,quantityColumn]:[quantityColumn,unitColumn]),
+        ...(writeOffEditor?[
+          {key:'unit',label:'Приёмка',narrow:true,render:item=>cell(item,(product,draft)=>writeOffField(product,draft,'receipt'))},
+          {key:'quantity',label:'Расход',narrow:true,render:item=>cell(item,(product,draft)=>writeOffField(product,draft,'expense'))},
+        ]:[quantityColumn,unitColumn]),
         ...(hasContainers?[{key:'containers',label:'Тара, шт.',narrow:true,render:item=>cell(item,(product,draft)=>showContainers(product,draft)?containerField(product,draft):'')}]:[]),
       ],'Позиции движения');
       host.querySelectorAll('tbody tr').forEach((row,index)=>{
@@ -836,7 +846,7 @@ function openMovementDocument(root,{movement,kind,record,onSaved,movementRequest
       const units='<div class="inventory-order-mobile-quantity">'+(showContainers(item,draft)?containerField(item,draft):unitField(item,draft))+'</div>';
       return mobileCatalogRow({attribute:'data-movement-mobile-item="'+escapeHtml(id)+'" data-movement-catalog-item="'+escapeHtml(id)+'" data-item-id="'+escapeHtml(id)+'" data-quantity-unit="'+escapeHtml(draft.unit)+'" data-row-direction="'+escapeHtml(draft.direction||'')+'"',
         check:compactCheck({checked:activeRows().has(id),aria:'Выбрать '+item.name,data:'data-movement-mobile-check="'+escapeHtml(id)+'"'}),identity,
-        cells:writeOffEditor?units+amount:amount+units});
+        cells:writeOffEditor?['receipt','expense'].map(kind=>'<div class="inventory-order-mobile-quantity">'+writeOffField(item,draft,kind)+'</div>').join(''):amount+units});
     });
     const container=host.querySelector('[data-movement-mobile-list]');
     const nodes=new Map([...host.querySelectorAll('[data-movement-mobile-item]')].map(node=>[node.dataset.movementMobileItem,node]));
@@ -873,20 +883,14 @@ function openMovementDocument(root,{movement,kind,record,onSaved,movementRequest
   });
   const capture=event=>{
     const target=event.target,tr=target.closest('[data-inventory-movement-row],[data-movement-catalog-item]');
-    const unitChange=writeOffEditor&&target.name?.startsWith('movementWriteOffUnit-');
-    if(!tr||busy||!(unitChange||target.matches('[data-movement-quantity],[data-movement-containers]')))return;
+    if(!tr||busy||!target.matches('[data-movement-quantity],[data-movement-containers],[data-writeoff-receipt],[data-writeoff-expense]'))return;
     if(inlineCatalog&&!activeRows().has(tr.dataset.itemId))selectMobile(tr.dataset.itemId,true,false);
     const draft=activeRows().get(tr.dataset.itemId);
     if(!draft)return;
     if(target.matches('[data-movement-quantity]'))draft.quantity=target.value;
     if(target.matches('[data-movement-containers]'))draft.containers=target.value;
-    if(unitChange&&draft.unit!==target.value){
-      const item=getInventoryItem(tr.dataset.itemId);
-      if(!item||!writeOffMovementUnits(item).includes(target.value))return;
-      draft.unit=target.value;draft.quantity='';tr.dataset.quantityUnit=target.value;
-      const field=tr.querySelector('[data-movement-quantity]');
-      if(field){field.value='';field.placeholder=movementUnitLabel(draft.unit);}
-    }
+    if(target.matches('[data-writeoff-receipt]'))draft.receipt=target.value;
+    if(target.matches('[data-writeoff-expense]'))draft.expense=target.value;
     if(inlineCatalog)sync();
   };
   host.addEventListener('input',capture);host.addEventListener('change',capture);
