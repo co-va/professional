@@ -1235,7 +1235,7 @@ try {
   console.log('PASS: Stock Z1/Z2 Desktop and Mobile, separate add/operations menus and existing order selection');
   await shell.locator('[data-v2-secondary-item="orders"]').click({timeout:15000});
   const orders=page.locator('[data-inventory-orders-list]');
-  const orderSearch=page.locator('[data-inventory-orders-search]');
+  const orderSearch=page.locator('input[data-inventory-orders-search]');
   await orders.locator('[data-inventory-order="smoke-other-order"]').waitFor({state:'visible',timeout:20000});
   assert.equal(await page.locator('[data-counterparties-list],[data-inventory-counterparty-search]').count(),0);
   assert.ok(await page.locator('[data-inventory-orders-filter]').isVisible());
