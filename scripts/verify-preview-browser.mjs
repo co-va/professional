@@ -1836,7 +1836,7 @@ try {
   await phoneMovement.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await phoneMovement.waitFor({state:'detached'});
   console.log('PASS: Mobile Z1 query, direct operation menu, common table selection and filtered draft retention');
-  const checkReceiptCatalog=async receipt=>{
+  const checkInlineMovementCatalog=async receipt=>{
     const search=receipt.locator('[data-movement-document-search]');
     await search.waitFor({state:'visible'});
     assert.equal(await receipt.locator('[data-movement-document-add]').count(),0,'No intermediate picker');
@@ -1858,7 +1858,7 @@ try {
       body.scrollTop=0;tail.remove();
       return [Math.abs(before[0]-after[0])<1,after[1]<before[1]-50,Math.abs(before[2]-after[2])<1,after[3]>before[3]];
     });
-    assert.deepEqual(sticky,[true,true,true,true],'Receipt note scrolls up; query and counter stay visible');
+    assert.deepEqual(sticky,[true,true,true,true],'Movement note scrolls up; query and counter stay visible');
     await search.fill('Тестовый краситель');
     assert.equal(await receipt.locator('[data-movement-mobile-item="smoke-stock-b"]').count(),0);
     await receipt.locator('[data-movement-mobile-check="smoke-stock-a"]').check();
@@ -1869,9 +1869,9 @@ try {
   };
   await page.locator('[data-inventory-add-movement]').click({timeout:20000});
   await page.locator('[data-movement-operation="RECEIPT"]').click();
-  const phoneReceipt=page.locator('.inventory-receipt-catalog-q');
+  const phoneReceipt=page.locator('.inventory-inline-movement-catalog-q');
   await phoneReceipt.waitFor({state:'visible'});
-  await checkReceiptCatalog(phoneReceipt);
+  await checkInlineMovementCatalog(phoneReceipt);
   await phoneReceipt.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await phoneReceipt.waitFor({state:'detached'});
   console.log('PASS: receipt inline search, selection and sticky counter mobile');
@@ -1885,7 +1885,7 @@ try {
   const movementSave=movementQ.locator('[data-inventory-movement-save]');
   await movementQ.waitFor({state:'visible'});
   assert.equal(await movementSave.isDisabled(),true,'Empty document cannot be saved');
-  await checkReceiptCatalog(movementQ);
+  await checkInlineMovementCatalog(movementQ);
   console.log('PASS: receipt inline search, selection and sticky counter desktop');
   assert.equal(await movementQ.locator('[data-movement-status-host], [name="movementStatus"]').count(),0,'No purpose selector');
   const selectMovement=async(name,value)=>{
@@ -1916,6 +1916,13 @@ try {
   await movementCalendar.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await movementQ.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await movementQ.waitFor({state:'detached'});
+  await page.locator('[data-inventory-add-movement]').click();
+  await page.locator('[data-movement-operation="CONSUMPTION"]').click();
+  await movementQ.waitFor({state:'visible'});
+  await checkInlineMovementCatalog(movementQ);
+  await movementQ.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await movementQ.waitFor({state:'detached'});
+  console.log('PASS: consumption inline search, selection and sticky counter desktop');
   await page.locator('[data-inventory-add-movement]').click();
   await page.locator('[data-movement-operation="WRITE_OFF"]').click();
   await movementQ.waitFor({state:'visible'});

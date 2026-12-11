@@ -704,8 +704,8 @@ function openMovementItemPicker(layer,{kind,existing,warehouse,onApply}){
 }
 function openMovementDocument(root,{movement,kind,record,onSaved,movementRequestId}){
   const desktop=inventoryDesktop(root),correcting=Boolean(movement);
-  const actualKind=kind,receiptCatalog=actualKind==='RECEIPT'&&!correcting;
-  const inlineCatalog=!desktop||receiptCatalog;
+  const actualKind=kind,sharedCatalog=!correcting&&(actualKind==='RECEIPT'||(actualKind==='CONSUMPTION'&&!record));
+  const inlineCatalog=!desktop||sharedCatalog;
   let busy=false;
   // A single operation owns one local draft. Selected rows survive filtering.
   const initialRows=new Map();
@@ -728,7 +728,7 @@ function openMovementDocument(root,{movement,kind,record,onSaved,movementRequest
     '<div data-movement-document-table></div>'+
     '<p class="form-error" data-inventory-movement-error role="alert"></p>'+
     actionBlock(button(correcting?'Исправить':'Сохранить',{type:'submit',data:'data-inventory-movement-save',disabled:!actualKind||!initialRows.size}))+'</form>';
-  const layer=mountModal(root,modal(markup,{title:kind?movementTitle({kind}):'Движение',variant:'q',surface:'app',className:(desktop?'inventory-movement-desktop-q ':'')+'inventory-movement-document-q'+(receiptCatalog?' inventory-receipt-catalog-q':'')}));
+  const layer=mountModal(root,modal(markup,{title:kind?movementTitle({kind}):'Движение',variant:'q',surface:'app',className:(desktop?'inventory-movement-desktop-q ':'')+'inventory-movement-document-q'+(sharedCatalog?' inventory-inline-movement-catalog-q':'')}));
   if(!layer)return;
   const form=layer.querySelector('[data-inventory-movement-form]'),host=form.querySelector('[data-movement-document-table]');
   const add=form.querySelector('[data-movement-document-add]'),save=form.querySelector('[data-inventory-movement-save]'),errorHost=form.querySelector('[data-inventory-movement-error]');
