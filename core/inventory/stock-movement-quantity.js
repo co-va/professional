@@ -94,27 +94,19 @@ export function movementDocumentUnit(item,kind,correcting=false){
 }
 
 
-/** A write-off is entered as one amount in the stock unit or a documented pack unit. */
+
+/** A write-off accepts the card's receipt or expense unit, not two amounts. */
 export function writeOffMovementUnits(item){
   const stock=canonicalInventoryUnit(item.unit);
-  if(!stock)return [String(item.unit??'').trim()].filter(Boolean);
+  if(!stock)return [];
+  const expense=canonicalInventoryUnit(item.consumeUnit)||(!String(item.consumeUnit??'').trim()?stock:null);
   const receipt=canonicalInventoryUnit(item.receiptUnit);
-  const hasRule=unit=>(item.conversionRules||[]).some(rule=>canonicalInventoryUnit(rule.unit)===unit&&Number(rule.stockPerUnit)>0);
-  const pieceRule=hasRule('шт.');
-  const measured=stock==='г'||stock==='мл';
   const gross=Number(String(item.grossWeight??'').replace(',','.'));
   const tare=Number(String(item.tareWeight??'').replace(',','.'));
   const net=item.grossWeight!=null&&item.tareWeight!=null?gross-tare:null;
-  const tube=measured&&item.containerMode!=='NONE'&&receipt!=='уп.'&&
-    (receipt==='шт.'||(net>0&&tare>0)||Number(item.containerCount)>0);
-  const candidates=[...(pieceRule||tube?['шт.']:[]),...(receipt==='уп.'||hasRule('уп.')?['уп.']:[])];
-  return [stock,...candidates.filter(unit=>{
-    if(unit===stock)return false;
-    try{
-      const factor=stockQuantityForUnit({...item,netPackageWeight:net},1,unit,false);
-      if(!(factor>0))return false;
-      if(unit==='шт.'&&!pieceRule&&receipt!=='шт.'&&stock==='г'&&net>0&&Math.abs(factor-net)>=0.001)return false;
-      return unit!=='шт.'||pieceRule||net>0||Number(item.packageQuantity)!==1;
-    }catch{return false;}
-  })];
+  return [...new Set([expense,receipt==='шт.'||receipt==='уп.'?receipt:null])].filter(unit=>{
+    if(!unit)return false;
+    try{return stockQuantityForUnit({...item,netPackageWeight:net},1,unit,false)>0;}
+    catch{return false;}
+  });
 }

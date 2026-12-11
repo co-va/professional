@@ -552,7 +552,7 @@ function bindMovementSubmit({form,saveButton,errorHost,root,movement,record,move
         const writeOff = actualKind === 'WRITE_OFF' && !correcting;
         const inputUnit = consume || receipt ? movementDocumentUnit(item,actualKind) : element.dataset.quantityUnit || item.unit;
         if(writeOff&&!writeOffMovementUnits(item).includes(inputUnit)){
-          errorHost.textContent='Проверьте единицу списания: '+item.name;return;
+          errorHost.textContent='Проверьте единицы приёмки и расхода в карточке: '+item.name;return;
         }
         if(!inputUnit){
           errorHost.textContent=(receipt?'Укажите единицу приёмки в карточке: ':'Укажите единицу расхода в карточке: ')+item.name;
@@ -790,7 +790,7 @@ function openMovementDocument(root,{movement,kind,record,onSaved,movementRequest
   };
   const containerField=(item,draft)=>field({name:'containers-'+item.itemId,label:'',value:draft.containers,type:'number',min:'0',step:'1',inputmode:'numeric',placeholder:!inlineCatalog?'—':'шт',data:'data-movement-containers'});
   const newDraft=(item,selected=false)=>{
-    const unit=writeOffEditor?writeOffMovementUnits(item)[0]||item.unit:movementDocumentUnit(item,actualKind,correcting);
+    const unit=writeOffEditor?writeOffMovementUnits(item)[0]||'':movementDocumentUnit(item,actualKind,correcting);
     return {quantity:String(selected&&actualKind==='CONSUMPTION'&&unit===item.consumeUnit?item.consumeQuantity??'':''),unit,containers:'',direction:''};
   };
   const selectMobile=(id,checked,prefill=true)=>{

@@ -76,6 +76,8 @@ assert.equal(normalizePhysicalLines('RECEIPT',[{itemId:'tube',quantity:2,quantit
 assert.deepEqual(writeOffMovementUnits(measuredTube),['г','шт.']);
 assert.deepEqual(writeOffMovementUnits({unit:'шт.',receiptUnit:'уп.',packageQuantity:10}),['шт.','уп.']);
 assert.deepEqual(writeOffMovementUnits({unit:'г',receiptUnit:'уп.',packageQuantity:850}),['г','уп.']);
+assert.deepEqual(writeOffMovementUnits({unit:'шт.',receiptUnit:'уп.',consumeUnit:'м',packageQuantity:10,conversionRules:[{unit:'м',stockPerUnit:0.25}]}),['м','уп.'],'Write-off uses configured expense and receipt units, not an extra accounting unit');
+assert.deepEqual(writeOffMovementUnits({unit:'г',receiptUnit:'шт.',consumeUnit:'мл',packageQuantity:85}),['шт.'],'Do not infer a grams-to-volume conversion');
 assert.deepEqual(writeOffMovementUnits({...measuredTube,packageQuantity:null}),['г']);
 assert.equal(normalizePhysicalLines('WRITE_OFF',[{itemId:'tube',quantity:1,quantityUnit:'шт.',containerDelta:-1}],[measuredTube])[0].quantity,85);
 assert.match(stock,/\(consume \|\| receipt \|\| writeOff\) && inputUnit !== item\.unit/);
