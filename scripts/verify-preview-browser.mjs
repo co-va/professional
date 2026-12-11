@@ -760,8 +760,26 @@ try {
           font:s.fontSize,align:s.textAlign,
           inset:Math.round(b.left-input.closest('.inventory-order-mobile-quantity').getBoundingClientRect().left)};
       });
-      return {rowHeight:r.height,slots,fields};
+      const checkboxBox=(mark,from,label)=>{
+        const b=mark.getBoundingClientRect();
+        const c=from.getBoundingClientRect();
+        const nameRange=document.createRange();if(label.matches('summary'))nameRange.selectNodeContents(label);
+        return {inset:b.left-c.left,width:b.width,height:b.height,centered:Math.abs((b.top+b.bottom-c.top-c.bottom)/2)<=1,
+          fits:b.top>=c.top&&b.bottom<=c.bottom&&b.right<=(label.matches('summary')?nameRange.getBoundingClientRect().left:label.getBoundingClientRect().left)};
+      };
+      const checkbox=checkboxBox(node.querySelector('.ui-compact-check__mark'),node,node.querySelector('.ui-list'));
+      const groups=[];
+      for(let group=node.closest('.inventory-editor-panel--catalog-choice');group;group=group.parentElement.closest('.inventory-editor-panel--catalog-choice')){
+        const heading=group.querySelector(':scope > details > summary');
+        const mark=group.querySelector(':scope > .inventory-editor-heading__selection .ui-compact-check__mark');
+        groups.push(checkboxBox(mark,heading,heading));
+      }
+      return {rowHeight:r.height,slots,fields,checkbox,groups};
     });
+    const expectedCheck={inset:4,width:28,height:28,centered:true,fits:true};
+    assert.deepEqual(geometry.checkbox,expectedCheck,JSON.stringify(geometry));
+    assert.ok(geometry.groups.length>0,JSON.stringify(geometry));
+    for(const group of geometry.groups)assert.deepEqual(group,expectedCheck,JSON.stringify(geometry));
     assert.equal(geometry.rowHeight,44,JSON.stringify(geometry));
     assert.deepEqual(geometry.slots,[76,76],JSON.stringify(geometry));
     assert.deepEqual(geometry.fields,Array.from({length:expectedFields},()=>({
