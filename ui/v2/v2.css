@@ -2354,8 +2354,12 @@
  .v2-app--workspace [data-v2-q-body][data-q-sticky-catalog]{--v2-desktop-q-content-start:calc(var(--v2-desktop-q-title-height) + var(--v2-desktop-q-tool-height) + var(--v2-desktop-q-secondary-tool-height));display:block;min-height:0;overflow-y:auto;overscroll-behavior:contain}
  .v2-app--workspace [data-v2-q-body][data-q-sticky-catalog] [data-q-sticky-catalog-content]{display:flex;flex-direction:column;overflow:visible}
  .v2-app--workspace [data-v2-q-body][data-q-sticky-catalog] [data-q-sticky-catalog-totals]{position:sticky;top:0;z-index:10;background:var(--v2-inner-surface,#F5F5F3);isolation:isolate}
- .v2-app--workspace [data-v2-q-body][data-q-sticky-catalog] .ui-data-table{overflow:visible}
- .v2-app--workspace [data-v2-q-body][data-q-sticky-catalog] .ui-data-table thead th{position:sticky;top:var(--desktop-table-disclosure-row);z-index:9}
+ /* Clip the standard outer corners without creating another scroll container. */
+ .v2-app--workspace [data-v2-q-body][data-q-sticky-catalog] .ui-data-table{overflow:clip}
+ .v2-app--workspace [data-v2-q-body][data-q-sticky-catalog] .ui-data-table table{border-collapse:separate;border-spacing:0}
+ .v2-app--workspace [data-v2-q-body][data-q-sticky-catalog] .ui-data-table thead{position:sticky;top:var(--desktop-table-disclosure-row);z-index:9;background:var(--v2-inner-surface,#F5F5F3)}
+ .v2-app--workspace [data-v2-q-body][data-q-sticky-catalog] .ui-data-table thead th:first-child{border-start-start-radius:var(--radius-control,14px)}
+ .v2-app--workspace [data-v2-q-body][data-q-sticky-catalog] .ui-data-table thead th:last-child{border-start-end-radius:var(--radius-control,14px)}
 }
 /* Order review on iPhone uses the compact Stock view, not its editor. */
 @media (max-width:767px), (max-height:599px){

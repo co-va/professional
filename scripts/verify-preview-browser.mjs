@@ -1878,6 +1878,18 @@ try {
         catalog.append(spacer);tail.push(spacer);
       }
       const top=node=>node.getBoundingClientRect().top;
+      const head=catalog.querySelector('thead');
+      const cornerShape=()=>{
+        if(!head)return null;
+        const tableFrame=getComputedStyle(catalog.querySelector('.ui-data-table'));
+        return [
+          getComputedStyle(head.querySelector('th:first-child')).borderTopLeftRadius,
+          getComputedStyle(head.querySelector('th:last-child')).borderTopRightRadius,
+          tableFrame.borderTopLeftRadius,tableFrame.overflowY,
+          getComputedStyle(head).backgroundColor,
+        ];
+      };
+      const initialCorners=cornerShape();
       body.scrollTop=Math.max(0,top(summary)-top(body)+30);
       const before=[top(summary),top(note),top(search),body.scrollTop];
       body.scrollTop+=70;
@@ -1886,10 +1898,14 @@ try {
       const clipped=top(summary)-top(body)<=1;
       const headerBelow=nativeHeader ? Math.abs(top(nativeHeader)-summary.getBoundingClientRect().bottom)<=2 : true;
       const opaque=getComputedStyle(summary).backgroundColor==='rgb(245, 245, 243)';
+      const scrolledCorners=cornerShape();
+      const rounded=initialCorners&&scrolledCorners&&initialCorners.every((value,index)=>value===scrolledCorners[index])&&
+        parseFloat(scrolledCorners[2])>0&&scrolledCorners[0]===scrolledCorners[2]&&scrolledCorners[1]===scrolledCorners[2]&&
+        scrolledCorners[3]==='clip'&&scrolledCorners[4]==='rgb(245, 245, 243)';
       body.scrollTop=0;tail.forEach(row=>row.remove());
-      return [Math.abs(before[0]-after[0])<1,after[1]<before[1]-50,Math.abs(before[2]-after[2])<1,after[3]>before[3],clipped,headerBelow,opaque];
+      return [Math.abs(before[0]-after[0])<1,after[1]<before[1]-50,Math.abs(before[2]-after[2])<1,after[3]>before[3],clipped,headerBelow,opaque,rounded];
     });
-    assert.deepEqual(desktop?sticky:sticky.slice(0,4),desktop?[true,true,true,true,true,true,true]:[true,true,true,true],'Pinned counter is opaque, flush with the clip edge, and above the native header');
+    assert.deepEqual(desktop?sticky:sticky.slice(0,4),desktop?[true,true,true,true,true,true,true,true]:[true,true,true,true],'Pinned counter and native header stay clipped, opaque and rounded during scrolling');
     await search.fill('Тестовый краситель');
     assert.equal(await receipt.locator('[data-movement-catalog-item="smoke-stock-b"]').count(),0);
     await receipt.locator('[data-movement-mobile-check="smoke-stock-a"]').check();
