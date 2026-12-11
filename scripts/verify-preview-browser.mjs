@@ -723,6 +723,35 @@ try {
 
 
   const checkWarehouseScroll=async (q,{desktop,noteSelector,countSelector,tableSelector})=>{
+    if(desktop){
+      const shape=await q.evaluate((sheet,{noteSelector,countSelector,tableSelector})=>{
+        const query=sheet.querySelector('[data-stock-document-query]');
+        const search=query.querySelector('input');
+        const icons=query.querySelectorAll('button');
+        const sr=search.getBoundingClientRect(),qr=query.getBoundingClientRect();
+        const nr=sheet.querySelector(noteSelector).getBoundingClientRect();
+        const cr=sheet.querySelector(countSelector).getBoundingClientRect();
+        const frame=sheet.querySelector(tableSelector);
+        const headers=[...frame.querySelectorAll('thead th:not([data-table-column="select"])')];
+        const wholeWords=headers.every(th=>{
+          const cell=th.getBoundingClientRect();
+          const range=document.createRange();range.selectNodeContents(th);
+          return [...range.getClientRects()].filter(r=>r.width>0).every(r=>r.left>=cell.left-1&&r.right<=cell.right+1);
+        });
+        const select=frame.querySelector('[data-table-column="select"]');
+        const mark=select.querySelector('.ui-compact-check__mark').getBoundingClientRect();
+        const sc=select.getBoundingClientRect();
+        return [sr.width<=271&&sr.width<qr.width-65,
+          Math.abs(icons[icons.length-1].getBoundingClientRect().right-qr.right)<=3,
+          nr.top-qr.bottom>=8,cr.top-nr.bottom>=6,wholeWords,
+          sc.width>=43&&mark.width>20&&mark.left>=sc.left&&mark.right<=sc.right&&getComputedStyle(select).textOverflow==='clip',
+          [...frame.querySelectorAll('[data-stock-measure-heading]')].every(node=>{
+            const [mass,volume]=node.children;
+            return mass.textContent==='Масса'&&volume.textContent==='Объём'&&mass.getBoundingClientRect().bottom<=volume.getBoundingClientRect().top+1;
+          })];
+      },{noteSelector,countSelector,tableSelector});
+      assert.deepEqual(shape,[true,true,true,true,true,true,true],'Compact search, spacing, complete headings and a full checkbox');
+    }
     const sticky=await q.evaluate((sheet,{noteSelector,countSelector,tableSelector})=>{
       const body=sheet.querySelector('[data-v2-q-body]');
       const search=sheet.querySelector('[data-stock-document-query] input[type="search"]');

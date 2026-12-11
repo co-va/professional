@@ -10,7 +10,7 @@ import { getAuthToken as getInventorySupplierAuthToken } from '../auth.js';
 import { inventoryItemBelongsToStorage } from './stock-targets.js';
 import { bindDesktopQStickyCatalog, moveDesktopQTool } from '../../ui/v2/z-layout.js';
 
-import { mobileCatalogTable, mobileCatalogRow, groupMobileCatalogRows, mountStockDocumentQuery } from './catalog-ui.js';
+import { mobileCatalogTable, mobileCatalogRow, groupMobileCatalogRows, mountStockDocumentQuery, stockDocumentMeasureHeading } from './catalog-ui.js';
 import { inventoryCriterionGroups } from './classification.js';
 import { stockOperationItems, stockOperationLevels } from './stock-catalog.js';
 import { stockTableBalanceValues, stockTableCanonicalUnit } from './stock-table-values.js';
@@ -299,7 +299,7 @@ export function openInventoryTransfer(onSaved = () => {}, {
           {key:'select',label:'',narrow:true,header:()=>compactCheck({data:'data-transfer-all',aria:'Выбрать все показанные позиции'}),render:({item})=>check(item)},
           {key:'name',label:'Наименование',render:({item})=>'<span class="stocktake-identity-name">'+escapeHtml(item.name)+'</span><small data-transfer-balance>'+escapeHtml(transferBalance(item))+'</small>'},
           {key:'count',label:'Количество',narrow:true,render:({item,index})=>compactQuantity(item,index,'count')},
-          {key:'amount',label:'Масса / объём',narrow:true,render:({item,index})=>compactQuantity(item,index,'amount')}
+          {key:'amount',label:'Масса / объём',header:stockDocumentMeasureHeading,narrow:true,render:({item,index})=>compactQuantity(item,index,'amount')}
         ],'Перемещение'):mobileCatalogTable(visible,'data-transfer-mobile-list',({item,index})=>mobileCatalogRow({
           attribute:'data-transfer-mobile-row="'+escapeHtml(item.itemId)+'"',check:check(item),
           identity:list({className:'ui-list--dense',items:[{title:item.name,secondary:transferBalance(item)}]}),

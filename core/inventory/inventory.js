@@ -58,7 +58,7 @@ import { getAllPeople } from '../people/data.js';
 import { getRecordRows, getRecordRow } from '../record/data.js';
 import { getProcedures } from '../service/procedures/data.js';
 import { planInventoryPositionReorder, planInventoryMoveToEnd } from './position-reorder-plan.js';
-import { catalogDisclosure, groupMobileCatalogRows, mobileCatalogTable, mobileCatalogRow, mountStockDocumentQuery } from './catalog-ui.js';
+import { catalogDisclosure, groupMobileCatalogRows, mobileCatalogTable, mobileCatalogRow, mountStockDocumentQuery, stockDocumentMeasureHeading } from './catalog-ui.js';
 import { INVENTORY_TOTAL_SCOPE, inventoryDisplayBalance,
   inventoryItemBelongsToStorage, itemLocationBalance, inventoryLocations, storageName } from './stock-targets.js';
 import {
@@ -1581,7 +1581,7 @@ function stockDesktopItemTable(rows,selected,columns,edit=null){
 function stockAuditTableColumns(edit){
   return [
     {key:'auditCount',label:'Количество',narrow:true,render:item=>stockTableAuditCell(item,'count',edit)},
-    {key:'auditWeight',label:'Масса / объём',narrow:true,render:item=>stockTableAuditCell(item,'amount',edit)},
+    {key:'auditWeight',label:'Масса / объём',header:stockDocumentMeasureHeading,narrow:true,render:item=>stockTableAuditCell(item,'amount',edit)},
   ];
 }
 function stockAuditCurrentBalance(item,scope=STOCK_VIEW.storageScope){

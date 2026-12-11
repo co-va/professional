@@ -64,3 +64,7 @@ export function mountStockDocumentQuery(layer,{desktop,name='inventorySearch',se
   header?.append(row);
   return row;
 }
+
+export function stockDocumentMeasureHeading(){
+  return '<span data-stock-measure-heading><span>Масса</span><span>Объём</span></span>';
+}
