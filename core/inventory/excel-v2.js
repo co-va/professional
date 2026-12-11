@@ -10,6 +10,7 @@ import {
 import { apiRequest } from '../auth.js';
 import { escapeHtml } from '../../ui/utils/escape-html.js';
 import {
+  getInventoryItem,
   getInventoryMovement,
   getInventoryMovements,
 } from './data.js';
@@ -39,14 +40,16 @@ async function downloadWorkbook(path, { method = 'GET', body = null, fallback = 
   const blob = await response.blob();
   const disposition = String(response.headers.get('content-disposition') || '');
   const filename = disposition.match(/filename="?([^";]+)"?/i)?.[1] || fallback;
+  downloadFile(blob,filename);
+}
+function downloadFile(blob,filename){
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
   link.download = filename;
   document.body.appendChild(link);
   link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  setTimeout(() => {link.remove();URL.revokeObjectURL(url);}, 10000);
 }
 
 function excelAction(trigger, actions = [], title = 'Excel', {sharedMenu=false}={}) {
@@ -176,8 +179,30 @@ function enhanceMovementEditor(root, layer) {
   }, true);
 }
 
-export function openInventoryMovementExcel(anchor){
-  return excelAction(anchor,[{id:'export',label:'Выгрузить за период',run:()=>openMovementExport(anchor)}]);
+function movementCsvCell(value){
+  if(typeof value==='number')return Number.isFinite(value)?String(value).replace('.',','):'';
+  const text=String(value??'');
+  return '"'+(/^[\s]*[=+\-@\t\r\n]/.test(text)?"'":'')+text.replaceAll('"','""')+'"';
+}
+function exportSelectedMovements(documents){
+  const rows=[['Дата','Время','Операция','Код','Клиент / контрагент','Примечание','Наименование','Направление','Количество','Единица']];
+  for(const entry of documents){
+    const date=new Date(entry.occurredAt);
+    const [day,time]=[date.toLocaleDateString('ru-RU'),date.toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'})];
+    for(const line of entry.lines||[]){
+      const item=getInventoryItem(line.itemId);
+      rows.push([day,time,entry.operation,entry.display.code,entry.display.name,entry.notes,line.name||item?.name,
+        entry.pairedTransfer?'':line.direction==='OUT'?'Расход':'Приход',Number(line.quantity),line.unit||item?.unit]);
+    }
+  }
+  const csv='\uFEFF'+rows.map(row=>row.map(movementCsvCell).join(';')).join('\r\n');
+  downloadFile(new Blob([csv],{type:'text/csv;charset=utf-8'}),'dvizheniya-vybrannye.csv');
+}
+export function openInventoryMovementExcel(anchor,selected=[]){
+  return excelAction(anchor,[
+    {id:'export',label:'Выгрузить за период',run:()=>openMovementExport(anchor)},
+    ...(selected.length?[{id:'selected',label:'Выгрузить выбранное (CSV)',run:()=>exportSelectedMovements(selected)}]:[]),
+  ]);
 }
 function enhanceMovements(root) {
   if (root.dataset.inventoryMovementEnhancer === 'true') return;

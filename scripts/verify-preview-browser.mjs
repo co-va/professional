@@ -532,6 +532,7 @@ try {
       if (url.pathname.endsWith('/business-state/operational')) await operationalReady;
       return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(body)});
     }
+    if(url.protocol==='blob:') return r.continue();
     if(url.origin!==new URL(target).origin) return r.abort();
     // Playwright routing disables the browser HTTP cache. Reuse only successful
     // immutable preview assets across reloads; HTML and API responses never use this cache.
@@ -1574,7 +1575,6 @@ try {
     await form.locator('[name="from"]').fill('2026-01-01');
     await form.locator('[name="to"]').fill('2026-01-31');
     const matchExport=request=>new URL(request.url()).pathname.endsWith('/inventory/excel/movements/export');
-    const downloadResult=page.waitForEvent('download',{timeout:12000}).catch(error=>error);
     const [response]=await Promise.all([
       page.waitForResponse(response=>matchExport(response.request()),{timeout:8000}),
       form.getByRole('button',{name:'Выгрузить',exact:true}).click(),
@@ -1585,14 +1585,46 @@ try {
     assert.equal(url.searchParams.get('from'),'2026-01-01');
     assert.equal(url.searchParams.get('to'),'2026-01-31');
     await form.waitFor({state:'detached',timeout:8000});
-    const download=await downloadResult;
-    if(download instanceof Error)throw download;
-    assert.equal(download.suggestedFilename(),'dvizheniya.xlsx');
-    console.log('PASS: movement Excel period and download '+(mobile?'mobile':'desktop'));
+    const workbookLink=page.locator('a[download="dvizheniya.xlsx"]');
+    assert.equal(await workbookLink.evaluate(async a=>(await fetch(a.href)).text()),'synthetic workbook response');
+    await workbookLink.evaluate(a=>a.remove());
+    console.log('PASS: movement Excel period and workbook handoff '+(mobile?'mobile':'desktop'));
+  };
+  const checkSelectedMovements=async mobile=>{
+    const check=page.locator('[data-movement-document-check="smoke-record-movement"]');
+    const total=page.locator('[data-movement-selection-total]');
+    assert.equal(await total.innerText(),'7 / 0');
+    await check.check();
+    assert.equal(await total.innerText(),'7 / 1');
+    assert.equal(await page.locator('.inventory-movement-detail-q').count(),0,'Checking does not open the document');
+    if(mobile){
+      const entry=check.locator('xpath=ancestor::div[contains(@class,"list-entry")][1]');
+      const geometry=await entry.evaluate(node=>{
+        const date=node.querySelector('.list-entry__right strong').getBoundingClientRect();
+        const time=node.querySelector('.list-entry__right small').getBoundingClientRect();
+        const mark=node.querySelector('.ui-compact-check').getBoundingClientRect();
+        return [mark.left>=date.right,date.top<time.top];
+      });
+      assert.deepEqual(geometry,[true,true],'Date above time, checkbox to their right');
+    }else{
+      assert.equal(await check.evaluate(input=>input.closest('td').cellIndex),0);
+      assert.equal(await page.locator('[data-movement-document-all]').evaluate(input=>input.indeterminate),true);
+    }
+    await page.getByRole('button',{name:'Excel движений',exact:true}).click();
+    await page.locator('[data-inventory-excel-action="selected"]').click();
+    const csvLink=page.locator('a[download="dvizheniya-vybrannye.csv"]');
+    const csv=await csvLink.evaluate(async a=>(await fetch(a.href)).text());
+    assert.match(csv,/Тестовый клиент/);
+    assert.equal(csv.trim().split('\r\n').length,4,'Header and three positions of the single selected document');
+    await csvLink.evaluate(a=>a.remove());
+    await check.uncheck();
+    assert.equal(await total.innerText(),'7 / 0');
+    console.log('PASS: movement document selection, count and selected CSV '+(mobile?'mobile':'desktop'));
   };
   await checkMovementExcel(false);
-  assert.deepEqual(await movementRegister.locator('thead th').evaluateAll(nodes=>nodes.map(n=>n.dataset.tableColumn)),['date','person','movement','status','count','note']);
-  const registerWidths=await movementRegister.locator('thead th').evaluateAll(nodes=>{
+  await checkSelectedMovements(false);
+  assert.deepEqual(await movementRegister.locator('thead th').evaluateAll(nodes=>nodes.map(n=>n.dataset.tableColumn)),['select','date','person','movement','status','count','note']);
+  const registerWidths=await movementRegister.locator('thead th:not([data-table-column="select"])').evaluateAll(nodes=>{
     const total=nodes.reduce((sum,node)=>sum+node.getBoundingClientRect().width,0);
     return nodes.map(node=>({key:node.dataset.tableColumn,share:node.getBoundingClientRect().width/total,padding:parseFloat(getComputedStyle(node).paddingLeft)}));
   });
@@ -1602,7 +1634,7 @@ try {
     assert.equal(column.padding,4,'Shared 44px table header uses uniform 4px inline padding '+column.key);
   });
   assert.equal(await movementRegister.locator('tbody tr').first().locator('[data-table-column="date"] .inventory-movement-cell-line').count(),2);
-  const bodySpacing=await movementRegister.locator('tbody tr').first().locator('td').evaluateAll(nodes=>nodes.map(n=>({key:n.dataset.tableColumn,left:parseFloat(getComputedStyle(n).paddingLeft),right:parseFloat(getComputedStyle(n).paddingRight)})));
+  const bodySpacing=await movementRegister.locator('tbody tr').first().locator('td:not([data-table-column="select"])').evaluateAll(nodes=>nodes.map(n=>({key:n.dataset.tableColumn,left:parseFloat(getComputedStyle(n).paddingLeft),right:parseFloat(getComputedStyle(n).paddingRight)})));
   assert.ok(bodySpacing.every(c=>c.left>=12&&c.right>=12),'Movement register keeps readable body spacing independently from the shared compact header');
   // The earlier register contract requires at least 12px of readable
   // spacing; shared alignment may normalize the optional wider end padding.
@@ -1727,14 +1759,15 @@ try {
   await detailQ.waitFor({state:'detached'});
   // The Mobile view must consume the identical document projection.
   await page.setViewportSize({width:390,height:844});
-  const mobileMovement=page.locator('.list-entry[data-inventory-movement="smoke-record-movement"]');
+  const mobileMovement=page.locator('.list-entry [data-inventory-movement="smoke-record-movement"]');
   await mobileMovement.waitFor({state:'visible',timeout:20000});
   await checkMovementExcel(true);
+  await checkSelectedMovements(true);
   await checkTransferTitle();
   console.log('PASS: transfer document has one title, date, one route and custom note on desktop and mobile');
-  assert.equal(await page.locator('.list-entry[data-inventory-movement]').count(),7,'Same seven documents on Mobile');
-  assert.equal(await page.locator('.list-entry[data-inventory-movement="smoke-haircut-movement"]').count(),0,'Visit consumption is not split on Mobile');
-  assert.equal(await page.locator('.list-entry[data-inventory-movement="smoke-restore-b"]').count(),0,'Restoration batches combined on Mobile');
+  assert.equal(await page.locator('.list-entry [data-inventory-movement]').count(),7,'Same seven documents on Mobile');
+  assert.equal(await page.locator('.list-entry [data-inventory-movement="smoke-haircut-movement"]').count(),0,'Visit consumption is not split on Mobile');
+  assert.equal(await page.locator('.list-entry [data-inventory-movement="smoke-restore-b"]').count(),0,'Restoration batches combined on Mobile');
   const mobileText=await mobileMovement.textContent();
   assert.match(mobileText,/Списание/);
   assert.match(mobileText,/Запись/);
@@ -1779,9 +1812,9 @@ try {
   const journalSearch=page.locator('[data-inventory-movement-search]');
   await journalSearch.fill('Тестовый клиент');
   assert.equal(await mobileMovement.isVisible(),true);
-  assert.ok(await page.locator('.list-entry[data-inventory-movement]').count()<7);
+  assert.ok(await page.locator('.list-entry [data-inventory-movement]').count()<7);
   await journalSearch.fill('');
-  assert.equal(await page.locator('.list-entry[data-inventory-movement]').count(),7);
+  assert.equal(await page.locator('.list-entry [data-inventory-movement]').count(),7);
   await page.locator('[data-inventory-add-movement]').click();
   await page.locator('[data-movement-operation="WRITE_OFF"]').click();
   const phoneMovement=page.locator('.inventory-movement-document-q');

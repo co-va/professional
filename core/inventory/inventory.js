@@ -2534,18 +2534,26 @@ function openManufacturerStock(root, manufacturer, groupContext = null) {
   notifyContext();
 }
 
-function movementJournalMarkup(documents = currentMovementDocuments().sort((a,b)=>new Date(b.occurredAt)-new Date(a.occurredAt)), filtered=false) {
+function movementDocumentCheck(movement,selected){
+  return compactCheck({checked:selected.has(movement.movementId),
+    data:'data-movement-document-check="'+escapeHtml(movement.movementId)+'"',
+    aria:'Выбрать документ: '+movementDesktopOperation(movement)+' '+movementMoment(movement.occurredAt)});
+}
+function movementJournalMarkup(documents,filtered,selected) {
   if (!documents.length) return filtered?emptyState('Движений не найдено','Измените поиск или фильтр.'):emptyState('Движений пока нет', 'Добавьте операцию через +.');
   return v2ListEntries(documents.map(movement => {
     const operation=movementDesktopOperation(movement),status=movementDesktopStatus(movement);
+    const {date,time}=shortDateTimeParts(movement.occurredAt||'');
     return v2ListEntry({
       title: [operation,status].filter(Boolean).join(' · '),
       subtitle: [[movement.display.code,movement.display.name].filter(Boolean).join(' · '),
         movement.notes,`${movement.lines.length} поз.`].filter(Boolean).join(' · '),
-      rightTop: movementMoment(movement.occurredAt),
+      rightTop: date,
+      rightBottom: time,
       initial: '',
-      data: `data-inventory-movement="${escapeHtml(movement.movementId)}"`,
-      aria: `Открыть движение ${operation}`,
+      interactive: false,
+      mainAction: {data:`data-inventory-movement="${escapeHtml(movement.movementId)}"`,aria:`Открыть движение ${operation}`},
+      selectionControl: movementDocumentCheck(movement,selected),
     });
   }));
 }
@@ -3976,7 +3984,7 @@ function renderMovements(root) {
   const desktop=inventoryDesktop(root);
   root.innerHTML = `${context('Движения', {
     c: null,
-  })}<div data-inventory-movement-register${desktop?' data-inventory-desktop-table':''}></div>`;
+  })}<div class="ui-table-totals" data-table-totals-align="start"><output data-movement-selection-total aria-live="polite">0 / 0</output></div><div data-inventory-movement-register${desktop?' data-inventory-desktop-table':''}></div>`;
   const movementExcel={label:DATA_EXCHANGE_ICON,className:'v2-desktop-tool-icon',data:'data-inventory-movement-excel',aria:'Excel движений'};
   const mobileMovementTools='<div class="ui-header-action-stack"><div class="ui-header-actions">'+button(movementExcel.label,{variant:'secondary',data:movementExcel.data,aria:movementExcel.aria})+button(ADD_ICON,{variant:'primary',data:'data-inventory-add-movement',aria:'Добавить движение'})+'</div><div class="ui-header-query">'+stockSearchField('','data-inventory-movement-search')+compactButton({kind:'filter',data:'data-inventory-movement-filter aria-pressed="false"',aria:'Фильтр'})+compactButton({kind:'sort',data:'data-inventory-movement-sort',aria:'Сортировка'})+'</div></div>';
   const header=desktop?inventoryDesktopHeader(root,'Движения',field({name:'inventoryMovementSearch',type:'search',placeholder:'Поиск',autocomplete:'off',data:'data-inventory-movement-search'}),[
@@ -3988,6 +3996,26 @@ function renderMovements(root) {
   if(!desktop&&!header)root.insertAdjacentHTML('afterbegin',mobileMovementTools);
   const host=root.querySelector('[data-inventory-movement-register]');
   const tools=header||root;
+  const selected=new Set();
+  let visibleRows=[];
+  function syncSelection(){
+    const shown=visibleRows.filter(row=>selected.has(row.movementId)).length;
+    const total=root.querySelector('[data-movement-selection-total]');
+    total.textContent=visibleRows.length+' / '+shown;
+    total.setAttribute('aria-label','Всего документов: '+visibleRows.length+'; выбрано: '+shown);
+    const all=host?.querySelector('[data-movement-document-all]');
+    if(all){all.checked=shown>0&&shown===visibleRows.length;all.indeterminate=shown>0&&shown<visibleRows.length;}
+  }
+  host?.addEventListener('change',event=>{
+    const check=event.target;
+    if(check.matches('[data-movement-document-all]')){
+      for(const row of visibleRows){if(check.checked)selected.add(row.movementId);else selected.delete(row.movementId);}
+      host.querySelectorAll('[data-movement-document-check]').forEach(rowCheck=>{rowCheck.checked=check.checked;});
+    }else if(check.matches('[data-movement-document-check]')){
+      if(check.checked)selected.add(check.dataset.movementDocumentCheck);else selected.delete(check.dataset.movementDocumentCheck);
+    }else return;
+    syncSelection();
+  });
   if(host){
     const search=tools.querySelector('[data-inventory-movement-search]');
     let filters={kind:'',status:'',client:''},sort='recent';
@@ -3996,14 +4024,17 @@ function renderMovements(root) {
       const rows=currentMovementDocuments()
         .filter(m=>(!filters.kind||movementDesktopOperation(m)===filters.kind)&&(!filters.status||(filters.status==='__none__'?!movementDesktopStatus(m):movementDesktopStatus(m)===filters.status))&&(!filters.client||[m.display.code,m.display.name].filter(Boolean).join(' · ')===filters.client)&&(!term||normalizedSearch([movementDesktopOperation(m),m.display.code,m.display.name,m.display.procedure,...(m.groups||[]).flatMap(movementGroupNames),movementDesktopStatus(m),m.notes,movementMoment(m.occurredAt),...(m.lines||[]).map(l=>l.name||getInventoryItem(l.itemId)?.name||'')].join(' ')).includes(term)));
       rows.sort((a,b)=>sort==='count'?((b.lines||[]).length-(a.lines||[]).length):sort==='oldest'?new Date(a.occurredAt)-new Date(b.occurredAt):new Date(b.occurredAt)-new Date(a.occurredAt));
+      visibleRows=rows;
       host.innerHTML=desktop?(rows.length?inventoryTable(rows,[
+        {key:'select',label:'',narrow:true,header:()=>compactCheck({data:'data-movement-document-all',aria:'Выбрать все показанные документы'}),render:m=>movementDocumentCheck(m,selected)},
         {key:'date',label:'Дата / время',render:m=>{const parts=shortDateTimeParts(m.occurredAt||'');return movementTwoLine(parts.date,parts.time);}},
         {key:'person',label:'Клиент / контрагент',render:m=>movementTwoLine(m.display.code,m.display.name)},
         {key:'movement',label:'Операция',render:m=>inventoryRowButton(movementDesktopOperation(m),'data-inventory-movement',m.movementId)},
         {key:'status',label:'Статус',render:m=>escapeHtml(movementDesktopStatus(m))},
         {key:'count',label:'Позиций',narrow:true,render:m=>String((m.lines||[]).length)},
         {key:'note',label:'Примечание',render:m=>escapeHtml(m.notes)},
-      ],'Движения'):emptyState('Движений не найдено')):movementJournalMarkup(rows,Boolean(term||Object.values(filters).some(Boolean)));
+      ],'Движения'):emptyState('Движений не найдено')):movementJournalMarkup(rows,Boolean(term||Object.values(filters).some(Boolean)),selected);
+      syncSelection();
       if(desktop)bindInventoryTableRows(host,'[data-inventory-movement]',control=>openMovementDetails(root,control.dataset.inventoryMovement));
       else host.querySelectorAll('[data-inventory-movement]').forEach(control=>control.addEventListener('click',()=>openMovementDetails(root,control.dataset.inventoryMovement)));
     };
@@ -4017,7 +4048,7 @@ function renderMovements(root) {
     tools.querySelector('[data-inventory-add-movement]')?.addEventListener('click',event=>openMovementOperations(event.currentTarget,root,refresh));
     refresh();
   }
-  tools.querySelector('[data-inventory-movement-excel]')?.addEventListener('click',event=>{const anchor=event.currentTarget;void import('./excel-v2.js').then(m=>m.openInventoryMovementExcel(anchor));});
+  tools.querySelector('[data-inventory-movement-excel]')?.addEventListener('click',event=>{const anchor=event.currentTarget;void import('./excel-v2.js').then(m=>m.openInventoryMovementExcel(anchor,visibleRows.filter(row=>selected.has(row.movementId)).map(row=>({...row,operation:[movementDesktopOperation(row),movementDesktopStatus(row)].filter(Boolean).join(' · ')}))));});
   notifyContext();
 }
 

@@ -1807,12 +1807,14 @@
  .v2-app--workspace [data-inventory-movement-register] [data-inventory-table].ui-data-table--compact table{width:100%;min-width:760px;table-layout:fixed}
  .v2-app--workspace [data-inventory-movement-register] :is(th,td){box-sizing:border-box;padding-inline:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
  .v2-app--workspace [data-inventory-movement-register] tbody td{height:var(--h-list-row);padding-block:4px;line-height:16px;vertical-align:middle}
- .v2-app--workspace [data-inventory-movement-register] :is(th,td)[data-table-column="date"]{width:11%;font-variant-numeric:tabular-nums}
- .v2-app--workspace [data-inventory-movement-register] :is(th,td)[data-table-column="person"]{width:24%}
- .v2-app--workspace [data-inventory-movement-register] :is(th,td)[data-table-column="movement"]{width:17%}
- .v2-app--workspace [data-inventory-movement-register] :is(th,td)[data-table-column="status"]{width:17%}
- .v2-app--workspace [data-inventory-movement-register] :is(th,td)[data-table-column="count"]{width:9%;text-align:right;padding-inline-end:16px;font-variant-numeric:tabular-nums}
- .v2-app--workspace [data-inventory-movement-register] :is(th,td)[data-table-column="note"]{width:22%;padding-inline-start:16px}
+ .v2-app--workspace [data-inventory-movement-register] :is(th,td)[data-table-column="select"]{width:var(--h-list-row);padding-inline:0;text-align:center}
+ .v2-app--workspace [data-inventory-movement-register] [data-table-column="select"]>.ui-compact-check{margin-inline:auto}
+ .v2-app--workspace [data-inventory-movement-register] :is(th,td)[data-table-column="date"]{width:calc((100% - var(--h-list-row)) * 0.11);font-variant-numeric:tabular-nums}
+ .v2-app--workspace [data-inventory-movement-register] :is(th,td)[data-table-column="person"]{width:calc((100% - var(--h-list-row)) * 0.24)}
+ .v2-app--workspace [data-inventory-movement-register] :is(th,td)[data-table-column="movement"]{width:calc((100% - var(--h-list-row)) * 0.17)}
+ .v2-app--workspace [data-inventory-movement-register] :is(th,td)[data-table-column="status"]{width:calc((100% - var(--h-list-row)) * 0.17)}
+ .v2-app--workspace [data-inventory-movement-register] :is(th,td)[data-table-column="count"]{width:calc((100% - var(--h-list-row)) * 0.09);text-align:right;padding-inline-end:16px;font-variant-numeric:tabular-nums}
+ .v2-app--workspace [data-inventory-movement-register] :is(th,td)[data-table-column="note"]{width:calc((100% - var(--h-list-row)) * 0.22);padding-inline-start:16px}
  .v2-app--workspace [data-inventory-movement-register] .inventory-movement-cell-line{display:block;min-width:0;line-height:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
  .v2-app--workspace [data-inventory-movement-register] .inventory-movement-cell-secondary{font-size:12px;color:var(--text-secondary)}
  .v2-app--workspace [data-inventory-movement-register] td[data-table-column="movement"]>button{display:block;width:100%;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
