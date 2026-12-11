@@ -1836,6 +1836,45 @@ try {
   await phoneMovement.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await phoneMovement.waitFor({state:'detached'});
   console.log('PASS: Mobile Z1 query, direct operation menu, common table selection and filtered draft retention');
+  const checkReceiptCatalog=async receipt=>{
+    const search=receipt.locator('[data-movement-document-search]');
+    await search.waitFor({state:'visible'});
+    assert.equal(await receipt.locator('[data-movement-document-add]').count(),0,'No intermediate picker');
+    const count=receipt.locator('[data-movement-document-count]');
+    assert.match(await count.textContent(),/^\d+ \/ 0$/);
+    const sticky=await receipt.evaluate(sheet=>{
+      const body=sheet.querySelector('[data-v2-q-body]');
+      const search=sheet.querySelector('[data-movement-document-search]');
+      const summary=sheet.querySelector('[data-movement-document-summary]');
+      const note=sheet.querySelector('[name="note"]');
+      const tail=document.createElement('div');
+      tail.style.height='1000px';
+      sheet.querySelector('[data-movement-document-table]').append(tail);
+      const top=node=>node.getBoundingClientRect().top;
+      body.scrollTop=Math.max(0,top(summary)-top(body)+30);
+      const before=[top(summary),top(note),top(search),body.scrollTop];
+      body.scrollTop+=70;
+      const after=[top(summary),top(note),top(search),body.scrollTop];
+      body.scrollTop=0;tail.remove();
+      return [Math.abs(before[0]-after[0])<1,after[1]<before[1]-50,Math.abs(before[2]-after[2])<1,after[3]>before[3]];
+    });
+    assert.deepEqual(sticky,[true,true,true,true],'Receipt note scrolls up; query and counter stay visible');
+    await search.fill('Тестовый краситель');
+    assert.equal(await receipt.locator('[data-movement-mobile-item="smoke-stock-b"]').count(),0);
+    await receipt.locator('[data-movement-mobile-check="smoke-stock-a"]').check();
+    assert.match(await count.textContent(),/^\d+ \/ 1$/);
+    assert.equal(await receipt.locator('[name="quantity-smoke-stock-a"]').count(),1);
+    await search.fill('');
+    assert.equal(await receipt.locator('[data-movement-mobile-check="smoke-stock-a"]').isChecked(),true);
+  };
+  await page.locator('[data-inventory-add-movement]').click({timeout:20000});
+  await page.locator('[data-movement-operation="RECEIPT"]').click();
+  const phoneReceipt=page.locator('.inventory-receipt-catalog-q');
+  await phoneReceipt.waitFor({state:'visible'});
+  await checkReceiptCatalog(phoneReceipt);
+  await phoneReceipt.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await phoneReceipt.waitFor({state:'detached'});
+  console.log('PASS: receipt inline search, selection and sticky counter mobile');
   await page.setViewportSize({width:1280,height:900});
   await movementRegister.locator('tbody tr').first().waitFor({state:'visible',timeout:20000});
   console.log('PASS: identical Mobile movement documents, resolved names, counts, nested groups, quantities and correction restrictions');
@@ -1846,7 +1885,8 @@ try {
   const movementSave=movementQ.locator('[data-inventory-movement-save]');
   await movementQ.waitFor({state:'visible'});
   assert.equal(await movementSave.isDisabled(),true,'Empty document cannot be saved');
-  assert.equal(await movementAdd.isEnabled(),true,'Add positions before selecting direction');
+  await checkReceiptCatalog(movementQ);
+  console.log('PASS: receipt inline search, selection and sticky counter desktop');
   assert.equal(await movementQ.locator('[data-movement-status-host], [name="movementStatus"]').count(),0,'No purpose selector');
   const selectMovement=async(name,value)=>{
     await movementQ.locator('[name="'+name+'"]').locator('..').locator('[data-ui-select-trigger]').click();
@@ -1861,8 +1901,6 @@ try {
     await picker.locator('[data-movement-picker-apply]').click();
     await picker.waitFor({state:'detached'});
   };
-  await pickMovement('smoke-stock-a');
-  assert.equal(await movementQ.locator('[data-movement-document-count]').textContent(),'1');
   assert.equal(await movementQ.locator('[name="movementKind"]').count(),0,'Operation is selected in plus menu');
   await movementQ.locator('[data-movement-create-supplier]').waitFor({state:'visible'});
   await page.waitForFunction(()=>document.querySelector('[data-movement-create-supplier]')?.disabled===false);
