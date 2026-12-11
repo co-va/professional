@@ -99,15 +99,22 @@ export function movementInputUnits(item,kind,correcting=false){
   // a neighbour's weight, are what permits entering a count in pieces.
   const tube=item.containerMode!=='NONE'&&receipt!=='уп.'&&
     (receipt==='шт.'||(net>0&&tare>0)||Number(item.containerCount)>0);
-  if(tube&&measured(stock))candidates.add('шт.');
+  const implicitPiece=tube&&measured(stock)&&!candidates.has('шт.');
+  if(implicitPiece)candidates.add('шт.');
   if(tube&&stock==='шт.'){
     if(net>0)candidates.add('г');
     if(measured(consume))candidates.add(consume);
   }
   const allowed=[...candidates].filter(unit=>{
     if(!unit)return false;
-    try{return stockQuantityForUnit({...item,netPackageWeight:net},1,unit,false)>0;}
-    catch{return false;}
+    try{
+      const factor=stockQuantityForUnit({...item,netPackageWeight:net},1,unit,false);
+      if(implicitPiece&&unit==='шт.'){
+        if(stock==='г'&&net>0)return Math.abs(factor-net)<0.001;
+        if(Number(item.packageQuantity)===1)return false;
+      }
+      return factor>0;
+    }catch{return false;}
   });
   const preferred=kind==='RECEIPT'?receipt:measured(stock)?stock:allowed.find(measured)||consume;
   return allowed.includes(preferred)?[preferred,...allowed.filter(unit=>unit!==preferred)]:allowed;
