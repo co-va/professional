@@ -733,7 +733,7 @@ try {
         const cr=sheet.querySelector(countSelector).getBoundingClientRect();
         const frame=sheet.querySelector(tableSelector);
         const headers=[...frame.querySelectorAll('thead th:not([data-table-column="select"])')];
-        const wholeWords=headers.every(th=>{
+        const cutHeaders=headers.filter(th=>{
           const cell=th.getBoundingClientRect();
           // Measure text nodes, not the full-width child block, within its actual column.
           const inner=document.createTreeWalker(th,NodeFilter.SHOW_TEXT);
@@ -741,24 +741,24 @@ try {
           for(let node=inner.nextNode();node;node=inner.nextNode()){
             if(!node.textContent.trim())continue;
             range.selectNodeContents(node);
-            if([...range.getClientRects()].some(r=>r.width>0&&(r.left<cell.left-1||r.right>cell.right+1)))return false;
+            if([...range.getClientRects()].some(r=>r.width>0&&(r.left<cell.left-1||r.right>cell.right+1)))return true;
           }
-          return true;
-        });
+          return false;
+        }).map(th=>th.textContent.trim());
         const checkMark=frame.querySelector('[data-table-column="select"] .ui-compact-check__mark');
         const select=checkMark.closest('[data-table-column="select"]');
         const mark=checkMark.getBoundingClientRect();
         const sc=select.getBoundingClientRect();
         return [sr.width<=271&&sr.width<qr.width-65,
           Math.abs(icons[icons.length-1].getBoundingClientRect().right-qr.right)<=3,
-          nr.top-qr.bottom>=8,cr.top-nr.bottom>=6,wholeWords,
+          nr.top-qr.bottom>=8,cr.top-nr.bottom>=6,cutHeaders,
           sc.width>=43&&mark.width>20&&mark.left>=sc.left&&mark.right<=sc.right&&getComputedStyle(select).textOverflow==='clip',
           [...frame.querySelectorAll('[data-stock-measure-heading]')].every(node=>{
             const [mass,volume]=node.children;
             return mass.textContent==='Масса'&&volume.textContent==='Объём'&&mass.getBoundingClientRect().bottom<=volume.getBoundingClientRect().top+1;
           })];
       },{noteSelector,countSelector,tableSelector});
-      assert.deepEqual(shape,[true,true,true,true,true,true,true],'Compact search, spacing, complete headings and a full checkbox');
+      assert.deepEqual(shape,[true,true,true,true,[],true,true],'Compact search, spacing, complete headings and a full checkbox');
     }
     const sticky=await q.evaluate((sheet,{noteSelector,countSelector,tableSelector})=>{
       const body=sheet.querySelector('[data-v2-q-body]');
@@ -1967,7 +1967,7 @@ try {
     assert.equal(await receipt.locator('[data-movement-document-add]').count(),0,'No intermediate picker');
     if(desktop){
       const headers=receipt.locator('[data-movement-document-table] thead th');
-      assert.deepEqual(await headers.allTextContents(),['','Наименование',...(writeOff?['Приёмка','Расход']:['Кол-во','Ед.']),...(containers?['Тара, шт.']:[])]);
+      assert.deepEqual(await headers.allTextContents(),['','Наименование',...(writeOff?['Приёмка','Расход']:['Кол-во','Ед.']),...(containers?['Тара\nшт.']:[])]);
       assert.equal(await headers.nth(1).evaluate(node=>getComputedStyle(node).backgroundColor),'rgb(224, 214, 214)');
       const rows=await receipt.evaluate(sheet=>{
         const save=sheet.querySelector('[data-inventory-movement-save]').getBoundingClientRect();

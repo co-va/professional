@@ -825,7 +825,7 @@ function openMovementDocument(root,{movement,kind,record,onSaved,movementRequest
           {key:'unit',label:'Приёмка',narrow:true,render:item=>cell(item,(product,draft)=>writeOffField(product,draft,'receipt'))},
           {key:'quantity',label:'Расход',narrow:true,render:item=>cell(item,(product,draft)=>writeOffField(product,draft,'expense'))},
         ]:[quantityColumn,unitColumn]),
-        ...(hasContainers?[{key:'containers',label:'Тара, шт.',narrow:true,render:item=>cell(item,(product,draft)=>showContainers(product,draft)?containerField(product,draft):'')}]:[]),
+        ...(hasContainers?[{key:'containers',label:'Тара, шт.',header:()=>'<span data-stock-unit-heading aria-label="Тара, штуки"><span>Тара</span>\n<span>шт.</span></span>',narrow:true,render:item=>cell(item,(product,draft)=>showContainers(product,draft)?containerField(product,draft):'')}]:[]),
       ],'Позиции движения');
       host.querySelectorAll('tbody tr').forEach((row,index)=>{
         const item=rendered[index],id=String(item.itemId),draft=activeRows().get(id)||newDraft(item);
