@@ -2013,6 +2013,12 @@ try {
     const count=receipt.locator('[data-movement-document-count]');
     assert.match(await count.textContent(),/^\d+ \/ 0$/);
     const tube=receipt.locator('[data-movement-catalog-item="smoke-stock-a"]');
+    if(unit==='шт.'&&!writeOff){
+      const legacy=receipt.locator('[data-movement-catalog-item="smoke-stock-b"]');
+      assert.equal(await legacy.locator('[data-movement-input-unit]').textContent(),'шт.','An older card uses the same fixed receipt unit as its card');
+      assert.equal(await legacy.locator('[data-movement-quantity]').getAttribute('placeholder'),'шт.');
+      assert.equal(await legacy.locator('[data-ui-select-trigger]').count(),0);
+    }
     if(writeOff){
       assert.equal(await tube.locator('[data-writeoff-receipt]').getAttribute('placeholder'),'шт.');
       assert.equal(await tube.locator('[data-writeoff-expense]').getAttribute('placeholder'),unit);

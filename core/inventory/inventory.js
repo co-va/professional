@@ -1,6 +1,6 @@
 import {applyNestedTableHierarchy} from '../../ui/page/page.js';
 import { stockIdentitySearchValues } from './stock-identity.js';
-import { movementDocumentUnit, writeOffDocumentUnits, writeOffDocumentLine } from './stock-movement-quantity.js';
+import { movementDocumentUnit, receiptDocumentQuantity, writeOffDocumentUnits, writeOffDocumentLine } from './stock-movement-quantity.js';
 import { stocktakeUnits, stocktakeMeasure, stocktakeCountTotals, stocktakeBalanceLabel } from './stocktake-units.js';
 import {inventoryDesktop,inventoryDesktopHeader,inventoryDesktopFilter,inventoryDesktopSort,inventoryTable,inventoryRowButton,bindInventoryTableRows,applyInventoryTableHierarchy} from './desktop.js';
 import {DATA_EXCHANGE_ICON,GROUP_ICON,VIEW_ICON,STORAGE_ICON,BULK_ICON,ADD_ICON,OPERATIONS_MENU_ICON} from '../../ui/buttons/index.js';
@@ -576,10 +576,13 @@ function bindMovementSubmit({form,saveButton,errorHost,root,movement,record,move
           ? Number(inventoryPackPieceCount(item)) : receipt && inputUnit === 'шт.' ? 1 : 0;
         const receivedContainers = receipt && isWeighedInventoryItem(item) && knownPieces > 0
           ? quantity * knownPieces : null;
+        let quantityLine={quantity,...(consume&&inputUnit!==item.unit?{quantityUnit:inputUnit}:{})};
+        if(receipt){
+          try{quantityLine=receiptDocumentQuantity(item,quantity);}
+          catch(error){errorHost.textContent=item.name+': '+error.message+'.';return;}
+        }
         lines.push({
-          itemId, quantity,
-          // Core translates an explicitly different unit only once.
-          ...((consume || receipt) && inputUnit !== item.unit ? { quantityUnit: inputUnit } : {}),
+          itemId,...quantityLine,
           ...(tubeCount != null ? { containerDelta: outgoing ? -tubeCount : tubeCount }
             : receivedContainers != null ? { containerDelta: receivedContainers }
             : wholeContainer ? { containerDelta: -quantity } : {}),

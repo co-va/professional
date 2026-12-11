@@ -86,10 +86,7 @@ export function stockQuantityForUnit(item, quantity, enteredUnit, roundToStockPr
 export function movementDocumentUnit(item,kind,correcting=false){
   const stored=String(item.unit??'').trim();
   if(correcting||!['CONSUMPTION','RECEIPT'].includes(kind))return stored;
-  if(kind==='RECEIPT'){
-    const receipt=canonicalInventoryUnit(item.receiptUnit);
-    return receipt==='шт.'||receipt==='уп.'?receipt:'';
-  }
+  if(kind==='RECEIPT')return inventoryCardReceiptUnit(item);
   return canonicalInventoryUnit(item.consumeUnit)||canonicalInventoryUnit(stored)||'';
 }
 
@@ -101,6 +98,21 @@ export function inventoryCardReceiptUnit(item){
   const receipt=canonicalInventoryUnit(item.receiptUnit);
   if(receipt==='шт.'||receipt==='уп.')return receipt;
   return canonicalInventoryUnit(item.unit)==='уп.'?'уп.':'шт.';
+}
+
+// The displayed receipt default is not necessarily stored on older cards.
+export function receiptDocumentQuantity(item,quantity){
+  const receipt=inventoryCardReceiptUnit(item);
+  const stock=canonicalInventoryUnit(item.unit);
+  if(!stock)throw Error('Проверьте единицу складского учёта в карточке.');
+  if(!Number.isSafeInteger(quantity)||quantity<=0)throw Error('Укажите целое количество упаковок или штук.');
+  if(canonicalInventoryUnit(item.receiptUnit)===receipt)
+    return {quantity,...(receipt!==stock?{quantityUnit:receipt}:{})};
+  const gross=Number(String(item.grossWeight??'').replace(',','.'));
+  const tare=Number(String(item.tareWeight??'').replace(',','.'));
+  const hasTare=item.tareWeight!=null&&String(item.tareWeight).trim()!==''&&Number.isFinite(tare)&&tare>=0;
+  const net=item.netPackageWeight??(gross>tare&&hasTare?gross-tare:null);
+  return {quantity:stockQuantityForUnit({...item,receiptUnit:receipt,netPackageWeight:net},quantity,receipt)};
 }
 
 export function writeOffDocumentUnits(item){

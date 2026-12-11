@@ -62,13 +62,13 @@ assert.ok(recorded);
 assert.equal(new Date(recorded).getDate(),16);
 assert.equal(date('2026-02-30'),null);
 assert.equal(date(''),null);
-const {movementDocumentUnit,inventoryCardReceiptUnit,writeOffDocumentUnits,writeOffDocumentLine}=await import('../../core/inventory/stock-movement-quantity.js');
+const {movementDocumentUnit,receiptDocumentQuantity,inventoryCardReceiptUnit,writeOffDocumentUnits,writeOffDocumentLine}=await import('../../core/inventory/stock-movement-quantity.js');
 const {normalizePhysicalLines}=await import('../../backend/inventory/physical-movement-plan.mjs');
 const measuredTube={itemId:'tube',unit:'г',receiptUnit:'шт.',consumeUnit:'г',packageQuantity:85};
 assert.equal(movementDocumentUnit(measuredTube,'RECEIPT'),'шт.');
 assert.equal(movementDocumentUnit(measuredTube,'CONSUMPTION'),'г');
 assert.equal(movementDocumentUnit({...measuredTube,receiptUnit:'уп.'},'RECEIPT'),'уп.');
-assert.equal(movementDocumentUnit({...measuredTube,receiptUnit:'г'},'RECEIPT'),'','Do not receive grams or silently assume pieces on a legacy card');
+assert.equal(movementDocumentUnit({...measuredTube,receiptUnit:'г'},'RECEIPT'),'шт.','Show the same unit as the card, not the legacy stock unit');
 assert.equal(movementDocumentUnit({...measuredTube,consumeUnit:'мл'},'CONSUMPTION'),'мл','Use the expense unit, not the stock unit');
 assert.equal(movementDocumentUnit({...measuredTube,consumeUnit:'шт.'},'CONSUMPTION'),'шт.');
 assert.equal(movementDocumentUnit(measuredTube,'RECEIPT',true),'г','Correction uses recorded stock unit');
@@ -81,6 +81,10 @@ for(const legacyReceipt of ['',null,'г','штук']){
   assert.equal(inventoryCardReceiptUnit(legacy),'шт.');
   assert.deepEqual(writeOffDocumentUnits(legacy),{stock:'г',receipt:'шт.',expense:'г'},'Card and write-off use the same fixed labels');
 }
+assert.deepEqual(receiptDocumentQuantity(writeOffTube,2),{quantity:2,quantityUnit:'шт.'});
+assert.deepEqual(receiptDocumentQuantity({...writeOffTube,receiptUnit:null,packageQuantity:1},2),{quantity:170},'Two units use the saved gross minus tare once');
+assert.deepEqual(receiptDocumentQuantity({unit:'уп.',receiptUnit:null},2),{quantity:2},'Use the card’s package unit');
+assert.throws(()=>receiptDocumentQuantity({...measuredTube,receiptUnit:'г',packageQuantity:1},1),/содержимое/,'Never record one gram for an unconfigured piece');
 assert.deepEqual(writeOffDocumentLine({...writeOffTube,receiptUnit:'г',packageQuantity:1},{receipt:'1'}),{quantity:85,containerDelta:-1},'Use saved net contents, not a legacy package placeholder');
 assert.throws(()=>writeOffDocumentLine({...measuredTube,receiptUnit:'г',packageQuantity:1},{receipt:'1'}),/содержимое/);
 assert.deepEqual(writeOffDocumentLine(writeOffTube,{receipt:'1',expense:'20'}),{quantity:5,containerDelta:-1});
