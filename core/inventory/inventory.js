@@ -1,5 +1,6 @@
 import {applyNestedTableHierarchy} from '../../ui/page/page.js';
 import { stockIdentitySearchValues } from './stock-identity.js';
+import { movementInputUnits } from './stock-movement-quantity.js';
 import { stocktakeUnits, stocktakeMeasure, stocktakeCountTotals, stocktakeBalanceLabel } from './stocktake-units.js';
 import {inventoryDesktop,inventoryDesktopHeader,inventoryDesktopFilter,inventoryDesktopSort,inventoryTable,inventoryRowButton,bindInventoryTableRows,applyInventoryTableHierarchy} from './desktop.js';
 import {DATA_EXCHANGE_ICON,GROUP_ICON,VIEW_ICON,STORAGE_ICON,BULK_ICON,ADD_ICON,OPERATIONS_MENU_ICON} from '../../ui/buttons/index.js';
@@ -629,21 +630,6 @@ const movementUnitLabel=value=>{
   if(/^уп\.?$/i.test(raw))return 'уп.';
   return raw;
 };
-function movementInputUnits(item,kind,correcting=false){
-  const stock=String(item.unit||'').trim();
-  if(correcting||!['CONSUMPTION','RECEIPT'].includes(kind))return [stock].filter(Boolean);
-  const known=new Set([stock]);
-  for(const rule of item.conversionRules||[])if(rule.unit&&Number(rule.stockPerUnit)>0)known.add(String(rule.unit));
-  const content=Number(item.packageQuantity)>0||Number(item.netPackageWeight)>0||
-    (item.grossWeight!=null&&item.tareWeight!=null&&Number(item.grossWeight)>Number(item.tareWeight));
-  if(item.receiptUnit&&(item.receiptUnit===stock||content))known.add(String(item.receiptUnit));
-  // Do not offer a unit without a recorded conversion to the accounting unit.
-  const allowed=[...known].filter(Boolean);
-  const preferred=kind==='RECEIPT'?item.receiptUnit:
-    (['г','мл'].includes(movementUnitLabel(stock))?stock:
-      allowed.find(unit=>['г','мл'].includes(movementUnitLabel(unit)))||item.consumeUnit);
-  return allowed.includes(preferred)?[preferred,...allowed.filter(unit=>unit!==preferred)]:allowed;
-}
 function movementItemName(item){
   return '<span class="inventory-movement-name" title="'+escapeHtml(item.name||'')+'">'+escapeHtml(item.name||'')+'</span>';
 }

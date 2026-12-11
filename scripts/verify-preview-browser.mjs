@@ -1855,6 +1855,10 @@ try {
     }
     const count=receipt.locator('[data-movement-document-count]');
     assert.match(await count.textContent(),/^\d+ \/ 0$/);
+    const tubeUnit=receipt.locator('[name="movementUnit-smoke-stock-a"]');
+    assert.equal(await tubeUnit.count(),1,'Documented tube has a unit selector');
+    const gramOnly=receipt.locator('[data-movement-catalog-item="smoke-stock-b"]');
+    assert.equal(await gramOnly.locator('[data-ui-select-trigger]').count(),0,'Without documented conversion keep a single unit');
     const sticky=await receipt.evaluate(sheet=>{
       const body=sheet.querySelector('[data-v2-q-body]');
       const search=sheet.querySelector('[data-movement-document-search]');

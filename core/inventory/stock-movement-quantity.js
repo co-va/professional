@@ -81,3 +81,34 @@ export function stockQuantityForUnit(item, quantity, enteredUnit, roundToStockPr
   }
   throw new Error('Нельзя пересчитать единицу списания в единицу складского учёта');
 }
+
+/** Offer the units the existing physical movement converter can actually accept. */
+export function movementInputUnits(item,kind,correcting=false){
+  const stored=String(item.unit??'').trim();
+  const stock=canonicalInventoryUnit(stored);
+  if(!stock||correcting||!['CONSUMPTION','RECEIPT'].includes(kind))return [stored].filter(Boolean);
+  const receipt=canonicalInventoryUnit(item.receiptUnit);
+  const consume=canonicalInventoryUnit(item.consumeUnit);
+  const gross=Number(String(item.grossWeight??'').replace(',','.'));
+  const tare=Number(String(item.tareWeight??'').replace(',','.'));
+  const net=item.grossWeight!=null&&item.tareWeight!=null?gross-tare:null;
+  const measured=unit=>unit==='г'||unit==='мл';
+  const candidates=new Set([stock,receipt,...(item.conversionRules||[]).filter(rule=>Number(rule.stockPerUnit)>0).map(rule=>canonicalInventoryUnit(rule.unit))]);
+  // Old cards sometimes have grams as the receipt unit despite documenting
+  // a weighed tube. The known contents of that tube, not today's balance or
+  // a neighbour's weight, are what permits entering a count in pieces.
+  const tube=item.containerMode!=='NONE'&&receipt!=='уп.'&&
+    (receipt==='шт.'||(net>0&&tare>0)||Number(item.containerCount)>0);
+  if(tube&&measured(stock))candidates.add('шт.');
+  if(tube&&stock==='шт.'){
+    if(net>0)candidates.add('г');
+    if(measured(consume))candidates.add(consume);
+  }
+  const allowed=[...candidates].filter(unit=>{
+    if(!unit)return false;
+    try{return stockQuantityForUnit({...item,netPackageWeight:net},1,unit,false)>0;}
+    catch{return false;}
+  });
+  const preferred=kind==='RECEIPT'?receipt:measured(stock)?stock:allowed.find(measured)||consume;
+  return allowed.includes(preferred)?[preferred,...allowed.filter(unit=>unit!==preferred)]:allowed;
+}
