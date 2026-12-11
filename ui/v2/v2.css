@@ -2379,7 +2379,7 @@
  .v2-app--workspace .ui-data-table--compact tr[data-table-group-level]:has([data-stock-document-group]) [data-table-column="select"]>.ui-compact-check{display:grid}
  .v2-app--workspace .stock-document-group-band{display:flex;align-items:center;justify-content:space-between;gap:8px;padding-inline-end:8px}
  .v2-app--workspace .stock-document-group-band>.dds-table-disclosure{flex:1;min-width:0}
- .v2-app--workspace .stock-document-group-band>[data-stock-group-count]{flex:none;max-width:60%;text-align:right;font-size:13px;font-weight:750;font-variant-numeric:tabular-nums;white-space:normal;overflow-wrap:anywhere;line-height:1.05}
+ .v2-app--workspace .stock-document-group-band>[data-stock-group-count]{flex:none;max-width:min(48%,calc(100% - 164px));text-align:right;font-size:13px;font-weight:750;font-variant-numeric:tabular-nums;white-space:normal;overflow-wrap:anywhere;line-height:1.05}
  .v2-app--workspace [data-v2-q-body][data-q-sticky-catalog] .ui-data-table thead th:first-child{border-start-start-radius:var(--radius-control,14px)}
  .v2-app--workspace [data-v2-q-body][data-q-sticky-catalog] .ui-data-table thead th:last-child{border-start-end-radius:var(--radius-control,14px)}
 }

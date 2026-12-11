@@ -741,11 +741,11 @@ try {
       const result={right:box.right-value.right>=0&&box.right-value.right<=10,
         complete:valueText.width<=value.width+1&&valueText.height<=box.height+1,
         name:name.scrollWidth<=name.clientWidth+1&&title.right<=value.left,
-        height:Math.abs(box.height-30)<=1,pixels:box.height};
+        height:Math.abs(box.height-30)<=1,pixels:box.height,nameWidth:title.width,nameScroll:name.scrollWidth,countWidth:value.width,countTextWidth:valueText.width,countTextHeight:valueText.height};
       if(index===0&&sample){name.textContent=nameText;name.style.paddingLeft=indent;count.textContent=countText;}
       return result;
     }),sample);
-    assert.ok(result.every(row=>row.right&&row.complete&&row.name&&row.height),JSON.stringify(result));
+    assert.ok(result.every(row=>row.right&&row.complete&&row.name&&row.height),tableSelector+': '+JSON.stringify(result));
   };
   const checkWarehouseScroll=async (q,{desktop,noteSelector,countSelector,tableSelector})=>{
     if(desktop){
