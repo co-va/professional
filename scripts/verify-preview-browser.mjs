@@ -1371,7 +1371,10 @@ try {
   await supplierGroup.locator('summary').click();
   await mobileCatalogSearch.fill('Гель');
   const mobileCatalogRow=mobileCatalog.locator('tbody tr:not([data-table-group-level]):visible');
-  await mobileCatalogRow.waitFor({state:'visible'});
+  await mobileCatalogRow.waitFor({state:'visible',timeout:5000}).catch(async cause=>{
+    const state=await mobileCatalog.evaluate(node=>({text:node.querySelector('[data-stock-supplier-products]').textContent.slice(0,1000),rows:[...node.querySelectorAll('tbody tr')].map(tr=>({hidden:tr.hidden,display:getComputedStyle(tr).display,rect:tr.getBoundingClientRect().toJSON()}))}));
+    throw new Error('Supplier search display: '+JSON.stringify(state),{cause});
+  });
   assert.equal(await mobileCatalogRow.count(),1);
   assert.equal(await mobileCatalogRow.locator('[data-company-product-check="smoke-catalog-b"]').count(),1);
   const scroll=await mobileCatalog.evaluate(node=>{
