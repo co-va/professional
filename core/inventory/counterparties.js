@@ -2895,8 +2895,14 @@ export async function renderCounterparties(root) {
     '<div data-counterparties-list></div>',
   ]);
   const host = root.querySelector('[data-counterparties-list]');
-  const mobileTools='<div class="ui-header-actions">'+button(VIEW_ICON,{variant:'secondary',data:'data-counterparty-desktop-view',aria:'Вид'})+button(DATA_EXCHANGE_ICON,{variant:'secondary',data:'data-counterparty-desktop-excel',aria:'Обмен данными'})+button('+',{data:'data-counterparty-add',aria:'Новый контрагент'})+'</div>';
-  let header=desktop?inventoryDesktopHeader(root,'Контрагенты',field({name:'inventoryCounterpartySearch',type:'search',placeholder:'Поиск',data:'data-inventory-counterparty-search aria-label="Поиск контрагентов"'}),[
+  const searchField=field({name:'inventoryCounterpartySearch',type:'search',placeholder:'Название контрагента',data:'data-inventory-counterparty-search aria-label="Поиск по названию контрагента"'});
+  const filterAction={kind:'filter',data:'data-counterparty-list-filter',aria:'Фильтр'};
+  const sortAction={kind:'sort',data:'data-counterparty-list-sort',aria:'Сортировка'};
+  const mobileTools='<div class="ui-header-action-stack"><div class="ui-header-actions">'+button(VIEW_ICON,{variant:'secondary',data:'data-counterparty-desktop-view',aria:'Вид'})+button(DATA_EXCHANGE_ICON,{variant:'secondary',data:'data-counterparty-desktop-excel',aria:'Обмен данными'})+button('+',{data:'data-counterparty-add',aria:'Новый контрагент'})+'</div><div class="ui-header-query"><div class="ui-search-field">'+searchField+'</div>'+
+    compactButton({...filterAction,data:filterAction.data+' aria-haspopup="dialog" aria-pressed="false"'})+
+    compactButton({...sortAction,data:sortAction.data+' aria-haspopup="dialog"'})+'</div></div>';
+  let header=desktop?inventoryDesktopHeader(root,'Контрагенты',searchField,[
+    filterAction,sortAction,
     {label:VIEW_ICON,className:'v2-desktop-tool-icon',data:'data-counterparty-desktop-view',aria:'Вид'},
     {label:DATA_EXCHANGE_ICON,className:'v2-desktop-tool-icon',data:'data-counterparty-desktop-excel',aria:'Excel'},
     {label:'+',className:'v2-desktop-tool-primary',data:'data-counterparty-add',aria:'Новый контрагент'},
@@ -2906,6 +2912,12 @@ export async function renderCounterparties(root) {
   const state = currentCompanyCache();
   const catalogCache = sharedCatalogCache;
   let currentCompanies = [];
+  let kindFilter='', sort='original';
+  const sortOptions=[
+    {value:'original',label:'По умолчанию'},
+    {value:'name-asc',label:'По названию: А–Я'},
+    {value:'name-desc',label:'По названию: Я–А'},
+  ];
   const search=header?.querySelector('[data-inventory-counterparty-search]');
   const renderCards = () => {
     if (!host?.isConnected) return;
@@ -2917,10 +2929,14 @@ export async function renderCounterparties(root) {
         data: 'data-counterparty-open="' + escapeHtml(company.id) + '"',
         aria: 'Открыть контрагента ' + company.name,
     });
-    const visible=currentCompanies.filter(company=>!query||String(company.name||'').toLocaleLowerCase('ru').includes(query));
+    const visible=currentCompanies.filter(company=>{
+      const kind=TYPES.some(type=>type.value===company.kind)?company.kind:'OTHER';
+      return (!kindFilter||kind===kindFilter)&&(!query||String(company.name||'').toLocaleLowerCase('ru').includes(query));
+    });
+    if(sort!=='original')visible.sort((a,b)=>(sort==='name-desc'?-1:1)*String(a.name||'').localeCompare(String(b.name||''),'ru',{sensitivity:'base',numeric:true}));
     host.innerHTML=visible.length
       ?(desktop?cards=>entityCardRail(cards,{className:'inventory-counterparty-rail'}):entityCardStack)(visible.map(makeCard))
-      :query?emptyState('Контрагенты не найдены'):emptyState('Контрагентов пока нет','Нажмите +, чтобы создать компанию.');
+      :(query||kindFilter)?emptyState('Контрагенты не найдены'):emptyState('Контрагентов пока нет','Нажмите +, чтобы создать компанию.');
     if(desktop)bindDesktopRailControls(host.querySelector('.inventory-counterparty-rail'),{prefix:'inventory-counterparty-rail',label:'контрагент'});
     host.querySelectorAll('[data-counterparty-open]').forEach(node => {
       node.addEventListener('click', () => {
@@ -2951,6 +2967,15 @@ export async function renderCounterparties(root) {
   const create=()=>openCompanyEditor(null,()=>{void show();});
   (header?.querySelector('[data-counterparty-add]')||root.querySelector('[data-counterparty-add]'))?.addEventListener('click',create);
   search?.addEventListener('input',renderCards);
+  header?.querySelector('[data-counterparty-list-filter]')?.addEventListener('click',event=>{
+    inventoryDesktopFilter(event.currentTarget,{counterpartyListKind:kindFilter},values=>select({
+      label:'Тип контрагента',name:'counterpartyListKind',value:values.counterpartyListKind,
+      options:[{value:'',label:'Все типы'},...TYPES],
+    }),values=>{kindFilter=values.counterpartyListKind;renderCards();});
+  });
+  header?.querySelector('[data-counterparty-list-sort]')?.addEventListener('click',event=>{
+    inventoryDesktopSort(event.currentTarget,sortOptions,sort,value=>{sort=value;renderCards();});
+  });
   // Run independent data requests together. Cards still wait for the
   // appearance template before rendering, without a serial network waterfall.
   const companiesPromise = loadCompanies();
