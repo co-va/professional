@@ -747,6 +747,27 @@ try {
     }),sample);
     assert.ok(result.every(row=>row.right&&row.complete&&row.name&&row.height),tableSelector+': '+JSON.stringify(result));
   };
+  const checkMobileMovementInputs=async(q,rowSelector,expectedFields)=>{
+    const row=q.locator(rowSelector);
+    const geometry=await row.evaluate(node=>{
+      const r=node.getBoundingClientRect();
+      const slots=[...node.querySelectorAll('.inventory-order-mobile-quantity')].map(slot=>slot.getBoundingClientRect().width);
+      const fields=[...node.querySelectorAll('input[type="number"]')].map(input=>{
+        const b=input.getBoundingClientRect(),s=getComputedStyle(input);
+        return {width:b.width,height:b.height,centered:Math.abs((b.top+b.bottom-r.top-r.bottom)/2)<=1,
+          fits:b.left>=r.left&&b.right<=r.right&&b.top>=r.top&&b.bottom<=r.bottom,
+          borders:[s.borderTopWidth,s.borderRightWidth,s.borderBottomWidth,s.borderLeftWidth],radius:s.borderTopLeftRadius,
+          font:s.fontSize,align:s.textAlign,
+          inset:Math.round(b.left-input.closest('.inventory-order-mobile-quantity').getBoundingClientRect().left)};
+      });
+      return {rowHeight:r.height,slots,fields};
+    });
+    assert.equal(geometry.rowHeight,44,JSON.stringify(geometry));
+    assert.deepEqual(geometry.slots,[76,76],JSON.stringify(geometry));
+    assert.deepEqual(geometry.fields,Array.from({length:expectedFields},()=>({
+      width:70,height:36,centered:true,fits:true,borders:['1px','1px','1px','1px'],radius:'0px',font:'16px',align:'center',inset:3
+    })),JSON.stringify(geometry));
+  };
   const checkWarehouseScroll=async (q,{desktop,noteSelector,countSelector,tableSelector})=>{
     if(desktop){
       const shape=await q.evaluate((sheet,{noteSelector,countSelector,tableSelector})=>{
@@ -862,6 +883,7 @@ try {
     await checkWarehouseScroll(q,{desktop:!mobile,noteSelector:'[name="stockAuditNote"]',countSelector:'[data-stock-audit-summary]',tableSelector:'[data-stock-audit-table]'});
     if(mobile){
       assert.equal(await q.locator('[data-stock-audit-mobile-list]').count(),1);
+      await checkMobileMovementInputs(q,'[data-stock-audit-row="smoke-stock-a"]',2);
       assert.equal(await q.locator('[data-stock-audit-row]').count(),2);
       assert.ok(await q.locator('[data-stock-audit-row]').evaluateAll(nodes=>nodes.every(node=>Math.abs(node.getBoundingClientRect().height-44)<1)));
     }else assert.deepEqual(await q.locator('thead th').evaluateAll(nodes=>nodes.map(n=>n.dataset.tableColumn)),['select','name','auditCount','auditWeight']);
@@ -941,7 +963,7 @@ try {
     assert.equal(await q.locator('[data-transfer-unassign]').count(),0,'No virtual membership removal action');
     assert.ok(await q.locator('input[name^="transfer-count-"]').count()>0,'Transfer exposes receipt counts');
     assert.ok(await q.locator('input[name^="transfer-amount-"]').count()>0,'Transfer exposes gross weight / amount');
-    if(mobile)assert.ok(await q.locator('[data-transfer-mobile-row]').evaluateAll(nodes=>nodes.every(node=>Math.abs(node.getBoundingClientRect().height-44)<1)));
+    if(mobile)await checkMobileMovementInputs(q,'[data-transfer-mobile-row="smoke-stock-a"]',2);
     assert.ok(await q.locator('[data-table-group-level="manufacturer"]').count()>0);
     await q.locator('[data-table-group-level="manufacturer"] details').first().evaluate(node=>node.open=true);
     const transferRow=mobile?q.locator('[data-transfer-mobile-row="smoke-stock-a"]'):
@@ -1969,6 +1991,7 @@ try {
   const phoneMovement=page.locator('.inventory-movement-document-q');
   await phoneMovement.waitFor({state:'visible'});
   assert.equal(await phoneMovement.locator('[name="movementKind"], [data-inventory-movement-next], [data-movement-document-add]').count(),0);
+  await checkMobileMovementInputs(phoneMovement,'[data-movement-mobile-item="smoke-stock-a"]',2);
   const phoneRow=phoneMovement.locator('[data-movement-mobile-item="smoke-stock-a"]');
   await phoneRow.waitFor({state:'visible'});
   await phoneRow.locator('[data-writeoff-expense]').fill('30');
@@ -2033,10 +2056,19 @@ try {
   await page.locator('[data-movement-operation="RECEIPT"]').click();
   const phoneReceipt=page.locator('.inventory-inline-movement-catalog-q');
   await phoneReceipt.waitFor({state:'visible'});
+  await checkMobileMovementInputs(phoneReceipt,'[data-movement-mobile-item="smoke-stock-a"]',1);
   await checkInlineMovementCatalog(phoneReceipt);
   await phoneReceipt.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await phoneReceipt.waitFor({state:'detached'});
   console.log('PASS: receipt inline search, selection and sticky counter mobile');
+  await page.locator('[data-inventory-add-movement]').click({timeout:20000});
+  await page.locator('[data-movement-operation="CONSUMPTION"]').click();
+  const phoneExpense=page.locator('.inventory-inline-movement-catalog-q');
+  await phoneExpense.waitFor({state:'visible'});
+  await checkMobileMovementInputs(phoneExpense,'[data-movement-mobile-item="smoke-stock-a"]',1);
+  await phoneExpense.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await phoneExpense.waitFor({state:'detached'});
+  console.log('PASS: matching mobile numeric fields in all five stock movement editors');
   await page.setViewportSize({width:1280,height:900});
   await movementRegister.locator('tbody tr').first().waitFor({state:'visible',timeout:20000});
   console.log('PASS: identical Mobile movement documents, resolved names, counts, nested groups, quantities and correction restrictions');
