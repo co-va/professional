@@ -832,7 +832,30 @@ try {
   await stockOrderQ.waitFor({state:'detached'});
   await stockBrand.click();
   const stockZ2=page.locator('.inventory-manufacturer-z[data-v2-z-layer]');
+  const checkStockIndicators=async mobile=>{
+    const trigger=stockZ2.getByRole('button',{name:'Информация об индикаторах',exact:true});
+    await trigger.waitFor({state:'visible'});
+    assert.equal(await trigger.innerText(),'i');
+    assert.deepEqual(await trigger.evaluate(node=>{
+      const style=getComputedStyle(node);
+      return [style.borderTopWidth,style.backgroundColor];
+    }),['0px','rgba(0, 0, 0, 0)'],'Stock information is a plain pictogram');
+    await trigger.click();
+    const modal=page.locator('body > [data-v2-layer-kind="technical"]').filter({has:page.locator('.stock-indicators-info')});
+    const sheet=modal.locator('.modal--technical');
+    await sheet.getByRole('heading',{name:'Индикаторы',exact:true}).waitFor({state:'visible'});
+    assert.match(await sheet.innerText(),/Заполненность карточки/);
+    if(!mobile)assert.deepEqual(await sheet.evaluate(node=>{
+      const style=getComputedStyle(node);
+      return [style.borderRadius,style.right,Math.round(node.getBoundingClientRect().height)===window.innerHeight];
+    }),['0px','0px',true],'Desktop information is a flat, full-height right panel');
+    await modal.locator('[data-modal-close]').click();
+    await modal.waitFor({state:'detached'});
+    assert.ok(await trigger.isVisible());
+    console.log('PASS: plain stock information and shared technical modal '+(mobile?'mobile':'desktop'));
+  };
   await stockZ2.waitFor({state:'visible'});
+  await checkStockIndicators(false);
   await stockZ2.locator('[data-stock-selected-action]').click();
   const costColumnChoice=page.locator('[data-stock-column="basePrice"]');
   await costColumnChoice.waitFor({state:'visible'});
@@ -942,6 +965,7 @@ try {
   await stockMenu.waitFor({state:'detached'});
   await stockBrand.click();
   await stockZ2.waitFor({state:'visible'});
+  await checkStockIndicators(true);
   await stockZ2.locator('[data-inventory-item="smoke-stock-a"]').first().click();
   await costOverview.waitFor({state:'visible'});
   await costOverview.locator('[data-inventory-product-analytics]').click();

@@ -1050,7 +1050,7 @@ function stockCompletionMarkup(item){
 }
 function stockIndicatorsInfo(){
   const content='<div class="stock-indicators-info"><p><strong>Контрагент</strong></p><p><span class="ui-list__indicator" style="--ui-list-indicator:#39805F" aria-hidden="true"></span> Привязан</p><p><span class="ui-list__indicator" style="--ui-list-indicator:#989898" aria-hidden="true"></span> Не привязан</p><p><strong>Заполненность карточки</strong></p><p>Цветной процент показывает долю заполненных обязательных данных. Менее 40% — красный, от 40% до 99% — янтарный, 100% — зелёный.</p><p>Проверяются наименование, производитель, единица складского учёта, категория или тип, артикул или штрихкод. Для весовых товаров дополнительно проверяются количество в упаковке, масса брутто и тара, если она предусмотрена.</p><p>Цена, привязка контрагента и пороги остатка не влияют на процент. 100% не означает, что каждая складская операция автоматически доступна.</p></div>';
-  return mountModal(document.body,modal(content,{title:'Индикаторы',variant:'s',surface:'app'}));
+  return mountModal(document.body,modal(`<div class="modal-title"><h2>Индикаторы</h2></div>${content}`,{title:'Индикаторы',variant:'technical',surface:'app'}));
 }
 function stockMobileViewValues(item){
   return [numberText(inventoryDisplayBalance(item,STOCK_VIEW.storageScope))+' '+(item.unit||''),item.lastPurchasePrice==null?'':moneyText(item.lastPurchasePrice)].filter(Boolean);

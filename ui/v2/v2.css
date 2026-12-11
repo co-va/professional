@@ -2223,6 +2223,7 @@
 .v2-app--workspace [data-stock-mobile-position-list] .stock-card-completion{flex:0 0 auto;min-width:max-content}
 .stock-indicators-info p{margin:0 0 10px;line-height:1.35}
 .stock-indicators-info p>.ui-list__indicator{display:inline-block;vertical-align:middle;margin-right:5px}
+.v2-app--workspace .inventory-manufacturer-z [data-stock-indicators-info]{border:0;background:transparent}
 .v2-app--workspace .inventory-manufacturer-z .ui-header-actions>[data-stock-indicators-info]{margin-right:auto;flex:0 0 var(--ui-compact-size)}
 
 .v2-app--workspace [data-stock-mobile-position-list]>.is-reordering{transform:translateY(var(--list-entry-drag-y,0px));z-index:2;pointer-events:none}
