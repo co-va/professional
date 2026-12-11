@@ -2059,6 +2059,9 @@ try {
   await movementQ.waitFor({state:'visible'});
   await checkInlineMovementCatalog(movementQ,{desktop:true,unit:'г',writeOff:true});
   assert.equal(await movementQ.locator('[data-movement-status-host], [name="movementStatus"], [name="movementKind"]').count(),0,'No repeated operation selector');
+  const legacyWriteOff=movementQ.locator('[data-movement-catalog-item="smoke-stock-b"]');
+  assert.equal(await legacyWriteOff.locator('[data-writeoff-receipt]').getAttribute('placeholder'),'шт.','Legacy purchase units match the default shown on the card');
+  assert.equal(await legacyWriteOff.locator('[data-writeoff-expense]').getAttribute('placeholder'),'мл');
   const second=movementQ.locator('[data-movement-mobile-check="smoke-stock-b"]');
   await second.check();
   assert.match(await movementQ.locator('[data-movement-document-count]').textContent(),/ \/ 2$/);
