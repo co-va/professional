@@ -2253,12 +2253,12 @@
 .v2-app--workspace .stock-mobile-table-progress>span{position:absolute;top:0;height:3px;background:var(--text-secondary);border-radius:3px}
 .v2-app--workspace .stock-mobile-table-frame [hidden]{display:none!important}
 .v2-app--workspace .inventory-counterparty-header-actions [hidden]{display:none!important}
+.v2-app--workspace .inventory-counterparty-top-row{justify-content:space-between;flex-wrap:nowrap}
+.v2-app--workspace .inventory-counterparty-top-row>.ui-header-actions{flex:0 0 auto;flex-wrap:nowrap;width:auto}
+.v2-app--workspace .inventory-counterparty-order-row[hidden]{display:none!important}
 .v2-app--workspace .stock-supplier-catalog-z .inventory-counterparty-header-actions :is([data-company-profile],[data-company-hidden]){background:transparent;border:0}
 .v2-app--workspace .stock-supplier-catalog-z [data-h-accessory] .inventory-counterparty-header-actions{color:var(--desktop-h-secondary-ink)}
 .v2-app--workspace .stock-supplier-catalog-z [data-h-accessory] :is([data-company-profile],[data-company-hidden]){color:inherit}
-.v2-app--workspace .inventory-counterparty-operation-row{justify-content:flex-start}
-.v2-app--workspace .inventory-counterparty-operation-row>[data-stock-supplier-create-selected]{margin-inline-start:auto}
-.v2-app--workspace .inventory-counterparty-operation-row>[data-stock-supplier-create-selected][hidden]{display:none!important}
 
 /* Shared table action row: explicit bulk action beside Save, not a toolbar state. */
 .v2-app--workspace [data-inline-editor-actions]{position:sticky;bottom:12px;z-index:8;display:flex;align-items:center;justify-content:flex-end;gap:8px;max-width:100%;width:max-content;margin:8px 0 0 auto;align-self:flex-end;flex:0 0 auto;pointer-events:none}
