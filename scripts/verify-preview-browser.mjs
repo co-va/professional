@@ -725,10 +725,11 @@ try {
   const checkWarehouseScroll=async (q,{desktop,noteSelector,countSelector,tableSelector})=>{
     const sticky=await q.evaluate((sheet,{noteSelector,countSelector,tableSelector})=>{
       const body=sheet.querySelector('[data-v2-q-body]');
-      const search=sheet.querySelector('[data-movement-document-search]');
+      const search=sheet.querySelector('[data-stock-document-query] input[type="search"]');
       const summary=sheet.querySelector(countSelector);
       const note=sheet.querySelector(noteSelector);
       const catalog=sheet.querySelector(tableSelector);
+      const alignedWidth=Math.abs(note.getBoundingClientRect().width-catalog.getBoundingClientRect().width)<=2;
       const tbody=catalog.querySelector('tbody');
       const tail=[];
       // Keep padding rows inside the native table so the sticky header
@@ -771,9 +772,9 @@ try {
         parseFloat(scrolledCorners[2])>0&&scrolledCorners[0]===scrolledCorners[2]&&scrolledCorners[1]===scrolledCorners[2]&&
         scrolledCorners[3]==='clip'&&scrolledCorners[4]==='rgb(245, 245, 243)';
       body.scrollTop=0;tail.forEach(row=>row.remove());
-      return [Math.abs(before[0]-after[0])<1,after[1]<before[1]-50,Math.abs(before[2]-after[2])<1,after[3]>before[3],clipped,headerBelow,opaque,rounded];
+      return [Math.abs(before[0]-after[0])<1,after[1]<before[1]-50,Math.abs(before[2]-after[2])<1,after[3]>before[3],clipped,headerBelow,opaque,rounded,alignedWidth];
     },{noteSelector,countSelector,tableSelector});
-    assert.deepEqual(desktop?sticky:sticky.slice(0,4),desktop?[true,true,true,true,true,true,true,true]:[true,true,true,true],'Pinned counter and native header stay clipped, opaque and rounded during scrolling');
+    assert.deepEqual(desktop?sticky:sticky.slice(0,4),desktop?[true,true,true,true,true,true,true,true,true]:[true,true,true,true],'Pinned counter and native header stay clipped, opaque and rounded during scrolling');
   };
   const checkStocktake=async mobile=>{
     const menu=await checkStockMenus();
@@ -784,6 +785,10 @@ try {
     assert.equal(await q.locator('[data-stock-audit-table] table').count(),mobile?0:1,'Desktop native table; mobile compact operation list');
     assert.equal(await q.locator('[data-stock-mobile-table-scroll]').count(),0,'Stocktake never uses the horizontal editor');
     assert.equal(await q.locator('[name="stockAuditNote"]').count(),1,'Document note');
+    if(!mobile)assert.ok(await q.locator('[data-stock-audit-table] .ui-data-table').evaluate(frame=>{
+      const table=frame.querySelector('table');
+      return table.getBoundingClientRect().width<=frame.clientWidth+1&&frame.scrollWidth<=frame.clientWidth+1;
+    }),'The wider desktop count sheet fits the whole table without horizontal scrolling');
     await checkWarehouseScroll(q,{desktop:!mobile,noteSelector:'[name="stockAuditNote"]',countSelector:'[data-stock-audit-summary]',tableSelector:'[data-stock-audit-table]'});
     if(mobile){
       assert.equal(await q.locator('[data-stock-audit-mobile-list]').count(),1);

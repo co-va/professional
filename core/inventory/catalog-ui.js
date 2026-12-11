@@ -1,6 +1,8 @@
 import { escapeHtml } from '../../ui/utils/escape-html.js';
 import { stockColorStyle, stockGroupTree, sortedStockChildren, stockCriterionLevel, stockCriterionColor } from './grouping.js';
 import { compactCheck } from '../../ui/selection/check-list.js';
+import { compactButton } from '../../ui/buttons/index.js';
+import { field } from '../../ui/inputs/index.js';
 
 // Stock adapter owns classification color only; the UI module owns presentation.
 import { tableGroupSection, compactTableList, compactTableListRow } from '../../ui/page/page.js';
@@ -47,3 +49,18 @@ export function groupMobileCatalogRows(container,ordered,levels,{nodes,selected,
 }
 
 
+
+export function mountStockDocumentQuery(layer,{desktop,name='inventorySearch',searchData='',filterData,sortData}){
+  const header=layer.querySelector('[data-v2-q-header-content]');
+  const row=layer.ownerDocument.createElement('div');
+  row.className='ui-header-query';
+  if(desktop)row.setAttribute('data-desktop-q-secondary-tools','');
+  row.setAttribute('data-v2-layer-gesture-ignore','');
+  row.setAttribute('data-stock-document-query','');
+  row.innerHTML='<div class="ui-search-field">'+field({name,type:'search',autocomplete:'off',
+    placeholder:'Название, значение, артикул…',aria:'Поиск',data:searchData})+'</div>'+
+    compactButton({kind:'filter',data:filterData+' aria-pressed="false"',aria:'Фильтр'})+
+    compactButton({kind:'sort',data:sortData,aria:'Сортировка'});
+  header?.append(row);
+  return row;
+}

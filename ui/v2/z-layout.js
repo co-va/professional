@@ -191,10 +191,11 @@ export function syncV2DesktopZTitle(root, title = '') {
  */
 // The form scrolls until its counter reaches the fixed Q header. Native
 // table headings then pin below the counter in the same scroll container.
-export function bindDesktopQStickyCatalog(content,totals){
+export function bindDesktopQStickyCatalog(content,totals,{wide=false}={}){
   const body=content?.closest('[data-v2-q-body]');
   if(!body||!content.contains(totals)||!isV2DesktopWorkspace(body.closest('[data-v2-app]')))return false;
   body.setAttribute('data-q-sticky-catalog','');
+  if(wide)body.closest('.v2-layer--standard')?.setAttribute('data-q-wide-catalog','');
   content.setAttribute('data-q-sticky-catalog-content','');
   totals.setAttribute('data-q-sticky-catalog-totals','');
   return true;
