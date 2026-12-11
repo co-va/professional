@@ -275,7 +275,7 @@ export function openInventoryTransfer(onSaved = () => {}, {
       const n=ids.filter(id=>chosen.has(id)).length;
       check.checked=ids.length>0&&n===ids.length;check.indeterminate=n>0&&n<ids.length;
       const group=check.closest('[data-table-group-level]');
-      const output=group?.querySelector(':scope > [data-stock-group-count],:scope > .inventory-editor-heading__controls > .ui-list__secondary');
+      const output=group?.querySelector('[data-stock-group-count],:scope > .inventory-editor-heading__controls > .ui-list__secondary');
       if(output)output.textContent=ids.length+' поз. / '+quantityTotals(ids);
     }
   };
@@ -306,7 +306,7 @@ export function openInventoryTransfer(onSaved = () => {}, {
           cells:'<div class="inventory-order-mobile-quantity">'+compactQuantity(item,index,'count')+'</div>'+
             '<div class="inventory-order-mobile-quantity">'+compactQuantity(item,index,'amount')+'</div>'
         }));
-        if(desktop)membership=applyInventoryTableHierarchy(rowsHost,items,levels,expanded,chosen,{rowSelector:'[data-transfer-check]',rowId:control=>control.dataset.transferCheck,groupAttribute:'data-transfer-group',openAll:true});
+        if(desktop)membership=applyInventoryTableHierarchy(rowsHost,items,levels,expanded,chosen,{rowSelector:'[data-transfer-check]',rowId:control=>control.dataset.transferCheck,groupAttribute:'data-transfer-group',openAll:true,fullWidthGroup:true});
         else{
           const container=rowsHost.querySelector('[data-transfer-mobile-list]');
           const nodes=new Map([...rowsHost.querySelectorAll('[data-transfer-mobile-row]')].map(node=>[node.dataset.transferMobileRow,node]));

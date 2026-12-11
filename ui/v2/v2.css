@@ -2375,6 +2375,10 @@
  .v2-app--workspace .inventory-writeoff-q [data-v2-q-body][data-q-sticky-catalog] .ui-data-table :is(th,td):is([data-table-column="unit"],[data-table-column="quantity"]){width:90px}
  .v2-app--workspace [data-v2-q-body][data-q-sticky-catalog] :is([data-inventory-transfer-rows],[data-stock-audit-table]) .field>span:empty{display:none}
  .v2-app--workspace [data-v2-q-body][data-q-sticky-catalog] :is([data-inventory-transfer-rows],[data-stock-audit-table]) input[type="number"]{box-sizing:border-box;height:28px;min-height:28px;max-height:28px;padding-block:2px}
+ .v2-app--workspace .ui-data-table--compact tbody tr[data-table-group-level]>td[data-stock-document-group]{padding:0}
+ .v2-app--workspace .stock-document-group-band{display:flex;align-items:center;justify-content:space-between;gap:8px;padding-inline-end:8px}
+ .v2-app--workspace .stock-document-group-band>.dds-table-disclosure{flex:1;min-width:0}
+ .v2-app--workspace .stock-document-group-band>[data-stock-group-count]{flex:none;max-width:60%;text-align:right;font-size:13px;font-weight:750;font-variant-numeric:tabular-nums;white-space:normal;overflow-wrap:anywhere;line-height:1.05}
  .v2-app--workspace [data-v2-q-body][data-q-sticky-catalog] .ui-data-table thead th:first-child{border-start-start-radius:var(--radius-control,14px)}
  .v2-app--workspace [data-v2-q-body][data-q-sticky-catalog] .ui-data-table thead th:last-child{border-start-end-radius:var(--radius-control,14px)}
 }
@@ -2474,7 +2478,7 @@
 .v2-app--workspace [data-stock-audit-summary]>[data-stock-audit-recount]{flex:1 1 auto;min-width:0;text-align:right;padding-inline:0 4px;overflow:hidden;text-overflow:ellipsis}
 .v2-app--workspace [data-stock-audit-table] :is(.stocktake-identity-name,[data-stock-audit-balance]){display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:16px}
 .v2-app--workspace [data-stock-audit-table] [data-stock-audit-balance]{font-size:14px;font-weight:400;color:var(--text);line-height:16px}
-.v2-app--workspace [data-stock-audit-table] [data-stock-group-count]{text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+.v2-app--workspace [data-stock-audit-table] td[data-stock-group-count]{text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
 @media (max-width:767px), (max-height:599px){
  .v2-app--workspace [data-stock-audit-mobile-list] .inventory-editor-panel--catalog-choice:has(>.inventory-editor-heading__controls)>details>summary.inventory-editor-summary{padding-right:min(160px,54%)}
  .v2-app--workspace [data-stock-audit-mobile-list] .inventory-editor-panel--catalog-choice>.inventory-editor-heading__controls{max-width:52%;min-width:0}

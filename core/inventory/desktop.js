@@ -61,7 +61,7 @@ export function bindInventoryTableRows(host,selector,open){
 }
 
 // Shared native table hierarchy, originally owned by the stock table.
-export function applyInventoryTableHierarchy(host,items,levels,expanded,selected,{rowSelector='[data-stock-item-check]',rowId=control=>control.dataset.stockItemCheck,groupAttribute='data-stock-group-check',openAll=false,countColumns=1,levelFor=criterion=>stockCriterionLevel(criterion,levels)}={}){
+export function applyInventoryTableHierarchy(host,items,levels,expanded,selected,{rowSelector='[data-stock-item-check]',rowId=control=>control.dataset.stockItemCheck,groupAttribute='data-stock-group-check',openAll=false,countColumns=1,fullWidthGroup=false,levelFor=criterion=>stockCriterionLevel(criterion,levels)}={}){
   const body=host?.querySelector('tbody');
   const membership=new Map();
   if(!body)return membership;
@@ -105,6 +105,12 @@ export function applyInventoryTableHierarchy(host,items,levels,expanded,selected
         const band=doc.createElement('div');band.className='mobile-editor-group-band';
         summary.style.paddingLeft='8px';
         const number=doc.createElement('span');number.className='mobile-editor-group-count';number.textContent=count.textContent;
+        band.append(details,number);heading.append(band);tr.append(selection,heading);
+      }else if(fullWidthGroup&&width>2+Number(hasDrag)){
+        heading.colSpan=width-1-Number(hasDrag);
+        heading.dataset.stockDocumentGroup='';
+        const band=doc.createElement('div');band.className='stock-document-group-band';
+        const number=doc.createElement('span');number.dataset.stockGroupCount='';number.textContent=count.textContent;
         band.append(details,number);heading.append(band);tr.append(selection,heading);
       }else{
         tr.append(selection,heading);

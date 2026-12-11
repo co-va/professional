@@ -833,7 +833,7 @@ function openMovementDocument(root,{movement,kind,record,onSaved,movementRequest
       });
       mobileMembership=applyInventoryTableHierarchy(host,rendered,levels,mobileExpanded,ids,{
         rowSelector:'[data-movement-mobile-check]',rowId:control=>control.dataset.movementMobileCheck,
-        groupAttribute:'data-movement-mobile-group',openAll:true,countColumns:2,
+        groupAttribute:'data-movement-mobile-group',openAll:true,fullWidthGroup:true,
       });
       sync();
       return;
@@ -1675,7 +1675,7 @@ function openStockTableAudit(root,{ids=[],manufacturer='',scope=STOCK_VIEW.stora
       check.checked=ids.length>0&&n===ids.length;check.indeterminate=n>0&&n<ids.length;
       if(check.matches('[data-stock-group-check]')){
         const group=check.closest('[data-table-group-level]');
-        const counter=group?.querySelector(':scope > [data-stock-group-count],:scope > .inventory-editor-heading__controls > .ui-list__secondary');
+        const counter=group?.querySelector('[data-stock-group-count],:scope > .inventory-editor-heading__controls > .ui-list__secondary');
         const label=ids.length+' поз. / '+recountText(ids);
         setText(counter,label);
         if(counter)counter.title=label;
@@ -1692,7 +1692,7 @@ function openStockTableAudit(root,{ids=[],manufacturer='',scope=STOCK_VIEW.stora
     const levels=stockOperationLevels(criteria,manufacturer,stockDisplayLevels(stockNestedCriteria(criteria),grouping));
     const groupItems=visible.map(item=>({...item,manufacturer:manufacturerName(item)}));
     if(desktop){
-      membership=applyInventoryTableHierarchy(host,groupItems,levels,expanded,selected,{openAll:true,countColumns:2});
+      membership=applyInventoryTableHierarchy(host,groupItems,levels,expanded,selected,{openAll:true,fullWidthGroup:true});
       const table=host.querySelector('.ui-data-table');if(table){table.scrollLeft=left;table.scrollTop=top;}
     }else{
       const container=host.querySelector('[data-stock-audit-mobile-list]');

@@ -722,6 +722,31 @@ try {
   await checkGroupAdds(false);
 
 
+  const checkDesktopStockGroupBand=async(q,tableSelector,sample)=>{
+    const rows=q.locator(tableSelector+' tbody tr[data-table-group-level]');
+    assert.ok(await rows.count(),'The desktop catalogue has group rows');
+    const result=await rows.evaluateAll((groups,sample)=>groups.map((row,index)=>{
+      const band=row.querySelector('.stock-document-group-band');
+      const name=band?.querySelector('summary'),count=band?.querySelector('[data-stock-group-count]');
+      if(!name||!count)return {missing:true};
+      const nameText=name.textContent,countText=count.textContent,indent=name.style.paddingLeft;
+      if(index===0&&sample){
+        name.textContent='КРАСИТЕЛЬ';
+        name.style.paddingLeft='52px';
+        count.textContent=sample;
+      }
+      const box=row.getBoundingClientRect(),value=count.getBoundingClientRect(),title=name.getBoundingClientRect();
+      const range=document.createRange();range.selectNodeContents(count);
+      const valueText=range.getBoundingClientRect();
+      const result={right:box.right-value.right>=0&&box.right-value.right<=10,
+        complete:valueText.width<=value.width+1&&valueText.height<=box.height+1,
+        name:name.scrollWidth<=name.clientWidth+1&&title.right<=value.left,
+        height:Math.abs(box.height-30)<=1};
+      if(index===0&&sample){name.textContent=nameText;name.style.paddingLeft=indent;count.textContent=countText;}
+      return result;
+    }),sample);
+    assert.ok(result.every(row=>row.right&&row.complete&&row.name&&row.height),JSON.stringify(result));
+  };
   const checkWarehouseScroll=async (q,{desktop,noteSelector,countSelector,tableSelector})=>{
     if(desktop){
       const shape=await q.evaluate((sheet,{noteSelector,countSelector,tableSelector})=>{
@@ -829,6 +854,7 @@ try {
       });
       assert.deepEqual(shape,[28,true,true],'The complete numeric input border fits the stocktake row');
     }
+    if(!mobile)await checkDesktopStockGroupBand(q,'[data-stock-audit-table]','246 поз. / 120 шт · 2 345 уп');
     if(!mobile)assert.ok(await q.locator('[data-stock-audit-table] .ui-data-table').evaluate(frame=>{
       const table=frame.querySelector('table');
       return table.getBoundingClientRect().width<=frame.clientWidth+1&&frame.scrollWidth<=frame.clientWidth+1;
@@ -856,7 +882,7 @@ try {
     assert.ok(await identity.evaluate(node=>{const sample=document.createElement('span');sample.style.color='var(--text)';node.append(sample);const same=getComputedStyle(node).color===getComputedStyle(sample).color;sample.remove();return same;}),'Balance uses normal readable text color');
     await countField.fill('3');
     assert.equal(await q.locator('[data-stock-audit-recount]').textContent(),'3 шт');
-    const groupCounter=mobile?q.locator('[data-table-group-level="manufacturer"] > .inventory-editor-heading__controls > .ui-list__secondary'):q.locator('[data-table-group-level="manufacturer"] > [data-stock-group-count]');
+    const groupCounter=mobile?q.locator('[data-table-group-level="manufacturer"] > .inventory-editor-heading__controls > .ui-list__secondary'):q.locator('[data-table-group-level="manufacturer"] [data-stock-group-count]');
     assert.match(await groupCounter.first().textContent(),/\/ 3 шт/);
     await q.locator('[data-stock-item-check="smoke-stock-a"]').uncheck();
     assert.equal(await q.locator('[data-stock-audit-recount]').textContent(),'0');
@@ -909,6 +935,7 @@ try {
     assert.equal(await q.locator('[name="itemId"]').count(),0,'No single-position selector from stock');
     assert.equal(await q.locator('[data-transfer-filter],[data-transfer-sort],[name="transferSearch"]').count(),3);
     assert.equal(await q.locator('[data-inventory-transfer-rows] table').count(),mobile?0:1);
+    if(!mobile)await checkDesktopStockGroupBand(q,'[data-inventory-transfer-rows]','246 поз. / 120 шт · 2 345 г');
     await checkWarehouseScroll(q,{desktop:!mobile,noteSelector:'[name="transferNote"]',countSelector:'[data-transfer-summary]',tableSelector:'[data-inventory-transfer-rows]'});
     assert.equal(await q.locator('[data-transfer-check]').count(),2,'No prior selection opens all positive stock rows');
     assert.equal(await q.locator('[data-transfer-unassign]').count(),0,'No virtual membership removal action');
@@ -926,6 +953,10 @@ try {
     assert.equal(await q.locator('[data-transfer-total]').textContent(),'1 шт · 60 г','Whole unit uses nominal contents');
     await transferWeight.fill('34');
     assert.equal(await q.locator('[data-transfer-total]').textContent(),'1 шт · 24 г','Gross weight subtracts the actual container tare');
+    if(!mobile){
+      assert.match(await q.locator('[data-inventory-transfer-rows] [data-stock-group-count]').first().textContent(),/поз\. \/ 1 шт · 24 г/);
+      await checkDesktopStockGroupBand(q,'[data-inventory-transfer-rows]',null);
+    }
     await transferWeight.fill('');
     assert.equal(await q.locator('[data-transfer-total]').textContent(),'1 шт · 60 г','Clearing weight restores the nominal calculation');
     if(!mobile){
@@ -1966,6 +1997,7 @@ try {
     await search.waitFor({state:'visible'});
     assert.equal(await receipt.locator('[data-movement-document-add]').count(),0,'No intermediate picker');
     if(desktop){
+      await checkDesktopStockGroupBand(receipt,'[data-movement-document-table]','246 поз.');
       const headers=receipt.locator('[data-movement-document-table] thead th');
       assert.deepEqual(await headers.allTextContents(),['','Наименование',...(writeOff?['Приёмка','Расход']:['Кол-во','Ед.']),...(containers?['Тара\nшт.']:[])]);
       assert.equal(await headers.nth(1).evaluate(node=>getComputedStyle(node).backgroundColor),'rgb(224, 214, 214)');
