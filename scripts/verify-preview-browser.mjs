@@ -741,7 +741,7 @@ try {
       const result={right:box.right-value.right>=0&&box.right-value.right<=10,
         complete:valueText.width<=value.width+1&&valueText.height<=box.height+1,
         name:name.scrollWidth<=name.clientWidth+1&&title.right<=value.left,
-        height:Math.abs(box.height-30)<=1};
+        height:Math.abs(box.height-30)<=1,pixels:box.height};
       if(index===0&&sample){name.textContent=nameText;name.style.paddingLeft=indent;count.textContent=countText;}
       return result;
     }),sample);
