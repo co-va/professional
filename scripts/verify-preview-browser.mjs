@@ -1367,10 +1367,10 @@ try {
   assert.equal(await catalogOrder.isVisible(),false,'Order stays hidden until a quantity is selected');
   const actionsGeometry=await mobileCatalog.evaluate(node=>{
     const rect=selector=>node.querySelector(selector).getBoundingClientRect().toJSON();
-    return {profile:rect('[data-company-profile]'),eye:rect('[data-company-hidden]'),editor:rect('[data-company-catalog-name-editor]'),exchange:rect('[data-company-upload]')};
+    return {back:rect('[data-v2-z-dismiss]'),profile:rect('[data-company-profile]'),eye:rect('[data-company-hidden]'),editor:rect('[data-company-catalog-name-editor]'),exchange:rect('[data-company-upload]')};
   });
   const {profile,eye,editor,exchange}=actionsGeometry;
-  assert.ok(profile.x<eye.x&&eye.right<editor.x&&editor.x<exchange.x&&Math.abs((profile.top+profile.bottom)-(exchange.top+exchange.bottom))<4,'Header groups and vertical centers '+JSON.stringify(actionsGeometry));
+  assert.ok(profile.x<eye.x&&eye.right<editor.x&&editor.x<exchange.x&&profile.top>actionsGeometry.back.top&&Math.abs((profile.top+profile.bottom)-(exchange.top+exchange.bottom))<4,'Header groups and vertical centers '+JSON.stringify(actionsGeometry));
   const supplierGroup=mobileCatalog.locator('tr[data-table-group-level="system"] details').first();
   await supplierGroup.locator('summary').click();
   assert.equal(await supplierGroup.evaluate(node=>node.open),false,'Manufacturer collapses in place');
@@ -1396,6 +1396,8 @@ try {
   await mobileCatalogRow.locator('[data-company-product-check]').check();
   await mobileCatalogSearch.fill('Крем');
   assert.equal(await mobileCatalogRow.locator('[data-company-product-check="smoke-catalog-a"]').count(),1);
+  const linkedDot=mobileCatalogRow.locator('.stock-supplier-linked-indicator');
+  assert.deepEqual(await linkedDot.evaluate(el=>{const style=getComputedStyle(el);return [style.backgroundColor,style.borderTopWidth];}),['rgba(0, 0, 0, 0)','0px']);
   await mobileCatalogSearch.fill('Гель');
   assert.equal(await mobileCatalogRow.locator('[data-company-product-check]').isChecked(),true,'Selection persists across searches');
   await mobileCatalogRow.locator('[data-company-product-check]').uncheck();
@@ -1415,9 +1417,9 @@ try {
   assert.equal(await catalogOrder.textContent(),'Заказать');
   const orderGeometry=await mobileCatalog.evaluate(node=>{
     const rect=selector=>node.querySelector(selector).getBoundingClientRect().toJSON();
-    return {order:rect('[data-stock-supplier-create-selected]'),exchange:rect('[data-company-upload]'),search:rect('[name="stockSupplierSearch"]')};
+    return {order:rect('[data-stock-supplier-create-selected]'),back:rect('[data-v2-z-dismiss]'),exchange:rect('[data-company-upload]'),search:rect('[name="stockSupplierSearch"]')};
   });
-  assert.ok(Math.abs(orderGeometry.order.right-orderGeometry.exchange.right)<3&&orderGeometry.order.top>orderGeometry.exchange.top&&orderGeometry.order.top<orderGeometry.search.top,'Order is right-aligned above search '+JSON.stringify(orderGeometry));
+  assert.ok(orderGeometry.order.width<140&&Math.abs(orderGeometry.order.right-orderGeometry.exchange.right)<3&&Math.abs(orderGeometry.order.top+orderGeometry.order.bottom-orderGeometry.back.top-orderGeometry.back.bottom)<4&&orderGeometry.order.top<orderGeometry.exchange.top&&orderGeometry.exchange.top<orderGeometry.search.top,'Compact order shares the Back row above actions and search '+JSON.stringify(orderGeometry));
   await orderQuantity.fill('');
   await catalogOrder.waitFor({state:'hidden'});
   await mobileCatalogRow.locator('[data-company-product-check]').uncheck();

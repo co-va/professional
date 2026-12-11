@@ -2256,6 +2256,7 @@
 .v2-app--workspace .inventory-counterparty-top-row{flex-wrap:nowrap}
 .v2-app--workspace .inventory-counterparty-top-row>.ui-header-actions{flex:0 0 auto;flex-wrap:nowrap;width:auto}
 .v2-app--workspace .inventory-counterparty-order-row[hidden]{display:none!important}
+.v2-app--workspace .stock-mobile-table-frame button.stock-supplier-linked-indicator{appearance:none;display:inline-grid;place-items:center;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none;line-height:1}
 .v2-app--workspace .stock-supplier-catalog-z .inventory-counterparty-header-actions :is([data-company-profile],[data-company-hidden]){background:transparent;border:0}
 .v2-app--workspace .stock-supplier-catalog-z [data-h-accessory] .inventory-counterparty-header-actions{color:var(--desktop-h-secondary-ink)}
 .v2-app--workspace .stock-supplier-catalog-z [data-h-accessory] :is([data-company-profile],[data-company-hidden]){color:inherit}

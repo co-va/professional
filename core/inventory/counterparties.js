@@ -967,7 +967,7 @@ function openStockSupplierBrand(company,brand,categories,onLinked,{zLayer=null,z
         if(!mobileCatalog)header.parentElement.querySelector('[data-h-accessory]')?.append(headerActions);
         right.innerHTML=button(BULK_ICON,{variant:'secondary',className:'people-desktop-icon',data:'data-company-catalog-name-editor title="Редактор" aria-pressed="false"',aria:'Редактор'})+
           button(DATA_EXCHANGE_ICON,{variant:'secondary',className:'people-desktop-icon',data:'data-company-upload title="Обмен данными" aria-haspopup="dialog"',aria:'Обмен данными'})+
-          button(mobileCatalog?'Заказать':'Заказ',{data:'data-stock-supplier-create-selected hidden'});
+          button(mobileCatalog?'Заказать':'Заказ',{className:mobileCatalog?'ui-button--content-width':'',data:'data-stock-supplier-create-selected hidden'});
         editControl=right.querySelector('[data-company-catalog-name-editor]');
         create=right.querySelector('[data-stock-supplier-create-selected]');
         editControl?.addEventListener('click',event=>{if(busy||orderUncertain)return;if(editingNames){if(catalogEdits.size)return;editingNames=false;selected.clear();errorHost.hidden=true;render();return;}openColumns(event.currentTarget,true);});
@@ -981,13 +981,13 @@ function openStockSupplierBrand(company,brand,categories,onLinked,{zLayer=null,z
           const top=header.ownerDocument.createElement('div');
           top.className='ui-header-actions inventory-counterparty-top-row';
           top.setAttribute('data-surface-actions-split','');
+          top.setAttribute('data-surface-actions-below','');
           top.append(headerActions,right);
           orderRow=header.ownerDocument.createElement('div');
           orderRow.className='ui-header-actions inventory-counterparty-order-row';
-          orderRow.setAttribute('data-surface-actions-below','');
           orderRow.hidden=true;
           if(create)orderRow.append(create);
-          stack.append(top,orderRow);
+          stack.append(orderRow,top);
         }else if(right.childElementCount)stack.append(right);
         const searchField=search?.closest('.field');
         if(searchField){const wrapper=header.ownerDocument.createElement('div');wrapper.className='ui-search-field';searchField.before(wrapper);wrapper.append(searchField);}
