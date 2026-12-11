@@ -745,8 +745,9 @@ try {
           }
           return true;
         });
-        const select=frame.querySelector('[data-table-column="select"]');
-        const mark=select.querySelector('.ui-compact-check__mark').getBoundingClientRect();
+        const checkMark=frame.querySelector('[data-table-column="select"] .ui-compact-check__mark');
+        const select=checkMark.closest('[data-table-column="select"]');
+        const mark=checkMark.getBoundingClientRect();
         const sc=select.getBoundingClientRect();
         return [sr.width<=271&&sr.width<qr.width-65,
           Math.abs(icons[icons.length-1].getBoundingClientRect().right-qr.right)<=3,
