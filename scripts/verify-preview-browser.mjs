@@ -321,6 +321,10 @@ try {
   ];
   let journalPriceFixture=false, journalPriceSettlement=null, journalPrepaymentFixture=false, prepaymentWrites=0, journalPaidFixture=0, journalSplitAdvance=false, twoReceiptAt='', receiptCorrectionWrites=[];
   let movementWrite=null,orderAssociationWrite=null,smokeCriteria=[],counterpartyCreated=null;
+  const hiddenFixture={id:'smoke-hidden-catalog',name:'Скрытый краситель',brand:'Марка А',category:'Красители',unit:'г',listPrice:100,supplierAvailable:false};
+  const untouchedHidden={id:'smoke-hidden-other',name:'Скрытый контроль',brand:'Марка А',category:'Красители',unit:'г',listPrice:200};
+  let hiddenFlag=true,hiddenOrder=null;
+  const hiddenWrites=[];
   let repairWrites=0,repairReads=0;
   let timelineFixture=false,costReads=0,quoteReads=0;const datedQuotes=[];
   const sourceLists=()=>[
@@ -505,6 +509,24 @@ try {
         movementWrite=r.request().postDataJSON();
         return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(smokeStock)});
       }
+      if(url.pathname.endsWith('/inventory/counterparties/smoke-company/catalog/selection')&&r.request().method()==='POST'){
+        const data=r.request().postDataJSON();hiddenWrites.push(data);
+        assert.deepEqual(data.rowIds,[hiddenFixture.id]);
+        hiddenFlag=data.excluded;
+        return r.fulfill({status:200,json:{updated:1,excluded:hiddenFlag}});
+      }
+      if(url.pathname.endsWith('/inventory/counterparties/smoke-company/catalog/smoke-hidden-catalog')&&r.request().method()==='PUT'){
+        assert.equal(hiddenFlag,false);
+        Object.assign(hiddenFixture,r.request().postDataJSON());
+        return r.fulfill({status:200,json:hiddenFixture});
+      }
+      if(url.pathname.endsWith('/inventory/orders')&&r.request().method()==='POST'&&!hiddenFlag){
+        hiddenOrder=r.request().postDataJSON();
+        assert.equal(hiddenOrder.lines.length,1);
+        assert.equal(hiddenOrder.lines[0].offerId,'smoke-hidden-offer');
+        smokeStock.orders.push({orderId:'77881234-9abc-4def-8123-123456789abc',status:'formed',createdAt:'2026-01-02T10:00:00Z',...hiddenOrder});
+        return r.fulfill({status:200,json:smokeStock});
+      }
       if(url.pathname.endsWith('/inventory/counterparties/contact-fields')){
         return r.fulfill({status:200,json:{multiple:true}});
       }
@@ -513,8 +535,11 @@ try {
         return r.fulfill({status:201,json:counterpartyCreated});
       }
       const body=url.pathname.endsWith('/inventory/counterparties')?[{id:'smoke-company',name:'Тестовый контрагент',kind:'SUPPLIER',phone:'+79990000000',email:'orders@example.com',website:'https://example.com',extraPhones:['+79990000001'],extraEmails:['accounts@example.com'],extraLinks:[{type:'Instagram',url:'https://www.instagram.com/supplier/'},{type:'Telegram',url:'@supplier'},{type:'Telegram',url:'https://t.me/supplier_orders'}],priceLists:sourceLists()},{id:'smoke-company-2',name:'Второй контрагент',kind:'SUPPLIER'},{id:'smoke-company-3',name:'Без заказов',kind:'STORE'},...(counterpartyCreated?[counterpartyCreated]:[])]:
-        url.pathname.endsWith('/inventory/counterparties/smoke-company/catalog')?(url.searchParams.get('excluded')==='true'?{items:[{id:'smoke-hidden-catalog',name:'Скрытый краситель',brand:'Марка А',category:'Красители',unit:'шт.',listPrice:100}],count:1,pageSize:500}:{items:companyCatalogRows,count:3,pageSize:500}):
-        url.pathname.endsWith('/inventory/counterparties/smoke-company/catalog/link-status')?{statuses:[{catalogItemId:'smoke-catalog-a',status:'linked',itemId:'smoke-stock-a'},{catalogItemId:'smoke-catalog-b',status:'unlinked'},{catalogItemId:'smoke-catalog-c',status:'unlinked'}]}:
+        url.pathname.endsWith('/inventory/counterparties/smoke-company/catalog')?(()=>{
+          const items=url.searchParams.get('excluded')==='true'?[...(hiddenFlag?[hiddenFixture]:[]),untouchedHidden]:[...companyCatalogRows,...(!hiddenFlag?[hiddenFixture]:[])];
+          return {items,count:items.length,pageSize:500};
+        })():
+        url.pathname.endsWith('/inventory/counterparties/smoke-company/catalog/link-status')?{statuses:[{catalogItemId:'smoke-catalog-a',status:'linked',itemId:'smoke-stock-a'},{catalogItemId:'smoke-catalog-b',status:'unlinked'},{catalogItemId:'smoke-catalog-c',status:'unlinked'},...(!hiddenFlag?[{catalogItemId:hiddenFixture.id,status:'linked',itemId:'smoke-stock-a'}]:[])]}:
         url.pathname.endsWith('/inventory/counterparties/smoke-company-2/catalog')?{items:[{id:'smoke-catalog-d',name:'Оксидант компании 2',brand:'Марка В',category:'Оксиданты',unit:'шт.',listPrice:150}],count:1,pageSize:500}:
         url.pathname.endsWith('/inventory/counterparties/smoke-company-2/catalog/link-status')?{statuses:[{catalogItemId:'smoke-catalog-d',status:'linked',itemId:'smoke-stock-b'}]}:
         url.pathname.endsWith('/inventory')?(quickSaleUiFixture?{...smokeStock,items:[
@@ -1437,6 +1462,13 @@ try {
   assert.equal(await mobileSKU.evaluate(node=>getComputedStyle(node.closest('tr').querySelector('[data-table-column="identity"]')).position),'sticky');
   await mobileCatalog.locator('[data-company-catalog-name-editor]').click();
   await mobileSKU.waitFor({state:'detached'});
+  await mobileCatalogSearch.fill('');
+  await mobileCatalog.locator('[data-company-hidden]').click();
+  await mobileCatalog.locator('[data-company-product-check="smoke-hidden-catalog"]').waitFor({state:'visible'});
+  assert.equal(await mobileCatalog.locator('[data-company-hidden]').getAttribute('aria-pressed'),'true');
+  assert.equal(await mobileCatalog.locator('.supplier-hidden-mode-title:visible').textContent(),'Скрытые позиции');
+  await mobileCatalog.locator('[data-company-hidden]').click();
+  await mobileCatalog.locator('[data-company-product-check="smoke-catalog-a"]').waitFor({state:'visible'});
   await mobileCatalog.evaluate(node=>node.v2Close?.());
   await mobileCatalog.waitFor({state:'detached'});
   console.log('PASS: mobile supplier opens one hierarchical catalog with fixed name and matching tools');
@@ -1722,15 +1754,33 @@ try {
   assert.deepEqual(await profileEditor.locator('[data-link-row]').evaluateAll(nodes=>nodes.map(node=>[node.querySelector('[name="linkType"]').value,node.querySelector('[name="linkUrl"]').value])),[['Сайт','https://example.com'],['Instagram','https://www.instagram.com/supplier/']]);
   await profileEditor.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await profileEditor.waitFor({state:'detached'});
-  await catalog.locator('[data-company-hidden]').click();
-  const hiddenCatalog=page.locator('.stock-supplier-catalog-q');
-  await hiddenCatalog.waitFor({state:'visible'});
-  assert.equal(await hiddenCatalog.locator('[data-company-product-check]').count(),1);
-  assert.equal(await hiddenCatalog.locator('[data-stock-supplier-quantity],[data-stock-supplier-name]').count(),0);
-  await hiddenCatalog.locator('[data-company-product-check]').check();
-  assert.equal(await hiddenCatalog.locator('[data-stock-supplier-create-selected]').textContent(),'Восстановить');
-  await hiddenCatalog.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
-  await hiddenCatalog.waitFor({state:'detached'});
+  const hiddenMode=catalog.locator('[data-company-hidden]');
+  await catalog.locator('[data-company-catalog-name-editor]').evaluate(node=>node.dataset.testPreserved='true');
+  await hiddenMode.click();
+  const hiddenCheck=catalog.locator('[data-company-product-check="smoke-hidden-catalog"]');
+  await hiddenCheck.waitFor({state:'visible'});
+  assert.equal(await hiddenMode.getAttribute('aria-pressed'),'true');
+  assert.equal(await catalog.locator('.supplier-hidden-mode-title:visible').textContent(),'Скрытые позиции');
+  assert.equal(await catalog.locator('[data-company-catalog-name-editor]').getAttribute('data-test-preserved'),'true','Same toolbar DOM');
+  assert.equal(await page.locator('.stock-supplier-catalog-q').count(),0);
+  await catalog.locator('[data-company-catalog-name-editor]').click();
+  await page.locator('[data-stock-supplier-column="availability"]').check();
+  await page.locator('[data-inline-editor-enter]').click();
+  await catalog.locator('[data-stock-supplier-available="smoke-hidden-catalog"]').check();
+  await catalog.locator('[data-company-catalog-name-save]').click();
+  await page.waitForFunction(()=>document.querySelector('[data-company-hidden]')?.getAttribute('aria-pressed')==='true'&&!document.querySelector('[data-stock-supplier-editing]'));
+  assert.equal(hiddenFixture.supplierAvailable,true);
+  assert.deepEqual(hiddenWrites.map(write=>write.excluded),[false,true],'Saving availability leaves the row hidden');
+  smokeStock.items[0].supplierOffers.push({offerId:'smoke-hidden-offer',counterpartyId:'smoke-company',catalogItemId:hiddenFixture.id,supplier:'Тестовый контрагент'});
+  await catalog.locator('[data-stock-supplier-quantity="smoke-hidden-catalog"]').fill('2');
+  await catalog.locator('[data-stock-supplier-create-selected]').click();
+  await hiddenCheck.waitFor({state:'detached'});
+  assert.equal(hiddenOrder.lines[0].packages,2);
+  assert.deepEqual(hiddenWrites.map(write=>write.excluded),[false,true,false],'Ordering restores only the ordered row');
+  assert.equal(await catalog.locator('[data-company-product-check="smoke-hidden-other"]').count(),1);
+  await hiddenMode.click();
+  await hiddenCheck.waitFor({state:'visible'});
+  assert.equal(await hiddenMode.getAttribute('aria-pressed'),'false');
   await catalog.evaluate(node=>node.v2Close?.());
   await catalog.waitFor({state:'detached'});
   console.log('PASS: split counterparties opens the full grouped catalog Z');
