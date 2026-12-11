@@ -1,7 +1,7 @@
 import { stockIdentifierPairs, stockIdentityLabel } from './stock-identity.js';
 import {bindDesktopTableEnter,inlineEditorMenuFooter, prepareInlineEditorAnchor,bindInlineEditorEnter} from '../../ui/lists/inline-editor.js';
 import {inventoryDesktop,inventoryDesktopHeader,inventoryDesktopFilter,inventoryDesktopSort,inventoryTable,inventoryRowButton,applyInventoryTableHierarchy} from './desktop.js';
-import {DATA_EXCHANGE_ICON,VIEW_ICON,BULK_ICON,desktopExcelActionLabel} from '../../ui/buttons/index.js';
+import {DATA_EXCHANGE_ICON,VIEW_ICON,BULK_ICON,STORAGE_ADD_ICON,desktopExcelActionLabel} from '../../ui/buttons/index.js';
 import {bindDesktopRailControls} from '../../ui/v2/horizontal-affordance.js';
 import {
   actionBlock, button, compactButton, emptyState, field, textareaField, modal, mountModal, openNotice, datePicker, initDatePickers,
@@ -1078,6 +1078,18 @@ function openStockSupplierBrand(company,brand,categories,onLinked,{zLayer=null,z
               });
 
   };
+  const openViewApply=anchor=>{
+          if(busy||orderUncertain||editingNames||hiddenCatalog||!selected.size)return;
+          const eye=compactButton({kind:'hidden'}).match(/<svg[\s\S]*?<\/svg>/)?.[0]||'';
+          const popup=mountModal(anchor,modal('<div class="people-action-menu" aria-label="Что применить">'+
+            button(STORAGE_ADD_ICON+'<span>Добавить в остатки</span>',{variant:'secondary',data:'data-company-catalog-choice="stock"'})+
+            button(eye+'<span>Скрыть</span>',{variant:'secondary',data:'data-company-catalog-choice="hide"'})+'</div>',{variant:'x',title:'Что применить',surface:'app',xRole:'action',className:'people-action-popup'}));
+          popup?.querySelectorAll('[data-company-catalog-choice]').forEach(control=>control.addEventListener('click',()=>{
+            popup.v2Close?.();
+            if(control.dataset.companyCatalogChoice==='hide')confirmHide();
+            else void applySelection(false);
+          }));
+  };
   const openBulkDraft=anchor=>{
     if(!editingNames||busy||orderUncertain||!selected.size)return;
     const dropdown=(name,label,options)=>'<label class="field"><span>'+label+'</span><select class="ui-select__control" name="'+name+'">'+options.map(([value,text])=>'<option value="'+escapeHtml(value)+'">'+escapeHtml(text)+'</option>').join('')+'</select></label>';
@@ -1148,11 +1160,11 @@ function openStockSupplierBrand(company,brand,categories,onLinked,{zLayer=null,z
     }
     if(create){
       if(zLayer){
-        const mode=!selected.size?'':editingNames?'bulk':ordering.length?'order':hiddenCatalog?'restore':'hide';
+        const mode=!selected.size?'':editingNames?'bulk':ordering.length?'order':hiddenCatalog?'restore':'actions';
         create.dataset.companyCatalogMainAction=mode;
         create.toggleAttribute('data-stock-supplier-create-selected',mode==='order');
         create.toggleAttribute('data-company-catalog-bulk',Boolean(mode)&&mode!=='order');
-        create.textContent=mode==='bulk'?'Применить':mode==='restore'?'Восстановить':mode==='hide'?'Скрыть':mobileCatalog?'Заказать':'Заказ';
+        create.textContent=mode==='bulk'?'Применить':mode==='restore'?'Восстановить':mode==='actions'?'Применить':mobileCatalog?'Заказать':'Заказ';
         create.hidden=!mode;
       }else create.textContent=ordering.length?'Заказ':'Остатки';
       if(orderRow)orderRow.hidden=create.hidden&&saveNamesControl?.hidden!==false&&!hiddenCatalog;
@@ -1349,7 +1361,7 @@ function openStockSupplierBrand(company,brand,categories,onLinked,{zLayer=null,z
        case 'order': if(!editingNames&&[...selected].some(id=>stockSupplierOrderQuantity(quantities.get(id))>0))void applySelection(true);break;
        case 'bulk': openBulkDraft(event.currentTarget);break;
        case 'restore': void restoreSelected();break;
-       case 'hide': confirmHide();break;
+       case 'actions': openViewApply(event.currentTarget);break;
      }
    });
   search?.addEventListener('input',render);
