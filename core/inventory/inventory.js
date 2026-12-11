@@ -731,6 +731,11 @@ function openMovementDocument(root,{movement,kind,record,onSaved,movementRequest
   const layer=mountModal(root,modal(markup,{title:kind?movementTitle({kind}):'Движение',variant:'q',surface:'app',className:(desktop?'inventory-movement-desktop-q ':'')+'inventory-movement-document-q'+(sharedCatalog?' inventory-inline-movement-catalog-q':'')}));
   if(!layer)return;
   const form=layer.querySelector('[data-inventory-movement-form]'),host=form.querySelector('[data-movement-document-table]');
+  if(desktop&&sharedCatalog){
+    form.closest('[data-v2-q-body]')?.setAttribute('data-q-sticky-catalog','');
+    form.setAttribute('data-q-sticky-catalog-content','');
+    form.querySelector('[data-movement-document-summary]')?.setAttribute('data-q-sticky-catalog-totals','');
+  }
   const add=form.querySelector('[data-movement-document-add]'),save=form.querySelector('[data-inventory-movement-save]'),errorHost=form.querySelector('[data-inventory-movement-error]');
   const count=form.querySelector('[data-movement-document-count]'),supplierHost=form.querySelector('[data-movement-supplier-host]');
   if(desktop)movementDesktopQAction(layer,save,form);
@@ -770,8 +775,8 @@ function openMovementDocument(root,{movement,kind,record,onSaved,movementRequest
     save.disabled=busy||!actualKind||!activeRows().size;
     count.textContent=inlineCatalog?mobileItems.length+' / '+activeRows().size:String(activeRows().size);
     if(inlineCatalog){
-      for(const row of host.querySelectorAll('[data-movement-mobile-item]')){
-        const chosen=activeRows().has(row.dataset.movementMobileItem);
+      for(const row of host.querySelectorAll('[data-movement-catalog-item]')){
+        const chosen=activeRows().has(row.dataset.movementCatalogItem);
         row.toggleAttribute('data-inventory-movement-row',chosen);
         const check=row.querySelector('[data-movement-mobile-check]');if(check){check.checked=chosen;check.disabled=busy;}
       }
@@ -804,17 +809,38 @@ function openMovementDocument(root,{movement,kind,record,onSaved,movementRequest
     mobileVisible=sortItems(mobileItems.filter(item=>(!needle||itemSearchText(item).includes(needle))&&mobileFilters.every(({key})=>!mobileValues[key]||String(item[key]??'').trim()===mobileValues[key])),mobileSort,true);
     const visibleIds=new Set(mobileVisible.map(item=>String(item.itemId)));
     const rendered=sortItems(mobileItems.filter(item=>visibleIds.has(String(item.itemId))||activeRows().has(String(item.itemId))),mobileSort,true);
+    const levels=stockOperationLevels(mobileCriteria,'',stockDisplayLevels(stockNestedCriteria(mobileCriteria),mobileGrouping));
+    if(desktop){
+      const ids=new Set(activeRows().keys());
+      const cell=(item,render)=>render(item,activeRows().get(String(item.itemId))||newDraft(item));
+      host.innerHTML=inventoryTable(rendered,[
+        {key:'select',label:'',narrow:true,render:item=>compactCheck({checked:ids.has(String(item.itemId)),aria:'Выбрать '+item.name,data:'data-movement-mobile-check="'+escapeHtml(item.itemId)+'"'})},
+        {key:'name',label:'Наименование',render:item=>movementItemName(item)+'<small class="ui-list__secondary">'+escapeHtml(stocktakeBalanceLabel(item,stockTableBalanceValues(item,warehouse()||INVENTORY_TOTAL_SCOPE)))+'</small>'},
+        {key:'quantity',label:'Кол-во',narrow:true,render:item=>cell(item,quantityField)},
+        {key:'unit',label:'Ед.',narrow:true,render:item=>cell(item,(product,draft)=>showContainers(product,draft)?containerField(product,draft):unitField(product,draft))},
+      ],'Позиции движения');
+      host.querySelectorAll('tbody tr').forEach((row,index)=>{
+        const item=rendered[index],id=String(item.itemId),draft=activeRows().get(id)||newDraft(item);
+        Object.assign(row.dataset,{movementCatalogItem:id,itemId:id,quantityUnit:draft.unit,rowDirection:draft.direction||''});
+      });
+      mobileMembership=applyInventoryTableHierarchy(host,rendered,levels,mobileExpanded,ids,{
+        rowSelector:'[data-movement-mobile-check]',rowId:control=>control.dataset.movementMobileCheck,
+        groupAttribute:'data-movement-mobile-group',openAll:true,countColumns:2,
+      });
+      sync();
+      return;
+    }
     host.innerHTML=mobileCatalogTable(rendered,'data-movement-mobile-list',item=>{
       const id=String(item.itemId),draft=activeRows().get(id)||newDraft(item);
       const scope=warehouse()||INVENTORY_TOTAL_SCOPE;
       const identity=list({className:'ui-list--dense',items:[{title:item.name,secondary:stocktakeBalanceLabel(item,stockTableBalanceValues(item,scope))}]});
-      return mobileCatalogRow({attribute:'data-movement-mobile-item="'+escapeHtml(id)+'" data-item-id="'+escapeHtml(id)+'" data-quantity-unit="'+escapeHtml(draft.unit)+'" data-row-direction="'+escapeHtml(draft.direction||'')+'"',
+      return mobileCatalogRow({attribute:'data-movement-mobile-item="'+escapeHtml(id)+'" data-movement-catalog-item="'+escapeHtml(id)+'" data-item-id="'+escapeHtml(id)+'" data-quantity-unit="'+escapeHtml(draft.unit)+'" data-row-direction="'+escapeHtml(draft.direction||'')+'"',
         check:compactCheck({checked:activeRows().has(id),aria:'Выбрать '+item.name,data:'data-movement-mobile-check="'+escapeHtml(id)+'"'}),identity,
         cells:'<div class="inventory-order-mobile-quantity">'+quantityField(item,draft)+'</div><div class="inventory-order-mobile-quantity">'+(showContainers(item,draft)?containerField(item,draft):unitField(item,draft))+'</div>'});
     });
     const container=host.querySelector('[data-movement-mobile-list]');
     const nodes=new Map([...host.querySelectorAll('[data-movement-mobile-item]')].map(node=>[node.dataset.movementMobileItem,node]));
-    mobileMembership=groupMobileCatalogRows(container,mobileVisible,stockOperationLevels(mobileCriteria,'',stockDisplayLevels(stockNestedCriteria(mobileCriteria),mobileGrouping)),{nodes,selected:new Set(activeRows().keys()),expanded:mobileExpanded,criteria:mobileCriteria,visibleIds,groupAttribute:'data-movement-mobile-group'});
+    mobileMembership=groupMobileCatalogRows(container,mobileVisible,levels,{nodes,selected:new Set(activeRows().keys()),expanded:mobileExpanded,criteria:mobileCriteria,visibleIds,groupAttribute:'data-movement-mobile-group'});
     sync();
   };
   const render=()=>{
@@ -846,7 +872,7 @@ function openMovementDocument(root,{movement,kind,record,onSaved,movementRequest
     if(!remove||busy)return;activeRows().delete(remove.dataset.movementRemove);render();
   });
   const capture=event=>{
-    const target=event.target,tr=target.closest('[data-inventory-movement-row],[data-movement-mobile-item]');
+    const target=event.target,tr=target.closest('[data-inventory-movement-row],[data-movement-catalog-item]');
     if(!tr||busy||!(target.matches('[data-movement-quantity],[data-movement-containers]')||target.name?.startsWith('movementUnit-')))return;
     if(inlineCatalog&&!activeRows().has(tr.dataset.itemId))selectMobile(tr.dataset.itemId,true,false);
     const draft=activeRows().get(tr.dataset.itemId);
@@ -868,6 +894,7 @@ function openMovementDocument(root,{movement,kind,record,onSaved,movementRequest
       ids.forEach(id=>selectMobile(id,check.checked));render();
     });
     const tools=layer.ownerDocument.createElement('div');tools.className='ui-header-query';tools.setAttribute('data-v2-layer-gesture-ignore','');
+    if(desktop)tools.setAttribute('data-desktop-q-secondary-tools','');
     tools.innerHTML=stockSearchField('','data-movement-document-search')+compactButton({kind:'filter',data:'data-movement-document-filter aria-pressed="false"',aria:'Фильтр'})+compactButton({kind:'sort',data:'data-movement-document-sort',aria:'Сортировка'});
     layer.querySelector('[data-v2-q-header-content]')?.append(tools);
     mobileSearch=tools.querySelector('[data-movement-document-search]');mobileSearch?.addEventListener('input',render);

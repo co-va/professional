@@ -1836,10 +1836,23 @@ try {
   await phoneMovement.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await phoneMovement.waitFor({state:'detached'});
   console.log('PASS: Mobile Z1 query, direct operation menu, common table selection and filtered draft retention');
-  const checkInlineMovementCatalog=async receipt=>{
+  const checkInlineMovementCatalog=async (receipt,{desktop=false}={})=>{
     const search=receipt.locator('[data-movement-document-search]');
     await search.waitFor({state:'visible'});
     assert.equal(await receipt.locator('[data-movement-document-add]').count(),0,'No intermediate picker');
+    if(desktop){
+      const headers=receipt.locator('[data-movement-document-table] thead th');
+      assert.deepEqual(await headers.allTextContents(),['','Наименование','Кол-во','Ед.']);
+      assert.equal(await headers.nth(1).evaluate(node=>getComputedStyle(node).backgroundColor),'rgb(224, 214, 214)');
+      const rows=await receipt.evaluate(sheet=>{
+        const save=sheet.querySelector('[data-inventory-movement-save]').getBoundingClientRect();
+        const query=sheet.querySelector('[data-desktop-q-secondary-tools]').getBoundingClientRect();
+        return [save.bottom<=query.top,query.height>0];
+      });
+      assert.deepEqual(rows,[true,true],'Save and query are in separate, non-overlapping rows');
+    }else{
+      assert.equal(await receipt.locator('[data-movement-document-table] thead').count(),0,'Keep mobile catalog presentation');
+    }
     const count=receipt.locator('[data-movement-document-count]');
     assert.match(await count.textContent(),/^\d+ \/ 0$/);
     const sticky=await receipt.evaluate(sheet=>{
@@ -1855,12 +1868,16 @@ try {
       const before=[top(summary),top(note),top(search),body.scrollTop];
       body.scrollTop+=70;
       const after=[top(summary),top(note),top(search),body.scrollTop];
+      const nativeHeader=sheet.querySelector('[data-movement-document-table] th');
+      const clipped=top(summary)-top(body)<=1;
+      const headerBelow=nativeHeader ? Math.abs(top(nativeHeader)-summary.getBoundingClientRect().bottom)<=2 : true;
+      const opaque=getComputedStyle(summary).backgroundColor==='rgb(245, 245, 243)';
       body.scrollTop=0;tail.remove();
-      return [Math.abs(before[0]-after[0])<1,after[1]<before[1]-50,Math.abs(before[2]-after[2])<1,after[3]>before[3]];
+      return [Math.abs(before[0]-after[0])<1,after[1]<before[1]-50,Math.abs(before[2]-after[2])<1,after[3]>before[3],clipped,headerBelow,opaque];
     });
-    assert.deepEqual(sticky,[true,true,true,true],'Movement note scrolls up; query and counter stay visible');
+    assert.deepEqual(desktop?sticky:sticky.slice(0,4),desktop?[true,true,true,true,true,true,true]:[true,true,true,true],'Pinned counter is opaque, flush with the clip edge, and above the native header');
     await search.fill('Тестовый краситель');
-    assert.equal(await receipt.locator('[data-movement-mobile-item="smoke-stock-b"]').count(),0);
+    assert.equal(await receipt.locator('[data-movement-catalog-item="smoke-stock-b"]').count(),0);
     await receipt.locator('[data-movement-mobile-check="smoke-stock-a"]').check();
     assert.match(await count.textContent(),/^\d+ \/ 1$/);
     assert.equal(await receipt.locator('[name="quantity-smoke-stock-a"]').count(),1);
@@ -1885,7 +1902,7 @@ try {
   const movementSave=movementQ.locator('[data-inventory-movement-save]');
   await movementQ.waitFor({state:'visible'});
   assert.equal(await movementSave.isDisabled(),true,'Empty document cannot be saved');
-  await checkInlineMovementCatalog(movementQ);
+  await checkInlineMovementCatalog(movementQ,{desktop:true});
   console.log('PASS: receipt inline search, selection and sticky counter desktop');
   assert.equal(await movementQ.locator('[data-movement-status-host], [name="movementStatus"]').count(),0,'No purpose selector');
   const selectMovement=async(name,value)=>{
@@ -1916,13 +1933,15 @@ try {
   await movementCalendar.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await movementQ.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await movementQ.waitFor({state:'detached'});
+  await page.setViewportSize({width:1024,height:768});
   await page.locator('[data-inventory-add-movement]').click();
   await page.locator('[data-movement-operation="CONSUMPTION"]').click();
   await movementQ.waitFor({state:'visible'});
-  await checkInlineMovementCatalog(movementQ);
+  await checkInlineMovementCatalog(movementQ,{desktop:true});
   await movementQ.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await movementQ.waitFor({state:'detached'});
-  console.log('PASS: consumption inline search, selection and sticky counter desktop');
+  console.log('PASS: consumption inline search, selection, desktop native header and sticky counter at tablet width');
+  await page.setViewportSize({width:1280,height:900});
   await page.locator('[data-inventory-add-movement]').click();
   await page.locator('[data-movement-operation="WRITE_OFF"]').click();
   await movementQ.waitFor({state:'visible'});
