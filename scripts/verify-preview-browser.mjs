@@ -1365,11 +1365,12 @@ try {
     assert.ok(await mobileCatalog.locator('['+control+']').isVisible(),control+' is visible on mobile');
   const catalogOrder=mobileCatalog.locator('[data-stock-supplier-create-selected]');
   assert.equal(await catalogOrder.isVisible(),false,'Order stays hidden until a quantity is selected');
-  const topProfile=await mobileCatalog.locator('[data-company-profile]').boundingBox();
-  const exchange=await mobileCatalog.locator('[data-company-upload]').boundingBox();
-  const editor=await mobileCatalog.locator('[data-company-catalog-name-editor]').boundingBox();
-  const eye=await mobileCatalog.locator('[data-company-hidden]').boundingBox();
-  assert.ok(topProfile.x<eye.x&&eye.x<editor.x&&editor.x<exchange.x&&Math.abs(topProfile.y-exchange.y)<3,'Profile and hidden on the left; editor and exchange on the right '+JSON.stringify({topProfile,eye,editor,exchange}));
+  const actionsGeometry=await mobileCatalog.evaluate(node=>{
+    const rect=selector=>node.querySelector(selector).getBoundingClientRect().toJSON();
+    return {profile:rect('[data-company-profile]'),eye:rect('[data-company-hidden]'),editor:rect('[data-company-catalog-name-editor]'),exchange:rect('[data-company-upload]')};
+  });
+  const {profile,eye,editor,exchange}=actionsGeometry;
+  assert.ok(profile.x<eye.x&&eye.right<editor.x&&editor.x<exchange.x&&Math.abs((profile.top+profile.bottom)-(exchange.top+exchange.bottom))<4,'Header groups and vertical centers '+JSON.stringify(actionsGeometry));
   const supplierGroup=mobileCatalog.locator('tr[data-table-group-level="system"] details').first();
   await supplierGroup.locator('summary').click();
   assert.equal(await supplierGroup.evaluate(node=>node.open),false,'Manufacturer collapses in place');
@@ -1412,9 +1413,11 @@ try {
   await orderQuantity.fill('2');
   await catalogOrder.waitFor({state:'visible'});
   assert.equal(await catalogOrder.textContent(),'Заказать');
-  const activeOrder=await catalogOrder.boundingBox();
-  const queryBox=await mobileCatalogSearch.boundingBox();
-  assert.ok(Math.abs(activeOrder.x+activeOrder.width-exchange.x-exchange.width)<3&&activeOrder.y>exchange.y&&activeOrder.y<queryBox.y,'Order appears at the right of the header, above search '+JSON.stringify({activeOrder,exchange,queryBox}));
+  const orderGeometry=await mobileCatalog.evaluate(node=>{
+    const rect=selector=>node.querySelector(selector).getBoundingClientRect().toJSON();
+    return {order:rect('[data-stock-supplier-create-selected]'),exchange:rect('[data-company-upload]'),search:rect('[name="stockSupplierSearch"]')};
+  });
+  assert.ok(Math.abs(orderGeometry.order.right-orderGeometry.exchange.right)<3&&orderGeometry.order.top>orderGeometry.exchange.top&&orderGeometry.order.top<orderGeometry.search.top,'Order is right-aligned above search '+JSON.stringify(orderGeometry));
   await orderQuantity.fill('');
   await catalogOrder.waitFor({state:'hidden'});
   await mobileCatalogRow.locator('[data-company-product-check]').uncheck();
