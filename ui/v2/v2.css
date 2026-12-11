@@ -2359,7 +2359,7 @@
 @media (min-width:768px) and (min-height:600px){
  .v2-app--workspace [data-v2-q-body][data-q-sticky-catalog]{--v2-desktop-q-content-start:calc(var(--v2-desktop-q-title-height) + var(--v2-desktop-q-tool-height) + var(--v2-desktop-q-secondary-tool-height));display:block;min-height:0;overflow-y:auto;overscroll-behavior:contain}
  .v2-app--workspace [data-v2-q-header] [data-stock-document-query][data-desktop-q-secondary-tools]>.ui-search-field{flex:0 1 270px;width:min(270px,100%);min-width:0}
- .v2-app--workspace [data-v2-q-header] [data-stock-document-query][data-desktop-q-secondary-tools]>.ui-compact-button:first-of-type{margin-inline-start:auto}
+ .v2-app--workspace [data-v2-q-header] [data-stock-document-query][data-desktop-q-secondary-tools]{justify-content:flex-start;gap:var(--v2-desktop-q-button-gap,6px)}
  .v2-app--workspace [data-v2-q-body][data-q-sticky-catalog] [data-q-sticky-catalog-content]{display:flex;flex-direction:column;overflow:visible;padding-block-start:var(--v2-surface-header-spacing,12px);row-gap:var(--v2-surface-header-spacing,12px)}
  .v2-app--workspace [data-v2-q-body][data-q-sticky-catalog] [data-q-sticky-catalog-totals]{position:sticky;top:0;z-index:10;background:var(--v2-inner-surface,#F5F5F3);isolation:isolate}
  /* Clip the standard outer corners without creating another scroll container. */

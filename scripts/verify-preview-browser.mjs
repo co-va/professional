@@ -750,7 +750,7 @@ try {
         const mark=checkMark.getBoundingClientRect();
         const sc=select.getBoundingClientRect();
         return [sr.width<=271&&sr.width<qr.width-65,
-          Math.abs(icons[icons.length-1].getBoundingClientRect().right-qr.right)<=3,
+          [icons[0].getBoundingClientRect().left-sr.right,icons[1].getBoundingClientRect().left-icons[0].getBoundingClientRect().right].every(gap=>gap>=-1&&gap<=12),
           nr.top-qr.bottom>=8,cr.top-nr.bottom>=6,cutHeaders,
           sc.width>=43&&mark.width>20&&mark.left>=sc.left&&mark.right<=sc.right&&getComputedStyle(select).textOverflow==='clip',
           [...frame.querySelectorAll('[data-stock-measure-heading]')].every(node=>{
