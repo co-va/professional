@@ -2369,9 +2369,11 @@
  .v2-app--workspace [data-v2-q-body][data-q-sticky-catalog] .ui-data-table thead th{position:static}
  .v2-app--workspace [data-v2-q-body][data-q-sticky-catalog] .ui-data-table :is(th,td)[data-table-column="select"]{box-sizing:border-box;width:var(--h-list-row,44px);min-width:var(--h-list-row,44px);padding-inline:0;text-align:center;text-overflow:clip}
  .v2-app--workspace [data-v2-q-body][data-q-sticky-catalog] [data-table-column="select"]>.ui-compact-check{width:var(--ui-compact-size);min-width:var(--ui-compact-size);margin-inline:auto}
- .v2-app--workspace [data-v2-q-body][data-q-sticky-catalog] [data-inventory-transfer-rows] [data-table-column="count"]{width:112px}
- .v2-app--workspace [data-v2-q-body][data-q-sticky-catalog] [data-inventory-transfer-rows] [data-table-column="amount"]{width:100px}
+ .v2-app--workspace [data-v2-q-body][data-q-sticky-catalog] [data-inventory-transfer-rows] [data-table-column="count"]{width:104px}
+ .v2-app--workspace [data-v2-q-body][data-q-sticky-catalog] [data-inventory-transfer-rows] [data-table-column="amount"]{width:80px}
  .v2-app--workspace [data-v2-q-body][data-q-sticky-catalog] [data-stock-measure-heading]>span{display:block;line-height:1.15}
+ .v2-app--workspace [data-v2-q-body][data-q-sticky-catalog] :is([data-inventory-transfer-rows],[data-stock-audit-table]) .field>span:empty{display:none}
+ .v2-app--workspace [data-v2-q-body][data-q-sticky-catalog] :is([data-inventory-transfer-rows],[data-stock-audit-table]) input[type="number"]{box-sizing:border-box;height:28px;min-height:28px;max-height:28px;padding-block:2px}
  .v2-app--workspace [data-v2-q-body][data-q-sticky-catalog] .ui-data-table thead th:first-child{border-start-start-radius:var(--radius-control,14px)}
  .v2-app--workspace [data-v2-q-body][data-q-sticky-catalog] .ui-data-table thead th:last-child{border-start-end-radius:var(--radius-control,14px)}
 }

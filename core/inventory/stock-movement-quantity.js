@@ -92,3 +92,24 @@ export function movementDocumentUnit(item,kind,correcting=false){
   }
   return canonicalInventoryUnit(item.consumeUnit)||canonicalInventoryUnit(stored)||'';
 }
+
+/** A write-off is entered as one amount: stock units, or known whole pieces. */
+export function writeOffMovementUnits(item){
+  const stock=canonicalInventoryUnit(item.unit);
+  if(!stock)return [String(item.unit??'').trim()].filter(Boolean);
+  if(stock!=='г'&&stock!=='мл')return [stock];
+  const receipt=canonicalInventoryUnit(item.receiptUnit);
+  const pieceRule=(item.conversionRules||[]).some(rule=>canonicalInventoryUnit(rule.unit)==='шт.'&&Number(rule.stockPerUnit)>0);
+  const gross=Number(String(item.grossWeight??'').replace(',','.'));
+  const tare=Number(String(item.tareWeight??'').replace(',','.'));
+  const net=item.grossWeight!=null&&item.tareWeight!=null?gross-tare:null;
+  const tube=item.containerMode!=='NONE'&&receipt!=='уп.'&&
+    (receipt==='шт.'||(net>0&&tare>0)||Number(item.containerCount)>0);
+  if(!pieceRule&&!tube)return [stock];
+  try{
+    const factor=stockQuantityForUnit({...item,netPackageWeight:net},1,'шт.',false);
+    if(!(factor>0)||(!pieceRule&&receipt!=='шт.'&&stock==='г'&&net>0&&Math.abs(factor-net)>=0.001))return [stock];
+    if(!pieceRule&&!(net>0)&&Number(item.packageQuantity)===1)return [stock];
+    return [stock,'шт.'];
+  }catch{return [stock];}
+}

@@ -735,8 +735,15 @@ try {
         const headers=[...frame.querySelectorAll('thead th:not([data-table-column="select"])')];
         const wholeWords=headers.every(th=>{
           const cell=th.getBoundingClientRect();
-          const range=document.createRange();range.selectNodeContents(th);
-          return [...range.getClientRects()].filter(r=>r.width>0).every(r=>r.left>=cell.left-1&&r.right<=cell.right+1);
+          // Measure text nodes, not the full-width child block, within its actual column.
+          const inner=document.createTreeWalker(th,NodeFilter.SHOW_TEXT);
+          const range=document.createRange();
+          for(let node=inner.nextNode();node;node=inner.nextNode()){
+            if(!node.textContent.trim())continue;
+            range.selectNodeContents(node);
+            if([...range.getClientRects()].some(r=>r.width>0&&(r.left<cell.left-1||r.right>cell.right+1)))return false;
+          }
+          return true;
         });
         const select=frame.querySelector('[data-table-column="select"]');
         const mark=select.querySelector('.ui-compact-check__mark').getBoundingClientRect();
@@ -814,6 +821,13 @@ try {
     assert.equal(await q.locator('[data-stock-audit-table] table').count(),mobile?0:1,'Desktop native table; mobile compact operation list');
     assert.equal(await q.locator('[data-stock-mobile-table-scroll]').count(),0,'Stocktake never uses the horizontal editor');
     assert.equal(await q.locator('[name="stockAuditNote"]').count(),1,'Document note');
+    if(!mobile){
+      const shape=await q.locator('[data-stock-audit-table] input[type="number"]').first().evaluate(input=>{
+        const field=input.getBoundingClientRect(),cell=input.closest('td').getBoundingClientRect();
+        return [Math.round(field.height),field.top>=cell.top,field.bottom<=cell.bottom];
+      });
+      assert.deepEqual(shape,[28,true,true],'The complete numeric input border fits the stocktake row');
+    }
     if(!mobile)assert.ok(await q.locator('[data-stock-audit-table] .ui-data-table').evaluate(frame=>{
       const table=frame.querySelector('table');
       return table.getBoundingClientRect().width<=frame.clientWidth+1&&frame.scrollWidth<=frame.clientWidth+1;
@@ -1946,7 +1960,7 @@ try {
   await phoneMovement.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await phoneMovement.waitFor({state:'detached'});
   console.log('PASS: Mobile Z1 query, direct operation menu, common table selection and filtered draft retention');
-  const checkInlineMovementCatalog=async (receipt,{desktop=false,unit='шт.',containers=false}={})=>{
+  const checkInlineMovementCatalog=async (receipt,{desktop=false,unit='шт.',containers=false,writeOff=false}={})=>{
     const search=receipt.locator('[data-movement-document-search]');
     await search.waitFor({state:'visible'});
     assert.equal(await receipt.locator('[data-movement-document-add]').count(),0,'No intermediate picker');
@@ -1966,8 +1980,13 @@ try {
     const count=receipt.locator('[data-movement-document-count]');
     assert.match(await count.textContent(),/^\d+ \/ 0$/);
     const tube=receipt.locator('[data-movement-catalog-item="smoke-stock-a"]');
-    assert.equal(await tube.locator('[data-movement-input-unit]').textContent(),unit,'Use the configured unit for this operation');
-    assert.equal(await tube.locator('[data-ui-select-trigger]').count(),0,'The unit is read-only');
+    if(writeOff){
+      assert.equal(await tube.locator('[name="movementWriteOffUnit-smoke-stock-a"]').inputValue(),unit);
+      assert.equal(await tube.locator('[data-movement-containers]').count(),0,'Write-off never asks for two amounts');
+    }else{
+      assert.equal(await tube.locator('[data-movement-input-unit]').textContent(),unit,'Use the configured unit for this operation');
+      assert.equal(await tube.locator('[data-ui-select-trigger]').count(),0,'The unit is read-only');
+    }
     await checkWarehouseScroll(receipt,{desktop,noteSelector:'[name="note"]',countSelector:'[data-movement-document-summary]',tableSelector:'[data-movement-document-table]'});
     await search.fill('Тестовый краситель');
     assert.equal(await receipt.locator('[data-movement-catalog-item="smoke-stock-b"]').count(),0);
@@ -2036,7 +2055,7 @@ try {
   await page.locator('[data-inventory-add-movement]').click();
   await page.locator('[data-movement-operation="WRITE_OFF"]').click();
   await movementQ.waitFor({state:'visible'});
-  await checkInlineMovementCatalog(movementQ,{desktop:true,unit:'г',containers:true});
+  await checkInlineMovementCatalog(movementQ,{desktop:true,unit:'г',writeOff:true});
   assert.equal(await movementQ.locator('[data-movement-status-host], [name="movementStatus"], [name="movementKind"]').count(),0,'No repeated operation selector');
   const second=movementQ.locator('[data-movement-mobile-check="smoke-stock-b"]');
   await second.check();
@@ -2044,7 +2063,8 @@ try {
   await second.uncheck();
   assert.match(await movementQ.locator('[data-movement-document-count]').textContent(),/ \/ 1$/);
   await selectMovement('storageLocationId','smoke-storage');
-  await movementQ.locator('[name="quantity-smoke-stock-a"]').fill('30');
+  await selectMovement('movementWriteOffUnit-smoke-stock-a','шт.');
+  await movementQ.locator('[name="quantity-smoke-stock-a"]').fill('1');
   await movementQ.locator('[name="note"]').fill('Тестовое списание');
   await movementSave.click();
   await movementQ.waitFor({state:'detached',timeout:15000});
@@ -2053,7 +2073,9 @@ try {
   assert.ok(!movementWrite?.recordId,'Manual write-off has no record linkage');
   assert.equal(movementWrite?.note,'Тестовое списание');
   assert.equal(movementWrite?.lines?.length,1);
-  assert.equal(movementWrite?.lines?.[0]?.quantity,30);
+  assert.equal(movementWrite?.lines?.[0]?.quantity,1);
+  assert.equal(movementWrite?.lines?.[0]?.quantityUnit,'шт.');
+  assert.equal(movementWrite?.lines?.[0]?.containerDelta,-1);
   assert.equal(movementWrite?.lines?.[0]?.storageLocationId,'smoke-storage');
   assert.equal(errors.length,0,errors.join('\n'));
   console.log('PASS: Desktop movement direction, counterparty and calendar, inline write-off selection and synthetic save');

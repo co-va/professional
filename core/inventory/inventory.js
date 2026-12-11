@@ -1,6 +1,6 @@
 import {applyNestedTableHierarchy} from '../../ui/page/page.js';
 import { stockIdentitySearchValues } from './stock-identity.js';
-import { movementDocumentUnit } from './stock-movement-quantity.js';
+import { movementDocumentUnit, writeOffMovementUnits } from './stock-movement-quantity.js';
 import { stocktakeUnits, stocktakeMeasure, stocktakeCountTotals, stocktakeBalanceLabel } from './stocktake-units.js';
 import {inventoryDesktop,inventoryDesktopHeader,inventoryDesktopFilter,inventoryDesktopSort,inventoryTable,inventoryRowButton,bindInventoryTableRows,applyInventoryTableHierarchy} from './desktop.js';
 import {DATA_EXCHANGE_ICON,GROUP_ICON,VIEW_ICON,STORAGE_ICON,BULK_ICON,ADD_ICON,OPERATIONS_MENU_ICON} from '../../ui/buttons/index.js';
@@ -549,13 +549,17 @@ function bindMovementSubmit({form,saveButton,errorHost,root,movement,record,move
           : ['CONSUMPTION', 'SALE', 'WRITE_OFF'].includes(actualKind);
         const consume = actualKind === 'CONSUMPTION' && !correcting;
         const receipt = actualKind === 'RECEIPT' && !correcting;
+        const writeOff = actualKind === 'WRITE_OFF' && !correcting;
         const inputUnit = consume || receipt ? movementDocumentUnit(item,actualKind) : element.dataset.quantityUnit || item.unit;
+        if(writeOff&&!writeOffMovementUnits(item).includes(inputUnit)){
+          errorHost.textContent='Проверьте единицу списания: '+item.name;return;
+        }
         if(!inputUnit){
           errorHost.textContent=(receipt?'Укажите единицу приёмки в карточке: ':'Укажите единицу расхода в карточке: ')+item.name;
           return;
         }
-        const wholeContainer = consume && ['шт.', 'уп.'].includes(inputUnit) && ['г', 'мл'].includes(item.unit);
-        if ((receipt || consume && (inputUnit === 'уп.' || wholeContainer))
+        const wholeContainer = (consume || writeOff) && ['шт.', 'уп.'].includes(inputUnit) && ['г', 'мл'].includes(movementUnitLabel(item.unit));
+        if ((receipt || writeOff || consume && (inputUnit === 'уп.' || wholeContainer))
             && ['шт.', 'уп.'].includes(inputUnit) && !Number.isSafeInteger(quantity)) {
           errorHost.textContent = 'Укажите целое количество упаковок или штук: ' + item.name;
           return;
@@ -569,7 +573,7 @@ function bindMovementSubmit({form,saveButton,errorHost,root,movement,record,move
         lines.push({
           itemId, quantity,
           // Core translates an explicitly different unit only once.
-          ...((consume || receipt) && inputUnit !== item.unit ? { quantityUnit: inputUnit } : {}),
+          ...((consume || receipt || writeOff) && inputUnit !== item.unit ? { quantityUnit: inputUnit } : {}),
           ...(tubeCount != null ? { containerDelta: outgoing ? -tubeCount : tubeCount }
             : receivedContainers != null ? { containerDelta: receivedContainers }
             : wholeContainer ? { containerDelta: -quantity } : {}),
@@ -772,13 +776,19 @@ function openMovementDocument(root,{movement,kind,record,onSaved,movementRequest
       }
     }
   };
-  const showContainers=(item,draft)=>isWeighedInventoryItem(item)&&(item.receiptUnit==='шт.'||Boolean(inventoryPackPieceCount(item)))&&
-    (['RETURN','WRITE_OFF'].includes(actualKind)||draft.containers!=='');
+  const writeOffEditor=actualKind==='WRITE_OFF'&&!correcting;
+  const showContainers=(item,draft)=>!writeOffEditor&&isWeighedInventoryItem(item)&&(item.receiptUnit==='шт.'||Boolean(inventoryPackPieceCount(item)))&&
+    (actualKind==='RETURN'||draft.containers!=='');
   const quantityField=(item,draft)=>field({name:'quantity-'+item.itemId,label:'',value:draft.quantity,type:'number',min:'0',step:'0.001',inputmode:'decimal',placeholder:!inlineCatalog?'—':movementUnitLabel(draft.unit),data:'data-movement-quantity'});
-  const unitField=(_item,draft)=>'<span data-movement-input-unit>'+escapeHtml(movementUnitLabel(draft.unit)||'Не задана')+'</span>';
+  const unitField=(item,draft)=>{
+    const choices=writeOffEditor?writeOffMovementUnits(item):[];
+    if(choices.length>1)return select({name:'movementWriteOffUnit-'+item.itemId,
+      value:draft.unit,aria:'Единица списания: '+item.name,options:choices.map(value=>({value,label:movementUnitLabel(value)}))});
+    return '<span data-movement-input-unit>'+escapeHtml(movementUnitLabel(draft.unit)||'Не задана')+'</span>';
+  };
   const containerField=(item,draft)=>field({name:'containers-'+item.itemId,label:'',value:draft.containers,type:'number',min:'0',step:'1',inputmode:'numeric',placeholder:!inlineCatalog?'—':'шт',data:'data-movement-containers'});
   const newDraft=(item,selected=false)=>{
-    const unit=movementDocumentUnit(item,actualKind,correcting);
+    const unit=writeOffEditor?writeOffMovementUnits(item)[0]||item.unit:movementDocumentUnit(item,actualKind,correcting);
     return {quantity:String(selected&&actualKind==='CONSUMPTION'&&unit===item.consumeUnit?item.consumeQuantity??'':''),unit,containers:'',direction:''};
   };
   const selectMobile=(id,checked,prefill=true)=>{
@@ -858,12 +868,20 @@ function openMovementDocument(root,{movement,kind,record,onSaved,movementRequest
   });
   const capture=event=>{
     const target=event.target,tr=target.closest('[data-inventory-movement-row],[data-movement-catalog-item]');
-    if(!tr||busy||!target.matches('[data-movement-quantity],[data-movement-containers]'))return;
+    const unitChange=writeOffEditor&&target.name?.startsWith('movementWriteOffUnit-');
+    if(!tr||busy||!(unitChange||target.matches('[data-movement-quantity],[data-movement-containers]')))return;
     if(inlineCatalog&&!activeRows().has(tr.dataset.itemId))selectMobile(tr.dataset.itemId,true,false);
     const draft=activeRows().get(tr.dataset.itemId);
     if(!draft)return;
     if(target.matches('[data-movement-quantity]'))draft.quantity=target.value;
     if(target.matches('[data-movement-containers]'))draft.containers=target.value;
+    if(unitChange&&draft.unit!==target.value){
+      const item=getInventoryItem(tr.dataset.itemId);
+      if(!item||!writeOffMovementUnits(item).includes(target.value))return;
+      draft.unit=target.value;draft.quantity='';tr.dataset.quantityUnit=target.value;
+      const field=tr.querySelector('[data-movement-quantity]');
+      if(field){field.value='';field.placeholder=movementUnitLabel(draft.unit);}
+    }
     if(inlineCatalog)sync();
   };
   host.addEventListener('input',capture);host.addEventListener('change',capture);
