@@ -74,6 +74,8 @@ assert.equal(movementDocumentUnit({...measuredTube,consumeUnit:'шт.'},'CONSUMP
 assert.equal(movementDocumentUnit(measuredTube,'RECEIPT',true),'г','Correction uses recorded stock unit');
 assert.equal(normalizePhysicalLines('RECEIPT',[{itemId:'tube',quantity:2,quantityUnit:'шт.'}],[measuredTube])[0].quantity,170,'Backend converts two pieces to documented stock grams');
 assert.deepEqual(writeOffMovementUnits(measuredTube),['г','шт.']);
+assert.deepEqual(writeOffMovementUnits({unit:'шт.',receiptUnit:'уп.',packageQuantity:10}),['шт.','уп.']);
+assert.deepEqual(writeOffMovementUnits({unit:'г',receiptUnit:'уп.',packageQuantity:850}),['г','уп.']);
 assert.deepEqual(writeOffMovementUnits({...measuredTube,packageQuantity:null}),['г']);
 assert.equal(normalizePhysicalLines('WRITE_OFF',[{itemId:'tube',quantity:1,quantityUnit:'шт.',containerDelta:-1}],[measuredTube])[0].quantity,85);
 assert.match(stock,/\(consume \|\| receipt \|\| writeOff\) && inputUnit !== item\.unit/);

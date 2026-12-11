@@ -93,23 +93,28 @@ export function movementDocumentUnit(item,kind,correcting=false){
   return canonicalInventoryUnit(item.consumeUnit)||canonicalInventoryUnit(stored)||'';
 }
 
-/** A write-off is entered as one amount: stock units, or known whole pieces. */
+
+/** A write-off is entered as one amount in the stock unit or a documented pack unit. */
 export function writeOffMovementUnits(item){
   const stock=canonicalInventoryUnit(item.unit);
   if(!stock)return [String(item.unit??'').trim()].filter(Boolean);
-  if(stock!=='г'&&stock!=='мл')return [stock];
   const receipt=canonicalInventoryUnit(item.receiptUnit);
-  const pieceRule=(item.conversionRules||[]).some(rule=>canonicalInventoryUnit(rule.unit)==='шт.'&&Number(rule.stockPerUnit)>0);
+  const hasRule=unit=>(item.conversionRules||[]).some(rule=>canonicalInventoryUnit(rule.unit)===unit&&Number(rule.stockPerUnit)>0);
+  const pieceRule=hasRule('шт.');
+  const measured=stock==='г'||stock==='мл';
   const gross=Number(String(item.grossWeight??'').replace(',','.'));
   const tare=Number(String(item.tareWeight??'').replace(',','.'));
   const net=item.grossWeight!=null&&item.tareWeight!=null?gross-tare:null;
-  const tube=item.containerMode!=='NONE'&&receipt!=='уп.'&&
+  const tube=measured&&item.containerMode!=='NONE'&&receipt!=='уп.'&&
     (receipt==='шт.'||(net>0&&tare>0)||Number(item.containerCount)>0);
-  if(!pieceRule&&!tube)return [stock];
-  try{
-    const factor=stockQuantityForUnit({...item,netPackageWeight:net},1,'шт.',false);
-    if(!(factor>0)||(!pieceRule&&receipt!=='шт.'&&stock==='г'&&net>0&&Math.abs(factor-net)>=0.001))return [stock];
-    if(!pieceRule&&!(net>0)&&Number(item.packageQuantity)===1)return [stock];
-    return [stock,'шт.'];
-  }catch{return [stock];}
+  const candidates=[...(pieceRule||tube?['шт.']:[]),...(receipt==='уп.'||hasRule('уп.')?['уп.']:[])];
+  return [stock,...candidates.filter(unit=>{
+    if(unit===stock)return false;
+    try{
+      const factor=stockQuantityForUnit({...item,netPackageWeight:net},1,unit,false);
+      if(!(factor>0))return false;
+      if(unit==='шт.'&&!pieceRule&&receipt!=='шт.'&&stock==='г'&&net>0&&Math.abs(factor-net)>=0.001)return false;
+      return unit!=='шт.'||pieceRule||net>0||Number(item.packageQuantity)!==1;
+    }catch{return false;}
+  })];
 }

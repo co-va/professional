@@ -570,13 +570,15 @@ function bindMovementSubmit({form,saveButton,errorHost,root,movement,record,move
           ? Number(inventoryPackPieceCount(item)) : receipt && inputUnit === 'шт.' ? 1 : 0;
         const receivedContainers = receipt && isWeighedInventoryItem(item) && knownPieces > 0
           ? quantity * knownPieces : null;
+        const containersPerUnit=writeOff&&inputUnit==='уп.'?Number(inventoryPackPieceCount(item)):1;
+        const outgoingContainers=wholeContainer&&containersPerUnit>0?quantity*containersPerUnit:null;
         lines.push({
           itemId, quantity,
           // Core translates an explicitly different unit only once.
           ...((consume || receipt || writeOff) && inputUnit !== item.unit ? { quantityUnit: inputUnit } : {}),
           ...(tubeCount != null ? { containerDelta: outgoing ? -tubeCount : tubeCount }
             : receivedContainers != null ? { containerDelta: receivedContainers }
-            : wholeContainer ? { containerDelta: -quantity } : {}),
+            : outgoingContainers != null ? { containerDelta: -outgoingContainers } : {}),
           ...(direction ? { direction } : {}),
         });
       }
@@ -807,11 +809,12 @@ function openMovementDocument(root,{movement,kind,record,onSaved,movementRequest
       const ids=new Set(activeRows().keys());
       const cell=(item,render)=>render(item,activeRows().get(String(item.itemId))||newDraft(item));
       const hasContainers=rendered.some(item=>cell(item,showContainers));
+      const quantityColumn={key:'quantity',label:'Кол-во',narrow:true,render:item=>cell(item,quantityField)};
+      const unitColumn={key:'unit',label:'Ед.',narrow:true,render:item=>cell(item,unitField)};
       host.innerHTML=inventoryTable(rendered,[
         {key:'select',label:'',narrow:true,render:item=>compactCheck({checked:ids.has(String(item.itemId)),aria:'Выбрать '+item.name,data:'data-movement-mobile-check="'+escapeHtml(item.itemId)+'"'})},
         {key:'name',label:'Наименование',render:item=>movementItemName(item)+'<small class="ui-list__secondary">'+escapeHtml(stocktakeBalanceLabel(item,stockTableBalanceValues(item,warehouse()||INVENTORY_TOTAL_SCOPE)))+'</small>'},
-        {key:'quantity',label:'Кол-во',narrow:true,render:item=>cell(item,quantityField)},
-        {key:'unit',label:'Ед.',narrow:true,render:item=>cell(item,unitField)},
+        ...(writeOffEditor?[unitColumn,quantityColumn]:[quantityColumn,unitColumn]),
         ...(hasContainers?[{key:'containers',label:'Тара, шт.',narrow:true,render:item=>cell(item,(product,draft)=>showContainers(product,draft)?containerField(product,draft):'')}]:[]),
       ],'Позиции движения');
       host.querySelectorAll('tbody tr').forEach((row,index)=>{
@@ -829,9 +832,11 @@ function openMovementDocument(root,{movement,kind,record,onSaved,movementRequest
       const id=String(item.itemId),draft=activeRows().get(id)||newDraft(item);
       const scope=warehouse()||INVENTORY_TOTAL_SCOPE;
       const identity=list({className:'ui-list--dense',items:[{title:item.name,secondary:stocktakeBalanceLabel(item,stockTableBalanceValues(item,scope))}]});
+      const amount='<div class="inventory-order-mobile-quantity">'+quantityField(item,draft)+'</div>';
+      const units='<div class="inventory-order-mobile-quantity">'+(showContainers(item,draft)?containerField(item,draft):unitField(item,draft))+'</div>';
       return mobileCatalogRow({attribute:'data-movement-mobile-item="'+escapeHtml(id)+'" data-movement-catalog-item="'+escapeHtml(id)+'" data-item-id="'+escapeHtml(id)+'" data-quantity-unit="'+escapeHtml(draft.unit)+'" data-row-direction="'+escapeHtml(draft.direction||'')+'"',
         check:compactCheck({checked:activeRows().has(id),aria:'Выбрать '+item.name,data:'data-movement-mobile-check="'+escapeHtml(id)+'"'}),identity,
-        cells:'<div class="inventory-order-mobile-quantity">'+quantityField(item,draft)+'</div><div class="inventory-order-mobile-quantity">'+(showContainers(item,draft)?containerField(item,draft):unitField(item,draft))+'</div>'});
+        cells:writeOffEditor?units+amount:amount+units});
     });
     const container=host.querySelector('[data-movement-mobile-list]');
     const nodes=new Map([...host.querySelectorAll('[data-movement-mobile-item]')].map(node=>[node.dataset.movementMobileItem,node]));

@@ -1966,7 +1966,7 @@ try {
     assert.equal(await receipt.locator('[data-movement-document-add]').count(),0,'No intermediate picker');
     if(desktop){
       const headers=receipt.locator('[data-movement-document-table] thead th');
-      assert.deepEqual(await headers.allTextContents(),['','Наименование','Кол-во','Ед.',...(containers?['Тара, шт.']:[])]);
+      assert.deepEqual(await headers.allTextContents(),['','Наименование',...(writeOff?['Ед.','Кол-во']:['Кол-во','Ед.']),...(containers?['Тара, шт.']:[])]);
       assert.equal(await headers.nth(1).evaluate(node=>getComputedStyle(node).backgroundColor),'rgb(224, 214, 214)');
       const rows=await receipt.evaluate(sheet=>{
         const save=sheet.querySelector('[data-inventory-movement-save]').getBoundingClientRect();
