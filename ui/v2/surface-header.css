@@ -97,14 +97,15 @@
     grid-column:1/-1;
     min-width:0;
   }
-  .v2-app--workspace :is([data-v2-z-header],[data-v2-q-header]):has(>[data-v2-z-dismiss]:not([hidden])) :is([data-v2-z-header-content],[data-v2-q-header-content]) .ui-header-actions:not(.ui-header-actions .ui-header-actions):not([data-surface-actions-below]){
-    grid-column:2;
-    order:-1;
+  .v2-app--workspace :is([data-v2-z-header],[data-v2-q-header]):has(>[data-v2-z-dismiss]:not([hidden])) :is([data-v2-z-header-content],[data-v2-q-header-content]) .ui-header-actions:not(.ui-header-actions .ui-header-actions){
+    grid-column:var(--v2-surface-actions-column,2);
+    order:var(--v2-surface-actions-order,-1);
     min-height:var(--ui-button-height);
     justify-content:var(--v2-surface-actions-align,flex-end);
     min-width:0;
   }
   .ui-header-actions[data-surface-actions-split]{--v2-surface-actions-align:space-between}
+  .ui-header-actions[data-surface-actions-below]{--v2-surface-actions-column:1/-1;--v2-surface-actions-order:0}
   .v2-app--workspace :is([data-v2-z-header-content],[data-v2-q-header-content]) .ui-header-action-stack>.ui-header-actions:not([data-surface-actions-below]){order:-1}
   .v2-app--workspace :is([data-v2-z-header-content],[data-v2-q-header-content]) .ui-header-query{width:100%}
 }
