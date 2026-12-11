@@ -2243,7 +2243,7 @@ async function openCompany(companyId, root, onChanged = () => {}, { initialCompa
   const desktopCompany=inventoryDesktop(layer);
   const renderCatalog = (entries, list) => {
       if(desktopCompany){
-        openStockSupplierBrand(company,company.name,companyCatalogCategories(entries),()=>{catalogCache?.delete(String(companyId));onChanged();root.counterpartyOrdersRefresh?.();},{zLayer:layer,zHost:list,knownStatuses:catalogLinkStatuses,openProfile:openCompanyProfile,openHidden:openExcludedCatalogItems,openUpload:anchor=>openCounterpartyExcelMenu(anchor,{company,onSaved:async()=>{catalogCache?.delete(String(companyId));await refresh();await onChanged();}}),onReload:()=>showCatalog()});
+        openStockSupplierBrand(company,company.name,companyCatalogCategories(entries),()=>{catalogCache?.delete(String(companyId));onChanged();},{zLayer:layer,zHost:list,knownStatuses:catalogLinkStatuses,openProfile:openCompanyProfile,openHidden:openExcludedCatalogItems,openUpload:anchor=>openCounterpartyExcelMenu(anchor,{company,onSaved:async()=>{catalogCache?.delete(String(companyId));await refresh();await onChanged();}}),onReload:()=>showCatalog()});
         return;
       }
       const brands = catalogBrands(entries);
@@ -2543,7 +2543,7 @@ async function openCompany(companyId, root, onChanged = () => {}, { initialCompa
       button('Заказ',{data:'data-company-order',aria:'Заказ'})+
       compactButton({kind:'hidden',data:'data-company-hidden',aria:'Скрытые позиции'})+
       compactButton({kind:'profile',data:'data-company-profile',aria:'Профиль контрагента'})+'</div>']);
-    tools?.querySelector('[data-company-order]')?.addEventListener('click',async()=>{const {openOrderForCounterparty}=await import('./orders.js');if(layer.isConnected)openOrderForCounterparty(layer,company,()=>{onChanged();root.counterpartyOrdersRefresh?.();});});
+    tools?.querySelector('[data-company-order]')?.addEventListener('click',async()=>{const {openOrderForCounterparty}=await import('./orders.js');if(layer.isConnected)openOrderForCounterparty(layer,company,()=>{onChanged();});});
     tools?.querySelector('[data-company-profile]')?.addEventListener('click',openCompanyProfile);
     tools?.querySelector('[data-company-hidden]')?.addEventListener('click',()=>void openExcludedCatalogItems());
   }
@@ -2884,9 +2884,9 @@ function openCounterpartyAppearance(root, sample, onSaved = () => {}) {
   });
 }
 
-export async function renderCounterparties(root,{embedded=false,sharedHeader=null,onCreateReady=()=>{}}={}) {
+export async function renderCounterparties(root) {
   const desktop=inventoryDesktop(root);
-  if(!embedded)root.innerHTML = page([
+  root.innerHTML = page([
     workspaceHeaderContext({
       title: 'Контрагенты',
       v: null,
@@ -2896,22 +2896,20 @@ export async function renderCounterparties(root,{embedded=false,sharedHeader=nul
   ]);
   const host = root.querySelector('[data-counterparties-list]');
   const mobileTools='<div class="ui-header-actions">'+button(VIEW_ICON,{variant:'secondary',data:'data-counterparty-desktop-view',aria:'Вид'})+button(DATA_EXCHANGE_ICON,{variant:'secondary',data:'data-counterparty-desktop-excel',aria:'Обмен данными'})+button('+',{data:'data-counterparty-add',aria:'Новый контрагент'})+'</div>';
-  let header=embedded?sharedHeader:desktop?inventoryDesktopHeader(root,'Контрагенты','',[
+  let header=desktop?inventoryDesktopHeader(root,'Контрагенты',field({name:'inventoryCounterpartySearch',type:'search',placeholder:'Поиск',data:'data-inventory-counterparty-search aria-label="Поиск контрагентов"'}),[
     {label:VIEW_ICON,className:'v2-desktop-tool-icon',data:'data-counterparty-desktop-view',aria:'Вид'},
     {label:DATA_EXCHANGE_ICON,className:'v2-desktop-tool-icon',data:'data-counterparty-desktop-excel',aria:'Excel'},
     {label:'+',className:'v2-desktop-tool-primary',data:'data-counterparty-add',aria:'Новый контрагент'},
   ]):setV2ZHeaderRows(root,[mobileTools])[0];
-  if(!embedded&&!desktop&&!header){host?.insertAdjacentHTML('beforebegin',mobileTools);header=root;}
+  if(!desktop&&!header){host?.insertAdjacentHTML('beforebegin',mobileTools);header=root;}
   // In-memory supplier cache is bound to the current authenticated session.
   const state = currentCompanyCache();
   const catalogCache = sharedCatalogCache;
   let currentCompanies = [];
-  const orderBands=embedded&&desktop;
-  const {renderCounterpartyOrders}=orderBands?await import('./orders.js'):{};
+  const search=header?.querySelector('[data-inventory-counterparty-search]');
   const renderCards = () => {
     if (!host?.isConnected) return;
-    host.orderBandObserver?.disconnect();
-    const query=embedded?String(header?.querySelector('[data-inventory-orders-search]')?.value||'').trim().toLocaleLowerCase('ru'):'';
+    const query=String(search?.value||'').trim().toLocaleLowerCase('ru');
     const makeCard=company=>entityVisualCard({
         appearance: counterpartyCardAppearance(),
         fields: counterpartyCardFields(company),
@@ -2919,57 +2917,11 @@ export async function renderCounterparties(root,{embedded=false,sharedHeader=nul
         data: 'data-counterparty-open="' + escapeHtml(company.id) + '"',
         aria: 'Открыть контрагента ' + company.name,
     });
-    if(orderBands){
-      // The persisted order contract currently identifies the supplier by name.
-      // Assign only an exact, unique name; keep unmatched orders accessible.
-      const byCompany=new Map(currentCompanies.map(company=>[String(company.id),[]])),unassigned=[];
-      for(const order of getInventoryOrders()){
-        const matches=currentCompanies.filter(company=>orderCompanyName(order.supplier)&&orderCompanyName(company.name)===orderCompanyName(order.supplier));
-        if(matches.length===1)byCompany.get(String(matches[0].id)).push(order);else unassigned.push(order);
-      }
-      const matchOrder=order=>[order.orderId,String(order.orderId||'').replaceAll('-',''),order.supplier,order.note].some(value=>String(value||'').toLocaleLowerCase('ru').includes(query));
-      const supplierFilter=root.dataset.inventoryOrdersSupplier||'';
-      const visible=currentCompanies.filter(company=>(!supplierFilter||supplierFilter===company.name)&&(!query||String(company.name||'').toLocaleLowerCase('ru').includes(query)||(byCompany.get(String(company.id))||[]).some(matchOrder)));
-      const scrolls=new Map([...host.querySelectorAll('[data-counterparty-orders]')].map(node=>[node.dataset.counterpartyOrders,node.querySelector('[data-inventory-table]')?.scrollTop||0]));
-      host.innerHTML=visible.map(company=>'<section class="inventory-counterparty-order-band" data-counterparty-band="'+escapeHtml(company.id)+'">'+makeCard(company)+'<div class="inventory-counterparty-order-panel"><div data-counterparty-orders="'+escapeHtml(company.id)+'"></div></div></section>').join('');
-      for(const node of host.querySelectorAll('[data-counterparty-orders]')){
-        renderCounterpartyOrders(root,node,byCompany.get(node.dataset.counterpartyOrders)||[]);
-        const table=node.querySelector('[data-inventory-table]');if(table)table.scrollTop=scrolls.get(node.dataset.counterpartyOrders)||0;
-      }
-      if(unassigned.length){
-        host.insertAdjacentHTML('beforeend','<section class="inventory-counterparty-repair" data-counterparty-unassigned><div class="inventory-counterparty-unassigned-label">Указать контрагента</div><div data-counterparty-unassigned-orders></div></section>');
-        renderCounterpartyOrders(root,host.querySelector('[data-counterparty-unassigned-orders]'),unassigned,{showSupplier:true});
-      }
-      if(!visible.length&&!unassigned.length)host.innerHTML=query?emptyState('Контрагенты не найдены'):emptyState('Контрагентов пока нет','Нажмите +, чтобы создать компанию.');
-      // The panel has the exact card height; trim its scroll viewport to
-      // complete rows. Short tables retain natural height and rounded bottom.
-      const fit=()=>{
-        if(!host.isConnected){host.orderBandObserver?.disconnect();return;}
-        for(const band of host.querySelectorAll('.inventory-counterparty-order-band')){
-          const panel=band.querySelector('.inventory-counterparty-order-panel');
-          const table=panel?.querySelector('[data-inventory-table]');
-          const head=table?.querySelector('thead'),row=table?.querySelector('tbody tr');
-          if(!table||!head||!row)continue;
-          const headerHeight=head.getBoundingClientRect().height,rowHeight=row.getBoundingClientRect().height;
-          const available=panel.clientHeight;
-          if(!available||!headerHeight||!rowHeight)continue;
-          const frame=Math.max(0,table.offsetHeight-table.clientHeight);
-          const count=Math.max(1,Math.floor((available-headerHeight-frame+0.01)/rowHeight));
-          table.style.maxHeight=Math.min(available,Math.ceil(headerHeight+frame+count*rowHeight))+'px';
-        }
-      };
-      fit();
-      if(typeof ResizeObserver==='function'){
-        host.orderBandObserver=new ResizeObserver(fit);
-        for(const panel of host.querySelectorAll('.inventory-counterparty-order-panel'))host.orderBandObserver.observe(panel);
-      }
-    }else{
-      const visible=currentCompanies.filter(company=>!query||String(company.name||'').toLocaleLowerCase('ru').includes(query));
-      host.innerHTML=visible.length
-        ?(desktop?cards=>entityCardRail(cards,{className:'inventory-counterparty-rail'}):entityCardStack)(visible.map(makeCard))
-        :query?emptyState('Контрагенты не найдены'):emptyState('Контрагентов пока нет','Нажмите +, чтобы создать компанию.');
-      if(desktop)bindDesktopRailControls(host.querySelector('.inventory-counterparty-rail'),{prefix:'inventory-counterparty-rail',label:'контрагент'});
-    }
+    const visible=currentCompanies.filter(company=>!query||String(company.name||'').toLocaleLowerCase('ru').includes(query));
+    host.innerHTML=visible.length
+      ?(desktop?cards=>entityCardRail(cards,{className:'inventory-counterparty-rail'}):entityCardStack)(visible.map(makeCard))
+      :query?emptyState('Контрагенты не найдены'):emptyState('Контрагентов пока нет','Нажмите +, чтобы создать компанию.');
+    if(desktop)bindDesktopRailControls(host.querySelector('.inventory-counterparty-rail'),{prefix:'inventory-counterparty-rail',label:'контрагент'});
     host.querySelectorAll('[data-counterparty-open]').forEach(node => {
       node.addEventListener('click', () => {
         void openCompany(node.dataset.counterpartyOpen, root, show,
@@ -2977,7 +2929,6 @@ export async function renderCounterparties(root,{embedded=false,sharedHeader=nul
       });
     });
   };
-  if(orderBands)root.counterpartyOrdersRefresh=()=>{if(currentCompanyCache().rows===null)void show(false);else renderCards();};
   const show = async (invalidate = true, prepared = null) => {
     // Create/edit/import invalidates the cached list; navigation does not.
     if (invalidate === true) {
@@ -2999,10 +2950,7 @@ export async function renderCounterparties(root,{embedded=false,sharedHeader=nul
   header?.querySelector('[data-counterparty-desktop-excel]')?.addEventListener('click',event=>openCounterpartyExcelMenu(event.currentTarget,{getCompanies:()=>currentCompanies,onSaved:show}));
   const create=()=>openCompanyEditor(null,()=>{void show();});
   (header?.querySelector('[data-counterparty-add]')||root.querySelector('[data-counterparty-add]'))?.addEventListener('click',create);
-  if(embedded){
-    onCreateReady(create);
-    if(!orderBands)header?.querySelector('[data-inventory-orders-search]')?.addEventListener('input',renderCards);
-  }
+  search?.addEventListener('input',renderCards);
   // Run independent data requests together. Cards still wait for the
   // appearance template before rendering, without a serial network waterfall.
   const companiesPromise = loadCompanies();
