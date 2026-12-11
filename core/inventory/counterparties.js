@@ -14,11 +14,10 @@ import { escapeHtml } from '../../ui/utils/escape-html.js';
 import { compactCheck, checkList, initCheckList } from '../../ui/selection/check-list.js';
 import { apiRequest, getAuthToken } from '../auth.js';
 import { getProfile } from '../profile/data.js';
-import { moveDesktopQTool, bindMobileQTableLayout } from '../../ui/v2/z-layout.js';
+import { moveDesktopQTool } from '../../ui/v2/z-layout.js';
 import { getInventoryItems, getInventoryOrders, inventoryOrderSuggestions } from './data.js';
 import { inventoryPurchaseStockLabels } from './completeness.js';
 import { catalogDisclosure } from './catalog-ui.js';
-import { applyNestedTableHierarchy } from '../../ui/page/page.js';
 import { manualSupplierList, openManualSupplierOffer } from './manual-supplier-offers.js';
 import { invalidateInventoryNavigationCache, loadInventory, createInventoryItem, updateInventoryItem, createInventoryPurchaseOrder, archiveInventorySupplierOffer } from './service.js';
 import { getCardAppearanceTemplate, saveCardAppearanceTemplate } from '../card-appearance-templates.js';
@@ -534,7 +533,7 @@ async function saveStockSupplierCatalogEdits(company,catalogEdits,byId){
   }
   return linkedRows;
 }
-function stockSupplierTable(company,categories,selected,linked,matched,statuses,quantities,columns,catalogEdits=new Map(),readOnly=false,editing=false) {
+function stockSupplierTable(company,categories,selected,linked,matched,statuses,quantities,columns,catalogEdits=new Map(),readOnly=false,editing=false,mobile=false) {
   const rows=[...categories.values()].flat();
   const stock=new Map(getInventoryItems().map(item=>[String(item.itemId),item]));
   const names=new Map([...stock].map(([id,item])=>[id,item.name]));
@@ -567,7 +566,16 @@ function stockSupplierTable(company,categories,selected,linked,matched,statuses,
   const nameCell=(row,label,interactive)=>'<div class="stock-supplier-name" title="'+escapeHtml([label,row.supplierNote].filter(Boolean).join(' · '))+'">'+(interactive&&!columns.sku&&!columns.barcode?indicator(row)+' ':'')+(interactive?inventoryRowButton(label,'data-company-product',row.id):value(label))+'</div>';
   const price=row=>value(money(row));
   const selection={key:'select',label:'',narrow:true,header:()=>compactCheck({checked:rows.length>0&&rows.every(row=>selected.has(String(row.id))),aria:'Выбрать все отфильтрованные позиции',data:'data-stock-supplier-select-all'}),render:row=>compactCheck({checked:selected.has(String(row.id)),aria:'Выбрать позицию '+row.name,data:'data-company-product-check="'+escapeHtml(row.id)+'"'})};
-  if(editing&&!readOnly)return inventoryTable(rows,[selection,...[
+  const renderTable=definitions=>{
+    if(!mobile)return inventoryTable(rows,definitions,'Каталог');
+    const identity={key:'identity',label:'Наименование',render:row=>
+      '<div class="stock-mobile-identity">'+(editing||readOnly?'<strong>'+value(shortName(row))+'</strong>':inventoryRowButton(shortName(row),'data-company-product',row.id))+
+      '<span>'+value(row.supplierSku)+'</span></div>'};
+    const regular=definitions.slice(1).filter(column=>column.key!=='shortName');
+    const result=inventoryTable(rows,[selection,identity,...regular],'Каталог',{columnLayout:true});
+    return '<div class="stock-mobile-table-frame">'+result.replace('data-inventory-table','data-inventory-table data-stock-mobile-table-scroll')+'</div>';
+  };
+  if(editing&&!readOnly)return renderTable([selection,...[
     {key:'code',label:'Код',render:codeSelector},
     {key:'shortName',label:'Краткое название',render:row=>'<span data-stock-supplier-stock-name title="'+escapeHtml(draftName(row))+'">'+value(draftName(row))+'</span>'},
     {key:'name',label:'Название поставщика',render:row=>input(row,'name','supplier-name',row.name)},
@@ -578,8 +586,8 @@ function stockSupplierTable(company,categories,selected,linked,matched,statuses,
     {key:'availability',label:'Наличие',render:row=>compactCheck({checked:editValue(row,'supplierAvailable',row.supplierAvailable)===true,aria:'Наличие: '+row.name,data:editorData(row,'supplierAvailable','available')})},
     {key:'price',label:'Цена',render:row=>input(row,'listPrice','price',row.listPrice,{type:'number',min:'0',max:'1000000000',step:'0.01',inputmode:'decimal'})},
     {key:'note',label:'Примечание',render:row=>input(row,'supplierNote','note',row.supplierNote)},
-  ].filter(column=>columns[column.key])],'Каталог');
-  return inventoryTable(rows,[selection,
+  ].filter(column=>columns[column.key])]);
+  return renderTable([selection,
     ...(columns.code?[{key:'code',label:'Код',render:row=>value(codeFor(row))}]:[]),
     ...(columns.shortName?[{key:'shortName',label:'Краткое\nназвание',render:row=>linkedFor(row)?.itemId&&!readOnly?'<div class="stock-supplier-name" title="'+escapeHtml(linkLabel(row))+'">'+(!columns.sku&&!columns.barcode?indicator(row)+' ':'')+inventoryRowButton(shortName(row),'data-company-linked-stock',row.id)+'</div>':nameCell(row,shortName(row),false)}]:[]),
     ...(columns.name?[{key:'name',label:'Название\nпоставщика',render:row=>nameCell(row,row.name||'—',!columns.shortName)}]:[]),
@@ -592,7 +600,7 @@ function stockSupplierTable(company,categories,selected,linked,matched,statuses,
     ...(columns.quantity?[{key:'quantity',label:'Заказ',render:row=>field({name:'stockSupplierQuantity-'+String(row.id),type:'number',min:'0',max:'100000',step:'1',inputmode:'numeric',value:quantities.get(String(row.id))??'',data:'data-stock-supplier-quantity="'+escapeHtml(row.id)+'" aria-label="'+escapeHtml('Количество: '+row.name)+'"'})}]:[]),
     ...(columns.total?[{key:'total',label:'Сумма',render:row=>'<span data-stock-supplier-line-total="'+escapeHtml(row.id)+'">'+price(stockSupplierLineTotal(row,company,stockSupplierOrderQuantity(quantities.get(String(row.id)))))+'</span>'}]:[]),
     ...(columns.note?[{key:'note',label:'Примечание',render:row=>nameCell(row,row.supplierNote||'—',false)}]:[]),
-  ],'Каталог');
+  ]);
 }
 function openStockSupplierInfo(anchor){
   const rows=[['Серый',STOCK_SUPPLIER_LINK_INDICATORS.unlinked],['Жёлтый',STOCK_SUPPLIER_LINK_INDICATORS.matched],['Зелёный',STOCK_SUPPLIER_LINK_INDICATORS.linked]];
@@ -871,7 +879,7 @@ function stockSupplierFilterFields(categories,state,companyWide=false){
     [['Артикул','sku'],['Штрихкод','barcode'],['Единица','unit'],['В упаковке','packageQuantity'],['Цена','price'],['Закупочная цена','purchase'],['Примечание','note']].map(([label,name])=>fieldFor(label,name,presence)).join('')+'</div>';
 }
 
-function openStockSupplierBrand(company,brand,categories,onLinked,{zLayer=null,zHost=null,openProfile=null,openHidden=null,openUpload=null,knownStatuses=null,onReload=null,hiddenCatalog=false,intakeOnly=false}={}) {
+function openStockSupplierBrand(company,brand,categories,onLinked,{zLayer=null,zHost=null,openProfile=null,openHidden=null,openUpload=null,openOrder=null,knownStatuses=null,onReload=null,hiddenCatalog=false,intakeOnly=false}={}) {
   const companyWide=Boolean(zLayer||hiddenCatalog);
   const allRows=[...categories.values()].flat();
   const byId=new Map(allRows.map(row=>[String(row.id),row]));
@@ -896,16 +904,18 @@ function openStockSupplierBrand(company,brand,categories,onLinked,{zLayer=null,z
 
   if(!layer)return;
   const desktop=inventoryDesktop(layer);
+  const mobileCatalog=!desktop&&Boolean(zLayer||hiddenCatalog);
+  const tableMode=desktop||mobileCatalog;
   const draftScope=zLayer?'__company_catalog__':brand;
-  const draftKey=desktop?stockSupplierDraftKey(company.id,draftScope):'';
-  if(desktop&&!hiddenCatalog)quantities=stockSupplierDraft(cache,company.id,draftScope,allRows,draftKey);
+  const draftKey=tableMode?stockSupplierDraftKey(company.id,draftScope):'';
+  if(tableMode&&!hiddenCatalog)quantities=stockSupplierDraft(cache,company.id,draftScope,allRows,draftKey);
   const host=layer.querySelector('[data-stock-supplier-products]');
-  if(desktop)bindDesktopTableEnter(host,{
+  if(tableMode)bindDesktopTableEnter(host,{
     enabled:()=>!busy&&!orderUncertain,
     fieldKey:input=>input.dataset.stockSupplierEdit||(input.hasAttribute('data-stock-supplier-quantity')?'quantity':undefined),
   });
   // Capture before the shared document-level selector opener.
-  if(desktop)host.addEventListener('click',event=>{
+  if(tableMode)host.addEventListener('click',event=>{
     const trigger=event.target.closest('button[data-stock-supplier-code]');
     if(!trigger||trigger.disabled)return;
     const id=String(trigger.dataset.stockSupplierCode);
@@ -922,7 +932,7 @@ function openStockSupplierBrand(company,brand,categories,onLinked,{zLayer=null,z
   let filters={demand:'',availability:'',category:'',link:'',sku:'',barcode:'',unit:'',packageQuantity:'',price:'',purchase:'',note:''},sort='source',grouped=true;
   const errorHost=layer.querySelector('[data-stock-supplier-error]');
   let totalHost=null;
-  if(desktop){
+  if(tableMode){
     if(zLayer)setV2ZHeaderRows(layer,[],{desktopTitle:company.name});
     const header=layer.querySelector(zLayer?'[data-v2-z-header-content]':'[data-v2-q-header-content]');
     if(header){
@@ -932,22 +942,24 @@ function openStockSupplierBrand(company,brand,categories,onLinked,{zLayer=null,z
         title.querySelector('[data-stock-supplier-info]')?.addEventListener('click',event=>openStockSupplierInfo(event.currentTarget));
       }
       const toolbar=header.ownerDocument.createElement('div');
-      toolbar.className='people-desktop-tools';
+      toolbar.className=mobileCatalog?'ui-header-query':'people-desktop-tools';
+      if(!mobileCatalog)toolbar.setAttribute('data-people-desktop-toolbar','');
       toolbar.setAttribute('data-v2-layer-gesture-ignore','');
       toolbar.innerHTML=(zLayer?'':compactButton({kind:'columns',data:'data-stock-supplier-view title="Столбцы таблицы" aria-haspopup="dialog"',aria:'Столбцы таблицы'}))+
         field({name:'stockSupplierSearch',type:'search',autocomplete:'off',placeholder:'Поиск',data:'aria-label="Поиск по наименованию, артикулу или группе"'})+
-        '<div class="people-desktop-actions people-desktop-query-tools">'+
+        (mobileCatalog?'':'<div class="people-desktop-actions people-desktop-query-tools">')+
         compactButton({kind:'filter',data:'data-stock-supplier-filter title="Фильтр" aria-haspopup="dialog" aria-pressed="false"',aria:'Фильтр'})+
-        compactButton({kind:'sort',data:'data-stock-supplier-sort title="Сортировка" aria-haspopup="dialog" aria-pressed="false"',aria:'Сортировка'})+'</div>';
+        compactButton({kind:'sort',data:'data-stock-supplier-sort title="Сортировка" aria-haspopup="dialog" aria-pressed="false"',aria:'Сортировка'})+(mobileCatalog?'':'</div>');
       toolbar.querySelector('.field > span:empty')?.remove();
       search=toolbar.querySelector('[name="stockSupplierSearch"]');
       const right=header.ownerDocument.createElement('div');
-      right.className='people-desktop-actions people-desktop-actions--right';
+      right.className=mobileCatalog?'ui-header-actions inventory-counterparty-header-actions':'people-desktop-actions people-desktop-actions--right';
       if(zLayer){
-        right.innerHTML=button(BULK_ICON,{variant:'secondary',className:'people-desktop-icon',data:'data-company-catalog-name-editor title="Редактор" aria-pressed="false"',aria:'Редактор'})+button('Заказ',{data:'data-stock-supplier-create-selected hidden'})+
+        right.innerHTML=(mobileCatalog?button('Заказ',{data:'data-company-order',aria:'Заказ'}):'')+button(BULK_ICON,{variant:'secondary',className:'people-desktop-icon',data:'data-company-catalog-name-editor title="Редактор" aria-pressed="false"',aria:'Редактор'})+button('Заказ',{data:'data-stock-supplier-create-selected hidden'})+
           button(DATA_EXCHANGE_ICON,{variant:'secondary',className:'people-desktop-icon',data:'data-company-upload title="Обмен данными" aria-haspopup="dialog"',aria:'Обмен данными'})+
           compactButton({kind:'hidden',data:'data-company-hidden title="Скрытые позиции"',aria:'Скрытые позиции'})+
           compactButton({kind:'profile',data:'data-company-profile title="Профиль контрагента"',aria:'Профиль контрагента'});
+        right.querySelector('[data-company-order]')?.addEventListener('click',()=>openOrder?.());
         editControl=right.querySelector('[data-company-catalog-name-editor]');
         create=right.querySelector('[data-stock-supplier-create-selected]');
         editControl?.addEventListener('click',event=>{if(busy||orderUncertain)return;if(editingNames){if(catalogEdits.size)return;editingNames=false;selected.clear();errorHost.hidden=true;render();return;}openColumns(event.currentTarget,true);});
@@ -957,7 +969,14 @@ function openStockSupplierBrand(company,brand,categories,onLinked,{zLayer=null,z
 
       }
       if(actions){right.prepend(actions);actions.style.margin='0';}
-      toolbar.append(right);header.append(toolbar);
+      if(mobileCatalog){
+        const stack=header.ownerDocument.createElement('div');
+        stack.className='ui-header-action-stack';
+        if(right.childElementCount)stack.append(right);
+        const searchField=search?.closest('.field');
+        if(searchField){const wrapper=header.ownerDocument.createElement('div');wrapper.className='ui-search-field';searchField.before(wrapper);wrapper.append(searchField);}
+        stack.append(toolbar);header.append(stack);
+      }else{toolbar.append(right);header.append(toolbar);}
       const totals=header.ownerDocument.createElement('div');
       totals.className='ui-table-totals';
       totals.innerHTML='<output data-stock-supplier-total aria-label="Сумма заказа" aria-live="polite"></output>';
@@ -1070,11 +1089,11 @@ function openStockSupplierBrand(company,brand,categories,onLinked,{zLayer=null,z
     if(actions){
       if(selected.size&&!editingNames)actions.removeAttribute('data-ui-action-hidden');
       else actions.setAttribute('data-ui-action-hidden','');
-      if(desktop)actions.hidden=editingNames||!selected.size;
+      if(tableMode)actions.hidden=editingNames||!selected.size;
     }
-    if(count){count.hidden=!desktop;count.textContent=companyWide?String([...visibleCategories.values()].flat().length)+' / '+selected.size:String(selected.size);}
+    if(count){count.hidden=!tableMode;count.textContent=companyWide?String([...visibleCategories.values()].flat().length)+' / '+selected.size:String(selected.size);}
     if(companyWide)host.querySelectorAll('[data-company-hierarchy-check]').forEach(input=>{const ids=groupMembership.get(input.dataset.companyHierarchyCheck)||[];const marked=ids.filter(id=>selected.has(id)).length;input.checked=ids.length>0&&marked===ids.length;input.indeterminate=marked>0&&marked<ids.length;input.disabled=busy||orderUncertain;});
-    if(!desktop){if(create)create.textContent=hiddenCatalog?'Восстановить':'Остатки';return;}
+    if(!tableMode){if(create)create.textContent=hiddenCatalog?'Восстановить':'Остатки';return;}
     const ordering=[...selected].filter(id=>stockSupplierOrderQuantity(quantities.get(id))>0);
     const invalid=[...selected].some(id=>!Number.isFinite(stockSupplierOrderQuantity(quantities.get(id))));
     if(totalHost)totalHost.hidden=hiddenCatalog||editingNames;
@@ -1085,6 +1104,7 @@ function openStockSupplierBrand(company,brand,categories,onLinked,{zLayer=null,z
     if(create){
       create.textContent=hiddenCatalog?'Восстановить':ordering.length?'Заказ':'Остатки';
       if(zLayer)create.hidden=editingNames||!ordering.length;
+      if(mobileCatalog&&zLayer){const startOrder=layer.querySelector('[data-company-order]');if(startOrder)startOrder.hidden=!create.hidden||editingNames;}
       create.disabled=busy||invalid||orderUncertain||!selected.size;
     }
     host.querySelectorAll('[data-stock-supplier-line-total]').forEach(node=>{
@@ -1104,9 +1124,9 @@ function openStockSupplierBrand(company,brand,categories,onLinked,{zLayer=null,z
     const available=intakeOnly?new Set(stockIntakeAvailableRows(company,allRows,statuses,getInventoryItems()).map(row=>String(row.id))):null;
     if(available)for(const id of selected)if(!available.has(id))selected.delete(id);
     const source=available?new Map([...categories].map(([key,rows])=>[key,rows.filter(row=>available.has(String(row.id)))]).filter(([,rows])=>rows.length)):categories;
-    visibleCategories=desktop?stockSupplierVisibleCategories(source,{needle,filters,sort,grouped:companyWide||grouped,nameFor,company,linked,matched,neededIds,statuses}):source;
+    visibleCategories=tableMode?stockSupplierVisibleCategories(source,{needle,filters,sort,grouped:companyWide||grouped,nameFor,company,linked,matched,neededIds,statuses}):source;
     const visible=[...visibleCategories.values()].flat();
-    if(desktop){
+    if(tableMode){
       layer.querySelector('[data-stock-supplier-filter]')?.setAttribute('aria-pressed',String(Object.values(filters).some(Boolean)));
       layer.querySelector('[data-stock-supplier-sort]')?.setAttribute('aria-pressed',String(sort!=='source'||(companyWide?(!groupCategories||!groupTypes):!grouped)));
     }
@@ -1115,9 +1135,20 @@ function openStockSupplierBrand(company,brand,categories,onLinked,{zLayer=null,z
     const activeColumns=editingNames?editorColumns||columns:columns;
     const editorWidths={code:160,shortName:180,name:320,sku:112,barcode:145,unit:100,packageQuantity:96,availability:76,price:84,note:160};
     host.style.setProperty('--catalog-editor-min-width',String(36+Object.entries(editorWidths).reduce((sum,[key,width])=>sum+(activeColumns[key]?width:0),0))+'px');
-    host.innerHTML=visible.length?(desktop?stockSupplierTable(company,visibleCategories,selected,linked,matched,statuses,quantities,activeColumns,catalogEdits,hiddenCatalog,editingNames):
+    const previousRail=host.querySelector('[data-stock-mobile-table-scroll]');
+    const left=previousRail?.scrollLeft||0,top=previousRail?.scrollTop||0;
+    host.innerHTML=visible.length?(tableMode?stockSupplierTable(company,visibleCategories,selected,linked,matched,statuses,quantities,activeColumns,catalogEdits,hiddenCatalog,editingNames,mobileCatalog):
       catalogCategoryRowsMarkup(visibleCategories,selected,linked,matched,statuses)):emptyState(intakeOnly&&!source.size?'Нет новых позиций':hiddenCatalog&&!allRows.length?'Скрытых позиций нет':'Товары не найдены',intakeOnly&&!source.size?'Все позиции добавлены или требуют сверки связи.':hiddenCatalog&&!allRows.length?'':'Измените поиск или фильтры.');
-    if(desktop){if(companyWide)groupMembership=groupCompanyCatalogTable(host,stockSupplierSortRows(visible,sort,nameFor,company),selected,expanded,groupCategories,groupTypes);else groupStockSupplierTable(host,visibleCategories,selected,expanded);}
+    const rail=host.querySelector('[data-stock-mobile-table-scroll]');
+    if(rail){
+      const table=rail.querySelector('table');
+      const widths={select:36,identity:110,code:115,name:210,sku:120,barcode:135,unit:88,packageQuantity:95,availability:76,price:96,balance:76,thresholds:84,quantity:68,total:92,note:160};
+      let width=0;
+      table.querySelectorAll('col[data-table-column]').forEach(col=>{const size=widths[col.dataset.tableColumn]||90;col.style.width=size+'px';width+=size;});
+      table.style.width=width+'px';
+      rail.style.setProperty('--mobile-editor-viewport',rail.clientWidth+'px');
+    }
+    if(tableMode){if(companyWide)groupMembership=groupCompanyCatalogTable(host,stockSupplierSortRows(visible,sort,nameFor,company),selected,expanded,groupCategories,groupTypes);else groupStockSupplierTable(host,visibleCategories,selected,expanded);}
     if(companyWide)host.querySelectorAll('[data-company-hierarchy-check]').forEach(input=>input.addEventListener('change',()=>{if(busy||orderUncertain)return;for(const id of groupMembership.get(input.dataset.companyHierarchyCheck)||[]){if(input.checked)selected.add(id);else selected.delete(id);}sync();}));
     host.querySelector('[data-stock-supplier-select-all]')?.addEventListener('change',event=>{
       if(busy||orderUncertain)return;
@@ -1155,19 +1186,19 @@ function openStockSupplierBrand(company,brand,categories,onLinked,{zLayer=null,z
       if(busy||orderUncertain)return;
       (visibleCategories.get(input.dataset.companyCategoryCheck)||[]).forEach(row=>{
         const id=String(row.id);if(input.checked)selected.add(id);else selected.delete(id);
-      });if(desktop)render();else sync();
+      });if(tableMode)render();else sync();
     }));
     host.querySelectorAll('[data-company-product-check]').forEach(input=>input.addEventListener('change',()=>{
       if(busy||orderUncertain)return;
       const id=String(input.dataset.companyProductCheck);if(input.checked)selected.add(id);else selected.delete(id);sync();
     }));
-    if(desktop)host.querySelectorAll('[data-stock-supplier-quantity]').forEach(input=>input.addEventListener('input',()=>{
+    if(tableMode)host.querySelectorAll('[data-stock-supplier-quantity]').forEach(input=>input.addEventListener('input',()=>{
       if(busy||orderUncertain)return;
       const id=String(input.dataset.stockSupplierQuantity);
       stockSupplierSetQuantity(quantities,selected,id,input.value);
       stockSupplierPersistDraft(draftKey,quantities);sync();
     }));
-    if(desktop&&!editingNames&&!hiddenCatalog)host.querySelectorAll('[data-company-linked-stock]').forEach(node=>node.addEventListener('click',async()=>{
+    if(tableMode&&!editingNames&&!hiddenCatalog)host.querySelectorAll('[data-company-linked-stock]').forEach(node=>node.addEventListener('click',async()=>{
       if(busy||orderUncertain)return;
       try{
         const rowId=String(node.dataset.companyLinkedStock);
@@ -1182,7 +1213,10 @@ function openStockSupplierBrand(company,brand,categories,onLinked,{zLayer=null,z
         if(layer.isConnected)openInventoryProductOverview(item.itemId,{edit:(done,scope)=>openStockItemQEditor(item.itemId,{},done,scope),onChanged:()=>{onLinked?.();onReload?.();}});
       }catch(error){errorHost.hidden=false;errorHost.textContent=errText(error);}
     }));
-    if(desktop)host.querySelectorAll('[data-company-product-check]').forEach(node=>{
+    if(mobileCatalog&&!editingNames&&!hiddenCatalog)host.querySelectorAll('[data-company-product]').forEach(node=>node.addEventListener('click',()=>{
+      const row=byId.get(String(node.dataset.companyProduct));if(row)openCatalogProductDetails(row,statuses.get(String(row.id)),company,()=>onReload?.());
+    }));
+    if(tableMode)host.querySelectorAll('[data-company-product-check]').forEach(node=>{
       node.closest('tr')?.addEventListener('click',event=>{
         if(busy||orderUncertain||editingNames||event.target.closest('[data-table-column="select"],[data-table-column="quantity"],input,textarea,label,button'))return;
         const id=String(node.dataset.companyProductCheck);
@@ -1193,6 +1227,7 @@ function openStockSupplierBrand(company,brand,categories,onLinked,{zLayer=null,z
     else host.querySelectorAll('[data-company-product]').forEach(node=>node.addEventListener('click',()=>{
       const row=byId.get(String(node.dataset.companyProduct));if(row)openCatalogRow(company,row,{itemId:statuses.get(String(row.id))?.itemId||'',onLinked:()=>{if(intakeOnly)render();onLinked?.();onReload?.();},intakeOnly});
     }));
+    if(rail){rail.scrollLeft=left;rail.scrollTop=top;}
     sync();
   };
   const saveNames=async()=>{
@@ -1213,7 +1248,7 @@ function openStockSupplierBrand(company,brand,categories,onLinked,{zLayer=null,z
     if(busy||orderUncertain||(editingNames&&!fromEditor))return;
     let rows=(intakeOnly?stockIntakeAvailableRows(company,allRows,statuses,getInventoryItems()):allRows).filter(row=>selected.has(String(row.id)));
     if(!rows.length)return;
-    if(order&&!hiddenCatalog&&desktop&&rows.some(row=>stockSupplierOrderQuantity(quantities.get(String(row.id)))>0))rows=rows.filter(row=>stockSupplierOrderQuantity(quantities.get(String(row.id)))>0);
+    if(order&&!hiddenCatalog&&tableMode&&rows.some(row=>stockSupplierOrderQuantity(quantities.get(String(row.id)))>0))rows=rows.filter(row=>stockSupplierOrderQuantity(quantities.get(String(row.id)))>0);
     if(hiddenCatalog){
       busy=true;sync();errorHost.hidden=true;errorHost.textContent='';
       try{
@@ -1223,7 +1258,7 @@ function openStockSupplierBrand(company,brand,categories,onLinked,{zLayer=null,z
       finally{busy=false;if(layer.isConnected)sync();}
       return;
     }
-    if(!desktop){void openSelectedCatalogCards(company,rows,()=>{selected.clear();if(intakeOnly)render();else sync();onLinked();},()=>'',{intakeOnly});return;}
+    if(!tableMode){void openSelectedCatalogCards(company,rows,()=>{selected.clear();if(intakeOnly)render();else sync();onLinked();},()=>'',{intakeOnly});return;}
     busy=true;errorHost.textContent='';errorHost.hidden=true;sync();
     let orderAttempt=false;
     try{
@@ -1527,178 +1562,7 @@ function supplierCatalogBulkRow(row, definition, selected) {
     '</div>';
 }
 
-function openSupplierBulkEditor(company, rows, onSaved = () => {}) {
-  if (!rows.length) return;
-  const definitions = new Map(SUPPLIER_CATALOG_EDIT_FIELDS.map(item => [item.value, item]));
-  const selected = new Set(rows.map(row => String(row.id)));
-  const rowsById = new Map(rows.map(row => [String(row.id), row]));
-  const layer = mountModal(document.body, modal(
-    '<form class="form-grid" data-company-bulk-editor>' +
-      select({ label: 'Что изменить', name: 'supplierBulkField', value: 'category',
-        options: SUPPLIER_CATALOG_EDIT_FIELDS.map(({ value, label }) => ({ value, label })) }) +
-      '<div data-company-bulk-value></div>' +
-      '<div class="inventory-counterparty-bulk-selection">' +
-        compactCheck({ checked: true, label: 'Выбрать все',
-          data: 'data-company-bulk-all', aria: 'Выбрать все позиции' }) +
-      '</div>' +
-      '<p class="ui-list__secondary" data-company-bulk-count></p>' +
-      '<div data-company-bulk-list></div>' +
-      '<p class="form-error" role="alert" data-company-bulk-error></p>' +
-      '<p class="ui-list__secondary" role="status" data-company-bulk-result></p>' +
-      actionBlock(button('Применить', { type: 'submit', data: 'data-company-bulk-save' })) +
-    '</form>',
-    { title: 'Изменить данные', variant: 'q', surface: 'app' },
-  ));
-  if (!layer) return;
-  const form = layer.querySelector('[data-company-bulk-editor]');
-  const fieldInput = form.querySelector('[name="supplierBulkField"]');
-  const valueHost = form.querySelector('[data-company-bulk-value]');
-  const all = form.querySelector('[data-company-bulk-all]');
-  const count = form.querySelector('[data-company-bulk-count]');
-  const listHost = form.querySelector('[data-company-bulk-list]');
-  const error = form.querySelector('[data-company-bulk-error]');
-  const result = form.querySelector('[data-company-bulk-result]');
-  const submit = form.querySelector('[data-company-bulk-save]');
-  let busy = false;
-  let changed = false;
-  const definition = () => definitions.get(fieldInput.value);
-  const valueInput = () => valueHost.querySelector('[name="supplierBulkValue"]');
-  const resetMessages = () => { error.textContent = ''; result.textContent = ''; };
 
-  // On close, update the parent assortment only if data was actually changed.
-  // Do not close or clear selection on each Apply: subsequent fields can be edited.
-  const originalClose = layer.v2Close;
-  layer.v2Close = () => {
-    if (!layer.isConnected) return;
-    originalClose?.();
-    if (changed) onSaved();
-  };
-
-  const preview = () => {
-    const def = definition();
-    if (!def) return;
-    let next = null;
-    try { next = supplierCatalogEditValue(def, valueInput()?.value); }
-    catch { /* Keep the stored value visible until the new input is valid. */ }
-    listHost.querySelectorAll('[data-company-bulk-item]').forEach(node => {
-      const id = String(node.dataset.companyBulkItem);
-      const row = rowsById.get(id);
-      const right = node.querySelector('.ui-list__right-secondary span');
-      if (row && right) right.textContent = supplierCatalogBulkDisplay(
-        selected.has(id) && next !== null ? next : row[def.value], def);
-    });
-  };
-  const sync = () => {
-    all.checked = selected.size === rows.length;
-    count.textContent = 'Выбрано ' + selected.size + ' из ' + rows.length;
-    submit.disabled = busy || !selected.size;
-    preview();
-  };
-  const renderList = () => {
-    const def = definition();
-    if (!def) return;
-    listHost.innerHTML = rows.map(row =>
-      supplierCatalogBulkRow(row, def, selected.has(String(row.id)))).join('');
-    sync();
-  };
-  const renderField = () => {
-    const def = definition();
-    if (!def) return;
-    valueHost.innerHTML = supplierCatalogDataControl(def, 'supplierBulkValue',
-      '', 'На что изменить');
-    resetMessages();
-    renderList();
-  };
-  fieldInput.addEventListener('change', renderField);
-  valueHost.addEventListener('input', () => { result.textContent = ''; preview(); });
-  listHost.addEventListener('change', event => {
-    const checkbox = event.target.closest?.('[data-company-bulk-check]');
-    if (!checkbox || busy) return;
-    const id = String(checkbox.dataset.companyBulkCheck);
-    if (checkbox.checked) selected.add(id);
-    else selected.delete(id);
-    resetMessages();
-    sync();
-  });
-  all.addEventListener('change', () => {
-    if (busy) return;
-    if (all.checked) rows.forEach(row => selected.add(String(row.id)));
-    else selected.clear();
-    resetMessages();
-    renderList();
-  });
-
-  form.addEventListener('submit', async event => {
-    event.preventDefault();
-    if (busy || !selected.size) return;
-    const def = definition();
-    if (!def) { error.textContent = 'Выберите поле для изменения.'; return; }
-    let value;
-    try {
-      value = supplierCatalogEditValue(def, valueInput()?.value);
-      if (value === null) throw new Error('Введите новое значение.');
-    } catch (cause) { error.textContent = errText(cause); return; }
-    const targets = rows.filter(row => selected.has(String(row.id)) &&
-      !supplierCatalogValueMatches(row[def.value], value, def));
-    if (!targets.length) {
-      error.textContent = 'У выбранных позиций уже указано это значение.';
-      return;
-    }
-    busy = true;
-    submit.disabled = true;
-    error.textContent = '';
-    result.textContent = '';
-    const failed = new Map();
-    try {
-      const saved = new Map();
-      // Single transaction per 100 selected rows, one compact response with
-      // updated rows. Do not re-download the entire price list after Apply.
-      for (let offset = 0; offset < targets.length; offset += 100) {
-        const batch = targets.slice(offset, offset + 100);
-        const ids = batch.map(row => String(row.id));
-        try {
-          const response = await json('/' + urlId(company.id) + '/catalog/bulk', {
-            method: 'POST', body: { rowIds: ids, field: def.value, value },
-          });
-          const returned = Array.isArray(response?.items) ? response.items : [];
-          if (returned.length !== ids.length ||
-            ids.some(id => !returned.some(row => String(row.id) === id)))
-            throw new Error('Сервер не подтвердил изменения выбранных позиций.');
-          returned.forEach(row => saved.set(String(row.id), row));
-          changed = true;
-        } catch (cause) {
-          batch.forEach(row => failed.set(String(row.id), errText(cause)));
-        }
-        result.textContent = 'Обработано: ' +
-          Math.min(offset + 100, targets.length) + ' из ' + targets.length;
-      }
-      const confirmed = targets.filter(row =>
-        supplierCatalogValueMatches(saved.get(String(row.id))?.[def.value], value, def));
-      // Keep the original selection for the next field and replace only the
-      // edited supplier rows with Core's authoritative returned values.
-      rows.forEach(row => {
-        const current = saved.get(String(row.id));
-        if (current) Object.assign(row, current);
-      });
-      valueInput().value = '';
-      renderList();
-      if (confirmed.length !== targets.length || failed.size) {
-        error.textContent = 'Сохранено ' + confirmed.length + ' из ' + targets.length +
-          '. Не подтверждено: ' + (targets.length - confirmed.length) +
-          (failed.size ? '. ' + [...failed.values()][0] : '');
-      } else {
-        result.textContent = 'Сохранено: ' + confirmed.length + ' из ' +
-          targets.length + '. Можно изменить другое поле.';
-      }
-    } catch (cause) {
-      error.textContent = errText(cause);
-    } finally {
-      busy = false;
-      if (submit.isConnected) sync();
-    }
-  });
-  renderField();
-}
 
 function openSupplierProductEditor(company, row, onSaved = () => {}) {
   // The single-row and bulk editors use one authoritative field registry.
@@ -1742,18 +1606,7 @@ function openSupplierProductEditor(company, row, onSaved = () => {}) {
   });
 }
 
-function counterpartyInformation(company = {}) {
-  // Header owns the company name; Z2 details show contact information only.
-  const representative = String(company.contactName || '').trim();
-  const contacts = [company.phone, company.email]
-    .map(value => String(value || '').trim()).filter(Boolean);
-  return '<div data-counterparty-information>' +
-    (representative ? '<strong class="ui-list__title">' +
-      escapeHtml(representative) + '</strong>' : '') +
-    contacts.map(value => '<span class="ui-list__secondary">' +
-      escapeHtml(value) + '</span>').join('') +
-    '</div>';
-}
+
 
 // Tapping a supplier product opens its data Q. Selection is exclusively
 // the compact checkbox; item details never initiate stock creation or linking.
@@ -1849,18 +1702,7 @@ function catalogItemList(items = [], selectedCatalogIds = new Set(), linkedCatal
 // Hidden supplier rows use the same company/category disclosures as the
 // assortment, never a flat list. Worksheet labels are import metadata,
 // not names of manufacturers or product categories.
-function catalogExcludedGroups(entries, companyName) {
-  const groupName = value => {
-    const name = String(value ?? '').trim();
-    return /^(?:лист|sheet)\s*[-_№#]?\s*\d+(?:\s*\(\d+\))?$/iu.test(name) ? '' : name;
-  };
-  const normalized = entries.map(row => ({
-    ...row,
-    brand: groupName(row.brand) || groupName(row.manufacturer) || companyName,
-    category: groupName(row.category),
-  }));
-  return catalogBrands(normalized);
-}
+
 function catalogBrands(items = []) {
   const brands = new Map();
   for (const item of items) {
@@ -1912,18 +1754,7 @@ function catalogCategoryRowsMarkup(categories, selectedCatalogIds, linkedCatalog
     }).join('') + '</div>';
 }
 
-function catalogBrandMarkup(categories, selectedCatalogIds, linkedCatalogIds = null, matchedCatalogItems = null, statuses = new Map()) {
-  return '<div class="ui-table-totals" data-table-totals-align="end"><output data-mobile-company-catalog-count></output></div><div data-mobile-company-catalog-table></div>' +
-    actionBlock(
-      button('Создать карточку', { data: 'data-company-selection-card' }) +
-      button('Изменить данные', { variant: 'secondary', data: 'data-company-selection-bulk' }) +
-      button('Скрыть', {
-        variant: 'delete-outline',
-        data: 'data-company-selection-delete',
-      }),
-      { className: 'inventory-counterparty-selection-actions' },
-    );
-}
+
 
 // Matching is only a hint, never a substitute for a persisted Core supplier link.
 // The sole automatic match key is the unique supplier article (SKU).
@@ -2172,7 +2003,6 @@ async function openCompany(companyId, root, onChanged = () => {}, { initialCompa
   const host = layer.querySelector('[data-counterparty-detail]');
   let revision = 0;
   // A selected set is actionable. Core owns both saved links and recoverable exclusions.
-  const selectedCatalogIds = new Set();
   let linkedCatalogIds = null;
   let matchedCatalogItems = null;
   let catalogLinkStatuses = new Map();
@@ -2208,284 +2038,21 @@ async function openCompany(companyId, root, onChanged = () => {}, { initialCompa
       openNotice({ title: 'Скрытые', message: errText(error) });
       return;
     }
-    if(desktopCompany){
-      openStockSupplierBrand(company,'Скрытые позиции',companyCatalogCategories(entries),()=>{catalogCache?.delete(String(companyId));onChanged();},{hiddenCatalog:true,knownStatuses:catalogLinkStatuses,onReload:()=>showCatalog()});
-      return;
-    }
-    if (!entries.length) {
-      openNotice({ title: 'Скрытые', message: 'Скрытых позиций нет.' });
-      return;
-    }
-    // The top-level hidden list uses the exact V2 List entry as the
-    // visible assortment. Each brand opens the same category/product Q.
-    const brands = catalogExcludedGroups(entries, company.name);
-    const selected = new Set();
-    const restoreLayer = mountModal(document.body, modal(
-      catalogGroupsMarkup(brands),
-      { title: 'Скрытые', variant: 'q', surface: 'app' },
-    ));
-    if (!restoreLayer) return;
-    let busy = false;
-    const restoreSelected = async (brandLayer) => {
-      if (!selected.size || busy) return;
-      busy = true;
-      const apply = brandLayer.querySelector('[data-company-restore-apply]');
-      if (apply) apply.disabled = true;
-      const error = brandLayer.querySelector('[data-company-restore-error]');
-      if (error) error.textContent = '';
-      try {
-        await json('/' + urlId(companyId) + '/catalog/selection', {
-          method: 'POST', body: { rowIds: [...selected], excluded: false },
-        });
-        catalogCache?.delete(String(companyId));
-        brandLayer.v2Close?.();
-        restoreLayer.v2Close?.();
-        await showCatalog();
-      } catch (cause) {
-        if (error) error.textContent = errText(cause);
-        if (apply) apply.disabled = !selected.size;
-      } finally {
-        busy = false;
-      }
-    };
-    restoreLayer.querySelectorAll('[data-company-brand]').forEach(node => {
-      node.addEventListener('click', () => {
-        const brand = node.dataset.companyBrand;
-        const categories = brands.get(brand);
-        if (!categories) return;
-        const brandLayer = mountModal(document.body, modal(
-          catalogCategoryRowsMarkup(categories, selected, linkedCatalogIds,
-            matchedCatalogItems, catalogLinkStatuses, 'data-company-restore-category-check') +
-          '<p class="form-error" data-company-restore-error role="alert"></p>' +
-          actionBlock(button('Восстановить', { data: 'data-company-restore-apply' })),
-          { title: brand, variant: 'q', surface: 'app' },
-        ));
-        if (!brandLayer) return;
-        const apply = brandLayer.querySelector('[data-company-restore-apply]');
-        const sync = () => {
-          brandLayer.querySelectorAll('[data-company-product-check]').forEach(input => {
-            input.checked = selected.has(String(input.dataset.companyProductCheck));
-          });
-          brandLayer.querySelectorAll('[data-company-restore-category-check]').forEach(input => {
-            const rows = categories.get(input.dataset.companyRestoreCategoryCheck) || [];
-            const marked = rows.filter(row => selected.has(String(row.id))).length;
-            input.checked = rows.length > 0 && marked === rows.length;
-            input.indeterminate = marked > 0 && marked < rows.length;
-          });
-          apply.disabled = busy || !selected.size;
-        };
-        brandLayer.querySelectorAll('[data-company-restore-category-check]').forEach(input => {
-          input.addEventListener('change', () => {
-            if (busy) return;
-            const rows = categories.get(input.dataset.companyRestoreCategoryCheck) || [];
-            rows.forEach(row => {
-              if (input.checked) selected.add(String(row.id));
-              else selected.delete(String(row.id));
-            });
-            sync();
-          });
-        });
-        brandLayer.querySelectorAll('[data-company-product-check]').forEach(input => {
-          input.addEventListener('change', () => {
-            if (busy) return;
-            const id = String(input.dataset.companyProductCheck);
-            if (input.checked) selected.add(id);
-            else selected.delete(id);
-            sync();
-          });
-        });
-        brandLayer.querySelectorAll('[data-company-product]').forEach(product => {
-          product.addEventListener('click', () => {
-            const row = [...categories.values()].flat().find(item =>
-              String(item.id) === String(product.dataset.companyProduct));
-            if (row) openCatalogProductDetails(row, catalogLinkStatuses.get(String(row.id)));
-          });
-        });
-        apply.addEventListener('click', () => void restoreSelected(brandLayer));
-        sync();
-      });
-    });
+    if(!layer.isConnected)return;
+    openStockSupplierBrand(company,'Скрытые позиции',companyCatalogCategories(entries),()=>{catalogCache?.delete(String(companyId));onChanged();},{hiddenCatalog:true,knownStatuses:catalogLinkStatuses,onReload:()=>showCatalog()});
   };
 
   // Brand lists reuse confirmed session data. The cache is keyed to the auth
   // session and cleared on logout or any catalog mutation; never localStorage.
-  const desktopCompany=inventoryDesktop(layer);
   const renderCatalog = (entries, list) => {
-      if(desktopCompany){
-        openStockSupplierBrand(company,company.name,companyCatalogCategories(entries),()=>{catalogCache?.delete(String(companyId));onChanged();},{zLayer:layer,zHost:list,knownStatuses:catalogLinkStatuses,openProfile:openCompanyProfile,openHidden:openExcludedCatalogItems,openUpload:anchor=>openCounterpartyExcelMenu(anchor,{company,onSaved:async()=>{catalogCache?.delete(String(companyId));await refresh();await onChanged();}}),onReload:()=>showCatalog()});
-        return;
-      }
-      const brands = catalogBrands(entries);
-      list.innerHTML = entries.length
-        ? catalogGroupsMarkup(brands)
-        : (host.querySelector('[data-company-manual-offers]')?.innerHTML ? '' : emptyState('Ассортимент не загружен'));
-      if (!entries.length) return;
-      const byId = new Map(entries.map(row => [row.id, row]));
-      list.querySelectorAll('[data-company-brand]').forEach(node => {
-        node.addEventListener('click', () => {
-          const brand = node.dataset.companyBrand;
-          const categories = brands.get(brand);
-          if (!categories) return;
-          const brandLayer = mountModal(document.body, modal(catalogBrandMarkup(categories, selectedCatalogIds, linkedCatalogIds, matchedCatalogItems, catalogLinkStatuses), {
-            title: brand, variant: 'q', surface: 'app', className:'mobile-company-catalog-q',
-          }));
-          if(!brandLayer)return;
-          const tableHost=brandLayer.querySelector('[data-mobile-company-catalog-table]');
-          const header=brandLayer.querySelector('[data-v2-q-header-content]');
-          const tools=header.ownerDocument.createElement('div');
-          tools.setAttribute('data-v2-layer-gesture-ignore','');
-          tools.innerHTML=field({name:'mobileCompanyCatalogSearch',type:'search',autocomplete:'off',placeholder:'Поиск',data:'aria-label="Поиск по наименованию, артикулу или штрихкоду"'})+
-            compactButton({kind:'filter',data:'data-mobile-company-catalog-filter aria-pressed="false"',aria:'Фильтр'})+
-            compactButton({kind:'sort',data:'data-mobile-company-catalog-sort aria-pressed="false"',aria:'Сортировка'});
-          bindMobileQTableLayout(brandLayer,{query:tools,totals:brandLayer.querySelector('.ui-table-totals'),table:tableHost,actions:brandLayer.querySelector('.inventory-counterparty-selection-actions')});
-          const search=tools.querySelector('[name="mobileCompanyCatalogSearch"]');
-          let visibleCategories=categories,filters={demand:'',availability:'',category:'',link:'',sku:'',barcode:'',unit:'',packageQuantity:'',price:'',purchase:'',note:''},sort='source',grouped=true;
-          const expanded=new Map();
-          const renderBrand=()=>{
-            const stock=new Map(getInventoryItems().map(item=>[String(item.itemId),item]));
-            const nameFor=row=>{
-              const status=catalogLinkStatuses.get(String(row.id));
-              return stock.get(String(status?.itemId||matchedCatalogItems?.get(String(row.id))))?.name||status?.shortName||row.shortName||row.name||'—';
-            };
-            const needle=String(search.value||'').trim().toLocaleLowerCase('ru-RU');
-            const neededIds=filters.demand?new Set(inventoryOrderSuggestions(filters.demand).map(item=>String(item.itemId))):null;
-            visibleCategories=stockSupplierVisibleCategories(categories,{needle,filters,sort,grouped,nameFor,company,linked:linkedCatalogIds||new Set(),matched:matchedCatalogItems||new Map(),neededIds,statuses:catalogLinkStatuses});
-            const rows=[...visibleCategories.values()].flat();
-            brandLayer.querySelector('[data-mobile-company-catalog-count]').textContent=String(rows.length)+' / '+selectedCatalogIds.size;
-            tools.querySelector('[data-mobile-company-catalog-filter]').setAttribute('aria-pressed',String(Object.values(filters).some(Boolean)));
-            tools.querySelector('[data-mobile-company-catalog-sort]').setAttribute('aria-pressed',String(sort!=='source'||!grouped));
-            if(!rows.length){tableHost.innerHTML=emptyState('Товары не найдены');syncSelections();return;}
-            const identity=row=>{
-              const id=String(row.id),status=catalogLinkStatuses.get(id);
-              const code=stock.get(String(status?.itemId))?.code||status?.code||'';
-              const sku=[code,row.supplierSku].filter(Boolean).join(' · ');
-              return '<button type="button" class="mobile-company-catalog-identity" data-company-product="'+escapeHtml(id)+'" aria-label="'+escapeHtml(row.name||nameFor(row))+'"><strong>'+escapeHtml(nameFor(row))+'</strong><small>'+escapeHtml(sku||'—')+' '+stockSupplierIndicator(id,linkedCatalogIds||new Set(),matchedCatalogItems||new Map())+'</small></button>';
-            };
-            tableHost.innerHTML=inventoryTable(rows,[
-              {key:'select',label:'',narrow:true,render:row=>compactCheck({checked:selectedCatalogIds.has(String(row.id)),aria:'Выбрать '+row.name,data:'data-company-product-check="'+escapeHtml(row.id)+'"'})},
-              {key:'name',label:'Наименование',render:identity},
-              {key:'price',label:'Цена',render:row=>'<div class="mobile-company-catalog-price"><span>'+escapeHtml(money(row.listPrice)+' · '+supplierDiscount(row,company))+'</span><strong>'+escapeHtml(money(supplierEffectivePrice(row,company)))+'</strong></div>'},
-              {key:'balance',label:'Остаток',render:row=>{
-                const status=catalogLinkStatuses.get(String(row.id)),item=status?.status==='linked'?stock.get(String(status.itemId)):null;
-                if(!item)return '—';
-                const values=inventoryPurchaseStockLabels(item);
-                return '<div class="mobile-company-catalog-price" title="'+escapeHtml('Критический / Желаемый: '+values.minimum+' / '+values.target)+'"><strong>'+escapeHtml(values.balance)+'</strong><span>'+escapeHtml(values.minimum+' / '+values.target)+'</span></div>';
-              }},
-            ],'Каталог',{columnLayout:true});
-            const groups=[...visibleCategories].map(([category,items])=>({key:category,name:category,level:'group',rows:items}));
-            // Ungrouped results remain ordinary rows; named categories use the shared hierarchy.
-            if(groups.some(group=>group.name)){
-              const named=groups.filter(group=>group.name).length;
-              applyNestedTableHierarchy(tableHost,groups,{
-                openGroup:group=>!group.name||Boolean(needle)||Object.values(filters).some(Boolean)||(expanded.has(group.key)?expanded.get(group.key):named===1),
-                onToggle:(group,open)=>{if(!needle&&!Object.values(filters).some(Boolean))expanded.set(group.key,open);},
-                decorateHeading:({group,tr,heading})=>{
-                  if(!group.name){tr.style.display='none';return;}
-                  heading.classList.add('mobile-company-catalog-group-heading');
-                  heading.insertAdjacentHTML('afterbegin',compactCheck({checked:group.rows.every(row=>selectedCatalogIds.has(String(row.id))),aria:'Выбрать все позиции группы '+group.name,data:'data-company-category-check="'+escapeHtml(group.key)+'"'}));
-                },
-              });
-            }
-            syncSelections();
-          };
-          const syncSelections = () => {
-            brandLayer?.querySelectorAll('[data-company-product-check]').forEach(check => {
-              check.checked = selectedCatalogIds.has(String(check.dataset.companyProductCheck));
-            });
-            brandLayer?.querySelectorAll('[data-company-category-check]').forEach(check => {
-              const rows = visibleCategories.get(check.dataset.companyCategoryCheck) || [];
-              const selected = rows.filter(row => selectedCatalogIds.has(String(row.id))).length;
-              check.checked = rows.length > 0 && selected === rows.length;
-              check.indeterminate = selected > 0 && selected < rows.length;
-            });
-            const actions = brandLayer?.querySelector('.inventory-counterparty-selection-actions');
-            if (selectedCatalogIds.size) actions?.removeAttribute('data-ui-action-hidden');
-            else actions?.setAttribute('data-ui-action-hidden', '');
-            if(actions)actions.hidden=!selectedCatalogIds.size;
-            const create = brandLayer?.querySelector('[data-company-selection-card]');
-            if (create) create.textContent = 'Создать карточку';
-            brandLayer.querySelector('[data-mobile-company-catalog-count]').textContent=String([...visibleCategories.values()].flat().length)+' / '+selectedCatalogIds.size;
-          };
-          const linked = row => {
-            catalogCache?.delete(String(companyId));
-            linkedCatalogIds = readConfirmedLinks();
-            selectedCatalogIds.delete(String(row.id));
-            const item = getInventoryItems().find(entry => entry.supplierOffers?.some(offer =>
-              String(offer.counterpartyId) === String(companyId)
-                && String(offer.catalogItemId) === String(row.id)));
-            catalogLinkStatuses.set(String(row.id), { status: 'linked', itemId: item?.itemId || '' });
-            renderBrand();
-            void refreshCatalogLinkStatuses().then(()=>{if(brandLayer.isConnected)renderBrand();}).catch(() => {});
-          };
-          tableHost.addEventListener('change',event=>{
-            const check=event.target;
-            if(check.matches('[data-company-category-check]')){
-              for(const row of visibleCategories.get(check.dataset.companyCategoryCheck)||[]){
-                if(check.checked)selectedCatalogIds.add(String(row.id));else selectedCatalogIds.delete(String(row.id));
-              }
-            }else if(check.matches('[data-company-product-check]')){
-              const id=String(check.dataset.companyProductCheck);
-              if(check.checked)selectedCatalogIds.add(id);else selectedCatalogIds.delete(id);
-            }else return;
-            syncSelections();
-          });
-          search.addEventListener('input',renderBrand);
-          tools.querySelector('[data-mobile-company-catalog-filter]').addEventListener('click',event=>inventoryDesktopFilter(event.currentTarget,filters,state=>stockSupplierFilterFields(categories,state),value=>{filters=value;renderBrand();}));
-          tools.querySelector('[data-mobile-company-catalog-sort]').addEventListener('click',event=>inventoryDesktopSort(event.currentTarget,STOCK_SUPPLIER_SORT_OPTIONS,sort,value=>{sort=value;renderBrand();},{items:[{label:'По группам',checked:grouped}],onChange:(_index,checked)=>{grouped=checked;renderBrand();}}));
-          brandLayer?.querySelector('[data-company-selection-card]')?.addEventListener('click', () => {
-            const rows = entries.filter(row => selectedCatalogIds.has(String(row.id)));
-            if (rows.length) void openSelectedCatalogCards(company, rows, linked,
-              row => matchedCatalogItems?.get(String(row.id)) || '');
-          });
-          brandLayer?.querySelector('[data-company-selection-bulk]')?.addEventListener('click', () => {
-            const rows = entries.filter(row => selectedCatalogIds.has(String(row.id)));
-            if (rows.length) openSupplierBulkEditor(company, rows, () => {
-              selectedCatalogIds.clear();
-              brandLayer?.v2Close?.();
-              void showCatalog();
-            });
-          });
-          brandLayer?.querySelector('[data-company-selection-delete]')?.addEventListener('click', () => {
-            const ids = entries.filter(row => selectedCatalogIds.has(String(row.id)))
-              .map(row => String(row.id));
-            if (!ids.length) return;
-            const confirm = mountModal(document.body, modal(
-              '<p>Скрыть ' + ids.length + ' позиций? Их можно восстановить через «Скрытые».</p>' +
-              '<p class="form-error" data-company-exclude-error role="alert"></p>' +
-              actionBlock(button('Скрыть', { variant: 'delete-outline',
-                data: 'data-company-exclude-apply' })),
-              { title: 'Подтверждение скрытия', variant: 'x', xRole: 'action', surface: 'app' },
-            ));
-            const submit = confirm?.querySelector('[data-company-exclude-apply]');
-            submit?.addEventListener('click', async () => {
-              submit.disabled = true;
-              const error = confirm.querySelector('[data-company-exclude-error]');
-              try {
-                await json('/' + urlId(companyId) + '/catalog/selection', {
-                  method: 'POST', body: { rowIds: ids, excluded: true },
-                });
-                ids.forEach(id => selectedCatalogIds.delete(id));
-                confirm.v2Close?.();
-                brandLayer?.v2Close?.();
-                await showCatalog();
-              } catch (cause) {
-                error.textContent = errText(cause);
-                submit.disabled = false;
-              }
-            });
-          });
-          tableHost.addEventListener('click',event=>{
-            const product=event.target.closest('[data-company-product]');
-            if(!product)return;
-            const row=byId.get(String(product.dataset.companyProduct));
-            if(row)openCatalogProductDetails(row,catalogLinkStatuses.get(String(row.id)),company,()=>{
-              brandLayer.v2Close?.();
-              void showCatalog();
-            });
-          });
-          renderBrand();
-        });
-      });
+    openStockSupplierBrand(company,company.name,companyCatalogCategories(entries),()=>{
+      catalogCache?.delete(String(companyId));onChanged();
+    },{
+      zLayer:layer,zHost:list,knownStatuses:catalogLinkStatuses,openProfile:openCompanyProfile,openHidden:openExcludedCatalogItems,
+      openUpload:anchor=>openCounterpartyExcelMenu(anchor,{company,onSaved:async()=>{catalogCache?.delete(String(companyId));await refresh();await onChanged();}}),
+      openOrder:async()=>{const {openOrderForCounterparty}=await import('./orders.js');if(layer.isConnected)openOrderForCounterparty(layer,company,()=>onChanged());},
+      onReload:()=>showCatalog(),
+    });
   };
 
   const showCatalog = async ({ preferCache = false } = {}) => {
@@ -2583,8 +2150,7 @@ async function openCompany(companyId, root, onChanged = () => {}, { initialCompa
   };
   const displayCompany = (preferCache = false) => {
     const assortment='<div data-company-manual-offers hidden></div><div data-company-catalog-list></div>';
-    host.innerHTML = desktopCompany?assortment:v2Section('Представитель', counterpartyInformation(company)) +
-      v2Section('Ассортимент', assortment);
+    host.innerHTML = assortment;
     renderManualOffers();
     const stockReady=loadInventory({preferRecent:true}).then(renderManualOffers).catch(error=>{
       if(!layer.isConnected)return;
@@ -2607,15 +2173,6 @@ async function openCompany(companyId, root, onChanged = () => {}, { initialCompa
     displayCompany();
     onChanged();
   });
-  if(!desktopCompany){
-    const [tools] = setV2ZHeaderRows(layer,['<div class="ui-header-actions inventory-counterparty-header-actions">'+
-      button('Заказ',{data:'data-company-order',aria:'Заказ'})+
-      compactButton({kind:'hidden',data:'data-company-hidden',aria:'Скрытые позиции'})+
-      compactButton({kind:'profile',data:'data-company-profile',aria:'Профиль контрагента'})+'</div>']);
-    tools?.querySelector('[data-company-order]')?.addEventListener('click',async()=>{const {openOrderForCounterparty}=await import('./orders.js');if(layer.isConnected)openOrderForCounterparty(layer,company,()=>{onChanged();});});
-    tools?.querySelector('[data-company-profile]')?.addEventListener('click',openCompanyProfile);
-    tools?.querySelector('[data-company-hidden]')?.addEventListener('click',()=>void openExcludedCatalogItems());
-  }
   // No second GET to open a company already present in the source list.
   if (Array.isArray(initialCompanies)) displayCompany(true);
   else void refresh();
