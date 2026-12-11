@@ -838,8 +838,8 @@ try {
     assert.equal(await trigger.innerText(),'i');
     assert.deepEqual(await trigger.evaluate(node=>{
       const style=getComputedStyle(node);
-      return [style.borderTopWidth,style.backgroundColor];
-    }),['0px','rgba(0, 0, 0, 0)'],'Stock information is a plain pictogram');
+      return [style.borderTopWidth,style.backgroundColor,getComputedStyle(node.firstElementChild).color];
+    }),['0px','rgba(0, 0, 0, 0)',mobile?'rgb(17, 17, 17)':'rgb(224, 214, 214)'],'Stock information is unframed and uses the desktop beige ink');
     await trigger.click();
     const modal=page.locator('body > [data-v2-layer-kind="technical"]').filter({has:page.locator('.stock-indicators-info')});
     const sheet=modal.locator('.modal--technical');
