@@ -1440,6 +1440,7 @@ try {
   await orderQuantity.fill('2');
   await catalogOrder.waitFor({state:'visible'});
   assert.equal(await catalogOrder.textContent(),'Заказать');
+  assert.equal(await mobileCatalog.locator('[data-inline-editor-bulk]').isVisible(),false,'Order replaces the selection action in the same slot');
   const orderGeometry=await mobileCatalog.evaluate(node=>{
     const rect=selector=>node.querySelector(selector).getBoundingClientRect().toJSON();
     return {order:rect('[data-stock-supplier-create-selected]'),back:rect('[data-v2-z-dismiss]'),exchange:rect('[data-company-upload]'),search:rect('[name="stockSupplierSearch"]')};
@@ -1467,6 +1468,14 @@ try {
   await mobileCatalog.locator('[data-company-product-check="smoke-hidden-catalog"]').waitFor({state:'visible'});
   assert.equal(await mobileCatalog.locator('[data-company-hidden]').getAttribute('aria-pressed'),'true');
   assert.equal(await mobileCatalog.locator('.supplier-hidden-mode-title:visible').textContent(),'Скрытые позиции');
+  assert.ok(await mobileCatalog.locator('[data-company-hidden]').evaluate(node=>parseFloat(getComputedStyle(node).borderTopLeftRadius)>0),'Rounded eye fill');
+  const mobileHiddenCheck=mobileCatalog.locator('[data-company-product-check="smoke-hidden-catalog"]');
+  await mobileHiddenCheck.check();
+  const mobileSelection=mobileCatalog.locator('[data-inline-editor-bulk]');
+  assert.equal(await mobileSelection.innerText(),'Восстановить');
+  assert.equal(await catalogOrder.isVisible(),false);
+  assert.ok(await mobileSelection.evaluate(node=>Boolean(node.closest('.inventory-counterparty-order-row'))),'Selection shares the order slot above the table');
+  await mobileHiddenCheck.uncheck();
   await mobileCatalog.locator('[data-company-hidden]').click();
   await mobileCatalog.locator('[data-company-product-check="smoke-catalog-a"]').waitFor({state:'visible'});
   await mobileCatalog.evaluate(node=>node.v2Close?.());
@@ -1612,7 +1621,8 @@ try {
   assert.equal(await bulkApply.isVisible(),false);
   await checkA.check();await checkB.check();
   assert.ok(await bulkApply.isVisible(),'Selection enabled in editor');
-  assert.equal(await catalog.locator('[data-v2-z-header-content] [data-company-catalog-selection-actions]').count(),0,'No header Apply');
+  assert.equal(await catalog.locator('[data-v2-z-header-content] [data-company-catalog-selection-actions]').count(),1,'One header action slot');
+  assert.equal(await bulkApply.textContent(),'Применить');
   await bulkApply.click();
   const bulkField=page.locator('[name="catalogBulkField"]');
   assert.deepEqual(await bulkField.locator('option').evaluateAll(nodes=>nodes.map(node=>node.value)),['','unit','supplierAvailable','stock']);
@@ -1717,13 +1727,13 @@ try {
   await catalog.locator('[data-company-product-check]').first().check();
   assert.ok(await companyAction.isVisible());
   assert.equal(await catalogApply.isVisible(),false,'Order requires positive quantity');
-  assert.equal(await companyAction.textContent(),'Применить');
-  assert.ok(await companyAction.evaluate(node=>Boolean(node.closest('[data-inline-editor-actions]'))),'Apply belongs to the single floating action container');
+  assert.equal(await companyAction.textContent(),'Действия');
+  assert.ok(await companyAction.evaluate(node=>Boolean(node.closest('[data-inline-editor-actions]'))),'Selection action belongs to the single header container');
   assert.equal(await catalog.locator('[data-inline-editor-bulk]').count(),1,'One Apply in both modes');
   assert.equal(await catalog.locator('[data-company-catalog-hide]').count(),0);
   await companyAction.click();
   const menuChoices=page.locator('[data-company-catalog-choice]');
-  assert.deepEqual(await menuChoices.allTextContents(),['Остатки','Скрыть']);
+  assert.deepEqual(await menuChoices.allTextContents(),['Добавить в остатки','Скрыть']);
   const hideControl=page.locator('[data-company-catalog-choice="hide"]');
   const linkedDemand=catalog.locator('tr').filter({has:page.locator('[data-company-product-check="smoke-catalog-a"]')});
   assert.equal(await linkedDemand.locator('[data-table-column="balance"]').textContent(),'120 г');
@@ -1773,6 +1783,7 @@ try {
   assert.deepEqual(hiddenWrites.map(write=>write.excluded),[false,true],'Saving availability leaves the row hidden');
   smokeStock.items[0].supplierOffers.push({offerId:'smoke-hidden-offer',counterpartyId:'smoke-company',catalogItemId:hiddenFixture.id,supplier:'Тестовый контрагент'});
   await catalog.locator('[data-stock-supplier-quantity="smoke-hidden-catalog"]').fill('2');
+  assert.equal(await companyAction.isVisible(),false,'Hidden order also replaces selection action');
   await catalog.locator('[data-stock-supplier-create-selected]').click();
   await hiddenCheck.waitFor({state:'detached'});
   assert.equal(hiddenOrder.lines[0].packages,2);

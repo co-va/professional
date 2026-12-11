@@ -1497,7 +1497,8 @@
  .v2-app--workspace .catalog-bulk-popup [data-catalog-bulk-form] .modal-actions{margin-top:4px;padding-top:8px}
  .v2-app--workspace .catalog-bulk-popup [data-catalog-bulk-form] select.ui-select__control{appearance:auto;padding:0 12px;text-align:left;font-size:13px;border-radius:var(--ui-button-radius)}
  .v2-app--workspace .catalog-bulk-popup [data-catalog-bulk-value][hidden]{display:none!important}
- .v2-app--workspace .stock-supplier-catalog-z [data-inline-editor-actions]:not([data-inline-editor-selection-actions])>[data-inline-editor-bulk]{min-width:100px;background:var(--v2-base);color:var(--white);border:1px solid var(--white)}
+ .v2-app--workspace .stock-supplier-catalog-z [data-v2-z-header-content] [data-inline-editor-actions][data-company-catalog-selection-actions]{position:static;margin:0;margin-inline-start:auto;align-self:flex-end}
+ .v2-app--workspace .stock-supplier-catalog-z [data-company-catalog-selection-actions]>button{border-radius:var(--ui-button-radius)}
  .v2-app--workspace .stock-supplier-catalog-z [data-stock-supplier-create-selected][hidden]{display:none!important}
 
 
@@ -2256,7 +2257,7 @@
 .v2-app--workspace .inventory-counterparty-top-row{flex-wrap:nowrap}
 .v2-app--workspace .inventory-counterparty-top-row>.ui-header-actions{flex:0 0 auto;flex-wrap:nowrap;width:auto}
 .v2-app--workspace .inventory-counterparty-order-row[hidden]{display:none!important}
-.v2-app--workspace .stock-supplier-catalog-z .inventory-counterparty-header-actions [data-company-hidden][aria-pressed="true"]{background:var(--desktop-table-header-bg);color:var(--desktop-table-header-ink)}
+.v2-app--workspace .stock-supplier-catalog-z .inventory-counterparty-header-actions [data-company-hidden][aria-pressed="true"]{border-radius:var(--ui-button-radius);background:var(--desktop-table-header-bg);color:var(--desktop-table-header-ink)}
 .v2-app--workspace .stock-supplier-catalog-z .supplier-hidden-mode-title{font-size:.875rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .v2-app--workspace .stock-supplier-catalog-z .supplier-hidden-mode-title[hidden]{display:none!important}
 .v2-app--workspace .inventory-counterparty-order-row>.supplier-hidden-mode-title{margin-inline-end:auto}

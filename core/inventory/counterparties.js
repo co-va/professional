@@ -942,7 +942,7 @@ function openStockSupplierBrand(company,brand,categories,onLinked,{zLayer=null,z
   let search=null,visibleCategories=categories,busy=false,orderUncertain=false,groupMembership=new Map(),groupCategories=true,groupTypes=true;
   let filters={demand:'',availability:'',category:'',link:'',sku:'',barcode:'',unit:'',packageQuantity:'',price:'',purchase:'',note:''},sort='source',grouped=true;
   const errorHost=layer.querySelector('[data-stock-supplier-error]');
-  let totalHost=null,orderRow=null,hiddenTitle=null,hiddenControl=null;
+  let totalHost=null,orderRow=null,hiddenTitle=null,hiddenControl=null,selectionAction=null;
   if(tableMode){
     if(zLayer)setV2ZHeaderRows(layer,[],{desktopTitle:company.name});
     const header=layer.querySelector(zLayer?'[data-v2-z-header-content]':'[data-v2-q-header-content]');
@@ -1041,8 +1041,15 @@ function openStockSupplierBrand(company,brand,categories,onLinked,{zLayer=null,z
       toolbar.querySelector('[data-stock-supplier-view]')?.addEventListener('click',event=>openColumns(event.currentTarget));
       if(zLayer){
         host.insertAdjacentHTML('beforeend',button('Сохранить',{data:'data-company-catalog-name-save data-inline-editor-save hidden'}));
-        saveNamesControl=mountInlineSave(host,{bulkLabel:'Применить',bulkVariant:'primary',onBulk:anchor=>editingNames?openBulkDraft(anchor):openViewApply(anchor)});
-        saveNamesControl?.addEventListener('click',()=>void saveNames());
+        saveNamesControl=mountInlineSave(host,{bulkLabel:'Действия',onBulk:anchor=>editingNames?openBulkDraft(anchor):hiddenCatalog?void restoreSelected():openViewApply(anchor)});
+        const selectionActions=saveNamesControl?.parentElement;
+         if(selectionActions){
+           selectionAction=selectionActions.querySelector('[data-inline-editor-bulk]');
+           selectionActions.setAttribute('data-company-catalog-selection-actions','');
+           if(create)selectionActions.prepend(create);
+           (orderRow||right).append(selectionActions);
+         }
+         saveNamesControl?.addEventListener('click',()=>void saveNames());
       }
     }
   }
@@ -1076,14 +1083,14 @@ function openStockSupplierBrand(company,brand,categories,onLinked,{zLayer=null,z
 
   };
   const openViewApply=anchor=>{
-          if(busy||orderUncertain||editingNames||!selected.size)return;
+          if(busy||orderUncertain||editingNames||hiddenCatalog||!selected.size)return;
           const eye=compactButton({kind:'hidden'}).match(/<svg[\s\S]*?<\/svg>/)?.[0]||'';
           const popup=mountModal(anchor,modal('<div class="people-action-menu">'+
-            button(STORAGE_ADD_ICON+'<span>Остатки</span>',{variant:'secondary',data:'data-company-catalog-choice="stock"'})+
-            button(eye+'<span>'+(hiddenCatalog?'Восстановить':'Скрыть')+'</span>',{variant:'secondary',data:'data-company-catalog-choice="hide"'})+'</div>',{variant:'x',title:'Применить',surface:'app',xRole:'action',className:'people-action-popup'}));
+            button(STORAGE_ADD_ICON+'<span>Добавить в остатки</span>',{variant:'secondary',data:'data-company-catalog-choice="stock"'})+
+            button(eye+'<span>Скрыть</span>',{variant:'secondary',data:'data-company-catalog-choice="hide"'})+'</div>',{variant:'x',title:'Действия с выбранными',surface:'app',xRole:'action',className:'people-action-popup'}));
           popup?.querySelectorAll('[data-company-catalog-choice]').forEach(control=>control.addEventListener('click',()=>{
             popup.v2Close?.();
-            if(control.dataset.companyCatalogChoice==='hide')hiddenCatalog?void restoreSelected():confirmHide();
+            if(control.dataset.companyCatalogChoice==='hide')confirmHide();
             else void applySelection(false);
           }));
   };
@@ -1091,7 +1098,7 @@ function openStockSupplierBrand(company,brand,categories,onLinked,{zLayer=null,z
     if(!editingNames||busy||orderUncertain||!selected.size)return;
     const dropdown=(name,label,options)=>'<label class="field"><span>'+label+'</span><select class="ui-select__control" name="'+name+'">'+options.map(([value,text])=>'<option value="'+escapeHtml(value)+'">'+escapeHtml(text)+'</option>').join('')+'</select></label>';
     const popup=mountModal(anchor,modal('<form class="compact-form" data-catalog-bulk-form>'+
-      dropdown('catalogBulkField','Характеристика',[['','Выбрать'],['unit','Единица'],['supplierAvailable','Наличие'],['stock','Остатки']])+
+      dropdown('catalogBulkField','Характеристика',[['','Выбрать'],['unit','Единица'],['supplierAvailable','Наличие'],...(!hiddenCatalog?[['stock','Добавить в остатки']]:[])])+
       '<div data-catalog-bulk-value hidden></div>'+actionBlock(button('Применить',{type:'submit',disabled:true,data:'data-catalog-bulk-apply'}))+'</form>',{title:'Применить',variant:'x',surface:'app',xRole:'action',className:'people-action-popup catalog-bulk-popup'}));
     if(!popup)return;
     const form=popup.querySelector('[data-catalog-bulk-form]'),kind=form.elements.catalogBulkField,valueHost=form.querySelector('[data-catalog-bulk-value]'),submit=form.querySelector('[data-catalog-bulk-apply]');
@@ -1100,7 +1107,7 @@ function openStockSupplierBrand(company,brand,categories,onLinked,{zLayer=null,z
     form.addEventListener('submit',async event=>{
       event.preventDefault();if(submit.disabled||busy||orderUncertain)return;
       const key=kind.value;
-      if(key==='stock'){
+      if(key==='stock'&&!hiddenCatalog){
         popup.v2Close?.();
         await applySelection(false,true);
         return;
@@ -1115,7 +1122,7 @@ function openStockSupplierBrand(company,brand,categories,onLinked,{zLayer=null,z
   const sync=()=>{
     if(editControl){editControl.hidden=false;editControl.disabled=busy||orderUncertain;editControl.setAttribute('aria-pressed',String(editingNames));}
     if(saveNamesControl){saveNamesControl.hidden=!editingNames||!catalogEdits.size;saveNamesControl.disabled=busy||orderUncertain;}
-    syncInlineBulk(host,{visible:selected.size>0,busy:busy||orderUncertain});
+    if(selectionAction)selectionAction.textContent=editingNames?'Применить':hiddenCatalog?'Восстановить':'Действия';
     const all=host.querySelector('[data-stock-supplier-select-all]');
     if(all){
       const visible=[...visibleCategories.values()].flat();
@@ -1149,9 +1156,10 @@ function openStockSupplierBrand(company,brand,categories,onLinked,{zLayer=null,z
       totalHost.textContent=sums.some(sum=>sum==null)?'—':money(Math.round(sums.reduce((a,b)=>a+b,0)*100)/100);
     }
     if(create){
-      create.textContent=ordering.length?(mobileCatalog?'Заказать':'Заказ'):'Остатки';
+      if(!zLayer)create.textContent=ordering.length?'Заказ':'Остатки';
       if(zLayer)create.hidden=editingNames||!ordering.length;
-      if(orderRow)orderRow.hidden=create.hidden&&!hiddenCatalog;
+      if(selectionAction)syncInlineBulk(host,{visible:selected.size>0&&create.hidden,busy:busy||orderUncertain});
+       if(orderRow)orderRow.hidden=create.hidden&&selectionAction?.hidden!==false&&saveNamesControl?.hidden!==false&&!hiddenCatalog;
       create.disabled=busy||invalid||orderUncertain||!selected.size;
     }
     host.querySelectorAll('[data-stock-supplier-line-total]').forEach(node=>{
@@ -1339,7 +1347,10 @@ function openStockSupplierBrand(company,brand,categories,onLinked,{zLayer=null,z
       onLinked?.();
     }finally{busy=false;if(layer.isConnected){if(fromEditor)render();else sync();}}
   };
-  create?.addEventListener('click',()=>void applySelection(true));
+  create?.addEventListener('click',()=>{
+     if(zLayer&&(editingNames||![...selected].some(id=>stockSupplierOrderQuantity(quantities.get(id))>0)))return;
+     void applySelection(true);
+   });
   search?.addEventListener('input',render);
   render();
   return {
