@@ -3972,11 +3972,12 @@ function renderMovements(root) {
   root.innerHTML = `${context('Движения', {
     c: null,
   })}<div data-inventory-movement-register${desktop?' data-inventory-desktop-table':''}></div>`;
-  const mobileMovementTools='<div class="ui-header-action-stack"><div class="ui-header-actions">'+button(ADD_ICON,{variant:'primary',data:'data-inventory-add-movement',aria:'Добавить движение'})+'</div><div class="ui-header-query">'+stockSearchField('','data-inventory-movement-search')+compactButton({kind:'filter',data:'data-inventory-movement-filter aria-pressed="false"',aria:'Фильтр'})+compactButton({kind:'sort',data:'data-inventory-movement-sort',aria:'Сортировка'})+'</div></div>';
+  const movementExcel={label:DATA_EXCHANGE_ICON,className:'v2-desktop-tool-icon',data:'data-inventory-movement-excel',aria:'Excel движений'};
+  const mobileMovementTools='<div class="ui-header-action-stack"><div class="ui-header-actions">'+button(movementExcel.label,{variant:'secondary',data:movementExcel.data,aria:movementExcel.aria})+button(ADD_ICON,{variant:'primary',data:'data-inventory-add-movement',aria:'Добавить движение'})+'</div><div class="ui-header-query">'+stockSearchField('','data-inventory-movement-search')+compactButton({kind:'filter',data:'data-inventory-movement-filter aria-pressed="false"',aria:'Фильтр'})+compactButton({kind:'sort',data:'data-inventory-movement-sort',aria:'Сортировка'})+'</div></div>';
   const header=desktop?inventoryDesktopHeader(root,'Движения',field({name:'inventoryMovementSearch',type:'search',placeholder:'Поиск',autocomplete:'off',data:'data-inventory-movement-search'}),[
     {kind:'filter',data:'data-inventory-movement-filter',aria:'Фильтр'},
     {kind:'sort',data:'data-inventory-movement-sort',aria:'Сортировка'},
-    {label:DATA_EXCHANGE_ICON,className:'v2-desktop-tool-icon',data:'data-inventory-desktop-excel',aria:'Excel движений'},
+    movementExcel,
     {label:ADD_ICON,variant:'primary',className:'v2-desktop-tool-primary',data:'data-inventory-add-movement',aria:'Добавить движение'},
   ]):setV2ZHeaderRows(root,[mobileMovementTools])[0];
   if(!desktop&&!header)root.insertAdjacentHTML('afterbegin',mobileMovementTools);
@@ -4011,7 +4012,7 @@ function renderMovements(root) {
     tools.querySelector('[data-inventory-add-movement]')?.addEventListener('click',event=>openMovementOperations(event.currentTarget,root,refresh));
     refresh();
   }
-  header?.querySelector('[data-inventory-desktop-excel]')?.addEventListener('click',event=>{const anchor=event.currentTarget;void import('./excel-v2.js').then(m=>m.openInventoryMovementExcel(anchor));});
+  tools.querySelector('[data-inventory-movement-excel]')?.addEventListener('click',event=>{const anchor=event.currentTarget;void import('./excel-v2.js').then(m=>m.openInventoryMovementExcel(anchor));});
   notifyContext();
 }
 

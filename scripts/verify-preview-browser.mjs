@@ -495,6 +495,9 @@ try {
         smokeStock.orders.find(row=>row.orderId==='smoke-legacy-order').supplier='Тестовый контрагент';
         return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(smokeStock)});
       }
+      if(url.pathname.endsWith('/inventory/excel/movements/export')&&r.request().method()==='GET'){
+        return r.fulfill({status:200,contentType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',body:'synthetic workbook response'});
+      }
       if(url.pathname.endsWith('/inventory/movements')&&r.request().method()==='POST'){
         movementWrite=r.request().postDataJSON();
         return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(smokeStock)});
@@ -1557,6 +1560,33 @@ try {
   await shell.locator('[data-v2-secondary-item="movements"]').click({timeout:15000});
   const movementRegister=page.locator('[data-inventory-movement-register]');
   await movementRegister.locator('tbody tr').first().waitFor({timeout:20000});
+  const checkMovementExcel=async mobile=>{
+    const action=page.getByRole('button',{name:'Excel движений',exact:true});
+    await action.waitFor({state:'visible'});
+    if(mobile)assert.equal(await action.evaluate(node=>!!node.closest('.ui-header-actions')),true,'Mobile Excel is a visible header action');
+    await action.click();
+    const exportOption=page.locator('[data-inventory-excel-action="export"]');
+    await exportOption.waitFor({state:'visible'});
+    assert.equal(await page.locator('[data-inventory-excel-action]').count(),1,'No import action');
+    await exportOption.click();
+    const form=page.locator('[data-inventory-export-period]');
+    await form.waitFor({state:'visible'});
+    await form.locator('[name="from"]').fill('2026-01-01');
+    await form.locator('[name="to"]').fill('2026-01-31');
+    const [download,request]=await Promise.all([
+      page.waitForEvent('download',{timeout:12000}),
+      page.waitForRequest(request=>new URL(request.url()).pathname.endsWith('/inventory/excel/movements/export')),
+      form.getByRole('button',{name:'Выгрузить',exact:true}).click(),
+    ]);
+    const url=new URL(request.url());
+    assert.equal(request.method(),'GET');
+    assert.equal(url.searchParams.get('from'),'2026-01-01');
+    assert.equal(url.searchParams.get('to'),'2026-01-31');
+    assert.equal(download.suggestedFilename(),'dvizheniya.xlsx');
+    await form.waitFor({state:'detached'});
+    console.log('PASS: movement Excel period and download '+(mobile?'mobile':'desktop'));
+  };
+  await checkMovementExcel(false);
   assert.deepEqual(await movementRegister.locator('thead th').evaluateAll(nodes=>nodes.map(n=>n.dataset.tableColumn)),['date','person','movement','status','count','note']);
   const registerWidths=await movementRegister.locator('thead th').evaluateAll(nodes=>{
     const total=nodes.reduce((sum,node)=>sum+node.getBoundingClientRect().width,0);
@@ -1684,6 +1714,7 @@ try {
   await page.setViewportSize({width:390,height:844});
   const mobileMovement=page.locator('.list-entry[data-inventory-movement="smoke-record-movement"]');
   await mobileMovement.waitFor({state:'visible',timeout:20000});
+  await checkMovementExcel(true);
   assert.equal(await page.locator('.list-entry[data-inventory-movement]').count(),7,'Same seven documents on Mobile');
   assert.equal(await page.locator('.list-entry[data-inventory-movement="smoke-haircut-movement"]').count(),0,'Visit consumption is not split on Mobile');
   assert.equal(await page.locator('.list-entry[data-inventory-movement="smoke-restore-b"]').count(),0,'Restoration batches combined on Mobile');

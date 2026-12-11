@@ -6,7 +6,6 @@ import {
   modal,
   mountModal,
   openNotice,
-  workspaceHeaderContext,
 } from '../../ui/ui.js';
 import { apiRequest } from '../auth.js';
 import { escapeHtml } from '../../ui/utils/escape-html.js';
@@ -23,10 +22,6 @@ import { renderInventory } from './inventory.js';
 let activeMovementId = '';
 let activeMovementKind = 'CONSUMPTION';
 let movementKindListenerReady = false;
-
-function notifyContext() {
-  window.dispatchEvent(new CustomEvent('va-tools:v2-context-changed'));
-}
 
 function errorMessage(error, fallback = 'Ошибка Excel') {
   return error instanceof Error ? error.message : fallback;
@@ -77,30 +72,6 @@ function excelAction(trigger, actions = [], title = 'Excel', {sharedMenu=false}=
 async function refresh(root, section) {
   await renderInventory(root, section);
   enhanceInventoryExcel(root, section);
-}
-
-function replaceContextAction(root, action, onClick) {
-  const current = root.querySelector('[data-workspace-context-action]');
-  if (current) {
-    const clone = current.cloneNode(true);
-    current.replaceWith(clone);
-    clone.dataset.workspaceAKind = action.kind || 'settings';
-    clone.dataset.workspaceALabel = action.label || '';
-    clone.setAttribute('aria-label', action.aria || action.label || 'Действие');
-    clone.addEventListener('click', onClick);
-    notifyContext();
-    return clone;
-  }
-  const contextRoot = root.querySelector('[data-workspace-header-context]');
-  if (!contextRoot) return null;
-  const holder = document.createElement('div');
-  holder.innerHTML = workspaceHeaderContext({ title: '', a: action });
-  const control = holder.querySelector('[data-workspace-context-action]');
-  if (!control) return null;
-  contextRoot.appendChild(control);
-  control.addEventListener('click', onClick);
-  notifyContext();
-  return control;
 }
 
 export function openInventoryStockExcel(anchor){
@@ -209,8 +180,6 @@ export function openInventoryMovementExcel(anchor){
   return excelAction(anchor,[{id:'export',label:'Выгрузить за период',run:()=>openMovementExport(anchor)}]);
 }
 function enhanceMovements(root) {
-  if(!isV2DesktopWorkspace(root.closest('[data-v2-app]')))replaceContextAction(root,{kind:'settings',label:'Excel',aria:'Excel движений'},event=>openInventoryMovementExcel(event.currentTarget));
-
   if (root.dataset.inventoryMovementEnhancer === 'true') return;
   root.dataset.inventoryMovementEnhancer = 'true';
   root.addEventListener('click', (event) => {
