@@ -182,6 +182,7 @@ function companyDiscountOptions(value) {
 }
 
 const COUNTERPARTY_LINKS='counterparty-links';
+const COUNTERPARTY_TELEGRAM_TYPE='Telegram';
 const stringList=value=>Array.isArray(value)?value.filter(item=>typeof item==='string'&&item.trim()):[];
 const storedLinks=company=>Array.isArray(company.extraLinks)?company.extraLinks.filter(link=>link?.type&&link?.url):[];
 
@@ -189,9 +190,11 @@ function companyContactFields(company,multiple){
   if(!multiple)return field({label:'Телефон',name:'phone',value:company.phone||'',type:'tel'})+
     field({label:'Email',name:'email',value:company.email||'',type:'email'})+
     field({label:'Сайт',name:'website',value:company.website||''});
+  const savedLinks=storedLinks(company);
   return repeatedField({ label:'Телефон', name:'companyPhones', values:[company.phone,...stringList(company.extraPhones)].filter(Boolean), type:'tel', addInHeader:true })+
+    repeatedField({ label:'Telegram', name:'companyTelegrams', values:savedLinks.filter(link=>link.type===COUNTERPARTY_TELEGRAM_TYPE).map(link=>link.url), addInHeader:true })+
     repeatedField({ label:'Email', name:'companyEmails', values:[company.email,...stringList(company.extraEmails)].filter(Boolean), type:'email', addInHeader:true })+
-    links({ links:[...(company.website?[{type:'Сайт',url:company.website}]:[]),...storedLinks(company)],
+    links({ links:[...(company.website?[{type:'Сайт',url:company.website}]:[]),...savedLinks.filter(link=>link.type!==COUNTERPARTY_TELEGRAM_TYPE)],
       name:COUNTERPARTY_LINKS, label:'Ссылки', compact:true, addInHeader:true });
 }
 
@@ -205,6 +208,7 @@ function collectCompanyForm(form,multiple){
   const extraLinks=collectLinks(form,COUNTERPARTY_LINKS);
   const primarySite=extraLinks.findIndex(link=>link.type==='Сайт');
   const website=primarySite<0?'':extraLinks.splice(primarySite,1)[0].url;
+  extraLinks.push(...collectRepeatedField(form,'companyTelegrams').map(url=>({type:COUNTERPARTY_TELEGRAM_TYPE,url})));
   return {...input,phone,email,website,extraPhones,extraEmails,extraLinks};
 }
 
@@ -241,7 +245,7 @@ function counterpartyFieldMismatch(input, stored) {
   for (const [key, label] of fields) {
     if (Object.hasOwn(input,key) && String(input[key] ?? '').trim() !== String(stored[key] ?? '').trim()) return label;
   }
-  for(const [key,label] of [['extraPhones','Телефон'],['extraEmails','Email'],['extraLinks','Ссылки']]){
+  for(const [key,label] of [['extraPhones','Телефон'],['extraEmails','Email'],['extraLinks','Telegram и ссылки']]){
     if(!Object.hasOwn(input,key))continue;
     const value=stored[key];
     if(!Array.isArray(value)||JSON.stringify(input[key])!==JSON.stringify(key==='extraLinks'

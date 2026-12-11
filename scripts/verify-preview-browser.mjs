@@ -512,7 +512,7 @@ try {
         counterpartyCreated={id:'smoke-new-company',...r.request().postDataJSON()};
         return r.fulfill({status:201,json:counterpartyCreated});
       }
-      const body=url.pathname.endsWith('/inventory/counterparties')?[{id:'smoke-company',name:'Тестовый контрагент',kind:'SUPPLIER',phone:'+79990000000',email:'orders@example.com',website:'https://example.com',extraPhones:['+79990000001'],extraEmails:['accounts@example.com'],extraLinks:[{type:'Instagram',url:'https://www.instagram.com/supplier/'}],priceLists:sourceLists()},{id:'smoke-company-2',name:'Второй контрагент',kind:'SUPPLIER'},{id:'smoke-company-3',name:'Без заказов',kind:'STORE'},...(counterpartyCreated?[counterpartyCreated]:[])]:
+      const body=url.pathname.endsWith('/inventory/counterparties')?[{id:'smoke-company',name:'Тестовый контрагент',kind:'SUPPLIER',phone:'+79990000000',email:'orders@example.com',website:'https://example.com',extraPhones:['+79990000001'],extraEmails:['accounts@example.com'],extraLinks:[{type:'Instagram',url:'https://www.instagram.com/supplier/'},{type:'Telegram',url:'@supplier'},{type:'Telegram',url:'https://t.me/supplier_orders'}],priceLists:sourceLists()},{id:'smoke-company-2',name:'Второй контрагент',kind:'SUPPLIER'},{id:'smoke-company-3',name:'Без заказов',kind:'STORE'},...(counterpartyCreated?[counterpartyCreated]:[])]:
         url.pathname.endsWith('/inventory/counterparties/smoke-company/catalog')?(url.searchParams.get('excluded')==='true'?{items:[{id:'smoke-hidden-catalog',name:'Скрытый краситель',brand:'Марка А',category:'Красители',unit:'шт.',listPrice:100}],count:1,pageSize:500}:{items:companyCatalogRows,count:3,pageSize:500}):
         url.pathname.endsWith('/inventory/counterparties/smoke-company/catalog/link-status')?{statuses:[{catalogItemId:'smoke-catalog-a',status:'linked',itemId:'smoke-stock-a'},{catalogItemId:'smoke-catalog-b',status:'unlinked'},{catalogItemId:'smoke-catalog-c',status:'unlinked'}]}:
         url.pathname.endsWith('/inventory/counterparties/smoke-company-2/catalog')?{items:[{id:'smoke-catalog-d',name:'Оксидант компании 2',brand:'Марка В',category:'Оксиданты',unit:'шт.',listPrice:150}],count:1,pageSize:500}:
@@ -1312,8 +1312,15 @@ try {
     const phone=form.locator('[name="companyPhones"]'),email=form.locator('[name="companyEmails"]');
     await form.locator('[data-repeated-add="companyPhones"]').click();
     await form.locator('[data-repeated-add="companyEmails"]').click();
+    await form.locator('[data-repeated-add="companyTelegrams"]').click();
     await form.locator('[data-add-link="counterparty-links"]').click();
     assert.equal(await phone.count(),2);
+    const phoneGroup=form.locator('[data-repeated-name="companyPhones"]');
+    assert.equal(await phoneGroup.getByRole('button',{name:'Страна и код телефона'}).count(),2);
+    assert.deepEqual((await phoneGroup.locator('.phone-input__country .ui-select__value').allTextContents()).map(text=>text.trim()),['+7','+7']);
+    assert.equal(await phoneGroup.locator('[data-phone-national]:visible').count(),2);
+    const telegram=form.locator('[name="companyTelegrams"]');
+    assert.equal(await telegram.count(),2);
     assert.equal(await email.count(),2);
     assert.equal(await form.locator('[data-link-row]').count(),2);
     if(surface==='Desktop'){
@@ -1323,6 +1330,8 @@ try {
       await phoneEntry.nth(1).fill('+79990000001');
       await email.nth(0).fill('orders@example.com');
       await email.nth(1).fill('accounts@example.com');
+      await telegram.nth(0).fill('@supplier');
+      await telegram.nth(1).fill('https://t.me/supplier_orders');
       await form.locator('[name="linkUrl"]').nth(0).fill('https://www.instagram.com/supplier/');
       await form.locator('[data-link-row]').nth(1).locator('[data-ui-select-trigger]').click();
       await page.locator('[data-ui-selector] [data-ui-select-option][data-value="Сайт"]').click();
@@ -1333,7 +1342,7 @@ try {
       assert.deepEqual(counterpartyCreated.extraPhones,['+79990000001']);
       assert.deepEqual(counterpartyCreated.extraEmails,['accounts@example.com']);
       assert.equal(counterpartyCreated.website,'https://example.com');
-      assert.deepEqual(counterpartyCreated.extraLinks,[{type:'Instagram',url:'https://www.instagram.com/supplier/'}]);
+      assert.deepEqual(counterpartyCreated.extraLinks,[{type:'Instagram',url:'https://www.instagram.com/supplier/'},{type:'Telegram',url:'@supplier'},{type:'Telegram',url:'https://t.me/supplier_orders'}]);
     }else{
       await sheet.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
       await form.waitFor({state:'detached'});
@@ -1679,6 +1688,7 @@ try {
   assert.equal(await profileEditor.locator('[name="name"]').inputValue(),'Тестовый контрагент');
   assert.deepEqual(await profileEditor.locator('[name="companyPhones"]').evaluateAll(nodes=>nodes.map(node=>node.value)),['+79990000000','+79990000001']);
   assert.deepEqual(await profileEditor.locator('[name="companyEmails"]').evaluateAll(nodes=>nodes.map(node=>node.value)),['orders@example.com','accounts@example.com']);
+  assert.deepEqual(await profileEditor.locator('[name="companyTelegrams"]').evaluateAll(nodes=>nodes.map(node=>node.value)),['@supplier','https://t.me/supplier_orders']);
   assert.deepEqual(await profileEditor.locator('[data-link-row]').evaluateAll(nodes=>nodes.map(node=>[node.querySelector('[name="linkType"]').value,node.querySelector('[name="linkUrl"]').value])),[['Сайт','https://example.com'],['Instagram','https://www.instagram.com/supplier/']]);
   await profileEditor.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await profileEditor.waitFor({state:'detached'});
