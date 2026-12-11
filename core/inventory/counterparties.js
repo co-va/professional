@@ -171,15 +171,22 @@ async function download(path, filename) {
   window.setTimeout(() => URL.revokeObjectURL(address), 1500);
 }
 
+function companyDiscountOptions(value) {
+  const options=[{value:'',label:'Без скидки'},...Array.from({length:100},(_,i)=>({value:String(i+1),label:(i+1)+'%'}))];
+  if(value!==''&&!options.some(option=>option.value===value)){
+    const index=options.findIndex(option=>option.value!==''&&Number(option.value)>Number(value));
+    options.splice(index<0?options.length:index,0,{value,label:value.replace('.',',')+'%'});
+  }
+  return options;
+}
+
 function companyForm(company = {}) {
   company = company || {};
+  const discount=company.discountPercent==null?'':String(Number(company.discountPercent));
   const companyData = `<div class="form-grid">
     ${field({ label: 'Наименование', name: 'name', value: company.name || '', required: true })}
     ${select({ label: 'Тип контрагента', name: 'kind', value: company.kind || 'SUPPLIER', options: TYPES })}
-    <div class="inventory-editor-number" data-counterparty-discount>
-      ${field({ label: 'Скидка по договору', name: 'discountPercent', value: company.discountPercent ?? '', type: 'number', min: '0', max: '100', step: '0.01', inputmode: 'decimal' })}
-      <span class="inventory-editor-number__suffix" aria-hidden="true">%</span>
-    </div>
+    ${select({ label: 'Скидка по договору', name: 'discountPercent', value: discount, options: companyDiscountOptions(discount), searchable: true, placeholder: 'Без скидки' })}
     ${textareaField({ label: 'Примечание', name: 'note', value: company.note || '', rows: 3 })}
   </div>`;
   const contacts = `<div class="form-grid">
@@ -224,16 +231,26 @@ function openCompanyEditor(company, onSaved) {
   const form = layer?.querySelector('[data-counterparty-form]');
   const save = form?.querySelector('[data-counterparty-apply]');
   if(!form||!save)return layer;
-  if(inventoryDesktop(layer)){
-    // This is a DOM form ID, not a transaction ID: no secure-context requirement.
-    if(!form.id){do {form.id='counterparty-form-'+(++companyFormSequence);} while(form.ownerDocument.getElementById(form.id)!==form);}
-    save.setAttribute('form',form.id);
-    moveDesktopQTool(save);
-  }
+  // Keep the native form associated with the existing Q header action at both widths.
+  const actions=save.closest('.modal-actions');
+  if(!form.id){do {form.id='counterparty-form-'+(++companyFormSequence);} while(form.ownerDocument.getElementById(form.id)!==form);}
+  save.setAttribute('form',form.id);
+  moveDesktopQTool(save,{actionBelowTitle:true});
+  const snapshot=()=>JSON.stringify([...new FormData(form)].map(([key,value])=>[key,String(value).trim()]));
+  const initial=snapshot();
   let busy=false;
+  const syncAction=()=>{
+    const changed=snapshot()!==initial;
+    save.hidden=!changed;
+    if(actions)actions.hidden=!changed;
+    save.disabled=busy;
+  };
+  form.addEventListener('input',syncAction);
+  form.addEventListener('change',syncAction);
+  syncAction();
   form.addEventListener('submit', async event => {
     event.preventDefault();
-    if(busy)return;
+    if(busy||snapshot()===initial)return;
     const error = form.querySelector('[data-counterparty-error]');
     const input = Object.fromEntries(new FormData(form).entries());
     if (!String(input.name || '').trim()) { error.textContent = 'Укажите название'; return; }
@@ -272,7 +289,7 @@ function openCompanyEditor(company, onSaved) {
       } else {
         error.textContent = errText(cause);
       }
-    } finally { busy = false; save.disabled = false; }
+    } finally { busy = false; syncAction(); }
   });
   return layer;
 }

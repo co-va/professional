@@ -1273,7 +1273,41 @@ try {
     await page.locator('[data-inventory-sort-choice="original"]').click();
     console.log('PASS: '+surface+' counterparty search, type filter, sort and reset');
   };
+  const checkCounterpartyForm=async(surface)=>{
+    await page.locator('[data-counterparty-add]').click();
+    const form=page.locator('[data-counterparty-form]');
+    await form.waitFor({state:'visible'});
+    const sheet=form.locator('xpath=ancestor::*[contains(concat(" ",normalize-space(@class)," ")," v2-layer--standard ")][1]');
+    const save=sheet.locator('[data-v2-q-header] .desktop-q-toolbar [data-counterparty-apply]');
+    assert.equal(await save.count(),1,surface+' action is in the Q header');
+    assert.equal(await save.isVisible(),false,surface+' action starts hidden');
+    assert.equal(await save.getAttribute('form'),await form.getAttribute('id'));
+    assert.equal(await form.locator('[data-counterparty-apply]').count(),0);
+    assert.ok(await form.getByText('Данные компании',{exact:true}).isVisible());
+    assert.ok(await form.getByText('Контактные данные',{exact:true}).isVisible());
+    assert.equal(await form.locator('textarea[name="note"]').count(),1);
+    assert.equal(await form.locator('[name="manufacturer"]').count(),0);
+    assert.equal(await form.locator('[name="contactName"]').count(),1);
+    const name=form.locator('[name="name"]');
+    await name.fill('Проверка формы');
+    await save.waitFor({state:'visible'});
+    await name.fill('');
+    await save.waitFor({state:'hidden'});
+    const discount=form.locator('[name="discountPercent"]');
+    const trigger=discount.locator('..').locator('[data-ui-select-trigger]');
+    await trigger.click();
+    const picker=page.locator('[data-ui-selector]');
+    assert.equal(await picker.locator('[data-ui-select-option][data-value="100"]').count(),1);
+    await picker.locator('[data-ui-selector-search]').fill('17');
+    await picker.locator('[data-ui-select-option][data-value="17"]').click();
+    assert.equal(await discount.inputValue(),'17');
+    await save.waitFor({state:'visible'});
+    await sheet.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+    await form.waitFor({state:'detached'});
+    console.log('PASS: '+surface+' counterparty header action follows real edits and discount uses shared selector');
+  };
   await checkCounterpartyToolbar('Mobile');
+  await checkCounterpartyForm('Mobile');
   await checkCounterpartyAppearance();
   const mobileSupplier=page.locator('[data-counterparty-open="smoke-company"]');
   await mobileSupplier.waitFor({state:'visible',timeout:20000});
@@ -1623,23 +1657,7 @@ try {
   await catalog.evaluate(node=>node.v2Close?.());
   await catalog.waitFor({state:'detached'});
   console.log('PASS: split counterparties opens the full grouped catalog Z');
-  // Counterparty creation uses the same Q sections and primary action as Profile.
-  await page.locator('[data-counterparty-add]').click();
-  const companyForm=page.locator('[data-counterparty-form]');
-  await companyForm.waitFor({state:'visible'});
-  const companyCreationQ=companyForm.locator('xpath=ancestor::*[contains(concat(" ",normalize-space(@class)," ")," v2-layer--standard ")][1]');
-  const companySave=companyCreationQ.locator('[data-v2-q-header] .desktop-q-toolbar [data-counterparty-apply]');
-  assert.ok(await companySave.isVisible(),'Counterparty apply belongs to the standard Q action row');
-  assert.equal(await companySave.getAttribute('form'),await companyForm.getAttribute('id'));
-  assert.equal(await companyForm.locator('[data-counterparty-apply]').count(),0);
-  assert.ok(await companyForm.getByText('Данные компании',{exact:true}).isVisible());
-  assert.ok(await companyForm.getByText('Контактные данные',{exact:true}).isVisible());
-  assert.equal(await companyForm.locator('textarea[name="note"]').count(),1);
-  assert.equal(await companyForm.locator('[name="manufacturer"]').count(),0);
-  assert.equal(await companyForm.locator('[name="contactName"]').count(),1);
-  await companyCreationQ.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
-  await companyForm.waitFor({state:'detached'});
-  console.log('PASS: Counterparty Q reuses Profile form sections and primary toolbar');
+  await checkCounterpartyForm('Desktop');
 
   // Desktop order uses the existing Movement controls and a supplier-scoped list.
   await shell.locator('[data-v2-secondary-item="orders"]').click({timeout:15000});
