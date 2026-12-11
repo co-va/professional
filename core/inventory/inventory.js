@@ -32,7 +32,7 @@ import {
 } from '../../ui/ui.js';
 import { escapeHtml } from '../../ui/utils/escape-html.js';
 import { compactCheck } from '../../ui/selection/check-list.js';
-import { moveDesktopQTool } from '../../ui/v2/z-layout.js';
+import { bindDesktopQStickyCatalog, moveDesktopQTool } from '../../ui/v2/z-layout.js';
 import { canUseCapability } from '../access.js';
 import { bindDesktopTableEnter, inlineSaveMarkup, mountInlineSave, syncInlineDirtyCells, inlineEditorMenuFooter, prepareInlineEditorAnchor, bindInlineEditorEnter, syncInlineBulk, mobileInlineTableMarkup, syncMobileInlineTableScroll } from '../../ui/lists/inline-editor.js';
 import {
@@ -694,7 +694,7 @@ function openMovementItemPicker(layer,{kind,existing,warehouse,onApply}){
 }
 function openMovementDocument(root,{movement,kind,record,onSaved,movementRequestId}){
   const desktop=inventoryDesktop(root),correcting=Boolean(movement);
-  const actualKind=kind,sharedCatalog=!correcting&&(actualKind==='RECEIPT'||(actualKind==='CONSUMPTION'&&!record));
+  const actualKind=kind,sharedCatalog=!correcting&&!record&&['RECEIPT','CONSUMPTION','WRITE_OFF','RETURN'].includes(actualKind);
   const inlineCatalog=!desktop||sharedCatalog;
   let busy=false;
   // A single operation owns one local draft. Selected rows survive filtering.
@@ -721,11 +721,7 @@ function openMovementDocument(root,{movement,kind,record,onSaved,movementRequest
   const layer=mountModal(root,modal(markup,{title:kind?movementTitle({kind}):'Движение',variant:'q',surface:'app',className:(desktop?'inventory-movement-desktop-q ':'')+'inventory-movement-document-q'+(sharedCatalog?' inventory-inline-movement-catalog-q':'')}));
   if(!layer)return;
   const form=layer.querySelector('[data-inventory-movement-form]'),host=form.querySelector('[data-movement-document-table]');
-  if(desktop&&sharedCatalog){
-    form.closest('[data-v2-q-body]')?.setAttribute('data-q-sticky-catalog','');
-    form.setAttribute('data-q-sticky-catalog-content','');
-    form.querySelector('[data-movement-document-summary]')?.setAttribute('data-q-sticky-catalog-totals','');
-  }
+  bindDesktopQStickyCatalog(form,form.querySelector('[data-movement-document-summary]'));
   const add=form.querySelector('[data-movement-document-add]'),save=form.querySelector('[data-inventory-movement-save]'),errorHost=form.querySelector('[data-inventory-movement-error]');
   const count=form.querySelector('[data-movement-document-count]'),supplierHost=form.querySelector('[data-movement-supplier-host]');
   if(desktop)movementDesktopQAction(layer,save,form);
@@ -800,11 +796,13 @@ function openMovementDocument(root,{movement,kind,record,onSaved,movementRequest
     if(desktop){
       const ids=new Set(activeRows().keys());
       const cell=(item,render)=>render(item,activeRows().get(String(item.itemId))||newDraft(item));
+      const hasContainers=rendered.some(item=>cell(item,showContainers));
       host.innerHTML=inventoryTable(rendered,[
         {key:'select',label:'',narrow:true,render:item=>compactCheck({checked:ids.has(String(item.itemId)),aria:'Выбрать '+item.name,data:'data-movement-mobile-check="'+escapeHtml(item.itemId)+'"'})},
         {key:'name',label:'Наименование',render:item=>movementItemName(item)+'<small class="ui-list__secondary">'+escapeHtml(stocktakeBalanceLabel(item,stockTableBalanceValues(item,warehouse()||INVENTORY_TOTAL_SCOPE)))+'</small>'},
         {key:'quantity',label:'Кол-во',narrow:true,render:item=>cell(item,quantityField)},
-        {key:'unit',label:'Ед.',narrow:true,render:item=>cell(item,(product,draft)=>showContainers(product,draft)?containerField(product,draft):unitField(product,draft))},
+        {key:'unit',label:'Ед.',narrow:true,render:item=>cell(item,unitField)},
+        ...(hasContainers?[{key:'containers',label:'Тара, шт.',narrow:true,render:item=>cell(item,(product,draft)=>showContainers(product,draft)?containerField(product,draft):'')}]:[]),
       ],'Позиции движения');
       host.querySelectorAll('tbody tr').forEach((row,index)=>{
         const item=rendered[index],id=String(item.itemId),draft=activeRows().get(id)||newDraft(item);
@@ -1578,6 +1576,7 @@ function stockDesktopItemTable(rows,selected,columns,edit=null){
   const total=tableColumns.reduce((sum,c)=>sum+width(c),0);
   const flexible=edit?.active&&!edit.auditOnly?null:['name','catalogName','supplierNames'].find(key=>tableColumns.some(c=>c.key===key));
   const colgroup='<colgroup>'+tableColumns.map(c=>'<col'+(c.key===flexible?'':' style="width:'+width(c)+'px"')+'>').join('')+'</colgroup>';
+  if(edit?.auditOnly)return inventoryTable(rows,tableColumns,'Складские позиции');
   return inventoryTable(rows,tableColumns,'Складские позиции').replace('<table>','<table class="stock-table-fixed'+(edit?.active&&!edit.auditOnly?' stock-field-editor-table':'')+'" style="width:'+(flexible?'max(100%, '+total+'px)':total+'px')+';table-layout:fixed">'+colgroup);
 }
 
@@ -1627,6 +1626,7 @@ function openStockTableAudit(root,{ids=[],manufacturer='',scope=STOCK_VIEW.stora
     button('Сохранить',{data:'data-stock-audit-save hidden'}),
     {title:'Инвентаризация',variant:'q',surface:'app',className:'inventory-stocktake-q'}));
   if(!layer)return null;
+  bindDesktopQStickyCatalog(layer.querySelector('.inventory-stocktake-form'),layer.querySelector('[data-stock-audit-summary]'));
   const host=layer.querySelector('[data-stock-audit-table]'),count=layer.querySelector('[data-stock-audit-count]'),
     status=layer.querySelector('[data-stock-audit-status]'),save=layer.querySelector('[data-stock-audit-save]');
   moveDesktopQTool(save,{compactHeader:true});

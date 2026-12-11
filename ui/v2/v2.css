@@ -2358,6 +2358,7 @@
  .v2-app--workspace [data-v2-q-body][data-q-sticky-catalog] .ui-data-table{overflow:clip}
  .v2-app--workspace [data-v2-q-body][data-q-sticky-catalog] .ui-data-table table{border-collapse:separate;border-spacing:0}
  .v2-app--workspace [data-v2-q-body][data-q-sticky-catalog] .ui-data-table thead{position:sticky;top:var(--desktop-table-disclosure-row);z-index:9;background:var(--v2-inner-surface,#F5F5F3)}
+ .v2-app--workspace [data-v2-q-body][data-q-sticky-catalog] .ui-data-table thead th{position:static}
  .v2-app--workspace [data-v2-q-body][data-q-sticky-catalog] .ui-data-table thead th:first-child{border-start-start-radius:var(--radius-control,14px)}
  .v2-app--workspace [data-v2-q-body][data-q-sticky-catalog] .ui-data-table thead th:last-child{border-start-end-radius:var(--radius-control,14px)}
 }

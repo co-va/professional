@@ -498,6 +498,9 @@ try {
       if(url.pathname.endsWith('/inventory/excel/movements/export')&&r.request().method()==='GET'){
         return r.fulfill({status:200,contentType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',headers:{'content-disposition':'attachment; filename="dvizheniya.xlsx"'},body:'synthetic workbook response'});
       }
+      if(url.pathname.endsWith('/inventory/transfers')&&r.request().method()==='POST'){
+        return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(smokeStock)});
+      }
       if(url.pathname.endsWith('/inventory/movements')&&r.request().method()==='POST'){
         movementWrite=r.request().postDataJSON();
         return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(smokeStock)});
@@ -719,6 +722,59 @@ try {
   await checkGroupAdds(false);
 
 
+  const checkWarehouseScroll=async (q,{desktop,noteSelector,countSelector,tableSelector})=>{
+    const sticky=await q.evaluate((sheet,{noteSelector,countSelector,tableSelector})=>{
+      const body=sheet.querySelector('[data-v2-q-body]');
+      const search=sheet.querySelector('[data-movement-document-search]');
+      const summary=sheet.querySelector(countSelector);
+      const note=sheet.querySelector(noteSelector);
+      const catalog=sheet.querySelector(tableSelector);
+      const tbody=catalog.querySelector('tbody');
+      const tail=[];
+      // Keep padding rows inside the native table so the sticky header
+      // is tested while table rows, not a trailing spacer, are scrolling.
+      if(tbody){
+        for(let i=0;i<30;i++){
+          const row=tbody.insertRow();
+          const cell=row.insertCell();
+          cell.colSpan=4;cell.textContent='Длинный список';
+          tail.push(row);
+        }
+      }else{
+        const spacer=document.createElement('div');
+        spacer.style.height='1000px';
+        catalog.append(spacer);tail.push(spacer);
+      }
+      const top=node=>node.getBoundingClientRect().top;
+      const head=catalog.querySelector('thead');
+      const cornerShape=()=>{
+        if(!head)return null;
+        const tableFrame=getComputedStyle(catalog.querySelector('.ui-data-table'));
+        return [
+          getComputedStyle(head.querySelector('th:first-child')).borderTopLeftRadius,
+          getComputedStyle(head.querySelector('th:last-child')).borderTopRightRadius,
+          tableFrame.borderTopLeftRadius,tableFrame.overflowY,
+          getComputedStyle(head).backgroundColor,
+        ];
+      };
+      const initialCorners=cornerShape();
+      body.scrollTop=Math.max(0,top(summary)-top(body)+30);
+      const before=[top(summary),top(note),top(search),body.scrollTop];
+      body.scrollTop+=70;
+      const after=[top(summary),top(note),top(search),body.scrollTop];
+      const nativeHeader=catalog.querySelector('thead th');
+      const clipped=top(summary)-top(body)<=1;
+      const headerBelow=nativeHeader ? Math.abs(top(nativeHeader)-summary.getBoundingClientRect().bottom)<=2 : true;
+      const opaque=getComputedStyle(summary).backgroundColor==='rgb(245, 245, 243)';
+      const scrolledCorners=cornerShape();
+      const rounded=initialCorners&&scrolledCorners&&initialCorners.every((value,index)=>value===scrolledCorners[index])&&
+        parseFloat(scrolledCorners[2])>0&&scrolledCorners[0]===scrolledCorners[2]&&scrolledCorners[1]===scrolledCorners[2]&&
+        scrolledCorners[3]==='clip'&&scrolledCorners[4]==='rgb(245, 245, 243)';
+      body.scrollTop=0;tail.forEach(row=>row.remove());
+      return [Math.abs(before[0]-after[0])<1,after[1]<before[1]-50,Math.abs(before[2]-after[2])<1,after[3]>before[3],clipped,headerBelow,opaque,rounded];
+    },{noteSelector,countSelector,tableSelector});
+    assert.deepEqual(desktop?sticky:sticky.slice(0,4),desktop?[true,true,true,true,true,true,true,true]:[true,true,true,true],'Pinned counter and native header stay clipped, opaque and rounded during scrolling');
+  };
   const checkStocktake=async mobile=>{
     const menu=await checkStockMenus();
     await menu.locator('[data-stock-operation="audit"]').click();
@@ -728,6 +784,7 @@ try {
     assert.equal(await q.locator('[data-stock-audit-table] table').count(),mobile?0:1,'Desktop native table; mobile compact operation list');
     assert.equal(await q.locator('[data-stock-mobile-table-scroll]').count(),0,'Stocktake never uses the horizontal editor');
     assert.equal(await q.locator('[name="stockAuditNote"]').count(),1,'Document note');
+    await checkWarehouseScroll(q,{desktop:!mobile,noteSelector:'[name="stockAuditNote"]',countSelector:'[data-stock-audit-summary]',tableSelector:'[data-stock-audit-table]'});
     if(mobile){
       assert.equal(await q.locator('[data-stock-audit-mobile-list]').count(),1);
       assert.equal(await q.locator('[data-stock-audit-row]').count(),2);
@@ -803,6 +860,7 @@ try {
     assert.equal(await q.locator('[name="itemId"]').count(),0,'No single-position selector from stock');
     assert.equal(await q.locator('[data-transfer-filter],[data-transfer-sort],[name="transferSearch"]').count(),3);
     assert.equal(await q.locator('[data-inventory-transfer-rows] table').count(),mobile?0:1);
+    await checkWarehouseScroll(q,{desktop:!mobile,noteSelector:'[name="transferNote"]',countSelector:'[data-transfer-summary]',tableSelector:'[data-inventory-transfer-rows]'});
     assert.equal(await q.locator('[data-transfer-check]').count(),2,'No prior selection opens all positive stock rows');
     assert.equal(await q.locator('[data-transfer-unassign]').count(),0,'No virtual membership removal action');
     assert.ok(await q.locator('input[name^="transfer-count-"]').count()>0,'Transfer exposes receipt counts');
@@ -821,6 +879,24 @@ try {
     assert.equal(await q.locator('[data-transfer-total]').textContent(),'1 шт · 24 г','Gross weight subtracts the actual container tare');
     await transferWeight.fill('');
     assert.equal(await q.locator('[data-transfer-total]').textContent(),'1 шт · 60 г','Clearing weight restores the nominal calculation');
+    if(!mobile){
+      const selectPlace=async(name,value)=>{
+        await q.locator('[name="'+name+'"]').locator('..').locator('[data-ui-select-trigger]').click();
+        await page.locator('[data-ui-selector] [data-ui-select-option][data-value="'+value+'"]').click({timeout:10000});
+      };
+      await selectPlace('fromLocationId','smoke-storage');
+      await selectPlace('toLocationId','primary');
+      await transferCount.fill('1');
+      await q.locator('[name="transferNote"]').fill('Перенос для инвентаризации');
+      const [request]=await Promise.all([
+        page.waitForRequest(r=>new URL(r.url()).pathname.endsWith('/inventory/transfers')&&r.method()==='POST'),
+        q.getByRole('button',{name:'Применить',exact:true}).click(),
+      ]);
+      const payload=request.postDataJSON();
+      assert.equal(payload.note,'Перенос для инвентаризации');
+      assert.equal(payload.fromLocationId,'smoke-storage');
+      assert.equal(payload.toLocationId,'primary');
+    }
     await q.evaluate(node=>{document.activeElement?.blur();node.closest('[data-v2-layer]')?.v2Close?.();});
     await q.waitFor({state:'detached'});
     assert.equal(movementWrite,null,'Closing transfer without applying does not write');
@@ -1836,13 +1912,13 @@ try {
   await phoneMovement.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await phoneMovement.waitFor({state:'detached'});
   console.log('PASS: Mobile Z1 query, direct operation menu, common table selection and filtered draft retention');
-  const checkInlineMovementCatalog=async (receipt,{desktop=false,unit='шт.'}={})=>{
+  const checkInlineMovementCatalog=async (receipt,{desktop=false,unit='шт.',containers=false}={})=>{
     const search=receipt.locator('[data-movement-document-search]');
     await search.waitFor({state:'visible'});
     assert.equal(await receipt.locator('[data-movement-document-add]').count(),0,'No intermediate picker');
     if(desktop){
       const headers=receipt.locator('[data-movement-document-table] thead th');
-      assert.deepEqual(await headers.allTextContents(),['','Наименование','Кол-во','Ед.']);
+      assert.deepEqual(await headers.allTextContents(),['','Наименование','Кол-во','Ед.',...(containers?['Тара, шт.']:[])]);
       assert.equal(await headers.nth(1).evaluate(node=>getComputedStyle(node).backgroundColor),'rgb(224, 214, 214)');
       const rows=await receipt.evaluate(sheet=>{
         const save=sheet.querySelector('[data-inventory-movement-save]').getBoundingClientRect();
@@ -1858,57 +1934,7 @@ try {
     const tube=receipt.locator('[data-movement-catalog-item="smoke-stock-a"]');
     assert.equal(await tube.locator('[data-movement-input-unit]').textContent(),unit,'Use the configured unit for this operation');
     assert.equal(await tube.locator('[data-ui-select-trigger]').count(),0,'The unit is read-only');
-    const sticky=await receipt.evaluate(sheet=>{
-      const body=sheet.querySelector('[data-v2-q-body]');
-      const search=sheet.querySelector('[data-movement-document-search]');
-      const summary=sheet.querySelector('[data-movement-document-summary]');
-      const note=sheet.querySelector('[name="note"]');
-      const catalog=sheet.querySelector('[data-movement-document-table]');
-      const tbody=catalog.querySelector('tbody');
-      const tail=[];
-      // Keep padding rows inside the native table so the sticky header
-      // is tested while table rows, not a trailing spacer, are scrolling.
-      if(tbody){
-        for(let i=0;i<30;i++){
-          const row=tbody.insertRow();
-          const cell=row.insertCell();
-          cell.colSpan=4;cell.textContent='Длинный список';
-          tail.push(row);
-        }
-      }else{
-        const spacer=document.createElement('div');
-        spacer.style.height='1000px';
-        catalog.append(spacer);tail.push(spacer);
-      }
-      const top=node=>node.getBoundingClientRect().top;
-      const head=catalog.querySelector('thead');
-      const cornerShape=()=>{
-        if(!head)return null;
-        const tableFrame=getComputedStyle(catalog.querySelector('.ui-data-table'));
-        return [
-          getComputedStyle(head.querySelector('th:first-child')).borderTopLeftRadius,
-          getComputedStyle(head.querySelector('th:last-child')).borderTopRightRadius,
-          tableFrame.borderTopLeftRadius,tableFrame.overflowY,
-          getComputedStyle(head).backgroundColor,
-        ];
-      };
-      const initialCorners=cornerShape();
-      body.scrollTop=Math.max(0,top(summary)-top(body)+30);
-      const before=[top(summary),top(note),top(search),body.scrollTop];
-      body.scrollTop+=70;
-      const after=[top(summary),top(note),top(search),body.scrollTop];
-      const nativeHeader=sheet.querySelector('[data-movement-document-table] th');
-      const clipped=top(summary)-top(body)<=1;
-      const headerBelow=nativeHeader ? Math.abs(top(nativeHeader)-summary.getBoundingClientRect().bottom)<=2 : true;
-      const opaque=getComputedStyle(summary).backgroundColor==='rgb(245, 245, 243)';
-      const scrolledCorners=cornerShape();
-      const rounded=initialCorners&&scrolledCorners&&initialCorners.every((value,index)=>value===scrolledCorners[index])&&
-        parseFloat(scrolledCorners[2])>0&&scrolledCorners[0]===scrolledCorners[2]&&scrolledCorners[1]===scrolledCorners[2]&&
-        scrolledCorners[3]==='clip'&&scrolledCorners[4]==='rgb(245, 245, 243)';
-      body.scrollTop=0;tail.forEach(row=>row.remove());
-      return [Math.abs(before[0]-after[0])<1,after[1]<before[1]-50,Math.abs(before[2]-after[2])<1,after[3]>before[3],clipped,headerBelow,opaque,rounded];
-    });
-    assert.deepEqual(desktop?sticky:sticky.slice(0,4),desktop?[true,true,true,true,true,true,true,true]:[true,true,true,true],'Pinned counter and native header stay clipped, opaque and rounded during scrolling');
+    await checkWarehouseScroll(receipt,{desktop,noteSelector:'[name="note"]',countSelector:'[data-movement-document-summary]',tableSelector:'[data-movement-document-table]'});
     await search.fill('Тестовый краситель');
     assert.equal(await receipt.locator('[data-movement-catalog-item="smoke-stock-b"]').count(),0);
     await receipt.locator('[data-movement-mobile-check="smoke-stock-a"]').check();
@@ -1942,15 +1968,6 @@ try {
     await movementQ.locator('[name="'+name+'"]').locator('..').locator('[data-ui-select-trigger]').click();
     await page.locator('[data-ui-selector] [data-ui-select-option][data-value="'+value+'"]').click({timeout:10000});
   };
-  const pickMovement=async(id)=>{
-    await movementAdd.click();
-    const picker=page.locator('.inventory-movement-picker-x');
-    await picker.waitFor({state:'visible'});
-    const check=picker.locator('[data-movement-picker-item="'+id+'"]');
-    await check.locator('..').click({timeout:10000});
-    await picker.locator('[data-movement-picker-apply]').click();
-    await picker.waitFor({state:'detached'});
-  };
   assert.equal(await movementQ.locator('[name="movementKind"]').count(),0,'Operation is selected in plus menu');
   await movementQ.locator('[data-movement-create-supplier]').waitFor({state:'visible'});
   await page.waitForFunction(()=>document.querySelector('[data-movement-create-supplier]')?.disabled===false);
@@ -1976,14 +1993,22 @@ try {
   console.log('PASS: consumption inline search, selection, desktop native header and sticky counter at tablet width');
   await page.setViewportSize({width:1280,height:900});
   await page.locator('[data-inventory-add-movement]').click();
+  await page.locator('[data-movement-operation="RETURN"]').click();
+  await movementQ.waitFor({state:'visible'});
+  await checkInlineMovementCatalog(movementQ,{desktop:true,unit:'г',containers:true});
+  await movementQ.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await movementQ.waitFor({state:'detached'});
+  console.log('PASS: return has inline search, native table and sticky shell');
+  await page.locator('[data-inventory-add-movement]').click();
   await page.locator('[data-movement-operation="WRITE_OFF"]').click();
   await movementQ.waitFor({state:'visible'});
-  await pickMovement('smoke-stock-a');
+  await checkInlineMovementCatalog(movementQ,{desktop:true,unit:'г',containers:true});
   assert.equal(await movementQ.locator('[data-movement-status-host], [name="movementStatus"], [name="movementKind"]').count(),0,'No repeated operation selector');
-  await pickMovement('smoke-stock-b');
-  assert.equal(await movementQ.locator('[data-movement-document-count]').textContent(),'2');
-  await movementQ.locator('[data-movement-remove="smoke-stock-b"]').click();
-  assert.equal(await movementQ.locator('[data-movement-document-count]').textContent(),'1');
+  const second=movementQ.locator('[data-movement-mobile-check="smoke-stock-b"]');
+  await second.check();
+  assert.match(await movementQ.locator('[data-movement-document-count]').textContent(),/ \/ 2$/);
+  await second.uncheck();
+  assert.match(await movementQ.locator('[data-movement-document-count]').textContent(),/ \/ 1$/);
   await selectMovement('storageLocationId','smoke-storage');
   await movementQ.locator('[name="quantity-smoke-stock-a"]').fill('30');
   await movementQ.locator('[name="note"]').fill('Тестовое списание');
@@ -1997,7 +2022,7 @@ try {
   assert.equal(movementWrite?.lines?.[0]?.quantity,30);
   assert.equal(movementWrite?.lines?.[0]?.storageLocationId,'smoke-storage');
   assert.equal(errors.length,0,errors.join('\n'));
-  console.log('PASS: Desktop movement direction, no redundant purpose, counterparty selector and add, shared calendar, repeated X position selection, removal and synthetic save');
+  console.log('PASS: Desktop movement direction, counterparty and calendar, inline write-off selection and synthetic save');
   await shell.locator('[data-v2-root-item="journal"]').click({timeout:15000});
   await page.waitForFunction(()=>document.querySelector('.v2-app--workspace')?.dataset.v2DesktopSurface==='journal');
   await page.setViewportSize({width:1024,height:768});

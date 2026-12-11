@@ -8,7 +8,7 @@ import { inventoryDesktop, inventoryTable, inventoryDesktopSort, inventoryDeskto
 import { compactCheck } from '../../ui/selection/check-list.js';
 import { getAuthToken as getInventorySupplierAuthToken } from '../auth.js';
 import { inventoryItemBelongsToStorage } from './stock-targets.js';
-import { moveDesktopQTool } from '../../ui/v2/z-layout.js';
+import { bindDesktopQStickyCatalog, moveDesktopQTool } from '../../ui/v2/z-layout.js';
 
 import { mobileCatalogTable, mobileCatalogRow, groupMobileCatalogRows } from './catalog-ui.js';
 import { inventoryCriterionGroups } from './classification.js';
@@ -178,6 +178,7 @@ export function openInventoryTransfer(onSaved = () => {}, {
         options: [{ value: '', label: 'Выберите исходный склад' }, ...places] }) +
       select({ label: 'В склад', name: 'toLocationId', value: toDefault, className:desktop?'stock-desktop-select':'',
         options: [{ value: '', label: 'Выберите склад назначения' }, ...places] }) +
+      field({label:'Примечание',name:'transferNote',value:''}) +
       '<div class="ui-table-totals stock-selection-totals" data-transfer-summary><output class="inventory-transfer-count stock-table-selection-count" aria-label="Всего позиций: '+selected.length+'; выбрано: 0" aria-live="polite">'+selected.length+' / 0</output><output data-transfer-total aria-live="polite">0</output></div>' +
       '<div data-inventory-transfer-rows></div>' +
       '<p class="ui-list__secondary" role="status" data-transfer-missing hidden></p>' +
@@ -196,6 +197,8 @@ export function openInventoryTransfer(onSaved = () => {}, {
     body.innerHTML = markup;
   }
   const form = host.querySelector('[data-inventory-transfer-form]');
+  bindDesktopQStickyCatalog(form,form.querySelector('[data-transfer-summary]'));
+  const note=form.elements.namedItem('transferNote');
   const error = form.querySelector('[data-inventory-transfer-error]');
   const rowsHost = form.querySelector('[data-inventory-transfer-rows]');
   const missing = form.querySelector('[data-transfer-missing]');
@@ -434,8 +437,9 @@ export function openInventoryTransfer(onSaved = () => {}, {
       error.textContent = 'Не удалось подготовить идентификатор операции.';
       return;
     }
+    const text=note.value.trim();
     const candidate = { transferId, fromLocationId: from || 'primary',
-      toLocationId: to, lines };
+      toLocationId: to, lines, ...(text?{note:text}:{}) };
     if (submittedPayload && JSON.stringify(submittedPayload) !== JSON.stringify(candidate)) {
       error.textContent = 'Предыдущая попытка не подтверждена. Откройте перенос заново.';
       return;
@@ -448,6 +452,7 @@ export function openInventoryTransfer(onSaved = () => {}, {
       if(!host.isConnected||token!==getInventorySupplierAuthToken())return;
       for(const {itemId} of lines){chosen.delete(String(itemId));drafts.delete(String(itemId));}
       submittedPayload=null;transferId=globalThis.crypto?.randomUUID?.()||'';
+      note.value='';
       pending=false;onSaved();
       if(host.isConnected){renderBatch();validate();}
     } catch (cause) {
