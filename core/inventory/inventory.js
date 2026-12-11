@@ -510,13 +510,6 @@ function openInventoryItemFilters(root, availableFilters, values, onApplied) {
   syncAction();
 }
 
-function movementNoteLabel(kind) {
-  if (kind === 'RECEIPT') return 'Основание прихода';
-  if (kind === 'WRITE_OFF') return 'Причина списания';
-  if (kind === 'RETURN') return 'Основание возврата';
-  return 'Примечание';
-}
-
 function bindMovementSubmit({form,saveButton,errorHost,root,movement,record,movementRequestId,getKind,close,onSaved,setBusy=()=>{}}) {
   const correcting=Boolean(movement);
   form.addEventListener('submit', async event => {
@@ -707,7 +700,7 @@ function openMovementItemPicker(layer,{kind,existing,warehouse,onApply}){
 }
 function openMovementDocument(root,{movement,kind,record,onSaved,movementRequestId}){
   const desktop=inventoryDesktop(root),correcting=Boolean(movement);
-  const actualKind=kind,sharedCatalog=!correcting&&!record&&['RECEIPT','CONSUMPTION','WRITE_OFF','RETURN'].includes(actualKind);
+  const actualKind=kind,sharedCatalog=!correcting&&!record&&['RECEIPT','CONSUMPTION','WRITE_OFF'].includes(actualKind);
   const inlineCatalog=!desktop||sharedCatalog;
   let busy=false;
   // A single operation owns one local draft. Selected rows survive filtering.
@@ -787,7 +780,7 @@ function openMovementDocument(root,{movement,kind,record,onSaved,movementRequest
   };
   const writeOffEditor=actualKind==='WRITE_OFF'&&!correcting;
   const showContainers=(item,draft)=>!writeOffEditor&&isWeighedInventoryItem(item)&&(item.receiptUnit==='шт.'||Boolean(inventoryPackPieceCount(item)))&&
-    (actualKind==='RETURN'||draft.containers!=='');
+    draft.containers!=='';
   const quantityField=(item,draft)=>field({name:'quantity-'+item.itemId,label:'',value:draft.quantity,type:'number',min:'0',step:'0.001',inputmode:'decimal',placeholder:!inlineCatalog?'—':movementUnitLabel(draft.unit),data:'data-movement-quantity'});
   const unitField=(_item,draft)=>'<span data-movement-input-unit>'+escapeHtml(movementUnitLabel(draft.unit)||'Не задана')+'</span>';
   const writeOffField=(item,draft,kind)=>{
@@ -818,7 +811,6 @@ function openMovementDocument(root,{movement,kind,record,onSaved,movementRequest
     if(desktop){
       const ids=new Set(activeRows().keys());
       const cell=(item,render)=>render(item,activeRows().get(String(item.itemId))||newDraft(item));
-      const hasContainers=rendered.some(item=>cell(item,showContainers));
       const quantityColumn={key:'quantity',label:'Кол-во',narrow:true,render:item=>cell(item,quantityField)};
       const unitColumn={key:'unit',label:'Ед.',narrow:true,render:item=>cell(item,unitField)};
       host.innerHTML=inventoryTable(rendered,[
@@ -828,7 +820,6 @@ function openMovementDocument(root,{movement,kind,record,onSaved,movementRequest
           {key:'unit',label:'Приёмка',narrow:true,render:item=>cell(item,(product,draft)=>writeOffField(product,draft,'receipt'))},
           {key:'quantity',label:'Расход',narrow:true,render:item=>cell(item,(product,draft)=>writeOffField(product,draft,'expense'))},
         ]:[quantityColumn,unitColumn]),
-        ...(hasContainers?[{key:'containers',label:'Тара, шт.',header:()=>'<span data-stock-unit-heading aria-label="Тара, штуки"><span>Тара</span>\n<span>шт.</span></span>',narrow:true,render:item=>cell(item,(product,draft)=>showContainers(product,draft)?containerField(product,draft):'')}]:[]),
       ],'Позиции движения');
       host.querySelectorAll('tbody tr').forEach((row,index)=>{
         const item=rendered[index],id=String(item.itemId),draft=activeRows().get(id)||newDraft(item);
@@ -929,6 +920,7 @@ function openMovementDocument(root,{movement,kind,record,onSaved,movementRequest
 function openMovementEditor(root, movementId = '', kind = 'CONSUMPTION', { record = null, onSaved = null } = {}) {
   const movement = movementId ? getInventoryMovement(movementId) : null;
   const correcting = Boolean(movement);
+  if(!correcting&&!['RECEIPT','CONSUMPTION','WRITE_OFF'].includes(kind))return;
   // Canonical movement retries must never create a second stock fact.
   const movementRequestId = correcting ? '' : (() => {
     const crypto = globalThis.crypto;

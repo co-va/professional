@@ -1994,14 +1994,14 @@ try {
   await phoneMovement.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await phoneMovement.waitFor({state:'detached'});
   console.log('PASS: Mobile Z1 query, direct operation menu, common table selection and filtered draft retention');
-  const checkInlineMovementCatalog=async (receipt,{desktop=false,unit='шт.',containers=false,writeOff=false}={})=>{
+  const checkInlineMovementCatalog=async (receipt,{desktop=false,unit='шт.',writeOff=false}={})=>{
     const search=receipt.locator('[data-movement-document-search]');
     await search.waitFor({state:'visible'});
     assert.equal(await receipt.locator('[data-movement-document-add]').count(),0,'No intermediate picker');
     if(desktop){
       await checkDesktopStockGroupBand(receipt,'[data-movement-document-table]','246 поз.');
       const headers=receipt.locator('[data-movement-document-table] thead th');
-      assert.deepEqual(await headers.allTextContents(),['','Наименование',...(writeOff?['Приёмка','Расход']:['Кол-во','Ед.']),...(containers?['Тара\nшт.']:[])]);
+      assert.deepEqual(await headers.allTextContents(),['','Наименование',...(writeOff?['Приёмка','Расход']:['Кол-во','Ед.'])]);
       assert.equal(await headers.nth(1).evaluate(node=>getComputedStyle(node).backgroundColor),'rgb(224, 214, 214)');
       const rows=await receipt.evaluate(sheet=>{
         const save=sheet.querySelector('[data-inventory-movement-save]').getBoundingClientRect();
