@@ -1,6 +1,6 @@
 import {applyNestedTableHierarchy} from '../../ui/page/page.js';
 import { stockIdentitySearchValues } from './stock-identity.js';
-import { movementInputUnits } from './stock-movement-quantity.js';
+import { movementDocumentUnit } from './stock-movement-quantity.js';
 import { stocktakeUnits, stocktakeMeasure, stocktakeCountTotals, stocktakeBalanceLabel } from './stocktake-units.js';
 import {inventoryDesktop,inventoryDesktopHeader,inventoryDesktopFilter,inventoryDesktopSort,inventoryTable,inventoryRowButton,bindInventoryTableRows,applyInventoryTableHierarchy} from './desktop.js';
 import {DATA_EXCHANGE_ICON,GROUP_ICON,VIEW_ICON,STORAGE_ICON,BULK_ICON,ADD_ICON,OPERATIONS_MENU_ICON} from '../../ui/buttons/index.js';
@@ -547,9 +547,13 @@ function bindMovementSubmit({form,saveButton,errorHost,root,movement,record,move
         const direction = element.dataset.rowDirection;
         const outgoing = direction ? direction === 'OUT'
           : ['CONSUMPTION', 'SALE', 'WRITE_OFF'].includes(actualKind);
-        const inputUnit = element.dataset.quantityUnit || item.unit;
         const consume = actualKind === 'CONSUMPTION' && !correcting;
         const receipt = actualKind === 'RECEIPT' && !correcting;
+        const inputUnit = consume || receipt ? movementDocumentUnit(item,actualKind) : element.dataset.quantityUnit || item.unit;
+        if(!inputUnit){
+          errorHost.textContent=(receipt?'Укажите единицу приёмки в карточке: ':'Укажите единицу расхода в карточке: ')+item.name;
+          return;
+        }
         const wholeContainer = consume && ['шт.', 'уп.'].includes(inputUnit) && ['г', 'мл'].includes(item.unit);
         if ((receipt || consume && (inputUnit === 'уп.' || wholeContainer))
             && ['шт.', 'уп.'].includes(inputUnit) && !Number.isSafeInteger(quantity)) {
@@ -775,13 +779,10 @@ function openMovementDocument(root,{movement,kind,record,onSaved,movementRequest
   const showContainers=(item,draft)=>isWeighedInventoryItem(item)&&(item.receiptUnit==='шт.'||Boolean(inventoryPackPieceCount(item)))&&
     (['RETURN','WRITE_OFF'].includes(actualKind)||draft.containers!=='');
   const quantityField=(item,draft)=>field({name:'quantity-'+item.itemId,label:'',value:draft.quantity,type:'number',min:'0',step:'0.001',inputmode:'decimal',placeholder:!inlineCatalog?'—':movementUnitLabel(draft.unit),data:'data-movement-quantity'});
-  const unitField=(item,draft)=>{
-    const units=actualKind?movementInputUnits(item,actualKind,correcting):[draft.unit].filter(Boolean);
-    return units.length>1?select({name:'movementUnit-'+item.itemId,value:draft.unit,aria:'Единица: '+item.name,options:units.map(value=>({value,label:movementUnitLabel(value)}))}):escapeHtml(movementUnitLabel(draft.unit));
-  };
+  const unitField=(_item,draft)=>'<span data-movement-input-unit>'+escapeHtml(movementUnitLabel(draft.unit)||'Не задана')+'</span>';
   const containerField=(item,draft)=>field({name:'containers-'+item.itemId,label:'',value:draft.containers,type:'number',min:'0',step:'1',inputmode:'numeric',placeholder:!inlineCatalog?'—':'шт',data:'data-movement-containers'});
   const newDraft=(item,selected=false)=>{
-    const unit=movementInputUnits(item,actualKind,correcting)[0]||item.unit;
+    const unit=movementDocumentUnit(item,actualKind,correcting);
     return {quantity:String(selected&&actualKind==='CONSUMPTION'&&unit===item.consumeUnit?item.consumeQuantity??'':''),unit,containers:'',direction:''};
   };
   const selectMobile=(id,checked,prefill=true)=>{
@@ -859,16 +860,12 @@ function openMovementDocument(root,{movement,kind,record,onSaved,movementRequest
   });
   const capture=event=>{
     const target=event.target,tr=target.closest('[data-inventory-movement-row],[data-movement-catalog-item]');
-    if(!tr||busy||!(target.matches('[data-movement-quantity],[data-movement-containers]')||target.name?.startsWith('movementUnit-')))return;
+    if(!tr||busy||!target.matches('[data-movement-quantity],[data-movement-containers]'))return;
     if(inlineCatalog&&!activeRows().has(tr.dataset.itemId))selectMobile(tr.dataset.itemId,true,false);
     const draft=activeRows().get(tr.dataset.itemId);
     if(!draft)return;
     if(target.matches('[data-movement-quantity]'))draft.quantity=target.value;
     if(target.matches('[data-movement-containers]'))draft.containers=target.value;
-    if(target.name?.startsWith('movementUnit-')&&draft.unit!==target.value){
-      draft.unit=target.value;draft.quantity='';tr.dataset.quantityUnit=target.value;
-      const quantity=tr.querySelector('[data-movement-quantity]');if(quantity){quantity.value='';if(inlineCatalog)quantity.placeholder=movementUnitLabel(draft.unit);}
-    }
     if(inlineCatalog)sync();
   };
   host.addEventListener('input',capture);host.addEventListener('change',capture);

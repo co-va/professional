@@ -1836,7 +1836,7 @@ try {
   await phoneMovement.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await phoneMovement.waitFor({state:'detached'});
   console.log('PASS: Mobile Z1 query, direct operation menu, common table selection and filtered draft retention');
-  const checkInlineMovementCatalog=async (receipt,{desktop=false}={})=>{
+  const checkInlineMovementCatalog=async (receipt,{desktop=false,unit='шт.'}={})=>{
     const search=receipt.locator('[data-movement-document-search]');
     await search.waitFor({state:'visible'});
     assert.equal(await receipt.locator('[data-movement-document-add]').count(),0,'No intermediate picker');
@@ -1855,10 +1855,9 @@ try {
     }
     const count=receipt.locator('[data-movement-document-count]');
     assert.match(await count.textContent(),/^\d+ \/ 0$/);
-    const tubeUnit=receipt.locator('[name="movementUnit-smoke-stock-a"]');
-    assert.equal(await tubeUnit.count(),1,'Documented tube has a unit selector');
-    const gramOnly=receipt.locator('[data-movement-catalog-item="smoke-stock-b"]');
-    assert.equal(await gramOnly.locator('[data-ui-select-trigger]').count(),0,'Without documented conversion keep a single unit');
+    const tube=receipt.locator('[data-movement-catalog-item="smoke-stock-a"]');
+    assert.equal(await tube.locator('[data-movement-input-unit]').textContent(),unit,'Use the configured unit for this operation');
+    assert.equal(await tube.locator('[data-ui-select-trigger]').count(),0,'The unit is read-only');
     const sticky=await receipt.evaluate(sheet=>{
       const body=sheet.querySelector('[data-v2-q-body]');
       const search=sheet.querySelector('[data-movement-document-search]');
@@ -1971,7 +1970,7 @@ try {
   await page.locator('[data-inventory-add-movement]').click();
   await page.locator('[data-movement-operation="CONSUMPTION"]').click();
   await movementQ.waitFor({state:'visible'});
-  await checkInlineMovementCatalog(movementQ,{desktop:true});
+  await checkInlineMovementCatalog(movementQ,{desktop:true,unit:'г'});
   await movementQ.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await movementQ.waitFor({state:'detached'});
   console.log('PASS: consumption inline search, selection, desktop native header and sticky counter at tablet width');
