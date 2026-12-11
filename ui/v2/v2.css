@@ -1497,7 +1497,7 @@
  .v2-app--workspace .catalog-bulk-popup [data-catalog-bulk-form] .modal-actions{margin-top:4px;padding-top:8px}
  .v2-app--workspace .catalog-bulk-popup [data-catalog-bulk-form] select.ui-select__control{appearance:auto;padding:0 12px;text-align:left;font-size:13px;border-radius:var(--ui-button-radius)}
  .v2-app--workspace .catalog-bulk-popup [data-catalog-bulk-value][hidden]{display:none!important}
- .v2-app--workspace [data-v2-z-header] [data-inline-editor-actions][data-company-catalog-selection-actions]{position:static;margin:0;margin-inline-start:auto;align-self:flex-end}
+ .v2-app--workspace [data-v2-z-header] [data-inline-editor-actions][data-company-catalog-selection-actions]{display:contents}
  .v2-app--workspace .stock-supplier-catalog-z [data-company-catalog-selection-actions]>button{border-radius:var(--ui-button-radius)}
  .v2-app--workspace .stock-supplier-catalog-z [data-stock-supplier-create-selected][hidden]{display:none!important}
 
