@@ -1393,7 +1393,17 @@ try {
   await mobileCatalogSearch.fill('Гель');
   assert.equal(await mobileCatalogRow.locator('[data-company-product-check]').isChecked(),true,'Selection persists across searches');
   await mobileCatalogRow.locator('[data-company-product-check]').uncheck();
-  await mobileCatalogRow.locator('[data-company-product="smoke-catalog-b"]').click();
+  const catalogName=mobileCatalogRow.locator('[data-company-product="smoke-catalog-b"]');
+  assert.deepEqual(await catalogName.evaluate(el=>{const style=getComputedStyle(el);return [style.backgroundColor,style.borderBottomWidth,style.textAlign];}),['rgba(0, 0, 0, 0)','0px','start']);
+  const checkCatalogInput=async input=>{
+    const report=await input.evaluate(node=>{
+      const style=getComputedStyle(node), box=node.getBoundingClientRect(), cell=node.closest('td').getBoundingClientRect();
+      return {height:box.height,top:box.top-cell.top,bottom:cell.bottom-box.bottom,borders:[style.borderTopWidth,style.borderRightWidth,style.borderBottomWidth,style.borderLeftWidth]};
+    });
+    assert.ok(report.height===36&&report.top>=2&&report.bottom>=2&&report.borders.every(value=>parseFloat(value)>0),'Catalog input has all four borders inside a standard row '+JSON.stringify(report));
+  };
+  await checkCatalogInput(mobileCatalogRow.locator('[data-stock-supplier-quantity]'));
+  await catalogName.click();
   const mobileProduct=page.getByRole('dialog',{name:'Данные товара',exact:true});
   await mobileProduct.waitFor({state:'visible'});
   await mobileProduct.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
@@ -1402,6 +1412,7 @@ try {
   await page.locator('[data-inline-editor-enter]').click();
   const mobileSKU=mobileCatalog.locator('[data-stock-supplier-sku="smoke-catalog-b"]');
   await mobileSKU.waitFor({state:'visible'});
+  await checkCatalogInput(mobileSKU);
   assert.equal(await mobileSKU.evaluate(node=>getComputedStyle(node.closest('tr').querySelector('[data-table-column="identity"]')).position),'sticky');
   await mobileCatalog.locator('[data-company-catalog-name-editor]').click();
   await mobileSKU.waitFor({state:'detached'});

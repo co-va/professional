@@ -568,10 +568,13 @@ function stockSupplierTable(company,categories,selected,linked,matched,statuses,
   const selection={key:'select',label:'',narrow:true,header:()=>compactCheck({checked:rows.length>0&&rows.every(row=>selected.has(String(row.id))),aria:'Выбрать все отфильтрованные позиции',data:'data-stock-supplier-select-all'}),render:row=>compactCheck({checked:selected.has(String(row.id)),aria:'Выбрать позицию '+row.name,data:'data-company-product-check="'+escapeHtml(row.id)+'"'})};
   const renderTable=definitions=>{
     if(!mobile)return inventoryTable(rows,definitions,'Каталог');
-    const identity={key:'identity',label:'Наименование',render:row=>
-      '<div class="stock-mobile-identity">'+(editing||readOnly?'<strong>'+value(shortName(row))+'</strong>':inventoryRowButton(shortName(row),'data-company-product',row.id))+
-      '<span>'+value(row.supplierSku)+'</span></div>'};
-    const regular=definitions.slice(1).filter(column=>column.key!=='shortName');
+    const identity={key:'identity',label:'Наименование',render:row=>{
+      const content='<strong>'+value(shortName(row))+'</strong><span>'+value(row.supplierSku)+'</span>';
+      return editing||readOnly?'<div class="stock-mobile-identity">'+content+'</div>'
+        :'<button type="button" class="stock-mobile-identity" data-company-product="'+escapeHtml(row.id)+'">'+content+'</button>';
+    }};
+    const regular=definitions.slice(1).filter(column=>column.key!=='shortName').map(column=>
+      column.key==='quantity'?{...column,render:row=>'<div class="stock-inline-cell">'+column.render(row)+'</div>'}:column);
     const result=inventoryTable(rows,[selection,identity,...regular],'Каталог',{columnLayout:true});
     return '<div class="stock-mobile-table-frame">'+result.replace('data-inventory-table','data-inventory-table data-stock-mobile-table-scroll')+'</div>';
   };
