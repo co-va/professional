@@ -1318,8 +1318,9 @@ try {
     assert.equal(await form.locator('[data-link-row]').count(),2);
     if(surface==='Desktop'){
       await name.fill('Контрагент с контактами');
-      await phone.nth(0).fill('+79990000000');
-      await phone.nth(1).fill('+79990000001');
+      const phoneEntry=form.locator('[data-repeated-name="companyPhones"] [data-repeated-row] :is([data-phone-national],input[type="tel"])');
+      await phoneEntry.nth(0).fill('+79990000000');
+      await phoneEntry.nth(1).fill('+79990000001');
       await email.nth(0).fill('orders@example.com');
       await email.nth(1).fill('accounts@example.com');
       await form.locator('[name="linkUrl"]').nth(0).fill('https://www.instagram.com/supplier/');

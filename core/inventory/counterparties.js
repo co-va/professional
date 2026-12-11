@@ -239,7 +239,7 @@ function counterpartyFieldMismatch(input, stored) {
     ['note', 'Примечание'],
   ];
   for (const [key, label] of fields) {
-    if (String(input[key] ?? '').trim() !== String(stored[key] ?? '').trim()) return label;
+    if (Object.hasOwn(input,key) && String(input[key] ?? '').trim() !== String(stored[key] ?? '').trim()) return label;
   }
   for(const [key,label] of [['extraPhones','Телефон'],['extraEmails','Email'],['extraLinks','Ссылки']]){
     if(!Object.hasOwn(input,key))continue;
@@ -249,7 +249,7 @@ function counterpartyFieldMismatch(input, stored) {
   }
   const expected = input.discountPercent;
   const actual = stored.discountPercent == null ? null : Number(stored.discountPercent);
-  if (expected !== actual) return 'Скидка по договору';
+  if (Object.hasOwn(input,'discountPercent') && expected !== actual) return 'Скидка по договору';
   return '';
 }
 
@@ -274,7 +274,8 @@ async function openCompanyEditor(company, onSaved) {
   moveDesktopQTool(save,{actionBelowTitle:true});
   if(multiple){initRepeatedFields(form);initLinks(form);}
   const snapshot=()=>JSON.stringify(collectCompanyForm(form,multiple));
-  const initial=snapshot();
+  const initialInput=collectCompanyForm(form,multiple);
+  const initial=JSON.stringify(initialInput);
   let busy=false;
   const syncAction=()=>{
     const changed=snapshot()!==initial;
@@ -282,8 +283,9 @@ async function openCompanyEditor(company, onSaved) {
     if(actions)actions.hidden=!changed;
     save.disabled=busy;
   };
-  form.addEventListener('input',syncAction);
-  form.addEventListener('change',syncAction);
+  const scheduleAction=()=>queueMicrotask(syncAction);
+  form.addEventListener('input',scheduleAction);
+  form.addEventListener('change',scheduleAction);
   syncAction();
   form.addEventListener('submit', async event => {
     event.preventDefault();
@@ -304,9 +306,9 @@ async function openCompanyEditor(company, onSaved) {
       || input.extraEmails?.some(value=>value.length>limits.email)
       || input.extraLinks?.some(link=>link.url.length>limits.website);
     if(exceedsLimit){error.textContent='Слишком длинный телефон, email или ссылка.';return;}
-    const body={...input};
-    const previousDiscount=company?.discountPercent==null?null:Number(company.discountPercent);
-    if(company?.id&&discount===previousDiscount)delete body.discountPercent;
+    const baseline={...initialInput,discountPercent:company?.discountPercent==null?null:Number(company.discountPercent)};
+    const body=company?.id?Object.fromEntries(Object.entries(input).filter(([key,value])=>
+      JSON.stringify(value)!==JSON.stringify(baseline[key]))):input;
     busy = true;
     save.disabled = true;
     let created = null;
@@ -320,7 +322,7 @@ async function openCompanyEditor(company, onSaved) {
       if (!id || String(updated?.id || '') !== id)
         throw new Error('Core не подтвердил идентификатор контрагента.');
       const stored = (await json()).find(row => String(row.id) === id);
-      const mismatch = counterpartyFieldMismatch(input, stored);
+      const mismatch = counterpartyFieldMismatch(body, stored);
       if (mismatch) throw new Error('Core не сохранил поле «' + mismatch + '». Изменения не подтверждены.');
       layer.v2Close?.();
       onSaved?.(stored);
