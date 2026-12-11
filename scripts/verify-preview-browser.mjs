@@ -275,7 +275,7 @@ try {
   });
   smokeStock.movements.push(transferFixture('smoke-restore-a','smoke-stock-a',30,'г',legacyTransferNote,'03'),
     transferFixture('smoke-restore-b','smoke-stock-b',40,'мл',legacyTransferNote,'12'),
-    transferFixture('smoke-manual-transfer','smoke-stock-a',10,'г','Перемещение','20'));
+    transferFixture('smoke-manual-transfer','smoke-stock-a',10,'г','Перемещение: Не распределено → Тестовый склад · Проверено','20'));
   smokeStock.movements.push(
     {movementId:'smoke-audit-mixed',kind:'ADJUSTMENT',sourceType:'inventory-count',occurredAt:'2026-01-04T10:00:00Z',lines:[
       {itemId:'smoke-stock-a',unit:'г',direction:'IN',quantity:5,expectedQuantity:20,actualQuantity:25,expectedContainerCount:1,actualContainerCount:2,containerDelta:1},
@@ -496,7 +496,7 @@ try {
         return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(smokeStock)});
       }
       if(url.pathname.endsWith('/inventory/excel/movements/export')&&r.request().method()==='GET'){
-        return r.fulfill({status:200,contentType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',body:'synthetic workbook response'});
+        return r.fulfill({status:200,contentType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',headers:{'content-disposition':'attachment; filename="dvizheniya.xlsx"'},body:'synthetic workbook response'});
       }
       if(url.pathname.endsWith('/inventory/movements')&&r.request().method()==='POST'){
         movementWrite=r.request().postDataJSON();
@@ -1573,17 +1573,21 @@ try {
     await form.waitFor({state:'visible'});
     await form.locator('[name="from"]').fill('2026-01-01');
     await form.locator('[name="to"]').fill('2026-01-31');
-    const [download,request]=await Promise.all([
-      page.waitForEvent('download',{timeout:12000}),
-      page.waitForRequest(request=>new URL(request.url()).pathname.endsWith('/inventory/excel/movements/export')),
+    const matchExport=request=>new URL(request.url()).pathname.endsWith('/inventory/excel/movements/export');
+    const downloadResult=page.waitForEvent('download',{timeout:12000}).catch(error=>error);
+    const [response]=await Promise.all([
+      page.waitForResponse(response=>matchExport(response.request()),{timeout:8000}),
       form.getByRole('button',{name:'Выгрузить',exact:true}).click(),
     ]);
-    const url=new URL(request.url());
-    assert.equal(request.method(),'GET');
+    assert.ok(response.ok(),'Movement export response: '+response.status());
+    const url=new URL(response.url());
+    assert.equal(response.request().method(),'GET');
     assert.equal(url.searchParams.get('from'),'2026-01-01');
     assert.equal(url.searchParams.get('to'),'2026-01-31');
+    await form.waitFor({state:'detached',timeout:8000});
+    const download=await downloadResult;
+    if(download instanceof Error)throw download;
     assert.equal(download.suggestedFilename(),'dvizheniya.xlsx');
-    await form.waitFor({state:'detached'});
     console.log('PASS: movement Excel period and download '+(mobile?'mobile':'desktop'));
   };
   await checkMovementExcel(false);
@@ -1611,6 +1615,17 @@ try {
   assert.equal(await restoreRow.locator('[data-table-column="count"]').textContent(),'2','Two products, not four ledger legs');
   assert.equal(await movementRegister.locator('[data-inventory-movement="smoke-restore-b"]').count(),0);
   assert.equal(await movementRegister.locator('[data-inventory-movement="smoke-manual-transfer"]').count(),1);
+  const checkTransferTitle=async ()=>{
+    await page.locator('[data-inventory-movement="smoke-manual-transfer"]').click();
+    const sheet=page.locator('.inventory-movement-detail-q');
+    await sheet.waitFor({state:'visible'});
+    assert.equal(await sheet.locator('.v2-q-title').textContent(),'Перемещение');
+    assert.match(await sheet.locator('[data-movement-detail-date]').textContent(),/03\.01\.26/);
+    assert.equal(await sheet.locator('[data-movement-detail-note]').textContent(),'Примечание: Не распределено → Тестовый склад · Проверено');
+    await sheet.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+    await sheet.waitFor({state:'detached'});
+  };
+  await checkTransferTitle();
   await restoreRow.locator('[data-inventory-movement]').click();
   const transferQ=page.locator('.inventory-movement-desktop-q');
   await transferQ.waitFor({state:'visible'});
@@ -1715,6 +1730,8 @@ try {
   const mobileMovement=page.locator('.list-entry[data-inventory-movement="smoke-record-movement"]');
   await mobileMovement.waitFor({state:'visible',timeout:20000});
   await checkMovementExcel(true);
+  await checkTransferTitle();
+  console.log('PASS: transfer document has one title, date, one route and custom note on desktop and mobile');
   assert.equal(await page.locator('.list-entry[data-inventory-movement]').count(),7,'Same seven documents on Mobile');
   assert.equal(await page.locator('.list-entry[data-inventory-movement="smoke-haircut-movement"]').count(),0,'Visit consumption is not split on Mobile');
   assert.equal(await page.locator('.list-entry[data-inventory-movement="smoke-restore-b"]').count(),0,'Restoration batches combined on Mobile');

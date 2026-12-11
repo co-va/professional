@@ -342,6 +342,11 @@ function movementDesktopNote(movement) {
     (movement.kind==='ADJUSTMENT'&&/^Инвентаризация фактических остатков$/i.test(note))||
     (movement.kind==='TRANSFER'&&(/^(Перемещение(?: из карточки товаров?)?|Из карточки товаров?)$/i.test(note)||/^Восстановление исходного склада «[^»]+» из карточек товаров$/i.test(note))))note='';
   const route=movementTransferRoute(movement);
+  if(movement.kind==='TRANSFER'){
+    // Legacy notes can repeat the title and the derived warehouse route.
+    note=note.replace(/^Перемещение\s*(?:[:·–—-]\s*)+/i,'');
+    if(route&&note.startsWith(route+' · '))note=note.slice(route.length+3);
+  }
   return [route,note===route?'':note].filter(Boolean).join(' · ');
 }
 const movementDesktopSortOptions=[
