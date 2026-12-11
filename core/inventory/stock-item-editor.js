@@ -6,6 +6,7 @@ import { moveDesktopQTool } from '../../ui/v2/z-layout.js';
 import { escapeHtml } from '../../ui/utils/escape-html.js';
 import { getInventoryItem, getInventoryItems, getInventorySnapshot } from './data.js';
 import { stockItemMetrics } from './stock-metrics.js';
+import { inventoryCardReceiptUnit } from './stock-movement-quantity.js';
 import { currentWarehouseQuote } from './warehouse-pricing.js';
 import { createInventoryItem, updateInventoryItem } from './service.js';
 import { inventoryCriterionGroups, criterionOptions } from './classification.js';
@@ -317,7 +318,7 @@ export function openStockItemQEditor(itemId = '', defaults = {}, onSaved = () =>
     // Only a new item created from Service starts with «Продажа» enabled.
     canSell: defaults.usage === 'sale',
   };
-  const receipt = item.receiptUnit || 'шт.';
+  const receipt = inventoryCardReceiptUnit(item);
   const purchase = supplierPurchase(item);
   const count = stockPackPieces(item);
   const contents = consumptionContents(item);

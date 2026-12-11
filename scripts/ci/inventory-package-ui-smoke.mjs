@@ -62,7 +62,7 @@ assert.ok(recorded);
 assert.equal(new Date(recorded).getDate(),16);
 assert.equal(date('2026-02-30'),null);
 assert.equal(date(''),null);
-const {movementDocumentUnit,writeOffDocumentUnits,writeOffDocumentLine}=await import('../../core/inventory/stock-movement-quantity.js');
+const {movementDocumentUnit,inventoryCardReceiptUnit,writeOffDocumentUnits,writeOffDocumentLine}=await import('../../core/inventory/stock-movement-quantity.js');
 const {normalizePhysicalLines}=await import('../../backend/inventory/physical-movement-plan.mjs');
 const measuredTube={itemId:'tube',unit:'г',receiptUnit:'шт.',consumeUnit:'г',packageQuantity:85};
 assert.equal(movementDocumentUnit(measuredTube,'RECEIPT'),'шт.');
@@ -76,6 +76,13 @@ assert.equal(normalizePhysicalLines('RECEIPT',[{itemId:'tube',quantity:2,quantit
 
 const writeOffTube={...measuredTube,grossWeight:100,tareWeight:15};
 assert.deepEqual(writeOffDocumentUnits(writeOffTube),{stock:'г',receipt:'шт.',expense:'г'});
+for(const legacyReceipt of ['',null,'г','штук']){
+  const legacy={...writeOffTube,receiptUnit:legacyReceipt,consumeUnit:'граммов'};
+  assert.equal(inventoryCardReceiptUnit(legacy),'шт.');
+  assert.deepEqual(writeOffDocumentUnits(legacy),{stock:'г',receipt:'шт.',expense:'г'},'Card and write-off use the same fixed labels');
+}
+assert.deepEqual(writeOffDocumentLine({...writeOffTube,receiptUnit:'г',packageQuantity:1},{receipt:'1'}),{quantity:85,containerDelta:-1},'Use saved net contents, not a legacy package placeholder');
+assert.throws(()=>writeOffDocumentLine({...measuredTube,receiptUnit:'г',packageQuantity:1},{receipt:'1'}),/содержимое/);
 assert.deepEqual(writeOffDocumentLine(writeOffTube,{receipt:'1',expense:'20'}),{quantity:5,containerDelta:-1});
 assert.deepEqual(writeOffDocumentLine(writeOffTube,{receipt:'',expense:'20'}),{quantity:20});
 assert.deepEqual(writeOffDocumentLine(writeOffTube,{receipt:'1',expense:''}),{quantity:1,quantityUnit:'шт.',containerDelta:-1});

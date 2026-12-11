@@ -2,10 +2,10 @@
 
 export function canonicalInventoryUnit(value) {
   const unit = String(value ?? '').trim().toLocaleLowerCase('ru-RU');
-  if (['г', 'гр', 'гр.', 'грамм', 'граммы'].includes(unit)) return 'г';
-  if (['мл', 'миллилитр', 'миллилитры'].includes(unit)) return 'мл';
-  if (['шт', 'шт.', 'штука', 'штуки'].includes(unit)) return 'шт.';
-  if (['уп', 'уп.', 'упаковка', 'упаковки', 'пачка', 'пачки'].includes(unit)) return 'уп.';
+  if (['г', 'гр', 'гр.', 'грамм', 'граммы', 'граммов', 'gr'].includes(unit)) return 'г';
+  if (['мл', 'мл.', 'миллилитр', 'миллилитры', 'миллилитров', 'ml'].includes(unit)) return 'мл';
+  if (['шт', 'шт.', 'штука', 'штуки', 'штук', 'pcs'].includes(unit)) return 'шт.';
+  if (['уп', 'уп.', 'упаковка', 'упаковки', 'упаковок', 'пачка', 'пачки', 'пачек'].includes(unit)) return 'уп.';
   if (['кг', 'килограмм', 'килограммы'].includes(unit)) return 'кг';
   if (['л', 'литр', 'литры'].includes(unit)) return 'л';
   if (['м', 'метр', 'метры'].includes(unit)) return 'м';
@@ -96,11 +96,17 @@ export function movementDocumentUnit(item,kind,correcting=false){
 
 
 
+// Match the card's read-only receipt defaults without rewriting legacy records.
+export function inventoryCardReceiptUnit(item){
+  const receipt=canonicalInventoryUnit(item.receiptUnit);
+  if(receipt==='шт.'||receipt==='уп.')return receipt;
+  return canonicalInventoryUnit(item.unit)==='уп.'?'уп.':'шт.';
+}
+
 export function writeOffDocumentUnits(item){
   const stock=canonicalInventoryUnit(item.unit);
-  const expense=canonicalInventoryUnit(item.consumeUnit)||(!String(item.consumeUnit??'').trim()?stock:null);
-  const receipt=canonicalInventoryUnit(item.receiptUnit);
-  return {stock,expense,receipt:receipt==='шт.'||receipt==='уп.'?receipt:null};
+  const expense=canonicalInventoryUnit(item.consumeUnit)||canonicalInventoryUnit(item.nominalUnit)||stock;
+  return {stock,expense,receipt:stock?inventoryCardReceiptUnit(item):null};
 }
 
 /** In a weighed write-off, count plus weight means gross on the scale.
@@ -122,7 +128,8 @@ export function writeOffDocumentLine(item,{receipt,expense},{piecesPerPackage=0}
   const gross=Number(String(item.grossWeight??'').replace(',','.'));
   const tare=Number(String(item.tareWeight??'').replace(',','.'));
   const hasTare=item.tareWeight!=null&&String(item.tareWeight).trim()!==''&&Number.isFinite(tare)&&tare>=0;
-  const facts={...item,netPackageWeight:item.grossWeight!=null&&hasTare?gross-tare:null};
+  const legacyReceipt=canonicalInventoryUnit(item.receiptUnit)!==units.receipt;
+  const facts={...item,receiptUnit:units.receipt,netPackageWeight:item.grossWeight!=null&&hasTare?gross-tare:null};
   let unit=amount===null?units.receipt:units.expense,quantity=amount??count;
   let containers=count!==null&&measured?(units.receipt==='шт.'?count:count*piecesPerPackage):0;
   if(count!==null&&amount!==null){
@@ -141,7 +148,10 @@ export function writeOffDocumentLine(item,{receipt,expense},{piecesPerPackage=0}
       unit=units.stock;
     }
   }
-  stockQuantityForUnit(facts,quantity,unit);
-  return {quantity,...(unit!==item.unit?{quantityUnit:unit}:{}),
+  const stockQuantity=stockQuantityForUnit(facts,quantity,unit);
+  // A legacy card's display default is not persisted. Send the verified
+  // stock amount when the server would otherwise see a different receipt unit.
+  if(legacyReceipt){quantity=stockQuantity;unit=units.stock;}
+  return {quantity,...(unit!==canonicalInventoryUnit(item.unit)?{quantityUnit:unit}:{}),
     ...(Number.isSafeInteger(containers)&&containers>0?{containerDelta:-containers}:{})};
 }
