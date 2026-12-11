@@ -942,7 +942,7 @@ function openStockSupplierBrand(company,brand,categories,onLinked,{zLayer=null,z
   let search=null,visibleCategories=categories,busy=false,orderUncertain=false,groupMembership=new Map(),groupCategories=true,groupTypes=true;
   let filters={demand:'',availability:'',category:'',link:'',sku:'',barcode:'',unit:'',packageQuantity:'',price:'',purchase:'',note:''},sort='source',grouped=true;
   const errorHost=layer.querySelector('[data-stock-supplier-error]');
-  let totalHost=null,orderRow=null,hiddenTitle=null,hiddenControl=null;
+  let totalHost=null,orderRow=null,hiddenTitle=null,hiddenControl=null,saveActionRow=null,titleHost=null;
   if(tableMode){
     if(zLayer)setV2ZHeaderRows(layer,[],{desktopTitle:company.name});
     const header=layer.querySelector(zLayer?'[data-v2-z-header-content]':'[data-v2-q-header-content]');
@@ -979,7 +979,7 @@ function openStockSupplierBrand(company,brand,categories,onLinked,{zLayer=null,z
         });
         if(!mobileCatalog){
           const slot=header.parentElement.querySelector('[data-h-accessory]');
-          if(slot){hiddenTitle=header.ownerDocument.createElement('span');hiddenTitle.className='supplier-hidden-mode-title';hiddenTitle.textContent='Скрытые позиции';headerActions.prepend(hiddenTitle);slot.append(headerActions);}
+          if(slot){titleHost=headerActions;hiddenTitle=header.ownerDocument.createElement('span');hiddenTitle.className='supplier-hidden-mode-title';hiddenTitle.textContent='Скрытые позиции';headerActions.prepend(hiddenTitle);slot.append(headerActions);}
         }
         right.innerHTML=button(BULK_ICON,{variant:'secondary',className:'people-desktop-icon',data:'data-company-catalog-name-editor title="Редактор" aria-pressed="false"',aria:'Редактор'})+
           button(DATA_EXCHANGE_ICON,{variant:'secondary',className:'people-desktop-icon',data:'data-company-upload title="Обмен данными" aria-haspopup="dialog"',aria:'Обмен данными'})+
@@ -1003,7 +1003,7 @@ function openStockSupplierBrand(company,brand,categories,onLinked,{zLayer=null,z
           orderRow.className='ui-header-actions inventory-counterparty-order-row';
           orderRow.hidden=true;
           hiddenTitle=header.ownerDocument.createElement('span');hiddenTitle.className='supplier-hidden-mode-title';hiddenTitle.textContent='Скрытые позиции';
-          orderRow.append(hiddenTitle);
+          titleHost=orderRow;
           if(create)orderRow.append(create);
           stack.append(orderRow,top);
         }else if(right.childElementCount)stack.append(right);
@@ -1040,10 +1040,11 @@ function openStockSupplierBrand(company,brand,categories,onLinked,{zLayer=null,z
       }
       toolbar.querySelector('[data-stock-supplier-view]')?.addEventListener('click',event=>openColumns(event.currentTarget));
       if(zLayer){
-        const actionRow=orderRow||right;
+        const actionRow=saveActionRow=orderRow||right;
         actionRow.insertAdjacentHTML('beforeend',
           button('Сохранить',{className:'ui-button--content-width',data:'data-company-catalog-action data-company-catalog-name-save hidden'}));
         saveNamesControl=actionRow.querySelector('[data-company-catalog-name-save]');
+        saveNamesControl?.remove();
         saveNamesControl?.addEventListener('click',()=>void saveNames());
       }
     }
@@ -1116,7 +1117,12 @@ function openStockSupplierBrand(company,brand,categories,onLinked,{zLayer=null,z
   };
   const sync=()=>{
     if(editControl){editControl.hidden=false;editControl.disabled=busy||orderUncertain;editControl.setAttribute('aria-pressed',String(editingNames));}
-    if(saveNamesControl){saveNamesControl.hidden=!editingNames||!catalogEdits.size;saveNamesControl.disabled=busy||orderUncertain;}
+    if(saveNamesControl){
+       const show=editingNames&&catalogEdits.size>0;
+       saveNamesControl.hidden=!show;
+       if(!show)saveNamesControl.remove();else if(!saveNamesControl.isConnected)saveActionRow.append(saveNamesControl);
+       saveNamesControl.disabled=busy||orderUncertain;
+     }
     const all=host.querySelector('[data-stock-supplier-select-all]');
     if(all){
       const visible=[...visibleCategories.values()].flat();
@@ -1143,7 +1149,10 @@ function openStockSupplierBrand(company,brand,categories,onLinked,{zLayer=null,z
     const ordering=[...selected].filter(id=>stockSupplierOrderQuantity(quantities.get(id))>0);
     const invalid=[...selected].some(id=>!Number.isFinite(stockSupplierOrderQuantity(quantities.get(id))));
     if(hiddenControl)hiddenControl.setAttribute('aria-pressed',String(hiddenCatalog));
-    if(hiddenTitle)hiddenTitle.hidden=!hiddenCatalog;
+    if(hiddenTitle){
+       hiddenTitle.hidden=!hiddenCatalog;
+       if(!hiddenCatalog)hiddenTitle.remove();else if(!hiddenTitle.isConnected)titleHost.prepend(hiddenTitle);
+     }
     if(totalHost)totalHost.hidden=editingNames;
     if(totalHost&&!editingNames){
       const sums=ordering.map(id=>stockSupplierLineTotal(byId.get(id),company,stockSupplierOrderQuantity(quantities.get(id))));

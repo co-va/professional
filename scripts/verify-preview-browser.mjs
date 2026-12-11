@@ -1443,7 +1443,7 @@ try {
   assert.equal(await mobileCatalog.locator('[data-company-catalog-bulk]').isVisible(),false,'Order replaces the selection action in the same slot');
   const orderGeometry=await mobileCatalog.evaluate(node=>{
     const rect=selector=>node.querySelector(selector).getBoundingClientRect().toJSON();
-    return {order:rect('[data-stock-supplier-create-selected]'),back:rect('[data-v2-z-dismiss]'),exchange:rect('[data-company-upload]'),search:rect('[name="stockSupplierSearch"]')};
+    return {order:rect('[data-stock-supplier-create-selected]'),back:rect('[data-v2-z-dismiss]'),exchange:rect('[data-company-upload]'),search:rect('[name="stockSupplierSearch"]'),row:[...node.querySelector('.inventory-counterparty-order-row').children].map(el=>[el.textContent,el.hidden,getComputedStyle(el).display,el.getBoundingClientRect().width])};
   });
   assert.ok(orderGeometry.order.width<140&&Math.abs(orderGeometry.order.right-orderGeometry.exchange.right)<3&&Math.abs(orderGeometry.order.top+orderGeometry.order.bottom-orderGeometry.back.top-orderGeometry.back.bottom)<4&&orderGeometry.order.top<orderGeometry.exchange.top&&orderGeometry.exchange.top<orderGeometry.search.top,'Compact order shares the Back row above actions and search '+JSON.stringify(orderGeometry));
   await orderQuantity.fill('');
