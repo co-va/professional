@@ -84,7 +84,8 @@ const gloves={itemId:'gloves',unit:'шт.',receiptUnit:'уп.',consumeUnit:'шт
 assert.deepEqual(writeOffDocumentLine(gloves,{receipt:'1',expense:''}),{quantity:1,quantityUnit:'уп.'});
 assert.deepEqual(writeOffDocumentLine(gloves,{receipt:'',expense:'20'}),{quantity:20});
 assert.equal(normalizePhysicalLines('WRITE_OFF',[{itemId:'gloves',...writeOffDocumentLine(gloves,{receipt:'1'})}],[gloves])[0].quantity,100);
-assert.throws(()=>writeOffDocumentLine(gloves,{receipt:'1',expense:'20'}),/либо/);
+assert.deepEqual(writeOffDocumentLine(gloves,{receipt:'1',expense:'20'}),{quantity:120},'One 100-piece box and 20 loose gloves are added');
+assert.deepEqual(writeOffDocumentLine({...writeOffTube,receiptUnit:'уп.'},{receipt:'1',expense:'40'}),{quantity:25,containerDelta:-1},'Gross weight of one discarded package includes its tare');
 assert.match(stock,/\(consume \|\| receipt\) && inputUnit !== item\.unit/);
 assert.match(stock,/const receivedContainers = receipt && isWeighedInventoryItem\(item\)/);
 assert.match(stock,/const knownPieces = receipt && inputUnit === 'уп\.'/);

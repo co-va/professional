@@ -103,8 +103,8 @@ export function writeOffDocumentUnits(item){
   return {stock,expense,receipt:receipt==='шт.'||receipt==='уп.'?receipt:null};
 }
 
-/** For discarded weighed containers the two fields are count and gross weight,
- * never two separate amounts to add. Single expense amounts are always net. */
+/** In a weighed write-off, count plus weight means gross on the scale.
+ * For other units, complete packages and the loose remainder are added. */
 export function writeOffDocumentLine(item,{receipt,expense},{piecesPerPackage=0}={}){
   const units=writeOffDocumentUnits(item);
   const numeric=(value,label,integer=false)=>{
@@ -126,13 +126,20 @@ export function writeOffDocumentLine(item,{receipt,expense},{piecesPerPackage=0}
   let unit=amount===null?units.receipt:units.expense,quantity=amount??count;
   let containers=count!==null&&measured?(units.receipt==='шт.'?count:count*piecesPerPackage):0;
   if(count!==null&&amount!==null){
-    if(units.expense!=='г'||units.receipt!=='шт.')throw Error('Укажите либо количество приёмки, либо количество расхода.');
-    if(!hasTare)throw Error('Укажите вес тары в карточке.');
-    quantity=Math.round((amount-count*tare)*1000)/1000;
-    if(!(quantity>0))throw Error('Общий вес должен быть больше веса тары.');
-    if(units.stock==='г'&&facts.netPackageWeight>0&&quantity>count*facts.netPackageWeight+0.001)
-      throw Error('Масса продукта превышает содержимое указанного количества.');
-    unit='г';
+    if(units.expense==='г'){
+      if(!hasTare)throw Error('Укажите вес тары в карточке.');
+      quantity=Math.round((amount-count*tare)*1000)/1000;
+      if(!(quantity>0))throw Error('Общий вес должен быть больше веса тары.');
+      if(units.stock==='г'&&facts.netPackageWeight>0&&quantity>count*facts.netPackageWeight+0.001)
+        throw Error('Масса продукта превышает содержимое указанного количества.');
+      if(measured&&units.receipt==='уп.'&&!containers)containers=count;
+      unit='г';
+    }else{
+      const packed=stockQuantityForUnit(facts,count,units.receipt,false);
+      const loose=stockQuantityForUnit(facts,amount,units.expense,false);
+      quantity=Math.round((packed+loose)*1000)/1000;
+      unit=units.stock;
+    }
   }
   stockQuantityForUnit(facts,quantity,unit);
   return {quantity,...(unit!==item.unit?{quantityUnit:unit}:{}),
