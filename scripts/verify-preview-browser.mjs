@@ -1414,7 +1414,7 @@ try {
   assert.equal(await catalogOrder.textContent(),'Заказать');
   const activeOrder=await catalogOrder.boundingBox();
   const queryBox=await mobileCatalogSearch.boundingBox();
-  assert.ok(activeOrder.x>editor.x&&activeOrder.y>exchange.y&&activeOrder.y<queryBox.y,'Order appears at the right of the header, above search');
+  assert.ok(Math.abs(activeOrder.x+activeOrder.width-exchange.x-exchange.width)<3&&activeOrder.y>exchange.y&&activeOrder.y<queryBox.y,'Order appears at the right of the header, above search');
   await orderQuantity.fill('');
   await catalogOrder.waitFor({state:'hidden'});
   await mobileCatalogRow.locator('[data-company-product-check]').uncheck();
