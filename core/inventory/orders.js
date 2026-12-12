@@ -94,11 +94,15 @@ export const orderNumber = id => String(id || '').replaceAll('-', '').slice(0, 1
 // Order lines retain their name in Core. Use available catalog article/barcode
 // only as secondary supplier information: never show internal warehouse rank.
 // Canonical dense List rows for a supplier document, not V2 entity cards.
+const orderLineArticle=(line,stock=getInventoryItem(line.itemId))=>{
+  const offer=line.offerId?stock?.supplierOffers?.find(row=>String(row.offerId)===String(line.offerId)):null;
+  return {sku:String(line.sku??offer?.supplierSku??(line.offerId?'':stock?.sku)??'').trim(),
+    barcode:String(line.barcode??offer?.barcode??(line.offerId?'':stock?.barcode)??'').trim()};
+};
 const supplierOrderLine = line => {
   const catalog = getInventoryItem(line.itemId);
   const name = String(line.name || catalog?.name || '').trim();
-  const sku = String(line.sku ?? catalog?.sku ?? '').trim();
-  const barcode = String(line.barcode ?? catalog?.barcode ?? '').trim();
+  const {sku,barcode}=orderLineArticle(line,catalog);
   const article = sku ? 'Арт. ' + sku : barcode ? 'Штрихкод ' + barcode : '';
   return {
     title: article || name || 'Без названия',
@@ -1087,7 +1091,8 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
           const offer=stock?.supplierOffers?.find(offer=>offer.isActive!==false&&String(offer.offerId)===String(item.stockOrderQuote?.offerId)&&String(offer.counterpartyId)===String(group.company.id)&&String(offer.catalogItemId||'')===String(item.orderOfferCatalogId||''));
           const currentQuote=offer?orderSupplierQuote(stock,group.company.name,offer.offerId):null;
           if(!currentQuote||orderPriceInput(currentQuote.expectedPrice??currentQuote.price)!==packPrice)throw Error('Предложение изменилось: '+item.name+'. Откройте список заново.');
-          return {itemId:stock.itemId,offerId:offer.offerId,packages,packPrice};
+          return {itemId:stock.itemId,offerId:offer.offerId,packages,packPrice,
+            ...(currentQuote.sku?{sku:currentQuote.sku}:{}),...(currentQuote.barcode?{barcode:currentQuote.barcode}:{})};
         });
       }
       for(const group of groups.values()){
@@ -2001,7 +2006,7 @@ function openInventoryOrderZ(root, orderId) {
       const total=line=>Number(line.packPrice)>0&&Number(line.packages)>0?rubles(Number(line.packages)*Number(line.packPrice)):'';
       itemsList.innerHTML=inventoryTable((draft||order.lines).map((line,index)=>({line,index})),[
         {key:'name',label:'Наименование',render:({line})=>escapeHtml(line.name||getInventoryItem(line.itemId)?.name||'Позиция')},
-        {key:'sku',label:'Артикул',render:({line})=>escapeHtml(line.sku??getInventoryItem(line.itemId)?.sku??line.barcode??'')},
+        {key:'sku',label:'Артикул',render:({line})=>{const article=orderLineArticle(line);return escapeHtml(article.sku||article.barcode);}},
         {key:'quantity',label:'Кол-во',render:({line,index})=>draft?numeric(line,index,'packages'):escapeHtml(String(line.packages))},
         {key:'price',label:'Цена',render:({line,index})=>draft?numeric(line,index,'packPrice'):escapeHtml(Number(line.packPrice)>0?rubles(line.packPrice):'')},
         {key:'total',label:'Сумма',render:({line,index})=>'<span data-order-z-total="'+index+'">'+escapeHtml(total(line))+'</span>'},

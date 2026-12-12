@@ -1404,8 +1404,8 @@ try {
   const combinedB=smokeStock.items.find(item=>item.itemId==='smoke-stock-b');
   const combinedOffersA=combinedA.supplierOffers,combinedOffersB=combinedB.supplierOffers,basePrimary=combinedA.primaryOfferId;
   combinedA.primaryOfferId='combined-offer-a';
-  combinedA.supplierOffers=[{offerId:'combined-offer-a',counterpartyId:'smoke-company',catalogItemId:'smoke-catalog-a',supplier:'Тестовый контрагент',listPrice:100},{offerId:'combined-offer-alternate',counterpartyId:'smoke-company-2',catalogItemId:'smoke-order-alternate',supplier:'Второй контрагент',listPrice:130}];
-  combinedB.supplierOffers=[{offerId:'combined-offer-b',counterpartyId:'smoke-company-2',catalogItemId:'smoke-catalog-d',supplier:'Второй контрагент',listPrice:150}];
+  combinedA.supplierOffers=[{offerId:'combined-offer-a',counterpartyId:'smoke-company',catalogItemId:'smoke-catalog-a',supplier:'Тестовый контрагент',supplierSku:'SUPPLIER-A-123',listPrice:100},{offerId:'combined-offer-alternate',counterpartyId:'smoke-company-2',catalogItemId:'smoke-order-alternate',supplier:'Второй контрагент',supplierSku:'ALT-SUPPLIER-ABC',listPrice:130}];
+  combinedB.supplierOffers=[{offerId:'combined-offer-b',counterpartyId:'smoke-company-2',catalogItemId:'smoke-catalog-d',supplier:'Второй контрагент',supplierSku:'SUPPLIER-B-456',listPrice:150}];
   combinedB.balanceInThresholdUnit=1;
   await page.locator('[data-inventory-add-order]').click();
   const combinedQ=page.locator('[data-combined-order]');
@@ -1417,6 +1417,7 @@ try {
     'Minimum stock products: '+JSON.stringify(await combinedRows.evaluateAll(rows=>rows.map(row=>({hidden:row.hidden,text:row.innerText.slice(0,200)})))));
   assert.equal(await page.locator('[data-inventory-order-criteria]').count(),0);
   assert.equal(await combinedQ.locator('[name="orderCatalogNote"]').count(),1);
+  assert.doesNotMatch(await combinedTable.innerText(),/SUPPLIER-/,'Supplier articles are absent before forming the order');
   assert.equal(await combinedQ.locator('[data-order-counterparty-menu],[name="orderSeedSupplier"],[name="orderCatalogMode"]').count(),0);
   assert.equal(await combinedTable.locator('tbody tr:visible').filter({hasText:'Тестовый краситель'}).count(),1,'One row per stock product');
   assert.equal(await combinedTable.locator('tbody tr:visible').filter({hasText:'Тестовый краситель'}).locator('[data-order-unit-price]').textContent(),'100','Primary supplier price by default');
@@ -1485,8 +1486,8 @@ try {
   await combinedSubmit.click();
   await combinedQ.waitFor({state:'detached',timeout:20000});
   assert.equal(combinedWrites.length,2);
-  assert.deepEqual(combinedWrites.map(order=>[order.supplier,order.note,...order.lines.map(line=>[line.offerId,line.packages])]).sort((a,b)=>a[0].localeCompare(b[0],'ru')),
-    [['Второй контрагент','Общий тест',['combined-offer-b',3]],['Тестовый контрагент','Общий тест',['combined-offer-a',2]]]);
+  assert.deepEqual(combinedWrites.map(order=>[order.supplier,order.note,...order.lines.map(line=>[line.offerId,line.packages,line.sku])]).sort((a,b)=>a[0].localeCompare(b[0],'ru')),
+    [['Второй контрагент','Общий тест',['combined-offer-b',3,'SUPPLIER-B-456']],['Тестовый контрагент','Общий тест',['combined-offer-a',2,'SUPPLIER-A-123']]]);
   combinedFixture=false;combinedA.primaryOfferId=basePrimary;combinedA.supplierOffers=combinedOffersA;combinedB.supplierOffers=combinedOffersB;delete combinedB.balanceInThresholdUnit;
   smokeStock.orders=smokeStock.orders.filter(row=>!row.orderId.startsWith('77881234-9abc-4def-8123-123456789ab'));
   await openMobileWarehouseSection('counterparties');
