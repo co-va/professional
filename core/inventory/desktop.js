@@ -21,9 +21,8 @@ export function inventoryDesktopHeader(root,title,left='',actions=[],{context=''
  const [row]=setV2ZHeaderRows(root,[html],{desktopTitle:title});
  return row||null;
 }
-export function inventoryDesktopSort(anchor,options,value,onChange,grouping=null,extra=null){
- const popup=mountModal(anchor,modal('<div class="people-action-menu">'+(extra?.markup||'')+(grouping?sortGroupingSection(grouping.items):'')+options.map(o=>button(escapeHtml(o.label),{variant:'secondary',data:'data-inventory-sort-choice="'+escapeHtml(o.value)+'" aria-pressed="'+(value===o.value)+'"'})).join('')+'</div>',{variant:'x',title:'Сортировка',surface:'app',xRole:'action',className:'people-action-popup people-sort-popup'}));
- if(extra)popup?.addEventListener('change',extra.onChange);
+export function inventoryDesktopSort(anchor,options,value,onChange,grouping=null){
+ const popup=mountModal(anchor,modal('<div class="people-action-menu">'+(grouping?sortGroupingSection(grouping.items):'')+options.map(o=>button(escapeHtml(o.label),{variant:'secondary',data:'data-inventory-sort-choice="'+escapeHtml(o.value)+'" aria-pressed="'+(value===o.value)+'"'})).join('')+'</div>',{variant:'x',title:'Сортировка',surface:'app',xRole:'action',className:'people-action-popup people-sort-popup'}));
  if(grouping)popup?.querySelectorAll('.sort-grouping-options input[type="checkbox"]').forEach((control,index)=>control.addEventListener('change',()=>grouping.onChange(index,control.checked)));
  popup?.querySelectorAll('[data-inventory-sort-choice]').forEach(control=>control.addEventListener('click',()=>{onChange(control.dataset.inventorySortChoice);popup.v2Close?.();}));
 }

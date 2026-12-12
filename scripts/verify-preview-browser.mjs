@@ -1404,7 +1404,7 @@ try {
   const combinedB=smokeStock.items.find(item=>item.itemId==='smoke-stock-b');
   const combinedOffersA=combinedA.supplierOffers,combinedOffersB=combinedB.supplierOffers,basePrimary=combinedA.primaryOfferId;
   combinedA.primaryOfferId='combined-offer-a';
-  combinedA.supplierOffers=[{offerId:'combined-offer-a',counterpartyId:'smoke-company',catalogItemId:'smoke-catalog-a',supplier:'Тестовый контрагент',supplierSku:'SUPPLIER-A-123',listPrice:100},{offerId:'combined-offer-alternate',counterpartyId:'smoke-company-2',catalogItemId:'smoke-order-alternate',supplier:'Второй контрагент',supplierSku:'ALT-SUPPLIER-ABC',listPrice:130}];
+  combinedA.supplierOffers=[{offerId:'combined-offer-a',counterpartyId:'smoke-company',catalogItemId:'smoke-catalog-a',supplier:'Тестовый контрагент',supplierSku:'SUPPLIER-A-123',listPrice:1075.5},{offerId:'combined-offer-alternate',counterpartyId:'smoke-company-2',catalogItemId:'smoke-order-alternate',supplier:'Второй контрагент',supplierSku:'ALT-SUPPLIER-ABC',listPrice:130}];
   combinedB.supplierOffers=[{offerId:'combined-offer-b',counterpartyId:'smoke-company-2',catalogItemId:'smoke-catalog-d',supplier:'Второй контрагент',supplierSku:'SUPPLIER-B-456',listPrice:150}];
   combinedB.balanceInThresholdUnit=1;
   await page.locator('[data-inventory-add-order]').click();
@@ -1420,9 +1420,11 @@ try {
   assert.doesNotMatch(await combinedTable.innerText(),/SUPPLIER-/,'Supplier articles are absent before forming the order');
   assert.equal(await combinedQ.locator('[data-order-counterparty-menu],[name="orderSeedSupplier"],[name="orderCatalogMode"]').count(),0);
   assert.equal(await combinedTable.locator('tbody tr:visible').filter({hasText:'Тестовый краситель'}).count(),1,'One row per stock product');
-  assert.equal(await combinedTable.locator('tbody tr:visible').filter({hasText:'Тестовый краситель'}).locator('[data-order-unit-price]').textContent(),'100','Primary supplier price by default');
+  assert.equal(await combinedTable.locator('tbody tr:visible').filter({hasText:'Тестовый краситель'}).locator('[data-order-unit-price]').textContent(),'1 075,5','Primary supplier price by default');
   assert.equal(await combinedQ.locator('[data-inventory-order-create]').isVisible(),false);
-  for(const key of ['search','filter','sort'])assert.ok(await combinedQ.locator('[data-v2-q-header] [data-order-catalog-'+key+']').isVisible());
+  for(const key of ['settings','search','filter','sort'])assert.ok(await combinedQ.locator('[data-v2-q-header] [data-order-catalog-'+key+']').isVisible());
+  assert.ok(await combinedQ.evaluate(node=>node.querySelector('[data-order-catalog-settings]').getBoundingClientRect().right<=node.querySelector('[data-order-catalog-search]').getBoundingClientRect().left),'Settings are to the left of search');
+  assert.ok(await combinedTable.locator('[data-stock-group-count]:visible').first().evaluate(node=>getComputedStyle(node).whiteSpace==='nowrap'&&node.scrollWidth<=node.clientWidth),'Group count fits one line');
   assert.deepEqual(await combinedTable.locator('colgroup col').evaluateAll(nodes=>nodes.map(el=>el.dataset.tableColumn)),['identity','order-quantity','total']);
   assert.equal(await combinedTable.locator('thead').count(),0,'No header on mobile');
   const combinedWidth=await combinedTable.evaluate(el=>({table:el.getBoundingClientRect().width,container:el.parentElement.clientWidth,scroll:el.parentElement.scrollWidth,minimum:getComputedStyle(el).minWidth,overflow:getComputedStyle(el.parentElement).overflowX}));
@@ -1430,6 +1432,10 @@ try {
   const firstPaint=combinedRows.filter({has:page.locator('[data-order-unit-price][title$="Тестовый контрагент"]')}).filter({hasText:'Тестовый краситель'});
   const oxidant=combinedRows.filter({has:page.locator('[data-order-unit-price][title$="Второй контрагент"]')}).filter({hasText:'Тестовый оксидант'});
   const paintQuantity=firstPaint.locator('input[type="number"]'),oxidantQuantity=oxidant.locator('input[type="number"]');
+  assert.ok(await firstPaint.locator('[data-order-unit-price]').evaluate(node=>{
+    const range=document.createRange();range.selectNodeContents(node);
+    return getComputedStyle(node).textOverflow!=='ellipsis'&&range.getBoundingClientRect().width<=node.parentElement.clientWidth;
+  }),'A four-digit decimal price is readable without truncation');
   const quantityGeometry=await paintQuantity.evaluate(input=>{
     const css=getComputedStyle(input),box=input.getBoundingClientRect(),cell=input.closest('td').getBoundingClientRect(),control=input.closest('.inventory-order-mobile-quantity').getBoundingClientRect();
     const cols=[...input.closest('table').querySelectorAll('col')].map(col=>[col.dataset.tableColumn,col.getBoundingClientRect().width,getComputedStyle(col).width]);
@@ -1440,10 +1446,13 @@ try {
   assert.equal(await paintQuantity.getAttribute('placeholder'),'1');
   assert.equal(await oxidantQuantity.getAttribute('placeholder'),'3');
   const combinedPick=async(name,value)=>{
-    if(!await page.locator('input[name="'+name+'"]').count())await combinedQ.locator('[data-order-catalog-sort]').click();
+    if(!await page.locator('input[name="'+name+'"]').count())await combinedQ.locator('[data-order-catalog-settings]').click();
     await page.locator('input[name="'+name+'"]').locator('..').locator('[data-ui-select-trigger]').click();
     await page.locator('[data-ui-selector] [data-ui-select-option][data-value="'+value+'"]').click();
   };
+  await combinedPick('combinedManufacturer','Тест');
+  assert.ok(await combinedQ.locator('[data-order-catalog-settings]').getAttribute('aria-pressed')==='true');
+  await combinedPick('combinedManufacturer','');
   await combinedPick('combinedStockMode','minimum');
   assert.equal(await combinedTable.locator('tbody tr:visible [data-order-seed-check]').count(),1,'Critical stock is narrower');
   assert.equal(await oxidantQuantity.getAttribute('placeholder'),'1');
@@ -1479,7 +1488,7 @@ try {
   await paintQuantity.blur();
   await page.evaluate(()=>document.documentElement.classList.remove('keyboard-open'));
   await page.setViewportSize({width:390,height:844});
-  assert.equal(await firstPaint.locator('[data-inventory-order-line-total]').textContent(),'200');
+  assert.equal(await firstPaint.locator('[data-inventory-order-line-total]').textContent(),'2 151');
   assert.equal(await firstPaint.locator('input[name^="orderPrice-"]').getAttribute('type'),'hidden');
   await oxidantQuantity.fill('3');
   const combinedSubmit=combinedQ.locator('[data-v2-q-header] [data-inventory-order-create]');
