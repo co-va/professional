@@ -1463,10 +1463,20 @@ try {
   assert.equal(await paintQuantity.inputValue(),'','Suggested quantity is not included');
   assert.equal(await paintQuantity.getAttribute('placeholder'),'1');
   assert.equal(await oxidantQuantity.getAttribute('placeholder'),'3');
+  const settingsToggle=combinedQ.locator('[data-order-catalog-settings]');
+  const settingsMenu=combinedQ.locator('[data-order-catalog-settings-menu]');
+  await settingsToggle.click();
+  await settingsMenu.waitFor({state:'visible'});
+  assert.equal(await settingsMenu.locator('select').count(),3,'Three native dropdowns');
+  assert.equal(await page.locator('[data-ui-selector]').count(),0,'No X-modal selector');
+  assert.deepEqual(await settingsMenu.locator('[name="combinedStockMode"] option').allTextContents(),['Минимальный','Критический','Каталог']);
+  assert.ok(await settingsMenu.evaluate(node=>{
+    const button=node.parentElement.querySelector('[data-order-catalog-settings]').getBoundingClientRect(),menu=node.getBoundingClientRect();
+    return menu.top>=button.bottom&&menu.top-button.bottom<=8&&Math.abs(menu.left-button.left)<=5;
+  }),'Settings are anchored directly below the gear');
   const combinedPick=async(name,value)=>{
-    if(!await page.locator('input[name="'+name+'"]').count())await combinedQ.locator('[data-order-catalog-settings]').click();
-    await page.locator('input[name="'+name+'"]').locator('..').locator('[data-ui-select-trigger]').click();
-    await page.locator('[data-ui-selector] [data-ui-select-option][data-value="'+value+'"]').click();
+    if(!await settingsMenu.isVisible())await settingsToggle.click();
+    await settingsMenu.locator('select[name="'+name+'"]').selectOption(value);
   };
   await combinedPick('combinedManufacturer','Тест');
   assert.ok(await combinedQ.locator('[data-order-catalog-settings]').getAttribute('aria-pressed')==='true');
@@ -1485,7 +1495,8 @@ try {
   assert.equal(await combinedTable.locator('tbody tr:visible [data-order-seed-check]').count(),2);
   assert.equal(await combinedTable.locator('tbody tr:visible').filter({hasText:'Тестовый краситель'}).locator('[data-order-unit-price]').textContent(),'130','Changing supplier uses its exact quote');
   await combinedPick('combinedSupplier','');
-  if(await page.locator('[name="combinedStockMode"]').count())await page.locator('[name="combinedStockMode"]').evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  if(await settingsMenu.isVisible())await settingsToggle.click();
+  await settingsMenu.waitFor({state:'detached'});
   const combinedSearch=combinedQ.locator('[data-order-catalog-search]');
   await combinedSearch.fill('краситель');
   assert.equal(await combinedTable.locator('tbody tr:visible [data-order-seed-check]').count(),1);

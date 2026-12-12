@@ -2664,3 +2664,10 @@
 
 .v2-app--workspace .inventory-order-seed-q[data-combined-order] .inventory-order-seed-summary .inventory-order-seed-counts{flex-grow:1}
 .v2-app--workspace .inventory-order-seed-q[data-combined-order] .inventory-order-seed-summary .inventory-order-seed-money{flex-grow:2}
+
+.v2-app--workspace [data-order-catalog-options-anchor]{position:relative}
+.v2-app--workspace [data-order-catalog-settings-menu]{box-sizing:border-box;width:min(280px,calc(100vw - 24px));margin:0;padding:12px;gap:8px;max-height:min(65vh,420px);overflow:auto;background:var(--white);color:var(--text);border:1px solid var(--border);border-radius:var(--ui-button-radius);box-shadow:0 6px 20px #0002}
+.v2-app--workspace [data-order-catalog-settings-menu][popover]{position:fixed;inset:auto;left:var(--order-settings-left,12px);top:var(--order-settings-top,12px)}
+.v2-app--workspace [data-order-catalog-settings-menu][popover]:not(:popover-open){display:none}
+.v2-app--workspace [data-order-catalog-settings-menu]:not([popover]){position:absolute;inset-block-start:calc(100% + 6px);inset-inline-start:0;z-index:20}
+.v2-app--workspace [data-order-catalog-settings-menu] select{appearance:auto;width:100%;min-width:0}

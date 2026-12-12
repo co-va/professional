@@ -893,22 +893,69 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
     catalogSearch?.addEventListener('input',()=>{filterCatalog();sync();});
     layer.querySelector('[data-order-catalog-filter]')?.addEventListener('click',event=>inventoryDesktopFilter(event.currentTarget,catalogFilters,state=>'<div class="form-grid">'+
       [['category','Группа'],['productType','Значение']].map(([key,label])=>select({name:key,label,value:state[key],options:[{value:'',label:'Все'},...[...new Set(supplierCatalog().map(item=>String(item[key]||'')).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ru')).map(value=>({value,label:value}))]})).join('')+'</div>',next=>{catalogFilters=next;filterCatalog();sync();}));
-    layer.querySelector('[data-order-catalog-settings]')?.addEventListener('click',event=>{
-      if(saving||unconfirmed)return;
-      const manufacturers=[...new Set(rows.map(manufacturer))].sort((a,b)=>a.localeCompare(b,'ru'));
-      const fields=select({label:'Остаток',name:'combinedStockMode',value:currentMode,options:DESKTOP_ORDER_MODES.map(option=>option.value==='all'?{...option,label:'Полный каталог'}:option)})+
-        select({label:'Производитель',name:'combinedManufacturer',value:combinedManufacturer,searchable:true,placeholder:'Все производители',options:[{value:'',label:'Все производители'},...manufacturers.map(value=>({value,label:value}))]})+
-        select({label:'Поставщик',name:'combinedSupplier',value:companyFilter,searchable:true,placeholder:'Все поставщики',options:[{value:'',label:'Все поставщики'},...combinedCompanies.map(company=>({value:String(company.id),label:company.name}))]});
-      const popup=mountModal(event.currentTarget,modal('<div class="form-grid" data-order-catalog-settings-menu>'+fields+'</div>',{variant:'x',title:'Подбор заказа',surface:'app',xRole:'action',className:'people-action-popup people-filter-popup'}));
-      popup?.addEventListener('change',change=>{
-        const {name,value}=change.target;
-        if(name==='combinedStockMode')currentMode=value;
-        else if(name==='combinedSupplier')companyFilter=value;
-        else if(name==='combinedManufacturer')combinedManufacturer=value;
-        else return;
-        filterCatalog();sync();
+    const settings=layer.querySelector('[data-order-catalog-settings]');
+    if(settings){
+      const host=settings.parentElement;
+      host.setAttribute('data-order-catalog-options-anchor','');
+      settings.setAttribute('aria-expanded','false');
+      settings.removeAttribute('aria-haspopup');
+      let openPanel=null,closePanel=()=>{};
+      settings.addEventListener('click',()=>{
+        if(openPanel){closePanel();return;}
+        if(saving||unconfirmed)return;
+        const manufacturers=[...new Set(rows.map(manufacturer))].sort((a,b)=>a.localeCompare(b,'ru'));
+        const control=(name,label,value,options)=>'<label class="field"><span>'+escapeHtml(label)+'</span><select class="ui-select__control" name="'+name+'">'+
+          options.map(option=>'<option value="'+escapeHtml(option.value)+'"'+(option.value===value?' selected':'')+'>'+escapeHtml(option.label)+'</option>').join('')+'</select></label>';
+        const panel=settings.ownerDocument.createElement('div');
+        panel.className='form-grid';
+        panel.setAttribute('data-order-catalog-settings-menu','');
+        panel.setAttribute('role','group');
+        panel.setAttribute('aria-label','Подбор заказа');
+        panel.setAttribute('data-v2-layer-gesture-ignore','');
+        panel.innerHTML=control('combinedStockMode','Остаток',currentMode,[{value:'target',label:'Минимальный'},{value:'minimum',label:'Критический'},{value:'all',label:'Каталог'}])+
+          control('combinedManufacturer','Производитель',combinedManufacturer,[{value:'',label:'Все производители'},...manufacturers.map(value=>({value,label:value}))])+
+          control('combinedSupplier','Поставщик',companyFilter,[{value:'',label:'Все поставщики'},...combinedCompanies.map(company=>({value:String(company.id),label:company.name}))]);
+        const nativePopover=typeof panel.showPopover==='function';
+        if(nativePopover)panel.setAttribute('popover','manual');
+        host.append(panel);
+        openPanel=panel;
+        settings.setAttribute('aria-expanded','true');
+        const listeners=new AbortController();
+        const config={signal:listeners.signal};
+        const position=()=>{
+          if(!settings.isConnected){closePanel();return;}
+          if(!nativePopover)return;
+          const box=settings.getBoundingClientRect(),width=Math.min(280,window.innerWidth-24);
+          panel.style.setProperty('--order-settings-left',Math.max(12,Math.min(box.left,window.innerWidth-width-12))+'px');
+          panel.style.setProperty('--order-settings-top',Math.round(box.bottom+6)+'px');
+        };
+        closePanel=()=>{
+          if(openPanel!==panel)return;
+          listeners.abort();openPanel=null;
+          settings.setAttribute('aria-expanded','false');
+          panel.remove();
+        };
+        panel.addEventListener('change',change=>{
+          const {name,value}=change.target;
+          if(name==='combinedStockMode')currentMode=value;
+          else if(name==='combinedSupplier')companyFilter=value;
+          else if(name==='combinedManufacturer')combinedManufacturer=value;
+          else return;
+          filterCatalog();sync();
+        },config);
+        layer.addEventListener('keydown',key=>{
+          if(key.key!=='Escape')return;
+          key.preventDefault();key.stopPropagation();closePanel();settings.focus();
+        },{...config,capture:true});
+        settings.ownerDocument.addEventListener('pointerdown',event=>{
+          if(!settings.isConnected||(!panel.contains(event.target)&&!settings.contains(event.target)))closePanel();
+        },{...config,capture:true});
+        if(nativePopover){
+          panel.addEventListener('toggle',event=>{if(event.newState==='closed')closePanel();},config);
+          position();panel.showPopover();window.addEventListener('resize',position,config);
+        }
       });
-    });
+    }
     layer.querySelector('[data-order-catalog-sort]')?.addEventListener('click',event=>{
       const anchor=event.currentTarget;
       const update=()=>{anchor.setAttribute('aria-pressed',String(catalogSorting!=='position-asc'||!groupGroups||!groupValues));filterCatalog();sync();};
