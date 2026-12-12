@@ -1403,6 +1403,8 @@ try {
   const combinedA=smokeStock.items.find(item=>item.itemId==='smoke-stock-a');
   const combinedB=smokeStock.items.find(item=>item.itemId==='smoke-stock-b');
   const combinedOffersA=combinedA.supplierOffers,combinedOffersB=combinedB.supplierOffers,basePrimary=combinedA.primaryOfferId;
+  const combinedCategory=combinedA.category,combinedType=combinedA.productType;
+  combinedA.category='Краситель с длинным названием для проверки одной строки';combinedA.productType='Гель';
   combinedA.primaryOfferId='combined-offer-a';
   combinedA.supplierOffers=[{offerId:'combined-offer-a',counterpartyId:'smoke-company',catalogItemId:'smoke-catalog-a',supplier:'Тестовый контрагент',supplierSku:'SUPPLIER-A-123',listPrice:1075.5},{offerId:'combined-offer-alternate',counterpartyId:'smoke-company-2',catalogItemId:'smoke-order-alternate',supplier:'Второй контрагент',supplierSku:'ALT-SUPPLIER-ABC',listPrice:130}];
   combinedB.supplierOffers=[{offerId:'combined-offer-b',counterpartyId:'smoke-company-2',catalogItemId:'smoke-catalog-d',supplier:'Второй контрагент',supplierSku:'SUPPLIER-B-456',listPrice:150}];
@@ -1424,11 +1426,21 @@ try {
   assert.equal(await combinedQ.locator('[data-inventory-order-create]').isVisible(),false);
   for(const key of ['settings','search','filter','sort'])assert.ok(await combinedQ.locator('[data-v2-q-header] [data-order-catalog-'+key+']').isVisible());
   assert.ok(await combinedQ.evaluate(node=>node.querySelector('[data-order-catalog-settings]').getBoundingClientRect().right<=node.querySelector('[data-order-catalog-search]').getBoundingClientRect().left),'Settings are to the left of search');
-  const orderCountBox=await combinedTable.locator('[data-stock-group-count]:visible').first().evaluate(node=>{
-    const css=getComputedStyle(node),range=document.createRange();range.selectNodeContents(node);
-    return {space:css.whiteSpace,lines:range.getClientRects().length,width:node.clientWidth,scroll:node.scrollWidth,text:node.textContent};
-  });
-  assert.ok(orderCountBox.lines===1&&orderCountBox.scroll<=orderCountBox.width+1,'Group count fits one line '+JSON.stringify(orderCountBox));
+  const checkCombinedGroupBands=async()=>{
+    const groups=await combinedTable.locator('tr[data-table-group-level]:visible').evaluateAll(rows=>rows.map(row=>{
+      const band=row.querySelector('.stock-document-group-band'),summary=band.querySelector('summary'),count=band.querySelector('[data-stock-group-count]');
+      const rect=el=>el.getBoundingClientRect();
+      const bounds=rect(row),title=rect(summary),number=rect(count),range=document.createRange();range.selectNodeContents(count);
+      return {display:getComputedStyle(band).display,height:bounds.height,midline:Math.abs((title.top+title.bottom-number.top-number.bottom)/2),
+        lines:range.getClientRects().length,width:count.clientWidth,scroll:count.scrollWidth,edge:bounds.right-number.right,label:summary.textContent,nameBeforeCount:title.left<number.left};
+    }));
+    assert.ok(groups.length>=2,'Expected nested product groups');
+    for(const group of groups)assert.ok(group.display==='flex'&&Math.abs(group.height-30)<=.5&&group.midline<=2&&group.lines===1&&group.scroll<=group.width+1&&group.edge>=0&&group.edge<=12&&group.nameBeforeCount,'Group title and count share one 30px row '+JSON.stringify(group));
+  };
+  await checkCombinedGroupBands();
+  await page.setViewportSize({width:320,height:844});
+  await checkCombinedGroupBands();
+  await page.setViewportSize({width:390,height:844});
   assert.deepEqual(await combinedTable.locator('colgroup col').evaluateAll(nodes=>nodes.map(el=>el.dataset.tableColumn)),['identity','order-quantity','total']);
   assert.equal(await combinedTable.locator('thead').count(),0,'No header on mobile');
   const combinedWidth=await combinedTable.evaluate(el=>({table:el.getBoundingClientRect().width,container:el.parentElement.clientWidth,scroll:el.parentElement.scrollWidth,minimum:getComputedStyle(el).minWidth,overflow:getComputedStyle(el.parentElement).overflowX}));
@@ -1501,7 +1513,7 @@ try {
   assert.equal(combinedWrites.length,2);
   assert.deepEqual(combinedWrites.map(order=>[order.supplier,order.note,...order.lines.map(line=>[line.offerId,line.packages,line.sku])]).sort((a,b)=>a[0].localeCompare(b[0],'ru')),
     [['Второй контрагент','Общий тест',['combined-offer-b',3,'SUPPLIER-B-456']],['Тестовый контрагент','Общий тест',['combined-offer-a',2,'SUPPLIER-A-123']]]);
-  combinedFixture=false;combinedA.primaryOfferId=basePrimary;combinedA.supplierOffers=combinedOffersA;combinedB.supplierOffers=combinedOffersB;delete combinedB.balanceInThresholdUnit;
+  combinedFixture=false;combinedA.primaryOfferId=basePrimary;combinedA.category=combinedCategory;combinedA.productType=combinedType;combinedA.supplierOffers=combinedOffersA;combinedB.supplierOffers=combinedOffersB;delete combinedB.balanceInThresholdUnit;
   smokeStock.orders=smokeStock.orders.filter(row=>!row.orderId.startsWith('77881234-9abc-4def-8123-123456789ab'));
   await openMobileWarehouseSection('counterparties');
   console.log('PASS: mobile Orders opens a shared supplier table, switches stock and supplier, and creates exact separate orders');
