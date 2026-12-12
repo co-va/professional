@@ -2652,3 +2652,8 @@
 
 .v2-app--workspace .inventory-order-seed-q[data-combined-order] tbody tr:not([data-table-group-level])>td[data-table-column="order-quantity"]{padding-inline:0}
 .v2-app--workspace :is([data-stock-mobile-table-scroll],.inventory-order-seed-q[data-combined-order] [data-order-mobile-list]) tbody tr:not([data-table-group-level])>td>.inventory-order-mobile-quantity{max-height:36px}
+
+/* Keep the invisible sizing row in the table layout. No mobile column labels. */
+.v2-app--workspace .inventory-order-seed-q[data-combined-order] .combined-order-columns th{position:static;height:0;min-height:0;max-height:0;padding:0;border:0;font-size:0;line-height:0;visibility:hidden}
+.v2-app--workspace .inventory-order-seed-q[data-combined-order] .combined-order-columns th[data-table-column="order-quantity"]{width:76px}
+.v2-app--workspace .inventory-order-seed-q[data-combined-order] .combined-order-columns th[data-table-column="total"]{width:70px}

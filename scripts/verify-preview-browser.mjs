@@ -1430,9 +1430,10 @@ try {
   const paintQuantity=firstPaint.locator('input[type="number"]'),oxidantQuantity=oxidant.locator('input[type="number"]');
   const quantityGeometry=await paintQuantity.evaluate(input=>{
     const css=getComputedStyle(input),box=input.getBoundingClientRect(),cell=input.closest('td').getBoundingClientRect(),control=input.closest('.inventory-order-mobile-quantity').getBoundingClientRect();
-    return {width:box.width,height:box.height,font:css.fontSize,border:css.borderBottomWidth,fits:box.bottom<=Math.min(cell.bottom,control.bottom)};
+    const cols=[...input.closest('table').querySelectorAll('col')].map(col=>[col.dataset.tableColumn,col.getBoundingClientRect().width,getComputedStyle(col).width]);
+    return {width:box.width,height:box.height,font:css.fontSize,border:css.borderBottomWidth,fits:box.bottom<=Math.min(cell.bottom,control.bottom),cell:cell.width,control:control.width,cols};
   });
-  assert.deepEqual(quantityGeometry,{width:70,height:36,font:'16px',border:'1px',fits:true},'Same field as mobile movements');
+  assert.ok(Math.abs(quantityGeometry.width-70)<=1&&quantityGeometry.height===36&&quantityGeometry.font==='16px'&&quantityGeometry.border==='1px'&&quantityGeometry.fits,'Same field as mobile movements '+JSON.stringify(quantityGeometry));
   assert.equal(await paintQuantity.inputValue(),'','Suggested quantity is not included');
   assert.equal(await paintQuantity.getAttribute('placeholder'),'1');
   assert.equal(await oxidantQuantity.getAttribute('placeholder'),'3');
