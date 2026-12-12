@@ -1403,8 +1403,8 @@ try {
   const combinedA=smokeStock.items.find(item=>item.itemId==='smoke-stock-a');
   const combinedB=smokeStock.items.find(item=>item.itemId==='smoke-stock-b');
   const combinedOffersA=combinedA.supplierOffers,combinedOffersB=combinedB.supplierOffers,basePrimary=combinedA.primaryOfferId;
-  const combinedCategory=combinedA.category,combinedType=combinedA.productType;
-  combinedA.category='Краситель с длинным названием для проверки одной строки';combinedA.productType='Гель';
+  const combinedCategory=combinedA.category,combinedType=combinedA.productType,secondCombinedCategory=combinedB.category;
+  combinedA.category='Краситель с длинным названием для проверки одной строки';combinedA.productType='Гель';combinedB.category='Оксиданты';
   combinedA.primaryOfferId='combined-offer-a';
   combinedA.supplierOffers=[{offerId:'combined-offer-a',counterpartyId:'smoke-company',catalogItemId:'smoke-catalog-a',supplier:'Тестовый контрагент',supplierSku:'SUPPLIER-A-123',listPrice:1075.5},{offerId:'combined-offer-alternate',counterpartyId:'smoke-company-2',catalogItemId:'smoke-order-alternate',supplier:'Второй контрагент',supplierSku:'ALT-SUPPLIER-ABC',listPrice:130}];
   combinedB.supplierOffers=[{offerId:'combined-offer-b',counterpartyId:'smoke-company-2',catalogItemId:'smoke-catalog-d',supplier:'Второй контрагент',supplierSku:'SUPPLIER-B-456',listPrice:150}];
@@ -1438,6 +1438,8 @@ try {
     for(const group of groups)assert.ok(group.display==='flex'&&Math.abs(group.height-30)<=.5&&group.midline<=2&&group.lines===1&&group.scroll<=group.width+1&&group.edge>=0&&group.edge<=12&&group.nameBeforeCount,'Group title and count share one 30px row '+JSON.stringify(group));
   };
   await checkCombinedGroupBands();
+  const orderGroupCounter=(level,title)=>combinedTable.locator('tr[data-table-group-level="'+level+'"]:visible').filter({has:page.locator('summary').filter({hasText:title})}).locator('[data-stock-order-group-key]');
+  assert.equal(await orderGroupCounter('system','Тест').textContent(),'2 / 0');
   await page.setViewportSize({width:320,height:844});
   await checkCombinedGroupBands();
   await page.setViewportSize({width:390,height:844});
@@ -1507,13 +1509,17 @@ try {
   assert.equal(await firstPaint.locator('[data-inventory-order-line-total]').textContent(),'2 151');
   assert.equal(await firstPaint.locator('input[name^="orderPrice-"]').getAttribute('type'),'hidden');
   await oxidantQuantity.fill('3');
+  assert.equal(await orderGroupCounter('system','Тест').textContent(),'2 / 5');
+  assert.equal(await orderGroupCounter('value','Гель').textContent(),'1 / 2');
+  assert.equal(await orderGroupCounter('group','Оксиданты').textContent(),'1 / 3');
+  await checkCombinedGroupBands();
   const combinedSubmit=combinedQ.locator('[data-v2-q-header] [data-inventory-order-create]');
   await combinedSubmit.click();
   await combinedQ.waitFor({state:'detached',timeout:20000});
   assert.equal(combinedWrites.length,2);
   assert.deepEqual(combinedWrites.map(order=>[order.supplier,order.note,...order.lines.map(line=>[line.offerId,line.packages,line.sku])]).sort((a,b)=>a[0].localeCompare(b[0],'ru')),
     [['Второй контрагент','Общий тест',['combined-offer-b',3,'SUPPLIER-B-456']],['Тестовый контрагент','Общий тест',['combined-offer-a',2,'SUPPLIER-A-123']]]);
-  combinedFixture=false;combinedA.primaryOfferId=basePrimary;combinedA.category=combinedCategory;combinedA.productType=combinedType;combinedA.supplierOffers=combinedOffersA;combinedB.supplierOffers=combinedOffersB;delete combinedB.balanceInThresholdUnit;
+  combinedFixture=false;combinedA.primaryOfferId=basePrimary;combinedA.category=combinedCategory;combinedA.productType=combinedType;combinedB.category=secondCombinedCategory;combinedA.supplierOffers=combinedOffersA;combinedB.supplierOffers=combinedOffersB;delete combinedB.balanceInThresholdUnit;
   smokeStock.orders=smokeStock.orders.filter(row=>!row.orderId.startsWith('77881234-9abc-4def-8123-123456789ab'));
   await openMobileWarehouseSection('counterparties');
   console.log('PASS: mobile Orders opens a shared supplier table, switches stock and supplier, and creates exact separate orders');

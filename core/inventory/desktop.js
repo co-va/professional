@@ -104,7 +104,8 @@ export function applyInventoryTableHierarchy(host,items,levels,expanded,selected
         heading.dataset.stockDocumentGroup='';
         const band=doc.createElement('div');band.className='stock-document-group-band';
         const number=doc.createElement('span');number.dataset.stockGroupCount='';
-        number.textContent=ids.length+'\u00a0поз.';
+        number.dataset.stockOrderGroupKey=child.key;
+        number.textContent=ids.length+' / 0';
         band.append(details,number);heading.append(band);tr.append(heading);
       }else if(mobile){
         heading.colSpan=width-1;

@@ -625,6 +625,7 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
   const syncDirect=()=>{
     const all={count:0,quantity:0,money:0,priced:0,invalid:0};
     const checked={count:0,quantity:0,money:0,priced:0,invalid:0};
+    const groupQuantities=combined?new Map():null;
     const accumulate=(totals,quantity,price,validQuantity,validPrice)=>{
       totals.count++;
       if(validQuantity)totals.quantity+=quantity;else totals.invalid++;
@@ -638,7 +639,10 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
       const q=Number.isSafeInteger(quantity)&&quantity>=1&&quantity<=100000;
       const p=price!=null&&Number.isFinite(price);
       if(!fullCatalog||quantity>0||chosen.has(item.itemId))accumulate(all,quantity,price,q,p&&q);
-      if(chosen.has(item.itemId))accumulate(checked,quantity,price,q,p);
+      if(chosen.has(item.itemId)){
+        accumulate(checked,quantity,price,q,p);
+        if(q)groupQuantities?.set(item.itemId,quantity);
+      }
       const lineTotal=row?.querySelector('[data-inventory-order-line-total]');
       const renderMoney=(node,value)=>{
         if(!node)return;
@@ -648,6 +652,15 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
       renderMoney(lineTotal,q&&p?amount(Math.round(price*100)*quantity/100):'—');
       const unitPrice=row?.querySelector('[data-order-unit-price]');
       renderMoney(unitPrice,p?amount(price):'—');
+    }
+    if(groupQuantities){
+      for(const counter of layer.querySelectorAll('[data-stock-order-group-key]')){
+        const ids=groupMembership.get(counter.dataset.stockOrderGroupKey)||[];
+        const quantity=ids.reduce((sum,id)=>sum+(groupQuantities.get(id)||0),0);
+        const label=amount(ids.length)+' / '+amount(quantity);
+        if(counter.textContent!==label)counter.textContent=label;
+        counter.setAttribute('aria-label','Позиций в группе: '+amount(ids.length)+'. Единиц к заказу: '+amount(quantity)+'.');
+      }
     }
     const units=t=>t.invalid?'—':amount(t.quantity);
     // Unknown prices never masquerade as zero. A known partial sum is a
