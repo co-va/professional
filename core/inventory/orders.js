@@ -904,8 +904,7 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
         if(openPanel){closePanel();return;}
         if(saving||unconfirmed)return;
         const manufacturers=[...new Set(rows.map(manufacturer))].sort((a,b)=>a.localeCompare(b,'ru'));
-        const control=(name,label,value,options)=>'<label class="field"><span>'+escapeHtml(label)+'</span><select class="ui-select__control" name="'+name+'">'+
-          options.map(option=>'<option value="'+escapeHtml(option.value)+'"'+(option.value===value?' selected':'')+'>'+escapeHtml(option.label)+'</option>').join('')+'</select></label>';
+        const control=(name,label,value,options,searchable=false)=>select({name,label,value,options,searchable,inline:true});
         const panel=settings.ownerDocument.createElement('div');
         panel.className='form-grid';
         panel.setAttribute('data-order-catalog-settings-menu','');
@@ -913,8 +912,8 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
         panel.setAttribute('aria-label','Подбор заказа');
         panel.setAttribute('data-v2-layer-gesture-ignore','');
         panel.innerHTML=control('combinedStockMode','Остаток',currentMode,[{value:'target',label:'Минимальный'},{value:'minimum',label:'Критический'},{value:'all',label:'Каталог'}])+
-          control('combinedManufacturer','Производитель',combinedManufacturer,[{value:'',label:'Все производители'},...manufacturers.map(value=>({value,label:value}))])+
-          control('combinedSupplier','Поставщик',companyFilter,[{value:'',label:'Все поставщики'},...combinedCompanies.map(company=>({value:String(company.id),label:company.name}))]);
+          control('combinedManufacturer','Производитель',combinedManufacturer,[{value:'',label:'Все производители'},...manufacturers.map(value=>({value,label:value}))],true)+
+          control('combinedSupplier','Поставщик',companyFilter,[{value:'',label:'Все поставщики'},...combinedCompanies.map(company=>({value:String(company.id),label:company.name}))],true);
         const nativePopover=typeof panel.showPopover==='function';
         if(nativePopover)panel.setAttribute('popover','manual');
         host.append(panel);

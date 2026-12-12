@@ -1467,16 +1467,22 @@ try {
   const settingsMenu=combinedQ.locator('[data-order-catalog-settings-menu]');
   await settingsToggle.click();
   await settingsMenu.waitFor({state:'visible'});
-  assert.equal(await settingsMenu.locator('select').count(),3,'Three native dropdowns');
-  assert.equal(await page.locator('[data-ui-selector]').count(),0,'No X-modal selector');
-  assert.deepEqual(await settingsMenu.locator('[name="combinedStockMode"] option').allTextContents(),['Минимальный','Критический','Каталог']);
+  assert.equal(await settingsMenu.locator('.ui-select__control [aria-hidden="true"].ui-select__chevron').count(),3,'Three standard selectors');
+  assert.equal(await settingsMenu.locator('select').count(),0,'No system select controls');
+  assert.ok(await settingsMenu.locator('.ui-select__control').evaluateAll(nodes=>nodes.every(node=>parseFloat(getComputedStyle(node).borderTopLeftRadius)>0)),'Standard rounded selectors');
   assert.ok(await settingsMenu.evaluate(node=>{
     const button=node.parentElement.querySelector('[data-order-catalog-settings]').getBoundingClientRect(),menu=node.getBoundingClientRect();
     return menu.top>=button.bottom&&menu.top-button.bottom<=8&&Math.abs(menu.left-button.left)<=5;
   }),'Settings are anchored directly below the gear');
   const combinedPick=async(name,value)=>{
     if(!await settingsMenu.isVisible())await settingsToggle.click();
-    await settingsMenu.locator('select[name="'+name+'"]').selectOption(value);
+    await settingsMenu.locator('input[name="'+name+'"]').locator('..').locator('[data-ui-select-trigger]').click();
+    const dropdown=settingsMenu.locator('[data-ui-selector-inline]');
+    await dropdown.waitFor({state:'visible'});
+    assert.equal(await page.locator('[data-ui-selector]').count(),1,'The selector stays within the dropdown, not an X modal');
+    if(name==='combinedStockMode')assert.deepEqual(await dropdown.locator('.ui-selector__option-label').allTextContents(),['Минимальный','Критический','Каталог']);
+    await dropdown.locator('[data-ui-select-option][data-value="'+value+'"]').click();
+    await dropdown.waitFor({state:'detached'});
   };
   await combinedPick('combinedManufacturer','Тест');
   assert.ok(await combinedQ.locator('[data-order-catalog-settings]').getAttribute('aria-pressed')==='true');

@@ -2670,4 +2670,3 @@
 .v2-app--workspace [data-order-catalog-settings-menu][popover]{position:fixed;inset:auto;left:var(--order-settings-left,12px);top:var(--order-settings-top,12px)}
 .v2-app--workspace [data-order-catalog-settings-menu][popover]:not(:popover-open){display:none}
 .v2-app--workspace [data-order-catalog-settings-menu]:not([popover]){position:absolute;inset-block-start:calc(100% + 6px);inset-inline-start:0;z-index:20}
-.v2-app--workspace [data-order-catalog-settings-menu] select{appearance:auto;width:100%;min-width:0}
