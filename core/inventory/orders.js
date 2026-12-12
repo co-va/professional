@@ -389,7 +389,7 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
           '<div class="inventory-order-mobile-money"><span data-order-unit-price title="Цена за единицу">'+(price==null?'—':escapeHtml(amount(price)))+'</span>'+
           '<strong data-inventory-order-line-total="'+index+'" title="Сумма за выбранное количество">—</strong></div>';
       }}
-    ],'Заказ',{columnLayout:true}).replace('<div ','<div data-order-mobile-list ');
+    ],'Заказ',{columnLayout:true}).replace('<div ','<div data-order-mobile-list ').replace('<thead>','<thead class="sr-only">');
     const table=inventoryTable(rows.map((item,index)=>({item,index})),[
     {key:'select',label:'',narrow:true,header:()=>compactCheck({data:'data-order-seed-all',aria:'Выбрать все оставшиеся позиции'}),render:({item,index})=>compactCheck({data:'data-order-seed-check="'+index+'"',aria:'Включить в заказ '+item.name})},
     {key:'name',label:'Наименование',render:({item,index})=>'<span class="inventory-order-seed-name" data-inventory-order-row="'+index+'" title="'+escapeHtml(item.name)+'">'+escapeHtml(item.name)+'</span>'+

@@ -1422,10 +1422,17 @@ try {
   assert.equal(await combinedQ.locator('[data-inventory-order-create]').isVisible(),false);
   for(const key of ['search','filter','sort'])assert.ok(await combinedQ.locator('[data-v2-q-header] [data-order-catalog-'+key+']').isVisible());
   assert.deepEqual(await combinedTable.locator('thead th').evaluateAll(nodes=>nodes.map(el=>el.dataset.tableColumn)),['select','identity','order-quantity','total']);
-  assert.ok(await combinedTable.evaluate(el=>el.getBoundingClientRect().width<=el.parentElement.clientWidth+1&&el.parentElement.scrollWidth<=el.parentElement.clientWidth+1),'Four compact columns without horizontal scroll');
+  assert.ok(await combinedTable.locator('thead').evaluate(node=>node.getBoundingClientRect().height<=1),'No visible header on mobile');
+  const combinedWidth=await combinedTable.evaluate(el=>({table:el.getBoundingClientRect().width,container:el.parentElement.clientWidth,scroll:el.parentElement.scrollWidth,minimum:getComputedStyle(el).minWidth,overflow:getComputedStyle(el.parentElement).overflowX}));
+  assert.ok(combinedWidth.table<=combinedWidth.container+1&&combinedWidth.scroll<=combinedWidth.container+1,'Four compact columns without horizontal scroll '+JSON.stringify(combinedWidth));
   const firstPaint=combinedRows.filter({hasText:'Тестовый краситель'}).filter({hasText:'Тестовый контрагент'});
   const oxidant=combinedRows.filter({hasText:'Тестовый оксидант'});
   const paintQuantity=firstPaint.locator('input[type="number"]'),oxidantQuantity=oxidant.locator('input[type="number"]');
+  const quantityGeometry=await paintQuantity.evaluate(input=>{
+    const css=getComputedStyle(input),box=input.getBoundingClientRect(),cell=input.closest('td').getBoundingClientRect(),control=input.closest('.inventory-order-mobile-quantity').getBoundingClientRect();
+    return {width:box.width,height:box.height,font:css.fontSize,border:css.borderBottomWidth,fits:box.bottom<=Math.min(cell.bottom,control.bottom)};
+  });
+  assert.deepEqual(quantityGeometry,{width:70,height:36,font:'16px',border:'1px',fits:true},'Same field as mobile movements');
   assert.equal(await paintQuantity.inputValue(),'','Suggested quantity is not included');
   assert.equal(await paintQuantity.getAttribute('placeholder'),'1');
   assert.equal(await oxidantQuantity.getAttribute('placeholder'),'3');
