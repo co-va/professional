@@ -1464,25 +1464,30 @@ try {
   assert.equal(await paintQuantity.getAttribute('placeholder'),'1');
   assert.equal(await oxidantQuantity.getAttribute('placeholder'),'3');
   const settingsToggle=combinedQ.locator('[data-order-catalog-settings]');
-  const settingsMenu=combinedQ.locator('[data-order-catalog-settings-menu]');
+  const settingsMenu=page.locator('.v2-layer-portal.is-anchored [data-order-catalog-settings-menu]');
   await settingsToggle.click();
   await settingsMenu.waitFor({state:'visible'});
-  assert.equal(await settingsMenu.locator('.ui-select__control [aria-hidden="true"].ui-select__chevron').count(),3,'Three standard selectors');
+  assert.equal(await settingsMenu.locator('.ui-select__control .ui-select__chevron').count(),3,'Three existing selectors');
   assert.equal(await settingsMenu.locator('select').count(),0,'No system select controls');
   assert.ok(await settingsMenu.locator('.ui-select__control').evaluateAll(nodes=>nodes.every(node=>parseFloat(getComputedStyle(node).borderTopLeftRadius)>0)),'Standard rounded selectors');
-  assert.ok(await settingsMenu.evaluate(node=>{
-    const button=node.parentElement.querySelector('[data-order-catalog-settings]').getBoundingClientRect(),menu=node.getBoundingClientRect();
-    return menu.top>=button.bottom&&menu.top-button.bottom<=8&&Math.abs(menu.left-button.left)<=5;
-  }),'Settings are anchored directly below the gear');
   const combinedPick=async(name,value)=>{
-    if(!await settingsMenu.isVisible())await settingsToggle.click();
-    await settingsMenu.locator('input[name="'+name+'"]').locator('..').locator('[data-ui-select-trigger]').click();
-    const dropdown=settingsMenu.locator('[data-ui-selector-inline]');
+    const control=settingsMenu.locator('input[name="'+name+'"]').locator('..').locator('[data-ui-select-trigger]');
+    const before=await settingsMenu.evaluate(node=>node.getBoundingClientRect().height);
+    await control.click();
+    const dropdown=page.locator('.v2-layer-portal.is-anchored [data-v2-x-role="picker"] [data-ui-selector]');
     await dropdown.waitFor({state:'visible'});
-    assert.equal(await page.locator('[data-ui-selector]').count(),1,'The selector stays within the dropdown, not an X modal');
+    assert.equal(await settingsMenu.locator('[data-ui-selector]').count(),0,'Options are in a separate dropdown, not inside settings');
+    assert.equal(await settingsMenu.evaluate(node=>node.getBoundingClientRect().height),before,'Settings do not expand when choosing an option');
+    assert.ok(await control.evaluate((node)=>{
+      const picker=[...document.querySelectorAll('.v2-layer-portal.is-anchored [data-v2-x-role="picker"]')].at(-1)?.querySelector('.v2-layer--bottom');
+      if(!picker)return false;
+      const anchor=node.getBoundingClientRect(),box=picker.getBoundingClientRect();
+      return Math.min(Math.abs(box.top-anchor.bottom),Math.abs(anchor.top-box.bottom))<=12;
+    }),'Picker is anchored below or above its field, not a bottom sheet');
     if(name==='combinedStockMode')assert.deepEqual(await dropdown.locator('.ui-selector__option-label').allTextContents(),['Минимальный','Критический','Каталог']);
     await dropdown.locator('[data-ui-select-option][data-value="'+value+'"]').click();
     await dropdown.waitFor({state:'detached'});
+    assert.ok(await settingsMenu.isVisible(),'The parent settings stay open');
   };
   await combinedPick('combinedManufacturer','Тест');
   assert.ok(await combinedQ.locator('[data-order-catalog-settings]').getAttribute('aria-pressed')==='true');
@@ -1501,7 +1506,7 @@ try {
   assert.equal(await combinedTable.locator('tbody tr:visible [data-order-seed-check]').count(),2);
   assert.equal(await combinedTable.locator('tbody tr:visible').filter({hasText:'Тестовый краситель'}).locator('[data-order-unit-price]').textContent(),'130','Changing supplier uses its exact quote');
   await combinedPick('combinedSupplier','');
-  if(await settingsMenu.isVisible())await settingsToggle.click();
+  await settingsMenu.evaluate(node=>node.closest('[data-modal]')?.v2Close?.());
   await settingsMenu.waitFor({state:'detached'});
   const combinedSearch=combinedQ.locator('[data-order-catalog-search]');
   await combinedSearch.fill('краситель');

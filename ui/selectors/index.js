@@ -20,12 +20,6 @@ function normalizeOptions(options = []) {
 }
 
 function closeSelector(surface) {
-  if(surface?.hasAttribute('data-ui-selector-inline')){
-    surface.uiSourceTrigger?.setAttribute('aria-expanded','false');
-    surface.uiSourceTrigger?.removeAttribute('aria-controls');
-    surface.remove();
-    return;
-  }
   const modalRoot = surface?.closest?.('[data-modal]');
   if (modalRoot?.v2Close) modalRoot.v2Close();
   else surface?.remove?.();
@@ -97,12 +91,6 @@ function ensureSelectorEvents() {
     if (surface) filterSelector(surface, search.value);
   });
 
-  document.addEventListener('pointerdown',(event)=>{
-    for(const surface of document.querySelectorAll('[data-ui-selector-inline]')){
-      if(!surface.contains(event.target)&&!surface.uiSourceTrigger?.contains(event.target))closeSelector(surface);
-    }
-  },true);
-
   document.addEventListener('keydown', (event) => {
     const search = event.target.closest?.('[data-ui-selector-search]');
     if (search && event.key === 'Enter') {
@@ -123,10 +111,7 @@ function ensureSelectorEvents() {
 }
 
 function openSelector(trigger) {
-  const inline=trigger.hasAttribute('data-ui-select-inline');
-  const currentInline=inline&&trigger.getAttribute('aria-expanded')==='true';
   document.querySelectorAll('[data-ui-selector]').forEach(closeSelector);
-  if(currentInline)return;
 
   const inputId = trigger.dataset.inputId;
   const input = inputId ? document.getElementById(inputId) : null;
@@ -155,21 +140,8 @@ function openSelector(trigger) {
   const desktopContactSelector = Boolean(trigger.closest('.people-filter-popup, .people-card-appearance-q, .people-overview-toolbar, .stock-desktop-select'));
   const desktopCardField = Boolean(trigger.matches('[data-card-line-field]') && trigger.closest('.desktop-appearance-q, .people-card-appearance-q'));
   const popupClass = (desktopContactSelector || desktopCardField) ? 'people-action-popup people-filter-selector' + (desktopCardField ? ' people-card-field-selector' : '') : '';
-  let surface;
-  if(inline){
-    const wrapper=trigger.closest('.ui-select');
-    if(!wrapper)return;
-    wrapper.insertAdjacentHTML('afterend',content);
-    surface=wrapper.nextElementSibling;
-    surface.setAttribute('data-ui-selector-inline','');
-    surface.setAttribute('data-v2-layer-gesture-ignore','');
-    surface.id=inputId+'-dropdown';
-    trigger.setAttribute('aria-expanded','true');
-    trigger.setAttribute('aria-controls',surface.id);
-  }else{
-    const modalRoot=mountModal(trigger,modal(content,{variant:'x',title:trigger.dataset.pickerTitle||'Выбор',xRole:'picker',className:popupClass}));
-    surface=modalRoot?.querySelector('[data-ui-selector]');
-  }
+  const modalRoot = mountModal(trigger, modal(content, { variant: 'x', title: trigger.dataset.pickerTitle || 'Выбор', xRole: 'picker', className:popupClass }));
+  const surface = modalRoot?.querySelector('[data-ui-selector]');
   if (!surface) return;
   surface.uiSourceInput = input;
   surface.uiSourceTrigger = trigger;
@@ -178,7 +150,7 @@ function openSelector(trigger) {
 
   if (searchable) {
     const search = surface.querySelector('[data-ui-selector-search]');
-    if(!inline)search?.focus();
+    search?.focus();
     if (currentValue && !options.some((option) => option.value === currentValue)) search.value = currentValue;
     if (search?.value) filterSelector(surface, search.value);
   } else {
@@ -209,7 +181,7 @@ export function selectionTrigger({ value = 'Выбрать', meta = '', aria = '
   return `<div class="field ui-select${className ? ` ${escapeHtml(className)}` : ''}">${selectorControl({ value, meta, attributes })}</div>`;
 }
 
-export function select({ name = '', label = '', value = '', options = [], aria = '', className = '', data = '', searchable = false, allowCustom = false, placeholder = '', triggerKind = '', pickerTitle = '', inline = false } = {}) {
+export function select({ name = '', label = '', value = '', options = [], aria = '', className = '', data = '', searchable = false, allowCustom = false, placeholder = '', triggerKind = '', pickerTitle = '' } = {}) {
   ensureSelectorEvents();
 
   const normalized = normalizeOptions(options);
@@ -219,7 +191,7 @@ export function select({ name = '', label = '', value = '', options = [], aria =
   const current = normalized.find((option) => option.value === stringValue) || (!stringValue && placeholder ? { value: '', label: placeholder, meta: '', indicatorColor: '' } : normalized[0]) || { value: '', label: placeholder || 'Выбрать', meta: '', indicatorColor: '' };
   const optionData = escapeHtml(JSON.stringify(normalized));
   const dataAttrs = data ? ` ${data}` : '';
-  const triggerAttributes = `data-ui-select-trigger${inline?' data-ui-select-inline aria-haspopup="listbox" aria-expanded="false"':''} data-input-id="${inputId}" data-options="${optionData}" data-searchable="${searchable ? 'true' : 'false'}" data-allow-custom="${allowCustom ? 'true' : 'false'}" data-placeholder="${escapeHtml(placeholder)}"${pickerTitle ? ` data-picker-title="${escapeHtml(pickerTitle)}"` : ''}${dataAttrs}`;
+  const triggerAttributes = `data-ui-select-trigger data-input-id="${inputId}" data-options="${optionData}" data-searchable="${searchable ? 'true' : 'false'}" data-allow-custom="${allowCustom ? 'true' : 'false'}" data-placeholder="${escapeHtml(placeholder)}"${pickerTitle ? ` data-picker-title="${escapeHtml(pickerTitle)}"` : ''}${dataAttrs}`;
   if (triggerKind) return `<div class="ui-select ${escapeHtml(className)}">
     <input id="${inputId}" type="hidden" name="${escapeHtml(name)}" value="${escapeHtml(stringValue)}"${dataAttrs}>
     ${triggerKind === 'toolbar-add'
