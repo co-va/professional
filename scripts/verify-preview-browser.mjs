@@ -1510,6 +1510,8 @@ try {
   assert.equal(await firstPaint.locator('input[name^="orderPrice-"]').getAttribute('type'),'hidden');
   await oxidantQuantity.fill('3');
   assert.equal(await orderGroupCounter('system','Тест').textContent(),'2 / 5');
+  assert.equal(await combinedQ.locator('[data-inventory-order-total]').textContent(),'5 / 2 601 ₽','Overall total counts units, not product names');
+  assert.ok(await combinedQ.locator('[data-inventory-order-total]').evaluate(node=>node.scrollWidth<=node.clientWidth+1),'Units and price fit in the summary');
   assert.equal(await orderGroupCounter('value','Гель').textContent(),'1 / 2');
   assert.equal(await orderGroupCounter('group','Оксиданты').textContent(),'1 / 3');
   await checkCombinedGroupBands();

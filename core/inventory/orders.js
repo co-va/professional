@@ -668,10 +668,10 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
     const money=t=>!t.count?'0':!t.priced?'—':(t.priced<t.count?'≥':'')+amount(t.money/100);
     includedCount.textContent=amount(combined?visibleIds.size:all.count)+' / '+amount(checked.count);
     quantityTotalHost.textContent=units(all)+' / '+units(checked);
-    totalHost.textContent=combined?money(checked)+' ₽':money(all)+' / '+money(checked);
+    totalHost.textContent=combined?units(checked)+' / '+money(checked)+' ₽':money(all)+' / '+money(checked);
     includedCount.setAttribute('aria-label',(combined?'Видимые позиции / в заказе: ':'Позиции с количеством / в заказе: ')+includedCount.textContent);
     quantityTotalHost.setAttribute('aria-label','Количество, всего / выбрано: '+quantityTotalHost.textContent);
-    totalHost.setAttribute('aria-label',combined?'Сумма заказа: '+totalHost.textContent:'Сумма, всего / выбрано: '+totalHost.textContent+' ₽. Знак ≥ означает известную часть суммы.');
+    totalHost.setAttribute('aria-label',combined?'Единиц к заказу: '+units(checked)+'. Сумма: '+money(checked)+' ₽.':'Сумма, всего / выбрано: '+totalHost.textContent+' ₽. Знак ≥ означает известную часть суммы.');
     unpricedHost.hidden=true;
     empty.hidden=fullCatalog?visibleIds.size!==0:all.count!==0;
     if(fullCatalog)empty.textContent=sourceLoading?'Загрузка…':stockOnly&&supplier?'Нет связанных позиций по выбранным условиям.':'Нет позиций по выбранным условиям.';

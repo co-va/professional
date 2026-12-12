@@ -2661,3 +2661,6 @@
 .v2-app--workspace [data-combined-order] .inventory-order-mobile-money>*{max-width:none;overflow:visible;text-overflow:clip}
 .v2-app--workspace [data-combined-order] [data-order-money-fit="long"]{font-size:11px}
 .v2-app--workspace [data-combined-order] [data-order-money-fit="wide"]{font-size:10px}
+
+.v2-app--workspace .inventory-order-seed-q[data-combined-order] .inventory-order-seed-summary .inventory-order-seed-counts{flex-grow:1}
+.v2-app--workspace .inventory-order-seed-q[data-combined-order] .inventory-order-seed-summary .inventory-order-seed-money{flex-grow:2}
