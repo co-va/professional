@@ -100,8 +100,12 @@ export function applyInventoryTableHierarchy(host,items,levels,expanded,selected
       if(groupCountColumns>1)count.colSpan=groupCountColumns;
       if(hasDrag){const blank=doc.createElement('td');blank.dataset.tableColumn='drag';tr.append(blank);}
       if(!selectGroups){
-        heading.colSpan=width-Number(hasDrag)-1;
-        tr.append(heading,count);
+        heading.colSpan=width-Number(hasDrag);
+        heading.dataset.stockDocumentGroup='';
+        const band=doc.createElement('div');band.className='stock-document-group-band';
+        const number=doc.createElement('span');number.dataset.stockGroupCount='';
+        number.textContent=ids.length+'\u00a0поз.';
+        band.append(details,number);heading.append(band);tr.append(heading);
       }else if(mobile){
         heading.colSpan=width-1;
         heading.dataset.mobileGroupBand='';

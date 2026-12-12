@@ -1424,7 +1424,11 @@ try {
   assert.equal(await combinedQ.locator('[data-inventory-order-create]').isVisible(),false);
   for(const key of ['settings','search','filter','sort'])assert.ok(await combinedQ.locator('[data-v2-q-header] [data-order-catalog-'+key+']').isVisible());
   assert.ok(await combinedQ.evaluate(node=>node.querySelector('[data-order-catalog-settings]').getBoundingClientRect().right<=node.querySelector('[data-order-catalog-search]').getBoundingClientRect().left),'Settings are to the left of search');
-  assert.ok(await combinedTable.locator('[data-stock-group-count]:visible').first().evaluate(node=>getComputedStyle(node).whiteSpace==='nowrap'&&node.scrollWidth<=node.clientWidth),'Group count fits one line');
+  const orderCountBox=await combinedTable.locator('[data-stock-group-count]:visible').first().evaluate(node=>{
+    const css=getComputedStyle(node),range=document.createRange();range.selectNodeContents(node);
+    return {space:css.whiteSpace,lines:range.getClientRects().length,width:node.clientWidth,scroll:node.scrollWidth,text:node.textContent};
+  });
+  assert.ok(orderCountBox.lines===1&&orderCountBox.scroll<=orderCountBox.width+1,'Group count fits one line '+JSON.stringify(orderCountBox));
   assert.deepEqual(await combinedTable.locator('colgroup col').evaluateAll(nodes=>nodes.map(el=>el.dataset.tableColumn)),['identity','order-quantity','total']);
   assert.equal(await combinedTable.locator('thead').count(),0,'No header on mobile');
   const combinedWidth=await combinedTable.evaluate(el=>({table:el.getBoundingClientRect().width,container:el.parentElement.clientWidth,scroll:el.parentElement.scrollWidth,minimum:getComputedStyle(el).minWidth,overflow:getComputedStyle(el.parentElement).overflowX}));

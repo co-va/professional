@@ -2655,7 +2655,7 @@
 .v2-app--workspace [data-combined-order] .combined-order-identity .ui-compact-check__label:empty{display:none}
 .v2-app--workspace [data-combined-order] [data-order-row-balance]{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
-.v2-app--workspace [data-combined-order] [data-stock-group-count]{white-space:nowrap;text-align:right}
+.v2-app--workspace .inventory-order-seed-q[data-combined-order] .stock-document-group-band>[data-stock-group-count]{max-width:none;white-space:nowrap;overflow-wrap:normal;text-align:right}
 .v2-app--workspace [data-combined-order] .inventory-order-mobile-money{padding-inline:0}
 .v2-app--workspace [data-combined-order] .inventory-order-mobile-money>*{max-width:none;overflow:visible;text-overflow:clip}
 .v2-app--workspace [data-combined-order] [data-order-money-fit="long"]{font-size:11px}
