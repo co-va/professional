@@ -1384,6 +1384,9 @@ try {
   };
   await checkCounterpartyToolbar('Mobile');
   const openMobileWarehouseSection=async section=>{
+    await page.evaluate(()=>{location.hash='journal';});
+    await page.reload({waitUntil:'domcontentloaded',timeout:60000});
+    await page.waitForFunction(()=>location.hash==='#journal'&&!document.querySelector('[data-v2-z-layer]')&&document.querySelector('[data-v2-app]:not(.has-v2-modal)'));
     for(let attempt=0;attempt<3;attempt++){
       if(await shell.evaluate(node=>node.classList.contains('is-deck-open')))break;
       await mobileEdge.waitFor({state:'visible'});

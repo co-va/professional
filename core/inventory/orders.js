@@ -547,7 +547,9 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
       options:[{value:'',label:'Производитель не выбран'},...names.map(value=>({value,label:value}))]});
   };
   const catalogSearch=layer.querySelector('[data-order-catalog-search]');
+  const nativeRows=new Map();
   const catalogRow=index=>{
+    if(nativeCombined)return nativeRows.get(index);
     const node=layer.querySelector('[data-inventory-order-row="'+index+'"]');
     return legacyMobile?node:node?.closest('tr');
   };
@@ -679,7 +681,7 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
       if(saving||unconfirmed)return;
       const check=event.target;
       const ids=check.matches('[data-order-group-check]')?(groupMembership.get(check.dataset.orderGroupCheck)||[]):check.matches('[data-order-seed-all]')?(fullCatalog?[...visibleIds]:[...selected.keys()]):[rows[Number(check.dataset.orderSeedCheck)]?.itemId];
-      for(const id of ids){if(!selected.has(id))continue;const input=layer.querySelector('[name="orderPackages-'+indexByItem.get(id)+'"]');if(check.checked){if(!fullCatalog||Number(input?.value)>0)chosen.add(id);}else chosen.delete(id);}
+      for(const id of ids){if(!selected.has(id))continue;const index=indexByItem.get(id);const source=nativeCombined?catalogRow(index):layer;const input=source?.querySelector('[name="orderPackages-'+index+'"]');if(check.checked){if(!fullCatalog||Number(input?.value)>0)chosen.add(id);}else chosen.delete(id);}
       if(!combined&&chosen.size>500)errorHost.textContent='В одном заказе не более 500 позиций.';
       else errorHost.textContent='';
       if(fullCatalog)rememberSource();
@@ -819,8 +821,9 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
     if(sourceLoading||saving||unconfirmed||(supplier&&!sourceCompany))return null;
     const draft=new Map(persistedDraft());
     for(const [index,item] of rows.entries()){
-      const quantity=layer.querySelector('[name="orderPackages-'+index+'"]')?.value||'';
-      const price=layer.querySelector('[name="orderPrice-'+index+'"]')?.value||'';
+      const source=nativeCombined?catalogRow(index):layer;
+      const quantity=source?.querySelector('[name="orderPackages-'+index+'"]')?.value||'';
+      const price=source?.querySelector('[name="orderPrice-'+index+'"]')?.value||'';
       if(quantity||chosen.has(item.itemId))draft.set(item.itemId,{quantity,price,checked:chosen.has(item.itemId)});
       else draft.delete(item.itemId);
     }
@@ -833,6 +836,10 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
     rows.forEach((item,index)=>{indexByItem.set(item.itemId,index);selected.set(item.itemId,1);});
     const tableHost=layer.querySelector('[data-inventory-order-seed-table]');
     tableHost.innerHTML=directTable();
+    if(nativeCombined){
+      nativeRows.clear();
+      for(const identity of tableHost.querySelectorAll('[data-inventory-order-row]'))nativeRows.set(Number(identity.dataset.inventoryOrderRow),identity.closest('tr'));
+    }
     for(const [index,item] of rows.entries()){
       const saved=draft.get(item.itemId);
       if(!saved)continue;
