@@ -724,9 +724,10 @@ async function applyStockSupplierSelection(company,rows,quantities,pending,onPro
   });
   const lines=(orderOptions.manualLines||[]).map(line=>{
     const item=stock.find(entry=>String(entry.itemId)===String(line.itemId));
-    const offer=item?.supplierOffers?.find(entry=>entry.isActive!==false&&String(entry.offerId)===String(line.offerId)&&String(entry.counterpartyId)===String(company.id)&&!entry.catalogItemId);
+    const offer=item?.supplierOffers?.find(entry=>entry.isActive!==false&&String(entry.offerId)===String(line.offerId)&&String(entry.counterpartyId)===String(company.id)&&String(entry.catalogItemId||'')===String(line.catalogItemId||''));
     if(!offer)throw Error('Предложение поставщика изменилось. Обновите список заказа.');
-    return line;
+    const {catalogItemId,...orderLine}=line;
+    return orderLine;
   });
   const plannedItems=new Set(lines.map(line=>String(line.itemId)));
   for(const plan of plans){
@@ -2325,19 +2326,6 @@ async function loadInventoryOrderCatalogForCompany(company){
     const item=status?.status==='linked'?stock.get(String(status.itemId)):null;
     return {row,status,stock:item||null,price:supplierEffectivePrice(row,company)};
   })};
-}
-export async function loadAllInventoryOrderCatalogs(){
-  const token=getAuthToken();
-  const companies=await loadInventoryOrderCompanies();
-  const catalogs=[],failed=[];
-  for(let offset=0;offset<companies.length;offset+=4){
-    if(getAuthToken()!==token)throw Error('Сеанс изменился.');
-    const group=companies.slice(offset,offset+4);
-    const results=await Promise.allSettled(group.map(loadInventoryOrderCatalogForCompany));
-    results.forEach((result,index)=>result.status==='fulfilled'?catalogs.push(result.value):failed.push(group[index].name));
-  }
-  if(getAuthToken()!==token)throw Error('Сеанс изменился.');
-  return {companies,catalogs,failed};
 }
 // Use the existing catalog ordering owner (including its link verification).
 export async function createInventoryOrderFromCatalog(company,rows,quantities,prices,note,pending,onOrderAttempt,manualLines=[]){

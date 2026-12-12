@@ -2640,3 +2640,12 @@
 .v2-app--workspace .loyalty-deposit-program-z thead [data-table-column="visible"] .ui-compact-check{display:grid;margin:auto}
 
 .v2-app--workspace [data-combined-order] [data-inventory-order-create][hidden]{display:none!important}
+
+/* Mobile purchase order: all four columns fit; the Q body is the vertical scroll owner. */
+.v2-app--workspace [data-combined-order] [data-order-mobile-list].ui-data-table{overflow:visible;border-radius:0}
+.v2-app--workspace [data-combined-order] [data-order-mobile-list] table{width:100%;min-width:0;table-layout:fixed}
+.v2-app--workspace [data-combined-order] col[data-table-column="select"]{width:36px}
+.v2-app--workspace [data-combined-order] col[data-table-column="order-quantity"]{width:54px}
+.v2-app--workspace [data-combined-order] col[data-table-column="total"]{width:70px}
+.v2-app--workspace [data-combined-order] [data-order-row-supplier]{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.v2-app--workspace [data-combined-order] [data-inventory-order-quantity-total][hidden]{display:none!important}

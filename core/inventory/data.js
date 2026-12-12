@@ -173,7 +173,7 @@ export function getInventoryOrder(orderId) {
 // Thresholds in InventoryItem are already tube quantities for weighed items.
 // Compare them with the actual balance converted from grams to tube equivalents.
 // Purchase amounts still use the original stock unit so order packaging works.
-export function inventoryOrderSuggestions(mode = 'target') {
+export function inventoryOrderSuggestions(mode = 'target', { toSelectedThreshold = false } = {}) {
   return snapshot.items
     .map(item => {
       const balance = inventoryStockBalanceInThresholdUnits(item);
@@ -201,10 +201,12 @@ export function inventoryOrderSuggestions(mode = 'target') {
       if (mode === 'minimum' ? !urgent : !(urgent || recommended)) return null;
       // Planning is in full-tube equivalents. The order editor already rounds
       // the final purchase to whole packs via ceil(quantity / packageSize).
-      const desired = hasTarget && target > (minimum ?? -1)
-        ? target
-        : absentColour ? 1
-        : urgent ? (hasMinimum ? minimum : 0) + 1 : target;
+      const desired = toSelectedThreshold && mode === 'minimum' && hasMinimum
+        ? (balance >= minimum - 1e-9 ? minimum + 1 : minimum)
+        : hasTarget && target > (minimum ?? -1)
+          ? target
+          : absentColour ? 1
+          : urgent ? (hasMinimum ? minimum : 0) + 1 : target;
       const needed = Math.max(0, desired - balance);
       if (needed <= 1e-9) return null;
       // Desired stock quantity comes from Core's exact threshold->stock
