@@ -1440,7 +1440,8 @@ try {
   await combinedPick('combinedStockMode','all');
   assert.equal(await combinedTable.locator('tbody tr:visible [data-order-seed-check]').count(),3,'All suppliers uses the internal stock catalog');
   await combinedPick('combinedSupplier','smoke-company');
-  await combinedRows.filter({hasText:'Гель'}).first().waitFor({state:'visible'});
+  assert.equal(await combinedTable.locator('tbody tr:visible [data-order-seed-check]').count(),1,'A supplier only narrows the stock catalog');
+  assert.equal(await combinedRows.filter({hasText:'Гель'}).count(),0,'Supplier-only product is not added here');
   await combinedPick('combinedSupplier','');
   await combinedPick('combinedStockMode','target');
   await combinedPick('combinedSupplier','smoke-company-2');
@@ -1454,7 +1455,19 @@ try {
   await combinedQ.locator('[name="orderCatalogNote"]').fill('Общий тест');
   await firstPaint.locator('[data-order-seed-check]').check();
   assert.equal(await paintQuantity.inputValue(),'1','Checking confirms the suggestion');
+  await paintQuantity.focus();
+  await page.evaluate(()=>document.documentElement.classList.add('keyboard-open'));
+  await page.setViewportSize({width:390,height:540});
+  await page.waitForFunction(()=>{
+    const input=document.activeElement,body=input?.closest('[data-v2-q-body]');
+    if(!body||!input.name.startsWith('orderPackages-'))return false;
+    const field=input.getBoundingClientRect(),scroll=body.getBoundingClientRect();
+    return field.top>=scroll.top&&field.bottom<=Math.min(scroll.bottom,window.innerHeight);
+  },null,{timeout:5000});
   await paintQuantity.fill('2');
+  await paintQuantity.blur();
+  await page.evaluate(()=>document.documentElement.classList.remove('keyboard-open'));
+  await page.setViewportSize({width:390,height:844});
   assert.equal(await firstPaint.locator('[data-inventory-order-line-total]').textContent(),'200');
   assert.equal(await firstPaint.locator('input[name^="orderPrice-"]').getAttribute('type'),'hidden');
   await oxidantQuantity.fill('3');

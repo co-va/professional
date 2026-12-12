@@ -462,8 +462,8 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
   let saving = false;
   let unconfirmed=false;
   let sourceLoading=combined,sourceRevision=0,sourceCompany=null;
-  let combinedCompanies=[],companyFilter='',combinedBaseRows=[],combinedSourceRequest=0;
-  const combinedModeSuggestions=new Map(),supplierOnlyRows=new Map();
+  let combinedCompanies=[],companyFilter='';
+  const combinedModeSuggestions=new Map();
   const combinedToken=combined?getAuthToken():null;
   const suggestedFor=(item,view=currentMode)=>{
     if(!item.orderCompany||!item.orderStock||view==='all')return '';
@@ -588,7 +588,7 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
     visibleIds=new Set();
     for(const [index,item] of rows.entries()){
       const visible=orderThresholdMatches(item,currentMode)
-        &&(companyFilter?String(item.orderCompany?.id)===companyFilter:!item.supplierOnly)
+        &&(!companyFilter||String(item.orderCompany?.id)===companyFilter)
         &&(!company||manufacturer(item)===company)&&(!term||searchText(item).includes(term)||String(item.orderCompany?.name||'').toLocaleLowerCase('ru-RU').includes(term))
         &&Object.entries(catalogFilters).every(([key,value])=>!value||String(item[key]||'')===value);
       const row=catalogRow(index);
@@ -876,7 +876,7 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
           select({label:'Поставщик',name:'combinedSupplier',value:companyFilter,searchable:true,placeholder:'Все поставщики',options:[{value:'',label:'Все поставщики'},...combinedCompanies.map(company=>({value:String(company.id),label:company.name}))]}),
         onChange:event=>{
           if(event.target.name==='combinedStockMode')currentMode=event.target.value;
-          else if(event.target.name==='combinedSupplier'){void selectCombinedSupplier(event.target.value);}
+          else if(event.target.name==='combinedSupplier')companyFilter=event.target.value;
           else return;
           update();
         }
@@ -1019,7 +1019,7 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
       const companiesById=new Map(combinedCompanies.map(company=>[String(company.id),company]));
       for(const mode of ['target','minimum'])combinedModeSuggestions.set(mode,
         new Map(inventoryOrderSuggestions(mode,{toSelectedThreshold:true}).map(item=>[String(item.itemId),item])));
-      combinedBaseRows=getInventoryItems().flatMap(stock=>{
+      const stockRows=getInventoryItems().flatMap(stock=>{
         const offers=(stock.supplierOffers||[]).flatMap(offer=>{
           const company=companiesById.get(String(offer.counterpartyId||''));
           if(!company||!offer.offerId||offer.isActive===false)return [];
@@ -1031,37 +1031,10 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
         return offers.length?offers:[{...stock,itemId:'stock:'+stock.itemId,orderStock:stock,orderCompany:null}];
       });
       sourceLoading=false;
-      replaceSource(combinedBaseRows,persistedDraft());
+      replaceSource(stockRows,persistedDraft());
     }catch(error){
       if(!layer.isConnected)return;
       sourceLoading=false;errorHost.textContent=error?.message||'Не удалось загрузить каталоги поставщиков.';sync();
-    }
-  };
-  const selectCombinedSupplier=async value=>{
-    const draft=rememberSource()||persistedDraft();
-    companyFilter=String(value||'');
-    const company=combinedCompanies.find(row=>String(row.id)===companyFilter);
-    const request=++combinedSourceRequest;
-    sourceLoading=Boolean(company&&!supplierOnlyRows.has(companyFilter));
-    errorHost.textContent='';
-    if(!sourceLoading)return;
-    try{
-      const {loadInventoryOrderCatalog}=await import('./counterparties.js');
-      const result=await loadInventoryOrderCatalog(company.name);
-      if(!layer.isConnected||getAuthToken()!==combinedToken||request!==combinedSourceRequest)return;
-      const linked=new Set(combinedBaseRows.filter(item=>String(item.orderCompany?.id)===String(company.id)).map(item=>String(item.orderOfferCatalogId)).filter(Boolean));
-      supplierOnlyRows.set(companyFilter,result.entries.filter(({row})=>!linked.has(String(row.id))).map(({row,stock,price,status},index)=>({
-        itemId:'catalog:'+company.id+':'+row.id,supplierOnly:true,orderCompany:company,orderCatalogRow:row,orderCatalogPrice:price,
-        orderStock:stock,orderLinkStatus:status,name:row.shortName||stock?.name||row.name||'Без названия',catalogName:row.name,
-        manufacturer:row.brand||row.manufacturer||stock?.manufacturer||'',sku:row.supplierSku,barcode:row.barcode,
-        category:row.category||row.productCategory,productType:row.productType,receiptUnit:row.unit||stock?.receiptUnit,
-        unit:row.unit||stock?.unit,position:stock?.position||index+1,
-      })));
-      sourceLoading=false;
-      replaceSource([...combinedBaseRows,...[...supplierOnlyRows.values()].flat()],rememberSource()||draft);
-    }catch(error){
-      if(!layer.isConnected||request!==combinedSourceRequest)return;
-      sourceLoading=false;errorHost.textContent=error?.message||'Не удалось загрузить каталог поставщика.';sync();
     }
   };
   const saveCombinedOrders=async()=>{
@@ -1084,7 +1057,6 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
       if(group.entries.length>500){errorHost.textContent='Не более 500 позиций на заказ: '+group.company.name;return;}
       const ids=new Set();
       for(const {item} of group.entries){
-        if(item.orderLinkStatus?.status==='conflict'){errorHost.textContent='Проверьте связь позиции: '+item.name;return;}
         const id=item.orderStock?.itemId;
         if(!id)continue;
         if(ids.has(id)){errorHost.textContent='Выберите одно предложение товара у поставщика: '+item.name;return;}
@@ -1097,29 +1069,33 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
     let active=null,attempted=false;
     saving=true;sync();
     try{
-      const {createInventoryOrderFromCatalog}=await import('./counterparties.js');
+      await loadInventory();
+      if(!layer.isConnected||getAuthToken()!==combinedToken)throw Error('Сеанс изменился или форма закрыта.');
+      const currentItems=new Map(getInventoryItems().map(item=>[String(item.itemId),item]));
+      for(const group of groups.values()){
+        group.lines=group.entries.map(({item,packages,packPrice})=>{
+          const stock=currentItems.get(String(item.orderStock?.itemId));
+          const offer=stock?.supplierOffers?.find(offer=>offer.isActive!==false&&String(offer.offerId)===String(item.stockOrderQuote?.offerId)&&String(offer.counterpartyId)===String(group.company.id)&&String(offer.catalogItemId||'')===String(item.orderOfferCatalogId||''));
+          const currentQuote=offer?orderSupplierQuote(stock,group.company.name,offer.offerId):null;
+          if(!currentQuote||orderPriceInput(currentQuote.expectedPrice??currentQuote.price)!==packPrice)throw Error('Предложение изменилось: '+item.name+'. Откройте список заново.');
+          return {itemId:stock.itemId,offerId:offer.offerId,packages,packPrice};
+        });
+      }
       for(const group of groups.values()){
         if(!layer.isConnected||getAuthToken()!==combinedToken)throw Error('Сеанс изменился или форма закрыта.');
-        active=group;attempted=false;
-        const catalogRows=[],quantities=new Map(),prices=new Map(),manual=[];
-        for(const {item,packages,packPrice} of group.entries){
-          if(item.orderCatalogRow){
-            const id=String(item.orderCatalogRow.id);
-            catalogRows.push(item.orderCatalogRow);quantities.set(id,String(packages));prices.set(id,packPrice);
-          }else manual.push({itemId:item.orderStock.itemId,offerId:item.stockOrderQuote.offerId,catalogItemId:item.orderOfferCatalogId,packages,packPrice});
+        active=group;attempted=true;
+        const previous=new Set(getInventoryOrders().map(order=>String(order.orderId)));
+        const guarded=new Map(draft);
+        for(const {item} of group.entries){
+          const entry=guarded.get(item.itemId);
+          if(entry)guarded.set(item.itemId,{...entry,checked:false});
         }
-        const key=String(group.company.id);
-        if(!pendingCatalogLinks.has(key))pendingCatalogLinks.set(key,new Map());
-        const id=await createInventoryOrderFromCatalog(group.company,catalogRows,quantities,prices,note,pendingCatalogLinks.get(key),()=>{
-          attempted=true;
-          const guarded=new Map(draft);
-          for(const {item} of group.entries){
-            const previous=guarded.get(item.itemId);
-            if(previous)guarded.set(item.itemId,{...previous,checked:false});
-          }
-          if(draftAccountCurrent())writeOrderDraft(draftKey(),guarded);
-        },manual);
-        if(!id)throw Error('Создание заказа не подтверждено.');
+        if(draftAccountCurrent())writeOrderDraft(draftKey(),guarded);
+        await createInventoryPurchaseOrder({supplier:group.company.name,note,lines:group.lines});
+        if(getAuthToken()!==combinedToken)throw Error('Сеанс изменился.');
+        const created=getInventoryOrders().filter(order=>!previous.has(String(order.orderId))&&order.status==='formed'&&order.supplier===group.company.name);
+        if(created.length!==1)throw Error('Создание заказа не подтверждено.');
+        const id=created[0].orderId;
         confirmed.push({id,name:group.company.name});
         draft=remainingOrderDraft(draft,new Set(group.entries.map(({item})=>item.itemId)));
         if(draftAccountCurrent())saveDraft(draft);
