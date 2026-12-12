@@ -749,6 +749,17 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
       list.append(node);
     }
   };
+  const combinedQuantityInput=index=>catalogRow(index)?.querySelector('[name="orderPackages-'+index+'"]');
+  const chosenCombinedQuantity=item=>{
+    const stockId=item.orderStock?.itemId;
+    if(!stockId)return '';
+    for(const id of chosen){
+      if(id===item.itemId)continue;
+      const index=indexByItem.get(id);
+      if(rows[index]?.orderStock?.itemId===stockId)return combinedQuantityInput(index)?.value||'';
+    }
+    return '';
+  };
   const chooseCombinedOffer=item=>{
     if(!item.orderCompany)return;
     chosen.add(item.itemId);
@@ -758,7 +769,7 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
       const index=indexByItem.get(id),other=rows[index];
       if(other?.orderStock?.itemId!==item.orderStock.itemId)continue;
       chosen.delete(id);
-      const input=catalogRow(index)?.querySelector('[name="orderPackages-'+index+'"]');
+      const input=combinedQuantityInput(index);
       if(input)input.value='';
     }
   };
@@ -767,9 +778,10 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
       if(saving||unconfirmed)return;
       const check=event.target,index=Number(check.dataset.orderSeedCheck),item=rows[index];
       if(!item?.orderCompany)return;
-      const input=catalogRow(index)?.querySelector('[name="orderPackages-'+index+'"]');
+      const input=combinedQuantityInput(index);
       if(check.checked&&input){
-        if(!input.value)input.value=suggestedFor(item);
+        // Checking another supplier switches the quote, not the chosen count.
+        if(!input.value)input.value=chosenCombinedQuantity(item)||suggestedFor(item);
         if(Number(input.value)>0)chooseCombinedOffer(item);else input.focus();
       }else if(input){input.value='';chosen.delete(item.itemId);}
       rememberSource();sync();return;

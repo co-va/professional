@@ -1560,6 +1560,35 @@ try {
   assert.match(await formedDocument.locator('[data-inventory-order-z-lines]').innerText(),/SUPPLIER-A-123/);
   await formedDocument.evaluate(node=>node.v2Close?.());
   await formedDocument.waitFor({state:'detached'});
+
+  await page.locator('[data-inventory-add-order]').click();
+  await combinedQ.waitFor({state:'visible'});
+  await paintQuantity.waitFor({state:'visible'});
+  assert.equal(await paintQuantity.getAttribute('placeholder'),'1');
+  await paintQuantity.fill('5');
+  await settingsToggle.click();
+  await settingsMenu.waitFor({state:'visible'});
+  await combinedPick('combinedSupplier','smoke-company-2');
+  const alternatePaint=combinedRows.filter({has:page.locator('[data-order-unit-price][title$="Второй контрагент"]')}).filter({hasText:'Тестовый краситель'});
+  const alternateQuantity=alternatePaint.locator('input[type="number"]');
+  assert.equal(await alternateQuantity.inputValue(),'','Filtering does not choose an alternate offer');
+  assert.equal(await paintQuantity.inputValue(),'5','Filtering retains the first supplier quantity');
+  assert.equal(await combinedQ.locator('[data-inventory-order-total]').textContent(),'5 / 5 377,5 ₽');
+  await settingsMenu.evaluate(node=>node.closest('[data-modal]')?.v2Close?.());
+  await settingsMenu.waitFor({state:'detached'});
+  await alternatePaint.locator('[data-order-seed-check]').check();
+  assert.equal(await alternateQuantity.inputValue(),'5','Explicit supplier switch retains the entered quantity');
+  assert.equal(await paintQuantity.inputValue(),'','The first supplier is no longer in the order');
+  assert.equal(await alternatePaint.locator('[data-order-unit-price]').textContent(),'130');
+  assert.equal(await combinedQ.locator('[data-inventory-order-total]').textContent(),'5 / 650 ₽');
+  await combinedSubmit.click();
+  await combinedQ.waitFor({state:'detached',timeout:20000});
+  assert.equal(combinedWrites.length,3,'Only one order was created after switching');
+  const switchedOrder=combinedWrites.at(-1);
+  assert.equal(switchedOrder.supplier,'Второй контрагент');
+  assert.deepEqual(switchedOrder.lines.map(line=>[line.offerId,line.packages,line.packPrice,line.sku]),[['combined-offer-alternate',5,130,'ALT-SUPPLIER-ABC']]);
+  console.log('PASS: explicitly switching a supplier retains five selected packages and writes only the replacement quote');
+
   combinedFixture=false;combinedA.primaryOfferId=basePrimary;combinedA.category=combinedCategory;combinedA.productType=combinedType;combinedB.category=secondCombinedCategory;combinedA.supplierOffers=combinedOffersA;combinedB.supplierOffers=combinedOffersB;delete combinedB.balanceInThresholdUnit;
   smokeStock.orders=smokeStock.orders.filter(row=>!row.orderId.startsWith('77881234-9abc-4def-8123-123456789ab'));
   await openMobileWarehouseSection('counterparties');
