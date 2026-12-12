@@ -523,7 +523,7 @@ try {
       }
       if(url.pathname.endsWith('/inventory/orders')&&r.request().method()==='POST'&&combinedFixture){
         const body=r.request().postDataJSON();combinedWrites.push(body);
-        smokeStock.orders.push({orderId:'77881234-9abc-4def-8123-123456789ab'+combinedWrites.length,status:'formed',createdAt:'2026-01-03T10:00:00Z',...body});
+        smokeStock.orders.push({orderId:'77881234-9abc-4def-8123-123456789ab'+combinedWrites.length,status:'formed',createdAt:'2026-01-03T10:00:00Z',total:body.lines.reduce((sum,line)=>sum+line.packages*line.packPrice,0),...body});
         return r.fulfill({status:200,json:smokeStock});
       }
       if(url.pathname.endsWith('/inventory/orders')&&r.request().method()==='POST'&&!hiddenFlag){
@@ -1543,6 +1543,23 @@ try {
   assert.equal(combinedWrites.length,2);
   assert.deepEqual(combinedWrites.map(order=>[order.supplier,order.note,...order.lines.map(line=>[line.offerId,line.packages,line.sku])]).sort((a,b)=>a[0].localeCompare(b[0],'ru')),
     [['Второй контрагент','Общий тест',['combined-offer-b',3,'SUPPLIER-B-456']],['Тестовый контрагент','Общий тест',['combined-offer-a',2,'SUPPLIER-A-123']]]);
+  const formedFixture=smokeStock.orders.find(order=>order.supplier==='Тестовый контрагент'&&order.orderId.startsWith('77881234-9abc-4def-8123-123456789ab'));
+  await page.locator('[data-inventory-order="'+formedFixture.orderId+'"]').click();
+  const formedDocument=page.locator('[data-v2-z-layer]').filter({has:page.locator('[data-order-document-totals]')});
+  const formedSummary=formedDocument.locator('[data-inventory-order-z-summary]');
+  assert.equal(await formedSummary.locator('[data-order-document-company]').textContent(),'Тестовый контрагент');
+  assert.equal(await formedSummary.locator('[data-order-document-date]').textContent(),'03.01.2026');
+  const formedTotals=formedSummary.locator('[data-order-document-totals]');
+  assert.equal(await formedTotals.textContent(),'1 поз. / 2 шт. / 2 151 ₽');
+  assert.ok(await formedTotals.evaluate(node=>{
+    const range=document.createRange();range.selectNodeContents(node);
+    const lines=node.closest('[data-inventory-order-z-summary]').nextElementSibling;
+    return range.getClientRects().length===1&&range.getBoundingClientRect().width<=node.clientWidth&&lines.hasAttribute('data-inventory-order-z-lines')&&lines.getBoundingClientRect().top>=node.getBoundingClientRect().bottom;
+  }),'One readable totals line immediately above the order rows');
+  assert.doesNotMatch(await formedSummary.innerText(),/Всего|Итого/);
+  assert.match(await formedDocument.locator('[data-inventory-order-z-lines]').innerText(),/SUPPLIER-A-123/);
+  await formedDocument.evaluate(node=>node.v2Close?.());
+  await formedDocument.waitFor({state:'detached'});
   combinedFixture=false;combinedA.primaryOfferId=basePrimary;combinedA.category=combinedCategory;combinedA.productType=combinedType;combinedB.category=secondCombinedCategory;combinedA.supplierOffers=combinedOffersA;combinedB.supplierOffers=combinedOffersB;delete combinedB.balanceInThresholdUnit;
   smokeStock.orders=smokeStock.orders.filter(row=>!row.orderId.startsWith('77881234-9abc-4def-8123-123456789ab'));
   await openMobileWarehouseSection('counterparties');

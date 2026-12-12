@@ -1974,9 +1974,6 @@ function openInventoryOrderZ(root, orderId) {
     // Filtering them would make a supplier screenshot incomplete.
     const units = order.lines.reduce((total, line) => total + Number(line.packages || 0), 0);
     const missing = order.lines.filter(line => !(Number(line.packPrice) > 0)).length;
-    const priceSummary = missing
-      ? 'Известная сумма: ' + rubles(order.total) + ' · без цены: ' + missing + ' поз.'
-      : 'Итого: ' + rubles(order.total);
     const claims=getInventorySupplierClaims(orderId);
     const outstanding=claims.reduce((sum,claim)=>sum+Number(claim.outstanding||0),0);
     const claimSummary=claims.length ? '<p>Поставщик должен: <strong>' +
@@ -2054,8 +2051,13 @@ function openInventoryOrderZ(root, orderId) {
         draft.splice(Number(control.dataset.orderZRemove),1);render();
       };
     }else{
-      summary.innerHTML='<p>'+escapeHtml(order.supplier||'Контрагент не указан')+'</p><p>'+escapeHtml(dateLabel(order.createdAt))
-        +' · Всего '+escapeHtml(String(units))+' шт.</p><p>'+escapeHtml(priceSummary)+'</p>'+claimSummary;
+      const price=order.total==null||!Number.isFinite(Number(order.total))?'—'
+        :missing&&missing===order.lines.length?'—':(missing?'≥ ':'')+rubles(order.total);
+      const totals=amount(order.lines.length)+' поз. / '+amount(units)+' шт. / '+price;
+      const totalsLabel='Позиций: '+amount(order.lines.length)+'. Штук: '+amount(units)+'. Сумма: '+price+(missing?'. Без цены: '+amount(missing)+' поз.':'');
+      summary.innerHTML='<p data-order-document-company>'+escapeHtml(order.supplier||'Контрагент не указан')+'</p>'+
+        '<p data-order-document-date>'+escapeHtml(dateLabel(order.createdAt))+'</p>'+claimSummary+
+        '<div class="ui-table-totals"><output data-order-document-totals aria-label="'+escapeHtml(totalsLabel)+'">'+escapeHtml(totals)+'</output></div>';
       itemsList.innerHTML=list({className:'ui-list--dense',items:order.lines.map(supplierOrderLine)});
       renderMobileOrderTools();
       if(deleteControl){deleteControl.hidden=order.status!=='formed';deleteControl.disabled=busy;}
