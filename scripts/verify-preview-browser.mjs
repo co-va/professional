@@ -1411,13 +1411,14 @@ try {
   await combinedQ.waitFor({state:'visible'});
   const combinedTable=combinedQ.locator('[data-stock-mobile-table-scroll] table');
   const combinedRows=combinedTable.locator('tbody tr:has([data-order-seed-check])');
-  await combinedRows.first().waitFor({state:'visible'});
+  await combinedRows.first().waitFor({state:'attached'});
+  assert.equal(await combinedTable.locator('tbody tr:visible [data-order-seed-check]').count(),3,
+    'Minimum stock offers: '+JSON.stringify(await combinedRows.evaluateAll(rows=>rows.map(row=>({hidden:row.hidden,text:row.innerText.slice(0,200)})))));
   assert.equal(await page.locator('[data-inventory-order-criteria]').count(),0);
   assert.equal(await combinedQ.locator('[name="orderCatalogNote"]').count(),1);
   assert.equal(await combinedQ.locator('[data-order-counterparty-menu],[name="orderSeedSupplier"],[name="orderCatalogMode"]').count(),0);
   assert.equal(await combinedRows.filter({hasText:'Тестовый краситель'}).count(),2,'Two offers remain separate');
   assert.equal(await combinedRows.locator('[data-inventory-order-balance]').filter({hasText:'Второй контрагент'}).count(),2);
-  assert.equal(await combinedTable.locator('tbody tr:visible [data-order-seed-check]').count(),3,'Minimum stock is the default');
   assert.equal(await combinedQ.locator('[data-inventory-order-create]').isVisible(),false);
   for(const key of ['search','filter','sort'])assert.ok(await combinedQ.locator('[data-v2-q-header] [data-order-catalog-'+key+']').isVisible());
   assert.equal(await combinedTable.locator('th[data-table-column="identity"]').evaluate(el=>getComputedStyle(el).position),'sticky');
