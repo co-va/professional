@@ -323,7 +323,8 @@ try {
   let movementWrite=null,orderAssociationWrite=null,smokeCriteria=[],counterpartyCreated=null;
   const hiddenFixture={id:'smoke-hidden-catalog',name:'Скрытый краситель',brand:'Марка А',category:'Красители',unit:'г',listPrice:100,supplierAvailable:false};
   const untouchedHidden={id:'smoke-hidden-other',name:'Скрытый контроль',brand:'Марка А',category:'Красители',unit:'г',listPrice:200};
-  let hiddenFlag=true,hiddenOrder=null;
+  let hiddenFlag=true,hiddenOrder=null,combinedFixture=false;
+  const combinedWrites=[];
   const hiddenWrites=[];
   let repairWrites=0,repairReads=0;
   let timelineFixture=false,costReads=0,quoteReads=0;const datedQuotes=[];
@@ -520,6 +521,11 @@ try {
         Object.assign(hiddenFixture,r.request().postDataJSON());
         return r.fulfill({status:200,json:hiddenFixture});
       }
+      if(url.pathname.endsWith('/inventory/orders')&&r.request().method()==='POST'&&combinedFixture){
+        const body=r.request().postDataJSON();combinedWrites.push(body);
+        smokeStock.orders.push({orderId:'77881234-9abc-4def-8123-123456789ab'+combinedWrites.length,status:'formed',createdAt:'2026-01-03T10:00:00Z',...body});
+        return r.fulfill({status:200,json:smokeStock});
+      }
       if(url.pathname.endsWith('/inventory/orders')&&r.request().method()==='POST'&&!hiddenFlag){
         hiddenOrder=r.request().postDataJSON();
         assert.equal(hiddenOrder.lines.length,1);
@@ -537,11 +543,13 @@ try {
       const body=url.pathname.endsWith('/inventory/counterparties')?[{id:'smoke-company',name:'Тестовый контрагент',kind:'SUPPLIER',phone:'+79990000000',email:'orders@example.com',website:'https://example.com',extraPhones:['+79990000001'],extraEmails:['accounts@example.com'],extraLinks:[{type:'Instagram',url:'https://www.instagram.com/supplier/'},{type:'Telegram',url:'@supplier'},{type:'Telegram',url:'https://t.me/supplier_orders'}],priceLists:sourceLists()},{id:'smoke-company-2',name:'Второй контрагент',kind:'SUPPLIER'},{id:'smoke-company-3',name:'Без заказов',kind:'STORE'},...(counterpartyCreated?[counterpartyCreated]:[])]:
         url.pathname.endsWith('/inventory/counterparties/smoke-company/catalog')?(()=>{
           const items=url.searchParams.get('excluded')==='true'?[...(hiddenFlag?[hiddenFixture]:[]),untouchedHidden]:[...companyCatalogRows,...(!hiddenFlag?[hiddenFixture]:[])];
+          if(combinedFixture&&url.searchParams.get('excluded')!=='true')items[0]={...items[0],unit:'г'};
           return {items,count:items.length,pageSize:500};
         })():
         url.pathname.endsWith('/inventory/counterparties/smoke-company/catalog/link-status')?{statuses:[{catalogItemId:'smoke-catalog-a',status:'linked',itemId:'smoke-stock-a'},{catalogItemId:'smoke-catalog-b',status:'unlinked'},{catalogItemId:'smoke-catalog-c',status:'unlinked'},...(!hiddenFlag?[{catalogItemId:hiddenFixture.id,status:'linked',itemId:'smoke-stock-a'}]:[])]}:
-        url.pathname.endsWith('/inventory/counterparties/smoke-company-2/catalog')?{items:[{id:'smoke-catalog-d',name:'Оксидант компании 2',brand:'Марка В',category:'Оксиданты',unit:'шт.',listPrice:150}],count:1,pageSize:500}:
-        url.pathname.endsWith('/inventory/counterparties/smoke-company-2/catalog/link-status')?{statuses:[{catalogItemId:'smoke-catalog-d',status:'linked',itemId:'smoke-stock-b'}]}:
+        url.pathname.endsWith('/inventory/counterparties/smoke-company-2/catalog')?{items:[{id:'smoke-catalog-d',name:'Оксидант компании 2',brand:'Марка В',category:'Оксиданты',unit:combinedFixture?'мл':'шт.',listPrice:150},...(combinedFixture?[{id:'smoke-order-alternate',name:'Крем у второго поставщика',brand:'Марка А',category:'Красители',unit:'г',listPrice:130}]:[])],count:combinedFixture?2:1,pageSize:500}:
+        url.pathname.endsWith('/inventory/counterparties/smoke-company-2/catalog/link-status')?{statuses:[{catalogItemId:'smoke-catalog-d',status:'linked',itemId:'smoke-stock-b'},...(combinedFixture?[{catalogItemId:'smoke-order-alternate',status:'linked',itemId:'smoke-stock-a'}]:[])]}:
+        url.pathname.endsWith('/inventory/counterparties/smoke-company-3/catalog/link-status')?{statuses:[]}:
         url.pathname.endsWith('/inventory')?(quickSaleUiFixture?{...smokeStock,items:[
           {...smokeStock.items[0],itemId:'smoke-sale-shampoo',name:'Тестовый шампунь',canSell:true,saleUnit:'шт.',salePrice:750,saleQuantity:1,supplierOffers:[]},
           ...smokeStock.items,
@@ -1375,6 +1383,72 @@ try {
     console.log('PASS: '+surface+' counterparty conditional action, discount selector and repeated contacts');
   };
   await checkCounterpartyToolbar('Mobile');
+  const openMobileWarehouseSection=async section=>{
+    for(let attempt=0;attempt<3;attempt++){
+      if(await shell.evaluate(node=>node.classList.contains('is-deck-open')))break;
+      await mobileEdge.waitFor({state:'visible'});
+      const edge=await mobileEdge.boundingBox(),x=edge.x+Math.min(8,edge.width/2),y=edge.y+edge.height/2;
+      await page.mouse.move(x,y);await page.mouse.down();
+      await page.mouse.move(x+Math.min(240,390-x-12),y,{steps:12});await page.mouse.up();
+      try{await page.waitForFunction(()=>document.querySelector('[data-v2-app]').classList.contains('is-deck-open'),null,{timeout:2000});break;}catch(error){if(attempt===2)throw error;}
+    }
+    if(!await shell.evaluate(node=>node.classList.contains('is-e-open')))await shell.locator('[data-v2-root-item="inventory"]').click({timeout:15000});
+    await shell.locator('[data-v2-secondary-item="'+section+'"]').click({timeout:15000});
+  };
+  await openMobileWarehouseSection('orders');
+  combinedFixture=true;
+  const combinedA=smokeStock.items.find(item=>item.itemId==='smoke-stock-a');
+  const combinedB=smokeStock.items.find(item=>item.itemId==='smoke-stock-b');
+  const combinedOffersA=combinedA.supplierOffers,combinedOffersB=combinedB.supplierOffers;
+  combinedA.supplierOffers=[...combinedOffersA,{offerId:'combined-offer-a',counterpartyId:'smoke-company',catalogItemId:'smoke-catalog-a',supplier:'Тестовый контрагент'},{offerId:'combined-offer-alternate',counterpartyId:'smoke-company-2',catalogItemId:'smoke-order-alternate',supplier:'Второй контрагент'}];
+  combinedB.supplierOffers=[{offerId:'combined-offer-b',counterpartyId:'smoke-company-2',catalogItemId:'smoke-catalog-d',supplier:'Второй контрагент'}];
+  combinedB.balanceInThresholdUnit=1;
+  await page.locator('[data-inventory-add-order]').click();
+  const combinedQ=page.locator('[data-combined-order]');
+  await combinedQ.waitFor({state:'visible'});
+  const combinedTable=combinedQ.locator('[data-stock-mobile-table-scroll] table');
+  const combinedRows=combinedTable.locator('tbody tr:has([data-order-seed-check])');
+  await combinedRows.first().waitFor({state:'visible'});
+  assert.equal(await page.locator('[data-inventory-order-criteria]').count(),0);
+  assert.equal(await combinedQ.locator('[name="orderCatalogNote"]').count(),1);
+  assert.equal(await combinedQ.locator('[data-order-counterparty-menu],[name="orderSeedSupplier"],[name="orderCatalogMode"]').count(),0);
+  assert.equal(await combinedRows.filter({hasText:'Тестовый краситель'}).count(),2,'Two offers remain separate');
+  assert.equal(await combinedRows.locator('[data-inventory-order-balance]').filter({hasText:'Второй контрагент'}).count(),2);
+  assert.equal(await combinedTable.locator('tbody tr:visible [data-order-seed-check]').count(),3,'Minimum stock is the default');
+  assert.equal(await combinedQ.locator('[data-inventory-order-create]').isVisible(),false);
+  for(const key of ['search','filter','sort'])assert.ok(await combinedQ.locator('[data-v2-q-header] [data-order-catalog-'+key+']').isVisible());
+  assert.equal(await combinedTable.locator('th[data-table-column="identity"]').evaluate(el=>getComputedStyle(el).position),'sticky');
+  await combinedQ.locator('[data-order-catalog-sort]').click();
+  const combinedPick=async(name,value)=>{
+    await page.locator('input[name="'+name+'"]').locator('..').locator('[data-ui-select-trigger]').click();
+    await page.locator('[data-ui-selector] [data-ui-select-option][data-value="'+value+'"]').click();
+  };
+  await combinedPick('combinedStockMode','minimum');
+  assert.equal(await combinedTable.locator('tbody tr:visible [data-order-seed-check]').count(),1,'Critical stock is narrower');
+  await combinedPick('combinedStockMode','all');
+  assert.ok(await combinedTable.locator('tbody tr:visible [data-order-seed-check]').count()>3);
+  await combinedPick('combinedStockMode','target');
+  await combinedPick('combinedSupplier','smoke-company-2');
+  assert.equal(await combinedTable.locator('tbody tr:visible [data-order-seed-check]').count(),2);
+  await combinedPick('combinedSupplier','');
+  await page.locator('[name="combinedStockMode"]').evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  const combinedSearch=combinedQ.locator('[data-order-catalog-search]');
+  await combinedSearch.fill('компании 2');
+  assert.equal(await combinedTable.locator('tbody tr:visible [data-order-seed-check]').count(),1);
+  await combinedSearch.fill('');
+  await combinedQ.locator('[name="orderCatalogNote"]').fill('Общий тест');
+  await combinedRows.filter({hasText:'Тестовый краситель'}).filter({hasText:'Тестовый контрагент'}).locator('input[type="number"]').first().fill('2');
+  await combinedRows.filter({hasText:'Тестовый оксидант'}).locator('input[type="number"]').first().fill('3');
+  const combinedSubmit=combinedQ.locator('[data-v2-q-header] [data-inventory-order-create]');
+  await combinedSubmit.click();
+  await combinedQ.waitFor({state:'detached',timeout:20000});
+  assert.equal(combinedWrites.length,2);
+  assert.deepEqual(combinedWrites.map(order=>[order.supplier,order.note,...order.lines.map(line=>[line.offerId,line.packages])]).sort((a,b)=>a[0].localeCompare(b[0],'ru')),
+    [['Второй контрагент','Общий тест',['combined-offer-b',3]],['Тестовый контрагент','Общий тест',['combined-offer-a',2]]]);
+  combinedFixture=false;combinedA.supplierOffers=combinedOffersA;combinedB.supplierOffers=combinedOffersB;delete combinedB.balanceInThresholdUnit;
+  smokeStock.orders=smokeStock.orders.filter(row=>!row.orderId.startsWith('77881234-9abc-4def-8123-123456789ab'));
+  await openMobileWarehouseSection('counterparties');
+  console.log('PASS: mobile Orders opens a shared supplier table, switches stock and supplier, and creates exact separate orders');
   await checkCounterpartyForm('Mobile');
   await checkCounterpartyAppearance();
   const mobileSupplier=page.locator('[data-counterparty-open="smoke-company"]');

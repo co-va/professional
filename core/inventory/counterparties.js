@@ -681,7 +681,7 @@ async function applyStockSupplierSelection(company,rows,quantities,pending,onPro
   const token=getAuthToken();
   const ensureSession=()=>{if(getAuthToken()!==token)throw new Error('Сеанс изменился. Откройте каталог повторно.');};
   await loadInventory();ensureSession();
-  const response=await json('/'+urlId(company.id)+'/catalog/link-status');
+  const response=rows.length?await json('/'+urlId(company.id)+'/catalog/link-status'):{statuses:[]};
   if(!Array.isArray(response.statuses))throw new Error('Связи каталога не подтверждены.');
   const statuses=new Map(response.statuses.map(row=>[String(row.catalogItemId),row]));
   const stock=getInventoryItems(),norm=supplierMatchKey;
@@ -722,7 +722,19 @@ async function applyStockSupplierSelection(company,rows,quantities,pending,onPro
     }
     return {row,id,item,name,unit,size:hasSize?size:null,quantity,price,linked:status.status==='linked'};
   });
-  const lines=[];
+  const lines=(orderOptions.manualLines||[]).map(line=>{
+    const item=stock.find(entry=>String(entry.itemId)===String(line.itemId));
+    const offer=item?.supplierOffers?.find(entry=>entry.isActive!==false&&String(entry.offerId)===String(line.offerId)&&String(entry.counterpartyId)===String(company.id)&&!entry.catalogItemId);
+    if(!offer)throw Error('Предложение поставщика изменилось. Обновите список заказа.');
+    return line;
+  });
+  const plannedItems=new Set(lines.map(line=>String(line.itemId)));
+  for(const plan of plans){
+    if(plan.quantity<=0||!plan.item)continue;
+    const id=String(plan.item.itemId);
+    if(plannedItems.has(id))throw Error('Выберите одно предложение этого товара у поставщика: '+plan.name);
+    plannedItems.add(id);
+  }
   for(const plan of plans){
     ensureSession();
     let item=plan.item;
@@ -2298,7 +2310,11 @@ export async function loadInventoryOrderCatalog(name){
   const normalize=value=>String(value||'').trim().replace(/\s+/g,' ').toLocaleLowerCase('ru-RU');
   const companies=(await loadInventoryOrderCompanies()).filter(company=>normalize(company.name)===normalize(name));
   if(companies.length!==1)throw Error('Контрагент не найден или его название неоднозначно.');
-  const company=companies[0],token=getAuthToken();
+  return loadInventoryOrderCatalogForCompany(companies[0]);
+}
+
+async function loadInventoryOrderCatalogForCompany(company){
+  const token=getAuthToken();
   const [entries,links]=await Promise.all([supplierCatalogRows(company),json('/'+urlId(company.id)+'/catalog/link-status')]);
   if(getAuthToken()!==token)throw Error('Сеанс изменился.');
   if(!Array.isArray(links?.statuses))throw Error('Связи каталога не подтверждены.');
@@ -2310,11 +2326,24 @@ export async function loadInventoryOrderCatalog(name){
     return {row,status,stock:item||null,price:supplierEffectivePrice(row,company)};
   })};
 }
+export async function loadAllInventoryOrderCatalogs(){
+  const token=getAuthToken();
+  const companies=await loadInventoryOrderCompanies();
+  const catalogs=[],failed=[];
+  for(let offset=0;offset<companies.length;offset+=4){
+    if(getAuthToken()!==token)throw Error('Сеанс изменился.');
+    const group=companies.slice(offset,offset+4);
+    const results=await Promise.allSettled(group.map(loadInventoryOrderCatalogForCompany));
+    results.forEach((result,index)=>result.status==='fulfilled'?catalogs.push(result.value):failed.push(group[index].name));
+  }
+  if(getAuthToken()!==token)throw Error('Сеанс изменился.');
+  return {companies,catalogs,failed};
+}
 // Use the existing catalog ordering owner (including its link verification).
-export async function createInventoryOrderFromCatalog(company,rows,quantities,prices,note,pending,onOrderAttempt){
+export async function createInventoryOrderFromCatalog(company,rows,quantities,prices,note,pending,onOrderAttempt,manualLines=[]){
   const latest=(await loadInventoryOrderCompanies()).filter(row=>String(row.id)===String(company.id));
   if(latest.length!==1||latest[0].name!==company.name)throw Error('Контрагент изменился. Откройте заказ повторно.');
-  return applyStockSupplierSelection(latest[0],rows,quantities,pending,()=>{},onOrderAttempt,new Map(),{prices,note});
+  return applyStockSupplierSelection(latest[0],rows,quantities,pending,()=>{},onOrderAttempt,new Map(),{prices,note,manualLines});
 }
 
 // Exact persisted catalog link only. Do not guess by SKU/name or overwrite stock data.
