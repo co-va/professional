@@ -1287,7 +1287,7 @@ try {
     const sort=page.locator('[data-counterparty-list-sort]');
     const ids=()=>cards.evaluateAll(nodes=>nodes.map(node=>node.dataset.counterpartyOpen));
     await cards.first().waitFor({state:'visible',timeout:20000});
-    const [s,f,o,a]=await Promise.all([search,filter,sort,page.locator('[data-counterparty-add]')].map(control=>control.boundingBox()));
+    const [s,f,o,a]=await search.evaluate(node=>[node,...['[data-counterparty-list-filter]','[data-counterparty-list-sort]','[data-counterparty-add]'].map(selector=>[...document.querySelectorAll(selector)].find(el=>el.getClientRects().length))].map(el=>el?.getBoundingClientRect().toJSON()));
     assert.ok(s&&f&&o&&a,surface+' shows search, filter, sort and add');
     assert.ok(s.x<f.x&&f.x<o.x&&Math.abs(s.y+s.height/2-f.y-f.height/2)<=2&&Math.abs(o.y+o.height/2-f.y-f.height/2)<=2,surface+' search controls share one line');
     if(surface==='Mobile')assert.ok(s.y>=a.y+a.height,'Mobile search has its own row below actions');
