@@ -44,8 +44,8 @@ export function inventoryDesktopFilter(anchor,values,fields,onChange){
   state={...initial};popup.querySelector('[data-inventory-filter-fields]').innerHTML=fields(state);sync();
  });
 }
-export function inventoryTable(rows,columns,caption,{columnLayout=false}={}){
- return dataTable({compact:true,caption,rows,columnLayout,columns:columns.map(c=>({...c,sortable:false}))})
+export function inventoryTable(rows,columns,caption,{columnLayout=false,headerless=false}={}){
+ return dataTable({compact:true,caption,rows,columnLayout,headerless,columns:columns.map(c=>({...c,sortable:false}))})
   .replace('<div class="ui-data-table','<div data-inventory-table class="ui-data-table');
 }
 export function inventoryRowButton(label,attribute,id){
@@ -68,7 +68,7 @@ export function applyInventoryTableHierarchy(host,items,levels,expanded,selected
   if(!body)return membership;
   const byId=new Map([...body.querySelectorAll(rowSelector)].map(control=>[String(rowId(control)),control.closest('tr')]));
   const criteria=levels,tree=stockGroupTree(items.filter(item=>byId.has(String(item.itemId))),criteria);
-  const width=host.querySelector('thead tr').cells.length;
+  const width=host.querySelector('thead tr')?.cells.length||host.querySelectorAll('colgroup col').length;
   const hasDrag=Boolean(host.querySelector('thead [data-table-column="drag"]'));
   const reserveEdit=Boolean(host.querySelector('.stock-table-fixed thead [data-table-column="edit"]'))&&width>3+Number(hasDrag);
   const doc=body.ownerDocument,fragment=doc.createDocumentFragment(),disclosures=[];

@@ -375,21 +375,21 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
   const directTable=()=>{
     if(legacyMobile)return mobileOrderRows();
     if(nativeCombined)return inventoryTable(rows.map((item,index)=>({item,index})),[
-      {key:'select',label:'',narrow:true,render:({item,index})=>compactCheck({disabled:!item.orderCompany,data:'data-order-seed-check="'+index+'"',aria:'Включить в заказ '+item.name})},
+      {key:'select',label:'',width:36,render:({item,index})=>compactCheck({disabled:!item.orderCompany,data:'data-order-seed-check="'+index+'"',aria:'Включить в заказ '+item.name})},
       {key:'identity',label:'Товар',render:({item,index})=>{
         const info=orderDemandLabels(item).balance+' · '+(item.orderCompany?.name||'Нет поставщика');
         return '<span class="inventory-order-seed-name" data-inventory-order-row="'+index+'" title="'+escapeHtml(item.name)+'">'+escapeHtml(item.name)+'</span>'+
           '<small class="ui-list__secondary" data-order-row-supplier title="'+escapeHtml(info)+'">'+escapeHtml(info)+'</small>';
       }},
-      {key:'order-quantity',label:'Кол-во',render:({item,index})=>'<div class="inventory-order-mobile-quantity">'+
+      {key:'order-quantity',label:'Кол-во',width:76,render:({item,index})=>'<div class="inventory-order-mobile-quantity">'+
         field({label:'',name:'orderPackages-'+index,type:'number',min:'1',max:'100000',step:'1',inputmode:'numeric',value:'',disabled:!item.orderCompany,placeholder:orderReceiptUnit(item),aria:'Количество: '+item.name+', '+orderReceiptUnit(item)})+'</div>'},
-      {key:'total',label:'Цена',render:({item,index})=>{
+      {key:'total',label:'Цена',width:70,render:({item,index})=>{
         const price=displayPrice(item);
         return '<input type="hidden" name="orderPrice-'+index+'" value="'+escapeHtml(price==null?'':String(price))+'">'+
           '<div class="inventory-order-mobile-money"><span data-order-unit-price title="Цена за единицу">'+(price==null?'—':escapeHtml(amount(price)))+'</span>'+
           '<strong data-inventory-order-line-total="'+index+'" title="Сумма за выбранное количество">—</strong></div>';
       }}
-    ],'Заказ',{columnLayout:true}).replace('<div ','<div data-order-mobile-list ') .replace('<thead>','<thead class="combined-order-columns" aria-hidden="true">');
+    ],'Заказ',{columnLayout:true,headerless:true}).replace('<div ','<div data-order-mobile-list ');
     const table=inventoryTable(rows.map((item,index)=>({item,index})),[
     {key:'select',label:'',narrow:true,header:()=>compactCheck({data:'data-order-seed-all',aria:'Выбрать все оставшиеся позиции'}),render:({item,index})=>compactCheck({data:'data-order-seed-check="'+index+'"',aria:'Включить в заказ '+item.name})},
     {key:'name',label:'Наименование',render:({item,index})=>'<span class="inventory-order-seed-name" data-inventory-order-row="'+index+'" title="'+escapeHtml(item.name)+'">'+escapeHtml(item.name)+'</span>'+

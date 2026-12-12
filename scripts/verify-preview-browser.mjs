@@ -1421,8 +1421,8 @@ try {
   assert.equal(await combinedRows.locator('[data-order-row-supplier]').filter({hasText:'Второй контрагент'}).count(),2);
   assert.equal(await combinedQ.locator('[data-inventory-order-create]').isVisible(),false);
   for(const key of ['search','filter','sort'])assert.ok(await combinedQ.locator('[data-v2-q-header] [data-order-catalog-'+key+']').isVisible());
-  assert.deepEqual(await combinedTable.locator('thead th').evaluateAll(nodes=>nodes.map(el=>el.dataset.tableColumn)),['select','identity','order-quantity','total']);
-  assert.ok(await combinedTable.locator('thead').evaluate(node=>node.getBoundingClientRect().height<=1),'No visible header on mobile');
+  assert.deepEqual(await combinedTable.locator('colgroup col').evaluateAll(nodes=>nodes.map(el=>el.dataset.tableColumn)),['select','identity','order-quantity','total']);
+  assert.equal(await combinedTable.locator('thead').count(),0,'No header on mobile');
   const combinedWidth=await combinedTable.evaluate(el=>({table:el.getBoundingClientRect().width,container:el.parentElement.clientWidth,scroll:el.parentElement.scrollWidth,minimum:getComputedStyle(el).minWidth,overflow:getComputedStyle(el.parentElement).overflowX}));
   assert.ok(combinedWidth.table<=combinedWidth.container+1&&combinedWidth.scroll<=combinedWidth.container+1,'Four compact columns without horizontal scroll '+JSON.stringify(combinedWidth));
   const firstPaint=combinedRows.filter({hasText:'Тестовый краситель'}).filter({hasText:'Тестовый контрагент'});
