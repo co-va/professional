@@ -2644,8 +2644,13 @@
 /* Mobile purchase order: all four columns fit; the Q body is the vertical scroll owner. */
 .v2-app--workspace .inventory-order-seed-q[data-combined-order] [data-inventory-order-seed-table]>[data-order-mobile-list].ui-data-table{overflow:visible;border-radius:0}
 .v2-app--workspace .inventory-order-seed-q[data-combined-order] [data-order-mobile-list].ui-data-table>table{width:100%;min-width:0;max-width:100%;table-layout:fixed}
-.v2-app--workspace [data-combined-order] [data-order-row-supplier]{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .v2-app--workspace [data-combined-order] [data-inventory-order-quantity-total][hidden]{display:none!important}
 
 .v2-app--workspace .inventory-order-seed-q[data-combined-order] tbody tr:not([data-table-group-level])>td[data-table-column="order-quantity"]{padding-inline:0}
 .v2-app--workspace :is([data-stock-mobile-table-scroll],.inventory-order-seed-q[data-combined-order] [data-order-mobile-list]) tbody tr:not([data-table-group-level])>td>.inventory-order-mobile-quantity{max-height:36px}
+
+.v2-app--workspace [data-combined-order] .combined-order-identity{display:flex;align-items:center;gap:8px;min-width:0}
+.v2-app--workspace [data-combined-order] .combined-order-name{min-width:0}
+.v2-app--workspace [data-combined-order] .combined-order-identity>.ui-compact-check{flex:0 0 var(--ui-compact-size);width:var(--ui-compact-size);min-width:0;gap:0;padding:0}
+.v2-app--workspace [data-combined-order] .combined-order-identity .ui-compact-check__label:empty{display:none}
+.v2-app--workspace [data-combined-order] [data-order-row-balance]{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

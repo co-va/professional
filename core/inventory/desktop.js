@@ -72,7 +72,7 @@ export function applyInventoryTableHierarchy(host,items,levels,expanded,selected
   const hasDrag=Boolean(host.querySelector('thead [data-table-column="drag"]'));
   const reserveEdit=Boolean(host.querySelector('.stock-table-fixed thead [data-table-column="edit"]'))&&width>3+Number(hasDrag);
   const doc=body.ownerDocument,fragment=doc.createDocumentFragment(),disclosures=[];
-  const mobile=Boolean(body.closest('[data-stock-mobile-table-scroll]'));
+  const mobile=!selectGroups||Boolean(body.closest('[data-stock-mobile-table-scroll]'));
   if(!mobile)body.classList.add('list-entries');
   const append=(node,ancestors=[])=>{
     const children=sortedStockChildren(node,criteria);

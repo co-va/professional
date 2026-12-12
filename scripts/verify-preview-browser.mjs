@@ -1402,7 +1402,8 @@ try {
   combinedFixture=true;
   const combinedA=smokeStock.items.find(item=>item.itemId==='smoke-stock-a');
   const combinedB=smokeStock.items.find(item=>item.itemId==='smoke-stock-b');
-  const combinedOffersA=combinedA.supplierOffers,combinedOffersB=combinedB.supplierOffers;
+  const combinedOffersA=combinedA.supplierOffers,combinedOffersB=combinedB.supplierOffers,basePrimary=combinedA.primaryOfferId;
+  combinedA.primaryOfferId='combined-offer-a';
   combinedA.supplierOffers=[{offerId:'combined-offer-a',counterpartyId:'smoke-company',catalogItemId:'smoke-catalog-a',supplier:'Тестовый контрагент',listPrice:100},{offerId:'combined-offer-alternate',counterpartyId:'smoke-company-2',catalogItemId:'smoke-order-alternate',supplier:'Второй контрагент',listPrice:130}];
   combinedB.supplierOffers=[{offerId:'combined-offer-b',counterpartyId:'smoke-company-2',catalogItemId:'smoke-catalog-d',supplier:'Второй контрагент',listPrice:150}];
   combinedB.balanceInThresholdUnit=1;
@@ -1412,26 +1413,26 @@ try {
   const combinedTable=combinedQ.locator('[data-order-mobile-list] table');
   const combinedRows=combinedTable.locator('tbody tr:has([data-order-seed-check])');
   await combinedRows.first().waitFor({state:'attached'});
-  assert.equal(await combinedTable.locator('tbody tr:visible [data-order-seed-check]').count(),3,
-    'Minimum stock offers: '+JSON.stringify(await combinedRows.evaluateAll(rows=>rows.map(row=>({hidden:row.hidden,text:row.innerText.slice(0,200)})))));
+  assert.equal(await combinedTable.locator('tbody tr:visible [data-order-seed-check]').count(),2,
+    'Minimum stock products: '+JSON.stringify(await combinedRows.evaluateAll(rows=>rows.map(row=>({hidden:row.hidden,text:row.innerText.slice(0,200)})))));
   assert.equal(await page.locator('[data-inventory-order-criteria]').count(),0);
   assert.equal(await combinedQ.locator('[name="orderCatalogNote"]').count(),1);
   assert.equal(await combinedQ.locator('[data-order-counterparty-menu],[name="orderSeedSupplier"],[name="orderCatalogMode"]').count(),0);
-  assert.equal(await combinedRows.filter({hasText:'Тестовый краситель'}).count(),2,'Two offers remain separate');
-  assert.equal(await combinedRows.locator('[data-order-row-supplier]').filter({hasText:'Второй контрагент'}).count(),2);
+  assert.equal(await combinedTable.locator('tbody tr:visible').filter({hasText:'Тестовый краситель'}).count(),1,'One row per stock product');
+  assert.equal(await combinedTable.locator('tbody tr:visible').filter({hasText:'Тестовый краситель'}).locator('[data-order-unit-price]').textContent(),'100','Primary supplier price by default');
   assert.equal(await combinedQ.locator('[data-inventory-order-create]').isVisible(),false);
   for(const key of ['search','filter','sort'])assert.ok(await combinedQ.locator('[data-v2-q-header] [data-order-catalog-'+key+']').isVisible());
-  assert.deepEqual(await combinedTable.locator('colgroup col').evaluateAll(nodes=>nodes.map(el=>el.dataset.tableColumn)),['select','identity','order-quantity','total']);
+  assert.deepEqual(await combinedTable.locator('colgroup col').evaluateAll(nodes=>nodes.map(el=>el.dataset.tableColumn)),['identity','order-quantity','total']);
   assert.equal(await combinedTable.locator('thead').count(),0,'No header on mobile');
   const combinedWidth=await combinedTable.evaluate(el=>({table:el.getBoundingClientRect().width,container:el.parentElement.clientWidth,scroll:el.parentElement.scrollWidth,minimum:getComputedStyle(el).minWidth,overflow:getComputedStyle(el.parentElement).overflowX}));
   assert.ok(combinedWidth.table<=combinedWidth.container+1&&combinedWidth.scroll<=combinedWidth.container+1,'Four compact columns without horizontal scroll '+JSON.stringify(combinedWidth));
-  const firstPaint=combinedRows.filter({hasText:'Тестовый краситель'}).filter({hasText:'Тестовый контрагент'});
-  const oxidant=combinedRows.filter({hasText:'Тестовый оксидант'});
+  const firstPaint=combinedRows.filter({has:page.locator('[data-order-unit-price][title$="Тестовый контрагент"]')}).filter({hasText:'Тестовый краситель'});
+  const oxidant=combinedRows.filter({has:page.locator('[data-order-unit-price][title$="Второй контрагент"]')}).filter({hasText:'Тестовый оксидант'});
   const paintQuantity=firstPaint.locator('input[type="number"]'),oxidantQuantity=oxidant.locator('input[type="number"]');
   const quantityGeometry=await paintQuantity.evaluate(input=>{
     const css=getComputedStyle(input),box=input.getBoundingClientRect(),cell=input.closest('td').getBoundingClientRect(),control=input.closest('.inventory-order-mobile-quantity').getBoundingClientRect();
     const cols=[...input.closest('table').querySelectorAll('col')].map(col=>[col.dataset.tableColumn,col.getBoundingClientRect().width,getComputedStyle(col).width]);
-    return {width:box.width,height:box.height,font:css.fontSize,border:css.borderBottomWidth,fits:box.bottom<=Math.min(cell.bottom,control.bottom),cell:cell.width,control:control.width,cols};
+    return {width:box.width,height:box.height,font:css.fontSize,border:css.borderBottomWidth,fits:box.bottom<=Math.min(cell.bottom,control.bottom),cell:cell.width,control:control.width,cols,row:[...input.closest('tr').cells].map(td=>[td.dataset.tableColumn,td.getBoundingClientRect().width,getComputedStyle(td).display]),bodyDisplay:getComputedStyle(input.closest('tbody')).display};
   });
   assert.ok(Math.abs(quantityGeometry.width-70)<=1&&quantityGeometry.height===36&&quantityGeometry.font==='16px'&&quantityGeometry.border==='1px'&&quantityGeometry.fits,'Same field as mobile movements '+JSON.stringify(quantityGeometry));
   assert.equal(await paintQuantity.inputValue(),'','Suggested quantity is not included');
@@ -1446,7 +1447,7 @@ try {
   assert.equal(await combinedTable.locator('tbody tr:visible [data-order-seed-check]').count(),1,'Critical stock is narrower');
   assert.equal(await oxidantQuantity.getAttribute('placeholder'),'1');
   await combinedPick('combinedStockMode','all');
-  assert.equal(await combinedTable.locator('tbody tr:visible [data-order-seed-check]').count(),3,'All suppliers uses the internal stock catalog');
+  assert.equal(await combinedTable.locator('tbody tr:visible [data-order-seed-check]').count(),2,'All suppliers uses the internal stock catalog');
   await combinedPick('combinedSupplier','smoke-company');
   assert.equal(await combinedTable.locator('tbody tr:visible [data-order-seed-check]').count(),1,'A supplier only narrows the stock catalog');
   assert.equal(await combinedRows.filter({hasText:'Гель'}).count(),0,'Supplier-only product is not added here');
@@ -1454,11 +1455,12 @@ try {
   await combinedPick('combinedStockMode','target');
   await combinedPick('combinedSupplier','smoke-company-2');
   assert.equal(await combinedTable.locator('tbody tr:visible [data-order-seed-check]').count(),2);
+  assert.equal(await combinedTable.locator('tbody tr:visible').filter({hasText:'Тестовый краситель'}).locator('[data-order-unit-price]').textContent(),'130','Changing supplier uses its exact quote');
   await combinedPick('combinedSupplier','');
   if(await page.locator('[name="combinedStockMode"]').count())await page.locator('[name="combinedStockMode"]').evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   const combinedSearch=combinedQ.locator('[data-order-catalog-search]');
-  await combinedSearch.fill('второй контрагент');
-  assert.equal(await combinedTable.locator('tbody tr:visible [data-order-seed-check]').count(),2);
+  await combinedSearch.fill('краситель');
+  assert.equal(await combinedTable.locator('tbody tr:visible [data-order-seed-check]').count(),1);
   await combinedSearch.fill('');
   await combinedQ.locator('[name="orderCatalogNote"]').fill('Общий тест');
   await firstPaint.locator('[data-order-seed-check]').check();
@@ -1485,7 +1487,7 @@ try {
   assert.equal(combinedWrites.length,2);
   assert.deepEqual(combinedWrites.map(order=>[order.supplier,order.note,...order.lines.map(line=>[line.offerId,line.packages])]).sort((a,b)=>a[0].localeCompare(b[0],'ru')),
     [['Второй контрагент','Общий тест',['combined-offer-b',3]],['Тестовый контрагент','Общий тест',['combined-offer-a',2]]]);
-  combinedFixture=false;combinedA.supplierOffers=combinedOffersA;combinedB.supplierOffers=combinedOffersB;delete combinedB.balanceInThresholdUnit;
+  combinedFixture=false;combinedA.primaryOfferId=basePrimary;combinedA.supplierOffers=combinedOffersA;combinedB.supplierOffers=combinedOffersB;delete combinedB.balanceInThresholdUnit;
   smokeStock.orders=smokeStock.orders.filter(row=>!row.orderId.startsWith('77881234-9abc-4def-8123-123456789ab'));
   await openMobileWarehouseSection('counterparties');
   console.log('PASS: mobile Orders opens a shared supplier table, switches stock and supplier, and creates exact separate orders');
