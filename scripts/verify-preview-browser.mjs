@@ -529,6 +529,16 @@ try {
         return r.fulfill({status:200,contentType:format==='xlsx'?'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':'application/pdf',
           headers:{'content-disposition':'attachment; filename="order.'+format+'"'},body:'synthetic order export'});
       }
+      if(combinedFixture&&url.pathname.endsWith('/inventory/orders/77881234-9abc-4def-8123-123456789ab90')&&r.request().method()==='PUT'){
+        const order=smokeStock.orders.find(row=>row.orderId===url.pathname.split('/').at(-1));
+        const payload=r.request().postDataJSON();
+        order.note=payload.note;
+        order.lines=payload.lines.map(line=>({...order.lines.find(row=>row.itemId===line.itemId),
+          name:smokeStock.items.find(row=>row.itemId===line.itemId)?.name,...line}));
+        order.total=order.lines.reduce((sum,line)=>sum+line.packages*line.packPrice,0);
+        order.updatedAt=new Date(Date.parse(order.updatedAt)+1000).toISOString();
+        return r.fulfill({status:200,json:smokeStock});
+      }
       if(combinedFixture&&/\/inventory\/orders\/77881234-9abc-4def-8123-123456789ab\d+\/note$/.test(url.pathname)&&r.request().method()==='PATCH'){
         const order=smokeStock.orders.find(row=>row.orderId===url.pathname.split('/').at(-2));
         const body=r.request().postDataJSON();orderNoteWrites.push(body);
@@ -2031,21 +2041,41 @@ try {
   const desktopOrder=desktopPage.locator('[data-v2-z-layer]').filter({has:desktopPage.locator('[data-inventory-order-z-lines][data-inventory-desktop-table]')});
   const desktopLines=desktopOrder.locator('[data-inventory-order-z-lines]');
   await desktopLines.waitFor({state:'visible'});
-  assert.deepEqual((await desktopLines.locator('thead th').allTextContents()).map(text=>text.trim()),['','Наименование','Артикул','Кол-во','Цена','Сумма']);
+  assert.deepEqual((await desktopLines.locator('thead th').allTextContents()).map(text=>text.trim()),['','Наименование','Артикул','Кол-во','Цена','Сумма','']);
   assert.equal(await desktopLines.locator('tbody tr').count(),2);
-  assert.match(await desktopOrder.locator('[data-order-document-totals]').textContent(),/2 поз.*3 шт.*415/);
-  assert.equal(await desktopOrder.locator('[data-order-document-note]').textContent(),'Проверка десктопа');
-  assert.equal(await desktopOrder.locator('[data-order-z-add]').count(),0,'No Add outside the editor');
+  assert.deepEqual(await desktopOrder.locator('[data-order-column-total]').allTextContents(),['2 поз.','3 шт.','415 ₽']);
+  assert.equal(await desktopOrder.locator('[name="orderDesktopNote"]').inputValue(),'Проверка десктопа');
+  assert.equal(await desktopOrder.locator('[data-order-z-edit],[data-order-z-save],[data-order-document-totals-label]').count(),0);
   const documentLayout=await desktopOrder.evaluate(node=>{
     const rect=selector=>node.querySelector(selector).getBoundingClientRect();
-    const meta=rect('[data-order-document-meta]'),totals=rect('.ui-table-totals'),table=rect('[data-v2-body-scrollport]');
-    const exportButton=rect('[data-order-z-export]'),pay=rect('[data-order-z-pay]'),edit=rect('[data-order-z-edit]');
-    return {readable:getComputedStyle(node.querySelector('[data-order-document-totals]')).color===getComputedStyle(node.querySelector('[data-order-document-totals-label]')).color,
-      shareAbove:exportButton.bottom<=pay.top,editLeft:edit.right<pay.left,
-      paired:rect('[data-order-document-date]').left-rect('[data-order-document-number]').right<=16&&rect('[data-order-document-totals]').left-rect('[data-order-document-totals-label]').right<=16,
-      metaGap:totals.top-meta.bottom,tableGap:table.top-totals.bottom};
+    const share=rect('[data-order-z-export]'),pay=rect('[data-order-z-pay]'),add=rect('[data-order-z-add]');
+    const pairs=[...node.querySelectorAll('[data-order-desktop-meta-cell]')].map(cell=>cell.firstElementChild.getBoundingClientRect().top);
+    const aligned=['name','quantity','total'].every(key=>{
+      const a=rect('[data-order-column-total="'+key+'"]'),b=rect('thead [data-table-column="'+key+'"]');
+      return Math.abs(a.left-b.left)<2&&Math.abs(a.width-b.width)<2&&a.bottom<=b.top;
+    });
+    return {sameLine:Math.abs(share.top-pay.top)<=3&&Math.abs(add.top-pay.top)<=4,
+      order:share.right<pay.left&&pay.right<=add.left,meta:pairs.length===6&&pairs.every(top=>Math.abs(top-pairs[0])<2),aligned};
   });
-  assert.ok(documentLayout.readable&&documentLayout.shareAbove&&documentLayout.editLeft&&documentLayout.paired&&documentLayout.metaGap>=8&&documentLayout.tableGap>=8,JSON.stringify(documentLayout));
+  assert.ok(Object.values(documentLayout).every(Boolean),JSON.stringify(documentLayout));
+  assert.ok(await desktopOrder.locator('[data-order-z-pay].ui-button--secondary').isVisible());
+  const qty=desktopLines.locator('[name="orderZ-packages-0"]'),unitPrice=desktopLines.locator('[name="orderZ-packPrice-0"]');
+  const draftFixture=()=>smokeStock.orders.find(row=>row.orderId===desktopOrderId);
+  await Promise.all([desktopPage.waitForResponse(response=>response.request().method()==='PUT'&&response.url().endsWith(desktopOrderId)),(async()=>{await qty.fill('3');await qty.press('Enter');})()]);
+  assert.equal(draftFixture().lines[0].packages,3);
+  assert.equal(await desktopOrder.locator('[data-order-column-total="quantity"]').textContent(),'4 шт.');
+  await Promise.all([desktopPage.waitForResponse(response=>response.request().method()==='PUT'&&response.url().endsWith(desktopOrderId)),(async()=>{await unitPrice.fill('140');await unitPrice.press('Enter');})()]);
+  assert.equal(draftFixture().lines[0].packPrice,140);
+  await desktopOrder.locator('[data-order-z-add]').click();
+  const addSearch=desktopPage.locator('[data-order-add-search]');
+  await addSearch.waitFor({state:'visible'});
+  assert.equal(await desktopPage.locator('[data-order-add-item]').count()>0,true);
+  await Promise.all([desktopPage.waitForResponse(response=>response.request().method()==='PUT'&&response.url().endsWith(desktopOrderId)),desktopPage.locator('[data-order-add-item]').first().click()]);
+  assert.equal(draftFixture().lines.length,3);
+  await Promise.all([desktopPage.waitForResponse(response=>response.request().method()==='PUT'&&response.url().endsWith(desktopOrderId)),desktopLines.locator('[data-order-z-remove]').last().click()]);
+  assert.equal(draftFixture().lines.length,2);
+  await unitPrice.fill('130');await qty.fill('2');
+  await Promise.all([desktopPage.waitForResponse(response=>response.request().method()==='PUT'&&response.url().endsWith(desktopOrderId)),qty.press('Enter')]);
   await desktopOrder.locator('[data-order-z-export]').click();
   const desktopShare=desktopPage.locator('[data-order-export-format="pdf"]');
   await desktopShare.waitFor({state:'visible'});
@@ -2060,12 +2090,9 @@ try {
   assert(await desktopOrder.locator('[data-order-z-pay]').isVisible());
   await captureFixturePayment('Д-01',false,desktopOrder,true,desktopPage);
   assert.match(await desktopOrder.locator('[data-order-document-invoice]').textContent(),/Д-01/);
-  await desktopOrder.locator('[data-order-z-invoice]').click();
-  const desktopInvoice=desktopPage.locator('[data-inventory-order-invoice]');
-  await desktopInvoice.waitFor({state:'visible'});
-  assert.equal(await desktopInvoice.locator('table thead').count(),1);
-  assert.equal(await desktopInvoice.locator('[name="inventoryOrderEditNote"]').inputValue(),'Проверка десктопа');
-  await desktopInvoice.evaluate(node=>node.closest('[data-modal]')?.v2Close?.());
+  assert.equal(await desktopOrder.locator('[data-order-z-invoice]').count(),0);
+  assert.equal(await desktopOrder.locator('[name="orderDesktopNote"]').inputValue(),'Проверка десктопа');
+  assert.equal(await desktopLines.locator('[name="orderZ-packPrice-0"]').inputValue(),'130');
   await desktopOrder.locator('[data-order-z-receive]').click();
   await desktopPage.locator('[data-inventory-order-receive-save]').click();
   const desktopUndo=desktopOrder.locator('[data-order-z-cancel-receipt]');
@@ -2218,31 +2245,16 @@ try {
   await legacyDocument.waitFor({state:'visible'});
   assert.equal(await legacyDocument.locator('table').count(),1);
   const orderZ=legacyDocument.locator('xpath=ancestor::*[@data-v2-z-layer][1]');
-  assert.equal(await orderZ.locator('[data-order-z-add]').count(),0,'Add is only available in the editor');
-  assert.ok(await orderZ.locator('[data-order-link-open]').isVisible(),'Explicit counterparty assignment');
-  assert.equal(await orderZ.locator('[data-order-link-open]').count(),1);
-  assert.equal(await orderZ.locator('[data-order-z-menu],[data-inventory-order-z-menu]').count(),0);
-  assert.ok(await orderZ.locator('[data-order-z-edit]').evaluate(node=>node.classList.contains('ui-compact-button--bulk')));
-  assert.equal(await orderZ.locator('[data-order-z-edit]').evaluate(node=>getComputedStyle(node).backgroundColor),'rgba(0, 0, 0, 0)','Inactive editor is a plain icon');
-  await orderZ.locator('[data-order-z-edit]').click();
-  const linkSave=page.locator('[data-order-link-save]');
-  await linkSave.waitFor({state:'visible'});
-  await page.locator('[name="orderLinkCompany"]').locator('..').locator('[data-ui-select-trigger]').click();
-  await page.locator('[data-ui-selector] [data-ui-select-option][data-value="smoke-company"]').click();
-  await linkSave.click();
-  await linkSave.waitFor({state:'detached',timeout:15000});
-  assert.deepEqual(orderAssociationWrite,{counterpartyId:'smoke-company'});
-  assert.equal(smokeStock.orders.find(row=>row.orderId==='smoke-legacy-order').lines[0].packages,2);
+  assert.equal(await orderZ.locator('[data-order-z-add]').count(),0,'Link a supplier before adding positions');
+  assert.equal(await orderZ.locator('[data-order-z-edit],[data-order-z-save]').count(),0);
+  await orderZ.locator('[data-order-link-open]').click();
+  const supplierOption=page.locator('[data-order-supplier-option]').filter({hasText:'Тестовый контрагент'});
+  await supplierOption.click();
   await legacyDocument.locator('[name="orderZ-packages-0"]').waitFor({state:'visible'});
-  assert.equal(await legacyDocument.locator('[name="orderZ-packages-0"]').inputValue(),'2','Editor resumes after confirmed association');
+  assert.deepEqual(orderAssociationWrite,{counterpartyId:'smoke-company'});
+  assert.equal(await legacyDocument.locator('[name="orderZ-packages-0"]').inputValue(),'2');
   assert.equal(await legacyDocument.locator('[name="orderZ-packPrice-0"]').inputValue(),'100');
-  assert.ok(await orderZ.locator('[data-order-z-add]').isVisible(),'Add is visible in the editor');
-  assert.equal(await orderZ.locator('[data-order-z-pay],[data-order-z-export]').count(),0,'Viewing actions never compete with editor controls');
-  assert.equal(await orderZ.locator('[data-order-z-edit]').getAttribute('aria-pressed'),'true');
-  assert.notEqual(await orderZ.locator('[data-order-z-edit]').evaluate(node=>getComputedStyle(node).backgroundColor),'rgba(0, 0, 0, 0)','Active editor is visibly selected');
-  await orderZ.locator('[data-order-z-edit]').click();
-  assert.equal(await legacyDocument.locator('[name="orderZ-packages-0"]').count(),0);
-  assert.equal(await orderZ.locator('[data-order-z-edit]').evaluate(node=>getComputedStyle(node).backgroundColor),'rgba(0, 0, 0, 0)','Editor returns to the plain icon');
+  assert.ok(await orderZ.locator('[data-order-z-add]').isVisible());
   assert.ok(await orderZ.locator('[data-order-z-pay]').isEnabled());
   await legacyDocument.evaluate(node=>node.closest('[data-v2-z-layer]')?.v2Close?.());
   await legacyDocument.waitFor({state:'detached'});
