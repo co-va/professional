@@ -2035,6 +2035,16 @@ try {
   assert.equal(await desktopLines.locator('tbody tr').count(),2);
   assert.match(await desktopOrder.locator('[data-order-document-totals]').textContent(),/2 поз.*3 шт.*415/);
   assert.equal(await desktopOrder.locator('[data-order-document-note]').textContent(),'Проверка десктопа');
+  assert.equal(await desktopOrder.locator('[data-order-z-add]').count(),0,'No Add outside the editor');
+  const documentLayout=await desktopOrder.evaluate(node=>{
+    const rect=selector=>node.querySelector(selector).getBoundingClientRect();
+    const meta=rect('[data-order-document-meta]'),totals=rect('.ui-table-totals'),table=rect('[data-v2-body-scrollport]');
+    const exportButton=rect('[data-order-z-export]'),pay=rect('[data-order-z-pay]'),edit=rect('[data-order-z-edit]');
+    return {readable:getComputedStyle(node.querySelector('[data-order-document-totals]')).color===getComputedStyle(node.querySelector('[data-order-document-totals-label]')).color,
+      shareAbove:exportButton.bottom<=pay.top,editLeft:edit.right<pay.left,
+      metaGap:totals.top-meta.bottom,tableGap:table.top-totals.bottom};
+  });
+  assert.ok(documentLayout.readable&&documentLayout.shareAbove&&documentLayout.editLeft&&documentLayout.metaGap>=8&&documentLayout.tableGap>=8,JSON.stringify(documentLayout));
   await desktopOrder.locator('[data-order-z-export]').click();
   const desktopShare=desktopPage.locator('[data-order-export-format="pdf"]');
   await desktopShare.waitFor({state:'visible'});
@@ -2207,12 +2217,12 @@ try {
   await legacyDocument.waitFor({state:'visible'});
   assert.equal(await legacyDocument.locator('table').count(),1);
   const orderZ=legacyDocument.locator('xpath=ancestor::*[@data-v2-z-layer][1]');
-  const orderTools=()=>orderZ.locator('[data-v2-z-header-content] .people-desktop-actions button').evaluateAll(nodes=>nodes.filter(node=>!node.hidden).map(node=>Array.from(node.attributes).find(a=>a.name.startsWith('data-order-z-'))?.name));
+  assert.equal(await orderZ.locator('[data-order-z-add]').count(),0,'Add is only available in the editor');
   assert.ok(await orderZ.locator('[data-order-link-open]').isVisible(),'Explicit counterparty assignment');
   assert.equal(await orderZ.locator('[data-order-link-open]').count(),1);
   assert.equal(await orderZ.locator('[data-order-z-menu],[data-inventory-order-z-menu]').count(),0);
   assert.ok(await orderZ.locator('[data-order-z-edit]').evaluate(node=>node.classList.contains('ui-compact-button--bulk')));
-  assert.equal(await orderZ.locator('[data-order-z-edit]').evaluate(node=>getComputedStyle(node).backgroundColor),'rgb(255, 255, 255)','Inactive editor is white');
+  assert.equal(await orderZ.locator('[data-order-z-edit]').evaluate(node=>getComputedStyle(node).backgroundColor),'rgba(0, 0, 0, 0)','Inactive editor is a plain icon');
   await orderZ.locator('[data-order-z-edit]').click();
   const linkSave=page.locator('[data-order-link-save]');
   await linkSave.waitFor({state:'visible'});
@@ -2225,15 +2235,13 @@ try {
   await legacyDocument.locator('[name="orderZ-packages-0"]').waitFor({state:'visible'});
   assert.equal(await legacyDocument.locator('[name="orderZ-packages-0"]').inputValue(),'2','Editor resumes after confirmed association');
   assert.equal(await legacyDocument.locator('[name="orderZ-packPrice-0"]').inputValue(),'100');
-  assert.deepEqual(await orderTools(),['data-order-z-pay','data-order-z-export','data-order-z-edit','data-order-z-add'],'Linked toolbar: payment appears, no duplicate supplier action');
-  assert.equal(await orderZ.locator('[data-order-z-pay]').isEnabled(),false,'Payment disabled while editing');
-  assert.equal(await orderZ.locator('[data-order-z-add]').evaluate(node=>getComputedStyle(node).backgroundColor),'rgb(224, 214, 214)');
-  assert.equal(await orderZ.locator('[data-order-z-pay]').evaluate(node=>getComputedStyle(node).backgroundColor),'rgb(224, 214, 214)');
+  assert.ok(await orderZ.locator('[data-order-z-add]').isVisible(),'Add is visible in the editor');
+  assert.equal(await orderZ.locator('[data-order-z-pay],[data-order-z-export]').count(),0,'Viewing actions never compete with editor controls');
   assert.equal(await orderZ.locator('[data-order-z-edit]').getAttribute('aria-pressed'),'true');
-  assert.equal(await orderZ.locator('[data-order-z-edit]').evaluate(node=>getComputedStyle(node).backgroundColor),'rgb(224, 214, 214)','Active editor uses the Stock active state');
+  assert.notEqual(await orderZ.locator('[data-order-z-edit]').evaluate(node=>getComputedStyle(node).backgroundColor),'rgba(0, 0, 0, 0)','Active editor is visibly selected');
   await orderZ.locator('[data-order-z-edit]').click();
   assert.equal(await legacyDocument.locator('[name="orderZ-packages-0"]').count(),0);
-  assert.equal(await orderZ.locator('[data-order-z-edit]').evaluate(node=>getComputedStyle(node).backgroundColor),'rgb(255, 255, 255)','Editor returns to white');
+  assert.equal(await orderZ.locator('[data-order-z-edit]').evaluate(node=>getComputedStyle(node).backgroundColor),'rgba(0, 0, 0, 0)','Editor returns to the plain icon');
   assert.ok(await orderZ.locator('[data-order-z-pay]').isEnabled());
   await legacyDocument.evaluate(node=>node.closest('[data-v2-z-layer]')?.v2Close?.());
   await legacyDocument.waitFor({state:'detached'});
