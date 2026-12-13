@@ -21,12 +21,13 @@ import { planStockCard } from './stock-card-plan.mjs';
 import { planCatalogPeriod, planCatalogRevision, planCatalogRelinks } from './catalog-revision-plan.mjs';
 import { planCounterpartyCard, planCounterpartyActivePriceList, planCounterpartyDiscounts } from './counterparty-plan.mjs';
 import { planStockTransfer } from './stock-transfer-plan.mjs';
-import {planPurchaseOrderItems,planOrderSupplier,planPurchaseOrderReceipt,planSupplierReturn,planPurchaseOrderPayment,planSupplierClaimSettlement} from './purchase-order-plan.mjs';
+import {planPurchaseOrderItems,planOrderSupplier,planPurchaseOrderReceipt,planSupplierReturn,planPurchaseOrderPayment,planSupplierClaimSettlement,planPurchaseOrderReceiptReversal} from './purchase-order-plan.mjs';
 
 const planners = Object.freeze({
   'lines': planPurchaseOrderItems,
   'supplier': planOrderSupplier,
   'receipt': planPurchaseOrderReceipt,
+  'receipt-reversal': planPurchaseOrderReceiptReversal,
   'return': planSupplierReturn,
   'pay': planPurchaseOrderPayment,
   'claim-settlement': planSupplierClaimSettlement,
