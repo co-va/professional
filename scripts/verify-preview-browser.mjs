@@ -537,7 +537,7 @@ try {
         const order=smokeStock.orders.find(row=>row.orderId===url.pathname.split('/').at(-2));
         const body=r.request().postDataJSON();orderPaymentWrites.push(body);
         assert.equal(order.status,'formed');
-        Object.assign(order,{supplierInvoiceNumber:body.supplierInvoiceNumber||'',financeOperationId:'mock-expense-'+order.orderId,status:'paid',updatedAt:'2026-01-03T12:00:00Z'});
+        Object.assign(order,{supplierInvoiceNumber:body.supplierInvoiceNumber||'',paymentAllocations:body.paymentAllocations||[],financeOperationId:'mock-expense-'+order.orderId,status:'paid',updatedAt:'2026-01-03T12:00:00Z'});
         return r.fulfill({status:200,json:smokeStock});
       }
       if(combinedFixture&&/\/inventory\/orders\/77881234-9abc-4def-8123-123456789ab\d+$/.test(url.pathname)&&r.request().method()==='PUT'){
@@ -548,7 +548,7 @@ try {
       }
       if(url.pathname.endsWith('/inventory/orders')&&r.request().method()==='POST'&&combinedFixture){
         const body=r.request().postDataJSON();combinedWrites.push(body);
-        smokeStock.orders.push({orderId:'77881234-9abc-4def-8123-123456789ab'+combinedWrites.length,status:'formed',createdAt:'2026-01-03T10:00:00Z',updatedAt:'2026-01-03T10:00:00Z',supplierInvoiceNumber:'',total:body.lines.reduce((sum,line)=>sum+line.packages*line.packPrice,0),...body});
+        smokeStock.orders.push({orderId:'77881234-9abc-4def-8123-123456789ab'+combinedWrites.length,status:'formed',createdAt:'2026-01-03T10:00:00Z',updatedAt:'2026-01-03T10:00:00Z',supplierInvoiceNumber:'',paymentAllocationsSupported:true,total:body.lines.reduce((sum,line)=>sum+line.packages*line.packPrice,0),...body});
         return r.fulfill({status:200,json:smokeStock});
       }
       if(url.pathname.endsWith('/inventory/orders')&&r.request().method()==='POST'&&!hiddenFlag){
@@ -1658,15 +1658,36 @@ try {
   assert.match(sharedOrder?.name||'',/^zakaz_[A-F0-9]+\.pdf$/);
   assert.equal(sharedOrder.body,'synthetic order export');
   await page.evaluate(()=>{delete navigator.canShare;delete navigator.share;});
-  const captureFixturePayment=async number=>{
+  const captureFixturePayment=async (number,split=false)=>{
     await formedDocument.locator('[data-order-action="pay"]').click();
     const numberField=page.locator('[name="inventoryOrderSupplierInvoiceNumber"]');
     await numberField.waitFor({state:'visible'});
     assert.equal(await numberField.getAttribute('required'),null);
     if(number)await numberField.fill(number);
-    await page.locator('[name="inventoryOrderWallet"]').locator('..').locator('[data-ui-select-trigger]').click();
-    await page.locator('[data-ui-selector] [data-ui-select-option][data-value="smoke-wallet-0"]').click();
-    await page.locator('[data-inventory-order-pay-save]').click();
+    const payment=page.locator('[data-inventory-order-payment]');
+    assert.equal(await payment.evaluate(node=>!!node.closest('.modal--x')),true);
+    const rows=payment.locator('[data-payment-allocation-row]');
+    const wallet=async(index,id)=>{
+      await rows.nth(index).locator('[data-ui-select-trigger]').click();
+      await page.locator('[data-ui-selector] [data-ui-select-option][data-value="wallet:'+id+'"]').click();
+    };
+    const submit=payment.locator('[data-inventory-order-pay-save]');
+    const parse=value=>Number(value.replace(/\s/g,'').replace(',','.'));
+    const firstAmount=rows.first().locator('[data-payment-allocation-amount]');
+    const total=parse(await firstAmount.inputValue());
+    assert(total>0);
+    assert(await submit.isDisabled());
+    await wallet(0,'smoke-wallet-0');
+    if(split){
+      await firstAmount.fill(String(total+1));
+      assert(await submit.isDisabled(),'Overpayment must not be posted');
+      await firstAmount.fill('100');
+      assert(await submit.isDisabled(),'Partial draft must not be posted');
+      assert.equal(await rows.count(),2);
+      assert.equal(parse(await rows.nth(1).locator('[data-payment-allocation-amount]').inputValue()),total-100);
+      await wallet(1,'smoke-wallet-1');
+    }
+    await submit.click();
     await numberField.waitFor({state:'detached'});
     await formedDocument.locator('[data-order-action="receive"]').waitFor({state:'visible'});
   };
@@ -1678,6 +1699,10 @@ try {
   const paidNoteField=page.locator('[name="inventoryOrderEditNote"]');
   await paidNoteField.waitFor({state:'visible'});
   assert.equal(await paidNoteField.inputValue(),'Общий тест');
+  const shortHeight=await paidNoteField.evaluate(node=>node.getBoundingClientRect().height);
+  assert(shortHeight<=49,'Short note must begin at one-line height');
+  await paidNoteField.fill('Первая строка\nВторая строка\nТретья строка');
+  assert(await paidNoteField.evaluate(node=>node.getBoundingClientRect().height)>shortHeight,'Long note grows');
   await paidNoteField.fill('Уточнение после оплаты');
   await page.locator('[data-v2-q-header] [data-inventory-invoice-save]').click();
   await paidNoteField.waitFor({state:'detached'});
@@ -1795,9 +1820,11 @@ try {
   assert.equal(await formedDocument.locator('[data-order-action="pay"]').isVisible(),true);
   const transferNotice=page.getByText('Позиции перенесены',{exact:true});
   if(await transferNotice.isVisible())await transferNotice.evaluate(node=>node.closest('[data-modal]')?.v2Close?.());
-  await captureFixturePayment('0007/Б-26');
+  await captureFixturePayment('0007/Б-26',true);
   assert.equal(orderPaymentWrites.length,2);
   assert.equal(orderPaymentWrites[1].supplierInvoiceNumber,'0007/Б-26');
+  assert.deepEqual(orderPaymentWrites[1].paymentAllocations.map(row=>[row.walletId,row.amount]),
+    [['smoke-wallet-0',100],['smoke-wallet-1',740]]);
   assert.equal(await formedDocument.locator('[data-order-document-invoice]').textContent(),'Номер счёта: 0007/Б-26');
   assert.match(await formedDocument.locator('[data-order-document-note]').textContent(),/Забрать после обеда/);
   console.log('PASS: optional supplier invoice with leading zeros, payment without it, and note edits without line or payment writes');

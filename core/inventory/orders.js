@@ -3,7 +3,7 @@ import {inventoryDesktop,inventoryDesktopHeader,inventoryDesktopFilter,inventory
 import {
   actionBlock, button, compactButton, datePicker, emptyState, field, textareaField, initDatePickers,
   modal, mountModal, mountV2ZLayer, openNotice, setV2ZHeaderRows,
-  select, list, twoColumnLayout, v2ListEntries, v2ListEntry, v2ZLayer,
+  select, list, twoColumnLayout, paymentMethods, initPaymentMethods, v2ListEntries, v2ListEntry, v2ZLayer,
   workspaceHeaderContext, v2Section,
 } from '../../ui/ui.js';
 import { canUseCapability } from '../access.js';
@@ -1571,7 +1571,7 @@ function openInventoryOrderInvoice(root, orderId, onSaved = () => {}, companies 
     (paid?select({label:'Контрагент',name:'invoiceCompany',value:String(companyId),options:[{value:'',label:'Выберите контрагента'},...companies.map(company=>({value:String(company.id),label:company.name}))]}):'')+
     (mobile&&!paid?'<div data-order-editor-add>'+stockChoices()+'</div>':'')+
     (mobile&&typeof order.supplierInvoiceNumber==='string'&&order.updatedAt
-      ?textareaField({label:'Примечание',name:'inventoryOrderEditNote',value:order.note||'',rows:2,maxlength:'4096'}):'')+
+      ?textareaField({label:'Примечание',name:'inventoryOrderEditNote',value:order.note||'',rows:1,maxlength:'4096'}):'')+
     '<div data-inventory-invoice-rows>'+(mobile?mobileTable():lines.map(rowMarkup).join(''))+'</div>'+
     (paid?field({label:'Фактически оплачено, ₽',name:'invoicePaidTotal',type:'number',min:'0',step:'0.01',inputmode:'decimal',value:order.total}):'')+
     (mobile?'<div class="ui-table-totals" data-table-totals-align="end"><output data-inventory-invoice-total></output></div>':'<p data-inventory-invoice-total></p>')+
@@ -1584,6 +1584,18 @@ function openInventoryOrderInvoice(root, orderId, onSaved = () => {}, companies 
   const host=layer.querySelector('[data-inventory-invoice-rows]');
   const addHost=form.querySelector('[data-order-editor-add]');
   const noteInput=form.querySelector('[name="inventoryOrderEditNote"]');
+  if(noteInput) {
+    // Match the resting height of the shared single-line field; grow on actual text.
+    noteInput.style.minHeight='var(--ui-field-height)';
+    noteInput.style.resize='none';
+    const fitNote=()=>{
+      noteInput.style.height='auto';
+      const style=getComputedStyle(noteInput);
+      noteInput.style.height=Math.ceil(noteInput.scrollHeight+parseFloat(style.borderTopWidth)+parseFloat(style.borderBottomWidth))+'px';
+    };
+    noteInput.addEventListener('input',fitNote);
+    fitNote();
+  }
   const currentNote=()=>String(noteInput?noteInput.value:order.note||'').trim();
   if(mobile){
     moveDesktopQTool(save,{compactHeader:true,titleBelow:true});
@@ -1869,41 +1881,83 @@ function openInventoryOrderZ(root, orderId) {
     submit?.addEventListener('click',()=>saveSupplier(companies.find(row=>String(row.id)===popup.querySelector('[name="orderLinkCompany"]')?.value)));
     options.forEach(control=>control.addEventListener('click',()=>saveSupplier(companies[Number(control.dataset.orderSupplierOption)])));
   };
-  const openPayQ = async () => {
+  let paymentOpening=false, paymentPopup=null, paymentSaving=false;
+  const openPay = async () => {
+    if(paymentOpening||paymentPopup?.isConnected||paymentSaving)return;
     let wallets = [];
+    paymentOpening=true;
     try { wallets = await loadWalletCatalog(); }
     catch (error) { openNotice({ message: String(error?.message || 'Кошельки недоступны') }); return; }
+    finally { paymentOpening=false; }
     if (!wallets.length) return openNotice({ message: 'В кассе нет кошельков для оплаты.' });
-    if(!layer.isConnected||current()?.status!=='formed')return;
-    const invoiceSupported=typeof current().supplierInvoiceNumber==='string';
-    const popup = mountModal(layer, modal(`<div class="form-grid">
+    const order=current();
+    if(!layer.isConnected||order?.status!=='formed')return;
+    const total=Number(order.total);
+    const cents=value=>Math.round(Number(value)*100);
+    if(!Number.isFinite(total)||cents(total)<=0)return openNotice({message:'Для оплаты укажите цены в заказе.'});
+    const invoiceSupported=typeof order.supplierInvoiceNumber==='string';
+    const splitSupported=order.paymentAllocationsSupported===true;
+    const popup = mountModal(document.body, modal(`<div class="compact-form record-payment-entry-x" data-inventory-order-payment>
       ${invoiceSupported?field({label:'Номер счёта',name:'inventoryOrderSupplierInvoiceNumber',maxlength:'128',autocomplete:'off'}):''}
-      ${select({ label: 'Кошелёк', name: 'inventoryOrderWallet', value: '', options: [
-        { value: '', label: 'Выберите кошелёк' },
-        ...wallets.map(wallet => ({ value: wallet.id, label: wallet.name })),
-      ] })}
-      <p class="form-error" role="status" data-inventory-order-pay-error></p>
-      ${actionBlock(button('Оплатить', { data: 'data-inventory-order-pay-save' }))}
-    </div>`, { variant: 'q', title: 'Оплата заказа' }));
-    if (!popup) return;
-    const submit = popup.querySelector('[data-inventory-order-pay-save]');
-    submit?.addEventListener('click', async () => {
-      const id = popup.querySelector('[name="inventoryOrderWallet"]')?.value || '';
-      const wallet = wallets.find(row => row.id === id);
-      if (!wallet || current()?.status !== 'formed') return;
-      submit.disabled = true;
-      const supplierInvoiceNumber=String(popup.querySelector('[name="inventoryOrderSupplierInvoiceNumber"]')?.value||'').trim();
-      try {
-        await payInventoryPurchaseOrder(orderId, {
-          walletId: wallet.id, walletName: wallet.name, paidAt: new Date().toISOString(),
+      ${paymentMethods({wallets,total,showAction:false})}
+      <p class="form-error" role="status" data-inventory-order-pay-error hidden></p>
+      ${actionBlock(button('Оплатить',{data:'data-inventory-order-pay-save',disabled:true}))}
+    </div>`,{variant:'x',surface:'app',title:'Оплата заказа',className:'modal--form-sheet'}));
+    if(!popup)return;
+    paymentPopup=popup;
+    const submit=popup.querySelector('[data-inventory-order-pay-save]');
+    const errorHost=popup.querySelector('[data-inventory-order-pay-error]');
+    const methods=popup.querySelector('[data-payment-methods]');
+    const invoice=popup.querySelector('[name="inventoryOrderSupplierInvoiceNumber"]');
+    let selection=null;
+    const errorMessage=msg=>{errorHost.textContent=msg;errorHost.hidden=!msg;};
+    const byWallet=rows=>{
+      const result=new Map();
+      for(const row of rows||[]){
+        const first=result.get(row.walletId);
+        result.set(row.walletId,{walletId:row.walletId,walletName:row.walletName,amount:((first?cents(first.amount):0)+cents(row.amount))/100});
+      }
+      return [...result.values()];
+    };
+    const exact=()=>selection?.valid&&selection.allocations.every(row=>cents(row.amount)>0)
+      &&selection.allocations.reduce((sum,row)=>sum+cents(row.amount),0)===cents(total);
+    const allocation=initPaymentMethods(methods,{showTips:false,onChange(value){
+      selection=value;
+      if(paymentSaving)return;
+      const split=byWallet(value.allocations).length>1;
+      submit.disabled=!exact()||(split&&!splitSupported);
+      errorMessage(value.tips>0.009?'Сумма превышает итог заказа.':split&&!splitSupported?'Разделение оплаты пока недоступно.':'');
+    }});
+    submit.addEventListener('click',async()=>{
+      if(paymentSaving||!popup.isConnected||!exact())return;
+      const chosen=byWallet(selection.allocations);
+      if(!chosen.length||(chosen.length>1&&!splitSupported))return;
+      const latest=current();
+      if(latest?.status!=='formed'||latest.updatedAt!==order.updatedAt||cents(latest.total)!==cents(total)){
+        errorMessage('Заказ изменился. Откройте оплату заново.');return;
+      }
+      paymentSaving=true;
+      submit.disabled=true;
+      methods.inert=true;
+      if(invoice)invoice.disabled=true;
+      const supplierInvoiceNumber=String(invoice?.value||'').trim();
+      try{
+        await payInventoryPurchaseOrder(orderId,{
+          walletId:chosen[0].walletId,walletName:chosen[0].walletName,paidAt:new Date().toISOString(),
+          ...(splitSupported?{paymentAllocations:chosen,expectedUpdatedAt:order.updatedAt}:{}),
           ...(invoiceSupported&&supplierInvoiceNumber?{supplierInvoiceNumber}:{}),
         });
         popup.v2Close?.();
         saveAndRefresh();
-      } catch (error) {
-        popup.querySelector('[data-inventory-order-pay-error]').textContent = String(error?.message || 'Не удалось оплатить.');
-        if (submit.isConnected) submit.disabled = false;
-      }
+      }catch(error){
+        paymentSaving=false;
+        if(popup.isConnected){
+          methods.inert=false;
+          if(invoice)invoice.disabled=false;
+          allocation?.sync();
+          errorMessage(String(error?.message||'Не удалось оплатить.'));
+        }
+      }finally{paymentSaving=false;}
     });
   };
 
@@ -2080,7 +2134,7 @@ function openInventoryOrderZ(root, orderId) {
       };
       bind('[data-order-link-open]',()=>openSupplierQ(),busy);
       bind('[data-order-z-add]',()=>linked?openAddQ():openSupplierQ(openAddQ),busy);
-      bind('[data-order-z-pay]',()=>{if(current()?.status==='formed'&&String(current()?.supplier||'').trim())return openPayQ();},!!draft||busy);
+      bind('[data-order-z-pay]',()=>{if(current()?.status==='formed'&&String(current()?.supplier||'').trim())return openPay();},!!draft||busy);
       bind('[data-order-z-export]',()=>openInventoryOrderExport(layer,orderId,orderNumber(orderId)),!!draft||busy);
       bind('[data-order-z-receive]',openReceiveQ,!!draft||busy);
       bind('[data-order-z-invoice]',()=>openInventoryOrderInvoice(layer,orderId,saveAndRefresh),!!draft||busy);
@@ -2166,7 +2220,7 @@ function openInventoryOrderZ(root, orderId) {
     const actions=fresh.status==='formed'?[
       {id:'supplier',label:'Поставщик',onSelect:anchor=>openSupplierQ(null,anchor)},
       ...(String(fresh.supplier||'').trim()?[editAction,canTransfer(fresh)&&mobileSelection.size
-        ?transferAction:{id:'pay',label:'Оплатить',onSelect:openPayQ}]:[]),
+        ?transferAction:{id:'pay',label:'Оплатить',onSelect:openPay}]:[]),
       exportAction,
     ]:fresh.status==='paid'?[editAction,{id:'receive',label:'Получен',onSelect:openReceiveQ},exportAction]
       :fresh.status==='received'?[
