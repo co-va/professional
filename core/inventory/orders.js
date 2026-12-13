@@ -2056,8 +2056,8 @@ function openInventoryOrderZ(root, orderId) {
     const popup=mountModal(document.body,modal(`<div class="compact-form">
       <div class="modal-title"><h2>${title}</h2><p>${explanation}</p></div>
       <p class="form-error" role="status" data-cancel-payment-error hidden></p>
-      ${actionBlock(button('Отмена',{variant:'secondary',data:'data-cancel-payment-back'})+
-        button('Подтвердить',{variant:'danger',data:'data-cancel-payment-confirm'}))}
+      ${actionBlock(button('Подтвердить',{variant:'danger',data:'data-cancel-payment-confirm'})+
+        button('Отмена',{variant:'secondary',data:'data-cancel-payment-back'}),{className:'modal-actions--pair'})}
     </div>`,{variant:'x',surface:'app',title,xRole:'action'}));
     if(!popup)return;
     const back=popup.querySelector('[data-cancel-payment-back]');

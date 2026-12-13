@@ -1947,6 +1947,14 @@ try {
   const linesBeforeUndo=await formedDocument.locator('[data-inventory-order-z-lines] .ui-list__item').count();
   await receiveUndo.click();
   assert(await page.getByText('Отменить получение и оплату?',{exact:true}).isVisible());
+  for(const width of [320,390]){
+    await page.setViewportSize({width,height:844});
+    assert.ok(await page.locator('[data-cancel-payment-confirm]').evaluate(confirm=>{
+      const left=confirm.getBoundingClientRect();
+      const right=confirm.parentElement.querySelector('[data-cancel-payment-back]').getBoundingClientRect();
+      return left.width>0&&right.width>0&&left.right<right.left&&Math.abs(left.top-right.top)<1;
+    }),'Confirm is left of Cancel on the same row at '+width+'px');
+  }
   await page.locator('[data-cancel-payment-confirm]').click();
   await formedDocument.locator('[data-order-action="pay"]').waitFor({state:'visible'});
   await assertOrderFooter();
