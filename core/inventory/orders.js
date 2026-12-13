@@ -2195,16 +2195,16 @@ function openInventoryOrderZ(root, orderId) {
     const totals=amount(order.lines.length)+' поз. / '+amount(units)+' шт. / '+price;
     const totalsLabel='Позиций: '+amount(order.lines.length)+'. Штук: '+amount(units)+'. Сумма: '+price+(missing?'. Без цены: '+amount(missing)+' поз.':'');
     const note=String(order.note||'').trim();
-    const metadata=(label,content)=>'<div data-order-desktop-meta-cell><span>'+label+'</span>'+content+'</div>';
+    const metadata=(column,label,content)=>'<div data-order-desktop-meta-cell="'+column+'"><span>'+label+'</span>'+content+'</div>';
     const value=(key,content)=>'<span '+key+'>'+escapeHtml(content||'—')+'</span>';
     summary.innerHTML=desktop?
       '<div data-order-desktop-meta>'+
-      metadata('Заказ',value('data-order-document-number',orderNumber(orderId)))+
-      metadata('Дата оформления',value('data-order-document-date',dateLabel(order.createdAt)))+
-      metadata('Счёт на оплату',value('data-order-document-invoice',invoiceNumber))+
-      metadata('Дата оплаты',value('data-order-document-paid-date',paidDate))+
-      metadata('Дата получения',value('data-order-document-received-date',dateLabel(order.receivedAt)))+
-      metadata('Примечание',draft?field({label:'',aria:'Примечание',name:'orderDesktopNote',value:draftNote,maxlength:'4096'}):value('data-order-document-note',note))+
+      metadata('order','Заказ',value('data-order-document-number',orderNumber(orderId)))+
+      metadata('created','Дата оформления',value('data-order-document-date',dateLabel(order.createdAt)))+
+      (order.status!=='formed'&&invoiceNumber?metadata('invoice','Счёт на оплату',value('data-order-document-invoice',invoiceNumber)):'')+
+      (order.status!=='formed'&&paidDate?metadata('paid','Дата оплаты',value('data-order-document-paid-date',paidDate)):'')+
+      (order.status==='received'&&order.receivedAt?metadata('received','Дата получения',value('data-order-document-received-date',dateLabel(order.receivedAt))):'')+
+      metadata('note','Примечание',draft?field({label:'',aria:'Примечание',name:'orderDesktopNote',value:draftNote,maxlength:'4096'}):value('data-order-document-note',note))+
       '</div>'+claimSummary+'<div class="ui-table-totals" data-order-column-totals>'+
       ['name','quantity','total'].map(key=>'<output data-order-column-total="'+key+'"></output>').join('')+'</div>':
       '<p data-order-document-meta><span data-order-document-number>№ '+escapeHtml(orderNumber(orderId))+'</span>'+

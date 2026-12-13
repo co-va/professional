@@ -2200,6 +2200,10 @@
  .v2-app--workspace [data-order-document-desktop] [data-inventory-order-z-summary]>p{margin:0}
  .v2-app--workspace [data-order-desktop-meta]{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:var(--v2-surface-header-spacing,12px);align-items:start}
  .v2-app--workspace [data-order-desktop-meta-cell]{display:grid;min-width:0;gap:4px;overflow-wrap:anywhere}
+ .v2-app--workspace [data-order-desktop-meta-cell="invoice"]{grid-column:3}
+ .v2-app--workspace [data-order-desktop-meta-cell="paid"]{grid-column:4}
+ .v2-app--workspace [data-order-desktop-meta-cell="received"]{grid-column:5}
+ .v2-app--workspace [data-order-desktop-meta-cell="note"]{grid-column:6}
  .v2-app--workspace [data-order-desktop-meta-cell]>span:first-child{font-weight:600}
  .v2-app--workspace [data-order-document-desktop] [data-order-document-paid-date]{margin:0}
  .v2-app--workspace [data-order-column-totals]{position:relative}

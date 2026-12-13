@@ -2063,7 +2063,7 @@ try {
       return Math.abs(a.left-b.left)<2&&Math.abs(a.width-b.width)<2&&a.bottom<=b.top;
     });
     return {sameLine:Math.abs(share.top-pay.top)<=3&&Math.abs(add.top-pay.top)<=4,
-      order:share.right<pay.left&&pay.right<=add.left,meta:pairs.length===6&&pairs.every(top=>Math.abs(top-pairs[0])<2),
+      order:share.right<pay.left&&pay.right<=add.left,meta:cells.map(cell=>cell.dataset.orderDesktopMetaCell).join(',')==='order,created,note'&&pairs.every(top=>Math.abs(top-pairs[0])<2)&&getComputedStyle(cells.at(-1)).gridColumnStart==='6',
       even:Math.max(...widths)-Math.min(...widths)<1,
       thinNote:note.tagName==='INPUT'&&note.getBoundingClientRect().height<=36,aligned};
   });
@@ -2100,6 +2100,8 @@ try {
   assert(await desktopOrder.locator('[data-order-z-pay]').isVisible());
   await captureFixturePayment('Д-01',false,desktopOrder,true,desktopPage);
   assert.match(await desktopOrder.locator('[data-order-document-invoice]').textContent(),/Д-01/);
+  assert.ok(await desktopOrder.locator('[data-order-document-paid-date]').isVisible());
+  assert.equal(await desktopOrder.locator('[data-order-document-received-date]').count(),0);
   assert.equal(await desktopOrder.locator('[data-order-z-invoice]').count(),0);
   assert.equal(await desktopOrder.locator('[name="orderDesktopNote"]').inputValue(),'Проверка десктопа');
   assert.equal(await desktopLines.locator('[name="orderZ-packPrice-0"]').inputValue(),'130');
@@ -2107,6 +2109,8 @@ try {
   await desktopPage.locator('[data-inventory-order-receive-save]').click();
   const desktopUndo=desktopOrder.locator('[data-order-z-cancel-receipt]');
   await desktopUndo.waitFor({state:'visible'});
+  assert.equal(await desktopOrder.locator('[data-order-desktop-meta-cell]').count(),6);
+  assert.ok(await desktopOrder.locator('[data-order-document-received-date]').isVisible());
   assert(await desktopOrder.locator('[data-order-z-return]').isVisible());
   assert.equal(await desktopOrder.locator('[data-order-z-export]').count(),0);
   await desktopUndo.click();
@@ -2116,9 +2120,7 @@ try {
   }));
   await desktopPage.locator('[data-cancel-payment-confirm]').click();
   await desktopOrder.locator('[data-order-z-pay]').waitFor({state:'visible'});
-  assert.equal(await desktopOrder.locator('[data-order-document-invoice]').textContent(),'—');
-  assert.equal(await desktopOrder.locator('[data-order-document-paid-date]').textContent(),'—');
-  assert.equal(await desktopOrder.locator('[data-order-document-received-date]').textContent(),'—');
+  assert.equal(await desktopOrder.locator('[data-order-document-invoice],[data-order-document-paid-date],[data-order-document-received-date]').count(),0);
   assert.equal(await desktopLines.locator('tbody tr').count(),2);
   assert.equal(await desktopOrder.locator('[name="orderDesktopNote"]').inputValue(),'Проверка десктопа');
   await assertOrderFooter(false,desktopOrder);
