@@ -1653,7 +1653,7 @@ try {
   await settingsToggle.click();
   await settingsMenu.waitFor({state:'visible'});
   await combinedPick('combinedSupplier','smoke-company-2');
-  const alternatePaint=combinedRows.filter({has:page.locator('[data-order-unit-price][title$="Второй контрагент"]')}).filter({hasText:'Тестовый краситель'});
+  const alternatePaint=combinedTable.locator('tbody tr:visible:has([data-order-seed-check])').filter({has:page.locator('[data-order-unit-price][title$="Второй контрагент"]')}).filter({hasText:'Тестовый краситель'});
   const alternateQuantity=alternatePaint.locator('input[type="number"]');
   assert.equal(await alternateQuantity.inputValue(),'','Filtering does not choose an alternate offer');
   assert.equal(await paintQuantity.inputValue(),'5','Filtering retains the first supplier quantity');
