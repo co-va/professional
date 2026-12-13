@@ -1534,8 +1534,8 @@
  .v2-app--workspace :is(.stock-supplier-catalog-q,.stock-supplier-catalog-z) [data-stock-supplier-products] .ui-data-table--compact :is(thead th,tbody tr:not([data-table-group-level])>td){padding:4px 4px;line-height:16px;overflow:hidden}
  .v2-app--workspace :is(.stock-supplier-catalog-q,.stock-supplier-catalog-z) [data-stock-supplier-products] .ui-data-table--compact thead th{white-space:pre-line;overflow-wrap:normal;word-break:normal;font-size:12px}
  .v2-app--workspace :is(.stock-supplier-catalog-q,.stock-supplier-catalog-z) [data-stock-supplier-products] :is(th,td)[data-table-column="code"]{width:76px;text-overflow:ellipsis;white-space:nowrap}
- .v2-app--workspace .stock-supplier-catalog-z [data-stock-supplier-products] td:has(>[data-stock-supplier-code-text]){text-overflow:clip}
- .v2-app--workspace .stock-supplier-catalog-z [data-stock-supplier-code-text]{display:inline-block}
+ .v2-app--workspace .stock-supplier-catalog-z [data-stock-supplier-products]:not([data-stock-supplier-editing]) :is(th,td)[data-table-column="code"]{width:var(--catalog-code-width,76px);text-overflow:clip}
+ .v2-app--workspace .stock-supplier-catalog-z [data-stock-supplier-code-text]{display:inline-block;width:max-content;max-width:none;white-space:nowrap}
  .v2-app--workspace :is(.stock-supplier-catalog-q,.stock-supplier-catalog-z) [data-stock-supplier-products] :is(th,td)[data-table-column="sku"]{width:112px}
  .v2-app--workspace :is(.stock-supplier-catalog-q,.stock-supplier-catalog-z) [data-stock-supplier-products] :is(th,td)[data-table-column="unit"]{width:78px;text-align:center}
  .v2-app--workspace :is(.stock-supplier-catalog-q,.stock-supplier-catalog-z) [data-stock-supplier-products] :is(th,td)[data-table-column="availability"]{width:76px;text-align:center}

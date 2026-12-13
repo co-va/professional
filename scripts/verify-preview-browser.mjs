@@ -2319,13 +2319,15 @@ try {
   assert.equal(await companyAction.isVisible(),false);
   assert.equal(await catalogApply.isVisible(),false);
   assert.equal(await catalog.locator('[data-stock-supplier-name]').count(),0,'View mode has no editable short names');
-  const fullCode=catalog.locator('[data-stock-supplier-code-text]').filter({hasText:'CHI-BL-2026-454RUS'}).first();
+  const fullCode=catalog.locator('[data-stock-supplier-code-text]:visible').filter({hasText:'CHI-BL-2026-454RUS'}).first();
   assert.equal(await fullCode.textContent(),'CHI-BL-2026-454RUS');
-  const codeFits=await fullCode.evaluate(node=>{
-    const cell=node.closest('td'),style=getComputedStyle(cell);
-    return node.getBoundingClientRect().right<=cell.getBoundingClientRect().right-parseFloat(style.paddingRight)+1;
+  const codeLayout=await fullCode.evaluate(node=>{
+    const cell=node.closest('td'),table=cell.closest('table'),style=getComputedStyle(cell);
+    return {room:cell.getBoundingClientRect().right-parseFloat(style.paddingRight)-node.getBoundingClientRect().right,
+      cell:cell.clientWidth,text:node.scrollWidth,preferred:style.getPropertyValue('--catalog-code-width'),
+      heading:table.tHead.querySelector('[data-table-column="code"]').clientWidth};
   });
-  assert.ok(codeFits,'The entire stock code fits on one line in the Desktop catalog');
+  assert.ok(codeLayout.room>=-1,'The entire stock code fits: '+JSON.stringify(codeLayout));
   const nameEditor=catalog.locator('[data-company-catalog-name-editor]');
   const setCatalogColumns=async keys=>{
     const checks=page.locator('[data-stock-supplier-column]');
