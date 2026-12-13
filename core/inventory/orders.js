@@ -26,7 +26,7 @@ import {
 } from './data.js';
 import {
   createInventoryPurchaseOrder, updateInventoryPurchaseOrder, updateInventoryPurchaseOrderNote, correctInventoryPurchaseOrder,
-  deleteInventoryPurchaseOrder, payInventoryPurchaseOrder,
+  deleteInventoryPurchaseOrder, payInventoryPurchaseOrder, cancelInventoryPurchaseOrderPayment,
   receiveInventoryPurchaseOrder, loadInventory,
 } from './service.js';
 import { loadWalletCatalog } from '../runtime/auxiliary-state.js';
@@ -1736,8 +1736,8 @@ function openInventoryOrderZ(root, orderId) {
   const markup = workspaceHeaderContext({
     title:desktop?title:mobileTitle(order),
   })+(desktop
-    ?'<p data-order-document-invoice hidden></p><div data-inventory-order-z-lines data-inventory-desktop-table></div><p class="form-error" data-order-z-edit-error role="alert" hidden></p><div data-inventory-order-z-summary hidden></div>'+actionBlock(button('Удалить',{variant:'danger',data:'data-order-z-delete hidden'}),{className:'v2-desktop-danger-footer stock-selection-danger-footer'})
-    :'<div data-inventory-order-z-summary></div><div data-inventory-order-z-lines></div>'+actionBlock(button('Удалить',{variant:'danger',data:'data-order-z-delete hidden data-ui-keyboard-action="auxiliary"'}),{className:'people-overview-footer'}));
+    ?'<p data-order-document-invoice hidden></p><div data-inventory-order-z-lines data-inventory-desktop-table></div><p class="form-error" data-order-z-edit-error role="alert" hidden></p><div data-inventory-order-z-summary hidden></div>'+actionBlock(button('Отменить оплату',{variant:'secondary',data:'data-order-z-cancel-payment hidden'})+button('Удалить',{variant:'danger',data:'data-order-z-delete hidden'}),{className:'v2-desktop-danger-footer stock-selection-danger-footer'})
+    :'<div data-inventory-order-z-summary></div><div data-inventory-order-z-lines></div>'+actionBlock(button('Отменить оплату',{variant:'secondary',data:'data-order-z-cancel-payment hidden'})+button('Удалить',{variant:'danger',data:'data-order-z-delete hidden data-ui-keyboard-action="auxiliary"'}),{className:'people-overview-footer'}));
   const layer = mountV2ZLayer(root, v2ZLayer(markup), { stack: true });
   if (!layer) return;
   const summary = layer.querySelector('[data-inventory-order-z-summary]');
@@ -2077,6 +2077,38 @@ function openInventoryOrderZ(root, orderId) {
     current, orderId, layer, onSaved: saveAndRefresh, rubles,
   });
 
+  const cancelPaymentControl=layer.querySelector('[data-order-z-cancel-payment]');
+  const openCancelPayment = () => {
+    const saved=current();
+    if(busy||saved?.status!=='paid'||saved.paymentCancellationSupported!==true||!saved.financeOperationId)return;
+    const popup=mountModal(document.body,modal(`<div class="compact-form">
+      <div class="modal-title"><h2>Отменить оплату?</h2><p>Заказ и позиции останутся. Заказ можно будет оплатить заново.</p></div>
+      <p class="form-error" role="status" data-cancel-payment-error hidden></p>
+      ${actionBlock(button('Отмена',{variant:'secondary',data:'data-cancel-payment-back'})+
+        button('Отменить оплату',{variant:'danger',data:'data-cancel-payment-confirm'}))}
+    </div>`,{variant:'x',surface:'app',title:'Отменить оплату',xRole:'action'}));
+    if(!popup)return;
+    const back=popup.querySelector('[data-cancel-payment-back]');
+    const confirm=popup.querySelector('[data-cancel-payment-confirm]');
+    back?.addEventListener('click',()=>popup.v2Close?.());
+    confirm?.addEventListener('click',async()=>{
+      if(busy||current()?.financeOperationId!==saved.financeOperationId)return;
+      busy=true;confirm.disabled=true;back.disabled=true;
+      try{
+        await cancelInventoryPurchaseOrderPayment(orderId,saved.financeOperationId);
+        popup.v2Close?.();
+        busy=false;
+        saveAndRefresh();
+      }catch(error){
+        busy=false;
+        if(!popup.isConnected)return;
+        const host=popup.querySelector('[data-cancel-payment-error]');
+        host.hidden=false;host.textContent=String(error?.message||'Не удалось отменить оплату.');
+        confirm.disabled=false;back.disabled=false;
+      }
+    });
+  };
+
   const openDeleteQ = () => {
     const popup = mountModal(layer, modal(`<div class="form-grid">
       <p>Удалить сформированный заказ? Позиции исчезнут из заказов, складские остатки не изменятся.</p>
@@ -2105,6 +2137,10 @@ function openInventoryOrderZ(root, orderId) {
     // Filtering them would make a supplier screenshot incomplete.
     const units = order.lines.reduce((total, line) => total + Number(line.packages || 0), 0);
     const missing = order.lines.filter(line => !(Number(line.packPrice) > 0)).length;
+    if(cancelPaymentControl){
+      cancelPaymentControl.hidden=order.status!=='paid'||order.paymentCancellationSupported!==true||!order.financeOperationId;
+      cancelPaymentControl.disabled=busy;
+    }
     const invoiceNumber=String(order.supplierInvoiceNumber||'').trim();
     const claims=getInventorySupplierClaims(orderId);
     const outstanding=claims.reduce((sum,claim)=>sum+Number(claim.outstanding||0),0);
@@ -2257,6 +2293,7 @@ function openInventoryOrderZ(root, orderId) {
     renderMobileOrderTools();
   });
   deleteControl?.addEventListener('click',openDeleteQ);
+  cancelPaymentControl?.addEventListener('click',openCancelPayment);
   render();
 }
 

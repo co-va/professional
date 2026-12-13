@@ -533,6 +533,15 @@ try {
         order.note=body.note;order.updatedAt='2026-01-03T11:00:00Z';
         return r.fulfill({status:200,json:smokeStock});
       }
+      if(combinedFixture&&/\/inventory\/orders\/77881234-9abc-4def-8123-123456789ab\d+\/cancel-payment$/.test(url.pathname)&&r.request().method()==='POST'){
+        const id=url.pathname.split('/').at(-2);
+        const order=smokeStock.orders.find(row=>row.orderId===id);
+        const body=r.request().postDataJSON();
+        assert.equal(body.financeOperationId,order?.financeOperationId);
+        assert.equal(order.status,'paid');
+        Object.assign(order,{supplierInvoiceNumber:'',paymentAllocations:[],financeOperationId:'',status:'formed',paidAt:null,updatedAt:'2026-01-03T13:00:00Z'});
+        return reply(smokeStock);
+      }
       if(combinedFixture&&/\/inventory\/orders\/77881234-9abc-4def-8123-123456789ab\d+\/pay$/.test(url.pathname)&&r.request().method()==='POST'){
         const order=smokeStock.orders.find(row=>row.orderId===url.pathname.split('/').at(-2));
         const body=r.request().postDataJSON();orderPaymentWrites.push(body);
@@ -548,7 +557,7 @@ try {
       }
       if(url.pathname.endsWith('/inventory/orders')&&r.request().method()==='POST'&&combinedFixture){
         const body=r.request().postDataJSON();combinedWrites.push(body);
-        smokeStock.orders.push({orderId:'77881234-9abc-4def-8123-123456789ab'+combinedWrites.length,status:'formed',createdAt:'2026-01-03T10:00:00Z',updatedAt:'2026-01-03T10:00:00Z',supplierInvoiceNumber:'',paymentAllocationsSupported:true,total:body.lines.reduce((sum,line)=>sum+line.packages*line.packPrice,0),...body});
+        smokeStock.orders.push({orderId:'77881234-9abc-4def-8123-123456789ab'+combinedWrites.length,status:'formed',createdAt:'2026-01-03T10:00:00Z',updatedAt:'2026-01-03T10:00:00Z',supplierInvoiceNumber:'',paymentAllocationsSupported:true,paymentCancellationSupported:true,total:body.lines.reduce((sum,line)=>sum+line.packages*line.packPrice,0),...body});
         return r.fulfill({status:200,json:smokeStock});
       }
       if(url.pathname.endsWith('/inventory/orders')&&r.request().method()==='POST'&&!hiddenFlag){
@@ -1827,7 +1836,20 @@ try {
     [['smoke-wallet-0',100],['smoke-wallet-1',740]]);
   assert.equal(await formedDocument.locator('[data-order-document-invoice]').textContent(),'Номер счёта: 0007/Б-26');
   assert.match(await formedDocument.locator('[data-order-document-note]').textContent(),/Забрать после обеда/);
-  console.log('PASS: optional supplier invoice with leading zeros, payment without it, and note edits without line or payment writes');
+  // Cancel the test payment from the order (not from the wallet) and pay the same order again.
+  const undo=formedDocument.locator('[data-order-z-cancel-payment]');
+  await undo.click();
+  await page.locator('[data-cancel-payment-back]').click();
+  assert(await formedDocument.locator('[data-order-action="receive"]').isVisible());
+  await undo.click();
+  await page.locator('[data-cancel-payment-confirm]').click();
+  await formedDocument.locator('[data-order-action="pay"]').waitFor({state:'visible'});
+  assert.equal(await formedDocument.locator('[data-order-document-invoice]').count(),0);
+  assert.match(await formedDocument.locator('[data-order-document-note]').textContent(),/Забрать после обеда/);
+  await captureFixturePayment('0008/Б-26');
+  assert.equal(orderPaymentWrites.length,3);
+  assert.equal(await formedDocument.locator('[data-order-document-invoice]').textContent(),'Номер счёта: 0008/Б-26');
+  console.log('PASS: optional invoice, split payment and cancellation followed by repayment for the same order');
   console.log('PASS: one mobile order editor, two anchored menus, and the selected line moves to a new unpaid order');
   await formedDocument.evaluate(node=>node.v2Close?.());
   await formedDocument.waitFor({state:'detached'});

@@ -532,6 +532,16 @@ export async function payInventoryPurchaseOrder(orderId, value) {
   });
 }
 
+export async function cancelInventoryPurchaseOrderPayment(orderId, financeOperationId) {
+  return inventoryRequest(`${purchaseOrderPath(orderId)}/cancel-payment`, {
+    method:'POST', body:JSON.stringify({financeOperationId}),
+    verifySnapshot: payload=>{
+      const order=verifyOrderState(payload,orderId,['formed']);
+      if(order.financeOperationId||order.paidAt)throw new Error('Сервер не подтвердил отмену оплаты.');
+    },
+  });
+}
+
 export async function receiveInventoryPurchaseOrder(orderId, receivedAt, allocations, rejections = []) {
   // The purchase receipt always uses explicit location allocations.
   // The former unscoped path must not remain available through Professional.
