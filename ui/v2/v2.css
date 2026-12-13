@@ -1653,7 +1653,7 @@
  .v2-app--workspace :is(.inventory-transfer-desktop-q,.inventory-order-seed-q) .inventory-transfer-query,
  .v2-app--workspace .inventory-movement-desktop-q .inventory-movement-query{display:flex;align-items:center;gap:6px;min-width:0;width:100%}
  .v2-app--workspace .inventory-transfer-desktop-q .inventory-transfer-query>[data-transfer-filter],
- .v2-app--workspace .inventory-order-seed-q .inventory-transfer-query>[data-order-catalog-filter],
+ .v2-app--workspace .inventory-order-seed-q:not([data-combined-order]) .inventory-transfer-query>[data-order-catalog-filter],
  .v2-app--workspace .inventory-movement-desktop-q .inventory-movement-query>[data-movement-desktop-filter]{margin-left:auto}
  .v2-app--workspace .inventory-transfer-desktop-q [data-inventory-transfer-form]>.inventory-transfer-selectors{margin:0 0 8px}
  .v2-app--workspace .inventory-transfer-desktop-q [data-inventory-transfer-form]>.inventory-transfer-selectors .ui-select__control{box-sizing:border-box}
@@ -2657,6 +2657,14 @@
 .v2-app--workspace .loyalty-deposit-program-z thead [data-table-column="visible"] .ui-compact-check{display:grid;margin:auto}
 
 .v2-app--workspace [data-combined-order] [data-inventory-order-create][hidden]{display:none!important}
+@media (min-width:768px) and (min-height:600px){
+ .v2-app--workspace [data-combined-order="desktop"] .inventory-transfer-query{justify-content:flex-start}
+ .v2-app--workspace [data-combined-order="desktop"] :is(th,td)[data-table-column="balance"]{width:96px;text-align:right}
+ .v2-app--workspace [data-combined-order="desktop"] :is(th,td)[data-table-column="quantity"]{width:76px}
+ .v2-app--workspace [data-combined-order="desktop"] :is(th,td):is([data-table-column="price"],[data-table-column="total"]){width:98px}
+ .v2-app--workspace [data-combined-order="desktop"] .inventory-order-seed-counts>output{text-align:start}
+ .v2-app--workspace [data-combined-order="desktop"] .inventory-order-seed-money>output{text-align:end}
+}
 
 /* Mobile purchase order: all four columns fit; the Q body is the vertical scroll owner. */
 .v2-app--workspace .inventory-order-seed-q[data-combined-order] [data-inventory-order-seed-table]>[data-order-mobile-list].ui-data-table{overflow:visible;border-radius:0}
