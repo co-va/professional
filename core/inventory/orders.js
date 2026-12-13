@@ -30,7 +30,7 @@ import {
   receiveInventoryPurchaseOrder, loadInventory,
 } from './service.js';
 import { loadWalletCatalog } from '../runtime/auxiliary-state.js';
-import { openInventoryOrderExport, openInventoryOrderExportMenu } from './order-export.js';
+import { openInventoryOrderExport, openInventoryOrderExportMenu, ORDER_SHARE_ICON } from './order-export.js';
 import { availableWarehouses, openReturnToSupplierQ, openSupplierRefundQ } from './movement-supplier-return.js';
 
 // Only existing SHAD UI: shared Q, Z2, header, form fields, V and V2 list.
@@ -2110,7 +2110,7 @@ function openInventoryOrderZ(root, orderId) {
 
   const renderMobileOrderTools=()=>{
     const fresh=current();if(!fresh)return;
-    const exportAction={id:'export',label:'Выгрузить',onSelect:anchor=>openInventoryOrderExportMenu(anchor,orderId,orderNumber(orderId))};
+    const exportAction={id:'export',label:'Поделиться',onSelect:anchor=>openInventoryOrderExportMenu(anchor,orderId,orderNumber(orderId))};
     const editAction={id:'edit',label:'Редактор',onSelect:()=>openInventoryOrderInvoice(layer,orderId,saveAndRefresh,null,true)};
     const transferAction={id:'transfer',label:'Перенести',onSelect:()=>openInventoryOrderCarryOver(layer,fresh,new Set(mobileSelection),nextId=>{
       saveAndRefresh();
@@ -2129,7 +2129,7 @@ function openInventoryOrderZ(root, orderId) {
       ]:[exportAction];
     const plainIcons={supplier:'profile',edit:'bulk','supplier-refund':'payment'};
     const returnIcon='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5 4 10l5 5M4 10h10a5 5 0 0 1 5 5v4"/></svg>';
-    const outlinedIcons={'supplier-return':returnIcon,export:DATA_EXCHANGE_ICON};
+    const outlinedIcons={'supplier-return':returnIcon,export:ORDER_SHARE_ICON};
     const controls={left:'',right:'',primary:''};
     for(const action of actions){
       const popover=['supplier','export'].includes(action.id)?' aria-haspopup="dialog"':'';

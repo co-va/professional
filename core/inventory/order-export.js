@@ -32,29 +32,61 @@ function saveOrderExportFile(file) {
   window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
+// Order documents go to a recipient, not to the catalog import/export menu.
+export const ORDER_SHARE_ICON='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3m-4 4 4-4 4 4M7 10H5v11h14V10h-2"/></svg>';
+
 export function openInventoryOrderExportMenu(anchor, orderId, orderNumber) {
   const panel=mountModal(anchor,modal('<div class="people-action-menu">'+
-    button('Excel',{variant:'secondary',data:'data-order-export-format="xlsx"'})+
     button('PDF',{variant:'secondary',data:'data-order-export-format="pdf"'})+
+    button('Excel',{variant:'secondary',data:'data-order-export-format="xlsx"'})+
     '<p role="status" data-order-export-error hidden></p></div>',
-    {variant:'x',xRole:'action',title:'Выгрузить',surface:'app',className:'people-action-popup'}));
-  const controls=[...panel?.querySelectorAll('[data-order-export-format]')||[]];
-  const status=panel?.querySelector('[data-order-export-error]');
-  for(const control of controls)control.addEventListener('click',async()=>{
-    controls.forEach(button=>button.disabled=true);
-    status.hidden=true;
-    try{
-      const file=await orderExportFile(orderId,orderNumber,control.dataset.orderExportFormat);
-      if(!panel.isConnected)return;
-      saveOrderExportFile(file);
-      panel.v2Close?.();
-    }catch(error){
-      if(!panel.isConnected)return;
-      status.textContent=String(error?.message||'Не удалось скачать файл.');
-      status.hidden=false;
-      controls.forEach(button=>button.disabled=false);
+    {variant:'x',xRole:'action',title:'Поделиться',surface:'app',className:'people-action-popup'}));
+  if(!panel)return null;
+  const controls=[...panel.querySelectorAll('[data-order-export-format]')];
+  const status=panel.querySelector('[data-order-export-error]');
+  const files=new Map(),pending=new Map();
+  const nativeShare=typeof navigator.share==='function'&&typeof navigator.canShare==='function';
+  let busy=false;
+  const getFile=format=>{
+    if(files.has(format))return Promise.resolve(files.get(format));
+    if(!pending.has(format))pending.set(format,orderExportFile(orderId,orderNumber,format)
+      .then(file=>{files.set(format,file);return file;}).finally(()=>pending.delete(format)));
+    return pending.get(format);
+  };
+  const showError=message=>{status.textContent=message;status.hidden=!message;};
+  for(const control of controls){
+    const format=control.dataset.orderExportFormat;
+    if(nativeShare){
+      // Safari requires a tap on a ready file to open the native share sheet.
+      control.disabled=true;
+      void getFile(format).catch(()=>{}).finally(()=>{if(panel.isConnected&&!busy)control.disabled=false;});
     }
-  });
+    control.addEventListener('click',async()=>{
+      if(busy)return;
+      busy=true;showError('');
+      controls.forEach(button=>button.disabled=true);
+      try{
+        const ready=files.get(format);
+        if(ready&&nativeShare&&navigator.canShare({files:[ready]})){
+          await navigator.share({title:'Заказ № '+orderNumber,files:[ready]});
+        }else{
+          const file=ready||await getFile(format);
+          if(!panel.isConnected)return;
+          if(!ready&&nativeShare&&navigator.canShare({files:[file]})){
+            showError('Файл готов. Нажмите на формат ещё раз.');
+            return;
+          }
+          saveOrderExportFile(file);
+        }
+        panel.v2Close?.();
+      }catch(error){
+        if(panel.isConnected&&error?.name!=='AbortError')showError(String(error?.message||'Не удалось открыть файл.'));
+      }finally{
+        busy=false;
+        for(const button of controls)button.disabled=pending.has(button.dataset.orderExportFormat);
+      }
+    });
+  }
   return panel;
 }
 

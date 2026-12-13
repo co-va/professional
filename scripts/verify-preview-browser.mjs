@@ -1602,10 +1602,11 @@ try {
   await supplierOptions.first().waitFor({state:'detached'});
   await formedDocument.locator('[data-order-action="export"]').click();
   const exportOptions=page.locator('.v2-layer-portal.is-anchored [data-order-export-format]');
-  assert.deepEqual(await exportOptions.allTextContents(),['Excel','PDF']);
+  assert.deepEqual(await exportOptions.allTextContents(),['PDF','Excel']);
   await page.evaluate(()=>{
     const NativeClick=HTMLAnchorElement.prototype.click;
     window.__orderExportDelivery=null;
+    window.__nativeOrderAnchorClick=NativeClick;
     HTMLAnchorElement.prototype.click=function(){
       if(this.download.startsWith('zakaz_')){
         window.__orderExportDelivery=fetch(this.href).then(r=>r.text()).then(body=>({name:this.download,body}));
@@ -1614,7 +1615,7 @@ try {
       return NativeClick.call(this);
     };
   });
-  const expectedExport=page.waitForResponse(r=>new URL(r.url()).pathname.endsWith('/inventory/orders/'+formedFixture.orderId+'/export/xlsx'),{timeout:10000});
+  const expectedExport=page.waitForResponse(r=>r.request().method()==='GET'&&new URL(r.url()).pathname.endsWith('/inventory/orders/'+formedFixture.orderId+'/export/xlsx'),{timeout:10000});
   await exportOptions.filter({hasText:'Excel'}).click();
   const response=await expectedExport;
   assert.equal(response.status(),200);
@@ -1624,6 +1625,22 @@ try {
   const deliveredOrder=await page.evaluate(()=>window.__orderExportDelivery);
   assert.match(deliveredOrder?.name||'',/^zakaz_[A-F0-9]+\.xlsx$/);
   assert.equal(deliveredOrder.body,'synthetic order export');
+  await page.evaluate(()=>{
+    HTMLAnchorElement.prototype.click=window.__nativeOrderAnchorClick;delete window.__nativeOrderAnchorClick;
+    Object.defineProperty(navigator,'canShare',{configurable:true,value:({files})=>files?.[0]?.type==='application/pdf'});
+    Object.defineProperty(navigator,'share',{configurable:true,value:({files,title})=>{
+      window.__mockSharedOrder=files[0].text().then(body=>({name:files[0].name,body,title}));
+      return Promise.resolve();
+    }});
+  });
+  await formedDocument.locator('[data-order-action="export"]').click();
+  const shareOrder=page.locator('.v2-layer-portal.is-anchored [data-order-export-format="pdf"]');
+  await shareOrder.click({timeout:12000});
+  await shareOrder.waitFor({state:'detached'});
+  const sharedOrder=await page.evaluate(()=>window.__mockSharedOrder);
+  assert.match(sharedOrder?.name||'',/^zakaz_[A-F0-9]+\.pdf$/);
+  assert.equal(sharedOrder.body,'synthetic order export');
+  await page.evaluate(()=>{delete navigator.canShare;delete navigator.share;});
   await formedDocument.evaluate(node=>node.v2Close?.());
   await formedDocument.waitFor({state:'detached'});
 

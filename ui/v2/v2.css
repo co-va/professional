@@ -2177,6 +2177,7 @@
 .v2-app--workspace .ui-table-totals[data-table-totals-align="end"]{justify-content:flex-end}
 .v2-app--workspace .ui-table-totals[data-table-totals-align="end"]>output{display:flex;flex:0 0 auto;width:auto;min-width:max-content;white-space:nowrap;justify-content:flex-end;padding:0;text-align:right;font-size:16px;font-weight:700;color:var(--text);line-height:20px}
 .v2-app--workspace [data-order-document-tools] .ui-header-actions{flex-wrap:nowrap}
+.v2-app--workspace [data-inventory-invoice-save][hidden]{display:none!important}
 .v2-app--workspace [data-inventory-order-z-lines] .ui-compact-check:has([data-order-document-select]){flex:0 0 var(--ui-compact-size);padding:0;gap:0}
 .v2-app--workspace [data-inventory-order-z-lines] .ui-compact-check:has([data-order-document-select]) .ui-compact-check__label:empty{display:none}
 .v2-app--workspace [data-order-editor-mobile] [data-order-mobile-list] .combined-order-name .ui-select{margin:0;min-width:0}
