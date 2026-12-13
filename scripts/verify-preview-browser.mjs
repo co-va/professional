@@ -2539,6 +2539,8 @@ try {
   // Order creation on Desktop shares the stock/offer draft and submit flow with mobile.
   {
   const desktopOffers=[combinedA.supplierOffers,combinedB.supplierOffers];
+  const desktopStockCount=smokeStock.items.length;
+  for(let i=0;i<24;i++)smokeStock.items.push({itemId:'smoke-order-scroll-'+i,name:'Запас '+i,manufacturer:'Тест',unit:'шт.',balance:20,minStock:1,targetStock:2,canConsume:false,position:30+i});
   combinedFixture=true;
   const beforeDesktopWrites=combinedWrites.length;
   combinedA.supplierOffers=[{offerId:'desktop-offer-a',counterpartyId:'smoke-company',catalogItemId:'smoke-catalog-a',supplier:'Тестовый контрагент',supplierSku:'DESKTOP-A',listPrice:1075.5}];
@@ -2556,7 +2558,15 @@ try {
   const stockOxidant=orderRows.filter({hasText:'Тестовый оксидант'});
   await stockPaint.waitFor({state:'visible',timeout:15000});
   assert.equal(await orderRows.count(),2,'Starts with minimum stock across suppliers');
-  assert.deepEqual(await orderTable.locator('thead th').allTextContents(),['','Наименование','Остаток','Кол-во','Цена, ₽','Сумма, ₽']);
+  assert.deepEqual(await orderTable.locator('thead th').allTextContents(),['','Наименование','Остаток','Мин.Крит.','Кол-во','Цена, ₽','Сумма, ₽']);
+  const checkThreshold=async(row,expected)=>assert.deepEqual(await row.locator('[data-order-threshold]').evaluateAll(nodes=>nodes.map(node=>getComputedStyle(node).fontWeight)),expected);
+  await checkThreshold(stockPaint,['700','400']);
+  const spacing=await orderQ.evaluate(node=>{
+    const rect=selector=>node.querySelector(selector).getBoundingClientRect();
+    const note=rect('[name="orderCatalogNote"]'),count=rect('[data-inventory-order-seed-summary]'),table=rect('[data-v2-body-scrollport]');
+    return [count.top-note.bottom,table.top-count.bottom];
+  });
+  assert.ok(spacing.every(gap=>gap>=10),'Space around order counter: '+spacing);
   assert.equal(await orderQ.locator('[name="orderSeedSupplier"],[name="orderCatalogMode"],[data-order-manufacturer-host]').count(),0);
   assert.equal(await orderQ.locator('[name="orderCatalogNote"]').count(),1);
   assert.equal(await orderSubmit.isVisible(),false);
@@ -2593,12 +2603,27 @@ try {
     await picker.locator('[data-ui-select-option]').filter({hasText:value}).first().click();
     await picker.waitFor({state:'detached'});
   };
+  assert.equal(await desktopSettings.evaluate(node=>getComputedStyle(node).borderTopWidth),'0px');
   await desktopSettings.click();
   await desktopMenu.waitFor({state:'visible'});
   await desktopPick('combinedStockMode','Критический');
   assert.equal(await orderRows.count(),1);
+  await checkThreshold(stockOxidant,['400','700']);
   await desktopPick('combinedStockMode','Каталог');
-  assert.equal(await orderRows.count(),2);
+  assert.equal(await orderRows.count(),26);
+  await checkThreshold(stockPaint,['700','700']);
+  const scrolling=await orderQ.evaluate(async node=>{
+    const rail=node.querySelector('[data-v2-body-scrollport]'),summary=node.querySelector('[data-inventory-order-seed-summary]');
+    const head=rail.querySelector('thead th'),body=node.querySelector('[data-v2-q-body]');
+    const top=el=>el.getBoundingClientRect().top;
+    const before=[top(head),top(summary)];
+    rail.scrollTop=155;
+    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+    const moved=[top(head)-before[0],top(summary)-before[1]];
+    const state={scrolled:rail.scrollTop,body:body.scrollTop,moved,radius:parseFloat(getComputedStyle(rail).borderBottomLeftRadius)};
+    rail.scrollTop=0;return state;
+  });
+  assert.ok(scrolling.scrolled>100&&scrolling.body===0&&scrolling.radius>0&&scrolling.moved.every(d=>Math.abs(d)<2),JSON.stringify(scrolling));
   assert.equal(await orderQ.getByText('Крем другой марки',{exact:true}).count(),0,'No unlinked supplier products in Orders');
   await desktopPick('combinedSupplier','Второй контрагент');
   assert.equal(await orderRows.count(),1);
@@ -2612,6 +2637,7 @@ try {
   assert.equal(await desktopQty.getAttribute('placeholder'),'1');
   await stockPaint.locator('[data-order-seed-check]').check();
   assert.equal(await desktopQty.inputValue(),'1');
+  assert.ok(await orderSubmit.isVisible(),'The fixed primary action appears on selecting a single row');
   await desktopQty.fill('2');
   await stockOxidant.locator('input[name^="orderPackages-"]').fill('3');
   assert.equal(await orderQ.locator('[data-inventory-order-total]').textContent(),'5 / 2 601 ₽');
@@ -2629,6 +2655,7 @@ try {
   assert.deepEqual(combinedWrites.slice(beforeDesktopWrites).map(o=>[o.supplier,o.note,o.lines[0].packages,o.lines[0].sku]),
     [['Тестовый контрагент','Тестовый заказ с компьютера',2,'DESKTOP-A'],['Второй контрагент','Тестовый заказ с компьютера',3,'DESKTOP-B']]);
   combinedFixture=false;[combinedA.supplierOffers,combinedB.supplierOffers]=desktopOffers;delete combinedB.balanceInThresholdUnit;
+  smokeStock.items.splice(desktopStockCount);
   console.log('PASS: desktop order builder shares stock thresholds, draft and supplier split; compact native table and adjacent tools');
   }
   await shell.locator('[data-v2-secondary-item="movements"]').click({timeout:15000});

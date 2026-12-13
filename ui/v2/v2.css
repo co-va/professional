@@ -2659,6 +2659,11 @@
 .v2-app--workspace [data-combined-order] [data-inventory-order-create][hidden]{display:none!important}
 @media (min-width:768px) and (min-height:600px){
  .v2-app--workspace [data-combined-order="desktop"] .inventory-transfer-query{justify-content:flex-start}
+ .v2-app--workspace [data-combined-order="desktop"] .inventory-transfer-query>[data-order-catalog-settings]{border:0;border-radius:var(--ui-button-radius);background:transparent;box-shadow:none;color:var(--text)}
+ .v2-app--workspace [data-combined-order="desktop"] .inventory-transfer-query>[data-order-catalog-settings][aria-pressed="true"]{background:var(--active)}
+ .v2-app--workspace [data-combined-order="desktop"] [data-inventory-order-seed-summary]{margin-block:var(--v2-surface-header-spacing,12px)}
+ .v2-app--workspace [data-combined-order="desktop"] :is([data-order-threshold-mode="all"] [data-order-threshold],[data-order-threshold-mode="target"] [data-order-threshold="target"],[data-order-threshold-mode="minimum"] [data-order-threshold="minimum"]){font-weight:700;color:var(--text)}
+
  .v2-app--workspace [data-combined-order="desktop"] :is(th,td)[data-table-column="balance"]{width:96px;text-align:right}
  .v2-app--workspace [data-combined-order="desktop"] :is(th,td)[data-table-column="quantity"]{width:76px}
  .v2-app--workspace [data-combined-order="desktop"] :is(th,td):is([data-table-column="price"],[data-table-column="total"]){width:98px}
