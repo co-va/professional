@@ -1680,6 +1680,9 @@ try {
       await rows.nth(index).locator('[data-ui-select-trigger]').click();
       await page.locator('[data-ui-selector] [data-ui-select-option][data-value="wallet:'+id+'"]').click();
     };
+    const date=payment.locator('[name="inventoryOrderPaidDate"]');
+    assert.match(await date.inputValue(),/^\d{4}-\d{2}-\d{2}$/);
+    if(split)await date.evaluate(node=>{node.value='2026-01-02';node.dispatchEvent(new Event('change',{bubbles:true}));});
     const submit=payment.locator('[data-inventory-order-pay-save]');
     const parse=value=>Number(value.replace(/\s/g,'').replace(',','.'));
     const firstAmount=rows.first().locator('[data-payment-allocation-amount]');
@@ -1832,6 +1835,7 @@ try {
   await captureFixturePayment('0007/Б-26',true);
   assert.equal(orderPaymentWrites.length,2);
   assert.equal(orderPaymentWrites[1].supplierInvoiceNumber,'0007/Б-26');
+  assert.match(orderPaymentWrites[1].paidAt,/^2026-01-02T/);
   assert.deepEqual(orderPaymentWrites[1].paymentAllocations.map(row=>[row.walletId,row.amount]),
     [['smoke-wallet-0',100],['smoke-wallet-1',740]]);
   assert.equal(await formedDocument.locator('[data-order-document-invoice]').textContent(),'Номер счёта: 0007/Б-26');

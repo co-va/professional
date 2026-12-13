@@ -12,6 +12,7 @@ import { compactCheck } from '../../ui/selection/check-list.js';
 import { inventoryStockBalanceInThresholdUnits, inventoryPurchaseStockLabels } from './completeness.js';
 import { inventoryCriterionGroups } from './classification.js';
 import { getProfile } from '../profile/data.js';
+import { localDateKey } from '../time/index.js';
 import { orderDraftStorageKey,readOrderDraft,writeOrderDraft,remainingOrderDraft } from './order-drafts.js';
 import { stockRootCriterion, stockNestedCriteria, stockOperationItems, stockOperationLevels, stockOperationCompanies } from './stock-catalog.js';
 import { getAuthToken } from '../auth.js';
@@ -1896,15 +1897,19 @@ function openInventoryOrderZ(root, orderId) {
     const cents=value=>Math.round(Number(value)*100);
     if(!Number.isFinite(total)||cents(total)<=0)return openNotice({message:'Для оплаты укажите цены в заказе.'});
     const invoiceSupported=typeof order.supplierInvoiceNumber==='string';
+    const today=localDateKey(new Date());
     const splitSupported=order.paymentAllocationsSupported===true;
     const popup = mountModal(document.body, modal(`<div class="compact-form record-payment-entry-x" data-inventory-order-payment>
       ${invoiceSupported?field({label:'Номер счёта',name:'inventoryOrderSupplierInvoiceNumber',maxlength:'128',autocomplete:'off'}):''}
+      ${datePicker({label:'Дата оплаты',name:'inventoryOrderPaidDate',value:today,allowClear:false,
+        showYear:true,modalVariant:'bottom',modalSurface:'app',modalClassName:'modal--form-sheet'})}
       ${paymentMethods({wallets,total,showAction:false})}
       <p class="form-error" role="status" data-inventory-order-pay-error hidden></p>
       ${actionBlock(button('Оплатить',{data:'data-inventory-order-pay-save',disabled:true}))}
     </div>`,{variant:'x',surface:'app',title:'Оплата заказа',className:'modal--form-sheet'}));
     if(!popup)return;
     paymentPopup=popup;
+    initDatePickers(popup);
     const submit=popup.querySelector('[data-inventory-order-pay-save]');
     const errorHost=popup.querySelector('[data-inventory-order-pay-error]');
     const methods=popup.querySelector('[data-payment-methods]');
@@ -1936,6 +1941,13 @@ function openInventoryOrderZ(root, orderId) {
       if(latest?.status!=='formed'||latest.updatedAt!==order.updatedAt||cents(latest.total)!==cents(total)){
         errorMessage('Заказ изменился. Откройте оплату заново.');return;
       }
+      const chosenDate=popup.querySelector('[name="inventoryOrderPaidDate"]')?.value||'';
+      const now=new Date();
+      const occurredAt=chosenDate===localDateKey(now)?now:new Date(chosenDate+'T12:00:00');
+      if(!/^\d{4}-\d{2}-\d{2}$/.test(chosenDate)||!Number.isFinite(occurredAt.getTime())||
+        localDateKey(occurredAt)!==chosenDate||chosenDate>localDateKey(now)){
+        errorMessage('Укажи фактическую дату оплаты, не позже сегодня.');return;
+      }
       paymentSaving=true;
       submit.disabled=true;
       methods.inert=true;
@@ -1943,7 +1955,7 @@ function openInventoryOrderZ(root, orderId) {
       const supplierInvoiceNumber=String(invoice?.value||'').trim();
       try{
         await payInventoryPurchaseOrder(orderId,{
-          walletId:chosen[0].walletId,walletName:chosen[0].walletName,paidAt:new Date().toISOString(),
+          walletId:chosen[0].walletId,walletName:chosen[0].walletName,paidAt:occurredAt.toISOString(),
           ...(splitSupported?{paymentAllocations:chosen,expectedUpdatedAt:order.updatedAt}:{}),
           ...(invoiceSupported&&supplierInvoiceNumber?{supplierInvoiceNumber}:{}),
         });
