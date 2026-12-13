@@ -2222,10 +2222,11 @@ function openInventoryOrderZ(root, orderId) {
       const icon=(glyph,aria,data)=>button(glyph,{variant:'secondary',aria,data:data+' title="'+aria+'"'});
       const secondary=(label,data)=>button(label,{variant:'secondary',className:'ui-button--content-width',data});
       let left='',right='';
-      const add=()=>compactButton({kind:'add',aria:'Добавить',data:'data-order-z-add title="Добавить"'});
+      const add=()=>icon('+','Добавить','data-order-z-add');
       if(formed){
-        left=icon(ORDER_SHARE_ICON,'Поделиться','data-order-z-export')+plain('profile','Поставщик','data-order-link-open');
-        if(linked)right=secondary(transferring?'Перенести':'Оплатить',transferring?'data-order-z-transfer':'data-order-z-pay')+add();
+        left=plain('profile','Поставщик','data-order-link-open');
+        right=(linked?secondary(transferring?'Перенести':'Оплатить',transferring?'data-order-z-transfer':'data-order-z-pay'):'')+
+          icon(ORDER_SHARE_ICON,'Поделиться','data-order-z-export')+(linked?add():'');
       }else if(order.status==='paid'){
         right=secondary('Получен','data-order-z-receive')+(draft?add():'');
       }else if(order.status==='received'){
