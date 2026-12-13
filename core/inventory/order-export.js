@@ -1,6 +1,63 @@
 import { button, modal, mountModal } from '../../ui/ui.js';
 import { apiRequest } from '../auth.js';
 
+async function orderExportFile(orderId, orderNumber, format) {
+  const response = await apiRequest(
+    '/inventory/orders/' + encodeURIComponent(orderId) + '/export/' + format,
+    { timeoutMs: 60000 },
+  );
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({}));
+    throw new Error(Array.isArray(error.message)
+      ? error.message.join(', ')
+      : error.message || 'Не удалось выгрузить заказ.');
+  }
+  const blob = await response.blob();
+  if (!blob.size) throw new Error('Получен пустой файл заказа.');
+  return new File([blob], 'zakaz_' + String(orderNumber || 'order') + '.' + format, {
+    type: format === 'pdf' ? 'application/pdf'
+      : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  });
+}
+
+function saveOrderExportFile(file) {
+  if (!file) return;
+  const url = URL.createObjectURL(file);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = file.name;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
+export function openInventoryOrderExportMenu(anchor, orderId, orderNumber) {
+  const panel=mountModal(anchor,modal('<div class="people-action-menu">'+
+    button('Excel',{variant:'secondary',data:'data-order-export-format="xlsx"'})+
+    button('PDF',{variant:'secondary',data:'data-order-export-format="pdf"'})+
+    '<p role="status" data-order-export-error hidden></p></div>',
+    {variant:'x',xRole:'action',title:'Выгрузить',surface:'app',className:'people-action-popup'}));
+  const controls=[...panel?.querySelectorAll('[data-order-export-format]')||[]];
+  const status=panel?.querySelector('[data-order-export-error]');
+  for(const control of controls)control.addEventListener('click',async()=>{
+    controls.forEach(button=>button.disabled=true);
+    status.hidden=true;
+    try{
+      const file=await orderExportFile(orderId,orderNumber,control.dataset.orderExportFormat);
+      if(!panel.isConnected)return;
+      saveOrderExportFile(file);
+      panel.v2Close?.();
+    }catch(error){
+      if(!panel.isConnected)return;
+      status.textContent=String(error?.message||'Не удалось скачать файл.');
+      status.hidden=false;
+      controls.forEach(button=>button.disabled=false);
+    }
+  });
+  return panel;
+}
+
 // Native iOS sharing requires a fresh user click AFTER the authenticated
 // document has been downloaded. Never call navigator.share from a fetch
 // completion callback (the browser may have lost transient activation).
@@ -24,19 +81,8 @@ export function openInventoryOrderExport(root, orderId, orderNumber) {
   const formats = [...layer.querySelectorAll('[data-inventory-order-export-format]')];
   let file = null;
   let busy = false;
-  const filename = format => 'zakaz_' + String(orderNumber || 'order') + '.' + format;
 
-  const saveFile = () => {
-    if (!file) return;
-    const url = URL.createObjectURL(file);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = file.name;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
-  };
+
 
   const shareSupported = data => typeof navigator !== 'undefined'
     && typeof navigator.share === 'function'
@@ -58,22 +104,7 @@ export function openInventoryOrderExport(root, orderId, orderNumber) {
     formats.forEach(item => { item.disabled = true; });
     status.textContent = 'Подготавливается ' + (format === 'pdf' ? 'PDF' : 'Excel') + '…';
     try {
-      const response = await apiRequest(
-        '/inventory/orders/' + encodeURIComponent(orderId) + '/export/' + format,
-        { timeoutMs: 60000 },
-      );
-      if (!response.ok) {
-        const error = await response.json().catch(() => ({}));
-        throw new Error(Array.isArray(error.message)
-          ? error.message.join(', ')
-          : error.message || 'Не удалось выгрузить заказ.');
-      }
-      const blob = await response.blob();
-      if (!blob.size) throw new Error('Получен пустой файл заказа.');
-      file = new File([blob], filename(format), {
-        type: format === 'pdf' ? 'application/pdf'
-          : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-      });
+      file = await orderExportFile(orderId, orderNumber, format);
       status.textContent = (format === 'pdf' ? 'PDF' : 'Excel') + ' готов.';
       updateReady();
     } catch (error) {
@@ -95,7 +126,7 @@ export function openInventoryOrderExport(root, orderId, orderNumber) {
       }
     }
   });
-  save.addEventListener('click', saveFile);
+  save.addEventListener('click', () => saveOrderExportFile(file));
   updateReady();
   return layer;
 }

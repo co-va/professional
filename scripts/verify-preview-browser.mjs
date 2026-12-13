@@ -324,7 +324,7 @@ try {
   const hiddenFixture={id:'smoke-hidden-catalog',name:'Скрытый краситель',brand:'Марка А',category:'Красители',unit:'г',listPrice:100,supplierAvailable:false};
   const untouchedHidden={id:'smoke-hidden-other',name:'Скрытый контроль',brand:'Марка А',category:'Красители',unit:'г',listPrice:200};
   let hiddenFlag=true,hiddenOrder=null,combinedFixture=false;
-  const combinedWrites=[];
+  const combinedWrites=[],editedOrderWrites=[];
   const hiddenWrites=[];
   let repairWrites=0,repairReads=0;
   let timelineFixture=false,costReads=0,quoteReads=0;const datedQuotes=[];
@@ -520,6 +520,15 @@ try {
         assert.equal(hiddenFlag,false);
         Object.assign(hiddenFixture,r.request().postDataJSON());
         return r.fulfill({status:200,json:hiddenFixture});
+      }
+      if(combinedFixture&&/\/inventory\/orders\/77881234-9abc-4def-8123-123456789ab\d+\/export\/(xlsx|pdf)$/.test(url.pathname)&&r.request().method()==='GET'){
+        return r.fulfill({status:200,contentType:'application/octet-stream',body:'synthetic order export'});
+      }
+      if(combinedFixture&&/\/inventory\/orders\/77881234-9abc-4def-8123-123456789ab\d+$/.test(url.pathname)&&r.request().method()==='PUT'){
+        const order=smokeStock.orders.find(row=>row.orderId===url.pathname.split('/').at(-1));
+        const body=r.request().postDataJSON();editedOrderWrites.push(body);
+        Object.assign(order,body,{total:body.lines.reduce((sum,line)=>sum+line.packages*line.packPrice,0)});
+        return r.fulfill({status:200,json:smokeStock});
       }
       if(url.pathname.endsWith('/inventory/orders')&&r.request().method()==='POST'&&combinedFixture){
         const body=r.request().postDataJSON();combinedWrites.push(body);
@@ -1559,11 +1568,12 @@ try {
     assert.ok(await formedDocument.evaluate(node=>{
       const rect=selector=>node.querySelector(selector).getBoundingClientRect();
       const bounds=rect('[data-order-document-tools]'),primary=rect('[data-order-action="pay"]'),nav=rect('[data-v2-z-dismiss]'),left=rect('[data-order-document-tools-left]'),right=rect('[data-order-document-tools-right]');
-      return Math.abs((primary.top+primary.bottom-nav.top-nav.bottom)/2)<=2&&primary.bottom<bounds.top&&primary.width<bounds.width
+      return nav.bottom<=bounds.top&&Math.abs((primary.top+primary.bottom-left.top-left.bottom)/2)<=2&&primary.width<bounds.width
         &&Math.abs(left.left-bounds.left)<=2&&Math.abs(right.right-bounds.right)<=2&&left.right<=right.left
-        &&node.querySelector('[data-order-document-tools-left] button').classList.contains('ui-compact-button')
-        &&[...node.querySelectorAll('[data-order-document-tools-right] button')].every(el=>el.classList.contains('ui-button--secondary'));
-    }),'Main action is compact above the split tools');
+        &&[...node.querySelectorAll('[data-order-document-tools-left] button')].every(el=>el.classList.contains('ui-compact-button'))
+        &&node.querySelectorAll('[data-order-document-tools-right] button:not(.ui-button--secondary)').length===1
+        &&node.querySelector('[data-order-action="export"]').classList.contains('ui-button--secondary');
+    }),'One compact main action and both tool groups share a row below Back');
     assert.ok(await formedSummary.evaluate(node=>{
       const rect=selector=>node.querySelector(selector).getBoundingClientRect();
       const number=rect('[data-order-document-number]'),date=rect('[data-order-document-date]'),note=rect('[data-order-document-note]');
@@ -1584,6 +1594,20 @@ try {
   }),'One readable totals line immediately above the order rows');
   assert.doesNotMatch(await formedSummary.innerText(),/Всего|Итого:/);
   assert.match(await formedDocument.locator('[data-inventory-order-z-lines]').innerText(),/SUPPLIER-A-123/);
+  assert.equal(await formedDocument.locator('[data-order-action="invoice"],[data-order-action="unavailable"]').count(),0);
+  await formedDocument.locator('[data-order-action="supplier"]').click();
+  const supplierOptions=page.locator('.v2-layer-portal.is-anchored [data-order-supplier-option]');
+  await supplierOptions.filter({hasText:'Второй контрагент'}).waitFor({state:'visible'});
+  await supplierOptions.filter({hasText:'Тестовый контрагент'}).click();
+  await supplierOptions.first().waitFor({state:'detached'});
+  await formedDocument.locator('[data-order-action="export"]').click();
+  const exportOptions=page.locator('.v2-layer-portal.is-anchored [data-order-export-format]');
+  assert.deepEqual(await exportOptions.allTextContents(),['Excel','PDF']);
+  const orderDownload=page.waitForEvent('download');
+  await exportOptions.filter({hasText:'Excel'}).click();
+  const file=await orderDownload;
+  assert.match(file.suggestedFilename(),/^zakaz_[A-F0-9]+\.xlsx$/);
+  await exportOptions.first().waitFor({state:'detached'});
   await formedDocument.evaluate(node=>node.v2Close?.());
   await formedDocument.waitFor({state:'detached'});
 
@@ -1615,6 +1639,44 @@ try {
   assert.deepEqual(switchedOrder.lines.map(line=>[line.offerId,line.packages,line.packPrice,line.sku]),[['combined-offer-alternate',5,130,'ALT-SUPPLIER-ABC']]);
   await formedDocument.waitFor({state:'visible'});
   assert.equal(await formedDocument.locator('[data-order-document-note]').count(),0,'An empty note does not add a row');
+  await formedDocument.locator('[data-order-action="edit"]').click();
+  const orderEditor=page.locator('[data-order-editor-mobile]');
+  await orderEditor.waitFor({state:'visible'});
+  assert.equal(await orderEditor.locator('table thead').count(),0);
+  const editorRows=orderEditor.locator('table tbody tr');
+  const editorSave=page.locator('[data-v2-q-header] [data-inventory-invoice-save]');
+  assert.equal(await editorSave.isVisible(),false);
+  const addOrderStock=async()=>{
+    await orderEditor.locator('[data-order-editor-add] [data-ui-select-trigger]').click();
+    await page.locator('[data-ui-selector] [data-ui-select-option][data-value="smoke-stock-b"]').click();
+    assert.equal(await editorRows.count(),2);
+  };
+  await addOrderStock();
+  await editorRows.last().locator('[data-invoice-remove]').click();
+  assert.equal(await editorRows.count(),1);
+  await addOrderStock();
+  await orderEditor.locator('[name="invoicePackages-0"]').fill('6');
+  await orderEditor.locator('[name="invoicePrice-0"]').fill('140');
+  await orderEditor.locator('[name="invoicePrice-1"]').fill('155');
+  await editorSave.click();
+  await orderEditor.waitFor({state:'detached'});
+  assert.deepEqual(editedOrderWrites[0].lines.map(line=>[line.itemId,line.packages,line.packPrice]),[['smoke-stock-a',6,140],['smoke-stock-b',1,155]]);
+  const lineChecks=formedDocument.locator('[data-order-document-select]');
+  assert.equal(await lineChecks.count(),2);
+  await lineChecks.last().check();
+  assert.equal(await formedDocument.locator('[data-order-action="pay"]').count(),0);
+  await formedDocument.locator('[data-order-action="transfer"]').click();
+  const transferConfirm=page.locator('[data-inventory-carryover-save]');
+  assert.equal(combinedWrites.length,3,'Selection and opening confirmation make no writes');
+  await transferConfirm.click();
+  await transferConfirm.waitFor({state:'detached'});
+  assert.equal(combinedWrites.length,4);
+  assert.deepEqual(combinedWrites.at(-1).lines.map(line=>[line.itemId,line.packages,line.packPrice]),[['smoke-stock-b',1,0]]);
+  assert.deepEqual(editedOrderWrites.at(-1).lines.map(line=>[line.itemId,line.packages,line.packPrice]),[['smoke-stock-a',6,140]]);
+  assert.equal(await formedDocument.locator('[data-order-action="pay"]').isVisible(),true);
+  const transferNotice=page.getByText('Позиции перенесены',{exact:true});
+  if(await transferNotice.isVisible())await transferNotice.evaluate(node=>node.closest('[data-modal]')?.v2Close?.());
+  console.log('PASS: one mobile order editor, two anchored menus, and the selected line moves to a new unpaid order');
   await formedDocument.evaluate(node=>node.v2Close?.());
   await formedDocument.waitFor({state:'detached'});
   console.log('PASS: explicitly switching a supplier retains five selected packages and writes only the replacement quote');
