@@ -1679,8 +1679,9 @@ function openInventoryOrderZ(root, orderId) {
   if (!order) return;
   const desktop=inventoryDesktop(root);
   const title='Заказ № ' + orderNumber(orderId);
+  const mobileTitle=value=>String(value.supplier||'').trim()||'Контрагент не указан';
   const markup = workspaceHeaderContext({
-    title,
+    title:desktop?title:mobileTitle(order),
   })+(desktop
     ?'<div data-inventory-order-z-lines data-inventory-desktop-table></div><p class="form-error" data-order-z-edit-error role="alert" hidden></p><div data-inventory-order-z-summary hidden></div>'+actionBlock(button('Удалить',{variant:'danger',data:'data-order-z-delete hidden'}),{className:'v2-desktop-danger-footer stock-selection-danger-footer'})
     :'<div data-inventory-order-z-summary></div><div data-inventory-order-z-lines></div>'+actionBlock(button('Удалить',{variant:'danger',data:'data-order-z-delete hidden data-ui-keyboard-action="auxiliary"'}),{className:'people-overview-footer'}));
@@ -2067,9 +2068,13 @@ function openInventoryOrderZ(root, orderId) {
         :missing&&missing===order.lines.length?'—':(missing?'≥ ':'')+rubles(order.total);
       const totals=amount(order.lines.length)+' поз. / '+amount(units)+' шт. / '+price;
       const totalsLabel='Позиций: '+amount(order.lines.length)+'. Штук: '+amount(units)+'. Сумма: '+price+(missing?'. Без цены: '+amount(missing)+' поз.':'');
-      summary.innerHTML='<p data-order-document-company>'+escapeHtml(order.supplier||'Контрагент не указан')+'</p>'+
-        '<p data-order-document-date>'+escapeHtml(dateLabel(order.createdAt))+'</p>'+claimSummary+
-        '<div class="ui-table-totals"><output data-order-document-totals aria-label="'+escapeHtml(totalsLabel)+'">'+escapeHtml(totals)+'</output></div>';
+      layer.querySelector('[data-workspace-header-context]').dataset.workspaceTitle=mobileTitle(order);
+      const note=String(order.note||'').trim();
+      summary.innerHTML='<p data-order-document-meta><span data-order-document-number>№ '+escapeHtml(orderNumber(orderId))+'</span>'+
+        '<span data-order-document-date>'+escapeHtml(dateLabel(order.createdAt))+'</span></p>'+
+        (note?'<p data-order-document-note>'+escapeHtml(note)+'</p>':'')+claimSummary+
+        '<div class="ui-table-totals" data-table-totals-align="end"><strong data-order-document-totals-label>Итоги</strong>'+
+        '<output data-order-document-totals aria-label="'+escapeHtml(totalsLabel)+'">'+escapeHtml(totals)+'</output></div>';
       itemsList.innerHTML=list({className:'ui-list--dense',items:order.lines.map(supplierOrderLine)});
       renderMobileOrderTools();
       if(deleteControl){deleteControl.hidden=order.status!=='formed';deleteControl.disabled=busy;}
@@ -2110,12 +2115,22 @@ function openInventoryOrderZ(root, orderId) {
               : []),
             exportAction,
           ] : [exportAction];
-    const icons = {supplier:'profile',edit:'bulk',invoice:'document',unavailable:'repeat','supplier-return':'repeat','supplier-refund':'payment'};
-    const tool = action => icons[action.id]
-      ? compactButton({kind:icons[action.id],data:'data-order-action="'+action.id+'"',aria:action.label})
-      : button(action.id==='export'?DATA_EXCHANGE_ICON:action.label,{variant:action.id==='pay'||action.id==='receive'?'primary':'secondary',data:'data-order-action="'+action.id+'"',aria:action.label});
-    const rows = [actions.filter(action=>!['pay','receive'].includes(action.id)),actions.filter(action=>['pay','receive'].includes(action.id))].filter(row=>row.length);
-    const [header] = setV2ZHeaderRows(layer,['<div class="ui-header-action-stack">'+rows.map(row=>'<div class="ui-header-actions">'+row.map(tool).join('')+'</div>').join('')+'</div>']);
+    const plainIcons={supplier:'profile',edit:'bulk',invoice:'document','supplier-refund':'payment'};
+    const repeatIcon='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5a8 8 0 1 0 8 8M9 8l3-3-3-3"/></svg>';
+    const outlinedIcons={unavailable:repeatIcon,'supplier-return':repeatIcon,export:DATA_EXCHANGE_ICON};
+    const controls={left:'',right:'',primary:''};
+    for(const action of actions){
+      const attrs={data:'data-order-action="'+action.id+'"',aria:action.label};
+      if(plainIcons[action.id])controls.left+=compactButton({kind:plainIcons[action.id],...attrs});
+      else if(outlinedIcons[action.id])controls.right+=button(outlinedIcons[action.id],{variant:'secondary',...attrs});
+      else controls.primary=button(action.label,{className:'ui-button--content-width',...attrs});
+    }
+    const [header] = setV2ZHeaderRows(layer,[
+      controls.primary?'<div class="ui-header-actions" data-order-document-primary>'+controls.primary+'</div>':'',
+      '<div class="ui-header-actions" data-surface-actions-split data-surface-actions-below data-order-document-tools>'+
+        '<div class="ui-header-actions" data-order-document-tools-left>'+controls.left+'</div>'+
+        '<div class="ui-header-actions" data-order-document-tools-right>'+controls.right+'</div></div>',
+    ]);
     for(const action of actions) header?.querySelector('[data-order-action="'+action.id+'"]')?.addEventListener('click',()=>action.onSelect());
   };
   deleteControl?.addEventListener('click',openDeleteQ);

@@ -1547,16 +1547,42 @@ try {
   await page.locator('[data-inventory-order="'+formedFixture.orderId+'"]').click();
   const formedDocument=page.locator('[data-v2-z-layer]').filter({has:page.locator('[data-order-document-totals]')});
   const formedSummary=formedDocument.locator('[data-inventory-order-z-summary]');
-  assert.equal(await formedSummary.locator('[data-order-document-company]').textContent(),'Тестовый контрагент');
+  await shell.locator('.v2-header__title').filter({hasText:'Тестовый контрагент'}).waitFor({state:'visible'});
+  assert.equal(await shell.locator('.v2-header__title').innerText(),'Тестовый контрагент');
+  assert.doesNotMatch(await formedSummary.innerText(),/Тестовый контрагент/,'The supplier is not repeated in the body');
+  assert.equal(await formedSummary.locator('[data-order-document-number]').textContent(),'№ '+formedFixture.orderId.replaceAll('-','').slice(0,12).toUpperCase());
   assert.equal(await formedSummary.locator('[data-order-document-date]').textContent(),'03.01.2026');
+  assert.equal(await formedSummary.locator('[data-order-document-note]').textContent(),'Общий тест');
+  assert.equal(await formedSummary.locator('[data-order-document-totals-label]').textContent(),'Итоги');
   const formedTotals=formedSummary.locator('[data-order-document-totals]');
+  const checkFormedOrderLayout=async()=>{
+    assert.ok(await formedDocument.evaluate(node=>{
+      const rect=selector=>node.querySelector(selector).getBoundingClientRect();
+      const bounds=rect('[data-order-document-tools]'),primary=rect('[data-order-action="pay"]'),nav=rect('[data-v2-z-dismiss]'),left=rect('[data-order-document-tools-left]'),right=rect('[data-order-document-tools-right]');
+      return Math.abs((primary.top+primary.bottom-nav.top-nav.bottom)/2)<=2&&primary.bottom<bounds.top&&primary.width<bounds.width
+        &&Math.abs(left.left-bounds.left)<=2&&Math.abs(right.right-bounds.right)<=2&&left.right<=right.left
+        &&node.querySelector('[data-order-document-tools-left] button').classList.contains('ui-compact-button')
+        &&[...node.querySelectorAll('[data-order-document-tools-right] button')].every(el=>el.classList.contains('ui-button--secondary'));
+    }),'Main action is compact above the split tools');
+    assert.ok(await formedSummary.evaluate(node=>{
+      const rect=selector=>node.querySelector(selector).getBoundingClientRect();
+      const number=rect('[data-order-document-number]'),date=rect('[data-order-document-date]'),note=rect('[data-order-document-note]');
+      const totals=rect('.ui-table-totals'),label=rect('[data-order-document-totals-label]'),amount=rect('[data-order-document-totals]');
+      return Math.abs(number.top-date.top)<=2&&number.right<=date.left&&date.bottom<=note.top&&note.bottom<=totals.top
+        &&Math.abs(label.left-totals.left)<=2&&Math.abs(amount.right-totals.right)<=2&&label.right<=amount.left;
+    }),'Number/date share one line; note is above the left/right totals');
+  };
+  await checkFormedOrderLayout();
+  await page.setViewportSize({width:320,height:844});
+  await checkFormedOrderLayout();
+  await page.setViewportSize({width:390,height:844});
   assert.equal(await formedTotals.textContent(),'1 поз. / 2 шт. / 2 151 ₽');
   assert.ok(await formedTotals.evaluate(node=>{
     const range=document.createRange();range.selectNodeContents(node);
     const lines=node.closest('[data-inventory-order-z-summary]').nextElementSibling;
     return range.getClientRects().length===1&&range.getBoundingClientRect().width<=node.clientWidth&&lines.hasAttribute('data-inventory-order-z-lines')&&lines.getBoundingClientRect().top>=node.getBoundingClientRect().bottom;
   }),'One readable totals line immediately above the order rows');
-  assert.doesNotMatch(await formedSummary.innerText(),/Всего|Итого/);
+  assert.doesNotMatch(await formedSummary.innerText(),/Всего|Итого:/);
   assert.match(await formedDocument.locator('[data-inventory-order-z-lines]').innerText(),/SUPPLIER-A-123/);
   await formedDocument.evaluate(node=>node.v2Close?.());
   await formedDocument.waitFor({state:'detached'});
@@ -1587,6 +1613,10 @@ try {
   const switchedOrder=combinedWrites.at(-1);
   assert.equal(switchedOrder.supplier,'Второй контрагент');
   assert.deepEqual(switchedOrder.lines.map(line=>[line.offerId,line.packages,line.packPrice,line.sku]),[['combined-offer-alternate',5,130,'ALT-SUPPLIER-ABC']]);
+  await formedDocument.waitFor({state:'visible'});
+  assert.equal(await formedDocument.locator('[data-order-document-note]').count(),0,'An empty note does not add a row');
+  await formedDocument.evaluate(node=>node.v2Close?.());
+  await formedDocument.waitFor({state:'detached'});
   console.log('PASS: explicitly switching a supplier retains five selected packages and writes only the replacement quote');
 
   combinedFixture=false;combinedA.primaryOfferId=basePrimary;combinedA.category=combinedCategory;combinedA.productType=combinedType;combinedB.category=secondCombinedCategory;combinedA.supplierOffers=combinedOffersA;combinedB.supplierOffers=combinedOffersB;delete combinedB.balanceInThresholdUnit;
