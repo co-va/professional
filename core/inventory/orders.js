@@ -1734,11 +1734,13 @@ function openInventoryOrderZ(root, orderId) {
   const desktop=inventoryDesktop(root);
   const title='Заказ № ' + orderNumber(orderId);
   const mobileTitle=value=>String(value.supplier||'').trim()||'Контрагент не указан';
+  const footerClass='inventory-order-footer-actions '+(desktop
+    ?'v2-desktop-danger-footer stock-selection-danger-footer':'people-overview-footer');
   const markup = workspaceHeaderContext({
     title:desktop?title:mobileTitle(order),
   })+(desktop
-    ?'<p data-order-document-invoice hidden></p><div data-inventory-order-z-lines data-inventory-desktop-table></div><p class="form-error" data-order-z-edit-error role="alert" hidden></p><div data-inventory-order-z-summary hidden></div>'+actionBlock(button('Отменить оплату',{variant:'secondary',data:'data-order-z-cancel-payment hidden'})+button('Удалить',{variant:'danger',data:'data-order-z-delete hidden'}),{className:'v2-desktop-danger-footer stock-selection-danger-footer'})
-    :'<div data-inventory-order-z-summary></div><div data-inventory-order-z-lines></div>'+actionBlock(button('Отменить оплату',{variant:'secondary',data:'data-order-z-cancel-payment hidden'})+button('Удалить',{variant:'danger',data:'data-order-z-delete hidden data-ui-keyboard-action="auxiliary"'}),{className:'people-overview-footer'}));
+    ?'<p data-order-document-invoice hidden></p><div data-inventory-order-z-lines data-inventory-desktop-table></div><p class="form-error" data-order-z-edit-error role="alert" hidden></p><div data-inventory-order-z-summary hidden></div>' :'<div data-inventory-order-z-summary></div><div data-inventory-order-z-lines></div>')+
+    actionBlock('',{className:footerClass});
   const layer = mountV2ZLayer(root, v2ZLayer(markup), { stack: true });
   if (!layer) return;
   const summary = layer.querySelector('[data-inventory-order-z-summary]');
@@ -1748,7 +1750,7 @@ function openInventoryOrderZ(root, orderId) {
   const mobileSelection=new Set();
   const canTransfer=value=>value?.status==='formed'&&String(value.supplier||'').trim()&&value.lines.length>1&&!transferBlocked;
   const errorHost=layer.querySelector('[data-order-z-edit-error]');
-  const deleteControl=layer.querySelector('[data-order-z-delete]');
+  const footer=layer.querySelector('.inventory-order-footer-actions');
   const lineSignature=value=>JSON.stringify([value?.status,value?.supplier,value?.note,value?.lines]);
   const startEdit=()=>{
     if(draft||current()?.status!=='formed'||!String(current()?.supplier||'').trim())return;
@@ -2089,22 +2091,24 @@ function openInventoryOrderZ(root, orderId) {
     current, orderId, layer, onSaved: saveAndRefresh, rubles,
   });
 
-  const cancelPaymentControl=layer.querySelector('[data-order-z-cancel-payment]');
+  const canCancelPayment=value=>value?.status==='paid'&&value.paymentCancellationSupported===true&&
+    !!value.financeOperationId&&!value.receivedAt&&!value.receiptMovementId;
   const openCancelPayment = () => {
     const saved=current();
-    if(busy||saved?.status!=='paid'||saved.paymentCancellationSupported!==true||!saved.financeOperationId)return;
+    if(busy||!canCancelPayment(saved))return;
     const popup=mountModal(document.body,modal(`<div class="compact-form">
       <div class="modal-title"><h2>Отменить оплату?</h2><p>Заказ и позиции останутся. Заказ можно будет оплатить заново.</p></div>
       <p class="form-error" role="status" data-cancel-payment-error hidden></p>
       ${actionBlock(button('Отмена',{variant:'secondary',data:'data-cancel-payment-back'})+
-        button('Отменить оплату',{variant:'danger',data:'data-cancel-payment-confirm'}))}
+        button('Подтвердить',{variant:'danger',data:'data-cancel-payment-confirm'}))}
     </div>`,{variant:'x',surface:'app',title:'Отменить оплату',xRole:'action'}));
     if(!popup)return;
     const back=popup.querySelector('[data-cancel-payment-back]');
     const confirm=popup.querySelector('[data-cancel-payment-confirm]');
     back?.addEventListener('click',()=>popup.v2Close?.());
     confirm?.addEventListener('click',async()=>{
-      if(busy||current()?.financeOperationId!==saved.financeOperationId)return;
+      const latest=current();
+      if(busy||!canCancelPayment(latest)||latest.financeOperationId!==saved.financeOperationId)return;
       busy=true;confirm.disabled=true;back.disabled=true;
       try{
         await cancelInventoryPurchaseOrderPayment(orderId,saved.financeOperationId);
@@ -2122,6 +2126,7 @@ function openInventoryOrderZ(root, orderId) {
   };
 
   const openDeleteQ = () => {
+    if(busy||draft||current()?.status!=='formed')return;
     const popup = mountModal(layer, modal(`<div class="form-grid">
       <p>Удалить сформированный заказ? Позиции исчезнут из заказов, складские остатки не изменятся.</p>
       <p class="form-error" role="status" data-inventory-order-delete-error></p>
@@ -2149,9 +2154,15 @@ function openInventoryOrderZ(root, orderId) {
     // Filtering them would make a supplier screenshot incomplete.
     const units = order.lines.reduce((total, line) => total + Number(line.packages || 0), 0);
     const missing = order.lines.filter(line => !(Number(line.packPrice) > 0)).length;
-    if(cancelPaymentControl){
-      cancelPaymentControl.hidden=order.status!=='paid'||order.paymentCancellationSupported!==true||!order.financeOperationId;
-      cancelPaymentControl.disabled=busy;
+    const footerAction=!draft&&order.status==='formed'?'delete':canCancelPayment(order)?'cancel-payment':'';
+    if(footer){
+      // Render one actual button, not two controls whose visibility depends on CSS.
+      footer.style.display=footerAction?'':'none';
+      footer.innerHTML=footerAction?button(footerAction==='delete'?'Удалить':'Отменить',{
+        variant:'danger',disabled:busy,
+        data:'data-order-z-'+footerAction+(desktop?'':' data-ui-keyboard-action="auxiliary"'),
+        aria:footerAction==='cancel-payment'?'Отменить оплату заказа':'',
+      }):'';
     }
     const invoiceNumber=String(order.supplierInvoiceNumber||'').trim();
     const claims=getInventorySupplierClaims(orderId);
@@ -2203,7 +2214,6 @@ function openInventoryOrderZ(root, orderId) {
       }
       const syncEdit=()=>{if(edit)edit.hidden=dirty();if(save){save.hidden=!dirty();save.disabled=busy;}};
       syncEdit();
-      if(deleteControl){deleteControl.hidden=!formed||!!draft;deleteControl.disabled=busy;}
       summary.hidden=!claims.length;
       summary.innerHTML=claimSummary;
       const invoiceHost=layer.querySelector('[data-order-document-invoice]');
@@ -2252,7 +2262,6 @@ function openInventoryOrderZ(root, orderId) {
           data:'data-order-document-select="'+index+'"',aria:'Выбрать '+(order.lines[index].name||'позицию')}));
       });
       renderMobileOrderTools();
-      if(deleteControl){deleteControl.hidden=order.status!=='formed';deleteControl.disabled=busy;}
     }
     // Supplier exports remain available after payment or receipt.
   };
@@ -2304,8 +2313,10 @@ function openInventoryOrderZ(root, orderId) {
     if(check.checked)mobileSelection.add(index);else mobileSelection.delete(index);
     renderMobileOrderTools();
   });
-  deleteControl?.addEventListener('click',openDeleteQ);
-  cancelPaymentControl?.addEventListener('click',openCancelPayment);
+  footer?.addEventListener('click',event=>{
+    if(event.target.closest('[data-order-z-delete]'))openDeleteQ();
+    else if(event.target.closest('[data-order-z-cancel-payment]'))openCancelPayment();
+  });
   render();
 }
 

@@ -1667,7 +1667,17 @@ try {
   assert.match(sharedOrder?.name||'',/^zakaz_[A-F0-9]+\.pdf$/);
   assert.equal(sharedOrder.body,'synthetic order export');
   await page.evaluate(()=>{delete navigator.canShare;delete navigator.share;});
+  const purchaseOrderFooter=formedDocument.locator('.inventory-order-footer-actions');
+  const assertOrderFooter=async (paid=false)=>{
+    const expected=paid?'Отменить':'Удалить';
+    const action=purchaseOrderFooter.locator('button');
+    assert.equal(await action.count(),1,'One bottom action, no hidden duplicate');
+    assert(await action.isVisible());
+    assert.equal(await action.textContent(),expected);
+    assert.equal(await formedDocument.locator(paid?'[data-order-z-delete]':'[data-order-z-cancel-payment]').count(),0);
+  };
   const captureFixturePayment=async (number,split=false)=>{
+    await assertOrderFooter();
     await formedDocument.locator('[data-order-action="pay"]').click();
     const numberField=page.locator('[name="inventoryOrderSupplierInvoiceNumber"]');
     await numberField.waitFor({state:'visible'});
@@ -1702,6 +1712,7 @@ try {
     await submit.click();
     await numberField.waitFor({state:'detached'});
     await formedDocument.locator('[data-order-action="receive"]').waitFor({state:'visible'});
+    await assertOrderFooter(true);
   };
   await captureFixturePayment('');
   assert.equal(orderPaymentWrites.length,1);
@@ -1845,9 +1856,11 @@ try {
   await undo.click();
   await page.locator('[data-cancel-payment-back]').click();
   assert(await formedDocument.locator('[data-order-action="receive"]').isVisible());
+  await assertOrderFooter(true);
   await undo.click();
   await page.locator('[data-cancel-payment-confirm]').click();
   await formedDocument.locator('[data-order-action="pay"]').waitFor({state:'visible'});
+  await assertOrderFooter();
   assert.equal(await formedDocument.locator('[data-order-document-invoice]').count(),0);
   assert.match(await formedDocument.locator('[data-order-document-note]').textContent(),/Забрать после обеда/);
   await captureFixturePayment('0008/Б-26');
