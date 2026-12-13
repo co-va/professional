@@ -1,5 +1,28 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { planPurchaseOrderReceiptReversal } from '../../backend/inventory/purchase-order-plan.mjs';
+
+assert.deepEqual(planPurchaseOrderReceiptReversal({
+  "primary": "primary",
+  "locations": [
+    "primary",
+    "studio",
+    "annex"
+  ],
+  "receipt": [
+    {item:'a',location:'primary',quantity:60,containers:2}
+  ],
+  "balances": [
+    {item:'a',location:'primary',direction:'IN',quantity:60,containers:2},
+    {item:'a',location:'primary',direction:'OUT',quantity:60,containers:-2},
+    {item:'a',location:'studio',direction:'IN',quantity:35,containers:1},
+    {item:'a',location:'annex',direction:'IN',quantity:5,containers:0}
+  ]
+}),[
+  {item:'a',location:'annex',quantity:5,containers:0},
+  {item:'a',location:'studio',quantity:35,containers:1},
+  {item:'a',location:'primary',quantity:20,containers:1}
+]);
 
 const orderSource = readFileSync('core/inventory/orders.js', 'utf8');
 const counterpartySource = readFileSync('core/inventory/counterparties.js', 'utf8');

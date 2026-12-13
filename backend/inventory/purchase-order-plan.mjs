@@ -203,3 +203,37 @@ export function planSupplierClaimSettlement({claim,previous,claimId,command,cloc
   return {noop:false,settlementId:id,walletId,walletName,amount,occurredAt,
     nextAmount:Math.round((decimal(claim.settledAmount)+amount)*100)/100};
 }
+
+/** Net withdrawal of the exact purchase quantities, across current storage locations. */
+export function planPurchaseOrderReceiptReversal({receipt,balances,locations,primary}) {
+  const scale=1000,allowed=new Set(locations),stock=new Map(),output=new Map();
+  if(!allowed.has(primary)||!receipt.length)throw Error('Приход по заказу не найден.');
+  function at(map,item,location){
+    if(!map.has(item))map.set(item,new Map());
+    const sites=map.get(item);
+    if(!sites.has(location))sites.set(location,{quantity:0,containers:0});
+    return sites.get(location);
+  }
+  for(const row of balances){
+    if(!allowed.has(row.location))continue;
+    const site=at(stock,row.item,row.location);
+    site.quantity+=(row.direction==='OUT'?-1:1)*Math.round(row.quantity*scale);
+    site.containers+=row.containers;
+  }
+  for(const row of receipt){
+    const preferred=allowed.has(row.location)?row.location:primary;
+    const sites=[preferred,...[...(stock.get(row.item)?.keys()||[])].filter(site=>site!==preferred).sort()];
+    for(const [field,total] of [['quantity',Math.round(row.quantity*scale)],['containers',row.containers]]){
+      let left=total;
+      for(const location of sites){
+        const site=at(stock,row.item,location),amount=Math.min(left,Math.max(0,site[field]));
+        if(amount){at(output,row.item,location)[field]+=amount;site[field]-=amount;left-=amount;}
+        if(!left)break;
+      }
+      if(left){at(output,row.item,preferred)[field]+=left;at(stock,row.item,preferred)[field]-=left;}
+    }
+  }
+  return [...output].flatMap(([item,sites])=>[...sites].map(([location,row])=>({
+    item,location,quantity:row.quantity/scale,containers:row.containers,
+  })));
+}
