@@ -1603,11 +1603,27 @@ try {
   await formedDocument.locator('[data-order-action="export"]').click();
   const exportOptions=page.locator('.v2-layer-portal.is-anchored [data-order-export-format]');
   assert.deepEqual(await exportOptions.allTextContents(),['Excel','PDF']);
-  const orderDownload=page.waitForEvent('download');
+  await page.evaluate(()=>{
+    const NativeClick=HTMLAnchorElement.prototype.click;
+    window.__orderExportDelivery=null;
+    HTMLAnchorElement.prototype.click=function(){
+      if(this.download.startsWith('zakaz_')){
+        window.__orderExportDelivery=fetch(this.href).then(r=>r.text()).then(body=>({name:this.download,body}));
+        return;
+      }
+      return NativeClick.call(this);
+    };
+  });
+  const expectedExport=page.waitForResponse(r=>new URL(r.url()).pathname.endsWith('/inventory/orders/'+formedFixture.orderId+'/export/xlsx'),{timeout:10000});
   await exportOptions.filter({hasText:'Excel'}).click();
-  const file=await orderDownload;
-  assert.match(file.suggestedFilename(),/^zakaz_[A-F0-9]+\.xlsx$/);
-  await exportOptions.first().waitFor({state:'detached'});
+  const response=await expectedExport;
+  assert.equal(response.status(),200);
+  assert.equal(await response.text(),'synthetic order export');
+  try{await exportOptions.first().waitFor({state:'detached',timeout:6000});}
+  catch(error){throw new Error('Order export failed: '+await page.locator('[data-order-export-error]').allTextContents(),{cause:error});}
+  const deliveredOrder=await page.evaluate(()=>window.__orderExportDelivery);
+  assert.match(deliveredOrder?.name||'',/^zakaz_[A-F0-9]+\.xlsx$/);
+  assert.equal(deliveredOrder.body,'synthetic order export');
   await formedDocument.evaluate(node=>node.v2Close?.());
   await formedDocument.waitFor({state:'detached'});
 
