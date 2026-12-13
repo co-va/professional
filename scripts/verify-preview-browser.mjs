@@ -326,6 +326,7 @@ try {
   let hiddenFlag=true,hiddenOrder=null,combinedFixture=false;
   const combinedWrites=[],editedOrderWrites=[],orderNoteWrites=[],orderPaymentWrites=[];
   const orderReceiptWrites=[];
+  const receivedCancellationWrites=[];
   const orderReturnWrites=[];
   const hiddenWrites=[];
   let repairWrites=0,repairReads=0;
@@ -539,7 +540,7 @@ try {
         const order=smokeStock.orders.find(row=>row.orderId===url.pathname.split('/').at(-2));
         const body=r.request().postDataJSON();orderReceiptWrites.push(body);
         assert.equal(order.status,'paid');
-        const movementId='mock-receipt-'+order.orderId;
+        const movementId='mock-receipt-'+order.orderId+'-'+orderReceiptWrites.length;
         Object.assign(order,{status:'received',receiptMovementId:movementId,receivedAt:body.receivedAt});
         return r.fulfill({status:200,json:smokeStock});
       }
@@ -550,6 +551,16 @@ try {
         return r.fulfill({status:200,json:{...smokeStock,movements:[...smokeStock.movements,{movementId:'inventory-supplier-return-'+body.returnId,
           kind:'WRITE_OFF',sourceType:'inventory-supplier-return',sourceId:order.orderId,occurredAt:'2026-01-03T11:00:00Z',
           lines:[{itemId:'smoke-stock-a',direction:'OUT',quantity:1}]}]}});
+      }
+      if(combinedFixture&&/\/inventory\/orders\/77881234-9abc-4def-8123-123456789ab\d+\/cancel-receipt-and-payment$/.test(url.pathname)&&r.request().method()==='POST'){
+        const id=url.pathname.split('/').at(-2),order=smokeStock.orders.find(row=>row.orderId===id);
+        const body=r.request().postDataJSON();receivedCancellationWrites.push(body);
+        assert.equal(order.status,'received');
+        assert.equal(body.financeOperationId,order.financeOperationId);
+        assert.equal(body.receiptMovementId,order.receiptMovementId);
+        Object.assign(order,{supplierInvoiceNumber:'',paymentAllocations:[],financeOperationId:'',receiptMovementId:'',
+          status:'formed',paidAt:null,receivedAt:null,updatedAt:'2026-01-03T13:00:00Z'});
+        return r.fulfill({status:200,json:smokeStock});
       }
       if(combinedFixture&&/\/inventory\/orders\/77881234-9abc-4def-8123-123456789ab\d+\/cancel-payment$/.test(url.pathname)&&r.request().method()==='POST'){
         const id=url.pathname.split('/').at(-2);
@@ -575,7 +586,7 @@ try {
       }
       if(url.pathname.endsWith('/inventory/orders')&&r.request().method()==='POST'&&combinedFixture){
         const body=r.request().postDataJSON();combinedWrites.push(body);
-        smokeStock.orders.push({orderId:'77881234-9abc-4def-8123-123456789ab'+combinedWrites.length,status:'formed',createdAt:'2026-01-03T10:00:00Z',updatedAt:'2026-01-03T10:00:00Z',supplierInvoiceNumber:'',paymentAllocationsSupported:true,paymentCancellationSupported:true,total:body.lines.reduce((sum,line)=>sum+line.packages*line.packPrice,0),...body});
+        smokeStock.orders.push({orderId:'77881234-9abc-4def-8123-123456789ab'+combinedWrites.length,status:'formed',createdAt:'2026-01-03T10:00:00Z',updatedAt:'2026-01-03T10:00:00Z',supplierInvoiceNumber:'',paymentAllocationsSupported:true,paymentCancellationSupported:true,receivedOrderCancellationSupported:true,total:body.lines.reduce((sum,line)=>sum+line.packages*line.packPrice,0),...body});
         return r.fulfill({status:200,json:smokeStock});
       }
       if(url.pathname.endsWith('/inventory/orders')&&r.request().method()==='POST'&&!hiddenFlag){
@@ -1927,7 +1938,28 @@ try {
   assert(orderReceiptWrites[0].receivedAt.startsWith(actualDate+'T'));
   assert.deepEqual(orderReceiptWrites[0].allocations,[{itemId:'smoke-stock-a',storageLocationId:'primary',packages:6}]);
   assert.deepEqual(orderReceiptWrites[0].rejections,[]);
-  assert.equal(await purchaseOrderFooter.locator('button').count(),0);
+  const receiveUndo=formedDocument.locator('[data-order-z-cancel-receipt]');
+  assert(await receiveUndo.isVisible());
+  assert.equal(await purchaseOrderFooter.locator('button').count(),1);
+  await receiveUndo.click();
+  await page.locator('[data-cancel-payment-back]').click();
+  assert.equal(receivedCancellationWrites.length,0);
+  const linesBeforeUndo=await formedDocument.locator('[data-inventory-order-z-lines] .ui-list__item').count();
+  await receiveUndo.click();
+  assert(await page.getByText('Отменить получение и оплату?',{exact:true}).isVisible());
+  await page.locator('[data-cancel-payment-confirm]').click();
+  await formedDocument.locator('[data-order-action="pay"]').waitFor({state:'visible'});
+  await assertOrderFooter();
+  assert.equal(receivedCancellationWrites.length,1);
+  assert.equal(await formedDocument.locator('[data-inventory-order-z-lines] .ui-list__item').count(),linesBeforeUndo);
+  assert.equal(await formedDocument.locator('[data-order-document-payment]').count(),0);
+  assert.match(await formedDocument.locator('[data-order-document-note]').textContent(),/Забрать после обеда/);
+  console.log('PASS: confirmed rollback keeps the same order and its lines, dropping payment and receipt state');
+  await captureFixturePayment('0009/Б-26');
+  await formedDocument.locator('[data-order-action="receive"]').click();
+  await page.locator('[data-inventory-order-receive-save]').click();
+  await formedDocument.locator('[data-order-z-cancel-receipt]').waitFor({state:'visible'});
+  assert.equal(orderReceiptWrites.length,2);
   const returnTool=formedDocument.locator('[data-order-document-share] [data-order-action="supplier-return"].ui-button--secondary');
   assert(await returnTool.isVisible(),'Return replaces Share in the original outlined header slot');
   assert.equal(await formedDocument.locator('[data-order-action="export"]').count(),0);

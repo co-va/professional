@@ -27,7 +27,7 @@ import {
 } from './data.js';
 import {
   createInventoryPurchaseOrder, updateInventoryPurchaseOrder, updateInventoryPurchaseOrderNote, correctInventoryPurchaseOrder,
-  deleteInventoryPurchaseOrder, payInventoryPurchaseOrder, cancelInventoryPurchaseOrderPayment,
+  deleteInventoryPurchaseOrder, payInventoryPurchaseOrder, cancelInventoryPurchaseOrderPayment, cancelReceivedInventoryPurchaseOrder,
   receiveInventoryPurchaseOrder, loadInventory,
 } from './service.js';
 import { loadWalletCatalog } from '../runtime/auxiliary-state.js';
@@ -2045,25 +2045,32 @@ function openInventoryOrderZ(root, orderId) {
 
   const canCancelPayment=value=>value?.status==='paid'&&value.paymentCancellationSupported===true&&
     !!value.financeOperationId&&!value.receivedAt&&!value.receiptMovementId;
-  const openCancelPayment = () => {
-    const saved=current();
-    if(busy||!canCancelPayment(saved))return;
+  const canCancelReceipt=value=>value?.status==='received'&&value.receivedOrderCancellationSupported===true&&
+    !!value.financeOperationId&&!!value.receiptMovementId&&!getInventorySupplierClaims(orderId).length;
+  const openCancelPayment = (undoReceipt=false) => {
+    const saved=current(),allowed=undoReceipt?canCancelReceipt:canCancelPayment;
+    if(busy||!allowed(saved))return;
+    const title=undoReceipt?'Отменить получение и оплату?':'Отменить оплату?';
+    const explanation=undoReceipt?'Приход будет отменён, оплата сторнирована. Заказ и позиции останутся. Возврат поставщику не создаётся.'
+      :'Заказ и позиции останутся. Заказ можно будет оплатить заново.';
     const popup=mountModal(document.body,modal(`<div class="compact-form">
-      <div class="modal-title"><h2>Отменить оплату?</h2><p>Заказ и позиции останутся. Заказ можно будет оплатить заново.</p></div>
+      <div class="modal-title"><h2>${title}</h2><p>${explanation}</p></div>
       <p class="form-error" role="status" data-cancel-payment-error hidden></p>
       ${actionBlock(button('Отмена',{variant:'secondary',data:'data-cancel-payment-back'})+
         button('Подтвердить',{variant:'danger',data:'data-cancel-payment-confirm'}))}
-    </div>`,{variant:'x',surface:'app',title:'Отменить оплату',xRole:'action'}));
+    </div>`,{variant:'x',surface:'app',title,xRole:'action'}));
     if(!popup)return;
     const back=popup.querySelector('[data-cancel-payment-back]');
     const confirm=popup.querySelector('[data-cancel-payment-confirm]');
     back?.addEventListener('click',()=>popup.v2Close?.());
     confirm?.addEventListener('click',async()=>{
       const latest=current();
-      if(busy||!canCancelPayment(latest)||latest.financeOperationId!==saved.financeOperationId)return;
+      if(busy||!allowed(latest)||latest.financeOperationId!==saved.financeOperationId||
+        (undoReceipt&&latest.receiptMovementId!==saved.receiptMovementId))return;
       busy=true;confirm.disabled=true;back.disabled=true;
       try{
-        await cancelInventoryPurchaseOrderPayment(orderId,saved.financeOperationId);
+        if(undoReceipt)await cancelReceivedInventoryPurchaseOrder(orderId,saved.financeOperationId,saved.receiptMovementId);
+        else await cancelInventoryPurchaseOrderPayment(orderId,saved.financeOperationId);
         popup.v2Close?.();
         busy=false;
         saveAndRefresh();
@@ -2071,7 +2078,7 @@ function openInventoryOrderZ(root, orderId) {
         busy=false;
         if(!popup.isConnected)return;
         const host=popup.querySelector('[data-cancel-payment-error]');
-        host.hidden=false;host.textContent=String(error?.message||'Не удалось отменить оплату.');
+        host.hidden=false;host.textContent=String(error?.message||'Не удалось отменить операцию.');
         confirm.disabled=false;back.disabled=false;
       }
     });
@@ -2106,14 +2113,15 @@ function openInventoryOrderZ(root, orderId) {
     // Filtering them would make a supplier screenshot incomplete.
     const units = order.lines.reduce((total, line) => total + Number(line.packages || 0), 0);
     const missing = order.lines.filter(line => !(Number(line.packPrice) > 0)).length;
-    const footerAction=!draft&&order.status==='formed'?'delete':canCancelPayment(order)?'cancel-payment':'';
+    const footerAction=!draft&&order.status==='formed'?'delete':canCancelPayment(order)?'cancel-payment':
+      canCancelReceipt(order)?'cancel-receipt':'';
     if(footer){
       // Render one actual button, not two controls whose visibility depends on CSS.
       footer.style.display=footerAction?'':'none';
       footer.innerHTML=footerAction?button(footerAction==='delete'?'Удалить':'Отменить',{
         variant:'danger',disabled:busy,
         data:'data-order-z-'+footerAction+(desktop?'':' data-ui-keyboard-action="auxiliary"'),
-        aria:footerAction==='cancel-payment'?'Отменить оплату заказа':'',
+        aria:footerAction==='cancel-payment'?'Отменить оплату заказа':footerAction==='cancel-receipt'?'Отменить получение и оплату':'',
       }):'';
     }
     const invoiceNumber=String(order.supplierInvoiceNumber||'').trim();
@@ -2268,6 +2276,7 @@ function openInventoryOrderZ(root, orderId) {
   footer?.addEventListener('click',event=>{
     if(event.target.closest('[data-order-z-delete]'))openDeleteQ();
     else if(event.target.closest('[data-order-z-cancel-payment]'))openCancelPayment();
+    else if(event.target.closest('[data-order-z-cancel-receipt]'))openCancelPayment(true);
   });
   render();
 }
