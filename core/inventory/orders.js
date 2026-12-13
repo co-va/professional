@@ -2317,7 +2317,7 @@ function openInventoryOrderZ(root, orderId) {
         const node=itemsList.querySelector('[data-order-z-total="'+match[2]+'"]');if(node)node.textContent=total(line);
         syncDesktopTotals();
       };
-      itemsList.onfocusout=event=>{if(/^orderZ-/.test(event.target?.name||''))void saveInline();};
+      itemsList.onchange=event=>{if(/^orderZ-/.test(event.target?.name||''))void saveInline();};
       itemsList.onkeydown=event=>{
         if(event.key==='Enter'&&/^orderZ-/.test(event.target?.name||'')){event.preventDefault();event.target.blur();}
       };
