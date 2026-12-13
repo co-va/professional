@@ -264,7 +264,7 @@ try {
   const smokeWallets=Array.from({length:6},(_,i)=>({id:'smoke-wallet-'+i,name:'Тестовый кошелёк '+(i+1),photo:''}));
   // Dedicated inventory fixture. No real account data or Core writes.
   const smokeStock={items:[
-    {itemId:'smoke-stock-a',name:'Тестовый краситель',manufacturer:'Тест',code:'100001',unit:'г',balance:120,position:1,supplier:'Тестовый контрагент',minStock:1,targetStock:3,canConsume:true,receiptUnit:'шт.',consumeUnit:'г',containerCount:2,packageQuantity:60,grossWeight:70,tareWeight:10,conversionRules:[{unit:'шт.',stockPerUnit:60}],consumeQuantity:1,primaryOfferId:'smoke-cost-offer',basePriceSource:'primary-offer',basePrice:960,baseUnitPrice:null,consumeUnitPrice:null,supplierOffers:[{offerId:'smoke-cost-offer',supplier:'Тестовый контрагент',counterpartyId:'smoke-company',catalogItemId:'smoke-cost-catalog',supplierSku:'SMOKE-COST',effectivePrice:960,unitsPerOffer:null}],locationBalances:[{locationId:'smoke-storage',balance:120}]},
+    {itemId:'smoke-stock-a',name:'Тестовый краситель',manufacturer:'Тест',code:'CHI-BL-2026-454RUS',unit:'г',balance:120,position:1,supplier:'Тестовый контрагент',minStock:1,targetStock:3,canConsume:true,receiptUnit:'шт.',consumeUnit:'г',containerCount:2,packageQuantity:60,grossWeight:70,tareWeight:10,conversionRules:[{unit:'шт.',stockPerUnit:60}],consumeQuantity:1,primaryOfferId:'smoke-cost-offer',basePriceSource:'primary-offer',basePrice:960,baseUnitPrice:null,consumeUnitPrice:null,supplierOffers:[{offerId:'smoke-cost-offer',supplier:'Тестовый контрагент',counterpartyId:'smoke-company',catalogItemId:'smoke-cost-catalog',supplierSku:'SMOKE-COST',effectivePrice:960,unitsPerOffer:null}],locationBalances:[{locationId:'smoke-storage',balance:120}]},
     {itemId:'smoke-stock-b',name:'Тестовый оксидант',manufacturer:'Тест',unit:'мл',balance:200,position:2,supplier:'Второй контрагент',minStock:2,targetStock:4,canConsume:false,consumeUnit:'мл',locationBalances:[{locationId:'smoke-storage',balance:200}]}
   ],movements:[{movementId:'smoke-record-movement',kind:'CONSUMPTION',sourceType:'record-consumption',sourceId:'smoke-recipe-record',recordId:'smoke-recipe-record',personKey:'smoke-movement-person',personUei:'T003',procedureKey:'smoke-movement-procedure',occurredAt:'2026-01-02T10:00:00Z',lines:[{itemId:'smoke-stock-a',name:'Тестовый краситель',unit:'г',direction:'OUT',quantity:30}],note:'Расход по записи'},{movementId:'smoke-haircut-movement',kind:'CONSUMPTION',sourceType:'record-consumption',sourceId:'smoke-recipe-record',recordId:'smoke-recipe-record',personKey:'smoke-movement-person',personUei:'T003',procedureKey:'smoke-haircut',occurredAt:'2026-01-02T10:00:00Z',lines:[{itemId:'smoke-stock-b',name:'Тестовый оксидант',unit:'мл',direction:'OUT',quantity:5}],note:'Расход по записи'},{movementId:'smoke-order-receipt',kind:'RECEIPT',sourceType:'inventory-purchase-order',sourceId:'12345678-9abc-4def-8123-123456789abc',occurredAt:'2026-01-01T10:00:00Z',lines:[{itemId:'smoke-stock-a',direction:'IN',quantity:60}],note:'Приход по заказу'}],lots:[],orders:[{orderId:'12345678-9abc-4def-8123-123456789abc',supplier:'Тестовый контрагент',status:'received',createdAt:'2026-01-01T10:00:00Z',receiptMovementId:'smoke-order-receipt',lines:[]}],storageLocations:[{locationId:'primary',name:'Не распределено',isPrimary:true},{locationId:'smoke-storage',name:'Тестовый склад',isPrimary:false}],classificationGroups:[]};
   const legacyTransferNote='Восстановление исходного склада «Тестовый склад» из карточек товаров';
@@ -2319,8 +2319,13 @@ try {
   assert.equal(await companyAction.isVisible(),false);
   assert.equal(await catalogApply.isVisible(),false);
   assert.equal(await catalog.locator('[data-stock-supplier-name]').count(),0,'View mode has no editable short names');
-  const viewCodeWidth=await catalog.locator('thead [data-table-column="code"]').evaluate(node=>node.getBoundingClientRect().width);
-  assert.ok(viewCodeWidth<=90,'View code column remains compact: '+viewCodeWidth);
+  const fullCode=catalog.locator('[data-stock-supplier-code-text]').filter({hasText:'CHI-BL-2026-454RUS'}).first();
+  assert.equal(await fullCode.textContent(),'CHI-BL-2026-454RUS');
+  const codeFits=await fullCode.evaluate(node=>{
+    const cell=node.closest('td'),style=getComputedStyle(cell);
+    return node.getBoundingClientRect().right<=cell.getBoundingClientRect().right-parseFloat(style.paddingRight)+1;
+  });
+  assert.ok(codeFits,'The entire stock code fits on one line in the Desktop catalog');
   const nameEditor=catalog.locator('[data-company-catalog-name-editor]');
   const setCatalogColumns=async keys=>{
     const checks=page.locator('[data-stock-supplier-column]');
@@ -2372,7 +2377,7 @@ try {
   await setCatalogColumns(['code','shortName','name','sku','barcode','unit','packageQuantity','availability','price','note',...originalColumns.filter(key=>['balance','thresholds','quantity','total'].includes(key))]);
   await page.locator('[data-inline-editor-enter]').click();
   assert.equal(await catalog.locator('[data-stock-supplier-name="smoke-catalog-a"]').count(),0,'Linked product name is owned by stock card');
-  assert.equal(await catalog.locator('input[data-stock-supplier-code="smoke-catalog-a"]').inputValue(),'100001','Linked supplier row projects permanent stock code');
+  assert.equal(await catalog.locator('input[data-stock-supplier-code="smoke-catalog-a"]').inputValue(),'CHI-BL-2026-454RUS','Linked supplier row projects permanent stock code');
   // Code is a searchable existing-only stock selector; stock name is a read-only projection.
   const beforeEnterWrites=catalogWrites.length;
   assert.equal(await catalog.locator('input[data-stock-supplier-code]:not([type="hidden"])').count(),0);
@@ -2385,8 +2390,8 @@ try {
   await codePicker.locator('[data-ui-selector-search]').press('Enter');
   assert.ok(await codePicker.isVisible(),'Typing unknown code cannot commit');
   await codePicker.locator('[data-ui-selector-search]').fill('Тестовый краситель');
-  await codePicker.locator('[data-ui-select-option][data-value="100001"]').click();
-  assert.equal(await catalog.locator('input[data-stock-supplier-code="smoke-catalog-b"]').inputValue(),'100001');
+  await codePicker.locator('[data-ui-select-option][data-value="CHI-BL-2026-454RUS"]').click();
+  assert.equal(await catalog.locator('input[data-stock-supplier-code="smoke-catalog-b"]').inputValue(),'CHI-BL-2026-454RUS');
   const draftRow=catalog.locator('tr').filter({has:page.locator('input[data-stock-supplier-code="smoke-catalog-b"]')});
   assert.equal(await draftRow.locator('[data-stock-supplier-stock-name]').textContent(),'Тестовый краситель');
   assert.equal(catalogWrites.length,beforeEnterWrites,'Selection is a draft until Save');

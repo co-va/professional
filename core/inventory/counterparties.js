@@ -591,7 +591,7 @@ function stockSupplierTable(company,categories,selected,linked,matched,statuses,
     {key:'note',label:'Примечание',render:row=>input(row,'supplierNote','note',row.supplierNote)},
   ].filter(column=>columns[column.key])]);
   return renderTable([selection,
-    ...(columns.code?[{key:'code',label:'Код',render:row=>value(codeFor(row))}]:[]),
+    ...(columns.code?[{key:'code',label:'Код',render:row=>!mobile&&!readOnly?'<span data-stock-supplier-code-text>'+value(codeFor(row))+'</span>':value(codeFor(row))}]:[]),
     ...(columns.shortName?[{key:'shortName',label:'Краткое\nназвание',render:row=>linkedFor(row)?.itemId&&!readOnly?'<div class="stock-supplier-name" title="'+escapeHtml(linkLabel(row))+'">'+(!columns.sku&&!columns.barcode?indicator(row)+' ':'')+inventoryRowButton(shortName(row),'data-company-linked-stock',row.id)+'</div>':nameCell(row,shortName(row),false)}]:[]),
     ...(columns.name?[{key:'name',label:'Название\nпоставщика',render:row=>nameCell(row,row.name||'—',!columns.shortName)}]:[]),
     ...(columns.sku||columns.barcode?[{key:'sku',label:[columns.sku?'Артикул':'',columns.barcode?'Штрихкод':''].filter(Boolean).join('\n'),render:row=>stack(...[...(columns.sku?[indicator(row)+' '+value(row.supplierSku)]:[]),...(columns.barcode?[(columns.sku?'':indicator(row)+' ')+value(row.barcode)]:[])])}]:[]),
@@ -1206,6 +1206,11 @@ function openStockSupplierBrand(company,brand,categories,onLinked,{zLayer=null,z
     const left=previousRail?.scrollLeft||0,top=previousRail?.scrollTop||0;
     host.innerHTML=visible.length?(tableMode?stockSupplierTable(company,visibleCategories,selected,linked,matched,statuses,quantities,activeColumns,catalogEdits,false,editingNames,mobileCatalog):
       catalogCategoryRowsMarkup(visibleCategories,selected,linked,matched,statuses)):emptyState(intakeOnly&&!source.size?'Нет новых позиций':hiddenCatalog&&!allRows.length?'Скрытых позиций нет':'Товары не найдены',intakeOnly&&!source.size?'Все позиции добавлены или требуют сверки связи.':hiddenCatalog&&!allRows.length?'':'Измените поиск или фильтры.');
+    if(zLayer&&desktop&&!editingNames&&activeColumns.code){
+      let codeWidth=76;
+      for(const text of host.querySelectorAll('[data-stock-supplier-code-text]'))codeWidth=Math.max(codeWidth,Math.ceil(text.getBoundingClientRect().width)+12);
+      host.querySelector('thead [data-table-column="code"]')?.style.setProperty('width',codeWidth+'px');
+    }
     const rail=host.querySelector('[data-stock-mobile-table-scroll]');
     if(rail){
       const table=rail.querySelector('table');
