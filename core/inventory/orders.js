@@ -2051,7 +2051,7 @@ function openInventoryOrderZ(root, orderId) {
     const saved=current(),allowed=undoReceipt?canCancelReceipt:canCancelPayment;
     if(busy||!allowed(saved))return;
     const title=undoReceipt?'Отменить получение и оплату?':'Отменить оплату?';
-    const explanation=undoReceipt?'Приход будет отменён, оплата сторнирована. Заказ и позиции останутся. Возврат поставщику не создаётся.'
+    const explanation=undoReceipt?'Приход и оплата будут отменены. Заказ и позиции останутся. Реальный расход не изменится.'
       :'Заказ и позиции останутся. Заказ можно будет оплатить заново.';
     const popup=mountModal(document.body,modal(`<div class="compact-form">
       <div class="modal-title"><h2>${title}</h2><p>${explanation}</p></div>
