@@ -1847,8 +1847,10 @@ function openInventoryOrderZ(root, orderId) {
   };
   const desktopLineOffers=line=>{
     const item=getInventoryItem(line.itemId);
-    return (item?.supplierOffers||[]).map(offer=>orderSupplierQuote(item,current()?.supplier,offer.offerId,line))
-      .filter((quote,index,all)=>quote?.offerId&&all.findIndex(option=>option?.offerId===quote.offerId)===index);
+    const occupied=new Set((draft||[]).filter(row=>row!==line&&row.itemId===line.itemId).map(row=>row.offerId));
+    return (item?.supplierOffers||[]).filter(offer=>offer.isActive!==false)
+      .map(offer=>orderSupplierQuote(item,current()?.supplier,offer.offerId,line))
+      .filter((quote,index,all)=>quote?.offerId&&!occupied.has(quote.offerId)&&all.findIndex(option=>option?.offerId===quote.offerId)===index);
   };
   const openAdd=anchor=>{
     if(busy||!draft)return;
@@ -2273,7 +2275,12 @@ function openInventoryOrderZ(root, orderId) {
         {key:'sku',label:'Артикул',render:({line,index})=>{
           const article=orderLineArticle(line),label=article.sku||article.barcode||'—';
           const options=draft?desktopLineOffers(line):[];
-          return options.length>1?button(escapeHtml(label),{variant:'secondary',aria:'Артикул '+line.name,data:'data-order-z-offer="'+index+'"'}):escapeHtml(label);
+          return options.length>1?select({name:'orderZOffer-'+index,aria:'Артикул: '+line.name,pickerTitle:'Артикул · '+line.name,
+            value:line.offerId||'',data:'data-order-z-offer',options:[
+              ...(!line.offerId?[{value:'',label}]:[]),
+              ...options.map(offer=>({value:offer.offerId,label:offer.sku||offer.barcode||'—',
+                meta:offer.expectedPrice!=null||offer.price!=null?rubles(offer.expectedPrice??offer.price):''})),
+            ]}):escapeHtml(label);
         }},
         {key:'quantity',label:'Кол-во',render:({line,index})=>draft?numeric(line,index,'packages'):escapeHtml(String(line.packages))},
         {key:'price',label:'Цена',render:({line,index})=>draft?numeric(line,index,'packPrice'):escapeHtml(Number(line.packPrice)>0?rubles(line.packPrice):'')},
@@ -2315,22 +2322,6 @@ function openInventoryOrderZ(root, orderId) {
         if(event.key==='Enter'&&/^orderZ-/.test(event.target?.name||'')){event.preventDefault();event.target.blur();}
       };
       itemsList.onclick=event=>{
-        const option=event.target.closest?.('[data-order-z-offer]');
-        if(option&&draft){
-          const line=draft[Number(option.dataset.orderZOffer)], offers=desktopLineOffers(line);
-          const popup=mountModal(option,modal('<div class="people-action-menu">'+offers.map((offer,index)=>
-            button(escapeHtml((offer.sku||offer.barcode||'—')+' · '+rubles(offer.expectedPrice??offer.price)),{
-              variant:'secondary',data:'data-order-line-option="'+index+'" aria-pressed="'+String(offer.offerId===line.offerId)+'"'})).join('')+'</div>',
-            {variant:'x',xRole:'action',title:'Артикул',surface:'app',className:'people-action-popup'}));
-          popup?.querySelectorAll('[data-order-line-option]').forEach(control=>control.addEventListener('click',()=>{
-            const offer=offers[Number(control.dataset.orderLineOption)];
-            if(offer.offerId!==line.offerId){
-              Object.assign(line,{offerId:offer.offerId,sku:offer.sku,barcode:offer.barcode,packPrice:String(offer.expectedPrice??offer.price??'')});
-              popup.v2Close?.();render();void saveInline();
-            }else popup.v2Close?.();
-          }));
-          return;
-        }
         const control=event.target.closest?.('[data-order-z-remove]');
         if(!control||!draft||busy||draft.length<=1)return;
         draft.splice(Number(control.dataset.orderZRemove),1);selectedLines.clear();render();void saveInline();
@@ -2390,6 +2381,16 @@ function openInventoryOrderZ(root, orderId) {
     },()=>{transferBlocked=true;selectedLines.clear();render();});
   };
   itemsList.addEventListener('change',event=>{
+    const article=/^orderZOffer-(\d+)$/.exec(event.target?.name||'');
+    if(article&&draft){
+      const line=draft[Number(article[1])];
+      const offer=line&&desktopLineOffers(line).find(option=>option.offerId===event.target.value);
+      if(offer&&offer.offerId!==line.offerId){
+        Object.assign(line,{offerId:offer.offerId,sku:offer.sku,barcode:offer.barcode,packPrice:String(offer.expectedPrice??offer.price??'')});
+        render();void saveInline();
+      }
+      return;
+    }
     const check=event.target.closest?.('[data-order-document-select]');if(!check||!canTransfer(current()))return;
     const index=Number(check.dataset.orderDocumentSelect);
     if(check.checked)selectedLines.add(index);else selectedLines.delete(index);

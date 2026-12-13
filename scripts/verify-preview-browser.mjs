@@ -2019,13 +2019,14 @@ try {
 
   // The same mock purchase lifecycle from the desktop sidebar, never the owner's records.
   const desktopOrderId='77881234-9abc-4def-8123-123456789ab90';
-  const desktopExtra={...smokeStock.items[1],itemId:'smoke-order-extra',name:'Позиция для заказа'};
+  const desktopExtra={...smokeStock.items[1],itemId:'smoke-order-extra',name:'Позиция для заказа',position:3};
   smokeStock.items.push(desktopExtra);
+  combinedA.supplierOffers.push({offerId:'desktop-article-new',counterpartyId:'smoke-company',supplier:'Тестовый контрагент',supplierSku:'DESKTOP-NEW',listPrice:145});
   smokeStock.orders.push({
     orderId:desktopOrderId,status:'formed',supplier:'Тестовый контрагент',createdAt:'2026-01-03T10:00:00Z',
     updatedAt:'2026-01-03T10:00:00Z',supplierInvoiceNumber:'',paymentAllocationsSupported:true,
     paymentCancellationSupported:true,receivedOrderCancellationSupported:true,note:'Проверка десктопа',total:415,
-    lines:[{itemId:'smoke-stock-a',name:'Тестовый краситель',packages:2,packPrice:130},
+    lines:[{itemId:'smoke-stock-a',name:'Тестовый краситель',packages:2,packPrice:130,offerId:'combined-offer-a',sku:'SUPPLIER-A-123'},
       {itemId:'smoke-stock-b',name:'Тестовый оксид',packages:1,packPrice:155}],
   });
   const desktopPage=await browser.newPage({serviceWorkers:'block',viewport:{width:1280,height:900}});
@@ -2077,6 +2078,18 @@ try {
   await Promise.all([desktopPage.waitForResponse(response=>response.request().method()==='PUT'&&response.url().endsWith(desktopOrderId)),(async()=>{await qty.fill('3');await qty.press('Enter');})()]);
   assert.equal(draftFixture().lines[0].packages,3);
   assert.equal(await desktopOrder.locator('[data-order-column-total="quantity"]').textContent(),'4 шт.');
+  const chooseArticle=async offer=>{
+    await desktopLines.locator('[data-order-z-offer] [data-ui-select-trigger]').click();
+    const option=desktopPage.locator('[data-ui-selector] [data-ui-select-option][data-value="'+offer+'"]');
+    await option.waitFor({state:'visible'});
+    if(offer==='desktop-article-new')assert.match(await option.innerText(),/DESKTOP-NEW.*145/s);
+    await Promise.all([desktopPage.waitForResponse(response=>response.request().method()==='PUT'&&response.url().endsWith(desktopOrderId)),option.click()]);
+  };
+  await chooseArticle('desktop-article-new');
+  assert.equal(draftFixture().lines[0].sku,'DESKTOP-NEW');
+  assert.equal(draftFixture().lines[0].packPrice,145);
+  await chooseArticle('combined-offer-a');
+
   await Promise.all([desktopPage.waitForResponse(response=>response.request().method()==='PUT'&&response.url().endsWith(desktopOrderId)),(async()=>{await unitPrice.fill('140');await unitPrice.press('Enter');})()]);
   assert.equal(draftFixture().lines[0].packPrice,140);
   await desktopOrder.locator('[data-order-z-add]').click();
@@ -2132,6 +2145,7 @@ try {
   assert.deepEqual(desktopErrors,[]);
   await desktopPage.close();
   smokeStock.items.splice(smokeStock.items.indexOf(desktopExtra),1);
+  combinedA.supplierOffers.pop();
   console.log('PASS: desktop order table, share, transfer controls, payment, receipt and cancellation on the same document');
 
   combinedFixture=false;combinedA.primaryOfferId=basePrimary;combinedA.category=combinedCategory;combinedA.productType=combinedType;combinedB.category=secondCombinedCategory;combinedA.supplierOffers=combinedOffersA;combinedB.supplierOffers=combinedOffersB;delete combinedB.balanceInThresholdUnit;
