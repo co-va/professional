@@ -2195,7 +2195,7 @@
 .v2-app--workspace [data-order-document-totals-label]{margin-inline-end:auto}
 @media (min-width:768px) and (min-height:600px){
  .v2-app--workspace [data-order-document-desktop] [data-order-document-tools]{justify-content:space-between}
- .v2-app--workspace [data-order-document-desktop] [data-order-document-tools-left]>.ui-compact-button{border:0;background:transparent;color:var(--desktop-h-secondary-ink)}
+ .v2-app--workspace [data-order-document-desktop] :is([data-order-document-tools-left]>.ui-compact-button,[data-order-z-add]){border:0;background:transparent;color:var(--desktop-h-secondary-ink)}
  .v2-app--workspace [data-order-document-desktop] [data-inventory-order-z-summary]{display:grid;gap:var(--v2-surface-header-spacing,12px);color:var(--white)}
  .v2-app--workspace [data-order-document-desktop] [data-inventory-order-z-summary]>p{margin:0}
  .v2-app--workspace [data-order-desktop-meta]{display:grid;grid-template-columns:repeat(5,max-content) minmax(0,1fr);gap:var(--v2-surface-header-spacing,12px);align-items:start}

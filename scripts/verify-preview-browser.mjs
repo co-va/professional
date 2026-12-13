@@ -2028,7 +2028,7 @@ try {
     lines:[{itemId:'smoke-stock-a',name:'Тестовый краситель',packages:2,packPrice:130},
       {itemId:'smoke-stock-b',name:'Тестовый оксид',packages:1,packPrice:155}],
   });
-  const desktopPage=await browser.newPage({viewport:{width:1280,height:900}});
+  const desktopPage=await browser.newPage({serviceWorkers:'block',viewport:{width:1280,height:900}});
   await desktopPage.route('**/*',routeFixture);
   const desktopErrors=[];
   desktopPage.on('pageerror',error=>desktopErrors.push(error.message));
@@ -2038,7 +2038,10 @@ try {
   const ordersNav=desktopShell.locator('[data-v2-secondary-item="orders"]');
   await desktopShell.locator('[data-v2-root-item="inventory"]').waitFor({state:'visible',timeout:15000});
   if(!await ordersNav.isVisible())await desktopShell.locator('[data-v2-root-item="inventory"]').click({timeout:15000});
-  await ordersNav.click({timeout:15000});
+  await ordersNav.click({timeout:15000}).catch(async error=>{
+    const overlays=await desktopPage.locator('[data-modal][data-v2-layer-kind="top"]').allTextContents();
+    throw new Error('Opening desktop Orders: '+JSON.stringify(overlays),{cause:error});
+  });
   await desktopPage.locator('[data-inventory-order="'+desktopOrderId+'"]').click({timeout:15000});
   const desktopOrder=desktopPage.locator('[data-v2-z-layer]').filter({has:desktopPage.locator('[data-inventory-order-z-lines][data-inventory-desktop-table]')});
   const desktopLines=desktopOrder.locator('[data-inventory-order-z-lines]');
