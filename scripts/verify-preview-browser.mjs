@@ -2019,7 +2019,7 @@ try {
 
   // The same mock purchase lifecycle from the desktop sidebar, never the owner's records.
   const desktopOrderId='77881234-9abc-4def-8123-123456789ab90';
-  const desktopExtra={...smokeStock.items[1],itemId:'smoke-order-extra',name:'Позиция для заказа',position:3};
+  const desktopExtra={...smokeStock.items[1],itemId:'smoke-order-extra',name:'Позиция для заказа',position:Math.max(...smokeStock.items.map(item=>Number(item.position)||0))+1};
   smokeStock.items.push(desktopExtra);
   combinedA.supplierOffers.push({offerId:'desktop-article-new',counterpartyId:'smoke-company',supplier:'Тестовый контрагент',supplierSku:'DESKTOP-NEW',listPrice:145});
   smokeStock.orders.push({
@@ -2079,7 +2079,7 @@ try {
   assert.equal(draftFixture().lines[0].packages,3);
   assert.equal(await desktopOrder.locator('[data-order-column-total="quantity"]').textContent(),'4 шт.');
   const chooseArticle=async offer=>{
-    await desktopLines.locator('[data-order-z-offer] [data-ui-select-trigger]').click();
+    await desktopLines.locator('button[data-order-z-offer]').click();
     const option=desktopPage.locator('[data-ui-selector] [data-ui-select-option][data-value="'+offer+'"]');
     await option.waitFor({state:'visible'});
     if(offer==='desktop-article-new')assert.match(await option.innerText(),/DESKTOP-NEW.*145/s);
