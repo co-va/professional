@@ -2019,6 +2019,8 @@ try {
 
   // The same mock purchase lifecycle from the desktop sidebar, never the owner's records.
   const desktopOrderId='77881234-9abc-4def-8123-123456789ab90';
+  const desktopExtra={...smokeStock.items[1],itemId:'smoke-order-extra',name:'Позиция для заказа'};
+  smokeStock.items.push(desktopExtra);
   smokeStock.orders.push({
     orderId:desktopOrderId,status:'formed',supplier:'Тестовый контрагент',createdAt:'2026-01-03T10:00:00Z',
     updatedAt:'2026-01-03T10:00:00Z',supplierInvoiceNumber:'',paymentAllocationsSupported:true,
@@ -2116,6 +2118,7 @@ try {
   await desktopOrder.waitFor({state:'detached'});
   assert.deepEqual(desktopErrors,[]);
   await desktopPage.close();
+  smokeStock.items.splice(smokeStock.items.indexOf(desktopExtra),1);
   console.log('PASS: desktop order table, share, transfer controls, payment, receipt and cancellation on the same document');
 
   combinedFixture=false;combinedA.primaryOfferId=basePrimary;combinedA.category=combinedCategory;combinedA.productType=combinedType;combinedB.category=secondCombinedCategory;combinedA.supplierOffers=combinedOffersA;combinedB.supplierOffers=combinedOffersB;delete combinedB.balanceInThresholdUnit;
