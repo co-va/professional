@@ -2057,8 +2057,8 @@ function openInventoryOrderZ(root, orderId) {
       <div class="modal-title"><h2>${title}</h2><p>${explanation}</p></div>
       <p class="form-error" role="status" data-cancel-payment-error hidden></p>
       ${actionBlock(button('Подтвердить',{variant:'danger',data:'data-cancel-payment-confirm'})+
-        button('Отмена',{variant:'secondary',data:'data-cancel-payment-back'}),{className:'modal-actions--pair'})}
-    </div>`,{variant:'x',surface:'app',title,xRole:'action'}));
+        button('Отмена',{variant:'secondary',data:'data-cancel-payment-back'}))}
+    </div>`,{variant:'x',surface:'app',title}));
     if(!popup)return;
     const back=popup.querySelector('[data-cancel-payment-back]');
     const confirm=popup.querySelector('[data-cancel-payment-confirm]');
