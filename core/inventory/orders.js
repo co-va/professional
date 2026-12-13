@@ -2200,10 +2200,10 @@ function openInventoryOrderZ(root, orderId) {
     summary.innerHTML=desktop?
       '<div data-order-desktop-meta>'+
       metadata('order','Заказ',value('data-order-document-number',orderNumber(orderId)))+
-      metadata('created','Дата оформления',value('data-order-document-date',dateLabel(order.createdAt)))+
-      (order.status!=='formed'&&invoiceNumber?metadata('invoice','Счёт на оплату',value('data-order-document-invoice',invoiceNumber)):'')+
-      (order.status!=='formed'&&paidDate?metadata('paid','Дата оплаты',value('data-order-document-paid-date',paidDate)):'')+
-      (order.status==='received'&&order.receivedAt?metadata('received','Дата получения',value('data-order-document-received-date',dateLabel(order.receivedAt))):'')+
+      metadata('created','Оформлен',value('data-order-document-date',dateLabel(order.createdAt)))+
+      (order.status!=='formed'&&invoiceNumber?metadata('invoice','Счёт',value('data-order-document-invoice',invoiceNumber)):'')+
+      (order.status!=='formed'&&paidDate?metadata('paid','Оплачен',value('data-order-document-paid-date',paidDate)):'')+
+      (order.status==='received'&&order.receivedAt?metadata('received','Получен',value('data-order-document-received-date',dateLabel(order.receivedAt))):'')+
       metadata('note','Примечание',draft?field({label:'',aria:'Примечание',name:'orderDesktopNote',value:draftNote,maxlength:'4096'}):value('data-order-document-note',note))+
       '</div>'+claimSummary+'<div class="ui-table-totals" data-order-column-totals>'+
       ['name','quantity','total'].map(key=>'<output data-order-column-total="'+key+'"></output>').join('')+'</div>':

@@ -2204,7 +2204,8 @@
  .v2-app--workspace [data-order-desktop-meta-cell="paid"]{grid-column:4}
  .v2-app--workspace [data-order-desktop-meta-cell="received"]{grid-column:5}
  .v2-app--workspace [data-order-desktop-meta-cell="note"]{grid-column:6}
- .v2-app--workspace [data-order-desktop-meta-cell]>span:first-child{font-weight:600}
+ .v2-app--workspace [data-order-desktop-meta-cell]>span:first-child{font-size:12px;font-weight:400;white-space:nowrap}
+ .v2-app--workspace [data-order-desktop-meta-cell]>span:nth-child(2){font-size:14px;font-weight:600}
  .v2-app--workspace [data-order-document-desktop] [data-order-document-paid-date]{margin:0}
  .v2-app--workspace [data-order-column-totals]{position:relative}
  .v2-app--workspace [data-order-column-totals] output{position:absolute;color:inherit;white-space:nowrap;box-sizing:border-box;padding-inline:12px}

@@ -2058,13 +2058,15 @@ try {
     const pairs=cells.map(cell=>cell.firstElementChild.getBoundingClientRect().top);
     const widths=cells.map(cell=>cell.getBoundingClientRect().width);
     const note=node.querySelector('[name="orderDesktopNote"]');
+    const shortDate=cells[1].firstElementChild;
+    const captionIsSmall=shortDate.textContent==='Оформлен'&&parseFloat(getComputedStyle(shortDate).fontSize)<parseFloat(getComputedStyle(shortDate.nextElementSibling).fontSize);
     const aligned=['name','quantity','total'].every(key=>{
       const a=rect('[data-order-column-total="'+key+'"]'),b=rect('thead [data-table-column="'+key+'"]');
       return Math.abs(a.left-b.left)<2&&Math.abs(a.width-b.width)<2&&a.bottom<=b.top;
     });
     return {sameLine:Math.abs(share.top-pay.top)<=3&&Math.abs(add.top-pay.top)<=4,
       order:share.right<pay.left&&pay.right<=add.left,meta:cells.map(cell=>cell.dataset.orderDesktopMetaCell).join(',')==='order,created,note'&&pairs.every(top=>Math.abs(top-pairs[0])<2)&&getComputedStyle(cells.at(-1)).gridColumnStart==='6',
-      even:Math.max(...widths)-Math.min(...widths)<1,
+      even:Math.max(...widths)-Math.min(...widths)<1,captionIsSmall,
       thinNote:note.tagName==='INPUT'&&note.getBoundingClientRect().height<=36,aligned};
   });
   assert.ok(Object.values(documentLayout).every(Boolean),JSON.stringify(documentLayout));
