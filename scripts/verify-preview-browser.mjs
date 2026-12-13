@@ -2641,7 +2641,7 @@ try {
   await desktopQty.fill('2');
   await stockOxidant.locator('input[name^="orderPackages-"]').fill('3');
   assert.equal(await orderQ.locator('[data-inventory-order-total]').textContent(),'5 / 2 601 ₽');
-  assert.equal(await orderSubmit.textContent(),'Сформировать');
+  assert.equal(await orderSubmit.textContent(),'Заказать');
   assert.ok(await orderSubmit.isVisible());
   assert.equal(combinedWrites.length,beforeDesktopWrites,'Draft has no side effects');
   await orderQ.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());

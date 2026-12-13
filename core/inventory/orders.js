@@ -444,7 +444,7 @@ function openInventoryOrderReview(root, { mode = 'target', supplier = '', manufa
     '<p data-inventory-order-empty hidden>Позиций нет.</p>'+
     '<p class="form-error" role="status" data-inventory-order-selection-error></p>'+
     '<p class="ui-list__secondary" role="status" data-order-seed-result hidden></p>'+
-    actionBlock(button(combined&&mobileTable?'Заказать':'Сформировать',{data:'data-inventory-order-create'+(combined?' hidden':'')}))+
+    actionBlock(button(combined?'Заказать':'Сформировать',{data:'data-inventory-order-create'+(combined?' hidden':'')}))+
     '</div>':'<div class="form-grid" data-inventory-order-review>' +
     '<p data-inventory-order-selection-count></p>' +
     '<p data-inventory-order-empty' + (selected.size ? ' hidden' : '') + '>Позиций нет. Добавьте из каталога.</p>' +
