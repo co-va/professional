@@ -2106,9 +2106,11 @@ try {
   }));
   await desktopPage.locator('[data-cancel-payment-confirm]').click();
   await desktopOrder.locator('[data-order-z-pay]').waitFor({state:'visible'});
-  assert.equal(await desktopOrder.locator('[data-order-document-payment]').count(),0);
+  assert.equal(await desktopOrder.locator('[data-order-document-invoice]').textContent(),'—');
+  assert.equal(await desktopOrder.locator('[data-order-document-paid-date]').textContent(),'—');
+  assert.equal(await desktopOrder.locator('[data-order-document-received-date]').textContent(),'—');
   assert.equal(await desktopLines.locator('tbody tr').count(),2);
-  assert.equal(await desktopOrder.locator('[data-order-document-note]').textContent(),'Проверка десктопа');
+  assert.equal(await desktopOrder.locator('[name="orderDesktopNote"]').inputValue(),'Проверка десктопа');
   await assertOrderFooter(false,desktopOrder);
   await desktopOrder.evaluate(node=>node.v2Close?.());
   await desktopOrder.waitFor({state:'detached'});
