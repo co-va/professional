@@ -3,7 +3,7 @@ import {inventoryDesktop,inventoryDesktopHeader,inventoryDesktopFilter,inventory
 import {
   actionBlock, button, compactButton, datePicker, emptyState, field, textareaField, initDatePickers,
   modal, mountModal, mountV2ZLayer, openNotice, setV2ZHeaderRows,
-  select, list, twoColumnLayout, paymentMethods, initPaymentMethods, v2ListEntries, v2ListEntry, v2ZLayer,
+  select, list, initCalendar, paymentMethods, initPaymentMethods, v2ListEntries, v2ListEntry, v2ZLayer,
   workspaceHeaderContext, v2Section,
 } from '../../ui/ui.js';
 import { canUseCapability } from '../access.js';
@@ -1976,110 +1976,61 @@ function openInventoryOrderZ(root, orderId) {
   };
 
 
-  const warehouseChoice = () => select({
-    label: 'Склад', name: 'receivedLocation', value: '',
-    options: [{ value: '', label: 'Выберите склад' },
-      ...availableWarehouses().map(place => ({
-        value: place.locationId, label: place.isPrimary ? 'Не распределено' : place.name,
-      }))],
-  });
-  const receiptAllocationRow = (quantity = '') =>
-    '<div data-order-receipt-allocation>' +
-    twoColumnLayout(warehouseChoice(), field({
-      label: 'Количество, шт.', name: 'receivedPackages', type: 'number',
-      min: '0', step: '1', value: quantity, inputmode: 'numeric',
-    }), { ariaLabel: 'Склад и полученное количество' }) + '</div>';
 
-  const openReceiveQ = () => {
-    const saved = current();
-    if (!saved || saved.status !== 'paid') return;
-    const day = new Date();
-    const value = [day.getFullYear(), String(day.getMonth()+1).padStart(2,'0'),
-      String(day.getDate()).padStart(2,'0')].join('-');
-    const places = availableWarehouses();
-    if (!places.some(place => !place.isPrimary)) {
-      return openNotice({ title: 'Приёмка', message: 'Создайте склад в разделе «Остатки → Склады».' });
-    }
-    const productRows = saved.lines.map((line, index) =>
-      '<section data-order-receipt-item="' + index + '">' +
-      '<p><strong>' + escapeHtml(line.name) + '</strong> · ' +
-        escapeHtml([line.sku,line.barcode,String(line.packages)+' шт.'].filter(Boolean).join(' · ')) + '</p>' +
-      '<div data-order-receipt-allocations>' + receiptAllocationRow(line.packages) + '</div>' +
-      actionBlock(button('Добавить склад', {
-        variant: 'secondary', data: 'data-order-receipt-add="' + index + '"',
-      })) +
-      twoColumnLayout(
-        field({ label: 'Не соответствует, шт.', name: 'rejectedPackages',
-          type: 'number', min: '0', step: '1', value: '0', inputmode: 'numeric' }),
-        field({ label: 'Причина возврата', name: 'rejectionReason', placeholder: 'Если есть расхождение' }),
-        { ariaLabel: 'Возврат неверного товара' },
-      ) + '</section>'
-    ).join('');
-    const popup = mountModal(layer, modal('<form data-order-receive-form class="form-grid">' +
-      datePicker({ label: 'Дата получения', name: 'inventoryOrderReceivedAt',
-        value, allowClear: false, showYear: true, modalVariant: 'bottom',
-        modalSurface: 'app', modalClassName: 'modal--form-sheet' }) +
-      productRows +
-      '<p class="form-error" role="status" data-inventory-order-receive-error></p>' +
-      actionBlock(button('Получен', { type: 'submit', data: 'data-inventory-order-receive-save' })) +
-      '</form>', { variant: 'q', title: 'Поступление заказа' }));
-    if (!popup) return;
-    initDatePickers(popup);
-    const form = popup.querySelector('[data-order-receive-form]');
-    const error = popup.querySelector('[data-inventory-order-receive-error]');
-    const submit = popup.querySelector('[data-inventory-order-receive-save]');
-    form.querySelectorAll('[data-order-receipt-add]').forEach(control => {
-      control.addEventListener('click', () => {
-        form.querySelector('[data-order-receipt-item="' +
-          control.dataset.orderReceiptAdd + '"] [data-order-receipt-allocations]')
-          ?.insertAdjacentHTML('beforeend', receiptAllocationRow('0'));
-      });
+  let receiptPopup=null,receiptSaving=false;
+  const openReceive=()=>{
+    const saved=current();
+    if(saved?.status!=='paid'||!saved.financeOperationId||!saved.lines.length||busy||receiptSaving||receiptPopup?.isConnected)return;
+    const today=localDateKey(new Date());
+    let selectedDate=today;
+    const popup=mountModal(document.body,modal('<div class="compact-form" data-order-receive-date>'+
+      '<div class="modal-title"><h2>Дата получения</h2></div>'+
+      '<div data-order-receive-calendar></div>'+
+      '<p class="form-error" role="status" data-inventory-order-receive-error hidden></p>'+
+      actionBlock(button('Получен',{data:'data-inventory-order-receive-save'}))+'</div>',
+      {variant:'x',surface:'app',title:'Дата получения',className:'modal--form-sheet'}));
+    if(!popup)return;
+    receiptPopup=popup;
+    const calendarHost=popup.querySelector('[data-order-receive-calendar]');
+    const error=popup.querySelector('[data-inventory-order-receive-error]');
+    const submit=popup.querySelector('[data-inventory-order-receive-save]');
+    const showError=message=>{error.textContent=message;error.hidden=!message;};
+    initCalendar(calendarHost,{compact:true,selectedValue:today,isDateDisabled:value=>value>today,
+      onDateSelect(value){
+        if(receiptSaving)return;
+        selectedDate=value;
+        for(const day of calendarHost.querySelectorAll('[data-calendar-date]')){
+          const selected=day.dataset.calendarDate===value;
+          day.classList.toggle('is-selected',selected);
+          day.setAttribute('aria-pressed',String(selected));
+        }
+      },
     });
-    form.addEventListener('submit', async event => {
-      event.preventDefault();
-      if (submit.disabled) return;
-      error.textContent = '';
-      const date = form.querySelector('[name="inventoryOrderReceivedAt"]')?.value;
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(date || '') || current()?.status !== 'paid') {
-        error.textContent = 'Проверьте дату получения.';
-        return;
+    submit.addEventListener('click',async()=>{
+      if(receiptSaving||busy||!popup.isConnected)return;
+      const latest=current();
+      if(latest?.status!=='paid'||latest.financeOperationId!==saved.financeOperationId||latest.updatedAt!==saved.updatedAt){
+        showError('Заказ изменился. Откройте приёмку заново.');return;
       }
-      const allocations = [], rejections = [];
-      for (const row of form.querySelectorAll('[data-order-receipt-item]')) {
-        const line = saved.lines[Number(row.dataset.orderReceiptItem)];
-        if (!line) continue;
-        let accepted = 0;
-        for (const position of row.querySelectorAll('[data-order-receipt-allocation]')) {
-          const location = position.querySelector('[name="receivedLocation"]')?.value || '';
-          const count = Number(position.querySelector('[name="receivedPackages"]')?.value || 0);
-          if (!Number.isSafeInteger(count) || count < 0 || count > 0 &&
-              !places.some(place => place.locationId === location)) {
-            error.textContent = 'Проверьте склад и количество: ' + line.name;
-            return;
-          }
-          if (count > 0) { allocations.push({
-            itemId: line.itemId,lineId:line.lineId, storageLocationId: location, packages: count,
-          }); accepted += count; }
-        }
-        const wrong = Number(row.querySelector('[name="rejectedPackages"]')?.value || 0);
-        const reason = row.querySelector('[name="rejectionReason"]')?.value.trim() || '';
-        if (!Number.isSafeInteger(wrong) || wrong < 0 || accepted + wrong !== line.packages
-          || wrong > 0 && !reason) {
-          error.textContent = 'Количество по складам и возврат должно совпадать с заказом: ' + line.name;
-          return;
-        }
-        if (wrong > 0) rejections.push({ itemId: line.itemId,lineId:line.lineId, packages: wrong, reason });
+      const receivedAt=new Date(selectedDate+'T12:00:00');
+      if(!Number.isFinite(receivedAt.getTime())||localDateKey(receivedAt)!==selectedDate||selectedDate>today){
+        showError('Проверьте фактическую дату получения.');return;
       }
-      submit.disabled = true;
-      try {
-        await receiveInventoryPurchaseOrder(orderId,
-          date + 'T12:00:00.000Z', allocations, rejections);
+      // General stock is the existing unassigned (primary) location. The
+      // receipt API still receives explicit line allocations, not a bulk guess.
+      const storageLocationId=availableWarehouses().find(place=>place.isPrimary)?.locationId||'primary';
+      const allocations=latest.lines.map(line=>({itemId:line.itemId,lineId:line.lineId,storageLocationId,packages:line.packages}));
+      receiptSaving=true;
+      submit.disabled=true;calendarHost.inert=true;showError('');
+      try{
+        await receiveInventoryPurchaseOrder(orderId,receivedAt.toISOString(),allocations);
         popup.v2Close?.();
         saveAndRefresh();
-      } catch (cause) {
-        error.textContent = String(cause?.message || 'Не удалось принять заказ.');
-        if (submit.isConnected) submit.disabled = false;
-      }
+      }catch(cause){
+        if(!popup.isConnected)return;
+        showError(String(cause?.message||'Не удалось принять заказ.'));
+        submit.disabled=false;calendarHost.inert=false;
+      }finally{receiptSaving=false;}
     });
   };
 
@@ -2199,7 +2150,7 @@ function openInventoryOrderZ(root, orderId) {
       bind('[data-order-z-add]',()=>linked?openAddQ():openSupplierQ(openAddQ),busy);
       bind('[data-order-z-pay]',()=>{if(current()?.status==='formed'&&String(current()?.supplier||'').trim())return openPay();},!!draft||busy);
       bind('[data-order-z-export]',()=>openInventoryOrderExport(layer,orderId,orderNumber(orderId)),!!draft||busy);
-      bind('[data-order-z-receive]',openReceiveQ,!!draft||busy);
+      bind('[data-order-z-receive]',openReceive,!!draft||busy);
       bind('[data-order-z-invoice]',()=>openInventoryOrderInvoice(layer,orderId,saveAndRefresh),!!draft||busy);
       bind('[data-order-z-return]',returnSupplierAction);
       bind('[data-order-z-refund]',supplierRefundAction);
@@ -2283,7 +2234,7 @@ function openInventoryOrderZ(root, orderId) {
       ...(String(fresh.supplier||'').trim()?[editAction,canTransfer(fresh)&&mobileSelection.size
         ?transferAction:{id:'pay',label:'Оплатить',onSelect:openPay}]:[]),
       exportAction,
-    ]:fresh.status==='paid'?[editAction,{id:'receive',label:'Получен',onSelect:openReceiveQ},exportAction]
+    ]:fresh.status==='paid'?[editAction,{id:'receive',label:'Получен',onSelect:openReceive},exportAction]
       :fresh.status==='received'?[
         {id:'supplier-return',label:'Вернуть поставщику',onSelect:returnSupplierAction},
         ...(getInventorySupplierClaims(orderId).some(claim=>Number(claim.outstanding)>0.009)

@@ -325,6 +325,7 @@ try {
   const untouchedHidden={id:'smoke-hidden-other',name:'Скрытый контроль',brand:'Марка А',category:'Красители',unit:'г',listPrice:200};
   let hiddenFlag=true,hiddenOrder=null,combinedFixture=false;
   const combinedWrites=[],editedOrderWrites=[],orderNoteWrites=[],orderPaymentWrites=[];
+  const orderReceiptWrites=[];
   const hiddenWrites=[];
   let repairWrites=0,repairReads=0;
   let timelineFixture=false,costReads=0,quoteReads=0;const datedQuotes=[];
@@ -531,6 +532,14 @@ try {
         const body=r.request().postDataJSON();orderNoteWrites.push(body);
         assert.equal(body.expectedUpdatedAt,order.updatedAt);
         order.note=body.note;order.updatedAt='2026-01-03T11:00:00Z';
+        return r.fulfill({status:200,json:smokeStock});
+      }
+      if(combinedFixture&&/\/inventory\/orders\/77881234-9abc-4def-8123-123456789ab\d+\/receive$/.test(url.pathname)&&r.request().method()==='POST'){
+        const order=smokeStock.orders.find(row=>row.orderId===url.pathname.split('/').at(-2));
+        const body=r.request().postDataJSON();orderReceiptWrites.push(body);
+        assert.equal(order.status,'paid');
+        const movementId='mock-receipt-'+order.orderId;
+        Object.assign(order,{status:'received',receiptMovementId:movementId,receivedAt:body.receivedAt});
         return r.fulfill({status:200,json:smokeStock});
       }
       if(combinedFixture&&/\/inventory\/orders\/77881234-9abc-4def-8123-123456789ab\d+\/cancel-payment$/.test(url.pathname)&&r.request().method()==='POST'){
@@ -1877,6 +1886,27 @@ try {
   await captureFixturePayment('0008/Б-26');
   assert.equal(orderPaymentWrites.length,3);
   assert.equal(await formedDocument.locator('[data-order-document-invoice]').textContent(),'Счёт № 0008/Б-26');
+  await formedDocument.locator('[data-order-action="receive"]').click();
+  const receiptDate=page.locator('[data-order-receive-date]');
+  await receiptDate.waitFor({state:'visible'});
+  assert(await receiptDate.evaluate(node=>!!node.closest('[data-v2-x-role]')));
+  assert.equal(await receiptDate.locator('input,select,[data-order-receipt-item]').count(),0);
+  assert.equal(orderReceiptWrites.length,0);
+  await receiptDate.locator('[data-calendar-prev]').click();
+  const historicalDay=receiptDate.locator('[data-calendar-current-month="true"]:not([disabled])').first();
+  const actualDate=await historicalDay.getAttribute('data-calendar-date');
+  await historicalDay.click();
+  assert.equal(await historicalDay.getAttribute('aria-pressed'),'true');
+  assert.equal(orderReceiptWrites.length,0,'Choosing a date does not post stock before confirmation');
+  await receiptDate.locator('[data-inventory-order-receive-save]').click();
+  await receiptDate.waitFor({state:'detached'});
+  await formedDocument.locator('[data-order-action="supplier-return"]').waitFor({state:'visible'});
+  assert.equal(orderReceiptWrites.length,1);
+  assert(orderReceiptWrites[0].receivedAt.startsWith(actualDate+'T'));
+  assert.deepEqual(orderReceiptWrites[0].allocations,[{itemId:'smoke-stock-a',storageLocationId:'primary',packages:6}]);
+  assert.deepEqual(orderReceiptWrites[0].rejections,[]);
+  assert.equal(await purchaseOrderFooter.locator('button').count(),0);
+  console.log('PASS: selected receipt date posts all saved items into general stock and changes the order to received');
   console.log('PASS: optional invoice, split payment and cancellation followed by repayment for the same order');
   console.log('PASS: one mobile order editor, two anchored menus, and the selected line moves to a new unpaid order');
   await formedDocument.evaluate(node=>node.v2Close?.());
