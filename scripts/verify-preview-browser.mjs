@@ -1665,7 +1665,7 @@ try {
     assert.equal(await numberField.getAttribute('required'),null);
     if(number)await numberField.fill(number);
     const payment=page.locator('[data-inventory-order-payment]');
-    assert.equal(await payment.evaluate(node=>!!node.closest('.modal--x')),true);
+    assert.equal(await payment.evaluate(node=>!!node.closest('[data-v2-x-role]')),true);
     const rows=payment.locator('[data-payment-allocation-row]');
     const wallet=async(index,id)=>{
       await rows.nth(index).locator('[data-ui-select-trigger]').click();
