@@ -2255,8 +2255,26 @@ try {
   await companyCards.first().click();
   const catalog=page.locator('[data-v2-z-layer].stock-supplier-catalog-z');
   await catalog.waitFor({state:'visible',timeout:20000});
-  assert.equal(await catalog.locator('[data-h-accessory] [data-company-profile],[data-h-accessory] [data-company-hidden]').count(),2);
-  assert.equal(await catalog.locator('[data-h-accessory] [data-company-profile]').evaluate(node=>getComputedStyle(node).borderTopWidth),'0px');
+  assert.equal(await catalog.locator('[data-h-accessory] :is([data-company-profile],[data-company-hidden],[data-company-catalog-main-action])').count(),0);
+  assert.equal(await catalog.locator('[data-people-desktop-toolbar] [data-company-profile]').evaluate(node=>getComputedStyle(node).borderTopWidth),'0px');
+  const assertCatalogToolbar=async hidden=>{
+    const layout=await catalog.evaluate(root=>{
+      const rect=selector=>root.querySelector(selector).getBoundingClientRect();
+      const tools=['[data-company-profile]','[data-company-hidden]','[name="stockSupplierSearch"]','[data-stock-supplier-filter]','[data-stock-supplier-sort]'].map(rect);
+      const totals=rect('.ui-table-totals'),count=rect('[data-stock-supplier-count]'),amount=rect('[data-stock-supplier-total]');
+      const label=root.querySelector('.ui-table-totals .supplier-hidden-mode-title');
+      return {order:tools.every((r,i)=>!i||tools[i-1].right<=r.left),
+        aligned:tools.every(r=>Math.abs(r.top+r.height/2-tools[0].top-tools[0].height/2)<=2),
+        edges:[count.left-totals.left,totals.right-amount.right],
+        alignment:[getComputedStyle(root.querySelector('[data-stock-supplier-count]')).textAlign,getComputedStyle(root.querySelector('[data-stock-supplier-total]')).textAlign],
+        label:label.hidden?null:label.textContent,aboveTable:totals.bottom<=rect('[data-stock-supplier-products]').top};
+    });
+    assert.ok(layout.order&&layout.aligned&&layout.aboveTable,JSON.stringify(layout));
+    assert.ok(layout.edges.every(edge=>Math.abs(edge)<=2),JSON.stringify(layout));
+    assert.deepEqual(layout.alignment,['start','end']);
+    assert.equal(layout.label,hidden?'Скрытые позиции':null);
+  };
+  await assertCatalogToolbar(false);
 
   for(const kind of ['filter','sort']){
     const control=catalog.locator('[data-stock-supplier-'+kind+']');
@@ -2477,7 +2495,7 @@ try {
   const hiddenCheck=catalog.locator('[data-company-product-check="smoke-hidden-catalog"]');
   await hiddenCheck.waitFor({state:'visible'});
   assert.equal(await hiddenMode.getAttribute('aria-pressed'),'true');
-  assert.equal(await catalog.locator('.supplier-hidden-mode-title:visible').textContent(),'Скрытые позиции');
+  await assertCatalogToolbar(true);
   assert.equal(await catalog.locator('[data-company-catalog-name-editor]').getAttribute('data-test-preserved'),'true','Same toolbar DOM');
   assert.equal(await page.locator('.stock-supplier-catalog-q').count(),0);
   await catalog.locator('[data-company-catalog-name-editor]').click();

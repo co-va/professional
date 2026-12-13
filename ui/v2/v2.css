@@ -2174,6 +2174,8 @@
 
 /* Stock Z2: totals belong to selection, not the flexible name column. */
 /* Read-only totals use the same common count, anchored to the end of the row. */
+.v2-app--workspace .ui-table-totals[data-table-totals-align="edges"]>output:first-child{text-align:start;justify-items:start;padding-inline-start:0}
+.v2-app--workspace .ui-table-totals[data-table-totals-align="edges"]>output:last-child{text-align:end;justify-items:end;padding-inline-start:0}
 .v2-app--workspace .ui-table-totals[data-table-totals-align="end"]{justify-content:flex-end}
 .v2-app--workspace .ui-table-totals[data-table-totals-align="end"]>output{display:flex;flex:0 0 auto;width:auto;min-width:max-content;white-space:nowrap;justify-content:flex-end;padding:0;text-align:right;font-size:16px;font-weight:700;color:var(--text);line-height:20px}
 .v2-app--workspace [data-order-document-tools] .ui-header-actions{flex-wrap:nowrap}
@@ -2279,8 +2281,7 @@
 .v2-app--workspace .inventory-counterparty-order-row>.supplier-hidden-mode-title{margin-inline-end:auto}
 .v2-app--workspace .stock-mobile-table-frame button.stock-supplier-linked-indicator{appearance:none;display:inline-grid;place-items:center;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none;line-height:1}
 .v2-app--workspace .stock-supplier-catalog-z .inventory-counterparty-header-actions :is([data-company-profile],[data-company-hidden]){background:transparent;border:0}
-.v2-app--workspace .stock-supplier-catalog-z [data-h-accessory] .inventory-counterparty-header-actions{color:var(--desktop-h-secondary-ink)}
-.v2-app--workspace .stock-supplier-catalog-z [data-h-accessory] :is([data-company-profile],[data-company-hidden]){color:inherit}
+.v2-app--workspace .stock-supplier-catalog-z .people-desktop-tools :is([data-company-profile],[data-company-hidden]):not([aria-pressed="true"]){color:var(--desktop-h-secondary-ink)}
 
 /* Shared table action row: explicit bulk action beside Save, not a toolbar state. */
 .v2-app--workspace [data-inline-editor-actions]{position:sticky;bottom:12px;z-index:8;display:flex;align-items:center;justify-content:flex-end;gap:8px;max-width:100%;width:max-content;margin:8px 0 0 auto;align-self:flex-end;flex:0 0 auto;pointer-events:none}

@@ -967,7 +967,7 @@ function openStockSupplierBrand(company,brand,categories,onLinked,{zLayer=null,z
       right.className=mobileCatalog?'ui-header-actions inventory-counterparty-header-actions':'people-desktop-actions people-desktop-actions--right';
       const headerActions=header.ownerDocument.createElement('div');
       if(zLayer){
-        headerActions.className='ui-header-actions inventory-counterparty-header-actions';
+        headerActions.className=(mobileCatalog?'ui-header-actions':'people-desktop-actions people-desktop-query-tools')+' inventory-counterparty-header-actions';
         headerActions.innerHTML=compactButton({kind:'profile',data:'data-company-profile title="Профиль контрагента"',aria:'Профиль контрагента'})+
           compactButton({kind:'hidden',data:'data-company-hidden title="Скрытые позиции"',aria:'Скрытые позиции'});
         headerActions.querySelector('[data-company-profile]')?.addEventListener('click',()=>openProfile?.());
@@ -977,10 +977,7 @@ function openStockSupplierBrand(company,brand,categories,onLinked,{zLayer=null,z
           if(catalogEdits.size){errorHost.hidden=false;errorHost.textContent='Сохраните изменения перед переключением таблицы.';return;}
           openHidden?.(!hiddenCatalog);
         });
-        if(!mobileCatalog){
-          const slot=header.parentElement.querySelector('[data-h-accessory]');
-          if(slot){titleHost=headerActions;hiddenTitle=header.ownerDocument.createElement('span');hiddenTitle.className='supplier-hidden-mode-title';hiddenTitle.textContent='Скрытые позиции';headerActions.prepend(hiddenTitle);slot.append(headerActions);}
-        }
+        if(!mobileCatalog)toolbar.prepend(headerActions);
         right.innerHTML=button(BULK_ICON,{variant:'secondary',className:'people-desktop-icon',data:'data-company-catalog-name-editor title="Редактор" aria-pressed="false"',aria:'Редактор'})+
           button(DATA_EXCHANGE_ICON,{variant:'secondary',className:'people-desktop-icon',data:'data-company-upload title="Обмен данными" aria-haspopup="dialog"',aria:'Обмен данными'})+
           button(mobileCatalog?'Заказать':'Заказ',{className:mobileCatalog?'ui-button--content-width':'',data:'data-company-catalog-main-action data-stock-supplier-create-selected hidden'});
@@ -1016,6 +1013,11 @@ function openStockSupplierBrand(company,brand,categories,onLinked,{zLayer=null,z
       totals.innerHTML='<output data-stock-supplier-total aria-label="Сумма заказа" aria-live="polite"></output>';
       totalHost=totals.querySelector('[data-stock-supplier-total]');
       totals.prepend(count);
+      if(zLayer&&desktop){
+        totals.dataset.tableTotalsAlign='edges';
+        totalHost.insertAdjacentHTML('beforebegin','<span class="supplier-hidden-mode-title" role="status" hidden>Скрытые позиции</span>');
+        hiddenTitle=totalHost.previousElementSibling;
+      }
       host.before(totals);
       toolbar.querySelector('[data-stock-supplier-filter]')?.addEventListener('click',event=>{
         inventoryDesktopFilter(event.currentTarget,filters,state=>stockSupplierFilterFields(categories,state,companyWide),value=>{filters=value;render();});
@@ -1151,7 +1153,9 @@ function openStockSupplierBrand(company,brand,categories,onLinked,{zLayer=null,z
     if(hiddenControl)hiddenControl.setAttribute('aria-pressed',String(hiddenCatalog));
     if(hiddenTitle){
        hiddenTitle.hidden=!hiddenCatalog;
-       if(!hiddenCatalog)hiddenTitle.remove();else if(!hiddenTitle.isConnected)titleHost.prepend(hiddenTitle);
+       if(titleHost){
+         if(!hiddenCatalog)hiddenTitle.remove();else if(!hiddenTitle.isConnected)titleHost.prepend(hiddenTitle);
+       }
      }
     if(totalHost)totalHost.hidden=editingNames;
     if(totalHost&&!editingNames){
