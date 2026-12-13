@@ -2204,7 +2204,7 @@ function openInventoryOrderZ(root, orderId) {
       metadata('Счёт на оплату',value('data-order-document-invoice',invoiceNumber))+
       metadata('Дата оплаты',value('data-order-document-paid-date',paidDate))+
       metadata('Дата получения',value('data-order-document-received-date',dateLabel(order.receivedAt)))+
-      metadata('Примечание',draft?textareaField({label:'',aria:'Примечание',name:'orderDesktopNote',value:draftNote,rows:1,maxlength:'4096'}):value('data-order-document-note',note))+
+      metadata('Примечание',draft?field({label:'',aria:'Примечание',name:'orderDesktopNote',value:draftNote,maxlength:'4096'}):value('data-order-document-note',note))+
       '</div>'+claimSummary+'<div class="ui-table-totals" data-order-column-totals>'+
       ['name','quantity','total'].map(key=>'<output data-order-column-total="'+key+'"></output>').join('')+'</div>':
       '<p data-order-document-meta><span data-order-document-number>№ '+escapeHtml(orderNumber(orderId))+'</span>'+

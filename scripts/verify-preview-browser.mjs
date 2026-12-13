@@ -2054,13 +2054,18 @@ try {
   const documentLayout=await desktopOrder.evaluate(node=>{
     const rect=selector=>node.querySelector(selector).getBoundingClientRect();
     const share=rect('[data-order-z-export]'),pay=rect('[data-order-z-pay]'),add=rect('[data-order-z-add]');
-    const pairs=[...node.querySelectorAll('[data-order-desktop-meta-cell]')].map(cell=>cell.firstElementChild.getBoundingClientRect().top);
+    const cells=[...node.querySelectorAll('[data-order-desktop-meta-cell]')];
+    const pairs=cells.map(cell=>cell.firstElementChild.getBoundingClientRect().top);
+    const widths=cells.map(cell=>cell.getBoundingClientRect().width);
+    const note=node.querySelector('[name="orderDesktopNote"]');
     const aligned=['name','quantity','total'].every(key=>{
       const a=rect('[data-order-column-total="'+key+'"]'),b=rect('thead [data-table-column="'+key+'"]');
       return Math.abs(a.left-b.left)<2&&Math.abs(a.width-b.width)<2&&a.bottom<=b.top;
     });
     return {sameLine:Math.abs(share.top-pay.top)<=3&&Math.abs(add.top-pay.top)<=4,
-      order:share.right<pay.left&&pay.right<=add.left,meta:pairs.length===6&&pairs.every(top=>Math.abs(top-pairs[0])<2),aligned};
+      order:share.right<pay.left&&pay.right<=add.left,meta:pairs.length===6&&pairs.every(top=>Math.abs(top-pairs[0])<2),
+      even:Math.max(...widths)-Math.min(...widths)<1,
+      thinNote:note.tagName==='INPUT'&&note.getBoundingClientRect().height<=36,aligned};
   });
   assert.ok(Object.values(documentLayout).every(Boolean),JSON.stringify(documentLayout));
   assert.ok(await desktopOrder.locator('[data-order-z-pay].ui-button--secondary').isVisible());
