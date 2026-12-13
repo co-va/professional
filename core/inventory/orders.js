@@ -1903,8 +1903,8 @@ function openInventoryOrderZ(root, orderId) {
     const splitSupported=order.paymentAllocationsSupported===true;
     const popup = mountModal(document.body, modal(`<div class="compact-form record-payment-entry-x" data-inventory-order-payment>
       ${invoiceSupported?field({label:'Счёт №',name:'inventoryOrderSupplierInvoiceNumber',maxlength:'128',autocomplete:'off'}):''}
-      ${datePicker({label:'Дата оплаты',name:'inventoryOrderPaidDate',value:today,allowClear:false,
-        showYear:true,modalVariant:'bottom',modalSurface:'app',modalClassName:'modal--form-sheet'})}
+      ${datePicker({label:'Дата оплаты',name:'inventoryOrderPaidDate',value:today,max:today,
+        allowClear:false,showYear:true,anchored:true,modalSurface:'app'})}
       ${paymentMethods({wallets,total,showAction:false})}
       <p class="form-error" role="status" data-inventory-order-pay-error hidden></p>
       ${actionBlock(button('Оплатить',{data:'data-inventory-order-pay-save',disabled:true}))}

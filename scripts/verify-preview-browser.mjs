@@ -1702,7 +1702,19 @@ try {
     };
     const date=payment.locator('[name="inventoryOrderPaidDate"]');
     assert.match(await date.inputValue(),/^\d{4}-\d{2}-\d{2}$/);
-    if(split)await date.evaluate(node=>{node.value='2026-01-02';node.dispatchEvent(new Event('change',{bubbles:true}));});
+    if(split){
+      await payment.locator('[data-date-picker-open]').click();
+      const picker=page.locator('.calendar-picker-popup');
+      for(const [name,value] of [['sharedDatePickerYear','2012'],['sharedDatePickerMonth','5']]){
+        const field=picker.locator('[name="'+name+'"]');
+        await field.locator('..').locator('[data-ui-select-trigger]').click();
+        await page.locator('[data-ui-select-option][data-value="'+value+'"]').click();
+        assert.equal(await field.inputValue(),value);
+      }
+      await picker.locator('[data-calendar-date="2012-06-15"]').click();
+      assert.equal(await date.inputValue(),'2012-06-15');
+      await picker.waitFor({state:'detached'});
+    }
     const submit=payment.locator('[data-inventory-order-pay-save]');
     const parse=value=>Number(value.replace(/\s/g,'').replace(',','.'));
     const firstAmount=rows.first().locator('[data-payment-allocation-amount]');
@@ -1857,12 +1869,12 @@ try {
   await captureFixturePayment('0007/Б-26',true);
   assert.equal(orderPaymentWrites.length,2);
   assert.equal(orderPaymentWrites[1].supplierInvoiceNumber,'0007/Б-26');
-  assert.match(orderPaymentWrites[1].paidAt,/^2026-01-02T/);
+  assert.match(orderPaymentWrites[1].paidAt,/^2012-06-15T/);
   assert.deepEqual(orderPaymentWrites[1].paymentAllocations.map(row=>[row.walletId,row.amount]),
     [['smoke-wallet-0',100],['smoke-wallet-1',740]]);
   assert.equal(await formedDocument.locator('[data-order-document-invoice]').textContent(),'Счёт № 0007/Б-26');
   const billPayment=formedDocument.locator('[data-order-document-payment]');
-  assert.equal(await billPayment.locator('[data-order-document-paid-date]').textContent(),'02.01.2026');
+  assert.equal(await billPayment.locator('[data-order-document-paid-date]').textContent(),'15.06.2012');
   assert.equal(await formedDocument.locator('[data-order-document-date]').textContent(),'03.01.2026');
   assert(await billPayment.evaluate(node=>{
     const bill=node.querySelector('[data-order-document-invoice]').getBoundingClientRect();
