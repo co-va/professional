@@ -2042,9 +2042,10 @@ try {
     const exportButton=rect('[data-order-z-export]'),pay=rect('[data-order-z-pay]'),edit=rect('[data-order-z-edit]');
     return {readable:getComputedStyle(node.querySelector('[data-order-document-totals]')).color===getComputedStyle(node.querySelector('[data-order-document-totals-label]')).color,
       shareAbove:exportButton.bottom<=pay.top,editLeft:edit.right<pay.left,
+      paired:rect('[data-order-document-date]').left-rect('[data-order-document-number]').right<=16&&rect('[data-order-document-totals]').left-rect('[data-order-document-totals-label]').right<=16,
       metaGap:totals.top-meta.bottom,tableGap:table.top-totals.bottom};
   });
-  assert.ok(documentLayout.readable&&documentLayout.shareAbove&&documentLayout.editLeft&&documentLayout.metaGap>=8&&documentLayout.tableGap>=8,JSON.stringify(documentLayout));
+  assert.ok(documentLayout.readable&&documentLayout.shareAbove&&documentLayout.editLeft&&documentLayout.paired&&documentLayout.metaGap>=8&&documentLayout.tableGap>=8,JSON.stringify(documentLayout));
   await desktopOrder.locator('[data-order-z-export]').click();
   const desktopShare=desktopPage.locator('[data-order-export-format="pdf"]');
   await desktopShare.waitFor({state:'visible'});

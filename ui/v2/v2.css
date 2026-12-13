@@ -2199,7 +2199,9 @@
  .v2-app--workspace [data-order-document-desktop] [data-order-document-tools-left]>.ui-compact-button[aria-pressed="true"]{background:var(--desktop-table-header-bg);color:var(--desktop-table-header-ink)}
  .v2-app--workspace [data-order-document-desktop] [data-inventory-order-z-summary]{display:grid;gap:var(--v2-surface-header-spacing,12px);color:var(--white)}
  .v2-app--workspace [data-order-document-desktop] [data-inventory-order-z-summary]>p{margin:0}
- .v2-app--workspace [data-order-document-desktop] [data-order-document-totals]{color:inherit}
+ .v2-app--workspace [data-order-document-desktop] [data-inventory-order-z-summary] :is([data-order-document-meta],.ui-table-totals){justify-content:flex-start;column-gap:var(--v2-surface-header-spacing,12px)}
+ .v2-app--workspace [data-order-document-desktop] :is([data-order-document-totals-label],[data-order-document-paid-date]){margin:0}
+ .v2-app--workspace [data-order-document-desktop] [data-order-document-totals]{flex:0 1 auto;color:inherit;text-align:start}
  .v2-app--workspace [data-order-document-desktop] [data-inventory-order-z-summary]{margin-block-end:var(--v2-surface-header-spacing,12px)}
  .v2-app--workspace [data-order-document-desktop] [data-inventory-order-z-lines]>.ui-data-table{flex:0 1 auto;border-radius:var(--radius-control,14px)}
  .v2-app--workspace [data-order-document-desktop] [data-inventory-order-z-lines] thead th{position:sticky;top:0;z-index:2;background:var(--desktop-table-header-bg)}

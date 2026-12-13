@@ -2183,7 +2183,7 @@ function openInventoryOrderZ(root, orderId) {
       paymentMeta+
       (desktop&&draft?textareaField({label:'Примечание',name:'orderDesktopNote',value:draftNote,rows:1,maxlength:'4096',disabled:busy}):
         note?'<p data-order-document-note>'+escapeHtml(note)+'</p>':'')+claimSummary+
-      '<div class="ui-table-totals" data-table-totals-align="end"><strong data-order-document-totals-label>Итоги</strong>'+
+      '<div class="ui-table-totals"'+(desktop?'':' data-table-totals-align="end"')+'><strong data-order-document-totals-label>Итоги</strong>'+
       '<output data-order-document-totals aria-label="'+escapeHtml(totalsLabel)+'">'+escapeHtml(totals)+'</output></div>';
 
     layer.querySelector('[data-workspace-header-context]').dataset.workspaceTitle=documentTitle(order);
