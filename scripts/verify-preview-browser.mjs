@@ -2016,8 +2016,15 @@ try {
       {itemId:'smoke-stock-b',name:'Тестовый оксид',packages:1,packPrice:155}],
   });
   await page.setViewportSize({width:1280,height:900});
-  await shell.locator('[data-v2-secondary-item="orders"]').click({timeout:15000});
-  await page.locator('[data-inventory-order="'+desktopOrderId+'"]').click({timeout:15000});
+  await page.evaluate(()=>{location.hash='journal';});
+  await page.reload({waitUntil:'domcontentloaded',timeout:60000});
+  const ordersNav=shell.locator('[data-v2-secondary-item="orders"]');
+  await shell.locator('[data-v2-root-item="inventory"]').waitFor({state:'visible',timeout:15000});
+  if(!await ordersNav.isVisible())await shell.locator('[data-v2-root-item="inventory"]').click({timeout:15000});
+  await ordersNav.click({timeout:15000});
+  await page.locator('[data-inventory-order="'+desktopOrderId+'"]').click({timeout:15000}).catch(async cause=>{
+    throw new Error('Desktop purchase fixture not found: '+await page.locator('[data-inventory-orders-list]').allTextContents(),{cause});
+  });
   const desktopOrder=page.locator('[data-v2-z-layer]').filter({has:page.locator('[data-inventory-order-z-lines][data-inventory-desktop-table]')});
   const desktopLines=desktopOrder.locator('[data-inventory-order-z-lines]');
   await desktopLines.waitFor({state:'visible'});
