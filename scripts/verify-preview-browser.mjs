@@ -324,7 +324,7 @@ try {
   const hiddenFixture={id:'smoke-hidden-catalog',name:'Скрытый краситель',brand:'Марка А',category:'Красители',unit:'г',listPrice:100,supplierAvailable:false};
   const untouchedHidden={id:'smoke-hidden-other',name:'Скрытый контроль',brand:'Марка А',category:'Красители',unit:'г',listPrice:200};
   let hiddenFlag=true,hiddenOrder=null,combinedFixture=false;
-  const combinedWrites=[],editedOrderWrites=[];
+  const combinedWrites=[],editedOrderWrites=[],orderNoteWrites=[],orderPaymentWrites=[];
   const hiddenWrites=[];
   let repairWrites=0,repairReads=0;
   let timelineFixture=false,costReads=0,quoteReads=0;const datedQuotes=[];
@@ -526,6 +526,20 @@ try {
         return r.fulfill({status:200,contentType:format==='xlsx'?'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':'application/pdf',
           headers:{'content-disposition':'attachment; filename="order.'+format+'"'},body:'synthetic order export'});
       }
+      if(combinedFixture&&/\/inventory\/orders\/77881234-9abc-4def-8123-123456789ab\d+\/note$/.test(url.pathname)&&r.request().method()==='PATCH'){
+        const order=smokeStock.orders.find(row=>row.orderId===url.pathname.split('/').at(-2));
+        const body=r.request().postDataJSON();orderNoteWrites.push(body);
+        assert.equal(body.expectedUpdatedAt,order.updatedAt);
+        order.note=body.note;order.updatedAt='2026-01-03T11:00:00Z';
+        return r.fulfill({status:200,json:smokeStock});
+      }
+      if(combinedFixture&&/\/inventory\/orders\/77881234-9abc-4def-8123-123456789ab\d+\/pay$/.test(url.pathname)&&r.request().method()==='POST'){
+        const order=smokeStock.orders.find(row=>row.orderId===url.pathname.split('/').at(-2));
+        const body=r.request().postDataJSON();orderPaymentWrites.push(body);
+        assert.equal(order.status,'formed');
+        Object.assign(order,{supplierInvoiceNumber:body.supplierInvoiceNumber||'',financeOperationId:'mock-expense-'+order.orderId,status:'paid',updatedAt:'2026-01-03T12:00:00Z'});
+        return r.fulfill({status:200,json:smokeStock});
+      }
       if(combinedFixture&&/\/inventory\/orders\/77881234-9abc-4def-8123-123456789ab\d+$/.test(url.pathname)&&r.request().method()==='PUT'){
         const order=smokeStock.orders.find(row=>row.orderId===url.pathname.split('/').at(-1));
         const body=r.request().postDataJSON();editedOrderWrites.push(body);
@@ -534,7 +548,7 @@ try {
       }
       if(url.pathname.endsWith('/inventory/orders')&&r.request().method()==='POST'&&combinedFixture){
         const body=r.request().postDataJSON();combinedWrites.push(body);
-        smokeStock.orders.push({orderId:'77881234-9abc-4def-8123-123456789ab'+combinedWrites.length,status:'formed',createdAt:'2026-01-03T10:00:00Z',total:body.lines.reduce((sum,line)=>sum+line.packages*line.packPrice,0),...body});
+        smokeStock.orders.push({orderId:'77881234-9abc-4def-8123-123456789ab'+combinedWrites.length,status:'formed',createdAt:'2026-01-03T10:00:00Z',updatedAt:'2026-01-03T10:00:00Z',supplierInvoiceNumber:'',total:body.lines.reduce((sum,line)=>sum+line.packages*line.packPrice,0),...body});
         return r.fulfill({status:200,json:smokeStock});
       }
       if(url.pathname.endsWith('/inventory/orders')&&r.request().method()==='POST'&&!hiddenFlag){
@@ -1644,6 +1658,32 @@ try {
   assert.match(sharedOrder?.name||'',/^zakaz_[A-F0-9]+\.pdf$/);
   assert.equal(sharedOrder.body,'synthetic order export');
   await page.evaluate(()=>{delete navigator.canShare;delete navigator.share;});
+  const captureFixturePayment=async number=>{
+    await formedDocument.locator('[data-order-action="pay"]').click();
+    const numberField=page.locator('[name="inventoryOrderSupplierInvoiceNumber"]');
+    await numberField.waitFor({state:'visible'});
+    assert.equal(await numberField.getAttribute('required'),null);
+    if(number)await numberField.fill(number);
+    await page.locator('[name="inventoryOrderWallet"]').locator('..').locator('[data-ui-select-trigger]').click();
+    await page.locator('[data-ui-selector] [data-ui-select-option][data-value="smoke-wallet-0"]').click();
+    await page.locator('[data-inventory-order-pay-save]').click();
+    await numberField.waitFor({state:'detached'});
+    await formedDocument.locator('[data-order-action="receive"]').waitFor({state:'visible'});
+  };
+  await captureFixturePayment('');
+  assert.equal(orderPaymentWrites.length,1);
+  assert.equal(Object.hasOwn(orderPaymentWrites[0],'supplierInvoiceNumber'),false);
+  assert.equal(await formedDocument.locator('[data-order-document-invoice]').count(),0);
+  await formedDocument.locator('[data-order-action="edit"]').click();
+  const paidNoteField=page.locator('[name="inventoryOrderEditNote"]');
+  await paidNoteField.waitFor({state:'visible'});
+  assert.equal(await paidNoteField.inputValue(),'Общий тест');
+  await paidNoteField.fill('Уточнение после оплаты');
+  await page.locator('[data-v2-q-header] [data-inventory-invoice-save]').click();
+  await paidNoteField.waitFor({state:'detached'});
+  assert.equal(await formedSummary.locator('[data-order-document-note]').textContent(),'Уточнение после оплаты');
+  assert.equal(orderPaymentWrites.length,1,'Note edit is not a payment');
+  assert.equal(editedOrderWrites.length,0,'Note edit is not a line edit');
   await formedDocument.evaluate(node=>node.v2Close?.());
   await formedDocument.waitFor({state:'detached'});
 
@@ -1678,6 +1718,16 @@ try {
   await formedDocument.locator('[data-order-action="edit"]').click();
   const orderEditor=page.locator('[data-order-editor-mobile]');
   await orderEditor.waitFor({state:'visible'});
+  const orderNoteField=orderEditor.locator('[name="inventoryOrderEditNote"]');
+  assert.equal(await orderNoteField.inputValue(),'','New note can be entered in an order without one');
+  await orderNoteField.fill('Забрать после обеда');
+  await page.locator('[data-v2-q-header] [data-inventory-invoice-save]').click();
+  await orderEditor.waitFor({state:'detached'});
+  assert.deepEqual(orderNoteWrites.map(write=>write.note),['Уточнение после оплаты','Забрать после обеда']);
+  assert.equal(await formedDocument.locator('[data-order-document-note]').textContent(),'Забрать после обеда');
+  await formedDocument.locator('[data-order-action="edit"]').click();
+  await orderEditor.waitFor({state:'visible'});
+  assert.equal(await orderNoteField.inputValue(),'Забрать после обеда','Note persists on reopen');
   assert.equal(await orderEditor.locator('table thead').count(),0);
   const editorRows=orderEditor.locator('table tbody tr');
   const editorSave=page.locator('[data-v2-q-header] [data-inventory-invoice-save]');
@@ -1745,6 +1795,12 @@ try {
   assert.equal(await formedDocument.locator('[data-order-action="pay"]').isVisible(),true);
   const transferNotice=page.getByText('Позиции перенесены',{exact:true});
   if(await transferNotice.isVisible())await transferNotice.evaluate(node=>node.closest('[data-modal]')?.v2Close?.());
+  await captureFixturePayment('0007/Б-26');
+  assert.equal(orderPaymentWrites.length,2);
+  assert.equal(orderPaymentWrites[1].supplierInvoiceNumber,'0007/Б-26');
+  assert.equal(await formedDocument.locator('[data-order-document-invoice]').textContent(),'Номер счёта: 0007/Б-26');
+  assert.match(await formedDocument.locator('[data-order-document-note]').textContent(),/Забрать после обеда/);
+  console.log('PASS: optional supplier invoice with leading zeros, payment without it, and note edits without line or payment writes');
   console.log('PASS: one mobile order editor, two anchored menus, and the selected line moves to a new unpaid order');
   await formedDocument.evaluate(node=>node.v2Close?.());
   await formedDocument.waitFor({state:'detached'});

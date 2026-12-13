@@ -1,7 +1,7 @@
 import { stockIdentitySearchValues } from './stock-identity.js';
 import {inventoryDesktop,inventoryDesktopHeader,inventoryDesktopFilter,inventoryDesktopSort,inventoryTable,inventoryRowButton,bindInventoryTableRows,applyInventoryTableHierarchy} from './desktop.js';
 import {
-  actionBlock, button, compactButton, datePicker, emptyState, field, initDatePickers,
+  actionBlock, button, compactButton, datePicker, emptyState, field, textareaField, initDatePickers,
   modal, mountModal, mountV2ZLayer, openNotice, setV2ZHeaderRows,
   select, list, twoColumnLayout, v2ListEntries, v2ListEntry, v2ZLayer,
   workspaceHeaderContext, v2Section,
@@ -25,7 +25,7 @@ import {
   inventoryOrderSuggestions,
 } from './data.js';
 import {
-  createInventoryPurchaseOrder, updateInventoryPurchaseOrder, correctInventoryPurchaseOrder,
+  createInventoryPurchaseOrder, updateInventoryPurchaseOrder, updateInventoryPurchaseOrderNote, correctInventoryPurchaseOrder,
   deleteInventoryPurchaseOrder, payInventoryPurchaseOrder,
   receiveInventoryPurchaseOrder, loadInventory,
 } from './service.js';
@@ -1570,6 +1570,8 @@ function openInventoryOrderInvoice(root, orderId, onSaved = () => {}, companies 
   const markup='<div class="form-grid" data-inventory-order-invoice'+(mobile?' data-order-editor-mobile':'')+'>'+
     (paid?select({label:'Контрагент',name:'invoiceCompany',value:String(companyId),options:[{value:'',label:'Выберите контрагента'},...companies.map(company=>({value:String(company.id),label:company.name}))]}):'')+
     (mobile&&!paid?'<div data-order-editor-add>'+stockChoices()+'</div>':'')+
+    (mobile&&typeof order.supplierInvoiceNumber==='string'&&order.updatedAt
+      ?textareaField({label:'Примечание',name:'inventoryOrderEditNote',value:order.note||'',rows:2,maxlength:'4096'}):'')+
     '<div data-inventory-invoice-rows>'+(mobile?mobileTable():lines.map(rowMarkup).join(''))+'</div>'+
     (paid?field({label:'Фактически оплачено, ₽',name:'invoicePaidTotal',type:'number',min:'0',step:'0.01',inputmode:'decimal',value:order.total}):'')+
     (mobile?'<div class="ui-table-totals" data-table-totals-align="end"><output data-inventory-invoice-total></output></div>':'<p data-inventory-invoice-total></p>')+
@@ -1581,6 +1583,8 @@ function openInventoryOrderInvoice(root, orderId, onSaved = () => {}, companies 
   const save=layer.querySelector('[data-inventory-invoice-save]'),form=layer.querySelector('[data-inventory-order-invoice]');
   const host=layer.querySelector('[data-inventory-invoice-rows]');
   const addHost=form.querySelector('[data-order-editor-add]');
+  const noteInput=form.querySelector('[name="inventoryOrderEditNote"]');
+  const currentNote=()=>String(noteInput?noteInput.value:order.note||'').trim();
   if(mobile){
     moveDesktopQTool(save,{compactHeader:true,titleBelow:true});
     const saveSlot=save.closest('.desktop-q-action-slot');
@@ -1612,8 +1616,11 @@ function openInventoryOrderInvoice(root, orderId, onSaved = () => {}, companies 
     const total=Math.round(knownTotal*100)/100;
     totalHost.textContent=unknown?'Известная сумма: '+rubles(total)+' · без цены: '+unknown+' поз.':'Итого: '+rubles(total);
     const actual=orderPriceInput(layer.querySelector('[name="invoicePaidTotal"]')?.value);
-    const changed=JSON.stringify(lines.map(line=>[line.itemId,Number(line.packages),Number(line.packPrice||0),line.offerId||'']))!==initial
+    const orderChanged=JSON.stringify(lines.map(line=>[line.itemId,Number(line.packages),Number(line.packPrice||0),line.offerId||'']))!==initial
       ||paid&&(String(supplier)!==String(order.supplier||'')||actual!==Number(order.total));
+    const noteChanged=Boolean(noteInput&&currentNote()!==String(order.note||'').trim());
+    const noteOnly=noteChanged&&!orderChanged;
+    const changed=orderChanged||noteChanged;
     if(mobile){
       save.hidden=!changed;
       const add=addHost?.querySelector('button[data-ui-select-trigger]');
@@ -1624,15 +1631,15 @@ function openInventoryOrderInvoice(root, orderId, onSaved = () => {}, companies 
         add.disabled=saving||lines.length>=500;
       }
     }
-    save.disabled=saving||invalid||!supplier||(paid&&unknown>0);
-    return {total,unknown,invalid};
+    save.disabled=saving||!noteOnly&&(invalid||!supplier||(paid&&unknown>0))||Boolean(noteInput&&noteInput.value.length>4096);
+    return {total,unknown,invalid,noteOnly};
   };
   const redraw=()=>{
     host.innerHTML=mobile?mobileTable():lines.map(rowMarkup).join('');
     if(addHost)addHost.innerHTML=stockChoices();
     sync();
   };
-  form?.addEventListener('input',event=>{if(/^invoice(?:Price|Packages)-\d+$/.test(event.target?.name||'')||event.target?.name==='invoicePaidTotal')sync();});
+  form?.addEventListener('input',event=>{if(event.target===noteInput||/^invoice(?:Price|Packages)-\d+$/.test(event.target?.name||'')||event.target?.name==='invoicePaidTotal')sync();});
   addHost?.addEventListener('change',event=>{
     if(saving||event.target?.name!=='invoiceAdd')return;
     collect();
@@ -1673,14 +1680,15 @@ function openInventoryOrderInvoice(root, orderId, onSaved = () => {}, companies 
     }
   });
   save?.addEventListener('click',async()=>{
-    if(saving)return;
-    const {total,unknown,invalid}=sync();if(invalid||!supplier||(paid&&unknown))return;
-    const payload={supplier,note:order.note||'',lines:lines.map(line=>({
+    if(saving||save.hidden)return;
+    const {total,unknown,invalid,noteOnly}=sync();
+    if(noteInput&&noteInput.value.length>4096||!noteOnly&&(invalid||!supplier||(paid&&unknown)))return;
+    const payload={supplier,note:noteInput?currentNote():(order.note||''),lines:lines.map(line=>({
       itemId:line.itemId,packages:Number(line.packages),packPrice:orderPriceInput(line.packPrice)??0,
       ...(line.offerId?{offerId:line.offerId}:{}),
       ...(line.sku!=null?{sku:line.sku}:{}),...(line.barcode!=null?{barcode:line.barcode}:{})
     }))};
-    if(paid){
+    if(paid&&!noteOnly){
       const actual=orderPriceInput(layer.querySelector('[name="invoicePaidTotal"]')?.value);
       if(actual!==total){errorHost.textContent='Сумма позиций должна совпадать с фактически оплаченной суммой.';return;}
       Object.assign(payload,{counterpartyId:companyId,expectedUpdatedAt:order.updatedAt,actualPaidTotal:actual});
@@ -1689,7 +1697,8 @@ function openInventoryOrderInvoice(root, orderId, onSaved = () => {}, companies 
     }
     saving=true;errorHost.textContent='';sync();
     try{
-      if(paid)await correctInventoryPurchaseOrder(orderId,payload,order.financeOperationId);
+      if(noteOnly)await updateInventoryPurchaseOrderNote(orderId,{note:payload.note,expectedUpdatedAt:order.updatedAt});
+      else if(paid)await correctInventoryPurchaseOrder(orderId,payload,order.financeOperationId);
       else {
         if(mobile){
           await loadInventory();
@@ -1700,7 +1709,7 @@ function openInventoryOrderInvoice(root, orderId, onSaved = () => {}, companies 
         await updateInventoryPurchaseOrder(orderId,payload);
       }
       layer.v2Close?.();onSaved();
-    }catch(error){errorHost.textContent=String(error?.message||'Не удалось сохранить цены.');}
+    }catch(error){errorHost.textContent=String(error?.message||'Не удалось сохранить заказ.');}
     finally{saving=false;if(layer.isConnected)sync();}
   });
   sync();return layer;
@@ -1715,7 +1724,7 @@ function openInventoryOrderZ(root, orderId) {
   const markup = workspaceHeaderContext({
     title:desktop?title:mobileTitle(order),
   })+(desktop
-    ?'<div data-inventory-order-z-lines data-inventory-desktop-table></div><p class="form-error" data-order-z-edit-error role="alert" hidden></p><div data-inventory-order-z-summary hidden></div>'+actionBlock(button('Удалить',{variant:'danger',data:'data-order-z-delete hidden'}),{className:'v2-desktop-danger-footer stock-selection-danger-footer'})
+    ?'<p data-order-document-invoice hidden></p><div data-inventory-order-z-lines data-inventory-desktop-table></div><p class="form-error" data-order-z-edit-error role="alert" hidden></p><div data-inventory-order-z-summary hidden></div>'+actionBlock(button('Удалить',{variant:'danger',data:'data-order-z-delete hidden'}),{className:'v2-desktop-danger-footer stock-selection-danger-footer'})
     :'<div data-inventory-order-z-summary></div><div data-inventory-order-z-lines></div>'+actionBlock(button('Удалить',{variant:'danger',data:'data-order-z-delete hidden data-ui-keyboard-action="auxiliary"'}),{className:'people-overview-footer'}));
   const layer = mountV2ZLayer(root, v2ZLayer(markup), { stack: true });
   if (!layer) return;
@@ -1865,7 +1874,10 @@ function openInventoryOrderZ(root, orderId) {
     try { wallets = await loadWalletCatalog(); }
     catch (error) { openNotice({ message: String(error?.message || 'Кошельки недоступны') }); return; }
     if (!wallets.length) return openNotice({ message: 'В кассе нет кошельков для оплаты.' });
+    if(!layer.isConnected||current()?.status!=='formed')return;
+    const invoiceSupported=typeof current().supplierInvoiceNumber==='string';
     const popup = mountModal(layer, modal(`<div class="form-grid">
+      ${invoiceSupported?field({label:'Номер счёта',name:'inventoryOrderSupplierInvoiceNumber',maxlength:'128',autocomplete:'off'}):''}
       ${select({ label: 'Кошелёк', name: 'inventoryOrderWallet', value: '', options: [
         { value: '', label: 'Выберите кошелёк' },
         ...wallets.map(wallet => ({ value: wallet.id, label: wallet.name })),
@@ -1880,9 +1892,11 @@ function openInventoryOrderZ(root, orderId) {
       const wallet = wallets.find(row => row.id === id);
       if (!wallet || current()?.status !== 'formed') return;
       submit.disabled = true;
+      const supplierInvoiceNumber=String(popup.querySelector('[name="inventoryOrderSupplierInvoiceNumber"]')?.value||'').trim();
       try {
         await payInventoryPurchaseOrder(orderId, {
           walletId: wallet.id, walletName: wallet.name, paidAt: new Date().toISOString(),
+          ...(invoiceSupported&&supplierInvoiceNumber?{supplierInvoiceNumber}:{}),
         });
         popup.v2Close?.();
         saveAndRefresh();
@@ -2037,6 +2051,7 @@ function openInventoryOrderZ(root, orderId) {
     // Filtering them would make a supplier screenshot incomplete.
     const units = order.lines.reduce((total, line) => total + Number(line.packages || 0), 0);
     const missing = order.lines.filter(line => !(Number(line.packPrice) > 0)).length;
+    const invoiceNumber=String(order.supplierInvoiceNumber||'').trim();
     const claims=getInventorySupplierClaims(orderId);
     const outstanding=claims.reduce((sum,claim)=>sum+Number(claim.outstanding||0),0);
     const claimSummary=claims.length ? '<p>Поставщик должен: <strong>' +
@@ -2089,6 +2104,9 @@ function openInventoryOrderZ(root, orderId) {
       if(deleteControl){deleteControl.hidden=!formed||!!draft;deleteControl.disabled=busy;}
       summary.hidden=!claims.length;
       summary.innerHTML=claimSummary;
+      const invoiceHost=layer.querySelector('[data-order-document-invoice]');
+      invoiceHost.hidden=!invoiceNumber;
+      invoiceHost.textContent=invoiceNumber?'Номер счёта: '+invoiceNumber:'';
       const numeric=(line,index,key)=>'<div class="stock-inline-cell">'+field({label:'',name:'orderZ-'+key+'-'+index,type:'number',min:key==='packages'?'1':'0',max:key==='packages'?'100000':'100000000',step:key==='packages'?'1':'0.01',inputmode:key==='packages'?'numeric':'decimal',value:String(line[key]??''),aria:(key==='packages'?'Количество ':'Цена ')+line.name,disabled:busy})+'</div>';
       const total=line=>Number(line.packPrice)>0&&Number(line.packages)>0?rubles(Number(line.packages)*Number(line.packPrice)):'';
       itemsList.innerHTML=inventoryTable((draft||order.lines).map((line,index)=>({line,index})),[
@@ -2122,6 +2140,7 @@ function openInventoryOrderZ(root, orderId) {
       const note=String(order.note||'').trim();
       summary.innerHTML='<p data-order-document-meta><span data-order-document-number>№ '+escapeHtml(orderNumber(orderId))+'</span>'+
         '<span data-order-document-date>'+escapeHtml(dateLabel(order.createdAt))+'</span></p>'+
+        (invoiceNumber?'<p data-order-document-invoice>Номер счёта: '+escapeHtml(invoiceNumber)+'</p>':'')+
         (note?'<p data-order-document-note>'+escapeHtml(note)+'</p>':'')+claimSummary+
         '<div class="ui-table-totals" data-table-totals-align="end"><strong data-order-document-totals-label>Итоги</strong>'+
         '<output data-order-document-totals aria-label="'+escapeHtml(totalsLabel)+'">'+escapeHtml(totals)+'</output></div>';

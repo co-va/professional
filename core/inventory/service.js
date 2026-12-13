@@ -486,6 +486,16 @@ export async function updateInventoryPurchaseOrder(orderId, value) {
   });
 }
 
+export async function updateInventoryPurchaseOrderNote(orderId,value) {
+  return inventoryRequest(`${purchaseOrderPath(orderId)}/note`,{
+    method:'PATCH',body:JSON.stringify(value),
+    verifySnapshot:payload=>{
+      const order=verifyOrderState(payload,orderId,['formed','paid','received']);
+      if(order.note!==value.note)throw Error('Сервер не подтвердил примечание.');
+    },
+  });
+}
+
 export async function correctInventoryPurchaseOrder(orderId,value,financeOperationId) {
   if(!financeOperationId||!value?.correctionId||!value?.expectedUpdatedAt)throw Error('Обновите оплаченный заказ.');
   return inventoryRequest(purchaseOrderPath(orderId)+'/correct',{
@@ -516,6 +526,8 @@ export async function payInventoryPurchaseOrder(orderId, value) {
     verifySnapshot: payload => {
       const order = verifyOrderState(payload, orderId, ['paid', 'received']);
       if (!order.financeOperationId) throw new Error('Сервер не подтвердил финансовую операцию.');
+      if(value.supplierInvoiceNumber&&order.supplierInvoiceNumber!==value.supplierInvoiceNumber)
+        throw new Error('Номер счёта не подтверждён. Проверьте заказ перед повтором оплаты.');
     },
   });
 }
