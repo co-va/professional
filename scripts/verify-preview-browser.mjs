@@ -1697,17 +1697,17 @@ try {
   assert.equal(sharedOrder.body,'synthetic order export');
   await page.evaluate(()=>{delete navigator.canShare;delete navigator.share;});
   const purchaseOrderFooter=formedDocument.locator('.inventory-order-footer-actions');
-  const assertOrderFooter=async (paid=false)=>{
+  const assertOrderFooter=async (paid=false,doc=formedDocument)=>{
     const expected=paid?'Отменить':'Удалить';
-    const action=purchaseOrderFooter.locator('button');
+    const action=doc.locator('.inventory-order-footer-actions button');
     assert.equal(await action.count(),1,'One bottom action, no hidden duplicate');
     assert(await action.isVisible());
     assert.equal(await action.textContent(),expected);
-    assert.equal(await formedDocument.locator(paid?'[data-order-z-delete]':'[data-order-z-cancel-payment]').count(),0);
+    assert.equal(await doc.locator(paid?'[data-order-z-delete]':'[data-order-z-cancel-payment]').count(),0);
   };
-  const captureFixturePayment=async (number,split=false)=>{
-    await assertOrderFooter();
-    await formedDocument.locator('[data-order-action="pay"]').click();
+  const captureFixturePayment=async (number,split=false,doc=formedDocument,desktop=false)=>{
+    await assertOrderFooter(false,doc);
+    await doc.locator(desktop?'[data-order-z-pay]':'[data-order-action="pay"]').click();
     const numberField=page.locator('[name="inventoryOrderSupplierInvoiceNumber"]');
     await numberField.waitFor({state:'visible'});
     assert.equal(await page.getByLabel('Счёт №',{exact:true}).count(),1);
@@ -1753,9 +1753,9 @@ try {
     }
     await submit.click();
     await numberField.waitFor({state:'detached'});
-    await formedDocument.locator('[data-order-action="receive"]').waitFor({state:'visible'});
-    assert.equal(await formedDocument.locator('[data-order-action="export"],[data-order-action="supplier-return"]').count(),0);
-    await assertOrderFooter(true);
+    await doc.locator(desktop?'[data-order-z-receive]':'[data-order-action="receive"]').waitFor({state:'visible'});
+    assert.equal(await doc.locator('[data-order-action="export"],[data-order-action="supplier-return"],[data-order-z-export],[data-order-z-return]').count(),0);
+    await assertOrderFooter(true,doc);
   };
   await captureFixturePayment('');
   assert.equal(orderPaymentWrites.length,1);
@@ -2005,6 +2005,67 @@ try {
   await formedDocument.evaluate(node=>node.v2Close?.());
   await formedDocument.waitFor({state:'detached'});
   console.log('PASS: explicitly switching a supplier retains five selected packages and writes only the replacement quote');
+
+  // The same mock purchase lifecycle from the desktop sidebar, never the owner's records.
+  const desktopOrderId='77881234-9abc-4def-8123-123456789ab90';
+  smokeStock.orders.push({
+    orderId:desktopOrderId,status:'formed',supplier:'Тестовый контрагент',createdAt:'2026-01-03T10:00:00Z',
+    updatedAt:'2026-01-03T10:00:00Z',supplierInvoiceNumber:'',paymentAllocationsSupported:true,
+    paymentCancellationSupported:true,receivedOrderCancellationSupported:true,note:'Проверка десктопа',total:415,
+    lines:[{itemId:'smoke-stock-a',name:'Тестовый краситель',packages:2,packPrice:130},
+      {itemId:'smoke-stock-b',name:'Тестовый оксид',packages:1,packPrice:155}],
+  });
+  await page.setViewportSize({width:1280,height:900});
+  await shell.locator('[data-v2-secondary-item="orders"]').click({timeout:15000});
+  await page.locator('[data-inventory-order="'+desktopOrderId+'"]').click({timeout:15000});
+  const desktopOrder=page.locator('[data-v2-z-layer]').filter({has:page.locator('[data-inventory-order-z-lines][data-inventory-desktop-table]')});
+  const desktopLines=desktopOrder.locator('[data-inventory-order-z-lines]');
+  await desktopLines.waitFor({state:'visible'});
+  assert.deepEqual((await desktopLines.locator('thead th').allTextContents()).map(text=>text.trim()),['','Наименование','Артикул','Кол-во','Цена','Сумма']);
+  assert.equal(await desktopLines.locator('tbody tr').count(),2);
+  assert.match(await desktopOrder.locator('[data-order-document-totals]').textContent(),/2 поз.*3 шт.*415/);
+  assert.equal(await desktopOrder.locator('[data-order-document-note]').textContent(),'Проверка десктопа');
+  await desktopOrder.locator('[data-order-z-export]').click();
+  const desktopShare=page.locator('[data-order-export-format="pdf"]');
+  await desktopShare.waitFor({state:'visible'});
+  assert.equal(await page.locator('[data-order-export-format="xlsx"]').count(),1);
+  await desktopShare.evaluate(node=>node.closest('[data-modal]')?.v2Close?.());
+  const desktopSelect=desktopLines.locator('[data-order-document-select]').first();
+  await desktopSelect.click();
+  assert.equal(await desktopOrder.locator('[data-order-z-pay]').count(),0);
+  await desktopOrder.locator('[data-order-z-transfer]').click();
+  await page.locator('[data-inventory-carryover-cancel]').click();
+  await desktopSelect.click();
+  assert(await desktopOrder.locator('[data-order-z-pay]').isVisible());
+  await captureFixturePayment('Д-01',false,desktopOrder,true);
+  assert.match(await desktopOrder.locator('[data-order-document-invoice]').textContent(),/Д-01/);
+  await desktopOrder.locator('[data-order-z-invoice]').click();
+  const desktopInvoice=page.locator('[data-inventory-order-invoice]');
+  await desktopInvoice.waitFor({state:'visible'});
+  assert.equal(await desktopInvoice.locator('table thead').count(),1);
+  assert.equal(await desktopInvoice.locator('[name="inventoryOrderEditNote"]').inputValue(),'Проверка десктопа');
+  await desktopInvoice.evaluate(node=>node.closest('[data-modal]')?.v2Close?.());
+  await desktopOrder.locator('[data-order-z-receive]').click();
+  await page.locator('[data-inventory-order-receive-save]').click();
+  const desktopUndo=desktopOrder.locator('[data-order-z-cancel-receipt]');
+  await desktopUndo.waitFor({state:'visible'});
+  assert(await desktopOrder.locator('[data-order-z-return]').isVisible());
+  assert.equal(await desktopOrder.locator('[data-order-z-export]').count(),0);
+  await desktopUndo.click();
+  assert(await page.locator('[data-cancel-payment-confirm]').evaluate(confirm=>{
+    const a=confirm.getBoundingClientRect(),b=confirm.parentElement.querySelector('[data-cancel-payment-back]').getBoundingClientRect();
+    return a.right<b.left&&Math.abs(a.top-b.top)<1;
+  }));
+  await page.locator('[data-cancel-payment-confirm]').click();
+  await desktopOrder.locator('[data-order-z-pay]').waitFor({state:'visible'});
+  assert.equal(await desktopOrder.locator('[data-order-document-payment]').count(),0);
+  assert.equal(await desktopLines.locator('tbody tr').count(),2);
+  assert.equal(await desktopOrder.locator('[data-order-document-note]').textContent(),'Проверка десктопа');
+  await assertOrderFooter(false,desktopOrder);
+  await desktopOrder.evaluate(node=>node.v2Close?.());
+  await desktopOrder.waitFor({state:'detached'});
+  await page.setViewportSize({width:390,height:844});
+  console.log('PASS: desktop order table, share, transfer controls, payment, receipt and cancellation on the same document');
 
   combinedFixture=false;combinedA.primaryOfferId=basePrimary;combinedA.category=combinedCategory;combinedA.productType=combinedType;combinedB.category=secondCombinedCategory;combinedA.supplierOffers=combinedOffersA;combinedB.supplierOffers=combinedOffersB;delete combinedB.balanceInThresholdUnit;
   smokeStock.orders=smokeStock.orders.filter(row=>!row.orderId.startsWith('77881234-9abc-4def-8123-123456789ab'));
