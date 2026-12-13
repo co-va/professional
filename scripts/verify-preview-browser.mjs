@@ -326,6 +326,7 @@ try {
   let hiddenFlag=true,hiddenOrder=null,combinedFixture=false;
   const combinedWrites=[],editedOrderWrites=[],orderNoteWrites=[],orderPaymentWrites=[];
   const orderReceiptWrites=[];
+  const orderReturnWrites=[];
   const hiddenWrites=[];
   let repairWrites=0,repairReads=0;
   let timelineFixture=false,costReads=0,quoteReads=0;const datedQuotes=[];
@@ -541,6 +542,14 @@ try {
         const movementId='mock-receipt-'+order.orderId;
         Object.assign(order,{status:'received',receiptMovementId:movementId,receivedAt:body.receivedAt});
         return r.fulfill({status:200,json:smokeStock});
+      }
+      if(combinedFixture&&/\/inventory\/orders\/77881234-9abc-4def-8123-123456789ab\d+\/supplier-returns$/.test(url.pathname)&&r.request().method()==='POST'){
+        const order=smokeStock.orders.find(row=>row.orderId===url.pathname.split('/').at(-2));
+        const body=r.request().postDataJSON();orderReturnWrites.push(body);
+        assert.equal(order.status,'received');
+        return r.fulfill({status:200,json:{...smokeStock,movements:[...smokeStock.movements,{movementId:'inventory-supplier-return-'+body.returnId,
+          kind:'WRITE_OFF',sourceType:'inventory-supplier-return',sourceId:order.orderId,occurredAt:'2026-01-03T11:00:00Z',
+          lines:[{itemId:'smoke-stock-a',direction:'OUT',quantity:1}]}]}});
       }
       if(combinedFixture&&/\/inventory\/orders\/77881234-9abc-4def-8123-123456789ab\d+\/cancel-payment$/.test(url.pathname)&&r.request().method()==='POST'){
         const id=url.pathname.split('/').at(-2);
@@ -1734,6 +1743,7 @@ try {
     await submit.click();
     await numberField.waitFor({state:'detached'});
     await formedDocument.locator('[data-order-action="receive"]').waitFor({state:'visible'});
+    assert.equal(await formedDocument.locator('[data-order-action="export"],[data-order-action="supplier-return"]').count(),0);
     await assertOrderFooter(true);
   };
   await captureFixturePayment('');
@@ -1918,6 +1928,37 @@ try {
   assert.deepEqual(orderReceiptWrites[0].allocations,[{itemId:'smoke-stock-a',storageLocationId:'primary',packages:6}]);
   assert.deepEqual(orderReceiptWrites[0].rejections,[]);
   assert.equal(await purchaseOrderFooter.locator('button').count(),0);
+  const returnTool=formedDocument.locator('[data-order-document-share] [data-order-action="supplier-return"].ui-button--secondary');
+  assert(await returnTool.isVisible(),'Return replaces Share in the original outlined header slot');
+  assert.equal(await formedDocument.locator('[data-order-action="export"]').count(),0);
+  await returnTool.click();
+  const returnForm=page.locator('[data-supplier-return-form]');
+  const returnSheet=page.locator('[data-v2-q="true"]').filter({has:returnForm});
+  const returnTable=returnForm.locator('[data-inventory-table] table');
+  await returnTable.waitFor({state:'visible'});
+  assert.equal(await returnTable.count(),1);
+  assert.equal(await returnTable.locator('tbody tr').count(),1);
+  const returnRow=returnTable.locator('tbody tr').first();
+  assert.match(await returnRow.textContent(),/Доступно: 6 шт\./);
+  assert(await returnRow.evaluate(row=>{
+    const height=row.getBoundingClientRect().height, table=row.closest('table').getBoundingClientRect(), host=row.closest('[data-supplier-return-form]').getBoundingClientRect();
+    return Math.abs(height-44)<=1&&table.width<=host.width+1&&[...row.querySelectorAll('input')].every(input=>Math.abs(input.getBoundingClientRect().height-36)<=1);
+  }),'The shared mobile row and both complete inputs fit at 44/36px');
+  const returnSave=returnSheet.locator('[data-v2-q-header] [data-supplier-return-save]');
+  assert(await returnSave.isVisible());
+  await returnForm.locator('[name="returnLocation"]').locator('..').locator('[data-ui-select-trigger]').click();
+  await page.locator('[data-ui-select-option][data-value="primary"]').click();
+  await returnRow.locator('[name="returnPackages-0"]').fill('1');
+  await returnSave.click();
+  assert.match(await returnForm.locator('[data-supplier-return-error]').textContent(),/причину/);
+  assert.equal(orderReturnWrites.length,0);
+  await returnRow.locator('[name="returnReason-0"]').fill('Не тот товар');
+  await returnSave.click();
+  await returnForm.waitFor({state:'detached'});
+  assert.equal(orderReturnWrites.length,1);
+  assert.equal(orderReturnWrites[0].storageLocationId,'primary');
+  assert.deepEqual(orderReturnWrites[0].lines.map(({itemId,packages,reason})=>({itemId,packages,reason})),[{itemId:'smoke-stock-a',packages:1,reason:'Не тот товар'}]);
+  console.log('PASS: received order replaces Share with Return and posts one selected line from the shared table');
   console.log('PASS: selected receipt date posts all saved items into general stock and changes the order to received');
   console.log('PASS: optional invoice, split payment and cancellation followed by repayment for the same order');
   console.log('PASS: one mobile order editor, two anchored menus, and the selected line moves to a new unpaid order');

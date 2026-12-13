@@ -44,6 +44,7 @@ const packSize = row => {
   return Number.isFinite(size) && size > 0 ? size : 1;
 };
 const isTube = row => ['г', 'гр', 'гр.', 'грамм', 'граммы'].includes(String(row.unit || '').toLocaleLowerCase('ru-RU'));
+const ORDER_RETURN_ICON='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5 4 10l5 5M4 10h10a5 5 0 0 1 5 5v4"/></svg>';
 const ORDER_MODES = [
   { value: 'target', label: 'К заказу' },
   { value: 'minimum', label: 'Минимум' },
@@ -2137,10 +2138,9 @@ function openInventoryOrderZ(root, orderId) {
       ]:[
         ...(order.status==='paid'?[{label:'Получен',data:'data-order-z-receive',aria:'Получен'},{kind:'bulk',className:'ui-button people-desktop-icon',data:'data-order-z-invoice',aria:'Редактор'}]:[]),
         ...(order.status==='received'?[
-          {kind:'repeat',className:'ui-button people-desktop-icon',data:'data-order-z-return',aria:'Вернуть поставщику'},
           ...(outstanding>0.009?[{kind:'payment',className:'ui-button people-desktop-icon',data:'data-order-z-refund',aria:'Возврат денег'}]:[]),
         ]:[]),
-        exportTool,
+        ...(order.status==='received'?[{label:ORDER_RETURN_ICON,className:'v2-desktop-tool-icon',data:'data-order-z-return',aria:'Вернуть поставщику'}]:[]),
       ],{listToolbar:true});
       const bind=(selector,action,disabled=false)=>{
         const node=header?.querySelector(selector);if(!node)return;
@@ -2218,7 +2218,6 @@ function openInventoryOrderZ(root, orderId) {
       });
       renderMobileOrderTools();
     }
-    // Supplier exports remain available after payment or receipt.
   };
 
   const renderMobileOrderTools=()=>{
@@ -2234,26 +2233,24 @@ function openInventoryOrderZ(root, orderId) {
       ...(String(fresh.supplier||'').trim()?[editAction,canTransfer(fresh)&&mobileSelection.size
         ?transferAction:{id:'pay',label:'Оплатить',onSelect:openPay}]:[]),
       exportAction,
-    ]:fresh.status==='paid'?[editAction,{id:'receive',label:'Получен',onSelect:openReceive},exportAction]
+    ]:fresh.status==='paid'?[editAction,{id:'receive',label:'Получен',onSelect:openReceive}]
       :fresh.status==='received'?[
         {id:'supplier-return',label:'Вернуть поставщику',onSelect:returnSupplierAction},
         ...(getInventorySupplierClaims(orderId).some(claim=>Number(claim.outstanding)>0.009)
-          ?[{id:'supplier-refund',label:'Возврат денег',onSelect:supplierRefundAction}]:[]),exportAction,
-      ]:[exportAction];
+          ?[{id:'supplier-refund',label:'Возврат денег',onSelect:supplierRefundAction}]:[]),
+      ]:[];
     const plainIcons={supplier:'profile',edit:'bulk','supplier-refund':'payment'};
-    const returnIcon='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5 4 10l5 5M4 10h10a5 5 0 0 1 5 5v4"/></svg>';
-    const outlinedIcons={'supplier-return':returnIcon};
     const controls={share:'',left:'',right:'',primary:''};
     for(const action of actions){
       const popover=['supplier','export'].includes(action.id)?' aria-haspopup="dialog"':'';
       const attrs={data:'data-order-action="'+action.id+'"'+popover,aria:action.label};
       if(action.id==='export')controls.share=button(ORDER_SHARE_ICON,{variant:'secondary',...attrs});
       else if(plainIcons[action.id])controls.left+=compactButton({kind:plainIcons[action.id],...attrs});
-      else if(outlinedIcons[action.id])controls.right+=button(outlinedIcons[action.id],{variant:'secondary',...attrs});
+      else if(action.id==='supplier-return')controls.share=button(ORDER_RETURN_ICON,{variant:'secondary',...attrs});
       else controls.primary=button(action.label,{className:'ui-button--content-width',...attrs});
     }
     const headers=setV2ZHeaderRows(layer,[
-      '<div class="ui-header-actions" data-order-document-share>'+controls.share+'</div>',
+      controls.share?'<div class="ui-header-actions" data-order-document-share>'+controls.share+'</div>':'',
       controls.left||controls.right||controls.primary
         ?'<div class="ui-header-actions" data-surface-actions-split data-surface-actions-below data-order-document-tools>'+
           '<div class="ui-header-actions" data-order-document-tools-left>'+controls.left+'</div>'+
