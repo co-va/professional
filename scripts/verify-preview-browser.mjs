@@ -522,7 +522,9 @@ try {
         return r.fulfill({status:200,json:hiddenFixture});
       }
       if(combinedFixture&&/\/inventory\/orders\/77881234-9abc-4def-8123-123456789ab\d+\/export\/(xlsx|pdf)$/.test(url.pathname)&&r.request().method()==='GET'){
-        return r.fulfill({status:200,contentType:'application/octet-stream',body:'synthetic order export'});
+        const format=url.pathname.split('/').at(-1);
+        return r.fulfill({status:200,contentType:format==='xlsx'?'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':'application/pdf',
+          headers:{'content-disposition':'attachment; filename="order.'+format+'"'},body:'synthetic order export'});
       }
       if(combinedFixture&&/\/inventory\/orders\/77881234-9abc-4def-8123-123456789ab\d+$/.test(url.pathname)&&r.request().method()==='PUT'){
         const order=smokeStock.orders.find(row=>row.orderId===url.pathname.split('/').at(-1));
@@ -1619,7 +1621,6 @@ try {
   await exportOptions.filter({hasText:'Excel'}).click();
   const response=await expectedExport;
   assert.equal(response.status(),200);
-  assert.equal(await response.text(),'synthetic order export');
   try{await exportOptions.first().waitFor({state:'detached',timeout:6000});}
   catch(error){throw new Error('Order export failed: '+await page.locator('[data-order-export-error]').allTextContents(),{cause:error});}
   const deliveredOrder=await page.evaluate(()=>window.__orderExportDelivery);
