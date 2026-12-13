@@ -1208,7 +1208,11 @@ function openStockSupplierBrand(company,brand,categories,onLinked,{zLayer=null,z
       catalogCategoryRowsMarkup(visibleCategories,selected,linked,matched,statuses)):emptyState(intakeOnly&&!source.size?'Нет новых позиций':hiddenCatalog&&!allRows.length?'Скрытых позиций нет':'Товары не найдены',intakeOnly&&!source.size?'Все позиции добавлены или требуют сверки связи.':hiddenCatalog&&!allRows.length?'':'Измените поиск или фильтры.');
     if(zLayer&&desktop&&!editingNames&&activeColumns.code){
       let codeWidth=76;
-      for(const text of host.querySelectorAll('[data-stock-supplier-code-text]'))codeWidth=Math.max(codeWidth,(text.scrollWidth||text.textContent.length*14)+14);
+      const codes=host.querySelectorAll('[data-stock-supplier-code-text]');
+      const cell=codes[0]?.parentElement;
+      const style=cell&&getComputedStyle(cell);
+      const inset=style?['paddingLeft','paddingRight','borderLeftWidth','borderRightWidth'].reduce((sum,key)=>sum+(parseFloat(style[key])||0),0):0;
+      for(const text of codes)codeWidth=Math.max(codeWidth,(text.scrollWidth||text.textContent.length*14)+Math.ceil(inset)+4);
       host.style.setProperty('--catalog-code-width',codeWidth+'px');
     }
     const rail=host.querySelector('[data-stock-mobile-table-scroll]');
