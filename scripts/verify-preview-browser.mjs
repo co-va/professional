@@ -540,7 +540,7 @@ try {
         assert.equal(body.financeOperationId,order?.financeOperationId);
         assert.equal(order.status,'paid');
         Object.assign(order,{supplierInvoiceNumber:'',paymentAllocations:[],financeOperationId:'',status:'formed',paidAt:null,updatedAt:'2026-01-03T13:00:00Z'});
-        return reply(smokeStock);
+        return r.fulfill({status:200,json:smokeStock});
       }
       if(combinedFixture&&/\/inventory\/orders\/77881234-9abc-4def-8123-123456789ab\d+\/pay$/.test(url.pathname)&&r.request().method()==='POST'){
         const order=smokeStock.orders.find(row=>row.orderId===url.pathname.split('/').at(-2));
