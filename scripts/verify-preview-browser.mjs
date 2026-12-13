@@ -1569,13 +1569,15 @@ try {
   const checkFormedOrderLayout=async()=>{
     assert.ok(await formedDocument.evaluate(node=>{
       const rect=selector=>node.querySelector(selector).getBoundingClientRect();
-      const bounds=rect('[data-order-document-tools]'),primary=rect('[data-order-action="pay"]'),nav=rect('[data-v2-z-dismiss]'),left=rect('[data-order-document-tools-left]'),right=rect('[data-order-document-tools-right]');
-      return nav.bottom<=bounds.top&&Math.abs((primary.top+primary.bottom-left.top-left.bottom)/2)<=2&&primary.width<bounds.width
+      const bounds=rect('[data-order-document-tools]'),primary=rect('[data-order-action="pay"]'),nav=rect('[data-v2-z-dismiss]'),left=rect('[data-order-document-tools-left]'),right=rect('[data-order-document-tools-right]'),share=rect('[data-order-action="export"]');
+      const center=box=>(box.top+box.bottom)/2;
+      return Math.abs(center(nav)-center(share))<=2&&share.bottom<primary.top&&Math.abs(share.right-primary.right)<=2
+        &&Math.abs(center(left)-center(primary))<=2&&primary.width<bounds.width
         &&Math.abs(left.left-bounds.left)<=2&&Math.abs(right.right-bounds.right)<=2&&left.right<=right.left
         &&[...node.querySelectorAll('[data-order-document-tools-left] button')].every(el=>el.classList.contains('ui-compact-button'))
         &&node.querySelectorAll('[data-order-document-tools-right] button:not(.ui-button--secondary)').length===1
         &&node.querySelector('[data-order-action="export"]').classList.contains('ui-button--secondary');
-    }),'One compact main action and both tool groups share a row below Back');
+    }),'Share sits beside Back and above the single compact main action');
     assert.ok(await formedSummary.evaluate(node=>{
       const rect=selector=>node.querySelector(selector).getBoundingClientRect();
       const number=rect('[data-order-document-number]'),date=rect('[data-order-document-date]'),note=rect('[data-order-document-note]');
@@ -1683,6 +1685,7 @@ try {
   const orderAdd=page.locator('[data-v2-q-header] [data-order-editor-add] button[data-ui-select-trigger]');
   assert.equal(await orderAdd.getAttribute('aria-label'),'Добавить позицию');
   assert.equal(await orderAdd.locator('svg').count(),1,'Standard plus, not a full-width text selector');
+  assert.equal(await orderAdd.evaluate(el=>!el.classList.contains('ui-button--secondary')&&!el.classList.contains('ui-button--pearl')),true,'Plus is the dark action in an untouched editor');
   assert.equal(await orderEditor.locator('[data-order-editor-add]').count(),0);
   const titleBefore=await editorRows.first().locator('[data-order-editor-name]').textContent();
   const articleControl=editorRows.first().locator('td[data-table-column="order-article"] button[data-order-editor-article]');
@@ -1709,6 +1712,8 @@ try {
   assert.equal(await editorRows.first().locator('[data-order-row-balance]').textContent(),'ALT-SUPPLIER-NEW');
   assert.equal(await orderEditor.locator('[name="invoicePackages-0"]').inputValue(),'5');
   assert.equal(await orderEditor.locator('[name="invoicePrice-0"]').inputValue(),'145');
+  assert.ok(await editorSave.isVisible());
+  assert.equal(await orderAdd.evaluate(el=>el.classList.contains('ui-button--pearl')),true,'Plus stays available but Save is the one dark action when dirty');
   const addOrderStock=async()=>{
     await orderAdd.click();
     await page.locator('[data-ui-selector] [data-ui-select-option][data-value="smoke-stock-b"]').click();

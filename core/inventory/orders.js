@@ -1614,7 +1614,16 @@ function openInventoryOrderInvoice(root, orderId, onSaved = () => {}, companies 
     const actual=orderPriceInput(layer.querySelector('[name="invoicePaidTotal"]')?.value);
     const changed=JSON.stringify(lines.map(line=>[line.itemId,Number(line.packages),Number(line.packPrice||0),line.offerId||'']))!==initial
       ||paid&&(String(supplier)!==String(order.supplier||'')||actual!==Number(order.total));
-    if(mobile)save.hidden=!changed;
+    if(mobile){
+      save.hidden=!changed;
+      const add=addHost?.querySelector('button[data-ui-select-trigger]');
+      if(add){
+        // The main action is Add in the untouched editor and Save once dirty.
+        add.classList.remove('ui-button--secondary');
+        add.classList.toggle('ui-button--pearl',changed);
+        add.disabled=saving||lines.length>=500;
+      }
+    }
     save.disabled=saving||invalid||!supplier||(paid&&unknown>0);
     return {total,unknown,invalid};
   };
@@ -2148,21 +2157,25 @@ function openInventoryOrderZ(root, orderId) {
       ]:[exportAction];
     const plainIcons={supplier:'profile',edit:'bulk','supplier-refund':'payment'};
     const returnIcon='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5 4 10l5 5M4 10h10a5 5 0 0 1 5 5v4"/></svg>';
-    const outlinedIcons={'supplier-return':returnIcon,export:ORDER_SHARE_ICON};
-    const controls={left:'',right:'',primary:''};
+    const outlinedIcons={'supplier-return':returnIcon};
+    const controls={share:'',left:'',right:'',primary:''};
     for(const action of actions){
       const popover=['supplier','export'].includes(action.id)?' aria-haspopup="dialog"':'';
       const attrs={data:'data-order-action="'+action.id+'"'+popover,aria:action.label};
-      if(plainIcons[action.id])controls.left+=compactButton({kind:plainIcons[action.id],...attrs});
+      if(action.id==='export')controls.share=button(ORDER_SHARE_ICON,{variant:'secondary',...attrs});
+      else if(plainIcons[action.id])controls.left+=compactButton({kind:plainIcons[action.id],...attrs});
       else if(outlinedIcons[action.id])controls.right+=button(outlinedIcons[action.id],{variant:'secondary',...attrs});
       else controls.primary=button(action.label,{className:'ui-button--content-width',...attrs});
     }
-    const [header]=setV2ZHeaderRows(layer,[
-      '<div class="ui-header-actions" data-surface-actions-split data-surface-actions-below data-order-document-tools>'+
-        '<div class="ui-header-actions" data-order-document-tools-left>'+controls.left+'</div>'+
-        '<div class="ui-header-actions" data-order-document-tools-right>'+controls.right+controls.primary+'</div></div>',
+    const headers=setV2ZHeaderRows(layer,[
+      '<div class="ui-header-actions" data-order-document-share>'+controls.share+'</div>',
+      controls.left||controls.right||controls.primary
+        ?'<div class="ui-header-actions" data-surface-actions-split data-surface-actions-below data-order-document-tools>'+
+          '<div class="ui-header-actions" data-order-document-tools-left>'+controls.left+'</div>'+
+          '<div class="ui-header-actions" data-order-document-tools-right>'+controls.right+controls.primary+'</div></div>':'',
     ]);
-    for(const action of actions)header?.querySelector('[data-order-action="'+action.id+'"]')?.addEventListener('click',event=>action.onSelect(event.currentTarget));
+    for(const row of headers)for(const action of actions)
+      row.querySelector('[data-order-action="'+action.id+'"]')?.addEventListener('click',event=>action.onSelect(event.currentTarget));
   };
   if(!desktop)itemsList.addEventListener('change',event=>{
     const check=event.target.closest?.('[data-order-document-select]');if(!check||!canTransfer(current()))return;
