@@ -2185,6 +2185,8 @@
 .v2-app--workspace [data-order-editor-mobile] td[data-table-column="order-article"]{padding-inline:0;text-align:center}
 .v2-app--workspace [data-order-editor-mobile] td[data-table-column="order-article"] .ui-select{display:flex;justify-content:center}
 .v2-app--workspace [data-order-document-meta]{display:flex;justify-content:space-between;align-items:baseline;gap:8px;white-space:nowrap}
+.v2-app--workspace [data-order-document-payment] [data-order-document-invoice]{min-width:0;white-space:normal;overflow-wrap:anywhere}
+.v2-app--workspace [data-order-document-paid-date]{flex:none;margin-inline-start:auto}
 .v2-app--workspace [data-order-document-note]{white-space:pre-wrap;overflow-wrap:anywhere}
 .v2-app--workspace [data-order-document-totals-label]{margin-inline-end:auto}
 .v2-app--workspace .stock-selection-totals{justify-content:flex-start}

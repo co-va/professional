@@ -546,7 +546,7 @@ try {
         const order=smokeStock.orders.find(row=>row.orderId===url.pathname.split('/').at(-2));
         const body=r.request().postDataJSON();orderPaymentWrites.push(body);
         assert.equal(order.status,'formed');
-        Object.assign(order,{supplierInvoiceNumber:body.supplierInvoiceNumber||'',paymentAllocations:body.paymentAllocations||[],financeOperationId:'mock-expense-'+order.orderId,status:'paid',updatedAt:'2026-01-03T12:00:00Z'});
+        Object.assign(order,{supplierInvoiceNumber:body.supplierInvoiceNumber||'',paymentAllocations:body.paymentAllocations||[],financeOperationId:'mock-expense-'+order.orderId,status:'paid',paidAt:body.paidAt,updatedAt:'2026-01-03T12:00:00Z'});
         return r.fulfill({status:200,json:smokeStock});
       }
       if(combinedFixture&&/\/inventory\/orders\/77881234-9abc-4def-8123-123456789ab\d+$/.test(url.pathname)&&r.request().method()==='PUT'){
@@ -1681,6 +1681,7 @@ try {
     await formedDocument.locator('[data-order-action="pay"]').click();
     const numberField=page.locator('[name="inventoryOrderSupplierInvoiceNumber"]');
     await numberField.waitFor({state:'visible'});
+    assert.equal(await page.getByLabel('Счёт №',{exact:true}).count(),1);
     assert.equal(await numberField.getAttribute('required'),null);
     if(number)await numberField.fill(number);
     const payment=page.locator('[data-inventory-order-payment]');
@@ -1718,6 +1719,7 @@ try {
   assert.equal(orderPaymentWrites.length,1);
   assert.equal(Object.hasOwn(orderPaymentWrites[0],'supplierInvoiceNumber'),false);
   assert.equal(await formedDocument.locator('[data-order-document-invoice]').count(),0);
+  assert(await formedDocument.locator('[data-order-document-paid-date]').isVisible(),'Payment date remains visible without an invoice number');
   await formedDocument.locator('[data-order-action="edit"]').click();
   const paidNoteField=page.locator('[name="inventoryOrderEditNote"]');
   await paidNoteField.waitFor({state:'visible'});
@@ -1849,7 +1851,15 @@ try {
   assert.match(orderPaymentWrites[1].paidAt,/^2026-01-02T/);
   assert.deepEqual(orderPaymentWrites[1].paymentAllocations.map(row=>[row.walletId,row.amount]),
     [['smoke-wallet-0',100],['smoke-wallet-1',740]]);
-  assert.equal(await formedDocument.locator('[data-order-document-invoice]').textContent(),'Номер счёта: 0007/Б-26');
+  assert.equal(await formedDocument.locator('[data-order-document-invoice]').textContent(),'Счёт № 0007/Б-26');
+  const billPayment=formedDocument.locator('[data-order-document-payment]');
+  assert.equal(await billPayment.locator('[data-order-document-paid-date]').textContent(),'02.01.2026');
+  assert.equal(await formedDocument.locator('[data-order-document-date]').textContent(),'03.01.2026');
+  assert(await billPayment.evaluate(node=>{
+    const bill=node.querySelector('[data-order-document-invoice]').getBoundingClientRect();
+    const paid=node.querySelector('[data-order-document-paid-date]').getBoundingClientRect();
+    return bill.left<paid.left&&Math.abs(bill.top-paid.top)<5;
+  }),'Invoice left and paid date right on the same row');
   assert.match(await formedDocument.locator('[data-order-document-note]').textContent(),/Забрать после обеда/);
   // Cancel the test payment from the order (not from the wallet) and pay the same order again.
   const undo=formedDocument.locator('[data-order-z-cancel-payment]');
@@ -1862,10 +1872,11 @@ try {
   await formedDocument.locator('[data-order-action="pay"]').waitFor({state:'visible'});
   await assertOrderFooter();
   assert.equal(await formedDocument.locator('[data-order-document-invoice]').count(),0);
+  assert.equal(await formedDocument.locator('[data-order-document-paid-date]').count(),0);
   assert.match(await formedDocument.locator('[data-order-document-note]').textContent(),/Забрать после обеда/);
   await captureFixturePayment('0008/Б-26');
   assert.equal(orderPaymentWrites.length,3);
-  assert.equal(await formedDocument.locator('[data-order-document-invoice]').textContent(),'Номер счёта: 0008/Б-26');
+  assert.equal(await formedDocument.locator('[data-order-document-invoice]').textContent(),'Счёт № 0008/Б-26');
   console.log('PASS: optional invoice, split payment and cancellation followed by repayment for the same order');
   console.log('PASS: one mobile order editor, two anchored menus, and the selected line moves to a new unpaid order');
   await formedDocument.evaluate(node=>node.v2Close?.());

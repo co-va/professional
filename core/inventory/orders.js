@@ -1739,7 +1739,7 @@ function openInventoryOrderZ(root, orderId) {
   const markup = workspaceHeaderContext({
     title:desktop?title:mobileTitle(order),
   })+(desktop
-    ?'<p data-order-document-invoice hidden></p><div data-inventory-order-z-lines data-inventory-desktop-table></div><p class="form-error" data-order-z-edit-error role="alert" hidden></p><div data-inventory-order-z-summary hidden></div>' :'<div data-inventory-order-z-summary></div><div data-inventory-order-z-lines></div>')+
+    ?'<div data-order-document-payment-host hidden></div><div data-inventory-order-z-lines data-inventory-desktop-table></div><p class="form-error" data-order-z-edit-error role="alert" hidden></p><div data-inventory-order-z-summary hidden></div>' :'<div data-inventory-order-z-summary></div><div data-inventory-order-z-lines></div>')+
     actionBlock('',{className:footerClass});
   const layer = mountV2ZLayer(root, v2ZLayer(markup), { stack: true });
   if (!layer) return;
@@ -1902,7 +1902,7 @@ function openInventoryOrderZ(root, orderId) {
     const today=localDateKey(new Date());
     const splitSupported=order.paymentAllocationsSupported===true;
     const popup = mountModal(document.body, modal(`<div class="compact-form record-payment-entry-x" data-inventory-order-payment>
-      ${invoiceSupported?field({label:'Номер счёта',name:'inventoryOrderSupplierInvoiceNumber',maxlength:'128',autocomplete:'off'}):''}
+      ${invoiceSupported?field({label:'Счёт №',name:'inventoryOrderSupplierInvoiceNumber',maxlength:'128',autocomplete:'off'}):''}
       ${datePicker({label:'Дата оплаты',name:'inventoryOrderPaidDate',value:today,allowClear:false,
         showYear:true,modalVariant:'bottom',modalSurface:'app',modalClassName:'modal--form-sheet'})}
       ${paymentMethods({wallets,total,showAction:false})}
@@ -2165,6 +2165,10 @@ function openInventoryOrderZ(root, orderId) {
       }):'';
     }
     const invoiceNumber=String(order.supplierInvoiceNumber||'').trim();
+    const paidDate=dateLabel(order.paidAt);
+    const paymentMeta=invoiceNumber||paidDate?'<p data-order-document-meta data-order-document-payment>'+
+      (invoiceNumber?'<span data-order-document-invoice>Счёт № '+escapeHtml(invoiceNumber)+'</span>':'<span></span>')+
+      (paidDate?'<time data-order-document-paid-date aria-label="Дата оплаты">'+escapeHtml(paidDate)+'</time>':'')+'</p>':'';
     const claims=getInventorySupplierClaims(orderId);
     const outstanding=claims.reduce((sum,claim)=>sum+Number(claim.outstanding||0),0);
     const claimSummary=claims.length ? '<p>Поставщик должен: <strong>' +
@@ -2216,9 +2220,9 @@ function openInventoryOrderZ(root, orderId) {
       syncEdit();
       summary.hidden=!claims.length;
       summary.innerHTML=claimSummary;
-      const invoiceHost=layer.querySelector('[data-order-document-invoice]');
-      invoiceHost.hidden=!invoiceNumber;
-      invoiceHost.textContent=invoiceNumber?'Номер счёта: '+invoiceNumber:'';
+      const paymentHost=layer.querySelector('[data-order-document-payment-host]');
+      paymentHost.hidden=!paymentMeta;
+      paymentHost.innerHTML=paymentMeta;
       const numeric=(line,index,key)=>'<div class="stock-inline-cell">'+field({label:'',name:'orderZ-'+key+'-'+index,type:'number',min:key==='packages'?'1':'0',max:key==='packages'?'100000':'100000000',step:key==='packages'?'1':'0.01',inputmode:key==='packages'?'numeric':'decimal',value:String(line[key]??''),aria:(key==='packages'?'Количество ':'Цена ')+line.name,disabled:busy})+'</div>';
       const total=line=>Number(line.packPrice)>0&&Number(line.packages)>0?rubles(Number(line.packages)*Number(line.packPrice)):'';
       itemsList.innerHTML=inventoryTable((draft||order.lines).map((line,index)=>({line,index})),[
@@ -2252,7 +2256,7 @@ function openInventoryOrderZ(root, orderId) {
       const note=String(order.note||'').trim();
       summary.innerHTML='<p data-order-document-meta><span data-order-document-number>№ '+escapeHtml(orderNumber(orderId))+'</span>'+
         '<span data-order-document-date>'+escapeHtml(dateLabel(order.createdAt))+'</span></p>'+
-        (invoiceNumber?'<p data-order-document-invoice>Номер счёта: '+escapeHtml(invoiceNumber)+'</p>':'')+
+        paymentMeta+
         (note?'<p data-order-document-note>'+escapeHtml(note)+'</p>':'')+claimSummary+
         '<div class="ui-table-totals" data-table-totals-align="end"><strong data-order-document-totals-label>Итоги</strong>'+
         '<output data-order-document-totals aria-label="'+escapeHtml(totalsLabel)+'">'+escapeHtml(totals)+'</output></div>';
