@@ -1417,7 +1417,7 @@ try {
   const combinedCategory=combinedA.category,combinedType=combinedA.productType,secondCombinedCategory=combinedB.category;
   combinedA.category='Краситель с длинным названием для проверки одной строки';combinedA.productType='Гель';combinedB.category='Оксиданты';
   combinedA.primaryOfferId='combined-offer-a';
-  combinedA.supplierOffers=[{offerId:'combined-offer-a',counterpartyId:'smoke-company',catalogItemId:'smoke-catalog-a',supplier:'Тестовый контрагент',supplierSku:'SUPPLIER-A-123',listPrice:1075.5},{offerId:'combined-offer-alternate',counterpartyId:'smoke-company-2',catalogItemId:'smoke-order-alternate',supplier:'Второй контрагент',supplierSku:'ALT-SUPPLIER-ABC',listPrice:130}];
+  combinedA.supplierOffers=[{offerId:'combined-offer-a',counterpartyId:'smoke-company',catalogItemId:'smoke-catalog-a',supplier:'Тестовый контрагент',supplierSku:'SUPPLIER-A-123',listPrice:1075.5},{offerId:'combined-offer-alternate',counterpartyId:'smoke-company-2',catalogItemId:'smoke-order-alternate',supplier:'Второй контрагент',supplierSku:'ALT-SUPPLIER-ABC',listPrice:130},{offerId:'combined-offer-alternate-new',counterpartyId:'smoke-company-2',catalogItemId:'smoke-order-alternate-new',supplier:'Второй контрагент',supplierSku:'ALT-SUPPLIER-NEW',listPrice:145}];
   combinedB.supplierOffers=[{offerId:'combined-offer-b',counterpartyId:'smoke-company-2',catalogItemId:'smoke-catalog-d',supplier:'Второй контрагент',supplierSku:'SUPPLIER-B-456',listPrice:150}];
   combinedB.balanceInThresholdUnit=1;
   await page.locator('[data-inventory-add-order]').click();
@@ -1680,8 +1680,37 @@ try {
   const editorRows=orderEditor.locator('table tbody tr');
   const editorSave=page.locator('[data-v2-q-header] [data-inventory-invoice-save]');
   assert.equal(await editorSave.isVisible(),false);
+  const orderAdd=page.locator('[data-v2-q-header] [data-order-editor-add] button[data-ui-select-trigger]');
+  assert.equal(await orderAdd.getAttribute('aria-label'),'Добавить позицию');
+  assert.equal(await orderAdd.locator('svg').count(),1,'Standard plus, not a full-width text selector');
+  assert.equal(await orderEditor.locator('[data-order-editor-add]').count(),0);
+  const titleBefore=await editorRows.first().locator('[data-order-editor-name]').textContent();
+  const articleControl=editorRows.first().locator('td[data-table-column="order-article"] button[data-order-editor-article]');
+  assert.equal(await editorRows.first().locator('td[data-table-column="identity"] [data-ui-select-trigger]').count(),0);
+  assert.ok(await articleControl.isVisible());
+  for(const width of [320,390]){
+    await page.setViewportSize({width,height:844});
+    assert.ok(await editorRows.first().evaluate(row=>{
+      const title=row.querySelector('[data-order-editor-name]').getBoundingClientRect();
+      const cell=row.getBoundingClientRect();
+      return title.height>0&&title.top>=cell.top&&title.bottom<=cell.bottom
+        &&[...row.querySelectorAll('input[type="number"]')].every(input=>{
+          const field=input.getBoundingClientRect(),wrapper=input.closest('.inventory-order-mobile-quantity').getBoundingClientRect();
+          return field.height===36&&field.top>=cell.top&&field.bottom<=Math.min(cell.bottom,wrapper.bottom)+.5;
+        });
+    }),'Both numeric field borders and the name are fully within the compact row');
+  }
+  await articleControl.click();
+  const newArticle=page.locator('[data-ui-selector] [data-ui-select-option][data-value="combined-offer-alternate-new"]');
+  assert.match(await newArticle.innerText(),/ALT-SUPPLIER-NEW/);
+  assert.match(await newArticle.innerText(),/145 ₽/);
+  await newArticle.click();
+  assert.equal(await editorRows.first().locator('[data-order-editor-name]').textContent(),titleBefore);
+  assert.equal(await editorRows.first().locator('[data-order-row-balance]').textContent(),'ALT-SUPPLIER-NEW');
+  assert.equal(await orderEditor.locator('[name="invoicePackages-0"]').inputValue(),'5');
+  assert.equal(await orderEditor.locator('[name="invoicePrice-0"]').inputValue(),'145');
   const addOrderStock=async()=>{
-    await orderEditor.locator('[data-order-editor-add] [data-ui-select-trigger]').click();
+    await orderAdd.click();
     await page.locator('[data-ui-selector] [data-ui-select-option][data-value="smoke-stock-b"]').click();
     assert.equal(await editorRows.count(),2);
   };
@@ -1695,6 +1724,7 @@ try {
   await editorSave.click();
   await orderEditor.waitFor({state:'detached'});
   assert.deepEqual(editedOrderWrites[0].lines.map(line=>[line.itemId,line.packages,line.packPrice]),[['smoke-stock-a',6,140],['smoke-stock-b',1,155]]);
+  assert.equal(editedOrderWrites[0].lines[0].sku,'ALT-SUPPLIER-NEW');
   const lineChecks=formedDocument.locator('[data-order-document-select]');
   assert.equal(await lineChecks.count(),2);
   await lineChecks.last().check();

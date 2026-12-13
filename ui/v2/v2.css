@@ -2180,7 +2180,10 @@
 .v2-app--workspace [data-inventory-invoice-save][hidden]{display:none!important}
 .v2-app--workspace [data-inventory-order-z-lines] .ui-compact-check:has([data-order-document-select]){flex:0 0 var(--ui-compact-size);padding:0;gap:0}
 .v2-app--workspace [data-inventory-order-z-lines] .ui-compact-check:has([data-order-document-select]) .ui-compact-check__label:empty{display:none}
-.v2-app--workspace [data-order-editor-mobile] [data-order-mobile-list] .combined-order-name .ui-select{margin:0;min-width:0}
+.v2-app--workspace [data-order-editor-mobile] :is([data-table-column="order-article"] .ui-select,.combined-order-name .ui-list__secondary){margin:0}
+.v2-app--workspace [data-order-editor-mobile] [data-order-editor-name]{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.v2-app--workspace [data-order-editor-mobile] td[data-table-column="order-article"]{padding-inline:0;text-align:center}
+.v2-app--workspace [data-order-editor-mobile] td[data-table-column="order-article"] .ui-select{display:flex;justify-content:center}
 .v2-app--workspace [data-order-document-meta]{display:flex;justify-content:space-between;align-items:baseline;gap:8px;white-space:nowrap}
 .v2-app--workspace [data-order-document-note]{white-space:pre-wrap;overflow-wrap:anywhere}
 .v2-app--workspace [data-order-document-totals-label]{margin-inline-end:auto}
@@ -2655,7 +2658,7 @@
 .v2-app--workspace [data-combined-order] [data-inventory-order-quantity-total][hidden]{display:none!important}
 
 .v2-app--workspace :is(.inventory-order-seed-q[data-combined-order],[data-order-editor-mobile]) tbody tr:not([data-table-group-level])>td:is([data-table-column="order-quantity"],[data-table-column="order-price"]){padding-inline:0}
-.v2-app--workspace :is([data-stock-mobile-table-scroll],.inventory-order-seed-q[data-combined-order] [data-order-mobile-list]) tbody tr:not([data-table-group-level])>td>.inventory-order-mobile-quantity{max-height:36px}
+.v2-app--workspace :is([data-stock-mobile-table-scroll],:is(.inventory-order-seed-q[data-combined-order],[data-order-editor-mobile]) [data-order-mobile-list]) tbody tr:not([data-table-group-level])>td>.inventory-order-mobile-quantity{max-height:36px}
 
 .v2-app--workspace :is([data-combined-order],[data-order-editor-mobile]) .combined-order-identity{display:flex;align-items:center;gap:8px;min-width:0}
 .v2-app--workspace :is([data-combined-order],[data-order-editor-mobile]) .combined-order-name{min-width:0}
