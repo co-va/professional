@@ -340,7 +340,7 @@ try {
   const catalogWrites=[];
   const previewRecords=()=>[{id:'smoke-recipe-record',date:'2026-01-02',from:'10:00',to:'11:00',person:{key:'smoke-movement-person',uei:'T003',name:'Тестовый клиент'},procedures:[{id:'smoke-movement-procedure',name:'Тестовая процедура'},{id:'smoke-haircut',name:'Стрижка'}],consumablesPosted:true,consumableTemplates:[{procedureId:'smoke-movement-procedure',groups:[{name:'Корни',items:[{itemId:'smoke-stock-a',quantity:10,unit:'г'}]},{name:'Своя формула',items:[{itemId:'smoke-stock-a',quantity:20,unit:'г'}]}]}]},...journalTestRecords];
   const previewAssets=new Map();
-  await page.route('**/*',async r=>{
+  const routeFixture=async r=>{
     const url=new URL(r.request().url());
     if(isApi(url.href)) {
       const datedCatalog=url.pathname.match(/\/inventory\/counterparties\/smoke-company\/pricelists\/([^/]+)$/);
@@ -665,7 +665,8 @@ try {
       }
     }
     return r.continue();
-  });
+  };
+  await page.route('**/*',routeFixture);
   await page.goto(target,{waitUntil:'domcontentloaded',timeout:60000});
   await page.locator('#app').getByText('Вход в Кабинет',{exact:true}).waitFor({timeout:30000});
   console.log('PASS: preview login rendered');
@@ -1705,30 +1706,30 @@ try {
     assert.equal(await action.textContent(),expected);
     assert.equal(await doc.locator(paid?'[data-order-z-delete]':'[data-order-z-cancel-payment]').count(),0);
   };
-  const captureFixturePayment=async (number,split=false,doc=formedDocument,desktop=false)=>{
+  const captureFixturePayment=async (number,split=false,doc=formedDocument,desktop=false,browserPage=page)=>{
     await assertOrderFooter(false,doc);
     await doc.locator(desktop?'[data-order-z-pay]':'[data-order-action="pay"]').click();
-    const numberField=page.locator('[name="inventoryOrderSupplierInvoiceNumber"]');
+    const numberField=browserPage.locator('[name="inventoryOrderSupplierInvoiceNumber"]');
     await numberField.waitFor({state:'visible'});
-    assert.equal(await page.getByLabel('Счёт №',{exact:true}).count(),1);
+    assert.equal(await browserPage.getByLabel('Счёт №',{exact:true}).count(),1);
     assert.equal(await numberField.getAttribute('required'),null);
     if(number)await numberField.fill(number);
-    const payment=page.locator('[data-inventory-order-payment]');
+    const payment=browserPage.locator('[data-inventory-order-payment]');
     assert.equal(await payment.evaluate(node=>!!node.closest('[data-v2-x-role]')),true);
     const rows=payment.locator('[data-payment-allocation-row]');
     const wallet=async(index,id)=>{
       await rows.nth(index).locator('[data-ui-select-trigger]').click();
-      await page.locator('[data-ui-selector] [data-ui-select-option][data-value="wallet:'+id+'"]').click();
+      await browserPage.locator('[data-ui-selector] [data-ui-select-option][data-value="wallet:'+id+'"]').click();
     };
     const date=payment.locator('[name="inventoryOrderPaidDate"]');
     assert.match(await date.inputValue(),/^\d{4}-\d{2}-\d{2}$/);
     if(split){
       await payment.locator('[data-date-picker-open]').click();
-      const picker=page.locator('.calendar-picker-popup');
+      const picker=browserPage.locator('.calendar-picker-popup');
       for(const [name,value] of [['sharedDatePickerYear','2012'],['sharedDatePickerMonth','5']]){
         const field=picker.locator('[name="'+name+'"]');
         await field.locator('..').locator('[data-ui-select-trigger]').click();
-        await page.locator('[data-ui-select-option][data-value="'+value+'"]').click();
+        await browserPage.locator('[data-ui-select-option][data-value="'+value+'"]').click();
         assert.equal(await field.inputValue(),value);
       }
       await picker.locator('[data-calendar-date="2012-06-15"]').click();
@@ -2015,17 +2016,19 @@ try {
     lines:[{itemId:'smoke-stock-a',name:'Тестовый краситель',packages:2,packPrice:130},
       {itemId:'smoke-stock-b',name:'Тестовый оксид',packages:1,packPrice:155}],
   });
-  await page.setViewportSize({width:1280,height:900});
-  await page.evaluate(()=>{location.hash='journal';});
-  await page.reload({waitUntil:'domcontentloaded',timeout:60000});
-  const ordersNav=shell.locator('[data-v2-secondary-item="orders"]');
-  await shell.locator('[data-v2-root-item="inventory"]').waitFor({state:'visible',timeout:15000});
-  if(!await ordersNav.isVisible())await shell.locator('[data-v2-root-item="inventory"]').click({timeout:15000});
+  const desktopPage=await browser.newPage({viewport:{width:1280,height:900}});
+  await desktopPage.route('**/*',routeFixture);
+  const desktopErrors=[];
+  desktopPage.on('pageerror',error=>desktopErrors.push(error.message));
+  await desktopPage.addInitScript(()=>localStorage.setItem('va-tools.auth.token','preview-smoke-synthetic-token'));
+  await desktopPage.goto(target,{waitUntil:'domcontentloaded',timeout:60000});
+  const desktopShell=desktopPage.locator('.v2-app--workspace');
+  const ordersNav=desktopShell.locator('[data-v2-secondary-item="orders"]');
+  await desktopShell.locator('[data-v2-root-item="inventory"]').waitFor({state:'visible',timeout:15000});
+  if(!await ordersNav.isVisible())await desktopShell.locator('[data-v2-root-item="inventory"]').click({timeout:15000});
   await ordersNav.click({timeout:15000});
-  await page.locator('[data-inventory-order="'+desktopOrderId+'"]').click({timeout:15000}).catch(async cause=>{
-    throw new Error('Desktop purchase fixture not found: '+await page.locator('[data-inventory-orders-list]').allTextContents(),{cause});
-  });
-  const desktopOrder=page.locator('[data-v2-z-layer]').filter({has:page.locator('[data-inventory-order-z-lines][data-inventory-desktop-table]')});
+  await desktopPage.locator('[data-inventory-order="'+desktopOrderId+'"]').click({timeout:15000});
+  const desktopOrder=desktopPage.locator('[data-v2-z-layer]').filter({has:desktopPage.locator('[data-inventory-order-z-lines][data-inventory-desktop-table]')});
   const desktopLines=desktopOrder.locator('[data-inventory-order-z-lines]');
   await desktopLines.waitFor({state:'visible'});
   assert.deepEqual((await desktopLines.locator('thead th').allTextContents()).map(text=>text.trim()),['','Наименование','Артикул','Кол-во','Цена','Сумма']);
@@ -2033,37 +2036,37 @@ try {
   assert.match(await desktopOrder.locator('[data-order-document-totals]').textContent(),/2 поз.*3 шт.*415/);
   assert.equal(await desktopOrder.locator('[data-order-document-note]').textContent(),'Проверка десктопа');
   await desktopOrder.locator('[data-order-z-export]').click();
-  const desktopShare=page.locator('[data-order-export-format="pdf"]');
+  const desktopShare=desktopPage.locator('[data-order-export-format="pdf"]');
   await desktopShare.waitFor({state:'visible'});
-  assert.equal(await page.locator('[data-order-export-format="xlsx"]').count(),1);
+  assert.equal(await desktopPage.locator('[data-order-export-format="xlsx"]').count(),1);
   await desktopShare.evaluate(node=>node.closest('[data-modal]')?.v2Close?.());
   const desktopSelect=desktopLines.locator('[data-order-document-select]').first();
   await desktopSelect.click();
   assert.equal(await desktopOrder.locator('[data-order-z-pay]').count(),0);
   await desktopOrder.locator('[data-order-z-transfer]').click();
-  await page.locator('[data-inventory-carryover-cancel]').click();
+  await desktopPage.locator('[data-inventory-carryover-cancel]').click();
   await desktopSelect.click();
   assert(await desktopOrder.locator('[data-order-z-pay]').isVisible());
-  await captureFixturePayment('Д-01',false,desktopOrder,true);
+  await captureFixturePayment('Д-01',false,desktopOrder,true,desktopPage);
   assert.match(await desktopOrder.locator('[data-order-document-invoice]').textContent(),/Д-01/);
   await desktopOrder.locator('[data-order-z-invoice]').click();
-  const desktopInvoice=page.locator('[data-inventory-order-invoice]');
+  const desktopInvoice=desktopPage.locator('[data-inventory-order-invoice]');
   await desktopInvoice.waitFor({state:'visible'});
   assert.equal(await desktopInvoice.locator('table thead').count(),1);
   assert.equal(await desktopInvoice.locator('[name="inventoryOrderEditNote"]').inputValue(),'Проверка десктопа');
   await desktopInvoice.evaluate(node=>node.closest('[data-modal]')?.v2Close?.());
   await desktopOrder.locator('[data-order-z-receive]').click();
-  await page.locator('[data-inventory-order-receive-save]').click();
+  await desktopPage.locator('[data-inventory-order-receive-save]').click();
   const desktopUndo=desktopOrder.locator('[data-order-z-cancel-receipt]');
   await desktopUndo.waitFor({state:'visible'});
   assert(await desktopOrder.locator('[data-order-z-return]').isVisible());
   assert.equal(await desktopOrder.locator('[data-order-z-export]').count(),0);
   await desktopUndo.click();
-  assert(await page.locator('[data-cancel-payment-confirm]').evaluate(confirm=>{
+  assert(await desktopPage.locator('[data-cancel-payment-confirm]').evaluate(confirm=>{
     const a=confirm.getBoundingClientRect(),b=confirm.parentElement.querySelector('[data-cancel-payment-back]').getBoundingClientRect();
     return a.right<b.left&&Math.abs(a.top-b.top)<1;
   }));
-  await page.locator('[data-cancel-payment-confirm]').click();
+  await desktopPage.locator('[data-cancel-payment-confirm]').click();
   await desktopOrder.locator('[data-order-z-pay]').waitFor({state:'visible'});
   assert.equal(await desktopOrder.locator('[data-order-document-payment]').count(),0);
   assert.equal(await desktopLines.locator('tbody tr').count(),2);
@@ -2071,7 +2074,8 @@ try {
   await assertOrderFooter(false,desktopOrder);
   await desktopOrder.evaluate(node=>node.v2Close?.());
   await desktopOrder.waitFor({state:'detached'});
-  await page.setViewportSize({width:390,height:844});
+  assert.deepEqual(desktopErrors,[]);
+  await desktopPage.close();
   console.log('PASS: desktop order table, share, transfer controls, payment, receipt and cancellation on the same document');
 
   combinedFixture=false;combinedA.primaryOfferId=basePrimary;combinedA.category=combinedCategory;combinedA.productType=combinedType;combinedB.category=secondCombinedCategory;combinedA.supplierOffers=combinedOffersA;combinedB.supplierOffers=combinedOffersB;delete combinedB.balanceInThresholdUnit;
