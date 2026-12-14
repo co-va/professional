@@ -2397,6 +2397,7 @@
 .v2-app--workspace [data-v2-z-body][data-table-document-scroll]{display:block;overflow:hidden auto!important;overflow-anchor:none}
 .v2-app--workspace [data-table-document-scroll] .stock-mobile-table-frame>[data-stock-mobile-table-scroll]{max-height:none;overflow-y:hidden;touch-action:pan-x pan-y;overscroll-behavior:contain auto}
 .v2-app--workspace [data-table-document-scroll] [data-order-document-note]{display:flow-root}
+.v2-app--workspace [data-v2-z-body][data-table-document-scroll]>.people-overview-footer{margin-block-start:var(--v2-z-body-section-gap)}
 /* The counter anchors to the full scroll body, not the short detail block. */
 .v2-app--workspace [data-v2-z-body][data-table-document-scroll]>:has(>[data-table-scroll-totals]){display:contents}
 .v2-app--workspace [data-v2-z-body][data-table-document-scroll] [data-table-scroll-totals]{position:sticky;top:0;z-index:10;background:var(--v2-inner-surface,#F5F5F3)}

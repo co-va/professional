@@ -1598,7 +1598,7 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null) {
   const summary = layer.querySelector('[data-inventory-order-z-summary]');
   const itemsList = layer.querySelector('[data-inventory-order-z-lines]');
   const current = () => getInventoryOrder(orderId);
-  let draft=null,draftNote='',baseline=null,busy=false,transferBlocked=false,pending=null,totalsObserver=null,mobileTouched=false;
+  let draft=null,draftNote='',baseline=null,busy=false,transferBlocked=false,pending=null,totalsObserver=null,mobileDraftBaseline=null;
   const selectedLines=new Set(),receiptReplacements=new Map(),receivingEdits=new Map();
   const isDraftOrder=value=>value?.status==='formed'&&Boolean(value.lines?.length);
   const usesLinkedTransfer=value=>!value?.parentOrderId&&Boolean(value?.reconciliationSupported||value?.displayNumber);
@@ -1607,6 +1607,11 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null) {
   const errorHost=layer.querySelector('[data-order-z-edit-error]');
   const footer=layer.querySelector('.inventory-order-footer-actions');
   const lineSignature=value=>JSON.stringify([value?.status,value?.supplier,value?.note,value?.lines]);
+  // Hydrated supplier prices are already present when the user starts editing.
+  // Show Save only for a change against what they actually opened.
+  const mobileDraftSignature=()=>JSON.stringify([draftNote.trim(),draft?.map(line=>[
+    line.itemId,Number(line.packages),Number(line.packPrice||0),line.offerId||'',line.sku||'',line.barcode||'',
+  ])]);
   const startEdit=()=>{
     if(draft||!['formed','paid'].includes(current()?.status)||!String(current()?.supplier||'').trim())return;
     baseline=lineSignature(current());
@@ -1614,8 +1619,9 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null) {
     const saved=current();
     draft=saved.lines.map(line=>saved.status==='formed'?orderLineWithSupplierPrice(line,saved.supplier):line)
       .map(line=>({...line,packages:String(line.packages),packPrice:Number(line.packPrice)>0?String(line.packPrice):''}));
+    if(!desktop)mobileDraftBaseline=mobileDraftSignature();
   };
-  const saveAndRefresh = () => { draft=null;baseline=null;mobileTouched=false;selectedLines.clear();receiptReplacements.clear();receivingEdits.clear();order = current(); refreshOrderList(root); render(); };
+  const saveAndRefresh = () => { draft=null;baseline=null;mobileDraftBaseline=null;selectedLines.clear();receiptReplacements.clear();receivingEdits.clear();order = current(); refreshOrderList(root); render(); };
   const showError=message=>{if(errorHost){errorHost.hidden=!message;errorHost.textContent=message||'';}};
   const dirtyLines=()=>!!draft&&JSON.stringify(draft.map(line=>[line.itemId,String(line.packages),Number(line.packPrice||0),line.offerId||'',line.sku||'',line.barcode||'']))!==JSON.stringify((current()?.lines||[]).map(line=>[line.itemId,String(line.packages),Number(line.packPrice||0),line.offerId||'',line.sku||'',line.barcode||'']));
   const dirty=()=>!!draft&&(dirtyLines()||draftNote.trim()!==String(current()?.note||'').trim());
@@ -1713,7 +1719,6 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null) {
         if(paid)receiptReplacements.set(String(next.itemId),{from:receiptReplacements.get(String(previous.itemId))?.from||previous.name,to:next.name});
         draft[replaceIndex]=next;
       }else draft.push(next);
-      if(!desktop)mobileTouched=true;
       selectedLines.clear();render();if(desktop)void saveInline();
     }});
   };
@@ -2374,7 +2379,7 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null) {
       };
       fitNote();
       noteInput?.addEventListener('input',()=>{
-        mobileTouched=true;draftNote=noteInput.value;
+        draftNote=noteInput.value;
         fitNote();
         renderMobileOrderTools();
       });
@@ -2389,7 +2394,7 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null) {
           if(packages<original.packages&&packages>=0)receivingEdits.set(original.lineId,{...receivingEdits.get(original.lineId),lineId:original.lineId,packages:original.packages-packages});
           else if(packages===original.packages)receivingEdits.delete(original.lineId);
         }
-        mobileTouched=true;line[key]=event.target.value;
+        line[key]=event.target.value;
         const cell=itemsList.querySelector('[data-order-z-total="'+index+'"]');
         if(cell)cell.textContent=amountLabel(line);
         updateMobileTotals();
@@ -2407,7 +2412,7 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null) {
         const shortage=target.closest?.('[data-order-mobile-shortage]');
         if(shortage){if(!receivingEdits.size&&dirty()){showError('Сначала сохрани правки заказа.');return;}receiptEdit(Number(shortage.dataset.orderMobileShortage));return;}
         const remove=target.closest?.('[data-order-mobile-remove]');
-        if(remove&&draft?.length>1&&current()?.status==='formed'){mobileTouched=true;draft.splice(Number(remove.dataset.orderMobileRemove),1);selectedLines.clear();render();return;}
+        if(remove&&draft?.length>1&&current()?.status==='formed'){draft.splice(Number(remove.dataset.orderMobileRemove),1);selectedLines.clear();render();return;}
         const replacement=target.closest?.('[data-order-mobile-replace]');
         const row=target.closest?.('[data-order-receipt-row]');
         if(!replacement&&(!row||target.closest?.('button,input,select,a,textarea')))return;
@@ -2433,7 +2438,7 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null) {
     const transferAction={id:'transfer',label:'Перенести',onSelect:transferSelection};
     const saveAction={id:'save',label:'Сохранить',onSelect:async()=>{if(await saveInline())saveAndRefresh();}};
     const addAction={id:'add',label:'Добавить позицию',onSelect:()=>pickPosition()};
-    const showSave=mobileTouched&&dirty()&&!receivingEdits.size;
+    const showSave=!!draft&&mobileDraftSignature()!==mobileDraftBaseline&&dirty()&&!receivingEdits.size;
     const actions=fresh.status==='formed'?[
       {id:'supplier',label:'Поставщик',onSelect:async anchor=>{if(await saveInline()&&anchor.isConnected)openSupplierQ(null,anchor);}},
       ...(String(fresh.supplier||'').trim()?[...(showSave?[saveAction]:[]),...(fresh.lines.length?[canTransfer(fresh)&&selectedLines.size
@@ -2488,7 +2493,6 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null) {
       const offer=line&&desktopLineOffers(line).find(option=>option.offerId===event.target.value);
       if(offer&&offer.offerId!==line.offerId){
         Object.assign(line,{offerId:offer.offerId,sku:offer.sku,barcode:offer.barcode,packPrice:String(offer.expectedPrice??offer.price??'')});
-        if(!desktop)mobileTouched=true;
         render();if(desktop)void saveInline();
       }
       return;
@@ -2511,6 +2515,7 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null) {
     const rows=(draft||saved.lines),priced=rows.map(line=>orderLineWithSupplierPrice(line,saved.supplier));
     if(draft&&priced.some((line,index)=>line!==rows[index])){
       draft=priced.map(line=>({...line,packages:String(line.packages),packPrice:Number(line.packPrice)>0?String(line.packPrice):''}));
+      if(!desktop)mobileDraftBaseline=mobileDraftSignature();
       render();
     }else if(!desktop&&priced.some((line,index)=>line!==rows[index]))render();
   };

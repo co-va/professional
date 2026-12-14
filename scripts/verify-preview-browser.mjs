@@ -1786,8 +1786,8 @@ try {
         const footer=button.closest('.inventory-order-footer-actions'),rows=footer.previousElementSibling;
         return rows?.hasAttribute('data-inventory-order-z-lines')&&!footer.classList.contains('modal-actions')&&
           getComputedStyle(footer).position==='static'&&
-          footer.getBoundingClientRect().top>=rows.getBoundingClientRect().bottom-1;
-      }),true,'The mobile destructive action stays in flow below all editable rows');
+          footer.getBoundingClientRect().top-rows.getBoundingClientRect().bottom>=19;
+      }),true,'The mobile destructive action stays in flow with a standard gap after the table');
     }
   };
   const captureFixturePayment=async (number,split=false,doc=formedDocument,desktop=false,browserPage=page)=>{
@@ -1907,6 +1907,15 @@ try {
   const orderNoteField=formedDocument.locator('[name="orderMobileNote"]');
   const editorSave=formedDocument.locator('[data-order-action="save"]');
   assert.equal(await orderNoteField.inputValue(),'','New note can be entered directly');
+  const initialPrice=inline.locator('[name="orderZ-packPrice-0"]');
+  const displayedPrice=await initialPrice.inputValue();
+  await initialPrice.focus();
+  await initialPrice.blur();
+  assert.equal(await editorSave.count(),0,'Focusing a field does not offer Save');
+  await initialPrice.fill('777');
+  assert.ok(await editorSave.isVisible(),'An actual edit offers Save');
+  await initialPrice.fill(displayedPrice);
+  assert.equal(await editorSave.count(),0,'Restoring the displayed price removes Save again');
   await orderNoteField.fill('Забрать после обеда');
   await editorSave.click();
   await editorSave.waitFor({state:'detached'});
