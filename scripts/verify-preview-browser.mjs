@@ -2303,7 +2303,7 @@ try {
   assert.equal(await desktopLines.locator('[name="orderZ-packPrice-1"]').inputValue(),'155','Keep the manual price');
   assert.deepEqual(smokeStock.orders.find(row=>row.orderId===desktopOrderId).lines.map(line=>line.packPrice),[0,155],'Opening does not rewrite a stored order');
   await Promise.all([desktopPage.waitForResponse(response=>response.request().method()==='PUT'&&response.url().endsWith(desktopOrderId)),(async()=>{await firstPrice.fill('130');await firstPrice.press('Enter');})()]);
-  assert.deepEqual((await desktopLines.locator('thead th').allTextContents()).map(text=>text.trim()),['','Наименование','Артикул','Кол-во','Цена','Сумма','']);
+  assert.deepEqual((await desktopLines.locator('thead th').allTextContents()).map(text=>text.trim()),['','Наименование','Артикул','Кол-во','Цена','Сумма']);
   assert.equal(await desktopLines.locator('tbody tr').count(),2);
   assert.deepEqual(await desktopOrder.locator('[data-order-column-total]').allTextContents(),['2 поз.','3 шт.','415 ₽']);
   assert.equal(await desktopOrder.locator('[name="orderDesktopNote"]').inputValue(),'Проверка десктопа');
