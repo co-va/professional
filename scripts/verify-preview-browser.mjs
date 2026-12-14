@@ -1933,7 +1933,8 @@ try {
   const editorRows=inline.locator('table tbody tr');
   const orderAdd=formedDocument.locator('[data-order-action="add"]');
   assert.equal(await orderAdd.getAttribute('aria-label'),'Добавить позицию');
-  const titleBefore=await editorRows.first().locator('[data-order-mobile-replace]').textContent();
+  const titleBefore=await editorRows.first().locator('[data-order-mobile-replace] strong').textContent();
+  assert.ok(titleBefore&&titleBefore!=='Позиция','Keep the actual product name in the pinned column');
   const articleControl=editorRows.first().locator('td[data-table-column="article"] [data-ui-select-trigger]');
   assert.ok(await articleControl.isVisible());
   for(const width of [320,390]){
@@ -1952,7 +1953,7 @@ try {
   assert.match(await newArticle.innerText(),/ALT-SUPPLIER-NEW/);
   assert.match(await newArticle.innerText(),/145 ₽/);
   await newArticle.click();
-  assert.equal(await editorRows.first().locator('[data-order-mobile-replace]').textContent(),titleBefore);
+  assert.equal(await editorRows.first().locator('[data-order-mobile-replace] strong').textContent(),titleBefore);
   assert.match(await editorRows.first().locator('[data-order-article-label]').textContent(),/ALT-SUPPLIER-NEW/);
   assert.equal(await inline.locator('[name="orderZ-packages-0"]').inputValue(),'5');
   assert.equal(await inline.locator('[name="orderZ-packPrice-0"]').inputValue(),'145');
@@ -1972,6 +1973,9 @@ try {
   await inline.locator('[name="orderZ-packages-0"]').fill('6');
   await inline.locator('[name="orderZ-packPrice-0"]').fill('140');
   await inline.locator('[name="orderZ-packPrice-1"]').fill('155');
+  assert.match(await editorRows.first().locator('[data-table-column="order-total"] output').textContent(),/840/);
+  assert.equal(await editorRows.first().locator('[data-table-column="order-total"] input').count(),0);
+  assert.equal(await editorRows.first().locator('[data-table-column="order-quantity"] input').inputValue(),'6');
   await editorSave.click();
   await editorSave.waitFor({state:'detached'});
   assert.deepEqual(editedOrderWrites[0].lines.map(line=>[line.itemId,line.packages,line.packPrice]),[['smoke-stock-a',6,140],['smoke-stock-b',1,155]]);

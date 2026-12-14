@@ -2290,7 +2290,8 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null) {
       const amountLabel=line=>Number(line.packPrice)>0&&Number(line.packages)>0?rubles(lineTotal(line)):'';
       const glyph=(kind,data,aria)=>compactButton({kind,data,aria,disabled:busy});
       const lineControls=(line,index)=>{
-        const id=line.lineId, hint=receiptHint(line), name=line.name||'Позиция';
+        const id=line.lineId, hint=receiptHint(line),stock=getInventoryItem(line.itemId);
+        const name=line.name||stock?.shortName||stock?.name||'Позиция';
         const check=isDraftOrder(order)?compactCheck({checked:selectedLines.has(index),data:'data-order-document-select="'+index+'"',
           aria:'Выбрать '+name,disabled:!canTransfer(order)}):'';
         const end=(isDraftOrder(order)&&!order.parentOrderId?glyph('order-defer','data-order-mobile-defer="'+index+'"','Перенести '+name):'')+
