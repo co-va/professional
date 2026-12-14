@@ -554,6 +554,29 @@ export function cancelReceivedInventoryPurchaseOrder(orderId, financeOperationId
   });
 }
 
+export function deferInventoryOrderPositions(orderId,entries,expectedUpdatedAt) {
+  return inventoryRequest(`${purchaseOrderPath(orderId)}/defer`, {
+    method:'POST',body:JSON.stringify({entries,expectedUpdatedAt}),
+    verifySnapshot:payload=>{
+      const order=verifyOrderState(payload,orderId,['formed']);
+      if(!order.followUpOrderId||!payload.orders?.some(row=>row.orderId===order.followUpOrderId&&row.parentOrderId===orderId))
+        throw Error('Сервер не подтвердил допзаказ. Обновите список перед повтором.');
+    },
+  });
+}
+
+export function receiveReconciledInventoryOrder(orderId,{receivedAt,storageLocationId,discrepancies,expectedUpdatedAt}) {
+  return inventoryRequest(`${purchaseOrderPath(orderId)}/receive`, {
+    method:'POST',body:JSON.stringify({receivedAt,storageLocationId,discrepancies,expectedUpdatedAt}),
+    verifySnapshot:payload=>{
+      const order=verifyOrderState(payload,orderId,['received']);
+      if(!order.receiptDetails?.differences?.length||!order.followUpOrderId||
+        !payload.orders?.some(row=>row.orderId===order.followUpOrderId&&row.parentOrderId===orderId))
+        throw Error('Сервер не подтвердил приёмку и допзаказ. Обновите список перед повтором.');
+    },
+  });
+}
+
 export async function receiveInventoryPurchaseOrder(orderId, receivedAt, allocations, rejections = []) {
   // The purchase receipt always uses explicit location allocations.
   // The former unscoped path must not remain available through Professional.

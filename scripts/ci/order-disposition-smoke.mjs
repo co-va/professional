@@ -1,0 +1,45 @@
+import assert from 'node:assert/strict';
+import {planOrderDisposition as plan} from '../../backend/inventory/order-disposition.mjs';
+
+const shade={id:'a',itemId:'8C',name:'8C',packages:2,packPrice:125.5,unit:'г'};
+const other={id:'b',itemId:'6N',name:'6N',packages:1,packPrice:110,unit:'г'};
+const order={orderId:'origin',status:'formed',supplier:'Ингеоком',lines:[shade,other]};
+const earlier=plan({stage:'before-payment',order,entries:[{lineId:'a',packages:1}]});
+assert.equal(earlier.remaining[0].packages,1);
+assert.deepEqual(earlier.claims,[]);
+assert.equal(earlier.differences[0].kind,'unavailable');
+const followUp={...earlier.followUp,status:'formed',orderId:'one-linked-order'};
+const paid={...order,status:'paid',financeOperationId:'payment',lines:earlier.remaining};
+const missing=plan({stage:'receipt',order:paid,followUp,entries:[{lineId:'a',packages:1}]});
+assert.deepEqual(missing.actual.map(row=>row.itemId),['6N']);
+assert.equal(missing.claims[0].amount,125.5);
+assert.equal(missing.followUp.orderId,'one-linked-order');
+assert.equal(missing.followUp.lines[0].packages,2);
+assert.equal(followUp.lines[0].packages,1);
+const substitute=plan({stage:'receipt',order:paid,followUp,entries:[{lineId:'a',packages:1,replacementItemId:'8G'}],
+  stockItems:[{itemId:'8G',name:'8G',unit:'г',packageQuantity:85}]});
+assert.deepEqual(substitute.actual.map(row=>row.itemId),['8G','6N']);
+assert.equal(substitute.actual[0].expectedLineId,'a');
+assert.equal(substitute.differences[0].replacementItemId,'8G');
+assert.deepEqual(substitute.claims,[],'Replacement and an undelivered paid unit cannot both create credit for the same payment');
+assert.throws(()=>plan({stage:'receipt',order:paid,followUp,entries:[{lineId:'a',packages:2}]}));
+assert.throws(()=>plan({stage:'receipt',order:paid,followUp:{...followUp,parentOrderId:'another-order'},entries:[{lineId:'a',packages:1}]}));
+assert.throws(()=>plan({stage:'receipt',order:paid,followUp,entries:[{lineId:'a',packages:1,replacementItemId:'unknown'}]}));
+console.log('PASS: same follow-up before payment and at receipt; only paid shortages create claims');
+
+const {planPurchaseOrderReceipt,planSupplierReturn}=await import('../../backend/inventory/purchase-order-plan.mjs');
+const items=[...paid.lines.map(line=>({itemId:line.itemId,name:line.name,unit:'г',packageQuantity:85})),{itemId:'8G',name:'8G',unit:'г',packageQuantity:85}];
+const command={receivedAt:'2026-12-10',storageLocationId:'primary'};
+const accepted=planPurchaseOrderReceipt({order:paid,items,followUp,
+  command:{...command,discrepancies:[{lineId:'a',packages:1,replacementItemId:'8G'}]}});
+assert.deepEqual(accepted.lines.map(row=>[row.itemId,row.quantity]),[['8G',85],['6N',85]]);
+const returned=planSupplierReturn({order:{status:'received',lines:accepted.actual},items,claims:[],balances:[{itemId:'8G',direction:'IN',quantity:85,containerDelta:1}],
+  command:{returnId:'test-return',storageLocationId:'primary',lines:[{lineId:'replacement:a',itemId:'8G',packages:1,reason:'Не тот оттенок'}]},clock:'2026-12-10T12:00:00Z'});
+assert.equal(returned.lines[0].itemId,'8G');
+assert.equal(returned.claims[0].amount,125.5);
+const none=planPurchaseOrderReceipt({order:paid,items,followUp,command:{...command,
+  discrepancies:[{lineId:'a',packages:1},{lineId:'b',packages:1}]}});
+assert.equal(none.lines.length,0);
+assert.deepEqual(none.claims.map(row=>row.amount),[125.5,110]);
+assert.equal(none.followUp.orderId,'one-linked-order');
+console.log('PASS: receive the actual substitute, return it independently, and record a wholly missing delivery with no stock movement');

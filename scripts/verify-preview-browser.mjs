@@ -1,3 +1,4 @@
+import { planOrderDisposition } from '../backend/inventory/order-disposition.mjs';
 import './ci/desktop-table-enter-smoke.mjs';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
@@ -563,10 +564,30 @@ try {
         order.note=body.note;order.updatedAt='2026-01-03T11:00:00Z';
         return r.fulfill({status:200,json:smokeStock});
       }
+      if(combinedFixture&&url.pathname.endsWith('/inventory/orders/77881234-9abc-4def-8123-123456789ab91/defer')&&r.request().method()==='POST'){
+        const source=smokeStock.orders.find(row=>row.orderId==='77881234-9abc-4def-8123-123456789ab91');
+        const body=r.request().postDataJSON();
+        assert.equal(body.expectedUpdatedAt,source.updatedAt);
+        const plan=planOrderDisposition({stage:'before-payment',order:source,entries:body.entries});
+        source.lines=plan.remaining;source.followUpOrderId='linked-follow-up-91';
+        source.total=plan.remaining.reduce((sum,line)=>sum+line.packages*line.packPrice,0);
+        source.updatedAt='2026-01-03T10:01:00Z';
+        smokeStock.orders.push({...plan.followUp,orderId:source.followUpOrderId,status:'formed',displayNumber:'001-01',
+          createdAt:source.updatedAt,updatedAt:source.updatedAt,reconciliationSupported:true,deferredDetails:plan.differences,total:0});
+        return r.fulfill({status:200,json:smokeStock});
+      }
       if(combinedFixture&&/\/inventory\/orders\/77881234-9abc-4def-8123-123456789ab\d+\/receive$/.test(url.pathname)&&r.request().method()==='POST'){
         const order=smokeStock.orders.find(row=>row.orderId===url.pathname.split('/').at(-2));
         const body=r.request().postDataJSON();orderReceiptWrites.push(body);
         assert.equal(order.status,'paid');
+        if(body.discrepancies?.length){
+          const followUp=smokeStock.orders.find(row=>row.orderId===order.followUpOrderId);
+          const plan=planOrderDisposition({stage:'receipt',order,followUp,entries:body.discrepancies,stockItems:smokeStock.items});
+          Object.assign(followUp,{lines:plan.followUp.lines,deferredDetails:[...followUp.deferredDetails,...plan.differences]});
+          Object.assign(order,{receiptDetails:{actual:plan.actual,differences:plan.differences}});
+          smokeStock.supplierClaims=plan.claims.map((row,index)=>({...row,claimId:'mock-shortage-'+index,
+            orderId:order.orderId,orderLineId:row.lineId,outstanding:row.amount,settledAmount:0,sourceKind:'receipt-shortage'}));
+        }
         const movementId='mock-receipt-'+order.orderId+'-'+orderReceiptWrites.length;
         Object.assign(order,{status:'received',receiptMovementId:movementId,receivedAt:body.receivedAt});
         return r.fulfill({status:200,json:smokeStock});
@@ -2209,6 +2230,38 @@ try {
   await assertOrderFooter(false,desktopOrder);
   await desktopOrder.evaluate(node=>node.v2Close?.());
   await desktopOrder.waitFor({state:'detached'});
+  const reconciliationId='77881234-9abc-4def-8123-123456789ab91';
+  const reconciliationFixture={
+    orderId:reconciliationId,status:'formed',supplier:'Тестовый контрагент',displayNumber:'001',
+    createdAt:'2026-01-03T10:00:00Z',updatedAt:'2026-01-03T10:00:00Z',supplierInvoiceNumber:'',
+    reconciliationSupported:true,paymentAllocationsSupported:true,total:415,
+    lines:[{id:'p-a',lineId:'p-a',itemId:'smoke-stock-a',name:'Тестовый краситель',unit:'г',packages:2,packPrice:130,offerId:'combined-offer-a',sku:'SUPPLIER-A-123'},
+      {id:'p-b',lineId:'p-b',itemId:'smoke-stock-b',name:'Тестовый оксидант',unit:'мл',packages:1,packPrice:155}],
+  };
+  smokeStock.orders.push(reconciliationFixture);
+  await desktopPage.reload({waitUntil:'domcontentloaded'});
+  await desktopShell.locator('[data-v2-root-item="inventory"]').waitFor({state:'visible'});
+  if(!await ordersNav.isVisible()&&!await desktopPage.locator('[data-inventory-orders-list]').isVisible())await desktopShell.locator('[data-v2-root-item="inventory"]').click();
+  if(!await desktopPage.locator('[data-inventory-orders-list]').isVisible())await ordersNav.click();
+  await desktopPage.locator('[data-inventory-order="'+reconciliationId+'"]').click();
+  await desktopOrder.locator('[data-order-z-defer="0"]').click();
+  await desktopOrder.locator('[data-order-related-link]').filter({hasText:'001-01'}).waitFor({state:'visible'});
+  assert.equal(reconciliationFixture.lines.length,1);
+  assert.equal(smokeStock.supplierClaims?.length||0,0,'Pre-payment transfer does not create supplier debt');
+  await captureFixturePayment('Д-02',false,desktopOrder,true,desktopPage);
+  await desktopOrder.locator('[data-order-z-remove="0"]').click();
+  assert.match(await desktopOrder.locator('[data-order-line-result]').textContent(),/Недовоз/);
+  await desktopOrder.locator('[data-order-z-receive]').click();
+  await desktopPage.locator('[data-inventory-order-receive-save]').click();
+  await desktopOrder.locator('[data-order-document-received-date]').waitFor({state:'visible'});
+  const sameDraft=smokeStock.orders.find(row=>row.orderId===reconciliationFixture.followUpOrderId);
+  assert.deepEqual(sameDraft.lines.map(line=>line.itemId),['smoke-stock-a','smoke-stock-b']);
+  assert.deepEqual(reconciliationFixture.receiptDetails.actual,[]);
+  assert.equal(smokeStock.supplierClaims[0].amount,155);
+  assert.equal(smokeStock.orders.filter(row=>row.parentOrderId===reconciliationId).length,1);
+  console.log('PASS: one numbered follow-up receives both unpaid deferrals and paid shortages without fictitious stock');
+  smokeStock.supplierClaims=[];
+  smokeStock.orders=smokeStock.orders.filter(row=>row.orderId!==reconciliationId&&row.parentOrderId!==reconciliationId);
   assert.deepEqual(desktopErrors,[]);
   await desktopPage.close();
   smokeStock.items.splice(smokeStock.items.indexOf(desktopExtra),1);

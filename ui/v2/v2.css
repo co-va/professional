@@ -2722,3 +2722,9 @@
 
 .v2-app--workspace .inventory-order-seed-q[data-combined-order] .inventory-order-seed-summary .inventory-order-seed-counts{flex-grow:1}
 .v2-app--workspace .inventory-order-seed-q[data-combined-order] .inventory-order-seed-summary .inventory-order-seed-money{flex-grow:2}
+
+/* Linked purchase documents use the same compact stock row controls. */
+.v2-app--workspace [data-order-line-result]{display:block;color:var(--text-secondary)}
+.v2-app--workspace [data-order-related]{flex-wrap:wrap}
+.v2-app--workspace [data-order-mobile-defer],.v2-app--workspace [data-order-mobile-shortage]{flex-shrink:0}
+.v2-app--workspace [data-order-mobile-replace],.v2-app--workspace [data-order-z-replace]{background:transparent;border:0;color:inherit;text-align:start;padding:0;cursor:pointer}

@@ -2782,7 +2782,7 @@ function applyMovementRecipeHierarchy(host, groups, {stockGrouped=false}={}) {
   });
 }
 
-function openMovementDetails(root, movementId) {
+export function openMovementDetails(root, movementId) {
   const movement = getInventoryMovement(movementId);
   if (!movement) return;
   const document=currentMovementDocuments().find(row=>row.members.some(member=>member.movementId===movementId));

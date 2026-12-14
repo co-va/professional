@@ -14,9 +14,12 @@ export function openReturnToSupplierQ({ current, orderId, layer, onSaved }) {
     const saved = current();
     if (!saved || saved.status !== 'received') return;
     const places = availableWarehouses();
-    const claims = getInventorySupplierClaims(orderId);
+    const actual=Array.isArray(saved.receiptDetails?.actual)
+      ?saved.receiptDetails.actual.map(line=>({...line,lineId:line.id}))
+      :null;
+    const claims = getInventorySupplierClaims(orderId).filter(claim=>!actual||claim.sourceKind!=='receipt-shortage');
     const mobile = !inventoryDesktop(layer);
-    const rows = saved.lines.map((line, index) => {
+    const rows = (actual||saved.lines).map((line, index) => {
       const claimed = claims.filter(claim => claim.orderLineId?claim.orderLineId===line.lineId:claim.itemId===line.itemId)
         .reduce((sum, claim) => sum + Number(claim.packages || 0), 0);
       return {line,index,max:Math.max(0,line.packages-claimed)};
@@ -96,7 +99,8 @@ export async function openSupplierRefundQ({ current, orderId, layer, onSaved, ru
       select({label:'Задолженность',name:'claimId',value:'',
         options:[{value:'',label:'Выберите позицию'},...claims.map(claim=>({
           value:claim.claimId,
-          label:(current()?.lines.find(line=>claim.orderLineId?line.lineId===claim.orderLineId:line.itemId===claim.itemId)?.name||'Товар')+
+          label:((current()?.receiptDetails?.actual||[]).find(line=>claim.orderLineId?line.id===claim.orderLineId:line.itemId===claim.itemId)?.name||
+            current()?.lines.find(line=>claim.orderLineId?line.lineId===claim.orderLineId:line.itemId===claim.itemId)?.name||'Товар')+
             ' · '+rubles(claim.outstanding),
         }))]})+
       select({label:'Кошелёк',name:'walletId',value:'',
