@@ -1583,11 +1583,12 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null) {
   const documentTitle=value=>String(value.supplier||'').trim()||'Контрагент не указан';
   const footerClass='inventory-order-footer-actions '+(desktop
     ?'v2-desktop-danger-footer stock-selection-danger-footer':'people-overview-footer');
+  const editAlert='<p class="form-error" data-order-z-edit-error role="alert" hidden></p>';
   const markup = workspaceHeaderContext({
     title:documentTitle(order),
-  })+'<p class="form-error" data-order-z-edit-error role="alert" hidden></p><div data-inventory-order-z-summary></div>'+
+  })+(desktop?'':editAlert)+'<div data-inventory-order-z-summary></div>'+
     '<div data-inventory-order-z-lines'+(desktop?' data-inventory-desktop-table':'')+'></div>'+
-    actionBlock('',{className:footerClass});
+    (desktop?editAlert:'')+actionBlock('',{className:footerClass});
   const layer = mountV2ZLayer(root, v2ZLayer(markup), { stack: true });
   if (!layer) return;
   if(desktop)layer.setAttribute('data-order-document-desktop','');
@@ -1999,7 +2000,7 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null) {
   };
 
   const openDeleteQ = () => {
-    if(busy||current()?.status!=='formed')return;
+    if(busy||desktop&&draft||current()?.status!=='formed')return;
     const popup = mountModal(layer, modal(`<div class="form-grid">
       <p>Удалить сформированный заказ? Позиции исчезнут из заказов, складские остатки не изменятся.</p>
       <p class="form-error" role="status" data-inventory-order-delete-error></p>
@@ -2480,7 +2481,7 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null) {
     if(!layer.isConnected){window.removeEventListener('professional:inventory-changed',syncLinkedPrices);return;}
     const saved=current();
     if(saved?.status!=='formed'||!String(saved.supplier||'').trim()||busy||pending||
-      layer.querySelector('input:focus,textarea:focus')||draft&&lineSignature(saved)!==baseline||dirty())return;
+      layer.querySelector('input:focus,textarea:focus')||(desktop?lineSignature(saved)!==baseline:draft&&(lineSignature(saved)!==baseline||dirty())))return;
     const rows=(draft||saved.lines),priced=rows.map(line=>orderLineWithSupplierPrice(line,saved.supplier));
     if(draft&&priced.some((line,index)=>line!==rows[index])){
       draft=priced.map(line=>({...line,packages:String(line.packages),packPrice:Number(line.packPrice)>0?String(line.packPrice):''}));
