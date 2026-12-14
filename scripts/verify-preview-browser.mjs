@@ -2112,12 +2112,7 @@ try {
     const pairs=cells.map(cell=>cell.firstElementChild.getBoundingClientRect().top);
     const widths=cells.map(cell=>cell.getBoundingClientRect().width);
     const note=node.querySelector('[name="orderDesktopNote"]');
-    const standardField=note.closest('.field').cloneNode(true);
-    standardField.style.visibility='hidden';
-    standardField.style.position='absolute';
-    node.append(standardField);
-    const standardFieldHeight=standardField.querySelector('input').getBoundingClientRect().height;
-    standardField.remove();
+    const noteRow=rect('[data-order-desktop-note]'),metaRow=rect('[data-order-desktop-meta]');
     const shortDate=cells[1].firstElementChild;
     const captionIsSmall=shortDate.textContent==='Оформлен'&&parseFloat(getComputedStyle(shortDate).fontSize)<parseFloat(getComputedStyle(shortDate.nextElementSibling).fontSize);
     const aligned=['quantity','total'].every(key=>{
@@ -2128,9 +2123,9 @@ try {
       order:pay.right<=share.left&&share.right<=add.left,
       beige:getComputedStyle(node.querySelector('[data-order-z-add]')).backgroundColor===getComputedStyle(node.querySelector('thead th')).backgroundColor,meta:cells.map(cell=>cell.dataset.orderDesktopMetaCell).join(',')==='order,created'&&pairs.every(top=>Math.abs(top-pairs[0])<2),
       countAtLeft:Math.abs(rect('[data-order-column-total="name"]').left-rect('[data-inventory-order-z-lines]').left)<2&&getComputedStyle(node.querySelector('[data-order-column-total="name"]')).textAlign==='left'&&parseFloat(getComputedStyle(node.querySelector('[data-order-column-total="name"]')).paddingLeft)===0,
-      noteRow:Math.abs(rect('[data-order-desktop-note]').width-rect('[data-order-desktop-meta]').width)<2&&rect('[data-order-desktop-note]').bottom<=rect('[data-order-desktop-meta]').top,
+      noteRow:noteRow.bottom<=metaRow.top&&Math.abs(noteRow.left-metaRow.left-12)<1&&Math.abs(metaRow.right-noteRow.right-12)<1,
       even:Math.max(...widths)-Math.min(...widths)<1,captionIsSmall,
-      standardNote:note.tagName==='INPUT'&&Math.abs(note.getBoundingClientRect().height-standardFieldHeight)<1,aligned};
+      compactNote:note.tagName==='INPUT'&&Math.abs(note.getBoundingClientRect().height-36)<1,aligned};
   });
   assert.ok(Object.values(documentLayout).every(Boolean),JSON.stringify(documentLayout));
   assert.ok(await desktopOrder.locator('[data-order-z-pay].ui-button--secondary').isVisible());
