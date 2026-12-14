@@ -5,7 +5,7 @@ import {
 } from '../ui/ui.js';
 import { getRecordsInRange, getRecordEvents, refreshRecordsFromServer } from '../core/record/index.js';
 import { moveDesktopQTool } from '../ui/v2/z-layout.js';
-import { actorName, indexCreationPeople, recordCreationDetails, splitMoment } from './record-origin.js';
+import { actorName, indexCreationAccounts, recordCreationDetails, splitMoment } from './record-origin.js';
 import { actionLabels, visitLabels, paymentLabels, recordCriteria } from './record-criteria.js';
 import { getWorkplaces } from '../core/workplace-time.js';
 import { getPeople } from '../core/people/data.js';
@@ -30,7 +30,7 @@ function getRows(from,to,{action='',visit='',payment='',workplaceId='',recordIds
   const catalog=getWorkplaces();
   const people=getPeople();
   const persons=new Map(people.map(person=>[String(person.key),person]));
-  const creationPeople=indexCreationPeople(people);
+  const peopleByAccount=indexCreationAccounts(people);
   const profile=getProfile();
   const selected=recordIds ? new Set(recordIds.map(String)) : null;
   return getRecordsInRange({from,to,workplaceId}).flatMap(record=>{
@@ -45,7 +45,7 @@ function getRows(from,to,{action='',visit='',payment='',workplaceId='',recordIds
     const place=catalog.find(w=>String(w.key)===String(record.workplaceId));
     const timezone=String(place?.timeZone||'');
     const createdEvent=events.find(event=>event.type==='created');
-    const created=recordCreationDetails(record,{createdEvent,owner,profile,people:creationPeople,timeZone:timezone});
+    const created=recordCreationDetails(record,{createdEvent,owner,profile,peopleByAccount,timeZone:timezone});
     const changedEvent=[...events].reverse().find(event=>
       event.type==='cancelled'||event.type==='rescheduled');
     const changed=splitMoment(changedEvent?.at,timezone);

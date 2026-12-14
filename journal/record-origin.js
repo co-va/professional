@@ -1,6 +1,3 @@
-import { normalizePhone } from '../core/phone/index.js';
-import { personDisplay } from '../core/people/presentation.js';
-
 const creationFormatters=new Map();
 
 function formatter(timeZone){
@@ -39,56 +36,23 @@ export function actorName(actor,record,person,profile){
     return [person.name,person.surname].filter(Boolean).join(' ');
   return String(record?.historicalCreatorName||'');
 }
-const normalizedEmail = value => String(value || '').trim().toLowerCase();
-const normalizedPersonName = value => String(value || '').trim().toLocaleLowerCase('ru').replace(/\s+/g,' ');
-
-export function indexCreationPeople(people){
-  const accounts=new Map(), phones=new Map(), emails=new Map();
-  const add=(index,key,person)=>{
-    if(!key)return;
-    const matches=index.get(key)||new Set();
-    matches.add(person);
-    index.set(key,matches);
-  };
-  for (const person of people) {
-    for(const account of person.accounts||[]) add(accounts,String(account||''),person);
-    for(const phone of [...(person.phones||[]),person.phone]) add(phones,normalizePhone(phone),person);
-    for(const email of [...(person.emails||[]),person.email]) add(emails,normalizedEmail(email),person);
+export function indexCreationAccounts(people){
+  const linked=new Map();
+  for(const person of people)for(const account of person.accounts||[]){
+    const id=String(account||'');
+    if(id)linked.set(id,person);
   }
-  return {accounts,phones,emails};
+  return linked;
 }
 
-function resolveBooker(people,actorAccount,booker){
-  const accounts=people?.accounts.get(actorAccount);
-  if(accounts?.size===1)return [...accounts][0];
-  const contacts=[
-    accounts,
-    people?.phones.get(normalizePhone(booker?.phone)),
-    people?.emails.get(normalizedEmail(booker?.email)),
-  ].filter(matches=>matches?.size);
-  if(!contacts.length)return null;
-  const candidates=[...contacts[0]].filter(person=>contacts.every(matches=>matches.has(person)));
-  if(candidates.length===1)return candidates[0];
-  const name=normalizedPersonName(booker?.name);
-  if(!name)return null;
-  const named=candidates.filter(person=>normalizedPersonName([person.name,person.surname].filter(Boolean).join(' '))===name);
-  return named.length===1 ? named[0] : null;
-}
-
-export function recordCreationDetails(record,{createdEvent=null,owner={},profile=null,people=null,timeZone=''}={}){
+export function recordCreationDetails(record,{createdEvent=null,owner={},profile=null,peopleByAccount=null,timeZone=''}={}){
   const stored=record.createdBy;
   const actor=stored&&Object.values(stored).some(Boolean)?stored:createdEvent?.actor;
-  const actorAccount=String(actor?.accountId||createdEvent?.actor?.accountId||'');
-  const booker=stored?.booker||createdEvent?.actor?.booker;
-  // Never borrow a participant’s code just because they are on the visit.
-  const creator=resolveBooker(people,actorAccount,booker)
-    || (actorAccount && owner?.accounts?.includes(actorAccount) ? owner : null);
+  const actorAccount=String(actor?.accountId||'');
+  const creator=peopleByAccount?.get(actorAccount)||owner;
   const historicalName=String(record.historicalCreatorName||'').trim();
   const normalizedName=name=>/^(?:самозапись|онлайн[- ]запись|[-–—])$/iu.test(name)?'':name;
-  // The booker and the participant are separate in a booking for someone else.
-  const bookingName = String(booker?.name || '').trim();
-  const canonicalName = [creator?.name,creator?.surname].filter(Boolean).join(' ').trim();
-  const name=normalizedName(canonicalName || bookingName) || normalizedName(historicalName) || normalizedName(actorName(actor,{},creator,profile));
+  const name=normalizedName(historicalName) || normalizedName(actorName(actor,{},creator,profile));
   const moment=splitMoment(record.createdAt||createdEvent?.at,timeZone);
   const source=String(record.source||createdEvent?.source||'').toLowerCase();
   const role=String(actor?.role||actor?.kind||actor?.type||'').toLowerCase();
@@ -96,17 +60,9 @@ export function recordCreationDetails(record,{createdEvent=null,owner={},profile
     // The Professional manual flow stores "journal"; older records use the
     // record service's "manual" default even without an explicit actor.
     || (['journal','manual'].includes(source)&&!/^(user|client|customer)$/.test(role));
-  let channel = '';
-  if (professional) channel = 'Приложение Prof';
-  else if (source === 'account-journal'
-    || (source === 'online-booking' && role === 'account' && actor?.bookingSessionId)) channel = 'Приложение User';
-  else if (source === 'online-booking' && role === 'booking') channel = 'Ссылка';
-  const code=professional||!creator?'':personDisplay(creator).uei;
   return {
-    channel,
-    code,
     name:professional?'Администратор':name,
-    displayName:professional?'Администратор':[code,name].filter(Boolean).join(' ')||'Не указан',
+    displayName:professional?'Администратор':name||'Не указан',
     date:String(record.historicalCreatedDate||moment.date||''),
     time:String(record.historicalCreatedTime||moment.time||''),
   };

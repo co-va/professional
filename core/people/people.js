@@ -1674,7 +1674,7 @@ async function renderPersonOverview(layer, baseRoot, key, options = {}) {
   const person = getAllPeople().find((item) => item.key === key);
   if (!person) {
     layer.v2Close?.();
-    if (baseRoot.querySelector?.('[data-people-list-host]')) renderPeople(baseRoot, options);
+    renderPeople(baseRoot, options);
     return;
   }
   if (!layer.isConnected) return;
@@ -1688,7 +1688,7 @@ async function renderPersonOverview(layer, baseRoot, key, options = {}) {
     onProgramChanged: () => void renderPersonOverview(layer, baseRoot, person.key, options),
     onDeleted: () => {
       layer.v2Close?.();
-      if (baseRoot.querySelector?.('[data-people-list-host]')) renderPeople(baseRoot, options);
+      renderPeople(baseRoot, options);
     },
   };
   layer.innerHTML = page([
@@ -1760,11 +1760,10 @@ export async function openPersonRelationshipQ(root, person, detail, options = {}
 
 function openPersonOverview(root, key, options = {}) {
   if (!key) return null;
-  const desktop = isV2DesktopWorkspace(root.closest?.('[data-v2-app]') || document.querySelector('.v2-app--workspace'));
-  if (desktop || options.presentation === 'q') {
+  if (isV2DesktopWorkspace(root.closest?.('[data-v2-app]') || document.querySelector('.v2-app--workspace'))) {
     // Only navigation from the Clients list replaces its H work area. Preserve
     // other entry points (including Journal) until their own review.
-    if (desktop && options.presentation !== 'q' && root.querySelector?.('[data-people-list-host]')) {
+    if (root.querySelector?.('[data-people-list-host]')) {
       const layer = mountV2ZLayer(root, v2ZLayer('', { className: 'people-overview-layer people-desktop-overview-z' }), {
         stack: true,
         onClose: options.onClose || null,
@@ -1779,9 +1778,8 @@ function openPersonOverview(root, key, options = {}) {
       });
       return layer;
     }
-    const layer = mountModal(root, modal(`<div data-person-overview-modal${desktop ? ' data-desktop-person-overview' : ''}></div>`,
-      { title:'Клиент', variant:'q', surface:'app', className:desktop ? 'people-desktop-overview-q' : 'people-overview-q' }));
-    const host = layer?.querySelector('[data-person-overview-modal]');
+    const layer = mountModal(root, modal('<div data-desktop-person-overview></div>', { title:'Клиент', variant:'q', surface:'app', className:'people-desktop-overview-q' }));
+    const host = layer?.querySelector('[data-desktop-person-overview]');
     if (!host) return layer;
     const close = layer.v2Close?.bind(layer);
     host.v2Close = () => layer.v2Close?.();
@@ -1801,8 +1799,8 @@ function openPersonOverview(root, key, options = {}) {
   return layer;
 }
 
-export function openPerson({ root = document.body, key, onClose, onDirectChat, presentation = '' } = {}) {
-  return openPersonOverview(root, key, { onClose, onDirectChat, presentation });
+export function openPerson({ root = document.body, key, onClose, onDirectChat } = {}) {
+  return openPersonOverview(root, key, { onClose, onDirectChat });
 }
 
 function memberPeople(person, all) {
