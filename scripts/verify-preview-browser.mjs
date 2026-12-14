@@ -1693,7 +1693,9 @@ try {
   assert.equal(await formedSummary.locator('[data-order-document-number]').textContent(),'№ '+formedFixture.orderId.replaceAll('-','').slice(0,12).toUpperCase());
   assert.equal(await formedSummary.locator('[data-order-document-date]').textContent(),'03.01.2026');
   assert.equal(await formedSummary.locator('[name="orderMobileNote"]').inputValue(),'Общий тест');
-  assert.equal(await formedSummary.locator('[data-order-document-totals-label]').textContent(),'Итоги');
+  assert.doesNotMatch(await formedSummary.innerText(),/Итог/u);
+  const selectAllOrderRows=formedSummary.locator('[data-order-select-all]');
+  await selectAllOrderRows.waitFor({state:'visible'});
   const formedTotals=formedSummary.locator('[data-order-document-totals]');
   const checkFormedOrderLayout=async()=>{
     assert.ok(await formedDocument.evaluate(node=>{
@@ -1710,9 +1712,9 @@ try {
     assert.ok(await formedSummary.evaluate(node=>{
       const rect=selector=>node.querySelector(selector).getBoundingClientRect();
       const number=rect('[data-order-document-number]'),date=rect('[data-order-document-date]'),note=rect('[data-order-document-note]');
-      const totals=rect('.ui-table-totals'),label=rect('[data-order-document-totals-label]'),amount=rect('[data-order-document-totals]');
+      const totals=rect('.ui-table-totals'),check=rect('.ui-table-totals>.ui-compact-check'),amount=rect('[data-order-document-totals]');
       return Math.abs(number.top-date.top)<=2&&number.right<=date.left&&note.bottom<=number.top&&date.bottom<=totals.top
-        &&Math.abs(label.left-totals.left)<=2&&Math.abs(amount.right-totals.right)<=2&&label.right<=amount.left;
+        &&Math.abs(check.left-totals.left)<=2&&Math.abs(amount.right-totals.right)<=2&&check.right<=amount.left;
     }),'Note comes first, then number/date on one line, then totals');
   };
   await checkFormedOrderLayout();
@@ -1777,6 +1779,11 @@ try {
   const assertOrderFooter=async (paid=false,doc=formedDocument)=>{
     const expected=paid?'Отменить':'Удалить';
     const action=doc.locator('.inventory-order-footer-actions button');
+    if(!paid&&await doc.locator('[data-order-mobile-inline]').count()){
+      assert.equal(await action.count(),0,'No permanent mobile Delete below the order');
+      assert.equal(await doc.locator('[data-order-action="delete"]').count(),0,'No Delete without selecting all rows');
+      return;
+    }
     assert.equal(await action.count(),1,'One bottom action, no hidden duplicate');
     assert(await action.isVisible());
     assert.equal(await action.textContent(),expected);
@@ -2058,6 +2065,21 @@ try {
     const css=getComputedStyle(arrow),glyph=arrow.querySelector('svg').getBoundingClientRect();
     return css.backgroundColor==='rgba(0, 0, 0, 0)'&&parseFloat(css.borderInlineEndWidth)===0&&glyph.width>0&&glyph.width<=16;
   }),true,'The mobile row arrow is a small glyph, without a frame or fill');
+  const deleteSelectedOrder=formedDocument.locator('[data-order-action="delete"]');
+  assert.equal(await deleteSelectedOrder.count(),0);
+  await lineChecks.last().check();
+  assert.ok(await selectAllOrderRows.evaluate(node=>node.indeterminate));
+  assert.equal(await deleteSelectedOrder.count(),0,'A partial selection cannot delete the order');
+  await selectAllOrderRows.check();
+  assert.deepEqual(await lineChecks.evaluateAll(nodes=>nodes.map(node=>node.checked)),[true,true]);
+  await deleteSelectedOrder.click();
+  const confirmDelete=page.locator('[data-inventory-order-delete-confirm]');
+  await confirmDelete.waitFor({state:'visible'});
+  await confirmDelete.evaluate(node=>node.closest('[data-modal]')?.v2Close?.());
+  await confirmDelete.waitFor({state:'detached'});
+  await selectAllOrderRows.uncheck();
+  assert.deepEqual(await lineChecks.evaluateAll(nodes=>nodes.map(node=>node.checked)),[false,false]);
+  assert.equal(await deleteSelectedOrder.count(),0);
   await lineChecks.last().check();
   assert.equal(await formedDocument.locator('[data-order-action="pay"]').count(),0);
   await formedDocument.locator('[data-order-action="transfer"]').click();

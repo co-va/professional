@@ -2194,7 +2194,7 @@
 .v2-app--workspace [data-order-document-payment] [data-order-document-invoice]{min-width:0;white-space:normal;overflow-wrap:anywhere}
 .v2-app--workspace [data-order-document-paid-date]{flex:none;margin-inline-start:auto}
 .v2-app--workspace [data-order-document-note]{white-space:pre-wrap;overflow-wrap:anywhere}
-.v2-app--workspace [data-order-document-totals-label]{margin-inline-end:auto}
+.v2-app--workspace [data-table-scroll-totals]>.ui-compact-check{margin-inline-end:auto}
 @media (min-width:768px) and (min-height:600px){
  .v2-app--workspace [data-order-document-desktop] [data-order-document-tools]{justify-content:space-between}
  .v2-app--workspace [data-order-document-desktop] [data-order-document-tools-left]>.ui-compact-button{border:0;background:transparent;color:var(--desktop-h-secondary-ink)}
