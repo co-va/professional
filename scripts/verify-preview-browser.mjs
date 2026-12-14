@@ -1965,6 +1965,50 @@ try {
         });
     }),'Both numeric fields and the name are fully within the compact order row');
   }
+  // Simulate the native keyboard's visual inset without shrinking the layout
+  // viewport, with an order as long as a real supplier invoice.
+  await editorRows.first().evaluate(row=>{
+    const body=row.closest('[data-v2-z-body]');
+    Object.defineProperty(navigator,'maxTouchPoints',{configurable:true,value:1});
+    Object.defineProperty(window.visualViewport,'height',{configurable:true,value:500});
+    for(let i=0;i<15;i++){
+      const extra=row.cloneNode(true);
+      extra.setAttribute('data-keyboard-test-row','');
+      extra.querySelectorAll('input,button,select').forEach(node=>node.replaceWith(document.createTextNode('1')));
+      row.before(extra);
+    }
+    body.scrollTop=0;
+    row.querySelector('[name="orderZ-packages-0"]').focus({preventScroll:true});
+    window.visualViewport.dispatchEvent(new Event('resize'));
+  });
+  try{
+    await page.waitForFunction(()=>{
+      const body=document.querySelector('[data-table-document-scroll]'),field=document.activeElement;
+      if(!body?.contains(field)||!field.name.startsWith('orderZ-packages-'))return false;
+      const rail=field.closest('[data-stock-mobile-table-scroll]'),bounds=body.getBoundingClientRect();
+      const f=field.getBoundingClientRect();
+      const note=body.querySelector('[name="orderMobileNote"]').getBoundingClientRect();
+      const totals=body.querySelector('[data-order-document-totals]').getBoundingClientRect();
+      const visibleRows=[...rail.querySelectorAll('tbody tr')].filter(row=>{
+        const r=row.getBoundingClientRect();
+        return r.top>=bounds.top-1&&r.bottom<=bounds.bottom+1;
+      });
+      return document.documentElement.classList.contains('keyboard-open')&&body.scrollTop>0&&
+        rail.scrollHeight<=rail.clientHeight+1&&rail.scrollTop===0&&
+        note.bottom<=totals.top&&totals.bottom<=bounds.top&&visibleRows.length>=3&&
+        f.top>=bounds.top&&f.bottom<=Math.min(bounds.bottom,window.visualViewport.height)&&window.scrollY===0;
+    },null,{timeout:5000});
+  }finally{
+    await page.evaluate(()=>{
+      document.activeElement?.blur();
+      document.querySelectorAll('[data-keyboard-test-row]').forEach(row=>row.remove());
+      delete navigator.maxTouchPoints;
+      delete window.visualViewport.height;
+      window.visualViewport.dispatchEvent(new Event('resize'));
+      document.querySelector('[data-table-document-scroll]').scrollTop=0;
+    });
+    await page.waitForFunction(()=>!document.documentElement.classList.contains('keyboard-open'));
+  }
   await articleControl.click();
   const newArticle=page.locator('[data-ui-selector] [data-ui-select-option][data-value="combined-offer-alternate-new"]');
   assert.match(await newArticle.innerText(),/ALT-SUPPLIER-NEW/);

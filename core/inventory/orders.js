@@ -1594,6 +1594,7 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null) {
   const layer = mountV2ZLayer(root, v2ZLayer(markup), { stack: true });
   if (!layer) return;
   if(desktop)layer.setAttribute('data-order-document-desktop','');
+  else layer.querySelector('[data-v2-z-body]')?.setAttribute('data-table-document-scroll','');
   const summary = layer.querySelector('[data-inventory-order-z-summary]');
   const itemsList = layer.querySelector('[data-inventory-order-z-lines]');
   const current = () => getInventoryOrder(orderId);
