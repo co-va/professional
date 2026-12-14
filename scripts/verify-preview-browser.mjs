@@ -529,6 +529,16 @@ try {
         return r.fulfill({status:200,contentType:format==='xlsx'?'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':'application/pdf',
           headers:{'content-disposition':'attachment; filename="order.'+format+'"'},body:'synthetic order export'});
       }
+      if(combinedFixture&&url.pathname.endsWith('/inventory/orders/77881234-9abc-4def-8123-123456789ab90/correct')&&r.request().method()==='POST'){
+        const order=smokeStock.orders.find(row=>row.orderId==='77881234-9abc-4def-8123-123456789ab90');
+        const payload=r.request().postDataJSON();
+        assert.equal(order.status,'paid');
+        assert.equal(payload.actualPaidTotal,order.total,'Same-price substitution does not change payment');
+        assert.match(payload.reason,/Вместо .*оксид.* получен Позиция для заказа/i);
+        order.lines=payload.lines.map(line=>({...line,lineId:'receipt-line-'+line.itemId,name:smokeStock.items.find(row=>row.itemId===line.itemId)?.name}));
+        order.updatedAt=new Date(Date.parse(order.updatedAt)+1000).toISOString();
+        return r.fulfill({status:200,json:smokeStock});
+      }
       if(combinedFixture&&url.pathname.endsWith('/inventory/orders/77881234-9abc-4def-8123-123456789ab90')&&r.request().method()==='PUT'){
         const order=smokeStock.orders.find(row=>row.orderId===url.pathname.split('/').at(-1));
         const payload=r.request().postDataJSON();
@@ -2156,9 +2166,14 @@ try {
   await desktopPicker.locator('[data-order-stock-choice="smoke-stock-b"]').click();
   assert.equal(await desktopLines.locator('tbody tr').count(),2);
   await desktopLines.locator('[name="orderZ-packPrice-1"]').fill('155');
-  // Return to the original draft with the same order and payment before receipt.
+  await desktopLines.locator('[data-order-z-replace="1"]').click();
+  await desktopPicker.locator('[data-order-stock-search]').fill('Позиция для заказа');
+  await Promise.all([desktopPage.waitForResponse(response=>response.url().endsWith(desktopOrderId+'/correct')&&response.ok()),
+    desktopPicker.locator('[data-order-stock-choice="smoke-order-extra"]').click()]);
+  assert.deepEqual(draftFixture().lines.map(line=>line.itemId),['smoke-stock-a','smoke-order-extra']);
   await desktopOrder.locator('[data-order-z-receive]').click();
   await desktopPage.locator('[data-inventory-order-receive-save]').click();
+  assert.deepEqual(orderReceiptWrites.at(-1).allocations.map(line=>line.itemId),['smoke-stock-a','smoke-order-extra']);
   const desktopUndo=desktopOrder.locator('[data-order-z-cancel-receipt]');
   await desktopUndo.waitFor({state:'visible'});
   assert.equal(await desktopOrder.locator('[data-order-desktop-meta-cell]').count(),4);
