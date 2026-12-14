@@ -3673,9 +3673,6 @@ try {
     {key:'smoke-picker-b',name:'Борис',uei:'R002',phones:['+79995550002']},
     {key:'smoke-picker-a',name:'Анна',uei:'R001',phones:[]},
     {key:'smoke-picker-v',name:'Вера',phones:[]},
-    {key:'smoke-journal-person',name:'Тестовый клиент',phones:[]},
-    {key:'smoke-booker',name:'Екатерина',surname:'Ружицкая',uei:'R025',phones:['+79995550025']},
-    {key:'smoke-booker-namesake',name:'Екатерина',surname:'Ружицкая',uei:'R026',phones:['+79995550026']},
   ];
   journalDays=[{date:'2026-01-05',workplaceId:'smoke-day-a',from:'09:00',to:'12:00'},{date:'2026-01-07',workplaceId:'smoke-day-b',from:'10:00',to:'13:00'},{date:'2026-01-12',workplaceId:'smoke-day-a',from:'06:00',to:'23:00'}];
   journalTestProcedures=[{id:'smoke-journal-service',name:'Тестовая услуга записи',duration:30,cost:1000,workplaces:[{workplaceId:'smoke-day-b'}]},{id:'smoke-airtouch',name:'Тестовая сложная окраска',duration:0,cost:10000,workplaces:[]}];
@@ -4097,6 +4094,11 @@ try {
   assert.equal(await nowMarker.isVisible(),false,'Other dates never show a current-time marker');
   console.log('PASS: red current-time line aligned to minute scale, moves automatically, does not intercept clicks, hides on other dates');
 
+  journalTestPeople.push(
+    {key:'smoke-journal-person',name:'Тестовый клиент',phones:[]},
+    {key:'smoke-booker',name:'Екатерина',surname:'Ружицкая',uei:'R025',phones:['+79995550025']},
+    {key:'smoke-booker-namesake',name:'Екатерина',surname:'Ружицкая',uei:'R026',phones:['+79995550026']},
+  );
   // Compare scheduled work, an empty shift, and an off-duty catalog workplace.
   journalWorkplaces=[...journalWorkplaceFixture,
     {key:'smoke-day-c',name:'Тестовая пустая смена',from:'17:00',to:'19:00',timeZone:'Europe/Moscow'},
