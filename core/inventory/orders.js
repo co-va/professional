@@ -2201,7 +2201,8 @@ function openInventoryOrderZ(root, orderId) {
     const value=(key,content)=>'<span '+key+'>'+escapeHtml(content||'—')+'</span>';
     summary.innerHTML=desktop?
       (draft?'<div data-order-desktop-note>'+field({label:'Примечание',name:'orderDesktopNote',value:draftNote,maxlength:'4096'})+'</div>'
-        :note?'<div data-order-desktop-note><span>Примечание</span>'+value('data-order-document-note',note)+'</div>':'')+
+        :'<div data-order-desktop-note>'+(note?'<span>Примечание</span>'+value('data-order-document-note',note)
+          :field({label:'Примечание',name:'orderDesktopEmptyNote',value:'',disabled:true}))+'</div>')+
       '<div data-order-desktop-meta>'+
       metadata('order','Заказ',value('data-order-document-number',orderNumber(orderId)))+
       metadata('created','Оформлен',value('data-order-document-date',dateLabel(order.createdAt)))+

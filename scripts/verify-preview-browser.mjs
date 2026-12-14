@@ -2043,6 +2043,13 @@ try {
     const overlays=await desktopPage.locator('[data-modal][data-v2-layer-kind="top"]').allTextContents();
     throw new Error('Opening desktop Orders: '+JSON.stringify(overlays),{cause:error});
   });
+  await desktopPage.locator('[data-inventory-order="12345678-9abc-4def-8123-123456789abc"]').click({timeout:15000});
+  const emptyNote=desktopPage.locator('[data-order-desktop-note] [name="orderDesktopEmptyNote"]');
+  await emptyNote.waitFor({state:'visible'});
+  assert.ok(await emptyNote.isDisabled());
+  assert.equal(await emptyNote.inputValue(),'');
+  await emptyNote.evaluate(node=>node.closest('[data-v2-z-layer]')?.v2Close?.());
+  await emptyNote.waitFor({state:'detached'});
   await desktopPage.locator('[data-inventory-order="'+desktopOrderId+'"]').click({timeout:15000});
   const desktopOrder=desktopPage.locator('[data-v2-z-layer]').filter({has:desktopPage.locator('[data-inventory-order-z-lines][data-inventory-desktop-table]')});
   const desktopLines=desktopOrder.locator('[data-inventory-order-z-lines]');
