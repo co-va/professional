@@ -1575,14 +1575,14 @@ function openOrderStockTable({desktop,lines,replaceIndex=null,onChoose}) {
   draw();
 }
 
-function openInventoryOrderInvoice(root, orderId, onSaved = () => {}, companies = null, mobile = false) {
+function openInventoryOrderInvoice(root, orderId, onSaved = () => {}, companies = null, mobile = false, onReceiptReplacement = null) {
   const order=getInventoryOrder(orderId);
   if(!order||!['formed','paid'].includes(order.status))
     return openNotice({title:'Цены по счёту',message:'Полученный заказ нельзя исправлять этим редактором.'});
   const paid=order.status==='paid';
   if(paid&&!companies)return import('./counterparties.js').then(async module=>{
     await loadInventory();
-    return openInventoryOrderInvoice(root,orderId,onSaved,await module.loadInventoryOrderCompanies(),mobile);
+    return openInventoryOrderInvoice(root,orderId,onSaved,await module.loadInventoryOrderCompanies(),mobile,onReceiptReplacement);
   }).catch(error=>openNotice({title:'Контрагент',message:String(error.message||error)}));
   if(!order.lines?.length)return openNotice({title:'Цены по счёту',message:'В заказе нет позиций.'});
   let supplier=String(order.supplier||'');
@@ -1741,22 +1741,28 @@ function openInventoryOrderInvoice(root, orderId, onSaved = () => {}, companies 
     sync();
   };
   form?.addEventListener('input',event=>{if(event.target===noteInput||/^invoice(?:Price|Packages)-\d+$/.test(event.target?.name||'')||event.target?.name==='invoicePaidTotal')sync();});
-  const mobileReplacements=new Map();
   const pickMobilePosition=(replaceIndex=null)=>{
     if(saving||replaceIndex==null&&lines.length>=500)return;
+    if(paid&&replaceIndex!=null){
+      sync();
+      if(!save.hidden){errorHost.textContent='Сначала сохраните правки счёта, затем укажите замену.';return;}
+      if(!onReceiptReplacement||!lines[replaceIndex]?.lineId){
+        errorHost.textContent='Замену в оплаченном заказе укажите при приёмке.';return;
+      }
+    }
     collect();
     openOrderStockTable({desktop:false,lines,replaceIndex,onChoose:stock=>{
       const previous=replaceIndex==null?null:lines[replaceIndex];
       if(replaceIndex!=null&&!previous)return;
+      if(paid&&previous){
+        if(onReceiptReplacement(previous.lineId,String(stock.itemId)))layer.v2Close?.();
+        else errorHost.textContent='Приёмка изменилась. Откройте заказ заново.';
+        return;
+      }
       const line={itemId:stock.itemId,name:stock.shortName||stock.name,packages:previous?.packages||1,packPrice:''};
       assignQuote(line,'',true);
-      if(previous){
-        if(paid){
-          line.packPrice=previous.packPrice;
-          mobileReplacements.set(String(line.itemId),{from:mobileReplacements.get(String(previous.itemId))?.from||previous.name,to:line.name});
-        }
-        lines[replaceIndex]=line;
-      }else lines.push(line);
+      if(previous)lines[replaceIndex]=line;
+      else lines.push(line);
       redraw();
     }});
   };
@@ -1805,8 +1811,7 @@ function openInventoryOrderInvoice(root, orderId, onSaved = () => {}, companies 
     if(paid&&!noteOnly){
       const actual=orderPriceInput(layer.querySelector('[name="invoicePaidTotal"]')?.value);
       if(actual!==total){errorHost.textContent='Сумма позиций должна совпадать с фактически оплаченной суммой.';return;}
-      Object.assign(payload,{counterpartyId:companyId,expectedUpdatedAt:order.updatedAt,actualPaidTotal:actual,
-        reason:lines.map(line=>mobileReplacements.get(String(line.itemId))).filter(Boolean).map(row=>'Вместо '+row.from+' получен '+row.to).join('; ')});
+      Object.assign(payload,{counterpartyId:companyId,expectedUpdatedAt:order.updatedAt,actualPaidTotal:actual});
       const signature=JSON.stringify(payload);if(signature!==lastRequest){lastRequest=signature;correctionId=globalThis.crypto.randomUUID();}
       payload.correctionId=correctionId;
     }
@@ -2583,7 +2588,13 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null) {
   const renderMobileOrderTools=()=>{
     const fresh=current();if(!fresh)return;
     const exportAction={id:'export',label:'Поделиться',onSelect:anchor=>openInventoryOrderExportMenu(anchor,orderId,orderNumber(orderId))};
-    const editAction={id:'edit',label:'Редактор',onSelect:()=>openInventoryOrderInvoice(layer,orderId,saveAndRefresh,null,true)};
+    const editAction={id:'edit',label:'Редактор',onSelect:()=>openInventoryOrderInvoice(layer,orderId,saveAndRefresh,null,true,(lineId,itemId)=>{
+      if(!editableReceiving())return false;
+      const index=current().lines.findIndex(line=>line.lineId===lineId);
+      if(index<0||current().lines[index].itemId===itemId)return false;
+      receiptEdit(index,itemId);
+      return true;
+    })};
     const transferAction={id:'transfer',label:'Перенести',onSelect:transferSelection};
     const actions=fresh.status==='formed'?[
       {id:'supplier',label:'Поставщик',onSelect:anchor=>openSupplierQ(null,anchor)},

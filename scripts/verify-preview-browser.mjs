@@ -1834,6 +1834,8 @@ try {
     assert.equal(await doc.locator('[data-order-action="export"],[data-order-action="supplier-return"],[data-order-z-export],[data-order-z-return]').count(),0);
     await assertOrderFooter(true,doc);
   };
+  formedFixture.reconciliationSupported=true;
+  formedFixture.lines.forEach((line,index)=>{line.lineId='mobile-receipt-original-'+index;});
   await captureFixturePayment('');
   assert.equal(orderPaymentWrites.length,1);
   assert.equal(Object.hasOwn(orderPaymentWrites[0],'supplierInvoiceNumber'),false);
@@ -1853,6 +1855,19 @@ try {
   assert.equal(await formedSummary.locator('[data-order-document-note]').textContent(),'Уточнение после оплаты');
   assert.equal(orderPaymentWrites.length,1,'Note edit is not a payment');
   assert.equal(editedOrderWrites.length,0,'Note edit is not a line edit');
+  await formedDocument.locator('[data-order-action="edit"]').click();
+  const paidEditor=page.locator('[data-order-editor-mobile]');
+  await paidEditor.locator('[data-invoice-replace]').click();
+  await page.locator('[data-order-stock-choice="smoke-stock-b"]').click();
+  await paidEditor.waitFor({state:'detached'});
+  const replacementHint=formedDocument.locator('[data-order-line-result]');
+  assert.match(await replacementHint.textContent(),/Вместо .+ — .+/);
+  assert.equal(formedFixture.lines[0].itemId,'smoke-stock-a','The original invoice line is preserved');
+  assert.equal(editedOrderWrites.length,0,'Replacement does not rewrite the paid order');
+  assert.equal(orderReceiptWrites.length,0,'Replacement has no stock effect before receipt confirmation');
+  await formedDocument.locator('[data-order-mobile-shortage]').click();
+  await replacementHint.waitFor({state:'detached'});
+  console.log('PASS: paid mobile editor sends item substitution to receipt without rewriting the invoice');
   await formedDocument.evaluate(node=>node.v2Close?.());
   await formedDocument.waitFor({state:'detached'});
 
