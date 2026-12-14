@@ -2397,6 +2397,9 @@
 .v2-app--workspace [data-v2-z-body][data-table-document-scroll]{display:block;overflow:hidden auto!important;overflow-anchor:none}
 .v2-app--workspace [data-table-document-scroll] .stock-mobile-table-frame>[data-stock-mobile-table-scroll]{max-height:none;overflow-y:hidden;touch-action:pan-x pan-y;overscroll-behavior:contain auto}
 .v2-app--workspace [data-table-document-scroll] [data-order-document-note]{display:flow-root}
+/* The counter anchors to the full scroll body, not the short detail block. */
+.v2-app--workspace [data-v2-z-body][data-table-document-scroll]>:has(>[data-table-scroll-totals]){display:contents}
+.v2-app--workspace [data-v2-z-body][data-table-document-scroll] [data-table-scroll-totals]{position:sticky;top:0;z-index:10;background:var(--v2-inner-surface,#F5F5F3)}
 
 /* Warehouse document fields share the table's usable width. */
 .v2-app--workspace [data-v2-q-body] .field:has(>[data-q-catalog-note]){width:100%;min-width:0;box-sizing:border-box}

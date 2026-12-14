@@ -1988,15 +1988,15 @@ try {
       const rail=field.closest('[data-stock-mobile-table-scroll]'),bounds=body.getBoundingClientRect();
       const f=field.getBoundingClientRect();
       const note=body.querySelector('[name="orderMobileNote"]').getBoundingClientRect();
-      const totals=body.querySelector('[data-order-document-totals]').getBoundingClientRect();
+      const totals=body.querySelector('[data-table-scroll-totals]').getBoundingClientRect();
       const visibleRows=[...rail.querySelectorAll('tbody tr')].filter(row=>{
         const r=row.getBoundingClientRect();
-        return r.top>=bounds.top-1&&r.bottom<=bounds.bottom+1;
+        return r.top>=totals.bottom-1&&r.bottom<=bounds.bottom+1;
       });
       return document.documentElement.classList.contains('keyboard-open')&&body.scrollTop>0&&
         rail.scrollHeight<=rail.clientHeight+1&&rail.scrollTop===0&&
-        note.bottom<=totals.top&&totals.bottom<=bounds.top&&visibleRows.length>=3&&
-        f.top>=bounds.top&&f.bottom<=Math.min(bounds.bottom,window.visualViewport.height)&&window.scrollY===0;
+        note.bottom<=totals.top&&Math.abs(totals.top-bounds.top)<=2&&visibleRows.length>=3&&
+        f.top>=totals.bottom-1&&f.bottom<=Math.min(bounds.bottom,window.visualViewport.height)&&window.scrollY===0;
     },null,{timeout:5000});
   }finally{
     await page.evaluate(()=>{

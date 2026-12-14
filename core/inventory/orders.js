@@ -2147,7 +2147,7 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null) {
       (order.status==='received'&&order.receivedAt?'<p data-order-document-meta><span>Получен</span>'+
         '<time data-order-document-received-date aria-label="Дата получения">'+escapeHtml(dateLabel(order.receivedAt))+'</time></p>':'')+
       related+claimSummary+
-      '<div class="ui-table-totals"'+(desktop?'':' data-table-totals-align="end"')+'><strong data-order-document-totals-label>Итоги</strong>'+
+      '<div class="ui-table-totals" data-table-totals-align="end" data-table-scroll-totals><strong data-order-document-totals-label>Итоги</strong>'+
       '<output data-order-document-totals aria-label="'+escapeHtml(totalsLabel)+'">'+escapeHtml(totals)+'</output></div>';
 
     summary.querySelectorAll('[data-order-related-link]').forEach(control=>control.addEventListener('click',async()=>{

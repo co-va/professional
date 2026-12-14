@@ -226,7 +226,8 @@ function keepFocusedFieldVisible() {
   const fieldBounds = field.getBoundingClientRect();
   const vv = viewport();
   const visibleBottom = Number(vv?.offsetTop || 0) + Number(vv?.height || window.innerHeight || 0);
-  const tableHeader = area === tableRail ? tableRail.querySelector('thead') : null;
+  const tableHeader = area === tableRail ? tableRail.querySelector('thead')
+    : area.hasAttribute('data-table-document-scroll') ? area.querySelector('[data-table-scroll-totals]') : null;
   const gap = tableRail ? 2 : 12;
   const upper = bounds.top + (tableHeader?.getBoundingClientRect().height || 0) + gap;
   let lower = Math.min(bounds.bottom, visibleBottom) - gap;
