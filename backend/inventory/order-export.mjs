@@ -4,7 +4,10 @@ import { existsSync } from 'node:fs';
 
 const FONT = ['/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf','/usr/share/fonts/ttf-dejavu/DejaVuSans.ttf','/usr/share/fonts/TTF/DejaVuSans.ttf'].find(existsSync);
 const COLUMN_TITLES = ['Артикул', 'Наименование', 'Количество, шт.'];
-function documentNumber(id) { return String(id || '').replaceAll('-', '').slice(0, 12).toUpperCase(); }
+function documentNumber(order) {
+  return typeof order.displayNumber==='string'&&/^\d+(?:-\d{2,})?$/.test(order.displayNumber)
+    ?order.displayNumber:String(order.orderId||'').replaceAll('-', '').slice(0, 12).toUpperCase();
+}
 
 export async function excel(order) {
     const workbook = new ExcelJS.Workbook();
@@ -35,7 +38,7 @@ export async function excel(order) {
 
 export async function pdf(order) {
     const doc = new PDFDocument({ size: 'A4', margin: 42, info: {
-      Title: 'Заказ № ' + documentNumber(order.orderId),
+      Title: 'Заказ № ' + documentNumber(order),
     } });
     const parts = [];
     const completed = new Promise((resolve, reject) => {
@@ -54,7 +57,7 @@ export async function pdf(order) {
       doc.moveTo(left, y + 28).lineTo(left + usable, y + 28).lineWidth(0.8).strokeColor('#888888').stroke();
       return y + 32;
     };
-    doc.fillColor('#111111').fontSize(15).text('Заказ № ' + documentNumber(order.orderId), left, 46);
+    doc.fillColor('#111111').fontSize(15).text('Заказ № ' + documentNumber(order), left, 46);
     const total = order.lines.reduce((acc, line) => acc + line.packages, 0);
     doc.fontSize(10).fillColor('#555555').text(
       new Date(order.createdAt).toLocaleDateString('ru-RU')

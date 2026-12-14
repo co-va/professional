@@ -6,6 +6,8 @@
 .ui-compact-check__mark{pointer-events:none;box-sizing:border-box;width:var(--ui-compact-size,28px);height:var(--ui-compact-size,28px);flex:0 0 var(--ui-compact-size,28px);border:1px solid var(--border);border-radius:8px;display:grid;place-items:center;background:var(--white)}
 .ui-check-input:checked+.ui-compact-check__mark{background:var(--white);border-color:var(--text)}
 .ui-check-input:checked+.ui-compact-check__mark::after{content:'✓';color:var(--text);font-size:19px;font-weight:800;line-height:1}
+.ui-check-input:indeterminate+.ui-compact-check__mark{background:var(--white);border-color:var(--text)}
+.ui-check-input:indeterminate+.ui-compact-check__mark::after{content:'−';color:var(--text);font-size:19px;font-weight:800;line-height:1}
 .ui-compact-check__label{font-size:14px;font-weight:700;line-height:1.15}
 .ui-compact-check.is-disabled{opacity:.55;cursor:default}
 

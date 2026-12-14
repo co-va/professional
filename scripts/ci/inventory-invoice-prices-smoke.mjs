@@ -3,11 +3,10 @@ import { readFileSync } from 'node:fs';
 
 const orders = readFileSync('core/inventory/orders.js', 'utf8');
 const service = readFileSync('core/inventory/service.js', 'utf8');
-assert.match(orders, /id: 'invoice', label: 'Цены по счёту'/);
-assert.match(orders, /openInventoryOrderInvoice\(layer, orderId, saveAndRefresh\)/);
-assert.match(orders, /const suggestedPrice = oldLine/);
-assert.match(orders, /data-inventory-order-refresh-prices/);
-assert.match(orders, /data-inventory-order-total/);
+assert.match(orders, /id:'edit',label:'Редактор',onSelect:\(\)=>openInventoryOrderInvoice\(layer,orderId,saveAndRefresh,null,true\)/);
+assert.match(orders, /if\(replacePrice\|\|!\(Number\(line.packPrice\)>0\)\)/,
+  'Supplier quotes only fill missing invoice prices unless deliberately replaced');
+assert.match(orders, /data-inventory-invoice-total/);
 assert.match(orders, /Известная сумма:/);
 assert.match(service, /verifySnapshot: payload => verifyPurchaseOrderLines\(payload, orderId, value\)/);
 
@@ -36,11 +35,12 @@ const differences = [{textContent:''}, {textContent:''}];
 const grand = {textContent:''}, error = {textContent:''};
 let onSave = null, onInput = null, request = null, didClose = false, didRefresh = false;
 let markup = '';
+const packages=[{value:'2'},{value:'1'}];
 const save = {disabled:false, addEventListener: (type, fn) => {
   if (type === 'click') onSave = fn;
 }};
 const rowHosts = [0,1].map(i => ({querySelector: name =>
-  name === '[data-inventory-invoice-line-total]' ? rowTotals[i] : differences[i],
+  name.includes('data-inventory-invoice-line-total') ? rowTotals[i] : differences[i],
 }));
 const layer = {
   isConnected:true,
@@ -50,10 +50,15 @@ const layer = {
     if (name === '[data-inventory-invoice-error]') return error;
     if (name === '[data-inventory-invoice-save]') return save;
     if (name === '[data-inventory-order-invoice]') return {
+      querySelector:()=>null,
       addEventListener(type, fn) { if (type === 'input') onInput = fn; },
     };
+    const count=/invoicePackages-(\d+)/.exec(name);
+    if(count) return packages[Number(count[1])];
     const price = /invoicePrice-(\d+)/.exec(name);
     if (price) return inputs[Number(price[1])];
+    const metric = /data-inventory-invoice-(line-total|difference)="(\d+)"/.exec(name);
+    if(metric) return (metric[1]==='line-total'?rowTotals:differences)[Number(metric[2])];
     const row = /invoice-row="(\d+)"/.exec(name);
     if (row) return rowHosts[Number(row[1])];
     return null;
@@ -72,8 +77,9 @@ const mocks = {
   select:opts=>'<input name="'+opts.name+'" value="'+opts.value+'">',
   compactButton:()=>'<button></button>',
   inventoryDesktop:()=>false,
+  inventoryTable:(rows,columns)=>rows.map(row=>columns.map(col=>col.render(row)).join('')).join(''),
   orderPriceInput,
-  field: opts => '<input name="' + opts.name + '">',
+  field: opts => '<input name="' + opts.name + '" value="'+opts.value+'">',
   actionBlock: markup => markup,
   button: label => '<button>' + label + '</button>',
   rubles: value => Number(value).toFixed(2) + ' ₽',
@@ -86,7 +92,8 @@ const mocks = {
 const openInvoice = new Function(...Object.keys(mocks), invoiceSource +
   '\nreturn openInventoryOrderInvoice;')(...Object.values(mocks));
 openInvoice({}, 'abc', () => { didRefresh = true; });
-assert.match(markup, /invoicePrice-0/);
+assert.match(markup, /name="invoicePrice-0" value="900"/);
+assert.match(markup, /name="invoicePrice-1" value="350"/,'Previously stored prices are not overwritten');
 assert.equal(grand.textContent,'Итого: 2150.00 ₽','Missing price is populated from the matching supplier quote');
 assert.equal(typeof onSave, 'function');
 assert.equal(typeof onInput, 'function');
@@ -142,3 +149,4 @@ const split=[{itemId:'10G',offerId:'a',packages:4,packPrice:500},{itemId:'10G',o
 verify({orders:[{orderId:'abc',status:'formed',supplier:'CHI',lines:split}]},'abc',{supplier:'CHI',lines:split});
 assert.throws(()=>verify({orders:[{orderId:'abc',status:'formed',supplier:'CHI',lines:[split[0],{...split[1],offerId:'a'}]}]},'abc',{supplier:'CHI',lines:split}));
 console.log('PASS: split offer identity, exact price and wrong supplier/offer rejection');
+

@@ -54,7 +54,8 @@ export function createOrderExportHandler({ coreOrigin = process.env.PROFESSIONAL
       const render = renderOrder || (await import('./order-export.mjs'))[format === 'xlsx' ? 'excel' : 'pdf'];
       const bytes = await (renderOrder ? render(order, format) : render(order));
       if (!Buffer.isBuffer(bytes) || !bytes.length) throw new Error('Empty export');
-      const label = orderId.replaceAll('-', '').slice(0, 12).toUpperCase().replace(/[^A-Z0-9_]/g, '_');
+      const label = typeof order.displayNumber==='string'&&/^\d+(?:-\d{2,})?$/.test(order.displayNumber)
+        ?order.displayNumber:orderId.replaceAll('-', '').slice(0, 12).toUpperCase().replace(/[^A-Z0-9_]/g, '_');
       res.setHeader('Content-Type', TYPES[format]);
       res.setHeader('Content-Disposition', 'attachment; filename="zakaz_' + label + '.' + format + '"');
       res.setHeader('Cache-Control', 'private, no-store');

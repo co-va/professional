@@ -49,7 +49,7 @@ assert.match(sharedCheck,/border-radius:8px/);
 assert.match(sharedCheck,/color:var\(--text\);font-size:19px/);
 assert.doesNotMatch(layout,/\.ui-compact-check__mark|\.accordion-chevron/);
 // Supplier row opens a data-only Q; only its independent compact check chooses it.
-assert.match(counterparties, /if \(row\) openCatalogProductDetails\(row, catalogLinkStatuses\.get/);
+assert.match(counterparties, /if\s*\(row\)\s*openCatalogProductDetails\(row,\s*statuses\.get\(String\(row\.id\)\),company/,'Open the selected line with its confirmed link state and supplier');
 assert.doesNotMatch(counterparties, /if \(check\) check\.click\(\);/);
 const details = counterparties.slice(counterparties.indexOf('function openCatalogProductDetails('),
   counterparties.indexOf('function catalogItemList('));
@@ -62,7 +62,9 @@ assert.match(counterparties, /label: 'Скидка по договору', name:
 assert.match(counterparties, /input\.discountPercent = discount/);
 assert.match(counterparties, /counterpartyFieldMismatch\(input, stored\)/);
 assert.doesNotMatch(counterparties, /function openSupplierBatchPrices\(/);
-assert.match(counterparties, /catalog\/bulk/);
+assert.match(counterparties, /for\(const id of selected\)\{const row=byId.get\(id\)/,
+  'Bulk editor stages only selected rows');
+assert.match(counterparties, /saveStockSupplierCatalogEdits\(company,catalogEdits,byId\)/);
 assert.match(counterparties, /function openSupplierProductEditor\(/);
 assert.match(counterparties, /data-company-product-edit/);
 assert.match(counterparties, /\['Стоимость', money\(supplierEffectivePrice\(row, company\)\)\]/);
@@ -180,5 +182,6 @@ console.log('PASS: movement register common filter, plus dispatch and shared doc
 
 const movementOwner=inventory.slice(inventory.indexOf('function openMovementDocument('),inventory.indexOf('function openMovementEditor('));
 assert.doesNotMatch(movementOwner,/name:'movementKind'|syncDirection/);
-assert.match(movementOwner,/if\(!tr\|\|busy\|\|!\(target.matches/);
+assert.match(movementOwner,/if\(!tr\|\|busy\|\|!target.matches/);
 assert.match(movementOwner,/visibleIds.has\(String\(item.itemId\)\)\|\|activeRows\(\).has/);
+

@@ -184,7 +184,8 @@ assert(cardView.includes('ui-button ui-button--content-width') &&
 assert(entity.includes('white-space:nowrap;'), 'Card View: photo button text must not wrap');
 assert(entity.includes('--entity-card-control-height:calc((100cqw - 8 * var(--entity-card-control-gap)) / 9)'), 'Card View: unified editor control height changed');
 assert(entity.includes('grid-template-columns:repeat(3,minmax(0,1fr)) 10px repeat(4,minmax(0,1fr))'), 'Card View: 3+4 formatting tool groups changed');
-assert(cardView.includes('openColorPickerAction({') && !cardView.includes('<span>Выбрать</span>'), 'Card View: one swatch-only color chooser required');
+assert((cardView.match(/name:'entityCardTextColor',value:cell\.color,compact:true/g)||[]).length===1
+  && !cardView.includes('<span>Выбрать</span>'), 'Card View: one shared compact swatch-only color chooser required');
 
 
 assert(mini.includes('.mini-card{--mini-card-width:290px;--mini-card-height:200px;'), 'Every MiniCard must use the approved 290×200 paper');

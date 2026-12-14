@@ -19,8 +19,14 @@ assert.equal(supplierEffectivePrice({listPrice:null},{}),null);
 assert.equal(supplierDiscount({discountPercent:0}, {discountPercent:10}), '0%');
 assert.match(source, /label: 'Скидка по договору', name: 'discountPercent'/,
   'Agreement percentage is edited as part of the counterparty');
-assert.match(source, /class="inventory-editor-number__suffix" aria-hidden="true">%<\/span>/,
-  'Agreement numeric input must have a visible percent suffix, not only an external label');
+assert.match(source, /options: companyDiscountOptions\(discount\)/,'Use the approved percentage selector');
+const discountOptionsSource=source.slice(source.indexOf('function companyDiscountOptions('),source.indexOf('const COUNTERPARTY_LINKS'));
+const discountOptions=new Function(discountOptionsSource+';return companyDiscountOptions;')();
+const percentages=discountOptions('');
+assert.equal(percentages.length,101);
+assert.deepEqual(percentages[0],{value:'',label:'Без скидки'});
+assert.deepEqual(percentages.slice(1).map(row=>row.label),Array.from({length:100},(_,i)=>(i+1)+'%'));
+assert.ok(discountOptions('12.5').some(row=>row.value==='12.5'&&row.label==='12,5%'),'Do not silently change a saved fractional agreement');
 assert.match(source, /input\.discountPercent = discount;/,
   'Counterparty edit sends the validated percentage to Core');
 const mismatchSource = source.slice(source.indexOf('function counterpartyFieldMismatch('),
@@ -46,34 +52,14 @@ assert.match(source, /if \(mismatch\) throw new Error/,
   'Missing server-side fields must not be silently accepted');
 assert.doesNotMatch(source, /Скидка по договору: не указана/,
   'Missing optional agreement must not appear as technical text');
-const detailsMarkup = source.slice(source.indexOf('function counterpartyInformation('),
-  source.indexOf('// Tapping a supplier product'));
-const counterpartyInformation = new Function('escapeHtml',
-  detailsMarkup + '\nreturn counterpartyInformation;')(value => String(value));
-const contactOnly = counterpartyInformation({
-  name: 'Компания Альфа', contactName: 'Светлана',
-  phone: '+7 900 000 00 00', email: 'svetlana@example.com',
-  discountPercent: 15, website: 'hidden.example', note: 'Private note',
-});
-for (const value of ['Светлана', '+7 900 000 00 00', 'svetlana@example.com'])
-  assert.ok(contactOnly.includes(value), 'Z2 shows contact details: ' + value);
-assert.ok(contactOnly.includes('<strong class="ui-list__title">Светлана</strong>'),
-  'Representative name is content, not a combined section heading');
-assert.ok(!contactOnly.includes('Представитель'),
-  'The representative section title belongs exclusively to v2Section');
-assert.match(source, /v2Section\('Представитель', counterpartyInformation\(company\)\)/,
-  'Representative is rendered through the shared section component');
-assert.match(source, /const assortment='<div data-company-manual-offers hidden><\/div><div data-company-catalog-list><\/div>';/,
-  'Manual links and imported catalog share the assortment body');
-assert.match(source, /v2Section\('Ассортимент', assortment\)/,
-  'Mobile assortment uses the same section component');
-assert.match(source, /v2Section\('Представитель', counterpartyInformation\(company\)\) \+\s*v2Section\('Ассортимент'/,
-  'Two sections appear consecutively and share the standard spacing');
-for (const value of ['Компания Альфа', '15%', 'hidden.example', 'Private note', 'Менеджер'])
-  assert.ok(!contactOnly.includes(value), 'Z2 must not duplicate supplier card data: ' + value);
-assert.match(source, /title: company\.name,/,
-  'Z2 header must use the company name without generic title');
-
+const profileAction = source.slice(source.indexOf('const openCompanyProfile='),source.indexOf('// No second GET'));
+assert.match(profileAction,/openCompanyEditor\(company,saved=>/,'The profile action opens the contact editor');
+assert.match(source,/openProfile:openCompanyProfile/,'The assortment links to the profile without duplicating its contacts');
+assert.match(source,/title: company\.name,/,'Catalogue keeps the actual supplier name');
+assert.match(source,/field\(\{ label: 'Контактное лицо', name: 'contactName', value: company\.contactName/);
+for (const name of ['companyPhones','companyTelegrams','companyEmails']) {
+  assert.match(source,new RegExp("repeatedField\\(\\{[^\\n]*name:'"+name+"'"),'The profile preserves repeated contacts: '+name);
+}
 
 // Agreement must be available both as a selectable field and on the face of
 // supplier cards, even when an older custom layout has unused slots.
@@ -126,23 +112,17 @@ assert.doesNotMatch(source, /purchasePriceSample|listPriceSample|openSupplierAgr
   'Obsolete sample-price calculator and its separate Q must not return');
 assert.doesNotMatch(source, /id: 'discount'/,
   'Agreement discount is in the company editor rather than a separate menu');
-assert.match(source,/compactButton\(\{kind:'hidden',data:'data-company-hidden'/,
-  'Excluded offers remain accessible in the selected counterparty header');
-assert.match(source, /const excludedPath = '\/'\+urlId\(companyId\)\+'\/catalog\?excluded=true'/,
-  'Excluded offers are queried separately by counterparty');
-assert.match(source, /rowIds: ids, excluded: true/,
-  'Exclusions are stored using Core selection endpoint');
-assert.match(source, /openCounterpartyFiles\(company\?\[company\]:getCompanies\(\),onSaved\)/,
-  'The single history action uses all loaded companies globally and exactly the selected company in Z2');
-const supplierMobileTools = source.slice(source.indexOf('const openCompanyProfile=()=>'),source.indexOf('  // No second GET to open a company already present'));
-assert.match(supplierMobileTools,/openCompanyEditor\(company,saved=>/,'The Profile action invokes the existing editor');
-assert.match(supplierMobileTools,/data-company-profile[^\n]*aria:'Профиль контрагента'/);
-assert.match(supplierMobileTools,/querySelector\('\[data-company-profile\]'\)\?\.addEventListener\('click',openCompanyProfile\)/);
-assert.match(supplierMobileTools,/querySelector\('\[data-company-hidden\]'\)\?\.addEventListener\('click',\(\)=>void openExcludedCatalogItems\(\)\)/);
-assert.match(source,/data-company-hidden title="Скрытые позиции"/);
+assert.match(source,/compactButton\(\{kind:'hidden',data:'data-company-hidden title="Скрытые позиции"/);
+assert.match(source,/hiddenControl\?\.addEventListener\('click',[\s\S]*?openHidden\?\.\(!hiddenCatalog\)/);
+assert.match(source,/openHidden:hidden=>void showCatalog\(\{hidden\}\)/);
+assert.match(source,/hidden\?'excluded=true&':''/,'Hidden positions query only the selected supplier and dataset');
+assert.match(source,/rowIds:rows.map\(row=>String\(row.id\)\),excluded:true/);
+assert.match(source,/setRowsHidden\(\[\.\.\.selected\],false\)/);
+assert.match(source,/openCounterpartyFiles\(company\?\[company\]:getCompanies\(\),onSaved\)/);
+assert.match(source,/const openCompanyProfile=\(\)=>openCompanyEditor\(company,saved=>/);
 assert.match(source,/data-company-profile title="Профиль контрагента"/);
+assert.match(source,/querySelector\('\[data-company-profile\]'\)\?\.addEventListener\('click',\(\)=>openProfile\?\.\(\)\)/);
 assert.match(source,/openCounterpartyExcelMenu\(anchor,\{company,/);
-assert.doesNotMatch(supplierMobileTools,/openCompanyActions|data-company-actions/,'No duplicate legacy V menu');
 // Root and Z2 use the same anchored menu. Test the actual action callbacks,
 // rather than the removed root V and its obsolete string labels.
 const rootTools = source.slice(source.indexOf('export async function renderCounterparties('));
@@ -202,41 +182,16 @@ assert.doesNotMatch(source, /data-company-excluded-open|removedCount/,
   'No duplicate restore action in the supplier catalog surface');
 assert.match(source, /function openSupplierProductEditor\(/,
   'The single-position editor is retained');
-assert.match(source, /function openSupplierBulkEditor\(/,
-  'The selected-position editor is present');
-assert.match(source, /data-company-selection-bulk/,
-  'The selected-position button opens mass editing');
-assert.doesNotMatch(source, /openSupplierBatchPrices|data-company-selection-prices/,
-  'Old price-only mass editor must not exist');
-assert.doesNotMatch(source, /json\('\/' \+ urlId\(company\.id\) \+ '\/catalog\/prices'/,
-  'No second bulk price mutation path from Professional');
-const selectedActions = source.slice(source.indexOf('function catalogBrandMarkup('),
-  source.indexOf('// Matching is a hint'));
-assert.match(selectedActions,
-  /button\('Создать карточку', \{ data: 'data-company-selection-card' \}\)/,
-  'Selected catalog offers exactly one main action');
-assert.match(selectedActions,
-  /button\('Изменить данные', \{ variant: 'secondary', data: 'data-company-selection-bulk' \}\)/,
-  'Mass editing is secondary, not a second black button');
-assert.ok(selectedActions.indexOf("button('Скрыть'")
-  > selectedActions.indexOf("button('Изменить данные'"),
-  'Hide action must be last');
-assert.match(source, /Скрыть ' \+ ids\.length \+ ' позиций\? Их можно восстановить через «Скрытые»\./,
-  'X confirmation has one short explanatory sentence');
-const hideAction = source.slice(source.indexOf("brandLayer?.querySelector('[data-company-selection-delete]')"),
-  source.indexOf("tableHost.addEventListener('click',event=>{", source.indexOf("brandLayer?.querySelector('[data-company-selection-delete]')")));
-assert.match(hideAction, /variant: 'x', xRole: 'action', surface: 'app'/,
-  'Hide confirmation is a compact X action modal, not a full-height Q');
-assert.doesNotMatch(hideAction, /variant: 'q'|<h[1-6]|v2-q-title|modal-title/,
-  'X body has no visible heading, only description and confirmation');
-assert.match(hideAction, /button\('Скрыть', \{ variant: 'delete-outline'/,
-  'Hide confirmation uses the short red-outline action');
-assert.match(hideAction, /rowIds: ids, excluded: true/,
-  'Hide continues to use existing supplier exclusion API');
-assert.match(source, /rowIds: \[\.\.\.selected\], excluded: false/,
-  'Hidden items remain recoverable through the existing restore action');
-assert.doesNotMatch(source, /Массовое изменение|Исключить из ассортимента|Исключённые позиции/,
-  'Obsolete long labels are removed from the supplier UI');
+assert.match(source,/data-company-catalog-bulk/,'Bulk action is available in the shared catalog editor');
+assert.match(source,/if\(!editingNames\|\|busy\|\|orderUncertain\|\|!selected.size\)return/);
+assert.match(source,/data-company-catalog-choice="stock"[\s\S]*?data-company-catalog-choice="hide"/);
+const hideAction=source.slice(source.indexOf('const confirmHide='),source.indexOf('const openViewApply='));
+assert.match(hideAction,/Их можно восстановить через «Скрытые»/);
+assert.match(hideAction,/variant:'x',xRole:'action',surface:'app'/);
+assert.doesNotMatch(hideAction,/variant:'q'|<h[1-6]|v2-q-title|modal-title/);
+assert.match(hideAction,/data-company-exclude-apply/);
+assert.match(hideAction,/catalog\/selection/);
+assert.doesNotMatch(source,/openSupplierBatchPrices|data-company-selection-prices/);
 const massSource = source.slice(source.indexOf('const SUPPLIER_CATALOG_EDIT_FIELDS ='),
   source.indexOf('function openSupplierProductEditor('));
 const editor = new Function(massSource +
@@ -261,183 +216,67 @@ assert.equal(editor.supplierCatalogValueMatches('12.5000', 12.5, discountField),
 assert.doesNotMatch(massSource,
   /twoColumnLayout\(|inventory-audit-value-heading|inventory-audit-value-line|data-edit-row|v2Section\(row\.name/,
   'Do not recreate stocktake geometry or per-item selector forms');
-assert.match(massSource, /select\(\{ label: 'Что изменить', name: 'supplierBulkField'/,
-  'Only one shared field selector is rendered');
-assert.match(massSource, /supplierCatalogDataControl\(def, 'supplierBulkValue',\s*'', 'На что изменить'\)/,
-  'Active input for the new value is always visible');
-assert.match(massSource, /compactCheck\(\{ checked: true, label: 'Выбрать все'/,
-  'Only one select-all control exists');
-assert.match(massSource, /supplierCatalogBulkRow\(row, def, selected\.has\(String\(row\.id\)\)\)/,
-  'Each chosen item is listed once, with its own checkbox');
-assert.match(massSource, /right: \[supplierCatalogBulkDisplay\(row\[definition\.value\], definition\)\]/,
-  'Every row displays the current selected-field value on the right');
-assert.match(massSource, /selected\.has\(id\) && next !== null \? next : row\[def\.value\]/,
-  'Typing a valid new value previews it on the right for checked rows only');
-assert.match(massSource, /method: 'POST', body: \{ rowIds: ids, field: def\.value, value \}/,
-  'One atomic Core bulk request per batch');
-assert.match(massSource, /supplierCatalogValueMatches\(saved\.get\(String\(row\.id\)\)\?\.\[def\.value\], value, def\)/,
-  'Returned authoritative rows are verified');
-assert.match(massSource, /if \(current\) Object\.assign\(row, current\)/,
-  'Same list retains persisted rows');
-assert.match(massSource, /valueInput\(\)\.value = '';\s*renderList\(\)/,
-  'Value input clears while selection and table remain for another field');
-assert.doesNotMatch(massSource, /mountModal\(layer|layer\.v2Close\?\.\(\);\s*onSaved\(\)/,
-  'Applying must not close the editor or clear the selected items');
-
-const liveRows = [
-  { id: 'a', name: 'Шампунь 250 мл', category: 'Уход', supplierSku: 'A01', listPrice: 1500 },
-  { id: 'b', name: 'Шампунь 1000 мл', category: 'Уход', supplierSku: 'A02', listPrice: 3000 },
+// The approved table stages an edit only for each selected row, and saves through one shared path.
+const draftSource=source.slice(source.indexOf('const openBulkDraft='),source.indexOf('const sync=',source.indexOf('const openBulkDraft=')));
+assert.match(draftSource,/for\(const id of selected\)/);
+assert.match(draftSource,/catalogEdits.set\(id,patch\)/);
+assert.doesNotMatch(draftSource,/catalog\/bulk|method:'PUT'/,'No saved write before applying the table draft');
+const saveSource=source.slice(source.indexOf('function stockSupplierCatalogPatchValue('),source.indexOf('function stockSupplierTable('));
+const createSaver=(json,getAuthToken=()=> 'token')=>new Function('json','getAuthToken','urlId',saveSource+
+ '\nreturn saveStockSupplierCatalogEdits;')(json,getAuthToken,encodeURIComponent);
+const rows=new Map([['a',{id:'a',name:'A',supplierAvailable:false,unit:'уп.'}],
+  ['b',{id:'b',name:'B',supplierAvailable:false,unit:'уп.'}],['untouched',{id:'untouched',name:'C',unit:'уп.'}]]);
+const draftCases=[
+  ['unit','шт.',['a','b']],
+  ['supplierAvailable','true',['a']],
 ];
-const serverRows = liveRows.map(row => ({ ...row }));
-const mockRequests = [];
-let markup = '';
-let closeCount = 0;
-let callbackCount = 0;
-const events = () => ({ handlers: {},
-  addEventListener(name, callback) { this.handlers[name] = callback; },
-  emit(name, event = {}) { return this.handlers[name]?.(event); },
+const drafts=new Map();
+for(const [field,value,ids] of draftCases){
+  const events=new Map(),kind={value:''},val={value:''};
+  const submit={disabled:true},valueHost={hidden:true,innerHTML:''};
+  let closes=0,renders=0;
+  const form={elements:{catalogBulkField:kind,catalogBulkValue:val},
+    querySelector:key=>key==='[data-catalog-bulk-value]'?valueHost:submit,
+    addEventListener:(type,fn)=>events.set(type,fn)};
+  const popup={querySelector:()=>form,v2Close:()=>closes++};
+  const selected=new Set(ids);
+  const scope={editingNames:true,busy:false,orderUncertain:false,selected,hiddenCatalog:false,
+    escapeHtml:String,mountModal:()=>popup,modal:x=>x,actionBlock:x=>x,button:x=>x,
+    applySelection:()=>assert.fail('Catalog editing cannot add to stock'),
+    byId:rows,catalogEdits:drafts,render:()=>renders++};
+  new Function(...Object.keys(scope),saveSource+draftSource+'\nreturn openBulkDraft;')(...Object.values(scope))({});
+  assert.equal(submit.disabled,true,'No action without selected field and value');
+  kind.value=field;
+  events.get('change')({target:kind});
+  assert.equal(valueHost.hidden,false);
+  assert.equal(submit.disabled,true);
+  val.value=value;
+  events.get('change')({target:val});
+  assert.equal(submit.disabled,false);
+  await events.get('submit')({preventDefault(){}});
+  assert.equal(closes,1);
+  assert.equal(renders,1);
+  assert.equal(selected.size,0);
+}
+assert.deepEqual([...drafts],[['a',{unit:'шт.',supplierAvailable:true}],['b',{unit:'шт.'}]]);
+assert.equal(rows.get('a').unit,'уп.','The staged editor does not mutate saved rows');
+const requests=[];
+const save=createSaver(async (url,options)=>{
+  requests.push([url,options]);
+  return {id:url.split('/').at(-1),...options.body};
 });
-const selectorNode = Object.assign(events(), { value: 'supplierSku' });
-const valueNode = { value: '', isConnected: true };
-const valueHostNode = Object.assign(events(), {
-  innerHTML: '',
-  querySelector() { return valueNode; },
-});
-const allNode = Object.assign(events(), { checked: true });
-const rightNodes = new Map(liveRows.map(row => [row.id, { textContent: '' }]));
-const listNode = Object.assign(events(), {
-  innerHTML: '',
-  querySelectorAll() { return liveRows.map(row => ({
-    dataset: { companyBulkItem: row.id },
-    querySelector() { return rightNodes.get(row.id); },
-  })); },
-});
-const submitNode = { disabled: false, isConnected: true };
-const countNode = { textContent: '' };
-const errorNode = { textContent: '' };
-const resultNode = { textContent: '' };
-const formNode = Object.assign(events(), {
-  querySelector(name) { return ({
-    '[name="supplierBulkField"]': selectorNode,
-    '[data-company-bulk-value]': valueHostNode,
-    '[data-company-bulk-all]': allNode,
-    '[data-company-bulk-count]': countNode,
-    '[data-company-bulk-list]': listNode,
-    '[data-company-bulk-error]': errorNode,
-    '[data-company-bulk-result]': resultNode,
-    '[data-company-bulk-save]': submitNode,
-  })[name]; },
-});
-const mockLayer = {
-  isConnected: true,
-  querySelector(name) { return name === '[data-company-bulk-editor]' ? formNode : null; },
-  v2Close() { closeCount++; mockLayer.isConnected = false; },
-};
-const bulkMocks = {
-  document: { body: {} },
-  mountModal: (_, html) => { markup = html; return mockLayer; },
-  modal: markup => markup,
-  select: ({ name }) => '<select name="' + name + '"></select>',
-  compactCheck: ({ label = '', checked = false }) =>
-    '<label><input type="checkbox"' + (checked ? ' checked' : '') + '>' + label + '</label>',
-  field: ({ name, label = '' }) => '<label>' + label + '<input name="' + name + '"></label>',
-  list: ({ items }) => '<div class="ui-list__title">' + items[0].title + '</div>' +
-    '<div class="ui-list__right-secondary"><span>' + items[0].right[0] + '</span></div>',
-  money: amount => String(amount) + ' ₽',
-  escapeHtml: value => String(value),
-  actionBlock: value => value,
-  button: label => '<button>' + label + '</button>',
-  urlId: value => String(value),
-  errText: cause => cause.message,
-  openNotice: () => {},
-  json: async (path, options = {}) => {
-    mockRequests.push({ path, options });
-    if (options.method === 'POST' && path.endsWith('/catalog/bulk')) {
-      const {rowIds, field, value} = options.body;
-      const updated = serverRows.filter(row => rowIds.includes(row.id));
-      updated.forEach(row => { row[field] = value; });
-      return {items: updated.map(row => ({...row}))};
-    }
-    if (path.includes('/catalog?skip='))
-      return { count: serverRows.length, items: serverRows.map(row => ({ ...row })) };
-    throw new Error('Unexpected API request ' + path);
-  },
-};
-const mockBulkEditor = new Function(...Object.keys(bulkMocks),
-  massSource + '\nreturn {openSupplierBulkEditor,supplierCatalogBulkDisplay,supplierCatalogBulkRow};')(
-  ...Object.values(bulkMocks));
-mockBulkEditor.openSupplierBulkEditor({ id: 'supplier-1' }, liveRows,
-  () => { callbackCount++; });
-assert.equal((markup.match(/name="supplierBulkField"/g) || []).length, 1,
-  'Exactly one field selector in the supplier editor');
-assert.equal((markup.match(/Выбрать все/g) || []).length, 1,
-  'Exactly one select-all checkbox');
-assert.equal((markup.match(/Что изменить/g) || []).length, 0,
-  'Selector label is supplied by the canonical selector, not manually duplicated');
-assert.equal(countNode.textContent, 'Выбрано 2 из 2');
-assert.match(listNode.innerHTML, /Шампунь 250 мл/);
-assert.match(listNode.innerHTML, /Шампунь 1000 мл/);
-assert.match(listNode.innerHTML, /A01|A02/,
-  'Right column shows the stored article before editing');
-assert.equal(mockBulkEditor.supplierCatalogBulkDisplay(1500, priceField), '1500 ₽');
+await save({id:'supplier-1'},drafts,rows);
+assert.deepEqual(requests,[['/supplier-1/catalog/a',{method:'PUT',body:{supplierAvailable:true,unit:'шт.'}}],
+  ['/supplier-1/catalog/b',{method:'PUT',body:{unit:'шт.'}}]]);
+assert.equal(rows.get('a').supplierAvailable,true);
+assert.equal(rows.get('b').supplierAvailable,false);
+assert.equal(rows.get('untouched').unit,'уп.');
+assert.equal(drafts.size,0,'Only server-confirmed changes clear drafts');
+const unconfirmed=new Map([['a',{unit:'уп.'}]]);
+await assert.rejects(createSaver(async()=>({id:'a',unit:'шт.'}))({id:'supplier-1'},unconfirmed,rows),/не подтверждено/);
+assert.equal(unconfirmed.get('a').unit,'уп.');
+assert.equal(rows.get('a').unit,'шт.','Wrong acknowledgment cannot change stored UI values');
 
-assert.equal(rightNodes.get('a').textContent, 'A01',
-  'Current article appears at right before typing');
-assert.equal(rightNodes.get('b').textContent, 'A02');
-valueNode.value = 'NEW-ART';
-valueHostNode.emit('input');
-assert.equal(rightNodes.get('a').textContent, 'NEW-ART',
-  'Typing previews new article on the right before saving');
-assert.equal(rightNodes.get('b').textContent, 'NEW-ART');
-await formNode.emit('submit', { preventDefault() {} });
-assert.equal(serverRows[0].supplierSku, 'NEW-ART');
-assert.equal(serverRows[1].supplierSku, 'NEW-ART');
-assert.equal(selectorNode.value, 'supplierSku', 'Editor remains on current field after saving');
-assert.equal(valueNode.value, '', 'Input clears after saving to enable another field');
-assert.equal(countNode.textContent, 'Выбрано 2 из 2', 'Selected set must not be reset');
-assert.equal(callbackCount, 0, 'Parent selection/list must not be closed on Apply');
-assert.equal(closeCount, 0, 'Q must stay open after applying article');
-assert.match(listNode.innerHTML, /NEW-ART/, 'Saved article is visible in the same list');
-assert.match(resultNode.textContent, /Сохранено: 2 из 2/, 'Result is confirmed');
-selectorNode.value = 'listPrice';
-selectorNode.emit('change');
-assert.match(listNode.innerHTML, /1500 ₽/, 'Choosing price shows saved prices on the right');
-assert.equal(rightNodes.get('a').textContent, '1500 ₽');
-assert.equal(rightNodes.get('b').textContent, '3000 ₽');
-valueNode.value = '2700';
-await formNode.emit('submit', { preventDefault() {} });
-assert.equal(serverRows[0].listPrice, 2700);
-assert.equal(serverRows[1].listPrice, 2700);
-assert.equal(serverRows[0].supplierSku, 'NEW-ART', 'Second edit does not erase first edit');
-assert.equal(callbackCount, 0);
-assert.equal(closeCount, 0);
-assert.match(listNode.innerHTML, /2700 ₽/, 'New price stays visible after second Apply');
-// Only a subset can be selected for the next field change without reopening Q.
-allNode.checked = false;
-allNode.emit('change');
-assert.equal(countNode.textContent, 'Выбрано 0 из 2');
-const firstCheck = { checked: true, dataset: { companyBulkCheck: 'a' } };
-firstCheck.closest = () => firstCheck;
-listNode.emit('change', { target: firstCheck });
-assert.equal(countNode.textContent, 'Выбрано 1 из 2');
-valueNode.value = '2850';
-valueHostNode.emit('input');
-assert.equal(rightNodes.get('a').textContent, '2850 ₽',
-  'Only a checked row previews the edited price');
-assert.equal(rightNodes.get('b').textContent, '2700 ₽',
-  'Unchecked row keeps its own price');
-await formNode.emit('submit', { preventDefault() {} });
-assert.equal(serverRows[0].listPrice, 2850);
-assert.equal(serverRows[1].listPrice, 2700, 'Unchecked row is not written');
-assert.equal(countNode.textContent, 'Выбрано 1 из 2', 'Subset remains selected after save');
-assert.equal(closeCount, 0);
-const posts = mockRequests.filter(request => request.options.method === 'POST');
-assert.equal(posts.length, 3, 'Three edits use exactly three requests');
-assert.deepEqual(posts.map(request=>request.options.body.rowIds),[['a','b'],['a','b'],['a']]);
-assert.ok(posts.every(request => request.path === '/supplier-1/catalog/bulk'));
-mockLayer.v2Close();
-assert.equal(callbackCount, 1, 'Parent refresh happens once after explicit close');
-assert.equal(closeCount, 1);
 assert.match(source, /if \(row\) openCatalogProductDetails|openCatalogProductDetails\(row,/);
 assert.doesNotMatch(source, /if \(check\) check\.click\(\);/);
 const detail = source.slice(source.indexOf('function openCatalogProductDetails('),
@@ -466,7 +305,7 @@ const companyPart = source.slice(source.indexOf('async function openCompany('),
   source.indexOf('// A compact X selects an existing counterparty.', source.indexOf('async function openCompany(')));
 assert.match(companyPart, /for \(let skip = pageSize; skip < count; skip \+= pageSize \* parallel\)/,
   'Catalog pages load in bounded batches, not one-by-one');
-assert.match(companyPart, /await statusesPromise[\s\S]*?renderCatalog\(entries,list\);/,
+assert.match(companyPart, /await statusesPromise[\s\S]*?renderCatalog\(entries,list,hidden\);/,
   'Clickable brands appear only after link classification and the complete catalog');
 
 // Exercise the actual account-cache reset, including an old in-flight map.
@@ -509,7 +348,7 @@ const mockCatalogJson = async path => {
   throw new Error('Redundant counterparty list or unexpected request: ' + path);
 };
 function mockSupplierLayer() {
-  const list = { isConnected: true, innerHTML: '', querySelectorAll: () => [] };
+  const list = { isConnected: true, innerHTML: '', querySelectorAll: () => [],setAttribute(){},removeAttribute(){} };
   const host = { innerHTML: '',
     querySelector: selector => selector === '[data-company-catalog-list]' ? list : null };
   const layer = { isConnected: true,
@@ -521,14 +360,14 @@ function mockSupplierLayer() {
 }
 const mockOpenCompany = new Function('json', 'workspaceHeaderContext',
   'mountV2ZLayer', 'v2ZLayer', 'v2Section', 'counterpartyInformation', 'emptyState',
-  'catalogBrands', 'catalogGroupsMarkup', 'urlId', 'escapeHtml', 'openNotice',
+  'companyCatalogCategories', 'openStockSupplierBrand', 'urlId', 'escapeHtml', 'openNotice','errText',
   'getInventoryItems', 'loadInventory', 'currentCompanyCache', 'getAuthToken', 'inventoryDesktop','setV2ZHeaderRows','button','compactButton', companyPart + '\nreturn openCompany;')(
   mockCatalogJson, ({ title }) => title, mockSupplierLayer, content => content,
   (title, content) => '<section>' + title + ': ' + content + '</section>',
   company => company.contactName, () => '<LOADING>',
   entries => new Map([['BRAND', new Map([['', entries]])]]),
-  brands => '<READY>' + brands.size,
-  value => value, value => value, () => null, () => [],
+  (_company,_name,brands,_changed,{zHost})=>{zHost.innerHTML='<READY>'+brands.size;return {replaceRows(){}};},
+  value => value, value => value, () => null, String, () => [],
   async options => { assert.equal(options?.preferRecent,true,'Manual offers reuse recent stock snapshot'); stockReads++; }, () => mockState, () => mockState.token, () => false,
   () => [{querySelector:()=>({addEventListener(){}})}],()=>'<button>',()=>'<compact>');
 const supplierForCache = { id: 'test-company', name: 'Supplier', contactName: 'Svetlana' };
@@ -580,3 +419,4 @@ console.log('PASS: supplier list price, agreement discount, item exception, bulk
 
 assert.ok(source.includes('effectiveFrom:effectiveFrom()'),'Import submits explicitly selected effective date');
 assert.ok(source.includes("method:'PUT',body:{effectiveFrom:date.value}"),'Catalog dates are editable through Core');
+

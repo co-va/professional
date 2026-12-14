@@ -486,6 +486,16 @@ export async function updateInventoryPurchaseOrder(orderId, value) {
   });
 }
 
+export async function updateInventoryPurchaseOrderNote(orderId,value) {
+  return inventoryRequest(`${purchaseOrderPath(orderId)}/note`,{
+    method:'PATCH',body:JSON.stringify(value),
+    verifySnapshot:payload=>{
+      const order=verifyOrderState(payload,orderId,['formed','paid','received']);
+      if(order.note!==value.note)throw Error('Сервер не подтвердил примечание.');
+    },
+  });
+}
+
 export async function correctInventoryPurchaseOrder(orderId,value,financeOperationId) {
   if(!financeOperationId||!value?.correctionId||!value?.expectedUpdatedAt)throw Error('Обновите оплаченный заказ.');
   return inventoryRequest(purchaseOrderPath(orderId)+'/correct',{
@@ -516,6 +526,64 @@ export async function payInventoryPurchaseOrder(orderId, value) {
     verifySnapshot: payload => {
       const order = verifyOrderState(payload, orderId, ['paid', 'received']);
       if (!order.financeOperationId) throw new Error('Сервер не подтвердил финансовую операцию.');
+      if(value.supplierInvoiceNumber&&order.supplierInvoiceNumber!==value.supplierInvoiceNumber)
+        throw new Error('Номер счёта не подтверждён. Проверьте заказ перед повтором оплаты.');
+    },
+  });
+}
+
+export async function cancelInventoryPurchaseOrderPayment(orderId, financeOperationId) {
+  return inventoryRequest(`${purchaseOrderPath(orderId)}/cancel-payment`, {
+    method:'POST', body:JSON.stringify({financeOperationId}),
+    verifySnapshot: payload=>{
+      const order=verifyOrderState(payload,orderId,['formed']);
+      if(order.financeOperationId||order.paidAt)throw new Error('Сервер не подтвердил отмену оплаты.');
+    },
+  });
+}
+
+export function cancelReceivedInventoryPurchaseOrder(orderId, financeOperationId, receiptMovementId) {
+  return inventoryRequest(`${purchaseOrderPath(orderId)}/cancel-receipt-and-payment`, {
+    method:'POST', body:JSON.stringify({financeOperationId,receiptMovementId}),
+    verifySnapshot: payload=>{
+      const order=verifyOrderState(payload,orderId,['formed']);
+      if(order.financeOperationId||order.paidAt||order.receivedAt||order.receiptMovementId||
+        payload.movements?.some(row=>row.movementId===receiptMovementId))
+        throw new Error('Сервер не подтвердил отмену получения и оплаты.');
+    },
+  });
+}
+
+export function deferInventoryOrderPositions(orderId,entries,expectedUpdatedAt) {
+  return inventoryRequest(`${purchaseOrderPath(orderId)}/defer`, {
+    method:'POST',body:JSON.stringify({entries,expectedUpdatedAt}),
+    verifySnapshot:payload=>{
+      const order=verifyOrderState(payload,orderId,['formed']);
+      if(!order.followUpOrderId||!payload.orders?.some(row=>row.orderId===order.followUpOrderId&&row.parentOrderId===orderId))
+        throw Error('Сервер не подтвердил допзаказ. Обновите список перед повтором.');
+    },
+  });
+}
+
+export function undoDeferredInventoryOrderPosition(orderId,parentOrderId,lineId,expectedUpdatedAt) {
+  return inventoryRequest(`${purchaseOrderPath(orderId)}/undo-defer`,{
+    method:'POST',body:JSON.stringify({lineId,expectedUpdatedAt}),
+    verifySnapshot:payload=>{
+      verifyOrderState(payload,parentOrderId,['formed','paid','received']);
+      if(payload.orders?.find(row=>row.orderId===orderId)?.undoTransferLineIds?.includes(lineId))
+        throw Error('Сервер не подтвердил отмену переноса.');
+    },
+  });
+}
+
+export function receiveReconciledInventoryOrder(orderId,{receivedAt,storageLocationId,discrepancies,expectedUpdatedAt}) {
+  return inventoryRequest(`${purchaseOrderPath(orderId)}/receive`, {
+    method:'POST',body:JSON.stringify({receivedAt,storageLocationId,discrepancies,expectedUpdatedAt}),
+    verifySnapshot:payload=>{
+      const order=verifyOrderState(payload,orderId,['received']);
+      if(!order.receiptDetails?.differences?.length||!order.followUpOrderId||
+        !payload.orders?.some(row=>row.orderId===order.followUpOrderId&&row.parentOrderId===orderId))
+        throw Error('Сервер не подтвердил приёмку и допзаказ. Обновите список перед повтором.');
     },
   });
 }

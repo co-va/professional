@@ -370,7 +370,7 @@ export function initPaymentForm(root, {
   };
 }
 
-export function initPaymentMethods(root, { onPay = () => {}, onChange = () => {} } = {}) {
+export function initPaymentMethods(root, { onPay = () => {}, onChange = () => {}, showTips = true } = {}) {
   if (!root) return null;
   const total = Math.max(0, numberValue(root.dataset.paymentTotal));
   let wallets = [];
@@ -379,6 +379,6 @@ export function initPaymentMethods(root, { onPay = () => {}, onChange = () => {}
   try { wallets = JSON.parse(root.dataset.paymentWallets || '[]'); } catch { wallets = []; }
   try { deposits = JSON.parse(root.dataset.paymentDeposits || '[]'); } catch { deposits = []; }
   try { personalAccount = JSON.parse(root.dataset.paymentPersonalAccount || 'null'); } catch { personalAccount = null; }
-  return initPaymentMethodsAllocation(root, { wallets, deposits, personalAccount, total, onPay, onChange });
+  return initPaymentMethodsAllocation(root, { wallets, deposits, personalAccount, total, onPay, onChange, showTips });
 }
 

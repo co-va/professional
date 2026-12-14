@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
+import {canonicalInventoryUnit,movementDocumentUnit,receiptDocumentQuantity,writeOffDocumentLine} from '../../core/inventory/stock-movement-quantity.js';
 const inventory=readFileSync('core/inventory/inventory.js','utf8');
 const range=(start,end)=>{
   const a=inventory.indexOf(start),b=inventory.indexOf(end,a);
@@ -14,7 +15,7 @@ assert.match(inventory,/openMovementOperations\(event.currentTarget,root,refresh
 assert.match(doc,/variant:'q'/);
 assert.match(doc,/mobileCatalogTable\(rendered,'data-movement-mobile-list'/);
 assert.match(doc,/openMovementItemPicker\(layer,\{kind:actualKind/);
-assert.match(doc,/stockSearchField\('','data-movement-document-search'\)/);
+assert.match(doc,/mountStockDocumentQuery\(layer,\{desktop,searchData:'data-movement-document-search'/);
 assert.match(doc,/openInventoryItemFilters\(anchor,mobileFilters,mobileValues/);
 assert.match(doc,/inventoryDesktopSort\(event.currentTarget,stockSortOptions\('items'\)/);
 assert.match(doc,/visibleIds.has\(String\(item.itemId\)\)\|\|activeRows\(\).has/,'Selected draft survives filter');
@@ -39,7 +40,7 @@ function routes(allowed=true){
     INVENTORY_TOTAL_SCOPE:'total'
   };
   new Function('deps','const {'+Object.keys(deps).join(',')+'}=deps;'+routeCode+';return openMovementOperations;')(deps)(anchor,root,refresh);
-  const expected=['RECEIPT','CONSUMPTION','TRANSFER','WRITE_OFF','RETURN',...(allowed?['ADJUSTMENT']:[])];
+  const expected=['RECEIPT','CONSUMPTION','TRANSFER','WRITE_OFF',...(allowed?['ADJUSTMENT']:[])];
   assert.deepEqual(controls.map(c=>c.dataset.movementOperation),expected);
   for(const control of controls){closed=false;control.select();assert.equal(closed,true,'Menu closes before selected operation');}
   assert.deepEqual(calls,expected);
@@ -47,13 +48,14 @@ function routes(allowed=true){
 routes();routes(false);
 
 const submitCode=range('function bindMovementSubmit(','// One desktop movement document.');
-async function run(kind,{quantity='7',unit=kind==='RECEIPT'?'шт.':'г',containers=['RETURN','WRITE_OFF'].includes(kind)?'2':'',warehouse='primary',canConsume=true,selected=true,correcting=false,fail=false}={}){
-  const item={itemId:'A',name:'Краска',unit:'г',receiptUnit:'шт.',consumeUnit:'г',packageQuantity:85,canConsume};
+async function run(kind,{quantity='7',unit=kind==='RECEIPT'?'шт.':'г',containers='',receipt='2',expense='37',warehouse='primary',canConsume=true,selected=true,correcting=false,fail=false}={}){
+  const item={itemId:'A',name:'Краска',unit:'г',receiptUnit:'шт.',consumeUnit:kind==='CONSUMPTION'?unit:'г',packageQuantity:85,tareWeight:15,grossWeight:100,canConsume};
   const calls=[],busy=[],errorHost={textContent:''},saveButton={disabled:false};
   const movement=correcting?{movementId:'old'}:null;
-  const row={dataset:{itemId:'A',quantityUnit:unit,rowDirection:''},querySelector:selector=>selector.includes('quantity')?{value:quantity}:{value:containers}};
+  const row={dataset:{itemId:'A',quantityUnit:unit,rowDirection:''},querySelector:selector=>({value:selector.includes('writeoff-receipt')?receipt:selector.includes('writeoff-expense')?expense:selector.includes('quantity')?quantity:containers})};
   const form={addEventListener(name,fn){assert.equal(name,'submit');this.submit=fn;},querySelectorAll:()=>selected?[row]:[]};
   const deps={
+    movementDocumentUnit,canonicalInventoryUnit,receiptDocumentQuantity,writeOffDocumentLine,movementUnitLabel:canonicalInventoryUnit,
     getInventoryItem:id=>id==='A'?item:null,
     inventoryPackPieceCount:()=>1,
     isWeighedInventoryItem:x=>x.unit==='г',
@@ -71,7 +73,7 @@ async function run(kind,{quantity='7',unit=kind==='RECEIPT'?'шт.':'г',contain
   assert.equal(prevented,1);
   return {calls,busy,error:errorHost.textContent,closed,refreshed,saveButton};
 }
-for(const kind of ['RECEIPT','CONSUMPTION','WRITE_OFF','RETURN']){
+for(const kind of ['RECEIPT','CONSUMPTION','WRITE_OFF']){
   const result=await run(kind);
   assert.equal(result.error,'',kind);
   assert.equal(result.calls.length,1,kind);
@@ -93,7 +95,7 @@ for(const kind of ['RECEIPT','CONSUMPTION','WRITE_OFF','RETURN']){
 }
 const whole=await run('CONSUMPTION',{quantity:'2',unit:'шт.'});
 assert.deepEqual(whole.calls[0].lines[0],{itemId:'A',quantity:2,quantityUnit:'шт.',containerDelta:-2,storageLocationId:'primary'});
-for(const [kind,options] of [['CONSUMPTION',{quantity:''}],['CONSUMPTION',{quantity:'-1'}],['CONSUMPTION',{canConsume:false}],['CONSUMPTION',{selected:false}],['RECEIPT',{quantity:'1.5'}],['WRITE_OFF',{containers:'1.5'}],['RETURN',{warehouse:'unknown'}]]){
+for(const [kind,options] of [['CONSUMPTION',{quantity:''}],['CONSUMPTION',{quantity:'-1'}],['CONSUMPTION',{canConsume:false}],['CONSUMPTION',{selected:false}],['RECEIPT',{quantity:'1.5'}],['WRITE_OFF',{receipt:'1.5'}],['CONSUMPTION',{warehouse:'unknown'}]]){
   const result=await run(kind,options);
   assert.equal(result.calls.length,0);assert.ok(result.error);assert.equal(result.closed,0);
 }
@@ -101,4 +103,5 @@ const failed=await run('RECEIPT',{fail:true});
 assert.equal(failed.error,'Network failed');assert.equal(failed.saveButton.disabled,false);assert.deepEqual(failed.busy,[true,false]);assert.equal(failed.closed,0);
 const correction=await run('CONSUMPTION',{correcting:true});
 assert.equal(correction.calls[0].id,'old');assert.equal(correction.calls[0].lines[0].quantity,7);assert.equal(correction.calls[0].lines[0].storageLocationId,undefined);
-console.log('PASS: operation menu dispatch, one shared document, real submit of four movement kinds, units, validation, error recovery and correction');
+console.log('PASS: operation menu dispatch, one shared document, real submit of three standalone movement kinds, units, validation, error recovery and correction');
+

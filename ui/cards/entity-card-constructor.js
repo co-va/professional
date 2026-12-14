@@ -2,7 +2,7 @@ import { escapeHtml } from '../utils/escape-html.js';
 import { photoFileDataUrl } from '../inputs/index.js';
 import { button } from '../buttons/index.js';
 import { select } from '../selectors/index.js';
-import { colorPicker, initColorPickers, openColorPickerAction } from '../colors/index.js';
+import { colorPicker, initColorPickers } from '../colors/index.js';
 import { rangeField } from '../inputs/index.js';
 
 export const ENTITY_CARD_LINE_COUNT = 9;
@@ -233,7 +233,7 @@ function editorWorkspace(state,fields,allowPhoto=true){
       </div>
       <div class="entity-card-editor__tool-captions"><span>Цвет</span><span>Шрифт</span></div>
       <div class="entity-card-editor__tools-line entity-card-editor__tools-line--typography" role="group" aria-label="Цвет и шрифт">
-        <button type="button" class="entity-card-editor__tool entity-card-editor__text-color" data-card-text-color aria-label="Выбрать цвет текста"><span class="entity-card-editor__text-color-swatch" style="background:${cell.color}" aria-hidden="true"></span></button>
+        <div class="entity-card-editor__text-color" data-card-text-color>${colorPicker({name:'entityCardTextColor',value:cell.color,compact:true})}</div>
         ${toolButton('B','bold',cell.bold,'Жирный')}
         ${toolButton('I','italic',cell.italic,'Курсив')}
         ${toolButton('U','underline',cell.underline,'Подчёркнутый')}
@@ -339,23 +339,16 @@ export function mountEntityCardConstructor(root,{appearance={},fields=[],photo='
       rerenderWorkspace();
     }));
 
-    root.querySelector('[data-card-text-color]')?.addEventListener('click',(event)=>{
-      // Bind the color selection to the cell that opened the shared palette.
-      const rowIndex=state.line;
-      const column=state.column;
-      openColorPickerAction({
-        title:'Цвет текста',
-        anchor:event.currentTarget,
-        value:state.appearance.lines[rowIndex].cells[column].color,
-        onSelect:(selected)=>{
-          state.appearance.lines[rowIndex].cells[column].color=textColor(selected);
-          markDirty();
-          rerenderWorkspace();
-        },
-      });
-    });
-
     initColorPickers(root);
+    const textColorInput=root.querySelector('[data-card-text-color] [data-color-value]');
+    if(textColorInput){
+      const cell=state.appearance.lines[state.line].cells[state.column];
+      textColorInput.addEventListener('change',(event)=>{
+        cell.color=textColor(event.target.value);
+        updatePreview();
+        markDirty();
+      });
+    }
     root.querySelectorAll('[data-card-gradient-color]').forEach((holder)=>{
       holder.querySelector('[data-color-value]')?.addEventListener('change',(event)=>{
         const key=holder.dataset.cardGradientColor;
