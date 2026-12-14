@@ -1925,7 +1925,10 @@ function openInventoryOrderZ(root, orderId) {
     const line=current()?.lines[index];
     if(!editableReceiving()||!line?.lineId)return;
     const existing=receivingEdits.get(line.lineId);
-    if(!replacementItemId&&existing)receivingEdits.delete(line.lineId);
+    if(!replacementItemId&&existing){
+      receivingEdits.delete(line.lineId);
+      if(draft?.[index])draft[index].packages=String(line.packages);
+    }
     else receivingEdits.set(line.lineId,{lineId:line.lineId,packages:Number(line.packages),
       ...(replacementItemId?{replacementItemId}:{}),
     });
@@ -2397,7 +2400,9 @@ function openInventoryOrderZ(root, orderId) {
       const removeColumn={key:'remove',label:'',narrow:true,render:({line,index})=>deferHere
         ?button(ORDER_DEFER_ICON,{variant:'secondary',data:'data-order-z-defer="'+index+'"',aria:'Перенести '+line.name})
         :compactButton({
-        kind:'remove',data:'data-order-z-remove="'+index+'"',aria:'Убрать '+line.name,disabled:busy||!editableReceiving()&&draft.length<=1})};
+        kind:'remove',data:'data-order-z-remove="'+index+'"',
+        aria:editableReceiving()?(receivingEdits.has(line.lineId)?'Снять отметку недовоза: ':'Не привезли: ')+line.name:'Убрать '+line.name,
+        disabled:busy||!editableReceiving()&&draft.length<=1})};
       itemsList.innerHTML=inventoryTable((draft||order.lines).map((line,index)=>({line,index})),[
         ...(!formed&&draft&&!editableReceiving()?[removeColumn]:[]),
         ...(selecting?[{key:'select',label:'',narrow:true,render:({line,index})=>compactCheck({checked:selectedLines.has(index),
