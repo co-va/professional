@@ -565,6 +565,17 @@ export function deferInventoryOrderPositions(orderId,entries,expectedUpdatedAt) 
   });
 }
 
+export function undoDeferredInventoryOrderPosition(orderId,parentOrderId,lineId,expectedUpdatedAt) {
+  return inventoryRequest(`${purchaseOrderPath(orderId)}/undo-defer`,{
+    method:'POST',body:JSON.stringify({lineId,expectedUpdatedAt}),
+    verifySnapshot:payload=>{
+      verifyOrderState(payload,parentOrderId,['formed','paid','received']);
+      if(payload.orders?.find(row=>row.orderId===orderId)?.undoTransferLineIds?.includes(lineId))
+        throw Error('Сервер не подтвердил отмену переноса.');
+    },
+  });
+}
+
 export function receiveReconciledInventoryOrder(orderId,{receivedAt,storageLocationId,discrepancies,expectedUpdatedAt}) {
   return inventoryRequest(`${purchaseOrderPath(orderId)}/receive`, {
     method:'POST',body:JSON.stringify({receivedAt,storageLocationId,discrepancies,expectedUpdatedAt}),

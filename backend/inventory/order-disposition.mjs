@@ -4,7 +4,8 @@ const key=line=>JSON.stringify([txt(line.itemId),txt(line.offerId),txt(line.sku)
 const qty=value=>Number.isSafeInteger(value)&&value>0&&value<=100000;
 
 // Rules live here; persistence must apply the plan in one transaction.
-export function planOrderDisposition({stage,order,followUp=null,entries,stockItems=[]}){
+export function planOrderDisposition({stage,order,followUp=null,entries,stockItems=[],line,details}){
+  if(stage==='undo')return undoOrderDeferral(order,followUp,line,details);
   if(stage!=='before-payment'&&stage!=='receipt')throw Error('Неизвестный этап заказа.');
   const received=stage==='receipt';
   if(order?.status!==(received?'paid':'formed')||!txt(order.orderId)||!txt(order.supplier)||
@@ -31,7 +32,9 @@ export function planOrderDisposition({stage,order,followUp=null,entries,stockIte
   const next=(followUp?.lines||[]).map(line=>({...line}));
   const rowByKey=new Map(next.map(line=>[key(line),line]));
   const remaining=[],actual=[],claims=[],differences=[];
+  let position=-1;
   for(const [id,line] of originals){
+    position++;
     const absent=missing.get(id), left=Number(line.packages)-(absent?.packages??0);
     if(left>0)(received?actual:remaining).push({...line,id,packages:left});
     if(!absent)continue;
@@ -49,6 +52,7 @@ export function planOrderDisposition({stage,order,followUp=null,entries,stockIte
     const amount=received&&!replacement?Math.round(Number(line.packPrice)*absent.packages*100)/100:0;
     differences.push({lineId:id,itemId:line.itemId,name:line.name,packages:absent.packages,
       kind:received?'shortage':'unavailable',amount,
+      ...(!received?{undoSource:{...line,position,packages:absent.packages}}:{}),
       ...(replacement?{replacementItemId:replacement.itemId,replacementName:replacement.name}:{})});
     if(replacement)actual.push({id:'replacement:'+id,itemId:replacement.itemId,name:replacement.name,
       unit:replacement.unit,packages:absent.packages,packPrice:Number(line.packPrice),packageSize:replacement.packageQuantity||0,
@@ -60,4 +64,35 @@ export function planOrderDisposition({stage,order,followUp=null,entries,stockIte
     parentOrderId:order.orderId,supplier:order.supplier,orderId:followUp?.orderId||null,
     lines:next,
   }};
+}
+
+function undoOrderDeferral(order,followUp,childLineId,details=[]) {
+  if(!['formed','paid','received'].includes(order?.status)||followUp?.status!=='formed'||order.orderId!==followUp.parentOrderId||
+    !txt(order.supplier)||order.supplier!==followUp.supplier)throw Error('Позиции можно убрать только из неоплаченного допзаказа.');
+  const selected=followUp.lines.find(row=>lineId(row)===txt(childLineId));
+  if(!selected)throw Error('Позиция изменилась. Откройте допзаказ заново.');
+  if(order.status!=='formed'){
+    const followUpLines=followUp.lines.filter(row=>lineId(row)!==txt(childLineId));
+    const remainingDetails=details.filter(row=>row.undoSource?key(row.undoSource)!==key(selected):
+      row.itemId!==selected.itemId||followUpLines.some(line=>line.itemId===selected.itemId));
+    return {restoreOriginal:false,remaining:order.lines,followUpLines,deferredDetails:remainingDetails};
+  }
+  const matched=details.filter(row=>row.kind==='unavailable'&&row.undoSource&&key(row.undoSource)===key(selected));
+  if(!matched.length)throw Error('Нет сохранённых данных для отмены этого переноса.');
+  const original=matched[0].undoSource;
+  const count=matched.reduce((total,row)=>total+Number(row.packages),0);
+  const sameTerms=row=>Number(row.packPrice)===Number(original.packPrice)&&
+    txt(row.unit)===txt(original.unit)&&Number(row.packageSize||0)===Number(original.packageSize||0);
+  if(!qty(count)||count>Number(selected.packages)||matched.some(row=>!sameTerms(row.undoSource)))
+    throw Error('Количество или цена позиции изменились. Перенос не отменён.');
+  const remaining=order.lines.map(row=>({...row}));
+  const inRoot=remaining.find(row=>key(row)===key(original));
+  if(inRoot){
+    if(!sameTerms(inRoot)||!qty(Number(inRoot.packages)+count))
+      throw Error('Количество или цена исходной позиции изменились. Перенос не отменён.');
+    inRoot.packages=Number(inRoot.packages)+count;
+  }else remaining.splice(Math.min(Math.max(0,Number(original.position)||0),remaining.length),0,{...original,packages:count});
+  const followUpLines=followUp.lines.flatMap(row=>lineId(row)!==txt(childLineId)?[row]:
+    Number(row.packages)>count?[{...row,packages:Number(row.packages)-count}]:[]);
+  return {restoreOriginal:true,remaining,followUpLines,deferredDetails:details.filter(row=>!matched.includes(row))};
 }

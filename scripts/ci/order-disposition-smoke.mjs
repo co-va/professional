@@ -43,3 +43,26 @@ assert.equal(none.lines.length,0);
 assert.deepEqual(none.claims.map(row=>row.amount),[125.5,110]);
 assert.equal(none.followUp.orderId,'one-linked-order');
 console.log('PASS: receive the actual substitute, return it independently, and record a wholly missing delivery with no stock movement');
+
+const transferredLine={...followUp.lines[0],id:'child-line'};
+const reversibleChild={...followUp,lines:[transferredLine]};
+const undo=plan({stage:'undo',order:{...order,lines:earlier.remaining},followUp:reversibleChild,
+  line:'child-line',details:earlier.differences});
+assert.deepEqual(undo.remaining.map(row=>[row.itemId,row.packages,row.packPrice]),[['8C',2,125.5],['6N',1,110]]);
+assert.deepEqual(undo.followUpLines,[]);
+assert.deepEqual(undo.deferredDetails,[]);
+const removing=plan({stage:'undo',order:paid,followUp:reversibleChild,line:'child-line',details:earlier.differences});
+assert.equal(removing.restoreOriginal,false);
+assert.deepEqual(removing.remaining,paid.lines);
+assert.deepEqual(removing.followUpLines,[]);
+assert.deepEqual(removing.deferredDetails,[]);
+assert.throws(()=>plan({stage:'undo',order:paid,followUp:{...reversibleChild,status:'paid'},line:'child-line',details:earlier.differences}),/неоплаченного/);
+assert.throws(()=>plan({stage:'undo',order:{...order,lines:earlier.remaining},followUp:reversibleChild,
+ line:'child-line',details:[missing.differences[0]]}),/Нет сохранённых/);
+const two=plan({stage:'before-payment',order,entries:[{lineId:'a',packages:2},{lineId:'b',packages:1}]});
+const twoChild={...two.followUp,orderId:'followup',status:'formed',lines:two.followUp.lines.map((row,i)=>({...row,id:'c'+i}))};
+const oneUndo=plan({stage:'undo',order:{...order,lines:[]},followUp:twoChild,line:'c0',details:two.differences});
+assert.deepEqual(oneUndo.remaining.map(row=>[row.itemId,row.packages,row.packPrice]),[['8C',2,125.5]]);
+assert.deepEqual(oneUndo.followUpLines.map(row=>row.itemId),['6N']);
+assert.deepEqual(oneUndo.deferredDetails.map(row=>row.itemId),['6N']);
+console.log('PASS: undo one unpaid transfer, keep other rows, restore exact price and remove only the undone facts');

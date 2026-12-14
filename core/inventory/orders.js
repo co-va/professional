@@ -28,7 +28,7 @@ import {
 import {
   createInventoryPurchaseOrder, updateInventoryPurchaseOrder, updateInventoryPurchaseOrderNote, correctInventoryPurchaseOrder,
   deleteInventoryPurchaseOrder, payInventoryPurchaseOrder, cancelInventoryPurchaseOrderPayment, cancelReceivedInventoryPurchaseOrder,
-  receiveInventoryPurchaseOrder, receiveReconciledInventoryOrder, deferInventoryOrderPositions, loadInventory,
+  receiveInventoryPurchaseOrder, receiveReconciledInventoryOrder, deferInventoryOrderPositions, undoDeferredInventoryOrderPosition, loadInventory,
 } from './service.js';
 import { loadWalletCatalog } from '../runtime/auxiliary-state.js';
 import { openInventoryOrderExportMenu, ORDER_SHARE_ICON } from './order-export.js';
@@ -92,7 +92,11 @@ const orderItemBalance = item => {
 };
 const dateLabel = value => value ? new Date(value).toLocaleDateString('ru-RU') : '';
 const statusLabel = status => ({ formed: 'Сформирован', paid: 'Оплачен', received: 'Получен' }[status] || status);
-export const orderNumber = id => getInventoryOrder(id)?.displayNumber||String(id || '').replaceAll('-', '').slice(0, 12).toUpperCase();
+export const orderNumber = id => {
+  const number=String(getInventoryOrder(id)?.displayNumber||'');
+  return number?number.replace(/^\d+(?=-|$)/,part=>part.padStart(6,'0')):
+    String(id || '').replaceAll('-', '').slice(0,12).toUpperCase();
+};
 // Order lines retain their name in Core. Use available catalog article/barcode
 // only as secondary supplier information: never show internal warehouse rank.
 // Canonical dense List rows for a supplier document, not V2 entity cards.
@@ -1826,7 +1830,7 @@ function openInventoryOrderInvoice(root, orderId, onSaved = () => {}, companies 
   sync();return layer;
 }
 
-function openInventoryOrderZ(root, orderId) {
+function openInventoryOrderZ(root, orderId, onLinkedChange=null) {
   let order = getInventoryOrder(orderId);
   if (!order) return;
   const desktop=inventoryDesktop(root);
@@ -2268,6 +2272,43 @@ function openInventoryOrderZ(root, orderId) {
     });
   };
 
+  const undoLabel=(saved)=>saved.undoTransferMode==='remove'?'Убрать из допзаказа':'Отменить перенос';
+  const undoControl=(saved,line,index)=>compactButton({kind:'remove',
+    data:'data-order-undo-line="'+index+'" title="'+undoLabel(saved)+'"',aria:undoLabel(saved)+': '+line.name,disabled:busy});
+  const undoTransfer=(index)=>{
+    const saved=current(),line=saved?.lines?.[index];
+    if(busy||!saved?.parentOrderId||!saved.undoTransferLineIds?.includes(line?.lineId))return;
+    const removing=saved.undoTransferMode==='remove';
+    const verb=removing?'Убрать позицию':'Отменить перенос';
+    const tip=removing?'Позиция исчезнет только из допзаказа. Исходный заказ и оплата не изменятся.':'Позиция вернётся в исходный заказ.';
+    const popup=mountModal(document.body,modal(
+      '<p>'+tip+' Если допзаказ опустеет, он исчезнет.</p>'+
+      '<p class="form-error" data-order-undo-error role="alert" hidden></p>'+
+      actionBlock(button(verb,{variant:'delete-outline',data:'data-order-undo-confirm'})+
+        button('Не отменять',{variant:'secondary',data:'data-order-undo-dismiss'})),
+      {title:verb+'?',variant:'x',surface:'app'}));
+    const submit=popup?.querySelector('[data-order-undo-confirm]');
+    popup?.querySelector('[data-order-undo-dismiss]')?.addEventListener('click',()=>popup.v2Close?.());
+    submit?.addEventListener('click',async()=>{
+      if(busy)return;
+      busy=true;submit.disabled=true;
+      try{
+        await undoDeferredInventoryOrderPosition(orderId,saved.parentOrderId,line.lineId,saved.updatedAt);
+        busy=false;popup.v2Close?.();
+        if(current()){saveAndRefresh();onLinkedChange?.();}
+        else{
+          layer.v2Close?.();
+          if(onLinkedChange)onLinkedChange();
+          else{refreshOrderList(root);if(getInventoryOrder(saved.parentOrderId))openInventoryOrderZ(root,saved.parentOrderId);}
+        }
+      }catch(error){
+        busy=false;submit.disabled=false;
+        const message=popup.querySelector('[data-order-undo-error]');
+        message.textContent=String(error.message||error);message.hidden=false;
+      }
+    });
+  };
+
   const render = () => {
     order = current();
     if (!order) return;
@@ -2339,7 +2380,7 @@ function openInventoryOrderZ(root, orderId) {
     summary.querySelectorAll('[data-order-related-link]').forEach(control=>control.addEventListener('click',async()=>{
       const ref=orderLinks[Number(control.dataset.orderRelatedLink)];
       if(!ref||busy)return;
-      if(ref.kind==='order')openInventoryOrderZ(layer,ref.id);
+      if(ref.kind==='order')openInventoryOrderZ(layer,ref.id,()=>{if(layer.isConnected)saveAndRefresh();});
       else {
         const {openMovementDetails}=await import('./inventory.js');
         if(layer.isConnected)openMovementDetails(layer,ref.id);
@@ -2426,12 +2467,13 @@ function openInventoryOrderZ(root, orderId) {
         {key:'price',label:'Цена',render:({line,index})=>draft?numeric(line,index,'packPrice'):escapeHtml(Number(line.packPrice)>0?rubles(line.packPrice):'')},
         {key:'total',label:'Сумма',render:({line,index})=>{
           const value='<span data-order-z-total="'+index+'">'+escapeHtml(total(line))+'</span>';
-          if(!deferHere)return value;
-          return '<div data-order-total-with-transfer>'+value+
-            compactButton({kind:'order-defer',data:'data-order-z-defer="'+index+'"',aria:'Перенести '+line.name,
-              disabled:busy||!canTransfer(order)})+'</div>';
+          const undo=order.undoTransferLineIds?.includes(line.lineId);
+          if(!deferHere&&!undo)return value;
+          const control=undo?undoControl(order,line,index):
+            compactButton({kind:'order-defer',data:'data-order-z-defer="'+index+'"',aria:'Перенести '+line.name,disabled:busy||!canTransfer(order)});
+          return '<div data-order-total-with-transfer>'+value+control+'</div>';
         }},
-        ...(draft&&(editableReceiving()||formed&&!usesLinkedTransfer(order))?[removeColumn]:[]),
+        ...(draft&&(editableReceiving()||formed&&!order.parentOrderId&&!usesLinkedTransfer(order))?[removeColumn]:[]),
       ],'Заказ').replace('data-inventory-table','data-inventory-table data-v2-body-scrollport');
       syncDesktopTotals();
       const band=summary.querySelector('[data-order-column-totals]');
@@ -2477,6 +2519,8 @@ function openInventoryOrderZ(root, orderId) {
         if(event.key==='Enter'&&/^orderZ-/.test(event.target?.name||'')){event.preventDefault();event.target.blur();}
       };
       itemsList.onclick=event=>{
+        const undo=event.target.closest?.('[data-order-undo-line]');
+        if(undo){undoTransfer(Number(undo.dataset.orderUndoLine));return;}
         const defer=event.target.closest?.('[data-order-z-defer]');
         if(defer){if(!dirty()||!desktop)void transferLinked(new Set([Number(defer.dataset.orderZDefer)]));
           else void saveInline().then(ok=>{if(ok)return transferLinked(new Set([Number(defer.dataset.orderZDefer)]));});
@@ -2501,6 +2545,7 @@ function openInventoryOrderZ(root, orderId) {
         }
         if(isDraftOrder(order)&&!order.parentOrderId)row.insertAdjacentHTML('beforeend',compactButton({kind:'order-defer',
           data:'data-order-mobile-defer="'+index+'"',aria:'Перенести '+name,disabled:busy||!canTransfer(order)}));
+        if(order.undoTransferLineIds?.includes(line.lineId))row.insertAdjacentHTML('beforeend',undoControl(order,line,index));
         if(editableReceiving()){
           const label=row.querySelector('.ui-list__secondary')||row.querySelector('.ui-list__title');
           if(label)label.innerHTML=inventoryRowButton(name,'data-order-mobile-replace',index);
@@ -2509,6 +2554,8 @@ function openInventoryOrderZ(root, orderId) {
         }
       });
       itemsList.onclick=event=>{
+        const undo=event.target.closest?.('[data-order-undo-line]');
+        if(undo){undoTransfer(Number(undo.dataset.orderUndoLine));return;}
         const defer=event.target.closest?.('[data-order-mobile-defer]');
         if(defer){void transferLinked(new Set([Number(defer.dataset.orderMobileDefer)]));return;}
         const shortage=event.target.closest?.('[data-order-mobile-shortage]');

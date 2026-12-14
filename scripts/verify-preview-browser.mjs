@@ -572,8 +572,23 @@ try {
         source.lines=plan.remaining;source.followUpOrderId='linked-follow-up-91';
         source.total=plan.remaining.reduce((sum,line)=>sum+line.packages*line.packPrice,0);
         source.updatedAt='2026-01-03T10:01:00Z';
-        smokeStock.orders.push({...plan.followUp,orderId:source.followUpOrderId,status:'formed',displayNumber:'001-01',
-          createdAt:source.updatedAt,updatedAt:source.updatedAt,reconciliationSupported:true,deferredDetails:plan.differences,total:0});
+        const linkedLines=plan.followUp.lines.map((row,i)=>({...row,id:'linked-line-'+i,lineId:'linked-line-'+i}));
+        smokeStock.orders.push({...plan.followUp,lines:linkedLines,orderId:source.followUpOrderId,status:'formed',displayNumber:'001-01',
+          createdAt:source.updatedAt,updatedAt:source.updatedAt,reconciliationSupported:true,deferredDetails:plan.differences,
+          undoTransferLineIds:linkedLines.map(row=>row.lineId),total:0});
+        return r.fulfill({status:200,json:smokeStock});
+      }
+      if(combinedFixture&&url.pathname.endsWith('/inventory/orders/linked-follow-up-91/undo-defer')&&r.request().method()==='POST'){
+        const child=smokeStock.orders.find(row=>row.orderId==='linked-follow-up-91');
+        const source=smokeStock.orders.find(row=>row.orderId===child.parentOrderId);
+        const body=r.request().postDataJSON();
+        assert.equal(body.expectedUpdatedAt,child.updatedAt);
+        const plan=planOrderDisposition({stage:'undo',order:source,followUp:child,line:body.lineId,details:child.deferredDetails});
+        assert.deepEqual(plan.deferredDetails,[]);
+        source.lines=plan.remaining.map((row,i)=>({...row,id:'restored-line-'+i,lineId:'restored-line-'+i}));
+        source.followUpOrderId='';
+        source.total=plan.remaining.reduce((sum,row)=>sum+row.packages*row.packPrice,0);
+        smokeStock.orders=smokeStock.orders.filter(row=>row!==child);
         return r.fulfill({status:200,json:smokeStock});
       }
       if(combinedFixture&&/\/inventory\/orders\/77881234-9abc-4def-8123-123456789ab\d+\/receive$/.test(url.pathname)&&r.request().method()==='POST'){
@@ -2284,8 +2299,22 @@ try {
   await draftChecks.first().uncheck();
   await desktopOrder.locator('[data-order-z-pay]').waitFor({state:'visible'});
   await desktopOrder.locator('[data-order-z-defer="0"]').click();
-  await desktopOrder.locator('[data-order-related-link]').filter({hasText:'001-01'}).waitFor({state:'visible'});
+  const linkedControl=desktopOrder.locator('[data-order-related-link]').filter({hasText:'000001-01'});
+  await linkedControl.waitFor({state:'visible'});
   assert.equal(reconciliationFixture.lines.length,1);
+  await linkedControl.click();
+  const linkedDocument=desktopOrder.last();
+  const undoLine=linkedDocument.locator('[data-order-undo-line]');
+  await undoLine.click();
+  await desktopPage.locator('[data-order-undo-confirm]').click();
+  await linkedControl.waitFor({state:'detached'});
+  assert.equal(await desktopOrder.count(),1,'Undo returns to the existing original document, not a duplicate');
+  assert.deepEqual(reconciliationFixture.lines.map(row=>[row.itemId,row.packages,row.packPrice]),
+    [['smoke-stock-a',2,130],['smoke-stock-b',1,155]]);
+  assert.ok(!smokeStock.orders.some(row=>row.parentOrderId===reconciliationId));
+  assert.equal(smokeStock.supplierClaims?.length||0,0,'Undo does not create a claim');
+  await desktopOrder.locator('[data-order-z-defer="0"]').click();
+  await linkedControl.waitFor({state:'visible'});
   assert.equal(smokeStock.supplierClaims?.length||0,0,'Pre-payment transfer does not create supplier debt');
   reconciliationFixture.reconciliationSupported=true;
   await captureFixturePayment('Д-02',false,desktopOrder,true,desktopPage);
