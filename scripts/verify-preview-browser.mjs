@@ -1835,7 +1835,7 @@ try {
   const editorRows=orderEditor.locator('table tbody tr');
   const editorSave=page.locator('[data-v2-q-header] [data-inventory-invoice-save]');
   assert.equal(await editorSave.isVisible(),false);
-  const orderAdd=page.locator('[data-v2-q-header] [data-order-editor-add] button[data-ui-select-trigger]');
+  const orderAdd=page.locator('[data-v2-q-header] [data-order-editor-add] button[data-order-editor-add-open]');
   assert.equal(await orderAdd.getAttribute('aria-label'),'Добавить позицию');
   assert.equal(await orderAdd.locator('svg').count(),1,'Standard plus, not a full-width text selector');
   assert.equal(await orderAdd.evaluate(el=>!el.classList.contains('ui-button--secondary')&&!el.classList.contains('ui-button--pearl')),true,'Plus is the dark action in an untouched editor');
@@ -1869,7 +1869,10 @@ try {
   assert.equal(await orderAdd.evaluate(el=>el.classList.contains('ui-button--pearl')),true,'Plus stays available but Save is the one dark action when dirty');
   const addOrderStock=async()=>{
     await orderAdd.click();
-    await page.locator('[data-ui-selector] [data-ui-select-option][data-value="smoke-stock-b"]').click();
+    const pick=page.locator('[data-order-stock-picker]');
+    await pick.locator('[data-order-stock-search]').fill('оксидант');
+    assert.equal(await pick.locator('thead').count(),0);
+    await pick.locator('[data-order-stock-choice="smoke-stock-b"]').click();
     assert.equal(await editorRows.count(),2);
   };
   await addOrderStock();
@@ -2111,12 +2114,14 @@ try {
   await Promise.all([desktopPage.waitForResponse(response=>response.request().method()==='PUT'&&response.url().endsWith(desktopOrderId)),(async()=>{await unitPrice.fill('140');await unitPrice.press('Enter');})()]);
   assert.equal(draftFixture().lines[0].packPrice,140);
   await desktopOrder.locator('[data-order-z-add]').click();
-  const addSearch=desktopPage.locator('[data-ui-selector] [data-ui-selector-search]');
+  const desktopPicker=desktopPage.locator('[data-order-stock-picker]');
+  const addSearch=desktopPicker.locator('[data-order-stock-search]');
   await addSearch.waitFor({state:'visible'});
   await addSearch.fill('Позиция для заказа');
-  const extraOption=desktopPage.locator('[data-ui-selector] [data-ui-select-option][data-value="smoke-order-extra"]');
+  const extraOption=desktopPicker.locator('[data-order-stock-choice="smoke-order-extra"]');
   assert.ok(await extraOption.isVisible());
-  assert.equal(await desktopPage.locator('[data-order-add-options]').count(),0);
+  assert.ok(await desktopPicker.locator('thead').isVisible());
+  assert.ok(await desktopPicker.locator('[data-order-stock-sort]').isVisible());
   await Promise.all([desktopPage.waitForResponse(response=>response.request().method()==='PUT'&&response.url().endsWith(desktopOrderId)),extraOption.click()]);
   assert.equal(draftFixture().lines.length,3);
   await Promise.all([desktopPage.waitForResponse(response=>response.request().method()==='PUT'&&response.url().endsWith(desktopOrderId)),desktopLines.locator('[data-order-z-remove]').last().click()]);
@@ -2147,8 +2152,8 @@ try {
   await paidRemove.click();
   assert.equal(await desktopLines.locator('tbody tr').count(),1);
   await desktopOrder.locator('[data-order-z-add]').click();
-  await desktopPage.locator('[data-ui-selector-search]').fill('оксидант');
-  await desktopPage.locator('[data-ui-select-option][data-value="smoke-stock-b"]').click();
+  await desktopPicker.locator('[data-order-stock-search]').fill('оксидант');
+  await desktopPicker.locator('[data-order-stock-choice="smoke-stock-b"]').click();
   assert.equal(await desktopLines.locator('tbody tr').count(),2);
   await desktopLines.locator('[name="orderZ-packPrice-1"]').fill('155');
   // Return to the original draft with the same order and payment before receipt.
