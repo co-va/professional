@@ -25,10 +25,10 @@ import {
   v2ListEntries,
 } from '../../ui/ui.js';
 import { readOnlyReceipt } from '../../ui/receipt/index.js';
-import { SALE_ICON, CONSUMABLES_ICON, OPERATIONS_MENU_ICON } from '../../ui/buttons/index.js';
+import { CLIENT_PROFILE_ICON, SALE_ICON, CONSUMABLES_ICON, OPERATIONS_MENU_ICON } from '../../ui/buttons/index.js';
 import { workplaceForId } from '../workplace-time.js';
 import { getProfile } from '../profile/data.js';
-import { indexCreationAccounts, recordCreationDetails } from '../../journal/record-origin.js';
+import { indexCreationPeople, recordCreationDetails } from '../../journal/record-origin.js';
 import { getAllPeople, getIdentityOwner } from '../people/data.js';
 import { listPersonDeposits, loadDepositPrograms } from '../loyalty/deposit/data.js';
 import { collectPersonLoyaltyCards } from '../loyalty/index.js';
@@ -775,8 +775,8 @@ export function openRecordView(record, {
     const cancelled = source.status === 'cancelled';
     const canOpenConsumables = capabilities.consumables && !readOnlyHistory && !cancelled && procedures.length > 0;
     const canOpenSale = capabilities.sale && !cancelled && !readOnlyHistory;
-    const clientProfile = capabilities.personHistory && !readOnlyHistory ? compactButton({
-      kind: 'client', className: 'record-profile-control', data: 'data-record-client-profile title="Профиль клиента"', aria: 'Профиль клиента', disabled: !personKey,
+    const clientProfile = capabilities.personHistory && !readOnlyHistory ? button(CLIENT_PROFILE_ICON, {
+      variant: 'secondary', className: 'record-profile-control', data: 'data-record-client-profile title="Профиль клиента"', aria: 'Профиль клиента', disabled: !personKey,
     }) : '';
     const info = context === 'professional' && !readOnlyHistory ? compactButton({
       kind: 'info', className: 'record-info-control', data: 'data-record-booking-info title="О записи" aria-haspopup="dialog"', aria: 'О записи',
@@ -904,13 +904,13 @@ export function openRecordView(record, {
       const details = recordCreationDetails(current, {
         createdEvent: getRecordEvents(current.id).find(event => event.type === 'created'),
         profile: getProfile(),
-        peopleByAccount: indexCreationAccounts(getAllPeople()),
+        people: indexCreationPeople(getAllPeople()),
         timeZone: recordWorkplaceTimeZone(current),
       });
       const day = /^\d{4}-\d{2}-\d{2}$/.test(details.date) ? fullDateLabel(details.date) : details.date;
       const moment = [day, details.time].filter(Boolean).join(' в ');
       const facts = [
-        ['Кто записал', details.name || 'Не указан'],
+        ['Запись', details.displayName],
         ['Когда', moment || 'Не указано'],
         ['Канал', details.channel || 'Не указан'],
       ];

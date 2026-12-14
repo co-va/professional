@@ -1,5 +1,7 @@
 import { escapeHtml } from '../utils/escape-html.js';
 
+export const CLIENT_PROFILE_ICON = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="7.5" r="3.3"/><path d="M5 20v-1a7 7 0 0 1 14 0v1"/></svg>';
+
 export const ADD_ICON = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
 
 // Desktop Excel entry uses the same symbol in every business module.
@@ -81,8 +83,8 @@ export function button(label, { className = '', data = '', type = 'button', aria
 // Kind changes presentation only; data/aria remain owned by the caller.
 const SETTINGS_ICON = '<svg class="mini-card__record-action-icon" viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.5 2.5h3l.6 2.2 2.1.9 2-.9 2.1 2.1-.9 2 .9 2.1 2.2.6v3l-2.2.6-.9 2.1.9 2-2.1 2.1-2-.9-2.1.9-.6 2.2h-3l-.6-2.2-2.1-.9-2 .9-2.1-2.1.9-2-.9-2.1-2.2-.6v-3l2.2-.6.9-2.1-.9-2 2.1-2.1 2 .9 2.1-.9Z"/><circle cx="12" cy="12" r="3"/></svg>';
 export function compactButton({ kind = 'add', symbol = '', className = '', data = '', aria = '', disabled = false } = {}) {
-  const variant = ['add', 'remove', 'info', 'copy', 'settings', 'repeat', 'card', 'previous', 'next', 'document', 'history', 'payment', 'filter', 'sort', 'group', 'storage', 'edit', 'columns', 'bulk', 'hidden', 'profile', 'client', 'programs', 'program-copy'].includes(kind) ? kind : 'info';
-  const labels = { add: 'Добавить', remove: 'Удалить', info: 'Информация', copy: 'Скопировать', settings: 'Настроить', repeat: 'Повторить', card: 'Действие карты', previous: 'Предыдущая дата', next: 'Следующая дата', document: 'Документы', history: 'История', payment: 'Платёж / Возврат', filter: 'Фильтр', sort: 'Сортировка', group: 'Группы', storage: 'Склад', edit: 'Редактировать', columns: 'Столбцы таблицы', bulk: 'Операции с выбранными позициями', hidden: 'Скрытые позиции', profile: 'Профиль', client: 'Профиль клиента', programs: 'Программы', 'program-copy':'Дублирование программы' };
+  const variant = ['add', 'remove', 'info', 'copy', 'settings', 'repeat', 'card', 'previous', 'next', 'document', 'history', 'payment', 'filter', 'sort', 'group', 'storage', 'edit', 'columns', 'bulk', 'hidden', 'profile', 'programs', 'program-copy'].includes(kind) ? kind : 'info';
+  const labels = { add: 'Добавить', remove: 'Удалить', info: 'Информация', copy: 'Скопировать', settings: 'Настроить', repeat: 'Повторить', card: 'Действие карты', previous: 'Предыдущая дата', next: 'Следующая дата', document: 'Документы', history: 'История', payment: 'Платёж / Возврат', filter: 'Фильтр', sort: 'Сортировка', group: 'Группы', storage: 'Склад', edit: 'Редактировать', columns: 'Столбцы таблицы', bulk: 'Операции с выбранными позициями', hidden: 'Скрытые позиции', profile: 'Профиль', programs: 'Программы', 'program-copy':'Дублирование программы' };
   const copyIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="11" height="11" rx="2"></rect><path d="M16 8V7a2 2 0 0 0-2-2H7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h1"></path></svg><span class="small-action-button__done" aria-hidden="true">✓</span>';
   const glyph = variant === 'add' ? '+' : variant === 'remove' ? '×'
     : variant === 'info' ? '<span class="small-action-button__info" aria-hidden="true">i</span>'
@@ -94,7 +96,6 @@ export function compactButton({ kind = 'add', symbol = '', className = '', data 
     : variant === 'group' ? GROUP_ICON
     : variant === 'columns' ? '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="1"/><path d="M9 4v16M15 4v16M3 9h18"/></svg>'
     : variant === 'bulk' ? BULK_ICON
-    : variant === 'client' ? '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="7.5" r="3.3"/><path d="M5 20v-1a7 7 0 0 1 14 0v1"/></svg>'
     : variant === 'profile' ? '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7" cy="8" r="2.2"/><path d="M3.8 14.5c.7-2.1 1.8-3.1 3.2-3.1s2.5 1 3.2 3.1M13 7h7M13 12h7M13 17h7"/></svg>'
     : variant === 'hidden' ? '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3l18 18M10.6 10.6a2 2 0 0 0 2.8 2.8M9.3 5.3A11.5 11.5 0 0 1 12 5c6 0 10 7 10 7a19 19 0 0 1-3 3.7M6.5 6.5C3.6 8.5 2 12 2 12s4 7 10 7a10 10 0 0 0 4.5-1.1"/></svg>'
     : variant === 'storage' ? STORAGE_ICON

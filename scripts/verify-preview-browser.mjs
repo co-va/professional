@@ -3674,6 +3674,8 @@ try {
     {key:'smoke-picker-a',name:'Анна',uei:'R001',phones:[]},
     {key:'smoke-picker-v',name:'Вера',phones:[]},
     {key:'smoke-journal-person',name:'Тестовый клиент',phones:[]},
+    {key:'smoke-booker',name:'Екатерина',surname:'Ружицкая',uei:'R025',phones:['+79995550025']},
+    {key:'smoke-booker-namesake',name:'Екатерина',surname:'Ружицкая',uei:'R026',phones:['+79995550026']},
   ];
   journalDays=[{date:'2026-01-05',workplaceId:'smoke-day-a',from:'09:00',to:'12:00'},{date:'2026-01-07',workplaceId:'smoke-day-b',from:'10:00',to:'13:00'},{date:'2026-01-12',workplaceId:'smoke-day-a',from:'06:00',to:'23:00'}];
   journalTestProcedures=[{id:'smoke-journal-service',name:'Тестовая услуга записи',duration:30,cost:1000,workplaces:[{workplaceId:'smoke-day-b'}]},{id:'smoke-airtouch',name:'Тестовая сложная окраска',duration:0,cost:10000,workplaces:[]}];
@@ -4488,7 +4490,7 @@ try {
   journalPriceSettlement={items:[{sourceType:'procedure',sourceId:'smoke-color',name:'Окраска',price:10000,pricePercent:20,planAmount:8000}],serviceTotal:10000,planTotal:8000};
   journalTestRecords=[{id:'smoke-price-record',workplaceId:'smoke-day-a',date:'2026-01-05',from:'09:00',to:'12:00',
     source:'online-booking',createdAt:'2026-01-02T10:32:00Z',
-    createdBy:{type:'booking',booker:{name:'Екатерина'},bookingSessionId:'smoke-booked-for-another'},
+    createdBy:{type:'booking',booker:{name:'Екатерина Ружицкая',phone:'+79995550025'},bookingSessionId:'smoke-booked-for-another'},
     person:{key:'smoke-journal-person',name:'Тестовый клиент'},procedures:[{id:'smoke-color',name:'Окраска',duration:120,cost:10000},{id:'smoke-cut',name:'Стрижка',duration:60,cost:7000}]}];
   const openPriceRecord=async({paid=false,workspace='smoke-day-a'}={})=>{
     await page.reload({waitUntil:'domcontentloaded',timeout:60000});
@@ -4535,11 +4537,11 @@ try {
   await openPriceRecord();
   await existingRecordQ.getByText('Борис',{exact:false}).first().waitFor({state:'visible'});
   const verifyBookingInfo=async()=>{
-    assert.equal(await existingRecordQ.getByText('Кто записал:',{exact:true}).count(),0,'No origin paragraph in the visit card');
+    assert.equal(await existingRecordQ.getByText('Запись:',{exact:true}).count(),0,'No origin paragraph in the visit card');
     await existingRecordQ.locator('[data-record-booking-info]').click();
     const bookingOrigin=page.locator('[data-record-booking-origin]');
-    assert.match(await bookingOrigin.innerText(), /Екатерина[\s\S]*02\.01\.2026[\s\S]*По ссылке/);
-    assert.doesNotMatch(await bookingOrigin.innerText(), /Борис|05\.01\.2026/);
+    assert.match(await bookingOrigin.innerText(), /R025 Екатерина Ружицкая[\s\S]*02\.01\.2026[\s\S]*По ссылке/);
+    assert.doesNotMatch(await bookingOrigin.innerText(), /Борис|R026|R002|05\.01\.2026/);
     await bookingOrigin.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
     await existingRecordQ.locator('[data-record-client-profile]').click();
     const profile=page.locator('.people-overview-q,.people-desktop-overview-q').last();

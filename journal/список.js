@@ -12,7 +12,7 @@ import { getRecordPaymentState } from '../core/finance/index.js';
 import { getAllRecordEvents, getRecordsInRange } from '../core/record/index.js';
 import { getPeople } from '../core/people/data.js';
 import { getProfile } from '../core/profile/data.js';
-import { indexCreationAccounts, recordCreationDetails } from './record-origin.js';
+import { indexCreationPeople, recordCreationDetails } from './record-origin.js';
 import { isRecordCompletedSide, recordActivityTime, recordAppointmentTime, recordListStatusClass } from '../core/record/index.js';
 import { recordCriteria } from './record-criteria.js';
 
@@ -147,7 +147,7 @@ function renderDesktopRows(root, items, workplaces, focused, narrowed, workplace
   const profile=records.length?getProfile():null;
   const people=records.length?getPeople():[];
   const peopleById=new Map(people.map(person=>[String(person.key),person]));
-  const peopleByAccount=indexCreationAccounts(people);
+  const creationPeople=indexCreationPeople(people);
   const createdByRecord=new Map();
   if(records.length)for(const event of getAllRecordEvents()){
     if(event.type!=='created')continue;
@@ -163,11 +163,11 @@ function renderDesktopRows(root, items, workplaces, focused, narrowed, workplace
     const origin=recordCreationDetails(value,{
       createdEvent:createdByRecord.get(String(recordId(value))),
       owner:peopleById.get(String(value.personKey||value.person?.key||'')),
-      profile,peopleByAccount,timeZone:zone,
+      profile,people:creationPeople,timeZone:zone,
     });
     const creationDate=/^\d{4}-\d{2}-\d{2}$/.test(origin.date)?shortDate(origin.date):origin.date;
     return {
-      author:origin.displayName||'—',created:[creationDate,origin.time].filter(Boolean).join(' – '),
+      author:origin.name||'Не указан',created:[creationDate,origin.time].filter(Boolean).join(' – '),
       kind,id:recordId(value),workplace:workplaceNames.get(String(value.workplaceId)),date:shortDate(value.date),time:[value.from,value.to].filter(Boolean).join(' – '),
       name:recordPersonDisplay(value).title,phone:value.person?.phone || '',
       services:(Array.isArray(value.procedures)?value.procedures:[]).map(item=>item.name||item.title||'').filter(Boolean).join(', '),
