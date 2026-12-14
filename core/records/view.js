@@ -776,7 +776,7 @@ export function openRecordView(record, {
     const canOpenConsumables = capabilities.consumables && !readOnlyHistory && !cancelled && procedures.length > 0;
     const canOpenSale = capabilities.sale && !cancelled && !readOnlyHistory;
     const clientProfile = capabilities.personHistory && !readOnlyHistory ? compactButton({
-      kind: 'profile', className: 'record-profile-control', data: 'data-record-client-profile title="Профиль клиента"', aria: 'Профиль клиента', disabled: !personKey,
+      kind: 'client', className: 'record-profile-control', data: 'data-record-client-profile title="Профиль клиента"', aria: 'Профиль клиента', disabled: !personKey,
     }) : '';
     const info = context === 'professional' && !readOnlyHistory ? compactButton({
       kind: 'info', className: 'record-info-control', data: 'data-record-booking-info title="О записи" aria-haspopup="dialog"', aria: 'О записи',
