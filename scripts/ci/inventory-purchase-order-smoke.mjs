@@ -208,7 +208,7 @@ assert.equal(orderPriceInput(''), null);
 assert.ok(Number.isNaN(orderPriceInput('-20')));
 assert.match(orderSource, /packPrice: price \?\? 0/,
   'Invoice line price must persist on the saved purchase order');
-assert.match(orderSource, /if\(replacePrice\|\|!\(Number\(line.packPrice\)>0\)\)/,
+assert.match(orderSource, /packPrice=!\(Number\(line.packPrice\)>0\)&&price>0\?price:line.packPrice/,
   'Editing a saved order must not silently replace its previous invoice price');
 assert.match(orderSource, /data-inventory-order-refresh-prices/,
   'Only explicit action may refresh invoice numbers from the supplier price list');
@@ -227,10 +227,11 @@ assert.match(z2Code, /displayLines.map\(supplierOrderLine\)/);
 assert.match(z2Code, /className:\s*'ui-list--dense'/);
 assert.match(z2Code, /orderNumber\(orderId\)/);
 assert.match(z2Code, /displayLines.reduce\(\(total, line\) => total \+ Number\(line.packages/);
-assert.match(z2Code, /id:'edit',label:'Редактор'[^\n]*openInventoryOrderInvoice/);
+assert.doesNotMatch(z2Code, /openInventoryOrderInvoice|id:'edit',label:'Редактор'/);
+assert.match(z2Code, /mobileInlineTableMarkup/);
 assert.match(z2Code, /id:'pay',label:'Оплатить'/);
-assert.match(z2Code, /current\(\)\?\.status!=='formed'\)return;\s*const popup/);
-assert.match(z2Code, /\[data-order-z-delete\]'\)\)openDeleteQ\(\)/);
+assert.match(z2Code, /current\(\)\?\.status!=='formed'\|\|!allOrderLinesSelected\(\)\)return;/);
+assert.match(z2Code, /data-order-selection-delete-confirm/);
 assert.match(z2Code, /id:'receive',label:'Получен'/);
 assert.doesNotMatch(z2Code, /data-inventory-order-z-add|data-inventory-order-z-actions|data-inventory-order-z-search/);
 assert.doesNotMatch(z2Code, /v2ListEntry\(/);
