@@ -2400,7 +2400,7 @@ function openInventoryOrderZ(root, orderId) {
       const total=line=>Number(line.packPrice)>0&&Number(line.packages)>0?rubles(lineTotal(line)):'';
       const deferHere=isDraftOrder(order)&&!order.parentOrderId;
       const removeColumn={key:'remove',label:'',narrow:true,render:({line,index})=>deferHere
-        ?button(ORDER_DEFER_ICON,{variant:'secondary',data:'data-order-z-defer="'+index+'"',aria:'Перенести '+line.name,
+        ?button(ORDER_DEFER_ICON,{variant:'secondary',className:'order-inline-defer',data:'data-order-z-defer="'+index+'"',aria:'Перенести '+line.name,
           disabled:busy||!canTransfer(order)})
         :compactButton({
         kind:'remove',data:'data-order-z-remove="'+index+'"',
@@ -2497,7 +2497,7 @@ function openInventoryOrderZ(root, orderId) {
           const label=row.querySelector('.ui-list__secondary')||row.querySelector('.ui-list__title');
           label?.insertAdjacentHTML('afterend','<small data-order-line-result>'+escapeHtml(hint)+'</small>');
         }
-        if(isDraftOrder(order)&&!order.parentOrderId)row.insertAdjacentHTML('beforeend',button(ORDER_DEFER_ICON,{variant:'secondary',
+        if(isDraftOrder(order)&&!order.parentOrderId)row.insertAdjacentHTML('beforeend',button(ORDER_DEFER_ICON,{variant:'secondary',className:'order-inline-defer',
           data:'data-order-mobile-defer="'+index+'"',aria:'Перенести '+name,disabled:busy||!canTransfer(order)}));
         if(editableReceiving()){
           const label=row.querySelector('.ui-list__secondary')||row.querySelector('.ui-list__title');

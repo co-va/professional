@@ -1926,6 +1926,12 @@ try {
   assert.equal(editedOrderWrites[0].lines[0].sku,'ALT-SUPPLIER-NEW');
   const lineChecks=formedDocument.locator('[data-order-document-select]');
   assert.equal(await lineChecks.count(),2);
+  const mobileArrows=formedDocument.locator('[data-order-mobile-defer]');
+  assert.equal(await mobileArrows.count(),2);
+  assert.equal(await mobileArrows.first().evaluate(arrow=>{
+    const css=getComputedStyle(arrow),glyph=arrow.querySelector('svg').getBoundingClientRect();
+    return css.backgroundColor==='rgba(0, 0, 0, 0)'&&parseFloat(css.borderInlineEndWidth)===0&&glyph.width>0&&glyph.width<=16;
+  }),true,'The mobile row arrow is a small glyph, without a frame or fill');
   await lineChecks.last().check();
   assert.equal(await formedDocument.locator('[data-order-action="pay"]').count(),0);
   await formedDocument.locator('[data-order-action="transfer"]').click();
@@ -2252,8 +2258,11 @@ try {
     const check=row.querySelector('.ui-compact-check').getBoundingClientRect();
     const name=row.querySelector('[data-table-column="name"]').getBoundingClientRect();
     const total=row.querySelector('[data-table-column="total"]').getBoundingClientRect();
-    const arrow=row.querySelector('[data-order-z-defer]').getBoundingClientRect();
-    return check.width>0&&arrow.width>0&&check.right<=name.left+2&&arrow.left>=total.right-2;
+    const control=row.querySelector('[data-order-z-defer]');
+    const arrow=control.getBoundingClientRect(),glyph=control.querySelector('svg').getBoundingClientRect();
+    const css=getComputedStyle(control);
+    return check.width>0&&arrow.width>0&&check.right<=name.left+2&&arrow.left>=total.right-2
+      && css.backgroundColor==='rgba(0, 0, 0, 0)'&&parseFloat(css.borderInlineEndWidth)===0&&glyph.width<=16;
   }),true,'The checkbox and arrow sit on opposite edges of the actual table');
   await draftChecks.first().check();
   await desktopOrder.locator('[data-order-z-transfer]').waitFor({state:'visible'});
