@@ -2061,9 +2061,17 @@ try {
   await addOrderStock();
   assert.equal(await inline.locator('[data-order-mobile-remove]').count(),0,'No row-level delete X');
   const selectionMenu=formedDocument.locator('[data-order-action="selection"]');
-  const mobileOrderMenuDelete=page.locator('[data-order-selection-delete]');
+  const mobilePrimary=await formedDocument.locator('[data-order-document-primary] .ui-button').evaluate(node=>{
+    const {width,right}=node.getBoundingClientRect();
+    return {width,right,background:getComputedStyle(node).backgroundColor};
+  });
+  const mobileOrderMenuDelete=page.locator('[data-order-selection-delete].ui-action-delete-text');
   const mobileOrderMenuTransfer=page.locator('[data-order-selection-transfer]');
   await editorRows.last().locator('[data-order-document-select]').check();
+  assert.ok(await selectionMenu.evaluate((node,previous)=>{
+    const {width,right}=node.getBoundingClientRect();
+    return width<=54&&width<previous.width&&Math.abs(right-previous.right)<=1&&getComputedStyle(node).backgroundColor===previous.background;
+  },mobilePrimary),'Selection action keeps the same aligned primary color, but shrinks to the ellipsis');
   await selectionMenu.click();
   await mobileOrderMenuDelete.click();
   await page.locator('[data-order-selection-delete-back]').click();

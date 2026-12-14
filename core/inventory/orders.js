@@ -2179,7 +2179,7 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null) {
       const add=()=>icon('+','Добавить','data-order-z-add');
       if(formed){
         left=plain('profile','Поставщик','data-order-link-open');
-        right=(linked&&order.lines.length?(hasSelection?button('⋯',{variant:'secondary',aria:'Действия с выбранными позициями',
+        right=(linked&&order.lines.length?(hasSelection?button('⋯',{variant:'secondary',className:'ui-button--content-width',aria:'Действия с выбранными позициями',
           data:'data-order-action="selection" aria-haspopup="dialog"'}):secondary('Оплатить','data-order-z-pay')):'')+
           icon(ORDER_SHARE_ICON,'Поделиться','data-order-z-export')+(linked?add():'');
       }else if(order.status==='paid'){
@@ -2439,7 +2439,7 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null) {
     const canMove=canTransfer(fresh)&&(usesLinkedTransfer(fresh)||indexes.size<draft.length);
     const popup=mountModal(anchor,modal('<div class="people-action-menu">'+
       (canMove?button('Перенести',{variant:'secondary',data:'data-order-selection-transfer'}):'')+
-      button('Удалить',{variant:'delete-outline',data:'data-order-selection-delete'})+'</div>',
+      button('Удалить',{variant:'delete-outline',className:'ui-action-delete-text',data:'data-order-selection-delete'})+'</div>',
       {variant:'x',xRole:'action',title:'Действия с выбранными позициями',surface:'app',className:'people-action-popup'}));
     const matches=()=>canSelectOrderLines()&&!busy&&indexes.size===selectedLines.size&&[...indexes].every(index=>selectedLines.has(index));
     popup?.querySelector('[data-order-selection-transfer]')?.addEventListener('click',()=>{
@@ -2503,7 +2503,7 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null) {
     for(const action of actions){
       const popover=['supplier','export','selection'].includes(action.id)?' aria-haspopup="dialog"':'';
       const attrs={data:'data-order-action="'+action.id+'"'+popover,aria:action.label};
-      if(action.id==='selection')controls.selection=button('⋯',{variant:'secondary',...attrs});
+      if(action.id==='selection')controls.selection=button('⋯',{className:'ui-button--content-width',...attrs});
       else if(action.id==='export')controls.white=button(ORDER_SHARE_ICON,{variant:'secondary',...attrs});
       else if(action.id==='supplier-return')controls.white=button(ORDER_RETURN_ICON,{variant:'secondary',...attrs});
       else if(action.id==='add')controls.add=compactButton({kind:'add',...attrs});
