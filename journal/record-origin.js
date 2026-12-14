@@ -99,7 +99,7 @@ export function recordCreationDetails(record,{createdEvent=null,owner={},profile
   let channel = '';
   if (professional) channel = 'Приложение Prof';
   else if (source === 'account-journal'
-    || (source === 'online-booking' && role === 'account' && actor?.bookingSessionId)) channel = 'Приложение Clients';
+    || (source === 'online-booking' && role === 'account' && actor?.bookingSessionId)) channel = 'Приложение User';
   else if (source === 'online-booking' && role === 'booking') channel = 'Ссылка';
   const code=professional||!creator?'':personDisplay(creator).uei;
   return {
