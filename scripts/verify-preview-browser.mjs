@@ -4138,10 +4138,13 @@ try {
   const recordActionsWithoutInfo=recordToolbar.locator('button:not([data-record-booking-info])');
   assert.deepEqual(await recordActionsWithoutInfo.evaluateAll(nodes=>nodes.map(n=>n.getAttribute('aria-label'))),['Профиль клиента','Продажа','Расходники','Действия']);
   for(const size of await recordActionsWithoutInfo.evaluateAll(nodes=>nodes.map(n=>[n.getBoundingClientRect().width,n.getBoundingClientRect().height]))) assert.ok(size.every(value=>Math.abs(value-36)<0.1),'Record toolbar requires 36px buttons: '+JSON.stringify(size));
-  const assertPlainProfile=async()=>assert.equal(await recordToolbar.locator('[data-record-client-profile]').evaluate(node=>{
-    const css=getComputedStyle(node);
-    return css.backgroundColor==='rgba(0, 0, 0, 0)'&&parseFloat(css.borderTopWidth)===0&&css.boxShadow==='none';
-  }),true,'The client profile glyph has neither frame nor fill');
+  const assertPlainProfile=async()=>{
+    const shape=await recordToolbar.locator('[data-record-client-profile]').evaluate(node=>{
+      const css=getComputedStyle(node);
+      return [css.backgroundColor,parseFloat(css.borderTopWidth),css.boxShadow];
+    });
+    assert.deepEqual(shape,['rgba(0, 0, 0, 0)',0,'none'],'The client profile glyph has neither frame nor fill');
+  };
   await assertPlainProfile();
   const checkToolbarSides=async()=>assert.equal(await recordToolbar.evaluate(node=>{
     const profile=node.querySelector('[data-record-client-profile]').getBoundingClientRect();
