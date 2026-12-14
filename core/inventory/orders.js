@@ -2099,7 +2099,7 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null) {
     const invoiceNumber=String(order.supplierInvoiceNumber||'').trim();
     const paidDate=dateLabel(order.paidAt);
     const paymentMeta=invoiceNumber||paidDate?'<p data-order-document-meta data-order-document-payment>'+
-      (invoiceNumber?'<span data-order-document-invoice>Счёт № '+escapeHtml(invoiceNumber)+'</span>':'<span></span>')+
+      (invoiceNumber?'<span data-order-document-invoice>Счёт № '+escapeHtml(invoiceNumber)+'</span>':'<span>Оплачен</span>')+
       (paidDate?'<time data-order-document-paid-date aria-label="Дата оплаты">'+escapeHtml(paidDate)+'</time>':'')+'</p>':'';
     const claims=getInventorySupplierClaims(orderId);
     const outstanding=claims.reduce((sum,claim)=>sum+Number(claim.outstanding||0),0);
@@ -2139,11 +2139,14 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null) {
 
       '</div>'+related+claimSummary+'<div class="ui-table-totals" data-order-column-totals>'+
       ['name','quantity','total'].map(key=>'<output data-order-column-total="'+key+'"></output>').join('')+'</div>':
-      '<p data-order-document-meta><span data-order-document-number>№ '+escapeHtml(orderNumber(orderId))+'</span>'+
-      '<span data-order-document-date>'+escapeHtml(dateLabel(order.createdAt))+'</span></p>'+
-      paymentMeta+
       (draft?'<div data-order-document-note>'+textareaField({label:'',placeholder:'Примечание',aria:'Примечание',name:'orderMobileNote',value:draftNote,rows:1,maxlength:'4096'})+'</div>'
-        :note?'<p data-order-document-note>'+escapeHtml(note)+'</p>':'')+related+claimSummary+
+        :note?'<p data-order-document-note>'+escapeHtml(note)+'</p>':'')+
+      '<p data-order-document-meta><span data-order-document-number>№ '+escapeHtml(orderNumber(orderId))+'</span>'+
+      '<time data-order-document-date aria-label="Дата заказа">'+escapeHtml(dateLabel(order.createdAt))+'</time></p>'+
+      paymentMeta+
+      (order.status==='received'&&order.receivedAt?'<p data-order-document-meta><span>Получен</span>'+
+        '<time data-order-document-received-date aria-label="Дата получения">'+escapeHtml(dateLabel(order.receivedAt))+'</time></p>':'')+
+      related+claimSummary+
       '<div class="ui-table-totals"'+(desktop?'':' data-table-totals-align="end"')+'><strong data-order-document-totals-label>Итоги</strong>'+
       '<output data-order-document-totals aria-label="'+escapeHtml(totalsLabel)+'">'+escapeHtml(totals)+'</output></div>';
 
@@ -2418,7 +2421,7 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null) {
   };
 
   const mountOrderDocumentTools=(upper,left,right)=>setV2ZHeaderRows(layer,[
-    upper?'<div class="ui-header-actions" data-order-document-share>'+upper+'</div>':'',
+    upper?'<div class="ui-header-actions" data-order-document-primary>'+upper+'</div>':'',
     left||right?'<div class="ui-header-actions" data-surface-actions-split data-surface-actions-below data-order-document-tools>'+
       '<div class="ui-header-actions" data-order-document-tools-left>'+left+'</div>'+
       '<div class="ui-header-actions" data-order-document-tools-right>'+right+'</div></div>':'',
@@ -2443,18 +2446,18 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null) {
           ?[{id:'supplier-refund',label:'Возврат денег',onSelect:supplierRefundAction}]:[]),
       ]:[];
     const plainIcons={supplier:'profile','supplier-refund':'payment'};
-    const controls={share:'',left:'',right:'',primary:''};
+    const controls={left:'',add:'',white:'',save:'',primary:''};
     for(const action of actions){
       const popover=['supplier','export'].includes(action.id)?' aria-haspopup="dialog"':'';
       const attrs={data:'data-order-action="'+action.id+'"'+popover,aria:action.label};
-      if(action.id==='export')controls.share=button(ORDER_SHARE_ICON,{variant:'secondary',...attrs});
-      else if(action.id==='add')controls.left+=compactButton({kind:'add',...attrs});
-      else if(action.id==='save')controls.right+=button(action.label,{variant:'secondary',className:'ui-button--content-width',...attrs});
+      if(action.id==='export')controls.white=button(ORDER_SHARE_ICON,{variant:'secondary',...attrs});
+      else if(action.id==='supplier-return')controls.white=button(ORDER_RETURN_ICON,{variant:'secondary',...attrs});
+      else if(action.id==='add')controls.add=compactButton({kind:'add',...attrs});
+      else if(action.id==='save')controls.save=button(action.label,{variant:'secondary',className:'ui-button--content-width',...attrs});
       else if(plainIcons[action.id])controls.left+=compactButton({kind:plainIcons[action.id],...attrs});
-      else if(action.id==='supplier-return')controls.share=button(ORDER_RETURN_ICON,{variant:'secondary',...attrs});
       else controls.primary=button(action.label,{className:'ui-button--content-width',...attrs});
     }
-    const headers=mountOrderDocumentTools(controls.share,controls.left,controls.right+controls.primary);
+    const headers=mountOrderDocumentTools(controls.primary,controls.left,controls.add+controls.white+controls.save);
     for(const row of headers)for(const action of actions)
       row.querySelector('[data-order-action="'+action.id+'"]')?.addEventListener('click',event=>action.onSelect(event.currentTarget));
   };

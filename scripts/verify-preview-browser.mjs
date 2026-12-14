@@ -1698,22 +1698,22 @@ try {
   const checkFormedOrderLayout=async()=>{
     assert.ok(await formedDocument.evaluate(node=>{
       const rect=selector=>node.querySelector(selector).getBoundingClientRect();
-      const bounds=rect('[data-order-document-tools]'),primary=rect('[data-order-action="pay"]'),nav=rect('[data-v2-z-dismiss]'),left=rect('[data-order-document-tools-left]'),right=rect('[data-order-document-tools-right]'),share=rect('[data-order-action="export"]');
+      const bounds=rect('[data-order-document-tools]'),primary=rect('[data-order-action="pay"]'),nav=rect('[data-v2-z-dismiss]'),
+        supplier=rect('[data-order-action="supplier"]'),plus=rect('[data-order-action="add"]'),share=rect('[data-order-action="export"]');
       const center=box=>(box.top+box.bottom)/2;
-      return Math.abs(center(nav)-center(share))<=2&&share.bottom<primary.top&&Math.abs(share.right-primary.right)<=2
-        &&Math.abs(center(left)-center(primary))<=2&&primary.width<bounds.width
-        &&Math.abs(left.left-bounds.left)<=2&&Math.abs(right.right-bounds.right)<=2&&left.right<=right.left
-        &&[...node.querySelectorAll('[data-order-document-tools-left] button')].every(el=>el.classList.contains('ui-compact-button'))
-        &&node.querySelectorAll('[data-order-document-tools-right] button:not(.ui-button--secondary)').length===1
+      return Math.abs(center(nav)-center(primary))<=2&&primary.bottom<=share.top&&primary.width<bounds.width
+        &&Math.abs(center(supplier)-center(share))<=2&&Math.abs(center(plus)-center(share))<=2
+        &&Math.abs(supplier.left-bounds.left)<=2&&supplier.right<=plus.left&&plus.right<=share.left
+        &&node.querySelector('[data-order-document-primary] [data-order-action="pay"]')
         &&node.querySelector('[data-order-action="export"]').classList.contains('ui-button--secondary');
-    }),'Share sits beside Back and above the single compact main action');
+    }),'Main action beside Back; supplier at left with Add then Share below');
     assert.ok(await formedSummary.evaluate(node=>{
       const rect=selector=>node.querySelector(selector).getBoundingClientRect();
       const number=rect('[data-order-document-number]'),date=rect('[data-order-document-date]'),note=rect('[data-order-document-note]');
       const totals=rect('.ui-table-totals'),label=rect('[data-order-document-totals-label]'),amount=rect('[data-order-document-totals]');
-      return Math.abs(number.top-date.top)<=2&&number.right<=date.left&&date.bottom<=note.top&&note.bottom<=totals.top
+      return Math.abs(number.top-date.top)<=2&&number.right<=date.left&&note.bottom<=number.top&&date.bottom<=totals.top
         &&Math.abs(label.left-totals.left)<=2&&Math.abs(amount.right-totals.right)<=2&&label.right<=amount.left;
-    }),'Number/date share one line; note is above the left/right totals');
+    }),'Note comes first, then number/date on one line, then totals');
   };
   await checkFormedOrderLayout();
   await page.setViewportSize({width:320,height:844});
@@ -2153,9 +2153,11 @@ try {
   await page.locator('[data-inventory-order-receive-save]').click();
   await formedDocument.locator('[data-order-z-cancel-receipt]').waitFor({state:'visible'});
   assert.equal(orderReceiptWrites.length,2);
-  const returnTool=formedDocument.locator('[data-order-document-share] [data-order-action="supplier-return"].ui-button--secondary');
-  assert(await returnTool.isVisible(),'Return replaces Share in the original outlined header slot');
+  const returnTool=formedDocument.locator('[data-order-document-tools-right] [data-order-action="supplier-return"].ui-button--secondary');
+  assert(await returnTool.isVisible(),'Return replaces Share in the lower outlined slot');
   assert.equal(await formedDocument.locator('[data-order-action="export"]').count(),0);
+  assert.ok(await formedDocument.locator('[data-order-document-received-date]').isVisible());
+  assert.equal(await formedDocument.locator('[data-order-document-primary] button').count(),0);
   await returnTool.click();
   const returnForm=page.locator('[data-supplier-return-form]');
   const returnSheet=page.locator('[data-v2-q="true"]').filter({has:returnForm});
