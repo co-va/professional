@@ -360,8 +360,11 @@ export function openRecordView(record, {
   };
 
   const openClientProfile = () => {
-    const person = historyPerson(syncCurrent());
-    if (!person.key || !getAllPeople().some(entry => entry.key === person.key)) {
+    const participant = syncCurrent()?.person;
+    const key = String(participant?.key || participant?.id || '').trim();
+    // Never use the booking actor or a different identity owner for this action.
+    const person = key ? getAllPeople().find(entry => entry.key === key || entry.id === key) : null;
+    if (!person?.key) {
       return openNotice({ title: 'Профиль клиента', message: 'Не удалось найти карточку этого клиента.' });
     }
     return openPerson({ root: layer, key: person.key, presentation: useQ ? 'q' : '', onClose: () => {

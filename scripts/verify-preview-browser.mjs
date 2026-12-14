@@ -4541,6 +4541,13 @@ try {
     assert.match(await bookingOrigin.innerText(), /Екатерина[\s\S]*02\.01\.2026[\s\S]*По ссылке/);
     assert.doesNotMatch(await bookingOrigin.innerText(), /Борис|05\.01\.2026/);
     await bookingOrigin.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+    await existingRecordQ.locator('[data-record-client-profile]').click();
+    const profile=page.locator('.people-overview-q,.people-desktop-overview-q').last();
+    const profileCard=profile.locator('[data-person-card]');
+    await profileCard.waitFor({state:'visible'});
+    assert.match(await profileCard.innerText(),/Борис/);
+    assert.doesNotMatch(await profileCard.innerText(),/Екатерина/);
+    await profile.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   };
   await verifyBookingInfo();
   await page.setViewportSize({width:1280,height:900});
