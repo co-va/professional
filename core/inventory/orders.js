@@ -2397,7 +2397,7 @@ function openInventoryOrderZ(root, orderId) {
       noteInput?.addEventListener('change',()=>{void saveInline();});
       const numeric=(line,index,key)=>'<div class="stock-inline-cell">'+field({label:'',name:'orderZ-'+key+'-'+index,type:'number',min:key==='packages'?'1':'0',max:key==='packages'?'100000':'100000000',step:key==='packages'?'1':'0.01',inputmode:key==='packages'?'numeric':'decimal',value:String(line[key]??''),aria:(key==='packages'?'Количество ':'Цена ')+line.name,disabled:busy})+'</div>';
       const total=line=>Number(line.packPrice)>0&&Number(line.packages)>0?rubles(lineTotal(line)):'';
-      const deferHere=isDraftOrder(order)&&!order.parentOrderId;
+      const deferHere=isDraftOrder(order)&&usesLinkedTransfer(order);
       const removeColumn={key:'remove',label:'',narrow:true,render:({line,index})=>deferHere
         ?compactButton({kind:'order-defer',data:'data-order-z-defer="'+index+'"',aria:'Перенести '+line.name,
           disabled:busy||!canTransfer(order)})
