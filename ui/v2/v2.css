@@ -2206,7 +2206,6 @@
  .v2-app--workspace [data-order-desktop-note]>.field{grid-column:1/-1}
  .v2-app--workspace [data-order-desktop-note]>.field>span{color:inherit}
  .v2-app--workspace [data-order-desktop-note] input{box-sizing:border-box;padding-block:2px}
- .v2-app--workspace [data-order-desktop-note] input:disabled{background:var(--button-secondary);opacity:1}
  .v2-app--workspace [data-order-desktop-paid]{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:baseline;font-size:14px;font-weight:600;min-width:0}
  .v2-app--workspace [data-order-desktop-paid] [data-order-document-invoice]{font-size:12px;font-weight:400}
  .v2-app--workspace [data-order-document-desktop] td[data-table-column="quantity"] .stock-inline-cell{max-inline-size:8ch;margin-inline:auto}
