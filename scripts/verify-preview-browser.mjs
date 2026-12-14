@@ -11,7 +11,14 @@ const target=process.argv[2];
 if(!target) throw Error('Preview URL required');
 const local=process.argv.includes('--local');
 const previewDockerOrigin = 'http://professional-volokovykh.msk1.amvera.tech:3000';
-const browser=await chromium.launch({headless:true,args:local?['--host-resolver-rules=MAP professional-volokovykh.msk1.amvera.tech 127.0.0.1','--no-proxy-server']:[]});
+// The Docker-only fixture maps this exact HTTP origin to loopback. Mirror
+// the deployed HTTPS context so real client UUID generation is exercised.
+if(local&&new URL(target).origin!==previewDockerOrigin)throw Error('Local preview must use the loopback fixture host');
+const browser=await chromium.launch({headless:true,args:local?[
+  '--host-resolver-rules=MAP professional-volokovykh.msk1.amvera.tech 127.0.0.1',
+  '--no-proxy-server',
+  '--unsafely-treat-insecure-origin-as-secure='+previewDockerOrigin,
+]:[]});
 try {
 
   // Scoped archive choice: the real selector handler, no tenant data or network requests.
