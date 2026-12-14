@@ -2149,8 +2149,8 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null) {
     let selectedDate=today;
     const popup=mountModal(document.body,modal('<div class="compact-form" data-order-receive-date>'+
       '<div class="modal-title"><h2>Дата получения</h2></div>'+
+      '<p class="form-error" role="alert" data-inventory-order-receive-error hidden></p>'+
       '<div data-order-receive-calendar></div>'+
-      '<p class="form-error" role="status" data-inventory-order-receive-error hidden></p>'+
       actionBlock(button('Получен',{data:'data-inventory-order-receive-save'}))+'</div>',
       {variant:'x',surface:'app',title:'Дата получения',className:'modal--form-sheet'}));
     if(!popup)return;
@@ -2194,7 +2194,9 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null) {
         saveAndRefresh();
       }catch(cause){
         if(!popup.isConnected)return;
-        showError(String(cause?.message||'Не удалось принять заказ.'));
+        const message=String(cause?.message||'Не удалось принять заказ.');
+        showError(message==='Professional не подтвердил недовоз. Приёмка не сохранена.'
+          ? 'Приёмка не сохранена. Заказ остаётся оплаченным.' : message);
         submit.disabled=false;calendarHost.inert=false;
       }finally{receiptSaving=false;}
     });
