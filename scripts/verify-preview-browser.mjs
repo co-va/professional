@@ -497,6 +497,13 @@ try {
         const row=companyCatalogRows.find(item=>item.id===url.pathname.split('/').at(-1));Object.assign(row,patch);
         return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(row)});
       }
+      if(url.pathname.endsWith('/inventory/orders/smoke-legacy-order')&&r.request().method()==='PUT'){
+        const order=smokeStock.orders.find(row=>row.orderId==='smoke-legacy-order');
+        const payload=r.request().postDataJSON();
+        assert.equal(payload.lines[0].packPrice,100,'Linking the article cannot rewrite a recorded price.');
+        order.lines=payload.lines.map(line=>({...order.lines.find(row=>row.itemId===line.itemId),...line}));
+        return r.fulfill({status:200,json:smokeStock});
+      }
       if(url.pathname.endsWith('/inventory/orders/smoke-legacy-order/counterparty')&&r.request().method()==='POST'){
         orderAssociationWrite=r.request().postDataJSON();
         assert.deepEqual(orderAssociationWrite,{counterpartyId:'smoke-company'});
