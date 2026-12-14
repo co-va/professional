@@ -1,7 +1,7 @@
 import { formatReportRubles, formatReportNumber } from '../../ui/utils/values.js';
 import { isV2DesktopWorkspace, V2_DESKTOP_MEDIA } from '../../ui/v2/geometry.js';
 import { timeMinutes, recordDurationHours } from '../time/index.js';
-import { isoDateLabel as formatDate } from '../../ui/utils/date-time.js';
+import { fullDateLabel, isoDateLabel as formatDate } from '../../ui/utils/date-time.js';
 import {
   actionBlock,
   emptyState,
@@ -9,6 +9,7 @@ import {
   escapeHtml,
   bindRecordSettings,
   button,
+  compactButton,
   durationText,
   modal,
   mountModal,
@@ -24,19 +25,20 @@ import {
   v2ListEntries,
 } from '../../ui/ui.js';
 import { readOnlyReceipt } from '../../ui/receipt/index.js';
-import { HISTORY_ICON, SALE_ICON, CONSUMABLES_ICON, OPERATIONS_MENU_ICON, PROGRAMS_ICON } from '../../ui/buttons/index.js';
+import { CLIENT_PROFILE_ICON, SALE_ICON, CONSUMABLES_ICON, OPERATIONS_MENU_ICON } from '../../ui/buttons/index.js';
 import { workplaceForId } from '../workplace-time.js';
+import { getProfile } from '../profile/data.js';
+import { indexCreationPeople, recordCreationDetails } from '../../journal/record-origin.js';
 import { getAllPeople, getIdentityOwner } from '../people/data.js';
 import { listPersonDeposits, loadDepositPrograms } from '../loyalty/deposit/data.js';
 import { collectPersonLoyaltyCards } from '../loyalty/index.js';
-import { openPersonHistoryQ, openPersonRelationshipQ } from '../people/people.js';
+import { openPerson, openPersonRelationshipQ } from '../people/people.js';
 import { personDisplay, recordPersonDisplay } from '../people/presentation.js';
 import { getRecordPaymentState, refreshFinanceState, resolveRecordSettlement } from '../finance/index.js';
 import { readFinanceState } from '../finance/data.js';
 import { recordPaymentReport, recordPaymentPresentation, recordPaymentButtonSummary } from '../finance/prepayment-model.js';
 import { zonedDateTimeToDate } from '../time/zone.js';
 import { shiftTimeDateKey } from '../time/math.js';
-import { openPersonProgramActions, personProgramActionTypes } from '../loyalty/person-program-actions.js';
 import { normalizeWorkplaceTimeZone, zonedIntervalMoment, hasZonedIntervalEnded } from '../time/index.js';
 import { canAcceptRecordTips, openRecordPayment } from '../payment/record-payment.js';
 import { bindRecordPaymentActions } from '../payment/record-payment.js';
@@ -45,6 +47,7 @@ import {
   cancelRecord,
   deleteRecord,
   getRecord,
+  getRecordEvents,
   refreshRecordsFromServer,
   setRecordAttendance,
   setRecordConfirmed,
@@ -356,11 +359,17 @@ export function openRecordView(record, {
     return person?.key ? person : { ...person, key: personKey };
   };
 
-  const openHistory = (source = syncCurrent()) => {
-    if (!capabilities.personHistory) return null;
-    const person = historyPerson(source);
-    if (!String(person?.key || '').trim()) return null;
-    return openPersonHistoryQ(document.body, person);
+  const openClientProfile = () => {
+    const participant = syncCurrent()?.person;
+    const key = String(participant?.key || participant?.id || '').trim();
+    // Never use the booking actor or a different identity owner for this action.
+    const person = key ? getAllPeople().find(entry => entry.key === key || entry.id === key) : null;
+    if (!person?.key) {
+      return openNotice({ title: 'Профиль клиента', message: 'Не удалось найти карточку этого клиента.' });
+    }
+    return openPerson({ root: layer, key: person.key, presentation: useQ ? 'q' : '', onClose: () => {
+      if (layer.isConnected) refreshDiscount();
+    } });
   };
 
   const persistAndRefresh = async () => {
@@ -474,6 +483,10 @@ export function openRecordView(record, {
       const payment = getRecordPaymentState(latest);
       const scheduleOnly = payment.hasPayments || latest.completed;
       if (latest.status === 'cancelled') return;
+      if (correctionTarget === 'person' && scheduleOnly) {
+        openNotice({ message: 'В проведённой записи нельзя заменить клиента через это меню.' });
+        return;
+      }
       if (scheduleOnly && initialStep) {
         openNotice({ message: 'Услугу проведённой записи нельзя заменить здесь. Дату, время и рабочее пространство можно изменить в меню записи.' });
         return;
@@ -518,7 +531,6 @@ export function openRecordView(record, {
     const source = syncCurrent();
     const paymentState = getRecordPaymentState(source);
     const cancelled = source.status === 'cancelled';
-    const showHistory = !qTools && capabilities.personHistory;
     const showNotes = qTools && capabilities.notes && hasNotesForTarget('record', source.id);
     if (anchor) anchor.dataset.v2AnchorWidth = paymentState.hasPayments ? '260' : '156';
     const recordColumn = recordActionsColumn('Запись',
@@ -529,8 +541,7 @@ export function openRecordView(record, {
       button('Изменить', { variant: 'secondary', data: 'data-record-payment-correct', aria: 'Изменить платёж' }) +
       button('Возврат', { variant: 'secondary', className: 'ui-action-delete-text', data: 'data-record-payment-refund', aria: 'Возврат оплаты' }),
     ) : '';
-    const more = (showNotes ? button('Заметки', { variant: 'secondary', data: 'data-record-view-notes' }) : '') +
-      (showHistory ? button('История', { variant: 'secondary', data: 'data-record-view-history' }) : '');
+    const more = showNotes ? button('Заметки', { variant: 'secondary', data: 'data-record-view-notes' }) : '';
     let menu = (paymentColumn
       ? twoColumnLayout(recordColumn, paymentColumn, { ariaLabel: 'Действия записи и оплаты' })
       : recordColumn) + (more ? '<div class="people-action-menu">'+more+'</div>' : '');
@@ -558,7 +569,7 @@ export function openRecordView(record, {
         ['Дата', 'date'], ['Время', 'time'],
         ['Рабочее пространство', 'workplace'], ['Клиент', 'person'],
       ].map(([label, target]) => button(label, {
-        variant: 'secondary', data: 'data-record-move-target="' + target + '"', disabled: target === 'person',
+        variant: 'secondary', data: 'data-record-move-target="' + target + '"', disabled: target === 'person' && (paymentState.hasPayments || source.completed),
       })).join('');
       const picker = mountModal(changeRecord, modal(
         '<div class="people-action-menu" data-record-move-menu>' + choices + '</div>',
@@ -585,10 +596,6 @@ export function openRecordView(record, {
       confirmDelete(source);
     });
 
-    actions.querySelector('[data-record-view-history]')?.addEventListener('click', () => {
-      actions.v2Close?.();
-      void openHistory(source);
-    });
     actions.querySelector('[data-record-view-notes]')?.addEventListener('click', () => {
       actions.v2Close?.();
       openRecordNotes();
@@ -768,10 +775,11 @@ export function openRecordView(record, {
     const cancelled = source.status === 'cancelled';
     const canOpenConsumables = capabilities.consumables && !readOnlyHistory && !cancelled && procedures.length > 0;
     const canOpenSale = capabilities.sale && !cancelled && !readOnlyHistory;
-    const canAssignProgram = capabilities.loyaltyProgram && !cancelled && !readOnlyHistory
-      && Boolean(personKey) && personProgramActionTypes().length > 0;
-    const programAction = canAssignProgram ? button(PROGRAMS_ICON, {
-      variant: 'secondary', data: 'data-record-assign-program title="Программы" aria-haspopup="dialog"', aria: 'Программы',
+    const clientProfile = capabilities.personHistory && !readOnlyHistory ? button(CLIENT_PROFILE_ICON, {
+      variant: 'secondary', className: 'record-profile-control', data: 'data-record-client-profile title="Профиль клиента"', aria: 'Профиль клиента', disabled: !personKey,
+    }) : '';
+    const info = context === 'professional' && !readOnlyHistory ? compactButton({
+      kind: 'info', className: 'record-info-control', data: 'data-record-booking-info title="О записи" aria-haspopup="dialog"', aria: 'О записи',
     }) : '';
     const tipsOnlyAvailable = !cancelled && !readOnlyHistory && canAcceptRecordTips(source, payment);
     const paymentSummary=recordPaymentButtonSummary(payment);
@@ -789,14 +797,15 @@ export function openRecordView(record, {
     if (qTools) {
       // The shared full-size pictogram buttons retain their 36px geometry.
       const controls = [
-        capabilities.personHistory ? button(HISTORY_ICON, { variant: 'secondary', data: 'data-record-view-history title="История"', aria: 'История', disabled: !personKey }) : '',
-        programAction,
         capabilities.sale ? button(SALE_ICON, { variant: 'secondary', data: 'data-record-view-sale title="Продажа"', aria: 'Продажа', disabled: !canOpenSale }) : '',
         capabilities.consumables ? button(CONSUMABLES_ICON, { variant: 'secondary', data: 'data-record-view-consumables title="Расходники"', aria: 'Расходники', disabled: !canOpenConsumables }) : '',
         button(OPERATIONS_MENU_ICON, { data: 'data-record-view-actions aria-haspopup="dialog" title="Действия"', aria: 'Действия' }),
       ].filter(Boolean).join('');
       const [toolbarRow] = setRecordHeaderRows(layer, [
-        `<div class="ui-header-actions" data-record-view-toolbar data-v2-layer-gesture-ignore>${controls}</div>`,
+        `<div class="ui-header-actions" data-surface-actions-split data-record-view-toolbar data-v2-layer-gesture-ignore>
+          <div class="ui-header-actions" data-record-identity-tools>${clientProfile}${info}</div>
+          <div class="ui-header-actions" data-record-operation-tools>${controls}</div>
+        </div>`,
       ]);
       const headerContent = recordQHeaderHost(layer);
       const header = headerContent?.parentElement;
@@ -816,10 +825,13 @@ export function openRecordView(record, {
         if (!desktop && paymentRow.parentElement !== header) header.append(paymentRow);
       };
       syncQHeader();
-      layer.querySelector('[data-record-view-history]')?.addEventListener('click', () => void openHistory());
       layer.querySelector('[data-record-view-actions]')?.addEventListener('click', openActions);
     } else {
-      setRecordHeaderRows(layer, statusControls);
+      const controls = clientProfile || info
+        ? `<div class="ui-header-actions" data-surface-actions-split data-record-view-toolbar data-v2-layer-gesture-ignore>
+          <div class="ui-header-actions" data-record-identity-tools>${clientProfile}${info}</div>
+        </div>` : '';
+      setRecordHeaderRows(layer, [controls, ...statusControls]);
     }
     root.innerHTML = `<div class="record-screen record-screen--state-view record-screen--record-view">
       ${card}
@@ -828,7 +840,6 @@ export function openRecordView(record, {
       ${assignedProgramCards}
       ${!discountReady ? '<p class="ui-list__secondary" role="status">'+(payment.hasPayments ? (discountStatus === 'loading' ? 'Обновляем остаток депозита…' : 'Не удалось обновить остаток депозита.') : (discountStatus === 'loading' ? 'Проверяем условия скидки…' : 'Не удалось проверить скидку. Оплата недоступна до проверки.'))+'</p>' : ''}
       ${readOnlyHistory ? '' : actionBlock([
-        !qTools ? programAction : '',
         !qTools && canOpenSale ? button('Продажа', { variant: 'secondary', data: 'data-record-view-sale' }) : '',
         !qTools && capabilities.notes && hasNotesForTarget('record', source.id)
           ? button('Заметки', { variant: 'secondary', data: 'data-record-view-notes' })
@@ -887,13 +898,25 @@ export function openRecordView(record, {
         render();
       } }).catch(error => openNotice({ title: 'Расходники', message: String(error?.message || 'Не удалось открыть расходники.') }));
     });
-    layer.querySelector('[data-record-assign-program]')?.addEventListener('click', () => {
-      const latest = syncCurrent();
-      if (!canAssignProgram || latest.status === 'cancelled') return;
-      openPersonProgramActions(layer, historyPerson(latest), {
-        assignOnly: true,
-        onChanged: () => { if (layer.isConnected) refreshDiscount(); },
+    layer.querySelector('[data-record-client-profile]')?.addEventListener('click', openClientProfile);
+    layer.querySelector('[data-record-booking-info]')?.addEventListener('click', () => {
+      const current = syncCurrent();
+      const details = recordCreationDetails(current, {
+        createdEvent: getRecordEvents(current.id).find(event => event.type === 'created'),
+        profile: getProfile(),
+        people: indexCreationPeople(getAllPeople()),
+        timeZone: recordWorkplaceTimeZone(current),
       });
+      const day = /^\d{4}-\d{2}-\d{2}$/.test(details.date) ? fullDateLabel(details.date) : details.date;
+      const moment = [day, details.time].filter(Boolean).join(' в ');
+      const facts = [
+        ['Запись', details.displayName],
+        ['Дата', moment || 'Не указана'],
+        ['Канал', details.channel || 'Не указан'],
+      ];
+      mountModal(document.body, modal(`<div class="modal-title" data-record-booking-origin><h2>О записи</h2>
+        ${facts.map(([label, value]) => `<p><strong>${label}:</strong> ${escapeHtml(value)}</p>`).join('')}</div>`,
+        { variant: 's', surface: 'app', title: 'О записи' }));
     });
     layer.querySelector('[data-record-view-sale]')?.addEventListener('click', () => {
       if (!canOpenSale || openingSale) return;

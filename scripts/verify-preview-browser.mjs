@@ -4117,6 +4117,11 @@ try {
   assert.equal(await nowMarker.isVisible(),false,'Other dates never show a current-time marker');
   console.log('PASS: red current-time line aligned to minute scale, moves automatically, does not intercept clicks, hides on other dates');
 
+  journalTestPeople.push(
+    {key:'smoke-journal-person',name:'Тестовый клиент',phones:[]},
+    {key:'smoke-booker',name:'Екатерина',surname:'Ружицкая',uei:'R025',phones:['+79995550025']},
+    {key:'smoke-booker-namesake',name:'Екатерина',surname:'Ружицкая',uei:'R026',phones:['+79995550026']},
+  );
   // Compare scheduled work, an empty shift, and an off-duty catalog workplace.
   journalWorkplaces=[...journalWorkplaceFixture,
     {key:'smoke-day-c',name:'Тестовая пустая смена',from:'17:00',to:'19:00',timeZone:'Europe/Moscow'},
@@ -4153,8 +4158,30 @@ try {
   assert.equal(await page.locator('.record-view-z').count(),0);
   const recordToolbar=existingRecordQ.locator('[data-record-view-toolbar]');
   await recordToolbar.waitFor({state:'visible'});
-  assert.deepEqual(await recordToolbar.locator('button').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('aria-label'))),['История','Программы','Продажа','Расходники','Действия']);
-  for(const size of await recordToolbar.locator('button').evaluateAll(nodes=>nodes.map(n=>[n.getBoundingClientRect().width,n.getBoundingClientRect().height]))) assert.ok(size.every(value=>Math.abs(value-36)<0.1),'Record toolbar requires 36px buttons: '+JSON.stringify(size));
+  const recordActionsWithoutInfo=recordToolbar.locator('button:not([data-record-booking-info])');
+  assert.deepEqual(await recordActionsWithoutInfo.evaluateAll(nodes=>nodes.map(n=>n.getAttribute('aria-label'))),['Профиль клиента','Продажа','Расходники','Действия']);
+  for(const size of await recordActionsWithoutInfo.evaluateAll(nodes=>nodes.map(n=>[n.getBoundingClientRect().width,n.getBoundingClientRect().height]))) assert.ok(size.every(value=>Math.abs(value-36)<0.1),'Record toolbar requires 36px buttons: '+JSON.stringify(size));
+  const assertPlainProfile=async()=>{
+    // A viewport change can recreate the toolbar between locating and measuring it.
+    await page.waitForFunction(()=>{
+      const node=document.querySelector('.record-view-q [data-record-client-profile]');
+      if(!node?.isConnected||!node.getClientRects().length)return false;
+      const css=getComputedStyle(node);
+      return css.backgroundColor==='rgba(0, 0, 0, 0)'&&parseFloat(css.borderTopWidth)===0&&css.boxShadow==='none';
+    },null,{timeout:5000});
+  };
+  await assertPlainProfile();
+  const checkToolbarSides=async()=>assert.equal(await recordToolbar.evaluate(node=>{
+    const profile=node.querySelector('[data-record-client-profile]').getBoundingClientRect();
+    const info=node.querySelector('[data-record-booking-info]').getBoundingClientRect();
+    const actions=node.querySelector('[data-record-operation-tools]').getBoundingClientRect();
+    const row=node.getBoundingClientRect();
+    const center=rect=>(rect.top+rect.bottom)/2;
+    return profile.right<=info.left && info.right<=actions.left
+      && Math.abs(center(profile)-center(info))<2 && Math.abs(center(profile)-center(actions))<2
+      && Math.abs(profile.left-row.left)<3 && Math.abs(actions.right-row.right)<3;
+  }),true,'Client profile and i on the left, square actions on the right, one row');
+  await checkToolbarSides();
   assert.equal(await existingRecordQ.locator('[data-record-owner-settings]').count(),0,'No duplicate V menu');
   assert.equal(await existingRecordQ.locator('.record-consumables-sticker').count(),0,'No legacy consumables sticker');
   assert.equal(await existingRecordQ.locator('[data-v2-q-header] [data-record-view-confirmed]').count(),0);
@@ -4471,7 +4498,9 @@ try {
   await expenseQ.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await expenseQ.waitFor({state:'detached'});
   const readsBeforeCoverage=[costReads,quoteReads];
-  await recordToolbar.locator('[data-record-view-history]').click();
+  await existingRecordQ.locator('[data-record-client-profile]').click();
+  const clientOverview=page.locator('.people-overview-q,.people-desktop-overview-q').last();
+  await clientOverview.locator('[data-person-overview-history]').click();
   const personHistoryQ=page.locator('.people-history-q').filter({has:page.locator('[data-person-history-host]')});
   await personHistoryQ.locator('[data-record-consumption-coverage="all"]').waitFor({state:'visible'});
   const coverageRows=personHistoryQ.locator('[data-person-history-item]');
@@ -4494,7 +4523,10 @@ try {
   // Reproduce the owner's exact stale unpaid Finance snapshot on a fresh synthetic visit.
   journalPriceFixture=true;
   journalPriceSettlement={items:[{sourceType:'procedure',sourceId:'smoke-color',name:'Окраска',price:10000,pricePercent:20,planAmount:8000}],serviceTotal:10000,planTotal:8000};
-  journalTestRecords=[{id:'smoke-price-record',workplaceId:'smoke-day-a',date:'2026-01-05',from:'09:00',to:'12:00',person:{key:'smoke-journal-person',name:'Тестовый клиент'},procedures:[{id:'smoke-color',name:'Окраска',duration:120,cost:10000},{id:'smoke-cut',name:'Стрижка',duration:60,cost:7000}]}];
+  journalTestRecords=[{id:'smoke-price-record',workplaceId:'smoke-day-a',date:'2026-01-05',from:'09:00',to:'12:00',
+    source:'online-booking',createdAt:'2026-01-02T10:32:00Z',
+    createdBy:{type:'booking',booker:{name:'Екатерина Ружицкая',phone:'+79995550025'},bookingSessionId:'smoke-booked-for-another'},
+    person:{key:'smoke-journal-person',name:'Тестовый клиент'},procedures:[{id:'smoke-color',name:'Окраска',duration:120,cost:10000},{id:'smoke-cut',name:'Стрижка',duration:60,cost:7000}]}];
   const openPriceRecord=async({paid=false,workspace='smoke-day-a'}={})=>{
     await page.reload({waitUntil:'domcontentloaded',timeout:60000});
     await journalTools.waitFor({state:'visible'});
@@ -4520,6 +4552,49 @@ try {
   await openPriceRecord();
   assert.match((await paymentText()).replace(/\s/g,''),/15200/,'Corrected price survives reload');
   console.log('PASS: stale unpaid settlement includes newly added procedure; 7000 → 9000, 20% discount, persisted Record and Finance, reload');
+  const beforeClientCorrection=structuredClone(journalTestRecords[0]);
+  await existingRecordQ.locator('[data-record-view-actions]').click();
+  await recordActions.locator('[data-record-view-correct]').click();
+  const changeClient=page.locator('.record-move-popup [data-record-move-target="person"]');
+  assert.ok(await changeClient.isEnabled(),'An existing unpaid booking offers client correction');
+  await changeClient.click();
+  const clientPicker=page.locator('[data-record-creation-flow]');
+  await clientPicker.locator('[data-records-person-search]').fill('Борис');
+  await clientPicker.locator('[data-records-person="smoke-picker-b"]').click();
+  assert.deepEqual(journalTestRecords[0],beforeClientCorrection,'Selecting a name does not save before confirmation');
+  assert.equal(await clientPicker.locator('[data-records-confirm]').innerText(),'Сохранить');
+  await clientPicker.locator('[data-records-confirm]').click();
+  await clientPicker.waitFor({state:'detached'});
+  assert.equal(journalTestRecords[0].person.key,'smoke-picker-b');
+  for(const key of ['date','from','to','workplaceId','procedures','createdBy']) {
+    assert.deepEqual(journalTestRecords[0][key],beforeClientCorrection[key],key+' survives changing the client');
+  }
+  await openPriceRecord();
+  await existingRecordQ.getByText('Борис',{exact:false}).first().waitFor({state:'visible'});
+  const verifyBookingInfo=async()=>{
+    assert.equal(await existingRecordQ.getByText('Запись:',{exact:true}).count(),0,'No origin paragraph in the visit card');
+    await existingRecordQ.locator('[data-record-booking-info]').click();
+    const bookingOrigin=page.locator('[data-record-booking-origin]');
+    assert.deepEqual(await bookingOrigin.locator('strong').allTextContents(),['Запись:','Дата:','Канал:']);
+    assert.match(await bookingOrigin.innerText(), /R025 Екатерина Ружицкая[\s\S]*02\.01\.2026[\s\S]*Ссылка/);
+    assert.doesNotMatch(await bookingOrigin.innerText(), /Борис|R026|R002|05\.01\.2026/);
+    await bookingOrigin.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+    await existingRecordQ.locator('[data-record-client-profile]').click();
+    const profile=page.locator('.people-overview-q,.people-desktop-overview-q').last();
+    const profileCard=profile.locator('[data-person-card]');
+    await profileCard.waitFor({state:'visible'});
+    assert.match(await profileCard.innerText(),/Борис/);
+    assert.doesNotMatch(await profileCard.innerText(),/Екатерина/);
+    await profile.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  };
+  await verifyBookingInfo();
+  await page.setViewportSize({width:1280,height:900});
+  await assertPlainProfile();
+  await checkToolbarSides();
+  await verifyBookingInfo();
+  await page.setViewportSize({width:390,height:844});
+  console.log('PASS: Journal client correction opens existing search, saves the new client and preserves the booking');
+  journalTestRecords=[beforeClientCorrection];
   journalPaidFixture=1000;
   await openPriceRecord();
   const paidStat=existingRecordQ.locator('[data-record-paid-amount]');
@@ -5479,24 +5554,26 @@ try {
   await page.evaluate(()=>window.dispatchEvent(new CustomEvent('professional:desktop-journal-date',{detail:{date:new Date(2026,0,5,12)}})));
   await goToMobileDaySpace('smoke-day-a');
   await page.locator('[data-journal-timeline-host] [data-time-usage="smoke-journal-record-a"]').click();
-  const programGift=page.locator('[data-record-assign-program]');
+  assert.equal(await page.locator('[data-record-assign-program]').count(),0,'No duplicate program action on the visit');
   const loyaltyWrites=[];
   const watchAssignment=request=>{
     if(!['GET','OPTIONS','HEAD'].includes(request.method())&&isApi(request.url())
       && /\/(loyalty|finance)(\/|$)/.test(new URL(request.url()).pathname))loyaltyWrites.push(new URL(request.url()).pathname);
   };
   page.on('request',watchAssignment);
-  await programGift.click();
+  await existingRecordQ.locator('[data-record-client-profile]').click();
+  await page.locator('.people-overview-q,.people-desktop-overview-q').last().locator('[data-person-overview-programs]').click();
+  await page.locator('[data-person-overview-program-kind="deposit"]').click();
   const programChoice=page.locator('.ui-select:has(input[name="personProgramChoice"])');
   await programChoice.locator('[data-ui-select-trigger]').click();
   await page.locator('[data-ui-select-option][data-value="smoke-program-0"]').click();
-  await page.locator('[data-person-program-open]').click();
+  await page.locator('[data-person-program-assign]').click();
   await page.getByText('Оплата не проводилась.',{exact:true}).waitFor();
   assert.deepEqual(journalProgramAssignment.payload,{programId:'smoke-program-0',personKey:unassignedVisit.person.key});
   assert.equal(loyaltyWrites.length,1,'Program assignment writes only the assignment, never any payment');
   assert.match(loyaltyWrites[0],/\/loyalty\/deposits\/assign$/);
   page.off('request',watchAssignment);
-  console.log('PASS: an unpaid Journal visit assigns a program without posting payment');
+  console.log('PASS: the existing client profile reached from Journal assigns a program without posting payment');
 
   // Reassign a stored receipt through the real purpose selector and refresh the visit.
   standaloneReportFixture=null;
@@ -6704,3 +6781,4 @@ try {
 
   assert.equal(errors.length,0,errors.join('\n'));
 } finally {await browser.close();}
+

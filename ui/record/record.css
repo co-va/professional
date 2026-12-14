@@ -188,3 +188,7 @@
 /* One compact form per recorded receipt, separated without list cards. */
 .record-payment-receipt-block{display:grid;align-content:start;gap:8px;min-width:0}
 .record-payment-receipt-block+.record-payment-receipt-block{border-block-start:1px solid var(--border);padding-block-start:12px;margin-block-start:4px}
+
+:is(.record-view-q,.record-view-z) :is(.record-profile-control.ui-button,.record-info-control.ui-compact-button){background:transparent!important;border:0!important;box-shadow:none!important}
+.ui-header-actions[data-record-view-toolbar]{justify-content:space-between}
+[data-record-booking-origin] p{overflow-wrap:anywhere}
