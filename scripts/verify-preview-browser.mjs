@@ -1868,6 +1868,15 @@ try {
   await formedDocument.locator('[data-order-mobile-shortage]').click();
   await replacementHint.waitFor({state:'detached'});
   console.log('PASS: paid mobile editor sends item substitution to receipt without rewriting the invoice');
+  const paidRow=formedDocument.locator('[data-order-receipt-row="0"]');
+  await paidRow.getByText('Арт. SUPPLIER-A-123',{exact:true}).click();
+  await page.locator('[data-order-stock-choice="smoke-stock-b"]').click();
+  assert.match(await replacementHint.textContent(),/Вместо .+ — .+/);
+  assert.equal(editedOrderWrites.length,0);
+  assert.equal(orderReceiptWrites.length,0);
+  await formedDocument.locator('[data-order-mobile-shortage]').click();
+  await replacementHint.waitFor({state:'detached'});
+  console.log('PASS: tapping a paid mobile order row opens substitution directly, without the editor');
   await formedDocument.evaluate(node=>node.v2Close?.());
   await formedDocument.waitFor({state:'detached'});
 

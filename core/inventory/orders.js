@@ -2555,6 +2555,7 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null) {
           data:'data-order-mobile-defer="'+index+'"',aria:'Перенести '+name,disabled:busy||!canTransfer(order)}));
         if(order.undoTransferLineIds?.includes(line.lineId))row.insertAdjacentHTML('beforeend',undoControl(order,line,index));
         if(editableReceiving()){
+          row.dataset.orderReceiptRow=String(index);
           const label=row.querySelector('.ui-list__secondary')||row.querySelector('.ui-list__title');
           if(label)label.innerHTML=inventoryRowButton(name,'data-order-mobile-replace',index);
           row.insertAdjacentHTML('beforeend',compactButton({kind:'remove',data:'data-order-mobile-shortage="'+index+'"',
@@ -2568,12 +2569,14 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null) {
         if(defer){void transferLinked(new Set([Number(defer.dataset.orderMobileDefer)]));return;}
         const shortage=event.target.closest?.('[data-order-mobile-shortage]');
         if(shortage){receiptEdit(Number(shortage.dataset.orderMobileShortage));return;}
+        if(!editableReceiving())return;
         const replacement=event.target.closest?.('[data-order-mobile-replace]');
-        if(replacement&&editableReceiving()){
-          const i=Number(replacement.dataset.orderMobileReplace);
-          openOrderStockTable({desktop:false,lines:current().lines,replaceIndex:i,
-            onChoose:item=>receiptEdit(i,String(item.itemId))});
-        }
+        const row=event.target.closest?.('[data-order-receipt-row]');
+        if(!replacement&&(!row||event.target.closest?.('button,input,select,a,textarea')))return;
+        const i=Number(replacement?.dataset.orderMobileReplace??row.dataset.orderReceiptRow);
+        if(!current().lines[i])return;
+        openOrderStockTable({desktop:false,lines:current().lines,replaceIndex:i,
+          onChoose:item=>receiptEdit(i,String(item.itemId))});
       };
       renderMobileOrderTools();
     }
