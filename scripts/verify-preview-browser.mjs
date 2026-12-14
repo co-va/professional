@@ -2039,7 +2039,7 @@ try {
     orderId:desktopOrderId,status:'formed',supplier:'Тестовый контрагент',createdAt:'2026-01-03T10:00:00Z',
     updatedAt:'2026-01-03T10:00:00Z',supplierInvoiceNumber:'',paymentAllocationsSupported:true,
     paymentCancellationSupported:true,receivedOrderCancellationSupported:true,note:'Проверка десктопа',total:155,
-    lines:[{itemId:'smoke-stock-a',name:'Тестовый краситель',packages:2,packPrice:0,offerId:'combined-offer-a',sku:'SUPPLIER-A-123'},
+    lines:[{itemId:'smoke-stock-a',name:'Тестовый краситель',packages:2,packPrice:0,offerId:'combined-offer-a',sku:''},
       {itemId:'smoke-stock-b',name:'Тестовый оксид',packages:1,packPrice:155}],
   });
   const desktopPage=await browser.newPage({serviceWorkers:'block',viewport:{width:1280,height:900}});
@@ -2068,6 +2068,7 @@ try {
   await desktopLines.waitFor({state:'visible'});
   const firstPrice=desktopLines.locator('[name="orderZ-packPrice-0"]');
   assert.equal(await firstPrice.inputValue(),'1075.5','Exact supplier offer is shown without selecting the supplier again');
+  assert.equal(await desktopLines.locator('[data-order-z-offer] .ui-select__value').textContent(),'SUPPLIER-A-123');
   assert.equal(await desktopLines.locator('[name="orderZ-packPrice-1"]').inputValue(),'155','Keep the manual price');
   assert.deepEqual(smokeStock.orders.find(row=>row.orderId===desktopOrderId).lines.map(line=>line.packPrice),[0,155],'Opening does not rewrite a stored order');
   await Promise.all([desktopPage.waitForResponse(response=>response.request().method()==='PUT'&&response.url().endsWith(desktopOrderId)),(async()=>{await firstPrice.fill('130');await firstPrice.press('Enter');})()]);

@@ -158,12 +158,15 @@ const orderSupplierQuote = (item, supplier = '', requestedOfferId = '', identity
 // Only a formed order may receive a missing price. An existing stored or
 // handwritten price is never replaced by a later supplier catalogue.
 function orderLineWithSupplierPrice(line,supplier){
-  if(Number(line.packPrice)>0||!String(supplier||'').trim())return line;
+  if(!String(supplier||'').trim())return line;
   const item=getInventoryItem(line.itemId);
   const quote=orderSupplierQuote(item,supplier,line.offerId||'',line)||orderSupplierQuote(item,supplier,'',line);
-  const price=quote?.expectedPrice??quote?.price;
-  if(!quote?.offerId||!(Number(price)>0))return line;
-  return {...line,offerId:quote.offerId,sku:quote.sku||line.sku,barcode:quote.barcode||line.barcode,packPrice:Number(price)};
+  if(!quote?.offerId)return line;
+  const price=Number(quote.expectedPrice??quote.price);
+  const sku=quote.sku||line.sku,barcode=quote.barcode||line.barcode;
+  const packPrice=!(Number(line.packPrice)>0)&&price>0?price:line.packPrice;
+  if(quote.offerId===line.offerId&&sku===line.sku&&barcode===line.barcode&&packPrice===line.packPrice)return line;
+  return {...line,offerId:quote.offerId,sku,barcode,packPrice};
 }
 const orderLineWrite=line=>({itemId:line.itemId,packages:Number(line.packages),packPrice:Number(line.packPrice)||0,
   ...(line.offerId?{offerId:line.offerId}:{}),...(line.sku!=null?{sku:line.sku}:{}),...(line.barcode!=null?{barcode:line.barcode}:{})});
@@ -1857,7 +1860,7 @@ function openInventoryOrderZ(root, orderId) {
   };
   const saveAndRefresh = () => { draft=null;baseline=null;selectedLines.clear();receiptReplacements.clear();order = current(); refreshOrderList(root); render(); };
   const showError=message=>{if(errorHost){errorHost.hidden=!message;errorHost.textContent=message||'';}};
-  const dirtyLines=()=>!!draft&&JSON.stringify(draft.map(line=>[line.itemId,String(line.packages),Number(line.packPrice||0),line.offerId||'']))!==JSON.stringify((current()?.lines||[]).map(line=>[line.itemId,String(line.packages),Number(line.packPrice||0),line.offerId||'']));
+  const dirtyLines=()=>!!draft&&JSON.stringify(draft.map(line=>[line.itemId,String(line.packages),Number(line.packPrice||0),line.offerId||'',line.sku||'',line.barcode||'']))!==JSON.stringify((current()?.lines||[]).map(line=>[line.itemId,String(line.packages),Number(line.packPrice||0),line.offerId||'',line.sku||'',line.barcode||'']));
   const dirty=()=>!!draft&&(dirtyLines()||draftNote.trim()!==String(current()?.note||'').trim());
   const lineTotal=line=>Math.round(Number(line.packages)*Number(line.packPrice||0)*100)/100;
   const syncDesktopTotals=()=>{
