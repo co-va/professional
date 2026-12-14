@@ -2212,7 +2212,7 @@
  .v2-app--workspace [data-order-document-desktop] [data-order-document-paid-date]{margin:0}
  .v2-app--workspace [data-order-column-totals]{position:relative}
  .v2-app--workspace [data-order-column-totals] output{position:absolute;color:inherit;white-space:nowrap;box-sizing:border-box;padding-inline:12px}
- .v2-app--workspace [data-order-column-total="name"]{padding-inline-start:0}
+ .v2-app--workspace [data-order-column-totals] [data-order-column-total="name"]{padding-inline-start:0}
 
  .v2-app--workspace [data-order-document-desktop] [data-inventory-order-z-summary]{margin-block-end:var(--v2-surface-header-spacing,12px)}
  .v2-app--workspace [data-order-document-desktop] [data-inventory-order-z-lines]>.ui-data-table{flex:0 1 auto;border-radius:var(--radius-control,14px)}

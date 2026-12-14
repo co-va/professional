@@ -2068,7 +2068,7 @@ try {
     return {sameLine:Math.abs(share.top-pay.top)<=3&&Math.abs(add.top-pay.top)<=4,
       order:pay.right<=share.left&&share.right<=add.left,
       beige:getComputedStyle(node.querySelector('[data-order-z-add]')).backgroundColor===getComputedStyle(node.querySelector('thead th')).backgroundColor,meta:cells.map(cell=>cell.dataset.orderDesktopMetaCell).join(',')==='note,order,created'&&pairs.every(top=>Math.abs(top-pairs[0])<2),
-      countAtLeft:Math.abs(rect('[data-order-column-total="name"]').left-rect('[data-inventory-order-z-lines]').left)<2&&getComputedStyle(node.querySelector('[data-order-column-total="name"]')).textAlign==='left',
+      countAtLeft:Math.abs(rect('[data-order-column-total="name"]').left-rect('[data-inventory-order-z-lines]').left)<2&&getComputedStyle(node.querySelector('[data-order-column-total="name"]')).textAlign==='left'&&parseFloat(getComputedStyle(node.querySelector('[data-order-column-total="name"]')).paddingLeft)===0,
       noteWidth:Math.abs(cells[0].getBoundingClientRect().width-rect('thead [data-table-column="name"]').width)<2,
       even:Math.max(...widths)-Math.min(...widths)<1,captionIsSmall,
       thinNote:note.tagName==='INPUT'&&note.getBoundingClientRect().height<=36,aligned};
