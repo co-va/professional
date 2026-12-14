@@ -1942,7 +1942,6 @@ function openInventoryOrderZ(root, orderId) {
     let savingSupplier=false;
     const saveSupplier=async company=>{
       if(savingSupplier)return;
-      if(anchor&&company&&String(current()?.supplier||'').trim()===String(company.name||'').trim()){popup.v2Close?.();return;}
       savingSupplier=true;
       const errorHost=popup.querySelector('[data-order-link-error]');
       if(!company){errorHost.textContent='Выберите контрагента.';savingSupplier=false;return;}
@@ -1953,8 +1952,10 @@ function openInventoryOrderZ(root, orderId) {
         await loadInventory();
         const fresh=current();
         if(!fresh||fresh.status!=='formed')throw Error('Заказ изменился. Откройте его заново.');
-        const {verifyLegacyOrderAssociation}=await import('./service.js');
-        await verifyLegacyOrderAssociation(fresh,company);
+        if(String(fresh.supplier||'').trim()!==String(company.name||'').trim()){
+          const {verifyLegacyOrderAssociation}=await import('./service.js');
+          await verifyLegacyOrderAssociation(fresh,company);
+        }
         const associated=current();
         const lines=associated.lines.map(line=>{
           const item=getInventoryItem(line.itemId);
@@ -1967,8 +1968,13 @@ function openInventoryOrderZ(root, orderId) {
         });
         if(lines.some((line,index)=>!(Number(associated.lines[index].packPrice)>0)&&Number(line.packPrice)>0))
           await updateInventoryPurchaseOrder(orderId,{supplier:company.name,note:associated.note||'',lines});
+        const noPrice=lines.filter(line=>!(line.packPrice>0)).length;
         popup.v2Close?.();
         saveAndRefresh();
+        if(noPrice){
+          const message='Для '+amount(noPrice)+' поз. нет однозначной цены у этого поставщика. Выберите артикул или укажите цену.';
+          if(desktop)showError(message);else openNotice({title:'Цены',message});
+        }
       }catch(error){
         errorHost.textContent=String(error.message||error);savingSupplier=false;
         if(submit)submit.disabled=false;
