@@ -2259,12 +2259,12 @@ try {
   await desktopPicker.locator('[data-order-stock-search]').fill('Позиция для заказа');
   const correctionResponse=desktopPage.waitForResponse(response=>response.url().endsWith(desktopOrderId+'/correct'),{timeout:8000});
   await desktopPicker.locator('[data-order-stock-choice="smoke-order-extra"]').click();
-  const correction=await correctionResponse.catch(async error=>{
+  const paidCorrectionResult=await correctionResponse.catch(async error=>{
     const state=await desktopOrder.locator('[data-order-z-edit-error]').textContent().catch(()=>null);
     const context=await desktopPage.evaluate(()=>({secure:isSecureContext,uuid:typeof crypto.randomUUID}));
     throw new Error('Paid order did not send correction: '+JSON.stringify({state,context}),{cause:error});
   });
-  assert.equal(correction.ok(),true,'Paid order correction: '+await correction.text());
+  assert.equal(paidCorrectionResult.ok(),true,'Paid order correction: '+await paidCorrectionResult.text());
   assert.deepEqual(draftFixture().lines.map(line=>line.itemId),['smoke-stock-a','smoke-order-extra']);
   await desktopOrder.locator('[data-order-z-receive]').click();
   await desktopPage.locator('[data-inventory-order-receive-save]').click();
