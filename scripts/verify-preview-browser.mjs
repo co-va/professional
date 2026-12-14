@@ -4143,12 +4143,17 @@ try {
     return css.backgroundColor==='rgba(0, 0, 0, 0)'&&parseFloat(css.borderTopWidth)===0&&css.boxShadow==='none';
   }),true,'The client profile glyph has neither frame nor fill');
   await assertPlainProfile();
-  const bookingInfoGeometry=await existingRecordQ.locator('[data-record-booking-info]').evaluate(node=>{
-    const back=node.closest('[data-v2-q-header]').querySelector('[data-v2-z-dismiss]');
-    const a=back.getBoundingClientRect(),b=node.getBoundingClientRect();
-    return b.left>a.right&&Math.abs((b.top+b.bottom-a.top-a.bottom)/2)<2;
-  });
-  assert.equal(bookingInfoGeometry,true,'i stays opposite the Back button on iPhone width');
+  const checkToolbarSides=async()=>assert.equal(await recordToolbar.evaluate(node=>{
+    const profile=node.querySelector('[data-record-client-profile]').getBoundingClientRect();
+    const info=node.querySelector('[data-record-booking-info]').getBoundingClientRect();
+    const actions=node.querySelector('[data-record-operation-tools]').getBoundingClientRect();
+    const row=node.getBoundingClientRect();
+    const center=rect=>(rect.top+rect.bottom)/2;
+    return profile.right<=info.left && info.right<=actions.left
+      && Math.abs(center(profile)-center(info))<2 && Math.abs(center(profile)-center(actions))<2
+      && Math.abs(profile.left-row.left)<3 && Math.abs(actions.right-row.right)<3;
+  }),true,'Client profile and i on the left, square actions on the right, one row');
+  await checkToolbarSides();
   assert.equal(await existingRecordQ.locator('[data-record-owner-settings]').count(),0,'No duplicate V menu');
   assert.equal(await existingRecordQ.locator('.record-consumables-sticker').count(),0,'No legacy consumables sticker');
   assert.equal(await existingRecordQ.locator('[data-v2-q-header] [data-record-view-confirmed]').count(),0);
@@ -4557,6 +4562,7 @@ try {
   await verifyBookingInfo();
   await page.setViewportSize({width:1280,height:900});
   await assertPlainProfile();
+  await checkToolbarSides();
   await verifyBookingInfo();
   await page.setViewportSize({width:390,height:844});
   console.log('PASS: Journal client correction opens existing search, saves the new client and preserves the booking');

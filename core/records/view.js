@@ -797,22 +797,22 @@ export function openRecordView(record, {
     if (qTools) {
       // The shared full-size pictogram buttons retain their 36px geometry.
       const controls = [
-        clientProfile,
         capabilities.sale ? button(SALE_ICON, { variant: 'secondary', data: 'data-record-view-sale title="Продажа"', aria: 'Продажа', disabled: !canOpenSale }) : '',
         capabilities.consumables ? button(CONSUMABLES_ICON, { variant: 'secondary', data: 'data-record-view-consumables title="Расходники"', aria: 'Расходники', disabled: !canOpenConsumables }) : '',
         button(OPERATIONS_MENU_ICON, { data: 'data-record-view-actions aria-haspopup="dialog" title="Действия"', aria: 'Действия' }),
       ].filter(Boolean).join('');
       const [toolbarRow] = setRecordHeaderRows(layer, [
-        `<div class="ui-header-actions" data-record-view-toolbar data-v2-layer-gesture-ignore>${controls}</div>`,
+        `<div class="ui-header-actions" data-surface-actions-split data-record-view-toolbar data-v2-layer-gesture-ignore>
+          <div class="ui-header-actions" data-record-identity-tools>${clientProfile}${info}</div>
+          <div class="ui-header-actions" data-record-operation-tools>${controls}</div>
+        </div>`,
       ]);
       const headerContent = recordQHeaderHost(layer);
       const header = headerContent?.parentElement;
       header?.querySelector('[data-record-view-payment-header]')?.remove();
-      if (paymentControl || info) header?.insertAdjacentHTML('beforeend',
-        `<div data-v2-q-navigation-action data-record-view-payment-header data-v2-layer-gesture-ignore>${paymentControl}${info}</div>`);
+      if (paymentControl) header?.insertAdjacentHTML('beforeend',
+        `<div data-v2-q-navigation-action data-record-view-payment-header data-v2-layer-gesture-ignore>${paymentControl}</div>`);
       const paymentRow = header?.querySelector('[data-record-view-payment-header]');
-      const infoControl = paymentRow?.querySelector('[data-record-booking-info]');
-      const toolbarControls = toolbarRow?.querySelector('[data-record-view-toolbar]');
       syncQHeader = () => {
         if (!toolbarRow || !paymentRow) return;
         const desktop = Boolean(qWorkspace && desktopViewport?.matches);
@@ -823,14 +823,14 @@ export function openRecordView(record, {
         paymentRow.classList.toggle('ui-header-actions', desktop);
         if (desktop && paymentRow.parentElement !== headerContent) toolbarRow.before(paymentRow);
         if (!desktop && paymentRow.parentElement !== header) header.append(paymentRow);
-        if (infoControl && desktop && toolbarControls && infoControl.parentElement !== toolbarControls) toolbarControls.prepend(infoControl);
-        if (infoControl && !desktop && infoControl.parentElement !== paymentRow) paymentRow.append(infoControl);
       };
       syncQHeader();
       layer.querySelector('[data-record-view-actions]')?.addEventListener('click', openActions);
     } else {
       const controls = clientProfile || info
-        ? `<div class="ui-header-actions" data-record-view-toolbar data-v2-layer-gesture-ignore>${clientProfile}${info}</div>` : '';
+        ? `<div class="ui-header-actions" data-surface-actions-split data-record-view-toolbar data-v2-layer-gesture-ignore>
+          <div class="ui-header-actions" data-record-identity-tools>${clientProfile}${info}</div>
+        </div>` : '';
       setRecordHeaderRows(layer, [controls, ...statusControls]);
     }
     root.innerHTML = `<div class="record-screen record-screen--state-view record-screen--record-view">
