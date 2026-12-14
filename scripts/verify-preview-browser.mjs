@@ -2017,6 +2017,18 @@ try {
         note.bottom<=totals.top&&Math.abs(totals.top-bounds.top)<=2&&visibleRows.length>=3&&
         f.top>=totals.bottom-1&&f.bottom<=Math.min(bounds.bottom,window.visualViewport.height)&&window.scrollY===0;
     },null,{timeout:5000});
+  }catch(error){
+    const geometry=await page.evaluate(()=>{
+      const body=document.querySelector('[data-table-document-scroll]'),field=document.activeElement;
+      const rect=node=>node?.getBoundingClientRect().toJSON();
+      const rail=body?.querySelector('[data-stock-mobile-table-scroll]');
+      return {keyboard:document.documentElement.classList.contains('keyboard-open'),inset:document.documentElement.style.getPropertyValue('--ui-keyboard-inset'),
+        body:rect(body),bodyScroll:body?.scrollTop,field:field?.name,fieldRect:rect(field),
+        note:rect(body?.querySelector('[name="orderMobileNote"]')),totals:rect(body?.querySelector('[data-table-scroll-totals]')),
+        rail:[rail?.scrollTop,rail?.scrollHeight,rail?.clientHeight],scrollY:window.scrollY,viewport:window.visualViewport.height,
+        rows:[...rail?.querySelectorAll('tbody tr')||[]].map(row=>[row.getBoundingClientRect().top,row.getBoundingClientRect().bottom])};
+    });
+    throw new Error('Mobile order keyboard geometry: '+JSON.stringify(geometry),{cause:error});
   }finally{
     await page.evaluate(()=>{
       document.activeElement?.blur();
