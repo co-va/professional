@@ -4497,6 +4497,27 @@ try {
   await openPriceRecord();
   assert.match((await paymentText()).replace(/\s/g,''),/15200/,'Corrected price survives reload');
   console.log('PASS: stale unpaid settlement includes newly added procedure; 7000 → 9000, 20% discount, persisted Record and Finance, reload');
+  const beforeClientCorrection=structuredClone(journalTestRecords[0]);
+  await existingRecordQ.locator('[data-record-view-actions]').click();
+  await recordActions.locator('[data-record-view-correct]').click();
+  const changeClient=page.locator('.record-move-popup [data-record-move-target="person"]');
+  assert.ok(await changeClient.isEnabled(),'An existing unpaid booking offers client correction');
+  await changeClient.click();
+  const clientPicker=page.locator('[data-record-creation-flow]');
+  await clientPicker.locator('[data-records-person-search]').fill('Борис');
+  await clientPicker.locator('[data-records-person="smoke-picker-b"]').click();
+  assert.deepEqual(journalTestRecords[0],beforeClientCorrection,'Selecting a name does not save before confirmation');
+  assert.equal(await clientPicker.locator('[data-records-confirm]').innerText(),'Сохранить');
+  await clientPicker.locator('[data-records-confirm]').click();
+  await clientPicker.waitFor({state:'detached'});
+  assert.equal(journalTestRecords[0].person.key,'smoke-picker-b');
+  for(const key of ['date','from','to','workplaceId','procedures','createdBy']) {
+    assert.deepEqual(journalTestRecords[0][key],beforeClientCorrection[key],key+' survives changing the client');
+  }
+  await openPriceRecord();
+  await existingRecordQ.getByText('Борис',{exact:false}).first().waitFor({state:'visible'});
+  console.log('PASS: Journal client correction opens existing search, saves the new client and preserves the booking');
+  journalTestRecords=[beforeClientCorrection];
   journalPaidFixture=1000;
   await openPriceRecord();
   const paidStat=existingRecordQ.locator('[data-record-paid-amount]');

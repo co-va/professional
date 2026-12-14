@@ -474,6 +474,10 @@ export function openRecordView(record, {
       const payment = getRecordPaymentState(latest);
       const scheduleOnly = payment.hasPayments || latest.completed;
       if (latest.status === 'cancelled') return;
+      if (correctionTarget === 'person' && scheduleOnly) {
+        openNotice({ message: 'В проведённой записи нельзя заменить клиента через это меню.' });
+        return;
+      }
       if (scheduleOnly && initialStep) {
         openNotice({ message: 'Услугу проведённой записи нельзя заменить здесь. Дату, время и рабочее пространство можно изменить в меню записи.' });
         return;
@@ -558,7 +562,7 @@ export function openRecordView(record, {
         ['Дата', 'date'], ['Время', 'time'],
         ['Рабочее пространство', 'workplace'], ['Клиент', 'person'],
       ].map(([label, target]) => button(label, {
-        variant: 'secondary', data: 'data-record-move-target="' + target + '"', disabled: target === 'person',
+        variant: 'secondary', data: 'data-record-move-target="' + target + '"', disabled: target === 'person' && (paymentState.hasPayments || source.completed),
       })).join('');
       const picker = mountModal(changeRecord, modal(
         '<div class="people-action-menu" data-record-move-menu>' + choices + '</div>',

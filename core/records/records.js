@@ -404,7 +404,7 @@ export function openRecords({
   const beforeEnd = timeToMinutes(existing?.to);
   const originalSpan = beforeStart != null && beforeEnd != null ? (beforeEnd - beforeStart + 1440) % 1440 : 0;
   const targetedEdit = existing && context === 'professional' && source.kind === 'professional' &&
-    ['date','time','workplace'].includes(correctionTarget);
+    ['date','time','workplace','person'].includes(correctionTarget);
   const state = {
     correctionTarget: targetedEdit ? correctionTarget : '',
     originalDuration: originalSpan || totalDuration(initialProcedures || []),
@@ -804,8 +804,17 @@ export function openRecords({
 
   const renderPerson = () => {
     enterStep('person', renderPerson);
-    const all = getPeople();
-    const capacity = groupCapacity(state.procedures);
+    const replacing = state.correctionTarget === 'person';
+    const retainedParticipants = replacing ? initialPeople.slice(1) : [];
+    const keyOf = item => String(item?.key || item?.id || '');
+    const excluded = new Set([initialPerson, ...retainedParticipants].filter(Boolean).map(keyOf));
+    const all = getPeople().filter(item => !replacing || !excluded.has(keyOf(item)));
+    const chooseSingle = item => {
+      state.person = item;
+      state.people = [item, ...retainedParticipants];
+      renderConfirmation();
+    };
+    const capacity = replacing ? 1 : groupCapacity(state.procedures);
     const groupMode = capacity > 1;
     const query = newPersonQuery();
     const selected = new Map(state.people.map((item) => [String(item?.key || item?.id || ''), item]));
@@ -819,9 +828,7 @@ export function openRecords({
         onCreated: (created) => {
           const item = getPeople().find((entry) => entry.key === created.key) || created;
           if (!groupMode) {
-            state.person = item;
-            state.people = [item];
-            renderConfirmation();
+            chooseSingle(item);
             return;
           }
           selected.set(String(item.key || item.id || ''), item);
@@ -858,9 +865,7 @@ export function openRecords({
         const item = all.find((entry) => String(entry.key) === String(node.dataset.recordsPerson));
         if (!item) return;
         if (!groupMode) {
-          state.person = item;
-          state.people = [item];
-          renderConfirmation();
+          chooseSingle(item);
           return;
         }
         const key = String(item.key || item.id || '');
@@ -986,7 +991,7 @@ export function openRecords({
       step: 'confirmation',
       headerActions: true,
       body: `<div class="record-screen record-screen--state-view"><div class="record-confirmation-view__card">${card}</div>${scheduleOnly && getRecordPaymentState(existing).hasPayments ? '<p class="ui-list__secondary" data-record-move-payment-note>Дата и сумма проведённого платежа останутся прежними.</p>' : ''}</div>`,
-      action: { label: state.correctionTarget || scheduleOnly ? 'Перенести' : state.recordId ? 'Сохранить' : 'Подтвердить', data: 'data-records-confirm' },
+      action: { label: state.correctionTarget === 'person' ? 'Сохранить' : state.correctionTarget || scheduleOnly ? 'Перенести' : state.recordId ? 'Сохранить' : 'Подтвердить', data: 'data-records-confirm' },
     });
     renderFooter(view, {
       '[data-records-confirm]': async (event) => {
@@ -1029,7 +1034,26 @@ export function openRecords({
         };
         try {
           let saved;
-          if (state.recordId && state.correctionTarget) {
+          if (state.recordId && state.correctionTarget === 'person') {
+            if (!currentRecord || currentRecord.completed || getRecordPaymentState(currentRecord).hasPayments) {
+              throw new Error('Запись уже проведена. Клиент не изменён.');
+            }
+            const primary = personSnapshot(confirmationPerson());
+            const originalKey = String(existing?.person?.key || existing?.person?.id || '');
+            const currentKey = String(currentRecord.person?.key || currentRecord.person?.id || '');
+            const replacementKey = String(primary.key || primary.id);
+            const remaining = currentRecord.group?.participants?.slice(1) || [];
+            if (currentKey !== originalKey || !replacementKey || replacementKey === currentKey ||
+                remaining.some(item => String(item.key || item.id || '') === replacementKey)) {
+              throw new Error('Состав записи изменился. Откройте её заново.');
+            }
+            saved = await updateRecordConfirmed(state.recordId, {
+              person: primary,
+              ...(currentRecord.group ? { group: {
+                ...currentRecord.group, participants: [primary, ...remaining],
+              } } : {}),
+            }, { actionContext });
+          } else if (state.recordId && state.correctionTarget) {
             const patch = { from: state.from, to: state.to,
               ...(state.correctionTarget === 'time' ? {} : { date: state.date }),
               ...(state.correctionTarget === 'workplace' ? { workplaceId: state.workplaceId } : {}),
@@ -1104,6 +1128,7 @@ export function openRecords({
   };
 
   const start = () => {
+    if (state.correctionTarget === 'person') return renderPerson();
     const workplaces = source.workplaces();
     if (!workplaces.length) {
       openNotice({ title: 'Запись недоступна', message: 'Рабочие пространства не настроены.' });
