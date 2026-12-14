@@ -29,7 +29,7 @@ export function inventoryDesktopSort(anchor,options,value,onChange,grouping=null
 export function inventoryDesktopFilter(anchor,values,fields,onChange){
  const initial=Object.fromEntries(Object.keys(values).map(k=>[k,'']));
  let state={...values};
- const markup='<div data-inventory-filter-fields>'+fields(state)+'</div><div class="modal-actions" data-inventory-filter-reset'+(Object.values(state).some(Boolean)?'':' hidden')+'>'+button('Сбросить',{variant:'secondary',data:'data-inventory-filter-clear'})+'</div>';
+ const markup='<div data-inventory-filter-fields>'+fields(state)+'</div><div class="ui-header-actions" data-inventory-filter-reset'+(Object.values(state).some(Boolean)?'':' hidden')+'>'+button('Сбросить',{variant:'secondary',className:'ui-button--content-width',data:'data-inventory-filter-clear'})+'</div>';
  const popup=mountModal(anchor,modal(markup,{variant:'x',title:'Фильтр',surface:'app',className:'people-action-popup people-filter-popup'}));
  if(!popup)return;
  const reset=popup.querySelector('[data-inventory-filter-reset]');

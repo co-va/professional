@@ -2168,6 +2168,19 @@ try {
   const desktopPicker=desktopPage.locator('[data-order-stock-picker]');
   const addSearch=desktopPicker.locator('[data-order-stock-search]');
   await addSearch.waitFor({state:'visible'});
+  await desktopPicker.locator('[data-order-stock-filter]').click();
+  const pickerFilter=desktopPage.locator('.people-filter-popup').last();
+  await pickerFilter.locator('[data-ui-select-trigger]').click();
+  await desktopPage.locator('[data-ui-select-option]:not([data-value=""]):visible').first().click();
+  const pickerReset=pickerFilter.locator('[data-inventory-filter-clear]');
+  await pickerReset.waitFor({state:'visible'});
+  assert.equal(await pickerReset.evaluate(button=>{
+    const row=button.parentElement,css=getComputedStyle(row);
+    return css.backgroundColor==='rgba(0, 0, 0, 0)'&&css.boxShadow==='none'&&
+      button.getBoundingClientRect().width<row.getBoundingClientRect().width*.8;
+  }),true,'The order picker reset is compact and has no modal-action underlay');
+  await pickerReset.click();
+  await pickerFilter.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await addSearch.fill('Позиция для заказа');
   const extraOption=desktopPicker.locator('[data-order-stock-choice="smoke-order-extra"]');
   assert.ok(await extraOption.isVisible());
@@ -2261,7 +2274,9 @@ try {
     const control=row.querySelector('[data-order-z-defer]');
     const arrow=control.getBoundingClientRect(),glyph=control.querySelector('svg').getBoundingClientRect();
     const css=getComputedStyle(control);
-    return check.width>0&&arrow.width>0&&check.right<=name.left+2&&arrow.left>=total.right-2
+    const scroller=row.closest('[data-inventory-table]').getBoundingClientRect();
+    return check.width>0&&arrow.width>0&&check.right<=name.left+2&&arrow.left>=total.left
+      &&arrow.right<=Math.min(scroller.right,window.innerWidth)+1
       && css.backgroundColor==='rgba(0, 0, 0, 0)'&&parseFloat(css.borderInlineEndWidth)===0&&glyph.width<=16;
   }),true,'The checkbox and arrow sit on opposite edges of the actual table');
   await draftChecks.first().check();
@@ -4164,11 +4179,13 @@ try {
   assert.deepEqual(await recordActionsWithoutInfo.evaluateAll(nodes=>nodes.map(n=>n.getAttribute('aria-label'))),['Профиль клиента','Продажа','Расходники','Действия']);
   for(const size of await recordActionsWithoutInfo.evaluateAll(nodes=>nodes.map(n=>[n.getBoundingClientRect().width,n.getBoundingClientRect().height]))) assert.ok(size.every(value=>Math.abs(value-36)<0.1),'Record toolbar requires 36px buttons: '+JSON.stringify(size));
   const assertPlainProfile=async()=>{
-    const shape=await recordToolbar.locator('[data-record-client-profile]').evaluate(node=>{
+    // A viewport change can recreate the toolbar between locating and measuring it.
+    await page.waitForFunction(()=>{
+      const node=document.querySelector('.record-view-q [data-record-client-profile]');
+      if(!node?.isConnected||!node.getClientRects().length)return false;
       const css=getComputedStyle(node);
-      return [css.backgroundColor,parseFloat(css.borderTopWidth),css.boxShadow];
-    });
-    assert.deepEqual(shape,['rgba(0, 0, 0, 0)',0,'none'],'The client profile glyph has neither frame nor fill');
+      return css.backgroundColor==='rgba(0, 0, 0, 0)'&&parseFloat(css.borderTopWidth)===0&&css.boxShadow==='none';
+    },null,{timeout:5000});
   };
   await assertPlainProfile();
   const checkToolbarSides=async()=>assert.equal(await recordToolbar.evaluate(node=>{
