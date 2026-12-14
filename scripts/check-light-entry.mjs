@@ -37,7 +37,12 @@ assert.match(workspace, /function allowedRootItems\(wide = false\)\s*\{[\s\S]*?\
 assert.match(workspace, /function sectionAllowed\(section\)/);
 assert.match(workspace, /canUseCapability\(item\.capability\)/);
 assert.match(workspace, /if \(section === 'finance'\) return financeNavigationItems\(\)/);
-assert.match(workspace, /if \(section === 'inventory'\) return inventoryNavigationItems\(Boolean\(window\.matchMedia\?\.\(V2_DESKTOP_MEDIA\)\.matches\)\)/);
+assert.match(workspace, /if \(section === 'inventory'\) return inventoryNavigationItems\(\)/);
+const inventoryNavigation=read('core/inventory/index.js');
+const inventoryMenuSource=inventoryNavigation.slice(inventoryNavigation.indexOf('const INVENTORY_NAVIGATION'),inventoryNavigation.indexOf('export async function renderInventorySection')).replace('export function ', 'function ');
+const inventoryMenu=new Function('canUseCapability',inventoryMenuSource+';return inventoryNavigationItems();');
+assert.deepEqual(inventoryMenu(()=>true).map(item=>item.id),['stock','movements','orders','counterparties','consumption-groups']);
+assert.deepEqual(inventoryMenu(capability=>capability==='inventory.order.access'),[{id:'orders',label:'Заказы'}]);
 assert.match(workspace, /if \(section === 'loyalty'\) return loyaltyNavigationItems\(\)/);
 assert.match(workspace, /if \(section === 'settings'\) return settingsNavigationItems\(\)/);
 assert.match(workspace, /onAccessChanged: async \(\) => \{\s*await loadAccess\(\)/);

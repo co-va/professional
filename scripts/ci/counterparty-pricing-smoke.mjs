@@ -19,8 +19,14 @@ assert.equal(supplierEffectivePrice({listPrice:null},{}),null);
 assert.equal(supplierDiscount({discountPercent:0}, {discountPercent:10}), '0%');
 assert.match(source, /label: 'Скидка по договору', name: 'discountPercent'/,
   'Agreement percentage is edited as part of the counterparty');
-assert.match(source, /class="inventory-editor-number__suffix" aria-hidden="true">%<\/span>/,
-  'Agreement numeric input must have a visible percent suffix, not only an external label');
+assert.match(source, /options: companyDiscountOptions\(discount\)/,'Use the approved percentage selector');
+const discountOptionsSource=source.slice(source.indexOf('function companyDiscountOptions('),source.indexOf('const COUNTERPARTY_LINKS'));
+const discountOptions=new Function(discountOptionsSource+';return companyDiscountOptions;')();
+const percentages=discountOptions('');
+assert.equal(percentages.length,101);
+assert.deepEqual(percentages[0],{value:'',label:'Без скидки'});
+assert.deepEqual(percentages.slice(1).map(row=>row.label),Array.from({length:100},(_,i)=>(i+1)+'%'));
+assert.ok(discountOptions('12.5').some(row=>row.value==='12.5'&&row.label==='12,5%'),'Do not silently change a saved fractional agreement');
 assert.match(source, /input\.discountPercent = discount;/,
   'Counterparty edit sends the validated percentage to Core');
 const mismatchSource = source.slice(source.indexOf('function counterpartyFieldMismatch('),
