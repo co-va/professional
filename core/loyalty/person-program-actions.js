@@ -11,20 +11,18 @@ export function personProgramActionTypes() {
 // Each Loyalty module provides these exports when its person-scoped workflow
 // is operational. A future E-card is automatically listed, and its own catalog
 // becomes selectable as soon as that module implements the shared contract.
-async function loadPersonProgramWorkflow(kind, person, assignOnly) {
+async function loadPersonProgramWorkflow(kind, person) {
   const module = await loadLoyaltyModule(kind);
-  const action = assignOnly ? module.assignPersonProgramChoice : module.openPersonProgramChoice;
-  if (typeof module.getPersonProgramChoices !== 'function' || typeof action !== 'function') return null;
+  if (typeof module.getPersonProgramChoices !== 'function' || typeof module.openPersonProgramChoice !== 'function') return null;
   const settings = await module.getPersonProgramChoices(person);
   if (!settings || typeof settings !== 'object') return null;
-  return { action, settings };
+  return { action: module.openPersonProgramChoice, assign: module.assignPersonProgramChoice, settings };
 }
 
-export function openPersonProgramActions(root, person, { onChanged = () => {}, initialKind = '', assignOnly = false } = {}) {
+export function openPersonProgramActions(root, person, { onChanged = () => {}, initialKind = '' } = {}) {
   if (!person?.key) return null;
   const kinds = personProgramActionTypes();
-  const initial = kinds.some(item => item.id === initialKind) ? initialKind
-    : assignOnly && kinds.length === 1 ? kinds[0].id : '';
+  const initial = kinds.some(item => item.id === initialKind) ? initialKind : '';
   const layer = mountModal(root, modal(`<div class="form-grid">
     ${kinds.length ? select({
       label: 'Программа', name: 'personProgramKind', value: initial,
@@ -35,6 +33,7 @@ export function openPersonProgramActions(root, person, { onChanged = () => {}, i
     <div data-person-program-options></div>
     <div class="form-error" data-person-program-error role="alert"></div>
     <div class="modal-actions" data-person-program-actions hidden>
+      ${button('Назначить без оплаты', { variant: 'secondary', data: 'data-person-program-assign' })}
       ${button('Продолжить', { data: 'data-person-program-open' })}
     </div>
   </div>`, { title: 'Программы', variant: 'x', surface: 'app' }));
@@ -44,6 +43,7 @@ export function openPersonProgramActions(root, person, { onChanged = () => {}, i
   const errorHost = layer.querySelector('[data-person-program-error]');
   const actionHost = layer.querySelector('[data-person-program-actions]');
   const action = layer.querySelector('[data-person-program-open]');
+  const assign = layer.querySelector('[data-person-program-assign]');
   let kind = '';
   let selectedChoice = '';
   let choices = new Set();
@@ -57,7 +57,9 @@ export function openPersonProgramActions(root, person, { onChanged = () => {}, i
       && (workflow.settings.direct === true || choices.has(selectedChoice)));
     actionHost.hidden = !ready;
     action.disabled = loading || saving || !ready;
-    action.textContent = assignOnly ? 'Присвоить' : workflow?.settings.actionLabel || 'Оформить';
+    action.textContent = workflow?.settings.actionLabel || 'Оформить';
+    assign.hidden = typeof workflow?.assign !== 'function';
+    assign.disabled = action.disabled;
   };
 
   layer.addEventListener('change', (event) => {
@@ -82,7 +84,7 @@ export function openPersonProgramActions(root, person, { onChanged = () => {}, i
     optionsHost.textContent = 'Загружаем программы…';
     loading = true;
     updateAction();
-    void loadPersonProgramWorkflow(kind, person, assignOnly).then((result) => {
+    void loadPersonProgramWorkflow(kind, person).then((result) => {
       if (!layer.isConnected || request !== sequence) return;
       loading = false;
       optionsHost.textContent = '';
@@ -120,8 +122,8 @@ export function openPersonProgramActions(root, person, { onChanged = () => {}, i
     });
   });
 
-  action.addEventListener('click', async () => {
-    if (action.disabled || !workflow
+  const submit = async (assignmentOnly = false) => {
+    if ((assignmentOnly ? assign.disabled : action.disabled) || !workflow
       || !personProgramActionTypes().some((item) => item.id === kind)) return;
     if (workflow.settings.direct !== true && !choices.has(selectedChoice)) return;
     saving = true;
@@ -129,8 +131,8 @@ export function openPersonProgramActions(root, person, { onChanged = () => {}, i
     errorHost.textContent = '';
     try {
       const choice = workflow.settings.direct === true ? '' : selectedChoice;
-      if (assignOnly) {
-        const assignment = await workflow.action(person, choice);
+      if (assignmentOnly) {
+        const assignment = await workflow.assign(person, choice);
         if (!assignment) throw new Error('Сервер не подтвердил присвоение программы');
         layer.v2Close?.();
         openNotice({ title: 'Программа присвоена', message: 'Оплата не проводилась.' });
@@ -150,7 +152,9 @@ export function openPersonProgramActions(root, person, { onChanged = () => {}, i
       saving = false;
       if (layer.isConnected) updateAction();
     }
-  });
+  };
+  action.addEventListener('click', () => void submit());
+  assign.addEventListener('click', () => void submit(true));
   updateAction();
   if (initial) layer.querySelector('[name="personProgramKind"]')?.dispatchEvent(new Event('change', { bubbles: true }));
   return layer;

@@ -42,7 +42,7 @@ function settlementItemsWithConditions(items = [], { programPercent = 0, persona
         correctionMoney: '',
       };
     }
-    if (seedPersonal && suggestedPercent > 0) {
+    if (seedPersonal && suggestedPercent > 0 && (item.correctionMode || 'none') === 'none') {
       return {
         ...item,
         pricePercent: 0,
@@ -58,12 +58,13 @@ function settlementItemsWithConditions(items = [], { programPercent = 0, persona
 function settlementWithCurrentConditions(settlement = null, { programPercent = 0, personalPercent = 0, supersededPercent = 0 } = {}) {
   if (!settlement) return null;
   const currentProgramPercent = clampFinancialPercent(programPercent);
-  const previousProgramPercent = clampFinancialPercent(settlement?.pricePercent ?? 0);
   const superseded = clampFinancialPercent(supersededPercent);
   const items = settlementItemsWithConditions(settlement.items, {
     programPercent: currentProgramPercent,
     personalPercent,
-    seedPersonal: currentProgramPercent <= 0 && previousProgramPercent > 0,
+    // A saved unpaid total without a correction must not mask the client's default.
+    // Any saved percentage or amount correction still wins.
+    seedPersonal: currentProgramPercent <= 0,
   }).map(item => {
     // Old bookings can carry an auto-seeded Personal percentage as a saved
     // correction. Do not revive that obsolete suggestion after a deposit.

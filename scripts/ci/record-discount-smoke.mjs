@@ -72,6 +72,25 @@ assert.equal(calc.planTotal, 44000, 'Manual 12% is suggested to the price');
 assert.equal(adjustment.programDiscount, false, 'Manual discount stays editable');
 assert.equal(adjustment.discountPercent, 12);
 
+// A previously saved price-only draft is not an explicit visit discount.
+person.discountPercent = 12;
+const savedLine = {sourceType:'procedure',sourceId:'procedure-1',price:50000};
+stored = rules.calculateSettlement([savedLine]);
+assert.equal(settlement.resolveRecordSettlement(record).planTotal,44000,
+  'An unpaid price-only draft still applies the current personal discount');
+stored = rules.calculateSettlement([{...savedLine,correctionMode:'percent',correctionPercent:4}]);
+assert.equal(settlement.resolveRecordSettlement(record).planTotal,48000,
+  'Explicit visit percentage stays unchanged');
+stored = rules.calculateSettlement([{...savedLine,correctionMode:'money',correctionMoney:800}]);
+assert.equal(settlement.resolveRecordSettlement(record).planTotal,49200,
+  'Explicit visit correction in currency stays unchanged');
+stored = rules.calculateSettlement([savedLine]);
+recordedPayments=[{id:'payment-historical',amount:50000}];
+assert.equal(settlement.resolveRecordSettlement(record).planTotal,50000,
+  'An already paid price is not recalculated');
+stored=null;
+recordedPayments=[];
+
 calc = scenario({});
 assert.equal(calc.planTotal, 50000, 'No valid discount is applied after expiry');
 
