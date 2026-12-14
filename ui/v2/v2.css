@@ -834,7 +834,7 @@
 .people-overview-toolbar.ui-header-actions{justify-content:space-between;flex-wrap:nowrap;width:100%}
 .people-overview-tools.ui-header-actions{justify-content:flex-start;flex-wrap:nowrap;flex:0 0 auto}
 .people-overview-record{width:auto;flex:0 0 auto;margin-inline-start:auto;padding:0 12px;white-space:nowrap;touch-action:manipulation}
-.people-overview-footer.modal-actions{display:flex;justify-content:flex-end;align-items:center}
+.people-overview-footer:is(.modal-actions,.ui-header-actions){display:flex;justify-content:flex-end;align-items:center}
 .people-overview-footer>.ui-button{width:min(160px,100%);margin:0 0 0 auto;flex:0 1 160px}
 /* Desktop Person overview: two header rows, shared Q and standard full footer. */
 @media (min-width:768px) and (min-height:600px){

@@ -1781,6 +1781,14 @@ try {
     assert(await action.isVisible());
     assert.equal(await action.textContent(),expected);
     assert.equal(await doc.locator(paid?'[data-order-z-delete]':'[data-order-z-cancel-payment]').count(),0);
+    if(await doc.locator('[data-order-mobile-inline]').count()){
+      assert.equal(await action.evaluate(button=>{
+        const footer=button.closest('.inventory-order-footer-actions'),rows=footer.previousElementSibling;
+        return rows?.hasAttribute('data-inventory-order-z-lines')&&!footer.classList.contains('modal-actions')&&
+          getComputedStyle(footer).position==='static'&&
+          footer.getBoundingClientRect().top>=rows.getBoundingClientRect().bottom-1;
+      }),true,'The mobile destructive action stays in flow below all editable rows');
+    }
   };
   const captureFixturePayment=async (number,split=false,doc=formedDocument,desktop=false,browserPage=page)=>{
     await assertOrderFooter(false,doc);

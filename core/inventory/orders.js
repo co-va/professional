@@ -1582,14 +1582,15 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null) {
   if (!order) return;
   const desktop=inventoryDesktop(root);
   const documentTitle=value=>String(value.supplier||'').trim()||'Контрагент не указан';
-  const footerClass='inventory-order-footer-actions '+(desktop
-    ?'v2-desktop-danger-footer stock-selection-danger-footer':'people-overview-footer');
+  // A destructive mobile action is ordinary content after the table, not a floating modal footer.
+  const footerMarkup=desktop?actionBlock('',{className:'inventory-order-footer-actions v2-desktop-danger-footer stock-selection-danger-footer'})
+    :'<div class="inventory-order-footer-actions people-overview-footer ui-header-actions"></div>';
   const editAlert='<p class="form-error" data-order-z-edit-error role="alert" hidden></p>';
   const markup = workspaceHeaderContext({
     title:documentTitle(order),
   })+(desktop?'':editAlert)+'<div data-inventory-order-z-summary></div>'+
     '<div data-inventory-order-z-lines'+(desktop?' data-inventory-desktop-table':'')+'></div>'+
-    (desktop?editAlert:'')+actionBlock('',{className:footerClass});
+    (desktop?editAlert:'')+footerMarkup;
   const layer = mountV2ZLayer(root, v2ZLayer(markup), { stack: true });
   if (!layer) return;
   if(desktop)layer.setAttribute('data-order-document-desktop','');
