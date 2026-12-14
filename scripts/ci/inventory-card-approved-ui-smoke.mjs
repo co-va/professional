@@ -49,7 +49,7 @@ assert.match(sharedCheck,/border-radius:8px/);
 assert.match(sharedCheck,/color:var\(--text\);font-size:19px/);
 assert.doesNotMatch(layout,/\.ui-compact-check__mark|\.accordion-chevron/);
 // Supplier row opens a data-only Q; only its independent compact check chooses it.
-assert.match(counterparties, /if \(row\) openCatalogProductDetails\(row, catalogLinkStatuses\.get/);
+assert.match(counterparties, /if\s*\(row\)\s*openCatalogProductDetails\(row,\s*statuses\.get\(String\(row\.id\)\),company/,'Open the selected line with its confirmed link state and supplier');
 assert.doesNotMatch(counterparties, /if \(check\) check\.click\(\);/);
 const details = counterparties.slice(counterparties.indexOf('function openCatalogProductDetails('),
   counterparties.indexOf('function catalogItemList('));

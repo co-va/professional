@@ -52,34 +52,14 @@ assert.match(source, /if \(mismatch\) throw new Error/,
   'Missing server-side fields must not be silently accepted');
 assert.doesNotMatch(source, /Скидка по договору: не указана/,
   'Missing optional agreement must not appear as technical text');
-const detailsMarkup = source.slice(source.indexOf('function counterpartyInformation('),
-  source.indexOf('// Tapping a supplier product'));
-const counterpartyInformation = new Function('escapeHtml',
-  detailsMarkup + '\nreturn counterpartyInformation;')(value => String(value));
-const contactOnly = counterpartyInformation({
-  name: 'Компания Альфа', contactName: 'Светлана',
-  phone: '+7 900 000 00 00', email: 'svetlana@example.com',
-  discountPercent: 15, website: 'hidden.example', note: 'Private note',
-});
-for (const value of ['Светлана', '+7 900 000 00 00', 'svetlana@example.com'])
-  assert.ok(contactOnly.includes(value), 'Z2 shows contact details: ' + value);
-assert.ok(contactOnly.includes('<strong class="ui-list__title">Светлана</strong>'),
-  'Representative name is content, not a combined section heading');
-assert.ok(!contactOnly.includes('Представитель'),
-  'The representative section title belongs exclusively to v2Section');
-assert.match(source, /v2Section\('Представитель', counterpartyInformation\(company\)\)/,
-  'Representative is rendered through the shared section component');
-assert.match(source, /const assortment='<div data-company-manual-offers hidden><\/div><div data-company-catalog-list><\/div>';/,
-  'Manual links and imported catalog share the assortment body');
-assert.match(source, /v2Section\('Ассортимент', assortment\)/,
-  'Mobile assortment uses the same section component');
-assert.match(source, /v2Section\('Представитель', counterpartyInformation\(company\)\) \+\s*v2Section\('Ассортимент'/,
-  'Two sections appear consecutively and share the standard spacing');
-for (const value of ['Компания Альфа', '15%', 'hidden.example', 'Private note', 'Менеджер'])
-  assert.ok(!contactOnly.includes(value), 'Z2 must not duplicate supplier card data: ' + value);
-assert.match(source, /title: company\.name,/,
-  'Z2 header must use the company name without generic title');
-
+const profileAction = source.slice(source.indexOf('const openCompanyProfile='),source.indexOf('// No second GET'));
+assert.match(profileAction,/openCompanyEditor\(company,saved=>/,'The profile action opens the contact editor');
+assert.match(source,/openProfile:openCompanyProfile/,'The assortment links to the profile without duplicating its contacts');
+assert.match(source,/title: company\.name,/,'Catalogue keeps the actual supplier name');
+assert.match(source,/field\(\{ label: 'Контактное лицо', name: 'contactName', value: company\.contactName/);
+for (const name of ['companyPhones','companyTelegrams','companyEmails']) {
+  assert.match(source,new RegExp("repeatedField\\(\\{[^\\n]*name:'"+name+"'"),'The profile preserves repeated contacts: '+name);
+}
 
 // Agreement must be available both as a selectable field and on the face of
 // supplier cards, even when an older custom layout has unused slots.
