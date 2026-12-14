@@ -2398,6 +2398,10 @@
 .v2-app--workspace [data-table-document-scroll] .stock-mobile-table-frame>[data-stock-mobile-table-scroll]{max-height:none;overflow-y:hidden;touch-action:pan-x pan-y;overscroll-behavior:contain auto}
 .v2-app--workspace [data-table-document-scroll] [data-order-document-note]{display:flow-root}
 .v2-app--workspace [data-v2-z-body][data-table-document-scroll]>.people-overview-footer{margin-block-start:var(--v2-z-body-section-gap)}
+/* Without an in-flow footer the final field still needs enough scroll
+   room for the visible viewport edge and the shared focus clearance. */
+.v2-app--workspace [data-v2-z-body][data-table-document-scroll]:has(>.people-overview-footer:empty){padding-block-end:var(--ui-order-end-clearance,0px)}
+html.keyboard-open{--ui-order-end-clearance:var(--v2-z-body-section-gap,20px)}
 /* The counter anchors to the full scroll body, not the short detail block. */
 .v2-app--workspace [data-v2-z-body][data-table-document-scroll]>:has(>[data-table-scroll-totals]){display:contents}
 .v2-app--workspace [data-v2-z-body][data-table-document-scroll] [data-table-scroll-totals]{position:sticky;top:0;z-index:10;background:var(--v2-inner-surface,#F5F5F3)}

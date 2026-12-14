@@ -1781,7 +1781,7 @@ try {
     const action=doc.locator('.inventory-order-footer-actions button');
     if(!paid&&await doc.locator('[data-order-mobile-inline]').count()){
       assert.equal(await action.count(),0,'No permanent mobile Delete below the order');
-      assert.equal(await doc.locator('[data-order-action="delete"]').count(),0,'No Delete without selecting all rows');
+      assert.equal(await doc.locator('[data-order-action="selection"]').count(),0,'No selection actions without selecting rows');
       return;
     }
     assert.equal(await action.count(),1,'One bottom action, no hidden duplicate');
@@ -2059,7 +2059,14 @@ try {
     assert.equal(await editorRows.count(),2);
   };
   await addOrderStock();
-  await editorRows.last().locator('[data-order-mobile-remove]').click();
+  assert.equal(await inline.locator('[data-order-mobile-remove]').count(),0,'No row-level delete X');
+  const selectionMenu=formedDocument.locator('[data-order-action="selection"]');
+  const menuDelete=page.locator('[data-order-selection-delete]');
+  const menuTransfer=page.locator('[data-order-selection-transfer]');
+  await editorRows.last().locator('[data-order-document-select]').check();
+  await selectionMenu.click();
+  await menuDelete.click();
+  await editorRows.nth(1).waitFor({state:'detached'});
   assert.equal(await editorRows.count(),1);
   await addOrderStock();
   await inline.locator('[name="orderZ-packages-0"]').fill('6');
@@ -2070,8 +2077,8 @@ try {
   assert.equal(await editorRows.first().locator('[data-table-column="order-quantity"] input').inputValue(),'6');
   await editorSave.click();
   await editorSave.waitFor({state:'detached'});
-  assert.deepEqual(editedOrderWrites[0].lines.map(line=>[line.itemId,line.packages,line.packPrice]),[['smoke-stock-a',6,140],['smoke-stock-b',1,155]]);
-  assert.equal(editedOrderWrites[0].lines[0].sku,'ALT-SUPPLIER-NEW');
+  assert.deepEqual(editedOrderWrites.at(-1).lines.map(line=>[line.itemId,line.packages,line.packPrice]),[['smoke-stock-a',6,140],['smoke-stock-b',1,155]]);
+  assert.equal(editedOrderWrites.at(-1).lines[0].sku,'ALT-SUPPLIER-NEW');
   const lineChecks=formedDocument.locator('[data-order-document-select]');
   assert.equal(await lineChecks.count(),2);
   const mobileArrows=formedDocument.locator('[data-order-mobile-defer]');
@@ -2080,24 +2087,25 @@ try {
     const css=getComputedStyle(arrow),glyph=arrow.querySelector('svg').getBoundingClientRect();
     return css.backgroundColor==='rgba(0, 0, 0, 0)'&&parseFloat(css.borderInlineEndWidth)===0&&glyph.width>0&&glyph.width<=16;
   }),true,'The mobile row arrow is a small glyph, without a frame or fill');
-  const deleteSelectedOrder=formedDocument.locator('[data-order-action="delete"]');
-  assert.equal(await deleteSelectedOrder.count(),0);
+  assert.equal(await selectionMenu.count(),0);
   await lineChecks.last().check();
   assert.ok(await selectAllOrderRows.evaluate(node=>node.indeterminate));
-  assert.equal(await deleteSelectedOrder.count(),0,'A partial selection cannot delete the order');
+  assert.equal(await menuDelete.count(),0,'Delete is not exposed outside the actions menu');
   await selectAllOrderRows.check();
   assert.deepEqual(await lineChecks.evaluateAll(nodes=>nodes.map(node=>node.checked)),[true,true]);
-  await deleteSelectedOrder.click();
+  await selectionMenu.click();
+  await menuDelete.click();
   const confirmDelete=page.locator('[data-inventory-order-delete-confirm]');
   await confirmDelete.waitFor({state:'visible'});
   await confirmDelete.evaluate(node=>node.closest('[data-modal]')?.v2Close?.());
   await confirmDelete.waitFor({state:'detached'});
   await selectAllOrderRows.uncheck();
   assert.deepEqual(await lineChecks.evaluateAll(nodes=>nodes.map(node=>node.checked)),[false,false]);
-  assert.equal(await deleteSelectedOrder.count(),0);
+  assert.equal(await selectionMenu.count(),0);
   await lineChecks.last().check();
   assert.equal(await formedDocument.locator('[data-order-action="pay"]').count(),0);
-  await formedDocument.locator('[data-order-action="transfer"]').click();
+  await selectionMenu.click();
+  await menuTransfer.click();
   const transferConfirm=page.locator('[data-inventory-carryover-save]');
   assert.equal(combinedWrites.length,3,'Selection and opening confirmation make no writes');
   await transferConfirm.click();
