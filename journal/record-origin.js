@@ -99,9 +99,8 @@ export function recordCreationDetails(record,{createdEvent=null,owner={},profile
   let channel = '';
   if (professional) channel = 'Professional';
   else if (source === 'account-journal'
-    || (source === 'online-booking' && role === 'account' && actor?.bookingSessionId)) channel = 'Приложение клиента';
-  else if (source === 'online-booking' && role === 'booking') channel = 'По ссылке';
-  else if (source === 'online-booking') channel = 'Онлайн-запись';
+    || (source === 'online-booking' && role === 'account' && actor?.bookingSessionId)) channel = 'Приложение';
+  else if (source === 'online-booking' && role === 'booking') channel = 'Ссылка';
   const code=professional||!creator?'':personDisplay(creator).uei;
   return {
     channel,
