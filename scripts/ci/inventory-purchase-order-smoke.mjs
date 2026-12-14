@@ -330,3 +330,22 @@ assert.equal(savedCompany?.options?.body?.name, 'CHI');
 
 console.log('PASS: order Z1/Q/Z2 reuse, minimum/target, no zero clutter, whole packs, single stocktake');
 
+
+const {planOrderDisposition}=await import('../../backend/inventory/order-disposition.mjs');
+const orderForUndo={orderId:'base',supplier:'Supplier',status:'formed',lines:[
+  {id:'r-a',itemId:'a',name:'A',unit:'шт.',sku:'S',packages:3,packPrice:47},
+  {id:'r-b',itemId:'b',name:'B',unit:'шт.',packages:1,packPrice:12},
+]};
+const initialDeferral=planOrderDisposition({stage:'before-payment',order:orderForUndo,entries:[{lineId:'r-a',packages:3},{lineId:'r-b',packages:1}]});
+const linkedAfterDeferral={...initialDeferral.followUp,orderId:'child',status:'formed',
+  lines:initialDeferral.followUp.lines.map((row,i)=>({...row,id:'c-'+i}))};
+const projection={stage:'adjust-follow-up',order:{...orderForUndo,lines:initialDeferral.remaining},followUp:linkedAfterDeferral,details:initialDeferral.differences};
+const restored=planOrderDisposition({...projection,mode:'restore',entries:[{lineId:'c-0'}]});
+assert.deepEqual(restored.remaining.map(row=>[row.itemId,row.packages,row.packPrice]),[['a',3,47]]);
+assert.deepEqual(restored.followUpLines.map(row=>row.itemId),['b']);
+const removed=planOrderDisposition({...projection,mode:'remove',entries:[{lineId:'c-0'},{lineId:'c-1'}]});
+assert.deepEqual(removed.followUpLines,[]);
+assert.deepEqual(removed.remaining,[]);
+assert.throws(()=>planOrderDisposition({...projection,mode:'restore',details:[],entries:[{lineId:'c-0'}]}),/Нет сохранённых/);
+assert.throws(()=>planOrderDisposition({...projection,order:{...projection.order,status:'paid'},mode:'restore',entries:[{lineId:'c-0'}]}),/уже оплачен/);
+console.log('PASS: linked deletion and exact transfer undo stay distinct; a legacy transfer cannot invent a price');

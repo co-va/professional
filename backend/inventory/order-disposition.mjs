@@ -4,7 +4,8 @@ const key=line=>JSON.stringify([txt(line.itemId),txt(line.offerId),txt(line.sku)
 const qty=value=>Number.isSafeInteger(value)&&value>0&&value<=100000;
 
 // Rules live here; persistence must apply the plan in one transaction.
-export function planOrderDisposition({stage,order,followUp=null,entries,stockItems=[],line,details,paymentStash}){
+export function planOrderDisposition({stage,order,followUp=null,entries,stockItems=[],line,details,paymentStash,mode}){
+  if(stage==='adjust-follow-up')return adjustFollowUp(order,followUp,entries,Array.isArray(details)?details:[],mode);
   if(stage==='undo')return undoOrderDeferral(order,followUp,line,details);
   if(stage==='restore-after-payment')return restoreDeferredAfterPayment(order,paymentStash);
   if(stage!=='before-payment'&&stage!=='receipt')throw Error('Неизвестный этап заказа.');
@@ -98,6 +99,36 @@ function undoOrderDeferral(order,followUp,childLineId,details=[]) {
   const followUpLines=followUp.lines.flatMap(row=>lineId(row)!==txt(childLineId)?[row]:
     Number(row.packages)>count?[{...row,packages:Number(row.packages)-count}]:[]);
   return {restoreOriginal:true,remaining,followUpLines,deferredDetails:details.filter(row=>!matched.includes(row))};
+}
+
+
+function adjustFollowUp(order,followUp,entries,details,mode) {
+  if(!['formed','paid','received'].includes(order?.status)||followUp?.status!=='formed'||
+    order.orderId!==followUp.parentOrderId||!txt(order.supplier)||order.supplier!==followUp.supplier)
+    throw Error('Изменять можно только неоплаченный допзаказ.');
+  if(!Array.isArray(entries)||!entries.length||entries.length>500||!['restore','remove'].includes(mode))
+    throw Error('Выберите позиции в допзаказе.');
+  const ids=new Set(entries.map(entry=>txt(entry?.lineId)));
+  const selected=followUp.lines.filter(row=>ids.has(lineId(row)));
+  if(ids.size!==entries.length||selected.length!==ids.size)throw Error('Позиции изменились. Откройте допзаказ заново.');
+  if(mode==='restore'){
+    if(order.status!=='formed')throw Error('Исходный заказ уже оплачен. Позицию можно только удалить из допзаказа.');
+    let next={...order,lines:order.lines.map(row=>({...row}))};
+    let child={...followUp,lines:followUp.lines.map(row=>({...row}))};
+    let evidence=details;
+    for(const row of selected){
+      const result=undoOrderDeferral(next,child,lineId(row),evidence);
+      next={...next,lines:result.remaining};
+      child={...child,lines:result.followUpLines};
+      evidence=result.deferredDetails;
+    }
+    return {restoreOriginal:true,remaining:next.lines,followUpLines:child.lines,deferredDetails:evidence};
+  }
+  const remaining=followUp.lines.filter(row=>!ids.has(lineId(row)));
+  const selectedKeys=new Set(selected.map(key));
+  const removedItems=new Set(selected.map(row=>row.itemId).filter(id=>!remaining.some(row=>row.itemId===id)));
+  return {restoreOriginal:false,remaining:order.lines,followUpLines:remaining,deferredDetails:details.filter(row=>
+    row.undoSource?!selectedKeys.has(key(row.undoSource)):!removedItems.has(row.itemId))};
 }
 
 function restoreDeferredAfterPayment(order,stash) {

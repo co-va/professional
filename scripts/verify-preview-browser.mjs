@@ -583,20 +583,27 @@ try {
         const linkedLines=plan.followUp.lines.map((row,i)=>({...row,id:'linked-line-'+i,lineId:'linked-line-'+i}));
         smokeStock.orders.push({...plan.followUp,lines:linkedLines,orderId:source.followUpOrderId,status:'formed',displayNumber:'001-01',
           createdAt:source.updatedAt,updatedAt:source.updatedAt,reconciliationSupported:true,deferredDetails:plan.differences,
-          undoTransferLineIds:linkedLines.map(row=>row.lineId),total:0});
+          linkedOrderActionsSupported:true,undoTransferLineIds:linkedLines.map(row=>row.lineId),total:0});
         return r.fulfill({status:200,json:smokeStock});
       }
-      if(combinedFixture&&url.pathname.endsWith('/inventory/orders/linked-follow-up-91/undo-defer')&&r.request().method()==='POST'){
+      if(combinedFixture&&url.pathname.endsWith('/inventory/orders/linked-follow-up-91/adjust-follow-up')&&r.request().method()==='POST'){
         const child=smokeStock.orders.find(row=>row.orderId==='linked-follow-up-91');
         const source=smokeStock.orders.find(row=>row.orderId===child.parentOrderId);
         const body=r.request().postDataJSON();
-        assert.equal(body.expectedUpdatedAt,child.updatedAt);
-        const plan=planOrderDisposition({stage:'undo',order:source,followUp:child,line:body.lineId,details:child.deferredDetails});
-        assert.deepEqual(plan.deferredDetails,[]);
-        source.lines=plan.remaining.map((row,i)=>({...row,id:'restored-line-'+i,lineId:'restored-line-'+i}));
-        source.followUpOrderId='';
-        source.total=plan.remaining.reduce((sum,row)=>sum+row.packages*row.packPrice,0);
-        smokeStock.orders=smokeStock.orders.filter(row=>row!==child);
+        assert.equal(body.expectedUpdatedAt,child.updatedAt);assert.equal(body.parentOrderId,source.orderId);
+        const plan=planOrderDisposition({stage:'adjust-follow-up',order:source,followUp:child,mode:body.mode,
+          entries:body.lineIds.map(lineId=>({lineId})),details:child.deferredDetails});
+        if(plan.restoreOriginal){
+          source.lines=plan.remaining.map((row,i)=>({...row,id:'restored-line-'+i,lineId:'restored-line-'+i}));
+          source.total=plan.remaining.reduce((sum,row)=>sum+row.packages*row.packPrice,0);
+        }
+        if(plan.followUpLines.length){
+          child.lines=plan.followUpLines;child.deferredDetails=plan.deferredDetails;
+          child.updatedAt=new Date(Date.parse(child.updatedAt)+1000).toISOString();
+          child.total=child.lines.reduce((sum,row)=>sum+row.packages*row.packPrice,0);
+        }else{
+          source.followUpOrderId='';smokeStock.orders=smokeStock.orders.filter(row=>row!==child);
+        }
         return r.fulfill({status:200,json:smokeStock});
       }
       if(combinedFixture&&/\/inventory\/orders\/77881234-9abc-4def-8123-123456789ab\d+\/receive$/.test(url.pathname)&&r.request().method()==='POST'){
@@ -2510,9 +2517,10 @@ try {
   assert.equal(reconciliationFixture.lines.length,1);
   await linkedControl.click();
   const linkedDocument=desktopOrder.last();
-  const undoLine=linkedDocument.locator('[data-order-undo-line]');
-  await undoLine.click();
-  await desktopPage.locator('[data-order-undo-confirm]').click();
+  await linkedDocument.locator('[data-order-document-select]').first().check();
+  await linkedDocument.locator('[data-order-action="selection"]').click();
+  await desktopPage.locator('[data-order-selection-undo]').click();
+  await desktopPage.locator('[data-linked-selection-confirm]').click();
   await linkedControl.waitFor({state:'detached'});
   assert.equal(await desktopOrder.count(),1,'Undo returns to the existing original document, not a duplicate');
   assert.deepEqual(reconciliationFixture.lines.map(row=>[row.itemId,row.packages,row.packPrice]),
@@ -2542,7 +2550,20 @@ try {
   assert.match(await formedDocument.locator('[data-order-document-number]').textContent(),/000001-01/);
   assert.equal(await formedDocument.locator('[data-order-related-link]').count(),0,'The linked order opens as a normal mobile order');
   assert.equal(await formedDocument.locator('[data-order-action="save"]').count(),0,'Supplier price suggestions are not user edits');
-  assert.equal(await mobileLinked.locator('[data-order-document-select]').count(),0,'A linked order has no disabled selection controls');
+  assert.equal(await mobileLinked.locator('[data-order-document-select]').count(),2,'Linked rows use real checkboxes, not fallback numbers');
+  assert.equal(await formedDocument.locator('[data-order-select-all]').count(),1);
+  await mobileLinked.locator('[data-order-document-select]').first().check();
+  await formedDocument.locator('[data-order-action="selection"]').click();
+  assert.ok(await page.locator('[data-order-selection-undo]').isDisabled(),'A received original cannot accept a restored line');
+  await page.locator('[data-order-selection-delete]').click();
+  await page.locator('[data-linked-selection-back]').click();
+  assert.equal(await mobileLinked.locator('[data-order-document-select]').count(),2,'Cancelling preserves both linked lines');
+  await formedDocument.locator('[data-order-action="selection"]').click();
+  await page.locator('[data-order-selection-delete]').click();
+  await page.locator('[data-linked-selection-confirm]').click();
+  await mobileLinked.locator('[data-order-document-select]').nth(1).waitFor({state:'detached'});
+  assert.equal(await mobileLinked.locator('[data-order-document-select]').count(),1);
+  assert.equal(smokeStock.supplierClaims[0].amount,155,'Deleting a line does not forgive supplier debt');
   await formedDocument.evaluate(node=>node.v2Close?.());
   await formedDocument.waitFor({state:'detached'});
   console.log('PASS: mobile linked order uses the same table without an extra origin button or a false Save action');
