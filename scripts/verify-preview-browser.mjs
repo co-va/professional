@@ -1921,8 +1921,11 @@ try {
   assert.equal(await editorSave.count(),0,'Focusing a field does not offer Save');
   await initialPrice.fill('777');
   assert.ok(await editorSave.isVisible(),'An actual edit offers Save');
+  assert.equal(await formedDocument.locator('[data-order-action="pay"]').count(),0,'Pay is replaced, not duplicated');
+  assert.equal(await formedDocument.locator('[data-order-document-primary] [data-order-action="save"]').count(),1,'Save occupies the primary action slot');
   await initialPrice.fill(displayedPrice);
   assert.equal(await editorSave.count(),0,'Restoring the displayed price removes Save again');
+  assert.equal(await formedDocument.locator('[data-order-document-primary] [data-order-action="pay"]').count(),1,'Pay returns to the same slot');
   await orderNoteField.fill('Забрать после обеда');
   await editorSave.click();
   await editorSave.waitFor({state:'detached'});

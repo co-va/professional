@@ -2451,18 +2451,18 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null) {
     }
     const actions=fresh.status==='formed'?[
       {id:'supplier',label:'Поставщик',onSelect:async anchor=>{if(await saveInline()&&anchor.isConnected)openSupplierQ(null,anchor);}},
-      ...(String(fresh.supplier||'').trim()?[...(showSave?[saveAction]:[]),...(fresh.lines.length?[canTransfer(fresh)&&selectedLines.size
+      ...(String(fresh.supplier||'').trim()?[...(showSave?[saveAction]:fresh.lines.length?[canTransfer(fresh)&&selectedLines.size
         ?transferAction:{id:'pay',label:'Оплатить',onSelect:async()=>{if(await saveInline())return openPay();}}]:[]),addAction]:[]),
       exportAction,
       ...(allMobileSelected()?[{id:'delete',label:'Удалить',onSelect:openDeleteQ}]:[]),
-    ]:fresh.status==='paid'?[...(showSave?[saveAction]:[]),{id:'receive',label:'Получен',onSelect:prepareReceive}]
+    ]:fresh.status==='paid'?[showSave?saveAction:{id:'receive',label:'Получен',onSelect:prepareReceive}]
       :fresh.status==='received'?[
         {id:'supplier-return',label:'Вернуть поставщику',onSelect:returnSupplierAction},
         ...(getInventorySupplierClaims(orderId).some(claim=>Number(claim.outstanding)>0.009)
           ?[{id:'supplier-refund',label:'Возврат денег',onSelect:supplierRefundAction}]:[]),
       ]:[];
     const plainIcons={supplier:'profile','supplier-refund':'payment'};
-    const controls={left:'',add:'',white:'',save:'',primary:'',danger:''};
+    const controls={left:'',add:'',white:'',primary:'',danger:''};
     for(const action of actions){
       const popover=['supplier','export'].includes(action.id)?' aria-haspopup="dialog"':'';
       const attrs={data:'data-order-action="'+action.id+'"'+popover,aria:action.label};
@@ -2470,11 +2470,10 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null) {
       else if(action.id==='export')controls.white=button(ORDER_SHARE_ICON,{variant:'secondary',...attrs});
       else if(action.id==='supplier-return')controls.white=button(ORDER_RETURN_ICON,{variant:'secondary',...attrs});
       else if(action.id==='add')controls.add=compactButton({kind:'add',...attrs});
-      else if(action.id==='save')controls.save=button(action.label,{variant:'secondary',className:'ui-button--content-width',...attrs});
       else if(plainIcons[action.id])controls.left+=compactButton({kind:plainIcons[action.id],...attrs});
       else controls.primary=button(action.label,{className:'ui-button--content-width',...attrs});
     }
-    const headers=mountOrderDocumentTools(controls.primary+controls.danger,controls.left,controls.add+controls.white+controls.save);
+    const headers=mountOrderDocumentTools(controls.primary+controls.danger,controls.left,controls.add+controls.white);
     for(const row of headers)for(const action of actions)
       row.querySelector('[data-order-action="'+action.id+'"]')?.addEventListener('click',event=>action.onSelect(event.currentTarget));
   };
