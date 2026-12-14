@@ -1779,8 +1779,8 @@ try {
   const assertOrderFooter=async (paid=false,doc=formedDocument)=>{
     const expected=paid?'Отменить':'Удалить';
     const action=doc.locator('.inventory-order-footer-actions button');
-    if(!paid&&await doc.locator('[data-order-mobile-inline]').count()){
-      assert.equal(await action.count(),0,'No permanent mobile Delete below the order');
+    if(!paid){
+      assert.equal(await action.count(),0,'No permanent Delete below the order');
       assert.equal(await doc.locator('[data-order-action="selection"]').count(),0,'No selection actions without selecting rows');
       return;
     }
@@ -2066,6 +2066,11 @@ try {
   await editorRows.last().locator('[data-order-document-select]').check();
   await selectionMenu.click();
   await menuDelete.click();
+  await page.locator('[data-order-selection-delete-back]').click();
+  assert.equal(await editorRows.count(),2,'Cancelling a partial delete leaves both rows');
+  await selectionMenu.click();
+  await menuDelete.click();
+  await page.locator('[data-order-selection-delete-confirm]').click();
   await editorRows.nth(1).waitFor({state:'detached'});
   assert.equal(await editorRows.count(),1);
   await addOrderStock();
@@ -2372,7 +2377,21 @@ try {
   assert.ok(await desktopPicker.locator('[data-order-stock-sort]').isVisible());
   await Promise.all([desktopPage.waitForResponse(response=>response.request().method()==='PUT'&&response.url().endsWith(desktopOrderId)),extraOption.click()]);
   assert.equal(draftFixture().lines.length,3);
-  await Promise.all([desktopPage.waitForResponse(response=>response.request().method()==='PUT'&&response.url().endsWith(desktopOrderId)),desktopLines.locator('[data-order-z-remove]').last().click()]);
+  assert.equal(await desktopLines.locator('[data-order-z-remove]').count(),0,'No row-level delete X in a formed order');
+  const desktopSelection=desktopOrder.locator('[data-order-action="selection"]');
+  const desktopAll=desktopOrder.locator('[data-order-select-all]');
+  await desktopAll.check();
+  assert.deepEqual(await desktopLines.locator('[data-order-document-select]').evaluateAll(nodes=>nodes.map(node=>node.checked)),[true,true,true]);
+  await desktopAll.uncheck();
+  await desktopLines.locator('[data-order-document-select]').last().check();
+  await desktopSelection.click();
+  await desktopPage.locator('[data-order-selection-delete]').click();
+  await desktopPage.locator('[data-order-selection-delete-back]').click();
+  assert.equal(draftFixture().lines.length,3,'Desktop requires confirmation too');
+  await desktopSelection.click();
+  await desktopPage.locator('[data-order-selection-delete]').click();
+  await Promise.all([desktopPage.waitForResponse(response=>response.request().method()==='PUT'&&response.url().endsWith(desktopOrderId)),
+    desktopPage.locator('[data-order-selection-delete-confirm]').click()]);
   assert.equal(draftFixture().lines.length,2);
   await unitPrice.fill('130');await qty.fill('2');
   await Promise.all([desktopPage.waitForResponse(response=>response.request().method()==='PUT'&&response.url().endsWith(desktopOrderId)),qty.press('Enter')]);
@@ -2384,7 +2403,8 @@ try {
   const desktopSelect=desktopLines.locator('[data-order-document-select]').first();
   await desktopSelect.click();
   assert.equal(await desktopOrder.locator('[data-order-z-pay]').count(),0);
-  await desktopOrder.locator('[data-order-z-transfer]').click();
+  await desktopSelection.click();
+  await desktopPage.locator('[data-order-selection-transfer]').click();
   await desktopPage.locator('[data-inventory-carryover-cancel]').click();
   await desktopSelect.click();
   assert(await desktopOrder.locator('[data-order-z-pay]').isVisible());
@@ -2470,7 +2490,7 @@ try {
       && css.backgroundColor==='rgba(0, 0, 0, 0)'&&parseFloat(css.borderInlineEndWidth)===0&&glyph.width<=16;
   }),true,'The checkbox and arrow sit on opposite edges of the actual table');
   await draftChecks.first().check();
-  await desktopOrder.locator('[data-order-z-transfer]').waitFor({state:'visible'});
+  await desktopOrder.locator('[data-order-action="selection"]').waitFor({state:'visible'});
   await draftChecks.first().uncheck();
   await desktopOrder.locator('[data-order-z-pay]').waitFor({state:'visible'});
   await desktopOrder.locator('[data-order-z-defer="0"]').click();
