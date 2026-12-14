@@ -2392,6 +2392,17 @@ try {
   assert.equal(smokeStock.supplierClaims[0].amount,155);
   assert.equal(smokeStock.orders.filter(row=>row.parentOrderId===reconciliationId).length,1);
   console.log('PASS: one numbered follow-up receives both unpaid deferrals and paid shortages without fictitious stock');
+  await openMobileWarehouseSection('orders');
+  await page.locator('[data-inventory-order="'+sameDraft.orderId+'"]').click();
+  const mobileLinked=formedDocument.locator('[data-order-mobile-inline]');
+  await mobileLinked.waitFor({state:'visible'});
+  assert.match(await formedDocument.locator('[data-order-document-number]').textContent(),/000001-01/);
+  assert.equal(await formedDocument.locator('[data-order-related-link]').count(),0,'The linked order opens as a normal mobile order');
+  assert.equal(await formedDocument.locator('[data-order-action="save"]').count(),0,'Supplier price suggestions are not user edits');
+  assert.equal(await mobileLinked.locator('[data-order-document-select]').count(),0,'A linked order has no disabled selection controls');
+  await formedDocument.evaluate(node=>node.v2Close?.());
+  await formedDocument.waitFor({state:'detached'});
+  console.log('PASS: mobile linked order uses the same table without an extra origin button or a false Save action');
   smokeStock.supplierClaims=[];
   smokeStock.orders=smokeStock.orders.filter(row=>row.orderId!==reconciliationId&&row.parentOrderId!==reconciliationId);
   assert.deepEqual(desktopErrors,[]);
