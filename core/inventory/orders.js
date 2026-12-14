@@ -155,6 +155,18 @@ const orderSupplierQuote = (item, supplier = '', requestedOfferId = '', identity
   const expectedPrice = pricePerPack(offeredPrice);
   return { offerId: offer.offerId || '', price, expectedPrice,sku:offer.supplierSku||'',barcode:offer.barcode||'' };
 };
+// Only a formed order may receive a missing price. An existing stored or
+// handwritten price is never replaced by a later supplier catalogue.
+function orderLineWithSupplierPrice(line,supplier){
+  if(Number(line.packPrice)>0||!String(supplier||'').trim())return line;
+  const item=getInventoryItem(line.itemId);
+  const quote=orderSupplierQuote(item,supplier,line.offerId||'',line)||orderSupplierQuote(item,supplier,'',line);
+  const price=quote?.expectedPrice??quote?.price;
+  if(!quote?.offerId||!(Number(price)>0))return line;
+  return {...line,offerId:quote.offerId,sku:quote.sku||line.sku,barcode:quote.barcode||line.barcode,packPrice:Number(price)};
+}
+const orderLineWrite=line=>({itemId:line.itemId,packages:Number(line.packages),packPrice:Number(line.packPrice)||0,
+  ...(line.offerId?{offerId:line.offerId}:{}),...(line.sku!=null?{sku:line.sku}:{}),...(line.barcode!=null?{barcode:line.barcode}:{})});
 const orderPriceInput = (raw) => {
   const text = String(raw ?? '').trim().replace(',', '.');
   if (!text) return null;
@@ -1839,7 +1851,9 @@ function openInventoryOrderZ(root, orderId) {
     if(draft||!['formed','paid'].includes(current()?.status)||!String(current()?.supplier||'').trim())return;
     baseline=lineSignature(current());
     draftNote=String(current().note||'');
-    draft=current().lines.map(line=>({...line,packages:String(line.packages),packPrice:Number(line.packPrice)>0?String(line.packPrice):''}));
+    const saved=current();
+    draft=saved.lines.map(line=>saved.status==='formed'?orderLineWithSupplierPrice(line,saved.supplier):line)
+      .map(line=>({...line,packages:String(line.packages),packPrice:Number(line.packPrice)>0?String(line.packPrice):''}));
   };
   const saveAndRefresh = () => { draft=null;baseline=null;selectedLines.clear();receiptReplacements.clear();order = current(); refreshOrderList(root); render(); };
   const showError=message=>{if(errorHost){errorHost.hidden=!message;errorHost.textContent=message||'';}};
@@ -1886,7 +1900,7 @@ function openInventoryOrderZ(root, orderId) {
           await correctInventoryPurchaseOrder(orderId,{supplier:saved.supplier,note,lines,counterpartyId:company?.id||'',
             expectedUpdatedAt:saved.updatedAt,actualPaidTotal:total,correctionId:globalThis.crypto.randomUUID(),
             reason:draft.map(line=>receiptReplacements.get(String(line.itemId))).filter(Boolean).map(row=>'Вместо '+row.from+' получен '+row.to).join('; ')},saved.financeOperationId);
-        }else await updateInventoryPurchaseOrder(orderId,{supplier:saved.supplier,note,lines});
+        }else await updateInventoryPurchaseOrder(orderId,{supplier:saved.supplier,note,lines,expectedUpdatedAt:saved.updatedAt});
         order=current();baseline=lineSignature(order);refreshOrderList(root);
         return true;
       }catch(error){showError(String(error.message||error));return false;}
@@ -1957,17 +1971,10 @@ function openInventoryOrderZ(root, orderId) {
           await verifyLegacyOrderAssociation(fresh,company);
         }
         const associated=current();
-        const lines=associated.lines.map(line=>{
-          const item=getInventoryItem(line.itemId);
-          const quote=orderSupplierQuote(item,company.name,line.offerId||'',line)||orderSupplierQuote(item,company.name,'',line);
-          const price=quote?.expectedPrice??quote?.price;
-          const fill=!(Number(line.packPrice)>0)&&quote?.offerId&&Number(price)>0;
-          const offerId=fill?quote.offerId:line.offerId;
-          return {itemId:line.itemId,packages:line.packages,packPrice:fill?Number(price):Number(line.packPrice)||0,
-            ...(offerId?{offerId}:{}),...(line.sku!=null?{sku:line.sku}:{}),...(line.barcode!=null?{barcode:line.barcode}:{})};
-        });
-        if(lines.some((line,index)=>!(Number(associated.lines[index].packPrice)>0)&&Number(line.packPrice)>0))
-          await updateInventoryPurchaseOrder(orderId,{supplier:company.name,note:associated.note||'',lines});
+        const priced=associated.lines.map(line=>orderLineWithSupplierPrice(line,company.name));
+        const lines=priced.map(orderLineWrite);
+        if(priced.some((line,index)=>line!==associated.lines[index]))
+          await updateInventoryPurchaseOrder(orderId,{supplier:company.name,note:associated.note||'',lines,expectedUpdatedAt:associated.updatedAt});
         const noPrice=lines.filter(line=>!(line.packPrice>0)).length;
         popup.v2Close?.();
         saveAndRefresh();
@@ -1993,7 +2000,24 @@ function openInventoryOrderZ(root, orderId) {
     if(paymentOpening||paymentPopup?.isConnected||paymentSaving)return;
     let wallets = [];
     paymentOpening=true;
-    try { wallets = await loadWalletCatalog(); }
+    try {
+      if(!desktop&&current()?.status==='formed'){
+        const before=current();
+        const suggested=before.lines.map(line=>orderLineWithSupplierPrice(line,before.supplier));
+        if(suggested.some((line,index)=>line!==before.lines[index])){
+          await loadInventory();
+          const fresh=current();
+          if(lineSignature(fresh)!==lineSignature(before))throw Error('Заказ изменился. Откройте оплату заново.');
+          const priced=fresh.lines.map(line=>orderLineWithSupplierPrice(line,fresh.supplier));
+          if(priced.some((line,index)=>line!==fresh.lines[index])){
+            await updateInventoryPurchaseOrder(orderId,{supplier:fresh.supplier,note:fresh.note||'',lines:priced.map(orderLineWrite),
+              expectedUpdatedAt:fresh.updatedAt});
+            saveAndRefresh();
+          }
+        }
+      }
+      wallets=await loadWalletCatalog();
+    }
     catch (error) { openNotice({ message: String(error?.message || 'Кошельки недоступны') }); return; }
     finally { paymentOpening=false; }
     if (!wallets.length) return openNotice({ message: 'В кассе нет кошельков для оплаты.' });
@@ -2237,10 +2261,13 @@ function openInventoryOrderZ(root, orderId) {
     const claimSummary=claims.length ? '<p>Поставщик должен: <strong>' +
       escapeHtml(rubles(outstanding)) + '</strong> · Претензий: ' +
       escapeHtml(String(claims.length)) + '</p>' : '';
-    const units = order.lines.reduce((total, line) => total + Number(line.packages || 0), 0);
-    const missing = order.lines.filter(line => !(Number(line.packPrice) > 0)).length;
-    const price=order.total==null||!Number.isFinite(Number(order.total))?'—'
-      :missing&&missing===order.lines.length?'—':(missing?'≥ ':'')+rubles(order.total);
+    const displayLines=!desktop&&order.status==='formed'?order.lines.map(line=>orderLineWithSupplierPrice(line,order.supplier)):order.lines;
+    const units = displayLines.reduce((total, line) => total + Number(line.packages || 0), 0);
+    const missing = displayLines.filter(line => !(Number(line.packPrice) > 0)).length;
+    const displayTotal=displayLines.some((line,index)=>line!==order.lines[index])
+      ?displayLines.reduce((sum,line)=>sum+lineTotal(line),0):order.total;
+    const price=displayTotal==null||!Number.isFinite(Number(displayTotal))?'—'
+      :missing&&missing===displayLines.length?'—':(missing?'≥ ':'')+rubles(displayTotal);
     const totals=amount(order.lines.length)+' поз. / '+amount(units)+' шт. / '+price;
     const totalsLabel='Позиций: '+amount(order.lines.length)+'. Штук: '+amount(units)+'. Сумма: '+price+(missing?'. Без цены: '+amount(missing)+' поз.':'');
     const note=String(order.note||'').trim();
@@ -2386,7 +2413,7 @@ function openInventoryOrderZ(root, orderId) {
         draft.splice(Number(control.dataset.orderZRemove),1);selectedLines.clear();render();void saveInline();
       };
     }else{
-      itemsList.innerHTML=list({className:'ui-list--dense',items:order.lines.map(supplierOrderLine)});
+      itemsList.innerHTML=list({className:'ui-list--dense',items:displayLines.map(supplierOrderLine)});
       if(canTransfer(order))itemsList.querySelectorAll('.ui-list__item').forEach((row,index)=>{
         row.insertAdjacentHTML('afterbegin',compactCheck({checked:selectedLines.has(index),
           data:'data-order-document-select="'+index+'"',aria:'Выбрать '+(order.lines[index].name||'позицию')}));
@@ -2459,6 +2486,19 @@ function openInventoryOrderZ(root, orderId) {
       if(focus)itemsList.querySelector('[data-order-document-select="'+index+'"]')?.focus({preventScroll:true});
     }else renderMobileOrderTools();
   });
+  // A new exact supplier link can reach this open view via the shared stock snapshot.
+  const syncLinkedPrices=()=>{
+    if(!layer.isConnected){window.removeEventListener('professional:inventory',syncLinkedPrices);return;}
+    const saved=current();
+    if(saved?.status!=='formed'||!String(saved.supplier||'').trim()||busy||pending||
+      layer.querySelector('input:focus,textarea:focus')||desktop&&lineSignature(saved)!==baseline)return;
+    const rows=(draft||saved.lines),priced=rows.map(line=>orderLineWithSupplierPrice(line,saved.supplier));
+    if(desktop&&priced.some((line,index)=>line!==rows[index])){
+      draft=priced.map(line=>({...line,packages:String(line.packages),packPrice:Number(line.packPrice)>0?String(line.packPrice):''}));
+      render();
+    }else if(!desktop&&priced.some((line,index)=>line!==rows[index]))render();
+  };
+  window.addEventListener('professional:inventory',syncLinkedPrices);
   footer?.addEventListener('click',event=>{
     if(event.target.closest('[data-order-z-delete]'))openDeleteQ();
     else if(event.target.closest('[data-order-z-cancel-payment]'))openCancelPayment();

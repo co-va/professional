@@ -2066,11 +2066,10 @@ try {
   const desktopOrder=desktopPage.locator('[data-v2-z-layer]').filter({has:desktopPage.locator('[data-inventory-order-z-lines][data-inventory-desktop-table]')});
   const desktopLines=desktopOrder.locator('[data-inventory-order-z-lines]');
   await desktopLines.waitFor({state:'visible'});
-  await desktopOrder.locator('[data-order-link-open]').click();
-  const sameSupplier=desktopPage.locator('[data-order-supplier-option]').filter({hasText:'Тестовый контрагент'});
-  await Promise.all([desktopPage.waitForResponse(response=>response.request().method()==='PUT'&&response.url().endsWith(desktopOrderId)),sameSupplier.click()]);
-  assert.deepEqual(smokeStock.orders.find(row=>row.orderId===desktopOrderId).lines.map(line=>line.packPrice),[1075.5,155]);
   const firstPrice=desktopLines.locator('[name="orderZ-packPrice-0"]');
+  assert.equal(await firstPrice.inputValue(),'1075.5','Exact supplier offer is shown without selecting the supplier again');
+  assert.equal(await desktopLines.locator('[name="orderZ-packPrice-1"]').inputValue(),'155','Keep the manual price');
+  assert.deepEqual(smokeStock.orders.find(row=>row.orderId===desktopOrderId).lines.map(line=>line.packPrice),[0,155],'Opening does not rewrite a stored order');
   await Promise.all([desktopPage.waitForResponse(response=>response.request().method()==='PUT'&&response.url().endsWith(desktopOrderId)),(async()=>{await firstPrice.fill('130');await firstPrice.press('Enter');})()]);
   assert.deepEqual((await desktopLines.locator('thead th').allTextContents()).map(text=>text.trim()),['','Наименование','Артикул','Кол-во','Цена','Сумма','']);
   assert.equal(await desktopLines.locator('tbody tr').count(),2);
