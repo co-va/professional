@@ -2335,9 +2335,11 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null) {
             return '<div class="ui-header-actions">'+end+remove+'</div>';
           }},
         ];
-        itemsList.innerHTML=mobileInlineTableMarkup(inventoryTable(draft.map((line,index)=>({line,index})),columns,'Заказ',{columnLayout:true}));
+        itemsList.innerHTML=mobileInlineTableMarkup(inventoryTable(draft.map((line,index)=>({line,index})),columns,'Заказ',{columnLayout:true,headerless:true}));
         if(editableReceiving())itemsList.querySelectorAll('tbody tr').forEach((row,index)=>{row.dataset.orderReceiptRow=String(index);});
-        syncMobileInlineTableScroll(itemsList,previousLeft,previousTop);
+        syncMobileInlineTableScroll(itemsList,previousLeft,previousTop,{columnWidths:{
+          'order-quantity':76,'order-price':104,article:116,'order-total':98,actions:84,
+        }});
       }else{
         itemsList.innerHTML=list({className:'ui-list--dense',items:displayLines.map(supplierOrderLine)});
         itemsList.querySelectorAll('.ui-list__item').forEach((row,index)=>{

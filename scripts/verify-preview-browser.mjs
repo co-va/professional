@@ -1904,8 +1904,8 @@ try {
   await editorSave.waitFor({state:'detached'});
   assert.deepEqual(orderNoteWrites.map(write=>write.note),['Уточнение после оплаты','Забрать после обеда']);
   assert.equal(await orderNoteField.inputValue(),'Забрать после обеда');
-  assert.equal(await inline.locator('table thead').count(),1,'The same stock editor table identifies the scrolling fields');
-  assert.equal(await inline.locator('thead th').last().getAttribute('data-table-column'),'actions');
+  assert.equal(await inline.locator('table thead').count(),0,'No header band on the mobile order');
+  assert.equal(await inline.locator('colgroup col').last().getAttribute('data-table-column'),'actions');
   const purchaseFieldRail=inline.locator('[data-stock-mobile-table-scroll]');
   for(const width of [320,390,430]){
     await page.setViewportSize({width,height:844});
@@ -1924,10 +1924,15 @@ try {
       view.scrollLeft=view.scrollWidth;
       const end=view.querySelector('tbody [data-table-column="actions"] button:last-child').getBoundingClientRect();
       const wholeRightControl=end.right<=view.getBoundingClientRect().right+1&&end.width>0;
+      view.scrollLeft=Math.max(0,view.scrollLeft-42);
+      const output=view.querySelector('tbody [data-table-column="order-total"] output'),range=document.createRange();
+      range.selectNodeContents(output);
+      const total=range.getBoundingClientRect();
+      const wholeTotal=total.width>0&&total.left>=name.getBoundingClientRect().right-1&&total.right<=view.getBoundingClientRect().right;
       view.scrollLeft=0;
-      return {pinned,moves,completePrice,wholeRightControl,measuredScroll};
+      return {pinned,moves,completePrice,wholeRightControl,wholeTotal,measuredScroll};
     });
-    assert.ok(result.pinned&&result.moves&&result.completePrice&&result.wholeRightControl&&result.measuredScroll>20,
+    assert.ok(result.pinned&&result.moves&&result.completePrice&&result.wholeRightControl&&result.wholeTotal&&result.measuredScroll>20,
       'Sticky name, moving columns, full price and rightmost controls at '+width+'px: '+JSON.stringify(result));
   }
   const editorRows=inline.locator('table tbody tr');

@@ -93,7 +93,7 @@ export function mountInlineSave(host,{onBulk,bulkLabel='Присвоить зн�
 export function mobileInlineTableMarkup(table){
   return '<div class="stock-mobile-table-frame">'+table.replace('<div ', '<div data-stock-mobile-table-scroll data-v2-layer-gesture-ignore ')+'<span class="stock-mobile-table-more" aria-hidden="true" hidden>›</span><div class="stock-mobile-table-progress" aria-hidden="true" hidden><span></span></div></div>';
 }
-export function syncMobileInlineTableScroll(host,previousLeft=0,previousTop=0){
+export function syncMobileInlineTableScroll(host,previousLeft=0,previousTop=0,{columnWidths={}}={}){
   const rail=host?.querySelector('[data-stock-mobile-table-scroll]');
   if(!rail)return;
   const frame=rail.parentElement,more=frame.querySelector('.stock-mobile-table-more'),progress=frame.querySelector('.stock-mobile-table-progress'),thumb=progress.firstElementChild;
@@ -112,8 +112,9 @@ export function syncMobileInlineTableScroll(host,previousLeft=0,previousTop=0){
     rail.style.setProperty('--mobile-editor-viewport',available+'px');
     rail.style.setProperty('--mobile-editor-identity',identity+'px');
     const widths=columns.map((col,i)=>{
-      const key=headers[i]?.dataset.tableColumn;
-      const width=key==='select'?36:key==='identity'?identity:field;
+      const key=col.dataset.tableColumn||headers[i]?.dataset.tableColumn;
+      const configured=columnWidths[key];
+      const width=key==='select'?36:key==='identity'?identity:Number.isFinite(configured)&&configured>0?configured:field;
       col.style.width=width+'px';
       return width;
     });
