@@ -119,3 +119,35 @@ function restoreDeferredAfterPayment(order,stash) {
   }
   return {remaining};
 }
+
+// Repair only a previously recorded, same-price, one-line substitution.
+// No stock or payment instructions are produced: those operations already exist.
+export function planHistoricalReceiptReplacement({order,before,reason,stockItems,receivedItemIds}){
+  const bad=()=>{throw Error('История не подтверждает одну замену. Приёмка не изменена.');};
+  if(order?.status!=='received'||!txt(order.financeOperationId)||order.parentOrderId||
+    order.supplier!==before?.supplier||!Array.isArray(before.lines)||!Array.isArray(order.lines)||
+    !order.lines.length||order.lines.length!==before.lines.length||!Array.isArray(stockItems)||
+    !Array.isArray(receivedItemIds))return bad();
+  const actualIds=[...new Set(order.lines.map(x=>txt(x.itemId)))].sort();
+  if(actualIds.includes('')||JSON.stringify(actualIds)!==JSON.stringify([...new Set(receivedItemIds.map(txt))].sort()))return bad();
+  const n=order.lines.map((line,i)=>key(line)===key(before.lines[i])?-1:i).filter(i=>i>=0);
+  if(n.length!==1)return bad();
+  for(let i=0;i<order.lines.length;i++){
+    const a=order.lines[i],b=before.lines[i];
+    if(!qty(a.packages)||a.packages!==b.packages||!Number.isFinite(a.packPrice)||a.packPrice!==b.packPrice)return bad();
+  }
+  const i=n[0],arrived=order.lines[i],missing=before.lines[i];
+  const old=stockItems.find(x=>x.itemId===missing.itemId),replacement=stockItems.find(x=>x.itemId===arrived.itemId);
+  if(!old||!replacement||!txt(old.unit)||!txt(missing.name)||!txt(arrived.id)||
+    old.itemId===replacement.itemId|| order.lines.some((x,j)=>j!==i&&(x.itemId===old.itemId||x.itemId===replacement.itemId))||
+    ![replacement.shortName,replacement.name,arrived.name].filter(Boolean).some(name=>reason==='Вместо '+missing.name+' получен '+name))
+    return bad();
+  const original={...missing,id:arrived.id,manufacturer:old.manufacturer||'',unit:old.unit};
+  const source=order.lines.map((line,j)=>j===i?original:line);
+  // Keep the historical SKU, package size and price of what was actually posted.
+  const plan=planOrderDisposition({stage:'receipt',order:{...order,status:'paid',lines:source},
+    entries:[{lineId:original.id,packages:original.packages,replacementItemId:arrived.itemId}],
+    stockItems:[replacement]});
+  const actual=order.lines.map((line,j)=>j===i?{...line,id:'replacement:'+original.id,expectedLineId:original.id}:line);
+  return {original,actual,differences:plan.differences,followUp:plan.followUp};
+}

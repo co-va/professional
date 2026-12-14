@@ -29,6 +29,7 @@ import {
   createInventoryPurchaseOrder, updateInventoryPurchaseOrder, updateInventoryPurchaseOrderNote, correctInventoryPurchaseOrder,
   deleteInventoryPurchaseOrder, payInventoryPurchaseOrder, cancelInventoryPurchaseOrderPayment, cancelReceivedInventoryPurchaseOrder,
   receiveInventoryPurchaseOrder, receiveReconciledInventoryOrder, deferInventoryOrderPositions, undoDeferredInventoryOrderPosition, loadInventory,
+  previewPurchaseOrderReplacementRecovery,recoverPurchaseOrderReplacement,
 } from './service.js';
 import { loadWalletCatalog } from '../runtime/auxiliary-state.js';
 import { openInventoryOrderExportMenu, ORDER_SHARE_ICON } from './order-export.js';
@@ -2682,6 +2683,41 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null) {
   render();
 }
 
+// Only a deliberately prepared recovery link opens this one-time flow.
+async function openHistoricalOrderRecovery(root,number) {
+  try {
+    await loadInventory();
+    if(!root.isConnected)return;
+    const matches=getInventoryOrders().filter(row=>orderNumber(row.orderId)===number&&row.status==='received'&&!row.parentOrderId);
+    if(matches.length!==1)throw Error('Полученный заказ №'+number+' не найден.');
+    const order=matches[0];
+    const plan=await previewPurchaseOrderReplacementRecovery(order.orderId);
+    if(!root.isConnected)return;
+    const layer=mountModal(document.body,modal(
+      '<p><strong>'+escapeHtml(plan.missingName)+'</strong> появится в №'+escapeHtml(number)+'-01 как «Недовоз». '+
+      escapeHtml(plan.receivedName)+' останется в уже проведённом приходе. Оплата и остатки не изменятся.</p>'+
+      '<p class="form-error" data-order-recovery-error role="alert"></p>'+
+      actionBlock(button('Восстановить',{data:'data-order-recover-confirm'})),
+      {variant:'x',surface:'app',title:'Восстановить недовоз'}));
+    const submit=layer?.querySelector('[data-order-recover-confirm]');
+    submit?.addEventListener('click',async()=>{
+      if(submit.disabled)return;
+      submit.disabled=true;
+      try{
+        await recoverPurchaseOrderReplacement(order.orderId,plan.revision);
+        layer.v2Close?.();
+        if(root.isConnected){refreshOrderList(root);root.querySelector('[data-inventory-orders-search]')?.focus();}
+      }catch(error){
+        if(!layer.isConnected)return;
+        layer.querySelector('[data-order-recovery-error]').textContent=String(error?.message||error);
+        submit.disabled=false;
+      }
+    });
+  }catch(error){
+    if(root.isConnected)openNotice({title:'Восстановление заказа',message:String(error?.message||error)});
+  }
+}
+
 export async function renderInventoryOrders(root) {
   const desktop=inventoryDesktop(root);
   const title='Заказы';
@@ -2717,4 +2753,10 @@ export async function renderInventoryOrders(root) {
   (header?.querySelector('[data-inventory-add-order]')||root.querySelector('[data-inventory-add-order]'))?.addEventListener('click',createOrder);
   header?.querySelector('[data-inventory-orders-filter]')?.setAttribute('aria-pressed',String(Boolean(root.dataset.inventoryOrdersStatus||root.dataset.inventoryOrdersSupplier)));
   refreshOrderList(root);
+  const link=new URL(location.href), recovery=link.searchParams.get('recover-receipt');
+  if(/^\d{6}$/.test(recovery||'')){
+    link.searchParams.delete('recover-receipt');
+    history.replaceState(history.state,'',link);
+    void openHistoricalOrderRecovery(root,recovery);
+  }
 }

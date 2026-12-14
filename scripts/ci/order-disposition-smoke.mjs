@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {planOrderDisposition as plan} from '../../backend/inventory/order-disposition.mjs';
+import {planOrderDisposition as plan,planHistoricalReceiptReplacement as recover} from '../../backend/inventory/order-disposition.mjs';
 
 const shade={id:'a',itemId:'8C',name:'8C',packages:2,packPrice:125.5,unit:'г'};
 const other={id:'b',itemId:'6N',name:'6N',packages:1,packPrice:110,unit:'г'};
@@ -72,3 +72,17 @@ const restoredAfterPayment=plan({stage:'restore-after-payment',order:paid,paymen
 }});
 assert.deepEqual(restoredAfterPayment.remaining.map(row=>[row.itemId,row.packages,row.packPrice]),[['8C',2,125.5],['6N',1,110]]);
 console.log('PASS: undoing payment restores the suppressed item to the original order at its original price');
+
+const oldReceipt={order:{...paid,status:'received',lines:[{...paid.lines[0],itemId:'8G',name:'8G',sku:'8G-old'},paid.lines[1]]},
+  before:{supplier:paid.supplier,lines:paid.lines},reason:'Вместо 8C получен 8G',stockItems:items,receivedItemIds:['8G','6N']};
+const correction=recover(oldReceipt);
+assert.equal(correction.original.itemId,'8C');
+assert.equal(correction.original.id,paid.lines[0].id);
+assert.deepEqual(correction.actual.map(x=>x.itemId),['8G','6N']);
+assert.equal(correction.actual[0].sku,'8G-old');
+assert.deepEqual(correction.followUp.lines.map(x=>[x.itemId,x.packages]),[['8C',1]]);
+assert.equal(correction.differences[0].kind,'shortage');
+assert.throws(()=>recover({...oldReceipt,reason:'Изменение заказа'}),/История/);
+assert.throws(()=>recover({...oldReceipt,receivedItemIds:['8C','6N']}),/История/);
+assert.throws(()=>recover({...oldReceipt,before:{...oldReceipt.before,lines:[{...paid.lines[0],packPrice:126},paid.lines[1]]}}),/История/);
+console.log('PASS: recover one historical substitution from prior invoice and existing receipt without another movement');

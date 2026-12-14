@@ -576,6 +576,27 @@ export function undoDeferredInventoryOrderPosition(orderId,parentOrderId,lineId,
   });
 }
 
+export async function previewPurchaseOrderReplacementRecovery(orderId) {
+  const token=getAuthToken();
+  const response=await apiRequest(`/inventory${purchaseOrderPath(orderId)}/recover-replacement`,{timeoutMs:20000});
+  const data=await response.json().catch(()=>({}));
+  if(getAuthToken()!==token)throw Error('Сеанс изменился. Откройте заказ заново.');
+  if(!response.ok||!/^[a-f0-9]{64}$/.test(data.revision||'')||!data.missingName||!data.receivedName)
+    throw Error(typeof data.message==='string'?data.message:'История замены не подтверждена.');
+  return data;
+}
+
+export function recoverPurchaseOrderReplacement(orderId,revision) {
+  return inventoryRequest(`${purchaseOrderPath(orderId)}/recover-replacement`,{
+    method:'POST',body:JSON.stringify({revision}),timeoutMs:25000,
+    verifySnapshot:payload=>{
+      const order=verifyOrderState(payload,orderId,['received']);
+      if(!order.followUpOrderId||!payload.orders?.some(row=>row.orderId===order.followUpOrderId&&row.parentOrderId===orderId))
+        throw Error('Сервер не подтвердил восстановление. Не повторяйте операцию без проверки заказов.');
+    },
+  });
+}
+
 export function receiveReconciledInventoryOrder(orderId,{receivedAt,storageLocationId,discrepancies,expectedUpdatedAt}) {
   return inventoryRequest(`${purchaseOrderPath(orderId)}/receive`, {
     method:'POST',body:JSON.stringify({receivedAt,storageLocationId,discrepancies,expectedUpdatedAt}),

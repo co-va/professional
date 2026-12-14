@@ -5,7 +5,7 @@ import { planInventoryCriteria } from './inventory-criteria-plan.mjs';
 import { planConsumptionGroup, projectConsumptionGroups } from './consumption-group-plan.mjs';
 import { planSupplierCatalogDate, projectSupplierCatalogLinks } from './supplier-catalog-date-plan.mjs';
 import { planSupplierCatalogEdit } from './supplier-catalog-edit-plan.mjs';
-import { planOrderDisposition } from './order-disposition.mjs';
+import { planOrderDisposition, planHistoricalReceiptReplacement } from './order-disposition.mjs';
 import { planPurchaseOrderChange } from './purchase-order-change-plan.mjs';
 import { planStockSupplierOffer } from './stock-supplier-offer-plan.mjs';
 import { planStockRanks } from './stock-ranks-plan.mjs';
@@ -57,6 +57,7 @@ const planners = Object.freeze({
   'stock-supplier-offer': planStockSupplierOffer,
   'purchase-order-change': planPurchaseOrderChange,
   'purchase-order-deferral': planOrderDisposition,
+  'purchase-order-recover-replacement': planHistoricalReceiptReplacement,
   'supplier-catalog-edit': planSupplierCatalogEdit,
   'supplier-catalog-date': planSupplierCatalogDate,
   'supplier-catalog-links-read': projectSupplierCatalogLinks,
