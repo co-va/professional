@@ -2197,16 +2197,18 @@ function openInventoryOrderZ(root, orderId) {
     const totals=amount(order.lines.length)+' поз. / '+amount(units)+' шт. / '+price;
     const totalsLabel='Позиций: '+amount(order.lines.length)+'. Штук: '+amount(units)+'. Сумма: '+price+(missing?'. Без цены: '+amount(missing)+' поз.':'');
     const note=String(order.note||'').trim();
-    const metadata=(column,label,content)=>'<div data-order-desktop-meta-cell="'+column+'"><span>'+label+'</span>'+content+'</div>';
+    const metadata=(column,label,content,hidden=false)=>'<div data-order-desktop-meta-cell="'+column+'"'+(hidden?' hidden':'')+'><span>'+label+'</span>'+content+'</div>';
     const value=(key,content)=>'<span '+key+'>'+escapeHtml(content||'—')+'</span>';
     summary.innerHTML=desktop?
       '<div data-order-desktop-meta>'+
+      (draft?metadata('note','Примечание',field({label:'',aria:'Примечание',name:'orderDesktopNote',value:draftNote,maxlength:'4096'}),!draftNote.trim())
+        :note?metadata('note','Примечание',value('data-order-document-note',note)):'')+
       metadata('order','Заказ',value('data-order-document-number',orderNumber(orderId)))+
       metadata('created','Оформлен',value('data-order-document-date',dateLabel(order.createdAt)))+
       (order.status!=='formed'&&invoiceNumber?metadata('invoice','Счёт',value('data-order-document-invoice',invoiceNumber)):'')+
       (order.status!=='formed'&&paidDate?metadata('paid','Оплачен',value('data-order-document-paid-date',paidDate)):'')+
       (order.status==='received'&&order.receivedAt?metadata('received','Получен',value('data-order-document-received-date',dateLabel(order.receivedAt))):'')+
-      metadata('note','Примечание',draft?field({label:'',aria:'Примечание',name:'orderDesktopNote',value:draftNote,maxlength:'4096'}):value('data-order-document-note',note))+
+
       '</div>'+claimSummary+'<div class="ui-table-totals" data-order-column-totals>'+
       ['name','quantity','total'].map(key=>'<output data-order-column-total="'+key+'"></output>').join('')+'</div>':
       '<p data-order-document-meta><span data-order-document-number>№ '+escapeHtml(orderNumber(orderId))+'</span>'+
@@ -2235,6 +2237,8 @@ function openInventoryOrderZ(root, orderId) {
         right=icon(ORDER_RETURN_ICON,'Вернуть поставщику','data-order-z-return');
         if(outstanding>0.009)left=plain('payment','Возврат денег','data-order-z-refund');
       }
+      if(draft)left+=compactButton({kind:'document',aria:'Добавить примечание',
+        data:'data-order-z-add-note title="Добавить примечание"'+(draftNote.trim()?' hidden':'')});
       const headerRows=mountOrderDocumentTools('',left,right);
       const find=selector=>headerRows.map(row=>row.querySelector(selector)).find(Boolean);
       const bind=(selector,action)=>{
@@ -2264,8 +2268,16 @@ function openInventoryOrderZ(root, orderId) {
       bind('[data-order-z-return]',returnSupplierAction);
       bind('[data-order-z-refund]',supplierRefundAction);
       const noteInput=summary.querySelector('[name="orderDesktopNote"]');
+      const noteCell=noteInput?.closest('[data-order-desktop-meta-cell]');
+      const addNote=find('[data-order-z-add-note]');
+      bind('[data-order-z-add-note]',()=>{
+        noteCell.hidden=false;noteInput.focus();addNote.hidden=true;
+      });
       noteInput?.addEventListener('input',()=>{draftNote=noteInput.value;});
       noteInput?.addEventListener('change',()=>{void saveInline();});
+      noteInput?.addEventListener('blur',()=>{
+        noteCell.hidden=!draftNote.trim();addNote.hidden=!noteCell.hidden;
+      });
       const numeric=(line,index,key)=>'<div class="stock-inline-cell">'+field({label:'',name:'orderZ-'+key+'-'+index,type:'number',min:key==='packages'?'1':'0',max:key==='packages'?'100000':'100000000',step:key==='packages'?'1':'0.01',inputmode:key==='packages'?'numeric':'decimal',value:String(line[key]??''),aria:(key==='packages'?'Количество ':'Цена ')+line.name,disabled:busy})+'</div>';
       const total=line=>Number(line.packPrice)>0&&Number(line.packages)>0?rubles(lineTotal(line)):'';
       itemsList.innerHTML=inventoryTable((draft||order.lines).map((line,index)=>({line,index})),[
@@ -2296,8 +2308,10 @@ function openInventoryOrderZ(root, orderId) {
           const cell=itemsList.querySelector('thead [data-table-column="'+node.dataset.orderColumnTotal+'"]');
           if(!cell)continue;
           const rect=cell.getBoundingClientRect();
-          node.style.left=(rect.left-left)+'px';node.style.width=rect.width+'px';
-          node.style.textAlign=getComputedStyle(cell).textAlign;
+          const positions=node.dataset.orderColumnTotal==='name';
+          if(positions)summary.style.setProperty('--order-desktop-note-width',rect.width+'px');
+          node.style.left=(positions?0:rect.left-left)+'px';node.style.width=rect.width+'px';
+          node.style.textAlign=positions?'left':getComputedStyle(cell).textAlign;
         }
       };
       totalsObserver?.disconnect();

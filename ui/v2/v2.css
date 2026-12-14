@@ -2199,12 +2199,11 @@
  .v2-app--workspace [data-order-document-desktop] [data-order-z-add]{background:var(--desktop-table-header-bg);border-color:var(--desktop-table-header-bg);color:var(--desktop-table-header-ink)}
  .v2-app--workspace [data-order-document-desktop] [data-inventory-order-z-summary]{display:grid;gap:var(--v2-surface-header-spacing,12px);color:var(--white)}
  .v2-app--workspace [data-order-document-desktop] [data-inventory-order-z-summary]>p{margin:0}
- .v2-app--workspace [data-order-desktop-meta]{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:var(--v2-surface-header-spacing,12px);align-items:start}
+ .v2-app--workspace [data-order-desktop-meta]{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:var(--v2-surface-header-spacing,12px);align-items:start}
  .v2-app--workspace [data-order-desktop-meta-cell]{display:grid;min-width:0;gap:4px;overflow-wrap:anywhere}
- .v2-app--workspace [data-order-desktop-meta-cell="invoice"]{grid-column:3}
- .v2-app--workspace [data-order-desktop-meta-cell="paid"]{grid-column:4}
- .v2-app--workspace [data-order-desktop-meta-cell="received"]{grid-column:5}
- .v2-app--workspace [data-order-desktop-meta-cell="note"]{grid-column:6;--ui-field-height:var(--table-inline-input-height,28px)}
+ .v2-app--workspace [data-order-desktop-meta]:has(>[data-order-desktop-meta-cell="note"]:not([hidden])){grid-template-columns:minmax(0,var(--order-desktop-note-width,36%))}
+ .v2-app--workspace :is([data-order-desktop-meta-cell],[data-order-z-add-note])[hidden]{display:none}
+ .v2-app--workspace [data-order-desktop-meta-cell="note"]{--ui-field-height:var(--table-inline-input-height,28px)}
  .v2-app--workspace [data-order-desktop-meta-cell="note"] input{box-sizing:border-box;padding-block:2px}
  .v2-app--workspace [data-order-document-desktop] td[data-table-column="quantity"] .stock-inline-cell{max-inline-size:8ch;margin-inline:auto}
  .v2-app--workspace [data-order-document-desktop] td[data-table-column="price"] .stock-inline-cell{max-inline-size:13ch;margin-inline:auto}
@@ -2213,6 +2212,7 @@
  .v2-app--workspace [data-order-document-desktop] [data-order-document-paid-date]{margin:0}
  .v2-app--workspace [data-order-column-totals]{position:relative}
  .v2-app--workspace [data-order-column-totals] output{position:absolute;color:inherit;white-space:nowrap;box-sizing:border-box;padding-inline:12px}
+ .v2-app--workspace [data-order-column-total="name"]{padding-inline-start:0}
 
  .v2-app--workspace [data-order-document-desktop] [data-inventory-order-z-summary]{margin-block-end:var(--v2-surface-header-spacing,12px)}
  .v2-app--workspace [data-order-document-desktop] [data-inventory-order-z-lines]>.ui-data-table{flex:0 1 auto;border-radius:var(--radius-control,14px)}
