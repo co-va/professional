@@ -1,0 +1,23 @@
+name: Diagnose Journal preview
+on:
+  push:
+    branches: [verify/journal-origin-frontend]
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Observe actual preview revision
+        run: |
+          echo 'Expected staging revision:'
+          git ls-remote origin refs/heads/staging
+          echo 'Served staging revision:'
+          curl -sS -m 15 -w '\n%{http_code}\n' https://professional-volokovykh.msk1.amvera.tech/__preview_revision
+      - name: Build the selected frontend sources
+        run: |
+          PROFESSIONAL_PREVIEW_BUILD=1 node scripts/build-web.mjs
