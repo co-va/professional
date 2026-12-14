@@ -1,7 +1,7 @@
 import { formatReportRubles, formatReportNumber } from '../../ui/utils/values.js';
 import { isV2DesktopWorkspace, V2_DESKTOP_MEDIA } from '../../ui/v2/geometry.js';
 import { timeMinutes, recordDurationHours } from '../time/index.js';
-import { isoDateLabel as formatDate } from '../../ui/utils/date-time.js';
+import { fullDateLabel, isoDateLabel as formatDate } from '../../ui/utils/date-time.js';
 import {
   actionBlock,
   emptyState,
@@ -26,6 +26,8 @@ import {
 import { readOnlyReceipt } from '../../ui/receipt/index.js';
 import { HISTORY_ICON, SALE_ICON, CONSUMABLES_ICON, OPERATIONS_MENU_ICON, PROGRAMS_ICON } from '../../ui/buttons/index.js';
 import { workplaceForId } from '../workplace-time.js';
+import { getProfile } from '../profile/data.js';
+import { indexCreationAccounts, recordCreationDetails } from '../../journal/record-origin.js';
 import { getAllPeople, getIdentityOwner } from '../people/data.js';
 import { listPersonDeposits, loadDepositPrograms } from '../loyalty/deposit/data.js';
 import { collectPersonLoyaltyCards } from '../loyalty/index.js';
@@ -45,6 +47,7 @@ import {
   cancelRecord,
   deleteRecord,
   getRecord,
+  getRecordEvents,
   refreshRecordsFromServer,
   setRecordAttendance,
   setRecordConfirmed,
@@ -825,8 +828,24 @@ export function openRecordView(record, {
     } else {
       setRecordHeaderRows(layer, statusControls);
     }
+    let bookingOrigin = '';
+    if (context === 'professional' && !readOnlyHistory) {
+      const details = recordCreationDetails(source, {
+        createdEvent: getRecordEvents(source.id).find(event => event.type === 'created'),
+        profile: getProfile(),
+        peopleByAccount: indexCreationAccounts(getAllPeople()),
+        timeZone: recordWorkplaceTimeZone(source),
+      });
+      const day = /^\d{4}-\d{2}-\d{2}$/.test(details.date) ? fullDateLabel(details.date) : details.date;
+      const moment = [day, details.time].filter(Boolean).join(' в ');
+      const line = [details.name || 'Не указан', moment, details.channel || 'Канал не указан'];
+      if (details.name || moment || details.channel) {
+        bookingOrigin = `<p class="record-view-origin" data-record-booking-origin><strong>Кто записал:</strong> ${line.map(escapeHtml).filter(Boolean).join(' · ')}</p>`;
+      }
+    }
     root.innerHTML = `<div class="record-screen record-screen--state-view record-screen--record-view">
       ${card}
+      ${bookingOrigin}
       ${qTools && statusControls.length ? '<div class="record-status-controls">'+statusControls.join('')+'</div>' : ''}
       ${!qTools && canOpenConsumables ? recordConsumablesSticker(source, payment) : ''}
       ${assignedProgramCards}

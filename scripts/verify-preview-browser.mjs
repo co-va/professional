@@ -4471,7 +4471,10 @@ try {
   // Reproduce the owner's exact stale unpaid Finance snapshot on a fresh synthetic visit.
   journalPriceFixture=true;
   journalPriceSettlement={items:[{sourceType:'procedure',sourceId:'smoke-color',name:'Окраска',price:10000,pricePercent:20,planAmount:8000}],serviceTotal:10000,planTotal:8000};
-  journalTestRecords=[{id:'smoke-price-record',workplaceId:'smoke-day-a',date:'2026-01-05',from:'09:00',to:'12:00',person:{key:'smoke-journal-person',name:'Тестовый клиент'},procedures:[{id:'smoke-color',name:'Окраска',duration:120,cost:10000},{id:'smoke-cut',name:'Стрижка',duration:60,cost:7000}]}];
+  journalTestRecords=[{id:'smoke-price-record',workplaceId:'smoke-day-a',date:'2026-01-05',from:'09:00',to:'12:00',
+    source:'online-booking',createdAt:'2026-01-02T10:32:00Z',
+    createdBy:{type:'booking',booker:{name:'Екатерина'},bookingSessionId:'smoke-booked-for-another'},
+    person:{key:'smoke-journal-person',name:'Тестовый клиент'},procedures:[{id:'smoke-color',name:'Окраска',duration:120,cost:10000},{id:'smoke-cut',name:'Стрижка',duration:60,cost:7000}]}];
   const openPriceRecord=async({paid=false,workspace='smoke-day-a'}={})=>{
     await page.reload({waitUntil:'domcontentloaded',timeout:60000});
     await journalTools.waitFor({state:'visible'});
@@ -4516,6 +4519,9 @@ try {
   }
   await openPriceRecord();
   await existingRecordQ.getByText('Борис',{exact:false}).first().waitFor({state:'visible'});
+  const bookingOrigin=existingRecordQ.locator('[data-record-booking-origin]');
+  assert.match(await bookingOrigin.innerText(), /Екатерина.*02\.01\.2026.*По ссылке/);
+  assert.doesNotMatch(await bookingOrigin.innerText(), /Борис|05\.01\.2026/);
   console.log('PASS: Journal client correction opens existing search, saves the new client and preserves the booking');
   journalTestRecords=[beforeClientCorrection];
   journalPaidFixture=1000;

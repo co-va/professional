@@ -52,7 +52,9 @@ export function recordCreationDetails(record,{createdEvent=null,owner={},profile
   const creator=peopleByAccount?.get(actorAccount)||owner;
   const historicalName=String(record.historicalCreatorName||'').trim();
   const normalizedName=name=>/^(?:самозапись|онлайн[- ]запись|[-–—])$/iu.test(name)?'':name;
-  const name=normalizedName(historicalName) || normalizedName(actorName(actor,{},creator,profile));
+  // The booker and the participant are separate in a booking for someone else.
+  const bookingName = String(stored?.booker?.name || createdEvent?.actor?.booker?.name || '').trim();
+  const name=normalizedName(bookingName) || normalizedName(historicalName) || normalizedName(actorName(actor,{},creator,profile));
   const moment=splitMoment(record.createdAt||createdEvent?.at,timeZone);
   const source=String(record.source||createdEvent?.source||'').toLowerCase();
   const role=String(actor?.role||actor?.kind||actor?.type||'').toLowerCase();
@@ -60,7 +62,14 @@ export function recordCreationDetails(record,{createdEvent=null,owner={},profile
     // The Professional manual flow stores "journal"; older records use the
     // record service's "manual" default even without an explicit actor.
     || (['journal','manual'].includes(source)&&!/^(user|client|customer)$/.test(role));
+  let channel = '';
+  if (professional) channel = 'Professional';
+  else if (source === 'account-journal'
+    || (source === 'online-booking' && role === 'account' && actor?.bookingSessionId)) channel = 'Приложение клиента';
+  else if (source === 'online-booking' && role === 'booking') channel = 'По ссылке';
+  else if (source === 'online-booking') channel = 'Онлайн-запись';
   return {
+    channel,
     name:professional?'Администратор':name,
     displayName:professional?'Администратор':name||'Не указан',
     date:String(record.historicalCreatedDate||moment.date||''),
