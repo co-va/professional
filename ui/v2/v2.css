@@ -2710,7 +2710,7 @@
 .v2-app--workspace :is([data-combined-order],[data-order-mobile-inline]) .combined-order-identity{display:flex;align-items:center;gap:8px;min-width:0}
 .v2-app--workspace [data-order-mobile-inline] .combined-order-identity>.ui-compact-check{flex:0 0 var(--ui-compact-size);min-width:0;gap:0;padding:0}
 .v2-app--workspace [data-order-mobile-inline] .combined-order-identity .ui-compact-check__label:empty{display:none}
-.v2-app--workspace [data-order-mobile-inline] .combined-order-name>.ui-header-actions{flex-wrap:wrap;gap:0}
+.v2-app--workspace [data-order-mobile-inline] .combined-order-name>.ui-header-actions{flex-wrap:wrap}
 .v2-app--workspace [data-order-mobile-inline] [data-order-article-label]{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .v2-app--workspace :is([data-combined-order],[data-order-mobile-inline],[data-order-return-table]) .combined-order-name{min-width:0}
 .v2-app--workspace [data-combined-order] .combined-order-identity>.ui-compact-check{flex:0 0 var(--ui-compact-size);width:var(--ui-compact-size);min-width:0;gap:0;padding:0}
