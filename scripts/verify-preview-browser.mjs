@@ -2235,7 +2235,7 @@ try {
   const reconciliationFixture={
     orderId:reconciliationId,status:'formed',supplier:'Тестовый контрагент',displayNumber:'001',
     createdAt:'2026-01-03T10:00:00Z',updatedAt:'2026-01-03T10:00:00Z',supplierInvoiceNumber:'',
-    reconciliationSupported:true,paymentAllocationsSupported:true,paymentCancellationSupported:true,receivedOrderCancellationSupported:true,total:415,
+    paymentAllocationsSupported:true,paymentCancellationSupported:true,receivedOrderCancellationSupported:true,total:415,
     lines:[{id:'p-a',lineId:'p-a',itemId:'smoke-stock-a',name:'Тестовый краситель',unit:'г',packages:2,packPrice:130,offerId:'combined-offer-a',sku:'SUPPLIER-A-123'},
       {id:'p-b',lineId:'p-b',itemId:'smoke-stock-b',name:'Тестовый оксидант',unit:'мл',packages:1,packPrice:155}],
   };
@@ -2245,10 +2245,25 @@ try {
   if(!await ordersNav.isVisible()&&!await desktopPage.locator('[data-inventory-orders-list]').isVisible())await desktopShell.locator('[data-v2-root-item="inventory"]').click();
   if(!await desktopPage.locator('[data-inventory-orders-list]').isVisible())await ordersNav.click();
   await desktopPage.locator('[data-inventory-order="'+reconciliationId+'"]').click();
+  const draftChecks=desktopOrder.locator('[data-order-document-select]');
+  assert.equal(await draftChecks.count(),2,'A numbered unpaid order shows all row checkboxes, even without the optional flag');
+  assert.equal(await desktopOrder.locator('[data-order-z-defer]').count(),2);
+  assert.equal(await desktopOrder.locator('tbody tr').first().evaluate(row=>{
+    const check=row.querySelector('.ui-compact-check').getBoundingClientRect();
+    const name=row.querySelector('[data-table-column="name"]').getBoundingClientRect();
+    const total=row.querySelector('[data-table-column="total"]').getBoundingClientRect();
+    const arrow=row.querySelector('[data-order-z-defer]').getBoundingClientRect();
+    return check.width>0&&arrow.width>0&&check.right<=name.left+2&&arrow.left>=total.right-2;
+  }),true,'The checkbox and arrow sit on opposite edges of the actual table');
+  await draftChecks.first().check();
+  await desktopOrder.locator('[data-order-z-transfer]').waitFor({state:'visible'});
+  await draftChecks.first().uncheck();
+  await desktopOrder.locator('[data-order-z-pay]').waitFor({state:'visible'});
   await desktopOrder.locator('[data-order-z-defer="0"]').click();
   await desktopOrder.locator('[data-order-related-link]').filter({hasText:'001-01'}).waitFor({state:'visible'});
   assert.equal(reconciliationFixture.lines.length,1);
   assert.equal(smokeStock.supplierClaims?.length||0,0,'Pre-payment transfer does not create supplier debt');
+  reconciliationFixture.reconciliationSupported=true;
   await captureFixturePayment('Д-02',false,desktopOrder,true,desktopPage);
   await desktopOrder.locator('[data-order-z-remove="0"]').click();
   assert.match(await desktopOrder.locator('[data-order-line-result]').textContent(),/Недовоз/);

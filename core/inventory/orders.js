@@ -1847,8 +1847,10 @@ function openInventoryOrderZ(root, orderId) {
   const current = () => getInventoryOrder(orderId);
   let draft=null,draftNote='',baseline=null,busy=false,transferBlocked=false,pending=null,totalsObserver=null;
   const selectedLines=new Set(),receiptReplacements=new Map(),receivingEdits=new Map();
-  const canTransfer=value=>value?.status==='formed'&&String(value.supplier||'').trim()&&
-    value.lines.length>(value.reconciliationSupported&&!value.parentOrderId?0:1)&&!transferBlocked;
+  const isDraftOrder=value=>value?.status==='formed'&&Boolean(value.lines?.length);
+  const usesLinkedTransfer=value=>!value?.parentOrderId&&Boolean(value?.reconciliationSupported||value?.displayNumber);
+  const canTransfer=value=>isDraftOrder(value)&&Boolean(String(value.supplier||'').trim())&&
+    (usesLinkedTransfer(value)||value.lines.length>1)&&!transferBlocked;
   const errorHost=layer.querySelector('[data-order-z-edit-error]');
   const footer=layer.querySelector('.inventory-order-footer-actions');
   const lineSignature=value=>JSON.stringify([value?.status,value?.supplier,value?.note,value?.lines]);
@@ -2347,7 +2349,7 @@ function openInventoryOrderZ(root, orderId) {
     layer.querySelector('[data-workspace-header-context]').dataset.workspaceTitle=documentTitle(order);
     if(desktop){
       const formed=order.status==='formed',linked=!!String(order.supplier||'').trim();
-      const selecting=canTransfer(order), transferring=selecting&&selectedLines.size>0;
+      const selecting=isDraftOrder(order), transferring=canTransfer(order)&&selectedLines.size>0;
       const plain=(kind,aria,data)=>compactButton({kind,aria,data:data+' title="'+aria+'"'});
       const icon=(glyph,aria,data)=>button(glyph,{variant:'secondary',aria,data:data+' title="'+aria+'"'});
       const secondary=(label,data)=>button(label,{variant:'secondary',className:'ui-button--content-width',data});
@@ -2396,9 +2398,10 @@ function openInventoryOrderZ(root, orderId) {
       noteInput?.addEventListener('change',()=>{void saveInline();});
       const numeric=(line,index,key)=>'<div class="stock-inline-cell">'+field({label:'',name:'orderZ-'+key+'-'+index,type:'number',min:key==='packages'?'1':'0',max:key==='packages'?'100000':'100000000',step:key==='packages'?'1':'0.01',inputmode:key==='packages'?'numeric':'decimal',value:String(line[key]??''),aria:(key==='packages'?'Количество ':'Цена ')+line.name,disabled:busy})+'</div>';
       const total=line=>Number(line.packPrice)>0&&Number(line.packages)>0?rubles(lineTotal(line)):'';
-      const deferHere=formed&&order.reconciliationSupported&&!order.parentOrderId;
+      const deferHere=isDraftOrder(order)&&!order.parentOrderId;
       const removeColumn={key:'remove',label:'',narrow:true,render:({line,index})=>deferHere
-        ?button(ORDER_DEFER_ICON,{variant:'secondary',data:'data-order-z-defer="'+index+'"',aria:'Перенести '+line.name})
+        ?button(ORDER_DEFER_ICON,{variant:'secondary',data:'data-order-z-defer="'+index+'"',aria:'Перенести '+line.name,
+          disabled:busy||!canTransfer(order)})
         :compactButton({
         kind:'remove',data:'data-order-z-remove="'+index+'"',
         aria:editableReceiving()?(receivingEdits.has(line.lineId)?'Снять отметку недовоза: ':'Не привезли: ')+line.name:'Убрать '+line.name,
@@ -2406,7 +2409,7 @@ function openInventoryOrderZ(root, orderId) {
       itemsList.innerHTML=inventoryTable((draft||order.lines).map((line,index)=>({line,index})),[
         ...(!formed&&draft&&!editableReceiving()?[removeColumn]:[]),
         ...(selecting?[{key:'select',label:'',narrow:true,render:({line,index})=>compactCheck({checked:selectedLines.has(index),
-          data:'data-order-document-select="'+index+'"',aria:'Выбрать '+(line.name||'позицию')})}]:[]),
+          data:'data-order-document-select="'+index+'"',aria:'Выбрать '+(line.name||'позицию'),disabled:!canTransfer(order)})}]:[]),
         {key:'name',label:'Наименование',render:({line,index})=>{
           const name=line.name||getInventoryItem(line.itemId)?.name||'Позиция';
           const hint=receiptHint(line);
@@ -2426,7 +2429,7 @@ function openInventoryOrderZ(root, orderId) {
         {key:'quantity',label:'Кол-во',render:({line,index})=>draft?numeric(line,index,'packages'):escapeHtml(String(line.packages))},
         {key:'price',label:'Цена',render:({line,index})=>draft?numeric(line,index,'packPrice'):escapeHtml(Number(line.packPrice)>0?rubles(line.packPrice):'')},
         {key:'total',label:'Сумма',render:({line,index})=>'<span data-order-z-total="'+index+'">'+escapeHtml(total(line))+'</span>'},
-        ...(draft&&(formed||editableReceiving())?[removeColumn]:[]),
+        ...(deferHere||draft&&(formed||editableReceiving())?[removeColumn]:[]),
       ],'Заказ').replace('data-inventory-table','data-inventory-table data-v2-body-scrollport');
       syncDesktopTotals();
       const band=summary.querySelector('[data-order-column-totals]');
@@ -2488,15 +2491,14 @@ function openInventoryOrderZ(root, orderId) {
       itemsList.innerHTML=list({className:'ui-list--dense',items:displayLines.map(supplierOrderLine)});
       itemsList.querySelectorAll('.ui-list__item').forEach((row,index)=>{
         const line=order.lines[index],name=line.name||'Позиция',hint=receiptHint(line);
-        if(canTransfer(order))row.insertAdjacentHTML('afterbegin',compactCheck({checked:selectedLines.has(index),
-          data:'data-order-document-select="'+index+'"',aria:'Выбрать '+name}));
+        if(isDraftOrder(order))row.insertAdjacentHTML('afterbegin',compactCheck({checked:selectedLines.has(index),
+          data:'data-order-document-select="'+index+'"',aria:'Выбрать '+name,disabled:!canTransfer(order)}));
         if(hint){
           const label=row.querySelector('.ui-list__secondary')||row.querySelector('.ui-list__title');
           label?.insertAdjacentHTML('afterend','<small data-order-line-result>'+escapeHtml(hint)+'</small>');
         }
-        const ui=order.reconciliationSupported&&!order.parentOrderId;
-        if(ui&&order.status==='formed')row.insertAdjacentHTML('beforeend',button(ORDER_DEFER_ICON,{variant:'secondary',
-          data:'data-order-mobile-defer="'+index+'"',aria:'Перенести '+name}));
+        if(isDraftOrder(order)&&!order.parentOrderId)row.insertAdjacentHTML('beforeend',button(ORDER_DEFER_ICON,{variant:'secondary',
+          data:'data-order-mobile-defer="'+index+'"',aria:'Перенести '+name,disabled:busy||!canTransfer(order)}));
         if(editableReceiving()){
           const label=row.querySelector('.ui-list__secondary')||row.querySelector('.ui-list__title');
           if(label)label.innerHTML=inventoryRowButton(name,'data-order-mobile-replace',index);
@@ -2559,7 +2561,8 @@ function openInventoryOrderZ(root, orderId) {
   };
   const transferLinked=async indexes=>{
     const saved=current();
-    if(busy||!canTransfer(saved)||!saved.reconciliationSupported||saved.parentOrderId||!indexes.size)return;
+    if(busy||!canTransfer(saved)||saved.parentOrderId||!indexes.size)return;
+    if(!usesLinkedTransfer(saved))return openLegacyTransfer(indexes);
     busy=true;
     try{
       const entries=saved.lines.filter((_,index)=>indexes.has(index)).map(line=>({lineId:line.lineId,packages:line.packages}));
@@ -2567,13 +2570,14 @@ function openInventoryOrderZ(root, orderId) {
       busy=false;saveAndRefresh();
     }catch(error){busy=false;if(desktop)showError(String(error.message||error));else openNotice({message:String(error.message||error)});}
   };
-  const transferSelection=async()=>{
-    if(busy||!canTransfer(current())||!selectedLines.size||desktop&&!await saveInline())return;
-    if(current()?.reconciliationSupported&&!current()?.parentOrderId)return transferLinked(new Set(selectedLines));
-    return openInventoryOrderCarryOver(layer,current(),new Set(selectedLines),nextId=>{
+  const openLegacyTransfer=indexes=>openInventoryOrderCarryOver(layer,current(),indexes,nextId=>{
       saveAndRefresh();
       openNotice({title:'Позиции перенесены',message:'Новый заказ № '+orderNumber(nextId)+'.'});
     },()=>{transferBlocked=true;selectedLines.clear();render();});
+  const transferSelection=async()=>{
+    if(busy||!canTransfer(current())||!selectedLines.size||desktop&&!await saveInline())return;
+    if(usesLinkedTransfer(current()))return transferLinked(new Set(selectedLines));
+    return openLegacyTransfer(new Set(selectedLines));
   };
   itemsList.addEventListener('change',event=>{
     const article=/^orderZOffer-(\d+)$/.exec(event.target?.name||'');

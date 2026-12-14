@@ -2219,6 +2219,8 @@
  .v2-app--workspace [data-order-document-desktop] [data-inventory-order-z-summary]{margin-block-end:var(--v2-surface-header-spacing,12px)}
  .v2-app--workspace [data-order-document-desktop] [data-inventory-order-z-lines]>.ui-data-table{flex:0 1 auto;border-radius:var(--radius-control,14px)}
  .v2-app--workspace [data-order-document-desktop] [data-inventory-order-z-lines] thead th{position:sticky;top:0;z-index:2;background:var(--desktop-table-header-bg)}
+ .v2-app--workspace [data-order-document-desktop] [data-inventory-order-z-lines] :is(th,td)[data-table-column="select"]{inline-size:var(--ui-button-height);text-align:center;text-overflow:clip}
+ .v2-app--workspace [data-order-document-desktop] [data-inventory-order-z-lines] td:has([data-order-z-defer]){inline-size:var(--ui-button-height);text-align:center;text-overflow:clip}
 }
 .v2-app--workspace .stock-selection-totals{justify-content:flex-start}
 .v2-app--workspace .stock-selection-totals>output.stock-table-selection-count{flex:0 0 80px;width:80px;color:inherit}
