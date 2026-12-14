@@ -20,4 +20,5 @@ jobs:
           curl -sS -m 15 -w '\n%{http_code}\n' https://professional-volokovykh.msk1.amvera.tech/__preview_revision
       - name: Build the selected frontend sources
         run: |
+          npm install --no-save esbuild@0.27.0
           PROFESSIONAL_PREVIEW_BUILD=1 node scripts/build-web.mjs
