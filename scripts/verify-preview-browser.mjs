@@ -244,8 +244,9 @@ try {
   const page=await browser.newPage({serviceWorkers:'block',viewport:{width:1280,height:900}});
   // The local Docker host is intentionally HTTP. Expose only the UUID
   // primitive that production HTTPS already provides, using browser entropy.
-  if (local && new URL(target).origin === previewDockerOrigin) {
-    await page.addInitScript(origin=>{
+  const installLocalUuid = async fixturePage => {
+    if (!local || new URL(target).origin !== previewDockerOrigin) return;
+    await fixturePage.addInitScript(origin=>{
       if (location.origin !== origin || typeof crypto.randomUUID === 'function') return;
       Object.defineProperty(crypto,'randomUUID',{configurable:true,value() {
         const bytes=crypto.getRandomValues(new Uint8Array(16));
@@ -255,7 +256,8 @@ try {
         return [h.slice(0,8),h.slice(8,12),h.slice(12,16),h.slice(16,20),h.slice(20)].join('-');
       }});
     },previewDockerOrigin);
-  }
+  };
+  await installLocalUuid(page);
   const errors=[];
   const isApi=url=>new URL(url).pathname.startsWith('/api/')||new URL(url).hostname==='api.va-tools.ru';
   page.on('requestfailed',r=>{if(!isApi(r.url()))errors.push(r.url()+' '+r.failure()?.errorText);});
@@ -2112,6 +2114,7 @@ try {
       {itemId:'smoke-stock-b',name:'Тестовый оксид',packages:1,packPrice:155}],
   });
   const desktopPage=await browser.newPage({serviceWorkers:'block',viewport:{width:1280,height:900}});
+  await installLocalUuid(desktopPage);
   await desktopPage.route('**/*',routeFixture);
   const desktopErrors=[];
   desktopPage.on('pageerror',error=>desktopErrors.push(error.message));
