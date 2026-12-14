@@ -4,8 +4,9 @@ const key=line=>JSON.stringify([txt(line.itemId),txt(line.offerId),txt(line.sku)
 const qty=value=>Number.isSafeInteger(value)&&value>0&&value<=100000;
 
 // Rules live here; persistence must apply the plan in one transaction.
-export function planOrderDisposition({stage,order,followUp=null,entries,stockItems=[],line,details}){
+export function planOrderDisposition({stage,order,followUp=null,entries,stockItems=[],line,details,paymentStash}){
   if(stage==='undo')return undoOrderDeferral(order,followUp,line,details);
+  if(stage==='restore-after-payment')return restoreDeferredAfterPayment(order,followUp,paymentStash);
   if(stage!=='before-payment'&&stage!=='receipt')throw Error('Неизвестный этап заказа.');
   const received=stage==='receipt';
   if(order?.status!==(received?'paid':'formed')||!txt(order.orderId)||!txt(order.supplier)||
@@ -75,7 +76,8 @@ function undoOrderDeferral(order,followUp,childLineId,details=[]) {
     const followUpLines=followUp.lines.filter(row=>lineId(row)!==txt(childLineId));
     const remainingDetails=details.filter(row=>row.undoSource?key(row.undoSource)!==key(selected):
       row.itemId!==selected.itemId||followUpLines.some(line=>line.itemId===selected.itemId));
-    return {restoreOriginal:false,remaining:order.lines,followUpLines,deferredDetails:remainingDetails};
+    return {restoreOriginal:false,remaining:order.lines,followUpLines,deferredDetails:remainingDetails,
+      removedForPayment:order.status==='paid'?{line:selected,details:details.filter(row=>!remainingDetails.includes(row))}:null};
   }
   const matched=details.filter(row=>row.kind==='unavailable'&&row.undoSource&&key(row.undoSource)===key(selected));
   if(!matched.length)throw Error('Нет сохранённых данных для отмены этого переноса.');
@@ -95,4 +97,28 @@ function undoOrderDeferral(order,followUp,childLineId,details=[]) {
   const followUpLines=followUp.lines.flatMap(row=>lineId(row)!==txt(childLineId)?[row]:
     Number(row.packages)>count?[{...row,packages:Number(row.packages)-count}]:[]);
   return {restoreOriginal:true,remaining,followUpLines,deferredDetails:details.filter(row=>!matched.includes(row))};
+}
+
+function restoreDeferredAfterPayment(order,followUp,stash) {
+  if(order?.status!=='paid'||order.financeOperationId!==stash?.financeOperationId||!txt(stash?.childId)||
+    (followUp&&(followUp.status!=='formed'||followUp.orderId!==stash.childId||followUp.supplier!==order.supplier)))
+    throw Error('Допзаказ изменился. Отмена оплаты не должна менять оплаченный допзаказ.');
+  if(!Array.isArray(stash.rows)||!stash.rows.length)throw Error('Нет сохранённых позиций допзаказа.');
+  const lines=(followUp?.lines||[]).map(row=>({...row}));
+  const details=[...(stash.activeDetails||[])];
+  for(const entry of stash.rows){
+    const row=entry?.line,count=Number(row?.packages);
+    if(!row||!qty(count)||!txt(row.itemId))throw Error('Состав допзаказа не подтверждён.');
+    const present=lines.find(other=>key(other)===key(row));
+    if(present){
+      const combined=Number(present.packages)+count;
+      if(!qty(combined))throw Error('Проверьте количество в допзаказе.');
+      present.packages=combined;
+    }else{
+      const index=Number.isInteger(row.position)?Math.min(Math.max(0,row.position),lines.length):lines.length;
+      lines.splice(index,0,{...row,packages:count});
+    }
+    details.push(...(entry.details||[]));
+  }
+  return {followUp:{orderId:stash.childId,parentOrderId:order.orderId,supplier:order.supplier,lines},deferredDetails:details};
 }

@@ -66,3 +66,11 @@ assert.deepEqual(oneUndo.remaining.map(row=>[row.itemId,row.packages,row.packPri
 assert.deepEqual(oneUndo.followUpLines.map(row=>row.itemId),['6N']);
 assert.deepEqual(oneUndo.deferredDetails.map(row=>row.itemId),['6N']);
 console.log('PASS: undo one unpaid transfer, keep other rows, restore exact price and remove only the undone facts');
+
+const restoredAfterPayment=plan({stage:'restore-after-payment',order:paid,followUp:null,paymentStash:{
+  financeOperationId:paid.financeOperationId,childId:followUp.orderId,rows:[removing.removedForPayment],activeDetails:[],
+}});
+assert.equal(restoredAfterPayment.followUp.orderId,followUp.orderId);
+assert.deepEqual(restoredAfterPayment.followUp.lines.map(line=>[line.itemId,line.packages]),[['8C',1]]);
+assert.deepEqual(restoredAfterPayment.deferredDetails,earlier.differences);
+console.log('PASS: undoing payment restores a removed deferred item to the same linked order');
