@@ -97,9 +97,9 @@ export function recordCreationDetails(record,{createdEvent=null,owner={},profile
     // record service's "manual" default even without an explicit actor.
     || (['journal','manual'].includes(source)&&!/^(user|client|customer)$/.test(role));
   let channel = '';
-  if (professional) channel = 'Приложение · Professional';
+  if (professional) channel = 'Приложение Prof';
   else if (source === 'account-journal'
-    || (source === 'online-booking' && role === 'account' && actor?.bookingSessionId)) channel = 'Приложение · Клиент';
+    || (source === 'online-booking' && role === 'account' && actor?.bookingSessionId)) channel = 'Приложение Clients';
   else if (source === 'online-booking' && role === 'booking') channel = 'Ссылка';
   const code=professional||!creator?'':personDisplay(creator).uei;
   return {
