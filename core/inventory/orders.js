@@ -2336,10 +2336,14 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null) {
             return '<div class="ui-header-actions">'+end+remove+'</div>';
           }},
         ];
-        itemsList.innerHTML=mobileInlineTableMarkup(inventoryTable(draft.map((line,index)=>({line,index})),columns,'Заказ',{columnLayout:true,headerless:true}));
+        itemsList.innerHTML=mobileInlineTableMarkup(inventoryTable(draft.map((line,index)=>({line,index})),columns,'Заказ',
+          {columnLayout:true,headerless:true}),{showMore:false});
         if(editableReceiving())itemsList.querySelectorAll('tbody tr').forEach((row,index)=>{row.dataset.orderReceiptRow=String(index);});
-        syncMobileInlineTableScroll(itemsList,previousLeft,previousTop,{columnWidths:{
-          'order-quantity':76,'order-price':104,article:116,'order-total':98,actions:84,
+        syncMobileInlineTableScroll(itemsList,previousLeft,previousTop,{columnWidths:available=>{
+          const quantity=available<300?44:52,price=available<300?96:104;
+          // The first four cells fit without swiping: check, name, amount, unit price.
+          const identity=Math.max(68,Math.min(175,available-36-quantity-price));
+          return {identity,'order-quantity':quantity,'order-price':price,article:116,'order-total':98,actions:84};
         }});
       }else{
         itemsList.innerHTML=list({className:'ui-list--dense',items:displayLines.map(supplierOrderLine)});

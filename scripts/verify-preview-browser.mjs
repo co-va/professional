@@ -1913,7 +1913,11 @@ try {
       view.scrollLeft=0;
       const name=view.querySelector('tbody [data-table-column="identity"]'),field=view.querySelector('tbody [data-table-column="order-price"] input');
       const moving=view.querySelector('tbody [data-table-column="order-quantity"]');
+      const visibleRight=view.getBoundingClientRect().right;
       const nameBefore=name.getBoundingClientRect().left,movingBefore=moving.getBoundingClientRect().left;
+      const visibleAtOpen=field.getBoundingClientRect().right<=visibleRight+1&&
+        moving.querySelector('input').getBoundingClientRect().width>0&&
+        name.querySelector('strong').getBoundingClientRect().width>0;
       const cs=getComputedStyle(field),canvas=document.createElement('canvas'),context=canvas.getContext('2d');
       context.font=[cs.fontWeight,cs.fontSize,cs.fontFamily].join(' ');
       const completePrice=context.measureText('1389,75').width<field.clientWidth-parseFloat(cs.paddingLeft)-parseFloat(cs.paddingRight);
@@ -1930,9 +1934,9 @@ try {
       const total=range.getBoundingClientRect();
       const wholeTotal=total.width>0&&total.left>=name.getBoundingClientRect().right-1&&total.right<=view.getBoundingClientRect().right;
       view.scrollLeft=0;
-      return {pinned,moves,completePrice,wholeRightControl,wholeTotal,measuredScroll};
+      return {pinned,moves,completePrice,wholeRightControl,wholeTotal,measuredScroll,visibleAtOpen};
     });
-    assert.ok(result.pinned&&result.moves&&result.completePrice&&result.wholeRightControl&&result.wholeTotal&&result.measuredScroll>20,
+    assert.ok(result.pinned&&result.moves&&result.completePrice&&result.wholeRightControl&&result.wholeTotal&&result.visibleAtOpen&&result.measuredScroll>20,
       'Sticky name, moving columns, full price and rightmost controls at '+width+'px: '+JSON.stringify(result));
   }
   const editorRows=inline.locator('table tbody tr');
