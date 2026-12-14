@@ -2379,22 +2379,22 @@
    an overlay, not a row or reserved space. Keep the existing desktop UI. */
 @media (max-width:767px), (max-height:599px){
  .v2-app--workspace .inventory-manufacturer-z>[data-v2-z-body],
- .v2-app--workspace :is([data-v2-z-body],[data-v2-q-body]):not([data-table-document-scroll]):has(.stock-mobile-table-frame){display:flex;flex-direction:column;position:relative;overflow:clip!important;min-height:0;padding-bottom:0;overscroll-behavior:none}
+ .v2-app--workspace :is([data-v2-z-body],[data-v2-q-body]):has(.stock-mobile-table-frame){display:flex;flex-direction:column;position:relative;overflow:clip!important;min-height:0;padding-bottom:0;overscroll-behavior:none}
  .v2-app--workspace .inventory-manufacturer-z>[data-v2-z-body]>.stock-selection-totals{flex:none}
  .v2-app--workspace .inventory-manufacturer-z [data-inventory-company-list]{flex:0 1 auto;min-height:0;min-width:0;overflow-y:auto;overscroll-behavior:none;scrollbar-width:none;overflow-anchor:none}
- .v2-app--workspace :is([data-v2-z-body],[data-v2-q-body]):not([data-table-document-scroll]):has(.stock-mobile-table-frame) :is(div,section):has(.stock-mobile-table-frame){display:flex;flex-direction:column;flex:0 1 auto;min-height:0;min-width:0;overflow:clip}
- .v2-app--workspace :is([data-v2-z-body],[data-v2-q-body]):not([data-table-document-scroll]):has(.stock-mobile-table-frame) .stock-mobile-table-frame{display:flex;flex-direction:column;flex:0 1 auto;min-height:0;overflow:clip}
+ .v2-app--workspace :is([data-v2-z-body],[data-v2-q-body]):has(.stock-mobile-table-frame) :is(div,section):has(.stock-mobile-table-frame){display:flex;flex-direction:column;flex:0 1 auto;min-height:0;min-width:0;overflow:clip}
+ .v2-app--workspace :is([data-v2-z-body],[data-v2-q-body]):has(.stock-mobile-table-frame) .stock-mobile-table-frame{display:flex;flex-direction:column;flex:0 1 auto;min-height:0;overflow:clip}
  .v2-app--workspace .stock-mobile-table-frame>[data-stock-mobile-table-scroll]{flex:0 1 auto;min-height:0;overflow:auto;overscroll-behavior:none;overflow-anchor:none;scroll-padding-top:var(--h-list-row)}
  .v2-app--workspace .stock-mobile-table-progress{flex:0 0 3px}
- .v2-app--workspace :is([data-v2-z-body],[data-v2-q-body]):not([data-table-document-scroll]):has(.stock-mobile-table-frame) [data-inline-editor-actions]:not([data-inline-editor-selection-actions]){position:absolute;right:0;bottom:4px;margin:0;z-index:8}
- .v2-app--workspace :is([data-v2-z-body],[data-v2-q-body]):not([data-table-document-scroll]):has(.stock-mobile-table-frame)>:not(:has(.stock-mobile-table-frame),.stock-mobile-table-frame,[data-inline-editor-actions]){flex:0 0 auto}
+ .v2-app--workspace :is([data-v2-z-body],[data-v2-q-body]):has(.stock-mobile-table-frame) [data-inline-editor-actions]:not([data-inline-editor-selection-actions]){position:absolute;right:0;bottom:4px;margin:0;z-index:8}
+ .v2-app--workspace :is([data-v2-z-body],[data-v2-q-body]):has(.stock-mobile-table-frame)>:not(:has(.stock-mobile-table-frame),.stock-mobile-table-frame,[data-inline-editor-actions]){flex:0 0 auto}
  /* The keyboard inset already bounds the scroll body. Do not reserve a second bottom strip for table editors. */
  html.keyboard-open .v2-app--workspace :is([data-v2-z],[data-v2-z-layer],.v2-layer--standard):is(:has(.stock-mobile-table-frame),.inventory-classification-q){padding-bottom:0}
 }
 
 /* An order's details, totals, rows and footer are one vertical document.
    The table rail remains horizontal; only its product columns are pinned. */
-.v2-app--workspace [data-v2-z-body][data-table-document-scroll]{overflow-x:hidden;overflow-y:auto;overflow-anchor:none;scroll-padding-block:8px}
+.v2-app--workspace [data-v2-z-body][data-table-document-scroll]{display:block;overflow:hidden auto!important;overflow-anchor:none}
 .v2-app--workspace [data-table-document-scroll] .stock-mobile-table-frame>[data-stock-mobile-table-scroll]{max-height:none;overflow-y:hidden;touch-action:pan-x pan-y;overscroll-behavior:contain auto}
 .v2-app--workspace [data-table-document-scroll] [data-order-document-note]{display:flow-root}
 
