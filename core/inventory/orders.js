@@ -2296,6 +2296,7 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null) {
           (editableReceiving()?glyph('remove','data-order-mobile-shortage="'+index+'"',receivingEdits.has(id)?'Снять отметку недовоза':'Не привезли: '+name):'');
         return {check,end,hint,name};
       };
+      itemsList.toggleAttribute('data-order-mobile-inline',!!draft);
       if(draft){
         const numberField=(line,index,key)=>'<div class="inventory-order-mobile-quantity">'+field({label:'',name:'orderZ-'+key+'-'+index,
           type:'number',min:key==='packages'?(editableReceiving()?'0':'1'):'0',max:key==='packages'?'100000':'100000000',
@@ -2320,8 +2321,8 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null) {
           }},
           {key:'order-quantity',label:'Количество',width:60,render:({line,index})=>numberField(line,index,'packages')},
           {key:'order-price',label:'Цена',width:68,render:({line,index})=>numberField(line,index,'packPrice')+
-            '<output data-order-z-total="'+index+'">'+escapeHtml(amountLabel(line))+'</output>'},
-        ],'Заказ',{columnLayout:true,headerless:true}).replace('<div ','<div data-order-mobile-inline ');
+            '<output class="ui-list__secondary" data-order-z-total="'+index+'">'+escapeHtml(amountLabel(line))+'</output>'},
+        ],'Заказ',{columnLayout:true,headerless:true}).replace('<div ','<div data-order-mobile-list ');
         if(editableReceiving())itemsList.querySelectorAll('tbody tr').forEach((row,index)=>{row.dataset.orderReceiptRow=String(index);});
       }else{
         itemsList.innerHTML=list({className:'ui-list--dense',items:displayLines.map(supplierOrderLine)});
