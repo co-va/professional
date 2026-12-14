@@ -5,10 +5,10 @@ const code = readFileSync('core/inventory/orders.js', 'utf8');
 const start = code.indexOf('async function transferMissingOrderLines(');
 const end = code.indexOf('function openInventoryOrderCarryOver(', start);
 assert.ok(start > 0 && end > start);
-assert.match(code, /id: 'unavailable', label: 'Перенести позиции'/);
-assert.match(code, /modal\(markup, \{ title: 'Перенести позиции', variant: 'q' \}\)/);
-assert.match(code, /data-inventory-carryover-check/);
-assert.match(code, /'Перенести в следующий заказ'/);
+assert.match(code,/id:'transfer',label:'Перенести',onSelect:transferSelection/);
+assert.match(code,/data-order-document-select/);
+assert.match(code,/data-order-(?:z|mobile)-defer/);
+assert.match(code,/data-inventory-carryover-save/,'Legacy orders still get an explicit transfer confirmation');
 const copy = v => JSON.parse(JSON.stringify(v));
 const lines = [
   {itemId:'a',name:'Краска 7N',packages:2,packPrice:1389.75,offerId:'oa'},
@@ -47,7 +47,7 @@ async function transferScenario(mode) {
     code.slice(start, end) + '\nreturn transferMissingOrderLines;')(
       ...Object.values(dependencies));
   let next, error;
-  try { next = await transfer(original, new Set(['b','c'])); }
+  try { next = await transfer(original, new Set([1,2]), () => {}); }
   catch (caught) { error = caught; }
   return {orders,original,next,error,calls};
 }
@@ -90,46 +90,25 @@ const selected = choose(catalog,[], '',success.orders[1]);
 assert.deepEqual([...selected.selected.keys()],['b','c']);
 assert.ok(catalog.some(item=>item.itemId==='additional'),
   'The new order must still allow additions from the full catalog');
-// Execute the actual mobile header action. Carryover must remain forbidden
-// once the order has been paid or received.
-const zStart = code.indexOf('function openInventoryOrderZ(');
-const zEnd = code.indexOf('export async function renderInventoryOrders(', zStart);
-assert.ok(zStart > 0 && zEnd > zStart);
-const zSource = code.slice(zStart,zEnd);
-for (const status of ['formed', 'paid', 'received']) {
-  const handlers=new Map();
-  let toolsMarkup='', transferQOpened=false;
-  const order={orderId:'source',status,supplier:'CHI',createdAt:'2026-11-17',total:2779.5,lines:[{itemId:'a',packages:2,packPrice:1389.75}]};
-  const summary={innerHTML:''},listBody={innerHTML:''},deleteControl={addEventListener(){}};
-  const layer={querySelector(selector){
-    return selector==='[data-inventory-order-z-summary]'?summary:selector==='[data-inventory-order-z-lines]'?listBody:selector==='[data-order-z-delete]'?deleteControl:null;
-  }};
-  const control=(label,opts)=>'<button '+opts.data+' aria-label="'+opts.aria+'">'+label+'</button>';
-  const mocks={
-    inventoryDesktop:()=>false,getInventoryOrder:()=>order,getInventorySupplierClaims:()=>[],
-    workspaceHeaderContext:context=>{assert.equal(context.title,'Заказ № 001');assert.equal(context.v,undefined);return '<context>';},
-    actionBlock:value=>value,button:control,compactButton:opts=>control(opts.kind,opts),DATA_EXCHANGE_ICON:'<export>',
-    setV2ZHeaderRows:(target,rows)=>{assert.equal(target,layer);toolsMarkup=rows.join('');
-      return [{querySelector:selector=>toolsMarkup.includes(selector.slice(1,-1))?{addEventListener:(type,fn)=>{assert.equal(type,'click');handlers.set(selector,fn);}}:null}];},
-    v2ZLayer:x=>x,mountV2ZLayer:()=>layer,refreshOrderList:()=>{},dateLabel:x=>x,
-    escapeHtml:x=>String(x),rubles:x=>x+' ₽',list:()=>'<div></div>',supplierOrderLine:x=>x,
-    openInventoryOrderReview:()=>{},openInventoryOrderInvoice:()=>{},
-    openInventoryOrderCarryOver:(target,id)=>{assert.equal(target,layer);assert.equal(id,'source');transferQOpened=true;},
-    orderNumber:()=> '001',
-  };
-  const openDocument=new Function(...Object.keys(mocks),zSource+'\nreturn openInventoryOrderZ;')(...Object.values(mocks));
-  openDocument({},'source');
-  const transfer=handlers.get('[data-order-action="unavailable"]');
-  assert.equal(deleteControl.hidden,status!=='formed','Only a formed order can be deleted');
-  if(status==='formed'){
-    assert.match(toolsMarkup,/aria-label="Перенести позиции"/);
-    assert.equal(typeof transfer,'function','Formed order header must wire carryover');
-    transfer();
-    assert.equal(transferQOpened,true,'Transfer control must open canonical Q');
-  }else{
-    assert.equal(transfer,undefined,'Paid or received order is immutable');
-    assert.doesNotMatch(toolsMarkup,/data-order-action="unavailable"/);
-  }
+// Exercise the shared action for documents with stable server line IDs.
+const guardStart=code.indexOf('  const isDraftOrder=');
+const guardEnd=code.indexOf('  const errorHost=',guardStart);
+const actionStart=code.indexOf('  const transferLinked=');
+const actionEnd=code.indexOf('  const openLegacyTransfer=',actionStart);
+assert.ok(guardStart>0&&guardEnd>guardStart&&actionStart>0&&actionEnd>actionStart);
+const makeTransfer=new Function('current','deferInventoryOrderPositions','saveAndRefresh','showError','openLegacyTransfer',
+ 'let busy=false,transferBlocked=false;const desktop=true,orderId="source";'+
+ code.slice(guardStart,guardEnd)+code.slice(actionStart,actionEnd)+'return transferLinked;');
+for(const [name,props,shouldTransfer] of [
+ ['formed',{},true],['paid',{status:'paid'},false],['received',{status:'received'},false],
+ ['child',{parentOrderId:'parent'},false],['unlinked',{supplier:''},false],
+]) {
+  const calls=[];
+  const row={...success.original,lines:lines.map(({itemId,packages})=>({lineId:'line-'+itemId,packages})),
+    updatedAt:'revision',reconciliationSupported:true,...props};
+  const action=makeTransfer(()=>row,async(...args)=>{calls.push(args);},()=>calls.push('refresh'),
+    error=>assert.fail(error),()=>assert.fail('Modern orders must not use legacy two-step transfer'));
+  await action(new Set([1,2]));
+  assert.deepEqual(calls,shouldTransfer?[['source',[{lineId:'line-b',packages:1},{lineId:'line-c',packages:3}],'revision'],'refresh']:[],name);
 }
-
-console.log('PASS: transfer Q, next order, history, rollback, lost response, catalog extension');
+console.log('PASS: linked transfer uses stable line identifiers, persists only selected rows, and protects paid/received documents; legacy rollback and lost ACK retain data');

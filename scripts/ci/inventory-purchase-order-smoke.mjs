@@ -62,11 +62,11 @@ assert.deepEqual(data.getInventoryOrders(), []);
 // Z1 must be a list of persisted order documents, not the automatic
 // replenishment suggestions from InventoryItem. Test the rendered result.
 const listStart = orderSource.indexOf('function orderListMarkup(');
-const listEnd = orderSource.indexOf('export function renderCounterpartyOrders(', listStart);
+const listEnd = orderSource.indexOf('function refreshOrderList(', listStart);
 assert.ok(listStart >= 0 && listEnd > listStart, 'Missing Orders Z1 document list');
 const makeOrderList = (orders) => new Function(
   'getInventoryOrders', 'emptyState', 'v2ListEntries', 'v2ListEntry',
-  'dateLabel', 'statusLabel', 'orderNumber', 'escapeHtml',
+  'dateLabel', 'statusLabel', 'orderNumber', 'escapeHtml', 'inventoryTable', 'inventoryRowButton', 'rubles',
   orderSource.slice(listStart, listEnd) + '\nreturn orderListMarkup;',
 )(
   () => orders,
@@ -77,14 +77,21 @@ const makeOrderList = (orders) => new Function(
   value => ({ formed:'Сформирован', paid:'Оплачен', received:'Получен' })[value] || value,
   value => String(value || '').replaceAll('-', '').slice(0, 12).toUpperCase(),
   value => String(value),
+  (rows,columns)=>rows.map(row=>columns.map(col=>col.render?col.render(row):row[col.key]).join('|')).join('\n'),
+  (label,data,id)=>[label,data,id].join(':'),
+  value=>value+' ₽',
 );
 const emptyOrderList = makeOrderList([])({dataset:{}});
 assert.match(emptyOrderList, /Заказов пока нет/);
 assert.doesNotMatch(emptyOrderList, /Осталось|Жид–8C|Купить/);
-const orderDocument = makeOrderList([{
+const orderRows=[{
   orderId:'test-order-1',supplier:'Поставщик',status:'formed',
   createdAt:'2026-11-15T10:00:00Z',lines:[{itemId:'colour-1'}],total:2500,
-}])({dataset:{}});
+}];
+const orderDocument=makeOrderList(orderRows)({dataset:{}});
+assert.match(makeOrderList(orderRows)({dataset:{}},true),/2500 ₽/);
+assert.match(makeOrderList(orderRows)({dataset:{inventoryOrdersStatus:'paid'}}),/Заказы не найдены/);
+assert.match(makeOrderList(orderRows)({dataset:{inventoryOrdersQuery:'поставщик'}}),/TESTORDER1/);
 assert.match(orderDocument, /Поставщик/);
 assert.match(orderDocument, /Сформирован/);
 assert.match(orderDocument, /Заказ № TESTORDER1/);
@@ -93,7 +100,8 @@ assert.match(orderDocument, /data-inventory-order/);
 assert.doesNotMatch(orderDocument, /Осталось 0/);
 assert.match(orderSource,/button\('\+',\{data:'data-inventory-add-order',aria:'Сформировать заказ'\}\)/,'Mobile Orders Z1 has an actual header plus');
 assert.match(orderSource,/\{label:'\+',className:'v2-desktop-tool-primary',data:'data-inventory-add-order'/,'Desktop has the same creation action');
-assert.match(orderSource,/querySelector\('\[data-inventory-add-order\]'\)[\s\S]*?addEventListener\('click',event=>\{\s*if\(!combined\)\{createOrder\(\);return;\}/,'The actual plus invokes the existing order workflow');
+assert.match(orderSource,/\?\.addEventListener\('click',createOrder\)/,'The header plus invokes the shared order workflow');
+assert.match(orderSource,/const createOrder=\(\)=>openInventoryOrderReview\(root,\{[^}]*combined:true/);
 
 // Q1 is only criteria; Q2 immediately shows checked lines and the collapsed
 // full catalog. No third selection step and no filtering to recommended-only.
@@ -164,18 +172,19 @@ for (const name of [
   'v2ListEntries', 'v2ListEntry', 'list', 'compactCheck', 'setV2ZHeaderRows',
 ]) assert.ok(orderSource.includes(name), 'Shared UI missing: ' + name);
 assert.doesNotMatch(orderSource, /<style|\.css'|\.css"/, 'Orders must not invent styles');
-assert.match(orderSource,/const title=combined\?'Контрагенты':'Заказы';/);
+assert.match(orderSource,/const title='Заказы';/);
 assert.match(orderSource, /variant: 'q'/);
 assert.match(orderSource, /status === 'formed'/);
 const supplierStart = orderSource.indexOf('const orderNumber =');
 const supplierEnd = orderSource.indexOf('const headSearch =', supplierStart);
 assert.ok(supplierStart >= 0 && supplierEnd > supplierStart);
-const supplierFormat = new Function('getInventoryItem',
+const supplierFormat = new Function('getInventoryItem','getInventoryOrder',
   orderSource.slice(supplierStart, supplierEnd)
   + '\nreturn {orderNumber,supplierOrderLine};')(
-  id => id === 'colour' ? {sku:'57-R',barcode:'123456789'} : null,
+  id => id === 'colour' ? {sku:'57-R',barcode:'123456789'} : null, id=>id==='linked'?{displayNumber:'12-01'}:null,
 );
 assert.equal(supplierFormat.orderNumber('11db0e0a-dc41-4cc0-aa77-bc99aa001122'), '11DB0E0ADC41');
+assert.equal(supplierFormat.orderNumber('linked'),'000012-01');
 // The Q editor must keep supplier list price and actual invoice price distinct.
 const priceStart = orderSource.indexOf('const orderSupplierQuote =');
 const priceEnd = orderSource.indexOf('const headSearch =', priceStart);
@@ -199,7 +208,7 @@ assert.equal(orderPriceInput(''), null);
 assert.ok(Number.isNaN(orderPriceInput('-20')));
 assert.match(orderSource, /packPrice: price \?\? 0/,
   'Invoice line price must persist on the saved purchase order');
-assert.match(orderSource, /const suggestedPrice = oldLine/,
+assert.match(orderSource, /if\(replacePrice\|\|!\(Number\(line.packPrice\)>0\)\)/,
   'Editing a saved order must not silently replace its previous invoice price');
 assert.match(orderSource, /data-inventory-order-refresh-prices/,
   'Only explicit action may refresh invoice numbers from the supplier price list');
@@ -214,22 +223,18 @@ assert.deepEqual(supplierFormat.supplierOrderLine({itemId:'removed',name:'8A',pa
 });
 const z2Code = orderSource.slice(orderSource.indexOf('function openInventoryOrderZ('),
   orderSource.indexOf('export async function renderInventoryOrders'));
-assert.match(z2Code, /order.lines.map\(supplierOrderLine\)/);
+assert.match(z2Code, /displayLines.map\(supplierOrderLine\)/);
 assert.match(z2Code, /className:\s*'ui-list--dense'/);
-assert.match(z2Code, /(?:const title=|title:\s*)'Заказ № ' \+ orderNumber\(orderId\)/);
-assert.match(z2Code, /Всего .* шт\./);
-assert.match(z2Code, /id: 'edit', label: 'Корректировать заказ'/);
-assert.match(z2Code, /openInventoryOrderReview\(layer, \{/);
-assert.match(z2Code, /}, fresh, saveAndRefresh\)/);
-assert.match(z2Code, /id: 'pay', label: 'Оплатить'/);
-assert.match(z2Code,/button\('Удалить',\{variant:'danger',data:'data-order-z-delete/);
-assert.match(z2Code,/deleteControl\?\.addEventListener\('click',openDeleteQ\)/);
-assert.match(z2Code, /id: 'receive', label: 'Получен'/);
+assert.match(z2Code, /orderNumber\(orderId\)/);
+assert.match(z2Code, /displayLines.reduce\(\(total, line\) => total \+ Number\(line.packages/);
+assert.match(z2Code, /id:'edit',label:'Редактор'[^\n]*openInventoryOrderInvoice/);
+assert.match(z2Code, /id:'pay',label:'Оплатить'/);
+assert.match(z2Code, /current\(\)\?\.status!=='formed'\)return;\s*const popup/);
+assert.match(z2Code, /\[data-order-z-delete\]'\)\)openDeleteQ\(\)/);
+assert.match(z2Code, /id:'receive',label:'Получен'/);
 assert.doesNotMatch(z2Code, /data-inventory-order-z-add|data-inventory-order-z-actions|data-inventory-order-z-search/);
-assert.doesNotMatch(z2Code, /actionBlock\(\[/);
 assert.doesNotMatch(z2Code, /v2ListEntry\(/);
-assert.match(z2Code, /rubles\(order.total\)/, 'Saved order shows its actual total');
-assert.doesNotMatch(z2Code, /rightBottom: rubles\(item.packages \* item.packPrice\)/);
+assert.match(z2Code, /rubles\(displayTotal\)/, 'Saved order shows its total');
 assert.match(z2Code, /deleteInventoryPurchaseOrder\(orderId\)/);
 assert.doesNotMatch(orderSource, /не указан вес содержимого одного тюбика/);
 assert.doesNotMatch(orderSource, /не указан объём упаковки/);
@@ -266,10 +271,13 @@ const newCompanyCode = counterpartySource.slice(newCompanyStart, newCompanyEnd).
 let createdCompanyForm = '';
 let onSubmit = null;
 let savedCompany = null;
+let companyName='';
+const saveControl={disabled:false,closest:()=>({hidden:false}),setAttribute(){}};
 let closedCompanyEditor = false;
 const companyFormNode = {
+  ownerDocument:{getElementById:()=>companyFormNode},
   querySelector: selector => selector === '[data-counterparty-apply]'
-    ? { disabled: false }
+    ? saveControl
     : selector === '[data-counterparty-error]' ? { textContent: '' } : null,
   addEventListener: (type, fn) => { if (type === 'submit') onSubmit = fn; },
 };
@@ -280,6 +288,11 @@ const companyLayer = {
 const newCompanyHelpers = {
   TYPES: [{ value: 'SUPPLIER', label: 'Поставщик' }],
   inventoryDesktop:()=>false,
+  getAuthToken:()=> 'synthetic',
+  moveDesktopQTool:()=>{},
+  companyDiscountOptions:()=>[],
+  companyContactFields:()=> '',
+  collectCompanyForm:()=>({name:companyName,kind:'SUPPLIER',phone:'',email:'',website:'',discountPercent:''}),
   v2Section:(_,content)=>content,
   textareaField:options=>'<textarea name="'+options.name+'"></textarea>',
   field: options => '<input name="' + options.name + '">',
@@ -290,6 +303,7 @@ const newCompanyHelpers = {
   mountModal: (_, value) => { createdCompanyForm = value; return companyLayer; },
   document: { body: {} },
   json: async (url, options) => {
+    if(url==='/contact-fields')return {multiple:false};
     if (!options) return [{id:'supplier-1',...savedCompany.options.body}];
     savedCompany = {url,options};
     return {id:'supplier-1',...options.body};
@@ -303,7 +317,9 @@ const newCompanyHelpers = {
 };
 const createCompanyQ = new Function(...Object.keys(newCompanyHelpers),
   newCompanyCode + '\nreturn openCompanyEditor;')(...Object.values(newCompanyHelpers));
-createCompanyQ(null);
+await createCompanyQ(null);
+assert.equal(saveControl.hidden,true,'Empty draft cannot be submitted');
+companyName='CHI';
 assert.match(createdCompanyForm, /name="name"/);
 assert.ok(typeof onSubmit === 'function', 'The create company Q must attach submit');
 await onSubmit({ preventDefault() {} });
@@ -313,3 +329,4 @@ assert.equal(savedCompany?.options?.method, 'POST');
 assert.equal(savedCompany?.options?.body?.name, 'CHI');
 
 console.log('PASS: order Z1/Q/Z2 reuse, minimum/target, no zero clutter, whole packs, single stocktake');
+

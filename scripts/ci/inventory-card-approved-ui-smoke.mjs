@@ -62,7 +62,9 @@ assert.match(counterparties, /label: 'Скидка по договору', name:
 assert.match(counterparties, /input\.discountPercent = discount/);
 assert.match(counterparties, /counterpartyFieldMismatch\(input, stored\)/);
 assert.doesNotMatch(counterparties, /function openSupplierBatchPrices\(/);
-assert.match(counterparties, /catalog\/bulk/);
+assert.match(counterparties, /for\(const id of selected\)\{const row=byId.get\(id\)/,
+  'Bulk editor stages only selected rows');
+assert.match(counterparties, /saveStockSupplierCatalogEdits\(company,catalogEdits,byId\)/);
 assert.match(counterparties, /function openSupplierProductEditor\(/);
 assert.match(counterparties, /data-company-product-edit/);
 assert.match(counterparties, /\['Стоимость', money\(supplierEffectivePrice\(row, company\)\)\]/);
@@ -180,5 +182,6 @@ console.log('PASS: movement register common filter, plus dispatch and shared doc
 
 const movementOwner=inventory.slice(inventory.indexOf('function openMovementDocument('),inventory.indexOf('function openMovementEditor('));
 assert.doesNotMatch(movementOwner,/name:'movementKind'|syncDirection/);
-assert.match(movementOwner,/if\(!tr\|\|busy\|\|!\(target.matches/);
+assert.match(movementOwner,/if\(!tr\|\|busy\|\|!target.matches/);
 assert.match(movementOwner,/visibleIds.has\(String\(item.itemId\)\)\|\|activeRows\(\).has/);
+
