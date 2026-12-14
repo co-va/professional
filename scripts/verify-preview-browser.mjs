@@ -1856,7 +1856,7 @@ try {
   assert.equal(editedOrderWrites.length,0,'Note edit is not a line edit');
   const replacementHint=formedDocument.locator('[data-order-line-result]');
   const paidRow=formedDocument.locator('[data-order-receipt-row="0"]');
-  await paidRow.getByText('Арт. SUPPLIER-A-123',{exact:true}).click();
+  await paidRow.locator('[data-table-column="order-total"]').click();
   await page.locator('[data-order-stock-choice="smoke-stock-b"]').click();
   assert.match(await replacementHint.textContent(),/Вместо .+ — .+/);
   assert.equal(editedOrderWrites.length,0);
@@ -1904,12 +1904,37 @@ try {
   await editorSave.waitFor({state:'detached'});
   assert.deepEqual(orderNoteWrites.map(write=>write.note),['Уточнение после оплаты','Забрать после обеда']);
   assert.equal(await orderNoteField.inputValue(),'Забрать после обеда');
-  assert.equal(await inline.locator('table thead').count(),0);
+  assert.equal(await inline.locator('table thead').count(),1,'The same stock editor table identifies the scrolling fields');
+  assert.equal(await inline.locator('thead th').last().getAttribute('data-table-column'),'actions');
+  const purchaseFieldRail=inline.locator('[data-stock-mobile-table-scroll]');
+  for(const width of [320,390,430]){
+    await page.setViewportSize({width,height:844});
+    const result=await purchaseFieldRail.evaluate(view=>{
+      view.scrollLeft=0;
+      const name=view.querySelector('tbody [data-table-column="identity"]'),field=view.querySelector('tbody [data-table-column="order-price"] input');
+      const moving=view.querySelector('tbody [data-table-column="order-quantity"]');
+      const nameBefore=name.getBoundingClientRect().left,movingBefore=moving.getBoundingClientRect().left;
+      const cs=getComputedStyle(field),canvas=document.createElement('canvas'),context=canvas.getContext('2d');
+      context.font=[cs.fontWeight,cs.fontSize,cs.fontFamily].join(' ');
+      const completePrice=context.measureText('1389,75').width<field.clientWidth-parseFloat(cs.paddingLeft)-parseFloat(cs.paddingRight);
+      view.scrollLeft=64;
+      const pinned=Math.abs(name.getBoundingClientRect().left-nameBefore)<1;
+      const moves=moving.getBoundingClientRect().left<movingBefore-20;
+      const measuredScroll=view.scrollLeft;
+      view.scrollLeft=view.scrollWidth;
+      const end=view.querySelector('tbody [data-table-column="actions"] button:last-child').getBoundingClientRect();
+      const wholeRightControl=end.right<=view.getBoundingClientRect().right+1&&end.width>0;
+      view.scrollLeft=0;
+      return {pinned,moves,completePrice,wholeRightControl,measuredScroll};
+    });
+    assert.ok(result.pinned&&result.moves&&result.completePrice&&result.wholeRightControl&&result.measuredScroll>20,
+      'Sticky name, moving columns, full price and rightmost controls at '+width+'px: '+JSON.stringify(result));
+  }
   const editorRows=inline.locator('table tbody tr');
   const orderAdd=formedDocument.locator('[data-order-action="add"]');
   assert.equal(await orderAdd.getAttribute('aria-label'),'Добавить позицию');
   const titleBefore=await editorRows.first().locator('[data-order-mobile-replace]').textContent();
-  const articleControl=editorRows.first().locator('td[data-table-column="identity"] [data-ui-select-trigger]');
+  const articleControl=editorRows.first().locator('td[data-table-column="article"] [data-ui-select-trigger]');
   assert.ok(await articleControl.isVisible());
   for(const width of [320,390]){
     await page.setViewportSize({width,height:844});
@@ -1917,7 +1942,7 @@ try {
       const title=row.querySelector('[data-order-mobile-replace]').getBoundingClientRect(),cell=row.getBoundingClientRect();
       return title.height>0&&title.top>=cell.top&&title.bottom<=cell.bottom
         &&[...row.querySelectorAll('input[type="number"]')].every(input=>{
-          const field=input.getBoundingClientRect(),wrapper=input.closest('.inventory-order-mobile-quantity').getBoundingClientRect();
+          const field=input.getBoundingClientRect(),wrapper=input.closest('.stock-inline-cell').getBoundingClientRect();
           return field.height===36&&field.top>=cell.top&&field.bottom<=Math.min(cell.bottom,wrapper.bottom)+.5;
         });
     }),'Both numeric fields and the name are fully within the compact order row');
