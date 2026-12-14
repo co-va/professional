@@ -29,7 +29,7 @@ export function inventoryDesktopSort(anchor,options,value,onChange,grouping=null
 export function inventoryDesktopFilter(anchor,values,fields,onChange){
  const initial=Object.fromEntries(Object.keys(values).map(k=>[k,'']));
  let state={...values};
- const markup='<div data-inventory-filter-fields>'+fields(state)+'</div><div class="modal-actions" data-inventory-filter-reset'+(Object.values(state).some(Boolean)?'':' hidden')+'>'+button('Сбросить',{variant:'secondary',data:'data-inventory-filter-clear'})+'</div>';
+ const markup='<div data-inventory-filter-fields>'+fields(state)+'</div><div class="ui-header-actions" data-inventory-filter-reset'+(Object.values(state).some(Boolean)?'':' hidden')+'>'+button('Сбросить',{variant:'secondary',className:'ui-button--content-width',data:'data-inventory-filter-clear'})+'</div>';
  const popup=mountModal(anchor,modal(markup,{variant:'x',title:'Фильтр',surface:'app',className:'people-action-popup people-filter-popup'}));
  if(!popup)return;
  const reset=popup.querySelector('[data-inventory-filter-reset]');
@@ -43,8 +43,8 @@ export function inventoryDesktopFilter(anchor,values,fields,onChange){
   state={...initial};popup.querySelector('[data-inventory-filter-fields]').innerHTML=fields(state);sync();
  });
 }
-export function inventoryTable(rows,columns,caption,{columnLayout=false}={}){
- return dataTable({compact:true,caption,rows,columnLayout,columns:columns.map(c=>({...c,sortable:false}))})
+export function inventoryTable(rows,columns,caption,{columnLayout=false,headerless=false}={}){
+ return dataTable({compact:true,caption,rows,columnLayout,headerless,columns:columns.map(c=>({...c,sortable:false}))})
   .replace('<div class="ui-data-table','<div data-inventory-table class="ui-data-table');
 }
 export function inventoryRowButton(label,attribute,id){
@@ -61,17 +61,17 @@ export function bindInventoryTableRows(host,selector,open){
 }
 
 // Shared native table hierarchy, originally owned by the stock table.
-export function applyInventoryTableHierarchy(host,items,levels,expanded,selected,{rowSelector='[data-stock-item-check]',rowId=control=>control.dataset.stockItemCheck,groupAttribute='data-stock-group-check',openAll=false,countColumns=1,levelFor=criterion=>stockCriterionLevel(criterion,levels)}={}){
+export function applyInventoryTableHierarchy(host,items,levels,expanded,selected,{rowSelector='[data-stock-item-check]',rowId=control=>control.dataset.stockItemCheck,groupAttribute='data-stock-group-check',openAll=false,countColumns=1,fullWidthGroup=false,selectGroups=true,levelFor=criterion=>stockCriterionLevel(criterion,levels)}={}){
   const body=host?.querySelector('tbody');
   const membership=new Map();
   if(!body)return membership;
   const byId=new Map([...body.querySelectorAll(rowSelector)].map(control=>[String(rowId(control)),control.closest('tr')]));
   const criteria=levels,tree=stockGroupTree(items.filter(item=>byId.has(String(item.itemId))),criteria);
-  const width=host.querySelector('thead tr').cells.length;
+  const width=host.querySelector('thead tr')?.cells.length||host.querySelectorAll('colgroup col').length;
   const hasDrag=Boolean(host.querySelector('thead [data-table-column="drag"]'));
   const reserveEdit=Boolean(host.querySelector('.stock-table-fixed thead [data-table-column="edit"]'))&&width>3+Number(hasDrag);
   const doc=body.ownerDocument,fragment=doc.createDocumentFragment(),disclosures=[];
-  const mobile=Boolean(body.closest('[data-stock-mobile-table-scroll]'));
+  const mobile=!selectGroups||Boolean(body.closest('[data-stock-mobile-table-scroll]'));
   if(!mobile)body.classList.add('list-entries');
   const append=(node,ancestors=[])=>{
     const children=sortedStockChildren(node,criteria);
@@ -99,12 +99,26 @@ export function applyInventoryTableHierarchy(host,items,levels,expanded,selected
       count.textContent=ids.length+' поз.';
       if(groupCountColumns>1)count.colSpan=groupCountColumns;
       if(hasDrag){const blank=doc.createElement('td');blank.dataset.tableColumn='drag';tr.append(blank);}
-      if(mobile){
+      if(!selectGroups){
+        heading.colSpan=width-Number(hasDrag);
+        heading.dataset.stockDocumentGroup='';
+        const band=doc.createElement('div');band.className='stock-document-group-band';
+        const number=doc.createElement('span');number.dataset.stockGroupCount='';
+        number.dataset.stockOrderGroupKey=child.key;
+        number.textContent=ids.length+' / 0';
+        band.append(details,number);heading.append(band);tr.append(heading);
+      }else if(mobile){
         heading.colSpan=width-1;
         heading.dataset.mobileGroupBand='';
         const band=doc.createElement('div');band.className='mobile-editor-group-band';
         summary.style.paddingLeft='8px';
         const number=doc.createElement('span');number.className='mobile-editor-group-count';number.textContent=count.textContent;
+        band.append(details,number);heading.append(band);tr.append(selection,heading);
+      }else if(fullWidthGroup&&width>2+Number(hasDrag)){
+        heading.colSpan=width-1-Number(hasDrag);
+        heading.dataset.stockDocumentGroup='';
+        const band=doc.createElement('div');band.className='stock-document-group-band';
+        const number=doc.createElement('span');number.dataset.stockGroupCount='';number.textContent=count.textContent;
         band.append(details,number);heading.append(band);tr.append(selection,heading);
       }else{
         tr.append(selection,heading);

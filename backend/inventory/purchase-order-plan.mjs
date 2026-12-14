@@ -1,3 +1,4 @@
+import { planOrderDisposition } from './order-disposition.mjs';
 import { offerPrice } from '../../core/inventory/supplier-offer-pricing.js';
 export { offerPrice } from '../../core/inventory/supplier-offer-pricing.js';
 import { canonicalInventoryUnit } from './stock-movement-quantity.mjs';
@@ -64,13 +65,26 @@ export function planOrderSupplier({id,companies}){
   return {id,supplier:company.name};
 }
 
-export function planPurchaseOrderReceipt({order,items,command}){
+export function planPurchaseOrderReceipt({order,items,command,followUp=null}){
   if(!command?.receivedAt)throw Error('Укажите дату получения заказа');
   const receivedAt=new Date(String(command.receivedAt));
   if(!Number.isFinite(receivedAt.getTime()))throw Error('Некорректная дата поступления');
   if(order?.status==='received')return {noop:true};
   if(order?.status!=='paid'||!order.financeOperationId)throw Error('Получить можно только оплаченный заказ');
   if(!order.lines?.length)throw Error('Пустой заказ нельзя принять');
+  if(Array.isArray(command.discrepancies)&&command.discrepancies.length){
+    if(command.rejections?.length)throw Error('Недовоз и возврат оформляются отдельно.');
+    const locationId=txt(command.storageLocationId);
+    if(!locationId)throw Error('Укажите склад приёмки.');
+    const decision=planOrderDisposition({stage:'receipt',order,followUp,entries:command.discrepancies,stockItems:items});
+    // Reuse the established package-to-stock conversion, but only for the goods
+    // actually received. No receipt movement is created if nothing arrived.
+    const physical=decision.actual.length?planPurchaseOrderReceipt({
+      order:{...order,lines:decision.actual},items,command:{receivedAt:command.receivedAt,
+        allocations:decision.actual.map(line=>({lineId:line.id,itemId:line.itemId,storageLocationId:locationId,packages:line.packages}))},
+    }):{noop:false,receivedAt:receivedAt.toISOString(),lines:[]};
+    return {...physical,claims:decision.claims,actual:decision.actual,differences:decision.differences,followUp:decision.followUp};
+  }
   const byId=new Map(items.map(item=>[item.itemId,item]));
   if(order.lines.some(line=>!byId.has(line.itemId)||txt(byId.get(line.itemId).unit)!==line.unit))
     throw Error('Карточка материала изменилась или удалена. Проверьте заказ перед приходом');

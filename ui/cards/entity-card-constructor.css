@@ -50,15 +50,15 @@
   font-size:clamp(12px,3.5vw,14px);
 }
 .entity-card-editor__background{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
-.entity-card-editor__background [data-card-gradient-color]{min-width:0}
-.entity-card-editor__background .color-picker__compact{
+.entity-card-editor :is([data-card-gradient-color],[data-card-text-color]){min-width:0}
+.entity-card-editor :is([data-card-gradient-color],[data-card-text-color]) .color-picker__compact{
   box-sizing:border-box;
   width:100%;
   min-width:0;
   min-height:0;
   height:var(--entity-card-control-height);
 }
-.entity-card-editor__background .color-picker__swatch{
+.entity-card-editor :is([data-card-gradient-color],[data-card-text-color]) .color-picker__swatch{
   max-height:calc(var(--entity-card-control-height) - 6px);
 }
 .entity-card-editor__direction{grid-column:1/-1}
@@ -120,17 +120,6 @@
 .entity-card-editor__tool.is-active{border-color:var(--surface-dark);background:var(--surface-dark);color:#fff}
 .entity-card-editor__tool[aria-label="Курсив"]{font-style:italic}
 .entity-card-editor__tool[aria-label="Подчёркнутый"]{text-decoration:underline}
-.entity-card-editor__text-color{display:flex;align-items:center;justify-content:center}
-.entity-card-editor__text-color-swatch{
-  display:block;
-  flex:0 1 58px;
-  width:min(58px,calc(100% - 8px));
-  height:min(28px,calc(var(--entity-card-control-height) - 6px));
-  border:1px solid var(--border);
-  border-radius:4px;
-  box-sizing:border-box;
-}
-
 .v2-profile-workplaces>.entity-visual-card{flex:0 0 min(338px,100%);width:min(338px,100%);max-width:338px}
 .entity-card-rail{display:flex;gap:10px;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none;padding:4px 0 12px}
 .entity-card-rail::-webkit-scrollbar{display:none}

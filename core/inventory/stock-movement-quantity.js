@@ -2,10 +2,10 @@
 
 export function canonicalInventoryUnit(value) {
   const unit = String(value ?? '').trim().toLocaleLowerCase('ru-RU');
-  if (['г', 'гр', 'гр.', 'грамм', 'граммы'].includes(unit)) return 'г';
-  if (['мл', 'миллилитр', 'миллилитры'].includes(unit)) return 'мл';
-  if (['шт', 'шт.', 'штука', 'штуки'].includes(unit)) return 'шт.';
-  if (['уп', 'уп.', 'упаковка', 'упаковки', 'пачка', 'пачки'].includes(unit)) return 'уп.';
+  if (['г', 'гр', 'гр.', 'грамм', 'граммы', 'граммов', 'gr'].includes(unit)) return 'г';
+  if (['мл', 'мл.', 'миллилитр', 'миллилитры', 'миллилитров', 'ml'].includes(unit)) return 'мл';
+  if (['шт', 'шт.', 'штука', 'штуки', 'штук', 'pcs'].includes(unit)) return 'шт.';
+  if (['уп', 'уп.', 'упаковка', 'упаковки', 'упаковок', 'пачка', 'пачки', 'пачек'].includes(unit)) return 'уп.';
   if (['кг', 'килограмм', 'килограммы'].includes(unit)) return 'кг';
   if (['л', 'литр', 'литры'].includes(unit)) return 'л';
   if (['м', 'метр', 'метры'].includes(unit)) return 'м';
@@ -80,4 +80,90 @@ export function stockQuantityForUnit(item, quantity, enteredUnit, roundToStockPr
     return finish(quantity * capacity);
   }
   throw new Error('Нельзя пересчитать единицу списания в единицу складского учёта');
+}
+
+/** A new movement uses its configured unit; corrections use the stored stock unit. */
+export function movementDocumentUnit(item,kind,correcting=false){
+  const stored=String(item.unit??'').trim();
+  if(correcting||!['CONSUMPTION','RECEIPT'].includes(kind))return stored;
+  if(kind==='RECEIPT')return inventoryCardReceiptUnit(item);
+  return canonicalInventoryUnit(item.consumeUnit)||canonicalInventoryUnit(stored)||'';
+}
+
+
+
+
+// Match the card's read-only receipt defaults without rewriting legacy records.
+export function inventoryCardReceiptUnit(item){
+  const receipt=canonicalInventoryUnit(item.receiptUnit);
+  if(receipt==='шт.'||receipt==='уп.')return receipt;
+  return canonicalInventoryUnit(item.unit)==='уп.'?'уп.':'шт.';
+}
+
+// The displayed receipt default is not necessarily stored on older cards.
+export function receiptDocumentQuantity(item,quantity){
+  const receipt=inventoryCardReceiptUnit(item);
+  const stock=canonicalInventoryUnit(item.unit);
+  if(!stock)throw Error('Проверьте единицу складского учёта в карточке.');
+  if(!Number.isSafeInteger(quantity)||quantity<=0)throw Error('Укажите целое количество упаковок или штук.');
+  if(canonicalInventoryUnit(item.receiptUnit)===receipt)
+    return {quantity,...(receipt!==stock?{quantityUnit:receipt}:{})};
+  const gross=Number(String(item.grossWeight??'').replace(',','.'));
+  const tare=Number(String(item.tareWeight??'').replace(',','.'));
+  const hasTare=item.tareWeight!=null&&String(item.tareWeight).trim()!==''&&Number.isFinite(tare)&&tare>=0;
+  const net=item.netPackageWeight??(gross>tare&&hasTare?gross-tare:null);
+  return {quantity:stockQuantityForUnit({...item,receiptUnit:receipt,netPackageWeight:net},quantity,receipt)};
+}
+
+export function writeOffDocumentUnits(item){
+  const stock=canonicalInventoryUnit(item.unit);
+  const expense=canonicalInventoryUnit(item.consumeUnit)||canonicalInventoryUnit(item.nominalUnit)||stock;
+  return {stock,expense,receipt:stock?inventoryCardReceiptUnit(item):null};
+}
+
+/** In a weighed write-off, count plus weight means gross on the scale.
+ * For other units, complete packages and the loose remainder are added. */
+export function writeOffDocumentLine(item,{receipt,expense},{piecesPerPackage=0}={}){
+  const units=writeOffDocumentUnits(item);
+  const numeric=(value,label,integer=false)=>{
+    if(value==null||String(value).trim()==='')return null;
+    const n=Number(String(value).replace(',','.'));
+    if(!Number.isFinite(n)||n<0||integer&&!Number.isSafeInteger(n))throw Error('Проверьте '+label+'.');
+    return n||null;
+  };
+  const count=numeric(receipt,'количество штук или упаковок',true);
+  const amount=numeric(expense,'количество в единице расхода',['шт.','уп.'].includes(units.expense));
+  if(!units.stock||count!==null&&!units.receipt||amount!==null&&!units.expense)
+    throw Error('Проверьте единицы приёмки и расхода в карточке.');
+  if(count===null&&amount===null)throw Error('Укажите положительное количество.');
+  const measured=units.stock==='г'||units.stock==='мл';
+  const gross=Number(String(item.grossWeight??'').replace(',','.'));
+  const tare=Number(String(item.tareWeight??'').replace(',','.'));
+  const hasTare=item.tareWeight!=null&&String(item.tareWeight).trim()!==''&&Number.isFinite(tare)&&tare>=0;
+  const legacyReceipt=canonicalInventoryUnit(item.receiptUnit)!==units.receipt;
+  const facts={...item,receiptUnit:units.receipt,netPackageWeight:item.grossWeight!=null&&hasTare?gross-tare:null};
+  let unit=amount===null?units.receipt:units.expense,quantity=amount??count;
+  let containers=count!==null&&measured?(units.receipt==='шт.'?count:count*piecesPerPackage):0;
+  if(count!==null&&amount!==null){
+    if(units.expense==='г'){
+      if(!hasTare)throw Error('Укажите вес тары в карточке.');
+      quantity=Math.round((amount-count*tare)*1000)/1000;
+      if(!(quantity>0))throw Error('Общий вес должен быть больше веса тары.');
+      if(units.stock==='г'&&facts.netPackageWeight>0&&quantity>count*facts.netPackageWeight+0.001)
+        throw Error('Масса продукта превышает содержимое указанного количества.');
+      if(measured&&units.receipt==='уп.'&&!containers)containers=count;
+      unit='г';
+    }else{
+      const packed=stockQuantityForUnit(facts,count,units.receipt,false);
+      const loose=stockQuantityForUnit(facts,amount,units.expense,false);
+      quantity=Math.round((packed+loose)*1000)/1000;
+      unit=units.stock;
+    }
+  }
+  const stockQuantity=stockQuantityForUnit(facts,quantity,unit);
+  // A legacy card's display default is not persisted. Send the verified
+  // stock amount when the server would otherwise see a different receipt unit.
+  if(legacyReceipt){quantity=stockQuantity;unit=units.stock;}
+  return {quantity,...(unit!==canonicalInventoryUnit(item.unit)?{quantityUnit:unit}:{}),
+    ...(Number.isSafeInteger(containers)&&containers>0?{containerDelta:-containers}:{})};
 }

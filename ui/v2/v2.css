@@ -370,6 +370,10 @@
     top:0;left:auto;right:0;bottom:0;width:min(var(--v2-desktop-q-width),var(--v2-desktop-q-max-width));min-width:0;max-width:var(--v2-desktop-q-max-width);border-radius:var(--v2-z-radius) 0 0 0;
     padding-inline:var(--v2-desktop-q-inset);
   }
+  .v2-app--workspace>.v2-layer-portal.is-q>.v2-layer-backdrop[data-v2-q="true"]>.v2-layer--standard[data-q-wide-catalog]{
+    --v2-desktop-q-width:600px;
+    --v2-desktop-q-max-width:calc(100% - var(--v2-desktop-q-inset));
+  }
   /* Optional second tool row consumes existing space above the common body baseline. */
   .v2-app--workspace>.v2-layer-portal.is-q>.v2-layer-backdrop[data-v2-q="true"]>.v2-layer--standard:has(>[data-v2-q-header]>[data-v2-q-header-content]>[data-desktop-q-secondary-tools]){
     --v2-desktop-q-secondary-tool-height:52px;
@@ -1395,6 +1399,10 @@
 }
 
 /* Shared native table geometry, regardless of viewport or domain. */
+.v2-app--workspace .ui-data-table--compact tbody tr[data-table-group-level]>td[data-stock-document-group]{padding:0}
+.v2-app--workspace .stock-document-group-band{display:flex;align-items:center;justify-content:space-between;gap:8px;padding-inline-end:8px}
+.v2-app--workspace .stock-document-group-band>.dds-table-disclosure{flex:1;min-width:0}
+.v2-app--workspace .stock-document-group-band>[data-stock-group-count]{flex:none;max-width:min(48%,calc(100% - 164px));text-align:right;font-size:13px;font-weight:750;font-variant-numeric:tabular-nums;white-space:normal;overflow-wrap:anywhere;line-height:1.05}
 .v2-app--workspace .ui-data-table--compact [data-table-group-count]{text-align:right;vertical-align:middle;font-size:13px;font-weight:700}
 .v2-app--workspace .ui-data-table--compact tr[data-table-group-level] .dds-table-disclosure>summary{padding-inline:12px 4px;color:inherit;background:transparent;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font:inherit}
 .v2-app--workspace .ui-data-table--compact tr[data-table-group-level] .dds-table-disclosure>summary.inventory-editor-summary{display:list-item;box-sizing:border-box;padding-block:4px;font-size:13px;font-weight:750;line-height:21px;cursor:pointer}
@@ -1404,7 +1412,7 @@
  .v2-app--workspace .ui-data-table--compact tbody tr[data-table-group-level]{height:var(--desktop-table-disclosure-row);min-height:var(--desktop-table-disclosure-row)}
  .v2-app--workspace .ui-data-table--compact tbody tr[data-table-group-level]>td{box-sizing:border-box;height:var(--desktop-table-disclosure-row);min-height:var(--desktop-table-disclosure-row);max-height:var(--desktop-table-disclosure-row);padding-block:0;vertical-align:middle;background:var(--table-level-bg);color:var(--table-level-ink);font-weight:750;font-style:normal;line-height:1.2}
  .v2-app--workspace .ui-data-table--compact tbody tr[data-table-group-level]>td:has(>.dds-table-disclosure,>.desktop-group-section-toggle){padding:0}
- .v2-app--workspace .ui-data-table--compact tbody tr[data-table-group-level]>td>.dds-table-disclosure>summary{box-sizing:border-box;height:calc(var(--desktop-table-disclosure-row) - 1px);min-height:calc(var(--desktop-table-disclosure-row) - 1px);max-height:calc(var(--desktop-table-disclosure-row) - 1px);touch-action:manipulation}
+ .v2-app--workspace .ui-data-table--compact tbody tr[data-table-group-level]>:is(td>.dds-table-disclosure,td>.stock-document-group-band>.dds-table-disclosure)>summary{box-sizing:border-box;height:calc(var(--desktop-table-disclosure-row) - 1px);min-height:calc(var(--desktop-table-disclosure-row) - 1px);max-height:calc(var(--desktop-table-disclosure-row) - 1px);touch-action:manipulation}
  .v2-app--workspace .ui-data-table--compact tbody tr[data-table-group-level="system"]>td{font-size:12px;text-transform:uppercase;white-space:normal}
  .v2-app--workspace .ui-data-table--compact tbody tr[data-table-group-level="system"]>td :is(summary,button){text-transform:inherit}
  .v2-app--workspace .ui-data-table--compact tbody tr[hidden],.v2-app--workspace .ui-data-table--compact tbody[hidden]{display:none!important}
@@ -1436,28 +1444,6 @@
  .v2-app--workspace [data-inventory-table].ui-data-table--compact :is(th,td)[data-table-narrow]:not([data-table-column="drag"],[data-table-column="select"]){white-space:nowrap;overflow-wrap:normal;word-break:normal}
  .v2-app--workspace .inventory-orders-section,.v2-app--workspace .inventory-orders-section>.v2-section__content{display:flex;flex-direction:column;flex:1 1 auto;min-height:0;min-width:0}
  .v2-app--workspace .inventory-orders-section{margin-bottom:0}
- /* Counterparties Z1: each card owns a band; never stretch short tables. */
- .v2-app--workspace [data-counterparty-order-bands]{display:flex;flex-direction:column;gap:32px;min-width:0;width:100%}
- .v2-app--workspace .inventory-counterparty-order-band{display:grid;grid-template-columns:minmax(264px,min(338px,36%)) minmax(0,1fr);align-items:stretch;gap:20px;min-width:0}
- .v2-app--workspace .inventory-counterparty-order-band>.entity-visual-card{width:100%;max-width:338px;align-self:start;margin:0}
- .v2-app--workspace .inventory-counterparty-order-panel{position:relative;min-width:0;min-height:0}
- .v2-app--workspace .inventory-counterparty-order-panel>:is([data-counterparty-orders],[data-counterparty-unassigned-orders]){position:absolute;inset:0;min-width:0;min-height:0;display:flex;flex-direction:column;justify-content:flex-start}
- .v2-app--workspace .inventory-counterparty-order-panel [data-inventory-table]{flex:0 1 auto;min-height:0;min-width:0;max-height:100%;overflow:auto;overscroll-behavior:contain}
- /* The card-height viewport is capped to whole rows by the band controller. */
- .v2-app--workspace .inventory-counterparty-order-panel [data-inventory-table] table{width:100%;min-width:510px;table-layout:fixed;border-collapse:separate;border-spacing:0}
- .v2-app--workspace .v2-front>.v2-z .inventory-counterparty-order-panel [data-inventory-table].ui-data-table--compact thead tr{height:var(--h-list-row);min-height:var(--h-list-row)}
- .v2-app--workspace .v2-front>.v2-z:has([data-people-desktop-toolbar]) .inventory-counterparty-order-panel [data-inventory-table].ui-data-table--compact thead th{position:sticky;top:0;z-index:2;height:var(--h-list-row);min-height:var(--h-list-row);padding:4px 6px;white-space:nowrap;background:var(--desktop-table-header-bg)}
- .v2-app--workspace .inventory-counterparty-order-panel [data-inventory-table] tbody td{height:var(--h-list-row);box-sizing:border-box;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-inline:6px}
- .v2-app--workspace .inventory-counterparty-order-panel [data-inventory-table] :is(th,td)[data-table-column="date"]{width:15%}
- .v2-app--workspace .inventory-counterparty-order-panel [data-inventory-table] :is(th,td)[data-table-column="order"]{width:24%}
- .v2-app--workspace .inventory-counterparty-order-panel [data-inventory-table] :is(th,td)[data-table-column="status"]{width:21%}
- .v2-app--workspace .inventory-counterparty-order-panel [data-inventory-table] :is(th,td)[data-table-column="count"]{width:10%;text-align:right}
- .v2-app--workspace .inventory-counterparty-order-panel [data-inventory-table] :is(th,td)[data-table-column="total"]{width:14%;text-align:right}
- .v2-app--workspace .inventory-counterparty-order-panel [data-inventory-table] :is(th,td)[data-table-column="note"]{width:16%}
- .v2-app--workspace .inventory-counterparty-order-empty{display:flex;align-items:center;justify-content:center;min-height:76px;box-sizing:border-box;border:1px solid var(--border);border-radius:var(--radius-control,14px);background:var(--white);color:var(--text);padding:16px;text-align:center}
- .v2-app--workspace .inventory-counterparty-repair{display:flex;flex-direction:column;gap:8px;min-width:0}
- .v2-app--workspace .inventory-counterparty-unassigned-label{color:var(--desktop-h-secondary-ink);font-weight:650}
- .v2-app--workspace .inventory-counterparty-repair [data-inventory-table]{max-height:210px;overflow:auto}
  .v2-app--workspace [data-inventory-order-z-lines]>.ui-data-table--compact{max-width:100%;overflow:auto}
  .v2-app--workspace [data-inventory-order-z-lines]>.ui-data-table--compact table{min-width:520px;width:100%;table-layout:fixed}
  .v2-app--workspace [data-inventory-order-z-lines] :is(th,td)[data-table-column="name"]{width:40%;white-space:normal;overflow-wrap:normal;word-break:normal}
@@ -1515,10 +1501,8 @@
  .v2-app--workspace .catalog-bulk-popup [data-catalog-bulk-form] .modal-actions{margin-top:4px;padding-top:8px}
  .v2-app--workspace .catalog-bulk-popup [data-catalog-bulk-form] select.ui-select__control{appearance:auto;padding:0 12px;text-align:left;font-size:13px;border-radius:var(--ui-button-radius)}
  .v2-app--workspace .catalog-bulk-popup [data-catalog-bulk-value][hidden]{display:none!important}
- .v2-app--workspace .stock-supplier-catalog-z [data-inline-editor-actions]:not([data-inline-editor-selection-actions])>[data-inline-editor-bulk]{min-width:100px;background:var(--v2-base);color:var(--white);border:1px solid var(--white)}
+ .v2-app--workspace .stock-supplier-catalog-z :is([data-company-catalog-action],[data-company-catalog-main-action])[hidden]{display:none!important}
  .v2-app--workspace .stock-supplier-catalog-z [data-stock-supplier-create-selected][hidden]{display:none!important}
- .v2-app--workspace .stock-supplier-catalog-z :is([data-company-profile],[data-company-hidden]){display:grid;place-items:center;box-sizing:border-box;width:var(--h-tools);min-width:var(--h-tools);max-width:var(--h-tools);height:var(--h-tools);min-height:var(--h-tools);max-height:var(--h-tools);padding:0;background:var(--white);color:var(--desktop-table-header-ink);border:1px solid var(--white);border-radius:10px}
- .v2-app--workspace .stock-supplier-catalog-z [data-company-profile]{background:var(--desktop-h-secondary-ink);border-color:var(--desktop-h-secondary-ink)}
 
 
  .v2-app--workspace :is(.stock-supplier-catalog-q,.stock-supplier-catalog-z) [data-stock-supplier-create-selected]{width:var(--v2-desktop-q-button-width);min-width:var(--v2-desktop-q-button-width);max-width:var(--v2-desktop-q-button-width)}
@@ -1550,6 +1534,8 @@
  .v2-app--workspace :is(.stock-supplier-catalog-q,.stock-supplier-catalog-z) [data-stock-supplier-products] .ui-data-table--compact :is(thead th,tbody tr:not([data-table-group-level])>td){padding:4px 4px;line-height:16px;overflow:hidden}
  .v2-app--workspace :is(.stock-supplier-catalog-q,.stock-supplier-catalog-z) [data-stock-supplier-products] .ui-data-table--compact thead th{white-space:pre-line;overflow-wrap:normal;word-break:normal;font-size:12px}
  .v2-app--workspace :is(.stock-supplier-catalog-q,.stock-supplier-catalog-z) [data-stock-supplier-products] :is(th,td)[data-table-column="code"]{width:76px;text-overflow:ellipsis;white-space:nowrap}
+ .v2-app--workspace .stock-supplier-catalog-z [data-stock-supplier-products]:not([data-stock-supplier-editing]) :is(th,td)[data-table-column="code"]{width:var(--catalog-code-width,76px);text-overflow:clip}
+ .v2-app--workspace .stock-supplier-catalog-z [data-stock-supplier-code-text]{display:inline-block;width:max-content;max-width:none;white-space:nowrap}
  .v2-app--workspace :is(.stock-supplier-catalog-q,.stock-supplier-catalog-z) [data-stock-supplier-products] :is(th,td)[data-table-column="sku"]{width:112px}
  .v2-app--workspace :is(.stock-supplier-catalog-q,.stock-supplier-catalog-z) [data-stock-supplier-products] :is(th,td)[data-table-column="unit"]{width:78px;text-align:center}
  .v2-app--workspace :is(.stock-supplier-catalog-q,.stock-supplier-catalog-z) [data-stock-supplier-products] :is(th,td)[data-table-column="availability"]{width:76px;text-align:center}
@@ -1591,10 +1577,10 @@
  .v2-app--workspace .people-desktop-actions--right :is([data-stock-selected-action],[data-order-z-edit],[data-people-table-edit],[data-service-table-edit]):disabled{opacity:.55}
  .v2-app--workspace .inventory-manufacturer-z .stock-table-selection-count{color:var(--white)}
   .v2-app--workspace .people-desktop-actions--right :is([data-stock-selected-action],[data-order-z-edit],[data-people-table-edit],[data-service-table-edit])[aria-pressed="true"]{color:var(--desktop-table-header-ink);background:var(--desktop-h-secondary-ink);border-color:var(--desktop-h-secondary-ink)}
- .v2-app--workspace :is([data-inventory-company-list],[data-inventory-order-z-lines],[data-people-list-host],[data-service-catalog],[data-stock-supplier-editing]) .stock-inline-cell{min-width:0;width:100%}
- .v2-app--workspace :is([data-inventory-company-list],[data-inventory-order-z-lines],[data-people-list-host],[data-service-catalog],[data-stock-supplier-editing]) .stock-inline-cell>.field{gap:0;margin:0;min-width:0}
- .v2-app--workspace :is([data-inventory-company-list],[data-inventory-order-z-lines],[data-people-list-host],[data-service-catalog],[data-stock-supplier-editing]) .stock-inline-cell>.field>span:empty{display:none}
- .v2-app--workspace :is([data-inventory-company-list],[data-inventory-order-z-lines],[data-people-list-host],[data-service-catalog],[data-stock-supplier-editing]) .stock-inline-cell :is(.field)>input:not([type="hidden"]){box-sizing:border-box;width:100%;height:var(--table-inline-input-height,28px);min-height:var(--table-inline-input-height,28px);max-height:var(--table-inline-input-height,28px);padding:2px 4px;border-radius:0;font-size:13px;line-height:18px}
+ .v2-app--workspace :is([data-inventory-company-list],[data-inventory-order-z-lines],[data-people-list-host],[data-service-catalog],[data-stock-supplier-editing],[data-order-return-table]) .stock-inline-cell{min-width:0;width:100%}
+ .v2-app--workspace :is([data-inventory-company-list],[data-inventory-order-z-lines],[data-people-list-host],[data-service-catalog],[data-stock-supplier-editing],[data-order-return-table]) .stock-inline-cell>.field{gap:0;margin:0;min-width:0}
+ .v2-app--workspace :is([data-inventory-company-list],[data-inventory-order-z-lines],[data-people-list-host],[data-service-catalog],[data-stock-supplier-editing],[data-order-return-table]) .stock-inline-cell>.field>span:empty{display:none}
+ .v2-app--workspace :is([data-inventory-company-list],[data-inventory-order-z-lines],[data-people-list-host],[data-service-catalog],[data-stock-supplier-editing],[data-order-return-table]) .stock-inline-cell :is(.field)>input:not([type="hidden"]){box-sizing:border-box;width:100%;height:var(--table-inline-input-height,28px);min-height:var(--table-inline-input-height,28px);max-height:var(--table-inline-input-height,28px);padding:2px 4px;border-radius:0;font-size:13px;line-height:18px}
  .v2-app--workspace .stock-table-edit-slot{gap:8px}
  .v2-app--workspace .stock-table-edit-slot :is([data-stock-table-save],[data-order-z-save]):not(:disabled){background:var(--v2-base);color:var(--white);border-color:var(--white)}
  .v2-app--workspace .stock-common-editor-x .stock-common-apply:not(:disabled){background:var(--v2-base);border-color:var(--v2-base);color:var(--white)}
@@ -1619,7 +1605,7 @@
 
  .v2-app--workspace [data-inventory-company-list] .stock-counterparty-picker>span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis}
  .v2-app--workspace :is([data-inventory-company-list],[data-people-list-host]) .stock-inline-cell :is(.ui-select__selection,.ui-select__text,.ui-select__value){min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
- .v2-app--workspace :is([data-inventory-company-list],[data-inventory-order-z-lines],[data-people-list-host],[data-service-catalog],[data-stock-supplier-editing]) .stock-inline-cell :is(.field)>input:not([type="hidden"]){border:1px solid rgba(65,72,79,.14);color:var(--desktop-table-header-ink);background:transparent}
+ .v2-app--workspace :is([data-inventory-company-list],[data-inventory-order-z-lines],[data-people-list-host],[data-service-catalog],[data-stock-supplier-editing],[data-order-return-table]) .stock-inline-cell :is(.field)>input:not([type="hidden"]){border:1px solid rgba(65,72,79,.14);color:var(--desktop-table-header-ink);background:transparent}
  .v2-app--workspace [data-inventory-company-list] .stock-table-storage-names{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;text-overflow:ellipsis;white-space:normal;overflow-wrap:anywhere;line-height:16px;max-height:32px;min-width:0}
  .v2-app--workspace .inventory-order-seed-q .inventory-order-seed-save:not(:disabled){background:var(--v2-base);border-color:var(--v2-base);color:var(--white)}
  .v2-app--workspace>.v2-layer-portal.is-q>.v2-layer-backdrop[data-v2-q="true"]>.v2-layer--standard.inventory-order-seed-q{--v2-desktop-q-width:100%;--v2-desktop-q-max-width:50%}
@@ -1667,7 +1653,7 @@
  .v2-app--workspace :is(.inventory-transfer-desktop-q,.inventory-order-seed-q) .inventory-transfer-query,
  .v2-app--workspace .inventory-movement-desktop-q .inventory-movement-query{display:flex;align-items:center;gap:6px;min-width:0;width:100%}
  .v2-app--workspace .inventory-transfer-desktop-q .inventory-transfer-query>[data-transfer-filter],
- .v2-app--workspace .inventory-order-seed-q .inventory-transfer-query>[data-order-catalog-filter],
+ .v2-app--workspace .inventory-order-seed-q:not([data-combined-order]) .inventory-transfer-query>[data-order-catalog-filter],
  .v2-app--workspace .inventory-movement-desktop-q .inventory-movement-query>[data-movement-desktop-filter]{margin-left:auto}
  .v2-app--workspace .inventory-transfer-desktop-q [data-inventory-transfer-form]>.inventory-transfer-selectors{margin:0 0 8px}
  .v2-app--workspace .inventory-transfer-desktop-q [data-inventory-transfer-form]>.inventory-transfer-selectors .ui-select__control{box-sizing:border-box}
@@ -1684,7 +1670,6 @@
  .v2-app--workspace .inventory-transfer-desktop-q [data-inventory-transfer-rows] .ui-compact-check__label:empty,
  .v2-app--workspace .inventory-movement-desktop-q [data-inventory-table] .ui-compact-check__label:empty{display:none}
  .v2-app--workspace .inventory-transfer-desktop-q [data-inventory-transfer-form]{row-gap:0}
- .v2-app--workspace .inventory-transfer-desktop-q .inventory-transfer-count,
  .v2-app--workspace .inventory-movement-desktop-q :is(.inventory-movement-count,[data-inventory-movement-count],[data-inventory-audit-count],[data-inventory-audit-included-count]){display:block;justify-self:start;margin:12px 0 6px;padding:0 4px;font-size:13px;line-height:18px;font-variant-numeric:tabular-nums;color:var(--text-secondary)}
  .v2-app--workspace .inventory-transfer-desktop-q [data-inventory-transfer-rows]+.ui-list__secondary{margin-top:12px}
  .v2-app--workspace .inventory-transfer-desktop-q [data-inventory-transfer-error]:not(:empty){margin-top:8px}
@@ -1807,12 +1792,14 @@
  .v2-app--workspace [data-inventory-movement-register] [data-inventory-table].ui-data-table--compact table{width:100%;min-width:760px;table-layout:fixed}
  .v2-app--workspace [data-inventory-movement-register] :is(th,td){box-sizing:border-box;padding-inline:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
  .v2-app--workspace [data-inventory-movement-register] tbody td{height:var(--h-list-row);padding-block:4px;line-height:16px;vertical-align:middle}
- .v2-app--workspace [data-inventory-movement-register] :is(th,td)[data-table-column="date"]{width:11%;font-variant-numeric:tabular-nums}
- .v2-app--workspace [data-inventory-movement-register] :is(th,td)[data-table-column="person"]{width:24%}
- .v2-app--workspace [data-inventory-movement-register] :is(th,td)[data-table-column="movement"]{width:17%}
- .v2-app--workspace [data-inventory-movement-register] :is(th,td)[data-table-column="status"]{width:17%}
- .v2-app--workspace [data-inventory-movement-register] :is(th,td)[data-table-column="count"]{width:9%;text-align:right;padding-inline-end:16px;font-variant-numeric:tabular-nums}
- .v2-app--workspace [data-inventory-movement-register] :is(th,td)[data-table-column="note"]{width:22%;padding-inline-start:16px}
+ .v2-app--workspace [data-inventory-movement-register] :is(th,td)[data-table-column="select"]{width:var(--h-list-row);padding-inline:0;text-align:center}
+ .v2-app--workspace [data-inventory-movement-register] [data-table-column="select"]>.ui-compact-check{margin-inline:auto}
+ .v2-app--workspace [data-inventory-movement-register] :is(th,td)[data-table-column="date"]{width:10.34%;font-variant-numeric:tabular-nums}
+ .v2-app--workspace [data-inventory-movement-register] :is(th,td)[data-table-column="person"]{width:22.56%}
+ .v2-app--workspace [data-inventory-movement-register] :is(th,td)[data-table-column="movement"]{width:15.98%}
+ .v2-app--workspace [data-inventory-movement-register] :is(th,td)[data-table-column="status"]{width:15.98%}
+ .v2-app--workspace [data-inventory-movement-register] :is(th,td)[data-table-column="count"]{width:8.46%;text-align:right;padding-inline-end:16px;font-variant-numeric:tabular-nums}
+ .v2-app--workspace [data-inventory-movement-register] :is(th,td)[data-table-column="note"]{width:20.68%;padding-inline-start:16px}
  .v2-app--workspace [data-inventory-movement-register] .inventory-movement-cell-line{display:block;min-width:0;line-height:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
  .v2-app--workspace [data-inventory-movement-register] .inventory-movement-cell-secondary{font-size:12px;color:var(--text-secondary)}
  .v2-app--workspace [data-inventory-movement-register] td[data-table-column="movement"]>button{display:block;width:100%;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -2189,8 +2176,54 @@
 
 /* Stock Z2: totals belong to selection, not the flexible name column. */
 /* Read-only totals use the same common count, anchored to the end of the row. */
+.v2-app--workspace .ui-table-totals[data-table-totals-align="edges"]>output:first-child{text-align:start;justify-items:start;padding-inline-start:0}
+.v2-app--workspace .ui-table-totals[data-table-totals-align="edges"]>output:last-child{text-align:end;justify-items:end;padding-inline-start:0}
 .v2-app--workspace .ui-table-totals[data-table-totals-align="end"]{justify-content:flex-end}
 .v2-app--workspace .ui-table-totals[data-table-totals-align="end"]>output{display:flex;flex:0 0 auto;width:auto;min-width:max-content;white-space:nowrap;justify-content:flex-end;padding:0;text-align:right;font-size:16px;font-weight:700;color:var(--text);line-height:20px}
+.v2-app--workspace [data-order-document-tools] .ui-header-actions{flex-wrap:nowrap}
+[data-inventory-filter-reset][hidden]{display:none!important}
+[data-inventory-filter-reset]:not([hidden]){background:none;box-shadow:none}
+.v2-app--workspace [data-inventory-invoice-save][hidden]{display:none!important}
+.v2-app--workspace [data-inventory-order-z-lines] .ui-compact-check:has([data-order-document-select]){flex:0 0 var(--ui-compact-size);padding:0;gap:0}
+.v2-app--workspace [data-inventory-order-z-lines] .ui-compact-check:has([data-order-document-select]) .ui-compact-check__label:empty{display:none}
+.v2-app--workspace :is([data-order-editor-mobile],[data-order-return-table]) :is([data-table-column="order-article"] .ui-select,.combined-order-name .ui-list__secondary){margin:0}
+.v2-app--workspace :is([data-order-editor-mobile],[data-order-return-table]) [data-order-editor-name]{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.v2-app--workspace [data-order-editor-mobile] td[data-table-column="order-article"]{padding-inline:0;text-align:center}
+.v2-app--workspace [data-order-editor-mobile] td[data-table-column="order-article"] .ui-select{display:flex;justify-content:center}
+.v2-app--workspace [data-order-document-meta]{display:flex;justify-content:space-between;align-items:baseline;gap:8px;white-space:nowrap}
+.v2-app--workspace [data-order-document-payment] [data-order-document-invoice]{min-width:0;white-space:normal;overflow-wrap:anywhere}
+.v2-app--workspace [data-order-document-paid-date]{flex:none;margin-inline-start:auto}
+.v2-app--workspace [data-order-document-note]{white-space:pre-wrap;overflow-wrap:anywhere}
+.v2-app--workspace [data-order-document-totals-label]{margin-inline-end:auto}
+@media (min-width:768px) and (min-height:600px){
+ .v2-app--workspace [data-order-document-desktop] [data-order-document-tools]{justify-content:space-between}
+ .v2-app--workspace [data-order-document-desktop] [data-order-document-tools-left]>.ui-compact-button{border:0;background:transparent;color:var(--desktop-h-secondary-ink)}
+ .v2-app--workspace [data-order-document-desktop] [data-order-z-add]{background:var(--desktop-table-header-bg);border-color:var(--desktop-table-header-bg);color:var(--desktop-table-header-ink)}
+ .v2-app--workspace [data-order-document-desktop] [data-inventory-order-z-summary]{display:grid;gap:var(--v2-surface-header-spacing,12px);color:var(--white)}
+ .v2-app--workspace [data-order-document-desktop] [data-inventory-order-z-summary]>p{margin:0}
+ .v2-app--workspace [data-order-desktop-meta]{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:var(--v2-surface-header-spacing,12px);align-items:start}
+ .v2-app--workspace [data-order-desktop-meta-cell]{display:grid;min-width:0;gap:4px;overflow-wrap:anywhere}
+ .v2-app--workspace [data-order-desktop-note],.v2-app--workspace [data-order-desktop-note]>.field{display:grid;grid-template-columns:max-content minmax(0,1fr);align-items:center;gap:var(--v2-surface-header-spacing,12px)}
+ .v2-app--workspace [data-order-desktop-note]{margin-inline:var(--v2-surface-header-spacing,12px);--ui-field-height:var(--ui-button-height)}
+ .v2-app--workspace [data-order-desktop-note]>.field{grid-column:1/-1}
+ .v2-app--workspace [data-order-desktop-note]>.field>span{color:inherit}
+ .v2-app--workspace [data-order-desktop-paid]{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:baseline;font-size:14px;font-weight:600;min-width:0}
+ .v2-app--workspace [data-order-desktop-paid] [data-order-document-invoice]{font-size:12px;font-weight:400}
+ .v2-app--workspace [data-order-document-desktop] td[data-table-column="quantity"] .stock-inline-cell{max-inline-size:8ch;margin-inline:auto}
+ .v2-app--workspace [data-order-document-desktop] td[data-table-column="price"] .stock-inline-cell{max-inline-size:13ch;margin-inline:auto}
+ .v2-app--workspace [data-order-desktop-meta-cell]>span:first-child{font-size:12px;font-weight:400;white-space:nowrap}
+ .v2-app--workspace [data-order-desktop-meta-cell]>span:nth-child(2){font-size:14px;font-weight:600}
+ .v2-app--workspace [data-order-document-desktop] [data-order-document-paid-date]{margin:0}
+ .v2-app--workspace [data-order-column-totals]{position:relative}
+ .v2-app--workspace [data-order-column-totals] output{position:absolute;color:inherit;white-space:nowrap;box-sizing:border-box;padding-inline:12px}
+ .v2-app--workspace [data-order-column-totals] [data-order-column-total="name"]{padding-inline-start:0}
+
+ .v2-app--workspace [data-order-document-desktop] [data-inventory-order-z-summary]{margin-block-end:var(--v2-surface-header-spacing,12px)}
+ .v2-app--workspace [data-order-document-desktop] [data-inventory-order-z-lines]>.ui-data-table{flex:0 1 auto;border-radius:var(--radius-control,14px)}
+ .v2-app--workspace [data-order-document-desktop] [data-inventory-order-z-lines] thead th{position:sticky;top:0;z-index:2;background:var(--desktop-table-header-bg)}
+ .v2-app--workspace [data-order-document-desktop] [data-inventory-order-z-lines] :is(th,td)[data-table-column="select"]{inline-size:var(--ui-button-height);text-align:center;text-overflow:clip}
+ .v2-app--workspace [data-order-total-with-transfer]{display:flex;align-items:center;justify-content:flex-end;gap:var(--v2-surface-header-spacing,12px);white-space:nowrap}
+}
 .v2-app--workspace .stock-selection-totals{justify-content:flex-start}
 .v2-app--workspace .stock-selection-totals>output.stock-table-selection-count{flex:0 0 80px;width:80px;color:inherit}
 @media (min-width:768px) and (min-height:600px){
@@ -2212,7 +2245,7 @@
 .v2-app--workspace .inventory-stock-category-sequence .inventory-editor-panel--catalog-choice>.inventory-editor-heading__controls{
   top:0;right:8px;height:var(--desktop-table-disclosure-row);align-items:center;justify-content:flex-end;
 }
-.v2-app--workspace .inventory-stock-category-sequence .inventory-editor-panel--catalog-choice:has(>.inventory-editor-heading__controls)>details>summary.inventory-editor-summary{padding-right:76px}
+.v2-app--workspace .inventory-editor-summary:is(.inventory-stock-category-sequence .inventory-editor-panel--catalog-choice:has(>.inventory-editor-heading__controls)>details>summary){padding-inline-end:var(--inventory-group-controls-reserve,76px)}
 .v2-app--workspace .inventory-stock-category-sequence .inventory-editor-panel--catalog-choice>.inventory-editor-heading__controls>.ui-list__secondary{font-weight:750;font-variant-numeric:tabular-nums}
 .v2-app--workspace [data-stock-mobile-position-list] :is(.ui-list__title,.ui-list__secondary){white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /* Same compact numeric inventory audit display on Desktop and iPhone. */
@@ -2223,6 +2256,8 @@
 .v2-app--workspace [data-stock-mobile-position-list] .stock-card-completion{flex:0 0 auto;min-width:max-content}
 .stock-indicators-info p{margin:0 0 10px;line-height:1.35}
 .stock-indicators-info p>.ui-list__indicator{display:inline-block;vertical-align:middle;margin-right:5px}
+.v2-app--workspace .inventory-manufacturer-z [data-stock-indicators-info]{border:0;background:transparent}
+.v2-app--workspace .inventory-manufacturer-z [data-h-accessory]>[data-stock-indicators-info]{color:var(--desktop-h-secondary-ink)}
 .v2-app--workspace .inventory-manufacturer-z .ui-header-actions>[data-stock-indicators-info]{margin-right:auto;flex:0 0 var(--ui-compact-size)}
 
 .v2-app--workspace [data-stock-mobile-position-list]>.is-reordering{transform:translateY(var(--list-entry-drag-y,0px));z-index:2;pointer-events:none}
@@ -2253,6 +2288,7 @@
 .v2-app--workspace [data-stock-mobile-table-scroll] .stock-mobile-identity{display:flex;flex-direction:column;justify-content:center;min-width:0;max-height:34px;overflow:hidden;line-height:16px}
 .v2-app--workspace [data-stock-mobile-table-scroll] .stock-mobile-identity :is(strong,span){display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .v2-app--workspace [data-stock-mobile-table-scroll] .stock-mobile-identity span{color:var(--text-secondary)}
+.v2-app--workspace [data-stock-mobile-table-scroll] button.stock-mobile-identity{appearance:none;align-items:flex-start;width:100%;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none;color:inherit;text-align:start}
 .v2-app--workspace [data-stock-mobile-table-scroll] tbody tr[data-table-group-level]>td{height:var(--desktop-table-disclosure-row);min-height:var(--desktop-table-disclosure-row);padding:0 4px;background:var(--table-level-bg,var(--desktop-table-group-bg));color:var(--table-level-ink,var(--desktop-table-group-ink));font-weight:750}
 .v2-app--workspace [data-stock-mobile-table-scroll] tbody tr[data-table-group-level] summary{height:calc(var(--desktop-table-disclosure-row) - 1px);min-height:calc(var(--desktop-table-disclosure-row) - 1px);line-height:calc(var(--desktop-table-disclosure-row) - 1px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .v2-app--workspace [data-stock-mobile-table-scroll] .stock-inline-cell,.v2-app--workspace [data-stock-mobile-table-scroll] .stock-inline-cell>.field{width:100%;min-width:0;margin:0;gap:0}
@@ -2268,6 +2304,17 @@
 .v2-app--workspace .stock-mobile-table-progress{height:3px;position:relative;margin-top:3px;background:var(--border);border-radius:3px}
 .v2-app--workspace .stock-mobile-table-progress>span{position:absolute;top:0;height:3px;background:var(--text-secondary);border-radius:3px}
 .v2-app--workspace .stock-mobile-table-frame [hidden]{display:none!important}
+.v2-app--workspace .inventory-counterparty-header-actions [hidden]{display:none!important}
+.v2-app--workspace .inventory-counterparty-top-row{flex-wrap:nowrap}
+.v2-app--workspace .inventory-counterparty-top-row>.ui-header-actions{flex:0 0 auto;flex-wrap:nowrap;width:auto}
+.v2-app--workspace .inventory-counterparty-order-row[hidden]{display:none!important}
+.v2-app--workspace .stock-supplier-catalog-z .inventory-counterparty-header-actions [data-company-hidden][aria-pressed="true"]{border-radius:var(--ui-button-radius);background:var(--desktop-table-header-bg);color:var(--desktop-table-header-ink)}
+.v2-app--workspace .stock-supplier-catalog-z .supplier-hidden-mode-title{font-size:.875rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.v2-app--workspace .stock-supplier-catalog-z .supplier-hidden-mode-title[hidden]{display:none!important}
+.v2-app--workspace .inventory-counterparty-order-row>.supplier-hidden-mode-title{margin-inline-end:auto}
+.v2-app--workspace .stock-mobile-table-frame button.stock-supplier-linked-indicator{appearance:none;display:inline-grid;place-items:center;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none;line-height:1}
+.v2-app--workspace .stock-supplier-catalog-z .inventory-counterparty-header-actions :is([data-company-profile],[data-company-hidden]){background:transparent;border:0}
+.v2-app--workspace .stock-supplier-catalog-z .people-desktop-tools :is([data-company-profile],[data-company-hidden]):not([aria-pressed="true"]){color:var(--desktop-h-secondary-ink)}
 
 /* Shared table action row: explicit bulk action beside Save, not a toolbar state. */
 .v2-app--workspace [data-inline-editor-actions]{position:sticky;bottom:12px;z-index:8;display:flex;align-items:center;justify-content:flex-end;gap:8px;max-width:100%;width:max-content;margin:8px 0 0 auto;align-self:flex-end;flex:0 0 auto;pointer-events:none}
@@ -2345,6 +2392,33 @@
  html.keyboard-open .v2-app--workspace :is([data-v2-z],[data-v2-z-layer],.v2-layer--standard):is(:has(.stock-mobile-table-frame),.inventory-classification-q){padding-bottom:0}
 }
 
+/* Warehouse document fields share the table's usable width. */
+.v2-app--workspace [data-v2-q-body] .field:has(>[data-q-catalog-note]){width:100%;min-width:0;box-sizing:border-box}
+.v2-app--workspace [data-v2-q-body] [data-q-catalog-note]{width:100%;min-width:0;max-width:100%;box-sizing:border-box}
+/* An inline catalog scrolls at the Q body edge, below the fixed tools. */
+@media (min-width:768px) and (min-height:600px){
+ .v2-app--workspace [data-v2-q-body][data-q-sticky-catalog]{--v2-desktop-q-content-start:calc(var(--v2-desktop-q-title-height) + var(--v2-desktop-q-tool-height) + var(--v2-desktop-q-secondary-tool-height));display:block;min-height:0;overflow-y:auto;overscroll-behavior:contain}
+ .v2-app--workspace [data-v2-q-header] [data-stock-document-query][data-desktop-q-secondary-tools]>.ui-search-field{flex:0 1 270px;width:min(270px,100%);min-width:0}
+ .v2-app--workspace [data-v2-q-header] [data-stock-document-query][data-desktop-q-secondary-tools]{justify-content:flex-start;gap:var(--v2-desktop-q-button-gap,6px)}
+ .v2-app--workspace [data-v2-q-body][data-q-sticky-catalog] [data-q-sticky-catalog-content]{display:flex;flex-direction:column;overflow:visible;padding-block-start:var(--v2-surface-header-spacing,12px);row-gap:var(--v2-surface-header-spacing,12px)}
+ .v2-app--workspace [data-v2-q-body][data-q-sticky-catalog] [data-q-sticky-catalog-totals]{position:sticky;top:0;z-index:10;background:var(--v2-inner-surface,#F5F5F3);isolation:isolate}
+ /* Clip the standard outer corners without creating another scroll container. */
+ .v2-app--workspace [data-v2-q-body][data-q-sticky-catalog] .ui-data-table{overflow:clip}
+ .v2-app--workspace [data-v2-q-body][data-q-sticky-catalog] .ui-data-table table{border-collapse:separate;border-spacing:0}
+ .v2-app--workspace [data-v2-q-body][data-q-sticky-catalog] .ui-data-table thead{position:sticky;top:var(--desktop-table-disclosure-row);z-index:9;background:var(--v2-inner-surface,#F5F5F3)}
+ .v2-app--workspace [data-v2-q-body][data-q-sticky-catalog] .ui-data-table thead th{position:static}
+ .v2-app--workspace [data-v2-q-body][data-q-sticky-catalog] .ui-data-table :is(th,td)[data-table-column="select"]{box-sizing:border-box;width:var(--h-list-row,44px);min-width:var(--h-list-row,44px);padding-inline:0;text-align:center;text-overflow:clip}
+ .v2-app--workspace [data-v2-q-body][data-q-sticky-catalog] [data-table-column="select"]>.ui-compact-check{width:var(--ui-compact-size);min-width:var(--ui-compact-size);margin-inline:auto}
+ .v2-app--workspace [data-v2-q-body][data-q-sticky-catalog] [data-inventory-transfer-rows] [data-table-column="count"]{width:104px}
+ .v2-app--workspace [data-v2-q-body][data-q-sticky-catalog] [data-inventory-transfer-rows] [data-table-column="amount"]{width:80px}
+ .v2-app--workspace [data-v2-q-body][data-q-sticky-catalog] [data-stock-measure-heading]>span{display:block;line-height:1.15}
+ .v2-app--workspace .inventory-writeoff-q [data-v2-q-body][data-q-sticky-catalog] .ui-data-table :is(th,td):is([data-table-column="unit"],[data-table-column="quantity"]){width:90px}
+ .v2-app--workspace [data-v2-q-body][data-q-sticky-catalog] :is([data-inventory-transfer-rows],[data-stock-audit-table]) .field>span:empty{display:none}
+ .v2-app--workspace [data-v2-q-body][data-q-sticky-catalog] :is([data-inventory-transfer-rows],[data-stock-audit-table]) input[type="number"]{box-sizing:border-box;height:28px;min-height:28px;max-height:28px;padding-block:2px}
+ .v2-app--workspace .ui-data-table--compact tr[data-table-group-level]:has([data-stock-document-group]) [data-table-column="select"]>.ui-compact-check{display:grid}
+ .v2-app--workspace [data-v2-q-body][data-q-sticky-catalog] .ui-data-table thead th:first-child{border-start-start-radius:var(--radius-control,14px)}
+ .v2-app--workspace [data-v2-q-body][data-q-sticky-catalog] .ui-data-table thead th:last-child{border-start-end-radius:var(--radius-control,14px)}
+}
 /* Order review on iPhone uses the compact Stock view, not its editor. */
 @media (max-width:767px), (max-height:599px){
  .v2-app--workspace :is(.inventory-order-seed-q,.inventory-stocktake-q,.inventory-transfer-table-q,.inventory-movement-document-q):has(:is([data-order-mobile-list],[data-stock-audit-mobile-list],[data-transfer-mobile-list],[data-movement-mobile-list])) [data-v2-q-body]{display:block;min-width:0;min-height:0;max-width:100%;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;overflow-anchor:none;scroll-padding-top:34px}
@@ -2369,10 +2443,10 @@
  .v2-app--workspace :is(.inventory-order-seed-q,.inventory-stocktake-q,.inventory-transfer-table-q,.inventory-movement-document-q) .inventory-order-mobile-query input{box-sizing:border-box;width:100%;min-width:0;height:36px;min-height:36px;max-height:36px;border-radius:10px;font-size:16px}
  .v2-app--workspace :is(.inventory-order-seed-q,.inventory-stocktake-q,.inventory-transfer-table-q,.inventory-movement-document-q) .inventory-order-mobile-query>.ui-compact-button{flex:none}
  .v2-app--workspace :is(.inventory-order-seed-q,.inventory-stocktake-q,.inventory-transfer-table-q,.inventory-movement-document-q) :is([data-inventory-order-seed-table],[data-stock-audit-table],[data-inventory-transfer-rows]){width:100%;min-width:0;max-width:100%;flex:0 0 auto;overflow:visible;touch-action:pan-y}
- .v2-app--workspace :is(.inventory-order-seed-q,.inventory-stocktake-q,.inventory-transfer-table-q,.inventory-movement-document-q) :is([data-order-mobile-list],[data-stock-audit-mobile-list],[data-transfer-mobile-list],[data-movement-mobile-list]){width:100%;min-width:0;max-width:100%;gap:0;box-sizing:border-box}
+ .v2-app--workspace :is(.inventory-order-seed-q,.inventory-stocktake-q,.inventory-transfer-table-q,.inventory-movement-document-q) :is([data-order-mobile-list],[data-stock-audit-mobile-list],[data-transfer-mobile-list],[data-movement-mobile-list]){--stock-compact-check-inset:4px;--stock-compact-check-column:calc(var(--ui-compact-size,28px) + 2 * var(--stock-compact-check-inset));width:100%;min-width:0;max-width:100%;gap:0;box-sizing:border-box}
  .v2-app--workspace :is(.inventory-order-seed-q,.inventory-stocktake-q,.inventory-transfer-table-q,.inventory-movement-document-q) :is([data-order-mobile-list],[data-stock-audit-mobile-list],[data-transfer-mobile-list],[data-movement-mobile-list]) [hidden]{display:none!important}
- .v2-app--workspace :is(.inventory-order-seed-q,.inventory-stocktake-q,.inventory-transfer-table-q,.inventory-movement-document-q) :is([data-order-mobile-list],[data-stock-audit-mobile-list],[data-transfer-mobile-list],[data-movement-mobile-list]) .inventory-counterparty-product-row{display:grid;grid-template-columns:var(--ui-compact-size,28px) minmax(0,1fr) 60px 52px minmax(55px,22%);align-items:center;gap:0;width:100%;min-width:0;background:var(--white);box-shadow:inset 0 0 0 1px var(--border)}
- .v2-app--workspace :is(.inventory-order-seed-q,.inventory-stocktake-q,.inventory-transfer-table-q,.inventory-movement-document-q) :is([data-order-mobile-list],[data-stock-audit-mobile-list],[data-transfer-mobile-list],[data-movement-mobile-list]) .inventory-counterparty-product-row>.ui-compact-check{position:relative;inset:auto;transform:none;width:var(--ui-compact-size,28px);min-width:0;justify-content:flex-start;padding:0;gap:0}
+ .v2-app--workspace :is(.inventory-order-seed-q,.inventory-stocktake-q,.inventory-transfer-table-q,.inventory-movement-document-q) :is([data-order-mobile-list],[data-stock-audit-mobile-list],[data-transfer-mobile-list],[data-movement-mobile-list]) .inventory-counterparty-product-row{display:grid;grid-template-columns:var(--stock-compact-check-column) minmax(0,1fr) 60px 52px minmax(55px,22%);align-items:center;gap:0;width:100%;min-width:0;background:var(--white);box-shadow:inset 0 0 0 1px var(--border)}
+ .v2-app--workspace :is(.inventory-order-seed-q,.inventory-stocktake-q,.inventory-transfer-table-q,.inventory-movement-document-q) :is([data-order-mobile-list],[data-stock-audit-mobile-list],[data-transfer-mobile-list],[data-movement-mobile-list]) .inventory-counterparty-product-row>.ui-compact-check{justify-self:center;position:relative;inset:auto;transform:none;width:var(--ui-compact-size,28px);min-width:0;justify-content:flex-start;padding:0;gap:0}
  .v2-app--workspace :is(.inventory-order-seed-q,.inventory-stocktake-q,.inventory-transfer-table-q,.inventory-movement-document-q) :is([data-order-mobile-list],[data-stock-audit-mobile-list],[data-transfer-mobile-list],[data-movement-mobile-list]) .inventory-counterparty-product-row>.ui-list{min-width:0;width:100%;border:0}
  .v2-app--workspace :is(.inventory-order-seed-q,.inventory-stocktake-q,.inventory-transfer-table-q,.inventory-movement-document-q) :is([data-order-mobile-list],[data-stock-audit-mobile-list],[data-transfer-mobile-list],[data-movement-mobile-list]) .ui-list__item{padding:3px 6px;gap:4px;height:var(--h-list-row);min-height:var(--h-list-row);max-height:var(--h-list-row)}
  .v2-app--workspace :is(.inventory-order-seed-q,.inventory-stocktake-q,.inventory-transfer-table-q,.inventory-movement-document-q) :is([data-order-mobile-list],[data-stock-audit-mobile-list],[data-transfer-mobile-list],[data-movement-mobile-list]) .ui-list__secondary{margin-top:2px}
@@ -2392,21 +2466,12 @@
  .v2-app--workspace :is(.inventory-order-seed-q,.inventory-stocktake-q,.inventory-transfer-table-q,.inventory-movement-document-q) :is([data-order-mobile-list],[data-stock-audit-mobile-list],[data-transfer-mobile-list],[data-movement-mobile-list]) .inventory-editor-panel{min-width:0;margin:0;border:0;border-radius:0;box-shadow:none}
  .v2-app--workspace :is(.inventory-order-seed-q,.inventory-stocktake-q,.inventory-transfer-table-q,.inventory-movement-document-q) :is([data-order-mobile-list],[data-stock-audit-mobile-list],[data-transfer-mobile-list],[data-movement-mobile-list]) .inventory-editor-panel__body{padding:0}
  .v2-app--workspace :is(.inventory-order-seed-q,.inventory-stocktake-q,.inventory-transfer-table-q,.inventory-movement-document-q) :is([data-order-mobile-list],[data-stock-audit-mobile-list],[data-transfer-mobile-list],[data-movement-mobile-list]) .inventory-editor-panel>details>summary.inventory-editor-summary{box-sizing:border-box;height:var(--desktop-table-disclosure-row);min-height:var(--desktop-table-disclosure-row);max-height:var(--desktop-table-disclosure-row);line-height:var(--desktop-table-disclosure-row);padding-block:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
- .v2-app--workspace :is(.inventory-order-seed-q,.inventory-stocktake-q,.inventory-transfer-table-q,.inventory-movement-document-q) :is([data-order-mobile-list],[data-stock-audit-mobile-list],[data-transfer-mobile-list],[data-movement-mobile-list]) .inventory-editor-panel--catalog-choice>.inventory-editor-heading__selection{left:0;top:1px;height:28px}
+ .v2-app--workspace :is(.inventory-order-seed-q,.inventory-stocktake-q,.inventory-transfer-table-q,.inventory-movement-document-q) :is([data-order-mobile-list],[data-stock-audit-mobile-list],[data-transfer-mobile-list],[data-movement-mobile-list]) .inventory-editor-panel--catalog-choice>.inventory-editor-heading__selection{inset-inline-start:var(--stock-compact-check-inset);top:1px;height:var(--ui-compact-size,28px)}
  .v2-app--workspace :is(.inventory-order-seed-q,.inventory-stocktake-q,.inventory-transfer-table-q,.inventory-movement-document-q) :is([data-order-mobile-list],[data-stock-audit-mobile-list],[data-transfer-mobile-list],[data-movement-mobile-list]) .inventory-editor-panel--catalog-choice>.inventory-editor-heading__controls{top:0;height:var(--desktop-table-disclosure-row);min-height:var(--desktop-table-disclosure-row);max-height:var(--desktop-table-disclosure-row)}
  .v2-app--workspace :is(.inventory-order-seed-q,.inventory-stocktake-q,.inventory-transfer-table-q,.inventory-movement-document-q) :is([data-order-mobile-list],[data-stock-audit-mobile-list],[data-transfer-mobile-list],[data-movement-mobile-list]) .inventory-editor-panel--catalog-choice>.inventory-editor-heading__controls>.ui-list__secondary{margin:0;line-height:16px}
  .v2-app--workspace :is(.inventory-order-seed-q,.inventory-stocktake-q,.inventory-transfer-table-q,.inventory-movement-document-q) .inventory-order-seed-summary output:not([data-ui-table-count-anchor]){overflow:hidden;text-overflow:ellipsis}
  .v2-app--workspace :is(.inventory-order-seed-q,.inventory-stocktake-q,.inventory-transfer-table-q,.inventory-movement-document-q) [data-inventory-order-selection-error]:empty{display:none}
 
- .v2-app--workspace .inventory-transfer-table-q [data-transfer-mobile-list] .inventory-counterparty-product-row{grid-template-columns:var(--ui-compact-size,28px) minmax(0,1fr) 76px 76px}
- .v2-app--workspace .inventory-transfer-table-q [data-transfer-mobile-list] [data-transfer-mobile-row] .ui-list__secondary{font-size:14px;font-weight:400;line-height:16px;color:var(--text)}
- .v2-app--workspace .inventory-transfer-table-q [data-transfer-mobile-list] .inventory-order-mobile-quantity{min-width:0;width:100%;padding:0 3px}
- .v2-app--workspace .inventory-transfer-table-q [data-transfer-mobile-list] input::placeholder{color:var(--text-secondary);opacity:1}
- .v2-app--workspace :is(.inventory-stocktake-q [data-stock-audit-mobile-list],.inventory-movement-document-q [data-movement-mobile-list]) .inventory-counterparty-product-row{grid-template-columns:var(--ui-compact-size,28px) minmax(0,1fr) 76px 76px}
- .v2-app--workspace .inventory-stocktake-q .inventory-order-mobile-quantity{min-width:0;width:100%;padding:0 3px}
- .v2-app--workspace .inventory-stocktake-q .inventory-order-mobile-quantity :is(.stock-inline-cell,.field){width:100%;min-width:0;margin:0;gap:0}
- .v2-app--workspace .inventory-stocktake-q .inventory-order-mobile-quantity .field>span:empty{display:none}
- .v2-app--workspace .inventory-stocktake-q .inventory-order-mobile-quantity input::placeholder{color:var(--text-secondary);opacity:1}
  .v2-app--workspace .inventory-stocktake-q [data-stock-audit-status]:empty{display:none}
  html.keyboard-open .v2-app--workspace .inventory-stocktake-q{padding-bottom:0}
 }
@@ -2441,14 +2506,7 @@
 .v2-app--workspace [data-stock-audit-summary]>[data-stock-audit-recount]{flex:1 1 auto;min-width:0;text-align:right;padding-inline:0 4px;overflow:hidden;text-overflow:ellipsis}
 .v2-app--workspace [data-stock-audit-table] :is(.stocktake-identity-name,[data-stock-audit-balance]){display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:16px}
 .v2-app--workspace [data-stock-audit-table] [data-stock-audit-balance]{font-size:14px;font-weight:400;color:var(--text);line-height:16px}
-.v2-app--workspace [data-stock-audit-table] [data-stock-group-count]{text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
-@media (max-width:767px), (max-height:599px){
- .v2-app--workspace [data-stock-audit-mobile-list] .inventory-editor-panel--catalog-choice:has(>.inventory-editor-heading__controls)>details>summary.inventory-editor-summary{padding-right:min(160px,54%)}
- .v2-app--workspace [data-stock-audit-mobile-list] .inventory-editor-panel--catalog-choice>.inventory-editor-heading__controls{max-width:52%;min-width:0}
- .v2-app--workspace [data-stock-audit-mobile-list] .inventory-editor-panel--catalog-choice>.inventory-editor-heading__controls>.ui-list__secondary{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
- .v2-app--workspace [data-stock-audit-mobile-list] [data-stock-audit-row] .ui-list__secondary{font-size:14px;font-weight:400;line-height:16px;color:var(--text)}
- .v2-app--workspace [data-stock-audit-mobile-list] .inventory-editor-heading__controls>.ui-list__secondary{font-weight:750}
-}
+.v2-app--workspace [data-stock-audit-table] td[data-stock-group-count]{text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
 
 /* Stock field editor: bounded individual columns; no read-mode cell merges. */
 .v2-app--workspace [data-stock-mobile-table-scroll] table.stock-field-editor-table{min-width:0}
@@ -2462,8 +2520,21 @@
 /* A manufacturer-scoped order needs only the existing demand selector. */
 .v2-app--workspace .inventory-order-seed-q .inventory-order-catalog-selectors>:only-child{grid-column:1/-1}
 
-.v2-app--workspace .inventory-movement-document-q [data-movement-mobile-list] .inventory-order-mobile-quantity{width:100%;min-width:0;padding:0 3px;text-align:center}
-.v2-app--workspace .inventory-movement-document-q [data-movement-mobile-list] .ui-select__control{width:100%;min-width:0;height:36px;font-size:13px;padding:0 4px}
+
+/* All mobile stock movement editors share the same two quantity slots. */
+@media (max-width:767px), (max-height:599px){
+ .v2-app--workspace :is(.inventory-movement-document-q,.inventory-stocktake-q,.inventory-transfer-table-q) :is([data-movement-mobile-list],[data-stock-audit-mobile-list],[data-transfer-mobile-list]){--inventory-group-controls-reserve:min(160px,54%)}
+ .v2-app--workspace :is(.inventory-movement-document-q,.inventory-stocktake-q,.inventory-transfer-table-q) :is([data-movement-mobile-list],[data-stock-audit-mobile-list],[data-transfer-mobile-list]) .inventory-counterparty-product-row{grid-template-columns:var(--stock-compact-check-column) minmax(0,1fr) repeat(2,76px)}
+ .v2-app--workspace :is(.inventory-movement-document-q,.inventory-stocktake-q,.inventory-transfer-table-q) :is([data-movement-mobile-list],[data-stock-audit-mobile-list],[data-transfer-mobile-list]) .inventory-counterparty-product-row>.ui-list .ui-list__secondary{font-size:14px;font-weight:400;line-height:16px;color:var(--text)}
+ .v2-app--workspace :is(.inventory-movement-document-q,.inventory-stocktake-q,.inventory-transfer-table-q) :is([data-movement-mobile-list],[data-stock-audit-mobile-list],[data-transfer-mobile-list]) .inventory-editor-panel--catalog-choice>.inventory-editor-heading__controls{max-width:52%;min-width:0}
+ .v2-app--workspace :is(.inventory-movement-document-q,.inventory-stocktake-q,.inventory-transfer-table-q) :is([data-movement-mobile-list],[data-stock-audit-mobile-list],[data-transfer-mobile-list]) .inventory-editor-panel--catalog-choice>.inventory-editor-heading__controls>.ui-list__secondary{white-space:normal;line-height:14px;text-align:right;overflow-wrap:anywhere;min-width:0}
+ .v2-app--workspace :is(:is(.inventory-movement-document-q,.inventory-stocktake-q,.inventory-transfer-table-q) :is([data-movement-mobile-list],[data-stock-audit-mobile-list],[data-transfer-mobile-list]) .inventory-counterparty-product-row>.inventory-order-mobile-quantity,:is(.inventory-order-seed-q[data-combined-order],[data-order-editor-mobile],[data-order-return-table]) [data-order-mobile-list] .inventory-order-mobile-quantity){box-sizing:border-box;min-width:0;width:100%;padding:0 3px;text-align:center}
+ .v2-app--workspace :is(:is(.inventory-movement-document-q,.inventory-stocktake-q,.inventory-transfer-table-q) :is([data-movement-mobile-list],[data-stock-audit-mobile-list],[data-transfer-mobile-list]) .inventory-counterparty-product-row>.inventory-order-mobile-quantity,:is(.inventory-order-seed-q[data-combined-order],[data-order-editor-mobile],[data-order-return-table]) [data-order-mobile-list] .inventory-order-mobile-quantity) :is(.field,.stock-inline-cell){box-sizing:border-box;width:100%;min-width:0;margin:0;gap:0}
+ .v2-app--workspace :is(:is(.inventory-movement-document-q,.inventory-stocktake-q,.inventory-transfer-table-q) :is([data-movement-mobile-list],[data-stock-audit-mobile-list],[data-transfer-mobile-list]) .inventory-counterparty-product-row>.inventory-order-mobile-quantity,:is(.inventory-order-seed-q[data-combined-order],[data-order-editor-mobile],[data-order-return-table]) [data-order-mobile-list] .inventory-order-mobile-quantity) .field>span:empty{display:none}
+ .v2-app--workspace :is(:is(.inventory-movement-document-q,.inventory-stocktake-q,.inventory-transfer-table-q) :is([data-movement-mobile-list],[data-stock-audit-mobile-list],[data-transfer-mobile-list]) .inventory-counterparty-product-row>.inventory-order-mobile-quantity,:is(.inventory-order-seed-q[data-combined-order],[data-order-editor-mobile],[data-order-return-table]) [data-order-mobile-list] .inventory-order-mobile-quantity) input[type="number"],.v2-app--workspace [data-order-return-table] [data-table-column="order-reason"] .stock-inline-cell input:not([type="hidden"]){box-sizing:border-box;display:block;width:100%;min-width:0;max-width:100%;height:36px;min-height:36px;max-height:36px;margin:0;padding:2px;border:1px solid var(--border);border-radius:0;background:var(--white);font-size:16px;line-height:20px;text-align:center;font-variant-numeric:tabular-nums;-webkit-appearance:none;appearance:textfield}
+ .v2-app--workspace [data-order-return-table] [data-table-column="order-reason"] .stock-inline-cell input:not([type="hidden"]){padding-inline:6px;text-align:left}
+ .v2-app--workspace :is(:is(.inventory-movement-document-q,.inventory-stocktake-q,.inventory-transfer-table-q) :is([data-movement-mobile-list],[data-stock-audit-mobile-list],[data-transfer-mobile-list]) .inventory-counterparty-product-row>.inventory-order-mobile-quantity,:is(.inventory-order-seed-q[data-combined-order],[data-order-editor-mobile],[data-order-return-table]) [data-order-mobile-list] .inventory-order-mobile-quantity) input[type="number"]::placeholder{color:var(--text-secondary);opacity:1}
+}
 
 /* Read-only movement document: no input-form spacing or separate recipe cards. */
 .v2-app--workspace .inventory-movement-detail-q [data-movement-detail-document]{display:flex;flex-direction:column;align-items:stretch;gap:6px;min-width:0;width:100%;margin:0}
@@ -2484,21 +2555,6 @@
 
 /* Mobile supplier assortment: same DataTable geometry and palette as Stock.
    Only column allocation and two-line domain values belong to this adapter. */
-.v2-app--workspace .mobile-company-catalog-q [data-mobile-company-catalog-table] table{table-layout:fixed;width:100%;min-width:0}
-.v2-app--workspace .mobile-company-catalog-q [data-mobile-company-catalog-table] thead{display:none}
-.v2-app--workspace .mobile-company-catalog-q [data-mobile-company-catalog-table] col[data-table-column="select"]{width:var(--ui-button-height)}
-.v2-app--workspace .mobile-company-catalog-q [data-mobile-company-catalog-table] col[data-table-column="price"]{width:37%}
-.v2-app--workspace .mobile-company-catalog-q [data-mobile-company-catalog-table] col[data-table-column="balance"]{width:24%}
-.v2-app--workspace .mobile-company-catalog-q [data-table-column="balance"] .mobile-company-catalog-price{text-align:right}
-.v2-app--workspace .mobile-company-catalog-q [data-mobile-company-catalog-table] tbody tr:not([data-table-group-level])>td{padding-inline:4px}
-.v2-app--workspace .mobile-company-catalog-q :is(.mobile-company-catalog-identity,.mobile-company-catalog-price){display:flex;flex-direction:column;justify-content:center;min-width:0;width:100%;line-height:16px;gap:0}
-.v2-app--workspace .mobile-company-catalog-q .mobile-company-catalog-identity{text-align:left}
-.v2-app--workspace .mobile-company-catalog-q :is(.mobile-company-catalog-identity,.mobile-company-catalog-price)>*{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.v2-app--workspace .mobile-company-catalog-q .mobile-company-catalog-identity>small{font-size:11px;color:var(--text-secondary)}
-.v2-app--workspace .mobile-company-catalog-q .mobile-company-catalog-price{font-size:12px;text-align:right;font-variant-numeric:tabular-nums}
-.v2-app--workspace .mobile-company-catalog-q .mobile-company-catalog-group-heading{position:relative;padding-left:var(--ui-button-height)!important}
-.v2-app--workspace .mobile-company-catalog-q .mobile-company-catalog-group-heading>.ui-compact-check{position:absolute;inset:0 auto 0 4px;display:flex;align-items:center;margin:auto 0}
-.v2-app--workspace .mobile-company-catalog-q .mobile-company-catalog-group-heading>.dds-table-disclosure{min-width:0}
 
 /* Shared compact Q table layout. Navigation participates in the first
    grid row, rather than being positioned relative to the entire header.
@@ -2520,7 +2576,6 @@
  .v2-app--workspace [data-q-table-layout] [data-q-table-actions]:not([hidden]){position:static;display:flex;flex:0 0 auto;flex-direction:row;align-items:center;justify-content:flex-end;gap:4px;padding:8px 0 0;margin:0;min-height:0;background:transparent}
  .v2-app--workspace [data-q-table-layout] [data-q-table-actions][hidden]{display:none!important}
  .v2-app--workspace [data-q-table-layout] [data-q-table-actions]>.ui-button{flex:0 1 auto;width:max-content;min-width:0;max-width:100%;height:var(--ui-button-height);margin:0;padding:0 6px;font-size:12px;white-space:nowrap}
- .v2-app--workspace .inventory-counterparty-header-actions>[data-company-order]{flex:0 0 auto;width:max-content;min-width:0;max-width:100%;height:var(--ui-button-height);margin:0;padding:0 12px;font-size:13px;border-radius:var(--ui-button-radius)}
 }
 
 /* A mobile Q can keep Back alone above a full-width pair of controls. */
@@ -2627,3 +2682,49 @@
 /* Bare header glyphs keep the surrounding Z surface visible. */
 .ui-header-actions--plain > .ui-button--icon{background:transparent;border-color:transparent;color:var(--text)}
 .ui-header-actions--end{justify-content:flex-end}
+
+
+.v2-app--workspace [data-combined-order] [data-inventory-order-create][hidden]{display:none!important}
+@media (min-width:768px) and (min-height:600px){
+ .v2-app--workspace [data-combined-order="desktop"] .inventory-transfer-query{justify-content:flex-start}
+ .v2-app--workspace [data-combined-order="desktop"] .inventory-transfer-query>[data-order-catalog-settings]{border:0;border-radius:var(--ui-button-radius);background:transparent;box-shadow:none;color:var(--text)}
+ .v2-app--workspace [data-combined-order="desktop"] .inventory-transfer-query>[data-order-catalog-settings][aria-pressed="true"]{background:var(--active)}
+ .v2-app--workspace [data-combined-order="desktop"] [data-inventory-order-seed-summary]{margin-block:var(--v2-surface-header-spacing,12px)}
+ .v2-app--workspace [data-combined-order="desktop"] :is([data-order-threshold-mode="all"] [data-order-threshold],[data-order-threshold-mode="target"] [data-order-threshold="target"],[data-order-threshold-mode="minimum"] [data-order-threshold="minimum"]){font-weight:700;color:var(--text)}
+
+ .v2-app--workspace [data-combined-order="desktop"] :is(th,td)[data-table-column="balance"]{width:96px;text-align:right}
+ .v2-app--workspace [data-combined-order="desktop"] :is(th,td)[data-table-column="quantity"]{width:76px}
+ .v2-app--workspace [data-combined-order="desktop"] :is(th,td):is([data-table-column="price"],[data-table-column="total"]){width:98px}
+ .v2-app--workspace [data-combined-order="desktop"] .inventory-order-seed-counts>output{text-align:start}
+ .v2-app--workspace [data-combined-order="desktop"] .inventory-order-seed-money>output{text-align:end}
+}
+
+/* Mobile purchase order: all four columns fit; the Q body is the vertical scroll owner. */
+.v2-app--workspace .inventory-order-seed-q[data-combined-order] [data-inventory-order-seed-table]>[data-order-mobile-list].ui-data-table{overflow:visible;border-radius:0}
+.v2-app--workspace :is(.inventory-order-seed-q[data-combined-order],[data-order-editor-mobile],[data-order-return-table]) [data-order-mobile-list].ui-data-table>table{width:100%;min-width:0;max-width:100%;table-layout:fixed}
+.v2-app--workspace [data-combined-order] [data-inventory-order-quantity-total][hidden]{display:none!important}
+
+.v2-app--workspace :is(.inventory-order-seed-q[data-combined-order],[data-order-editor-mobile],[data-order-return-table]) tbody tr:not([data-table-group-level])>td:is([data-table-column="order-quantity"],[data-table-column="order-price"],[data-table-column="order-reason"]){padding-inline:0}
+.v2-app--workspace :is([data-stock-mobile-table-scroll],:is(.inventory-order-seed-q[data-combined-order],[data-order-editor-mobile],[data-order-return-table]) [data-order-mobile-list]) tbody tr:not([data-table-group-level])>td>.inventory-order-mobile-quantity{max-height:36px}
+
+.v2-app--workspace :is([data-combined-order],[data-order-editor-mobile]) .combined-order-identity{display:flex;align-items:center;gap:8px;min-width:0}
+.v2-app--workspace :is([data-combined-order],[data-order-editor-mobile],[data-order-return-table]) .combined-order-name{min-width:0}
+.v2-app--workspace [data-combined-order] .combined-order-identity>.ui-compact-check{flex:0 0 var(--ui-compact-size);width:var(--ui-compact-size);min-width:0;gap:0;padding:0}
+.v2-app--workspace [data-combined-order] .combined-order-identity .ui-compact-check__label:empty{display:none}
+.v2-app--workspace :is([data-combined-order],[data-order-editor-mobile],[data-order-return-table]) [data-order-row-balance]{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+.v2-app--workspace .inventory-order-seed-q[data-combined-order] .stock-document-group-band{block-size:calc(var(--desktop-table-disclosure-row) - 1px);overflow:hidden}
+.v2-app--workspace .inventory-order-seed-q[data-combined-order] .stock-document-group-band>[data-stock-group-count]{max-width:none;white-space:nowrap;overflow-wrap:normal;text-align:right}
+.v2-app--workspace [data-combined-order] .inventory-order-mobile-money{padding-inline:0}
+.v2-app--workspace [data-combined-order] .inventory-order-mobile-money>*{max-width:none;overflow:visible;text-overflow:clip}
+.v2-app--workspace [data-combined-order] [data-order-money-fit="long"]{font-size:11px}
+.v2-app--workspace [data-combined-order] [data-order-money-fit="wide"]{font-size:10px}
+
+.v2-app--workspace .inventory-order-seed-q[data-combined-order] .inventory-order-seed-summary .inventory-order-seed-counts{flex-grow:1}
+.v2-app--workspace .inventory-order-seed-q[data-combined-order] .inventory-order-seed-summary .inventory-order-seed-money{flex-grow:2}
+
+/* Linked purchase documents use the same compact stock row controls. */
+.v2-app--workspace [data-order-line-result]{display:block;color:var(--text-secondary)}
+.v2-app--workspace [data-order-related]{flex-wrap:wrap}
+.v2-app--workspace [data-order-mobile-defer],.v2-app--workspace [data-order-mobile-shortage]{flex-shrink:0}
+.v2-app--workspace [data-order-mobile-replace],.v2-app--workspace [data-order-z-replace]{background:transparent;border:0;color:inherit;text-align:start;padding:0;cursor:pointer}

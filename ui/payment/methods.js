@@ -186,6 +186,7 @@ export function initPaymentMethodsAllocation(root, {
   total = 0,
   onPay = () => {},
   onChange = () => {},
+  showTips = true,
 } = {}) {
   if (!root) return null;
   const remainingNode = root.querySelector('[data-payment-remaining]');
@@ -308,8 +309,8 @@ export function initPaymentMethodsAllocation(root, {
     syncRows();
     if (remainingNode) remainingNode.innerHTML = totalReceipt('К оплате', current.remaining);
     if (tipsRow) {
-      tipsRow.hidden = current.tips <= 0.009;
-      tipsRow.innerHTML = current.tips > 0.009 ? totalReceipt('Tips', current.tips) : '';
+      tipsRow.hidden = !showTips || current.tips <= 0.009;
+      tipsRow.innerHTML = showTips && current.tips > 0.009 ? totalReceipt('Tips', current.tips) : '';
     }
     if (submit) submit.disabled = !current.valid;
     onChange?.(current);

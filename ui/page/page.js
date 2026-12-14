@@ -43,7 +43,7 @@ export function sortedTableRows(rows = [], key = '', descending = false) {
   return [...rows].sort((a, b) => String(a[key] ?? '').localeCompare(String(b[key] ?? ''), 'ru', { numeric: true }) * (descending ? -1 : 1));
 }
 
-export function dataTable({ columns = [], rows = [], sections = null, caption = '', sortKey = '', descending = false, compact = false, columnLayout = false } = {}) {
+export function dataTable({ columns = [], rows = [], sections = null, caption = '', sortKey = '', descending = false, compact = false, columnLayout = false, headerless = false } = {}) {
   const values = items => sortKey ? sortedTableRows(items, sortKey, descending) : items;
   const heading = () => `<tr>${columns.map(c => `<th scope="col" data-table-column="${escapeHtml(c.key)}"${c.narrow ? ' data-table-narrow' : ''} aria-sort="${sortKey === c.key ? descending ? 'descending' : 'ascending' : 'none'}">${typeof c.header === 'function' ? c.header() : c.sortable === false ? escapeHtml(c.label) : `<button type="button" data-table-sort="${escapeHtml(c.key)}">${escapeHtml(c.label)}${sortKey === c.key ? descending ? ' ↓' : ' ↑' : ''}</button>`}</th>`).join('')}</tr>`;
   const cells = items => values(items).map(row => `<tr>${columns.map(c => `<td data-table-column="${escapeHtml(c.key)}"${c.narrow ? ' data-table-narrow' : ''}>${typeof c.render === 'function' ? c.render(row) : escapeHtml(row[c.key] ?? '')}</td>`).join('')}</tr>`).join('');
@@ -57,7 +57,7 @@ export function dataTable({ columns = [], rows = [], sections = null, caption = 
     ? sections.map((section, index) => `<tbody data-table-section="${escapeHtml(section.label)}">${index ? sectionName(section, 'scope="rowgroup"') + heading() : ''}${cells(section.rows)}${!section.rows.length ? `<tr data-table-section-empty><td colspan="${columns.length}">${escapeHtml(section.emptyText || 'Нет данных')}</td></tr>` : ''}</tbody>`).join('')
     : `<tbody>${cells(rows)}</tbody>`;
   return `<div class="ui-data-table${compact ? ' ui-data-table--compact' : ''}"${grouped ? ' data-table-sectioned' : ''} tabindex="0" role="region" aria-label="${escapeHtml(caption)}"><table>
-    <caption${compact ? ' class="sr-only"' : ''}>${escapeHtml(caption)}</caption>${columnLayout ? `<colgroup>${columns.map(c=>`<col data-table-column="${escapeHtml(c.key)}">`).join('')}</colgroup>` : ''}<thead>${head}</thead>
+    <caption${compact ? ' class="sr-only"' : ''}>${escapeHtml(caption)}</caption>${columnLayout ? `<colgroup>${columns.map(c=>`<col data-table-column="${escapeHtml(c.key)}"${headerless&&Number.isFinite(c.width)&&c.width>0?` style="width:${c.width}px"`:''}>`).join('')}</colgroup>` : ''}${headerless?'':`<thead>${head}</thead>`}
     ${body}</table></div>`;
 }
 
