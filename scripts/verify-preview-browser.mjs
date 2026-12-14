@@ -1705,7 +1705,8 @@ try {
       const center=box=>(box.top+box.bottom)/2;
       return Math.abs(center(nav)-center(primary))<=2&&primary.bottom<=share.top&&primary.width<bounds.width
         &&Math.abs(center(supplier)-center(share))<=2&&Math.abs(center(plus)-center(share))<=2
-        &&Math.abs(supplier.left-bounds.left)<=2&&supplier.right<=plus.left&&plus.right<=share.left
+        &&Math.abs(supplier.left-bounds.left)<=2&&supplier.right<=plus.left&&plus.left-supplier.right<=16&&plus.right<=share.left
+        &&getComputedStyle(node.querySelector('[data-order-action="add"]')).borderTopWidth==='0px'
         &&node.querySelector('[data-order-document-primary] [data-order-action="pay"]')
         &&node.querySelector('[data-order-action="export"]').classList.contains('ui-button--secondary');
     }),'Main action beside Back; supplier at left with Add then Share below');
@@ -2310,7 +2311,7 @@ try {
   assert.equal(await desktopOrder.locator('[data-order-z-edit],[data-order-z-save],[data-order-document-totals-label]').count(),0);
   const documentLayout=await desktopOrder.evaluate(node=>{
     const rect=selector=>node.querySelector(selector).getBoundingClientRect();
-    const share=rect('[data-order-z-export]'),pay=rect('[data-order-z-pay]'),add=rect('[data-order-z-add]');
+    const share=rect('[data-order-z-export]'),pay=rect('[data-order-z-pay]'),add=rect('[data-order-z-add]'),supplier=rect('[data-order-link-open]');
     const cells=[...node.querySelectorAll('[data-order-desktop-meta-cell]:not([hidden])')];
     const pairs=cells.map(cell=>cell.firstElementChild.getBoundingClientRect().top);
     const widths=cells.map(cell=>cell.getBoundingClientRect().width);
@@ -2322,16 +2323,18 @@ try {
       const a=rect('[data-order-column-total="'+key+'"]'),b=rect('thead [data-table-column="'+key+'"]');
       return Math.abs(a.left-b.left)<2&&Math.abs(a.width-b.width)<2&&a.bottom<=b.top;
     });
-    return {sameLine:Math.abs(share.top-pay.top)<=3&&Math.abs(add.top-pay.top)<=4,
-      order:pay.right<=share.left&&share.right<=add.left,
-      beige:getComputedStyle(node.querySelector('[data-order-z-add]')).backgroundColor===getComputedStyle(node.querySelector('thead th')).backgroundColor,meta:cells.map(cell=>cell.dataset.orderDesktopMetaCell).join(',')==='order,created'&&pairs.every(top=>Math.abs(top-pairs[0])<2),
+    const center=box=>(box.top+box.bottom)/2;
+    return {sameLine:Math.abs(center(share)-center(pay))<=3&&Math.abs(center(add)-center(pay))<=4,
+      order:supplier.right<=add.left&&add.left-supplier.right<=16&&add.right<=pay.left&&pay.right<=share.left,
+      unframed:getComputedStyle(node.querySelector('[data-order-z-add]')).borderTopWidth==='0px',
+      beige:node.querySelector('[data-order-z-pay]').classList.contains('ui-button--pearl'),meta:cells.map(cell=>cell.dataset.orderDesktopMetaCell).join(',')==='order,created'&&pairs.every(top=>Math.abs(top-pairs[0])<2),
       countAtLeft:Math.abs(rect('[data-order-column-total="name"]').left-rect('[data-inventory-order-z-lines]').left)<2&&getComputedStyle(node.querySelector('[data-order-column-total="name"]')).textAlign==='left'&&parseFloat(getComputedStyle(node.querySelector('[data-order-column-total="name"]')).paddingLeft)===0,
       noteRow:noteRow.bottom<=metaRow.top&&Math.abs(noteRow.left-metaRow.left-12)<1&&Math.abs(metaRow.right-noteRow.right-12)<1,
       even:Math.max(...widths)-Math.min(...widths)<1,captionIsSmall,
       compactNote:note.tagName==='INPUT'&&Math.abs(note.getBoundingClientRect().height-36)<1,aligned};
   });
   assert.ok(Object.values(documentLayout).every(Boolean),JSON.stringify(documentLayout));
-  assert.ok(await desktopOrder.locator('[data-order-z-pay].ui-button--secondary').isVisible());
+  assert.ok(await desktopOrder.locator('[data-order-z-pay].ui-button--pearl').isVisible());
   const desktopNote=desktopOrder.locator('[name="orderDesktopNote"]');
   const noteChange=async value=>Promise.all([desktopPage.waitForResponse(response=>response.request().method()==='PATCH'&&response.url().endsWith(desktopOrderId+'/note')),
     (async()=>{await desktopNote.fill(value);await desktopNote.blur();})()]);

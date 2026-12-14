@@ -2174,16 +2174,17 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null) {
       const selecting=canSelectOrderLines(), hasSelection=selecting&&selectedLines.size>0;
       const plain=(kind,aria,data)=>compactButton({kind,aria,data:data+' title="'+aria+'"'});
       const icon=(glyph,aria,data)=>button(glyph,{variant:'secondary',aria,data:data+' title="'+aria+'"'});
-      const secondary=(label,data)=>button(label,{variant:'secondary',className:'ui-button--content-width',data});
+      const primary=(label,data)=>button(label,{variant:'pearl',className:'ui-button--content-width',data});
       let left='',right='';
-      const add=()=>icon('+','Добавить','data-order-z-add');
+      const add=()=>plain('add','Добавить позицию','data-order-z-add');
       if(formed){
-        left=plain('profile','Поставщик','data-order-link-open');
-        right=(linked&&order.lines.length?(hasSelection?button('⋯',{variant:'secondary',className:'ui-button--content-width',aria:'Действия с выбранными позициями',
-          data:'data-order-action="selection" aria-haspopup="dialog"'}):secondary('Оплатить','data-order-z-pay')):'')+
-          icon(ORDER_SHARE_ICON,'Поделиться','data-order-z-export')+(linked?add():'');
+        left=plain('profile','Поставщик','data-order-link-open')+(linked?add():'');
+        right=(linked&&order.lines.length?(hasSelection?button('⋯',{variant:'pearl',className:'ui-button--content-width',aria:'Действия с выбранными позициями',
+          data:'data-order-action="selection" aria-haspopup="dialog"'}):primary('Оплатить','data-order-z-pay')):'')+
+          icon(ORDER_SHARE_ICON,'Поделиться','data-order-z-export');
       }else if(order.status==='paid'){
-        right=secondary('Получен','data-order-z-receive')+(draft?add():'');
+        left=draft?add():'';
+        right=primary('Получен','data-order-z-receive');
       }else if(order.status==='received'){
         right=icon(ORDER_RETURN_ICON,'Вернуть поставщику','data-order-z-return');
         if(outstanding>0.009)left=plain('payment','Возврат денег','data-order-z-refund');
@@ -2510,7 +2511,7 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null) {
       else if(plainIcons[action.id])controls.left+=compactButton({kind:plainIcons[action.id],...attrs});
       else controls.primary=button(action.label,{className:'ui-button--content-width',...attrs});
     }
-    const headers=mountOrderDocumentTools(controls.primary+controls.selection,controls.left,controls.add+controls.white);
+    const headers=mountOrderDocumentTools(controls.primary+controls.selection,controls.left+controls.add,controls.white);
     for(const row of headers)for(const action of actions)
       row.querySelector('[data-order-action="'+action.id+'"]')?.addEventListener('click',event=>action.onSelect(event.currentTarget));
   };
