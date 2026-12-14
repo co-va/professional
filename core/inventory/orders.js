@@ -44,7 +44,6 @@ const packSize = row => {
   return Number.isFinite(size) && size > 0 ? size : 1;
 };
 const isTube = row => ['г', 'гр', 'гр.', 'грамм', 'граммы'].includes(String(row.unit || '').toLocaleLowerCase('ru-RU'));
-const ORDER_DEFER_ICON='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 17 17 6m-7 0h7v7"/></svg>';
 const ORDER_RETURN_ICON='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5 4 10l5 5M4 10h10a5 5 0 0 1 5 5v4"/></svg>';
 const ORDER_MODES = [
   { value: 'target', label: 'К заказу' },
@@ -2400,7 +2399,7 @@ function openInventoryOrderZ(root, orderId) {
       const total=line=>Number(line.packPrice)>0&&Number(line.packages)>0?rubles(lineTotal(line)):'';
       const deferHere=isDraftOrder(order)&&!order.parentOrderId;
       const removeColumn={key:'remove',label:'',narrow:true,render:({line,index})=>deferHere
-        ?button(ORDER_DEFER_ICON,{variant:'secondary',className:'order-inline-defer',data:'data-order-z-defer="'+index+'"',aria:'Перенести '+line.name,
+        ?compactButton({kind:'order-defer',data:'data-order-z-defer="'+index+'"',aria:'Перенести '+line.name,
           disabled:busy||!canTransfer(order)})
         :compactButton({
         kind:'remove',data:'data-order-z-remove="'+index+'"',
@@ -2497,7 +2496,7 @@ function openInventoryOrderZ(root, orderId) {
           const label=row.querySelector('.ui-list__secondary')||row.querySelector('.ui-list__title');
           label?.insertAdjacentHTML('afterend','<small data-order-line-result>'+escapeHtml(hint)+'</small>');
         }
-        if(isDraftOrder(order)&&!order.parentOrderId)row.insertAdjacentHTML('beforeend',button(ORDER_DEFER_ICON,{variant:'secondary',className:'order-inline-defer',
+        if(isDraftOrder(order)&&!order.parentOrderId)row.insertAdjacentHTML('beforeend',compactButton({kind:'order-defer',
           data:'data-order-mobile-defer="'+index+'"',aria:'Перенести '+name,disabled:busy||!canTransfer(order)}));
         if(editableReceiving()){
           const label=row.querySelector('.ui-list__secondary')||row.querySelector('.ui-list__title');
