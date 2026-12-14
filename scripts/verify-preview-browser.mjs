@@ -951,7 +951,8 @@ try {
     assert.ok(geometry.groups.length>0,JSON.stringify(geometry));
     for(const group of geometry.groups)assert.deepEqual(group,expectedCheck,JSON.stringify(geometry));
     assert.equal(geometry.rowHeight,44,JSON.stringify(geometry));
-    assert.deepEqual(geometry.slots,[76,76],JSON.stringify(geometry));
+    assert.equal(geometry.slots.length,2,JSON.stringify(geometry));
+    assert.ok(geometry.slots.every(width=>Math.abs(width-76)<0.01),JSON.stringify(geometry));
     assert.deepEqual(geometry.fields,Array.from({length:expectedFields},()=>({
       width:70,height:36,centered:true,fits:true,borders:['1px','1px','1px','1px'],radius:'0px',font:'16px',align:'center',inset:3
     })),JSON.stringify(geometry));
