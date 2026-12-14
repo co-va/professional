@@ -2597,7 +2597,7 @@ function openInventoryOrderZ(root, orderId) {
   });
   // A new exact supplier link can reach this open view via the shared stock snapshot.
   const syncLinkedPrices=()=>{
-    if(!layer.isConnected){window.removeEventListener('professional:inventory',syncLinkedPrices);return;}
+    if(!layer.isConnected){window.removeEventListener('professional:inventory-changed',syncLinkedPrices);return;}
     const saved=current();
     if(saved?.status!=='formed'||!String(saved.supplier||'').trim()||busy||pending||
       layer.querySelector('input:focus,textarea:focus')||desktop&&lineSignature(saved)!==baseline)return;
@@ -2607,7 +2607,7 @@ function openInventoryOrderZ(root, orderId) {
       render();
     }else if(!desktop&&priced.some((line,index)=>line!==rows[index]))render();
   };
-  window.addEventListener('professional:inventory',syncLinkedPrices);
+  window.addEventListener('professional:inventory-changed',syncLinkedPrices);
   footer?.addEventListener('click',event=>{
     if(event.target.closest('[data-order-z-delete]'))openDeleteQ();
     else if(event.target.closest('[data-order-z-cancel-payment]'))openCancelPayment();

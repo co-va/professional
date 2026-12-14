@@ -2234,7 +2234,7 @@ try {
   const reconciliationFixture={
     orderId:reconciliationId,status:'formed',supplier:'Тестовый контрагент',displayNumber:'001',
     createdAt:'2026-01-03T10:00:00Z',updatedAt:'2026-01-03T10:00:00Z',supplierInvoiceNumber:'',
-    reconciliationSupported:true,paymentAllocationsSupported:true,total:415,
+    reconciliationSupported:true,paymentAllocationsSupported:true,paymentCancellationSupported:true,receivedOrderCancellationSupported:true,total:415,
     lines:[{id:'p-a',lineId:'p-a',itemId:'smoke-stock-a',name:'Тестовый краситель',unit:'г',packages:2,packPrice:130,offerId:'combined-offer-a',sku:'SUPPLIER-A-123'},
       {id:'p-b',lineId:'p-b',itemId:'smoke-stock-b',name:'Тестовый оксидант',unit:'мл',packages:1,packPrice:155}],
   };
