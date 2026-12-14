@@ -1585,7 +1585,7 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null) {
     ?'v2-desktop-danger-footer stock-selection-danger-footer':'people-overview-footer');
   const markup = workspaceHeaderContext({
     title:documentTitle(order),
-  })+'<div data-inventory-order-z-summary></div><p class="form-error" data-order-z-edit-error role="alert" hidden></p>'+
+  })+'<p class="form-error" data-order-z-edit-error role="alert" hidden></p><div data-inventory-order-z-summary></div>'+
     '<div data-inventory-order-z-lines'+(desktop?' data-inventory-desktop-table':'')+'></div>'+
     actionBlock('',{className:footerClass});
   const layer = mountV2ZLayer(root, v2ZLayer(markup), { stack: true });
