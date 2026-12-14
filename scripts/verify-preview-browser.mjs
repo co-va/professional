@@ -2057,9 +2057,9 @@ try {
     const share=rect('[data-order-z-export]'),pay=rect('[data-order-z-pay]'),add=rect('[data-order-z-add]');
     const cells=[...node.querySelectorAll('[data-order-desktop-meta-cell]:not([hidden])')];
     const pairs=cells.map(cell=>cell.firstElementChild.getBoundingClientRect().top);
-    const widths=cells.slice(1).map(cell=>cell.getBoundingClientRect().width);
+    const widths=cells.map(cell=>cell.getBoundingClientRect().width);
     const note=node.querySelector('[name="orderDesktopNote"]');
-    const shortDate=cells[2].firstElementChild;
+    const shortDate=cells[1].firstElementChild;
     const captionIsSmall=shortDate.textContent==='Оформлен'&&parseFloat(getComputedStyle(shortDate).fontSize)<parseFloat(getComputedStyle(shortDate.nextElementSibling).fontSize);
     const aligned=['quantity','total'].every(key=>{
       const a=rect('[data-order-column-total="'+key+'"]'),b=rect('thead [data-table-column="'+key+'"]');
@@ -2067,25 +2067,23 @@ try {
     });
     return {sameLine:Math.abs(share.top-pay.top)<=3&&Math.abs(add.top-pay.top)<=4,
       order:pay.right<=share.left&&share.right<=add.left,
-      beige:getComputedStyle(node.querySelector('[data-order-z-add]')).backgroundColor===getComputedStyle(node.querySelector('thead th')).backgroundColor,meta:cells.map(cell=>cell.dataset.orderDesktopMetaCell).join(',')==='note,order,created'&&pairs.every(top=>Math.abs(top-pairs[0])<2),
+      beige:getComputedStyle(node.querySelector('[data-order-z-add]')).backgroundColor===getComputedStyle(node.querySelector('thead th')).backgroundColor,meta:cells.map(cell=>cell.dataset.orderDesktopMetaCell).join(',')==='order,created'&&pairs.every(top=>Math.abs(top-pairs[0])<2),
       countAtLeft:Math.abs(rect('[data-order-column-total="name"]').left-rect('[data-inventory-order-z-lines]').left)<2&&getComputedStyle(node.querySelector('[data-order-column-total="name"]')).textAlign==='left'&&parseFloat(getComputedStyle(node.querySelector('[data-order-column-total="name"]')).paddingLeft)===0,
-      noteWidth:Math.abs(cells[0].getBoundingClientRect().width-rect('thead [data-table-column="name"]').width)<2,
+      noteRow:Math.abs(rect('[data-order-desktop-note]').width-rect('[data-order-desktop-meta]').width)<2&&rect('[data-order-desktop-note]').bottom<=rect('[data-order-desktop-meta]').top,
       even:Math.max(...widths)-Math.min(...widths)<1,captionIsSmall,
       thinNote:note.tagName==='INPUT'&&note.getBoundingClientRect().height<=36,aligned};
   });
   assert.ok(Object.values(documentLayout).every(Boolean),JSON.stringify(documentLayout));
   assert.ok(await desktopOrder.locator('[data-order-z-pay].ui-button--secondary').isVisible());
   const desktopNote=desktopOrder.locator('[name="orderDesktopNote"]');
-  const noteTrigger=desktopOrder.locator('[data-order-z-add-note]');
   const noteChange=async value=>Promise.all([desktopPage.waitForResponse(response=>response.request().method()==='PATCH'&&response.url().endsWith(desktopOrderId+'/note')),
     (async()=>{await desktopNote.fill(value);await desktopNote.blur();})()]);
   await noteChange('');
-  assert.equal(await desktopNote.isVisible(),false);
+  assert.ok(await desktopNote.isVisible());
   assert.deepEqual(await desktopOrder.locator('[data-order-desktop-meta-cell]:visible').evaluateAll(cells=>cells.map(cell=>cell.dataset.orderDesktopMetaCell)),['order','created']);
-  await noteTrigger.click();
   await noteChange('Проверка десктопа');
   assert.equal(await desktopNote.isVisible(),true);
-  assert.equal(await noteTrigger.isVisible(),false);
+  assert.equal(await desktopOrder.locator('[data-order-z-add-note]').count(),0);
 
   const qty=desktopLines.locator('[name="orderZ-packages-0"]'),unitPrice=desktopLines.locator('[name="orderZ-packPrice-0"]');
   const draftFixture=()=>smokeStock.orders.find(row=>row.orderId===desktopOrderId);
@@ -2139,9 +2137,9 @@ try {
   await desktopPage.locator('[data-inventory-order-receive-save]').click();
   const desktopUndo=desktopOrder.locator('[data-order-z-cancel-receipt]');
   await desktopUndo.waitFor({state:'visible'});
-  assert.equal(await desktopOrder.locator('[data-order-desktop-meta-cell]').count(),6);
+  assert.equal(await desktopOrder.locator('[data-order-desktop-meta-cell]').count(),4);
   assert.equal(await desktopOrder.locator('[data-order-document-note]').textContent(),'Проверка десктопа');
-  assert.deepEqual(await desktopOrder.locator('[data-order-desktop-meta-cell]').evaluateAll(cells=>cells.map(cell=>cell.dataset.orderDesktopMetaCell)),['note','order','created','invoice','paid','received']);
+  assert.deepEqual(await desktopOrder.locator('[data-order-desktop-meta-cell]').evaluateAll(cells=>cells.map(cell=>cell.dataset.orderDesktopMetaCell)),['order','created','paid','received']);
 
   assert.ok(await desktopOrder.locator('[data-order-document-received-date]').isVisible());
   assert(await desktopOrder.locator('[data-order-z-return]').isVisible());

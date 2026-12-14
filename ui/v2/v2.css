@@ -2201,10 +2201,13 @@
  .v2-app--workspace [data-order-document-desktop] [data-inventory-order-z-summary]>p{margin:0}
  .v2-app--workspace [data-order-desktop-meta]{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:var(--v2-surface-header-spacing,12px);align-items:start}
  .v2-app--workspace [data-order-desktop-meta-cell]{display:grid;min-width:0;gap:4px;overflow-wrap:anywhere}
- .v2-app--workspace [data-order-desktop-meta]:has(>[data-order-desktop-meta-cell="note"]:not([hidden])){grid-template-columns:minmax(0,var(--order-desktop-note-width,36%))}
- .v2-app--workspace :is([data-order-desktop-meta-cell],[data-order-z-add-note])[hidden]{display:none}
- .v2-app--workspace [data-order-desktop-meta-cell="note"]{--ui-field-height:var(--table-inline-input-height,28px)}
- .v2-app--workspace [data-order-desktop-meta-cell="note"] input{box-sizing:border-box;padding-block:2px}
+ .v2-app--workspace [data-order-desktop-note]{--ui-field-height:var(--table-inline-input-height,28px)}
+ .v2-app--workspace [data-order-desktop-note],.v2-app--workspace [data-order-desktop-note]>.field{display:grid;grid-template-columns:max-content minmax(0,1fr);align-items:center;gap:var(--v2-surface-header-spacing,12px)}
+ .v2-app--workspace [data-order-desktop-note]>.field{grid-column:1/-1}
+ .v2-app--workspace [data-order-desktop-note] :is(.field>span):first-child{color:inherit}
+ .v2-app--workspace [data-order-desktop-note] input{box-sizing:border-box;padding-block:2px}
+ .v2-app--workspace [data-order-desktop-paid]{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:baseline;font-size:14px;font-weight:600;min-width:0}
+ .v2-app--workspace [data-order-desktop-paid] [data-order-document-invoice]{font-size:12px;font-weight:400}
  .v2-app--workspace [data-order-document-desktop] td[data-table-column="quantity"] .stock-inline-cell{max-inline-size:8ch;margin-inline:auto}
  .v2-app--workspace [data-order-document-desktop] td[data-table-column="price"] .stock-inline-cell{max-inline-size:13ch;margin-inline:auto}
  .v2-app--workspace [data-order-desktop-meta-cell]>span:first-child{font-size:12px;font-weight:400;white-space:nowrap}
