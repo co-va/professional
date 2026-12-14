@@ -2425,7 +2425,7 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null) {
       const popover=['supplier','export'].includes(action.id)?' aria-haspopup="dialog"':'';
       const attrs={data:'data-order-action="'+action.id+'"'+popover,aria:action.label};
       if(action.id==='export')controls.share=button(ORDER_SHARE_ICON,{variant:'secondary',...attrs});
-      else if(action.id==='add')controls.left+=button('+',{variant:'secondary',...attrs});
+      else if(action.id==='add')controls.left+=compactButton({kind:'add',...attrs});
       else if(action.id==='save')controls.right+=button(action.label,{variant:'secondary',className:'ui-button--content-width',...attrs});
       else if(plainIcons[action.id])controls.left+=compactButton({kind:plainIcons[action.id],...attrs});
       else if(action.id==='supplier-return')controls.share=button(ORDER_RETURN_ICON,{variant:'secondary',...attrs});
