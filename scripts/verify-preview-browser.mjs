@@ -2111,10 +2111,13 @@ try {
   await Promise.all([desktopPage.waitForResponse(response=>response.request().method()==='PUT'&&response.url().endsWith(desktopOrderId)),(async()=>{await unitPrice.fill('140');await unitPrice.press('Enter');})()]);
   assert.equal(draftFixture().lines[0].packPrice,140);
   await desktopOrder.locator('[data-order-z-add]').click();
-  const addSearch=desktopPage.locator('[data-order-add-search]');
+  const addSearch=desktopPage.locator('[data-ui-selector] [data-ui-selector-search]');
   await addSearch.waitFor({state:'visible'});
-  assert.equal(await desktopPage.locator('[data-order-add-item]').count()>0,true);
-  await Promise.all([desktopPage.waitForResponse(response=>response.request().method()==='PUT'&&response.url().endsWith(desktopOrderId)),desktopPage.locator('[data-order-add-item]').first().click()]);
+  await addSearch.fill('Позиция для заказа');
+  const extraOption=desktopPage.locator('[data-ui-selector] [data-ui-select-option][data-value="smoke-order-extra"]');
+  assert.ok(await extraOption.isVisible());
+  assert.equal(await desktopPage.locator('[data-order-add-options]').count(),0);
+  await Promise.all([desktopPage.waitForResponse(response=>response.request().method()==='PUT'&&response.url().endsWith(desktopOrderId)),extraOption.click()]);
   assert.equal(draftFixture().lines.length,3);
   await Promise.all([desktopPage.waitForResponse(response=>response.request().method()==='PUT'&&response.url().endsWith(desktopOrderId)),desktopLines.locator('[data-order-z-remove]').last().click()]);
   assert.equal(draftFixture().lines.length,2);
@@ -2139,6 +2142,16 @@ try {
   assert.equal(await desktopOrder.locator('[data-order-z-invoice]').count(),0);
   assert.equal(await desktopOrder.locator('[name="orderDesktopNote"]').inputValue(),'Проверка десктопа');
   assert.equal(await desktopLines.locator('[name="orderZ-packPrice-0"]').inputValue(),'130');
+  const paidRemove=desktopLines.locator('td[data-table-column="remove"] [data-order-z-remove]').last();
+  assert.ok(await paidRemove.isVisible());
+  await paidRemove.click();
+  assert.equal(await desktopLines.locator('tbody tr').count(),1);
+  await desktopOrder.locator('[data-order-z-add]').click();
+  await desktopPage.locator('[data-ui-selector-search]').fill('оксидант');
+  await desktopPage.locator('[data-ui-select-option][data-value="smoke-stock-b"]').click();
+  assert.equal(await desktopLines.locator('tbody tr').count(),2);
+  await desktopLines.locator('[name="orderZ-packPrice-1"]').fill('155');
+  // Return to the original draft with the same order and payment before receipt.
   await desktopOrder.locator('[data-order-z-receive]').click();
   await desktopPage.locator('[data-inventory-order-receive-save]').click();
   const desktopUndo=desktopOrder.locator('[data-order-z-cancel-receipt]');
