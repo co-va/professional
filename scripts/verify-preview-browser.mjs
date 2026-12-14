@@ -4540,6 +4540,7 @@ try {
     assert.equal(await existingRecordQ.getByText('Запись:',{exact:true}).count(),0,'No origin paragraph in the visit card');
     await existingRecordQ.locator('[data-record-booking-info]').click();
     const bookingOrigin=page.locator('[data-record-booking-origin]');
+    assert.deepEqual(await bookingOrigin.locator('strong').allTextContents(),['Запись:','Дата:','Канал:']);
     assert.match(await bookingOrigin.innerText(), /R025 Екатерина Ружицкая[\s\S]*02\.01\.2026[\s\S]*По ссылке/);
     assert.doesNotMatch(await bookingOrigin.innerText(), /Борис|R026|R002|05\.01\.2026/);
     await bookingOrigin.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());

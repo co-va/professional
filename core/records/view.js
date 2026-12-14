@@ -911,7 +911,7 @@ export function openRecordView(record, {
       const moment = [day, details.time].filter(Boolean).join(' в ');
       const facts = [
         ['Запись', details.displayName],
-        ['Когда', moment || 'Не указано'],
+        ['Дата', moment || 'Не указана'],
         ['Канал', details.channel || 'Не указан'],
       ];
       mountModal(document.body, modal(`<div class="modal-title" data-record-booking-origin><h2>О записи</h2>
