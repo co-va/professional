@@ -327,6 +327,7 @@ try {
   let hiddenFlag=true,hiddenOrder=null,combinedFixture=false;
   const combinedWrites=[],editedOrderWrites=[],orderNoteWrites=[],orderPaymentWrites=[];
   const orderReceiptWrites=[];
+  let rejectNextOrderReceipt=false;
   const receivedCancellationWrites=[];
   const orderReturnWrites=[];
   const hiddenWrites=[];
@@ -593,8 +594,13 @@ try {
       }
       if(combinedFixture&&/\/inventory\/orders\/77881234-9abc-4def-8123-123456789ab\d+\/receive$/.test(url.pathname)&&r.request().method()==='POST'){
         const order=smokeStock.orders.find(row=>row.orderId===url.pathname.split('/').at(-2));
-        const body=r.request().postDataJSON();orderReceiptWrites.push(body);
+        const body=r.request().postDataJSON();
         assert.equal(order.status,'paid');
+        if(rejectNextOrderReceipt){
+          rejectNextOrderReceipt=false;
+          return r.fulfill({status:400,json:{message:'Professional не подтвердил недовоз. Приёмка не сохранена.'}});
+        }
+        orderReceiptWrites.push(body);
         if(body.discrepancies?.length){
           const followUp=smokeStock.orders.find(row=>row.orderId===order.followUpOrderId);
           const plan=planOrderDisposition({stage:'receipt',order,followUp,entries:body.discrepancies,stockItems:smokeStock.items});
@@ -2004,6 +2010,15 @@ try {
   await historicalDay.click();
   assert.equal(await historicalDay.getAttribute('aria-pressed'),'true');
   assert.equal(orderReceiptWrites.length,0,'Choosing a date does not post stock before confirmation');
+  rejectNextOrderReceipt=true;
+  await receiptDate.locator('[data-inventory-order-receive-save]').click();
+  const receiptError=receiptDate.locator('[role="alert"]');
+  await receiptError.waitFor({state:'visible'});
+  assert.equal(await receiptError.textContent(),'Приёмка не сохранена. Заказ остаётся оплаченным.');
+  const notice=await receiptError.boundingBox(), calendar=await receiptDate.locator('[data-order-receive-calendar]').boundingBox();
+  assert.ok(notice&&calendar&&notice.y>=0&&notice.y+notice.height<=calendar.y&&notice.y+notice.height<=page.viewportSize().height,
+    'Receipt error must be fully visible above the calendar on the phone');
+  assert.equal(orderReceiptWrites.length,0,'Failed receipt does not post stock');
   await receiptDate.locator('[data-inventory-order-receive-save]').click();
   await receiptDate.waitFor({state:'detached'});
   await formedDocument.locator('[data-order-action="supplier-return"]').waitFor({state:'visible'});
