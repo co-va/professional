@@ -2280,7 +2280,7 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null) {
     if(busy||!saved?.parentOrderId||!saved.undoTransferLineIds?.includes(line?.lineId))return;
     const removing=saved.undoTransferMode==='remove';
     const verb=removing?'Убрать позицию':'Отменить перенос';
-    const tip=removing?'Позиция исчезнет из допзаказа. Если отменить оплату исходного заказа, она вернётся в допзаказ.':'Позиция вернётся в исходный заказ.';
+    const tip=removing?'Позиция исчезнет из допзаказа. Если отменить оплату исходного заказа, позиция вернётся в него.':'Позиция вернётся в исходный заказ.';
     const popup=mountModal(document.body,modal(
       '<p>'+tip+' Если допзаказ опустеет, он исчезнет.</p>'+
       '<p class="form-error" data-order-undo-error role="alert" hidden></p>'+
