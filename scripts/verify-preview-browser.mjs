@@ -2513,6 +2513,19 @@ try {
   await sameListSwitch.getByRole('button',{name:'Допзаказ'}).click();
   assert.match(await desktopOrder.locator('[data-order-document-number]').textContent(),/000042/);
   assert.equal(await desktopOrder.locator('tbody tr').count(),1);
+  await desktopOrder.locator('[data-order-z-defer="0"]').click();
+  await desktopOrder.locator('[data-order-document-number]').filter({hasText:'000042-02'}).waitFor();
+  assert.equal(oneListFixture.lines[0].availability,'deferred:2');
+  await desktopOrder.locator('[data-order-z-defer="0"]').click();
+  await desktopOrder.locator('[data-order-document-number]').filter({hasText:'000042-03'}).waitFor();
+  assert.equal(oneListFixture.lines[0].availability,'deferred:3');
+  for(const [suffix,availability] of [['-02','deferred:2'],['-01','deferred']]){
+    await desktopOrder.locator('[data-order-document-select]').first().check();
+    await desktopOrder.locator('[data-order-action="selection"]').click();
+    await desktopPage.getByRole('button',{name:'Вернуть',exact:true}).click();
+    await desktopOrder.locator('[data-order-document-number]').filter({hasText:'000042'+suffix}).waitFor();
+    assert.equal(oneListFixture.lines[0].availability,availability);
+  }
   await desktopOrder.locator('[data-order-document-select]').first().check();
   await desktopOrder.locator('[data-order-action="selection"]').click();
   await desktopPage.getByRole('button',{name:'Вернуть',exact:true}).click();
@@ -2530,6 +2543,13 @@ try {
   }),true,'The mobile row arrow is a small glyph, without a frame or fill');
   await mobileRowArrow.click();
   await mobileFormation.getByRole('button',{name:'Допзаказ'}).click();
+  await formedDocument.locator('[data-order-mobile-defer]').first().click();
+  await formedDocument.locator('[data-order-document-number]').filter({hasText:'000042-02'}).waitFor();
+  assert.equal(oneListFixture.lines[0].availability,'deferred:2');
+  await formedDocument.locator('[data-order-document-select]').first().check();
+  await formedDocument.locator('[data-order-action="selection"]').click();
+  await page.getByRole('button',{name:'Вернуть',exact:true}).click();
+  await formedDocument.locator('[data-order-document-number]').filter({hasText:'000042-01'}).waitFor();
   await formedDocument.locator('[data-order-document-select]').first().check();
   await formedDocument.locator('[data-order-action="selection"]').click();
   await page.getByRole('button',{name:'Вернуть',exact:true}).click();

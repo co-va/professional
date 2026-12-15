@@ -26,6 +26,8 @@ jobs:
         run: npm install --no-audit --no-fund
       - name: Verify counterparty stock demand display
         run: node scripts/ci/counterparty-stock-demand-smoke.mjs
+      - name: Verify same-order transfer across supplement levels
+        run: node scripts/ci/order-list-formation-smoke.mjs
       - name: Verify restoring an existing unpaid order
         run: node scripts/ci/order-existing-pair-recovery-smoke.mjs
       - name: Verify single-position warehouse balances
