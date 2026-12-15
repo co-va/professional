@@ -668,7 +668,13 @@ try {
       if(combinedFixture&&/\/inventory\/orders\/77881234-9abc-4def-8123-123456789ab\d+$/.test(url.pathname)&&r.request().method()==='PUT'){
         const order=smokeStock.orders.find(row=>row.orderId===url.pathname.split('/').at(-1));
         const body=r.request().postDataJSON();editedOrderWrites.push(body);
-        Object.assign(order,body,{total:body.lines.reduce((sum,line)=>sum+line.packages*line.packPrice,0)});
+        const lines=order.orderId==='77881234-9abc-4def-8123-123456789ab91'?body.lines.map((line,index)=>{
+          const previous=order.lines.find(row=>row.itemId===line.itemId);
+          assert.ok(previous,'Core returns complete persisted line metadata after saving a suggested quote');
+          const lineId='persisted-reconciliation-'+index;
+          return {...previous,...line,id:lineId,lineId};
+        }):body.lines;
+        Object.assign(order,body,{lines,total:lines.reduce((sum,line)=>sum+line.packages*line.packPrice,0)});
         return r.fulfill({status:200,json:smokeStock});
       }
       if(url.pathname.endsWith('/inventory/orders')&&r.request().method()==='POST'&&combinedFixture){
