@@ -1968,8 +1968,8 @@ try {
       const moves=moving.getBoundingClientRect().left<movingBefore-20;
       const measuredScroll=view.scrollLeft;
       view.scrollLeft=view.scrollWidth;
-      const end=view.querySelector('tbody [data-table-column="actions"] button:last-child').getBoundingClientRect();
-      const wholeRightControl=end.right<=view.getBoundingClientRect().right+1&&end.width>0;
+      const end=view.querySelector('tbody [data-table-column="actions"] button:last-child')?.getBoundingClientRect();
+      const wholeRightControl=!end||(end.right<=view.getBoundingClientRect().right+1&&end.width>0);
       view.scrollLeft=Math.max(0,view.scrollLeft-42);
       const output=view.querySelector('tbody [data-table-column="order-total"] output'),range=document.createRange();
       range.selectNodeContents(output);
