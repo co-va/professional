@@ -84,6 +84,30 @@ jobs:
           esac
           echo 'PASS: production compiled assets, staging snapshot assets, MIME and unauthorized API denial'
 
+      - name: Verify the deployed Preview accepts the recovery plan
+        run: |
+          set -euo pipefail
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          node --input-type=module > "$tmp/request" <<'NODE'
+          const line={id:'synthetic-line',itemId:'demo-item',name:'Sample',unit:'шт.',packages:1,packPrice:100,packageSize:1};
+          const order={orderId:'synthetic-root',status:'formed',supplier:'Sample',lines:[]};
+          const followUp={orderId:'synthetic-follow-up',parentOrderId:order.orderId,status:'formed',supplier:'Sample',lines:[line]};
+          console.log(JSON.stringify({intent:'purchase-order-deferral',revision:'a'.repeat(64),facts:{
+            stage:'adjust-follow-up',mode:'restore',order,followUp,entries:[{lineId:line.id}],details:[],
+          }}));
+          NODE
+          route='/api/professional/inventory/purchase-order-plan'
+          for i in $(seq 1 16); do
+            HTTP="$(curl -sS --max-time 8 -o "$tmp/preview" -w '%{http_code}' -H 'Content-Type: application/json' --data-binary @"$tmp/request" "https://professional-volokovykh.msk1.amvera.tech$route" || true)"
+            if [ "$HTTP" = 200 ]; then break; fi
+            sleep 7
+          done
+          test "$HTTP" = 200
+          node -e 'const p=JSON.parse(require("node:fs").readFileSync(process.argv[1])); if(p.plan?.restoreOriginal!==true||p.plan.remaining?.[0]?.id!=="synthetic-line"||p.plan.followUpLines?.length!==0)process.exit(1)' "$tmp/preview"
+          HTTP="$(curl -sS --max-time 8 -o "$tmp/main" -w '%{http_code}' -H 'Content-Type: application/json' -H 'X-Professional-Order-Plan-Vhost: professional-volokovykh.msk1.amvera.tech' --data-binary @"$tmp/request" "https://prof.va-tools.ru$route")"
+          test "$HTTP" = 400
+          echo 'PASS: live Preview server returns a restoration plan; production rejects it'
       - name: Verify actual browser renders login and workspace
         run: |
           npm install --no-save --no-package-lock playwright@1.56.1
