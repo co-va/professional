@@ -1,3 +1,4 @@
+import { supportsDraftList, orderListRows, orderListChanges } from './order-list-formation.js';
 import { stockIdentitySearchValues } from './stock-identity.js';
 import {inventoryDesktop,inventoryDesktopHeader,inventoryDesktopFilter,inventoryDesktopSort,inventoryTable,inventoryRowButton,bindInventoryTableRows,applyInventoryTableHierarchy} from './desktop.js';
 import {
@@ -30,7 +31,7 @@ import {
 import {
   createInventoryPurchaseOrder, updateInventoryPurchaseOrder, updateInventoryPurchaseOrderNote, correctInventoryPurchaseOrder,
   deleteInventoryPurchaseOrder, payInventoryPurchaseOrder, cancelInventoryPurchaseOrderPayment, cancelReceivedInventoryPurchaseOrder,
-  receiveInventoryPurchaseOrder, receiveReconciledInventoryOrder, deferInventoryOrderPositions, adjustLinkedInventoryOrder, loadInventory,
+  receiveInventoryPurchaseOrder, receiveReconciledInventoryOrder, removeLinkedInventoryOrderLines, patchInventoryOrderLineAvailability, loadInventory,
   previewPurchaseOrderReplacementRecovery,recoverPurchaseOrderReplacement,
 } from './service.js';
 import { loadWalletCatalog } from '../runtime/auxiliary-state.js';
@@ -233,16 +234,19 @@ function orderListMarkup(root, desktop = false) {
     getInventoryOrders().length ? 'Измените фильтр.' : 'Нажмите +, чтобы сформировать заказ.',
   );
   const stamp=order=>Date.parse(order.createdAt)||0;
+  const active=order=>orderListRows(order,order.lines).map(row=>row.line);
+  const count=order=>active(order).length;
+  const total=order=>supportsDraftList(order)?active(order).reduce((sum,line)=>sum+Number(line.packages)*Number(line.packPrice||0),0):order.total;
   if (sorting === 'oldest') orders.sort((a, b) => stamp(a) - stamp(b));
-  else if (sorting === 'price') orders.sort((a, b) => Number(b.total) - Number(a.total));
+  else if (sorting === 'price') orders.sort((a, b) => Number(total(b)) - Number(total(a)));
   else orders.sort((a, b) => stamp(b) - stamp(a));
   if(desktop)return inventoryTable(orders,[
     {key:'date',label:'Дата',render:order=>escapeHtml(dateLabel(order.createdAt))},
     {key:'order',label:'Заказ',render:order=>inventoryRowButton('№ '+orderNumber(order.orderId),'data-inventory-order',order.orderId)},
     {key:'supplier',label:'Поставщик'},
     {key:'status',label:'Статус',render:order=>escapeHtml(statusLabel(order.status))},
-    {key:'count',label:'Позиций',narrow:true,render:order=>String((order.lines||[]).length)},
-    {key:'total',label:'Сумма',narrow:true,render:order=>escapeHtml(order.total==null?'':rubles(order.total))},
+    {key:'count',label:'Позиций',narrow:true,render:order=>String(count(order))},
+    {key:'total',label:'Сумма',narrow:true,render:order=>escapeHtml(total(order)==null?'':rubles(total(order)))},
     {key:'note',label:'Примечание'},
   ],'Заказы');
   return v2ListEntries(orders.map(order => v2ListEntry({
@@ -250,7 +254,7 @@ function orderListMarkup(root, desktop = false) {
     subtitle: [dateLabel(order.createdAt), order.supplier,
       order.note ? String(order.note).slice(0, 90) : ''].filter(Boolean).join(' · '),
     rightTop: statusLabel(order.status),
-    rightBottom: (order.lines || []).length + ' поз.',
+    rightBottom: count(order) + ' поз.',
     interactive: true,
     data: `data-inventory-order="${escapeHtml(order.orderId)}"`,
     aria: 'Открыть заказ',
@@ -1429,116 +1433,6 @@ export async function openInventoryOrderFromSelection(root, selectedItemIds = []
   return openInventoryOrderReview(root,{mode:'all',directSuppliers},null,onSaved,ids);
 }
 
-// A supplier invoice arrives after a purchase order was already formed.
-// Keep this editor limited to the persisted order's exact lines: prices are
-// facts of this order, not writes to warehouse cards or supplier price lists.
-// Transfer only unfulfilled positions to a saved next order. We use the
-// existing persisted PurchaseOrder API; there is no browser-only waiting list.
-// New order first, then source correction, with compensation on failure.
-async function transferMissingOrderLines(sourceOrder, selectedIndexes, onAttempt) {
-  const current = getInventoryOrder(sourceOrder.orderId);
-  if (!current || current.status !== 'formed') throw new Error('Исходный заказ уже нельзя изменять.');
-  const original = Array.isArray(sourceOrder.lines) ? sourceOrder.lines : [];
-  const currentLines = Array.isArray(current.lines) ? current.lines : [];
-  if (current.supplier!==sourceOrder.supplier||current.note!==sourceOrder.note||JSON.stringify(currentLines)!==JSON.stringify(original))
-    throw new Error('Заказ изменился. Откройте его заново перед переносом.');
-  const selected = new Set(selectedIndexes);
-  const missing = original.filter((_,index) => selected.has(index));
-  const remaining = original.filter((_,index) => !selected.has(index));
-  if (!missing.length) throw new Error('Отметьте позиции, которых нет у поставщика.');
-  if (!remaining.length) throw new Error('В заказе должна остаться хотя бы одна позиция. Полный перенос пока не поддерживается.');
-  const allItems = getInventoryItems();
-  if (missing.some(line => !allItems.some(item => item.itemId === line.itemId))) {
-    throw new Error('Один из товаров недоступен в складе. Перенос не выполнен.');
-  }
-  const prepared = lines => lines.map(line => ({
-    itemId: line.itemId, packages: Number(line.packages),
-    packPrice: Number(line.packPrice) || 0,
-    ...(line.offerId ? { offerId: line.offerId } : {}),
-    ...(line.sku!=null?{sku:line.sku}:{}),...(line.barcode!=null?{barcode:line.barcode}:{})
-  }));
-  const oldIds = new Set(getInventoryOrders().map(order => order.orderId));
-  const destinationPayload = {
-    supplier: current.supplier || '',
-    note: 'В следующий заказ · перенос из № ' + orderNumber(current.orderId),
-    // A new supplier invoice will have its own prices; never copy the
-    // previous invoice as the confirmed price of goods not supplied.
-    lines: prepared(missing).map(line=>({...line,packPrice:0})),
-  };
-  onAttempt();
-  await createInventoryPurchaseOrder(destinationPayload);
-  const next = getInventoryOrders().filter(order => !oldIds.has(order.orderId));
-  if (next.length !== 1) {
-    throw new Error('Новый заказ создан, но его номер не подтверждён. Обновите список заказов перед повтором.');
-  }
-  const nextId = next[0].orderId;
-  try {
-    await updateInventoryPurchaseOrder(current.orderId, {
-      supplier: current.supplier || '',
-      note: [current.note, 'Не поставлено · перенесено в заказ № ' + orderNumber(nextId)]
-        .filter(Boolean).join('\n'),
-      lines: prepared(remaining),
-    });
-  } catch (cause) {
-    // Network failure after a successful server write is possible. Do not
-    // delete the new order until the original has been re-read and proven
-    // unchanged, otherwise the missing lines could be lost from both orders.
-    let verified = null;
-    try {
-      await loadInventory();
-      verified = getInventoryOrder(current.orderId);
-    } catch { /* Unknown remote state: preserve the new order. */ }
-    const lineKeys = orderLines => (orderLines || []).map(line =>
-      JSON.stringify([line.itemId,line.offerId||'',line.sku||'',line.barcode||'',Number(line.packages),Number(line.packPrice)])).sort();
-    const sameLines = (a, b) => {
-      const left = lineKeys(a), right = lineKeys(b);
-      return left.length === right.length && left.every((v, i) => v === right[i]);
-    };
-    if (verified?.status === 'formed' && sameLines(verified.lines, remaining)) {
-      return nextId; // The source did save, only its response was lost.
-    }
-    if (!verified || verified.status !== 'formed' || !sameLines(verified.lines, original)) {
-      throw new Error('Новый заказ № ' + orderNumber(nextId) +
-        ' сохранён. Состояние исходного не подтверждено. Проверьте оба заказа перед повтором.');
-    }
-    try {
-      await deleteInventoryPurchaseOrder(nextId);
-    } catch {
-      throw new Error('Новый заказ № ' + orderNumber(nextId) +
-        ' сохранён, исходный не изменён. Не повторяйте перенос: проверьте оба заказа.');
-    }
-    throw cause;
-  }
-  return nextId;
-}
-
-function openInventoryOrderCarryOver(root, order, selectedIndexes, onSaved, onUnconfirmed) {
-  if(order?.status!=='formed'||!selectedIndexes.size)return;
-  if(selectedIndexes.size>=order.lines.length)return openNotice({title:'Перенести',message:'Оставьте в текущем заказе хотя бы одну позицию.'});
-  const popup=mountModal(root,modal('<p>Выбранные позиции перейдут в новый неоплаченный заказ. Остальные останутся здесь.</p>'+
-    '<p class="form-error" data-inventory-carryover-error role="status"></p>'+
-    actionBlock(button('Отмена',{variant:'secondary',data:'data-inventory-carryover-cancel'})+
-      button('Перенести',{data:'data-inventory-carryover-save'})),{title:'Перенести',variant:'x',surface:'app'}));
-  const save=popup?.querySelector('[data-inventory-carryover-save]');
-  popup?.querySelector('[data-inventory-carryover-cancel]')?.addEventListener('click',()=>popup.v2Close?.());
-  save?.addEventListener('click',async()=>{
-    if(save.disabled)return;
-    save.disabled=true;
-    let attempted=false;
-    try{
-      await loadInventory();
-      if(!root.isConnected||!popup.isConnected)return;
-      const nextOrderId=await transferMissingOrderLines(order,selectedIndexes,()=>{attempted=true;});
-      popup.v2Close?.();onSaved(nextOrderId);
-    }catch(error){
-      popup.querySelector('[data-inventory-carryover-error]').textContent=String(error?.message||'Перенос не выполнен.')+
-        (attempted?' Проверьте раздел «Заказы» перед повтором.':'');
-      if(attempted)onUnconfirmed();else save.disabled=false;
-    }
-  });
-  return popup;
-}
-
 function openOrderStockTable({desktop,lines,replaceIndex=null,onChoose}) {
   const replacing=replaceIndex==null?null:lines[replaceIndex];
   const occupied=new Set(lines.filter((_,index)=>index!==replaceIndex).map(line=>String(line.itemId)));
@@ -1599,14 +1493,15 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null) {
   const summary = layer.querySelector('[data-inventory-order-z-summary]');
   const itemsList = layer.querySelector('[data-inventory-order-z-lines]');
   const current = () => getInventoryOrder(orderId);
-  let draft=null,draftNote='',baseline=null,busy=false,transferBlocked=false,pending=null,totalsObserver=null,openedDraftBaseline=null;
+  let draft=null,draftNote='',baseline=null,busy=false,pending=null,totalsObserver=null,openedDraftBaseline=null;
   const selectedLines=new Set(),receiptReplacements=new Map(),receivingEdits=new Map();
+  let draftListView='active';
+  const visibleRows=(lines=draft||current()?.lines||[])=>orderListRows(current(),lines,draftListView);
+  const draftHasDeferred=saved=>supportsDraftList(saved)&&saved.lines.some(row=>row.availability==='deferred');
   const isDraftOrder=value=>value?.status==='formed'&&Boolean(value.lines?.length);
-  const usesLinkedTransfer=value=>!value?.parentOrderId&&Boolean(value?.reconciliationSupported||value?.displayNumber);
   const canSelectOrderLines=()=>!!draft&&isDraftOrder(current());
   const allOrderLinesSelected=()=>canSelectOrderLines()&&draft.length>0&&draft.every((_,index)=>selectedLines.has(index));
-  const canTransfer=value=>isDraftOrder(value)&&Boolean(String(value.supplier||'').trim())&&
-    (usesLinkedTransfer(value)||value.lines.length>1)&&!transferBlocked;
+  const allVisibleLinesSelected=()=>{const visible=visibleRows();return visible.length>0&&visible.every(({index})=>selectedLines.has(index));};
   const errorHost=layer.querySelector('[data-order-z-edit-error]');
   const footer=layer.querySelector('.inventory-order-footer-actions');
   const lineSignature=value=>JSON.stringify([value?.status,value?.supplier,value?.note,value?.lines]);
@@ -1630,7 +1525,7 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null) {
   const dirty=()=>!!draft&&(dirtyLines()||draftNote.trim()!==String(current()?.note||'').trim());
   const lineTotal=line=>Math.round(Number(line.packages)*Number(line.packPrice||0)*100)/100;
   const syncDesktopTotals=()=>{
-    const lines=draft||order.lines, values={
+    const lines=visibleRows().map(row=>row.line), values={
       name:amount(lines.length)+' поз.',
       quantity:amount(lines.reduce((sum,line)=>sum+(Number(line.packages)||0),0))+' шт.',
       total:lines.some(line=>Number(line.packPrice)>0)?rubles(lines.reduce((sum,line)=>sum+lineTotal(line),0)):'—',
@@ -1650,7 +1545,8 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null) {
       if(!Number.isSafeInteger(packages)||packages<1||packages>100000||price!==null&&!Number.isFinite(price)){
         showError('Проверьте количество и цену: '+line.name);return false;
       }
-      lines.push({itemId:line.itemId,packages,packPrice:price??0,...(line.offerId?{offerId:line.offerId}:{}),...(line.sku!=null?{sku:line.sku}:{}),...(line.barcode!=null?{barcode:line.barcode}:{})});
+      lines.push({itemId:line.itemId,packages,packPrice:price??0,
+        ...(supportsDraftList(saved)?{lineId:line.lineId,availability:line.availability||'active'}:{}),...(line.offerId?{offerId:line.offerId}:{}),...(line.sku!=null?{sku:line.sku}:{}),...(line.barcode!=null?{barcode:line.barcode}:{})});
     }
     const note=draftNote.trim(),hasLineChanges=dirtyLines(),paid=saved.status==='paid';
     const total=lines.reduce((sum,line)=>sum+Math.round(lineTotal(line)*100),0)/100;
@@ -1717,7 +1613,8 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null) {
       const quote=orderSupplierQuote(item,current()?.supplier),price=quote?.expectedPrice??quote?.price;
       const paid=current()?.status==='paid';
       const next={itemId:item.itemId,name:item.shortName||item.name,packages:previous?.packages||'1',
-        packPrice:previous&&paid?previous.packPrice:price==null?'':String(price),offerId:quote?.offerId||'',sku:quote?.sku,barcode:quote?.barcode};
+        packPrice:previous&&paid?previous.packPrice:price==null?'':String(price),offerId:quote?.offerId||'',sku:quote?.sku,barcode:quote?.barcode,
+        ...(supportsDraftList(current())?{lineId:previous?.lineId,availability:previous?.availability||draftListView}:{})};
       if(previous){
         if(paid)receiptReplacements.set(String(next.itemId),{from:receiptReplacements.get(String(previous.itemId))?.from||previous.name,to:next.name});
         draft[replaceIndex]=next;
@@ -2078,10 +1975,10 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null) {
     const claimSummary=claims.length ? '<p>Поставщик должен: <strong>' +
       escapeHtml(rubles(outstanding)) + '</strong> · Претензий: ' +
       escapeHtml(String(claims.length)) + '</p>' : '';
-    const displayLines=!desktop&&draft?draft:order.lines;
+    const displayLines=visibleRows(!desktop&&draft?draft:order.lines).map(row=>row.line);
     const units = displayLines.reduce((total, line) => total + Number(line.packages || 0), 0);
     const missing = displayLines.filter(line => !(Number(line.packPrice) > 0)).length;
-    const displayTotal=displayLines.some((line,index)=>line!==order.lines[index])
+    const displayTotal=supportsDraftList(order)||displayLines.some((line,index)=>line!==order.lines[index])
       ?displayLines.reduce((sum,line)=>sum+lineTotal(line),0):order.total;
     const price=displayTotal==null||!Number.isFinite(Number(displayTotal))?'—'
       :missing&&missing===displayLines.length?'—':(missing?'≥ ':'')+rubles(displayTotal);
@@ -2137,7 +2034,7 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null) {
       if(formed){
         left=plain('profile','Поставщик','data-order-link-open')+(linked?add():'');
         right=(linked&&order.lines.length?(hasSelection?button('⋯',{variant:'pearl',className:'ui-button--content-width',aria:'Действия с выбранными позициями',
-          data:'data-order-action="selection" aria-haspopup="dialog"'}):primary('Оплатить','data-order-z-pay')):'')+
+          data:'data-order-action="selection" aria-haspopup="dialog"'}):draftHasDeferred(order)?'':primary('Оплатить','data-order-z-pay')):'')+
           icon(ORDER_SHARE_ICON,'Поделиться','data-order-z-export');
       }else if(order.status==='paid'){
         left=draft?add():'';
@@ -2166,12 +2063,12 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null) {
       noteInput?.addEventListener('change',()=>{void saveInline();});
       const numeric=(line,index,key)=>'<div class="stock-inline-cell">'+field({label:'',name:'orderZ-'+key+'-'+index,type:'number',min:key==='packages'?'1':'0',max:key==='packages'?'100000':'100000000',step:key==='packages'?'1':'0.01',inputmode:key==='packages'?'numeric':'decimal',value:String(line[key]??''),aria:(key==='packages'?'Количество ':'Цена ')+line.name,disabled:busy})+'</div>';
       const total=line=>Number(line.packPrice)>0&&Number(line.packages)>0?rubles(lineTotal(line)):'';
-      const deferHere=isDraftOrder(order)&&!order.parentOrderId;
+      const deferHere=supportsDraftList(order)&&draftListView==='active';
       const removeColumn={key:'remove',label:'',narrow:true,render:({line,index})=>compactButton({
         kind:'remove',data:'data-order-z-remove="'+index+'"',
         aria:editableReceiving()?(receivingEdits.has(line.lineId)?'Снять отметку недовоза: ':'Не привезли: ')+line.name:'Убрать '+line.name,
         disabled:busy||!editableReceiving()&&draft.length<=1})};
-      itemsList.innerHTML=inventoryTable((draft||order.lines).map((line,index)=>({line,index})),[
+      itemsList.innerHTML=inventoryTable(visibleRows(draft||order.lines),[
         ...(!formed&&draft&&!editableReceiving()?[removeColumn]:[]),
         ...(selecting?[{key:'select',label:'',narrow:true,header:()=>compactCheck({data:'data-order-select-all',aria:'Выбрать все позиции',disabled:busy}),
           render:({line,index})=>compactCheck({checked:selectedLines.has(index),
@@ -2197,7 +2094,7 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null) {
         {key:'total',label:'Сумма',render:({line,index})=>{
           const value='<span data-order-z-total="'+index+'">'+escapeHtml(total(line))+'</span>';
           if(!deferHere)return value;
-          const control=compactButton({kind:'order-defer',data:'data-order-z-defer="'+index+'"',aria:'Перенести '+line.name,disabled:busy||!canTransfer(order)});
+          const control=compactButton({kind:'order-defer',data:'data-order-z-defer="'+index+'"',aria:'Перенести '+line.name,disabled:busy});
           return '<div data-order-total-with-transfer>'+value+control+'</div>';
         }},
         ...(draft&&editableReceiving()?[removeColumn]:[]),
@@ -2247,9 +2144,7 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null) {
       };
       itemsList.onclick=event=>{
         const defer=event.target.closest?.('[data-order-z-defer]');
-        if(defer){if(!dirty()||!desktop)void transferLinked(new Set([Number(defer.dataset.orderZDefer)]));
-          else void saveInline().then(ok=>{if(ok)return transferLinked(new Set([Number(defer.dataset.orderZDefer)]));});
-          return;}
+        if(defer){void moveDraftListLines([Number(defer.dataset.orderZDefer)]);return;}
         const replacement=event.target.closest?.('[data-order-z-replace]');
         if(replacement&&draft){pickPosition(Number(replacement.dataset.orderZReplace));return;}
         const control=event.target.closest?.('[data-order-z-remove]');
@@ -2266,7 +2161,7 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null) {
         const name=line.name||stock?.shortName||stock?.name||'Позиция';
         const check=canSelectOrderLines()?compactCheck({checked:selectedLines.has(index),data:'data-order-document-select="'+index+'"',
           aria:'Выбрать '+name,disabled:busy}):'';
-        const end=(isDraftOrder(order)&&!order.parentOrderId?glyph('order-defer','data-order-mobile-defer="'+index+'"','Перенести '+name):'')+
+        const end=(supportsDraftList(order)&&draftListView==='active'?glyph('order-defer','data-order-mobile-defer="'+index+'"','Перенести '+name):'')+
           (editableReceiving()?glyph('remove','data-order-mobile-shortage="'+index+'"',receivingEdits.has(id)?'Снять отметку недовоза':'Не привезли: '+name):'');
         return {check,end,hint,name};
       };
@@ -2303,7 +2198,7 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null) {
           {key:'order-total',label:'Сумма',render:({line,index})=>'<output data-order-z-total="'+index+'">'+escapeHtml(amountLabel(line))+'</output>'},
           {key:'actions',label:'',render:({line,index})=>'<div class="ui-header-actions">'+lineControls(line,index).end+'</div>'},
         ];
-        itemsList.innerHTML=mobileInlineTableMarkup(inventoryTable(draft.map((line,index)=>({line,index})),columns,'Заказ',
+        itemsList.innerHTML=mobileInlineTableMarkup(inventoryTable(visibleRows(draft),columns,'Заказ',
           {columnLayout:true,headerless:true}),{showMore:false});
         if(editableReceiving())itemsList.querySelectorAll('tbody tr').forEach((row,index)=>{row.dataset.orderReceiptRow=String(index);});
         syncMobileInlineTableScroll(itemsList,previousLeft,previousTop,{columnWidths:available=>{
@@ -2322,10 +2217,11 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null) {
       }
       const updateMobileTotals=()=>{
         if(!draft)return;
-        const units=draft.reduce((sum,line)=>sum+(Number(line.packages)||0),0),known=draft.filter(line=>Number(line.packPrice)>0);
-        const price=known.length?(known.length<draft.length?'≥ ':'')+rubles(known.reduce((sum,line)=>sum+lineTotal(line),0)):'—';
+        const visible=visibleRows().map(row=>row.line);
+        const units=visible.reduce((sum,line)=>sum+(Number(line.packages)||0),0),known=visible.filter(line=>Number(line.packPrice)>0);
+        const price=known.length?(known.length<visible.length?'≥ ':'')+rubles(known.reduce((sum,line)=>sum+lineTotal(line),0)):'—';
         const output=summary.querySelector('[data-order-document-totals]');
-        if(output)output.textContent=amount(draft.length)+' поз. / '+amount(units)+' шт. / '+price;
+        if(output)output.textContent=amount(visible.length)+' поз. / '+amount(units)+' шт. / '+price;
       };
       const noteInput=summary.querySelector('[name="orderMobileNote"]');
       const fitNote=()=>{
@@ -2363,7 +2259,7 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null) {
       itemsList.onclick=event=>{
         const target=event.target;
         const defer=target.closest?.('[data-order-mobile-defer]');
-        if(defer){const index=Number(defer.dataset.orderMobileDefer);void saveInline().then(ok=>{if(ok)return transferLinked(new Set([index]));});return;}
+        if(defer){void moveDraftListLines([Number(defer.dataset.orderMobileDefer)]);return;}
         const shortage=target.closest?.('[data-order-mobile-shortage]');
         if(shortage){if(!receivingEdits.size&&dirty()){showError('Сначала сохрани правки заказа.');return;}receiptEdit(Number(shortage.dataset.orderMobileShortage));return;}
         const replacement=target.closest?.('[data-order-mobile-replace]');
@@ -2392,6 +2288,11 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null) {
     return [{value:source.orderId,label:'Заказ'},{value:supplement.orderId,label:'Допзаказ'}];
   };
   const linkedOrderSwitch=order=>{
+    if(supportsDraftList(order)){
+      if(draftListView==='active'&&!draftHasDeferred(order))return '';
+      return '<div data-order-document-switch data-formation-views>'+
+        segmentControl([{value:'active',label:'Заказ'},{value:'deferred',label:'Допзаказ'}],{value:draftListView,aria:'Заказ и допзаказ'})+'</div>';
+    }
     const pair=linkedOrderPair(order);
     return pair.length?'<div data-order-document-switch>'+
       segmentControl(pair,{value:order.orderId,aria:'Заказ и допзаказ'})+'</div>':'';
@@ -2401,6 +2302,10 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null) {
       const target=event.target.closest?.('[data-segment-option]')?.dataset.segmentOption;
       if(!target||target===orderId||busy)return;
       if(pending&&!(await pending))return;
+      if(supportsDraftList(current())){
+        if(!['active','deferred'].includes(target)||target===draftListView||!layer.isConnected)return;
+        selectedLines.clear();draftListView=target;showError('');render();return;
+      }
       if(busy||!layer.isConnected)return;
       const saved=current();
       if(!saved||!linkedOrderPair(saved).some(option=>option.value===target))return;
@@ -2411,15 +2316,29 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null) {
       openInventoryOrderZ(root,target,onLinkedChange);
     });
   };
-  const writeLinkedSelection=async(saved,ids,mode)=>{
-    await adjustLinkedInventoryOrder(orderId,{parentOrderId:saved.parentOrderId,lineIds:ids,mode,expectedUpdatedAt:saved.updatedAt});
+  const moveDraftListLines=async indexes=>{
+    if(busy||pending||!supportsDraftList(current()))return;
+    if(draft&&openedDraftSignature()!==openedDraftBaseline&&dirty()){
+      showError('Сначала сохрани правки заказа.');return;
+    }
+    busy=true;
+    try{
+      const saved=current();
+      await patchInventoryOrderLineAvailability(orderId,orderListChanges(saved,indexes,draftListView));
+      if(!layer.isConnected)return;
+      if(draftListView==='deferred'&&!draftHasDeferred(current()))draftListView='active';
+      busy=false;saveAndRefresh();
+    }catch(error){showError(String(error?.message||'Список заказа не изменён.'));}
+    finally{busy=false;}
+  };
+  const removeLinkedSelection=async(saved,ids)=>{
+    await removeLinkedInventoryOrderLines(orderId,{parentOrderId:saved.parentOrderId,lineIds:ids,expectedUpdatedAt:saved.updatedAt});
     busy=false;
     if(current()){saveAndRefresh();onLinkedChange?.();}
     else{
       layer.v2Close?.();
       if(onLinkedChange)onLinkedChange();
       else refreshOrderList(root);
-      if(mode==='restore'&&getInventoryOrder(saved.parentOrderId))openInventoryOrderZ(root,saved.parentOrderId,onLinkedChange);
     }
   };
   const confirmLinkedDelete=(saved,ids)=>{
@@ -2438,7 +2357,7 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null) {
         error.textContent='Допзаказ изменился. Откройте его заново.';return;
       }
       busy=true;submit.disabled=true;
-      try{await writeLinkedSelection(saved,ids,'remove');confirm.v2Close?.();}
+      try{await removeLinkedSelection(saved,ids);confirm.v2Close?.();}
       catch(failure){busy=false;submit.disabled=false;error.textContent=String(failure?.message||'Допзаказ не изменён.');}
     });
   };
@@ -2449,39 +2368,14 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null) {
     const linked=!!fresh.parentOrderId;
     const ids=[...indexes].map(index=>draft[index]?.lineId).filter(Boolean);
     const linkedReady=linked&&fresh.linkedOrderActionsSupported===true&&ids.length===indexes.size;
-    const canMove=!linked&&canTransfer(fresh)&&(usesLinkedTransfer(fresh)||indexes.size<draft.length);
+    const canMove=supportsDraftList(fresh);
     const popup=mountModal(anchor,modal('<div class="people-action-menu">'+
-      (canMove?button('Перенести',{variant:'secondary',data:'data-order-selection-transfer'}):'')+
-      (linked?button('Вернуть',{variant:'secondary',data:'data-order-selection-undo'}):'')+
+      (canMove?button(draftListView==='deferred'?'Вернуть':'Перенести',{variant:'secondary',data:'data-order-selection-transfer'}):'')+
       button('Удалить',{variant:'delete-outline',disabled:linked&&!linkedReady,className:'ui-action-delete-text',data:'data-order-selection-delete'})+'</div>',
       {variant:'x',xRole:'action',title:'Действия с выбранными позициями',surface:'app',className:'people-action-popup'}));
     const matches=()=>canSelectOrderLines()&&!busy&&indexes.size===selectedLines.size&&[...indexes].every(index=>selectedLines.has(index));
     popup?.querySelector('[data-order-selection-transfer]')?.addEventListener('click',()=>{
-      if(matches()){popup.v2Close?.();void transferSelection();}
-    });
-    popup?.querySelector('[data-order-selection-undo]')?.addEventListener('click',async()=>{
-      if(!matches()||pending)return;
-      popup.v2Close?.();
-      showError('');
-      // Return availability depends on current order data, not the snapshot
-      // cached when the user opened the list.
-      busy=true;
-      try{await loadInventory();}
-      catch(error){showError(String(error?.message||'Не удалось обновить заказ.'));return;}
-      finally{busy=false;}
-      if(!layer.isConnected)return;
-      const saved=current(), parent=saved&&getInventoryOrder(saved.parentOrderId);
-      if(!saved||saved.status!=='formed'||saved.parentOrderId!==fresh.parentOrderId||
-        saved.updatedAt!==fresh.updatedAt||ids.length!==indexes.size||
-        !ids.every(id=>saved.lines.some(line=>line.lineId===id))){
-        showError('Допзаказ изменился. Открой его заново.');return;
-      }
-      if(parent?.status!=='formed'){
-        showError('Исходный заказ уже оплачен. Позиции остались в допзаказе.');return;
-      }
-      busy=true;
-      try{await writeLinkedSelection(saved,ids,'restore');}
-      catch(error){busy=false;showError(String(error?.message||'Допзаказ не изменён.'));}
+      if(matches()){popup.v2Close?.();void moveDraftListLines([...indexes]);}
     });
     popup?.querySelector('[data-order-selection-delete]')?.addEventListener('click',()=>{
       if(!matches()||pending)return;
@@ -2513,7 +2407,7 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null) {
   const syncOrderSelectAll=()=>{
     const all=layer.querySelector('[data-order-select-all]');
     if(!all)return;
-    all.checked=allOrderLinesSelected();
+    all.checked=allVisibleLinesSelected();
     all.indeterminate=!all.checked&&selectedLines.size>0;
     all.setAttribute('aria-label',all.checked?'Снять выделение всех позиций':'Выбрать все позиции');
   };
@@ -2527,7 +2421,7 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null) {
     syncOrderSelectAll();
     const actions=fresh.status==='formed'?[
       {id:'supplier',label:'Поставщик',onSelect:async anchor=>{if(await saveInline()&&anchor.isConnected)openSupplierQ(null,anchor);}},
-      ...(String(fresh.supplier||'').trim()?[...(!selectedLines.size&&showSave?[saveAction]:fresh.lines.length&&!selectedLines.size
+      ...(String(fresh.supplier||'').trim()?[...(!selectedLines.size&&showSave?[saveAction]:fresh.lines.length&&!selectedLines.size&&!draftHasDeferred(fresh)
         ?[{id:'pay',label:'Оплатить',onSelect:async()=>{if(await saveInline())return openPay();}}]:[]),addAction]:[]),
       exportAction,
       ...(canSelectOrderLines()&&selectedLines.size?[selectionAction]:[]),
@@ -2553,26 +2447,6 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null) {
     bindLinkedOrderSwitch(headers);
     for(const row of headers)for(const action of actions)
       row.querySelector('[data-order-action="'+action.id+'"]')?.addEventListener('click',event=>action.onSelect(event.currentTarget));
-  };
-  const transferLinked=async indexes=>{
-    const saved=current();
-    if(busy||!canTransfer(saved)||saved.parentOrderId||!indexes.size)return;
-    if(!usesLinkedTransfer(saved))return openLegacyTransfer(indexes);
-    busy=true;
-    try{
-      const entries=saved.lines.filter((_,index)=>indexes.has(index)).map(line=>({lineId:line.lineId,packages:line.packages}));
-      await deferInventoryOrderPositions(orderId,entries,saved.updatedAt);
-      busy=false;saveAndRefresh();
-    }catch(error){busy=false;if(desktop)showError(String(error.message||error));else openNotice({message:String(error.message||error)});}
-  };
-  const openLegacyTransfer=indexes=>openInventoryOrderCarryOver(layer,current(),indexes,nextId=>{
-      saveAndRefresh();
-      openNotice({title:'Позиции перенесены',message:'Новый заказ № '+orderNumber(nextId)+'.'});
-    },()=>{transferBlocked=true;selectedLines.clear();render();});
-  const transferSelection=async()=>{
-    if(busy||!canTransfer(current())||!selectedLines.size||!await saveInline())return;
-    if(usesLinkedTransfer(current()))return transferLinked(new Set(selectedLines));
-    return openLegacyTransfer(new Set(selectedLines));
   };
   itemsList.addEventListener('change',event=>{
     const article=/^orderZOffer-(\d+)$/.exec(event.target?.name||'');
