@@ -1,0 +1,36 @@
+name: Verify order storage deployment
+on:
+  push:
+    branches: [verify/main-order-storage]
+permissions:
+  contents: read
+jobs:
+  verify-live:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - name: Confirm production client and the authenticated stage route are deployed
+        shell: bash
+        run: |
+          set -euo pipefail
+          host=https://prof.va-tools.ru
+          expected=/assets/e7e28b14ee82d4f92f13/
+          sentinel=00000000-0000-0000-0000-000000000000
+          route="$host/api/inventory/orders/$sentinel/line-availability"
+          request() {
+            # No credentials or valid transition payload; cannot write any data.
+            curl -sS --max-time 10 -o "$2" -w '%{http_code}' -X PATCH -H 'Content-Type: application/json' --data '{}' "$1"
+          }
+          for attempt in $(seq 1 43); do
+            old="$(request "$route-verification-nonexistent" missing.json || true)"
+            new="$(request "$route" route.json || true)"
+            echo "attempt $attempt route=$new nonexistent=$old"
+            if [[ "$old" == 404 && ( "$new" == 401 || "$new" == 403 ) ]] && \
+              curl -fsS --max-time 10 "$host/?release-check=$GITHUB_RUN_ID-$attempt" -o main.html && \
+              grep -Fq "$expected" main.html; then
+              echo 'Verified deployed frontend and protected order-stage storage route; no request authorized.'
+              exit 0
+            fi
+            sleep 7
+          done
+          exit 1
