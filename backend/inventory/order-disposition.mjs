@@ -1,3 +1,5 @@
+import { planExistingOrderRecovery } from './existing-order-recovery.mjs';
+
 const txt=value=>String(value??'').trim();
 const lineId=line=>txt(line.id||line.lineId);
 const key=line=>JSON.stringify([txt(line.itemId),txt(line.offerId),txt(line.sku),txt(line.barcode)]);
@@ -91,35 +93,7 @@ function adjustFollowUp(order,followUp,entries,details,mode) {
   const detachedItems=new Set(selected.map(row=>row.itemId).filter(id=>!followUpLines.some(row=>row.itemId===id)));
   const deferredDetails=details.filter(row=>row.undoSource?!selectedKeys.has(key(row.undoSource)):!detachedItems.has(row.itemId));
   if(mode==='remove')return {restoreOriginal:false,remaining:order.lines,followUpLines,deferredDetails};
-  // Recovery only: reunite an already saved, linked pair. The regular
-  // pre-payment list does not create another purchase order.
-  if(order.status!=='formed'||order.financeOperationId||followUp.financeOperationId)
-    throw Error('Исходный заказ уже оплачен. Позиции не изменены.');
-  if(details.some(detail=>detail.kind==='shortage'&&selected.some(row=>row.itemId===detail.itemId)))
-    throw Error('Эти позиции относятся к приёмке, не к формированию заказа.');
-  const remaining=order.lines.map(row=>({...row}));
-  const recovery=selected.map(row=>{
-    const saved=details.filter(detail=>detail.kind==='unavailable'&&detail.undoSource&&key(detail.undoSource)===key(row))
-      .map(detail=>detail.undoSource).sort((a,b)=>(a.position??Infinity)-(b.position??Infinity))[0];
-    const price=Number(row.packPrice), sourcePrice=Number(saved?.packPrice);
-    if(!qty(Number(row.packages))||!txt(row.itemId)||!Number.isFinite(price)||price<0||price>100000000)
-      throw Error('Состав допзаказа не подтверждён. Позиции не изменены.');
-    return {row,saved,price:price===0&&Number.isFinite(sourcePrice)&&sourcePrice>0&&sourcePrice<=100000000?sourcePrice:price};
-  }).sort((a,b)=>(a.saved?.position??Infinity)-(b.saved?.position??Infinity));
-  for(const {row,saved,price} of recovery){
-    const packages=Number(row.packages);
-    const original=remaining.find(value=>key(value)===key(row));
-    if(original){
-      const combined=Number(original.packages)+packages;
-      if(!qty(combined))throw Error('Превышено допустимое количество. Позиции не изменены.');
-      original.packages=combined;
-    }else{
-      const index=Number.isSafeInteger(saved?.position)?Math.min(Math.max(0,saved.position),remaining.length):remaining.length;
-      remaining.splice(index,0,{...row,packages,packPrice:price});
-    }
-  }
-  if(remaining.length>500)throw Error('В исходном заказе слишком много строк.');
-  return {restoreOriginal:true,remaining,followUpLines,deferredDetails};
+  return planExistingOrderRecovery({order,followUp,entries,details});
 }
 
 function restoreDeferredAfterPayment(order,stash) {

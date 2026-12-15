@@ -18,7 +18,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
-      - name: Require repository staging or the approved Journal release
+      - name: Require repository staging or an explicitly bounded release
         if: github.event_name == 'pull_request'
         env:
           HEAD_BRANCH: ${{ github.head_ref }}
@@ -27,7 +27,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$HEAD_REPO" = "$GITHUB_REPOSITORY"
-          if [ "$HEAD_BRANCH" != staging ]; then
+          if [ "$HEAD_BRANCH" != staging ] && [ "$HEAD_BRANCH" != release/preview-order-recovery ]; then
             test "$PR_NUMBER" = 59
             test "$HEAD_BRANCH" = release/journal-20261208
           fi
@@ -52,6 +52,28 @@ jobs:
           git diff --exit-code "$BASE_SHA" "$HEAD_SHA" -- \
             .github/workflows/production-finance-readiness.yml \
             .github/workflows/staging-smoke.yml
+      - name: Verify the Preview recovery release cannot include application changes
+        if: github.event_name == 'pull_request' && github.head_ref == 'release/preview-order-recovery'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          git fetch origin refs/heads/staging:refs/remotes/origin/staging
+          git merge-base --is-ancestor "$BASE_SHA" "$HEAD_SHA"
+          expected="$(printf '%s\n' '.github/workflows/professional-release.yml' 'backend/inventory/existing-order-recovery.mjs' 'backend/inventory/purchase-order-plan-route.mjs' 'nginx-api.conf' 'scripts/verify-preview-order-recovery-gateway.sh' | LC_ALL=C sort)"
+          actual="$(git diff --name-only --no-renames "$BASE_SHA" "$HEAD_SHA" | LC_ALL=C sort)"
+          test "$actual" = "$expected"
+          git diff --exit-code origin/staging "$HEAD_SHA" -- .github/workflows/professional-release.yml backend/inventory/existing-order-recovery.mjs nginx-api.conf scripts/verify-preview-order-recovery-gateway.sh
+          # The published router keeps exactly the production planner list and changes only the host-gated dispatch.
+          python3 - "$BASE_SHA" "$HEAD_SHA" <<'PY'
+          import subprocess, sys
+          path='backend/inventory/purchase-order-plan-route.mjs'
+          old,new=[subprocess.check_output(['git','show',rev+':'+path],text=True) for rev in sys.argv[1:]]
+          expected=old.replace("import { planPurchaseOrderChange }", "import { planExistingOrderRecovery } from './existing-order-recovery.mjs';\nimport { planPurchaseOrderChange }")
+          expected=expected.replace("      return send(200,{revision,plan:planners[intent](facts)});", "      const recoverPreviewOrder=intent==='purchase-order-deferral'&&facts.stage==='adjust-follow-up'&&facts.mode==='restore'&&\n        req.headers['x-professional-order-plan-vhost']==='professional-volokovykh.msk1.amvera.tech';\n      return send(200,{revision,plan:recoverPreviewOrder?planExistingOrderRecovery(facts):planners[intent](facts)});")
+          assert new == expected, 'Production planner changes are outside the Preview recovery release'
+          PY
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -131,4 +153,5 @@ jobs:
           docker build --progress=plain -t professional-release .
           docker run --rm professional-release nginx -t
           bash scripts/verify-image-runtime.sh professional-release
+          bash scripts/verify-preview-order-recovery-gateway.sh
           bash scripts/verify-preview-routing.sh
