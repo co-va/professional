@@ -415,6 +415,8 @@ function verifyPurchaseOrderLines(payload, orderId, requested, statuses=['formed
     const expectedPrice = Number(line.packPrice);
     const actualPrice = Number(row?.packPrice);
     if (!row || Number(row.packages) !== Number(line.packages)
+      || line.lineId&&row.lineId!==line.lineId
+      || line.availability&&row.availability!==line.availability
       || !Number.isFinite(actualPrice)||actualPrice<0
       || expectedPrice>0&&Math.abs(actualPrice-expectedPrice)>0.011) {
       throw new Error('Сервер не подтвердил количество или цену позиции заказа.');
@@ -550,6 +552,17 @@ export function cancelReceivedInventoryPurchaseOrder(orderId, financeOperationId
       if(order.financeOperationId||order.paidAt||order.receivedAt||order.receiptMovementId||
         payload.movements?.some(row=>row.movementId===receiptMovementId))
         throw new Error('Сервер не подтвердил отмену получения и оплаты.');
+    },
+  });
+}
+
+export function patchInventoryOrderLineAvailability(orderId,{expectedUpdatedAt,changes}) {
+  return inventoryRequest(`${purchaseOrderPath(orderId)}/line-availability`,{
+    method:'PATCH',body:JSON.stringify({expectedUpdatedAt,changes}),
+    verifySnapshot:payload=>{
+      const updated=verifyOrderState(payload,orderId,['formed']);
+      if(!changes.every(change=>updated.lines.some(line=>line.lineId===change.lineId&&line.availability===change.availability)))
+        throw Error('Сервер не подтвердил изменение списка.');
     },
   });
 }
