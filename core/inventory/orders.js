@@ -2088,7 +2088,6 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null) {
     const totalsLabel='Позиций: '+amount(order.lines.length)+'. Штук: '+amount(units)+'. Сумма: '+price+(missing?'. Без цены: '+amount(missing)+' поз.':'');
     const note=String(order.note||'').trim();
     const orderLinks=[
-      desktop&&order.parentOrderId?{id:order.parentOrderId,kind:'order',title:'Исходный № '+orderNumber(order.parentOrderId)}:null,
       desktop&&order.followUpOrderId?{id:order.followUpOrderId,kind:'order',title:'Допзаказ № '+orderNumber(order.followUpOrderId)}:null,
       ...(order.returnDocuments||[]).map(doc=>({id:doc.movementId,kind:'return',title:'Возврат № '+doc.displayNumber})),
     ].filter(Boolean);

@@ -2517,6 +2517,7 @@ try {
   assert.equal(reconciliationFixture.lines.length,1);
   await linkedControl.click();
   const linkedDocument=desktopOrder.last();
+  assert.equal(await linkedDocument.locator('[data-order-related-link]').count(),0,'The linked order number identifies the parent without a duplicate button');
   await linkedDocument.locator('[data-order-document-select]').first().check();
   await linkedDocument.locator('[data-order-action="selection"]').click();
   assert.equal(await desktopPage.locator('[data-order-selection-undo]').textContent(),'Вернуть');
