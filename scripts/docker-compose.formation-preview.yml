@@ -1,0 +1,109 @@
+# Isolated order-formation acceptance stack. Never point this at a shared database.
+# Supply PREVIEW_ORIGIN, PREVIEW_OWNER_EMAIL, PREVIEW_OWNER_PASSWORD, PREVIEW_JWT_SECRET,
+# PREVIEW_DB_PASSWORD (URL-safe), and PREVIEW_PORT before starting.
+name: professional-formation-preview
+services:
+  db:
+    image: postgres:16-alpine
+    networks: [isolated]
+    environment:
+      POSTGRES_DB: formation_preview
+      POSTGRES_USER: formation
+      POSTGRES_PASSWORD: ${PREVIEW_DB_PASSWORD:?required}
+    volumes:
+      - preview-db:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD, pg_isready, -U, formation, -d, formation_preview]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  api:
+    build:
+      context: https://github.com/co-va/core.git#98524f2ea097a2263eac7c711ac045e73896048d
+    networks: [isolated]
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      NODE_OPTIONS: --import=/etc/preview-fetch.mjs
+      NODE_ENV: development
+      DATABASE_URL: postgresql://formation:${PREVIEW_DB_PASSWORD:?required}@db:5432/formation_preview?schema=public
+      JWT_SECRET: ${PREVIEW_JWT_SECRET:?required}
+      OWNER_EMAIL: ${PREVIEW_OWNER_EMAIL:?required}
+      OWNER_PASSWORD: ${PREVIEW_OWNER_PASSWORD:?required}
+      OWNER_TENANT_NAME: Professional Preview
+      FRONTEND_ORIGIN: ${PREVIEW_ORIGIN:?required}
+      PUBLIC_API_URL: ${PREVIEW_ORIGIN:?required}/api
+      PORT: '3000'
+    configs:
+      - source: fetch-guard
+        target: /etc/preview-fetch.mjs
+    command: [sh, -ec, 'npx prisma migrate deploy && npm run seed:owner && node dist/main.js']
+  professional:
+    build:
+      context: ..
+    ports:
+      - '127.0.0.1:${PREVIEW_PORT:?required}:3000'
+    networks: [isolated, ingress]
+    environment:
+      NODE_OPTIONS: --import=/etc/preview-fetch.mjs
+      PROFESSIONAL_CORE_ORIGIN: http://127.0.0.1:3200
+    configs:
+      - source: fetch-guard
+        target: /etc/preview-fetch.mjs
+      - source: nginx
+        target: /etc/nginx/conf.d/default.conf
+    entrypoint: [/bin/sh, -ec]
+    command:
+      - |
+        node /opt/professional-preview-builder/backend/server.mjs &
+        exec nginx -g 'daemon off;'
+networks:
+  isolated:
+    internal: true
+  ingress: {}
+volumes:
+  preview-db: {}
+configs:
+  fetch-guard:
+    content: |
+      const realFetch = globalThis.fetch;
+      const planners = new Set(['prof.va-tools.ru', 'professional-volokovykh.msk1.amvera.tech']);
+      globalThis.fetch = (input, init) => {
+        const url = new URL(typeof input === 'string' || input instanceof URL ? input : input.url);
+        if (planners.has(url.hostname) && url.pathname.startsWith('/api/professional/')) {
+          return realFetch(new URL(url.pathname + url.search, 'http://professional:3000'), {...init, redirect: 'error'});
+        }
+        if (url.protocol === 'http:' && ((url.hostname === '127.0.0.1' && url.port === '3200') || url.host === 'api:3000')) {
+          return realFetch(input, {...init, redirect: 'error'});
+        }
+        throw new Error('Outside network disabled for the isolated order preview');
+      };
+  nginx:
+    content: |
+      server {
+        listen 3000;
+        root /usr/share/nginx/html;
+        add_header Cache-Control "no-store" always;
+        add_header Content-Security-Policy "connect-src 'self'; form-action 'self'; base-uri 'self'; worker-src 'none'" always;
+        location = /preview-runtime.js {
+          default_type application/javascript;
+          return 200 'globalThis.__PROFESSIONAL_API_BASE__="/api";';
+        }
+        location ^~ /api/professional/ { proxy_pass http://127.0.0.1:3100/; }
+        location ^~ /api/ {
+          proxy_set_header Host $$http_host;
+          proxy_pass http://api:3000/;
+          proxy_connect_timeout 4s;
+          proxy_read_timeout 50s;
+        }
+        location / {
+          sub_filter '<head>' '<head><script src="/preview-runtime.js"></script>';
+          sub_filter_once on;
+          try_files $$uri $$uri/ /index.html;
+        }
+      }
+      server {
+        listen 127.0.0.1:3200;
+        location / { proxy_pass http://api:3000; }
+      }
