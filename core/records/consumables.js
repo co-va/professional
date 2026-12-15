@@ -20,12 +20,13 @@ const samePerson = (left, right) => {
   return ids.size > 0 && personKeys(right).some(id => ids.has(id));
 };
 const visitMoment = record => text(record?.date).slice(0,10) + 'T' + (text(record?.from) || '00:00');
-function previousTemplates(record, procedureId, records) {
-  return records.filter(previous =>
-    text(previous.id) !== text(record.id) && samePerson(previous, record) &&
-    visitMoment(previous) < visitMoment(record) &&
-    previous.status !== 'cancelled' && previous.attendance !== 'no-show' &&
-    actualGroups(previous, procedureId).some(group => group.items?.length)
+function savedTemplatesForClient(record, procedureId, records) {
+  // A visit can be entered retrospectively. Its date must not cut off
+  // already recorded recipes from other visits of the same client.
+  return records.filter(other =>
+    text(other.id) !== text(record.id) && samePerson(other, record) &&
+    other.status !== 'cancelled' && other.attendance !== 'no-show' &&
+    actualGroups(other, procedureId).some(group => group.items?.length)
   ).sort((left, right) => visitMoment(right).localeCompare(visitMoment(left)));
 }
 
@@ -99,9 +100,9 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
     })),
   })));
   let initial = signature();
-  // New expenses start empty. Past visits are read only after explicit selection.
+  // New expenses start empty. Other visits are copied only after explicit selection.
   const history = getRecords();
-  const datesFor = service => previousTemplates(record, service.id, history);
+  const datesFor = service => savedTemplatesForClient(record, service.id, history);
   const historyDates = [...new Map(data.flatMap(datesFor).map(previous => [text(previous.id), previous])).values()]
     .sort((left,right) => visitMoment(right).localeCompare(visitMoment(left)));
   const panel = '<div class="ui-table-totals" data-table-totals-align="end"><output data-record-consumption-count aria-label="Количество позиций">0</output></div><div data-record-consumption-services></div><div data-record-consumption-costs></div>' +
@@ -397,7 +398,7 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
       variant:'secondary',data:'data-record-consumption-template-choice="'+index+'"',
     })).join('');
     const popup=mountModal(historyAction,modal('<div class="people-action-menu">'+choices+'</div>',{
-      title:'Расход предыдущих посещений',variant:'x',surface:'app',xRole:'action',className:'people-action-popup',
+      title:'История расходников',variant:'x',surface:'app',xRole:'action',className:'people-action-popup',
     }));
     popup?.querySelectorAll('[data-record-consumption-template-choice]').forEach(control=>control.addEventListener('click',()=>{
       if(busy||!layer.isConnected)return;
