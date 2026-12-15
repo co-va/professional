@@ -578,6 +578,30 @@ export function removeLinkedInventoryOrderLines(orderId,{parentOrderId,lineIds,e
   });
 }
 
+export function restoreLinkedInventoryOrderLines(order,source,lineIds) {
+  const comparedLines=rows=>{
+    const counts=new Map();
+    for(const row of rows){
+      const key=JSON.stringify([row.itemId,row.offerId||'',row.sku||'',row.barcode||'']);
+      counts.set(key,(counts.get(key)||0)+Number(row.packages));
+    }
+    return JSON.stringify([...counts].sort());
+  };
+  const chosen=new Set(lineIds), selected=order.lines.filter(row=>chosen.has(row.lineId));
+  if(!selected.length||selected.length!==chosen.size)throw Error('Позиции изменились. Открой допзаказ заново.');
+  const expectedSource=comparedLines([...source.lines,...selected]);
+  const expectedChild=comparedLines(order.lines.filter(row=>!chosen.has(row.lineId)));
+  return inventoryRequest(`${purchaseOrderPath(order.orderId)}/adjust-follow-up`,{
+    method:'POST',body:JSON.stringify({parentOrderId:source.orderId,lineIds,expectedUpdatedAt:order.updatedAt,mode:'restore'}),
+    verifySnapshot:payload=>{
+      const parent=verifyOrderState(payload,source.orderId,['formed']);
+      const child=payload.orders?.find(row=>row.orderId===order.orderId);
+      if(comparedLines(parent.lines)!==expectedSource||comparedLines(child?.lines||[])!==expectedChild)
+        throw Error('Состав заказов не подтверждён. Обнови список перед повтором.');
+    },
+  });
+}
+
 export async function previewPurchaseOrderReplacementRecovery(orderId) {
   const token=getAuthToken();
   const response=await apiRequest(`/inventory${purchaseOrderPath(orderId)}/recover-replacement`,{timeoutMs:20000});

@@ -585,6 +585,20 @@ try {
         order.updatedAt=new Date(Date.parse(order.updatedAt)+1000).toISOString();
         return r.fulfill({status:200,json:smokeStock});
       }
+      if(combinedFixture&&url.pathname.endsWith('/inventory/orders/formation-restore-child/adjust-follow-up')&&r.request().method()==='POST'){
+        const source=smokeStock.orders.find(row=>row.orderId==='formation-restore-root');
+        const child=smokeStock.orders.find(row=>row.orderId==='formation-restore-child');
+        const body=r.request().postDataJSON();
+        assert.equal(body.mode,'restore');
+        assert.equal(body.parentOrderId,source.orderId);
+        assert.equal(body.expectedUpdatedAt,child.updatedAt);
+        const plan=planOrderDisposition({stage:'adjust-follow-up',mode:'restore',order:source,followUp:child,
+          entries:body.lineIds.map(lineId=>({lineId})),details:[]});
+        source.lines=plan.remaining;source.followUpOrderId='';
+        source.total=plan.remaining.reduce((sum,row)=>sum+row.packages*row.packPrice,0);
+        smokeStock.orders=smokeStock.orders.filter(row=>row!==child);
+        return r.fulfill({status:200,json:smokeStock});
+      }
       if(combinedFixture&&url.pathname.endsWith('/inventory/orders/linked-follow-up-91/adjust-follow-up')&&r.request().method()==='POST'){
         const child=smokeStock.orders.find(row=>row.orderId==='linked-follow-up-91');
         const source=smokeStock.orders.find(row=>row.orderId===child.parentOrderId);
@@ -2603,6 +2617,24 @@ try {
   console.log('PASS: mobile linked order uses the same table without an extra origin button or a false Save action');
   smokeStock.supplierClaims=[];
   smokeStock.orders=smokeStock.orders.filter(row=>row.orderId!==reconciliationId&&row.parentOrderId!==reconciliationId);
+  // An existing pre-payment split can be restored on mobile using the same menu.
+  const sourceRecovery={...oneListFixture,orderId:'formation-restore-root',displayNumber:'061',
+    draftListSupported:false,followUpOrderId:'formation-restore-child',total:415,lines:[oneListFixture.lines[0]]};
+  const childRecovery={...oneListFixture,orderId:'formation-restore-child',displayNumber:'061-01',
+    draftListSupported:false,parentOrderId:sourceRecovery.orderId,linkedOrderActionsSupported:true,lines:[oneListFixture.lines[1]]};
+  smokeStock.orders.push(sourceRecovery,childRecovery);
+  await openMobileWarehouseSection('orders');
+  await page.locator('[data-inventory-order="'+childRecovery.orderId+'"]').click();
+  await formedDocument.locator('[data-order-document-select]').first().check();
+  await formedDocument.locator('[data-order-action="selection"]').click();
+  await page.getByRole('button',{name:'Вернуть',exact:true}).click();
+  await page.waitForFunction(()=>[...document.querySelectorAll('[data-order-document-number]')].some(node=>/000061(?!-)/.test(node.textContent)));
+  await page.waitForFunction(()=>document.querySelector('[data-order-mobile-inline]')?.querySelectorAll('tbody tr').length===2);
+  assert.deepEqual(sourceRecovery.lines.map(row=>row.itemId),['smoke-stock-a','smoke-stock-b']);
+  assert.ok(!smokeStock.orders.some(row=>row.orderId===childRecovery.orderId));
+  await formedDocument.evaluate(node=>node.v2Close?.());
+  await formedDocument.waitFor({state:'detached'});
+  smokeStock.orders=smokeStock.orders.filter(row=>row.orderId!==sourceRecovery.orderId);
   assert.deepEqual(desktopErrors,[]);
   await desktopPage.close();
   smokeStock.items.splice(smokeStock.items.indexOf(desktopExtra),1);

@@ -31,7 +31,7 @@ import {
 import {
   createInventoryPurchaseOrder, updateInventoryPurchaseOrder, updateInventoryPurchaseOrderNote, correctInventoryPurchaseOrder,
   deleteInventoryPurchaseOrder, payInventoryPurchaseOrder, cancelInventoryPurchaseOrderPayment, cancelReceivedInventoryPurchaseOrder,
-  receiveInventoryPurchaseOrder, receiveReconciledInventoryOrder, removeLinkedInventoryOrderLines, patchInventoryOrderLineAvailability, loadInventory,
+  receiveInventoryPurchaseOrder, receiveReconciledInventoryOrder, removeLinkedInventoryOrderLines, restoreLinkedInventoryOrderLines, patchInventoryOrderLineAvailability, loadInventory,
   previewPurchaseOrderReplacementRecovery,recoverPurchaseOrderReplacement,
 } from './service.js';
 import { loadWalletCatalog } from '../runtime/auxiliary-state.js';
@@ -2369,13 +2369,44 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null) {
     const ids=[...indexes].map(index=>draft[index]?.lineId).filter(Boolean);
     const linkedReady=linked&&fresh.linkedOrderActionsSupported===true&&ids.length===indexes.size;
     const canMove=supportsDraftList(fresh);
+    const parent=linkedReady?getInventoryOrder(fresh.parentOrderId):null;
+    const canRestore=location.hostname==='professional-volokovykh.msk1.amvera.tech'&&parent?.status==='formed'&&
+      !parent.financeOperationId&&!parent.receiptMovementId&&parent.followUpOrderId===fresh.orderId;
     const popup=mountModal(anchor,modal('<div class="people-action-menu">'+
       (canMove?button(draftListView==='deferred'?'Вернуть':'Перенести',{variant:'secondary',data:'data-order-selection-transfer'}):'')+
+      (canRestore?button('Вернуть',{variant:'secondary',data:'data-order-selection-recover-existing'}):'')+
       button('Удалить',{variant:'delete-outline',disabled:linked&&!linkedReady,className:'ui-action-delete-text',data:'data-order-selection-delete'})+'</div>',
       {variant:'x',xRole:'action',title:'Действия с выбранными позициями',surface:'app',className:'people-action-popup'}));
     const matches=()=>canSelectOrderLines()&&!busy&&indexes.size===selectedLines.size&&[...indexes].every(index=>selectedLines.has(index));
     popup?.querySelector('[data-order-selection-transfer]')?.addEventListener('click',()=>{
       if(matches()){popup.v2Close?.();void moveDraftListLines([...indexes]);}
+    });
+    popup?.querySelector('[data-order-selection-recover-existing]')?.addEventListener('click',async()=>{
+      if(!canRestore||!matches()||pending)return;
+      popup.v2Close?.();
+      if(draft&&openedDraftSignature()!==openedDraftBaseline&&dirty()){
+        showError('Сначала сохрани правки заказа.');return;
+      }
+      busy=true;
+      try{
+        await loadInventory();
+        if(!layer.isConnected)return;
+        const saved=current(), source=saved&&getInventoryOrder(saved.parentOrderId);
+        if(!saved||saved.updatedAt!==fresh.updatedAt||source?.orderId!==parent.orderId||
+          source.status!=='formed'||source.followUpOrderId!==saved.orderId){
+          showError('Заказы изменились. Открой допзаказ заново.');return;
+        }
+        await restoreLinkedInventoryOrderLines(saved,source,ids);
+        if(!layer.isConnected)return;
+        busy=false;
+        if(current()){saveAndRefresh();onLinkedChange?.();}
+        else{
+          layer.v2Close?.();
+          if(onLinkedChange)onLinkedChange();else refreshOrderList(root);
+          openInventoryOrderZ(root,source.orderId,onLinkedChange);
+        }
+      }catch(error){showError(String(error?.message||'Позиции не возвращены.'));}
+      finally{busy=false;}
     });
     popup?.querySelector('[data-order-selection-delete]')?.addEventListener('click',()=>{
       if(!matches()||pending)return;
