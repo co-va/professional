@@ -52,8 +52,8 @@
 }
 
 /* Order navigation uses the Journal's compact segment control in the same H tool row. */
-[data-order-document-switch]{min-width:0;flex:0 0 auto}
-[data-order-document-switch]>.segment-control{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;width:max-content;height:var(--ui-compact-size);min-height:var(--ui-compact-size);max-height:var(--ui-compact-size);margin:0;padding:1px;border-color:var(--desktop-h-secondary-ink,#E0D6D6);background:transparent}
-[data-order-document-switch]>.segment-control>button{height:calc(var(--ui-compact-size) - 4px);min-height:0;max-height:none;padding:0 7px;background:transparent;color:var(--text);font-size:13px}
+[data-order-document-switch]{display:flex;align-items:center;align-self:center;flex:0 0 116px;inline-size:116px;min-inline-size:0;block-size:28px}
+[data-order-document-switch]>.segment-control{display:grid;grid-auto-flow:column;grid-template-columns:repeat(2,minmax(0,1fr));width:100%;height:28px;min-height:28px;max-height:28px;margin:0;padding:1px;border-color:var(--desktop-h-secondary-ink,#E0D6D6);background:transparent}
+[data-order-document-switch]>.segment-control>button{height:24px;min-height:0;max-height:none;padding:0 4px;background:transparent;color:var(--text);font-size:12px}
 [data-order-document-switch]>.segment-control>button.is-active{background:var(--desktop-h-secondary-ink,#E0D6D6);color:#41484F}
 [data-order-document-desktop] [data-order-document-switch]>.segment-control>button:not(.is-active){color:var(--white)}

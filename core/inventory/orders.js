@@ -2452,7 +2452,6 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null) {
     const linked=!!fresh.parentOrderId;
     const ids=[...indexes].map(index=>draft[index]?.lineId).filter(Boolean);
     const linkedReady=linked&&fresh.linkedOrderActionsSupported===true&&ids.length===indexes.size;
-    const canRestore=linkedReady&&getInventoryOrder(fresh.parentOrderId)?.status==='formed'&&ids.every(id=>fresh.undoTransferLineIds?.includes(id));
     const canMove=!linked&&canTransfer(fresh)&&(usesLinkedTransfer(fresh)||indexes.size<draft.length);
     const popup=mountModal(anchor,modal('<div class="people-action-menu">'+
       (canMove?button('Перенести',{variant:'secondary',data:'data-order-selection-transfer'}):'')+
@@ -2463,12 +2462,27 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null) {
     popup?.querySelector('[data-order-selection-transfer]')?.addEventListener('click',()=>{
       if(matches()){popup.v2Close?.();void transferSelection();}
     });
-    popup?.querySelector('[data-order-selection-undo]')?.addEventListener('click',()=>{
+    popup?.querySelector('[data-order-selection-undo]')?.addEventListener('click',async()=>{
       if(!matches()||pending)return;
       popup.v2Close?.();
-      if(canRestore){confirmLinkedSelection(fresh,ids,'restore');return;}
-      const parent=getInventoryOrder(fresh.parentOrderId);
-      const message=!linkedReady?'Возврат пока недоступен. Позиции не изменены.':
+      showError('');
+      // Return availability depends on current order data, not the snapshot
+      // cached when the user opened the list.
+      busy=true;
+      try{await loadInventory();}
+      catch(error){showError(String(error?.message||'Не удалось обновить заказ.'));return;}
+      finally{busy=false;}
+      if(!layer.isConnected)return;
+      const saved=current(), parent=saved&&getInventoryOrder(saved.parentOrderId);
+      if(!saved||saved.status!=='formed'||saved.parentOrderId!==fresh.parentOrderId||
+        saved.updatedAt!==fresh.updatedAt||ids.length!==indexes.size||
+        !ids.every(id=>saved.lines.some(line=>line.lineId===id))){
+        showError('Допзаказ изменился. Открой его заново.');return;
+      }
+      if(saved.linkedOrderActionsSupported===true&&parent?.status==='formed'&&ids.every(id=>saved.undoTransferLineIds?.includes(id))){
+        confirmLinkedSelection(saved,ids,'restore');return;
+      }
+      const message=!saved.linkedOrderActionsSupported?'Возврат пока недоступен. Позиции не изменены.':
         parent?.status==='paid'||parent?.status==='received'?'Исходный заказ уже оплачен. Позиции остались в допзаказе.':
         'Не удалось восстановить исходные позиции. Они остались в допзаказе.';
       showError(message);

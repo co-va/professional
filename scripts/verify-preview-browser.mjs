@@ -584,7 +584,11 @@ try {
         smokeStock.orders.push({...plan.followUp,lines:linkedLines,orderId:source.followUpOrderId,status:'formed',displayNumber:'001-01',
           createdAt:source.updatedAt,updatedAt:source.updatedAt,reconciliationSupported:true,deferredDetails:plan.differences,
           linkedOrderActionsSupported:true,undoTransferLineIds:linkedLines.map(row=>row.lineId),total:0});
-        return r.fulfill({status:200,json:smokeStock});
+        const cached=structuredClone(smokeStock);
+        const cachedChild=cached.orders.find(row=>row.orderId===source.followUpOrderId);
+        delete cachedChild.linkedOrderActionsSupported;
+        delete cachedChild.undoTransferLineIds;
+        return r.fulfill({status:200,json:cached});
       }
       if(combinedFixture&&url.pathname.endsWith('/inventory/orders/linked-follow-up-91/adjust-follow-up')&&r.request().method()==='POST'){
         const child=smokeStock.orders.find(row=>row.orderId==='linked-follow-up-91');
@@ -2567,10 +2571,12 @@ try {
   await mobileOrderSwitch.getByRole('button',{name:'Допзаказ',pressed:true}).waitFor({state:'visible'});
   for(const width of [320,390]){
     await page.setViewportSize({width,height:844});
-    assert.ok(await mobileOrderSwitch.evaluate(node=>{
-      const control=node.getBoundingClientRect(), plus=node.previousElementSibling.getBoundingClientRect();
-      return control.width<=150&&control.height<=28&&Math.abs((control.top+control.bottom)-(plus.top+plus.bottom))<=4;
-    }),'The linked-order switch fits in the same compact row as plus at '+width+'px');
+    const switchGeometry=await mobileOrderSwitch.evaluate(node=>{
+      const control=node.getBoundingClientRect(),plus=node.previousElementSibling.getBoundingClientRect(),segment=node.firstElementChild.getBoundingClientRect();
+      return {width:control.width,height:control.height,centerDelta:(control.top+control.bottom-plus.top-plus.bottom)/2,segmentWidth:segment.width,segmentHeight:segment.height};
+    });
+    assert.ok(switchGeometry.width<=126&&switchGeometry.height<=29&&switchGeometry.segmentHeight<=29&&Math.abs(switchGeometry.centerDelta)<=2,
+      'The linked-order switch fits in the same compact row as plus at '+width+'px: '+JSON.stringify(switchGeometry));
   }
   const linkedQuantity=mobileLinked.locator('input[name^="orderZ-packages-"]').last();
   await linkedQuantity.evaluate(field=>{
