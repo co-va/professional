@@ -40,6 +40,9 @@ services:
         target: /etc/preview-fetch.mjs
     command: [sh, -ec, 'npx prisma migrate deploy && npm run seed:owner && node dist/main.js']
   professional:
+    depends_on:
+      api:
+        condition: service_started
     build:
       context: ..
     ports:
