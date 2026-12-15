@@ -1704,7 +1704,7 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null) {
     if(edit?.replacementItemId)return 'Вместо '+line.name+' — '+(getInventoryItem(edit.replacementItemId)?.name||edit.replacementName||'замена');
     if(edit)return 'Недовоз · '+amount(edit.packages)+' шт.';
     return (saved?.deferredDetails||[]).filter(row=>row.itemId===line.itemId&&(includeUnavailable||row.kind!=='unavailable'))
-      .map(row=>(row.kind==='unavailable'?'Нет':'Недовоз')+' · '+amount(row.packages)+' шт.').join(' / ');
+      .map(row=>row.kind==='unavailable'?'Нет':'Недовоз · '+amount(row.packages)+' шт.').join(' / ');
   };
 
   const pickPosition=(replaceIndex=null)=>{
@@ -2411,44 +2411,35 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null) {
       openInventoryOrderZ(root,target,onLinkedChange);
     });
   };
-  const canRestoreLegacyLine=(saved,line)=>{
-    const evidence=(saved.deferredDetails||[]).filter(row=>row.itemId===line.itemId);
-    return evidence.length===1&&evidence[0].kind==='unavailable'&&Number(evidence[0].amount)===0&&
-      evidence[0].packages===Number(line.packages)&&saved.lines.filter(row=>row.itemId===line.itemId).length===1;
+  const writeLinkedSelection=async(saved,ids,mode)=>{
+    await adjustLinkedInventoryOrder(orderId,{parentOrderId:saved.parentOrderId,lineIds:ids,mode,expectedUpdatedAt:saved.updatedAt});
+    busy=false;
+    if(current()){saveAndRefresh();onLinkedChange?.();}
+    else{
+      layer.v2Close?.();
+      if(onLinkedChange)onLinkedChange();
+      else refreshOrderList(root);
+      if(mode==='restore'&&getInventoryOrder(saved.parentOrderId))openInventoryOrderZ(root,saved.parentOrderId,onLinkedChange);
+    }
   };
-  const confirmLinkedSelection=(saved,ids,mode,{legacy=false}={})=>{
+  const confirmLinkedDelete=(saved,ids)=>{
     if(!ids.length)return;
-    const restore=mode==='restore', label=restore?'Вернуть':'Удалить';
-    const copy=restore?'Позиции вернутся в исходный заказ № '+escapeHtml(orderNumber(saved.parentOrderId))+
-      (legacy?'.':' с прежними ценами и количеством.'):
-      'Позиции исчезнут из допзаказа и не вернутся в исходный заказ.';
-    const confirm=mountModal(document.body,modal('<p>'+copy+' Выбрано: '+amount(ids.length)+' поз.</p>'+
+    const confirm=mountModal(document.body,modal('<p>Позиции исчезнут из допзаказа и не вернутся в исходный заказ. Выбрано: '+amount(ids.length)+' поз.</p>'+
       '<p class="form-error" data-linked-selection-error role="alert"></p>'+
       actionBlock(button('Отмена',{variant:'secondary',data:'data-linked-selection-back'})+
-        button(label,{variant:restore?'secondary':'delete-outline',data:'data-linked-selection-confirm'})),
-      {title:label+'?',variant:'x',surface:'app'}));
+        button('Удалить',{variant:'delete-outline',data:'data-linked-selection-confirm'})),
+      {title:'Удалить?',variant:'x',surface:'app'}));
     const submit=confirm?.querySelector('[data-linked-selection-confirm]');
     confirm?.querySelector('[data-linked-selection-back]')?.addEventListener('click',()=>confirm.v2Close?.());
     submit?.addEventListener('click',async()=>{
       if(busy||submit.disabled)return;
+      const error=confirm.querySelector('[data-linked-selection-error]');
       if(current()?.updatedAt!==saved.updatedAt){
-        confirm.querySelector('[data-linked-selection-error]').textContent='Допзаказ изменился. Откройте его заново.';return;
+        error.textContent='Допзаказ изменился. Откройте его заново.';return;
       }
       busy=true;submit.disabled=true;
-      try{
-        await adjustLinkedInventoryOrder(orderId,{parentOrderId:saved.parentOrderId,lineIds:ids,mode,expectedUpdatedAt:saved.updatedAt});
-        busy=false;confirm.v2Close?.();
-        if(current()){saveAndRefresh();onLinkedChange?.();}
-        else{
-          layer.v2Close?.();
-          if(onLinkedChange)onLinkedChange();
-          else refreshOrderList(root);
-          if(restore&&getInventoryOrder(saved.parentOrderId))openInventoryOrderZ(root,saved.parentOrderId,onLinkedChange);
-        }
-      }catch(error){
-        busy=false;submit.disabled=false;
-        confirm.querySelector('[data-linked-selection-error]').textContent=String(error?.message||'Допзаказ не изменён.');
-      }
+      try{await writeLinkedSelection(saved,ids,'remove');confirm.v2Close?.();}
+      catch(failure){busy=false;submit.disabled=false;error.textContent=String(failure?.message||'Допзаказ не изменён.');}
     });
   };
   const openOrderSelectionMenu=anchor=>{
@@ -2485,20 +2476,17 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null) {
         !ids.every(id=>saved.lines.some(line=>line.lineId===id))){
         showError('Допзаказ изменился. Открой его заново.');return;
       }
-      const chosen=saved.lines.filter(line=>ids.includes(line.lineId));
-      if(saved.linkedOrderActionsSupported===true&&parent?.status==='formed'&&
-        chosen.every(line=>saved.undoTransferLineIds?.includes(line.lineId)||canRestoreLegacyLine(saved,line))){
-        confirmLinkedSelection(saved,ids,'restore',{legacy:chosen.some(line=>!saved.undoTransferLineIds?.includes(line.lineId))});return;
+      if(parent?.status!=='formed'){
+        showError('Исходный заказ уже оплачен. Позиции остались в допзаказе.');return;
       }
-      const message=!saved.linkedOrderActionsSupported?'Возврат пока недоступен. Позиции не изменены.':
-        parent?.status==='paid'||parent?.status==='received'?'Исходный заказ уже оплачен. Позиции остались в допзаказе.':
-        'Не удалось восстановить исходные позиции. Они остались в допзаказе.';
-      showError(message);
+      busy=true;
+      try{await writeLinkedSelection(saved,ids,'restore');}
+      catch(error){busy=false;showError(String(error?.message||'Допзаказ не изменён.'));}
     });
     popup?.querySelector('[data-order-selection-delete]')?.addEventListener('click',()=>{
       if(!matches()||pending)return;
       popup.v2Close?.();
-      if(linked){if(linkedReady)confirmLinkedSelection(fresh,ids,'remove');return;}
+      if(linked){if(linkedReady)confirmLinkedDelete(fresh,ids);return;}
       if(allOrderLinesSelected()){openDeleteQ();return;}
       const title=indexes.size===1?'Удалить выбранную позицию?':'Удалить выбранные позиции?';
       const confirm=mountModal(document.body,modal('<p>Из заказа будет удалено: '+amount(indexes.size)+' поз.</p>'+

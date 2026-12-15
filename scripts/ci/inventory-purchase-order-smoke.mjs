@@ -347,7 +347,7 @@ assert.deepEqual(restored.followUpLines.map(row=>row.itemId),['b']);
 const removed=planOrderDisposition({...projection,mode:'remove',entries:[{lineId:'c-0'},{lineId:'c-1'}]});
 assert.deepEqual(removed.followUpLines,[]);
 assert.deepEqual(removed.remaining,[]);
-assert.throws(()=>planOrderDisposition({...projection,mode:'restore',details:[],entries:[{lineId:'c-0'}]}),/Нет сохранённых/);
+assert.deepEqual(planOrderDisposition({...projection,mode:'restore',details:[],entries:[{lineId:'c-0'}]}).remaining.map(row=>[row.itemId,row.packages,row.packPrice]),[['a',3,0]]);
 assert.throws(()=>planOrderDisposition({...projection,order:{...projection.order,status:'paid'},mode:'restore',entries:[{lineId:'c-0'}]}),/уже оплачен/);
 console.log('PASS: linked deletion and exact transfer undo stay distinct; a legacy transfer cannot invent a price');
 
@@ -359,7 +359,7 @@ assert.equal(legacyRestored.deferredDetails.length,1);
 const legacyMerge=planOrderDisposition({...projection,order:{...projection.order,lines:[{...orderForUndo.lines[0],packages:2}]},
   details:legacy,mode:'restore',entries:[{lineId:'c-0'}]});
 assert.deepEqual(legacyMerge.remaining.map(row=>[row.packages,row.packPrice]),[[5,47]]);
-for(const detail of [{...legacy[0],kind:'shortage'},{...legacy[0],packages:2}])
-  assert.throws(()=>planOrderDisposition({...projection,details:[detail],mode:'restore',entries:[{lineId:'c-0'}]}),/Нет сохранённых/);
+const editedFollowUp={...linkedAfterDeferral,lines:linkedAfterDeferral.lines.map((row,index)=>index?row:{...row,packages:10})};
+assert.deepEqual(planOrderDisposition({...projection,followUp:editedFollowUp,details:legacy,mode:'restore',entries:[{lineId:'c-0'}]}).remaining.map(row=>[row.itemId,row.packages]),[['a',10]]);
 assert.throws(()=>planOrderDisposition({...projection,details:legacy,order:{...projection.order,status:'paid'},mode:'restore',entries:[{lineId:'c-0'}]}),/уже оплачен/);
 console.log('PASS: existing Core restore protocol moves aggregate-only unpaid deferrals back without requiring a price');

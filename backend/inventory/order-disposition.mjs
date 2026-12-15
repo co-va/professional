@@ -102,29 +102,6 @@ function undoOrderDeferral(order,followUp,childLineId,details=[]) {
 }
 
 
-// Early transfers stored just item, count and the unpaid "unavailable"
-// marker. This compatibility rule stays in Professional; Core still applies
-// the same existing locked adjustment, with no change to its API.
-function canRestoreLegacyDeferral(followUp,selected,details){
-  const found=details.filter(row=>row.itemId===selected.itemId);
-  return found.length===1&&found[0].kind==='unavailable'&&!found[0].undoSource&&
-    Number(found[0].amount)===0&&qty(Number(selected.packages))&&
-    found[0].packages===Number(selected.packages)&&
-    followUp.lines.filter(row=>row.itemId===selected.itemId).length===1;
-}
-function restoreLegacyDeferral(order,followUp,selected,details){
-  const count=Number(selected.packages);
-  const remaining=order.lines.map(row=>({...row}));
-  const inRoot=remaining.find(row=>key(row)===key(selected));
-  if(inRoot){
-    if(txt(inRoot.unit)!==txt(selected.unit)||Number(inRoot.packageSize||0)!==Number(selected.packageSize||0)||
-      !qty(Number(inRoot.packages)+count))throw Error('Упаковка или количество изменились. Допзаказ не изменён.');
-    inRoot.packages=Number(inRoot.packages)+count;
-  }else remaining.push({...selected,packPrice:Number(selected.packPrice)||0});
-  return {remaining,followUpLines:followUp.lines.filter(row=>lineId(row)!==lineId(selected)),
-    deferredDetails:details.filter(row=>row.itemId!==selected.itemId)};
-}
-
 function adjustFollowUp(order,followUp,entries,details,mode) {
   if(!['formed','paid','received'].includes(order?.status)||followUp?.status!=='formed'||
     order.orderId!==followUp.parentOrderId||!txt(order.supplier)||order.supplier!==followUp.supplier)
@@ -134,25 +111,31 @@ function adjustFollowUp(order,followUp,entries,details,mode) {
   const ids=new Set(entries.map(entry=>txt(entry?.lineId)));
   const selected=followUp.lines.filter(row=>ids.has(lineId(row)));
   if(ids.size!==entries.length||selected.length!==ids.size)throw Error('Позиции изменились. Откройте допзаказ заново.');
-  if(mode==='restore'){
-    if(order.status!=='formed')throw Error('Исходный заказ уже оплачен. Позицию можно только удалить из допзаказа.');
-    let next={...order,lines:order.lines.map(row=>({...row}))};
-    let child={...followUp,lines:followUp.lines.map(row=>({...row}))};
-    let evidence=details;
-    for(const row of selected){
-      const result=canRestoreLegacyDeferral(child,row,evidence)?
-        restoreLegacyDeferral(next,child,row,evidence):undoOrderDeferral(next,child,lineId(row),evidence);
-      next={...next,lines:result.remaining};
-      child={...child,lines:result.followUpLines};
-      evidence=result.deferredDetails;
-    }
-    return {restoreOriginal:true,remaining:next.lines,followUpLines:child.lines,deferredDetails:evidence};
-  }
-  const remaining=followUp.lines.filter(row=>!ids.has(lineId(row)));
+  const followUpLines=followUp.lines.filter(row=>!ids.has(lineId(row)));
   const selectedKeys=new Set(selected.map(key));
-  const removedItems=new Set(selected.map(row=>row.itemId).filter(id=>!remaining.some(row=>row.itemId===id)));
-  return {restoreOriginal:false,remaining:order.lines,followUpLines:remaining,deferredDetails:details.filter(row=>
-    row.undoSource?!selectedKeys.has(key(row.undoSource)):!removedItems.has(row.itemId))};
+  const detachedItems=new Set(selected.map(row=>row.itemId).filter(id=>!followUpLines.some(row=>row.itemId===id)));
+  const deferredDetails=details.filter(row=>row.undoSource?!selectedKeys.has(key(row.undoSource)):!detachedItems.has(row.itemId));
+  if(mode==='remove')return {restoreOriginal:false,remaining:order.lines,followUpLines,deferredDetails};
+  if(order.status!=='formed')throw Error('Исходный заказ уже оплачен. Позиции не изменены.');
+  // These are two views of a purchase list, not inventory movement.
+  // Move the entire current line. Historical availability and price are
+  // optional display facts, not prerequisites for moving the line back.
+  const remaining=order.lines.map(row=>({...row}));
+  for(const row of selected){
+    const count=Number(row.packages), saved=remaining.find(other=>key(other)===key(row));
+    if(!qty(count)||!txt(row.itemId))throw Error('Позиция заказа повреждена. Списки не изменены.');
+    if(saved){
+      if(!qty(Number(saved.packages)+count))throw Error('Превышено допустимое количество. Списки не изменены.');
+      saved.packages=Number(saved.packages)+count;
+    }else{
+      const prior=details.find(fact=>fact.undoSource&&key(fact.undoSource)===key(row))?.undoSource;
+      const price=Number(row.packPrice)>0?Number(row.packPrice):Math.max(0,Number(prior?.packPrice)||0);
+      const position=Number.isSafeInteger(prior?.position)?Math.min(Math.max(0,prior.position),remaining.length):remaining.length;
+      remaining.splice(position,0,{...row,packages:count,packPrice:price});
+    }
+  }
+  if(remaining.length>500)throw Error('В заказе слишком много строк.');
+  return {restoreOriginal:true,remaining,followUpLines,deferredDetails};
 }
 
 function restoreDeferredAfterPayment(order,stash) {

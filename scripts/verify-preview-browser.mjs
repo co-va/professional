@@ -2539,9 +2539,8 @@ try {
   await linkedDocument.locator('[data-order-action="selection"]').click();
   assert.equal(await desktopPage.locator('[data-order-selection-undo]').textContent(),'Вернуть');
   await desktopPage.locator('[data-order-selection-undo]').click();
-  await desktopPage.getByText('Позиции вернутся в исходный заказ № 000001',{exact:false}).waitFor({state:'visible'});
-  await desktopPage.locator('[data-linked-selection-confirm]').click();
   await linkedControl.waitFor({state:'detached'});
+  assert.equal(await desktopPage.locator('[data-linked-selection-confirm]').count(),0,'Returning selected lines does not open a second dialog');
   assert.equal(await desktopOrder.count(),1,'Undo returns to the existing original document, not a duplicate');
   assert.deepEqual(reconciliationFixture.lines.map(row=>[row.itemId,row.packages,row.packPrice]),
     [['smoke-stock-a',2,130],['smoke-stock-b',1,155]]);
@@ -2557,7 +2556,6 @@ try {
   await linkedDocument.locator('[data-order-document-select]').first().check();
   await linkedDocument.locator('[data-order-action="selection"]').click();
   await desktopPage.locator('[data-order-selection-undo]').click();
-  await desktopPage.locator('[data-linked-selection-confirm]').click();
   await linkedControl.waitFor({state:'detached'});
   assert.ok(!smokeStock.orders.some(row=>row.parentOrderId===reconciliationId));
   assert.equal(reconciliationFixture.lines.find(row=>row.itemId==='smoke-stock-a')?.packages,2,
