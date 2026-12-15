@@ -1,0 +1,28 @@
+name: Verify working Professional deployment
+on:
+  push:
+    branches: [verify/main-order-deployment]
+permissions:
+  contents: read
+jobs:
+  verify-live:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 7
+    steps:
+      - name: Confirm exact deployed frontend without writing any orders
+        shell: bash
+        run: |
+          set -euo pipefail
+          host=https://prof.va-tools.ru
+          expected=/assets/e7e28b14ee82d4f92f13/
+          for attempt in $(seq 1 36); do
+            if curl -fsS --max-time 10 -H 'Cache-Control: no-cache' "$host/?release-check=$GITHUB_RUN_ID-$attempt" -o main.html; then
+              echo "Served assets: $(grep -oE '/assets/[0-9a-f]{20}/' main.html | sort -u | xargs)"
+              if grep -Fq "$expected" main.html; then
+                echo "Verified current Professional frontend $expected"
+                exit 0
+              fi
+            fi
+            sleep 7
+          done
+          exit 1
