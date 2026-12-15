@@ -1,3 +1,4 @@
+import { planExistingOrderRecovery } from '../backend/inventory/existing-order-recovery.mjs';
 import { planOrderDisposition } from '../backend/inventory/order-disposition.mjs';
 import './ci/desktop-table-enter-smoke.mjs';
 import assert from 'node:assert/strict';
@@ -592,7 +593,7 @@ try {
         assert.equal(body.mode,'restore');
         assert.equal(body.parentOrderId,source.orderId);
         assert.equal(body.expectedUpdatedAt,child.updatedAt);
-        const plan=planOrderDisposition({stage:'adjust-follow-up',mode:'restore',order:source,followUp:child,
+        const plan=planExistingOrderRecovery({order:source,followUp:child,
           entries:body.lineIds.map(lineId=>({lineId})),details:[]});
         source.lines=plan.remaining;source.followUpOrderId='';
         source.total=plan.remaining.reduce((sum,row)=>sum+row.packages*row.packPrice,0);
