@@ -82,7 +82,7 @@ jobs:
         run: |
           set -euo pipefail
           git merge-base --is-ancestor "$BASE_SHA" "$HEAD_SHA"
-          expected="$(printf '%s\n' '.github/workflows/professional-release.yml' 'backend/inventory/order-disposition.mjs' 'core/inventory/order-list-formation.js' 'core/inventory/orders.js' 'core/inventory/service.js' 'scripts/ci/inventory-invoice-prices-smoke.mjs' 'scripts/ci/inventory-order-carryover-smoke.mjs' 'scripts/ci/inventory-purchase-order-smoke.mjs' 'scripts/ci/order-disposition-smoke.mjs' 'scripts/ci/order-list-formation-smoke.mjs' 'scripts/guard-shared-ui.mjs' 'ui/inputs/keyboard-runtime.js' 'ui/lists/inline-editor.js' 'ui/selection/segment-control.css' 'ui/v2/v2.css' | LC_ALL=C sort)"
+          expected="$(printf '%s\n' '.github/workflows/professional-release.yml' 'backend/inventory/order-disposition.mjs' 'core/inventory/order-list-formation.js' 'core/inventory/orders.js' 'core/inventory/service.js' 'scripts/ci/inventory-invoice-prices-smoke.mjs' 'scripts/ci/inventory-order-carryover-smoke.mjs' 'scripts/ci/inventory-purchase-order-smoke.mjs' 'scripts/ci/order-disposition-smoke.mjs' 'scripts/ci/order-list-formation-smoke.mjs' 'scripts/guard-shared-ui.mjs' 'scripts/verify-preview-browser.mjs' 'ui/inputs/keyboard-runtime.js' 'ui/lists/inline-editor.js' 'ui/selection/segment-control.css' 'ui/v2/v2.css' | LC_ALL=C sort)"
           actual="$(git diff --name-only --no-renames "$BASE_SHA" "$HEAD_SHA" | LC_ALL=C sort)"
           test "$actual" = "$expected"
       - uses: actions/setup-node@v4
