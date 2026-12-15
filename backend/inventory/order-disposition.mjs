@@ -102,22 +102,49 @@ function undoOrderDeferral(order,followUp,childLineId,details=[]) {
 }
 
 
+function restoreReviewedDeferral(order,followUp,selected,review,details) {
+  const relevant=details.filter(row=>row.itemId===selected.itemId);
+  const proof=relevant.length===1?relevant[0]:null;
+  const count=Number(selected.packages),price=review?.packPrice;
+  const match=followUp.lines.filter(row=>row.itemId===selected.itemId);
+  // Older deferrals retained only item, status and count. Do not mix with
+  // a shortage, a newly recorded transfer, or an ambiguous article.
+  if(!proof||proof.kind!=='unavailable'||proof.undoSource||Number(proof.amount)!==0||
+    !qty(count)||proof.packages!==count||review?.packages!==count||match.length!==1||
+    !Number.isFinite(price)||price<=0||price>100000000||Math.abs(price*100-Math.round(price*100))>1e-6||
+    Number(selected.packPrice)>0&&Number(selected.packPrice)!==price)
+    throw Error('Состав или цена позиции изменились. Допзаказ не изменён.');
+  const remaining=order.lines.map(row=>({...row}));
+  const inRoot=remaining.find(row=>key(row)===key(selected));
+  if(inRoot){
+    if(Number(inRoot.packPrice)!==price||txt(inRoot.unit)!==txt(selected.unit)||
+      Number(inRoot.packageSize||0)!==Number(selected.packageSize||0)||!qty(Number(inRoot.packages)+count))
+      throw Error('Цена или количество в заказе не совпадает. Допзаказ не изменён.');
+    inRoot.packages=Number(inRoot.packages)+count;
+  }else remaining.push({...selected,packPrice:price});
+  return {remaining,followUpLines:followUp.lines.filter(row=>lineId(row)!==lineId(selected)),
+    deferredDetails:details.filter(row=>row!==proof)};
+}
+
 function adjustFollowUp(order,followUp,entries,details,mode) {
   if(!['formed','paid','received'].includes(order?.status)||followUp?.status!=='formed'||
     order.orderId!==followUp.parentOrderId||!txt(order.supplier)||order.supplier!==followUp.supplier)
     throw Error('Изменять можно только неоплаченный допзаказ.');
-  if(!Array.isArray(entries)||!entries.length||entries.length>500||!['restore','remove'].includes(mode))
+  if(!Array.isArray(entries)||!entries.length||entries.length>500||!['restore','restore-reviewed','remove'].includes(mode))
     throw Error('Выберите позиции в допзаказе.');
   const ids=new Set(entries.map(entry=>txt(entry?.lineId)));
   const selected=followUp.lines.filter(row=>ids.has(lineId(row)));
   if(ids.size!==entries.length||selected.length!==ids.size)throw Error('Позиции изменились. Откройте допзаказ заново.');
-  if(mode==='restore'){
+  if(mode!=='remove'){
     if(order.status!=='formed')throw Error('Исходный заказ уже оплачен. Позицию можно только удалить из допзаказа.');
     let next={...order,lines:order.lines.map(row=>({...row}))};
     let child={...followUp,lines:followUp.lines.map(row=>({...row}))};
     let evidence=details;
     for(const row of selected){
-      const result=undoOrderDeferral(next,child,lineId(row),evidence);
+      const review=entries.find(entry=>txt(entry.lineId)===lineId(row))?.reviewed;
+      const result=mode==='restore-reviewed'&&review?
+        restoreReviewedDeferral(next,child,row,review,evidence):
+        undoOrderDeferral(next,child,lineId(row),evidence);
       next={...next,lines:result.remaining};
       child={...child,lines:result.followUpLines};
       evidence=result.deferredDetails;
