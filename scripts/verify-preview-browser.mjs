@@ -2556,7 +2556,12 @@ try {
   assert.equal(await formedDocument.locator('[data-order-select-all]').count(),1);
   await mobileLinked.locator('[data-order-document-select]').first().check();
   await formedDocument.locator('[data-order-action="selection"]').click();
-  assert.ok(await page.locator('[data-order-selection-undo]').isDisabled(),'A received original cannot accept a restored line');
+  assert.equal(await page.locator('.people-action-menu').filter({has:page.locator('[data-order-selection-undo]')}).locator('p').count(),0,'The action selector contains no technical notices');
+  await page.locator('[data-order-selection-undo]').click();
+  await page.getByText('Исходный заказ уже оплачен. Позиции остались в допзаказе.',{exact:true}).waitFor({state:'visible'});
+  assert.equal(await page.locator('[data-linked-selection-confirm]').count(),0,'A received original cannot accept a restored line');
+  await page.locator('.modal-backdrop').filter({hasText:'Исходный заказ уже оплачен. Позиции остались в допзаказе.'}).locator('[data-modal-close]').click();
+  await formedDocument.locator('[data-order-action="selection"]').click();
   await page.locator('[data-order-selection-delete]').click();
   await page.locator('[data-linked-selection-back]').click();
   assert.equal(await mobileLinked.locator('[data-order-document-select]').count(),2,'Cancelling preserves both linked lines');

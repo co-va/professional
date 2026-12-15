@@ -1697,12 +1697,12 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null) {
     });
     render();
   };
-  const receiptHint=line=>{
+  const receiptHint=(line,{includeUnavailable=true}={})=>{
     const saved=current(), id=line.lineId;
     const edit=receivingEdits.get(id)||saved?.receiptDetails?.differences?.find(row=>row.lineId===id);
     if(edit?.replacementItemId)return 'Вместо '+line.name+' — '+(getInventoryItem(edit.replacementItemId)?.name||edit.replacementName||'замена');
     if(edit)return 'Недовоз · '+amount(edit.packages)+' шт.';
-    return (saved?.deferredDetails||[]).filter(row=>row.itemId===line.itemId)
+    return (saved?.deferredDetails||[]).filter(row=>row.itemId===line.itemId&&(includeUnavailable||row.kind!=='unavailable'))
       .map(row=>(row.kind==='unavailable'?'Нет':'Недовоз')+' · '+amount(row.packages)+' шт.').join(' / ');
   };
 
@@ -2287,10 +2287,11 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null) {
         const columns=[
           {key:'select',label:'№',render:({line,index})=>lineControls(line,index).check||escapeHtml(String(index+1))},
           {key:'identity',label:'Позиция',render:({line,index})=>{
-            const {hint,name}=lineControls(line,index);
-            const ref=orderLineArticle(line),article=ref.sku||ref.barcode||'';
+            const {hint:status,name}=lineControls(line,index);
+            const ref=orderLineArticle(line),article=ref.sku?'Арт. '+ref.sku:ref.barcode?'Штрихкод '+ref.barcode:'';
+            const hint=article?receiptHint(line,{includeUnavailable:false}):status;
             const label='<strong>'+escapeHtml(name)+'</strong>'+
-              (hint?'<span data-order-line-result>'+escapeHtml(hint)+'</span>':article?'<span data-order-article-label>'+escapeHtml('Арт. '+article)+'</span>':'');
+              (hint?'<span data-order-line-result>'+escapeHtml(hint)+'</span>':article?'<span data-order-article-label>'+escapeHtml(article)+'</span>':'');
             return editableReceiving()||isDraftOrder(order)
               ?'<button type="button" class="stock-mobile-identity" data-order-mobile-replace="'+index+'" aria-label="'+escapeHtml(name)+'">'+label+'</button>'
               :'<div class="stock-mobile-identity">'+label+'</div>';
@@ -2433,19 +2434,22 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null) {
     const canMove=!linked&&canTransfer(fresh)&&(usesLinkedTransfer(fresh)||indexes.size<draft.length);
     const popup=mountModal(anchor,modal('<div class="people-action-menu">'+
       (canMove?button('Перенести',{variant:'secondary',data:'data-order-selection-transfer'}):'')+
-      (linked?button('Вернуть',{variant:'secondary',disabled:!canRestore,data:'data-order-selection-undo'}):'')+
-      button('Удалить',{variant:'delete-outline',disabled:linked&&!linkedReady,className:'ui-action-delete-text',data:'data-order-selection-delete'})+
-      (linked&&!linkedReady?'<p>Сервер пока не поддерживает изменение допзаказа.</p>':
-        linked&&!canRestore?(getInventoryOrder(fresh.parentOrderId)?.status!=='formed'?
-          '<p>Исходный заказ уже оплачен или получен. Вернуть позиции нельзя.</p>':
-          '<p>У выбранных позиций не сохранились данные переноса. Они останутся в допзаказе.</p>'):'')+'</div>',
+      (linked?button('Вернуть',{variant:'secondary',data:'data-order-selection-undo'}):'')+
+      button('Удалить',{variant:'delete-outline',disabled:linked&&!linkedReady,className:'ui-action-delete-text',data:'data-order-selection-delete'})+'</div>',
       {variant:'x',xRole:'action',title:'Действия с выбранными позициями',surface:'app',className:'people-action-popup'}));
     const matches=()=>canSelectOrderLines()&&!busy&&indexes.size===selectedLines.size&&[...indexes].every(index=>selectedLines.has(index));
     popup?.querySelector('[data-order-selection-transfer]')?.addEventListener('click',()=>{
       if(matches()){popup.v2Close?.();void transferSelection();}
     });
     popup?.querySelector('[data-order-selection-undo]')?.addEventListener('click',()=>{
-      if(canRestore&&matches()&&!pending){popup.v2Close?.();confirmLinkedSelection(fresh,ids,'restore');}
+      if(!matches()||pending)return;
+      popup.v2Close?.();
+      if(canRestore){confirmLinkedSelection(fresh,ids,'restore');return;}
+      const parent=getInventoryOrder(fresh.parentOrderId);
+      const message=!linkedReady?'Возврат пока недоступен. Позиции не изменены.':
+        parent?.status==='paid'||parent?.status==='received'?'Исходный заказ уже оплачен. Позиции остались в допзаказе.':
+        'Не удалось восстановить исходные позиции. Они остались в допзаказе.';
+      openNotice({title:'Не удалось вернуть',message});
     });
     popup?.querySelector('[data-order-selection-delete]')?.addEventListener('click',()=>{
       if(!matches()||pending)return;
