@@ -362,3 +362,11 @@ assert.throws(()=>planOrderDisposition({...projection,details:[{...aggregateOnly
 assert.throws(()=>planOrderDisposition({...projection,details:aggregateOnly,mode:'restore-reviewed',entries:[{lineId:'c-0',reviewed:{packages:2,packPrice:47}}]}),/Состав или цена/);
 assert.throws(()=>planOrderDisposition({...projection,order:{...projection.order,status:'paid'},details:aggregateOnly,mode:'restore-reviewed',entries:reviewed}),/уже оплачен/);
 console.log('PASS: aggregate-only deferrals use a reviewed price atomically; shortages, paid orders and invented quantities remain blocked');
+
+const withoutPrice=[{lineId:'c-0',reviewed:{packages:3,packPrice:0}}];
+const noPriceReturn=planOrderDisposition({...projection,details:aggregateOnly,mode:'restore-reviewed',entries:withoutPrice});
+assert.deepEqual(noPriceReturn.remaining.map(row=>[row.itemId,row.packages,row.packPrice]),[['a',3,0]]);
+const mergePriced=planOrderDisposition({...projection,order:{...projection.order,lines:[{...orderForUndo.lines[0],packages:1}]},
+  details:aggregateOnly,mode:'restore-reviewed',entries:withoutPrice});
+assert.deepEqual(mergePriced.remaining.map(row=>[row.packages,row.packPrice]),[[4,47]]);
+console.log('PASS: an unpaid order can recover quantities with no price, without rewriting an existing line’s price');

@@ -111,15 +111,17 @@ function restoreReviewedDeferral(order,followUp,selected,review,details) {
   // a shortage, a newly recorded transfer, or an ambiguous article.
   if(!proof||proof.kind!=='unavailable'||proof.undoSource||Number(proof.amount)!==0||
     !qty(count)||proof.packages!==count||review?.packages!==count||match.length!==1||
-    !Number.isFinite(price)||price<=0||price>100000000||Math.abs(price*100-Math.round(price*100))>1e-6||
+    !Number.isFinite(price)||price<0||price>100000000||Math.abs(price*100-Math.round(price*100))>1e-6||
     Number(selected.packPrice)>0&&Number(selected.packPrice)!==price)
     throw Error('Состав или цена позиции изменились. Допзаказ не изменён.');
   const remaining=order.lines.map(row=>({...row}));
   const inRoot=remaining.find(row=>key(row)===key(selected));
   if(inRoot){
-    if(Number(inRoot.packPrice)!==price||txt(inRoot.unit)!==txt(selected.unit)||
+    // This is an unpaid order. Adding units must not change the price
+    // of a line already present in the source.
+    if(txt(inRoot.unit)!==txt(selected.unit)||
       Number(inRoot.packageSize||0)!==Number(selected.packageSize||0)||!qty(Number(inRoot.packages)+count))
-      throw Error('Цена или количество в заказе не совпадает. Допзаказ не изменён.');
+      throw Error('Упаковка или количество в заказе не совпадает. Допзаказ не изменён.');
     inRoot.packages=Number(inRoot.packages)+count;
   }else remaining.push({...selected,packPrice:price});
   return {remaining,followUpLines:followUp.lines.filter(row=>lineId(row)!==lineId(selected)),

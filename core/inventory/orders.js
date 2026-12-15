@@ -2415,11 +2415,10 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null) {
     if(!ids.length)return;
     const restore=mode!=='remove', label=restore?'Вернуть':'Удалить';
     const target=restore?escapeHtml(orderNumber(saved.parentOrderId)):'';
-    const copy=reviewed.length?'При переносе прежняя цена не сохранилась. Проверь количество и цену перед возвратом в заказ № '+target+'.':
+    const copy=reviewed.length?'Выбранные позиции вернутся в заказ № '+target+'.':
       restore?'Позиции вернутся в исходный заказ № '+target+' с прежними ценами и количеством.':
       'Позиции исчезнут из допзаказа и не вернутся в исходный заказ.';
-    const terms=reviewed.length?'<ul>'+reviewed.map(row=>'<li>'+escapeHtml(row.name+': '+amount(row.packages)+' шт. × '+rubles(row.packPrice))+'</li>').join('')+'</ul>':'';
-    const confirm=mountModal(document.body,modal('<p>'+copy+' Выбрано: '+amount(ids.length)+' поз.</p>'+terms+
+    const confirm=mountModal(document.body,modal('<p>'+copy+' Выбрано: '+amount(ids.length)+' поз.</p>'+
       '<p class="form-error" data-linked-selection-error role="alert"></p>'+
       actionBlock(button('Отмена',{variant:'secondary',data:'data-linked-selection-back'})+
         button(label,{variant:restore?'secondary':'delete-outline',data:'data-linked-selection-confirm'})),
@@ -2496,8 +2495,8 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null) {
               !!(line.sku||line.barcode)&&(!line.sku||candidate.sku===line.sku)&&(!line.barcode||candidate.barcode===line.barcode);
             return identityMatches?{...line,packPrice:candidate.packPrice}:line;
           });
-        if(reviewed.length&&reviewed.every(line=>Number(line.packPrice)>0)){
-          confirmLinkedSelection(saved,ids,'restore-reviewed',{reviewed:reviewed.map(line=>({...line,packPrice:Number(line.packPrice)})),
+        if(reviewed.length){
+          confirmLinkedSelection(saved,ids,'restore-reviewed',{reviewed:reviewed.map(line=>({...line,packPrice:Number(line.packPrice)||0})),
             expectedParentUpdatedAt:parent.updatedAt});
           return;
         }
