@@ -6,6 +6,7 @@ import { planConsumptionGroup, projectConsumptionGroups } from './consumption-gr
 import { planSupplierCatalogDate, projectSupplierCatalogLinks } from './supplier-catalog-date-plan.mjs';
 import { planSupplierCatalogEdit } from './supplier-catalog-edit-plan.mjs';
 import { planOrderDisposition } from './order-disposition.mjs';
+import { planExistingOrderRecovery } from './existing-order-recovery.mjs';
 import { planPurchaseOrderChange } from './purchase-order-change-plan.mjs';
 import { planStockSupplierOffer } from './stock-supplier-offer-plan.mjs';
 import { planStockRanks } from './stock-ranks-plan.mjs';
@@ -90,7 +91,9 @@ export function createPurchaseOrderPlanHandler(){
       }
       const {intent,revision,facts}=JSON.parse(Buffer.concat(data).toString('utf8'));
       if(!/^[a-f0-9]{64}$/.test(revision??'')||!facts||typeof intent!=='string'||!Object.hasOwn(planners,intent))throw Error('Некорректный запрос заказа.');
-      return send(200,{revision,plan:planners[intent](facts)});
+      const recoverPreviewOrder=intent==='purchase-order-deferral'&&facts.stage==='adjust-follow-up'&&facts.mode==='restore'&&
+        req.headers['x-professional-order-plan-vhost']==='professional-volokovykh.msk1.amvera.tech';
+      return send(200,{revision,plan:recoverPreviewOrder?planExistingOrderRecovery(facts):planners[intent](facts)});
     }catch(error){return send(400,{message:error instanceof Error?error.message:'Некорректный запрос заказа.'});}
   };
 }
