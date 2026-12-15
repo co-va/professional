@@ -176,7 +176,7 @@ for (const name of [
 assert.doesNotMatch(orderSource, /<style|\.css'|\.css"/, 'Orders must not invent styles');
 assert.match(orderSource,/const title='Заказы';/);
 assert.match(orderSource, /variant: 'q'/);
-assert.match(orderSource, /status === 'formed'/);
+assert.match(orderSource, /status\s*===\s*'formed'/);
 const supplierStart = orderSource.indexOf('const orderNumber =');
 const supplierEnd = orderSource.indexOf('const headSearch =', supplierStart);
 assert.ok(supplierStart >= 0 && supplierEnd > supplierStart);
