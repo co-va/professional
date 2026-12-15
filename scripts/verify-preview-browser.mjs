@@ -2558,10 +2558,10 @@ try {
   await formedDocument.locator('[data-order-action="selection"]').click();
   assert.equal(await page.locator('.people-action-menu').filter({has:page.locator('[data-order-selection-undo]')}).locator('p').count(),0,'The action selector contains no technical notices');
   await page.locator('[data-order-selection-undo]').click();
-  await page.getByText('Исходный заказ уже оплачен. Позиции остались в допзаказе.',{exact:true}).waitFor({state:'visible'});
+  const linkedActionError=formedDocument.locator('[data-order-z-edit-error]');
+  await linkedActionError.waitFor({state:'visible'});
+  assert.equal(await linkedActionError.textContent(),'Исходный заказ уже оплачен. Позиции остались в допзаказе.');
   assert.equal(await page.locator('[data-linked-selection-confirm]').count(),0,'A received original cannot accept a restored line');
-  await page.locator('.modal-backdrop').filter({hasText:'Исходный заказ уже оплачен. Позиции остались в допзаказе.'}).click({position:{x:4,y:4}});
-  await page.getByText('Исходный заказ уже оплачен. Позиции остались в допзаказе.',{exact:true}).waitFor({state:'hidden'});
   await formedDocument.locator('[data-order-action="selection"]').click();
   await page.locator('[data-order-selection-delete]').click();
   await page.locator('[data-linked-selection-back]').click();

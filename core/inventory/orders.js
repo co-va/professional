@@ -2449,7 +2449,7 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null) {
       const message=!linkedReady?'Возврат пока недоступен. Позиции не изменены.':
         parent?.status==='paid'||parent?.status==='received'?'Исходный заказ уже оплачен. Позиции остались в допзаказе.':
         'Не удалось восстановить исходные позиции. Они остались в допзаказе.';
-      openNotice({title:'Не удалось вернуть',message});
+      showError(message);
     });
     popup?.querySelector('[data-order-selection-delete]')?.addEventListener('click',()=>{
       if(!matches()||pending)return;
