@@ -572,6 +572,19 @@ try {
         order.note=body.note;order.updatedAt='2026-01-03T11:00:00Z';
         return r.fulfill({status:200,json:smokeStock});
       }
+      if(combinedFixture&&url.pathname.endsWith('/inventory/orders/77881234-9abc-4def-8123-123456789ab92/line-availability')&&r.request().method()==='PATCH'){
+        const order=smokeStock.orders.find(row=>row.orderId==='77881234-9abc-4def-8123-123456789ab92');
+        const command=r.request().postDataJSON();
+        assert.equal(command.expectedUpdatedAt,order.updatedAt);
+        assert.ok(command.changes.length);
+        for(const change of command.changes){
+          assert.deepEqual(Object.keys(change).sort(),['availability','lineId']);
+          const line=order.lines.find(row=>row.lineId===change.lineId);
+          assert.ok(line);line.availability=change.availability;
+        }
+        order.updatedAt=new Date(Date.parse(order.updatedAt)+1000).toISOString();
+        return r.fulfill({status:200,json:smokeStock});
+      }
       if(combinedFixture&&url.pathname.endsWith('/inventory/orders/77881234-9abc-4def-8123-123456789ab91/defer')&&r.request().method()==='POST'){
         const source=smokeStock.orders.find(row=>row.orderId==='77881234-9abc-4def-8123-123456789ab91');
         const body=r.request().postDataJSON();
@@ -2496,11 +2509,28 @@ try {
     lines:[{id:'p-a',lineId:'p-a',itemId:'smoke-stock-a',name:'Тестовый краситель',unit:'г',packages:2,packPrice:130,offerId:'combined-offer-a',sku:'SUPPLIER-A-123'},
       {id:'p-b',lineId:'p-b',itemId:'smoke-stock-b',name:'Тестовый оксидант',unit:'мл',packages:1,packPrice:155}],
   };
-  smokeStock.orders.push(reconciliationFixture);
+  const oneListFixture={...structuredClone(reconciliationFixture),orderId:'77881234-9abc-4def-8123-123456789ab92',
+    draftListSupported:true,displayNumber:'042',lines:reconciliationFixture.lines.map(row=>({...row,availability:'active'}))};
+  smokeStock.orders.push(reconciliationFixture,oneListFixture);
   await desktopPage.reload({waitUntil:'domcontentloaded'});
   await desktopShell.locator('[data-v2-root-item="inventory"]').waitFor({state:'visible'});
   if(!await ordersNav.isVisible()&&!await desktopPage.locator('[data-inventory-orders-list]').isVisible())await desktopShell.locator('[data-v2-root-item="inventory"]').click();
   if(!await desktopPage.locator('[data-inventory-orders-list]').isVisible())await ordersNav.click();
+  await desktopPage.locator('[data-inventory-order="'+oneListFixture.orderId+'"]').click();
+  const sameListSwitch=desktopOrder.locator('[data-formation-views]');
+  await desktopOrder.locator('[data-order-z-defer="0"]').click();
+  await sameListSwitch.getByRole('button',{name:'Допзаказ'}).waitFor({state:'visible'});
+  assert.deepEqual(oneListFixture.lines.map(row=>[row.lineId,row.availability]),[['p-a','deferred'],['p-b','active']]);
+  await sameListSwitch.getByRole('button',{name:'Допзаказ'}).click();
+  assert.match(await desktopOrder.locator('[data-order-document-number]').textContent(),/000042/);
+  assert.equal(await desktopOrder.locator('tbody tr').count(),1);
+  await desktopOrder.locator('[data-order-document-select]').first().check();
+  await desktopOrder.locator('[data-order-action="selection"]').click();
+  await desktopPage.getByRole('button',{name:'Вернуть',exact:true}).click();
+  await sameListSwitch.waitFor({state:'detached'});
+  assert.deepEqual(oneListFixture.lines.map(row=>[row.lineId,row.availability]),[['p-a','active'],['p-b','active']]);
+  assert.equal(smokeStock.orders.filter(row=>row.parentOrderId===oneListFixture.orderId).length,0);
+  await desktopOrder.evaluate(node=>node.v2Close?.());
   await desktopPage.locator('[data-inventory-order="'+reconciliationId+'"]').click();
   const draftChecks=desktopOrder.locator('[data-order-document-select]');
   assert.equal(await draftChecks.count(),2,'A numbered unpaid order shows all row checkboxes, even without the optional flag');
