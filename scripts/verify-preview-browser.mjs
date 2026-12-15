@@ -2560,7 +2560,8 @@ try {
   await page.locator('[data-order-selection-undo]').click();
   await page.getByText('Исходный заказ уже оплачен. Позиции остались в допзаказе.',{exact:true}).waitFor({state:'visible'});
   assert.equal(await page.locator('[data-linked-selection-confirm]').count(),0,'A received original cannot accept a restored line');
-  await page.locator('.modal-backdrop').filter({hasText:'Исходный заказ уже оплачен. Позиции остались в допзаказе.'}).locator('[data-modal-close]').click();
+  await page.locator('.modal-backdrop').filter({hasText:'Исходный заказ уже оплачен. Позиции остались в допзаказе.'}).click({position:{x:4,y:4}});
+  await page.getByText('Исходный заказ уже оплачен. Позиции остались в допзаказе.',{exact:true}).waitFor({state:'hidden'});
   await formedDocument.locator('[data-order-action="selection"]').click();
   await page.locator('[data-order-selection-delete]').click();
   await page.locator('[data-linked-selection-back]').click();
