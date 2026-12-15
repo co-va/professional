@@ -2520,8 +2520,8 @@ try {
   await linkedControl.click();
   await desktopOrderSwitch.getByRole('button',{name:'Допзаказ',pressed:true}).waitFor({state:'visible'});
   assert.equal(await desktopOrder.count(),1,'Switching replaces the order rather than opening a new screen on top');
-  await desktopOrderSwitch.getByRole('button',{name:'Исходный',exact:true}).click();
-  await desktopOrderSwitch.getByRole('button',{name:'Исходный',pressed:true}).waitFor({state:'visible'});
+  await desktopOrderSwitch.getByRole('button',{name:'Заказ',exact:true}).click();
+  await desktopOrderSwitch.getByRole('button',{name:'Заказ',pressed:true}).waitFor({state:'visible'});
   await linkedControl.click();
   const linkedDocument=desktopOrder.last();
   await desktopOrderSwitch.getByRole('button',{name:'Допзаказ',pressed:true}).waitFor({state:'visible'});
@@ -2561,8 +2561,8 @@ try {
   const mobileOrderSwitch=formedDocument.locator('[data-order-document-switch]');
   await mobileOrderSwitch.getByRole('button',{name:'Допзаказ',pressed:true}).waitFor({state:'visible'});
   assert.equal(await mobileOrderSwitch.evaluate(node=>node.previousElementSibling?.dataset.orderAction),'add','Mobile uses the same switch next to plus');
-  await mobileOrderSwitch.getByRole('button',{name:'Исходный',exact:true}).click();
-  await mobileOrderSwitch.getByRole('button',{name:'Исходный',pressed:true}).waitFor({state:'visible'});
+  await mobileOrderSwitch.getByRole('button',{name:'Заказ',exact:true}).click();
+  await mobileOrderSwitch.getByRole('button',{name:'Заказ',pressed:true}).waitFor({state:'visible'});
   await mobileOrderSwitch.getByRole('button',{name:'Допзаказ',exact:true}).click();
   await mobileOrderSwitch.getByRole('button',{name:'Допзаказ',pressed:true}).waitFor({state:'visible'});
   for(const width of [320,390]){

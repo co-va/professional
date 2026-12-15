@@ -2389,12 +2389,12 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null) {
     const source=order.parentOrderId?getInventoryOrder(order.parentOrderId):order;
     const supplement=order.parentOrderId?order:getInventoryOrder(order.followUpOrderId);
     if(!source?.orderId||!supplement?.orderId||supplement.parentOrderId!==source.orderId)return [];
-    return [{value:source.orderId,label:'Исходный'},{value:supplement.orderId,label:'Допзаказ'}];
+    return [{value:source.orderId,label:'Заказ'},{value:supplement.orderId,label:'Допзаказ'}];
   };
   const linkedOrderSwitch=order=>{
     const pair=linkedOrderPair(order);
     return pair.length?'<div data-order-document-switch>'+
-      segmentControl(pair,{value:order.orderId,aria:'Исходный заказ и допзаказ'})+'</div>':'';
+      segmentControl(pair,{value:order.orderId,aria:'Заказ и допзаказ'})+'</div>':'';
   };
   const bindLinkedOrderSwitch=rows=>{
     for(const row of rows)row.querySelector('[data-order-document-switch]')?.addEventListener('click',async event=>{
