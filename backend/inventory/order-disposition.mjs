@@ -6,12 +6,11 @@ const qty=value=>Number.isSafeInteger(value)&&value>0&&value<=100000;
 // Rules live here; persistence must apply the plan in one transaction.
 export function planOrderDisposition({stage,order,followUp=null,entries,stockItems=[],line,details,paymentStash,mode}){
   if(stage==='adjust-follow-up')return adjustFollowUp(order,followUp,entries,Array.isArray(details)?details:[],mode);
-  if(stage==='undo')return undoOrderDeferral(order,followUp,line,details);
+  if(stage==='undo'&&['paid','received'].includes(order?.status))return removeLinkedLineAfterPayment(order,followUp,line,details);
   if(stage==='restore-after-payment')return restoreDeferredAfterPayment(order,paymentStash);
-  if(stage!=='before-payment'&&stage!=='receipt')throw Error('Неизвестный этап заказа.');
-  const received=stage==='receipt';
-  if(order?.status!==(received?'paid':'formed')||!txt(order.orderId)||!txt(order.supplier)||
-    (received&&!txt(order.financeOperationId)))throw Error('Заказ изменился. Откройте его заново.');
+  if(stage!=='receipt')throw Error('Неизвестный этап заказа.');
+  if(order?.status!=='paid'||!txt(order.orderId)||!txt(order.supplier)||!txt(order.financeOperationId))
+    throw Error('Заказ изменился. Откройте его заново.');
   if(followUp&&(followUp.status!=='formed'||followUp.parentOrderId!==order.orderId||followUp.supplier!==order.supplier))
     throw Error('Связанный допзаказ уже изменён.');
   if(!Array.isArray(entries)||!entries.length||entries.length>500)throw Error('Выберите позиции для переноса.');
@@ -28,17 +27,15 @@ export function planOrderDisposition({stage,order,followUp=null,entries,stockIte
     const id=txt(entry?.lineId),line=originals.get(id),packages=Number(entry?.packages);
     const replacementId=txt(entry?.replacementItemId);
     if(!line||missing.has(id)||!qty(packages)||packages>Number(line.packages))throw Error('Проверьте количество для переноса.');
-    if(replacementId&&(!received||replacementId===line.itemId||!stock.has(replacementId)))throw Error('Укажите фактически полученный товар.');
+    if(replacementId&&(replacementId===line.itemId||!stock.has(replacementId)))throw Error('Укажите фактически полученный товар.');
     missing.set(id,{packages,replacementId});
   }
   const next=(followUp?.lines||[]).map(line=>({...line}));
   const rowByKey=new Map(next.map(line=>[key(line),line]));
   const remaining=[],actual=[],claims=[],differences=[];
-  let position=-1;
   for(const [id,line] of originals){
-    position++;
     const absent=missing.get(id), left=Number(line.packages)-(absent?.packages??0);
-    if(left>0)(received?actual:remaining).push({...line,id,packages:left});
+    if(left>0)actual.push({...line,id,packages:left});
     if(!absent)continue;
     const k=key(line), target=rowByKey.get(k);
     if(target){
@@ -51,15 +48,14 @@ export function planOrderDisposition({stage,order,followUp=null,entries,stockIte
       next.push(addition);rowByKey.set(k,addition);
     }
     const replacement=stock.get(absent.replacementId);
-    const amount=received&&!replacement?Math.round(Number(line.packPrice)*absent.packages*100)/100:0;
+    const amount=!replacement?Math.round(Number(line.packPrice)*absent.packages*100)/100:0;
     differences.push({lineId:id,itemId:line.itemId,name:line.name,packages:absent.packages,
-      kind:received?'shortage':'unavailable',amount,
-      ...(!received?{undoSource:{...line,position,packages:absent.packages}}:{}),
+      kind:'shortage',amount,
       ...(replacement?{replacementItemId:replacement.itemId,replacementName:replacement.name}:{})});
     if(replacement)actual.push({id:'replacement:'+id,itemId:replacement.itemId,name:replacement.name,
       unit:replacement.unit,packages:absent.packages,packPrice:Number(line.packPrice),packageSize:replacement.packageQuantity||0,
       sku:replacement.sku||'',barcode:replacement.barcode||'',expectedLineId:id});
-    else if(received)claims.push({lineId:id,itemId:line.itemId,packages:absent.packages,packPrice:Number(line.packPrice),amount,reason:'Недовоз'});
+    else claims.push({lineId:id,itemId:line.itemId,packages:absent.packages,packPrice:Number(line.packPrice),amount,reason:'Недовоз'});
   }
   if(next.length>500)throw Error('В допзаказе слишком много строк.');
   return {remaining,actual,claims,differences,followUp:{
@@ -68,45 +64,24 @@ export function planOrderDisposition({stage,order,followUp=null,entries,stockIte
   }};
 }
 
-function undoOrderDeferral(order,followUp,childLineId,details=[]) {
-  if(!['formed','paid','received'].includes(order?.status)||followUp?.status!=='formed'||order.orderId!==followUp.parentOrderId||
+function removeLinkedLineAfterPayment(order,followUp,childLineId,details=[]) {
+  if(!['paid','received'].includes(order?.status)||followUp?.status!=='formed'||order.orderId!==followUp.parentOrderId||
     !txt(order.supplier)||order.supplier!==followUp.supplier)throw Error('Позиции можно убрать только из неоплаченного допзаказа.');
   const selected=followUp.lines.find(row=>lineId(row)===txt(childLineId));
   if(!selected)throw Error('Позиция изменилась. Откройте допзаказ заново.');
-  if(order.status!=='formed'){
-    const followUpLines=followUp.lines.filter(row=>lineId(row)!==txt(childLineId));
-    const remainingDetails=details.filter(row=>row.undoSource?key(row.undoSource)!==key(selected):
+  const followUpLines=followUp.lines.filter(row=>lineId(row)!==txt(childLineId));
+  const remainingDetails=details.filter(row=>row.undoSource?key(row.undoSource)!==key(selected):
       row.itemId!==selected.itemId||followUpLines.some(line=>line.itemId===selected.itemId));
-    const remembered=details.find(row=>row.kind==='unavailable'&&row.undoSource&&key(row.undoSource)===key(selected))?.undoSource;
-    return {restoreOriginal:false,remaining:order.lines,followUpLines,deferredDetails:remainingDetails,
+  const remembered=details.find(row=>row.kind==='unavailable'&&row.undoSource&&key(row.undoSource)===key(selected))?.undoSource;
+  return {restoreOriginal:false,remaining:order.lines,followUpLines,deferredDetails:remainingDetails,
       removedForPayment:order.status==='paid'?{...selected,...remembered,packages:selected.packages}:null};
-  }
-  const matched=details.filter(row=>row.kind==='unavailable'&&row.undoSource&&key(row.undoSource)===key(selected));
-  if(!matched.length)throw Error('Нет сохранённых данных для отмены этого переноса.');
-  const original=matched[0].undoSource;
-  const count=matched.reduce((total,row)=>total+Number(row.packages),0);
-  const sameTerms=row=>Number(row.packPrice)===Number(original.packPrice)&&
-    txt(row.unit)===txt(original.unit)&&Number(row.packageSize||0)===Number(original.packageSize||0);
-  if(!qty(count)||count>Number(selected.packages)||matched.some(row=>!sameTerms(row.undoSource)))
-    throw Error('Количество или цена позиции изменились. Перенос не отменён.');
-  const remaining=order.lines.map(row=>({...row}));
-  const inRoot=remaining.find(row=>key(row)===key(original));
-  if(inRoot){
-    if(!sameTerms(inRoot)||!qty(Number(inRoot.packages)+count))
-      throw Error('Количество или цена исходной позиции изменились. Перенос не отменён.');
-    inRoot.packages=Number(inRoot.packages)+count;
-  }else remaining.splice(Math.min(Math.max(0,Number(original.position)||0),remaining.length),0,{...original,packages:count});
-  const followUpLines=followUp.lines.flatMap(row=>lineId(row)!==txt(childLineId)?[row]:
-    Number(row.packages)>count?[{...row,packages:Number(row.packages)-count}]:[]);
-  return {restoreOriginal:true,remaining,followUpLines,deferredDetails:details.filter(row=>!matched.includes(row))};
 }
-
 
 function adjustFollowUp(order,followUp,entries,details,mode) {
   if(!['formed','paid','received'].includes(order?.status)||followUp?.status!=='formed'||
     order.orderId!==followUp.parentOrderId||!txt(order.supplier)||order.supplier!==followUp.supplier)
     throw Error('Изменять можно только неоплаченный допзаказ.');
-  if(!Array.isArray(entries)||!entries.length||entries.length>500||!['restore','remove'].includes(mode))
+  if(!Array.isArray(entries)||!entries.length||entries.length>500||mode!=='remove')
     throw Error('Выберите позиции в допзаказе.');
   const ids=new Set(entries.map(entry=>txt(entry?.lineId)));
   const selected=followUp.lines.filter(row=>ids.has(lineId(row)));
@@ -115,27 +90,7 @@ function adjustFollowUp(order,followUp,entries,details,mode) {
   const selectedKeys=new Set(selected.map(key));
   const detachedItems=new Set(selected.map(row=>row.itemId).filter(id=>!followUpLines.some(row=>row.itemId===id)));
   const deferredDetails=details.filter(row=>row.undoSource?!selectedKeys.has(key(row.undoSource)):!detachedItems.has(row.itemId));
-  if(mode==='remove')return {restoreOriginal:false,remaining:order.lines,followUpLines,deferredDetails};
-  if(order.status!=='formed')throw Error('Исходный заказ уже оплачен. Позиции не изменены.');
-  // These are two views of a purchase list, not inventory movement.
-  // Move the entire current line. Historical availability and price are
-  // optional display facts, not prerequisites for moving the line back.
-  const remaining=order.lines.map(row=>({...row}));
-  for(const row of selected){
-    const count=Number(row.packages), saved=remaining.find(other=>key(other)===key(row));
-    if(!qty(count)||!txt(row.itemId))throw Error('Позиция заказа повреждена. Списки не изменены.');
-    if(saved){
-      if(!qty(Number(saved.packages)+count))throw Error('Превышено допустимое количество. Списки не изменены.');
-      saved.packages=Number(saved.packages)+count;
-    }else{
-      const prior=details.find(fact=>fact.undoSource&&key(fact.undoSource)===key(row))?.undoSource;
-      const price=Number(row.packPrice)>0?Number(row.packPrice):Math.max(0,Number(prior?.packPrice)||0);
-      const position=Number.isSafeInteger(prior?.position)?Math.min(Math.max(0,prior.position),remaining.length):remaining.length;
-      remaining.splice(position,0,{...row,packages:count,packPrice:price});
-    }
-  }
-  if(remaining.length>500)throw Error('В заказе слишком много строк.');
-  return {restoreOriginal:true,remaining,followUpLines,deferredDetails};
+  return {restoreOriginal:false,remaining:order.lines,followUpLines,deferredDetails};
 }
 
 function restoreDeferredAfterPayment(order,stash) {

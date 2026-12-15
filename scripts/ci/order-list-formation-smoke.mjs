@@ -18,3 +18,12 @@ assert.throws(()=>orderListChanges(root,[1],'active'),/изменился/);
 assert.throws(()=>orderListChanges(root,[0,0],'active'),/изменился/);
 assert.throws(()=>orderListChanges({...root,status:'paid'},[0],'active'),/изменился/);
 console.log('PASS: one order ID, same position IDs in both views, quantity and price not involved');
+
+const {readFileSync}=await import('node:fs');
+const orders=readFileSync(new URL('../../core/inventory/orders.js',import.meta.url),'utf8');
+const service=readFileSync(new URL('../../core/inventory/service.js',import.meta.url),'utf8');
+assert.doesNotMatch(orders+service,/openLegacyTransfer|transferMissingOrderLines|order-selection-undo|\/undo-defer|\/defer`/);
+assert.match(orders,/patchInventoryOrderLineAvailability\(orderId,orderListChanges/);
+const {planOrderDisposition}=await import('../../backend/inventory/order-disposition.mjs');
+assert.throws(()=>planOrderDisposition({stage:'before-payment'}),/Неизвестный этап/);
+assert.throws(()=>planOrderDisposition({stage:'undo',order:{status:'formed'}}),/Неизвестный этап/);

@@ -567,31 +567,9 @@ export function patchInventoryOrderLineAvailability(orderId,{expectedUpdatedAt,c
   });
 }
 
-export function deferInventoryOrderPositions(orderId,entries,expectedUpdatedAt) {
-  return inventoryRequest(`${purchaseOrderPath(orderId)}/defer`, {
-    method:'POST',body:JSON.stringify({entries,expectedUpdatedAt}),
-    verifySnapshot:payload=>{
-      const order=verifyOrderState(payload,orderId,['formed']);
-      if(!order.followUpOrderId||!payload.orders?.some(row=>row.orderId===order.followUpOrderId&&row.parentOrderId===orderId))
-        throw Error('Сервер не подтвердил допзаказ. Обновите список перед повтором.');
-    },
-  });
-}
-
-export function undoDeferredInventoryOrderPosition(orderId,parentOrderId,lineId,expectedUpdatedAt) {
-  return inventoryRequest(`${purchaseOrderPath(orderId)}/undo-defer`,{
-    method:'POST',body:JSON.stringify({lineId,expectedUpdatedAt}),
-    verifySnapshot:payload=>{
-      verifyOrderState(payload,parentOrderId,['formed','paid','received']);
-      if(payload.orders?.find(row=>row.orderId===orderId)?.undoTransferLineIds?.includes(lineId))
-        throw Error('Сервер не подтвердил отмену переноса.');
-    },
-  });
-}
-
-export function adjustLinkedInventoryOrder(orderId,{parentOrderId,lineIds,expectedUpdatedAt,mode}) {
+export function removeLinkedInventoryOrderLines(orderId,{parentOrderId,lineIds,expectedUpdatedAt}) {
   return inventoryRequest(`${purchaseOrderPath(orderId)}/adjust-follow-up`,{
-    method:'POST',body:JSON.stringify({parentOrderId,lineIds,expectedUpdatedAt,mode}),
+    method:'POST',body:JSON.stringify({parentOrderId,lineIds,expectedUpdatedAt,mode:'remove'}),
     verifySnapshot:payload=>{
       verifyOrderState(payload,parentOrderId,['formed','paid','received']);
       if(payload.orders?.find(row=>row.orderId===orderId)?.lines?.some(row=>lineIds.includes(row.lineId)))

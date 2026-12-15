@@ -585,24 +585,6 @@ try {
         order.updatedAt=new Date(Date.parse(order.updatedAt)+1000).toISOString();
         return r.fulfill({status:200,json:smokeStock});
       }
-      if(combinedFixture&&url.pathname.endsWith('/inventory/orders/77881234-9abc-4def-8123-123456789ab91/defer')&&r.request().method()==='POST'){
-        const source=smokeStock.orders.find(row=>row.orderId==='77881234-9abc-4def-8123-123456789ab91');
-        const body=r.request().postDataJSON();
-        assert.equal(body.expectedUpdatedAt,source.updatedAt);
-        const plan=planOrderDisposition({stage:'before-payment',order:source,entries:body.entries});
-        source.lines=plan.remaining;source.followUpOrderId='linked-follow-up-91';
-        source.total=plan.remaining.reduce((sum,line)=>sum+line.packages*line.packPrice,0);
-        source.updatedAt='2026-01-03T10:01:00Z';
-        const linkedLines=plan.followUp.lines.map((row,i)=>({...row,id:'linked-line-'+i,lineId:'linked-line-'+i}));
-        smokeStock.orders.push({...plan.followUp,lines:linkedLines,orderId:source.followUpOrderId,status:'formed',displayNumber:'001-01',
-          createdAt:source.updatedAt,updatedAt:source.updatedAt,reconciliationSupported:true,deferredDetails:plan.differences,
-          linkedOrderActionsSupported:true,undoTransferLineIds:linkedLines.map(row=>row.lineId),total:0});
-        const cached=structuredClone(smokeStock);
-        const cachedChild=cached.orders.find(row=>row.orderId===source.followUpOrderId);
-        delete cachedChild.linkedOrderActionsSupported;
-        delete cachedChild.undoTransferLineIds;
-        return r.fulfill({status:200,json:cached});
-      }
       if(combinedFixture&&url.pathname.endsWith('/inventory/orders/linked-follow-up-91/adjust-follow-up')&&r.request().method()==='POST'){
         const child=smokeStock.orders.find(row=>row.orderId==='linked-follow-up-91');
         const source=smokeStock.orders.find(row=>row.orderId===child.parentOrderId);
@@ -610,10 +592,7 @@ try {
         assert.equal(body.expectedUpdatedAt,child.updatedAt);assert.equal(body.parentOrderId,source.orderId);
         const plan=planOrderDisposition({stage:'adjust-follow-up',order:source,followUp:child,mode:body.mode,
           entries:body.lineIds.map(lineId=>({lineId})),details:child.deferredDetails});
-        if(plan.restoreOriginal){
-          source.lines=plan.remaining.map((row,i)=>({...row,id:'restored-line-'+i,lineId:'restored-line-'+i}));
-          source.total=plan.remaining.reduce((sum,row)=>sum+row.packages*row.packPrice,0);
-        }
+        assert.equal(body.mode,'remove');
         if(plan.followUpLines.length){
           child.lines=plan.followUpLines;child.deferredDetails=plan.deferredDetails;
           child.updatedAt=new Date(Date.parse(child.updatedAt)+1000).toISOString();
@@ -635,7 +614,12 @@ try {
         if(body.discrepancies?.length){
           const followUp=smokeStock.orders.find(row=>row.orderId===order.followUpOrderId);
           const plan=planOrderDisposition({stage:'receipt',order,followUp,entries:body.discrepancies,stockItems:smokeStock.items});
-          Object.assign(followUp,{lines:plan.followUp.lines,deferredDetails:[...followUp.deferredDetails,...plan.differences]});
+          const linked=followUp||{orderId:'linked-follow-up-91',parentOrderId:order.orderId,status:'formed',
+            supplier:order.supplier,displayNumber:'001-01',createdAt:order.createdAt,updatedAt:order.updatedAt,linkedOrderActionsSupported:true,deferredDetails:[]};
+          if(!followUp){order.followUpOrderId=linked.orderId;smokeStock.orders.push(linked);}
+          const lines=plan.followUp.lines.map((row,i)=>({...row,id:'receipt-linked-'+i,lineId:'receipt-linked-'+i}));
+          Object.assign(linked,{lines,deferredDetails:[...linked.deferredDetails,...plan.differences],
+            total:lines.reduce((sum,line)=>sum+Number(line.packages)*Number(line.packPrice||0),0)});
           Object.assign(order,{receiptDetails:{actual:plan.actual,differences:plan.differences}});
           smokeStock.supplierClaims=plan.claims.map((row,index)=>({...row,claimId:'mock-shortage-'+index,
             orderId:order.orderId,orderLineId:row.lineId,outstanding:row.amount,settledAmount:0,sourceKind:'receipt-shortage'}));
@@ -2126,11 +2110,7 @@ try {
   const lineChecks=formedDocument.locator('[data-order-document-select]');
   assert.equal(await lineChecks.count(),2);
   const mobileArrows=formedDocument.locator('[data-order-mobile-defer]');
-  assert.equal(await mobileArrows.count(),2);
-  assert.equal(await mobileArrows.first().evaluate(arrow=>{
-    const css=getComputedStyle(arrow),glyph=arrow.querySelector('svg').getBoundingClientRect();
-    return css.backgroundColor==='rgba(0, 0, 0, 0)'&&parseFloat(css.borderInlineEndWidth)===0&&glyph.width>0&&glyph.width<=16;
-  }),true,'The mobile row arrow is a small glyph, without a frame or fill');
+  assert.equal(await mobileArrows.count(),0,'No legacy transfer without the single-list contract');
   assert.equal(await selectionMenu.count(),0);
   await lineChecks.last().check();
   assert.ok(await selectAllOrderRows.evaluate(node=>node.indeterminate));
@@ -2149,17 +2129,12 @@ try {
   await lineChecks.last().check();
   assert.equal(await formedDocument.locator('[data-order-action="pay"]').count(),0);
   await selectionMenu.click();
-  await mobileOrderMenuTransfer.click();
-  const transferConfirm=page.locator('[data-inventory-carryover-save]');
-  assert.equal(combinedWrites.length,3,'Selection and opening confirmation make no writes');
-  await transferConfirm.click();
-  await transferConfirm.waitFor({state:'detached'});
-  assert.equal(combinedWrites.length,4);
-  assert.deepEqual(combinedWrites.at(-1).lines.map(line=>[line.itemId,line.packages,line.packPrice]),[['smoke-stock-b',1,0]]);
-  assert.deepEqual(editedOrderWrites.at(-1).lines.map(line=>[line.itemId,line.packages,line.packPrice]),[['smoke-stock-a',6,140]]);
+  assert.equal(await mobileOrderMenuTransfer.count(),0);
+  await mobileOrderMenuDelete.click();
+  await page.locator('[data-order-selection-delete-confirm]').click();
+  await editorRows.nth(1).waitFor({state:'detached'});
+  assert.equal(combinedWrites.length,3,'Editing never creates a second document');
   assert.equal(await formedDocument.locator('[data-order-action="pay"]').isVisible(),true);
-  const transferNotice=page.getByText('Позиции перенесены',{exact:true});
-  if(await transferNotice.isVisible())await transferNotice.evaluate(node=>node.closest('[data-modal]')?.v2Close?.());
   await captureFixturePayment('0007/Б-26',true);
   assert.equal(orderPaymentWrites.length,2);
   assert.equal(orderPaymentWrites[1].supplierInvoiceNumber,'0007/Б-26');
@@ -2445,8 +2420,8 @@ try {
   await desktopSelect.click();
   assert.equal(await desktopOrder.locator('[data-order-z-pay]').count(),0);
   await desktopSelection.click();
-  await desktopPage.locator('[data-order-selection-transfer]').click();
-  await desktopPage.locator('[data-inventory-carryover-cancel]').click();
+  assert.equal(await desktopPage.locator('[data-order-selection-transfer]').count(),0);
+  await desktopPage.locator('[data-order-selection-delete]').evaluate(node=>node.closest('[data-modal]')?.v2Close?.());
   await desktopSelect.click();
   assert(await desktopOrder.locator('[data-order-z-pay]').isVisible());
   await captureFixturePayment('Д-01',false,desktopOrder,true,desktopPage);
@@ -2531,82 +2506,38 @@ try {
   assert.deepEqual(oneListFixture.lines.map(row=>[row.lineId,row.availability]),[['p-a','active'],['p-b','active']]);
   assert.equal(smokeStock.orders.filter(row=>row.parentOrderId===oneListFixture.orderId).length,0);
   await desktopOrder.evaluate(node=>node.v2Close?.());
+  await openMobileWarehouseSection('orders');
+  await page.locator('[data-inventory-order="'+oneListFixture.orderId+'"]').click();
+  const mobileFormation=formedDocument.locator('[data-formation-views]');
+  const mobileRowArrow=formedDocument.locator('[data-order-mobile-defer]').first();
+  assert.equal(await mobileRowArrow.evaluate(arrow=>{
+    const css=getComputedStyle(arrow),glyph=arrow.querySelector('svg').getBoundingClientRect();
+    return css.backgroundColor==='rgba(0, 0, 0, 0)'&&parseFloat(css.borderInlineEndWidth)===0&&glyph.width>0&&glyph.width<=16;
+  }),true,'The mobile row arrow is a small glyph, without a frame or fill');
+  await mobileRowArrow.click();
+  await mobileFormation.getByRole('button',{name:'Допзаказ'}).click();
+  await formedDocument.locator('[data-order-document-select]').first().check();
+  await formedDocument.locator('[data-order-action="selection"]').click();
+  await page.getByRole('button',{name:'Вернуть',exact:true}).click();
+  await mobileFormation.waitFor({state:'detached'});
+  assert.deepEqual(oneListFixture.lines.map(row=>[row.lineId,row.availability]),[['p-a','active'],['p-b','active']]);
+  assert.equal(smokeStock.orders.filter(row=>row.parentOrderId===oneListFixture.orderId).length,0);
+  await formedDocument.evaluate(node=>node.v2Close?.());
   await desktopPage.locator('[data-inventory-order="'+reconciliationId+'"]').click();
-  const draftChecks=desktopOrder.locator('[data-order-document-select]');
-  assert.equal(await draftChecks.count(),2,'A numbered unpaid order shows all row checkboxes, even without the optional flag');
-  assert.equal(await desktopOrder.locator('[data-order-z-defer]').count(),2);
-  assert.equal(await desktopOrder.locator('tbody tr').first().evaluate(row=>{
-    const check=row.querySelector('.ui-compact-check').getBoundingClientRect();
-    const name=row.querySelector('[data-table-column="name"]').getBoundingClientRect();
-    const total=row.querySelector('[data-table-column="total"]').getBoundingClientRect();
-    const control=row.querySelector('[data-order-z-defer]');
-    const arrow=control.getBoundingClientRect(),glyph=control.querySelector('svg').getBoundingClientRect();
-    const css=getComputedStyle(control);
-    const scroller=row.closest('[data-inventory-table]').getBoundingClientRect();
-    return check.width>0&&arrow.width>0&&check.right<=name.left+2&&arrow.left>=total.left
-      &&arrow.right<=Math.min(scroller.right,window.innerWidth)+1
-      && css.backgroundColor==='rgba(0, 0, 0, 0)'&&parseFloat(css.borderInlineEndWidth)===0&&glyph.width<=16;
-  }),true,'The checkbox and arrow sit on opposite edges of the actual table');
-  await draftChecks.first().check();
-  await desktopOrder.locator('[data-order-action="selection"]').waitFor({state:'visible'});
-  await draftChecks.first().uncheck();
-  await desktopOrder.locator('[data-order-z-pay]').waitFor({state:'visible'});
-  await desktopOrder.locator('[data-order-z-defer="0"]').click();
-  const desktopOrderSwitch=desktopOrder.locator('[data-order-document-switch]');
-  const linkedControl=desktopOrderSwitch.getByRole('button',{name:'Допзаказ',exact:true});
-  await linkedControl.waitFor({state:'visible'});
-  assert.equal(reconciliationFixture.lines.length,1);
-  assert.equal(await desktopOrderSwitch.evaluate(node=>node.previousElementSibling?.hasAttribute('data-order-z-add')),true,'Order switch is next to plus');
-  await linkedControl.click();
-  await desktopOrderSwitch.getByRole('button',{name:'Допзаказ',pressed:true}).waitFor({state:'visible'});
-  assert.equal(await desktopOrder.count(),1,'Switching replaces the order rather than opening a new screen on top');
-  await desktopOrderSwitch.getByRole('button',{name:'Заказ',exact:true}).click();
-  await desktopOrderSwitch.getByRole('button',{name:'Заказ',pressed:true}).waitFor({state:'visible'});
-  await linkedControl.click();
-  const linkedDocument=desktopOrder.last();
-  await desktopOrderSwitch.getByRole('button',{name:'Допзаказ',pressed:true}).waitFor({state:'visible'});
-  await linkedDocument.locator('[data-order-document-select]').first().check();
-  await linkedDocument.locator('[data-order-action="selection"]').click();
-  assert.equal(await desktopPage.locator('[data-order-selection-undo]').textContent(),'Вернуть');
-  await desktopPage.locator('[data-order-selection-undo]').click();
-  await linkedControl.waitFor({state:'detached'});
-  assert.equal(await desktopPage.locator('[data-linked-selection-confirm]').count(),0,'Returning selected lines does not open a second dialog');
-  assert.equal(await desktopOrder.count(),1,'Undo returns to the existing original document, not a duplicate');
-  assert.deepEqual(reconciliationFixture.lines.map(row=>[row.itemId,row.packages,row.packPrice]),
-    [['smoke-stock-a',2,130],['smoke-stock-b',1,155]]);
-  assert.ok(!smokeStock.orders.some(row=>row.parentOrderId===reconciliationId));
-  assert.equal(smokeStock.supplierClaims?.length||0,0,'Undo does not create a claim');
-  await desktopOrder.locator('[data-order-z-defer="0"]').click();
-  await linkedControl.waitFor({state:'visible'});
-  const aggregateOnlyChild=smokeStock.orders.find(row=>row.parentOrderId===reconciliationId);
-  aggregateOnlyChild.deferredDetails=aggregateOnlyChild.deferredDetails.map(({undoSource,...row})=>row);
-  aggregateOnlyChild.undoTransferLineIds=[];
-  await linkedControl.click();
-  await desktopOrderSwitch.getByRole('button',{name:'Допзаказ',pressed:true}).waitFor({state:'visible'});
-  await linkedDocument.locator('[data-order-document-select]').first().check();
-  await linkedDocument.locator('[data-order-action="selection"]').click();
-  await desktopPage.locator('[data-order-selection-undo]').click();
-  await linkedControl.waitFor({state:'detached'});
-  assert.ok(!smokeStock.orders.some(row=>row.parentOrderId===reconciliationId));
-  assert.equal(reconciliationFixture.lines.find(row=>row.itemId==='smoke-stock-a')?.packages,2,
-    'The existing restore API returns old rows even when the original price was never recorded');
-  const nextDeferral=reconciliationFixture.lines.findIndex(row=>row.itemId==='smoke-stock-a');
-  await desktopOrder.locator('[data-order-z-defer="'+nextDeferral+'"]').click();
-  await linkedControl.waitFor({state:'visible'});
-  assert.equal(smokeStock.supplierClaims?.length||0,0,'Pre-payment transfer does not create supplier debt');
   reconciliationFixture.reconciliationSupported=true;
   await captureFixturePayment('Д-02',false,desktopOrder,true,desktopPage);
   await desktopOrder.locator('[data-order-z-remove="0"]').click();
-  assert.match(await desktopOrder.locator('[data-order-line-result]').textContent(),/Недовоз/);
+  await desktopOrder.locator('[data-order-z-remove="1"]').click();
+  assert.match((await desktopOrder.locator('[data-order-line-result]').allTextContents()).join(' '),/Недовоз/);
   await desktopOrder.locator('[data-order-z-receive]').click();
   await desktopPage.locator('[data-inventory-order-receive-save]').click();
   await desktopOrder.locator('[data-order-document-received-date]').waitFor({state:'visible'});
   const sameDraft=smokeStock.orders.find(row=>row.orderId===reconciliationFixture.followUpOrderId);
   assert.deepEqual(sameDraft.lines.map(line=>line.itemId),['smoke-stock-a','smoke-stock-b']);
   assert.deepEqual(reconciliationFixture.receiptDetails.actual,[]);
-  assert.equal(smokeStock.supplierClaims[0].amount,155);
+  assert.deepEqual(smokeStock.supplierClaims.map(row=>row.amount),[260,155]);
   assert.equal(smokeStock.orders.filter(row=>row.parentOrderId===reconciliationId).length,1);
-  console.log('PASS: one numbered follow-up receives both unpaid deferrals and paid shortages without fictitious stock');
+  console.log('PASS: receipt shortages retain their separate flow after payment');
   await openMobileWarehouseSection('orders');
   await page.locator('[data-inventory-order="'+sameDraft.orderId+'"]').click();
   const mobileLinked=formedDocument.locator('[data-order-mobile-inline]');
@@ -2657,13 +2588,7 @@ try {
   assert.equal(await formedDocument.locator('[data-order-select-all]').count(),1);
   await mobileLinked.locator('[data-order-document-select]').first().check();
   await formedDocument.locator('[data-order-action="selection"]').click();
-  assert.equal(await page.locator('.people-action-menu').filter({has:page.locator('[data-order-selection-undo]')}).locator('p').count(),0,'The action selector contains no technical notices');
-  await page.locator('[data-order-selection-undo]').click();
-  const linkedActionError=formedDocument.locator('[data-order-z-edit-error]');
-  await linkedActionError.waitFor({state:'visible'});
-  assert.equal(await linkedActionError.textContent(),'Исходный заказ уже оплачен. Позиции остались в допзаказе.');
-  assert.equal(await page.locator('[data-linked-selection-confirm]').count(),0,'A received original cannot accept a restored line');
-  await formedDocument.locator('[data-order-action="selection"]').click();
+  assert.equal(await page.getByRole('button',{name:'Вернуть',exact:true}).count(),0,'No second transfer method in a receipt follow-up');
   await page.locator('[data-order-selection-delete]').click();
   await page.locator('[data-linked-selection-back]').click();
   assert.equal(await mobileLinked.locator('[data-order-document-select]').count(),2,'Cancelling preserves both linked lines');
@@ -2672,7 +2597,7 @@ try {
   await page.locator('[data-linked-selection-confirm]').click();
   await mobileLinked.locator('[data-order-document-select]').nth(1).waitFor({state:'detached'});
   assert.equal(await mobileLinked.locator('[data-order-document-select]').count(),1);
-  assert.equal(smokeStock.supplierClaims[0].amount,155,'Deleting a line does not forgive supplier debt');
+  assert.deepEqual(smokeStock.supplierClaims.map(row=>row.amount),[260,155],'Deleting a line does not forgive supplier debt');
   await formedDocument.evaluate(node=>node.v2Close?.());
   await formedDocument.waitFor({state:'detached'});
   console.log('PASS: mobile linked order uses the same table without an extra origin button or a false Save action');
