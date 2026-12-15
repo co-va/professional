@@ -2201,8 +2201,11 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null) {
         {key:'price',label:'Цена',render:({line,index})=>draft?numeric(line,index,'packPrice'):escapeHtml(Number(line.packPrice)>0?rubles(line.packPrice):'')},
         {key:'total',label:'Сумма',render:({line,index})=>{
           const value='<span data-order-z-total="'+index+'">'+escapeHtml(total(line))+'</span>';
-          if(!deferHere)return value;
-          const control=compactButton({kind:'order-defer',data:'data-order-z-defer="'+index+'"',aria:'Перенести '+line.name,disabled:busy||!canTransfer(order)});
+          const restore=showLinkedRestoreArrow(order);
+          if(!deferHere&&!restore)return value;
+          const control=restore?compactButton({kind:'order-restore',data:'data-order-restore-row="'+index+'"',
+              aria:'Вернуть в исходный заказ: '+line.name,disabled:busy})
+            :compactButton({kind:'order-defer',data:'data-order-z-defer="'+index+'"',aria:'Перенести '+line.name,disabled:busy||!canTransfer(order)});
           return '<div data-order-total-with-transfer>'+value+control+'</div>';
         }},
         ...(draft&&editableReceiving()?[removeColumn]:[]),
@@ -2251,6 +2254,8 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null) {
         if(event.key==='Enter'&&/^orderZ-/.test(event.target?.name||'')){event.preventDefault();event.target.blur();}
       };
       itemsList.onclick=event=>{
+        const restore=event.target.closest?.('[data-order-restore-row]');
+        if(restore){restoreLinkedRow(Number(restore.dataset.orderRestoreRow));return;}
         const defer=event.target.closest?.('[data-order-z-defer]');
         if(defer){if(!dirty()||!desktop)void transferLinked(new Set([Number(defer.dataset.orderZDefer)]));
           else void saveInline().then(ok=>{if(ok)return transferLinked(new Set([Number(defer.dataset.orderZDefer)]));});
@@ -2271,7 +2276,8 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null) {
         const name=line.name||stock?.shortName||stock?.name||'Позиция';
         const check=canSelectOrderLines()?compactCheck({checked:selectedLines.has(index),data:'data-order-document-select="'+index+'"',
           aria:'Выбрать '+name,disabled:busy}):'';
-        const end=(isDraftOrder(order)&&!order.parentOrderId?glyph('order-defer','data-order-mobile-defer="'+index+'"','Перенести '+name):'')+
+        const end=(showLinkedRestoreArrow(order)?glyph('order-restore','data-order-restore-row="'+index+'"','Вернуть в исходный заказ: '+name):'')+
+          (isDraftOrder(order)&&!order.parentOrderId?glyph('order-defer','data-order-mobile-defer="'+index+'"','Перенести '+name):'')+
           (editableReceiving()?glyph('remove','data-order-mobile-shortage="'+index+'"',receivingEdits.has(id)?'Снять отметку недовоза':'Не привезли: '+name):'');
         return {check,end,hint,name};
       };
@@ -2366,6 +2372,8 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null) {
       };
       itemsList.onclick=event=>{
         const target=event.target;
+        const restore=target.closest?.('[data-order-restore-row]');
+        if(restore){restoreLinkedRow(Number(restore.dataset.orderRestoreRow));return;}
         const defer=target.closest?.('[data-order-mobile-defer]');
         if(defer){const index=Number(defer.dataset.orderMobileDefer);void saveInline().then(ok=>{if(ok)return transferLinked(new Set([index]));});return;}
         const shortage=target.closest?.('[data-order-mobile-shortage]');
@@ -2389,10 +2397,28 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null) {
       '<div class="ui-header-actions" data-order-document-tools-right>'+right+'</div></div>':'',
   ],desktop?{desktopTitle:documentTitle(current())}:{});
 
+  const canRestoreLinkedLines=(saved,ids)=>!!(saved?.status==='formed'&&saved.parentOrderId&&
+    saved.linkedOrderActionsSupported===true&&getInventoryOrder(saved.parentOrderId)?.status==='formed'&&
+    ids.length&&ids.every(id=>saved.undoTransferLineIds?.includes(id)));
+  const showLinkedRestoreArrow=saved=>isDraftOrder(saved)&&!!saved.parentOrderId&&
+    getInventoryOrder(saved.parentOrderId)?.status==='formed';
+  const restoreLinkedRow=index=>{
+    if(busy||pending||!canSelectOrderLines())return;
+    const saved=current(), line=saved?.lines?.[index];
+    if(!line?.lineId||!showLinkedRestoreArrow(saved))return;
+    if(!canRestoreLinkedLines(saved,[line.lineId])){
+      const message=saved.linkedOrderActionsSupported===true?
+        'Для этой позиции не сохранились данные исходного переноса. Позиция осталась в допзаказе.':
+        'Сервер пока не поддерживает возврат из допзаказа. Позиция осталась в допзаказе.';
+      openNotice({title:'Вернуть в исходный заказ',message});
+      return;
+    }
+    confirmLinkedSelection(saved,[line.lineId],'restore');
+  };
   const confirmLinkedSelection=(saved,ids,mode)=>{
     if(!ids.length)return;
     const restore=mode==='restore', label=restore?'Отменить перенос':'Удалить';
-    const copy=restore?'Позиции вернутся в исходный заказ с прежними ценами и количеством.':
+    const copy=restore?'Позиции вернутся в исходный заказ № '+escapeHtml(orderNumber(saved.parentOrderId))+' с прежними ценами и количеством.':
       'Позиции исчезнут из допзаказа и не вернутся в исходный заказ.';
     const confirm=mountModal(document.body,modal('<p>'+copy+' Выбрано: '+amount(ids.length)+' поз.</p>'+
       '<p class="form-error" data-linked-selection-error role="alert"></p>'+
@@ -2429,7 +2455,7 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null) {
     const linked=!!fresh.parentOrderId;
     const ids=[...indexes].map(index=>draft[index]?.lineId).filter(Boolean);
     const linkedReady=linked&&fresh.linkedOrderActionsSupported===true&&ids.length===indexes.size;
-    const canRestore=linkedReady&&getInventoryOrder(fresh.parentOrderId)?.status==='formed'&&ids.every(id=>fresh.undoTransferLineIds?.includes(id));
+    const canRestore=linkedReady&&canRestoreLinkedLines(fresh,ids);
     const canMove=!linked&&canTransfer(fresh)&&(usesLinkedTransfer(fresh)||indexes.size<draft.length);
     const popup=mountModal(anchor,modal('<div class="people-action-menu">'+
       (canMove?button('Перенести',{variant:'secondary',data:'data-order-selection-transfer'}):'')+
