@@ -1,5 +1,3 @@
-import { planExistingOrderRecovery } from './existing-order-recovery.mjs';
-
 const txt=value=>String(value??'').trim();
 const lineId=line=>txt(line.id||line.lineId);
 const key=line=>JSON.stringify([txt(line.itemId),txt(line.offerId),txt(line.sku),txt(line.barcode)]);
@@ -7,7 +5,7 @@ const qty=value=>Number.isSafeInteger(value)&&value>0&&value<=100000;
 
 // Rules live here; persistence must apply the plan in one transaction.
 export function planOrderDisposition({stage,order,followUp=null,entries,stockItems=[],line,details,paymentStash,mode}){
-  if(stage==='adjust-follow-up')return adjustFollowUp(order,followUp,entries,Array.isArray(details)?details:[],mode);
+  if(stage==='adjust-follow-up'&&mode==='remove')return adjustFollowUp(order,followUp,entries,Array.isArray(details)?details:[],mode);
   if(stage==='before-payment'||stage==='undo'&&order?.status==='formed')throw Error('Неизвестный этап заказа.');
   if(stage==='undo')return undoOrderDeferral(order,followUp,line,details);
   if(stage==='restore-after-payment')return restoreDeferredAfterPayment(order,paymentStash);
@@ -137,7 +135,6 @@ function adjustFollowUp(order,followUp,entries,details,mode) {
   const selectedKeys=new Set(selected.map(key));
   const detachedItems=new Set(selected.map(row=>row.itemId).filter(id=>!followUpLines.some(row=>row.itemId===id)));
   const deferredDetails=details.filter(row=>row.undoSource?!selectedKeys.has(key(row.undoSource)):!detachedItems.has(row.itemId));
-  if(mode==='remove')return {restoreOriginal:false,remaining:order.lines,followUpLines,deferredDetails};
-  return planExistingOrderRecovery({order,followUp,entries,details});
+  return {restoreOriginal:false,remaining:order.lines,followUpLines,deferredDetails};
 }
 
