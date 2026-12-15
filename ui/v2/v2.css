@@ -834,7 +834,7 @@
 .people-overview-toolbar.ui-header-actions{justify-content:space-between;flex-wrap:nowrap;width:100%}
 .people-overview-tools.ui-header-actions{justify-content:flex-start;flex-wrap:nowrap;flex:0 0 auto}
 .people-overview-record{width:auto;flex:0 0 auto;margin-inline-start:auto;padding:0 12px;white-space:nowrap;touch-action:manipulation}
-.people-overview-footer.modal-actions{display:flex;justify-content:flex-end;align-items:center}
+.people-overview-footer:is(.modal-actions,.ui-header-actions){display:flex;justify-content:flex-end;align-items:center}
 .people-overview-footer>.ui-button{width:min(160px,100%);margin:0 0 0 auto;flex:0 1 160px}
 /* Desktop Person overview: two header rows, shared Q and standard full footer. */
 @media (min-width:768px) and (min-height:600px){
@@ -2194,7 +2194,7 @@
 .v2-app--workspace [data-order-document-payment] [data-order-document-invoice]{min-width:0;white-space:normal;overflow-wrap:anywhere}
 .v2-app--workspace [data-order-document-paid-date]{flex:none;margin-inline-start:auto}
 .v2-app--workspace [data-order-document-note]{white-space:pre-wrap;overflow-wrap:anywhere}
-.v2-app--workspace [data-order-document-totals-label]{margin-inline-end:auto}
+.v2-app--workspace [data-table-scroll-totals]>.ui-compact-check{margin-inline-end:auto}
 @media (min-width:768px) and (min-height:600px){
  .v2-app--workspace [data-order-document-desktop] [data-order-document-tools]{justify-content:space-between}
  .v2-app--workspace [data-order-document-desktop] [data-order-document-tools-left]>.ui-compact-button{border:0;background:transparent;color:var(--desktop-h-secondary-ink)}
@@ -2391,6 +2391,20 @@
  /* The keyboard inset already bounds the scroll body. Do not reserve a second bottom strip for table editors. */
  html.keyboard-open .v2-app--workspace :is([data-v2-z],[data-v2-z-layer],.v2-layer--standard):is(:has(.stock-mobile-table-frame),.inventory-classification-q){padding-bottom:0}
 }
+
+/* An order's details, totals, rows and footer are one vertical document.
+   The table rail remains horizontal; only its product columns are pinned. */
+.v2-app--workspace [data-v2-z-body][data-table-document-scroll]{display:block;overflow:hidden auto!important;overflow-anchor:none}
+.v2-app--workspace [data-table-document-scroll] .stock-mobile-table-frame>[data-stock-mobile-table-scroll]{max-height:none;overflow-y:hidden;touch-action:pan-x pan-y;overscroll-behavior:contain auto}
+.v2-app--workspace [data-table-document-scroll] [data-order-document-note]{display:flow-root}
+.v2-app--workspace [data-v2-z-body][data-table-document-scroll]>.people-overview-footer{margin-block-start:var(--v2-z-body-section-gap)}
+/* Without an in-flow footer the final field still needs enough scroll
+   room for the visible viewport edge and the shared focus clearance. */
+.v2-app--workspace [data-v2-z-body][data-table-document-scroll]:has(>.people-overview-footer:empty){padding-block-end:var(--ui-order-end-clearance,0px)}
+html.keyboard-open{--ui-order-end-clearance:var(--v2-z-body-section-gap,20px)}
+/* The counter anchors to the full scroll body, not the short detail block. */
+.v2-app--workspace [data-v2-z-body][data-table-document-scroll]>:has(>[data-table-scroll-totals]){display:contents}
+.v2-app--workspace [data-v2-z-body][data-table-document-scroll] [data-table-scroll-totals]{position:sticky;top:0;z-index:10;background:var(--v2-inner-surface,#F5F5F3)}
 
 /* Warehouse document fields share the table's usable width. */
 .v2-app--workspace [data-v2-q-body] .field:has(>[data-q-catalog-note]){width:100%;min-width:0;box-sizing:border-box}
@@ -2727,4 +2741,5 @@
 .v2-app--workspace [data-order-line-result]{display:block;color:var(--text-secondary)}
 .v2-app--workspace [data-order-related]{flex-wrap:wrap}
 .v2-app--workspace [data-order-mobile-defer],.v2-app--workspace [data-order-mobile-shortage]{flex-shrink:0}
+.v2-app--workspace [data-order-mobile-inline] td[data-table-column="order-total"]{text-align:end;font-variant-numeric:tabular-nums}
 .v2-app--workspace [data-order-mobile-replace],.v2-app--workspace [data-order-z-replace]{background:transparent;border:0;color:inherit;text-align:start;padding:0;cursor:pointer}

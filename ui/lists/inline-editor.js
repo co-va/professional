@@ -90,10 +90,12 @@ export function mountInlineSave(host,{onBulk,bulkLabel='Присвоить зн�
 
 // Existing native DataTable remains the owner of all rows. This shared
 // adapter adds only the compact mobile identity/overflow presentation.
-export function mobileInlineTableMarkup(table){
-  return '<div class="stock-mobile-table-frame">'+table.replace('<div ', '<div data-stock-mobile-table-scroll data-v2-layer-gesture-ignore ')+'<span class="stock-mobile-table-more" aria-hidden="true" hidden>›</span><div class="stock-mobile-table-progress" aria-hidden="true" hidden><span></span></div></div>';
+export function mobileInlineTableMarkup(table,{showMore=true}={}){
+  return '<div class="stock-mobile-table-frame">'+table.replace('<div ', '<div data-stock-mobile-table-scroll data-v2-layer-gesture-ignore ')+
+    (showMore?'<span class="stock-mobile-table-more" aria-hidden="true" hidden>›</span>':'')+
+    '<div class="stock-mobile-table-progress" aria-hidden="true" hidden><span></span></div></div>';
 }
-export function syncMobileInlineTableScroll(host,previousLeft=0,previousTop=0){
+export function syncMobileInlineTableScroll(host,previousLeft=0,previousTop=0,{columnWidths={}}={}){
   const rail=host?.querySelector('[data-stock-mobile-table-scroll]');
   if(!rail)return;
   const frame=rail.parentElement,more=frame.querySelector('.stock-mobile-table-more'),progress=frame.querySelector('.stock-mobile-table-progress'),thumb=progress.firstElementChild;
@@ -107,13 +109,16 @@ export function syncMobileInlineTableScroll(host,previousLeft=0,previousTop=0){
     // same widths on height-only ResizeObserver events during native focus.
     if(available===lastAvailable)return;
     lastAvailable=available;
-    const identity=Math.max(100,Math.round(available/3));
+    const configuredWidths=typeof columnWidths==='function'?columnWidths(available):columnWidths;
+    const preferredIdentity=configuredWidths.identity;
+    const identity=Number.isFinite(preferredIdentity)&&preferredIdentity>0?preferredIdentity:Math.max(100,Math.round(available/3));
     const field=Math.max(136,available-36-identity);
     rail.style.setProperty('--mobile-editor-viewport',available+'px');
     rail.style.setProperty('--mobile-editor-identity',identity+'px');
     const widths=columns.map((col,i)=>{
-      const key=headers[i]?.dataset.tableColumn;
-      const width=key==='select'?36:key==='identity'?identity:field;
+      const key=col.dataset.tableColumn||headers[i]?.dataset.tableColumn;
+      const configured=configuredWidths[key];
+      const width=key==='select'?36:key==='identity'?identity:Number.isFinite(configured)&&configured>0?configured:field;
       col.style.width=width+'px';
       return width;
     });
@@ -123,7 +128,7 @@ export function syncMobileInlineTableScroll(host,previousLeft=0,previousTop=0){
     if(!rail.isConnected)return;
     const max=Math.max(0,rail.scrollWidth-rail.clientWidth);
     const left=Math.max(0,Math.min(max,rail.scrollLeft));
-    const overflow=max>1;more.hidden=!overflow||left>=max-1;progress.hidden=!overflow;
+    const overflow=max>1;if(more)more.hidden=!overflow||left>=max-1;progress.hidden=!overflow;
     thumb.style.width=(100*rail.clientWidth/Math.max(1,rail.scrollWidth))+'%';
     thumb.style.left=(100*left/Math.max(1,rail.scrollWidth))+'%';
   };

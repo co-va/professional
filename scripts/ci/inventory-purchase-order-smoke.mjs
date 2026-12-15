@@ -1,3 +1,4 @@
+import { orderListRows, supportsDraftList } from '../../core/inventory/order-list-formation.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
@@ -66,7 +67,7 @@ const listEnd = orderSource.indexOf('function refreshOrderList(', listStart);
 assert.ok(listStart >= 0 && listEnd > listStart, 'Missing Orders Z1 document list');
 const makeOrderList = (orders) => new Function(
   'getInventoryOrders', 'emptyState', 'v2ListEntries', 'v2ListEntry',
-  'dateLabel', 'statusLabel', 'orderNumber', 'escapeHtml', 'inventoryTable', 'inventoryRowButton', 'rubles',
+  'dateLabel', 'statusLabel', 'orderNumber', 'escapeHtml', 'inventoryTable', 'inventoryRowButton', 'rubles', 'orderListRows', 'supportsDraftList',
   orderSource.slice(listStart, listEnd) + '\nreturn orderListMarkup;',
 )(
   () => orders,
@@ -80,6 +81,7 @@ const makeOrderList = (orders) => new Function(
   (rows,columns)=>rows.map(row=>columns.map(col=>col.render?col.render(row):row[col.key]).join('|')).join('\n'),
   (label,data,id)=>[label,data,id].join(':'),
   value=>value+' ₽',
+  orderListRows, supportsDraftList,
 );
 const emptyOrderList = makeOrderList([])({dataset:{}});
 assert.match(emptyOrderList, /Заказов пока нет/);
@@ -174,7 +176,7 @@ for (const name of [
 assert.doesNotMatch(orderSource, /<style|\.css'|\.css"/, 'Orders must not invent styles');
 assert.match(orderSource,/const title='Заказы';/);
 assert.match(orderSource, /variant: 'q'/);
-assert.match(orderSource, /status === 'formed'/);
+assert.match(orderSource, /status\s*===\s*'formed'/);
 const supplierStart = orderSource.indexOf('const orderNumber =');
 const supplierEnd = orderSource.indexOf('const headSearch =', supplierStart);
 assert.ok(supplierStart >= 0 && supplierEnd > supplierStart);
@@ -208,7 +210,7 @@ assert.equal(orderPriceInput(''), null);
 assert.ok(Number.isNaN(orderPriceInput('-20')));
 assert.match(orderSource, /packPrice: price \?\? 0/,
   'Invoice line price must persist on the saved purchase order');
-assert.match(orderSource, /if\(replacePrice\|\|!\(Number\(line.packPrice\)>0\)\)/,
+assert.match(orderSource, /packPrice=!\(Number\(line.packPrice\)>0\)&&price>0\?price:line.packPrice/,
   'Editing a saved order must not silently replace its previous invoice price');
 assert.match(orderSource, /data-inventory-order-refresh-prices/,
   'Only explicit action may refresh invoice numbers from the supplier price list');
@@ -227,10 +229,11 @@ assert.match(z2Code, /displayLines.map\(supplierOrderLine\)/);
 assert.match(z2Code, /className:\s*'ui-list--dense'/);
 assert.match(z2Code, /orderNumber\(orderId\)/);
 assert.match(z2Code, /displayLines.reduce\(\(total, line\) => total \+ Number\(line.packages/);
-assert.match(z2Code, /id:'edit',label:'Редактор'[^\n]*openInventoryOrderInvoice/);
+assert.doesNotMatch(z2Code, /openInventoryOrderInvoice|id:'edit',label:'Редактор'/);
+assert.match(z2Code, /mobileInlineTableMarkup/);
 assert.match(z2Code, /id:'pay',label:'Оплатить'/);
-assert.match(z2Code, /current\(\)\?\.status!=='formed'\)return;\s*const popup/);
-assert.match(z2Code, /\[data-order-z-delete\]'\)\)openDeleteQ\(\)/);
+assert.match(z2Code, /current\(\)\?\.status!=='formed'\|\|!allOrderLinesSelected\(\)\)return;/);
+assert.match(z2Code, /data-order-selection-delete-confirm/);
 assert.match(z2Code, /id:'receive',label:'Получен'/);
 assert.doesNotMatch(z2Code, /data-inventory-order-z-add|data-inventory-order-z-actions|data-inventory-order-z-search/);
 assert.doesNotMatch(z2Code, /v2ListEntry\(/);
@@ -330,3 +333,14 @@ assert.equal(savedCompany?.options?.body?.name, 'CHI');
 
 console.log('PASS: order Z1/Q/Z2 reuse, minimum/target, no zero clutter, whole packs, single stocktake');
 
+
+const {planOrderDisposition}=await import('../../backend/inventory/order-disposition.mjs');
+const root={orderId:'origin',status:'received',supplier:'Supplier',lines:[{id:'r',itemId:'replacement',packages:1,packPrice:125.5}]};
+const child={orderId:'receipt-shortage',parentOrderId:'origin',status:'formed',supplier:'Supplier',lines:[{id:'c',itemId:'missing',packages:1,packPrice:0}]};
+const args={stage:'adjust-follow-up',order:root,followUp:child,entries:[{lineId:'c'}]};
+const removed=planOrderDisposition({...args,mode:'remove'});
+assert.deepEqual(removed.followUpLines,[]);
+assert.deepEqual(removed.remaining,root.lines);
+assert.equal(removed.restoreOriginal,false);
+assert.throws(()=>planOrderDisposition({...args,mode:'restore'}));
+console.log('PASS: deleting from a receipt follow-up does not change the original order');

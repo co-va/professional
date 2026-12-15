@@ -218,13 +218,16 @@ function keepFocusedFieldVisible() {
   if (!field?.isConnected) return;
   const surfaceBody = field.closest('[data-v2-z-body], [data-v2-q-body], .v2-layer--bottom');
   const tableRail = field.closest('[data-stock-mobile-table-scroll]');
-  const area = tableRail || surfaceBody;
+  // Some table rails scroll horizontally only. Reveal their fields using
+  // the containing document vertically, without shifting the app or keyboard.
+  const area = surfaceBody?.matches('[data-table-document-scroll]') ? surfaceBody : tableRail || surfaceBody;
   if (!area) return;
   const bounds = area.getBoundingClientRect();
   const fieldBounds = field.getBoundingClientRect();
   const vv = viewport();
   const visibleBottom = Number(vv?.offsetTop || 0) + Number(vv?.height || window.innerHeight || 0);
-  const tableHeader = area === tableRail ? tableRail.querySelector('thead') : null;
+  const tableHeader = area === tableRail ? tableRail.querySelector('thead')
+    : area.matches('[data-table-document-scroll]') ? area.querySelector('[data-table-scroll-totals]') : null;
   const gap = tableRail ? 2 : 12;
   const upper = bounds.top + (tableHeader?.getBoundingClientRect().height || 0) + gap;
   let lower = Math.min(bounds.bottom, visibleBottom) - gap;
@@ -253,14 +256,19 @@ function keepFocusedFieldVisible() {
       : 0;
   let horizontal = 0;
   if (tableRail && tableRail.scrollWidth > tableRail.clientWidth) {
-    const identity = tableRail.querySelector('thead [data-table-column="identity"]');
-    const left = Math.max(bounds.left, identity?.getBoundingClientRect().right || bounds.left) + 2;
-    const right = bounds.right - 2;
+    const railBounds = tableRail.getBoundingClientRect();
+    const identity = tableRail.querySelector('thead [data-table-column="identity"], tbody [data-table-column="identity"]');
+    const left = Math.max(railBounds.left, identity?.getBoundingClientRect().right || railBounds.left) + 2;
+    const right = railBounds.right - 2;
     if (fieldBounds.left < left - 1) horizontal = fieldBounds.left - left;
     else if (fieldBounds.right > right + 1) horizontal = fieldBounds.right - right;
   }
-  if (horizontal || (delta && area.scrollHeight > area.clientHeight)) {
-    area.scrollBy({ top: delta, left: horizontal, behavior: 'instant' });
+  const vertical = area.scrollHeight > area.clientHeight ? delta : 0;
+  if (tableRail && tableRail !== area) {
+    if (horizontal) tableRail.scrollBy({ left: horizontal, behavior: 'instant' });
+    if (vertical) area.scrollBy({ top: vertical, behavior: 'instant' });
+  } else if (horizontal || vertical) {
+    area.scrollBy({ top: vertical, left: horizontal, behavior: 'instant' });
   }
 }
 

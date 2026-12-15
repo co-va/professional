@@ -415,6 +415,8 @@ function verifyPurchaseOrderLines(payload, orderId, requested, statuses=['formed
     const expectedPrice = Number(line.packPrice);
     const actualPrice = Number(row?.packPrice);
     if (!row || Number(row.packages) !== Number(line.packages)
+      || line.lineId&&row.lineId!==line.lineId
+      || line.availability&&row.availability!==line.availability
       || !Number.isFinite(actualPrice)||actualPrice<0
       || expectedPrice>0&&Math.abs(actualPrice-expectedPrice)>0.011) {
       throw new Error('Сервер не подтвердил количество или цену позиции заказа.');
@@ -554,24 +556,48 @@ export function cancelReceivedInventoryPurchaseOrder(orderId, financeOperationId
   });
 }
 
-export function deferInventoryOrderPositions(orderId,entries,expectedUpdatedAt) {
-  return inventoryRequest(`${purchaseOrderPath(orderId)}/defer`, {
-    method:'POST',body:JSON.stringify({entries,expectedUpdatedAt}),
+export function patchInventoryOrderLineAvailability(orderId,{expectedUpdatedAt,changes}) {
+  return inventoryRequest(`${purchaseOrderPath(orderId)}/line-availability`,{
+    method:'PATCH',body:JSON.stringify({expectedUpdatedAt,changes}),
     verifySnapshot:payload=>{
-      const order=verifyOrderState(payload,orderId,['formed']);
-      if(!order.followUpOrderId||!payload.orders?.some(row=>row.orderId===order.followUpOrderId&&row.parentOrderId===orderId))
-        throw Error('Сервер не подтвердил допзаказ. Обновите список перед повтором.');
+      const updated=verifyOrderState(payload,orderId,['formed']);
+      if(!changes.every(change=>updated.lines.some(line=>line.lineId===change.lineId&&line.availability===change.availability)))
+        throw Error('Сервер не подтвердил изменение списка.');
     },
   });
 }
 
-export function undoDeferredInventoryOrderPosition(orderId,parentOrderId,lineId,expectedUpdatedAt) {
-  return inventoryRequest(`${purchaseOrderPath(orderId)}/undo-defer`,{
-    method:'POST',body:JSON.stringify({lineId,expectedUpdatedAt}),
+export function removeLinkedInventoryOrderLines(orderId,{parentOrderId,lineIds,expectedUpdatedAt}) {
+  return inventoryRequest(`${purchaseOrderPath(orderId)}/adjust-follow-up`,{
+    method:'POST',body:JSON.stringify({parentOrderId,lineIds,expectedUpdatedAt,mode:'remove'}),
     verifySnapshot:payload=>{
       verifyOrderState(payload,parentOrderId,['formed','paid','received']);
-      if(payload.orders?.find(row=>row.orderId===orderId)?.undoTransferLineIds?.includes(lineId))
-        throw Error('Сервер не подтвердил отмену переноса.');
+      if(payload.orders?.find(row=>row.orderId===orderId)?.lines?.some(row=>lineIds.includes(row.lineId)))
+        throw Error('Сервер не подтвердил изменение допзаказа.');
+    },
+  });
+}
+
+export function restoreLinkedInventoryOrderLines(order,source,lineIds) {
+  const comparedLines=rows=>{
+    const counts=new Map();
+    for(const row of rows){
+      const key=JSON.stringify([row.itemId,row.offerId||'',row.sku||'',row.barcode||'']);
+      counts.set(key,(counts.get(key)||0)+Number(row.packages));
+    }
+    return JSON.stringify([...counts].sort());
+  };
+  const chosen=new Set(lineIds), selected=order.lines.filter(row=>chosen.has(row.lineId));
+  if(!selected.length||selected.length!==chosen.size)throw Error('Позиции изменились. Открой допзаказ заново.');
+  const expectedSource=comparedLines([...source.lines,...selected]);
+  const expectedChild=comparedLines(order.lines.filter(row=>!chosen.has(row.lineId)));
+  return inventoryRequest(`${purchaseOrderPath(order.orderId)}/adjust-follow-up`,{
+    method:'POST',body:JSON.stringify({parentOrderId:source.orderId,lineIds,expectedUpdatedAt:order.updatedAt,mode:'restore'}),
+    verifySnapshot:payload=>{
+      const parent=verifyOrderState(payload,source.orderId,['formed']);
+      const child=payload.orders?.find(row=>row.orderId===order.orderId);
+      if(comparedLines(parent.lines)!==expectedSource||comparedLines(child?.lines||[])!==expectedChild)
+        throw Error('Состав заказов не подтверждён. Обнови список перед повтором.');
     },
   });
 }
