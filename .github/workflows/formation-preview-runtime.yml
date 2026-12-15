@@ -1,0 +1,79 @@
+name: Isolated Professional formation preview
+on:
+  push:
+    branches: [candidate/single-order-formation]
+    paths:
+      - scripts/docker-compose.formation-preview.yml
+      - .github/workflows/formation-preview-runtime.yml
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      PREVIEW_PORT: '8080'
+      PREVIEW_ORIGIN: http://127.0.0.1:8080
+      PREVIEW_OWNER_EMAIL: formation-preview@example.test
+    steps:
+      - uses: actions/checkout@v4
+      - name: Launch a separate Professional web, API and database
+        run: |
+          set -euo pipefail
+          for k in PREVIEW_OWNER_PASSWORD PREVIEW_DB_PASSWORD PREVIEW_JWT_SECRET; do
+            value="$(openssl rand -hex 28)aA7!"
+            if [ "$k" = PREVIEW_DB_PASSWORD ]; then value="$(openssl rand -hex 28)"; fi
+            echo "::add-mask::$value"
+            echo "$k=$value" >> "$GITHUB_ENV"
+            export "$k=$value"
+          done
+          docker compose -f scripts/docker-compose.formation-preview.yml config --quiet
+          docker compose -f scripts/docker-compose.formation-preview.yml up -d --build
+      - name: Verify login, transfer, refresh and restore at the preview URL
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 80); do
+            if curl -fsS --max-time 4 "$PREVIEW_ORIGIN/api/health" >/dev/null; then break; fi
+            sleep 2
+          done
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          const origin=process.env.PREVIEW_ORIGIN;
+          let token;
+          const call=async(method,path,body)=>{
+            const response=await fetch(origin+'/api'+path,{method,headers:{...(token?{authorization:'Bearer '+token}:{}),...(body?{'content-type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})});
+            const result=await response.json();
+            assert.ok(response.ok,method+' '+path+' '+response.status+' '+JSON.stringify(result.message));
+            return result;
+          };
+          const web=await fetch(origin);
+          assert.ok(web.ok);
+          assert.match(await web.text(),/preview-runtime\.js/);
+          assert.match(await (await fetch(origin+'/preview-runtime.js')).text(),/__PROFESSIONAL_API_BASE__/);
+          assert.match(web.headers.get('content-security-policy'),/connect-src 'self'/);
+          const login=await call('POST','/auth/login',{identifier:process.env.PREVIEW_OWNER_EMAIL,password:process.env.PREVIEW_OWNER_PASSWORD});
+          token=login.accessToken;
+          assert.ok(token);
+          const itemId='formation-preview';
+          await call('POST','/inventory/items',{itemId,unit:'г',name:'Краситель',packageQuantity:85,receiptUnit:'шт.',consumeUnit:'г',grossWeight:95,tareWeight:10,containerCount:0});
+          await call('POST','/inventory/orders',{lines:[{itemId,packages:1}]});
+          const snapshot=async()=> (await call('GET','/inventory')).orders;
+          const [order]=await snapshot();
+          assert.equal(order.draftListSupported,true);
+          const [line]=order.lines;
+          const patch=(version,availability)=>call('PATCH','/inventory/orders/'+order.orderId+'/line-availability',{expectedUpdatedAt:version,changes:[{lineId:line.lineId,availability}]});
+          await patch(order.updatedAt,'deferred');
+          const deferred=await snapshot();
+          assert.equal(deferred.length,1);
+          assert.equal(deferred[0].orderId,order.orderId);
+          assert.deepEqual(deferred[0].lines,[{...line,availability:'deferred'}]);
+          await patch(deferred[0].updatedAt,'active');
+          const returned=await snapshot();
+          assert.equal(returned.length,1);
+          assert.equal(returned[0].orderId,order.orderId);
+          assert.deepEqual(returned[0].lines,[line]);
+          NODE
+      - if: failure()
+        run: docker compose -f scripts/docker-compose.formation-preview.yml logs --tail 70
+      - if: always()
+        run: docker compose -f scripts/docker-compose.formation-preview.yml down -v
