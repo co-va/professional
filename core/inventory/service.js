@@ -576,9 +576,9 @@ export function undoDeferredInventoryOrderPosition(orderId,parentOrderId,lineId,
   });
 }
 
-export function adjustLinkedInventoryOrder(orderId,{parentOrderId,lineIds,expectedUpdatedAt,mode,reviewed,expectedParentUpdatedAt}) {
+export function adjustLinkedInventoryOrder(orderId,{parentOrderId,lineIds,expectedUpdatedAt,mode}) {
   return inventoryRequest(`${purchaseOrderPath(orderId)}/adjust-follow-up`,{
-    method:'POST',body:JSON.stringify({parentOrderId,lineIds,expectedUpdatedAt,mode,reviewed,expectedParentUpdatedAt}),
+    method:'POST',body:JSON.stringify({parentOrderId,lineIds,expectedUpdatedAt,mode}),
     verifySnapshot:payload=>{
       verifyOrderState(payload,parentOrderId,['formed','paid','received']);
       if(payload.orders?.find(row=>row.orderId===orderId)?.lines?.some(row=>lineIds.includes(row.lineId)))

@@ -351,22 +351,15 @@ assert.throws(()=>planOrderDisposition({...projection,mode:'restore',details:[],
 assert.throws(()=>planOrderDisposition({...projection,order:{...projection.order,status:'paid'},mode:'restore',entries:[{lineId:'c-0'}]}),/уже оплачен/);
 console.log('PASS: linked deletion and exact transfer undo stay distinct; a legacy transfer cannot invent a price');
 
-const aggregateOnly=initialDeferral.differences.map(({undoSource,...detail})=>detail);
-const reviewed=[{lineId:'c-0',reviewed:{packages:3,packPrice:47}}];
-const reviewedResult=planOrderDisposition({...projection,details:aggregateOnly,mode:'restore-reviewed',entries:reviewed});
-assert.deepEqual(reviewedResult.remaining.map(row=>[row.itemId,row.packages,row.packPrice]),[['a',3,47]]);
-assert.deepEqual(reviewedResult.followUpLines.map(row=>row.itemId),['b']);
-assert.equal(reviewedResult.deferredDetails.length,1);
-assert.throws(()=>planOrderDisposition({...projection,mode:'restore-reviewed',entries:reviewed}),/Состав или цена/);
-assert.throws(()=>planOrderDisposition({...projection,details:[{...aggregateOnly[0],kind:'shortage'},aggregateOnly[1]],mode:'restore-reviewed',entries:reviewed}),/Состав или цена/);
-assert.throws(()=>planOrderDisposition({...projection,details:aggregateOnly,mode:'restore-reviewed',entries:[{lineId:'c-0',reviewed:{packages:2,packPrice:47}}]}),/Состав или цена/);
-assert.throws(()=>planOrderDisposition({...projection,order:{...projection.order,status:'paid'},details:aggregateOnly,mode:'restore-reviewed',entries:reviewed}),/уже оплачен/);
-console.log('PASS: aggregate-only deferrals use a reviewed price atomically; shortages, paid orders and invented quantities remain blocked');
-
-const withoutPrice=[{lineId:'c-0',reviewed:{packages:3,packPrice:0}}];
-const noPriceReturn=planOrderDisposition({...projection,details:aggregateOnly,mode:'restore-reviewed',entries:withoutPrice});
-assert.deepEqual(noPriceReturn.remaining.map(row=>[row.itemId,row.packages,row.packPrice]),[['a',3,0]]);
-const mergePriced=planOrderDisposition({...projection,order:{...projection.order,lines:[{...orderForUndo.lines[0],packages:1}]},
-  details:aggregateOnly,mode:'restore-reviewed',entries:withoutPrice});
-assert.deepEqual(mergePriced.remaining.map(row=>[row.packages,row.packPrice]),[[4,47]]);
-console.log('PASS: an unpaid order can recover quantities with no price, without rewriting an existing line’s price');
+const legacy=initialDeferral.differences.map(({undoSource,...detail})=>detail);
+const legacyRestored=planOrderDisposition({...projection,details:legacy,mode:'restore',entries:[{lineId:'c-0'}]});
+assert.deepEqual(legacyRestored.remaining.map(row=>[row.itemId,row.packages,row.packPrice]),[['a',3,0]]);
+assert.deepEqual(legacyRestored.followUpLines.map(row=>row.itemId),['b']);
+assert.equal(legacyRestored.deferredDetails.length,1);
+const legacyMerge=planOrderDisposition({...projection,order:{...projection.order,lines:[{...orderForUndo.lines[0],packages:2}]},
+  details:legacy,mode:'restore',entries:[{lineId:'c-0'}]});
+assert.deepEqual(legacyMerge.remaining.map(row=>[row.packages,row.packPrice]),[[5,47]]);
+for(const detail of [{...legacy[0],kind:'shortage'},{...legacy[0],packages:2}])
+  assert.throws(()=>planOrderDisposition({...projection,details:[detail],mode:'restore',entries:[{lineId:'c-0'}]}),/Нет сохранённых/);
+assert.throws(()=>planOrderDisposition({...projection,details:legacy,order:{...projection.order,status:'paid'},mode:'restore',entries:[{lineId:'c-0'}]}),/уже оплачен/);
+console.log('PASS: existing Core restore protocol moves aggregate-only unpaid deferrals back without requiring a price');

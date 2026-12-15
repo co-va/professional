@@ -102,51 +102,46 @@ function undoOrderDeferral(order,followUp,childLineId,details=[]) {
 }
 
 
-function restoreReviewedDeferral(order,followUp,selected,review,details) {
-  const relevant=details.filter(row=>row.itemId===selected.itemId);
-  const proof=relevant.length===1?relevant[0]:null;
-  const count=Number(selected.packages),price=review?.packPrice;
-  const match=followUp.lines.filter(row=>row.itemId===selected.itemId);
-  // Older deferrals retained only item, status and count. Do not mix with
-  // a shortage, a newly recorded transfer, or an ambiguous article.
-  if(!proof||proof.kind!=='unavailable'||proof.undoSource||Number(proof.amount)!==0||
-    !qty(count)||proof.packages!==count||review?.packages!==count||match.length!==1||
-    !Number.isFinite(price)||price<0||price>100000000||Math.abs(price*100-Math.round(price*100))>1e-6||
-    Number(selected.packPrice)>0&&Number(selected.packPrice)!==price)
-    throw Error('Состав или цена позиции изменились. Допзаказ не изменён.');
+// Early transfers stored just item, count and the unpaid "unavailable"
+// marker. This compatibility rule stays in Professional; Core still applies
+// the same existing locked adjustment, with no change to its API.
+function canRestoreLegacyDeferral(followUp,selected,details){
+  const found=details.filter(row=>row.itemId===selected.itemId);
+  return found.length===1&&found[0].kind==='unavailable'&&!found[0].undoSource&&
+    Number(found[0].amount)===0&&qty(Number(selected.packages))&&
+    found[0].packages===Number(selected.packages)&&
+    followUp.lines.filter(row=>row.itemId===selected.itemId).length===1;
+}
+function restoreLegacyDeferral(order,followUp,selected,details){
+  const count=Number(selected.packages);
   const remaining=order.lines.map(row=>({...row}));
   const inRoot=remaining.find(row=>key(row)===key(selected));
   if(inRoot){
-    // This is an unpaid order. Adding units must not change the price
-    // of a line already present in the source.
-    if(txt(inRoot.unit)!==txt(selected.unit)||
-      Number(inRoot.packageSize||0)!==Number(selected.packageSize||0)||!qty(Number(inRoot.packages)+count))
-      throw Error('Упаковка или количество в заказе не совпадает. Допзаказ не изменён.');
+    if(txt(inRoot.unit)!==txt(selected.unit)||Number(inRoot.packageSize||0)!==Number(selected.packageSize||0)||
+      !qty(Number(inRoot.packages)+count))throw Error('Упаковка или количество изменились. Допзаказ не изменён.');
     inRoot.packages=Number(inRoot.packages)+count;
-  }else remaining.push({...selected,packPrice:price});
+  }else remaining.push({...selected,packPrice:Number(selected.packPrice)||0});
   return {remaining,followUpLines:followUp.lines.filter(row=>lineId(row)!==lineId(selected)),
-    deferredDetails:details.filter(row=>row!==proof)};
+    deferredDetails:details.filter(row=>row.itemId!==selected.itemId)};
 }
 
 function adjustFollowUp(order,followUp,entries,details,mode) {
   if(!['formed','paid','received'].includes(order?.status)||followUp?.status!=='formed'||
     order.orderId!==followUp.parentOrderId||!txt(order.supplier)||order.supplier!==followUp.supplier)
     throw Error('Изменять можно только неоплаченный допзаказ.');
-  if(!Array.isArray(entries)||!entries.length||entries.length>500||!['restore','restore-reviewed','remove'].includes(mode))
+  if(!Array.isArray(entries)||!entries.length||entries.length>500||!['restore','remove'].includes(mode))
     throw Error('Выберите позиции в допзаказе.');
   const ids=new Set(entries.map(entry=>txt(entry?.lineId)));
   const selected=followUp.lines.filter(row=>ids.has(lineId(row)));
   if(ids.size!==entries.length||selected.length!==ids.size)throw Error('Позиции изменились. Откройте допзаказ заново.');
-  if(mode!=='remove'){
+  if(mode==='restore'){
     if(order.status!=='formed')throw Error('Исходный заказ уже оплачен. Позицию можно только удалить из допзаказа.');
     let next={...order,lines:order.lines.map(row=>({...row}))};
     let child={...followUp,lines:followUp.lines.map(row=>({...row}))};
     let evidence=details;
     for(const row of selected){
-      const review=entries.find(entry=>txt(entry.lineId)===lineId(row))?.reviewed;
-      const result=mode==='restore-reviewed'&&review?
-        restoreReviewedDeferral(next,child,row,review,evidence):
-        undoOrderDeferral(next,child,lineId(row),evidence);
+      const result=canRestoreLegacyDeferral(child,row,evidence)?
+        restoreLegacyDeferral(next,child,row,evidence):undoOrderDeferral(next,child,lineId(row),evidence);
       next={...next,lines:result.remaining};
       child={...child,lines:result.followUpLines};
       evidence=result.deferredDetails;

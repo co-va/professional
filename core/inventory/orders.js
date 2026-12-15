@@ -2411,12 +2411,16 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null) {
       openInventoryOrderZ(root,target,onLinkedChange);
     });
   };
-  const confirmLinkedSelection=(saved,ids,mode,{reviewed=[],expectedParentUpdatedAt}={})=>{
+  const canRestoreLegacyLine=(saved,line)=>{
+    const evidence=(saved.deferredDetails||[]).filter(row=>row.itemId===line.itemId);
+    return evidence.length===1&&evidence[0].kind==='unavailable'&&Number(evidence[0].amount)===0&&
+      evidence[0].packages===Number(line.packages)&&saved.lines.filter(row=>row.itemId===line.itemId).length===1;
+  };
+  const confirmLinkedSelection=(saved,ids,mode,{legacy=false}={})=>{
     if(!ids.length)return;
-    const restore=mode!=='remove', label=restore?'Вернуть':'Удалить';
-    const target=restore?escapeHtml(orderNumber(saved.parentOrderId)):'';
-    const copy=reviewed.length?'Выбранные позиции вернутся в заказ № '+target+'.':
-      restore?'Позиции вернутся в исходный заказ № '+target+' с прежними ценами и количеством.':
+    const restore=mode==='restore', label=restore?'Вернуть':'Удалить';
+    const copy=restore?'Позиции вернутся в исходный заказ № '+escapeHtml(orderNumber(saved.parentOrderId))+
+      (legacy?'.':' с прежними ценами и количеством.'):
       'Позиции исчезнут из допзаказа и не вернутся в исходный заказ.';
     const confirm=mountModal(document.body,modal('<p>'+copy+' Выбрано: '+amount(ids.length)+' поз.</p>'+
       '<p class="form-error" data-linked-selection-error role="alert"></p>'+
@@ -2432,8 +2436,7 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null) {
       }
       busy=true;submit.disabled=true;
       try{
-        await adjustLinkedInventoryOrder(orderId,{parentOrderId:saved.parentOrderId,lineIds:ids,mode,expectedUpdatedAt:saved.updatedAt,
-          ...(reviewed.length?{reviewed:reviewed.map(({lineId,packages,packPrice})=>({lineId,packages,packPrice})),expectedParentUpdatedAt}:{})});
+        await adjustLinkedInventoryOrder(orderId,{parentOrderId:saved.parentOrderId,lineIds:ids,mode,expectedUpdatedAt:saved.updatedAt});
         busy=false;confirm.v2Close?.();
         if(current()){saveAndRefresh();onLinkedChange?.();}
         else{
@@ -2482,24 +2485,10 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null) {
         !ids.every(id=>saved.lines.some(line=>line.lineId===id))){
         showError('Допзаказ изменился. Открой его заново.');return;
       }
-      if(saved.linkedOrderActionsSupported===true&&parent?.status==='formed'&&ids.every(id=>saved.undoTransferLineIds?.includes(id))){
-        confirmLinkedSelection(saved,ids,'restore');return;
-      }
-      if(saved.linkedOrderActionsSupported===true&&parent?.status==='formed'&&saved.legacyUndoTransferLineIds?.length&&
-        ids.every(id=>saved.undoTransferLineIds?.includes(id)||saved.legacyUndoTransferLineIds.includes(id))){
-        const reviewed=saved.lines.filter(line=>ids.includes(line.lineId)&&!saved.undoTransferLineIds?.includes(line.lineId))
-          .map(line=>{
-            if(Number(line.packPrice)>0)return line;
-            const candidate=orderLineWithSupplierPrice(line,saved.supplier);
-            const identityMatches=line.offerId?candidate.offerId===line.offerId:
-              !!(line.sku||line.barcode)&&(!line.sku||candidate.sku===line.sku)&&(!line.barcode||candidate.barcode===line.barcode);
-            return identityMatches?{...line,packPrice:candidate.packPrice}:line;
-          });
-        if(reviewed.length){
-          confirmLinkedSelection(saved,ids,'restore-reviewed',{reviewed:reviewed.map(line=>({...line,packPrice:Number(line.packPrice)||0})),
-            expectedParentUpdatedAt:parent.updatedAt});
-          return;
-        }
+      const chosen=saved.lines.filter(line=>ids.includes(line.lineId));
+      if(saved.linkedOrderActionsSupported===true&&parent?.status==='formed'&&
+        chosen.every(line=>saved.undoTransferLineIds?.includes(line.lineId)||canRestoreLegacyLine(saved,line))){
+        confirmLinkedSelection(saved,ids,'restore',{legacy:chosen.some(line=>!saved.undoTransferLineIds?.includes(line.lineId))});return;
       }
       const message=!saved.linkedOrderActionsSupported?'Возврат пока недоступен. Позиции не изменены.':
         parent?.status==='paid'||parent?.status==='received'?'Исходный заказ уже оплачен. Позиции остались в допзаказе.':

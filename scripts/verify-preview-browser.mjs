@@ -2543,6 +2543,22 @@ try {
   assert.equal(smokeStock.supplierClaims?.length||0,0,'Undo does not create a claim');
   await desktopOrder.locator('[data-order-z-defer="0"]').click();
   await linkedControl.waitFor({state:'visible'});
+  const aggregateOnlyChild=smokeStock.orders.find(row=>row.parentOrderId===reconciliationId);
+  aggregateOnlyChild.deferredDetails=aggregateOnlyChild.deferredDetails.map(({undoSource,...row})=>row);
+  aggregateOnlyChild.undoTransferLineIds=[];
+  await linkedControl.click();
+  await desktopOrderSwitch.getByRole('button',{name:'Допзаказ',pressed:true}).waitFor({state:'visible'});
+  await linkedDocument.locator('[data-order-document-select]').first().check();
+  await linkedDocument.locator('[data-order-action="selection"]').click();
+  await desktopPage.locator('[data-order-selection-undo]').click();
+  await desktopPage.locator('[data-linked-selection-confirm]').click();
+  await linkedControl.waitFor({state:'detached'});
+  assert.ok(!smokeStock.orders.some(row=>row.parentOrderId===reconciliationId));
+  assert.equal(reconciliationFixture.lines.find(row=>row.itemId==='smoke-stock-a')?.packages,2,
+    'The existing restore API returns old rows even when the original price was never recorded');
+  const nextDeferral=reconciliationFixture.lines.findIndex(row=>row.itemId==='smoke-stock-a');
+  await desktopOrder.locator('[data-order-z-defer="'+nextDeferral+'"]').click();
+  await linkedControl.waitFor({state:'visible'});
   assert.equal(smokeStock.supplierClaims?.length||0,0,'Pre-payment transfer does not create supplier debt');
   reconciliationFixture.reconciliationSupported=true;
   await captureFixturePayment('Д-02',false,desktopOrder,true,desktopPage);
