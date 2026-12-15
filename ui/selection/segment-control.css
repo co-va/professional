@@ -50,3 +50,10 @@
  .v2-app--workspace :is([data-v2-desktop-calendar],.v2-desktop-tool-context,.v2-desktop-tool-actions)>.segment-control>button{background:transparent;color:var(--white)}
  .v2-app--workspace :is([data-v2-desktop-calendar],.v2-desktop-tool-context,.v2-desktop-tool-actions)>.segment-control>button.is-active{background:#E0D6D6;color:#41484F}
 }
+
+/* Order navigation uses the Journal's compact segment control in the same H tool row. */
+[data-order-document-switch]{min-width:0;flex:0 0 auto}
+[data-order-document-switch]>.segment-control{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;width:max-content;height:var(--ui-compact-size);min-height:var(--ui-compact-size);max-height:var(--ui-compact-size);margin:0;padding:1px;border-color:var(--desktop-h-secondary-ink,#E0D6D6);background:transparent}
+[data-order-document-switch]>.segment-control>button{height:calc(var(--ui-compact-size) - 4px);min-height:0;max-height:none;padding:0 7px;background:transparent;color:var(--text);font-size:13px}
+[data-order-document-switch]>.segment-control>button.is-active{background:var(--desktop-h-secondary-ink,#E0D6D6);color:#41484F}
+[data-order-document-desktop] [data-order-document-switch]>.segment-control>button:not(.is-active){color:var(--white)}

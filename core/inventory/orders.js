@@ -9,6 +9,7 @@ import {
 import { canUseCapability } from '../access.js';
 import { DATA_EXCHANGE_ICON, COUNTERPARTY_ICON } from '../../ui/buttons/index.js';
 import { compactCheck } from '../../ui/selection/check-list.js';
+import { segmentControl } from '../../ui/selection/index.js';
 import { mobileInlineTableMarkup,syncMobileInlineTableScroll } from '../../ui/lists/inline-editor.js';
 import { inventoryStockBalanceInThresholdUnits, inventoryPurchaseStockLabels } from './completeness.js';
 import { inventoryCriterionGroups } from './classification.js';
@@ -1598,7 +1599,7 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null) {
   const summary = layer.querySelector('[data-inventory-order-z-summary]');
   const itemsList = layer.querySelector('[data-inventory-order-z-lines]');
   const current = () => getInventoryOrder(orderId);
-  let draft=null,draftNote='',baseline=null,busy=false,transferBlocked=false,pending=null,totalsObserver=null,mobileDraftBaseline=null;
+  let draft=null,draftNote='',baseline=null,busy=false,transferBlocked=false,pending=null,totalsObserver=null,openedDraftBaseline=null;
   const selectedLines=new Set(),receiptReplacements=new Map(),receivingEdits=new Map();
   const isDraftOrder=value=>value?.status==='formed'&&Boolean(value.lines?.length);
   const usesLinkedTransfer=value=>!value?.parentOrderId&&Boolean(value?.reconciliationSupported||value?.displayNumber);
@@ -1611,7 +1612,7 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null) {
   const lineSignature=value=>JSON.stringify([value?.status,value?.supplier,value?.note,value?.lines]);
   // Hydrated supplier prices are already present when the user starts editing.
   // Show Save only for a change against what they actually opened.
-  const mobileDraftSignature=()=>JSON.stringify([draftNote.trim(),draft?.map(line=>[
+  const openedDraftSignature=()=>JSON.stringify([draftNote.trim(),draft?.map(line=>[
     line.itemId,Number(line.packages),Number(line.packPrice||0),line.offerId||'',line.sku||'',line.barcode||'',
   ])]);
   const startEdit=()=>{
@@ -1621,9 +1622,9 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null) {
     const saved=current();
     draft=saved.lines.map(line=>saved.status==='formed'?orderLineWithSupplierPrice(line,saved.supplier):line)
       .map(line=>({...line,packages:String(line.packages),packPrice:Number(line.packPrice)>0?String(line.packPrice):''}));
-    if(!desktop)mobileDraftBaseline=mobileDraftSignature();
+    openedDraftBaseline=openedDraftSignature();
   };
-  const saveAndRefresh = () => { draft=null;baseline=null;mobileDraftBaseline=null;selectedLines.clear();receiptReplacements.clear();receivingEdits.clear();order = current(); refreshOrderList(root); render(); };
+  const saveAndRefresh = () => { draft=null;baseline=null;openedDraftBaseline=null;selectedLines.clear();receiptReplacements.clear();receivingEdits.clear();order = current(); refreshOrderList(root); render(); };
   const showError=message=>{if(errorHost){errorHost.hidden=!message;errorHost.textContent=message||'';}};
   const dirtyLines=()=>!!draft&&JSON.stringify(draft.map(line=>[line.itemId,String(line.packages),Number(line.packPrice||0),line.offerId||'',line.sku||'',line.barcode||'']))!==JSON.stringify((current()?.lines||[]).map(line=>[line.itemId,String(line.packages),Number(line.packPrice||0),line.offerId||'',line.sku||'',line.barcode||'']));
   const dirty=()=>!!draft&&(dirtyLines()||draftNote.trim()!==String(current()?.note||'').trim());
@@ -2087,10 +2088,7 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null) {
     const totals=amount(displayLines.length)+' поз. / '+amount(units)+' шт. / '+price;
     const totalsLabel='Позиций: '+amount(order.lines.length)+'. Штук: '+amount(units)+'. Сумма: '+price+(missing?'. Без цены: '+amount(missing)+' поз.':'');
     const note=String(order.note||'').trim();
-    const orderLinks=[
-      desktop&&order.followUpOrderId?{id:order.followUpOrderId,kind:'order',title:'Допзаказ № '+orderNumber(order.followUpOrderId)}:null,
-      ...(order.returnDocuments||[]).map(doc=>({id:doc.movementId,kind:'return',title:'Возврат № '+doc.displayNumber})),
-    ].filter(Boolean);
+    const orderLinks=(order.returnDocuments||[]).map(doc=>({id:doc.movementId,title:'Возврат № '+doc.displayNumber}));
     const related=orderLinks.length?'<div class="ui-header-actions" data-order-related>'+orderLinks.map((ref,index)=>
       button(escapeHtml(ref.title),{variant:'secondary',className:'ui-button--content-width',data:'data-order-related-link="'+index+'"'})).join('')+'</div>':'';
 
@@ -2124,11 +2122,8 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null) {
     summary.querySelectorAll('[data-order-related-link]').forEach(control=>control.addEventListener('click',async()=>{
       const ref=orderLinks[Number(control.dataset.orderRelatedLink)];
       if(!ref||busy)return;
-      if(ref.kind==='order')openInventoryOrderZ(layer,ref.id,()=>{if(layer.isConnected)saveAndRefresh();});
-      else {
-        const {openMovementDetails}=await import('./inventory.js');
-        if(layer.isConnected)openMovementDetails(layer,ref.id);
-      }
+      const {openMovementDetails}=await import('./inventory.js');
+      if(layer.isConnected)openMovementDetails(layer,ref.id);
     }));
     layer.querySelector('[data-workspace-header-context]').dataset.workspaceTitle=documentTitle(order);
     if(desktop){
@@ -2151,7 +2146,8 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null) {
         right=icon(ORDER_RETURN_ICON,'Вернуть поставщику','data-order-z-return');
         if(outstanding>0.009)left=plain('payment','Возврат денег','data-order-z-refund');
       }
-      const headerRows=mountOrderDocumentTools('',left,right);
+      const headerRows=mountOrderDocumentTools('',left+linkedOrderSwitch(order),right);
+      bindLinkedOrderSwitch(headerRows);
       const find=selector=>headerRows.map(row=>row.querySelector(selector)).find(Boolean);
       const bind=(selector,action)=>{
         const node=find(selector);if(!node)return;
@@ -2389,6 +2385,32 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null) {
       '<div class="ui-header-actions" data-order-document-tools-right>'+right+'</div></div>':'',
   ],desktop?{desktopTitle:documentTitle(current())}:{});
 
+  const linkedOrderPair=order=>{
+    const source=order.parentOrderId?getInventoryOrder(order.parentOrderId):order;
+    const supplement=order.parentOrderId?order:getInventoryOrder(order.followUpOrderId);
+    if(!source?.orderId||!supplement?.orderId||supplement.parentOrderId!==source.orderId)return [];
+    return [{value:source.orderId,label:'Исходный'},{value:supplement.orderId,label:'Допзаказ'}];
+  };
+  const linkedOrderSwitch=order=>{
+    const pair=linkedOrderPair(order);
+    return pair.length?'<div data-order-document-switch>'+
+      segmentControl(pair,{value:order.orderId,aria:'Исходный заказ и допзаказ'})+'</div>':'';
+  };
+  const bindLinkedOrderSwitch=rows=>{
+    for(const row of rows)row.querySelector('[data-order-document-switch]')?.addEventListener('click',async event=>{
+      const target=event.target.closest?.('[data-segment-option]')?.dataset.segmentOption;
+      if(!target||target===orderId||busy)return;
+      if(pending&&!(await pending))return;
+      if(busy||!layer.isConnected)return;
+      const saved=current();
+      if(!saved||!linkedOrderPair(saved).some(option=>option.value===target))return;
+      if(receivingEdits.size||draft&&openedDraftSignature()!==openedDraftBaseline&&dirty()){
+        showError('Сначала сохрани правки заказа.');return;
+      }
+      layer.v2Close?.();
+      openInventoryOrderZ(root,target,onLinkedChange);
+    });
+  };
   const confirmLinkedSelection=(saved,ids,mode)=>{
     if(!ids.length)return;
     const restore=mode==='restore', label=restore?'Вернуть':'Удалить';
@@ -2415,6 +2437,7 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null) {
           layer.v2Close?.();
           if(onLinkedChange)onLinkedChange();
           else refreshOrderList(root);
+          if(restore&&getInventoryOrder(saved.parentOrderId))openInventoryOrderZ(root,saved.parentOrderId,onLinkedChange);
         }
       }catch(error){
         busy=false;submit.disabled=false;
@@ -2490,7 +2513,7 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null) {
     const selectionAction={id:'selection',label:'Действия с выбранными позициями',onSelect:openOrderSelectionMenu};
     const saveAction={id:'save',label:'Сохранить',onSelect:async()=>{if(await saveInline())saveAndRefresh();}};
     const addAction={id:'add',label:'Добавить позицию',onSelect:()=>pickPosition()};
-    const showSave=!!draft&&mobileDraftSignature()!==mobileDraftBaseline&&dirty()&&!receivingEdits.size;
+    const showSave=!!draft&&openedDraftSignature()!==openedDraftBaseline&&dirty()&&!receivingEdits.size;
     syncOrderSelectAll();
     const actions=fresh.status==='formed'?[
       {id:'supplier',label:'Поставщик',onSelect:async anchor=>{if(await saveInline()&&anchor.isConnected)openSupplierQ(null,anchor);}},
@@ -2516,7 +2539,8 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null) {
       else if(plainIcons[action.id])controls.left+=compactButton({kind:plainIcons[action.id],...attrs});
       else controls.primary=button(action.label,{className:'ui-button--content-width',...attrs});
     }
-    const headers=mountOrderDocumentTools(controls.primary+controls.selection,controls.left+controls.add,controls.white);
+    const headers=mountOrderDocumentTools(controls.primary+controls.selection,controls.left+controls.add+linkedOrderSwitch(fresh),controls.white);
+    bindLinkedOrderSwitch(headers);
     for(const row of headers)for(const action of actions)
       row.querySelector('[data-order-action="'+action.id+'"]')?.addEventListener('click',event=>action.onSelect(event.currentTarget));
   };
@@ -2583,7 +2607,7 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null) {
     const rows=(draft||saved.lines),priced=rows.map(line=>orderLineWithSupplierPrice(line,saved.supplier));
     if(draft&&priced.some((line,index)=>line!==rows[index])){
       draft=priced.map(line=>({...line,packages:String(line.packages),packPrice:Number(line.packPrice)>0?String(line.packPrice):''}));
-      if(!desktop)mobileDraftBaseline=mobileDraftSignature();
+      openedDraftBaseline=openedDraftSignature();
       render();
     }else if(!desktop&&priced.some((line,index)=>line!==rows[index]))render();
   };
