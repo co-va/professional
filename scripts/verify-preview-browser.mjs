@@ -2565,6 +2565,37 @@ try {
   await mobileOrderSwitch.getByRole('button',{name:'Исходный',pressed:true}).waitFor({state:'visible'});
   await mobileOrderSwitch.getByRole('button',{name:'Допзаказ',exact:true}).click();
   await mobileOrderSwitch.getByRole('button',{name:'Допзаказ',pressed:true}).waitFor({state:'visible'});
+  for(const width of [320,390]){
+    await page.setViewportSize({width,height:844});
+    assert.ok(await mobileOrderSwitch.evaluate(node=>{
+      const control=node.getBoundingClientRect(), plus=node.previousElementSibling.getBoundingClientRect();
+      return control.width<=150&&control.height<=28&&Math.abs((control.top+control.bottom)-(plus.top+plus.bottom))<=4;
+    }),'The linked-order switch fits in the same compact row as plus at '+width+'px');
+  }
+  const linkedQuantity=mobileLinked.locator('input[name^="orderZ-packages-"]').last();
+  await linkedQuantity.evaluate(field=>{
+    Object.defineProperty(navigator,'maxTouchPoints',{configurable:true,value:1});
+    Object.defineProperty(window.visualViewport,'height',{configurable:true,value:500});
+    field.focus({preventScroll:true});
+    window.visualViewport.dispatchEvent(new Event('resize'));
+  });
+  try{
+    await page.waitForFunction(()=>{
+      const field=document.activeElement,body=field?.closest('[data-table-document-scroll]');
+      if(!body||!field.name.startsWith('orderZ-packages-'))return false;
+      const bounds=body.getBoundingClientRect(),input=field.getBoundingClientRect();
+      return document.documentElement.classList.contains('keyboard-open')&&window.scrollY===0&&
+        input.top>=bounds.top-1&&input.bottom<=Math.min(bounds.bottom,window.visualViewport.height)+1;
+    },null,{timeout:5000});
+  }finally{
+    await page.evaluate(()=>{
+      document.activeElement?.blur();
+      delete navigator.maxTouchPoints;
+      delete window.visualViewport.height;
+      window.visualViewport.dispatchEvent(new Event('resize'));
+    });
+    await page.waitForFunction(()=>!document.documentElement.classList.contains('keyboard-open'));
+  }
   assert.equal(await formedDocument.locator('[data-order-action="save"]').count(),0,'Supplier price suggestions are not user edits');
   assert.equal(await mobileLinked.locator('[data-order-document-select]').count(),2,'Linked rows use real checkboxes, not fallback numbers');
   assert.equal(await formedDocument.locator('[data-order-select-all]').count(),1);
