@@ -1,3 +1,4 @@
+import { orderListRows, supportsDraftList } from '../../core/inventory/order-list-formation.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
@@ -66,7 +67,7 @@ const listEnd = orderSource.indexOf('function refreshOrderList(', listStart);
 assert.ok(listStart >= 0 && listEnd > listStart, 'Missing Orders Z1 document list');
 const makeOrderList = (orders) => new Function(
   'getInventoryOrders', 'emptyState', 'v2ListEntries', 'v2ListEntry',
-  'dateLabel', 'statusLabel', 'orderNumber', 'escapeHtml', 'inventoryTable', 'inventoryRowButton', 'rubles',
+  'dateLabel', 'statusLabel', 'orderNumber', 'escapeHtml', 'inventoryTable', 'inventoryRowButton', 'rubles', 'orderListRows', 'supportsDraftList',
   orderSource.slice(listStart, listEnd) + '\nreturn orderListMarkup;',
 )(
   () => orders,
@@ -80,6 +81,7 @@ const makeOrderList = (orders) => new Function(
   (rows,columns)=>rows.map(row=>columns.map(col=>col.render?col.render(row):row[col.key]).join('|')).join('\n'),
   (label,data,id)=>[label,data,id].join(':'),
   value=>value+' ₽',
+  orderListRows, supportsDraftList,
 );
 const emptyOrderList = makeOrderList([])({dataset:{}});
 assert.match(emptyOrderList, /Заказов пока нет/);
