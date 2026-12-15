@@ -27,7 +27,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$HEAD_REPO" = "$GITHUB_REPOSITORY"
-          if [ "$HEAD_BRANCH" != staging ] && [ "$HEAD_BRANCH" != release/preview-order-recovery ]; then
+          if [ "$HEAD_BRANCH" != staging ] && [ "$HEAD_BRANCH" != release/preview-order-recovery ] && [ "$HEAD_BRANCH" != release/same-order-line-stages ]; then
             test "$PR_NUMBER" = 59
             test "$HEAD_BRANCH" = release/journal-20261208
           fi
@@ -74,6 +74,17 @@ jobs:
           expected=expected.replace("      return send(200,{revision,plan:planners[intent](facts)});", "      const recoverPreviewOrder=intent==='purchase-order-deferral'&&facts.stage==='adjust-follow-up'&&facts.mode==='restore'&&\n        req.headers['x-professional-order-plan-vhost']==='professional-volokovykh.msk1.amvera.tech';\n      return send(200,{revision,plan:recoverPreviewOrder?planExistingOrderRecovery(facts):planners[intent](facts)});")
           assert new == expected, 'Production planner changes are outside the Preview recovery release'
           PY
+      - name: Verify the same-order release contains only order files
+        if: github.event_name == 'pull_request' && github.head_ref == 'release/same-order-line-stages'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          git merge-base --is-ancestor "$BASE_SHA" "$HEAD_SHA"
+          expected="$(printf '%s\n' '.github/workflows/professional-release.yml' 'backend/inventory/order-disposition.mjs' 'core/inventory/order-list-formation.js' 'core/inventory/orders.js' 'core/inventory/service.js' 'scripts/ci/inventory-invoice-prices-smoke.mjs' 'scripts/ci/inventory-order-carryover-smoke.mjs' 'scripts/ci/inventory-purchase-order-smoke.mjs' 'scripts/ci/order-disposition-smoke.mjs' 'scripts/ci/order-list-formation-smoke.mjs' 'scripts/guard-shared-ui.mjs' 'ui/inputs/keyboard-runtime.js' 'ui/lists/inline-editor.js' 'ui/selection/segment-control.css' 'ui/v2/v2.css' | LC_ALL=C sort)"
+          actual="$(git diff --name-only --no-renames "$BASE_SHA" "$HEAD_SHA" | LC_ALL=C sort)"
+          test "$actual" = "$expected"
       - uses: actions/setup-node@v4
         with:
           node-version: '22'

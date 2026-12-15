@@ -135,8 +135,11 @@ assert(!keyboardRuntime.includes('scrollTop') && !keyboardRuntime.includes('scro
 assert(keyboardRuntime.includes('function keepFocusedFieldVisible()')
   && keyboardRuntime.includes("field.closest('[data-v2-z-body], [data-v2-q-body], .v2-layer--bottom')")
   && keyboardRuntime.includes("const tableRail = field.closest('[data-stock-mobile-table-scroll]')")
-  && keyboardRuntime.includes("const area = tableRail || surfaceBody;")
-  && keyboardRuntime.includes("area.scrollBy({ top: delta, left: horizontal, behavior: 'instant' })")
+  && keyboardRuntime.includes("const area = surfaceBody?.matches('[data-table-document-scroll]') ? surfaceBody : tableRail || surfaceBody;")
+  && keyboardRuntime.includes("const vertical = area.scrollHeight > area.clientHeight ? delta : 0;")
+  && keyboardRuntime.includes("tableRail.scrollBy({ left: horizontal, behavior: 'instant' })")
+  && keyboardRuntime.includes("area.scrollBy({ top: vertical, behavior: 'instant' })")
+  && keyboardRuntime.includes("area.scrollBy({ top: vertical, left: horizontal, behavior: 'instant' })")
   && !/\b(?:window|document|root)\.scroll(?:By|To)\(/.test(keyboardRuntime),
   'Keyboard focus must scroll only the shared Z/Q/X inner body to the active field');
 assert(keyboardStyle.includes('html.keyboard-open body:has([data-v2-app])'),
