@@ -2201,11 +2201,8 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null) {
         {key:'price',label:'Цена',render:({line,index})=>draft?numeric(line,index,'packPrice'):escapeHtml(Number(line.packPrice)>0?rubles(line.packPrice):'')},
         {key:'total',label:'Сумма',render:({line,index})=>{
           const value='<span data-order-z-total="'+index+'">'+escapeHtml(total(line))+'</span>';
-          const restore=showLinkedRestoreArrow(order);
-          if(!deferHere&&!restore)return value;
-          const control=restore?compactButton({kind:'order-restore',data:'data-order-restore-row="'+index+'"',
-              aria:'Вернуть в исходный заказ: '+line.name,disabled:busy})
-            :compactButton({kind:'order-defer',data:'data-order-z-defer="'+index+'"',aria:'Перенести '+line.name,disabled:busy||!canTransfer(order)});
+          if(!deferHere)return value;
+          const control=compactButton({kind:'order-defer',data:'data-order-z-defer="'+index+'"',aria:'Перенести '+line.name,disabled:busy||!canTransfer(order)});
           return '<div data-order-total-with-transfer>'+value+control+'</div>';
         }},
         ...(draft&&editableReceiving()?[removeColumn]:[]),
@@ -2254,8 +2251,6 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null) {
         if(event.key==='Enter'&&/^orderZ-/.test(event.target?.name||'')){event.preventDefault();event.target.blur();}
       };
       itemsList.onclick=event=>{
-        const restore=event.target.closest?.('[data-order-restore-row]');
-        if(restore){restoreLinkedRow(Number(restore.dataset.orderRestoreRow));return;}
         const defer=event.target.closest?.('[data-order-z-defer]');
         if(defer){if(!dirty()||!desktop)void transferLinked(new Set([Number(defer.dataset.orderZDefer)]));
           else void saveInline().then(ok=>{if(ok)return transferLinked(new Set([Number(defer.dataset.orderZDefer)]));});
@@ -2276,8 +2271,7 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null) {
         const name=line.name||stock?.shortName||stock?.name||'Позиция';
         const check=canSelectOrderLines()?compactCheck({checked:selectedLines.has(index),data:'data-order-document-select="'+index+'"',
           aria:'Выбрать '+name,disabled:busy}):'';
-        const end=(showLinkedRestoreArrow(order)?glyph('order-restore','data-order-restore-row="'+index+'"','Вернуть в исходный заказ: '+name):'')+
-          (isDraftOrder(order)&&!order.parentOrderId?glyph('order-defer','data-order-mobile-defer="'+index+'"','Перенести '+name):'')+
+        const end=(isDraftOrder(order)&&!order.parentOrderId?glyph('order-defer','data-order-mobile-defer="'+index+'"','Перенести '+name):'')+
           (editableReceiving()?glyph('remove','data-order-mobile-shortage="'+index+'"',receivingEdits.has(id)?'Снять отметку недовоза':'Не привезли: '+name):'');
         return {check,end,hint,name};
       };
@@ -2372,8 +2366,6 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null) {
       };
       itemsList.onclick=event=>{
         const target=event.target;
-        const restore=target.closest?.('[data-order-restore-row]');
-        if(restore){restoreLinkedRow(Number(restore.dataset.orderRestoreRow));return;}
         const defer=target.closest?.('[data-order-mobile-defer]');
         if(defer){const index=Number(defer.dataset.orderMobileDefer);void saveInline().then(ok=>{if(ok)return transferLinked(new Set([index]));});return;}
         const shortage=target.closest?.('[data-order-mobile-shortage]');
@@ -2397,27 +2389,9 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null) {
       '<div class="ui-header-actions" data-order-document-tools-right>'+right+'</div></div>':'',
   ],desktop?{desktopTitle:documentTitle(current())}:{});
 
-  const canRestoreLinkedLines=(saved,ids)=>!!(saved?.status==='formed'&&saved.parentOrderId&&
-    saved.linkedOrderActionsSupported===true&&getInventoryOrder(saved.parentOrderId)?.status==='formed'&&
-    ids.length&&ids.every(id=>saved.undoTransferLineIds?.includes(id)));
-  const showLinkedRestoreArrow=saved=>isDraftOrder(saved)&&!!saved.parentOrderId&&
-    getInventoryOrder(saved.parentOrderId)?.status==='formed';
-  const restoreLinkedRow=index=>{
-    if(busy||pending||!canSelectOrderLines())return;
-    const saved=current(), line=saved?.lines?.[index];
-    if(!line?.lineId||!showLinkedRestoreArrow(saved))return;
-    if(!canRestoreLinkedLines(saved,[line.lineId])){
-      const message=saved.linkedOrderActionsSupported===true?
-        'Для этой позиции не сохранились данные исходного переноса. Позиция осталась в допзаказе.':
-        'Сервер пока не поддерживает возврат из допзаказа. Позиция осталась в допзаказе.';
-      openNotice({title:'Вернуть в исходный заказ',message});
-      return;
-    }
-    confirmLinkedSelection(saved,[line.lineId],'restore');
-  };
   const confirmLinkedSelection=(saved,ids,mode)=>{
     if(!ids.length)return;
-    const restore=mode==='restore', label=restore?'Отменить перенос':'Удалить';
+    const restore=mode==='restore', label=restore?'Вернуть':'Удалить';
     const copy=restore?'Позиции вернутся в исходный заказ № '+escapeHtml(orderNumber(saved.parentOrderId))+' с прежними ценами и количеством.':
       'Позиции исчезнут из допзаказа и не вернутся в исходный заказ.';
     const confirm=mountModal(document.body,modal('<p>'+copy+' Выбрано: '+amount(ids.length)+' поз.</p>'+
@@ -2455,14 +2429,16 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null) {
     const linked=!!fresh.parentOrderId;
     const ids=[...indexes].map(index=>draft[index]?.lineId).filter(Boolean);
     const linkedReady=linked&&fresh.linkedOrderActionsSupported===true&&ids.length===indexes.size;
-    const canRestore=linkedReady&&canRestoreLinkedLines(fresh,ids);
+    const canRestore=linkedReady&&getInventoryOrder(fresh.parentOrderId)?.status==='formed'&&ids.every(id=>fresh.undoTransferLineIds?.includes(id));
     const canMove=!linked&&canTransfer(fresh)&&(usesLinkedTransfer(fresh)||indexes.size<draft.length);
     const popup=mountModal(anchor,modal('<div class="people-action-menu">'+
       (canMove?button('Перенести',{variant:'secondary',data:'data-order-selection-transfer'}):'')+
-      (linked?button('Отменить перенос',{variant:'secondary',disabled:!canRestore,data:'data-order-selection-undo'}):'')+
+      (linked?button('Вернуть',{variant:'secondary',disabled:!canRestore,data:'data-order-selection-undo'}):'')+
       button('Удалить',{variant:'delete-outline',disabled:linked&&!linkedReady,className:'ui-action-delete-text',data:'data-order-selection-delete'})+
       (linked&&!linkedReady?'<p>Сервер пока не поддерживает изменение допзаказа.</p>':
-        linked&&!canRestore?'<p>Нет подтверждённых данных для отмены выбранного переноса.</p>':'')+'</div>',
+        linked&&!canRestore?(getInventoryOrder(fresh.parentOrderId)?.status!=='formed'?
+          '<p>Исходный заказ уже оплачен или получен. Вернуть позиции нельзя.</p>':
+          '<p>У выбранных позиций не сохранились данные переноса. Они останутся в допзаказе.</p>'):'')+'</div>',
       {variant:'x',xRole:'action',title:'Действия с выбранными позициями',surface:'app',className:'people-action-popup'}));
     const matches=()=>canSelectOrderLines()&&!busy&&indexes.size===selectedLines.size&&[...indexes].every(index=>selectedLines.has(index));
     popup?.querySelector('[data-order-selection-transfer]')?.addEventListener('click',()=>{

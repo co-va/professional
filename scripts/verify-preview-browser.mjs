@@ -2517,8 +2517,10 @@ try {
   assert.equal(reconciliationFixture.lines.length,1);
   await linkedControl.click();
   const linkedDocument=desktopOrder.last();
-  assert.equal(await linkedDocument.locator('[data-order-z-defer]').count(),0,'A linked row never offers the onward arrow');
-  await linkedDocument.getByRole('button',{name:'Вернуть в исходный заказ: Тестовый краситель'}).click();
+  await linkedDocument.locator('[data-order-document-select]').first().check();
+  await linkedDocument.locator('[data-order-action="selection"]').click();
+  assert.equal(await desktopPage.locator('[data-order-selection-undo]').textContent(),'Вернуть');
+  await desktopPage.locator('[data-order-selection-undo]').click();
   await desktopPage.getByText('Позиции вернутся в исходный заказ № 000001',{exact:false}).waitFor({state:'visible'});
   await desktopPage.locator('[data-linked-selection-confirm]').click();
   await linkedControl.waitFor({state:'detached'});
@@ -2552,7 +2554,6 @@ try {
   assert.equal(await formedDocument.locator('[data-order-action="save"]').count(),0,'Supplier price suggestions are not user edits');
   assert.equal(await mobileLinked.locator('[data-order-document-select]').count(),2,'Linked rows use real checkboxes, not fallback numbers');
   assert.equal(await formedDocument.locator('[data-order-select-all]').count(),1);
-  assert.equal(await mobileLinked.locator('[data-order-restore-row]').count(),0,'A paid or received original never shows the return arrow');
   await mobileLinked.locator('[data-order-document-select]').first().check();
   await formedDocument.locator('[data-order-action="selection"]').click();
   assert.ok(await page.locator('[data-order-selection-undo]').isDisabled(),'A received original cannot accept a restored line');
