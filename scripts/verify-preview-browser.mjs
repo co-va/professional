@@ -7196,22 +7196,29 @@ try {
   console.log('PASS: Service and retail item editors share title with Back and conditional H Save on both widths');
 
 
-  await page.setViewportSize({width:390,height:844});
   smokeCriteria=[{id:'manufacturer',legacyField:'manufacturer',name:'Производитель',position:0,values:[{id:'maker-a',name:'Тест'}]},
     {id:'category',legacyField:'category',name:'Критерий',position:1,values:[{id:'dye',name:'Краситель'}]}];
   smokeStock.items.push({itemId:'smoke-stock-mass',name:'Тестовая весовая позиция',manufacturer:'Тест',
     position:99,unit:'шт.',receiptUnit:'шт.',consumeUnit:'шт.',consumeQuantity:1,canConsume:true,balance:0,tareWeight:null});
-  await openMobileWarehouseSection('stock');
-  await stockBrand.click();
-  await stockZ2.waitFor({state:'visible'});
-  const selectedStock=stockZ2.locator('[data-stock-table-save]');
+  const stockPhonePage=await browser.newPage({serviceWorkers:'block',viewport:{width:390,height:844}});
+  await installLocalUuid(stockPhonePage);
+  await stockPhonePage.addInitScript(()=>localStorage.setItem('va-tools.auth.token','preview-smoke-synthetic-token'));
+  await stockPhonePage.route('**/*',routeFixture);
+  stockPhonePage.on('pageerror',e=>errors.push(e.message));
+  await stockPhonePage.goto(target,{waitUntil:'domcontentloaded'});
+  await stockPhonePage.locator('[data-journal-view]').first().waitFor({state:'visible',timeout:20000});
+  await stockPhonePage.evaluate(()=>{location.hash='inventory';});
+  await stockPhonePage.locator('[data-inventory-stock-group-list] [data-stock-brand="Тест"]').click({timeout:20000});
+  const massZ2=stockPhonePage.locator('.inventory-manufacturer-z[data-v2-z-layer]');
+  await massZ2.waitFor({state:'visible'});
+  const selectedStock=massZ2.locator('[data-stock-table-save]');
   await selectedStock.waitFor({state:'hidden'});
-  await stockZ2.locator('[data-stock-item-check="smoke-stock-a"]').check();
-  await stockZ2.locator('[data-stock-item-check="smoke-stock-b"]').check();
+  await massZ2.locator('[data-stock-item-check="smoke-stock-a"]').check();
+  await massZ2.locator('[data-stock-item-check="smoke-stock-b"]').check();
   await selectedStock.waitFor({state:'visible'});
   assert.equal(await selectedStock.innerText(),'Применить');
   assert.equal(await selectedStock.evaluate(node=>Boolean(node.closest('[data-v2-z-header]'))),true,'Apply is in the top toolbar');
-  const mobileStockGeometry=()=>stockZ2.evaluate(layer=>{
+  const mobileStockGeometry=()=>massZ2.evaluate(layer=>{
     const rect=selector=>{const r=layer.querySelector(selector)?.getBoundingClientRect();return r&&{top:r.top,bottom:r.bottom,width:r.width};};
     return [rect('[data-stock-table-save]'),rect('[data-v2-z-dismiss]'),rect('.stock-selection-square-row')];
   });
@@ -7219,11 +7226,11 @@ try {
     Math.abs((a.top+a.bottom)-(back.top+back.bottom))<4&&squares.top>=a.bottom-1;
   let mobileStockRects=await mobileStockGeometry();
   for(let i=0;i<20&&!expectedStockGeometry(mobileStockRects);i++){
-    await page.waitForTimeout(100);mobileStockRects=await mobileStockGeometry();
+    await stockPhonePage.waitForTimeout(100);mobileStockRects=await mobileStockGeometry();
   }
-  assert.equal(await stockZ2.locator('[data-stock-selected-delete],[data-inline-editor-bulk]').count(),0,'No floating footer actions');
+  assert.equal(await massZ2.locator('[data-stock-selected-delete],[data-inline-editor-bulk]').count(),0,'No floating footer actions');
   await selectedStock.click();
-  const stockSelection=page.locator('[data-stock-selection-menu]');
+  const stockSelection=stockPhonePage.locator('[data-stock-selection-menu]');
   await stockSelection.waitFor({state:'visible'});
   assert.equal(await stockSelection.evaluate(node=>Boolean(node.closest('[data-modal]'))),false,'Selection does not open an XModal');
   assert.deepEqual(await stockSelection.getByRole('button').allTextContents(),['Изменить характеристику','Удалить']);
@@ -7241,10 +7248,10 @@ try {
   assert.deepEqual(bulkStockWrites,[[{itemId:'smoke-stock-a',patch:{category:'Краситель'}},{itemId:'smoke-stock-b',patch:{category:'Краситель'}}]]);
   assert.ok(expectedStockGeometry(mobileStockRects),'Mobile Apply aligns with Back, square controls are below: '+JSON.stringify(mobileStockRects));
   console.log('PASS: top Stock selection menu applies one criterion to both selected items using the existing Core batch');
-  await stockZ2.locator('[data-inventory-company-search]').fill('Тест');
-  await stockZ2.locator('[data-stock-item-check="smoke-stock-b"]').uncheck();
-  await stockZ2.locator('[data-stock-item-check="smoke-stock-a"]').uncheck();
-  await stockZ2.locator('[data-stock-item-check="smoke-stock-mass"]').check();
+  await massZ2.locator('[data-inventory-company-search]').fill('Тест');
+  await massZ2.locator('[data-stock-item-check="smoke-stock-b"]').uncheck();
+  await massZ2.locator('[data-stock-item-check="smoke-stock-a"]').uncheck();
+  await massZ2.locator('[data-stock-item-check="smoke-stock-mass"]').check();
   await selectedStock.click();
   await stockSelection.getByRole('button',{name:'Изменить характеристику',exact:true}).click();
   await stockSelection.getByRole('button',{name:'Ед. расхода',exact:true}).click();
@@ -7252,7 +7259,7 @@ try {
   await stockSelection.waitFor({state:'detached'});
   assert.deepEqual(stockUnitWrites,[{itemId:'smoke-stock-mass',patch:{consumeUnit:'г'}}],
     'Grams can be saved before gross weight and do not invent a mass');
-  await stockZ2.locator('[data-stock-item-check="smoke-stock-a"]').check();
+  await massZ2.locator('[data-stock-item-check="smoke-stock-a"]').check();
   await selectedStock.click();
   await stockSelection.getByRole('button',{name:'Изменить характеристику',exact:true}).click();
   await stockSelection.getByRole('button',{name:'Масса брутто',exact:true}).click();
@@ -7276,6 +7283,7 @@ try {
   assert.equal(smokeStock.items.find(item=>item.itemId==='smoke-stock-mass').unit,'шт.','Stock units stay unchanged');
   assert.equal(smokeStock.items.find(item=>item.itemId==='smoke-stock-a').balance,120,'Stock balances stay unchanged');
   console.log('PASS: Stock saves 100 g for two rows with different units, keeps tare/balances, and recovers a lost save response');
+  await stockPhonePage.close();
   assert.equal(errors.length,0,errors.join('\n'));
 } finally {await browser.close();}
 
