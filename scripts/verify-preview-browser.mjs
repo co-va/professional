@@ -328,7 +328,7 @@ try {
     ...(desktopCounterFixture?[{id:'desktop-closing-event',recordId:'desktop-journal-a',type:'completed',createdAt:'2026-01-05T11:00:00Z'}]:[]),
   ];
   let journalPriceFixture=false, journalPriceSettlement=null, journalPrepaymentFixture=false, prepaymentWrites=0, journalPaidFixture=0, journalSplitAdvance=false, twoReceiptAt='', receiptCorrectionWrites=[];
-  let movementWrite=null,orderAssociationWrite=null,smokeCriteria=[],counterpartyCreated=null;
+  let movementWrite=null,orderAssociationWrite=null,smokeCriteria=[],counterpartyCreated=null,bulkStockWrites=[];
   const hiddenFixture={id:'smoke-hidden-catalog',name:'Скрытый краситель',brand:'Марка А',category:'Красители',unit:'г',listPrice:100,supplierAvailable:false};
   const untouchedHidden={id:'smoke-hidden-other',name:'Скрытый контроль',brand:'Марка А',category:'Красители',unit:'г',listPrice:200};
   let hiddenFlag=true,hiddenOrder=null,combinedFixture=false;
@@ -352,6 +352,11 @@ try {
   const routeFixture=async r=>{
     const url=new URL(r.request().url());
     if(isApi(url.href)) {
+      if(url.pathname.endsWith('/inventory/items/bulk-update')&&r.request().method()==='POST'){
+        const {updates}=r.request().postDataJSON();bulkStockWrites.push(updates);
+        for(const row of updates){const item=smokeStock.items.find(item=>item.itemId===row.itemId);assert.ok(item);Object.assign(item,row.patch);}
+        return r.fulfill({status:200,json:{updatedItemIds:updates.map(row=>row.itemId)}});
+      }
       const datedCatalog=url.pathname.match(/\/inventory\/counterparties\/smoke-company\/pricelists\/([^/]+)$/);
       if(datedCatalog){
         const id=datedCatalog[1];
@@ -7167,6 +7172,33 @@ try {
   quickSaleUiFixture=false;
   console.log('PASS: Service and retail item editors share title with Back and conditional H Save on both widths');
 
+
+  await page.setViewportSize({width:390,height:844});
+  smokeCriteria=[{id:'manufacturer',legacyField:'manufacturer',name:'Производитель',position:0,values:[{id:'maker-a',name:'Тест'}]},
+    {id:'category',legacyField:'category',name:'Критерий',position:1,values:[{id:'dye',name:'Краситель'}]}];
+  await openMobileWarehouseSection('stock');
+  await stockBrand.click();
+  await stockZ2.waitFor({state:'visible'});
+  const selectedStock=stockZ2.locator('[data-stock-table-save]');
+  await selectedStock.waitFor({state:'hidden'});
+  await stockZ2.locator('[data-stock-item-check="smoke-stock-a"]').check();
+  await stockZ2.locator('[data-stock-item-check="smoke-stock-b"]').check();
+  await selectedStock.waitFor({state:'visible'});
+  assert.equal(await selectedStock.innerText(),'Применить');
+  assert.equal(await selectedStock.evaluate(node=>Boolean(node.closest('[data-v2-z-header]'))),true,'Apply is in the top toolbar');
+  assert.equal(await stockZ2.locator('[data-stock-selected-delete],[data-inline-editor-bulk]').count(),0,'No floating footer actions');
+  await selectedStock.click();
+  const stockSelection=page.locator('[data-stock-selection-menu]');
+  await stockSelection.waitFor({state:'visible'});
+  assert.equal(await stockSelection.evaluate(node=>Boolean(node.closest('[data-modal]'))),false,'Selection does not open an XModal');
+  assert.equal(await stockSelection.getByRole('button',{name:'Удалить',exact:true}).evaluate(node=>getComputedStyle(node).color),'rgb(180, 35, 24)');
+  await stockSelection.getByRole('button',{name:'Изменить характеристику',exact:true}).click();
+  await stockSelection.getByRole('button',{name:'Критерий',exact:true}).click();
+  assert.equal(bulkStockWrites.length,0,'Opening the options performs no writes');
+  await stockSelection.getByRole('button',{name:'Краситель',exact:true}).click();
+  await stockSelection.waitFor({state:'detached'});
+  assert.deepEqual(bulkStockWrites,[[{itemId:'smoke-stock-a',patch:{category:'Краситель'}},{itemId:'smoke-stock-b',patch:{category:'Краситель'}}]]);
+  console.log('PASS: top Stock selection menu applies one criterion to both selected items using the existing Core batch');
   assert.equal(errors.length,0,errors.join('\n'));
 } finally {await browser.close();}
 

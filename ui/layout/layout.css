@@ -143,3 +143,28 @@
   overflow: hidden;
   resize: none;
 }
+
+/* Bulk actions use the shared selector options beside their header button. */
+.stock-selection-menu {
+  position: fixed;
+  inset: auto;
+  z-index: 3200;
+  box-sizing: border-box;
+  overflow: auto;
+  overscroll-behavior: contain;
+  max-width: calc(100vw - 16px);
+  margin: 0;
+  padding: 6px;
+  color: var(--color-text, #1d1d1f);
+  background: var(--color-surface, #fff);
+  border: 1px solid var(--color-border, #d9cfcc);
+  border-radius: 10px;
+  box-shadow: 0 8px 24px #0002;
+}
+.stock-selection-menu:not([popover]), .stock-selection-menu:popover-open { display: block; }
+.stock-selection-menu .ui-selector__option { width: 100%; text-align: left; }
+.stock-selection-menu .stock-selection-delete { color: #b42318; }
+.stock-selection-menu p { margin: 8px; }
+.stock-selection-menu p:empty { display: none; }
+.stock-selection-menu form { display: grid; gap: 8px; padding: 8px; }
+.inventory-manufacturer-z [data-stock-table-save]:not([hidden]) { white-space: nowrap; padding-inline: 8px; }
