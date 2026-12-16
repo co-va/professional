@@ -1675,22 +1675,23 @@ try {
         invoiceLineTitle({name:'Od aan',nameConfidence:34},'')];
     });
     assert.deepEqual(catalogMatch,['Кр–8С','Кр–8С',null,'Кр–8С',null,null,'Читаемое название поставщика','']);
-    const repairedScan=await page.evaluate(async()=>{
-      const {buildPhotoOrder,storePhotoOrder,removePhotoOrder}=await import('/core/inventory/order-photo-local.js');
-      const supplier='Поставщик для проверки пересканирования',number='CI-01',date='2026-05-01',orderId='photo-ci-repair';
-      const source={supplier,number,date,expectedRows:2,total:100,rows:[{packages:2,price:0},{packages:1,price:1}]};
-      const draft={supplier,supplierInvoiceNumber:number,createdAt:date+'T12:00:00',orderId,
-        lines:[{lineId:'scan-0',packages:1,packPrice:0,itemId:'stale-match'},{lineId:'scan-1',packages:null,packPrice:null}]};
-      try{
-        storePhotoOrder(draft);
-        const invalid=buildPhotoOrder({...source,total:99},[]);
-        const fixed=buildPhotoOrder(source,[]);
-        storePhotoOrder({...draft,photoEdited:true});
-        const untouched=buildPhotoOrder(source,[]);
-        return [invalid.lines[1].packages,fixed.orderId,fixed.lines.map(r=>r.packPrice),fixed.lines[0].itemId,untouched.lines[1].packages];
-      }finally{removePhotoOrder(orderId);}
-    });
-    assert.deepEqual(repairedScan,[null,'photo-ci-repair',[0,1],'',null]);
+    const privateDraftStorage=new Map();
+    const localPhotoDraftCode=readFileSync('core/inventory/order-photo-local.js','utf8').replace(/^import .*$/gm,'').replace(/^export /gm,'');
+    const {buildPhotoOrder,storePhotoOrder}=new Function('getProfile','getAuthToken','invoiceBarcode','localStorage',
+      localPhotoDraftCode+'\nreturn {buildPhotoOrder,storePhotoOrder};')(
+        ()=>({id:'repair-ci'}),()=>true,()=>'',
+        {getItem:key=>privateDraftStorage.get(key),setItem:(key,value)=>privateDraftStorage.set(key,value)});
+    const supplier='Поставщик для проверки пересканирования',number='CI-01',date='2026-05-01',orderId='photo-ci-repair';
+    const source={supplier,number,date,expectedRows:2,total:100,rows:[{packages:2,price:0},{packages:1,price:1}]};
+    const draft={supplier,supplierInvoiceNumber:number,createdAt:date+'T12:00:00',orderId,
+      lines:[{lineId:'scan-0',packages:1,packPrice:0,itemId:'stale-match'},{lineId:'scan-1',packages:null,packPrice:null}]};
+    storePhotoOrder(draft);
+    const invalid=buildPhotoOrder({...source,total:99},[]);
+    const fixed=buildPhotoOrder(source,[]);
+    storePhotoOrder({...draft,photoEdited:true});
+    const untouched=buildPhotoOrder(source,[]);
+    assert.deepEqual([invalid.lines[1].packages,fixed.orderId,fixed.lines.map(r=>r.packPrice),fixed.lines[0].itemId,untouched.lines[1].packages],
+      [null,'photo-ci-repair',[0,1],'',null]);
     const photo=readFileSync('scripts/fixtures/synthetic-invoice-photo.png');
     const remoteWrites=[];
     const watch=request=>{
