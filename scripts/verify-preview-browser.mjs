@@ -2749,6 +2749,10 @@ try {
   await catalogName.click();
   const mobileProduct=page.getByRole('dialog',{name:'Данные товара',exact:true});
   await mobileProduct.waitFor({state:'visible'});
+  const supplierProductFacts=dialog=>dialog.locator('.ui-list').first().textContent().then(value=>value.replace(/\s+/gu,' ').trim());
+  const mobileSupplierFacts=await supplierProductFacts(mobileProduct);
+  assert.match(mobileSupplierFacts,/Наименование поставщика/);
+  assert.doesNotMatch(mobileSupplierFacts,/Критический остаток|Желаемый остаток|Карточка склада/);
   await mobileProduct.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await mobileCatalog.locator('[data-company-catalog-name-editor]').click();
   await page.locator('[data-stock-supplier-column="sku"]').check();
@@ -2872,20 +2876,26 @@ try {
   assert.equal(await catalogSearch.evaluate(node=>getComputedStyle(node,'::placeholder').color),'rgb(65, 72, 79)');
   assert.ok(await catalog.locator('[data-company-upload]').isVisible());
 
-  // The actual stock overview is opened from the supplier row's persisted link,
-  // not from a guessed article/name match.
   const linkedFixture=smokeStock.items.find(item=>item.itemId==='smoke-stock-a');
   // Keep the valid primary dated-price offer for the later Journal checks.
   linkedFixture.supplierOffers=[...linkedFixture.supplierOffers,{offerId:'smoke-catalog-offer-a',counterpartyId:'smoke-company',catalogItemId:'smoke-catalog-a',supplier:'Тестовый контрагент',supplierSku:'A',isActive:true}];
-  await catalog.locator('button[data-company-linked-stock="smoke-catalog-a"]').first().click();
-  const linkedStockOverview=page.locator('.inventory-product-overview-q');
-  await linkedStockOverview.waitFor({state:'visible'});
-  assert.equal(await linkedStockOverview.getAttribute('aria-label'),'Карточка складской единицы: Тестовый краситель');
-  assert.deepEqual(await linkedStockOverview.locator('[data-inventory-product-card]').evaluateAll(nodes=>nodes.map(node=>node.dataset.inventoryCardScope)),['total','smoke-storage'],'Only aggregate and actual positive location cards; no empty primary card');
-  assert.ok(await linkedStockOverview.locator('[data-inventory-product-analytics]').isVisible());
-  await linkedStockOverview.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
-  await linkedStockOverview.waitFor({state:'detached'});
-  console.log('PASS: confirmed catalog link opens the exact existing stock overview');
+  const desktopProduct=page.getByRole('dialog',{name:'Данные товара',exact:true});
+  for(const entry of ['[data-company-product="smoke-catalog-a"]','[data-company-product-indicator="smoke-catalog-a"]']){
+    await catalog.locator(entry).first().click();
+    await desktopProduct.waitFor({state:'visible'});
+    const facts=await supplierProductFacts(desktopProduct);
+    assert.match(facts,/Наименование поставщика/);
+    assert.doesNotMatch(facts,/Критический остаток|Желаемый остаток|Карточка склада|CHI-BL-2026-454RUS/);
+    assert.equal(await page.locator('.inventory-product-overview-q').count(),0,'The linked supplier row does not open a stock card');
+    await desktopProduct.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+    await desktopProduct.waitFor({state:'detached'});
+  }
+  await catalog.locator('[data-company-product="smoke-catalog-b"]').first().click();
+  await desktopProduct.waitFor({state:'visible'});
+  assert.equal(await supplierProductFacts(desktopProduct),mobileSupplierFacts,'Desktop and iPhone show the same supplier facts for the same product');
+  await desktopProduct.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await desktopProduct.waitFor({state:'detached'});
+  console.log('PASS: supplier details are identical on desktop and iPhone; linked names and indicators no longer open warehouse cards');
   const companyAction=catalog.locator('[data-company-catalog-bulk]');
   const catalogApply=catalog.locator('[data-stock-supplier-create-selected]');
   assert.equal(await companyAction.isVisible(),false);
