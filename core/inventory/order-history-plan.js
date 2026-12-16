@@ -35,7 +35,7 @@ export function planHistoricalOrderRows(orders, {companies,items,wallets,existin
     if(order.paid&&(!order.invoice||wallet?.length!==1)){
       fail('Для проведённой оплаты укажите номер счёта и один существующий кошелёк.');continue;
     }
-    if(order.paid&&order.lines.some(line=>line.price===null||line.price<=0)){
+    if(order.paid&&order.lines.some(line=>line.price===null||line.price<0)){
       fail('Для записи оплаты нужны подтверждённые цены по счёту.');continue;
     }
     const lines=[];
