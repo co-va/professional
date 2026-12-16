@@ -1704,7 +1704,7 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null, initialStage=0)
           if(lineSignature(fresh)!==lineSignature(before))throw Error('Заказ изменился. Откройте оплату заново.');
           const priced=fresh.lines.map(line=>orderLineWithSupplierPrice(line,fresh.supplier));
           if(priced.some((line,index)=>line!==fresh.lines[index])){
-            await updateInventoryPurchaseOrder(orderId,{supplier:fresh.supplier,note:fresh.note||'',lines:priced.map(orderLineWrite),
+            await updateInventoryPurchaseOrder(orderId,{supplier:fresh.supplier,note:fresh.note||'',lines:priced.map(line=>({...orderLineWrite(line),...(fresh.stageLifecycleScoped&&line.lineId?{lineId:line.lineId}:{})})),
               expectedUpdatedAt:fresh.updatedAt,...stageArgs(fresh)});
             saveAndRefresh();
           }
