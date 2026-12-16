@@ -502,7 +502,7 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
       service.expanded=true;
       expandedRead.set(service,true);
       historySelected=true;
-      editing=false;
+      editing=true;
       popup.v2Close?.();
       error.textContent='';
       render();
