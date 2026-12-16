@@ -1600,6 +1600,15 @@ try {
     const {default:ExcelJS}=await import('exceljs');
     const excel=page.locator('[data-orders-excel]');
     await excel.click();
+    const choices=page.getByRole('menu',{name:'Обмен данными'});
+    await choices.waitFor();
+    assert.deepEqual(await choices.getByRole('menuitem').allTextContents(),['Выгрузить','Загрузить','Скачать шаблон']);
+    const mobileAnchor=await excel.boundingBox(),mobileMenu=await choices.boundingBox();
+    assert.ok(mobileMenu.y>=mobileAnchor.y+mobileAnchor.height&&mobileMenu.y-mobileAnchor.y<80);
+    assert.equal(await page.locator('[data-v2-layer]:has([data-orders-excel-action])').count(),0);
+    await page.keyboard.press('Escape');
+    await choices.waitFor({state:'hidden'});
+    await excel.click();
     const dl=page.waitForEvent('download');
     await page.locator('[data-orders-excel-action="template"]').click();
     const downloaded=await dl;
@@ -2585,6 +2594,17 @@ try {
   await desktopShell.locator('[data-v2-root-item="inventory"]').waitFor({state:'visible'});
   if(!await ordersNav.isVisible()&&!await desktopPage.locator('[data-inventory-orders-list]').isVisible())await desktopShell.locator('[data-v2-root-item="inventory"]').click();
   if(!await desktopPage.locator('[data-inventory-orders-list]').isVisible())await ordersNav.click();
+  {
+    const trigger=desktopPage.locator('[data-orders-excel]');
+    await trigger.click();
+    const choices=desktopPage.getByRole('menu',{name:'Обмен данными'});
+    const rect=await trigger.boundingBox(),menu=await choices.boundingBox();
+    assert.ok(menu.y>=rect.y+rect.height&&menu.y-rect.y<80);
+    assert.equal(await desktopPage.locator('[data-v2-layer]:has([data-orders-excel-action])').count(),0);
+    await desktopPage.keyboard.press('Escape');
+    await choices.waitFor({state:'hidden'});
+    console.log('PASS: Orders dropdown is anchored to Excel on Desktop and iPhone, with no X layer');
+  }
   await desktopPage.locator('[data-inventory-order="'+oneListFixture.orderId+'"]').click();
   const sameListSwitch=desktopOrder.locator('[data-formation-views]');
   await desktopOrder.locator('[data-order-z-defer="0"]').click();
