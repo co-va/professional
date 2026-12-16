@@ -309,7 +309,12 @@ function groupChoices(item, groups) {
 export function openStockItemQEditor(itemId = '', defaults = {}, onSaved = () => {}, stockScope = 'total') {
   const current = itemId ? getInventoryItem(itemId) : null;
   const creating = !current;
+  const suppliedFacts=creating?Object.fromEntries(
+    ['grossWeight','tareWeight','nominalQuantity','nominalUnit','consumeUnit']
+      .filter(key=>defaults[key]!=null).map(key=>[key,defaults[key]]),
+  ):{};
   const item = current || {
+    ...suppliedFacts,
     name: defaults.name || '', manufacturer: defaults.manufacturer || '',
     sku: defaults.sku || '', barcode: defaults.barcode || '',
     receiptUnit: defaults.receiptUnit === 'уп.' ? 'уп.' : 'шт.', unit: 'шт.',
@@ -592,7 +597,9 @@ export function openStockItemQEditor(itemId = '', defaults = {}, onSaved = () =>
       if (receiptNow === 'уп.' && packNow == null && !missingLegacyPackCount)
         throw new Error('Укажите количество штук в упаковке.');
       const priceNow = purchase.locked ? null : optionalAmount(read('purchasePrice'), 'Закупка');
-      const patch = {};
+      // Copy declared supplier facts only when creating the stock item.
+      // No link or edit of an existing card replaces its own measurements.
+      const patch = {...suppliedFacts};
       if (name !== original.name) patch.name = name;
       if(read('code')!==original.code)patch.code=read('code');
       if (receiptNow !== originalReceipt || !item.receiptUnit) patch.receiptUnit = receiptNow;
