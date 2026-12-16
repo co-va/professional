@@ -2743,3 +2743,12 @@ html.keyboard-open{--ui-order-end-clearance:var(--v2-z-body-section-gap,20px)}
 .v2-app--workspace [data-order-mobile-defer],.v2-app--workspace [data-order-mobile-shortage]{flex-shrink:0}
 .v2-app--workspace [data-order-mobile-inline] td[data-table-column="order-total"]{text-align:end;font-variant-numeric:tabular-nums}
 .v2-app--workspace [data-order-mobile-replace],.v2-app--workspace [data-order-z-replace]{background:transparent;border:0;color:inherit;text-align:start;padding:0;cursor:pointer}
+
+[data-v2-z-header] [data-v2-z-back-in-toolbar] {
+  position: static !important;
+  inset: auto !important;
+  margin: 0 !important;
+  transform: none !important;
+  align-self: center;
+  justify-self: start;
+}

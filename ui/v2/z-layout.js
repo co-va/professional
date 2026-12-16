@@ -171,31 +171,28 @@ export function setV2ZHeaderInline(root, content = '') {
   return slot;
 }
 
-// A nested Z may stack its normal controls below a conditional action.
-// Follow the action's actual center instead of guessing a mobile header offset.
+// When an action occupies its own mobile header row, use the same
+// Back button in that row. Its shared click handler and accessible name stay.
 export function alignV2ZBackToAction(root, action) {
-  const header=resolveZSurface(root)?.querySelector(':scope > [data-v2-z-header]');
-  const back=header?.querySelector(':scope > [data-v2-z-dismiss]');
-  if(!header||!back||!action)return ()=>{};
-  const keys=['top','transform'];
-  const original=keys.map(key=>[key,back.style.getPropertyValue(key),back.style.getPropertyPriority(key)]);
-  const reset=()=>original.forEach(([key,value,priority])=>back.style.setProperty(key,value,priority));
-  const update=()=>{
-    if(!action.isConnected||action.hidden){reset();return;}
-    const r=action.getBoundingClientRect(), parent=(back.offsetParent||header).getBoundingClientRect();
-    if(!r.height)return;
-    const center=r.top+r.height/2;
-    const top=center-parent.top;
-    back.style.setProperty('top',top+'px','important');
-    back.style.setProperty('transform','translateY(-50%)','important');
-    const positioned=back.getBoundingClientRect();
-    const offset=center-(positioned.top+positioned.height/2);
-    if(Math.abs(offset)>0.5)back.style.setProperty('top',(top+offset)+'px','important');
+  const surface=resolveZSurface(root);
+  const back=surface?.querySelector('[data-v2-z-dismiss]');
+  const row=action?.parentElement;
+  const header=back?.parentElement;
+  if(!header||!row)return ()=>{};
+  const next=back.nextSibling;
+  const restore=()=>{
+    if(back.parentElement!==header)header.insertBefore(back,next?.parentElement===header?next:header.firstChild);
+    delete back.dataset.v2ZBackInToolbar;
   };
-  const observer=typeof ResizeObserver==='function'?new ResizeObserver(update):null;
-  observer?.observe(header);
-  observer?.observe(action);
-  return ()=>{observer?.disconnect();reset();};
+  const sync=()=>{
+    if(!action.isConnected||action.hidden){restore();return;}
+    back.dataset.v2ZBackInToolbar='';
+    if(back.parentElement!==row)row.prepend(back);
+  };
+  const observer=new MutationObserver(sync);
+  observer.observe(action,{attributes:true,attributeFilter:['hidden']});
+  sync();
+  return ()=>{observer.disconnect();restore();};
 }
 
 export function clearV2ZHeaderRows(root) {

@@ -206,3 +206,10 @@
   max-inline-size: 100%;
   flex: 0 0 auto;
 }
+
+.inventory-manufacturer-z[data-stock-selection-active] .stock-selection-main-row:has([data-v2-z-back-in-toolbar]) {
+  grid-template-columns: auto auto minmax(0, 1fr);
+}
+.inventory-manufacturer-z[data-stock-selection-active] .stock-selection-main-row:has([data-v2-z-back-in-toolbar]) [data-stock-table-save]:not([hidden]) {
+  grid-column: 3;
+}
