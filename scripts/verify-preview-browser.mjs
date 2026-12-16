@@ -1656,6 +1656,31 @@ try {
     assert.ok(orderExport.getWorksheet('Заказы').rowCount>1,'Excel export includes listed order lines');
     console.log('PASS: Orders Excel uses the shared exchange menu, downloads a valid template and checks compressed order blocks without writing inventory or payments');
   }
+  {
+    const photo=readFileSync('scripts/fixtures/synthetic-invoice-photo.png');
+    const remoteWrites=[];
+    const watch=request=>{
+      if(request.method()==='POST'&&/\/inventory\/(?:orders|invoice-photo)/.test(request.url()))remoteWrites.push(request.url());
+    };
+    page.on('request',watch);
+    await page.locator('[data-orders-excel]').click();
+    const picker=page.waitForEvent('filechooser');
+    await page.locator('[data-orders-excel-action="import"]').click();
+    await (await picker).setFiles({name:'Счёт.png',mimeType:'image/png',buffer:photo});
+    const form=page.locator('[data-order-photo-form]');
+    await form.waitFor({timeout:95000});
+    assert.equal(await form.locator('[name="number"]').inputValue(),'00081');
+    assert.equal(await form.locator('[name="total"]').inputValue(),'280.5');
+    assert.equal(await form.locator('[data-order-photo-row]').count(),3);
+    assert.deepEqual(await form.locator('[name="price"]').evaluateAll(list=>list.map(x=>x.value)),['139.75','1','0']);
+    await form.getByRole('button',{name:'Проверить заказ'}).click();
+    await page.getByText('Черновик проверен. Оплата и поступление не записаны.').waitFor();
+    assert.deepEqual(remoteWrites,[],'the photo is never sent to any recognition or order endpoint');
+    page.off('request',watch);
+    await page.locator('.v2-layer--standard:has([data-order-photo-form]) [data-v2-z-dismiss]:visible').click();
+    await form.waitFor({state:'hidden',timeout:3000});
+    console.log('PASS: staging Orders recognizes a real JPG/PNG file in the local browser worker; actual invoice prices and free line stay intact without sending the photo or writing an order');
+  }
   combinedFixture=true;
   const combinedA=smokeStock.items.find(item=>item.itemId==='smoke-stock-a');
   const combinedB=smokeStock.items.find(item=>item.itemId==='smoke-stock-b');

@@ -1,3 +1,4 @@
+import {openOrderPhotoDraft} from './order-photo-draft.js';
 import {openActionDropdown} from '../../ui/selectors/action-dropdown.js';
 import {escapeHtml, modal, mountModal, selectFile, v2ListEntries, v2ListEntry} from '../../ui/ui.js';
 import {downloadBlob, reportExcelError} from '../excel/scoped.js';
@@ -32,8 +33,10 @@ async function exportRows(orders) {
 }
 
 async function chooseWorkbook(root) {
-  const file=await selectFile({accept:'.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+  const file=await selectFile({accept:'.xlsx,.jpg,.jpeg,.png,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,image/jpeg,image/png'});
   if(!file)return;
+  if(/\.(?:jpe?g|png)$/i.test(file.name||'')||/^data:image\/(?:jpeg|png);/.test(file.dataUrl||''))
+    return openOrderPhotoDraft(root,file);
   if(!/\.xlsx$/i.test(file.name||'')||Number(file.size)>10*1024*1024)throw Error('Выберите Excel (.xlsx) до 10 МБ.');
   const layer=mountModal(root,modal('<div data-orders-excel-review aria-live="polite">Проверяем файл…</div>',
     {title:'Загрузка заказов',variant:'q',surface:'app'}));
