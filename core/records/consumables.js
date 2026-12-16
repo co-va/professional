@@ -547,7 +547,7 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
       const visit=historyExpenses[Number(control.dataset.recordConsumptionTemplateChoice)];
       if(!visit)return;
       const matches=visit.expenses.map(expense=>[expense,serviceFor(expense)]).filter(([,service])=>service);
-      if(matches.length){applyExpenses(matches);return;}
+      if(matches.length===visit.expenses.length){applyExpenses(matches);return;}
       if(visit.expenses.length===1){chooseService(visit.expenses[0]);return;}
       menu.innerHTML='<p>Из какой услуги взять расход?</p>'+visit.expenses.map((expense,index)=>button(escapeHtml(expense.name),{
         variant:'secondary',data:'data-record-expense-history-source="'+index+'"',

@@ -4780,6 +4780,9 @@ try {
   await expenseHistory.click();
   await expenseHistoryMenu.waitFor({state:'visible'});
   await recipeChoices.first().click();
+  const historyServices=page.locator('[data-record-expense-history-source]');
+  assert.deepEqual(await historyServices.allTextContents(),['Тестовая услуга записи','Укладка'],'Choose a service only when one visit has several expenses and not all match');
+  await historyServices.first().click();
   await expenseHistoryMenu.waitFor({state:'detached'});
   assert.equal(await expenseTable.locator('[data-record-consumption-row]').count(),3,'Explicit history selection copies the later saved recipe');
   assert.equal(await importedQuantity.first().inputValue(),'11','Choosing the other date switches to its distinct quantity');
