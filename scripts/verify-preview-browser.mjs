@@ -1619,8 +1619,16 @@ try {
     await review.getByText('В файле заказов: 1 · позиций: 2',{exact:true}).waitFor();
     assert.match(await review.textContent(),/00081.*Карта/);
     assert.match(await review.textContent(),/не записаны/);
-    await page.locator('.v2-layer--standard:has([data-orders-excel-review]) [data-v2-q-close]').click();
+    await page.locator('.v2-layer--standard:has([data-orders-excel-review]) [data-v2-z-dismiss]:visible').click();
     await review.waitFor({state:'hidden',timeout:3000});
+    await excel.click();
+    const exportDownload=page.waitForEvent('download');
+    await page.locator('[data-orders-excel-action="export"]').click();
+    const exported=await exportDownload;
+    assert.equal(exported.suggestedFilename(),'Заказы.xlsx');
+    const orderExport=new ExcelJS.Workbook();
+    await orderExport.xlsx.readFile(await exported.path());
+    assert.ok(orderExport.getWorksheet('Заказы').rowCount>1,'Excel export includes listed order lines');
     console.log('PASS: Orders Excel uses the shared exchange menu, downloads a valid template and checks compressed grouped orders without writing inventory or payments');
   }
   combinedFixture=true;
