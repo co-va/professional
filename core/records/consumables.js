@@ -13,6 +13,7 @@ import { selectionTrigger } from '../../ui/selectors/index.js';
 
 const clone = value => JSON.parse(JSON.stringify(value));
 const text = value => String(value ?? '').trim();
+const noQuantity = row => row?.quantity == null || text(row.quantity) === '';
 const actualItems = group => (group.items || []).filter(row => text(row?.itemId));
 const dateText = value => text(value).slice(0,10).split('-').reverse().join('.');
 const money = value => Number(value).toLocaleString('ru-RU', { maximumFractionDigits: 2 }) + ' ₽';
@@ -22,19 +23,15 @@ const samePerson = (left, right) => {
   return ids.size > 0 && personKeys(right).some(id => ids.has(id));
 };
 const visitMoment = record => text(record?.date).slice(0,10) + 'T' + (text(record?.from) || '00:00');
-function savedExpensesForClient(record, records) {
-  // History belongs to the client, not to the appointment date or service.
+function savedExpensesForClient(record, records, procedureIds) {
+  // A visit's date never limits the history; compare stable service IDs.
   return records.filter(other =>
     text(other.id) !== text(record.id) && samePerson(other, record)
   ).sort((left,right)=>visitMoment(right).localeCompare(visitMoment(left))).map(previous=>{
     const expenses=(Array.isArray(previous.consumableTemplates)?previous.consumableTemplates:[])
-      .filter(template=>Array.isArray(template?.groups)&&template.groups.some(group=>actualItems(group).length));
-    return {date:previous.date,from:previous.from,expenses:expenses.map((template,index)=>{
-      const procedureId=text(template.procedureId);
-      const procedureName=text((Array.isArray(previous.procedures)?previous.procedures:[])
-        .find(procedure=>[procedure?.id,procedure?.key,procedure?.procedureId].some(key=>text(key)===procedureId))?.name);
-      return {procedureId,groups:template.groups,name:procedureName||'Услуга '+(index+1)};
-    })};
+      .filter(template=>procedureIds.has(text(template?.procedureId))&&Array.isArray(template.groups)&&template.groups.some(group=>actualItems(group).length))
+      .map(template=>({procedureId:text(template.procedureId),groups:template.groups}));
+    return {date:previous.date,from:previous.from,expenses};
   }).filter(visit=>visit.expenses.length);
 }
 
@@ -110,7 +107,7 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
   }))});
   let initial = signature();
   // New expenses start empty. Other visits are copied only after explicit selection.
-  const historyExpenses = savedExpensesForClient(record,getRecords());
+  const historyExpenses = savedExpensesForClient(record,getRecords(),new Set(data.map(service=>text(service.id))));
   const panel = '<label class="field record-expense-note"><textarea rows="1" placeholder="Примечание" aria-label="Примечание" data-record-expense-note></textarea></label>' +
     '<div class="ui-table-totals" data-table-totals-align="end"><output data-record-consumption-count aria-label="Количество позиций">0</output></div><div data-record-consumption-services></div><div data-record-consumption-costs></div>' +
     '<div class="form-error" role="alert" data-record-consumption-error></div>' +
@@ -166,7 +163,7 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
     data.forEach((service,si)=>{
       service.rows.filter(row=>row?.itemId).forEach((row,ri)=>entries.push({k:si+':-1:'+ri,procedureId:service.id,itemId:text(row.itemId),unit:text(row.unit),quantity:row.quantity??null,norm:true}));
       service.groups.forEach((group,gi)=>group.items.forEach((row,ri)=>{
-        if(text(row.itemId))entries.push({k:si+':'+gi+':'+ri,procedureId:service.id,itemId:text(row.itemId),unit:text(row.unit),quantity:row.quantity??null,norm:false});
+        if(text(row.itemId)&&!noQuantity(row))entries.push({k:si+':'+gi+':'+ri,procedureId:service.id,itemId:text(row.itemId),unit:text(row.unit),quantity:row.quantity??null,norm:false});
       }));
     });
     return entries;
@@ -327,9 +324,10 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
       ],
     }));
     const editable=row=>editing&&!row.norm;
-    const quantity=row=>field({name:'recordConsumptionQuantity'+row.k,type:'number',min:'0.000001',step:'any',inputmode:'decimal',placeholder:'—',value:row.row.quantity??'',data:'data-record-consumption-quantity="'+row.k+'" aria-label="'+escapeHtml('Расход: '+row.title)+'"'});
+    const quantity=row=>field({name:'recordConsumptionQuantity'+row.k,type:'number',min:'0.000001',step:'any',inputmode:'decimal',placeholder:'—',value:row.row.quantity??'',data:'data-record-consumption-quantity="'+row.k+'" aria-label="'+escapeHtml('Количество (необязательно): '+row.title)+'"'});
     const usage=row=>editable(row)?!text(row.row.itemId)?'<span aria-hidden="true">—</span>':'<div class="inventory-editor-number service-consumable-inline-quantity">'+(desktop?quantity(row):'<div class="desktop-inline-capacity">'+quantity(row)+'</div>')+'<span class="inventory-editor-number__suffix">'+escapeHtml(row.unit)+'</span></div>'
-      : expenseQuantityMarkup(row.row.quantity==null||row.row.quantity===''?'—':expenseNumber(row.row.quantity),row.unit);
+      : !row.norm&&row.row.used===true&&noQuantity(row.row)?'<span data-record-consumption-used>Использован</span>':
+        expenseQuantityMarkup(noQuantity(row.row)?'—':expenseNumber(row.row.quantity),row.unit);
     const drag={key:'drag',label:'',narrow:true,render:row=>editable(row)?'<span class="list-entry__reorder-handle" data-reorder-handle data-record-consumption-position-drag role="button" tabindex="0" aria-label="'+escapeHtml('Переместить '+row.title)+'"><span aria-hidden="true">⋮⋮</span></span>':''};
     const columns=[
       ...(editing?[drag]:[]),
@@ -343,7 +341,7 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
     ];
     host.toggleAttribute('data-record-expense-view',!editing);
     host.innerHTML=inventoryTable(groups.flatMap(nestedTableRows),columns,'Расходники',{columnLayout:true});
-    const allActual=groups.flatMap(nestedTableRows).filter(row=>!row.norm);
+    const allActual=groups.flatMap(nestedTableRows).filter(row=>!row.norm&&!noQuantity(row.row));
     const costNotes=[];
     if(allActual.length&&costStatus==='error')costNotes.push('Не удалось загрузить себестоимость');
     else if(costStatus==='ready'&&allActual.some(row=>row.cost==null))costNotes.push('* Не все цены известны');
@@ -531,30 +529,13 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
       error.textContent='';
       render();
     };
-    const serviceFor=expense=>data.find(service=>text(service.id)===expense.procedureId);
-    const chooseService=expense=>{
-      const service=serviceFor(expense);
-      if(service||data.length===1){applyExpenses([[expense,service||data[0]]]);return;}
-      menu.innerHTML='<p>В какую услугу подставить расход?</p>'+data.map((entry,index)=>button(escapeHtml(text(entry.name)||'Услуга '+(index+1)),{
-        variant:'secondary',data:'data-record-expense-history-target="'+index+'"',
-      })).join('');
-      const targets=menu.querySelectorAll('[data-record-expense-history-target]');
-      targets.forEach(target=>target.addEventListener('click',()=>applyExpenses([[expense,data[Number(target.dataset.recordExpenseHistoryTarget)]]])));
-      targets[0]?.focus({preventScroll:true});
-    };
     menu.querySelectorAll('[data-record-consumption-template-choice]').forEach(control=>control.addEventListener('click',()=>{
       if(busy||!layer.isConnected)return;
       const visit=historyExpenses[Number(control.dataset.recordConsumptionTemplateChoice)];
       if(!visit)return;
-      const matches=visit.expenses.map(expense=>[expense,serviceFor(expense)]).filter(([,service])=>service);
-      if(matches.length===visit.expenses.length){applyExpenses(matches);return;}
-      if(visit.expenses.length===1){chooseService(visit.expenses[0]);return;}
-      menu.innerHTML='<p>Из какой услуги взять расход?</p>'+visit.expenses.map((expense,index)=>button(escapeHtml(expense.name),{
-        variant:'secondary',data:'data-record-expense-history-source="'+index+'"',
-      })).join('');
-      const sources=menu.querySelectorAll('[data-record-expense-history-source]');
-      sources.forEach(source=>source.addEventListener('click',()=>chooseService(visit.expenses[Number(source.dataset.recordExpenseHistorySource)])));
-      sources[0]?.focus({preventScroll:true});
+      const assignments=visit.expenses.map(expense=>[expense,data.find(service=>text(service.id)===expense.procedureId)])
+        .filter(([,service])=>service);
+      applyExpenses(assignments);
     }));
   });
   action.addEventListener('click', async () => {
@@ -585,10 +566,12 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
         groups: template.groups.filter(group => group.items.length).map(group => ({
           name: text(group.name),
           items: group.items.map(row => {
-            const quantity = Number(String(row.quantity ?? '').replace(',', '.'));
-            if (!text(row.itemId) || !text(row.unit) || !Number.isFinite(quantity) || quantity <= 0)
-              throw new Error('Укажите количество каждого товара.');
-            return { itemId: text(row.itemId), quantity, unit: text(row.unit) };
+            const itemId=text(row.itemId),unit=text(row.unit);
+            if(noQuantity(row))return {itemId,quantity:null,unit,used:true};
+            const quantity=Number(String(row.quantity).replace(',', '.'));
+            if(!unit||!Number.isFinite(quantity)||quantity<=0)
+              throw new Error('Введите количество больше нуля или оставьте поле пустым.');
+            return {itemId,quantity,unit};
           }),
         })),
       })).filter(template => template.groups.length);

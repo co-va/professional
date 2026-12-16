@@ -56,6 +56,8 @@ import { stockGroupTree, sortedStockChildren, stockGroupValue, stockGroupPath, s
 import { getProfile } from '../profile/data.js';
 import { getAllPeople } from '../people/data.js';
 import { getRecordRows, getRecordRow } from '../record/data.js';
+import { getRecords } from '../record/index.js';
+import { unmeasuredUsageCounts } from './unmeasured-usage.js';
 import { getProcedures } from '../service/procedures/data.js';
 import { planInventoryPositionReorder, planInventoryMoveToEnd } from './position-reorder-plan.js';
 import { catalogDisclosure, groupMobileCatalogRows, mobileCatalogTable, mobileCatalogRow, mountStockDocumentQuery, stockDocumentMeasureHeading } from './catalog-ui.js';
@@ -779,6 +781,8 @@ function openMovementDocument(root,{movement,kind,record,onSaved,movementRequest
     }
   };
   const writeOffEditor=actualKind==='WRITE_OFF'&&!correcting;
+  const usageRecords=writeOffEditor?getRecords():[];
+  const usageLabel=(count)=>count?numberText(count,0)+' проц. без количества':'';
   const showContainers=(item,draft)=>!writeOffEditor&&isWeighedInventoryItem(item)&&(item.receiptUnit==='шт.'||Boolean(inventoryPackPieceCount(item)))&&
     draft.containers!=='';
   const quantityField=(item,draft)=>field({name:'quantity-'+item.itemId,label:'',value:draft.quantity,type:'number',min:'0',step:'0.001',inputmode:'decimal',placeholder:!inlineCatalog?'—':movementUnitLabel(draft.unit),data:'data-movement-quantity'});
@@ -802,6 +806,8 @@ function openMovementDocument(root,{movement,kind,record,onSaved,movementRequest
     else activeRows().delete(id);
   };
   const renderMobile=()=>{
+    const usage=writeOffEditor?unmeasuredUsageCounts(usageRecords,getInventoryMovements(),{untilDay:form.elements.namedItem('occurredDate')?.value}):new Map();
+    const itemHint=(item,scope)=>[stocktakeBalanceLabel(item,stockTableBalanceValues(item,scope)),usageLabel(usage.get(String(item.itemId)))].filter(Boolean).join(' · ');
     mobileItems=getInventoryItems().filter(item=>(actualKind!=='CONSUMPTION'||item.canConsume!==false)||activeRows().has(String(item.itemId)));
     const needle=normalizedSearch(mobileSearch?.value);
     mobileVisible=sortItems(mobileItems.filter(item=>(!needle||itemSearchText(item).includes(needle))&&mobileFilters.every(({key})=>!mobileValues[key]||String(item[key]??'').trim()===mobileValues[key])),mobileSort,true);
@@ -815,7 +821,7 @@ function openMovementDocument(root,{movement,kind,record,onSaved,movementRequest
       const unitColumn={key:'unit',label:'Ед.',narrow:true,render:item=>cell(item,unitField)};
       host.innerHTML=inventoryTable(rendered,[
         {key:'select',label:'',narrow:true,render:item=>compactCheck({checked:ids.has(String(item.itemId)),aria:'Выбрать '+item.name,data:'data-movement-mobile-check="'+escapeHtml(item.itemId)+'"'})},
-        {key:'name',label:'Наименование',render:item=>movementItemName(item)+'<small class="ui-list__secondary">'+escapeHtml(stocktakeBalanceLabel(item,stockTableBalanceValues(item,warehouse()||INVENTORY_TOTAL_SCOPE)))+'</small>'},
+        {key:'name',label:'Наименование',render:item=>movementItemName(item)+'<small class="ui-list__secondary">'+escapeHtml(itemHint(item,warehouse()||INVENTORY_TOTAL_SCOPE))+'</small>'},
         ...(writeOffEditor?[
           {key:'unit',label:'Приёмка',narrow:true,render:item=>cell(item,(product,draft)=>writeOffField(product,draft,'receipt'))},
           {key:'quantity',label:'Расход',narrow:true,render:item=>cell(item,(product,draft)=>writeOffField(product,draft,'expense'))},
@@ -835,7 +841,7 @@ function openMovementDocument(root,{movement,kind,record,onSaved,movementRequest
     host.innerHTML=mobileCatalogTable(rendered,'data-movement-mobile-list',item=>{
       const id=String(item.itemId),draft=activeRows().get(id)||newDraft(item);
       const scope=warehouse()||INVENTORY_TOTAL_SCOPE;
-      const identity=list({className:'ui-list--dense',items:[{title:item.name,secondary:stocktakeBalanceLabel(item,stockTableBalanceValues(item,scope))}]});
+      const identity=list({className:'ui-list--dense',items:[{title:item.name,secondary:itemHint(item,scope)}]});
       const amount='<div class="inventory-order-mobile-quantity">'+quantityField(item,draft)+'</div>';
       const units='<div class="inventory-order-mobile-quantity">'+(showContainers(item,draft)?containerField(item,draft):unitField(item,draft))+'</div>';
       return mobileCatalogRow({attribute:'data-movement-mobile-item="'+escapeHtml(id)+'" data-movement-catalog-item="'+escapeHtml(id)+'" data-item-id="'+escapeHtml(id)+'" data-quantity-unit="'+escapeHtml(draft.unit)+'" data-row-direction="'+escapeHtml(draft.direction||'')+'"',
@@ -902,7 +908,7 @@ function openMovementDocument(root,{movement,kind,record,onSaved,movementRequest
   }
   const onSelection=event=>{
     if(event.target.name==='supplier')supplierValue=event.target.value;
-    if(inlineCatalog&&event.type==='change'&&event.target.name==='storageLocationId')render();
+    if(inlineCatalog&&event.type==='change'&&(event.target.name==='storageLocationId'||writeOffEditor&&event.target.name==='occurredDate'))render();
   };
   form.addEventListener('input',onSelection);
   form.addEventListener('change',onSelection);
@@ -2790,8 +2796,11 @@ export function openMovementDetails(root, movementId) {
   const desktop=inventoryDesktop(root),canCorrect=movementCanCorrect(movement);
   const status=movementDesktopStatus(document),note=document.notes;
   const display=document.display,lines=document.lines;
+  const usage=movement.kind==='WRITE_OFF'&&!/supplier.return|purchase.order/i.test(String(movement.sourceType||''))?
+    unmeasuredUsageCounts(getRecords(),getInventoryMovements(),{untilDay:movement.occurredAt,throughMovementId:movement.movementId}):new Map();
   const columns=[
-    {key:'name',label:'Наименование',render:line=>escapeHtml(line.name||getInventoryItem(line.itemId)?.name||'Позиция')},
+    {key:'name',label:'Наименование',render:line=>escapeHtml(line.name||getInventoryItem(line.itemId)?.name||'Позиция')+
+      (usage.get(String(line.itemId))?'<small class="ui-list__secondary">'+escapeHtml(numberText(usage.get(String(line.itemId)),0)+' проц. без количества')+'</small>':'')},
     ...(movement.kind==='ADJUSTMENT'?[{key:'expected',label:'Остаток до',render:line=>movementAuditValue(line,'expectedQuantity')},{key:'actual',label:'Остаток после',render:line=>movementAuditValue(line,'actualQuantity')}]:[]),
     ...(['TRANSFER','SUPPLIER_RETURN'].includes(movement.kind)&&!document.pairedTransfer?[{key:'storage',label:'Склад',render:line=>escapeHtml(movementLocationLabel(line.storageLocationId||'primary'))}]:[]),
     {key:'quantity',label:movement.kind==='ADJUSTMENT'?'Разница':'Кол-во',narrow:movement.kind!=='ADJUSTMENT',render:line=>movement.kind==='ADJUSTMENT'?movementAuditDifference(line):escapeHtml((document.pairedTransfer?'':movementSign(line))+numberText(line.quantity)+' '+(line.unit||getInventoryItem(line.itemId)?.unit||''))}

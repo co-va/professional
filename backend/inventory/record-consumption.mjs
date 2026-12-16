@@ -44,9 +44,14 @@ export function planRecordConsumption(facts,input,{phase}={}) {
       if(!Array.isArray(group.items)||group.items.length>200)throw Error('Некорректные материалы.');
       for(const row of group.items.map(obj)){
         const itemId=text(row.itemId),quantity=Number(row.quantity),unit=canonicalInventoryUnit(row.unit),item=items.get(itemId);
-        if(!itemId||!Number.isFinite(quantity)||quantity<=0||quantity>100000000||!unit)
+        if(!itemId||!item)throw Error('Складская позиция расхода не найдена.');
+        if(row.used===true&&(row.quantity===null||row.quantity===undefined||row.quantity==='')){
+          if(phase==='draft'&&(item.archivedAt||item.canConsume===false))throw Error('Товар недоступен для расхода: '+item.name);
+          rows.push({itemId,quantity:null,unit:unit||'',used:true});
+          continue;
+        }
+        if(!Number.isFinite(quantity)||quantity<=0||quantity>100000000||!unit)
           throw Error('Укажите товар, количество и единицу расхода.');
-        if(!item)throw Error('Складская позиция расхода не найдена.');
         const contents=item.grossWeight!=null&&item.tareWeight!=null?Number(item.grossWeight)-Number(item.tareWeight):null;
         const amount=stockQuantityForUnit({...item,netPackageWeight:contents},quantity,unit);
         if(!(amount>0)||!Number.isFinite(amount))throw Error('Некорректное количество: '+item.name);

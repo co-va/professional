@@ -4457,10 +4457,13 @@ try {
   ]});
   journalTestRecords.push(laterRecipe,{
     ...structuredClone(laterRecipe),id:'smoke-journal-earlier-expense',date:'2023-01-04',
-    procedures:[{id:'smoke-journal-other-color-service',name:'Окраска'}],consumablesNote:'Примечание прошлого визита',
-    consumableTemplates:[{procedureId:'smoke-journal-other-color-service',groups:[
-      {name:'Расход другой услуги',items:[{itemId:'smoke-stock-b',quantity:7,unit:'мл'}]},
+    procedures:[{id:'smoke-journal-service',name:'Окраска'}],consumablesNote:'Примечание прошлого визита',
+    consumableTemplates:[{procedureId:'smoke-journal-service',groups:[
+      {name:'Расход прежнего визита',items:[{itemId:'smoke-stock-b',quantity:7,unit:'мл'}]},
     ]}],
+  },{
+    ...structuredClone(laterRecipe),id:'smoke-journal-different-service-expense',date:'2026-01-08',
+    procedures:[laterRecipe.procedures[1]],consumableTemplates:[laterRecipe.consumableTemplates[1]],
   },{
     ...structuredClone(laterRecipe),id:'smoke-journal-different-person-recipe',date:'2026-01-07',
     person:{key:'smoke-other-journal-person',name:'Тестовый клиент'},
@@ -4774,15 +4777,12 @@ try {
     'Only date and time, one choice per visit including visits with two expenses; no namesakes');
   await recipeChoices.last().click();
   await expenseHistoryMenu.waitFor({state:'detached'});
-  assert.equal(await expenseTable.locator('[data-record-consumption-row]').count(),1,'One click imports the distinct expense from another service');
+  assert.equal(await expenseTable.locator('[data-record-consumption-row]').count(),1,'One click imports the distinct expense for the same service');
   const importedQuantity=expenseTable.locator('[data-record-consumption-quantity]');
-  assert.equal(await importedQuantity.inputValue(),'7','Different-service history opens directly in edit mode with its own quantity');
+  assert.equal(await importedQuantity.inputValue(),'7','Same-service history opens directly in edit mode with its own quantity');
   await expenseHistory.click();
   await expenseHistoryMenu.waitFor({state:'visible'});
   await recipeChoices.first().click();
-  const historyServices=page.locator('[data-record-expense-history-source]');
-  assert.deepEqual(await historyServices.allTextContents(),['Тестовая услуга записи','Укладка'],'Choose a service only when one visit has several expenses and not all match');
-  await historyServices.first().click();
   await expenseHistoryMenu.waitFor({state:'detached'});
   assert.equal(await expenseTable.locator('[data-record-consumption-row]').count(),3,'Explicit history selection copies the later saved recipe');
   assert.equal(await importedQuantity.first().inputValue(),'11','Choosing the other date switches to its distinct quantity');
@@ -4825,14 +4825,40 @@ try {
   assert.equal(capturedExpense.note,'Корни: новая пропорция\nПроверить при следующей окраске');
   assert.equal(await expenseNote.inputValue(),capturedExpense.note);
   assert.equal(await expenseNote.evaluate(node=>node.readOnly),true);
+
+  const {planRecordConsumption}=await import('../backend/inventory/record-consumption.mjs');
+  const facts={record:{id:'smoke-journal-record-b1',date:'2026-01-05',from:'10:00',procedures:[{id:'smoke-journal-service'}]},
+    timeZone:'Europe/Moscow',stockVersion:'fixture',
+    items:[{itemId:'smoke-stock-a',unit:'г',name:'Тестовая краска'},{itemId:'smoke-stock-b',unit:'мл',name:'Тестовый лак'}]};
+  const unmeasured={itemId:'smoke-stock-b',quantity:null,unit:'мл',used:true};
+  const measured={itemId:'smoke-stock-a',quantity:9,unit:'г'};
+  const mixed={templates:[{procedureId:'smoke-journal-service',groups:[{name:'Корни',items:[unmeasured,measured]}]}]};
+  const mixedPlan=planRecordConsumption(facts,mixed,{phase:'posted'});
+  assert.deepEqual(mixedPlan.recipe.templates[0].groups[0].items,[unmeasured,measured]);
+  assert.deepEqual(mixedPlan.movements.flatMap(row=>row.lines.map(line=>[line.itemId,line.quantity])),[['smoke-stock-a',9]]);
+  const {unmeasuredUsageCounts}=await import('../core/inventory/unmeasured-usage.js');
+  const usageVisit=(date,extra={})=>({...facts.record,date,consumableTemplates:[{procedureId:'smoke-journal-service',groups:[{items:[unmeasured]},{items:[unmeasured]}]}],...extra});
+  const writeOff=(movementId,occurredAt,sourceType='manual')=>({movementId,kind:'WRITE_OFF',sourceType,occurredAt,lines:[{itemId:'smoke-stock-b',direction:'OUT',quantity:1}]});
+  const usageRecords=[usageVisit('2025-12-30'),usageVisit('2026-01-01'),usageVisit('2026-01-02',{attendance:'no-show'}),
+    usageVisit('2026-01-03'),usageVisit('2026-01-05')];
+  const writeOffs=[writeOff('previous','2025-12-31'),writeOff('supplier-return','2026-01-02','inventory-supplier-return'),writeOff('current','2026-01-04')];
+  assert.equal(unmeasuredUsageCounts(usageRecords,writeOffs,{untilDay:'2026-01-04',throughMovementId:'current'}).get('smoke-stock-b'),2);
+  assert.equal(unmeasuredUsageCounts(usageRecords,writeOffs,{untilDay:'2026-01-06'}).get('smoke-stock-b'),1);
+  await expenseAction.click();
+  await importedQuantity.fill('');
+  await expenseAction.click();
+  await expenseQ.locator('[data-record-consumption-used]').waitFor({state:'visible'});
+  assert.deepEqual(capturedExpense.templates[0].groups[0].items,[unmeasured]);
+  assert.equal(planRecordConsumption(facts,capturedExpense,{phase:'posted'}).movements.length,0);
+  console.log('PASS: quantity is optional for any product; unmeasured use persists without stock movement; write-off counts distinct procedures');
   await page.unroute(expenseSaveRoute);
   console.log('PASS: independent multiline expense note is saved with the edited expense');
   await expenseQ.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await expenseQ.waitFor({state:'detached'});
   await existingRecordQ.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await existingRecordQ.waitFor({state:'detached'});
-  journalTestRecords=journalTestRecords.filter(record=>!['smoke-journal-later-recipe','smoke-journal-earlier-expense','smoke-journal-different-person-recipe'].includes(record.id));
-  console.log('PASS: one click chooses distinct saved expenses from different procedures and dates; namesakes and writes before Apply excluded');
+  journalTestRecords=journalTestRecords.filter(record=>!['smoke-journal-later-recipe','smoke-journal-earlier-expense','smoke-journal-different-service-expense','smoke-journal-different-person-recipe'].includes(record.id));
+  console.log('PASS: dated history only copies the same service; unrelated services and namesakes excluded');
   console.log('PASS: existing Record Q, workplace-specific Day, independent all-workplace Z report, weighted average and schedule hours');
 
 
