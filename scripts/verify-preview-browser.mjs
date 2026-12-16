@@ -2747,13 +2747,16 @@ try {
   await mobileCatalogRow.locator('[data-company-product-check]').uncheck();
 
   await catalogName.click();
-  const mobileProduct=page.getByRole('dialog',{name:'Данные товара',exact:true});
+  const mobileProduct=page.getByRole('dialog',{name:'Позиция поставщика',exact:true});
   await mobileProduct.waitFor({state:'visible'});
-  const supplierProductFacts=dialog=>dialog.locator('.ui-list').first().textContent().then(value=>value.replace(/\s+/gu,' ').trim());
-  const mobileSupplierFacts=await supplierProductFacts(mobileProduct);
-  assert.match(mobileSupplierFacts,/Наименование поставщика/);
-  assert.doesNotMatch(mobileSupplierFacts,/Критический остаток|Желаемый остаток|Карточка склада/);
+  const supplierProductFields=dialog=>dialog.locator('[data-company-catalog-edit-form]').evaluate(form=>Object.fromEntries(new FormData(form)));
+  const mobileSupplierFields=await supplierProductFields(mobileProduct);
+  assert.equal(mobileSupplierFields.name,'Гель');
+  assert.equal(await mobileProduct.locator('[data-supplier-product-apply]').isVisible(),false,'Opening a record never writes or shows an unused submit action');
+  assert.doesNotMatch(await mobileProduct.innerText(),/Критический остаток|Желаемый остаток|Карточка склада/);
+  assert.equal(await mobileCatalogRow.locator('[data-company-product-check]').isChecked(),false);
   await mobileProduct.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await mobileProduct.waitFor({state:'detached'});
   await mobileCatalog.locator('[data-company-catalog-name-editor]').click();
   await page.locator('[data-stock-supplier-column="sku"]').check();
   await page.locator('[data-inline-editor-enter]').click();
@@ -2879,23 +2882,37 @@ try {
   const linkedFixture=smokeStock.items.find(item=>item.itemId==='smoke-stock-a');
   // Keep the valid primary dated-price offer for the later Journal checks.
   linkedFixture.supplierOffers=[...linkedFixture.supplierOffers,{offerId:'smoke-catalog-offer-a',counterpartyId:'smoke-company',catalogItemId:'smoke-catalog-a',supplier:'Тестовый контрагент',supplierSku:'A',isActive:true}];
-  const desktopProduct=page.getByRole('dialog',{name:'Данные товара',exact:true});
-  for(const entry of ['[data-company-product="smoke-catalog-a"]','[data-company-product-indicator="smoke-catalog-a"]']){
-    await catalog.locator(entry).first().click();
+  const desktopProduct=page.getByRole('dialog',{name:'Позиция поставщика',exact:true});
+  const supplierCheck=catalog.locator('[data-company-product-check="smoke-catalog-a"]');
+  const supplierRow=supplierCheck.locator('xpath=ancestor::tr');
+  await supplierCheck.check();
+  assert.equal(await desktopProduct.count(),0,'The checkbox only selects the row');
+  await supplierCheck.uncheck();
+  for(const entry of [catalog.locator('[data-company-product="smoke-catalog-a"]').first(),
+    catalog.locator('[data-company-product-indicator="smoke-catalog-a"]'),supplierRow.locator('td[data-table-column="code"]')]){
+    await entry.click();
     await desktopProduct.waitFor({state:'visible'});
-    const facts=await supplierProductFacts(desktopProduct);
-    assert.match(facts,/Наименование поставщика/);
-    assert.doesNotMatch(facts,/Критический остаток|Желаемый остаток|Карточка склада|CHI-BL-2026-454RUS/);
+    assert.equal((await supplierProductFields(desktopProduct)).name,'Крем');
+    assert.doesNotMatch(await desktopProduct.innerText(),/Критический остаток|Желаемый остаток|Карточка склада|CHI-BL-2026-454RUS/);
     assert.equal(await page.locator('.inventory-product-overview-q').count(),0,'The linked supplier row does not open a stock card');
+    assert.equal(await supplierCheck.isChecked(),false,'Clicking the row does not select it');
     await desktopProduct.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
     await desktopProduct.waitFor({state:'detached'});
   }
   await catalog.locator('[data-company-product="smoke-catalog-b"]').first().click();
   await desktopProduct.waitFor({state:'visible'});
-  assert.equal(await supplierProductFacts(desktopProduct),mobileSupplierFacts,'Desktop and iPhone show the same supplier facts for the same product');
-  await desktopProduct.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  assert.deepEqual(await supplierProductFields(desktopProduct),mobileSupplierFields,'Both widths open the same supplier editor');
+  const directSave=desktopProduct.locator('[data-supplier-product-apply]');
+  assert.equal(await directSave.isVisible(),false);
+  await desktopProduct.locator('[name="supplierNote"]').fill('Проверено в редакторе позиции');
+  await directSave.waitFor({state:'visible'});
+  assert.ok(await directSave.evaluate(node=>Boolean(node.closest('[data-v2-q-header]'))),'Apply uses the shared Q header');
+  const directWrite=page.waitForRequest(request=>request.method()==='PUT'&&new URL(request.url()).pathname.endsWith('/catalog/smoke-catalog-b'));
+  await directSave.click();
+  const savedSupplierRequest=await directWrite;
+  assert.deepEqual(savedSupplierRequest.postDataJSON(),{supplierNote:'Проверено в редакторе позиции'});
   await desktopProduct.waitFor({state:'detached'});
-  console.log('PASS: supplier details are identical on desktop and iPhone; linked names and indicators no longer open warehouse cards');
+  console.log('PASS: supplier row opens the same single-product editor on desktop and iPhone, and only its checkbox selects it');
   const companyAction=catalog.locator('[data-company-catalog-bulk]');
   const catalogApply=catalog.locator('[data-stock-supplier-create-selected]');
   assert.equal(await companyAction.isVisible(),false);
