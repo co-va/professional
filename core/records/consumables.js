@@ -225,7 +225,7 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
     if (nativePopover) panel.setAttribute('popover','manual');
     panel.innerHTML = '<div class="ui-search-field">'+field({name:'recordExpenseSearch',type:'search',autocomplete:'off',placeholder:'Поиск продукта',
       aria:'Поиск продукта',data:'data-record-consumption-search'})+'</div><div class="record-consumption-options" data-record-consumption-options></div>';
-    layer.append(panel);
+    (host.closest('.record-consumption-q') || layer).append(panel);
     chooser = { anchor, panel, events };
     const search = panel.querySelector('[data-record-consumption-search]');
     const results = panel.querySelector('[data-record-consumption-options]');
@@ -572,11 +572,11 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
       if (layer.isConnected) error.textContent = text(e.message) || 'Расход не сохранён.';
     } finally { busy = false; if (layer.isConnected) sync(); }
   });
-  new MutationObserver((_,observer)=>{
-    if (layer.isConnected) return;
+  const closeLayer=layer.v2Close;
+  layer.v2Close=()=>{
     closeChooser();
-    observer.disconnect();
-  }).observe(layer.parentNode,{childList:true});
+    closeLayer?.();
+  };
   const inventoryLoad = loadInventory({ preferRecent: true }).then(() => {
     loaded = true;
     if (layer.isConnected && !pendingChooser && !host.contains(document.activeElement) && !host.querySelector('.is-reordering')) render();
