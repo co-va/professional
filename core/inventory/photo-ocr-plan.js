@@ -207,6 +207,8 @@ function recoverInvoiceRows(p,grid,details,rows,ocr,strictLayout){
     const packages=agrees?knownQty:(balanced&&quotient&&(qty===null||qty===quotient)?quotient:knownQty);
     const actualPrice=price!==null&&total!==null&&packages&&packages*price===total?price/100:row.price;
     const plausible=name&&/\p{Script=Cyrillic}/u.test(name)&&/(?:[а-яё]{3,}\s+){1,}[а-яё]{3,}/iu.test(name+' ');
+    const useOriginal=row.price!==null&&row.packages!==null&&actualPrice===row.price&&
+      (total===null||packages*price!==total);
     return {...row,article:goodSku||'',articleConfirmed:!!goodSku,barcode,name:plausible?cap(name,200):row.name,
       nameConfidence:plausible?68:row.nameConfidence,packages:useOriginal?row.packages:packages,price:actualPrice,lineAmount:useOriginal?row.lineAmount:total??row.lineAmount};
   });
