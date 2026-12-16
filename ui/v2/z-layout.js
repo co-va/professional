@@ -177,21 +177,20 @@ export function alignV2ZBackToAction(root, action) {
   const header=resolveZSurface(root)?.querySelector(':scope > [data-v2-z-header]');
   const back=header?.querySelector(':scope > [data-v2-z-dismiss]');
   if(!header||!back||!action)return ()=>{};
+  const keys=['top','transform'];
+  const original=keys.map(key=>[key,back.style.getPropertyValue(key),back.style.getPropertyPriority(key)]);
+  const reset=()=>original.forEach(([key,value,priority])=>back.style.setProperty(key,value,priority));
   const update=()=>{
-    if(!action.isConnected||action.hidden){header.removeAttribute('data-v2-first-action-back');return;}
-    const r=action.getBoundingClientRect(), h=header.getBoundingClientRect();
+    if(!action.isConnected||action.hidden){reset();return;}
+    const r=action.getBoundingClientRect(), parent=(back.offsetParent||header).getBoundingClientRect();
     if(!r.height)return;
-    header.style.setProperty('--v2-z-first-action-center',(r.top+r.height/2-h.top)+'px');
-    header.setAttribute('data-v2-first-action-back','');
+    back.style.setProperty('top',(r.top+r.height/2-parent.top)+'px','important');
+    back.style.setProperty('transform','translateY(-50%)','important');
   };
   const observer=typeof ResizeObserver==='function'?new ResizeObserver(update):null;
   observer?.observe(header);
   observer?.observe(action);
-  return ()=>{
-    observer?.disconnect();
-    header.removeAttribute('data-v2-first-action-back');
-    header.style.removeProperty('--v2-z-first-action-center');
-  };
+  return ()=>{observer?.disconnect();reset();};
 }
 
 export function clearV2ZHeaderRows(root) {

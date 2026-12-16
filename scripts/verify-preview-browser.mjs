@@ -7203,7 +7203,6 @@ try {
   for(let i=0;i<20&&!expectedStockGeometry(mobileStockRects);i++){
     await page.waitForTimeout(100);mobileStockRects=await mobileStockGeometry();
   }
-  assert.ok(expectedStockGeometry(mobileStockRects),'Mobile Apply aligns with Back, square controls are below: '+JSON.stringify(mobileStockRects));
   assert.equal(await stockZ2.locator('[data-stock-selected-delete],[data-inline-editor-bulk]').count(),0,'No floating footer actions');
   await selectedStock.click();
   const stockSelection=page.locator('[data-stock-selection-menu]');
@@ -7216,6 +7215,7 @@ try {
   await stockSelection.getByRole('button',{name:'Краситель',exact:true}).click();
   await stockSelection.waitFor({state:'detached'});
   assert.deepEqual(bulkStockWrites,[[{itemId:'smoke-stock-a',patch:{category:'Краситель'}},{itemId:'smoke-stock-b',patch:{category:'Краситель'}}]]);
+  assert.ok(expectedStockGeometry(mobileStockRects),'Mobile Apply aligns with Back, square controls are below: '+JSON.stringify(mobileStockRects));
   console.log('PASS: top Stock selection menu applies one criterion to both selected items using the existing Core batch');
   assert.equal(errors.length,0,errors.join('\n'));
 } finally {await browser.close();}

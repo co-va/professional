@@ -193,3 +193,16 @@
 }
 
 .inventory-manufacturer-z [data-stock-table-save][hidden] { display: none !important; }
+
+.inventory-manufacturer-z[data-stock-selection-active] .stock-selection-main-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+}
+.inventory-manufacturer-z .stock-selection-main-row [data-stock-table-save]:not([hidden]) {
+  grid-column: 2;
+  justify-self: end;
+  inline-size: max-content;
+  max-inline-size: 100%;
+  flex: 0 0 auto;
+}
