@@ -4449,9 +4449,11 @@ try {
     {name:'Укладка',items:[{itemId:'smoke-stock-a',quantity:33,unit:'г'}]},
   ]}];
   const laterRecipe={...structuredClone(journalTestRecords[0]),id:'smoke-journal-later-recipe',
-    date:'2026-01-06',consumablesPosted:true};
-  laterRecipe.consumableTemplates[0].groups[0].name='Рецепт более позднего визита';
+    date:'2028-01-06',consumablesPosted:true};
+  laterRecipe.consumableTemplates[0].groups[0].name='Расход более позднего визита';
   journalTestRecords.push(laterRecipe,{
+    ...structuredClone(laterRecipe),id:'smoke-journal-earlier-expense',date:'2023-01-04',
+  },{
     ...structuredClone(laterRecipe),id:'smoke-journal-different-person-recipe',date:'2026-01-07',
     person:{key:'smoke-other-journal-person',name:'Тестовый клиент'},
   });
@@ -4760,12 +4762,12 @@ try {
   const expenseHistoryMenu=page.locator('[data-modal]').filter({has:page.locator('[data-record-consumption-template-choice]')}).last();
   await expenseHistoryMenu.waitFor({state:'visible'});
   const recipeChoices=expenseHistoryMenu.locator('[data-record-consumption-template-choice]');
-  assert.deepEqual(await recipeChoices.allTextContents(),['06 01 2026 · 10:00','05 01 2026 · 10:00'],
-    'An older visit can choose a newer saved recipe, but must never see a namesake client’s history');
+  assert.deepEqual(await recipeChoices.allTextContents(),['Расход 06.01.2028 · 10:00','Расход 05.01.2026 · 10:00','Расход 04.01.2023 · 10:00'],
+    'Same-day and more-than-two-year past/future expenses appear, excluding namesakes');
   await recipeChoices.first().click();
   await expenseHistoryMenu.waitFor({state:'detached'});
   assert.equal(await expenseTable.locator('[data-record-consumption-row]').count(),3,'Explicit history selection copies the later saved recipe');
-  await expenseTable.getByText('Рецепт более позднего визита',{exact:true}).waitFor({state:'visible'});
+  await expenseTable.getByText('Расход более позднего визита',{exact:true}).waitFor({state:'visible'});
   assert.equal(await expenseAction.isVisible(),true);
   assert.equal(await expenseAction.innerText(),'Применить');
   assert.equal(await expenseAction.evaluate(node=>node.classList.contains('ui-button--outline')),false);
@@ -4783,7 +4785,7 @@ try {
   await expenseQ.waitFor({state:'detached'});
   await existingRecordQ.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await existingRecordQ.waitFor({state:'detached'});
-  journalTestRecords=journalTestRecords.filter(record=>!['smoke-journal-later-recipe','smoke-journal-different-person-recipe'].includes(record.id));
+  journalTestRecords=journalTestRecords.filter(record=>!['smoke-journal-later-recipe','smoke-journal-earlier-expense','smoke-journal-different-person-recipe'].includes(record.id));
   console.log('PASS: retrospective expense can choose saved history, with no writes before Apply and no namesake records');
   console.log('PASS: existing Record Q, workplace-specific Day, independent all-workplace Z report, weighted average and schedule hours');
 
