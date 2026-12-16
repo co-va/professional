@@ -7198,8 +7198,15 @@ try {
 
   smokeCriteria=[{id:'manufacturer',legacyField:'manufacturer',name:'Производитель',position:0,values:[{id:'maker-a',name:'Тест'}]},
     {id:'category',legacyField:'category',name:'Критерий',position:1,values:[{id:'dye',name:'Краситель'}]}];
+  // Use only the company fixtures needed here, with clean saved ranks.
+  smokeStock.items=smokeStock.items.filter(item=>['smoke-stock-a','smoke-stock-b'].includes(item.itemId));
+  smokeStock.items.forEach((item,index)=>Object.assign(item,{manufacturer:'Тест',position:index+1,category:''}));
+  Object.assign(smokeStock.items.find(item=>item.itemId==='smoke-stock-a'),{
+    unit:'г',receiptUnit:'шт.',consumeUnit:'г',grossWeight:70,tareWeight:10,
+    nominalQuantity:60,nominalUnit:'г',packageQuantity:60,balance:120,
+  });
   smokeStock.items.push({itemId:'smoke-stock-mass',name:'Тестовая весовая позиция',manufacturer:'Тест',
-    position:99,unit:'шт.',receiptUnit:'шт.',consumeUnit:'шт.',consumeQuantity:1,canConsume:true,balance:0,tareWeight:null});
+    position:3,unit:'шт.',receiptUnit:'шт.',consumeUnit:'шт.',consumeQuantity:1,canConsume:true,balance:0,tareWeight:null});
   const stockPhonePage=await browser.newPage({serviceWorkers:'block',viewport:{width:390,height:844}});
   await installLocalUuid(stockPhonePage);
   await stockPhonePage.addInitScript(()=>localStorage.setItem('va-tools.auth.token','preview-smoke-synthetic-token'));
@@ -7269,7 +7276,10 @@ try {
   await stockSelection.waitFor({state:'detached'});
   assert.deepEqual(stockUnitWrites,[{itemId:'smoke-stock-mass',patch:{consumeUnit:'г'}}],
     'Grams can be saved before gross weight and do not invent a mass');
+  await massZ2.locator('[data-inventory-company-search]').fill('Тест');
+  await massZ2.locator('[data-stock-item-check="smoke-stock-mass"]').check();
   await massZ2.locator('[data-stock-item-check="smoke-stock-a"]').check();
+  assert.equal(await massZ2.locator('[data-stock-item-check]:checked').count(),2);
   await selectedStock.click();
   await stockSelection.getByRole('button',{name:'Изменить характеристику',exact:true}).click();
   await stockSelection.getByRole('button',{name:'Масса брутто',exact:true}).click();
@@ -7286,7 +7296,7 @@ try {
     Math.abs(massGeometry.inputBottom-massGeometry.applyBottom)<3,'Compact Apply sits to the right of the number input');
   await stockSelection.getByRole('button',{name:'Применить',exact:true}).click();
   await stockSelection.waitFor({state:'detached'});
-  assert.equal(massWrites.length,2,'A committed write whose response was lost must not be repeated');
+  assert.equal(massWrites.length,2,'Expected both selected rows to persist only once: '+JSON.stringify(massWrites));
   assert.deepEqual(massWrites.map(({itemId,patch})=>[itemId,patch.grossWeight,patch.tareWeight,patch.nominalQuantity,patch.consumeUnit]).sort(),[
     ['smoke-stock-a',100,10,90,'г'],['smoke-stock-mass',100,0,100,'г']
   ]);
