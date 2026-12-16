@@ -1548,8 +1548,9 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null, initialStage=0,
     };
     for(const node of summary.querySelectorAll('[data-order-column-total]'))node.textContent=values[node.dataset.orderColumnTotal];
   };
-  const saveInline=async({correctPayment=false}={})=>{
-    if(pending){if(!await pending)return false;return saveInline({correctPayment});}
+  const saveInline=async({correctPayment=false,acceptPhotoReview=false}={})=>{
+    if(photoReview&&!acceptPhotoReview)return false;
+    if(pending){if(!await pending)return false;return saveInline({correctPayment,acceptPhotoReview});}
     if(receivingEdits.size)return true;
     if(photoDraft&&draft){
       const saved=current();if(!saved)return false;
@@ -2106,7 +2107,7 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null, initialStage=0,
       };
       bind('[data-order-link-open]',async event=>{const anchor=event.currentTarget;if(await saveInline()&&anchor.isConnected)openSupplierQ(null,anchor);});
       bind('[data-order-z-add]',()=>pickPosition());
-      bind('[data-order-photo-save]',async()=>{if(await saveInline())saveAndRefresh();});
+      bind('[data-order-photo-save]',async()=>{if(await saveInline({acceptPhotoReview:true}))saveAndRefresh();});
       bind('[data-order-z-pay]',async()=>{if(await saveInline())return openPay();});
       bind('[data-order-action="selection"]',event=>openOrderSelectionMenu(event.currentTarget));
       bind('[data-order-z-export]',async event=>{const anchor=event.currentTarget;if(await saveInline()&&anchor.isConnected)openInventoryOrderExportMenu(anchor,orderId,viewOrderNumber(),current()?.stageLifecycleScoped?draftListView:undefined);});
@@ -2507,7 +2508,7 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null, initialStage=0,
     const fresh=current();if(!fresh)return;
     const exportAction={id:'export',label:'Поделиться',onSelect:anchor=>openInventoryOrderExportMenu(anchor,orderId,viewOrderNumber(),current()?.stageLifecycleScoped?draftListView:undefined)};
     const selectionAction={id:'selection',label:'Действия с выбранными позициями',onSelect:openOrderSelectionMenu};
-    const saveAction={id:'save',label:photoReview?'Заменить':'Сохранить',onSelect:async()=>{if(await saveInline())saveAndRefresh();}};
+    const saveAction={id:'save',label:photoReview?'Заменить':'Сохранить',onSelect:async()=>{if(await saveInline({acceptPhotoReview:true}))saveAndRefresh();}};
     const addAction={id:'add',label:'Добавить позицию',onSelect:()=>pickPosition()};
     const showSave=!!draft&&openedDraftSignature()!==openedDraftBaseline&&dirty()&&!receivingEdits.size;
     syncOrderSelectAll();
