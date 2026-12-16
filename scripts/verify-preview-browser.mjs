@@ -2918,6 +2918,14 @@ try {
   await nameEditor.click();
   assert.ok(await catalog.locator('thead [data-table-column="balance"]').count(),'View column layout restored');
   await nameEditor.click();
+  const checkedCatalogEditorColumns=()=>page.locator('[data-stock-supplier-column]:checked').evaluateAll(nodes=>nodes.map(node=>node.dataset.stockSupplierColumn));
+  assert.deepEqual(await checkedCatalogEditorColumns(),['code','name'],'Reopening the editor restores the previous columns, not the view');
+  await page.locator('[data-stock-supplier-column="note"]').check();
+  await page.locator('[data-stock-supplier-column="note"]').evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await page.locator('[data-stock-supplier-column]').first().waitFor({state:'detached'});
+  assert.ok(await catalog.locator('thead [data-table-column="balance"]').count(),'Closing the editor setup does not touch the view');
+  await nameEditor.click();
+  assert.deepEqual(await checkedCatalogEditorColumns(),['code','name'],'Unconfirmed checkbox changes are not remembered');
   await setCatalogColumns(['code','shortName','name','sku','barcode','unit','packageQuantity','availability','price','note',...originalColumns.filter(key=>['balance','thresholds','quantity','total'].includes(key))]);
   await page.locator('[data-inline-editor-enter]').click();
   const bulkApply=catalog.locator('[data-company-catalog-bulk]');
@@ -2968,6 +2976,8 @@ try {
   console.log('PASS: one supplier catalog header button, selection intake first and explicit Save preserves both drafts');
   catalogWrites.length=0;
   await nameEditor.click();
+  assert.ok((await checkedCatalogEditorColumns()).includes('note'),'Saving catalog rows keeps the selected editor columns');
+  assert.ok((await checkedCatalogEditorColumns()).includes('availability'));
   await setCatalogColumns(['code','shortName','name','sku','barcode','unit','packageQuantity','availability','price','note',...originalColumns.filter(key=>['balance','thresholds','quantity','total'].includes(key))]);
   await page.locator('[data-inline-editor-enter]').click();
   assert.equal(await catalog.locator('[data-stock-supplier-name="smoke-catalog-a"]').count(),0,'Linked product name is owned by stock card');
