@@ -132,11 +132,14 @@
 
 /* The note is part of the expense body, not the table header. */
 .record-consumption-q .record-expense-note {
-  display: grid;
-  gap: 4px;
   margin-block-end: 8px;
 }
 .record-consumption-q .record-expense-note textarea {
+  box-sizing: border-box;
   inline-size: 100%;
-  resize: vertical;
+  min-block-size: var(--ui-field-height, 36px);
+  line-height: 20px;
+  padding-block: max(0px, calc((var(--ui-field-height, 36px) - 22px) / 2));
+  overflow: hidden;
+  resize: none;
 }

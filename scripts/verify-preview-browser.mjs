@@ -4800,6 +4800,15 @@ try {
   await importedQuantity.fill('9');
   const expenseNote=expenseQ.locator('[data-record-expense-note]');
   assert.equal(await expenseNote.inputValue(),'','Copying products does not overwrite the current visit’s note');
+  const noteHeight=()=>expenseNote.evaluate(node=>node.getBoundingClientRect().height);
+  const oneLineHeight=await noteHeight();
+  assert.ok(Math.abs(oneLineHeight-await expenseNote.evaluate(node=>parseFloat(getComputedStyle(node).minHeight)))<=1,'Empty note uses the standard input height');
+  await expenseNote.fill('Корни');
+  assert.equal(await noteHeight(),oneLineHeight,'A short note stays one line');
+  await expenseNote.fill('Длинное примечание для проверки переноса строки. '.repeat(8));
+  assert.ok(await noteHeight()>oneLineHeight,'Note grows on a soft wrap');
+  await expenseNote.fill('');
+  assert.equal(await noteHeight(),oneLineHeight,'Clearing the note shrinks it');
   await expenseNote.fill('Корни: новая пропорция\nПроверить при следующей окраске');
   assert.equal(capturedExpense,null,'Choosing and editing history does not save it');
   await expenseAction.click();

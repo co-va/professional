@@ -112,7 +112,7 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
   let initial = signature();
   // New expenses start empty. Other visits are copied only after explicit selection.
   const historyExpenses = savedExpensesForClient(record,getRecords());
-  const panel = '<label class="field record-expense-note"><span>Примечание</span><textarea rows="2" data-record-expense-note></textarea></label>' +
+  const panel = '<label class="field record-expense-note"><textarea rows="1" placeholder="Примечание" aria-label="Примечание" data-record-expense-note></textarea></label>' +
     '<div class="ui-table-totals" data-table-totals-align="end"><output data-record-consumption-count aria-label="Количество позиций">0</output></div><div data-record-consumption-services></div><div data-record-consumption-costs></div>' +
     '<div class="form-error" role="alert" data-record-consumption-error></div>' +
     button('Редактировать', { variant: 'outline', data: 'data-record-consumption-action' }) +
@@ -126,6 +126,18 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
   const error = layer.querySelector('[data-record-consumption-error]');
   const noteField = layer.querySelector('[data-record-expense-note]');
   noteField.value=expenseNote;
+  const fitNote=()=>{
+    noteField.style.height='auto';
+    const style=getComputedStyle(noteField);
+    const border=parseFloat(style.borderTopWidth)+parseFloat(style.borderBottomWidth);
+    noteField.style.height=Math.ceil(noteField.scrollHeight+border)+'px';
+  };
+  let noteWidth=0;
+  const noteResize=typeof ResizeObserver==='function'?new ResizeObserver(([entry])=>{
+    const width=entry.contentRect.width;
+    if(width>0&&width!==noteWidth){noteWidth=width;fitNote();}
+  }):null;
+  noteResize?.observe(noteField.parentElement);
   const historyAction = layer.querySelector('[data-record-consumption-history]');
   moveDesktopQTool(action,{compactHeader:true,titleBelow:true});
   moveDesktopQTool(historyAction,{compactHeader:true,titleBelow:true});
@@ -146,6 +158,7 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
     action.disabled = busy;
     historyAction.disabled = busy || !historyExpenses.length || !data.length;
     noteField.readOnly = busy || !editing;
+    fitNote();
     updateCostLabels();
     requestCosts();
   };
@@ -600,6 +613,7 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
   });
   const closeLayer=layer.v2Close;
   layer.v2Close=()=>{
+    noteResize?.disconnect();
     closeChooser();
     closeLayer?.();
   };
