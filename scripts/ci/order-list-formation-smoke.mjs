@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {supportsDraftList,orderListRows,orderListChanges,orderListStages} from '../../core/inventory/order-list-formation.js';
+import {supportsDraftList,orderListRows,orderListChanges,orderListStages,orderListEntries,matchesOrderListStatus} from '../../core/inventory/order-list-formation.js';
 const root={orderId:'stable-order',status:'formed',draftListSupported:true,updatedAt:'revision',lines:[
   {lineId:'same-01',itemId:'colour',packages:1,packPrice:0,availability:'active'},
   {lineId:'same-02',itemId:'gloves',packages:10,packPrice:350,availability:'deferred'},
@@ -37,3 +37,17 @@ assert.match(orders,/patchInventoryOrderLineAvailability\(orderId,orderListChang
 const {planOrderDisposition}=await import('../../backend/inventory/order-disposition.mjs');
 assert.throws(()=>planOrderDisposition({stage:'before-payment'}),/Неизвестный этап/);
 assert.throws(()=>planOrderDisposition({stage:'undo',order:{status:'formed'}}),/Неизвестный этап/);
+
+const tiered={...root,lines:[...root.lines,{lineId:'same-04',itemId:'foil',packages:2,packPrice:100,availability:'deferred:2'}]};
+assert.deepEqual(orderListEntries(tiered,'000001').map(row=>[row.number,row.stage,row.orderId,row.count,row.total]),[
+  ['000001',0,root.orderId,2,0],
+  ['000001-01',1,root.orderId,1,3500],
+  ['000001-02',2,root.orderId,1,200],
+]);
+const paid={...root,orderId:'separate-paid-order',status:'paid',lines:root.lines.filter(x=>x.availability==='active'),total:50};
+assert.deepEqual([...orderListEntries(tiered,'000001'),...orderListEntries(paid,'000002')]
+  .filter(row=>matchesOrderListStatus(row,'unpaid')).map(row=>row.number),['000001','000001-01','000001-02']);
+assert.deepEqual(orderListEntries(root,'000001').map(row=>row.stage),[0,1]);
+assert.match(orders,/data-order-list-stage/);
+assert.match(orders,/null,Number\(node.dataset.orderListStage\)/);
+console.log('PASS: V2 direct rows with one order ID, independent totals, and unpaid filter');

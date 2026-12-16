@@ -1,4 +1,4 @@
-import { supportsDraftList, orderListRows, orderListChanges, orderListStage, orderListAvailability, orderListStages } from './order-list-formation.js';
+import { supportsDraftList, orderListRows, orderListChanges, orderListStage, orderListAvailability, orderListStages, orderListEntries, orderListNumber, matchesOrderListStatus } from './order-list-formation.js';
 import { stockIdentitySearchValues } from './stock-identity.js';
 import {inventoryDesktop,inventoryDesktopHeader,inventoryDesktopFilter,inventoryDesktopSort,inventoryTable,inventoryRowButton,bindInventoryTableRows,applyInventoryTableHierarchy} from './desktop.js';
 import {
@@ -226,38 +226,36 @@ function orderListMarkup(root, desktop = false) {
   const supplier = String(root.dataset.inventoryOrdersSupplier || '');
   const sorting = String(root.dataset.inventoryOrdersSort || 'recent');
   const query=String(root.dataset.inventoryOrdersQuery||'').trim().toLocaleLowerCase('ru');
-  const orders = getInventoryOrders().filter(order =>
-    (!status || order.status === status) && (!supplier || order.supplier === supplier)
-    &&(!query||[orderNumber(order.orderId),order.supplier,order.note,statusLabel(order.status)].join(' ').toLocaleLowerCase('ru').includes(query)));
+  const orders = getInventoryOrders().flatMap(order=>orderListEntries(order,orderNumber(order.orderId)))
+    .filter(row => matchesOrderListStatus(row,status) && (!supplier || row.supplier === supplier)
+      &&(!query||[row.number,row.supplier,row.note,statusLabel(row.status),row.status==='formed'?'Не оплачено':''].join(' ').toLocaleLowerCase('ru').includes(query)));
   if (!orders.length) return emptyState(
     getInventoryOrders().length ? 'Заказы не найдены' : 'Заказов пока нет',
     getInventoryOrders().length ? 'Измените фильтр.' : 'Нажмите +, чтобы сформировать заказ.',
   );
   const stamp=order=>Date.parse(order.createdAt)||0;
-  const active=order=>orderListRows(order,order.lines).map(row=>row.line);
-  const count=order=>active(order).length;
-  const total=order=>supportsDraftList(order)?active(order).reduce((sum,line)=>sum+Number(line.packages)*Number(line.packPrice||0),0):order.total;
   if (sorting === 'oldest') orders.sort((a, b) => stamp(a) - stamp(b));
-  else if (sorting === 'price') orders.sort((a, b) => Number(total(b)) - Number(total(a)));
+  else if (sorting === 'price') orders.sort((a, b) => Number(b.total) - Number(a.total));
   else orders.sort((a, b) => stamp(b) - stamp(a));
+  const openData=row=>'data-inventory-order="'+escapeHtml(row.orderId)+'" data-order-list-stage="'+row.stage+'"';
   if(desktop)return inventoryTable(orders,[
-    {key:'date',label:'Дата',render:order=>escapeHtml(dateLabel(order.createdAt))},
-    {key:'order',label:'Заказ',render:order=>inventoryRowButton('№ '+orderNumber(order.orderId),'data-inventory-order',order.orderId)},
+    {key:'date',label:'Дата',render:row=>escapeHtml(dateLabel(row.createdAt))},
+    {key:'order',label:'Заказ',render:row=>'<button type="button" '+openData(row)+'>№ '+escapeHtml(row.number)+'</button>'},
     {key:'supplier',label:'Поставщик'},
-    {key:'status',label:'Статус',render:order=>escapeHtml(statusLabel(order.status))},
-    {key:'count',label:'Позиций',narrow:true,render:order=>String(count(order))},
-    {key:'total',label:'Сумма',narrow:true,render:order=>escapeHtml(total(order)==null?'':rubles(total(order)))},
+    {key:'status',label:'Статус',render:row=>escapeHtml(statusLabel(row.status))},
+    {key:'count',label:'Позиций',narrow:true,render:row=>String(row.count)},
+    {key:'total',label:'Сумма',narrow:true,render:row=>escapeHtml(row.total==null?'':rubles(row.total))},
     {key:'note',label:'Примечание'},
   ],'Заказы');
-  return v2ListEntries(orders.map(order => v2ListEntry({
-    title: 'Заказ № ' + orderNumber(order.orderId),
-    subtitle: [dateLabel(order.createdAt), order.supplier,
-      order.note ? String(order.note).slice(0, 90) : ''].filter(Boolean).join(' · '),
-    rightTop: statusLabel(order.status),
-    rightBottom: count(order) + ' поз.',
+  return v2ListEntries(orders.map(row => v2ListEntry({
+    title: 'Заказ № ' + row.number,
+    subtitle: [dateLabel(row.createdAt), row.supplier,
+      row.note ? String(row.note).slice(0, 90) : ''].filter(Boolean).join(' · '),
+    rightTop: statusLabel(row.status),
+    rightBottom: row.count + ' поз.',
     interactive: true,
-    data: `data-inventory-order="${escapeHtml(order.orderId)}"`,
-    aria: 'Открыть заказ',
+    data: openData(row),
+    aria: 'Открыть заказ № ' + row.number,
     initial: '',
   })));
 }
@@ -266,7 +264,7 @@ function refreshOrderList(root) {
   const host = root.querySelector('[data-inventory-orders-list]');
   if (!host) return;
   host.innerHTML = orderListMarkup(root, inventoryDesktop(root));
-  bindInventoryTableRows(host,'[data-inventory-order]',node=>openInventoryOrderZ(root,node.dataset.inventoryOrder));
+  bindInventoryTableRows(host,'[data-inventory-order]',node=>openInventoryOrderZ(root,node.dataset.inventoryOrder,null,Number(node.dataset.orderListStage)));
 }
 
 function suggestedPacks(row) {
@@ -1472,7 +1470,7 @@ function openOrderStockTable({desktop,lines,replaceIndex=null,onChoose}) {
   draw();
 }
 
-function openInventoryOrderZ(root, orderId, onLinkedChange=null) {
+function openInventoryOrderZ(root, orderId, onLinkedChange=null, initialStage=0) {
   let order = getInventoryOrder(orderId);
   if (!order) return;
   const desktop=inventoryDesktop(root);
@@ -1495,8 +1493,8 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null) {
   const current = () => getInventoryOrder(orderId);
   let draft=null,draftNote='',baseline=null,busy=false,pending=null,totalsObserver=null,openedDraftBaseline=null;
   const selectedLines=new Set(),receiptReplacements=new Map(),receivingEdits=new Map();
-  let draftListView=0;
-  const viewOrderNumber=()=>orderNumber(orderId)+(draftListView?'-'+String(draftListView).padStart(2,'0'):'');
+  let draftListView=supportsDraftList(order)&&orderListStages(order.lines).includes(initialStage)?initialStage:0;
+  const viewOrderNumber=()=>orderListNumber(orderNumber(orderId),draftListView);
   const visibleRows=(lines=draft||current()?.lines||[])=>orderListRows(current(),lines,draftListView);
   const draftHasDeferred=saved=>supportsDraftList(saved)&&saved.lines.some(row=>orderListStage(row.availability)>0);
   const isDraftOrder=value=>value?.status==='formed'&&Boolean(value.lines?.length);
@@ -2608,7 +2606,7 @@ export async function renderInventoryOrders(root) {
       .sort((a, b) => a.localeCompare(b, 'ru'));
     if(kind==='filter'){
       inventoryDesktopFilter(anchor,{ordersZ1Status:root.dataset.inventoryOrdersStatus||'',ordersZ1Supplier:root.dataset.inventoryOrdersSupplier||''},state=>'<div class="form-grid">'+
-        select({label:'Статус',name:'ordersZ1Status',value:state.ordersZ1Status,options:[{value:'',label:'Все'},{value:'formed',label:'Сформирован'},{value:'paid',label:'Оплачен'},{value:'received',label:'Получен'}]})+
+        select({label:'Статус',name:'ordersZ1Status',value:state.ordersZ1Status,options:[{value:'',label:'Все'},{value:'unpaid',label:'Не оплачено'},{value:'formed',label:'Сформирован'},{value:'paid',label:'Оплачен'},{value:'received',label:'Получен'}]})+
         select({label:'Поставщик',name:'ordersZ1Supplier',value:state.ordersZ1Supplier,options:[{value:'',label:'Все'},...suppliers.map(value=>({value,label:value}))]})+'</div>',state=>{
         root.dataset.inventoryOrdersStatus=state.ordersZ1Status;root.dataset.inventoryOrdersSupplier=state.ordersZ1Supplier;refreshOrderList(root);
       });return;

@@ -19,3 +19,27 @@ export function orderListChanges(order, indexes, view, step = 1) {
   });
   return {expectedUpdatedAt:order.updatedAt,changes};
 }
+
+export function orderListNumber(number,stage) {
+  return String(number)+(stage?'-'+String(stage).padStart(2,'0'):'');
+}
+
+export function orderListEntries(order,number) {
+  const {orderId,status,supplier,createdAt,note}=order;
+  const base={orderId,status,supplier,createdAt,note};
+  const lines=order.lines||[];
+  if(!supportsDraftList(order))return [{...base,stage:0,number,count:lines.length,total:order.total}];
+  const grouped=new Map([[0,{count:0,total:0}]]);
+  for(const line of lines){
+    const stage=orderListStage(line.availability);
+    const group=grouped.get(stage)||{count:0,total:0};
+    group.count++;
+    group.total+=Number(line.packages||0)*Number(line.packPrice||0);
+    grouped.set(stage,group);
+  }
+  return [...grouped].sort(([a],[b])=>a-b).map(([stage,group])=>({...base,stage,number:orderListNumber(number,stage),...group}));
+}
+
+export function matchesOrderListStatus(row,filter) {
+  return !filter || row.status===(filter==='unpaid'?'formed':filter);
+}
