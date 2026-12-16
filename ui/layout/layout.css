@@ -97,3 +97,35 @@
 [data-inventory-transfer-rows] .inventory-editor-number .field>span:empty{display:none}
 [data-inventory-transfer-rows] .inventory-editor-number__suffix{bottom:17px}
 [data-inventory-transfer-actions][hidden]{display:none!important}
+
+/* Journal расходники: product selection opens beside the current table cell. */
+.record-consumption-cell-selector.field {
+  min-width: 0;
+  margin: 0;
+}
+.record-consumption-cell-selector .ui-select__control {
+  width: 100%;
+  min-width: 0;
+  text-align: left;
+}
+.record-consumption-chooser {
+  position: fixed;
+  inset: auto;
+  z-index: 20;
+  flex-direction: column;
+  box-sizing: border-box;
+  overflow: hidden;
+  padding: 6px;
+  margin: 0;
+  background: var(--color-surface, #fff);
+  color: var(--color-text, #1d1d1f);
+  border: 1px solid var(--color-border, #d9cfcc);
+  border-radius: 10px;
+  box-shadow: 0 8px 24px #0002;
+}
+.record-consumption-chooser:not([popover]) { display: flex; }
+.record-consumption-chooser:popover-open { display: flex; }
+.record-consumption-chooser .ui-search-field { flex: 0 0 auto; padding: 0; }
+.record-consumption-options { overflow: auto; overscroll-behavior: contain; min-height: 0; }
+.record-consumption-options button { width: 100%; text-align: left; }
+.record-consumption-no-results { margin: 10px; }

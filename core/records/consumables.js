@@ -8,10 +8,12 @@ import { apiRequest } from '../auth.js';
 import { getInventoryItems } from '../inventory/data.js';
 import { loadInventory, quoteInventoryConsumption } from '../inventory/service.js';
 import { getRecords } from '../record/index.js';
-import { openConsumablePicker, procedureConsumableUnit } from '../service/procedures/consumables.js';
+import { procedureConsumableUnit } from '../service/procedures/consumables.js';
+import { selectionTrigger } from '../../ui/selectors/index.js';
 
 const clone = value => JSON.parse(JSON.stringify(value));
 const text = value => String(value ?? '').trim();
+const actualItems = group => (group.items || []).filter(row => text(row?.itemId));
 const dateText = value => text(value).slice(0,10).split('-').reverse().join(' ');
 const money = value => Number(value).toLocaleString('ru-RU', { maximumFractionDigits: 2 }) + ' ₽';
 const personKeys = record => [record?.person?.key, record?.person?.id].map(text).filter(Boolean);
@@ -77,7 +79,7 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
   const data = services.map(service => ({
     ...service, groups: actualGroups(record, service.id), expanded: false, templateChoice: '',
   }));
-  const hasActual = () => data.some(service => service.groups.some(group => group.items?.length));
+  const hasActual = () => data.some(service => service.groups.some(group => actualItems(group).length));
   let saved = hasActual();
   let editing = !saved;
   let historySelected = false;
@@ -93,8 +95,8 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
   let posted = record.consumablesPosted === true;
   const signature = () => JSON.stringify(data.map(({ id, groups }) => ({
     procedureId: id,
-    groups: groups.filter(group => group.items?.length).map(group => ({
-      name: text(group.name), items: group.items.map(row => ({
+    groups: groups.filter(group => actualItems(group).length).map(group => ({
+      name: text(group.name), items: actualItems(group).map(row => ({
         itemId: text(row.itemId), quantity: row.quantity == null || row.quantity === '' ? null : Number(String(row.quantity).replace(',', '.')), unit: text(row.unit),
       })),
     })),
@@ -123,7 +125,9 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
   let loaded = false;
   let priceSources=new Map(),costMap=new Map(),costSignature='',costRevision=0,costStatus='idle';
   const stock = () => new Map(getInventoryItems().map(item => [text(item.itemId), item]));
-  const draft = () => data.map(({ id, groups }) => ({ procedureId: id, groups }));
+  const draft = () => data.map(({ id, groups }) => ({ procedureId: id,
+    groups: groups.map(group => ({ ...group, items: actualItems(group) })),
+  }));
   const sync = () => {
     const changed = signature() !== initial;
     count.textContent = String(data.reduce((sum,service)=>sum+service.groups.reduce((n,group)=>n+group.items.length,0),0));
@@ -140,7 +144,9 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
     const entries=[];
     data.forEach((service,si)=>{
       service.rows.filter(row=>row?.itemId).forEach((row,ri)=>entries.push({k:si+':-1:'+ri,procedureId:service.id,itemId:text(row.itemId),unit:text(row.unit),quantity:row.quantity??null,norm:true}));
-      service.groups.forEach((group,gi)=>group.items.forEach((row,ri)=>entries.push({k:si+':'+gi+':'+ri,procedureId:service.id,itemId:text(row.itemId),unit:text(row.unit),quantity:row.quantity??null,norm:false})));
+      service.groups.forEach((group,gi)=>group.items.forEach((row,ri)=>{
+        if(text(row.itemId))entries.push({k:si+':'+gi+':'+ri,procedureId:service.id,itemId:text(row.itemId),unit:text(row.unit),quantity:row.quantity??null,norm:false});
+      }));
     });
     return entries;
   }
@@ -182,42 +188,114 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
     service.expanded = true;
     return group;
   };
-  const pick = async (si, gi, ri = null) => {
-    const service = data[si];
-    if (!service || busy || !editing) return;
-    const group = service.groups[gi];
-    if (!group) return;
+  let chooser = null;
+  let chooserRequest = 0;
+  let pendingChooser = null;
+  const closeChooser = (focus = false) => {
+    chooserRequest++;
+    pendingChooser=null;
+    const active = chooser;
+    chooser = null;
+    if (!active) return;
+    active.events.abort();
+    active.anchor.setAttribute('aria-expanded','false');
+    active.panel.remove();
+    if (focus && active.anchor.isConnected) active.anchor.focus({preventScroll:true});
+  };
+  const pick = async (anchor, si, gi, ri) => {
+    const service = data[si], group = service?.groups[gi], row = group?.items[ri];
+    if (!row || busy || !editing) return;
+    if (chooser?.anchor === anchor) { closeChooser(true); return; }
+    closeChooser();
+    const ticket = chooserRequest;
+    pendingChooser=anchor;
     try { await inventoryLoad; }
-    catch (e) { openNotice({ title: 'Расходники', message: text(e?.message) || 'Не удалось загрузить склад.' }); return; }
-    if (!layer.isConnected) return;
-    const excluded = new Set(group.items.filter((_, index) => index !== ri).map(row => text(row.itemId)));
-    openConsumablePicker(excluded, selected => {
-      if (!layer.isConnected || !editing || !service.groups.includes(group)) return;
-      if (ri !== null) {
-        const current = group.items[ri];
-        if (!current) return;
-        // Keep the quantity only if the stock consumption unit is unchanged.
-        group.items[ri] = {
-          ...selected, quantity: text(current.unit) === text(selected.unit) ? current.quantity : null,
-        };
-      } else group.items.push(selected);
-      expandedRead.set(service,true);
-      expandedRead.set(group,true);
-      error.textContent = '';
+    catch (e) { if (layer.isConnected && ticket === chooserRequest) error.textContent = text(e?.message) || 'Склад недоступен.'; return; }
+    finally { if(ticket === chooserRequest) pendingChooser=null; }
+    if (!anchor.isConnected || ticket !== chooserRequest || !editing || busy) return;
+    const excluded = new Set(actualItems(group).filter(other => other !== row).map(other => text(other.itemId)));
+    const options = [...stock().values()].filter(item => text(item.itemId) && !excluded.has(text(item.itemId)));
+    const doc = layer.ownerDocument, panel = doc.createElement('div'), events = new AbortController();
+    const listener = { signal: events.signal };
+    const nativePopover = typeof panel.showPopover === 'function';
+    panel.className = 'record-consumption-chooser';
+    panel.setAttribute('data-record-consumption-chooser','');
+    panel.setAttribute('role','region');
+    panel.setAttribute('aria-label','Выбор продукта');
+    if (nativePopover) panel.setAttribute('popover','manual');
+    panel.innerHTML = '<div class="ui-search-field">'+field({name:'recordExpenseSearch',type:'search',autocomplete:'off',placeholder:'Поиск продукта',
+      aria:'Поиск продукта',data:'data-record-consumption-search'})+'</div><div class="record-consumption-options" data-record-consumption-options></div>';
+    layer.append(panel);
+    chooser = { anchor, panel, events };
+    const search = panel.querySelector('[data-record-consumption-search]');
+    const results = panel.querySelector('[data-record-consumption-options]');
+    const repaint = () => {
+      const term = text(search.value).toLocaleLowerCase('ru');
+      results.innerHTML = options.filter(item => !term || [item.name,item.shortName,item.sku,item.barcode,item.manufacturer]
+        .some(value => text(value).toLocaleLowerCase('ru').includes(term))).map(item => {
+          const label = item.name || item.shortName || 'Позиция', meta = [item.manufacturer,item.sku].filter(Boolean).join(' · ');
+          return '<button type="button" class="ui-selector__option'+(text(row.itemId)===text(item.itemId)?' is-current':'')+
+            '" data-record-consumption-choice="'+escapeHtml(item.itemId)+'"><span class="ui-selector__option-main">'+
+            '<span class="ui-selector__option-label">'+escapeHtml(label)+'</span>'+(meta?'<small>'+escapeHtml(meta)+'</small>':'')+'</span></button>';
+        }).join('') || '<p class="record-consumption-no-results">Продукты не найдены</p>';
+    };
+    const position = () => {
+      if (!anchor.isConnected || !layer.isConnected) { closeChooser(); return; }
+      const rect=anchor.getBoundingClientRect(), vv=window.visualViewport;
+      const left=vv?.offsetLeft||0, top=vv?.offsetTop||0, width=vv?.width||window.innerWidth, height=vv?.height||window.innerHeight;
+      const x=Math.min(Math.max(rect.left,left+8),left+width-Math.min(width-16,310)-8);
+      const above=Math.max(0,rect.top-top-12), below=Math.max(0,top+height-rect.bottom-12);
+      const upward=below<190&&above>below;
+      panel.style.width=Math.max(0,Math.min(width-16,310))+'px';
+      panel.style.maxHeight=Math.min(300,Math.max(100,upward?above:below))+'px';
+      panel.style.left=x+'px';
+      panel.style.top=(upward?Math.max(top+8,rect.top-panel.offsetHeight-4):Math.min(rect.bottom+4,top+height-panel.offsetHeight-8))+'px';
+    };
+    const choose = id => {
+      if (chooser?.panel !== panel || !editing || busy || !service.groups.includes(group)) return;
+      const product=options.find(item => text(item.itemId)===id), index=group.items.indexOf(row);
+      if (!product || index<0 || group.items.some(other => other!==row && text(other.itemId)===id)) return;
+      const unit=procedureConsumableUnit(product);
+      group.items[index]={ itemId:id, unit, quantity:text(row.unit)===text(unit)?row.quantity:null };
+      error.textContent='';
       render();
-    });
+      const input=host.querySelector('[data-record-consumption-quantity="'+si+':'+gi+':'+index+'"]');
+      if (desktop) input?.focus({preventScroll:true});
+    };
+    panel.addEventListener('click', event => {
+      const option=event.target.closest('[data-record-consumption-choice]');
+      if (option) choose(option.dataset.recordConsumptionChoice);
+    },listener);
+    doc.addEventListener('pointerdown', event => {
+      if (!panel.contains(event.target) && !anchor.contains(event.target)) closeChooser();
+    },{...listener,capture:true});
+    layer.addEventListener('keydown', event => {
+      if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeChooser(true); }
+      else if (event.key === 'ArrowDown' && event.target===search) { event.preventDefault(); results.querySelector('button')?.focus(); }
+    },{...listener,capture:true});
+    search.addEventListener('input',()=>{repaint();position();},listener);
+    window.addEventListener('resize',position,listener);
+    window.addEventListener('scroll',event=>{if(!event.target?.nodeType||!panel.contains(event.target))position();},{...listener,capture:true});
+    window.visualViewport?.addEventListener('resize',position,listener);
+    window.visualViewport?.addEventListener('scroll',position,listener);
+    repaint();
+    if (nativePopover) panel.showPopover();
+    anchor.setAttribute('aria-expanded','true');
+    position();
+    if (desktop) search.focus({preventScroll:true});
   };
 
   // Movement and Record consume the same native table and disclosure rows.
   // Norms remain a separate reference, never treated as actual expense.
   function render() {
+    closeChooser();
     disposeReorders.forEach(dispose=>dispose());disposeReorders=[];
     const items=stock();
     const viewCost=editing?null:costMap;
     const makeRow=(row,si,gi,ri,norm=false)=>{
       const item=items.get(text(row.itemId));
       return {row,si,gi,ri,norm,k:si+':'+gi+':'+ri,
-        title:item?.name||(loaded?'Товар недоступен':'…'),
+        title:!text(row.itemId)?'Выбрать продукт':item?.name||(loaded?'Товар недоступен':'…'),
         unit:row.unit||(item?procedureConsumableUnit(item):''),cost:viewCost?.get(si+':'+gi+':'+ri)??null};
     };
     const groups=data.map((service,si)=>({
@@ -229,12 +307,15 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
     }));
     const editable=row=>editing&&!row.norm;
     const quantity=row=>field({name:'recordConsumptionQuantity'+row.k,type:'number',min:'0.000001',step:'any',inputmode:'decimal',placeholder:'—',value:row.row.quantity??'',data:'data-record-consumption-quantity="'+row.k+'" aria-label="'+escapeHtml('Расход: '+row.title)+'"'});
-    const usage=row=>editable(row)?'<div class="inventory-editor-number service-consumable-inline-quantity">'+(desktop?quantity(row):'<div class="desktop-inline-capacity">'+quantity(row)+'</div>')+'<span class="inventory-editor-number__suffix">'+escapeHtml(row.unit)+'</span></div>'
+    const usage=row=>editable(row)?!text(row.row.itemId)?'<span aria-hidden="true">—</span>':'<div class="inventory-editor-number service-consumable-inline-quantity">'+(desktop?quantity(row):'<div class="desktop-inline-capacity">'+quantity(row)+'</div>')+'<span class="inventory-editor-number__suffix">'+escapeHtml(row.unit)+'</span></div>'
       : expenseQuantityMarkup(row.row.quantity==null||row.row.quantity===''?'—':expenseNumber(row.row.quantity),row.unit);
     const drag={key:'drag',label:'',narrow:true,render:row=>editable(row)?'<span class="list-entry__reorder-handle" data-reorder-handle data-record-consumption-position-drag role="button" tabindex="0" aria-label="'+escapeHtml('Переместить '+row.title)+'"><span aria-hidden="true">⋮⋮</span></span>':''};
     const columns=[
       ...(editing?[drag]:[]),
-      {key:'name',label:'Наименование',render:row=>editable(row)?'<button type="button" class="service-consumable-replace" title="'+escapeHtml(row.title)+'" data-record-consumption-replace="'+row.k+'" aria-label="'+escapeHtml('Заменить '+row.title)+'">'+escapeHtml(row.title)+'</button>':escapeHtml(row.title)},
+      {key:'name',label:'Наименование',render:row=>editable(row)?selectionTrigger({value:row.title,
+        aria:text(row.row.itemId)?'Заменить '+row.title:'Выбрать продукт',className:'record-consumption-cell-selector',
+        data:'data-record-consumption-replace="'+row.k+'" aria-expanded="false"',
+      }).replace('aria-haspopup="dialog"',''):escapeHtml(row.title)},
       {key:'usage',label:'Расход',narrow:true,render:usage},
       ...(!editing?[{key:'cost',label:'Себестоимость',narrow:true,render:row=>priceSources.get(row.k)?.pricePeriod?'<button type="button" class="service-consumable-replace" data-record-expense-source="'+escapeHtml(row.k)+'">'+expenseCostMarkup([row.cost])+'</button>':expenseCostMarkup([row.cost])}]:[]),
       ...(editing?[{key:'remove',label:'',narrow:true,render:row=>editable(row)?compactButton({kind:'remove',data:'data-record-consumption-remove="'+row.k+'"',aria:'Убрать '+row.title}):''}]:[]),
@@ -366,9 +447,16 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
       render();
     } else if (!editing) return;
     else if (d.recordConsumptionPick !== undefined) {
-      void pick(...d.recordConsumptionPick.split(':').map(Number));
+      const [si,gi]=d.recordConsumptionPick.split(':').map(Number),service=data[si],group=service?.groups[gi];
+      if (!group) return;
+      group.items.push({itemId:'',quantity:null,unit:''});
+      expandedRead.set(service,true);
+      expandedRead.set(group,true);
+      error.textContent='';
+      render();
+      host.querySelector('[data-record-consumption-pick="'+si+':'+gi+'"]')?.focus({preventScroll:true});
     } else if (d.recordConsumptionReplace !== undefined) {
-      void pick(...d.recordConsumptionReplace.split(':').map(Number));
+      void pick(n,...d.recordConsumptionReplace.split(':').map(Number));
     } else if (d.recordConsumptionRemove !== undefined) {
       const [si,gi,ri] = d.recordConsumptionRemove.split(':').map(Number);
       data[si]?.groups[gi]?.items.splice(ri,1);
@@ -385,7 +473,7 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
     if (d.recordConsumptionQuantity !== undefined) {
       const [si,gi,ri] = d.recordConsumptionQuantity.split(':').map(Number);
       const row = data[si]?.groups[gi]?.items[ri];
-      if (row) row.quantity = event.target.value;
+      if (text(row?.itemId)) row.quantity = event.target.value;
     } else if (d.recordConsumptionName !== undefined) {
       const [si,gi] = d.recordConsumptionName.split(':').map(Number);
       if (data[si]?.groups[gi]) data[si].groups[gi].name = event.target.value;
@@ -433,7 +521,7 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
     if (signature() === initial) {
       historySelected = false;
       editing = !saved;
-      for (const service of data) service.groups = service.groups.filter(group => group.items?.length);
+      for (const service of data) service.groups = service.groups.map(group=>({...group,items:actualItems(group)})).filter(group=>group.items.length);
       if(editing)ensureNewRecipe();
       error.textContent = '';
       render();
@@ -484,9 +572,14 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
       if (layer.isConnected) error.textContent = text(e.message) || 'Расход не сохранён.';
     } finally { busy = false; if (layer.isConnected) sync(); }
   });
+  new MutationObserver((_,observer)=>{
+    if (layer.isConnected) return;
+    closeChooser();
+    observer.disconnect();
+  }).observe(layer.parentNode,{childList:true});
   const inventoryLoad = loadInventory({ preferRecent: true }).then(() => {
     loaded = true;
-    if (layer.isConnected && !host.contains(document.activeElement) && !host.querySelector('.is-reordering')) render();
+    if (layer.isConnected && !pendingChooser && !host.contains(document.activeElement) && !host.querySelector('.is-reordering')) render();
   });
   void inventoryLoad.catch(e => { if (layer.isConnected) error.textContent = text(e.message) || 'Склад недоступен.'; });
   render();
