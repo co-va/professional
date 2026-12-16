@@ -3,6 +3,14 @@ const dec = new TextDecoder('utf-8', {fatal:true});
 const MAX_XML = 20 * 1024 * 1024;
 const MAX_ROWS = 10000;
 export const orderColumns = ['Группа','Дата заказа','Поставщик','Номер счёта','Дата оплаты','Кошелёк','Код товара','Артикул','Наименование','Количество','Цена за ед., ₽','Примечание','Дата поступления','Номер заказа','Статус'];
+const blocks = [
+  ['Дата заказа','Поставщик','Номер счёта'],
+  ['Дата оплаты','Кошелёк','Примечание'],
+  ['Артикул','Наименование','Количество','Цена за ед., ₽'],
+];
+const templateBlock = (order=[], payment=[], lines=[]) => [
+  blocks[0], order, blocks[1], payment, blocks[2], ...(lines.length?lines:Array.from({length:5},()=>[])),
+];
 const root = 'http://schemas.openxmlformats.org/';
 const xlsx = root + 'spreadsheetml/2006/main';
 const rel = root + 'officeDocument/2006/relationships';
@@ -40,7 +48,7 @@ function zip(parts) {
   return new Blob([...local,...central,end],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
 }
 export function orderWorkbook(rows=[], template=false) {
-  const sheet=(data,widths,textColumns=[])=>'<worksheet xmlns="'+xlsx+'"><cols>'+widths.map((width,i)=>'<col min="'+(i+1)+'" max="'+(i+1)+'" width="'+width+'" customWidth="1"'+(textColumns.includes(i)?' style="1"':'')+'/>').join('')+'</cols><sheetData>'+data.map((row,i)=>'<row r="'+(i+1)+'">'+row.map((v,j)=>'<c r="'+String.fromCharCode(65+j)+(i+1)+'" t="inlineStr"><is><t xml:space="preserve">'+xmlText(v)+'</t></is></c>').join('')+'</row>').join('')+'</sheetData></worksheet>';
+  const sheet=(data,widths,textColumns=[],headerRows=[],formatCell=()=>0)=>'<worksheet xmlns="'+xlsx+'"><cols>'+widths.map((width,i)=>'<col min="'+(i+1)+'" max="'+(i+1)+'" width="'+width+'" customWidth="1"'+(textColumns.includes(i)?' style="1"':'')+'/>').join('')+'</cols><sheetData>'+data.map((row,i)=>'<row r="'+(i+1)+'"'+(headerRows.includes(i)?' ht="23" customHeight="1"':'')+'>'+row.map((v,j)=>'<c r="'+String.fromCharCode(65+j)+(i+1)+'"'+(headerRows.includes(i)?' s="2"':formatCell(i,j)===1?' s="1"':'')+' t="inlineStr"><is><t xml:space="preserve">'+xmlText(v)+'</t></is></c>').join('')+'</row>').join('')+'</sheetData></worksheet>';
   const labels=template?['Заказы','Как заполнить']:['Заказы'];
   const manifest=labels.map((_,i)=>'<Override PartName="/xl/worksheets/sheet'+(i+1)+'.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>').join('');
   return zip({
@@ -48,20 +56,26 @@ export function orderWorkbook(rows=[], template=false) {
     '_rels/.rels':'<Relationships xmlns="'+pack+'"><Relationship Id="rId1" Type="'+rel+'/officeDocument" Target="xl/workbook.xml"/></Relationships>',
     'xl/workbook.xml':'<workbook xmlns="'+xlsx+'" xmlns:r="'+rel+'"><sheets>'+labels.map((s,i)=>'<sheet name="'+s+'" sheetId="'+(i+1)+'" r:id="rId'+(i+1)+'"/>').join('')+'</sheets></workbook>',
     'xl/_rels/workbook.xml.rels':'<Relationships xmlns="'+pack+'">'+labels.map((_,i)=>'<Relationship Id="rId'+(i+1)+'" Type="'+rel+'/worksheet" Target="worksheets/sheet'+(i+1)+'.xml"/>').join('')+'<Relationship Id="rIdStyles" Type="'+rel+'/styles" Target="styles.xml"/></Relationships>',
-    'xl/styles.xml':'<styleSheet xmlns="'+xlsx+'"><fonts count="1"><font><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="49" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>',
-    'xl/worksheets/sheet1.xml':sheet([orderColumns,...rows],[14,16,30,18,16,24,18,18,32,14,19,30,18,18,18],[0,2,3,5,6,7,8,11,13,14]),
+    'xl/styles.xml':'<styleSheet xmlns="'+xlsx+'"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><color rgb="FFFFFFFF"/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF303238"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="49" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>',
+    'xl/worksheets/sheet1.xml':template
+      ? sheet(templateBlock().map((row,i)=>i===1||i===3||i>=5?Array.from({length:4},()=> ''):row),
+        [23,38,28,21],[],[0,2,4],(i,j)=>i===1&&j===2||i>=5&&j===0?1:0)
+      : sheet([orderColumns,...rows],[14,16,30,18,16,24,18,18,32,14,19,30,18,18,18],[0,2,3,5,6,7,8,11,13,14],[0]),
     ...(template?{'xl/worksheets/sheet2.xml':sheet([
-      ['Одна строка — одна позиция заказа.'],
-      ['Одинаковая «Группа» объединяет позиции в один заказ. Второму заказу дайте другое значение.'],
-      ['Номер заказа назначается системой. В «Номер счёта» внесите номер поставщика.'],
-      ['Если заказ уже оплачен, укажите фактические дату и кошелёк. Это не новый платёж.'],
-      ['Подтверждённое поступление оформляется отдельно. Столбец «Дата поступления» используется в выгрузке.'],
-      ['Для товара заполните код или артикул. Даты: ДД.ММ.ГГГГ.'],
+      ['Как заполнить'],
+      ['Один блок на заказ. Для следующего скопируйте блок целиком.'],
+      ['Обязательно: дата заказа и поставщик. Номер счёта и примечание — если есть.'],
+      ['Для уже оплаченного заказа: фактическая дата оплаты и кошелёк.'],
+      ['На каждой позиции: количество и либо артикул, либо точное название.'],
+      ['Цена необязательна для заказа; пустая цена не станет нулём.'],
+      ['Внутренний номер назначается системой. Поступление оформляется отдельно.'],
       ['Пример'],
-      orderColumns,
-      ['А','12.11.2026','Поставщик','00081','13.11.2026','Карта','Т-01','','Краситель',2,950,'','','',''],
-      ['А','12.11.2026','Поставщик','00081','13.11.2026','Карта','Т-02','','Оксид',1,560,'','','',''],
-    ],[103,16,28,18,16,24,18,18,30,14,19,25,18,18,18])}:{})
+      ...templateBlock(['12.11.2026','Поставщик','00081'],['13.11.2026','Карта',''],[
+        ['Т-01','',2,950],['Т-02','',1,560],
+      ]),
+      [],
+      ...templateBlock(['20.11.2026','Другой поставщик'],[],[['','Оксид',1]]),
+    ],[103,38,28,21],[],[0,7,8,10,12,16,18,20])}:{})
   });
 }
 async function unzip(buffer) {
@@ -137,26 +151,72 @@ export async function inspectOrderWorkbook(buffer) {
       (!type||type==='n')&&value!==''?Number(value):value;
     return [col,result];
   }));
-  const header=cells(rows[0]??data), cols=orderColumns.map(name=>Object.keys(header).find(k=>header[k]===name));
+  const first=rows.find(n=>Object.values(cells(n)).some(v=>str(v)!=='')); 
+  if(cells(first??data).A===blocks[0][0])return inspectOrderBlocks(rows,cells);
+  const header=cells(first??data), cols=orderColumns.map(name=>Object.keys(header).find(k=>header[k]===name));
   if(cols.slice(0,11).some(c=>!c))throw Error('Не найдены столбцы заказов. Скачайте шаблон и вставьте в него свои данные.');
   const failures=[], orders=new Map();
-  for(const [i,n] of rows.slice(1).entries()){
+  for(const [i,n] of rows.slice(rows.indexOf(first)+1).entries()){
     const row=cells(n), x=cols.map(c=>row[c]??''), s=k=>String(x[k]??'').trim();
     if(x.every(v=>String(v).trim()===''))continue;
     const rowNumber=Number(n.getAttribute('r'))||i+2;
     const fail=reason=>failures.push({row:rowNumber,reason});
     const day=date(x[1]), paid=date(x[4]), received=date(x[12]), packages=Number(s(9).replace(',','.')), price=Number(s(10).replace(/\s/g,'').replace(',','.'));
     if(tags(n,'f').length){fail('Замените формулы готовыми значениями.');continue;}
-    if(!s(0)||!day||!s(2)||(!s(6)&&!s(7))){fail('Укажите группу, дату, поставщика и код или артикул.');continue;}
+    if(!s(0)||!day||!s(2)||(!s(6)&&!s(7)&&!s(8))){fail('Укажите группу, дату, поставщика и код, артикул или название.');continue;}
     if((s(4)&&!paid)||(s(12)&&!received)||Boolean(paid)!==Boolean(s(5))||paid&&paid<day||received&&(!paid||received<paid)){
       fail('Проверьте даты, кошелёк и порядок оплаты и поступления.');continue;
     }
-    if(!s(10)||!Number.isSafeInteger(packages)||packages<1||packages>100000||!Number.isFinite(price)||price<0||price>100000000){fail('Проверьте количество и цену за единицу.');continue;}
+    if(!Number.isSafeInteger(packages)||packages<1||packages>100000||!Number.isFinite(price)||price<0||price>100000000){fail('Проверьте количество и цену за единицу.');continue;}
     const current={group:s(0),date:day,supplier:s(2),invoice:s(3),paid,wallet:s(5),received,note:s(11),number:s(13)};
     if(!orders.has(current.group))orders.set(current.group,{...current,lines:[]});
     const order=orders.get(current.group);
     if(Object.keys(current).some(key=>order[key]!==current[key])){fail('Данные заказа различаются внутри одной группы.');continue;}
-    order.lines.push({code:s(6),article:s(7),name:s(8),packages,price});
+    order.lines.push({code:s(6),article:s(7),name:s(8),packages,price:s(10)?price:null});
   }
   return {orders:[...orders.values()],failures};
+}
+
+const str = value => String(value??'').trim();
+const numeric = value => Number(str(value).replace(/\s/g,'').replace(',','.'));
+function inspectOrderBlocks(rows,cells) {
+  const values=rows.map((n,i)=>({n,num:Number(n.getAttribute('r'))||i+1,data:cells(n)}));
+  const indexed=new Map(values.map(row=>[row.num,row]));
+  const orders=[], failures=[];
+  const fail=(row,reason)=>failures.push({row,reason});
+  const isHeader=(row,labels)=>labels.every((label,i)=>row?.data[String.fromCharCode(65+i)]===label);
+  const starts=values.filter(row=>row.data.A===blocks[0][0]);
+  for(const [index,start] of starts.entries()){
+    const n=start.num,end=starts[index+1]?.num??Infinity;
+    if(!isHeader(start,blocks[0])||!isHeader(indexed.get(n+2),blocks[1])||!isHeader(indexed.get(n+4),blocks[2])||end<=n+4){
+      fail(n,'Не меняйте заголовки. Скопируйте блок заказа целиком из шаблона.');continue;
+    }
+    const meta=indexed.get(n+1), payment=indexed.get(n+3);
+    const lines=values.filter(row=>row.num>=n+5&&row.num<end&&
+      (Object.values(row.data).some(v=>str(v)!=='')||tags(row.n,'f').length));
+    if(![meta,payment,...lines].some(row=>row&&(Object.values(row.data).some(v=>str(v)!=='')||tags(row.n,'f').length)))continue;
+    const a=meta?.data||{}, p=payment?.data||{};
+    const day=date(a.A), paid=date(p.A), wallet=str(p.B);
+    if([meta,payment].some(row=>row&&tags(row.n,'f').length)){
+      fail(n,'Замените формулы в реквизитах готовыми значениями.');continue;
+    }
+    if(!day||!str(a.B)){fail(n+1,'Укажите дату заказа и поставщика.');continue;}
+    if((str(p.A)&&!paid)||Boolean(paid)!==Boolean(wallet)||paid&&paid<day){
+      fail(n+3,'Для оплаты укажите дату не раньше заказа и кошелёк.');continue;
+    }
+    if(!lines.length){fail(n+5,'Добавьте хотя бы одну позицию.');continue;}
+    const order={group:String(index+1),date:day,supplier:str(a.B),invoice:str(a.C),paid,wallet,note:str(p.C),received:'',lines:[]};
+    for(const row of lines){
+      const x=row.data, article=str(x.A), name=str(x.B), packages=numeric(x.C), price=str(x.D)?numeric(x.D):null;
+      if(tags(row.n,'f').length){fail(row.num,'Замените формулы готовыми значениями.');continue;}
+      if(!article&&!name){fail(row.num,'Укажите артикул или точное название.');continue;}
+      if(!Number.isSafeInteger(packages)||packages<1||packages>100000||
+        price!==null&&(!Number.isFinite(price)||price<0||price>100000000)){
+        fail(row.num,'Проверьте количество и цену за единицу.');continue;
+      }
+      order.lines.push({code:'',article,name,packages,price});
+    }
+    if(order.lines.length===lines.length)orders.push(order);
+  }
+  return {orders,failures};
 }

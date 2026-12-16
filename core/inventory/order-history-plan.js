@@ -8,6 +8,8 @@ const by=(list,get)=>list.reduce((map,value)=>{
 export function planHistoricalOrderRows(orders, {companies,items,wallets,existing}) {
   const suppliers=by(companies,x=>x.name);
   const codes=by(items,x=>x.code);
+  const names=by(items,x=>x.name);
+  const stockArticles=by(items,x=>x.sku);
   const walletNames=by(wallets,x=>x.name);
   const usedNumbers=new Map(existing.map(x=>[x.displayNumber,x]));
   const matches=new Map();
@@ -33,13 +35,20 @@ export function planHistoricalOrderRows(orders, {companies,items,wallets,existin
     if(order.paid&&(!order.invoice||wallet?.length!==1)){
       fail('Для проведённой оплаты укажите номер счёта и один существующий кошелёк.');continue;
     }
+    if(order.paid&&order.lines.some(line=>line.price===null||line.price<=0)){
+      fail('Для записи оплаты нужны подтверждённые цены по счёту.');continue;
+    }
     const lines=[];
     for(const line of order.lines){
       const sku=line.article?matches.get(key(order.supplier)+'\u0000'+key(line.article))||[]:[];
       const code=line.code?codes.get(key(line.code))||[]:[];
-      const item=code.length===1?code[0]:!line.code&&new Set(sku.map(v=>v.item.itemId)).size===1?sku[0].item:null;
+      const byTitle=!line.article&&line.name?names.get(key(line.name))||[]:[];
+      const byStockArticle=line.article&&!sku.length?stockArticles.get(key(line.article))||[]:[];
+      const candidates=line.code?code:sku.length?[...new Map(sku.map(v=>[v.item.itemId,v.item])).values()]:
+        line.article?byStockArticle:byTitle;
+      const item=candidates.length===1?candidates[0]:null;
       if(!item||sku.length&&!(sku.some(v=>v.item.itemId===item.itemId))){
-        fail('Проверьте связь товара: '+(line.code||line.article)+'.');continue;
+        fail('Проверьте связь товара: '+(line.code||line.article||line.name)+'.');continue;
       }
       const offers=sku.filter(v=>v.item.itemId===item.itemId);
       if(offers.length>1){fail('Несколько предложений с артикулом '+line.article+'.');continue;}
