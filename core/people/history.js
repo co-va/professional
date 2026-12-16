@@ -43,7 +43,7 @@ export function recordConsumptionCoverage(record = {}) {
   const filled = new Set(arrayValue(record.consumableTemplates)
     .filter(template=>procedures.has(text(template?.procedureId)) &&
       arrayValue(template?.groups).some(group=>arrayValue(group?.items).some(row=>
-        text(row?.itemId) && Number.isFinite(Number(row?.quantity)) && Number(row.quantity)>0 && text(row?.unit))))
+        text(row?.itemId) && (row.used===true&&row.quantity===null || Number.isFinite(Number(row.quantity))&&Number(row.quantity)>0&&text(row.unit)))))
     .map(template=>text(template.procedureId)));
   return !filled.size ? 'none' : filled.size===procedures.size ? 'all' : 'partial';
 }

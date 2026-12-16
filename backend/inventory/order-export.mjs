@@ -5,7 +5,7 @@ import { existsSync } from 'node:fs';
 const FONT = ['/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf','/usr/share/fonts/ttf-dejavu/DejaVuSans.ttf','/usr/share/fonts/TTF/DejaVuSans.ttf'].find(existsSync);
 const COLUMN_TITLES = ['Артикул', 'Наименование', 'Количество, шт.'];
 function documentNumber(order) {
-  return typeof order.displayNumber==='string'&&/^\d+(?:-\d{2,})?$/.test(order.displayNumber)
+  return typeof order.displayNumber==='string'&&/^\d+(?:-\d{2,}){0,2}$/.test(order.displayNumber)
     ?order.displayNumber:String(order.orderId||'').replaceAll('-', '').slice(0, 12).toUpperCase();
 }
 

@@ -1,4 +1,3 @@
-import { planExistingOrderRecovery } from '../backend/inventory/existing-order-recovery.mjs';
 import { planOrderDisposition } from '../backend/inventory/order-disposition.mjs';
 import './ci/desktop-table-enter-smoke.mjs';
 import assert from 'node:assert/strict';
@@ -584,20 +583,6 @@ try {
           assert.ok(line);line.availability=change.availability;
         }
         order.updatedAt=new Date(Date.parse(order.updatedAt)+1000).toISOString();
-        return r.fulfill({status:200,json:smokeStock});
-      }
-      if(combinedFixture&&url.pathname.endsWith('/inventory/orders/formation-restore-child/adjust-follow-up')&&r.request().method()==='POST'){
-        const source=smokeStock.orders.find(row=>row.orderId==='formation-restore-root');
-        const child=smokeStock.orders.find(row=>row.orderId==='formation-restore-child');
-        const body=r.request().postDataJSON();
-        assert.equal(body.mode,'restore');
-        assert.equal(body.parentOrderId,source.orderId);
-        assert.equal(body.expectedUpdatedAt,child.updatedAt);
-        const plan=planExistingOrderRecovery({order:source,followUp:child,
-          entries:body.lineIds.map(lineId=>({lineId})),details:[]});
-        source.lines=plan.remaining;source.followUpOrderId='';
-        source.total=plan.remaining.reduce((sum,row)=>sum+row.packages*row.packPrice,0);
-        smokeStock.orders=smokeStock.orders.filter(row=>row!==child);
         return r.fulfill({status:200,json:smokeStock});
       }
       if(combinedFixture&&url.pathname.endsWith('/inventory/orders/linked-follow-up-91/adjust-follow-up')&&r.request().method()==='POST'){
@@ -2511,8 +2496,12 @@ try {
   await desktopOrder.locator('[data-order-z-defer="0"]').click();
   await sameListSwitch.getByRole('button',{name:'Допзаказ'}).waitFor({state:'visible'});
   assert.deepEqual(oneListFixture.lines.map(row=>[row.lineId,row.availability]),[['p-a','deferred'],['p-b','active']]);
-  await sameListSwitch.getByRole('button',{name:'Допзаказ'}).click();
-  assert.match(await desktopOrder.locator('[data-order-document-number]').textContent(),/000042/);
+  await desktopOrder.evaluate(node=>node.v2Close?.());
+  await desktopOrder.waitFor({state:'detached'});
+  const desktopFamily=desktopPage.locator('[data-inventory-order="'+oneListFixture.orderId+'"]');
+  assert.equal(await desktopFamily.count(),2);
+  await desktopPage.locator('[data-inventory-order="'+oneListFixture.orderId+'"][data-order-list-stage="1"]').click();
+  assert.match(await desktopOrder.locator('[data-order-document-number]').textContent(),/000042-01/);
   assert.equal(await desktopOrder.locator('tbody tr').count(),1);
   await desktopOrder.locator('[data-order-z-defer="0"]').click();
   await desktopOrder.locator('[data-order-document-number]').filter({hasText:'000042-02'}).waitFor();
@@ -2543,7 +2532,13 @@ try {
     return css.backgroundColor==='rgba(0, 0, 0, 0)'&&parseFloat(css.borderInlineEndWidth)===0&&glyph.width>0&&glyph.width<=16;
   }),true,'The mobile row arrow is a small glyph, without a frame or fill');
   await mobileRowArrow.click();
-  await mobileFormation.getByRole('button',{name:'Допзаказ'}).click();
+  await mobileFormation.getByRole('button',{name:'Допзаказ'}).waitFor();
+  await formedDocument.evaluate(node=>node.v2Close?.());
+  await formedDocument.waitFor({state:'detached'});
+  const mobileFamily=page.locator('[data-inventory-order="'+oneListFixture.orderId+'"]');
+  assert.equal(await mobileFamily.count(),2);
+  await page.locator('[data-inventory-order="'+oneListFixture.orderId+'"][data-order-list-stage="1"]').click();
+  await formedDocument.locator('[data-order-document-number]').filter({hasText:'000042-01'}).waitFor();
   await formedDocument.locator('[data-order-mobile-defer]').first().click();
   await formedDocument.locator('[data-order-document-number]').filter({hasText:'000042-02'}).waitFor();
   assert.equal(oneListFixture.lines[0].availability,'deferred:2');
@@ -2638,24 +2633,6 @@ try {
   console.log('PASS: mobile linked order uses the same table without an extra origin button or a false Save action');
   smokeStock.supplierClaims=[];
   smokeStock.orders=smokeStock.orders.filter(row=>row.orderId!==reconciliationId&&row.parentOrderId!==reconciliationId);
-  // An existing pre-payment split can be restored on mobile using the same menu.
-  const sourceRecovery={...oneListFixture,orderId:'formation-restore-root',displayNumber:'061',
-    draftListSupported:false,followUpOrderId:'formation-restore-child',total:415,lines:[oneListFixture.lines[0]]};
-  const childRecovery={...oneListFixture,orderId:'formation-restore-child',displayNumber:'061-01',
-    draftListSupported:false,parentOrderId:sourceRecovery.orderId,linkedOrderActionsSupported:true,lines:[oneListFixture.lines[1]]};
-  smokeStock.orders.push(sourceRecovery,childRecovery);
-  await openMobileWarehouseSection('orders');
-  await page.locator('[data-inventory-order="'+childRecovery.orderId+'"]').click();
-  await formedDocument.locator('[data-order-document-select]').first().check();
-  await formedDocument.locator('[data-order-action="selection"]').click();
-  await page.getByRole('button',{name:'Вернуть',exact:true}).click();
-  await page.waitForFunction(()=>[...document.querySelectorAll('[data-order-document-number]')].some(node=>/000061(?!-)/.test(node.textContent)));
-  await page.waitForFunction(()=>document.querySelector('[data-order-mobile-inline]')?.querySelectorAll('tbody tr').length===2);
-  assert.deepEqual(sourceRecovery.lines.map(row=>row.itemId),['smoke-stock-a','smoke-stock-b']);
-  assert.ok(!smokeStock.orders.some(row=>row.orderId===childRecovery.orderId));
-  await formedDocument.evaluate(node=>node.v2Close?.());
-  await formedDocument.waitFor({state:'detached'});
-  smokeStock.orders=smokeStock.orders.filter(row=>row.orderId!==sourceRecovery.orderId);
   assert.deepEqual(desktopErrors,[]);
   await desktopPage.close();
   smokeStock.items.splice(smokeStock.items.indexOf(desktopExtra),1);
@@ -4439,6 +4416,26 @@ try {
     {name:'Мытьё',items:[{itemId:'smoke-stock-a',quantity:11,unit:'г'},{itemId:'smoke-stock-b',quantity:22,unit:'мл'}]},
     {name:'Укладка',items:[{itemId:'smoke-stock-a',quantity:33,unit:'г'}]},
   ]}];
+  const laterRecipe={...structuredClone(journalTestRecords[0]),id:'smoke-journal-later-recipe',
+    date:'2028-01-06',consumablesPosted:true};
+  laterRecipe.consumableTemplates[0].groups[0].name='Расход более позднего визита';
+  laterRecipe.procedures.push({id:'smoke-same-visit-other-service',name:'Укладка'});
+  laterRecipe.consumableTemplates.push({procedureId:'smoke-same-visit-other-service',groups:[
+    {name:'Только укладка',items:[{itemId:'smoke-stock-b',quantity:91,unit:'мл'}]},
+  ]});
+  journalTestRecords.push(laterRecipe,{
+    ...structuredClone(laterRecipe),id:'smoke-journal-earlier-expense',date:'2023-01-04',
+    procedures:[{id:'smoke-journal-service',name:'Окраска'}],consumablesNote:'Примечание прошлого визита',
+    consumableTemplates:[{procedureId:'smoke-journal-service',groups:[
+      {name:'Расход прежнего визита',items:[{itemId:'smoke-stock-b',quantity:7,unit:'мл'}]},
+    ]}],
+  },{
+    ...structuredClone(laterRecipe),id:'smoke-journal-different-service-expense',date:'2026-01-08',
+    procedures:[laterRecipe.procedures[1]],consumableTemplates:[laterRecipe.consumableTemplates[1]],
+  },{
+    ...structuredClone(laterRecipe),id:'smoke-journal-different-person-recipe',date:'2026-01-07',
+    person:{key:'smoke-other-journal-person',name:'Тестовый клиент'},
+  });
   await page.reload({waitUntil:'domcontentloaded',timeout:60000});
   await journalTools.waitFor({state:'visible'});
   await page.evaluate(()=>window.dispatchEvent(new CustomEvent('professional:desktop-journal-date',{detail:{date:new Date(2026,0,5,12)}})));
@@ -4712,31 +4709,124 @@ try {
   }
   await page.waitForFunction(() => Boolean(document.querySelector('.record-consumption-q [data-record-consumption-history]:not(:disabled)')));
   assert.equal(await expenseHistory.isEnabled(),true,'Earlier visit remains selectable');
+  const addExpenseSlot=expenseTable.locator('[data-record-consumption-pick="0:0"]');
+  const expenseSlots=expenseTable.locator('[data-record-consumption-row="0:0"]');
+  const cellDrop=expenseQ.locator('[data-record-consumption-chooser]');
+  for(let i=0;i<10;i++)await addExpenseSlot.click();
+  assert.equal(await expenseSlots.count(),10,'Ten plus clicks create ten blank rows');
+  assert.equal(await expenseQ.locator('[data-record-consumption-quantity]').count(),0,'Blank rows cannot acquire phantom quantities');
+  assert.equal(await cellDrop.count(),0,'Plus never opens a selector');
+  assert.equal(await page.locator('.service-consumable-picker:visible').count(),0,'Plus must not open the stock XModal');
+  assert.equal(await expenseAction.isVisible(),false,'Blank slots never enable Apply');
+  await expenseSlots.first().locator('[data-record-consumption-replace]').click();
+  await cellDrop.waitFor({state:'visible'});
+  assert.equal(await page.locator('.service-consumable-picker:visible').count(),0,'The table cell owns a nonmodal selector');
+  await cellDrop.locator('[data-record-consumption-search]').fill('No such test product 12345');
+  assert.equal(await cellDrop.locator('[data-record-consumption-choice]').count(),0);
+  await cellDrop.locator('[data-record-consumption-search]').fill('');
+  await cellDrop.locator('[data-record-consumption-choice="smoke-stock-a"]').click();
+  await cellDrop.waitFor({state:'detached'});
+  assert.equal(await expenseSlots.count(),10,'Choosing a product fills the existing row');
+  await expenseSlots.first().locator('[data-record-consumption-quantity]').fill('11');
+  await expenseSlots.nth(1).locator('[data-record-consumption-replace]').click();
+  await cellDrop.waitFor({state:'visible'});
+  assert.equal(await cellDrop.locator('[data-record-consumption-choice="smoke-stock-a"]').count(),0,'Products already assigned in this group remain excluded');
+  await cellDrop.locator('[data-record-consumption-choice="smoke-stock-b"]').click();
+  assert.equal(await expenseSlots.first().locator('[data-record-consumption-quantity]').inputValue(),'11','Filling another row preserves quantity');
+  for(let i=0;i<10;i++)await expenseSlots.last().locator('[data-record-consumption-remove]').click();
+  assert.equal(await expenseAction.isVisible(),false,'Removing all temporary rows restores the unchanged draft');
+  console.log('PASS: ten blank expense slots and in-cell search/selection without an XModal');
   const quoteReadsBeforeHistory=quoteReads;
   await expenseHistory.click();
   const expenseHistoryMenu=page.locator('[data-modal]').filter({has:page.locator('[data-record-consumption-template-choice]')}).last();
   await expenseHistoryMenu.waitFor({state:'visible'});
-  await expenseHistoryMenu.locator('[data-record-consumption-template-choice="0"]').click();
+  const recipeChoices=expenseHistoryMenu.locator('[data-record-consumption-template-choice]');
+  assert.deepEqual(await recipeChoices.allTextContents(),['06.01.2028 · 10:00','05.01.2026 · 10:00','04.01.2023 · 10:00'],
+    'Only date and time, one choice per visit including visits with two expenses; no namesakes');
+  await recipeChoices.last().click();
   await expenseHistoryMenu.waitFor({state:'detached'});
-  assert.equal(await expenseTable.locator('[data-record-consumption-row]').count(),3,'Explicit history selection copies prior recipe');
+  assert.equal(await expenseTable.locator('[data-record-consumption-row]').count(),1,'One click imports the distinct expense for the same service');
+  const importedQuantity=expenseTable.locator('[data-record-consumption-quantity]');
+  assert.equal(await importedQuantity.inputValue(),'7','Same-service history opens directly in edit mode with its own quantity');
+  await expenseHistory.click();
+  await expenseHistoryMenu.waitFor({state:'visible'});
+  await recipeChoices.first().click();
+  await expenseHistoryMenu.waitFor({state:'detached'});
+  assert.equal(await expenseTable.locator('[data-record-consumption-row]').count(),3,'Explicit history selection copies the later saved recipe');
+  assert.equal(await importedQuantity.first().inputValue(),'11','Choosing the other date switches to its distinct quantity');
   assert.equal(await expenseAction.isVisible(),true);
   assert.equal(await expenseAction.innerText(),'Применить');
   assert.equal(await expenseAction.evaluate(node=>node.classList.contains('ui-button--outline')),false);
-  await page.waitForFunction(()=>[...document.querySelectorAll('.record-consumption-q tr[data-record-consumption-row] td[data-table-column="cost"]')].some(cell=>cell.textContent.includes('₽')));
-  assert.equal(await expenseQ.locator('.record-expense-cost-note').innerText(),'* Не все цены известны','Only the user-facing partial-price warning is shown when a source is missing');
-  assert.ok(quoteReads>quoteReadsBeforeHistory,'Past recipe loads original dated purchase facts');
+  await page.waitForFunction(()=>Boolean(document.querySelector('.record-consumption-q [data-record-consumption-quantity]')));
+  for(let attempts=0;quoteReads<=quoteReadsBeforeHistory&&attempts<40;attempts++)await page.waitForTimeout(100);
+  assert.ok(quoteReads>quoteReadsBeforeHistory,'Imported expense loads dated purchase facts');
   assert.ok(datedQuotes.some(q=>q.date==='2025-11-01'),'Original historical catalog read');
-  await expenseQ.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
-  await expenseQ.waitFor({state:'detached'});
-  await recordToolbar.locator('[data-record-view-consumables]').click();
-  await expenseTable.waitFor({state:'visible'});
-  assert.equal(await expenseTable.locator('[data-record-consumption-row]').count(),0,'Closing without Apply never persists history');
-  assert.equal(await expenseAction.isVisible(),false);
+  let capturedExpense=null;
+  const expenseSaveRoute='**/business-state/records/smoke-journal-record-b1/consumables';
+  await page.route(expenseSaveRoute,async route=>{
+    assert.equal(route.request().method(),'PUT');
+    capturedExpense=route.request().postDataJSON();
+    await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({recordId:'smoke-journal-record-b1',...capturedExpense,posted:false})});
+  });
+  await expenseHistory.click();
+  await expenseHistoryMenu.waitFor({state:'visible'});
+  await recipeChoices.last().click();
+  await expenseHistoryMenu.waitFor({state:'detached'});
+  await importedQuantity.fill('9');
+  const expenseNote=expenseQ.locator('[data-record-expense-note]');
+  assert.equal(await expenseNote.inputValue(),'','Copying products does not overwrite the current visit’s note');
+  const noteHeight=()=>expenseNote.evaluate(node=>node.getBoundingClientRect().height);
+  const oneLineHeight=await noteHeight();
+  assert.ok(Math.abs(oneLineHeight-await expenseNote.evaluate(node=>parseFloat(getComputedStyle(node).minHeight)))<=1,'Empty note uses the standard input height');
+  await expenseNote.fill('Корни');
+  assert.equal(await noteHeight(),oneLineHeight,'A short note stays one line');
+  await expenseNote.fill('Длинное примечание для проверки переноса строки. '.repeat(8));
+  assert.ok(await noteHeight()>oneLineHeight,'Note grows on a soft wrap');
+  await expenseNote.fill('');
+  assert.equal(await noteHeight(),oneLineHeight,'Clearing the note shrinks it');
+  await expenseNote.fill('Корни: новая пропорция\nПроверить при следующей окраске');
+  assert.equal(capturedExpense,null,'Choosing and editing history does not save it');
+  await expenseAction.click();
+  await page.waitForFunction(()=>document.querySelector('.record-consumption-q [data-record-consumption-action]')?.textContent==='Редактировать');
+  assert.equal(capturedExpense.templates[0].procedureId,'smoke-journal-service','The copied expense saves under the current procedure');
+  assert.equal(capturedExpense.templates[0].groups[0].items[0].quantity,9,'Apply saves the edited quantity on the first press');
+  assert.equal(capturedExpense.note,'Корни: новая пропорция\nПроверить при следующей окраске');
+  assert.equal(await expenseNote.inputValue(),capturedExpense.note);
+  assert.equal(await expenseNote.evaluate(node=>node.readOnly),true);
+
+  const {planRecordConsumption}=await import('../backend/inventory/record-consumption.mjs');
+  const facts={record:{id:'smoke-journal-record-b1',date:'2026-01-05',from:'10:00',procedures:[{id:'smoke-journal-service'}]},
+    timeZone:'Europe/Moscow',stockVersion:'fixture',
+    items:[{itemId:'smoke-stock-a',unit:'г',name:'Тестовая краска'},{itemId:'smoke-stock-b',unit:'мл',name:'Тестовый лак'}]};
+  const unmeasured={itemId:'smoke-stock-b',quantity:null,unit:'мл',used:true};
+  const measured={itemId:'smoke-stock-a',quantity:9,unit:'г'};
+  const mixed={templates:[{procedureId:'smoke-journal-service',groups:[{name:'Корни',items:[unmeasured,measured]}]}]};
+  const mixedPlan=planRecordConsumption(facts,mixed,{phase:'posted'});
+  assert.deepEqual(mixedPlan.recipe.templates[0].groups[0].items,[unmeasured,measured]);
+  assert.deepEqual(mixedPlan.movements.flatMap(row=>row.lines.map(line=>[line.itemId,line.quantity])),[['smoke-stock-a',9]]);
+  const {unmeasuredUsageCounts}=await import('../core/inventory/unmeasured-usage.js');
+  const usageVisit=(date,extra={})=>({...facts.record,date,consumableTemplates:[{procedureId:'smoke-journal-service',groups:[{items:[unmeasured]},{items:[unmeasured]}]}],...extra});
+  const writeOff=(movementId,occurredAt,sourceType='manual')=>({movementId,kind:'WRITE_OFF',sourceType,occurredAt,lines:[{itemId:'smoke-stock-b',direction:'OUT',quantity:1}]});
+  const usageRecords=[usageVisit('2025-12-30'),usageVisit('2026-01-01'),usageVisit('2026-01-02',{attendance:'no-show'}),
+    usageVisit('2026-01-03'),usageVisit('2026-01-05')];
+  const writeOffs=[writeOff('previous','2025-12-31'),writeOff('supplier-return','2026-01-02','inventory-supplier-return'),writeOff('current','2026-01-04')];
+  assert.equal(unmeasuredUsageCounts(usageRecords,writeOffs,{untilDay:'2026-01-04',throughMovementId:'current'}).get('smoke-stock-b'),2);
+  assert.equal(unmeasuredUsageCounts(usageRecords,writeOffs,{untilDay:'2026-01-06'}).get('smoke-stock-b'),1);
+  await expenseAction.click();
+  await importedQuantity.fill('');
+  await expenseAction.click();
+  await expenseQ.locator('[data-record-consumption-used]').waitFor({state:'visible'});
+  assert.deepEqual(capturedExpense.templates[0].groups[0].items,[unmeasured]);
+  assert.equal(planRecordConsumption(facts,capturedExpense,{phase:'posted'}).movements.length,0);
+  console.log('PASS: quantity is optional for any product; unmeasured use persists without stock movement; write-off counts distinct procedures');
+  await page.unroute(expenseSaveRoute);
+  console.log('PASS: independent multiline expense note is saved with the edited expense');
   await expenseQ.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await expenseQ.waitFor({state:'detached'});
   await existingRecordQ.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await existingRecordQ.waitFor({state:'detached'});
-  console.log('PASS: new expense starts empty, history is explicit, compact Q toolbar and discarded unconfirmed recipe');
+  journalTestRecords=journalTestRecords.filter(record=>!['smoke-journal-later-recipe','smoke-journal-earlier-expense','smoke-journal-different-service-expense','smoke-journal-different-person-recipe'].includes(record.id));
+  console.log('PASS: dated history only copies the same service; unrelated services and namesakes excluded');
   console.log('PASS: existing Record Q, workplace-specific Day, independent all-workplace Z report, weighted average and schedule hours');
 
 
