@@ -1,6 +1,6 @@
 import initialize from './photo-ocr-runtime/core-v1.js';
 import {makeInvoiceOcr} from './photo-ocr-engine.js';
-import {recognizeLocalInvoice} from './photo-ocr-plan.js';
+import {recognizeLocalInvoice} from './photo-ocr-plan.js?v=2';
 
 async function model(key){
   const res=await fetch(new URL('./photo-ocr-runtime/'+key+'-v1.json',import.meta.url),{credentials:'same-origin'});

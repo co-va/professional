@@ -1661,16 +1661,20 @@ try {
       const {resolveInvoiceProduct,invoiceLineTitle}=await import('/core/inventory/order-photo-local.js');
       const items=[
         {itemId:'mine',shortName:'Кр–8С',name:'Длинная внутренняя запись',sku:'LOCAL',
-          supplierOffers:[{supplier:'ИНГЕОКОМ ДИСТРИБЬЮШЕН ПАРТНЕРС',supplierSku:'A123',offerId:'one'}]},
+          supplierOffers:[{supplier:'ИНГЕОКОМ ДИСТРИБЬЮШЕН ПАРТНЕРС',supplierSku:'A123',offerId:'one',supplierBarcode:'0036000291452'}]},
+        {itemId:'different',shortName:'Несовпадающий артикул',supplierOffers:[{supplier:'ИНГЕОКОМ ДИСТРИБЬЮШЕН ПАРТНЕРС',supplierSku:'A124',offerId:'two-a'}]},
         {itemId:'other',shortName:'Другой товар',supplierOffers:[{supplier:'Другой поставщик',supplierSku:'A123',offerId:'two'}]},
       ];
       return [resolveInvoiceProduct(items,'АО «ИНГЕОКОМ ДИСТРИБЬЮШЕН ПАРТНЕРС»','A123','')?.item.shortName,
         resolveInvoiceProduct(items,'АО «ИНГЕОКОМ ДИСТРЕБЬЮШЕН ПАРТНЕРС»','A123','')?.item.shortName,
         resolveInvoiceProduct(items,'Неизвестный поставщик','A123',''),
+        resolveInvoiceProduct(items,'АО «ИНГЕОКОМ ДИСТРИБЬЮШЕН ПАРТНЕРС»','','036000291452')?.item.shortName,
+        resolveInvoiceProduct(items,'АО «ИНГЕОКОМ ДИСТРИБЬЮШЕН ПАРТНЕРС»','A124','036000291452'),
+        resolveInvoiceProduct(items,'АО «ИНГЕОКОМ ДИСТРИБЬЮШЕН ПАРТНЕРС»','','036000291453'),
         invoiceLineTitle({name:'A999 Читаемое название поставщика',nameConfidence:71},'A999'),
         invoiceLineTitle({name:'Od aan',nameConfidence:34},'')];
     });
-    assert.deepEqual(catalogMatch,['Кр–8С','Кр–8С',null,'Читаемое название поставщика','']);
+    assert.deepEqual(catalogMatch,['Кр–8С','Кр–8С',null,'Кр–8С',null,null,'Читаемое название поставщика','']);
     const photo=readFileSync('scripts/fixtures/synthetic-invoice-photo.png');
     const remoteWrites=[];
     const watch=request=>{

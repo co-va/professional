@@ -1554,7 +1554,7 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null, initialStage=0)
     if(photoDraft&&draft){
       const saved=current();if(!saved)return false;
       const lines=draft.map(line=>({...line,packages:line.packages===''?null:Number(line.packages),packPrice:line.packPrice===''?null:orderPriceInput(line.packPrice),invoicePriceExplicitZero:line.packPrice!==''&&Number(line.packPrice)===0}));
-      if(!storePhotoOrder({...saved,lines,note:draftNote.trim(),supplierInvoiceNumber:photoInvoice.trim(),createdAt:photoDate?photoDate+'T12:00:00':'',total:photoOrderTotals(lines),updatedAt:new Date().toISOString()})){showError('Не удалось сохранить черновик в этом браузере.');return false;}
+      if(!storePhotoOrder({...saved,lines,photoEdited:true,note:draftNote.trim(),supplierInvoiceNumber:photoInvoice.trim(),createdAt:photoDate?photoDate+'T12:00:00':'',total:photoOrderTotals(lines),updatedAt:new Date().toISOString()})){showError('Не удалось сохранить черновик в этом браузере.');return false;}
       refreshOrderList(root);showError('');return true;
     }
     if(!dirty()){showError('');return true;}
@@ -2056,7 +2056,9 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null, initialStage=0)
       summary.insertAdjacentHTML('afterbegin','<div data-photo-order-details>'+
         field({label:'Счёт №',name:'photoOrderInvoice',value:photoInvoice,maxlength:'128'})+
         field({label:'Дата счёта',name:'photoOrderDate',type:'date',value:photoDate})+
-        '</div><p data-photo-order-note>Сохраняется только на этом устройстве.</p>');
+        '</div><p data-photo-order-note>Сохраняется только на этом устройстве.</p>'+
+        (displayLines.some(line=>!(Number(line.packages)>0)||!knownPrice(line))?
+          '<p data-photo-order-note role="status">Не все количества и цены прочитаны. Проверьте пустые ячейки.</p>':''));
       summary.querySelector('[name="photoOrderInvoice"]')?.addEventListener('input',event=>{photoInvoice=event.target.value;});
       summary.querySelector('[name="photoOrderDate"]')?.addEventListener('input',event=>{photoDate=event.target.value;});
     }

@@ -135,30 +135,9 @@ function parseCells(tsv,montage) {
     const nameConfidence=titleWords.length?titleWords.reduce((sum,w)=>sum+w.confidence,0)/titleWords.length:0;
     const packages=/^\d{1,5}$/.test(qty)?Number(qty):null;
     const p=normalizedMoney(clean(4,44)), total=normalizedMoney(clean(5,44));
-    return {article:/^[\p{L}\d./-]+$/u.test(article)?article:'',barcode:barcode.length===13?barcode:'',
+    return {article:/^[\p{L}\d./-]+$/u.test(article)?article:'',barcode:invoiceBarcode(barcode),
       name,nameConfidence,packages:packages>0?packages:null,lineAmount:total,price:p!==null&&total!==null&&p*packages===total?p/100:null};
   });
-}
-function smallField(p,grid,i,left,right,threshold){
-  const [ys,xs]=[grid.ys,grid.xs];
-  const x0=xs[left]+1,x1=xs[right]-1,y0=ys[i+1]+1,y1=ys[i+2];
-  const scale=6,pad=14,w=(x1-x0)*scale+2*pad,h=(y1-y0)*scale+2*pad;
-  if(w<=2*pad||h<=2*pad)return null;
-  const out=new Uint8Array(w*h).fill(255);
-  let min=255,max=0;
-  for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++){
-    const u=p.data[y*p.w+x]; min=Math.min(min,u);max=Math.max(max,u);
-  }
-  const span=Math.max(32,max-min);
-  for(let y=pad;y<h-pad;y++)for(let x=pad;x<w-pad;x++){
-    const sx=(x-pad)/scale+x0,sy=(y-pad)/scale+y0,ix=Math.floor(sx),iy=Math.floor(sy);
-    const fx=sx-ix,fy=sy-iy,base=iy*p.w+ix;
-    const value=(p.data[base]*(1-fx)+p.data[base+1]*fx)*(1-fy)+
-      (p.data[base+p.w]*(1-fx)+p.data[base+p.w+1]*fx)*fy;
-    const contrast=(value-min)*255/span;
-    out[y*w+x]=threshold?contrast<threshold?0:255:Math.round(contrast);
-  }
-  return concat(['P5\n'+w+' '+h+'\n255\n',out]);
 }
 export function verifiedInvoicePrices(details,rows) {
   // A bill may list gross unit price plus a separate discount. Use the final
@@ -188,6 +167,50 @@ function receiptTextRows(txt) {
   }
   return rows;
 }
+const wholeQuantity=value=>/^\d{1,5}$/.test(value)&&Number(value)>0?Number(value):null;
+function majority(values){
+  const tally=new Map();
+  for(const value of values)if(value!==null&&value!=='')tally.set(value,(tally.get(value)||0)+1);
+  const ranked=[...tally].sort((a,b)=>b[1]-a[1]);
+  return ranked[0]?.[1]>=2&&ranked[0][1]>(ranked[1]?.[1]||0)?ranked[0][0]:null;
+}
+export function invoiceBarcode(value){
+  const code=String(value??'').replace(/\s/g,'');
+  if(!/^(?:\d{8}|\d{12,14})$/.test(code)||!/[1-9]/.test(code))return '';
+  const sum=[...code].reduce((n,d,i)=>n+Number(d)*((code.length-i)%2?1:3),0);
+  return sum%10===0?code:'';
+}
+function recoverInvoiceRows(p,grid,details,rows,ocr,strictLayout){
+  const numeric='0123456789',money=numeric+'.,',sku='ABCDEFGHIJKLMNOPQRSTUVWXYZ'+numeric+'-./';
+  const inspect=(i,l,r,mode,chars,styles)=>styles.map(style=>
+    String(ocr(invoiceTile(p,grid,i,l,r,style),mode,'txt',chars)||'').trim().replace(/\s/g,''));
+  const scanned=rows.map((row,i)=>{
+    const price=majority(inspect(i,6,7,7,money,[0,2,3]).map(normalizedMoney));
+    const totals=inspect(i,7,8,7,money,[0,2,3]).map(normalizedMoney);
+    const qty=majority(inspect(i,4,5,7,numeric,[2,4,5,6]).map(wholeQuantity));
+    const product=price!==null&&qty!==null?qty*price:null;
+    const total=product!==null&&totals.includes(product)?product:majority(totals);
+    const articles=inspect(i,1,2,7,sku,[0,2,5,6]).map(v=>/^[A-Z0-9][A-Z0-9./-]{2,36}$/.test(v)&&!/[./-]$/.test(v)?v:'');
+    const goodSku=majority([...articles,row.article]);
+    const barcode=majority(inspect(i,2,3,7,numeric,[0,2,3,4,5,6]).map(invoiceBarcode))||row.barcode;
+    const name=String(ocr(pgm(p,grid.xs[3]+1,grid.ys[i+1]+1,grid.xs[4]-1,grid.ys[i+2]-1,4,18),6,'txt')||'').trim().replace(/\s+/g,' ');
+    return {row,price,total,qty,barcode,goodSku,name};
+  });
+  // Derive a missing printed quantity only for the recognized simple table,
+  // with independent unit and line amounts and a reconciled invoice total.
+  const balanced=strictLayout&&details.expectedRows===scanned.length&&details.total!==null&&
+    scanned.every(x=>x.total!==null)&&scanned.reduce((sum,x)=>sum+x.total,0)===details.total;
+  return scanned.map(({row,price,total,qty,barcode,goodSku,name})=>{
+    const quotient=price>0&&total>0&&total%price===0?wholeQuantity(String(total/price)):null;
+    const knownQty=qty??row.packages;
+    const agrees=price!==null&&total!==null&&knownQty&&price*knownQty===total;
+    const packages=agrees?knownQty:(balanced&&quotient&&(qty===null||qty===quotient)?quotient:knownQty);
+    const actualPrice=price!==null&&total!==null&&packages&&packages*price===total?price/100:row.price;
+    const plausible=name&&/\p{Script=Cyrillic}/u.test(name)&&/(?:[а-яё]{3,}\s+){1,}[а-яё]{3,}/iu.test(name+' ');
+    return {...row,article:goodSku||'',articleConfirmed:!!goodSku,barcode,name:plausible?cap(name,200):row.name,
+      nameConfidence:plausible?68:row.nameConfidence,packages:useOriginal?row.packages:packages,price:actualPrice,lineAmount:useOriginal?row.lineAmount:total??row.lineAmount};
+  });
+}
 export async function recognizeLocalInvoice(p,ocr) {
   const grid=findInvoiceGrid(p);
   if(!grid){
@@ -203,24 +226,42 @@ export async function recognizeLocalInvoice(p,ocr) {
   const tsv=await ocr(table.bytes,11,'tsv');
   const details=parseInvoiceHeader(header,footer);
   const draftRows=parseCells(tsv,table);
-  // A second pass on small SKU and quantity cells: conservative guesses
-  // remain suggestions rather than being silently committed.
-  if(draftRows.length<=10)for(const [i,row] of draftRows.entries()){
-    if(!row.article){
-      const tile=smallField(p,grid,i,1,2,155);
-      const guess=String(tile?await ocr(tile,7,'txt','ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-./'):'').trim().replace(/\s/g,'');
-      if(/^[A-Z0-9][A-Z0-9./-]{2,31}$/.test(guess))row.articleSuggestions=[guess];
-    }
-    if(row.packages===null){
-      const tile=smallField(p,grid,i,4,5,0);
-      const qty=String(tile?await ocr(tile,7,'txt','0123456789'):'').trim();
-      // Keep ambiguous or absent values blank; the user checks real counts.
-      if(/^\d{1,5}$/.test(qty)&&Number(qty)>0&&row.lineAmount!==null)row.packages=Number(qty);
-    }
-  }
-  const rows=verifiedInvoicePrices(details,draftRows);
+  const needsRecovery=draftRows.some(row=>row.packages===null||row.price===null||(!row.article&&!row.barcode));
+  const head=needsRecovery?await ocr(pgm(p,grid.xs[4]+1,grid.ys[0]+1,grid.xs[8]-1,grid.ys[1]-1,4,16),7,'txt'):'';
+  const strictLayout=/ко[лп]ичеств[оа]\s*[|!]?\s*цен[аы]\s*[|!]?\s*сумм/iu.test(head)||
+    /quantity\s+(?:unit\s+)?price\s+(?:amount|total)/iu.test(head);
+  const recovered=needsRecovery?recoverInvoiceRows(p,grid,details,draftRows,ocr,strictLayout):draftRows;
+  const rows=verifiedInvoicePrices(details,recovered);
   const verified=Boolean(details.number&&details.date&&details.supplier&&details.expectedRows===rows.length&&
-    details.total!==null&&rows.every(r=>r.article&&r.packages!==null&&r.price!==null)&&
+    details.total!==null&&rows.every(r=>(r.article||r.barcode)&&r.packages!==null&&r.price!==null)&&
     rows.reduce((sum,r)=>sum+Math.round(r.price*100)*r.packages,0)===details.total);
   return {...details,rows,verified};
+}
+// Remove horizontal grid bleed at source resolution before enlarging tiny cells.
+function invoiceTile(p,grid,i,left,right,style=0){
+  const {xs,ys}=grid;
+  const x0=xs[left]+1,x1=xs[right]-(style===2||style>=4?0:1)+(style===6?1:0);
+  const y1=ys[i+2]-(style===1?1:0),y0=Math.max(ys[i+1]+1,y1-(style>=4?10:13));
+  const sx=style>=4?(style===5?10:8):style===3?8:6,sy=style>=4?(style===5?8:11):style===3?9:7,pad=20,w=(x1-x0)*sx+2*pad,h=(y1-y0)*sy+2*pad;
+  if(w<=2*pad||h<=2*pad)return null;
+  const clean=new Float32Array((x1-x0)*(y1-y0)).fill(255);
+  const band=x1-x0;
+  let darkest=255;
+  for(let y=y0;y<y1;y++){
+    const row=p.data.slice(y*p.w+x0,y*p.w+x1);
+    const mid=[...row].sort((a,b)=>a-b)[Math.floor(row.length*.52)]||255;
+    for(let x=x0;x<x1;x++){
+      const v=Math.min(255,255-(mid-p.data[y*p.w+x])*255/Math.max(28,mid));
+      clean[(y-y0)*band+x-x0]=v;darkest=Math.min(darkest,v);
+    }
+  }
+  const out=new Uint8Array(w*h).fill(255);
+  for(let y=pad;y<h-pad;y++)for(let x=pad;x<w-pad;x++){
+    const px=(x-pad)/sx,py=(y-pad)/sy,ix=Math.floor(px),iy=Math.floor(py),fx=px-ix,fy=py-iy;
+    const at=(a,b)=>a<band&&b<y1-y0?clean[b*band+a]:255;
+    const v=(at(ix,iy)*(1-fx)+at(ix+1,iy)*fx)*(1-fy)+(at(ix,iy+1)*(1-fx)+at(ix+1,iy+1)*fx)*fy;
+    const norm=Math.max(0,Math.min(255,(v-darkest)*255/Math.max(22,255-darkest)));
+    out[y*w+x]=style===1?norm<165?0:255:style===2||style===5?Math.max(0,Math.min(255,(norm-38)*1.37)):norm;
+  }
+  return concat(['P5\n'+w+' '+h+'\n255\n',out]);
 }
