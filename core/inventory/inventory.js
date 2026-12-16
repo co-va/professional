@@ -2178,7 +2178,10 @@ function openManufacturerStock(root, manufacturer, groupContext = null) {
     if(saveButton){
       const label=state.showSave?'Сохранить':'Применить';
       saveButton.hidden=!state.showSave&&!state.showApply;
-      if(!desktop)layer.toggleAttribute('data-stock-selection-active',!saveButton.hidden);
+      if(!desktop){
+        layer.toggleAttribute('data-stock-selection-active',!saveButton.hidden);
+        layer.querySelector(':scope > [data-v2-z-header]')?.toggleAttribute('data-v2-first-action-back',!saveButton.hidden);
+      }
       saveButton.disabled=tableEdit.busy;
       saveButton.textContent=label;
       saveButton.setAttribute('aria-label',label);
