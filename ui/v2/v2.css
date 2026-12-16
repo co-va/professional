@@ -2752,3 +2752,16 @@ html.keyboard-open{--ui-order-end-clearance:var(--v2-z-body-section-gap,20px)}
   align-self: center;
   justify-self: start;
 }
+
+/* Photo imports use the order editor. Keep the product readable while the numeric columns scroll. */
+.v2-app--workspace [data-photo-order-details]{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;align-items:start}
+.v2-app--workspace [data-photo-order-details]>*{min-width:0}
+.v2-app--workspace [data-photo-order-details] input{box-sizing:border-box;width:100%;min-width:0;height:var(--ui-field-height);min-height:var(--ui-field-height);max-height:var(--ui-field-height)}
+.v2-app--workspace [data-photo-order-details] input[type="date"]{appearance:none;-webkit-appearance:none;padding-inline:8px;text-align:start}
+.v2-app--workspace [data-photo-order-details] input[type="date"]::-webkit-date-and-time-value{text-align:left;margin:0}
+.v2-app--workspace [data-photo-order-note]{margin:0;color:var(--text-secondary)}
+.v2-app--workspace [data-photo-order-local] [data-stock-mobile-table-scroll] :is(th,td)[data-table-column="identity"]{text-align:start}
+.v2-app--workspace [data-photo-order-local] [data-stock-mobile-table-scroll] .stock-mobile-identity strong{
+  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal;overflow-wrap:anywhere;flex-shrink:0
+}
+.v2-app--workspace [data-photo-order-local] [data-stock-mobile-table-scroll] .stock-mobile-identity{justify-content:flex-start}

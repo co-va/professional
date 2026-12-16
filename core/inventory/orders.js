@@ -2003,7 +2003,7 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null, initialStage=0)
     }
     const invoiceNumber=String(order.supplierInvoiceNumber||'').trim();
     const paidDate=dateLabel(order.paidAt);
-    const paymentMeta=invoiceNumber||paidDate?'<p data-order-document-meta data-order-document-payment>'+
+    const paymentMeta=!photoDraft&&(invoiceNumber||paidDate)?'<p data-order-document-meta data-order-document-payment>'+
       (invoiceNumber?'<span data-order-document-invoice>Счёт № '+escapeHtml(invoiceNumber)+'</span>':'<span>Оплачен</span>')+
       (paidDate?'<time data-order-document-paid-date aria-label="Дата оплаты">'+escapeHtml(paidDate)+'</time>':'')+'</p>':'';
     const claims=getInventorySupplierClaims(orderId);
@@ -2053,11 +2053,10 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null, initialStage=0)
       '<output data-order-document-totals aria-label="'+escapeHtml(totalsLabel)+'">'+escapeHtml(totals)+'</output></div>';
 
     if(photoDraft){
-      summary.insertAdjacentHTML('afterbegin','<div data-order-document-meta>'+
+      summary.insertAdjacentHTML('afterbegin','<div data-photo-order-details>'+
         field({label:'Счёт №',name:'photoOrderInvoice',value:photoInvoice,maxlength:'128'})+
         field({label:'Дата счёта',name:'photoOrderDate',type:'date',value:photoDate})+
-        '</div><p data-order-document-meta><span>Черновик на этом устройстве</span>'+
-        (order.invoiceAmount==null?'':'<span>'+escapeHtml('По счёту: '+rubles(order.invoiceAmount))+'</span>')+'</p>');
+        '</div><p data-photo-order-note>Сохраняется только на этом устройстве.</p>');
       summary.querySelector('[name="photoOrderInvoice"]')?.addEventListener('input',event=>{photoInvoice=event.target.value;});
       summary.querySelector('[name="photoOrderDate"]')?.addEventListener('input',event=>{photoDate=event.target.value;});
     }
@@ -2231,8 +2230,8 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null, initialStage=0)
             const ref=orderLineArticle(line),article=ref.sku?'Арт. '+ref.sku:ref.barcode?'Штрихкод '+ref.barcode:'';
             const hint=photoDraft&&(!line.itemId||!line.packages||line.packPrice==='')?'Проверить':article?receiptHint(line,{includeUnavailable:false}):status;
             const label='<strong>'+escapeHtml(name)+'</strong>'+
-              (hint?'<span data-order-line-result>'+escapeHtml(photoDraft&&article?article+' · '+hint:hint)+'</span>':article?'<span data-order-article-label>'+escapeHtml(article)+'</span>':'');
-            return editableReceiving()||isDraftOrder(order)
+              (hint?'<span data-order-line-result>'+escapeHtml(hint)+'</span>':!photoDraft&&article?'<span data-order-article-label>'+escapeHtml(article)+'</span>':'');
+            return photoDraft||editableReceiving()||isDraftOrder(order)
               ?'<button type="button" class="stock-mobile-identity" data-order-mobile-replace="'+index+'" aria-label="'+escapeHtml(name)+'">'+label+'</button>'
               :'<div class="stock-mobile-identity">'+label+'</div>';
           }},
@@ -2249,15 +2248,15 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null, initialStage=0)
           {key:'order-total',label:'Сумма',render:({line,index})=>'<output data-order-z-total="'+index+'">'+escapeHtml(amountLabel(line))+'</output>'},
           {key:'actions',label:'',render:({line,index})=>'<div class="ui-header-actions">'+lineControls(line,index).end+'</div>'},
         ];
-        const shownColumns=photoDraft?['select','identity','order-quantity','order-price','order-total','article','actions']
+        const shownColumns=photoDraft?['select','identity','order-quantity','order-price','order-total','article']
           .map(key=>columns.find(column=>column.key===key)):columns;
         itemsList.innerHTML=mobileInlineTableMarkup(inventoryTable(visibleRows(draft),shownColumns,'Заказ',
-          {columnLayout:true,headerless:!photoDraft}),{showMore:false});
+          {columnLayout:true,headerless:!photoDraft}),{showMore:photoDraft});
         if(editableReceiving())itemsList.querySelectorAll('tbody tr').forEach((row,index)=>{row.dataset.orderReceiptRow=String(index);});
         syncMobileInlineTableScroll(itemsList,previousLeft,previousTop,{columnWidths:available=>{
           if(photoDraft){
-            const quantity=50,price=76,total=80,identity=Math.max(68,Math.min(175,available-36-quantity-price-total));
-            return {identity,'order-quantity':quantity,'order-price':price,'order-total':total,article:116,actions:84};
+            const identity=Math.max(136,Math.min(224,Math.round(available*.54)));
+            return {identity,'order-quantity':50,'order-price':78,'order-total':86,article:116};
           }
           const quantity=available<300?44:52,price=available<300?96:104;
           // The first four cells fit without swiping: check, name, amount, unit price.

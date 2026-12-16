@@ -1686,6 +1686,16 @@ try {
     assert.equal(await page.locator('[data-order-photo-form]').count(),0);
     assert.equal(await doc.locator('[name="photoOrderInvoice"]').inputValue(),'00081');
     const orderTable=doc.locator('[data-inventory-order-z-lines] table');
+    assert.equal(await doc.locator('[data-order-document-invoice]').count(),0,'Invoice number is shown only in its input');
+    const orderPhoneGeometry=await doc.evaluate(node=>{
+      const box=selector=>node.querySelector(selector).getBoundingClientRect();
+      const n=box('[name="photoOrderInvoice"]'),d=box('[name="photoOrderDate"]'),title=box('td[data-table-column="identity"]');
+      const rail=node.querySelector('[data-stock-mobile-table-scroll]');
+      return {offset:Math.abs(n.y-d.y),heightDelta:Math.abs(n.height-d.height),identity:title.width,inner:rail.clientWidth,scroll:rail.scrollWidth};
+    });
+    assert.ok(orderPhoneGeometry.offset<1&&orderPhoneGeometry.heightDelta<1,'Invoice date and number align: '+JSON.stringify(orderPhoneGeometry));
+    assert.ok(orderPhoneGeometry.identity>=136&&orderPhoneGeometry.identity>=orderPhoneGeometry.inner*.5&&orderPhoneGeometry.scroll>orderPhoneGeometry.inner,
+      'Mobile gives the product name at least half the visible table and scrolls the rest: '+JSON.stringify(orderPhoneGeometry));
     assert.equal(await orderTable.locator('tbody tr').count(),3);
     assert.deepEqual((await orderTable.locator('thead th').allTextContents()).slice(1,5),['Позиция','Кол-во','Цена','Сумма']);
     assert.deepEqual(await orderTable.locator('[name^="orderZ-packPrice-"]').evaluateAll(list=>list.map(x=>x.value)),['139.75','1','0']);
