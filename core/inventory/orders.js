@@ -2571,7 +2571,7 @@ export async function renderInventoryOrders(root) {
   header?.querySelector('[data-inventory-orders-filter]')?.addEventListener('click',event=>openControls('filter',event.currentTarget));
   header?.querySelector('[data-inventory-orders-sort]')?.addEventListener('click',event=>openControls('sort',event.currentTarget));
   header?.querySelector('[data-orders-excel]')?.addEventListener('click',event=>openOrdersExcelMenu(root,{
-    anchor:event.currentTarget,desktop,getOrders:()=>visibleOrderEntries(root).map(row=>({...orderListDocument(getInventoryOrder(row.orderId),row.stage),displayNumber:row.number})),
+    anchor:event.currentTarget,desktop,onLoaded:()=>refreshOrderList(root),getOrders:()=>visibleOrderEntries(root).map(row=>({...orderListDocument(getInventoryOrder(row.orderId),row.stage),displayNumber:row.number})),
   }));
   const createOrder=()=>openInventoryOrderReview(root,{mode:'target',directSuppliers:[],fullCatalog:true,combined:true},null,createdOrderId=>{
     refreshOrderList(root);if(createdOrderId)openInventoryOrderZ(root,createdOrderId);
