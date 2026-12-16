@@ -4451,6 +4451,10 @@ try {
   const laterRecipe={...structuredClone(journalTestRecords[0]),id:'smoke-journal-later-recipe',
     date:'2028-01-06',consumablesPosted:true};
   laterRecipe.consumableTemplates[0].groups[0].name='Расход более позднего визита';
+  laterRecipe.procedures.push({id:'smoke-same-visit-other-service',name:'Укладка'});
+  laterRecipe.consumableTemplates.push({procedureId:'smoke-same-visit-other-service',groups:[
+    {name:'Только укладка',items:[{itemId:'smoke-stock-b',quantity:91,unit:'мл'}]},
+  ]});
   journalTestRecords.push(laterRecipe,{
     ...structuredClone(laterRecipe),id:'smoke-journal-earlier-expense',date:'2023-01-04',
     procedures:[{id:'smoke-journal-other-color-service',name:'Окраска'}],consumablesNote:'Примечание прошлого визита',
@@ -4766,8 +4770,8 @@ try {
   const expenseHistoryMenu=page.locator('[data-modal]').filter({has:page.locator('[data-record-consumption-template-choice]')}).last();
   await expenseHistoryMenu.waitFor({state:'visible'});
   const recipeChoices=expenseHistoryMenu.locator('[data-record-consumption-template-choice]');
-  assert.deepEqual(await recipeChoices.allTextContents(),['Расход 06.01.2028 · 10:00','Расход 05.01.2026 · 10:00','Расход 04.01.2023 · 10:00'],
-    'History shows older expenses from other procedures and excludes namesakes');
+  assert.deepEqual(await recipeChoices.allTextContents(),['06.01.2028 · 10:00','05.01.2026 · 10:00','04.01.2023 · 10:00'],
+    'Only date and time, one choice per visit including visits with two expenses; no namesakes');
   await recipeChoices.last().click();
   await expenseHistoryMenu.waitFor({state:'detached'});
   assert.equal(await expenseTable.locator('[data-record-consumption-row]').count(),1,'One click imports the distinct expense from another service');

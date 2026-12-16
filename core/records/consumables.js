@@ -26,17 +26,16 @@ function savedExpensesForClient(record, records) {
   // History belongs to the client, not to the appointment date or service.
   return records.filter(other =>
     text(other.id) !== text(record.id) && samePerson(other, record)
-  ).sort((left,right)=>visitMoment(right).localeCompare(visitMoment(left))).flatMap(previous=>{
+  ).sort((left,right)=>visitMoment(right).localeCompare(visitMoment(left))).map(previous=>{
     const expenses=(Array.isArray(previous.consumableTemplates)?previous.consumableTemplates:[])
       .filter(template=>Array.isArray(template?.groups)&&template.groups.some(group=>actualItems(group).length));
-    return expenses.map((template,index)=>{
+    return {date:previous.date,from:previous.from,expenses:expenses.map((template,index)=>{
       const procedureId=text(template.procedureId);
       const procedureName=text((Array.isArray(previous.procedures)?previous.procedures:[])
         .find(procedure=>[procedure?.id,procedure?.key,procedure?.procedureId].some(key=>text(key)===procedureId))?.name);
-      return {procedureId,groups:template.groups,date:previous.date,from:previous.from,
-        detail:expenses.length>1?(procedureName||'Услуга '+(index+1)):''};
-    });
-  });
+      return {procedureId,groups:template.groups,name:procedureName||'Услуга '+(index+1)};
+    })};
+  }).filter(visit=>visit.expenses.length);
 }
 
 function actualGroups(record, procedureId) {
@@ -510,8 +509,7 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
   });
   historyAction.addEventListener('click',()=>{
     if(busy||!historyExpenses.length||!data.length)return;
-    const choices=historyExpenses.map((expense,index)=>button(escapeHtml('Расход '+dateText(expense.date)+
-      (expense.from?' · '+text(expense.from):'')+(expense.detail?' · '+expense.detail:'')),{
+    const choices=historyExpenses.map((visit,index)=>button(escapeHtml(dateText(visit.date)+(visit.from?' · '+text(visit.from):'')),{
       variant:'secondary',data:'data-record-consumption-template-choice="'+index+'"',
     })).join('');
     const popup=mountModal(historyAction,modal('<div class="people-action-menu" data-record-expense-history-menu>'+choices+'</div>',{
@@ -519,30 +517,44 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
     }));
     const menu=popup?.querySelector('[data-record-expense-history-menu]');
     if(!menu)return;
-    const applyExpense=(expense,service)=>{
-      if(busy||!layer.isConnected||!service)return;
-      service.groups=clone(expense.groups);
-      service.groups.forEach(group=>expandedRead.set(group,true));
-      service.expanded=true;
-      expandedRead.set(service,true);
+    const applyExpenses=assignments=>{
+      if(busy||!layer.isConnected||!assignments.length)return;
+      for(const [expense,service] of assignments){
+        service.groups=clone(expense.groups);
+        service.groups.forEach(group=>expandedRead.set(group,true));
+        service.expanded=true;
+        expandedRead.set(service,true);
+      }
       historySelected=true;
       editing=true;
       popup.v2Close?.();
       error.textContent='';
       render();
     };
-    menu.querySelectorAll('[data-record-consumption-template-choice]').forEach(control=>control.addEventListener('click',()=>{
-      if(busy||!layer.isConnected)return;
-      const expense=historyExpenses[Number(control.dataset.recordConsumptionTemplateChoice)];
-      if(!expense)return;
-      const sameService=data.find(service=>text(service.id)===expense.procedureId);
-      if(sameService||data.length===1){applyExpense(expense,sameService||data[0]);return;}
-      menu.innerHTML='<p>В какую услугу подставить расход?</p>'+data.map((service,index)=>button(escapeHtml(text(service.name)||'Услуга '+(index+1)),{
+    const serviceFor=expense=>data.find(service=>text(service.id)===expense.procedureId);
+    const chooseService=expense=>{
+      const service=serviceFor(expense);
+      if(service||data.length===1){applyExpenses([[expense,service||data[0]]]);return;}
+      menu.innerHTML='<p>В какую услугу подставить расход?</p>'+data.map((entry,index)=>button(escapeHtml(text(entry.name)||'Услуга '+(index+1)),{
         variant:'secondary',data:'data-record-expense-history-target="'+index+'"',
       })).join('');
       const targets=menu.querySelectorAll('[data-record-expense-history-target]');
-      targets.forEach(target=>target.addEventListener('click',()=>applyExpense(expense,data[Number(target.dataset.recordExpenseHistoryTarget)])));
+      targets.forEach(target=>target.addEventListener('click',()=>applyExpenses([[expense,data[Number(target.dataset.recordExpenseHistoryTarget)]]])));
       targets[0]?.focus({preventScroll:true});
+    };
+    menu.querySelectorAll('[data-record-consumption-template-choice]').forEach(control=>control.addEventListener('click',()=>{
+      if(busy||!layer.isConnected)return;
+      const visit=historyExpenses[Number(control.dataset.recordConsumptionTemplateChoice)];
+      if(!visit)return;
+      const matches=visit.expenses.map(expense=>[expense,serviceFor(expense)]).filter(([,service])=>service);
+      if(matches.length){applyExpenses(matches);return;}
+      if(visit.expenses.length===1){chooseService(visit.expenses[0]);return;}
+      menu.innerHTML='<p>Из какой услуги взять расход?</p>'+visit.expenses.map((expense,index)=>button(escapeHtml(expense.name),{
+        variant:'secondary',data:'data-record-expense-history-source="'+index+'"',
+      })).join('');
+      const sources=menu.querySelectorAll('[data-record-expense-history-source]');
+      sources.forEach(source=>source.addEventListener('click',()=>chooseService(visit.expenses[Number(source.dataset.recordExpenseHistorySource)])));
+      sources[0]?.focus({preventScroll:true});
     }));
   });
   action.addEventListener('click', async () => {
