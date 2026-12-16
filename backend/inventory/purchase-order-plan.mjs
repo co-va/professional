@@ -12,11 +12,13 @@ const price=value=>{
   return Number.isFinite(n)&&n>=0?n:null;
 };
 const packPrecision=n=>Math.round((n+Number.EPSILON)*10000)/10000;
-export function planPurchaseOrderItems({lines:input,items,offers,supplier}){
+export function planPurchaseOrderItems({lines:input,items,offers,supplier,currentLines=[]}){
   const rows=Array.isArray(input)?input.map(obj):[];
   if(!rows.length||rows.length>500)throw Error('Выберите позиции заказа');
   if(rows.some(row=>!txt(row.itemId)))throw Error('В заказе не может быть пустых позиций');
-  const byId=new Map(items.map(item=>[item.itemId,item])),byItem=new Map(),count=new Map(),seen=new Set();
+  const byId=new Map(items.map(item=>[item.itemId,item])),byItem=new Map(),count=new Map(),seen=new Map();
+  const originals=new Map(currentLines.map(row=>[txt(row.id),row]));
+  const existingIds=new Set();
   for(const row of rows)count.set(txt(row.itemId),(count.get(txt(row.itemId))??0)+1);
   for(const offer of offers){
     const same=byItem.get(offer.itemId)??[];
@@ -42,14 +44,23 @@ export function planPurchaseOrderItems({lines:input,items,offers,supplier}){
       exact.length===1?exact[0]:eligible.length===1?eligible[0]:!supplier?primary:undefined;
     if(requested&&!offer)throw Error('Поставщик не соответствует позиции: '+txt(item.name));
     const offerId=offer?.offerId??'',identity=JSON.stringify([item.itemId,offerId]);
-    if(seen.has(identity)||(!offer&&(count.get(item.itemId)??0)>1))throw Error('В заказе повторяется одно предложение: '+txt(item.name));
-    seen.add(identity);
+    const lineId=txt(row.lineId),original=lineId?originals.get(lineId):null;
+    if(lineId&&(!original||existingIds.has(lineId)))throw Error('Позиция не принадлежит выбранному списку.');
+    if(lineId)existingIds.add(lineId);
+    const sameArticle=Boolean(original&&original.itemId===item.itemId&&txt(original.offerId)===offerId&&
+      txt(original.sku)===txt(row.sku??original.sku)&&txt(original.barcode)===txt(row.barcode??original.barcode));
+    const previous=seen.get(identity);
+    const retainedDuplicate=sameArticle&&(previous===undefined||previous===true);
+    if((previous!==undefined||(!offer&&(count.get(item.itemId)??0)>1))&&!retainedDuplicate)
+      throw Error('В заказе повторяется одно предложение: '+txt(item.name));
+    seen.set(identity,retainedDuplicate);
     const offered=offer?offerPrice(offer):null,conversion=price(offer?.unitsPerOffer);
     const perStock=offered!=null&&conversion>0?packPrecision(offered/conversion):null;
     const suggested=offer?perStock!=null&&packageSize>0?perStock*packageSize:offered??0
       :eligible.length||(supplier&&(all.length||item.primaryOfferId||(item.supplier&&norm(item.supplier)!==norm(supplier))))
         ?0:item.referencePrice==null?0:decimal(item.referencePrice);
-    const amount=row.packPrice==null||row.packPrice===''||Number(row.packPrice)===0?suggested:Number(String(row.packPrice).replace(',','.'));
+    const priceUnentered=row.packPrice==null||row.packPrice===''||Number(row.packPrice)===0;
+    const amount=priceUnentered?(sameArticle?decimal(original.packPrice):suggested):Number(String(row.packPrice).replace(',','.'));
     if(!Number.isFinite(amount)||amount<0||amount>100000000)throw Error('Проверьте цену упаковки: '+txt(item.name));
     const savedSku=offer?txt(offer.supplierSku)||sku:sku;
     const savedBarcode=offer?txt(offer.catalogBarcode)||(norm(savedSku)===norm(item.sku)?txt(item.barcode):''):barcode;
