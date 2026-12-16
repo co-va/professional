@@ -479,12 +479,12 @@ function stockSupplierColumnState(saved={}){
   if(!state.shortName&&!state.name)state.shortName=true;
   return state;
 }
-// The editor remembers its own columns, without changing the catalog view.
-function stockSupplierEditorColumnsKey(){
+// The catalog uses the same visibility choices in view and edit mode.
+function stockSupplierColumnsKey(){
   const profile=getProfile(),id=profile.platformAccountId||profile.id;
-  return id?'professional.inventory.supplier-editor-columns.v1:'+id:'';
+  return id?'professional.inventory.supplier-columns.v1:'+id:'';
 }
-function stockSupplierReadEditorColumns(key,fallback){
+function stockSupplierReadColumns(key,fallback){
   if(key)try{
     const saved=JSON.parse(localStorage.getItem(key)||'null');
     if(saved&&typeof saved==='object'&&!Array.isArray(saved)){
@@ -904,8 +904,9 @@ function openStockSupplierBrand(company,brand,categories,onLinked,{zLayer=null,z
   const byId=new Map(allRows.map(row=>[String(row.id),row]));
   const selected=new Set(),expanded=new Map(),pending=new Map(),catalogEdits=new Map();
   const cache=currentCompanyCache();
-  const columns=cache.stockSupplierColumns=stockSupplierColumnState(cache.stockSupplierColumns);
-  let quantities=new Map(),editingNames=false,editorColumns=null,editControl=null;
+  const preferenceKey=zLayer?stockSupplierColumnsKey():'';
+  const columns=cache.stockSupplierColumns=stockSupplierReadColumns(preferenceKey,cache.stockSupplierColumns);
+  let quantities=new Map(),editingNames=false,editControl=null;
   let matched=new Map();
   const linked=new Set(),statuses=new Map();
   const syncStatuses=known=>{
@@ -1046,21 +1047,17 @@ function openStockSupplierBrand(company,brand,categories,onLinked,{zLayer=null,z
         });
       });
       function openColumns(anchor,canEdit=false){
-        const preferenceKey=canEdit?stockSupplierEditorColumnsKey():'';
-        const chosen=canEdit?stockSupplierReadEditorColumns(preferenceKey,cache.stockSupplierEditorColumns||columns):columns;
         if(canEdit)prepareInlineEditorAnchor(anchor);
-        const popup=mountModal(anchor,modal('<div class="sort-grouping-options">'+STOCK_SUPPLIER_COLUMNS.map(([key,label])=>compactCheck({label,checked:chosen[key],data:'data-stock-supplier-column="'+key+'"'})).join('')+'</div>'+(canEdit?inlineEditorMenuFooter():''),{variant:'x',title:canEdit?'Редактор':'Столбцы',surface:'app',className:'people-action-popup people-sort-popup'}));
+        const popup=mountModal(anchor,modal('<div class="sort-grouping-options">'+STOCK_SUPPLIER_COLUMNS.map(([key,label])=>compactCheck({label,checked:columns[key],data:'data-stock-supplier-column="'+key+'"'})).join('')+'</div>'+(canEdit?inlineEditorMenuFooter():''),{variant:'x',title:canEdit?'Редактор':'Столбцы',surface:'app',className:'people-action-popup people-sort-popup'}));
         popup?.querySelectorAll('[data-stock-supplier-column]').forEach(input=>input.addEventListener('change',()=>{
           const key=input.dataset.stockSupplierColumn;
-          if((key==='shortName'||key==='name')&&!input.checked&&!chosen[key==='name'?'shortName':'name']){input.checked=true;return;}
-          chosen[key]=input.checked;
-          if(!canEdit)render();
+          if((key==='shortName'||key==='name')&&!input.checked&&!columns[key==='name'?'shortName':'name']){input.checked=true;return;}
+          columns[key]=input.checked;
+          if(preferenceKey)try{localStorage.setItem(preferenceKey,JSON.stringify(columns));}catch{}
+          render();
         }));
         if(canEdit)bindInlineEditorEnter(popup,layer=>{
           if(busy||orderUncertain)return;
-          editorColumns={...chosen};
-          cache.stockSupplierEditorColumns={...chosen};
-          if(preferenceKey)try{localStorage.setItem(preferenceKey,JSON.stringify(chosen));}catch{}
           editingNames=true;selected.clear();errorHost.hidden=true;layer.v2Close?.();render();
         });
       }
@@ -1215,7 +1212,7 @@ function openStockSupplierBrand(company,brand,categories,onLinked,{zLayer=null,z
     }
     host.toggleAttribute('data-stock-supplier-editing',editingNames);
     // Width follows the selected columns, not the full editor schema.
-    const activeColumns=editingNames?editorColumns||columns:columns;
+    const activeColumns=columns;
     const editorWidths={code:160,shortName:180,name:320,sku:112,barcode:145,unit:100,packageQuantity:96,availability:76,price:84,note:160};
     host.style.setProperty('--catalog-editor-min-width',String(36+Object.entries(editorWidths).reduce((sum,[key,width])=>sum+(activeColumns[key]?width:0),0))+'px');
     const previousRail=host.querySelector('[data-stock-mobile-table-scroll]');

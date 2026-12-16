@@ -2916,16 +2916,18 @@ try {
   assert.ok(focusedWidths.name>focusedWidths.table*.6,'Supplier name takes remaining width '+JSON.stringify(focusedWidths));
   assert.ok(focusedWidths.table<=focusedWidths.viewport+2,'Two columns fit the viewport '+JSON.stringify(focusedWidths));
   await nameEditor.click();
-  assert.ok(await catalog.locator('thead [data-table-column="balance"]').count(),'View column layout restored');
+  assert.deepEqual(await catalog.locator('thead th').evaluateAll(nodes=>nodes.map(node=>node.dataset.tableColumn)),['select','code','name'],
+    'Chosen columns stay visible after exiting the editor');
   await nameEditor.click();
   const checkedCatalogEditorColumns=()=>page.locator('[data-stock-supplier-column]:checked').evaluateAll(nodes=>nodes.map(node=>node.dataset.stockSupplierColumn));
-  assert.deepEqual(await checkedCatalogEditorColumns(),['code','name'],'Reopening the editor restores the previous columns, not the view');
+  assert.deepEqual(await checkedCatalogEditorColumns(),['code','name'],'Reopening keeps the chosen columns');
   await page.locator('[data-stock-supplier-column="note"]').check();
   await page.locator('[data-stock-supplier-column="note"]').evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await page.locator('[data-stock-supplier-column]').first().waitFor({state:'detached'});
-  assert.ok(await catalog.locator('thead [data-table-column="balance"]').count(),'Closing the editor setup does not touch the view');
+  assert.deepEqual(await catalog.locator('thead th').evaluateAll(nodes=>nodes.map(node=>node.dataset.tableColumn)),['select','code','name','note'],
+    'A checkbox updates the view even without entering editing');
   await nameEditor.click();
-  assert.deepEqual(await checkedCatalogEditorColumns(),['code','name'],'Unconfirmed checkbox changes are not remembered');
+  assert.deepEqual(await checkedCatalogEditorColumns(),['code','name','note'],'Checkbox changes are remembered without entering editing');
   await setCatalogColumns(['code','shortName','name','sku','barcode','unit','packageQuantity','availability','price','note',...originalColumns.filter(key=>['balance','thresholds','quantity','total'].includes(key))]);
   await page.locator('[data-inline-editor-enter]').click();
   const bulkApply=catalog.locator('[data-company-catalog-bulk]');
