@@ -7208,7 +7208,17 @@ try {
   await stockPhonePage.goto(target,{waitUntil:'domcontentloaded'});
   await stockPhonePage.locator('[data-journal-view]').first().waitFor({state:'visible',timeout:20000});
   await stockPhonePage.evaluate(()=>{location.hash='inventory';});
-  await stockPhonePage.locator('[data-inventory-stock-group-list] [data-stock-brand="Тест"]').click({timeout:20000});
+  const stockMaker=stockPhonePage.locator('[data-inventory-stock-group-list] [data-stock-brand="Тест"]');
+  await stockMaker.waitFor({state:'visible',timeout:20000});
+  const onboarding=stockPhonePage.locator('[data-modal][data-v2-layer-kind="top"]');
+  // A fresh device may display the standard welcome/announcement over Stock.
+  // Dismiss it, as a user would, without accepting or posting any changes.
+  try { await onboarding.first().waitFor({state:'visible',timeout:1500}); } catch {}
+  for(const layer of (await onboarding.all()).reverse()){
+    console.log('Dismissing fresh-device overlay:',(await layer.innerText()).slice(0,100));
+    await layer.evaluate(node=>typeof node.v2Close==='function'?node.v2Close():node.querySelector('[data-modal-close]')?.click());
+  }
+  await stockMaker.click({timeout:15000});
   const massZ2=stockPhonePage.locator('.inventory-manufacturer-z[data-v2-z-layer]');
   await massZ2.waitFor({state:'visible'});
   const selectedStock=massZ2.locator('[data-stock-table-save]');
