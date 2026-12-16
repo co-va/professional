@@ -889,7 +889,7 @@ function openStockSupplierBrand(company,brand,categories,onLinked,{zLayer=null,z
   const selected=new Set(),expanded=new Map(),pending=new Map(),catalogEdits=new Map();
   const cache=currentCompanyCache();
   const columns=cache.stockSupplierColumns=stockSupplierColumnState(cache.stockSupplierColumns);
-  let quantities=new Map(),editingNames=false,editorColumns=null,editControl=null,saveNamesControl=null;
+  let quantities=new Map(),editingNames=false,editorColumns=null,editControl=null;
   let matched=new Map();
   const linked=new Set(),statuses=new Map();
   const syncStatuses=known=>{
@@ -942,7 +942,7 @@ function openStockSupplierBrand(company,brand,categories,onLinked,{zLayer=null,z
   let search=null,visibleCategories=categories,busy=false,orderUncertain=false,groupMembership=new Map(),groupCategories=true,groupTypes=true;
   let filters={demand:'',availability:'',category:'',link:'',sku:'',barcode:'',unit:'',packageQuantity:'',price:'',purchase:'',note:''},sort='source',grouped=true;
   const errorHost=layer.querySelector('[data-stock-supplier-error]');
-  let totalHost=null,orderRow=null,hiddenTitle=null,hiddenControl=null,saveActionRow=null,titleHost=null;
+  let totalHost=null,orderRow=null,hiddenTitle=null,hiddenControl=null,titleHost=null;
   if(tableMode){
     if(zLayer)setV2ZHeaderRows(layer,[],{desktopTitle:company.name});
     const header=layer.querySelector(zLayer?'[data-v2-z-header-content]':'[data-v2-q-header-content]');
@@ -1041,14 +1041,6 @@ function openStockSupplierBrand(company,brand,categories,onLinked,{zLayer=null,z
         if(canEdit)bindInlineEditorEnter(popup,layer=>{if(busy||orderUncertain)return;editorColumns={...columns};Object.assign(columns,previousView);editingNames=true;selected.clear();errorHost.hidden=true;layer.v2Close?.();render();});
       }
       toolbar.querySelector('[data-stock-supplier-view]')?.addEventListener('click',event=>openColumns(event.currentTarget));
-      if(zLayer){
-        const actionRow=saveActionRow=orderRow||right;
-        actionRow.insertAdjacentHTML('beforeend',
-          button('Сохранить',{className:'ui-button--content-width',data:'data-company-catalog-action data-company-catalog-name-save hidden'}));
-        saveNamesControl=actionRow.querySelector('[data-company-catalog-name-save]');
-        saveNamesControl?.remove();
-        saveNamesControl?.addEventListener('click',()=>void saveNames());
-      }
     }
   }
   const setRowsHidden=async(ids,excluded)=>{
@@ -1119,12 +1111,6 @@ function openStockSupplierBrand(company,brand,categories,onLinked,{zLayer=null,z
   };
   const sync=()=>{
     if(editControl){editControl.hidden=false;editControl.disabled=busy||orderUncertain;editControl.setAttribute('aria-pressed',String(editingNames));}
-    if(saveNamesControl){
-       const show=editingNames&&catalogEdits.size>0;
-       saveNamesControl.hidden=!show;
-       if(!show)saveNamesControl.remove();else if(!saveNamesControl.isConnected)saveActionRow.append(saveNamesControl);
-       saveNamesControl.disabled=busy||orderUncertain;
-     }
     const all=host.querySelector('[data-stock-supplier-select-all]');
     if(all){
       const visible=[...visibleCategories.values()].flat();
@@ -1164,15 +1150,21 @@ function openStockSupplierBrand(company,brand,categories,onLinked,{zLayer=null,z
     }
     if(create){
       if(zLayer){
-        const mode=!selected.size?'':editingNames?'bulk':ordering.length?'order':hiddenCatalog?'restore':'actions';
+        // Selection takes precedence over a dirty editor. Only the same
+        // button can save the draft when the selection action is finished.
+        const mode=editingNames?(selected.size?'bulk':catalogEdits.size?'save':'')
+          :!selected.size?'':ordering.length?'order':hiddenCatalog?'restore':'actions';
         create.dataset.companyCatalogMainAction=mode;
         create.toggleAttribute('data-stock-supplier-create-selected',mode==='order');
-        create.toggleAttribute('data-company-catalog-bulk',Boolean(mode)&&mode!=='order');
-        create.textContent=mode==='bulk'?'Применить':mode==='restore'?'Восстановить':mode==='actions'?'Применить':mobileCatalog?'Заказать':'Заказ';
+        create.toggleAttribute('data-company-catalog-bulk',['bulk','restore','actions'].includes(mode));
+        create.toggleAttribute('data-company-catalog-name-save',mode==='save');
+        create.textContent=mode==='save'?'Сохранить':mode==='restore'?'Восстановить'
+          :mode==='order'?(mobileCatalog?'Заказать':'Заказ'):'Применить';
         create.hidden=!mode;
       }else create.textContent=ordering.length?'Заказ':'Остатки';
-      if(orderRow)orderRow.hidden=create.hidden&&saveNamesControl?.hidden!==false&&!hiddenCatalog;
-      create.disabled=busy||orderUncertain||!selected.size||(invalid&&(!zLayer||create.dataset.companyCatalogMainAction==='order'));
+      const save=zLayer&&create.dataset.companyCatalogMainAction==='save';
+      if(orderRow)orderRow.hidden=create.hidden&&!hiddenCatalog;
+      create.disabled=busy||orderUncertain||(!save&&!selected.size)||(invalid&&(!zLayer||create.dataset.companyCatalogMainAction==='order'));
     }
     host.querySelectorAll('[data-stock-supplier-line-total]').forEach(node=>{
       const id=node.dataset.stockSupplierLineTotal;
@@ -1345,14 +1337,8 @@ function openStockSupplierBrand(company,brand,categories,onLinked,{zLayer=null,z
         await setRowsHidden(ids,false);
         restored=ids;
       }
-      // Commit only selected rows' pending edits before linking them; retain unrelated drafts.
-      if(fromEditor){
-        const selectedEdits=new Map([...catalogEdits].filter(([id])=>selected.has(id)));
-        try{
-          const savedLinks=await saveStockSupplierCatalogEdits(company,selectedEdits,byId);
-          if(savedLinks.length){await loadInventory();for(const entry of savedLinks){linked.add(String(entry.rowId));statuses.set(String(entry.rowId),{status:'linked',itemId:entry.itemId,code:entry.code});}}
-        }finally{for(const row of rows){const id=String(row.id);if(selectedEdits.has(id))catalogEdits.set(id,selectedEdits.get(id));else catalogEdits.delete(id);}}
-      }
+      // Intake uses the saved catalog. No edits are posted until Save,
+      // including drafts for the rows currently being added to stock.
       await applyStockSupplierSelection(company,rows,order?new Map(quantities):new Map(),pending,(id,itemId)=>{
         linked.add(id);statuses.set(id,{status:'linked',itemId});
       },()=>{orderAttempt=true;},new Map(),{intakeOnly});
@@ -1373,6 +1359,7 @@ function openStockSupplierBrand(company,brand,categories,onLinked,{zLayer=null,z
      switch(create.dataset.companyCatalogMainAction){
        case 'order': if(!editingNames&&[...selected].some(id=>stockSupplierOrderQuantity(quantities.get(id))>0))void applySelection(true);break;
        case 'bulk': openBulkDraft(event.currentTarget);break;
+       case 'save': void saveNames();break;
        case 'restore': void restoreSelected();break;
        case 'actions': openViewApply(event.currentTarget);break;
      }

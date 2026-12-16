@@ -2940,12 +2940,32 @@ try {
   assert.equal(await catalog.locator('input[data-stock-supplier-available="smoke-catalog-a"]').isChecked(),false);
   assert.equal(await catalog.locator('input[data-stock-supplier-available="smoke-catalog-b"]').isChecked(),false);
   assert.equal(catalogWrites.length,writesBeforeBulk,'Bulk application stays in editor draft');
-  assert.ok(await catalog.locator('[data-company-catalog-name-save]').isVisible());
-  // Save the bulk draft, then isolate the existing individual-edit checks.
-  await catalog.locator('[data-company-catalog-name-save]').click();
+  const editorAction=catalog.locator('[data-v2-z-header-content] button[data-company-catalog-main-action]');
+  assert.equal(await editorAction.count(),1);
+  assert.equal(await editorAction.textContent(),'Сохранить');
+  await editorAction.evaluate(button=>{button.dataset.smokeSameCatalogAction='yes';});
+  await checkA.check();
+  assert.equal(await editorAction.count(),1);
+  assert.equal(await editorAction.textContent(),'Применить');
+  assert.equal(await catalog.locator('[data-company-catalog-name-save]').count(),0,'No simultaneous Save while rows are selected');
+  await editorAction.click();
+  await bulkField.selectOption('stock');
+  const transferCheck=page.waitForRequest(request=>request.method()==='GET'&&new URL(request.url()).pathname.endsWith('/inventory/counterparties/smoke-company/catalog/link-status'));
+  await page.locator('[data-catalog-bulk-apply]').click();
+  await transferCheck;
+  await catalog.locator('[data-company-catalog-name-save]').waitFor({state:'visible'});
+  assert.equal(await editorAction.getAttribute('data-smoke-same-catalog-action'),'yes','Same physical button handles the next step');
+  assert.equal(await editorAction.textContent(),'Сохранить');
+  assert.equal(await checkA.isChecked(),false);
+  assert.equal(catalogWrites.length,writesBeforeBulk,'Adding a selected position must not save its catalog edits or any unrelated draft');
+  assert.equal(await catalog.locator('input[data-stock-supplier-available="smoke-catalog-a"]').isChecked(),false);
+  assert.equal(await catalog.locator('input[data-stock-supplier-available="smoke-catalog-b"]').isChecked(),false);
+  // Only Save posts those drafts.
+  await editorAction.click();
   await catalog.locator('[data-stock-supplier-editing]').waitFor({state:'detached'});
   assert.ok(catalogWrites.slice(writesBeforeBulk).length>=1);
   assert.ok(catalogWrites.slice(writesBeforeBulk).every(p=>p.supplierAvailable===false));
+  console.log('PASS: one supplier catalog header button, selection intake first and explicit Save preserves both drafts');
   catalogWrites.length=0;
   await nameEditor.click();
   await setCatalogColumns(['code','shortName','name','sku','barcode','unit','packageQuantity','availability','price','note',...originalColumns.filter(key=>['balance','thresholds','quantity','total'].includes(key))]);
