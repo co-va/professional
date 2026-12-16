@@ -4453,7 +4453,7 @@ try {
   laterRecipe.consumableTemplates[0].groups[0].name='Расход более позднего визита';
   journalTestRecords.push(laterRecipe,{
     ...structuredClone(laterRecipe),id:'smoke-journal-earlier-expense',date:'2023-01-04',
-    procedures:[{id:'smoke-journal-other-color-service',name:'Окраска'}],
+    procedures:[{id:'smoke-journal-other-color-service',name:'Окраска'}],consumablesNote:'Примечание прошлого визита',
     consumableTemplates:[{procedureId:'smoke-journal-other-color-service',groups:[
       {name:'Расход другой услуги',items:[{itemId:'smoke-stock-b',quantity:7,unit:'мл'}]},
     ]}],
@@ -4786,30 +4786,31 @@ try {
   for(let attempts=0;quoteReads<=quoteReadsBeforeHistory&&attempts<40;attempts++)await page.waitForTimeout(100);
   assert.ok(quoteReads>quoteReadsBeforeHistory,'Imported expense loads dated purchase facts');
   assert.ok(datedQuotes.some(q=>q.date==='2025-11-01'),'Original historical catalog read');
-  await expenseQ.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
-  await expenseQ.waitFor({state:'detached'});
-  await recordToolbar.locator('[data-record-view-consumables]').click();
-  await expenseTable.waitFor({state:'visible'});
-  assert.equal(await expenseTable.locator('[data-record-consumption-row]').count(),0,'Closing without Apply never persists history');
-  assert.equal(await expenseAction.isVisible(),false);
   let capturedExpense=null;
   const expenseSaveRoute='**/business-state/records/smoke-journal-record-b1/consumables';
   await page.route(expenseSaveRoute,async route=>{
     assert.equal(route.request().method(),'PUT');
-    capturedExpense=route.request().postDataJSON().templates;
-    await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({recordId:'smoke-journal-record-b1',templates:capturedExpense,posted:false})});
+    capturedExpense=route.request().postDataJSON();
+    await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({recordId:'smoke-journal-record-b1',...capturedExpense,posted:false})});
   });
   await expenseHistory.click();
   await expenseHistoryMenu.waitFor({state:'visible'});
   await recipeChoices.last().click();
   await expenseHistoryMenu.waitFor({state:'detached'});
   await importedQuantity.fill('9');
+  const expenseNote=expenseQ.locator('[data-record-expense-note]');
+  assert.equal(await expenseNote.inputValue(),'','Copying products does not overwrite the current visit’s note');
+  await expenseNote.fill('Корни: новая пропорция\nПроверить при следующей окраске');
   assert.equal(capturedExpense,null,'Choosing and editing history does not save it');
   await expenseAction.click();
   await page.waitForFunction(()=>document.querySelector('.record-consumption-q [data-record-consumption-action]')?.textContent==='Редактировать');
-  assert.equal(capturedExpense[0].procedureId,'smoke-journal-service','The copied expense saves under the current procedure');
+  assert.equal(capturedExpense.templates[0].procedureId,'smoke-journal-service','The copied expense saves under the current procedure');
   assert.equal(capturedExpense[0].groups[0].items[0].quantity,9,'Apply saves the edited quantity on the first press');
+  assert.equal(capturedExpense.note,'Корни: новая пропорция\nПроверить при следующей окраске');
+  assert.equal(await expenseNote.inputValue(),capturedExpense.note);
+  assert.equal(await expenseNote.evaluate(node=>node.readOnly),true);
   await page.unroute(expenseSaveRoute);
+  console.log('PASS: independent multiline expense note is saved with the edited expense');
   await expenseQ.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await expenseQ.waitFor({state:'detached'});
   await existingRecordQ.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());

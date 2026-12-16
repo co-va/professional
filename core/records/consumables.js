@@ -87,7 +87,8 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
     ...service, groups: actualGroups(record, service.id), expanded: false, templateChoice: '',
   }));
   const hasActual = () => data.some(service => service.groups.some(group => actualItems(group).length));
-  let saved = hasActual();
+  let expenseNote = typeof record.consumablesNote === 'string' ? record.consumablesNote : '';
+  let saved = hasActual() || Boolean(expenseNote);
   let editing = !saved;
   let historySelected = false;
   const ensureNewRecipe = () => {
@@ -100,18 +101,19 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
   const expandedRead = new Map();
   let disposeReorders = [];
   let posted = record.consumablesPosted === true;
-  const signature = () => JSON.stringify(data.map(({ id, groups }) => ({
+  const signature = () => JSON.stringify({note:expenseNote,templates:data.map(({ id, groups }) => ({
     procedureId: id,
     groups: groups.filter(group => actualItems(group).length).map(group => ({
       name: text(group.name), items: actualItems(group).map(row => ({
         itemId: text(row.itemId), quantity: row.quantity == null || row.quantity === '' ? null : Number(String(row.quantity).replace(',', '.')), unit: text(row.unit),
       })),
     })),
-  })));
+  }))});
   let initial = signature();
   // New expenses start empty. Other visits are copied only after explicit selection.
   const historyExpenses = savedExpensesForClient(record,getRecords());
-  const panel = '<div class="ui-table-totals" data-table-totals-align="end"><output data-record-consumption-count aria-label="Количество позиций">0</output></div><div data-record-consumption-services></div><div data-record-consumption-costs></div>' +
+  const panel = '<label class="field record-expense-note"><span>Примечание</span><textarea rows="2" data-record-expense-note></textarea></label>' +
+    '<div class="ui-table-totals" data-table-totals-align="end"><output data-record-consumption-count aria-label="Количество позиций">0</output></div><div data-record-consumption-services></div><div data-record-consumption-costs></div>' +
     '<div class="form-error" role="alert" data-record-consumption-error></div>' +
     button('Редактировать', { variant: 'outline', data: 'data-record-consumption-action' }) +
     button(HISTORY_ICON, { variant: 'secondary', aria:'История расхода', data:'data-record-consumption-history data-v2-anchor-width="260" aria-haspopup="dialog"' });
@@ -122,6 +124,8 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
   const count = layer.querySelector('[data-record-consumption-count]');
   const action = layer.querySelector('[data-record-consumption-action]');
   const error = layer.querySelector('[data-record-consumption-error]');
+  const noteField = layer.querySelector('[data-record-expense-note]');
+  noteField.value=expenseNote;
   const historyAction = layer.querySelector('[data-record-consumption-history]');
   moveDesktopQTool(action,{compactHeader:true,titleBelow:true});
   moveDesktopQTool(historyAction,{compactHeader:true,titleBelow:true});
@@ -141,6 +145,7 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
     action.classList.toggle('ui-button--outline', !applying);
     action.disabled = busy;
     historyAction.disabled = busy || !historyExpenses.length || !data.length;
+    noteField.readOnly = busy || !editing;
     updateCostLabels();
     requestCosts();
   };
@@ -484,6 +489,12 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
     } else return;
     error.textContent = ''; sync();
   });
+  noteField.addEventListener('input',()=>{
+    if(busy||!editing)return;
+    expenseNote=noteField.value;
+    error.textContent='';
+    sync();
+  });
   historyAction.addEventListener('click',()=>{
     if(busy||!historyExpenses.length||!data.length)return;
     const choices=historyExpenses.map((expense,index)=>button(escapeHtml('Расход '+dateText(expense.date)+
@@ -562,12 +573,12 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
       // Dedicated Core contract. Never send these as product sales, write
       // local-only facts, or issue manual movements from the frontend.
       const response = await apiRequest('/business-state/records/' + encodeURIComponent(record.id) + '/consumables', {
-        method: 'PUT', body: JSON.stringify({ templates }), timeoutMs: 60000,
+        method: 'PUT', body: JSON.stringify({ templates, note: expenseNote }), timeoutMs: 60000,
       });
       const payload = await response.json().catch(() => ({}));
       if (response.status === 404) throw new Error('Не удалось сохранить расход.');
       if (!response.ok) throw new Error(Array.isArray(payload.message) ? payload.message.join('; ') : text(payload.message) || 'Не удалось сохранить расход.');
-      if (text(payload.recordId) !== text(record.id) || !Array.isArray(payload.templates))
+      if (text(payload.recordId) !== text(record.id) || !Array.isArray(payload.templates) || payload.note !== expenseNote)
         throw new Error('Не удалось подтвердить сохранение расхода.');
       // The server is the owner of the saved template. Switch immediately
       // to plain reading mode only after the acknowledgement.
@@ -576,7 +587,7 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
       }
       initial = signature();
       posted = payload.posted === true;
-      saved = hasActual();
+      saved = hasActual() || Boolean(expenseNote);
       historySelected = false;
       editing = !saved;
       if(editing)ensureNewRecipe();

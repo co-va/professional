@@ -129,3 +129,14 @@
 .record-consumption-options { overflow: auto; overscroll-behavior: contain; min-height: 0; }
 .record-consumption-options button { width: 100%; text-align: left; }
 .record-consumption-no-results { margin: 10px; }
+
+/* The note is part of the expense body, not the table header. */
+.record-consumption-q .record-expense-note {
+  display: grid;
+  gap: 4px;
+  margin-block-end: 8px;
+}
+.record-consumption-q .record-expense-note textarea {
+  inline-size: 100%;
+  resize: vertical;
+}
