@@ -120,6 +120,9 @@ function blendRows(p,grid){
 }
 function normalizedMoney(s){
   const v=String(s??'').replace(/\s/g,'').replace(/[^\d.,]/g,'');
+  // 0 and 1 ruble may denote a promo item. Higher integers without an
+  // explicit separator are not read automatically from a low-resolution photo.
+  if(v==='0'||v==='1')return Number(v)*100;
   const m=/^([\d.,]*\d)[.,](\d{2})$/.exec(v);
   if(!m)return null;
   const cents=Number(digits(m[1]))*100+Number(m[2]);
@@ -164,7 +167,7 @@ function parseCells(tsv,montage) {
     const packages=/^\d{1,5}$/.test(qty)?Number(qty):null;
     const p=normalizedMoney(clean(4,44)), total=normalizedMoney(clean(5,44));
     return {article:/^[\p{L}\d./-]+$/u.test(article)?article:'',barcode:barcode.length===13?barcode:'',
-      name,packages:packages>0?packages:null,price:p!==null&&total!==null&&p*packages===total?p/100:null};
+      name,packages:packages>0?packages:null,lineAmount:total,price:p!==null&&total!==null&&p*packages===total?p/100:null};
   });
 }
 function smallField(p,grid,i,left,right,threshold){
@@ -230,9 +233,19 @@ async function recoverSmallPrint(p,grid,rows){
     }
     if(row.price===null&&row.packages!==null){
       const price=normalizedMoney(g.price[0]),total=normalizedMoney(g.total[0]);
+      if(total!==null&&row.lineAmount===null)row.lineAmount=total;
       if(price!==null&&total!==null&&price*row.packages===total)row.price=price/100;
     }
   });
+}
+export function verifiedInvoicePrices(details,rows) {
+  // A bill may list gross unit price plus a separate discount. Use the final
+  // line amounts only when they reconcile with the explicitly read invoice.
+  if(details.total===null||details.expectedRows!==rows.length||
+    !rows.every(r=>Number.isSafeInteger(r.lineAmount)&&r.lineAmount>=0)||
+    rows.reduce((sum,r)=>sum+r.lineAmount,0)!==details.total)return rows;
+  return rows.map(row=>row.packages&&row.lineAmount%row.packages===0
+    ? {...row,price:row.lineAmount/row.packages/100}:row);
 }
 export async function recognizeInvoicePhoto(source,{language='rus+eng'}={}){
   if(!Buffer.isBuffer(source)||source.length>maxFile)throw Error('Выберите фото до 6 МБ.');
@@ -252,8 +265,9 @@ export async function recognizeInvoicePhoto(source,{language='rus+eng'}={}){
     ocr(mongo.bytes,11,'tsv'),
   ]);
   const details=parseInvoiceHeader(header,footer);
-  const rows=parseCells(table,mongo);
-  await recoverSmallPrint(p,grid,rows);
+  const draftRows=parseCells(table,mongo);
+  await recoverSmallPrint(p,grid,draftRows);
+  const rows=verifiedInvoicePrices(details,draftRows);
   const verified=Boolean(details.number&&details.date&&details.supplier&&details.expectedRows===rows.length&&
     details.total!==null&&rows.every(r=>r.article&&r.packages!==null&&r.price!==null)&&
     rows.reduce((sum,r)=>sum+Math.round(r.price*100)*r.packages,0)===details.total);

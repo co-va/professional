@@ -42,7 +42,7 @@ export async function openOrderPhotoDraft(root,file,{verify}={}){
     +'<div class="ui-header-actions">'+escapeHtml('Позиция '+(idx+1))+button('Удалить',{data:'data-photo-remove',variant:'secondary'})+'</div>'
     +columnLayout([cell('Артикул','article',article),cell('Наименование','name',name)])
     +(!article&&articleSuggestions.length?'<p>'+escapeHtml('Возможный артикул: '+articleSuggestions.slice(0,2).join(' / '))+'</p>':'')
-    +columnLayout([cell('Количество','packages',packages,'numeric'),cell('Цена, ₽','price',price,'decimal')])+'</div>';
+    +columnLayout([cell('Количество','packages',packages,'numeric'),cell('Цена по счёту, ₽','price',price,'decimal')])+'</div>';
   const stock=getInventoryItems();
   const normalized=value=>String(value??'').trim().toUpperCase();
   const list=draft.rows.slice(0,rowLimit).map(line=>{
@@ -55,7 +55,7 @@ export async function openOrderPhotoDraft(root,file,{verify}={}){
     const exactCandidates=candidates.filter(x=>exact.includes(x));
     return exactCandidates.length===1?{...line,article:exactCandidates[0],name:match.name}:line;
   });
-  host.innerHTML='<p>Сверьте реквизиты и позиции с фото. Оплата и остатки не меняются.</p>'
+  host.innerHTML='<p>Сверьте реквизиты и позиции с фото. Цена уже со скидкой. Оплата и остатки не меняются.</p>'
     +'<details><summary>Открыть исходное фото</summary><img alt="Фото счёта" width="100%" src="'+escapeHtml(file.dataUrl)+'"></details>'
     +'<form data-order-photo-form class="form-grid">'
     +cell('Поставщик','supplier',draft.supplier)+columnLayout([cell('Дата счёта','date',dateLabel(draft.date)),cell('Номер счёта','number',draft.number)])
@@ -85,8 +85,9 @@ export async function openOrderPhotoDraft(root,file,{verify}={}){
       info.textContent='Для каждой позиции проверьте артикул или название и количество.';return;
     }
     const count=String(x.get('expected')||'').trim();
-    if(count&&Number(count)!==lines.length){info.textContent='Количество строк не совпадает со счётом.';return;}
+    if((draft.expectedRows!=null&&!count)||(count&&Number(count)!==lines.length)){info.textContent='Количество строк не совпадает со счётом.';return;}
     const total=amount(x.get('total'));
+    if(draft.total!=null&&!total){info.textContent='Укажите итог со счёта для сверки.';return;}
     if(total&&(!Number.isFinite(Number(total))||lines.some(r=>r.price===null)||
       lines.reduce((sum,r)=>sum+Math.round(r.price*100)*r.packages,0)!==Math.round(Number(total)*100))){
       info.textContent='Сумма строк не совпадает со счётом. Проверьте цены и количество.';return;

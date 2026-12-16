@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
 import {createServer} from 'node:http';
-import {parseInvoiceHeader,recognizeInvoicePhoto} from './invoice-photo.mjs';
+import {parseInvoiceHeader,recognizeInvoicePhoto,verifiedInvoicePrices} from './invoice-photo.mjs';
 import {createInvoicePhotoHandler} from './invoice-photo-route.mjs';
 
 test('reads exact invoice fields and totals; not payment or stock facts',()=>{
@@ -12,6 +12,13 @@ test('reads exact invoice fields and totals; not payment or stock facts',()=>{
     number:'00081',date:'2026-12-04',supplier:'Тестовая компания',expectedRows:2,total:229950,
   });
   assert.equal(parseInvoiceHeader('Счёт на оплату № 41 от 31 февраля 2026 г.', '').date,'');
+});
+
+test('final amount wins over printed catalog price and free items stay distinct from blanks',()=>{
+  const rows=[{packages:2,lineAmount:27950,price:null},{packages:1,lineAmount:0,price:null},{packages:1,lineAmount:100,price:null}];
+  assert.deepEqual(verifiedInvoicePrices({total:28050,expectedRows:3},rows).map(r=>r.price),[139.75,0,1]);
+  assert.deepEqual(verifiedInvoicePrices({total:28060,expectedRows:3},rows).map(r=>r.price),[null,null,null]);
+  assert.deepEqual(verifiedInvoicePrices({total:28050,expectedRows:3},rows.map((r,i)=>i===1?{...r,lineAmount:null}:r)).map(r=>r.price),[null,null,null]);
 });
 
 function fixture(){
