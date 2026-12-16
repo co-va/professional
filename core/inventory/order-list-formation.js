@@ -37,9 +37,24 @@ export function orderListEntries(order,number) {
     group.total+=Number(line.packages||0)*Number(line.packPrice||0);
     grouped.set(stage,group);
   }
-  return [...grouped].sort(([a],[b])=>a-b).map(([stage,group])=>({...base,stage,number:orderListNumber(number,stage),...group}));
+  return [...grouped].sort(([a],[b])=>a-b).map(([stage,group])=>({...base,stage,number:orderListDisplayNumber(order,number,stage),status:orderListState(order,stage)?.status||base.status,...group}));
 }
 
 export function matchesOrderListStatus(row,filter) {
   return !filter || row.status===(filter==='unpaid'?'formed':filter);
+}
+
+export const supportsOrderListLifecycle=order=>supportsDraftList(order)&&order.stageLifecycleSupported===true;
+export const orderListState=(order,stage)=>order?.stageLifecycle?.find(row=>row.stage===stage);
+export const orderListDisplayNumber=(order,number,stage)=>orderListNumber(number,stage)+
+  (order?.stageLifecycle?.some(row=>row.status==='received'&&row.receiptTargetStage===stage)?'-01':'');
+
+export function orderListDocument(order,stage) {
+  if(!supportsOrderListLifecycle(order))return order;
+  const lines=orderListRows(order,order.lines,stage).map(row=>row.line);
+  const lifecycle=orderListState(order,stage);
+  return {...order,...lifecycle,stage,lines,stageLifecycleScoped:true,
+    total:Math.round(lines.reduce((sum,row)=>sum+Math.round(Number(row.packages)*Number(row.packPrice||0)*100),0))/100,
+    draftListSupported:!lifecycle||lifecycle.status==='formed',
+  };
 }

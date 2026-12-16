@@ -1,3 +1,4 @@
+import {orderListDocument,orderListState} from './order-list-formation.js';
 import { apiRequest, getAuthToken } from '../auth.js';
 import { applyInventorySnapshot, applyInventoryPositionChanges, getInventoryItem, getInventoryItems, getInventoryCriteria, getInventorySnapshot, removeArchivedInventoryItems, setInventoryCriteriaCatalog } from './data.js';
 import { inventoryEndPosition } from './position-reorder-plan.js';
@@ -371,9 +372,11 @@ function requireOrderResponse(payload) {
   return payload.orders;
 }
 
-function verifyOrderState(payload, orderId, statuses = []) {
-  const order = requireOrderResponse(payload).find(item =>
+function verifyOrderState(payload, orderId, statuses = [], stage) {
+  const root = requireOrderResponse(payload).find(item =>
     String(item?.orderId || '') === String(orderId || ''));
+  if(stage!==undefined&&root?.stageLifecycleSupported!==true)throw Error('Сервер не подтвердил этап заказа.');
+  const order=stage===undefined?root:orderListDocument(root,stage);
   if (!order || statuses.length && !statuses.includes(order.status)) {
     throw new Error('Сервер не подтвердил состояние закупочного заказа.');
   }
@@ -400,7 +403,7 @@ export async function createInventoryPurchaseOrder(value) {
 
 
 function verifyPurchaseOrderLines(payload, orderId, requested, statuses=['formed']) {
-  const saved = verifyOrderState(payload, orderId, statuses);
+  const saved = verifyOrderState(payload, orderId, statuses, requested?.stage);
   if(requested?.supplier!=null&&String(saved.supplier||'')!==String(requested.supplier))
     throw Error('Сервер не подтвердил контрагента заказа.');
   const expected = Array.isArray(requested?.lines) ? requested.lines : [];
@@ -526,7 +529,7 @@ export async function payInventoryPurchaseOrder(orderId, value) {
   return inventoryRequest(`${purchaseOrderPath(orderId)}/pay`, {
     method: 'POST', body: JSON.stringify(value),
     verifySnapshot: payload => {
-      const order = verifyOrderState(payload, orderId, ['paid', 'received']);
+      const order = verifyOrderState(payload, orderId, ['paid', 'received'], value.stage);
       if (!order.financeOperationId) throw new Error('Сервер не подтвердил финансовую операцию.');
       if(value.supplierInvoiceNumber&&order.supplierInvoiceNumber!==value.supplierInvoiceNumber)
         throw new Error('Номер счёта не подтверждён. Проверьте заказ перед повтором оплаты.');
@@ -534,12 +537,12 @@ export async function payInventoryPurchaseOrder(orderId, value) {
   });
 }
 
-export async function cancelInventoryPurchaseOrderPayment(orderId, financeOperationId) {
+export async function cancelInventoryPurchaseOrderPayment(orderId, financeOperationId, scope={}) {
   return inventoryRequest(`${purchaseOrderPath(orderId)}/cancel-payment`, {
-    method:'POST', body:JSON.stringify({financeOperationId}),
+    method:'POST', body:JSON.stringify({financeOperationId,...scope}),
     verifySnapshot: payload=>{
-      const order=verifyOrderState(payload,orderId,['formed']);
-      if(order.financeOperationId||order.paidAt)throw new Error('Сервер не подтвердил отмену оплаты.');
+      const order=verifyOrderState(payload,orderId,['formed'],scope.stage);
+      if(order.financeOperationId||order.paidAt||scope.receiptMovementId&&payload.movements?.some(row=>row.movementId===scope.receiptMovementId))throw new Error('Сервер не подтвердил отмену оплаты.');
     },
   });
 }
@@ -623,11 +626,18 @@ export function recoverPurchaseOrderReplacement(orderId,revision) {
   });
 }
 
-export function receiveReconciledInventoryOrder(orderId,{receivedAt,storageLocationId,discrepancies,expectedUpdatedAt}) {
+export function receiveReconciledInventoryOrder(orderId,{receivedAt,storageLocationId,discrepancies,expectedUpdatedAt,stage,financeOperationId}) {
   return inventoryRequest(`${purchaseOrderPath(orderId)}/receive`, {
-    method:'POST',body:JSON.stringify({receivedAt,storageLocationId,discrepancies,expectedUpdatedAt}),
+    method:'POST',body:JSON.stringify({receivedAt,storageLocationId,discrepancies,expectedUpdatedAt,...(stage===undefined?{}:{stage,financeOperationId})}),
     verifySnapshot:payload=>{
-      const order=verifyOrderState(payload,orderId,['received']);
+      const order=verifyOrderState(payload,orderId,['received'],stage);
+      if(stage!==undefined){
+        const root=verifyOrderState(payload,orderId);
+        if(!order.receiptDetails?.differences?.length||orderListState(root,stage)?.receiptTargetStage!==stage+1||
+          !orderListDocument(root,stage+1)?.lines?.length)
+          throw Error('Сервер не подтвердил недовоз в следующем списке.');
+        return;
+      }
       if(!order.receiptDetails?.differences?.length||!order.followUpOrderId||
         !payload.orders?.some(row=>row.orderId===order.followUpOrderId&&row.parentOrderId===orderId))
         throw Error('Сервер не подтвердил приёмку и допзаказ. Обновите список перед повтором.');
@@ -635,16 +645,16 @@ export function receiveReconciledInventoryOrder(orderId,{receivedAt,storageLocat
   });
 }
 
-export async function receiveInventoryPurchaseOrder(orderId, receivedAt, allocations, rejections = []) {
+export async function receiveInventoryPurchaseOrder(orderId, receivedAt, allocations, rejections = [], scope={}) {
   // The purchase receipt always uses explicit location allocations.
   // The former unscoped path must not remain available through Professional.
   if (!Array.isArray(allocations) || !Array.isArray(rejections)) {
     throw new Error('Для получения заказа обязательно распределение по складам.');
   }
   return inventoryRequest(`${purchaseOrderPath(orderId)}/receive`, {
-    method: 'POST', body: JSON.stringify({ receivedAt, allocations, rejections }),
+    method: 'POST', body: JSON.stringify({ receivedAt, allocations, rejections, ...scope }),
     verifySnapshot: payload => {
-      const order = verifyOrderState(payload, orderId, ['received']);
+      const order = verifyOrderState(payload, orderId, ['received'], scope.stage);
       if (!order.receiptMovementId && !rejections.length) throw new Error('Сервер не подтвердил приход.');
       if (rejections.length) {
         const claims = Array.isArray(payload?.supplierClaims) ? payload.supplierClaims : [];

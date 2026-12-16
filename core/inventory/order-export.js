@@ -1,9 +1,9 @@
 import { button, modal, mountModal } from '../../ui/ui.js';
 import { apiRequest } from '../auth.js';
 
-async function orderExportFile(orderId, orderNumber, format) {
+async function orderExportFile(orderId, orderNumber, format, stage) {
   const response = await apiRequest(
-    '/inventory/orders/' + encodeURIComponent(orderId) + '/export/' + format,
+    '/inventory/orders/' + encodeURIComponent(orderId) + '/export/' + format + (stage===undefined?'':'?stage='+encodeURIComponent(stage)),
     { timeoutMs: 60000 },
   );
   if (!response.ok) {
@@ -35,7 +35,7 @@ function saveOrderExportFile(file) {
 // Order documents go to a recipient, not to the catalog import/export menu.
 export const ORDER_SHARE_ICON='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3m-4 4 4-4 4 4M7 10H5v11h14V10h-2"/></svg>';
 
-export function openInventoryOrderExportMenu(anchor, orderId, orderNumber) {
+export function openInventoryOrderExportMenu(anchor, orderId, orderNumber, stage) {
   const panel=mountModal(anchor,modal('<div class="people-action-menu">'+
     button('PDF',{variant:'secondary',data:'data-order-export-format="pdf"'})+
     button('Excel',{variant:'secondary',data:'data-order-export-format="xlsx"'})+
@@ -49,7 +49,7 @@ export function openInventoryOrderExportMenu(anchor, orderId, orderNumber) {
   let busy=false;
   const getFile=format=>{
     if(files.has(format))return Promise.resolve(files.get(format));
-    if(!pending.has(format))pending.set(format,orderExportFile(orderId,orderNumber,format)
+    if(!pending.has(format))pending.set(format,orderExportFile(orderId,orderNumber,format,stage)
       .then(file=>{files.set(format,file);return file;}).finally(()=>pending.delete(format)));
     return pending.get(format);
   };

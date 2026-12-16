@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {supportsDraftList,orderListRows,orderListChanges,orderListStages,orderListEntries,matchesOrderListStatus} from '../../core/inventory/order-list-formation.js';
+import {supportsDraftList,orderListRows,orderListChanges,orderListStages,orderListEntries,matchesOrderListStatus,orderListDocument} from '../../core/inventory/order-list-formation.js';
 const root={orderId:'stable-order',status:'formed',draftListSupported:true,updatedAt:'revision',lines:[
   {lineId:'same-01',itemId:'colour',packages:1,packPrice:0,availability:'active'},
   {lineId:'same-02',itemId:'gloves',packages:10,packPrice:350,availability:'deferred'},
@@ -51,3 +51,21 @@ assert.deepEqual(orderListEntries(root,'000001').map(row=>row.stage),[0,1]);
 assert.match(orders,/data-order-list-stage/);
 assert.match(orders,/null,Number\(node.dataset.orderListStage\)/);
 console.log('PASS: V2 direct rows with one order ID, independent totals, and unpaid filter');
+
+const lifecycle={...tiered,stageLifecycleSupported:true,stageLifecycle:[
+  {stage:0,status:'paid',supplierInvoiceNumber:'Тест 10B',financeOperationId:'expense-0'},
+]};
+assert.deepEqual(orderListEntries(lifecycle,'000001').map(row=>[row.number,row.status]),[
+  ['000001','paid'],['000001-01','formed'],['000001-02','formed'],
+]);
+assert.equal(orderListDocument(lifecycle,0).status,'paid');
+assert.equal(orderListDocument(lifecycle,0).financeOperationId,'expense-0');
+assert.deepEqual(orderListDocument(lifecycle,1).lines.map(row=>row.lineId),['same-02']);
+assert.equal(orderListDocument(lifecycle,1).status,'formed');
+const received={...lifecycle,stageLifecycle:[{...lifecycle.stageLifecycle[0],
+  status:'received',receiptTargetStage:1,receiptMovementId:'receipt-0'}]};
+assert.deepEqual(orderListEntries(received,'000001').map(row=>[row.number,row.status]),[
+  ['000001','received'],['000001-01-01','formed'],['000001-02','formed'],
+]);
+assert.deepEqual(orderListEntries({...received,stageLifecycle:[]},'000001').map(row=>row.number),['000001','000001-01','000001-02']);
+assert.equal(orderListEntries(received,'000001').every(row=>row.orderId===root.orderId),true);

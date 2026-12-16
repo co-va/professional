@@ -13,7 +13,8 @@ export function createOrderExportHandler({ coreOrigin = process.env.PROFESSIONAL
     throw new Error('Invalid Core origin');
   }
   return async function handleOrderExport(req, res) {
-    const match = /^\/inventory\/orders\/([^/?#]+)\/export\/([^/?#]+)$/.exec(req.url || '');
+    const requestUrl=new URL(req.url||'/',origin);
+    const match = /^\/inventory\/orders\/([^/?#]+)\/export\/([^/?#]+)$/.exec(requestUrl.pathname);
     if (!match) return false;
     if (req.method !== 'GET') {
       res.setHeader('Allow', 'GET');
@@ -34,7 +35,16 @@ export function createOrderExportHandler({ coreOrigin = process.env.PROFESSIONAL
     }
     try {
       // Core verifies the actual user's token and tenant before reading any order.
-      const upstream = await fetchImpl(new URL('/inventory/orders/' + encodeURIComponent(orderId) + '/export-data', origin), {
+      const readUrl=new URL('/inventory/orders/' + encodeURIComponent(orderId) + '/export-data', origin);
+      if(requestUrl.searchParams.has('stage')){
+        const stages=requestUrl.searchParams.getAll('stage');
+        if(stages.length!==1||!/^(0|[1-9]\d{0,9})$/.test(stages[0])||Number(stages[0])>2147483647){
+          json(res,400,'Некорректный список заказа.');
+          return true;
+        }
+        readUrl.searchParams.set('stage',stages[0]);
+      }
+      const upstream = await fetchImpl(readUrl, {
         method: 'GET', headers: { authorization, accept: 'application/json' },
         redirect: 'error', signal: AbortSignal.timeout(20000), cache: 'no-store',
       });
@@ -54,7 +64,7 @@ export function createOrderExportHandler({ coreOrigin = process.env.PROFESSIONAL
       const render = renderOrder || (await import('./order-export.mjs'))[format === 'xlsx' ? 'excel' : 'pdf'];
       const bytes = await (renderOrder ? render(order, format) : render(order));
       if (!Buffer.isBuffer(bytes) || !bytes.length) throw new Error('Empty export');
-      const label = typeof order.displayNumber==='string'&&/^\d+(?:-\d{2,})?$/.test(order.displayNumber)
+      const label = typeof order.displayNumber==='string'&&/^\d+(?:-\d{2,}){0,2}$/.test(order.displayNumber)
         ?order.displayNumber:orderId.replaceAll('-', '').slice(0, 12).toUpperCase().replace(/[^A-Z0-9_]/g, '_');
       res.setHeader('Content-Type', TYPES[format]);
       res.setHeader('Content-Disposition', 'attachment; filename="zakaz_' + label + '.' + format + '"');
