@@ -1206,7 +1206,8 @@ function stockTableField(item,key,criteria=inventoryCriterionGroups(),context=it
     const options=['г','мл','шт.'].filter(unit=>stockUnit==='шт.'||unit===stockUnit||unit===stockTableExpenseUnit(item));
     return {value:canonicalInventoryUnit(item.consumeUnit)||'',kind:'choice',field:key,options:[{value:'',label:'Не указано'},...options.map(unit=>({value:unit,label:unit}))]};
   }
-  const unit=stockTableExpenseUnit(context);
+  const stockMeasure=canonicalInventoryUnit(context.unit);
+  const unit=stockTableExpenseUnit(context)||(['г','мл','шт.'].includes(stockMeasure)?stockMeasure:'');
   if(key==='grossMass'){
     const stockUnit=canonicalInventoryUnit(item.unit);
     const measure=canonicalInventoryUnit(context.consumeUnit)||canonicalInventoryUnit(context.nominalUnit)||stockUnit;

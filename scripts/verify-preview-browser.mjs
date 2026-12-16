@@ -7241,6 +7241,7 @@ try {
   assert.deepEqual(bulkStockWrites,[[{itemId:'smoke-stock-a',patch:{category:'Краситель'}},{itemId:'smoke-stock-b',patch:{category:'Краситель'}}]]);
   assert.ok(expectedStockGeometry(mobileStockRects),'Mobile Apply aligns with Back, square controls are below: '+JSON.stringify(mobileStockRects));
   console.log('PASS: top Stock selection menu applies one criterion to both selected items using the existing Core batch');
+  await stockZ2.locator('[data-inventory-company-search]').fill('Тест');
   await stockZ2.locator('[data-stock-item-check="smoke-stock-b"]').uncheck();
   await stockZ2.locator('[data-stock-item-check="smoke-stock-a"]').uncheck();
   await stockZ2.locator('[data-stock-item-check="smoke-stock-mass"]').check();

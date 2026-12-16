@@ -3,7 +3,6 @@
 import {stockPackPieces,stockCardCurrentExpense} from './stock-item-editor.js';
 import {INVENTORY_TOTAL_SCOPE,inventoryDisplayBalance} from './stock-targets.js';
 import {isWeighedInventoryItem} from './completeness.js';
-import {canonicalInventoryUnit} from './stock-movement-quantity.js';
 
 const number=value=>value==null||value===''||!Number.isFinite(Number(value))?null:Number(value);
 const positive=value=>number(value)>0?Number(value):null;
@@ -11,15 +10,16 @@ const moneyRound=value=>Math.round((value+Number.EPSILON)*100)/100;
 export const stockTablePrimaryOffer=item=>(item.supplierOffers||[]).find(offer=>item.primaryOfferId&&String(offer.offerId)===String(item.primaryOfferId))||null;
 // Legacy receipt default, identical to the card; no write on display.
 export function stockTableReceiptUnit(item){
-  const receipt=canonicalInventoryUnit(item.receiptUnit), stock=canonicalInventoryUnit(item.unit);
-  if(['шт.','уп.'].includes(receipt))return receipt;
-  if(stock==='уп.')return 'уп.';
-  return ['г','мл','шт.'].includes(stock)?'шт.':'';
+  if(['шт.','уп.'].includes(item.receiptUnit))return item.receiptUnit;
+  if(item.unit==='уп.')return 'уп.';
+  return ['г','гр','гр.','грамм','граммы','мл','шт.'].includes(item.unit)?'шт.':'';
 }
 export function stockTableExpenseUnit(item){
-  if(stockTableReceiptUnit(item)==='уп.')return 'шт.';
-  const stored=[item.consumeUnit,item.nominalUnit,item.grossWeight!=null?'г':null,item.unit];
-  return stored.map(canonicalInventoryUnit).find(unit=>['г','мл','шт.'].includes(unit))||'';
+  if(item.receiptUnit==='уп.')return 'шт.';
+  return ['г','мл','шт.'].find(unit=>unit===item.consumeUnit)
+    ||['г','мл','шт.'].find(unit=>unit===item.nominalUnit)
+    ||(item.grossWeight!=null?'г':'')
+    ||(['г','мл','шт.'].includes(item.unit)?item.unit:'');
 }
 export function stockTableContent(item){
   const unit=stockTableExpenseUnit(item);
@@ -30,11 +30,11 @@ export function stockTableContent(item){
   if(unit==='г'){
     const gross=number(item.grossWeight),tare=number(item.tareWeight);
     const calculated=gross!=null&&tare!=null&&gross>tare?Math.round((gross-tare)*1000)/1000:null;
-    const nominal=canonicalInventoryUnit(item.nominalUnit)==='г'?positive(item.nominalQuantity):null;
+    const nominal=item.nominalUnit==='г'?positive(item.nominalQuantity):null;
     const net=calculated??nominal??positive(item.netPackageWeight);
     return {unit,gross,net,tare};
   }
-  const nominal=canonicalInventoryUnit(item.nominalUnit)===unit?positive(item.nominalQuantity):null;
+  const nominal=item.nominalUnit===unit?positive(item.nominalQuantity):null;
   const amount=nominal??(unit==='шт.'&&item.receiptUnit==='шт.'?1:null);
   return {unit,gross:amount,net:amount,tare:null};
 }
