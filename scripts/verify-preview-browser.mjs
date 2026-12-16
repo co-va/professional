@@ -1596,6 +1596,33 @@ try {
     await shell.locator('[data-v2-secondary-item="'+section+'"]').click({timeout:15000});
   };
   await openMobileWarehouseSection('orders');
+  {
+    const {default:ExcelJS}=await import('exceljs');
+    const excel=page.locator('[data-orders-excel]');
+    await excel.click();
+    const dl=page.waitForEvent('download');
+    await page.locator('[data-orders-excel-action="template"]').click();
+    const downloaded=await dl;
+    assert.equal(downloaded.suggestedFilename(),'Заказы-шаблон.xlsx');
+    const workbook=new ExcelJS.Workbook();
+    await workbook.xlsx.readFile(await downloaded.path());
+    const sheet=workbook.getWorksheet('Заказы');
+    assert.equal(sheet.getCell('D1').value,'Номер счёта');
+    assert.equal(sheet.rowCount,1);
+    sheet.addRow(['А',new Date('2026-11-12'),'Поставщик Excel','00081','13.11.2026','Карта','Т-01','','Краситель',2,950]);
+    sheet.addRow(['А','12.11.2026','Поставщик Excel','00081','13.11.2026','Карта','Т-02','','Оксид',1,560]);
+    await excel.click();
+    const pick=page.waitForEvent('filechooser');
+    await page.locator('[data-orders-excel-action="import"]').click();
+    await (await pick).setFiles({name:'История.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:Buffer.from(await workbook.xlsx.writeBuffer())});
+    const review=page.locator('[data-orders-excel-review]');
+    await review.getByText('В файле заказов: 1 · позиций: 2',{exact:true}).waitFor();
+    assert.match(await review.textContent(),/00081.*Карта/);
+    assert.match(await review.textContent(),/не записаны/);
+    await page.locator('.v2-layer--standard:has([data-orders-excel-review]) [data-v2-q-close]').click();
+    await review.waitFor({state:'hidden',timeout:3000});
+    console.log('PASS: Orders Excel uses the shared exchange menu, downloads a valid template and checks compressed grouped orders without writing inventory or payments');
+  }
   combinedFixture=true;
   const combinedA=smokeStock.items.find(item=>item.itemId==='smoke-stock-a');
   const combinedB=smokeStock.items.find(item=>item.itemId==='smoke-stock-b');
