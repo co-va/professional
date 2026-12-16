@@ -2150,9 +2150,9 @@ function openManufacturerStock(root, manufacturer, groupContext = null) {
     {kind:'bulk',data:'data-stock-selected-action',aria:'Редактор'},
     ...(stockOperationChoices().length?[{label:OPERATIONS_MENU_ICON,className:'v2-desktop-tool-icon',data:'data-stock-operations',aria:'Действия',popup:true}]:[]),
     {label:ADD_ICON,variant:'primary',className:'v2-desktop-tool-primary',data:'data-inventory-add-item',aria:'Добавить позицию'},
-  ]):setV2ZHeaderRows(layer, ['<div class="ui-header-action-stack"><div class="ui-header-actions">'+infoMarkup+
+  ]):setV2ZHeaderRows(layer, ['<div class="ui-header-action-stack stock-selection-toolbar"><div class="ui-header-actions stock-selection-main-row">'+infoMarkup+
       button('Применить',{variant:'primary',data:'data-stock-table-save hidden'})+
-      button(BULK_ICON,{variant:'secondary',data:'data-stock-selected-action',aria:'Редактор'})+
+      '</div><div class="ui-header-actions stock-selection-square-row">'+button(BULK_ICON,{variant:'secondary',data:'data-stock-selected-action',aria:'Редактор'})+
       (stockOperationChoices().length?button(OPERATIONS_MENU_ICON,{variant:'secondary',data:'data-stock-operations aria-haspopup="dialog"',aria:'Действия'}):'')+
       button(ADD_ICON,{data:'data-inventory-add-item',aria:'Добавить позицию'})+'</div><div class="ui-header-query">'+
       stockSearchField('', 'data-inventory-company-search')+
@@ -2178,6 +2178,7 @@ function openManufacturerStock(root, manufacturer, groupContext = null) {
     if(saveButton){
       const label=state.showSave?'Сохранить':'Применить';
       saveButton.hidden=!state.showSave&&!state.showApply;
+      if(!desktop)layer.toggleAttribute('data-stock-selection-active',!saveButton.hidden);
       saveButton.disabled=tableEdit.busy;
       saveButton.textContent=label;
       saveButton.setAttribute('aria-label',label);

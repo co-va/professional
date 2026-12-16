@@ -1329,6 +1329,13 @@ try {
   assert.equal(movementWrite,null,'Viewing the stock price and card never creates a movement');
   console.log('PASS: actual-only purchase in real stock table and opened Q, 16 per g, no writes');
   await stockZ2.locator('[data-stock-item-check="smoke-stock-a"]').check();
+  const desktopStockApply=stockZ2.locator('[data-stock-table-save]');
+  await desktopStockApply.waitFor({state:'visible'});
+  assert.equal(await desktopStockApply.evaluate(node=>getComputedStyle(node).backgroundColor),'rgb(224, 214, 214)');
+  assert.ok(await desktopStockApply.evaluate(node=>{
+    const edit=node.parentElement.querySelector('[data-stock-selected-action]').getBoundingClientRect(),apply=node.getBoundingClientRect();
+    return edit.left>=apply.right-1&&Math.abs(edit.top-apply.top)<2;
+  }),'Desktop Apply precedes the square buttons in the same row');
   stockMenu=await checkStockMenus(true);
   await stockMenu.locator('[data-stock-operation="order"]').click();
   await stockOrderQ.waitFor({state:'visible'});
@@ -7186,6 +7193,13 @@ try {
   await selectedStock.waitFor({state:'visible'});
   assert.equal(await selectedStock.innerText(),'Применить');
   assert.equal(await selectedStock.evaluate(node=>Boolean(node.closest('[data-v2-z-header]'))),true,'Apply is in the top toolbar');
+  await page.waitForFunction(()=>{
+    const layer=document.querySelector('.inventory-manufacturer-z[data-stock-selection-active]');
+    const a=layer?.querySelector('[data-stock-table-save]')?.getBoundingClientRect();
+    const back=layer?.querySelector('[data-v2-z-dismiss]')?.getBoundingClientRect();
+    const squares=layer?.querySelector('.stock-selection-square-row')?.getBoundingClientRect();
+    return a?.width&&back?.width&&squares?.width&&Math.abs((a.top+a.bottom)-(back.top+back.bottom))<4&&squares.top>=a.bottom-1;
+  });
   assert.equal(await stockZ2.locator('[data-stock-selected-delete],[data-inline-editor-bulk]').count(),0,'No floating footer actions');
   await selectedStock.click();
   const stockSelection=page.locator('[data-stock-selection-menu]');
