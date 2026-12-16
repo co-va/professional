@@ -78,6 +78,7 @@ export function openReturnToSupplierQ({ current, orderId, layer, onSaved }) {
       try{
         await returnInventoryPurchaseOrderToSupplier(orderId,{
           returnId,storageLocationId:location,lines,
+          ...(saved.stageLifecycleScoped?{stage:saved.stage,receiptMovementId:saved.receiptMovementId}:{}),
         });
         popup.v2Close?.();onSaved();
       }catch(cause){

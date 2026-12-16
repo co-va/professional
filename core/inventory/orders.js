@@ -2313,7 +2313,7 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null, initialStage=0)
       const stage=Number(target);
       if(busy||!layer.isConnected||stage===draftListView||
         !orderListStages(rootOrder().lines,draftListView).includes(stage))return;
-      if(current()?.stageLifecycleScoped&&(dirty()||receivingEdits.size)){
+      if(current()?.stageLifecycleScoped&&(openedDraftSignature()!==openedDraftBaseline&&dirty()||receivingEdits.size)){
         showError('Сначала сохрани правки выбранного списка.');return;
       }
       draftListView=stage;showError('');
