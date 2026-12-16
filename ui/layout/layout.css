@@ -191,3 +191,5 @@
   border-color: var(--desktop-table-header-bg, #e0d6d6);
   color: var(--desktop-table-header-ink, #41484f);
 }
+
+.inventory-manufacturer-z [data-stock-table-save][hidden] { display: none !important; }
