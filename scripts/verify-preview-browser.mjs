@@ -1607,17 +1607,33 @@ try {
     const workbook=new ExcelJS.Workbook();
     await workbook.xlsx.readFile(await downloaded.path());
     const sheet=workbook.getWorksheet('Заказы');
-    assert.equal(sheet.getCell('D1').value,'Номер счёта');
-    assert.equal(sheet.rowCount,1);
-    sheet.addRow(['А',new Date('2026-11-12'),'Поставщик Excel','00081','13.11.2026','Карта','Т-01','','Краситель',2,950]);
-    sheet.addRow(['А','12.11.2026','Поставщик Excel','00081','13.11.2026','Карта','Т-02','','Оксид',1,560]);
+    assert.equal(sheet.getCell('C1').value,'Номер счёта');
+    assert.equal(sheet.getCell('A5').value,'Артикул');
+    assert.equal(sheet.getCell('D5').value,'Цена за ед., ₽');
+    assert.equal(sheet.getCell('A5').fill.fgColor.argb,'FF303238');
+    assert.equal(sheet.getCell('D5').font.color.argb,'FFFFFFFF');
+    assert.equal(sheet.columnCount,4,'The input template has only four columns');
+    sheet.getCell('A2').value=new Date('2026-11-12');
+    sheet.getCell('B2').value='Поставщик Excel';
+    sheet.getCell('C2').value='00081';
+    sheet.getCell('A4').value='13.11.2026';
+    sheet.getCell('B4').value='Карта';
+    sheet.getRow(6).values=['Т-01','',2,950];
+    sheet.getRow(7).values=['','Оксид',1];
+    sheet.getRow(12).values=['Дата заказа','Поставщик','Номер счёта'];
+    sheet.getRow(13).values=['21.11.2026','Второй поставщик'];
+    sheet.getRow(14).values=['Дата оплаты','Кошелёк','Примечание'];
+    sheet.getRow(16).values=['Артикул','Наименование','Количество','Цена за ед., ₽'];
+    sheet.getRow(17).values=['Т-03','',1];
     await excel.click();
     const pick=page.waitForEvent('filechooser');
     await page.locator('[data-orders-excel-action="import"]').click();
     await (await pick).setFiles({name:'История.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:Buffer.from(await workbook.xlsx.writeBuffer())});
     const review=page.locator('[data-orders-excel-review]');
-    await review.getByText('В файле заказов: 1 · позиций: 2',{exact:true}).waitFor();
+    await review.getByText('В файле заказов: 2 · позиций: 3',{exact:true}).waitFor();
     assert.match(await review.textContent(),/00081.*Карта/);
+    assert.match(await review.textContent(),/Второй поставщик/);
+    assert.doesNotMatch(await review.textContent(),/Строк с ошибками/);
     assert.match(await review.textContent(),/не записаны/);
     await page.locator('.v2-layer--standard:has([data-orders-excel-review]) [data-v2-z-dismiss]:visible').click();
     await review.waitFor({state:'hidden',timeout:3000});
@@ -1629,7 +1645,38 @@ try {
     const orderExport=new ExcelJS.Workbook();
     await orderExport.xlsx.readFile(await exported.path());
     assert.ok(orderExport.getWorksheet('Заказы').rowCount>1,'Excel export includes listed order lines');
-    console.log('PASS: Orders Excel uses the shared exchange menu, downloads a valid template and checks compressed grouped orders without writing inventory or payments');
+    console.log('PASS: Orders Excel uses the shared exchange menu, downloads a valid template and checks compressed order blocks without writing inventory or payments');
+  }
+  {
+    let photoReads=0, applyCalls=0;
+    await page.route('**/api/professional/inventory/invoice-photo',async route=>{
+      photoReads++;
+      assert.equal(route.request().method(),'POST');
+      assert.match(route.request().headers().authorization,/^Bearer /);
+      assert.match(route.request().postDataJSON().photo,/^data:image\/png;base64,/);
+      await route.fulfill({json:{draft:{supplier:'Поставщик фото',number:'00081',date:'2024-11-06',
+        total:29950,expectedRows:2,rows:[{article:'SKU184',packages:2,price:139.75},{article:'SKU192',packages:1,price:null}]}}});
+    });
+    await page.route('**/inventory/orders/history-import',route=>route.fulfill({status:404,json:{}}));
+    await page.route('**/inventory/orders/history-import/apply',route=>{applyCalls++;return route.abort();});
+    await page.locator('[data-orders-excel]').click();
+    const picker=page.waitForEvent('filechooser');
+    await page.locator('[data-orders-excel-action="import"]').click();
+    await (await picker).setFiles({name:'Счёт.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aZ1sAAAAASUVORK5CYII=','base64')});
+    const form=page.locator('[data-order-photo-form]');
+    await form.waitFor();
+    assert.equal(await form.locator('[name="number"]').inputValue(),'00081');
+    assert.equal(await form.locator('[data-order-photo-row]').count(),2);
+    await form.getByRole('button',{name:'Проверить заказ'}).click();
+    await form.getByText('Сумма строк не совпадает со счётом.',{exact:false}).waitFor();
+    await form.locator('[name="price"]').nth(1).fill('20');
+    await form.getByRole('button',{name:'Проверить заказ'}).click();
+    await page.getByText('Черновик проверен. Оплата и поступление не записаны.').waitFor();
+    assert.equal(photoReads,1);
+    assert.equal(applyCalls,0);
+    await page.locator('.v2-layer--standard:has([data-order-photo-form]) [data-v2-z-dismiss]:visible').click();
+    await form.waitFor({state:'hidden',timeout:3000});
+    console.log('PASS: an iPhone user chooses a photo, checks a draft and fixes the missing price without writing an order or any stock/finance facts');
   }
   combinedFixture=true;
   const combinedA=smokeStock.items.find(item=>item.itemId==='smoke-stock-a');

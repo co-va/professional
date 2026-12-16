@@ -7,7 +7,7 @@ permissions:
 jobs:
   recognition:
     runs-on: ubuntu-24.04
-    timeout-minutes: 8
+    timeout-minutes: 11
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -15,7 +15,7 @@ jobs:
           node-version: 24
       - name: Validate the app includes the invoice workflow
         run: |
-          npm install --no-audit --no-fund --no-save esbuild@0.25.12
+          npm install --no-audit --no-fund --no-save esbuild@0.25.12 playwright@1.56.1
           node scripts/build-web.mjs
       - name: Recognize a synthetic invoice and check the isolated HTTP route
         run: |
@@ -23,3 +23,11 @@ jobs:
           sudo apt-get install -y --no-install-recommends imagemagick tesseract-ocr tesseract-ocr-eng tesseract-ocr-rus fonts-dejavu-core
           if ! command -v magick >/dev/null; then ln -s "$(command -v convert)" "$RUNNER_TEMP/magick"; export PATH="$RUNNER_TEMP:$PATH"; fi
           node --test backend/inventory/invoice-photo.test.mjs
+      - name: Verify the iPhone photo picker and form on a local Professional build
+        run: |
+          npx playwright install chromium
+          (cd dist && python3 -m http.server 3000 --bind 127.0.0.1) &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          until curl -fsS http://127.0.0.1:3000/ >/dev/null; do sleep 1; done
+          node scripts/verify-preview-browser.mjs http://professional-volokovykh.msk1.amvera.tech:3000/ --local
