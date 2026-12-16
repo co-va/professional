@@ -52,3 +52,10 @@ input[type="search"],.field input[type="search"],.v2-app .field input[type="sear
 .form-grid--two>.field{min-width:0}
 .form-grid--two>[data-date-picker]>span:empty{display:none}
 .form-grid--two>[data-date-picker] .ui-select__value{white-space:nowrap;overflow:hidden;text-overflow:clip}
+
+/* Read-only values can wrap without truncating, unlike a single-line input. */
+.ui-field-readonly-text{
+  display:block;box-sizing:border-box;min-height:var(--ui-field-height);padding:10px 12px;
+  border:1px solid var(--border);background:var(--surface-soft);color:var(--text);font-size:16px;
+  white-space:normal;overflow-wrap:anywhere;
+}
