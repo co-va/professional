@@ -347,7 +347,7 @@ try {
     ...(timelineFixture?[{id:'smoke-price-later',filename:'2026.xlsx',effectiveFrom:'2026-02-01',revision:3,parserStatus:'READY'}]:[]),
   ];
   const criteriaWrites=[];
-  const catalogWrites=[];
+  const catalogWrites=[],supplierCodeWrites=[];
   const previewRecords=()=>[{id:'smoke-recipe-record',date:'2026-01-02',from:'10:00',to:'11:00',person:{key:'smoke-movement-person',uei:'T003',name:'Тестовый клиент'},procedures:[{id:'smoke-movement-procedure',name:'Тестовая процедура'},{id:'smoke-haircut',name:'Стрижка'}],consumablesPosted:true,consumableTemplates:[{procedureId:'smoke-movement-procedure',groups:[{name:'Корни',items:[{itemId:'smoke-stock-a',quantity:10,unit:'г'}]},{name:'Своя формула',items:[{itemId:'smoke-stock-a',quantity:20,unit:'г'}]}]}]},...journalTestRecords];
   const previewAssets=new Map();
   const routeFixture=async r=>{
@@ -522,6 +522,11 @@ try {
         return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({records:previewRecords(),recordEvents:priceRecordEvents()})});
       }
       if(url.pathname.includes('/inventory/criteria')&&r.request().method()!=='GET')criteriaWrites.push(r.request().method());
+      if(url.pathname.endsWith('/inventory/counterparties/smoke-company/catalog/link-codes')&&r.request().method()==='POST'){
+        const {links}=r.request().postDataJSON();supplierCodeWrites.push(...links);
+        assert.deepEqual(links,[{rowId:'smoke-catalog-b',code:'CHI-BL-2026-454RUS'}]);
+        return r.fulfill({status:200,json:{links:links.map(link=>({...link,itemId:'smoke-stock-a',offerId:'smoke-check-supplier-link'}))}});
+      }
       if(/\/inventory\/counterparties\/smoke-company\/catalog\/smoke-catalog-[abc]$/.test(url.pathname)&&r.request().method()==='PUT'){
         const patch=r.request().postDataJSON();catalogWrites.push(patch);
         const row=companyCatalogRows.find(item=>item.id===url.pathname.split('/').at(-1));Object.assign(row,patch);
@@ -2675,6 +2680,7 @@ try {
   await checkCounterpartyAppearance();
   const mobileSupplier=page.locator('[data-counterparty-open="smoke-company"]');
   await mobileSupplier.waitFor({state:'visible',timeout:20000});
+  Object.assign(companyCatalogRows[0],{appliedDiscountPercent:15,effectivePrice:85});
   await mobileSupplier.click();
   const mobileCatalog=page.locator('[data-v2-z-layer].stock-supplier-catalog-z');
   const mobileCatalogSearch=mobileCatalog.locator('[data-v2-z-header] [name="stockSupplierSearch"]');
@@ -2752,6 +2758,17 @@ try {
   const supplierProductFields=dialog=>dialog.locator('[data-company-catalog-edit-form]').evaluate(form=>Object.fromEntries(new FormData(form)));
   const mobileSupplierFields=await supplierProductFields(mobileProduct);
   assert.equal(mobileSupplierFields.name,'Гель');
+  assert.equal(mobileSupplierFields.manufacturer,'Марка А','Use the supplier brand in the single Manufacturer field');
+  assert.equal(await mobileProduct.locator('[name="brand"]').count(),0);
+  assert.equal(await mobileProduct.locator('input[name="code"]').inputValue(),'');
+  assert.equal(await mobileProduct.locator('[name="linkedShortName"]').isEnabled(),false);
+  assert.equal(await mobileProduct.locator('[name="supplierNote"]').getAttribute('placeholder'),'Не указано');
+  const sameSupplierRow=async(dialog,label,selectors)=>dialog.getByRole('group',{name:label,exact:true}).evaluate((group,selectors)=>{
+    const boxes=selectors.map(selector=>group.querySelector(selector).closest('.field').getBoundingClientRect());
+    return boxes.every((box,index)=>index===0||box.left>boxes[index-1].right-1&&Math.abs(box.top-boxes[0].top)<2);
+  },selectors);
+  assert.ok(await sameSupplierRow(mobileProduct,'Артикул и штрихкод',['[name="supplierSku"]','[name="barcode"]']));
+  assert.ok(await sameSupplierRow(mobileProduct,'Цена, РРЦ и цена со скидкой',['[name="listPrice"]','[name="retailPrice"]','[data-supplier-product-net]']));
   assert.equal(await mobileProduct.locator('[data-supplier-product-apply]').isVisible(),false,'Opening a record never writes or shows an unused submit action');
   assert.doesNotMatch(await mobileProduct.innerText(),/Критический остаток|Желаемый остаток|Карточка склада/);
   assert.equal(await mobileCatalogRow.locator('[data-company-product-check]').isChecked(),false);
@@ -2893,7 +2910,18 @@ try {
     await entry.click();
     await desktopProduct.waitFor({state:'visible'});
     assert.equal((await supplierProductFields(desktopProduct)).name,'Крем');
-    assert.doesNotMatch(await desktopProduct.innerText(),/Критический остаток|Желаемый остаток|Карточка склада|CHI-BL-2026-454RUS/);
+    assert.equal(await desktopProduct.locator('input[name="code"]').inputValue(),'CHI-BL-2026-454RUS');
+    assert.equal(await desktopProduct.locator('[name="linkedShortName"]').inputValue(),'Тестовый краситель');
+    assert.equal(await desktopProduct.locator('[name="linkedShortName"]').isEnabled(),false);
+    assert.doesNotMatch(await desktopProduct.innerText(),/Критический остаток|Желаемый остаток|Карточка склада/);
+    assert.match(await desktopProduct.locator('[data-supplier-product-discount]').textContent(),/15%/);
+    const netPrice=desktopProduct.locator('[data-supplier-product-net]');
+    assert.match(await netPrice.textContent(),/^85\s*₽/);
+    const editedPrice=desktopProduct.locator('[name="listPrice"]');
+    await editedPrice.fill('200');
+    assert.match(await netPrice.textContent(),/^170\s*₽/,'The total updates using the already applied 15%');
+    await editedPrice.fill('100');
+    assert.equal(await desktopProduct.locator('[data-supplier-product-apply]').isVisible(),false,'Derived fields never dirty the supplier record');
     assert.equal(await page.locator('.inventory-product-overview-q').count(),0,'The linked supplier row does not open a stock card');
     assert.equal(await supplierCheck.isChecked(),false,'Clicking the row does not select it');
     await desktopProduct.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
@@ -2904,6 +2932,12 @@ try {
   assert.deepEqual(await supplierProductFields(desktopProduct),mobileSupplierFields,'Both widths open the same supplier editor');
   const directSave=desktopProduct.locator('[data-supplier-product-apply]');
   assert.equal(await directSave.isVisible(),false);
+  await desktopProduct.locator('input[name="code"]').locator('xpath=ancestor::*[contains(concat(" ",normalize-space(@class)," ")," ui-select ")][1]').locator('[data-ui-select-trigger]').click();
+  const supplierEditorPicker=page.locator('[data-ui-selector]');
+  await supplierEditorPicker.locator('[data-ui-selector-search]').fill('Тестовый краситель');
+  await supplierEditorPicker.locator('[data-ui-select-option][data-value="CHI-BL-2026-454RUS"]').click();
+  assert.equal(await desktopProduct.locator('[name="linkedShortName"]').inputValue(),'Тестовый краситель');
+  assert.equal(supplierCodeWrites.length,0,'Choosing the code remains a draft until Apply');
   await desktopProduct.locator('[name="supplierNote"]').fill('Проверено в редакторе позиции');
   await directSave.waitFor({state:'visible'});
   assert.ok(await directSave.evaluate(node=>Boolean(node.closest('[data-v2-q-header]'))),'Apply uses the shared Q header');
@@ -2912,7 +2946,8 @@ try {
   const savedSupplierRequest=await directWrite;
   assert.deepEqual(savedSupplierRequest.postDataJSON(),{supplierNote:'Проверено в редакторе позиции'});
   await desktopProduct.waitFor({state:'detached'});
-  console.log('PASS: supplier row opens the same single-product editor on desktop and iPhone, and only its checkbox selects it');
+  assert.deepEqual(supplierCodeWrites,[{rowId:'smoke-catalog-b',code:'CHI-BL-2026-454RUS'}]);
+  console.log('PASS: compact supplier form keeps paired fields on one line, uses the saved discount, and saves the selected stock code through the same link owner as the table');
   const companyAction=catalog.locator('[data-company-catalog-bulk]');
   const catalogApply=catalog.locator('[data-stock-supplier-create-selected]');
   assert.equal(await companyAction.isVisible(),false);
