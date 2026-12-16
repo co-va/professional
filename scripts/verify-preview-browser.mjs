@@ -4805,7 +4805,7 @@ try {
   await expenseAction.click();
   await page.waitForFunction(()=>document.querySelector('.record-consumption-q [data-record-consumption-action]')?.textContent==='Редактировать');
   assert.equal(capturedExpense.templates[0].procedureId,'smoke-journal-service','The copied expense saves under the current procedure');
-  assert.equal(capturedExpense[0].groups[0].items[0].quantity,9,'Apply saves the edited quantity on the first press');
+  assert.equal(capturedExpense.templates[0].groups[0].items[0].quantity,9,'Apply saves the edited quantity on the first press');
   assert.equal(capturedExpense.note,'Корни: новая пропорция\nПроверить при следующей окраске');
   assert.equal(await expenseNote.inputValue(),capturedExpense.note);
   assert.equal(await expenseNote.evaluate(node=>node.readOnly),true);
