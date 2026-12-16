@@ -2746,5 +2746,5 @@ html.keyboard-open{--ui-order-end-clearance:var(--v2-z-body-section-gap,20px)}
 
 /* Stacked mobile actions can keep the shared Back control on the first row. */
 [data-v2-z-header][data-v2-first-action-back] > [data-v2-z-dismiss] {
-  top: calc(var(--v2-surface-header-spacing, 12px) + var(--ui-button-height, 36px) / 2) !important;
+  top: var(--v2-z-first-action-center, 30px) !important;
 }

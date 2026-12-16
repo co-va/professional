@@ -171,6 +171,29 @@ export function setV2ZHeaderInline(root, content = '') {
   return slot;
 }
 
+// A nested Z may stack its normal controls below a conditional action.
+// Follow the action's actual center instead of guessing a mobile header offset.
+export function alignV2ZBackToAction(root, action) {
+  const header=resolveZSurface(root)?.querySelector(':scope > [data-v2-z-header]');
+  const back=header?.querySelector(':scope > [data-v2-z-dismiss]');
+  if(!header||!back||!action)return ()=>{};
+  const update=()=>{
+    if(!action.isConnected||action.hidden){header.removeAttribute('data-v2-first-action-back');return;}
+    const r=action.getBoundingClientRect(), h=header.getBoundingClientRect();
+    if(!r.height)return;
+    header.style.setProperty('--v2-z-first-action-center',(r.top+r.height/2-h.top)+'px');
+    header.setAttribute('data-v2-first-action-back','');
+  };
+  const observer=typeof ResizeObserver==='function'?new ResizeObserver(update):null;
+  observer?.observe(header);
+  observer?.observe(action);
+  return ()=>{
+    observer?.disconnect();
+    header.removeAttribute('data-v2-first-action-back');
+    header.style.removeProperty('--v2-z-first-action-center');
+  };
+}
+
 export function clearV2ZHeaderRows(root) {
   const surface = resolveZSurface(root);
   const host = surface?.querySelector?.(':scope > [data-v2-z-header] > [data-v2-z-header-content]');

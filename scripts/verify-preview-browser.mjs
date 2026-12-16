@@ -7193,13 +7193,17 @@ try {
   await selectedStock.waitFor({state:'visible'});
   assert.equal(await selectedStock.innerText(),'Применить');
   assert.equal(await selectedStock.evaluate(node=>Boolean(node.closest('[data-v2-z-header]'))),true,'Apply is in the top toolbar');
-  await page.waitForFunction(()=>{
-    const layer=document.querySelector('.inventory-manufacturer-z[data-stock-selection-active]');
-    const a=layer?.querySelector('[data-stock-table-save]')?.getBoundingClientRect();
-    const back=layer?.querySelector('[data-v2-z-dismiss]')?.getBoundingClientRect();
-    const squares=layer?.querySelector('.stock-selection-square-row')?.getBoundingClientRect();
-    return a?.width&&back?.width&&squares?.width&&Math.abs((a.top+a.bottom)-(back.top+back.bottom))<4&&squares.top>=a.bottom-1;
+  const mobileStockGeometry=()=>stockZ2.evaluate(layer=>{
+    const rect=selector=>{const r=layer.querySelector(selector)?.getBoundingClientRect();return r&&{top:r.top,bottom:r.bottom,width:r.width};};
+    return [rect('[data-stock-table-save]'),rect('[data-v2-z-dismiss]'),rect('.stock-selection-square-row')];
   });
+  const expectedStockGeometry=([a,back,squares])=>a?.width&&back?.width&&squares?.width&&
+    Math.abs((a.top+a.bottom)-(back.top+back.bottom))<4&&squares.top>=a.bottom-1;
+  let mobileStockRects=await mobileStockGeometry();
+  for(let i=0;i<20&&!expectedStockGeometry(mobileStockRects);i++){
+    await page.waitForTimeout(100);mobileStockRects=await mobileStockGeometry();
+  }
+  assert.ok(expectedStockGeometry(mobileStockRects),'Mobile Apply aligns with Back, square controls are below: '+JSON.stringify(mobileStockRects));
   assert.equal(await stockZ2.locator('[data-stock-selected-delete],[data-inline-editor-bulk]').count(),0,'No floating footer actions');
   await selectedStock.click();
   const stockSelection=page.locator('[data-stock-selection-menu]');

@@ -32,7 +32,7 @@ import {
 } from '../../ui/ui.js';
 import { escapeHtml } from '../../ui/utils/escape-html.js';
 import { compactCheck } from '../../ui/selection/check-list.js';
-import { bindDesktopQStickyCatalog, moveDesktopQTool } from '../../ui/v2/z-layout.js';
+import { alignV2ZBackToAction, bindDesktopQStickyCatalog, moveDesktopQTool } from '../../ui/v2/z-layout.js';
 import { canUseCapability } from '../access.js';
 import { bindDesktopTableEnter, syncInlineDirtyCells, inlineEditorMenuFooter, prepareInlineEditorAnchor, bindInlineEditorEnter, mobileInlineTableMarkup, syncMobileInlineTableScroll } from '../../ui/lists/inline-editor.js';
 import {
@@ -2170,6 +2170,7 @@ function openManufacturerStock(root, manufacturer, groupContext = null) {
   const bulkButton=searchRow?.querySelector('[data-stock-selected-action]');
   const editButton=bulkButton;
   const saveButton=searchRow?.querySelector('[data-stock-table-save]');
+  const disposeStockBack=desktop?()=>{}:alignV2ZBackToAction(layer,saveButton);
   let selectionMenu=null;
   const addButton=searchRow?.querySelector('[data-inventory-add-item]');
   const operationsButton=searchRow?.querySelector('[data-stock-operations]');
@@ -2180,7 +2181,6 @@ function openManufacturerStock(root, manufacturer, groupContext = null) {
       saveButton.hidden=!state.showSave&&!state.showApply;
       if(!desktop){
         layer.toggleAttribute('data-stock-selection-active',!saveButton.hidden);
-        layer.querySelector(':scope > [data-v2-z-header]')?.toggleAttribute('data-v2-first-action-back',!saveButton.hidden);
       }
       saveButton.disabled=tableEdit.busy;
       saveButton.textContent=label;
@@ -2599,7 +2599,7 @@ function openManufacturerStock(root, manufacturer, groupContext = null) {
     openStockCreateOptions(root,renderList,defaults,event.currentTarget,manufacturer);
   });
   const closeManufacturer=layer.v2Close?.bind(layer);
-  if(closeManufacturer)layer.v2Close=()=>{if(tableEdit.busy)return;selectionMenu?.close({focus:false});closeManufacturer();};
+  if(closeManufacturer)layer.v2Close=()=>{if(tableEdit.busy)return;selectionMenu?.close({focus:false});disposeStockBack();closeManufacturer();};
   renderList();
   notifyContext();
 }
