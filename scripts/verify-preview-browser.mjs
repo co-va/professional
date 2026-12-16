@@ -1684,14 +1684,17 @@ try {
     const supplier='Поставщик для проверки пересканирования',number='CI-01',date='2026-05-01',orderId='photo-ci-repair';
     const source={supplier,number,date,expectedRows:2,total:100,rows:[{packages:2,price:0},{packages:1,price:1}]};
     const draft={supplier,supplierInvoiceNumber:number,createdAt:date+'T12:00:00',orderId,
-      lines:[{lineId:'scan-0',packages:1,packPrice:0,itemId:'stale-match'},{lineId:'scan-1',packages:null,packPrice:null}]};
+      lines:[{lineId:'scan-0',packages:2,packPrice:0},{lineId:'scan-1',packages:null,packPrice:null}]};
     storePhotoOrder(draft);
     const invalid=buildPhotoOrder({...source,total:99},[]);
+    storePhotoOrder({...draft,lines:[{...draft.lines[0],packages:9},draft.lines[1]]});
+    const olderManual=buildPhotoOrder(source,[]);
+    storePhotoOrder(draft);
     const fixed=buildPhotoOrder(source,[]);
     storePhotoOrder({...draft,photoEdited:true});
     const untouched=buildPhotoOrder(source,[]);
-    assert.deepEqual([invalid.lines[1].packages,fixed.orderId,fixed.lines.map(r=>r.packPrice),fixed.lines[0].itemId,untouched.lines[1].packages],
-      [null,'photo-ci-repair',[0,1],'',null]);
+    assert.deepEqual([invalid.lines[1].packages,fixed.orderId,fixed.lines.map(r=>r.packPrice),fixed.lines[0].itemId,untouched.lines[1].packages,olderManual.lines[0].packages],
+      [null,'photo-ci-repair',[0,1],'',null,9]);
     const photo=readFileSync('scripts/fixtures/synthetic-invoice-photo.png');
     const remoteWrites=[];
     const watch=request=>{

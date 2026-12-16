@@ -112,8 +112,13 @@ export function buildPhotoOrder(source,stock){
   if(!lines.length)lines.push({itemId:'',name:'Позиция 1',lineId:'scan-0',packages:null,packPrice:null,ocrSource:true});
   const total=photoOrderTotals(lines);
   if(existing&&(existing.lines.length!==lines.length||source.expectedRows!==lines.length||total===null||source.total!==Math.round(total*100)))return existing;
-  // A prior scan may have missed rows. Rebuild all product matches rather
-  // than carrying forward old associations by row number.
+  // Old drafts can predate the manual-edit flag. Do not silently replace
+  // a value or a product the user may already have set in such a draft.
+  if(existing&&existing.lines.some((old,i)=>{
+    const fresh=lines[i],quantity=num(old.packages),price=num(old.packPrice);
+    return quantity!==null&&quantity!==fresh.packages||price!==null&&price!==fresh.packPrice||
+      Boolean(old.itemId)&&(old.itemId!==fresh.itemId||Boolean(old.offerId)&&old.offerId!==fresh.offerId);
+  }))return existing;
   return storePhotoOrder({orderId:existing?.orderId||'photo-'+crypto.randomUUID(),status:'formed',photoDraft:true,supplier:linkedSuppliers.size===1?[...linkedSuppliers][0]:supplier,
     supplierInvoiceNumber:invoice,createdAt:day?day+'T12:00:00':'',receivedAt:null,paidAt:null,updatedAt:new Date().toISOString(),
     note:'',expectedRows:expected,invoiceAmount:Number.isSafeInteger(source.total)?source.total/100:null,lines,total});
