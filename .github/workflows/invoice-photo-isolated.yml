@@ -1,0 +1,25 @@
+name: Invoice photo / isolated recognition
+on:
+  push:
+    branches: [work/order-photo-preview]
+permissions:
+  contents: read
+jobs:
+  recognition:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Validate the app includes the invoice workflow
+        run: |
+          npm install --no-audit --no-fund --no-save esbuild@0.25.12
+          node scripts/build-web.mjs
+      - name: Recognize a synthetic invoice and check the isolated HTTP route
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends imagemagick tesseract-ocr-eng tesseract-ocr-rus fonts-dejavu-core
+          if ! command -v magick >/dev/null; then ln -s "$(command -v convert)" "$RUNNER_TEMP/magick"; export PATH="$RUNNER_TEMP:$PATH"; fi
+          node --test backend/inventory/invoice-photo.test.mjs

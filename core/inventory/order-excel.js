@@ -1,3 +1,4 @@
+import {openOrderPhotoDraft} from './order-photo-draft.js';
 import {desktopExcelActionLabel} from '../../ui/buttons/index.js';
 import {button, escapeHtml, modal, mountModal, openNotice, selectFile, v2ListEntries, v2ListEntry} from '../../ui/ui.js';
 import {downloadBlob, excelError, reportExcelError} from '../excel/scoped.js';
@@ -92,8 +93,10 @@ async function prepareHistory(orders,host,layer,onLoaded) {
 }
 
 async function chooseWorkbook(root,onLoaded) {
-  const file=await selectFile({accept:'.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+  const file=await selectFile({accept:'.xlsx,.jpg,.jpeg,.png,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,image/jpeg,image/png'});
   if(!file)return;
+  if(/\.(?:jpe?g|png)$/i.test(file.name||'')||/^data:image\/(?:jpeg|png);/.test(file.dataUrl||''))
+    return openOrderPhotoDraft(root,file,{verify:(order,host,layer)=>prepareHistory([order],host,layer,onLoaded)});
   if(!/\.xlsx$/i.test(file.name||'')||Number(file.size)>10*1024*1024)throw Error('Выберите Excel (.xlsx) до 10 МБ.');
   const layer=mountModal(root,modal('<div data-orders-excel-review aria-live="polite">Проверяем файл…</div>',
     {title:'Загрузка заказов',variant:'q',surface:'app'}));

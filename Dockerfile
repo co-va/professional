@@ -6,7 +6,7 @@ RUN node scripts/build-web.mjs
 
 FROM nginx:1.27-alpine
 # Keep the public trust store current; never disable upstream TLS validation.
-RUN apk add --no-cache --upgrade ca-certificates git nodejs font-dejavu && update-ca-certificates
+RUN apk add --no-cache --upgrade ca-certificates git nodejs font-dejavu imagemagick tesseract-ocr tesseract-ocr-data-eng tesseract-ocr-data-rus && update-ca-certificates
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 COPY nginx-api.conf /etc/nginx/professional-api.conf
 COPY --from=build /src/node_modules /opt/professional-preview-builder/node_modules

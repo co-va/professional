@@ -1,3 +1,4 @@
+import { createInvoicePhotoHandler } from './inventory/invoice-photo-route.mjs';
 import { createSupplierCatalogPlanHandler } from './inventory/supplier-catalog-plan-route.mjs';
 import { createPaymentPlanHandler } from './finance/payment-plan-route.mjs';
 import { createPurchaseOrderPlanHandler } from './inventory/purchase-order-plan-route.mjs';
@@ -11,6 +12,7 @@ import { createStockAnalyticsHandler } from './inventory/stock-analytics.mjs';
 // Listen only on loopback; a future approved API cutover must explicitly route
 // requests to authenticated domain handlers. Read-only domain operations are explicitly registered.
 export function createProfessionalBackend(options = {}) {
+  const handleInvoicePhoto = createInvoicePhotoHandler(options);
   const handleOrderExport = createOrderExportHandler(options);
   const handleRecordStockPlan = createRecordStockPlanHandler();
   const handleSupplierCatalogPlan = createSupplierCatalogPlanHandler();
@@ -26,6 +28,7 @@ export function createProfessionalBackend(options = {}) {
     if (await handlePaymentPlan(req,res)) return;
     if (await handlePurchaseOrderPlan(req,res)) return;
     if (await handleStockAnalytics(req, res)) return;
+    if (await handleInvoicePhoto(req,res)) return;
     if (await handleOrderExport(req, res)) return;
     if (req.url !== '/health') {
       res.writeHead(404).end(JSON.stringify({ error: 'not_found' }));
