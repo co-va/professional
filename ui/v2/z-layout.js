@@ -184,8 +184,13 @@ export function alignV2ZBackToAction(root, action) {
     if(!action.isConnected||action.hidden){reset();return;}
     const r=action.getBoundingClientRect(), parent=(back.offsetParent||header).getBoundingClientRect();
     if(!r.height)return;
-    back.style.setProperty('top',(r.top+r.height/2-parent.top)+'px','important');
+    const center=r.top+r.height/2;
+    const top=center-parent.top;
+    back.style.setProperty('top',top+'px','important');
     back.style.setProperty('transform','translateY(-50%)','important');
+    const positioned=back.getBoundingClientRect();
+    const offset=center-(positioned.top+positioned.height/2);
+    if(Math.abs(offset)>0.5)back.style.setProperty('top',(top+offset)+'px','important');
   };
   const observer=typeof ResizeObserver==='function'?new ResizeObserver(update):null;
   observer?.observe(header);
