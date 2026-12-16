@@ -35,7 +35,7 @@ import {
 } from './service.js';
 import { loadWalletCatalog } from '../runtime/auxiliary-state.js';
 import { openOrdersExcelMenu } from './order-excel.js';
-import { buildPhotoOrder,getPhotoOrders,getPhotoOrder,storePhotoOrder,removePhotoOrder,photoOrderTotals } from './order-photo-local.js';
+import { buildPhotoOrder,getPhotoOrders,getPhotoOrder,storePhotoOrder,removePhotoOrder,photoOrderTotals,resolveInvoiceProduct } from './order-photo-local.js';
 import { openInventoryOrderExportMenu, ORDER_SHARE_ICON } from './order-export.js';
 import { availableWarehouses, openReturnToSupplierQ, openSupplierRefundQ } from './movement-supplier-return.js';
 
@@ -1680,7 +1680,13 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null, initialStage=0)
       options.forEach(control=>control.disabled=true);
       try{
         if(photoDraft){
-          if(!storePhotoOrder({...current(),supplier:company.name,updatedAt:new Date().toISOString()}))throw Error('Не удалось сохранить черновик.');
+          const original=current();
+          const lines=original.lines.map(line=>{
+            if(line.itemId||line.ocrConflict)return line;
+            const hit=resolveInvoiceProduct(getInventoryItems(),company.name,line.sku,line.barcode);
+            return hit?{...line,itemId:hit.item.itemId,name:hit.item.shortName||hit.item.name,offerId:hit.offer?.offerId||'',ocrSource:false}:line;
+          });
+          if(!storePhotoOrder({...original,lines,supplier:company.name,updatedAt:new Date().toISOString()}))throw Error('Не удалось сохранить черновик.');
           popup.v2Close?.();saveAndRefresh();return;
         }
         await loadInventory();
@@ -2230,7 +2236,7 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null, initialStage=0)
               ?'<button type="button" class="stock-mobile-identity" data-order-mobile-replace="'+index+'" aria-label="'+escapeHtml(name)+'">'+label+'</button>'
               :'<div class="stock-mobile-identity">'+label+'</div>';
           }},
-          {key:'order-quantity',label:'Количество',render:({line,index})=>numberField(line,index,'packages')},
+          {key:'order-quantity',label:photoDraft?'Кол-во':'Количество',render:({line,index})=>numberField(line,index,'packages')},
           {key:'order-price',label:'Цена',render:({line,index})=>numberField(line,index,'packPrice')},
           {key:'article',label:'Артикул',render:({line,index})=>{
             if(photoDraft)return photoArticleField(line,index);
@@ -2243,10 +2249,16 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null, initialStage=0)
           {key:'order-total',label:'Сумма',render:({line,index})=>'<output data-order-z-total="'+index+'">'+escapeHtml(amountLabel(line))+'</output>'},
           {key:'actions',label:'',render:({line,index})=>'<div class="ui-header-actions">'+lineControls(line,index).end+'</div>'},
         ];
-        itemsList.innerHTML=mobileInlineTableMarkup(inventoryTable(visibleRows(draft),columns,'Заказ',
-          {columnLayout:true,headerless:true}),{showMore:false});
+        const shownColumns=photoDraft?['select','identity','order-quantity','order-price','order-total','article','actions']
+          .map(key=>columns.find(column=>column.key===key)):columns;
+        itemsList.innerHTML=mobileInlineTableMarkup(inventoryTable(visibleRows(draft),shownColumns,'Заказ',
+          {columnLayout:true,headerless:!photoDraft}),{showMore:false});
         if(editableReceiving())itemsList.querySelectorAll('tbody tr').forEach((row,index)=>{row.dataset.orderReceiptRow=String(index);});
         syncMobileInlineTableScroll(itemsList,previousLeft,previousTop,{columnWidths:available=>{
+          if(photoDraft){
+            const quantity=50,price=76,total=80,identity=Math.max(68,Math.min(175,available-36-quantity-price-total));
+            return {identity,'order-quantity':quantity,'order-price':price,'order-total':total,article:116,actions:84};
+          }
           const quantity=available<300?44:52,price=available<300?96:104;
           // The first four cells fit without swiping: check, name, amount, unit price.
           const identity=Math.max(68,Math.min(175,available-36-quantity-price));
@@ -2530,10 +2542,9 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null, initialStage=0)
     if(scanSku&&draft){
       const index=Number(scanSku[1]),line=draft[index],sku=String(event.target.value||'').trim();
       if(line&&line.sku!==sku){
-        const matched=sku?getInventoryItems().filter(item=>[item.sku,...(item.supplierOffers||[]).map(offer=>offer.supplierSku)]
-          .some(code=>String(code||'').trim().toUpperCase()===sku.toUpperCase())):[];
-        const found=matched.length===1?matched[0]:null;
-        Object.assign(line,{itemId:found?.itemId||'',offerId:'',sku,barcode:'',name:found?.shortName||found?.name||sku||'Позиция '+(index+1),ocrSource:!found});
+        const found=resolveInvoiceProduct(getInventoryItems(),current()?.supplier,sku,'');
+        Object.assign(line,{itemId:found?.item?.itemId||'',offerId:found?.offer?.offerId||'',sku,barcode:'',
+          name:found?.item?.shortName||found?.item?.name||sku||'Позиция '+(index+1),ocrSource:!found});
         void saveInline().then(ok=>{if(ok&&layer.isConnected)saveAndRefresh();});
       }
       return;

@@ -131,10 +131,12 @@ function parseCells(tsv,montage) {
     const article=cap(clean(0,40).replace(/\s+/g,''),40);
     const barcode=digits(clean(1,38));
     const name=cap(clean(2,30),200), qty=clean(3,44);
+    const titleWords=cells[2].filter(x=>x.confidence>=30);
+    const nameConfidence=titleWords.length?titleWords.reduce((sum,w)=>sum+w.confidence,0)/titleWords.length:0;
     const packages=/^\d{1,5}$/.test(qty)?Number(qty):null;
     const p=normalizedMoney(clean(4,44)), total=normalizedMoney(clean(5,44));
     return {article:/^[\p{L}\d./-]+$/u.test(article)?article:'',barcode:barcode.length===13?barcode:'',
-      name,packages:packages>0?packages:null,lineAmount:total,price:p!==null&&total!==null&&p*packages===total?p/100:null};
+      name,nameConfidence,packages:packages>0?packages:null,lineAmount:total,price:p!==null&&total!==null&&p*packages===total?p/100:null};
   });
 }
 function smallField(p,grid,i,left,right,threshold){
@@ -181,7 +183,7 @@ function receiptTextRows(txt) {
       price=normalizedMoney(match[3]),lineAmount=normalizedMoney(match[4]);
     if(!name||!/\p{L}/u.test(name)||/итог|оплат|безнал|налич|ндс|чек|касса/i.test(name)||
       packages<1||price===null||lineAmount===null||packages*price!==lineAmount)continue;
-    rows.push({name,article:'',barcode:'',packages,price:price/100,lineAmount});
+    rows.push({name,nameConfidence:65,article:'',barcode:'',packages,price:price/100,lineAmount});
     if(rows.length>=50)break;
   }
   return rows;

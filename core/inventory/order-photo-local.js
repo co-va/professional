@@ -34,27 +34,67 @@ export function photoOrderTotals(lines){
   const allPriced=lines.length>0&&lines.every(line=>num(line.packPrice)!==null&&num(line.packages)>0);
   return allPriced?lines.reduce((sum,line)=>sum+Math.round(Number(line.packages)*Number(line.packPrice)*100),0)/100:null;
 }
+// The text printed by the vendor is evidence, never the canonical product title.
+const supplierIdentity=value=>keyText(value)
+  .replace(/^(?:ао|пао|оао|зао|ооо|ип)\s+/u,'').replace(/[«»"“”„']/g,'').trim();
+function sameSupplierWithOneOcrLetter(a,b){
+  if(a.length<18||b.length<18||/\d/.test(a+b)||Math.abs(a.length-b.length)>1)return false;
+  const x=a.split(' '),y=b.split(' ');
+  if(x.length<3||x.length!==y.length||x[0]!==y[0]||x.at(-1)!==y.at(-1))return false;
+  const [short,long]=a.length<=b.length?[a,b]:[b,a];
+  for(let i=0;i<short.length;i++)if(short[i]!==long[i])
+    return short.slice(i+(short.length===long.length?1:0))===long.slice(i+1);
+  return true;
+}
+export function resolveInvoiceProduct(stock,supplier,article,barcode){
+  if(!supplier)return null;
+  const supplierNames=[...new Set(stock.flatMap(item=>[
+    item.supplier,...(item.supplierOffers||[]).filter(offer=>offer.isActive!==false).map(offer=>offer.supplier),
+  ].filter(Boolean)))];
+  const exact=supplierNames.find(name=>keyText(name)===keyText(supplier));
+  const canonical=supplierNames.filter(name=>supplierIdentity(name)===supplierIdentity(supplier));
+  const approximate=canonical.length?[]:supplierNames.filter(name=>sameSupplierWithOneOcrLetter(supplierIdentity(name),supplierIdentity(supplier)));
+  const company=exact||(canonical.length===1?canonical[0]:approximate.length===1?approximate[0]:'');
+  if(!company)return null;
+  const sku=keyText(article),ean=/^\d{13}$/.test(barcode||'')?String(barcode):'';
+  if(!sku&&!ean)return null;
+  const matches=[];
+  for(const item of stock){
+    const offers=(item.supplierOffers||[]).filter(offer=>offer.isActive!==false&&keyText(offer.supplier)===keyText(company));
+    const links=offers.filter(offer=>sku&&keyText(offer.supplierSku)===sku||ean&&String(offer.barcode||offer.supplierBarcode||'')===ean);
+    if(links.length>1)return null;
+    if(links.length===1)matches.push({item,offer:links[0],company});
+    else if(!offers.length&&keyText(item.supplier)===keyText(company)&&
+      (sku&&keyText(item.sku)===sku||ean&&String(item.barcode)===ean))matches.push({item,offer:null,company});
+  }
+  return matches.length===1?matches[0]:null;
+}
+export function invoiceLineTitle(row,article){
+  const words=String(row.name||'').trim().split(/\s+/);
+  if(article&&keyText(words[0])===keyText(article))words.shift();
+  const title=words.join(' ').slice(0,160);
+  const letters=(title.match(/\p{L}/gu)||[]).length;
+  return letters>=8&&Number(row.nameConfidence)>=48?title:
+    letters>=4&&article&&Number(row.nameConfidence)>=80?title:'';
+}
 export function buildPhotoOrder(source,stock){
   const supplier=String(source.supplier||'').trim(),invoice=String(source.number||'').trim();
   const day=/^\d{4}-\d{2}-\d{2}$/.test(source.date||'')?source.date:'';
   const existing=invoice&&supplier&&getPhotoOrders().find(order=>keyText(order.supplier)===keyText(supplier)&&
     order.supplierInvoiceNumber===invoice&&String(order.createdAt||'').slice(0,10)===day);
   if(existing)return existing;
+  const linkedSuppliers=new Set();
   const lines=source.rows.slice(0,60).map((row,i)=>{
     const seenArticle=String(row.article||'').trim(), candidateArticle=keyText(seenArticle);
     const prefix=String(row.name||'').match(/^([A-ZА-Я0-9][A-ZА-Я0-9-]{2,})\s/i)?.[1]||'';
     const conflict=Boolean(seenArticle&&prefix&&/\d/.test(prefix)&&keyText(prefix)!==candidateArticle);
     const exactBarcode=/^\d{13}$/.test(row.barcode||'')?String(row.barcode):'';
-    const found=stock.flatMap(item=>{
-      const offers=(item.supplierOffers||[]).filter(offer=>offer.isActive!==false);
-      const offer=offers.find(offer=>candidateArticle&&keyText(offer.supplierSku)===candidateArticle);
-      return (!conflict&&(offer||candidateArticle&&keyText(item.sku)===candidateArticle||!candidateArticle&&prefix&&keyText(item.sku)===keyText(prefix))||exactBarcode&&String(item.barcode)===exactBarcode)
-        ?[{item,offer}]:[];
-    });
-    const good=found.length===1?found[0]:null;
+    const good=conflict?null:resolveInvoiceProduct(stock,supplier,seenArticle||(/\d/.test(prefix)?prefix:''),exactBarcode);
+    if(good?.company)linkedSuppliers.add(good.company);
     const packages=num(row.packages),packPrice=num(row.price);
+    const invoiceTitle=invoiceLineTitle(row,seenArticle);
     return {sku:good?.offer?.supplierSku||seenArticle,barcode:exactBarcode,
-      lineId:'scan-'+i,itemId:good?.item?.itemId||'',name:good?.item?.shortName||good?.item?.name||seenArticle||'Позиция '+(i+1),
+      lineId:'scan-'+i,itemId:good?.item?.itemId||'',name:good?.item?.shortName||good?.item?.name||invoiceTitle||'Позиция '+(i+1),
       offerId:good?.offer?.offerId||'',packages,packPrice,invoicePriceExplicitZero:packPrice===0,ocrSource:!good,
       ocrConflict:conflict,ocrName:String(row.name||'').slice(0,180)};
   });
@@ -63,7 +103,7 @@ export function buildPhotoOrder(source,stock){
     itemId:'',name:'Позиция '+(lines.length+1),lineId:'scan-'+lines.length,sku:'',packages:null,packPrice:null,ocrSource:true,
   });
   if(!lines.length)lines.push({itemId:'',name:'Позиция 1',lineId:'scan-0',packages:null,packPrice:null,ocrSource:true});
-  return storePhotoOrder({orderId:'photo-'+crypto.randomUUID(),status:'formed',photoDraft:true,supplier,
+  return storePhotoOrder({orderId:'photo-'+crypto.randomUUID(),status:'formed',photoDraft:true,supplier:linkedSuppliers.size===1?[...linkedSuppliers][0]:supplier,
     supplierInvoiceNumber:invoice,createdAt:day?day+'T12:00:00':'',receivedAt:null,paidAt:null,updatedAt:new Date().toISOString(),
     note:'',expectedRows:expected,invoiceAmount:Number.isSafeInteger(source.total)?source.total/100:null,lines,total:photoOrderTotals(lines)});
 }

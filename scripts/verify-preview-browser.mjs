@@ -1657,6 +1657,20 @@ try {
     console.log('PASS: Orders Excel uses the shared exchange menu, downloads a valid template and checks compressed order blocks without writing inventory or payments');
   }
   {
+    const catalogMatch=await page.evaluate(async()=>{
+      const {resolveInvoiceProduct,invoiceLineTitle}=await import('/core/inventory/order-photo-local.js');
+      const items=[
+        {itemId:'mine',shortName:'Кр–8С',name:'Длинная внутренняя запись',sku:'LOCAL',
+          supplierOffers:[{supplier:'ИНГЕОКОМ ДИСТРИБЬЮШЕН ПАРТНЕРС',supplierSku:'A123',offerId:'one'}]},
+        {itemId:'other',shortName:'Другой товар',supplierOffers:[{supplier:'Другой поставщик',supplierSku:'A123',offerId:'two'}]},
+      ];
+      return [resolveInvoiceProduct(items,'АО «ИНГЕОКОМ ДИСТРИБЬЮШЕН ПАРТНЕРС»','A123','')?.item.shortName,
+        resolveInvoiceProduct(items,'АО «ИНГЕОКОМ ДИСТРЕБЬЮШЕН ПАРТНЕРС»','A123','')?.item.shortName,
+        resolveInvoiceProduct(items,'Неизвестный поставщик','A123',''),
+        invoiceLineTitle({name:'A999 Читаемое название поставщика',nameConfidence:71},'A999'),
+        invoiceLineTitle({name:'Od aan',nameConfidence:34},'')];
+    });
+    assert.deepEqual(catalogMatch,['Кр–8С','Кр–8С',null,'Читаемое название поставщика','']);
     const photo=readFileSync('scripts/fixtures/synthetic-invoice-photo.png');
     const remoteWrites=[];
     const watch=request=>{
@@ -1673,6 +1687,7 @@ try {
     assert.equal(await doc.locator('[name="photoOrderInvoice"]').inputValue(),'00081');
     const orderTable=doc.locator('[data-inventory-order-z-lines] table');
     assert.equal(await orderTable.locator('tbody tr').count(),3);
+    assert.deepEqual((await orderTable.locator('thead th').allTextContents()).slice(1,5),['Позиция','Кол-во','Цена','Сумма']);
     assert.deepEqual(await orderTable.locator('[name^="orderZ-packPrice-"]').evaluateAll(list=>list.map(x=>x.value)),['139.75','1','0']);
     const qty=orderTable.locator('[name="orderZ-packages-0"]');
     await qty.fill('4');
