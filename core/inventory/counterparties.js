@@ -697,9 +697,20 @@ function catalogStockManufacturer(row){
   return String(row.brand??'').trim()||String(row.manufacturer??'').trim();
 }
 function catalogStockDefaults(row){
+  const suppliedWeight=key=>{
+    const value=row[key];
+    return value==null||String(value).trim()===''||!Number.isFinite(Number(value))||Number(value)<0?null:Number(value);
+  };
+  const grossWeight=suppliedWeight('grossWeight'),tareWeight=suppliedWeight('tareWeight'),netWeight=suppliedWeight('netWeight');
+  const unit=stockSupplierUnit(row.unit);
+  const individual=unit!=='уп.'&&unit!=='мл';
   return {name:row.shortName||row.name,catalogName:row.name,manufacturer:catalogStockManufacturer(row),
-    sku:row.supplierSku||'',barcode:row.barcode||'',receiptUnit:stockSupplierUnit(row.unit)||'шт.',
-    packageQuantity:row.packageQuantity??null};
+    sku:row.supplierSku||'',barcode:row.barcode||'',receiptUnit:unit||'шт.',
+    packageQuantity:row.packageQuantity??null,
+    ...(grossWeight!=null?{grossWeight}:{}),...(tareWeight!=null?{tareWeight}:{}),
+    ...(netWeight>0?{nominalQuantity:netWeight,nominalUnit:'г'}:{}),
+    ...(individual&&(netWeight>0||grossWeight>0)?{consumeUnit:'г'}:{}),
+  };
 }
 async function applyStockSupplierSelection(company,rows,quantities,pending,onProgress,onOrderAttempt,nameEdits=new Map(),orderOptions={}) {
   const token=getAuthToken();
@@ -1732,15 +1743,12 @@ function openSupplierProductEditor(company,row,onSaved=()=>{},persist=save=>save
   ],{ariaLabel:'Цена, РРЦ и цена со скидкой'});
   // Only supplier facts belong here. Never infer weight from the stock
   // card, the title, the purchasing unit or the number of items in a pack.
-  const supplierWeight=(label,value)=>{
-    const amount=value==null||String(value).trim()===''?NaN:Number(value);
-    return '<div class="field"><span>'+label+'</span><output>'+
-      (Number.isFinite(amount)&&amount>=0?escapeHtml(amount.toLocaleString('ru-RU',{maximumFractionDigits:3})+' г'):'Нет данных')+
-      '</output></div>';
-  };
-  const massRow=columnLayout([
-    supplierWeight('Брутто',row.grossWeight),supplierWeight('Тара',row.tareWeight),supplierWeight('Нетто',row.netWeight),
-  ],{ariaLabel:'Масса по данным поставщика'});
+  const weightFields=[['grossWeight','Брутто, г'],['tareWeight','Тара, г'],['netWeight','Нетто, г']];
+  const weightStorageAvailable=weightFields.every(([key])=>Object.hasOwn(row,key));
+  const massRow=columnLayout(weightFields.map(([name,label])=>field({
+    name,label,value:row[name]??'',placeholder:'Нет данных',disabled:!weightStorageAvailable,
+    type:'number',step:'0.001',min:'0',max:'1000000000',inputmode:'decimal',
+  })),{ariaLabel:'Масса по данным поставщика'});
   const layer=mountModal(document.body,modal(
     '<form class="form-grid" id="'+formId+'" data-company-catalog-edit-form>'+
     control('name')+identityRow+
@@ -1802,6 +1810,10 @@ function openSupplierProductEditor(company,row,onSaved=()=>{},persist=save=>save
       if(Object.hasOwn(patch,'name')&&!String(patch.name).trim())throw Error('Укажите название.');
       for(const field of SUPPLIER_CATALOG_EDIT_FIELDS)
         if(field.kind==='number'&&Object.hasOwn(patch,field.value))patch[field.value]=supplierCatalogEditValue(field,patch[field.value]);
+      for(const [name,label] of weightFields)if(Object.hasOwn(patch,name)){
+        if(!weightStorageAvailable)throw Error('Сохранение массы недоступно в этом каталоге.');
+        patch[name]=supplierCatalogEditValue({value:name,label,kind:'number'},patch[name]);
+      }
       // Catalog grouping uses the stored brand; the supplier editor presents
       // one manufacturer field, and updates both legacy names only if edited.
       if(Object.hasOwn(patch,'manufacturer'))patch.brand=patch.manufacturer=String(patch.manufacturer).trim();

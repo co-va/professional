@@ -2764,7 +2764,9 @@ try {
   assert.equal(await mobileProduct.locator('[name="linkedShortName"]').isEnabled(),false);
   assert.equal(await mobileProduct.locator('[name="supplierNote"]').getAttribute('placeholder'),'Не указано');
   const phoneMass=mobileProduct.getByRole('group',{name:'Масса по данным поставщика',exact:true});
-  assert.deepEqual(await phoneMass.locator('output').allTextContents(),['Нет данных','Нет данных','Нет данных']);
+  assert.deepEqual(await phoneMass.locator('input').evaluateAll(nodes=>nodes.map(node=>[node.value,node.placeholder,node.disabled])),[
+    ['','Нет данных',true],['','Нет данных',true],['','Нет данных',true],
+  ]);
   const packField=mobileProduct.locator('[data-supplier-package-field]');
   assert.equal(await packField.isVisible(),false,'Unknown supplier units do not imply a package');
   const unitTrigger=mobileProduct.locator('input[name="unit"]').locator('xpath=ancestor::*[contains(concat(" ",normalize-space(@class)," ")," ui-select ")][1]').locator('[data-ui-select-trigger]');
@@ -2775,7 +2777,9 @@ try {
   await unitTrigger.click();
   await page.locator('[data-ui-selector] [data-ui-select-option][data-value="шт."]').click();
   assert.equal(await packField.isVisible(),false,'A piece is not a package');
-  assert.deepEqual(await phoneMass.locator('output').allTextContents(),['Нет данных','Нет данных','Нет данных']);
+  assert.deepEqual(await phoneMass.locator('input').evaluateAll(nodes=>nodes.map(node=>[node.value,node.placeholder,node.disabled])),[
+    ['','Нет данных',true],['','Нет данных',true],['','Нет данных',true],
+  ]);
   await unitTrigger.click();
   await page.locator('[data-ui-selector] [data-ui-select-option][data-value=""]').click();
   const sameSupplierRow=async(dialog,label,selectors)=>dialog.getByRole('group',{name:label,exact:true}).evaluate((group,selectors)=>{
@@ -2931,7 +2935,7 @@ try {
     assert.doesNotMatch(await desktopProduct.innerText(),/Критический остаток|Желаемый остаток|Карточка склада/);
     assert.match(await desktopProduct.locator('[data-supplier-product-discount]').textContent(),/15%/);
     const suppliedMass=desktopProduct.getByRole('group',{name:'Масса по данным поставщика',exact:true});
-    assert.deepEqual(await suppliedMass.locator('output').allTextContents(),['112 г','12 г','100 г']);
+    assert.deepEqual(await suppliedMass.locator('input').evaluateAll(nodes=>nodes.map(node=>[node.value,node.disabled])),[['112',false],['12',false],['100',false]]);
     const netPrice=desktopProduct.locator('[data-supplier-product-net]');
     assert.match(await netPrice.textContent(),/^85\s*₽/);
     const editedPrice=desktopProduct.locator('[name="listPrice"]');
