@@ -20,6 +20,6 @@ jobs:
       - name: Recognize a synthetic invoice and check the isolated HTTP route
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends imagemagick tesseract-ocr-eng tesseract-ocr-rus fonts-dejavu-core
+          sudo apt-get install -y --no-install-recommends imagemagick tesseract-ocr tesseract-ocr-eng tesseract-ocr-rus fonts-dejavu-core
           if ! command -v magick >/dev/null; then ln -s "$(command -v convert)" "$RUNNER_TEMP/magick"; export PATH="$RUNNER_TEMP:$PATH"; fi
           node --test backend/inventory/invoice-photo.test.mjs

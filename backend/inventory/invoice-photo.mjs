@@ -143,7 +143,7 @@ export function parseInvoiceHeader(header,footer) {
   const supplier=header.match(/^[ \t]*(?:поставщик|supplier)\s*[:.]?\s*(.*?)\s*(?=,\s*инн|\s+инн\b|$)/imu)?.[1];
   const count=footer.match(/(?:всего\s+наименований|total\s+items)\s*[:.]?\s*(\d{1,3})/iu);
   const explicitTotal=footer.match(/(?:итого\s+с\s+ндс|на\s+сумму|total)\s*[:.]?[ \t]*([\d][\d ,.'\u00a0]*[.,]\d{2})/iu);
-  return {number:cap(n?.[1],32),date,supplier:cap(supplier,160),expectedRows:count?Number(count[1]):null,
+  return {number:cap(n?.[1],32),date,supplier:cap(supplier,160).replace(/^[«»“”"']+|[«»“”"']+$/g,'').trim(),expectedRows:count?Number(count[1]):null,
     total:explicitTotal?normalizedMoney(explicitTotal[1]):null};
 }
 function parseCells(tsv,montage) {
@@ -167,10 +167,77 @@ function parseCells(tsv,montage) {
       name,packages:packages>0?packages:null,price:p!==null&&total!==null&&p*packages===total?p/100:null};
   });
 }
+function smallField(p,grid,i,left,right,threshold){
+  const [ys,xs]=[grid.ys,grid.xs];
+  const x0=xs[left]+1,x1=xs[right]-1,y0=ys[i+1]+1,y1=ys[i+2];
+  const scale=6,pad=14,w=(x1-x0)*scale+2*pad,h=(y1-y0)*scale+2*pad;
+  if(w<=2*pad||h<=2*pad)return null;
+  const out=Buffer.alloc(w*h,255);
+  let min=255,max=0;
+  for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++){
+    const u=p.data[y*p.w+x]; min=Math.min(min,u);max=Math.max(max,u);
+  }
+  const span=Math.max(32,max-min);
+  for(let y=pad;y<h-pad;y++)for(let x=pad;x<w-pad;x++){
+    const sx=(x-pad)/scale+x0,sy=(y-pad)/scale+y0,ix=Math.floor(sx),iy=Math.floor(sy);
+    const fx=sx-ix,fy=sy-iy,base=iy*p.w+ix;
+    const value=(p.data[base]*(1-fx)+p.data[base+1]*fx)*(1-fy)+
+      (p.data[base+p.w]*(1-fx)+p.data[base+p.w+1]*fx)*fy;
+    const contrast=(value-min)*255/span;
+    out[y*w+x]=threshold?contrast<threshold?0:255:Math.round(contrast);
+  }
+  return Buffer.concat([Buffer.from('P5\n'+w+' '+h+'\n255\n'),out]);
+}
+async function recoverSmallPrint(p,grid,rows){
+  if(rows.length>10||rows.every(row=>row.article&&row.packages!==null&&row.price!==null))return;
+  const tasks=[];
+  const opts={sku:[1,2],qty:[4,5],price:[6,7],total:[7,8]};
+  const guesses=rows.map(()=>({sku:[],qty:[],price:[],total:[]}));
+  for(const [i,row] of rows.entries()){
+    if(!row.article)tasks.push([i,'sku',0],[i,'sku',165]);
+    if(row.packages===null)tasks.push([i,'qty',0],[i,'qty',165]);
+    if(row.price===null)tasks.push([i,'price',0],[i,'total',165]);
+  }
+  // Old chat screenshots often have 6-pixel letters. Read each cell separately
+  // rather than concatenating stray digits or assuming quantity is one.
+  await Promise.all(Array.from({length:Math.min(4,tasks.length)},async()=>{
+    for(let task;task=tasks.shift();){
+      const [i,kind,threshold]=task,tile=smallField(p,grid,i,...opts[kind],threshold);
+      if(!tile)continue;
+      try{
+        const out=await command('tesseract',['stdin','stdout','-l','eng','--psm','7',
+          '-c','tessedit_char_whitelist='+(kind==='sku'?'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-./':'0123456789.,'),'-c','tessedit_create_tsv=1'],tile,1800,64000);
+        const words=out.toString('utf8').split('\n').slice(1).map(s=>s.split('\t'))
+          .filter(c=>c[0]==='5'&&c[11]&&(kind==='sku'||Number(c[10])>=27)).map(c=>c[11]);
+        if(words.length)guesses[i][kind].push(words.join(''));
+      }catch{/* Leave the field open for the user to confirm. */}
+    }
+  }));
+  function agrees(values,validate){
+    if(values.length<2)return '';
+    const unique=[...new Set(values.filter(validate))];
+    return unique.length===1&&values.every(x=>x===unique[0])?unique[0]:'';
+  }
+  rows.forEach((row,i)=>{
+    const g=guesses[i];
+    if(!row.article){
+      row.article=agrees(g.sku,x=>/^[A-Z0-9][A-Z0-9./-]{2,31}$/.test(x));
+      row.articleSuggestions=[...new Set(g.sku.filter(x=>/^[A-Z0-9][A-Z0-9./-]{2,31}$/.test(x)))];
+    }
+    if(row.packages===null){
+      const q=agrees(g.qty,x=>/^\d{1,5}$/.test(x)&&Number(x)>0);
+      if(q)row.packages=Number(q);
+    }
+    if(row.price===null&&row.packages!==null){
+      const price=normalizedMoney(g.price[0]),total=normalizedMoney(g.total[0]);
+      if(price!==null&&total!==null&&price*row.packages===total)row.price=price/100;
+    }
+  });
+}
 export async function recognizeInvoicePhoto(source,{language='rus+eng'}={}){
   if(!Buffer.isBuffer(source)||source.length>maxFile)throw Error('Выберите фото до 6 МБ.');
   const p=await pixels(source), grid=findInvoiceGrid(p);
-  const ocr=(bytes,psm,format)=>bytes?command('tesseract',['stdin','stdout','-l',language,'--psm',String(psm),format],bytes,13500,2000000)
+  const ocr=(bytes,psm,format)=>bytes?command('tesseract',['stdin','stdout','-l',language,'--psm',String(psm),...(format==='tsv'?['-c','tessedit_create_tsv=1']:[])],bytes,13500,2000000)
     .then(x=>x.toString('utf8')):Promise.resolve('');
   if(!grid){
     const raw=await ocr(pgm(p,0,0,p.w,p.h),11,'txt');
@@ -186,6 +253,7 @@ export async function recognizeInvoicePhoto(source,{language='rus+eng'}={}){
   ]);
   const details=parseInvoiceHeader(header,footer);
   const rows=parseCells(table,mongo);
+  await recoverSmallPrint(p,grid,rows);
   const verified=Boolean(details.number&&details.date&&details.supplier&&details.expectedRows===rows.length&&
     details.total!==null&&rows.every(r=>r.article&&r.packages!==null&&r.price!==null)&&
     rows.reduce((sum,r)=>sum+Math.round(r.price*100)*r.packages,0)===details.total);

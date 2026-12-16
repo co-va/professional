@@ -38,17 +38,22 @@ export async function openOrderPhotoDraft(root,file,{verify}={}){
   catch(error){if(host.isConnected&&error?.name!=='AbortError')host.textContent=error.message||'Не удалось прочитать фото.';return;}
   if(!host.isConnected||token!==getAuthToken())return;
   const cell=(label,name,value,mode)=>field({label,name,value:value??'',...(mode?{inputmode:mode}:{})});
-  const row=({article='',name='',packages=null,price=null}={},idx=0)=>'<div data-order-photo-row>'
+  const row=({article='',name='',packages=null,price=null,articleSuggestions=[]}={},idx=0)=>'<div data-order-photo-row>'
     +'<div class="ui-header-actions">'+escapeHtml('Позиция '+(idx+1))+button('Удалить',{data:'data-photo-remove',variant:'secondary'})+'</div>'
     +columnLayout([cell('Артикул','article',article),cell('Наименование','name',name)])
+    +(!article&&articleSuggestions.length?'<p>'+escapeHtml('Возможный артикул: '+articleSuggestions.slice(0,2).join(' / '))+'</p>':'')
     +columnLayout([cell('Количество','packages',packages,'numeric'),cell('Цена, ₽','price',price,'decimal')])+'</div>';
   const stock=getInventoryItems();
   const normalized=value=>String(value??'').trim().toUpperCase();
   const list=draft.rows.slice(0,rowLimit).map(line=>{
     const article=normalized(line.article)||normalized(line.name).match(/^[A-Z]{2,}[A-Z0-9/-]*\d[A-Z0-9/-]*(?=\s|$)/)?.[0]||'';
-    const matched=stock.filter(item=>item.sku&&normalized(item.sku)===article||
-      (item.supplierOffers||[]).some(offer=>offer.supplierSku&&normalized(offer.supplierSku)===article));
-    return matched.length===1?{...line,article,name:matched[0].name}:line;
+    const candidates=[...new Set([article,...(line.articleSuggestions||[]).map(normalized)].filter(Boolean))];
+    const matched=stock.filter(item=>item.sku&&candidates.includes(normalized(item.sku))||
+      (item.supplierOffers||[]).some(offer=>offer.supplierSku&&candidates.includes(normalized(offer.supplierSku))));
+    if(matched.length!==1)return line;
+    const match=matched[0], exact=[match.sku,...(match.supplierOffers||[]).map(offer=>offer.supplierSku)].map(normalized);
+    const exactCandidates=candidates.filter(x=>exact.includes(x));
+    return exactCandidates.length===1?{...line,article:exactCandidates[0],name:match.name}:line;
   });
   host.innerHTML='<p>Сверьте реквизиты и позиции с фото. Оплата и остатки не меняются.</p>'
     +'<details><summary>Открыть исходное фото</summary><img alt="Фото счёта" width="100%" src="'+escapeHtml(file.dataUrl)+'"></details>'
