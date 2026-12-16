@@ -22,8 +22,8 @@ export async function openOrderPhotoDraft(root,file,{onReady}={}){
     if(!marker.isConnected||ctrl.signal.aborted||token!==getAuthToken())return;
     if(!draft.number&&!draft.supplier&&!draft.rows.length)
       return openNotice({title:'Чек с фото',message:'Не удалось разобрать реквизиты или позиции. Выбери более чёткое фото.'});
-    marker.remove();
-    onReady?.(draft);
+    marker.textContent='Сверяем позиции с каталогом…';
+    await onReady?.(draft,{signal:ctrl.signal});
   }catch(error){
     if(marker.isConnected&&error?.name!=='AbortError')
       openNotice({title:'Чек с фото',message:error?.message||'Не удалось прочитать фото.'});

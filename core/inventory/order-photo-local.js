@@ -1,6 +1,6 @@
 import {getProfile} from '../profile/data.js';
 import {getAuthToken} from '../auth.js';
-import {invoiceBarcode} from './photo-ocr-plan.js?v=2';
+import {invoiceBarcode} from './photo-ocr-plan.js?v=3';
 
 const barcodeKey=value=>{const code=invoiceBarcode(value);return code?code.padStart(14,'0'):'';};
 
@@ -49,6 +49,54 @@ function sameSupplierWithOneOcrLetter(a,b){
     return short.slice(i+(short.length===long.length?1:0))===long.slice(i+1);
   return true;
 }
+// Recognize the printed supplier before resolving rows. Never cross into
+// another catalog merely because an article or a barcode exists there.
+function supplierDistance(a,b){
+  let row=Array.from({length:b.length+1},(_,i)=>i);
+  for(let i=0;i<a.length;i++){
+    const next=[i+1];
+    for(let j=0;j<b.length;j++)next.push(Math.min(row[j+1]+1,next[j]+1,row[j]+(a[i]===b[j]?0:1)));
+    row=next;
+  }
+  return row[b.length];
+}
+export function identifyInvoiceSupplier(companies,supplier){
+  const wanted=supplierIdentity(supplier);
+  if(!wanted)return null;
+  const exact=companies.filter(c=>supplierIdentity(c.name)===wanted);
+  if(exact.length)return exact.length===1?exact[0]:null;
+  const words=wanted.split(' ');
+  if(wanted.length<24||words.length<3)return null;
+  const candidates=companies.filter(c=>{
+    const ref=supplierIdentity(c.name),tokens=ref.split(' ');
+    return tokens.length===words.length&&tokens.at(-1)===words.at(-1)&&supplierDistance(wanted,ref)<=2;
+  });
+  return candidates.length===1?candidates[0]:null;
+}
+export function findInvoiceCatalogRow(entries,line){
+  const sku=keyText(line.sku||line.article),ean=barcodeKey(line.barcode);
+  const hits=(k,v)=>v?entries.filter(entry=>k(entry.row)===v):[];
+  const bySku=hits(row=>keyText(row.supplierSku),sku);
+  const byBarcode=hits(row=>barcodeKey(row.barcode),ean);
+  if(bySku.length>1||byBarcode.length>1||bySku.length&&byBarcode.length&&
+    String(bySku[0].row.id)!==String(byBarcode[0].row.id))return {conflict:true};
+  if(byBarcode.length||bySku.length)return {entry:byBarcode[0]||bySku[0]};
+  const codes=new Set((line.articleCandidates||[]).map(keyText).filter(Boolean));
+  const possible=entries.filter(entry=>codes.has(keyText(entry.row.supplierSku)));
+  return possible.length===1?{entry:possible[0]}:possible.length>1?{conflict:true}:{};
+}
+export function withInvoiceCatalogLine(line,catalog){
+  if(!catalog||line.itemId)return line;
+  const {entry,conflict}=findInvoiceCatalogRow(catalog.entries,line);
+  if(!entry)return conflict&&!line.ocrConflict?{...line,ocrConflict:true}:line;
+  const {row,stock}=entry;
+  const offer=stock?.supplierOffers?.find(offer=>offer.isActive!==false&&
+    String(offer.counterpartyId)===String(catalog.company.id)&&String(offer.catalogItemId)===String(row.id));
+  const resolved={name:stock?.shortName||stock?.name||row.name||line.name,sku:row.supplierSku||line.sku,
+    barcode:invoiceBarcode(row.barcode)||line.barcode,itemId:stock?.itemId||'',offerId:offer?.offerId||'',
+    supplierCatalogItemId:row.id,ocrConflict:false,ocrSource:!stock};
+  return Object.entries(resolved).every(([key,value])=>line[key]===value)?line:{...line,...resolved};
+}
 export function resolveInvoiceProduct(stock,supplier,article,barcode){
   if(!supplier)return null;
   const supplierNames=[...new Set(stock.flatMap(item=>[
@@ -80,10 +128,12 @@ export function invoiceLineTitle(row,article){
   return letters>=8&&Number(row.nameConfidence)>=48?title:
     letters>=4&&article&&Number(row.nameConfidence)>=80?title:'';
 }
-export function buildPhotoOrder(source,stock,{onReview,onIncomplete}={}){
-  const supplier=String(source.supplier||'').trim(),invoice=String(source.number||'').trim();
+export function buildPhotoOrder(source,stock,{onReview,onIncomplete,catalog}={}){
+  const printedSupplier=String(source.supplier||'').trim(),invoice=String(source.number||'').trim();
+  const supplier=String(catalog?.company?.name||printedSupplier).trim();
   const day=/^\d{4}-\d{2}-\d{2}$/.test(source.date||'')?source.date:'';
   const existing=invoice&&supplier&&getPhotoOrders().find(order=>(supplierIdentity(order.supplier)===supplierIdentity(supplier)||
+    supplierIdentity(order.supplier)===supplierIdentity(printedSupplier)||
     sameSupplierWithOneOcrLetter(supplierIdentity(order.supplier),supplierIdentity(supplier)))&&
     order.supplierInvoiceNumber===invoice&&String(order.createdAt||'').slice(0,10)===day);
   const protectedDraft=existing&&(existing.photoEdited||existing.note||!existing.lines.every((line,i)=>line.lineId==='scan-'+i)||
@@ -95,14 +145,14 @@ export function buildPhotoOrder(source,stock,{onReview,onIncomplete}={}){
     const conflict=Boolean(seenArticle&&prefix&&/\d/.test(prefix)&&keyText(prefix)!==candidateArticle);
     const exactBarcode=invoiceBarcode(row.barcode);
     const sku=seenArticle;
-    const good=!exactBarcode&&conflict&&!row.articleConfirmed?null:resolveInvoiceProduct(stock,supplier,sku,exactBarcode);
+    const good=catalog||!exactBarcode&&conflict&&!row.articleConfirmed?null:resolveInvoiceProduct(stock,supplier,sku,exactBarcode);
     if(good?.company)linkedSuppliers.add(good.company);
     const packages=num(row.packages),packPrice=num(row.price);
     const invoiceTitle=invoiceLineTitle(row,seenArticle);
-    return {sku:good?.offer?.supplierSku||seenArticle,barcode:exactBarcode,
+    return withInvoiceCatalogLine({sku:good?.offer?.supplierSku||seenArticle,barcode:exactBarcode,articleCandidates:row.articleCandidates,
       lineId:'scan-'+i,itemId:good?.item?.itemId||'',name:good?.item?.shortName||good?.item?.name||invoiceTitle||'Позиция '+(i+1),
       offerId:good?.offer?.offerId||'',packages,packPrice,invoicePriceExplicitZero:packPrice===0,ocrSource:!good,
-      ocrConflict:!good&&conflict,ocrName:String(row.name||'').slice(0,180)};
+      ocrConflict:!good&&conflict,ocrName:String(row.name||'').slice(0,180)},catalog);
   });
   const expected=Number.isSafeInteger(source.expectedRows)&&source.expectedRows>0&&source.expectedRows<=60?source.expectedRows:null;
   if(expected)while(lines.length<expected)lines.push({

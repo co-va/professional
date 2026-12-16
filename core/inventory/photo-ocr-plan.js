@@ -192,15 +192,16 @@ function recoverInvoiceRows(p,grid,details,rows,ocr,strictLayout){
     const total=product!==null&&totals.includes(product)?product:majority(totals);
     const articles=inspect(i,1,2,7,sku,[0,2,5,6]).map(v=>/^[A-Z0-9][A-Z0-9./-]{2,36}$/.test(v)&&!/[./-]$/.test(v)?v:'');
     const goodSku=majority([...articles,row.article]);
+    const articleCandidates=[...new Set(articles.filter(Boolean))];
     const barcode=majority(inspect(i,2,3,7,numeric,[0,2,3,4,5,6]).map(invoiceBarcode))||row.barcode;
     const name=String(ocr(pgm(p,grid.xs[3]+1,grid.ys[i+1]+1,grid.xs[4]-1,grid.ys[i+2]-1,4,18),6,'txt')||'').trim().replace(/\s+/g,' ');
-    return {row,price,total,qty,barcode,goodSku,name};
+    return {row,price,total,qty,barcode,goodSku,name,articleCandidates};
   });
   // Derive a missing printed quantity only for the recognized simple table,
   // with independent unit and line amounts and a reconciled invoice total.
   const balanced=strictLayout&&details.expectedRows===scanned.length&&details.total!==null&&
     scanned.every(x=>x.total!==null)&&scanned.reduce((sum,x)=>sum+x.total,0)===details.total;
-  return scanned.map(({row,price,total,qty,barcode,goodSku,name})=>{
+  return scanned.map(({row,price,total,qty,barcode,goodSku,name,articleCandidates})=>{
     const quotient=price>0&&total>0&&total%price===0?wholeQuantity(String(total/price)):null;
     const knownQty=qty??row.packages;
     const agrees=price!==null&&total!==null&&knownQty&&price*knownQty===total;
@@ -209,7 +210,7 @@ function recoverInvoiceRows(p,grid,details,rows,ocr,strictLayout){
     const plausible=name&&/\p{Script=Cyrillic}/u.test(name)&&/(?:[а-яё]{3,}\s+){1,}[а-яё]{3,}/iu.test(name+' ');
     const useOriginal=row.price!==null&&row.packages!==null&&actualPrice===row.price&&
       (total===null||packages*price!==total);
-    return {...row,article:goodSku||'',articleConfirmed:!!goodSku,barcode,name:plausible?cap(name,200):row.name,
+    return {...row,article:goodSku||'',articleConfirmed:!!goodSku,articleCandidates,barcode,name:plausible?cap(name,200):row.name,
       nameConfidence:plausible?68:row.nameConfidence,packages:useOriginal?row.packages:packages,price:actualPrice,lineAmount:useOriginal?row.lineAmount:total??row.lineAmount};
   });
 }

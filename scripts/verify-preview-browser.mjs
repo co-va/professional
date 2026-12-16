@@ -1658,13 +1658,22 @@ try {
   }
   {
     const catalogMatch=await page.evaluate(async()=>{
-      const {resolveInvoiceProduct,invoiceLineTitle}=await import('/core/inventory/order-photo-local.js');
+      const {resolveInvoiceProduct,invoiceLineTitle,identifyInvoiceSupplier,withInvoiceCatalogLine}=await import('/core/inventory/order-photo-local.js');
       const items=[
         {itemId:'mine',shortName:'Кр–8С',name:'Длинная внутренняя запись',sku:'LOCAL',
           supplierOffers:[{supplier:'ИНГЕОКОМ ДИСТРИБЬЮШЕН ПАРТНЕРС',supplierSku:'A123',offerId:'one',supplierBarcode:'0036000291452'}]},
         {itemId:'different',shortName:'Несовпадающий артикул',supplierOffers:[{supplier:'ИНГЕОКОМ ДИСТРИБЬЮШЕН ПАРТНЕРС',supplierSku:'A124',offerId:'two-a'}]},
         {itemId:'other',shortName:'Другой товар',supplierOffers:[{supplier:'Другой поставщик',supplierSku:'A123',offerId:'two'}]},
       ];
+      const companies=[{id:'one',name:'ДИСТРИБЬЮШЕН ПАРТНЕРС МОСКВА'},{id:'two',name:'ДРУГОЙ ПОСТАВЩИК МОСКВА'}];
+      const company=identifyInvoiceSupplier(companies,'АО «ДИСТРЕБЬЮШЕН ПАРТНЕРЗ МОСКВА»');
+      const catalog={company,entries:[{row:{id:'r1',supplierSku:'A123',barcode:'0036000291452',name:'Наименование поставщика'},stock:items[0]},
+        {row:{id:'r2',supplierSku:'A124',name:'Вторая позиция поставщика'}}]};
+      const byBarcode=withInvoiceCatalogLine({barcode:'036000291452',packPrice:0},catalog);
+      const conflicting=withInvoiceCatalogLine({sku:'A124',barcode:'036000291452'},catalog);
+      const bySkuCandidate=withInvoiceCatalogLine({articleCandidates:['A124','A1ZZ']},catalog);
+      if(company?.id!=='one'||byBarcode.name!=='Кр–8С'||byBarcode.sku!=='A123'||byBarcode.packPrice!==0||!conflicting.ocrConflict||bySkuCandidate.name!=='Вторая позиция поставщика')
+        throw Error('Invoice supplier catalog matching did not separate exact link, new article and conflict');
       return [resolveInvoiceProduct(items,'АО «ИНГЕОКОМ ДИСТРИБЬЮШЕН ПАРТНЕРС»','A123','')?.item.shortName,
         resolveInvoiceProduct(items,'АО «ИНГЕОКОМ ДИСТРЕБЬЮШЕН ПАРТНЕРС»','A123','')?.item.shortName,
         resolveInvoiceProduct(items,'Неизвестный поставщик','A123',''),
@@ -1696,6 +1705,12 @@ try {
     assert.deepEqual([invalid.lines[1].packages,fixed.orderId,fixed.lines.map(r=>r.packPrice),fixed.lines[0].itemId,untouched.lines[1].packages,olderManual.lines[0].packages],
       [null,'photo-ci-repair',[0,1],'',null,9]);
     const photo=readFileSync('scripts/fixtures/synthetic-invoice-photo.png');
+    const photoCompanyRoute=/\/inventory\/counterparties(?:\?.*)?$/;
+    const photoCatalogRoute=/\/inventory\/counterparties\/smoke-photo-company\/catalog(?:\/link-status)?(?:\?.*)?$/;
+    await page.route(photoCompanyRoute,route=>route.fulfill({status:200,json:[{id:'smoke-photo-company',name:'Test Company',kind:'SUPPLIER'}]}));
+    await page.route(photoCatalogRoute,route=>route.fulfill({status:200,json:new URL(route.request().url()).pathname.endsWith('/link-status')
+      ?{statuses:[{catalogItemId:'linked-photo-sku',status:'linked',itemId:'smoke-stock-a'}]}
+      :{items:[{id:'linked-photo-sku',supplierSku:'SKU184',name:'Длинное название из каталога поставщика',listPrice:999}],count:1,pageSize:500}}));
     const remoteWrites=[];
     const watch=request=>{
       if(request.method()==='POST'&&/\/inventory\/(?:orders|invoice-photo)/.test(request.url()))remoteWrites.push(request.url());
@@ -1721,6 +1736,7 @@ try {
     assert.ok(orderPhoneGeometry.identity>=136&&orderPhoneGeometry.identity>=orderPhoneGeometry.inner*.5&&orderPhoneGeometry.scroll>orderPhoneGeometry.inner,
       'Mobile gives the product name at least half the visible table and scrolls the rest: '+JSON.stringify(orderPhoneGeometry));
     assert.equal(await orderTable.locator('tbody tr').count(),3);
+    assert.equal(await orderTable.locator('tbody [data-table-column="identity"] strong').first().textContent(),'Тестовый краситель');
     assert.deepEqual((await orderTable.locator('thead th').allTextContents()).slice(1,5),['Позиция','Кол-во','Цена','Сумма']);
     assert.deepEqual(await orderTable.locator('[name^="orderZ-packPrice-"]').evaluateAll(list=>list.map(x=>x.value)),['139.75','1','0']);
     const qty=orderTable.locator('[name="orderZ-packages-0"]');
@@ -1750,6 +1766,8 @@ try {
     assert.equal(await draftRow.count(),1);
     assert.deepEqual(remoteWrites,[],'the photo is never sent and local draft never writes an order');
     page.off('request',watch);
+    await page.unroute(photoCompanyRoute);
+    await page.unroute(photoCatalogRoute);
     await doc.locator('[data-v2-z-dismiss]:visible').click();
     await doc.waitFor({state:'hidden',timeout:3000});
     await page.evaluate(()=>Object.keys(localStorage).filter(k=>k.startsWith('professional.inventory.invoice-drafts.v1:')).forEach(k=>localStorage.removeItem(k)));

@@ -35,7 +35,7 @@ import {
 } from './service.js';
 import { loadWalletCatalog } from '../runtime/auxiliary-state.js';
 import { openOrdersExcelMenu } from './order-excel.js';
-import { buildPhotoOrder,getPhotoOrders,getPhotoOrder,storePhotoOrder,removePhotoOrder,photoOrderTotals,resolveInvoiceProduct } from './order-photo-local.js';
+import { buildPhotoOrder,getPhotoOrders,getPhotoOrder,storePhotoOrder,removePhotoOrder,photoOrderTotals,resolveInvoiceProduct,identifyInvoiceSupplier,withInvoiceCatalogLine } from './order-photo-local.js';
 import { openInventoryOrderExportMenu, ORDER_SHARE_ICON } from './order-export.js';
 import { availableWarehouses, openReturnToSupplierQ, openSupplierRefundQ } from './movement-supplier-return.js';
 
@@ -267,11 +267,37 @@ function orderListMarkup(root, desktop = false) {
   })));
 }
 
+async function matchingPhotoCatalog(supplier,selectedCompany=null){
+  try{
+    const {loadInventoryOrderCompanies,loadInventoryOrderCatalog}=await import('./counterparties.js');
+    const company=selectedCompany||identifyInvoiceSupplier(await loadInventoryOrderCompanies(),supplier);
+    if(!company)return null;
+    if(!getInventoryItems().length)await loadInventory();
+    return await loadInventoryOrderCatalog(company.name);
+  }catch{return null;}
+}
+
+async function openListedOrder(root,node){
+  const id=node.dataset.inventoryOrder,stage=Number(node.dataset.orderListStage),token=getAuthToken();
+  if(String(id).startsWith('photo-')){
+    const draft=getPhotoOrder(id);
+    if(draft?.lines?.some(line=>!line.itemId&&(line.sku||line.barcode||line.articleCandidates?.length))){
+      const catalog=await matchingPhotoCatalog(draft.supplier);
+      if(!root.isConnected||getAuthToken()!==token)return;
+      if(catalog&&getPhotoOrder(id)?.updatedAt===draft.updatedAt){
+        const lines=draft.lines.map(line=>withInvoiceCatalogLine(line,catalog));
+        if(lines.some((line,i)=>line!==draft.lines[i]))storePhotoOrder({...draft,lines,supplier:catalog.company.name,updatedAt:new Date().toISOString()});
+      }
+    }
+  }
+  if(root.isConnected&&getAuthToken()===token)openInventoryOrderZ(root,id,null,stage);
+}
+
 function refreshOrderList(root) {
   const host = root.querySelector('[data-inventory-orders-list]');
   if (!host) return;
   host.innerHTML = orderListMarkup(root, inventoryDesktop(root));
-  bindInventoryTableRows(host,'[data-inventory-order]',node=>openInventoryOrderZ(root,node.dataset.inventoryOrder,null,Number(node.dataset.orderListStage)));
+  bindInventoryTableRows(host,'[data-inventory-order]',node=>{void openListedOrder(root,node);});
 }
 
 function suggestedPacks(row) {
@@ -1685,11 +1711,14 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null, initialStage=0,
       options.forEach(control=>control.disabled=true);
       try{
         if(photoDraft){
+          const token=getAuthToken(),catalog=await matchingPhotoCatalog(company.name,company);
+          if(!layer.isConnected||getAuthToken()!==token)return;
           const original=current();
           const lines=original.lines.map(line=>{
-            if(line.itemId||line.ocrConflict)return line;
+            if(line.itemId)return line;
+            if(catalog)return withInvoiceCatalogLine(line,catalog);
             const hit=resolveInvoiceProduct(getInventoryItems(),company.name,line.sku,line.barcode);
-            return hit?{...line,itemId:hit.item.itemId,name:hit.item.shortName||hit.item.name,offerId:hit.offer?.offerId||'',ocrSource:false}:line;
+            return hit?{...line,itemId:hit.item.itemId,name:hit.item.shortName||hit.item.name,sku:hit.offer?.supplierSku||line.sku,offerId:hit.offer?.offerId||'',ocrSource:false,ocrConflict:false}:line;
           });
           if(!storePhotoOrder({...original,lines,supplier:company.name,updatedAt:new Date().toISOString()}))throw Error('Не удалось сохранить черновик.');
           popup.v2Close?.();saveAndRefresh();return;
@@ -2642,9 +2671,11 @@ export async function renderInventoryOrders(root) {
   header?.querySelector('[data-inventory-orders-sort]')?.addEventListener('click',event=>openControls('sort',event.currentTarget));
   header?.querySelector('[data-orders-excel]')?.addEventListener('click',event=>openOrdersExcelMenu(root,{
     anchor:event.currentTarget,getOrders:()=>visibleOrderEntries(root).filter(row=>!row.photoDraft).map(row=>({...orderListDocument(getInventoryOrder(row.orderId),row.stage),displayNumber:row.number})),
-    onPhotoReady:source=>{
+    onPhotoReady:async(source,{signal}={})=>{
+      const token=getAuthToken(),catalog=await matchingPhotoCatalog(source.supplier);
+      if(!root.isConnected||getAuthToken()!==token||signal?.aborted)return;
       let review=null,incomplete=false;
-      const order=buildPhotoOrder(source,getInventoryItems(),{onReview:value=>{review=value;},onIncomplete:()=>{incomplete=true;}});
+      const order=buildPhotoOrder(source,getInventoryItems(),{catalog,onReview:value=>{review=value;},onIncomplete:()=>{incomplete=true;}});
       if(!order){openNotice({title:'Черновик заказа',message:'Не удалось сохранить черновик в этом браузере.'});return;}
       if(incomplete){openNotice({title:'Счёт прочитан не полностью',message:'Новая попытка не сверилась с суммой счёта. Старый черновик не изменён.'});return;}
       refreshOrderList(root);openInventoryOrderZ(root,order.orderId,null,0,review);
