@@ -4464,16 +4464,18 @@ try {
     },null,{timeout:5000});
   };
   await assertPlainProfile();
-  const checkToolbarSides=async()=>assert.equal(await recordToolbar.evaluate(node=>{
-    const profile=node.querySelector('[data-record-client-profile]').getBoundingClientRect();
-    const info=node.querySelector('[data-record-booking-info]').getBoundingClientRect();
-    const actions=node.querySelector('[data-record-operation-tools]').getBoundingClientRect();
-    const row=node.getBoundingClientRect();
+  const checkToolbarSides=async()=>page.waitForFunction(()=>{
+    const node=document.querySelector('.record-view-q [data-record-view-toolbar]');
+    const profile=node?.querySelector('[data-record-client-profile]')?.getBoundingClientRect();
+    const info=node?.querySelector('[data-record-booking-info]')?.getBoundingClientRect();
+    const actions=node?.querySelector('[data-record-operation-tools]')?.getBoundingClientRect();
+    const row=node?.getBoundingClientRect();
+    if(!profile?.width||!info?.width||!actions?.width||!row?.width)return false;
     const center=rect=>(rect.top+rect.bottom)/2;
     return profile.right<=info.left && info.right<=actions.left
       && Math.abs(center(profile)-center(info))<2 && Math.abs(center(profile)-center(actions))<2
       && Math.abs(profile.left-row.left)<3 && Math.abs(actions.right-row.right)<3;
-  }),true,'Client profile and i on the left, square actions on the right, one row');
+  },null,{timeout:5000});
   await checkToolbarSides();
   assert.equal(await existingRecordQ.locator('[data-record-owner-settings]').count(),0,'No duplicate V menu');
   assert.equal(await existingRecordQ.locator('.record-consumables-sticker').count(),0,'No legacy consumables sticker');
