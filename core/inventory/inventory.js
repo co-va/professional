@@ -2351,10 +2351,10 @@ function openManufacturerStock(root, manufacturer, groupContext = null) {
         menu.sheet.querySelectorAll('[data-stock-selection-value]').forEach(control=>control.addEventListener('click',()=>
           void persist(key,values[Number(control.dataset.stockSelectionValue)].value)));
       }else if(meta){
-        menu.show(backToFields+'<form data-stock-selection-number>'+field({label:meta.commonUnit?label+', '+meta.commonUnit:label,
+        menu.show(backToFields+'<form class="input-action-row" data-stock-selection-number>'+field({label:meta.commonUnit?label+', '+meta.commonUnit:label,
           name:'stockSelectionValue',type:'number',step:meta.kind==='integer'?'1':'any',
           inputmode:meta.kind==='integer'?'numeric':'decimal',required:true})+
-          button('Применить',{type:'submit'})+'</form>');
+          button('Применить',{type:'submit',className:'ui-button--content-width'})+'</form>');
         menu.sheet.querySelector('form')?.addEventListener('submit',event=>{
           event.preventDefault();
           void persist(key,String(new FormData(event.currentTarget).get('stockSelectionValue')??''));
