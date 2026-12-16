@@ -1731,6 +1731,23 @@ try {
     const draftRow=page.locator('[data-inventory-order^="photo-"]');
     await draftRow.click();
     assert.equal(await doc.locator('[name="orderZ-packages-0"]').inputValue(),'4');
+    await doc.locator('[data-v2-z-dismiss]:visible').click();
+    await doc.waitFor({state:'hidden',timeout:3000});
+    await page.locator('[data-orders-excel]').click();
+    const rescanPicker=page.waitForEvent('filechooser');
+    await page.locator('[data-orders-excel-action="import"]').click();
+    await (await rescanPicker).setFiles({name:'Счёт.png',mimeType:'image/png',buffer:photo});
+    await doc.getByRole('button',{name:'Заменить',exact:true}).waitFor({timeout:95000});
+    assert.equal(await doc.locator('[name="orderZ-packages-0"]').inputValue(),'2','New scan is visible before accepting the replacement');
+    const storedQty=async()=>page.evaluate(()=>{
+      const key=Object.keys(localStorage).find(key=>key.startsWith('professional.inventory.invoice-drafts.v1:'));
+      return JSON.parse(localStorage.getItem(key)).find(row=>row.supplierInvoiceNumber==='00081').lines[0].packages;
+    });
+    assert.equal(await storedQty(),4,'New scan leaves the manually saved draft unchanged until acceptance');
+    await doc.getByRole('button',{name:'Заменить',exact:true}).click();
+    await doc.getByRole('button',{name:'Сохранить',exact:true}).waitFor();
+    assert.equal(await storedQty(),2,'One explicit action replaces the old draft without a second order');
+    assert.equal(await draftRow.count(),1);
     assert.deepEqual(remoteWrites,[],'the photo is never sent and local draft never writes an order');
     page.off('request',watch);
     await doc.locator('[data-v2-z-dismiss]:visible').click();
