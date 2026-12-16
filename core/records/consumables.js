@@ -22,13 +22,21 @@ const samePerson = (left, right) => {
   return ids.size > 0 && personKeys(right).some(id => ids.has(id));
 };
 const visitMoment = record => text(record?.date).slice(0,10) + 'T' + (text(record?.from) || '00:00');
-function savedTemplatesForClient(record, procedureId, records) {
-  // A visit can be entered retrospectively. Its date must not cut off
-  // already saved expenses from other visits of the same client.
+function savedExpensesForClient(record, records) {
+  // History belongs to the client, not to the appointment date or service.
   return records.filter(other =>
-    text(other.id) !== text(record.id) && samePerson(other, record) &&
-    actualGroups(other, procedureId).some(group => actualItems(group).length)
-  ).sort((left, right) => visitMoment(right).localeCompare(visitMoment(left)));
+    text(other.id) !== text(record.id) && samePerson(other, record)
+  ).sort((left,right)=>visitMoment(right).localeCompare(visitMoment(left))).flatMap(previous=>{
+    const expenses=(Array.isArray(previous.consumableTemplates)?previous.consumableTemplates:[])
+      .filter(template=>Array.isArray(template?.groups)&&template.groups.some(group=>actualItems(group).length));
+    return expenses.map((template,index)=>{
+      const procedureId=text(template.procedureId);
+      const procedureName=text((Array.isArray(previous.procedures)?previous.procedures:[])
+        .find(procedure=>[procedure?.id,procedure?.key,procedure?.procedureId].some(key=>text(key)===procedureId))?.name);
+      return {procedureId,groups:template.groups,date:previous.date,from:previous.from,
+        detail:expenses.length>1?(procedureName||'Услуга '+(index+1)):''};
+    });
+  });
 }
 
 function actualGroups(record, procedureId) {
@@ -102,10 +110,7 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
   })));
   let initial = signature();
   // New expenses start empty. Other visits are copied only after explicit selection.
-  const history = getRecords();
-  const datesFor = service => savedTemplatesForClient(record, service.id, history);
-  const historyDates = [...new Map(data.flatMap(datesFor).map(previous => [text(previous.id), previous])).values()]
-    .sort((left,right) => visitMoment(right).localeCompare(visitMoment(left)));
+  const historyExpenses = savedExpensesForClient(record,getRecords());
   const panel = '<div class="ui-table-totals" data-table-totals-align="end"><output data-record-consumption-count aria-label="Количество позиций">0</output></div><div data-record-consumption-services></div><div data-record-consumption-costs></div>' +
     '<div class="form-error" role="alert" data-record-consumption-error></div>' +
     button('Редактировать', { variant: 'outline', data: 'data-record-consumption-action' }) +
@@ -135,7 +140,7 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
     action.textContent = applying ? 'Применить' : 'Редактировать';
     action.classList.toggle('ui-button--outline', !applying);
     action.disabled = busy;
-    historyAction.disabled = busy || !historyDates.length;
+    historyAction.disabled = busy || !historyExpenses.length || !data.length;
     updateCostLabels();
     requestCosts();
   };
@@ -480,29 +485,40 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
     error.textContent = ''; sync();
   });
   historyAction.addEventListener('click',()=>{
-    if(busy||!historyDates.length)return;
-    const choices=historyDates.map((previous,index)=>button('Расход '+dateText(previous.date)+(previous.from?' · '+text(previous.from):''),{
+    if(busy||!historyExpenses.length||!data.length)return;
+    const choices=historyExpenses.map((expense,index)=>button(escapeHtml('Расход '+dateText(expense.date)+
+      (expense.from?' · '+text(expense.from):'')+(expense.detail?' · '+expense.detail:'')),{
       variant:'secondary',data:'data-record-consumption-template-choice="'+index+'"',
     })).join('');
-    const popup=mountModal(historyAction,modal('<div class="people-action-menu">'+choices+'</div>',{
+    const popup=mountModal(historyAction,modal('<div class="people-action-menu" data-record-expense-history-menu>'+choices+'</div>',{
       title:'История расхода',variant:'x',surface:'app',xRole:'action',className:'people-action-popup',
     }));
-    popup?.querySelectorAll('[data-record-consumption-template-choice]').forEach(control=>control.addEventListener('click',()=>{
-      if(busy||!layer.isConnected)return;
-      const previous=historyDates[Number(control.dataset.recordConsumptionTemplateChoice)];
-      if(!previous)return;
-      for(const service of data){
-        if(!datesFor(service).some(candidate=>text(candidate.id)===text(previous.id)))continue;
-        service.groups=actualGroups(previous,service.id);
-        service.groups.forEach(group=>expandedRead.set(group,true));
-        service.expanded=true;
-        expandedRead.set(service,true);
-      }
+    const menu=popup?.querySelector('[data-record-expense-history-menu]');
+    if(!menu)return;
+    const applyExpense=(expense,service)=>{
+      if(busy||!layer.isConnected||!service)return;
+      service.groups=clone(expense.groups);
+      service.groups.forEach(group=>expandedRead.set(group,true));
+      service.expanded=true;
+      expandedRead.set(service,true);
       historySelected=true;
       editing=false;
       popup.v2Close?.();
       error.textContent='';
       render();
+    };
+    menu.querySelectorAll('[data-record-consumption-template-choice]').forEach(control=>control.addEventListener('click',()=>{
+      if(busy||!layer.isConnected)return;
+      const expense=historyExpenses[Number(control.dataset.recordConsumptionTemplateChoice)];
+      if(!expense)return;
+      const sameService=data.find(service=>text(service.id)===expense.procedureId);
+      if(sameService||data.length===1){applyExpense(expense,sameService||data[0]);return;}
+      menu.innerHTML='<p>В какую услугу подставить расход?</p>'+data.map((service,index)=>button(escapeHtml(text(service.name)||'Услуга '+(index+1)),{
+        variant:'secondary',data:'data-record-expense-history-target="'+index+'"',
+      })).join('');
+      const targets=menu.querySelectorAll('[data-record-expense-history-target]');
+      targets.forEach(target=>target.addEventListener('click',()=>applyExpense(expense,data[Number(target.dataset.recordExpenseHistoryTarget)])));
+      targets[0]?.focus({preventScroll:true});
     }));
   });
   action.addEventListener('click', async () => {

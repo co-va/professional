@@ -4453,6 +4453,10 @@ try {
   laterRecipe.consumableTemplates[0].groups[0].name='Расход более позднего визита';
   journalTestRecords.push(laterRecipe,{
     ...structuredClone(laterRecipe),id:'smoke-journal-earlier-expense',date:'2023-01-04',
+    procedures:[{id:'smoke-journal-other-color-service',name:'Окраска'}],
+    consumableTemplates:[{procedureId:'smoke-journal-other-color-service',groups:[
+      {name:'Расход другой услуги',items:[{itemId:'smoke-stock-b',quantity:7,unit:'мл'}]},
+    ]}],
   },{
     ...structuredClone(laterRecipe),id:'smoke-journal-different-person-recipe',date:'2026-01-07',
     person:{key:'smoke-other-journal-person',name:'Тестовый клиент'},
@@ -4763,7 +4767,14 @@ try {
   await expenseHistoryMenu.waitFor({state:'visible'});
   const recipeChoices=expenseHistoryMenu.locator('[data-record-consumption-template-choice]');
   assert.deepEqual(await recipeChoices.allTextContents(),['Расход 06.01.2028 · 10:00','Расход 05.01.2026 · 10:00','Расход 04.01.2023 · 10:00'],
-    'Same-day and more-than-two-year past/future expenses appear, excluding namesakes');
+    'History shows older expenses from other procedures and excludes namesakes');
+  await recipeChoices.last().click();
+  await expenseHistoryMenu.waitFor({state:'detached'});
+  assert.equal(await expenseTable.locator('[data-record-consumption-row]').count(),1,'One click imports the distinct expense from another service');
+  await expenseTable.getByText('Расход другой услуги',{exact:true}).waitFor({state:'visible'});
+  assert.match(await expenseTable.locator('[data-record-consumption-row] [data-table-column="usage"]').innerText(),/7\s*мл/);
+  await expenseHistory.click();
+  await expenseHistoryMenu.waitFor({state:'visible'});
   await recipeChoices.first().click();
   await expenseHistoryMenu.waitFor({state:'detached'});
   assert.equal(await expenseTable.locator('[data-record-consumption-row]').count(),3,'Explicit history selection copies the later saved recipe');
@@ -4786,7 +4797,7 @@ try {
   await existingRecordQ.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await existingRecordQ.waitFor({state:'detached'});
   journalTestRecords=journalTestRecords.filter(record=>!['smoke-journal-later-recipe','smoke-journal-earlier-expense','smoke-journal-different-person-recipe'].includes(record.id));
-  console.log('PASS: retrospective expense can choose saved history, with no writes before Apply and no namesake records');
+  console.log('PASS: one click chooses distinct saved expenses from different procedures and dates; namesakes and writes before Apply excluded');
   console.log('PASS: existing Record Q, workplace-specific Day, independent all-workplace Z report, weighted average and schedule hours');
 
 
