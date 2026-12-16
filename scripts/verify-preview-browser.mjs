@@ -329,7 +329,7 @@ try {
   ];
   let journalPriceFixture=false, journalPriceSettlement=null, journalPrepaymentFixture=false, prepaymentWrites=0, journalPaidFixture=0, journalSplitAdvance=false, twoReceiptAt='', receiptCorrectionWrites=[];
   let movementWrite=null,orderAssociationWrite=null,smokeCriteria=[],counterpartyCreated=null,bulkStockWrites=[];
-  const massWrites=[];
+  const massWrites=[], stockUnitWrites=[];
   const hiddenFixture={id:'smoke-hidden-catalog',name:'Скрытый краситель',brand:'Марка А',category:'Красители',unit:'г',listPrice:100,supplierAvailable:false};
   const untouchedHidden={id:'smoke-hidden-other',name:'Скрытый контроль',brand:'Марка А',category:'Красители',unit:'г',listPrice:200};
   let hiddenFlag=true,hiddenOrder=null,combinedFixture=false;
@@ -365,6 +365,12 @@ try {
         Object.assign(smokeStock.items.find(item=>item.itemId===massItemId),patch);
         // Simulate the connection dropping after the server saved the first item.
         if(massWrites.length===1)return r.abort('failed');
+        return r.fulfill({status:200,json:smokeStock});
+      }
+      if(massItemId&&r.request().method()==='PUT'&&'consumeUnit' in r.request().postDataJSON()){
+        const patch=r.request().postDataJSON();
+        stockUnitWrites.push({itemId:massItemId,patch});
+        Object.assign(smokeStock.items.find(item=>item.itemId===massItemId),patch);
         return r.fulfill({status:200,json:smokeStock});
       }
       const datedCatalog=url.pathname.match(/\/inventory\/counterparties\/smoke-company\/pricelists\/([^/]+)$/);
@@ -7194,7 +7200,7 @@ try {
   smokeCriteria=[{id:'manufacturer',legacyField:'manufacturer',name:'Производитель',position:0,values:[{id:'maker-a',name:'Тест'}]},
     {id:'category',legacyField:'category',name:'Критерий',position:1,values:[{id:'dye',name:'Краситель'}]}];
   smokeStock.items.push({itemId:'smoke-stock-mass',name:'Тестовая весовая позиция',manufacturer:'Тест',
-    position:99,unit:'шт.',receiptUnit:'шт.',consumeUnit:'шт.',canConsume:true,balance:0,tareWeight:null});
+    position:99,unit:'шт.',receiptUnit:'шт.',consumeUnit:'шт.',consumeQuantity:1,canConsume:true,balance:0,tareWeight:null});
   await openMobileWarehouseSection('stock');
   await stockBrand.click();
   await stockZ2.waitFor({state:'visible'});
@@ -7236,7 +7242,16 @@ try {
   assert.ok(expectedStockGeometry(mobileStockRects),'Mobile Apply aligns with Back, square controls are below: '+JSON.stringify(mobileStockRects));
   console.log('PASS: top Stock selection menu applies one criterion to both selected items using the existing Core batch');
   await stockZ2.locator('[data-stock-item-check="smoke-stock-b"]').uncheck();
+  await stockZ2.locator('[data-stock-item-check="smoke-stock-a"]').uncheck();
   await stockZ2.locator('[data-stock-item-check="smoke-stock-mass"]').check();
+  await selectedStock.click();
+  await stockSelection.getByRole('button',{name:'Изменить характеристику',exact:true}).click();
+  await stockSelection.getByRole('button',{name:'Ед. расхода',exact:true}).click();
+  await stockSelection.getByRole('button',{name:'г',exact:true}).click();
+  await stockSelection.waitFor({state:'detached'});
+  assert.deepEqual(stockUnitWrites,[{itemId:'smoke-stock-mass',patch:{consumeUnit:'г'}}],
+    'Grams can be saved before gross weight and do not invent a mass');
+  await stockZ2.locator('[data-stock-item-check="smoke-stock-a"]').check();
   await selectedStock.click();
   await stockSelection.getByRole('button',{name:'Изменить характеристику',exact:true}).click();
   await stockSelection.getByRole('button',{name:'Масса брутто',exact:true}).click();
@@ -7254,7 +7269,7 @@ try {
   await stockSelection.getByRole('button',{name:'Применить',exact:true}).click();
   await stockSelection.waitFor({state:'detached'});
   assert.equal(massWrites.length,2,'A committed write whose response was lost must not be repeated');
-  assert.deepEqual(massWrites.map(({itemId,patch})=>[itemId,patch.grossWeight,patch.tareWeight,patch.nominalQuantity,patch.consumeUnit]),[
+  assert.deepEqual(massWrites.map(({itemId,patch})=>[itemId,patch.grossWeight,patch.tareWeight,patch.nominalQuantity,patch.consumeUnit]).sort(),[
     ['smoke-stock-a',100,10,90,'г'],['smoke-stock-mass',100,0,100,'г']
   ]);
   assert.equal(smokeStock.items.find(item=>item.itemId==='smoke-stock-mass').unit,'шт.','Stock units stay unchanged');

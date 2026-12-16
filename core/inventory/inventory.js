@@ -1202,8 +1202,9 @@ function stockTableField(item,key,criteria=inventoryCriterionGroups(),context=it
   if(key==='receiptUnit')return {value:String(item.receiptUnit??''),kind:'choice',field:key,options:[{value:'',label:'Не указано'},{value:'шт.',label:'Шт.'},{value:'уп.',label:'Уп.'}]};
   if(key==='consumeUnit'){
     if(context.receiptUnit==='уп.')return null;
-    const options=['г','мл','шт.'].filter(unit=>item.unit==='шт.'||unit===item.unit||unit===stockTableExpenseUnit(item));
-    return {value:String(item.consumeUnit??''),kind:'choice',field:key,options:[{value:'',label:'Не указано'},...options.map(unit=>({value:unit,label:unit}))]};
+    const stockUnit=canonicalInventoryUnit(item.unit);
+    const options=['г','мл','шт.'].filter(unit=>stockUnit==='шт.'||unit===stockUnit||unit===stockTableExpenseUnit(item));
+    return {value:canonicalInventoryUnit(item.consumeUnit)||'',kind:'choice',field:key,options:[{value:'',label:'Не указано'},...options.map(unit=>({value:unit,label:unit}))]};
   }
   const unit=stockTableExpenseUnit(context);
   if(key==='grossMass'){
@@ -1363,15 +1364,22 @@ function stockTablePatch(item,changes,criteria,{partial=false}={}){
     const changedUnit=unit!==stockTableExpenseUnit(item)||item.receiptUnit==='уп.';
     const gross=has('contentAmount')?content.contentAmount:changedUnit?(unit==='шт.'?1:null):stockTableContent(item).gross;
     const tare=unit==='г'?(has('tareWeight')?content.tareWeight:item.tareWeight??null):null;
-    if(!unit||gross==null||unit==='г'&&tare==null){
-      if(!partial)throw new Error('Укажите количество'+(unit==='г'?' брутто и массу тары':'')+'.');
+    if(!unit){
+      if(!partial)throw new Error('Укажите единицу расхода.');
+    }else if(gross==null&&!has('contentAmount')&&!has('tareWeight')){
+      // Choosing a unit is independent of supplying a measured mass later.
+      if(has('consumeUnit'))patch.consumeUnit=unit;
+    }else if(gross==null&&has('tareWeight')&&!has('contentAmount')){
+      // The physical measures are independent too. Retain the tare for the
+      // next gross entry, without creating nominal weight or conversions.
+      patch.tareWeight=tare;
     }else{
       Object.assign(patch,stockContentPatch(item,gross,tare,unit));
       patch.consumeUnit=unit;
       if(unit!=='г'&&changedUnit){patch.grossWeight=null;patch.tareWeight=null;}
       // For existing gram-accounted products the package capacity is net grams,
       // not a fabricated piece count. Preserve the authoritative stock unit.
-      if(item.unit==='г'&&unit==='г'&&receipt==='шт.')patch.packageQuantity=patch.nominalQuantity;
+      if(item.unit==='г'&&unit==='г'&&receipt==='шт.'&&patch.nominalQuantity!=null)patch.packageQuantity=patch.nominalQuantity;
     }
   }
   if(context.canConsume&&(has('canConsume')||has('consumeUnit')||has('receiptUnit'))){
@@ -1438,11 +1446,11 @@ function stockTablePatchMismatch(saved,patch){
   for(const [key,value] of Object.entries(patch)){
     if(key==='criteriaValues'){
       if(Object.entries(value).some(([id,v])=>String(saved.criteriaValues?.[id]??'')!==String(v??'')))
-        return ('Сохранение группы не подтверждено.');
+        return 'Сохранение группы не подтверждено.';
     }else if(key==='conversionRules'){
       const actual=(saved.conversionRules||[]).map(r=>[r.unit,Number(r.stockPerUnit)]);
-      if(value.length!==actual.length||value.some(r=>!actual.some(([u,n])=>u===r.unit&&Math.abs(n-Number(r.stockPerUnit))<1e-8)))return ('Пересчёт единиц не подтверждён.');
-    }else if(String(saved[key]??'')!==String(value??''))return ('Сохранение поля не подтверждено: '+key);
+      if(value.length!==actual.length||value.some(r=>!actual.some(([u,n])=>u===r.unit&&Math.abs(n-Number(r.stockPerUnit))<1e-8)))return 'Пересчёт единиц не подтверждён.';
+    }else if(String(saved[key]??'')!==String(value??''))return 'Сохранение поля не подтверждено: '+key;
   }
   return '';
 }
