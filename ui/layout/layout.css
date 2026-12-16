@@ -163,10 +163,22 @@
 }
 .stock-selection-menu:not([popover]), .stock-selection-menu:popover-open { display: block; }
 .stock-selection-menu .ui-selector__option { width: 100%; text-align: left; }
-.stock-selection-menu .stock-selection-delete { color: #b42318; }
+.stock-selection-menu .stock-selection-delete { color: var(--ui-delete-foreground); }
 .stock-selection-menu p { margin: 8px; }
 .stock-selection-menu p:empty { display: none; }
-.stock-selection-menu form { display: grid; gap: 8px; padding: 8px; }
+.stock-selection-menu form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content;
+  align-items: end;
+  gap: 8px;
+  padding: 8px;
+}
+.stock-selection-menu form > .ui-button {
+  width: auto;
+  min-width: 0;
+  white-space: nowrap;
+  padding-inline: 8px;
+}
 .inventory-manufacturer-z [data-stock-table-save]:not([hidden]) { white-space: nowrap; padding-inline: 8px; }
 
 .inventory-manufacturer-z .stock-selection-toolbar {

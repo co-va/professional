@@ -329,6 +329,7 @@ try {
   ];
   let journalPriceFixture=false, journalPriceSettlement=null, journalPrepaymentFixture=false, prepaymentWrites=0, journalPaidFixture=0, journalSplitAdvance=false, twoReceiptAt='', receiptCorrectionWrites=[];
   let movementWrite=null,orderAssociationWrite=null,smokeCriteria=[],counterpartyCreated=null,bulkStockWrites=[];
+  const massWrites=[];
   const hiddenFixture={id:'smoke-hidden-catalog',name:'Скрытый краситель',brand:'Марка А',category:'Красители',unit:'г',listPrice:100,supplierAvailable:false};
   const untouchedHidden={id:'smoke-hidden-other',name:'Скрытый контроль',brand:'Марка А',category:'Красители',unit:'г',listPrice:200};
   let hiddenFlag=true,hiddenOrder=null,combinedFixture=false;
@@ -356,6 +357,15 @@ try {
         const {updates}=r.request().postDataJSON();bulkStockWrites.push(updates);
         for(const row of updates){const item=smokeStock.items.find(item=>item.itemId===row.itemId);assert.ok(item);Object.assign(item,row.patch);}
         return r.fulfill({status:200,json:{updatedItemIds:updates.map(row=>row.itemId)}});
+      }
+      const massItemId=url.pathname.match(/\/inventory\/items\/(smoke-stock-a|smoke-stock-mass)$/)?.[1];
+      if(massItemId&&r.request().method()==='PUT'&&'grossWeight' in r.request().postDataJSON()){
+        const patch=r.request().postDataJSON();
+        massWrites.push({itemId:massItemId,patch});
+        Object.assign(smokeStock.items.find(item=>item.itemId===massItemId),patch);
+        // Simulate the connection dropping after the server saved the first item.
+        if(massWrites.length===1)return r.abort('failed');
+        return r.fulfill({status:200,json:smokeStock});
       }
       const datedCatalog=url.pathname.match(/\/inventory\/counterparties\/smoke-company\/pricelists\/([^/]+)$/);
       if(datedCatalog){
@@ -7183,6 +7193,8 @@ try {
   await page.setViewportSize({width:390,height:844});
   smokeCriteria=[{id:'manufacturer',legacyField:'manufacturer',name:'Производитель',position:0,values:[{id:'maker-a',name:'Тест'}]},
     {id:'category',legacyField:'category',name:'Критерий',position:1,values:[{id:'dye',name:'Краситель'}]}];
+  smokeStock.items.push({itemId:'smoke-stock-mass',name:'Тестовая весовая позиция',manufacturer:'Тест',
+    position:99,unit:'шт.',receiptUnit:'шт.',consumeUnit:'шт.',canConsume:true,balance:0,tareWeight:null});
   await openMobileWarehouseSection('stock');
   await stockBrand.click();
   await stockZ2.waitFor({state:'visible'});
@@ -7208,7 +7220,13 @@ try {
   const stockSelection=page.locator('[data-stock-selection-menu]');
   await stockSelection.waitFor({state:'visible'});
   assert.equal(await stockSelection.evaluate(node=>Boolean(node.closest('[data-modal]'))),false,'Selection does not open an XModal');
-  assert.equal(await stockSelection.getByRole('button',{name:'Удалить',exact:true}).evaluate(node=>getComputedStyle(node).color),'rgb(180, 35, 24)');
+  assert.deepEqual(await stockSelection.getByRole('button').allTextContents(),['Изменить характеристику','Удалить']);
+  const deleteTone=await stockSelection.getByRole('button',{name:'Удалить',exact:true}).evaluate(node=>{
+    const ref=document.createElement('span');ref.style.color='var(--ui-delete-foreground)';node.append(ref);
+    const color=getComputedStyle(node).color,standard=getComputedStyle(ref).color;ref.remove();
+    return {color,standard,token:getComputedStyle(node).getPropertyValue('--ui-delete-foreground').trim()};
+  });
+  assert.ok(deleteTone.token&&deleteTone.color===deleteTone.standard,'Delete uses the shared destructive color');
   await stockSelection.getByRole('button',{name:'Изменить характеристику',exact:true}).click();
   await stockSelection.getByRole('button',{name:'Критерий',exact:true}).click();
   assert.equal(bulkStockWrites.length,0,'Opening the options performs no writes');
@@ -7217,6 +7235,31 @@ try {
   assert.deepEqual(bulkStockWrites,[[{itemId:'smoke-stock-a',patch:{category:'Краситель'}},{itemId:'smoke-stock-b',patch:{category:'Краситель'}}]]);
   assert.ok(expectedStockGeometry(mobileStockRects),'Mobile Apply aligns with Back, square controls are below: '+JSON.stringify(mobileStockRects));
   console.log('PASS: top Stock selection menu applies one criterion to both selected items using the existing Core batch');
+  await stockZ2.locator('[data-stock-item-check="smoke-stock-b"]').uncheck();
+  await stockZ2.locator('[data-stock-item-check="smoke-stock-mass"]').check();
+  await selectedStock.click();
+  await stockSelection.getByRole('button',{name:'Изменить характеристику',exact:true}).click();
+  await stockSelection.getByRole('button',{name:'Масса брутто',exact:true}).click();
+  const mass=stockSelection.getByRole('spinbutton',{name:/Масса брутто, г/u});
+  await mass.fill('100');
+  assert.equal(await mass.getAttribute('inputmode'),'decimal');
+  const massGeometry=await stockSelection.locator('[data-stock-selection-number]').evaluate(form=>{
+    const rect=node=>node.getBoundingClientRect();
+    const input=rect(form.querySelector('input')), apply=rect(form.querySelector('button'));
+    return {inputRight:input.right,applyLeft:apply.left,applyWidth:apply.width,formWidth:rect(form).width,
+      inputBottom:input.bottom,applyBottom:apply.bottom};
+  });
+  assert.ok(massGeometry.applyLeft>=massGeometry.inputRight-1&&massGeometry.applyWidth<massGeometry.formWidth*.55&&
+    Math.abs(massGeometry.inputBottom-massGeometry.applyBottom)<3,'Compact Apply sits to the right of the number input');
+  await stockSelection.getByRole('button',{name:'Применить',exact:true}).click();
+  await stockSelection.waitFor({state:'detached'});
+  assert.equal(massWrites.length,2,'A committed write whose response was lost must not be repeated');
+  assert.deepEqual(massWrites.map(({itemId,patch})=>[itemId,patch.grossWeight,patch.tareWeight,patch.nominalQuantity,patch.consumeUnit]),[
+    ['smoke-stock-a',100,10,90,'г'],['smoke-stock-mass',100,0,100,'г']
+  ]);
+  assert.equal(smokeStock.items.find(item=>item.itemId==='smoke-stock-mass').unit,'шт.','Stock units stay unchanged');
+  assert.equal(smokeStock.items.find(item=>item.itemId==='smoke-stock-a').balance,120,'Stock balances stay unchanged');
+  console.log('PASS: Stock saves 100 g for two rows with different units, keeps tare/balances, and recovers a lost save response');
   assert.equal(errors.length,0,errors.join('\n'));
 } finally {await browser.close();}
 

@@ -1206,6 +1206,12 @@ function stockTableField(item,key,criteria=inventoryCriterionGroups(),context=it
     return {value:String(item.consumeUnit??''),kind:'choice',field:key,options:[{value:'',label:'Не указано'},...options.map(unit=>({value:unit,label:unit}))]};
   }
   const unit=stockTableExpenseUnit(context);
+  if(key==='grossMass'){
+    const stockUnit=canonicalInventoryUnit(item.unit);
+    const measure=canonicalInventoryUnit(context.consumeUnit)||canonicalInventoryUnit(context.nominalUnit)||stockUnit;
+    if(canonicalInventoryUnit(item.receiptUnit||context.receiptUnit)==='уп.'||!['г','шт.'].includes(stockUnit)||!['г','шт.'].includes(measure))return null;
+    return {value:measure==='г'?String(item.grossWeight??''):'',kind:'decimal',field:'grossWeight',commonUnit:'г'};
+  }
   if(key==='packageQuantity'&&context.receiptUnit==='уп.')
     return {value:String(item.receiptUnit==='уп.'?stockPackPieces(item)??'':''),kind:'integer',field:key,commonUnit:'шт.'};
   if(key==='contentAmount'&&context.receiptUnit!=='уп.'&&unit)
@@ -1306,6 +1312,14 @@ function stockTablePatch(item,changes,criteria,{partial=false}={}){
     }else if(meta.kind==='choice'||meta.kind==='boolean'){
       if(!value||!meta.options.some(option=>option.value===value))throw new Error('Выберите допустимое значение.');
       patch[meta.field]=meta.kind==='boolean'?value==='true':value;
+    }else if(key==='grossMass'){
+      // An explicit physical mass edit does not reclassify the stock balance.
+      const gross=stockTableQuantityValue(meta,key,value);
+      if(gross==null)throw new Error('Укажите массу брутто.');
+      const stockUnit=canonicalInventoryUnit(item.unit);
+      Object.assign(patch,stockContentPatch({...item,unit:stockUnit},gross,item.tareWeight??null,'г'));
+      patch.consumeUnit='г';
+      if(stockUnit==='г')patch.packageQuantity=patch.nominalQuantity;
     }else if(['contentAmount','tareWeight','packageQuantity','consumeQuantity','saleMarkup'].includes(key)){
       const parsed=stockTableQuantityValue(meta,key,value);
       if(key==='contentAmount'||key==='tareWeight')content[key]=parsed;
@@ -1419,6 +1433,19 @@ function stockTablePrepareSave(edit,items,criteria,manufacturer){
   }
   return {updates,order};
 }
+function stockTablePatchMismatch(saved,patch){
+  if(!saved)return 'Сохранение карточки не подтверждено.';
+  for(const [key,value] of Object.entries(patch)){
+    if(key==='criteriaValues'){
+      if(Object.entries(value).some(([id,v])=>String(saved.criteriaValues?.[id]??'')!==String(v??'')))
+        return ('Сохранение группы не подтверждено.');
+    }else if(key==='conversionRules'){
+      const actual=(saved.conversionRules||[]).map(r=>[r.unit,Number(r.stockPerUnit)]);
+      if(value.length!==actual.length||value.some(r=>!actual.some(([u,n])=>u===r.unit&&Math.abs(n-Number(r.stockPerUnit))<1e-8)))return ('Пересчёт единиц не подтверждён.');
+    }else if(String(saved[key]??'')!==String(value??''))return ('Сохранение поля не подтверждено: '+key);
+  }
+  return '';
+}
 async function stockTableSave(edit,manufacturer,{plan=null,token=getInventorySupplierAuthToken()}={}){
   const ensure=()=>{if(token!==getInventorySupplierAuthToken())throw new Error('Сеанс изменился.');};
   if(!plan){await loadInventory();ensure();plan=stockTablePrepareSave(edit,getInventoryItems(),inventoryCriterionGroups(),manufacturer);}
@@ -1428,16 +1455,8 @@ async function stockTableSave(edit,manufacturer,{plan=null,token=getInventorySup
     ensure();
     await updateInventoryItem(itemId,patch);ensure();
     const saved=getInventoryItem(itemId);
-    if(!saved)throw new Error('Сохранение карточки не подтверждено.');
-    for(const [key,value] of Object.entries(patch)){
-      if(key==='criteriaValues'){
-        if(Object.entries(value).some(([id,v])=>String(saved.criteriaValues?.[id]??'')!==String(v??'')))
-          throw new Error('Сохранение группы не подтверждено.');
-      }else if(key==='conversionRules'){
-        const actual=(saved.conversionRules||[]).map(r=>[r.unit,Number(r.stockPerUnit)]);
-        if(value.length!==actual.length||value.some(r=>!actual.some(([u,n])=>u===r.unit&&Math.abs(n-Number(r.stockPerUnit))<1e-8)))throw new Error('Пересчёт единиц не подтверждён.');
-      }else if(String(saved[key]??'')!==String(value??''))throw new Error('Сохранение поля не подтверждено: '+key);
-    }
+    const problem=stockTablePatchMismatch(saved,patch);
+    if(problem)throw new Error(problem);
     const audit=edit.auditDrafts.get(itemId);
     if(audit)audit.item={...audit.item,...patch};
     const row=edit.changes.get(itemId);
@@ -1812,7 +1831,7 @@ async function stockTableSaveAudit(edit,note='Инвентаризация фа�
 }
 function stockTableCommonFields(items,edit){
   const available=[...stockTableClassificationGroups().map(group=>({key:'criterion:'+group.id,label:group.name})),...stockDesktopColumns().filter(column=>column.key.startsWith('criterion:')||['receiptUnit','packageQuantity','tareWeight','consumeQuantity','price','minStock','targetStock'].includes(column.key)),
-    {key:'contentAmount',label:'Масса брутто'},{key:'consumeUnit',label:'Ед. учёта'},{key:'canConsume',label:'Расход'},{key:'canSell',label:'Продажа'},{key:'saleMarkup',label:'Наценка'},{key:'saleMarkupMode',label:'Ед. наценки'}];
+    {key:'grossMass',label:'Масса брутто'},{key:'consumeUnit',label:'Ед. расхода'},{key:'canConsume',label:'Расход'},{key:'canSell',label:'Продажа'},{key:'saleMarkup',label:'Наценка'},{key:'saleMarkupMode',label:'Ед. наценки'}];
   return available.filter(column=>{
     const metas=items.map(item=>stockTableField(item,column.key,inventoryCriterionGroups(),stockTableDraftContext(item,edit.changes.get(String(item.itemId)))));
     return metas.every(Boolean)&&new Set(metas.map(meta=>meta.commonUnit||'')).size===1;
@@ -1822,6 +1841,8 @@ function openStockSelectionDropdown(anchor){
   const sheet=document.createElement('div'), scoped=new AbortController();
   sheet.className='ui-selector stock-selection-menu';
   sheet.dataset.stockSelectionMenu='';
+  const deleteColor=getComputedStyle(anchor).getPropertyValue('--ui-delete-foreground').trim();
+  if(deleteColor)sheet.style.setProperty('--ui-delete-foreground',deleteColor);
   sheet.setAttribute('role','group');
   sheet.setAttribute('aria-label','Действия с выбранными позициями');
   const native=typeof sheet.showPopover==='function';
@@ -1868,6 +1889,10 @@ function openStockSelectionDropdown(anchor){
   return {sheet,show,error,close};
 }
 
+function isStockSelectionConnectionError(error){
+  return error?.name==='AbortError'||error?.name==='TimeoutError'||
+    /^(?:Load failed|Failed to fetch|NetworkError\b)/i.test(String(error?.message??''));
+}
 function stockSelectionChoice(label,data,{critical=false}={}){
   return '<button type="button" class="ui-selector__option'+(critical?' stock-selection-delete':'')+'" '+data+'>'+
     '<span class="ui-selector__option-main"><span class="ui-selector__option-label">'+escapeHtml(label)+'</span></span></button>';
@@ -2286,17 +2311,29 @@ function openManufacturerStock(root, manufacturer, groupContext = null) {
           if(plan.updates.some(({itemId,patch})=>!getInventoryItem(itemId)||Object.entries(patch).some(([field,val])=>
             String(getInventoryItem(itemId)?.[field]??'')!==String(val??''))))
             throw Error('Не удалось подтвердить изменения выбранных позиций.');
-        }else if(stockTableDirty(draft))await stockTableSave(draft,actualManufacturer,{plan,token});
+        }else if(stockTableDirty(draft)){
+          try{await stockTableSave(draft,actualManufacturer,{plan,token});}
+          catch(error){
+            if(!isStockSelectionConnectionError(error)||token!==getInventorySupplierAuthToken())throw error;
+            // A lost response does not imply a failed write. Reload the cards
+            // and plan only the changes still missing before retrying once.
+            await loadInventory();
+            if(token!==getInventorySupplierAuthToken())throw Error('Сеанс изменился.');
+            for(const {itemId,patch} of plan.updates)
+              if(!stockTablePatchMismatch(getInventoryItem(itemId),patch))draft.changes.delete(itemId);
+            if(stockTableDirty(draft))await stockTableSave(draft,actualManufacturer,{token});
+          }
+        }
         menu.close({focus:false,force:true});
-      }catch(error){menu.error(error?.message||'Не удалось изменить позиции.');}
+      }catch(error){menu.error(isStockSelectionConnectionError(error)?'Связь прервалась. Проверьте значения и повторите.':error?.message||'Не удалось изменить позиции.');}
       finally{if(layer.isConnected){setBusy(false);renderList();}}
     };
     const actions=()=>menu.show(
-      stockSelectionChoice('Удалить','data-stock-selection-delete',{critical:true})+
-      stockSelectionChoice('Изменить характеристику','data-stock-selection-edit'));
+      stockSelectionChoice('Изменить характеристику','data-stock-selection-edit')+
+      stockSelectionChoice('Удалить','data-stock-selection-delete',{critical:true}));
     const fields=()=>menu.show(back+(commonFields.length?commonFields.map((field,index)=>
       stockSelectionChoice(field.label,'data-stock-selection-field="'+index+'"')).join(''):'<p>Нет общей характеристики.</p>'));
-    const optionsFor=key=>{
+    const optionsFor=({key,label})=>{
       const metas=items.map(item=>stockTableField(item,key,inventoryCriterionGroups(),stockTableDraftContext(item)));
       const meta=metas[0];
       if(meta?.options){
@@ -2305,8 +2342,9 @@ function openManufacturerStock(root, manufacturer, groupContext = null) {
         menu.sheet.querySelectorAll('[data-stock-selection-value]').forEach(control=>control.addEventListener('click',()=>
           void persist(key,values[Number(control.dataset.stockSelectionValue)].value)));
       }else if(meta){
-        menu.show(backToFields+'<form data-stock-selection-number>'+field({label:meta.commonUnit?'Новое значение, '+meta.commonUnit:'Новое значение',
-          name:'stockSelectionValue',type:'number',step:meta.kind==='integer'?'1':'any',required:true})+
+        menu.show(backToFields+'<form data-stock-selection-number>'+field({label:meta.commonUnit?label+', '+meta.commonUnit:label,
+          name:'stockSelectionValue',type:'number',step:meta.kind==='integer'?'1':'any',
+          inputmode:meta.kind==='integer'?'numeric':'decimal',required:true})+
           button('Применить',{type:'submit'})+'</form>');
         menu.sheet.querySelector('form')?.addEventListener('submit',event=>{
           event.preventDefault();
@@ -2320,9 +2358,9 @@ function openManufacturerStock(root, manufacturer, groupContext = null) {
       if(control.hasAttribute('data-stock-selection-back'))return actions();
       if(control.hasAttribute('data-stock-selection-edit')||control.hasAttribute('data-stock-selection-back-fields'))return fields();
       if(control.hasAttribute('data-stock-selection-field')){
-        const key=commonFields[Number(control.dataset.stockSelectionField)]?.key;
-        if(key==='linkedBarcode')return void persist(key,'');
-        if(key)return optionsFor(key);
+        const selectedField=commonFields[Number(control.dataset.stockSelectionField)];
+        if(selectedField?.key==='linkedBarcode')return void persist(selectedField.key,'');
+        if(selectedField)return optionsFor(selectedField);
       }
       if(control.hasAttribute('data-stock-selection-delete')){
         const safe=items.filter(item=>Math.abs(Number(item.balance)||0)<0.000001&&
