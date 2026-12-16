@@ -1,0 +1,37 @@
+name: Verify the deployed Professional release
+on:
+  push:
+    branches: [verify/live-release-20261216-professional]
+permissions:
+  contents: read
+jobs:
+  verify-live:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - name: Verify the exact deployed web assets and pure warehouse planners
+        shell: bash
+        run: |
+          set -euo pipefail
+          host=https://prof.va-tools.ru
+          expected=/assets/bbd09b9ae467c651d2ab/
+          cat > order.json <<'JSON'
+          {"intent":"lines","revision":"0000000000000000000000000000000000000000000000000000000000000000","facts":{"supplier":"Synthetic release probe","items":[{"itemId":"x","name":"Synthetic 10B","unit":"г","packageQuantity":85,"referencePrice":120}],"offers":[],"currentLines":[{"id":"a","itemId":"x","sku":"x","offerId":"","barcode":"","packages":2,"packPrice":120},{"id":"b","itemId":"x","sku":"x","offerId":"","barcode":"","packages":1,"packPrice":0}],"lines":[{"lineId":"a","itemId":"x","sku":"x","barcode":"","packages":2,"packPrice":120},{"lineId":"b","itemId":"x","sku":"x","barcode":"","packages":1,"packPrice":0}]}}
+          JSON
+          cat > expense.json <<'JSON'
+          {"intent":"save","facts":{"stockVersion":"0000000000000000000000000000000000000000000000000000000000000000","record":{"id":"release-synthetic","date":"2026-12-16","procedures":[{"id":"p"}]},"items":[{"itemId":"x","unit":"г"}],"events":[],"payments":[],"settlement":null,"movements":[]},"input":{"templates":[{"procedureId":"p","groups":[{"items":[{"itemId":"x","quantity":null,"unit":"г","used":true}]}]}],"note":"Synthetic release verification"}}
+          JSON
+          for i in $(seq 1 36); do
+            if curl -fsS --max-time 10 -H 'Cache-Control: no-cache' "$host/?release-check=$GITHUB_RUN_ID-$i" -o main.html &&
+              grep -Fq "$expected" main.html &&
+              curl -fsS --max-time 10 -H 'Content-Type: application/json' --data-binary @order.json "$host/api/professional/inventory/purchase-order-plan" -o order-out.json &&
+              curl -fsS --max-time 10 -H 'Content-Type: application/json' --data-binary @expense.json "$host/api/professional/inventory/record-stock-plan" -o expense-out.json &&
+              jq -e '[.plan[]|.packPrice]==[120,0]' order-out.json >/dev/null &&
+              jq -e '.recipe.templates[0].groups[0].items[0].used==true and (.movements|length)==0' expense-out.json >/dev/null; then
+              echo "PASS: exact live assets $expected and both new stateless planners; no data accessed or written."
+              exit 0
+            fi
+            sleep 7
+          done
+          echo 'Live deployment of this release is not confirmed.'
+          exit 1
