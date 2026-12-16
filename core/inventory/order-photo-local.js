@@ -87,8 +87,8 @@ export function buildPhotoOrder(source,stock){
     sameSupplierWithOneOcrLetter(supplierIdentity(order.supplier),supplierIdentity(supplier)))&&
     order.supplierInvoiceNumber===invoice&&String(order.createdAt||'').slice(0,10)===day);
   // Reimport can repair a failed old scan, never overwrite a reviewed draft.
-  if(existing&&(existing.photoEdited||existing.note||!existing.lines.every((line,i)=>
-    line.lineId==='scan-'+i&&num(line.packages)===null&&num(line.packPrice)===null)))return existing;
+  if(existing&&(existing.photoEdited||existing.note||!existing.lines.every((line,i)=>line.lineId==='scan-'+i)||
+    !existing.lines.some(line=>!(num(line.packages)>0)||num(line.packPrice)===null)))return existing;
   const linkedSuppliers=new Set();
   const lines=source.rows.slice(0,60).map((row,i)=>{
     const seenArticle=String(row.article||'').trim(), candidateArticle=keyText(seenArticle);
@@ -112,9 +112,8 @@ export function buildPhotoOrder(source,stock){
   if(!lines.length)lines.push({itemId:'',name:'Позиция 1',lineId:'scan-0',packages:null,packPrice:null,ocrSource:true});
   const total=photoOrderTotals(lines);
   if(existing&&(existing.lines.length!==lines.length||source.expectedRows!==lines.length||total===null||source.total!==Math.round(total*100)))return existing;
-  if(existing)for(const [i,old] of existing.lines.entries()){
-    if(!lines[i].itemId&&old.itemId)Object.assign(lines[i],{itemId:old.itemId,offerId:old.offerId,name:old.name,sku:old.sku,barcode:old.barcode,ocrSource:false});
-  }
+  // A prior scan may have missed rows. Rebuild all product matches rather
+  // than carrying forward old associations by row number.
   return storePhotoOrder({orderId:existing?.orderId||'photo-'+crypto.randomUUID(),status:'formed',photoDraft:true,supplier:linkedSuppliers.size===1?[...linkedSuppliers][0]:supplier,
     supplierInvoiceNumber:invoice,createdAt:day?day+'T12:00:00':'',receivedAt:null,paidAt:null,updatedAt:new Date().toISOString(),
     note:'',expectedRows:expected,invoiceAmount:Number.isSafeInteger(source.total)?source.total/100:null,lines,total});
