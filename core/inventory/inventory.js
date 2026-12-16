@@ -2883,6 +2883,11 @@ function currentMovementDocuments(){
   const records=new Map(getRecordRows().map(record=>[String(record.id),record]));
   return desktopMovementDocuments(getInventoryMovements(),records,getAllPeople(),getProcedures(),getInventoryOrders());
 }
+function workingMovementDocuments(){
+  // Internal allocations still change location balances and are included in
+  // the period export. They are not business documents in the working journal.
+  return currentMovementDocuments().filter(document=>document.kind!=='TRANSFER');
+}
 function movementCanCorrect(movement){
   const physicalAudit=movement.kind==='ADJUSTMENT'&&movement.lines?.some(line=>line.actualContainerCount!=null||line.expectedQuantity!=null&&line.actualQuantity!=null);
   return !isRecordConsumptionMovement(movement)&&!physicalAudit&&!['TRANSFER','SUPPLIER_RETURN'].includes(movement.kind)&&movement.sourceType!=='inventory-purchase-order'&&!(movement.lines||[]).some(line=>(line.storageLocationId||'primary')!=='primary');
@@ -4162,7 +4167,7 @@ function renderMovements(root) {
     let filters={kind:'',status:'',client:''},sort='recent';
     const refresh=()=>{
       const term=normalizedSearch(search?.value||'');
-      const rows=currentMovementDocuments()
+      const rows=workingMovementDocuments()
         .filter(m=>(!filters.kind||movementDesktopOperation(m)===filters.kind)&&(!filters.status||(filters.status==='__none__'?!movementDesktopStatus(m):movementDesktopStatus(m)===filters.status))&&(!filters.client||[m.display.code,m.display.name].filter(Boolean).join(' · ')===filters.client)&&(!term||normalizedSearch([movementDesktopOperation(m),m.display.code,m.display.name,m.display.procedure,...(m.groups||[]).flatMap(movementGroupNames),movementDesktopStatus(m),m.notes,movementMoment(m.occurredAt),...(m.lines||[]).map(l=>l.name||getInventoryItem(l.itemId)?.name||'')].join(' ')).includes(term)));
       rows.sort((a,b)=>sort==='count'?((b.lines||[]).length-(a.lines||[]).length):sort==='oldest'?new Date(a.occurredAt)-new Date(b.occurredAt):new Date(b.occurredAt)-new Date(a.occurredAt));
       visibleRows=rows;
@@ -4179,12 +4184,12 @@ function renderMovements(root) {
       if(desktop)bindInventoryTableRows(host,'[data-inventory-movement]',control=>openMovementDetails(root,control.dataset.inventoryMovement));
       else host.querySelectorAll('[data-inventory-movement]').forEach(control=>control.addEventListener('click',()=>openMovementDetails(root,control.dataset.inventoryMovement)));
     };
-    const movementClientOptions=()=>stockFilterOptions(currentMovementDocuments(),m=>[m.display.code,m.display.name].filter(Boolean).join(' · ')).map(value=>({value,label:value}));
+    const movementClientOptions=()=>stockFilterOptions(workingMovementDocuments(),m=>[m.display.code,m.display.name].filter(Boolean).join(' · ')).map(value=>({value,label:value}));
     search?.addEventListener('input',refresh);
     tools.querySelector('[data-inventory-movement-sort]')?.addEventListener('click',event=>inventoryDesktopSort(event.currentTarget,[{value:'recent',label:'Сначала новые'},{value:'oldest',label:'Сначала старые'},{value:'count',label:'Больше позиций сначала'}],sort,value=>{sort=value;refresh();}));
     tools.querySelector('[data-inventory-movement-filter]')?.addEventListener('click',event=>inventoryDesktopFilter(event.currentTarget,filters,state=>'<div class="form-grid">'+
-      select({label:'Операция',name:'kind',value:state.kind,options:[{value:'',label:'Все'},...stockFilterOptions(currentMovementDocuments(),movementDesktopOperation).map(value=>({value,label:value}))]})+
-      select({label:'Статус',name:'status',value:state.status,options:[{value:'',label:'Все'},{value:'__none__',label:'Не выбрано'},...stockFilterOptions(currentMovementDocuments(),movementDesktopStatus).map(value=>({value,label:value}))]})+
+      select({label:'Операция',name:'kind',value:state.kind,options:[{value:'',label:'Все'},...stockFilterOptions(workingMovementDocuments(),movementDesktopOperation).map(value=>({value,label:value}))]})+
+      select({label:'Статус',name:'status',value:state.status,options:[{value:'',label:'Все'},{value:'__none__',label:'Не выбрано'},...stockFilterOptions(workingMovementDocuments(),movementDesktopStatus).map(value=>({value,label:value}))]})+
       select({label:'Клиент / контрагент',name:'client',value:state.client,options:[{value:'',label:'Все'},...movementClientOptions()]})+'</div>',value=>{filters=value;refresh();}));
     tools.querySelector('[data-inventory-add-movement]')?.addEventListener('click',event=>openMovementOperations(event.currentTarget,root,refresh));
     refresh();

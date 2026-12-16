@@ -3412,9 +3412,9 @@ try {
   const checkSelectedMovements=async mobile=>{
     const check=page.locator('[data-movement-document-check="smoke-record-movement"]');
     const total=page.locator('[data-movement-selection-total]');
-    assert.equal(await total.innerText(),'7 / 0');
+    assert.equal(await total.innerText(),'5 / 0');
     await check.check();
-    assert.equal(await total.innerText(),'7 / 1');
+    assert.equal(await total.innerText(),'5 / 1');
     assert.equal(await page.locator('.inventory-movement-detail-q').count(),0,'Checking does not open the document');
     if(mobile){
       const entry=check.locator('xpath=ancestor::div[contains(@class,"list-entry")][1]');
@@ -3437,7 +3437,7 @@ try {
     assert.equal(csv.trim().split('\r\n').length,4,'Header and three positions of the single selected document');
     await csvLink.evaluate(a=>a.remove());
     await check.uncheck();
-    assert.equal(await total.innerText(),'7 / 0');
+    assert.equal(await total.innerText(),'5 / 0');
     console.log('PASS: movement document selection, count and selected CSV '+(mobile?'mobile':'desktop'));
   };
   await checkMovementExcel(false);
@@ -3462,37 +3462,17 @@ try {
   assert.equal(await movementRegister.locator('[data-inventory-movement="smoke-order-receipt"]').textContent(),'Приход');
   assert.doesNotMatch(await expenseRow.innerText(),/Корректировка расхода по записи/);
   assert.equal(await expenseRow.locator('[data-table-column="person"] .inventory-movement-cell-line').first().textContent(),'T003');
-  assert.equal(await movementRegister.locator('tbody tr').count(),7,'Three separate stocktakes, record, receipt, combined recovery, independent transfer');
+  assert.equal(await movementRegister.locator('tbody tr').count(),5,'Three separate stocktakes, one record and one receipt');
   assert.equal(await expenseRow.locator('[data-table-column="count"]').textContent(),'3','Count displayed recipe positions including both procedures');
   assert.equal(await expenseRow.locator('[data-table-column="status"]').textContent(),'Запись');
-  const restoreRow=movementRegister.locator('tbody tr').filter({has:page.locator('[data-inventory-movement="smoke-restore-a"]')});
-  assert.equal(await restoreRow.locator('[data-table-column="count"]').textContent(),'2','Two products, not four ledger legs');
-  assert.equal(await movementRegister.locator('[data-inventory-movement="smoke-restore-b"]').count(),0);
-  assert.equal(await movementRegister.locator('[data-inventory-movement="smoke-manual-transfer"]').count(),1);
-  const checkTransferTitle=async ()=>{
-    await page.locator('[data-inventory-movement="smoke-manual-transfer"]').click();
-    const sheet=page.locator('.inventory-movement-detail-q');
-    await sheet.waitFor({state:'visible'});
-    assert.equal(await sheet.locator('.v2-q-title').textContent(),'Перемещение');
-    assert.match(await sheet.locator('[data-movement-detail-date]').textContent(),/03\.01\.26/);
-    assert.equal(await sheet.locator('[data-movement-detail-note]').textContent(),'Примечание: Не распределено → Тестовый склад · Проверено');
-    await sheet.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
-    await sheet.waitFor({state:'detached'});
-  };
-  await checkTransferTitle();
-  await restoreRow.locator('[data-inventory-movement]').click();
-  const transferQ=page.locator('.inventory-movement-desktop-q');
-  await transferQ.waitFor({state:'visible'});
-  assert.equal(await transferQ.locator('[data-movement-detail-count]').textContent(),'2\u00a0поз.');
-  assert.equal(await transferQ.locator('table').count(),1);
-  assert.equal(await transferQ.locator('[data-table-column="storage"]').count(),0);
-  assert.equal(await transferQ.locator('summary').first().textContent(),'Тест');
-  assert.equal(await transferQ.locator('details').first().evaluate(node=>node.open),false);
-  await transferQ.locator('summary').first().click();
-  assert.deepEqual(await transferQ.locator('tbody [data-table-column="quantity"]').allTextContents(),['30 г','40 мл']);
-  await transferQ.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
-  await transferQ.waitFor({state:'detached'});
-  console.log('PASS: restoration batch projection, independent transfer, one row per item, Stock grouping');
+  const internalMoves='[data-inventory-movement="smoke-restore-a"],[data-inventory-movement="smoke-restore-b"],[data-inventory-movement="smoke-manual-transfer"]';
+  assert.equal(await movementRegister.locator(internalMoves).count(),0,'Internal transfers are not business documents');
+  const workingSearch=page.locator('[data-inventory-movement-search]');
+  await workingSearch.fill('Перемещение');
+  assert.equal(await movementRegister.locator('[data-inventory-movement]').count(),0,'Search cannot resurrect hidden allocations');
+  await workingSearch.fill('');
+  assert.ok(smokeStock.movements.some(m=>m.movementId==='smoke-manual-transfer'&&m.kind==='TRANSFER'),'Ledger facts are untouched');
+  console.log('PASS: working register hides internal transfer documents while period export remains available');
   const auditRow=id=>movementRegister.locator('tbody tr').filter({has:page.locator('[data-inventory-movement="'+id+'"]')});
   for(const id of ['smoke-audit-mixed','smoke-audit-plus']){
     assert.equal(await auditRow(id).locator('[data-table-column="movement"]').textContent(),'Корректировка');
@@ -3585,12 +3565,10 @@ try {
   await mobileMovement.waitFor({state:'visible',timeout:20000});
   await checkMovementExcel(true);
   await checkSelectedMovements(true);
-  await checkTransferTitle();
-  console.log('PASS: transfer document has one title, date, one route and custom note on desktop and mobile');
-  assert.equal(await page.locator('.list-entry [data-inventory-movement]').count(),7,'Same seven documents on Mobile');
+  assert.equal(await page.locator('.list-entry [data-inventory-movement]').count(),5,'Same five business documents on Mobile');
   assert.equal(await page.locator('.list-entry [data-inventory-movement="smoke-haircut-movement"]').count(),0,'Visit consumption is not split on Mobile');
   assert.equal(await page.locator('[data-inventory-movement="smoke-record-correction"],[data-inventory-movement="smoke-record-additional"]').count(),0,'Phone also shows one net expense, not service movements');
-  assert.equal(await page.locator('.list-entry [data-inventory-movement="smoke-restore-b"]').count(),0,'Restoration batches combined on Mobile');
+  assert.equal(await page.locator(internalMoves).count(),0,'Internal transfers are also hidden on Mobile');
   const mobileText=await mobileMovement.textContent();
   assert.match(mobileText,/Списание/);
   assert.match(mobileText,/Запись/);
@@ -3635,9 +3613,9 @@ try {
   const journalSearch=page.locator('[data-inventory-movement-search]');
   await journalSearch.fill('Тестовый клиент');
   assert.equal(await mobileMovement.isVisible(),true);
-  assert.ok(await page.locator('.list-entry [data-inventory-movement]').count()<7);
+  assert.ok(await page.locator('.list-entry [data-inventory-movement]').count()<5);
   await journalSearch.fill('');
-  assert.equal(await page.locator('.list-entry [data-inventory-movement]').count(),7);
+  assert.equal(await page.locator('.list-entry [data-inventory-movement]').count(),5);
   await page.locator('[data-inventory-add-movement]').click();
   await page.locator('[data-movement-operation="WRITE_OFF"]').waitFor({state:'visible'});
   assert.equal(await page.locator('[data-movement-operation="RETURN"]').count(),0,'No standalone stock return on mobile');
