@@ -1730,12 +1730,23 @@ function openSupplierProductEditor(company,row,onSaved=()=>{},persist=save=>save
     control('listPrice','Цена, ₽'),control('retailPrice','РРЦ, ₽'),
     '<div class="field"><span>Со скидкой</span><output data-supplier-product-net aria-live="polite"></output><small class="ui-list__secondary" data-supplier-product-discount></small></div>',
   ],{ariaLabel:'Цена, РРЦ и цена со скидкой'});
+  // Only supplier facts belong here. Never infer weight from the stock
+  // card, the title, the purchasing unit or the number of items in a pack.
+  const supplierWeight=(label,value)=>{
+    const amount=value==null||String(value).trim()===''?NaN:Number(value);
+    return '<div class="field"><span>'+label+'</span><output>'+
+      (Number.isFinite(amount)&&amount>=0?escapeHtml(amount.toLocaleString('ru-RU',{maximumFractionDigits:3})+' г'):'Нет данных')+
+      '</output></div>';
+  };
+  const massRow=columnLayout([
+    supplierWeight('Брутто',row.grossWeight),supplierWeight('Тара',row.tareWeight),supplierWeight('Нетто',row.netWeight),
+  ],{ariaLabel:'Масса по данным поставщика'});
   const layer=mountModal(document.body,modal(
     '<form class="form-grid" id="'+formId+'" data-company-catalog-edit-form>'+
     control('name')+identityRow+
     columnLayout([control('supplierSku'),control('barcode')],{ariaLabel:'Артикул и штрихкод'})+
     columnLayout([control('manufacturer','Производитель',catalogStockManufacturer(row)),control('category','Группа')],{ariaLabel:'Производитель и группа'})+
-    priceRow+columnLayout([control('unit'),control('packageQuantity')],{ariaLabel:'Единица и упаковка'})+
+    priceRow+columnLayout([control('unit'),'<div data-supplier-package-field>'+control('packageQuantity','Единиц в упаковке')+'</div>'],{ariaLabel:'Единица и упаковка'})+massRow+
     control('supplierNote','Примечание')+
     compactCheck({label:'Есть у поставщика',checked:row.supplierAvailable===true,data:'data-supplier-product-available'})+
     '<p class="form-error" role="alert" data-company-catalog-edit-error></p>'+
@@ -1748,9 +1759,13 @@ function openSupplierProductEditor(company,row,onSaved=()=>{},persist=save=>save
   save.setAttribute('form',formId);
   moveDesktopQTool(save,{actionBelowTitle:true});
   if(actions?.isConnected&&!actions.children.length)actions.remove();
-  const availability=form.querySelector('[data-supplier-product-available]');
+  const availability=form.querySelector('[data-supplier-product-available]'),pack=form.querySelector('[data-supplier-package-field]');
+  const initialPackage=form.elements.packageQuantity.value;
+  const hasPackageField=()=>stockSupplierUnit(form.elements.unit.value)==='уп.'||
+    (!String(form.elements.unit.value??'').trim()&&initialPackage!=='');
   const draft=()=>{
     const values=Object.fromEntries(new FormData(form).entries());
+    if(!hasPackageField())values.packageQuantity=initialPackage;
     return {...values,supplierAvailable:availability.checked};
   };
   const initial=draft(),token=getAuthToken();
@@ -1759,6 +1774,7 @@ function openSupplierProductEditor(company,row,onSaved=()=>{},persist=save=>save
   const net=form.querySelector('[data-supplier-product-net]'),discount=form.querySelector('[data-supplier-product-discount]');
   const shortNameView=form.elements.linkedShortName;
   const sync=()=>{
+    pack.hidden=!hasPackageField();
     const chosen=String(form.elements.code.value??'');
     shortNameView.value=chosen===currentCode?(identity?.name??''):(stockByCode.get(chosen)?.name??'');
     const patch=changes();

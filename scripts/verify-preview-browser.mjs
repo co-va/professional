@@ -2680,7 +2680,7 @@ try {
   await checkCounterpartyAppearance();
   const mobileSupplier=page.locator('[data-counterparty-open="smoke-company"]');
   await mobileSupplier.waitFor({state:'visible',timeout:20000});
-  Object.assign(companyCatalogRows[0],{appliedDiscountPercent:15,effectivePrice:85});
+  Object.assign(companyCatalogRows[0],{appliedDiscountPercent:15,effectivePrice:85,grossWeight:112,tareWeight:12,netWeight:100});
   await mobileSupplier.click();
   const mobileCatalog=page.locator('[data-v2-z-layer].stock-supplier-catalog-z');
   const mobileCatalogSearch=mobileCatalog.locator('[data-v2-z-header] [name="stockSupplierSearch"]');
@@ -2763,6 +2763,21 @@ try {
   assert.equal(await mobileProduct.locator('input[name="code"]').inputValue(),'');
   assert.equal(await mobileProduct.locator('[name="linkedShortName"]').isEnabled(),false);
   assert.equal(await mobileProduct.locator('[name="supplierNote"]').getAttribute('placeholder'),'Не указано');
+  const phoneMass=mobileProduct.getByRole('group',{name:'Масса по данным поставщика',exact:true});
+  assert.deepEqual(await phoneMass.locator('output').allTextContents(),['Нет данных','Нет данных','Нет данных']);
+  const packField=mobileProduct.locator('[data-supplier-package-field]');
+  assert.equal(await packField.isVisible(),false,'Unknown supplier units do not imply a package');
+  const unitTrigger=mobileProduct.locator('input[name="unit"]').locator('xpath=ancestor::*[contains(concat(" ",normalize-space(@class)," ")," ui-select ")][1]').locator('[data-ui-select-trigger]');
+  await unitTrigger.click();
+  await page.locator('[data-ui-selector] [data-ui-select-option][data-value="уп."]').click();
+  assert.ok(await packField.isVisible());
+  assert.equal(await mobileProduct.locator('[name="packageQuantity"]').inputValue(),'');
+  await unitTrigger.click();
+  await page.locator('[data-ui-selector] [data-ui-select-option][data-value="шт."]').click();
+  assert.equal(await packField.isVisible(),false,'A piece is not a package');
+  assert.deepEqual(await phoneMass.locator('output').allTextContents(),['Нет данных','Нет данных','Нет данных']);
+  await unitTrigger.click();
+  await page.locator('[data-ui-selector] [data-ui-select-option][data-value=""]').click();
   const sameSupplierRow=async(dialog,label,selectors)=>dialog.getByRole('group',{name:label,exact:true}).evaluate((group,selectors)=>{
     const boxes=selectors.map(selector=>group.querySelector(selector).closest('.field').getBoundingClientRect());
     return boxes.every((box,index)=>index===0||box.left>boxes[index-1].right-1&&Math.abs(box.top-boxes[0].top)<2);
@@ -2915,6 +2930,8 @@ try {
     assert.equal(await desktopProduct.locator('[name="linkedShortName"]').isEnabled(),false);
     assert.doesNotMatch(await desktopProduct.innerText(),/Критический остаток|Желаемый остаток|Карточка склада/);
     assert.match(await desktopProduct.locator('[data-supplier-product-discount]').textContent(),/15%/);
+    const suppliedMass=desktopProduct.getByRole('group',{name:'Масса по данным поставщика',exact:true});
+    assert.deepEqual(await suppliedMass.locator('output').allTextContents(),['112 г','12 г','100 г']);
     const netPrice=desktopProduct.locator('[data-supplier-product-net]');
     assert.match(await netPrice.textContent(),/^85\s*₽/);
     const editedPrice=desktopProduct.locator('[name="listPrice"]');
