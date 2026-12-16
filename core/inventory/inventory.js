@@ -2675,17 +2675,13 @@ function movementJournalMarkup(documents,filtered,selected) {
   }));
 }
 
-// Read-only recipe presentation. Core aggregates consumption by procedure and
-// item. Only show the saved recipe when the entire quantity vector matches
-// a single original movement; never split corrections or use service templates.
-function movementRecipeGroups(movement, record, movements) {
+// Show the saved recipe only when its whole quantity vector agrees with
+// the net ledger consumption for this procedure. Never use service templates.
+function movementRecipeGroups(movement, record) {
   if (movement.kind !== 'CONSUMPTION' || movement.sourceType !== 'record-consumption' || record?.consumablesPosted !== true) return null;
   const recordId = movementDisplayRecordId(movement);
   const procedureId = String(movement.procedureKey || '');
   if (!recordId || !procedureId || String(record.id) !== recordId) return null;
-  const related = movements.filter(row => row.sourceType === 'record-consumption' &&
-    movementDisplayRecordId(row) === recordId && String(row.procedureKey || '') === procedureId);
-  if (related.length !== 1 || related[0].movementId !== movement.movementId) return null;
   const templates = (Array.isArray(record.consumableTemplates) ? record.consumableTemplates : []).filter(row => String(row.procedureId) === procedureId);
   if (templates.length !== 1 || !Array.isArray(templates[0].groups)) return null;
   // Only unit aliases and intrinsic metric conversions are safe historically.
@@ -2726,14 +2722,31 @@ function movementRecipeGroups(movement, record, movements) {
   return groups;
 }
 
-// Documents are shared read-only projections of physical movements.
-// Group only record consumption OUT facts; never merge returns, corrections,
-// sales, transfers or independent documents into a visit's consumption.
-function isRecordConsumptionDocument(movement) {
-  return movement.kind==='CONSUMPTION'&&movement.sourceType==='record-consumption'&&Boolean(movementDisplayRecordId(movement));
+// Only the view is grouped: independent movements and all ledger writes remain intact.
+function isRecordConsumptionMovement(movement) {
+  return ['CONSUMPTION','CORRECTION'].includes(movement.kind)&&movement.sourceType==='record-consumption'&&Boolean(movementDisplayRecordId(movement));
 }
-function movementDocumentGroups(members,record,all,people,procedures,orders) {
-  if(!members.length||!isRecordConsumptionDocument(members[0]))return null;
+function isRecordConsumptionDocument(movement) {
+  return movement.kind==='CONSUMPTION'&&isRecordConsumptionMovement(movement);
+}
+function netRecordConsumptionLines(members) {
+  const net=new Map();
+  for(const movement of members)for(const line of movement.lines||[]){
+    const id=String(line.itemId??''),qty=Number(line.quantity);
+    if(!id||!(qty>0)||!Number.isFinite(qty)||!['OUT','IN'].includes(line.direction))continue;
+    const rawUnit=line.unit||getInventoryItem(id)?.unit||'';
+    const unit=canonicalInventoryUnit(rawUnit)||String(rawUnit).trim();
+    const key=JSON.stringify([id,unit]);
+    const entry=net.get(key)||{quantity:0,line:null,unit};
+    entry.quantity+=(line.direction==='OUT'?1:-1)*Math.round(qty*1000);
+    if(!entry.line&&line.direction==='OUT')entry.line=line;
+    net.set(key,entry);
+  }
+  return [...net.values()].filter(entry=>entry.line&&entry.quantity>0)
+    .map(({line,quantity,unit})=>({...line,quantity:quantity/1000,direction:'OUT',unit}));
+}
+function movementDocumentGroups(members,record,people,procedures,orders) {
+  if(!members.length||!isRecordConsumptionMovement(members[0]))return null;
   const byProcedure=new Map();
   for(const movement of members){
     const key=String(movement.procedureKey||'');
@@ -2746,9 +2759,12 @@ function movementDocumentGroups(members,record,all,people,procedures,orders) {
   const keys=[...new Set([...order,...byProcedure.keys()])].filter(key=>byProcedure.has(key));
   for(const key of keys){
     const group=byProcedure.get(key);
-    const recipe=group.length===1?movementRecipeGroups(group[0],record,all):null;
-    const name=movementDisplayContext(group[0],people,procedures,record,orders).procedure||'Без процедуры';
-    result.push({name,level:'system',rows:recipe?recipe.filter(section=>!section.name).flatMap(section=>section.rows):group.flatMap(m=>m.lines||[]),children:recipe?recipe.filter(section=>section.name):[]});
+    const lines=netRecordConsumptionLines(group);
+    if(!lines.length)continue;
+    const original=group.find(isRecordConsumptionDocument);
+    const recipe=original?movementRecipeGroups({...original,lines},record):null;
+    const name=movementDisplayContext(original||group[0],people,procedures,record,orders).procedure||'Без процедуры';
+    result.push({name,level:'system',rows:recipe?recipe.filter(section=>!section.name).flatMap(section=>section.rows):lines,children:recipe?recipe.filter(section=>section.name):[]});
   }
   return result;
 }
@@ -2821,11 +2837,13 @@ function desktopMovementDocuments(movements,records,people,procedures,orders,ite
   const documents=[],byRecord=new Map(),legacy=new Map();
   for(const m of movements){
     const id=movementDisplayRecordId(m);
-    if(isRecordConsumptionDocument(m)){
+    if(isRecordConsumptionMovement(m)){
       if(!byRecord.has(id)){
-        const document={...m,members:[]};byRecord.set(id,document);documents.push(document);
+        const document={base:null,members:[]};byRecord.set(id,document);documents.push(document);
       }
-      byRecord.get(id).members.push(m);
+      const document=byRecord.get(id);
+      document.members.push(m);
+      if(!document.base&&isRecordConsumptionDocument(m))document.base=m;
       continue;
     }
     const positions=movementTransferPositions(m),key=legacyTransferBatchKey(m,positions);
@@ -2843,18 +2861,21 @@ function desktopMovementDocuments(movements,records,people,procedures,orders,ite
       documents.push({...members[0],members});
     }
   }
-  return documents.map(m=>{
+  return documents.flatMap(entry=>{
+    if(entry.base===null)return [];
+    const m=entry.base?{...entry.base,members:entry.members}:entry;
     const record=records.get(movementDisplayRecordId(m));
     const transfers=m.kind==='TRANSFER'?m.members.map(movementTransferPositions):[];
     const paired=transfers.length>0&&transfers.every(Boolean);
     const raw=paired?transfers.flatMap(entry=>entry.rows):m.members.flatMap(member=>member.lines||[]);
-    const recipe=movementDocumentGroups(m.members,record,movements,people,procedures,orders);
+    const recipe=movementDocumentGroups(m.members,record,people,procedures,orders);
+    if(recipe&&!recipe.length)return [];
     const classified=!recipe&&(['RECEIPT','TRANSFER'].includes(m.kind))&&raw.length>1;
     const groups=recipe||(m.kind==='ADJUSTMENT'?movementAuditStockGroups(raw,items,criteria):(classified?movementStockGroups(raw,items,criteria):null));
     const display=movementDisplayContext(m,people,procedures,record,orders);
     const lines=groups?groups.flatMap(movementGroupRows):raw;
-    const notes=[...new Set(m.members.map(movementDesktopNote).filter(Boolean))].join(' · ');
-    return {...m,display,groups,lines,notes,pairedTransfer:paired,stockGrouped:Boolean(!recipe&&groups)};
+    const notes=[...new Set(m.members.filter(member=>!recipe||isRecordConsumptionDocument(member)).map(movementDesktopNote).filter(Boolean))].join(' · ');
+    return [{...m,display,groups,lines,notes,pairedTransfer:paired,stockGrouped:Boolean(!recipe&&groups)}];
   });
 }
 
@@ -2864,7 +2885,7 @@ function currentMovementDocuments(){
 }
 function movementCanCorrect(movement){
   const physicalAudit=movement.kind==='ADJUSTMENT'&&movement.lines?.some(line=>line.actualContainerCount!=null||line.expectedQuantity!=null&&line.actualQuantity!=null);
-  return !isRecordConsumptionDocument(movement)&&!physicalAudit&&!['TRANSFER','SUPPLIER_RETURN'].includes(movement.kind)&&movement.sourceType!=='inventory-purchase-order'&&!(movement.lines||[]).some(line=>(line.storageLocationId||'primary')!=='primary');
+  return !isRecordConsumptionMovement(movement)&&!physicalAudit&&!['TRANSFER','SUPPLIER_RETURN'].includes(movement.kind)&&movement.sourceType!=='inventory-purchase-order'&&!(movement.lines||[]).some(line=>(line.storageLocationId||'primary')!=='primary');
 }
 
 // One shared table, nested disclosure rows, one count per heading.
@@ -2882,7 +2903,7 @@ export function openMovementDetails(root, movementId) {
   if (!movement) return;
   const document=currentMovementDocuments().find(row=>row.members.some(member=>member.movementId===movementId));
   if(!document)return;
-  const desktop=inventoryDesktop(root),canCorrect=movementCanCorrect(movement);
+  const desktop=inventoryDesktop(root),canCorrect=movementCanCorrect(document);
   const status=movementDesktopStatus(document),note=document.notes;
   const display=document.display,lines=document.lines;
   const usage=movement.kind==='WRITE_OFF'&&!/supplier.return|purchase.order/i.test(String(movement.sourceType||''))?
@@ -2898,7 +2919,7 @@ export function openMovementDetails(root, movementId) {
   // A read-only document uses the same native table and hierarchy on both screens.
   const table=inventoryTable(lines,columns,'Движение');
   const metadata='<div data-movement-detail-meta>'+
-    '<div data-movement-detail-date>'+escapeHtml(movementMoment(movement.occurredAt))+'</div>'+
+    '<div data-movement-detail-date>'+escapeHtml(movementMoment(document.occurredAt))+'</div>'+
     (display.code||display.name?'<div data-movement-detail-person>'+escapeHtml([display.code,display.name].filter(Boolean).join(' · '))+'</div>':'')+
     (!recipe&&display.procedure?'<div>'+escapeHtml(display.procedure)+'</div>':'')+
     (note?'<div data-movement-detail-note>Примечание: '+escapeHtml(note)+'</div>':'')+'</div>';

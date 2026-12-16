@@ -283,6 +283,16 @@ try {
     occurredAt:'2026-01-03T10:00:'+seconds+'Z',note,
     lines:['OUT','IN'].map(direction=>({itemId,quantity,unit,direction,storageLocationId:direction==='OUT'?'primary':'smoke-storage'})),
   });
+  // This visit originally consumed 35 g. The ledger returned 9 g and
+  // later consumed 4 g more, leaving the same posted 30 g recipe.
+  const expenseOriginal=smokeStock.movements.find(m=>m.movementId==='smoke-record-movement');
+  expenseOriginal.lines[0].quantity=35;
+  smokeStock.movements.push(
+    {...expenseOriginal,movementId:'smoke-record-correction',kind:'CORRECTION',note:'Корректировка расхода по записи',
+      lines:[{...expenseOriginal.lines[0],unit:'Гр',direction:'IN',quantity:9}]},
+    {...expenseOriginal,movementId:'smoke-record-additional',
+      lines:[{...expenseOriginal.lines[0],quantity:4}]},
+  );
   smokeStock.movements.push(transferFixture('smoke-restore-a','smoke-stock-a',30,'г',legacyTransferNote,'03'),
     transferFixture('smoke-restore-b','smoke-stock-b',40,'мл',legacyTransferNote,'12'),
     transferFixture('smoke-manual-transfer','smoke-stock-a',10,'г','Перемещение: Не распределено → Тестовый склад · Проверено','20'));
@@ -3448,6 +3458,9 @@ try {
   // The earlier register contract requires at least 12px of readable
   // spacing; shared alignment may normalize the optional wider end padding.
   const expenseRow=movementRegister.locator('tbody tr').filter({has:page.locator('[data-inventory-movement="smoke-record-movement"]')});
+  assert.equal(await movementRegister.locator('[data-inventory-movement="smoke-record-correction"],[data-inventory-movement="smoke-record-additional"]').count(),0);
+  assert.equal(await movementRegister.locator('[data-inventory-movement="smoke-order-receipt"]').textContent(),'Приход');
+  assert.doesNotMatch(await expenseRow.innerText(),/Корректировка расхода по записи/);
   assert.equal(await expenseRow.locator('[data-table-column="person"] .inventory-movement-cell-line').first().textContent(),'T003');
   assert.equal(await movementRegister.locator('tbody tr').count(),7,'Three separate stocktakes, record, receipt, combined recovery, independent transfer');
   assert.equal(await expenseRow.locator('[data-table-column="count"]').textContent(),'3','Count displayed recipe positions including both procedures');
@@ -3576,6 +3589,7 @@ try {
   console.log('PASS: transfer document has one title, date, one route and custom note on desktop and mobile');
   assert.equal(await page.locator('.list-entry [data-inventory-movement]').count(),7,'Same seven documents on Mobile');
   assert.equal(await page.locator('.list-entry [data-inventory-movement="smoke-haircut-movement"]').count(),0,'Visit consumption is not split on Mobile');
+  assert.equal(await page.locator('[data-inventory-movement="smoke-record-correction"],[data-inventory-movement="smoke-record-additional"]').count(),0,'Phone also shows one net expense, not service movements');
   assert.equal(await page.locator('.list-entry [data-inventory-movement="smoke-restore-b"]').count(),0,'Restoration batches combined on Mobile');
   const mobileText=await mobileMovement.textContent();
   assert.match(mobileText,/Списание/);
@@ -4915,6 +4929,7 @@ try {
   assert.equal(await expenseTable.locator('[data-record-consumption-row]').count(),1,'One click imports the distinct expense for the same service');
   const importedQuantity=expenseTable.locator('[data-record-consumption-quantity]');
   assert.equal(await importedQuantity.inputValue(),'7','Same-service history opens directly in edit mode with its own quantity');
+  assert.match(await expenseQ.locator('[data-record-expense-copied-draft]').innerText(),/Проверьте граммы/);
   await expenseHistory.click();
   await expenseHistoryMenu.waitFor({state:'visible'});
   await recipeChoices.first().click();
@@ -4939,6 +4954,7 @@ try {
   await expenseHistoryMenu.waitFor({state:'visible'});
   await recipeChoices.last().click();
   await expenseHistoryMenu.waitFor({state:'detached'});
+  assert.equal(capturedExpense,null,'Copying the suggested grams itself never posts a warehouse movement');
   await importedQuantity.fill('9');
   const expenseNote=expenseQ.locator('[data-record-expense-note]');
   assert.equal(await expenseNote.inputValue(),'','Copying products does not overwrite the current visit’s note');
@@ -4957,6 +4973,7 @@ try {
   await page.waitForFunction(()=>document.querySelector('.record-consumption-q [data-record-consumption-action]')?.textContent==='Редактировать');
   assert.equal(capturedExpense.templates[0].procedureId,'smoke-journal-service','The copied expense saves under the current procedure');
   assert.equal(capturedExpense.templates[0].groups[0].items[0].quantity,9,'Apply saves the edited quantity on the first press');
+  assert.equal(await expenseQ.locator('[data-record-expense-copied-draft]').isVisible(),false);
   assert.equal(capturedExpense.note,'Корни: новая пропорция\nПроверить при следующей окраске');
   assert.equal(await expenseNote.inputValue(),capturedExpense.note);
   assert.equal(await expenseNote.evaluate(node=>node.readOnly),true);

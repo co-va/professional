@@ -109,6 +109,7 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
   // New expenses start empty. Other visits are copied only after explicit selection.
   const historyExpenses = savedExpensesForClient(record,getRecords(),new Set(data.map(service=>text(service.id))));
   const panel = '<label class="field record-expense-note"><textarea rows="1" placeholder="Примечание" aria-label="Примечание" data-record-expense-note></textarea></label>' +
+    '<p class="ui-list__secondary" data-record-expense-copied-draft role="status" hidden></p>' +
     '<div class="ui-table-totals" data-table-totals-align="end"><output data-record-consumption-count aria-label="Количество позиций">0</output></div><div data-record-consumption-services></div><div data-record-consumption-costs></div>' +
     '<div class="form-error" role="alert" data-record-consumption-error></div>' +
     button('Редактировать', { variant: 'outline', data: 'data-record-consumption-action' }) +
@@ -120,6 +121,7 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
   const count = layer.querySelector('[data-record-consumption-count]');
   const action = layer.querySelector('[data-record-consumption-action]');
   const error = layer.querySelector('[data-record-consumption-error]');
+  const copiedDraftNotice=layer.querySelector('[data-record-expense-copied-draft]');
   const noteField = layer.querySelector('[data-record-expense-note]');
   noteField.value=expenseNote;
   const fitNote=()=>{
@@ -154,6 +156,9 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
     action.disabled = busy;
     historyAction.disabled = busy || !historyExpenses.length || !data.length;
     noteField.readOnly = busy || !editing;
+    copiedDraftNotice.hidden=!(historySelected&&editing);
+    const notice=copiedDraftNotice.hidden?'':'Из истории. Проверьте граммы перед применением.';
+    if(copiedDraftNotice.textContent!==notice)copiedDraftNotice.textContent=notice;
     fitNote();
     updateCostLabels();
     requestCosts();
@@ -515,7 +520,7 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
     }));
     const menu=popup?.querySelector('[data-record-expense-history-menu]');
     if(!menu)return;
-    const applyExpenses=assignments=>{
+    const copyExpensesToDraft=assignments=>{
       if(busy||!layer.isConnected||!assignments.length)return;
       for(const [expense,service] of assignments){
         service.groups=clone(expense.groups);
@@ -535,7 +540,7 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
       if(!visit)return;
       const assignments=visit.expenses.map(expense=>[expense,data.find(service=>text(service.id)===expense.procedureId)])
         .filter(([,service])=>service);
-      applyExpenses(assignments);
+      copyExpensesToDraft(assignments);
     }));
   });
   action.addEventListener('click', async () => {
