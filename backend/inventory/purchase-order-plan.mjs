@@ -19,7 +19,8 @@ export function planPurchaseOrderItems({lines:input,items,offers,supplier,curren
   const byId=new Map(items.map(item=>[item.itemId,item])),byItem=new Map(),count=new Map(),seen=new Map();
   const originals=new Map(currentLines.map(row=>[txt(row.id),row]));
   const existingIds=new Set();
-  for(const row of rows)count.set(txt(row.itemId),(count.get(txt(row.itemId))??0)+1);
+  const identityClass=row=>JSON.stringify([txt(row.itemId),row.invoicePriceExplicitZero===true&&row.packPrice===0]);
+  for(const row of rows)count.set(identityClass(row),(count.get(identityClass(row))??0)+1);
   for(const offer of offers){
     const same=byItem.get(offer.itemId)??[];
     same.push(offer);byItem.set(offer.itemId,same);
@@ -43,7 +44,7 @@ export function planPurchaseOrderItems({lines:input,items,offers,supplier,curren
     const offer=requested?eligible.find(offer=>offer.offerId===requested):
       exact.length===1?exact[0]:eligible.length===1?eligible[0]:!supplier?primary:undefined;
     if(requested&&!offer)throw Error('Поставщик не соответствует позиции: '+txt(item.name));
-    const offerId=offer?.offerId??'',identity=JSON.stringify([item.itemId,offerId]);
+    const offerId=offer?.offerId??'',identity=JSON.stringify([identityClass(row),offerId]);
     const lineId=txt(row.lineId),original=lineId?originals.get(lineId):null;
     if(lineId&&(!original||existingIds.has(lineId)))throw Error('Позиция не принадлежит выбранному списку.');
     if(lineId)existingIds.add(lineId);
@@ -51,7 +52,7 @@ export function planPurchaseOrderItems({lines:input,items,offers,supplier,curren
       txt(original.sku)===txt(row.sku??original.sku)&&txt(original.barcode)===txt(row.barcode??original.barcode));
     const previous=seen.get(identity);
     const retainedDuplicate=sameArticle&&(previous===undefined||previous===true);
-    if((previous!==undefined||(!offer&&(count.get(item.itemId)??0)>1))&&!retainedDuplicate)
+    if((previous!==undefined||(!offer&&(count.get(identityClass(row))??0)>1))&&!retainedDuplicate)
       throw Error('В заказе повторяется одно предложение: '+txt(item.name));
     seen.set(identity,retainedDuplicate);
     const offered=offer?offerPrice(offer):null,conversion=price(offer?.unitsPerOffer);
@@ -60,7 +61,7 @@ export function planPurchaseOrderItems({lines:input,items,offers,supplier,curren
       :eligible.length||(supplier&&(all.length||item.primaryOfferId||(item.supplier&&norm(item.supplier)!==norm(supplier))))
         ?0:item.referencePrice==null?0:decimal(item.referencePrice);
     const priceUnentered=row.packPrice==null||row.packPrice===''||Number(row.packPrice)===0;
-    const amount=priceUnentered?(sameArticle?decimal(original.packPrice):suggested):Number(String(row.packPrice).replace(',','.'));
+    const amount=priceUnentered?(row.invoicePriceExplicitZero||row.invoicePriceLocked?0:sameArticle?decimal(original.packPrice):suggested):Number(String(row.packPrice).replace(',','.'));
     if(!Number.isFinite(amount)||amount<0||amount>100000000)throw Error('Проверьте цену упаковки: '+txt(item.name));
     const savedSku=offer?txt(offer.supplierSku)||sku:sku;
     const savedBarcode=offer?txt(offer.catalogBarcode)||(norm(savedSku)===norm(item.sku)?txt(item.barcode):''):barcode;

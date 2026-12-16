@@ -30,7 +30,7 @@ async function exportRows(orders) {
       allocations[0]?.name||'';
     return (order.lines||[]).map(line=>[
       order.displayNumber,day(order.createdAt),order.supplier,order.supplierInvoiceNumber,day(order.paidAt),wallet,
-      getInventoryItem(line.itemId)?.code||'',line.sku,line.name,line.packages,line.packPrice,order.note,
+      getInventoryItem(line.itemId)?.code||'',line.sku,line.name,line.packages,Number(line.packPrice)>0||line.invoicePriceExplicitZero===true?line.packPrice:'',order.note,
       day(order.receivedAt),order.displayNumber,{formed:'Сформирован',paid:'Оплачен',received:'Получен'}[order.status]||'',
     ]);
   });
