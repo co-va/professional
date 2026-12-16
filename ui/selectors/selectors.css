@@ -61,3 +61,8 @@
 .ui-selector__option[data-field-state] .ui-selector__option-main{display:flex;flex-wrap:nowrap;align-items:center;justify-content:center;gap:8px;min-width:0}
 .ui-selector__option[data-field-state] .ui-selector__option-label{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ui-selector__option[data-field-state] .ui-selector__option-main small{flex:0 0 auto;white-space:nowrap}
+
+/* Selector for actions anchored to a toolbar button; no backdrop. */
+.ui-action-dropdown{position:fixed;inset:auto;margin:0;padding:0;box-sizing:border-box;min-width:176px;z-index:1400;overflow:auto;overscroll-behavior:contain;border:1px solid var(--border);border-radius:var(--ui-button-radius);background:var(--white);color:var(--text);box-shadow:0 6px 18px rgba(0,0,0,.16)}
+.ui-action-dropdown>.ui-selector__option{padding-inline:12px;justify-content:flex-start;text-align:left;white-space:nowrap}
+.ui-action-dropdown>.ui-selector__option:focus-visible{outline-offset:-2px;background:var(--surface-soft)}

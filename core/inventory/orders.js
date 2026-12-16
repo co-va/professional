@@ -2550,9 +2550,9 @@ export async function renderInventoryOrders(root) {
   const header=desktop?inventoryDesktopHeader(root,title,field({name:'inventoryOrdersSearch',type:'search',placeholder:'Поиск',value:root.dataset.inventoryOrdersQuery||'',data:'data-inventory-orders-search'}),[
     {kind:'filter',data:'data-inventory-orders-filter',aria:'Фильтр'},
     {kind:'sort',data:'data-inventory-orders-sort',aria:'Сортировка'},
-    {label:DATA_EXCHANGE_ICON,className:'v2-desktop-tool-icon',data:'data-orders-excel',aria:'Обмен данными'},
+    {label:DATA_EXCHANGE_ICON,className:'v2-desktop-tool-icon',data:'data-orders-excel aria-haspopup="menu" aria-expanded="false"',aria:'Обмен данными'},
     {label:'+',className:'v2-desktop-tool-primary',data:'data-inventory-add-order',aria:'Сформировать заказ'},
-  ]):setV2ZHeaderRows(root,['<div class="ui-header-action-stack"><div class="ui-header-actions">'+button(DATA_EXCHANGE_ICON,{variant:'secondary',data:'data-orders-excel',aria:'Обмен данными'})+button('+',{data:'data-inventory-add-order',aria:'Сформировать заказ'})+'</div><div class="ui-header-query">'+
+  ]):setV2ZHeaderRows(root,['<div class="ui-header-action-stack"><div class="ui-header-actions">'+button(DATA_EXCHANGE_ICON,{variant:'secondary',data:'data-orders-excel aria-haspopup="menu" aria-expanded="false"',aria:'Обмен данными'})+button('+',{data:'data-inventory-add-order',aria:'Сформировать заказ'})+'</div><div class="ui-header-query">'+
     '<div class="ui-search-field">'+field({name:'inventoryOrdersSearch',type:'search',placeholder:'Поиск',value:root.dataset.inventoryOrdersQuery||'',data:'data-inventory-orders-search'})+'</div>'+
     compactButton({kind:'filter',data:'data-inventory-orders-filter',aria:'Фильтр'})+compactButton({kind:'sort',data:'data-inventory-orders-sort',aria:'Сортировка'})+'</div></div>'])[0];
   const openControls = (kind,anchor=root) => {
@@ -2574,7 +2574,7 @@ export async function renderInventoryOrders(root) {
   header?.querySelector('[data-inventory-orders-filter]')?.addEventListener('click',event=>openControls('filter',event.currentTarget));
   header?.querySelector('[data-inventory-orders-sort]')?.addEventListener('click',event=>openControls('sort',event.currentTarget));
   header?.querySelector('[data-orders-excel]')?.addEventListener('click',event=>openOrdersExcelMenu(root,{
-    anchor:event.currentTarget,desktop,onLoaded:()=>refreshOrderList(root),getOrders:()=>visibleOrderEntries(root).map(row=>({...orderListDocument(getInventoryOrder(row.orderId),row.stage),displayNumber:row.number})),
+    anchor:event.currentTarget,onLoaded:()=>refreshOrderList(root),getOrders:()=>visibleOrderEntries(root).map(row=>({...orderListDocument(getInventoryOrder(row.orderId),row.stage),displayNumber:row.number})),
   }));
   const createOrder=()=>openInventoryOrderReview(root,{mode:'target',directSuppliers:[],fullCatalog:true,combined:true},null,createdOrderId=>{
     refreshOrderList(root);if(createdOrderId)openInventoryOrderZ(root,createdOrderId);

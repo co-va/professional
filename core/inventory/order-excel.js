@@ -1,4 +1,4 @@
-import {desktopExcelActionLabel} from '../../ui/buttons/index.js';
+import {openActionDropdown} from '../../ui/selectors/action-dropdown.js';
 import {button, escapeHtml, modal, mountModal, openNotice, selectFile, v2ListEntries, v2ListEntry} from '../../ui/ui.js';
 import {downloadBlob, excelError, reportExcelError} from '../excel/scoped.js';
 import {getInventoryItem,getInventoryItems,getInventoryOrders} from './data.js';
@@ -117,20 +117,17 @@ async function chooseWorkbook(root,onLoaded) {
     if(host?.isConnected)host.textContent=error instanceof Error&&/^[А-ЯЁ]/.test(error.message)?error.message:'Не удалось прочитать Excel. Проверьте файл и повторите.';
   }
 }
-export function openOrdersExcelMenu(root,{anchor,desktop,getOrders,onLoaded=()=>{}}) {
+export function openOrdersExcelMenu(root,{anchor,getOrders,onLoaded=()=>{}}) {
   const actions=[
     ['export','Выгрузка',async()=>downloadBlob(orderWorkbook(await exportRows(getOrders())),'Заказы.xlsx')],
     ['import','Загрузка',()=>chooseWorkbook(root,onLoaded)],
     ['template','Шаблон',()=>downloadBlob(orderWorkbook([],true),'Заказы-шаблон.xlsx')],
   ];
-  const layer=mountModal(anchor||root,modal(
-    '<div class="'+(desktop?'people-action-menu':'modal-actions')+'">'+actions.map(([key,label])=>
-      button(desktop?desktopExcelActionLabel(key,label):label,{type:'button',variant:'secondary',data:'data-orders-excel-action="'+key+'"'})).join('')+'</div>',
-    {title:'Excel',variant:'x',surface:'app',xRole:'action',className:desktop?'people-action-popup':''}));
-  for(const [key,,run] of actions){
-    layer?.querySelector('[data-orders-excel-action="'+key+'"]')?.addEventListener('click',()=>{
-      layer.v2Close?.();
+  return openActionDropdown(anchor,{label:'Обмен данными',options:actions.map(([key,label,run])=>({
+    label:{export:'Выгрузить',import:'Загрузить',template:'Скачать шаблон'}[key]||label,
+    attributes:{'data-orders-excel-action':key},
+    action:()=>{
       try{Promise.resolve(run()).catch(reportExcelError);}catch(error){reportExcelError(error);}
-    });
-  }
+    },
+  }))});
 }
