@@ -1879,12 +1879,12 @@
 /* Tools-only Q: a single standard desktop header row, with room for Close. */
 @media(min-width:768px) and (min-height:600px){
   .v2-app--workspace [data-q-compact-header][data-q-tools-only]{
-    --v2-desktop-q-header-height:calc(var(--v2-desktop-q-title-height) + env(safe-area-inset-top));
-    --v2-desktop-q-content-start:calc(var(--v2-desktop-q-title-height) + var(--v2-desktop-q-tool-height) + var(--v2-desktop-q-secondary-tool-height));
+    --v2-desktop-q-header-height:calc(var(--v2-desktop-q-title-height) + env(safe-area-inset-top))!important;
+    --v2-desktop-q-content-start:calc(var(--v2-desktop-q-title-height) + var(--v2-desktop-q-tool-height) + var(--v2-desktop-q-secondary-tool-height))!important;
   }
   .v2-app--workspace [data-q-compact-header][data-q-tools-only]>[data-v2-q-header]>[data-v2-q-header-content]{
-    grid-template-rows:var(--v2-desktop-q-title-height);
-    height:var(--v2-desktop-q-title-height);
+    grid-template-rows:var(--v2-desktop-q-title-height)!important;
+    height:var(--v2-desktop-q-title-height)!important;
   }
 }
 

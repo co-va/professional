@@ -84,9 +84,9 @@ function openGroupProductTable(brand,draft,levels,onApply) {
       aria:'Поиск товаров',placeholder:'Поиск',autocomplete:'off'})+'</div>'+
       compactButton({kind:'filter',aria:'Фильтр',data:'data-consumption-picker-filter aria-pressed="false"'})+
       compactButton({kind:'sort',aria:'Сортировка',data:'data-consumption-picker-sort'})+'</div>',
-    '<div data-consumption-picker-list></div>',
+    '<div data-consumption-picker-list data-x-table-scroll></div>',
     actionBlock(button('Применить',{data:'data-consumption-picker-apply'})),
-  ].join(''),{title:brand.name,surface:'app',variant:'x',xRole:'picker',className:'inventory-consumption-picker'}));
+  ].join(''),{title:brand.name,surface:'app',variant:'x',xRole:'editor',className:'modal--table-sheet inventory-consumption-picker'}));
   if(!panel)return;
   const search=panel.querySelector('[name="consumptionItemSearch"]');
   const list=panel.querySelector('[data-consumption-picker-list]');

@@ -533,7 +533,7 @@ try {
         return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({records:previewRecords(),recordEvents:priceRecordEvents()})});
       }
       if(groupPickerFixture&&url.pathname.endsWith('/inventory/criteria')&&r.request().method()==='GET')
-        return r.fulfill({status:200,json:{groups:[{id:'manufacturer',name:'Производитель',legacyField:'manufacturer'},{id:'category',name:'Группа',legacyField:'category',values:[{id:'Краситель',name:'Краситель'}]}]}});
+        return r.fulfill({status:200,json:[{id:'manufacturer',name:'Производитель',legacyField:'manufacturer'},{id:'category',name:'Группа',legacyField:'category',values:[{id:'Краситель',name:'Краситель'}]}]});
       if(url.pathname.includes('/inventory/criteria')&&r.request().method()!=='GET')criteriaWrites.push(r.request().method());
       if(url.pathname.endsWith('/inventory/counterparties/smoke-company/catalog/link-codes')&&r.request().method()==='POST'){
         const {links}=r.request().postDataJSON();supplierCodeWrites.push(...links);
@@ -1607,6 +1607,9 @@ try {
   groupPickerFixture=true;
   const previousPickerCategories=smokeStock.items.map(item=>item.category);
   smokeStock.items.forEach(item=>{item.category='Краситель';});
+  const basePickerItemCount=smokeStock.items.length;
+  smokeStock.items.push(...Array.from({length:600},(_,index)=>({itemId:'smoke-dye-'+index,
+    name:'Альфа '+index,manufacturer:'Тест',category:'Краситель',position:100+index,unit:'г',balance:100})));
   await openMobileWarehouseSection('consumption-groups');
   const consumptionGroupsTable=page.locator('[data-consumption-groups-list] table');
   await consumptionGroupsTable.waitFor({state:'visible'});
@@ -1649,7 +1652,7 @@ try {
   await brandsMenu.getByRole('menuitem',{name:'Тест',exact:true}).click();
   const groupPicker=page.locator('.inventory-consumption-picker');
   await groupPicker.locator('table').waitFor();
-  assert.ok(await groupPicker.evaluate(node=>Boolean(node.closest('[data-v2-x-role="picker"]'))));
+  assert.ok(await groupPicker.evaluate(node=>Boolean(node.closest('[data-v2-x-role="editor"]'))));
   assert.equal(await page.locator('.inventory-consumption-editor').count(),1);
   await groupPicker.getByRole('button',{name:'Сортировка',exact:true}).click();
   await page.locator('[data-inventory-sort-choice="name-desc"]:visible').click();
@@ -1666,10 +1669,24 @@ try {
   const groupDetails=dyeGroup.locator('details');
   if(await groupDetails.evaluate(node=>node.open))await groupDetails.locator('summary').click();
   await groupControl.check();
-  assert.equal(await groupPicker.locator('tbody [data-consumption-picker-item]:checked').count(),2,'One check selects the entire collapsed stock group');
+  assert.equal(await groupPicker.locator('tbody [data-consumption-picker-item]:checked').count(),602,'One check selects the entire collapsed stock group');
+  const pickerApply=groupPicker.locator('[data-consumption-picker-apply]');
+  const checkFooter=async()=>{
+    const [box,sheet]=await Promise.all([pickerApply.boundingBox(),groupPicker.boundingBox()]);
+    assert.ok(box.width<=160.5&&box.x>sheet.x+sheet.width/2,'Apply is compact and aligned right');
+    assert.ok(box.y>=sheet.y&&box.y+box.height<=Math.min(sheet.y+sheet.height,844)+1,'Apply stays in view');
+    return box.y;
+  };
+  await checkFooter();
   await groupControl.uncheck();
   assert.equal(await groupPicker.locator('tbody [data-consumption-picker-item]:checked').count(),0);
   await groupDetails.locator('summary').click();
+  const scrollRegion=groupPicker.locator('[data-x-table-scroll]');
+  const anchorY=await checkFooter();
+  assert.ok(await scrollRegion.evaluate(node=>node.scrollHeight>node.clientHeight*5),'600 items scroll inside the table region');
+  await scrollRegion.evaluate(node=>{node.scrollTop=node.scrollHeight;});
+  assert.ok(Math.abs((await checkFooter())-anchorY)<1,'Apply does not scroll with the table');
+  await scrollRegion.evaluate(node=>{node.scrollTop=0;});
   await groupPicker.locator('[data-consumption-picker-item="smoke-stock-a"]').check();
   await groupPicker.locator('[name="consumptionItemSearch"]').fill('оксидант');
   await groupPicker.locator('[data-consumption-picker-item="smoke-stock-b"]').check();
@@ -1681,6 +1698,7 @@ try {
   await consumptionEditor.waitFor({state:'hidden'});
   console.log('PASS: Mobile consumption group uses the compact header, manufacturer menu and X table with group selection, filter and sort');
   groupPickerFixture=false;
+  smokeStock.items.length=basePickerItemCount;
   smokeStock.items.forEach((item,index)=>{item.category=previousPickerCategories[index];});
   await openMobileWarehouseSection('orders');
   {
