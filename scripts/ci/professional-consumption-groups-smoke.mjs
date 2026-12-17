@@ -88,3 +88,11 @@ const initiallyUnpriced={...facts,record:{...facts.record,consumptionGroupExpens
 }]}};
 assert.equal(plan([line('colour','c',20)],'posted',initiallyUnpriced).recipe.consumptionGroupExpenses[0].amount,288);
 console.log('PASS newly known prices fill missing expenses without replacing earlier known or zero costs');
+
+const correctedGroup={...facts,record:{...facts.record,consumptionGroupExpenses:[{
+  procedureId:'cut',groupId:'shampoo',name:'Шампуни',unit:'г',quantity:120,unitCost:4,amount:480,
+}]}};
+assert.equal(plan([line('colour','c',20)],'posted',correctedGroup).recipe.consumptionGroupExpenses[0].amount,288);
+assert.equal(plan([line('colour','c',20)],'posted',{...correctedGroup,
+  items:futurePrices,consumptionGroupStock:futurePrices}).recipe.consumptionGroupExpenses[0].amount,480);
+console.log('PASS an applicable backdated catalog corrects a group expense, a newer catalog alone does not');

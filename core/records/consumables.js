@@ -623,6 +623,16 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
     closeChooser();
     closeLayer?.();
   };
+  // A past catalog can now price a saved group. Read the updated valuation
+  // without changing grams, stock movements, or the user's open draft.
+  if(estimatedGroups.length&&record.id){
+    void apiRequest('/business-state/records/'+encodeURIComponent(record.id)+'/consumables')
+      .then(async response=>response.ok?response.json():null).then(result=>{
+        if(!layer.isConnected||editing||!Array.isArray(result?.consumptionGroupExpenses))return;
+        estimatedGroups=clone(result.consumptionGroupExpenses);
+        render();
+      }).catch(()=>{});
+  }
   const inventoryLoad = loadInventory({ preferRecent: true }).then(() => {
     loaded = true;
     if (layer.isConnected && !pendingChooser && !host.contains(document.activeElement) && !host.querySelector('.is-reordering')) render();
