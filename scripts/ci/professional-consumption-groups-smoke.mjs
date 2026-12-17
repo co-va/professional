@@ -126,3 +126,12 @@ assert.deepEqual(['2026-02-01','2026-04-01','2026-06-01'].map(date=>{
 }),[['earlier',50],['base',100],['next',150]]);
 assert.equal(quoteWarehousePurchase(datedTube,earlier,8.5,'г').stockQuantity,8.5);
 console.log('PASS dated catalog correction, source identity and shared current fallback');
+const fractionalRate=planWarehouseTimeline({
+  item:{unit:'г',receiptUnit:'шт.',grossWeight:100,tareWeight:15,referencePrice:500},
+  today:'2026-03-01',
+  expenseFacts:[{id:'170',recordDate:'2026-02-01',quantity:170,costKnown:false}],
+});
+assert.equal(fractionalRate.lines[0].unitCost,5.8824);
+assert.equal(fractionalRate.lines[0].amount,quoteWarehousePurchase(datedTube,earlier,170,'г').amount);
+assert.equal(fractionalRate.lines[0].amount,1000);
+console.log('PASS precise expense amount on screen and in the historical projection');

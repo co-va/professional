@@ -115,6 +115,11 @@ export function warehouseReceiptUnitCost(purchasePrice,contents){
   const rate=exactReceiptRate(purchasePrice,positive(contents));
   return rate?money(rate):null;
 }
+export function warehouseReceiptExpense(purchasePrice,contents,stockQuantity){
+  const rate=exactReceiptRate(purchasePrice,positive(contents));
+  const usage=nonnegative(stockQuantity);
+  return rate&&usage?money(multiply(rate,usage)):null;
+}
 function exactStockRate(item,purchase){
   return exactReceiptRate(purchase?.purchasePrice,factor(item,purchase?.receiptUnit));
 }
