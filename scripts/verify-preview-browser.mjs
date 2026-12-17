@@ -3258,6 +3258,8 @@ try {
   await shell.locator('[data-v2-secondary-item="consumption-groups"]').click({timeout:15000});
   await consumptionGroupsTable.locator('thead').waitFor();
   assert.equal(await consumptionGroupsTable.locator('thead th').count(),4);
+  const desktopGroupWidths=await consumptionGroupsTable.locator('thead th').evaluateAll(cells=>cells.map(cell=>cell.getBoundingClientRect().width));
+  assert.ok(desktopGroupWidths[0]<desktopGroupWidths.reduce((sum,width)=>sum+width,0)*0.43&&desktopGroupWidths.slice(1).every(width=>width>=90),JSON.stringify(desktopGroupWidths));
   const desktopGroupsCount=page.locator('[data-consumption-groups-count]:visible');
   assert.equal(await desktopGroupsCount.textContent(),'2 группы');
   assert.equal(await desktopGroupsCount.evaluate(node=>getComputedStyle(node).textAlign),'start');
@@ -3265,6 +3267,8 @@ try {
   await consumptionEditor.locator('[data-consumption-group-selected] thead').waitFor();
   assert.deepEqual((await consumptionEditor.locator('[data-consumption-group-selected] thead th').allTextContents()).slice(0,3),
     ['Наименование','Остаток','Себестоимость']);
+  const desktopMemberWidths=await consumptionEditor.locator('[data-consumption-group-selected] thead th').evaluateAll(cells=>cells.map(cell=>cell.getBoundingClientRect().width));
+  assert.ok(desktopMemberWidths[1]>65&&desktopMemberWidths[2]>85&&desktopMemberWidths[0]<desktopMemberWidths[1]*2,JSON.stringify(desktopMemberWidths));
   await consumptionEditor.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await consumptionEditor.waitFor({state:'hidden'});
   await page.locator('[data-consumption-group-add]:visible').click();

@@ -267,9 +267,9 @@ function openGroupEditor(current, onSaved) {
       ? '<span class="ui-list__secondary">'+escapeHtml(value)+'</span>' : escapeHtml(value);
     selected.innerHTML = rows.length ? totals+'<div data-v2-body-scrollport'+(!desktop?' data-stock-mobile-table-scroll data-v2-layer-gesture-ignore':'')+'>'+inventoryTable(rows,[
       {key:'name',label:'Наименование',render:row=>rowText(row,row.label)},
-      {key:'balance',label:'Остаток',narrow:true,width:80,render:row=>rowText(row,itemBalanceLabel(row.item))},
-      {key:'price',label:'Себестоимость',narrow:true,width:92,render:row=>rowText(row,itemCostLabel(row.item))},
-      {key:'actions',label:'',narrow:true,width:36,render:row=>compactButton({kind:'remove',
+      {key:'balance',label:'Остаток',narrow:!desktop,width:80,render:row=>rowText(row,itemBalanceLabel(row.item))},
+      {key:'price',label:'Себестоимость',narrow:!desktop,width:92,render:row=>rowText(row,itemCostLabel(row.item))},
+      {key:'actions',label:'',narrow:!desktop,width:36,render:row=>compactButton({kind:'remove',
         data:'data-consumption-group-remove="'+escapeHtml(row.id)+'"',aria:'Убрать '+row.label})},
     ],'Состав группы',{columnLayout:true,headerless:!desktop}).replace('</table>',estimated+'</table>')+'</div>' : emptyState('Пустой список');
     const scrollport=selected.querySelector('[data-v2-body-scrollport]');
@@ -358,9 +358,9 @@ export function renderConsumptionGroups(root) {
       if(mobileCount)mobileCount.textContent=countLabel(groups.length,{one:'группа',few:'группы',many:'групп'});
       const desktopColumns=[
         {key:'name',label:'Группа',render:group=>inventoryRowButton(group.name,'data-consumption-group-open',group.groupId)},
-        {key:'count',label:'Позиций',narrow:true,render:group=>String((group.itemIds||[]).length)},
-        {key:'balance',label:'Остаток',narrow:true,render:group=>escapeHtml(balanceSummary(summaries.get(group.groupId),group.unit))},
-        {key:'price',label:'Себест. за ед.',narrow:true,render:group=>'<span title="'+costLabel(summaries.get(group.groupId))+'">'+escapeHtml(costSummary(summaries.get(group.groupId),group.unit))+'</span>'},
+        {key:'count',label:'Позиций',render:group=>String((group.itemIds||[]).length)},
+        {key:'balance',label:'Остаток',render:group=>escapeHtml(balanceSummary(summaries.get(group.groupId),group.unit))},
+        {key:'price',label:'Себест. за ед.',render:group=>'<span title="'+costLabel(summaries.get(group.groupId))+'">'+escapeHtml(costSummary(summaries.get(group.groupId),group.unit))+'</span>'},
       ];
       const mobileColumns=[
         {key:'name',render:group=>'<button type="button" class="stock-mobile-identity" data-consumption-group-open="'+

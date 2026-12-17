@@ -2842,3 +2842,17 @@ html.keyboard-open{--ui-order-end-clearance:var(--v2-z-body-section-gap,20px)}
 
 .v2-app--workspace .inventory-consumption-editor [data-stock-mobile-table-scroll] .ui-data-table{overflow:hidden}
 .v2-app--workspace .inventory-consumption-editor [data-stock-mobile-table-scroll] table{width:100%;min-width:0;table-layout:fixed}
+
+/* Desktop group columns have their own shares of the shared table. */
+@media (min-width:768px) and (min-height:600px){
+ .v2-app--workspace [data-consumption-groups-list][data-inventory-desktop-table] table,
+ .v2-app--workspace .inventory-consumption-editor [data-v2-body-scrollport]:not([data-stock-mobile-table-scroll]) table{
+   width:100%;min-width:0;table-layout:fixed;
+ }
+ .v2-app--workspace [data-consumption-groups-list][data-inventory-desktop-table] col[data-table-column="name"]{width:34%}
+ .v2-app--workspace [data-consumption-groups-list][data-inventory-desktop-table] col:is([data-table-column="count"],[data-table-column="balance"],[data-table-column="price"]){width:22%}
+ .v2-app--workspace .inventory-consumption-editor [data-v2-body-scrollport]:not([data-stock-mobile-table-scroll]) col[data-table-column="name"]{width:36%}
+ .v2-app--workspace .inventory-consumption-editor [data-v2-body-scrollport]:not([data-stock-mobile-table-scroll]) col[data-table-column="balance"]{width:23%}
+ .v2-app--workspace .inventory-consumption-editor [data-v2-body-scrollport]:not([data-stock-mobile-table-scroll]) col[data-table-column="price"]{width:30%}
+ .v2-app--workspace .inventory-consumption-editor [data-v2-body-scrollport]:not([data-stock-mobile-table-scroll]) col[data-table-column="actions"]{width:11%}
+}
