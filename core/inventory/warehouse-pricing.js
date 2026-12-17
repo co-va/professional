@@ -1,3 +1,5 @@
+import {offerPrice} from './supplier-offer-pricing.js';
+
 // Professional owns the read projection. Core supplies original catalog and
 // physical facts. The rational domain arithmetic is moved from the existing
 // warehouse candidate, not reconstructed from Core's saved cost rates.
@@ -168,7 +170,8 @@ export function currentPurchaseFact(item){
   const receiptUnit=warehouseReceiptUnit(item);
   if(!['шт.','уп.'].includes(receiptUnit))return null;
   const offer=primaryPurchaseOffer(item);
-  const purchasePrice=item.primaryOfferId?nonneg(offer?.effectivePrice):nonneg(item.referencePrice);
+  const effective=offer&&(Object.hasOwn(offer,'effectivePrice')?offer.effectivePrice:offerPrice(offer));
+  const purchasePrice=item.primaryOfferId?nonneg(effective):nonneg(item.referencePrice);
   if(purchasePrice==null)return null;
   return {purchasePrice,receiptUnit,supplier:offer?.supplier||null,counterpartyId:offer?.counterpartyId||null,
     effectiveFrom:null,sourceId:offer?.catalogItemId||offer?.offerId||null};
