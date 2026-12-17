@@ -2785,6 +2785,7 @@ html.keyboard-open{--ui-order-end-clearance:var(--v2-z-body-section-gap,20px)}
   flex:0 1 auto;min-width:0;max-width:100%;
   overflow-x:hidden;overflow-y:auto;overscroll-behavior:none;touch-action:pan-y;
 }
+.modal-sheet.inventory-consumption-picker>.ui-header-query{margin-block-end:var(--v2-surface-header-spacing,12px)}
 .modal-sheet.inventory-consumption-picker>.ui-table-totals{flex:0 0 auto}
 .inventory-consumption-picker [data-consumption-picker-list]>.ui-data-table{overflow:hidden}
 .inventory-consumption-picker [data-stock-mobile-table-scroll] table{
@@ -2828,6 +2829,9 @@ html.keyboard-open{--ui-order-end-clearance:var(--v2-z-body-section-gap,20px)}
 .inventory-consumption-picker [data-consumption-picker-list] tbody tr:not([data-table-group-level])>td{
   height:var(--h-list-row,44px);min-height:var(--h-list-row,44px);max-height:var(--h-list-row,44px);
 }
+.inventory-consumption-picker [data-consumption-picker-list] tr[data-table-group-level] td[data-table-column="select"]{
+  line-height:0;
+}
 .inventory-consumption-picker [data-consumption-picker-list] tr[data-table-group-level] [data-table-column="select"] .ui-compact-check{
-  margin-block:0;
+  margin-block:0;vertical-align:middle;
 }

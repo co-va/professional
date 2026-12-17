@@ -1705,6 +1705,7 @@ try {
   assert.equal(await groupPicker.locator('tbody [data-consumption-picker-item]:checked').count(),0);
   await groupDetails.locator('summary').click();
   const scrollRegion=groupPicker.locator('[data-x-table-scroll]');
+  await groupPicker.locator('[data-consumption-picker-item="smoke-stock-a"]').waitFor({state:'visible'});
   const mobileBand=await dyeGroup.evaluate(row=>{
     const scroller=row.closest('[data-x-table-scroll]');
     const band=row.querySelector('.mobile-editor-group-band');
@@ -1712,12 +1713,14 @@ try {
       gap:scroller.scrollWidth-scroller.clientWidth,bandWidth:band?.getBoundingClientRect().width||0,
       cellWidth:band?.parentElement.getBoundingClientRect().width||0,
       groupHeight:row.getBoundingClientRect().height,
-      itemHeight:row.nextElementSibling?.getBoundingClientRect().height,
+      itemHeight:scroller.querySelector('[data-consumption-picker-item="smoke-stock-a"]')?.closest('tr').getBoundingClientRect().height,
+      searchGap:scroller.previousElementSibling.getBoundingClientRect().top-scroller.previousElementSibling.previousElementSibling.getBoundingClientRect().bottom,
       overflowX:getComputedStyle(scroller).overflowX,touchAction:getComputedStyle(scroller).touchAction,
       ignore:scroller.hasAttribute('data-v2-layer-gesture-ignore')};
   });
   assert.ok(Math.abs(mobileBand.width-mobileBand.tableWidth)<2&&mobileBand.bandWidth>0&&Math.abs(mobileBand.bandWidth-mobileBand.cellWidth)<2,JSON.stringify({message:'Group band spans the stock table',...mobileBand}));
   assert.ok(Math.abs(mobileBand.groupHeight-30)<2&&Math.abs(mobileBand.itemHeight-44)<2,JSON.stringify({message:'Groups are 30 px, products are 44 px',...mobileBand}));
+  assert.ok(mobileBand.searchGap>=8,JSON.stringify({message:'Standard gap after search',...mobileBand}));
   assert.ok(mobileBand.gap<2&&mobileBand.ignore&&mobileBand.overflowX==='hidden'&&mobileBand.touchAction==='pan-y',JSON.stringify({message:'Only the table scrolls vertically',...mobileBand}));
   await checkFooter();
   const groupPickerScrollGeometry=await scrollRegion.evaluate(async node=>{

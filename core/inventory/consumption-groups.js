@@ -99,7 +99,7 @@ function openGroupProductTable(brand,draft,levels,onApply,catalog) {
   const allCheck=()=>compactCheck({data:'data-consumption-picker-all',aria:'Выбрать все показанные позиции'});
   const panel=mountModal(document.body,modal([
     '<div class="ui-header-query"><div class="ui-search-field">'+field({name:'consumptionItemSearch',type:'search',
-      aria:'Поиск товаров',placeholder:'Поиск',autocomplete:'off'})+'</div>'+
+      aria:'Поиск позиций',placeholder:'Поиск',autocomplete:'off'})+'</div>'+
       compactButton({kind:'filter',aria:'Фильтр',data:'data-consumption-picker-filter aria-pressed="false"'})+
       compactButton({kind:'sort',aria:'Сортировка',data:'data-consumption-picker-sort'})+'</div>',
     '<div class="ui-table-totals" data-table-totals-align="edges">'+(!desktop?allCheck():'')+
