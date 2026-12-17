@@ -220,6 +220,9 @@
   background:var(--v2-base);color:var(--white);
 }
 .v2-app.is-deck-open .settings-mobile-h{display:none}
+/* A nested editor can use the regular Z stack without exposing the base Z. */
+.settings-mobile-h + .v2-front{background:transparent}
+.settings-mobile-h + .v2-front > [data-v2-z]{display:none}
 .settings-mobile-h-back{flex:0 0 auto;padding:0 18px var(--v2-surface-header-spacing,12px)}
 .settings-overview--mobile{
   flex:1 1 auto;min-height:0;overflow:hidden auto;overscroll-behavior:contain;

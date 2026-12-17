@@ -759,6 +759,9 @@ try {
         url.pathname.endsWith('/profile')?{profile:{id:'preview-smoke-profile',platformAccountId:'preview-smoke'},workplaces:journalWorkplaces}:
         url.pathname.endsWith('/saas-commercial/me')?{tenantId:'preview-smoke',access:{commercialMode:'LIVE'},selfServiceManaged:profileCommercialMode==='self',tariffOffers:{professional:[{key:'tariff.start',name:'Start',purchasable:true}],periods:[{months:1,accessDays:30,bonusDays:0}]}}:
         url.pathname.endsWith('/saas-access/me')?{tenantId:'preview-smoke',status:'ACTIVE',commercialMode:'LIVE',capabilities:['profile.access','workplaces.access','journal.day.access','journal.month.access',...(enableJournalList ? ['journal.list.access'] : []),...(desktopCounterFixture ? ['people.access','services.access','finance.dds.access'] : []),...(mobileSettingsFixture?['online_booking.access','notifications.access','integrations.access','documents.access','tags.access']:[]),'timetable.access','loyalty.deposit.access','loyalty.personal_account.access','finance.cash.access','finance.income_expense.access','inventory.stock.access','inventory.movements.access','inventory.counterparties.access','inventory.order.access','inventory.stocktake.access','inventory.consumption_groups.access'].map(key=>({key,valueType:'BOOLEAN',enabled:true}))}:
+        mobileSettingsFixture&&url.pathname.endsWith('/auxiliary-state/tags')?{tags:[]}:
+        mobileSettingsFixture&&url.pathname.endsWith('/communications/integrations/telegram')?{connected:true,botUsername:'preview_test_bot',inboundActive:true}:
+        mobileSettingsFixture&&url.pathname.endsWith('/communications/integrations/email')?{connected:false,suggestedEmail:'preview@example.com'}:
         url.pathname.endsWith('/notifications/catalog')?[
           {type:'booking.smoke',title:'Тестовая запись',group:'Запись',defaultTitle:'Запись',defaultBody:'Подтверждена'},
           {type:'finance.smoke',title:'Тестовая оплата',group:'Финансы',defaultTitle:'Оплата',defaultBody:'Получена'},
@@ -7798,6 +7801,39 @@ try {
   assert.ok(await firstNotice.locator('[data-notification-editor]').isVisible());
   await settingsNotice.locator('[data-settings-detail-close]').click();
   await settingsNotice.waitFor({state:'hidden'});
+  const settingsStage=settingsPhone.locator('.v2-app__stage');
+  const baseSettingsZ=settingsStage.locator('[data-v2-front] > [data-v2-z]');
+  for (const [trigger,form,action,label] of [
+    ['[data-integration-open="telegram"]','[data-telegram-integration-form]','[data-telegram-action]','Отключить'],
+    ['[data-integration-open="email"]','[data-email-integration-form]','[data-email-action]','Подключить'],
+    ['[data-tag-add]','[data-tag-form]','[type="submit"]','Сохранить'],
+  ]) {
+    await settingsH.locator(trigger).click();
+    const modal=settingsPhone.locator('[data-v2-layer-kind="bottom"]').filter({has:settingsPhone.locator(form)});
+    const visibleForm=modal.locator(form);
+    await visibleForm.waitFor({state:'visible'});
+    assert.equal((await visibleForm.locator(action).textContent()).trim(),label);
+    assert.ok(await settingsStage.evaluate(node=>node.inert));
+    assert.ok(!await baseSettingsZ.isVisible(),'An X editor does not reveal the base Z');
+    const veil=await modal.boundingBox();
+    assert.ok(veil.width>=390&&veil.height>0,'X must mount on the visible H geometry');
+    await settingsPhone.mouse.click(veil.x+veil.width/2,veil.y+12);
+    await modal.waitFor({state:'detached'});
+    assert.ok(!await settingsStage.evaluate(node=>node.inert));
+  }
+  await settingsH.locator('[data-settings-document-create]').click();
+  const documentEditor=settingsStage.locator('[data-v2-z-layer].documents-new-editor');
+  await documentEditor.locator('[data-new-document-form]').waitFor({state:'visible'});
+  assert.ok(await settingsH.evaluate(node=>node.inert));
+  assert.ok(!await baseSettingsZ.isVisible(),'Document editor must not reveal the base Z');
+  await documentEditor.locator('[name="documentTitle"]').fill('Черновик для проверки');
+  await documentEditor.locator('[name="documentText"]').fill('Без сохранения');
+  await documentEditor.locator('[data-new-document-save]').waitFor({state:'visible'});
+  await documentEditor.evaluate(node=>node.v2Close());
+  await documentEditor.waitFor({state:'detached'});
+  assert.ok(!await settingsH.evaluate(node=>node.inert));
+  assert.ok(await settingsStage.locator('[data-v2-front]').evaluate(node=>node.hidden));
+  console.log('PASS: Mobile settings X opens Telegram, Email and tags; document editor returns to the same H');
   await settingsH.getByRole('button',{name:'Назад',exact:true}).click();
   await settingsH.waitFor({state:'detached'});
   assert.ok(await settingsPhone.locator('[data-v2-app].is-deck-open').isVisible());

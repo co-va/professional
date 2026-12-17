@@ -712,10 +712,11 @@ function renderWorkspace() {
     }
     hSurface.replaceChildren();
   }else{
+    if (hSurface) disposeV2ZStack(shell);
     hSurface?.remove();
     hSurface=null;
   }
-  if(front)front.hidden=Boolean(hSurface);
+  if(front)front.hidden=Boolean(hSurface&&!front.querySelector(':scope > [data-v2-z-layer]'));
   const surface = hSurface||shell?.querySelector('[data-v2-workspace-surface]');
   const disposers = [];
   let moduleDispose = () => {};

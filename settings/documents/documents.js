@@ -503,7 +503,7 @@ function signableSetting(checked = false) {
 function renderNewDocumentEditor(layer, root, draft = {}) {
   let signable = Boolean(draft.signable);
   const attachment = draft.attachment || null;
-  const desktop = root.hasAttribute('data-settings-embedded');
+  const desktop = root.hasAttribute('data-settings-embedded') && !root.closest('[data-v2-settings-h]');
   const saveButton = button('Сохранить', {
     className: desktop ? 'v2-desktop-tool-accent' : '',
     data: 'data-new-document-save' + (desktop ? ' hidden' : ''),

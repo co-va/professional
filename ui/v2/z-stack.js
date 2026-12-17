@@ -8,6 +8,11 @@ function syncV2ZStackInteraction(app, host) {
   const base = host.querySelector(':scope > [data-v2-z]:not([data-v2-z-layer])');
   const layers = [...host.querySelectorAll(':scope > [data-v2-z-layer]')];
   const active = layers.at(-1) || base || null;
+  const settingsH = host.parentElement?.querySelector(':scope > [data-v2-settings-h]');
+  if (settingsH && host.matches('[data-v2-front]')) {
+    host.hidden = !layers.length;
+    settingsH.inert = Boolean(layers.length);
+  }
   [base, ...layers].filter(Boolean).forEach((surface) => {
     const blocked = surface !== active;
     surface.inert = blocked;
