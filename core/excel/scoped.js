@@ -1,8 +1,9 @@
 import {
-  button, escapeHtml, modal, mountModal, openNotice, selectFile,
+  button, escapeHtml, modal, mountModal, openNotice,
   v2ListEntries, v2ListEntry, v2Section,
 } from '../../ui/ui.js';
 import { apiRequest } from '../auth.js';
+import { chooseTransferFile } from './transfer-ui.js';
 import { moveDesktopQTool } from '../../ui/v2/z-layout.js';
 
 export function excelError(error) {
@@ -96,12 +97,9 @@ function previewHtml(preview){
     +(issues.length?v2Section('Что исправить',v2ListEntries(issues)):'');
 }
 export async function chooseScopedImport(root,domain,{onImported=()=>{},compactHeader=false}={}){
-  // The native picker must open directly from a tap, including on iPhone.
-  const file=await selectFile({accept:'.xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv'});
+  const file=await chooseTransferFile();
   if(!file)return;
   const name=String(file.name||'');
-  if(!/\.(xlsx|csv)$/i.test(name)||Number(file.size)>25*1024*1024)
-    throw new Error('Выберите Excel или CSV размером до 25 МБ');
   const input={
     filename:name,dataUrl:file.dataUrl,source:domain==='records'?'Журнал':'ДДС',
     strict:true,expectedDomain:domain,
