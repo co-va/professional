@@ -1624,7 +1624,8 @@ try {
   const groupSave=groupHeader.locator('[data-consumption-group-save]');
   assert.equal(await consumptionEditor.locator('.v2-q-title').textContent(),'');
   assert.equal(await groupBody.getByText('Складские позиции',{exact:true}).count(),0);
-  assert.equal(await groupBody.locator('table').count(),0,'An empty group has no table header or placeholder');
+  assert.equal(await groupBody.locator('table').count(),0,'An empty group has no table header');
+  assert.match(await groupBody.locator('.empty-state').textContent(),/Пустой список/);
   assert.equal(await groupSave.isVisible(),false);
   const checkUnitBox=async()=>{
     const [unitBox,plusBox]=await Promise.all([unitButton.boundingBox(),groupPickerButton.boundingBox()]);

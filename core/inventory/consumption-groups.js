@@ -197,7 +197,7 @@ function openGroupEditor(current, onSaved) {
       {key:'name',label:'Позиция',render:row=>escapeHtml(row.label)},
       {key:'actions',label:'',narrow:true,width:44,render:row=>compactButton({kind:'remove',
         data:'data-consumption-group-remove="'+escapeHtml(row.id)+'"',aria:'Убрать '+row.label})},
-    ],'Состав группы',{columnLayout:true,headerless:true}).replace('</table>',estimated+'</table>') : '';
+    ],'Состав группы',{columnLayout:true,headerless:true}).replace('</table>',estimated+'</table>') : emptyState('Пустой список');
     syncSave();
   };
   selected.addEventListener('click', event => {
