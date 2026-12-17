@@ -96,7 +96,7 @@ function newCashGroup(items,name,direction) {
     direction,economicType:({IN:'OPERATING_REVENUE',OUT:'OPERATING_EXPENSE',TRANSFER:'TRANSFER'})[direction]};
 }
 
-function openArticleX(existing = null, onSaved = () => {}, getArticles = getFinanceArticles, desktop = false) {
+function openArticleX(existing = null, onSaved = () => {}, getArticles = getFinanceArticles, desktop = false, {startValue=false}={}) {
   if(existing?.systemKey&&(!desktop||existing.direction==='TRANSFER'||existing.economicType==='GROUP'))return null;
   const items = getArticles();
   const isSystem = Boolean(existing?.systemKey);
@@ -220,6 +220,7 @@ function openArticleX(existing = null, onSaved = () => {}, getArticles = getFina
     }else openFinanceDeleteConfirmation(layer,{message:articleRemovalMessage(existing),onConfirm:()=>archiveFinanceArticle(existing.articleId),onSuccess:onSaved});
   });
   drawValues();sync();
+  if(startValue&&!plus?.disabled)plus?.click();
   return layer;
 }
 
@@ -325,7 +326,7 @@ function canonicalDirectoryRows(items,state,desktop=false){
 }
 // System labels are immutable. User values use the existing persisted
 // route owner and its direction/economic type; no new accounting route.
-function openMechanismArticleX(article,onSaved,getArticles){
+function openMechanismArticleX(article,onSaved,getArticles,{startValue=false}={}){
   const freshArticle=()=>getFinanceArticleCatalog()?.find(a=>a.articleId===article.articleId)||article;
   const parents=()=>mechanismValueParents(freshArticle(),getArticles());
   const content='<form class="compact-form" data-mechanism-form novalidate>'+field({label:'Название',name:'articleName',value:article.name,readonly:true})+
@@ -387,14 +388,16 @@ function openMechanismArticleX(article,onSaved,getArticles){
     }catch(cause){error.textContent=String(cause?.message||'Не удалось сохранить значение.');}
     finally{pending=false;sync();}
   });
-  draw();return layer;
+  draw();
+  if(startValue&&!plus?.disabled)plus?.click();
+  return layer;
 }
 // The DDS directory is a tool, not a navigation destination. The same Q
 // and compact X editor are used on desktop and mobile; persisted Core article
 // IDs and mutation rules are unchanged until the classification contract changes.
 // On the phone, use the same compact DataTable disclosure as stock.
 // Finance still owns classification and the editor for existing values.
-function renderMobileArticleTable(host, groups, expanded, {editing, draft, openRow, canOpen, saveDraft}) {
+function renderMobileArticleTable(host, groups, expanded, {editing, draft, openRow, canOpen, canAdd, saveDraft, cancelDraft}) {
   const columns = [
     {key:'order',label:'№',narrow:true,sortable:false},
     {key:'name',label:'Наименование',sortable:false,render:row=>'<span class="desktop-group-table-name">'+escapeHtml(row.name)+'</span>'},
@@ -414,26 +417,39 @@ function renderMobileArticleTable(host, groups, expanded, {editing, draft, openR
       heading.colSpan=1;heading.dataset.tableColumn='name';
       count.dataset.tableColumn='values';
       summary.style.paddingLeft='4px';
-      if(editing&&canOpen(group)){
+      const empty=!group.rows.length;
+      if(empty||editing&&canOpen(group)){
         const controls=host.ownerDocument.createElement('div');
         controls.className='dds-group-heading-edit';
-        controls.append(details);
-        controls.insertAdjacentHTML('beforeend','<button type="button" class="desktop-group-table-name" data-finance-article="'+escapeHtml(group.articleId)+'" aria-label="'+escapeHtml('Изменить группу '+group.name)+'">'+escapeHtml(group.name)+'</button>');
-        summary.textContent='';summary.setAttribute('aria-label','Раскрыть '+group.name);
+        if(!empty){
+          controls.append(details);
+          summary.textContent='';summary.setAttribute('aria-label','Раскрыть '+group.name);
+        }else details.remove();
+        if(canOpen(group)){
+          controls.insertAdjacentHTML('beforeend','<button type="button" class="desktop-group-table-name" data-finance-article="'+escapeHtml(group.articleId)+'" aria-label="'+escapeHtml('Открыть группу '+group.name)+'">'+escapeHtml(group.name)+'</button>');
+          controls.querySelector('[data-finance-article]').addEventListener('click',()=>openRow(group.articleId));
+        }else controls.textContent=group.name;
         heading.append(controls);
-        controls.querySelector('[data-finance-article]').addEventListener('click',()=>openRow(group.articleId));
+      }
+      if(empty&&canAdd(group)){
+        count.innerHTML='<span class="dds-empty-group-count"><span>0</span>'+compactButton({
+          kind:'add',data:'data-dds-add-first-value',aria:'Добавить значение в группу '+group.name,
+        })+'</span>';
+        count.querySelector('[data-dds-add-first-value]').addEventListener('click',()=>openRow(group.articleId,{startValue:true}));
       }
     },
   });
   if(!draft)return;
   const tr=host.querySelector('tbody').insertRow();
   tr.dataset.tableGroupLevel='additional';
-  tr.insertCell().textContent=String(groups.length+1);
+  const order=tr.insertCell();order.dataset.tableColumn='order';order.textContent=String(groups.length+1);
   const cell=tr.insertCell();cell.colSpan=2;
   cell.innerHTML='<form data-dds-group-draft novalidate>'+
     field({label:'',name:'articleName',value:draft.name,placeholder:'Наименование',aria:'Наименование',required:true,maxlength:80})+
-    select({label:'',name:'direction',value:draft.direction,options:cashGroupDirections,aria:'Направление'})+'</form>';
+    select({label:'',name:'direction',value:draft.direction,options:cashGroupDirections,aria:'Направление'})+
+    compactButton({kind:'remove',data:'data-dds-discard-draft',aria:'Отменить добавление группы'})+'</form>';
   cell.querySelector('form').addEventListener('submit',event=>{event.preventDefault();void saveDraft();});
+  cell.querySelector('[data-dds-discard-draft]').addEventListener('click',cancelDraft);
 }
 
 export function openFinanceArticlesQ(root, {onSaved=()=>{}}={}) {
@@ -473,7 +489,7 @@ export function openFinanceArticlesQ(root, {onSaved=()=>{}}={}) {
     if(edit){edit.disabled=busy;edit.setAttribute('aria-pressed',String(editing));}
     if(query)query.hidden=!editing||Boolean(draft);
     if(save){save.hidden=!draft;save.disabled=busy||!draft?.name.trim()||!cashGroupDirections.some(item=>item.value===draft.direction);}
-    host.querySelectorAll('[data-article-row-delete],[data-dds-group-draft] input,[data-dds-group-draft] button').forEach(control=>control.disabled=busy);
+    host.querySelectorAll('[data-article-row-delete],[data-finance-article],[data-dds-add-first-value],[data-dds-group-draft] input,[data-dds-group-draft] button').forEach(control=>control.disabled=busy);
   };
   const draftError=message=>{if(error){error.textContent=message;error.hidden=!message;}};
   async function saveDraft(){
@@ -493,11 +509,15 @@ export function openFinanceArticlesQ(root, {onSaved=()=>{}}={}) {
     if(busy||!item||item.systemKey)return;
     confirmGroupRemoval({title:'Удалить группу?',message:articleRemovalMessage(item),onConfirm:async()=>{const fresh=getArticles().find(a=>a.articleId===id);if(busy||!fresh||fresh.systemKey)throw new Error('Группа недоступна для удаления.');busy=true;syncDirectory();try{return await archiveFinanceArticle(id);}finally{busy=false;syncDirectory();}},onSuccess:()=>changed()});
   };
-  const openRow=id=>{
-    if(busy||draft)return;
+  const openRow=(id,options)=>{
+    if(busy)return;
     const mechanism=getDirectory()?.find(a=>a.articleId===id&&a.capability);
-    if(mechanism){openMechanismArticleX(mechanism,changed,getArticles);return;}
-    const item=getArticles().find(a=>a.articleId===id);if(item)openArticleX(item,changed,getArticles,true);
+    if(mechanism){openMechanismArticleX(mechanism,changed,getArticles,options);return;}
+    const item=getArticles().find(a=>a.articleId===id);if(item)openArticleX(item,changed,getArticles,true,options);
+  };
+  const cancelDraft=()=>{
+    if(busy)return;
+    draft=null;draftError('');refresh();
   };
   const refresh=()=>{
     const directory=getDirectory(),canonical=Array.isArray(directory);
@@ -519,7 +539,10 @@ export function openFinanceArticlesQ(root, {onSaved=()=>{}}={}) {
     }
     if(!desktop&&(rows.length||draft)){
       renderMobileArticleTable(host,canonical?rows:rows.map(group=>({...group,values:desktopArticleValues(items,group.articleId)})),expanded,{
-        editing:editing&&!draft,draft,openRow,saveDraft,canOpen:group=>canonical||!group.systemKey||group.direction!=='TRANSFER',
+        editing,draft,openRow,saveDraft,cancelDraft,
+        canOpen:group=>canonical||!group.systemKey||group.direction!=='TRANSFER',
+        canAdd:group=>group.capability?mechanismValueParents(group,items).length>0
+          :items.some(a=>a.articleId===group.articleId&&a.direction!=='TRANSFER'&&!(a.systemKey&&a.economicType==='GROUP')),
       });
     }else host.innerHTML=emptyState(items.length?'Группы не найдены':'Групп пока нет');
     syncDirectory();
