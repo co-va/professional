@@ -77,10 +77,10 @@ export function consumptionGroupDraft(group = null) {
 
 async function openGroupItemPicker(anchor, draft, onApply, onError) {
   anchor.disabled=true;
-  let brands, criteria;
+  let brands, criteria, items;
   try {
     await Promise.all([loadInventory(),loadInventoryCriteria().catch(()=>null)]);
-    const items=getInventoryItems().filter(item=>item.itemId&&item.name&&!item.archivedAt);
+    items=getInventoryItems().filter(item=>item.itemId&&item.name&&!item.archivedAt);
     criteria=inventoryCriterionGroups();
     brands=buildStockCatalogGroups(items,criteria);
   } catch {
@@ -90,11 +90,11 @@ async function openGroupItemPicker(anchor, draft, onApply, onError) {
   if(!anchor.isConnected)return;
   if(!brands.length){onError('Нет позиций на складе.');return;}
   openActionDropdown(anchor,{label:'Производитель',options:brands.map(brand=>({
-    label:brand.name,action:()=>openGroupProductTable(brand,draft,stockNestedCriteria(criteria),onApply),
+    label:brand.name,action:()=>openGroupProductTable(brand,draft,stockNestedCriteria(criteria),onApply,items),
   }))});
 }
 
-function openGroupProductTable(brand,draft,levels,onApply) {
+function openGroupProductTable(brand,draft,levels,onApply,catalog) {
   const desktop=inventoryDesktop(document.querySelector('[data-v2-app]'));
   const allCheck=()=>compactCheck({data:'data-consumption-picker-all',aria:'Выбрать все показанные позиции'});
   const panel=mountModal(document.body,modal([
@@ -128,14 +128,19 @@ function openGroupProductTable(brand,draft,levels,onApply) {
       all.indeterminate=checked>0&&checked<available.length;
       all.disabled=available.length===0;
     }
-    const selectedRows=brand.items.filter(item=>selected.has(String(item.itemId)));
-    total.textContent=rows.length+' / '+selectedRows.length;
-    total.setAttribute('aria-label','Позиций в списке: '+rows.length+'; выбрано: '+selectedRows.length);
+    const selectedRows=catalog.filter(item=>selected.has(String(item.itemId)));
+    total.textContent=selectedRows.length+' / '+catalog.length;
+    total.setAttribute('aria-label','Выбрано '+selectedRows.length+' из '+catalog.length+' позиций каталога');
     totalBalance.textContent=balanceTotal(selectedRows);
     list.querySelectorAll('[data-consumption-picker-group]').forEach(control=>{
       const ids=membership.get(control.dataset.consumptionPickerGroup)||[];
       control.disabled=ids.length===0;
       const count=ids.filter(id=>selected.has(id)).length;
+      const counter=control.closest('tr')?.querySelector('.mobile-editor-group-count,[data-stock-group-count]');
+      if(counter){
+        counter.textContent=count+' / '+ids.length;
+        counter.setAttribute('aria-label','В группе выбрано '+count+' из '+ids.length);
+      }
       control.checked=ids.length>0&&count===ids.length;
       control.indeterminate=count>0&&count<ids.length;
     });

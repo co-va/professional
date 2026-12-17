@@ -1661,7 +1661,7 @@ try {
   await groupPicker.locator('table').waitFor();
   assert.equal(await groupPicker.locator('thead').count(),0,'The mobile picker has rows without column labels');
   const pickerCounter=groupPicker.locator('[data-consumption-picker-count]');
-  assert.equal(await pickerCounter.textContent(),'603 / 0');
+  assert.equal(await pickerCounter.textContent(),'0 / 603');
   assert.equal(await groupPicker.locator('[data-consumption-picker-item="smoke-dye-empty"]').isDisabled(),false);
   assert.ok(await groupPicker.evaluate(node=>Boolean(node.closest('[data-v2-x-role="editor"]'))));
   assert.equal(await page.locator('.inventory-consumption-editor').count(),1);
@@ -1677,7 +1677,7 @@ try {
   assert.equal(await groupPicker.locator('tbody [data-consumption-picker-item]').count(),1);
   const zeroConditioner=groupPicker.locator('[data-consumption-picker-item="smoke-dye-empty"]');
   await zeroConditioner.check();
-  assert.equal(await pickerCounter.textContent(),'1 / 1');
+  assert.equal(await pickerCounter.textContent(),'1 / 603');
   assert.match(await groupPicker.locator('[data-consumption-picker-balance]').textContent(),/^0 г$/);
   await zeroConditioner.uncheck();
   await groupPicker.getByRole('button',{name:'Фильтр',exact:true}).click();
@@ -1686,7 +1686,10 @@ try {
   const groupControl=dyeGroup.locator('[data-consumption-picker-group]');
   const groupDetails=dyeGroup.locator('details');
   if(await groupDetails.evaluate(node=>node.open))await groupDetails.locator('summary').click();
+  const dyeGroupCount=dyeGroup.locator('.mobile-editor-group-count');
+  assert.equal(await dyeGroupCount.textContent(),'0 / 603');
   await groupControl.check();
+  assert.equal(await dyeGroupCount.textContent(),'603 / 603');
   assert.equal(await groupPicker.locator('tbody [data-consumption-picker-item]:checked').count(),603,'One check selects the entire stock group, including zero stock');
   assert.equal(await pickerCounter.textContent(),'603 / 603');
   assert.match(await groupPicker.locator('[data-consumption-picker-balance]').textContent(),/г.*мл/);
@@ -1708,10 +1711,13 @@ try {
     return {width:row.getBoundingClientRect().width, tableWidth:row.closest('table').getBoundingClientRect().width,
       gap:scroller.scrollWidth-scroller.clientWidth,bandWidth:band?.getBoundingClientRect().width||0,
       cellWidth:band?.parentElement.getBoundingClientRect().width||0,
+      groupHeight:row.getBoundingClientRect().height,
+      itemHeight:row.nextElementSibling?.getBoundingClientRect().height,
       overflowX:getComputedStyle(scroller).overflowX,touchAction:getComputedStyle(scroller).touchAction,
       ignore:scroller.hasAttribute('data-v2-layer-gesture-ignore')};
   });
   assert.ok(Math.abs(mobileBand.width-mobileBand.tableWidth)<2&&mobileBand.bandWidth>0&&Math.abs(mobileBand.bandWidth-mobileBand.cellWidth)<2,JSON.stringify({message:'Group band spans the stock table',...mobileBand}));
+  assert.ok(Math.abs(mobileBand.groupHeight-30)<2&&Math.abs(mobileBand.itemHeight-44)<2,JSON.stringify({message:'Groups are 30 px, products are 44 px',...mobileBand}));
   assert.ok(mobileBand.gap<2&&mobileBand.ignore&&mobileBand.overflowX==='hidden'&&mobileBand.touchAction==='pan-y',JSON.stringify({message:'Only the table scrolls vertically',...mobileBand}));
   await checkFooter();
   const groupPickerScrollGeometry=await scrollRegion.evaluate(async node=>{
