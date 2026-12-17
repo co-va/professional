@@ -8,6 +8,7 @@ import { getInventoryItems } from './data.js';
 import { loadInventory } from './service.js';
 import { inventoryCriterionGroups } from './classification.js';
 import { buildStockCatalogGroups } from './stock-catalog.js';
+import { SETTINGS_ICON } from '../../ui/buttons/index.js';
 import { compactCheck } from '../../ui/selection/check-list.js';
 import { moveDesktopQTool } from '../../ui/v2/z-layout.js';
 import { openActionDropdown } from '../../ui/selectors/action-dropdown.js';
@@ -140,8 +141,8 @@ function openGroupEditor(current, onSaved) {
       '<div data-consumption-group-selected></div>',
       '<div class="form-error" role="alert" data-consumption-group-error></div>',
     '</div>',
-    compactButton({kind:'settings',data:'data-consumption-group-unit aria-haspopup="menu" aria-expanded="false" title="Единица расхода"',aria:'Единица расхода: '+draft.unit}),
-    compactButton({kind:'add',data:'data-consumption-group-pick aria-haspopup="menu" aria-expanded="false"',aria:'Добавить позиции'}),
+    button(SETTINGS_ICON,{variant:'secondary',data:'data-consumption-group-unit aria-haspopup="menu" aria-expanded="false" title="Единица расхода"',aria:'Единица расхода: '+draft.unit}),
+    button('+',{variant:'secondary',data:'data-consumption-group-pick aria-haspopup="menu" aria-expanded="false"',aria:'Добавить позиции'}),
     actionBlock(button('Применить', { data:'data-consumption-group-save' })),
   ].join('');
   const layer = mountModal(document.body, modal(panel, {
@@ -157,11 +158,6 @@ function openGroupEditor(current, onSaved) {
   const actions = save?.closest('.modal-actions');
   moveDesktopQTool(unit,{compactHeader:true});
   moveDesktopQTool(pick,{compactHeader:true});
-  // Keep the shared compact icon geometry. The mobile action slot wrapper
-  // is for a text action and would replace the icon's square with auto width.
-  for(const control of [unit,pick]){
-    if(control.parentElement?.classList.contains('ui-header-actions'))control.classList.remove('desktop-q-action-slot');
-  }
   const movedSave = moveDesktopQTool(save,{compactHeader:true});
   // Keep the dialog's accessible name without duplicating the editable name.
   const heading = layer.querySelector('.v2-q-title');

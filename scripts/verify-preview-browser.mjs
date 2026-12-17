@@ -1629,7 +1629,9 @@ try {
   assert.equal(await groupSave.isVisible(),false);
   const checkUnitBox=async()=>{
     const [unitBox,plusBox]=await Promise.all([unitButton.boundingBox(),groupPickerButton.boundingBox()]);
-    for(const size of [unitBox.width,unitBox.height])assert.ok(size>=30&&size<=40,'Unit fits a standard compact square');
+    for(const [name,box] of [['unit',unitBox],['plus',plusBox]]){
+      assert.ok(Math.abs(box.width-36)<1&&Math.abs(box.height-36)<1,name+' uses the standard 36px Q icon: '+JSON.stringify(box));
+    }
     assert.equal(await unitButton.locator('svg').count(),1,'The unit control is the shared settings icon');
     assert.ok(Math.abs((unitBox.y+unitBox.height/2)-(plusBox.y+plusBox.height/2))<2,'Unit and plus are on the same row');
   };
