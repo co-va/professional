@@ -862,14 +862,19 @@ export async function loadInventoryStockAnalytics(itemId){
   const cost=quoteWarehousePurchase(item,currentPurchase);
   return {itemId:String(itemId),today,purchaseHistory,currentPurchase,unitCost:cost.unitCost,accountingUnit:cost.unit};
 }
-export async function quoteInventoryConsumption(date,rows){
+export async function loadInventoryConsumptionPricing(itemIds){
   const token=getAuthToken();
   if(!token)throw Error('Требуется авторизация.');
   const snapshot=await loadInventory({preferRecent:true});
   if(getAuthToken()!==token)throw Error('Сеанс изменился.');
   const byId=new Map(snapshot.items.map(item=>[String(item.itemId),item]));
-  const wanted=[...new Set(rows.map(row=>String(row.itemId)))].map(id=>byId.get(id)).filter(Boolean);
-  const histories=await loadPurchaseHistories(wanted,token);
+  const wanted=[...new Set(itemIds.map(String))].map(id=>byId.get(id)).filter(Boolean);
+  return {token,byId,histories:await loadPurchaseHistories(wanted,token)};
+}
+
+export async function quoteInventoryConsumption(date,rows,pricing){
+  const {token,byId,histories}=pricing??await loadInventoryConsumptionPricing(rows.map(row=>row.itemId));
+  if(getAuthToken()!==token)throw Error('Сеанс изменился.');
   return rows.map(row=>{
     const item=byId.get(String(row.itemId));
     if(!item)return {...row,unitCost:null,amount:null,pricePeriod:null};

@@ -6,7 +6,7 @@ import { moveDesktopQTool } from '../../ui/v2/z-layout.js';
 import { HISTORY_ICON } from '../../ui/buttons/index.js';
 import { apiRequest } from '../auth.js';
 import { getInventoryItems } from '../inventory/data.js';
-import { loadInventory, quoteInventoryConsumption } from '../inventory/service.js';
+import { loadInventory, loadInventoryConsumptionPricing, quoteInventoryConsumption } from '../inventory/service.js';
 import { getRecords } from '../record/index.js';
 import { procedureConsumableUnit } from '../service/procedures/consumables.js';
 import { selectionTrigger } from '../../ui/selectors/index.js';
@@ -142,7 +142,7 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
   moveDesktopQTool(historyAction,{compactHeader:true,titleBelow:true});
   let busy = false;
   let loaded = false;
-  let priceSources=new Map(),costMap=new Map(),costSignature='',costRevision=0,costStatus='idle';
+  let priceSources=new Map(),costMap=new Map(),costSignature='',costRevision=0,costStatus='idle',pricingRequest=null;
   const stock = () => new Map(getInventoryItems().map(item => [text(item.itemId), item]));
   const draft = () => data.map(({ id, groups }) => ({ procedureId: id,
     groups: groups.map(group => ({ ...group, items: actualItems(group) })),
@@ -175,6 +175,9 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
     return entries;
   }
   function updateCostLabels(){
+    layer.querySelectorAll('[data-record-draft-cost]').forEach(node=>{
+      node.innerHTML=expenseCostMarkup([costMap.get(node.dataset.recordDraftCost)]);
+    });
     layer.querySelectorAll('[data-record-consumption-cost]').forEach(node=>{
       const si=Number(node.dataset.recordConsumptionCost),service=data[si];
       if(!service)return;
@@ -193,7 +196,13 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
     updateCostLabels();
     if(!entries.length)return;
     const rows=entries.map(({itemId,unit,quantity})=>({itemId,unit,quantity:quantity===''?null:quantity}));
-    void quoteInventoryConsumption(date,rows).then(quotes=>{
+    const ids=[...new Set(rows.map(row=>row.itemId))].sort(),pricingKey=JSON.stringify(ids);
+    if(pricingRequest?.key!==pricingKey){
+      const request={key:pricingKey,promise:loadInventoryConsumptionPricing(ids)};
+      pricingRequest=request;
+      void request.promise.catch(()=>{if(pricingRequest===request)pricingRequest=null;});
+    }
+    void pricingRequest.promise.then(pricing=>quoteInventoryConsumption(date,rows,pricing)).then(quotes=>{
       if(!layer.isConnected||revision!==costRevision)return;
       costMap=recordExpenseViewCosts(entries,quotes);
       priceSources=new Map(entries.map((entry,i)=>[entry.k,quotes[i]?.itemId===entry.itemId?quotes[i]:null]));
@@ -315,7 +324,7 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
     closeChooser();
     disposeReorders.forEach(dispose=>dispose());disposeReorders=[];
     const items=stock();
-    const viewCost=editing?null:costMap;
+    const viewCost=costMap;
     const makeRow=(row,si,gi,ri,norm=false)=>{
       const item=items.get(text(row.itemId));
       return {row,si,gi,ri,norm,k:si+':'+gi+':'+ri,
@@ -346,7 +355,9 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
         data:'data-record-consumption-replace="'+row.k+'" aria-expanded="false"',
       }).replace('aria-haspopup="dialog"',''):escapeHtml(row.title)},
       {key:'usage',label:'Расход',narrow:true,render:usage},
-      ...(!editing?[{key:'cost',label:'Себестоимость',narrow:true,render:row=>priceSources.get(row.k)?.pricePeriod?'<button type="button" class="service-consumable-replace" data-record-expense-source="'+escapeHtml(row.k)+'">'+expenseCostMarkup([row.cost])+'</button>':expenseCostMarkup([row.cost])}]:[]),
+      {key:'cost',label:'Себестоимость',narrow:true,render:row=>editing?
+        '<output data-record-draft-cost="'+escapeHtml(row.k)+'">'+expenseCostMarkup([row.cost])+'</output>':
+        priceSources.get(row.k)?.pricePeriod?'<button type="button" class="service-consumable-replace" data-record-expense-source="'+escapeHtml(row.k)+'">'+expenseCostMarkup([row.cost])+'</button>':expenseCostMarkup([row.cost])},
       ...(editing?[{key:'remove',label:'',narrow:true,render:row=>editable(row)?compactButton({kind:'remove',data:'data-record-consumption-remove="'+row.k+'"',aria:'Убрать '+row.title}):''}]:[]),
     ];
     host.toggleAttribute('data-record-expense-view',!editing);

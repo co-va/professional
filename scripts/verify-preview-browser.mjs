@@ -351,10 +351,11 @@ try {
   const orderReturnWrites=[];
   const hiddenWrites=[];
   let repairWrites=0,repairReads=0;
-  let timelineFixture=false,costReads=0,quoteReads=0;const datedQuotes=[];
+  let timelineFixture=false,uploadedBackdatedFixture=false,costReads=0,quoteReads=0;const datedQuotes=[];
   const sourceLists=()=>[
     {id:'smoke-price-2012',filename:'2012.xlsx',effectiveFrom:'2012-01-01',revision:1,parserStatus:'READY'},
     {id:'smoke-price-2025',filename:'2025.xlsx',effectiveFrom:'2025-11-01',revision:2,parserStatus:'READY'},
+    ...(uploadedBackdatedFixture?[{id:'smoke-price-backdated',filename:'backdated.xlsx',effectiveFrom:'2025-12-01',revision:4,parserStatus:'READY'}]:[]),
     ...(timelineFixture?[{id:'smoke-price-later',filename:'2026.xlsx',effectiveFrom:'2026-02-01',revision:3,parserStatus:'READY'}]:[]),
   ];
   const criteriaWrites=[];
@@ -390,7 +391,7 @@ try {
         const list=sourceLists().find(value=>value.id===id);
         if(!list)return r.fulfill({status:404,contentType:'application/json',body:'{}'});
         quoteReads++;datedQuotes.push({id,date:list.effectiveFrom});
-        const price=id==='smoke-price-2012'?500:id==='smoke-price-later'?1700:timelineFixture?1389.75:960;
+        const price=id==='smoke-price-2012'?500:id==='smoke-price-backdated'?850:id==='smoke-price-later'?1700:timelineFixture?1389.75:960;
         const row={id:id==='smoke-price-2025'&&!timelineFixture||id==='smoke-price-later'?'smoke-cost-catalog':'smoke-cost-'+id,supplierSku:'SMOKE-COST',unit:'шт.',listPrice:price,effectivePrice:price};
         return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({priceList:list,items:[row],count:1,pageSize:500})});
       }
@@ -5109,7 +5110,7 @@ try {
   assert.equal(await expenseTable.locator('[data-record-consumption-row]:visible').count(),3,'Adding a group reopens the parent service');
   assert.equal(await expenseTable.locator('[data-record-consumption-recipe] details:not([open])').count(),0);
   await expenseTable.locator('[data-record-consumption-remove-group="0:2"]').click();
-  assert.equal(await expenseTable.locator('col[data-table-column="cost"]').count(),0,'Cost column only in read mode');
+  assert.equal(await expenseTable.locator('col[data-table-column="cost"]').count(),1,'The same cost column remains in edit mode');
   const recipeNames=()=>expenseTable.locator('input[data-record-consumption-name]').evaluateAll(nodes=>nodes.map(node=>node.value));
   assert.deepEqual(await recipeNames(),['Мытьё','Укладка']);
   const dragTo=async(from,to)=>{
@@ -5404,6 +5405,21 @@ try {
   console.log('PASS: Journal uses original dated purchases and ignores later prices and obsolete rates');
   await expenseQ.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await expenseQ.waitFor({state:'detached'});
+  // The catalog endpoint now reflects a newly uploaded, earlier-effective price.
+  uploadedBackdatedFixture=true;
+  await recordToolbar.locator('[data-record-view-consumables]').click();
+  await page.waitForFunction(()=>document.querySelector('.record-consumption-q tr[data-record-consumption-row] td[data-table-column="cost"]')?.textContent?.trim()==='120 ₽');
+  assert.equal(readMoney((await actualCost.allTextContents())[1]),200);
+  assert.equal(await repairWrites,0,'Opening the expense uses the new dated catalog without a repair or write operation');
+  await expenseAction.click();
+  const draftQuantity=expenseTable.locator('[data-record-consumption-quantity="0:0:0"]');
+  await draftQuantity.fill('15');
+  await page.waitForFunction(()=>document.querySelector('.record-consumption-q [data-record-draft-cost="0:0:0"]')?.textContent?.trim()==='150 ₽');
+  assert.ok(await draftQuantity.evaluate(node=>document.activeElement===node),'Price refresh must not replace the input');
+  await expenseQ.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await expenseQ.waitFor({state:'detached'});
+  uploadedBackdatedFixture=false;
+  console.log('PASS: reopening after a backdated catalog updates the old record and changing grams shows cost before save');
   const readsBeforeCoverage=[costReads,quoteReads];
   await existingRecordQ.locator('[data-record-client-profile]').click();
   const clientOverview=page.locator('.people-overview-q,.people-desktop-overview-q').last();
