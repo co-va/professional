@@ -428,41 +428,37 @@ function renderList(root) {
   });
 }
 
-function openWalletForm(root, existing = null) {
-  const wallet = existing || { photo: '', name: '', cardAppearance: {} };
+function openWalletForm(root) {
+  const title = 'Новый кошелёк';
   const html = `<form class="compact-form" data-wallet-form novalidate>
-    <div class="modal-title"><h2>${existing ? 'Изменить кошелёк' : 'Новый кошелёк'}</h2></div>
-    ${photoField({ name: 'walletPhoto', value: wallet.photo || '' })}
-    ${field({ label: 'Наименование кошелька', name: 'walletName', value: wallet.name || '', placeholder: 'Наименование', required: true })}
-    ${button('Сохранить', { type: 'submit' })}
+    <div class="modal-title"><h2>${title}</h2></div>
+    ${field({ label: 'Наименование', name: 'walletName', required: true })}
+    ${actionBlock(button('Сохранить', { type: 'submit' }))}
   </form>`;
-  const layer = mountModal(root, modal(html, { title: existing ? 'Изменить кошелёк' : 'Новый кошелёк', variant: 'q' }));
+  const layer = mountModal(root, modal(html, { title, variant: 'x', surface: 'app' }));
   if (!layer) return;
-  initPhotoField(layer);
-  if (financeDesktop(layer)) layer.querySelector('[data-wallet-form] > .modal-title')?.remove();
-  financeQSubmit(layer, layer.querySelector('[data-wallet-form]'));
-  layer.querySelector('[data-wallet-form]')?.addEventListener('submit', (event) => {
+  const form = layer.querySelector('[data-wallet-form]');
+  form?.addEventListener('submit', (event) => {
     event.preventDefault();
-    const form = layer.querySelector('[data-wallet-form]');
     const validation = formValidationMessage(form);
     if (validation) {
       openNotice({ message: validation });
       return;
     }
-    const data = new FormData(form);
-    const name = String(data.get('walletName') || '').trim();
+    const name = String(new FormData(form).get('walletName') || '').trim();
     if (!name) {
       openNotice({ message: 'Укажите наименование кошелька.' });
       return;
     }
+    const now = new Date().toISOString();
     saveWalletData({
-      id: existing?.id || crypto.randomUUID(),
+      id: crypto.randomUUID(),
       name,
-      photo: String(data.get('walletPhoto') || ''),
-      cardAppearance: existing?.cardAppearance || {},
-      system: Boolean(existing?.system),
-      createdAt: existing?.createdAt || new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
+      photo: '',
+      cardAppearance: {},
+      system: false,
+      createdAt: now,
+      updatedAt: now,
     });
     layer.v2Close?.();
     renderList(root);
