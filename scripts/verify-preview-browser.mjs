@@ -1608,7 +1608,7 @@ try {
   const consumptionGroupsTable=page.locator('[data-consumption-groups-list] table');
   await consumptionGroupsTable.waitFor({state:'visible'});
   assert.equal(await consumptionGroupsTable.locator('tbody tr').count(),2);
-  assert.match(await consumptionGroupsTable.getByRole('row').filter({hasText:'Оксиды'}).textContent(),/120 г\*.*16 ₽\/г\*/);
+  assert.match(await consumptionGroupsTable.getByRole('row').filter({hasText:'Оксиды'}).textContent(),/120 г.*16 ₽\/г/);
   const consumptionSearch=page.locator('[data-consumption-groups-search]:visible');
   await consumptionSearch.fill('Оксиды');
   assert.equal(await consumptionGroupsTable.locator('tbody tr').count(),1);
@@ -1712,8 +1712,8 @@ try {
   assert.equal(await groupBody.locator('[data-consumption-group-remove]').count(),22);
   const groupTotals=groupBody.locator('[data-consumption-group-totals]');
   assert.equal(await groupTotals.locator('[data-consumption-group-count]').textContent(),'22 поз.');
-  assert.match(await groupTotals.locator('[data-consumption-group-balance]').textContent(),/2\s120 г\*/);
-  assert.match(await groupTotals.locator('[data-consumption-group-value]').textContent(),/2,79 ₽\/г\*/);
+  assert.match(await groupTotals.locator('[data-consumption-group-balance]').textContent(),/2\s120 г$/);
+  assert.match(await groupTotals.locator('[data-consumption-group-value]').textContent(),/2,79 ₽\/г$/);
   const beforeScroll=(await groupTotals.boundingBox()).y;
   const groupScroll=groupBody.locator('[data-v2-body-scrollport]');
   await groupScroll.evaluate(node=>{node.scrollTop=node.scrollHeight;});

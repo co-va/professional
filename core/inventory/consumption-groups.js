@@ -39,8 +39,8 @@ const balanceTotal = items => {
   return [...values].map(([unit,value])=>quantityText(value)+' '+unit).join(' · ')||'—';
 };
 const money = value => Number(value).toLocaleString('ru-RU', { maximumFractionDigits: 2 }) + ' ₽';
-const balanceSummary = (totals,unit) => totals.quantity==null?'—':quantityText(totals.quantity)+' '+unit+(totals.quantityPartial?'*':'');
-const costSummary = (totals,unit) => totals.averageUnitCost==null?'—':money(totals.averageUnitCost)+'/'+unit+(totals.pricePartial?'*':'');
+const balanceSummary = (totals,unit) => totals.quantity==null?'—':quantityText(totals.quantity)+' '+unit;
+const costSummary = (totals,unit) => totals.averageUnitCost==null?'—':money(totals.averageUnitCost)+'/'+unit;
 const costLabel = totals => totals.pricePartial?'Себестоимость единицы по позициям с известной ценой':'Средневзвешенная себестоимость единицы';
 
 async function request(path = '', method = 'GET', body = null) {
@@ -246,8 +246,7 @@ function openGroupEditor(current, onSaved) {
       '<output data-consumption-group-balance aria-label="'+(summary.quantityPartial?'Известный остаток':'Общий остаток')+'">'+
       escapeHtml(balanceSummary(summary,groupUnit))+'</output>'+
       '<output data-consumption-group-value aria-label="'+costLabel(summary)+'">'+
-      escapeHtml(costSummary(summary,groupUnit))+'</output></div>'+
-      (summary.quantityPartial||summary.pricePartial?'<small class="ui-list__secondary">* Итог по позициям с известными данными.</small>':'');
+      escapeHtml(costSummary(summary,groupUnit))+'</output></div>';
     const estimated = current?.estimatedUse>0 && current.estimatedBalance!=null
       ? '<tfoot><tr><td colspan="3">'+escapeHtml('Расчётный остаток: '+quantityText(current.estimatedBalance)+' '+current.unit)+'</td></tr></tfoot>' : '';
     const rowText = (row,value) => row.item && itemBalance(row.item)===0
