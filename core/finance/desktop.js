@@ -42,13 +42,14 @@ export function financeZSave(root, selector, title) {
   if (wrapper && !wrapper.children.length) wrapper.remove();
 }
 
-export function financeQSubmit(layer, form) {
-  if (!financeDesktop(layer) || !form) return;
+export function financeQSubmit(layer, form, { compactHeader = false } = {}) {
+  const desktop = financeDesktop(layer);
+  if ((!desktop && !compactHeader) || !form) return;
   const control = form.querySelector('button[type="submit"]');
   if (!control) return;
-  if (!moveDesktopQTool(control)) return;
+  if (!moveDesktopQTool(control, { compactHeader })) return;
   control.type = 'button';
-  control.classList.add('desktop-q-h-action');
+  if (desktop) control.classList.add('desktop-q-h-action');
   control.addEventListener('click', () => form.requestSubmit());
 }
 

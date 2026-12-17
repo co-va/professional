@@ -15,7 +15,6 @@ import {
   workspaceHeaderContext,
 } from '../../../ui/ui.js';
 import { financeDesktop, financeQSubmit, financeZSave } from '../desktop.js';
-import { moveQFormSave } from '../../../ui/v2/z-layout.js';
 import { canUseCapability } from '../../access.js';
 import { desktopAvailableArticles } from './classification.js';
 import { availableArticleDirectory } from './article-view.js';
@@ -369,9 +368,7 @@ export function renderIncomeExpenseOperation(root, direction, { onSaved = null, 
     void saveManual(root, direction, onSaved, operation, articles, newContract);
   });
   if (qBody) {
-    const form=root.querySelector('[data-finance-manual-form]');
-    if (desktop) financeQSubmit(root,form);
-    else moveQFormSave(form,form.querySelector('[data-finance-manual-save]'));
+    financeQSubmit(root,root.querySelector('[data-finance-manual-form]'),{compactHeader:true});
   } else {
     root.querySelector('[data-finance-manual-save]')?.addEventListener('click', () => {
       root.querySelector('[data-finance-manual-form]')?.requestSubmit();
