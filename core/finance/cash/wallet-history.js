@@ -14,6 +14,7 @@ import {readArticleOrder,readDDSGrouping,saveDDSGrouping} from '../dds/article-o
 import {DDS_SORTS,WALLET_SORTS,normalizeWalletSort,normalizeDDSView,sortDDSRows,buildDDSGroups,flattenDDSGroups} from '../dds/view-order.js';
 import {getWallets} from './data.js';
 import {getWorkplaces} from '../../profile/workplaces/data.js';
+import {getActiveDayWorkplaces} from '../../day/workplaces.js';
 import {getPeople} from '../../people/data.js';
 import {getPeopleSortMode} from '../../people/view-state.js';
 import {sortItems} from '../../people/sort.js';
@@ -110,7 +111,7 @@ export function walletExportRows(rows, wallet, lookup=getFinanceOperation) {
     const discount=quote.discountPercent!=null?String(quote.discountPercent)+'%':quote.discountMoney!=null?String(quote.discountMoney):'';
     const date=row.localDate||'';
     return {
-      operationId:row.documentId||row.id, workplace:row.workplace, invoiceDate:String(quote.invoiceDate||date).slice(0,10),
+      operationId:row.documentId||row.id, workplace:row.workplaceFromSchedule?'':row.workplace, invoiceDate:String(quote.invoiceDate||date).slice(0,10),
       invoiceTime:String(quote.invoiceTime||row.date.split(' ')[1]||''),
       participantCode:row.code, participant:row.person, phone:row.contact,
       documentNumber:String(quote.documentNumber||data.documentNumber||row.documentId||row.id),
@@ -331,13 +332,29 @@ function mobileWalletOperationLabel(row) {
     ? row.operationLabel : 'Операция';
 }
 
+// Deposit receipts can have a date without a recorded workplace or reliable
+// time. A unique scheduled workplace is a display hint, not a financial fact.
+function walletRowsWithDepositShift(rows, workplaces = getWorkplaces(), shifts = getActiveDayWorkplaces) {
+  const names = new Map(workplaces.map(({key,name}) => [String(key),String(name||'').trim()]));
+  const byDate = new Map();
+  return rows.map(row => {
+    if (row.workplace || row.item?.operationKind !== 'deposit-funding' || !row.localDate) return row;
+    if (!byDate.has(row.localDate)) {
+      const ids = [...new Set(shifts(row.localDate, workplaces).map(shift => String(shift.workplaceId)))];
+      byDate.set(row.localDate, ids.length === 1 ? {key:ids[0],name:names.get(ids[0])} : null);
+    }
+    const match = byDate.get(row.localDate);
+    return match?.name ? {...row,workplace:match.name,workplaceKey:match.key,workplaceFromSchedule:true} : row;
+  });
+}
+
 export function mobileWalletHistoryTable(rows, selected) {
   return dataTable({compact:true,headerless:true,columnLayout:true,caption:'Операции кошелька',rows,columns:[
     {key:'select',label:'Выбор',render:row=>check('data-wallet-select="'+escapeHtml(row.id)+'"','Выбрать операцию'+(row.person?' '+row.person:''),selected.has(row.id))},
     {key:'payment',label:'Платёж',render:row=>{
       const person=[row.code,row.person].filter(Boolean).join(' ')||'—';
       return '<button type="button" class="wallet-mobile-payment" data-wallet-operation="'+escapeHtml(row.documentId||row.id)+'">'+
-        '<strong>'+escapeHtml(person)+'</strong><span>'+escapeHtml(row.workplace||'—')+'</span><span>'+escapeHtml(mobileWalletOperationLabel(row))+'</span></button>';
+        '<strong>'+escapeHtml(person)+'</strong><span'+(row.workplaceFromSchedule?' title="По графику смен на дату пополнения"':'')+'>'+escapeHtml(row.workplace||'—')+'</span><span>'+escapeHtml(mobileWalletOperationLabel(row))+'</span></button>';
     }},
     {key:'amount',label:'Сумма, дата и время',render:row=>{
       const [date,...time]=String(row.date||'').trim().split(/\s+/);
@@ -349,10 +366,11 @@ export function mobileWalletHistoryTable(rows, selected) {
   ]});
 }
 
-export function bindMobileWalletHistory(layer,wallet,rows,{open,remove=''}) {
+export function bindMobileWalletHistory(layer,wallet,recordedRows,{open,remove=''}) {
   const body=layer.querySelector('[data-v2-q-body]');
   const header=layer.querySelector('[data-v2-q-header-content]');
   if(!body||!header)return;
+  const rows=walletRowsWithDepositShift(recordedRows);
   // A receipt action can refresh the same Q without recreating the overlay.
   const oldTitle=header.querySelector('[data-q-table-title-row]');
   const title=oldTitle?.querySelector('.v2-q-title');
