@@ -1,4 +1,4 @@
-import {priceForExpenseAt,purchaseAt} from '../../core/inventory/warehouse-pricing.js';
+import {priceForExpenseAt} from '../../core/inventory/warehouse-pricing.js';
 import {currentStockAmount} from '../../core/inventory/consumption-group-totals.js';
 import { zonedDateTimeToDate } from '../../core/time/zone.js';
 import { canonicalInventoryUnit, stockQuantityForUnit } from './stock-movement-quantity.mjs';
@@ -14,7 +14,7 @@ const key=(procedureId,itemId)=>JSON.stringify([procedureId,itemId]);
 // these conversions until the existing movement owner is removed, not as
 // an alternate pricing calculator for stock cards.
 
-function expenseRate(item,visitDay,datedOnly=false) {
+function expenseRate(item,visitDay) {
   const valid=arr(item.unitCostPeriods).flatMap(row=>{
     const effectiveFrom=day(row.effectiveFrom);
     if(!effectiveFrom||row.unitCost==null)return [];
@@ -22,7 +22,6 @@ function expenseRate(item,visitDay,datedOnly=false) {
     if(!Number.isFinite(unitCost)||unitCost<0)throw Error('Некорректная сохранённая себестоимость.');
     return [{effectiveFrom,unitCost}];
   }).sort((a,b)=>a.effectiveFrom.localeCompare(b.effectiveFrom));
-  if(datedOnly)return purchaseAt(valid,visitDay)?.unitCost??null;
   return priceForExpenseAt(valid,visitDay,()=>{
     const unitCost=currentStockAmount(item,1);
     return unitCost==null?null:{unitCost};
@@ -64,12 +63,8 @@ export function planServiceGroupExpenses(facts,templates,phase){
     const rate=expenseRate(item,visitDay);
     return rate==null?null:balance*rate;
   };
-  const groupFacts={groups:[...active.values()],stock};
-  const rates=new Map(projectConsumptionGroups(groupFacts,amountOnVisit).groups.map(g=>[g.groupId,g.averageUnitCost]));
-  const datedRates=old.length?new Map(projectConsumptionGroups(groupFacts,(item,balance)=>{
-    const rate=expenseRate(item,visitDay,true);
-    return rate==null?null:balance*rate;
-  }).groups.map(g=>[g.groupId,g.averageUnitCost])):new Map();
+  const rates=new Map(projectConsumptionGroups({groups:[...active.values()],stock},amountOnVisit).groups
+    .map(g=>[g.groupId,g.averageUnitCost]));
   const seen=new Set(),rows=[];
   for(const entry of facts.procedureGroupNorms.map(obj)){
     const procedureId=text(entry.procedureId);
@@ -85,8 +80,7 @@ export function planServiceGroupExpenses(facts,templates,phase){
       if(!saved.length&&canonicalInventoryUnit(group.unit)!==unit)continue;
       seen.add(identity);
       const matchingGroup=group&&canonicalInventoryUnit(group.unit)===unit;
-      const dated=matchingGroup?datedRates.get(groupId):null;
-      const unitCost=dated??(saved.length?norm.unitCost:null)??(matchingGroup?rates.get(groupId)??null:null);
+      const unitCost=(matchingGroup?rates.get(groupId):null)??(saved.length?norm.unitCost??null:null);
       if(!date||!Number.isFinite(date.getTime()))throw Error('Дата записи не определена.');
       rows.push({procedureId,groupId,name:text(saved.length?norm.name:group.name).slice(0,120),unit,quantity,unitCost,occurredAt:date.toISOString(),
         amount:unitCost===null?null:Math.round(unitCost*quantity*100)/100});

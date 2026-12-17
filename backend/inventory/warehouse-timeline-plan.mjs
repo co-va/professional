@@ -1,6 +1,6 @@
 import { offerPrice } from './purchase-order-plan.mjs';
 import { canonicalInventoryUnit } from './stock-movement-quantity.mjs';
-import { priceForExpenseAt } from '../../core/inventory/warehouse-pricing.js';
+import { priceForExpenseAt, purchaseAt } from '../../core/inventory/warehouse-pricing.js';
 
 const day=v=>String(v??'').slice(0,10);
 const id=v=>String(v??'').trim().toLocaleUpperCase('ru-RU');
@@ -78,12 +78,10 @@ export function planWarehouseTimeline({item,offer,linked,versions,periods,expens
   const lines=expenseFacts.map(line=>{
     const recorded=day(line.recordDate);
     const effectiveOn=/^\d{4}-\d{2}-\d{2}$/.test(recorded)?recorded:day(line.occurredAt);
-    const dated=applicable(desired,effectiveOn);
-    // Keep an existing charge if no dated price supports changing it.
-    if(dated==null&&line.costKnown===true){
+    const selected=priceForExpenseAt(desired,effectiveOn,()=>purchaseAt(desired,today));
+    if(!selected&&line.costKnown===true)
       return {id:line.id,unitCost:decimal(line.unitCost),amount:decimal(line.amount)};
-    }
-    const unitCost=dated??(line.costKnown===false?priceForExpenseAt(desired,effectiveOn)?.unitCost??null:null);
+    const unitCost=selected?.unitCost??null;
     return {id:line.id,unitCost,amount:unitCost==null?null:money(Number(line.quantity)*unitCost)};
   });
   return {periods:desired,current:applicable(desired,today),lines};

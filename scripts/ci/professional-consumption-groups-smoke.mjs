@@ -80,19 +80,26 @@ const onArrival=planWarehouseTimeline({
 });
 assert.deepEqual(onArrival.lines,[
   {id:'missing',unitCost:10,amount:100},
-  {id:'already-known',unitCost:8,amount:80},
-  {id:'genuine-zero',unitCost:0,amount:0},
+  {id:'already-known',unitCost:10,amount:100},
+  {id:'genuine-zero',unitCost:10,amount:100},
 ]);
 const initiallyUnpriced={...facts,record:{...facts.record,consumptionGroupExpenses:[{
   procedureId:'cut',groupId:'shampoo',name:'Шампуни',unit:'г',quantity:120,unitCost:null,amount:null,
 }]}};
 assert.equal(plan([line('colour','c',20)],'posted',initiallyUnpriced).recipe.consumptionGroupExpenses[0].amount,288);
-console.log('PASS newly known prices fill missing expenses without replacing earlier known or zero costs');
+const historicalZero=planWarehouseTimeline({
+  item:{unit:'г',receiptUnit:'шт.',grossWeight:100,tareWeight:15,referencePrice:850},
+  today:'2026-03-01',periods:[{effectiveFrom:'2026-01-01',unitCost:0}],
+  expenseFacts:[{id:'confirmed-free',recordDate:'2026-02-01',quantity:10,costKnown:true,unitCost:0,amount:0}],
+});
+assert.equal(historicalZero.lines[0].unitCost,0);
+console.log('PASS current prices fill dates without a catalog, while a confirmed historical zero remains zero');
 
 const correctedGroup={...facts,record:{...facts.record,consumptionGroupExpenses:[{
   procedureId:'cut',groupId:'shampoo',name:'Шампуни',unit:'г',quantity:120,unitCost:4,amount:480,
 }]}};
 assert.equal(plan([line('colour','c',20)],'posted',correctedGroup).recipe.consumptionGroupExpenses[0].amount,288);
+const laterPrice=products.map(item=>({...item,unitCostPeriods:[{effectiveFrom:'2026-03-01',unitCost:6}]}));
 assert.equal(plan([line('colour','c',20)],'posted',{...correctedGroup,
-  items:futurePrices,consumptionGroupStock:futurePrices}).recipe.consumptionGroupExpenses[0].amount,480);
-console.log('PASS an applicable backdated catalog corrects a group expense, a newer catalog alone does not');
+  items:laterPrice,consumptionGroupStock:laterPrice}).recipe.consumptionGroupExpenses[0].amount,720);
+console.log('PASS a backdated catalog replaces the temporary price in a group expense for its period');
