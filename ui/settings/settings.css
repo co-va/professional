@@ -290,13 +290,12 @@
 }
 .settings-notification-grouped tr:has(>th[data-table-column]){display:none}
 .settings-notification-grouped tr[data-table-group-level]>th{
-  box-sizing:border-box;height:var(--h-list-group-row,30px);padding:0 12px;vertical-align:middle;
+  box-sizing:border-box;height:var(--h-list-group-row,30px);padding:0;vertical-align:middle;
   background:var(--desktop-table-header-bg);color:var(--desktop-table-header-ink);
 }
-.settings-notification-grouped tr[data-table-group-level] .settings-notification-group-toggle{
-  display:flex;align-items:center;gap:8px;width:100%;padding:0;color:inherit;text-transform:inherit;
+.settings-notification-grouped tr[data-table-group-level] .inventory-editor-summary{
+  display:list-item;color:inherit;font:inherit;line-height:calc(var(--h-list-group-row,30px) - 1px);cursor:pointer;
 }
-.settings-notification-group-toggle[aria-expanded="false"]>span{transform:rotate(-90deg)}
 .settings-notification-grouped td[data-table-column="event"]{padding:0;min-width:0}
 .settings-notification-grouped .notification-desktop-entry.list-entry{
   min-height:var(--h-list-row,44px);transform:none;

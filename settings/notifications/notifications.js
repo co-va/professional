@@ -31,6 +31,7 @@ import {
   workspaceHeaderContext,
 } from '../../ui/ui.js';
 import { messageBubble } from '../../ui/chat/index.js';
+import { createTableGroupDisclosure, syncTableGroupVisibility } from '../../ui/page/page.js';
 
 const EXTERNAL_CHANNEL_OPTIONS = Object.freeze([
   { value: 'TELEGRAM', label: 'Telegram' },
@@ -347,10 +348,7 @@ function desktopCatalogMarkup(catalog,routing,{groupedTable=false}={}) {
   const editors=groupedTable
     ? '<div class="settings-notification-grouped">'+dataTable({
       caption:'Уведомления',columns:[{key:'event',label:'Уведомление',sortable:false,render:event=>desktopRow(event,routing)}],
-      sections:groups.map(([label,rows],index)=>({
-        label,rows,
-        header:()=>`<button type="button" class="settings-notification-group-toggle" data-notification-group-toggle="${index}" aria-expanded="true"><span aria-hidden="true">▾</span> ${escapeHtml(label)}</button>`,
-      })),
+      sections:groups.map(([label,rows])=>({label,rows})),
     })+'</div>'
     : groups.map(([group,events])=>`<section class="notification-desktop-group"><h3>${escapeHtml(group)}</h3>${v2ListEntries(events.map(event=>desktopRow(event,routing)))}</section>`).join('');
 
@@ -408,16 +406,16 @@ function desktopEditor(panel,event,routing,close) {
 function bindNotificationGroups(host) {
   const table=host.querySelector('.settings-notification-grouped table');
   if (!table) return;
-  for (const control of table.querySelectorAll('[data-notification-group-toggle]')) {
-    const section=table.tBodies[Number(control.dataset.notificationGroupToggle)];
-    if (!section) continue;
-    const rows=[...section.rows].filter(row=>row.firstElementChild?.matches('td[data-table-column="event"]'));
-    control.addEventListener('click',()=>{
-      const open=control.getAttribute('aria-expanded')!=='true';
-      control.setAttribute('aria-expanded',String(open));
-      for (const row of rows) row.hidden=!open;
-    });
-  }
+  const entries=[...table.querySelectorAll('tr[data-table-group-level]')].map((tr,index)=>{
+    const cell=tr.cells[0];
+    const {details}=createTableGroupDisclosure(cell.ownerDocument,{label:cell.textContent,open:true});
+    cell.replaceChildren(details);
+    const leaves=[...table.tBodies[index].rows].filter(row=>row.firstElementChild?.matches('td[data-table-column="event"]'));
+    return {details,tr,leaves,ancestors:[]};
+  });
+  const sync=()=>syncTableGroupVisibility(entries);
+  for (const {details} of entries) details.addEventListener('toggle',sync);
+  sync();
 }
 
 function bindDesktopEditors(root,host,catalog,routing) {
