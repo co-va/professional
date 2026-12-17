@@ -48,13 +48,16 @@ assert.match(disclosure,/<details data-inventory-order-excluded/);
 assert.match(sharedCheck,/border-radius:8px/);
 assert.match(sharedCheck,/color:var\(--text\);font-size:19px/);
 assert.doesNotMatch(layout,/\.ui-compact-check__mark|\.accordion-chevron/);
-// Supplier row opens a data-only Q; only its independent compact check chooses it.
-assert.match(counterparties, /if\s*\(row\)\s*openCatalogProductDetails\(row,\s*statuses\.get\(String\(row\.id\)\),company/,'Open the selected line with its confirmed link state and supplier');
+// Selecting stock remains separate from opening the supplier's own row editor.
+const openSupplierRow=counterparties.slice(counterparties.indexOf('const openSupplierRow=id=>'),
+  counterparties.indexOf('if(zLayer&&!editingNames)',counterparties.indexOf('const openSupplierRow=id=>')));
+assert.match(openSupplierRow,/const link=statuses\.get\(String\(id\)\)/);
+assert.match(openSupplierRow,/link\?\.status==='linked'[\s\S]*?openSupplierProductEditor\(company,row,[\s\S]*?identity\);/);
 assert.doesNotMatch(counterparties, /if \(check\) check\.click\(\);/);
-const details = counterparties.slice(counterparties.indexOf('function openCatalogProductDetails('),
+const details = counterparties.slice(counterparties.indexOf('function openSupplierProductEditor('),
   counterparties.indexOf('function catalogItemList('));
-assert.match(details, /\['Артикул',/);
-assert.match(details, /\['Краткое название', stockItem\?\.name \|\| row\.shortName/);
+assert.match(details,/control\('supplierSku'\)/);
+assert.match(details,/Краткое название[\s\S]*?identity\?\.name/);
 assert.doesNotMatch(details, /data-company-selection-card|data-company-product-check/);
 assert.match(counterparties, /catalog\/link-status/);
 assert.match(counterparties, /label: 'Скидка по договору', name: 'discountPercent'/,
@@ -66,11 +69,9 @@ assert.match(counterparties, /for\(const id of selected\)\{const row=byId.get\(i
   'Bulk editor stages only selected rows');
 assert.match(counterparties, /saveStockSupplierCatalogEdits\(company,catalogEdits,byId\)/);
 assert.match(counterparties, /function openSupplierProductEditor\(/);
-assert.match(counterparties, /data-company-product-edit/);
-assert.match(counterparties, /\['Стоимость', money\(supplierEffectivePrice\(row, company\)\)\]/);
-const supplierQ = counterparties.slice(counterparties.indexOf('function openCatalogProductDetails('),
-  counterparties.indexOf('function catalogItemList('));
-assert.doesNotMatch(supplierQ, /row\.actualPrice|inventoryItem\.update/);
+assert.match(details, /data-company-catalog-edit-form/);
+assert.match(details, /net\.value=money\(supplierEffectivePrice\(priced,company\)\)/);
+assert.doesNotMatch(details, /row\.actualPrice|inventoryItem\.update|updateInventoryItem/);
 assert.match(counterparties, /value: 'discountPercent', label: 'Скидка по позиции, %'/);
 assert.match(counterparties, /openCompanyEditor\(\s*company,\s*saved\s*=>/);
 assert.match(counterparties, /unitsPerOffer/);

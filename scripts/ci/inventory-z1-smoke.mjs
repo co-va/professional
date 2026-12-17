@@ -45,6 +45,6 @@ assert.equal(groups.reduce((sum,g)=>sum+g.items.length,0),4);
 assert.equal(groups.find(g=>g.name==='A').items.length,2);
 assert.equal(groups.find(g=>g.name==='Без производителя').items.length,1);
 const z2=inventory.slice(inventory.indexOf('function openManufacturerStock('),inventory.indexOf('function openInventoryAuditSelection('));
-assert.match(z2,/setV2ZHeaderRows\(layer, \['<div class="ui-header-action-stack">[\s\S]*?stockSearchField\('', 'data-inventory-company-search'\)[\s\S]*?data-inventory-company-filter[\s\S]*?data-inventory-company-sort/);
+assert.match(z2,/setV2ZHeaderRows\(layer, \['<div class="ui-header-action-stack(?:\s+[\w-]+)*">[\s\S]*?stockSearchField\('', 'data-inventory-company-search'\)[\s\S]*?data-inventory-company-filter[\s\S]*?data-inventory-company-sort/);
 assert.match(z2,/openStockControls\(.*'items'/);
 console.log('PASS: current Z1 brand list, shared scope header, Z2 navigation, group order and no retired cards');

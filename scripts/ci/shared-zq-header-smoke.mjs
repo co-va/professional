@@ -53,7 +53,7 @@ assert.doesNotMatch(src, /Q_HEADER_BODY_GAP|Z_HEADER_BODY_GAP|Q_HEADER_STYLE/, '
 assert.doesNotMatch(people, /people-search-divider ui-search-divider/, 'Contacts/History cannot inject separators');
 assert.doesNotMatch(inventory, /people-search-divider ui-search-divider/, 'Stock Z1 cannot inject extra separator');
 const stockZ2=inventory.slice(inventory.indexOf('function openManufacturerStock('),inventory.indexOf('function openInventoryAuditSelection('));
-assert.match(stockZ2, /setV2ZHeaderRows\(layer, \['<div class="ui-header-action-stack">[\s\S]*?ui-header-query[\s\S]*?stockSearchField\('', 'data-inventory-company-search'\)/, 'Stock Z2 search belongs in its shared second header row');
+assert.match(stockZ2, /setV2ZHeaderRows\(layer, \['<div class="ui-header-action-stack(?:\s+[\w-]+)*">[\s\S]*?ui-header-query[\s\S]*?stockSearchField\('', 'data-inventory-company-search'\)/, 'Stock Z2 search belongs in its shared second header row');
 assert.match(card, /\.entity-card-appearance-q__selectors\{display:grid;gap:var\(--v2-surface-header-spacing\)/, 'Nested Q selectors must use X');
 
 console.log('PASS: one Z/Q header for 0–4 controls; X=12px; arrows centered; no redundant search lines or Q gaps.');
