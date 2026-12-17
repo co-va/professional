@@ -1,6 +1,7 @@
 import { canUseCapability } from '../core/access.js';
 import { button, compactButton, columnLayout, emptyState, folderList, pageHeader, workspaceHeaderContext } from '../ui/ui.js';
 import { isV2DesktopWorkspace } from '../ui/v2/geometry.js';
+import { v2BackIcon } from '../ui/v2/z-affordance.js';
 import { loadTenantDocumentArchive } from '../core/runtime/tenant-document-archive.js';
 
 const folders = [
@@ -124,7 +125,7 @@ export function settingsOverviewMarkup(visible, {mobile=false}={}) {
       (id==='documents'?'<div data-desktop-document-history-toolbar data-settings-section-owner="documents" hidden></div>':'')+
       card(id)+(id==='online-booking'?welcomePanel:'')+panel(id)+'</div>').join('');
     return workspaceHeaderContext({title:'Настройки'})+
-      '<div class="settings-mobile-h-back">'+button('<span aria-hidden="true">‹</span> Назад',{variant:'secondary',aria:'Назад',className:'ui-button--content-width',data:'data-settings-h-back'})+'</div>'+
+      '<div class="settings-mobile-h-back"><button type="button" data-settings-h-back aria-label="Назад">'+v2BackIcon()+'</button></div>'+
       '<div class="settings-overview settings-overview--mobile" data-settings-h-scroll>'+sections+'</div>';
   }
   return workspaceHeaderContext({title:'Настройки'})+'<div class="settings-overview">'+

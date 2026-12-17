@@ -224,6 +224,12 @@
 .settings-mobile-h + .v2-front{background:transparent}
 .settings-mobile-h + .v2-front > [data-v2-z]{display:none}
 .settings-mobile-h-back{flex:0 0 auto;padding:0 18px var(--v2-surface-header-spacing,12px)}
+.settings-mobile-h-back>[data-settings-h-back]{
+  box-sizing:border-box;display:grid;place-items:center;width:36px;height:36px;
+  padding:0;border:0;background:transparent;color:var(--desktop-h-secondary-ink,#E0D6D6);
+  cursor:pointer;touch-action:manipulation;
+}
+.settings-mobile-h-back>[data-settings-h-back]:focus-visible{outline:2px solid currentColor;outline-offset:2px}
 .settings-overview--mobile{
   flex:1 1 auto;min-height:0;overflow:hidden auto;overscroll-behavior:contain;
   padding:0 18px calc(24px + env(safe-area-inset-bottom));

@@ -26,8 +26,12 @@ const Z_DISMISS_STYLE = [
   'z-index:3',
 ].join(';');
 
+export function v2BackIcon() {
+  return '<svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m9 10-5 5 5 5M20 4v7a4 4 0 0 1-4 4H4"/></svg>';
+}
+
 export function v2ZDismissAffordance() {
-  return `<button type="button" data-v2-z-dismiss aria-label="Назад" style="${Z_DISMISS_STYLE}"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m9 10-5 5 5 5M20 4v7a4 4 0 0 1-4 4H4"/></svg></button>`;
+  return `<button type="button" data-v2-z-dismiss aria-label="Назад" style="${Z_DISMISS_STYLE}">${v2BackIcon()}</button>`;
 }
 
 export function bindV2ZDismissAffordance(surface, { onDismiss = null, isEnabled = null } = {}) {

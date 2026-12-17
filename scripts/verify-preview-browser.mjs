@@ -7783,7 +7783,14 @@ try {
   await settingsScroll.evaluate(node=>{node.scrollTop=node.scrollHeight;});
   assert.ok(await settingsScroll.evaluate(node=>node.scrollTop>0&&node.scrollWidth<=node.clientWidth+1));
   assert.equal((await settingsPhone.locator('[data-v2-header]').boundingBox()).y,hBefore);
-  assert.ok(await settingsH.getByRole('button',{name:'Назад',exact:true}).isVisible());
+  const settingsBack=settingsH.getByRole('button',{name:'Назад',exact:true});
+  assert.ok(await settingsBack.isVisible());
+  assert.equal((await settingsBack.textContent()).trim(),'');
+  assert.equal(await settingsBack.locator('svg').count(),1);
+  assert.ok(await settingsBack.evaluate(node=>{
+    const style=getComputedStyle(node);
+    return style.backgroundColor==='rgba(0, 0, 0, 0)'&&style.color==='rgb(224, 214, 214)';
+  }));
   await settingsH.locator('[data-settings-tile="notifications"]').click();
   const settingsNotice=settingsH.locator('[data-settings-panel="notifications"]');
   const noticeTable=settingsNotice.locator('table');
