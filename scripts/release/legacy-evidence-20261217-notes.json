@@ -1,0 +1,512 @@
+{
+  "version": 1,
+  "base": "afba0c65ac90d1592e0ac018680e6b0f922953f3",
+  "cutoff": "4a932998008ce9033b969c01d594dec3ebda9a34",
+  "entries": [
+    {
+      "sha": "4a932998008ce9033b969c01d594dec3ebda9a34",
+      "lines": [
+        "Operational-Evidence: {\"kind\":\"implemented\",\"files\":[\"core/inventory/consumption-groups.js\",\"ui/v2/v2.css\",\"scripts/verify-preview-browser.mjs\"],\"criteria\":[\"pro.release\"],\"result\":\"В обеих десктопных таблицах колонки распределены по ширине; имя больше не вытесняет остаток и себестоимость вправо.\",\"remaining\":\"Дождаться живого staging smoke.\",\"checks\":[\"Браузерные проверки ширины столбцов в списке и составе группы.\"]}"
+      ]
+    },
+    {
+      "sha": "6b8258fc7dc2544a9746c15bd344fb3f4459ddc1",
+      "lines": [
+        "Operational-Evidence: {\"kind\":\"implemented\",\"files\":[\"core/inventory/consumption-groups.js\",\"ui/v2/v2.css\",\"scripts/verify-preview-browser.mjs\"],\"criteria\":[\"pro.release\"],\"result\":\"На компьютере шапки обеих таблиц и счётчик слева; только телефон показывает таблицы без шапок.\",\"remaining\":\"Дождаться живого staging smoke.\",\"checks\":[\"Браузерные проверки шапок списка и состава, счётчика и отсутствия шапок на телефоне.\"]}"
+      ]
+    },
+    {
+      "sha": "c49b788e2cab9394f73f30c8f3aea565fc88e9a2",
+      "lines": [
+        "Operational-Evidence: {\"kind\":\"implemented\",\"files\":[\"core/inventory/consumption-groups.js\",\"ui/v2/v2.css\",\"scripts/verify-preview-browser.mjs\"],\"criteria\":[\"pro.release\"],\"result\":\"В составе рядом с остатком показана себестоимость позиции в её единице. Средняя группы не менялась. Счётчик групп слева.\",\"remaining\":\"Дождаться живого staging smoke.\",\"checks\":[\"Браузерные проверки выравнивания, разных ставок, отсутствующей цены и ширины таблицы.\"]}"
+      ]
+    },
+    {
+      "sha": "a7630e45cfce7d6c22a9aa9cb8e339f6fe380a6a",
+      "lines": [
+        "Operational-Evidence: {\"kind\":\"implemented\",\"files\":[\"core/inventory/consumption-groups.js\",\"ui/v2/v2.css\",\"scripts/verify-preview-browser.mjs\"],\"criteria\":[\"pro.release\"],\"result\":\"На телефоне один счётчик групп и две колонки без шапки: название и число позиций, остаток и себестоимость за единицу. Десктоп без изменений.\",\"remaining\":\"Дождаться живого staging smoke.\",\"checks\":[\"Проверки двух колонок, отсутствия шапки/горизонтальной прокрутки, счётчика при поиске и открытия редактора.\"]}"
+      ]
+    },
+    {
+      "sha": "4399ec0d055e874910463344f730b10a4a4afa7a",
+      "lines": [
+        "Operational-Evidence: {\"kind\":\"implemented\",\"files\":[\"core/inventory/consumption-groups.js\",\"ui/v2/v2.css\",\"scripts/verify-preview-browser.mjs\"],\"criteria\":[\"pro.release\"],\"result\":\"Поиск и счётчик используют стандартный стек заголовка; нет собственного отступа.\",\"remaining\":\"Дождаться живого staging smoke.\",\"checks\":[\"Браузерная проверка отступа проверяет две строки общего стека.\"]}"
+      ]
+    },
+    {
+      "sha": "a143a33d930617a8258833f9d3c5b3e60a936a0e",
+      "lines": [
+        "Operational-Evidence: {\"kind\":\"implemented\",\"files\":[\"core/inventory/consumption-groups.js\",\"ui/v2/v2.css\",\"scripts/verify-preview-browser.mjs\"],\"criteria\":[\"pro.release\"],\"result\":\"Стандартный отступ после поиска, убран лишний зазор по базовой линии чекбокса, термин «позиции».\",\"remaining\":\"Дождаться живого staging smoke.\",\"checks\":[\"Проверки отступа, высот, ширины и счётчиков в браузере.\"]}"
+      ]
+    },
+    {
+      "sha": "1633c39a83d884ea39cda05455bf452039a469aa",
+      "lines": [
+        "Operational-Evidence: {\"kind\":\"implemented\",\"files\":[\"core/inventory/consumption-groups.js\",\"ui/v2/v2.css\",\"scripts/verify-preview-browser.mjs\"],\"criteria\":[\"pro.release\"],\"result\":\"Счётчики выбрано/всего в каждой группе и в каталоге, стандартные строки 30/44 px и сплошная заливка.\",\"remaining\":\"Дождаться живого staging smoke.\",\"checks\":[\"Добавлены браузерные проверки счётчиков, размеров строк и поведения прокрутки.\"]}"
+      ]
+    },
+    {
+      "sha": "be9091e85a16536c5d50ebc0ce1e96eec7ca336e",
+      "lines": [
+        "Operational-Evidence: {\"kind\":\"implemented\",\"files\":[\"ui/v2/v2.css\",\"scripts/verify-preview-browser.mjs\"],\"criteria\":[\"pro.release\"],\"result\":\"Таблица и непрерывная полоса группы занимают всю ширину внутри X независимо от места монтирования.\",\"remaining\":\"Дождаться повторной проверки staging.\",\"checks\":[\"Строгая проверка ширин сохранена; при падении выводятся измерения.\"]}"
+      ]
+    },
+    {
+      "sha": "f3e7285cbe9fa8502a94361ef8784f7e0cc898ab",
+      "lines": [
+        "Operational-Evidence: {\"kind\":\"implemented\",\"files\":[\"core/inventory/consumption-groups.js\",\"ui/v2/v2.css\",\"scripts/verify-preview-browser.mjs\"],\"criteria\":[\"pro.release\"],\"result\":\"Нулевые позиции доступны поштучно и в группе; мобильный подбор использует строки Остатков и выделенный вертикальный скролл без жеста окна.\",\"remaining\":\"Дождаться проверок обычного staging; проверить реальное движение на iPhone.\",\"checks\":[\"Добавлены браузерные проверки выбора нулевой позиции, ширины групп, отсутствия горизонтального переполнения и неподвижности счётчика/действия.\"]}"
+      ]
+    },
+    {
+      "sha": "1610468b59ea6cfd0455300f86bb49d7283135aa",
+      "lines": [
+        "Operational-Evidence: {\"kind\":\"implemented\",\"files\":[\"core/service/procedures/consumables.js\",\"scripts/ci/professional-consumption-groups-smoke.mjs\"],\"criteria\":[\"start.service\",\"pro.release\"],\"result\":\"В процедуре можно сохранить ссылку на группу с пустым количеством, без фиктивного нуля или складской проводки.\",\"checks\":[\"Проверены пустое поле, положительный расход и отклонение нуля\"],\"remaining\":\"Подтвердить CI и снимок обычного staging; сверка использований с инвентаризацией отдельно.\"}"
+      ]
+    },
+    {
+      "sha": "dbf5b3a5562b501689a0ac41d9d6efa34576208c",
+      "lines": [
+        "Operational-Evidence: {\"kind\":\"implemented\",\"files\":[\"core/inventory/warehouse-pricing.js\",\"backend/inventory/warehouse-timeline-plan.mjs\",\"scripts/ci/professional-consumption-groups-smoke.mjs\"],\"criteria\":[\"pro.release\",\"journal.record\"],\"result\":\"В историческом расчёте для исходного прайса сумма считается до округления ставки, как на экране расхода.\",\"remaining\":\"Сервер обычного staging не обновляется вместе с веткой; проверить серверную цепочку после её отдельного подключения.\",\"checks\":[\"professional-consumption-groups-smoke.mjs PASS: 500 ₽ за 85 г, 170 г расхода дают ровно 1000 ₽ в обоих расчётах\"]}"
+      ]
+    },
+    {
+      "sha": "f266ae6bc4a9296d6ad545099477998409563cb1",
+      "lines": [
+        "Operational-Evidence: {\"kind\":\"implemented\",\"files\":[\"core/inventory/data.js\",\"core/inventory/warehouse-pricing.js\",\"core/inventory/service.js\",\"core/records/consumables.js\",\"scripts/ci/professional-consumption-groups-smoke.mjs\"],\"criteria\":[\"pro.release\",\"journal.record\"],\"result\":\"Остатки и группы используют общий источник текущей цены; расход учитывает дату прайса и обновляет котировку после изменения каталога.\",\"remaining\":\"Дождаться staging CI; развертывание серверной части и проверка записей владельца не подтверждены.\",\"checks\":[\"node --check: пять файлов\",\"node scripts/ci/professional-consumption-groups-smoke.mjs: PASS\",\"Складские и расходные сценарии inventory-package-ui-smoke: PASS до шага ExcelJS (зависимость отсутствует локально)\"]}"
+      ]
+    },
+    {
+      "sha": "3f3243692bd2c5024544f14f18eaaaa5fa61bf96",
+      "lines": [
+        "Operational-Evidence: scripts/ci/inventory-package-ui-smoke.mjs"
+      ]
+    },
+    {
+      "sha": "2b6be78142d713aaaac832a4902feb7cf168f826",
+      "lines": [
+        "Operational-Evidence: scripts/verify-preview-browser.mjs"
+      ]
+    },
+    {
+      "sha": "d74c3e220c3c746a9c3a3cb952556c95e30bf9c2",
+      "lines": [
+        "Operational-Evidence: scripts/ci/professional-consumption-groups-smoke.mjs"
+      ]
+    },
+    {
+      "sha": "131c5e7c3dccae93ce2b42e05c71bbe5a52d888c",
+      "lines": [
+        "Operational-Evidence: backend/inventory/record-stock-plan-route.mjs"
+      ]
+    },
+    {
+      "sha": "5fe4294b2274ba539c0ab73b109949e8f2b17e7c",
+      "lines": [
+        "Operational-Evidence: scripts/ci/professional-consumption-groups-smoke.mjs"
+      ]
+    },
+    {
+      "sha": "986803f7228d7b49ba3c5bd987924dcc607a2ec7",
+      "lines": [
+        "Operational-Evidence: scripts/ci/professional-consumption-groups-smoke.mjs"
+      ]
+    },
+    {
+      "sha": "8a662b3c401b146062060d8201f82b0cd96a2212",
+      "lines": [
+        "Operational-Evidence: scripts/ci/professional-consumption-groups-smoke.mjs"
+      ]
+    },
+    {
+      "sha": "67107bd04dc2d4e734b525897b437b6f244212cf",
+      "lines": [
+        "Operational-Evidence: Dockerfile"
+      ]
+    },
+    {
+      "sha": "11964215ee778b5b5c7691ab5b37efa474d03a29",
+      "lines": [
+        "Operational-Evidence: scripts/ci/professional-consumption-groups-smoke.mjs"
+      ]
+    },
+    {
+      "sha": "5333f31bd0624446fbec8e950ac92c5cb430dd6c",
+      "lines": [
+        "Operational-Evidence: scripts/ci/professional-consumption-groups-smoke.mjs"
+      ]
+    },
+    {
+      "sha": "db30aa704d6b0d0c85009b2969bd7a723b00a6bd",
+      "lines": [
+        "Operational-Evidence: scripts/verify-preview-browser.mjs"
+      ]
+    },
+    {
+      "sha": "c8424736ac8736ea701d6690ec0799868fd5b7ad",
+      "lines": [
+        "Operational-Evidence: scripts/verify-preview-browser.mjs"
+      ]
+    },
+    {
+      "sha": "a2dea5e8addcabc086dd19a031d33356fdfee0cd",
+      "lines": [
+        "Operational-Evidence: scripts/verify-preview-browser.mjs"
+      ]
+    },
+    {
+      "sha": "c5e379381cbdb517c996488a736896abb0b875e2",
+      "lines": [
+        "Operational-Evidence: scripts/verify-preview-browser.mjs"
+      ]
+    },
+    {
+      "sha": "236f515f6676b8ba23acd997097ab78251bce990",
+      "lines": [
+        "Operational-Evidence: scripts/verify-preview-browser.mjs"
+      ]
+    },
+    {
+      "sha": "c25e6203d3ed82c1681063ea0c66df235a3420d1",
+      "lines": [
+        "Operational-Evidence: scripts/verify-preview-browser.mjs"
+      ]
+    },
+    {
+      "sha": "2d7ea8a74efb3ae39690ce9e26e74c152886f4c8",
+      "lines": [
+        "Operational-Evidence: scripts/verify-preview-browser.mjs"
+      ]
+    },
+    {
+      "sha": "5290be86a2fbd4c0dc78996fbfc1259daabe67b7",
+      "lines": [
+        "Operational-Evidence: scripts/verify-preview-browser.mjs"
+      ]
+    },
+    {
+      "sha": "401ead7ee6c6ff88778004d37d5ad65430dc2700",
+      "lines": [
+        "Operational-Evidence: core/inventory/consumption-groups.js scripts/verify-preview-browser.mjs"
+      ]
+    },
+    {
+      "sha": "8b90e2e5c6f39212b016bbbda7ce22d7653f3317",
+      "lines": [
+        "Operational-Evidence: core/inventory/consumption-groups.js scripts/verify-preview-browser.mjs"
+      ]
+    },
+    {
+      "sha": "fc26d89d6a1517c662757b5a99c7792af0d9e5d1",
+      "lines": [
+        "Operational-Evidence: core/inventory/consumption-groups.js scripts/verify-preview-browser.mjs"
+      ]
+    },
+    {
+      "sha": "52fe3e6bed84d4bc3f217a191b2f62fb4cda9eae",
+      "lines": [
+        "Operational-Evidence: core/inventory/inventory.js core/inventory/consumption-groups.js scripts/verify-preview-browser.mjs"
+      ]
+    },
+    {
+      "sha": "fa8198322f8c7364e63cce2c1ed11c01da1c193a",
+      "lines": [
+        "Operational-Evidence: core/inventory/consumption-groups.js ui/modals/modal.css ui/v2/v2.css scripts/verify-preview-browser.mjs"
+      ]
+    },
+    {
+      "sha": "cc248d6b01416d25bfb7bfc7a5efb27f03103543",
+      "lines": [
+        "Operational-Evidence: core/inventory/consumption-groups.js scripts/verify-preview-browser.mjs"
+      ]
+    },
+    {
+      "sha": "2b0d773076423cf38c6f447611365d2acef66558",
+      "lines": [
+        "Operational-Evidence: core/inventory/consumption-groups.js ui/modals/index.js ui/v2/z-layout.js ui/v2/v2.css scripts/verify-preview-browser.mjs"
+      ]
+    },
+    {
+      "sha": "bccda20875bd248089d88f23332bad5316d6e6a4",
+      "lines": [
+        "Operational-Evidence: core/inventory/consumption-groups.js ui/buttons/index.js scripts/verify-preview-browser.mjs"
+      ]
+    },
+    {
+      "sha": "b4bbfb5a11d6b6576f5e6f0365570d02f6b5d0a1",
+      "lines": [
+        "Operational-Evidence: core/inventory/consumption-groups.js scripts/verify-preview-browser.mjs"
+      ]
+    },
+    {
+      "sha": "85626873d815400de29803eddf983438aa16087a",
+      "lines": [
+        "Operational-Evidence: core/inventory/consumption-groups.js scripts/verify-preview-browser.mjs"
+      ]
+    },
+    {
+      "sha": "6f213d3bef5a4727e26cc474288d62c9e32a4de5",
+      "lines": [
+        "Operational-Evidence: core/inventory/consumption-groups.js scripts/verify-preview-browser.mjs"
+      ]
+    },
+    {
+      "sha": "6ba5e2a1521505230cdcee637220433ea44ff4ad",
+      "lines": [
+        "Operational-Evidence: core/inventory/consumption-groups.js ui/v2/v2.css scripts/verify-preview-browser.mjs"
+      ]
+    },
+    {
+      "sha": "59d90401301ce261acee57bc66801aa928304e6c",
+      "lines": [
+        "Operational-Evidence: ui/v2/v2.css scripts/verify-preview-browser.mjs"
+      ]
+    },
+    {
+      "sha": "5dccc38079959017d0c6d391492d046404e88c0b",
+      "lines": [
+        "Operational-Evidence: core/inventory/consumption-groups.js ui/buttons/index.js ui/v2/v2.css scripts/verify-preview-browser.mjs"
+      ]
+    },
+    {
+      "sha": "1b781a11688c4a3dbb13108330989c7cd892031a",
+      "lines": [
+        "Operational-Evidence: ui/selectors/action-dropdown.js scripts/verify-preview-browser.mjs"
+      ]
+    },
+    {
+      "sha": "0cb714af79c53ffd33775b45a223699767614f65",
+      "lines": [
+        "Operational-Evidence: core/inventory/consumption-groups.js scripts/verify-preview-browser.mjs"
+      ]
+    },
+    {
+      "sha": "5854c96b859466d8328777e2d831c0268b2527f2",
+      "lines": [
+        "Operational-Evidence: records.prof backend/inventory/record-consumption.mjs backend/inventory/consumption-group-plan.mjs core/records/consumables.js core/inventory/consumption-groups.js scripts/ci/professional-consumption-groups-smoke.mjs .github/workflows/staging-smoke.yml"
+      ]
+    },
+    {
+      "sha": "1c60593b3a20ef59c516c57b1f6b1a067ba5917e",
+      "lines": [
+        "Operational-Evidence: inventory.stock scripts/verify-preview-browser.mjs"
+      ]
+    },
+    {
+      "sha": "f22bac50b3c1d69b56f92793b443820ddfa5205c",
+      "lines": [
+        "Operational-Evidence: inventory.stock core/inventory/consumption-groups.js scripts/verify-preview-browser.mjs"
+      ]
+    },
+    {
+      "sha": "b028a1e96f2846925444b0e7327e54b7f2a860ad",
+      "lines": [
+        "Operational-Evidence: orders.lifecycle core/inventory/order-photo-local.js core/inventory/photo-ocr-plan.js core/inventory/orders.js core/inventory/order-photo-draft.js scripts/verify-preview-browser.mjs core/inventory/photo-ocr-worker.js core/inventory/photo-ocr-client.js"
+      ]
+    },
+    {
+      "sha": "7fc74143a41bb3aaa88a20d3410449cee371d16b",
+      "lines": [
+        "Operational-Evidence: orders.lifecycle core/inventory/orders.js"
+      ]
+    },
+    {
+      "sha": "c9262a5ab662cb2a2d07162729694b5dc437d8ae",
+      "lines": [
+        "Operational-Evidence: orders.lifecycle core/inventory/order-photo-local.js core/inventory/orders.js scripts/verify-preview-browser.mjs"
+      ]
+    },
+    {
+      "sha": "f20773122cb7fea1004e6ea977d8cd7bf06316fc",
+      "lines": [
+        "Operational-Evidence: orders.lifecycle core/inventory/order-photo-local.js scripts/verify-preview-browser.mjs"
+      ]
+    },
+    {
+      "sha": "4f1a098bdc079c4c176100caed28bf437b187d41",
+      "lines": [
+        "Operational-Evidence: orders.lifecycle scripts/verify-preview-browser.mjs"
+      ]
+    },
+    {
+      "sha": "4efb3550ee934c3edda7920a857a8b6d9fcd9588",
+      "lines": [
+        "Operational-Evidence: orders.lifecycle core/inventory/order-photo-local.js scripts/verify-preview-browser.mjs"
+      ]
+    },
+    {
+      "sha": "a4c0607348ff185c054434146f67b3f071f5af03",
+      "lines": [
+        "Operational-Evidence: orders.lifecycle core/inventory/photo-ocr-plan.js"
+      ]
+    },
+    {
+      "sha": "b0822b5c6327f6885d515af97059fd66428b27fc",
+      "lines": [
+        "Operational-Evidence: orders.lifecycle core/inventory/photo-ocr-plan.js core/inventory/photo-ocr-client.js core/inventory/photo-ocr-worker.js core/inventory/orders.js core/inventory/order-photo-local.js scripts/verify-preview-browser.mjs"
+      ]
+    },
+    {
+      "sha": "e0d62573568dec5d8c37b3fb78716dbe0f169b9d",
+      "lines": [
+        "Operational-Evidence: orders.lifecycle core/inventory/orders.js ui/v2/v2.css scripts/verify-preview-browser.mjs"
+      ]
+    },
+    {
+      "sha": "89bbfaded4c8c4421a013dad73ef9280518bc241",
+      "lines": [
+        "Operational-Evidence: orders.lifecycle core/inventory/order-photo-local.js core/inventory/photo-ocr-plan.js core/inventory/orders.js scripts/verify-preview-browser.mjs"
+      ]
+    },
+    {
+      "sha": "d24b989393a3c9d32d52a9ffa168abbfccbbff0b",
+      "lines": [
+        "Operational-Evidence: orders.lifecycle core/inventory/order-photo-local.js core/inventory/order-photo-draft.js core/inventory/order-excel.js core/inventory/orders.js scripts/verify-preview-browser.mjs"
+      ]
+    },
+    {
+      "sha": "5205016fb51a74d31b6ae0772263adabeee99112",
+      "lines": [
+        "Operational-Evidence: orders.lifecycle core/inventory/order-excel.js core/inventory/order-photo-draft.js core/inventory/photo-ocr-engine.js core/inventory/photo-ocr-worker.js core/inventory/photo-ocr-plan.js core/inventory/photo-ocr-client.js scripts/verify-preview-browser.mjs"
+      ]
+    },
+    {
+      "sha": "498ac880e525f2901882449b4cb8e18bee22de38",
+      "lines": [
+        "Operational-Evidence: orders.lifecycle core/inventory/order-excel.js core/inventory/orders.js ui/selectors/action-dropdown.js ui/selectors/selectors.css scripts/verify-preview-browser.mjs"
+      ]
+    },
+    {
+      "sha": "8655989f1e8d0fabbed3556d6c1a67554d88c2a6",
+      "lines": [
+        "Operational-Evidence: orders.lifecycle core/inventory/order-workbook.js scripts/verify-preview-browser.mjs"
+      ]
+    },
+    {
+      "sha": "318de877ccb238b4a91a4b6ec76deedcafd91e8d",
+      "lines": [
+        "Operational-Evidence: orders.lifecycle scripts/verify-preview-browser.mjs"
+      ]
+    },
+    {
+      "sha": "e08f7ea2006c6f49f81cf84c2ae7968fb75e827a",
+      "lines": [
+        "Operational-Evidence: orders.lifecycle core/inventory/orders.js core/inventory/order-excel.js core/inventory/order-workbook.js scripts/verify-preview-browser.mjs"
+      ]
+    },
+    {
+      "sha": "eea3fc9e9e69f9212a6b1a7f1b7e0df43801d2e1",
+      "lines": [
+        "Operational-Evidence: inventory.stock core/inventory/inventory.js scripts/verify-preview-browser.mjs"
+      ]
+    },
+    {
+      "sha": "07c0556f83716f05cc4785cfe9b8c6ce7c88e1d5",
+      "lines": [
+        "Operational-Evidence: inventory.stock core/inventory/inventory.js scripts/verify-preview-browser.mjs",
+        "Operational-Evidence: records.prof core/records/consumables.js scripts/verify-preview-browser.mjs"
+      ]
+    },
+    {
+      "sha": "5672e3dd0ce1469f6fb2f9105b02387a74d793a7",
+      "lines": [
+        "Operational-Evidence: inventory.stock core/inventory/counterparties.js ui/inputs/inputs.css scripts/verify-preview-browser.mjs"
+      ]
+    },
+    {
+      "sha": "bf78d17d9b193ac3429ff4263291bcb24597969d",
+      "lines": [
+        "Operational-Evidence: inventory.stock core/inventory/stock-item-editor.js"
+      ]
+    },
+    {
+      "sha": "af6a23bc741e575e67bc4690dad749f2b2e33f1b",
+      "lines": [
+        "Operational-Evidence: inventory.stock core/inventory/counterparties.js backend/inventory/supplier-catalog-parser.mjs backend/inventory/supplier-catalog-edit-plan.mjs scripts/verify-preview-browser.mjs scripts/ci/inventory-package-ui-smoke.mjs"
+      ]
+    },
+    {
+      "sha": "9563939b07aacf470b526cc3ddf1afb395769f92",
+      "lines": [
+        "Operational-Evidence: inventory.stock core/inventory/counterparties.js scripts/verify-preview-browser.mjs"
+      ]
+    },
+    {
+      "sha": "20e3e7f1cd79ccd7ee392b86e55cc9d4717cf452",
+      "lines": [
+        "Operational-Evidence: inventory.stock core/inventory/counterparties.js scripts/verify-preview-browser.mjs"
+      ]
+    },
+    {
+      "sha": "04be57b45bdb5f92dcad1827bbcca1b070a296ca",
+      "lines": [
+        "Operational-Evidence: inventory.stock core/inventory/counterparties.js scripts/verify-preview-browser.mjs"
+      ]
+    },
+    {
+      "sha": "218a96eb8be45ca27b27c405d9414abb621d2c55",
+      "lines": [
+        "Operational-Evidence: inventory.stock core/inventory/counterparties.js scripts/verify-preview-browser.mjs"
+      ]
+    },
+    {
+      "sha": "4111501a59f10ecac0da70ea8ea685b6465cb85a",
+      "lines": [
+        "Operational-Evidence: inventory.stock core/inventory/counterparties.js scripts/verify-preview-browser.mjs"
+      ]
+    },
+    {
+      "sha": "af11ddadf963908873bf0f97a1ec15501bfb003b",
+      "lines": [
+        "Operational-Evidence: inventory.stock core/inventory/counterparties.js scripts/verify-preview-browser.mjs"
+      ]
+    },
+    {
+      "sha": "95031e0707338e40ad50522ae2aa4abf2562d3b0",
+      "lines": [
+        "Operational-Evidence: inventory.stock core/inventory/counterparties.js scripts/verify-preview-browser.mjs"
+      ]
+    },
+    {
+      "sha": "8c17e1e106fcdc54e8131523044b4544d22e0eda",
+      "lines": [
+        "Operational-Evidence: inventory.stock scripts/verify-preview-browser.mjs"
+      ]
+    },
+    {
+      "sha": "3127883f75effc514a3c5bb66b329f1269cadd19",
+      "lines": [
+        "Operational-Evidence: inventory.stock scripts/verify-preview-browser.mjs"
+      ]
+    },
+    {
+      "sha": "c8c8663544dcf2b750f762be8529fe7701b45a19",
+      "lines": [
+        "Operational-Evidence: inventory.stock scripts/verify-preview-browser.mjs"
+      ]
+    },
+    {
+      "sha": "0b91649c9b78aef4a16666d23747d126f7fb9233",
+      "lines": [
+        "Operational-Evidence: inventory.stock core/inventory/inventory.js ui/layout/layout.css"
+      ]
+    },
+    {
+      "sha": "e4afe41fc16373a9f75f7306b51268a217f04693",
+      "lines": [
+        "Operational-Evidence: inventory.stock core/inventory/inventory.js core/inventory/stock-table-values.js scripts/verify-preview-browser.mjs"
+      ]
+    },
+    {
+      "sha": "ce4094b5720e48b50dffe8ce263b7af1e1d8e137",
+      "lines": [
+        "Operational-Evidence: inventory.stock core/inventory/inventory.js core/inventory/stock-table-values.js scripts/verify-preview-browser.mjs"
+      ]
+    },
+    {
+      "sha": "48967a49e0cc9c3b67baa94daa173803bd9b61ab",
+      "lines": [
+        "Operational-Evidence: inventory.stock core/inventory/inventory.js ui/layout/layout.css scripts/verify-preview-browser.mjs"
+      ]
+    }
+  ]
+}
