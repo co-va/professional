@@ -51,7 +51,9 @@ export function openActionDropdown(anchor,{label,options}) {
     if(!anchor.isConnected||!panel.isConnected)close();
   });
   activeByDocument.set(doc,{anchor,panel,close});
-  doc.body.append(panel);
+  // A dropdown opened from Q/X belongs to that sheet. Its clicks must not
+  // be treated as outside taps by the modal, even in the popover top layer.
+  (anchor.closest('.v2-layer')||doc.body).append(panel);
   if(supportsPopover)panel.showPopover();
   anchor.setAttribute('aria-haspopup','menu');
   anchor.setAttribute('aria-expanded','true');
