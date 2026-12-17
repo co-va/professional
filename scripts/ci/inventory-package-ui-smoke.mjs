@@ -29,7 +29,7 @@ assert.match(sale,/\['шт\.', 'уп\.'\]\.includes\(product\.unit\)/);
 const begin=editor.indexOf('export function stockPackPieces(');
 const end=editor.indexOf('function supplierLinkedText(',begin);
 assert.ok(begin>=0&&end>begin);
-const {stockPackPieces:packPieces,consumptionContents,netContents,stockContentPatch,stockConsumptionAmount}=new Function(editor.slice(begin,end).replace(/^export /gm,'')+'\nreturn {stockPackPieces,consumptionContents,netContents,stockContentPatch,stockConsumptionAmount};')();
+const {stockPackPieces:packPieces,consumptionContents,netContents,stockContentPatch}=new Function(editor.slice(begin,end).replace(/^export /gm,'')+'\nreturn {stockPackPieces,consumptionContents,netContents,stockContentPatch};')();
 assert.equal(packPieces({receiptUnit:'уп.',unit:'шт.',packageQuantity:10}),10);
 assert.equal(packPieces({receiptUnit:'уп.',unit:'мл',packageQuantity:50,conversionRules:[{unit:'шт.',stockPerUnit:5}]}),10);
 assert.equal(packPieces({receiptUnit:'уп.',unit:'мл',packageQuantity:50}), '');
@@ -218,7 +218,9 @@ assert.equal(periods.length,3);
 assert.equal(quoteWarehousePurchase(light,purchaseAt(periods,'2026-02-15')).amount,75);
 assert.equal(quoteWarehousePurchase(light,purchaseAt(periods,'2026-03-15')).amount,150);
 assert.deepEqual(tableCost(expenseTube),{value:16,unit:'г'});
-assert.equal(stockConsumptionAmount(1360,1,netContents(100,15,'г')),tableCost(expenseTube).value,'Fixture matches Core rate');
+const {warehouseReceiptUnitCost}=await import('../../core/inventory/warehouse-pricing.js');
+assert.equal(warehouseReceiptUnitCost(1360,netContents(100,15,'г')),tableCost(expenseTube).value,
+  'The catalog and the stock card use the same receipt rate');
 const actualOnly={...expenseTube,supplierOffers:[{offerId:'supplier',effectivePrice:1360,unitsPerOffer:null}],basePriceSource:'primary-offer'};
 assert.deepEqual(tableCost(actualOnly),{value:16,unit:'г'});
 assert.equal(expenseUnitCost(actualOnly,'г'),tableCost(actualOnly).value);
@@ -297,3 +299,33 @@ assert.notEqual(screenResult.get('0'),43520,'Old package amount must not appear 
 assert.match(recordSource,/quoteInventoryConsumption\(date,rows\)/);
 assert.doesNotMatch(recordSource,/procedureConsumableSummary\(|getInventoryMovements\(|cost-repair\//);
 console.log('PASS: confirmed Core rate only, saved server amounts, dated quote, 180 g and 204 g partial recipe, no purchase-price substitution');
+
+const {default:ExcelJS}=await import('exceljs');
+const {planSupplierCatalogFile}=await import('../../backend/inventory/supplier-catalog-parser.mjs');
+const {planSupplierCatalogEdit}=await import('../../backend/inventory/supplier-catalog-edit-plan.mjs');
+const supplierWorkbook=new ExcelJS.Workbook(), supplierSheet=supplierWorkbook.addWorksheet('Прайс');
+supplierSheet.addRow(['Артикул','Наименование','Цена','Единица','Масса брутто, г','Масса тары','Масса нетто, кг']);
+supplierSheet.addRow(['A','Позиция поставщика',1890,'шт.',112,'12 г',0.1]);
+supplierSheet.addRow(['B','Краска 80 г по названию',500,'шт.',null,3,null]);
+const supplierBase64=Buffer.from(await supplierWorkbook.xlsx.writeBuffer()).toString('base64');
+const importArgs={base64:supplierBase64,filename:'supplier.xlsx'};
+const catalogWithWeights=await planSupplierCatalogFile({...importArgs,catalogWeights:true});
+assert.equal(catalogWithWeights.status,'READY');
+const [supplierA,supplierB]=catalogWithWeights.rows;
+assert.deepEqual([supplierA.grossWeight,supplierA.tareWeight,supplierA.netWeight],[112,12,100]);
+assert.ok(!['grossWeight','tareWeight','netWeight'].some(key=>Object.hasOwn(supplierB,key)),
+  'Weights without explicit units or only mentioned in the title are not inferred');
+assert.ok(!(await planSupplierCatalogFile(importArgs)).rows.some(row=>Object.hasOwn(row,'grossWeight')),
+  'Older Core catalog storage does not receive unsupported columns');
+const savedWeight=planSupplierCatalogEdit({operation:'edit',input:{grossWeight:'112,5',netWeight:null},
+  rows:[{id:'supplier-a',name:'Позиция'}]});
+assert.deepEqual(savedWeight.patch,{grossWeight:112.5,netWeight:null});
+assert.equal(savedWeight.writes[0].offer,null,'Weights alone do not trigger price/offer updates');
+const supplierUI=read('core/inventory/counterparties.js');
+const defaultsSource=supplierUI.slice(supplierUI.indexOf('function stockSupplierUnit('),supplierUI.indexOf('async function applyStockSupplierSelection('));
+const supplierStockDefaults=new Function(defaultsSource+';return catalogStockDefaults;')();
+const declaredDefaults=supplierStockDefaults(supplierA),missingDefaults=supplierStockDefaults(supplierB);
+assert.deepEqual([declaredDefaults.receiptUnit,declaredDefaults.grossWeight,declaredDefaults.tareWeight,
+  declaredDefaults.nominalQuantity,declaredDefaults.nominalUnit],['шт.',112,12,100,'г']);
+assert.ok(!['grossWeight','tareWeight','nominalQuantity'].some(key=>Object.hasOwn(missingDefaults,key)));
+console.log('PASS: supplier weights import from explicit Excel data and seed stock intake without guessing or repricing');

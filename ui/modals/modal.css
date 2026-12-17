@@ -98,3 +98,8 @@ html.keyboard-open .modal-actions button[data-ui-keyboard-action="auxiliary"]{
 @media (min-width:768px) and (min-height:600px){
   .v2-app--workspace .v2-layer-portal.is-anchored .modal-sheet.modal--bottom{height:auto;min-height:0;max-height:var(--v2-anchor-max-height);padding:12px;overflow:auto}
 }
+
+/* X with a long table: search and the standard footer stay outside its scroll. */
+.modal-sheet.modal--bottom.modal--table-sheet{display:flex;flex-direction:column;overflow:hidden}
+.modal--table-sheet>:is(.ui-header-query,.modal-actions){flex:0 0 auto}
+.modal--table-sheet>[data-x-table-scroll]{min-height:0;overflow:auto;overscroll-behavior:contain}

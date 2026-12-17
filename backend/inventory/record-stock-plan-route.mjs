@@ -1,4 +1,4 @@
-import {planRecordConsumption} from './record-consumption.mjs';
+import {planRecordConsumption,planServiceGroupExpenses} from './record-consumption.mjs';
 import {planRecordSaleReversal} from './record-sale.mjs';
 
 const text=value=>String(value??'').trim();
@@ -43,10 +43,14 @@ export function createRecordStockPlanHandler(){
         data.push(part);
       }
       const {intent,facts,input}=JSON.parse(Buffer.concat(data).toString('utf8'));
-      if(!['save','post','delete'].includes(intent)||typeof facts?.record?.id!=='string'||
+      if(!['save','post','delete','group-prices'].includes(intent)||typeof facts?.record?.id!=='string'||
         !/^[a-f0-9]{64}$/.test(facts.stockVersion??'')||!Array.isArray(facts.items)||
         !Array.isArray(facts.events)||!Array.isArray(facts.payments)||!Array.isArray(facts.movements))
         throw Error('Некорректный запрос склада.');
+      if(intent==='group-prices'){
+        return send(res,200,{recordId:facts.record.id,stockVersion:facts.stockVersion,
+          consumptionGroupExpenses:planServiceGroupExpenses(facts,arr(facts.record.consumableTemplates),'posted')});
+      }
       if(intent==='delete'){
         return send(res,200,{...planRecordConsumption(facts,{}, {phase:'reverse'}),saleReturn:planRecordSaleReversal(facts)});
       }

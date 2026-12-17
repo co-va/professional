@@ -2027,7 +2027,7 @@ function stockSortOptions(level) {
   ];
 }
 
-function openStockControls(trigger, level, manufacturer, onChange, mode = 'sort', rowsProvider = null, grouping = null) {
+function openStockControls(trigger, level, manufacturer, onChange, mode = 'sort', rowsProvider = null, grouping = null, view = STOCK_VIEW) {
   const desktop=inventoryDesktop(trigger);
   const sortKey = level === 'manufacturers' ? 'manufacturersSort' : 'itemsSort';
   const isFilter = level === 'items' && mode === 'filter';
@@ -2045,7 +2045,7 @@ function openStockControls(trigger, level, manufacturer, onChange, mode = 'sort'
     ...stockFilterOptions(currentItems, extract).map(value => ({ value, label: value })),
   ];
   const supplierValues = item => stockSupplierNames(item);
-  let applied = { ...STOCK_VIEW.itemsFilters };
+  let applied = { ...view.itemsFilters };
   let draft = { ...applied };
   const fields = isFilter ? [
     select({label:'Значение', name:'inventoryType', value:draft.type,
@@ -2096,10 +2096,10 @@ function openStockControls(trigger, level, manufacturer, onChange, mode = 'sort'
     select({label:'Брутто, г', name:'inventoryFilterGrossWeight', value:draft.grossWeight, options:presenceOptions}),
   ].join('') : '';
   if(mode==='sort'){
-    inventoryDesktopSort(trigger,stockSortOptions(level),STOCK_VIEW[sortKey],value=>{saveInventorySortMode(sortKey,value);onChange?.();},grouping?{
+    inventoryDesktopSort(trigger,stockSortOptions(level),view[sortKey],value=>{if(view===STOCK_VIEW)saveInventorySortMode(sortKey,value);else view[sortKey]=value;onChange?.();},grouping?{
       items:[{label:'По группам',checked:grouping.groupGroups,data:'data-stock-group-groups',aria:'Группировать по группам'},
         {label:'По значениям',checked:grouping.groupValues,data:'data-stock-group-values',aria:'Группировать по значениям'}],
-      onChange:(index,checked)=>{grouping[index===0?'groupGroups':'groupValues']=checked;saveStockDesktopGrouping(grouping);onChange?.();}
+      onChange:(index,checked)=>{grouping[index===0?'groupGroups':'groupValues']=checked;if(view===STOCK_VIEW)saveStockDesktopGrouping(grouping);onChange?.();}
     }:null);
     return;
   }
@@ -2137,12 +2137,32 @@ function openStockControls(trigger, level, manufacturer, onChange, mode = 'sort'
   action.addEventListener('click',() => {
     const dirty = JSON.stringify(draft) !== JSON.stringify(applied);
     applied = dirty ? { ...draft } : emptyStockFilters();
-    STOCK_VIEW.itemsFilters = { ...applied };
-    STOCK_VIEW.itemsType = applied.type;
+    view.itemsFilters = { ...applied };
+    view.itemsType = applied.type;
     onChange?.();
     modalRoot.v2Close?.();
   });
   syncAction();
+}
+// Read-only stock selection shares Stock search, filters, order and grouping.
+export function createStockSelectionControls({root,manufacturer,items,levels,onChange}){
+  const view={itemsFilters:emptyStockFilters(),itemsType:'',itemsSort:STOCK_VIEW.itemsSort};
+  const grouping=readStockDesktopGrouping();
+  const desktop=inventoryDesktop(root);
+  return {
+    visible(query){
+      const needle=normalizedSearch(query);
+      return sortItems(items.filter(item=>
+        matchesType(item,view.itemsType,desktop)&&
+        matchesStockFilters(item,view.itemsFilters,getInventoryClassificationGroups(),getInventoryStorageLocations(),{exactType:desktop})&&
+        (!needle||itemSearchText(item).includes(needle))
+      ),view.itemsSort,desktop);
+    },
+    levels:()=>stockDisplayLevels(levels,grouping),
+    filtered:()=>hasStockFilters(view.itemsFilters),
+    filter:anchor=>openStockControls(anchor,'items',manufacturer,onChange,'filter',()=>items,grouping,view),
+    sort:anchor=>openStockControls(anchor,'items',manufacturer,onChange,'sort',()=>items,grouping,view),
+  };
 }
 function openManufacturerStock(root, manufacturer, groupContext = null) {
   // Each visit to a physical shelf opens in the explicit numerical order.

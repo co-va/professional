@@ -1,14 +1,21 @@
-import {inventoryDesktop,inventoryDesktopHeader,inventoryDesktopFilter,inventoryDesktopSort,inventoryTable,inventoryRowButton,bindInventoryTableRows} from './desktop.js';
+import {inventoryDesktop,inventoryDesktopHeader,inventoryDesktopFilter,inventoryDesktopSort,inventoryTable,inventoryRowButton,bindInventoryTableRows,applyInventoryTableHierarchy} from './desktop.js';
 import {
   actionBlock, button, compactButton, emptyState, escapeHtml, field,
-  list, modal, mountModal, page, select, workspaceHeaderContext,
+  modal, mountModal, page, select, setV2ZHeaderRows, workspaceHeaderContext,
 } from '../../ui/ui.js';
 import { apiRequest } from '../auth.js';
 import { getInventoryItems } from './data.js';
-import { loadInventory } from './service.js';
+import { loadInventory, loadInventoryCriteria } from './service.js';
 import { inventoryCriterionGroups } from './classification.js';
-import { renderStockBrandList, stockGroupedSections } from './stock-catalog.js';
+import { buildStockCatalogGroups, stockNestedCriteria } from './stock-catalog.js';
+import { createStockSelectionControls } from './inventory.js';
+import { inventoryDisplayBalance } from './stock-targets.js';
+import { canonicalInventoryUnit } from './stock-movement-quantity.js';
+import { consumptionGroupTotals } from './consumption-group-totals.js';
 import { compactCheck } from '../../ui/selection/check-list.js';
+import { moveDesktopQTool } from '../../ui/v2/z-layout.js';
+import { openActionDropdown } from '../../ui/selectors/action-dropdown.js';
+import { setSharedActionVisible } from '../../ui/page/page.js';
 
 const PATH = '/inventory/consumption-groups';
 const UNIT_OPTIONS = [
@@ -21,7 +28,20 @@ const UNIT_OPTIONS = [
 ];
 const text = value => String(value ?? '').trim();
 const quantityText = value => Number(value).toLocaleString('ru-RU', { maximumFractionDigits: 3 });
+const itemBalance = item => inventoryDisplayBalance(item);
+const itemBalanceLabel = item => item ? quantityText(itemBalance(item))+' '+(canonicalInventoryUnit(item.unit)||item.unit||'') : '—';
+const balanceTotal = items => {
+  const values=new Map();
+  for(const item of items){
+    const unit=canonicalInventoryUnit(item?.unit)||text(item?.unit);
+    if(unit)values.set(unit,(values.get(unit)||0)+itemBalance(item));
+  }
+  return [...values].map(([unit,value])=>quantityText(value)+' '+unit).join(' · ')||'—';
+};
 const money = value => Number(value).toLocaleString('ru-RU', { maximumFractionDigits: 2 }) + ' ₽';
+const balanceSummary = (totals,unit) => totals.quantity==null?'—':quantityText(totals.quantity)+' '+unit;
+const costSummary = (totals,unit) => totals.averageUnitCost==null?'—':money(totals.averageUnitCost)+'/'+unit;
+const costLabel = totals => totals.pricePartial?'Себестоимость единицы по позициям с известной ценой':'Средневзвешенная себестоимость единицы';
 
 async function request(path = '', method = 'GET', body = null) {
   const response = await apiRequest(PATH + path, {
@@ -54,220 +74,151 @@ export function consumptionGroupDraft(group = null) {
   };
 }
 
-function groupSubline(group) {
-  const count = (group.itemIds || []).length;
-  const countText = count + ' поз.';
-  const balance = group.physicalBalance == null ? '' :
-    ' · ' + quantityText(group.physicalBalance) + ' ' + group.unit;
-  return countText + balance;
+
+async function openGroupItemPicker(anchor, draft, onApply, onError) {
+  anchor.disabled=true;
+  let brands, criteria;
+  try {
+    await Promise.all([loadInventory(),loadInventoryCriteria().catch(()=>null)]);
+    const items=getInventoryItems().filter(item=>item.itemId&&item.name&&!item.archivedAt);
+    criteria=inventoryCriterionGroups();
+    brands=buildStockCatalogGroups(items,criteria);
+  } catch {
+    if(anchor.isConnected)onError('Склад недоступен.');
+    return;
+  } finally { anchor.disabled=false; }
+  if(!anchor.isConnected)return;
+  if(!brands.length){onError('Нет позиций на складе.');return;}
+  openActionDropdown(anchor,{label:'Производитель',options:brands.map(brand=>({
+    label:brand.name,action:()=>openGroupProductTable(brand,draft,stockNestedCriteria(criteria),onApply),
+  }))});
 }
 
-function openGroupItemPicker(draft, onApply) {
-  const panel = [
-    '<div data-consumption-group-chooser>',
-      '<p class="ui-list__secondary" data-consumption-picker-status></p>',
-      '<div data-consumption-picker-brand-list></div>',
-      '<div data-consumption-picker-items hidden>',
-        '<div class="ui-search-field">' +
-          field({ name:'consumptionItemSearch',type:'search',
-            placeholder:'Название, артикул, группа…' }) +
-        '</div>',
-        '<div class="ui-list__item">' +
-          compactCheck({ label:'Выбрать все', data:'data-consumption-picker-select-all',
-            aria:'Выбрать все позиции производителя' }) +
-        '</div>',
-        '<div data-consumption-picker-product-list></div>',
-      '</div>',
-    '</div>',
-    actionBlock(button('Применить', { data:'data-consumption-picker-apply' })),
-  ].join('');
-  const layer = mountModal(document.body, modal(panel, {
-    title:'Складские позиции', variant:'q', surface:'app', className:'inventory-consumption-picker',
-  }));
-  if (!layer) return null;
-  const brandHost = layer.querySelector('[data-consumption-picker-brand-list]');
-  const itemSection = layer.querySelector('[data-consumption-picker-items]');
-  const itemHost = layer.querySelector('[data-consumption-picker-product-list]');
-  const search = layer.querySelector('[name="consumptionItemSearch"]');
-  const selectAll = layer.querySelector('[data-consumption-picker-select-all]');
-  const status = layer.querySelector('[data-consumption-picker-status]');
-  const apply = layer.querySelector('[data-consumption-picker-apply]');
-  const actions = apply?.closest('.modal-actions');
-  const title = layer.querySelector('.v2-q-title');
-  const checked = new Set(draft.itemIds);
-  const initial = new Set(draft.itemIds);
-  let brand = null;
-  let allItems = [];
-  let criteria = [];
-  let renderedItems = [];
-
-  const sync = () => {
-    const changes = checked.size !== initial.size ||
-      [...checked].some(id => !initial.has(id));
-    if (actions) actions.hidden = !changes;
-    status.textContent = checked.size ? 'Выбрано: ' + checked.size : '';
-    status.hidden = checked.size === 0;
-    itemHost.querySelectorAll('[data-stock-item-check]').forEach(input => {
-      input.checked = checked.has(String(input.dataset.stockItemCheck));
-    });
-    itemHost.querySelectorAll('[data-stock-group-check]').forEach(input => {
-      const descendants = [...input.closest('.inventory-editor-panel')
-        .querySelectorAll('[data-stock-item-check]')];
-      const chosen = descendants.filter(child => child.checked).length;
-      input.checked = descendants.length > 0 && chosen === descendants.length;
-      input.indeterminate = chosen > 0 && chosen < descendants.length;
-    });
-    const chosenVisible = renderedItems.filter(item => checked.has(String(item.itemId))).length;
-    if (selectAll) {
-      selectAll.checked = renderedItems.length > 0 && chosenVisible === renderedItems.length;
-      selectAll.indeterminate = chosenVisible > 0 && chosenVisible < renderedItems.length;
-      selectAll.disabled = renderedItems.length === 0;
+function openGroupProductTable(brand,draft,levels,onApply) {
+  const desktop=inventoryDesktop(document.querySelector('[data-v2-app]'));
+  const allCheck=()=>compactCheck({data:'data-consumption-picker-all',aria:'Выбрать все показанные позиции'});
+  const panel=mountModal(document.body,modal([
+    '<div class="ui-header-query"><div class="ui-search-field">'+field({name:'consumptionItemSearch',type:'search',
+      aria:'Поиск товаров',placeholder:'Поиск',autocomplete:'off'})+'</div>'+
+      compactButton({kind:'filter',aria:'Фильтр',data:'data-consumption-picker-filter aria-pressed="false"'})+
+      compactButton({kind:'sort',aria:'Сортировка',data:'data-consumption-picker-sort'})+'</div>',
+    '<div class="ui-table-totals" data-table-totals-align="edges">'+(!desktop?allCheck():'')+
+      '<output data-consumption-picker-count aria-live="polite"></output>'+
+      '<output data-consumption-picker-balance aria-label="Общий остаток выбранных позиций"></output></div>',
+    '<div data-consumption-picker-list data-x-table-scroll></div>',
+    actionBlock(button('Применить',{data:'data-consumption-picker-apply'})),
+  ].join(''),{title:brand.name,surface:'app',variant:'x',xRole:'editor',className:'modal--table-sheet inventory-consumption-picker'}));
+  if(!panel)return;
+  const search=panel.querySelector('[name="consumptionItemSearch"]');
+  const list=panel.querySelector('[data-consumption-picker-list]');
+  const apply=panel.querySelector('[data-consumption-picker-apply]');
+  const total=panel.querySelector('[data-consumption-picker-count]');
+  const totalBalance=panel.querySelector('[data-consumption-picker-balance]');
+  const selectable=new Set(brand.items.filter(item=>itemBalance(item)>0).map(item=>String(item.itemId)));
+  const initial=new Set(draft.itemIds);
+  const selected=new Set(initial);
+  const expanded=new Map();
+  let rows=[],membership=new Map();
+  const controls=createStockSelectionControls({root:panel,manufacturer:brand.name,items:brand.items,levels,onChange:()=>render()});
+  const sync=()=>{
+    const all=panel.querySelector('[data-consumption-picker-all]');
+    const available=rows.filter(item=>selectable.has(String(item.itemId)));
+    const checked=available.filter(item=>selected.has(String(item.itemId))).length;
+    if(all){
+      all.checked=available.length>0&&checked===available.length;
+      all.indeterminate=checked>0&&checked<available.length;
+      all.disabled=available.length===0;
     }
-  };
-  const renderBrandItems = () => {
-    if (!brand) return;
-    const phrase = text(search.value).toLocaleLowerCase('ru-RU');
-    const rows = (brand.items || []).filter(item => !phrase ||
-      [item.name, item.catalogName, item.sku, item.barcode, item.category, item.productType]
-        .some(value => text(value).toLocaleLowerCase('ru-RU').includes(phrase)));
-    renderedItems = rows;
-    itemHost.innerHTML = rows.length
-      ? stockGroupedSections(rows, checked, undefined, criteria, { selectGroups:true })
-      : emptyState('Позиции не найдены','Измените поиск.');
-    const selectAllLabel = selectAll?.closest('.ui-compact-check')
-      ?.querySelector('.ui-compact-check__label');
-    if (selectAllLabel) selectAllLabel.textContent = phrase ? 'Выбрать найденные' : 'Выбрать все';
-    if (selectAll) selectAll.setAttribute('aria-label',
-      phrase ? 'Выбрать найденные позиции' : 'Выбрать все позиции производителя');
-    sync();
-  };
-  selectAll?.addEventListener('change', () => {
-    renderedItems.forEach(item => {
-      const id = String(item.itemId);
-      if (selectAll.checked) checked.add(id);
-      else checked.delete(id);
+    const selectedRows=brand.items.filter(item=>selected.has(String(item.itemId)));
+    total.textContent=rows.length+' / '+selectedRows.length;
+    total.setAttribute('aria-label','Позиций в списке: '+rows.length+'; выбрано: '+selectedRows.length);
+    totalBalance.textContent=balanceTotal(selectedRows);
+    list.querySelectorAll('[data-consumption-picker-group]').forEach(control=>{
+      const ids=(membership.get(control.dataset.consumptionPickerGroup)||[]).filter(id=>selectable.has(id));
+      control.disabled=ids.length===0;
+      const count=ids.filter(id=>selected.has(id)).length;
+      control.checked=ids.length>0&&count===ids.length;
+      control.indeterminate=count>0&&count<ids.length;
     });
-    sync();
-  });
-  itemHost.addEventListener('change', event => {
-    const groupCheck = event.target.closest('[data-stock-group-check]');
-    if (groupCheck) {
-      groupCheck.closest('.inventory-editor-panel')
-        ?.querySelectorAll('[data-stock-item-check]').forEach(input => {
-          const id = String(input.dataset.stockItemCheck);
-          if (groupCheck.checked) checked.add(id);
-          else checked.delete(id);
-        });
-      sync();
-      return;
-    }
-    const input = event.target.closest('[data-stock-item-check]');
-    if (!input) return;
-    const id = input.dataset.stockItemCheck;
-    if (input.checked) checked.add(id);
-    else checked.delete(id);
-    sync();
-  });
-  // An existing stock row keeps its visual form; clicking it toggles the
-  // adjacent check without opening an unrelated product card.
-  itemHost.addEventListener('click', event => {
-    const rowButton = event.target.closest('[data-stock-product]');
-    if (!rowButton) return;
-    const choice = rowButton.closest('.inventory-counterparty-product-row')
-      ?.querySelector('[data-stock-item-check]');
-    if (!choice) return;
-    choice.checked = !choice.checked;
-    choice.dispatchEvent(new Event('change', { bubbles:true }));
-  });
-  search.addEventListener('input', renderBrandItems);
-  // The existing Q back arrow navigates to the manufacturer list first.
-  // No oversized "Производители" button or competing navigation controls.
-  layer.addEventListener('click', event => {
-    if (!brand || !event.target.closest('[data-modal-close]')) return;
-    event.preventDefault();
-    event.stopImmediatePropagation();
-    showBrands();
-  }, true);
-
-  // Groups are discovered first, precisely as in Stock Z1.
-  const showBrands = () => {
-    brand = null;
-    renderedItems = [];
-    if (title) title.textContent = 'Складские позиции';
-    itemSection.hidden = true;
-    brandHost.hidden = false;
-    renderStockBrandList(brandHost, allItems, {
-      criteria,
-      onBrandOpen: next => {
-        brand = next;
-        if (title) title.textContent = next.name;
-        brandHost.hidden = true;
-        itemSection.hidden = false;
-        search.value = '';
-        renderBrandItems();
-      },
+    apply.disabled=selected.size===initial.size&&[...selected].every(id=>initial.has(id));
+  };
+  const render=()=>{
+    const query=text(search.value);
+    rows=controls.visible(query);
+    list.innerHTML=rows.length?inventoryTable(rows,[
+      {key:'select',narrow:true,width:36,header:allCheck,
+        render:item=>compactCheck({checked:selected.has(String(item.itemId)),disabled:!selectable.has(String(item.itemId)),aria:item.shortName||item.name,
+          data:'data-consumption-picker-item="'+escapeHtml(item.itemId)+'"'})},
+      {key:'name',label:'Наименование',render:item=>'<span'+(selectable.has(String(item.itemId))?'':' class="ui-list__secondary"')+'>'+
+        escapeHtml((Number(item.position)>0?item.position+' · ':'')+(item.shortName||item.name))+'</span>'+
+        (item.sku?'<small class="ui-list__secondary">'+escapeHtml(item.sku)+'</small>':'')},
+      {key:'balance',label:'Остаток',narrow:true,width:80,render:item=>escapeHtml(itemBalanceLabel(item))},
+    ],brand.name,{columnLayout:true,headerless:!desktop}):emptyState('Пустой список');
+    const filtered=Boolean(query)||controls.filtered();
+    membership=applyInventoryTableHierarchy(list,rows,controls.levels(),filtered?new Map():expanded,selected,{
+      rowSelector:'[data-consumption-picker-item]',rowId:control=>control.dataset.consumptionPickerItem,
+      groupAttribute:'data-consumption-picker-group',openAll:filtered,
     });
     sync();
   };
-
-  layer.querySelector('[data-consumption-picker-apply]')?.addEventListener('click', () => {
-    if (actions?.hidden) return;
-    const ordered = allItems.filter(item => checked.has(String(item.itemId))).map(item => String(item.itemId));
-    // Retain selections for archived / temporarily unavailable positions.
-    const retained = draft.itemIds.filter(id => checked.has(id) && !ordered.includes(id));
-    layer.v2Close?.();
-    onApply([...ordered, ...retained]);
+  const setSelected=(id,on)=>{if(on)selected.add(id);else selected.delete(id);};
+  panel.addEventListener('change',event=>{
+    const control=event.target;
+    if(control.matches('[data-consumption-picker-all]')){
+      list.querySelectorAll('[data-consumption-picker-item]').forEach(input=>{
+        if(input.disabled)return;
+        input.checked=control.checked;
+        setSelected(input.dataset.consumptionPickerItem,input.checked);
+      });
+    }else if(control.matches('[data-consumption-picker-group]')){
+      const ids=new Set(membership.get(control.dataset.consumptionPickerGroup)||[]);
+      list.querySelectorAll('[data-consumption-picker-item]').forEach(input=>{
+        if(input.disabled||!ids.has(input.dataset.consumptionPickerItem))return;
+        input.checked=control.checked;
+        setSelected(input.dataset.consumptionPickerItem,control.checked);
+      });
+    }else if(control.matches('[data-consumption-picker-item]')){
+      setSelected(control.dataset.consumptionPickerItem,control.checked);
+    }else return;
+    sync();
   });
-  const load = async () => {
-    try {
-      await loadInventory({ preferRecent:true });
-      if (!layer.isConnected) return;
-      allItems = getInventoryItems().filter(item => item.itemId && item.name);
-      criteria = inventoryCriterionGroups();
-      showBrands();
-      // The shared top-left Q close returns from the picker. Do not create a
-      // second navigation component or a replacement for Stock's grouping.
-    } catch (error) {
-      if (!layer.isConnected) return;
-      status.textContent = error instanceof Error ? error.message : 'Склад недоступен.';
-    }
-  };
-  status.textContent = 'Загружаем склад…';
-  if (actions) actions.hidden = true;
-  void load();
-  return layer;
+  search.addEventListener('input',render);
+  panel.querySelector('[data-consumption-picker-sort]').addEventListener('click',event=>controls.sort(event.currentTarget));
+  panel.querySelector('[data-consumption-picker-filter]').addEventListener('click',event=>controls.filter(event.currentTarget));
+  apply.addEventListener('click',()=>{
+    panel.v2Close?.();
+    onApply([...selected]);
+  });
+  render();
 }
 
 function openGroupEditor(current, onSaved) {
   const draft = consumptionGroupDraft(current);
   const panel = [
     '<div class="compact-form" data-consumption-group-form>',
-      field({ label:'Название', name:'consumptionGroupName',value:draft.name,
+      field({ aria:'Название группы', name:'consumptionGroupName',value:draft.name,
         placeholder:'Название группы',required:true }),
-      select({ label:'Единица расхода', name:'consumptionGroupUnit', value:draft.unit,
-        options:UNIT_OPTIONS }),
-      '<div class="inventory-consumption-group-items">',
-        '<div class="ui-list__item">',
-          '<strong class="ui-list__title">Складские позиции</strong>',
-          compactButton({ kind:'add', data:'data-consumption-group-pick',
-            aria:'Выбрать складские позиции' }),
-        '</div>',
-        '<div data-consumption-group-selected></div>',
-      '</div>',
+      '<div class="data-edit-row"><span class="data-edit-row__name">Единица расхода</span>'+
+        select({name:'consumptionGroupUnit',value:draft.unit,options:UNIT_OPTIONS,aria:'Единица расхода'})+'</div>',
+      '<div data-consumption-group-selected></div>',
       '<div class="form-error" role="alert" data-consumption-group-error></div>',
     '</div>',
+    button('+',{variant:'secondary',data:'data-consumption-group-pick aria-haspopup="menu" aria-expanded="false"',aria:'Добавить позиции'}),
     actionBlock(button('Применить', { data:'data-consumption-group-save' })),
   ].join('');
   const layer = mountModal(document.body, modal(panel, {
-    title:current?.name || 'Новая группа расхода', variant:'q',
+    title:'Группа расхода', titleVisible:false, variant:'q',
     surface:'app', className:'inventory-consumption-editor',
   }));
   if (!layer) return null;
   const name = layer.querySelector('[name="consumptionGroupName"]');
   const unit = layer.querySelector('[name="consumptionGroupUnit"]');
+  const pick = layer.querySelector('[data-consumption-group-pick]');
   const selected = layer.querySelector('[data-consumption-group-selected]');
   const save = layer.querySelector('[data-consumption-group-save]');
   const actions = save?.closest('.modal-actions');
+  moveDesktopQTool(pick,{compactHeader:true,toolsOnly:true});
+  const movedSave = moveDesktopQTool(save,{compactHeader:true,toolsOnly:true});
   const initialName = draft.name;
   const initialUnit = draft.unit;
   const initialIds = new Set(draft.itemIds);
@@ -276,26 +227,41 @@ function openGroupEditor(current, onSaved) {
       text(unit.value) !== initialUnit ||
       draft.itemIds.length !== initialIds.size ||
       draft.itemIds.some(id => !initialIds.has(id));
-    if (actions) actions.hidden = !changed;
+    if(actions)actions.hidden=!changed;
+    if(movedSave)setSharedActionVisible(save,changed);
   };
   name.addEventListener('input', syncSave);
-  unit.addEventListener('change', syncSave);
+  unit.addEventListener('change', () => renderSelection());
   const errorNode = layer.querySelector('[data-consumption-group-error]');
-  const options = () => new Map(getInventoryItems().map(item => [String(item.itemId), item]));
+  const options = () => new Map(getInventoryItems().filter(item=>!item.archivedAt).map(item => [String(item.itemId), item]));
 
   const renderSelection = () => {
     const stock = options();
-    selected.innerHTML = draft.itemIds.length
-      ? '<div class="ui-list ui-list--dense">' + draft.itemIds.map(id => {
-        const label = text(stock.get(id)?.name) || 'Недоступная позиция';
-        return '<div class="ui-list__item">' +
-          '<span class="ui-list__main"><span class="ui-list__title">' +
-          escapeHtml(label) + '</span></span>' +
-          compactButton({ kind:'remove', data:'data-consumption-group-remove="' +
-            escapeHtml(id) + '"', aria:'Убрать ' + label }) +
-        '</div>';
-      }).join('') + '</div>'
-      : '<p class="ui-list__secondary">Не выбраны</p>';
+    const rows=draft.itemIds.filter(id=>stock.has(id)).map(id=>{
+      const item=stock.get(id);
+      return {id,item,label:text(item.shortName||item.name)||'—'};
+    });
+    const scrollTop=selected.querySelector('[data-v2-body-scrollport]')?.scrollTop ?? 0;
+    const groupUnit=canonicalInventoryUnit(unit.value)||draft.unit;
+    const summary=consumptionGroupTotals(rows.map(row=>row.item),groupUnit);
+    const totals='<div class="ui-table-totals" data-table-totals-align="edges" data-consumption-group-totals>'+
+      '<output data-consumption-group-count aria-label="Позиций в группе">'+rows.length+' поз.</output>'+
+      '<output data-consumption-group-balance aria-label="'+(summary.quantityPartial?'Известный остаток':'Общий остаток')+'">'+
+      escapeHtml(balanceSummary(summary,groupUnit))+'</output>'+
+      '<output data-consumption-group-value aria-label="'+costLabel(summary)+'">'+
+      escapeHtml(costSummary(summary,groupUnit))+'</output></div>';
+    const estimated = current?.estimatedUse>0 && current.estimatedBalance!=null
+      ? '<tfoot><tr><td colspan="3">'+escapeHtml('Расчётный остаток: '+quantityText(current.estimatedBalance)+' '+current.unit)+'</td></tr></tfoot>' : '';
+    const rowText = (row,value) => row.item && itemBalance(row.item)===0
+      ? '<span class="ui-list__secondary">'+escapeHtml(value)+'</span>' : escapeHtml(value);
+    selected.innerHTML = rows.length ? totals+'<div data-v2-body-scrollport>'+inventoryTable(rows,[
+      {key:'name',label:'Наименование',render:row=>rowText(row,row.label)},
+      {key:'balance',label:'Остаток',narrow:true,width:80,render:row=>rowText(row,itemBalanceLabel(row.item))},
+      {key:'actions',label:'',narrow:true,width:44,render:row=>compactButton({kind:'remove',
+        data:'data-consumption-group-remove="'+escapeHtml(row.id)+'"',aria:'Убрать '+row.label})},
+    ],'Состав группы',{columnLayout:true,headerless:true}).replace('</table>',estimated+'</table>')+'</div>' : emptyState('Пустой список');
+    const scrollport=selected.querySelector('[data-v2-body-scrollport]');
+    if(scrollport)scrollport.scrollTop=scrollTop;
     syncSave();
   };
   selected.addEventListener('click', event => {
@@ -304,11 +270,12 @@ function openGroupEditor(current, onSaved) {
     draft.itemIds = draft.itemIds.filter(id => id !== target.dataset.consumptionGroupRemove);
     renderSelection();
   });
-  layer.querySelector('[data-consumption-group-pick]')?.addEventListener('click', () => {
-    openGroupItemPicker(draft, ids => {
+  pick.addEventListener('click', () => {
+    errorNode.textContent='';
+    void openGroupItemPicker(pick, draft, ids => {
       draft.itemIds = ids;
       renderSelection();
-    });
+    }, message=>{errorNode.textContent=message;});
   });
   // Do not wait for stock refresh just to open the editable group.
   void loadInventory({ preferRecent:true }).then(() => {
@@ -324,9 +291,10 @@ function openGroupEditor(current, onSaved) {
     save.disabled = true;
     errorNode.textContent = '';
     try {
+      const active=options();
       await request(draft.groupId ? '/' + encodeURIComponent(draft.groupId) : '',
         draft.groupId ? 'PUT' : 'POST',
-        { name:newName, unit:newUnit, itemIds:draft.itemIds });
+        { name:newName, unit:newUnit, itemIds:draft.itemIds.filter(id=>active.has(id)) });
       layer.v2Close?.();
       onSaved();
     } catch (error) {
@@ -344,39 +312,38 @@ export function renderConsumptionGroups(root) {
   root.innerHTML = page([
     workspaceHeaderContext({
       title:'Группы расхода',
-      c:desktop?null:{ label:'+',data:'data-consumption-group-add',aria:'Добавить группу расхода' },
     }),
     '<div data-consumption-groups-list'+(desktop?' data-inventory-desktop-table':'')+'></div>',
   ]);
   const host = root.querySelector('[data-consumption-groups-list]');
-  const header=desktop?inventoryDesktopHeader(root,'Группы расхода',field({name:'consumptionGroupsSearch',type:'search',placeholder:'Поиск',autocomplete:'off',data:'data-consumption-groups-search'}),[
+  const searchField=field({name:'consumptionGroupsSearch',type:'search',placeholder:'Поиск',autocomplete:'off',data:'data-consumption-groups-search'});
+  const header=desktop?inventoryDesktopHeader(root,'Группы расхода',searchField,[
     {kind:'filter',data:'data-consumption-groups-filter',aria:'Фильтр'},
     {kind:'sort',data:'data-consumption-groups-sort',aria:'Сортировка'},
     {label:'+',className:'v2-desktop-tool-primary',data:'data-consumption-group-add',aria:'Добавить группу расхода'},
-  ]):null;
-  let allGroups=[],filters={unit:'',balance:''},sort='name-asc';
+  ]):setV2ZHeaderRows(root,[
+    '<div class="ui-header-action-stack"><div class="ui-header-actions">'+
+      compactButton({kind:'add',data:'data-consumption-group-add',aria:'Добавить группу расхода'})+
+    '</div><div class="ui-header-query"><div class="ui-search-field">'+searchField+'</div>'+
+      compactButton({kind:'filter',data:'data-consumption-groups-filter',aria:'Фильтр'})+
+      compactButton({kind:'sort',data:'data-consumption-groups-sort',aria:'Сортировка'})+
+    '</div></div>',
+  ])[0];
+  let allGroups=[],summaries=new Map(),filters={unit:'',balance:''},sort='name-asc';
   const search=header?.querySelector('[data-consumption-groups-search]');
   const render=()=>{
       if(disposed||!host.isConnected)return;
       const query=text(search?.value).toLocaleLowerCase('ru');
-      const groups=desktop?allGroups.filter(group=>(!query||text(group.name).toLocaleLowerCase('ru').includes(query))&&(!filters.unit||group.unit===filters.unit)&&(!filters.balance||(filters.balance==='positive'?Number(group.physicalBalance)>0:group.physicalBalance!=null&&Number(group.physicalBalance)<=0))).sort((a,b)=>{
+      const groups=allGroups.filter(group=>(!query||text(group.name).toLocaleLowerCase('ru').includes(query))&&(!filters.unit||group.unit===filters.unit)&&(!filters.balance||(filters.balance==='positive'?summaries.get(group.groupId).quantity>0:summaries.get(group.groupId).quantity!=null&&summaries.get(group.groupId).quantity<=0))).sort((a,b)=>{
         const byName=text(a.name).localeCompare(text(b.name),'ru',{numeric:true});
         return sort==='name-desc'?-byName:sort==='count-desc'?(b.itemIds||[]).length-(a.itemIds||[]).length||byName:byName;
-      }):allGroups;
-      host.innerHTML = groups.length ? desktop?inventoryTable(groups,[
-        {key:'name',label:'Наименование',render:group=>inventoryRowButton(group.name,'data-consumption-group-open',group.groupId)},
+      });
+      host.innerHTML = groups.length ? inventoryTable(groups,[
+        {key:'name',label:'Группа',render:group=>inventoryRowButton(group.name,'data-consumption-group-open',group.groupId)},
         {key:'count',label:'Позиций',narrow:true,render:group=>String((group.itemIds||[]).length)},
-        {key:'unit',label:'Единица',narrow:true},
-        {key:'balance',label:'Остаток',narrow:true,render:group=>group.physicalBalance==null?'':escapeHtml(quantityText(group.physicalBalance))},
-        {key:'price',label:'Средняя стоимость',narrow:true,render:group=>group.averageUnitCost==null?'':escapeHtml(money(group.averageUnitCost)+'/'+group.unit)},
-      ],'Группы расхода'):list({ className:'ui-list--dense', items:groups.map(group => ({
-        title:group.name,
-        secondary:groupSubline(group),
-        right:group.averageUnitCost == null ? '' : money(group.averageUnitCost) + '/' + group.unit,
-        interactive:true,
-        data:'data-consumption-group-open="' + escapeHtml(group.groupId) + '"',
-        aria:'Открыть ' + group.name,
-      })) }) : emptyState('Групп пока нет','Создайте первую группу расхода кнопкой «+».');
+        {key:'balance',label:'Остаток',narrow:true,render:group=>escapeHtml(balanceSummary(summaries.get(group.groupId),group.unit))},
+        {key:'price',label:'Себест. за ед.',narrow:true,render:group=>'<span title="'+costLabel(summaries.get(group.groupId))+'">'+escapeHtml(costSummary(summaries.get(group.groupId),group.unit))+'</span>'},
+      ],'Группы расхода',{columnLayout:true}):allGroups.length?emptyState('Группы не найдены','Измените поиск или фильтр.'):emptyState('Групп пока нет','Создайте первую группу расхода кнопкой «+».');
       bindInventoryTableRows(host,'[data-consumption-group-open]',node=>{
         const group=groups.find(row=>String(row.groupId)===node.dataset.consumptionGroupOpen);
         if(group)openGroupEditor(group,()=>{if(!disposed)void refresh();});
@@ -385,9 +352,16 @@ export function renderConsumptionGroups(root) {
   const refresh=async()=>{
     host.innerHTML=emptyState('Загрузка','Загружаем группы расхода.');
     try{
-      const result=await request();
+      const [result,snapshot]=await Promise.all([request(),loadInventory({preferRecent:true})]);
       if(disposed||!host.isConnected)return;
-      allGroups=Array.isArray(result.groups)?result.groups:[];
+      // Only a successful warehouse read may exclude a removed position.
+      // No inventory or group writes happen when opening this list.
+      const stock=new Map(snapshot.items.filter(item=>!item.archivedAt).map(item=>[String(item.itemId),item]));
+      allGroups=(Array.isArray(result.groups)?result.groups:[]).map(group=>({...group,
+        itemIds:consumptionGroupDraft(group).itemIds.filter(id=>stock.has(id)),
+      }));
+      summaries=new Map(allGroups.map(group=>[group.groupId,
+        consumptionGroupTotals(group.itemIds.map(id=>stock.get(id)),group.unit)]));
       render();
     } catch (error) {
       if (disposed || !root.isConnected) return;
