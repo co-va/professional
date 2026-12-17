@@ -1629,11 +1629,13 @@ try {
   const checkUnitBox=async()=>{
     const [unitBox,plusBox]=await Promise.all([unitButton.boundingBox(),groupPickerButton.boundingBox()]);
     for(const size of [unitBox.width,unitBox.height])assert.ok(size>=30&&size<=40,'Unit fits a standard compact square');
+    assert.equal(await unitButton.locator('svg').count(),1,'The unit control is the shared settings icon');
     assert.ok(Math.abs((unitBox.y+unitBox.height/2)-(plusBox.y+plusBox.height/2))<2,'Unit and plus are on the same row');
   };
   await checkUnitBox();
   await unitButton.click();
   const unitMenu=page.getByRole('menu',{name:'Единица расхода',exact:true});
+  await unitMenu.getByRole('menuitem',{name:'✓ шт.',exact:true}).waitFor();
   await unitMenu.getByRole('menuitem',{name:'г',exact:true}).click();
   assert.equal(await unitButton.getAttribute('aria-label'),'Единица расхода: г');
   await groupSave.waitFor();

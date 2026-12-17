@@ -140,7 +140,7 @@ function openGroupEditor(current, onSaved) {
       '<div data-consumption-group-selected></div>',
       '<div class="form-error" role="alert" data-consumption-group-error></div>',
     '</div>',
-    compactButton({kind:'text',symbol:draft.unit,data:'data-consumption-group-unit aria-haspopup="menu" aria-expanded="false"',aria:'Единица расхода: '+draft.unit}),
+    compactButton({kind:'settings',data:'data-consumption-group-unit aria-haspopup="menu" aria-expanded="false" title="Единица расхода"',aria:'Единица расхода: '+draft.unit}),
     compactButton({kind:'add',data:'data-consumption-group-pick aria-haspopup="menu" aria-expanded="false"',aria:'Добавить позиции'}),
     actionBlock(button('Применить', { data:'data-consumption-group-save' })),
   ].join('');
@@ -176,11 +176,10 @@ function openGroupEditor(current, onSaved) {
   unit.addEventListener('click', () => openActionDropdown(unit,{
     label:'Единица расхода',
     options:UNIT_OPTIONS.map(option=>({
-      label:option.label,
+      label:option.value===draft.unit?'✓ '+option.label:option.label,
       attributes:{'data-consumption-unit-choice':option.value,'aria-current':String(option.value===draft.unit)},
       action:()=>{
         draft.unit=option.value;
-        unit.textContent=option.label;
         unit.setAttribute('aria-label','Единица расхода: '+option.label);
         syncSave();
       },
