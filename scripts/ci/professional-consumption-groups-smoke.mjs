@@ -31,3 +31,21 @@ assert.equal(view.physicalBalance,1000);
 assert.equal(view.estimatedBalance,880);
 assert.equal(view.estimatedUse,120);
 console.log('PASS per-procedure fallback, dated weighted cost, actual stock separation and repeat posting');
+
+import {consumptionGroupTotals} from '../../core/inventory/consumption-group-totals.js';
+const tube=(price,balance)=>({unit:'гр',receiptUnit:'шт.',consumeUnit:'г',grossWeight:100,tareWeight:15,
+  referencePrice:price,balance,baseUnitPrice:999});
+const pricedDyes=[tube(1075.25,85),tube(1389.75,85),tube(null,0)];
+const completeDyes=consumptionGroupTotals(pricedDyes,'г');
+assert.equal(completeDyes.quantity,170);
+assert.equal(completeDyes.averageUnitCost,14.5);
+assert.equal(completeDyes.pricePartial,false);
+const partialDyes=consumptionGroupTotals([...pricedDyes,tube(null,85),undefined],'г');
+assert.equal(partialDyes.quantity,255);
+assert.equal(partialDyes.averageUnitCost,14.5,'Unpriced grams cannot dilute the average');
+assert.equal(partialDyes.pricePartial,true);
+assert.equal(partialDyes.quantityPartial,true);
+const weightedDyes=consumptionGroupTotals([tube(1075.25,85),tube(1389.75,42.5)],'г');
+assert.ok(Math.abs(weightedDyes.averageUnitCost-(1075.25+1389.75/2)/127.5)<1e-8);
+assert.equal(consumptionGroupTotals([tube(0,85)],'г').averageUnitCost,0);
+console.log('PASS group cost shares stock-card purchase facts, uses mass weights and excludes unpriced grams from cost');

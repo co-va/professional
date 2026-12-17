@@ -1608,7 +1608,7 @@ try {
   const consumptionGroupsTable=page.locator('[data-consumption-groups-list] table');
   await consumptionGroupsTable.waitFor({state:'visible'});
   assert.equal(await consumptionGroupsTable.locator('tbody tr').count(),2);
-  assert.match(await consumptionGroupsTable.getByRole('row').filter({hasText:'Оксиды'}).textContent(),/150 г.*2,4 ₽\/г/);
+  assert.match(await consumptionGroupsTable.getByRole('row').filter({hasText:'Оксиды'}).textContent(),/120 г\*.*16 ₽\/г\*/);
   const consumptionSearch=page.locator('[data-consumption-groups-search]:visible');
   await consumptionSearch.fill('Оксиды');
   assert.equal(await consumptionGroupsTable.locator('tbody tr').count(),1);
@@ -1625,7 +1625,7 @@ try {
   const previousPickerPrice=smokeStock.items[0].baseUnitPrice;
   smokeStock.items[0].baseUnitPrice=3;
   smokeStock.items.push(...Array.from({length:600},(_,index)=>({itemId:'smoke-dye-'+index,
-    name:'Альфа '+index,manufacturer:'Тест',category:'Краситель',position:100+index,unit:'г',balance:100,baseUnitPrice:2})));
+    name:'Альфа '+index,manufacturer:'Тест',category:'Краситель',position:100+index,unit:'г',balance:100,receiptUnit:'шт.',grossWeight:100,tareWeight:0,referencePrice:200,baseUnitPrice:999})));
   smokeStock.items.push({itemId:'smoke-dye-empty',name:'Альфа пустой',manufacturer:'Тест',category:'Краситель',unit:'г',balance:0});
   await page.locator('[data-consumption-group-add]:visible').click();
   await consumptionEditor.waitFor();
@@ -1713,7 +1713,7 @@ try {
   const groupTotals=groupBody.locator('[data-consumption-group-totals]');
   assert.equal(await groupTotals.locator('[data-consumption-group-count]').textContent(),'22 поз.');
   assert.match(await groupTotals.locator('[data-consumption-group-balance]').textContent(),/2\s120 г\*/);
-  assert.match(await groupTotals.locator('[data-consumption-group-value]').textContent(),/4\s360 ₽\*/);
+  assert.match(await groupTotals.locator('[data-consumption-group-value]').textContent(),/2,79 ₽\/г\*/);
   const beforeScroll=(await groupTotals.boundingBox()).y;
   const groupScroll=groupBody.locator('[data-v2-body-scrollport]');
   await groupScroll.evaluate(node=>{node.scrollTop=node.scrollHeight;});
@@ -1721,8 +1721,8 @@ try {
   assert.ok(Math.abs((await groupTotals.boundingBox()).y-beforeScroll)<1,'Group totals stay visible while the composition scrolls');
   await groupBody.locator('[data-consumption-group-remove="smoke-stock-b"]').click();
   assert.equal(await groupTotals.locator('[data-consumption-group-count]').textContent(),'21 поз.');
-  assert.match(await groupTotals.locator('[data-consumption-group-value]').textContent(),/4\s360 ₽$/);
-  console.log('PASS: The mobile group keeps its count, physical mass and total cost above the scrolling composition');
+  assert.match(await groupTotals.locator('[data-consumption-group-value]').textContent(),/2,79 ₽\/г$/);
+  console.log('PASS: The mobile group keeps its count, physical mass and weighted unit cost above the scrolling composition');
   assert.equal(await groupPicker.locator('[data-consumption-group-remove]').count(),0);
   await consumptionEditor.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await consumptionEditor.waitFor({state:'hidden'});

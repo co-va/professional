@@ -1,41 +1,51 @@
-import { stockQuantityForUnit } from './stock-movement-quantity.js';
+import { canonicalInventoryUnit, stockQuantityForUnit } from './stock-movement-quantity.js';
+import { currentWarehouseQuote, physicalPricingItem } from './warehouse-pricing.js';
 
-// The editor previews the value of the current draft. It never writes stock
-// or replaces the authoritative accounting balances and costs.
+// Use the same purchase and net contents as the stock card. Only the same
+// priced quantities may contribute to either side of the weighted average.
 export function consumptionGroupTotals(items, unit) {
-  let quantity=0, value=0, measured=0, priced=0;
-  let quantityPartial=false, valuePartial=false;
+  unit=canonicalInventoryUnit(unit);
+  let quantity=0, pricedQuantity=0, value=0, measured=0;
+  let quantityPartial=false, pricePartial=false;
   for (const item of items) {
     if (!item || item.balance==null || item.balance==='' || !Number.isFinite(Number(item.balance))) {
-      quantityPartial=valuePartial=true;
+      quantityPartial=pricePartial=true;
       continue;
     }
     const balance=Number(item.balance);
     if (balance===0) {
       measured++;
-      priced++;
       continue;
     }
     let factor;
     try { factor=stockQuantityForUnit(item,1,unit,false); } catch { /* Missing conversion. */ }
     if (!Number.isFinite(factor) || factor<=0) {
-      quantityPartial=valuePartial=true;
+      quantityPartial=pricePartial=true;
       continue;
     }
     measured++;
-    quantity+=balance/factor;
-    const price=item.baseUnitPrice;
-    if (price==null || price==='' || !Number.isFinite(Number(price)) || Number(price)<0) {
-      valuePartial=true;
+    const amount=balance/factor;
+    quantity+=amount;
+    const costUnit=physicalPricingItem(item)?.accountingUnit;
+    let quote;
+    if(costUnit){
+      try {
+        const costFactor=stockQuantityForUnit(item,1,costUnit,false);
+        if(Number.isFinite(costFactor)&&costFactor>0)
+          quote=currentWarehouseQuote(item,Math.abs(balance)/costFactor,costUnit);
+      } catch { /* Missing conversion. */ }
+    }
+    if (quote?.amount==null || !Number.isFinite(quote.amount)) {
+      pricePartial=true;
       continue;
     }
-    priced++;
-    value+=balance*Number(price);
+    pricedQuantity+=amount;
+    value+=Math.sign(balance)*quote.amount;
   }
   return {
     quantity:measured ? quantity : null,
-    value:priced ? value : null,
+    averageUnitCost:pricedQuantity>0 ? value/pricedQuantity : null,
     quantityPartial,
-    valuePartial,
+    pricePartial,
   };
 }

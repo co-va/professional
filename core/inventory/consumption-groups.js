@@ -39,6 +39,9 @@ const balanceTotal = items => {
   return [...values].map(([unit,value])=>quantityText(value)+' '+unit).join(' · ')||'—';
 };
 const money = value => Number(value).toLocaleString('ru-RU', { maximumFractionDigits: 2 }) + ' ₽';
+const balanceSummary = (totals,unit) => totals.quantity==null?'—':quantityText(totals.quantity)+' '+unit+(totals.quantityPartial?'*':'');
+const costSummary = (totals,unit) => totals.averageUnitCost==null?'—':money(totals.averageUnitCost)+'/'+unit+(totals.pricePartial?'*':'');
+const costLabel = totals => totals.pricePartial?'Себестоимость единицы по позициям с известной ценой':'Средневзвешенная себестоимость единицы';
 
 async function request(path = '', method = 'GET', body = null) {
   const response = await apiRequest(PATH + path, {
@@ -237,14 +240,14 @@ function openGroupEditor(current, onSaved) {
     const rows=draft.itemIds.map(id=>({id,item:stock.get(id),label:text(stock.get(id)?.shortName||stock.get(id)?.name)||'Недоступная позиция'}));
     const scrollTop=selected.querySelector('[data-v2-body-scrollport]')?.scrollTop ?? 0;
     const groupUnit=canonicalInventoryUnit(unit.value)||draft.unit;
-    const {quantity,value,quantityPartial,valuePartial}=consumptionGroupTotals(rows.map(row=>row.item),groupUnit);
+    const summary=consumptionGroupTotals(rows.map(row=>row.item),groupUnit);
     const totals='<div class="ui-table-totals" data-table-totals-align="edges" data-consumption-group-totals>'+
       '<output data-consumption-group-count aria-label="Позиций в группе">'+rows.length+' поз.</output>'+
-      '<output data-consumption-group-balance aria-label="'+(quantityPartial?'Известный остаток':'Общий остаток')+'">'+
-      (quantity==null?'—':escapeHtml(quantityText(quantity)+' '+groupUnit)+(quantityPartial?'*':''))+'</output>'+
-      '<output data-consumption-group-value aria-label="'+(valuePartial?'Известная себестоимость':'Общая себестоимость')+'">'+
-      (value==null?'—':escapeHtml(money(value))+(valuePartial?'*':''))+'</output></div>'+
-      (quantityPartial||valuePartial?'<small class="ui-list__secondary">Не все данные доступны. * Сумма по известным данным.</small>':'');
+      '<output data-consumption-group-balance aria-label="'+(summary.quantityPartial?'Известный остаток':'Общий остаток')+'">'+
+      escapeHtml(balanceSummary(summary,groupUnit))+'</output>'+
+      '<output data-consumption-group-value aria-label="'+costLabel(summary)+'">'+
+      escapeHtml(costSummary(summary,groupUnit))+'</output></div>'+
+      (summary.quantityPartial||summary.pricePartial?'<small class="ui-list__secondary">* Итог по позициям с известными данными.</small>':'');
     const estimated = current?.estimatedUse>0 && current.estimatedBalance!=null
       ? '<tfoot><tr><td colspan="3">'+escapeHtml('Расчётный остаток: '+quantityText(current.estimatedBalance)+' '+current.unit)+'</td></tr></tfoot>' : '';
     const rowText = (row,value) => row.item && itemBalance(row.item)===0
@@ -323,20 +326,20 @@ export function renderConsumptionGroups(root) {
       compactButton({kind:'sort',data:'data-consumption-groups-sort',aria:'Сортировка'})+
     '</div></div>',
   ])[0];
-  let allGroups=[],filters={unit:'',balance:''},sort='name-asc';
+  let allGroups=[],summaries=new Map(),filters={unit:'',balance:''},sort='name-asc';
   const search=header?.querySelector('[data-consumption-groups-search]');
   const render=()=>{
       if(disposed||!host.isConnected)return;
       const query=text(search?.value).toLocaleLowerCase('ru');
-      const groups=allGroups.filter(group=>(!query||text(group.name).toLocaleLowerCase('ru').includes(query))&&(!filters.unit||group.unit===filters.unit)&&(!filters.balance||(filters.balance==='positive'?Number(group.physicalBalance)>0:group.physicalBalance!=null&&Number(group.physicalBalance)<=0))).sort((a,b)=>{
+      const groups=allGroups.filter(group=>(!query||text(group.name).toLocaleLowerCase('ru').includes(query))&&(!filters.unit||group.unit===filters.unit)&&(!filters.balance||(filters.balance==='positive'?summaries.get(group.groupId).quantity>0:summaries.get(group.groupId).quantity!=null&&summaries.get(group.groupId).quantity<=0))).sort((a,b)=>{
         const byName=text(a.name).localeCompare(text(b.name),'ru',{numeric:true});
         return sort==='name-desc'?-byName:sort==='count-desc'?(b.itemIds||[]).length-(a.itemIds||[]).length||byName:byName;
       });
       host.innerHTML = groups.length ? inventoryTable(groups,[
         {key:'name',label:'Группа',render:group=>inventoryRowButton(group.name,'data-consumption-group-open',group.groupId)},
         {key:'count',label:'Позиций',narrow:true,render:group=>String((group.itemIds||[]).length)},
-        {key:'balance',label:'Остаток',narrow:true,render:group=>group.physicalBalance==null?'—':escapeHtml(quantityText(group.physicalBalance)+' '+group.unit)},
-        {key:'price',label:'Себест. за ед.',narrow:true,render:group=>group.averageUnitCost==null?'—':escapeHtml(money(group.averageUnitCost)+'/'+group.unit)},
+        {key:'balance',label:'Остаток',narrow:true,render:group=>escapeHtml(balanceSummary(summaries.get(group.groupId),group.unit))},
+        {key:'price',label:'Себест. за ед.',narrow:true,render:group=>'<span title="'+costLabel(summaries.get(group.groupId))+'">'+escapeHtml(costSummary(summaries.get(group.groupId),group.unit))+'</span>'},
       ],'Группы расхода',{columnLayout:true}):allGroups.length?emptyState('Группы не найдены','Измените поиск или фильтр.'):emptyState('Групп пока нет','Создайте первую группу расхода кнопкой «+».');
       bindInventoryTableRows(host,'[data-consumption-group-open]',node=>{
         const group=groups.find(row=>String(row.groupId)===node.dataset.consumptionGroupOpen);
@@ -346,9 +349,12 @@ export function renderConsumptionGroups(root) {
   const refresh=async()=>{
     host.innerHTML=emptyState('Загрузка','Загружаем группы расхода.');
     try{
-      const result=await request();
+      const [result,snapshot]=await Promise.all([request(),loadInventory({preferRecent:true}).catch(()=>null)]);
       if(disposed||!host.isConnected)return;
       allGroups=Array.isArray(result.groups)?result.groups:[];
+      const stock=new Map((snapshot?.items||[]).map(item=>[String(item.itemId),item]));
+      summaries=new Map(allGroups.map(group=>[group.groupId,
+        consumptionGroupTotals((group.itemIds||[]).map(id=>stock.get(String(id))),group.unit)]));
       render();
     } catch (error) {
       if (disposed || !root.isConnected) return;
