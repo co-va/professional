@@ -10,6 +10,8 @@ import { inventoryCriterionGroups } from './classification.js';
 import { buildStockCatalogGroups, stockNestedCriteria } from './stock-catalog.js';
 import { createStockSelectionControls } from './inventory.js';
 import { inventoryDisplayBalance } from './stock-targets.js';
+import { canonicalInventoryUnit } from './stock-movement-quantity.js';
+import { consumptionGroupTotals } from './consumption-group-totals.js';
 import { compactCheck } from '../../ui/selection/check-list.js';
 import { moveDesktopQTool } from '../../ui/v2/z-layout.js';
 import { openActionDropdown } from '../../ui/selectors/action-dropdown.js';
@@ -27,11 +29,11 @@ const UNIT_OPTIONS = [
 const text = value => String(value ?? '').trim();
 const quantityText = value => Number(value).toLocaleString('ru-RU', { maximumFractionDigits: 3 });
 const itemBalance = item => inventoryDisplayBalance(item);
-const itemBalanceLabel = item => item ? quantityText(itemBalance(item))+' '+(item.unit||'') : '—';
+const itemBalanceLabel = item => item ? quantityText(itemBalance(item))+' '+(canonicalInventoryUnit(item.unit)||item.unit||'') : '—';
 const balanceTotal = items => {
   const values=new Map();
   for(const item of items){
-    const unit=text(item?.unit);
+    const unit=canonicalInventoryUnit(item?.unit)||text(item?.unit);
     if(unit)values.set(unit,(values.get(unit)||0)+itemBalance(item));
   }
   return [...values].map(([unit,value])=>quantityText(value)+' '+unit).join(' · ')||'—';
@@ -226,24 +228,33 @@ function openGroupEditor(current, onSaved) {
     if(movedSave)setSharedActionVisible(save,changed);
   };
   name.addEventListener('input', syncSave);
-  unit.addEventListener('change', syncSave);
+  unit.addEventListener('change', () => renderSelection());
   const errorNode = layer.querySelector('[data-consumption-group-error]');
   const options = () => new Map(getInventoryItems().map(item => [String(item.itemId), item]));
 
   const renderSelection = () => {
     const stock = options();
     const rows=draft.itemIds.map(id=>({id,item:stock.get(id),label:text(stock.get(id)?.shortName||stock.get(id)?.name)||'Недоступная позиция'}));
-    const totals='<div class="ui-table-totals" data-table-totals-align="edges"><output>'+
-      rows.length+' поз.</output><output aria-label="Общий остаток выбранных позиций">'+
-      escapeHtml(balanceTotal(rows.map(row=>row.item)))+'</output></div>';
+    const scrollTop=selected.querySelector('[data-v2-body-scrollport]')?.scrollTop ?? 0;
+    const groupUnit=canonicalInventoryUnit(unit.value)||draft.unit;
+    const {quantity,value,quantityPartial,valuePartial}=consumptionGroupTotals(rows.map(row=>row.item),groupUnit);
+    const totals='<div class="ui-table-totals" data-table-totals-align="edges" data-consumption-group-totals>'+
+      '<output data-consumption-group-count aria-label="Позиций в группе">'+rows.length+' поз.</output>'+
+      '<output data-consumption-group-balance aria-label="'+(quantityPartial?'Известный остаток':'Общий остаток')+'">'+
+      (quantity==null?'—':escapeHtml(quantityText(quantity)+' '+groupUnit)+(quantityPartial?'*':''))+'</output>'+
+      '<output data-consumption-group-value aria-label="'+(valuePartial?'Известная себестоимость':'Общая себестоимость')+'">'+
+      (value==null?'—':escapeHtml(money(value))+(valuePartial?'*':''))+'</output></div>'+
+      (quantityPartial||valuePartial?'<small class="ui-list__secondary">Не все данные доступны. * Сумма по известным данным.</small>':'');
     const estimated = current?.estimatedUse>0 && current.estimatedBalance!=null
       ? '<tfoot><tr><td colspan="3">'+escapeHtml('Расчётный остаток: '+quantityText(current.estimatedBalance)+' '+current.unit)+'</td></tr></tfoot>' : '';
-    selected.innerHTML = rows.length ? totals+inventoryTable(rows,[
+    selected.innerHTML = rows.length ? totals+'<div data-v2-body-scrollport>'+inventoryTable(rows,[
       {key:'name',label:'Наименование',render:row=>escapeHtml(row.label)},
       {key:'balance',label:'Остаток',narrow:true,width:80,render:row=>escapeHtml(itemBalanceLabel(row.item))},
       {key:'actions',label:'',narrow:true,width:44,render:row=>compactButton({kind:'remove',
         data:'data-consumption-group-remove="'+escapeHtml(row.id)+'"',aria:'Убрать '+row.label})},
-    ],'Состав группы',{columnLayout:true,headerless:true}).replace('</table>',estimated+'</table>') : emptyState('Пустой список');
+    ],'Состав группы',{columnLayout:true,headerless:true}).replace('</table>',estimated+'</table>')+'</div>' : emptyState('Пустой список');
+    const scrollport=selected.querySelector('[data-v2-body-scrollport]');
+    if(scrollport)scrollport.scrollTop=scrollTop;
     syncSave();
   };
   selected.addEventListener('click', event => {

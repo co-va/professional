@@ -1622,8 +1622,10 @@ try {
   const previousPickerCategories=smokeStock.items.map(item=>item.category);
   smokeStock.items.forEach(item=>{item.category='Краситель';});
   const basePickerItemCount=smokeStock.items.length;
+  const previousPickerPrice=smokeStock.items[0].baseUnitPrice;
+  smokeStock.items[0].baseUnitPrice=3;
   smokeStock.items.push(...Array.from({length:600},(_,index)=>({itemId:'smoke-dye-'+index,
-    name:'Альфа '+index,manufacturer:'Тест',category:'Краситель',position:100+index,unit:'г',balance:100})));
+    name:'Альфа '+index,manufacturer:'Тест',category:'Краситель',position:100+index,unit:'г',balance:100,baseUnitPrice:2})));
   smokeStock.items.push({itemId:'smoke-dye-empty',name:'Альфа пустой',manufacturer:'Тест',category:'Краситель',unit:'г',balance:0});
   await page.locator('[data-consumption-group-add]:visible').click();
   await consumptionEditor.waitFor();
@@ -1700,19 +1702,34 @@ try {
   assert.ok(Math.abs((await pickerCounter.boundingBox()).y-counterY)<1,'The counter does not scroll with the rows');
   await scrollRegion.evaluate(node=>{node.scrollTop=0;});
   await groupPicker.locator('[data-consumption-picker-item="smoke-stock-a"]').check();
+  for(let i=0;i<20;i++) await groupPicker.locator('[data-consumption-picker-item="smoke-dye-'+i+'"]').check();
   await groupPicker.locator('[name="consumptionItemSearch"]').fill('оксидант');
   await groupPicker.locator('[data-consumption-picker-item="smoke-stock-b"]').check();
   await groupPicker.locator('[data-consumption-picker-apply]').click();
   await groupPicker.waitFor({state:'detached'});
-  assert.equal(await groupBody.locator('tbody tr').count(),2);
+  assert.equal(await groupBody.locator('tbody tr').count(),22);
   assert.equal(await groupBody.locator('thead').count(),0,'Group composition shows only rows');
-  assert.equal(await groupBody.locator('[data-consumption-group-remove]').count(),2);
+  assert.equal(await groupBody.locator('[data-consumption-group-remove]').count(),22);
+  const groupTotals=groupBody.locator('[data-consumption-group-totals]');
+  assert.equal(await groupTotals.locator('[data-consumption-group-count]').textContent(),'22 поз.');
+  assert.match(await groupTotals.locator('[data-consumption-group-balance]').textContent(),/2\s120 г\*/);
+  assert.match(await groupTotals.locator('[data-consumption-group-value]').textContent(),/4\s360 ₽\*/);
+  const beforeScroll=(await groupTotals.boundingBox()).y;
+  const groupScroll=groupBody.locator('[data-v2-body-scrollport]');
+  await groupScroll.evaluate(node=>{node.scrollTop=node.scrollHeight;});
+  assert.ok(await groupScroll.evaluate(node=>node.scrollTop>0));
+  assert.ok(Math.abs((await groupTotals.boundingBox()).y-beforeScroll)<1,'Group totals stay visible while the composition scrolls');
+  await groupBody.locator('[data-consumption-group-remove="smoke-stock-b"]').click();
+  assert.equal(await groupTotals.locator('[data-consumption-group-count]').textContent(),'21 поз.');
+  assert.match(await groupTotals.locator('[data-consumption-group-value]').textContent(),/4\s360 ₽$/);
+  console.log('PASS: The mobile group keeps its count, physical mass and total cost above the scrolling composition');
   assert.equal(await groupPicker.locator('[data-consumption-group-remove]').count(),0);
   await consumptionEditor.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await consumptionEditor.waitFor({state:'hidden'});
   console.log('PASS: Mobile consumption group uses the compact header, manufacturer menu and X table with group selection, filter and sort');
   groupPickerFixture=false;
   smokeStock.items.length=basePickerItemCount;
+  smokeStock.items[0].baseUnitPrice=previousPickerPrice;
   smokeStock.items.forEach((item,index)=>{item.category=previousPickerCategories[index];});
   await openMobileWarehouseSection('orders');
   {
