@@ -449,8 +449,8 @@ export function openFinanceArticlesQ(root, {onSaved=()=>{}}={}) {
     +field({name:'articleSearch',type:'search',placeholder:'Поиск',autocomplete:'off',value:'',data:'data-article-search'})
     +compactButton({kind:'filter',data:'data-article-filter title="Фильтр" aria-haspopup="dialog" aria-pressed="false"'})
     +compactButton({kind:'sort',data:'data-article-sort title="Сортировка" aria-haspopup="dialog" aria-pressed="false"'})+'</div>'
-    +'<div class="ui-table-totals">'+counter+addControl+'</div>')
-    +'<div data-finance-article-list></div>'
+    +'<div><div class="ui-table-totals">'+counter+addControl+'</div>')
+    +'<div data-finance-article-list></div>'+(desktop?'':'</div>')
     +(desktop?addControl:button(BULK_ICON,{variant:'secondary',data:'data-article-edit aria-pressed="false"',aria:'Редактор'})
     +button('Сохранить',{className:'desktop-q-h-action',data:'data-article-header-save hidden'})
     +'<p class="form-error" role="alert" data-article-directory-error hidden></p>'),
