@@ -273,6 +273,7 @@ try {
   // All account calls are synthetic. Never send a real token or mutate Core.
   const smokeWallets=Array.from({length:6},(_,i)=>({id:'smoke-wallet-'+i,name:'Тестовый кошелёк '+(i+1),photo:''}));
   // Dedicated inventory fixture. No real account data or Core writes.
+  let groupPickerFixture=false;
   const smokeStock={items:[
     {itemId:'smoke-stock-a',name:'Тестовый краситель',manufacturer:'Тест',code:'CHI-BL-2026-454RUS',unit:'г',balance:120,position:1,supplier:'Тестовый контрагент',minStock:1,targetStock:3,canConsume:true,receiptUnit:'шт.',consumeUnit:'г',containerCount:2,packageQuantity:60,grossWeight:70,tareWeight:10,conversionRules:[{unit:'шт.',stockPerUnit:60}],consumeQuantity:1,primaryOfferId:'smoke-cost-offer',basePriceSource:'primary-offer',basePrice:960,baseUnitPrice:null,consumeUnitPrice:null,supplierOffers:[{offerId:'smoke-cost-offer',supplier:'Тестовый контрагент',counterpartyId:'smoke-company',catalogItemId:'smoke-cost-catalog',supplierSku:'SMOKE-COST',effectivePrice:960,unitsPerOffer:null}],locationBalances:[{locationId:'smoke-storage',balance:120}]},
     {itemId:'smoke-stock-b',name:'Тестовый оксидант',manufacturer:'Тест',unit:'мл',balance:200,position:2,supplier:'Второй контрагент',minStock:2,targetStock:4,canConsume:false,consumeUnit:'мл',locationBalances:[{locationId:'smoke-storage',balance:200}]}
@@ -531,6 +532,8 @@ try {
       if(url.pathname.endsWith('/business-state/records')&&r.request().method()==='GET'){
         return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({records:previewRecords(),recordEvents:priceRecordEvents()})});
       }
+      if(groupPickerFixture&&url.pathname.endsWith('/inventory/criteria')&&r.request().method()==='GET')
+        return r.fulfill({status:200,json:{groups:[{id:'manufacturer',name:'Производитель',legacyField:'manufacturer'},{id:'category',name:'Группа',legacyField:'category',values:[{id:'Краситель',name:'Краситель'}]}]}});
       if(url.pathname.includes('/inventory/criteria')&&r.request().method()!=='GET')criteriaWrites.push(r.request().method());
       if(url.pathname.endsWith('/inventory/counterparties/smoke-company/catalog/link-codes')&&r.request().method()==='POST'){
         const {links}=r.request().postDataJSON();supplierCodeWrites.push(...links);
@@ -1601,6 +1604,9 @@ try {
     if(!await shell.evaluate(node=>node.classList.contains('is-e-open')))await shell.locator('[data-v2-root-item="inventory"]').click({timeout:15000});
     await shell.locator('[data-v2-secondary-item="'+section+'"]').click({timeout:15000});
   };
+  groupPickerFixture=true;
+  const previousPickerCategories=smokeStock.items.map(item=>item.category);
+  smokeStock.items.forEach(item=>{item.category='Краситель';});
   await openMobileWarehouseSection('consumption-groups');
   const consumptionGroupsTable=page.locator('[data-consumption-groups-list] table');
   await consumptionGroupsTable.waitFor({state:'visible'});
@@ -1645,6 +1651,25 @@ try {
   await groupPicker.locator('table').waitFor();
   assert.ok(await groupPicker.evaluate(node=>Boolean(node.closest('[data-v2-x-role="picker"]'))));
   assert.equal(await page.locator('.inventory-consumption-editor').count(),1);
+  await groupPicker.getByRole('button',{name:'Сортировка',exact:true}).click();
+  await page.locator('[data-inventory-sort-choice="name-desc"]:visible').click();
+  assert.equal(await groupPicker.locator('tbody [data-consumption-picker-item]').first().getAttribute('data-consumption-picker-item'),'smoke-stock-b');
+  await groupPicker.getByRole('button',{name:'Фильтр',exact:true}).click();
+  const groupFilter=page.locator('.people-filter-popup:visible');
+  await groupFilter.locator('[data-ui-select-trigger]').last().click();
+  await page.locator('[data-ui-select-option][data-value="included"]:visible').click();
+  assert.equal(await groupPicker.locator('tbody [data-consumption-picker-item]').count(),0);
+  await groupFilter.locator('[data-inventory-filter-clear]').click();
+  await groupFilter.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  const dyeGroup=groupPicker.locator('tr').filter({has:groupPicker.locator('summary').filter({hasText:'Краситель'})});
+  const groupControl=dyeGroup.locator('[data-consumption-picker-group]');
+  const groupDetails=dyeGroup.locator('details');
+  if(await groupDetails.evaluate(node=>node.open))await groupDetails.locator('summary').click();
+  await groupControl.check();
+  assert.equal(await groupPicker.locator('tbody [data-consumption-picker-item]:checked').count(),2,'One check selects the entire collapsed stock group');
+  await groupControl.uncheck();
+  assert.equal(await groupPicker.locator('tbody [data-consumption-picker-item]:checked').count(),0);
+  await groupDetails.locator('summary').click();
   await groupPicker.locator('[data-consumption-picker-item="smoke-stock-a"]').check();
   await groupPicker.locator('[name="consumptionItemSearch"]').fill('оксидант');
   await groupPicker.locator('[data-consumption-picker-item="smoke-stock-b"]').check();
@@ -1654,7 +1679,9 @@ try {
   assert.equal(await groupBody.locator('thead').count(),0,'Group composition shows only rows');
   await consumptionEditor.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await consumptionEditor.waitFor({state:'hidden'});
-  console.log('PASS: Mobile consumption group uses the compact header, manufacturer menu and X table with multi-selection');
+  console.log('PASS: Mobile consumption group uses the compact header, manufacturer menu and X table with group selection, filter and sort');
+  groupPickerFixture=false;
+  smokeStock.items.forEach((item,index)=>{item.category=previousPickerCategories[index];});
   await openMobileWarehouseSection('orders');
   {
     const {default:ExcelJS}=await import('exceljs');
