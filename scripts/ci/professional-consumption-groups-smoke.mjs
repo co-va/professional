@@ -68,3 +68,23 @@ const fallbackPlan=plan([line('colour','c',20)],'posted',fallbackFacts);
 assert.equal(fallbackPlan.movements[0].lines[0].unitCost,4);
 assert.equal(fallbackPlan.recipe.consumptionGroupExpenses[0].unitCost,4);
 console.log('PASS new concrete and group expenses take the last known price only without an applicable period');
+
+import {planWarehouseTimeline} from '../../backend/inventory/warehouse-timeline-plan.mjs';
+const onArrival=planWarehouseTimeline({
+  item:{unit:'г',receiptUnit:'шт.',grossWeight:100,tareWeight:15,referencePrice:850},
+  today:'2026-03-01',expenseFacts:[
+    {id:'missing',recordDate:'2026-02-01',quantity:10,costKnown:false,unitCost:0,amount:0},
+    {id:'already-known',recordDate:'2026-02-01',quantity:10,costKnown:true,unitCost:8,amount:80},
+    {id:'genuine-zero',recordDate:'2026-02-01',quantity:10,costKnown:true,unitCost:0,amount:0},
+  ],
+});
+assert.deepEqual(onArrival.lines,[
+  {id:'missing',unitCost:10,amount:100},
+  {id:'already-known',unitCost:8,amount:80},
+  {id:'genuine-zero',unitCost:0,amount:0},
+]);
+const initiallyUnpriced={...facts,record:{...facts.record,consumptionGroupExpenses:[{
+  procedureId:'cut',groupId:'shampoo',name:'Шампуни',unit:'г',quantity:120,unitCost:null,amount:null,
+}]}};
+assert.equal(plan([line('colour','c',20)],'posted',initiallyUnpriced).recipe.consumptionGroupExpenses[0].amount,288);
+console.log('PASS newly known prices fill missing expenses without replacing earlier known or zero costs');

@@ -79,7 +79,8 @@ export function planServiceGroupExpenses(facts,templates,phase){
       if(seen.has(identity)||!groupId||!unit||!(quantity>0)||quantity>=100000000||!group&&!saved.length)continue;
       if(!saved.length&&canonicalInventoryUnit(group.unit)!==unit)continue;
       seen.add(identity);
-      const unitCost=saved.length?norm.unitCost??null:rates.get(groupId)??null;
+      const matchingGroup=group&&canonicalInventoryUnit(group.unit)===unit;
+      const unitCost=(saved.length?norm.unitCost:null)??(matchingGroup?rates.get(groupId)??null:null);
       if(!date||!Number.isFinite(date.getTime()))throw Error('Дата записи не определена.');
       rows.push({procedureId,groupId,name:text(saved.length?norm.name:group.name).slice(0,120),unit,quantity,unitCost,occurredAt:date.toISOString(),
         amount:unitCost===null?null:Math.round(unitCost*quantity*100)/100});
