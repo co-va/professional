@@ -1698,7 +1698,7 @@ try {
   await groupDetails.locator('summary').click();
   const scrollRegion=groupPicker.locator('[data-x-table-scroll]');
   await checkFooter();
-  const scrollGeometry=await scrollRegion.evaluate(async node=>{
+  const groupPickerScrollGeometry=await scrollRegion.evaluate(async node=>{
     const sheet=node.closest('.inventory-consumption-picker');
     const counter=sheet.querySelector('[data-consumption-picker-count]');
     const footer=sheet.querySelector('[data-consumption-picker-apply]');
@@ -1711,9 +1711,9 @@ try {
     await nextFrame();
     return {before,after:heights(),scrollTop:node.scrollTop,ratio:node.scrollHeight/node.clientHeight};
   });
-  assert.ok(scrollGeometry.ratio>5&&scrollGeometry.scrollTop>0,'600 items scroll inside the table region');
-  assert.ok(Math.abs(scrollGeometry.after[1]-scrollGeometry.before[1])<1,'Apply does not scroll with the table');
-  assert.ok(Math.abs(scrollGeometry.after[0]-scrollGeometry.before[0])<1,'The counter does not scroll with the rows');
+  assert.ok(groupPickerScrollGeometry.ratio>5&&groupPickerScrollGeometry.scrollTop>0,'600 items scroll inside the table region');
+  assert.ok(Math.abs(groupPickerScrollGeometry.after[1]-groupPickerScrollGeometry.before[1])<1,'Apply does not scroll with the table');
+  assert.ok(Math.abs(groupPickerScrollGeometry.after[0]-groupPickerScrollGeometry.before[0])<1,'The counter does not scroll with the rows');
   await checkFooter();
   await scrollRegion.evaluate(node=>{node.scrollTop=0;});
   await groupPicker.locator('[data-consumption-picker-item="smoke-stock-a"]').check();
