@@ -6,7 +6,7 @@ import { moveDesktopQTool } from '../../ui/v2/z-layout.js';
 import { HISTORY_ICON } from '../../ui/buttons/index.js';
 import { apiRequest } from '../auth.js';
 import { getInventoryItems } from '../inventory/data.js';
-import { loadInventory, quoteInventoryConsumption } from '../inventory/service.js';
+import { loadInventory, loadInventoryConsumptionPricing, quoteInventoryConsumption } from '../inventory/service.js';
 import { getRecords } from '../record/index.js';
 import { procedureConsumableUnit } from '../service/procedures/consumables.js';
 import { selectionTrigger } from '../../ui/selectors/index.js';
@@ -84,7 +84,8 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
   }));
   const hasActual = () => data.some(service => service.groups.some(group => actualItems(group).length));
   let expenseNote = typeof record.consumablesNote === 'string' ? record.consumablesNote : '';
-  let saved = hasActual() || Boolean(expenseNote);
+  let estimatedGroups=Array.isArray(record.consumptionGroupExpenses)?clone(record.consumptionGroupExpenses):[];
+  let saved = hasActual() || Boolean(expenseNote) || estimatedGroups.length>0;
   let editing = !saved;
   let historySelected = false;
   const ensureNewRecipe = () => {
@@ -109,6 +110,7 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
   // New expenses start empty. Other visits are copied only after explicit selection.
   const historyExpenses = savedExpensesForClient(record,getRecords(),new Set(data.map(service=>text(service.id))));
   const panel = '<label class="field record-expense-note"><textarea rows="1" placeholder="Примечание" aria-label="Примечание" data-record-expense-note></textarea></label>' +
+    '<p class="ui-list__secondary" data-record-expense-copied-draft role="status" hidden></p>' +
     '<div class="ui-table-totals" data-table-totals-align="end"><output data-record-consumption-count aria-label="Количество позиций">0</output></div><div data-record-consumption-services></div><div data-record-consumption-costs></div>' +
     '<div class="form-error" role="alert" data-record-consumption-error></div>' +
     button('Редактировать', { variant: 'outline', data: 'data-record-consumption-action' }) +
@@ -120,6 +122,7 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
   const count = layer.querySelector('[data-record-consumption-count]');
   const action = layer.querySelector('[data-record-consumption-action]');
   const error = layer.querySelector('[data-record-consumption-error]');
+  const copiedDraftNotice=layer.querySelector('[data-record-expense-copied-draft]');
   const noteField = layer.querySelector('[data-record-expense-note]');
   noteField.value=expenseNote;
   const fitNote=()=>{
@@ -139,7 +142,7 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
   moveDesktopQTool(historyAction,{compactHeader:true,titleBelow:true});
   let busy = false;
   let loaded = false;
-  let priceSources=new Map(),costMap=new Map(),costSignature='',costRevision=0,costStatus='idle';
+  let priceSources=new Map(),costMap=new Map(),costSignature='',costRevision=0,costStatus='idle',pricingRequest=null;
   const stock = () => new Map(getInventoryItems().map(item => [text(item.itemId), item]));
   const draft = () => data.map(({ id, groups }) => ({ procedureId: id,
     groups: groups.map(group => ({ ...group, items: actualItems(group) })),
@@ -154,6 +157,9 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
     action.disabled = busy;
     historyAction.disabled = busy || !historyExpenses.length || !data.length;
     noteField.readOnly = busy || !editing;
+    copiedDraftNotice.hidden=!(historySelected&&editing);
+    const notice=copiedDraftNotice.hidden?'':'Из истории. Проверьте граммы перед применением.';
+    if(copiedDraftNotice.textContent!==notice)copiedDraftNotice.textContent=notice;
     fitNote();
     updateCostLabels();
     requestCosts();
@@ -169,6 +175,9 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
     return entries;
   }
   function updateCostLabels(){
+    layer.querySelectorAll('[data-record-draft-cost]').forEach(node=>{
+      node.innerHTML=expenseCostMarkup([costMap.get(node.dataset.recordDraftCost)]);
+    });
     layer.querySelectorAll('[data-record-consumption-cost]').forEach(node=>{
       const si=Number(node.dataset.recordConsumptionCost),service=data[si];
       if(!service)return;
@@ -187,7 +196,13 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
     updateCostLabels();
     if(!entries.length)return;
     const rows=entries.map(({itemId,unit,quantity})=>({itemId,unit,quantity:quantity===''?null:quantity}));
-    void quoteInventoryConsumption(date,rows).then(quotes=>{
+    const ids=[...new Set(rows.map(row=>row.itemId))].sort(),pricingKey=JSON.stringify(ids);
+    if(pricingRequest?.key!==pricingKey){
+      const request={key:pricingKey,promise:loadInventoryConsumptionPricing(ids)};
+      pricingRequest=request;
+      void request.promise.catch(()=>{if(pricingRequest===request)pricingRequest=null;});
+    }
+    void pricingRequest.promise.then(pricing=>quoteInventoryConsumption(date,rows,pricing)).then(quotes=>{
       if(!layer.isConnected||revision!==costRevision)return;
       costMap=recordExpenseViewCosts(entries,quotes);
       priceSources=new Map(entries.map((entry,i)=>[entry.k,quotes[i]?.itemId===entry.itemId?quotes[i]:null]));
@@ -309,20 +324,24 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
     closeChooser();
     disposeReorders.forEach(dispose=>dispose());disposeReorders=[];
     const items=stock();
-    const viewCost=editing?null:costMap;
+    const viewCost=costMap;
     const makeRow=(row,si,gi,ri,norm=false)=>{
       const item=items.get(text(row.itemId));
       return {row,si,gi,ri,norm,k:si+':'+gi+':'+ri,
         title:!text(row.itemId)?'Выбрать продукт':item?.name||(loaded?'Товар недоступен':'…'),
         unit:row.unit||(item?procedureConsumableUnit(item):''),cost:viewCost?.get(si+':'+gi+':'+ri)??null};
     };
-    const groups=data.map((service,si)=>({
+    const groups=data.map((service,si)=>{
+      const estimated=service.groups.some(g=>actualItems(g).length)?[]:estimatedGroups.filter(row=>text(row.procedureId)===text(service.id));
+      return ({
       key:service,kind:'service',level:'group',name:service.name,si,rows:[],
       children:[
+        ...(estimated.length?[{key:'group-estimate:'+si,kind:'group-estimate',level:'value',name:'По норме',si,
+          rows:estimated.map((row,ri)=>({...makeRow(row,si,-2,ri,true),estimated:true,title:row.name,unit:row.unit,cost:finiteAmount(row.amount)}))}]:[]),
         ...(service.rows.some(row=>row?.itemId)?[{key:'norm:'+si,kind:'norm',level:'value',name:'Расчётный расход',si,rows:service.rows.filter(row=>row?.itemId).map((row,ri)=>makeRow(row,si,-1,ri,true))}]:[]),
         ...service.groups.map((group,gi)=>({key:group,kind:'recipe',level:'value',name:text(group.name)||'Без группы',si,gi,rows:group.items.map((row,ri)=>makeRow(row,si,gi,ri))})),
       ],
-    }));
+    });});
     const editable=row=>editing&&!row.norm;
     const quantity=row=>field({name:'recordConsumptionQuantity'+row.k,type:'number',min:'0.000001',step:'any',inputmode:'decimal',placeholder:'—',value:row.row.quantity??'',data:'data-record-consumption-quantity="'+row.k+'" aria-label="'+escapeHtml('Количество (необязательно): '+row.title)+'"'});
     const usage=row=>editable(row)?!text(row.row.itemId)?'<span aria-hidden="true">—</span>':'<div class="inventory-editor-number service-consumable-inline-quantity">'+(desktop?quantity(row):'<div class="desktop-inline-capacity">'+quantity(row)+'</div>')+'<span class="inventory-editor-number__suffix">'+escapeHtml(row.unit)+'</span></div>'
@@ -336,7 +355,9 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
         data:'data-record-consumption-replace="'+row.k+'" aria-expanded="false"',
       }).replace('aria-haspopup="dialog"',''):escapeHtml(row.title)},
       {key:'usage',label:'Расход',narrow:true,render:usage},
-      ...(!editing?[{key:'cost',label:'Себестоимость',narrow:true,render:row=>priceSources.get(row.k)?.pricePeriod?'<button type="button" class="service-consumable-replace" data-record-expense-source="'+escapeHtml(row.k)+'">'+expenseCostMarkup([row.cost])+'</button>':expenseCostMarkup([row.cost])}]:[]),
+      {key:'cost',label:'Себестоимость',narrow:true,render:row=>editing?
+        '<output data-record-draft-cost="'+escapeHtml(row.k)+'">'+expenseCostMarkup([row.cost])+'</output>':
+        priceSources.get(row.k)?.pricePeriod?'<button type="button" class="service-consumable-replace" data-record-expense-source="'+escapeHtml(row.k)+'">'+expenseCostMarkup([row.cost])+'</button>':expenseCostMarkup([row.cost])},
       ...(editing?[{key:'remove',label:'',narrow:true,render:row=>editable(row)?compactButton({kind:'remove',data:'data-record-consumption-remove="'+row.k+'"',aria:'Убрать '+row.title}):''}]:[]),
     ];
     host.toggleAttribute('data-record-expense-view',!editing);
@@ -357,7 +378,7 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
         const doc=tr.ownerDocument,si=group.si;
         if(group.kind==='service')tr.dataset.recordExpenseService='';
         if(!editing){
-          const rows=nestedTableRows(group).filter(row=>group.kind==='norm'||!row.norm);
+          const rows=nestedTableRows(group).filter(row=>group.kind==='norm'||row.estimated||!row.norm);
           heading.colSpan=1;
           const wrap=doc.createElement('div');wrap.className='record-expense-view-heading';
           heading.append(wrap);wrap.append(details);
@@ -515,7 +536,7 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
     }));
     const menu=popup?.querySelector('[data-record-expense-history-menu]');
     if(!menu)return;
-    const applyExpenses=assignments=>{
+    const copyExpensesToDraft=assignments=>{
       if(busy||!layer.isConnected||!assignments.length)return;
       for(const [expense,service] of assignments){
         service.groups=clone(expense.groups);
@@ -535,7 +556,7 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
       if(!visit)return;
       const assignments=visit.expenses.map(expense=>[expense,data.find(service=>text(service.id)===expense.procedureId)])
         .filter(([,service])=>service);
-      applyExpenses(assignments);
+      copyExpensesToDraft(assignments);
     }));
   });
   action.addEventListener('click', async () => {
@@ -595,7 +616,8 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
       }
       initial = signature();
       posted = payload.posted === true;
-      saved = hasActual() || Boolean(expenseNote);
+      estimatedGroups=Array.isArray(payload.consumptionGroupExpenses)?clone(payload.consumptionGroupExpenses):[];
+      saved = hasActual() || Boolean(expenseNote) || estimatedGroups.length>0;
       historySelected = false;
       editing = !saved;
       if(editing)ensureNewRecipe();
@@ -612,6 +634,16 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
     closeChooser();
     closeLayer?.();
   };
+  // A past catalog can now price a saved group. Read the updated valuation
+  // without changing grams, stock movements, or the user's open draft.
+  if(estimatedGroups.length&&record.id){
+    void apiRequest('/business-state/records/'+encodeURIComponent(record.id)+'/consumables')
+      .then(async response=>response.ok?response.json():null).then(result=>{
+        if(!layer.isConnected||editing||!Array.isArray(result?.consumptionGroupExpenses))return;
+        estimatedGroups=clone(result.consumptionGroupExpenses);
+        render();
+      }).catch(()=>{});
+  }
   const inventoryLoad = loadInventory({ preferRecent: true }).then(() => {
     loaded = true;
     if (layer.isConnected && !pendingChooser && !host.contains(document.activeElement) && !host.querySelector('.is-reordering')) render();

@@ -1,5 +1,6 @@
 import { offerPrice } from './purchase-order-plan.mjs';
 import { canonicalInventoryUnit } from './stock-movement-quantity.mjs';
+import { priceForExpenseAt, purchaseAt, warehouseReceiptUnitCost } from '../../core/inventory/warehouse-pricing.js';
 
 const day=v=>String(v??'').slice(0,10);
 const id=v=>String(v??'').trim().toLocaleUpperCase('ru-RU');
@@ -20,7 +21,7 @@ function unitRate(item,purchase,supplied){
   else if(receipt==='уп.'&&stock==='уп.')divisor=1;
   else if(receipt==='уп.')divisor=pack??units;
   else divisor=contents??units??pack;
-  return divisor>0?money(moneyInput/divisor):null;
+  return warehouseReceiptUnitCost(moneyInput,divisor);
 }
 function same(row,pair){
   const sku=id(row.supplierSku),barcode=id(row.barcode),s=id(pair.supplierSku??pair.sku),b=id(pair.barcode);
@@ -77,7 +78,10 @@ export function planWarehouseTimeline({item,offer,linked,versions,periods,expens
   const lines=expenseFacts.map(line=>{
     const recorded=day(line.recordDate);
     const effectiveOn=/^\d{4}-\d{2}-\d{2}$/.test(recorded)?recorded:day(line.occurredAt);
-    const unitCost=applicable(desired,effectiveOn);
+    const selected=priceForExpenseAt(desired,effectiveOn,()=>purchaseAt(desired,today));
+    if(!selected&&line.costKnown===true)
+      return {id:line.id,unitCost:decimal(line.unitCost),amount:decimal(line.amount)};
+    const unitCost=selected?.unitCost??null;
     return {id:line.id,unitCost,amount:unitCost==null?null:money(Number(line.quantity)*unitCost)};
   });
   return {periods:desired,current:applicable(desired,today),lines};
@@ -86,5 +90,5 @@ export function planWarehouseTimeline({item,offer,linked,versions,periods,expens
 export function lookupWarehouseRate({periods,on}){
   const valid=periods.filter(row=>decimal(row.unitCost)!=null).map(row=>({effectiveFrom:day(row.effectiveFrom),unitCost:decimal(row.unitCost)}))
     .sort((a,b)=>a.effectiveFrom.localeCompare(b.effectiveFrom));
-  return {unitCost:applicable(valid,day(on))};
+  return {unitCost:priceForExpenseAt(valid,day(on))?.unitCost??null};
 }

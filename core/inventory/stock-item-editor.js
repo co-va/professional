@@ -259,13 +259,6 @@ function netContents(gross, tare, unit) {
   return Math.round((gross - tare) * 1000) / 1000;
 }
 
-// Shared arithmetic for the open card, saved stock table and service estimate.
-export function stockConsumptionAmount(price,quantity,contents){
-  if([price,quantity,contents].some(value=>value==null||value===''))return null;
-  const [p,q,c]=[price,quantity,contents].map(Number);
-  return [p,q,c].every(Number.isFinite)&&p>=0&&q>=0&&c>0?p*q/c:null;
-}
-
 // One Professional domain calculation for the card, table and service.
 export function stockCardCurrentExpense(item,requestedUnit='',quantity=1){
   const quote=currentWarehouseQuote(item,quantity,requestedUnit);

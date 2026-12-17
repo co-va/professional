@@ -227,7 +227,7 @@ export function bindMobileQTableLayout(layer,{query,totals,table,actions=null}={
  * Keep its original node, listeners and any existing Save visibility wrapper.
  * Mobile and non-Q surfaces are no-ops; field-local controls stay in place.
  */
-export function moveDesktopQTool(control, { desktopLabel = '', compactHeader = false, titleBelow = false, actionBelowTitle = false } = {}) {
+export function moveDesktopQTool(control, { desktopLabel = '', compactHeader = false, titleBelow = false, actionBelowTitle = false, toolsOnly = false } = {}) {
   // Destructive page actions must remain separate at the bottom right.
   if (control?.matches?.('.ui-button--danger,.ui-button--critical,.ui-button--delete-outline')) return false;
   const sheet = control?.closest?.('.v2-layer--standard');
@@ -242,7 +242,10 @@ export function moveDesktopQTool(control, { desktopLabel = '', compactHeader = f
   let row = header.querySelector(':scope > .desktop-q-toolbar');
   if (!row) {
     const heading = header.querySelector(':scope > .v2-q-title');
-    if (compactHeader) {
+    if (toolsOnly) {
+      sheet.setAttribute('data-q-compact-header', '');
+      sheet.setAttribute('data-q-tools-only', '');
+    } else if (compactHeader) {
       // Keep the existing Q heading, but place it in the action row below.
       sheet.setAttribute('data-q-compact-header', '');
       if (titleBelow) sheet.setAttribute('data-q-title-below', '');
@@ -255,6 +258,7 @@ export function moveDesktopQTool(control, { desktopLabel = '', compactHeader = f
     }
     row = header.ownerDocument.createElement('div');
     row.className = compactHeader ? 'desktop-q-toolbar ui-header-actions' : 'desktop-q-toolbar';
+    if (toolsOnly && desktop) row.classList.add('desktop-q-heading');
     row.setAttribute('data-v2-layer-gesture-ignore', '');
     if (compactHeader && heading && !titleBelow) row.append(heading);
     if (compactHeader && titleBelow && heading) header.insertBefore(row, heading);

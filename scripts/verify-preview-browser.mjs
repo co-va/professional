@@ -4593,7 +4593,8 @@ try {
   assert.equal(await expenseTable.locator('[data-record-consumption-row]:visible').count(),3,'Adding a group reopens the parent service');
   assert.equal(await expenseTable.locator('[data-record-consumption-recipe] details:not([open])').count(),0);
   await expenseTable.locator('[data-record-consumption-remove-group="0:2"]').click();
-  assert.equal(await expenseTable.locator('col[data-table-column="cost"]').count(),0,'Cost column only in read mode');
+  assert.equal(await expenseTable.locator('col[data-table-column="cost"]').count(),1,'The same cost column remains in edit mode');
+  assert.ok(await expenseTable.locator('[data-record-draft-cost]').count()>0,'Editable expense rows reserve the shared cost cells');
   const recipeNames=()=>expenseTable.locator('input[data-record-consumption-name]').evaluateAll(nodes=>nodes.map(node=>node.value));
   assert.deepEqual(await recipeNames(),['Мытьё','Укладка']);
   const dragTo=async(from,to)=>{

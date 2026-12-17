@@ -29,7 +29,7 @@ assert.match(sale,/\['шт\.', 'уп\.'\]\.includes\(product\.unit\)/);
 const begin=editor.indexOf('export function stockPackPieces(');
 const end=editor.indexOf('function supplierLinkedText(',begin);
 assert.ok(begin>=0&&end>begin);
-const {stockPackPieces:packPieces,consumptionContents,netContents,stockContentPatch,stockConsumptionAmount}=new Function(editor.slice(begin,end).replace(/^export /gm,'')+'\nreturn {stockPackPieces,consumptionContents,netContents,stockContentPatch,stockConsumptionAmount};')();
+const {stockPackPieces:packPieces,consumptionContents,netContents,stockContentPatch}=new Function(editor.slice(begin,end).replace(/^export /gm,'')+'\nreturn {stockPackPieces,consumptionContents,netContents,stockContentPatch};')();
 assert.equal(packPieces({receiptUnit:'уп.',unit:'шт.',packageQuantity:10}),10);
 assert.equal(packPieces({receiptUnit:'уп.',unit:'мл',packageQuantity:50,conversionRules:[{unit:'шт.',stockPerUnit:5}]}),10);
 assert.equal(packPieces({receiptUnit:'уп.',unit:'мл',packageQuantity:50}), '');
@@ -218,7 +218,9 @@ assert.equal(periods.length,3);
 assert.equal(quoteWarehousePurchase(light,purchaseAt(periods,'2026-02-15')).amount,75);
 assert.equal(quoteWarehousePurchase(light,purchaseAt(periods,'2026-03-15')).amount,150);
 assert.deepEqual(tableCost(expenseTube),{value:16,unit:'г'});
-assert.equal(stockConsumptionAmount(1360,1,netContents(100,15,'г')),tableCost(expenseTube).value,'Fixture matches Core rate');
+const {warehouseReceiptUnitCost}=await import('../../core/inventory/warehouse-pricing.js');
+assert.equal(warehouseReceiptUnitCost(1360,netContents(100,15,'г')),tableCost(expenseTube).value,
+  'The catalog and the stock card use the same receipt rate');
 const actualOnly={...expenseTube,supplierOffers:[{offerId:'supplier',effectivePrice:1360,unitsPerOffer:null}],basePriceSource:'primary-offer'};
 assert.deepEqual(tableCost(actualOnly),{value:16,unit:'г'});
 assert.equal(expenseUnitCost(actualOnly,'г'),tableCost(actualOnly).value);
@@ -294,6 +296,7 @@ assert.equal(screenshot.reduce((sum,row)=>sum+(row.quantity??0),0),204);
 assert.equal(screenResult.get('0'),523.2);
 assert.equal(screenResult.get('1'),null);
 assert.notEqual(screenResult.get('0'),43520,'Old package amount must not appear in the editor');
-assert.match(recordSource,/quoteInventoryConsumption\(date,rows\)/);
+assert.match(recordSource,/quoteInventoryConsumption\(date,rows,pricing\)/);
 assert.doesNotMatch(recordSource,/procedureConsumableSummary\(|getInventoryMovements\(|cost-repair\//);
 console.log('PASS: confirmed Core rate only, saved server amounts, dated quote, 180 g and 204 g partial recipe, no purchase-price substitution');
+
