@@ -2765,8 +2765,3 @@ html.keyboard-open{--ui-order-end-clearance:var(--v2-z-body-section-gap,20px)}
   display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal;overflow-wrap:anywhere;flex-shrink:0
 }
 .v2-app--workspace [data-photo-order-local] [data-stock-mobile-table-scroll] .stock-mobile-identity{justify-content:flex-start}
-
-.v2-app--workspace .inventory-consumption-editor[data-q-compact-header]>[data-v2-q-header]>[data-v2-q-header-content]>.ui-header-actions>.desktop-q-action-slot.ui-compact-button{
-  flex:0 0 var(--ui-button-height);width:var(--ui-button-height);min-width:var(--ui-button-height);
-  height:var(--ui-button-height);min-height:var(--ui-button-height);justify-content:center;
-}

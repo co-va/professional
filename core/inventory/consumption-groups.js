@@ -157,6 +157,11 @@ function openGroupEditor(current, onSaved) {
   const actions = save?.closest('.modal-actions');
   moveDesktopQTool(unit,{compactHeader:true});
   moveDesktopQTool(pick,{compactHeader:true});
+  // Keep the shared compact icon geometry. The mobile action slot wrapper
+  // is for a text action and would replace the icon's square with auto width.
+  for(const control of [unit,pick]){
+    if(control.parentElement?.classList.contains('ui-header-actions'))control.classList.remove('desktop-q-action-slot');
+  }
   const movedSave = moveDesktopQTool(save,{compactHeader:true});
   // Keep the dialog's accessible name without duplicating the editable name.
   const heading = layer.querySelector('.v2-q-title');
