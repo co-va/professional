@@ -2840,5 +2840,5 @@ html.keyboard-open{--ui-order-end-clearance:var(--v2-z-body-section-gap,20px)}
 .v2-app--workspace [data-consumption-groups-list][data-stock-mobile-table-scroll] .ui-data-table{overflow:hidden}
 .v2-app--workspace [data-consumption-groups-list][data-stock-mobile-table-scroll] table{width:100%;min-width:0}
 
-.v2-app--workspace .inventory-consumption-editor [data-consumption-group-selected] .ui-data-table{overflow:hidden}
-.v2-app--workspace .inventory-consumption-editor [data-consumption-group-selected] table{width:100%;min-width:0;table-layout:fixed}
+.v2-app--workspace .inventory-consumption-editor [data-stock-mobile-table-scroll] .ui-data-table{overflow:hidden}
+.v2-app--workspace .inventory-consumption-editor [data-stock-mobile-table-scroll] table{width:100%;min-width:0;table-layout:fixed}

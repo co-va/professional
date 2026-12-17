@@ -1626,6 +1626,7 @@ try {
   const consumptionEditor=page.locator('.inventory-consumption-editor');
   await consumptionEditor.locator('[data-consumption-group-selected] table').waitFor();
   assert.equal(await consumptionEditor.locator('[data-consumption-group-selected] tbody tr').count(),2);
+  assert.equal(await consumptionEditor.locator('[data-consumption-group-selected] thead').count(),0);
   const positionRates=consumptionEditor.locator('[data-consumption-group-selected] [data-table-column="price"]:not(col)');
   assert.deepEqual(await positionRates.allTextContents(),['16 ₽/г','—']);
   const composition=consumptionEditor.locator('[data-consumption-group-selected] table');
@@ -3255,6 +3256,17 @@ try {
   await legacyDocument.waitFor({state:'detached'});
   assert.equal(await orders.locator('[data-inventory-order="smoke-legacy-order"]').count(),1);
   await shell.locator('[data-v2-secondary-item="consumption-groups"]').click({timeout:15000});
+  await consumptionGroupsTable.locator('thead').waitFor();
+  assert.equal(await consumptionGroupsTable.locator('thead th').count(),4);
+  const desktopGroupsCount=page.locator('[data-consumption-groups-count]:visible');
+  assert.equal(await desktopGroupsCount.textContent(),'2 группы');
+  assert.equal(await desktopGroupsCount.evaluate(node=>getComputedStyle(node).textAlign),'start');
+  await consumptionGroupsTable.getByRole('button',{name:'Оксиды',exact:true}).click();
+  await consumptionEditor.locator('[data-consumption-group-selected] thead').waitFor();
+  assert.deepEqual((await consumptionEditor.locator('[data-consumption-group-selected] thead th').allTextContents()).slice(0,3),
+    ['Наименование','Остаток','Себестоимость']);
+  await consumptionEditor.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await consumptionEditor.waitFor({state:'hidden'});
   await page.locator('[data-consumption-group-add]:visible').click();
   await consumptionEditor.waitFor();
   const desktopHeader=consumptionEditor.locator('[data-v2-q-header]');

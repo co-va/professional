@@ -203,6 +203,7 @@ function openGroupProductTable(brand,draft,levels,onApply,catalog) {
 }
 
 function openGroupEditor(current, onSaved) {
+  const desktop=inventoryDesktop(document.querySelector('[data-v2-app]'));
   const draft = consumptionGroupDraft(current);
   const panel = [
     '<div class="compact-form" data-consumption-group-form>',
@@ -264,13 +265,13 @@ function openGroupEditor(current, onSaved) {
       ? '<tfoot><tr><td colspan="4">'+escapeHtml('Расчётный остаток: '+quantityText(current.estimatedBalance)+' '+current.unit)+'</td></tr></tfoot>' : '';
     const rowText = (row,value) => row.item && itemBalance(row.item)===0
       ? '<span class="ui-list__secondary">'+escapeHtml(value)+'</span>' : escapeHtml(value);
-    selected.innerHTML = rows.length ? totals+'<div data-v2-body-scrollport>'+inventoryTable(rows,[
+    selected.innerHTML = rows.length ? totals+'<div data-v2-body-scrollport'+(!desktop?' data-stock-mobile-table-scroll data-v2-layer-gesture-ignore':'')+'>'+inventoryTable(rows,[
       {key:'name',label:'Наименование',render:row=>rowText(row,row.label)},
       {key:'balance',label:'Остаток',narrow:true,width:80,render:row=>rowText(row,itemBalanceLabel(row.item))},
-      {key:'price',label:'Себестоимость за единицу',narrow:true,width:92,render:row=>rowText(row,itemCostLabel(row.item))},
+      {key:'price',label:'Себестоимость',narrow:true,width:92,render:row=>rowText(row,itemCostLabel(row.item))},
       {key:'actions',label:'',narrow:true,width:36,render:row=>compactButton({kind:'remove',
         data:'data-consumption-group-remove="'+escapeHtml(row.id)+'"',aria:'Убрать '+row.label})},
-    ],'Состав группы',{columnLayout:true,headerless:true}).replace('</table>',estimated+'</table>')+'</div>' : emptyState('Пустой список');
+    ],'Состав группы',{columnLayout:true,headerless:!desktop}).replace('</table>',estimated+'</table>')+'</div>' : emptyState('Пустой список');
     const scrollport=selected.querySelector('[data-v2-body-scrollport]');
     if(scrollport)scrollport.scrollTop=scrollTop;
     syncSave();
@@ -327,7 +328,7 @@ export function renderConsumptionGroups(root) {
     workspaceHeaderContext({
       title:'Группы расхода',
     }),
-    desktop?'':'<div class="ui-table-totals" data-table-totals-align="start"><output data-consumption-groups-count aria-live="polite"></output></div>',
+    '<div class="ui-table-totals" data-table-totals-align="start"><output data-consumption-groups-count aria-live="polite"></output></div>',
     '<div data-consumption-groups-list'+(desktop?' data-inventory-desktop-table':' data-stock-mobile-table-scroll data-v2-layer-gesture-ignore')+'></div>',
   ]);
   const host = root.querySelector('[data-consumption-groups-list]');
