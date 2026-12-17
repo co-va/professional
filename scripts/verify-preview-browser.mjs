@@ -1652,6 +1652,9 @@ try {
   await brandsMenu.getByRole('menuitem',{name:'Тест',exact:true}).click();
   const groupPicker=page.locator('.inventory-consumption-picker');
   await groupPicker.locator('table').waitFor();
+  assert.equal(await groupPicker.locator('thead').count(),0,'The mobile picker has rows without column labels');
+  const pickerCounter=groupPicker.locator('[data-consumption-picker-count]');
+  assert.equal(await pickerCounter.textContent(),'602 / 0');
   assert.ok(await groupPicker.evaluate(node=>Boolean(node.closest('[data-v2-x-role="editor"]'))));
   assert.equal(await page.locator('.inventory-consumption-editor').count(),1);
   await groupPicker.getByRole('button',{name:'Сортировка',exact:true}).click();
@@ -1672,6 +1675,7 @@ try {
   if(await groupDetails.evaluate(node=>node.open))await groupDetails.locator('summary').click();
   await groupControl.check();
   assert.equal(await groupPicker.locator('tbody [data-consumption-picker-item]:checked').count(),602,'One check selects the entire collapsed stock group');
+  assert.equal(await pickerCounter.textContent(),'602 / 602');
   const pickerApply=groupPicker.locator('[data-consumption-picker-apply]');
   const checkFooter=async()=>{
     const [box,sheet]=await Promise.all([pickerApply.boundingBox(),groupPicker.boundingBox()]);
@@ -1685,9 +1689,11 @@ try {
   await groupDetails.locator('summary').click();
   const scrollRegion=groupPicker.locator('[data-x-table-scroll]');
   const anchorY=await checkFooter();
+  const counterY=(await pickerCounter.boundingBox()).y;
   assert.ok(await scrollRegion.evaluate(node=>node.scrollHeight>node.clientHeight*5),'600 items scroll inside the table region');
   await scrollRegion.evaluate(node=>{node.scrollTop=node.scrollHeight;});
   assert.ok(Math.abs((await checkFooter())-anchorY)<1,'Apply does not scroll with the table');
+  assert.ok(Math.abs((await pickerCounter.boundingBox()).y-counterY)<1,'The counter does not scroll with the rows');
   await scrollRegion.evaluate(node=>{node.scrollTop=0;});
   await groupPicker.locator('[data-consumption-picker-item="smoke-stock-a"]').check();
   await groupPicker.locator('[name="consumptionItemSearch"]').fill('оксидант');
@@ -3179,6 +3185,11 @@ try {
   assert.ok(desktopHeaderBox.height<=70,'Desktop editor has one standard tool row: '+JSON.stringify(desktopHeaderBox));
   assert.ok(desktopPlusBox.x+desktopPlusBox.width<=desktopCloseBox.x,'Plus does not overlap the standard close control');
   assert.equal(await consumptionEditor.locator('[data-v2-q-body]').getByRole('button',{name:'Единица расхода',exact:true}).isVisible(),true);
+  await desktopHeader.locator('[data-consumption-group-pick]').click();
+  await page.getByRole('menu',{name:'Производитель',exact:true}).getByRole('menuitem',{name:'Тест',exact:true}).click();
+  await groupPicker.locator('thead [data-table-column="name"]').waitFor();
+  await groupPicker.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await groupPicker.waitFor({state:'detached'});
   await consumptionEditor.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await consumptionEditor.waitFor({state:'hidden'});
   console.log('PASS: Desktop group editor uses the standard one-row Q header and labelled body selector');

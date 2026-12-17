@@ -80,11 +80,15 @@ async function openGroupItemPicker(anchor, draft, onApply, onError) {
 }
 
 function openGroupProductTable(brand,draft,levels,onApply) {
+  const desktop=inventoryDesktop(document.querySelector('[data-v2-app]'));
+  const allCheck=()=>compactCheck({data:'data-consumption-picker-all',aria:'Выбрать все показанные позиции'});
   const panel=mountModal(document.body,modal([
     '<div class="ui-header-query"><div class="ui-search-field">'+field({name:'consumptionItemSearch',type:'search',
       aria:'Поиск товаров',placeholder:'Поиск',autocomplete:'off'})+'</div>'+
       compactButton({kind:'filter',aria:'Фильтр',data:'data-consumption-picker-filter aria-pressed="false"'})+
       compactButton({kind:'sort',aria:'Сортировка',data:'data-consumption-picker-sort'})+'</div>',
+    '<div class="ui-table-totals" data-table-totals-align="edges">'+(!desktop?allCheck():'')+
+      '<output data-consumption-picker-count aria-live="polite"></output></div>',
     '<div data-consumption-picker-list data-x-table-scroll></div>',
     actionBlock(button('Применить',{data:'data-consumption-picker-apply'})),
   ].join(''),{title:brand.name,surface:'app',variant:'x',xRole:'editor',className:'modal--table-sheet inventory-consumption-picker'}));
@@ -92,18 +96,22 @@ function openGroupProductTable(brand,draft,levels,onApply) {
   const search=panel.querySelector('[name="consumptionItemSearch"]');
   const list=panel.querySelector('[data-consumption-picker-list]');
   const apply=panel.querySelector('[data-consumption-picker-apply]');
+  const total=panel.querySelector('[data-consumption-picker-count]');
   const initial=new Set(draft.itemIds);
   const selected=new Set(initial);
   const expanded=new Map();
   let rows=[],membership=new Map();
   const controls=createStockSelectionControls({root:panel,manufacturer:brand.name,items:brand.items,levels,onChange:()=>render()});
   const sync=()=>{
-    const all=list.querySelector('[data-consumption-picker-all]');
+    const all=panel.querySelector('[data-consumption-picker-all]');
     const count=rows.filter(item=>selected.has(String(item.itemId))).length;
     if(all){
       all.checked=rows.length>0&&count===rows.length;
       all.indeterminate=count>0&&count<rows.length;
+      all.disabled=rows.length===0;
     }
+    total.textContent=rows.length+' / '+count;
+    total.setAttribute('aria-label','Всего позиций: '+rows.length+'; выбрано: '+count);
     list.querySelectorAll('[data-consumption-picker-group]').forEach(control=>{
       const ids=membership.get(control.dataset.consumptionPickerGroup)||[];
       const count=ids.filter(id=>selected.has(id)).length;
@@ -116,13 +124,13 @@ function openGroupProductTable(brand,draft,levels,onApply) {
     const query=text(search.value);
     rows=controls.visible(query);
     list.innerHTML=rows.length?inventoryTable(rows,[
-      {key:'select',narrow:true,header:()=>compactCheck({data:'data-consumption-picker-all',aria:'Выбрать все показанные позиции'}),
+      {key:'select',narrow:true,width:36,header:allCheck,
         render:item=>compactCheck({checked:selected.has(String(item.itemId)),aria:item.shortName||item.name,
           data:'data-consumption-picker-item="'+escapeHtml(item.itemId)+'"'})},
       {key:'name',label:'Наименование',render:item=>escapeHtml((Number(item.position)>0?item.position+' · ':'')+(item.shortName||item.name))+
         (item.sku?'<small class="ui-list__secondary">'+escapeHtml(item.sku)+'</small>':'')},
-      {key:'balance',label:'Остаток',narrow:true,render:item=>escapeHtml(quantityText(inventoryDisplayBalance(item))+' '+(item.unit||''))},
-    ],brand.name,{columnLayout:true}):emptyState('Пустой список');
+      {key:'balance',label:'Остаток',narrow:true,width:80,render:item=>escapeHtml(quantityText(inventoryDisplayBalance(item))+' '+(item.unit||''))},
+    ],brand.name,{columnLayout:true,headerless:!desktop}):emptyState('Пустой список');
     const filtered=Boolean(query)||controls.filtered();
     membership=applyInventoryTableHierarchy(list,rows,controls.levels(),filtered?new Map():expanded,selected,{
       rowSelector:'[data-consumption-picker-item]',rowId:control=>control.dataset.consumptionPickerItem,
@@ -131,7 +139,7 @@ function openGroupProductTable(brand,draft,levels,onApply) {
     sync();
   };
   const setSelected=(id,on)=>{if(on)selected.add(id);else selected.delete(id);};
-  list.addEventListener('change',event=>{
+  panel.addEventListener('change',event=>{
     const control=event.target;
     if(control.matches('[data-consumption-picker-all]')){
       list.querySelectorAll('[data-consumption-picker-item]').forEach(input=>{
