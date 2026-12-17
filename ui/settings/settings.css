@@ -213,3 +213,24 @@
 .documents-new-toolbar .documents-new-signable.is-on .app-setting-toggle__switch{background:#E0D6D6;border-color:#E0D6D6}
 .documents-new-toolbar .documents-new-signable:focus-visible{outline:2px solid var(--white);outline-offset:2px}
 .documents-new-toolbar [data-new-document-save][hidden]{display:none!important}
+
+/* Phone: an H surface beside the deck, never a white slide-in Z. */
+.settings-mobile-h{
+  position:absolute;inset:0;z-index:3;display:flex;flex-direction:column;min-width:0;
+  background:var(--v2-base);color:var(--white);
+}
+.v2-app.is-deck-open .settings-mobile-h{display:none}
+.settings-mobile-h-back{flex:0 0 auto;padding:0 18px var(--v2-surface-header-spacing,12px)}
+.settings-overview--mobile{
+  flex:1 1 auto;min-height:0;overflow:hidden auto;overscroll-behavior:contain;
+  padding:0 18px calc(24px + env(safe-area-inset-bottom));
+}
+.settings-overview--mobile .settings-overview-card{color:var(--text);min-height:0}
+.settings-overview--mobile .settings-overview-card .column-layout{min-width:0}
+.settings-overview--mobile .notification-editor-columns{grid-template-columns:minmax(0,1fr)}
+.settings-notification-grouped>.ui-data-table{overflow:hidden}
+.settings-notification-grouped table{width:100%;table-layout:fixed}
+.settings-notification-grouped tr:has(>th[data-table-column]){display:none}
+.settings-notification-grouped tr[data-table-group-level]>th{
+  background:var(--desktop-table-header-bg);color:var(--desktop-table-header-ink);
+}

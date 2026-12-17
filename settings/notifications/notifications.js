@@ -13,6 +13,7 @@ import {
   actionBlock,
   button,
   compactButton,
+  dataTable,
   emptyState,
   escapeHtml,
   field,
@@ -341,10 +342,18 @@ function desktopRow(event, routing) {
   </div>`;
 }
 
-function desktopCatalogMarkup(catalog,routing) {
+function desktopCatalogMarkup(catalog,routing,{groupedTable=false}={}) {
+  const groups=desktopGroups(catalog);
+  const editors=groupedTable
+    ? '<div class="settings-notification-grouped">'+dataTable({
+      caption:'Уведомления',columns:[{key:'event',label:'Уведомление',sortable:false,render:event=>desktopRow(event,routing)}],
+      sections:groups.map(([label,rows])=>({label,rows})),
+    })+'</div>'
+    : groups.map(([group,events])=>`<section class="notification-desktop-group"><h3>${escapeHtml(group)}</h3>${v2ListEntries(events.map(event=>desktopRow(event,routing)))}</section>`).join('');
+
   return `<div class="notification-desktop-master">${compactCheck({label:'Сервисные уведомления',checked:allEventsEnabled(catalog,routing),data:'data-notification-service-enabled',aria:'Все сервисные уведомления'})}</div>
     <div class="muted" data-notification-catalog-status aria-live="polite"></div>
-    ${desktopGroups(catalog).map(([group,events])=>`<section class="notification-desktop-group"><h3>${escapeHtml(group)}</h3>${v2ListEntries(events.map(event=>desktopRow(event,routing)))}</section>`).join('')}`;
+    ${editors}`;
 }
 
 function desktopEditor(panel,event,routing,close) {
@@ -542,7 +551,7 @@ export async function render(root) {
       getNotificationRouting(),
     ]);
     if (!host) return;
-    host.innerHTML = desktop?desktopCatalogMarkup(catalog,routing):`${serviceControlMarkup(catalog, routing)}${catalogMarkup(catalog, routing)}`;
+    host.innerHTML = desktop?desktopCatalogMarkup(catalog,routing,{groupedTable:Boolean(root.closest('[data-v2-settings-h]'))}):`${serviceControlMarkup(catalog, routing)}${catalogMarkup(catalog, routing)}`;
     bindCatalog(root, host, catalog, routing,{desktop});
   } catch (error) {
     if (host) host.innerHTML = emptyState('Настройки недоступны', error instanceof Error ? error.message : 'Не удалось загрузить уведомления.');

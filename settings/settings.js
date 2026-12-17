@@ -26,6 +26,7 @@ export function settingsNavigationItems() {
 
 export async function renderSettingsSection(root, key = '', { onBack = () => {} } = {}) {
   if (isV2DesktopWorkspace(root.closest('[data-v2-app]'))) return renderDesktopSettings(root);
+  if (root.hasAttribute('data-v2-settings-h')) return renderDesktopSettings(root,{mobile:true,onBack});
   const visible = workspaceFolders();
   const folder = visible.find(([id]) => id === key) || visible[0];
   if (!folder) {
@@ -95,7 +96,7 @@ export function setSettingsDetailOpen(panel, open) {
   set(panel,Boolean(open));
 }
 
-export function settingsOverviewMarkup(visible) {
+export function settingsOverviewMarkup(visible, {mobile=false}={}) {
   const available = new Map(visible.map(folder => [folder[0], folder[1]]));
   const top = ['online-booking','integrations','data-transfer'].filter(id => available.has(id));
   const middle = ['notifications','tags'].filter(id => available.has(id));
@@ -117,6 +118,15 @@ export function settingsOverviewMarkup(visible) {
   const welcomePanel = available.has('online-booking')
     ? '<section id="settings-online-welcome" class="settings-overview-panel" data-settings-welcome-panel data-settings-detail data-settings-section-owner="online-booking" hidden></section>'
     : '';
+  if(mobile){
+    const order=['online-booking','integrations','notifications','tags','documents','data-transfer'].filter(id=>available.has(id));
+    const sections=order.map(id=>'<div class="settings-overview-section">'+
+      (id==='documents'?'<div data-desktop-document-history-toolbar data-settings-section-owner="documents" hidden></div>':'')+
+      card(id)+(id==='online-booking'?welcomePanel:'')+panel(id)+'</div>').join('');
+    return workspaceHeaderContext({title:'Настройки'})+
+      '<div class="settings-mobile-h-back">'+button('Назад',{variant:'secondary',className:'ui-button--content-width',data:'data-settings-h-back'})+'</div>'+
+      '<div class="settings-overview settings-overview--mobile" data-settings-h-scroll>'+sections+'</div>';
+  }
   return workspaceHeaderContext({title:'Настройки'})+'<div class="settings-overview">'+
     (top.length ? '<div class="settings-overview-section">'+columnLayout(top.map(card),{columns:top.length,ariaLabel:'Онлайн-запись, интеграции и перенос данных'})+welcomePanel+top.map(panel).join('')+'</div>' : '')+
     (middle.length ? '<div class="settings-overview-section">'+columnLayout(middle.map(card),{columns:middle.length,ariaLabel:'Уведомления и ярлыки'})+middle.map(panel).join('')+'</div>' : '')+
@@ -124,9 +134,10 @@ export function settingsOverviewMarkup(visible) {
     '</div>';
 }
 
-function renderDesktopSettings(root) {
+function renderDesktopSettings(root,{mobile=false,onBack=()=>{}}={}) {
   const visible = availableFolders();
-  root.innerHTML = settingsOverviewMarkup(visible);
+  root.innerHTML = settingsOverviewMarkup(visible,{mobile});
+  root.querySelector('[data-settings-h-back]')?.addEventListener('click',onBack);
   const overview = root.querySelector('.settings-overview');
   const mounted = new Set();
   const pending = new Set();

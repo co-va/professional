@@ -171,7 +171,7 @@ function allowedRootItems(wide = false) {
       return {
         id,
         label: rootDisplayLabel(id),
-        childrenCount: wide && id === 'settings' ? 0 : children.length > 1 ? children.length : 0,
+        childrenCount: id === 'settings' ? 0 : children.length > 1 ? children.length : 0,
       };
     });
 }
@@ -569,7 +569,14 @@ async function renderActiveWorkspaceSurface(surface, calendarSync = () => {}) {
     const { renderService } = await import('../core/service/service.js');
     return surface.isConnected ? renderService(surface, openNavigation) : null;
   }
-  if (section === 'settings') return renderSettingsSection(surface, ensureSecondary('settings'), { onBack: openNavigation });
+  if (section === 'settings') return renderSettingsSection(surface, ensureSecondary('settings'), {
+    onBack: () => {
+      if (desktop) return openNavigation();
+      state.navigationEnterZ = false;
+      setNavigationOpen(true);
+      renderWorkspace();
+    },
+  });
   if (section === 'chat') return renderChat(surface, { personKey: state.chatPersonKey });
   return renderPeople(surface);
 }
@@ -597,7 +604,7 @@ function renderWorkspace() {
   const root = activeRootSection();
   const wide = window.matchMedia?.(V2_DESKTOP_MEDIA).matches;
   const rootItems = allowedRootItems(wide);
-  const childItems = wide && root === 'settings' ? [] : secondaryItems(root);
+  const childItems = root === 'settings' ? [] : secondaryItems(root);
   const childActive = ensureSecondary(root);
   const rootDeck = v2CardDeck(rootItems, {
     axis: 'x',
@@ -691,7 +698,25 @@ function renderWorkspace() {
     shell.dataset.v2DesktopSurface = state.activeSection === 'journal' && state.journalView !== 'list' ? 'journal' : 'list';
     syncV2YPlacement(shell);
   }
-  const surface = shell?.querySelector('[data-v2-workspace-surface]');
+  const mobileSettings = !wide && state.activeSection === 'settings' && !state.navigationOpen;
+  const front=shell?.querySelector('[data-v2-front]');
+  const stage=front?.parentElement;
+  let hSurface=stage?.querySelector('[data-v2-settings-h]');
+  if(mobileSettings&&stage){
+    if(!hSurface){
+      hSurface=document.createElement('main');
+      hSurface.className='settings-mobile-h';
+      hSurface.setAttribute('data-v2-settings-h','');
+      hSurface.setAttribute('data-v2-layer-gesture-ignore','');
+      stage.insertBefore(hSurface,front);
+    }
+    hSurface.replaceChildren();
+  }else{
+    hSurface?.remove();
+    hSurface=null;
+  }
+  if(front)front.hidden=Boolean(hSurface);
+  const surface = hSurface||shell?.querySelector('[data-v2-workspace-surface]');
   const disposers = [];
   let moduleDispose = () => {};
   let disposed = false;
@@ -715,9 +740,9 @@ function renderWorkspace() {
       state.navigationLevel = open ? 'e' : 'f';
     },
     onRootSelect: (id) => {
-      const hasE = secondaryItems(id).length > 1 && !isV2DesktopWorkspace(shell);
+      const hasE = id !== 'settings' && secondaryItems(id).length > 1 && !isV2DesktopWorkspace(shell);
       state.navigationLevel = hasE ? 'e' : 'f';
-      state.navigationEnterZ = !hasE;
+      state.navigationEnterZ = id !== 'settings' && !hasE;
       navigate(id, { navigationOpen: hasE });
     },
     onSecondarySelect: (id) => selectSecondary(id),
@@ -750,7 +775,8 @@ function renderWorkspace() {
 
   const desktopCalendar = bindDesktopCalendar(shell);
   disposers.push(desktopCalendar.dispose);
-  const result = surface ? renderActiveWorkspaceSurface(surface, desktopCalendar.sync) : null;
+  const renderBehindDeck=!(state.activeSection==='settings'&&!wide&&state.navigationOpen);
+  const result = surface&&renderBehindDeck ? renderActiveWorkspaceSurface(surface, desktopCalendar.sync) : null;
   Promise.resolve(result).then((nextDispose) => {
     if (disposed || renderVersion !== workspaceRenderVersion) {
       if (typeof nextDispose === 'function') nextDispose();

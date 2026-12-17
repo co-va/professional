@@ -330,6 +330,7 @@ try {
   let desktopSalePosting=null;
   let quickSaleUiFixture=false, journalClosedPriceFixture=false, journalPaidSaleFixture=false, journalSaleOutOfStock=false, journalRecordReadsForSale=0;
   let desktopCounterFixture=false;
+  let mobileSettingsFixture=false;
   let profileCommercialMode='admin';
   const journalConfirmationEvents=[];
   const priceRecordEvents=()=>[
@@ -757,7 +758,15 @@ try {
         url.pathname.endsWith('/auth/me')?{account:{id:'preview-smoke',email:'preview@example.invalid'},tenantId:'preview-smoke'}:
         url.pathname.endsWith('/profile')?{profile:{id:'preview-smoke-profile',platformAccountId:'preview-smoke'},workplaces:journalWorkplaces}:
         url.pathname.endsWith('/saas-commercial/me')?{tenantId:'preview-smoke',access:{commercialMode:'LIVE'},selfServiceManaged:profileCommercialMode==='self',tariffOffers:{professional:[{key:'tariff.start',name:'Start',purchasable:true}],periods:[{months:1,accessDays:30,bonusDays:0}]}}:
-        url.pathname.endsWith('/saas-access/me')?{tenantId:'preview-smoke',status:'ACTIVE',commercialMode:'LIVE',capabilities:['profile.access','workplaces.access','journal.day.access','journal.month.access',...(enableJournalList ? ['journal.list.access'] : []),...(desktopCounterFixture ? ['people.access','services.access','finance.dds.access'] : []),'timetable.access','loyalty.deposit.access','loyalty.personal_account.access','finance.cash.access','finance.income_expense.access','inventory.stock.access','inventory.movements.access','inventory.counterparties.access','inventory.order.access','inventory.stocktake.access','inventory.consumption_groups.access'].map(key=>({key,valueType:'BOOLEAN',enabled:true}))}:
+        url.pathname.endsWith('/saas-access/me')?{tenantId:'preview-smoke',status:'ACTIVE',commercialMode:'LIVE',capabilities:['profile.access','workplaces.access','journal.day.access','journal.month.access',...(enableJournalList ? ['journal.list.access'] : []),...(desktopCounterFixture ? ['people.access','services.access','finance.dds.access'] : []),...(mobileSettingsFixture?['online_booking.access','notifications.access','integrations.access','documents.access','tags.access']:[]),'timetable.access','loyalty.deposit.access','loyalty.personal_account.access','finance.cash.access','finance.income_expense.access','inventory.stock.access','inventory.movements.access','inventory.counterparties.access','inventory.order.access','inventory.stocktake.access','inventory.consumption_groups.access'].map(key=>({key,valueType:'BOOLEAN',enabled:true}))}:
+        url.pathname.endsWith('/notifications/catalog')?[
+          {type:'booking.smoke',title:'Тестовая запись',group:'Запись',defaultTitle:'Запись',defaultBody:'Подтверждена'},
+          {type:'finance.smoke',title:'Тестовая оплата',group:'Финансы',defaultTitle:'Оплата',defaultBody:'Получена'},
+          {type:'deposit.smoke',title:'Тестовый депозит',group:'Лояльность',defaultTitle:'Депозит',defaultBody:'Пополнен'},
+          {type:'documents.smoke',title:'Тестовый документ',group:'Документы и согласия',defaultTitle:'Документ',defaultBody:'Готов'},
+        ]:
+        url.pathname.endsWith('/notifications/routing')?[]:
+        url.pathname.endsWith('/notifications/routing/notification.delivery')?{mode:'always',channels:['PUSH']}:
         url.pathname.endsWith('/auxiliary-state/wallets/recover')?{wallets:smokeWallets,recovered:[]}:
         url.pathname.endsWith('/auxiliary-state/finance')||url.pathname.endsWith('/auxiliary-state')?{wallets:smokeWallets,investments:[],loans:[]}:
         url.pathname.endsWith('/auxiliary-state/loyalty')?{wallets:smokeWallets,depositPrograms:Array.from({length:4},(_,i)=>({id:'smoke-program-'+i,name:'Тестовый депозит '+(i+1),amount:10000,amountMode:'fixed',status:'active',termMode:'indefinite'}))}:
@@ -7750,6 +7759,35 @@ try {
   assert.equal(smokeStock.items.find(item=>item.itemId==='smoke-stock-a').balance,120,'Stock balances stay unchanged');
   console.log('PASS: Stock saves 100 g for two rows with different units, keeps tare/balances, and recovers a lost save response');
   await stockPhonePage.close();
+  mobileSettingsFixture=true;
+  await page.setViewportSize({width:390,height:844});
+  await page.goto(new URL('#settings',target).href,{waitUntil:'domcontentloaded'});
+  await page.reload({waitUntil:'domcontentloaded'});
+  const settingsH=page.locator('[data-v2-settings-h]');
+  const mobileCards=settingsH.locator('[data-settings-h-scroll] .settings-overview-card');
+  await mobileCards.first().waitFor({state:'visible'});
+  assert.deepEqual(await mobileCards.evaluateAll(nodes=>nodes.map(node=>node.dataset.settingsSectionOwner)),
+    ['online-booking','integrations','notifications','tags','documents']);
+  assert.ok(await settingsH.evaluate(node=>!node.closest('[data-v2-z]')&&Boolean(node.parentElement.querySelector('[data-v2-front][hidden]'))));
+  assert.ok(await mobileCards.evaluateAll(nodes=>nodes.every((node,i)=>!i||node.getBoundingClientRect().top>nodes[i-1].getBoundingClientRect().bottom)));
+  const hBefore=(await page.locator('[data-v2-header]').boundingBox()).y;
+  const settingsScroll=settingsH.locator('[data-settings-h-scroll]');
+  await settingsScroll.evaluate(node=>{node.scrollTop=node.scrollHeight;});
+  assert.ok(await settingsScroll.evaluate(node=>node.scrollTop>0&&node.scrollWidth<=node.clientWidth+1));
+  assert.equal((await page.locator('[data-v2-header]').boundingBox()).y,hBefore);
+  assert.ok(await settingsH.getByRole('button',{name:'Назад',exact:true}).isVisible());
+  await settingsH.locator('[data-settings-tile="notifications"]').click();
+  const settingsNotice=settingsH.locator('[data-settings-panel="notifications"]');
+  const noticeTable=settingsNotice.locator('table');
+  await noticeTable.waitFor({state:'visible'});
+  assert.equal(await noticeTable.count(),1);
+  assert.equal(await noticeTable.locator('tr[data-table-group-level]').count(),4);
+  await settingsNotice.locator('[data-settings-detail-close]').click();
+  await settingsNotice.waitFor({state:'hidden'});
+  await settingsH.getByRole('button',{name:'Назад',exact:true}).click();
+  await settingsH.waitFor({state:'detached'});
+  assert.ok(await page.locator('[data-v2-app].is-deck-open').isVisible());
+  console.log('PASS: Mobile settings open on H, the top is fixed, five sections scroll and notifications use one grouped table');
   assert.equal(errors.length,0,errors.join('\n'));
 } finally {await browser.close();}
 
