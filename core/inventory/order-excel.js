@@ -1,4 +1,3 @@
-import {openOrderPhotoDraft} from './order-photo-draft.js';
 import {openActionDropdown} from '../../ui/selectors/action-dropdown.js';
 import {escapeHtml, modal, mountModal, selectFile, v2ListEntries, v2ListEntry} from '../../ui/ui.js';
 import {downloadBlob, reportExcelError} from '../excel/scoped.js';
@@ -32,11 +31,9 @@ async function exportRows(orders) {
   });
 }
 
-async function chooseWorkbook(root,onPhotoReady) {
-  const file=await selectFile({accept:'.xlsx,.jpg,.jpeg,.png,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,image/jpeg,image/png'});
+async function chooseWorkbook(root) {
+  const file=await selectFile({accept:'.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
   if(!file)return;
-  if(/\.(?:jpe?g|png)$/i.test(file.name||'')||/^data:image\/(?:jpeg|png);/.test(file.dataUrl||''))
-    return openOrderPhotoDraft(root,file,{onReady:onPhotoReady});
   if(!/\.xlsx$/i.test(file.name||'')||Number(file.size)>10*1024*1024)throw Error('Выберите Excel (.xlsx) до 10 МБ.');
   const layer=mountModal(root,modal('<div data-orders-excel-review aria-live="polite">Проверяем файл…</div>',
     {title:'Загрузка заказов',variant:'q',surface:'app'}));
@@ -58,10 +55,10 @@ async function chooseWorkbook(root,onPhotoReady) {
     if(host?.isConnected)host.textContent=error instanceof Error&&/^[А-ЯЁ]/.test(error.message)?error.message:'Не удалось прочитать Excel. Проверьте файл и повторите.';
   }
 }
-export function openOrdersExcelMenu(root,{anchor,getOrders,onPhotoReady}) {
+export function openOrdersExcelMenu(root,{anchor,getOrders}) {
   const actions=[
     ['export','Выгрузка',async()=>downloadBlob(orderWorkbook(await exportRows(getOrders())),'Заказы.xlsx')],
-    ['import','Загрузка',()=>chooseWorkbook(root,onPhotoReady)],
+    ['import','Загрузка',()=>chooseWorkbook(root)],
     ['template','Шаблон',()=>downloadBlob(orderWorkbook([],true),'Заказы-шаблон.xlsx')],
   ];
   return openActionDropdown(anchor,{label:'Обмен данными',options:actions.map(([key,label,run])=>({
