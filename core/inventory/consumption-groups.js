@@ -5,7 +5,7 @@ import {
 } from '../../ui/ui.js';
 import { apiRequest } from '../auth.js';
 import { getInventoryItems } from './data.js';
-import { loadInventory } from './service.js';
+import { loadInventory, loadInventoryCriteria } from './service.js';
 import { inventoryCriterionGroups } from './classification.js';
 import { buildStockCatalogGroups, stockNestedCriteria } from './stock-catalog.js';
 import { createStockSelectionControls } from './inventory.js';
@@ -74,7 +74,7 @@ async function openGroupItemPicker(anchor, draft, onApply, onError) {
   anchor.disabled=true;
   let brands, criteria;
   try {
-    await loadInventory({preferRecent:true});
+    await Promise.all([loadInventory(),loadInventoryCriteria().catch(()=>null)]);
     const items=getInventoryItems().filter(item=>item.itemId&&item.name);
     criteria=inventoryCriterionGroups();
     brands=buildStockCatalogGroups(items,criteria);

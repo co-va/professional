@@ -1604,13 +1604,6 @@ try {
     if(!await shell.evaluate(node=>node.classList.contains('is-e-open')))await shell.locator('[data-v2-root-item="inventory"]').click({timeout:15000});
     await shell.locator('[data-v2-secondary-item="'+section+'"]').click({timeout:15000});
   };
-  groupPickerFixture=true;
-  const previousPickerCategories=smokeStock.items.map(item=>item.category);
-  smokeStock.items.forEach(item=>{item.category='Краситель';});
-  const basePickerItemCount=smokeStock.items.length;
-  smokeStock.items.push(...Array.from({length:600},(_,index)=>({itemId:'smoke-dye-'+index,
-    name:'Альфа '+index,manufacturer:'Тест',category:'Краситель',position:100+index,unit:'г',balance:100})));
-  smokeStock.items.push({itemId:'smoke-dye-empty',name:'Альфа пустой',manufacturer:'Тест',category:'Краситель',unit:'г',balance:0});
   await openMobileWarehouseSection('consumption-groups');
   const consumptionGroupsTable=page.locator('[data-consumption-groups-list] table');
   await consumptionGroupsTable.waitFor({state:'visible'});
@@ -1625,6 +1618,13 @@ try {
   assert.equal(await consumptionEditor.locator('[data-consumption-group-selected] tbody tr').count(),2);
   await consumptionEditor.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await consumptionEditor.waitFor({state:'hidden'});
+  groupPickerFixture=true;
+  const previousPickerCategories=smokeStock.items.map(item=>item.category);
+  smokeStock.items.forEach(item=>{item.category='Краситель';});
+  const basePickerItemCount=smokeStock.items.length;
+  smokeStock.items.push(...Array.from({length:600},(_,index)=>({itemId:'smoke-dye-'+index,
+    name:'Альфа '+index,manufacturer:'Тест',category:'Краситель',position:100+index,unit:'г',balance:100})));
+  smokeStock.items.push({itemId:'smoke-dye-empty',name:'Альфа пустой',manufacturer:'Тест',category:'Краситель',unit:'г',balance:0});
   await page.locator('[data-consumption-group-add]:visible').click();
   await consumptionEditor.waitFor();
   const groupBody=consumptionEditor.locator('[data-v2-q-body]');
