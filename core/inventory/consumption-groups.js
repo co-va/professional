@@ -310,6 +310,9 @@ function openGroupEditor(current, onSaved) {
   return layer;
 }
 
+const russianCount = new Intl.PluralRules('ru');
+const countLabel = (n, labels) => n+' '+labels[russianCount.select(n)];
+
 export function renderConsumptionGroups(root) {
   let disposed = false;
   const desktop=inventoryDesktop(root);
@@ -317,9 +320,11 @@ export function renderConsumptionGroups(root) {
     workspaceHeaderContext({
       title:'Группы расхода',
     }),
-    '<div data-consumption-groups-list'+(desktop?' data-inventory-desktop-table':'')+'></div>',
+    desktop?'':'<div class="ui-table-totals" data-table-totals-align="end"><output data-consumption-groups-count aria-live="polite"></output></div>',
+    '<div data-consumption-groups-list'+(desktop?' data-inventory-desktop-table':' data-stock-mobile-table-scroll data-v2-layer-gesture-ignore')+'></div>',
   ]);
   const host = root.querySelector('[data-consumption-groups-list]');
+  const mobileCount=root.querySelector('[data-consumption-groups-count]');
   const searchField=field({name:'consumptionGroupsSearch',type:'search',placeholder:'Поиск',autocomplete:'off',data:'data-consumption-groups-search'});
   const header=desktop?inventoryDesktopHeader(root,'Группы расхода',searchField,[
     {kind:'filter',data:'data-consumption-groups-filter',aria:'Фильтр'},
@@ -342,12 +347,25 @@ export function renderConsumptionGroups(root) {
         const byName=text(a.name).localeCompare(text(b.name),'ru',{numeric:true});
         return sort==='name-desc'?-byName:sort==='count-desc'?(b.itemIds||[]).length-(a.itemIds||[]).length||byName:byName;
       });
-      host.innerHTML = groups.length ? inventoryTable(groups,[
+      if(mobileCount)mobileCount.textContent=countLabel(groups.length,{one:'группа',few:'группы',many:'групп'});
+      const desktopColumns=[
         {key:'name',label:'Группа',render:group=>inventoryRowButton(group.name,'data-consumption-group-open',group.groupId)},
         {key:'count',label:'Позиций',narrow:true,render:group=>String((group.itemIds||[]).length)},
         {key:'balance',label:'Остаток',narrow:true,render:group=>escapeHtml(balanceSummary(summaries.get(group.groupId),group.unit))},
         {key:'price',label:'Себест. за ед.',narrow:true,render:group=>'<span title="'+costLabel(summaries.get(group.groupId))+'">'+escapeHtml(costSummary(summaries.get(group.groupId),group.unit))+'</span>'},
-      ],'Группы расхода',{columnLayout:true}):allGroups.length?emptyState('Группы не найдены','Измените поиск или фильтр.'):emptyState('Групп пока нет','Создайте первую группу расхода кнопкой «+».');
+      ];
+      const mobileColumns=[
+        {key:'name',render:group=>'<button type="button" class="stock-mobile-identity" data-consumption-group-open="'+
+          escapeHtml(group.groupId)+'" aria-label="'+escapeHtml(group.name)+'"><strong>'+escapeHtml(group.name)+
+          '</strong><span>'+escapeHtml(countLabel(group.itemIds.length,{one:'позиция',few:'позиции',many:'позиций'}))+'</span></button>'},
+        {key:'amount',width:116,render:group=>{
+          const summary=summaries.get(group.groupId);
+          return '<div class="stock-mobile-identity"><strong>'+escapeHtml(balanceSummary(summary,group.unit))+
+            '</strong><span title="'+costLabel(summary)+'">'+escapeHtml(costSummary(summary,group.unit))+'</span></div>';
+        }},
+      ];
+      host.innerHTML = groups.length ? inventoryTable(groups,desktop?desktopColumns:mobileColumns,
+        'Группы расхода',{columnLayout:true,headerless:!desktop}):allGroups.length?emptyState('Группы не найдены','Измените поиск или фильтр.'):emptyState('Групп пока нет','Создайте первую группу расхода кнопкой «+».');
       bindInventoryTableRows(host,'[data-consumption-group-open]',node=>{
         const group=groups.find(row=>String(row.groupId)===node.dataset.consumptionGroupOpen);
         if(group)openGroupEditor(group,()=>{if(!disposed)void refresh();});

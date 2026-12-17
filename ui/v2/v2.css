@@ -2834,3 +2834,7 @@ html.keyboard-open{--ui-order-end-clearance:var(--v2-z-body-section-gap,20px)}
 .inventory-consumption-picker [data-consumption-picker-list] tr[data-table-group-level] [data-table-column="select"] .ui-compact-check{
   margin-block:0;vertical-align:middle;
 }
+
+/* The mobile group register fits both stock-table columns without a horizontal rail. */
+.v2-app--workspace [data-consumption-groups-list][data-stock-mobile-table-scroll] .ui-data-table{overflow:hidden}
+.v2-app--workspace [data-consumption-groups-list][data-stock-mobile-table-scroll] table{width:100%;min-width:0}
