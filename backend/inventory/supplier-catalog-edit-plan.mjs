@@ -24,7 +24,8 @@ function discount(value) {
 }
 const textFields={name:300,shortName:300,manufacturer:160,brand:160,category:200,
   supplierNote:2000,supplierSku:160,barcode:160,unit:24};
-const fields=new Set([...Object.keys(textFields),'supplierAvailable','listPrice','retailPrice','discountPercent','packageQuantity']);
+const weightFields=['grossWeight','tareWeight','netWeight'];
+const fields=new Set([...Object.keys(textFields),'supplierAvailable','listPrice','retailPrice','discountPercent','packageQuantity',...weightFields]);
 function rowChanges(input) {
   const data = {};
   for (const [field, max] of Object.entries(textFields))
@@ -41,6 +42,14 @@ function rowChanges(input) {
     const raw=input.packageQuantity, amount=raw==null||raw===''?null:Number(String(raw).replace(',','.'));
     if(amount!==null&&(!Number.isFinite(amount)||amount<=0||amount>1e9)) throw Error('Неверный номинал поставщика.');
     data.packageQuantity=amount;
+  }
+  // Supplier weights are independent gram facts; blank means unknown.
+  for(const field of weightFields)if(Object.hasOwn(input,field)){
+    const raw=input[field];
+    const value=raw==null||String(raw).trim()===''?null:Number(String(raw).replace(',','.'));
+    if(value!==null&&(!Number.isFinite(value)||value<0||value>1e9))
+      throw Error('Проверьте массу поставщика.');
+    data[field]=value===null?null:Math.round((value+Number.EPSILON)*1000)/1000;
   }
   if (!Object.keys(data).length) throw Error('Нет изменений.');
   return data;

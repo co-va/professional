@@ -277,12 +277,14 @@ await assert.rejects(createSaver(async()=>({id:'a',unit:'шт.'}))({id:'supplier
 assert.equal(unconfirmed.get('a').unit,'уп.');
 assert.equal(rows.get('a').unit,'шт.','Wrong acknowledgment cannot change stored UI values');
 
-assert.match(source, /if \(row\) openCatalogProductDetails|openCatalogProductDetails\(row,/);
+assert.match(source, /openSupplierRow\(node\.dataset\.companyProduct/);
+assert.match(source, /openSupplierProductEditor\(company,row,/);
 assert.doesNotMatch(source, /if \(check\) check\.click\(\);/);
-const detail = source.slice(source.indexOf('function openCatalogProductDetails('),
+const detail = source.slice(source.indexOf('function openSupplierProductEditor('),
   source.indexOf('function catalogItemList('));
-for (const label of ["'Цена'","'Скидка'","'Стоимость'","'РРЦ'"])
+for (const label of ["'Цена, ₽'","'Скидка'","'РРЦ, ₽'","Цена, РРЦ и цена со скидкой"])
   assert.ok(detail.includes(label), 'Supplier detail missing ' + label);
+assert.match(detail, /net\.value=money\(supplierEffectivePrice\(priced,company\)\)/);
 assert.doesNotMatch(detail, /row\.actualPrice|updateInventoryItem/);
 
 // Counterparty detail performance contract: repeat opening does not repeat the

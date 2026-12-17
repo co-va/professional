@@ -1876,6 +1876,18 @@
 /* Mobile compact Q header: heading and action share the first row.
    Desktop retains the canonical Q frame and tool positions. */
 .v2-app--workspace [data-q-compact-header]>[data-v2-q-header]>[data-v2-q-header-content]>.ui-header-actions{flex-wrap:nowrap}
+/* Tools-only Q: a single standard desktop header row, with room for Close. */
+@media(min-width:768px) and (min-height:600px){
+  .v2-app--workspace [data-q-compact-header][data-q-tools-only]{
+    --v2-desktop-q-header-height:calc(var(--v2-desktop-q-title-height) + env(safe-area-inset-top))!important;
+    --v2-desktop-q-content-start:calc(var(--v2-desktop-q-title-height) + var(--v2-desktop-q-tool-height) + var(--v2-desktop-q-secondary-tool-height))!important;
+  }
+  .v2-app--workspace [data-q-compact-header][data-q-tools-only]>[data-v2-q-header]>[data-v2-q-header-content]{
+    grid-template-rows:var(--v2-desktop-q-title-height)!important;
+    height:var(--v2-desktop-q-title-height)!important;
+  }
+}
+
 .v2-app--workspace [data-q-compact-header] .ui-header-actions>.v2-q-title{display:block;flex:1 1 0;width:auto;min-width:0;height:var(--ui-button-height);min-height:var(--ui-button-height);max-height:var(--ui-button-height);font-size:14px;line-height:var(--ui-button-height);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .v2-app--workspace [data-q-compact-header]>[data-v2-q-header]>[data-v2-q-header-content]>.ui-header-actions>.desktop-q-action-slot:not(.ui-button){position:static;box-sizing:border-box;display:flex;justify-content:flex-end;align-items:center;flex:0 0 auto;width:auto;min-width:0;margin:0;padding:0;gap:0;background:transparent}
 .v2-app--workspace [data-q-compact-header]>[data-v2-q-header]>[data-v2-q-header-content]>.ui-header-actions>.desktop-q-action-slot:is([data-ui-action-hidden],[hidden]){display:none!important}
@@ -2178,6 +2190,7 @@
 /* Read-only totals use the same common count, anchored to the end of the row. */
 .v2-app--workspace .ui-table-totals[data-table-totals-align="edges"]>output:first-child{text-align:start;justify-items:start;padding-inline-start:0}
 .v2-app--workspace .ui-table-totals[data-table-totals-align="edges"]>output:last-child{text-align:end;justify-items:end;padding-inline-start:0}
+.v2-app--workspace .ui-table-totals[data-table-totals-align="start"]>output{text-align:start;justify-items:start}
 .v2-app--workspace .ui-table-totals[data-table-totals-align="end"]{justify-content:flex-end}
 .v2-app--workspace .ui-table-totals[data-table-totals-align="end"]>output{display:flex;flex:0 0 auto;width:auto;min-width:max-content;white-space:nowrap;justify-content:flex-end;padding:0;text-align:right;font-size:16px;font-weight:700;color:var(--text);line-height:20px}
 .v2-app--workspace [data-order-document-tools] .ui-header-actions{flex-wrap:nowrap}
@@ -2743,3 +2756,103 @@ html.keyboard-open{--ui-order-end-clearance:var(--v2-z-body-section-gap,20px)}
 .v2-app--workspace [data-order-mobile-defer],.v2-app--workspace [data-order-mobile-shortage]{flex-shrink:0}
 .v2-app--workspace [data-order-mobile-inline] td[data-table-column="order-total"]{text-align:end;font-variant-numeric:tabular-nums}
 .v2-app--workspace [data-order-mobile-replace],.v2-app--workspace [data-order-z-replace]{background:transparent;border:0;color:inherit;text-align:start;padding:0;cursor:pointer}
+
+[data-v2-z-header] [data-v2-z-back-in-toolbar] {
+  position: static !important;
+  inset: auto !important;
+  margin: 0 !important;
+  transform: none !important;
+  align-self: center;
+  justify-self: start;
+}
+
+/* Photo imports use the order editor. Keep the product readable while the numeric columns scroll. */
+.v2-app--workspace [data-photo-order-details]{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;align-items:start}
+.v2-app--workspace [data-photo-order-details]>*{min-width:0}
+.v2-app--workspace [data-photo-order-details] input{box-sizing:border-box;width:100%;min-width:0;height:var(--ui-field-height);min-height:var(--ui-field-height);max-height:var(--ui-field-height)}
+.v2-app--workspace [data-photo-order-details] input[type="date"]{appearance:none;-webkit-appearance:none;padding-inline:8px;text-align:start}
+.v2-app--workspace [data-photo-order-details] input[type="date"]::-webkit-date-and-time-value{text-align:left;margin:0}
+.v2-app--workspace [data-photo-order-note]{margin:0;color:var(--text-secondary)}
+.v2-app--workspace [data-photo-order-local] [data-stock-mobile-table-scroll] :is(th,td)[data-table-column="identity"]{text-align:start}
+.v2-app--workspace [data-photo-order-local] [data-stock-mobile-table-scroll] .stock-mobile-identity strong{
+  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal;overflow-wrap:anywhere;flex-shrink:0
+}
+.v2-app--workspace [data-photo-order-local] [data-stock-mobile-table-scroll] .stock-mobile-identity{justify-content:flex-start}
+
+
+/* This X sheet is also mounted from a Q portal on mobile. Scope to the
+   sheet itself rather than assuming it is under the workspace root. */
+.modal-sheet.inventory-consumption-picker>[data-x-table-scroll]{
+  flex:0 1 auto;min-width:0;max-width:100%;
+  overflow-x:hidden;overflow-y:auto;overscroll-behavior:none;touch-action:pan-y;
+}
+.modal-sheet.inventory-consumption-picker>.ui-header-action-stack{flex:0 0 auto}
+.inventory-consumption-picker [data-consumption-picker-list]>.ui-data-table{overflow:hidden}
+.inventory-consumption-picker [data-stock-mobile-table-scroll] table{
+  display:table;table-layout:fixed;width:100%;min-width:100%;border-spacing:0;
+}
+.inventory-consumption-picker [data-stock-mobile-table-scroll] tbody{display:table-row-group}
+.inventory-consumption-picker [data-stock-mobile-table-scroll] tr{display:table-row}
+.inventory-consumption-picker [data-stock-mobile-table-scroll] td{display:table-cell}
+.inventory-consumption-picker [data-stock-mobile-table-scroll] tr[data-table-group-level]>td{
+  height:var(--desktop-table-disclosure-row);padding-block:0;
+  background:var(--table-level-bg,var(--desktop-table-group-bg));
+  color:var(--table-level-ink,var(--desktop-table-group-ink));
+}
+.modal-sheet.inventory-consumption-picker [data-stock-mobile-table-scroll] td[data-mobile-group-band]{padding:0}
+.modal-sheet.inventory-consumption-picker [data-stock-mobile-table-scroll] .mobile-editor-group-band{
+  position:static;display:flex;align-items:center;justify-content:space-between;gap:6px;
+  box-sizing:border-box;width:100%;max-width:100%;padding-inline-end:8px;
+  height:calc(var(--desktop-table-disclosure-row) - 1px);
+}
+.inventory-consumption-picker [data-stock-mobile-table-scroll] .mobile-editor-group-band>details{flex:1;min-width:0}
+.inventory-consumption-picker [data-stock-mobile-table-scroll] .mobile-editor-group-count{flex:none;white-space:nowrap}
+.inventory-consumption-picker [data-stock-mobile-table-scroll] [data-table-column="name"]>span,
+.inventory-consumption-picker [data-stock-mobile-table-scroll] [data-table-column="name"]>small{
+  display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+
+.inventory-consumption-picker [data-consumption-picker-list] tbody tr[data-table-group-level],
+.inventory-consumption-picker [data-consumption-picker-list] tbody tr[data-table-group-level]>td{
+  height:var(--desktop-table-disclosure-row,30px);
+  min-height:var(--desktop-table-disclosure-row,30px);
+  max-height:var(--desktop-table-disclosure-row,30px);
+  padding-block:0;vertical-align:middle;
+  background:var(--table-level-bg,var(--desktop-table-group-bg));
+}
+.inventory-consumption-picker [data-consumption-picker-list] tr[data-table-group-level] summary{
+  box-sizing:border-box;min-height:0;
+  height:calc(var(--desktop-table-disclosure-row,30px) - 1px);
+  line-height:calc(var(--desktop-table-disclosure-row,30px) - 1px);
+  padding-block:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.inventory-consumption-picker [data-consumption-picker-list] tbody tr:not([data-table-group-level])>td{
+  height:var(--h-list-row,44px);min-height:var(--h-list-row,44px);max-height:var(--h-list-row,44px);
+}
+.inventory-consumption-picker [data-consumption-picker-list] tr[data-table-group-level] td[data-table-column="select"]{
+  line-height:0;
+}
+.inventory-consumption-picker [data-consumption-picker-list] tr[data-table-group-level] [data-table-column="select"] .ui-compact-check{
+  margin-block:0;vertical-align:middle;
+}
+
+/* The mobile group register fits both stock-table columns without a horizontal rail. */
+.v2-app--workspace [data-consumption-groups-list][data-stock-mobile-table-scroll] .ui-data-table{overflow:hidden}
+.v2-app--workspace [data-consumption-groups-list][data-stock-mobile-table-scroll] table{width:100%;min-width:0}
+
+.v2-app--workspace .inventory-consumption-editor [data-stock-mobile-table-scroll] .ui-data-table{overflow:hidden}
+.v2-app--workspace .inventory-consumption-editor [data-stock-mobile-table-scroll] table{width:100%;min-width:0;table-layout:fixed}
+
+/* Desktop group columns have their own shares of the shared table. */
+@media (min-width:768px) and (min-height:600px){
+ .v2-app--workspace [data-consumption-groups-list][data-inventory-desktop-table] table,
+ .v2-app--workspace .inventory-consumption-editor [data-v2-body-scrollport]:not([data-stock-mobile-table-scroll]) table{
+   width:100%;min-width:0;table-layout:fixed;
+ }
+ .v2-app--workspace [data-consumption-groups-list][data-inventory-desktop-table] col[data-table-column="name"]{width:34%}
+ .v2-app--workspace [data-consumption-groups-list][data-inventory-desktop-table] col:is([data-table-column="count"],[data-table-column="balance"],[data-table-column="price"]){width:22%}
+ .v2-app--workspace .inventory-consumption-editor [data-v2-body-scrollport]:not([data-stock-mobile-table-scroll]) col[data-table-column="name"]{width:36%}
+ .v2-app--workspace .inventory-consumption-editor [data-v2-body-scrollport]:not([data-stock-mobile-table-scroll]) col[data-table-column="balance"]{width:23%}
+ .v2-app--workspace .inventory-consumption-editor [data-v2-body-scrollport]:not([data-stock-mobile-table-scroll]) col[data-table-column="price"]{width:30%}
+ .v2-app--workspace .inventory-consumption-editor [data-v2-body-scrollport]:not([data-stock-mobile-table-scroll]) col[data-table-column="actions"]{width:11%}
+}

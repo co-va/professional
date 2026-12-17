@@ -59,6 +59,36 @@ function supplierAvailability(value) {
   return null;
 }
 
+const supplierWeightColumns={
+  grossWeight:['масса брутто','вес брутто','брутто','gross weight'],
+  tareWeight:['масса тары','вес тары','тара','tare weight'],
+  netWeight:['масса нетто','вес нетто','нетто','net weight'],
+};
+function weightColumn(label){
+  for(const [key,names] of Object.entries(supplierWeightColumns)){
+    if(names.some(name=>[name+' г',name+' гр',name+' g',name+' грамм'].includes(label)))return key+'Grams';
+    if(names.some(name=>[name+' кг',name+' kg'].includes(label)))return key+'Kg';
+    if(names.includes(label))return key+'Explicit';
+  }
+  return null;
+}
+function supplierWeights(values){
+  const result={};
+  for(const key of Object.keys(supplierWeightColumns)){
+    for(const [suffix,unit] of [['Grams','г'],['Kg','кг'],['Explicit','']]){
+      const raw=plain(values[key+suffix]).trim().toLowerCase();
+      if(!raw)continue;
+      const match=raw.match(/^([0-9][0-9\s]*(?:[.,][0-9]+)?)\s*(кг|kg|г|гр\.?|g|грамм(?:ов|ы)?)?$/iu);
+      if(!match||!match[2]&&!unit)continue;
+      const value=Number(match[1].replace(/\s/gu,'').replace(',','.'));
+      const factor=/^(кг|kg)$/iu.test(match[2]||unit)?1000:1;
+      const grams=value*factor;
+      if(Number.isFinite(grams)&&grams<=1e9)result[key]=Math.round(grams*1000)/1000;
+      if(Object.hasOwn(result,key))break;
+    }
+  }
+  return result;
+}
 function mapRow(values, position, errors, meta = {}) {
   const name = plain(values.name).slice(0, 300);
   if (!name) { errors.push('Строка ' + position + ': нет наименования'); return null; }
@@ -77,6 +107,7 @@ function mapRow(values, position, errors, meta = {}) {
     barcode: plain(values.barcode).slice(0, 160),
     unit: plain(values.unit).slice(0, 24),
     packageQuantity: size && size > 0 ? size : null,
+    ...(meta.catalogWeights?supplierWeights(values):{}),
     listPrice: amount(values.listPrice, 'Цена БЦО/прайса', position, errors),
     retailPrice: normal(values.retailPrice) === 'не для продажи'
       ? null : amount(values.retailPrice, 'РРЦ', position, errors),
@@ -93,7 +124,7 @@ function detectColumn(label) {
   return null;
 }
 
-async function parseExcel(data) {
+async function parseExcel(data,catalogWeights=false) {
   const workbook = new ExcelJS.Workbook();
   try { await workbook.xlsx.load(data); }
   catch { return { format: 'xlsx', status: 'NEEDS_TEMPLATE', rows: [], errors: ['Не удалось прочитать Excel. Используйте шаблон .xlsx.'] }; }
@@ -107,7 +138,8 @@ async function parseExcel(data) {
     for (let n = 1; n <= Math.min(30, sheet.rowCount); n++) {
       const candidate = {};
       sheet.getRow(n).eachCell({ includeEmpty: false }, (cell, index) => {
-        const key = detectColumn(normal(cell.value));
+        const label=normal(cell.value);
+        const key=detectColumn(label)||(catalogWeights?weightColumn(label):null);
         if (key && candidate[key] == null) candidate[key] = index;
       });
       if (candidate.name && (candidate.listPrice || candidate.retailPrice || candidate.actualPrice || candidate.supplierSku)) {
@@ -150,7 +182,8 @@ async function parseExcel(data) {
         const cellSupplier = plain(source.getCell(supplierColumn).value).slice(0, 160);
         if (cellSupplier) sheetSupplier = cellSupplier;
       }
-      const values = Object.fromEntries(COLUMNS.map((key) =>
+      const keys=catalogWeights?[...COLUMNS,...Object.keys(supplierWeightColumns).flatMap(key=>['Grams','Kg','Explicit'].map(unit=>key+unit))]:COLUMNS;
+      const values = Object.fromEntries(keys.map((key) =>
         [key, mapping[key] ? source.getCell(mapping[key]).value : '']));
       // Supplier's unlabeled helper column may mark a product as new.
       if (!values.supplierNote) {
@@ -181,7 +214,7 @@ async function parseExcel(data) {
         continue;
       }
       if (!sku && !barcode && !price) continue;
-      const row = mapRow(values, rows.length + 1, errors, { brand, category, sourceSheet: sheet.name, sourceRow: n });
+      const row = mapRow(values, rows.length + 1, errors, { brand, category, sourceSheet: sheet.name, sourceRow: n, catalogWeights });
       if (row) {
         rows.push(row);
         if (sheetSupplier) supplierNames.add(sheetSupplier);
@@ -239,9 +272,9 @@ function validFile(file) {
 }
 
 
-export async function planSupplierCatalogFile({base64,filename}){
+export async function planSupplierCatalogFile({base64,filename,catalogWeights=false}){
   if(typeof base64!=='string'||typeof filename!=='string')throw Error('Выберите файл Excel или PDF.');
   const buffer=Buffer.from(base64,'base64');
   const format=validFile({buffer,size:buffer.length,originalname:filename});
-  return format==='xlsx'?parseExcel(buffer):parsePdf(buffer);
+  return format==='xlsx'?parseExcel(buffer,catalogWeights===true):parsePdf(buffer);
 }

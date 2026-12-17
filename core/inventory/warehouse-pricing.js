@@ -1,3 +1,5 @@
+import {offerPrice} from './supplier-offer-pricing.js';
+
 // Professional owns the read projection. Core supplies original catalog and
 // physical facts. The rational domain arithmetic is moved from the existing
 // warehouse candidate, not reconstructed from Core's saved cost rates.
@@ -104,10 +106,22 @@ function convertStockQuantity(item,value,from,to=stockUnit(item),{wholeReceipt=f
   if(target==='шт.'&&stockUnit(item)==='шт.'&&!isWhole(result))throw Error('Штучный товар нельзя расходовать частично.');
   return quantity(result);
 }
-// A purchase fact is the only monetary input. The card contains no price.
+// One price-per-unit calculation for raw receipts and dated catalog facts.
+function exactReceiptRate(purchasePrice,contents){
+  const amount=nonnegative(purchasePrice);
+  return amount&&contents?.n>ZERO?divide(amount,contents):null;
+}
+export function warehouseReceiptUnitCost(purchasePrice,contents){
+  const rate=exactReceiptRate(purchasePrice,positive(contents));
+  return rate?money(rate):null;
+}
+export function warehouseReceiptExpense(purchasePrice,contents,stockQuantity){
+  const rate=exactReceiptRate(purchasePrice,positive(contents));
+  const usage=nonnegative(stockQuantity);
+  return rate&&usage?money(multiply(rate,usage)):null;
+}
 function exactStockRate(item,purchase){
-  const amount=nonnegative(purchase?.purchasePrice),f=factor(item,purchase?.receiptUnit);
-  return amount&&f?divide(amount,f):null;
+  return exactReceiptRate(purchase?.purchasePrice,factor(item,purchase?.receiptUnit));
 }
 function calculateStockPrice(item,purchase){
   const rate=exactStockRate(item,purchase);
@@ -123,13 +137,13 @@ function quotePurchase(item,purchase,value,requested){
   return {unit,quantity:quantity(q),stockQuantity:quantity(stockQuantity),unitCost:money(requestedRate),amount:money(multiply(q,requestedRate))};
 }
 
-const finite=v=>v==null||v===''||typeof v==='boolean'||!Number.isFinite(Number(v))?null:Number(v);
-const pos=v=>finite(v)>0?Number(v):null;
-const nonneg=v=>finite(v)!=null&&Number(v)>=0?Number(v):null;
+const finite=v=>decimal(v)==null?null:Number(String(v).trim().replace(',','.'));
+const pos=v=>finite(v)>0?finite(v):null;
+const nonneg=v=>finite(v)!=null&&finite(v)>=0?finite(v):null;
 const day=v=>{const s=String(v??'').slice(0,10);return /^\d{4}-\d{2}-\d{2}$/.test(s)&&Number.isFinite(Date.parse(s+'T00:00:00Z'))&&new Date(s+'T00:00:00Z').toISOString().slice(0,10)===s?s:null;};
 export const warehouseToday=()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');};
 const ident=v=>String(v??'').trim().toUpperCase();
-export const primaryPurchaseOffer=item=>(item?.supplierOffers||[]).find(o=>item.primaryOfferId&&o.offerId===item.primaryOfferId)||null;
+export const primaryPurchaseOffer=item=>(item?.supplierOffers||[]).find(o=>item.primaryOfferId&&o.isActive!==false&&o.offerId===item.primaryOfferId)||null;
 // The existing stock table and card already display a default for legacy
 // records without a receipt unit. Use that same documented default for cost.
 export function warehouseReceiptUnit(item){
@@ -165,13 +179,13 @@ export function physicalPricingItem(item){
 // Legacy manual entry is read only as the current raw user-entered fact;
 // it must not be assigned a fabricated historical date.
 export function currentPurchaseFact(item){
-  const receiptUnit=warehouseReceiptUnit(item);
-  if(!['шт.','уп.'].includes(receiptUnit))return null;
   const offer=primaryPurchaseOffer(item);
-  const purchasePrice=item.primaryOfferId?nonneg(offer?.effectivePrice):nonneg(item.referencePrice);
+  const effective=nonneg(offer&&(Object.hasOwn(offer,'effectivePrice')?offer.effectivePrice:offerPrice(offer)));
+  const purchasePrice=effective??nonneg(item.referencePrice);
   if(purchasePrice==null)return null;
-  return {purchasePrice,receiptUnit,supplier:offer?.supplier||null,counterpartyId:offer?.counterpartyId||null,
-    effectiveFrom:null,sourceId:offer?.catalogItemId||offer?.offerId||null};
+  const source=effective==null?null:offer;
+  return {purchasePrice,receiptUnit:warehouseReceiptUnit(item),supplier:source?.supplier||null,counterpartyId:source?.counterpartyId||null,
+    effectiveFrom:null,sourceId:source?.catalogItemId||source?.offerId||null};
 }
 export function quoteWarehousePurchase(item,purchase,quantity=1,unit=''){
   const physical=physicalPricingItem(item);
@@ -197,7 +211,7 @@ export function catalogPurchaseFact(item,offer,company,list,rows){
   const price=nonneg(match?.effectivePrice);
   if(!match||price==null)return null;
   return {effectiveFrom:date,purchasePrice:price,receiptUnit,supplier:company.name||offer.supplier||null,
-    counterpartyId:company.id,catalogFilename:list.filename||null,sourceId:match.id,recordedAt:list.createdAt||'',revision:Number(list.revision)||0};
+    counterpartyId:company.id,catalogId:list.id,catalogFilename:list.filename||null,sourceId:match.id,recordedAt:list.createdAt||'',revision:Number(list.revision)||0};
 }
 export function purchasePeriods(facts){
   const ordered=facts.filter(x=>day(x.effectiveFrom)).sort((a,b)=>a.effectiveFrom.localeCompare(b.effectiveFrom)||a.revision-b.revision);
@@ -211,3 +225,17 @@ export function purchasePeriods(facts){
   return result.map((fact,i)=>({...fact,effectiveTo:result[i+1]?.effectiveFrom||null}));
 }
 export const purchaseAt=(history,date)=>history.filter(row=>row.effectiveFrom<=date).at(-1)||null;
+
+// A missing date uses a known quote without inventing a historical period.
+export function priceForExpenseAt(history,date,current=()=>null){
+  return purchaseAt(history,date)??current()??history.at(-1)??null;
+}
+
+
+// Card/group current quotes and dated expenses share the same catalog selection.
+export function currentWarehousePurchase(item,history,today=warehouseToday()){
+  return purchaseAt(history,today)??currentPurchaseFact(item);
+}
+export function warehouseExpensePurchase(item,history,date,today=warehouseToday()){
+  return priceForExpenseAt(history,date,()=>currentWarehousePurchase(item,history,today));
+}

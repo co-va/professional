@@ -479,6 +479,27 @@ for(const item of journalVocabulary.entries){
   journalEntries.set(item.sha,updated);
 }
 
+// These exact messages were historical notes, not structured release receipts.
+ // Retain every original commit and accept no evidence from these invalid notes.
+ // The pinned verifier below must still find valid evidence for every final file.
+const notes = JSON.parse(readFileSync(new URL('./legacy-evidence-20261217-notes.json', import.meta.url), 'utf8'));
+assert.equal(notes.version, 1);
+assert.equal(notes.base, 'afba0c65ac90d1592e0ac018680e6b0f922953f3');
+assert.equal(notes.cutoff, '4a932998008ce9033b969c01d594dec3ebda9a34');
+assert.equal(notes.entries.length, 84);
+git(['merge-base','--is-ancestor',notes.cutoff,head]);
+const archivedNotes = new Map();
+for (const entry of notes.entries) {
+  assert.ok(sha.test(entry.sha)&&!archivedNotes.has(entry.sha)&&!entries.has(entry.sha)&&!journalEntries.has(entry.sha));
+  git(['merge-base','--is-ancestor',notes.base,entry.sha]);
+  git(['merge-base','--is-ancestor',entry.sha,notes.cutoff]);
+  const original=git(['show','-s','--format=%B',entry.sha]);
+  assert.deepEqual(original.split(/\r?\n/).filter(line=>line.startsWith(prefix)),entry.lines,
+    'Archive only exact historical notes from this release batch');
+  for(const line of entry.lines) assert.throws(()=>parseEvidence(line),'Never archive valid evidence');
+  archivedNotes.set(entry.sha,entry.lines);
+}
+
 const ancestor = git(['merge-base',base,head]).trim();
 const files = git(['diff','--name-only','--no-renames','-z',ancestor,head]).split('\0').filter(Boolean);
 const applied = [];
@@ -493,6 +514,10 @@ const commits = git(['rev-list',ancestor+'..'+head]).trim().split('\n').filter(B
     assert.ok(message.includes(entry.original));
     message = message.replace(entry.original,entry.replacement);
     applied.push(sha);
+  }
+  if(archivedNotes.has(sha)){
+    const lines=archivedNotes.get(sha);
+    for(const line of lines)message=message.replace(line,'Historical-Note: '+line.slice(prefix.length));
   }
   return {sha,message};
 });
