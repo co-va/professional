@@ -1613,7 +1613,7 @@ try {
   const consumptionEditor=page.locator('.inventory-consumption-editor');
   await consumptionEditor.locator('[data-consumption-group-selected] table').waitFor();
   assert.equal(await consumptionEditor.locator('[data-consumption-group-selected] tbody tr').count(),2);
-  await consumptionEditor.locator('[data-v2-q-close], [data-modal-close]').first().click();
+  await consumptionEditor.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await consumptionEditor.waitFor({state:'hidden'});
   console.log('PASS: Mobile consumption groups share the inventory table, search and item composition');
   await openMobileWarehouseSection('orders');
