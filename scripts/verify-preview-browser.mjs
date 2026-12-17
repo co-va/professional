@@ -1711,8 +1711,8 @@ try {
       overflowX:getComputedStyle(scroller).overflowX,touchAction:getComputedStyle(scroller).touchAction,
       ignore:scroller.hasAttribute('data-v2-layer-gesture-ignore')};
   });
-  assert.ok(Math.abs(mobileBand.width-mobileBand.tableWidth)<2&&mobileBand.bandWidth>0&&Math.abs(mobileBand.bandWidth-mobileBand.cellWidth)<2,'Group band spans the stock table');
-  assert.ok(mobileBand.gap<2&&mobileBand.ignore&&mobileBand.overflowX==='hidden'&&mobileBand.touchAction==='pan-y','Only the table scrolls vertically');
+  assert.ok(Math.abs(mobileBand.width-mobileBand.tableWidth)<2&&mobileBand.bandWidth>0&&Math.abs(mobileBand.bandWidth-mobileBand.cellWidth)<2,JSON.stringify({message:'Group band spans the stock table',...mobileBand}));
+  assert.ok(mobileBand.gap<2&&mobileBand.ignore&&mobileBand.overflowX==='hidden'&&mobileBand.touchAction==='pan-y',JSON.stringify({message:'Only the table scrolls vertically',...mobileBand}));
   await checkFooter();
   const groupPickerScrollGeometry=await scrollRegion.evaluate(async node=>{
     const sheet=node.closest('.inventory-consumption-picker');
