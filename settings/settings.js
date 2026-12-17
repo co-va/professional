@@ -200,7 +200,7 @@ function renderDesktopSettings(root,{mobile=false}={}) {
   if (notificationCard) {
     // The card opens the list; its independent form controls must never toggle it.
     notificationCard.addEventListener('click', event => {
-      if (event.target.closest('button, input, select, textarea, label, [data-notification-delivery-status]')) return;
+      if (event.target.closest('button, input, select, textarea, label, [data-settings-detail], [data-notification-delivery-status]')) return;
       void open('notifications');
     });
     const host = notificationCard.querySelector('[data-notification-delivery-card]');
