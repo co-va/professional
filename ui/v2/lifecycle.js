@@ -52,7 +52,9 @@ export function activeV2ModalSurface(root = null) {
   const topLayer = layers.at(-1);
   if (topLayer) return topLayer;
   if (explicit) return explicit;
-  return app?.querySelector?.('[data-v2-front] > [data-v2-z]')
+  // Settings on phone is a real H surface; the base Z next to it is hidden.
+  return app?.querySelector?.('[data-v2-settings-h]')
+    || app?.querySelector?.('[data-v2-front] > [data-v2-z]')
     || document.querySelector('.app-content')
     || document.querySelector('#app');
 }

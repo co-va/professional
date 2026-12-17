@@ -13,6 +13,7 @@ import {
   actionBlock,
   button,
   compactButton,
+  dataTable,
   emptyState,
   escapeHtml,
   field,
@@ -30,6 +31,7 @@ import {
   workspaceHeaderContext,
 } from '../../ui/ui.js';
 import { messageBubble } from '../../ui/chat/index.js';
+import { createTableGroupDisclosure, syncTableGroupVisibility } from '../../ui/page/page.js';
 
 const EXTERNAL_CHANNEL_OPTIONS = Object.freeze([
   { value: 'TELEGRAM', label: 'Telegram' },
@@ -341,10 +343,18 @@ function desktopRow(event, routing) {
   </div>`;
 }
 
-function desktopCatalogMarkup(catalog,routing) {
+function desktopCatalogMarkup(catalog,routing,{groupedTable=false}={}) {
+  const groups=desktopGroups(catalog);
+  const editors=groupedTable
+    ? '<div class="settings-notification-grouped">'+dataTable({
+      caption:'Уведомления',columns:[{key:'event',label:'Уведомление',sortable:false,render:event=>desktopRow(event,routing)}],
+      sections:groups.map(([label,rows])=>({label,rows})),
+    })+'</div>'
+    : groups.map(([group,events])=>`<section class="notification-desktop-group"><h3>${escapeHtml(group)}</h3>${v2ListEntries(events.map(event=>desktopRow(event,routing)))}</section>`).join('');
+
   return `<div class="notification-desktop-master">${compactCheck({label:'Сервисные уведомления',checked:allEventsEnabled(catalog,routing),data:'data-notification-service-enabled',aria:'Все сервисные уведомления'})}</div>
     <div class="muted" data-notification-catalog-status aria-live="polite"></div>
-    ${desktopGroups(catalog).map(([group,events])=>`<section class="notification-desktop-group"><h3>${escapeHtml(group)}</h3>${v2ListEntries(events.map(event=>desktopRow(event,routing)))}</section>`).join('')}`;
+    ${editors}`;
 }
 
 function desktopEditor(panel,event,routing,close) {
@@ -391,6 +401,21 @@ function desktopEditor(panel,event,routing,close) {
     finally {busy=false;redraw();}
   });
   redraw();
+}
+
+function bindNotificationGroups(host) {
+  const table=host.querySelector('.settings-notification-grouped table');
+  if (!table) return;
+  const entries=[...table.querySelectorAll('tr[data-table-group-level]')].map((tr,index)=>{
+    const cell=tr.cells[0];
+    const {details}=createTableGroupDisclosure(cell.ownerDocument,{label:cell.textContent,open:true});
+    cell.replaceChildren(details);
+    const leaves=[...table.tBodies[index].rows].filter(row=>row.firstElementChild?.matches('td[data-table-column="event"]'));
+    return {details,tr,leaves,ancestors:[]};
+  });
+  const sync=()=>syncTableGroupVisibility(entries);
+  for (const {details} of entries) details.addEventListener('toggle',sync);
+  sync();
 }
 
 function bindDesktopEditors(root,host,catalog,routing) {
@@ -504,7 +529,11 @@ function bindCatalog(root, host, catalog, routing, {desktop=false}={}) {
     });
   });
 
-  if(desktop){bindDesktopEditors(root,host,catalog,routing);return;}
+  if(desktop){
+    bindNotificationGroups(host);
+    bindDesktopEditors(root,host,catalog,routing);
+    return;
+  }
   const open = (node) => {
     const event = byType.get(node.dataset.notificationOpen || '');
     if (event) openEditor(root, routing, event);
@@ -542,7 +571,7 @@ export async function render(root) {
       getNotificationRouting(),
     ]);
     if (!host) return;
-    host.innerHTML = desktop?desktopCatalogMarkup(catalog,routing):`${serviceControlMarkup(catalog, routing)}${catalogMarkup(catalog, routing)}`;
+    host.innerHTML = desktop?desktopCatalogMarkup(catalog,routing,{groupedTable:Boolean(root.closest('[data-v2-settings-h]'))}):`${serviceControlMarkup(catalog, routing)}${catalogMarkup(catalog, routing)}`;
     bindCatalog(root, host, catalog, routing,{desktop});
   } catch (error) {
     if (host) host.innerHTML = emptyState('Настройки недоступны', error instanceof Error ? error.message : 'Не удалось загрузить уведомления.');

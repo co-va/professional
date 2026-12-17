@@ -59,6 +59,13 @@ const HISTORY_SORT_OPTIONS = [
   { value: 'version', label: 'По версии' },
 ];
 
+const HISTORY_FILTER_OPTIONS = [
+  { value: 'all', label: 'Все статусы' },
+  { value: 'accepted', label: 'Подписано' },
+  { value: 'declined', label: 'Не подписано' },
+  { value: 'revoked', label: 'Отозвано' },
+];
+
 const USER_PDF_FILE_LIMIT = 15 * 1024 * 1024;
 const USER_PDF_TOTAL_LIMIT = 30 * 1024 * 1024;
 
@@ -306,7 +313,7 @@ function historyCard(item, people, index) {
     meta: date,
     status: consentStateText(item.status),
     statusState: consentStateKind(item.status),
-    data: `data-signing-event="${escapeHtml(String(item.id || ''))}" data-history-person="${escapeHtml(name)}" data-history-phone="${escapeHtml(phone)}" data-history-version="${escapeHtml(String(item.documentVersion || snapshot?.version || 1))}" data-history-order="${index}"`,
+    data: `data-signing-event="${escapeHtml(String(item.id || ''))}" data-history-person="${escapeHtml(name)}" data-history-phone="${escapeHtml(phone)}" data-history-version="${escapeHtml(String(item.documentVersion || snapshot?.version || 1))}" data-history-order="${index}" data-history-status="${escapeHtml(item.status)}"`,
     aria: `Открыть факт подписания ${title}: ${name || 'Имя не указано'}${phone ? ', ' + phone : ''}`,
   });
 }
@@ -317,8 +324,16 @@ function historyMarkup() {
   const people = getAllPeople();
   return `
     ${documentTiles(items.map((item, index) => historyCard(item, people, index)), { className: 'mobile-document-history' })}
-    <div class="mobile-document-history-empty" data-history-no-results hidden>${emptyState('Ничего не найдено', 'Измените имя, фамилию или телефон.')}</div>
+    <div class="mobile-document-history-empty" data-history-no-results hidden>${emptyState('Ничего не найдено', 'Измените условия поиска.')}</div>
   `;
+}
+
+function mobileHistoryTools({ withFilter = false } = {}) {
+  return `<div class="mobile-document-history-tools${withFilter?' mobile-document-history-tools--filter':''}" data-v2-layer-gesture-ignore>
+    <div class="ui-search-field">${field({ name: 'documentHistoryQuery', type: 'search', placeholder: 'Поиск', autocomplete: 'off', data: 'aria-label="Поиск по имени, фамилии или телефону"' })}</div>
+    ${withFilter ? select({ name: 'documentHistoryFilter', value: 'all', options: HISTORY_FILTER_OPTIONS, triggerKind: 'filter', pickerTitle: 'Статус подписания', aria: 'Фильтр истории' }) : ''}
+    ${select({ name: 'documentHistorySort', value: 'date', options: HISTORY_SORT_OPTIONS, triggerKind: 'sort', pickerTitle: 'Сортировка', aria: 'Сортировка' })}
+  </div>`;
 }
 
 function mobileDocumentsHeaderRows() {
@@ -327,10 +342,7 @@ function mobileDocumentsHeaderRows() {
     name: 'documentsView',
     aria: 'Документы и история подписаний',
   })];
-  if (currentView === 'history') rows.push(`<div class="mobile-document-history-tools" data-v2-layer-gesture-ignore>
-    <div class="ui-search-field">${field({ name: 'documentHistoryQuery', type: 'search', placeholder: 'Поиск', autocomplete: 'off', data: 'aria-label="Поиск по имени, фамилии или телефону"' })}</div>
-    ${select({ name: 'documentHistorySort', value: 'date', options: HISTORY_SORT_OPTIONS, triggerKind: 'sort', pickerTitle: 'Сортировка', aria: 'Сортировка' })}
-  </div>`);
+  if (currentView === 'history') rows.push(mobileHistoryTools());
   return rows;
 }
 
@@ -344,6 +356,7 @@ function bindDocumentHistory(root, tools) {
   const cards = [...host.querySelectorAll('[data-history-person]')];
   const query = tools?.querySelector('[name="documentHistoryQuery"]');
   const sort = tools?.querySelector('[name="documentHistorySort"]');
+  const statusFilter = tools?.querySelector('[name="documentHistoryFilter"]');
   const empty = root.querySelector('[data-history-no-results]');
   let mode = 'date';
   const order = () => {
@@ -367,12 +380,15 @@ function bindDocumentHistory(root, tools) {
     for (const card of cards) {
       const subject = normalizeHistoryQuery(card.dataset.historyPerson);
       const phone = String(card.dataset.historyPhone || '').replace(/\D/g, '');
-      card.hidden = phoneQuery ? !phone.includes(phoneQuery) : !tokens.every(token => subject.includes(token));
+      const matchesQuery = phoneQuery ? phone.includes(phoneQuery) : tokens.every(token => subject.includes(token));
+      const matchesStatus = !statusFilter || statusFilter.value === 'all' || card.dataset.historyStatus === statusFilter.value;
+      card.hidden = !matchesQuery || !matchesStatus;
       if (!card.hidden) count++;
     }
     if (empty) empty.hidden = count !== 0;
   };
   query?.addEventListener('input', filter);
+  statusFilter?.addEventListener('change', filter);
   sort?.addEventListener('change', () => {
     mode = HISTORY_SORT_OPTIONS.some(option => option.value === sort.value) ? sort.value : 'date';
     order();
@@ -503,10 +519,12 @@ function signableSetting(checked = false) {
 function renderNewDocumentEditor(layer, root, draft = {}) {
   let signable = Boolean(draft.signable);
   const attachment = draft.attachment || null;
-  const desktop = root.hasAttribute('data-settings-embedded');
+  const mobileSettings = Boolean(root.closest('[data-v2-settings-h]'));
+  const desktop = root.hasAttribute('data-settings-embedded') && !mobileSettings;
+  const headerSave = desktop || mobileSettings;
   const saveButton = button('Сохранить', {
-    className: desktop ? 'v2-desktop-tool-accent' : '',
-    data: 'data-new-document-save' + (desktop ? ' hidden' : ''),
+    className: desktop ? 'v2-desktop-tool-accent' : mobileSettings ? 'ui-button--content-width' : '',
+    data: 'data-new-document-save' + (headerSave ? ' hidden' : ''),
     aria: 'Сохранить документ',
   });
   const toolbar = desktop ? `<div class="v2-desktop-tool-row documents-new-toolbar">
@@ -516,7 +534,7 @@ function renderNewDocumentEditor(layer, root, draft = {}) {
       </button>
     </div>
     <div class="v2-desktop-tool-actions">${saveButton}</div>
-  </div>` : '';
+  </div>` : mobileSettings ? `<div class="ui-header-actions" hidden>${saveButton}</div>` : '';
   layer.innerHTML = page([
     workspaceHeaderContext({title:'Новый документ'}),
     attachment ? documentTiles([
@@ -532,11 +550,11 @@ function renderNewDocumentEditor(layer, root, draft = {}) {
       ${attachment ? '' : textareaField({ label: 'Текст документа', name: 'documentText', value: draft.text || '', rows: 16, placeholder: 'Текст документа' })}
       ${desktop ? '' : signableSetting(signable)}
     </form>`,
-    desktop ? '' : actionBlock(saveButton),
+    headerSave ? '' : actionBlock(saveButton),
   ]);
   const form = layer.querySelector('[data-new-document-form]');
   let tools = layer;
-  if (desktop) {
+  if (headerSave) {
     const [row] = setV2ZHeaderRows(layer,[toolbar],{desktopTitle:'Новый документ'});
     if (row) tools = row;
     else form?.insertAdjacentHTML('beforebegin',toolbar);
@@ -548,8 +566,10 @@ function renderNewDocumentEditor(layer, root, draft = {}) {
     const title = String(form?.querySelector('[name="documentTitle"]')?.value || '').trim();
     const body = String(form?.querySelector('[name="documentText"]')?.value || '').trim();
     const valid = Boolean(title && (attachment || body));
-    if (desktop && primary) primary.hidden = !valid;
-    else setPrimaryVisible(primary, valid);
+    if (headerSave && primary) {
+      primary.hidden = !valid;
+      if (mobileSettings) primary.parentElement.hidden = !valid;
+    } else setPrimaryVisible(primary, valid);
   };
 
   toggle?.addEventListener('click', () => {
@@ -853,6 +873,27 @@ function bindMain(root, headerRows = []) {
 function renderMain(root) {
   if(root.hasAttribute('data-settings-embedded')) {
     const expanded=root.dataset.documentsExpanded==='true';
+    if (root.closest('[data-v2-settings-h]')) {
+      const history = currentView === 'history';
+      const tools = button('+ PDF',{variant:'outline',className:'settings-outline-action',data:'data-settings-document-pdf',aria:'Загрузить PDF'})+
+        button('+',{className:'ui-button--icon',data:'data-settings-document-create',aria:'Создать документ'});
+      root.innerHTML=`<div class="settings-mobile-documents-header">
+        <div class="settings-mobile-documents-tools">
+          <div class="settings-documents-heading settings-documents-heading--mobile">
+            <button type="button" class="settings-document-toggle" data-settings-document-toggle aria-controls="settings-document-content" aria-expanded="${expanded}">Документы <span aria-hidden="true">⌄</span></button>
+            <div class="settings-documents-actions">${tools}</div>
+          </div>
+          <div class="settings-documents-switch settings-documents-switch--mobile">${segmentControl(VIEWS,{value:currentView,name:'documentsView',aria:'Документы и история подписаний'})}</div>
+          ${history ? mobileHistoryTools({withFilter:true}) : ''}
+        </div>
+      </div>
+      <section id="settings-document-content" class="settings-document-list settings-mobile-document-list" data-documents-content data-settings-detail data-settings-detail-state="documentsExpanded"${expanded?'':' hidden'}>
+        ${history ? historyMarkup() : documentsMarkup()}
+      </section>`;
+      bindMain(root);
+      window.dispatchEvent(new CustomEvent('va-tools:v2-context-changed'));
+      return;
+    }
     const tools=button('Загрузить PDF',{variant:'outline',className:'settings-outline-action',data:'data-settings-document-pdf'})+button('Создать документ',{className:'settings-h-action',data:'data-settings-document-create'});
     root.innerHTML=`<div class="settings-documents-heading"><button type="button" class="settings-document-toggle" data-settings-document-toggle aria-controls="settings-document-content" aria-expanded="${expanded}">Документы <span aria-hidden="true">⌄</span></button><div class="settings-documents-actions">${tools}</div></div><div class="settings-documents-switch">${segmentControl(VIEWS,{value:currentView,name:'documentsView',aria:'Документы и история подписаний'})}</div>
       <section id="settings-document-content" class="settings-document-list" data-documents-content data-settings-detail data-settings-detail-state="documentsExpanded"${expanded?'':' hidden'}>${settingsDetailHeading(currentView==='history'?'История':'Документы','settings-document-content')}${desktopDocumentList()}</section>`;

@@ -171,7 +171,7 @@ function allowedRootItems(wide = false) {
       return {
         id,
         label: rootDisplayLabel(id),
-        childrenCount: wide && id === 'settings' ? 0 : children.length > 1 ? children.length : 0,
+        childrenCount: id === 'settings' ? 0 : children.length > 1 ? children.length : 0,
       };
     });
 }
@@ -321,6 +321,14 @@ function workspaceProfileASlot() {
   };
 }
 
+const mobileSettingsBackSlot = { kind: 'h-back', data: 'data-settings-h-back', aria: 'Назад' };
+
+function openSettingsMenu() {
+  state.navigationEnterZ = false;
+  setNavigationOpen(true);
+  renderWorkspace();
+}
+
 function syncWorkspaceHeader(surface) {
   if (!surface?.isConnected) return;
   const contextRoot = activeWorkspaceSurface(surface);
@@ -380,7 +388,7 @@ function syncWorkspaceHeader(surface) {
       aria: cSource.getAttribute('aria-label') || 'Добавить',
       disabled: Boolean(cSource.disabled),
     } : cCounter ? {kind:'counter',label:cCounter.textContent||'—',aria:cCounter.getAttribute('aria-label')||'Количество клиентов'} : null,
-    d: sectionAllowed('chat') ? {
+    d: surface.hasAttribute('data-v2-settings-h') && contextRoot === surface ? mobileSettingsBackSlot : sectionAllowed('chat') ? {
       kind: dSource?.dataset.workspaceDKind || 'chat',
       data: 'data-v2-workspace-chat',
       aria: dSource?.getAttribute('aria-label') || (state.activeSection === 'chat' ? 'Вернуться из чата' : 'Чат'),
@@ -405,6 +413,8 @@ function syncWorkspaceHeader(surface) {
 
 function bindDesktopHeader(surface) {
   const openProfile = () => navigate(sectionAllowed('profile') ? 'profile' : 'workplaces', { navigationOpen: false });
+  const settingsBack = app.querySelector('[data-settings-h-back]');
+  if (settingsBack) settingsBack.onclick = openSettingsMenu;
   const photo = app.querySelector('[data-workspace-profile-photo]');
   if (photo) photo.onclick = openProfile;
   const profile = app.querySelector('[data-desktop-profile]');
@@ -569,7 +579,9 @@ async function renderActiveWorkspaceSurface(surface, calendarSync = () => {}) {
     const { renderService } = await import('../core/service/service.js');
     return surface.isConnected ? renderService(surface, openNavigation) : null;
   }
-  if (section === 'settings') return renderSettingsSection(surface, ensureSecondary('settings'), { onBack: openNavigation });
+  if (section === 'settings') return renderSettingsSection(surface, ensureSecondary('settings'), {
+    onBack: desktop ? openNavigation : openSettingsMenu,
+  });
   if (section === 'chat') return renderChat(surface, { personKey: state.chatPersonKey });
   return renderPeople(surface);
 }
@@ -597,7 +609,7 @@ function renderWorkspace() {
   const root = activeRootSection();
   const wide = window.matchMedia?.(V2_DESKTOP_MEDIA).matches;
   const rootItems = allowedRootItems(wide);
-  const childItems = wide && root === 'settings' ? [] : secondaryItems(root);
+  const childItems = root === 'settings' ? [] : secondaryItems(root);
   const childActive = ensureSecondary(root);
   const rootDeck = v2CardDeck(rootItems, {
     axis: 'x',
@@ -625,7 +637,8 @@ function renderWorkspace() {
     desktopWorkplacesActive: (root === 'profile' || root === 'workplaces') && state.activeSection !== 'chat',
     desktopContext: state.activeSection === 'chat' ? 'Чат' : rootDisplayLabel(root),
     b: state.activeSection === 'chat' ? 'Чат' : rootDisplayLabel(root),
-    d: sectionAllowed('chat') ? { kind: 'chat', data: 'data-v2-workspace-chat', aria: 'Чат' } : null,
+    d: !wide && root === 'settings' && !state.navigationOpen ? mobileSettingsBackSlot
+      : sectionAllowed('chat') ? { kind: 'chat', data: 'data-v2-workspace-chat', aria: 'Чат' } : null,
   });
   let shell = app.querySelector(':scope > [data-v2-app].v2-app--workspace');
   if (!shell) {
@@ -691,7 +704,26 @@ function renderWorkspace() {
     shell.dataset.v2DesktopSurface = state.activeSection === 'journal' && state.journalView !== 'list' ? 'journal' : 'list';
     syncV2YPlacement(shell);
   }
-  const surface = shell?.querySelector('[data-v2-workspace-surface]');
+  const mobileSettings = !wide && state.activeSection === 'settings' && !state.navigationOpen;
+  const front=shell?.querySelector('[data-v2-front]');
+  const stage=front?.parentElement;
+  let hSurface=stage?.querySelector('[data-v2-settings-h]');
+  if(mobileSettings&&stage){
+    if(!hSurface){
+      hSurface=document.createElement('main');
+      hSurface.className='settings-mobile-h';
+      hSurface.setAttribute('data-v2-settings-h','');
+      hSurface.setAttribute('data-v2-layer-gesture-ignore','');
+      stage.insertBefore(hSurface,front);
+    }
+    hSurface.replaceChildren();
+  }else{
+    if (hSurface) disposeV2ZStack(shell);
+    hSurface?.remove();
+    hSurface=null;
+  }
+  if(front)front.hidden=Boolean(hSurface&&!front.querySelector(':scope > [data-v2-z-layer]'));
+  const surface = hSurface||shell?.querySelector('[data-v2-workspace-surface]');
   const disposers = [];
   let moduleDispose = () => {};
   let disposed = false;
@@ -715,9 +747,9 @@ function renderWorkspace() {
       state.navigationLevel = open ? 'e' : 'f';
     },
     onRootSelect: (id) => {
-      const hasE = secondaryItems(id).length > 1 && !isV2DesktopWorkspace(shell);
+      const hasE = id !== 'settings' && secondaryItems(id).length > 1 && !isV2DesktopWorkspace(shell);
       state.navigationLevel = hasE ? 'e' : 'f';
-      state.navigationEnterZ = !hasE;
+      state.navigationEnterZ = id !== 'settings' && !hasE;
       navigate(id, { navigationOpen: hasE });
     },
     onSecondarySelect: (id) => selectSecondary(id),
@@ -750,7 +782,8 @@ function renderWorkspace() {
 
   const desktopCalendar = bindDesktopCalendar(shell);
   disposers.push(desktopCalendar.dispose);
-  const result = surface ? renderActiveWorkspaceSurface(surface, desktopCalendar.sync) : null;
+  const renderBehindDeck=!(state.activeSection==='settings'&&!wide&&state.navigationOpen);
+  const result = surface&&renderBehindDeck ? renderActiveWorkspaceSurface(surface, desktopCalendar.sync) : null;
   Promise.resolve(result).then((nextDispose) => {
     if (disposed || renderVersion !== workspaceRenderVersion) {
       if (typeof nextDispose === 'function') nextDispose();

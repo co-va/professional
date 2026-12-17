@@ -330,6 +330,9 @@ try {
   let desktopSalePosting=null;
   let quickSaleUiFixture=false, journalClosedPriceFixture=false, journalPaidSaleFixture=false, journalSaleOutOfStock=false, journalRecordReadsForSale=0;
   let desktopCounterFixture=false;
+  let mobileSettingsFixture=false;
+  let mobileSettingsTags=[{id:'smoke-tag-delete',name:'Пробный ярлык',color:'#F6D32D'},{id:'smoke-tag-keep',name:'Оставить ярлык',color:'#BBAAFF'}];
+  const mobileSettingsTagWrites=[];
   let profileCommercialMode='admin';
   const journalConfirmationEvents=[];
   const priceRecordEvents=()=>[
@@ -365,6 +368,11 @@ try {
   const routeFixture=async r=>{
     const url=new URL(r.request().url());
     if(isApi(url.href)) {
+      if(mobileSettingsFixture&&url.pathname.endsWith('/auxiliary-state/tags')&&r.request().method()==='PUT'){
+        mobileSettingsTags=r.request().postDataJSON().value;
+        mobileSettingsTagWrites.push(mobileSettingsTags);
+        return r.fulfill({status:200,json:{value:mobileSettingsTags}});
+      }
       if(url.pathname.endsWith('/inventory/items/bulk-update')&&r.request().method()==='POST'){
         const {updates}=r.request().postDataJSON();bulkStockWrites.push(updates);
         for(const row of updates){const item=smokeStock.items.find(item=>item.itemId===row.itemId);assert.ok(item);Object.assign(item,row.patch);}
@@ -757,7 +765,32 @@ try {
         url.pathname.endsWith('/auth/me')?{account:{id:'preview-smoke',email:'preview@example.invalid'},tenantId:'preview-smoke'}:
         url.pathname.endsWith('/profile')?{profile:{id:'preview-smoke-profile',platformAccountId:'preview-smoke'},workplaces:journalWorkplaces}:
         url.pathname.endsWith('/saas-commercial/me')?{tenantId:'preview-smoke',access:{commercialMode:'LIVE'},selfServiceManaged:profileCommercialMode==='self',tariffOffers:{professional:[{key:'tariff.start',name:'Start',purchasable:true}],periods:[{months:1,accessDays:30,bonusDays:0}]}}:
-        url.pathname.endsWith('/saas-access/me')?{tenantId:'preview-smoke',status:'ACTIVE',commercialMode:'LIVE',capabilities:['profile.access','workplaces.access','journal.day.access','journal.month.access',...(enableJournalList ? ['journal.list.access'] : []),...(desktopCounterFixture ? ['people.access','services.access','finance.dds.access'] : []),'timetable.access','loyalty.deposit.access','loyalty.personal_account.access','finance.cash.access','finance.income_expense.access','inventory.stock.access','inventory.movements.access','inventory.counterparties.access','inventory.order.access','inventory.stocktake.access','inventory.consumption_groups.access'].map(key=>({key,valueType:'BOOLEAN',enabled:true}))}:
+        url.pathname.endsWith('/saas-access/me')?{tenantId:'preview-smoke',status:'ACTIVE',commercialMode:'LIVE',capabilities:['profile.access','workplaces.access','journal.day.access','journal.month.access',...(enableJournalList ? ['journal.list.access'] : []),...(desktopCounterFixture ? ['people.access','services.access','finance.dds.access'] : []),...(mobileSettingsFixture?['online_booking.access','notifications.access','integrations.access','documents.access','tags.access']:[]),'timetable.access','loyalty.deposit.access','loyalty.personal_account.access','finance.cash.access','finance.income_expense.access','inventory.stock.access','inventory.movements.access','inventory.counterparties.access','inventory.order.access','inventory.stocktake.access','inventory.consumption_groups.access'].map(key=>({key,valueType:'BOOLEAN',enabled:true}))}:
+        mobileSettingsFixture&&url.pathname.endsWith('/tenant-document-archive/platform-bases')?[]:
+        mobileSettingsFixture&&url.pathname.endsWith('/tenant-document-archive/initialize')?{
+          documents:[
+            {id:'pdn-agreement',title:'Политика обработки персональных данных',version:1,text:'Текст политики'},
+            {id:'pdn-consent',title:'Согласие на обработку персональных данных',version:2,text:'Текст согласия'},
+            {id:'smoke-other-doc-a',title:'Первый документ',text:'Текст'},
+            {id:'smoke-other-doc-b',title:'Второй документ',text:'Текст'},
+          ],
+          consents:[
+            {id:'smoke-consent-new',subjectType:'CONTACT_POINT',subjectKey:'phone-a',contactType:'PHONE',contactValue:'+79995550123',documentId:'pdn-agreement',documentVersion:1,status:'accepted',eventAt:'2026-03-02T10:00:00Z'},
+            {id:'smoke-consent-old',subjectType:'CONTACT_POINT',subjectKey:'phone-b',contactType:'PHONE',contactValue:'+79995550456',documentId:'pdn-consent',documentVersion:2,status:'revoked',eventAt:'2026-03-01T10:00:00Z'},
+            ...[4,3,2,1].map(n=>({id:'smoke-consent-archive-'+n,subjectType:'CONTACT_POINT',subjectKey:'archive-phone-'+n,contactType:'PHONE',contactValue:'+7999555070'+n,documentId:'pdn-agreement',documentVersion:1,status:'accepted',eventAt:'2026-02-0'+n+'T10:00:00Z'})),
+          ],
+        }:
+        mobileSettingsFixture&&url.pathname.endsWith('/auxiliary-state/tags')?{tags:mobileSettingsTags}:
+        mobileSettingsFixture&&url.pathname.endsWith('/communications/integrations/telegram')?{connected:true,botUsername:'preview_test_bot',inboundActive:true}:
+        mobileSettingsFixture&&url.pathname.endsWith('/communications/integrations/email')?{connected:false,suggestedEmail:'preview@example.com'}:
+        url.pathname.endsWith('/notifications/catalog')?[
+          {type:'booking.smoke',title:'Тестовая запись',group:'Запись',defaultTitle:'Запись',defaultBody:'Подтверждена'},
+          {type:'finance.smoke',title:'Тестовая оплата',group:'Финансы',defaultTitle:'Оплата',defaultBody:'Получена'},
+          {type:'deposit.smoke',title:'Тестовый депозит',group:'Лояльность',defaultTitle:'Депозит',defaultBody:'Пополнен'},
+          {type:'documents.smoke',title:'Тестовый документ',group:'Документы и согласия',defaultTitle:'Документ',defaultBody:'Готов'},
+        ]:
+        url.pathname.endsWith('/notifications/routing')?[]:
+        url.pathname.endsWith('/notifications/routing/notification.delivery')?{mode:'always',channels:['PUSH']}:
         url.pathname.endsWith('/auxiliary-state/wallets/recover')?{wallets:smokeWallets,recovered:[]}:
         url.pathname.endsWith('/auxiliary-state/finance')||url.pathname.endsWith('/auxiliary-state')?{wallets:smokeWallets,investments:[],loans:[]}:
         url.pathname.endsWith('/auxiliary-state/loyalty')?{wallets:smokeWallets,depositPrograms:Array.from({length:4},(_,i)=>({id:'smoke-program-'+i,name:'Тестовый депозит '+(i+1),amount:10000,amountMode:'fixed',status:'active',termMode:'indefinite'}))}:
@@ -7750,6 +7783,274 @@ try {
   assert.equal(smokeStock.items.find(item=>item.itemId==='smoke-stock-a').balance,120,'Stock balances stay unchanged');
   console.log('PASS: Stock saves 100 g for two rows with different units, keeps tare/balances, and recovers a lost save response');
   await stockPhonePage.close();
+  mobileSettingsFixture=true;
+  const settingsPhone=await browser.newPage({serviceWorkers:'block',viewport:{width:390,height:844}});
+  await installLocalUuid(settingsPhone);
+  await settingsPhone.addInitScript(()=>localStorage.setItem('va-tools.auth.token','preview-smoke-synthetic-token'));
+  await settingsPhone.route('**/*',routeFixture);
+  settingsPhone.on('pageerror',e=>errors.push(e.message));
+  await settingsPhone.goto(target,{waitUntil:'domcontentloaded'});
+  await settingsPhone.locator('[data-journal-view]').first().waitFor({state:'visible',timeout:20000});
+  await settingsPhone.evaluate(()=>{location.hash='settings';});
+  const settingsH=settingsPhone.locator('[data-v2-settings-h]');
+  const mobileCards=settingsH.locator('[data-settings-h-scroll] .settings-overview-card');
+  await mobileCards.first().waitFor({state:'visible'});
+  assert.deepEqual(await mobileCards.evaluateAll(nodes=>nodes.map(node=>node.dataset.settingsSectionOwner)),
+    ['online-booking','integrations','notifications','tags','documents']);
+  assert.ok(await settingsH.evaluate(node=>!node.closest('[data-v2-z]')&&Boolean(node.parentElement.querySelector('[data-v2-front][hidden]'))));
+  assert.ok(await mobileCards.evaluateAll(nodes=>nodes.every((node,i)=>!i||node.getBoundingClientRect().top>nodes[i-1].getBoundingClientRect().bottom)));
+  const hBefore=(await settingsPhone.locator('[data-v2-header]').boundingBox()).y;
+  const settingsScroll=settingsH.locator('[data-settings-h-scroll]');
+  await settingsScroll.evaluate(node=>{node.scrollTop=node.scrollHeight;});
+  assert.ok(await settingsScroll.evaluate(node=>node.scrollTop>0&&node.scrollWidth<=node.clientWidth+1));
+  assert.equal((await settingsPhone.locator('[data-v2-header]').boundingBox()).y,hBefore);
+  const settingsBack=settingsPhone.locator('[data-v2-header] .v2-header__slot--d').getByRole('button',{name:'Назад',exact:true});
+  assert.equal(await settingsH.locator('[data-settings-h-back]').count(),0);
+  assert.ok(await settingsBack.isVisible());
+  assert.equal((await settingsBack.textContent()).trim(),'');
+  assert.equal(await settingsBack.locator('svg').count(),1);
+  assert.ok(await settingsBack.evaluate(node=>{
+    const style=getComputedStyle(node);
+    return style.backgroundColor==='rgba(0, 0, 0, 0)'&&style.color==='rgb(224, 214, 214)';
+  }));
+  await settingsH.locator('[data-settings-tile="notifications"]').click();
+  const notificationCard=settingsH.locator('.settings-notification-card');
+  const notificationTitle=notificationCard.locator('[data-settings-tile="notifications"]');
+  const settingsNotice=notificationCard.locator('[data-settings-panel="notifications"]');
+  assert.equal(await settingsNotice.locator('[data-settings-detail-close]').count(),0);
+  assert.equal(await notificationCard.locator('.settings-inline-heading').count(),1,'One heading in the single expandable card');
+  const noticeTable=settingsNotice.locator('table');
+  await noticeTable.waitFor({state:'visible'});
+  assert.equal(await noticeTable.count(),1);
+  assert.equal(await noticeTable.locator('tr[data-table-group-level]').count(),4);
+  assert.equal(await noticeTable.locator('caption').textContent(),'Уведомления');
+  assert.equal((await noticeTable.locator('caption').boundingBox()).height,1,'Caption stays available to screen readers without a visible duplicate');
+  const firstGroup=await noticeTable.locator('tr[data-table-group-level]').first().boundingBox();
+  assert.ok(firstGroup.height<=31,'Notification group headings use the compact group row');
+  const firstNotice=noticeTable.locator('[data-notification-item]').first();
+  const firstNoticeHeight=(await firstNotice.boundingBox()).height;
+  assert.ok(firstNoticeHeight>=44&&firstNoticeHeight<=64,`Notification row uses compact spacing, got ${firstNoticeHeight}px`);
+  await firstNotice.locator('[data-notification-open]').click();
+  assert.ok(await firstNotice.locator('[data-notification-editor]').isVisible());
+  const groupSummaries=noticeTable.locator('.dds-table-disclosure > summary.inventory-editor-summary');
+  assert.equal(await groupSummaries.count(),4,'Notification groups use the same disclosure as the stock tables');
+  const bookingGroup=groupSummaries.filter({hasText:'Запись'});
+  const financeGroup=groupSummaries.filter({hasText:'Финансы'});
+  assert.equal(await bookingGroup.evaluate(node=>getComputedStyle(node).display),'list-item');
+  const financeNotice=noticeTable.locator('[data-notification-item="finance.smoke"]');
+  await bookingGroup.click();
+  assert.ok(await bookingGroup.evaluate(node=>!node.parentElement.open));
+  await firstNotice.waitFor({state:'hidden'});
+  assert.ok(await financeNotice.isVisible());
+  await financeGroup.click();
+  await financeNotice.waitFor({state:'hidden'});
+  await bookingGroup.click();
+  await firstNotice.waitFor({state:'visible'});
+  assert.ok(!await financeNotice.isVisible());
+  await notificationTitle.click();
+  await settingsNotice.waitFor({state:'hidden'});
+  assert.equal(await notificationTitle.getAttribute('aria-expanded'),'false');
+  const settingsStage=settingsPhone.locator('.v2-app__stage');
+  const baseSettingsZ=settingsStage.locator('[data-v2-front] > [data-v2-z]');
+  for (const [trigger,form,action,label] of [
+    ['[data-integration-open="telegram"]','[data-telegram-integration-form]','[data-telegram-action]','Отключить'],
+    ['[data-integration-open="email"]','[data-email-integration-form]','[data-email-action]','Подключить'],
+    ['[data-tag-add]','[data-tag-form]','[type="submit"]','Сохранить'],
+  ]) {
+    await settingsH.locator(trigger).click();
+    const modal=settingsPhone.locator('[data-v2-layer-kind="bottom"]').filter({has:settingsPhone.locator(form)});
+    const visibleForm=modal.locator(form);
+    await visibleForm.waitFor({state:'visible'});
+    const modalAction=visibleForm.locator(action);
+    assert.equal((await modalAction.textContent()).trim(),label);
+    const actionBox=await modalAction.boundingBox(),formBox=await visibleForm.boundingBox();
+    assert.ok(actionBox.width<formBox.width*0.8&&Math.abs(actionBox.x+actionBox.width-formBox.x-formBox.width)<1,`${label} is compact and aligned to the right`);
+    assert.ok(await settingsStage.evaluate(node=>node.inert));
+    assert.ok(!await baseSettingsZ.isVisible(),'An X editor does not reveal the base Z');
+    const veil=await modal.boundingBox();
+    assert.ok(veil.width>=390&&veil.height>0,'X must mount on the visible H geometry');
+    await settingsPhone.mouse.click(veil.x+veil.width/2,veil.y+12);
+    await modal.waitFor({state:'detached'});
+    assert.ok(!await settingsStage.evaluate(node=>node.inert));
+  }
+  const tagChip=settingsH.locator('[data-tag-chip="smoke-tag-delete"]');
+  await tagChip.click();
+  const tagQ=settingsPhone.locator('[data-v2-q="true"]').filter({has:settingsPhone.locator('.tags-assignments-q')});
+  await tagQ.waitFor({state:'visible'});
+  assert.equal(await settingsH.evaluate(node=>getComputedStyle(node).visibility),'hidden','Tag Q hides the white settings sections behind it');
+  const editTagAction=tagQ.locator('[data-v2-q-header] [data-tag-update]');
+  await editTagAction.waitFor({state:'visible'});
+  assert.equal((await editTagAction.textContent()).trim(),'Изменить');
+  assert.equal(await tagQ.locator('[data-v2-q-body] [data-tag-update]').count(),0);
+  assert.ok(await editTagAction.evaluate(node=>{
+    const action=node.getBoundingClientRect();
+    const row=node.closest('.ui-header-actions').getBoundingClientRect();
+    const title=node.closest('[data-v2-q-header]').querySelector('.v2-q-title').getBoundingClientRect();
+    return action.width<row.width&&Math.abs(action.right-row.right)<1&&Math.abs(action.y+action.height/2-title.y-title.height/2)<2;
+  }), 'Edit tag shares its title row and is compact at the right');
+  await editTagAction.click();
+  const editTag=settingsPhone.locator('[data-tag-form]');
+  const confirmTag=settingsPhone.locator('.tag-delete-confirmation');
+  await editTag.locator('[data-tag-delete]').click();
+  await confirmTag.locator('[data-tag-delete-cancel]').click();
+  await confirmTag.waitFor({state:'detached'});
+  assert.equal(mobileSettingsTagWrites.length,0);
+  assert.ok(await tagChip.isVisible());
+  await editTag.locator('[data-tag-delete]').click();
+  await confirmTag.locator('[data-confirm-tag-delete]').click();
+  await editTag.waitFor({state:'detached'});
+  assert.equal(await tagChip.count(),0);
+  assert.ok(await settingsH.locator('[data-tag-chip="smoke-tag-keep"]').isVisible());
+  assert.deepEqual(mobileSettingsTagWrites.map(tags=>tags.map(tag=>tag.id)),[['smoke-tag-keep']]);
+  console.log('PASS: Mobile tag Q covers H; confirmed deletion changes only the tag catalog');
+  const mobileDocs=settingsH.locator('[data-settings-inline="documents"]');
+  const docsHeading=mobileDocs.locator('.settings-documents-heading');
+  const docsSwitch=mobileDocs.locator('.settings-documents-switch');
+  assert.ok(await docsSwitch.evaluate(node=>{
+    const segments=node.querySelector('.segment-control');
+    const bounds=segments.getBoundingClientRect();
+    const [left,right]=segments.querySelectorAll('button');
+    const standardHeight=parseFloat(getComputedStyle(segments).getPropertyValue('--ui-button-height'));
+    return Math.abs(bounds.width-node.clientWidth)<1&&Math.abs(bounds.height-standardHeight)<1
+      &&Math.abs(left.getBoundingClientRect().width-right.getBoundingClientRect().width)<1;
+  }), 'Mobile document switch fills the card at standard height');
+  await docsHeading.locator('[data-settings-document-toggle]').click();
+  assert.ok(await docsHeading.evaluate(node=>{
+    const title=node.querySelector('[data-settings-document-toggle]').getBoundingClientRect();
+    return [...node.querySelectorAll('.settings-documents-actions button')].every(x=>{
+      const r=x.getBoundingClientRect();return Math.abs(r.y+r.height/2-title.y-title.height/2)<1;
+    });
+  }), 'Title, PDF and + share one row');
+  const documentRails=mobileDocs.locator('[data-document-group] [data-document-layout="rail"]');
+  assert.equal(await documentRails.count(),2);
+  assert.ok(await documentRails.evaluateAll(nodes=>nodes.every(node=>{
+    const canScroll=node.scrollWidth>node.clientWidth;
+    node.scrollLeft=130;
+    return canScroll&&node.scrollLeft>0;
+  })));
+  assert.equal(await mobileDocs.locator('.settings-document-table').count(),0);
+  assert.ok(await settingsScroll.evaluate(node=>node.scrollWidth<=node.clientWidth+1));
+
+  await mobileDocs.locator('[data-segment-option="history"]').click();
+  const signingSearch=mobileDocs.getByRole('searchbox',{name:'Поиск по имени, фамилии или телефону'});
+  const signingFilter=mobileDocs.getByRole('button',{name:'Фильтр истории',exact:true});
+  const signingSort=mobileDocs.getByRole('button',{name:'Сортировка',exact:true});
+  const signingRows=mobileDocs.locator('.mobile-document-history [data-signing-event]:visible');
+  await signingSearch.waitFor({state:'visible'});
+  assert.equal(await signingRows.count(),6);
+  const documentsHeader=mobileDocs.locator('.settings-mobile-documents-header');
+  const endOfHistory=signingRows.last();
+  // Scroll past preceding settings cards and then continue through the signing history.
+  const stickyScrollY=await settingsScroll.evaluate(el=>{
+    const header=el.querySelector('.settings-mobile-documents-header');
+    const gap=parseFloat(getComputedStyle(header).insetBlockStart);
+    el.scrollTop+=header.getBoundingClientRect().top-el.getBoundingClientRect().top-gap;
+    return el.scrollTop;
+  });
+  const pinnedY=(await documentsHeader.boundingBox()).y;
+  const scrollY=(await settingsScroll.boundingBox()).y;
+  const searchTop=(await signingSearch.boundingBox()).y;
+  const firstTileTop=(await signingRows.first().boundingBox()).y;
+  const pinGap=await documentsHeader.evaluate(node=>parseFloat(getComputedStyle(node).insetBlockStart));
+  assert.ok(pinGap>0&&Math.abs(pinnedY-scrollY-pinGap)<1,'Document heading pins with a dark gap below H');
+  assert.ok(await documentsHeader.evaluate(node=>{
+    const cap=getComputedStyle(node.querySelector('.settings-mobile-documents-tools'));
+    const stage=getComputedStyle(node.closest('[data-v2-settings-h]')).backgroundColor;
+    return parseFloat(cap.borderTopLeftRadius)>0&&cap.borderTopLeftRadius===cap.borderTopRightRadius
+      &&getComputedStyle(node).backgroundColor===stage&&getComputedStyle(node,'::before').backgroundColor===stage;
+  }), 'Rounded corners and the gap are backed by the dark H surface');
+  assert.ok(firstTileTop-(searchTop+(await signingSearch.boundingBox()).height)>=12,'Standard space after the search row');
+  await settingsScroll.evaluate((el,top)=>{el.scrollTop=top+100;},stickyScrollY);
+  assert.ok(Math.abs((await documentsHeader.boundingBox()).y-pinnedY)<1);
+  assert.ok(Math.abs((await signingSearch.boundingBox()).y-searchTop)<1);
+  assert.ok(firstTileTop-(await signingRows.first().boundingBox()).y>90,'Only the cards move beneath the header');
+  await settingsScroll.evaluate(el=>{el.scrollTop=el.scrollHeight;});
+  const endBox=await endOfHistory.boundingBox(),viewport=await settingsScroll.boundingBox();
+  assert.ok(endBox.y>=pinnedY+(await documentsHeader.boundingBox()).height&&endBox.y+endBox.height<=viewport.y+viewport.height+1,'Last card is fully reachable');
+  assert.ok(Math.abs((await documentsHeader.boundingBox()).y-pinnedY)<1,'Heading remains pinned at end of history');
+  await settingsScroll.evaluate((el,top)=>{el.scrollTop=top;},stickyScrollY);
+  assert.ok(await signingRows.evaluateAll(([a,b])=>b.getBoundingClientRect().top>a.getBoundingClientRect().bottom),'History stacks vertically');
+  const docsSwitchBounds=await mobileDocs.locator('.settings-documents-switch').boundingBox();
+  assert.ok((await signingSearch.boundingBox()).y>=docsSwitchBounds.y+docsSwitchBounds.height-1);
+  await signingSearch.fill('0123');
+  assert.deepEqual(await signingRows.evaluateAll(ns=>ns.map(n=>n.dataset.signingEvent)),['smoke-consent-new']);
+  await signingSearch.clear();
+  await signingFilter.click();
+  await settingsPhone.locator('[data-ui-selector] [data-ui-select-option][data-value="revoked"]').click();
+  assert.deepEqual(await signingRows.evaluateAll(ns=>ns.map(n=>n.dataset.signingEvent)),['smoke-consent-old']);
+  await signingFilter.click();
+  await settingsPhone.locator('[data-ui-selector] [data-ui-select-option][data-value="all"]').click();
+  await signingSort.click();
+  await settingsPhone.locator('[data-ui-selector] [data-ui-select-option][data-value="version"]').click();
+  assert.deepEqual(await signingRows.evaluateAll(ns=>ns.map(n=>n.dataset.signingEvent)),['smoke-consent-old','smoke-consent-new',...[4,3,2,1].map(n=>'smoke-consent-archive-'+n)]);
+  await mobileDocs.locator('[data-segment-option="documents"]').click();
+  assert.equal(await signingSearch.count(),0);
+  const pdfChooser=settingsPhone.waitForEvent('filechooser',{timeout:10000});
+  await mobileDocs.getByRole('button',{name:'Загрузить PDF',exact:true}).click();
+  await pdfChooser;
+  await mobileDocs.getByRole('button',{name:'Создать документ',exact:true}).click();
+  const documentEditor=settingsStage.locator('[data-v2-z-layer].documents-new-editor');
+  await documentEditor.locator('[data-new-document-form]').waitFor({state:'visible'});
+  assert.ok(await settingsH.evaluate(node=>node.inert&&getComputedStyle(node).visibility==='hidden'));
+  const documentScrollTop=await settingsScroll.evaluate(el=>el.scrollTop);
+  assert.ok(!await baseSettingsZ.isVisible(),'Document editor must not reveal the base Z');
+  const saveDocument=documentEditor.locator('[data-v2-z-header] [data-new-document-save]');
+  assert.equal(await documentEditor.locator('[data-v2-z-body] [data-new-document-save]').count(),0);
+  assert.equal(await saveDocument.count(),1);
+  assert.ok(!await saveDocument.isVisible());
+  await documentEditor.locator('[name="documentTitle"]').fill('Черновик для проверки');
+  assert.ok(!await saveDocument.isVisible(),'Title alone does not reveal Save for a text document');
+  await documentEditor.locator('[name="documentText"]').fill('Без сохранения');
+  await saveDocument.waitFor({state:'visible'});
+  assert.ok(await saveDocument.evaluate(node=>{
+    const row=node.closest('.ui-header-actions').getBoundingClientRect();
+    const action=node.getBoundingClientRect();
+    return action.width<row.width&&Math.abs(action.right-row.right)<1;
+  }), 'Save is compact at the right of the Z header');
+  await documentEditor.evaluate(node=>node.v2Close());
+  await documentEditor.waitFor({state:'detached'});
+  assert.ok(await settingsH.evaluate(node=>!node.inert&&getComputedStyle(node).visibility==='visible'));
+  assert.equal(await settingsScroll.evaluate(el=>el.scrollTop),documentScrollTop,'Closing the editor restores the same H scroll');
+  assert.ok(await settingsStage.locator('[data-v2-front]').evaluate(node=>node.hidden));
+  console.log('PASS: Mobile settings X opens Telegram, Email and tags; document editor returns to the same H');
+  await settingsBack.click();
+  await settingsH.waitFor({state:'detached'});
+  assert.ok(await settingsPhone.locator('[data-v2-app].is-deck-open').isVisible());
+  console.log('PASS: Mobile settings open on H, the top is fixed, five sections scroll and notifications use one grouped table');
+  await settingsPhone.close();
+  const desktopSettingsPage=await browser.newPage({serviceWorkers:'block',viewport:{width:1280,height:900}});
+  await installLocalUuid(desktopSettingsPage);
+  await desktopSettingsPage.addInitScript(()=>localStorage.setItem('va-tools.auth.token','preview-smoke-synthetic-token'));
+  await desktopSettingsPage.route('**/*',routeFixture);
+  desktopSettingsPage.on('pageerror',e=>errors.push(e.message));
+  await desktopSettingsPage.goto(target,{waitUntil:'domcontentloaded'});
+  await desktopSettingsPage.locator('[data-journal-view]').first().waitFor({state:'visible',timeout:20000});
+  await desktopSettingsPage.evaluate(()=>{location.hash='settings';});
+  const settingsDesktop=desktopSettingsPage.locator('.settings-overview:not(.settings-overview--mobile)');
+  await settingsDesktop.waitFor({state:'visible'});
+  const desktopTag=settingsDesktop.locator('[data-tag-chip="smoke-tag-keep"]');
+  await desktopTag.click();
+  const desktopTagQ=desktopSettingsPage.locator('[data-v2-q="true"]').filter({has:desktopSettingsPage.locator('.tags-assignments-q')});
+  const desktopTagAction=desktopTagQ.locator('[data-v2-q-header] [data-tag-update]');
+  await desktopTagAction.waitFor({state:'visible'});
+  assert.equal((await desktopTagAction.textContent()).trim(),'Изменить');
+  assert.equal(await desktopTagQ.locator('[data-v2-q-body] [data-tag-update]').count(),0);
+  assert.ok(await desktopTagAction.evaluate(node=>{
+    const action=node.getBoundingClientRect();
+    const row=node.closest('.desktop-q-toolbar').getBoundingClientRect();
+    return action.width<row.width&&Math.abs(action.right-row.right)<1;
+  }), 'Desktop tag Edit is in the top toolbar at the right');
+  await desktopTagQ.locator('[data-v2-q-close]').click();
+  await desktopTagQ.waitFor({state:'detached'});
+  await settingsDesktop.locator('[data-settings-document-create]').click();
+  const desktopDocumentEditor=desktopSettingsPage.locator('[data-v2-z-layer].documents-new-editor');
+  await desktopDocumentEditor.locator('[name="documentTitle"]').fill('Проверка десктопа');
+  await desktopDocumentEditor.locator('[name="documentText"]').fill('Без сохранения');
+  await desktopDocumentEditor.locator('[data-v2-z-header] [data-new-document-save]').waitFor({state:'visible'});
+  assert.equal(await desktopDocumentEditor.locator('[data-v2-z-body] [data-new-document-save]').count(),0);
+  await desktopDocumentEditor.evaluate(node=>node.v2Close());
+  console.log('PASS: document Save and existing tag Edit use the header at both widths');
+  await desktopSettingsPage.close();
   assert.equal(errors.length,0,errors.join('\n'));
 } finally {await browser.close();}
 

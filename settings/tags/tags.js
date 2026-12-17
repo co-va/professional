@@ -1,5 +1,6 @@
 import { settingsSectionHeader } from '../settings.js';
 import { isV2DesktopWorkspace } from '../../ui/v2/geometry.js';
+import { moveDesktopQTool } from '../../ui/v2/z-layout.js';
 import {
   actionBlock,
   button,
@@ -151,12 +152,15 @@ function openAssignmentAction(tag, assignment, refresh) {
   return layer;
 }
 
-function openTagAssignments(tag, onSaved) {
+function openTagAssignments(tag, onSaved, { compact = false } = {}) {
+  const editAction = button('Изменить', { data: 'data-tag-update' });
   const layer = mountModal(document.body, modal(
-    `<div data-tag-assignment-list></div>${actionBlock(button('Изменить ярлык', { data: 'data-tag-update' }))}`,
+    `<div data-tag-assignment-list></div>${editAction}`,
     { title: tag.name, variant: 'q', className: 'tags-assignments-q' },
   ));
   if (!layer) return null;
+  const edit = layer.querySelector('[data-tag-update]');
+  moveDesktopQTool(edit,{compactHeader:compact});
   const refresh = () => {
     if (!layer.isConnected) return;
     const assignments = tagAssignments(tag, currentSources());
@@ -180,9 +184,9 @@ function openTagAssignments(tag, onSaved) {
       });
     });
   };
-  layer.querySelector('[data-tag-update]')?.addEventListener('click', () => {
+  edit?.addEventListener('click', () => {
     layer.v2Close?.();
-    openTagEditor({ existing: tag, onSaved });
+    openTagEditor({ existing: tag, onSaved, onDeleted: onSaved, compact });
   });
   refresh();
   return layer;
@@ -197,10 +201,11 @@ function renderList(root) {
       const light=(0.299*(n>>16)+0.587*((n>>8)&255)+0.114*(n&255))>145;
       return '<button type="button" class="tag" data-tag-chip="'+escapeHtml(tag.id)+'" style="background:'+color+';color:'+(light?'#171819':'#fff')+'">'+escapeHtml(tag.name)+'</button>';
     }).join('')+'</div>'+(tags.length?'':'<p class="muted settings-tags-empty">Ярлыков пока нет</p>');
-    root.querySelector('[data-tag-add]')?.addEventListener('click',()=>openTagEditor({onSaved:()=>renderList(root)}));
+    const compact=Boolean(root.closest('[data-v2-settings-h]'));
+    root.querySelector('[data-tag-add]')?.addEventListener('click',()=>openTagEditor({onSaved:()=>renderList(root),compact}));
     root.querySelectorAll('[data-tag-chip]').forEach(control=>control.addEventListener('click',()=>{
       const tag=getTags().find(item=>item.id===control.dataset.tagChip);
-      if(tag)openTagAssignments(tag,()=>renderList(root));
+      if(tag)openTagAssignments(tag,()=>renderList(root),{compact});
     }));
     return;
   }
@@ -227,9 +232,43 @@ function renderList(root) {
   window.dispatchEvent(new CustomEvent('va-tools:v2-context-changed'));
 }
 
-export function openTagEditor({ existing = null, onSaved = () => {} } = {}) {
+function confirmTagDeletion(tag, editor, onDeleted) {
+  const confirm=mountModal(document.body,modal(
+    `<p>Удалить ярлык «${escapeHtml(tag.name)}»? Клиенты и записи не будут удалены.</p>
+    ${actionBlock(button('Отмена',{variant:'secondary',data:'data-tag-delete-cancel'})+
+      button('Удалить',{variant:'danger',data:'data-confirm-tag-delete'}))}
+    <p class="form-error" role="alert" data-tag-delete-error hidden></p>`,
+    {title:'Удалить ярлык',variant:'x',xRole:'action',className:'tag-delete-confirmation'},
+  ));
+  if (!confirm) return;
+  const cancel=confirm.querySelector('[data-tag-delete-cancel]');
+  const remove=confirm.querySelector('[data-confirm-tag-delete]');
+  const errorNode=confirm.querySelector('[data-tag-delete-error]');
+  cancel.addEventListener('click',()=>confirm.v2Close?.());
+  remove.addEventListener('click',async ()=>{
+    if (remove.disabled) return;
+    remove.disabled=true;
+    cancel.disabled=true;
+    errorNode.hidden=true;
+    try {
+      await commitTags(getTags().filter(item=>item.id!==tag.id));
+    } catch (error) {
+      errorNode.textContent=error?.message||'Не удалось удалить ярлык.';
+      errorNode.hidden=false;
+      remove.disabled=false;
+      cancel.disabled=false;
+      return;
+    }
+    confirm.v2Close?.();
+    editor.v2Close?.();
+    onDeleted();
+  });
+}
+
+export function openTagEditor({ existing = null, onSaved = () => {}, onDeleted = null, compact = false } = {}) {
   const desktop = isV2DesktopWorkspace(document.querySelector('.v2-app--workspace'));
   const title = existing ? 'Изменить ярлык' : 'Новый ярлык';
+  const saveButton=button('Сохранить', { type: 'submit', className:desktop?'settings-h-action':compact?'ui-button--content-width':'' });
   const html = `<form class="compact-form" data-tag-form>
     ${colorPicker({ name: 'tagColor', value: existing?.color || '#F6D32D' })}
     ${field({
@@ -239,7 +278,7 @@ export function openTagEditor({ existing = null, onSaved = () => {} } = {}) {
       placeholder: 'Название ярлыка',
       required: true,
     })}
-    ${button('Сохранить', { type: 'submit', className:desktop?'settings-h-action':'' })}
+    ${existing&&onDeleted ? actionBlock(button('Удалить ярлык',{variant:'danger',data:'data-tag-delete'})+saveButton) : saveButton}
   </form>`;
   const layer = mountModal(document.body, modal(html, {
     title,
@@ -253,6 +292,9 @@ export function openTagEditor({ existing = null, onSaved = () => {} } = {}) {
   form?.insertAdjacentHTML('beforeend', '<p class="form-error" role="alert" data-tag-save-error hidden></p>');
   let busy = false;
   let created = null;
+  form?.querySelector('[data-tag-delete]')?.addEventListener('click',()=>{
+    if (!busy) confirmTagDeletion(existing,layer,onDeleted);
+  });
   form?.addEventListener('submit', async (event) => {
     event.preventDefault();
     if (busy) return;

@@ -30,7 +30,7 @@
 .settings-overview-section{display:grid;gap:12px;min-width:0}
 .settings-overview .column-layout{align-items:stretch}
 .settings-overview .column-layout__column{display:flex}
-.settings-overview-card{position:relative;display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;gap:12px;width:100%;min-width:0;min-height:116px;padding:18px 20px;background:var(--white);border:1px solid var(--border);border-radius:18px;color:var(--text);font:inherit;text-align:left;cursor:pointer;box-shadow:0 3px 10px rgba(0,0,0,.045)}
+.settings-overview-card{position:relative;display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;gap:12px;width:100%;min-width:0;min-height:116px;padding:18px 20px;background:var(--white);border:1px solid var(--border);--settings-overview-card-radius:18px;border-radius:var(--settings-overview-card-radius);color:var(--text);font:inherit;text-align:left;cursor:pointer;box-shadow:0 3px 10px rgba(0,0,0,.045)}
 .settings-overview-card-title{display:block;min-width:0;max-width:100%;font-size:14px;font-weight:680;line-height:1.3;overflow-wrap:break-word}
 .settings-overview-card-summary{display:block;min-width:0;max-width:100%;padding-right:24px;color:var(--text-secondary);font-size:12px;font-weight:500;line-height:1.4;overflow-wrap:break-word}
 .settings-overview-arrow{position:absolute;right:16px;bottom:17px;font-size:20px;line-height:1}
@@ -43,7 +43,7 @@
 .settings-overview-panel .v2-section:last-child{margin-bottom:0}
 
 /* Settings Desktop: cards own controls, only explicit triggers disclose a panel. */
-.settings-overview-card{min-height:220px;justify-content:flex-start;cursor:default;box-sizing:border-box;padding:16px;gap:10px}
+.settings-overview-card{--settings-overview-card-padding:16px;min-height:220px;justify-content:flex-start;cursor:default;box-sizing:border-box;padding:var(--settings-overview-card-padding);gap:10px}
 .settings-overview-trigger{position:relative;display:flex;flex-direction:column;justify-content:space-between;align-items:flex-start;gap:12px;width:100%;flex:1;min-width:0;border:0;padding:0;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer}
 .settings-overview-trigger[aria-expanded="true"] .settings-overview-arrow{transform:rotate(180deg)}
 .settings-overview-card--inline>div{width:100%;min-width:0}
@@ -212,4 +212,95 @@
 .documents-new-toolbar .documents-new-signable .app-setting-toggle__switch span{box-sizing:border-box;top:2px;left:2px;border:1px solid var(--white);background:var(--v2-base,var(--surface-dark));box-shadow:none}
 .documents-new-toolbar .documents-new-signable.is-on .app-setting-toggle__switch{background:#E0D6D6;border-color:#E0D6D6}
 .documents-new-toolbar .documents-new-signable:focus-visible{outline:2px solid var(--white);outline-offset:2px}
-.documents-new-toolbar [data-new-document-save][hidden]{display:none!important}
+.documents-new-editor [data-v2-z-header] :is([data-new-document-save],.ui-header-actions)[hidden]{display:none!important}
+
+/* Phone: an H surface beside the deck, never a white slide-in Z. */
+.settings-mobile-h{
+  position:absolute;inset:0;z-index:3;display:flex;flex-direction:column;min-width:0;
+  background:var(--v2-base);color:var(--white);
+}
+.v2-app.is-deck-open .settings-mobile-h{display:none}
+/* The nested editor keeps the H scroll in place without painting the cards behind Z. */
+.settings-mobile-h[inert],.v2-app.has-v2-q-modal .settings-mobile-h{visibility:hidden}
+.settings-mobile-h + .v2-front{background:transparent}
+.settings-mobile-h + .v2-front > [data-v2-z]{display:none}
+.v2-header__slot--d>[data-settings-h-back]{
+  padding:0;border:0;background:transparent;color:var(--desktop-h-secondary-ink,#E0D6D6);
+  cursor:pointer;
+}
+.v2-header__slot--d>[data-settings-h-back]:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+.settings-overview--mobile{
+  flex:1 1 auto;min-height:0;overflow:hidden auto;overscroll-behavior:contain;
+  padding:0 18px calc(24px + env(safe-area-inset-bottom));
+}
+.settings-overview--mobile .settings-overview-card{color:var(--text);min-height:0}
+.settings-overview--mobile .settings-overview-card .column-layout{min-width:0}
+.settings-overview--mobile .notification-editor-columns{grid-template-columns:minmax(0,1fr)}
+.settings-documents-heading--mobile,.settings-documents-heading--mobile .settings-documents-actions{flex-wrap:nowrap}
+.settings-documents-heading--mobile .settings-documents-actions{flex:none}
+.settings-documents-switch--mobile>.segment-control{width:100%;min-width:0}
+.settings-documents-switch--mobile>.segment-control>button{min-width:0}
+.settings-overview--mobile [data-settings-inline="documents"]{
+  --settings-document-pin-gap:var(--h-content-gap,24px);
+  padding:0;border:0;background:transparent;box-shadow:none;
+}
+.settings-overview--mobile [data-settings-inline="documents"]>[data-settings-embedded],
+.settings-mobile-documents-header{border-radius:inherit}
+.settings-mobile-documents-tools{
+  padding:var(--settings-overview-card-padding);
+  border:1px solid var(--border);border-radius:inherit;background:var(--white);
+}
+/* Pin below H, masking the scrolled content above and behind the rounded corners. */
+.settings-mobile-documents-header:has(+ [data-documents-content]:not([hidden])){
+  position:sticky;inset-block-start:var(--settings-document-pin-gap);z-index:2;
+  background:var(--v2-base);border-radius:0;
+}
+.settings-mobile-documents-header:has(+ [data-documents-content]:not([hidden]))::before{
+  content:'';position:absolute;inset-inline:0;inset-block-end:100%;
+  block-size:var(--settings-document-pin-gap);background:var(--v2-base);pointer-events:none;
+}
+.settings-mobile-documents-header:has(+ [data-documents-content]:not([hidden])) .settings-mobile-documents-tools{
+  border-block-end:0;
+  border-start-start-radius:var(--settings-overview-card-radius);border-start-end-radius:var(--settings-overview-card-radius);
+  padding-block-end:var(--v2-surface-header-spacing,12px);
+}
+.settings-mobile-documents-header:has(+ [data-documents-content][hidden]) .mobile-document-history-tools{display:none}
+.settings-mobile-documents-header .mobile-document-history-tools{margin-top:var(--v2-surface-header-spacing,12px)}
+.settings-mobile-document-list{
+  isolation:isolate;margin-top:0;padding:0 var(--settings-overview-card-padding) var(--settings-overview-card-padding);
+  border:1px solid var(--border);border-block-start:0;background:var(--white);
+  border-end-start-radius:inherit;border-end-end-radius:inherit;
+}
+.settings-mobile-document-list .document-group,.settings-mobile-document-list .document-tiles{min-width:0}
+.settings-mobile-document-list .document-tiles--rail{overscroll-behavior-x:contain}
+.settings-mobile-document-list .document-group:last-child{margin-bottom:0}
+.settings-mobile-documents-header .mobile-document-history-tools--filter{grid-template-columns:minmax(0,1fr) auto auto}
+.settings-mobile-documents-header .mobile-document-history-tools>.ui-select{margin:0;min-width:0}
+.settings-notification-inline-detail{
+  box-sizing:border-box;width:100%;min-width:0;margin-top:var(--v2-surface-header-spacing,12px);
+}
+.v2-app--workspace:has([data-v2-settings-h])>.v2-layer-portal .v2-layer--bottom
+:is([data-telegram-integration-form],[data-email-integration-form],[data-tag-form])>.ui-button[type="submit"]{
+  justify-self:end;margin-inline:0;
+}
+.settings-notification-grouped>.ui-data-table{overflow:hidden}
+.settings-notification-grouped table{width:100%;table-layout:fixed}
+.settings-notification-grouped caption{
+  position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap;
+}
+.settings-notification-grouped tr:has(>th[data-table-column]){display:none}
+.settings-notification-grouped tr[data-table-group-level]>th{
+  box-sizing:border-box;height:var(--h-list-group-row,30px);padding:0;vertical-align:middle;
+  background:var(--desktop-table-header-bg);color:var(--desktop-table-header-ink);
+}
+.settings-notification-grouped tr[data-table-group-level] .inventory-editor-summary{
+  display:list-item;color:inherit;font:inherit;line-height:calc(var(--h-list-group-row,30px) - 1px);cursor:pointer;
+}
+.settings-notification-grouped td[data-table-column="event"]{padding:0;min-width:0}
+.settings-notification-grouped .notification-desktop-entry.list-entry{
+  min-height:var(--h-list-row,44px);transform:none;
+}
+.settings-notification-grouped .notification-desktop-entry .list-entry__content{
+  box-sizing:border-box;min-height:var(--h-list-row,44px);padding:3px 0;
+}
+.settings-notification-grouped .notification-desktop-entry .list-entry__text{gap:1px}
