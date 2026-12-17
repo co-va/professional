@@ -106,10 +106,17 @@ function convertStockQuantity(item,value,from,to=stockUnit(item),{wholeReceipt=f
   if(target==='шт.'&&stockUnit(item)==='шт.'&&!isWhole(result))throw Error('Штучный товар нельзя расходовать частично.');
   return quantity(result);
 }
-// A purchase fact is the only monetary input. The card contains no price.
+// One price-per-unit calculation for raw receipts and dated catalog facts.
+function exactReceiptRate(purchasePrice,contents){
+  const amount=nonnegative(purchasePrice);
+  return amount&&contents?.n>ZERO?divide(amount,contents):null;
+}
+export function warehouseReceiptUnitCost(purchasePrice,contents){
+  const rate=exactReceiptRate(purchasePrice,positive(contents));
+  return rate?money(rate):null;
+}
 function exactStockRate(item,purchase){
-  const amount=nonnegative(purchase?.purchasePrice),f=factor(item,purchase?.receiptUnit);
-  return amount&&f?divide(amount,f):null;
+  return exactReceiptRate(purchase?.purchasePrice,factor(item,purchase?.receiptUnit));
 }
 function calculateStockPrice(item,purchase){
   const rate=exactStockRate(item,purchase);

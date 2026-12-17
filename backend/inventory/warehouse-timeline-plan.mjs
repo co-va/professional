@@ -1,6 +1,6 @@
 import { offerPrice } from './purchase-order-plan.mjs';
 import { canonicalInventoryUnit } from './stock-movement-quantity.mjs';
-import { priceForExpenseAt, purchaseAt } from '../../core/inventory/warehouse-pricing.js';
+import { priceForExpenseAt, purchaseAt, warehouseReceiptUnitCost } from '../../core/inventory/warehouse-pricing.js';
 
 const day=v=>String(v??'').slice(0,10);
 const id=v=>String(v??'').trim().toLocaleUpperCase('ru-RU');
@@ -21,7 +21,7 @@ function unitRate(item,purchase,supplied){
   else if(receipt==='уп.'&&stock==='уп.')divisor=1;
   else if(receipt==='уп.')divisor=pack??units;
   else divisor=contents??units??pack;
-  return divisor>0?money(moneyInput/divisor):null;
+  return warehouseReceiptUnitCost(moneyInput,divisor);
 }
 function same(row,pair){
   const sku=id(row.supplierSku),barcode=id(row.barcode),s=id(pair.supplierSku??pair.sku),b=id(pair.barcode);
