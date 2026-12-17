@@ -722,6 +722,12 @@ try {
         smokeStock.orders.push({orderId:'77881234-9abc-4def-8123-123456789abc',status:'formed',createdAt:'2026-01-02T10:00:00Z',...hiddenOrder});
         return r.fulfill({status:200,json:smokeStock});
       }
+      if(url.pathname.endsWith('/inventory/consumption-groups')&&r.request().method()==='GET'){
+        return r.fulfill({status:200,json:{groups:[
+          {groupId:'ci-pool-a',name:'Оксиды',unit:'г',itemIds:['smoke-stock-a','smoke-stock-b'],physicalBalance:150,averageUnitCost:2.4},
+          {groupId:'ci-pool-b',name:'Лаки',unit:'шт.',itemIds:[],physicalBalance:null,averageUnitCost:null},
+        ]}});
+      }
       if(url.pathname.endsWith('/inventory/counterparties/contact-fields')){
         return r.fulfill({status:200,json:{multiple:true}});
       }
@@ -747,7 +753,7 @@ try {
         url.pathname.endsWith('/auth/me')?{account:{id:'preview-smoke',email:'preview@example.invalid'},tenantId:'preview-smoke'}:
         url.pathname.endsWith('/profile')?{profile:{id:'preview-smoke-profile',platformAccountId:'preview-smoke'},workplaces:journalWorkplaces}:
         url.pathname.endsWith('/saas-commercial/me')?{tenantId:'preview-smoke',access:{commercialMode:'LIVE'},selfServiceManaged:profileCommercialMode==='self',tariffOffers:{professional:[{key:'tariff.start',name:'Start',purchasable:true}],periods:[{months:1,accessDays:30,bonusDays:0}]}}:
-        url.pathname.endsWith('/saas-access/me')?{tenantId:'preview-smoke',status:'ACTIVE',commercialMode:'LIVE',capabilities:['profile.access','workplaces.access','journal.day.access','journal.month.access',...(enableJournalList ? ['journal.list.access'] : []),...(desktopCounterFixture ? ['people.access','services.access','finance.dds.access'] : []),'timetable.access','loyalty.deposit.access','loyalty.personal_account.access','finance.cash.access','finance.income_expense.access','inventory.stock.access','inventory.movements.access','inventory.counterparties.access','inventory.order.access','inventory.stocktake.access'].map(key=>({key,valueType:'BOOLEAN',enabled:true}))}:
+        url.pathname.endsWith('/saas-access/me')?{tenantId:'preview-smoke',status:'ACTIVE',commercialMode:'LIVE',capabilities:['profile.access','workplaces.access','journal.day.access','journal.month.access',...(enableJournalList ? ['journal.list.access'] : []),...(desktopCounterFixture ? ['people.access','services.access','finance.dds.access'] : []),'timetable.access','loyalty.deposit.access','loyalty.personal_account.access','finance.cash.access','finance.income_expense.access','inventory.stock.access','inventory.movements.access','inventory.counterparties.access','inventory.order.access','inventory.stocktake.access','inventory.consumption_groups.access'].map(key=>({key,valueType:'BOOLEAN',enabled:true}))}:
         url.pathname.endsWith('/auxiliary-state/wallets/recover')?{wallets:smokeWallets,recovered:[]}:
         url.pathname.endsWith('/auxiliary-state/finance')||url.pathname.endsWith('/auxiliary-state')?{wallets:smokeWallets,investments:[],loans:[]}:
         url.pathname.endsWith('/auxiliary-state/loyalty')?{wallets:smokeWallets,depositPrograms:Array.from({length:4},(_,i)=>({id:'smoke-program-'+i,name:'Тестовый депозит '+(i+1),amount:10000,amountMode:'fixed',status:'active',termMode:'indefinite'}))}:
@@ -1595,6 +1601,21 @@ try {
     if(!await shell.evaluate(node=>node.classList.contains('is-e-open')))await shell.locator('[data-v2-root-item="inventory"]').click({timeout:15000});
     await shell.locator('[data-v2-secondary-item="'+section+'"]').click({timeout:15000});
   };
+  await openMobileWarehouseSection('consumption-groups');
+  const consumptionGroupsTable=page.locator('[data-consumption-groups-list] table');
+  await consumptionGroupsTable.waitFor({state:'visible'});
+  assert.equal(await consumptionGroupsTable.locator('tbody tr').count(),2);
+  assert.match(await consumptionGroupsTable.getByRole('row').filter({hasText:'Оксиды'}).textContent(),/150 г.*2,4 ₽\/г/);
+  const consumptionSearch=page.locator('[data-consumption-groups-search]:visible');
+  await consumptionSearch.fill('Оксиды');
+  assert.equal(await consumptionGroupsTable.locator('tbody tr').count(),1);
+  await consumptionGroupsTable.getByRole('button',{name:'Оксиды',exact:true}).click();
+  const consumptionEditor=page.locator('.inventory-consumption-editor');
+  await consumptionEditor.locator('[data-consumption-group-selected] table').waitFor();
+  assert.equal(await consumptionEditor.locator('[data-consumption-group-selected] tbody tr').count(),2);
+  await consumptionEditor.locator('[data-v2-q-close], [data-modal-close]').first().click();
+  await consumptionEditor.waitFor({state:'hidden'});
+  console.log('PASS: Mobile consumption groups share the inventory table, search and item composition');
   await openMobileWarehouseSection('orders');
   {
     const {default:ExcelJS}=await import('exceljs');

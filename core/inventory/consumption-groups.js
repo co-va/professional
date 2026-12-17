@@ -1,7 +1,7 @@
 import {inventoryDesktop,inventoryDesktopHeader,inventoryDesktopFilter,inventoryDesktopSort,inventoryTable,inventoryRowButton,bindInventoryTableRows} from './desktop.js';
 import {
   actionBlock, button, compactButton, emptyState, escapeHtml, field,
-  list, modal, mountModal, page, select, workspaceHeaderContext,
+  modal, mountModal, page, select, setV2ZHeaderRows, workspaceHeaderContext,
 } from '../../ui/ui.js';
 import { apiRequest } from '../auth.js';
 import { getInventoryItems } from './data.js';
@@ -9,6 +9,8 @@ import { loadInventory } from './service.js';
 import { inventoryCriterionGroups } from './classification.js';
 import { renderStockBrandList, stockGroupedSections } from './stock-catalog.js';
 import { compactCheck } from '../../ui/selection/check-list.js';
+import { moveDesktopQTool } from '../../ui/v2/z-layout.js';
+import { setSharedActionVisible } from '../../ui/page/page.js';
 
 const PATH = '/inventory/consumption-groups';
 const UNIT_OPTIONS = [
@@ -54,13 +56,6 @@ export function consumptionGroupDraft(group = null) {
   };
 }
 
-function groupSubline(group) {
-  const count = (group.itemIds || []).length;
-  const countText = count + ' поз.';
-  const balance = group.physicalBalance == null ? '' :
-    ' · ' + quantityText(group.physicalBalance) + ' ' + group.unit;
-  return countText + balance;
-}
 
 function openGroupItemPicker(draft, onApply) {
   const panel = [
@@ -268,6 +263,7 @@ function openGroupEditor(current, onSaved) {
   const selected = layer.querySelector('[data-consumption-group-selected]');
   const save = layer.querySelector('[data-consumption-group-save]');
   const actions = save?.closest('.modal-actions');
+  const movedSave = moveDesktopQTool(save,{compactHeader:true});
   const initialName = draft.name;
   const initialUnit = draft.unit;
   const initialIds = new Set(draft.itemIds);
@@ -276,7 +272,8 @@ function openGroupEditor(current, onSaved) {
       text(unit.value) !== initialUnit ||
       draft.itemIds.length !== initialIds.size ||
       draft.itemIds.some(id => !initialIds.has(id));
-    if (actions) actions.hidden = !changed;
+    if(actions)actions.hidden=!changed;
+    if(movedSave)setSharedActionVisible(save,changed);
   };
   name.addEventListener('input', syncSave);
   unit.addEventListener('change', syncSave);
@@ -285,17 +282,12 @@ function openGroupEditor(current, onSaved) {
 
   const renderSelection = () => {
     const stock = options();
-    selected.innerHTML = draft.itemIds.length
-      ? '<div class="ui-list ui-list--dense">' + draft.itemIds.map(id => {
-        const label = text(stock.get(id)?.name) || 'Недоступная позиция';
-        return '<div class="ui-list__item">' +
-          '<span class="ui-list__main"><span class="ui-list__title">' +
-          escapeHtml(label) + '</span></span>' +
-          compactButton({ kind:'remove', data:'data-consumption-group-remove="' +
-            escapeHtml(id) + '"', aria:'Убрать ' + label }) +
-        '</div>';
-      }).join('') + '</div>'
-      : '<p class="ui-list__secondary">Не выбраны</p>';
+    const rows=draft.itemIds.map(id=>({id,label:text(stock.get(id)?.shortName||stock.get(id)?.name)||'Недоступная позиция'}));
+    selected.innerHTML = rows.length ? inventoryTable(rows,[
+      {key:'name',label:'Позиция',render:row=>escapeHtml(row.label)},
+      {key:'actions',label:'',narrow:true,render:row=>compactButton({kind:'remove',
+        data:'data-consumption-group-remove="'+escapeHtml(row.id)+'"',aria:'Убрать '+row.label})},
+    ],'Состав группы',{columnLayout:true}) : emptyState('Позиции не выбраны','Добавьте товары со склада.');
     syncSave();
   };
   selected.addEventListener('click', event => {
@@ -344,39 +336,38 @@ export function renderConsumptionGroups(root) {
   root.innerHTML = page([
     workspaceHeaderContext({
       title:'Группы расхода',
-      c:desktop?null:{ label:'+',data:'data-consumption-group-add',aria:'Добавить группу расхода' },
     }),
     '<div data-consumption-groups-list'+(desktop?' data-inventory-desktop-table':'')+'></div>',
   ]);
   const host = root.querySelector('[data-consumption-groups-list]');
-  const header=desktop?inventoryDesktopHeader(root,'Группы расхода',field({name:'consumptionGroupsSearch',type:'search',placeholder:'Поиск',autocomplete:'off',data:'data-consumption-groups-search'}),[
+  const searchField=field({name:'consumptionGroupsSearch',type:'search',placeholder:'Поиск',autocomplete:'off',data:'data-consumption-groups-search'});
+  const header=desktop?inventoryDesktopHeader(root,'Группы расхода',searchField,[
     {kind:'filter',data:'data-consumption-groups-filter',aria:'Фильтр'},
     {kind:'sort',data:'data-consumption-groups-sort',aria:'Сортировка'},
     {label:'+',className:'v2-desktop-tool-primary',data:'data-consumption-group-add',aria:'Добавить группу расхода'},
-  ]):null;
+  ]):setV2ZHeaderRows(root,[
+    '<div class="ui-header-action-stack"><div class="ui-header-actions">'+
+      compactButton({kind:'add',data:'data-consumption-group-add',aria:'Добавить группу расхода'})+
+    '</div><div class="ui-header-query"><div class="ui-search-field">'+searchField+'</div>'+
+      compactButton({kind:'filter',data:'data-consumption-groups-filter',aria:'Фильтр'})+
+      compactButton({kind:'sort',data:'data-consumption-groups-sort',aria:'Сортировка'})+
+    '</div></div>',
+  ])[0];
   let allGroups=[],filters={unit:'',balance:''},sort='name-asc';
   const search=header?.querySelector('[data-consumption-groups-search]');
   const render=()=>{
       if(disposed||!host.isConnected)return;
       const query=text(search?.value).toLocaleLowerCase('ru');
-      const groups=desktop?allGroups.filter(group=>(!query||text(group.name).toLocaleLowerCase('ru').includes(query))&&(!filters.unit||group.unit===filters.unit)&&(!filters.balance||(filters.balance==='positive'?Number(group.physicalBalance)>0:group.physicalBalance!=null&&Number(group.physicalBalance)<=0))).sort((a,b)=>{
+      const groups=allGroups.filter(group=>(!query||text(group.name).toLocaleLowerCase('ru').includes(query))&&(!filters.unit||group.unit===filters.unit)&&(!filters.balance||(filters.balance==='positive'?Number(group.physicalBalance)>0:group.physicalBalance!=null&&Number(group.physicalBalance)<=0))).sort((a,b)=>{
         const byName=text(a.name).localeCompare(text(b.name),'ru',{numeric:true});
         return sort==='name-desc'?-byName:sort==='count-desc'?(b.itemIds||[]).length-(a.itemIds||[]).length||byName:byName;
-      }):allGroups;
-      host.innerHTML = groups.length ? desktop?inventoryTable(groups,[
-        {key:'name',label:'Наименование',render:group=>inventoryRowButton(group.name,'data-consumption-group-open',group.groupId)},
+      });
+      host.innerHTML = groups.length ? inventoryTable(groups,[
+        {key:'name',label:'Группа',render:group=>inventoryRowButton(group.name,'data-consumption-group-open',group.groupId)},
         {key:'count',label:'Позиций',narrow:true,render:group=>String((group.itemIds||[]).length)},
-        {key:'unit',label:'Единица',narrow:true},
-        {key:'balance',label:'Остаток',narrow:true,render:group=>group.physicalBalance==null?'':escapeHtml(quantityText(group.physicalBalance))},
-        {key:'price',label:'Средняя стоимость',narrow:true,render:group=>group.averageUnitCost==null?'':escapeHtml(money(group.averageUnitCost)+'/'+group.unit)},
-      ],'Группы расхода'):list({ className:'ui-list--dense', items:groups.map(group => ({
-        title:group.name,
-        secondary:groupSubline(group),
-        right:group.averageUnitCost == null ? '' : money(group.averageUnitCost) + '/' + group.unit,
-        interactive:true,
-        data:'data-consumption-group-open="' + escapeHtml(group.groupId) + '"',
-        aria:'Открыть ' + group.name,
-      })) }) : emptyState('Групп пока нет','Создайте первую группу расхода кнопкой «+».');
+        {key:'balance',label:'Остаток',narrow:true,render:group=>group.physicalBalance==null?'—':escapeHtml(quantityText(group.physicalBalance)+' '+group.unit)},
+        {key:'price',label:'Себест. за ед.',narrow:true,render:group=>group.averageUnitCost==null?'—':escapeHtml(money(group.averageUnitCost)+'/'+group.unit)},
+      ],'Группы расхода',{columnLayout:true}):allGroups.length?emptyState('Группы не найдены','Измените поиск или фильтр.'):emptyState('Групп пока нет','Создайте первую группу расхода кнопкой «+».');
       bindInventoryTableRows(host,'[data-consumption-group-open]',node=>{
         const group=groups.find(row=>String(row.groupId)===node.dataset.consumptionGroupOpen);
         if(group)openGroupEditor(group,()=>{if(!disposed)void refresh();});
