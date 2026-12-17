@@ -84,7 +84,8 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
   }));
   const hasActual = () => data.some(service => service.groups.some(group => actualItems(group).length));
   let expenseNote = typeof record.consumablesNote === 'string' ? record.consumablesNote : '';
-  let saved = hasActual() || Boolean(expenseNote);
+  let estimatedGroups=Array.isArray(record.consumptionGroupExpenses)?clone(record.consumptionGroupExpenses):[];
+  let saved = hasActual() || Boolean(expenseNote) || estimatedGroups.length>0;
   let editing = !saved;
   let historySelected = false;
   const ensureNewRecipe = () => {
@@ -321,13 +322,17 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
         title:!text(row.itemId)?'Выбрать продукт':item?.name||(loaded?'Товар недоступен':'…'),
         unit:row.unit||(item?procedureConsumableUnit(item):''),cost:viewCost?.get(si+':'+gi+':'+ri)??null};
     };
-    const groups=data.map((service,si)=>({
+    const groups=data.map((service,si)=>{
+      const estimated=service.groups.some(g=>actualItems(g).length)?[]:estimatedGroups.filter(row=>text(row.procedureId)===text(service.id));
+      return ({
       key:service,kind:'service',level:'group',name:service.name,si,rows:[],
       children:[
+        ...(estimated.length?[{key:'group-estimate:'+si,kind:'group-estimate',level:'value',name:'По норме',si,
+          rows:estimated.map((row,ri)=>({...makeRow(row,si,-2,ri,true),estimated:true,title:row.name,unit:row.unit,cost:finiteAmount(row.amount)}))}]:[]),
         ...(service.rows.some(row=>row?.itemId)?[{key:'norm:'+si,kind:'norm',level:'value',name:'Расчётный расход',si,rows:service.rows.filter(row=>row?.itemId).map((row,ri)=>makeRow(row,si,-1,ri,true))}]:[]),
         ...service.groups.map((group,gi)=>({key:group,kind:'recipe',level:'value',name:text(group.name)||'Без группы',si,gi,rows:group.items.map((row,ri)=>makeRow(row,si,gi,ri))})),
       ],
-    }));
+    });});
     const editable=row=>editing&&!row.norm;
     const quantity=row=>field({name:'recordConsumptionQuantity'+row.k,type:'number',min:'0.000001',step:'any',inputmode:'decimal',placeholder:'—',value:row.row.quantity??'',data:'data-record-consumption-quantity="'+row.k+'" aria-label="'+escapeHtml('Количество (необязательно): '+row.title)+'"'});
     const usage=row=>editable(row)?!text(row.row.itemId)?'<span aria-hidden="true">—</span>':'<div class="inventory-editor-number service-consumable-inline-quantity">'+(desktop?quantity(row):'<div class="desktop-inline-capacity">'+quantity(row)+'</div>')+'<span class="inventory-editor-number__suffix">'+escapeHtml(row.unit)+'</span></div>'
@@ -362,7 +367,7 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
         const doc=tr.ownerDocument,si=group.si;
         if(group.kind==='service')tr.dataset.recordExpenseService='';
         if(!editing){
-          const rows=nestedTableRows(group).filter(row=>group.kind==='norm'||!row.norm);
+          const rows=nestedTableRows(group).filter(row=>group.kind==='norm'||row.estimated||!row.norm);
           heading.colSpan=1;
           const wrap=doc.createElement('div');wrap.className='record-expense-view-heading';
           heading.append(wrap);wrap.append(details);
@@ -600,7 +605,8 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
       }
       initial = signature();
       posted = payload.posted === true;
-      saved = hasActual() || Boolean(expenseNote);
+      estimatedGroups=Array.isArray(payload.consumptionGroupExpenses)?clone(payload.consumptionGroupExpenses):[];
+      saved = hasActual() || Boolean(expenseNote) || estimatedGroups.length>0;
       historySelected = false;
       editing = !saved;
       if(editing)ensureNewRecipe();

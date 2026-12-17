@@ -241,6 +241,10 @@ function openGroupEditor(current, onSaved) {
         placeholder:'Название группы',required:true }),
       select({ label:'Единица расхода', name:'consumptionGroupUnit', value:draft.unit,
         options:UNIT_OPTIONS }),
+      ...(current?.estimatedUse>0&&current.estimatedBalance!=null?[
+        '<div class="ui-table-totals" data-table-totals-align="end"><output>'+
+          escapeHtml('Расчётный остаток: '+quantityText(current.estimatedBalance)+' '+current.unit)+'</output></div>',
+      ]:[]),
       '<div class="inventory-consumption-group-items">',
         '<div class="ui-list__item">',
           '<strong class="ui-list__title">Складские позиции</strong>',

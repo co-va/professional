@@ -25,8 +25,14 @@ const stockFactor = (item, unit) => {
 };
 
 
-export function projectConsumptionGroups({groups,stock}) {
+export function projectConsumptionGroups({groups,stock,estimates=[]}) {
     const byId = new Map(stock.map(item => [String(item.itemId), item]));
+    const used=new Map();
+    for(const entry of estimates){
+      const key=JSON.stringify([String(entry.groupId),String(entry.unit)]);
+      const quantity=Number(entry.quantity);
+      if(Number.isFinite(quantity)&&quantity>0)used.set(key,(used.get(key)||0)+quantity);
+    }
     return { groups: groups.map(group => {
       const itemIds = Array.isArray(group.itemIds)
         ? group.itemIds.filter(id => typeof id === 'string') : [];
@@ -49,7 +55,10 @@ export function projectConsumptionGroups({groups,stock}) {
       }
       // Unknown purchase price or conversion must not produce a false average.
       const complete = !incompatibleItemIds.length && Math.abs(pricedQuantity - physicalBalance) < 0.000001;
+      const estimatedUse=rounded(used.get(JSON.stringify([String(group.groupId),String(group.unit)]))||0);
       return {
+        estimatedUse,
+        estimatedBalance:incompatibleItemIds.length?null:rounded(physicalBalance-estimatedUse),
         groupId: group.groupId, name: group.name, unit: group.unit, itemIds,
         physicalBalance: incompatibleItemIds.length ? null : rounded(physicalBalance),
         averageUnitCost: complete && physicalBalance > 0

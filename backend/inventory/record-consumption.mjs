@@ -1,5 +1,6 @@
 import { zonedDateTimeToDate } from '../../core/time/zone.js';
 import { canonicalInventoryUnit, stockQuantityForUnit } from './stock-movement-quantity.mjs';
+import {projectConsumptionGroups} from './consumption-group-plan.mjs';
 
 const arr=value=>Array.isArray(value)?value:[];
 const obj=value=>value&&typeof value==='object'&&!Array.isArray(value)?value:{};
@@ -21,6 +22,62 @@ function datedRate(periods,visitDay) {
     chosen={date,value};
   }
   return chosen?.value??null;
+}
+
+// Norms are a separate estimate. They never create movements on individual
+// inventory items. An explicit product (including used with no measure)
+// suppresses all norms for that procedure, not for the whole appointment.
+export function planServiceGroupExpenses(facts,templates,phase){
+  if(phase!=='posted'||!Array.isArray(facts.consumptionGroups)||!Array.isArray(facts.procedureGroupNorms))return [];
+  const events=arr(facts.events).slice().sort((a,b)=>text(a?.at).localeCompare(text(b?.at)));
+  let noShow=text(facts.record?.historicalVisit)==='Не пришёл';
+  if(['Отменил','Удалена'].includes(text(facts.record?.historicalAction))||events.some(e=>text(e?.type)==='cancelled'))return [];
+  for(const event of events){
+    const type=text(event?.type);
+    if(type==='no-show')noShow=true;
+    if(type==='arrived'||type==='attendance-cleared')noShow=false;
+  }
+  if(noShow)return [];
+  const explicit=new Set(templates.filter(t=>t.groups.some(g=>g.items.length)).map(t=>t.procedureId));
+  const serviceIds=new Set(arr(facts.record?.procedures).map(p=>text(p.id)));
+  const active=new Map(facts.consumptionGroups.filter(g=>!g.archivedAt).map(g=>[text(g.groupId),g]));
+  const visitDay=day(facts.record?.date);
+  const from=/^\d{2}:\d{2}$/.test(text(facts.record?.from))?text(facts.record.from):'12:00';
+  const date=zonedDateTimeToDate(visitDay+'T'+from,facts.timeZone);
+  const old=arr(facts.record?.consumptionGroupExpenses);
+  const toBeRestored=new Map();
+  for(const movement of arr(facts.movements)){
+    if(explicit.has(text(movement.procedureKey)))continue;
+    for(const line of arr(movement.lines)){
+      const id=text(line.item?.itemId),quantity=Number(line.quantity);
+      if(id&&Number.isFinite(quantity))toBeRestored.set(id,(toBeRestored.get(id)||0)+(line.direction==='OUT'?quantity:-quantity));
+    }
+  }
+  const stock=arr(facts.consumptionGroupStock).map(item=>({...item,
+    balance:Number(item.balance||0)+(toBeRestored.get(item.itemId)||0),
+    baseUnitPrice:datedRate(item.unitCostPeriods,visitDay)}));
+  const rates=new Map(projectConsumptionGroups({groups:[...active.values()],stock}).groups.map(g=>[g.groupId,g.averageUnitCost]));
+  const seen=new Set(),rows=[];
+  for(const entry of facts.procedureGroupNorms.map(obj)){
+    const procedureId=text(entry.procedureId);
+    if(!serviceIds.has(procedureId)||explicit.has(procedureId))continue;
+    const saved=old.filter(row=>row.procedureId===procedureId);
+    // Keep the quantities and historical average attached to an already
+    // recorded group estimate when the service price list changes later.
+    const norms=saved.length?saved:arr(entry.norms);
+    for(const norm of norms.map(obj)){
+      const groupId=text(norm.groupId),group=active.get(groupId),identity=key(procedureId,groupId);
+      const unit=canonicalInventoryUnit(norm.unit),quantity=Math.round(Number(norm.quantity)*1000)/1000;
+      if(seen.has(identity)||!groupId||!unit||!(quantity>0)||quantity>=100000000||!group&&!saved.length)continue;
+      if(!saved.length&&canonicalInventoryUnit(group.unit)!==unit)continue;
+      seen.add(identity);
+      const unitCost=saved.length?norm.unitCost??null:rates.get(groupId)??null;
+      if(!date||!Number.isFinite(date.getTime()))throw Error('Дата записи не определена.');
+      rows.push({procedureId,groupId,name:text(saved.length?norm.name:group.name).slice(0,120),unit,quantity,unitCost,occurredAt:date.toISOString(),
+        amount:unitCost===null?null:Math.round(unitCost*quantity*100)/100});
+    }
+  }
+  return rows;
 }
 
 /** Professional's deterministic movement plan. The caller chooses when
@@ -69,8 +126,10 @@ export function planRecordConsumption(facts,input,{phase}={}) {
   }
   const note=phase==='reverse'||!Object.hasOwn(body,'note')?record.consumablesNote??'':body.note??'';
   if(typeof note!=='string')throw Error('Примечание должно быть текстом.');
+  const consumptionGroupExpenses=planServiceGroupExpenses(facts,templates,phase);
   const plan={stockVersion:facts.stockVersion,recordId:record.id,
-    recipe:phase==='reverse'?null:{templates,posted:phase==='posted'&&templates.length>0,note},movements:[]};
+    recipe:phase==='reverse'?null:{templates,posted:phase==='posted'&&(templates.length>0||consumptionGroupExpenses.length>0),note,
+      ...(Array.isArray(facts.procedureGroupNorms)?{consumptionGroupExpenses}:{})},movements:[]};
   if(phase==='draft')return plan;
   const previous=new Map(),when=new Map();
   for(const m of arr(facts.movements))for(const line of arr(m.lines)){

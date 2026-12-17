@@ -1,0 +1,33 @@
+import assert from 'node:assert/strict';
+import {planRecordConsumption} from '../../backend/inventory/record-consumption.mjs';
+import {projectConsumptionGroups} from '../../backend/inventory/consumption-group-plan.mjs';
+
+const shampoo={groupId:'shampoo',name:'Шампуни',unit:'г',itemIds:['a','b']};
+const dye={groupId:'dye',name:'Краситель',unit:'г',itemIds:['c']};
+const products=[{itemId:'a',unit:'г',balance:600,unitCostPeriods:[{effectiveFrom:'2026-01-01',unitCost:2}]},
+  {itemId:'b',unit:'г',balance:400,unitCostPeriods:[{effectiveFrom:'2026-01-01',unitCost:3}]},
+  {itemId:'c',unit:'г',balance:100,unitCostPeriods:[{effectiveFrom:'2026-01-01',unitCost:5}]}];
+const facts={record:{id:'ci',date:'2026-02-01',from:'12:00',procedures:[{id:'cut'},{id:'colour'}]},
+  timeZone:'Europe/Moscow',stockVersion:'fixture',items:products,movements:[],
+  consumptionGroups:[shampoo,dye],consumptionGroupStock:products,procedureGroupNorms:[
+    {procedureId:'colour',norms:[{groupId:'shampoo',unit:'г',quantity:6},{groupId:'dye',unit:'г',quantity:50}]},
+    {procedureId:'cut',norms:[{groupId:'shampoo',unit:'г',quantity:120}]}]};
+const line=(procedureId,itemId,quantity,extra={})=>({procedureId,groups:[{items:[{itemId,quantity,unit:'г',...extra}]}]});
+const plan=(templates,phase='posted',f=facts)=>planRecordConsumption(f,{templates},{phase});
+const one=plan([line('colour','c',20)]);
+assert.deepEqual(one.movements.map(m=>[m.procedureKey,m.lines.map(l=>[l.itemId,l.quantity])]),[['colour',[['c',20]]]]);
+assert.deepEqual(one.recipe.consumptionGroupExpenses.map(g=>[g.procedureId,g.groupId,g.quantity,g.unitCost,g.amount]),
+  [['cut','shampoo',120,2.4,288]]);
+assert.equal(plan([line('colour','c',20),line('cut','a',null,{used:true})]).recipe.consumptionGroupExpenses.length,0);
+assert.deepEqual(plan([],'draft').recipe.consumptionGroupExpenses,[]);
+assert.equal(plan([], 'reverse').recipe,null);
+assert.equal(plan([], 'posted').recipe.posted,true);
+const repeated=plan([line('colour','c',20)],'posted',{...facts,record:{...facts.record,consumptionGroupExpenses:one.recipe.consumptionGroupExpenses},
+  procedureGroupNorms:facts.procedureGroupNorms.map(p=>({...p,norms:p.norms.map(n=>({...n,quantity:999}))}))});
+assert.equal(repeated.recipe.consumptionGroupExpenses[0].quantity,120);
+const [view]=projectConsumptionGroups({groups:[shampoo],stock:products,
+  estimates:one.recipe.consumptionGroupExpenses}).groups;
+assert.equal(view.physicalBalance,1000);
+assert.equal(view.estimatedBalance,880);
+assert.equal(view.estimatedUse,120);
+console.log('PASS per-procedure fallback, dated weighted cost, actual stock separation and repeat posting');
