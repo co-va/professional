@@ -2777,3 +2777,18 @@ html.keyboard-open{--ui-order-end-clearance:var(--v2-z-body-section-gap,20px)}
   display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal;overflow-wrap:anywhere;flex-shrink:0
 }
 .v2-app--workspace [data-photo-order-local] [data-stock-mobile-table-scroll] .stock-mobile-identity{justify-content:flex-start}
+
+/* Group picker reuses the stock table's mobile geometry. Only its row area scrolls. */
+.v2-app--workspace .inventory-consumption-picker>[data-x-table-scroll]{
+  flex:0 1 auto;min-width:0;max-width:100%;
+  overflow-x:hidden;overflow-y:auto;overscroll-behavior:none;touch-action:pan-y;
+}
+.v2-app--workspace .inventory-consumption-picker>.ui-table-totals{flex:0 0 auto}
+.v2-app--workspace .inventory-consumption-picker [data-consumption-picker-list]>.ui-data-table{overflow:hidden}
+.v2-app--workspace .inventory-consumption-picker [data-stock-mobile-table-scroll] .mobile-editor-group-band{
+  position:static;width:100%;
+}
+.v2-app--workspace .inventory-consumption-picker [data-stock-mobile-table-scroll] [data-table-column="name"]>span,
+.v2-app--workspace .inventory-consumption-picker [data-stock-mobile-table-scroll] [data-table-column="name"]>small{
+  display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}

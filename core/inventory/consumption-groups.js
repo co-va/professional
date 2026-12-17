@@ -105,7 +105,7 @@ function openGroupProductTable(brand,draft,levels,onApply) {
     '<div class="ui-table-totals" data-table-totals-align="edges">'+(!desktop?allCheck():'')+
       '<output data-consumption-picker-count aria-live="polite"></output>'+
       '<output data-consumption-picker-balance aria-label="Общий остаток выбранных позиций"></output></div>',
-    '<div data-consumption-picker-list data-x-table-scroll></div>',
+    '<div data-consumption-picker-list data-x-table-scroll data-v2-layer-gesture-ignore'+(!desktop?' data-stock-mobile-table-scroll':'')+'></div>',
     actionBlock(button('Применить',{data:'data-consumption-picker-apply'})),
   ].join(''),{title:brand.name,surface:'app',variant:'x',xRole:'editor',className:'modal--table-sheet inventory-consumption-picker'}));
   if(!panel)return;
@@ -114,7 +114,6 @@ function openGroupProductTable(brand,draft,levels,onApply) {
   const apply=panel.querySelector('[data-consumption-picker-apply]');
   const total=panel.querySelector('[data-consumption-picker-count]');
   const totalBalance=panel.querySelector('[data-consumption-picker-balance]');
-  const selectable=new Set(brand.items.filter(item=>itemBalance(item)>0).map(item=>String(item.itemId)));
   const initial=new Set(draft.itemIds);
   const selected=new Set(initial);
   const expanded=new Map();
@@ -122,7 +121,7 @@ function openGroupProductTable(brand,draft,levels,onApply) {
   const controls=createStockSelectionControls({root:panel,manufacturer:brand.name,items:brand.items,levels,onChange:()=>render()});
   const sync=()=>{
     const all=panel.querySelector('[data-consumption-picker-all]');
-    const available=rows.filter(item=>selectable.has(String(item.itemId)));
+    const available=rows;
     const checked=available.filter(item=>selected.has(String(item.itemId))).length;
     if(all){
       all.checked=available.length>0&&checked===available.length;
@@ -134,7 +133,7 @@ function openGroupProductTable(brand,draft,levels,onApply) {
     total.setAttribute('aria-label','Позиций в списке: '+rows.length+'; выбрано: '+selectedRows.length);
     totalBalance.textContent=balanceTotal(selectedRows);
     list.querySelectorAll('[data-consumption-picker-group]').forEach(control=>{
-      const ids=(membership.get(control.dataset.consumptionPickerGroup)||[]).filter(id=>selectable.has(id));
+      const ids=membership.get(control.dataset.consumptionPickerGroup)||[];
       control.disabled=ids.length===0;
       const count=ids.filter(id=>selected.has(id)).length;
       control.checked=ids.length>0&&count===ids.length;
@@ -147,9 +146,9 @@ function openGroupProductTable(brand,draft,levels,onApply) {
     rows=controls.visible(query);
     list.innerHTML=rows.length?inventoryTable(rows,[
       {key:'select',narrow:true,width:36,header:allCheck,
-        render:item=>compactCheck({checked:selected.has(String(item.itemId)),disabled:!selectable.has(String(item.itemId)),aria:item.shortName||item.name,
+        render:item=>compactCheck({checked:selected.has(String(item.itemId)),aria:item.shortName||item.name,
           data:'data-consumption-picker-item="'+escapeHtml(item.itemId)+'"'})},
-      {key:'name',label:'Наименование',render:item=>'<span'+(selectable.has(String(item.itemId))?'':' class="ui-list__secondary"')+'>'+
+      {key:'name',label:'Наименование',render:item=>'<span'+(itemBalance(item)===0?' class="ui-list__secondary"':'')+'>'+
         escapeHtml((Number(item.position)>0?item.position+' · ':'')+(item.shortName||item.name))+'</span>'+
         (item.sku?'<small class="ui-list__secondary">'+escapeHtml(item.sku)+'</small>':'')},
       {key:'balance',label:'Остаток',narrow:true,width:80,render:item=>escapeHtml(itemBalanceLabel(item))},
@@ -157,7 +156,7 @@ function openGroupProductTable(brand,draft,levels,onApply) {
     const filtered=Boolean(query)||controls.filtered();
     membership=applyInventoryTableHierarchy(list,rows,controls.levels(),filtered?new Map():expanded,selected,{
       rowSelector:'[data-consumption-picker-item]',rowId:control=>control.dataset.consumptionPickerItem,
-      groupAttribute:'data-consumption-picker-group',openAll:filtered,
+      groupAttribute:'data-consumption-picker-group',openAll:filtered,fullWidthGroup:true,
     });
     sync();
   };

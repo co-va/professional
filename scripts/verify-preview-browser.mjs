@@ -1662,7 +1662,7 @@ try {
   assert.equal(await groupPicker.locator('thead').count(),0,'The mobile picker has rows without column labels');
   const pickerCounter=groupPicker.locator('[data-consumption-picker-count]');
   assert.equal(await pickerCounter.textContent(),'603 / 0');
-  assert.equal(await groupPicker.locator('[data-consumption-picker-item="smoke-dye-empty"]').isDisabled(),true);
+  assert.equal(await groupPicker.locator('[data-consumption-picker-item="smoke-dye-empty"]').isDisabled(),false);
   assert.ok(await groupPicker.evaluate(node=>Boolean(node.closest('[data-v2-x-role="editor"]'))));
   assert.equal(await page.locator('.inventory-consumption-editor').count(),1);
   await groupPicker.getByRole('button',{name:'Сортировка',exact:true}).click();
@@ -1675,7 +1675,11 @@ try {
   await page.locator('[data-ui-select-option][data-value="zero"]:visible').click();
   await groupFilter.locator('[data-inventory-stock-filter-action]').click();
   assert.equal(await groupPicker.locator('tbody [data-consumption-picker-item]').count(),1);
-  assert.equal(await groupPicker.locator('tbody [data-consumption-picker-item]').first().isDisabled(),true);
+  const zeroConditioner=groupPicker.locator('[data-consumption-picker-item="smoke-dye-empty"]');
+  await zeroConditioner.check();
+  assert.equal(await pickerCounter.textContent(),'1 / 1');
+  assert.match(await groupPicker.locator('[data-consumption-picker-balance]').textContent(),/^0 г$/);
+  await zeroConditioner.uncheck();
   await groupPicker.getByRole('button',{name:'Фильтр',exact:true}).click();
   await groupFilter.getByRole('button',{name:'Сбросить',exact:true}).click();
   const dyeGroup=groupPicker.locator('tbody tr[data-table-group-level]').filter({has:page.locator('summary').filter({hasText:'Краситель'})});
@@ -1683,8 +1687,8 @@ try {
   const groupDetails=dyeGroup.locator('details');
   if(await groupDetails.evaluate(node=>node.open))await groupDetails.locator('summary').click();
   await groupControl.check();
-  assert.equal(await groupPicker.locator('tbody [data-consumption-picker-item]:checked').count(),602,'One check selects the entire collapsed stock group');
-  assert.equal(await pickerCounter.textContent(),'603 / 602');
+  assert.equal(await groupPicker.locator('tbody [data-consumption-picker-item]:checked').count(),603,'One check selects the entire stock group, including zero stock');
+  assert.equal(await pickerCounter.textContent(),'603 / 603');
   assert.match(await groupPicker.locator('[data-consumption-picker-balance]').textContent(),/г.*мл/);
   const pickerApply=groupPicker.locator('[data-consumption-picker-apply]');
   const checkFooter=async()=>{
@@ -1698,6 +1702,17 @@ try {
   assert.equal(await groupPicker.locator('tbody [data-consumption-picker-item]:checked').count(),0);
   await groupDetails.locator('summary').click();
   const scrollRegion=groupPicker.locator('[data-x-table-scroll]');
+  const mobileBand=await dyeGroup.evaluate(row=>{
+    const scroller=row.closest('[data-x-table-scroll]');
+    const band=row.querySelector('.mobile-editor-group-band');
+    return {width:row.getBoundingClientRect().width, tableWidth:row.closest('table').getBoundingClientRect().width,
+      gap:scroller.scrollWidth-scroller.clientWidth,bandWidth:band?.getBoundingClientRect().width||0,
+      cellWidth:band?.parentElement.getBoundingClientRect().width||0,
+      overflowX:getComputedStyle(scroller).overflowX,touchAction:getComputedStyle(scroller).touchAction,
+      ignore:scroller.hasAttribute('data-v2-layer-gesture-ignore')};
+  });
+  assert.ok(Math.abs(mobileBand.width-mobileBand.tableWidth)<2&&mobileBand.bandWidth>0&&Math.abs(mobileBand.bandWidth-mobileBand.cellWidth)<2,'Group band spans the stock table');
+  assert.ok(mobileBand.gap<2&&mobileBand.ignore&&mobileBand.overflowX==='hidden'&&mobileBand.touchAction==='pan-y','Only the table scrolls vertically');
   await checkFooter();
   const groupPickerScrollGeometry=await scrollRegion.evaluate(async node=>{
     const sheet=node.closest('.inventory-consumption-picker');
@@ -1718,16 +1733,18 @@ try {
   await checkFooter();
   await scrollRegion.evaluate(node=>{node.scrollTop=0;});
   await groupPicker.locator('[data-consumption-picker-item="smoke-stock-a"]').check();
+  await groupPicker.locator('[data-consumption-picker-item="smoke-dye-empty"]').check();
   for(let i=0;i<20;i++) await groupPicker.locator('[data-consumption-picker-item="smoke-dye-'+i+'"]').check();
   await groupPicker.locator('[name="consumptionItemSearch"]').fill('оксидант');
   await groupPicker.locator('[data-consumption-picker-item="smoke-stock-b"]').check();
   await groupPicker.locator('[data-consumption-picker-apply]').click();
   await groupPicker.waitFor({state:'detached'});
-  assert.equal(await groupBody.locator('tbody tr').count(),22);
+  assert.equal(await groupBody.locator('tbody tr').count(),23);
+  assert.equal(await groupBody.locator('[data-consumption-group-remove="smoke-dye-empty"]').count(),1);
   assert.equal(await groupBody.locator('thead').count(),0,'Group composition shows only rows');
-  assert.equal(await groupBody.locator('[data-consumption-group-remove]').count(),22);
+  assert.equal(await groupBody.locator('[data-consumption-group-remove]').count(),23);
   const groupTotals=groupBody.locator('[data-consumption-group-totals]');
-  assert.equal(await groupTotals.locator('[data-consumption-group-count]').textContent(),'22 поз.');
+  assert.equal(await groupTotals.locator('[data-consumption-group-count]').textContent(),'23 поз.');
   assert.match(await groupTotals.locator('[data-consumption-group-balance]').textContent(),/2\s120 г$/);
   assert.match(await groupTotals.locator('[data-consumption-group-value]').textContent(),/2,79 ₽\/г$/);
   const beforeScroll=(await groupTotals.boundingBox()).y;
@@ -1736,7 +1753,7 @@ try {
   assert.ok(await groupScroll.evaluate(node=>node.scrollTop>0));
   assert.ok(Math.abs((await groupTotals.boundingBox()).y-beforeScroll)<1,'Group totals stay visible while the composition scrolls');
   await groupBody.locator('[data-consumption-group-remove="smoke-stock-b"]').click();
-  assert.equal(await groupTotals.locator('[data-consumption-group-count]').textContent(),'21 поз.');
+  assert.equal(await groupTotals.locator('[data-consumption-group-count]').textContent(),'22 поз.');
   assert.match(await groupTotals.locator('[data-consumption-group-value]').textContent(),/2,79 ₽\/г$/);
   console.log('PASS: The mobile group keeps its count, physical mass and weighted unit cost above the scrolling composition');
   assert.equal(await groupPicker.locator('[data-consumption-group-remove]').count(),0);
