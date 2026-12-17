@@ -193,7 +193,7 @@ function openGroupEditor(current, onSaved) {
     const rows=draft.itemIds.map(id=>({id,label:text(stock.get(id)?.shortName||stock.get(id)?.name)||'Недоступная позиция'}));
     const estimated = current?.estimatedUse>0 && current.estimatedBalance!=null
       ? '<tfoot><tr><td colspan="2">'+escapeHtml('Расчётный остаток: '+quantityText(current.estimatedBalance)+' '+current.unit)+'</td></tr></tfoot>' : '';
-    selected.innerHTML = rows.length||estimated ? inventoryTable(rows,[
+    selected.innerHTML = rows.length ? inventoryTable(rows,[
       {key:'name',label:'Позиция',render:row=>escapeHtml(row.label)},
       {key:'actions',label:'',narrow:true,width:44,render:row=>compactButton({kind:'remove',
         data:'data-consumption-group-remove="'+escapeHtml(row.id)+'"',aria:'Убрать '+row.label})},
