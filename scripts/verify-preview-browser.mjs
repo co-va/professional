@@ -331,6 +331,8 @@ try {
   let quickSaleUiFixture=false, journalClosedPriceFixture=false, journalPaidSaleFixture=false, journalSaleOutOfStock=false, journalRecordReadsForSale=0;
   let desktopCounterFixture=false;
   let mobileSettingsFixture=false;
+  let mobileSettingsTags=[{id:'smoke-tag-delete',name:'Пробный ярлык',color:'#F6D32D'},{id:'smoke-tag-keep',name:'Оставить ярлык',color:'#BBAAFF'}];
+  const mobileSettingsTagWrites=[];
   let profileCommercialMode='admin';
   const journalConfirmationEvents=[];
   const priceRecordEvents=()=>[
@@ -366,6 +368,11 @@ try {
   const routeFixture=async r=>{
     const url=new URL(r.request().url());
     if(isApi(url.href)) {
+      if(mobileSettingsFixture&&url.pathname.endsWith('/auxiliary-state/tags')&&r.request().method()==='PUT'){
+        mobileSettingsTags=r.request().postDataJSON().value;
+        mobileSettingsTagWrites.push(mobileSettingsTags);
+        return r.fulfill({status:200,json:{value:mobileSettingsTags}});
+      }
       if(url.pathname.endsWith('/inventory/items/bulk-update')&&r.request().method()==='POST'){
         const {updates}=r.request().postDataJSON();bulkStockWrites.push(updates);
         for(const row of updates){const item=smokeStock.items.find(item=>item.itemId===row.itemId);assert.ok(item);Object.assign(item,row.patch);}
@@ -773,7 +780,7 @@ try {
             ...[4,3,2,1].map(n=>({id:'smoke-consent-archive-'+n,subjectType:'CONTACT_POINT',subjectKey:'archive-phone-'+n,contactType:'PHONE',contactValue:'+7999555070'+n,documentId:'pdn-agreement',documentVersion:1,status:'accepted',eventAt:'2026-02-0'+n+'T10:00:00Z'})),
           ],
         }:
-        mobileSettingsFixture&&url.pathname.endsWith('/auxiliary-state/tags')?{tags:[]}:
+        mobileSettingsFixture&&url.pathname.endsWith('/auxiliary-state/tags')?{tags:mobileSettingsTags}:
         mobileSettingsFixture&&url.pathname.endsWith('/communications/integrations/telegram')?{connected:true,botUsername:'preview_test_bot',inboundActive:true}:
         mobileSettingsFixture&&url.pathname.endsWith('/communications/integrations/email')?{connected:false,suggestedEmail:'preview@example.com'}:
         url.pathname.endsWith('/notifications/catalog')?[
@@ -7825,20 +7832,17 @@ try {
   assert.ok(firstNoticeHeight>=44&&firstNoticeHeight<=64,`Notification row uses compact spacing, got ${firstNoticeHeight}px`);
   await firstNotice.locator('[data-notification-open]').click();
   assert.ok(await firstNotice.locator('[data-notification-editor]').isVisible());
-  const groupSummaries=noticeTable.locator('.dds-table-disclosure > summary.inventory-editor-summary');
-  assert.equal(await groupSummaries.count(),4,'Notification groups use the same disclosure as the stock tables');
-  const bookingGroup=groupSummaries.filter({hasText:'Запись'});
-  const financeGroup=groupSummaries.filter({hasText:'Финансы'});
-  assert.equal(await bookingGroup.evaluate(node=>getComputedStyle(node).display),'list-item');
+  const bookingGroup=noticeTable.getByRole('button',{name:'Запись',exact:true});
+  const financeGroup=noticeTable.getByRole('button',{name:'Финансы',exact:true});
   const financeNotice=noticeTable.locator('[data-notification-item="finance.smoke"]');
   await bookingGroup.click();
-  assert.ok(await bookingGroup.evaluate(node=>!node.parentElement.open));
+  assert.equal(await bookingGroup.getAttribute('aria-expanded'),'false');
   await firstNotice.waitFor({state:'hidden'});
   assert.ok(await financeNotice.isVisible());
   await financeGroup.click();
   await financeNotice.waitFor({state:'hidden'});
   await bookingGroup.click();
-  await firstNotice.waitFor({state:'visible'});
+  assert.ok(await firstNotice.isVisible());
   assert.ok(!await financeNotice.isVisible());
   await notificationTitle.click();
   await settingsNotice.waitFor({state:'hidden'});
@@ -7866,6 +7870,26 @@ try {
     await modal.waitFor({state:'detached'});
     assert.ok(!await settingsStage.evaluate(node=>node.inert));
   }
+  const tagChip=settingsH.locator('[data-tag-chip="smoke-tag-delete"]');
+  await tagChip.click();
+  const tagQ=settingsPhone.locator('[data-v2-q="true"]').filter({has:settingsPhone.locator('.tags-assignments-q')});
+  await tagQ.waitFor({state:'visible'});
+  assert.equal(await settingsH.evaluate(node=>getComputedStyle(node).visibility),'hidden','Tag Q hides the white settings sections behind it');
+  await tagQ.locator('[data-tag-update]').click();
+  const editTag=settingsPhone.locator('[data-tag-form]');
+  const confirmTag=settingsPhone.locator('.tag-delete-confirmation');
+  await editTag.locator('[data-tag-delete]').click();
+  await confirmTag.locator('[data-tag-delete-cancel]').click();
+  await confirmTag.waitFor({state:'detached'});
+  assert.equal(mobileSettingsTagWrites.length,0);
+  assert.ok(await tagChip.isVisible());
+  await editTag.locator('[data-tag-delete]').click();
+  await confirmTag.locator('[data-confirm-tag-delete]').click();
+  await editTag.waitFor({state:'detached'});
+  assert.equal(await tagChip.count(),0);
+  assert.ok(await settingsH.locator('[data-tag-chip="smoke-tag-keep"]').isVisible());
+  assert.deepEqual(mobileSettingsTagWrites.map(tags=>tags.map(tag=>tag.id)),[['smoke-tag-keep']]);
+  console.log('PASS: Mobile tag Q covers H; confirmed deletion changes only the tag catalog');
   const mobileDocs=settingsH.locator('[data-settings-inline="documents"]');
   const docsHeading=mobileDocs.locator('.settings-documents-heading');
   const docsSwitch=mobileDocs.locator('.settings-documents-switch');

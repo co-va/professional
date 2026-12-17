@@ -221,7 +221,7 @@
 }
 .v2-app.is-deck-open .settings-mobile-h{display:none}
 /* The nested editor keeps the H scroll in place without painting the cards behind Z. */
-.settings-mobile-h[inert]{visibility:hidden}
+.settings-mobile-h[inert],.v2-app.has-v2-q-modal .settings-mobile-h{visibility:hidden}
 .settings-mobile-h + .v2-front{background:transparent}
 .settings-mobile-h + .v2-front > [data-v2-z]{display:none}
 .v2-header__slot--d>[data-settings-h-back]{
