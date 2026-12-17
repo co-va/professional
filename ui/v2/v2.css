@@ -2609,6 +2609,24 @@ html.keyboard-open{--ui-order-end-clearance:var(--v2-z-body-section-gap,20px)}
  .v2-app--workspace [data-q-table-layout] [data-q-table-totals]{flex:0 0 var(--desktop-table-disclosure-row);margin:0}
  .v2-app--workspace [data-q-table-layout] [data-q-table-scroll-host]{display:flex;flex-direction:column;flex:0 1 auto;min-height:0;min-width:0;overflow:hidden}
  .v2-app--workspace [data-q-table-layout] [data-q-table-scroll-host]>.ui-data-table{flex:0 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain}
+ .v2-app--workspace .wallet-mobile-history-q .wallet-mobile-totals,.v2-app--workspace .wallet-mobile-history-q .wallet-mobile-totals>div{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;
+ }
+ .v2-app--workspace .wallet-mobile-history-q :is(.wallet-mobile-totals,[data-wallet-sum]){font-weight:700;font-variant-numeric:tabular-nums}
+ .v2-app--workspace .wallet-mobile-history-q .ui-data-table table{table-layout:fixed;width:100%}
+ .v2-app--workspace .wallet-mobile-history-q col[data-table-column="select"]{width:var(--ui-button-height)}
+ .v2-app--workspace .wallet-mobile-history-q col[data-table-column="amount"]{width:34%}
+ .v2-app--workspace .wallet-mobile-history-q td[data-table-column]{
+  min-width:0;padding:4px 8px;vertical-align:middle;background:var(--white);
+ }
+ .v2-app--workspace .wallet-mobile-history-q td[data-table-column="select"]{padding-inline:0;text-align:center}
+ .v2-app--workspace .wallet-mobile-history-q .wallet-mobile-payment{
+  display:grid;gap:2px;min-width:0;padding:0;border:0;background:transparent;color:inherit;font:inherit;text-align:left;overflow-wrap:anywhere;cursor:pointer;
+ }
+ .v2-app--workspace .wallet-mobile-history-q .wallet-mobile-amount{display:grid;gap:2px;text-align:right;font-variant-numeric:tabular-nums}
+ .v2-app--workspace .wallet-mobile-history-q :is(.wallet-mobile-payment,.wallet-mobile-amount)>span{font-size:12px;color:var(--text-secondary)}
+ .v2-app--workspace .wallet-mobile-history-q [data-wallet-amount-sign="plus"]{color:#267348}
+ .v2-app--workspace .wallet-mobile-history-q [data-wallet-amount-sign="minus"]{color:var(--ui-delete-foreground,#b42318)}
  .v2-app--workspace [data-q-table-layout] [data-q-table-actions]:not([hidden]){position:static;display:flex;flex:0 0 auto;flex-direction:row;align-items:center;justify-content:flex-end;gap:4px;padding:8px 0 0;margin:0;min-height:0;background:transparent}
  .v2-app--workspace [data-q-table-layout] [data-q-table-actions][hidden]{display:none!important}
  .v2-app--workspace [data-q-table-layout] [data-q-table-actions]>.ui-button{flex:0 1 auto;width:max-content;min-width:0;max-width:100%;height:var(--ui-button-height);margin:0;padding:0 6px;font-size:12px;white-space:nowrap}
