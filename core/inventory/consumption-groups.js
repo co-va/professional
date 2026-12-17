@@ -8,7 +8,6 @@ import { getInventoryItems } from './data.js';
 import { loadInventory } from './service.js';
 import { inventoryCriterionGroups } from './classification.js';
 import { buildStockCatalogGroups } from './stock-catalog.js';
-import { SETTINGS_ICON } from '../../ui/buttons/index.js';
 import { compactCheck } from '../../ui/selection/check-list.js';
 import { moveDesktopQTool } from '../../ui/v2/z-layout.js';
 import { openActionDropdown } from '../../ui/selectors/action-dropdown.js';
@@ -138,54 +137,40 @@ function openGroupEditor(current, onSaved) {
     '<div class="compact-form" data-consumption-group-form>',
       field({ aria:'Название группы', name:'consumptionGroupName',value:draft.name,
         placeholder:'Название группы',required:true }),
+      '<div class="data-edit-row"><span class="data-edit-row__name">Единица расхода</span>'+
+        select({name:'consumptionGroupUnit',value:draft.unit,options:UNIT_OPTIONS,aria:'Единица расхода'})+'</div>',
       '<div data-consumption-group-selected></div>',
       '<div class="form-error" role="alert" data-consumption-group-error></div>',
     '</div>',
-    button(SETTINGS_ICON,{variant:'secondary',data:'data-consumption-group-unit aria-haspopup="menu" aria-expanded="false" title="Единица расхода"',aria:'Единица расхода: '+draft.unit}),
     button('+',{variant:'secondary',data:'data-consumption-group-pick aria-haspopup="menu" aria-expanded="false"',aria:'Добавить позиции'}),
     actionBlock(button('Применить', { data:'data-consumption-group-save' })),
   ].join('');
   const layer = mountModal(document.body, modal(panel, {
-    title:'Группа расхода', variant:'q',
+    title:'Группа расхода', titleVisible:false, variant:'q',
     surface:'app', className:'inventory-consumption-editor',
   }));
   if (!layer) return null;
   const name = layer.querySelector('[name="consumptionGroupName"]');
-  const unit = layer.querySelector('[data-consumption-group-unit]');
+  const unit = layer.querySelector('[name="consumptionGroupUnit"]');
   const pick = layer.querySelector('[data-consumption-group-pick]');
   const selected = layer.querySelector('[data-consumption-group-selected]');
   const save = layer.querySelector('[data-consumption-group-save]');
   const actions = save?.closest('.modal-actions');
-  moveDesktopQTool(unit,{compactHeader:true});
-  moveDesktopQTool(pick,{compactHeader:true});
-  const movedSave = moveDesktopQTool(save,{compactHeader:true});
-  // Keep the dialog's accessible name without duplicating the editable name.
-  const heading = layer.querySelector('.v2-q-title');
-  if(heading){heading.textContent='';heading.setAttribute('aria-hidden','true');}
+  moveDesktopQTool(pick,{compactHeader:true,toolsOnly:true});
+  const movedSave = moveDesktopQTool(save,{compactHeader:true,toolsOnly:true});
   const initialName = draft.name;
   const initialUnit = draft.unit;
   const initialIds = new Set(draft.itemIds);
   const syncSave = () => {
     const changed = text(name.value) !== initialName ||
-      draft.unit !== initialUnit ||
+      text(unit.value) !== initialUnit ||
       draft.itemIds.length !== initialIds.size ||
       draft.itemIds.some(id => !initialIds.has(id));
     if(actions)actions.hidden=!changed;
     if(movedSave)setSharedActionVisible(save,changed);
   };
   name.addEventListener('input', syncSave);
-  unit.addEventListener('click', () => openActionDropdown(unit,{
-    label:'Единица расхода',
-    options:UNIT_OPTIONS.map(option=>({
-      label:option.value===draft.unit?'✓ '+option.label:option.label,
-      attributes:{'data-consumption-unit-choice':option.value,'aria-current':String(option.value===draft.unit)},
-      action:()=>{
-        draft.unit=option.value;
-        unit.setAttribute('aria-label','Единица расхода: '+option.label);
-        syncSave();
-      },
-    })),
-  }));
+  unit.addEventListener('change', syncSave);
   const errorNode = layer.querySelector('[data-consumption-group-error]');
   const options = () => new Map(getInventoryItems().map(item => [String(item.itemId), item]));
 
@@ -220,7 +205,7 @@ function openGroupEditor(current, onSaved) {
   }).catch(() => {});
   save.addEventListener('click', async () => {
     const newName = text(name.value);
-    const newUnit = draft.unit;
+    const newUnit = text(unit.value);
     if (!newName) { errorNode.textContent = 'Укажите название группы.'; return; }
     if (!UNIT_OPTIONS.some(option => option.value === newUnit)) {
       errorNode.textContent = 'Выберите единицу расхода.'; return;

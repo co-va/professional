@@ -1619,30 +1619,25 @@ try {
   await consumptionEditor.waitFor();
   const groupBody=consumptionEditor.locator('[data-v2-q-body]');
   const groupHeader=consumptionEditor.locator('[data-v2-q-header]');
-  const unitButton=groupHeader.locator('[data-consumption-group-unit]');
+  const unitButton=groupBody.getByRole('button',{name:'Единица расхода',exact:true});
   const groupPickerButton=groupHeader.locator('[data-consumption-group-pick]');
   const groupSave=groupHeader.locator('[data-consumption-group-save]');
-  assert.equal(await consumptionEditor.locator('.v2-q-title').textContent(),'');
+  assert.equal(await consumptionEditor.locator('.v2-q-title').count(),0);
+  assert.equal(await groupBody.getByText('Единица расхода',{exact:true}).isVisible(),true);
   assert.equal(await groupBody.getByText('Складские позиции',{exact:true}).count(),0);
   assert.equal(await groupBody.locator('table').count(),0,'An empty group has no table header');
   assert.match(await groupBody.locator('.empty-state').textContent(),/Пустой список/);
   assert.equal(await groupSave.isVisible(),false);
-  const checkUnitBox=async()=>{
-    const [unitBox,plusBox]=await Promise.all([unitButton.boundingBox(),groupPickerButton.boundingBox()]);
-    for(const [name,box] of [['unit',unitBox],['plus',plusBox]]){
-      assert.ok(Math.abs(box.width-36)<1&&Math.abs(box.height-36)<1,name+' uses the standard 36px Q icon: '+JSON.stringify(box));
-    }
-    assert.equal(await unitButton.locator('svg').count(),1,'The unit control is the shared settings icon');
-    assert.ok(Math.abs((unitBox.y+unitBox.height/2)-(plusBox.y+plusBox.height/2))<2,'Unit and plus are on the same row');
-  };
-  await checkUnitBox();
+  const plusBox=await groupPickerButton.boundingBox();
+  assert.ok(Math.abs(plusBox.width-36)<1&&Math.abs(plusBox.height-36)<1,'Plus is a standard Q icon');
+  const fieldBox=await unitButton.boundingBox();
+  const bodyBox=await groupBody.boundingBox();
+  assert.ok(fieldBox.width<bodyBox.width/2,'The standard selector is a compact field in the body');
   await unitButton.click();
-  const unitMenu=page.getByRole('menu',{name:'Единица расхода',exact:true});
-  await unitMenu.getByRole('menuitem',{name:'✓ шт.',exact:true}).waitFor();
-  await unitMenu.getByRole('menuitem',{name:'г',exact:true}).click();
-  assert.equal(await unitButton.getAttribute('aria-label'),'Единица расхода: г');
+  const unitMenu=page.locator('[data-ui-selector]');
+  await unitMenu.locator('[data-ui-select-option][data-value="г"]').click();
+  assert.equal(await groupBody.locator('[name="consumptionGroupUnit"]').inputValue(),'г');
   await groupSave.waitFor();
-  await checkUnitBox();
   await groupPickerButton.click();
   const brandsMenu=page.getByRole('menu',{name:'Производитель',exact:true});
   await brandsMenu.getByRole('menuitem',{name:'Тест',exact:true}).click();
@@ -3126,6 +3121,20 @@ try {
   await legacyDocument.evaluate(node=>node.closest('[data-v2-z-layer]')?.v2Close?.());
   await legacyDocument.waitFor({state:'detached'});
   assert.equal(await orders.locator('[data-inventory-order="smoke-legacy-order"]').count(),1);
+  await shell.locator('[data-v2-secondary-item="consumption-groups"]').click({timeout:15000});
+  await page.locator('[data-consumption-group-add]:visible').click();
+  await consumptionEditor.waitFor();
+  const desktopHeader=consumptionEditor.locator('[data-v2-q-header]');
+  const [desktopHeaderBox,desktopPlusBox,desktopCloseBox]=await Promise.all([
+    desktopHeader.boundingBox(),desktopHeader.locator('[data-consumption-group-pick]').boundingBox(),
+    desktopHeader.locator('.v2-desktop-q-close').boundingBox(),
+  ]);
+  assert.ok(desktopHeaderBox.height<=70,'Desktop editor has one standard tool row: '+JSON.stringify(desktopHeaderBox));
+  assert.ok(desktopPlusBox.x+desktopPlusBox.width<=desktopCloseBox.x,'Plus does not overlap the standard close control');
+  assert.equal(await consumptionEditor.locator('[data-v2-q-body]').getByRole('button',{name:'Единица расхода',exact:true}).isVisible(),true);
+  await consumptionEditor.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await consumptionEditor.waitFor({state:'hidden'});
+  console.log('PASS: Desktop group editor uses the standard one-row Q header and labelled body selector');
   await shell.locator('[data-v2-secondary-item="counterparties"]').click({timeout:15000});
   await checkCounterpartyToolbar('Desktop');
   await checkCounterpartyAppearance();
