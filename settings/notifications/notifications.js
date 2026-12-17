@@ -347,7 +347,10 @@ function desktopCatalogMarkup(catalog,routing,{groupedTable=false}={}) {
   const editors=groupedTable
     ? '<div class="settings-notification-grouped">'+dataTable({
       caption:'Уведомления',columns:[{key:'event',label:'Уведомление',sortable:false,render:event=>desktopRow(event,routing)}],
-      sections:groups.map(([label,rows])=>({label,rows})),
+      sections:groups.map(([label,rows],index)=>({
+        label,rows,
+        header:()=>`<button type="button" class="settings-notification-group-toggle" data-notification-group-toggle="${index}" aria-expanded="true"><span aria-hidden="true">▾</span> ${escapeHtml(label)}</button>`,
+      })),
     })+'</div>'
     : groups.map(([group,events])=>`<section class="notification-desktop-group"><h3>${escapeHtml(group)}</h3>${v2ListEntries(events.map(event=>desktopRow(event,routing)))}</section>`).join('');
 
@@ -400,6 +403,21 @@ function desktopEditor(panel,event,routing,close) {
     finally {busy=false;redraw();}
   });
   redraw();
+}
+
+function bindNotificationGroups(host) {
+  const table=host.querySelector('.settings-notification-grouped table');
+  if (!table) return;
+  for (const control of table.querySelectorAll('[data-notification-group-toggle]')) {
+    const section=table.tBodies[Number(control.dataset.notificationGroupToggle)];
+    if (!section) continue;
+    const rows=[...section.rows].filter(row=>row.firstElementChild?.matches('td[data-table-column="event"]'));
+    control.addEventListener('click',()=>{
+      const open=control.getAttribute('aria-expanded')!=='true';
+      control.setAttribute('aria-expanded',String(open));
+      for (const row of rows) row.hidden=!open;
+    });
+  }
 }
 
 function bindDesktopEditors(root,host,catalog,routing) {
@@ -513,7 +531,11 @@ function bindCatalog(root, host, catalog, routing, {desktop=false}={}) {
     });
   });
 
-  if(desktop){bindDesktopEditors(root,host,catalog,routing);return;}
+  if(desktop){
+    bindNotificationGroups(host);
+    bindDesktopEditors(root,host,catalog,routing);
+    return;
+  }
   const open = (node) => {
     const event = byType.get(node.dataset.notificationOpen || '');
     if (event) openEditor(root, routing, event);

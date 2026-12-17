@@ -7807,7 +7807,11 @@ try {
     return style.backgroundColor==='rgba(0, 0, 0, 0)'&&style.color==='rgb(224, 214, 214)';
   }));
   await settingsH.locator('[data-settings-tile="notifications"]').click();
-  const settingsNotice=settingsH.locator('[data-settings-panel="notifications"]');
+  const notificationCard=settingsH.locator('.settings-notification-card');
+  const notificationTitle=notificationCard.locator('[data-settings-tile="notifications"]');
+  const settingsNotice=notificationCard.locator('[data-settings-panel="notifications"]');
+  assert.equal(await settingsNotice.locator('[data-settings-detail-close]').count(),0);
+  assert.equal(await notificationCard.locator('.settings-inline-heading').count(),1,'One heading in the single expandable card');
   const noticeTable=settingsNotice.locator('table');
   await noticeTable.waitFor({state:'visible'});
   assert.equal(await noticeTable.count(),1);
@@ -7821,8 +7825,21 @@ try {
   assert.ok(firstNoticeHeight>=44&&firstNoticeHeight<=64,`Notification row uses compact spacing, got ${firstNoticeHeight}px`);
   await firstNotice.locator('[data-notification-open]').click();
   assert.ok(await firstNotice.locator('[data-notification-editor]').isVisible());
-  await settingsNotice.locator('[data-settings-detail-close]').click();
+  const bookingGroup=noticeTable.getByRole('button',{name:'Запись',exact:true});
+  const financeGroup=noticeTable.getByRole('button',{name:'Финансы',exact:true});
+  const financeNotice=noticeTable.locator('[data-notification-item="finance.smoke"]');
+  await bookingGroup.click();
+  assert.equal(await bookingGroup.getAttribute('aria-expanded'),'false');
+  await firstNotice.waitFor({state:'hidden'});
+  assert.ok(await financeNotice.isVisible());
+  await financeGroup.click();
+  await financeNotice.waitFor({state:'hidden'});
+  await bookingGroup.click();
+  assert.ok(await firstNotice.isVisible());
+  assert.ok(!await financeNotice.isVisible());
+  await notificationTitle.click();
   await settingsNotice.waitFor({state:'hidden'});
+  assert.equal(await notificationTitle.getAttribute('aria-expanded'),'false');
   const settingsStage=settingsPhone.locator('.v2-app__stage');
   const baseSettingsZ=settingsStage.locator('[data-v2-front] > [data-v2-z]');
   for (const [trigger,form,action,label] of [
@@ -7834,7 +7851,10 @@ try {
     const modal=settingsPhone.locator('[data-v2-layer-kind="bottom"]').filter({has:settingsPhone.locator(form)});
     const visibleForm=modal.locator(form);
     await visibleForm.waitFor({state:'visible'});
-    assert.equal((await visibleForm.locator(action).textContent()).trim(),label);
+    const modalAction=visibleForm.locator(action);
+    assert.equal((await modalAction.textContent()).trim(),label);
+    const actionBox=await modalAction.boundingBox(),formBox=await visibleForm.boundingBox();
+    assert.ok(actionBox.width<formBox.width*0.8&&Math.abs(actionBox.x+actionBox.width-formBox.x-formBox.width)<1,`${label} is compact and aligned to the right`);
     assert.ok(await settingsStage.evaluate(node=>node.inert));
     assert.ok(!await baseSettingsZ.isVisible(),'An X editor does not reveal the base Z');
     const veil=await modal.boundingBox();
