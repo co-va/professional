@@ -515,10 +515,10 @@ function renderDDS(root) {
     } : null,
   ]});
   else {
-    const markup='<div class="ui-header-actions">'+button(DATA_EXCHANGE_ICON,{variant:'secondary',data:'data-dds-mobile-excel',aria:'Обмен данными'})+(canUseCapability('finance.articles.access')?button(GROUP_ICON,{variant:'secondary',data:'data-dds-mobile-articles',aria:'Группы'}):'')+'</div>';
+    const markup='<div class="ui-header-actions">'+button(DATA_EXCHANGE_ICON,{variant:'secondary',data:'data-dds-mobile-excel aria-haspopup="dialog"',aria:'Обмен данными'})+(canUseCapability('finance.articles.access')?button(GROUP_ICON,{variant:'secondary',data:'data-dds-mobile-articles',aria:'Группы'}):'')+'</div>';
     let [row]=setV2ZHeaderRows(root,[markup]);
     if(!row){root.insertAdjacentHTML('afterbegin',markup);row=root;}
-    row.querySelector('[data-dds-mobile-excel]')?.addEventListener('click',()=>openDDSExcel(root,movements,{registryRows,onImported:()=>renderDDS(root)}));
+    row.querySelector('[data-dds-mobile-excel]')?.addEventListener('click',event=>openDDSExcel(root,movements,{anchor:event.currentTarget,registryRows,onImported:()=>renderDDS(root)}));
     row.querySelector('[data-dds-mobile-articles]')?.addEventListener('click',()=>openArticles(root));
   }
   root.querySelectorAll('[data-finance-operation]').forEach((element) => {
