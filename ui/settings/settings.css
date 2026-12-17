@@ -223,13 +223,11 @@
 /* A nested editor can use the regular Z stack without exposing the base Z. */
 .settings-mobile-h + .v2-front{background:transparent}
 .settings-mobile-h + .v2-front > [data-v2-z]{display:none}
-.settings-mobile-h-back{flex:0 0 auto;padding:0 18px var(--v2-surface-header-spacing,12px)}
-.settings-mobile-h-back>[data-settings-h-back]{
-  box-sizing:border-box;display:grid;place-items:center;width:36px;height:36px;
+.v2-header__slot--d>[data-settings-h-back]{
   padding:0;border:0;background:transparent;color:var(--desktop-h-secondary-ink,#E0D6D6);
-  cursor:pointer;touch-action:manipulation;
+  cursor:pointer;
 }
-.settings-mobile-h-back>[data-settings-h-back]:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+.v2-header__slot--d>[data-settings-h-back]:focus-visible{outline:2px solid currentColor;outline-offset:2px}
 .settings-overview--mobile{
   flex:1 1 auto;min-height:0;overflow:hidden auto;overscroll-behavior:contain;
   padding:0 18px calc(24px + env(safe-area-inset-bottom));
@@ -237,6 +235,17 @@
 .settings-overview--mobile .settings-overview-card{color:var(--text);min-height:0}
 .settings-overview--mobile .settings-overview-card .column-layout{min-width:0}
 .settings-overview--mobile .notification-editor-columns{grid-template-columns:minmax(0,1fr)}
+.settings-documents-heading--mobile,.settings-documents-heading--mobile .settings-documents-actions{flex-wrap:nowrap}
+.settings-documents-heading--mobile .settings-documents-actions{flex:none}
+.settings-documents-heading--mobile .settings-mobile-document-create.ui-compact-button{
+  width:36px;height:36px;background:var(--surface-dark,#2F3338);color:var(--white,#fff);
+  border:1px solid var(--surface-dark,#2F3338);border-radius:10px;
+}
+.settings-mobile-document-list .document-group,.settings-mobile-document-list .document-tiles{min-width:0}
+.settings-mobile-document-list .document-tiles--rail{overscroll-behavior-x:contain}
+.settings-mobile-document-list .document-group:last-child{margin-bottom:0}
+.settings-mobile-document-list .mobile-document-history-tools--filter{grid-template-columns:minmax(0,1fr) auto auto}
+.settings-mobile-document-list .mobile-document-history-tools>.ui-select{margin:0;min-width:0}
 .settings-notification-grouped>.ui-data-table{overflow:hidden}
 .settings-notification-grouped table{width:100%;table-layout:fixed}
 .settings-notification-grouped caption{

@@ -1,5 +1,6 @@
 import { text, dataAttributes } from './html.js';
 import { ACCOUNT_SETTINGS_ICON, WORKPLACES_ICON } from '../buttons/index.js';
+import { v2BackIcon } from './z-affordance.js';
 
 const STACKED_TITLE_LABEL_STYLE = 'display:block;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis';
 const STACKED_TITLE_SUBTITLE_BASE = 'display:block;min-width:0;margin-top:1px;color:#fff;font-size:13px;line-height:1.1;font-weight:600;opacity:.82';
@@ -62,6 +63,8 @@ function actionControl(slot = {}, role = '') {
     body = '<span class="v2-header__icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"></circle><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4"></path></svg></span>';
   } else if (kind === 'back') {
     body = '<span class="v2-header__back" aria-hidden="true">‹</span>';
+  } else if (kind === 'h-back') {
+    body = v2BackIcon();
   }
   return `<div class="v2-header__slot v2-header__slot--${role}"><button type="button" class="v2-header__control v2-header__control--${kind}${variantClass}"${dataAttributes(slot.data)} aria-label="${aria}"${slot.disabled ? ' disabled' : ''}>${body}${badge}</button></div>`;
 }

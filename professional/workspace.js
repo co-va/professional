@@ -321,6 +321,14 @@ function workspaceProfileASlot() {
   };
 }
 
+const mobileSettingsBackSlot = { kind: 'h-back', data: 'data-settings-h-back', aria: 'Назад' };
+
+function openSettingsMenu() {
+  state.navigationEnterZ = false;
+  setNavigationOpen(true);
+  renderWorkspace();
+}
+
 function syncWorkspaceHeader(surface) {
   if (!surface?.isConnected) return;
   const contextRoot = activeWorkspaceSurface(surface);
@@ -380,7 +388,7 @@ function syncWorkspaceHeader(surface) {
       aria: cSource.getAttribute('aria-label') || 'Добавить',
       disabled: Boolean(cSource.disabled),
     } : cCounter ? {kind:'counter',label:cCounter.textContent||'—',aria:cCounter.getAttribute('aria-label')||'Количество клиентов'} : null,
-    d: sectionAllowed('chat') ? {
+    d: surface.hasAttribute('data-v2-settings-h') && contextRoot === surface ? mobileSettingsBackSlot : sectionAllowed('chat') ? {
       kind: dSource?.dataset.workspaceDKind || 'chat',
       data: 'data-v2-workspace-chat',
       aria: dSource?.getAttribute('aria-label') || (state.activeSection === 'chat' ? 'Вернуться из чата' : 'Чат'),
@@ -405,6 +413,8 @@ function syncWorkspaceHeader(surface) {
 
 function bindDesktopHeader(surface) {
   const openProfile = () => navigate(sectionAllowed('profile') ? 'profile' : 'workplaces', { navigationOpen: false });
+  const settingsBack = app.querySelector('[data-settings-h-back]');
+  if (settingsBack) settingsBack.onclick = openSettingsMenu;
   const photo = app.querySelector('[data-workspace-profile-photo]');
   if (photo) photo.onclick = openProfile;
   const profile = app.querySelector('[data-desktop-profile]');
@@ -570,12 +580,7 @@ async function renderActiveWorkspaceSurface(surface, calendarSync = () => {}) {
     return surface.isConnected ? renderService(surface, openNavigation) : null;
   }
   if (section === 'settings') return renderSettingsSection(surface, ensureSecondary('settings'), {
-    onBack: () => {
-      if (desktop) return openNavigation();
-      state.navigationEnterZ = false;
-      setNavigationOpen(true);
-      renderWorkspace();
-    },
+    onBack: desktop ? openNavigation : openSettingsMenu,
   });
   if (section === 'chat') return renderChat(surface, { personKey: state.chatPersonKey });
   return renderPeople(surface);
@@ -632,7 +637,8 @@ function renderWorkspace() {
     desktopWorkplacesActive: (root === 'profile' || root === 'workplaces') && state.activeSection !== 'chat',
     desktopContext: state.activeSection === 'chat' ? 'Чат' : rootDisplayLabel(root),
     b: state.activeSection === 'chat' ? 'Чат' : rootDisplayLabel(root),
-    d: sectionAllowed('chat') ? { kind: 'chat', data: 'data-v2-workspace-chat', aria: 'Чат' } : null,
+    d: !wide && root === 'settings' && !state.navigationOpen ? mobileSettingsBackSlot
+      : sectionAllowed('chat') ? { kind: 'chat', data: 'data-v2-workspace-chat', aria: 'Чат' } : null,
   });
   let shell = app.querySelector(':scope > [data-v2-app].v2-app--workspace');
   if (!shell) {

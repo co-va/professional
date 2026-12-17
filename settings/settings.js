@@ -1,7 +1,6 @@
 import { canUseCapability } from '../core/access.js';
 import { button, compactButton, columnLayout, emptyState, folderList, pageHeader, workspaceHeaderContext } from '../ui/ui.js';
 import { isV2DesktopWorkspace } from '../ui/v2/geometry.js';
-import { v2BackIcon } from '../ui/v2/z-affordance.js';
 import { loadTenantDocumentArchive } from '../core/runtime/tenant-document-archive.js';
 
 const folders = [
@@ -27,7 +26,7 @@ export function settingsNavigationItems() {
 
 export async function renderSettingsSection(root, key = '', { onBack = () => {} } = {}) {
   if (isV2DesktopWorkspace(root.closest('[data-v2-app]'))) return renderDesktopSettings(root);
-  if (root.hasAttribute('data-v2-settings-h')) return renderDesktopSettings(root,{mobile:true,onBack});
+  if (root.hasAttribute('data-v2-settings-h')) return renderDesktopSettings(root,{mobile:true});
   const visible = workspaceFolders();
   const folder = visible.find(([id]) => id === key) || visible[0];
   if (!folder) {
@@ -122,10 +121,8 @@ export function settingsOverviewMarkup(visible, {mobile=false}={}) {
   if(mobile){
     const order=['online-booking','integrations','notifications','tags','documents','data-transfer'].filter(id=>available.has(id));
     const sections=order.map(id=>'<div class="settings-overview-section">'+
-      (id==='documents'?'<div data-desktop-document-history-toolbar data-settings-section-owner="documents" hidden></div>':'')+
       card(id)+(id==='online-booking'?welcomePanel:'')+panel(id)+'</div>').join('');
     return workspaceHeaderContext({title:'Настройки'})+
-      '<div class="settings-mobile-h-back"><button type="button" data-settings-h-back aria-label="Назад">'+v2BackIcon()+'</button></div>'+
       '<div class="settings-overview settings-overview--mobile" data-settings-h-scroll>'+sections+'</div>';
   }
   return workspaceHeaderContext({title:'Настройки'})+'<div class="settings-overview">'+
@@ -135,10 +132,9 @@ export function settingsOverviewMarkup(visible, {mobile=false}={}) {
     '</div>';
 }
 
-function renderDesktopSettings(root,{mobile=false,onBack=()=>{}}={}) {
+function renderDesktopSettings(root,{mobile=false}={}) {
   const visible = availableFolders();
   root.innerHTML = settingsOverviewMarkup(visible,{mobile});
-  root.querySelector('[data-settings-h-back]')?.addEventListener('click',onBack);
   const overview = root.querySelector('.settings-overview');
   const mounted = new Set();
   const pending = new Set();

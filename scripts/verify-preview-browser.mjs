@@ -759,6 +759,19 @@ try {
         url.pathname.endsWith('/profile')?{profile:{id:'preview-smoke-profile',platformAccountId:'preview-smoke'},workplaces:journalWorkplaces}:
         url.pathname.endsWith('/saas-commercial/me')?{tenantId:'preview-smoke',access:{commercialMode:'LIVE'},selfServiceManaged:profileCommercialMode==='self',tariffOffers:{professional:[{key:'tariff.start',name:'Start',purchasable:true}],periods:[{months:1,accessDays:30,bonusDays:0}]}}:
         url.pathname.endsWith('/saas-access/me')?{tenantId:'preview-smoke',status:'ACTIVE',commercialMode:'LIVE',capabilities:['profile.access','workplaces.access','journal.day.access','journal.month.access',...(enableJournalList ? ['journal.list.access'] : []),...(desktopCounterFixture ? ['people.access','services.access','finance.dds.access'] : []),...(mobileSettingsFixture?['online_booking.access','notifications.access','integrations.access','documents.access','tags.access']:[]),'timetable.access','loyalty.deposit.access','loyalty.personal_account.access','finance.cash.access','finance.income_expense.access','inventory.stock.access','inventory.movements.access','inventory.counterparties.access','inventory.order.access','inventory.stocktake.access','inventory.consumption_groups.access'].map(key=>({key,valueType:'BOOLEAN',enabled:true}))}:
+        mobileSettingsFixture&&url.pathname.endsWith('/tenant-document-archive/platform-bases')?[]:
+        mobileSettingsFixture&&url.pathname.endsWith('/tenant-document-archive/initialize')?{
+          documents:[
+            {id:'pdn-agreement',title:'Политика обработки персональных данных',version:1,text:'Текст политики'},
+            {id:'pdn-consent',title:'Согласие на обработку персональных данных',version:2,text:'Текст согласия'},
+            {id:'smoke-other-doc-a',title:'Первый документ',text:'Текст'},
+            {id:'smoke-other-doc-b',title:'Второй документ',text:'Текст'},
+          ],
+          consents:[
+            {id:'smoke-consent-new',subjectType:'CONTACT_POINT',subjectKey:'phone-a',contactType:'PHONE',contactValue:'+79995550123',documentId:'pdn-agreement',documentVersion:1,status:'accepted',eventAt:'2026-03-02T10:00:00Z'},
+            {id:'smoke-consent-old',subjectType:'CONTACT_POINT',subjectKey:'phone-b',contactType:'PHONE',contactValue:'+79995550456',documentId:'pdn-consent',documentVersion:2,status:'revoked',eventAt:'2026-03-01T10:00:00Z'},
+          ],
+        }:
         mobileSettingsFixture&&url.pathname.endsWith('/auxiliary-state/tags')?{tags:[]}:
         mobileSettingsFixture&&url.pathname.endsWith('/communications/integrations/telegram')?{connected:true,botUsername:'preview_test_bot',inboundActive:true}:
         mobileSettingsFixture&&url.pathname.endsWith('/communications/integrations/email')?{connected:false,suggestedEmail:'preview@example.com'}:
@@ -7783,7 +7796,8 @@ try {
   await settingsScroll.evaluate(node=>{node.scrollTop=node.scrollHeight;});
   assert.ok(await settingsScroll.evaluate(node=>node.scrollTop>0&&node.scrollWidth<=node.clientWidth+1));
   assert.equal((await settingsPhone.locator('[data-v2-header]').boundingBox()).y,hBefore);
-  const settingsBack=settingsH.getByRole('button',{name:'Назад',exact:true});
+  const settingsBack=settingsPhone.locator('[data-v2-header] .v2-header__slot--d').getByRole('button',{name:'Назад',exact:true});
+  assert.equal(await settingsH.locator('[data-settings-h-back]').count(),0);
   assert.ok(await settingsBack.isVisible());
   assert.equal((await settingsBack.textContent()).trim(),'');
   assert.equal(await settingsBack.locator('svg').count(),1);
@@ -7828,7 +7842,52 @@ try {
     await modal.waitFor({state:'detached'});
     assert.ok(!await settingsStage.evaluate(node=>node.inert));
   }
-  await settingsH.locator('[data-settings-document-create]').click();
+  const mobileDocs=settingsH.locator('[data-settings-inline="documents"]');
+  const docsHeading=mobileDocs.locator('.settings-documents-heading');
+  await docsHeading.locator('[data-settings-document-toggle]').click();
+  assert.ok(await docsHeading.evaluate(node=>{
+    const title=node.querySelector('[data-settings-document-toggle]').getBoundingClientRect();
+    return [...node.querySelectorAll('.settings-documents-actions button')].every(x=>{
+      const r=x.getBoundingClientRect();return Math.abs(r.y+r.height/2-title.y-title.height/2)<1;
+    });
+  }), 'Title, PDF and + share one row');
+  const documentRails=mobileDocs.locator('[data-document-group] [data-document-layout="rail"]');
+  assert.equal(await documentRails.count(),2);
+  assert.ok(await documentRails.evaluateAll(nodes=>nodes.every(node=>{
+    const canScroll=node.scrollWidth>node.clientWidth;
+    node.scrollLeft=130;
+    return canScroll&&node.scrollLeft>0;
+  })));
+  assert.equal(await mobileDocs.locator('.settings-document-table').count(),0);
+  assert.ok(await settingsScroll.evaluate(node=>node.scrollWidth<=node.clientWidth+1));
+
+  await mobileDocs.locator('[data-segment-option="history"]').click();
+  const signingSearch=mobileDocs.getByRole('searchbox',{name:'Поиск по имени, фамилии или телефону'});
+  const signingFilter=mobileDocs.getByRole('button',{name:'Фильтр истории',exact:true});
+  const signingSort=mobileDocs.getByRole('button',{name:'Сортировка',exact:true});
+  const signingRows=mobileDocs.locator('.mobile-document-history [data-signing-event]:visible');
+  await signingSearch.waitFor({state:'visible'});
+  assert.equal(await signingRows.count(),2);
+  assert.ok(await signingRows.evaluateAll(([a,b])=>b.getBoundingClientRect().top>a.getBoundingClientRect().bottom),'History stacks vertically');
+  const docsSwitchBounds=await mobileDocs.locator('.settings-documents-switch').boundingBox();
+  assert.ok((await signingSearch.boundingBox()).y>=docsSwitchBounds.y+docsSwitchBounds.height-1);
+  await signingSearch.fill('0123');
+  assert.deepEqual(await signingRows.evaluateAll(ns=>ns.map(n=>n.dataset.signingEvent)),['smoke-consent-new']);
+  await signingSearch.clear();
+  await signingFilter.click();
+  await settingsPhone.locator('[data-ui-selector] [data-ui-select-option][data-value="revoked"]').click();
+  assert.deepEqual(await signingRows.evaluateAll(ns=>ns.map(n=>n.dataset.signingEvent)),['smoke-consent-old']);
+  await signingFilter.click();
+  await settingsPhone.locator('[data-ui-selector] [data-ui-select-option][data-value="all"]').click();
+  await signingSort.click();
+  await settingsPhone.locator('[data-ui-selector] [data-ui-select-option][data-value="version"]').click();
+  assert.deepEqual(await signingRows.evaluateAll(ns=>ns.map(n=>n.dataset.signingEvent)),['smoke-consent-old','smoke-consent-new']);
+  await mobileDocs.locator('[data-segment-option="documents"]').click();
+  assert.equal(await signingSearch.count(),0);
+  const pdfChooser=settingsPhone.waitForEvent('filechooser',{timeout:10000});
+  await mobileDocs.getByRole('button',{name:'Загрузить PDF',exact:true}).click();
+  await pdfChooser;
+  await mobileDocs.getByRole('button',{name:'Создать документ',exact:true}).click();
   const documentEditor=settingsStage.locator('[data-v2-z-layer].documents-new-editor');
   await documentEditor.locator('[data-new-document-form]').waitFor({state:'visible'});
   assert.ok(await settingsH.evaluate(node=>node.inert));
@@ -7841,7 +7900,7 @@ try {
   assert.ok(!await settingsH.evaluate(node=>node.inert));
   assert.ok(await settingsStage.locator('[data-v2-front]').evaluate(node=>node.hidden));
   console.log('PASS: Mobile settings X opens Telegram, Email and tags; document editor returns to the same H');
-  await settingsH.getByRole('button',{name:'Назад',exact:true}).click();
+  await settingsBack.click();
   await settingsH.waitFor({state:'detached'});
   assert.ok(await settingsPhone.locator('[data-v2-app].is-deck-open').isVisible());
   console.log('PASS: Mobile settings open on H, the top is fixed, five sections scroll and notifications use one grouped table');
