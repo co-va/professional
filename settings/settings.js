@@ -124,7 +124,7 @@ export function settingsOverviewMarkup(visible, {mobile=false}={}) {
       (id==='documents'?'<div data-desktop-document-history-toolbar data-settings-section-owner="documents" hidden></div>':'')+
       card(id)+(id==='online-booking'?welcomePanel:'')+panel(id)+'</div>').join('');
     return workspaceHeaderContext({title:'Настройки'})+
-      '<div class="settings-mobile-h-back">'+button('Назад',{variant:'secondary',className:'ui-button--content-width',data:'data-settings-h-back'})+'</div>'+
+      '<div class="settings-mobile-h-back">'+button('<span aria-hidden="true">‹</span> Назад',{variant:'secondary',aria:'Назад',className:'ui-button--content-width',data:'data-settings-h-back'})+'</div>'+
       '<div class="settings-overview settings-overview--mobile" data-settings-h-scroll>'+sections+'</div>';
   }
   return workspaceHeaderContext({title:'Настройки'})+'<div class="settings-overview">'+
