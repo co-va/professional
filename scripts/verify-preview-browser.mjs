@@ -7844,6 +7844,15 @@ try {
   }
   const mobileDocs=settingsH.locator('[data-settings-inline="documents"]');
   const docsHeading=mobileDocs.locator('.settings-documents-heading');
+  const docsSwitch=mobileDocs.locator('.settings-documents-switch');
+  assert.ok(await docsSwitch.evaluate(node=>{
+    const segments=node.querySelector('.segment-control');
+    const bounds=segments.getBoundingClientRect();
+    const [left,right]=segments.querySelectorAll('button');
+    const standardHeight=parseFloat(getComputedStyle(segments).getPropertyValue('--ui-button-height'));
+    return Math.abs(bounds.width-node.clientWidth)<1&&Math.abs(bounds.height-standardHeight)<1
+      &&Math.abs(left.getBoundingClientRect().width-right.getBoundingClientRect().width)<1;
+  }), 'Mobile document switch fills the card at standard height');
   await docsHeading.locator('[data-settings-document-toggle]').click();
   assert.ok(await docsHeading.evaluate(node=>{
     const title=node.querySelector('[data-settings-document-toggle]').getBoundingClientRect();

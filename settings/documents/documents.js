@@ -872,11 +872,11 @@ function renderMain(root) {
     if (root.closest('[data-v2-settings-h]')) {
       const history = currentView === 'history';
       const tools = button('+ PDF',{variant:'outline',className:'settings-outline-action',data:'data-settings-document-pdf',aria:'Загрузить PDF'})+
-        compactButton({kind:'add',className:'settings-mobile-document-create',data:'data-settings-document-create',aria:'Создать документ'});
+        button('+',{className:'ui-button--icon',data:'data-settings-document-create',aria:'Создать документ'});
       root.innerHTML=`<div class="settings-documents-heading settings-documents-heading--mobile">
         <button type="button" class="settings-document-toggle" data-settings-document-toggle aria-controls="settings-document-content" aria-expanded="${expanded}">Документы <span aria-hidden="true">⌄</span></button>
         <div class="settings-documents-actions">${tools}</div></div>
-        <div class="settings-documents-switch">${segmentControl(VIEWS,{value:currentView,name:'documentsView',aria:'Документы и история подписаний'})}</div>
+        <div class="settings-documents-switch settings-documents-switch--mobile">${segmentControl(VIEWS,{value:currentView,name:'documentsView',aria:'Документы и история подписаний'})}</div>
         <section id="settings-document-content" class="settings-document-list settings-mobile-document-list" data-documents-content data-settings-detail data-settings-detail-state="documentsExpanded"${expanded?'':' hidden'}>
           ${history ? mobileHistoryTools({withFilter:true})+historyMarkup() : documentsMarkup()}
         </section>`;

@@ -237,10 +237,8 @@
 .settings-overview--mobile .notification-editor-columns{grid-template-columns:minmax(0,1fr)}
 .settings-documents-heading--mobile,.settings-documents-heading--mobile .settings-documents-actions{flex-wrap:nowrap}
 .settings-documents-heading--mobile .settings-documents-actions{flex:none}
-.settings-documents-heading--mobile .settings-mobile-document-create.ui-compact-button{
-  width:36px;height:36px;background:var(--surface-dark,#2F3338);color:var(--white,#fff);
-  border:1px solid var(--surface-dark,#2F3338);border-radius:10px;
-}
+.settings-documents-switch--mobile>.segment-control{width:100%;min-width:0}
+.settings-documents-switch--mobile>.segment-control>button{min-width:0}
 .settings-mobile-document-list .document-group,.settings-mobile-document-list .document-tiles{min-width:0}
 .settings-mobile-document-list .document-tiles--rail{overscroll-behavior-x:contain}
 .settings-mobile-document-list .document-group:last-child{margin-bottom:0}
