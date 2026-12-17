@@ -80,7 +80,7 @@ async function openGroupItemPicker(anchor, draft, onApply, onError) {
   let brands, criteria;
   try {
     await Promise.all([loadInventory(),loadInventoryCriteria().catch(()=>null)]);
-    const items=getInventoryItems().filter(item=>item.itemId&&item.name);
+    const items=getInventoryItems().filter(item=>item.itemId&&item.name&&!item.archivedAt);
     criteria=inventoryCriterionGroups();
     brands=buildStockCatalogGroups(items,criteria);
   } catch {
@@ -233,11 +233,14 @@ function openGroupEditor(current, onSaved) {
   name.addEventListener('input', syncSave);
   unit.addEventListener('change', () => renderSelection());
   const errorNode = layer.querySelector('[data-consumption-group-error]');
-  const options = () => new Map(getInventoryItems().map(item => [String(item.itemId), item]));
+  const options = () => new Map(getInventoryItems().filter(item=>!item.archivedAt).map(item => [String(item.itemId), item]));
 
   const renderSelection = () => {
     const stock = options();
-    const rows=draft.itemIds.map(id=>({id,item:stock.get(id),label:text(stock.get(id)?.shortName||stock.get(id)?.name)||'Недоступная позиция'}));
+    const rows=draft.itemIds.filter(id=>stock.has(id)).map(id=>{
+      const item=stock.get(id);
+      return {id,item,label:text(item.shortName||item.name)||'—'};
+    });
     const scrollTop=selected.querySelector('[data-v2-body-scrollport]')?.scrollTop ?? 0;
     const groupUnit=canonicalInventoryUnit(unit.value)||draft.unit;
     const summary=consumptionGroupTotals(rows.map(row=>row.item),groupUnit);
@@ -288,9 +291,10 @@ function openGroupEditor(current, onSaved) {
     save.disabled = true;
     errorNode.textContent = '';
     try {
+      const active=options();
       await request(draft.groupId ? '/' + encodeURIComponent(draft.groupId) : '',
         draft.groupId ? 'PUT' : 'POST',
-        { name:newName, unit:newUnit, itemIds:draft.itemIds });
+        { name:newName, unit:newUnit, itemIds:draft.itemIds.filter(id=>active.has(id)) });
       layer.v2Close?.();
       onSaved();
     } catch (error) {
@@ -348,12 +352,16 @@ export function renderConsumptionGroups(root) {
   const refresh=async()=>{
     host.innerHTML=emptyState('Загрузка','Загружаем группы расхода.');
     try{
-      const [result,snapshot]=await Promise.all([request(),loadInventory({preferRecent:true}).catch(()=>null)]);
+      const [result,snapshot]=await Promise.all([request(),loadInventory({preferRecent:true})]);
       if(disposed||!host.isConnected)return;
-      allGroups=Array.isArray(result.groups)?result.groups:[];
-      const stock=new Map((snapshot?.items||[]).map(item=>[String(item.itemId),item]));
+      // Only a successful warehouse read may exclude a removed position.
+      // No inventory or group writes happen when opening this list.
+      const stock=new Map(snapshot.items.filter(item=>!item.archivedAt).map(item=>[String(item.itemId),item]));
+      allGroups=(Array.isArray(result.groups)?result.groups:[]).map(group=>({...group,
+        itemIds:consumptionGroupDraft(group).itemIds.filter(id=>stock.has(id)),
+      }));
       summaries=new Map(allGroups.map(group=>[group.groupId,
-        consumptionGroupTotals((group.itemIds||[]).map(id=>stock.get(String(id))),group.unit)]));
+        consumptionGroupTotals(group.itemIds.map(id=>stock.get(id)),group.unit)]));
       render();
     } catch (error) {
       if (disposed || !root.isConnected) return;

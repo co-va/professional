@@ -727,7 +727,7 @@ try {
       }
       if(url.pathname.endsWith('/inventory/consumption-groups')&&r.request().method()==='GET'){
         return r.fulfill({status:200,json:{groups:[
-          {groupId:'ci-pool-a',name:'Оксиды',unit:'г',itemIds:['smoke-stock-a','smoke-stock-b'],physicalBalance:150,averageUnitCost:2.4},
+          {groupId:'ci-pool-a',name:'Оксиды',unit:'г',itemIds:['smoke-stock-a','retired-no-longer-in-stock','smoke-stock-b'],physicalBalance:150,averageUnitCost:2.4},
           {groupId:'ci-pool-b',name:'Лаки',unit:'шт.',itemIds:[],physicalBalance:null,averageUnitCost:null},
         ]}});
       }
@@ -1616,6 +1616,9 @@ try {
   const consumptionEditor=page.locator('.inventory-consumption-editor');
   await consumptionEditor.locator('[data-consumption-group-selected] table').waitFor();
   assert.equal(await consumptionEditor.locator('[data-consumption-group-selected] tbody tr').count(),2);
+  assert.equal(await consumptionEditor.locator('[data-consumption-group-count]').textContent(),'2 поз.');
+  assert.equal(await consumptionEditor.getByText('Недоступная позиция',{exact:true}).count(),0);
+  assert.equal(await consumptionEditor.locator('[data-consumption-group-remove="retired-no-longer-in-stock"]').count(),0);
   await consumptionEditor.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await consumptionEditor.waitFor({state:'hidden'});
   groupPickerFixture=true;
