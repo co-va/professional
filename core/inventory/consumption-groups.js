@@ -26,6 +26,16 @@ const UNIT_OPTIONS = [
 ];
 const text = value => String(value ?? '').trim();
 const quantityText = value => Number(value).toLocaleString('ru-RU', { maximumFractionDigits: 3 });
+const itemBalance = item => inventoryDisplayBalance(item);
+const itemBalanceLabel = item => item ? quantityText(itemBalance(item))+' '+(item.unit||'') : '—';
+const balanceTotal = items => {
+  const values=new Map();
+  for(const item of items){
+    const unit=text(item?.unit);
+    if(unit)values.set(unit,(values.get(unit)||0)+itemBalance(item));
+  }
+  return [...values].map(([unit,value])=>quantityText(value)+' '+unit).join(' · ')||'—';
+};
 const money = value => Number(value).toLocaleString('ru-RU', { maximumFractionDigits: 2 }) + ' ₽';
 
 async function request(path = '', method = 'GET', body = null) {
@@ -88,7 +98,8 @@ function openGroupProductTable(brand,draft,levels,onApply) {
       compactButton({kind:'filter',aria:'Фильтр',data:'data-consumption-picker-filter aria-pressed="false"'})+
       compactButton({kind:'sort',aria:'Сортировка',data:'data-consumption-picker-sort'})+'</div>',
     '<div class="ui-table-totals" data-table-totals-align="edges">'+(!desktop?allCheck():'')+
-      '<output data-consumption-picker-count aria-live="polite"></output></div>',
+      '<output data-consumption-picker-count aria-live="polite"></output>'+
+      '<output data-consumption-picker-balance aria-label="Общий остаток выбранных позиций"></output></div>',
     '<div data-consumption-picker-list data-x-table-scroll></div>',
     actionBlock(button('Применить',{data:'data-consumption-picker-apply'})),
   ].join(''),{title:brand.name,surface:'app',variant:'x',xRole:'editor',className:'modal--table-sheet inventory-consumption-picker'}));
@@ -97,6 +108,8 @@ function openGroupProductTable(brand,draft,levels,onApply) {
   const list=panel.querySelector('[data-consumption-picker-list]');
   const apply=panel.querySelector('[data-consumption-picker-apply]');
   const total=panel.querySelector('[data-consumption-picker-count]');
+  const totalBalance=panel.querySelector('[data-consumption-picker-balance]');
+  const selectable=new Set(brand.items.filter(item=>itemBalance(item)>0).map(item=>String(item.itemId)));
   const initial=new Set(draft.itemIds);
   const selected=new Set(initial);
   const expanded=new Map();
@@ -104,16 +117,20 @@ function openGroupProductTable(brand,draft,levels,onApply) {
   const controls=createStockSelectionControls({root:panel,manufacturer:brand.name,items:brand.items,levels,onChange:()=>render()});
   const sync=()=>{
     const all=panel.querySelector('[data-consumption-picker-all]');
-    const count=rows.filter(item=>selected.has(String(item.itemId))).length;
+    const available=rows.filter(item=>selectable.has(String(item.itemId)));
+    const checked=available.filter(item=>selected.has(String(item.itemId))).length;
     if(all){
-      all.checked=rows.length>0&&count===rows.length;
-      all.indeterminate=count>0&&count<rows.length;
-      all.disabled=rows.length===0;
+      all.checked=available.length>0&&checked===available.length;
+      all.indeterminate=checked>0&&checked<available.length;
+      all.disabled=available.length===0;
     }
-    total.textContent=rows.length+' / '+count;
-    total.setAttribute('aria-label','Всего позиций: '+rows.length+'; выбрано: '+count);
+    const selectedRows=brand.items.filter(item=>selected.has(String(item.itemId)));
+    total.textContent=rows.length+' / '+selectedRows.length;
+    total.setAttribute('aria-label','Позиций в списке: '+rows.length+'; выбрано: '+selectedRows.length);
+    totalBalance.textContent=balanceTotal(selectedRows);
     list.querySelectorAll('[data-consumption-picker-group]').forEach(control=>{
-      const ids=membership.get(control.dataset.consumptionPickerGroup)||[];
+      const ids=(membership.get(control.dataset.consumptionPickerGroup)||[]).filter(id=>selectable.has(id));
+      control.disabled=ids.length===0;
       const count=ids.filter(id=>selected.has(id)).length;
       control.checked=ids.length>0&&count===ids.length;
       control.indeterminate=count>0&&count<ids.length;
@@ -125,11 +142,12 @@ function openGroupProductTable(brand,draft,levels,onApply) {
     rows=controls.visible(query);
     list.innerHTML=rows.length?inventoryTable(rows,[
       {key:'select',narrow:true,width:36,header:allCheck,
-        render:item=>compactCheck({checked:selected.has(String(item.itemId)),aria:item.shortName||item.name,
+        render:item=>compactCheck({checked:selected.has(String(item.itemId)),disabled:!selectable.has(String(item.itemId)),aria:item.shortName||item.name,
           data:'data-consumption-picker-item="'+escapeHtml(item.itemId)+'"'})},
-      {key:'name',label:'Наименование',render:item=>escapeHtml((Number(item.position)>0?item.position+' · ':'')+(item.shortName||item.name))+
+      {key:'name',label:'Наименование',render:item=>'<span'+(selectable.has(String(item.itemId))?'':' class="ui-list__secondary"')+'>'+
+        escapeHtml((Number(item.position)>0?item.position+' · ':'')+(item.shortName||item.name))+'</span>'+
         (item.sku?'<small class="ui-list__secondary">'+escapeHtml(item.sku)+'</small>':'')},
-      {key:'balance',label:'Остаток',narrow:true,width:80,render:item=>escapeHtml(quantityText(inventoryDisplayBalance(item))+' '+(item.unit||''))},
+      {key:'balance',label:'Остаток',narrow:true,width:80,render:item=>escapeHtml(itemBalanceLabel(item))},
     ],brand.name,{columnLayout:true,headerless:!desktop}):emptyState('Пустой список');
     const filtered=Boolean(query)||controls.filtered();
     membership=applyInventoryTableHierarchy(list,rows,controls.levels(),filtered?new Map():expanded,selected,{
@@ -143,13 +161,14 @@ function openGroupProductTable(brand,draft,levels,onApply) {
     const control=event.target;
     if(control.matches('[data-consumption-picker-all]')){
       list.querySelectorAll('[data-consumption-picker-item]').forEach(input=>{
+        if(input.disabled)return;
         input.checked=control.checked;
         setSelected(input.dataset.consumptionPickerItem,input.checked);
       });
     }else if(control.matches('[data-consumption-picker-group]')){
       const ids=new Set(membership.get(control.dataset.consumptionPickerGroup)||[]);
       list.querySelectorAll('[data-consumption-picker-item]').forEach(input=>{
-        if(!ids.has(input.dataset.consumptionPickerItem))return;
+        if(input.disabled||!ids.has(input.dataset.consumptionPickerItem))return;
         input.checked=control.checked;
         setSelected(input.dataset.consumptionPickerItem,control.checked);
       });
@@ -213,11 +232,15 @@ function openGroupEditor(current, onSaved) {
 
   const renderSelection = () => {
     const stock = options();
-    const rows=draft.itemIds.map(id=>({id,label:text(stock.get(id)?.shortName||stock.get(id)?.name)||'Недоступная позиция'}));
+    const rows=draft.itemIds.map(id=>({id,item:stock.get(id),label:text(stock.get(id)?.shortName||stock.get(id)?.name)||'Недоступная позиция'}));
+    const totals='<div class="ui-table-totals" data-table-totals-align="edges"><output>'+
+      rows.length+' поз.</output><output aria-label="Общий остаток выбранных позиций">'+
+      escapeHtml(balanceTotal(rows.map(row=>row.item)))+'</output></div>';
     const estimated = current?.estimatedUse>0 && current.estimatedBalance!=null
-      ? '<tfoot><tr><td colspan="2">'+escapeHtml('Расчётный остаток: '+quantityText(current.estimatedBalance)+' '+current.unit)+'</td></tr></tfoot>' : '';
-    selected.innerHTML = rows.length ? inventoryTable(rows,[
-      {key:'name',label:'Позиция',render:row=>escapeHtml(row.label)},
+      ? '<tfoot><tr><td colspan="3">'+escapeHtml('Расчётный остаток: '+quantityText(current.estimatedBalance)+' '+current.unit)+'</td></tr></tfoot>' : '';
+    selected.innerHTML = rows.length ? totals+inventoryTable(rows,[
+      {key:'name',label:'Наименование',render:row=>escapeHtml(row.label)},
+      {key:'balance',label:'Остаток',narrow:true,width:80,render:row=>escapeHtml(itemBalanceLabel(row.item))},
       {key:'actions',label:'',narrow:true,width:44,render:row=>compactButton({kind:'remove',
         data:'data-consumption-group-remove="'+escapeHtml(row.id)+'"',aria:'Убрать '+row.label})},
     ],'Состав группы',{columnLayout:true,headerless:true}).replace('</table>',estimated+'</table>') : emptyState('Пустой список');

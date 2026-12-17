@@ -1610,6 +1610,7 @@ try {
   const basePickerItemCount=smokeStock.items.length;
   smokeStock.items.push(...Array.from({length:600},(_,index)=>({itemId:'smoke-dye-'+index,
     name:'Альфа '+index,manufacturer:'Тест',category:'Краситель',position:100+index,unit:'г',balance:100})));
+  smokeStock.items.push({itemId:'smoke-dye-empty',name:'Альфа пустой',manufacturer:'Тест',category:'Краситель',unit:'г',balance:0});
   await openMobileWarehouseSection('consumption-groups');
   const consumptionGroupsTable=page.locator('[data-consumption-groups-list] table');
   await consumptionGroupsTable.waitFor({state:'visible'});
@@ -1654,7 +1655,8 @@ try {
   await groupPicker.locator('table').waitFor();
   assert.equal(await groupPicker.locator('thead').count(),0,'The mobile picker has rows without column labels');
   const pickerCounter=groupPicker.locator('[data-consumption-picker-count]');
-  assert.equal(await pickerCounter.textContent(),'602 / 0');
+  assert.equal(await pickerCounter.textContent(),'603 / 0');
+  assert.equal(await groupPicker.locator('[data-consumption-picker-item="smoke-dye-empty"]').isDisabled(),true);
   assert.ok(await groupPicker.evaluate(node=>Boolean(node.closest('[data-v2-x-role="editor"]'))));
   assert.equal(await page.locator('.inventory-consumption-editor').count(),1);
   await groupPicker.getByRole('button',{name:'Сортировка',exact:true}).click();
@@ -1666,7 +1668,8 @@ try {
   await groupFilter.locator('[data-input-id="'+availabilityId+'"]').click();
   await page.locator('[data-ui-select-option][data-value="zero"]:visible').click();
   await groupFilter.locator('[data-inventory-stock-filter-action]').click();
-  assert.equal(await groupPicker.locator('tbody [data-consumption-picker-item]').count(),0);
+  assert.equal(await groupPicker.locator('tbody [data-consumption-picker-item]').count(),1);
+  assert.equal(await groupPicker.locator('tbody [data-consumption-picker-item]').first().isDisabled(),true);
   await groupPicker.getByRole('button',{name:'Фильтр',exact:true}).click();
   await groupFilter.getByRole('button',{name:'Сбросить',exact:true}).click();
   const dyeGroup=groupPicker.locator('tr').filter({has:groupPicker.locator('summary').filter({hasText:'Краситель'})});
@@ -1675,7 +1678,8 @@ try {
   if(await groupDetails.evaluate(node=>node.open))await groupDetails.locator('summary').click();
   await groupControl.check();
   assert.equal(await groupPicker.locator('tbody [data-consumption-picker-item]:checked').count(),602,'One check selects the entire collapsed stock group');
-  assert.equal(await pickerCounter.textContent(),'602 / 602');
+  assert.equal(await pickerCounter.textContent(),'603 / 602');
+  assert.match(await groupPicker.locator('[data-consumption-picker-balance]').textContent(),/г.*мл/);
   const pickerApply=groupPicker.locator('[data-consumption-picker-apply]');
   const checkFooter=async()=>{
     const [box,sheet]=await Promise.all([pickerApply.boundingBox(),groupPicker.boundingBox()]);
@@ -1702,6 +1706,8 @@ try {
   await groupPicker.waitFor({state:'detached'});
   assert.equal(await groupBody.locator('tbody tr').count(),2);
   assert.equal(await groupBody.locator('thead').count(),0,'Group composition shows only rows');
+  assert.equal(await groupBody.locator('[data-consumption-group-remove]').count(),2);
+  assert.equal(await groupPicker.locator('[data-consumption-group-remove]').count(),0);
   await consumptionEditor.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await consumptionEditor.waitFor({state:'hidden'});
   console.log('PASS: Mobile consumption group uses the compact header, manufacturer menu and X table with group selection, filter and sort');
