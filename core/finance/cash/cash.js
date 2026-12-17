@@ -402,7 +402,7 @@ function renderCashTools(root, desktop) {
   const tools = [
     cashAppearanceTypeOptions().length ? button(VIEW_ICON, { variant: 'secondary', className: 'v2-desktop-tool-icon', data: 'data-cash-desktop-view title="Вид"', aria: 'Вид' }) : '',
     financeOperationGroups({ groups }).length ? button(operationsIcon, { variant: 'secondary', className: 'v2-desktop-tool-icon', data: 'data-cash-desktop-operations title="Финансовые операции"', aria: 'Финансовые операции' }) : '',
-    canCreateCashEntity() ? button('+', { variant: 'secondary', className: 'v2-desktop-tool-primary', data: 'data-cash-desktop-add aria-haspopup="dialog"', aria: 'Добавить' }) : '',
+    canCreateCashEntity() ? button('+', { variant: desktop ? 'secondary' : 'primary', className: 'v2-desktop-tool-primary', data: 'data-cash-desktop-add aria-haspopup="dialog"', aria: 'Добавить' }) : '',
   ].filter(Boolean);
   const markup=tools.length?'<div class="'+(desktop?'v2-desktop-tool-row':'ui-header-action-stack')+'"><div class="'+(desktop?'v2-desktop-tool-actions':'ui-header-actions')+'" data-cash-desktop-tools>'+tools.join('')+'</div></div>':'';
   let [row] = setV2ZHeaderRows(root, [markup], {
