@@ -62,15 +62,16 @@ assert.deepEqual(data.getInventoryOrders(), []);
 
 // Z1 must be a list of persisted order documents, not the automatic
 // replenishment suggestions from InventoryItem. Test the rendered result.
-const listStart = orderSource.indexOf('function orderListMarkup(');
+const listStart = orderSource.indexOf('function visibleOrderEntries(');
 const listEnd = orderSource.indexOf('function refreshOrderList(', listStart);
 assert.ok(listStart >= 0 && listEnd > listStart, 'Missing Orders Z1 document list');
 const makeOrderList = (orders) => new Function(
-  'getInventoryOrders', 'emptyState', 'v2ListEntries', 'v2ListEntry',
+  'getInventoryOrders', 'getPhotoOrders', 'emptyState', 'v2ListEntries', 'v2ListEntry',
   'dateLabel', 'statusLabel', 'orderNumber', 'escapeHtml', 'inventoryTable', 'inventoryRowButton', 'rubles', 'orderListEntries', 'matchesOrderListStatus',
   orderSource.slice(listStart, listEnd) + '\nreturn orderListMarkup;',
 )(
   () => orders,
+  () => [],
   (title, description) => `EMPTY: ${title} | ${description}`,
   items => items.join('\n'),
   row => JSON.stringify(row),

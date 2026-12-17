@@ -24,7 +24,8 @@ export async function readInvoicePhoto(file,signal) {
   canvas.width=0;canvas.height=0;
   signal?.throwIfAborted();
   return await new Promise((resolve,reject)=>{
-    const worker=new Worker('/core/inventory/photo-ocr-worker.js?v=3',{type:'module'});
+    const workerUrl=new URL('/core/inventory/photo-ocr-worker.js?v=3',import.meta.url);
+    const worker=new Worker(workerUrl,{type:'module'});
     let stopped=false;
     const finish=(error,result)=>{
       if(stopped)return;
