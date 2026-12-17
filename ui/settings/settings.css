@@ -212,7 +212,7 @@
 .documents-new-toolbar .documents-new-signable .app-setting-toggle__switch span{box-sizing:border-box;top:2px;left:2px;border:1px solid var(--white);background:var(--v2-base,var(--surface-dark));box-shadow:none}
 .documents-new-toolbar .documents-new-signable.is-on .app-setting-toggle__switch{background:#E0D6D6;border-color:#E0D6D6}
 .documents-new-toolbar .documents-new-signable:focus-visible{outline:2px solid var(--white);outline-offset:2px}
-.documents-new-toolbar [data-new-document-save][hidden]{display:none!important}
+.documents-new-editor [data-v2-z-header] :is([data-new-document-save],.ui-header-actions)[hidden]{display:none!important}
 
 /* Phone: an H surface beside the deck, never a white slide-in Z. */
 .settings-mobile-h{
