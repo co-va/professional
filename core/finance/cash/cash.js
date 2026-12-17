@@ -429,6 +429,8 @@ function renderList(root) {
   const canUseLoans = canUseCapability('finance.special.access');
   root.innerHTML = page([
     cashContext(),
+    !desktop && canUseWallets ? `<div class="cash-mobile-total" data-cash-mobile-total><strong>Общая касса</strong>
+      <output aria-label="Общий остаток кошельков" aria-live="polite">${escapeHtml(formatMoney(getWalletTotalBalance()))}</output></div>` : '',
     canUseWallets ? v2Section('Кошельки', horizontalCards(wallets.map(renderWalletCard), desktop ? 'cash-wallet-rail' : '')) : '',
     canUseInvestments ? v2Section('Инвестиции', horizontalCards(investments.map((item) => renderCashEntityCard(item, 'investment')), desktop ? 'cash-investment-rail' : '')) : '',
     canUseLoans ? v2Section('Займ', horizontalCards(loans.map((item) => renderCashEntityCard(item, 'loan')), desktop ? 'cash-loan-rail' : '')) : '',
