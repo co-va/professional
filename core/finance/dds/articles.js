@@ -404,38 +404,37 @@ function renderMobileArticleTable(host, groups, expanded, {editing, draft, openR
     {key:'values',label:'Кол-во',sortable:false},
   ];
   const section=groups.map((group,index)=>({
-    ...group,index,level:index===0?'manufacturer':index===1?'group':index===2?'value':'additional',
+    ...group,index,level:'group',
     rows:group.values||[],
   }));
   host.innerHTML=dataTable({columns,rows:section.flatMap(group=>group.rows),caption:'Группы',compact:true,columnLayout:true});
   applyNestedTableHierarchy(host,section,{
     openGroup:group=>expanded.has(group.articleId),
-    onToggle:(group,open)=>open?expanded.add(group.articleId):expanded.delete(group.articleId),
+    onToggle:(group,open)=>{
+      if(open)expanded.add(group.articleId);else expanded.delete(group.articleId);
+    },
     decorateHeading:({group,tr,heading,count,details,summary})=>{
       const order=tr.insertCell(0);
       order.dataset.tableColumn='order';order.textContent=String(group.index+1);
       heading.colSpan=1;heading.dataset.tableColumn='name';
       count.dataset.tableColumn='values';
       summary.style.paddingLeft='4px';
-      const empty=!group.rows.length;
-      if(empty||editing&&canOpen(group)){
+      if(editing&&canOpen(group)){
         const controls=host.ownerDocument.createElement('div');
         controls.className='dds-group-heading-edit';
-        if(!empty){
-          controls.append(details);
-          summary.textContent='';summary.setAttribute('aria-label','Раскрыть '+group.name);
-        }else details.remove();
-        if(canOpen(group)){
-          controls.insertAdjacentHTML('beforeend','<button type="button" class="desktop-group-table-name" data-finance-article="'+escapeHtml(group.articleId)+'" aria-label="'+escapeHtml('Открыть группу '+group.name)+'">'+escapeHtml(group.name)+'</button>');
-          controls.querySelector('[data-finance-article]').addEventListener('click',()=>openRow(group.articleId));
-        }else controls.textContent=group.name;
+        controls.append(details);
+        summary.textContent='';summary.setAttribute('aria-label','Раскрыть '+group.name);
+        controls.insertAdjacentHTML('beforeend','<button type="button" class="desktop-group-table-name" data-finance-article="'+escapeHtml(group.articleId)+'" aria-label="'+escapeHtml('Открыть группу '+group.name)+'">'+escapeHtml(group.name)+'</button>');
+        controls.querySelector('[data-finance-article]').addEventListener('click',()=>openRow(group.articleId));
         heading.append(controls);
       }
-      if(empty&&canAdd(group)){
-        count.innerHTML='<span class="dds-empty-group-count"><span>0</span>'+compactButton({
-          kind:'add',data:'data-dds-add-first-value',aria:'Добавить значение в группу '+group.name,
+      if(canAdd(group)){
+        count.innerHTML='<span class="dds-group-count"><span>'+String(group.rows.length)+'</span>'+compactButton({
+          kind:'add',data:'data-dds-add-value'+(details.open?'':' hidden'),aria:'Добавить значение в группу '+group.name,
         })+'</span>';
-        count.querySelector('[data-dds-add-first-value]').addEventListener('click',()=>openRow(group.articleId,{startValue:true}));
+        const add=count.querySelector('[data-dds-add-value]');
+        details.addEventListener('toggle',()=>{add.hidden=!details.open;});
+        add.addEventListener('click',()=>openRow(group.articleId,{startValue:true}));
       }
     },
   });
@@ -489,7 +488,7 @@ export function openFinanceArticlesQ(root, {onSaved=()=>{}}={}) {
     if(edit){edit.disabled=busy;edit.setAttribute('aria-pressed',String(editing));}
     if(query)query.hidden=!editing||Boolean(draft);
     if(save){save.hidden=!draft;save.disabled=busy||!draft?.name.trim()||!cashGroupDirections.some(item=>item.value===draft.direction);}
-    host.querySelectorAll('[data-article-row-delete],[data-finance-article],[data-dds-add-first-value],[data-dds-group-draft] input,[data-dds-group-draft] button').forEach(control=>control.disabled=busy);
+    host.querySelectorAll('[data-article-row-delete],[data-finance-article],[data-dds-add-value],[data-dds-group-draft] input,[data-dds-group-draft] button').forEach(control=>control.disabled=busy);
   };
   const draftError=message=>{if(error){error.textContent=message;error.hidden=!message;}};
   async function saveDraft(){

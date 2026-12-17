@@ -2918,9 +2918,10 @@ html.keyboard-open{--ui-order-end-clearance:var(--v2-z-body-section-gap,20px)}
  .v2-app--workspace .dds-mobile-groups-q tr[data-table-group-level] td:has(>.dds-table-disclosure,>.dds-group-heading-edit){padding:0}
  .v2-app--workspace .dds-mobile-groups-q .dds-group-heading-edit{display:flex;align-items:center;min-width:0}
  .v2-app--workspace .dds-mobile-groups-q .dds-group-heading-edit>details{flex:0 0 20px}
- .v2-app--workspace .dds-mobile-groups-q .dds-group-heading-edit>button{flex:1;min-width:0;font:inherit;text-align:left}
+ .v2-app--workspace .dds-mobile-groups-q .dds-group-heading-edit>button{flex:1;min-width:0;padding:0;border:0;border-radius:0;background:transparent;color:inherit;font:inherit;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
  .v2-app--workspace .dds-mobile-groups-q :is(.dds-table-disclosure>summary,.dds-group-heading-edit){box-sizing:border-box;height:calc(var(--desktop-table-disclosure-row) - 1px)}
- .v2-app--workspace .dds-mobile-groups-q .dds-empty-group-count{display:inline-flex;align-items:center;gap:2px}
+ .v2-app--workspace .dds-mobile-groups-q .dds-group-count{display:inline-flex;align-items:center;gap:2px}
+ .v2-app--workspace .dds-mobile-groups-q .dds-group-count>[hidden]{display:none}
  .v2-app--workspace .dds-mobile-groups-q [data-dds-group-draft]{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) auto;align-items:center;gap:6px;padding-block:4px}
  .v2-app--workspace .dds-mobile-groups-q [data-dds-group-draft]>.field{min-width:0;margin:0}
  .v2-app--workspace .dds-mobile-groups-q [data-article-edit][aria-pressed="true"]{background:var(--desktop-h-secondary-ink);color:var(--desktop-table-header-ink)}
