@@ -1672,7 +1672,7 @@ try {
   assert.equal(await groupPicker.locator('tbody [data-consumption-picker-item]').first().isDisabled(),true);
   await groupPicker.getByRole('button',{name:'Фильтр',exact:true}).click();
   await groupFilter.getByRole('button',{name:'Сбросить',exact:true}).click();
-  const dyeGroup=groupPicker.locator('tr').filter({has:groupPicker.locator('summary').filter({hasText:'Краситель'})});
+  const dyeGroup=groupPicker.locator('tbody tr[data-table-group-level]').filter({has:page.locator('summary').filter({hasText:'Краситель'})});
   const groupControl=dyeGroup.locator('[data-consumption-picker-group]');
   const groupDetails=dyeGroup.locator('details');
   if(await groupDetails.evaluate(node=>node.open))await groupDetails.locator('summary').click();
