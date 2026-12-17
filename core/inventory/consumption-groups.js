@@ -8,7 +8,8 @@ import { getInventoryItems } from './data.js';
 import { loadInventory } from './service.js';
 import { inventoryCriterionGroups } from './classification.js';
 import { buildStockCatalogGroups, stockNestedCriteria } from './stock-catalog.js';
-import { stockGroupValue } from './grouping.js';
+import { createStockSelectionControls } from './inventory.js';
+import { inventoryDisplayBalance } from './stock-targets.js';
 import { compactCheck } from '../../ui/selection/check-list.js';
 import { moveDesktopQTool } from '../../ui/v2/z-layout.js';
 import { openActionDropdown } from '../../ui/selectors/action-dropdown.js';
@@ -94,11 +95,8 @@ function openGroupProductTable(brand,draft,levels,onApply) {
   const initial=new Set(draft.itemIds);
   const selected=new Set(initial);
   const expanded=new Map();
-  const byName=(a,b)=>text(a.shortName||a.name).localeCompare(text(b.shortName||b.name),'ru',{numeric:true});
-  const filterGroups=levels.map(group=>({group,key:'criterion-'+group.id,
-    values:[...new Set(brand.items.map(item=>stockGroupValue(item,group)).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ru',{numeric:true})),
-  })).filter(group=>group.values.length);
-  let rows=[],membership=new Map(),sort='position',filters={composition:'',...Object.fromEntries(filterGroups.map(({key})=>[key,'']))};
+  let rows=[],membership=new Map();
+  const controls=createStockSelectionControls({root:panel,manufacturer:brand.name,items:brand.items,levels,onChange:()=>render()});
   const sync=()=>{
     const all=list.querySelector('[data-consumption-picker-all]');
     const count=rows.filter(item=>selected.has(String(item.itemId))).length;
@@ -115,21 +113,18 @@ function openGroupProductTable(brand,draft,levels,onApply) {
     apply.disabled=selected.size===initial.size&&[...selected].every(id=>initial.has(id));
   };
   const render=()=>{
-    const query=text(search.value).toLocaleLowerCase('ru-RU');
-    rows=brand.items.filter(item=>
-      (!filters.composition||(filters.composition==='included')===initial.has(String(item.itemId)))&&
-      filterGroups.every(({group,key})=>!filters[key]||stockGroupValue(item,group)===filters[key])&&
-      (!query||[item.shortName,item.name,item.sku,item.barcode,item.category,item.productType,...levels.map(group=>stockGroupValue(item,group))]
-        .some(value=>text(value).toLocaleLowerCase('ru-RU').includes(query))))
-      .sort((a,b)=>sort==='name-asc'?byName(a,b):sort==='name-desc'?-byName(a,b):(Number(a.position)||0)-(Number(b.position)||0)||byName(a,b));
+    const query=text(search.value);
+    rows=controls.visible(query);
     list.innerHTML=rows.length?inventoryTable(rows,[
       {key:'select',narrow:true,header:()=>compactCheck({data:'data-consumption-picker-all',aria:'Выбрать все показанные позиции'}),
         render:item=>compactCheck({checked:selected.has(String(item.itemId)),aria:item.shortName||item.name,
           data:'data-consumption-picker-item="'+escapeHtml(item.itemId)+'"'})},
-      {key:'name',label:'Позиция',render:item=>escapeHtml(item.shortName||item.name)},
+      {key:'name',label:'Наименование',render:item=>escapeHtml((Number(item.position)>0?item.position+' · ':'')+(item.shortName||item.name))+
+        (item.sku?'<small class="ui-list__secondary">'+escapeHtml(item.sku)+'</small>':'')},
+      {key:'balance',label:'Остаток',narrow:true,render:item=>escapeHtml(quantityText(inventoryDisplayBalance(item))+' '+(item.unit||''))},
     ],brand.name,{columnLayout:true}):emptyState('Пустой список');
-    const filtered=Boolean(query)||Object.values(filters).some(Boolean);
-    membership=applyInventoryTableHierarchy(list,rows,levels,filtered?new Map():expanded,selected,{
+    const filtered=Boolean(query)||controls.filtered();
+    membership=applyInventoryTableHierarchy(list,rows,controls.levels(),filtered?new Map():expanded,selected,{
       rowSelector:'[data-consumption-picker-item]',rowId:control=>control.dataset.consumptionPickerItem,
       groupAttribute:'data-consumption-picker-group',openAll:filtered,
     });
@@ -156,18 +151,8 @@ function openGroupProductTable(brand,draft,levels,onApply) {
     sync();
   });
   search.addEventListener('input',render);
-  panel.querySelector('[data-consumption-picker-sort]').addEventListener('click',event=>
-    inventoryDesktopSort(event.currentTarget,[
-      {value:'position',label:'Как на складе'},{value:'name-asc',label:'Название А—Я'},{value:'name-desc',label:'Название Я—А'},
-    ],sort,value=>{sort=value;render();}));
-  panel.querySelector('[data-consumption-picker-filter]').addEventListener('click',event=>
-    inventoryDesktopFilter(event.currentTarget,filters,state=>'<div class="form-grid">'+
-      filterGroups.map(({group,key,values})=>select({label:group.name,name:key,value:state[key],options:[
-        {label:'Все',value:''},...values.map(value=>({label:value,value})),
-      ]})).join('')+
-      select({label:'Состав группы',name:'composition',value:state.composition,options:[
-        {label:'Все',value:''},{label:'Уже добавлены',value:'included'},{label:'Не добавлены',value:'available'},
-      ]})+'</div>',value=>{filters=value;render();}));
+  panel.querySelector('[data-consumption-picker-sort]').addEventListener('click',event=>controls.sort(event.currentTarget));
+  panel.querySelector('[data-consumption-picker-filter]').addEventListener('click',event=>controls.filter(event.currentTarget));
   apply.addEventListener('click',()=>{
     panel.v2Close?.();
     onApply([...selected]);

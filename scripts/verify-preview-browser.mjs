@@ -1659,11 +1659,13 @@ try {
   assert.equal(await groupPicker.locator('tbody [data-consumption-picker-item]').first().getAttribute('data-consumption-picker-item'),'smoke-stock-b');
   await groupPicker.getByRole('button',{name:'Фильтр',exact:true}).click();
   const groupFilter=page.locator('.people-filter-popup:visible');
-  await groupFilter.locator('[data-ui-select-trigger]').last().click();
-  await page.locator('[data-ui-select-option][data-value="included"]:visible').click();
+  const availabilityId=await groupFilter.locator('[name="inventoryFilterAvailability"]').getAttribute('id');
+  await groupFilter.locator('[data-input-id="'+availabilityId+'"]').click();
+  await page.locator('[data-ui-select-option][data-value="zero"]:visible').click();
+  await groupFilter.locator('[data-inventory-stock-filter-action]').click();
   assert.equal(await groupPicker.locator('tbody [data-consumption-picker-item]').count(),0);
-  await groupFilter.locator('[data-inventory-filter-clear]').click();
-  await groupFilter.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await groupPicker.getByRole('button',{name:'Фильтр',exact:true}).click();
+  await groupFilter.getByRole('button',{name:'Сбросить',exact:true}).click();
   const dyeGroup=groupPicker.locator('tr').filter({has:groupPicker.locator('summary').filter({hasText:'Краситель'})});
   const groupControl=dyeGroup.locator('[data-consumption-picker-group]');
   const groupDetails=dyeGroup.locator('details');
