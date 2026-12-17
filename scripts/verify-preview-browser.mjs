@@ -7882,15 +7882,23 @@ try {
   const endOfHistory=signingRows.last();
   // Scroll past preceding settings cards and then continue through the signing history.
   const stickyScrollY=await settingsScroll.evaluate(el=>{
-    const docs=el.querySelector('[data-settings-inline="documents"]');
-    el.scrollTop+=docs.getBoundingClientRect().top-el.getBoundingClientRect().top+4;
+    const header=el.querySelector('.settings-mobile-documents-header');
+    const gap=parseFloat(getComputedStyle(header).insetBlockStart);
+    el.scrollTop+=header.getBoundingClientRect().top-el.getBoundingClientRect().top-gap;
     return el.scrollTop;
   });
   const pinnedY=(await documentsHeader.boundingBox()).y;
   const scrollY=(await settingsScroll.boundingBox()).y;
   const searchTop=(await signingSearch.boundingBox()).y;
   const firstTileTop=(await signingRows.first().boundingBox()).y;
-  assert.ok(Math.abs(pinnedY-scrollY)<1,'Document heading pins below the H header');
+  const pinGap=await documentsHeader.evaluate(node=>parseFloat(getComputedStyle(node).insetBlockStart));
+  assert.ok(pinGap>0&&Math.abs(pinnedY-scrollY-pinGap)<1,'Document heading pins with a dark gap below H');
+  assert.ok(await documentsHeader.evaluate(node=>{
+    const cap=getComputedStyle(node.querySelector('.settings-mobile-documents-tools'));
+    const stage=getComputedStyle(node.closest('[data-v2-settings-h]')).backgroundColor;
+    return parseFloat(cap.borderTopLeftRadius)>0&&cap.borderTopLeftRadius===cap.borderTopRightRadius
+      &&getComputedStyle(node).backgroundColor===stage&&getComputedStyle(node,'::before').backgroundColor===stage;
+  }), 'Rounded corners and the gap are backed by the dark H surface');
   assert.ok(firstTileTop-(searchTop+(await signingSearch.boundingBox()).height)>=12,'Standard space after the search row');
   await settingsScroll.evaluate((el,top)=>{el.scrollTop=top+100;},stickyScrollY);
   assert.ok(Math.abs((await documentsHeader.boundingBox()).y-pinnedY)<1);
@@ -7923,14 +7931,16 @@ try {
   await mobileDocs.getByRole('button',{name:'Создать документ',exact:true}).click();
   const documentEditor=settingsStage.locator('[data-v2-z-layer].documents-new-editor');
   await documentEditor.locator('[data-new-document-form]').waitFor({state:'visible'});
-  assert.ok(await settingsH.evaluate(node=>node.inert));
+  assert.ok(await settingsH.evaluate(node=>node.inert&&getComputedStyle(node).visibility==='hidden'));
+  const documentScrollTop=await settingsScroll.evaluate(el=>el.scrollTop);
   assert.ok(!await baseSettingsZ.isVisible(),'Document editor must not reveal the base Z');
   await documentEditor.locator('[name="documentTitle"]').fill('Черновик для проверки');
   await documentEditor.locator('[name="documentText"]').fill('Без сохранения');
   await documentEditor.locator('[data-new-document-save]').waitFor({state:'visible'});
   await documentEditor.evaluate(node=>node.v2Close());
   await documentEditor.waitFor({state:'detached'});
-  assert.ok(!await settingsH.evaluate(node=>node.inert));
+  assert.ok(await settingsH.evaluate(node=>!node.inert&&getComputedStyle(node).visibility==='visible'));
+  assert.equal(await settingsScroll.evaluate(el=>el.scrollTop),documentScrollTop,'Closing the editor restores the same H scroll');
   assert.ok(await settingsStage.locator('[data-v2-front]').evaluate(node=>node.hidden));
   console.log('PASS: Mobile settings X opens Telegram, Email and tags; document editor returns to the same H');
   await settingsBack.click();
