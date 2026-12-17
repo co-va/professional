@@ -2785,8 +2785,7 @@ html.keyboard-open{--ui-order-end-clearance:var(--v2-z-body-section-gap,20px)}
   flex:0 1 auto;min-width:0;max-width:100%;
   overflow-x:hidden;overflow-y:auto;overscroll-behavior:none;touch-action:pan-y;
 }
-.modal-sheet.inventory-consumption-picker>.ui-header-query{margin-block-end:var(--v2-surface-header-spacing,12px)}
-.modal-sheet.inventory-consumption-picker>.ui-table-totals{flex:0 0 auto}
+.modal-sheet.inventory-consumption-picker>.ui-header-action-stack{flex:0 0 auto}
 .inventory-consumption-picker [data-consumption-picker-list]>.ui-data-table{overflow:hidden}
 .inventory-consumption-picker [data-stock-mobile-table-scroll] table{
   display:table;table-layout:fixed;width:100%;min-width:100%;border-spacing:0;

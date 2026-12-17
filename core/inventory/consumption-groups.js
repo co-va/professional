@@ -98,13 +98,13 @@ function openGroupProductTable(brand,draft,levels,onApply,catalog) {
   const desktop=inventoryDesktop(document.querySelector('[data-v2-app]'));
   const allCheck=()=>compactCheck({data:'data-consumption-picker-all',aria:'Выбрать все показанные позиции'});
   const panel=mountModal(document.body,modal([
-    '<div class="ui-header-query"><div class="ui-search-field">'+field({name:'consumptionItemSearch',type:'search',
+    '<div class="ui-header-action-stack"><div class="ui-header-query"><div class="ui-search-field">'+field({name:'consumptionItemSearch',type:'search',
       aria:'Поиск позиций',placeholder:'Поиск',autocomplete:'off'})+'</div>'+
       compactButton({kind:'filter',aria:'Фильтр',data:'data-consumption-picker-filter aria-pressed="false"'})+
       compactButton({kind:'sort',aria:'Сортировка',data:'data-consumption-picker-sort'})+'</div>',
     '<div class="ui-table-totals" data-table-totals-align="edges">'+(!desktop?allCheck():'')+
       '<output data-consumption-picker-count aria-live="polite"></output>'+
-      '<output data-consumption-picker-balance aria-label="Общий остаток выбранных позиций"></output></div>',
+      '<output data-consumption-picker-balance aria-label="Общий остаток выбранных позиций"></output></div></div>',
     '<div data-consumption-picker-list data-x-table-scroll data-v2-layer-gesture-ignore'+(!desktop?' data-stock-mobile-table-scroll':'')+'></div>',
     actionBlock(button('Применить',{data:'data-consumption-picker-apply'})),
   ].join(''),{title:brand.name,surface:'app',variant:'x',xRole:'editor',className:'modal--table-sheet inventory-consumption-picker'}));

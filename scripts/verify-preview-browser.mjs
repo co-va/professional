@@ -1714,7 +1714,8 @@ try {
       cellWidth:band?.parentElement.getBoundingClientRect().width||0,
       groupHeight:row.getBoundingClientRect().height,
       itemHeight:scroller.querySelector('[data-consumption-picker-item="smoke-stock-a"]')?.closest('tr').getBoundingClientRect().height,
-      searchGap:scroller.previousElementSibling.getBoundingClientRect().top-scroller.previousElementSibling.previousElementSibling.getBoundingClientRect().bottom,
+      searchGap:scroller.previousElementSibling.querySelector('.ui-table-totals').getBoundingClientRect().top-
+        scroller.previousElementSibling.querySelector('.ui-header-query').getBoundingClientRect().bottom,
       overflowX:getComputedStyle(scroller).overflowX,touchAction:getComputedStyle(scroller).touchAction,
       ignore:scroller.hasAttribute('data-v2-layer-gesture-ignore')};
   });
