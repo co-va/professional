@@ -7880,6 +7880,7 @@ try {
   assert.equal(await settingsH.evaluate(node=>getComputedStyle(node).visibility),'hidden','Tag Q hides the white settings sections behind it');
   const editTagAction=tagQ.locator('[data-v2-q-header] [data-tag-update]');
   await editTagAction.waitFor({state:'visible'});
+  assert.equal((await editTagAction.textContent()).trim(),'Изменить');
   assert.equal(await tagQ.locator('[data-v2-q-body] [data-tag-update]').count(),0);
   assert.ok(await editTagAction.evaluate(node=>{
     const action=node.getBoundingClientRect();
@@ -8032,6 +8033,7 @@ try {
   const desktopTagQ=desktopSettingsPage.locator('[data-v2-q="true"]').filter({has:desktopSettingsPage.locator('.tags-assignments-q')});
   const desktopTagAction=desktopTagQ.locator('[data-v2-q-header] [data-tag-update]');
   await desktopTagAction.waitFor({state:'visible'});
+  assert.equal((await desktopTagAction.textContent()).trim(),'Изменить');
   assert.equal(await desktopTagQ.locator('[data-v2-q-body] [data-tag-update]').count(),0);
   assert.ok(await desktopTagAction.evaluate(node=>{
     const action=node.getBoundingClientRect();

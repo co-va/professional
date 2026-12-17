@@ -153,7 +153,7 @@ function openAssignmentAction(tag, assignment, refresh) {
 }
 
 function openTagAssignments(tag, onSaved, { compact = false } = {}) {
-  const editAction = button('Изменить ярлык', { data: 'data-tag-update' });
+  const editAction = button('Изменить', { data: 'data-tag-update' });
   const layer = mountModal(document.body, modal(
     `<div data-tag-assignment-list></div>${editAction}`,
     { title: tag.name, variant: 'q', className: 'tags-assignments-q' },
