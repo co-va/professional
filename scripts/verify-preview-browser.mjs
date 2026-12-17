@@ -7878,7 +7878,16 @@ try {
   const tagQ=settingsPhone.locator('[data-v2-q="true"]').filter({has:settingsPhone.locator('.tags-assignments-q')});
   await tagQ.waitFor({state:'visible'});
   assert.equal(await settingsH.evaluate(node=>getComputedStyle(node).visibility),'hidden','Tag Q hides the white settings sections behind it');
-  await tagQ.locator('[data-tag-update]').click();
+  const editTagAction=tagQ.locator('[data-v2-q-header] [data-tag-update]');
+  await editTagAction.waitFor({state:'visible'});
+  assert.equal(await tagQ.locator('[data-v2-q-body] [data-tag-update]').count(),0);
+  assert.ok(await editTagAction.evaluate(node=>{
+    const action=node.getBoundingClientRect();
+    const row=node.closest('.ui-header-actions').getBoundingClientRect();
+    const title=node.closest('[data-v2-q-header]').querySelector('.v2-q-title').getBoundingClientRect();
+    return action.width<row.width&&Math.abs(action.right-row.right)<1&&Math.abs(action.y+action.height/2-title.y-title.height/2)<2;
+  }), 'Edit tag shares its title row and is compact at the right');
+  await editTagAction.click();
   const editTag=settingsPhone.locator('[data-tag-form]');
   const confirmTag=settingsPhone.locator('.tag-delete-confirmation');
   await editTag.locator('[data-tag-delete]').click();
@@ -7984,9 +7993,19 @@ try {
   assert.ok(await settingsH.evaluate(node=>node.inert&&getComputedStyle(node).visibility==='hidden'));
   const documentScrollTop=await settingsScroll.evaluate(el=>el.scrollTop);
   assert.ok(!await baseSettingsZ.isVisible(),'Document editor must not reveal the base Z');
+  const saveDocument=documentEditor.locator('[data-v2-z-header] [data-new-document-save]');
+  assert.equal(await documentEditor.locator('[data-v2-z-body] [data-new-document-save]').count(),0);
+  assert.equal(await saveDocument.count(),1);
+  assert.ok(!await saveDocument.isVisible());
   await documentEditor.locator('[name="documentTitle"]').fill('Черновик для проверки');
+  assert.ok(!await saveDocument.isVisible(),'Title alone does not reveal Save for a text document');
   await documentEditor.locator('[name="documentText"]').fill('Без сохранения');
-  await documentEditor.locator('[data-new-document-save]').waitFor({state:'visible'});
+  await saveDocument.waitFor({state:'visible'});
+  assert.ok(await saveDocument.evaluate(node=>{
+    const row=node.closest('.ui-header-actions').getBoundingClientRect();
+    const action=node.getBoundingClientRect();
+    return action.width<row.width&&Math.abs(action.right-row.right)<1;
+  }), 'Save is compact at the right of the Z header');
   await documentEditor.evaluate(node=>node.v2Close());
   await documentEditor.waitFor({state:'detached'});
   assert.ok(await settingsH.evaluate(node=>!node.inert&&getComputedStyle(node).visibility==='visible'));

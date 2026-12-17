@@ -1,5 +1,6 @@
 import { settingsSectionHeader } from '../settings.js';
 import { isV2DesktopWorkspace } from '../../ui/v2/geometry.js';
+import { moveDesktopQTool } from '../../ui/v2/z-layout.js';
 import {
   actionBlock,
   button,
@@ -152,11 +153,14 @@ function openAssignmentAction(tag, assignment, refresh) {
 }
 
 function openTagAssignments(tag, onSaved, { compact = false } = {}) {
+  const editAction = button('Изменить ярлык', { data: 'data-tag-update' });
   const layer = mountModal(document.body, modal(
-    `<div data-tag-assignment-list></div>${actionBlock(button('Изменить ярлык', { data: 'data-tag-update' }))}`,
+    `<div data-tag-assignment-list></div>${compact ? editAction : actionBlock(editAction)}`,
     { title: tag.name, variant: 'q', className: 'tags-assignments-q' },
   ));
   if (!layer) return null;
+  const edit = layer.querySelector('[data-tag-update]');
+  if (compact) moveDesktopQTool(edit,{compactHeader:true});
   const refresh = () => {
     if (!layer.isConnected) return;
     const assignments = tagAssignments(tag, currentSources());
@@ -180,7 +184,7 @@ function openTagAssignments(tag, onSaved, { compact = false } = {}) {
       });
     });
   };
-  layer.querySelector('[data-tag-update]')?.addEventListener('click', () => {
+  edit?.addEventListener('click', () => {
     layer.v2Close?.();
     openTagEditor({ existing: tag, onSaved, onDeleted: onSaved, compact });
   });

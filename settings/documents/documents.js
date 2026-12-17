@@ -519,10 +519,12 @@ function signableSetting(checked = false) {
 function renderNewDocumentEditor(layer, root, draft = {}) {
   let signable = Boolean(draft.signable);
   const attachment = draft.attachment || null;
-  const desktop = root.hasAttribute('data-settings-embedded') && !root.closest('[data-v2-settings-h]');
+  const mobileSettings = Boolean(root.closest('[data-v2-settings-h]'));
+  const desktop = root.hasAttribute('data-settings-embedded') && !mobileSettings;
+  const headerSave = desktop || mobileSettings;
   const saveButton = button('Сохранить', {
-    className: desktop ? 'v2-desktop-tool-accent' : '',
-    data: 'data-new-document-save' + (desktop ? ' hidden' : ''),
+    className: desktop ? 'v2-desktop-tool-accent' : mobileSettings ? 'ui-button--content-width' : '',
+    data: 'data-new-document-save' + (headerSave ? ' hidden' : ''),
     aria: 'Сохранить документ',
   });
   const toolbar = desktop ? `<div class="v2-desktop-tool-row documents-new-toolbar">
@@ -532,7 +534,7 @@ function renderNewDocumentEditor(layer, root, draft = {}) {
       </button>
     </div>
     <div class="v2-desktop-tool-actions">${saveButton}</div>
-  </div>` : '';
+  </div>` : mobileSettings ? `<div class="ui-header-actions" hidden>${saveButton}</div>` : '';
   layer.innerHTML = page([
     workspaceHeaderContext({title:'Новый документ'}),
     attachment ? documentTiles([
@@ -548,11 +550,11 @@ function renderNewDocumentEditor(layer, root, draft = {}) {
       ${attachment ? '' : textareaField({ label: 'Текст документа', name: 'documentText', value: draft.text || '', rows: 16, placeholder: 'Текст документа' })}
       ${desktop ? '' : signableSetting(signable)}
     </form>`,
-    desktop ? '' : actionBlock(saveButton),
+    headerSave ? '' : actionBlock(saveButton),
   ]);
   const form = layer.querySelector('[data-new-document-form]');
   let tools = layer;
-  if (desktop) {
+  if (headerSave) {
     const [row] = setV2ZHeaderRows(layer,[toolbar],{desktopTitle:'Новый документ'});
     if (row) tools = row;
     else form?.insertAdjacentHTML('beforebegin',toolbar);
@@ -564,8 +566,10 @@ function renderNewDocumentEditor(layer, root, draft = {}) {
     const title = String(form?.querySelector('[name="documentTitle"]')?.value || '').trim();
     const body = String(form?.querySelector('[name="documentText"]')?.value || '').trim();
     const valid = Boolean(title && (attachment || body));
-    if (desktop && primary) primary.hidden = !valid;
-    else setPrimaryVisible(primary, valid);
+    if (headerSave && primary) {
+      primary.hidden = !valid;
+      if (mobileSettings) primary.parentElement.hidden = !valid;
+    } else setPrimaryVisible(primary, valid);
   };
 
   toggle?.addEventListener('click', () => {
