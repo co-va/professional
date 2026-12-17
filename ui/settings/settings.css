@@ -230,7 +230,19 @@
 .settings-overview--mobile .notification-editor-columns{grid-template-columns:minmax(0,1fr)}
 .settings-notification-grouped>.ui-data-table{overflow:hidden}
 .settings-notification-grouped table{width:100%;table-layout:fixed}
+.settings-notification-grouped caption{
+  position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap;
+}
 .settings-notification-grouped tr:has(>th[data-table-column]){display:none}
 .settings-notification-grouped tr[data-table-group-level]>th{
+  box-sizing:border-box;height:var(--h-list-group-row,30px);padding:0 12px;vertical-align:middle;
   background:var(--desktop-table-header-bg);color:var(--desktop-table-header-ink);
 }
+.settings-notification-grouped td[data-table-column="event"]{padding:0;min-width:0}
+.settings-notification-grouped .notification-desktop-entry.list-entry{
+  min-height:var(--h-list-row,44px);transform:none;
+}
+.settings-notification-grouped .notification-desktop-entry .list-entry__content{
+  box-sizing:border-box;min-height:var(--h-list-row,44px);padding:3px 0;
+}
+.settings-notification-grouped .notification-desktop-entry .list-entry__text{gap:1px}

@@ -7787,6 +7787,15 @@ try {
   await noticeTable.waitFor({state:'visible'});
   assert.equal(await noticeTable.count(),1);
   assert.equal(await noticeTable.locator('tr[data-table-group-level]').count(),4);
+  assert.equal(await noticeTable.locator('caption').textContent(),'Уведомления');
+  assert.equal((await noticeTable.locator('caption').boundingBox()).height,1,'Caption stays available to screen readers without a visible duplicate');
+  const firstGroup=await noticeTable.locator('tr[data-table-group-level]').first().boundingBox();
+  assert.ok(firstGroup.height<=31,'Notification group headings use the compact group row');
+  const firstNotice=noticeTable.locator('[data-notification-item]').first();
+  const firstNoticeHeight=(await firstNotice.boundingBox()).height;
+  assert.ok(firstNoticeHeight>=44&&firstNoticeHeight<=64,`Notification row uses compact spacing, got ${firstNoticeHeight}px`);
+  await firstNotice.locator('[data-notification-open]').click();
+  assert.ok(await firstNotice.locator('[data-notification-editor]').isVisible());
   await settingsNotice.locator('[data-settings-detail-close]').click();
   await settingsNotice.waitFor({state:'hidden'});
   await settingsH.getByRole('button',{name:'Назад',exact:true}).click();
