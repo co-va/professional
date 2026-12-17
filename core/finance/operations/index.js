@@ -51,8 +51,8 @@ export function financeOperationGroups({ groups = null } = {}) {
     .filter((group) => !allowed || allowed.has(group.key));
 }
 
-export function openFinanceOperation(root, actionId, { onSaved = null, financeEntity = null } = {}) {
-  if (financeDesktop(root) && (actionId === 'manual-income' || actionId === 'manual-expense')) {
+export function openFinanceOperation(root, actionId, { onSaved = null, financeEntity = null, manualInQ = false } = {}) {
+  if ((manualInQ || financeDesktop(root)) && (actionId === 'manual-income' || actionId === 'manual-expense')) {
     return openIncomeExpenseQ(root, actionId === 'manual-income' ? 'IN' : 'OUT', { onSaved });
   }
   const layer = mountV2ZLayer(root, v2ZLayer('', { className: 'finance-operation-z' }), { stack: true });
@@ -104,6 +104,7 @@ export function openFinanceOperations(root, {
   financeEntity = null,
   title = 'Финансовые операции',
   anchor = null,
+  manualInQ = false,
 } = {}) {
   const groups = financeOperationGroups({ groups: requestedGroups });
   if (!groups.length) return null;
@@ -125,7 +126,7 @@ export function openFinanceOperations(root, {
     element.addEventListener('click', () => {
       const actionId = String(element.dataset.financeOperationAction || '');
       picker.v2Close?.();
-      openFinanceOperation(root, actionId, { onSaved, financeEntity });
+      openFinanceOperation(root, actionId, { onSaved, financeEntity, manualInQ });
     });
   });
   return picker;

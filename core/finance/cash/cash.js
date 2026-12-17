@@ -390,9 +390,9 @@ function renderCashTools(root, desktop) {
   if(!row&&markup){root.insertAdjacentHTML('afterbegin',markup);row=root;}
   row?.querySelector('[data-cash-desktop-view]')?.addEventListener('click', () => openCashAppearanceQ(root));
   const operations = row?.querySelector('[data-cash-desktop-operations]');
-  operations?.addEventListener('click', () => openFinanceOperations(root, { groups, anchor: desktop?operations:null, onSaved: () => renderList(root) }));
+  operations?.addEventListener('click', () => openFinanceOperations(root, { groups, anchor: operations, manualInQ: true, onSaved: () => renderList(root) }));
   const add = row?.querySelector('[data-cash-desktop-add]');
-  add?.addEventListener('click', () => openCashCreateMenu(root, { anchor: desktop?add:null }));
+  add?.addEventListener('click', () => openCashCreateMenu(root, { anchor: add }));
 }
 
 function renderList(root) {

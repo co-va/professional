@@ -1882,6 +1882,26 @@
  .v2-app--workspace [data-service-mobile-list] .stock-inline-cell{display:block;min-width:0;width:100%}
 }
 
+.finance-manual-q [data-manual-wallet-entry]{
+ --ui-selector-control-height:var(--ui-field-height);align-items:start;
+}
+.finance-manual-q [data-manual-wallet-entry]>.field{align-content:start;margin:0}
+.finance-manual-q [data-manual-wallet-entry]>.field>span:first-child{line-height:1.2}
+.finance-manual-q [data-manual-wallet-entry] [data-finance-manual-total]{
+ display:flex;align-items:center;min-height:var(--ui-field-height);
+}
+@media (max-width:767px), (max-height:599px){
+ .finance-manual-q [data-manual-wallet-entry]{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) auto;gap:8px}
+ .finance-manual-q [data-manual-wallet-entry]:not(:has(>.ui-compact-button)){grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)}
+ .finance-manual-q [data-manual-wallet-entry]>.ui-compact-button{
+  align-self:end;margin-bottom:calc((var(--ui-field-height) - var(--ui-compact-size)) / 2);
+ }
+ .finance-manual-q [data-finance-manual-line]{--ui-selector-control-height:var(--ui-field-height);align-items:start}
+ .finance-manual-q [data-finance-manual-line]>.field{align-content:start;margin:0}
+ .finance-manual-q [data-finance-manual-line]>.field>span:first-child{line-height:1.2}
+ .finance-manual-q [data-finance-manual-line]>.remove-button{align-self:end}
+}
+
 /* Mobile compact Q header: heading and action share the first row.
    Desktop retains the canonical Q frame and tool positions. */
 .v2-app--workspace [data-q-compact-header]>[data-v2-q-header]>[data-v2-q-header-content]>.ui-header-actions{flex-wrap:nowrap}
