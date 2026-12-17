@@ -54,9 +54,13 @@ export function planServiceGroupExpenses(facts,templates,phase){
     }
   }
   const stock=arr(facts.consumptionGroupStock).map(item=>({...item,
-    balance:Number(item.balance||0)+(toBeRestored.get(item.itemId)||0),
-    baseUnitPrice:datedRate(item.unitCostPeriods,visitDay)}));
-  const rates=new Map(projectConsumptionGroups({groups:[...active.values()],stock}).groups.map(g=>[g.groupId,g.averageUnitCost]));
+    balance:Number(item.balance||0)+(toBeRestored.get(item.itemId)||0)}));
+  const amountOnVisit=(item,balance)=>{
+    const rate=datedRate(item.unitCostPeriods,visitDay);
+    return rate==null?null:balance*rate;
+  };
+  const rates=new Map(projectConsumptionGroups({groups:[...active.values()],stock},amountOnVisit).groups
+    .map(g=>[g.groupId,g.averageUnitCost]));
   const seen=new Set(),rows=[];
   for(const entry of facts.procedureGroupNorms.map(obj)){
     const procedureId=text(entry.procedureId);

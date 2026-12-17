@@ -49,3 +49,8 @@ const weightedDyes=consumptionGroupTotals([tube(1075.25,85),tube(1389.75,42.5)],
 assert.ok(Math.abs(weightedDyes.averageUnitCost-(1075.25+1389.75/2)/127.5)<1e-8);
 assert.equal(consumptionGroupTotals([tube(0,85)],'г').averageUnitCost,0);
 console.log('PASS group cost shares stock-card purchase facts, uses mass weights and excludes unpriced grams from cost');
+const [currentDyeProjection]=projectConsumptionGroups({groups:[{...dye,itemIds:['first','second']}],
+  stock:pricedDyes.slice(0,2).map((item,i)=>({...item,itemId:['first','second'][i]}))}).groups;
+assert.equal(currentDyeProjection.averageUnitCost,completeDyes.averageUnitCost);
+assert.equal(currentDyeProjection.knownStockValue,2465);
+console.log('PASS stage and server group projection use one current and dated weighted format');

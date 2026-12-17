@@ -1,4 +1,5 @@
 import { canonicalInventoryUnit, stockQuantityForUnit } from './stock-movement-quantity.mjs';
+import { consumptionGroupTotals } from '../../core/inventory/consumption-group-totals.js';
 const text = (value) => String(value ?? '').trim();
 const asIds = (value) => {
   if (!Array.isArray(value) || value.some(item => typeof item !== 'string'))
@@ -25,7 +26,7 @@ const stockFactor = (item, unit) => {
 };
 
 
-export function projectConsumptionGroups({groups,stock,estimates=[]}) {
+export function projectConsumptionGroups({groups,stock,estimates=[]}, stockAmount) {
     const byId = new Map(stock.map(item => [String(item.itemId), item]));
     const used=new Map();
     for(const entry of estimates){
@@ -36,35 +37,19 @@ export function projectConsumptionGroups({groups,stock,estimates=[]}) {
     return { groups: groups.map(group => {
       const itemIds = Array.isArray(group.itemIds)
         ? group.itemIds.filter(id => typeof id === 'string') : [];
-      let physicalBalance = 0;
-      let knownStockValue = 0;
-      let pricedQuantity = 0;
-      const incompatibleItemIds = [];
-      for (const id of itemIds) {
-        const item = byId.get(id);
-        if (!item) { incompatibleItemIds.push(id); continue; }
-        const ratio = stockFactor(item, group.unit);
-        if (ratio == null) { incompatibleItemIds.push(id); continue; }
-        const amount = Number(item.balance || 0) / ratio;
-        physicalBalance += amount;
-        const price = numeric(item.baseUnitPrice);
-        if (price !== null && Number.isFinite(price) && price >= 0) {
-          knownStockValue += Number(item.balance || 0) * price;
-          pricedQuantity += amount;
-        }
-      }
-      // Unknown purchase price or conversion must not produce a false average.
-      const complete = !incompatibleItemIds.length && Math.abs(pricedQuantity - physicalBalance) < 0.000001;
+      const totals=consumptionGroupTotals(itemIds.map(id=>byId.get(id)),group.unit,stockAmount);
+      const physicalBalance=totals.quantity??0;
+      const incompatibleItemIds=totals.unknownQuantityIndices.map(index=>itemIds[index]);
       const estimatedUse=rounded(used.get(JSON.stringify([String(group.groupId),String(group.unit)]))||0);
       return {
         estimatedUse,
         estimatedBalance:incompatibleItemIds.length?null:rounded(physicalBalance-estimatedUse),
         groupId: group.groupId, name: group.name, unit: group.unit, itemIds,
         physicalBalance: incompatibleItemIds.length ? null : rounded(physicalBalance),
-        averageUnitCost: complete && physicalBalance > 0
-          ? rounded(knownStockValue / physicalBalance, 4) : null,
-        knownStockValue: rounded(knownStockValue, 2),
-        costComplete: complete,
+        averageUnitCost: totals.pricePartial||totals.averageUnitCost==null
+          ? null : rounded(totals.averageUnitCost, 4),
+        knownStockValue: rounded(totals.knownStockValue, 2),
+        costComplete: !totals.pricePartial,
         incompatibleItemIds,
       };
     }) };
