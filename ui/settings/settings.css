@@ -43,7 +43,7 @@
 .settings-overview-panel .v2-section:last-child{margin-bottom:0}
 
 /* Settings Desktop: cards own controls, only explicit triggers disclose a panel. */
-.settings-overview-card{min-height:220px;justify-content:flex-start;cursor:default;box-sizing:border-box;padding:16px;gap:10px}
+.settings-overview-card{--settings-overview-card-padding:16px;min-height:220px;justify-content:flex-start;cursor:default;box-sizing:border-box;padding:var(--settings-overview-card-padding);gap:10px}
 .settings-overview-trigger{position:relative;display:flex;flex-direction:column;justify-content:space-between;align-items:flex-start;gap:12px;width:100%;flex:1;min-width:0;border:0;padding:0;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer}
 .settings-overview-trigger[aria-expanded="true"] .settings-overview-arrow{transform:rotate(180deg)}
 .settings-overview-card--inline>div{width:100%;min-width:0}
@@ -239,11 +239,25 @@
 .settings-documents-heading--mobile .settings-documents-actions{flex:none}
 .settings-documents-switch--mobile>.segment-control{width:100%;min-width:0}
 .settings-documents-switch--mobile>.segment-control>button{min-width:0}
+.settings-overview--mobile [data-settings-inline="documents"]{padding:0 0 var(--settings-overview-card-padding)}
+.settings-overview--mobile [data-settings-inline="documents"]>[data-settings-embedded]{border-radius:inherit}
+.settings-mobile-documents-header{
+  padding:var(--settings-overview-card-padding);
+  border-start-start-radius:inherit;border-start-end-radius:inherit;background:var(--white);
+}
+/* Keep a single vertical scroll on H; just the document tools stick. */
+.settings-mobile-documents-header:has(+ [data-documents-content]:not([hidden])){
+  position:sticky;inset-block-start:0;z-index:2;
+  padding-block-end:var(--v2-surface-header-spacing,12px);
+}
+.settings-mobile-documents-header:has(+ [data-documents-content][hidden]) .mobile-document-history-tools{display:none}
+.settings-mobile-documents-header .mobile-document-history-tools{margin-top:var(--v2-surface-header-spacing,12px)}
+.settings-mobile-document-list{isolation:isolate;padding-inline:var(--settings-overview-card-padding);margin-top:0}
 .settings-mobile-document-list .document-group,.settings-mobile-document-list .document-tiles{min-width:0}
 .settings-mobile-document-list .document-tiles--rail{overscroll-behavior-x:contain}
 .settings-mobile-document-list .document-group:last-child{margin-bottom:0}
-.settings-mobile-document-list .mobile-document-history-tools--filter{grid-template-columns:minmax(0,1fr) auto auto}
-.settings-mobile-document-list .mobile-document-history-tools>.ui-select{margin:0;min-width:0}
+.settings-mobile-documents-header .mobile-document-history-tools--filter{grid-template-columns:minmax(0,1fr) auto auto}
+.settings-mobile-documents-header .mobile-document-history-tools>.ui-select{margin:0;min-width:0}
 .settings-notification-grouped>.ui-data-table{overflow:hidden}
 .settings-notification-grouped table{width:100%;table-layout:fixed}
 .settings-notification-grouped caption{

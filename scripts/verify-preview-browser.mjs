@@ -770,6 +770,7 @@ try {
           consents:[
             {id:'smoke-consent-new',subjectType:'CONTACT_POINT',subjectKey:'phone-a',contactType:'PHONE',contactValue:'+79995550123',documentId:'pdn-agreement',documentVersion:1,status:'accepted',eventAt:'2026-03-02T10:00:00Z'},
             {id:'smoke-consent-old',subjectType:'CONTACT_POINT',subjectKey:'phone-b',contactType:'PHONE',contactValue:'+79995550456',documentId:'pdn-consent',documentVersion:2,status:'revoked',eventAt:'2026-03-01T10:00:00Z'},
+            ...[4,3,2,1].map(n=>({id:'smoke-consent-archive-'+n,subjectType:'CONTACT_POINT',subjectKey:'archive-phone-'+n,contactType:'PHONE',contactValue:'+7999555070'+n,documentId:'pdn-agreement',documentVersion:1,status:'accepted',eventAt:'2026-02-0'+n+'T10:00:00Z'})),
           ],
         }:
         mobileSettingsFixture&&url.pathname.endsWith('/auxiliary-state/tags')?{tags:[]}:
@@ -7876,7 +7877,30 @@ try {
   const signingSort=mobileDocs.getByRole('button',{name:'Сортировка',exact:true});
   const signingRows=mobileDocs.locator('.mobile-document-history [data-signing-event]:visible');
   await signingSearch.waitFor({state:'visible'});
-  assert.equal(await signingRows.count(),2);
+  assert.equal(await signingRows.count(),6);
+  const documentsHeader=mobileDocs.locator('.settings-mobile-documents-header');
+  const endOfHistory=signingRows.last();
+  // Scroll past preceding settings cards and then continue through the signing history.
+  const stickyScrollY=await settingsScroll.evaluate(el=>{
+    const docs=el.querySelector('[data-settings-inline="documents"]');
+    el.scrollTop+=docs.getBoundingClientRect().top-el.getBoundingClientRect().top+4;
+    return el.scrollTop;
+  });
+  const pinnedY=(await documentsHeader.boundingBox()).y;
+  const scrollY=(await settingsScroll.boundingBox()).y;
+  const searchTop=(await signingSearch.boundingBox()).y;
+  const firstTileTop=(await signingRows.first().boundingBox()).y;
+  assert.ok(Math.abs(pinnedY-scrollY)<1,'Document heading pins below the H header');
+  assert.ok(firstTileTop-(searchTop+(await signingSearch.boundingBox()).height)>=12,'Standard space after the search row');
+  await settingsScroll.evaluate((el,top)=>{el.scrollTop=top+100;},stickyScrollY);
+  assert.ok(Math.abs((await documentsHeader.boundingBox()).y-pinnedY)<1);
+  assert.ok(Math.abs((await signingSearch.boundingBox()).y-searchTop)<1);
+  assert.ok(firstTileTop-(await signingRows.first().boundingBox()).y>90,'Only the cards move beneath the header');
+  await settingsScroll.evaluate(el=>{el.scrollTop=el.scrollHeight;});
+  const endBox=await endOfHistory.boundingBox(),viewport=await settingsScroll.boundingBox();
+  assert.ok(endBox.y>=pinnedY+(await documentsHeader.boundingBox()).height&&endBox.y+endBox.height<=viewport.y+viewport.height+1,'Last card is fully reachable');
+  assert.ok(Math.abs((await documentsHeader.boundingBox()).y-pinnedY)<1,'Heading remains pinned at end of history');
+  await settingsScroll.evaluate((el,top)=>{el.scrollTop=top;},stickyScrollY);
   assert.ok(await signingRows.evaluateAll(([a,b])=>b.getBoundingClientRect().top>a.getBoundingClientRect().bottom),'History stacks vertically');
   const docsSwitchBounds=await mobileDocs.locator('.settings-documents-switch').boundingBox();
   assert.ok((await signingSearch.boundingBox()).y>=docsSwitchBounds.y+docsSwitchBounds.height-1);
@@ -7890,7 +7914,7 @@ try {
   await settingsPhone.locator('[data-ui-selector] [data-ui-select-option][data-value="all"]').click();
   await signingSort.click();
   await settingsPhone.locator('[data-ui-selector] [data-ui-select-option][data-value="version"]').click();
-  assert.deepEqual(await signingRows.evaluateAll(ns=>ns.map(n=>n.dataset.signingEvent)),['smoke-consent-old','smoke-consent-new']);
+  assert.deepEqual(await signingRows.evaluateAll(ns=>ns.map(n=>n.dataset.signingEvent)),['smoke-consent-old','smoke-consent-new',...[4,3,2,1].map(n=>'smoke-consent-archive-'+n)]);
   await mobileDocs.locator('[data-segment-option="documents"]').click();
   assert.equal(await signingSearch.count(),0);
   const pdfChooser=settingsPhone.waitForEvent('filechooser',{timeout:10000});
