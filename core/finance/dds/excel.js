@@ -3,7 +3,7 @@ import { getFinanceOperation } from '../data.js';
 import { getRecord } from '../../record/index.js';
 import { getWorkplaces } from '../../workplace-time.js';
 import { refreshFinanceState } from '../service.js';
-import { chooseScopedImport,exportScopedCsv,exportScopedWorkbook,reportExcelError,exportFinanceRegistryWorkbook,exportFinanceRegistryCsv } from '../../excel/scoped.js';
+import { chooseScopedImport,openScopedImportHistory,exportScopedCsv,exportScopedWorkbook,reportExcelError,exportFinanceRegistryWorkbook,exportFinanceRegistryCsv } from '../../excel/scoped.js';
 
 const NAMES={
   'manual-income':'Доход','manual-expense':'Расход',transfer:'Перевод',
@@ -98,5 +98,6 @@ export function openDDSExcel(root,movements,{onImported=()=>{},anchor=null,expor
       onImported:async()=>{await refreshFinanceState();await onImported();},
     })},
     {id:'template',label:'Шаблон',run:()=>anchor?confirmTransferTemplate(root,{downloadFile,onError:reportExcelError}):downloadFile()},
+    {id:'history',label:'История загрузок',run:()=>openScopedImportHistory(root,'finance')},
   ]});
 }

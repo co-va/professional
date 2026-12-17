@@ -1,9 +1,10 @@
 import {
-  button, escapeHtml, modal, mountModal, openNotice,
+  button, dataTable, escapeHtml, modal, mountModal, openNotice, shortDateTime,
   v2ListEntries, v2ListEntry, v2Section,
 } from '../../ui/ui.js';
 import { apiRequest } from '../auth.js';
 import { chooseTransferFile } from './transfer-ui.js';
+import { isV2DesktopWorkspace } from '../../ui/v2/geometry.js';
 import { moveDesktopQTool } from '../../ui/v2/z-layout.js';
 
 export function excelError(error) {
@@ -96,12 +97,14 @@ function previewHtml(preview){
   return v2Section('Результат загрузки','<div>'+escapeHtml(line)+'</div>')
     +(issues.length?v2Section('Что исправить',v2ListEntries(issues)):'');
 }
+const scopedImportSource=domain=>domain==='records'?'Журнал':'ДДС';
+
 export async function chooseScopedImport(root,domain,{onImported=()=>{},compactHeader=false}={}){
   const file=await chooseTransferFile();
   if(!file)return;
   const name=String(file.name||'');
   const input={
-    filename:name,dataUrl:file.dataUrl,source:domain==='records'?'Журнал':'ДДС',
+    filename:name,dataUrl:file.dataUrl,source:scopedImportSource(domain),
     strict:true,expectedDomain:domain,
   };
   const layer=mountModal(root,modal('<div class="form-grid">'
@@ -147,6 +150,39 @@ export async function chooseScopedImport(root,domain,{onImported=()=>{},compactH
     }
   });
   await previewFile();
+}
+
+export function scopedImportHistoryRows(sessions,domain) {
+  return (Array.isArray(sessions)?sessions:[]).filter(item=>item?.source===scopedImportSource(domain)).map(item=>({
+    file:String(item.filename||'Файл'),
+    date:shortDateTime(item.createdAt,'—'),
+    count:String(Number(item.transferred)||0),
+    status:item.status==='cancelled'?'Отменена':'Завершена',
+  }));
+}
+
+export function openScopedImportHistory(root,domain) {
+  const desktop=isV2DesktopWorkspace(root.closest('[data-v2-app]'));
+  const layer=mountModal(root,modal('<div data-scoped-import-history aria-live="polite">Загрузка…</div>',{
+    title:'История загрузок',variant:'q',surface:'app',
+  }));
+  if(!layer)return null;
+  const host=layer.querySelector('[data-scoped-import-history]');
+  void (async()=>{
+    try{
+      const response=await post('sessions',{});
+      const rows=scopedImportHistoryRows(await response.json(),domain);
+      if(!layer.isConnected)return;
+      host.innerHTML=rows.length?(desktop?dataTable({
+        compact:true,caption:'История загрузок',rows,
+        columns:[{key:'file',label:'Файл',sortable:false},{key:'date',label:'Дата',sortable:false},
+          {key:'count',label:'Загружено',sortable:false},{key:'status',label:'Статус',sortable:false}],
+      }):v2ListEntries(rows.map(row=>v2ListEntry({
+        title:row.file,subtitle:row.date+' · '+row.status,rightTop:row.count,interactive:false,
+      })))):'<p class="ui-list__secondary">Загруженных файлов пока нет.</p>';
+    }catch(error){if(layer.isConnected)host.textContent=excelError(error);}
+  })();
+  return layer;
 }
 
 export function downloadBlob(blob, filename) {
