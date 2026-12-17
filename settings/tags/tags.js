@@ -155,12 +155,12 @@ function openAssignmentAction(tag, assignment, refresh) {
 function openTagAssignments(tag, onSaved, { compact = false } = {}) {
   const editAction = button('Изменить ярлык', { data: 'data-tag-update' });
   const layer = mountModal(document.body, modal(
-    `<div data-tag-assignment-list></div>${compact ? editAction : actionBlock(editAction)}`,
+    `<div data-tag-assignment-list></div>${editAction}`,
     { title: tag.name, variant: 'q', className: 'tags-assignments-q' },
   ));
   if (!layer) return null;
   const edit = layer.querySelector('[data-tag-update]');
-  if (compact) moveDesktopQTool(edit,{compactHeader:true});
+  moveDesktopQTool(edit,{compactHeader:compact});
   const refresh = () => {
     if (!layer.isConnected) return;
     const assignments = tagAssignments(tag, currentSources());

@@ -8016,6 +8016,28 @@ try {
   await settingsH.waitFor({state:'detached'});
   assert.ok(await settingsPhone.locator('[data-v2-app].is-deck-open').isVisible());
   console.log('PASS: Mobile settings open on H, the top is fixed, five sections scroll and notifications use one grouped table');
+  await settingsPhone.setViewportSize({width:1280,height:900});
+  const settingsDesktop=settingsPhone.locator('[data-v2-workspace-surface] .settings-overview');
+  await settingsPhone.locator('[data-v2-root-item="settings"]').click();
+  const desktopTag=settingsDesktop.locator('[data-tag-chip="smoke-tag-keep"]');
+  await desktopTag.click();
+  const desktopTagAction=tagQ.locator('[data-v2-q-header] [data-tag-update]');
+  await desktopTagAction.waitFor({state:'visible'});
+  assert.equal(await tagQ.locator('[data-v2-q-body] [data-tag-update]').count(),0);
+  assert.ok(await desktopTagAction.evaluate(node=>{
+    const action=node.getBoundingClientRect();
+    const row=node.closest('.desktop-q-toolbar').getBoundingClientRect();
+    return action.width<row.width&&Math.abs(action.right-row.right)<1;
+  }), 'Desktop tag Edit is in the top toolbar at the right');
+  await tagQ.locator('[data-v2-q-close]').click();
+  await tagQ.waitFor({state:'detached'});
+  await settingsDesktop.locator('[data-settings-document-create]').click();
+  await documentEditor.locator('[name="documentTitle"]').fill('Проверка десктопа');
+  await documentEditor.locator('[name="documentText"]').fill('Без сохранения');
+  await saveDocument.waitFor({state:'visible'});
+  assert.equal(await documentEditor.locator('[data-v2-z-body] [data-new-document-save]').count(),0);
+  await documentEditor.evaluate(node=>node.v2Close());
+  console.log('PASS: document Save and existing tag Edit use the header at both widths');
   await settingsPhone.close();
   assert.equal(errors.length,0,errors.join('\n'));
 } finally {await browser.close();}
