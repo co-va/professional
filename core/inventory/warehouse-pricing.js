@@ -214,3 +214,9 @@ export function purchasePeriods(facts){
   return result.map((fact,i)=>({...fact,effectiveTo:result[i+1]?.effectiveFrom||null}));
 }
 export const purchaseAt=(history,date)=>history.filter(row=>row.effectiveFrom<=date).at(-1)||null;
+
+// Only new/corrected expenses use the fallback. It does not insert a
+// fictitious price period or mutate the price already saved for a movement.
+export function priceForExpenseAt(history,date,current=()=>null){
+  return purchaseAt(history,date)??current()??history.at(-1)??null;
+}

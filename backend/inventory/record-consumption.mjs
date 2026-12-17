@@ -1,3 +1,5 @@
+import {priceForExpenseAt} from '../../core/inventory/warehouse-pricing.js';
+import {currentStockAmount} from '../../core/inventory/consumption-group-totals.js';
 import { zonedDateTimeToDate } from '../../core/time/zone.js';
 import { canonicalInventoryUnit, stockQuantityForUnit } from './stock-movement-quantity.mjs';
 import {projectConsumptionGroups} from './consumption-group-plan.mjs';
@@ -12,16 +14,18 @@ const key=(procedureId,itemId)=>JSON.stringify([procedureId,itemId]);
 // these conversions until the existing movement owner is removed, not as
 // an alternate pricing calculator for stock cards.
 
-function datedRate(periods,visitDay) {
-  let chosen=null;
-  for (const row of arr(periods)) {
-    const date=day(row.effectiveFrom);
-    if(!date||date>visitDay||row.unitCost==null||chosen&&date<=chosen.date)continue;
-    const value=Number(row.unitCost);
-    if(!Number.isFinite(value)||value<0)throw Error('Некорректная сохранённая себестоимость.');
-    chosen={date,value};
-  }
-  return chosen?.value??null;
+function expenseRate(item,visitDay) {
+  const valid=arr(item.unitCostPeriods).flatMap(row=>{
+    const effectiveFrom=day(row.effectiveFrom);
+    if(!effectiveFrom||row.unitCost==null)return [];
+    const unitCost=Number(row.unitCost);
+    if(!Number.isFinite(unitCost)||unitCost<0)throw Error('Некорректная сохранённая себестоимость.');
+    return [{effectiveFrom,unitCost}];
+  }).sort((a,b)=>a.effectiveFrom.localeCompare(b.effectiveFrom));
+  return priceForExpenseAt(valid,visitDay,()=>{
+    const unitCost=currentStockAmount(item,1);
+    return unitCost==null?null:{unitCost};
+  })?.unitCost??null;
 }
 
 // Norms are a separate estimate. They never create movements on individual
@@ -56,7 +60,7 @@ export function planServiceGroupExpenses(facts,templates,phase){
   const stock=arr(facts.consumptionGroupStock).map(item=>({...item,
     balance:Number(item.balance||0)+(toBeRestored.get(item.itemId)||0)}));
   const amountOnVisit=(item,balance)=>{
-    const rate=datedRate(item.unitCostPeriods,visitDay);
+    const rate=expenseRate(item,visitDay);
     return rate==null?null:balance*rate;
   };
   const rates=new Map(projectConsumptionGroups({groups:[...active.values()],stock},amountOnVisit).groups
@@ -156,7 +160,7 @@ export function planRecordConsumption(facts,input,{phase}={}) {
     const item=items.get(itemId);
     if(delta>0&&(item.archivedAt||item.canConsume===false))throw Error('Товар недоступен для расхода: '+item.name);
     const group=changes.get(procedureId)??{out:[],returns:[]};
-    if(delta>0)group.out.push({itemId,quantity:delta,direction:'OUT',unitCost:datedRate(item.unitCostPeriods,visitDay)});
+    if(delta>0)group.out.push({itemId,quantity:delta,direction:'OUT',unitCost:expenseRate(item,visitDay)});
     else group.returns.push({itemId,quantity:-delta,direction:'IN',unitCost:old?.unitCost??null});
     changes.set(procedureId,group);
   }

@@ -1,7 +1,7 @@
 import { canonicalInventoryUnit, stockQuantityForUnit } from './stock-movement-quantity.js';
 import { currentWarehouseQuote, physicalPricingItem } from './warehouse-pricing.js';
 
-function currentStockAmount(item,balance) {
+export function currentStockAmount(item,balance) {
   const costUnit=physicalPricingItem(item)?.accountingUnit;
   if(!costUnit)return null;
   try {

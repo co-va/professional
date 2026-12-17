@@ -2,7 +2,7 @@ import {orderListDocument,orderListState} from './order-list-formation.js';
 import { apiRequest, getAuthToken } from '../auth.js';
 import { applyInventorySnapshot, applyInventoryPositionChanges, getInventoryItem, getInventoryItems, getInventoryCriteria, getInventorySnapshot, removeArchivedInventoryItems, setInventoryCriteriaCatalog } from './data.js';
 import { inventoryEndPosition } from './position-reorder-plan.js';
-import { catalogPurchaseFact, currentPurchaseFact, primaryPurchaseOffer, purchasePeriods, purchaseAt, quoteWarehousePurchase, warehouseToday } from './warehouse-pricing.js';
+import { catalogPurchaseFact, currentPurchaseFact, primaryPurchaseOffer, purchasePeriods, purchaseAt, priceForExpenseAt, quoteWarehousePurchase, warehouseToday } from './warehouse-pricing.js';
 
 const SERVER_ORDER_UNAVAILABLE = 'Сервер склада ещё не обновлён. Порядок не сохранён.';
 // Navigation can reuse an already confirmed stock read briefly. Mutation
@@ -869,18 +869,15 @@ export async function quoteInventoryConsumption(date,rows){
   if(getAuthToken()!==token)throw Error('Сеанс изменился.');
   const byId=new Map(snapshot.items.map(item=>[String(item.itemId),item]));
   const wanted=[...new Set(rows.map(row=>String(row.itemId)))].map(id=>byId.get(id)).filter(Boolean);
-  const histories=await loadPurchaseHistories(wanted,token),today=warehouseToday();
+  const histories=await loadPurchaseHistories(wanted,token);
   return rows.map(row=>{
     const item=byId.get(String(row.itemId));
     if(!item)return {...row,unitCost:null,amount:null,pricePeriod:null};
     const history=histories.get(String(row.itemId))||[];
-    const period=purchaseAt(history,date);
-    // A current manual/undated fact is valid for today's view only. It must
-    // never be retroactively assigned to an unknown date.
-    const purchase=period||(!history.length&&date===today?currentPurchaseFact(item):null);
+    const purchase=priceForExpenseAt(history,date,()=>currentPurchaseFact(item));
     const quote=quoteWarehousePurchase(item,purchase,row.quantity,row.unit);
     return {itemId:row.itemId,unit:quote.unit,unitCost:quote.unitCost,amount:quote.amount,
-      pricePeriod:period?{effectiveFrom:period.effectiveFrom,effectiveTo:period.effectiveTo,
-        counterpartyName:period.supplier,catalogFilename:period.catalogFilename}:null};
+      pricePeriod:purchase?.effectiveFrom?{effectiveFrom:purchase.effectiveFrom,effectiveTo:purchase.effectiveTo,
+        counterpartyName:purchase.supplier,catalogFilename:purchase.catalogFilename}:null};
   });
 }

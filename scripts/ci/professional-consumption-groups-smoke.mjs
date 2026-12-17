@@ -54,3 +54,17 @@ const [currentDyeProjection]=projectConsumptionGroups({groups:[{...dye,itemIds:[
 assert.equal(currentDyeProjection.averageUnitCost,completeDyes.averageUnitCost);
 assert.equal(currentDyeProjection.knownStockValue,2465);
 console.log('PASS stage and server group projection use one current and dated weighted format');
+
+import {priceForExpenseAt} from '../../core/inventory/warehouse-pricing.js';
+const datedPrices=[{effectiveFrom:'2026-03-01',unitCost:1.75},{effectiveFrom:'2026-06-01',unitCost:2.5}];
+assert.equal(priceForExpenseAt(datedPrices,'2026-04-01',()=>({unitCost:3})).unitCost,1.75);
+assert.equal(priceForExpenseAt(datedPrices,'2026-02-01',()=>({unitCost:3})).unitCost,3);
+assert.equal(priceForExpenseAt(datedPrices,'2026-02-01').unitCost,2.5);
+assert.equal(priceForExpenseAt([],'2026-02-01',()=>({unitCost:0})).unitCost,0);
+assert.equal(priceForExpenseAt([],'2026-02-01'),null);
+const futurePrices=products.map(item=>({...item,unitCostPeriods:[{effectiveFrom:'2026-03-01',unitCost:4}]}));
+const fallbackFacts={...facts,items:futurePrices,consumptionGroupStock:futurePrices};
+const fallbackPlan=plan([line('colour','c',20)],'posted',fallbackFacts);
+assert.equal(fallbackPlan.movements[0].lines[0].unitCost,4);
+assert.equal(fallbackPlan.recipe.consumptionGroupExpenses[0].unitCost,4);
+console.log('PASS new concrete and group expenses take the last known price only without an applicable period');
