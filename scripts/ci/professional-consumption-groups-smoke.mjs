@@ -103,3 +103,26 @@ const laterPrice=products.map(item=>({...item,unitCostPeriods:[{effectiveFrom:'2
 assert.equal(plan([line('colour','c',20)],'posted',{...correctedGroup,
   items:laterPrice,consumptionGroupStock:laterPrice}).recipe.consumptionGroupExpenses[0].amount,720);
 console.log('PASS a backdated catalog replaces the temporary price in a group expense for its period');
+
+
+import {catalogPurchaseFact,currentWarehousePurchase,purchasePeriods,quoteWarehousePurchase,warehouseExpensePurchase} from '../../core/inventory/warehouse-pricing.js';
+const datedTube={...tube(1000,85),itemId:'dated',primaryOfferId:'linked',
+  supplierOffers:[{offerId:'linked',counterpartyId:'supplier',catalogItemId:'row-1000',supplierSku:'10B',effectivePrice:null}]};
+const supplier={id:'supplier',name:'Поставщик'};
+const edition=(id,date,price)=>catalogPurchaseFact(datedTube,datedTube.supplierOffers[0],supplier,
+  {id,effectiveFrom:date},[{id:'row-'+price,supplierSku:'10B',effectivePrice:price}]);
+const baseline=edition('base','2026-03-01',1000);
+const next=edition('next','2026-05-01',1500);
+const earlier=edition('earlier','2026-01-01',500);
+const today='2026-04-01';
+const noHistory=warehouseExpensePurchase(datedTube,[],'2025-12-01',today);
+assert.equal(noHistory.purchasePrice,1000,'An empty offer price does not hide a known current price');
+assert.equal(warehouseExpensePurchase(datedTube,purchasePeriods([baseline,next]),'2026-02-01',today).purchasePrice,1000);
+const chronological=purchasePeriods([baseline,next,earlier]);
+assert.equal(currentWarehousePurchase(datedTube,chronological,today).purchasePrice,1000);
+assert.deepEqual(['2026-02-01','2026-04-01','2026-06-01'].map(date=>{
+  const purchase=warehouseExpensePurchase(datedTube,chronological,date,today);
+  return [purchase.catalogId,quoteWarehousePurchase(datedTube,purchase,8.5,'г').amount];
+}),[['earlier',50],['base',100],['next',150]]);
+assert.equal(quoteWarehousePurchase(datedTube,earlier,8.5,'г').stockQuantity,8.5);
+console.log('PASS dated catalog correction, source identity and shared current fallback');

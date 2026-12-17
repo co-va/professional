@@ -2,7 +2,7 @@ import {orderListDocument,orderListState} from './order-list-formation.js';
 import { apiRequest, getAuthToken } from '../auth.js';
 import { applyInventorySnapshot, applyInventoryPositionChanges, getInventoryItem, getInventoryItems, getInventoryCriteria, getInventorySnapshot, removeArchivedInventoryItems, setInventoryCriteriaCatalog } from './data.js';
 import { inventoryEndPosition } from './position-reorder-plan.js';
-import { catalogPurchaseFact, currentPurchaseFact, primaryPurchaseOffer, purchasePeriods, purchaseAt, priceForExpenseAt, quoteWarehousePurchase, warehouseToday } from './warehouse-pricing.js';
+import { catalogPurchaseFact, currentWarehousePurchase, primaryPurchaseOffer, purchasePeriods, warehouseExpensePurchase, quoteWarehousePurchase, warehouseToday } from './warehouse-pricing.js';
 
 const SERVER_ORDER_UNAVAILABLE = 'Сервер склада ещё не обновлён. Порядок не сохранён.';
 // Navigation can reuse an already confirmed stock read briefly. Mutation
@@ -858,7 +858,7 @@ export async function loadInventoryStockAnalytics(itemId){
   if(!item)throw Error('Товар недоступен.');
   const histories=await loadPurchaseHistories([item],token),today=warehouseToday();
   const purchaseHistory=histories.get(String(itemId))||[];
-  const currentPurchase=purchaseAt(purchaseHistory,today);
+  const currentPurchase=currentWarehousePurchase(item,purchaseHistory,today);
   const cost=quoteWarehousePurchase(item,currentPurchase);
   return {itemId:String(itemId),today,purchaseHistory,currentPurchase,unitCost:cost.unitCost,accountingUnit:cost.unit};
 }
@@ -879,10 +879,12 @@ export async function quoteInventoryConsumption(date,rows,pricing){
     const item=byId.get(String(row.itemId));
     if(!item)return {...row,unitCost:null,amount:null,pricePeriod:null};
     const history=histories.get(String(row.itemId))||[];
-    const purchase=priceForExpenseAt(history,date,()=>currentPurchaseFact(item));
+    const purchase=warehouseExpensePurchase(item,history,date);
     const quote=quoteWarehousePurchase(item,purchase,row.quantity,row.unit);
     return {itemId:row.itemId,unit:quote.unit,unitCost:quote.unitCost,amount:quote.amount,
       pricePeriod:purchase?.effectiveFrom?{effectiveFrom:purchase.effectiveFrom,effectiveTo:purchase.effectiveTo,
-        counterpartyName:purchase.supplier,catalogFilename:purchase.catalogFilename}:null};
+        counterpartyName:purchase.supplier,catalogFilename:purchase.catalogFilename,
+        counterpartyId:purchase.counterpartyId,catalogId:purchase.catalogId}:null};
   });
 }
+

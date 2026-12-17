@@ -473,7 +473,7 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
         {title:'Себестоимость',variant:'q',surface:'app'}));
       source?.querySelector('[data-record-expense-catalog]')?.addEventListener('click',()=>{
         source.v2Close?.();
-        void import('../inventory/counterparties.js').then(({openDatedCatalog})=>openDatedCatalog(period.counterpartyId,period.catalogId,{supplierName:period.counterpartyName,onSaved:()=>{costSignature='';requestCosts();}})).catch(cause=>openNotice({title:'Каталог',message:text(cause?.message)}));
+        void import('../inventory/counterparties.js').then(({openDatedCatalog})=>openDatedCatalog(period.counterpartyId,period.catalogId,{supplierName:period.counterpartyName,onSaved:()=>{pricingRequest=null;costSignature='';requestCosts();}})).catch(cause=>openNotice({title:'Каталог',message:text(cause?.message)}));
       });
       return;
     }
@@ -652,3 +652,4 @@ export function openRecordConsumptionEditor(record, services = [], { onSaved = (
   render();
   return layer;
 }
+

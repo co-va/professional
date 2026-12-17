@@ -1,4 +1,5 @@
 import { canonicalInventoryUnit, stockQuantityForUnit } from './stock-movement-quantity.js';
+import { currentPurchaseFact, primaryPurchaseOffer } from './warehouse-pricing.js';
 import { offerPrice, offerUnitPrice } from './supplier-offer-pricing.js';
 import { inventoryStockBalanceInThresholdUnits, isWeighedInventoryItem } from './completeness.js';
 
@@ -35,18 +36,13 @@ function asArray(value) {
 
 // Procurement display belongs to Professional. Core sends store facts:
 // a confirmed offer quote and the optional entered reference. It does not choose the card value.
-const purchaseValue=value=>{
-  if(value==null||value==='')return null;
-  const price=Number(String(value).replace(',','.'));
-  return Number.isFinite(price)&&price>=0?price:null;
-};
 export function resolveInventoryPurchaseDisplay(item) {
-  const offer=asArray(item.supplierOffers).find(row=>row.isActive!==false&&row.offerId===item.primaryOfferId);
-  const quote=purchaseValue(offer?.effectivePrice);
-  const reference=purchaseValue(item.referencePrice);
-  return {...item,basePrice:quote??(reference==null?null:Math.round((reference+Number.EPSILON)*10000)/10000),
-    basePriceSource:quote!=null?'primary-offer':reference!=null?'reference':'unset',
-    primarySupplier:offer?.supplier||''};
+  const purchase=currentPurchaseFact(item);
+  const fromOffer=purchase?.sourceId!=null;
+  const basePrice=!purchase?null:fromOffer?purchase.purchasePrice:Math.round((purchase.purchasePrice+Number.EPSILON)*10000)/10000;
+  return {...item,basePrice,
+    basePriceSource:fromOffer?'primary-offer':purchase?'reference':'unset',
+    primarySupplier:primaryPurchaseOffer(item)?.supplier||''};
 }
 // Derive the warehouse-only view from inventory facts. The previous Core
 // response already included these properties: preserve its explicit values
