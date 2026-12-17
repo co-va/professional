@@ -7760,21 +7760,26 @@ try {
   console.log('PASS: Stock saves 100 g for two rows with different units, keeps tare/balances, and recovers a lost save response');
   await stockPhonePage.close();
   mobileSettingsFixture=true;
-  await page.setViewportSize({width:390,height:844});
-  await page.goto(new URL('#settings',target).href,{waitUntil:'domcontentloaded'});
-  await page.reload({waitUntil:'domcontentloaded'});
-  const settingsH=page.locator('[data-v2-settings-h]');
+  const settingsPhone=await browser.newPage({serviceWorkers:'block',viewport:{width:390,height:844}});
+  await installLocalUuid(settingsPhone);
+  await settingsPhone.addInitScript(()=>localStorage.setItem('va-tools.auth.token','preview-smoke-synthetic-token'));
+  await settingsPhone.route('**/*',routeFixture);
+  settingsPhone.on('pageerror',e=>errors.push(e.message));
+  await settingsPhone.goto(target,{waitUntil:'domcontentloaded'});
+  await settingsPhone.locator('[data-journal-view]').first().waitFor({state:'visible',timeout:20000});
+  await settingsPhone.evaluate(()=>{location.hash='settings';});
+  const settingsH=settingsPhone.locator('[data-v2-settings-h]');
   const mobileCards=settingsH.locator('[data-settings-h-scroll] .settings-overview-card');
   await mobileCards.first().waitFor({state:'visible'});
   assert.deepEqual(await mobileCards.evaluateAll(nodes=>nodes.map(node=>node.dataset.settingsSectionOwner)),
     ['online-booking','integrations','notifications','tags','documents']);
   assert.ok(await settingsH.evaluate(node=>!node.closest('[data-v2-z]')&&Boolean(node.parentElement.querySelector('[data-v2-front][hidden]'))));
   assert.ok(await mobileCards.evaluateAll(nodes=>nodes.every((node,i)=>!i||node.getBoundingClientRect().top>nodes[i-1].getBoundingClientRect().bottom)));
-  const hBefore=(await page.locator('[data-v2-header]').boundingBox()).y;
+  const hBefore=(await settingsPhone.locator('[data-v2-header]').boundingBox()).y;
   const settingsScroll=settingsH.locator('[data-settings-h-scroll]');
   await settingsScroll.evaluate(node=>{node.scrollTop=node.scrollHeight;});
   assert.ok(await settingsScroll.evaluate(node=>node.scrollTop>0&&node.scrollWidth<=node.clientWidth+1));
-  assert.equal((await page.locator('[data-v2-header]').boundingBox()).y,hBefore);
+  assert.equal((await settingsPhone.locator('[data-v2-header]').boundingBox()).y,hBefore);
   assert.ok(await settingsH.getByRole('button',{name:'Назад',exact:true}).isVisible());
   await settingsH.locator('[data-settings-tile="notifications"]').click();
   const settingsNotice=settingsH.locator('[data-settings-panel="notifications"]');
@@ -7786,8 +7791,9 @@ try {
   await settingsNotice.waitFor({state:'hidden'});
   await settingsH.getByRole('button',{name:'Назад',exact:true}).click();
   await settingsH.waitFor({state:'detached'});
-  assert.ok(await page.locator('[data-v2-app].is-deck-open').isVisible());
+  assert.ok(await settingsPhone.locator('[data-v2-app].is-deck-open').isVisible());
   console.log('PASS: Mobile settings open on H, the top is fixed, five sections scroll and notifications use one grouped table');
+  await settingsPhone.close();
   assert.equal(errors.length,0,errors.join('\n'));
 } finally {await browser.close();}
 
