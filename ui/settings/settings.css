@@ -281,7 +281,7 @@
 }
 .v2-app--workspace:has([data-v2-settings-h])>.v2-layer-portal .v2-layer--bottom
 :is([data-telegram-integration-form],[data-email-integration-form],[data-tag-form])>.ui-button[type="submit"]{
-  width:auto;max-width:100%;justify-self:end;margin-inline:0;
+  justify-self:end;margin-inline:0;
 }
 .settings-notification-grouped>.ui-data-table{overflow:hidden}
 .settings-notification-grouped table{width:100%;table-layout:fixed}

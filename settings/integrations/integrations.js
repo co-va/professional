@@ -125,7 +125,7 @@ function emailActionError(error, connected) {
   return connected ? 'Не удалось отключить почту. Повторите действие.' : 'Не удалось подключить почту. Повторите действие.';
 }
 
-function telegramXContent(state = {}) {
+function telegramXContent(state = {}, { compact = false } = {}) {
   const connected = Boolean(state?.connected);
   const bot = String(state?.botUsername || '').trim();
   const help = infoUI('', {
@@ -143,12 +143,12 @@ function telegramXContent(state = {}) {
       ${connected
         ? field({ label: 'Telegram-бот', name: 'telegramBot', value: bot || 'Бот подключён', disabled: true })
         : field({ label: 'Токен Telegram-бота', name: 'telegramBotToken', type: 'password', placeholder: 'Вставьте токен из BotFather', autocomplete: 'off' })}
-      ${button(connected ? 'Отключить' : 'Подключить', { type: 'submit', data: 'data-telegram-action', variant: connected ? 'danger' : '', disabled: !connected })}
+      ${button(connected ? 'Отключить' : 'Подключить', { type: 'submit', className: compact ? 'ui-button--content-width' : '', data: 'data-telegram-action', variant: connected ? 'danger' : '', disabled: !connected })}
       <div class="muted" data-telegram-integration-status aria-live="polite"></div>
     </form>`;
 }
 
-function emailXContent(state = {}) {
+function emailXContent(state = {}, { compact = false } = {}) {
   const connected = Boolean(state?.connected);
   const help = infoUI('', {
     actionOnly: true,
@@ -162,7 +162,7 @@ function emailXContent(state = {}) {
   return `<div class="modal-title modal-title--action"><h2>Email</h2>${help}</div>
     <form class="form-grid" data-email-integration-form>
       ${field({ label: 'Рабочая почта', name: 'workingEmail', type: 'email', value: email, placeholder: 'name@example.ru', autocomplete: 'email', disabled: connected })}
-      ${button(connected ? 'Отключить' : 'Подключить', { type: 'submit', data: 'data-email-action', variant: connected ? 'danger' : '', disabled: !connected && !email })}
+      ${button(connected ? 'Отключить' : 'Подключить', { type: 'submit', className: compact ? 'ui-button--content-width' : '', data: 'data-email-action', variant: connected ? 'danger' : '', disabled: !connected && !email })}
       <div class="muted" data-email-integration-status aria-live="polite"></div>
     </form>`;
 }
@@ -280,7 +280,7 @@ function bindEmailX(layer, baseRoot, state = {}) {
 
 function openTelegram(root, state = null) {
   const resolved = state || { error: 'Загрузка' };
-  const layer = mountModal(document.body, modal(telegramXContent(resolved), { variant: 'x', title: 'Telegram', className: 'modal--form-sheet', xRole: 'editor' }));
+  const layer = mountModal(document.body, modal(telegramXContent(resolved, { compact: Boolean(root.closest('[data-v2-settings-h]')) }), { variant: 'x', title: 'Telegram', className: 'modal--form-sheet', xRole: 'editor' }));
   if (!layer) return null;
   bindTelegramX(layer, root, resolved);
   if (state) return layer;
@@ -290,7 +290,7 @@ function openTelegram(root, state = null) {
 
 function openEmail(root, state = null) {
   const resolved = state || { error: 'Загрузка' };
-  const layer = mountModal(document.body, modal(emailXContent(resolved), { variant: 'x', title: 'Email', className: 'modal--form-sheet', xRole: 'editor' }));
+  const layer = mountModal(document.body, modal(emailXContent(resolved, { compact: Boolean(root.closest('[data-v2-settings-h]')) }), { variant: 'x', title: 'Email', className: 'modal--form-sheet', xRole: 'editor' }));
   if (!layer) return null;
   bindEmailX(layer, root, resolved);
   if (state) return layer;

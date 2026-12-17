@@ -151,7 +151,7 @@ function openAssignmentAction(tag, assignment, refresh) {
   return layer;
 }
 
-function openTagAssignments(tag, onSaved) {
+function openTagAssignments(tag, onSaved, { compact = false } = {}) {
   const layer = mountModal(document.body, modal(
     `<div data-tag-assignment-list></div>${actionBlock(button('Изменить ярлык', { data: 'data-tag-update' }))}`,
     { title: tag.name, variant: 'q', className: 'tags-assignments-q' },
@@ -182,7 +182,7 @@ function openTagAssignments(tag, onSaved) {
   };
   layer.querySelector('[data-tag-update]')?.addEventListener('click', () => {
     layer.v2Close?.();
-    openTagEditor({ existing: tag, onSaved });
+    openTagEditor({ existing: tag, onSaved, compact });
   });
   refresh();
   return layer;
@@ -197,10 +197,11 @@ function renderList(root) {
       const light=(0.299*(n>>16)+0.587*((n>>8)&255)+0.114*(n&255))>145;
       return '<button type="button" class="tag" data-tag-chip="'+escapeHtml(tag.id)+'" style="background:'+color+';color:'+(light?'#171819':'#fff')+'">'+escapeHtml(tag.name)+'</button>';
     }).join('')+'</div>'+(tags.length?'':'<p class="muted settings-tags-empty">Ярлыков пока нет</p>');
-    root.querySelector('[data-tag-add]')?.addEventListener('click',()=>openTagEditor({onSaved:()=>renderList(root)}));
+    const compact=Boolean(root.closest('[data-v2-settings-h]'));
+    root.querySelector('[data-tag-add]')?.addEventListener('click',()=>openTagEditor({onSaved:()=>renderList(root),compact}));
     root.querySelectorAll('[data-tag-chip]').forEach(control=>control.addEventListener('click',()=>{
       const tag=getTags().find(item=>item.id===control.dataset.tagChip);
-      if(tag)openTagAssignments(tag,()=>renderList(root));
+      if(tag)openTagAssignments(tag,()=>renderList(root),{compact});
     }));
     return;
   }
@@ -227,7 +228,7 @@ function renderList(root) {
   window.dispatchEvent(new CustomEvent('va-tools:v2-context-changed'));
 }
 
-export function openTagEditor({ existing = null, onSaved = () => {} } = {}) {
+export function openTagEditor({ existing = null, onSaved = () => {}, compact = false } = {}) {
   const desktop = isV2DesktopWorkspace(document.querySelector('.v2-app--workspace'));
   const title = existing ? 'Изменить ярлык' : 'Новый ярлык';
   const html = `<form class="compact-form" data-tag-form>
@@ -239,7 +240,7 @@ export function openTagEditor({ existing = null, onSaved = () => {} } = {}) {
       placeholder: 'Название ярлыка',
       required: true,
     })}
-    ${button('Сохранить', { type: 'submit', className:desktop?'settings-h-action':'' })}
+    ${button('Сохранить', { type: 'submit', className:desktop?'settings-h-action':compact?'ui-button--content-width':'' })}
   </form>`;
   const layer = mountModal(document.body, modal(html, {
     title,
