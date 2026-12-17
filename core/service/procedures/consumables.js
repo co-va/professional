@@ -145,8 +145,10 @@ export function normalizeProcedureGroupNorms(value = []) {
     const groupId = String(row?.groupId || '').trim();
     const quantity = number(row?.quantity);
     const unit = String(row?.unit || '').trim();
-    if (!groupId || seen.has(groupId) || !unit || !(quantity > 0))
-      throw new Error('Укажите количество расхода для каждой группы.');
+    if (!groupId || seen.has(groupId) || !unit)
+      throw new Error('Проверьте выбранную группу расхода.');
+    if (quantity != null && !(quantity > 0))
+      throw new Error('Расход должен быть больше нуля либо оставлен пустым.');
     seen.add(groupId);
     return { groupId, name: String(row.name || '').trim(), quantity, unit };
   });

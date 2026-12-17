@@ -135,3 +135,25 @@ assert.equal(fractionalRate.lines[0].unitCost,5.8824);
 assert.equal(fractionalRate.lines[0].amount,quoteWarehousePurchase(datedTube,earlier,170,'г').amount);
 assert.equal(fractionalRate.lines[0].amount,1000);
 console.log('PASS precise expense amount on screen and in the historical projection');
+
+import {readFileSync as readProcedureSource} from 'node:fs';
+const procedureSource=readProcedureSource(new URL('../../core/service/procedures/consumables.js', import.meta.url),'utf8');
+const numberStart=procedureSource.indexOf('const number =');
+const groupStart=procedureSource.indexOf('export function normalizeProcedureGroupNorms');
+const parseGroupNorms=new Function(
+  procedureSource.slice(numberStart,procedureSource.indexOf('const money =',numberStart))+
+  procedureSource.slice(groupStart,procedureSource.indexOf('export function openConsumablePicker',groupStart)).replace('export function','function')+
+  'return normalizeProcedureGroupNorms;'
+)();
+const shampooMarker={groupId:'shampoo',name:'Шампунь',unit:'г'};
+for (const quantity of [null,undefined,'',' ']) {
+  const saved=parseGroupNorms([{...shampooMarker,quantity}]);
+  assert.deepEqual(JSON.parse(JSON.stringify(saved)),[{...shampooMarker,quantity:null}]);
+}
+assert.deepEqual(parseGroupNorms([{...shampooMarker,quantity:'12'}]),[{...shampooMarker,quantity:12}]);
+assert.throws(()=>parseGroupNorms([{...shampooMarker,quantity:0}]));
+assert.throws(()=>parseGroupNorms([{...shampooMarker,quantity:-10}]));
+const markerFacts={...facts,procedureGroupNorms:[{procedureId:'cut',norms:[{...shampooMarker,quantity:null}]}]};
+assert.deepEqual(plan([],'posted',markerFacts).recipe.consumptionGroupExpenses,[]);
+assert.deepEqual(plan([],'posted',markerFacts).movements,[]);
+console.log('PASS group selection survives with no quantity and does not change stock');
