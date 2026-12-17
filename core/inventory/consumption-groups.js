@@ -247,9 +247,11 @@ function openGroupEditor(current, onSaved) {
       (quantityPartial||valuePartial?'<small class="ui-list__secondary">Не все данные доступны. * Сумма по известным данным.</small>':'');
     const estimated = current?.estimatedUse>0 && current.estimatedBalance!=null
       ? '<tfoot><tr><td colspan="3">'+escapeHtml('Расчётный остаток: '+quantityText(current.estimatedBalance)+' '+current.unit)+'</td></tr></tfoot>' : '';
+    const rowText = (row,value) => row.item && itemBalance(row.item)===0
+      ? '<span class="ui-list__secondary">'+escapeHtml(value)+'</span>' : escapeHtml(value);
     selected.innerHTML = rows.length ? totals+'<div data-v2-body-scrollport>'+inventoryTable(rows,[
-      {key:'name',label:'Наименование',render:row=>escapeHtml(row.label)},
-      {key:'balance',label:'Остаток',narrow:true,width:80,render:row=>escapeHtml(itemBalanceLabel(row.item))},
+      {key:'name',label:'Наименование',render:row=>rowText(row,row.label)},
+      {key:'balance',label:'Остаток',narrow:true,width:80,render:row=>rowText(row,itemBalanceLabel(row.item))},
       {key:'actions',label:'',narrow:true,width:44,render:row=>compactButton({kind:'remove',
         data:'data-consumption-group-remove="'+escapeHtml(row.id)+'"',aria:'Убрать '+row.label})},
     ],'Состав группы',{columnLayout:true,headerless:true}).replace('</table>',estimated+'</table>')+'</div>' : emptyState('Пустой список');
