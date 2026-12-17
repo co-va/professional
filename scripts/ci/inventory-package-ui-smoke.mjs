@@ -296,7 +296,7 @@ assert.equal(screenshot.reduce((sum,row)=>sum+(row.quantity??0),0),204);
 assert.equal(screenResult.get('0'),523.2);
 assert.equal(screenResult.get('1'),null);
 assert.notEqual(screenResult.get('0'),43520,'Old package amount must not appear in the editor');
-assert.match(recordSource,/quoteInventoryConsumption\(date,rows\)/);
+assert.match(recordSource,/quoteInventoryConsumption\(date,rows,pricing\)/);
 assert.doesNotMatch(recordSource,/procedureConsumableSummary\(|getInventoryMovements\(|cost-repair\//);
 console.log('PASS: confirmed Core rate only, saved server amounts, dated quote, 180 g and 204 g partial recipe, no purchase-price substitution');
 
