@@ -1,3 +1,5 @@
+import {offerPrice} from './supplier-offer-pricing.js';
+
 // Professional owns the read projection. Core supplies original catalog and
 // physical facts. The rational domain arithmetic is moved from the existing
 // warehouse candidate, not reconstructed from Core's saved cost rates.
@@ -104,10 +106,17 @@ function convertStockQuantity(item,value,from,to=stockUnit(item),{wholeReceipt=f
   if(target==='шт.'&&stockUnit(item)==='шт.'&&!isWhole(result))throw Error('Штучный товар нельзя расходовать частично.');
   return quantity(result);
 }
-// A purchase fact is the only monetary input. The card contains no price.
+// One price-per-unit calculation for raw receipts and dated catalog facts.
+function exactReceiptRate(purchasePrice,contents){
+  const amount=nonnegative(purchasePrice);
+  return amount&&contents?.n>ZERO?divide(amount,contents):null;
+}
+export function warehouseReceiptUnitCost(purchasePrice,contents){
+  const rate=exactReceiptRate(purchasePrice,positive(contents));
+  return rate?money(rate):null;
+}
 function exactStockRate(item,purchase){
-  const amount=nonnegative(purchase?.purchasePrice),f=factor(item,purchase?.receiptUnit);
-  return amount&&f?divide(amount,f):null;
+  return exactReceiptRate(purchase?.purchasePrice,factor(item,purchase?.receiptUnit));
 }
 function calculateStockPrice(item,purchase){
   const rate=exactStockRate(item,purchase);
@@ -168,7 +177,8 @@ export function currentPurchaseFact(item){
   const receiptUnit=warehouseReceiptUnit(item);
   if(!['шт.','уп.'].includes(receiptUnit))return null;
   const offer=primaryPurchaseOffer(item);
-  const purchasePrice=item.primaryOfferId?nonneg(offer?.effectivePrice):nonneg(item.referencePrice);
+  const effective=offer&&(Object.hasOwn(offer,'effectivePrice')?offer.effectivePrice:offerPrice(offer));
+  const purchasePrice=item.primaryOfferId?nonneg(effective):nonneg(item.referencePrice);
   if(purchasePrice==null)return null;
   return {purchasePrice,receiptUnit,supplier:offer?.supplier||null,counterpartyId:offer?.counterpartyId||null,
     effectiveFrom:null,sourceId:offer?.catalogItemId||offer?.offerId||null};
@@ -211,3 +221,9 @@ export function purchasePeriods(facts){
   return result.map((fact,i)=>({...fact,effectiveTo:result[i+1]?.effectiveFrom||null}));
 }
 export const purchaseAt=(history,date)=>history.filter(row=>row.effectiveFrom<=date).at(-1)||null;
+
+// Only new/corrected expenses use the fallback. It does not insert a
+// fictitious price period or mutate the price already saved for a movement.
+export function priceForExpenseAt(history,date,current=()=>null){
+  return purchaseAt(history,date)??current()??history.at(-1)??null;
+}

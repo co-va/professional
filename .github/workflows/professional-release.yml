@@ -27,7 +27,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$HEAD_REPO" = "$GITHUB_REPOSITORY"
-          if [ "$HEAD_BRANCH" != staging ] && [ "$HEAD_BRANCH" != release/same-order-line-stages ]; then
+          if [ "$HEAD_BRANCH" != staging ] && [ "$HEAD_BRANCH" != release/same-order-line-stages ] && [ "$HEAD_BRANCH" != release/warehouse-cost-periods ]; then
             test "$PR_NUMBER" = 59
             test "$HEAD_BRANCH" = release/journal-20261208
           fi
@@ -61,6 +61,17 @@ jobs:
           set -euo pipefail
           git merge-base --is-ancestor "$BASE_SHA" "$HEAD_SHA"
           expected="$(printf '%s\n' '.github/workflows/professional-release.yml' 'backend/inventory/order-disposition.mjs' 'core/inventory/order-list-formation.js' 'core/inventory/orders.js' 'core/inventory/service.js' 'scripts/ci/inventory-invoice-prices-smoke.mjs' 'scripts/ci/inventory-order-carryover-smoke.mjs' 'scripts/ci/inventory-purchase-order-smoke.mjs' 'scripts/ci/order-disposition-smoke.mjs' 'scripts/ci/order-list-formation-smoke.mjs' 'scripts/guard-shared-ui.mjs' 'scripts/verify-preview-browser.mjs' 'ui/inputs/keyboard-runtime.js' 'ui/lists/inline-editor.js' 'ui/selection/segment-control.css' 'ui/v2/v2.css' | LC_ALL=C sort)"
+          actual="$(git diff --name-only --no-renames "$BASE_SHA" "$HEAD_SHA" | LC_ALL=C sort)"
+          test "$actual" = "$expected"
+      - name: Verify the warehouse cost release contains only pricing and group files
+        if: github.event_name == 'pull_request' && github.head_ref == 'release/warehouse-cost-periods'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          git merge-base --is-ancestor "$BASE_SHA" "$HEAD_SHA"
+          expected="$(printf '%s\n' '.github/workflows/professional-release.yml' '.github/workflows/warehouse-cost-release.yml' 'Dockerfile' 'backend/inventory/consumption-group-plan.mjs' 'backend/inventory/record-consumption.mjs' 'backend/inventory/record-stock-plan-route.mjs' 'backend/inventory/warehouse-timeline-plan.mjs' 'core/inventory/consumption-group-totals.js' 'core/inventory/consumption-groups.js' 'core/inventory/inventory.js' 'core/inventory/service.js' 'core/inventory/stock-item-editor.js' 'core/inventory/warehouse-pricing.js' 'core/records/consumables.js' 'scripts/ci/inventory-package-ui-smoke.mjs' 'scripts/ci/professional-consumption-groups-smoke.mjs' 'ui/modals/index.js' 'ui/modals/modal.css' 'ui/selectors/action-dropdown.js' 'ui/v2/v2.css' 'ui/v2/z-layout.js' | LC_ALL=C sort)"
           actual="$(git diff --name-only --no-renames "$BASE_SHA" "$HEAD_SHA" | LC_ALL=C sort)"
           test "$actual" = "$expected"
       - uses: actions/setup-node@v4

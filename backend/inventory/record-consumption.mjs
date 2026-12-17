@@ -1,5 +1,8 @@
+import {priceForExpenseAt} from '../../core/inventory/warehouse-pricing.js';
+import {currentStockAmount} from '../../core/inventory/consumption-group-totals.js';
 import { zonedDateTimeToDate } from '../../core/time/zone.js';
 import { canonicalInventoryUnit, stockQuantityForUnit } from './stock-movement-quantity.mjs';
+import {projectConsumptionGroups} from './consumption-group-plan.mjs';
 
 const arr=value=>Array.isArray(value)?value:[];
 const obj=value=>value&&typeof value==='object'&&!Array.isArray(value)?value:{};
@@ -11,16 +14,79 @@ const key=(procedureId,itemId)=>JSON.stringify([procedureId,itemId]);
 // these conversions until the existing movement owner is removed, not as
 // an alternate pricing calculator for stock cards.
 
-function datedRate(periods,visitDay) {
-  let chosen=null;
-  for (const row of arr(periods)) {
-    const date=day(row.effectiveFrom);
-    if(!date||date>visitDay||row.unitCost==null||chosen&&date<=chosen.date)continue;
-    const value=Number(row.unitCost);
-    if(!Number.isFinite(value)||value<0)throw Error('Некорректная сохранённая себестоимость.');
-    chosen={date,value};
+function expenseRate(item,visitDay) {
+  const valid=arr(item.unitCostPeriods).flatMap(row=>{
+    const effectiveFrom=day(row.effectiveFrom);
+    if(!effectiveFrom||row.unitCost==null)return [];
+    const unitCost=Number(row.unitCost);
+    if(!Number.isFinite(unitCost)||unitCost<0)throw Error('Некорректная сохранённая себестоимость.');
+    return [{effectiveFrom,unitCost}];
+  }).sort((a,b)=>a.effectiveFrom.localeCompare(b.effectiveFrom));
+  return priceForExpenseAt(valid,visitDay,()=>{
+    const unitCost=currentStockAmount(item,1);
+    return unitCost==null?null:{unitCost};
+  })?.unitCost??null;
+}
+
+// Norms are a separate estimate. They never create movements on individual
+// inventory items. An explicit product (including used with no measure)
+// suppresses all norms for that procedure, not for the whole appointment.
+export function planServiceGroupExpenses(facts,templates,phase){
+  if(phase!=='posted'||!Array.isArray(facts.consumptionGroups)||!Array.isArray(facts.procedureGroupNorms))return [];
+  const events=arr(facts.events).slice().sort((a,b)=>text(a?.at).localeCompare(text(b?.at)));
+  let noShow=text(facts.record?.historicalVisit)==='Не пришёл';
+  if(['Отменил','Удалена'].includes(text(facts.record?.historicalAction))||events.some(e=>text(e?.type)==='cancelled'))return [];
+  for(const event of events){
+    const type=text(event?.type);
+    if(type==='no-show')noShow=true;
+    if(type==='arrived'||type==='attendance-cleared')noShow=false;
   }
-  return chosen?.value??null;
+  if(noShow)return [];
+  const explicit=new Set(templates.filter(t=>t.groups.some(g=>g.items.length)).map(t=>t.procedureId));
+  const serviceIds=new Set(arr(facts.record?.procedures).map(p=>text(p.id)));
+  const active=new Map(facts.consumptionGroups.filter(g=>!g.archivedAt).map(g=>[text(g.groupId),g]));
+  const visitDay=day(facts.record?.date);
+  const from=/^\d{2}:\d{2}$/.test(text(facts.record?.from))?text(facts.record.from):'12:00';
+  const date=zonedDateTimeToDate(visitDay+'T'+from,facts.timeZone);
+  const old=arr(facts.record?.consumptionGroupExpenses);
+  const toBeRestored=new Map();
+  for(const movement of arr(facts.movements)){
+    if(explicit.has(text(movement.procedureKey)))continue;
+    for(const line of arr(movement.lines)){
+      const id=text(line.item?.itemId),quantity=Number(line.quantity);
+      if(id&&Number.isFinite(quantity))toBeRestored.set(id,(toBeRestored.get(id)||0)+(line.direction==='OUT'?quantity:-quantity));
+    }
+  }
+  const stock=arr(facts.consumptionGroupStock).map(item=>({...item,
+    balance:Number(item.balance||0)+(toBeRestored.get(item.itemId)||0)}));
+  const amountOnVisit=(item,balance)=>{
+    const rate=expenseRate(item,visitDay);
+    return rate==null?null:balance*rate;
+  };
+  const rates=new Map(projectConsumptionGroups({groups:[...active.values()],stock},amountOnVisit).groups
+    .map(g=>[g.groupId,g.averageUnitCost]));
+  const seen=new Set(),rows=[];
+  for(const entry of facts.procedureGroupNorms.map(obj)){
+    const procedureId=text(entry.procedureId);
+    if(!serviceIds.has(procedureId)||explicit.has(procedureId))continue;
+    const saved=old.filter(row=>row.procedureId===procedureId);
+    // Keep the quantities and historical average attached to an already
+    // recorded group estimate when the service price list changes later.
+    const norms=saved.length?saved:arr(entry.norms);
+    for(const norm of norms.map(obj)){
+      const groupId=text(norm.groupId),group=active.get(groupId),identity=key(procedureId,groupId);
+      const unit=canonicalInventoryUnit(norm.unit),quantity=Math.round(Number(norm.quantity)*1000)/1000;
+      if(seen.has(identity)||!groupId||!unit||!(quantity>0)||quantity>=100000000||!group&&!saved.length)continue;
+      if(!saved.length&&canonicalInventoryUnit(group.unit)!==unit)continue;
+      seen.add(identity);
+      const matchingGroup=group&&canonicalInventoryUnit(group.unit)===unit;
+      const unitCost=(matchingGroup?rates.get(groupId):null)??(saved.length?norm.unitCost??null:null);
+      if(!date||!Number.isFinite(date.getTime()))throw Error('Дата записи не определена.');
+      rows.push({procedureId,groupId,name:text(saved.length?norm.name:group.name).slice(0,120),unit,quantity,unitCost,occurredAt:date.toISOString(),
+        amount:unitCost===null?null:Math.round(unitCost*quantity*100)/100});
+    }
+  }
+  return rows;
 }
 
 /** Professional's deterministic movement plan. The caller chooses when
@@ -69,8 +135,10 @@ export function planRecordConsumption(facts,input,{phase}={}) {
   }
   const note=phase==='reverse'||!Object.hasOwn(body,'note')?record.consumablesNote??'':body.note??'';
   if(typeof note!=='string')throw Error('Примечание должно быть текстом.');
+  const consumptionGroupExpenses=planServiceGroupExpenses(facts,templates,phase);
   const plan={stockVersion:facts.stockVersion,recordId:record.id,
-    recipe:phase==='reverse'?null:{templates,posted:phase==='posted'&&templates.length>0,note},movements:[]};
+    recipe:phase==='reverse'?null:{templates,posted:phase==='posted'&&(templates.length>0||consumptionGroupExpenses.length>0),note,
+      ...(Array.isArray(facts.procedureGroupNorms)?{consumptionGroupExpenses}:{})},movements:[]};
   if(phase==='draft')return plan;
   const previous=new Map(),when=new Map();
   for(const m of arr(facts.movements))for(const line of arr(m.lines)){
@@ -93,7 +161,7 @@ export function planRecordConsumption(facts,input,{phase}={}) {
     const item=items.get(itemId);
     if(delta>0&&(item.archivedAt||item.canConsume===false))throw Error('Товар недоступен для расхода: '+item.name);
     const group=changes.get(procedureId)??{out:[],returns:[]};
-    if(delta>0)group.out.push({itemId,quantity:delta,direction:'OUT',unitCost:datedRate(item.unitCostPeriods,visitDay)});
+    if(delta>0)group.out.push({itemId,quantity:delta,direction:'OUT',unitCost:expenseRate(item,visitDay)});
     else group.returns.push({itemId,quantity:-delta,direction:'IN',unitCost:old?.unitCost??null});
     changes.set(procedureId,group);
   }

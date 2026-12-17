@@ -1,0 +1,105 @@
+import assert from 'node:assert/strict';
+import {planRecordConsumption} from '../../backend/inventory/record-consumption.mjs';
+import {projectConsumptionGroups} from '../../backend/inventory/consumption-group-plan.mjs';
+
+const shampoo={groupId:'shampoo',name:'Шампуни',unit:'г',itemIds:['a','b']};
+const dye={groupId:'dye',name:'Краситель',unit:'г',itemIds:['c']};
+const products=[{itemId:'a',unit:'г',balance:600,unitCostPeriods:[{effectiveFrom:'2026-01-01',unitCost:2}]},
+  {itemId:'b',unit:'г',balance:400,unitCostPeriods:[{effectiveFrom:'2026-01-01',unitCost:3}]},
+  {itemId:'c',unit:'г',balance:100,unitCostPeriods:[{effectiveFrom:'2026-01-01',unitCost:5}]}];
+const facts={record:{id:'ci',date:'2026-02-01',from:'12:00',procedures:[{id:'cut'},{id:'colour'}]},
+  timeZone:'Europe/Moscow',stockVersion:'fixture',items:products,movements:[],
+  consumptionGroups:[shampoo,dye],consumptionGroupStock:products,procedureGroupNorms:[
+    {procedureId:'colour',norms:[{groupId:'shampoo',unit:'г',quantity:6},{groupId:'dye',unit:'г',quantity:50}]},
+    {procedureId:'cut',norms:[{groupId:'shampoo',unit:'г',quantity:120}]}]};
+const line=(procedureId,itemId,quantity,extra={})=>({procedureId,groups:[{items:[{itemId,quantity,unit:'г',...extra}]}]});
+const plan=(templates,phase='posted',f=facts)=>planRecordConsumption(f,{templates},{phase});
+const one=plan([line('colour','c',20)]);
+assert.deepEqual(one.movements.map(m=>[m.procedureKey,m.lines.map(l=>[l.itemId,l.quantity])]),[['colour',[['c',20]]]]);
+assert.deepEqual(one.recipe.consumptionGroupExpenses.map(g=>[g.procedureId,g.groupId,g.quantity,g.unitCost,g.amount]),
+  [['cut','shampoo',120,2.4,288]]);
+assert.equal(plan([line('colour','c',20),line('cut','a',null,{used:true})]).recipe.consumptionGroupExpenses.length,0);
+assert.deepEqual(plan([],'draft').recipe.consumptionGroupExpenses,[]);
+assert.equal(plan([], 'reverse').recipe,null);
+assert.equal(plan([], 'posted').recipe.posted,true);
+const repeated=plan([line('colour','c',20)],'posted',{...facts,record:{...facts.record,consumptionGroupExpenses:one.recipe.consumptionGroupExpenses},
+  procedureGroupNorms:facts.procedureGroupNorms.map(p=>({...p,norms:p.norms.map(n=>({...n,quantity:999}))}))});
+assert.equal(repeated.recipe.consumptionGroupExpenses[0].quantity,120);
+const [view]=projectConsumptionGroups({groups:[shampoo],stock:products,
+  estimates:one.recipe.consumptionGroupExpenses}).groups;
+assert.equal(view.physicalBalance,1000);
+assert.equal(view.estimatedBalance,880);
+assert.equal(view.estimatedUse,120);
+console.log('PASS per-procedure fallback, dated weighted cost, actual stock separation and repeat posting');
+
+import {consumptionGroupTotals} from '../../core/inventory/consumption-group-totals.js';
+const tube=(price,balance)=>({unit:'гр',receiptUnit:'шт.',consumeUnit:'г',grossWeight:100,tareWeight:15,
+  referencePrice:price,balance,baseUnitPrice:999});
+const pricedDyes=[tube(1075.25,85),tube(1389.75,85),tube(null,0)];
+const completeDyes=consumptionGroupTotals(pricedDyes,'г');
+assert.equal(completeDyes.quantity,170);
+assert.equal(completeDyes.averageUnitCost,14.5);
+assert.equal(completeDyes.pricePartial,false);
+const partialDyes=consumptionGroupTotals([...pricedDyes,tube(null,85),undefined],'г');
+assert.equal(partialDyes.quantity,255);
+assert.equal(partialDyes.averageUnitCost,14.5,'Unpriced grams cannot dilute the average');
+assert.equal(partialDyes.pricePartial,true);
+assert.equal(partialDyes.quantityPartial,true);
+const weightedDyes=consumptionGroupTotals([tube(1075.25,85),tube(1389.75,42.5)],'г');
+assert.ok(Math.abs(weightedDyes.averageUnitCost-(1075.25+1389.75/2)/127.5)<1e-8);
+assert.equal(consumptionGroupTotals([tube(0,85)],'г').averageUnitCost,0);
+console.log('PASS group cost shares stock-card purchase facts, uses mass weights and excludes unpriced grams from cost');
+const [currentDyeProjection]=projectConsumptionGroups({groups:[{...dye,itemIds:['first','second']}],
+  stock:pricedDyes.slice(0,2).map((item,i)=>({...item,itemId:['first','second'][i]}))}).groups;
+assert.equal(currentDyeProjection.averageUnitCost,completeDyes.averageUnitCost);
+assert.equal(currentDyeProjection.knownStockValue,2465);
+console.log('PASS stage and server group projection use one current and dated weighted format');
+
+import {priceForExpenseAt} from '../../core/inventory/warehouse-pricing.js';
+const datedPrices=[{effectiveFrom:'2026-03-01',unitCost:1.75},{effectiveFrom:'2026-06-01',unitCost:2.5}];
+assert.equal(priceForExpenseAt(datedPrices,'2026-04-01',()=>({unitCost:3})).unitCost,1.75);
+assert.equal(priceForExpenseAt(datedPrices,'2026-02-01',()=>({unitCost:3})).unitCost,3);
+assert.equal(priceForExpenseAt(datedPrices,'2026-02-01').unitCost,2.5);
+assert.equal(priceForExpenseAt([],'2026-02-01',()=>({unitCost:0})).unitCost,0);
+assert.equal(priceForExpenseAt([],'2026-02-01'),null);
+const futurePrices=products.map(item=>({...item,unitCostPeriods:[{effectiveFrom:'2026-03-01',unitCost:4}]}));
+const fallbackFacts={...facts,items:futurePrices,consumptionGroupStock:futurePrices};
+const fallbackPlan=plan([line('colour','c',20)],'posted',fallbackFacts);
+assert.equal(fallbackPlan.movements[0].lines[0].unitCost,4);
+assert.equal(fallbackPlan.recipe.consumptionGroupExpenses[0].unitCost,4);
+console.log('PASS new concrete and group expenses take the last known price only without an applicable period');
+
+import {planWarehouseTimeline} from '../../backend/inventory/warehouse-timeline-plan.mjs';
+const onArrival=planWarehouseTimeline({
+  item:{unit:'г',receiptUnit:'шт.',grossWeight:100,tareWeight:15,referencePrice:850},
+  today:'2026-03-01',expenseFacts:[
+    {id:'missing',recordDate:'2026-02-01',quantity:10,costKnown:false,unitCost:0,amount:0},
+    {id:'already-known',recordDate:'2026-02-01',quantity:10,costKnown:true,unitCost:8,amount:80},
+    {id:'genuine-zero',recordDate:'2026-02-01',quantity:10,costKnown:true,unitCost:0,amount:0},
+  ],
+});
+assert.deepEqual(onArrival.lines,[
+  {id:'missing',unitCost:10,amount:100},
+  {id:'already-known',unitCost:10,amount:100},
+  {id:'genuine-zero',unitCost:10,amount:100},
+]);
+const initiallyUnpriced={...facts,record:{...facts.record,consumptionGroupExpenses:[{
+  procedureId:'cut',groupId:'shampoo',name:'Шампуни',unit:'г',quantity:120,unitCost:null,amount:null,
+}]}};
+assert.equal(plan([line('colour','c',20)],'posted',initiallyUnpriced).recipe.consumptionGroupExpenses[0].amount,288);
+const historicalZero=planWarehouseTimeline({
+  item:{unit:'г',receiptUnit:'шт.',grossWeight:100,tareWeight:15,referencePrice:850},
+  today:'2026-03-01',periods:[{effectiveFrom:'2026-01-01',unitCost:0}],
+  expenseFacts:[{id:'confirmed-free',recordDate:'2026-02-01',quantity:10,costKnown:true,unitCost:0,amount:0}],
+});
+assert.equal(historicalZero.lines[0].unitCost,0);
+console.log('PASS current prices fill dates without a catalog, while a confirmed historical zero remains zero');
+
+const correctedGroup={...facts,record:{...facts.record,consumptionGroupExpenses:[{
+  procedureId:'cut',groupId:'shampoo',name:'Шампуни',unit:'г',quantity:120,unitCost:4,amount:480,
+}]}};
+assert.equal(plan([line('colour','c',20)],'posted',correctedGroup).recipe.consumptionGroupExpenses[0].amount,288);
+const laterPrice=products.map(item=>({...item,unitCostPeriods:[{effectiveFrom:'2026-03-01',unitCost:6}]}));
+assert.equal(plan([line('colour','c',20)],'posted',{...correctedGroup,
+  items:laterPrice,consumptionGroupStock:laterPrice}).recipe.consumptionGroupExpenses[0].amount,720);
+console.log('PASS a backdated catalog replaces the temporary price in a group expense for its period');
