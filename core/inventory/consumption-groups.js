@@ -12,6 +12,7 @@ import { createStockSelectionControls } from './inventory.js';
 import { inventoryDisplayBalance } from './stock-targets.js';
 import { canonicalInventoryUnit } from './stock-movement-quantity.js';
 import { consumptionGroupTotals } from './consumption-group-totals.js';
+import { stockTableStockUnitCost } from './stock-table-values.js';
 import { compactCheck } from '../../ui/selection/check-list.js';
 import { moveDesktopQTool } from '../../ui/v2/z-layout.js';
 import { openActionDropdown } from '../../ui/selectors/action-dropdown.js';
@@ -29,7 +30,12 @@ const UNIT_OPTIONS = [
 const text = value => String(value ?? '').trim();
 const quantityText = value => Number(value).toLocaleString('ru-RU', { maximumFractionDigits: 3 });
 const itemBalance = item => inventoryDisplayBalance(item);
-const itemBalanceLabel = item => item ? quantityText(itemBalance(item))+' '+(canonicalInventoryUnit(item.unit)||item.unit||'') : '—';
+const itemUnit = item => canonicalInventoryUnit(item.unit)||item.unit||'';
+const itemBalanceLabel = item => item ? quantityText(itemBalance(item))+' '+itemUnit(item) : '—';
+const itemCostLabel = item => {
+  const unit=itemUnit(item),rate=unit?stockTableStockUnitCost(item,unit):null;
+  return rate==null?'—':money(rate)+'/'+unit;
+};
 const balanceTotal = items => {
   const values=new Map();
   for(const item of items){
@@ -255,13 +261,14 @@ function openGroupEditor(current, onSaved) {
       '<output data-consumption-group-value aria-label="'+costLabel(summary)+'">'+
       escapeHtml(costSummary(summary,groupUnit))+'</output></div>';
     const estimated = current?.estimatedUse>0 && current.estimatedBalance!=null
-      ? '<tfoot><tr><td colspan="3">'+escapeHtml('Расчётный остаток: '+quantityText(current.estimatedBalance)+' '+current.unit)+'</td></tr></tfoot>' : '';
+      ? '<tfoot><tr><td colspan="4">'+escapeHtml('Расчётный остаток: '+quantityText(current.estimatedBalance)+' '+current.unit)+'</td></tr></tfoot>' : '';
     const rowText = (row,value) => row.item && itemBalance(row.item)===0
       ? '<span class="ui-list__secondary">'+escapeHtml(value)+'</span>' : escapeHtml(value);
     selected.innerHTML = rows.length ? totals+'<div data-v2-body-scrollport>'+inventoryTable(rows,[
       {key:'name',label:'Наименование',render:row=>rowText(row,row.label)},
       {key:'balance',label:'Остаток',narrow:true,width:80,render:row=>rowText(row,itemBalanceLabel(row.item))},
-      {key:'actions',label:'',narrow:true,width:44,render:row=>compactButton({kind:'remove',
+      {key:'price',label:'Себестоимость за единицу',narrow:true,width:92,render:row=>rowText(row,itemCostLabel(row.item))},
+      {key:'actions',label:'',narrow:true,width:36,render:row=>compactButton({kind:'remove',
         data:'data-consumption-group-remove="'+escapeHtml(row.id)+'"',aria:'Убрать '+row.label})},
     ],'Состав группы',{columnLayout:true,headerless:true}).replace('</table>',estimated+'</table>')+'</div>' : emptyState('Пустой список');
     const scrollport=selected.querySelector('[data-v2-body-scrollport]');
@@ -320,7 +327,7 @@ export function renderConsumptionGroups(root) {
     workspaceHeaderContext({
       title:'Группы расхода',
     }),
-    desktop?'':'<div class="ui-table-totals" data-table-totals-align="end"><output data-consumption-groups-count aria-live="polite"></output></div>',
+    desktop?'':'<div class="ui-table-totals" data-table-totals-align="start"><output data-consumption-groups-count aria-live="polite"></output></div>',
     '<div data-consumption-groups-list'+(desktop?' data-inventory-desktop-table':' data-stock-mobile-table-scroll data-v2-layer-gesture-ignore')+'></div>',
   ]);
   const host = root.querySelector('[data-consumption-groups-list]');

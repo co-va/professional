@@ -1612,6 +1612,7 @@ try {
   assert.equal(await consumptionGroupsTable.locator('thead').count(),0);
   const mobileGroupsCount=page.locator('[data-consumption-groups-count]:visible');
   assert.equal(await mobileGroupsCount.textContent(),'2 группы');
+  assert.equal(await mobileGroupsCount.evaluate(node=>getComputedStyle(node).textAlign),'start');
   const mobileOxides=consumptionGroupsTable.getByRole('row').filter({hasText:'Оксиды'});
   assert.equal(await mobileOxides.locator('td').count(),2);
   assert.match(await mobileOxides.locator('td').first().textContent(),/Оксиды.*2 позиции/);
@@ -1625,6 +1626,10 @@ try {
   const consumptionEditor=page.locator('.inventory-consumption-editor');
   await consumptionEditor.locator('[data-consumption-group-selected] table').waitFor();
   assert.equal(await consumptionEditor.locator('[data-consumption-group-selected] tbody tr').count(),2);
+  const positionRates=consumptionEditor.locator('[data-consumption-group-selected] [data-table-column="price"]:not(col)');
+  assert.deepEqual(await positionRates.allTextContents(),['16 ₽/г','—']);
+  const composition=consumptionEditor.locator('[data-consumption-group-selected] table');
+  assert.ok(await composition.evaluate(table=>table.parentElement.scrollWidth-table.parentElement.clientWidth<2),'Stock and unit cost fit without sideways scrolling');
   assert.equal(await consumptionEditor.locator('[data-consumption-group-count]').textContent(),'2 поз.');
   assert.equal(await consumptionEditor.getByText('Недоступная позиция',{exact:true}).count(),0);
   assert.equal(await consumptionEditor.locator('[data-consumption-group-remove="retired-no-longer-in-stock"]').count(),0);
@@ -1759,6 +1764,7 @@ try {
   await groupPicker.waitFor({state:'detached'});
   assert.equal(await groupBody.locator('tbody tr').count(),23);
   assert.equal(await groupBody.locator('[data-consumption-group-remove="smoke-dye-empty"]').count(),1);
+  assert.equal(await groupBody.locator('tbody tr').filter({has:page.locator('[data-consumption-group-remove="smoke-dye-0"]')}).locator('td[data-table-column="price"]').textContent(),'2 ₽/г');
   assert.equal(await groupBody.locator('thead').count(),0,'Group composition shows only rows');
   assert.equal(await groupBody.locator('[data-consumption-group-remove]').count(),23);
   const groupTotals=groupBody.locator('[data-consumption-group-totals]');

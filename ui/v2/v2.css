@@ -2190,6 +2190,7 @@
 /* Read-only totals use the same common count, anchored to the end of the row. */
 .v2-app--workspace .ui-table-totals[data-table-totals-align="edges"]>output:first-child{text-align:start;justify-items:start;padding-inline-start:0}
 .v2-app--workspace .ui-table-totals[data-table-totals-align="edges"]>output:last-child{text-align:end;justify-items:end;padding-inline-start:0}
+.v2-app--workspace .ui-table-totals[data-table-totals-align="start"]>output{text-align:start;justify-items:start}
 .v2-app--workspace .ui-table-totals[data-table-totals-align="end"]{justify-content:flex-end}
 .v2-app--workspace .ui-table-totals[data-table-totals-align="end"]>output{display:flex;flex:0 0 auto;width:auto;min-width:max-content;white-space:nowrap;justify-content:flex-end;padding:0;text-align:right;font-size:16px;font-weight:700;color:var(--text);line-height:20px}
 .v2-app--workspace [data-order-document-tools] .ui-header-actions{flex-wrap:nowrap}
@@ -2838,3 +2839,6 @@ html.keyboard-open{--ui-order-end-clearance:var(--v2-z-body-section-gap,20px)}
 /* The mobile group register fits both stock-table columns without a horizontal rail. */
 .v2-app--workspace [data-consumption-groups-list][data-stock-mobile-table-scroll] .ui-data-table{overflow:hidden}
 .v2-app--workspace [data-consumption-groups-list][data-stock-mobile-table-scroll] table{width:100%;min-width:0}
+
+.v2-app--workspace .inventory-consumption-editor [data-consumption-group-selected] .ui-data-table{overflow:hidden}
+.v2-app--workspace .inventory-consumption-editor [data-consumption-group-selected] table{width:100%;min-width:0;table-layout:fixed}
