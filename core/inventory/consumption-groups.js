@@ -1,6 +1,6 @@
 import {inventoryDesktop,inventoryDesktopHeader,inventoryDesktopFilter,inventoryDesktopSort,inventoryTable,inventoryRowButton,bindInventoryTableRows} from './desktop.js';
 import {
-  actionBlock, button, compactButton, emptyState, escapeHtml, field, headerControl,
+  actionBlock, button, compactButton, emptyState, escapeHtml, field,
   modal, mountModal, page, select, setV2ZHeaderRows, workspaceHeaderContext,
 } from '../../ui/ui.js';
 import { apiRequest } from '../auth.js';
@@ -140,7 +140,7 @@ function openGroupEditor(current, onSaved) {
       '<div data-consumption-group-selected></div>',
       '<div class="form-error" role="alert" data-consumption-group-error></div>',
     '</div>',
-    headerControl(escapeHtml(draft.unit),{data:'data-consumption-group-unit aria-haspopup="menu" aria-expanded="false"',aria:'Единица расхода: '+draft.unit}),
+    compactButton({kind:'text',symbol:draft.unit,data:'data-consumption-group-unit aria-haspopup="menu" aria-expanded="false"',aria:'Единица расхода: '+draft.unit}),
     compactButton({kind:'add',data:'data-consumption-group-pick aria-haspopup="menu" aria-expanded="false"',aria:'Добавить позиции'}),
     actionBlock(button('Применить', { data:'data-consumption-group-save' })),
   ].join('');
@@ -156,7 +156,6 @@ function openGroupEditor(current, onSaved) {
   const save = layer.querySelector('[data-consumption-group-save]');
   const actions = save?.closest('.modal-actions');
   moveDesktopQTool(unit,{compactHeader:true});
-  unit.classList.remove('desktop-q-action-slot');
   moveDesktopQTool(pick,{compactHeader:true});
   const movedSave = moveDesktopQTool(save,{compactHeader:true});
   // Keep the dialog's accessible name without duplicating the editable name.
@@ -181,7 +180,7 @@ function openGroupEditor(current, onSaved) {
       attributes:{'data-consumption-unit-choice':option.value,'aria-current':String(option.value===draft.unit)},
       action:()=>{
         draft.unit=option.value;
-        unit.querySelector('.header-control__content').textContent=option.label;
+        unit.textContent=option.label;
         unit.setAttribute('aria-label','Единица расхода: '+option.label);
         syncSave();
       },
@@ -195,11 +194,11 @@ function openGroupEditor(current, onSaved) {
     const rows=draft.itemIds.map(id=>({id,label:text(stock.get(id)?.shortName||stock.get(id)?.name)||'Недоступная позиция'}));
     const estimated = current?.estimatedUse>0 && current.estimatedBalance!=null
       ? '<tfoot><tr><td colspan="2">'+escapeHtml('Расчётный остаток: '+quantityText(current.estimatedBalance)+' '+current.unit)+'</td></tr></tfoot>' : '';
-    selected.innerHTML = inventoryTable(rows,[
+    selected.innerHTML = rows.length||estimated ? inventoryTable(rows,[
       {key:'name',label:'Позиция',render:row=>escapeHtml(row.label)},
-      {key:'actions',label:'',narrow:true,render:row=>compactButton({kind:'remove',
+      {key:'actions',label:'',narrow:true,width:44,render:row=>compactButton({kind:'remove',
         data:'data-consumption-group-remove="'+escapeHtml(row.id)+'"',aria:'Убрать '+row.label})},
-    ],'Состав группы',{columnLayout:true}).replace('</table>',estimated+'</table>');
+    ],'Состав группы',{columnLayout:true,headerless:true}).replace('</table>',estimated+'</table>') : '';
     syncSave();
   };
   selected.addEventListener('click', event => {

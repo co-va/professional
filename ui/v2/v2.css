@@ -2765,3 +2765,6 @@ html.keyboard-open{--ui-order-end-clearance:var(--v2-z-body-section-gap,20px)}
   display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal;overflow-wrap:anywhere;flex-shrink:0
 }
 .v2-app--workspace [data-photo-order-local] [data-stock-mobile-table-scroll] .stock-mobile-identity{justify-content:flex-start}
+
+/* Short values use the same compact footprint as neighbouring icon actions. */
+.v2-app--workspace .ui-compact-button--text{font-size:12px;line-height:1;white-space:nowrap}

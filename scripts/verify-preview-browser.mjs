@@ -1624,14 +1624,20 @@ try {
   const groupSave=groupHeader.locator('[data-consumption-group-save]');
   assert.equal(await consumptionEditor.locator('.v2-q-title').textContent(),'');
   assert.equal(await groupBody.getByText('Складские позиции',{exact:true}).count(),0);
-  assert.equal(await groupBody.locator('tbody tr').count(),0);
+  assert.equal(await groupBody.locator('table').count(),0,'An empty group has no table header or placeholder');
   assert.equal(await groupSave.isVisible(),false);
-  assert.ok((await unitButton.boundingBox()).width<100,'Unit is a compact header control');
+  const checkUnitBox=async()=>{
+    const [unitBox,plusBox]=await Promise.all([unitButton.boundingBox(),groupPickerButton.boundingBox()]);
+    for(const size of [unitBox.width,unitBox.height])assert.ok(size>=30&&size<=40,'Unit fits a standard compact square');
+    assert.ok(Math.abs((unitBox.y+unitBox.height/2)-(plusBox.y+plusBox.height/2))<2,'Unit and plus are on the same row');
+  };
+  await checkUnitBox();
   await unitButton.click();
   const unitMenu=page.getByRole('menu',{name:'Единица расхода',exact:true});
   await unitMenu.getByRole('menuitem',{name:'г',exact:true}).click();
   assert.equal(await unitButton.getAttribute('aria-label'),'Единица расхода: г');
   await groupSave.waitFor();
+  await checkUnitBox();
   await groupPickerButton.click();
   const brandsMenu=page.getByRole('menu',{name:'Производитель',exact:true});
   await brandsMenu.getByRole('menuitem',{name:'Тест',exact:true}).click();
@@ -1645,6 +1651,7 @@ try {
   await groupPicker.locator('[data-consumption-picker-apply]').click();
   await groupPicker.waitFor({state:'detached'});
   assert.equal(await groupBody.locator('tbody tr').count(),2);
+  assert.equal(await groupBody.locator('thead').count(),0,'Group composition shows only rows');
   await consumptionEditor.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await consumptionEditor.waitFor({state:'hidden'});
   console.log('PASS: Mobile consumption group uses the compact header, manufacturer menu and X table with multi-selection');
