@@ -3,8 +3,6 @@ import {
   actionBlock,
   button,
   compactButton,
-  compactAddButton,
-  compactRemoveButton,
   dataTable,
   modal,
   mountModal,
@@ -12,13 +10,14 @@ import {
   escapeHtml,
   field,
   formValidationMessage,
-  list,
   openNotice,
   select,
 } from '../../../ui/ui.js';
 import { openFinanceDeleteConfirmation, financeDesktop } from '../desktop.js';
 import { canUseCapability } from '../../access.js';
 import { desktopAvailableArticles, desktopArticleGroups, desktopArticleValues } from './classification.js';
+import { BULK_ICON } from '../../../ui/buttons/index.js';
+import { applyNestedTableHierarchy } from '../../../ui/page/page.js';
 import { moveDesktopQTool } from '../../../ui/v2/z-layout.js';
 import { getFinanceArticles, getFinanceArticleCatalog } from '../data.js';
 import { availableArticleDirectory, mechanismValueParents } from './article-view.js';
@@ -90,16 +89,11 @@ function parentOptions(items, currentId = '') {
   ];
 }
 
-function row(item) {
-  return {
-    overline: `${directionLabel(item.direction)} · ${economicLabel(item.economicType)}`,
-    title: `${'— '.repeat(item.depth)}${item.name}`,
-    secondary: '',
-    right: item.direction === 'IN' ? '+' : item.direction === 'OUT' ? '−' : '⇄',
-    interactive: !item.systemKey,
-    data: item.systemKey ? '' : `data-finance-article="${escapeHtml(item.articleId)}"`,
-    aria: item.systemKey ? item.name : `Открыть группу ${item.name}`,
-  };
+const cashGroupDirections = [{value:'IN',label:'Приход'},{value:'OUT',label:'Расход'}];
+function newCashGroup(items,name,direction) {
+  const parentKey=direction==='IN'?'INCOME_ROOT':direction==='OUT'?'EXPENSE_ROOT':'';
+  return {name,parentArticleId:parentKey?items.find(a=>a.systemKey===parentKey&&a.direction===direction)?.articleId||'':'',
+    direction,economicType:({IN:'OPERATING_REVENUE',OUT:'OPERATING_EXPENSE',TRANSFER:'TRANSFER'})[direction]};
 }
 
 function openArticleX(existing = null, onSaved = () => {}, getArticles = getFinanceArticles, desktop = false) {
@@ -108,7 +102,7 @@ function openArticleX(existing = null, onSaved = () => {}, getArticles = getFina
   const isSystem = Boolean(existing?.systemKey);
   const title = desktop&&existing?'Группа':existing?'Редактирование группы':'Новая группа';
   const direction = existing?.direction || 'OUT';
-  const desktopDirections=[{value:'IN',label:'Приход'},{value:'OUT',label:'Расход'}];
+  const desktopDirections=[...cashGroupDirections];
   // Legacy user-created transfer articles remain editable without silently changing their direction.
   if(existing?.direction==='TRANSFER')desktopDirections.push({value:'TRANSFER',label:'Транзакция'});
   const roots=new Set(items.filter(a=>['INCOME_ROOT','EXPENSE_ROOT'].includes(a.systemKey)).map(a=>a.articleId));
@@ -148,11 +142,13 @@ function openArticleX(existing = null, onSaved = () => {}, getArticles = getFina
     if(isSystem)return {name:existing.name,parentArticleId:existingParent,direction,economicType};
     const data=new FormData(form);
     const nextDirection=directionLocked?direction:String(data.get('direction')||'');
+    const name=String(data.get('articleName')||'').trim();
+    if(desktop&&!existing)return newCashGroup(items,name,nextDirection);
     let parentArticleId=String(data.get('parentArticleId')||'');
     if(desktop)parentArticleId=existing&&nextDirection===direction?existingParent:(items.find(a=>roots.has(a.articleId)&&a.direction===nextDirection)?.articleId||'');
     if(desktop&&existing&&nextDirection===direction&&!String(data.get('parentArticleId')||'')&&!existingParent)parentArticleId='';
     const nextEconomic=desktop?(directionLocked?economicType:({IN:'OPERATING_REVENUE',OUT:'OPERATING_EXPENSE',TRANSFER:'TRANSFER'})[nextDirection]):String(data.get('economicType')||'');
-    return {name:String(data.get('articleName')||'').trim(),parentArticleId,direction:nextDirection,economicType:nextEconomic};
+    return {name,parentArticleId,direction:nextDirection,economicType:nextEconomic};
   };
   const initial=JSON.stringify(read());
   let pending=false;
@@ -396,22 +392,69 @@ function openMechanismArticleX(article,onSaved,getArticles){
 // The DDS directory is a tool, not a navigation destination. The same Q
 // and compact X editor are used on desktop and mobile; persisted Core article
 // IDs and mutation rules are unchanged until the classification contract changes.
+// On the phone, use the same compact DataTable disclosure as stock.
+// Finance still owns classification and the editor for existing values.
+function renderMobileArticleTable(host, groups, expanded, {editing, draft, openRow, canOpen, saveDraft}) {
+  const columns = [
+    {key:'order',label:'№',narrow:true,sortable:false},
+    {key:'name',label:'Наименование',sortable:false,render:row=>'<span class="desktop-group-table-name">'+escapeHtml(row.name)+'</span>'},
+    {key:'values',label:'Кол-во',sortable:false},
+  ];
+  const section=groups.map((group,index)=>({
+    ...group,index,level:index===0?'manufacturer':index===1?'group':index===2?'value':'additional',
+    rows:group.values||[],
+  }));
+  host.innerHTML=dataTable({columns,rows:section.flatMap(group=>group.rows),caption:'Группы',compact:true,columnLayout:true});
+  applyNestedTableHierarchy(host,section,{
+    openGroup:group=>expanded.has(group.articleId),
+    onToggle:(group,open)=>open?expanded.add(group.articleId):expanded.delete(group.articleId),
+    decorateHeading:({group,tr,heading,count,details,summary})=>{
+      const order=tr.insertCell(0);
+      order.dataset.tableColumn='order';order.textContent=String(group.index+1);
+      heading.colSpan=1;heading.dataset.tableColumn='name';
+      count.dataset.tableColumn='values';
+      summary.style.paddingLeft='4px';
+      if(editing&&canOpen(group)){
+        const controls=host.ownerDocument.createElement('div');
+        controls.className='dds-group-heading-edit';
+        controls.append(details);
+        controls.insertAdjacentHTML('beforeend','<button type="button" class="desktop-group-table-name" data-finance-article="'+escapeHtml(group.articleId)+'" aria-label="'+escapeHtml('Изменить группу '+group.name)+'">'+escapeHtml(group.name)+'</button>');
+        summary.textContent='';summary.setAttribute('aria-label','Раскрыть '+group.name);
+        heading.append(controls);
+        controls.querySelector('[data-finance-article]').addEventListener('click',()=>openRow(group.articleId));
+      }
+    },
+  });
+  if(!draft)return;
+  const tr=host.querySelector('tbody').insertRow();
+  tr.dataset.tableGroupLevel='additional';
+  tr.insertCell().textContent=String(groups.length+1);
+  const cell=tr.insertCell();cell.colSpan=2;
+  cell.innerHTML='<form data-dds-group-draft novalidate>'+
+    field({label:'',name:'articleName',value:draft.name,placeholder:'Наименование',aria:'Наименование',required:true,maxlength:80})+
+    select({label:'',name:'direction',value:draft.direction,options:cashGroupDirections,aria:'Направление'})+'</form>';
+  cell.querySelector('form').addEventListener('submit',event=>{event.preventDefault();void saveDraft();});
+}
+
 export function openFinanceArticlesQ(root, {onSaved=()=>{}}={}) {
   const desktop=financeDesktop(root);
   const getArticles=()=>desktopAvailableArticles(getFinanceArticles(),canUseCapability);
   const getDirectory=()=>availableArticleDirectory(getFinanceArticleCatalog(),getArticles(),canUseCapability);
   const state={query:'',filters:articleFilters(),sort:'tree'};
-  const collapsed=new Set();
+  const collapsed=new Set(),expanded=new Set();
+  const addControl=compactButton({kind:'add',className:desktop?'v2-desktop-tool-primary':'',data:'data-add-finance-article title="Добавить группу"',aria:'Добавить группу'});
+  const counter='<output data-article-count aria-label="Количество групп" aria-live="polite"></output>';
   const layer=mountModal(root,modal(
-    (desktop?'':'<div class="form-grid"><div style="display:flex;align-items:center;gap:8px">'
+    (desktop?counter:'<div class="ui-header-query" data-article-query hidden>'
     +field({name:'articleSearch',type:'search',placeholder:'Поиск',autocomplete:'off',value:'',data:'data-article-search'})
     +compactButton({kind:'filter',data:'data-article-filter title="Фильтр" aria-haspopup="dialog" aria-pressed="false"'})
-    +compactButton({kind:'sort',data:'data-article-sort title="Сортировка" aria-haspopup="dialog" aria-pressed="false"'})
-    +'</div>')
-    +'<output data-article-count aria-label="Количество групп" aria-live="polite"></output>'
-    +'<div data-finance-article-list></div>'+(desktop?'':'</div>')
-    +compactButton({kind:'add',className:'v2-desktop-tool-primary',data:'data-add-finance-article title="Добавить группу"',aria:'Добавить группу'}),
-    {title:'Группы',variant:'q',surface:'app',...(desktop?{className:'desktop-service-groups-q'}:{})}
+    +compactButton({kind:'sort',data:'data-article-sort title="Сортировка" aria-haspopup="dialog" aria-pressed="false"'})+'</div>'
+    +'<div class="ui-table-totals">'+counter+addControl+'</div>')
+    +'<div data-finance-article-list></div>'
+    +(desktop?addControl:button(BULK_ICON,{variant:'secondary',data:'data-article-edit aria-pressed="false"',aria:'Редактор'})
+    +button('Сохранить',{className:'desktop-q-h-action',data:'data-article-header-save hidden'})
+    +'<p class="form-error" role="alert" data-article-directory-error hidden></p>'),
+    {title:'Группы',variant:'q',surface:'app',className:desktop?'desktop-service-groups-q':'dds-mobile-groups-q'}
   ));
   if(!layer)return null;
   const host=layer.querySelector('[data-finance-article-list]');
@@ -420,16 +463,38 @@ export function openFinanceArticlesQ(root, {onSaved=()=>{}}={}) {
   const filter=layer.querySelector('[data-article-filter]');
   const sort=layer.querySelector('[data-article-sort]');
   const add=layer.querySelector('[data-add-finance-article]');
-  moveDesktopQTool(add);
-  let busy=false,dispose=()=>{};
-  const syncDirectory=()=>{if(add)add.disabled=busy;host.querySelectorAll('[data-article-row-delete]').forEach(control=>control.disabled=busy);};
+  const edit=layer.querySelector('[data-article-edit]'),save=layer.querySelector('[data-article-header-save]');
+  const query=layer.querySelector('[data-article-query]'),error=layer.querySelector('[data-article-directory-error]');
+  if(desktop)moveDesktopQTool(add);
+  else for(const control of [edit,save])moveDesktopQTool(control,{compactHeader:true});
+  let busy=false,editing=false,draft=null,dispose=()=>{};
+  const syncDirectory=()=>{
+    if(add)add.disabled=busy||Boolean(draft);
+    if(edit){edit.disabled=busy;edit.setAttribute('aria-pressed',String(editing));}
+    if(query)query.hidden=!editing||Boolean(draft);
+    if(save){save.hidden=!draft;save.disabled=busy||!draft?.name.trim()||!cashGroupDirections.some(item=>item.value===draft.direction);}
+    host.querySelectorAll('[data-article-row-delete],[data-dds-group-draft] input,[data-dds-group-draft] button').forEach(control=>control.disabled=busy);
+  };
+  const draftError=message=>{if(error){error.textContent=message;error.hidden=!message;}};
+  async function saveDraft(){
+    if(!draft||busy)return;
+    const name=draft.name.trim(),direction=draft.direction;
+    if(!name||!cashGroupDirections.some(item=>item.value===direction))return;
+    busy=true;draftError('');syncDirectory();
+    try{
+      const result=await createFinanceArticle(newCashGroup(getArticles(),name,direction));
+      if(!result)throw new Error('Сервер не подтвердил сохранение группы.');
+      draft=null;changed();
+    }catch(cause){draftError(cause?.message||'Не удалось сохранить группу.');}
+    finally{busy=false;syncDirectory();}
+  }
   const deleteFromDirectory=id=>{
     const item=getArticles().find(a=>a.articleId===id);
     if(busy||!item||item.systemKey)return;
     confirmGroupRemoval({title:'Удалить группу?',message:articleRemovalMessage(item),onConfirm:async()=>{const fresh=getArticles().find(a=>a.articleId===id);if(busy||!fresh||fresh.systemKey)throw new Error('Группа недоступна для удаления.');busy=true;syncDirectory();try{return await archiveFinanceArticle(id);}finally{busy=false;syncDirectory();}},onSuccess:()=>changed()});
   };
   const openRow=id=>{
-    if(busy)return;
+    if(busy||draft)return;
     const mechanism=getDirectory()?.find(a=>a.articleId===id&&a.capability);
     if(mechanism){openMechanismArticleX(mechanism,changed,getArticles);return;}
     const item=getArticles().find(a=>a.articleId===id);if(item)openArticleX(item,changed,getArticles,true);
@@ -452,16 +517,38 @@ export function openFinanceArticlesQ(root, {onSaved=()=>{}}={}) {
       }:{});
       syncDirectory();return;
     }
-    host.innerHTML=rows.length?list({items:rows.map(a=>canonical?{title:a.name,secondary:a.values.map(v=>v.name).join(' · '),interactive:true,data:'data-finance-article="'+escapeHtml(a.articleId)+'"',aria:'Открыть группу '+a.name}:({...row(a),interactive:a.direction!=='TRANSFER'||!a.systemKey,data:a.direction==='TRANSFER'&&a.systemKey?'':'data-finance-article="'+escapeHtml(a.articleId)+'"'}))}):emptyState(items.length?'Группы не найдены':'Групп пока нет');
-    host.querySelectorAll('[data-finance-article]').forEach(control=>control.addEventListener('click',()=>{
-      openRow(control.dataset.financeArticle);
-    }));
+    if(!desktop&&(rows.length||draft)){
+      renderMobileArticleTable(host,canonical?rows:rows.map(group=>({...group,values:desktopArticleValues(items,group.articleId)})),expanded,{
+        editing:editing&&!draft,draft,openRow,saveDraft,canOpen:group=>canonical||!group.systemKey||group.direction!=='TRANSFER',
+      });
+    }else host.innerHTML=emptyState(items.length?'Группы не найдены':'Групп пока нет');
+    syncDirectory();
   };
   const changed=()=>{refresh();onSaved();};
   search?.addEventListener('input',()=>{state.query=search.value;refresh();});
   filter?.addEventListener('click',()=>{const directory=getDirectory();openArticleFilters(filter,directory|| (desktop?getArticles().filter(a=>!['INCOME_ROOT','EXPENSE_ROOT'].includes(a.systemKey)).map(a=>({...a,parentArticleId:['system-income','system-expense'].includes(a.parentArticleId)?'':a.parentArticleId})):getArticles()),state,refresh,desktop||Boolean(directory),Boolean(directory));});
   sort?.addEventListener('click',()=>openArticleSort(sort,state,refresh,desktop||Boolean(getDirectory())));
-  add?.addEventListener('click',()=>{if(!busy)openArticleX(null,changed,getArticles,true);});
+  edit?.addEventListener('click',()=>{
+    if(busy)return;
+    editing=!editing;draft=null;draftError('');
+    if(!editing){state.query='';state.filters=articleFilters();state.sort='tree';search.value='';}
+    refresh();
+  });
+  const readDraft=()=>{
+    const form=host.querySelector('[data-dds-group-draft]');
+    if(!draft||!form)return;
+    draft.name=form.elements.articleName.value;draft.direction=form.elements.direction.value;
+    syncDirectory();
+  };
+  host.addEventListener('input',readDraft);
+  host.addEventListener('change',readDraft);
+  save?.addEventListener('click',()=>{readDraft();void saveDraft();});
+  add?.addEventListener('click',()=>{
+    if(busy||draft)return;
+    if(desktop){openArticleX(null,changed,getArticles,true);return;}
+    editing=true;draft={name:'',direction:'OUT'};refresh();
+    host.querySelector('[name="articleName"]')?.focus();
+  });
   const close=layer.v2Close?.bind(layer);
   if(close)layer.v2Close=()=>{if(!busy){dispose();close();}};
   refresh();
