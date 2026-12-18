@@ -42,6 +42,35 @@ export function readVisitDebtProof(account, debt, { settlements, movements, paym
   };
 }
 
+export function orphanVisitDebtCandidates(account, { movements, getRecord } = {}) {
+  if (!movements || !getRecord) return [];
+  return (account.debts || []).filter(debt => {
+    const id = key(debt.sourceId);
+    return debt.sourceType === 'record' && key(debt.id) && id && financialMoney(debt.outstandingAmount) > 0
+      && !getRecord(id) && !(movements.get(id) || []).length;
+  });
+}
+
+// This never attaches an old debt to a visit. If the customer's complete
+// scoped history shows exactly one settled visit and no occurrence of the old
+// source, its orphan row is not a present amount due. Raw history is retained.
+export function excludeOrphanVisitDebtFromBalance(account, candidates, history) {
+  if (!Array.isArray(history) || candidates.length !== 1) return account;
+  const [orphan] = candidates;
+  const visits = history.filter(item => item.kind === 'record');
+  if (visits.length !== 1) return account;
+  const [visit] = visits;
+  if (!key(visit.recordId) || key(visit.recordId) === key(orphan.sourceId)
+      || visit.status === 'cancelled' || visit.status === 'deleted' || visit.attendance === 'no-show'
+      || visit.paymentState !== 'paid' || !Number.isFinite(visit.due) || visit.due !== 0
+      || financialMoney(visit.planTotal) <= 0 || !visit.payments?.length) return account;
+  const debt = account.debts.find(item => key(item.id) === key(orphan.id) && item.outstandingAmount > 0);
+  if (!debt) return account;
+  const debts = account.debts.filter(item => item !== debt);
+  const remaining = financialMoney(debts.reduce((total, item) => total + financialMoney(item.outstandingAmount), 0));
+  return { ...account, debts, debtTotal: Math.max(remaining, financialMoney(account.debtTotal - debt.outstandingAmount)) };
+}
+
 export function canFinalizeCorrectedVisitDebt(proof, recordId) {
   return Boolean(proof?.verified && proof.fullyPaid && !proof.followsOrigin
     && key(recordId) && key(proof.recordId) === key(recordId));

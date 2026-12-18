@@ -311,7 +311,7 @@ function mergePersonHistory(audit = [], current = [], deletedIds = new Set()) {
     .sort((a, b) => text(b.occurredAt).localeCompare(text(a.occurredAt)));
 }
 
-export async function getPersonHistory(key = '') {
+export async function getPersonHistory(key = '', { requireComplete = false } = {}) {
   const identityKeys = [...new Set(getIdentityMemberKeys(key).map(text).filter(Boolean))];
   if (!identityKeys.length && text(key)) identityKeys.push(text(key));
   if (!identityKeys.length) return [];
@@ -320,6 +320,7 @@ export async function getPersonHistory(key = '') {
     entityTypes: ['record', 'record-event', 'finance-operation', 'finance-settlement'],
     limit: 2000,
   });
+  if (requireComplete && facts.length >= 2000) throw new Error('История клиента неполная.');
   return mergePersonHistory(
     projectPersonHistoryFacts(facts),
     getCurrentPersonHistory(key),

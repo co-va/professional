@@ -6,7 +6,7 @@ assert.equal(shouldFinalizeRecordDebt({remaining:0,hasOpenDebt:true}),true,'Fina
 assert.equal(shouldFinalizeRecordDebt({remaining:0,hasOpenDebt:false}),false,'Normal full payments do not trigger account synchronization');
 assert.equal(shouldFinalizeRecordDebt({remaining:2000}),true,'Partial service payment records the amount still due');
 assert.equal(shouldFinalizeRecordDebt({prepayment:true,remaining:2000,hasOpenDebt:true}),false,'Advances do not finalize debt');
-import { canFinalizeCorrectedVisitDebt, readVisitDebtProof, reconcileVisitDebts } from '../core/loyalty/personal-account/debt-reconciliation.js';
+import { canFinalizeCorrectedVisitDebt, excludeOrphanVisitDebtFromBalance, orphanVisitDebtCandidates, readVisitDebtProof, reconcileVisitDebts } from '../core/loyalty/personal-account/debt-reconciliation.js';
 
 const visit = 'visit-1', owner = 'person-1';
 const account = { personKey: owner, memberKeys:['linked'], balance:100, debtTotal:3500, debts:[
@@ -47,4 +47,17 @@ const corrected = readVisitDebtProof(moved,moved.debts[0],context);
 assert.equal(canFinalizeCorrectedVisitDebt(corrected,visit),true,'Date change does not change the identity of the paid visit');
 assert.equal(canFinalizeCorrectedVisitDebt(corrected,'visit-2'),false,'Never finalize a different visit');
 assert.equal(canFinalizeCorrectedVisitDebt(readVisitDebtProof(stale,stale.debts[0],context),'old-visit'),false,'Legacy matching can inform the display but cannot write debt closure to a different source');
-console.log('PASS: personal-account debt closes only against verified full payment of the same visit; separate debts, partials and refunds stay.');
+const orphan = {...account, debtTotal:2500,debts:[
+  {id:'orphan',sourceType:'record',sourceId:'missing-18',outstandingAmount:2000},
+  {id:'manual',sourceType:'manual',sourceId:'manual-1',outstandingAmount:500},
+]};
+const review = orphanVisitDebtCandidates(orphan,{movements:new Map(),getRecord:()=>null});
+const paidVisit = {kind:'record',recordId:visit,status:'completed',paymentState:'paid',planTotal:9000,due:0,payments:eitherWallet};
+assert.equal(excludeOrphanVisitDebtFromBalance(orphan,review,[paidVisit]).debtTotal,500);
+assert.deepEqual(excludeOrphanVisitDebtFromBalance(orphan,review,[paidVisit]).debts.map(x=>x.id),['manual']);
+assert.equal(orphan.debts.length,2,'Raw historical rows untouched');
+assert.equal(excludeOrphanVisitDebtFromBalance(orphan,review,[{...paidVisit,due:2000,paymentState:'partial'}]),orphan);
+assert.equal(excludeOrphanVisitDebtFromBalance(orphan,review,[paidVisit,{...paidVisit,recordId:'another'}]),orphan);
+assert.equal(excludeOrphanVisitDebtFromBalance(orphan,review,[]),orphan);
+assert.equal(orphanVisitDebtCandidates(orphan,{movements:new Map([['missing-18',eitherWallet]]),getRecord:()=>null}).length,0);
+console.log('PASS: verified same-visit and closed-history debt reconciliation preserves manual, partial, unresolved and refund cases.');

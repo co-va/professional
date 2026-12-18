@@ -2,16 +2,25 @@ import { apiRequest, apiResponseJson as payload } from '../../auth.js';
 import { readFinanceState } from '../../finance/data.js';
 import { indexActiveDDSMovementsBySource } from '../../finance/read.js';
 import { loadFinanceState } from '../../runtime/auxiliary-state.js';
-import { canFinalizeCorrectedVisitDebt, hasOpenVisitDebt, readVisitDebtProof, reconcileVisitDebts } from './debt-reconciliation.js';
+import { getRecordRow } from '../../record/data.js';
+import { canFinalizeCorrectedVisitDebt, excludeOrphanVisitDebtFromBalance, hasOpenVisitDebt, orphanVisitDebtCandidates, readVisitDebtProof, reconcileVisitDebts } from './debt-reconciliation.js';
 
 let accounts = [];
 let financeReady = false;
 let accountEpoch = 0;
-if (typeof window !== 'undefined') window.addEventListener('professional:auth-logout', () => {
-  accounts = [];
-  financeReady = false;
-  accountEpoch += 1;
-});
+const orphanProofs = new Map(), orphanLoads = new Map();
+let historyRevision = 0;
+if (typeof window !== 'undefined') {
+  const invalidateHistory = () => { historyRevision += 1; orphanProofs.clear(); orphanLoads.clear(); };
+  window.addEventListener('professional:records-changed', invalidateHistory);
+  window.addEventListener('professional:dds-changed', invalidateHistory);
+  window.addEventListener('professional:auth-logout', () => {
+    accounts = [];
+    financeReady = false;
+    accountEpoch += 1;
+    invalidateHistory();
+  });
+}
 
 async function loadDebtFinance(rows, epoch) {
   if (financeReady || !rows.some(hasOpenVisitDebt)) return;
@@ -31,6 +40,44 @@ function reconciliationContext(rows) {
   const paymentsById = new Map([...movements.values()].flat()
     .filter(fact => fact.incomeType === 'payment' && fact.id).map(fact => [fact.id, fact]));
   return { settlements, movements, paymentsById };
+}
+
+function orphanCandidates(account, context) {
+  return orphanVisitDebtCandidates(account, { movements:context?.movements, getRecord:getRecordRow });
+}
+
+function accountProjection(account, context) {
+  const reconciled = reconcileVisitDebts(account, context);
+  const proof = orphanProofs.get(account.personKey);
+  return proof ? excludeOrphanVisitDebtFromBalance(reconciled, orphanCandidates(reconciled, context), proof) : reconciled;
+}
+
+async function verifyOrphanHistories(rows, epoch) {
+  const context = reconciliationContext(rows);
+  if (!context) return;
+  const candidates = rows.filter(row => orphanCandidates(reconcileVisitDebts(row, context), context).length === 1);
+  if (!candidates.length) return;
+  const revision = historyRevision;
+  const { getPersonHistory } = await import('../../people/history.js');
+  const verify = row => {
+    const key = row.personKey;
+    if (orphanProofs.has(key)) return;
+    if (!orphanLoads.has(key)) {
+      const request = getPersonHistory(key, { requireComplete:true }).then(history => {
+        if (epoch === accountEpoch && revision === historyRevision) orphanProofs.set(key, history);
+      }).catch(() => {
+        // Unavailable/partial audit never excludes a debt.
+      }).finally(() => {
+        if (orphanLoads.get(key) === request) orphanLoads.delete(key);
+      });
+      orphanLoads.set(key, request);
+    }
+    return orphanLoads.get(key);
+  };
+  for (let offset=0;offset<candidates.length;offset+=3) {
+    if (epoch !== accountEpoch || revision !== historyRevision) return;
+    await Promise.all(candidates.slice(offset,offset+3).map(verify));
+  }
 }
 
 function clone(value) {
@@ -79,7 +126,7 @@ function upsertAccount(value) {
   const index = accounts.findIndex((item) => item.personKey === account.personKey);
   if (index >= 0) accounts[index] = account;
   else accounts.push(account);
-  return clone(reconcileVisitDebts(account, reconciliationContext([account])));
+  return clone(accountProjection(account, reconciliationContext([account])));
 }
 
 // From the stored account, not the derived read view. Only the exact visit
@@ -98,13 +145,13 @@ export function getPersonalAccountDebtProof(account, debt) {
 
 export function getPersonalAccounts() {
   const context = reconciliationContext(accounts);
-  return accounts.map((item) => clone(reconcileVisitDebts(item, context)));
+  return accounts.map((item) => clone(accountProjection(item, context)));
 }
 
 export function getCachedPersonalAccount(personKey = '') {
   const key = text(personKey);
   const account = accounts.find((item) => item.personKey === key) || null;
-  return account ? clone(reconcileVisitDebts(account, reconciliationContext([account]))) : null;
+  return account ? clone(accountProjection(account, reconciliationContext([account]))) : null;
 }
 
 export async function loadPersonalAccounts() {
@@ -115,6 +162,7 @@ export async function loadPersonalAccounts() {
   if (epoch !== accountEpoch) return [];
   const normalized = list(values).map(normalizeAccount).filter((item) => item.personKey);
   await loadDebtFinance(normalized, epoch);
+  await verifyOrphanHistories(normalized, epoch);
   if (epoch !== accountEpoch) return [];
   accounts = normalized;
   return getPersonalAccounts();
@@ -128,7 +176,9 @@ export async function loadPersonalAccount(personKey = '') {
     await apiRequest(`/loyalty/personal-accounts/person/${encodeURIComponent(key)}`),
     'Не удалось загрузить Личный счёт',
   );
-  await loadDebtFinance([normalizeAccount(value)], epoch);
+  const normalized = normalizeAccount(value);
+  await loadDebtFinance([normalized], epoch);
+  await verifyOrphanHistories([normalized], epoch);
   return epoch === accountEpoch ? upsertAccount(value) : null;
 }
 
