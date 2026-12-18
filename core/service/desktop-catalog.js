@@ -63,7 +63,7 @@ function readGrouping(kind){
 function saveGrouping(kind,st){
  try{const id=groupingKey(kind);if(id)localStorage.setItem(id,JSON.stringify({groupGroups:st.groupGroups,groupValues:st.groupValues}));}catch{}
 }
-export function renderDesktopServiceCatalog(host,{root,toolbar,onChanged,state,kind:activeKind,desktop=true,onCount,loadProceduresModule,loadProductsModule}){
+export function renderDesktopServiceCatalog(host,{root,toolbar,onChanged,state,kind:activeKind,desktop=true,loadProceduresModule,loadProductsModule}){
   let disposed=false,statistics=null,serial=0;
   let disposers=[];
   const fail=error=>openNotice({title:'Сервис',message:error?.message||'Не удалось сохранить.'});
@@ -96,7 +96,9 @@ export function renderDesktopServiceCatalog(host,{root,toolbar,onChanged,state,k
     return '<span data-service-column="'+id+'" title="'+escapeHtml(title)+'">'+lines.map(line=>'<span>'+escapeHtml(line)+'</span>').join('')+'</span>';
   });
   const sectionsMarkup=kinds.map(kind=>'<section data-service-desktop-section="'+kind+'"><div data-service-table-host></div></section>').join('');
-  host.innerHTML=(desktop?'<section data-service-desktop-group-list data-service-table-kind="combined" data-service-table-mode="'+kinds[0]+'"><div class="service-desktop-table-track"><div class="service-desktop-group-header"><span aria-hidden="true"></span>'+check('data-service-select-all','Выбрать все позиции')+header.join('')+'<span aria-hidden="true"></span></div><div class="service-desktop-group-body" data-service-group-catalog>'+sectionsMarkup+'</div></div></section>':'<div data-service-mobile-list data-service-group-catalog>'+sectionsMarkup+'</div>');
+  const totalsMarkup='<div class="ui-table-totals" data-table-totals-align="start"><output data-service-count aria-live="polite">Всего: 0 · Выбрано: 0</output></div>';
+  host.innerHTML=totalsMarkup+(desktop?'<section data-service-desktop-group-list data-service-table-kind="combined" data-service-table-mode="'+kinds[0]+'"><div class="service-desktop-table-track"><div class="service-desktop-group-header"><span aria-hidden="true"></span>'+check('data-service-select-all','Выбрать все позиции')+header.join('')+'<span aria-hidden="true"></span></div><div class="service-desktop-group-body" data-service-group-catalog>'+sectionsMarkup+'</div></div></section>':'<div data-service-mobile-list data-service-group-catalog>'+sectionsMarkup+'</div>');
+  const counter=host.querySelector('[data-service-count]');
   const sections=[...host.querySelectorAll('[data-service-desktop-section]')];
   const shell=host.querySelector('[data-service-table-kind]');
   const editButton=toolbar.querySelector('[data-service-table-edit]');
@@ -293,7 +295,8 @@ export function renderDesktopServiceCatalog(host,{root,toolbar,onChanged,state,k
     const all=host.querySelector('[data-service-select-all]');
     syncInlineSelection(all,selectable.length,st.selected.size,{disableEmpty:true});
     host.querySelectorAll('[data-service-table-group-select]').forEach(control=>{const groupIds=mobileGroupMembership.get(control.dataset.serviceTableGroupSelect)||[],chosen=groupIds.filter(id=>st.selected.has(selectionKey(kinds[0],id))).length;control.checked=groupIds.length>0&&chosen===groupIds.length;control.indeterminate=chosen>0&&chosen<groupIds.length;});
-    onCount(selectable.length,st.selected.size);
+    const countText='Всего: '+selectable.length+' · Выбрано: '+st.selected.size;
+    if(counter.textContent!==countText)counter.textContent=countText;
     syncEdit();
   };
   host.querySelector('[data-service-select-all]')?.addEventListener('change',event=>{

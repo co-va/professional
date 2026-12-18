@@ -7654,6 +7654,28 @@ try {
     const servicesTab=page.locator('[data-view-navigation]').getByRole('tab',{name:'Услуги',exact:true});
     if (await servicesTab.getAttribute('aria-selected')!=='true') await servicesTab.click();
     const procedureRow=page.locator('[data-service-position="smoke-movement-procedure"]');
+    const count = page.locator('[data-service-catalog] [data-service-count]');
+    const position = await count.evaluate(node => {
+      const row = node.parentElement;
+      const list = row.nextElementSibling;
+      const style = getComputedStyle(node);
+      return {
+        aligned: Math.abs(node.getBoundingClientRect().left-list.getBoundingClientRect().left)<2,
+        before: row.getBoundingClientRect().bottom<=list.getBoundingClientRect().top+1,
+        height: row.getBoundingClientRect().height,
+        inList: list.matches('[data-service-desktop-group-list],[data-service-mobile-list]'),
+        textAlign: style.textAlign,
+      };
+    });
+    assert.ok(position.aligned&&position.before&&position.inList&&position.height===30&&['left','start'].includes(position.textAlign),JSON.stringify(position));
+    assert.equal(await page.locator('[data-service-count]').count(),1,'One Service counter, not in the title');
+    const before = await count.textContent();
+    assert.match(before,/^Всего: [1-9]\d* · Выбрано: 0$/);
+    const select = procedureRow.locator('.service-table-check');
+    await select.click();
+    assert.equal(await count.textContent(),before.replace(/0$/,'1'));
+    await select.click();
+    assert.equal(await count.textContent(),before);
     await procedureRow.click();
     await page.locator('[data-procedure-open-editor]').click();
     await checkServiceEditor(page.locator('.service-procedure-editor-layer'),'[name="procedureName"]','[data-procedure-editor-primary]',viewport.width<768);
