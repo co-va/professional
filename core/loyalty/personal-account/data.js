@@ -82,6 +82,16 @@ function upsertAccount(value) {
   return clone(reconcileVisitDebts(account, reconciliationContext([account])));
 }
 
+// From the stored account, not the derived read view. Only the exact visit
+// debt is eligible for closing on its final payment.
+export function hasStoredOpenVisitDebt(personKey, recordId) {
+  const owner = text(personKey), visit = text(recordId);
+  if (!owner || !visit) return false;
+  const account = accounts.find(row => row.personKey === owner || list(row.memberKeys).some(member => text(member) === owner));
+  return list(account?.debts).some(debt => debt.sourceType === 'record'
+    && text(debt.sourceId) === visit && debt.outstandingAmount > 0.009);
+}
+
 export function getPersonalAccountDebtProof(account, debt) {
   return readVisitDebtProof(account, debt, reconciliationContext([account]));
 }

@@ -1,5 +1,11 @@
 import assert from 'node:assert/strict';
 import { calculateSettlement } from '../core/finance/rules.js';
+import { shouldFinalizeRecordDebt } from '../core/finance/prepayment-model.js';
+
+assert.equal(shouldFinalizeRecordDebt({remaining:0,hasOpenDebt:true}),true,'Final installment closes the existing debt in the payment transaction');
+assert.equal(shouldFinalizeRecordDebt({remaining:0,hasOpenDebt:false}),false,'Normal full payments do not trigger account synchronization');
+assert.equal(shouldFinalizeRecordDebt({remaining:2000}),true,'Partial service payment records the amount still due');
+assert.equal(shouldFinalizeRecordDebt({prepayment:true,remaining:2000,hasOpenDebt:true}),false,'Advances do not finalize debt');
 import { reconcileVisitDebts } from '../core/loyalty/personal-account/debt-reconciliation.js';
 
 const visit = 'visit-1', owner = 'person-1';

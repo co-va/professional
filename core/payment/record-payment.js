@@ -31,7 +31,7 @@ import {
 } from '../finance/index.js';
 import { isActiveDepositAssignment, listPersonDeposits } from '../loyalty/deposit/data.js';
 import { selectedRecordDepositId } from '../loyalty/record-program.js';
-import { loadPersonalAccount } from '../loyalty/personal-account/data.js';
+import { hasStoredOpenVisitDebt, loadPersonalAccount } from '../loyalty/personal-account/data.js';
 import { workplaceForId } from '../workplace-time.js';
 import { normalizeWorkplaceTimeZone, zonedDateTimeParts, zonedDateTimeToDate, zonedIntervalMoment } from '../time/index.js';
 import { getAllPeople } from '../people/data.js';
@@ -43,7 +43,7 @@ import { getProfile } from '../profile/data.js';
 import { readOnlyReceipt } from '../../ui/receipt/index.js';
 import { paymentCreditChoices, savePaymentCredit } from './receipt-credit-client.js';
 import { financialMoney } from '../finance/rules.js';
-import { supportsFinancePrepayment, recordPaymentTiming, recordPaymentPresentation, canOpenRecordPrepayment } from '../finance/prepayment-model.js';
+import { shouldFinalizeRecordDebt, supportsFinancePrepayment, recordPaymentTiming, recordPaymentPresentation, canOpenRecordPrepayment } from '../finance/prepayment-model.js';
 
 const money = (value) => `${new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 }).format(Number(value || 0)).replaceAll('\u00a0', ' ')} ₽`;
 const paymentInFlightRecords = new Set();
@@ -452,7 +452,9 @@ async function openPaymentEntry(record, onCompleted = () => {}, inlineHost = nul
           allocations: selected.allocations,
           depositAllocations: selected.depositAllocations,
           personalAccountAmount: selected.personalAccountAmount,
-          finalizeDebt: !prepayment&&selected.remaining > 0.009,
+          finalizeDebt: shouldFinalizeRecordDebt({
+            prepayment, remaining: selected.remaining, hasOpenDebt: hasStoredOpenVisitDebt(personKey, latest.id),
+          }),
           maxAmount: Math.max(0, Number(settlement?.planTotal || 0) - Number(latestState?.paidTotal || 0)),
           serviceAmount: selected.applied,
           tips: selected.tips,
