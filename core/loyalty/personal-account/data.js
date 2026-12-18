@@ -46,10 +46,16 @@ function orphanCandidates(account, context) {
   return orphanVisitDebtCandidates(account, { movements:context?.movements, getRecord:getRecordRow });
 }
 
+function orphanProofKey(account, candidates) {
+  return JSON.stringify([account.personKey, candidates.map(debt=>[debt.id, debt.sourceId, debt.updatedAt, debt.outstandingAmount])]);
+}
+
 function accountProjection(account, context) {
   const reconciled = reconcileVisitDebts(account, context);
-  const proof = orphanProofs.get(account.personKey);
-  return proof ? excludeOrphanVisitDebtFromBalance(reconciled, orphanCandidates(reconciled, context), proof) : reconciled;
+  const candidates = orphanCandidates(reconciled, context);
+  const proof = orphanProofs.get(orphanProofKey(account, candidates));
+  return proof && Date.now()-proof.checkedAt<30000
+    ? excludeOrphanVisitDebtFromBalance(reconciled, candidates, proof.history) : reconciled;
 }
 
 async function verifyOrphanHistories(rows, epoch) {
@@ -60,11 +66,12 @@ async function verifyOrphanHistories(rows, epoch) {
   const revision = historyRevision;
   const { getPersonHistory } = await import('../../people/history.js');
   const verify = row => {
-    const key = row.personKey;
-    if (orphanProofs.has(key)) return;
+    const key = orphanProofKey(row, orphanCandidates(reconcileVisitDebts(row, context), context));
+    const prior = orphanProofs.get(key);
+    if (prior && Date.now()-prior.checkedAt<30000) return;
     if (!orphanLoads.has(key)) {
-      const request = getPersonHistory(key, { requireComplete:true }).then(history => {
-        if (epoch === accountEpoch && revision === historyRevision) orphanProofs.set(key, history);
+      const request = getPersonHistory(row.personKey, { requireComplete:true }).then(history => {
+        if (epoch === accountEpoch && revision === historyRevision) orphanProofs.set(key, { history, checkedAt:Date.now() });
       }).catch(() => {
         // Unavailable/partial audit never excludes a debt.
       }).finally(() => {

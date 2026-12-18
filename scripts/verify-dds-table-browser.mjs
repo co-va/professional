@@ -161,8 +161,21 @@ try{
  // Exercise the same editor used by stock and mobile DDS, with isolated data.
  const groups=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:1});
  const serviceWrites=[],peopleWrites=[];
+ let verifyOrphanFixture=false;
+ const orphanVisit={person:{key:'paid-owner',name:'Клиент'},id:'paid-17',date:'2026-11-17',from:'19:00',to:'20:00',procedures:[{id:'cut',name:'Стрижка',price:9000}]};
  await groups.route('https://groups.test/**',async route=>{
    const path=new URL(route.request().url()).pathname;
+   if(verifyOrphanFixture && route.request().method()==='GET'){
+     if(path==='/api/loyalty/personal-accounts/person/paid-owner')return route.fulfill({json:{
+       personKey:'paid-owner',debtTotal:2000,debts:[{id:'orphan-18',sourceType:'record',sourceId:'old-18',outstandingAmount:2000}],
+     }});
+     if(path==='/api/finance')return route.fulfill({json:{operations:[],settlements:[]}});
+     if(path==='/api/history' && new URL(route.request().url()).searchParams.get('personKeys')==='paid-owner')return route.fulfill({json:[
+       {entityType:'record',entityId:'paid-17',recordId:'paid-17',status:'active',data:{after:orphanVisit}},
+       {entityType:'finance-settlement',entityId:'paid-17',recordId:'paid-17',data:{after:{planTotal:9000}}},
+       {entityType:'finance-operation',entityId:'paid-op',recordId:'paid-17',data:{after:{operationId:'paid-op',kind:'payment',status:'completed',data:{serviceAmount:9000,total:9000}}}},
+     ]});
+   }
    if(path==='/api/auxiliary-state/products'&&route.request().method()==='PUT'){
      const payload=route.request().postDataJSON();serviceWrites.push(payload.value);
      return route.fulfill({json:{ok:true}});
@@ -571,6 +584,23 @@ try{
  await visitHistory.getByText('17.11.26 19:00',{exact:true}).waitFor();
  assert.equal(await groups.locator('[data-personal-account-debt-form]').count(),0);
  console.log('PASS: debt trace distinguishes posting and service dates; unlinked debt shows read-only client history, not a repayment action');
+ verifyOrphanFixture=true;
+ await groups.reload();
+ await groups.addStyleTag({content:actualCss});
+ const projected=await groups.evaluate(async visit=>{
+   const {hydratePeopleFromServer}=await import('/core/people/data.js');
+   const {hydrateRecordStateFromServer}=await import('/core/record/data.js');
+   const {loadPersonalAccount}=await import('/core/loyalty/personal-account/data.js');
+   const {openPersonalAccountForPerson}=await import('/core/loyalty/personal-account/index.js');
+   hydratePeopleFromServer([visit.person]);
+   hydrateRecordStateFromServer({records:[visit]});
+   const snapshot=await loadPersonalAccount(visit.person.key);
+   await openPersonalAccountForPerson(document.querySelector('[data-v2-workspace-surface]'),visit.person,snapshot);
+   return {total:snapshot.debtTotal,debtRows:snapshot.debts.length};
+ },orphanVisit);
+ assert.deepEqual(projected,{total:0,debtRows:0});
+ assert.equal(await groups.locator('.loyalty-personal-account-q [data-personal-account-debt]').count(),0);
+ console.log('PASS: a paid-only customer loses the orphan row and debt balance in the actual account screen');
  await groups.close();
  console.log('PASS: shared group editor; iPhone without column headings, Desktop with headings; inline create/rename/color/delete and system protection');
 }finally{await browser.close();}
