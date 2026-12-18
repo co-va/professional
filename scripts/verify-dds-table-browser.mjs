@@ -311,7 +311,7 @@ try{
  await groups.setViewportSize({width:390,height:844});
  await groups.reload();
  await groups.addStyleTag({content:actualCss});
- await groups.evaluate(async()=>{
+ const openDDS=mobile=>groups.evaluate(async mobile=>{
    const {walletHistoryBody,bindWalletHistory}=await import('/core/finance/cash/wallet-history.js');
    const root=document.querySelector('[data-v2-workspace-surface]');
    const rows=Array.from({length:36},(_,i)=>({
@@ -323,12 +323,13 @@ try{
      amount:i===1?'':'+250 ₽',value:i===1?0:250,bonus:i===0?'−10':'+15',bonusValue:i===0?-10:15,canonicalArticle:true,
    }));
    root.ddsHistoryState={query:'',filters:{},sort:'dateDesc',groupArticles:false,groupValues:false,selected:new Set()};
-   root.innerHTML='<div data-dds-history data-dds-mobile-history>'+walletHistoryBody(true,{mobile:true})+'</div>';
-   bindWalletHistory(root,{name:'ДДС'},rows,{dds:true,mobile:true,open:id=>window.opened=id,actions:[
+   root.innerHTML='<div data-dds-history'+(mobile?' data-dds-mobile-history':'')+'>'+walletHistoryBody(true)+'</div>';
+   bindWalletHistory(root,{name:'ДДС'},rows,{dds:true,mobile,open:id=>window.opened=id,actions:[
       {label:'⇅',aria:'Excel — загрузка и выгрузка',run:(anchor,selected)=>{window.exported=selected.map(row=>row.id);}},
       {label:'±',aria:'Доход / расход',run:()=>{}},
    ]});
- });
+ },mobile);
+ await openDDS(true);
  const z=groups.locator('[data-v2-z-header-content]');
  for(const control of ['[data-wallet-search]','[data-wallet-filter]','[data-wallet-sort]'])assert.ok(await z.locator(control).isVisible());
  assert.ok(await z.getByRole('button',{name:'Доход / расход'}).isVisible());
@@ -361,7 +362,18 @@ try{
  await z.locator('[data-wallet-search]').fill('0092');
  assert.equal(await ledger.locator('[data-wallet-count]').textContent(),'1 · Выбрано: 1');
  assert.equal(await ledger.locator('[data-finance-history-row]').count(),1);
- console.log('PASS: actual DDS binder in phone Z; shared header, search by combined code, selected export and pinned date/selection');
+ await groups.setViewportSize({width:1280,height:900});
+ await groups.reload();
+ await groups.addStyleTag({content:actualCss});
+ await openDDS(false);
+ const desktopDDS=groups.locator('[data-dds-history]');
+ const desktopCount=desktopDDS.locator('.ui-table-totals[data-table-totals-align="start"] > [data-wallet-count]');
+ assert.equal(await desktopCount.textContent(),'36');
+ assert.equal(await groups.locator('[data-v2-z-header] [data-wallet-count]').count(),0);
+ await desktopDDS.locator('[data-wallet-select="op0"]').check();
+ assert.equal(await desktopCount.textContent(),'36 · Выбрано: 1');
+ assert.ok(await desktopCount.evaluate(node=>node.parentElement.nextElementSibling.matches('[data-wallet-history-host]')));
+ console.log('PASS: actual DDS binder on both widths, selection count at table, pinned phone date/selection and selected export');
 
  // Open the real Service directory at both widths with an isolated, acknowledged
  // product configuration. No real catalogue or assignments are modified.

@@ -4241,8 +4241,10 @@ try {
   assert.equal(await issuedHeaders.first().evaluate(node=>getComputedStyle(node).backgroundColor),'rgb(224, 214, 214)');
   assert.equal(await issuedHeaders.first().evaluate(node=>getComputedStyle(node).textTransform),'uppercase');
   assert.equal(await programDetail.locator('[data-deposit-row-visible]').count(),await programDetail.locator('.ui-data-table tbody tr').count());
-  const depositCount=programDetail.locator('[data-deposit-count]');
+  const depositCount=programDetail.locator('.ui-table-totals[data-table-totals-align="start"] > [data-deposit-count]');
   assert.equal(await depositCount.textContent(),'3 / 3','Issued / visible count');
+  assert.equal(await programDetail.locator('[data-v2-z-header] [data-deposit-count],.v2-section__accessory [data-deposit-count]').count(),0);
+  assert.ok(await depositCount.evaluate(node=>node.parentElement.nextElementSibling.matches('[data-v2-body-scrollport]')));
   const firstVisibility=programDetail.locator('[data-deposit-row-visible="smoke-issued-1"]');
   await firstVisibility.uncheck();
   await page.waitForFunction(()=>document.querySelector('[data-deposit-count]')?.textContent==='3 / 2');

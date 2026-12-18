@@ -195,8 +195,8 @@ function openSort(anchor,state,refresh,dds=false) {
 }
 const check=(data,aria,checked)=>'<label class="ui-compact-check">'+checkControl({data,aria,checked})+'</label>';
 const walletCountMarkup='<output data-wallet-count aria-label="Количество операций" aria-live="polite"></output>';
-export function walletHistoryBody(dds=false,{mobile=false}={}) {
-  return '<section>'+(dds?(mobile?'<div class="ui-table-totals" data-table-totals-align="start">'+walletCountMarkup+'</div>':''):'<div class="v2-desktop-tool-row"><div class="v2-desktop-tool-context"><span>'+walletCountMarkup+'</span></div>'
+export function walletHistoryBody(dds=false) {
+  return '<section>'+(dds?'<div class="ui-table-totals" data-table-totals-align="start">'+walletCountMarkup+'</div>':'<div class="v2-desktop-tool-row"><div class="v2-desktop-tool-context"><span>'+walletCountMarkup+'</span></div>'
     +'<div class="v2-desktop-tool-actions"><span><output data-wallet-sum aria-label="Сумма операций" aria-live="polite"></output></span></div></div>')
     +'<div data-wallet-history-host></div></section>';
 }
@@ -270,19 +270,19 @@ export function bindWalletHistory(layer,wallet,rows,{open,dds=false,actions=[],m
     '<section data-people-desktop-toolbar><div class="people-desktop-tools">'+queryField+
     '<div class="people-desktop-actions people-desktop-query-tools">'+queryTools+'</div>'+
     '<div class="people-desktop-actions people-desktop-actions--right">'+headerActions+'</div></div></section>',
-  ],{desktopTitle:wallet.name,desktopAccessory:dds&&!mobile?walletCountMarkup:''});
+  ],{desktopTitle:wallet.name});
   const toolbar=headerRows[0]?.parentElement;
   const host=layer.querySelector('[data-wallet-history-host]');
   if(!toolbar||!host)return;
   const search=toolbar.querySelector('[data-wallet-search]');
   if(search)search.value=state.query;
   const exportControl=toolbar.querySelector('[data-wallet-export]');
-  const count=dds&&!mobile?layer.closest('[data-v2-z],[data-v2-z-layer]')?.querySelector(':scope > [data-v2-z-header] > [data-h-title-row] > [data-h-accessory] > [data-wallet-count]'):layer.querySelector('[data-wallet-count]');
+  const count=layer.querySelector('[data-wallet-count]');
   const total=layer.querySelector('[data-wallet-sum]');
   let visible=[],busy=false;
   const sync=()=>{
     const result=walletSelection(visible,state.selected);
-    if(count)count.textContent=result.selectedCount?(mobile?result.count+' · Выбрано: '+result.selectedCount:result.selectedCount+' / '+result.count):String(result.count);
+    if(count)count.textContent=result.selectedCount?(dds||mobile?result.count+' · Выбрано: '+result.selectedCount:result.selectedCount+' / '+result.count):String(result.count);
     if(total)total.textContent=result.selectedCount?money(result.selectedTotal)+' / '+money(result.total):money(result.total);
     const all=host.querySelector('[data-wallet-select-all]');
     if(all){all.checked=result.count>0&&result.selectedCount===result.count;all.indeterminate=result.selectedCount>0&&!all.checked;}
