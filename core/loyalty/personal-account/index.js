@@ -194,9 +194,11 @@ function outstandingDebts(account = {}) {
   return (Array.isArray(account?.debts) ? account.debts : []).filter(item => Number(item?.outstandingAmount || 0) > 0.009);
 }
 
-function debtVisit(account, debt) {
-  if (debt?.sourceType !== 'record' || !debt.sourceId) return null;
-  const row = getRecordRow(debt.sourceId);
+function debtVisit(account, debt, proof = null) {
+  if (debt?.sourceType !== 'record') return null;
+  const id = proof?.followsOrigin && proof.verified ? proof.recordId : debt.sourceId;
+  if (!id) return null;
+  const row = getRecordRow(id);
   const owners = new Set([account.personKey, ...(account.memberKeys || [])].map(key => String(key || '').trim()).filter(Boolean));
   const owner = String(row?.person?.key || row?.person?.id || '').trim();
   return row && owner && owners.has(owner) ? row : null;
@@ -291,8 +293,8 @@ async function showDebtVisitHistory(layer, account, debt) {
 }
 
 function openVisitDebtDetails(root, account, debt, onSaved) {
-  const visit = debtVisit(account, debt);
-  const proof = visit ? getPersonalAccountDebtProof(account, debt) : null;
+  const proof = getPersonalAccountDebtProof(account, debt);
+  const visit = debtVisit(account, debt, proof);
   const canSettle = Boolean(visit && proof && !proof.payerUnverified && proof.remaining > 0.009
     && Number(debt.outstandingAmount) <= proof.remaining + 0.009);
   const entries = [
@@ -319,7 +321,7 @@ function openVisitDebtDetails(root, account, debt, onSaved) {
     ), { variant: 'x', surface: 'app', title: 'Задолженность', className: 'personal-account-debt-details' }));
   layer?.querySelector('[data-personal-debt-open-record]')?.addEventListener('click', async () => {
     try {
-      const current = debtVisit(account, debt);
+      const current = debtVisit(account, debt, proof);
       const record = current ? getRecord(current.id) : null;
       if (!record) throw new Error('Связанная запись не найдена.');
       const { openRecordView } = await import('../../records/view.js');

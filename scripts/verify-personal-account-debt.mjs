@@ -25,4 +25,15 @@ assert.equal(check([{...payment(9000),incomeType:'manual'}]),account);
 assert.equal(check([...eitherWallet,{status:'completed',movementType:'expense',expenseType:'refund',serviceAmount:1,total:1}]),account);
 assert.equal(check([{ ...payment(7000),total:9000,tips:2000 }]),account);
 assert.equal(reconcileVisitDebts(account),account);
+const origin = {...payment(9000),id:'actual-payment',source:{type:'record',id:visit}};
+const stale = {...account,debts:[{...account.debts[0],sourceId:'old-visit',data:{
+  paymentOperationId:'actual-payment',settlement:settlements.get(visit),
+}},...account.debts.slice(1)]};
+const context = { settlements,movements:new Map([[visit,[origin]]]),paymentsById:new Map([[origin.id,origin]]) };
+assert.equal(reconcileVisitDebts(stale,context).debtTotal,1500,'Exact saved payment ID resolves a missing historical visit key');
+assert.equal(reconcileVisitDebts(stale,{...context,paymentsById:new Map()}),stale,'Never infer by amount and payer alone');
+assert.equal(reconcileVisitDebts(stale,{...context,settlements:new Map([...settlements,['old-visit',settlements.get(visit)]])}),stale,'Never override a stored settlement on the original visit');
+const otherSettlement=calculateSettlement([{sourceType:'service',sourceId:'other-service',price:9000}]);
+assert.equal(reconcileVisitDebts(stale,{...context,settlements:new Map([[visit,otherSettlement]])}),stale,'Same amount but different service does not establish a link');
+assert.equal(reconcileVisitDebts(stale,{...context,movements:new Map([[visit,[{...origin,person:{key:'other-person'}}]]])}),stale,'Exact operation does not override account ownership');
 console.log('PASS: personal-account debt closes only against verified full payment of the same visit; separate debts, partials and refunds stay.');

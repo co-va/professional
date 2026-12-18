@@ -27,7 +27,10 @@ function reconciliationContext(rows) {
   if (!financeReady || !rows.some(hasOpenVisitDebt)) return undefined;
   const settlements = new Map(readFinanceState().settlements.filter(row => row.source.type === 'record')
     .map(row => [row.source.id, row.settlement]));
-  return { settlements, movements: indexActiveDDSMovementsBySource('record') };
+  const movements = indexActiveDDSMovementsBySource('record');
+  const paymentsById = new Map([...movements.values()].flat()
+    .filter(fact => fact.incomeType === 'payment' && fact.id).map(fact => [fact.id, fact]));
+  return { settlements, movements, paymentsById };
 }
 
 function clone(value) {

@@ -3,20 +3,40 @@ import { calculateSettlementPaymentState, financialMoney, normalizeStoredSettlem
 function key(value) { return String(value ?? '').trim(); }
 
 export function hasOpenVisitDebt(account) {
-  return account?.debts?.some(debt => debt.sourceType === 'record' && key(debt.sourceId) && financialMoney(debt.outstandingAmount) > 0) === true;
+  return account?.debts?.some(debt => debt.sourceType === 'record'
+    && (key(debt.sourceId) || key(debt.data?.paymentOperationId))
+    && financialMoney(debt.outstandingAmount) > 0) === true;
 }
 
-export function readVisitDebtProof(account, debt, { settlements, movements } = {}) {
+function matchingSettlement(left, right) {
+  const a = normalizeStoredSettlement(left), b = normalizeStoredSettlement(right);
+  if (!a?.items.length || !b?.items.length || a.planTotal !== b.planTotal) return false;
+  const lines = s => s.items.map(item => JSON.stringify([item.sourceType, item.sourceId, item.planAmount])).sort().join('\n');
+  return lines(a) === lines(b);
+}
+
+export function readVisitDebtProof(account, debt, { settlements, movements, paymentsById } = {}) {
   const id = key(debt?.sourceId);
-  if (debt?.sourceType !== 'record' || !id || !settlements || !movements) return null;
-  const settlement = normalizeStoredSettlement(settlements.get(id));
+  if (debt?.sourceType !== 'record' || !settlements || !movements) return null;
+  const origin = paymentsById?.get(key(debt.data?.paymentOperationId));
+  const originRecord = key(origin?.source?.id);
+  const ownSettlement = normalizeStoredSettlement(settlements.get(id));
+  // An old key may be absent from the Journal. Follow only a saved, exact
+  // payment reference and the same settlement; never search by amount/date.
+  const followsOrigin = !ownSettlement && !(movements.get(id) || []).length
+    && origin?.source?.type === 'record' && origin.status === 'completed'
+    && matchingSettlement(debt.data?.settlement, settlements.get(originRecord));
+  const recordId = followsOrigin ? originRecord : id;
+  const settlement = normalizeStoredSettlement(settlements.get(recordId));
   if (!settlement || settlement.planTotal <= 0) return null;
   const members = new Set([account.personKey, ...(Array.isArray(account.memberKeys) ? account.memberKeys : [])].map(key).filter(Boolean));
-  const recordFacts = (movements.get(id) || []).filter(fact => fact.status === 'completed'
+  const recordFacts = (movements.get(recordId) || []).filter(fact => fact.status === 'completed'
     && (fact.incomeType === 'payment' || fact.expenseType === 'refund'));
   const paid = recordFacts.filter(fact => fact.incomeType === 'payment' && financialMoney(fact.serviceAmount) > 0);
   return {
     ...calculateSettlementPaymentState(settlement, recordFacts),
+    recordId,
+    followsOrigin,
     verified: paid.length > 0 && paid.every(fact => members.has(key(fact.person?.key || fact.person?.personKey))),
     payerUnverified: paid.some(fact => !members.has(key(fact.person?.key || fact.person?.personKey))),
   };
@@ -25,13 +45,13 @@ export function readVisitDebtProof(account, debt, { settlements, movements } = {
 // The stored debt is the historical fact; confirmed payments minus refunds
 // against the same visit determine whether it is still outstanding. Unknown
 // links, manual debts, and partial or cancelled payments leave it untouched.
-export function reconcileVisitDebts(account, { settlements, movements } = {}) {
-  if (!hasOpenVisitDebt(account) || !settlements || !movements) return account;
+export function reconcileVisitDebts(account, context = {}) {
+  if (!hasOpenVisitDebt(account) || !context.settlements || !context.movements) return account;
   let cleared = 0;
   const debts = account.debts.map(debt => {
     const outstanding = financialMoney(debt.outstandingAmount);
     if (outstanding <= 0) return debt;
-    const proof = readVisitDebtProof(account, debt, { settlements, movements });
+    const proof = readVisitDebtProof(account, debt, context);
     if (!proof?.verified || !proof.fullyPaid) return debt;
     cleared += outstanding;
     return { ...debt, outstandingAmount: 0, status: 'closed' };
