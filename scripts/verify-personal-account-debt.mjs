@@ -6,7 +6,7 @@ assert.equal(shouldFinalizeRecordDebt({remaining:0,hasOpenDebt:true}),true,'Fina
 assert.equal(shouldFinalizeRecordDebt({remaining:0,hasOpenDebt:false}),false,'Normal full payments do not trigger account synchronization');
 assert.equal(shouldFinalizeRecordDebt({remaining:2000}),true,'Partial service payment records the amount still due');
 assert.equal(shouldFinalizeRecordDebt({prepayment:true,remaining:2000,hasOpenDebt:true}),false,'Advances do not finalize debt');
-import { reconcileVisitDebts } from '../core/loyalty/personal-account/debt-reconciliation.js';
+import { canFinalizeCorrectedVisitDebt, readVisitDebtProof, reconcileVisitDebts } from '../core/loyalty/personal-account/debt-reconciliation.js';
 
 const visit = 'visit-1', owner = 'person-1';
 const account = { personKey: owner, memberKeys:['linked'], balance:100, debtTotal:3500, debts:[
@@ -42,4 +42,9 @@ assert.equal(reconcileVisitDebts(stale,{...context,settlements:new Map([...settl
 const otherSettlement=calculateSettlement([{sourceType:'service',sourceId:'other-service',price:9000}]);
 assert.equal(reconcileVisitDebts(stale,{...context,settlements:new Map([[visit,otherSettlement]])}),stale,'Same amount but different service does not establish a link');
 assert.equal(reconcileVisitDebts(stale,{...context,movements:new Map([[visit,[{...origin,person:{key:'other-person'}}]]])}),stale,'Exact operation does not override account ownership');
+const moved = {...account,debts:[{...account.debts[0],occurredAt:'2026-11-18T17:00:00Z'},...account.debts.slice(1)]};
+const corrected = readVisitDebtProof(moved,moved.debts[0],context);
+assert.equal(canFinalizeCorrectedVisitDebt(corrected,visit),true,'Date change does not change the identity of the paid visit');
+assert.equal(canFinalizeCorrectedVisitDebt(corrected,'visit-2'),false,'Never finalize a different visit');
+assert.equal(canFinalizeCorrectedVisitDebt(readVisitDebtProof(stale,stale.debts[0],context),'old-visit'),false,'Legacy matching can inform the display but cannot write debt closure to a different source');
 console.log('PASS: personal-account debt closes only against verified full payment of the same visit; separate debts, partials and refunds stay.');

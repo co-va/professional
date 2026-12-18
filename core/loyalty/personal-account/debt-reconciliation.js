@@ -42,6 +42,11 @@ export function readVisitDebtProof(account, debt, { settlements, movements, paym
   };
 }
 
+export function canFinalizeCorrectedVisitDebt(proof, recordId) {
+  return Boolean(proof?.verified && proof.fullyPaid && !proof.followsOrigin
+    && key(recordId) && key(proof.recordId) === key(recordId));
+}
+
 // The stored debt is the historical fact; confirmed payments minus refunds
 // against the same visit determine whether it is still outstanding. Unknown
 // links, manual debts, and partial or cancelled payments leave it untouched.

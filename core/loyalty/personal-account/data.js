@@ -2,7 +2,7 @@ import { apiRequest, apiResponseJson as payload } from '../../auth.js';
 import { readFinanceState } from '../../finance/data.js';
 import { indexActiveDDSMovementsBySource } from '../../finance/read.js';
 import { loadFinanceState } from '../../runtime/auxiliary-state.js';
-import { hasOpenVisitDebt, readVisitDebtProof, reconcileVisitDebts } from './debt-reconciliation.js';
+import { canFinalizeCorrectedVisitDebt, hasOpenVisitDebt, readVisitDebtProof, reconcileVisitDebts } from './debt-reconciliation.js';
 
 let accounts = [];
 let financeReady = false;
@@ -226,6 +226,32 @@ export async function finalizePersonalAccountDebt(personKey = '', input = {}) {
   if (value?.account) upsertAccount(value.account);
   else if (value?.personKey) upsertAccount(value);
   return clone(value);
+}
+
+// Only called after a successfully posted record-payment correction, never
+// while viewing an account. The storage endpoint recalculates the exact
+// visit from committed operations and does not create any payment.
+export async function finalizeDebtAfterPaymentCorrection(operation) {
+  if (operation?.kind !== 'payment' || operation.status !== 'completed'
+      || operation.paymentTiming === 'prepayment' || operation.source?.type !== 'record') return false;
+  const personKey = text(operation.person?.key || operation.person?.personKey);
+  const recordId = text(operation.source.id);
+  if (!personKey || !recordId) return false;
+  const probe = { personKey, debts: [{ sourceType:'record', sourceId:recordId, outstandingAmount:1 }] };
+  // The correction response already hydrated the complete Finance snapshot.
+  // Read only this customer if a settlement exists and the record is paid.
+  const settlements = new Map(readFinanceState().settlements.filter(row => row.source.type === 'record')
+    .map(row => [row.source.id, row.settlement]));
+  const movements = indexActiveDDSMovementsBySource('record');
+  if (!readVisitDebtProof(probe, probe.debts[0], { settlements, movements })?.fullyPaid) return false;
+  const epoch = accountEpoch;
+  await loadPersonalAccount(personKey);
+  if (epoch !== accountEpoch) return false;
+  const account = accounts.find(row => row.personKey === personKey || list(row.memberKeys).some(member => text(member) === personKey));
+  const debt = list(account?.debts).find(row => row.sourceType === 'record' && text(row.sourceId) === recordId && row.outstandingAmount > 0.009);
+  if (!debt || !canFinalizeCorrectedVisitDebt(getPersonalAccountDebtProof(account, debt), recordId)) return false;
+  const result = await finalizePersonalAccountDebt(account.personKey, { source:{ type:'record', id:recordId } });
+  return result?.debt?.state === 'closed';
 }
 
 export async function settlePersonalAccountDebt(debtId = '', input = {}) {
