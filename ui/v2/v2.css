@@ -2936,3 +2936,5 @@ html.keyboard-open{--ui-order-end-clearance:var(--v2-z-body-section-gap,20px)}
 .v2-app--workspace .ui-inline-editor-action-slot>.ui-button:is([data-inline-editor-mode="apply"],[data-inline-editor-mode="save"]):not(:disabled){
   background:var(--desktop-h-secondary-ink);color:var(--desktop-table-header-ink);border-color:var(--desktop-h-secondary-ink)
 }
+
+.ui-button.ui-button--content-width[data-inline-editor-mode]:not([data-inline-editor-mode="edit"]){width:max-content;min-width:0;padding-inline:12px}
