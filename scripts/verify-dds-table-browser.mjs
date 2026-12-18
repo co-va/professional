@@ -214,6 +214,7 @@ try{
  });
  assert.ok(Math.abs(edges.left)<=1&&Math.abs(edges.right)<=1,JSON.stringify(edges));
  assert.deepEqual(await q.locator('[data-group-section-heading] button span:last-child').allTextContents(),['Системные','Пользовательские']);
+ assert.deepEqual(await q.locator('[data-group-section-heading] button span').evaluateAll(nodes=>nodes.map(node=>getComputedStyle(node).color)),Array(4).fill('rgb(255, 255, 255)'));
  const systemHeading=q.locator('[data-group-section-heading="system"] button');
  await systemHeading.click();
  await row('system').waitFor({state:'hidden'});
@@ -284,6 +285,7 @@ try{
  const desktopQ=groups.locator('.inventory-classification-q');
  assert.equal(await desktopQ.locator('thead').count(),1);
  assert.deepEqual(await desktopQ.locator('[data-group-section-heading] button span:last-child').allTextContents(),['Системные','Пользовательские']);
+ assert.deepEqual(await desktopQ.locator('[data-group-section-heading] button span').evaluateAll(nodes=>nodes.map(node=>getComputedStyle(node).color)),Array(4).fill('rgb(255, 255, 255)'));
  await desktopQ.locator('[data-inventory-group-add]').click();
  await desktopQ.locator('[data-criterion-input][aria-label="Наименование"]').last().waitFor();
  assert.equal(await desktopQ.locator('[data-group-section-member="custom"][data-table-group-level]').count(),2);

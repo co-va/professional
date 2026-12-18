@@ -2924,3 +2924,5 @@ html.keyboard-open{--ui-order-end-clearance:var(--v2-z-body-section-gap,20px)}
 .v2-app--workspace [data-dds-mobile-history] :is(.people-table-person__name,.people-table-person__phone){display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:16px}
 .v2-app--workspace [data-dds-mobile-history] .people-table-person__phone{color:var(--text-secondary)}
 .v2-app--workspace [data-dds-mobile-history] [data-finance-history-row]{display:block;width:100%;text-align:left;background:transparent;border:0;color:inherit;padding:0}
+
+.v2-app--workspace [data-group-section-heading] .desktop-group-section-toggle{color:var(--desktop-table-system-ink)}
