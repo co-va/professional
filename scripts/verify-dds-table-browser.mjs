@@ -545,17 +545,17 @@ try{
    const {hydrateRecordStateFromServer}=await import('/core/record/data.js');
    const {openPersonalAccountForPerson}=await import('/core/loyalty/personal-account/index.js');
    const owner={key:'owner',name:'Клиент'};
-   hydrateRecordStateFromServer({records:[{id:'visit-17',person:owner,date:'2026-11-17',from:'19:00'}]});
+   hydrateRecordStateFromServer({records:[{id:'visit-17',person:owner,date:'2026-11-17',from:'19:00',to:'20:00'}]});
    await openPersonalAccountForPerson(document.querySelector('[data-v2-workspace-surface]'),owner,{
      personKey:'owner',debtTotal:2000,debts:[{id:'debt',sourceType:'record',sourceId:'visit-17',
        outstandingAmount:2000,occurredAt:'2026-11-18T17:00:00Z'},{id:'missing',sourceType:'record',sourceId:'unknown',outstandingAmount:1}]
    });
  });
  const account=groups.locator('.loyalty-personal-account-q');
- await account.locator('[data-personal-account-debt="debt"]').getByText('Визит: 17.11.26 19:00').waitFor();
+ await account.locator('[data-personal-account-debt="debt"]').getByText('Долг с 17.11.26 20:00').waitFor();
  await account.locator('[data-personal-account-debt="debt"]').click();
  const debtTrace=groups.locator('.personal-account-debt-details');
- await debtTrace.getByText('Дата учёта долга').waitFor();
+ await debtTrace.getByText('Дата проводки').waitFor();
  assert.match(await debtTrace.innerText(),/18\.11\.26/);
  assert.equal(await debtTrace.locator('[data-personal-debt-open-record]').count(),1);
  assert.equal(await groups.locator('[data-personal-account-debt-form]').count(),0);

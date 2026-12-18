@@ -30,6 +30,8 @@ import { readOnlyReceipt } from '../../../ui/receipt/index.js';
 import { personDisplay } from '../../people/presentation.js';
 import { getRecordRow } from '../../record/data.js';
 import { getRecord } from '../../record/read.js';
+import { workplaceForId } from '../../workplace-time.js';
+import { normalizeWorkplaceTimeZone, zonedDateTimeParts, zonedIntervalMoment } from '../../time/index.js';
 import { openLoyaltyAppearanceQ } from '../shared.js';
 import { getWallets } from '../../finance/index.js';
 import {
@@ -200,11 +202,23 @@ function debtVisit(account, debt) {
   return row && owner && owners.has(owner) ? row : null;
 }
 
-function debtVisitDate(record) {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(record?.date || ''));
+function visitDateLabel(date, time) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(date || ''));
   if (!match) return '';
-  const time = String(record?.from || '');
-  return match[3]+'.'+match[2]+'.'+match[1].slice(2)+(/^\d{2}:\d{2}$/.test(time) ? ' '+time : '');
+  return match[3]+'.'+match[2]+'.'+match[1].slice(2)+(/^\d{2}:\d{2}$/.test(time || '') ? ' '+time : '');
+}
+
+function debtVisitDate(record) {
+  return visitDateLabel(record?.date, record?.from);
+}
+
+function debtServiceDate(record) {
+  if (!record?.to) return visitDateLabel(record?.date);
+  const zone = normalizeWorkplaceTimeZone(workplaceForId(record.workplaceId)?.timeZone || '');
+  const end = zonedIntervalMoment(record, 'to', zone);
+  if (!end) return visitDateLabel(record.date);
+  const { date, time } = zonedDateTimeParts(end, zone);
+  return visitDateLabel(date, time);
 }
 
 function debtList(account, items = []) {
@@ -213,8 +227,9 @@ function debtList(account, items = []) {
     return v2ListEntry({
       title: item?.sourceType === 'record' ? 'За услугу' : item?.sourceType === 'sale' ? 'За покупку' : item?.sourceType === 'order' ? 'За заказ' : 'За обслуживание',
       subtitle: (() => {
-        const visitDate = debtVisitDate(debtVisit(account, item));
-        return visitDate ? 'Визит: '+visitDate : 'Начислено: '+shortDateTime(item?.occurredAt, '—');
+        if (item?.sourceType !== 'record') return shortDateTime(item?.occurredAt, '—');
+        const serviceDate = debtServiceDate(debtVisit(account, item));
+        return serviceDate ? 'Долг с '+serviceDate : 'Дата услуги не подтверждена';
       })(),
       rightTop: money(outstanding),
       rightBottom: outstanding > 0.009 ? 'Открыта' : 'Закрыта',
@@ -229,8 +244,9 @@ function openVisitDebtDetails(root, account, debt, onSaved) {
   const visit = debtVisit(account, debt);
   const proof = visit ? getPersonalAccountDebtProof(account, debt) : null;
   const entries = [
-    { label: 'Дата визита', value: debtVisitDate(visit) || 'Связанная запись не найдена' },
-    { label: 'Дата учёта долга', value: shortDateTime(debt.occurredAt, '—') },
+    { label: 'Начало визита', value: debtVisitDate(visit) || 'Связанная запись не найдена' },
+    { label: 'Долг за услугу с', value: debtServiceDate(visit) || 'Не подтверждено' },
+    { label: 'Дата проводки', value: shortDateTime(debt.occurredAt, '—') },
     ...(proof && !proof.payerUnverified ? [
       { label: 'Сумма по записи', value: money(proof.planTotal) },
       { label: 'Оплачено за вычетом возвратов', value: money(proof.paidTotal) },
