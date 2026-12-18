@@ -178,7 +178,7 @@ try{
    const update=(group,patch)=>{rows=rows.map(g=>g.id===group.id?{...g,...patch}:g);return rows;};
    window.readGroups=()=>rows;
    const q=openGroupTableEditor({
-     getGroups:()=>rows,headerless:true,toolsClass:'ui-table-totals',
+     getGroups:()=>rows,headerless:true,toolsClass:'ui-table-totals inventory-group-table-tools',totalsAlign:'start',
      canEditGroup:g=>!g.locked,canEditValue:v=>!v.locked,
      defaultColor:g=>g.color||'#DCE5EC',
      draftOptions:g=>g?[{value:'owner',label:'Приход'}]:[{value:'IN',label:'Приход'},{value:'OUT',label:'Расход'}],
@@ -206,6 +206,13 @@ try{
    await groups.locator('[data-service-group-confirm-delete]').click();
  };
  assert.equal(await q.locator('[data-inventory-criteria-table] thead').count(),0);
+ const edges=await q.locator('[data-table-totals-align="start"]').evaluate(row=>{
+   const range=document.createRange(),counter=row.querySelector('output');
+   range.selectNodeContents(counter);
+   return {left:range.getBoundingClientRect().left-row.getBoundingClientRect().left,
+     right:row.getBoundingClientRect().right-row.querySelector('button').getBoundingClientRect().right};
+ });
+ assert.ok(Math.abs(edges.left)<=1&&Math.abs(edges.right)<=1,JSON.stringify(edges));
  assert.deepEqual(await q.locator('[data-group-section-heading] button span:last-child').allTextContents(),['Системные','Пользовательские']);
  const systemHeading=q.locator('[data-group-section-heading="system"] button');
  await systemHeading.click();

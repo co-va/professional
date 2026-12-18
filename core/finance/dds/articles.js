@@ -83,7 +83,8 @@ function openArticleDirectory(root,getArticles,getDirectory,onSaved,headerless){
   const saveColor=(id,color)=>{if(id&&color)saveArticleColor(id,color);return readGroups();};
   const defaultColor=group=>group.color||'#DCE5EC';
   return openGroupTableEditor({
-    root,onSaved,getGroups:readGroups,headerless,toolsClass:'ui-table-totals',
+    root,onSaved,getGroups:readGroups,headerless,
+    toolsClass:headerless?'ui-table-totals inventory-group-table-tools':'ui-table-totals',totalsAlign:headerless?'start':'',
     canEditGroup:group=>!group.systemKey,
     canEditValue:value=>Boolean(value?.editable),
     canAddValue:group=>parents(group).length>0,

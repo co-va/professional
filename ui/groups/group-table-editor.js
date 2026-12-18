@@ -19,11 +19,11 @@ export function openGroupTableEditor({
   createGroup,updateGroup,createValue,updateValue,deleteGroup,deleteValue,
   updateColor,validateColors=()=>{},afterValueRename,canReorderGroup=()=>true,canReorderValue=()=>true,
   reorderGroups,groupReorderScope=()=>'',reorderValues:commitValueOrder,removeMessage,headerless=false,draftOptions=()=>[],
-  toolsClass='inventory-group-table-tools',sections=[],sectionFor=groupReorderScope,newGroupSection='',
+  toolsClass='inventory-group-table-tools',totalsAlign='',sections=[],sectionFor=groupReorderScope,newGroupSection='',
 }){
   const hasReorder=Boolean(reorderGroups||commitValueOrder);
   const q=mountModal(root,modal(
-    '<div class="'+toolsClass+'"><output data-service-group-count aria-label="Количество групп" aria-live="polite"></output>'+
+    '<div class="'+toolsClass+'"'+(totalsAlign?' data-table-totals-align="'+escapeHtml(totalsAlign)+'"':'')+'><output data-service-group-count aria-label="Количество групп" aria-live="polite"></output>'+
     compactButton({kind:'add',data:'data-inventory-group-add title="Добавить группу"',aria:'Добавить группу'})+'</div>'+
     '<div data-desktop-group-content></div><p class="form-error" role="alert" data-inventory-group-error></p>'+
     button('Сохранить',{className:'desktop-q-h-action',data:'data-inventory-group-save hidden'})+
