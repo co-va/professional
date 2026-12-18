@@ -442,11 +442,26 @@ try{
    const people=groups.locator('[data-v2-workspace-surface]'),top=groups.locator('[data-v2-z-header-content]');
    const action=top.locator('[data-people-table-save]');
    assert.equal(await people.locator('[data-people-count]').textContent(),'3');
+   assert.equal(await action.isVisible(),false,'Apply must not render before selecting contacts');
+   if(!desktop)assert.equal(await top.locator('[data-people-header-apply-row]').isVisible(),false);
    assert.equal(await groups.locator('[data-h-accessory] [data-people-count], [data-inline-editor-bulk]').count(),0);
+   await people.locator('[data-people-select="p1"]').check();
+   await people.locator('[data-people-select="p1"]').uncheck();
+   assert.equal(await action.isVisible(),false,'Deselecting the last contact hides Apply');
    await people.locator('[data-people-select="p1"]').check();
    await people.locator('[data-people-select="p3"]').check();
    assert.equal(await people.locator('[data-people-count]').textContent(),'3 / 2');
    assert.equal(await action.textContent(),'Применить');
+   const appearance=await action.evaluate((el,desktop)=>{
+     const probe=document.createElement('span');
+     probe.style.backgroundColor=desktop?'var(--desktop-h-secondary-ink)':'var(--surface-dark)';
+     el.parentElement.append(probe);
+     const expected=getComputedStyle(probe).backgroundColor;probe.remove();
+     const rect=el.getBoundingClientRect(),range=document.createRange();range.selectNodeContents(el);
+     return {color:getComputedStyle(el).backgroundColor,expected,extra:rect.width-range.getBoundingClientRect().width};
+   },desktop);
+   assert.equal(appearance.color,appearance.expected);
+   assert.ok(appearance.extra>8&&appearance.extra<48,'Apply fits its label, without stretching: '+JSON.stringify(appearance));
    if(!desktop){
      const y=async locator=>(await locator.boundingBox()).y;
      assert.ok(await y(action)<await y(top.locator('[data-people-table-edit]')));

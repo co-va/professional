@@ -1202,7 +1202,7 @@ export function renderPeople(root, options = {}) {
     `<section><div class="ui-table-totals" data-table-totals-align="start"><output data-people-count aria-live="polite">—</output></div><div data-people-list-host></div></section>`,
   ]);
   const search = field({ name:'peopleSearch', type:'search', placeholder:wide?'Поиск по имени или коду':'Поиск по имени или UEI', autocomplete:'off', data:'data-people-search' });
-  const primary=button('Применить',{variant:'primary',data:'data-people-table-save hidden'});
+  const primary=button('Применить',{variant:'primary',className:'ui-button--content-width',data:'data-people-table-save hidden'});
   const toolsMarkup = wide ? `<section data-people-desktop-toolbar>
     <div class="people-desktop-tools">${search}
       <div class="people-desktop-actions people-desktop-query-tools">
