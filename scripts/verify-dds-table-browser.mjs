@@ -545,6 +545,8 @@ try{
    const {hydrateRecordStateFromServer}=await import('/core/record/data.js');
    const {openPersonalAccountForPerson}=await import('/core/loyalty/personal-account/index.js');
    const owner={key:'owner',name:'Клиент'};
+   const {hydratePeopleFromServer}=await import('/core/people/data.js');
+   hydratePeopleFromServer([owner]);
    hydrateRecordStateFromServer({records:[{id:'visit-17',person:owner,date:'2026-11-17',from:'19:00',to:'20:00'}]});
    await openPersonalAccountForPerson(document.querySelector('[data-v2-workspace-surface]'),owner,{
      personKey:'owner',debtTotal:2000,debts:[{id:'debt',sourceType:'record',sourceId:'visit-17',
@@ -563,7 +565,12 @@ try{
  await account.locator('[data-personal-account-debt="missing"]').click();
  await debtTrace.getByText('Связанная запись не найдена').waitFor();
  assert.equal(await debtTrace.locator('[data-personal-debt-open-record]').count(),0);
- console.log('PASS: debt trace distinguishes the linked visit from posting date and never guesses a missing visit');
+ assert.equal(await debtTrace.locator('[data-personal-debt-pay]').count(),0,'Unlinked debt cannot open a new payment');
+ await debtTrace.getByRole('button',{name:'История визитов'}).click();
+ const visitHistory=groups.locator('.personal-account-debt-history');
+ await visitHistory.getByText('17.11.26 19:00',{exact:true}).waitFor();
+ assert.equal(await groups.locator('[data-personal-account-debt-form]').count(),0);
+ console.log('PASS: debt trace distinguishes posting and service dates; unlinked debt shows read-only client history, not a repayment action');
  await groups.close();
  console.log('PASS: shared group editor; iPhone without column headings, Desktop with headings; inline create/rename/color/delete and system protection');
 }finally{await browser.close();}
