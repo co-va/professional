@@ -453,8 +453,20 @@ try{
    }
    const snapshot=serviceWrites.at(-1);
    assert.deepEqual(snapshot.find(entry=>entry.id==='__stock:sample__').groupValues,{t:'existing-value'});
+   await srv.evaluate(node=>node.closest('[data-modal]')?.v2Close?.());
+   await srv.waitFor({state:'detached'});
+   await groups.evaluate(async()=>{
+     const {serviceGroupFields,bindServiceGroupFields}=await import('/core/service/catalog-grouping.js');
+     const host=document.querySelector('[data-v2-workspace-surface]');
+     host.innerHTML=serviceGroupFields('procedures');
+     bindServiceGroupFields(host);
+   });
+   await groups.locator('[data-service-group-info]').click();
+   const help=groups.locator('[data-v2-layer-kind="technical"]').getByText(/Без выбора группировка не применяется/);
+   await help.waitFor({state:'visible'});
+   assert.equal(await groups.locator('[data-v2-layer-kind="top"]').getByText(/Без выбора группировка не применяется/).count(),0);
  }
- console.log('PASS: real Service groups edit inline on phone and desktop; acknowledged create and values, desktop section move and color, existing assignments untouched');
+ console.log('PASS: real Service groups edit inline on both widths, preserve assignments and open technical help');
 
  // Contacts use the stock-style header action: a menu stages edits, and only
  // the subsequently revealed Save calls the existing Person persistence.
