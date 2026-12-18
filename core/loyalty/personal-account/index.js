@@ -28,6 +28,8 @@ import { isV2DesktopWorkspace } from '../../../ui/v2/geometry.js';
 import { compactCheck } from '../../../ui/selection/check-list.js';
 import { readOnlyReceipt } from '../../../ui/receipt/index.js';
 import { personDisplay } from '../../people/presentation.js';
+import { getRecordRow } from '../../record/data.js';
+import { getRecord } from '../../record/read.js';
 import { openLoyaltyAppearanceQ } from '../shared.js';
 import { getWallets } from '../../finance/index.js';
 import {
@@ -43,6 +45,7 @@ import {
 import {
   fundPersonalAccount,
   getCachedPersonalAccount,
+  getPersonalAccountDebtProof,
   loadPersonalAccount,
   loadPersonalAccounts,
   settlePersonalAccountDebt,
@@ -189,19 +192,77 @@ function outstandingDebts(account = {}) {
   return (Array.isArray(account?.debts) ? account.debts : []).filter(item => Number(item?.outstandingAmount || 0) > 0.009);
 }
 
-function debtList(items = []) {
+function debtVisit(account, debt) {
+  if (debt?.sourceType !== 'record' || !debt.sourceId) return null;
+  const row = getRecordRow(debt.sourceId);
+  const owners = new Set([account.personKey, ...(account.memberKeys || [])].map(key => String(key || '').trim()).filter(Boolean));
+  const owner = String(row?.person?.key || row?.person?.id || '').trim();
+  return row && owner && owners.has(owner) ? row : null;
+}
+
+function debtVisitDate(record) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(record?.date || ''));
+  if (!match) return '';
+  const time = String(record?.from || '');
+  return match[3]+'.'+match[2]+'.'+match[1].slice(2)+(/^\d{2}:\d{2}$/.test(time) ? ' '+time : '');
+}
+
+function debtList(account, items = []) {
   return v2ListEntries(items.map((item) => {
     const outstanding = Math.max(0, Number(item?.outstandingAmount || 0));
     return v2ListEntry({
       title: item?.sourceType === 'record' ? 'За услугу' : item?.sourceType === 'sale' ? 'За покупку' : item?.sourceType === 'order' ? 'За заказ' : 'За обслуживание',
-      subtitle: shortDateTime(item?.occurredAt, '—'),
+      subtitle: (() => {
+        const visitDate = debtVisitDate(debtVisit(account, item));
+        return visitDate ? 'Визит: '+visitDate : 'Начислено: '+shortDateTime(item?.occurredAt, '—');
+      })(),
       rightTop: money(outstanding),
       rightBottom: outstanding > 0.009 ? 'Открыта' : 'Закрыта',
       interactive: outstanding > 0.009,
       data: outstanding > 0.009 ? `data-personal-account-debt="${escapeHtml(String(item?.id || ''))}"` : '',
-      aria: outstanding > 0.009 ? 'Погасить задолженность' : 'Погашенная задолженность',
+      aria: outstanding > 0.009 ? 'Открыть задолженность' : 'Погашенная задолженность',
     });
   }));
+}
+
+function openVisitDebtDetails(root, account, debt, onSaved) {
+  const visit = debtVisit(account, debt);
+  const proof = visit ? getPersonalAccountDebtProof(account, debt) : null;
+  const entries = [
+    { label: 'Дата визита', value: debtVisitDate(visit) || 'Связанная запись не найдена' },
+    { label: 'Дата учёта долга', value: shortDateTime(debt.occurredAt, '—') },
+    ...(proof && !proof.payerUnverified ? [
+      { label: 'Сумма по записи', value: money(proof.planTotal) },
+      { label: 'Оплачено за вычетом возвратов', value: money(proof.paidTotal) },
+      { label: 'К оплате по записи', value: money(proof.remaining) },
+    ] : [
+      { label: 'Сверка', value: proof?.payerUnverified ? 'Связь плательщика с записью не подтверждена' : 'Не удалось сверить платёж с записью' },
+    ]),
+    { label: 'Долг в Личном счёте', value: money(debt.outstandingAmount) },
+  ];
+  const layer = mountModal(root, modal('<div class="modal-title"><h2>Задолженность</h2></div>'+
+    readOnlyReceipt({ groups: [entries] }) + actionBlock(
+      (visit ? button('Открыть запись', { variant: 'primary', data: 'data-personal-debt-open-record' }) : '')+
+      (!proof?.fullyPaid ? button('Погасить', { variant: 'secondary', data: 'data-personal-debt-pay' }) : ''),
+    ), { variant: 'x', surface: 'app', title: 'Задолженность', className: 'personal-account-debt-details' }));
+  layer?.querySelector('[data-personal-debt-open-record]')?.addEventListener('click', async () => {
+    try {
+      const current = debtVisit(account, debt);
+      const record = current ? getRecord(current.id) : null;
+      if (!record) throw new Error('Связанная запись не найдена.');
+      const { openRecordView } = await import('../../records/view.js');
+      if (!layer.isConnected) return;
+      layer.v2Close?.();
+      if (!openRecordView(record, { presentation: 'q' })) throw new Error('Не удалось открыть запись.');
+    } catch (error) {
+      openNotice({ title: 'Запись', message: String(error?.message || 'Не удалось открыть запись.') });
+    }
+  });
+  layer?.querySelector('[data-personal-debt-pay]')?.addEventListener('click', () => {
+    layer.v2Close?.();
+    openDebtSettleX(root, debt, onSaved);
+  });
+  return layer;
 }
 
 function accountInfo(person = {}, account = {}) {
@@ -425,7 +486,7 @@ function renderDetail(layer, root, person, account, onChanged = () => {}) {
       person, balance: account?.balance, debt: account?.debtTotal,
       data: 'data-personal-account-summary', aria: 'Информация о личном счёте',
     }),
-    debts.length ? v2Section('Задолженности', debtList(debts)) : '',
+    debts.length ? v2Section('Задолженности', debtList(account, debts)) : '',
     v2Section('История', historyRail(account || {})),
     desktop && canWithdraw ? actionBlock(button('Возврат', {
       variant: 'danger', data: 'data-personal-account-withdraw data-ui-keyboard-action="auxiliary"',
@@ -450,7 +511,8 @@ function renderDetail(layer, root, person, account, onChanged = () => {}) {
   host.querySelectorAll('[data-personal-account-debt]').forEach((node) => {
     node.addEventListener('click', () => {
       const debt = (Array.isArray(account?.debts) ? account.debts : []).find((item) => String(item?.id || '') === String(node.dataset.personalAccountDebt || ''));
-      if (debt) openDebtSettleX(root, debt, refresh);
+      if (debt?.sourceType === 'record') openVisitDebtDetails(layer, account, debt, refresh);
+      else if (debt) openDebtSettleX(root, debt, refresh);
     });
   });
   const movements = movementHistory(account);

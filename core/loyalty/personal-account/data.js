@@ -2,7 +2,7 @@ import { apiRequest, apiResponseJson as payload } from '../../auth.js';
 import { readFinanceState } from '../../finance/data.js';
 import { indexActiveDDSMovementsBySource } from '../../finance/read.js';
 import { loadFinanceState } from '../../runtime/auxiliary-state.js';
-import { hasOpenVisitDebt, reconcileVisitDebts } from './debt-reconciliation.js';
+import { hasOpenVisitDebt, readVisitDebtProof, reconcileVisitDebts } from './debt-reconciliation.js';
 
 let accounts = [];
 let financeReady = false;
@@ -77,6 +77,10 @@ function upsertAccount(value) {
   if (index >= 0) accounts[index] = account;
   else accounts.push(account);
   return clone(reconcileVisitDebts(account, reconciliationContext([account])));
+}
+
+export function getPersonalAccountDebtProof(account, debt) {
+  return readVisitDebtProof(account, debt, reconciliationContext([account]));
 }
 
 export function getPersonalAccounts() {

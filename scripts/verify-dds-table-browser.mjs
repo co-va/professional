@@ -539,6 +539,31 @@ try{
    assert.equal(await groups.evaluate(()=>window.readPeople().find(p=>p.key==='p2').gender),'male');
  }
  console.log('PASS: Contacts use one stock-style header action, pinned count, staged bulk changes and save only selected contacts at both widths');
+ // Run the real Personal Account view and drill into a debt that was
+ // posted on the day after the stored visit. Opening the trace cannot pay it.
+ await groups.evaluate(async()=>{
+   const {hydrateRecordStateFromServer}=await import('/core/record/data.js');
+   const {openPersonalAccountForPerson}=await import('/core/loyalty/personal-account/index.js');
+   const owner={key:'owner',name:'Клиент'};
+   hydrateRecordStateFromServer({records:[{id:'visit-17',person:owner,date:'2026-11-17',from:'19:00'}]});
+   await openPersonalAccountForPerson(document.querySelector('[data-v2-workspace-surface]'),owner,{
+     personKey:'owner',debtTotal:2000,debts:[{id:'debt',sourceType:'record',sourceId:'visit-17',
+       outstandingAmount:2000,occurredAt:'2026-11-18T17:00:00Z'},{id:'missing',sourceType:'record',sourceId:'unknown',outstandingAmount:1}]
+   });
+ });
+ const account=groups.locator('.loyalty-personal-account-q');
+ await account.locator('[data-personal-account-debt="debt"]').getByText('Визит: 17.11.26 19:00').waitFor();
+ await account.locator('[data-personal-account-debt="debt"]').click();
+ const debtTrace=groups.locator('.personal-account-debt-details');
+ await debtTrace.getByText('Дата учёта долга').waitFor();
+ assert.match(await debtTrace.innerText(),/18\.11\.26/);
+ assert.equal(await debtTrace.locator('[data-personal-debt-open-record]').count(),1);
+ assert.equal(await groups.locator('[data-personal-account-debt-form]').count(),0);
+ await debtTrace.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+ await account.locator('[data-personal-account-debt="missing"]').click();
+ await debtTrace.getByText('Связанная запись не найдена').waitFor();
+ assert.equal(await debtTrace.locator('[data-personal-debt-open-record]').count(),0);
+ console.log('PASS: debt trace distinguishes the linked visit from posting date and never guesses a missing visit');
  await groups.close();
  console.log('PASS: shared group editor; iPhone without column headings, Desktop with headings; inline create/rename/color/delete and system protection');
 }finally{await browser.close();}
