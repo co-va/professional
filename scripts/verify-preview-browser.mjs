@@ -896,6 +896,13 @@ try {
   await shell.locator('[data-v2-secondary-item="stock"]').click({timeout:15000});
   const stockBrand=page.locator('[data-inventory-stock-group-list] [data-stock-brand="Тест"]');
   await stockBrand.waitFor({state:'visible',timeout:20000});
+  const verifyBrandCount=async view=>{
+    const counter=view.locator('.ui-table-totals[data-table-totals-align="edges"] > [data-inventory-brand-count]');
+    const brands=view.locator('[data-inventory-stock-group-list] [data-stock-brand]');
+    assert.equal(await counter.textContent(),String(await brands.count()));
+    assert.ok(await counter.evaluate(node=>['right','end'].includes(getComputedStyle(node).textAlign)));
+  };
+  await verifyBrandCount(page);
   const checkStockMenus=async(z2=false)=>{
     assert.equal(await page.locator('[data-stock-order-open]').count(),0,'No standalone stock order action');
     const add=page.locator('[data-inventory-add-item]:visible').last();
@@ -4241,7 +4248,8 @@ try {
   assert.equal(await issuedHeaders.first().evaluate(node=>getComputedStyle(node).backgroundColor),'rgb(224, 214, 214)');
   assert.equal(await issuedHeaders.first().evaluate(node=>getComputedStyle(node).textTransform),'uppercase');
   assert.equal(await programDetail.locator('[data-deposit-row-visible]').count(),await programDetail.locator('.ui-data-table tbody tr').count());
-  const depositCount=programDetail.locator('.ui-table-totals[data-table-totals-align="start"] > [data-deposit-count]');
+  const depositCount=programDetail.locator('.ui-table-totals[data-table-totals-align="edges"] > [data-deposit-count]');
+  assert.ok(await depositCount.evaluate(node=>['right','end'].includes(getComputedStyle(node).textAlign)));
   assert.equal(await depositCount.textContent(),'3 / 3','Issued / visible count');
   assert.equal(await programDetail.locator('[data-v2-z-header] [data-deposit-count],.v2-section__accessory [data-deposit-count]').count(),0);
   assert.ok(await depositCount.evaluate(node=>node.parentElement.nextElementSibling.matches('[data-v2-body-scrollport]')));
@@ -7731,6 +7739,7 @@ try {
   await stockPhonePage.evaluate(()=>{location.hash='inventory';});
   const stockMaker=stockPhonePage.locator('[data-inventory-stock-group-list] [data-stock-brand="Тест"]');
   await stockMaker.waitFor({state:'visible',timeout:20000});
+  await verifyBrandCount(stockPhonePage);
   const onboarding=stockPhonePage.locator('[data-modal][data-v2-layer-kind="top"]');
   // A fresh device may display the standard welcome/announcement over Stock.
   // Dismiss it, as a user would, without accepting or posting any changes.

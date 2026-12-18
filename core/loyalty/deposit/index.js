@@ -1259,7 +1259,7 @@ async function openProgramLayer(root, programId, { person = null, onChanged = ()
         settingsAria: 'Настройки депозитной программы',
       }),
       v2Section('Оформленные депозиты',
-        '<div class="ui-table-totals" data-table-totals-align="start"><output data-deposit-count aria-live="polite"></output></div>'+
+        '<div class="ui-table-totals" data-table-totals-align="edges"><output data-deposit-count aria-live="polite"></output></div>'+
         '<div data-v2-body-scrollport>'+issuedList(issued, desktop, program)+'</div>'),
       desktop ? actionBlock(
         button('Удалить', { variant: 'danger', data: 'data-deposit-program-action="delete" data-ui-keyboard-action="auxiliary" title="Удалить программу"', aria: 'Удалить программу' }),
@@ -1516,7 +1516,7 @@ export async function renderDeposit(root) {
       settingsAria: 'Настройки депозита',
       c: null,
     }),
-    '<div><div class="ui-table-totals" data-table-totals-align="start"><output data-deposit-program-count aria-label="Количество депозитных программ">'+programs.length+'</output></div>'+
+    '<div><div class="ui-table-totals" data-table-totals-align="edges"><output data-deposit-program-count aria-label="Количество депозитных программ">'+programs.length+'</output></div>'+
     '<div data-deposit-program-cards data-loyalty-program-section="deposit" data-v2-body-scrollport>' + (cards.length
       ? (desktop ? entityCardRail(cards) : entityCardStack(cards))
       : emptyState('Депозитных программ пока нет', 'Создайте первую программу кнопкой «+».')) + '</div></div>',

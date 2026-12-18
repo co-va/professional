@@ -205,6 +205,7 @@ export function openStockCatalogBrand(brand, options = {}) {
 export function renderStockBrandList(host, items, options = {}) {
   if (!host) return () => {};
   const groups = buildStockCatalogGroups(items,options.criteria||[]);
+  options.onCount?.(groups.length);
   const brandColor=stockColorStyle(stockCriterionColor(stockRootCriterion(options.criteria||[])));
   const valueOrder = new Map((options.brandValues || []).map((item,index)=>[item.name,index]));
   if (valueOrder.size) groups.sort((a,b)=>
