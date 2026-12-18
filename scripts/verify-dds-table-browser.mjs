@@ -340,7 +340,13 @@ try{
  assert.equal(await op.locator('[data-table-column="person"] .people-table-person__name').textContent(),'0092 Елена Тестовая');
  assert.equal(await op.locator('strong[data-wallet-amount-sign="plus"]').textContent(),'+250 ₽');
  assert.equal(await op.locator('small[data-wallet-amount-sign="minus"]').textContent(),'−10 б.');
+ const totalsGap=count=>count.evaluate(node=>{
+   const totals=node.parentElement;
+   const table=totals.nextElementSibling.querySelector('.ui-data-table')||totals.nextElementSibling;
+   return table.getBoundingClientRect().top-totals.getBoundingClientRect().bottom;
+ });
  assert.equal(await ledger.locator('[data-wallet-count]').textContent(),'36');
+ assert.ok(Math.abs(await totalsGap(ledger.locator('[data-wallet-count]')))<=1);
  await op.locator('[data-wallet-select]').check();
  assert.equal(await ledger.locator('[data-wallet-count]').textContent(),'36 / 1');
  await z.getByRole('button',{name:'Excel — загрузка и выгрузка'}).click();
@@ -369,6 +375,7 @@ try{
  const desktopDDS=groups.locator('[data-dds-history]');
  const desktopCount=desktopDDS.locator('.ui-table-totals[data-table-totals-align="start"] > [data-wallet-count]');
  assert.equal(await desktopCount.textContent(),'36');
+ assert.ok(Math.abs(await totalsGap(desktopCount))<=1);
  assert.equal(await groups.locator('[data-v2-z-header] [data-wallet-count]').count(),0);
  await desktopDDS.locator('[data-wallet-select="op0"]').check();
  assert.equal(await desktopCount.textContent(),'36 / 1');

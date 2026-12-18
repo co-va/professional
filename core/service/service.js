@@ -100,7 +100,7 @@ export function renderService(root, navigateBack = () => {}) {
         settingsAria: 'Настройки сервиса',
         c: null,
       }),
-      '<div data-service-catalog></div>',
+      '<div class="ui-table-stack" data-service-catalog></div>',
     ]);
 
     // Service mode is a navigation control, not scrollable catalogue content.

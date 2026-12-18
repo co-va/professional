@@ -900,7 +900,14 @@ try {
     const counter=view.locator('.ui-table-totals[data-table-totals-align="edges"] > [data-inventory-brand-count]');
     const brands=view.locator('[data-inventory-stock-group-list] [data-stock-brand]');
     assert.equal(await counter.textContent(),String(await brands.count()));
-    assert.ok(await counter.evaluate(node=>['right','end'].includes(getComputedStyle(node).textAlign)));
+    const placement=await counter.evaluate(node=>{
+      const totals=node.parentElement,host=totals.nextElementSibling;
+      const frame=host.querySelector('.ui-data-table,.list-entries')||host;
+      const range=document.createRange();range.selectNodeContents(node);
+      const table=frame.getBoundingClientRect();
+      return {offset:table.top-totals.getBoundingClientRect().bottom,right:table.right-range.getBoundingClientRect().right,height:totals.getBoundingClientRect().height};
+    });
+    assert.ok(Math.abs(placement.offset)<=1&&Math.abs(placement.right)<=2&&placement.height===30,JSON.stringify(placement));
   };
   await verifyBrandCount(page);
   const checkStockMenus=async(z2=false)=>{

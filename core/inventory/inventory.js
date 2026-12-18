@@ -4014,8 +4014,8 @@ function renderStock(root) {
       v:null,
       c:null,
     }),
-    '<div class="ui-table-totals" data-table-totals-align="edges"><output data-inventory-brand-count aria-label="Количество производителей" aria-live="polite">0</output></div>',
-    '<div data-inventory-stock-group-list'+(desktop?' data-inventory-desktop-table':' data-v2-body-scrollport')+'></div>',
+    '<section class="ui-table-stack"><div class="ui-table-totals" data-table-totals-align="edges"><output data-inventory-brand-count aria-label="Количество производителей" aria-live="polite">0</output></div>'+
+    '<div data-inventory-stock-group-list'+(desktop?' data-inventory-desktop-table':' data-v2-body-scrollport')+'></div></section>',
   ]);
   // One action order and one storage picker for both viewport sizes.
   const actions=[
@@ -4036,8 +4036,7 @@ function renderStock(root) {
   const headerRows=desktop?[inventoryDesktopHeader(root,'Остатки',searchMarkup,actions,{leading})].filter(Boolean):setV2ZHeaderRows(root,[mobileTools]);
   const listHost=root.querySelector('[data-inventory-stock-group-list]');
   const brandCount=root.querySelector('[data-inventory-brand-count]');
-  if (!desktop&&!headerRows.length) listHost?.insertAdjacentHTML('beforebegin',
-    mobileTools);
+  if (!desktop&&!headerRows.length) listHost?.parentElement?.insertAdjacentHTML('beforebegin',mobileTools);
   const scopeRows=()=>getInventoryItems().filter(item=>inventoryItemBelongsToStorage(item,STOCK_VIEW.storageScope));
   const search=(headerRows[0]||root)?.querySelector('[data-inventory-root-search]');
   let filters={availability:'',supplier:'',usage:''},sort='manual';

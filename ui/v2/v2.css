@@ -2213,6 +2213,9 @@
 }
 .v2-app--workspace .inventory-movement-document-q .inventory-movement-positions-tools .inventory-movement-count{color:inherit}
 
+/* An optional page gap belongs between sections, never between totals and their table. */
+.ui-table-stack{display:flex;flex-direction:column;flex:0 1 auto;min-height:0;min-width:0;gap:0}
+
 /* Stock Z2: totals belong to selection, not the flexible name column. */
 /* Read-only totals use the same common count, anchored to the end of the row. */
 .v2-app--workspace .ui-table-totals[data-table-totals-align="edges"]>output:first-child{text-align:start;justify-items:start;padding-inline-start:0}

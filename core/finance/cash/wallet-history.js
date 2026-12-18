@@ -196,8 +196,8 @@ function openSort(anchor,state,refresh,dds=false) {
 const check=(data,aria,checked)=>'<label class="ui-compact-check">'+checkControl({data,aria,checked})+'</label>';
 const walletCountMarkup='<output data-wallet-count aria-label="Количество операций" aria-live="polite"></output>';
 export function walletHistoryBody(dds=false) {
-  return '<section>'+(dds?'<div class="ui-table-totals" data-table-totals-align="start">'+walletCountMarkup+'</div>':'<div class="v2-desktop-tool-row"><div class="v2-desktop-tool-context"><span>'+walletCountMarkup+'</span></div>'
-    +'<div class="v2-desktop-tool-actions"><span><output data-wallet-sum aria-label="Сумма операций" aria-live="polite"></output></span></div></div>')
+  return '<section class="ui-table-stack">'+(dds?'<div class="ui-table-totals" data-table-totals-align="start">'+walletCountMarkup+'</div>':'<div class="ui-table-totals" data-table-totals-align="edges">'+walletCountMarkup
+    +'<output data-wallet-sum aria-label="Сумма операций" aria-live="polite"></output></div>')
     +'<div data-wallet-history-host></div></section>';
 }
 // Optional article hierarchy; preserve one row per document.

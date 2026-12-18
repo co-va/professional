@@ -1192,7 +1192,7 @@ export function renderPeople(root, options = {}) {
   root.peopleMetricsDispose?.();
   root.innerHTML = page([
     workspaceHeaderContext({title:'Клиенты'}),
-    `<section><div class="ui-table-totals" data-table-totals-align="start"><output data-people-count aria-live="polite">—</output></div><div data-people-list-host></div></section>`,
+    `<section class="ui-table-stack"><div class="ui-table-totals" data-table-totals-align="start"><output data-people-count aria-live="polite">—</output></div><div data-people-list-host></div></section>`,
   ]);
   const search = field({ name:'peopleSearch', type:'search', placeholder:wide?'Поиск по имени или коду':'Поиск по имени или UEI', autocomplete:'off', data:'data-people-search' });
   const editor=inlineEditorActionMarkup('data-people-table-edit');
