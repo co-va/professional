@@ -75,3 +75,26 @@ export function orderDDSArticleRows(rows,catalog,order=[]){
    const next={...readColors(),[articleId]:color};
    localStorage.setItem(id+':colors',JSON.stringify(next));
  }
+
+ // Value order is also presentation-only and scoped to the owning group.
+ function valueOrderKey(groupId){
+   const id=key();
+   return id&&groupId?id+':values:'+encodeURIComponent(groupId):'';
+ }
+ export function readArticleValueOrder(groupId){
+   try{const id=valueOrderKey(groupId);if(!id)return [];
+     const data=JSON.parse(localStorage.getItem(id)||'[]');
+     return Array.isArray(data)?data.filter(v=>typeof v==='string'&&v):[];
+   }catch{return [];}
+ }
+ export function orderArticleValues(groupId,values){
+   const rank=new Map(readArticleValueOrder(groupId).map((id,index)=>[id,index]));
+   return [...values].sort((a,b)=>(rank.get(a.id)??Infinity)-(rank.get(b.id)??Infinity)||0);
+ }
+ export function saveArticleValueOrder(groupId,values,ids){
+   const expected=new Set(values.map(value=>value.id));
+   if(ids.length!==expected.size||new Set(ids).size!==expected.size||ids.some(id=>!expected.has(id)))throw Error('Состав значений изменился. Откройте группы повторно.');
+   const id=valueOrderKey(groupId);
+   if(!id)throw Error('Профиль ещё не загружен.');
+   localStorage.setItem(id,JSON.stringify(ids));
+ }

@@ -18,7 +18,7 @@ export function openGroupTableEditor({
   canColor=()=>true,defaultColor=()=>'',groupLevel=()=> 'group',
   createGroup,updateGroup,createValue,updateValue,deleteGroup,deleteValue,
   updateColor,validateColors=()=>{},afterValueRename,canReorderGroup=()=>true,canReorderValue=()=>true,
-  reorderGroups,reorderValues:commitValueOrder,removeMessage,headerless=false,draftOptions=()=>[],
+  reorderGroups,groupReorderScope=()=>'',reorderValues:commitValueOrder,removeMessage,headerless=false,draftOptions=()=>[],
   toolsClass='inventory-group-table-tools',
 }){
   const hasReorder=Boolean(reorderGroups||commitValueOrder);
@@ -211,7 +211,9 @@ export function openGroupTableEditor({
       if(['group','newGroup'].includes(row.kind))tr.style.cssText=groupColorStyle(colorFor(row.group));
       if(row.kind==='group'){
         tr.dataset.tableGroupLevel=groupLevel(row.group,groups);
-        if(editing&&reorderGroups&&canReorderGroup(row.group))tr.dataset.reorderId=id;
+        if(editing&&reorderGroups&&canReorderGroup(row.group)){
+          tr.dataset.reorderId=id;tr.dataset.groupReorderScope=groupReorderScope(row.group);
+        }
         const details=tr.querySelector('details'),plus=tr.querySelector('[data-criterion-add-value]');
         details.addEventListener('toggle',()=>{
           if(!tr.isConnected)return;
@@ -253,7 +255,13 @@ export function openGroupTableEditor({
     bindingRoot.querySelectorAll('[data-criterion-remove]').forEach(control=>control.addEventListener('click',()=>removeRow(...JSON.parse(control.dataset.criterionRemove))));
     const disposers=[];
     if(editing&&!incremental){
-      if(reorderGroups)disposers.push(initV2ListReorder(body,{selector:'tr[data-table-group-level][data-reorder-id]',onReorder:ids=>reorder(reorderGroups,ids),onError:fail}));
+      if(reorderGroups){
+        const scopes=new Set(groups.filter(canReorderGroup).map(groupReorderScope));
+        for(const scope of scopes){
+          const selector='tr[data-table-group-level][data-reorder-id][data-group-reorder-scope="'+CSS.escape(scope)+'"]';
+          disposers.push(initV2ListReorder(body,{selector,onReorder:ids=>reorder((next,rows)=>reorderGroups(next,rows,scope),ids),onError:fail}));
+        }
+      }
       if(commitValueOrder)groups.forEach((group,index)=>{if((group.values||[]).length>1)disposers.push(initV2ListReorder(body,{selector:'tr[data-criterion-value-group="'+index+'"][data-reorder-id]',onReorder:ids=>reorder((next,rows)=>commitValueOrder(group.id,next,rows),ids),onError:fail}));});
     }
     if(!incremental)dispose=()=>disposers.forEach(fn=>fn());

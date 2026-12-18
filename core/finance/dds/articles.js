@@ -4,7 +4,7 @@ import { desktopAvailableArticles, desktopArticleGroups, desktopArticleValues } 
 import { openGroupTableEditor } from '../../../ui/groups/group-table-editor.js';
 import { getFinanceArticles, getFinanceArticleCatalog } from '../data.js';
 import { availableArticleDirectory, mechanismValueParents } from './article-view.js';
-import {readArticleOrder,sortArticleDirectory,saveArticleSectionOrder,readArticleColor,saveArticleColor} from './article-order.js';
+import {readArticleOrder,sortArticleDirectory,saveArticleSectionOrder,readArticleColor,saveArticleColor,orderArticleValues,saveArticleValueOrder} from './article-order.js';
 import { archiveFinanceArticle, createFinanceArticle, updateFinanceArticle } from '../service.js';
 
 function treeRows(items = []) {
@@ -30,7 +30,7 @@ function treeRows(items = []) {
   return result;
 }
 
-const cashGroupDirections = [{value:'IN',label:'Приход'},{value:'OUT',label:'Расход',default:true}];
+const cashGroupDirections = [{value:'IN',label:'Приход'},{value:'OUT',label:'Расход'}];
 function newCashGroup(items,name,direction) {
   const parentKey=direction==='IN'?'INCOME_ROOT':direction==='OUT'?'EXPENSE_ROOT':'';
   return {name,parentArticleId:parentKey?items.find(a=>a.systemKey===parentKey&&a.direction===direction)?.articleId||'':'',
@@ -52,9 +52,9 @@ function openArticleDirectory(root,getArticles,getDirectory,onSaved,headerless){
     const rows=sortArticleDirectory(catalog||legacyArticleGroups(raw),readArticleOrder());
     return rows.map(a=>({
       ...a,id:a.articleId,color:readArticleColor(a.articleId)||undefined,
-      values:(catalog?a.values:desktopArticleValues(raw,a.articleId)).map(v=>({
+      values:orderArticleValues(a.articleId,(catalog?a.values:desktopArticleValues(raw,a.articleId)).map(v=>({
         ...v,id:v.valueId||v.articleId,editable:catalog?Boolean(v.custom)&&raw.some(r=>r.articleId===v.valueId&&!r.systemKey):!v.systemKey,
-      })),
+      }))),
     }));
   };
   const parents=group=>{
@@ -113,9 +113,15 @@ function openArticleDirectory(root,getArticles,getDirectory,onSaved,headerless){
     deleteGroup:group=>remove(group.id,rows=>!rows.some(g=>g.id===group.id)),
     deleteValue:(group,value)=>remove(value.id,rows=>!values(rows,group).some(v=>v.id===value.id)),
     removeMessage:(group,value)=>value?'Значение «'+value.name+'» будет удалено из списка. Проведённые операции останутся в истории.':articleRemovalMessage(group),
-    canReorderGroup:group=>!group.systemKey,
-    reorderGroups:async(ids,current)=>{
-      saveArticleSectionOrder(getDirectory()||current,'custom',ids);
+    groupReorderScope:group=>group.systemKey?'system':'custom',
+    reorderGroups:async(ids,current,section)=>{
+      saveArticleSectionOrder(getDirectory()||current,section,ids);
+      return readGroups();
+    },
+    reorderValues:async(groupId,ids)=>{
+      const group=readGroups().find(g=>g.id===groupId);
+      if(!group)throw Error('Группа больше не существует.');
+      saveArticleValueOrder(groupId,group.values,ids);
       return readGroups();
     },
   });

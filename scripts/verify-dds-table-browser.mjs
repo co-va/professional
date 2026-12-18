@@ -181,7 +181,7 @@ try{
      getGroups:()=>rows,headerless:true,toolsClass:'ui-table-totals',
      canEditGroup:g=>!g.locked,canEditValue:v=>!v.locked,
      defaultColor:g=>g.color||'#DCE5EC',
-     draftOptions:g=>g?[{value:'owner',label:'Приход'}]:[{value:'IN',label:'Приход'},{value:'OUT',label:'Расход',default:true}],
+     draftOptions:g=>g?[{value:'owner',label:'Приход'}]:[{value:'IN',label:'Приход'},{value:'OUT',label:'Расход'}],
      createGroup:async(name,color,direction)=>{rows=[...rows,{id:'group-'+(++serial),name,color,direction,values:[]}];return rows;},
      updateGroup:async(g,name,color)=>update(g,{name,...(color?{color}:{})}),
      createValue:async(g,name,owner)=>update(g,{values:[...g.values,{id:'value-'+(++serial),name,owner}]}),
@@ -189,6 +189,9 @@ try{
      updateColor:async(g,color)=>update(g,{color}),
      deleteValue:async(g,v)=>update(g,{values:g.values.filter(x=>x.id!==v.id)}),
      deleteGroup:async(g)=>{rows=rows.filter(x=>x.id!==g.id);return rows;},
+    groupReorderScope:g=>g.locked?'system':'custom',
+    reorderGroups:async(ids,current,scope)=>{const reordered=ids.map(id=>rows.find(g=>g.id===id));rows=rows.map(g=>(g.locked?'system':'custom')===scope?reordered.shift():g);return rows;},
+    reorderValues:async(id,ids)=>{const group=rows.find(g=>g.id===id);return update(group,{values:ids.map(key=>group.values.find(v=>v.id===key))});},
      removeMessage:()=> 'Операции останутся в истории.',
    });
    if(!q)throw new Error('Group editor failed to mount');
@@ -218,10 +221,12 @@ try{
  await save.click();
  await q.getByRole('textbox',{name:'Значение',exact:true}).first().waitFor();
  assert.equal(await groups.evaluate(()=>window.readGroups()[0].values[1].owner),'owner');
+ await q.locator('[data-reorder-id="payment"] [data-reorder-handle]').press('ArrowDown');
+ await groups.waitForFunction(()=>window.readGroups()[0].values.at(-1).id==='payment');
  await q.getByRole('textbox',{name:'Значение',exact:true}).first().fill('Дополнение');
  await save.click();
  await q.getByRole('textbox',{name:'Значение',exact:true}).first().waitFor();
- assert.equal(await groups.evaluate(()=>window.readGroups()[0].values[1].name),'Дополнение');
+ assert.equal(await groups.evaluate(()=>window.readGroups()[0].values[0].name),'Дополнение');
  await remove(q.locator('[data-criterion-remove]').first());
  await groups.waitForFunction(()=>window.readGroups()[0].values.length===1);
  await q.getByText('Оплата услуг',{exact:true}).waitFor();
@@ -235,9 +240,14 @@ try{
  assert.deepEqual(await groups.evaluate(()=>({name:window.readGroups()[1].name,color:window.readGroups()[1].color})),{name:'Инструменты и техника',color:selected});
  await q.locator('[data-inventory-group-add]').click();
  await q.getByRole('textbox',{name:'Наименование',exact:true}).last().fill('Курсы');
+ assert.ok(await save.isDisabled());
+ await q.locator('[data-group-draft-direction] [data-ui-select-trigger]').click();
+ await groups.locator('[data-ui-select-option][data-value="IN"]').click();
  await save.click();
- assert.equal(await groups.evaluate(()=>window.readGroups().at(-1).direction),'OUT');
+ assert.equal(await groups.evaluate(()=>window.readGroups().at(-1).direction),'IN');
  const last=await groups.evaluate(()=>window.readGroups().at(-1).id);
+ await row(last).locator('[data-reorder-handle]').press('ArrowUp');
+ await groups.waitForFunction(id=>window.readGroups()[1].id===id,last);
  await remove(row(last).locator('[data-criterion-remove]'));
  await row(last).waitFor({state:'detached'});
  assert.equal(await groups.evaluate(()=>window.readGroups().length),2);
