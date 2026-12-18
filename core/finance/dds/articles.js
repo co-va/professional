@@ -113,6 +113,7 @@ function openArticleDirectory(root,getArticles,getDirectory,onSaved,headerless){
     deleteGroup:group=>remove(group.id,rows=>!rows.some(g=>g.id===group.id)),
     deleteValue:(group,value)=>remove(value.id,rows=>!values(rows,group).some(v=>v.id===value.id)),
     removeMessage:(group,value)=>value?'Значение «'+value.name+'» будет удалено из списка. Проведённые операции останутся в истории.':articleRemovalMessage(group),
+    sections:[['system','Системные'],['custom','Пользовательские']],newGroupSection:'custom',
     groupReorderScope:group=>group.systemKey?'system':'custom',
     reorderGroups:async(ids,current,section)=>{
       saveArticleSectionOrder(getDirectory()||current,section,ids);

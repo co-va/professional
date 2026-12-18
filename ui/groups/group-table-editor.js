@@ -19,7 +19,7 @@ export function openGroupTableEditor({
   createGroup,updateGroup,createValue,updateValue,deleteGroup,deleteValue,
   updateColor,validateColors=()=>{},afterValueRename,canReorderGroup=()=>true,canReorderValue=()=>true,
   reorderGroups,groupReorderScope=()=>'',reorderValues:commitValueOrder,removeMessage,headerless=false,draftOptions=()=>[],
-  toolsClass='inventory-group-table-tools',
+  toolsClass='inventory-group-table-tools',sections=[],sectionFor=groupReorderScope,newGroupSection='',
 }){
   const hasReorder=Boolean(reorderGroups||commitValueOrder);
   const q=mountModal(root,modal(
@@ -36,7 +36,7 @@ export function openGroupTableEditor({
     save=q.querySelector('[data-inventory-group-save]');
   for(const control of [edit,save])moveDesktopQTool(control,{compactHeader:true});
   let current=getGroups()||[],busy=false,editing=false,dispose=()=>{},serial=0;
-  const expanded=new Set(),drafts=new Map();
+  const expanded=new Set(),drafts=new Map(),collapsedSections=new Set();
   let renderedChildren=new Map();
   const colorDrafts=new Map();
   const dirty=()=>drafts.size+colorDrafts.size;
@@ -57,7 +57,9 @@ export function openGroupTableEditor({
   function update(rows){current=rows;render();onSaved();}
   function startNew(groupId=null){
     if(busy||groupId!==null&&!canAddValue(fresh(groupId)))return;
-    const wasEditing=editing;
+    const section=groupId===null?newGroupSection:sectionFor(fresh(groupId));
+    const sectionWasCollapsed=collapsedSections.delete(section);
+    const wasEditing=editing&&!sectionWasCollapsed;
     const scrollBody=q.querySelector('[data-v2-q-body]');
     const scrollTop=scrollBody?.scrollTop;
     editing=true;
@@ -156,12 +158,16 @@ export function openGroupTableEditor({
   function render(appendDraftKey=null){
     if(!q.isConnected)return;
     const groups=orderGroups(current);count.textContent=String(groups.length);
-    const rows=groups.flatMap((group,index)=>[
+    const entries=groups.flatMap((group,index)=>[
       {group,kind:'group',index},
       ...(group.values||[]).map(value=>({group,value,kind:'value',index})),
       ...[...drafts.values()].filter(d=>d.kind==='newValue'&&d.groupId===group.id).map(d=>({group,value:{id:d.valueId,name:''},kind:'newValue',index}))
     ]);
-    for(const d of drafts.values())if(d.kind==='newGroup')rows.push({group:{id:d.groupId,name:'',values:[]},kind:'newGroup',index:groups.length+[...drafts.values()].filter(x=>x.kind==='newGroup').findIndex(x=>x===d)});
+    for(const d of drafts.values())if(d.kind==='newGroup')entries.push({group:{id:d.groupId,name:'',values:[]},kind:'newGroup',index:groups.length+[...drafts.values()].filter(x=>x.kind==='newGroup').findIndex(x=>x===d)});
+    const rowSection=row=>row.kind==='newGroup'?newGroupSection:sectionFor(row.group);
+    const rows=sections.length?sections.flatMap(([section,label])=>[
+      {kind:'section',section,label},...entries.filter(row=>rowSection(row)===section),
+    ]):entries;
     const columns=[
       ...(editing&&hasReorder?[{key:'drag',label:'',narrow:true,render:row=>{
         const can=row.kind==='value'?Boolean(commitValueOrder)&&canReorderValue(row.value,row.group):row.kind==='group'&&Boolean(reorderGroups)&&canReorderGroup(row.group);
@@ -169,6 +175,7 @@ export function openGroupTableEditor({
       }}]:[]),
       {key:'order',label:'№',narrow:true,render:row=>['group','newGroup'].includes(row.kind)?String(row.index+1):''},
       {key:'name',label:'Наименование',render:row=>{
+        if(row.kind==='section')return '<button type="button" class="desktop-group-section-toggle" aria-expanded="'+!collapsedSections.has(row.section)+'"><span aria-hidden="true">'+(collapsedSections.has(row.section)?'▸':'▾')+'</span><span>'+escapeHtml(row.label)+'</span></button>';
         const id=escapeHtml(row.group.id);
         if(row.kind==='newGroup'||row.kind==='newValue')return input(row);
         if(row.kind==='group'){
@@ -207,7 +214,29 @@ export function openGroupTableEditor({
     const children=renderedChildren;
     const bindingRoot=incremental?trs[0]:host;
     renderRows.forEach((row,index)=>{
-      const tr=trs[index],id=row.group.id;
+      const tr=trs[index];
+      if(row.kind==='section'){
+        const heading=tr.querySelector('[data-table-column="name"]'),toggle=heading.firstElementChild;
+        tr.dataset.tableGroupLevel='system';
+        tr.dataset.groupSectionHeading=row.section;
+        for(const cell of [...tr.cells])if(cell!==heading)cell.remove();
+        heading.removeAttribute('data-table-column');heading.colSpan=columns.length;
+        toggle.addEventListener('click',()=>{
+          if(busy)return;
+          if(collapsedSections.has(row.section))collapsedSections.delete(row.section);else collapsedSections.add(row.section);
+          const open=!collapsedSections.has(row.section);
+          toggle.setAttribute('aria-expanded',String(open));toggle.firstElementChild.textContent=open?'▾':'▸';
+          for(const member of body.querySelectorAll('[data-group-section-member]')){
+            if(member.dataset.groupSectionMember===row.section)member.hidden=!open||(member.hasAttribute('data-member-of-group')&&!expanded.has(member.dataset.memberOfGroup));
+          }
+        });
+        return;
+      }
+      const id=row.group.id,section=sections.length?rowSection(row):'';
+      if(sections.length){
+        tr.dataset.groupSectionMember=section;
+        tr.hidden=collapsedSections.has(section);
+      }
       if(['group','newGroup'].includes(row.kind))tr.style.cssText=groupColorStyle(colorFor(row.group));
       if(row.kind==='group'){
         tr.dataset.tableGroupLevel=groupLevel(row.group,groups);
@@ -218,13 +247,14 @@ export function openGroupTableEditor({
         details.addEventListener('toggle',()=>{
           if(!tr.isConnected)return;
           if(details.open)expanded.add(id);else expanded.delete(id);
-          for(const child of children.get(id)||[])child.hidden=!details.open;
+          for(const child of children.get(id)||[])child.hidden=collapsedSections.has(section)||!details.open;
           if(plus)plus.hidden=!details.open;
         });
       }else if(row.kind==='newGroup'){
         tr.dataset.tableGroupLevel=groupLevel(row.group,groups);
       }else{
-        tr.hidden=!expanded.has(id);
+        tr.hidden=collapsedSections.has(section)||!expanded.has(id);
+        if(sections.length)tr.dataset.memberOfGroup=id;
         const members=children.get(id)||[];members.push(tr);children.set(id,members);
         tr.dataset.criterionValueGroup=String(row.index);
         if(editing&&commitValueOrder&&row.kind==='value'&&canReorderValue(row.value,row.group))tr.dataset.reorderId=row.value.id;

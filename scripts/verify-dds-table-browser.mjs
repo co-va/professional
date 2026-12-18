@@ -189,6 +189,7 @@ try{
      updateColor:async(g,color)=>update(g,{color}),
      deleteValue:async(g,v)=>update(g,{values:g.values.filter(x=>x.id!==v.id)}),
      deleteGroup:async(g)=>{rows=rows.filter(x=>x.id!==g.id);return rows;},
+    sections:[['system','Системные'],['custom','Пользовательские']],newGroupSection:'custom',
     groupReorderScope:g=>g.locked?'system':'custom',
     reorderGroups:async(ids,current,scope)=>{const reordered=ids.map(id=>rows.find(g=>g.id===id));rows=rows.map(g=>(g.locked?'system':'custom')===scope?reordered.shift():g);return rows;},
     reorderValues:async(id,ids)=>{const group=rows.find(g=>g.id===id);return update(group,{values:ids.map(key=>group.values.find(v=>v.id===key))});},
@@ -205,6 +206,13 @@ try{
    await groups.locator('[data-service-group-confirm-delete]').click();
  };
  assert.equal(await q.locator('[data-inventory-criteria-table] thead').count(),0);
+ assert.deepEqual(await q.locator('[data-group-section-heading] button span:last-child').allTextContents(),['Системные','Пользовательские']);
+ const systemHeading=q.locator('[data-group-section-heading="system"] button');
+ await systemHeading.click();
+ await row('system').waitFor({state:'hidden'});
+ assert.ok(await row('empty').isVisible());
+ await systemHeading.click();
+ await row('system').waitFor();
  await q.locator('[data-criterion-disclosure="empty"] summary').click();
  await add('empty').click();
  await q.getByRole('textbox',{name:'Значение',exact:true}).fill('Ножницы');
@@ -238,7 +246,10 @@ try{
  await color.click();
  await save.click();
  assert.deepEqual(await groups.evaluate(()=>({name:window.readGroups()[1].name,color:window.readGroups()[1].color})),{name:'Инструменты и техника',color:selected});
+ await q.locator('[data-group-section-heading="custom"] button').click();
+ await row('empty').waitFor({state:'hidden'});
  await q.locator('[data-inventory-group-add]').click();
+ await row('empty').waitFor();
  await q.getByRole('textbox',{name:'Наименование',exact:true}).last().fill('Курсы');
  assert.ok(await save.isDisabled());
  await q.locator('[data-group-draft-direction] [data-ui-select-trigger]').click();
@@ -256,10 +267,25 @@ try{
  await groups.addStyleTag({content:actualCss});
  await groups.evaluate(async()=>{
    const {openGroupTableEditor}=await import('/ui/groups/group-table-editor.js');
-   const sheet=openGroupTableEditor({getGroups:()=>[{id:'desktop',name:'Группа',values:[]}],headerless:false});
+   const sheet=openGroupTableEditor({
+     getGroups:()=>[{id:'desktop',name:'Группа',values:[]}],headerless:false,
+     sections:[['system','Системные'],['custom','Пользовательские']],newGroupSection:'custom',
+     groupReorderScope:()=> 'custom',
+   });
    if(!sheet)throw new Error('Desktop group editor failed to mount');
  });
- assert.equal(await groups.locator('.inventory-classification-q thead').count(),1);
+ const desktopQ=groups.locator('.inventory-classification-q');
+ assert.equal(await desktopQ.locator('thead').count(),1);
+ assert.deepEqual(await desktopQ.locator('[data-group-section-heading] button span:last-child').allTextContents(),['Системные','Пользовательские']);
+ await desktopQ.locator('[data-inventory-group-add]').click();
+ await desktopQ.locator('[data-criterion-input][aria-label="Наименование"]').last().waitFor();
+ assert.equal(await desktopQ.locator('[data-group-section-member="custom"][data-table-group-level]').count(),2);
+ await desktopQ.locator('[data-criterion-remove]').last().click();
+ await desktopQ.locator('[data-criterion-disclosure="desktop"] summary').click();
+ await desktopQ.locator('[data-criterion-add-value="desktop"]').click();
+ await desktopQ.locator('[data-criterion-input][aria-label="Значение"]').waitFor();
+ assert.equal(await desktopQ.locator('[data-member-of-group="desktop"]').count(),1);
+ assert.equal(await groups.locator('[data-v2-layer-kind="bottom"]').count(),0);
  await groups.close();
  console.log('PASS: shared group editor; iPhone without column headings, Desktop with headings; inline create/rename/color/delete and system protection');
 }finally{await browser.close();}
