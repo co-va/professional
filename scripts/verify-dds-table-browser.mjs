@@ -159,8 +159,13 @@ try{
 
  // Exercise the same editor used by stock and mobile DDS, with isolated data.
  const groups=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:1});
+ const serviceWrites=[];
  await groups.route('https://groups.test/**',async route=>{
    const path=new URL(route.request().url()).pathname;
+   if(path==='/api/auxiliary-state/products'&&route.request().method()==='PUT'){
+     const payload=route.request().postDataJSON();serviceWrites.push(payload.value);
+     return route.fulfill({json:{ok:true}});
+   }
    if(path==='/')return route.fulfill({contentType:'text/html',body:'<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><div class="app-shell">'+shell+'</div>'});
    if(!/^\/[\w/.-]+\.js$/.test(path)||path.includes('..'))return route.abort();
    try{return await route.fulfill({contentType:'text/javascript',body:await readFile(new URL('..'+path,import.meta.url),'utf8')});}
@@ -352,6 +357,66 @@ try{
  assert.equal(await ledger.locator('[data-wallet-count]').textContent(),'1 · Выбрано: 1');
  assert.equal(await ledger.locator('[data-finance-history-row]').count(),1);
  console.log('PASS: actual DDS binder in phone Z; shared header, search by combined code, selected export and pinned date/selection');
+
+ // Open the real Service directory at both widths with an isolated, acknowledged
+ // product configuration. No real catalogue or assignments are modified.
+ const initService=async(desktop)=>{
+   await groups.setViewportSize({width:desktop?1280:390,height:900});
+   await groups.reload();
+   await groups.addStyleTag({content:actualCss});
+   await groups.evaluate(async desktop=>{
+     globalThis.__PROFESSIONAL_API_BASE__='/api';
+     const {setBusinessServerReady}=await import('/core/business-persistence.js');
+     const {hydrateProductsFromServer,getServiceGroupEntries}=await import('/core/service/products/data.js');
+     const {openServiceGroupingQ}=await import('/core/service/catalog-grouping.js');
+     setBusinessServerReady(true);
+     hydrateProductsFromServer({products:[
+       {id:'__service:catalog-groups__',kind:'service-catalog-config',levels:{procedures:[{id:'p',name:'Стрижки',values:[]}],products:[{id:'t',name:'Уход',values:[]}]}},
+       {id:'__stock:sample__',kind:'inventory-retail-overlay',groupValues:{t:'existing-value'}},
+     ]});
+     window.readServiceGroups=getServiceGroupEntries;
+     const root=document.querySelector('[data-v2-workspace-surface]');
+     if(!openServiceGroupingQ({root,desktop,kind:desktop?'procedures':'products'}))throw Error('Service group editor did not open');
+   },desktop);
+ };
+ for(const desktop of [false,true]){
+   await initService(desktop);
+   const srv=groups.locator('.inventory-classification-q');
+   assert.equal(await srv.locator('thead').count(),desktop?1:0);
+   assert.deepEqual(await srv.locator('[data-group-section-heading] button span:last-child').allTextContents(),['Услуги','Товары']);
+   await srv.locator('[data-inventory-group-add]').click();
+   const section=desktop?'procedures':'products',save=srv.locator('[data-inventory-group-save]');
+   const draft=srv.locator('[data-group-section-member="'+section+'"]').filter({has:groups.locator('[data-group-draft-direction]')}).last();
+   await draft.getByRole('textbox',{name:'Наименование',exact:true}).fill('Новая группа');
+   assert.equal(await groups.locator('[data-v2-layer-kind="bottom"]').count(),0);
+   await save.click();
+   await groups.waitForFunction(section=>window.readServiceGroups().some(g=>g.kind===section&&g.name==='Новая группа'),section);
+   const created=await groups.evaluate(()=>window.readServiceGroups().find(g=>g.name==='Новая группа').id);
+   await srv.locator('[data-criterion-disclosure="'+created+'"] summary').click();
+   await srv.locator('[data-criterion-add-value="'+created+'"]').click();
+   await srv.getByRole('textbox',{name:'Значение',exact:true}).fill('Первое значение');
+   assert.equal(await groups.locator('[data-v2-layer-kind="bottom"]').count(),0);
+   await save.click();
+   await groups.waitForFunction(id=>window.readServiceGroups().find(g=>g.id===id)?.values.some(v=>v.name==='Первое значение'),created);
+   if(desktop){
+     const createdRow=srv.locator('tr').filter({has:groups.locator('[data-criterion-disclosure="'+created+'"]')});
+     await createdRow.getByRole('textbox',{name:'Наименование',exact:true}).fill('Переименованная группа');
+     await createdRow.locator('[data-ui-select-trigger]').click();
+     await groups.locator('[data-ui-select-option][data-value="products"]').click();
+     await srv.locator('[data-criterion-color="'+created+'"]').click();
+     const option=groups.locator('[data-shared-color-option="#927D7D"]').last();
+     const color=await option.getAttribute('data-shared-color-option');
+     await option.click();
+     await save.click();
+     await groups.waitForFunction(id=>window.readServiceGroups().some(g=>g.id===id&&g.kind==='products'&&g.name==='Переименованная группа'),created);
+     const moved=await groups.evaluate(id=>window.readServiceGroups().find(g=>g.id===id),created);
+     assert.equal(moved.color,color);
+     assert.equal(moved.values[0].name,'Первое значение');
+   }
+   const snapshot=serviceWrites.at(-1);
+   assert.deepEqual(snapshot.find(entry=>entry.id==='__stock:sample__').groupValues,{t:'existing-value'});
+ }
+ console.log('PASS: real Service groups edit inline on phone and desktop; acknowledged create and values, desktop section move and color, existing assignments untouched');
  await groups.close();
  console.log('PASS: shared group editor; iPhone without column headings, Desktop with headings; inline create/rename/color/delete and system protection');
 }finally{await browser.close();}

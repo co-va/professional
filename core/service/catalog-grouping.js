@@ -1,11 +1,6 @@
-import { groupValuesMarkup, groupValueDraft, groupEditorActions, confirmGroupRemoval, renderGroupValues, renderGroupDirectory } from '../../ui/groups/group-values.js';
-import { bindServiceNameSave } from './editor-actions.js';
-import {
-  actionBlock, button, compactAddButton, compactRemoveButton, compactButton, emptyState, field, initV2ListReorder,
-  dataTable, list, modal, mountModal, openNotice, select, v2ListEntries, v2ListEntry,
-} from '../../ui/ui.js';
+import { openGroupTableEditor } from '../../ui/groups/group-table-editor.js';
+import { compactAddButton,compactRemoveButton,compactButton,initV2ListReorder,select,v2ListEntries } from '../../ui/ui.js';
 import { escapeHtml } from '../../ui/utils/escape-html.js';
-import { moveDesktopQTool } from '../../ui/v2/z-layout.js';
 import { catalogDisclosure } from '../inventory/catalog-ui.js';
 import { stockGroupTree, sortedStockChildren } from '../inventory/grouping.js';
 import {
@@ -14,7 +9,6 @@ import {
 } from './products/data.js';
 
 const id = () => crypto.randomUUID();
-const kindLabel = kind => kind === 'products' ? 'Группа товаров' : 'Группа услуг';
 
 // A group definition is not an assignment. The owner chooses each group with
 // the compact + in the individual Service card, and may leave it unassigned.
@@ -223,467 +217,72 @@ export function renderServiceGroupTree(items = [], kind = 'procedures', renderRo
   return { html, attach };
 }
 
-// Shared V → Группы directory. A V2 row has the group name in the main line
-// and EXACTLY "Группа товаров" / "Группа услуг" in the small secondary line.
-// Groups and all their values share one existing Service auxiliary dataset.
-// Only creation/editing uses compact X. There is never a second Q for values.
-export function openServiceGroupingQ({ onSaved = () => {}, desktop = false } = {}) {
-  let layer = null;
-  let activeKey = null;
-  let disposeDrag = () => {};
-
-  const fail = cause => openNotice({
-    title: 'Группы',
-    message: cause instanceof Error ? cause.message : 'Не удалось сохранить.',
-  });
-  const persist = async (kind, next) => {
-    await commitServiceGroupLevels(kind, next);
-    onSaved();
-    if (layer) repaint();
+const serviceGroupSections=[['procedures','Услуги'],['products','Товары']];
+export function openServiceGroupingQ({root=document.body,onSaved=()=>{},desktop=false,kind='procedures'}={}){
+  const newSection=kind==='products'?'products':'procedures';
+  const options=serviceGroupSections.map(([value,label])=>({value,label}));
+  const readGroups=()=>{
+    const entries=getServiceGroupEntries(),counts=new Map();
+    for(const entry of entries)counts.set(entry.id,(counts.get(entry.id)||0)+1);
+    // Keep an editor identity stable if a group moves between sections.
+    // Older configurations with the same ID in both sections remain distinct.
+    return entries.map(entry=>({...entry,serviceId:entry.id,id:counts.get(entry.id)>1?entry.key:entry.id}));
   };
-  const groupByKey = key => getServiceGroupEntries().find(item => item.key === key);
-
-  const confirmRemove = (title, action, message = 'Позиции останутся на месте, изменится только группировка.') =>
-    confirmGroupRemoval({title,message,onConfirm:action});
-
-  const groupEditorX = (previous = null, afterCreate = null) => {
-    const editor = mountModal(document.body, modal(
-      '<form class="compact-form" data-service-group-editor-form>' +
-        (previous ? '' : select({
-          label: 'Раздел', name: 'groupKind', value: 'procedures',
-          options: [
-            { value: 'procedures', label: 'Услуги' },
-            { value: 'products', label: 'Товары' },
-          ],
-        })) +
-        field({ label: 'Наименование группы', name: 'name',
-          value: previous?.name || '', required: true, maxlength: 80 }) +
-        '<div class="form-error" role="alert" data-service-group-editor-error></div>' +
-        actionBlock(
-          button('Сохранить', {
-            type: 'submit', data: 'data-service-group-editor-save',
-          }) +
-          (previous ? button('Удалить группу', {
-            type: 'button', variant: 'danger', data: 'data-service-group-editor-delete',
-          }) : ''),
-        ) +
-      '</form>',
-      { title: previous ? 'Группа' : 'Добавить группу',
-        variant: 'x', xRole: 'editor', surface: 'app' },
-    ));
-    if (!editor) return null;
-    const form = editor.querySelector('[data-service-group-editor-form]');
-    const saveButton = editor.querySelector('[data-service-group-editor-save]');
-    let busy = false;
-    const hasChange = bindServiceNameSave(form, saveButton, previous);
-    form?.addEventListener('submit', async event => {
-      event.preventDefault();
-      if (busy || !hasChange()) return;
-      const section = previous?.kind || String(new FormData(form).get('groupKind') || '');
-      const title = String(new FormData(form).get('name') || '').trim();
-      if (!title || !['procedures', 'products'].includes(section)) return;
-      busy = true;
-      try {
-        const existing = getServiceGroupLevels(section);
-        const next = previous
-          ? existing.map(group => group.id === previous.id
-            ? { ...group, name: title } : group)
-          : [...existing, { id: id(), name: title, values: [] }];
-        await persist(section, next);
-        editor.v2Close?.();
-        // With no groups, enter through X only. After the first save, show
-        // the same single combined Q instead of opening another blank form.
-        if (afterCreate) afterCreate();
-        else if (!layer) openServiceGroupingQ({ onSaved });
-      } catch (cause) {
-        const error = editor.querySelector('[data-service-group-editor-error]');
-        if (error) error.textContent = cause?.message || 'Не удалось сохранить.';
-      } finally { busy = false; }
-    });
-    editor.querySelector('[data-service-group-editor-delete]')
-      ?.addEventListener('click', () => {
-        if (!previous) return;
-        confirmRemove('Удалить группу?', async () => {
-          await persist(previous.kind, getServiceGroupLevels(previous.kind)
-            .filter(group => group.id !== previous.id));
-          editor.v2Close?.();
-          activeKey = null;
-          repaint();
-        });
-      });
-    return editor;
+  const saveLevels=async(section,entries)=>{await commitServiceGroupLevels(section,entries);return readGroups();};
+  const findGroup=group=>{
+    const fresh=getServiceGroupLevels(group.kind).find(g=>g.id===group.serviceId);
+    if(!fresh)throw Error('Группа больше не существует.');
+    return fresh;
   };
-
-  // Desktop Q is a directory only. Creation and editing use X.
-  if (desktop) {
-    const q=mountModal(document.body,modal(
-      '<output data-service-group-count aria-label="Количество групп" aria-live="polite"></output>'+
-      '<div data-desktop-group-content></div>'+
-      compactButton({kind:'add',className:'v2-desktop-tool-primary',data:'data-desktop-group-add title="Добавить группу"',aria:'Добавить группу'}),
-      {title:'Группы',variant:'q',surface:'app',className:'desktop-service-groups-q'}
-    ));
-    if(!q)return null;
-    const content=q.querySelector('[data-desktop-group-content]');
-    const count=q.querySelector('[data-service-group-count]');
-    const add=q.querySelector('[data-desktop-group-add]');
-    moveDesktopQTool(add);
-    let busy=false,dispose=()=>{};
-    const collapsed=new Set();
-    const sync=()=>{add.disabled=busy;content.querySelectorAll('[data-desktop-group-row-delete]').forEach(control=>control.disabled=busy);};
-    const removeGroup=async key=>{
-      const fresh=groupByKey(key);
-      if(!fresh)throw new Error('Группа больше не существует.');
-      await commitServiceGroupLevels(fresh.kind,getServiceGroupLevels(fresh.kind).filter(item=>item.id!==fresh.id));
-      onSaved();render();
-    };
-    const groupRemovalMessage=group=>'Группировка по группе «'+group.name+'» станет недоступна. Сама группа и её значения будут удалены. Услуги и товары останутся в списках.';
-
-
-    const openEditor=previous=>{
-      if(busy)return;
-      const editor=mountModal(q,modal(
-        '<form class="compact-form" data-desktop-group-form>'+
-        select({label:'Раздел',name:'groupKind',value:previous?.kind||'procedures',options:[{value:'procedures',label:'Услуги'},{value:'products',label:'Товары'}]})+
-        field({label:'Наименование группы',name:'name',value:previous?.name||'',required:true,maxlength:80})+
-        (previous?groupValuesMarkup({addData:'data-desktop-group-value-add',draftData:'data-desktop-group-value-draft'}):'')+
-        '<div class="form-error" role="alert" data-desktop-group-error></div>'+
-        groupEditorActions({canDelete:Boolean(previous)})+
-        '</form>',
-        {title:previous?'Группа':'Добавить группу',variant:'x',xRole:'editor',surface:'app',className:'desktop-service-group-editor-x'}
-      ));
-      if(!editor)return;
-      const form=editor.querySelector('[data-desktop-group-form]');
-      const error=editor.querySelector('[data-desktop-group-error]');
-      const save=editor.querySelector('[data-desktop-group-save]');
-      const remove=editor.querySelector('[data-desktop-group-delete]');
-      const plus=editor.querySelector('[data-desktop-group-value-add]');
-      const draftHost=editor.querySelector('[data-desktop-group-value-draft]');
-      const listHost=editor.querySelector('[data-service-group-value-list]');
-      let group=previous,pending=false,valueEdit=null,disposeValues=()=>{};
-      const current=()=>group?groupByKey(group.key):null;
-      const name=()=>String(form.elements.namedItem('name')?.value||'').trim();
-      const kind=()=>String(form.elements.namedItem('groupKind')?.value||'');
-      const valueName=()=>String(draftHost?.querySelector('[name="valueName"]')?.value||'').trim();
-      const canSave=()=>Boolean(name()&&['procedures','products'].includes(kind())&&(!valueEdit||valueName())&&(!group||name()!==group.name||kind()!==group.kind||(valueEdit&&(valueEdit.isNew||valueName()!==valueEdit.name))));
-      const syncEditor=()=>{
-        save.disabled=pending||!canSave();
-        if(remove){remove.disabled=pending;remove.hidden=Boolean(valueEdit);}
-        if(plus)plus.disabled=pending||Boolean(valueEdit);
-        listHost?.querySelectorAll('[data-desktop-value-row-delete]').forEach(control=>control.disabled=pending);
-      };
-      const drawValues=()=>{
-        if(!listHost)return;
-        disposeValues();disposeValues=()=>{};
-        const values=current()?.values||[];
-        disposeValues=renderGroupValues(listHost,{
-          values,selectedId:valueEdit?.id,reorder:!valueEdit,
-          onEdit:value=>{if(pending||valueEdit)return;valueEdit={...value,isNew:false};drawDraft();drawValues();draftHost.querySelector('input')?.focus();},
-          onRemove:value=>{
-            if(pending)return;
-            const valueId=value.id;
-            confirmRemove('Удалить значение?',async()=>{
-              const fresh=current();
-              if(pending||!fresh||!fresh.values?.some(item=>item.id===valueId))throw new Error('Значение недоступно.');
-              pending=true;syncEditor();
-              try{
-                await commitServiceGroupLevels(fresh.kind,getServiceGroupLevels(fresh.kind).map(item=>item.id===fresh.id?{...item,values:(item.values||[]).filter(entry=>entry.id!==valueId)}:item));
-                group=current();if(valueEdit?.id===valueId){valueEdit=null;drawDraft();}
-                onSaved();render();drawValues();
-              }finally{pending=false;syncEditor();}
-            },'Значение «'+value.name+'» будет удалено. Остальные значения, группа, услуги и товары останутся на месте.');
-          },
-          onReorder:async ids=>{
-            const fresh=current();
-            if(pending||!fresh)throw new Error('Группа недоступна.');
-            const byId=new Map((fresh.values||[]).map(value=>[value.id,value]));
-            if(ids.length!==byId.size||new Set(ids).size!==byId.size||ids.some(id=>!byId.has(id)))throw new Error('Список значений изменился.');
-            pending=true;syncEditor();
-            try{
-              await commitServiceGroupLevels(fresh.kind,getServiceGroupLevels(fresh.kind).map(item=>item.id===fresh.id?{...item,values:ids.map(id=>byId.get(id))}:item));
-              group=current();onSaved();render();
-            }finally{pending=false;syncEditor();}
-          },onError:fail,
-        });
-        syncEditor();
-      };
-      const drawDraft=()=>{
-        if(!draftHost)return;
-        draftHost.innerHTML=groupValueDraft(valueEdit);
-        syncEditor();
-      };
-      plus?.addEventListener('click',()=>{if(!pending&&!valueEdit){valueEdit={id:null,name:'',isNew:true};drawDraft();drawValues();draftHost.querySelector('input')?.focus();}});
-      form.addEventListener('input',syncEditor);
-      form.addEventListener('change',syncEditor);
-      form.addEventListener('submit',async event=>{
-        event.preventDefault();
-        if(pending||!canSave()||!['procedures','products'].includes(kind()))return;
-        const section=kind(),title=name(),fresh=current(),editingValue=valueEdit;
-        if(group&&!fresh){error.textContent='Группа больше не существует.';return;}
-        const nextId=fresh?.id||id();
-        const values=fresh?.values||[];
-        if(editingValue&&!editingValue.isNew&&!values.some(value=>value.id===editingValue.id)){error.textContent='Значение больше не существует.';return;}
-        const nextValues=!editingValue?values:editingValue.isNew?[...values,{id:id(),name:valueName()}]:values.map(value=>value.id===editingValue.id?{...value,name:valueName()}:value);
-        const nextGroup={...(fresh||{}),id:nextId,name:title,values:nextValues};
-        pending=true;syncEditor();error.textContent='';
-        try{
-          if(fresh&&fresh.kind!==section)await commitServiceGroupSection(fresh.kind,section,nextGroup);
-          else{
-            const entries=getServiceGroupLevels(section);
-            await commitServiceGroupLevels(section,fresh?entries.map(item=>item.id===nextId?nextGroup:item):[...entries,nextGroup]);
-          }
-          onSaved();render();
-          if(editingValue){
-            group=getServiceGroupEntries().find(item=>item.kind===section&&item.id===nextId);
-            valueEdit=null;drawDraft();drawValues();
-          }else{pending=false;editor.v2Close?.();}
-        }catch(cause){error.textContent=cause?.message||'Не удалось сохранить.';}
-        finally{pending=false;syncEditor();}
-      });
-      remove?.addEventListener('click',()=>{
-        if(pending||!current())return;
-        confirmRemove('Удалить группу?',async()=>{
-          const fresh=current();
-          if(!fresh)throw new Error('Группа больше не существует.');
-          pending=true;syncEditor();
-          try{
-            await removeGroup(fresh.key);
-            pending=false;editor.v2Close?.();
-          }finally{pending=false;syncEditor();}
-        },groupRemovalMessage(current()));
-      });
-      const closeEditor=editor.v2Close?.bind(editor);
-      if(closeEditor)editor.v2Close=()=>{if(!pending){disposeValues();closeEditor();}};
-      drawValues();syncEditor();
-    };
-    function render(){
-      dispose();dispose=()=>{};
-      const rows=getServiceGroupEntries();
-      count.textContent=String(rows.length);
-      dispose=renderGroupDirectory(content,{
-        rows,sections:[['procedures','УСЛУГИ'],['products','ТОВАРЫ']],collapsed,showEmpty:true,
-        getId:group=>group.key,getSection:group=>group.kind,nameData:()=> 'data-desktop-group-open',
-        busy:()=>busy,onOpen:key=>{const fresh=groupByKey(key);if(fresh)openEditor(fresh);},
-        onDelete:key=>{
-          const fresh=groupByKey(key);if(busy||!fresh)return;
-          confirmRemove('Удалить группу?',async()=>{
-            if(busy)throw new Error('Дождитесь завершения сохранения.');
-            busy=true;sync();try{await removeGroup(fresh.key);}finally{busy=false;sync();}
-          },groupRemovalMessage(fresh));
-        },
-        onReorder:async(kind,keys)=>{
-          if(busy)throw new Error('Дождитесь завершения сохранения.');
-          const fresh=getServiceGroupEntries();
-          const expected=fresh.filter(group=>group.kind===kind).map(group=>group.key),allowed=new Set(expected);
-          if(keys.length!==expected.length||new Set(keys).size!==expected.length||keys.some(key=>!allowed.has(key)))throw new Error('Список групп изменился. Откройте его повторно.');
-          let offset=0;const merged=fresh.map(group=>group.kind===kind?keys[offset++]:group.key);
-          busy=true;sync();try{await commitServiceGroupOrder(merged);onSaved();}finally{busy=false;sync();}
-        },onError:fail,
-      });
-      sync();
-    }
-    add.addEventListener('click',()=>openEditor(null));
-    const close=q.v2Close?.bind(q);
-    if(close)q.v2Close=()=>{if(!busy){dispose();close();}};
-    render();return q;
-  }
-
-  const valueEditorX = (groupKey, previous = null) => {
-    const current = groupByKey(groupKey);
-    if (!current) return null;
-    const editor = mountModal(document.body, modal(
-      '<form class="compact-form" data-service-value-editor-form>' +
-        field({ label: 'Наименование значения', name: 'name',
-          value: previous?.name || '', required: true, maxlength: 80 }) +
-        '<div class="form-error" role="alert" data-service-value-editor-error></div>' +
-        actionBlock(
-          button('Сохранить', {
-            type: 'submit', data: 'data-service-value-editor-save',
-          }) +
-          (previous ? button('Удалить значение', {
-            type: 'button', variant: 'danger', data: 'data-service-value-editor-delete',
-          }) : ''),
-        ) +
-      '</form>',
-      { title: previous ? 'Значение' : 'Добавить значение',
-        variant: 'x', xRole: 'editor', surface: 'app' },
-    ));
-    if (!editor) return null;
-    const form = editor.querySelector('[data-service-value-editor-form]');
-    const saveButton = editor.querySelector('[data-service-value-editor-save]');
-    let busy = false;
-    const hasChange = bindServiceNameSave(form, saveButton, previous);
-    const apply = async remove => {
-      if (busy) {
-        if (remove) throw new Error('Дождитесь завершения сохранения.');
-        return;
+  const replaceGroup=(group,replace)=>{
+    findGroup(group);
+    return saveLevels(group.kind,getServiceGroupLevels(group.kind).map(g=>g.id===group.serviceId?replace(g):g));
+  };
+  const replaceValues=(group,replace)=>replaceGroup(group,fresh=>({...fresh,values:replace(fresh.values||[])}));
+  const requireIds=(ids,expected)=>{
+    const valid=new Set(expected);
+    if(ids.length!==valid.size||new Set(ids).size!==valid.size||ids.some(id=>!valid.has(id)))throw Error('Список изменился. Откройте группы повторно.');
+  };
+  return openGroupTableEditor({
+    root,onSaved,getGroups:readGroups,headerless:!desktop,
+    toolsClass:'ui-table-totals inventory-group-table-tools',totalsAlign:'start',
+    sections:serviceGroupSections,newGroupSection:newSection,groupReorderScope:g=>g.kind,
+    defaultColor:g=>g.color||'#CDBABA',
+    draftOptions:g=>g?[]:options.map(option=>({...option,default:option.value===newSection})),
+    editGroupOptions:()=>options,groupChoice:g=>g.kind,choiceLabel:'Раздел',choiceSection:section=>section,
+    createGroup:(name,color,section)=>saveLevels(section,[...getServiceGroupLevels(section),{id:id(),name,values:[],...(color?{color}:{})}]),
+    updateGroup:async(group,name,color,section)=>{
+      if(section&&section!==group.kind){
+        const fresh=findGroup(group);
+        await commitServiceGroupSection(group.kind,section,{...fresh,name,...(color?{color}:{})});
+        return readGroups();
       }
-      const name = String(new FormData(form).get('name') || '').trim();
-      if (!remove && !hasChange()) return;
-      busy = true;
-      try {
-        const next = getServiceGroupLevels(current.kind).map(group => {
-          if (group.id !== current.id) return group;
-          const values = Array.isArray(group.values) ? group.values : [];
-          return { ...group, values: remove
-            ? values.filter(value => value.id !== previous.id)
-            : previous ? values.map(value => value.id === previous.id
-              ? { ...value, name } : value)
-              : [...values, { id: id(), name }] };
-        });
-        await persist(current.kind, next);
-        editor.v2Close?.();
-      } catch (cause) {
-        const error = editor.querySelector('[data-service-value-editor-error]');
-        if (error) error.textContent = cause?.message || 'Не удалось сохранить.';
-        // The confirming X must not close when deletion was rejected.
-        if (remove) throw cause;
-      } finally { busy = false; }
-    };
-    form?.addEventListener('submit', event => {
-      event.preventDefault();
-      void apply(false);
-    });
-    editor.querySelector('[data-service-value-editor-delete]')
-      ?.addEventListener('click', () => {
-        if (previous) confirmRemove('Удалить значение?', () => apply(true));
+      return replaceGroup(group,g=>({...g,name,...(color?{color}:{})}));
+    },
+    updateColor:(group,color)=>replaceGroup(group,g=>({...g,color})),
+    createValue:(group,name)=>replaceValues(group,values=>[...values,{id:id(),name}]),
+    updateValue:(group,value,name)=>replaceValues(group,values=>values.map(v=>v.id===value.id?{...v,name}:v)),
+    deleteValue:(group,value)=>replaceValues(group,values=>values.filter(v=>v.id!==value.id)),
+    deleteGroup:group=>{findGroup(group);return saveLevels(group.kind,getServiceGroupLevels(group.kind).filter(g=>g.id!==group.serviceId));},
+    removeMessage:(group,value)=>value
+      ? 'Значение «'+value.name+'» будет удалено. Остальные значения, группа, услуги и товары останутся на месте.'
+      : 'Группа «'+group.name+'» и её значения будут удалены. Услуги и товары останутся на месте.',
+    reorderGroups:async(ids,_current,section)=>{
+      const fresh=readGroups(),members=fresh.filter(g=>g.kind===section);
+      requireIds(ids,members.map(g=>g.id));
+      const keyById=new Map(members.map(g=>[g.id,g.key])),keys=ids.map(id=>keyById.get(id));
+      let offset=0;
+      await commitServiceGroupOrder(fresh.map(g=>g.kind===section?keys[offset++]:g.key));
+      return readGroups();
+    },
+    reorderValues:(groupId,ids)=>{
+      const group=readGroups().find(g=>g.id===groupId);
+      if(!group)throw Error('Группа больше не существует.');
+      return replaceValues(group,values=>{
+        requireIds(ids,values.map(v=>v.id));
+        const byId=new Map(values.map(v=>[v.id,v]));
+        return ids.map(id=>byId.get(id));
       });
-    return editor;
-  };
-
-  // The directory remains a Q even before the first group is created.
-  layer = mountModal(document.body, modal(
-    '<div data-service-group-directory></div>' +
-      '<div data-service-group-detail hidden></div>' +
-      '<div class="form-error" role="alert" data-service-groups-error></div>' +
-      actionBlock(
-        button('Изменить группу', {
-          type: 'button', variant: 'secondary', data: 'data-service-groups-edit-action',
-        }) +
-        compactButton({kind:'add',className:'v2-desktop-tool-primary',
-          data:'data-service-groups-main-action title="Добавить группу"',aria:'Добавить группу'}),
-      ),
-    { title: 'Группы', variant: 'q', surface: 'app' },
-  ));
-  if (!layer) return null;
-
-  const directory = layer.querySelector('[data-service-group-directory]');
-  const detail = layer.querySelector('[data-service-group-detail]');
-  const action = layer.querySelector('[data-service-groups-main-action]');
-  const editAction = layer.querySelector('[data-service-groups-edit-action]');
-  const error = layer.querySelector('[data-service-groups-error]');
-
-  function repaint() {
-    disposeDrag();
-    disposeDrag = () => {};
-    const entries = getServiceGroupEntries();
-    const active = activeKey ? entries.find(item => item.key === activeKey) : null;
-    if (activeKey && !active) activeKey = null;
-    const inDetail = Boolean(active && activeKey);
-    const headerTitle = layer.querySelector('[data-v2-q-header] .v2-q-title');
-    if (headerTitle) {
-      headerTitle.textContent = inDetail ? active.name : 'Группы';
-      // The heading is purely a heading. Editing is a bottom action.
-    }
-    directory.hidden = inDetail;
-    detail.hidden = !inDetail;
-    action.title = inDetail ? 'Добавить значение' : 'Добавить группу';
-    action.setAttribute('aria-label',action.title);
-    if (editAction) editAction.style.display = inDetail ? '' : 'none';
-    if (error) error.textContent = '';
-    if (!inDetail) {
-      directory.innerHTML = entries.length
-        ? v2ListEntries(entries.map(group => v2ListEntry({
-          title: group.name,
-          subtitle: kindLabel(group.kind),
-          initial: '', interactive: true, reorderHandle: true,
-          reorderAria: 'Переместить ' + group.name,
-          data: 'data-service-group-directory-key="' + escapeHtml(group.key) +
-            '" data-reorder-id="' + escapeHtml(group.key) + '"',
-          aria: 'Открыть группу ' + group.name,
-        })))
-        : emptyState('Групп пока нет');
-      directory.querySelectorAll('[data-service-group-directory-key]').forEach(node => {
-        node.addEventListener('click', event => {
-          if (event.target.closest?.('[data-reorder-handle]')) return;
-          activeKey = node.dataset.serviceGroupDirectoryKey;
-          repaint();
-        });
-      });
-      disposeDrag = initV2ListReorder(directory, {
-        onReorder: async keys => {
-          await commitServiceGroupOrder(keys);
-          onSaved();
-        },
-        onError: fail,
-      });
-      return;
-    }
-
-    // Use the native Q arrow to return to the group directory. Group edits
-    // remain in the Q bottom action area; no buttons above the value rows.
-    detail.innerHTML =
-      '<div class="inventory-editor-group">' +
-        '<div class="inventory-editor-label">' + kindLabel(active.kind) + '</div>' +
-        '<div data-service-group-value-list></div>' +
-      '</div>';
-    const listHost = detail.querySelector('[data-service-group-value-list]');
-    const values = Array.isArray(active.values) ? active.values : [];
-    listHost.innerHTML = values.length
-      ? list({ className: 'ui-list--dense list-entries',
-        items: values.map(value => ({
-          title: value.name, interactive: true, reorderHandle: true,
-          data: 'data-service-value="' + escapeHtml(value.id) +
-            '" data-reorder-id="' + escapeHtml(value.id) + '"',
-          aria: 'Изменить значение ' + value.name,
-        })),
-      })
-      : emptyState('Значений пока нет');
-
-    listHost.querySelectorAll('[data-service-value]').forEach(node => {
-      node.addEventListener('click', event => {
-        if (event.target.closest?.('[data-reorder-handle]')) return;
-        const fresh = groupByKey(activeKey);
-        valueEditorX(activeKey, fresh?.values?.find(value =>
-          value.id === node.dataset.serviceValue));
-      });
-    });
-    disposeDrag = initV2ListReorder(listHost, {
-      onReorder: async ids => {
-        const fresh = groupByKey(activeKey);
-        if (!fresh) throw new Error('Группа больше не существует.');
-        const byId = new Map((fresh.values || []).map(value => [value.id, value]));
-        if (ids.length !== byId.size || ids.some(id => !byId.has(id))) {
-          throw new Error('Список значений изменился.');
-        }
-        const next = getServiceGroupLevels(fresh.kind).map(group =>
-          group.id === fresh.id ? {
-            ...group, values: ids.map(id => byId.get(id)),
-          } : group);
-        await commitServiceGroupLevels(fresh.kind, next);
-        onSaved();
-      },
-      onError: fail,
-    });
-  }
-
-  // The shared Q surface already supports v2Back for its native arrow
-  // and swipe. Consume Back only inside a group; otherwise dismiss normally.
-  layer.v2Back = () => {
-    if (!activeKey) return false;
-    activeKey = null;
-    repaint();
-    return true;
-  };
-  editAction?.addEventListener('click', () => {
-    const active = activeKey ? groupByKey(activeKey) : null;
-    if (active) groupEditorX(active);
+    },
   });
-  action.addEventListener('click', () => {
-    if (activeKey) valueEditorX(activeKey);
-    else groupEditorX();
-  });
-  repaint();
-  const close = layer.v2Close?.bind(layer);
-  if (close) layer.v2Close = () => { disposeDrag(); close(); };
-  return layer;
 }

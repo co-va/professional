@@ -20,6 +20,7 @@ export function openGroupTableEditor({
   updateColor,validateColors=()=>{},afterValueRename,canReorderGroup=()=>true,canReorderValue=()=>true,
   reorderGroups,groupReorderScope=()=>'',reorderValues:commitValueOrder,removeMessage,headerless=false,draftOptions=()=>[],
   toolsClass='inventory-group-table-tools',totalsAlign='',sections=[],sectionFor=groupReorderScope,newGroupSection='',
+  editGroupOptions=()=>[],groupChoice=()=>'',choiceLabel='Направление',choiceSection=()=>'',
 }){
   const hasReorder=Boolean(reorderGroups||commitValueOrder);
   const q=mountModal(root,modal(
@@ -110,9 +111,11 @@ export function openGroupTableEditor({
         if(!name)throw Error('Введите наименование.');
         if(d.kind==='newGroup'){
           const color=colorDrafts.get(d.groupId);
+          const previousIds=new Set(current.map(g=>g.id));
           current=await createGroup(name,color,d.choice,current);
+          collapsedSections.delete(choiceSection(d.choice));
           colorDrafts.delete(d.groupId);
-          if(color&&current.find(g=>g.name===name)?.color!==color){drafts.delete(k);changed=true;throw Error('Сервер не подтвердил цвет новой группы.');}
+          if(color&&current.find(g=>!previousIds.has(g.id)&&g.name===name)?.color!==color){drafts.delete(k);changed=true;throw Error('Сервер не подтвердил цвет новой группы.');}
         }
         else if(d.kind==='newValue'){
           if(!group||!canAddValue(group))throw Error('Добавление значения недоступно.');
@@ -120,7 +123,8 @@ export function openGroupTableEditor({
         }else if(d.kind==='group'){
           if(!group||!canEditGroup(group)||group.name!==d.original)throw Error('Наименование группы изменилось. Обновите список.');
           const color=colorDrafts.get(d.groupId);
-          current=await updateGroup(group,name,color);
+          current=await updateGroup(group,name,color,d.choice);
+          collapsedSections.delete(choiceSection(d.choice));
           if(color&&fresh(d.groupId)?.color!==color){drafts.delete(k);changed=true;throw Error('Сервер не подтвердил цвет группы.');}
           colorDrafts.delete(d.groupId);
         }else{
@@ -151,9 +155,11 @@ export function openGroupTableEditor({
   function input(row){
     const k=key(row.group.id,row.value?.id??null),d=drafts.get(k),original=row.value?.name??row.group.name;
     const input='<div class="stock-inline-cell"><input type="text" name="criterionName" maxlength="80" autocomplete="off" value="'+escapeHtml(d?.value??original)+'" data-criterion-input="'+escapeHtml(k)+'" aria-label="'+(row.value?'Значение':'Наименование')+'"></div>';
-    if(!d?.options||d.options.length<2)return input;
+    const existing=row.kind==='group',options=d?.options||(existing?editGroupOptions(row.group):[]);
+    if(options.length<2)return input;
+    const choice=d?.choice??(existing?groupChoice(row.group):'');
     return '<div class="criterion-heading-edit" data-group-draft-direction="'+escapeHtml(k)+'">'+input+
-      select({label:'',name:'groupDirection',aria:'Направление',value:d.choice,options:[{value:'',label:'Направление'},...d.options],})+'</div>';
+      select({label:'',name:'groupDirection',aria:choiceLabel,value:choice,options:[...(!existing?[{value:'',label:choiceLabel}]:[]),...options]})+'</div>';
   }
   function render(appendDraftKey=null){
     if(!q.isConnected)return;
@@ -203,7 +209,13 @@ export function openGroupTableEditor({
       const template=host.ownerDocument.createElement('template');
       template.innerHTML=table([draftRow],columns,headerless);
       const tr=template.content.querySelector('tbody tr');
-      if(draftRow.kind==='newValue')previous.after(tr);else body.append(tr);
+      if(draftRow.kind==='newValue')previous.after(tr);
+      else if(sections.length){
+        const index=sections.findIndex(([section])=>section===newGroupSection);
+        const next=sections[index+1]?.[0];
+        const heading=[...body.querySelectorAll('[data-group-section-heading]')].find(row=>row.dataset.groupSectionHeading===next);
+        body.insertBefore(tr,heading||null);
+      }else body.append(tr);
       renderRows=[draftRow];trs=[tr];
     }else{
       dispose();
@@ -266,13 +278,22 @@ export function openGroupTableEditor({
       else{
         const original=old?.original??(valueId===null?group?.name:group?.values?.find(v=>v.id===valueId)?.name);
         if(original===undefined||(valueId===null?!canEditGroup(group):!canEditValue(group.values.find(v=>v.id===valueId),group)))return;
-        if(valueText(control.value)===valueText(original))drafts.delete(k);
-        else drafts.set(k,{groupId,valueId,kind:valueId===null?'group':'value',original,value:control.value});
+        const originalChoice=old?.originalChoice??(valueId===null?groupChoice(group):'');
+        const choice=old?.choice??originalChoice;
+        if(valueText(control.value)===valueText(original)&&choice===originalChoice)drafts.delete(k);
+        else drafts.set(k,{groupId,valueId,kind:valueId===null?'group':'value',original,value:control.value,originalChoice,choice,...(valueId===null?{options:editGroupOptions(group)}:{})});
       }
       sync();
     }));
     bindingRoot.querySelectorAll('[data-group-draft-direction]').forEach(control=>control.addEventListener('change',()=>{
-      const d=drafts.get(control.dataset.groupDraftDirection);if(d){d.choice=control.querySelector('[name="groupDirection"]')?.value||'';sync();}
+      const k=control.dataset.groupDraftDirection,choice=control.querySelector('[name="groupDirection"]')?.value||'',d=drafts.get(k);
+      if(d?.kind==='newGroup'||d?.kind==='newValue'){d.choice=choice;sync();return;}
+      const [groupId,valueId]=JSON.parse(k),group=fresh(groupId);
+      if(valueId!==null||!group||!canEditGroup(group))return;
+      const original=d?.original??group.name,originalChoice=d?.originalChoice??groupChoice(group),value=d?.value??original;
+      if(valueText(value)===valueText(original)&&choice===originalChoice)drafts.delete(k);
+      else drafts.set(k,{kind:'group',groupId,valueId,original,value,originalChoice,choice,options:editGroupOptions(group)});
+      sync();
     }));
     bindingRoot.querySelectorAll('[data-criterion-color]').forEach(control=>control.addEventListener('click',()=>{
       const id=control.dataset.criterionColor,group=fresh(id)||{id};
