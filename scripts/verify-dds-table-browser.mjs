@@ -210,11 +210,11 @@ try{
  assert.equal(await groups.evaluate(()=>window.readGroups()[1].values[0].name),'Ножницы');
  await q.locator('[data-criterion-disclosure="system"] summary').click();
  assert.equal(await row('system').locator('[data-criterion-input],[data-criterion-remove]').count(),0);
- assert.equal(await q.getByText('Оплата услуг',{exact:true}).isVisible(),true);
+ await q.getByText('Оплата услуг',{exact:true}).waitFor();
  await add('system').click();
  await q.getByRole('textbox',{name:'Значение',exact:true}).first().fill('Дополнительное');
  // Draft must stay in the same Q; editing never opens a form sheet.
- assert.equal(await groups.locator('[data-v2-x]').count(),0);
+ assert.equal(await groups.locator('[data-v2-layer-kind="bottom"]').count(),0);
  await save.click();
  await q.getByRole('textbox',{name:'Значение',exact:true}).first().waitFor();
  assert.equal(await groups.evaluate(()=>window.readGroups()[0].values[1].owner),'owner');
@@ -223,6 +223,7 @@ try{
  await q.getByRole('textbox',{name:'Значение',exact:true}).first().waitFor();
  assert.equal(await groups.evaluate(()=>window.readGroups()[0].values[1].name),'Дополнение');
  await remove(q.locator('[data-criterion-remove]').first());
+ await groups.waitForFunction(()=>window.readGroups()[0].values.length===1);
  await q.getByText('Оплата услуг',{exact:true}).waitFor();
  assert.deepEqual(await groups.evaluate(()=>window.readGroups()[0].values.map(v=>v.name)),['Оплата услуг']);
  await row('empty').getByRole('textbox',{name:'Наименование',exact:true}).fill('Инструменты и техника');
