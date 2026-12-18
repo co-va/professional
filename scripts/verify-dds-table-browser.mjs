@@ -443,14 +443,35 @@ try{
    const action=top.locator('[data-people-table-save]');
    assert.equal(await people.locator('[data-people-count]').textContent(),'3');
    assert.equal(await action.isVisible(),false,'Apply must not render before selecting contacts');
-   if(!desktop)assert.equal(await top.locator('[data-people-header-apply-row]').isVisible(),false);
+   const stationary=async()=>{
+     const parts=[top.locator('[data-people-header-apply-row]'),top.locator('[data-people-table-edit]'),top.locator('[data-people-search]'),people.locator('[data-people-count]')];
+     const back=groups.locator('[data-v2-z-header]>[data-v2-z-dismiss]:visible');
+     if(await back.count())parts.push(back);
+     return Promise.all(parts.map(locator=>locator.boundingBox()));
+   };
+   const beforeSelection=desktop?null:await stationary();
+   const assertStationary=async()=>{
+     if(desktop)return;
+     const after=await stationary();
+     assert.equal(after.length,beforeSelection.length);
+     for(const [index,box] of beforeSelection.entries())for(const key of ['x','y','width','height']){
+       assert.ok(Math.abs(box[key]-after[index][key])<=1,'Contacts header moved: '+JSON.stringify({beforeSelection,after}));
+     }
+   };
+   if(!desktop){
+     assert.ok(beforeSelection[0].height>=35,'The empty action row keeps its height');
+     assert.ok(beforeSelection[0].y<beforeSelection[1].y&&beforeSelection[1].y<beforeSelection[2].y);
+   }
    assert.equal(await groups.locator('[data-h-accessory] [data-people-count], [data-inline-editor-bulk]').count(),0);
    await people.locator('[data-people-select="p1"]').check();
+   await assertStationary();
    await people.locator('[data-people-select="p1"]').uncheck();
+   await assertStationary();
    assert.equal(await action.isVisible(),false,'Deselecting the last contact hides Apply');
    await people.locator('[data-people-select="p1"]').check();
    await people.locator('[data-people-select="p3"]').check();
    assert.equal(await people.locator('[data-people-count]').textContent(),'3 / 2');
+   await assertStationary();
    assert.equal(await action.textContent(),'Применить');
    const appearance=await action.evaluate((el,desktop)=>{
      const probe=document.createElement('span');

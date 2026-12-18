@@ -66,7 +66,7 @@ import { getProfile } from '../profile/data.js';
 import { normalizePhoneForStorage } from '../phone/index.js';
 import { isV2DesktopWorkspace } from '../../ui/v2/geometry.js';
 import { openSelectionActionPanel } from '../../ui/selectors/action-dropdown.js';
-import { alignV2ZBackToAction,moveDesktopQTool } from '../../ui/v2/z-layout.js';
+import { moveDesktopQTool } from '../../ui/v2/z-layout.js';
 import { getRecord, getRecords } from '../record/index.js';
 import { getProcedures, hasCurrentProceduresSnapshot } from '../service/procedures/data.js';
 import { getWorkplaces, isWorkplacesServerReady } from '../profile/workplaces/data.js';
@@ -910,9 +910,6 @@ function syncPeopleTableEdit(root){
     action.disabled=edit.busy;
     action.textContent=dirty?'Сохранить':'Применить';
     action.setAttribute('aria-haspopup',dirty?'false':'true');
-    const row=toolbar.querySelector('[data-people-header-apply-row]');
-    if(row)row.hidden=action.hidden;
-    toolbar.querySelector('[data-people-header-tools]')?.toggleAttribute('data-surface-actions-below',!action.hidden);
   }
   host?.querySelectorAll('[data-people-select],[data-people-select-all]').forEach(control=>control.disabled=dirty||edit.busy);
   toolbar?.querySelectorAll('[data-people-desktop-excel],[data-people-desktop-view],[data-people-desktop-add]').forEach(c=>c.disabled=edit.active||edit.busy);
@@ -1215,7 +1212,7 @@ export function renderPeople(root, options = {}) {
         ${button(VIEW_ICON,{variant:'secondary',className:'people-desktop-icon',data:'data-people-desktop-view title="Вид"',aria:'Вид'})}
         ${button(ADD_ICON,{variant:'secondary',className:'people-desktop-icon people-desktop-add',data:'data-people-desktop-add title="Добавить клиента" aria-haspopup="dialog"',aria:'Добавить клиента'})}
       </div>
-    </div></section>` : `<div class="ui-header-action-stack" data-people-mobile-toolbar><div class="ui-header-actions" data-people-header-apply-row hidden>${primary}</div><div class="ui-header-actions" data-people-header-tools>
+    </div></section>` : `<div class="ui-header-action-stack" data-people-mobile-toolbar><div class="ui-header-actions" data-people-header-apply-row data-surface-actions-reserved>${primary}</div><div class="ui-header-actions" data-people-header-tools data-surface-actions-below>
       ${button(BULK_ICON,{variant:'secondary',data:'data-people-table-edit aria-pressed="false"',aria:'Редактор'})}
       ${button(DATA_EXCHANGE_ICON,{variant:'secondary',data:'data-people-desktop-excel',aria:'Обмен данными'})}
       ${button(VIEW_ICON,{variant:'secondary',data:'data-people-desktop-view',aria:'Вид'})}
@@ -1230,7 +1227,6 @@ export function renderPeople(root, options = {}) {
   if (!searchRow) {root.querySelector('[data-people-list-host]')?.insertAdjacentHTML('beforebegin',toolsMarkup); searchRow=root;}
   root.peopleToolbar=searchRow;
   const edit=peopleTableState(root),primaryControl=searchRow?.querySelector('[data-people-table-save]');
-  const restoreBack=wide?()=>{}:alignV2ZBackToAction(root,primaryControl);
   primaryControl?.addEventListener('click',()=>{
     if(edit.busy)return;
     if(edit.drafts.size||edit.retryKeys.size)void savePeopleTable(root);
@@ -1294,7 +1290,7 @@ export function renderPeople(root, options = {}) {
     const dispose = () => {
       if(disposed)return;
       disposed = true; events.forEach(event=>window.removeEventListener(event,invalidate));
-      closePeopleBulkActions(root);restoreBack();
+      closePeopleBulkActions(root);
       discardPeopleTableDraft(peopleTableState(root));
       root.peopleSelectedKeys?.clear();
     };
