@@ -13,7 +13,7 @@ assert.match(page,/const mobileTools=[^\n]*ui-header-action-stack[^\n]*ui-header
 assert.match(page,/ui-header-query">['"]\+leading\+['"]<div class="ui-search-field">['"]\+searchMarkup/,
   'The single storage picker sits beside search in the second header row');
 assert.match(page,/setV2ZHeaderRows\(root,\[mobileTools\]\)/);
-assert.match(page,/if \(!desktop&&!headerRows\.length\) listHost\?\.insertAdjacentHTML\('beforebegin',\s*mobileTools\)/,
+assert.match(page,/if \(!desktop&&!headerRows\.length\) listHost\?\.parentElement\?\.insertAdjacentHTML\('beforebegin',\s*mobileTools\)/,
   'The fallback contains the same selector and actions, not a second implementation');
 assert.match(page,/storagePicker\?\.addEventListener\('click',\(\)=>openInventoryStoragePicker\(storagePicker,/);
 assert.match(page,/onSelect:value=>\{STOCK_VIEW\.storageScope=value;syncStoragePicker\(\);refresh\(\);\}/,

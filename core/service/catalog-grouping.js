@@ -1,5 +1,5 @@
 import { openGroupTableEditor } from '../../ui/groups/group-table-editor.js';
-import { compactAddButton,compactRemoveButton,compactButton,initV2ListReorder,select,v2ListEntries } from '../../ui/ui.js';
+import { compactAddButton,compactRemoveButton,compactButton,initV2ListReorder,select,v2ListEntries,modal,mountModal } from '../../ui/ui.js';
 import { escapeHtml } from '../../ui/utils/escape-html.js';
 import { catalogDisclosure } from '../inventory/catalog-ui.js';
 import { stockGroupTree, sortedStockChildren } from '../inventory/grouping.js';
