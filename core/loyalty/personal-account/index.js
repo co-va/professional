@@ -28,6 +28,11 @@ import { isV2DesktopWorkspace } from '../../../ui/v2/geometry.js';
 import { compactCheck } from '../../../ui/selection/check-list.js';
 import { readOnlyReceipt } from '../../../ui/receipt/index.js';
 import { personDisplay } from '../../people/presentation.js';
+import { shouldShowPersonalAccount } from './debt-reconciliation.js';
+import { getRecordRow } from '../../record/data.js';
+import { getRecord } from '../../record/read.js';
+import { workplaceForId } from '../../workplace-time.js';
+import { normalizeWorkplaceTimeZone, zonedDateTimeParts, zonedIntervalMoment } from '../../time/index.js';
 import { openLoyaltyAppearanceQ } from '../shared.js';
 import { getWallets } from '../../finance/index.js';
 import {
@@ -43,6 +48,7 @@ import {
 import {
   fundPersonalAccount,
   getCachedPersonalAccount,
+  getPersonalAccountDebtProof,
   loadPersonalAccount,
   loadPersonalAccounts,
   settlePersonalAccountDebt,
@@ -189,19 +195,153 @@ function outstandingDebts(account = {}) {
   return (Array.isArray(account?.debts) ? account.debts : []).filter(item => Number(item?.outstandingAmount || 0) > 0.009);
 }
 
-function debtList(items = []) {
+function debtVisit(account, debt, proof = null) {
+  if (debt?.sourceType !== 'record') return null;
+  const id = proof?.followsOrigin && proof.verified ? proof.recordId : debt.sourceId;
+  if (!id) return null;
+  const row = getRecordRow(id);
+  const owners = new Set([account.personKey, ...(account.memberKeys || [])].map(key => String(key || '').trim()).filter(Boolean));
+  const owner = String(row?.person?.key || row?.person?.id || '').trim();
+  return row && owner && owners.has(owner) ? row : null;
+}
+
+function visitDateLabel(date, time) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(date || ''));
+  if (!match) return '';
+  return match[3]+'.'+match[2]+'.'+match[1].slice(2)+(/^\d{2}:\d{2}$/.test(time || '') ? ' '+time : '');
+}
+
+function debtVisitDate(record) {
+  return visitDateLabel(record?.date, record?.from);
+}
+
+function debtServiceDate(record) {
+  if (!record?.to) return visitDateLabel(record?.date);
+  const zone = normalizeWorkplaceTimeZone(workplaceForId(record.workplaceId)?.timeZone || '');
+  const end = zonedIntervalMoment(record, 'to', zone);
+  if (!end) return visitDateLabel(record.date);
+  const { date, time } = zonedDateTimeParts(end, zone);
+  return visitDateLabel(date, time);
+}
+
+function debtList(account, items = []) {
   return v2ListEntries(items.map((item) => {
     const outstanding = Math.max(0, Number(item?.outstandingAmount || 0));
     return v2ListEntry({
       title: item?.sourceType === 'record' ? 'За услугу' : item?.sourceType === 'sale' ? 'За покупку' : item?.sourceType === 'order' ? 'За заказ' : 'За обслуживание',
-      subtitle: shortDateTime(item?.occurredAt, '—'),
+      subtitle: (() => {
+        if (item?.sourceType !== 'record') return shortDateTime(item?.occurredAt, '—');
+        const serviceDate = debtServiceDate(debtVisit(account, item));
+        return serviceDate ? 'Долг с '+serviceDate : 'Дата услуги не подтверждена';
+      })(),
       rightTop: money(outstanding),
-      rightBottom: outstanding > 0.009 ? 'Открыта' : 'Закрыта',
+      rightBottom: outstanding <= 0.009 ? 'Закрыта'
+        : item?.sourceType === 'record' && !debtVisit(account, item) ? 'На сверке' : 'Открыта',
       interactive: outstanding > 0.009,
       data: outstanding > 0.009 ? `data-personal-account-debt="${escapeHtml(String(item?.id || ''))}"` : '',
-      aria: outstanding > 0.009 ? 'Погасить задолженность' : 'Погашенная задолженность',
+      aria: outstanding > 0.009 ? 'Открыть задолженность' : 'Погашенная задолженность',
     });
   }));
+}
+
+async function showDebtVisitHistory(layer, account, debt) {
+  const host = layer?.querySelector('[data-personal-debt-visits]');
+  if (!host || !host.hidden) return;
+  host.hidden = false;
+  host.textContent = 'Загрузка…';
+  try {
+    const { getCurrentPersonHistory, getPersonHistory } = await import('../../people/history.js');
+    let partial = false;
+    const history = await getPersonHistory(account.personKey).catch(() => {
+      partial = true;
+      return getCurrentPersonHistory(account.personKey);
+    });
+    if (!layer.isConnected) return;
+    const postingDay = Date.parse(String(debt.occurredAt || '').slice(0, 10));
+    const distance = item => {
+      const day = Date.parse(String(item.appointmentDate || '').slice(0, 10));
+      return Number.isFinite(day) && Number.isFinite(postingDay) ? Math.abs(day - postingDay) : Infinity;
+    };
+    const exact = item => String(item.recordId || '') === String(debt.sourceId || '') && Boolean(debt.sourceId);
+    const visits = history.filter(item => item.kind === 'record' && item.recordId && item.recordSnapshot && item.status !== 'deleted')
+      .sort((a,b) => Number(exact(b))-Number(exact(a)) || distance(a)-distance(b)).slice(0, 12);
+    host.innerHTML = (partial ? '<p class="ui-list__secondary">Полная история недоступна. Ниже записи из Журнала.</p>' : '')+
+      (visits.length ? '<p class="ui-list__secondary">История этого клиента. Близкая дата не означает, что визит связан с долгом.</p>'+
+        v2ListEntries(visits.map((item, index) => v2ListEntry({
+          title: item.title || 'Запись',
+          subtitle: [visitDateLabel(item.appointmentDate, item.from),exact(item)?'Связанный визит':''].filter(Boolean).join(' · '),
+          rightTop: item.planTotal == null ? '' : money(item.planTotal),
+          rightBottom: item.status==='cancelled'?'Отменена':item.due==null?'Оплата не сверена':item.due===0?'Оплачено':'К оплате: '+money(item.due),
+          data: 'data-personal-debt-visit-option="'+index+'"',
+          interactive: true,
+        }))) : emptyState('Визиты не найдены', 'Платёж не добавлен.'));
+    host.querySelectorAll('[data-personal-debt-visit-option]').forEach(control => control.addEventListener('click', async () => {
+      const item = visits[Number(control.dataset.personalDebtVisitOption)];
+      if (!item) return;
+      try {
+        const { openRecordView } = await import('../../records/view.js');
+        if (!layer.isConnected) return;
+        const record = getRecord(item.recordId) || { ...item.recordSnapshot, id: item.recordId };
+        layer.v2Close?.();
+        openRecordView(record, { presentation: 'q', readOnlyHistory: true });
+      } catch {
+        openNotice({ title: 'История визитов', message: 'Не удалось открыть визит.' });
+      }
+    }));
+  } catch {
+    if (layer.isConnected) host.textContent = 'Не удалось загрузить историю визитов.';
+  }
+}
+
+function openVisitDebtDetails(root, account, debt, onSaved) {
+  const proof = getPersonalAccountDebtProof(account, debt);
+  const visit = debtVisit(account, debt, proof);
+  const canSettle = Boolean(visit && proof && !proof.payerUnverified && proof.remaining > 0.009
+    && Number(debt.outstandingAmount) <= proof.remaining + 0.009);
+  const entries = [
+    ...(visit ? [
+      { label: 'Начало визита', value: debtVisitDate(visit) || 'Не подтверждено' },
+      { label: 'Долг за услугу с', value: debtServiceDate(visit) || 'Не подтверждено' },
+    ] : [{ label: 'Статус', value: 'Связанная запись не найдена' }]),
+    { label: 'Дата проводки', value: shortDateTime(debt.occurredAt, '—') },
+    ...(proof && !proof.payerUnverified ? [
+      { label: 'Сумма по записи', value: money(proof.planTotal) },
+      { label: 'Оплачено за вычетом возвратов', value: money(proof.paidTotal) },
+      { label: 'К оплате по записи', value: money(proof.remaining) },
+    ] : visit ? [
+      { label: 'Сверка', value: proof?.payerUnverified ? 'Связь плательщика с записью не подтверждена' : 'Не удалось сверить платёж с записью' },
+    ] : []),
+    { label: canSettle ? 'Долг в Личном счёте' : 'Сумма на сверке', value: money(debt.outstandingAmount) },
+  ];
+  const layer = mountModal(root, modal('<div class="modal-title"><h2>Задолженность</h2></div>'+
+    readOnlyReceipt({ groups: [entries] }) +
+    '<div data-personal-debt-visits aria-live="polite" hidden></div>' + actionBlock(
+      (visit ? button('Открыть запись', { variant: 'primary', data: 'data-personal-debt-open-record' }) : '')+
+      (canSettle ? button('Погасить', { variant: 'secondary', data: 'data-personal-debt-pay' })
+        : button('История визитов', { variant: visit ? 'secondary' : 'primary', data: 'data-personal-debt-visit-history' })),
+    ), { variant: 'x', surface: 'app', title: 'Задолженность', className: 'personal-account-debt-details' }));
+  layer?.querySelector('[data-personal-debt-open-record]')?.addEventListener('click', async () => {
+    try {
+      const current = debtVisit(account, debt, proof);
+      const record = current ? getRecord(current.id) : null;
+      if (!record) throw new Error('Связанная запись не найдена.');
+      const { openRecordView } = await import('../../records/view.js');
+      if (!layer.isConnected) return;
+      layer.v2Close?.();
+      if (!openRecordView(record, { presentation: 'q' })) throw new Error('Не удалось открыть запись.');
+    } catch (error) {
+      openNotice({ title: 'Запись', message: String(error?.message || 'Не удалось открыть запись.') });
+    }
+  });
+  layer?.querySelector('[data-personal-debt-visit-history]')?.addEventListener('click', event => {
+    event.currentTarget.hidden = true;
+    void showDebtVisitHistory(layer, account, debt);
+  });
+  layer?.querySelector('[data-personal-debt-pay]')?.addEventListener('click', () => {
+    layer.v2Close?.();
+    openDebtSettleX(root, debt, onSaved);
+  });
+  return layer;
 }
 
 function accountInfo(person = {}, account = {}) {
@@ -425,7 +565,7 @@ function renderDetail(layer, root, person, account, onChanged = () => {}) {
       person, balance: account?.balance, debt: account?.debtTotal,
       data: 'data-personal-account-summary', aria: 'Информация о личном счёте',
     }),
-    debts.length ? v2Section('Задолженности', debtList(debts)) : '',
+    debts.length ? v2Section('Задолженности', debtList(account, debts)) : '',
     v2Section('История', historyRail(account || {})),
     desktop && canWithdraw ? actionBlock(button('Возврат', {
       variant: 'danger', data: 'data-personal-account-withdraw data-ui-keyboard-action="auxiliary"',
@@ -450,7 +590,8 @@ function renderDetail(layer, root, person, account, onChanged = () => {}) {
   host.querySelectorAll('[data-personal-account-debt]').forEach((node) => {
     node.addEventListener('click', () => {
       const debt = (Array.isArray(account?.debts) ? account.debts : []).find((item) => String(item?.id || '') === String(node.dataset.personalAccountDebt || ''));
-      if (debt) openDebtSettleX(root, debt, refresh);
+      if (debt?.sourceType === 'record') openVisitDebtDetails(layer, account, debt, refresh);
+      else if (debt) openDebtSettleX(root, debt, refresh);
     });
   });
   const movements = movementHistory(account);
@@ -497,7 +638,7 @@ export function getPersonLoyaltyCards(person = {}, { refresh = true, surface = '
   const key = personKey(person);
   const account = key ? getCachedPersonalAccount(key) : null;
   return {
-    cards: account && (surface !== 'record' || Number(account.balance) > 0 || Number(account.debtTotal) > 0) ? [{
+    cards: shouldShowPersonalAccount(account) && (surface !== 'record' || Number(account.balance) > 0 || Number(account.debtTotal) > 0) ? [{
       key: 'personal-account',
       markup: personalAccountVisualCard({
         person, balance: account.balance || 0, debt: account.debtTotal || 0,
@@ -512,6 +653,17 @@ export function getPersonLoyaltyCards(person = {}, { refresh = true, surface = '
     refreshPromise: refresh && key ? loadPersonalAccount(key) : null,
   };
 }
+function openPersonalAccountAudit(root, rows) {
+  const title='Сверка Личных счетов';
+  return mountModal(root, modal('<p class="ui-list__secondary">Это сверка учётных строк. Здесь нельзя создать или повторить платёж.</p>'+
+    v2ListEntries(rows.map(({ person, entry }) => v2ListEntry({
+      title: personLabel(person),
+      subtitle: 'Проводка: '+shortDateTime(entry.occurredAt,'—'),
+      rightTop: money(entry.amount),
+      rightBottom: entry.active ? 'Источник не подтверждён' : 'Не входит в долг',
+    }))), { title,variant:'q',surface:'app' }));
+}
+
 export async function renderPersonalAccount(root) {
   const people = availablePeople([]);
   let accounts = [];
@@ -528,9 +680,9 @@ export async function renderPersonalAccount(root) {
 
   if (!root.isConnected) return;
   const desktop = isV2DesktopWorkspace(root.closest('[data-v2-app]'));
-  // Both presentations include accounts with historical activity, even at zero balance.
-  const values = accounts
-    .filter(account => account.hasActivity === true || Boolean(account.movements?.length || account.debts?.length) || Number(account.balance || 0) > 0.009 || Number(account.debtTotal || 0) > 0.009)
+  const audit = accounts.flatMap(account => (account.debtAudit || []).map(entry => ({ entry, person:accountPerson(account,people) })));
+  const auditButton = audit.length ? button('Сверка', { variant:'secondary', className:'ui-button--content-width', data:'data-personal-account-audit' }) : '';
+  const values = accounts.filter(shouldShowPersonalAccount)
     .map((account) => ({ account, person: accountPerson(account, people) }));
   let openingAccount = false;
   const openAccount = async (id) => {
@@ -563,7 +715,8 @@ export async function renderPersonalAccount(root) {
       ], rows,
     }) : emptyState('Личных счетов с движениями пока нет', 'Здесь появятся клиенты после операций по личному счёту.');
     root.innerHTML = page([loyaltyHeader('Личный счёт'), `<div data-personal-account-list-host>${table}</div>`]);
-    const [toolbar] = setV2ZHeaderRows(root, ['<div class="v2-desktop-tool-row"><div class="v2-desktop-tool-actions">' + button(VIEW_ICON, { variant: 'secondary', className: 'v2-desktop-tool-icon', data: 'data-personal-account-view title="Вид"', aria: 'Вид' }) + '</div></div>'], { desktopTitle: 'Личный счёт' });
+    const [toolbar] = setV2ZHeaderRows(root, ['<div class="v2-desktop-tool-row"><div class="v2-desktop-tool-actions">' + auditButton + button(VIEW_ICON, { variant: 'secondary', className: 'v2-desktop-tool-icon', data: 'data-personal-account-view title="Вид"', aria: 'Вид' }) + '</div></div>'], { desktopTitle: 'Личный счёт' });
+    toolbar?.querySelector('[data-personal-account-audit]')?.addEventListener('click', () => openPersonalAccountAudit(root,audit));
     toolbar?.querySelector('[data-personal-account-view]')?.addEventListener('click', () => {
       const first = values[0];
       openLoyaltyAppearanceQ(root, { type: 'personal-account', fields: () => personalAccountCardFields({ person: first?.person || people[0] || {}, balance: first?.account?.balance || 0, debt: first?.account?.debtTotal || 0 }), onSaved: () => renderPersonalAccount(root) });
@@ -601,9 +754,10 @@ export async function renderPersonalAccount(root) {
     cards,
   ]);
 
-  const viewMarkup='<div class="ui-header-actions">'+button(VIEW_ICON,{variant:'secondary',data:'data-personal-account-view',aria:'Вид'})+'</div>';
+  const viewMarkup='<div class="ui-header-actions">'+auditButton+button(VIEW_ICON,{variant:'secondary',data:'data-personal-account-view',aria:'Вид'})+'</div>';
   let [viewRow]=setV2ZHeaderRows(root,[viewMarkup]);
   if(!viewRow){root.insertAdjacentHTML('afterbegin',viewMarkup);viewRow=root;}
+  viewRow.querySelector('[data-personal-account-audit]')?.addEventListener('click', () => openPersonalAccountAudit(root,audit));
   viewRow.querySelector('[data-personal-account-view]')?.addEventListener('click',()=>openLoyaltyAppearanceQ(root, {
     type: 'personal-account',
     fields: () => {

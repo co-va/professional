@@ -77,3 +77,59 @@ export function openActionDropdown(anchor,{label,options}) {
   buttonList[0].focus({preventScroll:true});
   return panel;
 }
+
+export function openSelectionActionPanel(anchor,{label,className='ui-action-dropdown',marker='data-selection-action-panel',errorMarker='data-selection-action-error'}={}){
+  const doc=anchor.ownerDocument,win=doc.defaultView;
+  const sheet=doc.createElement('div'),scoped=new AbortController();
+  sheet.className=className;
+  sheet.setAttribute(marker,'');
+  const deleteColor=win.getComputedStyle(anchor).getPropertyValue('--ui-delete-foreground').trim();
+  if(deleteColor)sheet.style.setProperty('--ui-delete-foreground',deleteColor);
+  sheet.setAttribute('role','group');
+  sheet.setAttribute('aria-label',label||'Действия');
+  const native=typeof sheet.showPopover==='function';
+  if(native)sheet.setAttribute('popover','manual');
+  doc.body.append(sheet);
+  if(native)sheet.showPopover();
+  anchor.setAttribute('aria-expanded','true');
+  const close=({focus=true,force=false}={})=>{
+    if(!force&&sheet.getAttribute('aria-busy')==='true')return;
+    scoped.abort();watch.disconnect();
+    sheet.remove();
+    anchor.setAttribute('aria-expanded','false');
+    if(focus&&anchor.isConnected&&!anchor.hidden)anchor.focus({preventScroll:true});
+  };
+  const fit=()=>{
+    if(!anchor.isConnected||anchor.hidden){close({focus:false});return;}
+    const r=anchor.getBoundingClientRect(),viewport=win.visualViewport;
+    const minX=(viewport?.offsetLeft||0)+8,minY=(viewport?.offsetTop||0)+8;
+    const maxX=(viewport?.offsetLeft||0)+(viewport?.width||win.innerWidth)-8;
+    const maxY=(viewport?.offsetTop||0)+(viewport?.height||win.innerHeight)-8;
+    const width=Math.min(300,maxX-minX);
+    const below=maxY-r.bottom-6,above=r.top-minY-6;
+    const useTop=below<160&&above>below;
+    sheet.style.width=width+'px';
+    sheet.style.left=Math.max(minX,Math.min(r.right-width,maxX-width))+'px';
+    sheet.style.maxHeight=Math.max(0,useTop?above:below)+'px';
+    sheet.style.top=(useTop?Math.max(minY,r.top-6-sheet.offsetHeight):Math.max(minY,r.bottom+6))+'px';
+  };
+  doc.addEventListener('pointerdown',event=>{
+    if(!sheet.contains(event.target)&&!anchor.contains(event.target))close({focus:false});
+  },{capture:true,signal:scoped.signal});
+  doc.addEventListener('keydown',event=>{
+    if(event.key==='Escape'){event.preventDefault();event.stopPropagation();close();}
+  },{capture:true,signal:scoped.signal});
+  win.addEventListener('resize',fit,{signal:scoped.signal});
+  win.visualViewport?.addEventListener('resize',fit,{signal:scoped.signal});
+  win.visualViewport?.addEventListener('scroll',fit,{signal:scoped.signal});
+  const watch=new MutationObserver(()=>{if(!anchor.isConnected||anchor.hidden||!sheet.isConnected)close({focus:false,force:true});});
+  watch.observe(doc.body,{childList:true,subtree:true});watch.observe(anchor,{attributes:true,attributeFilter:['hidden']});
+  const show=(inner,{focus=true}={})=>{
+    sheet.innerHTML=inner+'<p class="form-error" '+errorMarker+' role="alert"></p>';
+    fit();
+    if(focus)sheet.querySelector('button')?.focus({preventScroll:true});
+  };
+  const error=message=>{const target=sheet.querySelector('['+errorMarker+']');if(target)target.textContent=message;fit();};
+  return {sheet,show,error,close};
+}
+

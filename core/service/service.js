@@ -1,3 +1,4 @@
+import { inlineEditorActionMarkup } from '../../ui/lists/inline-editor.js';
 import { VIEW_ICON, GROUP_ICON, BULK_ICON, ADD_ICON } from '../../ui/buttons/index.js';
 import {
   button,
@@ -64,7 +65,7 @@ function serviceSettingsActions(root, rerender) {
             // write could overwrite saved stock-linked retail presentations.
             await loadAuxiliaryState('service');
             if (!root?.isConnected) return;
-            openServiceGroupingQ({ onSaved: rerender, desktop: isV2DesktopWorkspace(root.closest('[data-v2-app]')) });
+            openServiceGroupingQ({ root,kind:activeView,onSaved:rerender,desktop:isV2DesktopWorkspace(root.closest('[data-v2-app]')) });
           } catch (cause) {
             openNotice({ title: 'Группы', message: cause instanceof Error
               ? cause.message : 'Не удалось загрузить группы.' });
@@ -99,8 +100,7 @@ export function renderService(root, navigateBack = () => {}) {
         settingsAria: 'Настройки сервиса',
         c: null,
       }),
-      desktop?'':'<output hidden data-workspace-c-counter data-service-count aria-label="Количество позиций">—</output>',
-      '<div data-service-catalog></div>',
+      '<div class="ui-table-stack" data-service-catalog></div>',
     ]);
 
     // Service mode is a navigation control, not scrollable catalogue content.
@@ -115,12 +115,12 @@ export function renderService(root, navigateBack = () => {}) {
         ${compactButton({kind:'sort',data:'data-service-sort title="Сортировка" aria-haspopup="dialog" aria-pressed="false"'})}
       </div>
       <div class="people-desktop-actions people-desktop-actions--right">
-        ${compactButton({kind:'bulk',data:'data-service-table-edit aria-pressed="false"',aria:'Редактор'})}
+        ${inlineEditorActionMarkup('data-service-table-edit')}
         ${button(GROUP_ICON,{variant:'secondary',className:'people-desktop-icon',data:'data-service-tool="grouping" title="Группы"',aria:'Группы'})}
         ${button(VIEW_ICON,{variant:'secondary',className:'people-desktop-icon',data:'data-service-tool="appearance" title="Вид"',aria:'Вид'})}
         ${button('+',{variant:'secondary',className:'people-desktop-icon people-desktop-add',data:'data-service-add title="'+addAria+'"',aria:addAria})}
       </div></div></section> ` : `<div class="ui-header-action-stack" data-service-mobile-toolbar><div class="ui-header-actions">
-      ${button(BULK_ICON,{variant:'secondary',data:'data-service-table-edit aria-pressed="false"',aria:'Редактор'})}
+      ${inlineEditorActionMarkup('data-service-table-edit')}
       ${button(GROUP_ICON,{variant:'secondary',data:'data-service-tool="grouping"',aria:'Группы'})}
       ${button(VIEW_ICON,{variant:'secondary',data:'data-service-tool="appearance"',aria:'Вид'})}
       ${button(ADD_ICON,{data:'data-service-add',aria:addAria})}
@@ -131,14 +131,7 @@ export function renderService(root, navigateBack = () => {}) {
     </div><div data-service-mobile-edit-label hidden></div></div>`;
     const headerRows = setV2ZHeaderRows(root, [toolbar], {
       desktopTitle: desktop ? 'Сервис' : null,
-      desktopAccessory: desktop ? '<output data-service-count aria-live="polite">—</output>' : '',
     });
-    const counter = desktop ? root.closest('[data-v2-z],[data-v2-z-layer]')?.querySelector('[data-h-accessory]>[data-service-count]') : root.querySelector('[data-workspace-c-counter]');
-    const onCount = (count,selected=0) => {
-      if (!counter?.isConnected || version !== renderVersion) return;
-      counter.textContent = selected ? count+' / '+selected : String(count);
-      counter.setAttribute('aria-label', selected ? 'Выбрано '+selected+' из '+count : 'Позиций в списке: '+count);
-    };
     const navigationRoot = headerRows[0] || root;
     if (!headerRows.length) {
       // Direct-mounted previews without a Z surface retain a usable control.
@@ -161,7 +154,7 @@ export function renderService(root, navigateBack = () => {}) {
 
     const catalog = root.querySelector('[data-service-catalog]');
     if(catalog) {
-      disposeCatalog=renderDesktopServiceCatalog(catalog,{root,toolbar:navigationRoot,onChanged:renderCurrent,state:desktopState,kind:view,desktop,onCount,loadProceduresModule,loadProductsModule});
+      disposeCatalog=renderDesktopServiceCatalog(catalog,{root,toolbar:navigationRoot,onChanged:renderCurrent,state:desktopState,kind:view,desktop,loadProceduresModule,loadProductsModule});
     }
 
     navigationRoot.querySelector('[data-service-add]')?.addEventListener('click', async () => {

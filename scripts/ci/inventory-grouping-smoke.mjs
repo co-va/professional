@@ -70,8 +70,11 @@ assert.match(itemEditor,/patch\.criteriaValues = Object\.fromEntries/);
 assert.doesNotMatch(registry,/classification-recovery|data-inventory-criteria-recovery|Восстановить из таблицы|openInventoryClassificationRecovery/);
 assert.doesNotMatch(readFileSync('core/inventory/service.js','utf8'),/criteriaRecoveryRequest|previewInventoryCriteriaRecovery|applyInventoryCriteriaRecovery/);
 // Fixed manufacturer cannot be removed by UI or its delete handler.
-assert.match(registry,/row\.kind==='group'&&!isFixedManufacturerCriterion\(row\.group\)\)\?compactButton\(\{kind:'remove'/);
-assert.match(registry,/if\(!group\|\|\(valueId!==null&&!value\)\|\|\(valueId===null&&isFixedManufacturerCriterion\(group\)\)\)return;/);
+const commonEditor=readFileSync('ui/groups/group-table-editor.js','utf8');
+assert.match(registry,/const editable=group=>!isFixedManufacturerCriterion\(group\)/);
+assert.match(registry,/canEditGroup:editable,canReorderGroup:editable/);
+assert.match(commonEditor,/row\.kind==='group'&&canEditGroup\(row\.group\)\)\?compactButton\(\{kind:'remove'/);
+assert.match(commonEditor,/if\(!group\|\|\(valueId!==null&&!value\)\|\|\(valueId===null\?!canEditGroup\(group\):!canEditValue\(value,group\)\)\)return;/);
 console.log('Inventory grouping: recursive grouping, 30-item mix, skipped levels, root locking PASS');
 
 // Service catalogue reuses the inventory grouping tree without changing assignments.

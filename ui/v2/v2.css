@@ -510,18 +510,16 @@
     explicit column bases, never by row content; minimum widths allow scroll. */
  .v2-app--workspace[data-v2-desktop-surface="list"] .v2-front>.v2-z [data-dds-history]{min-width:0;max-width:100%}
  .v2-app--workspace[data-v2-desktop-surface="list"] .v2-front>.v2-z [data-dds-history] .ui-data-table--compact{width:100%;max-width:100%;overflow:auto;overscroll-behavior:none;scrollbar-gutter:stable;overflow-anchor:none}
- .v2-app--workspace[data-v2-desktop-surface="list"] .v2-front>.v2-z [data-dds-history] .ui-data-table--compact table{table-layout:fixed;width:100%;min-width:752px}
- .v2-app--workspace[data-v2-desktop-surface="list"] .v2-front>.v2-z [data-dds-history] .ui-data-table--compact table:has(th[data-table-column="article"]){min-width:882px}
+ .v2-app--workspace[data-v2-desktop-surface="list"] .v2-front>.v2-z [data-dds-history] .ui-data-table--compact table{table-layout:fixed;width:100%;min-width:656px}
+ .v2-app--workspace[data-v2-desktop-surface="list"] .v2-front>.v2-z [data-dds-history] .ui-data-table--compact table:has(th[data-table-column="article"]){min-width:786px}
  .v2-app--workspace[data-v2-desktop-surface="list"] .v2-front>.v2-z [data-dds-history] .ui-data-table--compact :is(thead th,tbody tr:not([data-table-group-level])>td){box-sizing:border-box;padding-inline:6px;overflow-wrap:normal;word-break:normal}
  .v2-app--workspace[data-v2-desktop-surface="list"] .v2-front>.v2-z [data-dds-history] .ui-data-table--compact :is(th,td)[data-table-column="select"]{width:32px;min-width:32px;max-width:32px;padding-inline:2px;text-align:center}
  .v2-app--workspace[data-v2-desktop-surface="list"] .v2-front>.v2-z [data-dds-history] .ui-data-table--compact :is(th,td)[data-table-column="date"]{width:84px;min-width:84px;max-width:84px}
  .v2-app--workspace[data-v2-desktop-surface="list"] .v2-front>.v2-z [data-dds-history] .ui-data-table--compact :is(th,td)[data-table-column="title"]{width:108px;min-width:108px;max-width:108px}
- .v2-app--workspace[data-v2-desktop-surface="list"] .v2-front>.v2-z [data-dds-history] .ui-data-table--compact :is(th,td)[data-table-column="code"]{width:56px;min-width:56px;max-width:56px}
- .v2-app--workspace[data-v2-desktop-surface="list"] .v2-front>.v2-z [data-dds-history] .ui-data-table--compact :is(th,td)[data-table-column="person"]{width:160px;min-width:160px;max-width:160px}
+ .v2-app--workspace[data-v2-desktop-surface="list"] .v2-front>.v2-z [data-dds-history] .ui-data-table--compact :is(th,td)[data-table-column="person"]{width:216px;min-width:216px;max-width:216px}
  .v2-app--workspace[data-v2-desktop-surface="list"] .v2-front>.v2-z [data-dds-history] .ui-data-table--compact :is(th,td)[data-table-column="workplace"]{width:120px;min-width:120px;max-width:120px}
  .v2-app--workspace[data-v2-desktop-surface="list"] .v2-front>.v2-z [data-dds-history] .ui-data-table--compact :is(th,td)[data-table-column="article"]{width:130px;min-width:130px;max-width:130px}
  .v2-app--workspace[data-v2-desktop-surface="list"] .v2-front>.v2-z [data-dds-history] .ui-data-table--compact :is(th,td)[data-table-column="amount"]{width:96px;min-width:96px;max-width:96px;text-align:right;font-variant-numeric:tabular-nums}
- .v2-app--workspace[data-v2-desktop-surface="list"] .v2-front>.v2-z [data-dds-history] .ui-data-table--compact :is(th,td)[data-table-column="bonus"]{width:96px;min-width:96px;max-width:96px;text-align:right;font-variant-numeric:tabular-nums}
  .v2-app--workspace[data-v2-desktop-surface="list"] .v2-front>.v2-z [data-dds-history] .ui-data-table--compact th>div{line-height:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;overflow-wrap:normal;word-break:normal}
  .v2-app--workspace[data-v2-desktop-surface="list"] .v2-front>.v2-z [data-dds-history] .ui-data-table--compact tbody tr:not([data-table-group-level])>td{height:var(--h-list-row);padding-block:4px;line-height:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;overflow-wrap:normal;word-break:normal}
  .v2-app--workspace[data-v2-desktop-surface="list"] .v2-front>.v2-z [data-dds-history] .ui-data-table--compact td[data-table-column="title"]>button{display:block;width:100%;min-width:0}
@@ -847,6 +845,15 @@
 }
 
 
+@media (max-width:767px), (max-height:599px){
+.v2-app--workspace .cash-mobile-total{
+ display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;
+ padding:12px 16px;margin-bottom:12px;border:0;border-radius:var(--radius-card,18px);
+ background:var(--v2-base);color:var(--white);
+}
+.v2-app--workspace .cash-mobile-total>output{font-size:20px;font-weight:720;font-variant-numeric:tabular-nums}
+}
+
 /* Shared desktop H grid: the title starts at the left work-area inset,
    the text back control ends at the right inset; never center the work area.
    Keep mobile Z and all Q geometry intact. */
@@ -860,7 +867,7 @@
 .v2-app--workspace [data-h-title-row]>[data-h-title]{grid-column:1;justify-self:start;display:block;width:100%;min-width:0;margin:0!important;padding:0!important;text-align:left!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--white);font-size:30px;line-height:1.2;font-weight:720;letter-spacing:-.035em}
 .v2-app--workspace [data-h-title-row]>[data-h-accessory]{grid-column:2;justify-self:end}
 .v2-app--workspace [data-h-accessory]:empty{display:none}
-.v2-app--workspace :is([data-h-accessory]>:is([data-people-count],[data-service-count],[data-cash-total],[data-wallet-count]),.v2-section__accessory>[data-deposit-count]){color:var(--white);font-size:30px;line-height:1.2;font-weight:720;letter-spacing:-.035em;font-variant-numeric:tabular-nums;white-space:nowrap}
+.v2-app--workspace [data-h-accessory]>[data-cash-total]{color:var(--white);font-size:30px;line-height:1.2;font-weight:720;letter-spacing:-.035em;font-variant-numeric:tabular-nums;white-space:nowrap}
  .v2-app--workspace .v2-section__heading{display:flex;align-items:center;justify-content:space-between;gap:16px;min-width:0}
  .v2-app--workspace .v2-section__accessory{flex:0 0 auto}
 .v2-app--workspace [data-h-back]{grid-column:3;justify-self:end;display:none;background:transparent;border:0;padding:0;color:var(--white);font:inherit;font-size:14px;line-height:1.2;min-height:36px;cursor:pointer}
@@ -1873,6 +1880,26 @@
  .v2-app--workspace [data-service-mobile-list] .stock-inline-cell{display:block;min-width:0;width:100%}
 }
 
+.finance-manual-q [data-manual-wallet-entry]{
+ --ui-selector-control-height:var(--ui-field-height);align-items:start;
+}
+.finance-manual-q [data-manual-wallet-entry]>.field{align-content:start;margin:0}
+.finance-manual-q [data-manual-wallet-entry]>.field>span:first-child{line-height:1.2}
+.finance-manual-q [data-manual-wallet-entry] [data-finance-manual-total]{
+ display:flex;align-items:center;min-height:var(--ui-field-height);
+}
+@media (max-width:767px), (max-height:599px){
+ .finance-manual-q [data-manual-wallet-entry]{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) auto;gap:8px}
+ .finance-manual-q [data-manual-wallet-entry]:not(:has(>.ui-compact-button)){grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)}
+ .finance-manual-q [data-manual-wallet-entry]>.ui-compact-button{
+  align-self:end;margin-bottom:calc((var(--ui-field-height) - var(--ui-compact-size)) / 2);
+ }
+ .finance-manual-q [data-finance-manual-line]{--ui-selector-control-height:var(--ui-field-height);align-items:start}
+ .finance-manual-q [data-finance-manual-line]>.field{align-content:start;margin:0}
+ .finance-manual-q [data-finance-manual-line]>.field>span:first-child{line-height:1.2}
+ .finance-manual-q [data-finance-manual-line]>.remove-button{align-self:end}
+}
+
 /* Mobile compact Q header: heading and action share the first row.
    Desktop retains the canonical Q frame and tool positions. */
 .v2-app--workspace [data-q-compact-header]>[data-v2-q-header]>[data-v2-q-header-content]>.ui-header-actions{flex-wrap:nowrap}
@@ -2185,6 +2212,9 @@
   margin:0;padding:0;text-align:center;font-size:16px;font-weight:700;line-height:20px;font-variant-numeric:tabular-nums;white-space:nowrap;border:0;background:transparent;padding-inline-start:var(--ui-table-count-offset,0px);
 }
 .v2-app--workspace .inventory-movement-document-q .inventory-movement-positions-tools .inventory-movement-count{color:inherit}
+
+/* An optional page gap belongs between sections, never between totals and their table. */
+.ui-table-stack{display:flex;flex-direction:column;flex:0 1 auto;min-height:0;min-width:0;gap:0}
 
 /* Stock Z2: totals belong to selection, not the flexible name column. */
 /* Read-only totals use the same common count, anchored to the end of the row. */
@@ -2600,6 +2630,24 @@ html.keyboard-open{--ui-order-end-clearance:var(--v2-z-body-section-gap,20px)}
  .v2-app--workspace [data-q-table-layout] [data-q-table-totals]{flex:0 0 var(--desktop-table-disclosure-row);margin:0}
  .v2-app--workspace [data-q-table-layout] [data-q-table-scroll-host]{display:flex;flex-direction:column;flex:0 1 auto;min-height:0;min-width:0;overflow:hidden}
  .v2-app--workspace [data-q-table-layout] [data-q-table-scroll-host]>.ui-data-table{flex:0 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain}
+ .v2-app--workspace .wallet-mobile-history-q .wallet-mobile-totals,.v2-app--workspace .wallet-mobile-history-q .wallet-mobile-totals>div{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;
+ }
+ .v2-app--workspace .wallet-mobile-history-q :is(.wallet-mobile-totals,[data-wallet-sum]){font-weight:700;font-variant-numeric:tabular-nums}
+ .v2-app--workspace .wallet-mobile-history-q .ui-data-table table{table-layout:fixed;width:100%}
+ .v2-app--workspace .wallet-mobile-history-q col[data-table-column="select"]{width:var(--ui-button-height)}
+ .v2-app--workspace .wallet-mobile-history-q col[data-table-column="amount"]{width:34%}
+ .v2-app--workspace .wallet-mobile-history-q td[data-table-column]{
+  min-width:0;padding:4px 8px;vertical-align:middle;background:var(--white);
+ }
+ .v2-app--workspace .wallet-mobile-history-q td[data-table-column="select"]{padding-inline:0;text-align:center}
+ .v2-app--workspace .wallet-mobile-history-q .wallet-mobile-payment{
+  display:grid;gap:2px;min-width:0;padding:0;border:0;background:transparent;color:inherit;font:inherit;text-align:left;overflow-wrap:anywhere;cursor:pointer;
+ }
+ .v2-app--workspace .wallet-mobile-history-q .wallet-mobile-amount{display:grid;gap:2px;text-align:right;font-variant-numeric:tabular-nums}
+ .v2-app--workspace .wallet-mobile-history-q :is(.wallet-mobile-payment,.wallet-mobile-amount)>span{font-size:12px;color:var(--text-secondary)}
+ .v2-app--workspace .wallet-mobile-history-q [data-wallet-amount-sign="plus"]{color:#267348}
+ .v2-app--workspace .wallet-mobile-history-q [data-wallet-amount-sign="minus"]{color:var(--ui-delete-foreground,#b42318)}
  .v2-app--workspace [data-q-table-layout] [data-q-table-actions]:not([hidden]){position:static;display:flex;flex:0 0 auto;flex-direction:row;align-items:center;justify-content:flex-end;gap:4px;padding:8px 0 0;margin:0;min-height:0;background:transparent}
  .v2-app--workspace [data-q-table-layout] [data-q-table-actions][hidden]{display:none!important}
  .v2-app--workspace [data-q-table-layout] [data-q-table-actions]>.ui-button{flex:0 1 auto;width:max-content;min-width:0;max-width:100%;height:var(--ui-button-height);margin:0;padding:0 6px;font-size:12px;white-space:nowrap}
@@ -2856,3 +2904,40 @@ html.keyboard-open{--ui-order-end-clearance:var(--v2-z-body-section-gap,20px)}
  .v2-app--workspace .inventory-consumption-editor [data-v2-body-scrollport]:not([data-stock-mobile-table-scroll]) col[data-table-column="price"]{width:30%}
  .v2-app--workspace .inventory-consumption-editor [data-v2-body-scrollport]:not([data-stock-mobile-table-scroll]) col[data-table-column="actions"]{width:11%}
 }
+
+/* DDS uses the standard compact groups table on phones. */
+@media (max-width:767px), (max-height:599px){
+}
+
+.v2-app--workspace [data-group-draft-direction]>.stock-inline-cell{flex:1;min-width:0}
+.v2-app--workspace [data-group-draft-direction]>.field{flex:1;min-width:0;margin:0}
+.v2-app--workspace [data-group-draft-direction]>.field>span:empty{display:none}
+.v2-app--workspace [data-group-draft-direction] .ui-select__control{height:var(--ui-compact-size);min-height:0;max-height:var(--ui-compact-size);font-size:13px;padding:0 12px 0 3px}
+.v2-app--workspace [data-group-draft-direction] .ui-select__chevron{right:2px}
+
+/* DDS monetary and bonus amounts share one cell; they keep independent signs. */
+.dds-table-amounts{text-align:right;font-variant-numeric:tabular-nums}
+.dds-table-amounts>strong,.dds-table-amounts>small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dds-table-amounts>strong{font-weight:700}
+.v2-app--workspace .dds-table-amounts>strong[data-wallet-amount-sign="plus"]{color:#267348}
+.v2-app--workspace .dds-table-amounts>strong[data-wallet-amount-sign="minus"]{color:var(--ui-delete-foreground,#b42318)}
+.dds-table-amounts>small{font-size:.9em;font-weight:400;color:var(--text-secondary)}
+.v2-app--workspace [data-dds-history] .dds-table-amounts>small[data-wallet-amount-sign="plus"]{color:#3f7957}
+.v2-app--workspace [data-dds-history] .dds-table-amounts>small[data-wallet-amount-sign="minus"]{color:#9e4b46}
+.v2-app--workspace [data-dds-mobile-history] :is(.people-table-person__name,.people-table-person__phone){display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:16px}
+.v2-app--workspace [data-dds-mobile-history] .people-table-person__phone{color:var(--text-secondary)}
+.v2-app--workspace [data-dds-mobile-history] [data-finance-history-row]{display:block;width:100%;text-align:left;background:transparent;border:0;color:inherit;padding:0}
+
+.v2-app--workspace [data-group-section-heading] .desktop-group-section-toggle{color:var(--desktop-table-system-ink)}
+
+
+
+/* Bulk editors keep a stable slot inside the ordinary Z action row. */
+.ui-inline-editor-action-slot{display:inline-grid;flex:0 0 auto;align-items:center;justify-items:end}
+.ui-inline-editor-action-slot>*{grid-area:1/1}
+.ui-inline-editor-action-slot>.ui-inline-editor-action-measure{visibility:hidden;pointer-events:none}
+.v2-app--workspace .ui-inline-editor-action-slot>.ui-button:is([data-inline-editor-mode="apply"],[data-inline-editor-mode="save"]):not(:disabled){
+  background:var(--desktop-h-secondary-ink);color:var(--desktop-table-header-ink);border-color:var(--desktop-h-secondary-ink)
+}
+
+.ui-button.ui-button--content-width[data-inline-editor-mode]:not([data-inline-editor-mode="edit"]){width:max-content;min-width:0;padding-inline:12px}

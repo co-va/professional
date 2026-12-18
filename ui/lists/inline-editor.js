@@ -1,4 +1,4 @@
-import { button } from '../buttons/index.js';
+import { button,BULK_ICON } from '../buttons/index.js';
 
 // Shared inline editor: each entity has one map of {original,value} entries.
 // Domain adapters provide equality, original values and any domain metadata.
@@ -33,6 +33,35 @@ export function syncInlineEditor({host,save,toggle,active,busy,dirty,selected,pr
   host?.toggleAttribute(editingAttribute,active);
   host?.toggleAttribute(dirtyAttribute,active&&dirty);
 }
+// One fixed slot and one focusable button. The hidden text reserves space
+// for both action labels so neighboring icons never move when mode changes.
+export function inlineEditorActionMarkup(data){
+  return '<span class="ui-inline-editor-action-slot">'+
+    '<span class="ui-button ui-button--content-width ui-inline-editor-action-measure" aria-hidden="true">Применить</span>'+
+    '<span class="ui-button ui-button--content-width ui-inline-editor-action-measure" aria-hidden="true">Сохранить</span>'+
+    button(BULK_ICON,{variant:'secondary',data:data+' data-inline-editor-mode="edit" aria-pressed="false"',aria:'Редактор'})+'</span>';
+}
+
+export function syncInlineEditorAction(control,{active=false,selected=false,dirty=false,busy=false,available=true,saveAvailable=available,actionAttribute=''}={}){
+  if(!control)return '';
+  const mode=dirty?'save':selected?'apply':'edit';
+  const label=mode==='save'?'Сохранить':mode==='apply'?'Применить':'Редактор';
+  if(control.dataset.inlineEditorMode!==mode){
+    control.dataset.inlineEditorMode=mode;
+    control.innerHTML=mode==='edit'?BULK_ICON:label;
+  }
+  control.classList.toggle('ui-button--icon',mode==='edit');
+  control.classList.toggle('ui-button--secondary',mode==='edit');
+  control.classList.toggle('ui-button--content-width',mode!=='edit');
+  control.disabled=busy||!(mode==='save'?saveAvailable:available);
+  control.setAttribute('aria-label',label);
+  control.title=mode==='edit'&&active?'Выйти из редактора без сохранения':label;
+  if(mode==='edit')control.setAttribute('aria-pressed',String(active));else control.removeAttribute('aria-pressed');
+  if(mode==='apply')control.setAttribute('aria-haspopup','true');else control.removeAttribute('aria-haspopup');
+  if(actionAttribute)control.toggleAttribute(actionAttribute,mode!=='edit');
+  return mode;
+}
+
 export function inlineSaveMarkup(data){
   return button('Сохранить',{data:data+' data-inline-editor-save hidden'});
 }

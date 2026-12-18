@@ -217,8 +217,19 @@ export async function correctFinanceOperation(operationId, payload = {}) {
   });
   const state = await applyServerState(response, 'Не удалось скорректировать операцию');
   const operation = state.operations.find((item) => String(item?.operationId || '') === id) || null;
+  const corrected = operationProjection(operation);
+  if (corrected?.kind === 'payment' && corrected.source?.type === 'record') {
+    try {
+      const { finalizeDebtAfterPaymentCorrection } = await import('../loyalty/personal-account/data.js');
+      await finalizeDebtAfterPaymentCorrection(corrected);
+    } catch (error) {
+      // The payment was already saved. Do not retry it or report it failed
+      // merely because the separate debt confirmation was unavailable.
+      console.warn('Не удалось подтвердить сверку долга после корректировки.', error);
+    }
+  }
   notifyFinanceChanged({ action: 'operation-corrected', operationId: id, source: operation?.source || null });
-  return operationProjection(operation);
+  return corrected;
 }
 
 export async function hardDeleteFinanceOperation(operationId) {

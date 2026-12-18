@@ -896,6 +896,20 @@ try {
   await shell.locator('[data-v2-secondary-item="stock"]').click({timeout:15000});
   const stockBrand=page.locator('[data-inventory-stock-group-list] [data-stock-brand="Тест"]');
   await stockBrand.waitFor({state:'visible',timeout:20000});
+  const verifyBrandCount=async view=>{
+    const counter=view.locator('.ui-table-totals[data-table-totals-align="edges"] > [data-inventory-brand-count]');
+    const brands=view.locator('[data-inventory-stock-group-list] [data-stock-brand]');
+    assert.equal(await counter.textContent(),String(await brands.count()));
+    const placement=await counter.evaluate(node=>{
+      const totals=node.parentElement,host=totals.nextElementSibling;
+      const frame=host.querySelector('.ui-data-table,.list-entries')||host;
+      const range=document.createRange();range.selectNodeContents(node);
+      const table=frame.getBoundingClientRect();
+      return {offset:table.top-totals.getBoundingClientRect().bottom,right:table.right-range.getBoundingClientRect().right,height:totals.getBoundingClientRect().height};
+    });
+    assert.ok(Math.abs(placement.offset)<=1&&Math.abs(placement.right)<=2&&placement.height===30,JSON.stringify(placement));
+  };
+  await verifyBrandCount(page);
   const checkStockMenus=async(z2=false)=>{
     assert.equal(await page.locator('[data-stock-order-open]').count(),0,'No standalone stock order action');
     const add=page.locator('[data-inventory-add-item]:visible').last();
@@ -1406,10 +1420,8 @@ try {
   const desktopStockApply=stockZ2.locator('[data-stock-table-save]');
   await desktopStockApply.waitFor({state:'visible'});
   assert.equal(await desktopStockApply.evaluate(node=>getComputedStyle(node).backgroundColor),'rgb(224, 214, 214)');
-  assert.ok(await desktopStockApply.evaluate(node=>{
-    const edit=node.parentElement.querySelector('[data-stock-selected-action]').getBoundingClientRect(),apply=node.getBoundingClientRect();
-    return edit.left>=apply.right-1&&Math.abs(edit.top-apply.top)<2;
-  }),'Desktop Apply precedes the square buttons in the same row');
+  assert.equal(await desktopStockApply.getAttribute('data-inline-editor-mode'),'apply');
+  assert.equal(await stockZ2.locator('[data-stock-selected-action][data-stock-table-save]').count(),1,'Desktop Apply is the Editor in the same slot');
   stockMenu=await checkStockMenus(true);
   await stockMenu.locator('[data-stock-operation="order"]').click();
   await stockOrderQ.waitFor({state:'visible'});
@@ -4243,8 +4255,11 @@ try {
   assert.equal(await issuedHeaders.first().evaluate(node=>getComputedStyle(node).backgroundColor),'rgb(224, 214, 214)');
   assert.equal(await issuedHeaders.first().evaluate(node=>getComputedStyle(node).textTransform),'uppercase');
   assert.equal(await programDetail.locator('[data-deposit-row-visible]').count(),await programDetail.locator('.ui-data-table tbody tr').count());
-  const depositCount=programDetail.locator('[data-deposit-count]');
+  const depositCount=programDetail.locator('.ui-table-totals[data-table-totals-align="edges"] > [data-deposit-count]');
+  assert.ok(await depositCount.evaluate(node=>['right','end'].includes(getComputedStyle(node).textAlign)));
   assert.equal(await depositCount.textContent(),'3 / 3','Issued / visible count');
+  assert.equal(await programDetail.locator('[data-v2-z-header] [data-deposit-count],.v2-section__accessory [data-deposit-count]').count(),0);
+  assert.ok(await depositCount.evaluate(node=>node.parentElement.nextElementSibling.matches('[data-v2-body-scrollport]')));
   const firstVisibility=programDetail.locator('[data-deposit-row-visible="smoke-issued-1"]');
   await firstVisibility.uncheck();
   await page.waitForFunction(()=>document.querySelector('[data-deposit-count]')?.textContent==='3 / 2');
@@ -7656,6 +7671,41 @@ try {
     const servicesTab=page.locator('[data-view-navigation]').getByRole('tab',{name:'Услуги',exact:true});
     if (await servicesTab.getAttribute('aria-selected')!=='true') await servicesTab.click();
     const procedureRow=page.locator('[data-service-position="smoke-movement-procedure"]');
+    const count = page.locator('[data-service-catalog] [data-service-count]');
+    const position = await count.evaluate(node => {
+      const row = node.parentElement;
+      const list = row.nextElementSibling;
+      const style = getComputedStyle(node);
+      return {
+        aligned: Math.abs(node.getBoundingClientRect().left-list.getBoundingClientRect().left)<2,
+        before: row.getBoundingClientRect().bottom<=list.getBoundingClientRect().top+1,
+        height: row.getBoundingClientRect().height,
+        inList: list.matches('[data-service-desktop-group-list],[data-service-mobile-list]'),
+        textAlign: style.textAlign,
+      };
+    });
+    assert.ok(position.aligned&&position.before&&position.inList&&position.height===30&&['left','start'].includes(position.textAlign),JSON.stringify(position));
+    assert.equal(await page.locator('[data-service-count]').count(),1,'One Service counter, not in the title');
+    const before = await count.textContent();
+    assert.match(before,/^[1-9]\d*$/);
+    const select = procedureRow.locator('.service-table-check');
+    await select.click();
+    assert.equal(await count.textContent(),before+' / 1');
+    if(viewport.width<768){
+      const scroll=await count.evaluate(counter=>{
+        const list=counter.parentElement.nextElementSibling;
+        const first=list.querySelector('[data-service-position="smoke-movement-procedure"]');
+        const spacer=document.createElement('div');spacer.style.height='1200px';list.append(spacer);
+        const top=counter.getBoundingClientRect().top,row=first.getBoundingClientRect().top;
+        list.scrollTop=180;
+        const result={scroll:list.scrollTop,shift:counter.getBoundingClientRect().top-top,rowShift:row-first.getBoundingClientRect().top,text:counter.textContent};
+        list.scrollTop=0;spacer.remove();
+        return result;
+      });
+      assert.ok(scroll.scroll>=170&&Math.abs(scroll.shift)<=1&&scroll.rowShift>=170&&scroll.text===before+' / 1',JSON.stringify(scroll));
+    }
+    await select.click();
+    assert.equal(await count.textContent(),before);
     await procedureRow.click();
     await page.locator('[data-procedure-open-editor]').click();
     await checkServiceEditor(page.locator('.service-procedure-editor-layer'),'[name="procedureName"]','[data-procedure-editor-primary]',viewport.width<768);
@@ -7696,6 +7746,7 @@ try {
   await stockPhonePage.evaluate(()=>{location.hash='inventory';});
   const stockMaker=stockPhonePage.locator('[data-inventory-stock-group-list] [data-stock-brand="Тест"]');
   await stockMaker.waitFor({state:'visible',timeout:20000});
+  await verifyBrandCount(stockPhonePage);
   const onboarding=stockPhonePage.locator('[data-modal][data-v2-layer-kind="top"]');
   // A fresh device may display the standard welcome/announcement over Stock.
   // Dismiss it, as a user would, without accepting or posting any changes.
@@ -7716,10 +7767,10 @@ try {
   assert.equal(await selectedStock.evaluate(node=>Boolean(node.closest('[data-v2-z-header]'))),true,'Apply is in the top toolbar');
   const mobileStockGeometry=()=>massZ2.evaluate(layer=>{
     const rect=selector=>{const r=layer.querySelector(selector)?.getBoundingClientRect();return r&&{top:r.top,bottom:r.bottom,width:r.width};};
-    return [rect('[data-stock-table-save]'),rect('[data-v2-z-dismiss]'),rect('.stock-selection-square-row')];
+    return [rect('[data-stock-table-save]'),rect('[data-v2-z-dismiss]'),rect('[data-inventory-add-item]')];
   });
   const expectedStockGeometry=([a,back,squares])=>a?.width&&back?.width&&squares?.width&&
-    Math.abs((a.top+a.bottom)-(back.top+back.bottom))<4&&squares.top>=a.bottom-1;
+    Math.abs((a.top+a.bottom)-(back.top+back.bottom))<4&&Math.abs((a.top+a.bottom)-(squares.top+squares.bottom))<4;
   let mobileStockRects=await mobileStockGeometry();
   for(let i=0;i<20&&!expectedStockGeometry(mobileStockRects);i++){
     await stockPhonePage.waitForTimeout(100);mobileStockRects=await mobileStockGeometry();
@@ -7742,7 +7793,7 @@ try {
   await stockSelection.getByRole('button',{name:'Краситель',exact:true}).click();
   await stockSelection.waitFor({state:'detached'});
   assert.deepEqual(bulkStockWrites,[[{itemId:'smoke-stock-a',patch:{category:'Краситель'}},{itemId:'smoke-stock-b',patch:{category:'Краситель'}}]]);
-  assert.ok(expectedStockGeometry(mobileStockRects),'Mobile Apply aligns with Back, square controls are below: '+JSON.stringify(mobileStockRects));
+  assert.ok(expectedStockGeometry(mobileStockRects),'Mobile Apply, Back and square actions stay in the same row: '+JSON.stringify(mobileStockRects));
   console.log('PASS: top Stock selection menu applies one criterion to both selected items using the existing Core batch');
   await massZ2.locator('[data-inventory-company-search]').fill('Тест');
   await massZ2.locator('[data-stock-item-check="smoke-stock-b"]').uncheck();

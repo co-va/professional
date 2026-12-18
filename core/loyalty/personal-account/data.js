@@ -1,6 +1,99 @@
 import { apiRequest, apiResponseJson as payload } from '../../auth.js';
+import { readFinanceState } from '../../finance/data.js';
+import { indexActiveDDSMovementsBySource } from '../../finance/read.js';
+import { loadFinanceState } from '../../runtime/auxiliary-state.js';
+import { getRecordRow } from '../../record/data.js';
+import { canFinalizeCorrectedVisitDebt, excludeOrphanVisitDebtFromBalance, hasOpenVisitDebt, orphanVisitDebtCandidates, readVisitDebtProof, reconcileVisitDebts } from './debt-reconciliation.js';
 
 let accounts = [];
+let financeReady = false;
+let accountEpoch = 0;
+const orphanProofs = new Map(), orphanLoads = new Map();
+let historyRevision = 0;
+if (typeof window !== 'undefined') {
+  const invalidateHistory = () => { historyRevision += 1; orphanProofs.clear(); orphanLoads.clear(); };
+  window.addEventListener('professional:records-changed', invalidateHistory);
+  window.addEventListener('professional:dds-changed', invalidateHistory);
+  window.addEventListener('professional:auth-logout', () => {
+    accounts = [];
+    financeReady = false;
+    accountEpoch += 1;
+    invalidateHistory();
+  });
+}
+
+async function loadDebtFinance(rows, epoch) {
+  if (financeReady || !rows.some(hasOpenVisitDebt)) return;
+  try {
+    const snapshot = await loadFinanceState();
+    if (epoch === accountEpoch && Array.isArray(snapshot?.settlements) && Array.isArray(snapshot?.operations)) financeReady = true;
+  } catch {
+    // Keep the stored debt if the current ledger cannot be verified.
+  }
+}
+
+function reconciliationContext(rows) {
+  if (!financeReady || !rows.some(hasOpenVisitDebt)) return undefined;
+  const settlements = new Map(readFinanceState().settlements.filter(row => row.source.type === 'record')
+    .map(row => [row.source.id, row.settlement]));
+  const movements = indexActiveDDSMovementsBySource('record');
+  const paymentsById = new Map([...movements.values()].flat()
+    .filter(fact => fact.incomeType === 'payment' && fact.id).map(fact => [fact.id, fact]));
+  return { settlements, movements, paymentsById };
+}
+
+function orphanCandidates(account, context) {
+  return orphanVisitDebtCandidates(account, { movements:context?.movements, getRecord:getRecordRow });
+}
+
+function orphanProofKey(account, candidates) {
+  return JSON.stringify([account.personKey, candidates.map(debt=>[debt.id, debt.sourceId, debt.updatedAt, debt.outstandingAmount])]);
+}
+
+function accountProjection(account, context) {
+  const reconciled = reconcileVisitDebts(account, context);
+  const candidates = orphanCandidates(reconciled, context);
+  const proof = orphanProofs.get(orphanProofKey(account, candidates));
+  const visible = proof && Date.now()-proof.checkedAt<30000
+    ? excludeOrphanVisitDebtFromBalance(reconciled, candidates, proof.history) : reconciled;
+  const active = new Set(visible.debts.filter(debt=>debt.outstandingAmount>0.009).map(debt=>debt.id));
+  const unknown = new Set(candidates.map(debt=>debt.id));
+  const debtAudit = account.debts.filter(debt => debt.id && debt.outstandingAmount>0.009
+    && (unknown.has(debt.id)||!active.has(debt.id))).map(debt => ({
+    id:debt.id, occurredAt:debt.occurredAt, amount:debt.outstandingAmount,
+    active:active.has(debt.id),
+  }));
+  return debtAudit.length ? { ...visible, debtAudit } : visible;
+}
+
+async function verifyOrphanHistories(rows, epoch) {
+  const context = reconciliationContext(rows);
+  if (!context) return;
+  const candidates = rows.filter(row => orphanCandidates(reconcileVisitDebts(row, context), context).length === 1);
+  if (!candidates.length) return;
+  const revision = historyRevision;
+  const { getPersonHistory } = await import('../../people/history.js');
+  const verify = row => {
+    const key = orphanProofKey(row, orphanCandidates(reconcileVisitDebts(row, context), context));
+    const prior = orphanProofs.get(key);
+    if (prior && Date.now()-prior.checkedAt<30000) return;
+    if (!orphanLoads.has(key)) {
+      const request = getPersonHistory(row.personKey, { requireComplete:true }).then(history => {
+        if (epoch === accountEpoch && revision === historyRevision) orphanProofs.set(key, { history, checkedAt:Date.now() });
+      }).catch(() => {
+        // Unavailable/partial audit never excludes a debt.
+      }).finally(() => {
+        if (orphanLoads.get(key) === request) orphanLoads.delete(key);
+      });
+      orphanLoads.set(key, request);
+    }
+    return orphanLoads.get(key);
+  };
+  for (let offset=0;offset<candidates.length;offset+=3) {
+    if (epoch !== accountEpoch || revision !== historyRevision) return;
+    await Promise.all(candidates.slice(offset,offset+3).map(verify));
+  }
+}
 
 function clone(value) {
   return value == null ? value : JSON.parse(JSON.stringify(value));
@@ -48,35 +141,60 @@ function upsertAccount(value) {
   const index = accounts.findIndex((item) => item.personKey === account.personKey);
   if (index >= 0) accounts[index] = account;
   else accounts.push(account);
-  return clone(account);
+  return clone(accountProjection(account, reconciliationContext([account])));
+}
+
+// From the stored account, not the derived read view. Only the exact visit
+// debt is eligible for closing on its final payment.
+export function hasStoredOpenVisitDebt(personKey, recordId) {
+  const owner = text(personKey), visit = text(recordId);
+  if (!owner || !visit) return false;
+  const account = accounts.find(row => row.personKey === owner || list(row.memberKeys).some(member => text(member) === owner));
+  return list(account?.debts).some(debt => debt.sourceType === 'record'
+    && text(debt.sourceId) === visit && debt.outstandingAmount > 0.009);
+}
+
+export function getPersonalAccountDebtProof(account, debt) {
+  return readVisitDebtProof(account, debt, reconciliationContext([account]));
 }
 
 export function getPersonalAccounts() {
-  return accounts.map((item) => clone(item));
+  const context = reconciliationContext(accounts);
+  return accounts.map((item) => clone(accountProjection(item, context)));
 }
 
 export function getCachedPersonalAccount(personKey = '') {
   const key = text(personKey);
   const account = accounts.find((item) => item.personKey === key) || null;
-  return clone(account);
+  return account ? clone(accountProjection(account, reconciliationContext([account]))) : null;
 }
 
 export async function loadPersonalAccounts() {
+  const epoch = accountEpoch;
   const response = await apiRequest('/loyalty/personal-accounts');
   if (response.status >= 500) throw new Error(`Сервер временно недоступен (HTTP ${response.status})`);
   const values = await payload(response, 'Не удалось загрузить Личные счета');
-  accounts = list(values).map(normalizeAccount).filter((item) => item.personKey);
+  if (epoch !== accountEpoch) return [];
+  const normalized = list(values).map(normalizeAccount).filter((item) => item.personKey);
+  await loadDebtFinance(normalized, epoch);
+  await verifyOrphanHistories(normalized, epoch);
+  if (epoch !== accountEpoch) return [];
+  accounts = normalized;
   return getPersonalAccounts();
 }
 
 export async function loadPersonalAccount(personKey = '') {
   const key = text(personKey);
   if (!key) return null;
+  const epoch = accountEpoch;
   const value = await payload(
     await apiRequest(`/loyalty/personal-accounts/person/${encodeURIComponent(key)}`),
     'Не удалось загрузить Личный счёт',
   );
-  return upsertAccount(value);
+  const normalized = normalizeAccount(value);
+  await loadDebtFinance([normalized], epoch);
+  await verifyOrphanHistories([normalized], epoch);
+  return epoch === accountEpoch ? upsertAccount(value) : null;
 }
 
 export async function updatePersonalAccountSettings(personKey = '', settings = {}) {
@@ -173,6 +291,32 @@ export async function finalizePersonalAccountDebt(personKey = '', input = {}) {
   if (value?.account) upsertAccount(value.account);
   else if (value?.personKey) upsertAccount(value);
   return clone(value);
+}
+
+// Only called after a successfully posted record-payment correction, never
+// while viewing an account. The storage endpoint recalculates the exact
+// visit from committed operations and does not create any payment.
+export async function finalizeDebtAfterPaymentCorrection(operation) {
+  if (operation?.kind !== 'payment' || operation.status !== 'completed'
+      || operation.paymentTiming === 'prepayment' || operation.source?.type !== 'record') return false;
+  const personKey = text(operation.person?.key || operation.person?.personKey);
+  const recordId = text(operation.source.id);
+  if (!personKey || !recordId) return false;
+  const probe = { personKey, debts: [{ sourceType:'record', sourceId:recordId, outstandingAmount:1 }] };
+  // The correction response already hydrated the complete Finance snapshot.
+  // Read only this customer if a settlement exists and the record is paid.
+  const settlements = new Map(readFinanceState().settlements.filter(row => row.source.type === 'record')
+    .map(row => [row.source.id, row.settlement]));
+  const movements = indexActiveDDSMovementsBySource('record');
+  if (!readVisitDebtProof(probe, probe.debts[0], { settlements, movements })?.fullyPaid) return false;
+  const epoch = accountEpoch;
+  await loadPersonalAccount(personKey);
+  if (epoch !== accountEpoch) return false;
+  const account = accounts.find(row => row.personKey === personKey || list(row.memberKeys).some(member => text(member) === personKey));
+  const debt = list(account?.debts).find(row => row.sourceType === 'record' && text(row.sourceId) === recordId && row.outstandingAmount > 0.009);
+  if (!debt || !canFinalizeCorrectedVisitDebt(getPersonalAccountDebtProof(account, debt), recordId)) return false;
+  const result = await finalizePersonalAccountDebt(account.personKey, { source:{ type:'record', id:recordId } });
+  return result?.debt?.state === 'closed';
 }
 
 export async function settlePersonalAccountDebt(debtId = '', input = {}) {

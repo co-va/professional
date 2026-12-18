@@ -50,6 +50,12 @@ export function recordPaymentTiming(record,timeZone,now=new Date()){
  if(!start||!Number.isFinite(instant.getTime())||!Number.isFinite(start.getTime()))return '';
  return instant<start?'prepayment':'settlement';
 }
+// The existing payment transaction can create a partial debt or close the
+// existing debt of the same completed visit. An advance never changes it.
+export function shouldFinalizeRecordDebt({ prepayment = false, remaining = 0, hasOpenDebt = false } = {}) {
+  return !prepayment && (Number(remaining) > 0.009 || hasOpenDebt === true);
+}
+
 export function recordPaymentPresentation(record,payment,timeZone,now=new Date(),advance=0){
  const phase=recordPaymentCalendarPhase(record?.date,now,timeZone);
  const action=phase==='before'?'Предоплата':'Оплата';

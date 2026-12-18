@@ -316,7 +316,9 @@ function normalizeServiceGroupLevels(entries = []) {
       valueNames.add(valueKey);
       return { id: valueId, name: valueName };
     });
-    return { id, name, values, position: index + 1 };
+    const rawColor=String(entry.color||'').trim();
+    const color=rawColor==='none'?'none':/^#[0-9A-F]{6}$/i.test(rawColor)?rawColor.toUpperCase():'';
+    return { id, name, values, position: index + 1,...(color?{color}:{}) };
   });
 }
 

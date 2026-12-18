@@ -1258,24 +1258,24 @@ async function openProgramLayer(root, programId, { person = null, onChanged = ()
         settingsData: desktop ? '' : 'data-deposit-program-settings',
         settingsAria: 'Настройки депозитной программы',
       }),
-      v2Section('Оформленные депозиты', issuedList(issued, desktop, program), {
-        accessory: desktop ? '<output data-deposit-count aria-live="polite"></output>' : '',
-      }),
+      v2Section('Оформленные депозиты',
+        '<div class="ui-table-stack"><div class="ui-table-totals" data-table-totals-align="edges"><output data-deposit-count aria-live="polite"></output></div>'+
+        '<div data-v2-body-scrollport>'+issuedList(issued, desktop, program)+'</div></div>'),
       desktop ? actionBlock(
         button('Удалить', { variant: 'danger', data: 'data-deposit-program-action="delete" data-ui-keyboard-action="auxiliary" title="Удалить программу"', aria: 'Удалить программу' }),
         { className: 'v2-desktop-danger-footer' },
       ) : '',
     ]);
+    const counter = layer.querySelector('[data-deposit-count]');
+    const updateCount = () => {
+      if (!counter?.isConnected) return;
+      const total = issued.length;
+      const shown = [...visibility.values()].filter(Boolean).length;
+      counter.textContent = `${total} / ${shown}`;
+      counter.setAttribute('aria-label', `Оформлено депозитов: ${total}. Показано клиентам: ${shown}`);
+    };
+    updateCount();
     if (desktop) {
-      const counter = layer.querySelector('[data-deposit-count]');
-      const updateCount = () => {
-        if (!counter?.isConnected) return;
-        const total = issued.length;
-        const shown = [...visibility.values()].filter(Boolean).length;
-        counter.textContent = `${total} / ${shown}`;
-        counter.setAttribute('aria-label', `Оформлено депозитов: ${total}. Показано клиентам: ${shown}`);
-      };
-      updateCount();
       bindDesktopProgramTools(layer, program, programSettings(layer, program, { person, rerender: render, onChanged, desktop: true }));
       layer.querySelectorAll('[data-deposit-row-visible]').forEach(control => {
         bindProgramVisibility(control, async checked => {
@@ -1516,9 +1516,10 @@ export async function renderDeposit(root) {
       settingsAria: 'Настройки депозита',
       c: null,
     }),
-    '<div data-deposit-program-cards data-loyalty-program-section="deposit">' + (cards.length
+    '<div class="ui-table-stack"><div class="ui-table-totals" data-table-totals-align="edges"><output data-deposit-program-count aria-label="Количество депозитных программ">'+programs.length+'</output></div>'+
+    '<div data-deposit-program-cards data-loyalty-program-section="deposit" data-v2-body-scrollport>' + (cards.length
       ? (desktop ? entityCardRail(cards) : entityCardStack(cards))
-      : emptyState('Депозитных программ пока нет', 'Создайте первую программу кнопкой «+».')) + '</div>',
+      : emptyState('Депозитных программ пока нет', 'Создайте первую программу кнопкой «+».')) + '</div></div>',
   ]);
   let tools = root;
   {
@@ -1531,7 +1532,6 @@ export async function renderDeposit(root) {
     </div>`;
     const [row] = setV2ZHeaderRows(root, [toolbar], {
       desktopTitle: 'Депозит',
-      desktopAccessory: `<output aria-label="Количество депозитных программ">${programs.length}</output>`,
     });
     if (!row) root.querySelector('[data-deposit-program-cards]')?.insertAdjacentHTML('beforebegin', toolbar);
     tools = row || root;

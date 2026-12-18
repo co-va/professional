@@ -368,7 +368,7 @@ export function renderIncomeExpenseOperation(root, direction, { onSaved = null, 
     void saveManual(root, direction, onSaved, operation, articles, newContract);
   });
   if (qBody) {
-    financeQSubmit(root, root.querySelector('[data-finance-manual-form]'));
+    financeQSubmit(root,root.querySelector('[data-finance-manual-form]'),{compactHeader:true});
   } else {
     root.querySelector('[data-finance-manual-save]')?.addEventListener('click', () => {
       root.querySelector('[data-finance-manual-form]')?.requestSubmit();

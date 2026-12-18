@@ -8,7 +8,6 @@ import {
   actionBlock,
   button,
   datePicker,
-  emptyState,
   field,
   formValidationMessage,
   infoUI,
@@ -19,14 +18,10 @@ import {
   openNotice,
   select,
   shortDateTime,
-  shortDateTimeParts,
-  v2ListEntries,
-  v2ListEntry,
   v2ZLayer,
   workspaceHeaderContext,
-  setV2ZHeaderRows,
 } from '../../../ui/ui.js';
-import { financeDesktop, financeZActions, financeZSave, financeHistoryTable, financeTableContact, bindFinanceHistoryTable, openFinanceReceiptX } from '../desktop.js';
+import { financeDesktop, financeZSave, financeTableContact, openFinanceReceiptX } from '../desktop.js';
 import { financeReceipt } from '../receipt.js';
 import { paymentMethods, initPaymentMethods } from '../../../ui/payment/index.js';
 import { readOnlyReceipt } from '../../../ui/receipt/index.js';
@@ -491,9 +486,7 @@ function renderDDS(root) {
     return {...row,registryRowId:row.id,id:row.documentId,article:articleCellText(row.article,row.articleValue),...part.meta,bonus:part.bonus??null,documentAmount:first?operationTotal(doc.entries.length?doc.entries:[doc.first]):null,uncertainty:[...(!row.articleId?['Группа не установлена']:[]),...(part.money===null?['Денежная часть не определена']:[]),...(part.bonus===null?['Бонусная часть не определена']:[])].join('; ')};
   }):legacyRegistryRows;
   const movementRowById=new Map(movementRows.map(row=>[row.id,row]));
-  const mobileRows=[...movementRows].sort((a,b)=>String(b.occurredAt).localeCompare(String(a.occurredAt))||a.id.localeCompare(b.id));
-  const operations = desktop ? '<div data-dds-history>'+walletHistoryBody(true)+'</div>'
-    : mobileRows.length ? v2ListEntries(mobileRows.map(row=>v2ListEntry({title:row.article||row.displayTitle,subtitle:[row.articleValue,row.displayTitle,row.person,row.wallet,row.position].filter(Boolean).join(' · '),rightTop:row.amount,rightBottom:[row.date,row.bonus&&row.bonus!=='—'?'Бонусы: '+row.bonus:''].filter(Boolean).join(' · '),interactive:true,initial:'',data:'data-finance-operation="'+(row.documentId||row.id)+'"',aria:'Открыть финансовый документ'}))) : emptyState('Все операции','Финансовых операций пока нет.');
+  const operations='<div data-dds-history'+(desktop?'':' data-dds-mobile-history')+'>'+walletHistoryBody(true,{mobile:!desktop})+'</div>';
   const operationGroups = ['income-expense', 'transfer'];
   const headerContext = workspaceHeaderContext({
     title: 'Движения денежных средств',
@@ -501,8 +494,8 @@ function renderDDS(root) {
   });
 
   root.innerHTML = `${headerContext}${operations}`;
-  if (desktop) bindWalletHistory(root, {name:'Движения денежных средств'}, movementRows, {
-    dds:true, open:id=>{const documentId=movementRowById.get(id)?.documentId;if(documentId)openFinanceOperation(root,movements,documentId,byId.get(documentId));}, actions:[
+  bindWalletHistory(root, {name:'Движения денежных средств'}, movementRows, {
+    dds:true,mobile:!desktop, open:id=>{const documentId=movementRowById.get(id)?.documentId;if(documentId)openFinanceOperation(root,movements,documentId,byId.get(documentId));}, actions:[
     { label: DATA_EXCHANGE_ICON, className: 'people-desktop-icon', aria: 'Excel — загрузка и выгрузка', run: (anchor, selectedRows) => {
       const ids=new Set(selectedRows.map(row=>row.documentId||row.id));
       const selected=new Set(selectedRows.map(row=>row.id));
@@ -510,20 +503,10 @@ function renderDDS(root) {
     } },
     canUseCapability('finance.articles.access') ? { label: GROUP_ICON, className: 'people-desktop-icon', aria: 'Группы', run: () => openArticles(root) } : null,
     financeOperationGroups({ groups: operationGroups }).length ? {
-      label: FINANCE_OPERATIONS_ICON, className: 'people-desktop-icon', aria: 'Финансовые операции',
-      run: anchor => openFinanceOperations(root, { groups: operationGroups, anchor, onSaved: () => renderDDS(root) }),
+      label: FINANCE_OPERATIONS_ICON, className: 'people-desktop-icon', aria: 'Доход / расход',
+      run: anchor => openFinanceOperations(root, { groups: operationGroups, anchor, manualInQ:true, onSaved: () => renderDDS(root) }),
     } : null,
   ]});
-  else {
-    const markup='<div class="ui-header-actions">'+button(DATA_EXCHANGE_ICON,{variant:'secondary',data:'data-dds-mobile-excel',aria:'Обмен данными'})+(canUseCapability('finance.articles.access')?button(GROUP_ICON,{variant:'secondary',data:'data-dds-mobile-articles',aria:'Группы'}):'')+'</div>';
-    let [row]=setV2ZHeaderRows(root,[markup]);
-    if(!row){root.insertAdjacentHTML('afterbegin',markup);row=root;}
-    row.querySelector('[data-dds-mobile-excel]')?.addEventListener('click',()=>openDDSExcel(root,movements,{registryRows,onImported:()=>renderDDS(root)}));
-    row.querySelector('[data-dds-mobile-articles]')?.addEventListener('click',()=>openArticles(root));
-  }
-  root.querySelectorAll('[data-finance-operation]').forEach((element) => {
-    element.addEventListener('click', () => openFinanceOperation(root, movements, element.dataset.financeOperation, byId.get(element.dataset.financeOperation)));
-  });
 }
 
 export { renderDDS };

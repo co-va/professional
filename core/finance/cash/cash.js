@@ -33,7 +33,7 @@ import { financeDesktop, financeZActions, financeZSave, financeQSubmit, financeH
 import { readOnlyReceipt } from '../../../ui/receipt/index.js';
 import { financeReceipt } from '../receipt.js';
 import { FINANCE_OPERATIONS_ICON, VIEW_ICON } from '../../../ui/buttons/index.js';
-import { walletHistoryRows, walletHistoryBody, bindWalletHistory, walletOperationClassification } from './wallet-history.js';
+import { walletHistoryRows, walletHistoryBody, bindWalletHistory, bindMobileWalletHistory } from './wallet-history.js';
 import { isV2DesktopWorkspace } from '../../../ui/v2/geometry.js';
 import { bindDesktopRailControls } from '../../../ui/v2/horizontal-affordance.js';
 import { canUseCapability } from '../../access.js';
@@ -114,10 +114,6 @@ function operationName(item) {
   return title;
 }
 
-function personName(item) {
-  return [item?.person?.name, item?.person?.surname].filter(Boolean).join(' ').trim();
-}
-
 function walletOperations(walletId) {
   const grouped = new Map();
   for (const entry of getWalletHistory(walletId)) {
@@ -134,26 +130,6 @@ function walletOperations(walletId) {
   }
   return [...grouped.values()]
     .sort((a, b) => String(b?.occurredAt || '').localeCompare(String(a?.occurredAt || '')));
-}
-
-function renderOperationRow(operation, articleRow=null) {
-  const name = personName(operation);
-  const counterparty = String(operation?.counterparty || '').trim();
-  const workplace = String(operation?.workplace || '').trim();
-  const classification = articleRow || walletOperationClassification(operation);
-  const label = classification.article || classification.title;
-  const source = [classification.articleValue,classification.article ? classification.title : '', classification.positionList, name || counterparty, workplace].filter(Boolean).join(' · ');
-  return v2ListEntry({
-    overline: String(operation?.person?.uei || ''),
-    title: label,
-    subtitle: source,
-    rightTop: articleRow ? articleRow.amount : formatMoney(operation.total),
-    rightBottom: operationMoment(operation),
-    initial: '',
-    interactive: true,
-    data: `data-wallet-operation="${escapeHtml(operation.operationId)}"`,
-    aria: `Открыть операцию ${label}`,
-  });
 }
 
 function cashContext() {
@@ -402,7 +378,7 @@ function renderCashTools(root, desktop) {
   const tools = [
     cashAppearanceTypeOptions().length ? button(VIEW_ICON, { variant: 'secondary', className: 'v2-desktop-tool-icon', data: 'data-cash-desktop-view title="Вид"', aria: 'Вид' }) : '',
     financeOperationGroups({ groups }).length ? button(operationsIcon, { variant: 'secondary', className: 'v2-desktop-tool-icon', data: 'data-cash-desktop-operations title="Финансовые операции"', aria: 'Финансовые операции' }) : '',
-    canCreateCashEntity() ? button('+', { variant: 'secondary', className: 'v2-desktop-tool-primary', data: 'data-cash-desktop-add aria-haspopup="dialog"', aria: 'Добавить' }) : '',
+    canCreateCashEntity() ? button('+', { variant: desktop ? 'secondary' : 'primary', className: 'v2-desktop-tool-primary', data: 'data-cash-desktop-add aria-haspopup="dialog"', aria: 'Добавить' }) : '',
   ].filter(Boolean);
   const markup=tools.length?'<div class="'+(desktop?'v2-desktop-tool-row':'ui-header-action-stack')+'"><div class="'+(desktop?'v2-desktop-tool-actions':'ui-header-actions')+'" data-cash-desktop-tools>'+tools.join('')+'</div></div>':'';
   let [row] = setV2ZHeaderRows(root, [markup], {
@@ -414,9 +390,9 @@ function renderCashTools(root, desktop) {
   if(!row&&markup){root.insertAdjacentHTML('afterbegin',markup);row=root;}
   row?.querySelector('[data-cash-desktop-view]')?.addEventListener('click', () => openCashAppearanceQ(root));
   const operations = row?.querySelector('[data-cash-desktop-operations]');
-  operations?.addEventListener('click', () => openFinanceOperations(root, { groups, anchor: desktop?operations:null, onSaved: () => renderList(root) }));
+  operations?.addEventListener('click', () => openFinanceOperations(root, { groups, anchor: operations, manualInQ: true, onSaved: () => renderList(root) }));
   const add = row?.querySelector('[data-cash-desktop-add]');
-  add?.addEventListener('click', () => openCashCreateMenu(root, { anchor: desktop?add:null }));
+  add?.addEventListener('click', () => openCashCreateMenu(root, { anchor: add }));
 }
 
 function renderList(root) {
@@ -429,6 +405,8 @@ function renderList(root) {
   const canUseLoans = canUseCapability('finance.special.access');
   root.innerHTML = page([
     cashContext(),
+    !desktop && canUseWallets ? `<div class="cash-mobile-total" data-cash-mobile-total><strong>Общая касса</strong>
+      <output aria-label="Общий остаток кошельков" aria-live="polite">${escapeHtml(formatMoney(getWalletTotalBalance()))}</output></div>` : '',
     canUseWallets ? v2Section('Кошельки', horizontalCards(wallets.map(renderWalletCard), desktop ? 'cash-wallet-rail' : '')) : '',
     canUseInvestments ? v2Section('Инвестиции', horizontalCards(investments.map((item) => renderCashEntityCard(item, 'investment')), desktop ? 'cash-investment-rail' : '')) : '',
     canUseLoans ? v2Section('Займ', horizontalCards(loans.map((item) => renderCashEntityCard(item, 'loan')), desktop ? 'cash-loan-rail' : '')) : '',
@@ -450,41 +428,37 @@ function renderList(root) {
   });
 }
 
-function openWalletForm(root, existing = null) {
-  const wallet = existing || { photo: '', name: '', cardAppearance: {} };
+function openWalletForm(root) {
+  const title = 'Новый кошелёк';
   const html = `<form class="compact-form" data-wallet-form novalidate>
-    <div class="modal-title"><h2>${existing ? 'Изменить кошелёк' : 'Новый кошелёк'}</h2></div>
-    ${photoField({ name: 'walletPhoto', value: wallet.photo || '' })}
-    ${field({ label: 'Наименование кошелька', name: 'walletName', value: wallet.name || '', placeholder: 'Наименование', required: true })}
-    ${button('Сохранить', { type: 'submit' })}
+    <div class="modal-title"><h2>${title}</h2></div>
+    ${field({ label: 'Наименование', name: 'walletName', required: true })}
+    ${actionBlock(button('Сохранить', { type: 'submit' }))}
   </form>`;
-  const layer = mountModal(root, modal(html, { title: existing ? 'Изменить кошелёк' : 'Новый кошелёк', variant: 'q' }));
+  const layer = mountModal(root, modal(html, { title, variant: 'x', surface: 'app' }));
   if (!layer) return;
-  initPhotoField(layer);
-  if (financeDesktop(layer)) layer.querySelector('[data-wallet-form] > .modal-title')?.remove();
-  financeQSubmit(layer, layer.querySelector('[data-wallet-form]'));
-  layer.querySelector('[data-wallet-form]')?.addEventListener('submit', (event) => {
+  const form = layer.querySelector('[data-wallet-form]');
+  form?.addEventListener('submit', (event) => {
     event.preventDefault();
-    const form = layer.querySelector('[data-wallet-form]');
     const validation = formValidationMessage(form);
     if (validation) {
       openNotice({ message: validation });
       return;
     }
-    const data = new FormData(form);
-    const name = String(data.get('walletName') || '').trim();
+    const name = String(new FormData(form).get('walletName') || '').trim();
     if (!name) {
       openNotice({ message: 'Укажите наименование кошелька.' });
       return;
     }
+    const now = new Date().toISOString();
     saveWalletData({
-      id: existing?.id || crypto.randomUUID(),
+      id: crypto.randomUUID(),
       name,
-      photo: String(data.get('walletPhoto') || ''),
-      cardAppearance: existing?.cardAppearance || {},
-      system: Boolean(existing?.system),
-      createdAt: existing?.createdAt || new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
+      photo: '',
+      cardAppearance: {},
+      system: false,
+      createdAt: now,
+      updatedAt: now,
     });
     layer.v2Close?.();
     renderList(root);
@@ -1391,35 +1365,30 @@ function renderWalletLayer(root, layer, walletId) {
     return;
   }
   const operations = walletOperations(wallet.id);
-  const desktop = financeDesktop(layer);
   const history=walletHistoryRows(operations,getAllPeople(),{operationName,operationMoment});
-  layer.innerHTML = page([
-    walletContext(wallet, wallet.name),
-    desktop ? walletHistoryBody() : operations.length
-      ? v2ListEntries(history.map(row=>renderOperationRow(row.item,row.canonicalArticle?row:null)))
-      : emptyState('Операций пока нет', 'Движения по этой кассе появятся здесь.'),
-    !wallet.system ? actionBlock(
-      button('Удалить', { variant: 'danger', data: 'data-wallet-settings data-ui-keyboard-action="auxiliary" title="Удалить кассу"', aria: 'Удалить кассу' }),
-      { className: desktop ? 'v2-desktop-danger-footer' : 'people-overview-footer' },
-    ) : '',
-  ]);
-  if (desktop) {
-    bindWalletHistory(layer, wallet, history, {
-      open: id => openWalletOperation(root, layer, wallet, id),
-    });
-    layer.querySelector('[data-wallet-settings]')?.addEventListener('click', () => void openWalletSettings(root, layer, wallet));
+  const open=id=>openWalletOperation(root,layer,wallet,id);
+  const remove=wallet.system ? '' : button('Удалить', {
+    variant:'danger',data:'data-wallet-settings data-ui-keyboard-action="auxiliary" title="Удалить кассу"',aria:'Удалить кассу',
+  });
+  if (layer.querySelector('.wallet-mobile-history-q')) {
+    bindMobileWalletHistory(layer,wallet,history,{open,remove});
   } else {
-    layer.querySelector('[data-wallet-settings]')?.addEventListener('click', () => void openWalletSettings(root, layer, wallet));
-    layer.querySelectorAll('[data-wallet-operation]').forEach(element => {
-      element.addEventListener('click', () => openWalletOperation(root, layer, wallet, element.dataset.walletOperation));
-    });
+    layer.innerHTML = page([
+      walletContext(wallet, wallet.name),
+      walletHistoryBody(),
+      remove ? actionBlock(remove,{className:'v2-desktop-danger-footer'}) : '',
+    ]);
+    bindWalletHistory(layer,wallet,history,{open});
   }
+  layer.querySelector('[data-wallet-settings]')?.addEventListener('click', () => void openWalletSettings(root, layer, wallet));
 }
 
 function openWalletZ2(root, walletId) {
   const wallet = getWallets().find((item) => String(item.id) === String(walletId));
   if (!wallet) return;
-  const layer = mountV2ZLayer(root, v2ZLayer(''), { stack: true });
+  const layer = financeDesktop(root)
+    ? mountV2ZLayer(root, v2ZLayer(''), { stack: true })
+    : mountModal(root,modal('',{title:wallet.name,variant:'q',className:'wallet-mobile-history-q'}));
   if (!layer) return;
   renderWalletLayer(root, layer, wallet.id);
 }

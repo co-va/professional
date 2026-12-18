@@ -121,7 +121,16 @@ try {
 const products=readFileSync('core/service/products/products.js','utf8');
 const grouping=readFileSync('core/service/catalog-grouping.js','utf8');
 assert.match(products,/createServiceSaveController\(primary, \{/);
-assert.equal((grouping.match(/bindServiceNameSave\(form, saveButton, previous\)/g)||[]).length,2);
+// The shared inline editor owns both group and value drafts now; no
+// separate Save handlers in the old X group/name forms.
+const commonEditor=readFileSync('ui/groups/group-table-editor.js','utf8');
+assert.match(grouping,/return openGroupTableEditor\(\{/);
+assert.match(grouping,/updateGroup:async\(group,name,color,section\)=>/);
+assert.match(grouping,/updateValue:\(group,value,name\)=>replaceValues/);
+assert.match(commonEditor,/if\(busy\|\|save\.disabled\|\|!dirty\(\)\)return;/);
+assert.match(commonEditor,/if\(!name\)throw Error\('Введите наименование\.'\)/);
+assert.match(commonEditor,/if\(!group\|\|!canEditGroup\(group\)\|\|group\.name!==d\.original\)throw Error/);
+assert.match(commonEditor,/if\(!entry\|\|!canEditValue\(entry,group\)\|\|entry\.name!==d\.original\)throw Error/);
 assert.doesNotMatch(source,/const syncDirty = \(\) =>/);
 assert.doesNotMatch(products,/const syncDirty = \(\) =>/);
 console.log('PASS: real shared Service Save actions, empty/reverted names, independent delete, dirty state, busy and baseline rebase');

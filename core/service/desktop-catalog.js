@@ -1,4 +1,4 @@
-import { bindDesktopTableEnter, inlineDraftValue, setInlineDraft, syncInlineDirtyCells, syncInlineEditor, inlineSaveMarkup, syncInlineSelection, mountInlineSave, removeInlineSave, inlineEditorMenuFooter, prepareInlineEditorAnchor, bindInlineEditorEnter, syncInlineBulk, mobileInlineTableMarkup, syncMobileInlineTableScroll } from '../../ui/lists/inline-editor.js';
+import { bindDesktopTableEnter, inlineDraftValue, setInlineDraft, syncInlineDirtyCells, syncInlineEditor, syncInlineEditorAction, syncInlineSelection, inlineEditorMenuFooter, prepareInlineEditorAnchor, bindInlineEditorEnter, mobileInlineTableMarkup, syncMobileInlineTableScroll } from '../../ui/lists/inline-editor.js';
 import {applyInventoryTableHierarchy} from '../inventory/desktop.js';
 import { selectionTrigger } from '../../ui/selectors/index.js';
 // Desktop and Mobile project one active section of the existing Service catalogue.
@@ -63,7 +63,7 @@ function readGrouping(kind){
 function saveGrouping(kind,st){
  try{const id=groupingKey(kind);if(id)localStorage.setItem(id,JSON.stringify({groupGroups:st.groupGroups,groupValues:st.groupValues}));}catch{}
 }
-export function renderDesktopServiceCatalog(host,{root,toolbar,onChanged,state,kind:activeKind,desktop=true,onCount,loadProceduresModule,loadProductsModule}){
+export function renderDesktopServiceCatalog(host,{root,toolbar,onChanged,state,kind:activeKind,desktop=true,loadProceduresModule,loadProductsModule}){
   let disposed=false,statistics=null,serial=0;
   let disposers=[];
   const fail=error=>openNotice({title:'Сервис',message:error?.message||'Не удалось сохранить.'});
@@ -96,10 +96,11 @@ export function renderDesktopServiceCatalog(host,{root,toolbar,onChanged,state,k
     return '<span data-service-column="'+id+'" title="'+escapeHtml(title)+'">'+lines.map(line=>'<span>'+escapeHtml(line)+'</span>').join('')+'</span>';
   });
   const sectionsMarkup=kinds.map(kind=>'<section data-service-desktop-section="'+kind+'"><div data-service-table-host></div></section>').join('');
-  host.innerHTML=(desktop?'<section data-service-desktop-group-list data-service-table-kind="combined" data-service-table-mode="'+kinds[0]+'"><div class="service-desktop-table-track"><div class="service-desktop-group-header"><span aria-hidden="true"></span>'+check('data-service-select-all','Выбрать все позиции')+header.join('')+'<span aria-hidden="true"></span></div><div class="service-desktop-group-body" data-service-group-catalog>'+sectionsMarkup+'</div></div></section>':'<div data-service-mobile-list data-service-group-catalog>'+sectionsMarkup+'</div>')+inlineSaveMarkup('data-service-table-save');
+  const totalsMarkup='<div class="ui-table-totals" data-table-totals-align="start"><output data-service-count aria-live="polite">0</output></div>';
+  host.innerHTML=totalsMarkup+(desktop?'<section data-service-desktop-group-list data-service-table-kind="combined" data-service-table-mode="'+kinds[0]+'"><div class="service-desktop-table-track"><div class="service-desktop-group-header"><span aria-hidden="true"></span>'+check('data-service-select-all','Выбрать все позиции')+header.join('')+'<span aria-hidden="true"></span></div><div class="service-desktop-group-body" data-service-group-catalog>'+sectionsMarkup+'</div></div></section>':'<div data-service-mobile-list data-service-group-catalog>'+sectionsMarkup+'</div>');
+  const counter=host.querySelector('[data-service-count]');
   const sections=[...host.querySelectorAll('[data-service-desktop-section]')];
   const shell=host.querySelector('[data-service-table-kind]');
-  const saveButton=mountInlineSave(host,{onBulk:anchor=>{if(!ready||st.saving)return;const items=selectedItems(),fields=editable.filter(id=>id!=='name');if(!items.length||!fields.length)return;openBulk(anchor,items,fields);}});
   const editButton=toolbar.querySelector('[data-service-table-edit]');
   const disposeEnter=desktop?bindDesktopTableEnter(host,{
     enabled:()=>st.editActive&&!st.saving&&!disposed,
@@ -120,8 +121,8 @@ export function renderDesktopServiceCatalog(host,{root,toolbar,onChanged,state,k
   };
   const syncEdit=()=>{
     const active=st.editActive,dirty=st.drafts.size>0;
-    syncInlineEditor({host,save:saveButton,toggle:editButton,active,busy:st.saving,dirty,selected:false,pressed:active,available:ready,selectedTitle:'Операции с выбранными позициями',editingAttribute:'data-service-table-editing',dirtyAttribute:'data-service-table-dirty'});
-    syncInlineBulk(host,{visible:st.selected?.size>0,busy:st.saving||!ready});
+    syncInlineEditor({host,active,dirty,editingAttribute:'data-service-table-editing',dirtyAttribute:'data-service-table-dirty'});
+    syncInlineEditorAction(editButton,{active,dirty,selected:st.selected?.size>0,busy:st.saving,available:ready,actionAttribute:'data-service-table-save'});
     toolbar.querySelectorAll('[data-view-navigation] button,[data-service-tool],[data-service-add]').forEach(node=>node.disabled=active||st.saving);
     toolbar.querySelectorAll('[data-service-search],[data-service-sort],[data-service-filter]').forEach(node=>node.disabled=st.saving);
     const label=toolbar.querySelector('[data-service-mobile-edit-label]');
@@ -229,13 +230,19 @@ export function renderDesktopServiceCatalog(host,{root,toolbar,onChanged,state,k
       });
     }));
   };
-  editButton?.addEventListener('click',event=>{
+  editButton?.addEventListener('click',async event=>{
     if(!ready||st.saving)return;
-    if(st.editActive&&!st.drafts.size){st.editActive=false;st.editField='';delete st.editFields;refresh();return;}
-    openEditorMenu(event.currentTarget);
-  });
-  saveButton?.addEventListener('click',async()=>{
-    if(st.saving||!ready||!st.drafts.size)return;
+    const mode=editButton.dataset.inlineEditorMode,anchor=event.currentTarget;
+    if(mode==='apply'){
+      const items=selectedItems(),fields=editable.filter(id=>id!=='name');
+      if(items.length&&fields.length)openBulk(anchor,items,fields);
+      return;
+    }
+    if(mode==='edit'){
+      if(st.editActive){st.editActive=false;st.editField='';delete st.editFields;refresh();return;}
+      openEditorMenu(anchor);return;
+    }
+    if(!st.drafts.size)return;
     st.saving=true;syncEdit();
     try{
       const kind=kinds[0],current=dataFor(kind),byId=new Map(current.map(item=>[key(item.id),item]));
@@ -288,7 +295,11 @@ export function renderDesktopServiceCatalog(host,{root,toolbar,onChanged,state,k
     const all=host.querySelector('[data-service-select-all]');
     syncInlineSelection(all,selectable.length,st.selected.size,{disableEmpty:true});
     host.querySelectorAll('[data-service-table-group-select]').forEach(control=>{const groupIds=mobileGroupMembership.get(control.dataset.serviceTableGroupSelect)||[],chosen=groupIds.filter(id=>st.selected.has(selectionKey(kinds[0],id))).length;control.checked=groupIds.length>0&&chosen===groupIds.length;control.indeterminate=chosen>0&&chosen<groupIds.length;});
-    onCount(selectable.length,st.selected.size);
+    const countText=st.selected.size?selectable.length+' / '+st.selected.size:String(selectable.length);
+    if(counter.textContent!==countText){
+      counter.textContent=countText;
+      counter.setAttribute('aria-label','Всего позиций: '+selectable.length+'; выбрано: '+st.selected.size);
+    }
     syncEdit();
   };
   host.querySelector('[data-service-select-all]')?.addEventListener('change',event=>{
@@ -444,6 +455,9 @@ export function renderDesktopServiceCatalog(host,{root,toolbar,onChanged,state,k
         },onError:fail}));
       }
     }
+    // The inline editor already has its own scroll rail. In V2 view only
+    // the list scrolls, leaving the shared totals row directly above it.
+    if(!desktop)host.querySelector('[data-service-mobile-list]').toggleAttribute('data-v2-body-scrollport',!host.querySelector('[data-stock-mobile-table-scroll]'));
     toolbar.querySelector('[data-service-filter]')?.setAttribute('aria-pressed',String(filtersActive(st)));
     toolbar.querySelector('[data-service-sort]')?.setAttribute('aria-pressed',String(st.sort!=='manual'));
     syncSelection();
@@ -525,5 +539,5 @@ export function renderDesktopServiceCatalog(host,{root,toolbar,onChanged,state,k
   });
   refresh();
   void Promise.all([...(isServiceKind?[]:[loadInventory()]),loadAuxiliaryState('service')]).then(()=>{if(disposed)return;ready=true;refresh();return loadServiceStatistics()}).then(()=>{if(disposed)return;statistics=serviceCatalogStatistics(isServiceKind?getProcedures():[],isServiceKind?[]:getProducts());if(!st.editActive)refresh()}).catch(e=>{if(!disposed)console.error('Service statistics unavailable',e)});
-  return ()=>{disposed=true;disposeEnter();disposers.forEach(fn=>fn());removeInlineSave(host);};
+  return ()=>{disposed=true;disposeEnter();disposers.forEach(fn=>fn());};
 }

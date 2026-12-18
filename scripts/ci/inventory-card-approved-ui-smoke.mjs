@@ -75,8 +75,12 @@ assert.doesNotMatch(details, /row\.actualPrice|inventoryItem\.update|updateInven
 assert.match(counterparties, /value: 'discountPercent', label: 'Скидка по позиции, %'/);
 assert.match(counterparties, /openCompanyEditor\(\s*company,\s*saved\s*=>/);
 assert.match(counterparties, /unitsPerOffer/);
-assert.match(classification, /createInventoryCriterion\(name,color\)/);
-assert.match(classification, /updateInventoryCriterion\(d\.groupId,\{name,\.\.\.\(color\?\{color\}:\{\}\)\}\)/);
+// The same persistence contract is now wired through the shared group table.
+const sharedGroupEditor=readFileSync('ui/groups/group-table-editor.js','utf8');
+assert.match(classification, /return openGroupTableEditor\(\{/);
+assert.match(classification, /createGroup:createInventoryCriterion,updateGroup:\(group,name,color\)=>updateInventoryCriterion\(group\.id,\{name,\.\.\.\(color\?\{color\}:\{\}\)\}\)/);
+assert.match(sharedGroupEditor, /await createGroup\(name,color,d\.choice,current\)/);
+assert.match(sharedGroupEditor, /await updateGroup\(group,name,color,d\.choice\)/);
 const transfer = readFileSync('core/inventory/movement-transfer.js','utf8');
 assert.match(transfer, /await transferInventoryStock\(/);
 assert.doesNotMatch(storage, /transferInventoryStock|reconcileLegacyInventoryStorage|legacyInventoryLocations/);
