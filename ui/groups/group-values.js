@@ -65,7 +65,7 @@ export function renderGroupValues(host,{values=[],getId=value=>value.id,selected
 
 // Rows are supplied by their domain. Section rows, count, delete action,
 // disclosure, keyboard-open and optional drag share one native table renderer.
-export function renderGroupDirectory(host,{rows,sections,collapsed,caption='Группы',headerless=false,rowStyle=()=>'',getId=item=>item.id,getSection=item=>item.section,getCount=item=>item.values?.length||0,getDepth=()=>0,canOpen=()=>true,canDelete=()=>true,canReorder=()=>true,nameData=()=>'',deleteData='',deleteLabel='Удалить группу',openLabel='Редактировать группу',showEmpty=false,busy=()=>false,onOpen,onDelete,onReorder,onError}){
+export function renderGroupDirectory(host,{rows,sections,collapsed,caption='Группы',getId=item=>item.id,getSection=item=>item.section,getCount=item=>item.values?.length||0,getDepth=()=>0,canOpen=()=>true,canDelete=()=>true,canReorder=()=>true,nameData=()=>'',deleteData='',deleteLabel='Удалить группу',openLabel='Редактировать группу',showEmpty=false,busy=()=>false,onOpen,onDelete,onReorder,onError}){
   const key=item=>String(getId(item));
   const columns=[
     ...(onReorder?[{key:'drag',label:'',narrow:true,sortable:false,render:item=>canReorder(item)?'<span class="list-entry__reorder-handle" data-reorder-handle data-desktop-group-key="'+escapeHtml(key(item))+'" role="button" tabindex="0" aria-label="'+escapeHtml('Переместить '+item.name)+'"><span aria-hidden="true">⋮⋮</span></span>':''}]:[]),
@@ -77,7 +77,7 @@ export function renderGroupDirectory(host,{rows,sections,collapsed,caption='Гр
     {key:'values',label:'Значения',sortable:false,render:item=>String(getCount(item))},
     {key:'delete',label:'',narrow:true,sortable:false,render:item=>canDelete(item)?compactRemoveButton({data:'data-desktop-group-row-delete title="'+escapeHtml(deleteLabel)+'" '+deleteData,aria:deleteLabel+' '+item.name}):''},
   ];
-  host.innerHTML='<div class="desktop-table-popup" data-desktop-group-directory-table data-group-directory>'+dataTable({columns,rows,caption,compact:true,headerless,columnLayout:headerless})+'</div>';
+  host.innerHTML='<div class="desktop-table-popup" data-desktop-group-directory-table data-group-directory>'+dataTable({columns,rows,caption,compact:true})+'</div>';
   const original=host.querySelector('tbody');if(!original)return ()=>{};
   const table=original.closest('table'),doc=host.ownerDocument;
   const byKey=new Map([...original.querySelectorAll('[data-group-directory-key]')].map(e=>[e.dataset.groupDirectoryKey,e.closest('tr')]));
@@ -97,7 +97,6 @@ export function renderGroupDirectory(host,{rows,sections,collapsed,caption='Гр
     });
     for(const item of members){
       const tr=byKey.get(key(item));if(!tr)continue;
-      const style=rowStyle(item);if(style){tr.style.cssText=style;tr.dataset.groupRowColor='';}
       if(onReorder&&canReorder(item))tr.dataset.reorderId=key(item);body.append(tr);
       if(canOpen(item))tr.addEventListener('click',event=>{if(!busy()&&!event.target.closest?.('[data-reorder-handle],[data-table-column="delete"]'))onOpen?.(key(item));});
       tr.querySelector('[data-desktop-group-row-delete]')?.addEventListener('click',event=>{event.stopPropagation();if(!busy()&&canDelete(item))onDelete?.(key(item));});
