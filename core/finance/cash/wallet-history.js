@@ -2,6 +2,7 @@ import {
   button, compactButton, dataTable, datePicker, emptyState, escapeHtml, field,
   initDatePickers, modal, mountModal, select, setV2ZHeaderRows,
 } from '../../../ui/ui.js';
+import { mobileInlineTableMarkup,syncMobileInlineTableScroll } from '../../../ui/lists/inline-editor.js';
 import { checkControl, sortGroupingSection } from '../../../ui/selection/check-list.js';
 import { bindMobileQTableLayout, moveDesktopQTool } from '../../../ui/v2/z-layout.js';
 import { DATA_EXPORT_ICON } from '../../../ui/buttons/index.js';
@@ -194,9 +195,8 @@ function openSort(anchor,state,refresh,dds=false) {
 }
 const check=(data,aria,checked)=>'<label class="ui-compact-check">'+checkControl({data,aria,checked})+'</label>';
 const walletCountMarkup='<output data-wallet-count aria-label="Количество операций" aria-live="polite"></output>';
-export function walletHistoryBody(dds=false) {
-  // DDS count belongs to H title accessory, exactly like Service.
-  return '<section>'+(dds?'':'<div class="v2-desktop-tool-row"><div class="v2-desktop-tool-context"><span>'+walletCountMarkup+'</span></div>'
+export function walletHistoryBody(dds=false,{mobile=false}={}) {
+  return '<section>'+(dds?(mobile?'<div class="ui-table-totals" data-table-totals-align="start">'+walletCountMarkup+'</div>':''):'<div class="v2-desktop-tool-row"><div class="v2-desktop-tool-context"><span>'+walletCountMarkup+'</span></div>'
     +'<div class="v2-desktop-tool-actions"><span><output data-wallet-sum aria-label="Сумма операций" aria-live="polite"></output></span></div></div>')
     +'<div data-wallet-history-host></div></section>';
 }
@@ -226,35 +226,63 @@ function applyDDSHierarchy(host,groups,collapsed){
  groups.forEach(group=>append(group));body.append(fragment);sync();
 }
 
-export function bindWalletHistory(layer,wallet,rows,{open,dds=false,actions=[]}) {
+const ddsMobileWidths=Object.freeze({identity:84,title:108,person:216,workplace:120,article:130,amount:96});
+const amountSign=value=>value>0?'plus':value<0?'minus':'';
+function ddsAmounts(row){
+  const money=row.amount&&row.amount!=='—'?row.amount:'';
+  const bonus=row.bonus&&row.bonus!=='—'?(row.bonus==='Не определено'?'Бонусы: не определено':row.bonus+' б.'):'';
+  return '<div class="dds-table-amounts">'+
+    (money?'<strong data-wallet-amount-sign="'+amountSign(row.value)+'" title="'+escapeHtml(money)+'">'+escapeHtml(money)+'</strong>':'')+
+    (bonus?'<small data-wallet-amount-sign="'+amountSign(row.bonusValue)+'" aria-label="'+escapeHtml('Бонусы: '+row.bonus)+'" title="'+escapeHtml('Бонусы: '+row.bonus)+'">'+escapeHtml(bonus)+'</small>':'')+
+    (!money&&!bonus?'—':'')+'</div>';
+}
+export function ddsHistoryTable(rows,{mobile=false,selected=new Set(),groupArticles=false,groupValues=false,canonical=rows.some(row=>row.canonicalArticle)}={}){
+  const markup=financeHistoryTable(rows,'Все операции',[
+    {key:'select',label:'',narrow:true,header:()=>check('data-wallet-select-all','Выбрать все видимые операции',rows.every(row=>selected.has(row.id))),render:row=>check('data-wallet-select="'+escapeHtml(row.id)+'"','Выбрать операцию '+row.title,selected.has(row.id))},
+    {key:mobile?'identity':'date',dateTime:true,label:'Дата',narrow:true},
+    {key:'title',label:'Операция',secondaryKey:'wallet',secondaryLabel:'Источник'},
+    {key:'person',label:'Клиент / контрагент',codeWithName:true},
+    {key:'workplace',label:'Рабочее пространство',secondaryKey:'position',secondaryLabel:'Услуга / товар'},
+    ...(groupArticles&&groupValues?[]:groupArticles?(canonical?[{key:'article',label:'Значение',render:row=>escapeHtml(row.articleValue||'')}]:[]):groupValues?[{key:'article',label:'Группа'}]:[{key:'article',label:'Группа',articleValue:canonical}]),
+    {key:'amount',label:'Сумма',narrow:true,header:()=>'<div>Сумма</div><div>Бонусы</div>',render:ddsAmounts},
+  ],{columnLayout:mobile});
+  return mobile?mobileInlineTableMarkup(markup):markup;
+}
+export function syncDDSMobileTable(host,left=0,top=0){
+  syncMobileInlineTableScroll(host,left,top,{columnWidths:ddsMobileWidths});
+}
+
+export function bindWalletHistory(layer,wallet,rows,{open,dds=false,actions=[],mobile=false}) {
   const stateKey=dds?'ddsHistoryState':'walletHistoryState';
   const state=layer[stateKey] ||= {query:'',filters:dds?ddsFilters():emptyFilters(),sort:'dateDesc',...(dds?readDDSGrouping():{}),selected:new Set()};
   const tools=actions.filter(Boolean);
   if(!dds){state.filters={...emptyFilters(),...state.filters,title:''};state.sort=normalizeWalletSort(state.sort);}
   if(dds){state.collapsed ||= new Set();normalizeDDSView(state);state.filters.title='';if(state.filters.direction==='mixed')state.filters.direction='transfer';}
-  const [toolbar]=setV2ZHeaderRows(layer,[
-    '<section data-people-desktop-toolbar><div class="people-desktop-tools">'
-    +field({name:'walletSearch',type:'search',placeholder:'Поиск',autocomplete:'off',value:state.query,data:'data-wallet-search'})
-    +'<div class="people-desktop-actions people-desktop-query-tools">'
-    +compactButton({kind:'filter',data:'data-wallet-filter title="Фильтр" aria-haspopup="dialog" aria-pressed="false"'})
-    +compactButton({kind:'sort',data:'data-wallet-sort title="Сортировка" aria-haspopup="dialog" aria-pressed="false"'})
-    +'</div><div class="people-desktop-actions people-desktop-actions--right">'
-    +(dds?tools.map((action,index)=>button(action.label,{variant:'secondary',className:action.className||'',aria:action.aria||'',data:'data-dds-history-action="'+index+'" title="'+escapeHtml(action.aria||'')+'"'})).join('')
-      :button(DATA_EXPORT_ICON,{variant:'secondary',className:'people-desktop-icon',data:'data-wallet-export title="Выгрузить в Excel"',aria:'Выгрузить в Excel'})
-        )
-    +'</div></div></section>',
-  ],{desktopTitle:wallet.name,desktopAccessory:dds?walletCountMarkup:''});
+  const queryField=field({name:'walletSearch',type:'search',placeholder:'Поиск',autocomplete:'off',value:state.query,data:'data-wallet-search'});
+  const queryTools=compactButton({kind:'filter',data:'data-wallet-filter title="Фильтр" aria-haspopup="dialog" aria-pressed="false"'})
+    +compactButton({kind:'sort',data:'data-wallet-sort title="Сортировка" aria-haspopup="dialog" aria-pressed="false"'});
+  const headerActions=dds?tools.map((action,index)=>button(action.label,{variant:'secondary',className:mobile?'':(action.className||''),aria:action.aria||'',data:'data-dds-history-action="'+index+'" title="'+escapeHtml(action.aria||'')+'"'})).join('')
+    :button(DATA_EXPORT_ICON,{variant:'secondary',className:'people-desktop-icon',data:'data-wallet-export title="Выгрузить в Excel"',aria:'Выгрузить в Excel'});
+  const headerRows=setV2ZHeaderRows(layer,mobile?[
+    '<div class="ui-header-actions">'+headerActions+'</div>',
+    '<div class="ui-header-query"><div class="ui-search-field">'+queryField+'</div>'+queryTools+'</div>',
+  ]:[
+    '<section data-people-desktop-toolbar><div class="people-desktop-tools">'+queryField+
+    '<div class="people-desktop-actions people-desktop-query-tools">'+queryTools+'</div>'+
+    '<div class="people-desktop-actions people-desktop-actions--right">'+headerActions+'</div></div></section>',
+  ],{desktopTitle:wallet.name,desktopAccessory:dds&&!mobile?walletCountMarkup:''});
+  const toolbar=headerRows[0]?.parentElement;
   const host=layer.querySelector('[data-wallet-history-host]');
   if(!toolbar||!host)return;
   const search=toolbar.querySelector('[data-wallet-search]');
   if(search)search.value=state.query;
   const exportControl=toolbar.querySelector('[data-wallet-export]');
-  const count=dds?layer.closest('[data-v2-z],[data-v2-z-layer]')?.querySelector(':scope > [data-v2-z-header] > [data-h-title-row] > [data-h-accessory] > [data-wallet-count]'):layer.querySelector('[data-wallet-count]');
+  const count=dds&&!mobile?layer.closest('[data-v2-z],[data-v2-z-layer]')?.querySelector(':scope > [data-v2-z-header] > [data-h-title-row] > [data-h-accessory] > [data-wallet-count]'):layer.querySelector('[data-wallet-count]');
   const total=layer.querySelector('[data-wallet-sum]');
   let visible=[],busy=false;
   const sync=()=>{
     const result=walletSelection(visible,state.selected);
-    if(count)count.textContent=result.selectedCount?result.selectedCount+' / '+result.count:String(result.count);
+    if(count)count.textContent=result.selectedCount?(mobile?result.count+' · Выбрано: '+result.selectedCount:result.selectedCount+' / '+result.count):String(result.count);
     if(total)total.textContent=result.selectedCount?money(result.selectedTotal)+' / '+money(result.total):money(result.total);
     const all=host.querySelector('[data-wallet-select-all]');
     if(all){all.checked=result.count>0&&result.selectedCount===result.count;all.indeterminate=result.selectedCount>0&&!all.checked;}
@@ -279,13 +307,15 @@ export function bindWalletHistory(layer,wallet,rows,{open,dds=false,actions=[]})
     for(const id of state.selected)if(!ids.has(id))state.selected.delete(id);
     toolbar.querySelector('[data-wallet-filter]')?.setAttribute('aria-pressed',String(Object.values(state.filters).some(Boolean)));
     toolbar.querySelector('[data-wallet-sort]')?.setAttribute('aria-pressed',String(state.sort!=='dateDesc'));
-    host.innerHTML=visible.length?financeHistoryTable(visible,dds?'Все операции':'Операции кошелька',[
+    host.innerHTML=visible.length?(dds?ddsHistoryTable(visible,{mobile,selected:state.selected,groupArticles,groupValues,canonical}):financeHistoryTable(visible,'Операции кошелька',[
       {key:'select',label:'',narrow:true,header:()=>check('data-wallet-select-all','Выбрать все видимые операции',visible.every(row=>state.selected.has(row.id))),render:row=>check('data-wallet-select="'+escapeHtml(row.id)+'"','Выбрать операцию '+row.title,state.selected.has(row.id))},
-      {key:'date',label:'Дата',narrow:true},{key:'title',label:'Операция',...(dds?{secondaryKey:'wallet',secondaryLabel:'Источник'}:{})},{key:'code',label:'Код',narrow:true},
-      {key:'person',label:'Клиент / контрагент'},{key:'workplace',label:'Рабочее пространство',...(dds?{secondaryKey:'position',secondaryLabel:'Услуга / товар'}:{})},...(dds?(groupArticles&&groupValues?[]:groupArticles?(canonical?[{key:'article',label:'Значение',render:row=>escapeHtml(row.articleValue||'')}]:[]):groupValues?[{key:'article',label:'Группа'}]:[{key:'article',label:'Группа',articleValue:canonical}]):[{key:'article',label:'Группа',articleValue:canonical}]),{key:'amount',label:'Сумма',narrow:true},...(dds?[{key:'bonus',label:'Бонусы',narrow:true}]:[]),
-    ]):emptyState(rows.length?'Операции не найдены':'Операций пока нет',rows.length?'Измените условия поиска или фильтрации.':(dds?'Финансовые операции появятся здесь.':'Движения по этой кассе появятся здесь.'));
+      {key:'date',label:'Дата',narrow:true},{key:'title',label:'Операция'},{key:'code',label:'Код',narrow:true},
+      {key:'person',label:'Клиент / контрагент'},{key:'workplace',label:'Рабочее пространство'},
+      {key:'article',label:'Группа',articleValue:canonical},{key:'amount',label:'Сумма',narrow:true},
+    ])):emptyState(rows.length?'Операции не найдены':'Операций пока нет',rows.length?'Измените условия поиска или фильтрации.':(dds?'Финансовые операции появятся здесь.':'Движения по этой кассе появятся здесь.'));
     if(grouped&&visible.length)applyDDSHierarchy(host,groups,state.collapsed);
-    if(dds){const viewport=host.querySelector('.ui-data-table--compact');if(viewport){viewport.scrollLeft=state.scrollLeft||0;viewport.scrollTop=state.scrollTop||0;}}
+    if(mobile)syncDDSMobileTable(host,state.scrollLeft||0,state.scrollTop||0);
+    else if(dds){const viewport=host.querySelector('.ui-data-table--compact');if(viewport){viewport.scrollLeft=state.scrollLeft||0;viewport.scrollTop=state.scrollTop||0;}}
     host.querySelectorAll('[data-wallet-select]').forEach(control=>control.addEventListener('change',()=>{
       if(control.checked)state.selected.add(control.dataset.walletSelect);else state.selected.delete(control.dataset.walletSelect);sync();
     }));

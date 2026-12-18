@@ -10,8 +10,8 @@ import { compactCheck } from '../ui/selection/check-list.js';
 import { list } from '../ui/lists/list.js';
 
 const css=(await Promise.all(['ui/page/page.css','ui/v2/v2.css'].map(p=>readFile(new URL('../'+p,import.meta.url),'utf8')))).join('\n');
-const expected={"select":32,"date":84,"title":108,"code":56,"person":160,"workplace":120,"article":130,"amount":96,"bonus":96};
-const order=['select','date','title','code','person','workplace','amount','bonus'];
+const expected={"select":32,"date":84,"title":108,"person":216,"workplace":120,"article":130,"amount":96};
+const order=['select','date','title','person','workplace','amount'];
 const labels={select:'',date:'Дата',title:'Операция',code:'Код',person:'Клиент / контрагент',workplace:'Рабочее пространство',article:'Статья',amount:'Сумма',bonus:'Бонусы'};
 const headings={date:['Дата','Время'],title:['Операция','Источник'],person:['Клиент / контрагент','Контакт'],workplace:['Рабочее','пространство']};
 const columns=keys=>keys.map(key=>({key,label:labels[key],sortable:false,narrow:['select','date','code','amount','bonus'].includes(key),...(headings[key]?{header:()=>headings[key].map(v=>'<div>'+v+'</div>').join('')}:{} )}));
@@ -19,7 +19,7 @@ const rows=Array.from({length:24},(_,i)=>({select:'',date:'27.11.2026',title:i?'
 const browser=await chromium.launch({headless:true});
 try{
  const page=await browser.newPage({viewport:{width:1280,height:900}});
- await page.setContent('<style>'+css+'\n.fixture{position:relative;width:var(--fixture-width)!important;height:300px;overflow:hidden}.fixture [data-dds-history]{width:100%;height:100%}.fixture [data-wallet-history-host]{width:100%;height:230px}.fixture .ui-data-table--compact{max-height:200px}</style><div class="v2-app--workspace" data-v2-desktop-surface="list"><div class="v2-front"><div class="v2-z fixture" style="--fixture-width:670px"><div data-dds-history><div data-wallet-history-host></div></div></div></div></div>');
+ await page.setContent('<style>'+css+'\n.fixture{position:relative;width:var(--fixture-width)!important;height:300px;overflow:hidden}.fixture [data-dds-history]{width:100%;height:100%}.fixture [data-wallet-history-host]{width:100%;height:230px}.fixture .ui-data-table--compact{max-height:200px}</style><div class="v2-app--workspace" data-v2-desktop-surface="list"><div class="v2-front"><div class="v2-z fixture" style="--fixture-width:570px"><div data-dds-history><div data-wallet-history-host></div></div></div></div></div>');
  const host=page.locator('[data-wallet-history-host]');
  const measure=()=>host.locator('thead th').evaluateAll(nodes=>Object.fromEntries(nodes.map(n=>[n.dataset.tableColumn,Math.round(n.getBoundingClientRect().width)])));
  const mount=async keys=>host.evaluate((node,html)=>{node.innerHTML=html;},dataTable({columns:columns(keys),rows,caption:'ДДС',compact:true}));
@@ -34,25 +34,25 @@ try{
    return sizes;
  };
  await mount(order);
- assert.ok((await geometry()).available<752,'Narrow fixture must actually be narrower than the DDS minimum');
+ assert.ok((await geometry()).available<656,'Narrow fixture must actually be narrower than the DDS minimum');
  const narrow=await check(order);
- assert.equal(Math.round((await table.boundingBox()).width),752);
+ assert.equal(Math.round((await table.boundingBox()).width),656);
  await host.locator('tbody').evaluate(body=>{const group=body.insertRow(0);group.dataset.tableGroupLevel='group';const td=group.insertCell();td.colSpan=8;td.textContent='Длинная системная группа';for(const row of [...body.rows].slice(1))row.hidden=true;});
  assert.deepEqual(await check(order),narrow,'Collapse must not redistribute columns');
  await host.locator('tbody').evaluate(body=>{for(const row of [...body.rows].slice(1))row.hidden=false;});
  assert.deepEqual(await check(order),narrow);
  await page.locator('.fixture').evaluate(node=>node.style.setProperty('--fixture-width','1000px'));
- assert.ok((await geometry()).available>882,'Wide fixture must actually exceed both DDS minimum widths');
+ assert.ok((await geometry()).available>786,'Wide fixture must actually exceed both DDS minimum widths');
  const wide=await check(order);
  assert.equal(await viewport.evaluate(node=>node.scrollWidth<=node.clientWidth+1),true,'No redundant horizontal scrolling');
  await host.locator('tbody').evaluate(body=>{for(const row of [...body.rows].slice(1))row.hidden=true;});
  assert.deepEqual(await check(order),wide,'Wide table stable when scrollbar disappears');
  await host.locator('tbody').evaluate(body=>{for(const row of [...body.rows].slice(1))row.hidden=false;});
- await page.locator('.fixture').evaluate(node=>node.style.setProperty('--fixture-width','670px'));
+ await page.locator('.fixture').evaluate(node=>node.style.setProperty('--fixture-width','570px'));
  assert.deepEqual(await check(order),narrow);
- const flat=[...order.slice(0,6),'article',...order.slice(6)];
+ const flat=[...order.slice(0,-1),'article',order.at(-1)];
  await mount(flat);await check(flat);
- assert.equal(Math.round((await table.boundingBox()).width),882);
+ assert.equal(Math.round((await table.boundingBox()).width),786);
  await page.locator('.fixture').evaluate(node=>node.style.setProperty('--fixture-width','1000px'));
  await check(flat);
 
@@ -293,6 +293,63 @@ try{
  await desktopQ.locator('[data-criterion-input][aria-label="Значение"]').waitFor();
  assert.equal(await desktopQ.locator('[data-member-of-group="desktop"]').count(),1);
  assert.equal(await groups.locator('[data-v2-layer-kind="bottom"]').count(),0);
+
+ // Actual DDS binder on a narrow Z. Exercise the same controls/selection
+ // used by Desktop without making operations or exporting a real account.
+ await groups.setViewportSize({width:390,height:844});
+ await groups.reload();
+ await groups.addStyleTag({content:actualCss});
+ await groups.evaluate(async()=>{
+   const {walletHistoryBody,bindWalletHistory}=await import('/core/finance/cash/wallet-history.js');
+   const root=document.querySelector('[data-v2-workspace-surface]');
+   const rows=Array.from({length:36},(_,i)=>({
+     id:'op'+i,documentId:'doc'+i,date:'18.12.26 10:30',localDate:'2026-12-18',
+     occurredAt:'2026-12-18T10:30:00Z',title:'Приход',wallet:'Наличные',direction:'in',
+     code:i===0?'0092':'0664',person:i===0?'Елена Тестовая':'Имя и длинная фамилия клиента',
+     personFilter:i===0?'0092 · Елена Тестовая':'0664 · Имя и длинная фамилия клиента',contact:'+7 900 000-00-00',
+     workplace:'Студия',position:'Стрижка',article:'Услуги',articles:['Услуги'],articleValue:'Оплата',
+     amount:i===1?'':'+250 ₽',value:i===1?0:250,bonus:i===0?'−10':'+15',bonusValue:i===0?-10:15,canonicalArticle:true,
+   }));
+   root.ddsHistoryState={query:'',filters:{},sort:'dateDesc',groupArticles:false,groupValues:false,selected:new Set()};
+   root.innerHTML='<div data-dds-history data-dds-mobile-history>'+walletHistoryBody(true,{mobile:true})+'</div>';
+   bindWalletHistory(root,{name:'ДДС'},rows,{dds:true,mobile:true,open:id=>window.opened=id,actions:[
+      {label:'⇅',aria:'Excel — загрузка и выгрузка',run:(anchor,selected)=>{window.exported=selected.map(row=>row.id);}},
+      {label:'±',aria:'Доход / расход',run:()=>{}},
+   ]});
+ });
+ const z=groups.locator('[data-v2-z-header-content]');
+ for(const control of ['[data-wallet-search]','[data-wallet-filter]','[data-wallet-sort]'])assert.ok(await z.locator(control).isVisible());
+ assert.ok(await z.getByRole('button',{name:'Доход / расход'}).isVisible());
+ const ledger=groups.locator('[data-dds-mobile-history]');
+ const ledgerRail=ledger.locator('[data-stock-mobile-table-scroll]');
+ assert.equal(await ledger.locator('thead th[data-table-column="code"],thead th[data-table-column="bonus"]').count(),0);
+ const op=ledger.locator('tr').filter({has:groups.locator('[data-finance-history-row="op0"]')});
+ assert.equal(await op.locator('[data-table-column="person"] .people-table-person__name').textContent(),'0092 Елена Тестовая');
+ assert.equal(await op.locator('strong[data-wallet-amount-sign="plus"]').textContent(),'+250 ₽');
+ assert.equal(await op.locator('small[data-wallet-amount-sign="minus"]').textContent(),'−10 б.');
+ assert.equal(await ledger.locator('[data-wallet-count]').textContent(),'36');
+ await op.locator('[data-wallet-select]').check();
+ assert.equal(await ledger.locator('[data-wallet-count]').textContent(),'36 · Выбрано: 1');
+ await z.getByRole('button',{name:'Excel — загрузка и выгрузка'}).click();
+ assert.deepEqual(await groups.evaluate(()=>window.exported),['op0']);
+ const box=()=>ledgerRail.evaluate(r=>{
+   const box=selector=>r.querySelector(selector).getBoundingClientRect();
+   const select=box('thead [data-table-column=select]'),date=box('thead [data-table-column=identity]'),title=box('thead [data-table-column=title]');
+   return {select:select.left,date:date.left,top:date.top,title:title.left,height:date.height,maxX:r.scrollWidth-r.clientWidth,maxY:r.scrollHeight-r.clientHeight};
+ });
+ const initial=await box();
+ assert.ok(initial.maxX>0&&initial.maxY>0,JSON.stringify(initial));
+ assert.ok(Math.abs(initial.height-44)<=1,JSON.stringify(initial));
+ await ledgerRail.evaluate(e=>{e.scrollLeft=e.scrollWidth;e.scrollTop=220;});
+ const scrolled=await box();
+ for(const key of ['select','date','top'])assert.ok(Math.abs(initial[key]-scrolled[key])<=1,key);
+ assert.ok(initial.title-scrolled.title>100);
+ await ledger.locator('.stock-mobile-table-more').waitFor({state:'hidden'});
+ await ledger.locator('.stock-mobile-table-progress').waitFor({state:'visible'});
+ await z.locator('[data-wallet-search]').fill('0092');
+ assert.equal(await ledger.locator('[data-wallet-count]').textContent(),'1 · Выбрано: 1');
+ assert.equal(await ledger.locator('[data-finance-history-row]').count(),1);
+ console.log('PASS: actual DDS binder in phone Z; shared header, search by combined code, selected export and pinned date/selection');
  await groups.close();
  console.log('PASS: shared group editor; iPhone without column headings, Desktop with headings; inline create/rename/color/delete and system protection');
 }finally{await browser.close();}

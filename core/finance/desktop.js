@@ -78,11 +78,11 @@ function twoLineHeading(top, bottom) {
 
 // Existing compact table; whole-row click delegates to the keyboard-accessible
 // operation button, just as in the accepted Deposit list.
-export function financeHistoryTable(rows, caption, columns) {
-  return dataTable({ compact: true, caption, columns: columns.map(column => ({
+export function financeHistoryTable(rows, caption, columns, {columnLayout=false}={}) {
+  return dataTable({ compact: true, caption, columnLayout, columns: columns.map(column => ({
     ...column, sortable: false,
-    ...(column.key === 'date' ? { label: 'Дата', header: () => twoLineHeading('Дата', 'Время'), render: row => { const [date, time] = String(row.date || '').trim().split(/\s+/, 2); return twoLineCell(date, time); } } : {}),
-    ...(column.key === 'person' ? { label: 'Клиент / контрагент', header: () => twoLineHeading('Клиент / контрагент', 'Контакт'), render: row => twoLineCell(row.person, row.contact, { contact: true }) } : {}),
+    ...((column.key === 'date'||column.dateTime) ? { label: 'Дата', header: () => twoLineHeading('Дата', 'Время'), render: row => { const [date, time] = String(row.date || '').trim().split(/\s+/, 2); return twoLineCell(date, time); } } : {}),
+    ...(column.key === 'person' ? { label: 'Клиент / контрагент', header: () => twoLineHeading('Клиент / контрагент', 'Контакт'), render: row => twoLineCell(column.codeWithName?[row.code,row.person].filter(Boolean).join(' '):row.person, row.contact, { contact: true }) } : {}),
     ...(column.key === 'workplace' ? (column.secondaryKey ? { header: () => '<div title="Рабочее пространство">Пространство</div><div>'+escapeHtml(column.secondaryLabel)+'</div>', render: row => twoLineCell(row.workplace,row[column.secondaryKey],{contact:true}) } : { header: () => twoLineHeading('Рабочее', 'пространство') }) : {}),
     ...(column.key === 'article' && column.articleValue ? { header: () => twoLineHeading('Группа','Значение'), render: row => twoLineCell(row.article,row.articleValue,{contact:true}) } : {}),
     ...(column.key === 'title' ? {
