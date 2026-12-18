@@ -37,7 +37,7 @@ try{
  assert.ok((await geometry()).available<656,'Narrow fixture must actually be narrower than the DDS minimum');
  const narrow=await check(order);
  assert.equal(Math.round((await table.boundingBox()).width),656);
- await host.locator('tbody').evaluate(body=>{const group=body.insertRow(0);group.dataset.tableGroupLevel='group';const td=group.insertCell();td.colSpan=8;td.textContent='Длинная системная группа';for(const row of [...body.rows].slice(1))row.hidden=true;});
+ await host.locator('tbody').evaluate(body=>{const group=body.insertRow(0);group.dataset.tableGroupLevel='group';const td=group.insertCell();td.colSpan=body.closest('table').tHead.rows[0].cells.length;td.textContent='Длинная системная группа';for(const row of [...body.rows].slice(1))row.hidden=true;});
  assert.deepEqual(await check(order),narrow,'Collapse must not redistribute columns');
  await host.locator('tbody').evaluate(body=>{for(const row of [...body.rows].slice(1))row.hidden=false;});
  assert.deepEqual(await check(order),narrow);

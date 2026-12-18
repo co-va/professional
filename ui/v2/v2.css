@@ -2643,8 +2643,8 @@ html.keyboard-open{--ui-order-end-clearance:var(--v2-z-body-section-gap,20px)}
  }
  .v2-app--workspace .wallet-mobile-history-q .wallet-mobile-amount{display:grid;gap:2px;text-align:right;font-variant-numeric:tabular-nums}
  .v2-app--workspace .wallet-mobile-history-q :is(.wallet-mobile-payment,.wallet-mobile-amount)>span{font-size:12px;color:var(--text-secondary)}
- .v2-app--workspace :is(.wallet-mobile-history-q,[data-dds-history]) [data-wallet-amount-sign="plus"]{color:#267348}
- .v2-app--workspace :is(.wallet-mobile-history-q,[data-dds-history]) [data-wallet-amount-sign="minus"]{color:var(--ui-delete-foreground,#b42318)}
+ .v2-app--workspace .wallet-mobile-history-q [data-wallet-amount-sign="plus"]{color:#267348}
+ .v2-app--workspace .wallet-mobile-history-q [data-wallet-amount-sign="minus"]{color:var(--ui-delete-foreground,#b42318)}
  .v2-app--workspace [data-q-table-layout] [data-q-table-actions]:not([hidden]){position:static;display:flex;flex:0 0 auto;flex-direction:row;align-items:center;justify-content:flex-end;gap:4px;padding:8px 0 0;margin:0;min-height:0;background:transparent}
  .v2-app--workspace [data-q-table-layout] [data-q-table-actions][hidden]{display:none!important}
  .v2-app--workspace [data-q-table-layout] [data-q-table-actions]>.ui-button{flex:0 1 auto;width:max-content;min-width:0;max-width:100%;height:var(--ui-button-height);margin:0;padding:0 6px;font-size:12px;white-space:nowrap}
@@ -2916,6 +2916,8 @@ html.keyboard-open{--ui-order-end-clearance:var(--v2-z-body-section-gap,20px)}
 .dds-table-amounts{text-align:right;font-variant-numeric:tabular-nums}
 .dds-table-amounts>strong,.dds-table-amounts>small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .dds-table-amounts>strong{font-weight:700}
+.v2-app--workspace .dds-table-amounts>strong[data-wallet-amount-sign="plus"]{color:#267348}
+.v2-app--workspace .dds-table-amounts>strong[data-wallet-amount-sign="minus"]{color:var(--ui-delete-foreground,#b42318)}
 .dds-table-amounts>small{font-size:.9em;font-weight:400;color:var(--text-secondary)}
 .v2-app--workspace [data-dds-history] .dds-table-amounts>small[data-wallet-amount-sign="plus"]{color:#3f7957}
 .v2-app--workspace [data-dds-history] .dds-table-amounts>small[data-wallet-amount-sign="minus"]{color:#9e4b46}
