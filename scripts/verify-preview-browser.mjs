@@ -7672,10 +7672,10 @@ try {
     assert.ok(position.aligned&&position.before&&position.inList&&position.height===30&&['left','start'].includes(position.textAlign),JSON.stringify(position));
     assert.equal(await page.locator('[data-service-count]').count(),1,'One Service counter, not in the title');
     const before = await count.textContent();
-    assert.match(before,/^Всего: [1-9]\d* · Выбрано: 0$/);
+    assert.match(before,/^[1-9]\d*$/);
     const select = procedureRow.locator('.service-table-check');
     await select.click();
-    assert.equal(await count.textContent(),before.replace(/0$/,'1'));
+    assert.equal(await count.textContent(),before+' / 1');
     if(viewport.width<768){
       const scroll=await count.evaluate(counter=>{
         const list=counter.parentElement.nextElementSibling;
@@ -7687,7 +7687,7 @@ try {
         list.scrollTop=0;spacer.remove();
         return result;
       });
-      assert.ok(scroll.scroll>=170&&Math.abs(scroll.shift)<=1&&scroll.rowShift>=170&&scroll.text.endsWith('Выбрано: 1'),JSON.stringify(scroll));
+      assert.ok(scroll.scroll>=170&&Math.abs(scroll.shift)<=1&&scroll.rowShift>=170&&scroll.text===before+' / 1',JSON.stringify(scroll));
     }
     await select.click();
     assert.equal(await count.textContent(),before);

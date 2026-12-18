@@ -1999,7 +1999,7 @@ async function openSelectedCatalogCards(company, rows, onLinked = () => {}, sugg
   try { await loadInventory({ preferRecent: true }); }
   catch (error) { openNotice({ title: 'Остатки', message: errText(error) }); return; }
   const menu = mountModal(document.body, modal(
-    '<div class="ui-table-totals" data-table-totals-align="start"><output>Выбрано: '+rows.length+'</output></div>'+list({
+    '<div class="ui-table-totals" data-table-totals-align="start"><output aria-label="Выбрано позиций: '+rows.length+'">'+rows.length+'</output></div>'+list({
       className: 'ui-list--dense',
       items: [
         { title: 'Создать складскую единицу', interactive: true,

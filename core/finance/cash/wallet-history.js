@@ -282,7 +282,10 @@ export function bindWalletHistory(layer,wallet,rows,{open,dds=false,actions=[],m
   let visible=[],busy=false;
   const sync=()=>{
     const result=walletSelection(visible,state.selected);
-    if(count)count.textContent=result.selectedCount?(dds||mobile?result.count+' · Выбрано: '+result.selectedCount:result.selectedCount+' / '+result.count):String(result.count);
+    if(count){
+      count.textContent=result.selectedCount?(dds?result.count+' / '+result.selectedCount:mobile?result.count+' · Выбрано: '+result.selectedCount:result.selectedCount+' / '+result.count):String(result.count);
+      if(dds)count.setAttribute('aria-label','Всего операций: '+result.count+'; выбрано: '+result.selectedCount);
+    }
     if(total)total.textContent=result.selectedCount?money(result.selectedTotal)+' / '+money(result.total):money(result.total);
     const all=host.querySelector('[data-wallet-select-all]');
     if(all){all.checked=result.count>0&&result.selectedCount===result.count;all.indeterminate=result.selectedCount>0&&!all.checked;}

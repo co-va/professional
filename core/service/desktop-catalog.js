@@ -96,7 +96,7 @@ export function renderDesktopServiceCatalog(host,{root,toolbar,onChanged,state,k
     return '<span data-service-column="'+id+'" title="'+escapeHtml(title)+'">'+lines.map(line=>'<span>'+escapeHtml(line)+'</span>').join('')+'</span>';
   });
   const sectionsMarkup=kinds.map(kind=>'<section data-service-desktop-section="'+kind+'"><div data-service-table-host></div></section>').join('');
-  const totalsMarkup='<div class="ui-table-totals" data-table-totals-align="start"><output data-service-count aria-live="polite">Всего: 0 · Выбрано: 0</output></div>';
+  const totalsMarkup='<div class="ui-table-totals" data-table-totals-align="start"><output data-service-count aria-live="polite">0</output></div>';
   host.innerHTML=totalsMarkup+(desktop?'<section data-service-desktop-group-list data-service-table-kind="combined" data-service-table-mode="'+kinds[0]+'"><div class="service-desktop-table-track"><div class="service-desktop-group-header"><span aria-hidden="true"></span>'+check('data-service-select-all','Выбрать все позиции')+header.join('')+'<span aria-hidden="true"></span></div><div class="service-desktop-group-body" data-service-group-catalog>'+sectionsMarkup+'</div></div></section>':'<div data-service-mobile-list data-service-group-catalog>'+sectionsMarkup+'</div>');
   const counter=host.querySelector('[data-service-count]');
   const sections=[...host.querySelectorAll('[data-service-desktop-section]')];
@@ -295,8 +295,11 @@ export function renderDesktopServiceCatalog(host,{root,toolbar,onChanged,state,k
     const all=host.querySelector('[data-service-select-all]');
     syncInlineSelection(all,selectable.length,st.selected.size,{disableEmpty:true});
     host.querySelectorAll('[data-service-table-group-select]').forEach(control=>{const groupIds=mobileGroupMembership.get(control.dataset.serviceTableGroupSelect)||[],chosen=groupIds.filter(id=>st.selected.has(selectionKey(kinds[0],id))).length;control.checked=groupIds.length>0&&chosen===groupIds.length;control.indeterminate=chosen>0&&chosen<groupIds.length;});
-    const countText='Всего: '+selectable.length+' · Выбрано: '+st.selected.size;
-    if(counter.textContent!==countText)counter.textContent=countText;
+    const countText=st.selected.size?selectable.length+' / '+st.selected.size:String(selectable.length);
+    if(counter.textContent!==countText){
+      counter.textContent=countText;
+      counter.setAttribute('aria-label','Всего позиций: '+selectable.length+'; выбрано: '+st.selected.size);
+    }
     syncEdit();
   };
   host.querySelector('[data-service-select-all]')?.addEventListener('change',event=>{

@@ -342,7 +342,7 @@ try{
  assert.equal(await op.locator('small[data-wallet-amount-sign="minus"]').textContent(),'−10 б.');
  assert.equal(await ledger.locator('[data-wallet-count]').textContent(),'36');
  await op.locator('[data-wallet-select]').check();
- assert.equal(await ledger.locator('[data-wallet-count]').textContent(),'36 · Выбрано: 1');
+ assert.equal(await ledger.locator('[data-wallet-count]').textContent(),'36 / 1');
  await z.getByRole('button',{name:'Excel — загрузка и выгрузка'}).click();
  assert.deepEqual(await groups.evaluate(()=>window.exported),['op0']);
  const box=()=>ledgerRail.evaluate(r=>{
@@ -360,7 +360,7 @@ try{
  await ledger.locator('.stock-mobile-table-more').waitFor({state:'hidden'});
  await ledger.locator('.stock-mobile-table-progress').waitFor({state:'visible'});
  await z.locator('[data-wallet-search]').fill('0092');
- assert.equal(await ledger.locator('[data-wallet-count]').textContent(),'1 · Выбрано: 1');
+ assert.equal(await ledger.locator('[data-wallet-count]').textContent(),'1 / 1');
  assert.equal(await ledger.locator('[data-finance-history-row]').count(),1);
  await groups.setViewportSize({width:1280,height:900});
  await groups.reload();
@@ -371,7 +371,7 @@ try{
  assert.equal(await desktopCount.textContent(),'36');
  assert.equal(await groups.locator('[data-v2-z-header] [data-wallet-count]').count(),0);
  await desktopDDS.locator('[data-wallet-select="op0"]').check();
- assert.equal(await desktopCount.textContent(),'36 · Выбрано: 1');
+ assert.equal(await desktopCount.textContent(),'36 / 1');
  assert.ok(await desktopCount.evaluate(node=>node.parentElement.nextElementSibling.matches('[data-wallet-history-host]')));
  console.log('PASS: actual DDS binder on both widths, selection count at table, pinned phone date/selection and selected export');
 
