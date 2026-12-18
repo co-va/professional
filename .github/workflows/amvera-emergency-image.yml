@@ -1,0 +1,52 @@
+name: Professional / Temporary Amvera Docker image
+
+# One-time deployment operation. Existing CI and main remain unchanged.
+on:
+  push:
+    branches: [staging]
+    paths:
+      - '.github/workflows/amvera-emergency-image.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build and verify already merged Professional
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    env:
+      RELEASE_SHA: '386a9397886b882384fc1b9fbefa900115394721'
+      IMAGE: 'ghcr.io/co-va/professional-amvera-emergency:386a9397886b882384fc1b9fbefa900115394721'
+    steps:
+      - name: Checkout the approved production version, not staging
+        uses: actions/checkout@v4
+        with:
+          ref: '386a9397886b882384fc1b9fbefa900115394721'
+          persist-credentials: false
+
+      - name: Verify the exact revision and build the original Dockerfile
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$RELEASE_SHA"
+          docker build --progress=plain --label "org.opencontainers.image.source=https://github.com/co-va/professional" --label "org.opencontainers.image.revision=$RELEASE_SHA" -t "$IMAGE" .
+
+      - name: Verify the packaged application without business data
+        run: |
+          set -euo pipefail
+          docker run --rm "$IMAGE" nginx -t
+          bash scripts/verify-image-runtime.sh "$IMAGE"
+
+      - name: Publish the verified image to GitHub Container Registry
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push "$IMAGE"
+          docker logout ghcr.io
+          printf 'Image: `%s`\n' "$IMAGE" >> "$GITHUB_STEP_SUMMARY"
+          docker inspect --format='{{join .RepoDigests "\\n"}}' "$IMAGE" >> "$GITHUB_STEP_SUMMARY"
