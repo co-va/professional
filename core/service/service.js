@@ -1,3 +1,4 @@
+import { inlineEditorActionMarkup } from '../../ui/lists/inline-editor.js';
 import { VIEW_ICON, GROUP_ICON, BULK_ICON, ADD_ICON } from '../../ui/buttons/index.js';
 import {
   button,
@@ -115,12 +116,12 @@ export function renderService(root, navigateBack = () => {}) {
         ${compactButton({kind:'sort',data:'data-service-sort title="Сортировка" aria-haspopup="dialog" aria-pressed="false"'})}
       </div>
       <div class="people-desktop-actions people-desktop-actions--right">
-        ${compactButton({kind:'bulk',data:'data-service-table-edit aria-pressed="false"',aria:'Редактор'})}
+        ${inlineEditorActionMarkup('data-service-table-edit')}
         ${button(GROUP_ICON,{variant:'secondary',className:'people-desktop-icon',data:'data-service-tool="grouping" title="Группы"',aria:'Группы'})}
         ${button(VIEW_ICON,{variant:'secondary',className:'people-desktop-icon',data:'data-service-tool="appearance" title="Вид"',aria:'Вид'})}
         ${button('+',{variant:'secondary',className:'people-desktop-icon people-desktop-add',data:'data-service-add title="'+addAria+'"',aria:addAria})}
       </div></div></section> ` : `<div class="ui-header-action-stack" data-service-mobile-toolbar><div class="ui-header-actions">
-      ${button(BULK_ICON,{variant:'secondary',data:'data-service-table-edit aria-pressed="false"',aria:'Редактор'})}
+      ${inlineEditorActionMarkup('data-service-table-edit')}
       ${button(GROUP_ICON,{variant:'secondary',data:'data-service-tool="grouping"',aria:'Группы'})}
       ${button(VIEW_ICON,{variant:'secondary',data:'data-service-tool="appearance"',aria:'Вид'})}
       ${button(ADD_ICON,{data:'data-service-add',aria:addAria})}

@@ -1406,10 +1406,8 @@ try {
   const desktopStockApply=stockZ2.locator('[data-stock-table-save]');
   await desktopStockApply.waitFor({state:'visible'});
   assert.equal(await desktopStockApply.evaluate(node=>getComputedStyle(node).backgroundColor),'rgb(224, 214, 214)');
-  assert.ok(await desktopStockApply.evaluate(node=>{
-    const edit=node.parentElement.querySelector('[data-stock-selected-action]').getBoundingClientRect(),apply=node.getBoundingClientRect();
-    return edit.left>=apply.right-1&&Math.abs(edit.top-apply.top)<2;
-  }),'Desktop Apply precedes the square buttons in the same row');
+  assert.equal(await desktopStockApply.getAttribute('data-inline-editor-mode'),'apply');
+  assert.equal(await stockZ2.locator('[data-stock-selected-action][data-stock-table-save]').count(),1,'Desktop Apply is the Editor in the same slot');
   stockMenu=await checkStockMenus(true);
   await stockMenu.locator('[data-stock-operation="order"]').click();
   await stockOrderQ.waitFor({state:'visible'});
@@ -7716,10 +7714,10 @@ try {
   assert.equal(await selectedStock.evaluate(node=>Boolean(node.closest('[data-v2-z-header]'))),true,'Apply is in the top toolbar');
   const mobileStockGeometry=()=>massZ2.evaluate(layer=>{
     const rect=selector=>{const r=layer.querySelector(selector)?.getBoundingClientRect();return r&&{top:r.top,bottom:r.bottom,width:r.width};};
-    return [rect('[data-stock-table-save]'),rect('[data-v2-z-dismiss]'),rect('.stock-selection-square-row')];
+    return [rect('[data-stock-table-save]'),rect('[data-v2-z-dismiss]'),rect('[data-inventory-add-item]')];
   });
   const expectedStockGeometry=([a,back,squares])=>a?.width&&back?.width&&squares?.width&&
-    Math.abs((a.top+a.bottom)-(back.top+back.bottom))<4&&squares.top>=a.bottom-1;
+    Math.abs((a.top+a.bottom)-(back.top+back.bottom))<4&&Math.abs((a.top+a.bottom)-(squares.top+squares.bottom))<4;
   let mobileStockRects=await mobileStockGeometry();
   for(let i=0;i<20&&!expectedStockGeometry(mobileStockRects);i++){
     await stockPhonePage.waitForTimeout(100);mobileStockRects=await mobileStockGeometry();
@@ -7742,7 +7740,7 @@ try {
   await stockSelection.getByRole('button',{name:'Краситель',exact:true}).click();
   await stockSelection.waitFor({state:'detached'});
   assert.deepEqual(bulkStockWrites,[[{itemId:'smoke-stock-a',patch:{category:'Краситель'}},{itemId:'smoke-stock-b',patch:{category:'Краситель'}}]]);
-  assert.ok(expectedStockGeometry(mobileStockRects),'Mobile Apply aligns with Back, square controls are below: '+JSON.stringify(mobileStockRects));
+  assert.ok(expectedStockGeometry(mobileStockRects),'Mobile Apply, Back and square actions stay in the same row: '+JSON.stringify(mobileStockRects));
   console.log('PASS: top Stock selection menu applies one criterion to both selected items using the existing Core batch');
   await massZ2.locator('[data-inventory-company-search]').fill('Тест');
   await massZ2.locator('[data-stock-item-check="smoke-stock-b"]').uncheck();

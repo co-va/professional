@@ -2927,9 +2927,12 @@ html.keyboard-open{--ui-order-end-clearance:var(--v2-z-body-section-gap,20px)}
 
 .v2-app--workspace [data-group-section-heading] .desktop-group-section-toggle{color:var(--desktop-table-system-ink)}
 
-.ui-header-actions[data-surface-actions-reserved]{min-height:var(--ui-button-height)}
 
-.v2-app--workspace [data-people-table-save][hidden]{display:none!important}
-.v2-app--workspace [data-people-desktop-toolbar] [data-people-table-save]:not(:disabled){
-  background:var(--desktop-h-secondary-ink);border-color:var(--desktop-h-secondary-ink);color:var(--desktop-table-header-ink)
+
+/* Bulk editors keep a stable slot inside the ordinary Z action row. */
+.ui-inline-editor-action-slot{display:inline-grid;flex:0 0 auto;align-items:center;justify-items:end}
+.ui-inline-editor-action-slot>*{grid-area:1/1}
+.ui-inline-editor-action-slot>.ui-inline-editor-action-measure{visibility:hidden;pointer-events:none}
+.v2-app--workspace .ui-inline-editor-action-slot>.ui-button:is([data-inline-editor-mode="apply"],[data-inline-editor-mode="save"]):not(:disabled){
+  background:var(--desktop-h-secondary-ink);color:var(--desktop-table-header-ink);border-color:var(--desktop-h-secondary-ink)
 }

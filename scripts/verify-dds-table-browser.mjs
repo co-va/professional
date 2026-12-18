@@ -440,18 +440,18 @@ try{
      renderPeople(document.querySelector('[data-v2-workspace-surface]'));
    });
    const people=groups.locator('[data-v2-workspace-surface]'),top=groups.locator('[data-v2-z-header-content]');
-   const action=top.locator('[data-people-table-save]');
+   const action=top.locator('[data-people-table-edit]');
+   await action.evaluate(node=>node.dataset.testOriginalControl='1');
    assert.equal(await people.locator('[data-people-count]').textContent(),'3');
-   assert.equal(await action.isVisible(),false,'Apply must not render before selecting contacts');
+   assert.equal(await action.getAttribute('aria-label'),'Редактор');
    const stationary=async()=>{
-     const parts=[top.locator('[data-people-header-apply-row]'),top.locator('[data-people-table-edit]'),top.locator('[data-people-search]'),people.locator('[data-people-count]')];
+     const parts=[top.locator('.ui-inline-editor-action-slot'),top.locator('[data-people-desktop-excel]'),top.locator('[data-people-search]'),people.locator('[data-people-count]')];
      const back=groups.locator('[data-v2-z-header]>[data-v2-z-dismiss]:visible');
      if(await back.count())parts.push(back);
      return Promise.all(parts.map(locator=>locator.boundingBox()));
    };
-   const beforeSelection=desktop?null:await stationary();
+   const beforeSelection=await stationary();
    const assertStationary=async()=>{
-     if(desktop)return;
      const after=await stationary();
      assert.equal(after.length,beforeSelection.length);
      for(const [index,box] of beforeSelection.entries())for(const key of ['x','y','width','height']){
@@ -459,23 +459,24 @@ try{
      }
    };
    if(!desktop){
-     assert.ok(beforeSelection[0].height>=35,'The empty action row keeps its height');
-     assert.ok(beforeSelection[0].y<beforeSelection[1].y&&beforeSelection[1].y<beforeSelection[2].y);
+     assert.ok(Math.abs(beforeSelection[0].y-beforeSelection[1].y)<=2&&beforeSelection[1].y<beforeSelection[2].y);
    }
    assert.equal(await groups.locator('[data-h-accessory] [data-people-count], [data-inline-editor-bulk]').count(),0);
    await people.locator('[data-people-select="p1"]').check();
    await assertStationary();
    await people.locator('[data-people-select="p1"]').uncheck();
    await assertStationary();
-   assert.equal(await action.isVisible(),false,'Deselecting the last contact hides Apply');
+   assert.equal(await action.getAttribute('aria-label'),'Редактор','The same button returns to Editor');
    await people.locator('[data-people-select="p1"]').check();
    await people.locator('[data-people-select="p3"]').check();
    assert.equal(await people.locator('[data-people-count]').textContent(),'3 / 2');
    await assertStationary();
    assert.equal(await action.textContent(),'Применить');
+   assert.equal(await action.getAttribute('data-test-original-control'),'1');
+   assert.equal(await top.locator('[data-people-table-edit]').count(),1);
    const appearance=await action.evaluate((el,desktop)=>{
      const probe=document.createElement('span');
-     probe.style.backgroundColor=desktop?'var(--desktop-h-secondary-ink)':'var(--surface-dark)';
+     probe.style.backgroundColor='var(--desktop-h-secondary-ink)';
      el.parentElement.append(probe);
      const expected=getComputedStyle(probe).backgroundColor;probe.remove();
      const rect=el.getBoundingClientRect(),range=document.createRange();range.selectNodeContents(el);
@@ -485,8 +486,8 @@ try{
    assert.ok(appearance.extra>8&&appearance.extra<48,'Apply fits its label, without stretching: '+JSON.stringify(appearance));
    if(!desktop){
      const y=async locator=>(await locator.boundingBox()).y;
-     assert.ok(await y(action)<await y(top.locator('[data-people-table-edit]')));
-     assert.ok(await y(top.locator('[data-people-table-edit]'))<await y(top.locator('[data-people-search]')));
+     assert.ok(Math.abs(await y(action)-await y(top.locator('[data-people-desktop-excel]')))<2);
+     assert.ok(await y(top.locator('[data-people-desktop-excel]'))<await y(top.locator('[data-people-search]')));
    }
    const before=peopleWrites.length;
    await action.click();
