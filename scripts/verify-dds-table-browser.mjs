@@ -252,10 +252,12 @@ try{
  await row(last).waitFor({state:'detached'});
  assert.equal(await groups.evaluate(()=>window.readGroups().length),2);
  await groups.setViewportSize({width:1280,height:900});
+ await groups.reload();
+ await groups.addStyleTag({content:actualCss});
  await groups.evaluate(async()=>{
-   document.querySelector('.inventory-classification-q').v2Close();
    const {openGroupTableEditor}=await import('/ui/groups/group-table-editor.js');
-   openGroupTableEditor({getGroups:()=>window.readGroups(),headerless:false});
+   const sheet=openGroupTableEditor({getGroups:()=>[{id:'desktop',name:'Группа',values:[]}],headerless:false});
+   if(!sheet)throw new Error('Desktop group editor failed to mount');
  });
  assert.equal(await groups.locator('.inventory-classification-q thead').count(),1);
  await groups.close();
