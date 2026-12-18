@@ -2,6 +2,12 @@ import { calculateSettlementPaymentState, financialMoney, normalizeStoredSettlem
 
 function key(value) { return String(value ?? '').trim(); }
 
+export function shouldShowPersonalAccount(account) {
+  return Boolean(account && (financialMoney(account.balance) > 0 || financialMoney(account.debtTotal) > 0
+    || (Array.isArray(account.movements) && account.movements.length > 0)
+    || (Array.isArray(account.debts) && account.debts.some(debt => financialMoney(debt.outstandingAmount) > 0))));
+}
+
 export function hasOpenVisitDebt(account) {
   return account?.debts?.some(debt => debt.sourceType === 'record'
     && (key(debt.sourceId) || key(debt.data?.paymentOperationId))

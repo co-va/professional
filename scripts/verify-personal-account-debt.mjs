@@ -6,7 +6,7 @@ assert.equal(shouldFinalizeRecordDebt({remaining:0,hasOpenDebt:true}),true,'Fina
 assert.equal(shouldFinalizeRecordDebt({remaining:0,hasOpenDebt:false}),false,'Normal full payments do not trigger account synchronization');
 assert.equal(shouldFinalizeRecordDebt({remaining:2000}),true,'Partial service payment records the amount still due');
 assert.equal(shouldFinalizeRecordDebt({prepayment:true,remaining:2000,hasOpenDebt:true}),false,'Advances do not finalize debt');
-import { canFinalizeCorrectedVisitDebt, excludeOrphanVisitDebtFromBalance, orphanVisitDebtCandidates, readVisitDebtProof, reconcileVisitDebts } from '../core/loyalty/personal-account/debt-reconciliation.js';
+import { canFinalizeCorrectedVisitDebt, excludeOrphanVisitDebtFromBalance, orphanVisitDebtCandidates, readVisitDebtProof, reconcileVisitDebts, shouldShowPersonalAccount } from '../core/loyalty/personal-account/debt-reconciliation.js';
 
 const visit = 'visit-1', owner = 'person-1';
 const account = { personKey: owner, memberKeys:['linked'], balance:100, debtTotal:3500, debts:[
@@ -60,4 +60,8 @@ assert.equal(excludeOrphanVisitDebtFromBalance(orphan,review,[{...paidVisit,due:
 assert.equal(excludeOrphanVisitDebtFromBalance(orphan,review,[paidVisit,{...paidVisit,recordId:'another'}]),orphan);
 assert.equal(excludeOrphanVisitDebtFromBalance(orphan,review,[]),orphan);
 assert.equal(orphanVisitDebtCandidates(orphan,{movements:new Map([['missing-18',eitherWallet]]),getRecord:()=>null}).length,0);
-console.log('PASS: verified same-visit and closed-history debt reconciliation preserves manual, partial, unresolved and refund cases.');
+assert.equal(shouldShowPersonalAccount({ hasActivity:true, balance:0, debtTotal:0, debts:[{outstandingAmount:0}], movements:[] }),false,'Closed debt alone is not account activity');
+assert.equal(shouldShowPersonalAccount({ balance:0, debtTotal:0, movements:[{amount:10}] }),true,'Actual movements keep zero-balance accounts available');
+assert.equal(shouldShowPersonalAccount({ balance:100, debtTotal:0 }),true);
+assert.equal(shouldShowPersonalAccount({ balance:0, debtTotal:100 }),true);
+console.log('PASS: verified debt handling and empty account visibility preserve real balances, open debts and account movements.');

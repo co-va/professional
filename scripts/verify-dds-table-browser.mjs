@@ -588,6 +588,7 @@ try{
  await groups.reload();
  await groups.addStyleTag({content:actualCss});
  const projected=await groups.evaluate(async visit=>{
+   globalThis.__PROFESSIONAL_API_BASE__='/api';
    const {hydratePeopleFromServer}=await import('/core/people/data.js');
    const {hydrateRecordStateFromServer}=await import('/core/record/data.js');
    const {loadPersonalAccount}=await import('/core/loyalty/personal-account/data.js');
@@ -596,9 +597,9 @@ try{
    hydrateRecordStateFromServer({records:[visit]});
    const snapshot=await loadPersonalAccount(visit.person.key);
    await openPersonalAccountForPerson(document.querySelector('[data-v2-workspace-surface]'),visit.person,snapshot);
-   return {total:snapshot.debtTotal,debtRows:snapshot.debts.length};
+   return {total:snapshot.debtTotal,debtRows:snapshot.debts.length,audit:snapshot.debtAudit?.length};
  },orphanVisit);
- assert.deepEqual(projected,{total:0,debtRows:0});
+ assert.deepEqual(projected,{total:0,debtRows:0,audit:1});
  assert.equal(await groups.locator('.loyalty-personal-account-q [data-personal-account-debt]').count(),0);
  console.log('PASS: a paid-only customer loses the orphan row and debt balance in the actual account screen');
  await groups.close();

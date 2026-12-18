@@ -54,8 +54,16 @@ function accountProjection(account, context) {
   const reconciled = reconcileVisitDebts(account, context);
   const candidates = orphanCandidates(reconciled, context);
   const proof = orphanProofs.get(orphanProofKey(account, candidates));
-  return proof && Date.now()-proof.checkedAt<30000
+  const visible = proof && Date.now()-proof.checkedAt<30000
     ? excludeOrphanVisitDebtFromBalance(reconciled, candidates, proof.history) : reconciled;
+  const active = new Set(visible.debts.filter(debt=>debt.outstandingAmount>0.009).map(debt=>debt.id));
+  const unknown = new Set(candidates.map(debt=>debt.id));
+  const debtAudit = account.debts.filter(debt => debt.id && debt.outstandingAmount>0.009
+    && (unknown.has(debt.id)||!active.has(debt.id))).map(debt => ({
+    id:debt.id, occurredAt:debt.occurredAt, amount:debt.outstandingAmount,
+    active:active.has(debt.id),
+  }));
+  return debtAudit.length ? { ...visible, debtAudit } : visible;
 }
 
 async function verifyOrphanHistories(rows, epoch) {
