@@ -470,6 +470,20 @@ try{
    await people.locator('[data-people-select="p1"]').check();
    await people.locator('[data-people-select="p3"]').check();
    assert.equal(await people.locator('[data-people-count]').textContent(),'3 / 2');
+   if(!desktop){
+     const result=await people.evaluate(root=>{
+       const list=root.querySelector('[data-people-list-host]');
+       const counter=root.querySelector('[data-people-count]');
+       const first=list.querySelector('.people-mobile-entry');
+       const spacer=document.createElement('div');spacer.style.height='1200px';list.append(spacer);
+       const top=counter.getBoundingClientRect().top,row=first.getBoundingClientRect().top;
+       list.scrollTop=180;
+       const result={scroll:list.scrollTop,shift:counter.getBoundingClientRect().top-top,rowShift:row-first.getBoundingClientRect().top,text:counter.textContent};
+       list.scrollTop=0;spacer.remove();
+       return result;
+     });
+     assert.ok(result.scroll>=170&&Math.abs(result.shift)<=1&&result.rowShift>=170&&result.text==='3 / 2',JSON.stringify(result));
+   }
    await assertStationary();
    assert.equal(await action.textContent(),'Применить');
    assert.equal(await action.getAttribute('data-test-original-control'),'1');

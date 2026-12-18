@@ -7674,6 +7674,19 @@ try {
     const select = procedureRow.locator('.service-table-check');
     await select.click();
     assert.equal(await count.textContent(),before.replace(/0$/,'1'));
+    if(viewport.width<768){
+      const scroll=await count.evaluate(counter=>{
+        const list=counter.parentElement.nextElementSibling;
+        const first=list.querySelector('[data-service-position="smoke-movement-procedure"]');
+        const spacer=document.createElement('div');spacer.style.height='1200px';list.append(spacer);
+        const top=counter.getBoundingClientRect().top,row=first.getBoundingClientRect().top;
+        list.scrollTop=180;
+        const result={scroll:list.scrollTop,shift:counter.getBoundingClientRect().top-top,rowShift:row-first.getBoundingClientRect().top,text:counter.textContent};
+        list.scrollTop=0;spacer.remove();
+        return result;
+      });
+      assert.ok(scroll.scroll>=170&&Math.abs(scroll.shift)<=1&&scroll.rowShift>=170&&scroll.text.endsWith('Выбрано: 1'),JSON.stringify(scroll));
+    }
     await select.click();
     assert.equal(await count.textContent(),before);
     await procedureRow.click();

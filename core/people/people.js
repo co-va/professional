@@ -1126,6 +1126,7 @@ function refreshPeopleList(root) {
   const visitIndex = root.peopleVisitIndex ||= buildPersonVisitIndex({ finance:root.peopleFinanceReady === true });
   const items = visiblePeople(root, visitIndex);
   const tableMode=desktop||peopleTableState(root).active;
+  host.toggleAttribute('data-v2-body-scrollport',!tableMode);
   const previousTable=tableMode?host.querySelector('.ui-data-table--compact'):null;
   const scrollLeft=previousTable?.scrollLeft||0,scrollTop=previousTable?.scrollTop||0;
   host.innerHTML = tableMode ? desktopPeopleTable(root,items,visitIndex,!desktop) : mobilePeopleList(root,items,query,visitIndex);

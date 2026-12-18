@@ -452,6 +452,9 @@ export function renderDesktopServiceCatalog(host,{root,toolbar,onChanged,state,k
         },onError:fail}));
       }
     }
+    // The inline editor already has its own scroll rail. In V2 view only
+    // the list scrolls, leaving the shared totals row directly above it.
+    if(!desktop)host.querySelector('[data-service-mobile-list]').toggleAttribute('data-v2-body-scrollport',!host.querySelector('[data-stock-mobile-table-scroll]'));
     toolbar.querySelector('[data-service-filter]')?.setAttribute('aria-pressed',String(filtersActive(st)));
     toolbar.querySelector('[data-service-sort]')?.setAttribute('aria-pressed',String(st.sort!=='manual'));
     syncSelection();
