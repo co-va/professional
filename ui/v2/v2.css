@@ -2906,9 +2906,6 @@ html.keyboard-open{--ui-order-end-clearance:var(--v2-z-body-section-gap,20px)}
 
 /* DDS uses the standard compact groups table on phones. */
 @media (max-width:767px), (max-height:599px){
- .v2-app--workspace [data-group-draft-direction]>.stock-inline-cell{flex:1;min-width:0}
- .v2-app--workspace [data-group-draft-direction]>.field{flex:1;min-width:0;margin:0}
- .v2-app--workspace [data-group-draft-direction]>.field>span:empty{display:none}
- .v2-app--workspace [data-group-draft-direction] .ui-select__control{height:var(--ui-compact-size);min-height:0;max-height:var(--ui-compact-size);font-size:13px;padding:0 12px 0 3px}
- .v2-app--workspace [data-group-draft-direction] .ui-select__chevron{right:2px}
 }
+
+.v2-app--workspace [data-group-directory] tr[data-group-row-color]>td{background:var(--table-level-bg);color:var(--table-level-ink)}
