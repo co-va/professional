@@ -1,6 +1,34 @@
 import { apiRequest, apiResponseJson as payload } from '../../auth.js';
+import { readFinanceState } from '../../finance/data.js';
+import { indexActiveDDSMovementsBySource } from '../../finance/read.js';
+import { loadFinanceState } from '../../runtime/auxiliary-state.js';
+import { hasOpenVisitDebt, reconcileVisitDebts } from './debt-reconciliation.js';
 
 let accounts = [];
+let financeReady = false;
+let accountEpoch = 0;
+if (typeof window !== 'undefined') window.addEventListener('professional:auth-logout', () => {
+  accounts = [];
+  financeReady = false;
+  accountEpoch += 1;
+});
+
+async function loadDebtFinance(rows, epoch) {
+  if (financeReady || !rows.some(hasOpenVisitDebt)) return;
+  try {
+    const snapshot = await loadFinanceState();
+    if (epoch === accountEpoch && Array.isArray(snapshot?.settlements) && Array.isArray(snapshot?.operations)) financeReady = true;
+  } catch {
+    // Keep the stored debt if the current ledger cannot be verified.
+  }
+}
+
+function reconciliationContext(rows) {
+  if (!financeReady || !rows.some(hasOpenVisitDebt)) return undefined;
+  const settlements = new Map(readFinanceState().settlements.filter(row => row.source.type === 'record')
+    .map(row => [row.source.id, row.settlement]));
+  return { settlements, movements: indexActiveDDSMovementsBySource('record') };
+}
 
 function clone(value) {
   return value == null ? value : JSON.parse(JSON.stringify(value));
@@ -48,35 +76,43 @@ function upsertAccount(value) {
   const index = accounts.findIndex((item) => item.personKey === account.personKey);
   if (index >= 0) accounts[index] = account;
   else accounts.push(account);
-  return clone(account);
+  return clone(reconcileVisitDebts(account, reconciliationContext([account])));
 }
 
 export function getPersonalAccounts() {
-  return accounts.map((item) => clone(item));
+  const context = reconciliationContext(accounts);
+  return accounts.map((item) => clone(reconcileVisitDebts(item, context)));
 }
 
 export function getCachedPersonalAccount(personKey = '') {
   const key = text(personKey);
   const account = accounts.find((item) => item.personKey === key) || null;
-  return clone(account);
+  return account ? clone(reconcileVisitDebts(account, reconciliationContext([account]))) : null;
 }
 
 export async function loadPersonalAccounts() {
+  const epoch = accountEpoch;
   const response = await apiRequest('/loyalty/personal-accounts');
   if (response.status >= 500) throw new Error(`Сервер временно недоступен (HTTP ${response.status})`);
   const values = await payload(response, 'Не удалось загрузить Личные счета');
-  accounts = list(values).map(normalizeAccount).filter((item) => item.personKey);
+  if (epoch !== accountEpoch) return [];
+  const normalized = list(values).map(normalizeAccount).filter((item) => item.personKey);
+  await loadDebtFinance(normalized, epoch);
+  if (epoch !== accountEpoch) return [];
+  accounts = normalized;
   return getPersonalAccounts();
 }
 
 export async function loadPersonalAccount(personKey = '') {
   const key = text(personKey);
   if (!key) return null;
+  const epoch = accountEpoch;
   const value = await payload(
     await apiRequest(`/loyalty/personal-accounts/person/${encodeURIComponent(key)}`),
     'Не удалось загрузить Личный счёт',
   );
-  return upsertAccount(value);
+  await loadDebtFinance([normalizeAccount(value)], epoch);
+  return epoch === accountEpoch ? upsertAccount(value) : null;
 }
 
 export async function updatePersonalAccountSettings(personKey = '', settings = {}) {

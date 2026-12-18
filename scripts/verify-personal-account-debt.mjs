@@ -1,0 +1,28 @@
+import assert from 'node:assert/strict';
+import { calculateSettlement } from '../core/finance/rules.js';
+import { reconcileVisitDebts } from '../core/loyalty/personal-account/debt-reconciliation.js';
+
+const visit = 'visit-1', owner = 'person-1';
+const account = { personKey: owner, memberKeys:['linked'], balance:100, debtTotal:3500, debts:[
+  {sourceType:'record',sourceId:visit,outstandingAmount:2000,status:'open'},
+  {sourceType:'record',sourceId:'visit-2',outstandingAmount:1000,status:'open'},
+  {sourceType:'manual',sourceId:'manual-1',outstandingAmount:500,status:'open'},
+]};
+const settlements = new Map([[visit,calculateSettlement([{sourceType:'service',sourceId:'service-1',price:9000,basePrice:9000,baseAmount:9000,quantity:1}])]]);
+assert.equal(settlements.get(visit).planTotal,9000);
+const payment=(serviceAmount, person=owner)=>({status:'completed',movementType:'income',incomeType:'payment',person:{key:person},serviceAmount,total:serviceAmount});
+const eitherWallet = [payment(7000),payment(2000,'linked')];
+const check=rows=>reconcileVisitDebts(account,{settlements,movements:new Map([[visit,rows]])});
+const settled=check(eitherWallet);
+assert.equal(settled.debtTotal,1500);
+assert.deepEqual(settled.debts.map(x=>x.outstandingAmount),[0,1000,500]);
+assert.equal(settled.balance,100);
+assert.equal(account.debts[0].outstandingAmount,2000);
+assert.equal(check([{...payment(9000),allocations:[{amount:7000},{amount:2000}]}]).debtTotal,1500);
+assert.equal(check([payment(7000),{...payment(2000),status:'cancelled'}]),account);
+assert.equal(check([payment(9000,'different-person')]),account);
+assert.equal(check([{...payment(9000),incomeType:'manual'}]),account);
+assert.equal(check([...eitherWallet,{status:'completed',movementType:'expense',expenseType:'refund',serviceAmount:1,total:1}]),account);
+assert.equal(check([{ ...payment(7000),total:9000,tips:2000 }]),account);
+assert.equal(reconcileVisitDebts(account),account);
+console.log('PASS: personal-account debt closes only against verified full payment of the same visit; separate debts, partials and refunds stay.');
