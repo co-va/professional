@@ -241,13 +241,11 @@ function debtList(account, items = []) {
   }));
 }
 
-async function openDebtVisitHistory(root, account, debt) {
-  const title = 'История визитов';
-  const layer = mountModal(root, modal('<div data-personal-debt-visits aria-live="polite">Загрузка…</div>', {
-    title, variant: 'q', surface: 'app', className: 'personal-account-debt-history',
-  }));
+async function showDebtVisitHistory(layer, account, debt) {
   const host = layer?.querySelector('[data-personal-debt-visits]');
-  if (!host) return;
+  if (!host || !host.hidden) return;
+  host.hidden = false;
+  host.textContent = 'Загрузка…';
   try {
     const { getCurrentPersonHistory, getPersonHistory } = await import('../../people/history.js');
     let partial = false;
@@ -301,19 +299,20 @@ function openVisitDebtDetails(root, account, debt, onSaved) {
     ...(visit ? [
       { label: 'Начало визита', value: debtVisitDate(visit) || 'Не подтверждено' },
       { label: 'Долг за услугу с', value: debtServiceDate(visit) || 'Не подтверждено' },
-    ] : [{ label: 'Связь с визитом', value: 'Связанная запись не найдена' }]),
+    ] : [{ label: 'Статус', value: 'Связанная запись не найдена' }]),
     { label: 'Дата проводки', value: shortDateTime(debt.occurredAt, '—') },
     ...(proof && !proof.payerUnverified ? [
       { label: 'Сумма по записи', value: money(proof.planTotal) },
       { label: 'Оплачено за вычетом возвратов', value: money(proof.paidTotal) },
       { label: 'К оплате по записи', value: money(proof.remaining) },
-    ] : [
+    ] : visit ? [
       { label: 'Сверка', value: proof?.payerUnverified ? 'Связь плательщика с записью не подтверждена' : 'Не удалось сверить платёж с записью' },
-    ]),
+    ] : []),
     { label: canSettle ? 'Долг в Личном счёте' : 'Сумма на сверке', value: money(debt.outstandingAmount) },
   ];
   const layer = mountModal(root, modal('<div class="modal-title"><h2>Задолженность</h2></div>'+
-    readOnlyReceipt({ groups: [entries] }) + actionBlock(
+    readOnlyReceipt({ groups: [entries] }) +
+    '<div data-personal-debt-visits aria-live="polite" hidden></div>' + actionBlock(
       (visit ? button('Открыть запись', { variant: 'primary', data: 'data-personal-debt-open-record' }) : '')+
       (canSettle ? button('Погасить', { variant: 'secondary', data: 'data-personal-debt-pay' })
         : button('История визитов', { variant: visit ? 'secondary' : 'primary', data: 'data-personal-debt-visit-history' })),
@@ -331,8 +330,9 @@ function openVisitDebtDetails(root, account, debt, onSaved) {
       openNotice({ title: 'Запись', message: String(error?.message || 'Не удалось открыть запись.') });
     }
   });
-  layer?.querySelector('[data-personal-debt-visit-history]')?.addEventListener('click', () => {
-    void openDebtVisitHistory(layer, account, debt);
+  layer?.querySelector('[data-personal-debt-visit-history]')?.addEventListener('click', event => {
+    event.currentTarget.hidden = true;
+    void showDebtVisitHistory(layer, account, debt);
   });
   layer?.querySelector('[data-personal-debt-pay]')?.addEventListener('click', () => {
     layer.v2Close?.();

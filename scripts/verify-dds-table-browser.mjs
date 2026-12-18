@@ -567,7 +567,7 @@ try{
  assert.equal(await debtTrace.locator('[data-personal-debt-open-record]').count(),0);
  assert.equal(await debtTrace.locator('[data-personal-debt-pay]').count(),0,'Unlinked debt cannot open a new payment');
  await debtTrace.getByRole('button',{name:'История визитов'}).click();
- const visitHistory=groups.locator('.personal-account-debt-history');
+ const visitHistory=debtTrace.locator('[data-personal-debt-visits]');
  await visitHistory.getByText('17.11.26 19:00',{exact:true}).waitFor();
  assert.equal(await groups.locator('[data-personal-account-debt-form]').count(),0);
  console.log('PASS: debt trace distinguishes posting and service dates; unlinked debt shows read-only client history, not a repayment action');
