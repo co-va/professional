@@ -156,4 +156,90 @@ try{
  console.log('PASS: common read-only tables across Clients, Finance, Programs and picker/document contexts; inline editors remain separate');
  await canonical.close();
  console.log('PASS: shared compact table row stockGeometry, palette and vertical alignment on both viewports; no local movement table styling');
+
+ // Exercise the same editor used by stock and mobile DDS, with isolated data.
+ const groups=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:1});
+ await groups.route('https://groups.test/**',async route=>{
+   const path=new URL(route.request().url()).pathname;
+   if(path==='/')return route.fulfill({contentType:'text/html',body:'<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><div class="v2-app--workspace"></div>'});
+   if(!/^\/[\w/.-]+\.js$/.test(path)||path.includes('..'))return route.abort();
+   try{return await route.fulfill({contentType:'text/javascript',body:await readFile(new URL('..'+path,import.meta.url),'utf8')});}
+   catch{return route.abort();}
+ });
+ await groups.goto('https://groups.test/');
+ await groups.addStyleTag({content:actualCss});
+ await groups.evaluate(async()=>{
+   const {openGroupTableEditor}=await import('/ui/groups/group-table-editor.js');
+   let rows=[
+     {id:'system',name:'Оказание услуг',locked:true,values:[{id:'payment',name:'Оплата услуг',locked:true}]},
+     {id:'empty',name:'Инструменты',values:[]},
+   ];
+   let serial=0;
+   const update=(group,patch)=>{rows=rows.map(g=>g.id===group.id?{...g,...patch}:g);return rows;};
+   window.readGroups=()=>rows;
+   const q=openGroupTableEditor({
+     getGroups:()=>rows,headerless:true,toolsClass:'ui-table-totals',
+     canEditGroup:g=>!g.locked,canEditValue:v=>!v.locked,
+     defaultColor:g=>g.color||'#DCE5EC',
+     draftOptions:g=>g?[{value:'owner',label:'Приход'}]:[{value:'IN',label:'Приход'},{value:'OUT',label:'Расход',default:true}],
+     createGroup:async(name,color,direction)=>{rows=[...rows,{id:'group-'+(++serial),name,color,direction,values:[]}];return rows;},
+     updateGroup:async(g,name,color)=>update(g,{name,...(color?{color}:{})}),
+     createValue:async(g,name,owner)=>update(g,{values:[...g.values,{id:'value-'+(++serial),name,owner}]}),
+     updateValue:async(g,v,name)=>update(g,{values:g.values.map(x=>x.id===v.id?{...x,name}:x)}),
+     updateColor:async(g,color)=>update(g,{color}),
+     deleteValue:async(g,v)=>update(g,{values:g.values.filter(x=>x.id!==v.id)}),
+     deleteGroup:async(g)=>{rows=rows.filter(x=>x.id!==g.id);return rows;},
+     removeMessage:()=> 'Операции останутся в истории.',
+   });
+   if(!q)throw new Error('Group editor failed to mount');
+ });
+ const q=groups.locator('.inventory-classification-q');
+ const row=id=>q.locator('tr').filter({has:groups.locator('[data-criterion-disclosure="'+id+'"]')});
+ const add=id=>q.locator('[data-criterion-add-value="'+id+'"]');
+ const save=q.locator('[data-inventory-group-save]');
+ const remove=async(target)=>{
+   await target.click();
+   await groups.locator('[data-service-group-confirm-delete]').click();
+ };
+ assert.equal(await q.locator('[data-inventory-criteria-table] thead').count(),0);
+ await q.locator('[data-criterion-disclosure="empty"] summary').click();
+ await add('empty').click();
+ await q.getByRole('textbox',{name:'Значение',exact:true}).fill('Ножницы');
+ await save.click();
+ await q.getByRole('textbox',{name:'Значение',exact:true}).waitFor();
+ assert.equal(await groups.evaluate(()=>window.readGroups()[1].values[0].name),'Ножницы');
+ await q.locator('[data-criterion-disclosure="system"] summary').click();
+ assert.equal(await row('system').locator('[data-criterion-input],[data-criterion-remove]').count(),0);
+ assert.equal(await q.getByText('Оплата услуг',{exact:true}).isVisible(),true);
+ await add('system').click();
+ await q.getByRole('textbox',{name:'Значение',exact:true}).first().fill('Дополнительное');
+ // Draft must stay in the same Q; editing never opens a form sheet.
+ assert.equal(await groups.locator('[data-v2-x]').count(),0);
+ await save.click();
+ await q.getByRole('textbox',{name:'Значение',exact:true}).first().waitFor();
+ assert.equal(await groups.evaluate(()=>window.readGroups()[0].values[1].owner),'owner');
+ await q.getByRole('textbox',{name:'Значение',exact:true}).first().fill('Дополнение');
+ await save.click();
+ await q.getByRole('textbox',{name:'Значение',exact:true}).first().waitFor();
+ assert.equal(await groups.evaluate(()=>window.readGroups()[0].values[1].name),'Дополнение');
+ await remove(q.locator('[data-criterion-remove]').first());
+ await q.getByText('Оплата услуг',{exact:true}).waitFor();
+ assert.deepEqual(await groups.evaluate(()=>window.readGroups()[0].values.map(v=>v.name)),['Оплата услуг']);
+ await row('empty').getByRole('textbox',{name:'Наименование',exact:true}).fill('Инструменты и техника');
+ await q.locator('[data-criterion-color="empty"]').click();
+ const color=groups.locator('[data-shared-color-option]').nth(1);
+ const selected=await color.getAttribute('data-shared-color-option');
+ await color.click();
+ await save.click();
+ assert.deepEqual(await groups.evaluate(()=>({name:window.readGroups()[1].name,color:window.readGroups()[1].color})),{name:'Инструменты и техника',color:selected});
+ await q.locator('[data-inventory-group-add]').click();
+ await q.getByRole('textbox',{name:'Наименование',exact:true}).last().fill('Курсы');
+ await save.click();
+ assert.equal(await groups.evaluate(()=>window.readGroups().at(-1).direction),'OUT');
+ const last=await groups.evaluate(()=>window.readGroups().at(-1).id);
+ await remove(row(last).locator('[data-criterion-remove]'));
+ await row(last).waitFor({state:'detached'});
+ assert.equal(await groups.evaluate(()=>window.readGroups().length),2);
+ await groups.close();
+ console.log('PASS: shared mobile group editor, headerless; inline create/rename/color/delete, empty and system group rules');
 }finally{await browser.close();}

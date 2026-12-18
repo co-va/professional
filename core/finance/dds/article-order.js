@@ -55,3 +55,23 @@ export function orderDDSArticleRows(rows,catalog,order=[]){
  return rows.map((row,index)=>({row,index})).sort((a,b)=>
   (rank.get(a.row.articleId)??Number.MAX_SAFE_INTEGER)-(rank.get(b.row.articleId)??Number.MAX_SAFE_INTEGER)||a.index-b.index).map(x=>x.row);
 }
+
+ // Finance articles have no color column in Core. Keep color alongside the
+ // other account-scoped presentation preferences, never in the ledger.
+ function readColors(){
+   const id=key();
+   if(!id)return {};
+   const v=JSON.parse(localStorage.getItem(id+':colors')||'{}');
+   return v&&typeof v==='object'&&!Array.isArray(v)?v:{};
+ }
+ const validColor=color=>color==='none'||/^#[0-9A-F]{6}$/i.test(color||'');
+ export function readArticleColor(articleId){
+   try{const c=readColors()[articleId];return validColor(c)?c:'';}catch{return '';}
+ }
+ export function saveArticleColor(articleId,color){
+   const id=key();
+   if(!id)throw Error('Профиль ещё не загружен.');
+   if(!articleId||!validColor(color))throw Error('Некорректный цвет группы.');
+   const next={...readColors(),[articleId]:color};
+   localStorage.setItem(id+':colors',JSON.stringify(next));
+ }
