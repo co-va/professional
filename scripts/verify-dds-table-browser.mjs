@@ -161,7 +161,7 @@ try{
  const groups=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:1});
  await groups.route('https://groups.test/**',async route=>{
    const path=new URL(route.request().url()).pathname;
-   if(path==='/')return route.fulfill({contentType:'text/html',body:'<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><div class="v2-app--workspace"></div>'});
+   if(path==='/')return route.fulfill({contentType:'text/html',body:'<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><div class="app-shell">'+shell+'</div>'});
    if(!/^\/[\w/.-]+\.js$/.test(path)||path.includes('..'))return route.abort();
    try{return await route.fulfill({contentType:'text/javascript',body:await readFile(new URL('..'+path,import.meta.url),'utf8')});}
    catch{return route.abort();}
