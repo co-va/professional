@@ -159,13 +159,18 @@ try{
 
  // Exercise the same editor used by stock and mobile DDS, with isolated data.
  const groups=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:1});
- const serviceWrites=[];
+ const serviceWrites=[],peopleWrites=[];
  await groups.route('https://groups.test/**',async route=>{
    const path=new URL(route.request().url()).pathname;
    if(path==='/api/auxiliary-state/products'&&route.request().method()==='PUT'){
      const payload=route.request().postDataJSON();serviceWrites.push(payload.value);
      return route.fulfill({json:{ok:true}});
    }
+   if(path.startsWith('/api/business-state/people/')&&route.request().method()==='PUT'){
+     const payload=route.request().postDataJSON();peopleWrites.push(payload.person);
+     return route.fulfill({json:{ok:true}});
+   }
+   if(path.startsWith('/api/'))return route.fulfill({json:[]});
    if(path==='/')return route.fulfill({contentType:'text/html',body:'<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><div class="app-shell">'+shell+'</div>'});
    if(!/^\/[\w/.-]+\.js$/.test(path)||path.includes('..'))return route.abort();
    try{return await route.fulfill({contentType:'text/javascript',body:await readFile(new URL('..'+path,import.meta.url),'utf8')});}
@@ -417,6 +422,52 @@ try{
    assert.deepEqual(snapshot.find(entry=>entry.id==='__stock:sample__').groupValues,{t:'existing-value'});
  }
  console.log('PASS: real Service groups edit inline on phone and desktop; acknowledged create and values, desktop section move and color, existing assignments untouched');
+
+ // Contacts use the stock-style header action: a menu stages edits, and only
+ // the subsequently revealed Save calls the existing Person persistence.
+ for(const desktop of [false,true]){
+   await groups.setViewportSize({width:desktop?1280:390,height:900});
+   await groups.reload();
+   await groups.addStyleTag({content:actualCss});
+   await groups.evaluate(async()=>{
+     globalThis.__PROFESSIONAL_API_BASE__='/api';
+     const {setBusinessServerReady}=await import('/core/business-persistence.js');
+     const {hydratePeopleFromServer,getPeople}=await import('/core/people/data.js');
+     const {renderPeople}=await import('/core/people/people.js');
+     setBusinessServerReady(true);
+     hydratePeopleFromServer([{key:'p1',name:'Алена',gender:'male'},{key:'p2',name:'Борис',gender:'male'},{key:'p3',name:'Вера',gender:'male'}]);
+     window.readPeople=getPeople;
+     renderPeople(document.querySelector('[data-v2-workspace-surface]'));
+   });
+   const people=groups.locator('[data-v2-workspace-surface]'),top=groups.locator('[data-v2-z-header-content]');
+   const action=top.locator('[data-people-table-save]');
+   assert.equal(await people.locator('[data-people-count]').textContent(),'3');
+   assert.equal(await groups.locator('[data-h-accessory] [data-people-count], [data-inline-editor-bulk]').count(),0);
+   await people.locator('[data-people-select="p1"]').check();
+   await people.locator('[data-people-select="p3"]').check();
+   assert.equal(await people.locator('[data-people-count]').textContent(),'3 / 2');
+   assert.equal(await action.textContent(),'Применить');
+   if(!desktop){
+     const y=async locator=>(await locator.boundingBox()).y;
+     assert.ok(await y(action)<await y(top.locator('[data-people-table-edit]')));
+     assert.ok(await y(top.locator('[data-people-table-edit]'))<await y(top.locator('[data-people-search]')));
+   }
+   const before=peopleWrites.length;
+   await action.click();
+   const menu=groups.locator('[data-people-selection-menu]');
+   await menu.getByRole('button',{name:'Изменить характеристику'}).click();
+   await menu.getByRole('button',{name:'Пол',exact:true}).click();
+   await menu.getByRole('button',{name:'Женский',exact:true}).click();
+   await groups.waitForFunction(()=>document.querySelector('[data-people-table-save]')?.textContent==='Сохранить');
+   assert.equal(peopleWrites.length,before);
+   assert.ok(await people.locator('[data-people-table-editing]').isVisible());
+   assert.equal(await groups.locator('[data-inline-editor-actions]').count(),0);
+   await action.click();
+   await groups.waitForFunction(()=>document.querySelector('[data-people-table-save]')?.textContent==='Применить');
+   assert.deepEqual(peopleWrites.slice(before).map(p=>[p.key,p.gender]),[['p1','female'],['p3','female']]);
+   assert.equal(await groups.evaluate(()=>window.readPeople().find(p=>p.key==='p2').gender),'male');
+ }
+ console.log('PASS: Contacts use one stock-style header action, pinned count, staged bulk changes and save only selected contacts at both widths');
  await groups.close();
  console.log('PASS: shared group editor; iPhone without column headings, Desktop with headings; inline create/rename/color/delete and system protection');
 }finally{await browser.close();}

@@ -2926,3 +2926,5 @@ html.keyboard-open{--ui-order-end-clearance:var(--v2-z-body-section-gap,20px)}
 .v2-app--workspace [data-dds-mobile-history] [data-finance-history-row]{display:block;width:100%;text-align:left;background:transparent;border:0;color:inherit;padding:0}
 
 .v2-app--workspace [data-group-section-heading] .desktop-group-section-toggle{color:var(--desktop-table-system-ink)}
+
+.v2-app--workspace [data-people-header-apply-row]:has(>[data-v2-z-back-in-toolbar]){justify-content:space-between}
