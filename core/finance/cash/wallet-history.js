@@ -478,7 +478,9 @@ export function openWalletExportConfirmation(root,wallet,rows,{onBusy=()=>{},exp
   if(!rows.length)return null;
   const payload=walletExportRows(rows,wallet);
   const title='Выгрузка';
-  const markup='<div class="modal-title"><h2>'+title+'</h2><p>Количество операций: '+rows.length+' · '+escapeHtml(money(sum(rows)))+'</p><p>Выгрузить в Excel?</p></div>'
+  const markup='<div class="modal-title"><h2>'+title+'</h2></div>'
+    +'<div class="ui-table-totals" data-table-totals-align="edges"><output>Операций: '+rows.length+'</output><output>'+escapeHtml(money(sum(rows)))+'</output></div>'
+    +'<p>Выгрузить в Excel?</p>'
     +'<div class="modal-actions">'
     +button('Отмена',{variant:'secondary',data:'data-wallet-export-cancel data-modal-autofocus'})
     +button('Выгрузить',{variant:'primary',data:'data-wallet-export-confirm'})

@@ -1999,7 +1999,7 @@ async function openSelectedCatalogCards(company, rows, onLinked = () => {}, sugg
   try { await loadInventory({ preferRecent: true }); }
   catch (error) { openNotice({ title: 'Остатки', message: errText(error) }); return; }
   const menu = mountModal(document.body, modal(
-    list({
+    '<div class="ui-table-totals" data-table-totals-align="start"><output>Выбрано: '+rows.length+'</output></div>'+list({
       className: 'ui-list--dense',
       items: [
         { title: 'Создать складскую единицу', interactive: true,
@@ -2008,7 +2008,7 @@ async function openSelectedCatalogCards(company, rows, onLinked = () => {}, sugg
           data: 'data-company-use-existing', aria: 'Выбрать существующую карточку' },
       ],
     }),
-    { title: 'Создать карточку · ' + rows.length + ' поз.', variant: 'q', surface: 'app' },
+    { title: 'Создать карточку', variant: 'q', surface: 'app' },
   ));
   if (!menu) return;
 
