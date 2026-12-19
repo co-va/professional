@@ -1,6 +1,7 @@
 import { apiRequest, apiResponseJson, getAuthToken } from '../auth.js';
 import { hasPublishedCardLayout } from '../card-appearance-templates.js';
 import { depositCardAppearance, depositCardScope } from '../loyalty/deposit/card-presentation.js';
+import { loyaltyCardAppearance, loyaltyCardScope } from '../loyalty/card-presentation.js';
 import { profileCardAppearance, workplaceCardAppearance } from '../profile/card-presentation.js';
 
 const list = (value) => Array.isArray(value) ? value : [];
@@ -11,7 +12,9 @@ export function createdCardViews(profileState, loyalty) {
   const profile = profileState?.profile;
   const storedViews = list(loyalty?.cardAppearanceTemplates);
   const hasCommon = (scope) => storedViews.some((view) => view?.scope === scope && hasPublishedCardLayout(view.appearance));
+  const personalAccountScope = loyaltyCardScope('personal-account');
   return {
+    ...(hasCommon(personalAccountScope) ? {} : { personalAccount: loyaltyCardAppearance('personal-account') }),
     ...(profile && !hasPublishedCardLayout(profile.cardAppearance)
       ? { profile: profileCardAppearance(profile) } : {}),
     workplaces: hasCommon('workplace') ? [] : list(profileState?.workplaces)
@@ -39,7 +42,7 @@ export function publishCreatedCardViews() {
     const [profile, loyalty] = await Promise.all([read('/profile'), read('/auxiliary-state/card-views')]);
     if (getAuthToken() !== token || !profile || !loyalty) return null;
     const views = createdCardViews(profile, loyalty);
-    if (!views.profile && !views.workplaces.length && !views.depositPrograms.length) return null;
+    if (!views.personalAccount && !views.profile && !views.workplaces.length && !views.depositPrograms.length) return null;
     const step = 100;
     const batches = Math.max(1, Math.ceil(Math.max(views.workplaces.length, views.depositPrograms.length) / step));
     let last = null;
@@ -47,6 +50,7 @@ export function publishCreatedCardViews() {
       if (getAuthToken() !== token) return null;
       const response = await apiRequest('/auxiliary-state/card-views/initialize', {
         method: 'POST', body: JSON.stringify({
+          ...(i === 0 && views.personalAccount ? { personalAccount: views.personalAccount } : {}),
           ...(i === 0 && views.profile ? { profile: views.profile } : {}),
           workplaces: views.workplaces.slice(i * step, (i + 1) * step),
           depositPrograms: views.depositPrograms.slice(i * step, (i + 1) * step),
