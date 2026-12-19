@@ -1,3 +1,5 @@
+import { profileCardAppearance } from './card-presentation.js';
+import { hasPublishedCardLayout } from '../card-appearance-templates.js';
 import { cropPercent as cropPosition } from '../../ui/utils/values.js';
 import { apiRequest, apiResponseJson as responseJson } from '../../core/auth.js';
 import { normalizePhoneForStorage } from '../../core/phone/index.js';
@@ -110,6 +112,7 @@ export function getProfile() {
 export async function saveProfile(profile) {
   requireServerReady();
   const normalized = normalizeProfile(profile);
+  if (!hasPublishedCardLayout(normalized.cardAppearance)) normalized.cardAppearance = profileCardAppearance(normalized);
   const response = await apiRequest('/profile', {
     method: 'PUT',
     body: JSON.stringify({ profile: normalized, customProfessions: customProfessionsState }),

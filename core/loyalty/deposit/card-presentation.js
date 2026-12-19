@@ -1,5 +1,5 @@
-import { normalizeEntityCardAppearance, remapEntityCardAppearanceFields, entityCardDefaultRows, hasConfiguredEntityCardAppearance } from '../../../ui/ui.js';
-import { getCardAppearanceTemplate } from '../../card-appearance-templates.js';
+import { normalizeEntityCardAppearance, remapEntityCardAppearanceFields, entityCardDefaultRows } from '../../../ui/ui.js';
+import { getCardAppearanceTemplate, hasPublishedCardLayout } from '../../card-appearance-templates.js';
 import { depositFundingProgress } from './funding-progress.js';
 export { depositFundingProgress };
 
@@ -48,9 +48,9 @@ export function depositCardScope() {
 }
 
 export function depositCardAppearance(program = {}) {
-  if (hasConfiguredEntityCardAppearance(program.cardAppearance)) return remapEntityCardAppearanceFields(program.cardAppearance, {metaLeft:'benefit',metaRight:'nominal'});
+  if (hasPublishedCardLayout(program.cardAppearance)) return remapEntityCardAppearanceFields(program.cardAppearance, {metaLeft:'benefit',metaRight:'nominal'});
   const template = getCardAppearanceTemplate(SCOPE);
-  if (hasConfiguredEntityCardAppearance(template?.appearance)) return remapEntityCardAppearanceFields(template.appearance, {metaLeft:'benefit',metaRight:'nominal'});
+  if (hasPublishedCardLayout(template?.appearance)) return remapEntityCardAppearanceFields(template.appearance, {metaLeft:'benefit',metaRight:'nominal'});
   return normalizeEntityCardAppearance({
     lines: entityCardDefaultRows([
       { row: 1, field: 'uei', bold: true },
@@ -64,11 +64,14 @@ export function depositCardAppearance(program = {}) {
 }
 
 export function depositCardPhoto(program = {}) {
+  if (hasPublishedCardLayout(program.cardAppearance)) return String(program.photo ?? '');
   return String(program.photo ?? getCardAppearanceTemplate(SCOPE)?.photo ?? '');
 }
 
 export function depositCardPhotoPosition(program = {}) {
-  return String(program.photoPosition || getCardAppearanceTemplate(SCOPE)?.photoPosition || '50% 50%');
+  if (hasPublishedCardLayout(program.cardAppearance) || program.photo != null)
+    return String(program.photoPosition || '50% 50%');
+  return String(getCardAppearanceTemplate(SCOPE)?.photoPosition || '50% 50%');
 }
 
 // One status label for the Deposit program and its assigned Person card.

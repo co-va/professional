@@ -1,3 +1,5 @@
+import { workplaceCardAppearance } from '../card-presentation.js';
+import { getCardAppearanceTemplate, hasPublishedCardLayout } from '../../card-appearance-templates.js';
 import { cropPercent as cropPosition } from '../../../ui/utils/values.js';
 import { apiRequest, apiResponseJson as responseJson } from '../../../core/auth.js';
 import { normalizePhoneForStorage } from '../../../core/phone/index.js';
@@ -147,6 +149,9 @@ export async function upsertWorkplace(workplace) {
   requireServerReady();
   const item = normalizeWorkplace(workplace);
   if (!item.key) throw new Error('Не удалось определить рабочее пространство');
+  if (!workplacesState.some((value) => value.key === item.key) && !hasPublishedCardLayout(item.cardAppearance) && !hasPublishedCardLayout(getCardAppearanceTemplate('workplace')?.appearance)) {
+    item.cardAppearance = workplaceCardAppearance(item);
+  }
   const response = await apiRequest(`/profile/workplaces/${encodeURIComponent(item.key)}`, {
     method: 'PUT',
     body: JSON.stringify(item),

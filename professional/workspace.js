@@ -865,6 +865,9 @@ export async function renderAuthenticated(account = authenticatedAccount) {
   renderWorkspace();
   startRegularPlatformNotices();
   startProfessionalPresence();
+  void import('../core/runtime/publish-created-card-views.js')
+    .then(({ publishCreatedCardViews }) => publishCreatedCardViews())
+    .catch(() => undefined);
 }
 
 window.addEventListener('professional:auth-logout', () => {
