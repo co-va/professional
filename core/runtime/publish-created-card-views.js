@@ -1,3 +1,4 @@
+import { hasConfiguredEntityCardAppearance } from '../../ui/ui.js';
 import { apiRequest, apiResponseJson, getAuthToken } from '../auth.js';
 import { hasPublishedCardLayout } from '../card-appearance-templates.js';
 import { depositCardAppearance, depositCardScope } from '../loyalty/deposit/card-presentation.js';
@@ -13,8 +14,9 @@ export function createdCardViews(profileState, loyalty) {
   const storedViews = list(loyalty?.cardAppearanceTemplates);
   const hasCommon = (scope) => storedViews.some((view) => view?.scope === scope && hasPublishedCardLayout(view.appearance));
   const personalAccountScope = loyaltyCardScope('personal-account');
+  const personalView = storedViews.find((view) => view?.scope === personalAccountScope);
   return {
-    ...(hasCommon(personalAccountScope) ? {} : { personalAccount: loyaltyCardAppearance('personal-account') }),
+    ...(hasConfiguredEntityCardAppearance(personalView?.appearance) ? {} : { personalAccount: loyaltyCardAppearance('personal-account') }),
     ...(profile && !hasPublishedCardLayout(profile.cardAppearance)
       ? { profile: profileCardAppearance(profile) } : {}),
     workplaces: hasCommon('workplace') ? [] : list(profileState?.workplaces)
