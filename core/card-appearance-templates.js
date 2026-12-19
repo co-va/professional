@@ -78,6 +78,13 @@ export function getCardAppearanceTemplates() {
   return clone(templatesState);
 }
 
+// An authored view can intentionally have no text. Determine presence from
+// the stored shape, not from whether one of its cells names a field.
+export function hasPublishedCardLayout(appearance) {
+  return Array.isArray(appearance?.lines) || Boolean(appearance?.gradient
+    && typeof appearance.gradient === 'object' && !Array.isArray(appearance.gradient));
+}
+
 export function getCardAppearanceTemplate(scope = '') {
   const key = String(scope || '').trim();
   const item = templatesState.find((value) => value.scope === key);

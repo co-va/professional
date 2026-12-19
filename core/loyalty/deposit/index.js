@@ -655,6 +655,9 @@ export async function openCreateProgramQ(root, onSaved = () => {}, sourceProgram
       const now = new Date().toISOString();
       const program = {
         ...(sourceProgram || {}),
+        cardAppearance: depositCardAppearance(sourceProgram || {}),
+        photo: depositCardPhoto(sourceProgram || {}),
+        photoPosition: depositCardPhotoPosition(sourceProgram || {}),
         id,
         name: values.name,
         amount,
