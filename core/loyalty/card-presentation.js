@@ -1,5 +1,5 @@
 import { normalizeEntityCardAppearance, remapEntityCardAppearanceFields, entityCardDefaultRows, hasConfiguredEntityCardAppearance } from '../../ui/ui.js';
-import { getCardAppearanceTemplate, hasPublishedCardLayout } from '../card-appearance-templates.js';
+import { getCardAppearanceTemplate } from '../card-appearance-templates.js';
 
 const TYPES = {
   'personal-account': { scope: 'loyalty-personal-account', label: 'Личный счёт' },
@@ -32,18 +32,15 @@ export function loyaltyProgramCardScope(type = '', programId = '') {
 }
 
 function appearanceTemplate(type, programId) {
-  const common = getCardAppearanceTemplate(loyaltyCardScope(type));
-  if (!programId || type === 'personal-account') return common;
-  const program = getCardAppearanceTemplate(loyaltyProgramCardScope(type, programId));
-  return hasPublishedCardLayout(program?.appearance) ? program : common;
+  return getCardAppearanceTemplate(loyaltyProgramCardScope(type, programId)) || getCardAppearanceTemplate(loyaltyCardScope(type));
 }
 
 export function loyaltyCardAppearance(type = '', programId = '') {
-  const personal = type === 'personal-account';
   const template = appearanceTemplate(type, programId);
-  if (personal ? hasConfiguredEntityCardAppearance(template?.appearance) : hasPublishedCardLayout(template?.appearance)) {
-    return personal ? remapEntityCardAppearanceFields(template.appearance, {metaLeft:'amountLabel',metaRight:'currentAmount'}) : normalizeEntityCardAppearance(template.appearance);
+  if (hasConfiguredEntityCardAppearance(template?.appearance)) {
+    return type === 'personal-account' ? remapEntityCardAppearanceFields(template.appearance, {metaLeft:'amountLabel',metaRight:'currentAmount'}) : normalizeEntityCardAppearance(template.appearance);
   }
+  const personal = type === 'personal-account';
   return normalizeEntityCardAppearance({
     lines: entityCardDefaultRows([
       { row: 1, field: 'uei', bold: true },
