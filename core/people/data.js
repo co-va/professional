@@ -236,6 +236,26 @@ export function savePeople(people = [], { retryKeys = new Set() } = {}) {
   }
 }
 
+// A confirmed deletion is a server transaction, not a local people-list diff.
+export async function commitPersonChainDeletion(keyValue) {
+  const key = String(keyValue || '').trim();
+  const token = getAuthToken();
+  if (!key || !token || !isBusinessServerReady()) throw new Error('Нет соединения с сервером. Клиент не удалён.');
+  await flushBusinessPersistence();
+  if (getAuthToken() !== token) throw new Error('Сеанс изменился. Откройте контакты заново.');
+  const response = await apiRequest(`/business-state/people/${encodeURIComponent(key)}/chain`, {
+    method: 'DELETE', timeoutMs: 65000,
+  });
+  const result = await response.json().catch(() => null);
+  if (!response.ok || !Number.isInteger(result?.deleted)) throw new Error(result?.message || 'Сервер не подтвердил удаление клиента.');
+  if (getAuthToken() !== token) return false;
+  const [{loadBusinessState}, {refreshFinanceState}] = await Promise.all([
+    import('../runtime/business-state.js'), import('../finance/index.js'),
+  ]);
+  const refreshed = await Promise.allSettled([loadBusinessState({refresh:true}), refreshFinanceState()]);
+  return refreshed.every(item => item.status === 'fulfilled');
+}
+
 // Manual creation uses the existing Person endpoint and applies only the server ACK.
 // Never submit the whole people snapshot for a single new contact.
 export async function commitNewPerson(person) {
