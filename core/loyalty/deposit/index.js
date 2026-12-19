@@ -1358,10 +1358,16 @@ function assignedDepositFields(deposit) {
   return fields;
 }
 
-function personDepositCard(deposit, { interactive = true, summary = false } = {}) {
+function personDepositCard(deposit, { interactive = true, summary = false, showBalance = false } = {}) {
   const program = getDepositPrograms().find(item => String(item.id) === String(deposit?.programId)) || {};
   const appearance = depositCardAppearance(program);
   const fields = assignedDepositFields(deposit);
+  if (showBalance && !appearance.lines.some(row => Object.values(row.cells).some(cell => cell.field === 'balance'))) {
+    // Journal needs the live balance even if the configured card shows only the nominal.
+    const bottom = appearance.lines.at(-1).cells;
+    const column = ['right', 'center', 'left'].find(key => !bottom[key].field) || 'right';
+    bottom[column] = { ...bottom[column], field: 'balance', bold: true, align: column };
+  }
   return entityVisualCard({
     appearance,
     fields,
@@ -1391,7 +1397,7 @@ export function getPersonLoyaltyCards(person = {}, { refresh = true, surface = '
     cards: deposits.map(deposit => {
       const id = String(deposit.depositId || deposit.id || '');
       return {
-        key: 'deposit:' + id, markup: personDepositCard(deposit),
+        key: 'deposit:' + id, markup: personDepositCard(deposit, { showBalance: inRecord }),
         detail: {
           title: deposit.programName || 'Депозит',
           open: (root, currentPerson, onChanged) =>
