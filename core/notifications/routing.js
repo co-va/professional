@@ -31,6 +31,7 @@ export async function saveNotificationRouting(eventType, input = {}) {
   }
   if (input.titleTemplate !== undefined) body.titleTemplate = input.titleTemplate;
   if (input.bodyTemplate !== undefined) body.bodyTemplate = input.bodyTemplate;
+  if (input.reminderMinutes !== undefined) body.reminderMinutes = input.reminderMinutes;
 
   return payload(await apiRequest(`/notifications/routing/${encodeURIComponent(eventType)}`, {
     method: 'PUT',
