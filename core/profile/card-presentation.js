@@ -1,5 +1,5 @@
-import { normalizeEntityCardAppearance, entityCardDefaultRows, hasConfiguredEntityCardAppearance } from '../../ui/ui.js';
-import { getCardAppearanceTemplate } from '../../core/card-appearance-templates.js';
+import { normalizeEntityCardAppearance, entityCardDefaultRows } from '../../ui/ui.js';
+import { getCardAppearanceTemplate, hasPublishedCardLayout } from '../../core/card-appearance-templates.js';
 
 function firstOf(value, key) {
   return String(Array.isArray(value?.[key]) ? (value[key][0] || '') : '');
@@ -70,7 +70,7 @@ export function workplaceCardFields(workplace = {}, profile = {}) {
 }
 
 export function profileCardAppearance(profile = {}) {
-  if(hasConfiguredEntityCardAppearance(profile.cardAppearance)) return normalizeEntityCardAppearance(profile.cardAppearance);
+  if(hasPublishedCardLayout(profile.cardAppearance)) return normalizeEntityCardAppearance(profile.cardAppearance);
   return normalizeEntityCardAppearance({
     lines:entityCardDefaultRows([
       {row:1,field:'workTime',column:'right',align:'right',size:'m'},
@@ -83,9 +83,9 @@ export function profileCardAppearance(profile = {}) {
 }
 
 export function workplaceCardAppearance(workplace = {}) {
-  if(hasConfiguredEntityCardAppearance(workplace.cardAppearance)) return normalizeEntityCardAppearance(workplace.cardAppearance);
+  if(hasPublishedCardLayout(workplace.cardAppearance)) return normalizeEntityCardAppearance(workplace.cardAppearance);
   const template=getCardAppearanceTemplate('workplace');
-  if(hasConfiguredEntityCardAppearance(template?.appearance)) return normalizeEntityCardAppearance(template.appearance);
+  if(hasPublishedCardLayout(template?.appearance)) return normalizeEntityCardAppearance(template.appearance);
   return normalizeEntityCardAppearance({
     lines:entityCardDefaultRows([
       {row:1,field:'workTime',column:'right',align:'right',size:'m'},

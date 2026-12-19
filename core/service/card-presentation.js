@@ -1,5 +1,5 @@
-import { costListParts, durationText, normalizeEntityCardAppearance, entityCardDefaultRows, hasConfiguredEntityCardAppearance } from '../../ui/ui.js';
-import { getCardAppearanceTemplate } from '../../core/card-appearance-templates.js';
+import { costListParts, durationText, normalizeEntityCardAppearance, entityCardDefaultRows } from '../../ui/ui.js';
+import { getCardAppearanceTemplate, hasPublishedCardLayout } from '../../core/card-appearance-templates.js';
 
 function money(value = 0) {
   return `${new Intl.NumberFormat('ru-RU').format(Number(value || 0))} ₽`;
@@ -25,9 +25,9 @@ export function procedureCardFields(procedure = {}, stats = {}) {
 }
 
 export function procedureCardAppearance(procedure = {}) {
-  if (hasConfiguredEntityCardAppearance(procedure.cardAppearance)) return normalizeEntityCardAppearance(procedure.cardAppearance);
+  if (hasPublishedCardLayout(procedure.cardAppearance)) return normalizeEntityCardAppearance(procedure.cardAppearance);
   const template = getCardAppearanceTemplate('procedure');
-  if (hasConfiguredEntityCardAppearance(template?.appearance)) return normalizeEntityCardAppearance(template.appearance);
+  if (hasPublishedCardLayout(template?.appearance)) return normalizeEntityCardAppearance(template.appearance);
   return normalizeEntityCardAppearance({
     lines: entityCardDefaultRows([
       { row: 1, field: 'duration', column:'right', align: 'right' },
@@ -56,9 +56,9 @@ export function productCardFields(product = {}, stats = {}) {
 }
 
 export function productCardAppearance(product = {}) {
-  if (hasConfiguredEntityCardAppearance(product.cardAppearance)) return normalizeEntityCardAppearance(product.cardAppearance);
+  if (hasPublishedCardLayout(product.cardAppearance)) return normalizeEntityCardAppearance(product.cardAppearance);
   const template = getCardAppearanceTemplate('product');
-  if (hasConfiguredEntityCardAppearance(template?.appearance)) return normalizeEntityCardAppearance(template.appearance);
+  if (hasPublishedCardLayout(template?.appearance)) return normalizeEntityCardAppearance(template.appearance);
   return normalizeEntityCardAppearance({
     lines: entityCardDefaultRows([
       { row: 1, field: 'cost', column:'right', align: 'right' },
