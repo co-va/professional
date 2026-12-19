@@ -2,7 +2,7 @@ import { normalizeStringList as normalizeStrings } from '../../ui/utils/values.j
 import { normalizePhoneForStorage, phonesMatch } from '../phone/index.js';
 import { apiRequest, getAuthToken } from '../auth.js';
 import { getMembers, getUEI } from '../uei.js';
-import { flushBusinessPersistence, isBusinessServerReady, queuePersonDelete, queuePersonUpsert } from '../business-persistence.js';
+import { flushBusinessPersistence, isBusinessServerReady, queuePersonUpsert } from '../business-persistence.js';
 import { getTags } from '../../settings/tags/data.js';
 import { getDepositInstances, getPersonDepositPriceConditions } from '../loyalty/deposit/data.js';
 import { describePriceConditionConflict, resolvePersonPriceCondition } from '../loyalty/price-condition.js';
@@ -223,11 +223,12 @@ export function savePeople(people = [], { retryKeys = new Set() } = {}) {
     assertPersonalPricePercentAvailable(next.person, previousByKey.get(key)?.person || null);
   }
 
+  // A list save only updates contacts. Removal always goes through the confirmed action.
+  for (const [key] of previousByKey) {
+    if (!nextByKey.has(key)) throw new Error('Для удаления клиента используйте «Удалить».');
+  }
   peopleState = clone(normalized);
 
-  for (const [key] of previousByKey) {
-    if (!nextByKey.has(key)) void queuePersonDelete(key);
-  }
   for (const [key, next] of nextByKey) {
     const before = previousByKey.get(key);
     if (retryKeys.has(key) || !before || before.position !== next.position || JSON.stringify(before.person) !== JSON.stringify(next.person)) {

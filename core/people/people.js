@@ -2024,7 +2024,7 @@ function savePersonData(root, key) {
 }
 
 function confirmDelete(root, person, onDeleted) {
-  const layer = mountModal(root, modal(`<div class="modal-title"><h2>Удалить?</h2><p>${escapeHtml(name(person))}: визиты, депозиты, платежи, долги и история будут удалены.</p></div>
+  const layer = mountModal(root, modal(`<div class="modal-title"><h2>Удалить?</h2><p>${escapeHtml(name(person))}: визиты, депозиты, платежи, долги и история будут удалены. Восстановить данные нельзя.</p></div>
     <p class="form-error" data-person-delete-error role="status" hidden></p>
     <div class="modal-actions">
       ${button('Удалить', { variant: 'critical', data: 'data-confirm-delete' })}

@@ -180,12 +180,6 @@ export function queuePersonUpsert(person, position = 0) {
   }, 'Не удалось сохранить человека на сервере');
 }
 
-export function queuePersonDelete(key) {
-  const id = String(key || '').trim();
-  if (!id) return Promise.resolve();
-  return enqueue(`/business-state/people/${encodeURIComponent(id)}`, { method: 'DELETE' }, 'Не удалось удалить человека на сервере');
-}
-
 export function queueUEIStore(uei) {
   return enqueue('/business-state/uei', {
     method: 'PUT',
