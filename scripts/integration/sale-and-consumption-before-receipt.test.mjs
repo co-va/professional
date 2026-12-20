@@ -82,3 +82,27 @@ test('sale and consumption can precede receipt; payment and stock stay atomic',a
  assert.equal(await db.financeOperation.count({where:{tenantId,sourceId:saleId,kind:'refund'}}),1);
  } finally {await db.$disconnect();}
 });
+
+test('stocktake records ten units from a zero balance without a receipt and leaves uncounted items alone',async()=>{
+ const db=new PrismaService();
+ const inv=new InventoryService(db,new FinanceService(db,null),new InventoryCriteriaService(db));
+ try {
+   const tenant=await db.tenant.create({data:{name:'Synthetic stocktake'}});
+   const tenantId=tenant.id, itemId='stocktake-counted', untouched='stocktake-untouched';
+   await db.inventoryItem.createMany({data:[
+     {tenantId,itemId,name:'Counted',position:1,unit:'шт.',receiptUnit:'шт.'},
+     {tenantId,itemId:untouched,name:'Not counted',position:2,unit:'шт.',receiptUnit:'шт.'},
+   ]});
+   const stock=await inv.createMovement(tenantId,{kind:'ADJUSTMENT',sourceType:'inventory-count',
+     lines:[{itemId,quantity:10,expectedQuantity:0,actualQuantity:10}],
+   });
+   assert.equal(stock.items.find(item=>item.itemId===itemId).balance,10);
+   assert.equal(stock.items.find(item=>item.itemId===untouched).balance,0);
+   const documents=await db.inventoryMovement.findMany({where:{tenantId},include:{lines:true}});
+   assert.equal(documents.length,1);
+   const [document]=documents;
+   assert.deepEqual([document.kind,document.sourceType,document.lines.length],['ADJUSTMENT','inventory-count',1]);
+   assert.deepEqual([document.lines[0].direction,Number(document.lines[0].expectedQuantity),Number(document.lines[0].actualQuantity)],['IN',0,10]);
+   assert.equal(await db.financeOperation.count({where:{tenantId}}),0);
+ } finally {await db.$disconnect();}
+});
