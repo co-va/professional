@@ -1694,6 +1694,8 @@ function openStockTableAudit(root,{ids=[],manufacturer='',scope=STOCK_VIEW.stora
     count.setAttribute('aria-label','Всего позиций: '+items.length+'; выбрано: '+selected.size);
     setText(recount,recountText([...byId.keys()]));
     save.hidden=!hasDraft();save.disabled=edit.busy||!hasDraft();
+    setText(save,edit.busy?'Сохранение…':'Сохранить');
+    save.setAttribute('aria-busy',String(edit.busy));
     tools.querySelectorAll('input,button').forEach(node=>node.disabled=edit.busy);
     note.disabled=edit.busy;
     host.querySelectorAll('input,button').forEach(node=>node.disabled=edit.busy);

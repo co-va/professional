@@ -106,3 +106,24 @@ test('stocktake records ten units from a zero balance without a receipt and leav
    assert.equal(await db.financeOperation.count({where:{tenantId}}),0);
  } finally {await db.$disconnect();}
 });
+
+test('whole-warehouse stocktake saves one document for 500 counted positions',async()=>{
+ const db=new PrismaService();
+ const inv=new InventoryService(db,new FinanceService(db,null),new InventoryCriteriaService(db));
+ try {
+   const tenant=await db.tenant.create({data:{name:'Synthetic full stocktake'}});
+   const tenantId=tenant.id, untouched='full-stocktake-untouched';
+   const items=Array.from({length:500},(_,index)=>({tenantId,itemId:'full-stocktake-'+index,
+     name:'Counted '+index,position:index+1,unit:'шт.',receiptUnit:'шт.'}));
+   await db.inventoryItem.createMany({data:[...items,{...items[0],itemId:untouched,position:501}]});
+   const stock=await inv.createMovement(tenantId,{kind:'ADJUSTMENT',sourceType:'inventory-count',
+     lines:items.map(({itemId},index)=>({itemId,quantity:index+1,expectedQuantity:0,actualQuantity:index+1})),
+   });
+   const balances=new Map(stock.items.map(row=>[row.itemId,row.balance]));
+   for(const [{itemId},index] of items.map((item,i)=>[item,i]))assert.equal(balances.get(itemId),index+1);
+   assert.equal(balances.get(untouched),0);
+   const documents=await db.inventoryMovement.findMany({where:{tenantId},include:{_count:{select:{lines:true}}}});
+   assert.deepEqual(documents.map(row=>[row.kind,row.sourceType,row._count.lines]),[['ADJUSTMENT','inventory-count',500]]);
+   assert.equal(await db.financeOperation.count({where:{tenantId}}),0);
+ } finally {await db.$disconnect();}
+});
