@@ -1,5 +1,19 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { planPhysicalMovement } from '../../backend/inventory/physical-movement-plan.mjs';
+
+// A stocktake can recover a negative book balance. The database compares
+// expectedQuantity to the signed ledger before writing the movement.
+const bookBalance = -120;
+const physicalInput = {kind:'ADJUSTMENT',rows:[{itemId:'audit',quantity:120,expectedQuantity:bookBalance,
+  actualQuantity:0,expectedContainerCount:null,actualContainerCount:0}],items:[{itemId:'audit',unit:'г',containerCount:null}]};
+const [recount] = planPhysicalMovement(physicalInput).lines;
+assert.equal(recount.expectedQuantity,bookBalance,'Preserve the expected signed ledger balance for the transaction guard');
+assert.equal(bookBalance + recount.quantity,0);
+assert.deepEqual([recount.direction,recount.actualQuantity,recount.nextContainers],['IN',0,0]);
+assert.throws(()=>planPhysicalMovement({...physicalInput,rows:[{...physicalInput.rows[0],expectedQuantity:'invalid'}]}),
+  /Некорректный учётный остаток/);
+
 
 import {canonicalInventoryUnit,movementDocumentUnit,receiptDocumentQuantity,writeOffDocumentLine} from '../../core/inventory/stock-movement-quantity.js';
 const inventory=readFileSync('core/inventory/inventory.js','utf8');
