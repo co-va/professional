@@ -97,7 +97,7 @@ function reminderRowMarkup(minutes = null) {
 
 function timingHeader(label) {
   return `<div class="notification-editor-heading"><strong>${label}</strong>
-    ${notificationBellButton('data-notification-timing-toggle aria-expanded="true"','Настройки времени уведомления')}
+    ${notificationBellButton('data-notification-timing-toggle aria-expanded="false"','Настройки времени уведомления')}
   </div>`;
 }
 
@@ -117,7 +117,7 @@ function notificationTimingMarkup(event, policy) {
     const unit = minutes > 0 ? [1440,60,1].find(value => minutes % value === 0) : 1;
     return `<div class="form-grid" data-notification-delay>
       ${timingHeader('Когда отправить')}
-      <div data-notification-timing-fields><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">
+      <div data-notification-timing-fields hidden><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">
         ${field({label:'Через',name:'delayAmount',type:'number',inputmode:'numeric',min:0,step:1,value:minutes/unit,data:'aria-label="Задержка после события"'})}
         ${select({label:'Единица',name:'delayUnit',value:unit,options:REMINDER_UNITS})}
       </div>
@@ -126,7 +126,7 @@ function notificationTimingMarkup(event, policy) {
   }
   return `<div class="form-grid" data-booking-reminders>
     ${timingHeader('Напоминать до визита')}
-    <div data-notification-timing-fields>
+    <div data-notification-timing-fields hidden>
       <div class="form-grid" data-booking-reminder-rows>${policy.reminderMinutes.map(reminderRowMarkup).join('')}</div>
       ${compactButton({ kind: 'add', data: 'data-booking-reminder-add', aria: 'Добавить время напоминания' })}
     </div>
