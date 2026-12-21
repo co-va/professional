@@ -1,6 +1,6 @@
 import { getNotificationDeliveryLog } from '../../core/notifications/routing.js';
 import { button, dataTable, emptyState, escapeHtml, field, modal, mountModal, select } from '../../ui/ui.js';
-import { HISTORY_ICON } from '../../ui/buttons/index.js';
+import { compactButton, HISTORY_ICON } from '../../ui/buttons/index.js';
 
 // Same outline geometry as the appointment reminder control in User.
 export const NOTIFICATION_BELL = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 6-3 6-3 8h18c0-2-3-2-3-8Zm-8 12a2 2 0 0 0 4 0"/></svg>';
@@ -87,89 +87,128 @@ export function deliveryReportTable(rows = []) {
   }).replace('<caption>', '<caption class="sr-only">');
 }
 
-function deliveryReportMarkup() {
-  return '<div class="form-grid" data-delivery-log>'+
-    '<form class="form-grid" data-delivery-log-filters role="search">'+
-      field({label:'Поиск',name:'q',type:'search',placeholder:'Клиент или уведомление',maxlength:100})+
-      '<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">'+
-        select({label:'Канал',name:'channel',options:options(CHANNELS,'Все каналы')})+
-        select({label:'Статус',name:'status',options:options(STATUSES,'Все статусы')})+
-      '</div>'+
-    '</form>'+
-    '<div data-delivery-log-status role="status" aria-live="polite"></div>'+
-    '<div data-delivery-log-table data-v2-layer-gesture-ignore style="min-width:0;max-width:100%"></div>'+
-    button('Показать ещё',{data:'data-delivery-log-next hidden',variant:'outline'})+
-  '</div>';
+
+const REPORT_SORTS = [['newest','Сначала новые'],['oldest','Сначала старые']];
+
+function deliveryReportQuery() {
+  return `<form class="ui-header-query" role="search" data-delivery-log-query>
+    <div class="ui-search-field">${field({name:'q',type:'search',placeholder:'Поиск',autocomplete:'off',maxlength:100,data:'data-delivery-log-search aria-label="Поиск по журналу уведомлений"'})}</div>
+    ${compactButton({kind:'filter',data:'data-delivery-log-filter title="Фильтр" aria-haspopup="dialog" aria-pressed="false"',aria:'Фильтр'})}
+    ${compactButton({kind:'sort',data:'data-delivery-log-sort title="Сортировка" aria-haspopup="dialog" aria-pressed="false"',aria:'Сортировка'})}
+  </form>`;
+}
+
+function openDeliveryFilters(anchor,state,refresh) {
+  const fields = () => '<div class="form-grid">'
+    +select({label:'Канал',name:'channel',value:state.channel,options:options(CHANNELS,'Все каналы')})
+    +select({label:'Статус',name:'status',value:state.status,options:options(STATUSES,'Все статусы')})
+    +'</div>';
+  const popup=mountModal(anchor,modal('<div data-delivery-filter-fields>'+fields()+'</div>'
+    +'<div class="modal-actions" data-people-filter-actions'+(state.channel || state.status ? '' : ' hidden')+'>'
+    +button('Сбросить',{variant:'secondary',data:'data-people-filter-action data-delivery-filter-reset'})+'</div>',
+    {title:'Фильтр',variant:'x',surface:'app',className:'people-action-popup people-filter-popup'}));
+  if(!popup)return;
+  const actions=popup.querySelector('[data-people-filter-actions]');
+  popup.addEventListener('change',event=>{
+    const name=event.target?.name;
+    if(name!=='channel' && name!=='status')return;
+    state[name]=event.target.value;
+    actions.hidden=!(state.channel || state.status);
+    refresh();
+  });
+  popup.querySelector('[data-delivery-filter-reset]').addEventListener('click',()=>{
+    state.channel='';state.status='';
+    popup.querySelector('[data-delivery-filter-fields]').innerHTML=fields();
+    actions.hidden=true;refresh();
+  });
+}
+
+function openDeliverySort(anchor,state,refresh) {
+  const markup='<div class="people-action-menu">'+REPORT_SORTS.map(([value,label])=>
+    button(label,{variant:'secondary',data:`data-delivery-sort-choice="${value}" aria-pressed="${value===state.sort}"`})).join('')+'</div>';
+  const popup=mountModal(anchor,modal(markup,{title:'Сортировка',variant:'x',surface:'app',xRole:'action',className:'people-action-popup people-sort-popup'}));
+  popup?.querySelectorAll('[data-delivery-sort-choice]').forEach(control=>control.addEventListener('click',()=>{
+    const sort=control.dataset.deliverySortChoice;
+    popup.v2Close?.();
+    if(sort===state.sort)return;
+    state.sort=sort;refresh();
+  }));
 }
 
 export function openDeliveryReport() {
-  const layer = mountModal(document.body,modal(deliveryReportMarkup(),{title:'Журнал доставки уведомлений',variant:'q'}));
-  if (!layer) return null;
-  const form = layer.querySelector('[data-delivery-log-filters]');
-  const table = layer.querySelector('[data-delivery-log-table]');
-  const next = layer.querySelector('[data-delivery-log-next]');
-  const status = layer.querySelector('[data-delivery-log-status]');
-  let rows = [], cursor = '', request = 0, pending = false, changeTimer = 0;
+  const content='<div data-delivery-log>'
+    +'<div data-delivery-log-status role="status" aria-live="polite"></div>'
+    +'<div data-delivery-log-table data-v2-layer-gesture-ignore style="min-width:0;max-width:100%"></div>'
+    +'<div class="modal-actions" data-delivery-log-pagination></div></div>';
+  const layer=mountModal(document.body,modal(content,{title:'Журнал доставки уведомлений',variant:'q',surface:'app'}));
+  if(!layer)return null;
+  layer.querySelector('[data-v2-q-header-content]').insertAdjacentHTML('beforeend',deliveryReportQuery());
+  const form=layer.querySelector('[data-delivery-log-query]');
+  const search=layer.querySelector('[data-delivery-log-search]');
+  const filterControl=layer.querySelector('[data-delivery-log-filter]');
+  const sortControl=layer.querySelector('[data-delivery-log-sort]');
+  const table=layer.querySelector('[data-delivery-log-table]');
+  const pagination=layer.querySelector('[data-delivery-log-pagination]');
+  const status=layer.querySelector('[data-delivery-log-status]');
+  const state={channel:'',status:'',sort:'newest'};
+  let rows=[], cursor='', request=0, pending=false, changeTimer=0;
 
-  async function load({reset = false} = {}) {
-    if (!layer.isConnected || (!reset && (pending || !cursor))) return;
-    if (reset) {
-      rows = [];
-      cursor = '';
-      table.innerHTML = '';
-    }
-    const token = ++request;
-    const filters = new FormData(form);
-    const usedCursor = cursor;
-    const q = String(filters.get('q') || '').trim();
-    const channel = String(filters.get('channel') || '');
-    const filterStatus = String(filters.get('status') || '');
-    pending = true;
-    next.disabled = true;
-    next.hidden = !cursor;
-    status.textContent = 'Загрузка…';
+  async function load({reset=false}={}) {
+    if(!layer.isConnected || (!reset && (pending || !cursor)))return;
+    if(reset){rows=[];cursor='';table.replaceChildren();}
+    const token=++request;
+    const usedCursor=cursor;
+    const q=search.value.trim();
+    const filters={...state};
+    pending=true;
+    pagination.replaceChildren();
+    status.textContent='Загрузка…';
     try {
-      const result = await getNotificationDeliveryLog({cursor:usedCursor,q,channel,status:filterStatus});
-      if (token !== request || !layer.isConnected) return;
-      if (!Array.isArray(result?.items)) throw new Error('Сервер не вернул журнал доставки.');
-      const seen = new Set(rows.map(row=>String(row.id || '')));
-      for (const row of result.items) {
-        const id = String(row?.id || '');
-        if (!id || seen.has(id)) continue;
-        seen.add(id);
-        rows.push(row);
+      const result=await getNotificationDeliveryLog({cursor:usedCursor,q,...filters});
+      if(token!==request || !layer.isConnected)return;
+      if(!Array.isArray(result?.items))throw new Error('Сервер не вернул журнал доставки.');
+      const seen=new Set(rows.map(row=>String(row.id || '')));
+      for(const row of result.items){
+        const id=String(row?.id || '');
+        if(!id || seen.has(id))continue;
+        seen.add(id);rows.push(row);
       }
-      cursor = typeof result.nextCursor === 'string' && result.nextCursor !== usedCursor ? result.nextCursor : '';
-      table.innerHTML = rows.length ? deliveryReportTable(rows)
-        : emptyState(q || channel || filterStatus ? 'Ничего не найдено' : 'Пока нет уведомлений',
-          q || channel || filterStatus ? 'Измените запрос или фильтр.' : 'Здесь появятся запланированные и отправленные уведомления.');
-      status.textContent = '';
-    } catch {
-      if (token !== request || !layer.isConnected) return;
-      status.innerHTML = 'Не удалось загрузить журнал. '+button('Повторить',{data:'data-delivery-log-retry',variant:'outline'});
-      status.querySelector('[data-delivery-log-retry]')?.addEventListener('click',()=>void load({reset}));
+      cursor=typeof result.nextCursor==='string' && result.nextCursor!==usedCursor ? result.nextCursor : '';
+      table.innerHTML=rows.length ? deliveryReportTable(rows)
+        : emptyState(q || filters.channel || filters.status ? 'Ничего не найдено' : 'Пока нет уведомлений',
+          q || filters.channel || filters.status ? 'Измените запрос или фильтр.' : 'Здесь появятся запланированные и отправленные уведомления.');
+      status.textContent='';
+      if(cursor){
+        pagination.innerHTML=button('Показать ещё',{data:'data-delivery-log-next',variant:'secondary'});
+        pagination.querySelector('[data-delivery-log-next]').addEventListener('click',()=>void load());
+      }
+    } catch(error) {
+      if(token!==request || !layer.isConnected)return;
+      const message=error.status===404 ? 'Этот сервер пока не поддерживает журнал уведомлений.'
+        : error.status===403 ? 'Журнал уведомлений доступен владельцу.'
+          : 'Не удалось загрузить журнал.';
+      status.innerHTML='<p class="form-error">'+escapeHtml(message)+'</p>'
+        +button('Повторить',{data:'data-delivery-log-retry',variant:'secondary'});
+      status.querySelector('[data-delivery-log-retry]').addEventListener('click',()=>void load({reset}));
     } finally {
-      if (token === request && layer.isConnected) {
-        pending = false;
-        next.disabled = false;
-        next.hidden = !cursor;
-      }
+      if(token===request && layer.isConnected)pending=false;
     }
   }
 
+  const refresh=()=>{
+    clearTimeout(changeTimer);
+    filterControl.setAttribute('aria-pressed',String(Boolean(state.channel || state.status)));
+    sortControl.setAttribute('aria-pressed',String(state.sort!=='newest'));
+    void load({reset:true});
+  };
   form.addEventListener('input',()=>{
     clearTimeout(changeTimer);
-    ++request; pending = true;
-    cursor = '';
-    next.hidden = true;
-    changeTimer = setTimeout(()=>void load({reset:true}),250);
+    ++request;pending=true;pagination.replaceChildren();
+    changeTimer=setTimeout(refresh,250);
   });
-  form.addEventListener('submit',event=>{
-    event.preventDefault();
-    clearTimeout(changeTimer);
-    void load({reset:true});
-  });
-  next.addEventListener('click',()=>void load());
-  void load({reset:true});
+  form.addEventListener('submit',event=>{event.preventDefault();refresh();});
+  filterControl.addEventListener('click',()=>openDeliveryFilters(filterControl,state,refresh));
+  sortControl.addEventListener('click',()=>openDeliverySort(sortControl,state,refresh));
+  refresh();
   return layer;
 }
