@@ -31,6 +31,7 @@ import {
   workspaceHeaderContext,
 } from '../../ui/ui.js';
 import { messageBubble } from '../../ui/chat/index.js';
+import { notificationBellButton, deliveryReportButton, openDeliveryReport } from './delivery-report.js';
 import { createTableGroupDisclosure, syncTableGroupVisibility } from '../../ui/page/page.js';
 
 const EXTERNAL_CHANNEL_OPTIONS = Object.freeze([
@@ -60,10 +61,150 @@ function text(value = '') {
   return String(value ?? '').trim();
 }
 
+const BOOKING_REMINDER = 'booking.reminder';
+const DEFAULT_BOOKING_REMINDER_MINUTES = Object.freeze([1440, 180, 60]);
+const MAX_BOOKING_REMINDERS = 10;
+const MAX_REMINDER_MINUTES = 525600;
+const REMINDER_UNITS = Object.freeze([
+  { value: '1', label: 'Минуты' },
+  { value: '60', label: 'Часы' },
+  { value: '1440', label: 'Дни' },
+]);
+
+function validReminderMinutes(values) {
+  return Array.isArray(values) && values.length > 0 && values.length <= MAX_BOOKING_REMINDERS
+    && values.every(value => Number.isInteger(value) && value >= 1 && value <= MAX_REMINDER_MINUTES)
+    && new Set(values).size === values.length;
+}
+
+function reminderMinutesFromDraft(rows) {
+  const values = rows.map(([raw, unit]) => {
+    const value = Number(raw);
+    return String(raw).trim() && Number.isInteger(value) && REMINDER_UNITS.some(item => item.value === unit)
+      ? value * Number(unit) : NaN;
+  });
+  return validReminderMinutes(values) ? values.sort((a, b) => b - a) : null;
+}
+
+function reminderRowMarkup(minutes = null) {
+  const unit = minutes == null ? 60 : [1440, 60, 1].find(value => minutes % value === 0);
+  return `<div data-booking-reminder-row style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;align-items:end;gap:8px">
+    ${field({ label: 'За', name: 'reminderAmount', type: 'number', inputmode: 'numeric', min: 1, step: 1, value: minutes == null ? '' : minutes / unit, data: 'aria-label="За сколько до визита"' })}
+    ${select({ label: 'Единица', name: 'reminderUnit', value: unit, options: REMINDER_UNITS })}
+    ${compactButton({ kind: 'remove', data: 'data-booking-reminder-remove', aria: 'Убрать время напоминания' })}
+  </div>`;
+}
+
+function timingHeader(label) {
+  return `<div class="notification-editor-heading"><strong>${label}</strong>
+    ${notificationBellButton('data-notification-timing-toggle aria-expanded="true"','Настройки времени уведомления')}
+  </div>`;
+}
+
+function bindTimingToggle(form) {
+  const toggle = form?.querySelector('[data-notification-timing-toggle]');
+  const fields = form?.querySelector('[data-notification-timing-fields]');
+  if (!toggle || !fields) return;
+  toggle.addEventListener('click',()=>{
+    fields.hidden = !fields.hidden;
+    toggle.setAttribute('aria-expanded',String(!fields.hidden));
+  });
+}
+
+function notificationTimingMarkup(event, policy) {
+  if (event.type !== BOOKING_REMINDER) {
+    const minutes = policy.delayMinutes;
+    const unit = minutes > 0 ? [1440,60,1].find(value => minutes % value === 0) : 1;
+    return `<div class="form-grid" data-notification-delay>
+      ${timingHeader('Когда отправить')}
+      <div data-notification-timing-fields><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">
+        ${field({label:'Через',name:'delayAmount',type:'number',inputmode:'numeric',min:0,step:1,value:minutes/unit,data:'aria-label="Задержка после события"'})}
+        ${select({label:'Единица',name:'delayUnit',value:unit,options:REMINDER_UNITS})}
+      </div>
+      <small class="muted">0 — сразу после события.</small></div>
+    </div>`;
+  }
+  return `<div class="form-grid" data-booking-reminders>
+    ${timingHeader('Напоминать до визита')}
+    <div data-notification-timing-fields>
+      <div class="form-grid" data-booking-reminder-rows>${policy.reminderMinutes.map(reminderRowMarkup).join('')}</div>
+      ${compactButton({ kind: 'add', data: 'data-booking-reminder-add', aria: 'Добавить время напоминания' })}
+    </div>
+  </div>`;
+}
+
+function reminderDraft(form) {
+  return [...form.querySelectorAll('[data-booking-reminder-row]')].map(row => [
+    row.querySelector('[name="reminderAmount"]').value, row.querySelector('[name="reminderUnit"]').value,
+  ]);
+}
+
+function bindBookingReminders(form, redraw) {
+  const host = form?.querySelector('[data-booking-reminders]');
+  if (!host) return;
+  const rows = host.querySelector('[data-booking-reminder-rows]');
+  const add = host.querySelector('[data-booking-reminder-add]');
+  const sync = () => {
+    add.disabled = rows.childElementCount >= MAX_BOOKING_REMINDERS;
+    for (const control of rows.querySelectorAll('[data-booking-reminder-remove]')) {
+      control.disabled = rows.childElementCount <= 1;
+    }
+  };
+  host.addEventListener('click', event => {
+    const addControl = event.target.closest('[data-booking-reminder-add]');
+    const removeControl = event.target.closest('[data-booking-reminder-remove]');
+    if (addControl && rows.childElementCount < MAX_BOOKING_REMINDERS) {
+      rows.insertAdjacentHTML('beforeend', reminderRowMarkup());
+      rows.lastElementChild.querySelector('[name="reminderAmount"]').focus();
+    } else if (removeControl && rows.childElementCount > 1) {
+      removeControl.closest('[data-booking-reminder-row]').remove();
+      add.focus();
+    } else return;
+    sync();
+    redraw();
+  });
+  sync();
+  return values => { rows.innerHTML = values.map(reminderRowMarkup).join(''); sync(); };
+}
+
+function normalizeDelayMinutes(value) {
+  return Number.isInteger(value) && value >= 0 && value <= MAX_REMINDER_MINUTES ? value : null;
+}
+
+function timingPatch(form, current, event) {
+  if (event.type !== BOOKING_REMINDER) {
+    const raw = String(new FormData(form).get('delayAmount') ?? '').trim();
+    const unit = String(new FormData(form).get('delayUnit') ?? '');
+    const amount = Number(raw);
+    const delayMinutes = raw && Number.isInteger(amount) && REMINDER_UNITS.some(item => item.value === unit)
+      ? normalizeDelayMinutes(amount * Number(unit)) : null;
+    if (delayMinutes === null) throw new Error('Укажите целую задержку от 0 до 365 дней.');
+    return delayMinutes !== current.delayMinutes ? { delayMinutes } : {};
+  }
+  const reminderMinutes = reminderMinutesFromDraft(reminderDraft(form));
+  if (!reminderMinutes) throw new Error('Укажите разные интервалы: от 1 минуты до 365 дней.');
+  return reminderMinutes.join(',') !== current.reminderMinutes.join(',') ? { reminderMinutes } : {};
+}
+
+async function saveEditorPolicy(event, values, schedule) {
+  const saved = await saveNotificationRouting(event.type, { ...values, ...schedule });
+  if (schedule.reminderMinutes && (!validReminderMinutes(saved?.reminderMinutes)
+    || [...saved.reminderMinutes].sort((a, b) => b - a).join(',') !== schedule.reminderMinutes.join(','))) {
+    throw new Error('Сервер не подтвердил сохранение времени напоминаний.');
+  }
+  if (schedule.delayMinutes !== undefined && saved?.delayMinutes !== schedule.delayMinutes) {
+    throw new Error('Сервер не подтвердил сохранение задержки уведомления.');
+  }
+  return saved;
+}
+
 function policyFor(routing, event) {
   const source = Array.isArray(routing) ? routing.find((item) => item?.eventType === event.type) : null;
   return {
     enabled: source?.enabled === true,
+    delayMinutes: normalizeDelayMinutes(source?.delayMinutes) ?? 0,
+    reminderMinutes: validReminderMinutes(source?.reminderMinutes)
+      ? [...source.reminderMinutes].sort((a, b) => b - a) : [...DEFAULT_BOOKING_REMINDER_MINUTES],
     titleTemplate: text(source?.titleTemplate) || text(event.defaultTitle) || event.title,
     bodyTemplate: text(source?.bodyTemplate) || text(event.defaultBody),
   };
@@ -216,6 +357,9 @@ function editorSignature(form) {
   return JSON.stringify([
     String(data.get('titleTemplate') || ''),
     String(data.get('bodyTemplate') || ''),
+    reminderDraft(form),
+    String(data.get('delayAmount') ?? ''),
+    String(data.get('delayUnit') ?? ''),
   ]);
 }
 
@@ -227,6 +371,7 @@ function editorMarkup(event, current) {
         ${field({ label: 'Заголовок сообщения', name: 'titleTemplate', value: current.titleTemplate, required: true })}
         ${textareaField({ label: 'Текст сообщения', name: 'bodyTemplate', value: current.bodyTemplate, rows: 7, required: true })}
         ${notificationVariableMarkup(event)}
+        ${notificationTimingMarkup(event, current)}
         <div class="muted" data-notification-editor-status aria-live="polite"></div>
         ${actionBlock(button('Сохранить',{type:'submit',data:'data-notification-mobile-save hidden',aria:'Сохранить сообщение'}),{className:'notification-mobile-save-actions'})}
       </form>
@@ -263,6 +408,8 @@ function openEditor(root, routing, event) {
     if (save) {save.hidden = !dirty; save.disabled = busy;}
   };
 
+  bindTimingToggle(form);
+  bindBookingReminders(form, redraw);
   form?.addEventListener('input', redraw);
   if(form) bindNotificationVariables(form, redraw);
   form?.addEventListener('submit', async (submitEvent) => {
@@ -273,10 +420,10 @@ function openEditor(root, routing, event) {
     if (status) status.textContent = 'Сохраняем…';
     const data = new FormData(form);
     try {
-      await saveNotificationRouting(event.type, {
+      await saveEditorPolicy(event, {
         titleTemplate: data.get('titleTemplate'),
         bodyTemplate: data.get('bodyTemplate'),
-      });
+      }, timingPatch(form, current, event));
       layer.v2Close?.();
       await render(root);
     } catch (error) {
@@ -368,6 +515,7 @@ function desktopEditor(panel,event,routing,close) {
       ${field({label:'Заголовок',name:'titleTemplate',value:current.titleTemplate,required:true})}
       ${textareaField({label:'Текст',name:'bodyTemplate',value:current.bodyTemplate,rows:5,required:true})}
       ${notificationVariableMarkup(event)}
+      ${notificationTimingMarkup(event, current)}
       <div class="muted" data-notification-editor-status aria-live="polite"></div>
     </div><div class="notification-editor-preview"><strong>Предпросмотр</strong><small>Пример сообщения</small>${previewMarkup(current.titleTemplate,current.bodyTemplate)}</div></div>
   </form>`;
@@ -383,6 +531,8 @@ function desktopEditor(panel,event,routing,close) {
     save.hidden=editorSignature(form)===baseline;
     save.disabled=busy;
   };
+  bindTimingToggle(form);
+  const resetReminders=bindBookingReminders(form,redraw);
   form.addEventListener('input',redraw);
   bindNotificationVariables(form,redraw);
   form.querySelector('[data-notification-editor-close]').addEventListener('click',close);
@@ -391,11 +541,16 @@ function desktopEditor(panel,event,routing,close) {
     if(busy||editorSignature(form)===baseline)return;
     busy=true;redraw();status.textContent='Сохраняем…';
     try {
-      const saved=await saveNotificationRouting(event.type,{titleTemplate:title.value,bodyTemplate:body.value});
+      const saved=await saveEditorPolicy(event,{titleTemplate:title.value,bodyTemplate:body.value},timingPatch(form,current,event));
       const index=routing.findIndex(item=>item?.eventType===event.type);
       if(index>=0)routing[index]=saved;else routing.push(saved);
       title.value=saved?.titleTemplate??title.value;
       body.value=saved?.bodyTemplate??body.value;
+      if (validReminderMinutes(saved?.reminderMinutes)) {
+        current.reminderMinutes=[...saved.reminderMinutes].sort((a,b)=>b-a);
+        resetReminders?.(current.reminderMinutes);
+      }
+      if (normalizeDelayMinutes(saved?.delayMinutes) !== null) current.delayMinutes=saved.delayMinutes;
       baseline=editorSignature(form);status.textContent='';
     } catch(error) {status.textContent=error?.message||'Не удалось сохранить сообщение';}
     finally {busy=false;redraw();}
@@ -558,8 +713,10 @@ export async function render(root) {
         aria: 'Настройки доставки уведомлений',
       },
     },[{label:'Доставка',data:'data-notification-delivery-settings-open',aria:'Настройки доставки уведомлений'}]),
+    desktop?'':actionBlock(deliveryReportButton(),{className:'notification-mobile-report-action'}),
     '<div data-notification-routing></div>',
   ]);
+  root.querySelector('[data-notification-delivery-report]')?.addEventListener('click', openDeliveryReport);
   root.querySelector('[data-notification-delivery-settings-open]')?.addEventListener('click', () => void openDeliverySettings());
 
   const host = root.querySelector('[data-notification-routing]');
