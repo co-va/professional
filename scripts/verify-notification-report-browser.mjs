@@ -76,8 +76,10 @@ try{
     await rail.evaluate(n=>{n.scrollTop=0;});
     await page.locator('[data-delivery-log-detail="fixture-0"]').click();
     await page.getByText('Доставка уведомления',{exact:true}).waitFor();
-    await page.locator('.entity-details').getByText('Отправлено (без подтверждения)',{exact:true}).waitFor();
-    await page.locator('.entity-details').getByText('daria@example.invalid',{exact:true}).first().waitFor();
+    const detail=page.locator('[data-delivery-log-detail-content]');
+    assert.equal(await detail.locator('.entity-details,table,button,input').count(),0);
+    await page.locator('[data-delivery-log-detail-content]').getByText('Отправлено (без подтверждения)',{exact:true}).waitFor();
+    await page.locator('[data-delivery-log-detail-content]').getByText('daria@example.invalid',{exact:true}).first().waitFor();
     await page.close();
     console.log('PASS delivery report fixed 44px rows, no wrap, pinned identity, scroll, pagination and details:',width);
   }
