@@ -33,8 +33,11 @@ export function normalizePhysicalLines(kind,rows,items){
         throw Error('Количество штук должно быть целым');
     }
     const discount=positive(row.discountPercent);
+    // The book balance can be negative; the physical count cannot.
+    const expectedQuantity=row.expectedQuantity==null||row.expectedQuantity===''?null:num(row.expectedQuantity,NaN);
+    if(expectedQuantity!==null&&!Number.isFinite(expectedQuantity))throw Error('Некорректный учётный остаток.');
     result.push({itemId:id,quantity,direction,storageLocationId:txt(row.storageLocationId)||'primary',quantityUnit:unit,
-      unitCost:positive(row.unitCost??row.actualPrice),expectedQuantity:positive(row.expectedQuantity),actualQuantity:positive(row.actualQuantity),
+      unitCost:positive(row.unitCost??row.actualPrice),expectedQuantity,actualQuantity:positive(row.actualQuantity),
       containerDelta,expectedContainerCount:count(row.expectedContainerCount,'Учётные тюбики'),actualContainerCount,
       supplier:txt(row.supplier),offerId:txt(row.offerId),listPrice:positive(row.listPrice),
       discountPercent:discount==null?null:Math.min(100,discount),note:txt(row.note)});

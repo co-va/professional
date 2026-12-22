@@ -2,7 +2,7 @@ import { normalizeStringList as normalizeStrings } from '../../ui/utils/values.j
 import { normalizePhoneForStorage, phonesMatch } from '../phone/index.js';
 import { apiRequest, getAuthToken } from '../auth.js';
 import { getMembers, getUEI } from '../uei.js';
-import { flushBusinessPersistence, isBusinessServerReady, queuePersonDelete, queuePersonUpsert } from '../business-persistence.js';
+import { flushBusinessPersistence, isBusinessServerReady, queuePersonUpsert } from '../business-persistence.js';
 import { getTags } from '../../settings/tags/data.js';
 import { getDepositInstances, getPersonDepositPriceConditions } from '../loyalty/deposit/data.js';
 import { describePriceConditionConflict, resolvePersonPriceCondition } from '../loyalty/price-condition.js';
@@ -223,17 +223,38 @@ export function savePeople(people = [], { retryKeys = new Set() } = {}) {
     assertPersonalPricePercentAvailable(next.person, previousByKey.get(key)?.person || null);
   }
 
+  // A list save only updates contacts. Removal always goes through the confirmed action.
+  for (const [key] of previousByKey) {
+    if (!nextByKey.has(key)) throw new Error('Для удаления клиента используйте «Удалить».');
+  }
   peopleState = clone(normalized);
 
-  for (const [key] of previousByKey) {
-    if (!nextByKey.has(key)) void queuePersonDelete(key);
-  }
   for (const [key, next] of nextByKey) {
     const before = previousByKey.get(key);
     if (retryKeys.has(key) || !before || before.position !== next.position || JSON.stringify(before.person) !== JSON.stringify(next.person)) {
       void queuePersonUpsert(next.person, next.position);
     }
   }
+}
+
+// A confirmed deletion is a server transaction, not a local people-list diff.
+export async function commitPersonChainDeletion(keyValue) {
+  const key = String(keyValue || '').trim();
+  const token = getAuthToken();
+  if (!key || !token || !isBusinessServerReady()) throw new Error('Нет соединения с сервером. Клиент не удалён.');
+  await flushBusinessPersistence();
+  if (getAuthToken() !== token) throw new Error('Сеанс изменился. Откройте контакты заново.');
+  const response = await apiRequest(`/business-state/people/${encodeURIComponent(key)}/chain`, {
+    method: 'DELETE', timeoutMs: 65000,
+  });
+  const result = await response.json().catch(() => null);
+  if (!response.ok || !Number.isInteger(result?.deleted)) throw new Error(result?.message || 'Сервер не подтвердил удаление клиента.');
+  if (getAuthToken() !== token) return false;
+  const [{loadBusinessState}, {refreshFinanceState}] = await Promise.all([
+    import('../runtime/business-state.js'), import('../finance/index.js'),
+  ]);
+  const refreshed = await Promise.allSettled([loadBusinessState({refresh:true}), refreshFinanceState()]);
+  return refreshed.every(item => item.status === 'fulfilled');
 }
 
 // Manual creation uses the existing Person endpoint and applies only the server ACK.

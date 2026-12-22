@@ -31,6 +31,8 @@ export async function saveNotificationRouting(eventType, input = {}) {
   }
   if (input.titleTemplate !== undefined) body.titleTemplate = input.titleTemplate;
   if (input.bodyTemplate !== undefined) body.bodyTemplate = input.bodyTemplate;
+  if (input.reminderMinutes !== undefined) body.reminderMinutes = input.reminderMinutes;
+  if (input.delayMinutes !== undefined) body.delayMinutes = input.delayMinutes;
 
   return payload(await apiRequest(`/notifications/routing/${encodeURIComponent(eventType)}`, {
     method: 'PUT',
@@ -51,4 +53,12 @@ export async function setAllNotificationsEnabled(enabled) {
 
 export async function saveNotificationDeliveryRouting(input = {}) {
   return saveNotificationRouting(NOTIFICATION_DELIVERY_POLICY_TYPE, input);
+}
+
+export async function getNotificationDeliveryLog({limit = 50, cursor = '', q = '', channel = '', status = '', sort = 'newest', client='', eventType='', dateFrom='', dateTo=''} = {}) {
+  const params = new URLSearchParams({limit: String(limit)});
+  for (const [key, value] of Object.entries({cursor, q, channel, status, client, eventType, dateFrom, dateTo, sort:sort==='oldest' ? sort : ''})) if (value) params.set(key, value);
+  const response = await apiRequest('/notifications/delivery-log?' + params.toString());
+  if (!response.ok) throw Object.assign(new Error('Не удалось загрузить журнал уведомлений'), { status:response.status });
+  return payload(response);
 }

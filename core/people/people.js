@@ -52,7 +52,7 @@ import { openTagEditor } from '../../settings/tags/tags.js';
 import { addTagToSelection } from '../../ui/tags/index.js';
 import { getDocuments } from '../../settings/documents/data.js';
 import { getPersonConsentState, getPersonConsentDocumentIds } from '../../settings/documents/consents.js';
-import { getAllPeople, getIdentityMemberKeys, getPeople, getPersonPriceCondition, savePeople } from './data.js';
+import { commitPersonChainDeletion, getAllPeople, getIdentityMemberKeys, getPeople, getPersonPriceCondition, savePeople } from './data.js';
 import { flushBusinessPersistence, isBusinessServerReady } from '../business-persistence.js';
 import { bindPersonCreateForm, personCreateForm } from './create.js';
 import { personDisplay } from './presentation.js';
@@ -2023,27 +2023,32 @@ function savePersonData(root, key) {
   return getAllPeople().find((item) => item.key === key) || person;
 }
 
-function deletePersonByKey(key) {
-  const all = getAllPeople();
-  const person = all.find((item) => item.key === key);
-  if (!person) return;
-  const current = getUEI('person', key) || person.uei || '';
-  if (current) detachUEI({ entityType: 'person', entityId: key, uei: current, explicit: false });
-  savePeople(all.filter((item) => item.key !== key));
-}
-
 function confirmDelete(root, person, onDeleted) {
-  const layer = mountModal(root, modal(`<div class="modal-title"><h2>Удалить?</h2><p>${escapeHtml(name(person))} будет удалён.</p></div>
+  const layer = mountModal(root, modal(`<div class="modal-title"><h2>Удалить?</h2><p>${escapeHtml(name(person))}: визиты, депозиты, платежи, долги и история будут удалены. Восстановить данные нельзя.</p></div>
+    <p class="form-error" data-person-delete-error role="status" hidden></p>
     <div class="modal-actions">
       ${button('Удалить', { variant: 'critical', data: 'data-confirm-delete' })}
       ${button('Отмена', { variant: 'secondary', data: 'data-cancel-delete' })}
     </div>`, { title: 'Удалить', variant: 'x', surface: 'app' }));
   if (!layer) return;
-  layer.querySelector('[data-cancel-delete]')?.addEventListener('click', () => layer.v2Close?.());
-  layer.querySelector('[data-confirm-delete]')?.addEventListener('click', () => {
-    deletePersonByKey(person.key);
-    layer.v2Close?.();
-    onDeleted?.();
+  const cancel = layer.querySelector('[data-cancel-delete]');
+  const confirm = layer.querySelector('[data-confirm-delete]');
+  const status = layer.querySelector('[data-person-delete-error]');
+  cancel?.addEventListener('click', () => layer.v2Close?.());
+  confirm?.addEventListener('click', async () => {
+    confirm.disabled = true;
+    if (cancel) cancel.disabled = true;
+    try {
+      const refreshed = await commitPersonChainDeletion(person.key);
+      layer.v2Close?.();
+      onDeleted?.();
+      if (!refreshed) openNotice({title:'Данные удалены',message:'Не удалось обновить экран. Откройте раздел заново.'});
+    } catch (error) {
+      if (!layer.isConnected) return;
+      confirm.disabled = false;
+      if (cancel) cancel.disabled = false;
+      if (status) { status.hidden = false; status.textContent = error?.message || 'Не удалось удалить клиента.'; }
+    }
   });
 }
 

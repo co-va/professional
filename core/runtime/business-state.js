@@ -39,7 +39,11 @@ if (typeof window !== 'undefined') {
     setBusinessServerReady(false);
   });
 }
-export function loadBusinessState() {
+export function loadBusinessState({ refresh = false } = {}) {
+  if (refresh) {
+    businessEpoch += 1;
+    businessStateLoad = null;
+  }
   if (!businessStateLoad) {
     setBusinessServerReady(false);
     const epoch = businessEpoch;

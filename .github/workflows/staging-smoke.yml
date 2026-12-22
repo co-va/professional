@@ -90,4 +90,5 @@ jobs:
           node scripts/ci/professional-order-export-smoke.mjs
           npx playwright install chromium
           node scripts/verify-dds-table-browser.mjs
+          node scripts/verify-notification-report-browser.mjs
           node scripts/verify-preview-browser.mjs https://professional-volokovykh.msk1.amvera.tech/

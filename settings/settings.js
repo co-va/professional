@@ -2,6 +2,7 @@ import { canUseCapability } from '../core/access.js';
 import { button, compactButton, columnLayout, emptyState, folderList, pageHeader, workspaceHeaderContext } from '../ui/ui.js';
 import { isV2DesktopWorkspace } from '../ui/v2/geometry.js';
 import { loadTenantDocumentArchive } from '../core/runtime/tenant-document-archive.js';
+import { deliveryReportButton } from './notifications/delivery-report.js';
 
 const folders = [
   ['data-transfer', 'Перенос данных', '◫', () => import('./data-transfer/data-transfer.js'), 'data_transfer.access'],
@@ -110,7 +111,7 @@ export function settingsOverviewMarkup(visible, {mobile=false}={}) {
   };
   const card = id => {
     if (['online-booking','integrations','tags','documents'].includes(id)) return '<section class="settings-overview-card settings-overview-card--inline" data-settings-inline="'+id+'" data-settings-section-owner="'+id+'"><div data-settings-embedded></div></section>';
-    if (id === 'notifications') return '<section class="settings-overview-card settings-notification-card" data-settings-section-owner="notifications"><div class="settings-inline-heading settings-notification-card-heading"><button type="button" class="settings-notification-title" data-settings-tile="notifications" aria-expanded="false" aria-controls="settings-panel-notifications"><span>Уведомления</span><span class="settings-notification-chevron" aria-hidden="true">⌄</span></button><div class="settings-notification-card-actions">'+button('Сохранить',{type:'submit',className:'settings-h-action',data:'data-notification-card-save form="settings-notification-delivery-form" hidden'})+compactButton({kind:'info',data:'data-notification-card-info',aria:'О доставке уведомлений'})+'</div></div><div data-notification-delivery-card></div>'+(mobile?panel(id):'')+'</section>';
+    if (id === 'notifications') return '<section class="settings-overview-card settings-notification-card" data-settings-section-owner="notifications"><div class="settings-inline-heading settings-notification-card-heading"><button type="button" class="settings-notification-title" data-settings-tile="notifications" aria-expanded="false" aria-controls="settings-panel-notifications"><span>Уведомления</span><span class="settings-notification-chevron" aria-hidden="true">⌄</span></button><div class="settings-notification-card-actions">'+button('Сохранить',{type:'submit',className:'settings-h-action',data:'data-notification-card-save form="settings-notification-delivery-form" hidden'})+deliveryReportButton()+compactButton({kind:'info',data:'data-notification-card-info',aria:'О доставке уведомлений'})+'</div></div><div data-notification-delivery-card></div>'+(mobile?panel(id):'')+'</section>';
     const trigger = '<button type="button" class="settings-overview-trigger" data-settings-tile="'+id+'" aria-expanded="false" aria-controls="settings-panel-'+id+'"><strong class="settings-overview-card-title">'+available.get(id)+'</strong><span class="settings-overview-card-summary">'+summaries[id]+'</span><span aria-hidden="true" class="settings-overview-arrow">⌄</span></button>';
     return '<section class="settings-overview-card" data-settings-section-owner="'+id+'">'+trigger+'</section>';
   };
@@ -205,6 +206,9 @@ function renderDesktopSettings(root,{mobile=false}={}) {
     });
     const host = notificationCard.querySelector('[data-notification-delivery-card]');
     const folder = visible.find(item => item[0] === 'notifications');
+    notificationCard.querySelector('[data-notification-delivery-report]')?.addEventListener('click', () => {
+      void import('./notifications/delivery-report.js').then(module => module.openDeliveryReport());
+    });
     const loadDelivery = async () => {
       host.innerHTML = emptyState('Загрузка', 'Загружаем настройки доставки.');
       try {
