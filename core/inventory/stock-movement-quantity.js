@@ -167,3 +167,52 @@ export function writeOffDocumentLine(item,{receipt,expense},{piecesPerPackage=0}
   return {quantity,...(unit!==canonicalInventoryUnit(item.unit)?{quantityUnit:unit}:{}),
     ...(Number.isSafeInteger(containers)&&containers>0?{containerDelta:-containers}:{})};
 }
+
+export function groupMovementCorrectionFacts(lines,saved){
+  const values=new Map();
+  const number=value=>{const n=Number(value??0);return Number.isFinite(n)?n:0;};
+  for(const line of lines){
+    const unitCost=saved?number(line.unitCost):line.unitCost;
+    const value=values.get(line.itemId)??{signed:0,unitCost,containers:0,hasContainers:false,base:{...line}};
+    value.signed+=(line.direction==='OUT'?-1:1)*number(line.quantity);
+    value.containers+=number(line.containerDelta);
+    value.hasContainers||=line.containerDelta!=null;
+    if((saved?!value.unitCost:value.unitCost==null)&&unitCost!=null)value.unitCost=unitCost;
+    values.set(line.itemId,value);
+  }
+  return values;
+}
+export function effectiveMovementForCorrection(movement,movements){
+  if(!movement?.movementId)return null;
+  const byId=new Map(movements.map(row=>[row.movementId,row]));
+  const correction=row=>row?.kind==='CORRECTION'&&row.sourceType==='inventory-correction';
+  const ancestry=new Set();
+  let root=movement;
+  while(correction(root)){
+    if(ancestry.has(root.movementId))return null;
+    ancestry.add(root.movementId);
+    root=byId.get(root.originalMovementId);
+    if(!root)return null;
+  }
+  const children=new Map();
+  for(const row of movements)if(correction(row)&&row.originalMovementId){
+    const rows=children.get(row.originalMovementId)||[];
+    rows.push(row);
+    children.set(row.originalMovementId,rows);
+  }
+  const facts=[],seen=new Set(),pending=[root];
+  for(let i=0;i<pending.length;i++){
+    const row=pending[i];
+    if(seen.has(row.movementId))return null;
+    seen.add(row.movementId);
+    facts.push(...(row.lines||[]));
+    pending.push(...(children.get(row.movementId)||[]));
+  }
+  if(facts.some(line=>(line.storageLocationId||'primary')!=='primary'||line.actualContainerCount!=null))return {...root,lines:facts};
+  const lines=[...groupMovementCorrectionFacts(facts,true)].flatMap(([itemId,value])=>{
+    const quantity=Math.round(Math.abs(value.signed)*1000)/1000,containers=value.containers;
+    if(quantity<0.000001&&containers===0)return [];
+    return [{...value.base,itemId,quantity,direction:(quantity>0?value.signed<0:containers<0)?'OUT':'IN',containerDelta:value.hasContainers?containers:null,unitCost:value.unitCost}];
+  });
+  return {...root,lines};
+}

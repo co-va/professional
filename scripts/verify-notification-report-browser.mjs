@@ -11,11 +11,11 @@ const html='<!doctype html><meta charset="utf-8"><meta name="viewport" content="
 const rows=Array.from({length:24},(_,i)=>({
   id:'fixture-'+i,recipientName:i?'Клиент '+i:'Дарья',recipientCode:'0034',recipientResolved:true,recipientContact:'daria@example.invalid',
   title:'Напоминание о записи — длинный текст сообщения',eventLabel:'Напоминание о записи',
-  channel:'EMAIL',channels:['EMAIL','PUSH','IN_APP'],destination:'a•••@example.invalid',status:'mixed',statusAt:'2026-12-20T08:01:00Z',
+  channel:'EMAIL',channels:['EMAIL','PUSH','IN_APP'],destination:'a•••@example.invalid',status:'mixed',statusAt:'2026-12-20T10:42:00Z',
   deliveries:[
-    {channel:'EMAIL',status:'sent',recipientContact:'daria@example.invalid',sentAt:'2026-12-20T08:01:00Z'},
-    {channel:'PUSH',status:'failed',reason:'У клиента нет активной подписки на Push',failedAt:'2026-12-20T08:01:00Z'},
-    {channel:'IN_APP',status:'delivered',deliveredAt:'2026-12-20T08:01:00Z'}
+    {channel:'EMAIL',status:'sent',recipientContact:'daria@example.invalid',sentAt:'2026-12-20T10:40:00Z'},
+    {channel:'PUSH',status:'failed',reason:'У клиента нет активной подписки на Push',failedAt:'2026-12-20T10:42:00Z'},
+    {channel:'IN_APP',status:'delivered',deliveredAt:'2026-12-20T10:41:00Z'}
   ],
   createdAt:'2026-12-20T08:01:00Z',scheduledAt:'2026-12-20T08:01:00Z',sentAt:'2026-12-20T08:01:00Z',
   reason:'Длинное описание для проверки одной строки'
@@ -66,7 +66,11 @@ try{
     assert.deepEqual(geometry.lines,[2,2,2]);
     assert.match(await rail.locator('tbody tr:first-child td').first().innerText(),/0034 Дарья/);
     assert.match(await rail.locator('tbody tr:first-child td').nth(1).innerText(),/Почта\/Пуш\/Прил\./);
-    assert.match(await rail.locator('tbody tr:first-child td').nth(2).innerText(),/Ошибка · Пуш/);
+    const deliveryCell=await rail.locator('tbody tr:first-child td').nth(2).innerText();
+    assert.match(deliveryCell,/Ошибка · Пуш/);
+    const createdLabel=await page.evaluate(()=>{const date=new Date('2026-12-20T08:01:00Z');return new Intl.DateTimeFormat('ru-RU',{day:'2-digit',month:'2-digit',...(date.getFullYear()!==new Date().getFullYear()?{year:'2-digit'}:{}),hour:'2-digit',minute:'2-digit'}).format(date).replace(/, /g,' ');});
+    assert.ok(deliveryCell.includes(createdLabel),'Delivery table must show notification creation, not status time');
+    assert.doesNotMatch(deliveryCell,/10:42/);
     if(geometry.overflow>1){
       await rail.evaluate(n=>{n.scrollLeft=n.scrollWidth;});
       await page.waitForFunction(()=>document.querySelector('.stock-mobile-table-more').hidden);
@@ -97,7 +101,7 @@ try{
     assert.match(detailText,/daria@example\.invalid/);
     assert.equal((detailText.match(/20\.12\.2026/g)||[]).length,1);
     assert.equal((detailText.match(/08:01/g)||[]).length,1);
-    assert.doesNotMatch(detailText,/Время не указано|Приложение User/);
+    assert.doesNotMatch(detailText,/Время не указано|Приложение User|10:40|10:41|10:42/);
     const readMarkup=await page.evaluate(async()=>{
       const {deliveryDetailMarkup}=await import('/settings/notifications/delivery-report.js');
       return deliveryDetailMarkup({recipientName:'Дарья',createdAt:'2026-12-20T08:01:00Z',deliveries:[

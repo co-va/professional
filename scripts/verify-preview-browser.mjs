@@ -804,7 +804,7 @@ try {
           {eventType:'documents.smoke',enabled:false,mode:'always',channels:['PUSH'],titleTemplate:'Документ',bodyTemplate:'Готов',delayMinutes:0},
         ]:
         url.pathname.endsWith('/notifications/routing/__delivery__')?{eventType:'__delivery__',mode:'always',channels:['PUSH']}:
-        url.pathname.endsWith('/finance')?{articles:[],settlements:[],operations:[],ledger:[]}:
+        /^(?:\/api)?\/finance$/.test(url.pathname)?{articles:[],settlements:[],operations:[],ledger:[]}:
         url.pathname.endsWith('/auxiliary-state/wallets/recover')?{wallets:smokeWallets,recovered:[]}:
         url.pathname.endsWith('/auxiliary-state/finance')||url.pathname.endsWith('/auxiliary-state')?{wallets:smokeWallets,investments:[],loans:[]}:
         url.pathname.endsWith('/auxiliary-state/loyalty')?{wallets:smokeWallets,depositPrograms:Array.from({length:4},(_,i)=>({id:'smoke-program-'+i,name:'Тестовый депозит '+(i+1),amount:10000,amountMode:'fixed',status:'active',termMode:'indefinite'}))}:

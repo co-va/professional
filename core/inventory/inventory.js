@@ -1,6 +1,6 @@
 import {applyNestedTableHierarchy} from '../../ui/page/page.js';
 import { stockIdentitySearchValues } from './stock-identity.js';
-import { canonicalInventoryUnit, movementDocumentUnit, receiptDocumentQuantity, writeOffDocumentUnits, writeOffDocumentLine } from './stock-movement-quantity.js';
+import { canonicalInventoryUnit, movementDocumentUnit, receiptDocumentQuantity, writeOffDocumentUnits, writeOffDocumentLine, effectiveMovementForCorrection } from './stock-movement-quantity.js';
 import { stocktakeUnits, stocktakeMeasure, stocktakeCountTotals, stocktakeBalanceLabel } from './stocktake-units.js';
 import {inventoryDesktop,inventoryDesktopHeader,inventoryDesktopFilter,inventoryDesktopSort,inventoryTable,inventoryRowButton,bindInventoryTableRows,applyInventoryTableHierarchy} from './desktop.js';
 import {DATA_EXCHANGE_ICON,GROUP_ICON,VIEW_ICON,STORAGE_ICON,BULK_ICON,ADD_ICON,OPERATIONS_MENU_ICON} from '../../ui/buttons/index.js';
@@ -924,7 +924,9 @@ function openMovementDocument(root,{movement,kind,record,onSaved,movementRequest
 }
 
 function openMovementEditor(root, movementId = '', kind = 'CONSUMPTION', { record = null, onSaved = null } = {}) {
-  const movement = movementId ? getInventoryMovement(movementId) : null;
+  const clicked=movementId?getInventoryMovement(movementId):null;
+  const movement=clicked?effectiveMovementForCorrection(clicked,getInventoryMovements()):null;
+  if(movementId&&!movement){openNotice({title:'Движения',message:'Исходное движение не найдено. Откройте его в журнале.'});return;}
   const correcting = Boolean(movement);
   if(!correcting&&!['RECEIPT','CONSUMPTION','WRITE_OFF'].includes(kind))return;
   // Canonical movement retries must never create a second stock fact.
