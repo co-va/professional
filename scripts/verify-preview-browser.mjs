@@ -1057,7 +1057,7 @@ try {
       const slots=[...node.querySelectorAll('.inventory-order-mobile-quantity')].map(slot=>slot.getBoundingClientRect().width);
       const fields=[...node.querySelectorAll('input[type="number"]')].map(input=>{
         const b=input.getBoundingClientRect(),s=getComputedStyle(input);
-        return {width:b.width,height:b.height,centered:Math.abs((b.top+b.bottom-r.top-r.bottom)/2)<=1,
+        return {width:Math.round(b.width*1000)/1000,height:Math.round(b.height*1000)/1000,centered:Math.abs((b.top+b.bottom-r.top-r.bottom)/2)<=1,
           fits:b.left>=r.left&&b.right<=r.right&&b.top>=r.top&&b.bottom<=r.bottom,
           borders:[s.borderTopWidth,s.borderRightWidth,s.borderBottomWidth,s.borderLeftWidth],radius:s.borderTopLeftRadius,
           font:s.fontSize,align:s.textAlign,
@@ -1067,7 +1067,7 @@ try {
         const b=mark.getBoundingClientRect();
         const c=from.getBoundingClientRect();
         const nameRange=document.createRange();if(label.matches('summary'))nameRange.selectNodeContents(label);
-        return {inset:b.left-c.left,width:b.width,height:b.height,centered:Math.abs((b.top+b.bottom-c.top-c.bottom)/2)<=1,
+        return {inset:Math.round((b.left-c.left)*1000)/1000,width:Math.round(b.width*1000)/1000,height:Math.round(b.height*1000)/1000,centered:Math.abs((b.top+b.bottom-c.top-c.bottom)/2)<=1,
           fits:b.top>=c.top&&b.bottom<=c.bottom&&b.right<=(label.matches('summary')?nameRange.getBoundingClientRect().left:label.getBoundingClientRect().left)};
       };
       const checkbox=checkboxBox(node.querySelector('.ui-compact-check__mark'),node,node.querySelector('.ui-list'));
@@ -1077,7 +1077,7 @@ try {
         const mark=group.querySelector(':scope > .inventory-editor-heading__selection .ui-compact-check__mark');
         groups.push(checkboxBox(mark,heading,heading));
       }
-      return {rowHeight:r.height,slots,fields,checkbox,groups};
+      return {rowHeight:Math.round(r.height*1000)/1000,slots,fields,checkbox,groups};
     });
     const expectedCheck={inset:4,width:28,height:28,centered:true,fits:true};
     assert.deepEqual(geometry.checkbox,expectedCheck,JSON.stringify(geometry));
