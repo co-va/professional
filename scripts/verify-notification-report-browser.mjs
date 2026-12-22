@@ -105,11 +105,11 @@ try{
         {channel:'EMAIL',status:'delivered',sentAt:'2026-12-20T08:02:00Z',deliveredAt:'2026-12-20T08:02:00Z'}
       ]});
     });
-    assert.match(readMarkup,/Прочитано · 08:15/);
-    assert.match(readMarkup,/Отправлено · Доставлено · 08:02/);
+    assert.match(readMarkup,/<div>Прочитано<\/div>/);
+    assert.match(readMarkup,/<div>Отправлено<\/div><div>Доставлено<\/div>/);
     assert.equal((readMarkup.match(/20\.12\.2026/g)||[]).length,1);
     assert.equal((readMarkup.match(/08:01/g)||[]).length,1);
-    assert.equal((readMarkup.match(/08:02/g)||[]).length,1);
+    assert.doesNotMatch(readMarkup,/08:02|08:15/);
     assert.doesNotMatch(readMarkup,/Время не указано/);
     await page.close();
     const filterPage=await browser.newPage({viewport:{width,height:820}});
