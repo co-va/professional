@@ -45,11 +45,23 @@ export function openSharedProfileDataEditor({
   const syncDirty = () => {
     setSharedActionVisible(saveActions, signature() !== initial);
   };
-  form?.addEventListener('input', syncDirty);
-  form?.addEventListener('change', syncDirty);
+  // Phone fields update the canonical hidden form value in document-level
+  // handlers. Measure after the complete input/change event has propagated.
+  let pendingDirty = false;
+  const scheduleDirty = () => {
+    if (pendingDirty) return;
+    pendingDirty = true;
+    setTimeout(() => {
+      pendingDirty = false;
+      if (form.isConnected) syncDirty();
+    }, 0);
+  };
+  form?.addEventListener('input', scheduleDirty);
+  form?.addEventListener('change', scheduleDirty);
   form?.addEventListener('submit', async (event) => {
     event.preventDefault();
     if (saveButton?.disabled) return;
+    if (signature() === initial) { syncDirty(); return; }
     const fieldError = formValidationMessage(form);
     if (fieldError) {
       if (errorNode) errorNode.textContent = fieldError;
