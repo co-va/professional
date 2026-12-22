@@ -92,7 +92,7 @@ try{
     await detail.getByText('Доставлено',{exact:true}).waitFor();
     await detail.getByText('Доставлено: Не подтверждено',{exact:true}).first().waitFor();
     await detail.getByText('Клиенту нужно включить пуш-уведомления в приложении.',{exact:true}).waitFor();
-    await page.locator('[data-delivery-log-detail-content]').getByText('daria@example.invalid',{exact:true}).first().waitFor();
+    assert.match(await detail.innerText(),/daria@example\.invalid/);
     await page.close();
     const filterPage=await browser.newPage({viewport:{width,height:820}});
     await filterPage.goto('http://127.0.0.1:'+server.address().port);
