@@ -107,21 +107,29 @@ const REPORT_WIDTHS = available => {
   return {identity,title,status:width-identity-title};
 };
 
+// Read-only S: continuous information, not an editor or a bordered data grid.
+export function deliveryDetailMarkup(row) {
+  const clean = value => escapeHtml(displayText(value));
+  const contact=clientContact(row);
+  const channel=key(row.channel);
+  const destination=['EMAIL','SMS'].includes(channel) ? contact : deliveryDestination(row);
+  const line=(label,value)=>'<div>'+escapeHtml(label)+': '+clean(value)+'</div>';
+  const dates=DATE_FIELDS.filter(([field])=>row[field]).map(([field,label])=>line(label,formatTime(row[field]))).join('');
+  return '<div class="modal-title"><h2>Доставка уведомления</h2></div>'+
+    '<div class="compact-form" data-delivery-log-detail-content>'+
+    '<div><strong>'+clean(clientTitle(row))+'</strong>'+
+      (contact!=='—' ? '<br>'+clean(contact) : '')+'</div>'+
+    '<div><strong>'+clean(eventName(row))+'</strong>'+
+      (row.title && row.title!==eventName(row) ? '<br>'+clean(row.title) : '')+
+      '<br>'+clean(channelName(row))+
+      (destination!=='—' && destination!==contact ? ' · '+clean(destination) : '')+'</div>'+
+    '<div><strong>'+clean(deliveryStatus(row))+'</strong>'+
+      (row.reason ? '<br>'+clean(row.reason) : '')+'</div>'+
+    (dates ? '<div>'+dates+'</div>' : '')+'</div>';
+}
+
 function openDeliveryDetail(row) {
-  const details = [
-    ['Клиент',clientTitle(row)],
-    ...(clientContact(row)!=='—' ? [['Контакт',clientContact(row)]] : []),
-    ...(clientName(row)==='Не определён' ? [['Идентификация','Нет однозначной связи с карточкой клиента.']] : []),
-    ['Уведомление',eventName(row)],
-    ...(row.title && row.title !== eventName(row) ? [['Текст',row.title]] : []),
-    ['Канал',channelName(row)],['Адресат',key(row.channel)==='EMAIL' || key(row.channel)==='SMS' ? clientContact(row) : deliveryDestination(row)],
-    ['Статус',deliveryStatus(row)],
-    ...(row.reason ? [['Причина',row.reason]] : []),
-    ...DATE_FIELDS.filter(([field])=>row[field]).map(([field,label])=>[label,formatTime(row[field])]),
-  ];
-  const content='<div class="modal-title"><h2>Доставка уведомления</h2></div><div class="entity-details">'+
-    details.map(([label,value])=>'<div><span>'+escapeHtml(label)+'</span><strong>'+escapeHtml(displayText(value))+'</strong></div>').join('')+'</div>';
-  return mountModal(document.body,modal(content,{title:'Доставка уведомления',variant:'s',surface:'app'}));
+  return mountModal(document.body,modal(deliveryDetailMarkup(row),{title:'Доставка уведомления',variant:'s',surface:'app'}));
 }
 
 const REPORT_SORTS = [['newest','Сначала новые'],['oldest','Сначала старые']];
