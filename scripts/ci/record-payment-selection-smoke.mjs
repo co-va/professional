@@ -51,7 +51,7 @@ assert.match(read,/depositAllocations: Array\.isArray\(data\.depositAllocations\
 assert.match(read,/personalAccountAmount: Math\.max\(0, financialNumber\(data\.personalAccountAmount\)\)/);
 const entry = source.slice(source.indexOf('async function openPaymentEntry('),source.indexOf('function allocationSignature('));
 assert.doesNotMatch(entry,/state\.payments|openPaymentCorrectionSelection/,'Quick payment has no history');
-assert.match(entry,/if \(paymentInFlightRecords\.has\(recordId\) \|\| inlineHost\?\.hidden\) return;\s*const selected/);
+assert.match(entry,/if \(paymentInFlightRecords\.has\(recordId\) \|\| inlineHost\?\.hidden\) return;\s*if\(!entrySessionCurrent\(\)\)\{closeEntry\(\);return;\}\s*const selected/);
 assert.match(entry,/if \(!submit \|\| paymentInFlightRecords\.has\(recordId\)\) return/);
 assert.match(entry,/allocations: selected\.allocations/);
 assert.match(entry,/if \(allocationHost\) allocationHost\.inert = true/);
