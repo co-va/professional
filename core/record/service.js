@@ -328,7 +328,7 @@ export function cancelRecord(id, { actionContext = null } = {}) {
 }
 
 const deletingRecordIds=new Map();
-export async function deleteRecord(id) {
+export async function deleteRecord(id, { onConfirmed } = {}) {
   const recordId=normalizeId(id),current=getRecord(recordId);
   const token=getAuthToken(),epoch=getBusinessSessionEpoch();
   if(!recordId||!current||!token||!isBusinessServerReady())throw Error('Запись недоступна. Откройте журнал заново.');
@@ -351,7 +351,12 @@ export async function deleteRecord(id) {
       notify('professional:records-changed',{action:'delete',recordId});
       if(current.status!=='cancelled')notify('professional:time-usage-changed',{action:'release',usageId:recordId,sourceId:recordId,date:current.date,workplaceId:current.workplaceId,from:current.from,to:current.to});
     } finally {endMutation();}
-    let refreshPending=false;
+    let refreshPending=false,confirmedReported=false;
+    const reportConfirmed=()=>{
+      if(confirmedReported)return;
+      assertSession();confirmedReported=true;
+      try{onConfirmed?.(receipt);}catch{refreshPending=true;}
+    };
     try {
       assertSession();
       const [finance,deposit,account,inventory,notes]=await Promise.all([
@@ -362,17 +367,18 @@ export async function deleteRecord(id) {
       deposit.invalidateDepositReadRevision();
       account.invalidatePersonalAccountReadRevision();
       inventory.invalidateInventoryNavigationCache();
+      // The write is confirmed. Do not keep the destructive confirmation open for secondary reads.
+      reportConfirmed();
+      const owners=[...new Set([...receipt.affectedPersonKeys,String(current.person?.key||current.person?.id||''),...(current.group?.participants||[]).map(person=>String(person?.key||person?.id||''))].filter(Boolean))];
       const result=await Promise.allSettled([
         refreshRecordsFromServer({mustBeAbsent:recordId}),finance.refreshFinanceState({mustBeAbsentRecordId:recordId}),
         notes.refreshNotesFromServer({preservedRecordId:recordId,preservedCount:receipt.preservedNotes}),inventory.loadInventory({force:true}),
+        ...owners.flatMap(key=>[deposit.listPersonDeposits(key),account.loadPersonalAccount(key)]),
       ]);
       assertSession();
-      refreshPending=result.some(row=>row.status==='rejected');
-      const owners=[...new Set([...receipt.affectedPersonKeys,String(current.person?.key||current.person?.id||''),...(current.group?.participants||[]).map(person=>String(person?.key||person?.id||''))].filter(Boolean))];
-      const accounts=await Promise.allSettled(owners.flatMap(key=>[deposit.listPersonDeposits(key),account.loadPersonalAccount(key)]));
-      assertSession();
-      refreshPending||=accounts.some(row=>row.status==='rejected');
+      refreshPending||=result.some(row=>row.status==='rejected');
     }catch{refreshPending=true;}
+    if(!confirmedReported&&token===getAuthToken()&&epoch===getBusinessSessionEpoch())reportConfirmed();
     return {...receipt,refreshPending,sessionCurrent:token===getAuthToken()&&epoch===getBusinessSessionEpoch()};
   } finally {if(deletingRecordIds.get(recordId)===epoch)deletingRecordIds.delete(recordId);}
 }
