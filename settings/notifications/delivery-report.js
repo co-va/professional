@@ -1,5 +1,6 @@
 import { getNotificationDeliveryLog } from '../../core/notifications/routing.js';
 import { button, dataTable, emptyState, escapeHtml, field, modal, mountModal, select } from '../../ui/ui.js';
+import { mobileInlineTableMarkup, syncMobileInlineTableScroll } from '../../ui/lists/inline-editor.js';
 import { compactButton, HISTORY_ICON } from '../../ui/buttons/index.js';
 
 // Same outline geometry as the appointment reminder control in User.
@@ -41,52 +42,71 @@ const DESTINATION_LABELS = {
 };
 const UNCONFIRMED_CHANNELS = new Set(['PUSH','TELEGRAM','EMAIL','SMS']);
 
+const displayText = value => String(value ?? '').trim() || '—';
+const formatTime = value => {
+  const d = new Date(value || '');
+  return Number.isNaN(d.getTime()) ? '—' : dateTime.format(d);
+};
+const eventName = row => displayText(row.eventLabel || row.title || row.eventType);
+const channelName = row => CHANNELS[key(row.channel)] || displayText(row.channel);
+const clientName = row => displayText(row.recipientName);
 function deliveryDestination(row) {
   const channel=key(row.channel);
   const label=DESTINATION_LABELS[channel] || '—';
   const value=String(row.destination ?? '').trim();
-  const masked=['EMAIL','SMS'].includes(channel) && /[*•●…]/.test(value);
-  return escapeHtml(label)+(masked ? '<div class="muted">'+escapeHtml(value)+'</div>' : '');
+  return ['EMAIL','SMS'].includes(channel) && /[*•●…]/.test(value) ? value : label;
 }
 
 function deliveryStatus(row) {
   const status=String(row.status || '').toLowerCase();
   if (status === 'pending' && Date.parse(row.scheduledAt) > Date.now()) return 'Запланировано';
-  const text=escapeHtml(STATUSES[status] || 'Неизвестно');
+  const text=STATUSES[status] || 'Неизвестно';
   return status === 'sent' && UNCONFIRMED_CHANNELS.has(key(row.channel)) && !row.deliveredAt && !row.readAt
-    ? text+'<div class="muted">Доставка не подтверждена</div>' : text;
+    ? 'Отправлено (без подтверждения)' : text;
 }
 
-function renderDeliveryTimes(row) {
-  return DATE_FIELDS.flatMap(([field,label])=>{
-    if (!row[field]) return [];
-    const value = new Date(row[field]);
-    if (Number.isNaN(value.getTime())) return [];
-    return ['<div>'+escapeHtml(label)+': '+escapeHtml(dateTime.format(value))+'</div>'];
-  }).join('') || '—';
+function primaryTime(row) {
+  const field = row.readAt || row.deliveredAt || row.failedAt || row.sentAt || row.scheduledAt || row.createdAt;
+  return formatTime(field);
 }
+const cell = value => '<span data-table-cell-single-line title="'+escapeHtml(displayText(value))+'">'+escapeHtml(displayText(value))+'</span>';
 
 export function deliveryReportTable(rows = []) {
-  const label = value => String(value ?? '').trim() || '—';
-  return dataTable({
+  return mobileInlineTableMarkup(dataTable({
     caption:'Журнал доставки уведомлений',
+    compact:true,
+    columnLayout:true,
     columns:[
-      {key:'recipientName',label:'Клиент',render:r=>escapeHtml(label(r.recipientName))},
-      {key:'title',label:'Уведомление',render:r=>{
-        const title=String(r.title || '').trim(), event=String(r.eventLabel || '').trim();
-        return escapeHtml(label(event || title || r.eventType))+(title && event && title !== event
-          ? '<div class="muted">'+escapeHtml(title)+'</div>' : '');
-      }},
-      {key:'channel',label:'Канал',render:r=>escapeHtml(CHANNELS[key(r.channel)] || label(r.channel))},
-      {key:'destination',label:'Адресат',render:deliveryDestination},
-      {key:'status',label:'Статус',render:deliveryStatus},
-      {key:'time',label:'Время',render:renderDeliveryTimes},
-      {key:'reason',label:'Причина',render:r=>escapeHtml(label(r.reason))},
+      {key:'identity',label:'Клиент',render:r=>'<button type="button" class="stock-mobile-identity" data-delivery-log-detail="'+escapeHtml(r.id)+'" aria-label="Подробнее: '+escapeHtml(clientName(r))+'">'+cell(clientName(r))+'</button>'},
+      {key:'title',label:'Уведомление',render:r=>cell(eventName(r))},
+      {key:'channel',label:'Канал',render:r=>cell(channelName(r))},
+      {key:'status',label:'Статус',render:r=>cell(deliveryStatus(r))},
+      {key:'time',label:'Время',render:r=>cell(primaryTime(r))},
+      {key:'destination',label:'Адресат',render:r=>cell(deliveryDestination(r))},
+      {key:'reason',label:'Причина',render:r=>cell(displayText(r.reason))},
     ].map(column=>({...column,sortable:false})),
     rows,
-  }).replace('<caption>', '<caption class="sr-only">');
+  })).replace('data-stock-mobile-table-scroll ', 'data-stock-mobile-table-scroll data-table-readonly ');
 }
 
+// Use the existing table rail; identity stays visible, no selection column is added.
+const REPORT_WIDTHS = {identity:124,title:184,channel:112,status:236,time:152,destination:200,reason:260};
+
+function openDeliveryDetail(row) {
+  const details = [
+    ['Клиент',clientName(row)],
+    ...(/^•••/.test(clientName(row)) ? [['Идентификация','Имя клиента не подтверждено; показаны последние цифры телефона.']] : []),
+    ['Уведомление',eventName(row)],
+    ...(row.title && row.title !== eventName(row) ? [['Текст',row.title]] : []),
+    ['Канал',channelName(row)],['Адресат',deliveryDestination(row)],
+    ['Статус',deliveryStatus(row)],
+    ...(row.reason ? [['Причина',row.reason]] : []),
+    ...DATE_FIELDS.filter(([field])=>row[field]).map(([field,label])=>[label,formatTime(row[field])]),
+  ];
+  const content='<div class="modal-title"><h2>Доставка уведомления</h2></div><div class="entity-details">'+
+    details.map(([label,value])=>'<div><span>'+escapeHtml(label)+'</span><strong>'+escapeHtml(displayText(value))+'</strong></div>').join('')+'</div>';
+  return mountModal(document.body,modal(content,{title:'Доставка уведомления',variant:'s',surface:'app'}));
+}
 
 const REPORT_SORTS = [['newest','Сначала новые'],['oldest','Сначала старые']];
 
@@ -139,8 +159,8 @@ export function openDeliveryReport() {
   const content='<div data-delivery-log>'
     +'<div data-delivery-log-status role="status" aria-live="polite"></div>'
     +'<div data-delivery-log-table data-v2-layer-gesture-ignore style="min-width:0;max-width:100%"></div>'
-    +'<div class="modal-actions" data-delivery-log-pagination></div></div>';
-  const layer=mountModal(document.body,modal(content,{title:'Журнал доставки уведомлений',variant:'q',surface:'app'}));
+    +'<div class="people-overview-footer" data-delivery-log-pagination></div></div>';
+  const layer=mountModal(document.body,modal(content,{title:'Журнал доставки',variant:'q',surface:'app'}));
   if(!layer)return null;
   layer.querySelector('[data-v2-q-header-content]').insertAdjacentHTML('beforeend',deliveryReportQuery());
   const form=layer.querySelector('[data-delivery-log-query]');
@@ -174,9 +194,12 @@ export function openDeliveryReport() {
         seen.add(id);rows.push(row);
       }
       cursor=typeof result.nextCursor==='string' && result.nextCursor!==usedCursor ? result.nextCursor : '';
+      const oldRail=table.querySelector('[data-stock-mobile-table-scroll]');
+      const left=oldRail?.scrollLeft||0, top=oldRail?.scrollTop||0;
       table.innerHTML=rows.length ? deliveryReportTable(rows)
         : emptyState(q || filters.channel || filters.status ? 'Ничего не найдено' : 'Пока нет уведомлений',
           q || filters.channel || filters.status ? 'Измените запрос или фильтр.' : 'Здесь появятся запланированные и отправленные уведомления.');
+      if(rows.length)syncMobileInlineTableScroll(table,left,top,{columnWidths:REPORT_WIDTHS});
       status.textContent='';
       if(cursor){
         pagination.innerHTML=button('Показать ещё',{data:'data-delivery-log-next',variant:'secondary'});
@@ -201,6 +224,12 @@ export function openDeliveryReport() {
     sortControl.setAttribute('aria-pressed',String(state.sort!=='newest'));
     void load({reset:true});
   };
+  table.addEventListener('click',event=>{
+    const control=event.target.closest('tbody tr')?.querySelector('[data-delivery-log-detail]');
+    if(!control)return;
+    const row=rows.find(item=>String(item.id)===control.dataset.deliveryLogDetail);
+    if(row)openDeliveryDetail(row);
+  });
   form.addEventListener('input',()=>{
     clearTimeout(changeTimer);
     ++request;pending=true;pagination.replaceChildren();

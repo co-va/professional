@@ -1,0 +1,77 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import { chromium } from 'playwright';
+
+const root=new URL('../',import.meta.url);
+const index=await readFile(new URL('index.html',root),'utf8');
+const styles=[...index.matchAll(/<link rel="stylesheet" href="[^"]+">/g)].map(m=>m[0]).join('\n');
+const html='<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'+styles+
+  '<div id="app" class="app-shell"></div><script type="module">import {v2Shell} from "/ui/v2/shell.js";import {openDeliveryReport} from "/settings/notifications/delivery-report.js";document.querySelector("#app").innerHTML=v2Shell({className:"v2-app--workspace",body:"<button id=open>Журнал доставки</button>"});document.querySelector("#open").onclick=openDeliveryReport;</script>';
+const rows=Array.from({length:24},(_,i)=>({
+  id:'fixture-'+i,recipientName:i?'Клиент '+i:'Очень длинное имя клиента без переносов',
+  title:'Напоминание о записи — длинный текст сообщения',eventLabel:'Напоминание о записи',
+  channel:'EMAIL',destination:'a•••@example.invalid',status:'sent',
+  createdAt:'2026-12-20T08:00:00Z',scheduledAt:'2026-12-20T08:01:00Z',sentAt:'2026-12-20T08:01:00Z',
+  reason:'Длинное описание для проверки одной строки'
+}));
+const server=createServer(async(req,res)=>{
+  const path=new URL(req.url,'http://127.0.0.1').pathname;
+  if(path==='/'){res.setHeader('content-type','text/html');res.end(html);return;}
+  if(path==='/core/notifications/routing.js'){
+    res.setHeader('content-type','text/javascript');
+    res.end('export async function getNotificationDeliveryLog(params){let r=await fetch("/fixture?"+new URLSearchParams(params));return r.json();}');return;
+  }
+  if(path==='/fixture'){
+    const next=new URL(req.url,'http://127.0.0.1').searchParams.get('cursor');
+    res.setHeader('content-type','application/json');
+    res.end(JSON.stringify({items:next?[{...rows[0],id:'last',recipientName:'Последний клиент'}]:rows,nextCursor:next?null:'next'}));return;
+  }
+  try{
+    const url=new URL('.'+path,root);
+    if(!url.href.startsWith(root.href))throw new Error('Invalid path');
+    res.setHeader('content-type',path.endsWith('.js')?'text/javascript':path.endsWith('.css')?'text/css':'text/plain');
+    res.end(await readFile(url));
+  }catch{res.statusCode=404;res.end();}
+});
+await new Promise(r=>server.listen(0,'127.0.0.1',r));
+let browser;
+try{
+  browser=await chromium.launch({headless:true});
+  for(const width of [320,390,1280]){
+    const page=await browser.newPage({viewport:{width,height:820}});
+    await page.goto('http://127.0.0.1:'+server.address().port);
+    await page.locator('#open').click();
+    const rail=page.locator('[data-delivery-log-table] [data-stock-mobile-table-scroll]');
+    await rail.waitFor();
+    await page.waitForFunction(()=>document.querySelector('[data-table-readonly]').scrollWidth>document.querySelector('[data-table-readonly]').clientWidth);
+    const geometry=await rail.evaluate(n=>({
+      rows:[...n.querySelectorAll('tr')].map(r=>r.getBoundingClientRect().height),
+      wrap:[...n.querySelectorAll('th,td')].map(c=>getComputedStyle(c).whiteSpace),
+      identity:n.querySelector('tbody td').getBoundingClientRect().left,
+      left:n.getBoundingClientRect().left,
+      right:n.getBoundingClientRect().right
+    }));
+    assert.equal(geometry.rows.length,25);
+    assert.ok(geometry.rows.every(h=>Math.abs(h-44)<=1),JSON.stringify({width,geometry}));
+    assert.ok(geometry.wrap.every(w=>w==='nowrap'));
+    assert.ok(geometry.left>=-1 && geometry.right<=width+1,JSON.stringify(geometry));
+    await rail.evaluate(n=>{n.scrollLeft=n.scrollWidth;});
+    await page.waitForFunction(()=>document.querySelector('.stock-mobile-table-more').hidden);
+    assert.ok(Math.abs((await rail.evaluate(n=>n.querySelector('tbody td').getBoundingClientRect().left))-geometry.identity)<=1);
+    await rail.evaluate(n=>{n.scrollLeft=0;});
+    await page.waitForFunction(()=>!document.querySelector('.stock-mobile-table-more').hidden);
+    const next=page.locator('[data-delivery-log-next]');
+    assert.equal(await next.evaluate(n=>getComputedStyle(n.parentElement).position),'static');
+    await next.click();
+    await page.locator('[data-delivery-log-detail="last"]').waitFor();
+    assert.equal(await next.count(),0);
+    await rail.evaluate(n=>{n.scrollTop=0;});
+    await page.locator('[data-delivery-log-detail="fixture-0"]').click();
+    await page.getByText('Доставка уведомления',{exact:true}).waitFor();
+    await page.locator('.entity-details strong').getByText('Отправлено (без подтверждения)',{exact:true}).waitFor();
+    await page.locator('.entity-details strong').getByText('a•••@example.invalid',{exact:true}).waitFor();
+    await page.close();
+    console.log('PASS delivery report fixed 44px rows, no wrap, pinned identity, scroll, pagination and details:',width);
+  }
+}finally{await browser?.close();server.close();}
