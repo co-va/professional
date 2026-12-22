@@ -11,7 +11,12 @@ const html='<!doctype html><meta charset="utf-8"><meta name="viewport" content="
 const rows=Array.from({length:24},(_,i)=>({
   id:'fixture-'+i,recipientName:i?'Клиент '+i:'Дарья',recipientCode:'0034',recipientResolved:true,recipientContact:'daria@example.invalid',
   title:'Напоминание о записи — длинный текст сообщения',eventLabel:'Напоминание о записи',
-  channel:'EMAIL',destination:'a•••@example.invalid',status:'sent',
+  channel:'EMAIL',channels:['EMAIL','PUSH','IN_APP'],destination:'a•••@example.invalid',status:'mixed',statusAt:'2026-12-20T08:01:00Z',
+  deliveries:[
+    {channel:'EMAIL',status:'sent',recipientContact:'daria@example.invalid',sentAt:'2026-12-20T08:01:00Z'},
+    {channel:'PUSH',status:'failed',reason:'Канал недоступен',failedAt:'2026-12-20T08:01:00Z'},
+    {channel:'IN_APP',status:'delivered',deliveredAt:'2026-12-20T08:01:00Z'}
+  ],
   createdAt:'2026-12-20T08:00:00Z',scheduledAt:'2026-12-20T08:01:00Z',sentAt:'2026-12-20T08:01:00Z',
   reason:'Длинное описание для проверки одной строки'
 }));
@@ -59,6 +64,8 @@ try{
     assert.equal(geometry.columns,3);
     assert.deepEqual(geometry.lines,[2,2,2]);
     assert.match(await rail.locator('tbody tr:first-child td').first().innerText(),/0034 Дарья/);
+    assert.match(await rail.locator('tbody tr:first-child td').nth(1).innerText(),/Почта\/Пуш\/Прил\./);
+    assert.match(await rail.locator('tbody tr:first-child td').nth(2).innerText(),/Разные статусы/);
     if(geometry.overflow>1){
       await rail.evaluate(n=>{n.scrollLeft=n.scrollWidth;});
       await page.waitForFunction(()=>document.querySelector('.stock-mobile-table-more').hidden);
@@ -79,6 +86,8 @@ try{
     const detail=page.locator('[data-delivery-log-detail-content]');
     assert.equal(await detail.locator('.entity-details,table,button,input').count(),0);
     await page.locator('[data-delivery-log-detail-content]').getByText('Отправлено (без подтверждения)',{exact:true}).waitFor();
+    await detail.getByText('Ошибка отправки',{exact:true}).waitFor();
+    await detail.getByText('Доставлено',{exact:true}).waitFor();
     await page.locator('[data-delivery-log-detail-content]').getByText('daria@example.invalid',{exact:true}).first().waitFor();
     await page.close();
     console.log('PASS delivery report fixed 44px rows, no wrap, pinned identity, scroll, pagination and details:',width);
