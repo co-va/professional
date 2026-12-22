@@ -9,6 +9,7 @@ let accounts = [];
 let financeReady = false;
 let accountEpoch = 0;
 let accountRevision = 0;
+export function invalidatePersonalAccountReadRevision(){accountRevision++;}
 const orphanProofs = new Map(), orphanLoads = new Map();
 let historyRevision = 0;
 const responseSessions = new WeakMap();

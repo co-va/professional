@@ -38,6 +38,7 @@ jobs:
       - name: Verify recovered operation acknowledgements and session ordering
         run: |
           node scripts/ci/person-record-confirmation-ack-smoke.mjs
+          node scripts/ci/record-delete-ack-smoke.mjs
           node scripts/ci/inventory-api-order-compat-smoke.mjs
           node scripts/ci/inventory-movement-ack-smoke.mjs
           node scripts/ci/inventory-submission-scope-smoke.mjs

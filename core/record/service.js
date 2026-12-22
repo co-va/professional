@@ -1,14 +1,13 @@
 import { checkTimeAvailability } from '../time/index.js';
-import { preserveNotesForTarget } from '../note/index.js';
-import { deleteRecordRow, hydrateRecordStateFromServer, insertRecordRow, patchRecordRow, patchRecordRowConfirmed } from './data.js';
-import { appendRecordEvent, deleteRecordEvents, RECORD_EVENT_TYPES } from './events.js';
+import { applyConfirmedRecordDeletion, hydrateRecordStateFromServer, insertRecordRow, patchRecordRow, patchRecordRowConfirmed } from './data.js';
+import { appendRecordEvent, RECORD_EVENT_TYPES } from './events.js';
 import { getRecord, getRecords } from './read.js';
-import { getBusinessSessionEpoch,getBusinessMutationRevision,awaitBusinessPersistenceIdle } from '../business-persistence.js';
+import { getBusinessSessionEpoch,getBusinessMutationRevision,awaitBusinessPersistenceIdle,flushBusinessPersistence,isBusinessServerReady,beginBusinessMutation } from '../business-persistence.js';
 import { apiRequest, apiResponseJson as responseJson, getAuthToken } from '../auth.js';
 
 
 let recordsReadSequence=0;
-export async function refreshRecordsFromServer(){
+export async function refreshRecordsFromServer({mustBeAbsent=''}={}){
   const token=getAuthToken(),epoch=getBusinessSessionEpoch(),sequence=++recordsReadSequence;
   const assertSession=()=>{if(token!==getAuthToken()||epoch!==getBusinessSessionEpoch())throw Error('Сеанс изменился. Откройте журнал заново.');};
   for(let attempt=0;attempt<2;attempt++){
@@ -20,6 +19,7 @@ export async function refreshRecordsFromServer(){
     if(sequence!==recordsReadSequence)return getRecords();
     if(revision!==getBusinessMutationRevision())continue;
     if(!Array.isArray(payload?.records)||!Array.isArray(payload?.recordEvents))throw Error('Сервер не подтвердил список записей.');
+    if(mustBeAbsent&&(payload.records.some(row=>String(row?.id||'')===mustBeAbsent)||payload.recordEvents.some(row=>String(row?.recordId||'')===mustBeAbsent)))throw Error('Список записей не подтвердил удаление. Откройте журнал заново.');
     hydrateRecordStateFromServer({records:payload.records,recordEvents:payload.recordEvents});
     notify('professional:records-changed',{action:'server-refresh'});
     notify('professional:time-usage-changed',{action:'server-refresh'});
@@ -327,21 +327,54 @@ export function cancelRecord(id, { actionContext = null } = {}) {
   return cancelled;
 }
 
-export function deleteRecord(id) {
-  const current = getRecord(id);
-  if (!current) return false;
-  preserveNotesForTarget('record', current);
-  if (!deleteRecordRow(id)) return false;
-  deleteRecordEvents(id);
-  notify('professional:records-changed', { action: 'delete', recordId: id });
-  if (current.status !== 'cancelled') {
-    notify('professional:time-usage-changed', {
-      action: 'release', usageId: id, sourceId: id,
-      date: current.date, workplaceId: current.workplaceId,
-      from: current.from, to: current.to,
-    });
-  }
-  return true;
+const deletingRecordIds=new Map();
+export async function deleteRecord(id) {
+  const recordId=normalizeId(id),current=getRecord(recordId);
+  const token=getAuthToken(),epoch=getBusinessSessionEpoch();
+  if(!recordId||!current||!token||!isBusinessServerReady())throw Error('Запись недоступна. Откройте журнал заново.');
+  if(deletingRecordIds.get(recordId)===epoch)throw Error('Подождите подтверждения удаления записи.');
+  deletingRecordIds.set(recordId,epoch);
+  const assertSession=()=>{if(token!==getAuthToken()||epoch!==getBusinessSessionEpoch())throw Error('Сеанс изменился. Проверьте прежний журнал перед повтором.');};
+  try {
+    await flushBusinessPersistence();assertSession();
+    const endMutation=beginBusinessMutation();
+    let receipt;
+    try {
+      const response=await apiRequest('/business-state/records/'+encodeURIComponent(recordId),{method:'DELETE',timeoutMs:65000});
+      receipt=await responseJson(response,'Не удалось подтвердить удаление записи. Проверьте журнал.');
+      assertSession();
+      if(!endMutation.isCurrent()||receipt?.recordId!==recordId||
+        !['deleted','deletedEvents','deletedFinanceOperations','deletedSettlements','preservedNotes'].every(key=>Number.isSafeInteger(receipt?.[key])&&receipt[key]>=0)||
+        receipt.deleted>1||!['affectedPersonKeys','affectedDepositIds'].every(key=>Array.isArray(receipt?.[key])&&receipt[key].every(value=>typeof value==='string'&&value.trim())&&new Set(receipt[key]).size===receipt[key].length))
+        throw Error('Сервер не подтвердил удаление именно этой записи. Проверьте журнал перед повтором.');
+      applyConfirmedRecordDeletion(recordId);
+      notify('professional:records-changed',{action:'delete',recordId});
+      if(current.status!=='cancelled')notify('professional:time-usage-changed',{action:'release',usageId:recordId,sourceId:recordId,date:current.date,workplaceId:current.workplaceId,from:current.from,to:current.to});
+    } finally {endMutation();}
+    let refreshPending=false;
+    try {
+      assertSession();
+      const [finance,deposit,account,inventory,notes]=await Promise.all([
+        import('../finance/service.js'),import('../loyalty/deposit/data.js'),import('../loyalty/personal-account/data.js'),import('../inventory/service.js'),import('../note/index.js'),
+      ]);
+      assertSession();
+      finance.invalidateFinanceReadRevision(recordId);
+      deposit.invalidateDepositReadRevision();
+      account.invalidatePersonalAccountReadRevision();
+      inventory.invalidateInventoryNavigationCache();
+      const result=await Promise.allSettled([
+        refreshRecordsFromServer({mustBeAbsent:recordId}),finance.refreshFinanceState({mustBeAbsentRecordId:recordId}),
+        notes.refreshNotesFromServer({preservedRecordId:recordId,preservedCount:receipt.preservedNotes}),inventory.loadInventory({force:true}),
+      ]);
+      assertSession();
+      refreshPending=result.some(row=>row.status==='rejected');
+      const owners=[...new Set([...receipt.affectedPersonKeys,String(current.person?.key||current.person?.id||''),...(current.group?.participants||[]).map(person=>String(person?.key||person?.id||''))].filter(Boolean))];
+      const accounts=await Promise.allSettled(owners.flatMap(key=>[deposit.listPersonDeposits(key),account.loadPersonalAccount(key)]));
+      assertSession();
+      refreshPending||=accounts.some(row=>row.status==='rejected');
+    }catch{refreshPending=true;}
+    return {...receipt,refreshPending,sessionCurrent:token===getAuthToken()&&epoch===getBusinessSessionEpoch()};
+  } finally {if(deletingRecordIds.get(recordId)===epoch)deletingRecordIds.delete(recordId);}
 }
 
 export function moveRecord(id, { date, workplaceId, from, to } = {}, options = {}) {

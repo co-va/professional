@@ -1,6 +1,6 @@
 import { apiRequest, apiResponseJson as responseJson, getAuthToken } from '../auth.js';
 import { flushBusinessPersistence } from '../business-persistence.js';
-import { applyFinancePatch, hydrateFinanceFromServer, readFinanceState } from './data.js';
+import { applyFinancePatch, applyConfirmedFinanceRecordDeletion, hydrateFinanceFromServer, readFinanceState } from './data.js';
 import { financialNumber } from './rules.js';
 import { supportsFinancePrepayment } from './prepayment-model.js';
 import './read.js';
@@ -37,14 +37,14 @@ function validSettlementRow(row,source){
   const settlement=row?.settlement;
   return sourceMatch(row,source)&&Array.isArray(settlement?.items)&&validMoney(settlement.planTotal);
 }
-async function applyServerState(response,fallback,verify){
+async function applyServerState(response,fallback,verify,retryRead){
   const payload=await responseJson(response,fallback);
   assertFinanceSession(response);
   if(!['articles','settlements','operations','ledger'].every(key=>Array.isArray(payload?.[key])))throw acknowledgementError();
   verify?.(payload);
   const session=responseSessions.get(response);
   if(!session.changing){
-    if(session.revision!==financeRevision)return refreshFinanceState();
+    if(session.revision!==financeRevision)return retryRead?retryRead():refreshFinanceState();
     return hydrateFinanceFromServer(payload);
   }
   const superseded=session.revision!==financeRevision;
@@ -109,9 +109,13 @@ export async function hardDeleteFinanceWallet(walletId) {
   return state;
 }
 
-export async function refreshFinanceState() {
+export function invalidateFinanceReadRevision(recordId=''){financeRevision++;if(recordId){applyConfirmedFinanceRecordDeletion(recordId);notifyFinanceChanged({action:'record-deleted',source:{type:'record',id:recordId}});}}
+export async function refreshFinanceState({mustBeAbsentRecordId=''}={}) {
   const response = await financeRequest('/finance');
-  return applyServerState(response, 'Не удалось обновить Финансы');
+  return applyServerState(response,'Не удалось обновить Финансы',payload=>{
+    if(mustBeAbsentRecordId&&[...payload.operations,...payload.settlements].some(row=>row.source?.type==='record'&&String(row.source.id||'')===mustBeAbsentRecordId))
+      throw Error('Финансы не подтвердили удаление платежей записи.');
+  },()=>refreshFinanceState({mustBeAbsentRecordId}));
 }
 
 export async function saveSettlementSnapshot({ source = null, settlement = null } = {}) {

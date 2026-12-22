@@ -428,17 +428,12 @@ export function openRecordView(record, {
   };
 
   const confirmDelete = (source) => {
-    const hasDependentMoney = () => readFinanceState().operations.some(op =>
-      op.source?.type === 'record' && String(op.source.id) === String(source.id)
-      && ((Array.isArray(op.data?.depositAllocations) && op.data.depositAllocations.length)
-        || Number(op.data?.personalAccountAmount || 0) > 0.009));
-    if (hasDependentMoney()) {
-      openNotice({ title: 'Удалить запись', message: 'Запись связана с депозитом или личным счётом. Сначала оформите возврат или исправьте связанную операцию.' });
-      return;
-    }
     const hasMoney = getRecordPaymentState(source).hasPayments;
-    const message = hasMoney
-      ? 'Запись и все её платежи будут удалены из учёта. Деньги клиенту не возвращаются автоматически.'
+    const hasAccountMoney=readFinanceState().operations.some(op=>
+      op.source?.type==='record'&&String(op.source.id)===String(source.id)&&
+      ((Array.isArray(op.data?.depositAllocations)&&op.data.depositAllocations.length)||Number(op.data?.personalAccountAmount||0)>0.009));
+    const message = hasMoney||hasAccountMoney
+      ? 'Запись и все её платежи будут удалены из учёта. Списание с депозита или Личного счёта будет восстановлено. Внешние платежи клиенту не возвращаются автоматически.'
       : 'Запись и её история будут удалены без восстановления.';
     const confirm = mountModal(document.body, modal(
       `<div class="modal-title"><h2>Удалить?</h2><p>${message}</p></div>${actionBlock(
@@ -449,21 +444,18 @@ export function openRecordView(record, {
     if (!confirm) return;
     confirm.querySelector('[data-record-view-delete-confirm]')?.addEventListener('click', async (event) => {
       const submit = event.currentTarget;
-      submit.disabled = true;
-      if (hasDependentMoney() || !deleteRecord(source.id)) {
-        submit.disabled = false;
-        return;
-      }
+      if(submit.disabled)return;
+      submit.disabled=true;
       try {
-        await flushBusinessPersistence();
-        await refreshRecordsFromServer();
-        if (hasMoney) await refreshFinanceState().catch(() => null);
+        const receipt=await deleteRecord(source.id);
+        if(!receipt.sessionCurrent)return;
         confirm.v2Close?.();
         layer.v2Close?.();
-      } catch (error) {
-        await refreshRecordsFromServer().catch(() => null);
-        openNotice({ title: 'Не удалось удалить', message: String(error?.message || 'Сервер не подтвердил удаление.') });
-        if (submit.isConnected) submit.disabled = false;
+        if(receipt.refreshPending)openNotice({title:'Запись удалена',message:'Не удалось обновить часть связанных данных. Откройте журнал и финансы заново.'});
+      } catch(error) {
+        if(!submit.isConnected)return;
+        openNotice({title:'Удаление не подтверждено',message:String(error?.message||'Проверьте журнал перед повтором удаления.')});
+        submit.disabled=false;
       }
     });
   };

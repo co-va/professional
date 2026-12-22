@@ -324,6 +324,7 @@ try {
   let standaloneReportFixture=null;
   let journalProgramAssignment=null;
   let desktopJournalReadFailure=false;
+  let depositDeleteFixture=null;
   let journalCreditTransfer=null;
   let journalAccountBalance=0;
   let holdJournalAccount=null;
@@ -456,6 +457,62 @@ try {
       }
       if(url.pathname.endsWith('/business-state/operational/days')&&r.request().method()==='PUT'){journalDays=r.request().postDataJSON().value;return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({value:journalDays})});}
       if(url.pathname.endsWith('/business-state/operational/procedures')&&r.request().method()==='PUT'){const value=r.request().postDataJSON().value;journalTestProcedures=value.filter(item=>item.id!=='smoke-movement-procedure');return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({value})});}
+      if(depositDeleteFixture){
+        const f=depositDeleteFixture,method=r.request().method(),path=url.pathname;
+        const reply=(body,status=200)=>r.fulfill({status,contentType:'application/json',body:JSON.stringify(body)});
+        const finance=()=>({articles:[],articleCatalog:[{articleId:'mechanism-services',values:[{valueId:'services-prepayment',routes:['SERVICE_PREPAYMENT']}]}],settlements:f.settlements,operations:f.operations,ledger:f.ledger});
+        const deposit=()=>({depositId:'delete-chain-deposit',programId:'delete-chain-program',programName:'Депозит для проверки',person:{key:'smoke-picker-a',name:'Анна'},status:'active',balance:f.balance,fundedAmount:3000,fundedAt:'2026-01-01T10:00:00Z',terms:{termMode:'indefinite',amount:3000,amountMode:'fixed',benefitType:'none'},history:[{operationId:'delete-chain-funding',kind:'deposit-funding',direction:'in',amount:3000,occurredAt:'2026-01-01T10:00:00Z',walletName:'Касса'},...f.operations.filter(op=>op.source?.id===f.id).map(op=>({operationId:op.operationId,kind:'payment',direction:'out',amount:op.data.serviceAmount,recordId:f.id,occurredAt:op.occurredAt}))]});
+        if(method==='GET'&&(path.endsWith('/business-state/journal')||path.endsWith('/business-state')))return reply({records:f.records,recordEvents:f.events,events:[],notes:f.notes,people:journalTestPeople,uei:journalRegistry()});
+        if(method==='GET'&&path.endsWith('/business-state/records'))return reply({records:f.records,recordEvents:f.events});
+        if(method==='GET'&&path.endsWith('/history'))return reply(f.history);
+        if(method==='GET'&&path.endsWith('/notes'))return reply(f.notes);
+        if(method==='GET'&&/^(?:\/api)?\/finance$/.test(path))return reply(finance());
+        if(method==='GET'&&path.endsWith('/loyalty/deposits/person/smoke-picker-a'))return reply([deposit()]);
+        if(method==='GET'&&path.endsWith('/loyalty/deposits'))return reply([deposit()]);
+        if(method==='GET'&&path.endsWith('/loyalty/personal-accounts/person/smoke-picker-a'))return reply({personKey:'smoke-picker-a',balance:0,debtTotal:0,movements:[],debts:[]});
+        if(method==='PUT'&&/\/business-state\/records\/[^/]+$/.test(path)){
+          const id=decodeURIComponent(path.split('/').at(-1)),{record}=r.request().postDataJSON();assert.equal(record.id,id);
+          assert.equal(record.person.key,'smoke-picker-a');assert.equal(record.procedures[0].id,'delete-haircut');
+          f.id=id;f.records=[...f.records.filter(row=>row.id!==id),record];f.recordWrites++;
+          f.history.push({entityType:'record',entityId:id,recordId:id,status:'created',eventType:'create',recordedAt:record.createdAt,data:{after:record}});
+          return reply(record);
+        }
+        if(method==='PUT'&&/\/business-state\/record-events\/[^/]+$/.test(path)){
+          const {event}=r.request().postDataJSON();assert.equal(event.recordId,f.id);f.events=[...f.events.filter(row=>row.id!==event.id),event];return reply(event);
+        }
+        if(method==='PUT'&&/\/finance\/settlements\/record\/[^/]+$/.test(path)){
+          const id=decodeURIComponent(path.split('/').at(-1));assert.equal(id,f.id);
+          const {settlement}=r.request().postDataJSON();f.settlements=[...f.settlements.filter(row=>row.source.id!==id),{source:{type:'record',id},settlement}];return reply(finance());
+        }
+        if(method==='POST'&&path.endsWith('/finance/operations/payment')){
+          const body=r.request().postDataJSON();
+          assert.deepEqual(body.source,{type:'record',id:f.id});assert.equal(body.person.key,'smoke-picker-a');assert.equal(body.settlement.planTotal,1000);assert.equal(body.serviceAmount,1000);assert.equal(body.tips,0);assert.equal(body.paymentTiming,'settlement');assert.deepEqual(body.allocations,[]);assert.equal(body.personalAccountAmount,0);assert.deepEqual(body.depositAllocations.map(({depositId,amount})=>({depositId,amount})),[{depositId:'delete-chain-deposit',amount:1000}]);
+          assert.equal(f.balance,3000);assert.equal(f.paymentWrites,0);f.paymentWrites++;f.balance=2000;
+          const operation={operationId:'delete-chain-payment',kind:'payment',status:'completed',source:body.source,occurredAt:body.occurredAt,data:{...body,total:1000,depositAllocations:body.depositAllocations.map(row=>({...row,principalAmount:row.amount,benefitAmount:0}))}};
+          const settlement={source:body.source,settlement:body.settlement};f.operations.push(operation);f.settlements=[...f.settlements.filter(row=>row.source.id!==f.id),settlement];
+          f.events.push({id:'delete-chain-completed',recordId:f.id,type:'completed',at:body.occurredAt});
+          return reply({payment:{state:'paid',due:0},financePatch:{operation,settlement}});
+        }
+        if(method==='DELETE'&&/\/business-state\/records\/[^/]+$/.test(path)){
+          const id=decodeURIComponent(path.split('/').at(-1));assert.equal(id,f.id);
+          const record=f.records.find(row=>row.id===id);assert.ok(record);assert.equal(f.balance,2000);assert.equal(f.paymentWrites,1);
+          f.deleteAttempts++;
+          if(f.deleteAttempts===1)return reply({message:'Тестовый отказ: запись не удалена.'},409);
+          assert.equal(f.deleteAttempts,2);const deletedEvents=f.events.filter(row=>row.recordId===id).length;
+          const deletedFinanceOperations=f.operations.filter(row=>row.source?.type==='record'&&row.source.id===id).length;
+          const deletedSettlements=f.settlements.filter(row=>row.source?.type==='record'&&row.source.id===id).length;
+          f.records=f.records.filter(row=>row.id!==id);f.events=f.events.filter(row=>row.recordId!==id);
+          f.operations=f.operations.filter(row=>row.source?.type!=='record'||row.source.id!==id);
+          f.settlements=f.settlements.filter(row=>row.source?.type!=='record'||row.source.id!==id);f.balance=3000;
+          f.notes=f.notes.map(note=>note.targetType==='record'&&note.targetId===id?{...note,context:{...note.context,targetSnapshot:{type:'record',id,date:record.date,from:record.from,to:record.to,workplaceId:record.workplaceId,status:'completed',person:record.person}}}:note);
+          f.history.unshift({entityType:'record',entityId:id,recordId:id,status:'deleted',eventType:'delete',recordedAt:new Date().toISOString(),data:{deleted:record}});
+          f.deleteWrites++;
+          return reply({recordId:id,deleted:1,deletedEvents,deletedFinanceOperations,deletedSettlements,preservedNotes:1,affectedPersonKeys:['smoke-picker-a'],affectedDepositIds:['delete-chain-deposit']});
+        }
+        if(method!=='GET'&&(/\/finance\/operations\/(refund|payment-credits)/.test(path)||/\/business-state\/records\/[^/]+\/events$/.test(path)||/\/notes\/[^/]+$/.test(path)||/\/inventory\/(movements|transfers)/.test(path))){
+          f.forbiddenWrites.push(path);return reply({message:'Unexpected secondary mutation during confirmed delete'},409);
+        }
+      }
       if(journalDepositFailure&&url.pathname.endsWith('/loyalty/deposits/person/smoke-journal-person'))return r.fulfill({status:400,contentType:'application/json',body:JSON.stringify({message:'Synthetic discount request failed'})});
       if(journalPrepaymentFixture&&/^(?:\/api)?\/finance$/.test(url.pathname)&&r.request().method()==='GET'){
         const articleCatalog=[{articleId:'mechanism-services',values:[{valueId:'services-prepayment',routes:['SERVICE_PREPAYMENT']}]}];
@@ -6705,6 +6762,97 @@ try {
   console.log('PASS: Journal shows a horizontal rail, active cards only, hides zero accounts and opens the standard Q for debt or credit');
   journalMorePrograms=false;
   journalAccountBalance=0;
+
+  // Actual complete chain: create a haircut, pay only from an existing deposit,
+  // reload, reject one delete without any change, then atomically delete exactly
+  // that visit and restore the deposit. Never post a separate refund or note write.
+  const previousDeletionProcedures=journalTestProcedures, previousDeletionPeople=journalTestPeople, previousDeletionDays=journalDays;
+  journalCreditTransfer=null;journalProgramAssignment=null;journalPriceFixture=false;standaloneReportFixture=null;journalPrepaymentFixture=false;
+  journalTestPeople=[{key:'smoke-picker-a',name:'Анна',uei:'R001',phones:[]}];
+  journalDays=[{date:'2026-01-05',workplaceId:'smoke-day-a',from:'09:00',to:'18:00'},{date:'2026-01-03',workplaceId:'smoke-day-a',from:'09:00',to:'18:00'}];
+  journalTestProcedures=[{id:'delete-haircut',name:'Стрижка',duration:30,cost:1000,workplaces:[{workplaceId:'smoke-day-a'}]}];
+  const unrelated={id:'delete-chain-other-record',workplaceId:'smoke-day-a',date:'2026-01-03',from:'10:00',to:'10:30',person:{key:'smoke-picker-a',name:'Анна'},procedures:[{id:'delete-chain-other-service',name:'Контрольная услуга',duration:30,cost:500}],source:'manual'};
+  depositDeleteFixture={records:[unrelated],events:[{id:'delete-chain-other-event',recordId:unrelated.id,type:'completed',at:'2026-01-03T08:00:00Z'}],notes:[],history:[],operations:[],settlements:[],ledger:[],balance:3000,id:'',recordWrites:0,paymentWrites:0,deleteAttempts:0,deleteWrites:0,forbiddenWrites:[]};
+  const stockBeforeDeleteChain=JSON.stringify(smokeStock);
+  await page.setViewportSize({width:390,height:844});
+  await page.clock.setSystemTime(new Date(2026,0,4,12,0));
+  await page.reload({waitUntil:'domcontentloaded',timeout:60000});
+  await journalTools.waitFor({state:'visible'});
+  await page.evaluate(()=>window.dispatchEvent(new CustomEvent('professional:desktop-journal-date',{detail:{date:new Date(2026,0,5,12)}})));
+  await goToMobileDaySpace('smoke-day-a');
+  await openActions();
+  await actionMenu.locator('[data-journal-create-action="record"]').click();
+  const deleteCreate=page.locator('[data-record-creation-flow]');
+  await deleteCreate.waitFor({state:'visible'});
+  await deleteCreate.locator('[data-records-workplace="smoke-day-a"]').click();
+  await deleteCreate.locator('[data-records-procedure="delete-haircut"]').click();
+  await deleteCreate.locator('[data-records-procedures-next]').click();
+  const deleteCalendar=deleteCreate.locator('[data-records-calendar]');
+  await deleteCalendar.locator('[data-calendar-date="2026-01-05"][data-calendar-current-month="true"]:not(:disabled)').click();
+  await deleteCreate.locator('[data-records-time]:not(:disabled)').first().click();
+  await deleteCreate.locator('[data-records-person="smoke-picker-a"]').click();
+  await deleteCreate.locator('[data-records-confirm]').click();
+  await deleteCreate.waitFor({state:'detached'});
+  assert.equal(depositDeleteFixture.recordWrites,1);
+  const deletingId=depositDeleteFixture.id;assert.ok(deletingId&&deletingId!==unrelated.id);
+  depositDeleteFixture.notes=[{id:'delete-chain-note',ownerType:'profile',ownerId:'smoke-profile',date:'2026-01-05',from:'',to:'',targetType:'record',targetId:deletingId,title:'Контрольная заметка',text:'Заметка о стрижке',color:'#CFC3FF',context:{keep:'note'}}];
+  await page.clock.setSystemTime(new Date(2026,0,6,12,0));
+  const openDeletingVisit=async()=>{
+    await page.reload({waitUntil:'domcontentloaded',timeout:60000});
+    await journalTools.waitFor({state:'visible'});
+    await page.evaluate(()=>window.dispatchEvent(new CustomEvent('professional:desktop-journal-date',{detail:{date:new Date(2026,0,5,12)}})));
+    await goToMobileDaySpace('smoke-day-a');
+    await page.locator('[data-journal-timeline-host] [data-time-usage="'+deletingId+'"]').click();
+    await existingRecordQ.waitFor({state:'visible'});
+  };
+  await openDeletingVisit();
+  assert.match((await existingRecordQ.locator('[data-record-view-payment]').innerText()).replace(/\s/g,''),/1000/);
+  await existingRecordQ.locator('[data-record-view-payment]').click();
+  const payDeleting=page.locator('[data-record-payment-entry-submit]:visible');
+  await payDeleting.waitFor({state:'visible'});await page.waitForFunction(()=>[...document.querySelectorAll('[data-record-payment-entry-submit]')].some(b=>!b.disabled&&b.getBoundingClientRect().width>0));
+  await payDeleting.click();await payDeleting.waitFor({state:'detached'});
+  assert.equal(depositDeleteFixture.paymentWrites,1);assert.equal(depositDeleteFixture.balance,2000);
+  await openDeletingVisit();
+  await existingRecordQ.locator('[data-record-view-actions]').click();
+  await recordActions.locator('[data-record-view-delete]').click();
+  await deleteX.waitFor({state:'visible'});
+  assert.match(await deleteX.innerText(),/Списание с депозита|Депозит/);
+  await deleteX.locator('[data-record-view-delete-confirm]').click();
+  const deleteRejected=page.getByText('Тестовый отказ: запись не удалена.',{exact:true});
+  await deleteRejected.waitFor({state:'visible'});
+  assert.equal(depositDeleteFixture.deleteAttempts,1);assert.equal(depositDeleteFixture.records.length,2);
+  assert.equal(depositDeleteFixture.operations.length,1);assert.equal(depositDeleteFixture.balance,2000);
+  assert.equal(depositDeleteFixture.notes[0].context.targetSnapshot,undefined);
+  await deleteRejected.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await deleteRejected.waitFor({state:'detached'});
+  await deleteX.locator('[data-record-view-delete-confirm]').click();
+  await deleteX.waitFor({state:'detached',timeout:30000});await existingRecordQ.waitFor({state:'detached'});
+  assert.equal(depositDeleteFixture.deleteWrites,1);assert.equal(depositDeleteFixture.balance,3000);
+  assert.deepEqual(depositDeleteFixture.records.map(row=>row.id),[unrelated.id]);
+  assert.equal(depositDeleteFixture.operations.length,0);assert.equal(depositDeleteFixture.settlements.length,0);
+  assert.equal(depositDeleteFixture.events.some(row=>row.recordId===deletingId),false);
+  assert.equal(depositDeleteFixture.notes[0].context.targetSnapshot.id,deletingId);assert.equal(depositDeleteFixture.notes[0].context.keep,'note');
+  assert.deepEqual(depositDeleteFixture.forbiddenWrites,[]);assert.equal(JSON.stringify(smokeStock),stockBeforeDeleteChain);
+  await page.reload({waitUntil:'domcontentloaded',timeout:60000});
+  await journalTools.waitFor({state:'visible'});
+  await page.evaluate(()=>window.dispatchEvent(new CustomEvent('professional:desktop-journal-date',{detail:{date:new Date(2026,0,5,12)}})));
+  await goToMobileDaySpace('smoke-day-a');
+  assert.equal(await page.locator('[data-journal-timeline-host] [data-time-usage="'+deletingId+'"]').count(),0);
+  await page.setViewportSize({width:1280,height:900});
+  await shell.locator('[data-v2-root-item="people"]').click();
+  await page.getByRole('button',{name:'Открыть клиента Анна'}).click();
+  const deletionOverview=page.locator('.people-overview-q,.people-desktop-overview-q,.people-desktop-overview-z').last();
+  await deletionOverview.locator('[data-person-program="deposit:delete-chain-deposit"]').filter({hasText:/3\s*000\s*₽/}).waitFor({state:'visible'});
+  await deletionOverview.locator('[data-person-overview-history]').click();
+  const deletionHistory=page.locator('.people-history-q').filter({has:page.locator('[data-person-history-host]')});
+  await deletionHistory.getByText('Контрольная услуга',{exact:false}).first().waitFor({state:'visible'});
+  assert.equal(await deletionHistory.getByText('Стрижка',{exact:false}).count(),0);
+  await deletionHistory.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await deletionOverview.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  assert.equal(depositDeleteFixture.balance,3000);
+  console.log('PASS actual create haircut, deposit payment, reload, rejected delete untouched, single confirmed delete restores deposit, note and unrelated history preserved');
+  depositDeleteFixture=null;
+  journalTestProcedures=previousDeletionProcedures;journalTestPeople=previousDeletionPeople;journalDays=previousDeletionDays;
 
   // A separate Desktop session over mocked business facts preserves Mobile tests.
   await page.clock.setSystemTime(new Date(2026,0,10,16,0));

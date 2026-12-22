@@ -6,6 +6,7 @@ let programs = [];
 let deposits = [];
 let allDepositsRequest = null;
 let depositsRevision = 0;
+export function invalidateDepositReadRevision(){depositsRevision++;allDepositsRequest=null;}
 let programsRevision = 0;
 let depositEpoch = 0;
 const responseSessions = new WeakMap();
