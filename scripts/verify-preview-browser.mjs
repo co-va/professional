@@ -7595,6 +7595,19 @@ try {
     await profileEditor.waitFor({state:'visible'});
     assert.equal(await page.locator('[data-profile-change-password]').count(),0);
     await checkProfileFormHeader(page.getByRole('dialog',{name:'Данные профиля',exact:true}),'[name="profileName"]','[data-save-profile]',viewport.width<768);
+    const phone = profileEditor.locator('[data-phone-national]').first();
+    const canonicalPhone = profileEditor.locator('[data-phone-value]').first();
+    const dirtySave = page.getByRole('dialog',{name:'Данные профиля',exact:true}).locator('[data-save-profile]');
+    const initialPhone = await phone.inputValue();
+    const initialCanonicalPhone = await canonicalPhone.inputValue();
+    const nextPhone = initialCanonicalPhone === '+79000000001' ? '9000000002' : '9000000001';
+    await phone.fill(nextPhone);
+    await dirtySave.waitFor({state:'visible'});
+    assert.notEqual(await canonicalPhone.inputValue(),initialCanonicalPhone,'Phone edit changes canonical value immediately');
+    await phone.fill(initialPhone);
+    await dirtySave.waitFor({state:'hidden'});
+    assert.equal(await canonicalPhone.inputValue(),initialCanonicalPhone,'Reverting phone clears dirty state without blur');
+
     await profileEditor.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
     await profileEditor.waitFor({state:'detached'});
     await workplaceCard.click();
