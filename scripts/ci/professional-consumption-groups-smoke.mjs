@@ -192,3 +192,25 @@ assert.throws(()=>stockQuantityForUnit({...rawPieceFacts[1],tareWeight:null},1,'
 assert.throws(()=>planConsumptionGroup({body:rawGroup,stock:[rawPieceFacts[0],{...rawPieceFacts[1],tareWeight:null}]}));
 assert.throws(()=>stockQuantityForUnit({...rawPieceFacts[1],unit:'мл',nominalUnit:'мл',nominalQuantity:1000},1,'г',false));
 console.log('PASS raw weighed pieces, current prices, actual consumption and one weighted API/UI projection; no guessed tare or mass-volume conversion');
+
+// A historical import repeating a saved expense with metadata only must not
+// recompute its materialized amount from a rounded unit rate.
+import {planWarehouseImport} from '../../backend/inventory/warehouse-import-plan.mjs';
+const importedExpense={operation:'movement',item:{id:'historical-piece'},input:{quantity:3,occurredAt:'2026-01-03T11:00:00Z',kind:'CONSUMPTION',direction:'OUT',note:'changed note'},
+  current:{kind:'CONSUMPTION',occurredAt:'2026-01-03T10:00:00Z',lines:[{inventoryItemId:'historical-piece',quantity:'3.000',unitCost:'10.5882',costKnown:true,amount:'31.7647',direction:'OUT'}]},
+  periods:[{effectiveFrom:'2026-01-04',unitCost:12.5}]};
+const repeatImport=(input={},line={})=>planWarehouseImport({...importedExpense,input:{...importedExpense.input,...input},
+  current:{...importedExpense.current,lines:[{...importedExpense.current.lines[0],...line}]}});
+assert.equal(repeatImport().amount,31.7647,'Retain exact historical 900/85 × 3, not 10.5882 × 3');
+assert.equal(repeatImport().unitCost,10.5882);
+assert.equal(repeatImport().costKnown,true);
+assert.equal(repeatImport({quantity:4}).amount,42.3528);
+assert.equal(repeatImport({occurredAt:'2026-01-04T10:00:00Z'}).amount,37.5);
+assert.equal(repeatImport({unitCost:12}).amount,36);
+assert.equal(repeatImport({unitCost:10.5882}).amount,31.7646,'Explicit cost uses existing calculation');
+assert.equal(repeatImport({}, {amount:null}).amount,31.7646,'Missing historical amount uses existing calculation');
+assert.equal(repeatImport({}, {amount:-1}).amount,31.7646,'Invalid historical amount is never reused');
+const unknownImport=repeatImport({}, {unitCost:0,costKnown:false,amount:0});
+assert.equal(unknownImport.amount,0);assert.equal(unknownImport.costKnown,false);
+assert.equal(repeatImport({}, {direction:'IN'}).amount,31.7646);
+console.log('PASS metadata-only historical consumption import preserves exact saved amount and unknown state; changed facts recalculate');
