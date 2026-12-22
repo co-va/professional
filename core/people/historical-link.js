@@ -1,5 +1,5 @@
 import { apiRequest, getAuthToken } from '../auth.js';
-import { flushBusinessPersistence, isBusinessServerReady } from '../business-persistence.js';
+import { flushBusinessPersistence, isBusinessServerReady, beginBusinessMutation, getBusinessMutationRevision, getBusinessSessionEpoch } from '../business-persistence.js';
 import { loadHistoryFacts } from '../history/service.js';
 import { hydrateUEIFromServer, planHistoricalPersonLink } from '../uei.js';
 
@@ -122,18 +122,23 @@ let saving = false;
 export async function saveHistoricalLink(record, target) {
   if (saving || !isBusinessServerReady()) throw Error('Подождите и попробуйте ещё раз.');
   saving = true;
+  const session=getAuthToken(),epoch=getBusinessSessionEpoch();
+  let endMutation=null,needsRefresh=false,changed=false,sourceKey='';
   try {
-    const session = getAuthToken();
     if (!session) throw Error('Сессия завершилась. Откройте журнал заново.');
     await flushBusinessPersistence();
+    if(getAuthToken()!==session||getBusinessSessionEpoch()!==epoch)throw Error('Сессия изменилась. Откройте журнал заново.');
+    endMutation=beginBusinessMutation();
+    const readRevision=getBusinessMutationRevision();
     const [proof, response] = await Promise.all([
       inspectHistoricalLink(record,{keepVisit:true}),
       apiRequest('/business-state'),
     ]);
     if (!response.ok) throw Error('Не удалось проверить актуальные карточки.');
     const state = await response.json();
-    if (getAuthToken() !== session) throw Error('Сессия изменилась. Откройте журнал заново.');
+    if (getAuthToken() !== session || getBusinessSessionEpoch()!==epoch || !endMutation.isCurrent()) throw Error('Сессия изменилась. Откройте журнал заново.');
     const plan = prepareHistoricalLink(state, proof, target);
+    changed=plan.changed;sourceKey=proof.sourceKey;
     let persisted = state.uei;
     if (plan.changed) {
       // Only the existing identity registry is written. No Person, Record,
@@ -141,20 +146,34 @@ export async function saveHistoricalLink(record, target) {
       const saved = await apiRequest('/business-state/uei', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ uei: plan.store }),
+        body: JSON.stringify({ uei: plan.store, expectedUEI:state.uei }),
       });
-      if (!saved.ok) throw Error('Не удалось сохранить связь. Визиты и платежи не менялись.');
+      if (!saved.ok) throw Object.assign(Error(saved.status===409?'Связи клиентов изменились. Откройте редактор заново.':'Не удалось сохранить связь. Визиты и платежи не менялись.'),{status:saved.status});
       persisted = await saved.json();
     }
     const identity = persisted?.entities?.[target.uei];
-    if (getAuthToken() !== session || persisted?.relations?.[`person:${proof.sourceKey}`] !== target.uei ||
+    if (getAuthToken() !== session || getBusinessSessionEpoch()!==epoch || !endMutation.isCurrent() || persisted?.relations?.[`person:${proof.sourceKey}`] !== target.uei ||
         !list(identity?.members).includes(`person:${proof.sourceKey}`)) {
       throw Error('Сохранение не подтверждено. Откройте журнал заново перед повтором.');
     }
-    hydrateUEIFromServer(persisted);
+    if(readRevision===getBusinessMutationRevision())hydrateUEIFromServer(persisted);
+    else needsRefresh=true;
   } finally {
-    saving = false;
+    endMutation?.();saving=false;
   }
+  if(needsRefresh){
+    try{
+      if(session!==getAuthToken()||epoch!==getBusinessSessionEpoch())throw Error('Сеанс изменился. Откройте журнал заново.');
+      const {loadBusinessState}=await import('../runtime/business-state.js');
+      const remote=await loadBusinessState({refresh:true});
+      if(!remote||session!==getAuthToken()||epoch!==getBusinessSessionEpoch())throw Error('Связь не подтверждена в актуальных данных.');
+      if(!changed){
+        const entry=remote.uei?.entities?.[target.uei];
+        if(remote.uei?.relations?.['person:'+sourceKey]!==target.uei||!list(entry?.members).includes('person:'+sourceKey))throw Error('Связь изменилась. Откройте журнал заново.');
+      }
+    }catch(error){if(!changed)throw error;return {confirmed:true,refreshPending:true};}
+  }
+  return {confirmed:true,refreshPending:false};
 }
 
 const slotOrder = record => `${text(record?.date)}T${text(record?.from)}`;

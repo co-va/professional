@@ -1,9 +1,48 @@
 import { normalizeUEI } from './uei-format.js';
 export { normalizeUEI } from './uei-format.js';
 import { queueUEIStore } from './business-persistence.js';
+import { apiRequest,getAuthToken } from './auth.js';
 
 const EMPTY = '0000';
 let storeState = normalizeStore();
+let confirmedStore=normalizeStore(),expectedStore=normalizeStore(),writeSequence=0,hydrateSequence=0;
+let identityConflict=false,retryConflict=false,identityRefresh=null;
+const identityConflictError=()=>Object.assign(Error('Связи клиентов изменились. Откройте редактор заново.'),{status:409});
+if(typeof window!=='undefined')window.addEventListener('professional:auth-logout',()=>{hydrateSequence++;identityConflict=false;retryConflict=false;identityRefresh=null;});
+function refreshIdentityAfterConflict(){
+  if(identityRefresh)return identityRefresh;
+  const token=getAuthToken(),hydration=hydrateSequence;
+  const pending=(async()=>{
+    try{
+      const response=await apiRequest('/business-state');
+      if(!response.ok)throw Error('Не удалось обновить связи клиентов.');
+      const remote=await response.json();
+      if(token!==getAuthToken()||hydration!==hydrateSequence)return;
+      const uei=remote?.uei;
+      if(!uei||!uei.entities||typeof uei.entities!=='object'||Array.isArray(uei.entities)||!uei.relations||typeof uei.relations!=='object'||Array.isArray(uei.relations)||!Array.isArray(uei.revoked))throw Error('Не удалось обновить связи клиентов.');
+      hydrateUEIFromServer(uei);
+    }catch{/* Keep writes blocked until a confirmed registry is loaded. */}
+  })().finally(()=>{if(identityRefresh===pending)identityRefresh=null;});
+  identityRefresh=pending;return pending;
+}
+function queueIdentityStore(value,retry=false){
+  if(identityConflict||(retry&&retryConflict)){if(identityConflict)void refreshIdentityAfterConflict();throw identityConflictError();}
+  if(!retry)retryConflict=false;
+  const next=normalizeStore(value),expected=clone(expectedStore),sequence=++writeSequence,hydration=hydrateSequence,token=getAuthToken();
+  expectedStore=clone(next);
+  const request=queueUEIStore(next,expected);
+  void Promise.resolve(request).then(result=>{
+    if(hydration!==hydrateSequence||token!==getAuthToken())return;
+    if(result?.ok===false&&result.error?.status===409){
+      identityConflict=true;retryConflict=true;
+      storeState=reconcileChainedPersonLinks(clone(confirmedStore));expectedStore=clone(confirmedStore);
+      void refreshIdentityAfterConflict();return;
+    }
+    if(result&&result.ok!==false&&result.entities&&result.relations)confirmedStore=normalizeStore(result);
+    if(sequence===writeSequence)expectedStore=clone(confirmedStore);
+  });
+  return request;
+}
 
 function clone(value) {
   return value == null ? value : JSON.parse(JSON.stringify(value));
@@ -22,13 +61,18 @@ function readStore() {
 }
 
 function writeStore(store) {
+  if(identityConflict){void refreshIdentityAfterConflict();throw identityConflictError();}
   const normalized = normalizeStore(store);
   storeState = clone(normalized);
-  void queueUEIStore(normalized);
+  void queueIdentityStore(normalized);
 }
 
 export function hydrateUEIFromServer(value = {}) {
-  storeState = reconcileChainedPersonLinks(normalizeStore(value));
+  hydrateSequence++;
+  confirmedStore=normalizeStore(value);
+  expectedStore=clone(confirmedStore);
+  identityConflict=false;
+  storeState=reconcileChainedPersonLinks(clone(confirmedStore));
   return clone(storeState);
 }
 
@@ -80,7 +124,7 @@ function releaseRelation(store, entityType, entityId, normalized) {
 }
 
 // Retry the same canonical identity store after a failed acknowledged batch.
-export function persistCurrentUEI() { return queueUEIStore(readStore()); }
+export function persistCurrentUEI() { return queueIdentityStore(readStore(),true); }
 
 export function listUEIs() {
   return Object.values(readStore().entities)

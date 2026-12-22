@@ -157,3 +157,60 @@ const markerFacts={...facts,procedureGroupNorms:[{procedureId:'cut',norms:[{...s
 assert.deepEqual(plan([],'posted',markerFacts).recipe.consumptionGroupExpenses,[]);
 assert.deepEqual(plan([],'posted',markerFacts).movements,[]);
 console.log('PASS group selection survives with no quantity and does not change stock');
+
+// Raw Core piece facts must produce the exact same group balance and cost as
+// the Professional read projection, even with one stale conversion and one absent.
+import {stockQuantityForUnit} from '../../core/inventory/stock-movement-quantity.js';
+import {planConsumptionGroup} from '../../backend/inventory/consumption-group-plan.mjs';
+const rawPieceFacts=[
+  {itemId:'raw-a',name:'A',unit:'шт.',receiptUnit:'шт.',consumeUnit:'г',balance:1,grossWeight:'1000',tareWeight:'150',referencePrice:8000,conversionRules:[{unit:'г',stockPerUnit:1}]},
+  {itemId:'raw-b',name:'B',unit:'шт.',receiptUnit:'шт.',consumeUnit:'г',balance:1,grossWeight:'1000',tareWeight:'150',referencePrice:12000},
+];
+const rawGroup={groupId:'raw',name:'Краситель',unit:'г',itemIds:['raw-a','raw-b']};
+assert.deepEqual(planConsumptionGroup({body:rawGroup,stock:rawPieceFacts}),{name:rawGroup.name,unit:'г',itemIds:rawGroup.itemIds});
+const verifyRawWeighted=(stock,quantity,value,cost)=>{
+  const [server]=projectConsumptionGroups({groups:[rawGroup],stock}).groups;
+  const ui=consumptionGroupTotals(stock,'г');
+  assert.equal(server.physicalBalance,quantity);
+  assert.equal(server.knownStockValue,value);
+  assert.equal(server.averageUnitCost,cost);
+  assert.deepEqual(server.incompatibleItemIds,[]);
+  assert.equal(server.costComplete,true);
+  assert.equal(Number(ui.quantity.toFixed(3)),quantity);
+  assert.equal(Number(ui.knownStockValue.toFixed(2)),value);
+  assert.equal(Number(ui.averageUnitCost.toFixed(4)),cost);
+  assert.equal(ui.quantityPartial,false);assert.equal(ui.pricePartial,false);
+};
+verifyRawWeighted(rawPieceFacts,1700,20000,11.7647);
+verifyRawWeighted([{...rawPieceFacts[0],referencePrice:10000},rawPieceFacts[1]],1700,22000,12.9412);
+verifyRawWeighted([{...rawPieceFacts[0],balance:0,referencePrice:10000},rawPieceFacts[1]],850,12000,14.1176);
+assert.equal(stockQuantityForUnit(rawPieceFacts[0],850,'г'),1,'Documented gross−tare beats stale conversion');
+assert.equal(stockQuantityForUnit({...rawPieceFacts[0],netPackageWeight:800},800,'г'),1,'Explicit net preserved');
+assert.equal(stockQuantityForUnit({...rawPieceFacts[1],tareWeight:0},1000,'г'),1,'Explicit zero tare is known');
+assert.equal(stockQuantityForUnit({...rawPieceFacts[1],grossWeight:null,tareWeight:null,nominalUnit:'г',nominalQuantity:750},750,'г'),1,'Explicit measured nominal preserved');
+assert.throws(()=>stockQuantityForUnit({...rawPieceFacts[1],tareWeight:null},1,'г',false));
+assert.throws(()=>planConsumptionGroup({body:rawGroup,stock:[rawPieceFacts[0],{...rawPieceFacts[1],tareWeight:null}]}));
+assert.throws(()=>stockQuantityForUnit({...rawPieceFacts[1],unit:'мл',nominalUnit:'мл',nominalQuantity:1000},1,'г',false));
+console.log('PASS raw weighed pieces, current prices, actual consumption and one weighted API/UI projection; no guessed tare or mass-volume conversion');
+
+// A historical import repeating a saved expense with metadata only must not
+// recompute its materialized amount from a rounded unit rate.
+import {planWarehouseImport} from '../../backend/inventory/warehouse-import-plan.mjs';
+const importedExpense={operation:'movement',item:{id:'historical-piece'},input:{quantity:3,occurredAt:'2026-01-03T11:00:00Z',kind:'CONSUMPTION',direction:'OUT',note:'changed note'},
+  current:{kind:'CONSUMPTION',occurredAt:'2026-01-03T10:00:00Z',lines:[{inventoryItemId:'historical-piece',quantity:'3.000',unitCost:'10.5882',costKnown:true,amount:'31.7647',direction:'OUT'}]},
+  periods:[{effectiveFrom:'2026-01-04',unitCost:12.5}]};
+const repeatImport=(input={},line={})=>planWarehouseImport({...importedExpense,input:{...importedExpense.input,...input},
+  current:{...importedExpense.current,lines:[{...importedExpense.current.lines[0],...line}]}});
+assert.equal(repeatImport().amount,31.7647,'Retain exact historical 900/85 × 3, not 10.5882 × 3');
+assert.equal(repeatImport().unitCost,10.5882);
+assert.equal(repeatImport().costKnown,true);
+assert.equal(repeatImport({quantity:4}).amount,42.3528);
+assert.equal(repeatImport({occurredAt:'2026-01-04T10:00:00Z'}).amount,37.5);
+assert.equal(repeatImport({unitCost:12}).amount,36);
+assert.equal(repeatImport({unitCost:10.5882}).amount,31.7646,'Explicit cost uses existing calculation');
+assert.equal(repeatImport({}, {amount:null}).amount,31.7646,'Missing historical amount uses existing calculation');
+assert.equal(repeatImport({}, {amount:-1}).amount,31.7646,'Invalid historical amount is never reused');
+const unknownImport=repeatImport({}, {unitCost:0,costKnown:false,amount:0});
+assert.equal(unknownImport.amount,0);assert.equal(unknownImport.costKnown,false);
+assert.equal(repeatImport({}, {direction:'IN'}).amount,31.7646);
+console.log('PASS metadata-only historical consumption import preserves exact saved amount and unknown state; changed facts recalculate');

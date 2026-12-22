@@ -10,10 +10,10 @@ const rewrite = (source, replacements) => Object.entries(replacements).reduce((s
 const stub = {people:[]};
 globalThis.historicalContactFixture = stub;
 const auth = fixtureURL('export const getAuthToken=()=>globalThis.historicalContactFixture.token;export const apiRequest=(...args)=>globalThis.historicalContactFixture.request(...args);');
-const persistence = fixtureURL('export const queueUEIStore=(...args)=>globalThis.historicalContactFixture.legacyPush(...args);export const isBusinessServerReady=()=>true;export const flushBusinessPersistence=async()=>{};');
+const persistence = fixtureURL('export const queueUEIStore=(...args)=>globalThis.historicalContactFixture.legacyPush(...args);export const isBusinessServerReady=()=>true;export const flushBusinessPersistence=async()=>{};export const getBusinessSessionEpoch=()=>0;export const getBusinessMutationRevision=()=>0;export const beginBusinessMutation=()=>Object.assign(()=>{},{isCurrent:()=>true});');
 const queries = fixtureURL('export const loadHistoryFacts=(...args)=>globalThis.historicalContactFixture.history(...args);');
 const format = fixtureURL(await read('core/uei-format.js'));
-const registryURL = fixtureURL(rewrite(await read('core/uei.js'), {'./uei-format.js':format,'./business-persistence.js':persistence}));
+const registryURL = fixtureURL(rewrite(await read('core/uei.js'), {'./uei-format.js':format,'./business-persistence.js':persistence,'./auth.js':auth}));
 const registry = await import(registryURL);
 const repair = await import(fixtureURL(rewrite(await read('core/people/historical-link.js'), {
   '../auth.js':auth,'../business-persistence.js':persistence,'../history/service.js':queries,'../uei.js':registryURL,
@@ -74,7 +74,8 @@ stub.request = async (path,options={}) => {
   calls.push([path,options.method || 'GET']);
   if(path==='/business-state') return {ok:true,json:async()=>structuredClone(stored)};
   assert.equal(path,'/business-state/uei');assert.equal(options.method,'PUT');
-  stored.uei = JSON.parse(options.body).uei;
+  const command=JSON.parse(options.body);assert.deepEqual(command.expectedUEI,stored.uei,'Historical link must compare the exact current registry');
+  stored.uei = command.uei;
   return {ok:true,json:async()=>structuredClone(stored.uei)};
 };
 registry.hydrateUEIFromServer(stored.uei);
@@ -206,7 +207,7 @@ newChain.entities['1032'] = entity('1032','phone-only',['phone-only']);
 newChain.entities['1033'] = entity('1033','registered',['registered']);
 Object.assign(newChain.relations,{[pm('first-owner')]:'1031',[pm('phone-only')]:'1032'});
 const written=[];
-stub.legacyPush=x=>written.push(structuredClone(x));
+stub.legacyPush=(x,expected)=>{assert.deepEqual(expected,written.at(-1)??newChain);written.push(structuredClone(x));return structuredClone(x);};
 registry.hydrateUEIFromServer(newChain);
 assert.equal(written.length,0);
 registry.linkUEI({entityType:'person',entityId:'first-owner',value:'1032'});

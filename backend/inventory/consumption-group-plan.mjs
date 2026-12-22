@@ -10,15 +10,9 @@ const asIds = (value) => {
   return ids;
 };
 const rounded = (value, digits = 3) => Number(value.toFixed(digits));
-const numeric = (value) => value == null || value === '' ? null : Number(value);
 const stockFactor = (item, unit) => {
-  const gross = numeric(item.grossWeight);
-  const tare = numeric(item.tareWeight);
   try {
-    const quantity = stockQuantityForUnit({
-      ...item,
-      netPackageWeight: gross != null && gross > (tare ?? 0) ? gross - (tare ?? 0) : null,
-    }, 1, unit, false);
+    const quantity = stockQuantityForUnit(item, 1, unit, false);
     return Number.isFinite(quantity) && quantity > 0 ? quantity : null;
   } catch {
     return null;

@@ -1,4 +1,4 @@
-import { apiRequest, apiResponseJson as payload } from '../../auth.js';
+import { apiRequest as request, apiResponseJson as responsePayload, getAuthToken } from '../../auth.js';
 import { readFinanceState } from '../../finance/data.js';
 import { indexActiveDDSMovementsBySource } from '../../finance/read.js';
 import { loadFinanceState } from '../../runtime/auxiliary-state.js';
@@ -8,8 +8,27 @@ import { canFinalizeCorrectedVisitDebt, excludeOrphanVisitDebtFromBalance, hasOp
 let accounts = [];
 let financeReady = false;
 let accountEpoch = 0;
+let accountRevision = 0;
+export function invalidatePersonalAccountReadRevision(){accountRevision++;}
 const orphanProofs = new Map(), orphanLoads = new Map();
 let historyRevision = 0;
+const responseSessions = new WeakMap();
+function assertAccountSession(session){
+  if(!session || session.epoch!==accountEpoch || session.token!==getAuthToken())
+    throw new Error('Сеанс изменился. Откройте Личный счёт заново.');
+}
+async function apiRequest(path,options){
+  const session={epoch:accountEpoch,token:getAuthToken()};
+  const response=await request(path,options);
+  assertAccountSession(session);
+  responseSessions.set(response,session);
+  return response;
+}
+async function payload(response,message){
+  const value=await responsePayload(response,message);
+  assertAccountSession(responseSessions.get(response));
+  return value;
+}
 if (typeof window !== 'undefined') {
   const invalidateHistory = () => { historyRevision += 1; orphanProofs.clear(); orphanLoads.clear(); };
   window.addEventListener('professional:records-changed', invalidateHistory);
@@ -135,9 +154,25 @@ function normalizeAccount(value = {}) {
   return account;
 }
 
-function upsertAccount(value) {
-  const account = normalizeAccount(value);
-  if (!account.personKey) return account;
+function checkedAccount(value,key=''){
+  const primary=text(value?.personKey);
+  if(!primary||!Array.isArray(value?.movements)||!Array.isArray(value?.debts)
+    ||typeof value.balance!=='number'||!Number.isFinite(value.balance)
+    ||typeof value.debtTotal!=='number'||!Number.isFinite(value.debtTotal)
+    ||(key&&primary!==key&&!list(value.memberKeys).some(member=>text(member)===key)))
+    throw new Error('Сервер не подтвердил данные Личного счёта. Проверьте историю перед повтором.');
+  return value;
+}
+function checkedAccountList(values){
+  if(!Array.isArray(values))throw new Error('Не удалось загрузить сохранённые Личные счета.');
+  const checked=values.map(value=>checkedAccount(value));
+  if(new Set(checked.map(value=>text(value.personKey))).size!==checked.length)
+    throw new Error('Не удалось загрузить сохранённые Личные счета.');
+  return checked;
+}
+function upsertAccount(value,key='',mutation=false) {
+  const account = normalizeAccount(checkedAccount(value,key));
+  if(mutation)accountRevision++;
   const index = accounts.findIndex((item) => item.personKey === account.personKey);
   if (index >= 0) accounts[index] = account;
   else accounts.push(account);
@@ -171,14 +206,17 @@ export function getCachedPersonalAccount(personKey = '') {
 
 export async function loadPersonalAccounts() {
   const epoch = accountEpoch;
+  const token = getAuthToken(),revision=accountRevision;
   const response = await apiRequest('/loyalty/personal-accounts');
   if (response.status >= 500) throw new Error(`Сервер временно недоступен (HTTP ${response.status})`);
   const values = await payload(response, 'Не удалось загрузить Личные счета');
-  if (epoch !== accountEpoch) return [];
-  const normalized = list(values).map(normalizeAccount).filter((item) => item.personKey);
+  assertAccountSession({epoch,token});
+  if(revision!==accountRevision)return loadPersonalAccounts();
+  const normalized = checkedAccountList(values).map(normalizeAccount);
   await loadDebtFinance(normalized, epoch);
   await verifyOrphanHistories(normalized, epoch);
-  if (epoch !== accountEpoch) return [];
+  assertAccountSession({epoch,token});
+  if(revision!==accountRevision)return loadPersonalAccounts();
   accounts = normalized;
   return getPersonalAccounts();
 }
@@ -187,14 +225,18 @@ export async function loadPersonalAccount(personKey = '') {
   const key = text(personKey);
   if (!key) return null;
   const epoch = accountEpoch;
+  const token = getAuthToken(),revision=accountRevision;
   const value = await payload(
     await apiRequest(`/loyalty/personal-accounts/person/${encodeURIComponent(key)}`),
     'Не удалось загрузить Личный счёт',
   );
-  const normalized = normalizeAccount(value);
+  if(revision!==accountRevision)return loadPersonalAccount(key);
+  const normalized = normalizeAccount(checkedAccount(value,key));
   await loadDebtFinance([normalized], epoch);
   await verifyOrphanHistories([normalized], epoch);
-  return epoch === accountEpoch ? upsertAccount(value) : null;
+  assertAccountSession({epoch,token});
+  if(revision!==accountRevision)return loadPersonalAccount(key);
+  return upsertAccount(value,key);
 }
 
 export async function updatePersonalAccountSettings(personKey = '', settings = {}) {
@@ -210,7 +252,7 @@ export async function updatePersonalAccountSettings(personKey = '', settings = {
     }),
     'Не удалось сохранить настройки Личного счёта',
   );
-  return upsertAccount(value);
+  return upsertAccount(value,key,true);
 }
 
 export async function fundPersonalAccount(personKey = '', input = {}) {
@@ -232,7 +274,7 @@ export async function fundPersonalAccount(personKey = '', input = {}) {
     }),
     'Не удалось пополнить Личный счёт',
   );
-  return upsertAccount(value);
+  return upsertAccount(value,key,true);
 }
 
 export async function withdrawPersonalAccount(personKey = '', input = {}) {
@@ -254,7 +296,7 @@ export async function withdrawPersonalAccount(personKey = '', input = {}) {
     }),
     'Не удалось вернуть деньги с Личного счёта',
   );
-  return upsertAccount(value);
+  return upsertAccount(value,key,true);
 }
 
 export async function payFromPersonalAccount(personKey = '', input = {}) {
@@ -274,7 +316,9 @@ export async function payFromPersonalAccount(personKey = '', input = {}) {
     }),
     'Не удалось списать Личный счёт',
   );
-  if (value?.account) upsertAccount(value.account);
+  if(!['paid','partial'].includes(value?.payment?.state)||typeof value.payment.due!=='number'||!Number.isFinite(value.payment.due)||value.payment.due<0)
+    throw new Error('Сервер не подтвердил оплату. Проверьте историю перед повтором.');
+  upsertAccount(value.account,key,true);
   return clone(value);
 }
 
@@ -288,8 +332,9 @@ export async function finalizePersonalAccountDebt(personKey = '', input = {}) {
     }),
     'Не удалось зафиксировать задолженность',
   );
-  if (value?.account) upsertAccount(value.account);
-  else if (value?.personKey) upsertAccount(value);
+  if(!['open','closed'].includes(value?.debt?.state)||typeof value.debt.outstandingAmount!=='number'||!Number.isFinite(value.debt.outstandingAmount)||value.debt.outstandingAmount<0)
+    throw new Error('Сервер не подтвердил задолженность. Проверьте историю перед повтором.');
+  upsertAccount(value.account,key,true);
   return clone(value);
 }
 
@@ -338,7 +383,7 @@ export async function settlePersonalAccountDebt(debtId = '', input = {}) {
     }),
     'Не удалось погасить задолженность',
   );
-  return upsertAccount(value);
+  return upsertAccount(value,'',true);
 }
 
 export async function refundPersonalAccountPayment(operationId = '', input = {}) {
@@ -355,5 +400,5 @@ export async function refundPersonalAccountPayment(operationId = '', input = {})
     }),
     'Не удалось вернуть оплату на Личный счёт',
   );
-  return upsertAccount(value);
+  return upsertAccount(value,'',true);
 }

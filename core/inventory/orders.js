@@ -32,7 +32,7 @@ import {
 import {
   createInventoryPurchaseOrder, updateInventoryPurchaseOrder, updateInventoryPurchaseOrderNote, correctInventoryPurchaseOrder,
   deleteInventoryPurchaseOrder, payInventoryPurchaseOrder, cancelInventoryPurchaseOrderPayment, cancelReceivedInventoryPurchaseOrder,
-  receiveInventoryPurchaseOrder, receiveReconciledInventoryOrder, removeLinkedInventoryOrderLines, patchInventoryOrderLineAvailability, loadInventory,
+  receiveInventoryPurchaseOrder, receiveReconciledInventoryOrder, removeLinkedInventoryOrderLines, patchInventoryOrderLineAvailability, loadInventory, inventorySubmission, inventoryPurchasePaymentConfirmed, inventoryPurchaseReceiptConfirmed,
 } from './service.js';
 import { loadWalletCatalog } from '../runtime/auxiliary-state.js';
 import { openInventoryOrderExportMenu, ORDER_SHARE_ICON } from './order-export.js';
@@ -1698,14 +1698,21 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null, initialStage=0)
   let paymentOpening=false, paymentPopup=null, paymentSaving=false;
   const openPay = async () => {
     if(paymentOpening||paymentPopup?.isConnected||paymentSaving)return;
-    let wallets = [];
+    let wallets = [],initialSnapshot;
+    const openToken=getAuthToken();
     paymentOpening=true;
     try {
-      if(!desktop&&current()?.status==='formed'){
+      initialSnapshot=await loadInventory({force:true});
+      if(getAuthToken()!==openToken)return;
+      const beforePay=current();
+      const preHandle=beforePay?inventorySubmission('pay:'+orderId+':'+(beforePay.stageLifecycleScoped?beforePay.stage:'root')):null;
+      const pendingAtOpen=preHandle?.pending();
+      if(!pendingAtOpen&&!desktop&&current()?.status==='formed'){
         const before=current();
         const suggested=before.lines.map(line=>orderLineWithSupplierPrice(line,before.supplier));
         if(suggested.some((line,index)=>line!==before.lines[index])){
           await loadInventory();
+          preHandle?.pending();
           const fresh=current();
           if(lineSignature(fresh)!==lineSignature(before))throw Error('Заказ изменился. Откройте оплату заново.');
           const priced=fresh.lines.map(line=>orderLineWithSupplierPrice(line,fresh.supplier));
@@ -1722,7 +1729,15 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null, initialStage=0)
     finally { paymentOpening=false; }
     if (!wallets.length) return openNotice({ message: 'В кассе нет кошельков для оплаты.' });
     const order=current();
-    if(!layer.isConnected||order?.status!=='formed')return;
+    if(!layer.isConnected||getAuthToken()!==openToken||!order)return;
+    const handle=inventorySubmission('pay:'+orderId+':'+(order.stageLifecycleScoped?order.stage:'root')),pending=handle.pending();
+    if(order.status!=='formed'){
+      if(pending&&['paid','received'].includes(order.status)){
+        let exact=false;try{const {refreshFinanceState}=await import('../finance/index.js');const finance=await refreshFinanceState();exact=handle.reconcile(initialSnapshot,(snap,command)=>inventoryPurchasePaymentConfirmed(snap,finance,orderId,command));}catch{}
+        if(layer.isConnected&&getAuthToken()===openToken){saveAndRefresh();if(!exact)openNotice({title:'Оплата',message:'Оплата уже отражена в заказе. Проверьте реквизиты в кассе.'});}
+      }
+      return;
+    }
     const total=Number(order.total);
     const cents=value=>Math.round(Number(value)*100);
     if(!Number.isFinite(total)||cents(total)<=0)return openNotice({message:'Для оплаты укажите цены в заказе.'});
@@ -1730,8 +1745,8 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null, initialStage=0)
     const today=localDateKey(new Date());
     const splitSupported=order.paymentAllocationsSupported===true;
     const popup = mountModal(document.body, modal(`<div class="compact-form record-payment-entry-x" data-inventory-order-payment>
-      ${invoiceSupported?field({label:'Счёт №',name:'inventoryOrderSupplierInvoiceNumber',maxlength:'128',autocomplete:'off'}):''}
-      ${datePicker({label:'Дата оплаты',name:'inventoryOrderPaidDate',value:today,max:today,
+      ${invoiceSupported?field({label:'Счёт №',name:'inventoryOrderSupplierInvoiceNumber',maxlength:'128',autocomplete:'off',value:pending?.supplierInvoiceNumber||''}):''}
+      ${datePicker({label:'Дата оплаты',name:'inventoryOrderPaidDate',value:pending?.paidAt?localDateKey(new Date(pending.paidAt)):today,max:today,
         allowClear:false,showYear:true,anchored:true,modalSurface:'app'})}
       ${paymentMethods({wallets,total,showAction:false})}
       <p class="form-error" role="status" data-inventory-order-pay-error hidden></p>
@@ -1784,14 +1799,26 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null, initialStage=0)
       if(invoice)invoice.disabled=true;
       const supplierInvoiceNumber=String(invoice?.value||'').trim();
       try{
-        await payInventoryPurchaseOrder(orderId,{
+        const command={
           walletId:chosen[0].walletId,walletName:chosen[0].walletName,paidAt:occurredAt.toISOString(),
           ...(splitSupported?{paymentAllocations:chosen,expectedUpdatedAt:order.updatedAt}:{}),
           ...(invoiceSupported&&supplierInvoiceNumber?{supplierInvoiceNumber}:{}),...stageArgs(order),
-        });
-        popup.v2Close?.();
+        };
+        const accepted=handle.capture(command,{...command,paidAt:chosenDate});
+        await payInventoryPurchaseOrder(orderId,accepted);
+        handle.confirm();popup.v2Close?.();
         saveAndRefresh();
       }catch(error){
+        try{
+          handle.reject(error);
+          const fresh=await loadInventory({force:true});
+          if(['paid','received'].includes(current()?.status)){
+            let exact=false;
+            try{const {refreshFinanceState}=await import('../finance/index.js');const finance=await refreshFinanceState();exact=handle.reconcile(fresh,(snap,command)=>inventoryPurchasePaymentConfirmed(snap,finance,orderId,command));}catch{}
+            if(getAuthToken()===openToken&&layer.isConnected){popup.v2Close?.();saveAndRefresh();if(!exact)openNotice({title:'Оплата',message:'Оплата уже отражена в заказе. Проверьте реквизиты в кассе.'});}
+            return;
+          }
+        }catch{}
         paymentSaving=false;
         if(popup.isConnected){
           methods.inert=false;
@@ -1805,13 +1832,26 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null, initialStage=0)
 
 
 
-  let receiptPopup=null,receiptSaving=false;
-  const openReceive=()=>{
-    const saved=current();
-    if(saved?.status!=='paid'||!saved.financeOperationId||!saved.lines.length||busy||receiptSaving||receiptPopup?.isConnected)return;
+  let receiptPopup=null,receiptSaving=false,receiptOpening=false;
+  const openReceive=async()=>{
+    if(receiptOpening||busy||receiptSaving||receiptPopup?.isConnected)return;
+    receiptOpening=true;
+    const openToken=getAuthToken();let initialSnapshot;
+    try{initialSnapshot=await loadInventory({force:true});}catch(error){openNotice({title:'Получение заказа',message:String(error?.message||'Не удалось проверить заказ.')});return;}finally{receiptOpening=false;}
+    if(!layer.isConnected||getAuthToken()!==openToken)return;
+    const saved=current();if(!saved)return;
+    const handle=inventorySubmission('receipt:'+orderId+':'+(saved.stageLifecycleScoped?saved.stage:'root')),pending=handle.pending();
+    if(saved.status!=='paid'){
+      if(pending&&saved.status==='received'){
+        const exact=handle.reconcile(initialSnapshot,(snap,command)=>inventoryPurchaseReceiptConfirmed(snap,orderId,command));
+        saveAndRefresh();if(!exact)openNotice({title:'Получение заказа',message:'Получение уже отражено. Проверьте данные заказа.'});
+      }
+      return;
+    }
+    if(!saved.financeOperationId||!saved.lines.length||busy||receiptSaving||receiptPopup?.isConnected)return;
     const discrepancies=[...receivingEdits.values()];
     const today=localDateKey(new Date());
-    let selectedDate=today;
+    let selectedDate=pending?.receivedAt?localDateKey(new Date(pending.receivedAt)):today;
     const popup=mountModal(document.body,modal('<div class="compact-form" data-order-receive-date>'+
       '<div class="modal-title"><h2>Дата получения</h2></div>'+
       '<p class="form-error" role="alert" data-inventory-order-receive-error hidden></p>'+
@@ -1824,7 +1864,7 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null, initialStage=0)
     const error=popup.querySelector('[data-inventory-order-receive-error]');
     const submit=popup.querySelector('[data-inventory-order-receive-save]');
     const showError=message=>{error.textContent=message;error.hidden=!message;};
-    initCalendar(calendarHost,{compact:true,selectedValue:today,isDateDisabled:value=>value>today,
+    initCalendar(calendarHost,{compact:true,selectedValue:selectedDate,isDateDisabled:value=>value>today,
       onDateSelect(value){
         if(receiptSaving)return;
         selectedDate=value;
@@ -1852,13 +1892,21 @@ function openInventoryOrderZ(root, orderId, onLinkedChange=null, initialStage=0)
       receiptSaving=true;
       submit.disabled=true;calendarHost.inert=true;showError('');
       try{
-        if(discrepancies.length)await receiveReconciledInventoryOrder(orderId,{receivedAt:receivedAt.toISOString(),
-          storageLocationId,discrepancies,expectedUpdatedAt:latest.updatedAt,...stageArgs(latest),financeOperationId:latest.financeOperationId});
-        else await receiveInventoryPurchaseOrder(orderId,receivedAt.toISOString(),allocations,[],
-          latest.stageLifecycleScoped?{...stageArgs(latest),financeOperationId:latest.financeOperationId}:{});
-        popup.v2Close?.();
+        const command=discrepancies.length?{receivedAt:receivedAt.toISOString(),storageLocationId,discrepancies,expectedUpdatedAt:latest.updatedAt,...stageArgs(latest),financeOperationId:latest.financeOperationId}:{receivedAt:receivedAt.toISOString(),allocations,rejections:[],...(latest.stageLifecycleScoped?{...stageArgs(latest),financeOperationId:latest.financeOperationId}:{})};
+        const accepted=handle.capture(command);
+        if(accepted.discrepancies?.length)await receiveReconciledInventoryOrder(orderId,accepted);
+        else {const {receivedAt,allocations,rejections,...rest}=accepted;await receiveInventoryPurchaseOrder(orderId,receivedAt,allocations,rejections,rest);}
+        handle.confirm();popup.v2Close?.();
         saveAndRefresh();
       }catch(cause){
+        try{
+          handle.reject(cause);const fresh=await loadInventory({force:true});
+          if(current()?.status==='received'){
+            const exact=handle.reconcile(fresh,(snap,command)=>inventoryPurchaseReceiptConfirmed(snap,orderId,command));
+            if(getAuthToken()===openToken&&layer.isConnected){popup.v2Close?.();saveAndRefresh();if(!exact)openNotice({title:'Получение заказа',message:'Получение уже отражено. Проверьте данные заказа.'});}
+            return;
+          }
+        }catch{}
         if(!popup.isConnected)return;
         const message=String(cause?.message||'Не удалось принять заказ.');
         showError(message==='Professional не подтвердил недовоз. Приёмка не сохранена.'

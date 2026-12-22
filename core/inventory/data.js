@@ -84,6 +84,11 @@ export function projectStockItem(item) {
   });
 }
 
+export function applyInventoryClassificationGroups(groups){
+  snapshot={...snapshot,classificationGroups:groups};
+  window.dispatchEvent(new CustomEvent('professional:inventory-changed'));
+  return snapshot;
+}
 export function applyInventorySnapshot(value = {}) {
   snapshot = {
     items: asArray(value?.items).map(projectStockItem).sort(compareStockItems),

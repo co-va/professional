@@ -38,7 +38,15 @@ export function planWarehouseImport({operation,item,input={},targetId,draftId,ro
         :lookupWarehouseRate({periods,on:occurredAt.slice(0,10)}).unitCost
       :null;
   if(knownRate!=null&&(!Number.isFinite(knownRate)||knownRate<0))throw Error('Некорректная себестоимость складского импорта.');
-  const unitCost=knownRate??0, costKnown=knownRate!==null,amount=quantity*unitCost;
+  const unitCost=knownRate??0, costKnown=knownRate!==null;
+  // A metadata-only repeat must preserve the already materialized expense.
+  // Its saved amount may have been calculated from an exact purchase ratio,
+  // whereas the stored unit rate has already been rounded to four decimals.
+  const savedAmount=oldLine?.amount==null||String(oldLine.amount).trim()===''?NaN:Number(oldLine.amount);
+  const sameExpense=input.unitCost==null&&input.kind==='CONSUMPTION'&&text(input.direction).toUpperCase()!=='IN'
+    &&oldLine&&sameDay&&text(oldLine.direction).toUpperCase()!=='IN'&&Number(oldLine.quantity)===quantity
+    &&costKnown&&oldLine.costKnown!==false&&Number(oldLine.unitCost)===unitCost;
+  const amount=sameExpense&&Number.isFinite(savedAmount)&&savedAmount>=0?savedAmount:quantity*unitCost;
   return {occurredAt,quantity,unitCost,costKnown,amount,lots:inbound.map(row=>({allocationId:row.id,lotId:row.inventoryLotId,
     quantityRemaining:Math.max(0,Number(row.lot.quantityRemaining)+quantity-Number(oldLine.quantity))}))};
 }

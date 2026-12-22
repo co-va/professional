@@ -362,9 +362,11 @@ async function openDepositHistoryEvent(root, item, { deposit = null, onSaved = (
     confirmation?.querySelector('[data-cancel-funding-delete]')?.addEventListener('click', () => confirmation.v2Close?.());
     confirmation?.querySelector('[data-confirm-funding-delete]')?.addEventListener('click', async event => {
       const control = event.currentTarget;
+      if(control.disabled)return;
       control.disabled = true;
+      let savedDeposit;
       try {
-        await deleteDepositFunding({ depositId: deposit.depositId, operationId: item.operationId });
+        savedDeposit=await deleteDepositFunding({ depositId: deposit.depositId, operationId: item.operationId });
       } catch (error) {
         openNotice({ title: 'Удалить платёж', message: error instanceof Error ? error.message : 'Не удалось удалить платёж.' });
         if (control.isConnected) control.disabled = false;
@@ -374,6 +376,7 @@ async function openDepositHistoryEvent(root, item, { deposit = null, onSaved = (
       try { await onSaved(); } catch {
         openNotice({ title: 'Платёж удалён', message: 'Не удалось обновить данные. Откройте депозит заново.' });
       }
+      if(savedDeposit?.financeRefreshPending)openNotice({title:'Платёж удалён',message:'Данные кассы пока не обновились. Откройте кассу заново.'});
     });
   });
   return layer;
@@ -718,7 +721,9 @@ async function openFundQ(root, program, { person = null, onSaved = () => {} } = 
   if (!layer) return null;
   initDatePickers(layer);
   const form = layer.querySelector('[data-deposit-fund-form]');
-  layer.querySelector('[data-deposit-fund-save]')?.addEventListener('click', async () => {
+  const save = layer.querySelector('[data-deposit-fund-save]');
+  save?.addEventListener('click', async () => {
+    if(save.disabled)return;
     const errorNode = layer.querySelector('[data-deposit-fund-error]');
     const validationError = formValidationMessage(form);
     if (validationError) {
@@ -733,6 +738,8 @@ async function openFundQ(root, program, { person = null, onSaved = () => {} } = 
       if (errorNode) errorNode.textContent = 'Укажите контакт, сумму и кошелёк';
       return;
     }
+    save.disabled=true;
+    let committed=false;
     try {
       const display = personDisplay(owner);
       const deposit = await fundDeposit({
@@ -744,15 +751,17 @@ async function openFundQ(root, program, { person = null, onSaved = () => {} } = 
         occurredAt: new Date(`${values.occurredAt}T12:00:00`),
       });
       if (!deposit?.depositId) throw new Error('Депозит не создан');
+      committed=true;
       layer.v2Close?.();
       const available = Number(deposit?.balance || 0);
       const benefit = Number(deposit?.benefitBalance || 0);
       const message = benefit > 0.009
         ? `Принято ${money(amount)}. Выгода ${money(benefit)}. Доступно ${money(available)}. UEI: ${depositUei(deposit)}`
         : `Принято ${money(amount)}. Доступно ${money(available || amount)}. UEI: ${depositUei(deposit)}`;
-      openNotice({ title: 'Депозит оформлен', message });
+      openNotice({ title: 'Депозит оформлен', message: message+(deposit.financeRefreshPending?' Данные кассы пока не обновились. Откройте кассу заново.':'') });
       await onSaved?.(deposit);
     } catch (error) {
+      if(!committed&&save.isConnected)save.disabled=false;
       if (errorNode) errorNode.textContent = error instanceof Error ? error.message : 'Не удалось оформить депозит';
     }
   });
@@ -835,9 +844,10 @@ async function openPaymentsQ(root, deposit, { onSaved = () => {}, operationId: s
         if (submit?.disabled) return;
         if (submit) submit.disabled = true;
         if (errorNode) errorNode.textContent = '';
+        let savedDeposit;
         try {
           if (operationId) {
-            await correctDepositFunding({
+            savedDeposit=await correctDepositFunding({
               depositId: current.depositId,
               operationId,
               amount,
@@ -846,7 +856,7 @@ async function openPaymentsQ(root, deposit, { onSaved = () => {}, operationId: s
               occurredAt: new Date(`${values.occurredAt}T12:00:00`),
             });
           } else {
-            await fundExistingDeposit({
+            savedDeposit=await fundExistingDeposit({
               depositId: current.depositId,
               amount,
               walletId: wallet.id,
@@ -877,6 +887,7 @@ async function openPaymentsQ(root, deposit, { onSaved = () => {}, operationId: s
             'Платёж проведён, но обновить данные не удалось. Откройте депозит заново.';
           layer.v2Close?.();
         }
+        if(savedDeposit?.financeRefreshPending)openNotice({title:'Платёж сохранён',message:'Данные кассы пока не обновились. Откройте кассу заново.'});
       });
       // Keep the original submit control and its in-flight lock in Q H.
       if (selectedOperationId) financeQSubmit(layer, form);
@@ -908,6 +919,8 @@ async function openWithdrawX(root, deposit, onSaved = () => {}) {
   const form = layer.querySelector('[data-deposit-withdraw-form]');
   form?.addEventListener('submit', async (event) => {
     event.preventDefault();
+    const submit=form.querySelector('button[type="submit"]');
+    if(submit?.disabled)return;
     const values = formObject(form);
     const errorNode = layer.querySelector('[data-deposit-withdraw-error]');
     const wallet = wallets.find((item) => String(item?.id) === String(values.walletId));
@@ -915,8 +928,10 @@ async function openWithdrawX(root, deposit, onSaved = () => {}) {
       if (errorNode) errorNode.textContent = 'Выберите кошелёк';
       return;
     }
+    if(submit)submit.disabled=true;
+    let committed=false;
     try {
-      await withdrawDeposit({
+      const savedDeposit=await withdrawDeposit({
         depositId: deposit.depositId,
         amount: refundable,
         walletId: wallet.id,
@@ -924,9 +939,12 @@ async function openWithdrawX(root, deposit, onSaved = () => {}) {
         reason: values.reason || '',
         occurredAt: new Date(`${values.occurredAt}T12:00:00`),
       });
+      committed=true;
       layer.v2Close?.();
-      await onSaved?.();
+      try { await onSaved?.(); } catch { openNotice({title:'Возврат сохранён',message:'Не удалось обновить данные. Откройте депозит заново.'}); }
+      if(savedDeposit?.financeRefreshPending)openNotice({title:'Возврат сохранён',message:'Данные кассы пока не обновились. Откройте кассу заново.'});
     } catch (error) {
+      if(!committed&&submit?.isConnected)submit.disabled=false;
       if (errorNode) errorNode.textContent = error instanceof Error ? error.message : 'Не удалось вернуть депозит';
     }
   });

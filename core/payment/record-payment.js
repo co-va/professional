@@ -1,3 +1,4 @@
+import { getAuthToken } from '../auth.js';
 import { operationRequestId } from '../finance/operation-request-id.js';
 import {
   actionBlock,
@@ -48,6 +49,8 @@ import { shouldFinalizeRecordDebt, supportsFinancePrepayment, recordPaymentTimin
 const money = (value) => `${new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 }).format(Number(value || 0)).replaceAll('\u00a0', ' ')} ₽`;
 const paymentInFlightRecords = new Set();
 const paymentEntryOpeningRecords = new Set();
+let paymentUiEpoch=0;
+if(typeof window!=='undefined')window.addEventListener('professional:auth-logout',()=>{paymentUiEpoch++;});
 
 function personForRecord(record) {
   const source = record?.person || {};
@@ -268,6 +271,8 @@ async function openPaymentEntry(record, onCompleted = () => {}, inlineHost = nul
   const current = getRecord(record?.id) || record;
   if (!current?.id) return null;
   const recordId = String(current.id);
+  const entrySession={token:getAuthToken(),epoch:paymentUiEpoch};
+  const entrySessionCurrent=()=>entrySession.token===getAuthToken()&&entrySession.epoch===paymentUiEpoch;
   if (paymentInFlightRecords.has(recordId) || paymentEntryOpeningRecords.has(recordId)) return null;
   paymentEntryOpeningRecords.add(recordId);
 
@@ -324,6 +329,7 @@ async function openPaymentEntry(record, onCompleted = () => {}, inlineHost = nul
       loadVerifiedPaymentSource(() => loadWalletCatalog(), 'Кошельки'),
       key ? loadVerifiedPaymentSource(() => listPersonDeposits(key,current?.date), 'Условия скидки') : Promise.resolve([]),
     ]);
+    if(!entrySessionCurrent())throw new Error('Сеанс изменился. Откройте запись заново.');
     const verifiedRecord = getRecord(recordId) || current;
     const timing=recordPaymentTiming(verifiedRecord,paymentWorkplaceTimeZone(verifiedRecord));
     if(!timing)throw new Error('Не определены дата и время записи.');
@@ -358,6 +364,7 @@ async function openPaymentEntry(record, onCompleted = () => {}, inlineHost = nul
     paymentEntryOpeningRecords.delete(recordId);
   }
 
+  if(!entrySessionCurrent()){closeEntry();return layer;}
   if (!layer.isConnected || (inlineHost && (inlineHost.hidden || !headerSubmit?.isConnected))) return layer;
   const host = entryHost();
   if (!host) return layer;
@@ -398,6 +405,7 @@ async function openPaymentEntry(record, onCompleted = () => {}, inlineHost = nul
 
   submit?.addEventListener('click', async () => {
     if (paymentInFlightRecords.has(recordId) || inlineHost?.hidden) return;
+    if(!entrySessionCurrent()){closeEntry();return;}
     const selected = allocationState ? {
       ...allocationState,
       allocations: allocationState.allocations.map(item => ({ ...item })),
@@ -426,6 +434,7 @@ async function openPaymentEntry(record, onCompleted = () => {}, inlineHost = nul
       // edit. Recheck before committing an irreversible financial operation.
       const personKey = String(personForRecord(latest)?.key || personForRecord(latest)?.id || '').trim();
       if (personKey) await loadVerifiedPaymentSource(() => listPersonDeposits(personKey,latest?.date), 'Условия скидки');
+      if(!entrySessionCurrent())throw new Error('Сеанс изменился. Откройте запись заново.');
       const checkedRecord = getRecord(recordId) || latest;
       const checkedSettlement = settlementForRecord(checkedRecord);
       const checkedPayment = paymentStateForRecord(checkedRecord);
@@ -476,9 +485,11 @@ async function openPaymentEntry(record, onCompleted = () => {}, inlineHost = nul
       return;
     }
     try {
-      if(newContract)await refreshFinanceState().catch(()=>null);
+      let pending=completed?.financeRefreshPending===true;
+      if(newContract){try{await refreshFinanceState();pending=false;}catch{pending=true;}}
       closeEntry();
       onCompleted?.(completed);
+      if(pending)openNotice({title:'Оплата проведена',message:'Данные кассы пока не обновились. Откройте кассу заново.'});
     } finally {
       paymentInFlightRecords.delete(recordId);
     }

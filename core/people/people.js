@@ -997,8 +997,8 @@ async function savePeopleTable(root){
       edit.retryKeys=changed;
     }else{
       // Retry the exact queued local snapshot without re-applying shifted contact indices.
-      savePeople(getAllPeople(),{retryKeys:edit.retryKeys});
       if(edit.retryUEI)void persistCurrentUEI();
+      savePeople(getAllPeople(),{retryKeys:edit.retryKeys});
     }
     await flushBusinessPersistence();
     edit.drafts.clear();edit.retryKeys.clear();edit.retryUEI=false;edit.extraCounts={};edit.active=false;edit.mobileField='';delete edit.mobileColumns;root.peopleVisitIndex=null;
@@ -2169,6 +2169,7 @@ function openPersonEdit(baseRoot, key, callbacks = {}) {
     });
   }
 
+  let identityStale=false;
   const save = async () => {
     const selectedArchiveKey = archivedKey();
     if (saving || !discountVerified || !isDirty()) return;
@@ -2177,13 +2178,15 @@ function openPersonEdit(baseRoot, key, callbacks = {}) {
     const errorNode = layer.querySelector('[data-person-edit-error]');
     if (errorNode) errorNode.textContent = '';
     try {
+      if(identityStale)throw Object.assign(Error('Связи клиентов изменились. Откройте редактор заново.'),{status:409});
       if (!isBusinessServerReady()) throw new Error('Нет соединения с сервером. Изменения не сохранены.');
-      let nextKey = key;
+      let nextKey = key,refreshPending=false;
       if (selectedArchiveKey) {
         const archived = archivedOptions.get(selectedArchiveKey);
         if (!archived) throw new Error('Старая карточка больше не доступна. Откройте данные клиента заново.');
         if (personDataDirty()) throw new Error('Сначала сохраните изменения карточки отдельно от связки.');
-        await saveHistoricalLink(archived.visit, person);
+        const result=await saveHistoricalLink(archived.visit, person);
+        refreshPending=result?.refreshPending===true;
       } else {
         savePersonData(layer, key);
         nextKey = savePersonUei(layer, key);
@@ -2193,7 +2196,9 @@ function openPersonEdit(baseRoot, key, callbacks = {}) {
       await flushBusinessPersistence();
       layer.v2Close?.();
       callbacks.onSaved?.(nextKey || key);
+      if(refreshPending)openNotice({title:'Данные сохранены',message:'Связь сохранена. Откройте журнал заново, чтобы обновить данные.'});
     } catch (error) {
+      if(error?.status===409)identityStale=true;
       if (errorNode) errorNode.textContent = error instanceof Error ? error.message : 'Не удалось сохранить на сервере';
     } finally {
       saving = false;

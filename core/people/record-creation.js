@@ -2,7 +2,7 @@ import { openRecords } from '../records/records.js';
 import { listPersonDeposits } from '../loyalty/deposit/data.js';
 import { openNotice } from '../../ui/ui.js';
 import { openRecordConfirmationNotice } from '../../ui/record/confirmation-notice.js';
-import { calculateSettlement, recordSettlementPricePercent } from '../finance/index.js';
+import { resolveRecordSettlement } from '../finance/index.js';
 import { getProfile } from '../profile/data.js';
 import { loadRecordCreationOperationalState } from '../runtime/operational-state.js';
 import { procedurePricingForWorkplace } from '../service/procedures/selection.js';
@@ -51,13 +51,7 @@ export async function openPersonRecordCreation({ person, workplaceId = '', proce
           free: pricing.free,
         };
       });
-      const settlement = calculateSettlement((state?.procedures || []).map((entry) => ({
-        id: entry.id || '',
-        name: entry.name || '',
-        cost: entry.cost,
-      })), {
-        pricePercent: recordSettlementPricePercent({person,date:state?.date}),
-      });
+      const settlement = resolveRecordSettlement(created);
       openRecordConfirmationNotice({
         date: state?.date || '',
         time: state?.from || '',

@@ -132,6 +132,17 @@ export function replaceFinanceState(value = null) {
   return clone(financeState);
 }
 
+// Core confirmed deletion of this exact Record source. Keep unrelated
+// operations (including a reclassified deposit funding) and their ledger.
+export function applyConfirmedFinanceRecordDeletion(recordId){
+  const id=String(recordId||'');if(!id)return readFinanceState();
+  const owned=row=>row?.source?.type==='record'&&String(row.source.id||'')===id;
+  const removed=new Set(financeState.operations.filter(owned).map(row=>row.operationId));
+  financeState={...financeState,operations:financeState.operations.filter(row=>!owned(row)),
+    settlements:financeState.settlements.filter(row=>!owned(row)),ledger:financeState.ledger.filter(row=>!removed.has(row.operationId))};
+  return readFinanceState();
+}
+
 export function readFinanceState() {
   return clone(financeState);
 }

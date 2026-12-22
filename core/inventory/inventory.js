@@ -1,6 +1,6 @@
 import {applyNestedTableHierarchy} from '../../ui/page/page.js';
 import { stockIdentitySearchValues } from './stock-identity.js';
-import { canonicalInventoryUnit, movementDocumentUnit, receiptDocumentQuantity, writeOffDocumentUnits, writeOffDocumentLine } from './stock-movement-quantity.js';
+import { canonicalInventoryUnit, movementDocumentUnit, receiptDocumentQuantity, writeOffDocumentUnits, writeOffDocumentLine, effectiveMovementFromFacts } from './stock-movement-quantity.js';
 import { stocktakeUnits, stocktakeMeasure, stocktakeCountTotals, stocktakeBalanceLabel } from './stocktake-units.js';
 import {inventoryDesktop,inventoryDesktopHeader,inventoryDesktopFilter,inventoryDesktopSort,inventoryTable,inventoryRowButton,bindInventoryTableRows,applyInventoryTableHierarchy} from './desktop.js';
 import {DATA_EXCHANGE_ICON,GROUP_ICON,VIEW_ICON,STORAGE_ICON,BULK_ICON,ADD_ICON,OPERATIONS_MENU_ICON} from '../../ui/buttons/index.js';
@@ -79,7 +79,7 @@ import {
 import {
   archiveSelectedInventoryItems,
   updateInventoryItemsBatch,
-  correctInventoryMovement,
+  correctInventoryMovement, loadInventoryCorrectionFacts,
   createInventoryMovement,
   loadInventory,
   updateInventoryItem,
@@ -606,7 +606,7 @@ function bindMovementSubmit({form,saveButton,errorHost,root,movement,record,move
       try {
         if (!correcting) lines.forEach(line => { line.storageLocationId = selectedPlace; });
         if (correcting) {
-          await correctInventoryMovement(movement.movementId, { lines, note });
+          await correctInventoryMovement(movement.movementId, { lines, note, expectedCorrectionRevision:movement.revision });
         } else {
           await createInventoryMovement({
             movementId: movementRequestId,
@@ -923,8 +923,9 @@ function openMovementDocument(root,{movement,kind,record,onSaved,movementRequest
   notifyContext();return layer;
 }
 
-function openMovementEditor(root, movementId = '', kind = 'CONSUMPTION', { record = null, onSaved = null } = {}) {
-  const movement = movementId ? getInventoryMovement(movementId) : null;
+function openMovementEditor(root, movementId = '', kind = 'CONSUMPTION', { record = null, onSaved = null, resolvedMovement=null } = {}) {
+  const movement=resolvedMovement?effectiveMovementFromFacts(resolvedMovement,resolvedMovement.facts):null;
+  if(movementId&&!movement){openNotice({title:'Движения',message:'Исходное движение не найдено. Откройте его в журнале.'});return;}
   const correcting = Boolean(movement);
   if(!correcting&&!['RECEIPT','CONSUMPTION','WRITE_OFF'].includes(kind))return;
   // Canonical movement retries must never create a second stock fact.
@@ -1771,7 +1772,7 @@ function openStockTableAudit(root,{ids=[],manufacturer='',scope=STOCK_VIEW.stora
       }
       edit.auditDrafts.clear();edit.busy=false;layer.v2Close?.();onSaved();
     }catch(error){
-      openNotice({title:'Инвентаризация не сохранена',message:error?.message||'Не удалось сохранить остатки.'});
+      openNotice({title:error?.name==='InventoryAcknowledgementError'?'Сохранение не подтверждено':'Инвентаризация не сохранена',message:error?.message||'Не удалось сохранить остатки.'});
     }finally{
       edit.busy=false;
       if(layer.isConnected)sync();
@@ -2964,7 +2965,17 @@ export function openMovementDetails(root, movementId) {
       sheet.setAttribute('data-q-compact-header','');heading.replaceWith(row);row.append(heading);
     }
   }
-  action?.addEventListener('click',()=>{layer.v2Close?.();openMovementEditor(root,movementId);});
+  action?.addEventListener('click',async()=>{
+    if(action.disabled)return;
+    action.disabled=true;
+    try{
+      const resolvedMovement=await loadInventoryCorrectionFacts(movementId);
+      if(!layer.isConnected)return;
+      layer.v2Close?.();
+      openMovementEditor(root,movementId,'CONSUMPTION',{resolvedMovement});
+    }catch(error){openNotice({title:'Движения',message:String(error?.message||'Не удалось загрузить исходное движение.')});}
+    finally{if(action.isConnected)action.disabled=false;}
+  });
 }
 
 function inventoryAuditScope({ manufacturer = '' } = {}) {

@@ -1,17 +1,5 @@
 import { normalizePhysicalLines } from './physical-movement-plan.mjs';
-const number = value => { const n = Number(value ?? 0); return Number.isFinite(n) ? n : 0; };
-function group(lines, saved) {
-  const values = new Map();
-  for (const line of lines) {
-    const unitCost = saved ? number(line.unitCost) : line.unitCost;
-    const value = values.get(line.itemId) ?? { signed: 0, unitCost, containers: 0 };
-    value.signed += (line.direction === 'OUT' ? -1 : 1) * number(line.quantity);
-    value.containers += number(line.containerDelta);
-    if ((saved ? !value.unitCost : value.unitCost == null) && unitCost != null) value.unitCost = unitCost;
-    values.set(line.itemId, value);
-  }
-  return values;
-}
+import { groupMovementCorrectionFacts } from '../../core/inventory/stock-movement-quantity.js';
 export function planMovementCorrection({kind, sourceType, facts, rows, items}) {
   if (kind === 'TRANSFER') throw Error('Перенос между местами нельзя корректировать обычной корректировкой.');
   if (facts.some(line => (line.storageLocationId || 'primary') !== 'primary'))
@@ -22,7 +10,7 @@ export function planMovementCorrection({kind, sourceType, facts, rows, items}) {
     throw Error('Физическую инвентаризацию корректируйте новой инвентаризацией.');
   const normalized = normalizePhysicalLines(kind, rows, items);
   if (!normalized.length) throw Error('В корректировке нет позиций');
-  const current = group(facts, true), desired = group(normalized, false);
+  const current = groupMovementCorrectionFacts(facts, true), desired = groupMovementCorrectionFacts(normalized, false);
   const lines = [];
   for (const itemId of new Set([...current.keys(), ...desired.keys()])) {
     const old = current.get(itemId), next = desired.get(itemId);
