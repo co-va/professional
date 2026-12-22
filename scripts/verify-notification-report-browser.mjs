@@ -30,7 +30,7 @@ const server=createServer(async(req,res)=>{
   if(path==='/fixture'){
     const next=new URL(req.url,'http://127.0.0.1').searchParams.get('cursor');
     res.setHeader('content-type','application/json');
-    res.end(JSON.stringify({items:next?[{...rows[0],id:'last',recipientName:'Последний клиент'}]:rows,nextCursor:next?null:'next'}));return;
+    res.end(JSON.stringify({eventOptions:[{value:'booking.reminder',label:'Напоминание о записи'}],items:next?[{...rows[0],id:'last',recipientName:'Последний клиент'}]:rows,nextCursor:next?null:'next'}));return;
   }
   try{
     const url=new URL('.'+path,root);
@@ -92,6 +92,30 @@ try{
     await detail.getByText('Клиенту нужно включить пуш-уведомления в приложении.',{exact:true}).waitFor();
     await page.locator('[data-delivery-log-detail-content]').getByText('daria@example.invalid',{exact:true}).first().waitFor();
     await page.close();
+    const filterPage=await browser.newPage({viewport:{width,height:820}});
+    await filterPage.goto('http://127.0.0.1:'+server.address().port);
+    await filterPage.locator('#open').click();
+    await filterPage.locator('[data-delivery-log-detail]').first().waitFor();
+    await filterPage.locator('[data-delivery-log-filter]').click();
+    const popup=filterPage.locator('[data-delivery-filter-fields]');
+    await popup.waitFor();
+    assert.equal(await popup.locator('[name=client], [name=dateFrom], [name=dateTo], [name=eventType], [name=channel], [name=status]').count(),6);
+    let request=filterPage.waitForRequest(r=>new URL(r.url()).searchParams.get('client')==='Дарья');
+    await popup.locator('[name=client]').fill('Дарья');
+    await popup.locator('[name=client]').dispatchEvent('change');
+    await request;
+    request=filterPage.waitForRequest(r=>Boolean(new URL(r.url()).searchParams.get('dateFrom')));
+    await popup.locator('[name=dateFrom]').fill('2026-12-20');
+    await request;
+    request=filterPage.waitForRequest(r=>Boolean(new URL(r.url()).searchParams.get('dateTo')));
+    await popup.locator('[name=dateTo]').fill('2026-12-20');
+    const sent=new URL((await request).url()).searchParams;
+    assert.equal(sent.get('client'),'Дарья');
+    assert.equal(Date.parse(sent.get('dateTo'))-Date.parse(sent.get('dateFrom')),86400000);
+    request=filterPage.waitForRequest(r=>new URL(r.url()).pathname==='/fixture'&&!new URL(r.url()).searchParams.get('client')&&!new URL(r.url()).searchParams.get('dateFrom'));
+    await filterPage.locator('[data-delivery-filter-reset]').click();
+    await request;
+    await filterPage.close();
     console.log('PASS delivery report fixed 44px rows, no wrap, pinned identity, scroll, pagination and details:',width);
   }
 }finally{await browser?.close();server.close();}
