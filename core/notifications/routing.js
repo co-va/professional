@@ -55,9 +55,9 @@ export async function saveNotificationDeliveryRouting(input = {}) {
   return saveNotificationRouting(NOTIFICATION_DELIVERY_POLICY_TYPE, input);
 }
 
-export async function getNotificationDeliveryLog({limit = 50, cursor = '', q = '', channel = '', status = '', sort = 'newest'} = {}) {
+export async function getNotificationDeliveryLog({limit = 50, cursor = '', q = '', channel = '', status = '', sort = 'newest', client='', eventType='', dateFrom='', dateTo=''} = {}) {
   const params = new URLSearchParams({limit: String(limit)});
-  for (const [key, value] of Object.entries({cursor, q, channel, status, sort:sort==='oldest' ? sort : ''})) if (value) params.set(key, value);
+  for (const [key, value] of Object.entries({cursor, q, channel, status, client, eventType, dateFrom, dateTo, sort:sort==='oldest' ? sort : ''})) if (value) params.set(key, value);
   const response = await apiRequest('/notifications/delivery-log?' + params.toString());
   if (!response.ok) throw Object.assign(new Error('Не удалось загрузить журнал уведомлений'), { status:response.status });
   return payload(response);
