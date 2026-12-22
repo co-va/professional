@@ -16,6 +16,16 @@ export function canonicalInventoryUnit(value) {
   return null;
 }
 
+// Net mass is a documented fact: explicit net, or measured gross minus
+// explicitly known tare (zero is valid). Missing tare is not zero.
+function documentedNetPackageWeight(item) {
+  const numeric=value=>value==null||typeof value==='boolean'||String(value).trim()===''?NaN:Number(String(value).replace(',','.'));
+  const explicit=numeric(item.netPackageWeight);
+  if(Number.isFinite(explicit)&&explicit>0)return explicit;
+  const gross=numeric(item.grossWeight),tare=numeric(item.tareWeight);
+  return Number.isFinite(gross)&&Number.isFinite(tare)&&tare>=0&&gross>tare?gross-tare:null;
+}
+
 // Converting a pack requires its explicitly known contents. The pack does
 // not create another stock unit: 1 уп. -> N шт., N г, or N мл.
 // Whole pieces of measured product are also convertible using their net
@@ -38,7 +48,7 @@ export function stockQuantityForUnit(item, quantity, enteredUnit, roundToStockPr
   const measuredUnit = stock === 'шт.' ? requested : stock;
   if (receipt === 'шт.' && (measuredUnit === 'г' || measuredUnit === 'мл')
       && (stock === 'шт.' || requested === 'шт.')) {
-    const net = Number(item.netPackageWeight);
+    const net = documentedNetPackageWeight(item);
     const nominal = Number(item.nominalQuantity);
     const pack = Number(item.packageQuantity);
     const contents = measuredUnit === 'г' && Number.isFinite(net) && net > 0 ? net
@@ -69,8 +79,7 @@ export function stockQuantityForUnit(item, quantity, enteredUnit, roundToStockPr
     if (!Number.isSafeInteger(quantity)) throw new Error('Количество упаковок и штук должно быть целым');
     const specifiedSize = item.packageQuantity == null || item.packageQuantity === ''
       ? NaN : Number(item.packageQuantity);
-    const netMass = item.netPackageWeight == null || item.netPackageWeight === ''
-      ? NaN : Number(item.netPackageWeight);
+    const netMass = documentedNetPackageWeight(item);
     const capacity = Number.isFinite(specifiedSize) && specifiedSize > 0
       && !(receipt === 'шт.' && requested === 'шт.' && specifiedSize === 1) ? specifiedSize
       : stock === 'г' && Number.isFinite(netMass) && netMass > 0 ? netMass : null;
@@ -108,11 +117,7 @@ export function receiptDocumentQuantity(item,quantity){
   if(!Number.isSafeInteger(quantity)||quantity<=0)throw Error('Укажите целое количество упаковок или штук.');
   if(canonicalInventoryUnit(item.receiptUnit)===receipt)
     return {quantity,...(receipt!==stock?{quantityUnit:receipt}:{})};
-  const gross=Number(String(item.grossWeight??'').replace(',','.'));
-  const tare=Number(String(item.tareWeight??'').replace(',','.'));
-  const hasTare=item.tareWeight!=null&&String(item.tareWeight).trim()!==''&&Number.isFinite(tare)&&tare>=0;
-  const net=item.netPackageWeight??(gross>tare&&hasTare?gross-tare:null);
-  return {quantity:stockQuantityForUnit({...item,receiptUnit:receipt,netPackageWeight:net},quantity,receipt)};
+  return {quantity:stockQuantityForUnit({...item,receiptUnit:receipt},quantity,receipt)};
 }
 
 export function writeOffDocumentUnits(item){
@@ -137,11 +142,10 @@ export function writeOffDocumentLine(item,{receipt,expense},{piecesPerPackage=0}
     throw Error('Проверьте единицы приёмки и расхода в карточке.');
   if(count===null&&amount===null)throw Error('Укажите положительное количество.');
   const measured=units.stock==='г'||units.stock==='мл';
-  const gross=Number(String(item.grossWeight??'').replace(',','.'));
   const tare=Number(String(item.tareWeight??'').replace(',','.'));
   const hasTare=item.tareWeight!=null&&String(item.tareWeight).trim()!==''&&Number.isFinite(tare)&&tare>=0;
   const legacyReceipt=canonicalInventoryUnit(item.receiptUnit)!==units.receipt;
-  const facts={...item,receiptUnit:units.receipt,netPackageWeight:item.grossWeight!=null&&hasTare?gross-tare:null};
+  const facts={...item,receiptUnit:units.receipt,netPackageWeight:documentedNetPackageWeight(item)};
   let unit=amount===null?units.receipt:units.expense,quantity=amount??count;
   let containers=count!==null&&measured?(units.receipt==='шт.'?count:count*piecesPerPackage):0;
   if(count!==null&&amount!==null){

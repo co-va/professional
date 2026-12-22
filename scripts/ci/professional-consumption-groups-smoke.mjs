@@ -157,3 +157,38 @@ const markerFacts={...facts,procedureGroupNorms:[{procedureId:'cut',norms:[{...s
 assert.deepEqual(plan([],'posted',markerFacts).recipe.consumptionGroupExpenses,[]);
 assert.deepEqual(plan([],'posted',markerFacts).movements,[]);
 console.log('PASS group selection survives with no quantity and does not change stock');
+
+// Raw Core piece facts must produce the exact same group balance and cost as
+// the Professional read projection, even with one stale conversion and one absent.
+import {stockQuantityForUnit} from '../../core/inventory/stock-movement-quantity.js';
+import {planConsumptionGroup} from '../../backend/inventory/consumption-group-plan.mjs';
+const rawPieceFacts=[
+  {itemId:'raw-a',name:'A',unit:'шт.',receiptUnit:'шт.',consumeUnit:'г',balance:1,grossWeight:'1000',tareWeight:'150',referencePrice:8000,conversionRules:[{unit:'г',stockPerUnit:1}]},
+  {itemId:'raw-b',name:'B',unit:'шт.',receiptUnit:'шт.',consumeUnit:'г',balance:1,grossWeight:'1000',tareWeight:'150',referencePrice:12000},
+];
+const rawGroup={groupId:'raw',name:'Краситель',unit:'г',itemIds:['raw-a','raw-b']};
+assert.deepEqual(planConsumptionGroup({body:rawGroup,stock:rawPieceFacts}),{name:rawGroup.name,unit:'г',itemIds:rawGroup.itemIds});
+const verifyRawWeighted=(stock,quantity,value,cost)=>{
+  const [server]=projectConsumptionGroups({groups:[rawGroup],stock}).groups;
+  const ui=consumptionGroupTotals(stock,'г');
+  assert.equal(server.physicalBalance,quantity);
+  assert.equal(server.knownStockValue,value);
+  assert.equal(server.averageUnitCost,cost);
+  assert.deepEqual(server.incompatibleItemIds,[]);
+  assert.equal(server.costComplete,true);
+  assert.equal(Number(ui.quantity.toFixed(3)),quantity);
+  assert.equal(Number(ui.knownStockValue.toFixed(2)),value);
+  assert.equal(Number(ui.averageUnitCost.toFixed(4)),cost);
+  assert.equal(ui.quantityPartial,false);assert.equal(ui.pricePartial,false);
+};
+verifyRawWeighted(rawPieceFacts,1700,20000,11.7647);
+verifyRawWeighted([{...rawPieceFacts[0],referencePrice:10000},rawPieceFacts[1]],1700,22000,12.9412);
+verifyRawWeighted([{...rawPieceFacts[0],balance:0,referencePrice:10000},rawPieceFacts[1]],850,12000,14.1176);
+assert.equal(stockQuantityForUnit(rawPieceFacts[0],850,'г'),1,'Documented gross−tare beats stale conversion');
+assert.equal(stockQuantityForUnit({...rawPieceFacts[0],netPackageWeight:800},800,'г'),1,'Explicit net preserved');
+assert.equal(stockQuantityForUnit({...rawPieceFacts[1],tareWeight:0},1000,'г'),1,'Explicit zero tare is known');
+assert.equal(stockQuantityForUnit({...rawPieceFacts[1],grossWeight:null,tareWeight:null,nominalUnit:'г',nominalQuantity:750},750,'г'),1,'Explicit measured nominal preserved');
+assert.throws(()=>stockQuantityForUnit({...rawPieceFacts[1],tareWeight:null},1,'г',false));
+assert.throws(()=>planConsumptionGroup({body:rawGroup,stock:[rawPieceFacts[0],{...rawPieceFacts[1],tareWeight:null}]}));
+assert.throws(()=>stockQuantityForUnit({...rawPieceFacts[1],unit:'мл',nominalUnit:'мл',nominalQuantity:1000},1,'г',false));
+console.log('PASS raw weighed pieces, current prices, actual consumption and one weighted API/UI projection; no guessed tare or mass-volume conversion');

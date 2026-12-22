@@ -875,7 +875,7 @@ try {
         url.pathname.endsWith('/auth/me')?{account:{id:'preview-smoke',email:'preview@example.invalid'},tenantId:'preview-smoke'}:
         url.pathname.endsWith('/profile')?{profile:{id:'preview-smoke-profile',platformAccountId:'preview-smoke'},workplaces:journalWorkplaces}:
         url.pathname.endsWith('/saas-commercial/me')?{tenantId:'preview-smoke',access:{commercialMode:'LIVE'},selfServiceManaged:profileCommercialMode==='self',tariffOffers:{professional:[{key:'tariff.start',name:'Start',purchasable:true}],periods:[{months:1,accessDays:30,bonusDays:0}]}}:
-        url.pathname.endsWith('/saas-access/me')?{tenantId:'preview-smoke',status:'ACTIVE',commercialMode:'LIVE',capabilities:['profile.access','workplaces.access','journal.day.access','journal.month.access',...(enableJournalList ? ['journal.list.access'] : []),...(desktopCounterFixture ? ['people.access','services.access','finance.dds.access'] : []),...(mobileSettingsFixture?['online_booking.access','notifications.access','integrations.access','documents.access','tags.access']:[]),'timetable.access','loyalty.deposit.access','loyalty.personal_account.access','finance.cash.access','finance.income_expense.access','inventory.stock.access','inventory.movements.access','inventory.counterparties.access','inventory.order.access','inventory.stocktake.access','inventory.consumption_groups.access'].map(key=>({key,valueType:'BOOLEAN',enabled:true}))}:
+        url.pathname.endsWith('/saas-access/me')?{tenantId:'preview-smoke',status:'ACTIVE',commercialMode:'LIVE',capabilities:['profile.access','workplaces.access','journal.day.access','journal.month.access',...(enableJournalList ? ['journal.list.access'] : []),...(desktopCounterFixture ? ['people.access','services.access','finance.dds.access'] : depositDeleteFixture ? ['people.access'] : []),...(mobileSettingsFixture?['online_booking.access','notifications.access','integrations.access','documents.access','tags.access']:[]),'timetable.access','loyalty.deposit.access','loyalty.personal_account.access','finance.cash.access','finance.income_expense.access','inventory.stock.access','inventory.movements.access','inventory.counterparties.access','inventory.order.access','inventory.stocktake.access','inventory.consumption_groups.access'].map(key=>({key,valueType:'BOOLEAN',enabled:true}))}:
         mobileSettingsFixture&&url.pathname.endsWith('/tenant-document-archive/platform-bases')?[]:
         mobileSettingsFixture&&url.pathname.endsWith('/tenant-document-archive/initialize')?{
           documents:[
@@ -6838,18 +6838,31 @@ try {
   await page.evaluate(()=>window.dispatchEvent(new CustomEvent('professional:desktop-journal-date',{detail:{date:new Date(2026,0,5,12)}})));
   await goToMobileDaySpace('smoke-day-a');
   assert.equal(await page.locator('[data-journal-timeline-host] [data-time-usage="'+deletingId+'"]').count(),0);
-  await page.setViewportSize({width:1280,height:900});
-  await page.reload({waitUntil:'domcontentloaded',timeout:60000});
-  await shell.locator('[data-v2-root-item="people"]').click();
-  await page.getByRole('button',{name:'Открыть клиента Анна'}).click();
-  const deletionOverview=page.locator('.people-overview-q,.people-desktop-overview-q,.people-desktop-overview-z').last();
-  await deletionOverview.locator('[data-person-program="deposit:delete-chain-deposit"]').filter({hasText:/3\s*000\s*₽/}).waitFor({state:'visible'});
+  // This scenario grants the existing Contacts permission to the synthetic actor.
+  // Navigate the same mobile route, then open the exact persisted client card.
+  await page.evaluate(()=>{location.hash='people';});
+  const deletionContact=page.locator('[data-people-list-host] [data-person="smoke-picker-a"], [data-people-list-host] [role="button"][aria-label="Открыть клиента Анна"]').first();
+  try{await deletionContact.waitFor({state:'visible',timeout:15000});}catch(error){
+    const diagnostic=await page.evaluate(()=>({hash:location.hash,shell:document.querySelector('[data-v2-app]')?.className,body:document.body.innerText.slice(0,2000),nav:[...document.querySelectorAll('[data-v2-root-item]')].map(x=>[x.dataset.v2RootItem,x.getAttribute('aria-current')])}));
+    throw Error('Deleted record Contacts verification missing: '+JSON.stringify(diagnostic),{cause:error});
+  }
+  await deletionContact.click();
+  const deletionOverview=page.locator('.people-overview-layer,.people-overview-q,.people-desktop-overview-q').last();
+  const restoredCard=deletionOverview.locator('[data-person-program="deposit:delete-chain-deposit"]');
+  await restoredCard.click();
+  const restoredQ=page.locator('.loyalty-deposit-instance-q').last();
+  await restoredQ.locator('[data-deposit-summary]').click();
+  const restoredSummary=page.getByRole('dialog',{name:'Оформление депозита',exact:true});
+  await restoredSummary.locator('[data-read-only-sheet]').waitFor({state:'visible'});
+  assert.match(await restoredSummary.innerText(),/Остаток депозита\s*3\s*000\s*₽/);
+  await restoredSummary.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await restoredQ.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await deletionOverview.locator('[data-person-overview-history]').click();
   const deletionHistory=page.locator('.people-history-q').filter({has:page.locator('[data-person-history-host]')});
   await deletionHistory.getByText('Контрольная услуга',{exact:false}).first().waitFor({state:'visible'});
   assert.equal(await deletionHistory.getByText('Стрижка',{exact:false}).count(),0);
   await deletionHistory.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
-  await deletionOverview.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await deletionOverview.evaluate(node=>node.v2Close?.()||node.closest('[data-v2-layer]')?.v2Close?.());
   assert.equal(depositDeleteFixture.balance,3000);
   console.log('PASS actual create haircut, deposit payment, reload, rejected delete untouched, single confirmed delete restores deposit, note and unrelated history preserved');
   depositDeleteFixture=null;
