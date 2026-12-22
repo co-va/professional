@@ -14,7 +14,7 @@ const rows=Array.from({length:24},(_,i)=>({
   channel:'EMAIL',channels:['EMAIL','PUSH','IN_APP'],destination:'a•••@example.invalid',status:'mixed',statusAt:'2026-12-20T08:01:00Z',
   deliveries:[
     {channel:'EMAIL',status:'sent',recipientContact:'daria@example.invalid',sentAt:'2026-12-20T08:01:00Z'},
-    {channel:'PUSH',status:'failed',reason:'Канал недоступен',failedAt:'2026-12-20T08:01:00Z'},
+    {channel:'PUSH',status:'failed',reason:'У клиента нет активной подписки на Push',failedAt:'2026-12-20T08:01:00Z'},
     {channel:'IN_APP',status:'delivered',deliveredAt:'2026-12-20T08:01:00Z'}
   ],
   createdAt:'2026-12-20T08:00:00Z',scheduledAt:'2026-12-20T08:01:00Z',sentAt:'2026-12-20T08:01:00Z',
@@ -65,7 +65,7 @@ try{
     assert.deepEqual(geometry.lines,[2,2,2]);
     assert.match(await rail.locator('tbody tr:first-child td').first().innerText(),/0034 Дарья/);
     assert.match(await rail.locator('tbody tr:first-child td').nth(1).innerText(),/Почта\/Пуш\/Прил\./);
-    assert.match(await rail.locator('tbody tr:first-child td').nth(2).innerText(),/Разные статусы/);
+    assert.match(await rail.locator('tbody tr:first-child td').nth(2).innerText(),/Ошибка · Пуш/);
     if(geometry.overflow>1){
       await rail.evaluate(n=>{n.scrollLeft=n.scrollWidth;});
       await page.waitForFunction(()=>document.querySelector('.stock-mobile-table-more').hidden);
@@ -88,6 +88,8 @@ try{
     await page.locator('[data-delivery-log-detail-content]').getByText('Отправлено (без подтверждения)',{exact:true}).waitFor();
     await detail.getByText('Ошибка отправки',{exact:true}).waitFor();
     await detail.getByText('Доставлено',{exact:true}).waitFor();
+    await detail.getByText('Доставлено: Не подтверждено',{exact:true}).first().waitFor();
+    await detail.getByText('Клиенту нужно включить пуш-уведомления в приложении.',{exact:true}).waitFor();
     await page.locator('[data-delivery-log-detail-content]').getByText('daria@example.invalid',{exact:true}).first().waitFor();
     await page.close();
     console.log('PASS delivery report fixed 44px rows, no wrap, pinned identity, scroll, pagination and details:',width);
