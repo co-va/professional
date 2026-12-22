@@ -1,3 +1,5 @@
+import { planPhysicalMovement } from '../backend/inventory/physical-movement-plan.mjs';
+import { planStockTransfer } from '../backend/inventory/stock-transfer-plan.mjs';
 import { planOrderDisposition } from '../backend/inventory/order-disposition.mjs';
 import './ci/desktop-table-enter-smoke.mjs';
 import assert from 'node:assert/strict';
@@ -275,7 +277,7 @@ try {
   // Dedicated inventory fixture. No real account data or Core writes.
   let groupPickerFixture=false;
   const smokeStock={items:[
-    {itemId:'smoke-stock-a',name:'Тестовый краситель',manufacturer:'Тест',code:'CHI-BL-2026-454RUS',unit:'г',balance:120,position:1,supplier:'Тестовый контрагент',minStock:1,targetStock:3,canConsume:true,receiptUnit:'шт.',consumeUnit:'г',containerCount:2,packageQuantity:60,grossWeight:70,tareWeight:10,conversionRules:[{unit:'шт.',stockPerUnit:60}],consumeQuantity:1,primaryOfferId:'smoke-cost-offer',basePriceSource:'primary-offer',basePrice:960,baseUnitPrice:null,consumeUnitPrice:null,supplierOffers:[{offerId:'smoke-cost-offer',supplier:'Тестовый контрагент',counterpartyId:'smoke-company',catalogItemId:'smoke-cost-catalog',supplierSku:'SMOKE-COST',effectivePrice:960,unitsPerOffer:null}],locationBalances:[{locationId:'smoke-storage',balance:120}]},
+    {itemId:'smoke-stock-a',name:'Тестовый краситель',manufacturer:'Тест',code:'CHI-BL-2026-454RUS',unit:'г',balance:120,position:1,supplier:'Тестовый контрагент',minStock:1,targetStock:3,canConsume:true,receiptUnit:'шт.',consumeUnit:'г',containerCount:2,packageQuantity:60,grossWeight:70,tareWeight:10,conversionRules:[{unit:'шт.',stockPerUnit:60}],consumeQuantity:1,primaryOfferId:'smoke-cost-offer',basePriceSource:'primary-offer',basePrice:960,baseUnitPrice:null,consumeUnitPrice:null,supplierOffers:[{offerId:'smoke-cost-offer',supplier:'Тестовый контрагент',counterpartyId:'smoke-company',catalogItemId:'smoke-cost-catalog',supplierSku:'SMOKE-COST',effectivePrice:960,unitsPerOffer:null}],locationBalances:[{locationId:'smoke-storage',balance:120,containerCount:2}]},
     {itemId:'smoke-stock-b',name:'Тестовый оксидант',manufacturer:'Тест',unit:'мл',balance:200,position:2,supplier:'Второй контрагент',minStock:2,targetStock:4,canConsume:false,consumeUnit:'мл',locationBalances:[{locationId:'smoke-storage',balance:200}]}
   ],movements:[{movementId:'smoke-record-movement',kind:'CONSUMPTION',sourceType:'record-consumption',sourceId:'smoke-recipe-record',recordId:'smoke-recipe-record',personKey:'smoke-movement-person',personUei:'T003',procedureKey:'smoke-movement-procedure',occurredAt:'2026-01-02T10:00:00Z',lines:[{itemId:'smoke-stock-a',name:'Тестовый краситель',unit:'г',direction:'OUT',quantity:30}],note:'Расход по записи'},{movementId:'smoke-haircut-movement',kind:'CONSUMPTION',sourceType:'record-consumption',sourceId:'smoke-recipe-record',recordId:'smoke-recipe-record',personKey:'smoke-movement-person',personUei:'T003',procedureKey:'smoke-haircut',occurredAt:'2026-01-02T10:00:00Z',lines:[{itemId:'smoke-stock-b',name:'Тестовый оксидант',unit:'мл',direction:'OUT',quantity:5}],note:'Расход по записи'},{movementId:'smoke-order-receipt',kind:'RECEIPT',sourceType:'inventory-purchase-order',sourceId:'12345678-9abc-4def-8123-123456789abc',occurredAt:'2026-01-01T10:00:00Z',lines:[{itemId:'smoke-stock-a',direction:'IN',quantity:60}],note:'Приход по заказу'}],lots:[],orders:[{orderId:'12345678-9abc-4def-8123-123456789abc',supplier:'Тестовый контрагент',status:'received',createdAt:'2026-01-01T10:00:00Z',receiptMovementId:'smoke-order-receipt',lines:[]}],storageLocations:[{locationId:'primary',name:'Не распределено',isPrimary:true},{locationId:'smoke-storage',name:'Тестовый склад',isPrimary:false}],classificationGroups:[]};
   const legacyTransferNote='Восстановление исходного склада «Тестовый склад» из карточек товаров';
@@ -571,12 +573,16 @@ try {
         return r.fulfill({status:200,contentType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',headers:{'content-disposition':'attachment; filename="dvizheniya.xlsx"'},body:'synthetic workbook response'});
       }
       if(url.pathname.endsWith('/inventory/transfers')&&r.request().method()==='POST'){
-        return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(smokeStock)});
+        const command=r.request().postDataJSON();
+        const balances=smokeStock.items.flatMap(item=>(item.locationBalances||[]).filter(row=>row.locationId===command.fromLocationId).map(row=>({itemId:item.itemId,direction:'IN',quantity:row.balance,containerDelta:row.containerCount??0})));
+        const plan=planStockTransfer({source:command,items:smokeStock.items,balances,clock:'2026-01-03T12:00:00Z'});
+        const movement={movementId:command.transferId,sourceId:command.transferId,kind:'TRANSFER',sourceType:'inventory-storage-transfer',status:'completed',occurredAt:plan.occurredAt,lines:plan.lines.flatMap(row=>['OUT','IN'].map(direction=>({itemId:row.itemId,direction,quantity:row.quantity,storageLocationId:direction==='OUT'?plan.from:plan.to,containerDelta:row.containers==null?null:direction==='OUT'?-row.containers:row.containers})))};
+        return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({...smokeStock,movements:[movement,...smokeStock.movements]})});
       }
       if(url.pathname.endsWith('/inventory/movements')&&r.request().method()==='POST'){
         movementWrite=r.request().postDataJSON();
         const stocktake=movementWrite.kind==='ADJUSTMENT'&&movementWrite.sourceType==='inventory-count';
-        const movements=stocktake?[{movementId:movementWrite.movementId,kind:movementWrite.kind,sourceType:movementWrite.sourceType,status:'completed',lines:movementWrite.lines.map(line=>({...line,direction:line.quantity<0?'OUT':'IN',quantity:Math.abs(line.quantity)}))},...smokeStock.movements]:smokeStock.movements;
+        const movements=stocktake?[{movementId:movementWrite.movementId,kind:movementWrite.kind,sourceType:movementWrite.sourceType,status:'completed',lines:movementWrite.lines.map(line=>({...line,direction:line.quantity<0?'OUT':'IN',quantity:Math.abs(line.quantity)}))},...smokeStock.movements]:[{...movementWrite,status:'completed',lines:planPhysicalMovement({kind:movementWrite.kind,rows:movementWrite.lines,items:smokeStock.items}).lines.map(row=>({...row,containerDelta:row.plannedContainerDelta}))},...smokeStock.movements];
         return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({...smokeStock,movements})});
       }
       if(url.pathname.endsWith('/inventory/counterparties/smoke-company/catalog/selection')&&r.request().method()==='POST'){
@@ -1314,8 +1320,9 @@ try {
       assert.equal(payload.note,'Перенос для инвентаризации');
       assert.equal(payload.fromLocationId,'smoke-storage');
       assert.equal(payload.toLocationId,'primary');
+      await page.waitForFunction(()=>{const note=document.querySelector('[name="transferNote"]');return !note||note.value==='';},null,{timeout:15000});
     }
-    await q.evaluate(node=>{document.activeElement?.blur();node.closest('[data-v2-layer]')?.v2Close?.();});
+    if(await q.count())await q.evaluate(node=>{document.activeElement?.blur();node.closest('[data-v2-layer]')?.v2Close?.();});
     await q.waitFor({state:'detached'});
     assert.equal(movementWrite,null,'Closing transfer without applying does not write');
     console.log('PASS: shared transfer table from overall Stock '+(mobile?'mobile':'desktop'));

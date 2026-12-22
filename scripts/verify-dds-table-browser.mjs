@@ -167,9 +167,9 @@ try{
    const path=new URL(route.request().url()).pathname;
    if(verifyOrphanFixture && route.request().method()==='GET'){
      if(path==='/api/loyalty/personal-accounts/person/paid-owner')return route.fulfill({json:{
-       personKey:'paid-owner',debtTotal:2000,debts:[{id:'orphan-18',sourceType:'record',sourceId:'old-18',outstandingAmount:2000}],
+       personKey:'paid-owner',memberKeys:['paid-owner'],balance:0,movements:[],debtTotal:2000,debts:[{id:'orphan-18',sourceType:'record',sourceId:'old-18',outstandingAmount:2000}],
      }});
-     if(path==='/api/finance')return route.fulfill({json:{operations:[],settlements:[]}});
+     if(path==='/api/finance')return route.fulfill({json:{articles:[],operations:[],settlements:[],ledger:[]}});
      if(path==='/api/history' && new URL(route.request().url()).searchParams.get('personKeys')==='paid-owner')return route.fulfill({json:[
        {entityType:'record',entityId:'paid-17',recordId:'paid-17',status:'active',data:{after:orphanVisit}},
        {entityType:'finance-settlement',entityId:'paid-17',recordId:'paid-17',data:{after:{planTotal:9000}}},

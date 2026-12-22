@@ -1,6 +1,7 @@
 import {orderListDocument,orderListState} from './order-list-formation.js';
 import { apiRequest, getAuthToken } from '../auth.js';
 import { applyInventorySnapshot, applyInventoryPositionChanges, getInventoryItem, getInventoryItems, getInventoryCriteria, getInventorySnapshot, removeArchivedInventoryItems, setInventoryCriteriaCatalog } from './data.js';
+import { canonicalInventoryUnit, stockQuantityForUnit } from './stock-movement-quantity.js';
 import { inventoryEndPosition } from './position-reorder-plan.js';
 import { catalogPurchaseFact, currentWarehousePurchase, primaryPurchaseOffer, purchasePeriods, warehouseExpensePurchase, quoteWarehousePurchase, warehouseToday } from './warehouse-pricing.js';
 
@@ -355,9 +356,49 @@ export async function archiveSelectedInventoryItems(itemIds) {
   return getInventorySnapshot();
 }
 
+function movementAckError(label){
+  const error=new Error('Сервер не подтвердил '+label+'. Обновите склад и проверьте движение перед повторением.');
+  error.name='InventoryAcknowledgementError';return error;
+}
+function movementQuantity(item,quantity,unit,transfer=false){
+  const amount=Math.abs(Number(String(quantity).replace(',','.')));
+  if(!Number.isFinite(amount)||amount<=0)throw movementAckError('количество движения');
+  if(!unit)return Math.round(amount*1000)/1000;
+  if(!item)throw movementAckError('единицу движения');
+  const net=item.grossWeight!=null&&(transfer||item.tareWeight!=null)?Number(item.grossWeight)-Number(item.tareWeight||0):null;
+  return Math.round(stockQuantityForUnit({...item,netPackageWeight:net},amount,unit)*1000)/1000;
+}
+function quantityMatches(actual,expected){return actual!=null&&Number.isFinite(Number(actual))&&Math.abs(Number(actual)-expected)<0.000001;}
+function storedMovement(payload,request,kind,source){
+  const movement=Array.isArray(payload?.movements)&&payload.movements.find(row=>row?.movementId===request.movementId);
+  if(!movement||movement.kind!==kind||movement.status!=='completed'||String(movement.sourceType||'').trim()!==String(source||'').trim()
+    ||(request.occurredAt&&new Date(movement.occurredAt).getTime()!==new Date(request.occurredAt).getTime())
+    ||['recordId','personKey','personUei','procedureKey','workplaceKey'].some(key=>request[key]!=null&&String(movement[key]||'')!==String(request[key]))
+    ||!Array.isArray(movement.lines))throw movementAckError('документ складского движения');
+  return movement;
+}
+function expectedManualMovementLines(request){
+  return (Array.isArray(request.lines)?request.lines:[]).map(line=>{
+    const provided=String(line.direction||'').trim().toUpperCase();
+    const direction=['IN','OUT'].includes(provided)?provided:['RECEIPT','RETURN'].includes(request.kind)?'IN':['CONSUMPTION','SALE','WRITE_OFF','SUPPLIER_RETURN'].includes(request.kind)?'OUT':Number(String(line.quantity).replace(',','.'))<0?'OUT':'IN';
+    return {itemId:line.itemId,direction,location:String(line.storageLocationId||'primary'),quantity:movementQuantity(getInventoryItem(line.itemId),line.quantity,line.quantityUnit),...(line.containerDelta!=null?{containerDelta:Number(line.containerDelta)}:{})};
+  });
+}
+function verifyManualMovement(payload,request,expected){
+  const movement=storedMovement(payload,request,request.kind,request.sourceType);
+  const remaining=[...movement.lines];
+  if(!expected.length||remaining.length!==expected.length)throw movementAckError('состав складского движения');
+  for(const line of expected){
+    const index=remaining.findIndex(row=>row.itemId===line.itemId&&row.direction===line.direction&&String(row.storageLocationId||'primary')===line.location&&quantityMatches(row.quantity,line.quantity)&&(!Object.hasOwn(line,'containerDelta')||quantityMatches(row.containerDelta,line.containerDelta)));
+    if(index<0)throw movementAckError('состав складского движения');
+    remaining.splice(index,1);
+  }
+}
+
 export async function createInventoryMovement(value = {}) {
-  const stocktake = value.kind === 'ADJUSTMENT' && value.sourceType === 'inventory-count';
-  const request = stocktake ? { ...value, movementId: value.movementId || crypto.randomUUID() } : value;
+  const request = { ...value, kind:String(value.kind||'').trim().toUpperCase(), movementId: value.movementId || crypto.randomUUID() };
+  const stocktake = request.kind === 'ADJUSTMENT' && request.sourceType === 'inventory-count';
+  const expected=stocktake?null:expectedManualMovementLines(request);
   return inventoryRequest('/movements', {
     method: 'POST', body: JSON.stringify(request),
     ...(stocktake ? { verifySnapshot(payload) {
@@ -384,7 +425,7 @@ export async function createInventoryMovement(value = {}) {
         const error = new Error('Сервер не подтвердил документ инвентаризации. Обновите склад и проверьте движение перед повторением.');
         error.name = 'InventoryAcknowledgementError'; throw error;
       }
-    } } : {}),
+    } } : {verifySnapshot:payload=>verifyManualMovement(payload,request,expected)}),
   });
 }
 
@@ -740,7 +781,27 @@ export function updateInventoryStorageLocation(locationId, value) {
 }
 
 export function transferInventoryStock(value) {
-  return inventoryRequest('/transfers', { method: 'POST', body: JSON.stringify(value) });
+  const request={...value,transferId:value.transferId||crypto.randomUUID()};
+  const from=String(request.fromLocationId||'primary').trim(),to=String(request.toLocationId||'primary').trim();
+  const expected=(Array.isArray(request.lines)?request.lines:[]).map(line=>{
+    const item=getInventoryItem(line.itemId);
+    const quantity=line.fullBalance===true?null:line.measurement!=null?Number(line.expectedStockQuantity):movementQuantity(item,line.quantity,line.unit||item?.unit,true);
+    const count=line.measurement!=null?Number(line.measurement.count):line.fullBalance===true?null:['г','мл'].includes(canonicalInventoryUnit(item?.unit))&&canonicalInventoryUnit(line.unit||item?.unit)==='шт.'?Number(line.quantity):null;
+    return {itemId:line.itemId,quantity,count};
+  });
+  return inventoryRequest('/transfers',{method:'POST',body:JSON.stringify(request),verifySnapshot(payload){
+    const movement=storedMovement(payload,{...request,movementId:request.transferId},'TRANSFER','inventory-storage-transfer');
+    if(movement.sourceId!==request.transferId||!expected.length||movement.lines.length!==expected.length*2)throw movementAckError('документ перемещения');
+    for(const row of expected){
+      const pair=movement.lines.filter(line=>line.itemId===row.itemId);
+      const outgoing=pair.find(line=>line.direction==='OUT'&&line.storageLocationId===from),incoming=pair.find(line=>line.direction==='IN'&&line.storageLocationId===to);
+      if(pair.length!==2||!outgoing||!incoming||!(Number(outgoing.quantity)>0)||!quantityMatches(incoming.quantity,Number(outgoing.quantity))
+        ||(row.quantity!==null&&!quantityMatches(outgoing.quantity,row.quantity))
+        ||(row.count!==null&&(!quantityMatches(outgoing.containerDelta,-row.count)||!quantityMatches(incoming.containerDelta,row.count)))
+        ||(row.count===null&&((outgoing.containerDelta==null)!==(incoming.containerDelta==null)||outgoing.containerDelta!=null&&!quantityMatches(incoming.containerDelta,-Number(outgoing.containerDelta)))))
+        throw movementAckError('состав перемещения');
+    }
+  }});
 }
 
 // Desired quantities are a separate planning operation; never create a physical movement.
