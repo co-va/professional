@@ -50,6 +50,7 @@ try{
     const rail=page.locator('[data-delivery-log-table] [data-stock-mobile-table-scroll]');
     await rail.waitFor();
     await page.waitForFunction(()=>{const table=document.querySelector('[data-table-readonly] table'),rail=document.querySelector('[data-table-readonly]');if(!table?.style.width||!rail)return false;const rect=rail.getBoundingClientRect();return rect.left>=-1&&rect.right<=innerWidth+1;});
+    await page.waitForFunction(()=>document.getAnimations().every(a=>a.playState!=='running'||a.effect?.getTiming().iterations===Infinity));
     const geometry=await rail.evaluate(n=>({
       rows:[...n.querySelectorAll('tr')].map(r=>r.getBoundingClientRect().height),
       wrap:[...n.querySelectorAll('th,td')].map(c=>getComputedStyle(c).whiteSpace),
@@ -69,7 +70,8 @@ try{
     if(geometry.overflow>1){
       await rail.evaluate(n=>{n.scrollLeft=n.scrollWidth;});
       await page.waitForFunction(()=>document.querySelector('.stock-mobile-table-more').hidden);
-      assert.ok(Math.abs((await rail.evaluate(n=>n.querySelector('tbody td').getBoundingClientRect().left))-geometry.identity)<=1);
+      const pinnedOffset=await rail.evaluate(n=>n.querySelector('tbody td').getBoundingClientRect().left-n.getBoundingClientRect().left);
+      assert.ok(Math.abs(pinnedOffset-(geometry.identity-geometry.left))<=1,JSON.stringify({width,pinnedOffset,geometry}));
       await rail.evaluate(n=>{n.scrollLeft=0;});
       await page.waitForFunction(()=>!document.querySelector('.stock-mobile-table-more').hidden);
     }else{
