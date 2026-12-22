@@ -14,6 +14,7 @@ let lastStockReadAt = 0;
 let stockRead = null;
 let stockRevision = 0;
 let inventorySubmissionEpoch=0;
+export const getInventorySessionEpoch=()=>inventorySubmissionEpoch;
 const pendingInventorySubmissions=new Map();
 if (typeof window !== 'undefined') window.addEventListener('professional:auth-logout', () => {
   lastStockToken = '';

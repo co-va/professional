@@ -3,9 +3,9 @@ import {
   actionBlock, button, compactButton, emptyState, escapeHtml, field,
   modal, mountModal, page, select, setV2ZHeaderRows, workspaceHeaderContext,
 } from '../../ui/ui.js';
-import { apiRequest } from '../auth.js';
+import { apiRequest, getAuthToken } from '../auth.js';
 import { getInventoryItems } from './data.js';
-import { loadInventory, loadInventoryCriteria } from './service.js';
+import { loadInventory, loadInventoryCriteria, getInventorySessionEpoch, inventorySubmission } from './service.js';
 import { inventoryCriterionGroups } from './classification.js';
 import { buildStockCatalogGroups, stockNestedCriteria } from './stock-catalog.js';
 import { createStockSelectionControls } from './inventory.js';
@@ -49,24 +49,24 @@ const balanceSummary = (totals,unit) => totals.quantity==null?'—':quantityText
 const costSummary = (totals,unit) => totals.averageUnitCost==null?'—':money(totals.averageUnitCost)+'/'+unit;
 const costLabel = totals => totals.pricePartial?'Себестоимость единицы по позициям с известной ценой':'Средневзвешенная себестоимость единицы';
 
-async function request(path = '', method = 'GET', body = null) {
-  const response = await apiRequest(PATH + path, {
-    method,
-    ...(body !== null ? { headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body) } : {}),
-  });
-  const result = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    const detail = Array.isArray(result.message) ? result.message.join('; ') : text(result.message);
-    throw new Error(detail || 'Не удалось сохранить группу расхода.');
-  }
-  return result;
+function consumptionGroupsShape(result){return !!result&&Array.isArray(result.groups)&&result.groups.every(g=>g&&typeof g.groupId==='string'&&g.groupId&&typeof g.name==='string'&&typeof g.unit==='string'&&Array.isArray(g.itemIds)&&g.itemIds.every(id=>typeof id==='string'&&id))&&new Set(result.groups.map(g=>g.groupId)).size===result.groups.length;}
+function verifyConsumptionGroup(result,groupId,body,knownIds=new Set()){
+  const name=text(body.name).replace(/\s+/g,' '),unit=canonicalInventoryUnit(body.unit);
+  const expected=[...body.itemIds].map(String).sort();
+  const match=g=>g.name===name&&g.unit===unit&&g.itemIds.length===expected.length&&JSON.stringify([...g.itemIds].sort())===JSON.stringify(expected);
+  const rows=groupId?result.groups.filter(g=>g.groupId===groupId&&match(g)):result.groups.filter(g=>!knownIds.has(g.groupId)&&match(g));
+  if(rows.length!==1)throw Error('Сервер не подтвердил сохранение группы расхода. Проверьте список перед повтором.');
 }
-
-export async function loadConsumptionGroups() {
-  const result = await request();
-  return Array.isArray(result.groups) ? result.groups : [];
+async function request(path='',method='GET',body=null,verify=null){
+  const token=getAuthToken(),epoch=getInventorySessionEpoch();
+  const response=await apiRequest(PATH+path,{method,...(body!==null?{headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{})});
+  const result=await response.json().catch(()=>({}));
+  if(token!==getAuthToken()||epoch!==getInventorySessionEpoch())throw Error('Сеанс изменился. Откройте группы расхода заново.');
+  if(!response.ok){const detail=Array.isArray(result.message)?result.message.join('; '):text(result.message);const error=Error(detail||(method==='GET'?'Не удалось загрузить группы расхода.':'Не удалось подтвердить сохранение группы расхода.'));error.httpStatus=response.status;throw error;}
+  if(!consumptionGroupsShape(result))throw Error('Сервер не подтвердил список групп расхода.');
+  verify?.(result);return result;
 }
+export async function loadConsumptionGroups(){return (await request()).groups;}
 
 // These are references to physical stock items, not additional physical stock.
 // Do not update inventory movements, lots, prices or stock balances here.
@@ -202,9 +202,15 @@ function openGroupProductTable(brand,draft,levels,onApply,catalog) {
   render();
 }
 
-function openGroupEditor(current, onSaved) {
+function openGroupEditor(current,onSaved,knownGroups=[]) {
+  const session=getAuthToken(),epoch=getInventorySessionEpoch(),knownIds=new Set(knownGroups.map(g=>g.groupId));
+  const ensureSession=()=>{if(session!==getAuthToken()||epoch!==getInventorySessionEpoch())throw Error('Сеанс изменился. Откройте группы расхода заново.');};
+  const groupId=text(current?.groupId),submission=inventorySubmission('consumption-group:'+(groupId||'create'));
+  const confirms=(groups,command)=>{try{verifyConsumptionGroup({groups},groupId,command,new Set(command.knownIds));return true;}catch{return false;}};
+  if(submission.reconcile(knownGroups,confirms)){onSaved();return;}
+  const pending=submission.pending();
   const desktop=inventoryDesktop(document.querySelector('[data-v2-app]'));
-  const draft = consumptionGroupDraft(current);
+  const draft=consumptionGroupDraft(pending?{...pending,groupId}:current);
   const panel = [
     '<div class="compact-form" data-consumption-group-form>',
       field({ aria:'Название группы', name:'consumptionGroupName',value:draft.name,
@@ -294,6 +300,8 @@ function openGroupEditor(current, onSaved) {
     if (layer.isConnected && !selected.contains(document.activeElement)) renderSelection();
   }).catch(() => {});
   save.addEventListener('click', async () => {
+    if(save.disabled)return;
+    try{ensureSession();}catch(cause){errorNode.textContent=cause.message;return;}
     const newName = text(name.value);
     const newUnit = text(unit.value);
     if (!newName) { errorNode.textContent = 'Укажите название группы.'; return; }
@@ -304,14 +312,21 @@ function openGroupEditor(current, onSaved) {
     errorNode.textContent = '';
     try {
       const active=options();
-      await request(draft.groupId ? '/' + encodeURIComponent(draft.groupId) : '',
-        draft.groupId ? 'PUT' : 'POST',
-        { name:newName, unit:newUnit, itemIds:draft.itemIds.filter(id=>active.has(id)) });
-      layer.v2Close?.();
-      onSaved();
+      const body={name:newName.replace(/\s+/g,' '),unit:canonicalInventoryUnit(newUnit),itemIds:draft.itemIds.filter(id=>active.has(id)).sort()};
+      const captured=submission.capture({...body,knownIds:[...knownIds]},body);
+      const {knownIds:originalIds,...command}=captured;
+      try{
+        await request(groupId?'/' + encodeURIComponent(groupId):'',groupId?'PUT':'POST',command,result=>verifyConsumptionGroup(result,groupId,command,new Set(originalIds)));
+        submission.confirm();
+      }catch(error){
+        ensureSession();submission.reject(error);
+        const groups=await loadConsumptionGroups().catch(()=>null);
+        ensureSession();
+        if(!groups||!submission.reconcile(groups,confirms))throw error;
+      }
+      ensureSession();if(!layer.isConnected)return;layer.v2Close?.();onSaved();
     } catch (error) {
-      errorNode.textContent = error instanceof Error ? error.message : 'Не удалось сохранить группу.';
-      save.disabled = false;
+      if(layer.isConnected){errorNode.textContent = error instanceof Error ? error.message : 'Не удалось сохранить группу.';save.disabled = false;}
     }
   });
   renderSelection();
@@ -376,7 +391,7 @@ export function renderConsumptionGroups(root) {
         'Группы расхода',{columnLayout:true,headerless:!desktop}):allGroups.length?emptyState('Группы не найдены','Измените поиск или фильтр.'):emptyState('Групп пока нет','Создайте первую группу расхода кнопкой «+».');
       bindInventoryTableRows(host,'[data-consumption-group-open]',node=>{
         const group=groups.find(row=>String(row.groupId)===node.dataset.consumptionGroupOpen);
-        if(group)openGroupEditor(group,()=>{if(!disposed)void refresh();});
+        if(group)openGroupEditor(group,()=>{if(!disposed)void refresh();},allGroups);
       });
   };
   const refresh=async()=>{
@@ -405,7 +420,7 @@ export function renderConsumptionGroups(root) {
     select({label:'Единица',name:'unit',value:state.unit,options:[{value:'',label:'Все'},...[...new Set(allGroups.map(g=>g.unit).filter(Boolean))].map(value=>({value,label:value}))]})+
     select({label:'Остаток',name:'balance',value:state.balance,options:[{value:'',label:'Все'},{value:'positive',label:'Есть остаток'},{value:'zero',label:'Нет остатка'}]})+'</div>',value=>{filters=value;render();}));
   (header?.querySelector('[data-consumption-group-add]')||root.querySelector('[data-consumption-group-add]'))?.addEventListener('click',
-    () => openGroupEditor(null, () => { if (!disposed) void refresh(); }));
+    () => openGroupEditor(null, () => { if (!disposed) void refresh(); },allGroups));
   void refresh();
   return () => { disposed = true; };
 }

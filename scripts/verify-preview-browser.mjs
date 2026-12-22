@@ -1,3 +1,4 @@
+import { planConsumptionGroup } from '../backend/inventory/consumption-group-plan.mjs';
 import { planPhysicalMovement } from '../backend/inventory/physical-movement-plan.mjs';
 import { planStockTransfer } from '../backend/inventory/stock-transfer-plan.mjs';
 import { planSupplierReturn } from '../backend/inventory/purchase-order-plan.mjs';
@@ -356,7 +357,11 @@ try {
     ...(desktopCounterFixture?[{id:'desktop-closing-event',recordId:'desktop-journal-a',type:'completed',createdAt:'2026-01-05T11:00:00Z'}]:[]),
   ];
   let journalPriceFixture=false, journalPriceSettlement=null, journalPrepaymentFixture=false, prepaymentWrites=0, journalPaidFixture=0, journalSplitAdvance=false, twoReceiptAt='', receiptCorrectionWrites=[];
-  let consumptionGroupReads=0;
+  let consumptionGroupReads=0,consumptionGroupWrite=null,consumptionGroupWrites=0;
+  let smokeConsumptionGroups=[
+          {groupId:'ci-pool-a',name:'Оксиды',unit:'г',itemIds:['smoke-stock-a','retired-no-longer-in-stock','smoke-stock-b'],physicalBalance:150,averageUnitCost:2.4},
+          {groupId:'ci-pool-b',name:'Лаки',unit:'шт.',itemIds:[],physicalBalance:null,averageUnitCost:null},
+        ];
   let movementWrite=null,orderAssociationWrite=null,smokeCriteria=[{id:'manufacturer',legacyField:'manufacturer',name:'Производитель',position:0,color:null,values:[]},{id:'category',legacyField:'category',name:'Группа',position:1,color:null,values:[]},{id:'productType',legacyField:'productType',name:'Значение',position:2,color:null,values:[]}],counterpartyCreated=null,bulkStockWrites=[];
   const massWrites=[], stockUnitWrites=[];
   const hiddenFixture={id:'smoke-hidden-catalog',name:'Скрытый краситель',brand:'Марка А',category:'Красители',unit:'г',listPrice:100,supplierAvailable:false};
@@ -780,10 +785,13 @@ try {
       }
       if(url.pathname.endsWith('/inventory/consumption-groups')&&r.request().method()==='GET'){
         consumptionGroupReads++;
-        return r.fulfill({status:200,json:{groups:[
-          {groupId:'ci-pool-a',name:'Оксиды',unit:'г',itemIds:['smoke-stock-a','retired-no-longer-in-stock','smoke-stock-b'],physicalBalance:150,averageUnitCost:2.4},
-          {groupId:'ci-pool-b',name:'Лаки',unit:'шт.',itemIds:[],physicalBalance:null,averageUnitCost:null},
-        ]}});
+        return r.fulfill({status:200,json:{groups:smokeConsumptionGroups}});
+      }
+      if(url.pathname.endsWith('/inventory/consumption-groups')&&r.request().method()==='POST'){
+        const body=r.request().postDataJSON();consumptionGroupWrite=body;consumptionGroupWrites++;
+        const plan=planConsumptionGroup({body,stock:smokeStock.items.filter(item=>body.itemIds.includes(item.itemId))});
+        smokeConsumptionGroups.push({groupId:'ci-created-pool',...plan});
+        return r.fulfill({status:503,json:{message:'Смоделирован потерянный ответ после сохранения'}});
       }
       if(url.pathname.endsWith('/inventory/counterparties/contact-fields')){
         return r.fulfill({status:200,json:{multiple:true}});
@@ -1879,8 +1887,18 @@ try {
   assert.match(await groupTotals.locator('[data-consumption-group-value]').textContent(),/2,79 ₽\/г$/);
   console.log('PASS: The mobile group keeps its count, physical mass and weighted unit cost above the scrolling composition');
   assert.equal(await groupPicker.locator('[data-consumption-group-remove]').count(),0);
-  await consumptionEditor.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await groupBody.locator('[name="consumptionGroupName"]').fill('Тест расхода');
+  await groupSave.click();
   await consumptionEditor.waitFor({state:'hidden'});
+  assert.equal(consumptionGroupWrite.name,'Тест расхода');
+  assert.equal(consumptionGroupWrite.unit,'г');
+  assert.equal(consumptionGroupWrite.itemIds.length,22);
+  assert.equal(new Set(consumptionGroupWrite.itemIds).size,22);
+  assert.equal(consumptionGroupWrites,1,'Confirmed recovery must not submit a second group');
+  await consumptionSearch.fill('');
+  await consumptionGroupsTable.getByRole('button',{name:'Тест расхода',exact:true}).waitFor();
+  console.log('PASS actual consumption group create through canonical planner; lost response reconciled without second write');
+  smokeConsumptionGroups=smokeConsumptionGroups.filter(group=>group.groupId!=='ci-created-pool');
   console.log('PASS: Mobile consumption group uses the compact header, manufacturer menu and X table with group selection, filter and sort');
   groupPickerFixture=false;
   smokeStock.items.length=basePickerItemCount;

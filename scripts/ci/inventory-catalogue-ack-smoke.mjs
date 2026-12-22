@@ -53,3 +53,19 @@ groupReply=groupReply.map(row=>row.groupId==='G'?{...row,name:'Rename'}:row);gro
 const known=await g.updateInventoryClassificationGroup('G',{name:'Rename'});
 assert.equal(known.classificationRefreshPending,true);assert.equal(groupState.classificationGroups[0].name,'Rename');assert.equal(groupState.items.length,1);assert.equal(groupApplies,2);
 console.log('PASS legacy classification exact receipt and confirmed dictionary survive secondary read outage');
+
+let consumptionResponse={},consumptionEpoch=0,heldConsumption=null;
+const consumptionSource=fs.readFileSync(new URL('../../core/inventory/consumption-groups.js',import.meta.url),'utf8').replace(/^import\s[\s\S]*?;\s*$/gm,'').replace(/^export /gm,'');
+const cg=Function('canonicalInventoryUnit','getAuthToken','getInventorySessionEpoch','apiRequest',consumptionSource+'\nreturn {request,loadConsumptionGroups,verifyConsumptionGroup};')(x=>x,()=>token,()=>consumptionEpoch,async()=>{if(heldConsumption)await heldConsumption;return {ok:true,json:async()=>consumptionResponse}});
+await assert.rejects(cg.loadConsumptionGroups(),/не подтвердил/);
+consumptionResponse={groups:[{groupId:'G',name:'Old',unit:'г',itemIds:['A']}]};
+let consumptionBody={name:'New',unit:'г',itemIds:['A']};
+await assert.rejects(cg.request('','POST',consumptionBody,r=>cg.verifyConsumptionGroup(r,'',consumptionBody,new Set(['G']))),/не подтвердил/);
+await assert.rejects(cg.request('/G','PUT',consumptionBody,r=>cg.verifyConsumptionGroup(r,'G',consumptionBody)),/не подтвердил/);
+consumptionResponse={groups:[{groupId:'N',name:'New Group',unit:'г',itemIds:['B','A']}]};
+consumptionBody={name:' New  Group ',unit:'г',itemIds:['A','B']};
+await cg.request('','POST',consumptionBody,r=>cg.verifyConsumptionGroup(r,'',consumptionBody,new Set(['G'])));
+let releaseConsumption;heldConsumption=new Promise(resolve=>releaseConsumption=resolve);
+const priorConsumption=cg.loadConsumptionGroups();consumptionEpoch++;releaseConsumption();
+await assert.rejects(priorConsumption,/Сеанс изменился/);
+console.log('PASS consumption groups exact receipt, normalized facts, malformed response and same-token session isolation');
