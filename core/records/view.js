@@ -447,10 +447,11 @@ export function openRecordView(record, {
       if(submit.disabled)return;
       submit.disabled=true;
       try {
-        const receipt=await deleteRecord(source.id);
+        const receipt=await deleteRecord(source.id,{onConfirmed:()=>{
+          confirm.v2Close?.();
+          layer.v2Close?.();
+        }});
         if(!receipt.sessionCurrent)return;
-        confirm.v2Close?.();
-        layer.v2Close?.();
         if(receipt.refreshPending)openNotice({title:'Запись удалена',message:'Не удалось обновить часть связанных данных. Откройте журнал и финансы заново.'});
       } catch(error) {
         if(!submit.isConnected)return;

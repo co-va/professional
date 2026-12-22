@@ -463,7 +463,7 @@ try {
         const finance=()=>({articles:[],articleCatalog:[{articleId:'mechanism-services',values:[{valueId:'services-prepayment',routes:['SERVICE_PREPAYMENT']}]}],settlements:f.settlements,operations:f.operations,ledger:f.ledger});
         const deposit=()=>({depositId:'delete-chain-deposit',programId:'delete-chain-program',programName:'Депозит для проверки',person:{key:'smoke-picker-a',name:'Анна'},status:'active',balance:f.balance,fundedAmount:3000,fundedAt:'2026-01-01T10:00:00Z',terms:{termMode:'indefinite',amount:3000,amountMode:'fixed',benefitType:'none'},history:[{operationId:'delete-chain-funding',kind:'deposit-funding',direction:'in',amount:3000,occurredAt:'2026-01-01T10:00:00Z',walletName:'Касса'},...f.operations.filter(op=>op.source?.id===f.id).map(op=>({operationId:op.operationId,kind:'payment',direction:'out',amount:op.data.serviceAmount,recordId:f.id,occurredAt:op.occurredAt}))]});
         if(method==='GET'&&(path.endsWith('/business-state/journal')||path.endsWith('/business-state')))return reply({records:f.records,recordEvents:f.events,events:[],notes:f.notes,people:journalTestPeople,uei:journalRegistry()});
-        if(method==='GET'&&path.endsWith('/business-state/records'))return reply({records:f.records,recordEvents:f.events});
+        if(method==='GET'&&path.endsWith('/business-state/records')){if(f.deleteWrites&&f.holdRecordsRead){f.heldReads=(f.heldReads||0)+1;await f.holdRecordsRead;}return reply({records:f.records,recordEvents:f.events});}
         if(method==='GET'&&path.endsWith('/history'))return reply(f.history);
         if(method==='GET'&&path.endsWith('/notes'))return reply(f.notes);
         if(method==='GET'&&/^(?:\/api)?\/finance$/.test(path))return reply(finance());
@@ -6825,8 +6825,14 @@ try {
   assert.equal(depositDeleteFixture.notes[0].context.targetSnapshot,undefined);
   await deleteRejected.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await deleteRejected.waitFor({state:'detached'});
-  await deleteX.locator('[data-record-view-delete-confirm]').click();
-  await deleteX.waitFor({state:'detached',timeout:30000});await existingRecordQ.waitFor({state:'detached'});
+  let releaseDeletedRead;
+  depositDeleteFixture.holdRecordsRead=new Promise(resolve=>{releaseDeletedRead=resolve;});
+  try {
+    await deleteX.locator('[data-record-view-delete-confirm]').click();
+    await deleteX.waitFor({state:'detached',timeout:10000});await existingRecordQ.waitFor({state:'detached',timeout:10000});
+    assert.equal(depositDeleteFixture.deleteWrites,1);
+    console.log('PASS actual confirmation closes after DELETE while secondary Journal read is held');
+  } finally {releaseDeletedRead();depositDeleteFixture.holdRecordsRead=null;}
   assert.equal(depositDeleteFixture.deleteWrites,1);assert.equal(depositDeleteFixture.balance,3000);
   assert.deepEqual(depositDeleteFixture.records.map(row=>row.id),[unrelated.id]);
   assert.equal(depositDeleteFixture.operations.length,0);assert.equal(depositDeleteFixture.settlements.length,0);
