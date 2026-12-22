@@ -163,12 +163,16 @@ export function deliveryDetailMarkup(row) {
         : ['sent','delivered','read'].includes(attempt.status) ? 'Время не указано' : 'Не зафиксировано';
       const delivered=attempt.deliveredAt ? formatTime(attempt.deliveredAt)
         : ['delivered','read'].includes(attempt.status) ? 'Время не указано' : 'Не подтверждено';
+      // IN_APP is made available in the same transaction that creates the notice.
+      // There is no separate send operation or device-delivery acknowledgement.
+      const inApp=channel==='IN_APP' && (attempt.deliveredAt || ['delivered','read'].includes(attempt.status));
       const dates=(attempt.scheduledAt ? line('Запланировано',formatTime(attempt.scheduledAt)) : '')+
-        line('Отправлено',sent)+line('Доставлено',delivered)+
-        (attempt.readAt ? line('Прочитано',formatTime(attempt.readAt)) : '')+
+        (inApp
+          ? line('Размещено',delivered)+line('Прочитано',attempt.readAt ? formatTime(attempt.readAt) : 'Не подтверждено')
+          : line('Отправлено',sent)+line('Доставлено',delivered)+(attempt.readAt ? line('Прочитано',formatTime(attempt.readAt)) : ''))+
         (attempt.failedAt ? line('Ошибка',formatTime(attempt.failedAt)) : '');
-      return '<div><strong>'+clean(label+deliveryStatus(attempt))+'</strong>'+
-        (destination!=='—' && destination!==contact ? '<br>'+clean(destination) : '')+
+      return '<div><strong>'+clean(label+(inApp && attempt.status==='delivered' ? 'Доступно клиенту' : deliveryStatus(attempt)))+'</strong>'+
+        (channel!=='IN_APP' && destination!=='—' && destination!==contact ? '<br>'+clean(destination) : '')+
         (attempt.reason ? '<br>'+clean(attempt.reason) : '')+dates+
         (actionForReason(attempt.reason) ? '<div>'+clean(actionForReason(attempt.reason))+'</div>' : '')+'</div>';
     }).join('');
