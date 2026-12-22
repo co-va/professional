@@ -13,14 +13,16 @@ function notifyFinanceChanged(detail = {}) {
 
 const responseSessions = new WeakMap();
 let financeEpoch = 0;
+let financeRevision = 0;
 if (typeof window !== 'undefined') window.addEventListener('professional:auth-logout', () => { financeEpoch++; });
-function assertFinanceSession(response) {
-  const session = responseSessions.get(response);
-  if(!session || session.token !== getAuthToken() || session.epoch !== financeEpoch)
+function activeFinanceSession(){return {token:getAuthToken(),epoch:financeEpoch};}
+function assertCurrentFinanceSession(session){
+  if(!session||session.token!==getAuthToken()||session.epoch!==financeEpoch)
     throw new Error('Сеанс изменился. Проверьте историю финансовых операций.');
 }
+function assertFinanceSession(response){assertCurrentFinanceSession(responseSessions.get(response));}
 async function financeRequest(path,options) {
-  const session={token:getAuthToken(),epoch:financeEpoch};
+  const session={...activeFinanceSession(),revision:financeRevision,changing:!['GET','HEAD'].includes(String(options?.method||'GET').toUpperCase())};
   const response=await apiRequest(path,options);
   responseSessions.set(response,session);
   assertFinanceSession(response);
@@ -40,7 +42,21 @@ async function applyServerState(response,fallback,verify){
   assertFinanceSession(response);
   if(!['articles','settlements','operations','ledger'].every(key=>Array.isArray(payload?.[key])))throw acknowledgementError();
   verify?.(payload);
-  return hydrateFinanceFromServer(payload);
+  const session=responseSessions.get(response);
+  if(!session.changing){
+    if(session.revision!==financeRevision)return refreshFinanceState();
+    return hydrateFinanceFromServer(payload);
+  }
+  const superseded=session.revision!==financeRevision;
+  financeRevision++;
+  if(!superseded)return hydrateFinanceFromServer(payload);
+  let financeRefreshPending=false;
+  try{await refreshFinanceState();}catch(error){
+    financeRefreshPending=true;
+    console.warn('Операция сохранена, не удалось обновить Финансы.',error);
+  }
+  assertFinanceSession(response);
+  return financeRefreshPending?{...payload,financeRefreshPending:true}:payload;
 }
 
 function sourceMatch(item, source) {
@@ -139,7 +155,9 @@ export async function archiveFinanceArticle(articleId) {
 
 export async function recordManualFinanceOperation({ direction = '', articleId = '', walletId = '', walletName = '', amount = null, lines = [], note = '', occurredAt = null, canonicalArticleId = '', articleValueId = '', allocations = null, requestId = '' } = {}) {
   if (!occurredAt) return null;
+  const operationSession=activeFinanceSession();
   if((allocations||canonicalArticleId)&&!supportsFinancePrepayment((await refreshFinanceState()).articleCatalog))throw new Error('Новая версия Core ещё недоступна. Обновите приложение после выпуска.');
+  assertCurrentFinanceSession(operationSession);
   const response = await financeRequest('/finance/operations/manual', {
     method: 'POST',
     body: JSON.stringify({ direction, articleId, walletId, walletName, amount, lines, note, ...(canonicalArticleId?{canonicalArticleId,articleValueId}:{}), ...(allocations?{allocations,requestId}:{}), occurredAt: occurredAt instanceof Date ? occurredAt.toISOString() : occurredAt }),
@@ -151,7 +169,9 @@ export async function recordManualFinanceOperation({ direction = '', articleId =
 
 export async function recordSpecialFinanceOperation(payload = {}) {
   if (!payload?.occurredAt) return null;
+  const operationSession=activeFinanceSession();
   if (payload?.financeEntityId) await flushBusinessPersistence();
+  assertCurrentFinanceSession(operationSession);
   const response = await financeRequest('/finance/operations/special', {
     method: 'POST',
     body: JSON.stringify({ ...payload, occurredAt: payload?.occurredAt instanceof Date ? payload.occurredAt.toISOString() : payload?.occurredAt }),
@@ -178,6 +198,7 @@ export async function recordPaymentIncome({
   saleItems = null,
 } = {}) {
   if (!source?.type || !source?.id || !settlement || !occurredAt) return null;
+  const operationSession=activeFinanceSession();
   const preparedAllocations = (Array.isArray(allocations) ? allocations : [])
     .map((item) => ({ walletId: String(item?.walletId || ''), walletName: String(item?.walletName || ''), amount: Math.max(0, financialNumber(item?.amount)) }))
     .filter((item) => item.walletId && item.amount > 0);
@@ -196,6 +217,7 @@ export async function recordPaymentIncome({
   if (Math.abs(received - applied - tipsTotal) > 0.009) return null;
 
   if(paymentTiming&&!supportsFinancePrepayment((await refreshFinanceState()).articleCatalog))throw new Error('Обновление Core для предоплаты ещё недоступно.');
+  assertCurrentFinanceSession(operationSession);
   const response = await financeRequest('/finance/operations/payment', {
     method: 'POST',
     body: JSON.stringify({
@@ -223,8 +245,23 @@ export async function recordPaymentIncome({
       ||!sameMoney(operation.data?.serviceAmount,applied)||!sameMoney(operation.data?.tips,tipsTotal)
       ||!sameMoney(operation.data?.total,received)||!validMoney(envelope?.payment?.due)
       ||!['paid','partial'].includes(envelope?.payment?.state))throw acknowledgementError();
-  const patch=applyFinancePatch(raw);
-  const payment=operationProjection(patch.operation);
+  const superseded=responseSessions.get(response).revision!==financeRevision;
+  financeRevision++;
+  let payment,financeRefreshPending=false;
+  if(!superseded){
+    const patch=applyFinancePatch(raw);
+    payment=operationProjection(patch.operation);
+  }else{
+    try{await refreshFinanceState();}catch(error){
+      assertFinanceSession(response);
+      financeRefreshPending=true;
+      if(!readFinanceState().operations.some(row=>row.operationId===operation.operationId))applyFinancePatch({operation});
+      console.warn('Оплата сохранена, не удалось обновить Финансы.',error);
+    }
+    assertFinanceSession(response);
+    payment=operationProjection(operation);
+  }
+  if(financeRefreshPending)payment.financeRefreshPending=true;
   payment.due = Math.max(0, financialNumber(envelope?.payment?.due));
   payment.paymentState = String(envelope?.payment?.state || '');
   notifyFinanceChanged({
@@ -242,7 +279,9 @@ export async function recordPaymentIncome({
 export async function correctFinanceOperation(operationId, payload = {}) {
   const id = String(operationId || '').trim();
   if (!id) return null;
+  const operationSession=activeFinanceSession();
   if((payload.allocations&&payload.canonicalArticleId||payload.canonicalArticleId)&&!supportsFinancePrepayment((await refreshFinanceState()).articleCatalog))throw new Error('Новая версия Core ещё недоступна.');
+  assertCurrentFinanceSession(operationSession);
   const response = await financeRequest(`/finance/operations/${encodeURIComponent(id)}`, {
     method: 'PUT',
     body: JSON.stringify({ ...payload, occurredAt: payload?.occurredAt instanceof Date ? payload.occurredAt.toISOString() : payload?.occurredAt }),

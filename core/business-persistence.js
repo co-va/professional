@@ -173,7 +173,12 @@ async function runQueue() {
 }
 
 function enqueue(path, options, fallbackMessage, { scoped = false } = {}) {
-  if (!serverReady) return Promise.resolve();
+  if(!serverReady){
+    if(!getAuthToken())return Promise.resolve();
+    const error=new Error('Нет соединения с сервером. Изменение не сохранено.');
+    if(!scoped){pendingPermanentError=error;reportError(error,{fallbackMessage});}
+    return Promise.resolve({ok:false,error});
+  }
   let resolve;
   const done = new Promise((doneResolve) => { resolve = doneResolve; });
   queue.push({ path, options, fallbackMessage, resolve, scoped, token:getAuthToken(), sessionEpoch });
@@ -295,7 +300,11 @@ export function queueAuxiliaryDataset(dataset, value) {
 }
 
 export async function flushBusinessPersistence({ timeoutMs = 12000 } = {}) {
-  if (!serverReady) return;
+  if(!serverReady){
+    if(pendingPermanentError){const error=pendingPermanentError;pendingPermanentError=null;throw error;}
+    if(queue.length||running)throw new Error('Серверное сохранение не подтверждено.');
+    return;
+  }
   if (queue.length || running) {
     let timer;
     await Promise.race([

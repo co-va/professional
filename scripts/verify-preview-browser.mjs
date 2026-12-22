@@ -477,7 +477,7 @@ try {
         journalProgramAssignment.payload=r.request().postDataJSON();
         const {programId,personKey}=journalProgramAssignment.payload;
         return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({
-          depositId:'smoke-unfunded-deposit',programId,person:{key:personKey},status:'pending',balance:0,fundedAmount:0,terms:{amountMode:'fixed',amount:10000}
+          depositId:'smoke-unfunded-deposit',programId,person:{key:personKey},status:'pending',balance:0,fundedAmount:0,terms:{amountMode:'fixed',amount:10000},history:[]
         })});
       }
       if(desktopJournalReadFailure&&/^(?:\/api)?\/finance$/.test(url.pathname)&&r.request().method()==='GET'){
@@ -802,7 +802,10 @@ try {
         url.pathname.endsWith('/auxiliary-state/wallets/recover')?{wallets:smokeWallets,recovered:[]}:
         url.pathname.endsWith('/auxiliary-state/finance')||url.pathname.endsWith('/auxiliary-state')?{wallets:smokeWallets,investments:[],loans:[]}:
         url.pathname.endsWith('/auxiliary-state/loyalty')?{wallets:smokeWallets,depositPrograms:Array.from({length:4},(_,i)=>({id:'smoke-program-'+i,name:'Тестовый депозит '+(i+1),amount:10000,amountMode:'fixed',status:'active',termMode:'indefinite'}))}:
-        url.pathname.endsWith('/loyalty/deposits/smoke-issued-1/settings')?{depositId:'smoke-issued-1',visibleToPersonOverride:r.request().postDataJSON()?.visibleToPerson}:
+        url.pathname.endsWith('/loyalty/deposits/smoke-issued-1/settings')?{...{depositId:'smoke-issued-1',programId:'smoke-program-0',programName:'Тестовый депозит 1',person:{key:'smoke-person',name:'Тестовый клиент',uei:'T001'},status:'active',balance:10000,fundedAmount:10000,cardSequence:1,fundedAt:'2026-01-01T10:00:00Z',terms:{amount:10000,amountMode:'fixed',termMode:'indefinite'},history:[{operationId:'smoke-funding',kind:'deposit-funding',direction:'in',amount:10000,occurredAt:'2026-01-01T10:00:00Z',recordedAt:'2026-01-02T10:00:00Z',origin:'application',walletName:'Наличные',recordId:'smoke-record'}]},visibleToPersonOverride:r.request().postDataJSON()?.visibleToPerson}:
+        /\/loyalty\/deposits\/person\/[^/]+$/.test(url.pathname)?[]:
+        /\/loyalty\/personal-accounts\/person\/[^/]+$/.test(url.pathname)?{personKey:decodeURIComponent(url.pathname.split('/').at(-1)),memberKeys:[],balance:0,debtTotal:0,movements:[],debts:[]}:
+        url.pathname.endsWith('/auxiliary-state/depositPrograms')?{depositPrograms:r.request().postDataJSON()?.value||[]}:
         url.pathname.endsWith('/loyalty/deposits')?[{depositId:'smoke-issued-1',programId:'smoke-program-0',programName:'Тестовый депозит 1',person:{key:'smoke-person',name:'Тестовый клиент',uei:'T001'},status:'active',balance:10000,fundedAmount:10000,cardSequence:1,fundedAt:'2026-01-01T10:00:00Z',terms:{amount:10000,amountMode:'fixed',termMode:'indefinite'},history:[{operationId:'smoke-funding',kind:'deposit-funding',direction:'in',amount:10000,occurredAt:'2026-01-01T10:00:00Z',recordedAt:'2026-01-02T10:00:00Z',origin:'application',walletName:'Наличные',recordId:'smoke-record'}]},{depositId:'smoke-issued-debt',programId:'smoke-program-0',programName:'Тестовый депозит 1',person:{key:'smoke-debt-person',name:'Долг'},status:'active',balance:20000,fundedAmount:20000,cardSequence:2,fundedAt:'2025-01-01T10:00:00Z',terms:{amount:50000,amountMode:'fixed',termMode:'dated',termStartDate:'2025-01-01',termEndDate:'2099-12-31'},history:[]},{depositId:'smoke-issued-future',programId:'smoke-program-0',programName:'Тестовый депозит 1',person:{key:'smoke-future-person',name:'Будущая карта'},status:'active',balance:20000,fundedAmount:20000,cardSequence:3,fundedAt:'2025-01-01T10:00:00Z',terms:{amount:50000,amountMode:'fixed',termMode:'dated',termStartDate:'2099-01-01',termEndDate:'2099-12-31'},history:[]}]:
         url.pathname.endsWith('/loyalty/personal-accounts')?[{personKey:'smoke-person',hasActivity:true,balance:0,debtTotal:0,movements:[{id:'smoke-event',kind:'funding',amount:100,occurredAt:'2026-01-01T10:00:00Z'}],debts:[]}]:
         (url.pathname.endsWith('/business-state/journal') || (enableJournalList && (journalTestEvents.length || journalTestEventDeleted) && url.pathname.endsWith('/business-state')))?{records:previewRecords(),recordEvents:priceRecordEvents(),events:journalTestEvents,notes:journalTestNotes,people:journalTestPeople,uei:{
@@ -2166,7 +2169,10 @@ try {
     await assertOrderFooter(false,doc);
     await doc.locator(desktop?'[data-order-z-pay]':'[data-order-action="pay"]').click();
     const numberField=browserPage.locator('[name="inventoryOrderSupplierInvoiceNumber"]');
-    await numberField.waitFor({state:'visible'});
+    try{await numberField.waitFor({state:'visible'});}catch(error){
+      console.error('Order payment diagnostic:',await browserPage.evaluate(()=>({notice:[...document.querySelectorAll('[role="dialog"]')].map(node=>node.innerText.slice(0,600)),payment:document.querySelectorAll('[data-inventory-order-payment]').length})));
+      throw error;
+    }
     assert.equal(await browserPage.getByLabel('Счёт №',{exact:true}).count(),1);
     assert.equal(await numberField.getAttribute('required'),null);
     if(number)await numberField.fill(number);

@@ -51,6 +51,8 @@ export function loadBusinessState({ refresh = false } = {}) {
       .then((response) => payload(response, 'Не удалось загрузить данные Журнала'))
       .then((remote) => {
         if (epoch !== businessEpoch) return null;
+        if(!['people','records','recordEvents','events','notes'].every(key=>Array.isArray(remote?.[key]))||!remote?.uei||typeof remote.uei!=='object'||Array.isArray(remote.uei))
+          throw new Error('Сервер не подтвердил данные Журнала.');
         hydrate(remote);
         setBusinessServerReady(true);
         return remote;
