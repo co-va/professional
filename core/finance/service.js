@@ -1,6 +1,6 @@
-import { apiRequest, apiResponseJson as responseJson } from '../auth.js';
+import { apiRequest, apiResponseJson as responseJson, getAuthToken } from '../auth.js';
 import { flushBusinessPersistence } from '../business-persistence.js';
-import { applyFinancePatch, hydrateFinanceFromServer } from './data.js';
+import { applyFinancePatch, hydrateFinanceFromServer, readFinanceState } from './data.js';
 import { financialNumber } from './rules.js';
 import { supportsFinancePrepayment } from './prepayment-model.js';
 import './read.js';
@@ -11,8 +11,35 @@ function notifyFinanceChanged(detail = {}) {
 }
 
 
-async function applyServerState(response, fallback) {
-  const payload = await responseJson(response, fallback);
+const responseSessions = new WeakMap();
+let financeEpoch = 0;
+if (typeof window !== 'undefined') window.addEventListener('professional:auth-logout', () => { financeEpoch++; });
+function assertFinanceSession(response) {
+  const session = responseSessions.get(response);
+  if(!session || session.token !== getAuthToken() || session.epoch !== financeEpoch)
+    throw new Error('Сеанс изменился. Проверьте историю финансовых операций.');
+}
+async function financeRequest(path,options) {
+  const session={token:getAuthToken(),epoch:financeEpoch};
+  const response=await apiRequest(path,options);
+  responseSessions.set(response,session);
+  assertFinanceSession(response);
+  return response;
+}
+function acknowledgementError(){
+  return new Error('Сервер не подтвердил финансовую операцию. Проверьте историю перед повтором.');
+}
+function validMoney(value){return typeof value==='number'&&Number.isFinite(value)&&value>=0;}
+function sameMoney(actual,expected){return validMoney(actual)&&Math.abs(actual-expected)<0.009;}
+function validSettlementRow(row,source){
+  const settlement=row?.settlement;
+  return sourceMatch(row,source)&&Array.isArray(settlement?.items)&&validMoney(settlement.planTotal);
+}
+async function applyServerState(response,fallback,verify){
+  const payload=await responseJson(response,fallback);
+  assertFinanceSession(response);
+  if(!['articles','settlements','operations','ledger'].every(key=>Array.isArray(payload?.[key])))throw acknowledgementError();
+  verify?.(payload);
   return hydrateFinanceFromServer(payload);
 }
 
@@ -52,43 +79,41 @@ function operationProjection(operation = null) {
   };
 }
 
-function newestOperation(state, predicate) {
-  const values = Array.isArray(state?.operations) ? state.operations : [];
-  return [...values].reverse().find(predicate) || null;
-}
-
 export async function canPermanentlyDeleteFinanceData() {
-  const response = await apiRequest('/saas-admin/me');
+  const response = await financeRequest('/saas-admin/me');
   return response.ok;
 }
 
 export async function hardDeleteFinanceWallet(walletId) {
   const id = String(walletId || '').trim();
   if (!id) return null;
-  const response = await apiRequest(`/finance/wallets/${encodeURIComponent(id)}/hard`, { method: 'DELETE' });
+  const response = await financeRequest(`/finance/wallets/${encodeURIComponent(id)}/hard`, { method: 'DELETE' });
   const state = await applyServerState(response, 'Не удалось полностью удалить кассу');
   notifyFinanceChanged({ action: 'wallet-hard-delete', walletId: id });
   return state;
 }
 
 export async function refreshFinanceState() {
-  const response = await apiRequest('/finance');
+  const response = await financeRequest('/finance');
   return applyServerState(response, 'Не удалось обновить Финансы');
 }
 
 export async function saveSettlementSnapshot({ source = null, settlement = null } = {}) {
   if (!source?.type || !source?.id || !settlement) return null;
-  const response = await apiRequest(`/finance/settlements/${encodeURIComponent(source.type)}/${encodeURIComponent(source.id)}`, {
+  const response = await financeRequest(`/finance/settlements/${encodeURIComponent(source.type)}/${encodeURIComponent(source.id)}`, {
     method: 'PUT',
     body: JSON.stringify({ settlement }),
   });
-  const state = await applyServerState(response, 'Не удалось сохранить расчёт');
+  const state = await applyServerState(response, 'Не удалось сохранить расчёт', payload=>{
+    if(!payload.settlements.some(row=>validSettlementRow(row,source)&&sameMoney(row.settlement.planTotal,financialNumber(settlement.planTotal))))
+      throw acknowledgementError();
+  });
   notifyFinanceChanged({ action: 'settlement', source: { ...source } });
-  return state.settlements?.find((item) => sourceMatch(item, source))?.settlement || settlement;
+  return state.settlements.find(item=>sourceMatch(item,source)).settlement;
 }
 
 export async function createFinanceArticle(payload = {}) {
-  const response = await apiRequest('/finance/articles', { method: 'POST', body: JSON.stringify(payload) });
+  const response = await financeRequest('/finance/articles', { method: 'POST', body: JSON.stringify(payload) });
   const state = await applyServerState(response, 'Не удалось создать группу');
   notifyFinanceChanged({ action: 'article-created' });
   return state;
@@ -97,7 +122,7 @@ export async function createFinanceArticle(payload = {}) {
 export async function updateFinanceArticle(articleId, payload = {}) {
   const id = String(articleId || '');
   if (!id) return null;
-  const response = await apiRequest(`/finance/articles/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(payload) });
+  const response = await financeRequest(`/finance/articles/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(payload) });
   const state = await applyServerState(response, 'Не удалось изменить группу');
   notifyFinanceChanged({ action: 'article-updated', articleId: id });
   return state;
@@ -106,7 +131,7 @@ export async function updateFinanceArticle(articleId, payload = {}) {
 export async function archiveFinanceArticle(articleId) {
   const id = String(articleId || '');
   if (!id) return null;
-  const response = await apiRequest(`/finance/articles/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  const response = await financeRequest(`/finance/articles/${encodeURIComponent(id)}`, { method: 'DELETE' });
   const state = await applyServerState(response, 'Не удалось удалить группу');
   notifyFinanceChanged({ action: 'article-archived', articleId: id });
   return state;
@@ -115,7 +140,7 @@ export async function archiveFinanceArticle(articleId) {
 export async function recordManualFinanceOperation({ direction = '', articleId = '', walletId = '', walletName = '', amount = null, lines = [], note = '', occurredAt = null, canonicalArticleId = '', articleValueId = '', allocations = null, requestId = '' } = {}) {
   if (!occurredAt) return null;
   if((allocations||canonicalArticleId)&&!supportsFinancePrepayment((await refreshFinanceState()).articleCatalog))throw new Error('Новая версия Core ещё недоступна. Обновите приложение после выпуска.');
-  const response = await apiRequest('/finance/operations/manual', {
+  const response = await financeRequest('/finance/operations/manual', {
     method: 'POST',
     body: JSON.stringify({ direction, articleId, walletId, walletName, amount, lines, note, ...(canonicalArticleId?{canonicalArticleId,articleValueId}:{}), ...(allocations?{allocations,requestId}:{}), occurredAt: occurredAt instanceof Date ? occurredAt.toISOString() : occurredAt }),
   });
@@ -127,7 +152,7 @@ export async function recordManualFinanceOperation({ direction = '', articleId =
 export async function recordSpecialFinanceOperation(payload = {}) {
   if (!payload?.occurredAt) return null;
   if (payload?.financeEntityId) await flushBusinessPersistence();
-  const response = await apiRequest('/finance/operations/special', {
+  const response = await financeRequest('/finance/operations/special', {
     method: 'POST',
     body: JSON.stringify({ ...payload, occurredAt: payload?.occurredAt instanceof Date ? payload.occurredAt.toISOString() : payload?.occurredAt }),
   });
@@ -171,7 +196,7 @@ export async function recordPaymentIncome({
   if (Math.abs(received - applied - tipsTotal) > 0.009) return null;
 
   if(paymentTiming&&!supportsFinancePrepayment((await refreshFinanceState()).articleCatalog))throw new Error('Обновление Core для предоплаты ещё недоступно.');
-  const response = await apiRequest('/finance/operations/payment', {
+  const response = await financeRequest('/finance/operations/payment', {
     method: 'POST',
     body: JSON.stringify({
       source,
@@ -190,9 +215,16 @@ export async function recordPaymentIncome({
     }),
   });
   const envelope = await responseJson(response, 'Не удалось провести оплату');
-  const patch = applyFinancePatch(envelope?.financePatch);
-  const payment = operationProjection(patch?.operation);
-  if (!payment) return null;
+  assertFinanceSession(response);
+  const raw=envelope?.financePatch;
+  const operation=raw?.operation;
+  if(!String(operation?.operationId||'').trim()||operation.kind!=='payment'||operation.status!=='completed'
+      ||!sourceMatch(operation,source)||!validSettlementRow(raw?.settlement,source)
+      ||!sameMoney(operation.data?.serviceAmount,applied)||!sameMoney(operation.data?.tips,tipsTotal)
+      ||!sameMoney(operation.data?.total,received)||!validMoney(envelope?.payment?.due)
+      ||!['paid','partial'].includes(envelope?.payment?.state))throw acknowledgementError();
+  const patch=applyFinancePatch(raw);
+  const payment=operationProjection(patch.operation);
   payment.due = Math.max(0, financialNumber(envelope?.payment?.due));
   payment.paymentState = String(envelope?.payment?.state || '');
   notifyFinanceChanged({
@@ -211,11 +243,13 @@ export async function correctFinanceOperation(operationId, payload = {}) {
   const id = String(operationId || '').trim();
   if (!id) return null;
   if((payload.allocations&&payload.canonicalArticleId||payload.canonicalArticleId)&&!supportsFinancePrepayment((await refreshFinanceState()).articleCatalog))throw new Error('Новая версия Core ещё недоступна.');
-  const response = await apiRequest(`/finance/operations/${encodeURIComponent(id)}`, {
+  const response = await financeRequest(`/finance/operations/${encodeURIComponent(id)}`, {
     method: 'PUT',
     body: JSON.stringify({ ...payload, occurredAt: payload?.occurredAt instanceof Date ? payload.occurredAt.toISOString() : payload?.occurredAt }),
   });
-  const state = await applyServerState(response, 'Не удалось скорректировать операцию');
+  const state = await applyServerState(response, 'Не удалось скорректировать операцию',payload=>{
+    if(!payload.operations.some(row=>row?.operationId===id))throw acknowledgementError();
+  });
   const operation = state.operations.find((item) => String(item?.operationId || '') === id) || null;
   const corrected = operationProjection(operation);
   if (corrected?.kind === 'payment' && corrected.source?.type === 'record') {
@@ -235,7 +269,7 @@ export async function correctFinanceOperation(operationId, payload = {}) {
 export async function hardDeleteFinanceOperation(operationId) {
   const id = String(operationId || '').trim();
   if (!id) return null;
-  const response = await apiRequest(`/finance/operations/${encodeURIComponent(id)}/hard`, { method: 'DELETE' });
+  const response = await financeRequest(`/finance/operations/${encodeURIComponent(id)}/hard`, { method: 'DELETE' });
   const state = await applyServerState(response, 'Не удалось полностью удалить операцию');
   notifyFinanceChanged({ action: 'operation-hard-delete', operationId: id });
   return state;
@@ -244,11 +278,13 @@ export async function hardDeleteFinanceOperation(operationId) {
 export async function cancelFinanceOperation(operationId, { reason = 'incorrect-entry', occurredAt = null } = {}) {
   const id = String(operationId || '');
   if (!id || !occurredAt) return null;
-  const response = await apiRequest(`/finance/operations/${encodeURIComponent(id)}/cancel`, {
+  const response = await financeRequest(`/finance/operations/${encodeURIComponent(id)}/cancel`, {
     method: 'POST',
     body: JSON.stringify({ reason, occurredAt: occurredAt instanceof Date ? occurredAt.toISOString() : occurredAt }),
   });
-  const state = await applyServerState(response, 'Не удалось отменить операцию');
+  const state = await applyServerState(response, 'Не удалось отменить операцию',payload=>{
+    if(!payload.operations.some(row=>row?.operationId===id&&row.status==='cancelled'))throw acknowledgementError();
+  });
   const operation = state.operations.find((item) => String(item?.operationId || '') === id) || null;
   if (!operation) return null;
   notifyFinanceChanged({ action: 'operation-cancelled', operationId: id, source: operation.source || null });
@@ -262,12 +298,22 @@ export async function cancelPaymentOperation(paymentId, options = {}) {
 export async function recordRefundExpense(paymentId, { reason = '', amount = null, walletId = '', walletName = '', occurredAt = null } = {}) {
   const id = String(paymentId || '');
   if (!id || !occurredAt) return null;
-  const response = await apiRequest(`/finance/operations/${encodeURIComponent(id)}/refund`, {
+  const before=new Set(readFinanceState().operations.map(row=>row.operationId));
+  const occurred=occurredAt instanceof Date?occurredAt.toISOString():occurredAt;
+  const response = await financeRequest(`/finance/operations/${encodeURIComponent(id)}/refund`, {
     method: 'POST',
-    body: JSON.stringify({ reason, amount, walletId, walletName, occurredAt: occurredAt instanceof Date ? occurredAt.toISOString() : occurredAt }),
+    body: JSON.stringify({ reason, amount, walletId, walletName, occurredAt: occurred }),
   });
-  const state = await applyServerState(response, 'Не удалось выполнить возврат');
-  const operation = newestOperation(state, (item) => String(item?.kind || '') === 'refund' && String(item?.originalOperationId || '') === id);
+  let refundId='';
+  const state=await applyServerState(response,'Не удалось выполнить возврат',payload=>{
+    const candidates=payload.operations.filter(row=>row?.kind==='refund'&&row.status==='completed'
+      &&row.originalOperationId===id&&!!String(row.operationId||'').trim()&&!before.has(row.operationId)
+      &&new Date(row.occurredAt).getTime()===new Date(occurred).getTime());
+    const matching=payload.refundOperationId===undefined?candidates:candidates.filter(row=>row.operationId===payload.refundOperationId);
+    if(matching.length!==1)throw acknowledgementError();
+    refundId=matching[0].operationId;
+  });
+  const operation=state.operations.find(row=>row.operationId===refundId);
   const refund = operationProjection(operation);
   if (!refund) return null;
   notifyFinanceChanged({ action: 'refund', paymentId: refund.id, originalPaymentId: id, total: refund.total, serviceAmount: refund.serviceAmount, tips: refund.tips, source: refund.source || null });

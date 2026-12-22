@@ -441,7 +441,7 @@ try {
         const articleCatalog=[{articleId:'mechanism-services',values:[{valueId:'services-prepayment',routes:['SERVICE_PREPAYMENT']}]}];
         const settlement={items:[{sourceType:'procedure',sourceId:'smoke-journal-service',name:'Тестовая услуга записи',price:1000,planAmount:1000}],serviceTotal:1000,planTotal:1000};
         const settlements=[{source:{type:'record',id:'smoke-journal-record-a'},settlement}];
-        return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({articleCatalog,settlements,operations:[],ledger:[]})});
+        return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({articles:[],articleCatalog,settlements,operations:[],ledger:[]})});
       }
       if(journalPrepaymentFixture&&url.pathname.endsWith('/loyalty/deposits/person/smoke-journal-person'))
         return r.fulfill({status:200,contentType:'application/json',body:'[]'});
@@ -453,8 +453,8 @@ try {
         desktopSalePosting.requests.push(data);
         return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({
           payment:{state:'paid',due:0},
-          financePatch:{operation:{operationId:'desktop-standalone-smoke-payment',kind:'payment',status:'completed',source:data.source,
-            occurredAt:data.occurredAt,data:{...data,total:data.serviceAmount}}},
+          financePatch:{settlement:{source:data.source,settlement:data.settlement},operation:{operationId:'desktop-standalone-smoke-payment',kind:'payment',status:'completed',source:data.source,
+            occurredAt:data.occurredAt,data:{...data,total:data.serviceAmount+data.tips}}},
         })});
       }
       if(journalPrepaymentFixture&&url.pathname.endsWith('/finance/operations/payment')&&r.request().method()==='POST'){
@@ -484,12 +484,12 @@ try {
         return r.fulfill({status:400,contentType:'application/json',body:JSON.stringify({message:'Synthetic Journal read failure'})});
       }
       if(standaloneReportFixture&&/^(?:\/api)?\/finance$/.test(url.pathname)&&r.request().method()==='GET'){
-        return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(standaloneReportFixture)});
+        return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({articles:[],settlements:[],...standaloneReportFixture})});
       }
       if(journalPriceFixture){
         const reply=body=>r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(body)});
         const source={type:'record',id:'smoke-price-record'};
-        const finance=()=>({articleCatalog:[{articleId:'mechanism-services',values:[{valueId:'services-prepayment',routes:['SERVICE_PREPAYMENT']}]}],settlements:[{source,settlement:journalPriceSettlement}],
+        const finance=()=>({articles:[],articleCatalog:[{articleId:'mechanism-services',values:[{valueId:'services-prepayment',routes:['SERVICE_PREPAYMENT']}]}],settlements:[{source,settlement:journalPriceSettlement}],
           operations:journalPaidFixture?[{operationId:'smoke-existing-advance',kind:'payment',status:'completed',source,
             occurredAt:'2026-01-04T12:00:00Z',data:{paymentTiming:'prepayment',total:journalPaidFixture,serviceAmount:journalPaidFixture,
               settlement:journalPriceSettlement,allocations:journalSplitAdvance?[{walletId:'smoke-wallet-0',amount:400},{walletId:'smoke-wallet-1',amount:600}]:[{walletId:'smoke-wallet-0',amount:journalPaidFixture}]}},
@@ -798,6 +798,7 @@ try {
           {eventType:'documents.smoke',enabled:false,mode:'always',channels:['PUSH'],titleTemplate:'Документ',bodyTemplate:'Готов',delayMinutes:0},
         ]:
         url.pathname.endsWith('/notifications/routing/__delivery__')?{eventType:'__delivery__',mode:'always',channels:['PUSH']}:
+        url.pathname.endsWith('/finance')?{articles:[],settlements:[],operations:[],ledger:[]}:
         url.pathname.endsWith('/auxiliary-state/wallets/recover')?{wallets:smokeWallets,recovered:[]}:
         url.pathname.endsWith('/auxiliary-state/finance')||url.pathname.endsWith('/auxiliary-state')?{wallets:smokeWallets,investments:[],loans:[]}:
         url.pathname.endsWith('/auxiliary-state/loyalty')?{wallets:smokeWallets,depositPrograms:Array.from({length:4},(_,i)=>({id:'smoke-program-'+i,name:'Тестовый депозит '+(i+1),amount:10000,amountMode:'fixed',status:'active',termMode:'indefinite'}))}:

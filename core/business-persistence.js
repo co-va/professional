@@ -1,4 +1,4 @@
-import { apiRequest } from './auth.js';
+import { apiRequest, getAuthToken } from './auth.js';
 
 let serverReady = false;
 let running = false;
@@ -7,6 +7,19 @@ let pendingPermanentError = null;
 const queue = [];
 const idleWaiters = [];
 const completedMutationScopes = new Set();
+let sessionEpoch=0;
+let activeController=null;
+function staleMutation(item){return item.sessionEpoch!==sessionEpoch||item.token!==getAuthToken();}
+function staleMutationError(){return new Error('Сеанс изменился. Операция не подтверждена; проверьте данные прежнего профиля.');}
+function rejectStaleMutation(item){const index=queue.indexOf(item);if(index>=0)queue.splice(index,1);item.resolve?.({ok:false,error:staleMutationError()});}
+if(typeof window!=='undefined'){
+  window.addEventListener('professional:auth-logout',()=>{
+    sessionEpoch++;serverReady=false;lastError=null;pendingPermanentError=null;
+    completedMutationScopes.clear();activeController?.abort();
+    for(const item of [...queue])if(!(running&&item===queue[0]))rejectStaleMutation(item);
+    resolveIdle();
+  });
+}
 
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -74,8 +87,15 @@ async function send(item) {
   // keepalive fetch bodies are capped (~64 KiB) and Safari can reject large
   // Person/photo, Finance or auxiliary JSON with an opaque "Load failed".
   // The queue itself retains mutations until the server acknowledges them.
-  const response = await apiRequest(item.path, item.options);
-  return responseJson(response, item.fallbackMessage);
+  if(staleMutation(item))throw staleMutationError();
+  const controller=new AbortController();
+  activeController=controller;
+  try{
+    const response=await apiRequest(item.path,{...item.options,signal:controller.signal});
+    const result=await responseJson(response,item.fallbackMessage);
+    if(staleMutation(item))throw staleMutationError();
+    return result;
+  }finally{if(activeController===controller)activeController=null;}
 }
 
 function failedRecordMutationId(item = null) {
@@ -117,13 +137,16 @@ async function runQueue() {
   try {
     while (serverReady && queue.length) {
       const item = queue[0];
+      if(staleMutation(item)){rejectStaleMutation(item);continue;}
       try {
         const result = await send(item);
+        if(staleMutation(item)){rejectStaleMutation(item);continue;}
         queue.shift();
         lastError = null;
         item.resolve?.(result);
         markMutationCompleted(item.path);
       } catch (error) {
+        if(staleMutation(item)){rejectStaleMutation(item);continue;}
         const status = Number(error?.status) || 0;
         const permanent = status >= 400 && status < 500;
         // A caller waiting for the receipt must see failure immediately.
@@ -153,7 +176,7 @@ function enqueue(path, options, fallbackMessage, { scoped = false } = {}) {
   if (!serverReady) return Promise.resolve();
   let resolve;
   const done = new Promise((doneResolve) => { resolve = doneResolve; });
-  queue.push({ path, options, fallbackMessage, resolve, scoped });
+  queue.push({ path, options, fallbackMessage, resolve, scoped, token:getAuthToken(), sessionEpoch });
   void runQueue();
   return done;
 }
