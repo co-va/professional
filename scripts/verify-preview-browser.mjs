@@ -328,6 +328,17 @@ try {
   let journalMorePrograms=false;
   let journalTestEventDeleted=false;
   let journalTestPeople=[];
+  let registrySource=null,registryOverride=null;
+  const journalRegistry=()=>{
+    if(registrySource!==journalTestPeople){registrySource=journalTestPeople;registryOverride=null;}
+    return registryOverride??{
+      relations:Object.fromEntries(journalTestPeople.filter(p=>p.uei).map(p=>['person:'+p.key,p.uei])),
+      entities:Object.fromEntries(journalTestPeople.filter(p=>p.uei).map(p=>[p.uei,{uei:p.uei,owner:{type:'person',id:p.key},members:['person:'+p.key],history:[],reserved:true}])),
+      revoked:[]
+    };
+  };
+  const stockCorrectionRevision='a'.repeat(64),nextStockCorrectionRevision='b'.repeat(64);
+  let correctionFixture=null,correctionWrite=null;
   let journalTestNotes=[];
   let desktopSalePosting=null;
   let quickSaleUiFixture=false, journalClosedPriceFixture=false, journalPaidSaleFixture=false, journalSaleOutOfStock=false, journalRecordReadsForSale=0;
@@ -572,6 +583,22 @@ try {
       if(url.pathname.endsWith('/inventory/excel/movements/export')&&r.request().method()==='GET'){
         return r.fulfill({status:200,contentType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',headers:{'content-disposition':'attachment; filename="dvizheniya.xlsx"'},body:'synthetic workbook response'});
       }
+      if(url.pathname.endsWith('/business-state/uei')&&r.request().method()==='PUT'){
+        const {uei,expectedUEI}=r.request().postDataJSON();const current=journalRegistry();
+        const stable=v=>Array.isArray(v)?v.map(stable):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,stable(v[k])])):v;
+        const eq=(a,b)=>JSON.stringify(stable(a))===JSON.stringify(stable(b));
+        if(expectedUEI!==undefined&&!eq(current,uei)&&!eq(current,expectedUEI))return r.fulfill({status:409,json:{message:'Связи клиентов изменились. Откройте редактор заново.'}});
+        registryOverride=uei;return r.fulfill({status:200,json:uei});
+      }
+      if(url.pathname.endsWith('/inventory')&&url.searchParams.has('correctionMovementId')){
+        assert.equal(url.searchParams.get('correctionMovementId'),'fixture-correction-root');
+        return r.fulfill({status:200,json:{...correctionFixture,revision:stockCorrectionRevision,facts:[...correctionFixture.lines,{...correctionFixture.lines[0],quantity:3}]}});
+      }
+      if(url.pathname.endsWith('/inventory/movements/fixture-correction-root/correct')&&r.request().method()==='POST'){
+        correctionWrite=r.request().postDataJSON();
+        assert.equal(correctionWrite.expectedCorrectionRevision,stockCorrectionRevision);
+        return r.fulfill({status:200,json:{...smokeStock,correction:{rootMovementId:'fixture-correction-root',movementId:'fixture-correction-delta',applied:true,revision:nextStockCorrectionRevision}}});
+      }
       if(url.pathname.endsWith('/inventory/transfers')&&r.request().method()==='POST'){
         const command=r.request().postDataJSON();
         const balances=smokeStock.items.flatMap(item=>(item.locationBalances||[]).filter(row=>row.locationId===command.fromLocationId).map(row=>({itemId:item.itemId,direction:'IN',quantity:row.balance,containerDelta:row.containerCount??0})));
@@ -581,6 +608,10 @@ try {
       }
       if(url.pathname.endsWith('/inventory/movements')&&r.request().method()==='POST'){
         movementWrite=r.request().postDataJSON();
+        if(movementWrite.note==='Тестовое списание'&&!correctionFixture){
+          correctionFixture={movementId:'fixture-correction-root',sourceType:'manual',kind:'CONSUMPTION',status:'completed',occurredAt:new Date().toISOString(),note:'Проверка исправления',lines:[{itemId:'smoke-stock-a',direction:'OUT',quantity:10,unitCost:16,storageLocationId:'primary'}]};
+          smokeStock.movements.push(correctionFixture);
+        }
         const stocktake=movementWrite.kind==='ADJUSTMENT'&&movementWrite.sourceType==='inventory-count';
         const movements=stocktake?[{movementId:movementWrite.movementId,kind:movementWrite.kind,sourceType:movementWrite.sourceType,status:'completed',lines:movementWrite.lines.map(line=>({...line,direction:line.quantity<0?'OUT':'IN',quantity:Math.abs(line.quantity)}))},...smokeStock.movements]:[{...movementWrite,status:'completed',lines:planPhysicalMovement({kind:movementWrite.kind,rows:movementWrite.lines,items:smokeStock.items}).lines.map(row=>({...row,containerDelta:row.plannedContainerDelta}))},...smokeStock.movements];
         return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({...smokeStock,movements})});
@@ -814,10 +845,7 @@ try {
         url.pathname.endsWith('/auxiliary-state/depositPrograms')?{depositPrograms:r.request().postDataJSON()?.value||[]}:
         url.pathname.endsWith('/loyalty/deposits')?[{depositId:'smoke-issued-1',programId:'smoke-program-0',programName:'Тестовый депозит 1',person:{key:'smoke-person',name:'Тестовый клиент',uei:'T001'},status:'active',balance:10000,fundedAmount:10000,cardSequence:1,fundedAt:'2026-01-01T10:00:00Z',terms:{amount:10000,amountMode:'fixed',termMode:'indefinite'},history:[{operationId:'smoke-funding',kind:'deposit-funding',direction:'in',amount:10000,occurredAt:'2026-01-01T10:00:00Z',recordedAt:'2026-01-02T10:00:00Z',origin:'application',walletName:'Наличные',recordId:'smoke-record'}]},{depositId:'smoke-issued-debt',programId:'smoke-program-0',programName:'Тестовый депозит 1',person:{key:'smoke-debt-person',name:'Долг'},status:'active',balance:20000,fundedAmount:20000,cardSequence:2,fundedAt:'2025-01-01T10:00:00Z',terms:{amount:50000,amountMode:'fixed',termMode:'dated',termStartDate:'2025-01-01',termEndDate:'2099-12-31'},history:[]},{depositId:'smoke-issued-future',programId:'smoke-program-0',programName:'Тестовый депозит 1',person:{key:'smoke-future-person',name:'Будущая карта'},status:'active',balance:20000,fundedAmount:20000,cardSequence:3,fundedAt:'2025-01-01T10:00:00Z',terms:{amount:50000,amountMode:'fixed',termMode:'dated',termStartDate:'2099-01-01',termEndDate:'2099-12-31'},history:[]}]:
         url.pathname.endsWith('/loyalty/personal-accounts')?[{personKey:'smoke-person',hasActivity:true,balance:0,debtTotal:0,movements:[{id:'smoke-event',kind:'funding',amount:100,occurredAt:'2026-01-01T10:00:00Z'}],debts:[]}]:
-        (url.pathname.endsWith('/business-state/journal') || (enableJournalList && (journalTestEvents.length || journalTestEventDeleted) && url.pathname.endsWith('/business-state')))?{records:previewRecords(),recordEvents:priceRecordEvents(),events:journalTestEvents,notes:journalTestNotes,people:journalTestPeople,uei:{
-          relations:Object.fromEntries(journalTestPeople.filter(person=>person.uei).map(person=>['person:'+person.key,person.uei])),
-          entities:Object.fromEntries(journalTestPeople.filter(person=>person.uei).map(person=>[person.uei,{uei:person.uei,owner:'person:'+person.key,members:['person:'+person.key]}])),
-        }}:
+        (url.pathname.endsWith('/business-state/journal') || (enableJournalList && (journalTestEvents.length || journalTestEventDeleted) && url.pathname.endsWith('/business-state')))?{records:previewRecords(),recordEvents:priceRecordEvents(),events:journalTestEvents,notes:journalTestNotes,people:journalTestPeople,uei:journalRegistry()}:
         url.pathname.endsWith('/business-state/operational')?{procedures:[{id:'smoke-movement-procedure',name:'Тестовая процедура'},...journalTestProcedures],days:journalDays}:
         url.pathname.endsWith('/auth/email-verification/status')?{email:'preview@example.invalid',verified:true}:{};
       if (url.pathname.endsWith('/business-state/operational')) await operationalReady;
@@ -4142,6 +4170,21 @@ try {
   assert.equal(movementWrite?.lines?.[0]?.storageLocationId,'smoke-storage');
   assert.equal(errors.length,0,errors.join('\n'));
   console.log('PASS: Desktop movement direction, counterparty and calendar, inline write-off selection and synthetic save');
+  const correctionRow=page.locator('[data-inventory-movement="fixture-correction-root"]');
+  await correctionRow.waitFor({state:'visible',timeout:15000});
+  await correctionRow.click();
+  const correctionAction=page.locator('[data-inventory-movement-correct]');
+  await correctionAction.waitFor({state:'visible'});
+  await correctionAction.click();
+  await movementQ.waitFor({state:'visible'});
+  const correctionQuantity=movementQ.locator('[data-inventory-movement-row][data-item-id="smoke-stock-a"] [data-movement-quantity]');
+  assert.equal(Number(await correctionQuantity.inputValue()),13,'Editor uses full authoritative facts, including descendant absent from the limited snapshot');
+  await correctionQuantity.fill('14');
+  await movementQ.locator('[data-inventory-movement-save]').click();
+  await movementQ.waitFor({state:'detached',timeout:15000});
+  assert.equal(correctionWrite.expectedCorrectionRevision,stockCorrectionRevision);
+  assert.equal(Number(correctionWrite.lines[0].quantity),14);
+  console.log('PASS: correction editor reads complete authoritative root and submits exact revision');
   await shell.locator('[data-v2-root-item="journal"]').click({timeout:15000});
   await page.waitForFunction(()=>document.querySelector('.v2-app--workspace')?.dataset.v2DesktopSurface==='journal');
   await page.setViewportSize({width:1024,height:768});

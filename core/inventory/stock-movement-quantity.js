@@ -182,32 +182,7 @@ export function groupMovementCorrectionFacts(lines,saved){
   }
   return values;
 }
-export function effectiveMovementForCorrection(movement,movements){
-  if(!movement?.movementId)return null;
-  const byId=new Map(movements.map(row=>[row.movementId,row]));
-  const correction=row=>row?.kind==='CORRECTION'&&row.sourceType==='inventory-correction';
-  const ancestry=new Set();
-  let root=movement;
-  while(correction(root)){
-    if(ancestry.has(root.movementId))return null;
-    ancestry.add(root.movementId);
-    root=byId.get(root.originalMovementId);
-    if(!root)return null;
-  }
-  const children=new Map();
-  for(const row of movements)if(correction(row)&&row.originalMovementId){
-    const rows=children.get(row.originalMovementId)||[];
-    rows.push(row);
-    children.set(row.originalMovementId,rows);
-  }
-  const facts=[],seen=new Set(),pending=[root];
-  for(let i=0;i<pending.length;i++){
-    const row=pending[i];
-    if(seen.has(row.movementId))return null;
-    seen.add(row.movementId);
-    facts.push(...(row.lines||[]));
-    pending.push(...(children.get(row.movementId)||[]));
-  }
+export function effectiveMovementFromFacts(root,facts){
   if(facts.some(line=>(line.storageLocationId||'primary')!=='primary'||line.actualContainerCount!=null))return {...root,lines:facts};
   const lines=[...groupMovementCorrectionFacts(facts,true)].flatMap(([itemId,value])=>{
     const quantity=Math.round(Math.abs(value.signed)*1000)/1000,containers=value.containers;

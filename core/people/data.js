@@ -2,7 +2,7 @@ import { normalizeStringList as normalizeStrings } from '../../ui/utils/values.j
 import { normalizePhoneForStorage, phonesMatch } from '../phone/index.js';
 import { apiRequest, getAuthToken } from '../auth.js';
 import { getMembers, getUEI } from '../uei.js';
-import { flushBusinessPersistence, isBusinessServerReady, queuePersonUpsert } from '../business-persistence.js';
+import { flushBusinessPersistence, isBusinessServerReady, queuePersonUpsert, beginBusinessMutation, getBusinessSessionEpoch } from '../business-persistence.js';
 import { getTags } from '../../settings/tags/data.js';
 import { getDepositInstances, getPersonDepositPriceConditions } from '../loyalty/deposit/data.js';
 import { describePriceConditionConflict, resolvePersonPriceCondition } from '../loyalty/price-condition.js';
@@ -240,16 +240,17 @@ export function savePeople(people = [], { retryKeys = new Set() } = {}) {
 // A confirmed deletion is a server transaction, not a local people-list diff.
 export async function commitPersonChainDeletion(keyValue) {
   const key = String(keyValue || '').trim();
-  const token = getAuthToken();
+  const token = getAuthToken(),epoch=getBusinessSessionEpoch();
   if (!key || !token || !isBusinessServerReady()) throw new Error('Нет соединения с сервером. Клиент не удалён.');
   await flushBusinessPersistence();
-  if (getAuthToken() !== token) throw new Error('Сеанс изменился. Откройте контакты заново.');
-  const response = await apiRequest(`/business-state/people/${encodeURIComponent(key)}/chain`, {
-    method: 'DELETE', timeoutMs: 65000,
-  });
-  const result = await response.json().catch(() => null);
-  if (!response.ok || !Number.isInteger(result?.deleted)) throw new Error(result?.message || 'Сервер не подтвердил удаление клиента.');
-  if (getAuthToken() !== token) return false;
+  if (getAuthToken() !== token||epoch!==getBusinessSessionEpoch()) throw new Error('Сеанс изменился. Откройте контакты заново.');
+  const end=beginBusinessMutation();
+  try{
+    const response=await apiRequest(`/business-state/people/${encodeURIComponent(key)}/chain`,{method:'DELETE',timeoutMs:65000});
+    const result=await response.json().catch(()=>null);
+    if(!response.ok||!Number.isInteger(result?.deleted))throw new Error(result?.message||'Сервер не подтвердил удаление клиента.');
+    if(!end.isCurrent())return false;
+  }finally{end();}
   const [{loadBusinessState}, {refreshFinanceState}] = await Promise.all([
     import('../runtime/business-state.js'), import('../finance/index.js'),
   ]);
@@ -265,6 +266,8 @@ export async function commitNewPerson(person) {
   const item = normalizePerson(person);
   if (!item.key || !item.name.trim()) throw new Error('Имя обязательно.');
   const position = peopleState.findIndex(value => value.key === item.key);
+  const end=beginBusinessMutation();
+  try{
   const response = await apiRequest(`/business-state/people/${encodeURIComponent(item.key)}`, {
     method: 'PUT',
     timeoutMs: 12000,
@@ -273,24 +276,26 @@ export async function commitNewPerson(person) {
   const saved = await response.json().catch(() => null);
   if (!response.ok) throw new Error(saved?.message || 'Не удалось сохранить контакт.');
   if (!saved || saved.key !== item.key) throw new Error('Сервер не подтвердил сохранение контакта.');
-  if (getAuthToken() !== token || !isBusinessServerReady()) throw new Error('Сеанс изменился. Откройте контакты заново.');
+  if (getAuthToken() !== token || !end.isCurrent() || !isBusinessServerReady()) throw new Error('Сеанс изменился. Откройте контакты заново.');
   const confirmed = normalizePerson(saved);
   const index = peopleState.findIndex(value => value.key === confirmed.key);
   if (index < 0) peopleState = [...peopleState, confirmed];
   else peopleState = peopleState.map(value => value.key === confirmed.key ? confirmed : value);
   return clone(confirmed);
+  }finally{end();}
 }
 
 // Targeted tag mutation, persisted before changing the Person projection.
 export async function commitPersonTags(keyValue, tagIds = []) {
   if (!isBusinessServerReady()) throw new Error('Нет соединения с сервером. Ярлык не изменён.');
-  const key = String(keyValue || '');
-  await flushBusinessPersistence();
+  const key = String(keyValue || ''),token=getAuthToken(),epoch=getBusinessSessionEpoch();
+  const assertCurrent=()=>{if(token!==getAuthToken()||epoch!==getBusinessSessionEpoch())throw Error('Сеанс изменился. Откройте контакты заново.');};
+  await flushBusinessPersistence();assertCurrent();
   const index = peopleState.findIndex((person) => person.key === key);
   if (index < 0) throw new Error('Человек не найден.');
   const before = clone(peopleState[index]);
   const updated = normalizePerson({ ...before, tags: normalizeTagAssignments(tagIds) });
-  const result = await queuePersonUpsert(updated, index);
+  const result = await queuePersonUpsert(updated, index);assertCurrent();
   if (result?.ok === false) throw result.error || new Error('Не удалось сохранить ярлык.');
   const currentIndex = peopleState.findIndex((person) => person.key === key);
   if (currentIndex < 0) return updated;
@@ -298,7 +303,7 @@ export async function commitPersonTags(keyValue, tagIds = []) {
   if (JSON.stringify(current) !== JSON.stringify(before)) {
     // Another owner mutation happened during the request; keep its fields.
     const reconciled = normalizePerson({ ...current, tags: updated.tags });
-    const retry = await queuePersonUpsert(reconciled, currentIndex);
+    const retry = await queuePersonUpsert(reconciled, currentIndex);assertCurrent();
     if (retry?.ok === false) throw retry.error || new Error('Не удалось сохранить ярлык.');
     peopleState[currentIndex] = clone(reconciled);
     return clone(reconciled);

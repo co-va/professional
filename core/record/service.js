@@ -2,20 +2,30 @@ import { checkTimeAvailability } from '../time/index.js';
 import { preserveNotesForTarget } from '../note/index.js';
 import { deleteRecordRow, hydrateRecordStateFromServer, insertRecordRow, patchRecordRow, patchRecordRowConfirmed } from './data.js';
 import { appendRecordEvent, deleteRecordEvents, RECORD_EVENT_TYPES } from './events.js';
-import { getRecord } from './read.js';
-import { apiRequest, apiResponseJson as responseJson } from '../auth.js';
+import { getRecord, getRecords } from './read.js';
+import { getBusinessSessionEpoch,getBusinessMutationRevision,awaitBusinessPersistenceIdle } from '../business-persistence.js';
+import { apiRequest, apiResponseJson as responseJson, getAuthToken } from '../auth.js';
 
 
-export async function refreshRecordsFromServer() {
-  const response = await apiRequest('/business-state/records');
-  const payload = await responseJson(response, 'Не удалось обновить записи');
-  hydrateRecordStateFromServer({
-    records: payload.records || [],
-    recordEvents: payload.recordEvents || [],
-  });
-  notify('professional:records-changed', { action: 'server-refresh' });
-  notify('professional:time-usage-changed', { action: 'server-refresh' });
-  return payload.records || [];
+let recordsReadSequence=0;
+export async function refreshRecordsFromServer(){
+  const token=getAuthToken(),epoch=getBusinessSessionEpoch(),sequence=++recordsReadSequence;
+  const assertSession=()=>{if(token!==getAuthToken()||epoch!==getBusinessSessionEpoch())throw Error('Сеанс изменился. Откройте журнал заново.');};
+  for(let attempt=0;attempt<2;attempt++){
+    await awaitBusinessPersistenceIdle();assertSession();
+    const revision=getBusinessMutationRevision();
+    const response=await apiRequest('/business-state/records');
+    const payload=await responseJson(response,'Не удалось обновить записи');
+    assertSession();
+    if(sequence!==recordsReadSequence)return getRecords();
+    if(revision!==getBusinessMutationRevision())continue;
+    if(!Array.isArray(payload?.records)||!Array.isArray(payload?.recordEvents))throw Error('Сервер не подтвердил список записей.');
+    hydrateRecordStateFromServer({records:payload.records,recordEvents:payload.recordEvents});
+    notify('professional:records-changed',{action:'server-refresh'});
+    notify('professional:time-usage-changed',{action:'server-refresh'});
+    return payload.records;
+  }
+  throw Error('Записи изменились во время загрузки. Обновите журнал заново.');
 }
 
 function notify(name, detail = {}) {

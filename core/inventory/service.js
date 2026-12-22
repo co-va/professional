@@ -13,11 +13,13 @@ let lastStockToken = '';
 let lastStockReadAt = 0;
 let stockRead = null;
 let stockRevision = 0;
+let inventorySubmissionEpoch=0;
 if (typeof window !== 'undefined') window.addEventListener('professional:auth-logout', () => {
   lastStockToken = '';
   lastStockReadAt = 0;
   stockRead = null;
   stockRevision++;
+  inventorySubmissionEpoch++;
 });
 const rememberSnapshot = token => {
   lastStockToken = token;
@@ -39,7 +41,7 @@ function snapshotItem(payload, itemId) {
 
 async function inventoryRequest(path = '', options = {}) {
   const { verifySnapshot, ...requestOptions } = options;
-  const token = getAuthToken();
+  const token = getAuthToken(),epoch=inventorySubmissionEpoch;
   const requestRevision = stockRevision;
   const changing = !['GET','HEAD'].includes(String(requestOptions.method || 'GET').toUpperCase());
   const response = await apiRequest(`/inventory${path}`, requestOptions);
@@ -55,7 +57,7 @@ async function inventoryRequest(path = '', options = {}) {
   }
   // Never apply a read that started before a successful warehouse mutation,
   // or a response belonging to another login.
-  if (getAuthToken() !== token) {
+  if (getAuthToken() !== token || epoch!==inventorySubmissionEpoch) {
     if (changing) {
       const error = new Error('Сеанс изменился. Проверьте результат операции после повторного входа.');
       error.name = 'InventoryAcknowledgementError';
@@ -73,8 +75,17 @@ async function inventoryRequest(path = '', options = {}) {
   return next;
 }
 
-export async function loadInventory({ preferRecent = false } = {}) {
-  const token = getAuthToken();
+export async function loadInventory({ preferRecent = false, force=false } = {}) {
+  const token = getAuthToken(),epoch=inventorySubmissionEpoch;
+  if(force){
+    for(let attempt=0;attempt<2;attempt++){
+      const revision=stockRevision;
+      const result=await inventoryRequest();
+      if(token!==getAuthToken()||epoch!==inventorySubmissionEpoch)throw Error('Сеанс изменился. Откройте заказ заново.');
+      if(revision===stockRevision)return result;
+    }
+    throw Error('Данные склада изменились. Обновите заказ заново.');
+  }
   if (preferRecent && token === lastStockToken && lastStockReadAt
       && Date.now() - lastStockReadAt < INVENTORY_NAVIGATION_FRESH_MS)
     return getInventorySnapshot();
@@ -429,10 +440,29 @@ export async function createInventoryMovement(value = {}) {
   });
 }
 
+export async function loadInventoryCorrectionFacts(movementId) {
+  const token=getAuthToken(),revision=stockRevision,epoch=inventorySubmissionEpoch;
+  const response=await apiRequest('/inventory?correctionMovementId='+encodeURIComponent(String(movementId||'')));
+  const value=await response.json().catch(()=>({}));
+  if(getAuthToken()!==token||epoch!==inventorySubmissionEpoch||stockRevision!==revision)throw Error('Данные склада изменились. Откройте движение заново.');
+  if(!response.ok)throw Error(typeof value?.message==='string'?value.message:'Не удалось загрузить исходное движение.');
+  const validNumber=n=>n!==null&&n!==''&&Number.isFinite(Number(n));
+  if(!value?.movementId||!value.kind||!value.status||typeof value.sourceType!=='string'||!/^[a-f0-9]{64}$/.test(String(value.revision||''))||!Array.isArray(value.facts)
+    ||!value.facts.every(line=>line?.itemId&&['IN','OUT'].includes(line.direction)&&validNumber(line.quantity)&&Number(line.quantity)>=0&&(line.containerDelta==null||validNumber(line.containerDelta)&&Number.isSafeInteger(Number(line.containerDelta)))))
+    throw Error('Сервер не подтвердил данные исходного движения. Откройте его заново.');
+  return value;
+}
 export async function correctInventoryMovement(movementId, value = {}) {
+  const expected=String(value.expectedCorrectionRevision||'');
+  if(!/^[a-f0-9]{64}$/.test(expected))throw Error('Данные склада изменились. Откройте движение заново.');
   return inventoryRequest(`/movements/${encodeURIComponent(String(movementId || ''))}/correct`, {
     method: 'POST',
     body: JSON.stringify(value),
+    verifySnapshot(payload){
+      const c=payload?.correction;
+      if(c?.rootMovementId!==movementId||typeof c.applied!=='boolean'||!/^[a-f0-9]{64}$/.test(String(c.revision||''))||(c.applied?(!c.movementId||c.revision===expected):(c.movementId!==null||c.revision!==expected)))
+        throw Error('Сервер не подтвердил исправление. Откройте движение заново и проверьте результат.');
+    }
   });
 }
 
