@@ -39,3 +39,17 @@ criteriaResponse=criteria.map(g=>g.id==='manufacturer'?{...g,values:g.values.sli
 await criteriaApi.reorderInventoryCriterionValues('manufacturer',['V2']);
 criteriaResponse=[];await assert.rejects(criteriaApi.loadInventoryCriteria(),/не подтвердил/);assert.equal(criteria.length,2);assert.equal(criterionApplies,4);
 console.log('PASS criteria acknowledgement preserves dictionary through invalid responses, normalized values and exact order');
+
+const groupCode=read('core/inventory/service.js')+'\nreturn {createInventoryClassificationGroup,updateInventoryClassificationGroup};';
+let groupState={items:[{itemId:'I'}],classificationGroups:[{groupId:'G',name:'Old',parentGroupId:'',position:1}]},groupReply=[],groupReadFails=false,groupApplies=0;
+const g=Function('apiRequest','getAuthToken','applyInventorySnapshot','getInventorySnapshot','applyInventoryClassificationGroups',groupCode)(
+async(_path,options={})=>{if(options.method==='POST'||options.method==='PUT')return {ok:true,status:200,json:async()=>groupReply};if(groupReadFails)throw Error('offline');return {ok:true,status:200,json:async()=>groupState}},()=> 'T',x=>{groupState=x;return x},()=>groupState,rows=>{groupApplies++;groupState={...groupState,classificationGroups:rows};return groupState});
+await assert.rejects(g.createInventoryClassificationGroup({name:'New'}),/не подтвердил/);
+await assert.rejects(g.updateInventoryClassificationGroup('G',{name:'Rename'}),/не подтвердил/);
+assert.equal(groupApplies,0);
+groupReply=[...groupState.classificationGroups,{groupId:'N',name:'New',parentGroupId:'',position:2}];
+await g.createInventoryClassificationGroup({name:'new'});
+groupReply=groupReply.map(row=>row.groupId==='G'?{...row,name:'Rename'}:row);groupReadFails=true;
+const known=await g.updateInventoryClassificationGroup('G',{name:'Rename'});
+assert.equal(known.classificationRefreshPending,true);assert.equal(groupState.classificationGroups[0].name,'Rename');assert.equal(groupState.items.length,1);assert.equal(groupApplies,2);
+console.log('PASS legacy classification exact receipt and confirmed dictionary survive secondary read outage');

@@ -356,6 +356,7 @@ try {
     ...(desktopCounterFixture?[{id:'desktop-closing-event',recordId:'desktop-journal-a',type:'completed',createdAt:'2026-01-05T11:00:00Z'}]:[]),
   ];
   let journalPriceFixture=false, journalPriceSettlement=null, journalPrepaymentFixture=false, prepaymentWrites=0, journalPaidFixture=0, journalSplitAdvance=false, twoReceiptAt='', receiptCorrectionWrites=[];
+  let consumptionGroupReads=0;
   let movementWrite=null,orderAssociationWrite=null,smokeCriteria=[{id:'manufacturer',legacyField:'manufacturer',name:'Производитель',position:0,color:null,values:[]},{id:'category',legacyField:'category',name:'Группа',position:1,color:null,values:[]},{id:'productType',legacyField:'productType',name:'Значение',position:2,color:null,values:[]}],counterpartyCreated=null,bulkStockWrites=[];
   const massWrites=[], stockUnitWrites=[];
   const hiddenFixture={id:'smoke-hidden-catalog',name:'Скрытый краситель',brand:'Марка А',category:'Красители',unit:'г',listPrice:100,supplierAvailable:false};
@@ -778,6 +779,7 @@ try {
         return r.fulfill({status:200,json:smokeStock});
       }
       if(url.pathname.endsWith('/inventory/consumption-groups')&&r.request().method()==='GET'){
+        consumptionGroupReads++;
         return r.fulfill({status:200,json:{groups:[
           {groupId:'ci-pool-a',name:'Оксиды',unit:'г',itemIds:['smoke-stock-a','retired-no-longer-in-stock','smoke-stock-b'],physicalBalance:150,averageUnitCost:2.4},
           {groupId:'ci-pool-b',name:'Лаки',unit:'шт.',itemIds:[],physicalBalance:null,averageUnitCost:null},
@@ -1702,7 +1704,7 @@ try {
   };
   await openMobileWarehouseSection('consumption-groups');
   const consumptionGroupsTable=page.locator('[data-consumption-groups-list] table');
-  await consumptionGroupsTable.waitFor({state:'visible'});
+  try{await consumptionGroupsTable.waitFor({state:'visible'});}catch(error){const diagnostic=await page.evaluate(()=>({hash:location.hash,shell:document.querySelector('[data-v2-app]')?.className,view:document.querySelector('[data-consumption-groups-list]')?.innerText,body:document.body.innerText.slice(0,2000),nav:[...document.querySelectorAll('[data-v2-secondary-item]')].map(x=>[x.dataset.v2SecondaryItem,x.getAttribute('aria-current')])}));throw Error('Consumption groups did not render: '+JSON.stringify({diagnostic,consumptionGroupReads,errors:errors.slice(-10)}),{cause:error});}
   assert.equal(await consumptionGroupsTable.locator('tbody tr').count(),2);
   assert.equal(await consumptionGroupsTable.locator('thead').count(),0);
   const mobileGroupsCount=page.locator('[data-consumption-groups-count]:visible');
