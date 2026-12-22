@@ -17,7 +17,27 @@ export async function getNotificationRouting() {
 }
 
 export async function getNotificationDeliveryRouting() {
-  return payload(await apiRequest(`/notifications/routing/${encodeURIComponent(NOTIFICATION_DELIVERY_POLICY_TYPE)}`));
+  const saved = await payload(await apiRequest(`/notifications/routing/${encodeURIComponent(NOTIFICATION_DELIVERY_POLICY_TYPE)}`));
+  if (saved?.eventType !== NOTIFICATION_DELIVERY_POLICY_TYPE
+      || !['always','fallback'].includes(saved.mode)
+      || !Array.isArray(saved.channels) || saved.channels[0] !== 'PUSH'
+      || new Set(saved.channels).size !== saved.channels.length
+      || !saved.channels.every(channel=>['PUSH','EMAIL','TELEGRAM'].includes(channel)))
+    throw new Error('Не удалось загрузить сохранённые настройки доставки.');
+  return saved;
+}
+
+export function validateNotificationRouting(catalog,routing) {
+  if (!Array.isArray(catalog) || !catalog.length || !Array.isArray(routing))
+    throw new Error('Не удалось загрузить сохранённые настройки уведомлений.');
+  const types = catalog.map(row=>row?.type);
+  if (types.some(type=>typeof type!=='string'||!type) || new Set(types).size!==types.length
+      || types.some(type=>{
+        const rows=routing.filter(row=>row?.eventType===type);
+        return rows.length!==1 || typeof rows[0].enabled!=='boolean';
+      }))
+    throw new Error('Не удалось загрузить сохранённые настройки уведомлений.');
+  return routing;
 }
 
 export async function saveNotificationRouting(eventType, input = {}) {
@@ -34,21 +54,41 @@ export async function saveNotificationRouting(eventType, input = {}) {
   if (input.reminderMinutes !== undefined) body.reminderMinutes = input.reminderMinutes;
   if (input.delayMinutes !== undefined) body.delayMinutes = input.delayMinutes;
 
-  return payload(await apiRequest(`/notifications/routing/${encodeURIComponent(eventType)}`, {
+  const saved = await payload(await apiRequest(`/notifications/routing/${encodeURIComponent(eventType)}`, {
     method: 'PUT',
     body: JSON.stringify(body),
   }));
+  const sameArray = (actual, expected) => Array.isArray(actual) && Array.isArray(expected)
+    && actual.length === expected.length && actual.every((value,index) => value === expected[index]);
+  const equalReminders = (actual, expected) => Array.isArray(actual) && Array.isArray(expected)
+    && sameArray([...actual].sort((a,b)=>a-b), [...expected].sort((a,b)=>a-b));
+  const expectedChannels = eventType === NOTIFICATION_DELIVERY_POLICY_TYPE && Array.isArray(body.channels)
+    ? ['PUSH',...body.channels.filter(channel=>channel!=='PUSH')] : body.channels;
+  if (saved?.eventType !== eventType
+      || (Object.hasOwn(body,'enabled') && saved.enabled !== body.enabled)
+      || (Object.hasOwn(body,'mode') && saved.mode !== String(body.mode).trim().toLowerCase())
+      || (Object.hasOwn(body,'channels') && !sameArray(saved.channels, expectedChannels))
+      || (Object.hasOwn(body,'titleTemplate') && saved.titleTemplate !== String(body.titleTemplate).trim())
+      || (Object.hasOwn(body,'bodyTemplate') && saved.bodyTemplate !== String(body.bodyTemplate).trim())
+      || (Object.hasOwn(body,'reminderMinutes') && !equalReminders(saved.reminderMinutes, body.reminderMinutes))
+      || (Object.hasOwn(body,'delayMinutes') && saved.delayMinutes !== body.delayMinutes))
+    throw new Error('Сервер не подтвердил сохранение настроек уведомления.');
+  return saved;
 }
 
 export async function setNotificationEnabled(eventType, enabled) {
   return saveNotificationRouting(eventType, { enabled });
 }
 
-export async function setAllNotificationsEnabled(enabled) {
-  return payload(await apiRequest('/notifications/routing', {
+export async function setAllNotificationsEnabled(enabled, eventTypes = []) {
+  const saved = await payload(await apiRequest('/notifications/routing', {
     method: 'PUT',
     body: JSON.stringify({ enabled: Boolean(enabled) }),
   }));
+  if (!Array.isArray(saved) || !saved.length || saved.some(row=>row?.enabled!==Boolean(enabled))
+      || eventTypes.some(type=>!saved.some(row=>row.eventType===type)))
+    throw new Error('Сервер не подтвердил сохранение настроек уведомлений.');
+  return saved;
 }
 
 export async function saveNotificationDeliveryRouting(input = {}) {

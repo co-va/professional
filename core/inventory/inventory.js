@@ -1771,7 +1771,7 @@ function openStockTableAudit(root,{ids=[],manufacturer='',scope=STOCK_VIEW.stora
       }
       edit.auditDrafts.clear();edit.busy=false;layer.v2Close?.();onSaved();
     }catch(error){
-      openNotice({title:'Инвентаризация не сохранена',message:error?.message||'Не удалось сохранить остатки.'});
+      openNotice({title:error?.name==='InventoryAcknowledgementError'?'Сохранение не подтверждено':'Инвентаризация не сохранена',message:error?.message||'Не удалось сохранить остатки.'});
     }finally{
       edit.busy=false;
       if(layer.isConnected)sync();

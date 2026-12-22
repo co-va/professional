@@ -575,7 +575,9 @@ try {
       }
       if(url.pathname.endsWith('/inventory/movements')&&r.request().method()==='POST'){
         movementWrite=r.request().postDataJSON();
-        return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(smokeStock)});
+        const stocktake=movementWrite.kind==='ADJUSTMENT'&&movementWrite.sourceType==='inventory-count';
+        const movements=stocktake?[{movementId:movementWrite.movementId,kind:movementWrite.kind,sourceType:movementWrite.sourceType,status:'completed',lines:movementWrite.lines.map(line=>({...line,direction:line.quantity<0?'OUT':'IN',quantity:Math.abs(line.quantity)}))},...smokeStock.movements]:smokeStock.movements;
+        return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({...smokeStock,movements})});
       }
       if(url.pathname.endsWith('/inventory/counterparties/smoke-company/catalog/selection')&&r.request().method()==='POST'){
         const data=r.request().postDataJSON();hiddenWrites.push(data);
@@ -789,8 +791,13 @@ try {
           {type:'deposit.smoke',title:'Тестовый депозит',group:'Лояльность',defaultTitle:'Депозит',defaultBody:'Пополнен'},
           {type:'documents.smoke',title:'Тестовый документ',group:'Документы и согласия',defaultTitle:'Документ',defaultBody:'Готов'},
         ]:
-        url.pathname.endsWith('/notifications/routing')?[]:
-        url.pathname.endsWith('/notifications/routing/notification.delivery')?{mode:'always',channels:['PUSH']}:
+        url.pathname.endsWith('/notifications/routing')?[
+          {eventType:'booking.smoke',enabled:false,mode:'always',channels:['PUSH'],titleTemplate:'Запись',bodyTemplate:'Подтверждена',delayMinutes:0},
+          {eventType:'finance.smoke',enabled:false,mode:'always',channels:['PUSH'],titleTemplate:'Оплата',bodyTemplate:'Получена',delayMinutes:0},
+          {eventType:'deposit.smoke',enabled:false,mode:'always',channels:['PUSH'],titleTemplate:'Депозит',bodyTemplate:'Пополнен',delayMinutes:0},
+          {eventType:'documents.smoke',enabled:false,mode:'always',channels:['PUSH'],titleTemplate:'Документ',bodyTemplate:'Готов',delayMinutes:0},
+        ]:
+        url.pathname.endsWith('/notifications/routing/__delivery__')?{eventType:'__delivery__',mode:'always',channels:['PUSH']}:
         url.pathname.endsWith('/auxiliary-state/wallets/recover')?{wallets:smokeWallets,recovered:[]}:
         url.pathname.endsWith('/auxiliary-state/finance')||url.pathname.endsWith('/auxiliary-state')?{wallets:smokeWallets,investments:[],loans:[]}:
         url.pathname.endsWith('/auxiliary-state/loyalty')?{wallets:smokeWallets,depositPrograms:Array.from({length:4},(_,i)=>({id:'smoke-program-'+i,name:'Тестовый депозит '+(i+1),amount:10000,amountMode:'fixed',status:'active',termMode:'indefinite'}))}:

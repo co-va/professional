@@ -54,10 +54,18 @@ async function inventoryRequest(path = '', options = {}) {
   }
   // Never apply a read that started before a successful warehouse mutation,
   // or a response belonging to another login.
-  if (getAuthToken() !== token) return getInventorySnapshot();
+  if (getAuthToken() !== token) {
+    if (changing) {
+      const error = new Error('Сеанс изменился. Проверьте результат операции после повторного входа.');
+      error.name = 'InventoryAcknowledgementError';
+      throw error;
+    }
+    return getInventorySnapshot();
+  }
   if (!changing && requestRevision !== stockRevision) return getInventorySnapshot();
   // The older server accepts arbitrary item fields but silently ignores position.
   verifySnapshot?.(payload);
+  if (!Array.isArray(payload?.items)) throw new Error('Сервер не вернул данные склада. Обновите склад и проверьте результат перед повторением.');
   if (changing) stockRevision++;
   const next = applyInventorySnapshot(payload);
   rememberSnapshot(token);
@@ -348,9 +356,35 @@ export async function archiveSelectedInventoryItems(itemIds) {
 }
 
 export async function createInventoryMovement(value = {}) {
+  const stocktake = value.kind === 'ADJUSTMENT' && value.sourceType === 'inventory-count';
+  const request = stocktake ? { ...value, movementId: value.movementId || crypto.randomUUID() } : value;
   return inventoryRequest('/movements', {
-    method: 'POST',
-    body: JSON.stringify(value),
+    method: 'POST', body: JSON.stringify(request),
+    ...(stocktake ? { verifySnapshot(payload) {
+      const movement = Array.isArray(payload?.movements)
+        ? payload.movements.find(row => row?.movementId === request.movementId) : null;
+      const matchesQuantity = (saved, wanted) => {
+        if (saved == null || wanted == null) return saved == null && wanted == null;
+        return Number.isFinite(Number(saved)) && Math.abs(Number(saved) - Number(wanted)) < 0.000001;
+      };
+      const stored = Array.isArray(movement?.lines) ? movement.lines : [];
+      const requested = Array.isArray(request.lines) ? request.lines : [];
+      const matches = movement?.kind === request.kind && movement.sourceType === request.sourceType
+        && movement.status === 'completed' && requested.length > 0 && stored.length === requested.length
+        && requested.every(line => {
+          const saved = stored.find(row => row?.itemId === line.itemId);
+          return saved && matchesQuantity(saved.expectedQuantity,line.expectedQuantity)
+            && matchesQuantity(saved.actualQuantity,line.actualQuantity)
+            && matchesQuantity(saved.quantity,Math.abs(Number(line.quantity)))
+            && saved.direction === (Number(line.quantity) < 0 ? 'OUT' : 'IN')
+            && (!Object.hasOwn(line,'expectedContainerCount') || matchesQuantity(saved.expectedContainerCount,line.expectedContainerCount))
+            && (!Object.hasOwn(line,'actualContainerCount') || matchesQuantity(saved.actualContainerCount,line.actualContainerCount));
+        });
+      if (!Array.isArray(payload?.items) || !matches) {
+        const error = new Error('Сервер не подтвердил документ инвентаризации. Обновите склад и проверьте движение перед повторением.');
+        error.name = 'InventoryAcknowledgementError'; throw error;
+      }
+    } } : {}),
   });
 }
 
