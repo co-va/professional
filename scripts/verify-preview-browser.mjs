@@ -6839,6 +6839,7 @@ try {
   await goToMobileDaySpace('smoke-day-a');
   assert.equal(await page.locator('[data-journal-timeline-host] [data-time-usage="'+deletingId+'"]').count(),0);
   await page.setViewportSize({width:1280,height:900});
+  await page.reload({waitUntil:'domcontentloaded',timeout:60000});
   await shell.locator('[data-v2-root-item="people"]').click();
   await page.getByRole('button',{name:'Открыть клиента Анна'}).click();
   const deletionOverview=page.locator('.people-overview-q,.people-desktop-overview-q,.people-desktop-overview-z').last();
