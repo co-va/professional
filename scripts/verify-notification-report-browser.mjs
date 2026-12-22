@@ -49,7 +49,7 @@ try{
     await page.locator('#open').click();
     const rail=page.locator('[data-delivery-log-table] [data-stock-mobile-table-scroll]');
     await rail.waitFor();
-    await page.waitForFunction(()=>Boolean(document.querySelector('[data-table-readonly] table').style.width));
+    await page.waitForFunction(()=>{const table=document.querySelector('[data-table-readonly] table'),rail=document.querySelector('[data-table-readonly]');if(!table?.style.width||!rail)return false;const rect=rail.getBoundingClientRect();return rect.left>=-1&&rect.right<=innerWidth+1;});
     const geometry=await rail.evaluate(n=>({
       rows:[...n.querySelectorAll('tr')].map(r=>r.getBoundingClientRect().height),
       wrap:[...n.querySelectorAll('th,td')].map(c=>getComputedStyle(c).whiteSpace),
@@ -99,6 +99,7 @@ try{
     await filterPage.locator('[data-delivery-log-filter]').click();
     const popup=filterPage.locator('[data-delivery-filter-fields]');
     await popup.waitFor();
+    await filterPage.waitForFunction(()=>{const el=document.querySelector('[data-delivery-filter-fields]');if(!el)return false;const rect=el.getBoundingClientRect();return rect.left>=-1&&rect.right<=innerWidth+1;});
     assert.equal(await popup.locator('input[type=date],input:not([type=hidden])').count(),0);
     const selector=name=>popup.locator('.ui-select').filter({has:filterPage.locator('[name="'+name+'"]')}).locator('[data-ui-select-trigger]');
     assert.equal(await popup.locator('[data-ui-select-trigger]').count(),5);
