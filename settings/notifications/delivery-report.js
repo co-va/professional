@@ -196,26 +196,52 @@ function deliveryReportQuery() {
   </form>`;
 }
 
-function openDeliveryFilters(anchor,state,refresh) {
+const FILTER_KEYS=['client','eventType','dateFrom','dateTo','channel','status'];
+const hasDeliveryFilters=state=>FILTER_KEYS.some(name=>Boolean(state[name]));
+// Date controls use local calendar days. API boundaries are UTC and exclusive at the end.
+export function deliveryReportFilters(state) {
+  const {client='',eventType='',dateFrom='',dateTo='',channel='',status='',sort='newest'}=state;
+  const boundary=(day,end=false)=>{
+    if(!day)return '';
+    const date=new Date(day+'T00:00:00');
+    if(end)date.setDate(date.getDate()+1);
+    return date.toISOString();
+  };
+  return {client:client.trim(),eventType,dateFrom:boundary(dateFrom),dateTo:boundary(dateTo,true),channel,status,sort};
+}
+function openDeliveryFilters(anchor,state,refresh,eventOptions) {
   const fields = () => '<div class="form-grid">'
+    +(eventOptions ? field({label:'Клиент',name:'client',value:state.client,placeholder:'Имя, код или контакт',maxlength:100,autocomplete:'off'})
+    +field({label:'С даты',name:'dateFrom',type:'date',value:state.dateFrom,max:state.dateTo})
+    +field({label:'По дату',name:'dateTo',type:'date',value:state.dateTo,min:state.dateFrom})
+    +select({label:'Уведомление',name:'eventType',value:state.eventType,options:[{value:'',label:'Все уведомления'},...eventOptions],searchable:true}) : '')
     +select({label:'Канал',name:'channel',value:state.channel,options:options(CHANNELS,'Все каналы')})
     +select({label:'Статус',name:'status',value:state.status,options:options(STATUSES,'Все статусы')})
     +'</div>';
   const popup=mountModal(anchor,modal('<div data-delivery-filter-fields>'+fields()+'</div>'
-    +'<div class="modal-actions" data-people-filter-actions'+(state.channel || state.status ? '' : ' hidden')+'>'
+    +'<div class="modal-actions" data-people-filter-actions'+(hasDeliveryFilters(state) ? '' : ' hidden')+'>'
     +button('Сбросить',{variant:'secondary',data:'data-people-filter-action data-delivery-filter-reset'})+'</div>',
     {title:'Фильтр',variant:'x',surface:'app',className:'people-action-popup people-filter-popup'}));
   if(!popup)return;
   const actions=popup.querySelector('[data-people-filter-actions]');
   popup.addEventListener('change',event=>{
     const name=event.target?.name;
-    if(name!=='channel' && name!=='status')return;
+    if(!FILTER_KEYS.includes(name))return;
     state[name]=event.target.value;
-    actions.hidden=!(state.channel || state.status);
+    if(name==='dateFrom' || name==='dateTo'){
+      const from=popup.querySelector('[name="dateFrom"]'),to=popup.querySelector('[name="dateTo"]');
+      if(state.dateFrom && state.dateTo && state.dateFrom>state.dateTo){
+        const other=name==='dateFrom'?'dateTo':'dateFrom';
+        state[other]=state[name];
+        popup.querySelector('[name="'+other+'"]').value=state[name];
+      }
+      from.max=state.dateTo;to.min=state.dateFrom;
+    }
+    actions.hidden=!hasDeliveryFilters(state);
     refresh();
   });
   popup.querySelector('[data-delivery-filter-reset]').addEventListener('click',()=>{
-    state.channel='';state.status='';
+    for(const name of FILTER_KEYS)state[name]='';
     popup.querySelector('[data-delivery-filter-fields]').innerHTML=fields();
     actions.hidden=true;refresh();
   });
@@ -247,7 +273,8 @@ export function openDeliveryReport() {
   const sortControl=layer.querySelector('[data-delivery-log-sort]');
   const table=layer.querySelector('[data-delivery-log-table]');
   const status=layer.querySelector('[data-delivery-log-status]');
-  const state={channel:'',status:'',sort:'newest'};
+  const state={client:'',eventType:'',dateFrom:'',dateTo:'',channel:'',status:'',sort:'newest'};
+  let eventOptions=null;
   let rows=[], cursor='', request=0, pending=false, changeTimer=0, pageFailed=false;
   const scrollBody=layer.querySelector('[data-v2-q-body]');
   const nearEnd=event=>{
@@ -263,7 +290,7 @@ export function openDeliveryReport() {
     const token=++request;
     const usedCursor=cursor;
     const q=search.value.trim();
-    const filters={...state};
+    const filters=deliveryReportFilters(state);
     pending=true;
     pageFailed=false;
     if(reset || !rows.length)status.textContent='Загрузка…';
@@ -271,6 +298,7 @@ export function openDeliveryReport() {
       const result=await getNotificationDeliveryLog({cursor:usedCursor,q,...filters});
       if(token!==request || !layer.isConnected)return;
       if(!Array.isArray(result?.items))throw new Error('Сервер не вернул журнал доставки.');
+      if(Array.isArray(result.eventOptions))eventOptions=result.eventOptions;
       const seen=new Set(rows.map(row=>String(row.id || '')));
       const appended=[];
       for(const row of result.items){
@@ -289,8 +317,8 @@ export function openDeliveryReport() {
         }
       } else {
         table.innerHTML=rows.length ? deliveryReportTable(rows)
-          : emptyState(q || filters.channel || filters.status ? 'Ничего не найдено' : 'Пока нет уведомлений',
-            q || filters.channel || filters.status ? 'Измените запрос или фильтр.' : 'Здесь появятся запланированные и отправленные уведомления.');
+          : emptyState(q || hasDeliveryFilters(state) ? 'Ничего не найдено' : 'Пока нет уведомлений',
+            q || hasDeliveryFilters(state) ? 'Измените запрос или фильтр.' : 'Здесь появятся запланированные и отправленные уведомления.');
         if(rows.length){
           syncMobileInlineTableScroll(table,0,0,{columnWidths:REPORT_WIDTHS});
           table.querySelector('[data-stock-mobile-table-scroll]').addEventListener('scroll',nearEnd,{passive:true});
@@ -313,7 +341,7 @@ export function openDeliveryReport() {
 
   const refresh=()=>{
     clearTimeout(changeTimer);
-    filterControl.setAttribute('aria-pressed',String(Boolean(state.channel || state.status)));
+    filterControl.setAttribute('aria-pressed',String(hasDeliveryFilters(state)));
     sortControl.setAttribute('aria-pressed',String(state.sort!=='newest'));
     void load({reset:true});
   };
@@ -329,7 +357,7 @@ export function openDeliveryReport() {
     changeTimer=setTimeout(refresh,250);
   });
   form.addEventListener('submit',event=>{event.preventDefault();refresh();});
-  filterControl.addEventListener('click',()=>openDeliveryFilters(filterControl,state,refresh));
+  filterControl.addEventListener('click',()=>openDeliveryFilters(filterControl,state,refresh,eventOptions));
   sortControl.addEventListener('click',()=>openDeliverySort(sortControl,state,refresh));
   refresh();
   return layer;
