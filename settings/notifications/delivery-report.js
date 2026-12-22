@@ -153,48 +153,32 @@ export function deliveryDetailMarkup(row) {
     if(!byChannel.has(channel))byChannel.set(channel,[]);
     byChannel.get(channel).push(attempt);
   }
-  const createdTime=row.createdAt ? formatTime(row.createdAt) : '';
-  const timeFor=value=>{
-    if(!value)return '';
-    const formatted=formatTime(value);
-    if(formatted==='—'||formatted===createdTime)return '';
-    // Date is already displayed once in the notification header.
-    const [day,clock]=formatted.split(', ');
-    return day===createdTime.split(', ')[0] && clock ? clock : formatted;
-  };
   const stagesFor=(attempt,channel)=>{
     const status=String(attempt.status||'').toLowerCase();
     const stages=[];
-    const add=(label,value)=>stages.push({label,time:timeFor(value)});
-    // The in-app notice becomes available immediately; no separate send exists.
+    const add=label=>stages.push(label);
+    // IN_APP makes the notification available; unlike an external channel it
+    // has no separate send or receipt acknowledgement.
     const inApp=channel==='IN_APP' && (attempt.deliveredAt || ['delivered','read'].includes(status));
-    if(attempt.scheduledAt && ['pending','processing'].includes(status))add('Запланировано',attempt.scheduledAt);
+    if(attempt.scheduledAt && ['pending','processing'].includes(status))add('Запланировано');
     if(inApp){
-      add('Размещено',attempt.deliveredAt);
-      if(attempt.readAt||status==='read')add('Прочитано',attempt.readAt);
-      else add('Чтение не подтверждено',null);
+      add('Размещено');
+      add(attempt.readAt||status==='read'?'Прочитано':'Чтение не подтверждено');
     }else{
       const sent=Boolean(attempt.sentAt)||status==='sent';
       const delivered=Boolean(attempt.deliveredAt)||status==='delivered';
       const read=Boolean(attempt.readAt)||status==='read';
-      if(sent)add('Отправлено',attempt.sentAt);
-      if(delivered)add('Доставлено',attempt.deliveredAt);
-      if(read)add('Прочитано',attempt.readAt);
-      if(sent&&!delivered&&!read&&status!=='failed')add('Доставка не подтверждена',null);
-      if(status==='failed'||attempt.failedAt)add('Ошибка отправки',attempt.failedAt);
-      if(status==='skipped')add('Не отправлено',null);
-      if(status==='processing')add('Отправляется',null);
-      if(status==='pending')add('Ожидает отправки',null);
-      if(!stages.length)add(deliveryStatus(attempt),null);
+      if(sent)add('Отправлено');
+      if(delivered)add('Доставлено');
+      if(read)add('Прочитано');
+      if(sent&&!delivered&&!read&&status!=='failed')add('Доставка не подтверждена');
+      if(status==='failed'||attempt.failedAt)add('Ошибка отправки');
+      if(status==='skipped')add('Не отправлено');
+      if(status==='processing')add('Отправляется');
+      if(status==='pending')add('Ожидает отправки');
+      if(!stages.length)add(deliveryStatus(attempt));
     }
-    // Multiple stages at one actual minute share a single time label.
-    const groups=[];
-    for(const stage of stages){
-      const previous=groups.at(-1);
-      if(stage.time && previous?.time===stage.time)previous.labels.push(stage.label);
-      else groups.push({labels:[stage.label],time:stage.time});
-    }
-    return groups.map(({labels,time})=>'<div>'+clean(labels.join(' · '))+(time?' · '+clean(time):'')+'</div>').join('');
+    return [...new Set(stages)].map(label=>'<div>'+clean(label)+'</div>').join('');
   };
   const groups=[...byChannel.entries()].map(([channel,items])=>{
     const title=channel ? channelName(items[0]) : 'Без канала';
