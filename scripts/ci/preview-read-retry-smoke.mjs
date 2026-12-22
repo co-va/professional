@@ -23,7 +23,7 @@ assert.equal((await getCurrentAccount()).account.id, 'synthetic-account');
 assert.equal(calls.length, 3);
 assert.ok(calls.every(c => c.url === '/api/auth/me' && c.options.cache === 'no-store' && c.options.headers.get('Authorization') === 'Bearer synthetic-token'));
 assert.equal(getAuthToken(), 'synthetic-token');
-setup([500, 200], [{ personKey: 'synthetic-person', balance: 120 }]);
+setup([500, 200], [{ personKey: 'synthetic-person', memberKeys:['synthetic-person'], balance: 120, debtTotal:0, movements:[], debts:[] }]);
 assert.equal((await loadPersonalAccounts())[0].balance, 120);
 assert.equal(calls.length, 2);
 setup([500, 500, 500]);

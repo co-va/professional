@@ -1,4 +1,4 @@
-import { apiRequest } from './auth.js';
+import { apiRequest, getAuthToken } from './auth.js';
 
 let serverReady = false;
 let running = false;
@@ -7,6 +7,28 @@ let pendingPermanentError = null;
 const queue = [];
 const idleWaiters = [];
 const completedMutationScopes = new Set();
+let sessionEpoch=0,businessMutationRevision=0;
+export const getBusinessMutationRevision=()=>businessMutationRevision;
+export const getBusinessSessionEpoch=()=>sessionEpoch;
+const directBusinessMutations=new Set();
+export function beginBusinessMutation(){
+  const marker={token:getAuthToken(),epoch:sessionEpoch};directBusinessMutations.add(marker);businessMutationRevision++;
+  const end=()=>{if(directBusinessMutations.delete(marker)){businessMutationRevision++;resolveIdle();}};
+  end.isCurrent=()=>directBusinessMutations.has(marker)&&marker.token===getAuthToken()&&marker.epoch===sessionEpoch;
+  return end;
+}
+let activeController=null;
+function staleMutation(item){return item.sessionEpoch!==sessionEpoch||item.token!==getAuthToken();}
+function staleMutationError(){return new Error('Сеанс изменился. Операция не подтверждена; проверьте данные прежнего профиля.');}
+function rejectStaleMutation(item){const index=queue.indexOf(item);if(index>=0)queue.splice(index,1);item.resolve?.({ok:false,error:staleMutationError()});}
+if(typeof window!=='undefined'){
+  window.addEventListener('professional:auth-logout',()=>{
+    sessionEpoch++;businessMutationRevision++;directBusinessMutations.clear();serverReady=false;lastError=null;pendingPermanentError=null;
+    completedMutationScopes.clear();activeController?.abort();
+    for(const item of [...queue])if(!(running&&item===queue[0]))rejectStaleMutation(item);
+    resolveIdle();
+  });
+}
 
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -65,17 +87,33 @@ function reportCompletedMutationBatch() {
 }
 
 function resolveIdle() {
-  if (queue.length || running) return;
+  if (queue.length || running || directBusinessMutations.size) return;
   while (idleWaiters.length) idleWaiters.shift()?.();
 }
 
+function stableIdentity(value){
+  if(Array.isArray(value))return value.map(stableIdentity);
+  if(value&&typeof value==='object')return Object.fromEntries(Object.keys(value).sort().map(key=>[key,stableIdentity(value[key])]));
+  return value;
+}
 async function send(item) {
   // These are regular authenticated API mutations, not unload beacons.
   // keepalive fetch bodies are capped (~64 KiB) and Safari can reject large
   // Person/photo, Finance or auxiliary JSON with an opaque "Load failed".
   // The queue itself retains mutations until the server acknowledges them.
-  const response = await apiRequest(item.path, item.options);
-  return responseJson(response, item.fallbackMessage);
+  if(staleMutation(item))throw staleMutationError();
+  const controller=new AbortController();
+  activeController=controller;
+  try{
+    const response=await apiRequest(item.path,{...item.options,signal:controller.signal});
+    const result=await responseJson(response,item.fallbackMessage);
+    if(staleMutation(item))throw staleMutationError();
+    if(item.path==='/business-state/uei'){
+      const body=JSON.parse(item.options.body||'{}');
+      if(body.expectedUEI!==undefined&&(!result?.entities||typeof result.entities!=='object'||Array.isArray(result.entities)||!result.relations||typeof result.relations!=='object'||Array.isArray(result.relations)||!Array.isArray(result.revoked)||JSON.stringify(stableIdentity(result))!==JSON.stringify(stableIdentity(body.uei))))throw Object.assign(Error('Сохранение связей клиентов не подтверждено. Обновите данные.'),{status:409});
+    }
+    return result;
+  }finally{if(activeController===controller)activeController=null;}
 }
 
 function failedRecordMutationId(item = null) {
@@ -117,13 +155,17 @@ async function runQueue() {
   try {
     while (serverReady && queue.length) {
       const item = queue[0];
+      if(staleMutation(item)){rejectStaleMutation(item);continue;}
       try {
         const result = await send(item);
+        if(staleMutation(item)){rejectStaleMutation(item);continue;}
         queue.shift();
+        businessMutationRevision++;
         lastError = null;
         item.resolve?.(result);
         markMutationCompleted(item.path);
       } catch (error) {
+        if(staleMutation(item)){rejectStaleMutation(item);continue;}
         const status = Number(error?.status) || 0;
         const permanent = status >= 400 && status < 500;
         // A caller waiting for the receipt must see failure immediately.
@@ -150,10 +192,16 @@ async function runQueue() {
 }
 
 function enqueue(path, options, fallbackMessage, { scoped = false } = {}) {
-  if (!serverReady) return Promise.resolve();
+  if(!serverReady){
+    if(!getAuthToken())return Promise.resolve();
+    const error=new Error('Нет соединения с сервером. Изменение не сохранено.');
+    if(!scoped){pendingPermanentError=error;reportError(error,{fallbackMessage});}
+    return Promise.resolve({ok:false,error});
+  }
   let resolve;
   const done = new Promise((doneResolve) => { resolve = doneResolve; });
-  queue.push({ path, options, fallbackMessage, resolve, scoped });
+  businessMutationRevision++;
+  queue.push({ path, options, fallbackMessage, resolve, scoped, token:getAuthToken(), sessionEpoch });
   void runQueue();
   return done;
 }
@@ -180,10 +228,10 @@ export function queuePersonUpsert(person, position = 0) {
   }, 'Не удалось сохранить человека на сервере');
 }
 
-export function queueUEIStore(uei) {
+export function queueUEIStore(uei,expectedUEI) {
   return enqueue('/business-state/uei', {
     method: 'PUT',
-    body: JSON.stringify({ uei }),
+    body: JSON.stringify({uei,...(expectedUEI===undefined?{}:{expectedUEI})}),
   }, 'Не удалось сохранить UEI на сервере');
 }
 
@@ -271,8 +319,20 @@ export function queueAuxiliaryDataset(dataset, value) {
   }, 'Не удалось сохранить связанные данные на сервере');
 }
 
+export async function awaitBusinessPersistenceIdle({timeoutMs=12000}={}){
+  if(!queue.length&&!running&&!directBusinessMutations.size)return;
+  let timer;
+  await Promise.race([
+    new Promise(resolve=>{idleWaiters.push(resolve);resolveIdle();}),
+    new Promise((_,reject)=>{timer=setTimeout(()=>reject(lastError||Error('Серверное сохранение не завершено')),timeoutMs);}),
+  ]).finally(()=>clearTimeout(timer));
+}
 export async function flushBusinessPersistence({ timeoutMs = 12000 } = {}) {
-  if (!serverReady) return;
+  if(!serverReady){
+    if(pendingPermanentError){const error=pendingPermanentError;pendingPermanentError=null;throw error;}
+    if(queue.length||running)throw new Error('Серверное сохранение не подтверждено.');
+    return;
+  }
   if (queue.length || running) {
     let timer;
     await Promise.race([

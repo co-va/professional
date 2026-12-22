@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import {effectiveMovementFromFacts} from '../../core/inventory/stock-movement-quantity.js';
+import {planMovementCorrection} from '../../backend/inventory/movement-correction-plan.mjs';
+const root={movementId:'root',kind:'RECEIPT',sourceType:'manual',lines:[{itemId:'a',quantity:10,direction:'IN',unitCost:100,containerDelta:2,storageLocationId:'primary'}]},first={movementId:'c1',kind:'CORRECTION',sourceType:'inventory-correction',originalMovementId:'root',lines:[{itemId:'a',quantity:2,direction:'IN',unitCost:100,containerDelta:1}]},legacy={movementId:'c2',kind:'CORRECTION',sourceType:'inventory-correction',originalMovementId:'c1',lines:[{itemId:'a',quantity:1,direction:'IN',unitCost:100,containerDelta:0}]},unrelated={...first,movementId:'other',originalMovementId:'different',lines:[{itemId:'a',quantity:100,direction:'IN',unitCost:100}]};
+const effective=effectiveMovementFromFacts(root,[...root.lines,...first.lines,...legacy.lines]);
+assert.equal(effective.movementId,'root');assert.equal(effective.lines[0].quantity,13);assert.equal(effective.lines[0].containerDelta,3);
+assert.equal(effectiveMovementFromFacts(root,root.lines).lines[0].quantity,10);
+const request={kind:root.kind,sourceType:root.sourceType,facts:[...root.lines,...first.lines,...legacy.lines],rows:[{itemId:'a',quantity:14,containerDelta:3}],items:[{itemId:'a',unit:'шт.'}]};
+assert.equal(planMovementCorrection(request).lines[0].quantity,1);
+assert.equal(planMovementCorrection({...request,rows:[{itemId:'a',quantity:10,containerDelta:2}]}).lines[0].quantity,-3);
+assert.deepEqual(planMovementCorrection({...request,rows:[{itemId:'a',quantity:13,containerDelta:3}]}).lines,[]);
+const cross={...root,lines:[{...root.lines[0],storageLocationId:'primary'},{...root.lines[0],quantity:7,storageLocationId:'named'}]};
+const projected=effectiveMovementFromFacts(cross,cross.lines);
+assert.deepEqual(projected.lines.map(x=>[x.storageLocationId,x.quantity]),[['primary',10],['named',7]]);
+assert.throws(()=>planMovementCorrection({...request,facts:cross.lines}),/месту хранения/);
+console.log('PASS correction chain root, signed quantity and count, no repeated stock fact, existing location guard');

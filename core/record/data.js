@@ -102,6 +102,16 @@ export async function patchRecordRowConfirmed(id, patch = {}) {
   return clone(saved);
 }
 
+// The existing Core DELETE owns all Record and RecordEvent removal.
+// Never enqueue a second delete after its exact authoritative receipt.
+export function applyConfirmedRecordDeletion(id) {
+  const recordId=normalizeId(id);
+  const before=recordRowsState.find(item=>normalizeId(item?.id)===recordId);
+  recordRowsState=recordRowsState.filter(item=>normalizeId(item?.id)!==recordId);
+  eventRowsState=eventRowsState.filter(item=>normalizeId(item?.recordId)!==recordId);
+  return clone(before||null);
+}
+
 export function deleteRecordRow(id) {
   const recordId = normalizeId(id);
   const index = recordRowsState.findIndex((item) => normalizeId(item?.id) === recordId);

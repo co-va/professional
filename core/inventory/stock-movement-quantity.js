@@ -16,6 +16,16 @@ export function canonicalInventoryUnit(value) {
   return null;
 }
 
+// Net mass is a documented fact: explicit net, or measured gross minus
+// explicitly known tare (zero is valid). Missing tare is not zero.
+function documentedNetPackageWeight(item) {
+  const numeric=value=>value==null||typeof value==='boolean'||String(value).trim()===''?NaN:Number(String(value).replace(',','.'));
+  const explicit=numeric(item.netPackageWeight);
+  if(Number.isFinite(explicit)&&explicit>0)return explicit;
+  const gross=numeric(item.grossWeight),tare=numeric(item.tareWeight);
+  return Number.isFinite(gross)&&Number.isFinite(tare)&&tare>=0&&gross>tare?gross-tare:null;
+}
+
 // Converting a pack requires its explicitly known contents. The pack does
 // not create another stock unit: 1 уп. -> N шт., N г, or N мл.
 // Whole pieces of measured product are also convertible using their net
@@ -38,7 +48,7 @@ export function stockQuantityForUnit(item, quantity, enteredUnit, roundToStockPr
   const measuredUnit = stock === 'шт.' ? requested : stock;
   if (receipt === 'шт.' && (measuredUnit === 'г' || measuredUnit === 'мл')
       && (stock === 'шт.' || requested === 'шт.')) {
-    const net = Number(item.netPackageWeight);
+    const net = documentedNetPackageWeight(item);
     const nominal = Number(item.nominalQuantity);
     const pack = Number(item.packageQuantity);
     const contents = measuredUnit === 'г' && Number.isFinite(net) && net > 0 ? net
@@ -69,8 +79,7 @@ export function stockQuantityForUnit(item, quantity, enteredUnit, roundToStockPr
     if (!Number.isSafeInteger(quantity)) throw new Error('Количество упаковок и штук должно быть целым');
     const specifiedSize = item.packageQuantity == null || item.packageQuantity === ''
       ? NaN : Number(item.packageQuantity);
-    const netMass = item.netPackageWeight == null || item.netPackageWeight === ''
-      ? NaN : Number(item.netPackageWeight);
+    const netMass = documentedNetPackageWeight(item);
     const capacity = Number.isFinite(specifiedSize) && specifiedSize > 0
       && !(receipt === 'шт.' && requested === 'шт.' && specifiedSize === 1) ? specifiedSize
       : stock === 'г' && Number.isFinite(netMass) && netMass > 0 ? netMass : null;
@@ -108,11 +117,7 @@ export function receiptDocumentQuantity(item,quantity){
   if(!Number.isSafeInteger(quantity)||quantity<=0)throw Error('Укажите целое количество упаковок или штук.');
   if(canonicalInventoryUnit(item.receiptUnit)===receipt)
     return {quantity,...(receipt!==stock?{quantityUnit:receipt}:{})};
-  const gross=Number(String(item.grossWeight??'').replace(',','.'));
-  const tare=Number(String(item.tareWeight??'').replace(',','.'));
-  const hasTare=item.tareWeight!=null&&String(item.tareWeight).trim()!==''&&Number.isFinite(tare)&&tare>=0;
-  const net=item.netPackageWeight??(gross>tare&&hasTare?gross-tare:null);
-  return {quantity:stockQuantityForUnit({...item,receiptUnit:receipt,netPackageWeight:net},quantity,receipt)};
+  return {quantity:stockQuantityForUnit({...item,receiptUnit:receipt},quantity,receipt)};
 }
 
 export function writeOffDocumentUnits(item){
@@ -137,11 +142,10 @@ export function writeOffDocumentLine(item,{receipt,expense},{piecesPerPackage=0}
     throw Error('Проверьте единицы приёмки и расхода в карточке.');
   if(count===null&&amount===null)throw Error('Укажите положительное количество.');
   const measured=units.stock==='г'||units.stock==='мл';
-  const gross=Number(String(item.grossWeight??'').replace(',','.'));
   const tare=Number(String(item.tareWeight??'').replace(',','.'));
   const hasTare=item.tareWeight!=null&&String(item.tareWeight).trim()!==''&&Number.isFinite(tare)&&tare>=0;
   const legacyReceipt=canonicalInventoryUnit(item.receiptUnit)!==units.receipt;
-  const facts={...item,receiptUnit:units.receipt,netPackageWeight:item.grossWeight!=null&&hasTare?gross-tare:null};
+  const facts={...item,receiptUnit:units.receipt,netPackageWeight:documentedNetPackageWeight(item)};
   let unit=amount===null?units.receipt:units.expense,quantity=amount??count;
   let containers=count!==null&&measured?(units.receipt==='шт.'?count:count*piecesPerPackage):0;
   if(count!==null&&amount!==null){
@@ -166,4 +170,58 @@ export function writeOffDocumentLine(item,{receipt,expense},{piecesPerPackage=0}
   if(legacyReceipt){quantity=stockQuantity;unit=units.stock;}
   return {quantity,...(unit!==canonicalInventoryUnit(item.unit)?{quantityUnit:unit}:{}),
     ...(Number.isSafeInteger(containers)&&containers>0?{containerDelta:-containers}:{})};
+}
+
+export function groupMovementCorrectionFacts(lines,saved){
+  const values=new Map();
+  const number=value=>{const n=Number(value??0);return Number.isFinite(n)?n:0;};
+  for(const line of lines){
+    const unitCost=saved?number(line.unitCost):line.unitCost;
+    const value=values.get(line.itemId)??{signed:0,unitCost,containers:0,hasContainers:false,base:{...line}};
+    value.signed+=(line.direction==='OUT'?-1:1)*number(line.quantity);
+    value.containers+=number(line.containerDelta);
+    value.hasContainers||=line.containerDelta!=null;
+    if((saved?!value.unitCost:value.unitCost==null)&&unitCost!=null)value.unitCost=unitCost;
+    values.set(line.itemId,value);
+  }
+  return values;
+}
+export function effectiveMovementFromFacts(root,facts){
+  if(facts.some(line=>(line.storageLocationId||'primary')!=='primary'||line.actualContainerCount!=null))return {...root,lines:facts};
+  const lines=[...groupMovementCorrectionFacts(facts,true)].flatMap(([itemId,value])=>{
+    const quantity=Math.round(Math.abs(value.signed)*1000)/1000,containers=value.containers;
+    if(quantity<0.000001&&containers===0)return [];
+    return [{...value.base,itemId,quantity,direction:(quantity>0?value.signed<0:containers<0)?'OUT':'IN',containerDelta:value.hasContainers?containers:null,unitCost:value.unitCost}];
+  });
+  return {...root,lines};
+}
+
+export function planStockTargets({input, minStock}) {
+  const clean = value => String(value ?? '').trim();
+  const mode = clean(input?.mode);
+  if (mode !== 'overall' && mode !== 'locations')
+    throw Error('Выберите расчёт: от общего или по складам.');
+  if (!Array.isArray(input.locations) || input.locations.length > 100)
+    throw Error('Передайте распределение по складам.');
+  const parseTarget = raw => {
+    if (raw == null || raw === '') return null;
+    const numeric = Number(String(raw).replace(',', '.'));
+    if (!Number.isFinite(numeric) || numeric < 0 || numeric > 999999999)
+      throw Error('Некорректный желаемый остаток.');
+    return Math.round(numeric * 1000) / 1000;
+  };
+  const targets = new Map();
+  for (const row of input.locations) {
+    const locationId = clean(row?.locationId);
+    if (!locationId || targets.has(locationId))
+      throw Error('Повторяющееся или пустое место хранения.');
+    const amount = parseTarget(row?.targetStock);
+    if (amount != null) targets.set(locationId, amount);
+  }
+  const manual = mode === 'overall' ? parseTarget(input.targetStock) : null;
+  const allocated = Math.round([...targets.values()].reduce((sum, value) => sum + value, 0) * 1000) / 1000;
+  const targetStock = manual == null ? (targets.size ? allocated : null) : Math.max(manual, allocated);
+  if (minStock != null && targetStock != null && targetStock <= Number(minStock))
+    throw Error('Желаемый остаток должен быть больше критического.');
+  return { mode, targetStock, locations: [...targets].map(([locationId, targetStock]) => ({locationId, targetStock})) };
 }

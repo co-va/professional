@@ -8,6 +8,7 @@ import {
   saveNotificationRouting,
   setAllNotificationsEnabled,
   setNotificationEnabled,
+  validateNotificationRouting,
 } from '../../core/notifications/routing.js';
 import {
   actionBlock,
@@ -20,6 +21,7 @@ import {
   modal,
   mountModal,
   mountV2ZLayer,
+  openNotice,
   page,
   select,
   smallActionButton,
@@ -262,7 +264,12 @@ export async function renderDeliveryCard(host) {
   const info = card.querySelector('[data-notification-card-info]');
   if (info) info.onclick = openPushInfo;
   save.hidden = true;
-  const policy = await getNotificationDeliveryRouting();
+  let policy;
+  try { policy = await getNotificationDeliveryRouting(); }
+  catch (error) {
+    if (host.isConnected) host.innerHTML=emptyState('Настройки недоступны',error?.message||'Не удалось загрузить настройки доставки.');
+    return;
+  }
   if (!host.isConnected) return;
   const draw = current => {
     host.innerHTML = `<form id="settings-notification-delivery-form" class="form-grid settings-notification-delivery-form" data-notification-delivery-form>
@@ -301,7 +308,12 @@ export async function renderDeliveryCard(host) {
 }
 
 export async function openDeliverySettings() {
-  const policy = await getNotificationDeliveryRouting();
+  let policy;
+  try { policy = await getNotificationDeliveryRouting(); }
+  catch (error) {
+    openNotice({title:'Настройки недоступны',message:error?.message||'Не удалось загрузить настройки доставки.'});
+    return null;
+  }
   const body = `<div data-notification-delivery-settings>
     <form class="form-grid" data-notification-delivery-form>
       ${deliveryFields(policy)}
@@ -635,6 +647,11 @@ function bindCatalog(root, host, catalog, routing, {desktop=false}={}) {
   const eventToggles = [...host.querySelectorAll('[data-notification-enabled]')];
 
   const catalogStatus=host.querySelector('[data-notification-catalog-status]');
+  const setCatalogStatus = message => {
+    if (!catalogStatus) return;
+    catalogStatus.textContent=message;
+    if (!desktop) catalogStatus.hidden=!message;
+  };
   let saving=false;
   const lock=value=>{saving=value;if(serviceToggle)serviceToggle.disabled=value;eventToggles.forEach(checkbox=>{checkbox.disabled=value;});};
   const syncServiceState = () => {
@@ -648,9 +665,9 @@ function bindCatalog(root, host, catalog, routing, {desktop=false}={}) {
   serviceToggle?.addEventListener('change', async () => {
     if(saving)return;
     const requested = serviceToggle.checked;
-    lock(true);if(catalogStatus)catalogStatus.textContent='';
+    lock(true);setCatalogStatus('');
     try {
-      const saved = await setAllNotificationsEnabled(requested);
+      const saved = await setAllNotificationsEnabled(requested,catalog.map(event=>event.type));
       replaceRouting(routing, saved);
       eventToggles.forEach((checkbox) => {
         const type = checkbox.dataset.notificationEnabled || '';
@@ -659,7 +676,7 @@ function bindCatalog(root, host, catalog, routing, {desktop=false}={}) {
       syncServiceState();
     } catch (error) {
       syncServiceState();
-      if(catalogStatus)catalogStatus.textContent=error?.message||'Не удалось изменить уведомления';
+      setCatalogStatus(error?.message||'Не удалось изменить уведомления');
     } finally {lock(false);}
   });
 
@@ -669,7 +686,7 @@ function bindCatalog(root, host, catalog, routing, {desktop=false}={}) {
       if(saving)return;
       const type = checkbox.dataset.notificationEnabled || '';
       const previous = !checkbox.checked;
-      lock(true);if(catalogStatus)catalogStatus.textContent='';
+      lock(true);setCatalogStatus('');
       try {
         const saved = await setNotificationEnabled(type, checkbox.checked);
         const index = routing.findIndex((item) => item?.eventType === type);
@@ -679,7 +696,7 @@ function bindCatalog(root, host, catalog, routing, {desktop=false}={}) {
         syncServiceState();
       } catch (error) {
         checkbox.checked = previous;
-        if(catalogStatus)catalogStatus.textContent=error?.message||'Не удалось изменить уведомление';
+        setCatalogStatus(error?.message||'Не удалось изменить уведомление');
       } finally {lock(false);}
     });
   });
@@ -728,7 +745,8 @@ export async function render(root) {
       getNotificationRouting(),
     ]);
     if (!host) return;
-    host.innerHTML = desktop?desktopCatalogMarkup(catalog,routing,{groupedTable:Boolean(root.closest('[data-v2-settings-h]'))}):`${serviceControlMarkup(catalog, routing)}${catalogMarkup(catalog, routing)}`;
+    validateNotificationRouting(catalog,routing);
+    host.innerHTML = desktop?desktopCatalogMarkup(catalog,routing,{groupedTable:Boolean(root.closest('[data-v2-settings-h]'))}):`${serviceControlMarkup(catalog, routing)}<div class="muted" data-notification-catalog-status aria-live="polite" hidden></div>${catalogMarkup(catalog, routing)}`;
     bindCatalog(root, host, catalog, routing,{desktop});
   } catch (error) {
     if (host) host.innerHTML = emptyState('Настройки недоступны', error instanceof Error ? error.message : 'Не удалось загрузить уведомления.');

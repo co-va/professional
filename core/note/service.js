@@ -1,4 +1,5 @@
-import { apiRequest, apiResponseJson as responseJson } from '../auth.js';
+import { getBusinessSessionEpoch,getBusinessMutationRevision,awaitBusinessPersistenceIdle } from '../business-persistence.js';
+import { apiRequest,apiResponseJson as responseJson,getAuthToken } from '../auth.js';
 import { deleteNoteRow, getNotes, hydrateNotesFromServer, insertNote, NOTE_DEFAULT_COLOR, patchNote } from './data.js';
 import { getNote } from './data.js';
 
@@ -128,9 +129,21 @@ export function removeNote(id) {
 }
 
 
-export async function refreshNotesFromServer() {
-  const payload = await responseJson(await apiRequest('/notes'), 'Не удалось обновить заметки');
-  hydrateNotesFromServer(Array.isArray(payload) ? payload : []);
-  notify({ action: 'server-refresh' });
-  return payload;
+let notesReadSequence=0;
+export async function refreshNotesFromServer({preservedRecordId='',preservedCount=0}={}) {
+  const token=getAuthToken(),epoch=getBusinessSessionEpoch(),sequence=++notesReadSequence;
+  const assertSession=()=>{if(token!==getAuthToken()||epoch!==getBusinessSessionEpoch())throw Error('Сеанс изменился. Откройте заметки заново.');};
+  for(let attempt=0;attempt<2;attempt++){
+    await awaitBusinessPersistenceIdle();assertSession();
+    const revision=getBusinessMutationRevision();
+    const payload=await responseJson(await apiRequest('/notes'),'Не удалось обновить заметки');
+    assertSession();
+    if(sequence!==notesReadSequence)return getNotes();
+    if(revision!==getBusinessMutationRevision())continue;
+    if(!Array.isArray(payload))throw Error('Сервер не подтвердил заметки.');
+    if(preservedRecordId&&preservedCount>0&&payload.filter(note=>note?.targetType==='record'&&String(note.targetId||'')===preservedRecordId&&String(note.context?.targetSnapshot?.id||'')===preservedRecordId).length<preservedCount)
+      throw Error('Сервер не подтвердил сохранённый контекст заметок.');
+    hydrateNotesFromServer(payload);notify({action:'server-refresh'});return payload;
+  }
+  throw Error('Заметки изменились во время загрузки. Откройте журнал заново.');
 }

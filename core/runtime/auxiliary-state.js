@@ -1,5 +1,6 @@
 import { apiRequest, apiResponseJson as payload } from '../auth.js';
-import { getWallets, hydrateCashEntitiesFromServer, hydrateFinanceFromServer, hydrateWalletsFromServer } from '../finance/index.js';
+import { getWallets, hydrateCashEntitiesFromServer, refreshFinanceState, hydrateWalletsFromServer } from '../finance/index.js';
+import { readFinanceState } from '../finance/data.js';
 import { hydrateProductsFromServer } from '../../core/service/products/data.js';
 import { hydrateTagsFromServer } from '../../settings/tags/data.js';
 import { hydrateCardAppearanceTemplates } from '../card-appearance-templates.js';
@@ -48,18 +49,16 @@ if(typeof window!=='undefined'&&typeof window.addEventListener==='function'){
 }
 
 export async function loadFinanceState(){
+  const epoch=auxiliaryEpoch;
   if(!financeStateLoad){
-    const epoch=auxiliaryEpoch;
-    financeStateLoad=apiRequest('/finance')
-      .then((response)=>payload(response,'Не удалось загрузить Финансы'))
-      .then((finance)=>{if(epoch!==auxiliaryEpoch)return null;hydrateFinanceFromServer(finance);return finance;})
-      .catch((error)=>{
-        if(epoch===auxiliaryEpoch)financeStateLoad=null;
-
-        throw error;
-      });
+    const request=refreshFinanceState().catch(error=>{
+      if(epoch===auxiliaryEpoch&&financeStateLoad===request)financeStateLoad=null;
+      throw error;
+    });
+    financeStateLoad=request;
   }
-  return financeStateLoad;
+  await financeStateLoad;
+  return epoch===auxiliaryEpoch?readFinanceState():null;
 }
 
 export async function loadAuxiliaryState(scope=''){

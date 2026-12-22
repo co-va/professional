@@ -1,3 +1,7 @@
+import { planConsumptionGroup } from '../backend/inventory/consumption-group-plan.mjs';
+import { planPhysicalMovement } from '../backend/inventory/physical-movement-plan.mjs';
+import { planStockTransfer } from '../backend/inventory/stock-transfer-plan.mjs';
+import { planSupplierReturn } from '../backend/inventory/purchase-order-plan.mjs';
 import { planOrderDisposition } from '../backend/inventory/order-disposition.mjs';
 import './ci/desktop-table-enter-smoke.mjs';
 import assert from 'node:assert/strict';
@@ -275,7 +279,7 @@ try {
   // Dedicated inventory fixture. No real account data or Core writes.
   let groupPickerFixture=false;
   const smokeStock={items:[
-    {itemId:'smoke-stock-a',name:'Тестовый краситель',manufacturer:'Тест',code:'CHI-BL-2026-454RUS',unit:'г',balance:120,position:1,supplier:'Тестовый контрагент',minStock:1,targetStock:3,canConsume:true,receiptUnit:'шт.',consumeUnit:'г',containerCount:2,packageQuantity:60,grossWeight:70,tareWeight:10,conversionRules:[{unit:'шт.',stockPerUnit:60}],consumeQuantity:1,primaryOfferId:'smoke-cost-offer',basePriceSource:'primary-offer',basePrice:960,baseUnitPrice:null,consumeUnitPrice:null,supplierOffers:[{offerId:'smoke-cost-offer',supplier:'Тестовый контрагент',counterpartyId:'smoke-company',catalogItemId:'smoke-cost-catalog',supplierSku:'SMOKE-COST',effectivePrice:960,unitsPerOffer:null}],locationBalances:[{locationId:'smoke-storage',balance:120}]},
+    {itemId:'smoke-stock-a',name:'Тестовый краситель',manufacturer:'Тест',code:'CHI-BL-2026-454RUS',unit:'г',balance:120,position:1,supplier:'Тестовый контрагент',minStock:1,targetStock:3,canConsume:true,receiptUnit:'шт.',consumeUnit:'г',containerCount:2,packageQuantity:60,grossWeight:70,tareWeight:10,conversionRules:[{unit:'шт.',stockPerUnit:60}],consumeQuantity:1,primaryOfferId:'smoke-cost-offer',basePriceSource:'primary-offer',basePrice:960,baseUnitPrice:null,consumeUnitPrice:null,supplierOffers:[{offerId:'smoke-cost-offer',supplier:'Тестовый контрагент',counterpartyId:'smoke-company',catalogItemId:'smoke-cost-catalog',supplierSku:'SMOKE-COST',effectivePrice:960,unitsPerOffer:null}],locationBalances:[{locationId:'smoke-storage',balance:120,containerCount:2}]},
     {itemId:'smoke-stock-b',name:'Тестовый оксидант',manufacturer:'Тест',unit:'мл',balance:200,position:2,supplier:'Второй контрагент',minStock:2,targetStock:4,canConsume:false,consumeUnit:'мл',locationBalances:[{locationId:'smoke-storage',balance:200}]}
   ],movements:[{movementId:'smoke-record-movement',kind:'CONSUMPTION',sourceType:'record-consumption',sourceId:'smoke-recipe-record',recordId:'smoke-recipe-record',personKey:'smoke-movement-person',personUei:'T003',procedureKey:'smoke-movement-procedure',occurredAt:'2026-01-02T10:00:00Z',lines:[{itemId:'smoke-stock-a',name:'Тестовый краситель',unit:'г',direction:'OUT',quantity:30}],note:'Расход по записи'},{movementId:'smoke-haircut-movement',kind:'CONSUMPTION',sourceType:'record-consumption',sourceId:'smoke-recipe-record',recordId:'smoke-recipe-record',personKey:'smoke-movement-person',personUei:'T003',procedureKey:'smoke-haircut',occurredAt:'2026-01-02T10:00:00Z',lines:[{itemId:'smoke-stock-b',name:'Тестовый оксидант',unit:'мл',direction:'OUT',quantity:5}],note:'Расход по записи'},{movementId:'smoke-order-receipt',kind:'RECEIPT',sourceType:'inventory-purchase-order',sourceId:'12345678-9abc-4def-8123-123456789abc',occurredAt:'2026-01-01T10:00:00Z',lines:[{itemId:'smoke-stock-a',direction:'IN',quantity:60}],note:'Приход по заказу'}],lots:[],orders:[{orderId:'12345678-9abc-4def-8123-123456789abc',supplier:'Тестовый контрагент',status:'received',createdAt:'2026-01-01T10:00:00Z',receiptMovementId:'smoke-order-receipt',lines:[]}],storageLocations:[{locationId:'primary',name:'Не распределено',isPrimary:true},{locationId:'smoke-storage',name:'Тестовый склад',isPrimary:false}],classificationGroups:[]};
   const legacyTransferNote='Восстановление исходного склада «Тестовый склад» из карточек товаров';
@@ -320,12 +324,24 @@ try {
   let standaloneReportFixture=null;
   let journalProgramAssignment=null;
   let desktopJournalReadFailure=false;
+  let depositDeleteFixture=null;
   let journalCreditTransfer=null;
   let journalAccountBalance=0;
   let holdJournalAccount=null;
   let journalMorePrograms=false;
   let journalTestEventDeleted=false;
   let journalTestPeople=[];
+  let registrySource=null,registryOverride=null;
+  const journalRegistry=()=>{
+    if(registrySource!==journalTestPeople){registrySource=journalTestPeople;registryOverride=null;}
+    return registryOverride??{
+      relations:Object.fromEntries(journalTestPeople.filter(p=>p.uei).map(p=>['person:'+p.key,p.uei])),
+      entities:Object.fromEntries(journalTestPeople.filter(p=>p.uei).map(p=>[p.uei,{uei:p.uei,owner:{type:'person',id:p.key},members:['person:'+p.key],history:[],reserved:true}])),
+      revoked:[]
+    };
+  };
+  const stockCorrectionRevision='a'.repeat(64),nextStockCorrectionRevision='b'.repeat(64);
+  let correctionFixture=null,correctionWrite=null;
   let journalTestNotes=[];
   let desktopSalePosting=null;
   let quickSaleUiFixture=false, journalClosedPriceFixture=false, journalPaidSaleFixture=false, journalSaleOutOfStock=false, journalRecordReadsForSale=0;
@@ -342,7 +358,12 @@ try {
     ...(desktopCounterFixture?[{id:'desktop-closing-event',recordId:'desktop-journal-a',type:'completed',createdAt:'2026-01-05T11:00:00Z'}]:[]),
   ];
   let journalPriceFixture=false, journalPriceSettlement=null, journalPrepaymentFixture=false, prepaymentWrites=0, journalPaidFixture=0, journalSplitAdvance=false, twoReceiptAt='', receiptCorrectionWrites=[];
-  let movementWrite=null,orderAssociationWrite=null,smokeCriteria=[],counterpartyCreated=null,bulkStockWrites=[];
+  let consumptionGroupReads=0,consumptionGroupWrite=null,consumptionGroupWrites=0;
+  let smokeConsumptionGroups=[
+          {groupId:'ci-pool-a',name:'Оксиды',unit:'г',itemIds:['smoke-stock-a','retired-no-longer-in-stock','smoke-stock-b'],physicalBalance:150,averageUnitCost:2.4},
+          {groupId:'ci-pool-b',name:'Лаки',unit:'шт.',itemIds:[],physicalBalance:null,averageUnitCost:null},
+        ];
+  let movementWrite=null,orderAssociationWrite=null,smokeCriteria=[{id:'manufacturer',legacyField:'manufacturer',name:'Производитель',position:0,color:null,values:[]},{id:'category',legacyField:'category',name:'Группа',position:1,color:null,values:[]},{id:'productType',legacyField:'productType',name:'Значение',position:2,color:null,values:[]}],counterpartyCreated=null,bulkStockWrites=[];
   const massWrites=[], stockUnitWrites=[];
   const hiddenFixture={id:'smoke-hidden-catalog',name:'Скрытый краситель',brand:'Марка А',category:'Красители',unit:'г',listPrice:100,supplierAvailable:false};
   const untouchedHidden={id:'smoke-hidden-other',name:'Скрытый контроль',brand:'Марка А',category:'Красители',unit:'г',listPrice:200};
@@ -436,12 +457,68 @@ try {
       }
       if(url.pathname.endsWith('/business-state/operational/days')&&r.request().method()==='PUT'){journalDays=r.request().postDataJSON().value;return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({value:journalDays})});}
       if(url.pathname.endsWith('/business-state/operational/procedures')&&r.request().method()==='PUT'){const value=r.request().postDataJSON().value;journalTestProcedures=value.filter(item=>item.id!=='smoke-movement-procedure');return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({value})});}
+      if(depositDeleteFixture){
+        const f=depositDeleteFixture,method=r.request().method(),path=url.pathname;
+        const reply=(body,status=200)=>r.fulfill({status,contentType:'application/json',body:JSON.stringify(body)});
+        const finance=()=>({articles:[],articleCatalog:[{articleId:'mechanism-services',values:[{valueId:'services-prepayment',routes:['SERVICE_PREPAYMENT']}]}],settlements:f.settlements,operations:f.operations,ledger:f.ledger});
+        const deposit=()=>({depositId:'delete-chain-deposit',programId:'delete-chain-program',programName:'Депозит для проверки',person:{key:'smoke-picker-a',name:'Анна'},status:'active',balance:f.balance,fundedAmount:3000,fundedAt:'2026-01-01T10:00:00Z',terms:{termMode:'indefinite',amount:3000,amountMode:'fixed',benefitType:'none'},history:[{operationId:'delete-chain-funding',kind:'deposit-funding',direction:'in',amount:3000,occurredAt:'2026-01-01T10:00:00Z',walletName:'Касса'},...f.operations.filter(op=>op.source?.id===f.id).map(op=>({operationId:op.operationId,kind:'payment',direction:'out',amount:op.data.serviceAmount,recordId:f.id,occurredAt:op.occurredAt}))]});
+        if(method==='GET'&&(path.endsWith('/business-state/journal')||path.endsWith('/business-state')))return reply({records:f.records,recordEvents:f.events,events:[],notes:f.notes,people:journalTestPeople,uei:journalRegistry()});
+        if(method==='GET'&&path.endsWith('/business-state/records'))return reply({records:f.records,recordEvents:f.events});
+        if(method==='GET'&&path.endsWith('/history'))return reply(f.history);
+        if(method==='GET'&&path.endsWith('/notes'))return reply(f.notes);
+        if(method==='GET'&&/^(?:\/api)?\/finance$/.test(path))return reply(finance());
+        if(method==='GET'&&path.endsWith('/loyalty/deposits/person/smoke-picker-a'))return reply([deposit()]);
+        if(method==='GET'&&path.endsWith('/loyalty/deposits'))return reply([deposit()]);
+        if(method==='GET'&&path.endsWith('/loyalty/personal-accounts/person/smoke-picker-a'))return reply({personKey:'smoke-picker-a',balance:0,debtTotal:0,movements:[],debts:[]});
+        if(method==='PUT'&&/\/business-state\/records\/[^/]+$/.test(path)){
+          const id=decodeURIComponent(path.split('/').at(-1)),{record}=r.request().postDataJSON();assert.equal(record.id,id);
+          assert.equal(record.person.key,'smoke-picker-a');assert.equal(record.procedures[0].id,'delete-haircut');
+          f.id=id;f.records=[...f.records.filter(row=>row.id!==id),record];f.recordWrites++;
+          f.history.push({entityType:'record',entityId:id,recordId:id,status:'created',eventType:'create',recordedAt:record.createdAt,data:{after:record}});
+          return reply(record);
+        }
+        if(method==='PUT'&&/\/business-state\/record-events\/[^/]+$/.test(path)){
+          const {event}=r.request().postDataJSON();assert.equal(event.recordId,f.id);f.events=[...f.events.filter(row=>row.id!==event.id),event];return reply(event);
+        }
+        if(method==='PUT'&&/\/finance\/settlements\/record\/[^/]+$/.test(path)){
+          const id=decodeURIComponent(path.split('/').at(-1));assert.equal(id,f.id);
+          const {settlement}=r.request().postDataJSON();f.settlements=[...f.settlements.filter(row=>row.source.id!==id),{source:{type:'record',id},settlement}];return reply(finance());
+        }
+        if(method==='POST'&&path.endsWith('/finance/operations/payment')){
+          const body=r.request().postDataJSON();
+          assert.deepEqual(body.source,{type:'record',id:f.id});assert.equal(body.person.key,'smoke-picker-a');assert.equal(body.settlement.planTotal,1000);assert.equal(body.serviceAmount,1000);assert.equal(body.tips,0);assert.equal(body.paymentTiming,'settlement');assert.deepEqual(body.allocations,[]);assert.equal(body.personalAccountAmount,0);assert.deepEqual(body.depositAllocations.map(({depositId,amount})=>({depositId,amount})),[{depositId:'delete-chain-deposit',amount:1000}]);
+          assert.equal(f.balance,3000);assert.equal(f.paymentWrites,0);f.paymentWrites++;f.balance=2000;
+          const operation={operationId:'delete-chain-payment',kind:'payment',status:'completed',source:body.source,occurredAt:body.occurredAt,data:{...body,total:1000,depositAllocations:body.depositAllocations.map(row=>({...row,principalAmount:row.amount,benefitAmount:0}))}};
+          const settlement={source:body.source,settlement:body.settlement};f.operations.push(operation);f.settlements=[...f.settlements.filter(row=>row.source.id!==f.id),settlement];
+          f.events.push({id:'delete-chain-completed',recordId:f.id,type:'completed',at:body.occurredAt});
+          return reply({payment:{state:'paid',due:0},financePatch:{operation,settlement}});
+        }
+        if(method==='DELETE'&&/\/business-state\/records\/[^/]+$/.test(path)){
+          const id=decodeURIComponent(path.split('/').at(-1));assert.equal(id,f.id);
+          const record=f.records.find(row=>row.id===id);assert.ok(record);assert.equal(f.balance,2000);assert.equal(f.paymentWrites,1);
+          f.deleteAttempts++;
+          if(f.deleteAttempts===1)return reply({message:'Тестовый отказ: запись не удалена.'},409);
+          assert.equal(f.deleteAttempts,2);const deletedEvents=f.events.filter(row=>row.recordId===id).length;
+          const deletedFinanceOperations=f.operations.filter(row=>row.source?.type==='record'&&row.source.id===id).length;
+          const deletedSettlements=f.settlements.filter(row=>row.source?.type==='record'&&row.source.id===id).length;
+          f.records=f.records.filter(row=>row.id!==id);f.events=f.events.filter(row=>row.recordId!==id);
+          f.operations=f.operations.filter(row=>row.source?.type!=='record'||row.source.id!==id);
+          f.settlements=f.settlements.filter(row=>row.source?.type!=='record'||row.source.id!==id);f.balance=3000;
+          f.notes=f.notes.map(note=>note.targetType==='record'&&note.targetId===id?{...note,context:{...note.context,targetSnapshot:{type:'record',id,date:record.date,from:record.from,to:record.to,workplaceId:record.workplaceId,status:'completed',person:record.person}}}:note);
+          f.history.unshift({entityType:'record',entityId:id,recordId:id,status:'deleted',eventType:'delete',recordedAt:new Date().toISOString(),data:{deleted:record}});
+          f.deleteWrites++;
+          return reply({recordId:id,deleted:1,deletedEvents,deletedFinanceOperations,deletedSettlements,preservedNotes:1,affectedPersonKeys:['smoke-picker-a'],affectedDepositIds:['delete-chain-deposit']});
+        }
+        if(method!=='GET'&&(/\/finance\/operations\/(refund|payment-credits)/.test(path)||/\/business-state\/records\/[^/]+\/events$/.test(path)||/\/notes\/[^/]+$/.test(path)||/\/inventory\/(movements|transfers)/.test(path))){
+          f.forbiddenWrites.push(path);return reply({message:'Unexpected secondary mutation during confirmed delete'},409);
+        }
+      }
       if(journalDepositFailure&&url.pathname.endsWith('/loyalty/deposits/person/smoke-journal-person'))return r.fulfill({status:400,contentType:'application/json',body:JSON.stringify({message:'Synthetic discount request failed'})});
       if(journalPrepaymentFixture&&/^(?:\/api)?\/finance$/.test(url.pathname)&&r.request().method()==='GET'){
         const articleCatalog=[{articleId:'mechanism-services',values:[{valueId:'services-prepayment',routes:['SERVICE_PREPAYMENT']}]}];
         const settlement={items:[{sourceType:'procedure',sourceId:'smoke-journal-service',name:'Тестовая услуга записи',price:1000,planAmount:1000}],serviceTotal:1000,planTotal:1000};
         const settlements=[{source:{type:'record',id:'smoke-journal-record-a'},settlement}];
-        return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({articleCatalog,settlements,operations:[],ledger:[]})});
+        return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({articles:[],articleCatalog,settlements,operations:[],ledger:[]})});
       }
       if(journalPrepaymentFixture&&url.pathname.endsWith('/loyalty/deposits/person/smoke-journal-person'))
         return r.fulfill({status:200,contentType:'application/json',body:'[]'});
@@ -453,8 +530,8 @@ try {
         desktopSalePosting.requests.push(data);
         return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({
           payment:{state:'paid',due:0},
-          financePatch:{operation:{operationId:'desktop-standalone-smoke-payment',kind:'payment',status:'completed',source:data.source,
-            occurredAt:data.occurredAt,data:{...data,total:data.serviceAmount}}},
+          financePatch:{settlement:{source:data.source,settlement:data.settlement},operation:{operationId:'desktop-standalone-smoke-payment',kind:'payment',status:'completed',source:data.source,
+            occurredAt:data.occurredAt,data:{...data,total:data.serviceAmount+data.tips}}},
         })});
       }
       if(journalPrepaymentFixture&&url.pathname.endsWith('/finance/operations/payment')&&r.request().method()==='POST'){
@@ -477,19 +554,19 @@ try {
         journalProgramAssignment.payload=r.request().postDataJSON();
         const {programId,personKey}=journalProgramAssignment.payload;
         return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({
-          depositId:'smoke-unfunded-deposit',programId,person:{key:personKey},status:'pending',balance:0,fundedAmount:0,terms:{amountMode:'fixed',amount:10000}
+          depositId:'smoke-unfunded-deposit',programId,person:{key:personKey},status:'pending',balance:0,fundedAmount:0,terms:{amountMode:'fixed',amount:10000},history:[]
         })});
       }
       if(desktopJournalReadFailure&&/^(?:\/api)?\/finance$/.test(url.pathname)&&r.request().method()==='GET'){
         return r.fulfill({status:400,contentType:'application/json',body:JSON.stringify({message:'Synthetic Journal read failure'})});
       }
       if(standaloneReportFixture&&/^(?:\/api)?\/finance$/.test(url.pathname)&&r.request().method()==='GET'){
-        return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(standaloneReportFixture)});
+        return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({articles:[],settlements:[],...standaloneReportFixture})});
       }
       if(journalPriceFixture){
         const reply=body=>r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(body)});
         const source={type:'record',id:'smoke-price-record'};
-        const finance=()=>({articleCatalog:[{articleId:'mechanism-services',values:[{valueId:'services-prepayment',routes:['SERVICE_PREPAYMENT']}]}],settlements:[{source,settlement:journalPriceSettlement}],
+        const finance=()=>({articles:[],articleCatalog:[{articleId:'mechanism-services',values:[{valueId:'services-prepayment',routes:['SERVICE_PREPAYMENT']}]}],settlements:[{source,settlement:journalPriceSettlement}],
           operations:journalPaidFixture?[{operationId:'smoke-existing-advance',kind:'payment',status:'completed',source,
             occurredAt:'2026-01-04T12:00:00Z',data:{paymentTiming:'prepayment',total:journalPaidFixture,serviceAmount:journalPaidFixture,
               settlement:journalPriceSettlement,allocations:journalSplitAdvance?[{walletId:'smoke-wallet-0',amount:400},{walletId:'smoke-wallet-1',amount:600}]:[{walletId:'smoke-wallet-0',amount:journalPaidFixture}]}},
@@ -542,7 +619,7 @@ try {
         return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({records:previewRecords(),recordEvents:priceRecordEvents()})});
       }
       if(groupPickerFixture&&url.pathname.endsWith('/inventory/criteria')&&r.request().method()==='GET')
-        return r.fulfill({status:200,json:[{id:'manufacturer',name:'Производитель',legacyField:'manufacturer'},{id:'category',name:'Группа',legacyField:'category',values:[{id:'Краситель',name:'Краситель'}]}]});
+        return r.fulfill({status:200,json:[{id:'manufacturer',name:'Производитель',legacyField:'manufacturer',values:[]},{id:'category',name:'Группа',legacyField:'category',values:[{id:'Краситель',name:'Краситель'}]}]});
       if(url.pathname.includes('/inventory/criteria')&&r.request().method()!=='GET')criteriaWrites.push(r.request().method());
       if(url.pathname.endsWith('/inventory/counterparties/smoke-company/catalog/link-codes')&&r.request().method()==='POST'){
         const {links}=r.request().postDataJSON();supplierCodeWrites.push(...links);
@@ -570,12 +647,38 @@ try {
       if(url.pathname.endsWith('/inventory/excel/movements/export')&&r.request().method()==='GET'){
         return r.fulfill({status:200,contentType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',headers:{'content-disposition':'attachment; filename="dvizheniya.xlsx"'},body:'synthetic workbook response'});
       }
+      if(url.pathname.endsWith('/business-state/uei')&&r.request().method()==='PUT'){
+        const {uei,expectedUEI}=r.request().postDataJSON();const current=journalRegistry();
+        const stable=v=>Array.isArray(v)?v.map(stable):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,stable(v[k])])):v;
+        const eq=(a,b)=>JSON.stringify(stable(a))===JSON.stringify(stable(b));
+        if(expectedUEI!==undefined&&!eq(current,uei)&&!eq(current,expectedUEI))return r.fulfill({status:409,json:{message:'Связи клиентов изменились. Откройте редактор заново.'}});
+        registryOverride=uei;return r.fulfill({status:200,json:uei});
+      }
+      if(url.pathname.endsWith('/inventory')&&url.searchParams.has('correctionMovementId')){
+        assert.equal(url.searchParams.get('correctionMovementId'),'fixture-correction-root');
+        return r.fulfill({status:200,json:{...correctionFixture,revision:stockCorrectionRevision,facts:[...correctionFixture.lines,{...correctionFixture.lines[0],quantity:3}]}});
+      }
+      if(url.pathname.endsWith('/inventory/movements/fixture-correction-root/correct')&&r.request().method()==='POST'){
+        correctionWrite=r.request().postDataJSON();
+        assert.equal(correctionWrite.expectedCorrectionRevision,stockCorrectionRevision);
+        return r.fulfill({status:200,json:{...smokeStock,correction:{rootMovementId:'fixture-correction-root',movementId:'fixture-correction-delta',applied:true,revision:nextStockCorrectionRevision}}});
+      }
       if(url.pathname.endsWith('/inventory/transfers')&&r.request().method()==='POST'){
-        return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(smokeStock)});
+        const command=r.request().postDataJSON();
+        const balances=smokeStock.items.flatMap(item=>(item.locationBalances||[]).filter(row=>row.locationId===command.fromLocationId).map(row=>({itemId:item.itemId,direction:'IN',quantity:row.balance,containerDelta:row.containerCount??0})));
+        const plan=planStockTransfer({source:command,items:smokeStock.items,balances,clock:'2026-01-03T12:00:00Z'});
+        const movement={movementId:command.transferId,sourceId:command.transferId,kind:'TRANSFER',sourceType:'inventory-storage-transfer',status:'completed',occurredAt:plan.occurredAt,lines:plan.lines.flatMap(row=>['OUT','IN'].map(direction=>({itemId:row.itemId,direction,quantity:row.quantity,storageLocationId:direction==='OUT'?plan.from:plan.to,containerDelta:row.containers==null?null:direction==='OUT'?-row.containers:row.containers})))};
+        return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({...smokeStock,movements:[movement,...smokeStock.movements]})});
       }
       if(url.pathname.endsWith('/inventory/movements')&&r.request().method()==='POST'){
         movementWrite=r.request().postDataJSON();
-        return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(smokeStock)});
+        if(movementWrite.note==='Тестовое списание'&&!correctionFixture){
+          correctionFixture={movementId:'fixture-correction-root',sourceType:'manual',kind:'CONSUMPTION',status:'completed',occurredAt:new Date().toISOString(),note:'Проверка исправления',lines:[{itemId:'smoke-stock-a',direction:'OUT',quantity:10,unitCost:16,storageLocationId:'primary'}]};
+          smokeStock.movements.push(correctionFixture);
+        }
+        const stocktake=movementWrite.kind==='ADJUSTMENT'&&movementWrite.sourceType==='inventory-count';
+        const movements=stocktake?[{movementId:movementWrite.movementId,kind:movementWrite.kind,sourceType:movementWrite.sourceType,status:'completed',lines:movementWrite.lines.map(line=>({...line,direction:line.quantity<0?'OUT':'IN',quantity:Math.abs(line.quantity)}))},...smokeStock.movements]:[{...movementWrite,status:'completed',lines:planPhysicalMovement({kind:movementWrite.kind,rows:movementWrite.lines,items:smokeStock.items}).lines.map(row=>({...row,containerDelta:row.plannedContainerDelta}))},...smokeStock.movements];
+        return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({...smokeStock,movements})});
       }
       if(url.pathname.endsWith('/inventory/counterparties/smoke-company/catalog/selection')&&r.request().method()==='POST'){
         const data=r.request().postDataJSON();hiddenWrites.push(data);
@@ -673,16 +776,19 @@ try {
             orderId:order.orderId,orderLineId:row.lineId,outstanding:row.amount,settledAmount:0,sourceKind:'receipt-shortage'}));
         }
         const movementId='mock-receipt-'+order.orderId+'-'+orderReceiptWrites.length;
-        Object.assign(order,{status:'received',receiptMovementId:movementId,receivedAt:body.receivedAt});
-        return r.fulfill({status:200,json:smokeStock});
+        Object.assign(order,{status:'received',receiptMovementId:movementId,receivedAt:body.receivedAt,receiptCommandSignature:JSON.stringify([String(body.receivedAt||'').trim(),String(body.storageLocationId||'').trim(),body.allocations??null,body.rejections??null,body.discrepancies??null])});
+        return r.fulfill({status:200,json:{...smokeStock,receipt:{orderId:order.orderId,stage:body.stage??null,receivedAt:body.receivedAt,movementId,applied:true}}});
       }
       if(combinedFixture&&/\/inventory\/orders\/77881234-9abc-4def-8123-123456789ab\d+\/supplier-returns$/.test(url.pathname)&&r.request().method()==='POST'){
         const order=smokeStock.orders.find(row=>row.orderId===url.pathname.split('/').at(-2));
         const body=r.request().postDataJSON();orderReturnWrites.push(body);
         assert.equal(order.status,'received');
-        return r.fulfill({status:200,json:{...smokeStock,movements:[...smokeStock.movements,{movementId:'inventory-supplier-return-'+body.returnId,
-          kind:'WRITE_OFF',sourceType:'inventory-supplier-return',sourceId:order.orderId,occurredAt:'2026-01-03T11:00:00Z',
-          lines:[{itemId:'smoke-stock-a',direction:'OUT',quantity:1}]}]}});
+        const plan=planSupplierReturn({order:{...order,lines:(order.receiptDetails?.actual||order.lines).map(l=>({...l,id:l.lineId||l.id}))},items:smokeStock.items,claims:(smokeStock.supplierClaims||[]).filter(c=>c.orderId===order.orderId&&c.sourceKind!=='receipt-shortage'),balances:body.lines.map(l=>({itemId:l.itemId,direction:'IN',quantity:10000,containerDelta:100})),command:body,clock:'2026-01-03T11:00:00Z'});
+        const movementId='inventory-supplier-return-'+body.returnId;
+        const movement={movementId,kind:'SUPPLIER_RETURN',sourceType:'inventory-supplier-return',sourceId:order.orderId,occurredAt:plan.occurredAt,note:plan.note,lines:plan.lines};
+        const claims=plan.claims.map((row,i)=>({...row,claimId:'mock-return-'+body.returnId+'-'+i,orderId:order.orderId,sourceKind:'supplier-return',movementId,settledAmount:0,outstanding:row.amount}));
+        smokeStock.movements.push(movement);smokeStock.supplierClaims=[...(smokeStock.supplierClaims||[]),...claims];
+        return r.fulfill({status:200,json:{...smokeStock,supplierReturn:{orderId:order.orderId,returnId:body.returnId,movementId,storageLocationId:body.storageLocationId,claimIds:claims.map(c=>c.claimId),applied:true}}});
       }
       if(combinedFixture&&/\/inventory\/orders\/77881234-9abc-4def-8123-123456789ab\d+\/cancel-receipt-and-payment$/.test(url.pathname)&&r.request().method()==='POST'){
         const id=url.pathname.split('/').at(-2),order=smokeStock.orders.find(row=>row.orderId===id);
@@ -735,10 +841,14 @@ try {
         return r.fulfill({status:200,json:smokeStock});
       }
       if(url.pathname.endsWith('/inventory/consumption-groups')&&r.request().method()==='GET'){
-        return r.fulfill({status:200,json:{groups:[
-          {groupId:'ci-pool-a',name:'Оксиды',unit:'г',itemIds:['smoke-stock-a','retired-no-longer-in-stock','smoke-stock-b'],physicalBalance:150,averageUnitCost:2.4},
-          {groupId:'ci-pool-b',name:'Лаки',unit:'шт.',itemIds:[],physicalBalance:null,averageUnitCost:null},
-        ]}});
+        consumptionGroupReads++;
+        return r.fulfill({status:200,json:{groups:smokeConsumptionGroups}});
+      }
+      if(url.pathname.endsWith('/inventory/consumption-groups')&&r.request().method()==='POST'){
+        const body=r.request().postDataJSON();consumptionGroupWrite=body;consumptionGroupWrites++;
+        const plan=planConsumptionGroup({body,stock:smokeStock.items.filter(item=>body.itemIds.includes(item.itemId))});
+        smokeConsumptionGroups.push({groupId:'ci-created-pool',...plan});
+        return r.fulfill({status:503,json:{message:'Смоделирован потерянный ответ после сохранения'}});
       }
       if(url.pathname.endsWith('/inventory/counterparties/contact-fields')){
         return r.fulfill({status:200,json:{multiple:true}});
@@ -765,7 +875,7 @@ try {
         url.pathname.endsWith('/auth/me')?{account:{id:'preview-smoke',email:'preview@example.invalid'},tenantId:'preview-smoke'}:
         url.pathname.endsWith('/profile')?{profile:{id:'preview-smoke-profile',platformAccountId:'preview-smoke'},workplaces:journalWorkplaces}:
         url.pathname.endsWith('/saas-commercial/me')?{tenantId:'preview-smoke',access:{commercialMode:'LIVE'},selfServiceManaged:profileCommercialMode==='self',tariffOffers:{professional:[{key:'tariff.start',name:'Start',purchasable:true}],periods:[{months:1,accessDays:30,bonusDays:0}]}}:
-        url.pathname.endsWith('/saas-access/me')?{tenantId:'preview-smoke',status:'ACTIVE',commercialMode:'LIVE',capabilities:['profile.access','workplaces.access','journal.day.access','journal.month.access',...(enableJournalList ? ['journal.list.access'] : []),...(desktopCounterFixture ? ['people.access','services.access','finance.dds.access'] : []),...(mobileSettingsFixture?['online_booking.access','notifications.access','integrations.access','documents.access','tags.access']:[]),'timetable.access','loyalty.deposit.access','loyalty.personal_account.access','finance.cash.access','finance.income_expense.access','inventory.stock.access','inventory.movements.access','inventory.counterparties.access','inventory.order.access','inventory.stocktake.access','inventory.consumption_groups.access'].map(key=>({key,valueType:'BOOLEAN',enabled:true}))}:
+        url.pathname.endsWith('/saas-access/me')?{tenantId:'preview-smoke',status:'ACTIVE',commercialMode:'LIVE',capabilities:['profile.access','workplaces.access','journal.day.access','journal.month.access',...(enableJournalList ? ['journal.list.access'] : []),...(desktopCounterFixture ? ['people.access','services.access','finance.dds.access'] : depositDeleteFixture ? ['people.access'] : []),...(mobileSettingsFixture?['online_booking.access','notifications.access','integrations.access','documents.access','tags.access']:[]),'timetable.access','loyalty.deposit.access','loyalty.personal_account.access','finance.cash.access','finance.income_expense.access','inventory.stock.access','inventory.movements.access','inventory.counterparties.access','inventory.order.access','inventory.stocktake.access','inventory.consumption_groups.access'].map(key=>({key,valueType:'BOOLEAN',enabled:true}))}:
         mobileSettingsFixture&&url.pathname.endsWith('/tenant-document-archive/platform-bases')?[]:
         mobileSettingsFixture&&url.pathname.endsWith('/tenant-document-archive/initialize')?{
           documents:[
@@ -789,18 +899,24 @@ try {
           {type:'deposit.smoke',title:'Тестовый депозит',group:'Лояльность',defaultTitle:'Депозит',defaultBody:'Пополнен'},
           {type:'documents.smoke',title:'Тестовый документ',group:'Документы и согласия',defaultTitle:'Документ',defaultBody:'Готов'},
         ]:
-        url.pathname.endsWith('/notifications/routing')?[]:
-        url.pathname.endsWith('/notifications/routing/notification.delivery')?{mode:'always',channels:['PUSH']}:
+        url.pathname.endsWith('/notifications/routing')?[
+          {eventType:'booking.smoke',enabled:false,mode:'always',channels:['PUSH'],titleTemplate:'Запись',bodyTemplate:'Подтверждена',delayMinutes:0},
+          {eventType:'finance.smoke',enabled:false,mode:'always',channels:['PUSH'],titleTemplate:'Оплата',bodyTemplate:'Получена',delayMinutes:0},
+          {eventType:'deposit.smoke',enabled:false,mode:'always',channels:['PUSH'],titleTemplate:'Депозит',bodyTemplate:'Пополнен',delayMinutes:0},
+          {eventType:'documents.smoke',enabled:false,mode:'always',channels:['PUSH'],titleTemplate:'Документ',bodyTemplate:'Готов',delayMinutes:0},
+        ]:
+        url.pathname.endsWith('/notifications/routing/__delivery__')?{eventType:'__delivery__',mode:'always',channels:['PUSH']}:
+        /^(?:\/api)?\/finance$/.test(url.pathname)?{articles:[],settlements:[],operations:[],ledger:[]}:
         url.pathname.endsWith('/auxiliary-state/wallets/recover')?{wallets:smokeWallets,recovered:[]}:
         url.pathname.endsWith('/auxiliary-state/finance')||url.pathname.endsWith('/auxiliary-state')?{wallets:smokeWallets,investments:[],loans:[]}:
         url.pathname.endsWith('/auxiliary-state/loyalty')?{wallets:smokeWallets,depositPrograms:Array.from({length:4},(_,i)=>({id:'smoke-program-'+i,name:'Тестовый депозит '+(i+1),amount:10000,amountMode:'fixed',status:'active',termMode:'indefinite'}))}:
-        url.pathname.endsWith('/loyalty/deposits/smoke-issued-1/settings')?{depositId:'smoke-issued-1',visibleToPersonOverride:r.request().postDataJSON()?.visibleToPerson}:
+        url.pathname.endsWith('/loyalty/deposits/smoke-issued-1/settings')?{...{depositId:'smoke-issued-1',programId:'smoke-program-0',programName:'Тестовый депозит 1',person:{key:'smoke-person',name:'Тестовый клиент',uei:'T001'},status:'active',balance:10000,fundedAmount:10000,cardSequence:1,fundedAt:'2026-01-01T10:00:00Z',terms:{amount:10000,amountMode:'fixed',termMode:'indefinite'},history:[{operationId:'smoke-funding',kind:'deposit-funding',direction:'in',amount:10000,occurredAt:'2026-01-01T10:00:00Z',recordedAt:'2026-01-02T10:00:00Z',origin:'application',walletName:'Наличные',recordId:'smoke-record'}]},visibleToPersonOverride:r.request().postDataJSON()?.visibleToPerson}:
+        /\/loyalty\/deposits\/person\/[^/]+$/.test(url.pathname)?[]:
+        /\/loyalty\/personal-accounts\/person\/[^/]+$/.test(url.pathname)?{personKey:decodeURIComponent(url.pathname.split('/').at(-1)),memberKeys:[],balance:0,debtTotal:0,movements:[],debts:[]}:
+        url.pathname.endsWith('/auxiliary-state/depositPrograms')?{depositPrograms:r.request().postDataJSON()?.value||[]}:
         url.pathname.endsWith('/loyalty/deposits')?[{depositId:'smoke-issued-1',programId:'smoke-program-0',programName:'Тестовый депозит 1',person:{key:'smoke-person',name:'Тестовый клиент',uei:'T001'},status:'active',balance:10000,fundedAmount:10000,cardSequence:1,fundedAt:'2026-01-01T10:00:00Z',terms:{amount:10000,amountMode:'fixed',termMode:'indefinite'},history:[{operationId:'smoke-funding',kind:'deposit-funding',direction:'in',amount:10000,occurredAt:'2026-01-01T10:00:00Z',recordedAt:'2026-01-02T10:00:00Z',origin:'application',walletName:'Наличные',recordId:'smoke-record'}]},{depositId:'smoke-issued-debt',programId:'smoke-program-0',programName:'Тестовый депозит 1',person:{key:'smoke-debt-person',name:'Долг'},status:'active',balance:20000,fundedAmount:20000,cardSequence:2,fundedAt:'2025-01-01T10:00:00Z',terms:{amount:50000,amountMode:'fixed',termMode:'dated',termStartDate:'2025-01-01',termEndDate:'2099-12-31'},history:[]},{depositId:'smoke-issued-future',programId:'smoke-program-0',programName:'Тестовый депозит 1',person:{key:'smoke-future-person',name:'Будущая карта'},status:'active',balance:20000,fundedAmount:20000,cardSequence:3,fundedAt:'2025-01-01T10:00:00Z',terms:{amount:50000,amountMode:'fixed',termMode:'dated',termStartDate:'2099-01-01',termEndDate:'2099-12-31'},history:[]}]:
         url.pathname.endsWith('/loyalty/personal-accounts')?[{personKey:'smoke-person',hasActivity:true,balance:0,debtTotal:0,movements:[{id:'smoke-event',kind:'funding',amount:100,occurredAt:'2026-01-01T10:00:00Z'}],debts:[]}]:
-        (url.pathname.endsWith('/business-state/journal') || (enableJournalList && (journalTestEvents.length || journalTestEventDeleted) && url.pathname.endsWith('/business-state')))?{records:previewRecords(),recordEvents:priceRecordEvents(),events:journalTestEvents,notes:journalTestNotes,people:journalTestPeople,uei:{
-          relations:Object.fromEntries(journalTestPeople.filter(person=>person.uei).map(person=>['person:'+person.key,person.uei])),
-          entities:Object.fromEntries(journalTestPeople.filter(person=>person.uei).map(person=>[person.uei,{uei:person.uei,owner:'person:'+person.key,members:['person:'+person.key]}])),
-        }}:
+        (url.pathname.endsWith('/business-state/journal') || (enableJournalList && (journalTestEvents.length || journalTestEventDeleted) && url.pathname.endsWith('/business-state')))?{records:previewRecords(),recordEvents:priceRecordEvents(),events:journalTestEvents,notes:journalTestNotes,people:journalTestPeople,uei:journalRegistry()}:
         url.pathname.endsWith('/business-state/operational')?{procedures:[{id:'smoke-movement-procedure',name:'Тестовая процедура'},...journalTestProcedures],days:journalDays}:
         url.pathname.endsWith('/auth/email-verification/status')?{email:'preview@example.invalid',verified:true}:{};
       if (url.pathname.endsWith('/business-state/operational')) await operationalReady;
@@ -1002,7 +1118,7 @@ try {
     await checkBounds(before);
     await close(q);
     assert.deepEqual(criteriaWrites,[],'Draft additions and closing do not write to Core');
-    smokeCriteria=[];
+    smokeCriteria=[{id:'manufacturer',legacyField:'manufacturer',name:'Производитель',position:0,color:null,values:[]},{id:'category',legacyField:'category',name:'Группа',position:1,color:null,values:[]},{id:'productType',legacyField:'productType',name:'Значение',position:2,color:null,values:[]}];
     console.log('PASS: actual inventory group and value additions, stable outer geometry, repeated additions preserve DOM, no implicit writes '+(mobile?'mobile':'desktop'));
   };
   await checkGroupAdds(false);
@@ -1040,7 +1156,7 @@ try {
       const slots=[...node.querySelectorAll('.inventory-order-mobile-quantity')].map(slot=>slot.getBoundingClientRect().width);
       const fields=[...node.querySelectorAll('input[type="number"]')].map(input=>{
         const b=input.getBoundingClientRect(),s=getComputedStyle(input);
-        return {width:b.width,height:b.height,centered:Math.abs((b.top+b.bottom-r.top-r.bottom)/2)<=1,
+        return {width:Math.round(b.width*1000)/1000,height:Math.round(b.height*1000)/1000,centered:Math.abs((b.top+b.bottom-r.top-r.bottom)/2)<=1,
           fits:b.left>=r.left&&b.right<=r.right&&b.top>=r.top&&b.bottom<=r.bottom,
           borders:[s.borderTopWidth,s.borderRightWidth,s.borderBottomWidth,s.borderLeftWidth],radius:s.borderTopLeftRadius,
           font:s.fontSize,align:s.textAlign,
@@ -1050,7 +1166,7 @@ try {
         const b=mark.getBoundingClientRect();
         const c=from.getBoundingClientRect();
         const nameRange=document.createRange();if(label.matches('summary'))nameRange.selectNodeContents(label);
-        return {inset:b.left-c.left,width:b.width,height:b.height,centered:Math.abs((b.top+b.bottom-c.top-c.bottom)/2)<=1,
+        return {inset:Math.round((b.left-c.left)*1000)/1000,width:Math.round(b.width*1000)/1000,height:Math.round(b.height*1000)/1000,centered:Math.abs((b.top+b.bottom-c.top-c.bottom)/2)<=1,
           fits:b.top>=c.top&&b.bottom<=c.bottom&&b.right<=(label.matches('summary')?nameRange.getBoundingClientRect().left:label.getBoundingClientRect().left)};
       };
       const checkbox=checkboxBox(node.querySelector('.ui-compact-check__mark'),node,node.querySelector('.ui-list'));
@@ -1060,7 +1176,7 @@ try {
         const mark=group.querySelector(':scope > .inventory-editor-heading__selection .ui-compact-check__mark');
         groups.push(checkboxBox(mark,heading,heading));
       }
-      return {rowHeight:r.height,slots,fields,checkbox,groups};
+      return {rowHeight:Math.round(r.height*1000)/1000,slots,fields,checkbox,groups};
     });
     const expectedCheck={inset:4,width:28,height:28,centered:true,fits:true};
     assert.deepEqual(geometry.checkbox,expectedCheck,JSON.stringify(geometry));
@@ -1303,8 +1419,9 @@ try {
       assert.equal(payload.note,'Перенос для инвентаризации');
       assert.equal(payload.fromLocationId,'smoke-storage');
       assert.equal(payload.toLocationId,'primary');
+      await page.waitForFunction(()=>{const note=document.querySelector('[name="transferNote"]');return !note||note.value==='';},null,{timeout:15000});
     }
-    await q.evaluate(node=>{document.activeElement?.blur();node.closest('[data-v2-layer]')?.v2Close?.();});
+    if(await q.count())await q.evaluate(node=>{document.activeElement?.blur();node.closest('[data-v2-layer]')?.v2Close?.();});
     await q.waitFor({state:'detached'});
     assert.equal(movementWrite,null,'Closing transfer without applying does not write');
     console.log('PASS: shared transfer table from overall Stock '+(mobile?'mobile':'desktop'));
@@ -1652,7 +1769,7 @@ try {
   };
   await openMobileWarehouseSection('consumption-groups');
   const consumptionGroupsTable=page.locator('[data-consumption-groups-list] table');
-  await consumptionGroupsTable.waitFor({state:'visible'});
+  try{await consumptionGroupsTable.waitFor({state:'visible'});}catch(error){const diagnostic=await page.evaluate(()=>({hash:location.hash,shell:document.querySelector('[data-v2-app]')?.className,view:document.querySelector('[data-consumption-groups-list]')?.innerText,body:document.body.innerText.slice(0,2000),nav:[...document.querySelectorAll('[data-v2-secondary-item]')].map(x=>[x.dataset.v2SecondaryItem,x.getAttribute('aria-current')])}));throw Error('Consumption groups did not render: '+JSON.stringify({diagnostic,consumptionGroupReads,errors:errors.slice(-10)}),{cause:error});}
   assert.equal(await consumptionGroupsTable.locator('tbody tr').count(),2);
   assert.equal(await consumptionGroupsTable.locator('thead').count(),0);
   const mobileGroupsCount=page.locator('[data-consumption-groups-count]:visible');
@@ -1827,8 +1944,18 @@ try {
   assert.match(await groupTotals.locator('[data-consumption-group-value]').textContent(),/2,79 ₽\/г$/);
   console.log('PASS: The mobile group keeps its count, physical mass and weighted unit cost above the scrolling composition');
   assert.equal(await groupPicker.locator('[data-consumption-group-remove]').count(),0);
-  await consumptionEditor.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await groupBody.locator('[name="consumptionGroupName"]').fill('Тест расхода');
+  await groupSave.click();
   await consumptionEditor.waitFor({state:'hidden'});
+  assert.equal(consumptionGroupWrite.name,'Тест расхода');
+  assert.equal(consumptionGroupWrite.unit,'г');
+  assert.equal(consumptionGroupWrite.itemIds.length,22);
+  assert.equal(new Set(consumptionGroupWrite.itemIds).size,22);
+  assert.equal(consumptionGroupWrites,1,'Confirmed recovery must not submit a second group');
+  await consumptionSearch.fill('');
+  await consumptionGroupsTable.getByRole('button',{name:'Тест расхода',exact:true}).waitFor();
+  console.log('PASS actual consumption group create through canonical planner; lost response reconciled without second write');
+  smokeConsumptionGroups=smokeConsumptionGroups.filter(group=>group.groupId!=='ci-created-pool');
   console.log('PASS: Mobile consumption group uses the compact header, manufacturer menu and X table with group selection, filter and sort');
   groupPickerFixture=false;
   smokeStock.items.length=basePickerItemCount;
@@ -2158,7 +2285,10 @@ try {
     await assertOrderFooter(false,doc);
     await doc.locator(desktop?'[data-order-z-pay]':'[data-order-action="pay"]').click();
     const numberField=browserPage.locator('[name="inventoryOrderSupplierInvoiceNumber"]');
-    await numberField.waitFor({state:'visible'});
+    try{await numberField.waitFor({state:'visible'});}catch(error){
+      console.error('Order payment diagnostic:',await browserPage.evaluate(()=>({notice:[...document.querySelectorAll('[role="dialog"]')].map(node=>node.innerText.slice(0,600)),payment:document.querySelectorAll('[data-inventory-order-payment]').length})));
+      throw error;
+    }
     assert.equal(await browserPage.getByLabel('Счёт №',{exact:true}).count(),1);
     assert.equal(await numberField.getAttribute('required'),null);
     if(number)await numberField.fill(number);
@@ -2985,6 +3115,7 @@ try {
   await formedDocument.waitFor({state:'detached'});
   console.log('PASS: mobile linked order uses the same table without an extra origin button or a false Save action');
   smokeStock.supplierClaims=[];
+  smokeStock.movements=smokeStock.movements.filter(m=>!m.movementId.startsWith('inventory-supplier-return-'));
   smokeStock.orders=smokeStock.orders.filter(row=>row.orderId!==reconciliationId&&row.parentOrderId!==reconciliationId);
   assert.deepEqual(desktopErrors,[]);
   await desktopPage.close();
@@ -4121,6 +4252,21 @@ try {
   assert.equal(movementWrite?.lines?.[0]?.storageLocationId,'smoke-storage');
   assert.equal(errors.length,0,errors.join('\n'));
   console.log('PASS: Desktop movement direction, counterparty and calendar, inline write-off selection and synthetic save');
+  const correctionRow=page.locator('[data-inventory-movement="fixture-correction-root"]');
+  await correctionRow.waitFor({state:'visible',timeout:15000});
+  await correctionRow.click();
+  const correctionAction=page.locator('[data-inventory-movement-correct]');
+  await correctionAction.waitFor({state:'visible'});
+  await correctionAction.click();
+  await movementQ.waitFor({state:'visible'});
+  const correctionQuantity=movementQ.locator('[data-inventory-movement-row][data-item-id="smoke-stock-a"] [data-movement-quantity]');
+  assert.equal(Number(await correctionQuantity.inputValue()),13,'Editor uses full authoritative facts, including descendant absent from the limited snapshot');
+  await correctionQuantity.fill('14');
+  await movementQ.locator('[data-inventory-movement-save]').click();
+  await movementQ.waitFor({state:'detached',timeout:15000});
+  assert.equal(correctionWrite.expectedCorrectionRevision,stockCorrectionRevision);
+  assert.equal(Number(correctionWrite.lines[0].quantity),14);
+  console.log('PASS: correction editor reads complete authoritative root and submits exact revision');
   await shell.locator('[data-v2-root-item="journal"]').click({timeout:15000});
   await page.waitForFunction(()=>document.querySelector('.v2-app--workspace')?.dataset.v2DesktopSurface==='journal');
   await page.setViewportSize({width:1024,height:768});
@@ -6617,6 +6763,111 @@ try {
   journalMorePrograms=false;
   journalAccountBalance=0;
 
+  // Actual complete chain: create a haircut, pay only from an existing deposit,
+  // reload, reject one delete without any change, then atomically delete exactly
+  // that visit and restore the deposit. Never post a separate refund or note write.
+  const previousDeletionProcedures=journalTestProcedures, previousDeletionPeople=journalTestPeople, previousDeletionDays=journalDays;
+  journalCreditTransfer=null;journalProgramAssignment=null;journalPriceFixture=false;standaloneReportFixture=null;journalPrepaymentFixture=false;
+  journalTestPeople=[{key:'smoke-picker-a',name:'Анна',uei:'R001',phones:[]}];
+  journalDays=[{date:'2026-01-05',workplaceId:'smoke-day-a',from:'09:00',to:'18:00'},{date:'2026-01-03',workplaceId:'smoke-day-a',from:'09:00',to:'18:00'}];
+  journalTestProcedures=[{id:'delete-haircut',name:'Стрижка',duration:30,cost:1000,workplaces:[{workplaceId:'smoke-day-a'}]}];
+  const unrelated={id:'delete-chain-other-record',workplaceId:'smoke-day-a',date:'2026-01-03',from:'10:00',to:'10:30',person:{key:'smoke-picker-a',name:'Анна'},procedures:[{id:'delete-chain-other-service',name:'Контрольная услуга',duration:30,cost:500}],source:'manual'};
+  depositDeleteFixture={records:[unrelated],events:[{id:'delete-chain-other-event',recordId:unrelated.id,type:'completed',at:'2026-01-03T08:00:00Z'}],notes:[],history:[],operations:[],settlements:[],ledger:[],balance:3000,id:'',recordWrites:0,paymentWrites:0,deleteAttempts:0,deleteWrites:0,forbiddenWrites:[]};
+  const stockBeforeDeleteChain=JSON.stringify(smokeStock);
+  await page.setViewportSize({width:390,height:844});
+  await page.clock.setSystemTime(new Date(2026,0,4,12,0));
+  await page.reload({waitUntil:'domcontentloaded',timeout:60000});
+  await journalTools.waitFor({state:'visible'});
+  await page.evaluate(()=>window.dispatchEvent(new CustomEvent('professional:desktop-journal-date',{detail:{date:new Date(2026,0,5,12)}})));
+  await goToMobileDaySpace('smoke-day-a');
+  await openActions();
+  await actionMenu.locator('[data-journal-create-action="record"]').click();
+  const deleteCreate=page.locator('[data-record-creation-flow]');
+  await deleteCreate.waitFor({state:'visible'});
+  await deleteCreate.locator('[data-records-workplace="smoke-day-a"]').click();
+  await deleteCreate.locator('[data-records-procedure="delete-haircut"]').click();
+  await deleteCreate.locator('[data-records-procedures-next]').click();
+  const deleteCalendar=deleteCreate.locator('[data-records-calendar]');
+  await deleteCalendar.locator('[data-calendar-date="2026-01-05"][data-calendar-current-month="true"]:not(:disabled)').click();
+  await deleteCreate.locator('[data-records-time]:not(:disabled)').first().click();
+  await deleteCreate.locator('[data-records-person="smoke-picker-a"]').click();
+  await deleteCreate.locator('[data-records-confirm]').click();
+  await deleteCreate.waitFor({state:'detached'});
+  assert.equal(depositDeleteFixture.recordWrites,1);
+  const deletingId=depositDeleteFixture.id;assert.ok(deletingId&&deletingId!==unrelated.id);
+  depositDeleteFixture.notes=[{id:'delete-chain-note',ownerType:'profile',ownerId:'smoke-profile',date:'2026-01-05',from:'',to:'',targetType:'record',targetId:deletingId,title:'Контрольная заметка',text:'Заметка о стрижке',color:'#CFC3FF',context:{keep:'note'}}];
+  await page.clock.setSystemTime(new Date(2026,0,6,12,0));
+  const openDeletingVisit=async()=>{
+    await page.reload({waitUntil:'domcontentloaded',timeout:60000});
+    await journalTools.waitFor({state:'visible'});
+    await page.evaluate(()=>window.dispatchEvent(new CustomEvent('professional:desktop-journal-date',{detail:{date:new Date(2026,0,5,12)}})));
+    await goToMobileDaySpace('smoke-day-a');
+    await page.locator('[data-journal-timeline-host] [data-time-usage="'+deletingId+'"]').click();
+    await existingRecordQ.waitFor({state:'visible'});
+  };
+  await openDeletingVisit();
+  assert.match((await existingRecordQ.locator('[data-record-view-payment]').innerText()).replace(/\s/g,''),/1000/);
+  await existingRecordQ.locator('[data-record-view-payment]').click();
+  const payDeleting=page.locator('[data-record-payment-entry-submit]:visible');
+  await payDeleting.waitFor({state:'visible'});await page.waitForFunction(()=>[...document.querySelectorAll('[data-record-payment-entry-submit]')].some(b=>!b.disabled&&b.getBoundingClientRect().width>0));
+  await payDeleting.click();await payDeleting.waitFor({state:'detached'});
+  assert.equal(depositDeleteFixture.paymentWrites,1);assert.equal(depositDeleteFixture.balance,2000);
+  await openDeletingVisit();
+  await existingRecordQ.locator('[data-record-view-actions]').click();
+  await recordActions.locator('[data-record-view-delete]').click();
+  await deleteX.waitFor({state:'visible'});
+  assert.match(await deleteX.innerText(),/Списание с депозита|Депозит/);
+  await deleteX.locator('[data-record-view-delete-confirm]').click();
+  const deleteRejected=page.getByText('Тестовый отказ: запись не удалена.',{exact:true});
+  await deleteRejected.waitFor({state:'visible'});
+  assert.equal(depositDeleteFixture.deleteAttempts,1);assert.equal(depositDeleteFixture.records.length,2);
+  assert.equal(depositDeleteFixture.operations.length,1);assert.equal(depositDeleteFixture.balance,2000);
+  assert.equal(depositDeleteFixture.notes[0].context.targetSnapshot,undefined);
+  await deleteRejected.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await deleteRejected.waitFor({state:'detached'});
+  await deleteX.locator('[data-record-view-delete-confirm]').click();
+  await deleteX.waitFor({state:'detached',timeout:30000});await existingRecordQ.waitFor({state:'detached'});
+  assert.equal(depositDeleteFixture.deleteWrites,1);assert.equal(depositDeleteFixture.balance,3000);
+  assert.deepEqual(depositDeleteFixture.records.map(row=>row.id),[unrelated.id]);
+  assert.equal(depositDeleteFixture.operations.length,0);assert.equal(depositDeleteFixture.settlements.length,0);
+  assert.equal(depositDeleteFixture.events.some(row=>row.recordId===deletingId),false);
+  assert.equal(depositDeleteFixture.notes[0].context.targetSnapshot.id,deletingId);assert.equal(depositDeleteFixture.notes[0].context.keep,'note');
+  assert.deepEqual(depositDeleteFixture.forbiddenWrites,[]);assert.equal(JSON.stringify(smokeStock),stockBeforeDeleteChain);
+  await page.reload({waitUntil:'domcontentloaded',timeout:60000});
+  await journalTools.waitFor({state:'visible'});
+  await page.evaluate(()=>window.dispatchEvent(new CustomEvent('professional:desktop-journal-date',{detail:{date:new Date(2026,0,5,12)}})));
+  await goToMobileDaySpace('smoke-day-a');
+  assert.equal(await page.locator('[data-journal-timeline-host] [data-time-usage="'+deletingId+'"]').count(),0);
+  // This scenario grants the existing Contacts permission to the synthetic actor.
+  // Navigate the same mobile route, then open the exact persisted client card.
+  await page.evaluate(()=>{location.hash='people';});
+  const deletionContact=page.locator('[data-people-list-host] [data-person="smoke-picker-a"], [data-people-list-host] [role="button"][aria-label="Открыть клиента Анна"]').first();
+  try{await deletionContact.waitFor({state:'visible',timeout:15000});}catch(error){
+    const diagnostic=await page.evaluate(()=>({hash:location.hash,shell:document.querySelector('[data-v2-app]')?.className,body:document.body.innerText.slice(0,2000),nav:[...document.querySelectorAll('[data-v2-root-item]')].map(x=>[x.dataset.v2RootItem,x.getAttribute('aria-current')])}));
+    throw Error('Deleted record Contacts verification missing: '+JSON.stringify(diagnostic),{cause:error});
+  }
+  await deletionContact.click();
+  const deletionOverview=page.locator('.people-overview-layer,.people-overview-q,.people-desktop-overview-q').last();
+  const restoredCard=deletionOverview.locator('[data-person-program="deposit:delete-chain-deposit"]');
+  await restoredCard.click();
+  const restoredQ=page.locator('.loyalty-deposit-instance-q').last();
+  await restoredQ.locator('[data-deposit-summary]').click();
+  const restoredSummary=page.getByRole('dialog',{name:'Оформление депозита',exact:true});
+  await restoredSummary.locator('[data-read-only-sheet]').waitFor({state:'visible'});
+  assert.match(await restoredSummary.innerText(),/Остаток депозита\s*3\s*000\s*₽/);
+  await restoredSummary.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await restoredQ.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await deletionOverview.locator('[data-person-overview-history]').click();
+  const deletionHistory=page.locator('.people-history-q').filter({has:page.locator('[data-person-history-host]')});
+  await deletionHistory.getByText('Контрольная услуга',{exact:false}).first().waitFor({state:'visible'});
+  assert.equal(await deletionHistory.getByText('Стрижка',{exact:false}).count(),0);
+  await deletionHistory.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await deletionOverview.evaluate(node=>node.v2Close?.()||node.closest('[data-v2-layer]')?.v2Close?.());
+  assert.equal(depositDeleteFixture.balance,3000);
+  console.log('PASS actual create haircut, deposit payment, reload, rejected delete untouched, single confirmed delete restores deposit, note and unrelated history preserved');
+  depositDeleteFixture=null;
+  journalTestProcedures=previousDeletionProcedures;journalTestPeople=previousDeletionPeople;journalDays=previousDeletionDays;
+
   // A separate Desktop session over mocked business facts preserves Mobile tests.
   await page.clock.setSystemTime(new Date(2026,0,10,16,0));
   desktopCounterFixture=true;
@@ -7595,6 +7846,19 @@ try {
     await profileEditor.waitFor({state:'visible'});
     assert.equal(await page.locator('[data-profile-change-password]').count(),0);
     await checkProfileFormHeader(page.getByRole('dialog',{name:'Данные профиля',exact:true}),'[name="profileName"]','[data-save-profile]',viewport.width<768);
+    const phone = profileEditor.locator('[data-phone-national]').first();
+    const canonicalPhone = profileEditor.locator('[data-phone-value]').first();
+    const dirtySave = page.getByRole('dialog',{name:'Данные профиля',exact:true}).locator('[data-save-profile]');
+    const initialPhone = await phone.inputValue();
+    const initialCanonicalPhone = await canonicalPhone.inputValue();
+    const nextPhone = initialCanonicalPhone === '+79000000001' ? '9000000002' : '9000000001';
+    await phone.fill(nextPhone);
+    await dirtySave.waitFor({state:'visible'});
+    assert.notEqual(await canonicalPhone.inputValue(),initialCanonicalPhone,'Phone edit changes canonical value immediately');
+    await phone.fill(initialPhone);
+    await dirtySave.waitFor({state:'hidden'});
+    assert.equal(await canonicalPhone.inputValue(),initialCanonicalPhone,'Reverting phone clears dirty state without blur');
+
     await profileEditor.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
     await profileEditor.waitFor({state:'detached'});
     await workplaceCard.click();

@@ -94,9 +94,7 @@ const reportStatus = row => {
   return attempt ? [shortStatus(attempt),channelLine(attempt)].filter(value=>value!=='—').join(' · ') : shortStatus(row);
 };
 const reportTime = row => {
-  row=diagnosticAttempt(row)||row;
-  const status=String(row.status || '').toLowerCase();
-  const value=row.statusAt || ({read:row.readAt,delivered:row.deliveredAt,sent:row.sentAt,failed:row.failedAt,skipped:row.createdAt,pending:row.scheduledAt || row.createdAt,processing:row.scheduledAt || row.createdAt})[status] || null;
+  const value=row.createdAt;
   const date=new Date(value || '');
   if(Number.isNaN(date.getTime()))return '—';
   const format=new Intl.DateTimeFormat('ru-RU',{day:'2-digit',month:'2-digit',...(date.getFullYear()!==new Date().getFullYear()?{year:'2-digit'}:{}),hour:'2-digit',minute:'2-digit'});
