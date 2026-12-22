@@ -25,10 +25,6 @@ const STATUSES = {
   delivered:'Доставлено', read:'Прочитано', failed:'Ошибка отправки',
   skipped:'Не отправлено', unknown:'Неизвестно',
 };
-const DATE_FIELDS = [
-  ['createdAt','Создано'],['scheduledAt','Запланировано'],['sentAt','Отправлено'],
-  ['deliveredAt','Доставлено'],['readAt','Прочитано'],['failedAt','Ошибка'],
-];
 const dateTime = new Intl.DateTimeFormat('ru-RU',{dateStyle:'short',timeStyle:'short'});
 const key = value => String(value || '').trim().toUpperCase().replaceAll('-','_');
 
@@ -78,7 +74,25 @@ function deliveryStatus(row) {
 
 const clientTitle = row => [row.recipientCode,clientName(row)].filter(Boolean).join(' ');
 const clientContact = row => displayText(row.recipientContact || (key(row.channel)==='EMAIL' ? row.destination : '') || clientPhone(row));
+// Report the first blocked delivery phase, not a vague mixed-status label.
+const diagnosticAttempt = row => {
+  const deliveries=Array.isArray(row.deliveries)?row.deliveries:[];
+  for(const state of ['failed','skipped','processing','pending']){
+    const matches=deliveries.filter(item=>item.status===state);
+    if(matches.length)return matches.reduce((latest,item)=>{
+      const time=item.failedAt || item.scheduledAt || item.createdAt || '';
+      const latestTime=latest.failedAt || latest.scheduledAt || latest.createdAt || '';
+      return Date.parse(time)>Date.parse(latestTime)?item:latest;
+    });
+  }
+  return null;
+};
+const reportStatus = row => {
+  const attempt=diagnosticAttempt(row);
+  return attempt ? [shortStatus(attempt),channelLine(attempt)].filter(value=>value!=='—').join(' · ') : shortStatus(row);
+};
 const reportTime = row => {
+  row=diagnosticAttempt(row)||row;
   const status=String(row.status || '').toLowerCase();
   const value=row.statusAt || ({read:row.readAt,delivered:row.deliveredAt,sent:row.sentAt,failed:row.failedAt,skipped:row.createdAt,pending:row.scheduledAt || row.createdAt,processing:row.scheduledAt || row.createdAt})[status] || null;
   const date=new Date(value || '');
@@ -98,7 +112,7 @@ export function deliveryReportTable(rows = []) {
     columns:[
       {key:'identity',label:'Клиент',render:r=>'<button type="button" class="stock-mobile-identity" data-delivery-log-detail="'+escapeHtml(r.id)+'" aria-label="Подробнее: '+escapeHtml(clientTitle(r))+'"><strong title="'+escapeHtml(clientTitle(r))+'">'+escapeHtml(clientTitle(r))+'</strong><span title="'+escapeHtml(clientContact(r))+'">'+escapeHtml(clientContact(r))+'</span></button>'},
       {key:'title',label:'Уведомление',render:r=>twoLines(eventName(r),channelLine(r))},
-      {key:'status',label:'Доставка',render:r=>twoLines(shortStatus(r),reportTime(r))},
+      {key:'status',label:'Доставка',render:r=>twoLines(reportStatus(r),reportTime(r))},
     ].map(column=>({...column,sortable:false})),
     rows,
   })).replace('data-stock-mobile-table-scroll ', 'data-stock-mobile-table-scroll data-table-readonly ');
@@ -118,6 +132,19 @@ export function deliveryDetailMarkup(row) {
   const contact=clientContact(row);
   const line=(label,value)=>'<div>'+escapeHtml(label)+': '+clean(value)+'</div>';
   const attempts=Array.isArray(row.deliveries) && row.deliveries.length ? row.deliveries : [row];
+  const actionForReason = reason => ({
+    'У клиента нет связанного аккаунта User':'Проверьте, зарегистрирован ли клиент в User.',
+    'Этот тип уведомлений выключен в настройках Prof':'Если уведомление нужно, включите его в настройках.',
+    'У клиента нет адреса или подключённого канала':'Проверьте контакт клиента для этого канала.',
+    'У клиента нет активной подписки на Push':'Клиенту нужно включить пуш-уведомления в приложении.',
+    'Отправка по этому каналу не разрешена':'Проверьте разрешение клиента на этот канал.',
+    'Не удалось подтвердить связь с аккаунтом клиента':'Проверьте связь с карточкой клиента.',
+    'Подписка или подключение больше не действует':'Проверьте подключение канала.',
+    'Канал отправки недоступен':'Проверьте подключение канала.',
+    'Канал не ответил вовремя':'Проверьте статус позднее.',
+    'Канал вернул ошибку отправки':'Проверьте подключение канала.',
+    'Попытки отправки исчерпаны':'Проверьте канал и актуальность контакта.',
+  })[reason] || '';
   const byChannel=new Map();
   for(const attempt of attempts){
     const channel=key(attempt.channel);
@@ -130,10 +157,18 @@ export function deliveryDetailMarkup(row) {
       const address=clientContact(attempt);
       const destination=['EMAIL','SMS'].includes(channel) ? address : deliveryDestination(attempt);
       const label=items.length>1 ? 'Доставка '+(index+1)+': ' : '';
-      const dates=DATE_FIELDS.filter(([field])=>attempt[field]).map(([field,name])=>line(name,formatTime(attempt[field]))).join('');
+      const sent=attempt.sentAt ? formatTime(attempt.sentAt)
+        : ['sent','delivered','read'].includes(attempt.status) ? 'Время не указано' : 'Не зафиксировано';
+      const delivered=attempt.deliveredAt ? formatTime(attempt.deliveredAt)
+        : ['delivered','read'].includes(attempt.status) ? 'Время не указано' : 'Не подтверждено';
+      const dates=(attempt.scheduledAt ? line('Запланировано',formatTime(attempt.scheduledAt)) : '')+
+        line('Отправлено',sent)+line('Доставлено',delivered)+
+        (attempt.readAt ? line('Прочитано',formatTime(attempt.readAt)) : '')+
+        (attempt.failedAt ? line('Ошибка',formatTime(attempt.failedAt)) : '');
       return '<div><strong>'+clean(label+deliveryStatus(attempt))+'</strong>'+
         (destination!=='—' && destination!==contact ? '<br>'+clean(destination) : '')+
-        (attempt.reason ? '<br>'+clean(attempt.reason) : '')+dates+'</div>';
+        (attempt.reason ? '<br>'+clean(attempt.reason) : '')+dates+
+        (actionForReason(attempt.reason) ? '<div>'+clean(actionForReason(attempt.reason))+'</div>' : '')+'</div>';
     }).join('');
     return '<div><strong>'+clean(title)+'</strong>'+deliveries+'</div>';
   }).join('');
@@ -142,7 +177,8 @@ export function deliveryDetailMarkup(row) {
     '<div><strong>'+clean(clientTitle(row))+'</strong>'+
       (contact!=='—' ? '<br>'+clean(contact) : '')+'</div>'+
     '<div><strong>'+clean(eventName(row))+'</strong>'+
-      (row.title && row.title!==eventName(row) ? '<br>'+clean(row.title) : '')+'</div>'+
+      (row.title && row.title!==eventName(row) ? '<br>'+clean(row.title) : '')+
+      (row.createdAt ? line('Создано',formatTime(row.createdAt)) : '')+'</div>'+
     groups+'</div>';
 }
 
