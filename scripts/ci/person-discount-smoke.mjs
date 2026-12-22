@@ -82,7 +82,7 @@ const root = {
   querySelector: (selector) => fields[selector.match(/name="([^"]+)"/)?.[1]] || null,
 };
 let saves = 0;
-const save = runInNewContext(sourceBetween('function savePersonData(', 'function deletePersonByKey(')
+const save = runInNewContext(sourceBetween('function savePersonData(', 'function confirmDelete(')
   + '\nsavePersonData', {
   getAllPeople: () => [person], getMembers: () => [],
   getPersonPriceCondition: condition,
