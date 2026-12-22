@@ -89,10 +89,19 @@ try{
     assert.equal(await detail.locator('.entity-details,table,button,input').count(),0);
     await page.locator('[data-delivery-log-detail-content]').getByText('Отправлено (без подтверждения)',{exact:true}).waitFor();
     await detail.getByText('Ошибка отправки',{exact:true}).waitFor();
-    await detail.getByText('Доставлено',{exact:true}).waitFor();
+    await detail.getByText('Доступно клиенту',{exact:true}).waitFor();
+    await detail.getByText(/^Размещено: .*20\.12\.2026/).waitFor();
+    await detail.getByText('Прочитано: Не подтверждено',{exact:true}).waitFor();
+    assert.equal(await detail.getByText('Отправлено: Время не указано',{exact:true}).count(),0);
     await detail.getByText('Доставлено: Не подтверждено',{exact:true}).first().waitFor();
     await detail.getByText('Клиенту нужно включить пуш-уведомления в приложении.',{exact:true}).waitFor();
     assert.match(await detail.innerText(),/daria@example\.invalid/);
+    const readMarkup=await page.evaluate(async()=>{
+      const {deliveryDetailMarkup}=await import('/settings/notifications/delivery-report.js');
+      return deliveryDetailMarkup({recipientName:'Дарья',deliveries:[{channel:'IN_APP',status:'read',deliveredAt:'2026-12-20T08:01:00Z',readAt:'2026-12-20T08:15:00Z'}]});
+    });
+    assert.match(readMarkup,/Прочитано: .*20\.12\.2026/);
+    assert.doesNotMatch(readMarkup,/Отправлено:|Время не указано/);
     await page.close();
     const filterPage=await browser.newPage({viewport:{width,height:820}});
     await filterPage.goto('http://127.0.0.1:'+server.address().port);
