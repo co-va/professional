@@ -313,7 +313,9 @@ export async function hardDeleteFinanceOperation(operationId) {
   const id = String(operationId || '').trim();
   if (!id) return null;
   const response = await financeRequest(`/finance/operations/${encodeURIComponent(id)}/hard`, { method: 'DELETE' });
-  const state = await applyServerState(response, 'Не удалось полностью удалить операцию');
+  const state = await applyServerState(response, 'Не удалось полностью удалить операцию',payload=>{
+    if(payload.operations.some(row=>String(row?.operationId||'')===id)||payload.ledger.some(row=>String(row?.operationId||'')===id))throw acknowledgementError();
+  });
   notifyFinanceChanged({ action: 'operation-hard-delete', operationId: id });
   return state;
 }

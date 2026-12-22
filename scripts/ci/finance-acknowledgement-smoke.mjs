@@ -7,7 +7,7 @@ const read = path=>strip(fs.readFileSync(new URL('../../'+path,import.meta.url),
 let response={},token='old',pending=false,finish,bodyPending=false,finishBody;
 const f=Function('apiRequest','getAuthToken','responseJson','flushBusinessPersistence','financialNumber','supportsFinancePrepayment',
   read('core/finance/data.js')+'\n'+read('core/finance/service.js')+
-  '\nreturn {replaceFinanceState,readFinanceState,refreshFinanceState,saveSettlementSnapshot,recordPaymentIncome,cancelFinanceOperation,recordRefundExpense};')(
+  '\nreturn {replaceFinanceState,readFinanceState,refreshFinanceState,saveSettlementSnapshot,recordPaymentIncome,cancelFinanceOperation,recordRefundExpense,hardDeleteFinanceOperation};')(
   ()=>pending?new Promise(resolve=>{finish=resolve;}):Promise.resolve(response),
   ()=>token,
   async r=>bodyPending?new Promise(resolve=>{finishBody=resolve;}):r,
@@ -85,3 +85,21 @@ assert.deepEqual(f.readFinanceState().operations.map(row=>row.operationId),['cur
 bodyPending=false;
 
 console.log('PASS: finance acknowledgements preserve cached facts, exact refund ID and current session');
+
+// DDS hard-delete must confirm the exact document and its ledger are gone;
+// a well-formed 200 may still describe an unchanged or partially changed state.
+const otherOperation={...previous,operationId:'independent'};
+const otherLedger={entryId:'ledger-independent',operationId:'independent',amount:200};
+const hardExisting={...existing,operations:[previous,otherOperation],ledger:[...existing.ledger,otherLedger]};
+f.replaceFinanceState(hardExisting);
+for(const incomplete of [hardExisting,{...hardExisting,operations:[otherOperation]}]){
+  response=incomplete;
+  await assert.rejects(f.hardDeleteFinanceOperation(previous.operationId),/не подтвердил/);
+  assert.deepEqual(f.readFinanceState().operations.map(row=>row.operationId),['previous','independent']);
+  assert.deepEqual(f.readFinanceState().ledger.map(row=>row.operationId),['previous','independent']);
+}
+response={...hardExisting,operations:[otherOperation],ledger:[otherLedger]};
+await f.hardDeleteFinanceOperation(previous.operationId);
+assert.deepEqual(f.readFinanceState().operations.map(row=>row.operationId),['independent']);
+assert.deepEqual(f.readFinanceState().ledger.map(row=>row.operationId),['independent']);
+console.log('PASS DDS operation and exact ledger deletion, rejects unchanged or partial 200 and preserves independent finance');
