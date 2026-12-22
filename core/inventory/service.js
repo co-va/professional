@@ -1,7 +1,7 @@
 import {orderListDocument,orderListState} from './order-list-formation.js';
 import { apiRequest, getAuthToken } from '../auth.js';
-import { applyInventorySnapshot, applyInventoryPositionChanges, getInventoryItem, getInventoryItems, getInventoryCriteria, getInventorySnapshot, removeArchivedInventoryItems, setInventoryCriteriaCatalog } from './data.js';
-import { canonicalInventoryUnit, stockQuantityForUnit } from './stock-movement-quantity.js';
+import { applyInventoryClassificationGroups, applyInventorySnapshot, applyInventoryPositionChanges, getInventoryItem, getInventoryItems, getInventoryCriteria, getInventorySnapshot, removeArchivedInventoryItems, setInventoryCriteriaCatalog } from './data.js';
+import { canonicalInventoryUnit, stockQuantityForUnit, planStockTargets } from './stock-movement-quantity.js';
 import { inventoryEndPosition } from './position-reorder-plan.js';
 import { catalogPurchaseFact, currentWarehousePurchase, primaryPurchaseOffer, purchasePeriods, warehouseExpensePurchase, quoteWarehousePurchase, warehouseToday } from './warehouse-pricing.js';
 
@@ -14,13 +14,35 @@ let lastStockReadAt = 0;
 let stockRead = null;
 let stockRevision = 0;
 let inventorySubmissionEpoch=0;
+const pendingInventorySubmissions=new Map();
 if (typeof window !== 'undefined') window.addEventListener('professional:auth-logout', () => {
   lastStockToken = '';
   lastStockReadAt = 0;
   stockRead = null;
   stockRevision++;
   inventorySubmissionEpoch++;
+  pendingInventorySubmissions.clear();
 });
+export function inventorySubmission(scope){
+  const token=getAuthToken(),epoch=inventorySubmissionEpoch,key=String(scope||'');
+  let captured=null;
+  const assertSession=()=>{if(token!==getAuthToken()||epoch!==inventorySubmissionEpoch)throw Error('Сеанс изменился. Откройте заказ заново.');};
+  const copy=v=>JSON.parse(JSON.stringify(v));
+  const read=()=>{assertSession();const existing=pendingInventorySubmissions.get(key);if(!existing)return null;if(existing.token!==token||existing.epoch!==epoch){pendingInventorySubmissions.delete(key);return null;}return existing;};
+  return {
+    pending(){const e=read();return e?copy(e.body):null;},
+    capture(body,signature=body){
+      const comparable=JSON.stringify(signature);let entry=read();
+      if(entry&&entry.signature!==comparable)throw Error('Предыдущая операция не подтверждена. Проверьте заказ и повторите исходное действие.');
+      if(!entry){entry={token,epoch,signature:comparable,body:copy(body),uncertain:false};pendingInventorySubmissions.set(key,entry);}
+      captured=entry;return copy(entry.body);
+    },
+    confirm(){assertSession();if(captured&&read()===captured)pendingInventorySubmissions.delete(key);},
+    reject(error){if(!captured||read()!==captured)return;if(!captured.uncertain&&[400,422].includes(Number(error?.httpStatus)))pendingInventorySubmissions.delete(key);else captured.uncertain=true;},
+    reconcile(snapshot,verify){const entry=read();if(entry&&verify(snapshot,copy(entry.body))===true){pendingInventorySubmissions.delete(key);return true;}return false;}
+  };
+}
+
 const rememberSnapshot = token => {
   lastStockToken = token;
   lastStockReadAt = Date.now();
@@ -630,12 +652,33 @@ export async function deleteInventoryPurchaseOrder(orderId) {
   });
 }
 
+function receiptCommandSignature(body){return JSON.stringify([String(body?.receivedAt??'').trim(),String(body?.storageLocationId??'').trim(),body?.allocations??null,body?.rejections??null,body?.discrepancies??null]);}
+export function inventoryPurchaseReceiptConfirmed(snapshot,orderId,body,{requireAck=false}={}){
+  let order;try{order=verifyOrderState(snapshot,orderId,['received'],body.stage);}catch{return false;}
+  if(Date.parse(order.receivedAt)!==Date.parse(body.receivedAt))return false;
+  if(requireAck){const ack=snapshot?.receipt;return ack?.orderId===orderId&&(ack.stage??null)===(body.stage??null)&&Date.parse(ack.receivedAt)===Date.parse(body.receivedAt)&&String(ack.movementId||'')===String(order.receiptMovementId||'')&&typeof ack.applied==='boolean'&&(!order.receiptCommandSignature||order.receiptCommandSignature===receiptCommandSignature(body));}
+  return typeof order.receiptCommandSignature==='string'&&order.receiptCommandSignature===receiptCommandSignature(body);
+}
+export function inventoryPurchasePaymentConfirmed(snapshot,finance,orderId,body){
+  let order;try{order=verifyOrderState(snapshot,orderId,['paid','received'],body.stage);}catch{return false;}
+  if(!order.financeOperationId||Date.parse(order.paidAt)!==Date.parse(body.paidAt)||String(order.supplierInvoiceNumber||'')!==String(body.supplierInvoiceNumber||''))return false;
+  const op=finance?.operations?.find(row=>row.operationId===order.financeOperationId);
+  if(!op||op.kind!=='manual-expense'||op.status!=='completed'||op.source?.type!=='inventory-purchase-order'||op.source?.id!==orderId||Date.parse(op.occurredAt)!==Date.parse(body.paidAt))return false;
+  const ledger=finance?.ledger?.filter(row=>row.operationId===op.operationId)||[];
+  if(!ledger.length||ledger.some(row=>row.direction!=='OUT'))return false;
+  if(Array.isArray(body.paymentAllocations)&&body.paymentAllocations.length){
+    const grouped=rows=>JSON.stringify([...rows.reduce((map,row)=>map.set(String(row.walletId||''),(map.get(String(row.walletId||''))||0)+Math.round(Number(row.amount)*100)),new Map())].sort(([a],[b])=>a.localeCompare(b)));
+    return Array.isArray(op.data?.purchasePaymentAllocations)&&op.data.purchasePaymentAllocations.length>0&&grouped(op.data.purchasePaymentAllocations)===grouped(body.paymentAllocations)&&grouped(ledger)===grouped(body.paymentAllocations);
+  }
+  return !!body.walletId&&ledger.every(row=>row.walletId===body.walletId);
+}
 export async function payInventoryPurchaseOrder(orderId, value) {
   return inventoryRequest(`${purchaseOrderPath(orderId)}/pay`, {
     method: 'POST', body: JSON.stringify(value),
     verifySnapshot: payload => {
       const order = verifyOrderState(payload, orderId, ['paid', 'received'], value.stage);
       if (!order.financeOperationId) throw new Error('Сервер не подтвердил финансовую операцию.');
+      if(value.paidAt&&Date.parse(order.paidAt)!==Date.parse(value.paidAt))throw Error('Дата оплаты не подтверждена. Проверьте заказ.');
       if(value.supplierInvoiceNumber&&order.supplierInvoiceNumber!==value.supplierInvoiceNumber)
         throw new Error('Номер счёта не подтверждён. Проверьте заказ перед повтором оплаты.');
     },
@@ -643,17 +686,21 @@ export async function payInventoryPurchaseOrder(orderId, value) {
 }
 
 export async function cancelInventoryPurchaseOrderPayment(orderId, financeOperationId, scope={}) {
-  return inventoryRequest(`${purchaseOrderPath(orderId)}/cancel-payment`, {
+  const pendingPay=inventorySubmission('pay:'+orderId+':'+(scope.stage??'root')),pendingReceipt=inventorySubmission('receipt:'+orderId+':'+(scope.stage??'root'));
+  const confirmed=await inventoryRequest(`${purchaseOrderPath(orderId)}/cancel-payment`, {
     method:'POST', body:JSON.stringify({financeOperationId,...scope}),
     verifySnapshot: payload=>{
       const order=verifyOrderState(payload,orderId,['formed'],scope.stage);
       if(order.financeOperationId||order.paidAt||scope.receiptMovementId&&payload.movements?.some(row=>row.movementId===scope.receiptMovementId))throw new Error('Сервер не подтвердил отмену оплаты.');
     },
   });
+  try{pendingPay.reconcile(confirmed,()=>true);pendingReceipt.reconcile(confirmed,()=>true);}catch{/* confirmed write, old session scope discarded */}
+  return confirmed;
 }
 
-export function cancelReceivedInventoryPurchaseOrder(orderId, financeOperationId, receiptMovementId) {
-  return inventoryRequest(`${purchaseOrderPath(orderId)}/cancel-receipt-and-payment`, {
+export async function cancelReceivedInventoryPurchaseOrder(orderId, financeOperationId, receiptMovementId) {
+  const pendingPay=inventorySubmission('pay:'+orderId+':'+('root')),pendingReceipt=inventorySubmission('receipt:'+orderId+':'+('root'));
+  const confirmed=await inventoryRequest(`${purchaseOrderPath(orderId)}/cancel-receipt-and-payment`, {
     method:'POST', body:JSON.stringify({financeOperationId,receiptMovementId}),
     verifySnapshot: payload=>{
       const order=verifyOrderState(payload,orderId,['formed']);
@@ -662,6 +709,8 @@ export function cancelReceivedInventoryPurchaseOrder(orderId, financeOperationId
         throw new Error('Сервер не подтвердил отмену получения и оплаты.');
     },
   });
+  try{pendingPay.reconcile(confirmed,()=>true);pendingReceipt.reconcile(confirmed,()=>true);}catch{/* confirmed write, old session scope discarded */}
+  return confirmed;
 }
 
 export function patchInventoryOrderLineAvailability(orderId,{expectedUpdatedAt,changes}) {
@@ -687,10 +736,13 @@ export function removeLinkedInventoryOrderLines(orderId,{parentOrderId,lineIds,e
 }
 
 export function receiveReconciledInventoryOrder(orderId,{receivedAt,storageLocationId,discrepancies,expectedUpdatedAt,stage,financeOperationId}) {
+  const body={receivedAt,storageLocationId,discrepancies,expectedUpdatedAt,...(stage===undefined?{}:{stage,financeOperationId})};
   return inventoryRequest(`${purchaseOrderPath(orderId)}/receive`, {
-    method:'POST',body:JSON.stringify({receivedAt,storageLocationId,discrepancies,expectedUpdatedAt,...(stage===undefined?{}:{stage,financeOperationId})}),
+    method:'POST',body:JSON.stringify(body),
     verifySnapshot:payload=>{
+      if(!inventoryPurchaseReceiptConfirmed(payload,orderId,body,{requireAck:true}))throw Error('Сервер не подтвердил получение заказа.');
       const order=verifyOrderState(payload,orderId,['received'],stage);
+      if(Date.parse(order.receivedAt)!==Date.parse(receivedAt))throw Error('Дата получения не подтверждена. Проверьте заказ.');
       if(stage!==undefined){
         const root=verifyOrderState(payload,orderId);
         if(!order.receiptDetails?.differences?.length||orderListState(root,stage)?.receiptTargetStage!==stage+1||
@@ -711,10 +763,13 @@ export async function receiveInventoryPurchaseOrder(orderId, receivedAt, allocat
   if (!Array.isArray(allocations) || !Array.isArray(rejections)) {
     throw new Error('Для получения заказа обязательно распределение по складам.');
   }
+  const body={receivedAt,allocations,rejections,...scope};
   return inventoryRequest(`${purchaseOrderPath(orderId)}/receive`, {
-    method: 'POST', body: JSON.stringify({ receivedAt, allocations, rejections, ...scope }),
+    method: 'POST', body: JSON.stringify(body),
     verifySnapshot: payload => {
+      if(!inventoryPurchaseReceiptConfirmed(payload,orderId,body,{requireAck:true}))throw Error('Сервер не подтвердил получение заказа.');
       const order = verifyOrderState(payload, orderId, ['received'], scope.stage);
+      if(Date.parse(order.receivedAt)!==Date.parse(receivedAt))throw Error('Дата получения не подтверждена. Проверьте заказ.');
       if (!order.receiptMovementId && !rejections.length) throw new Error('Сервер не подтвердил приход.');
       if (rejections.length) {
         const claims = Array.isArray(payload?.supplierClaims) ? payload.supplierClaims : [];
@@ -726,14 +781,32 @@ export async function receiveInventoryPurchaseOrder(orderId, receivedAt, allocat
   });
 }
 
+export function inventorySupplierReturnConfirmed(snapshot,orderId,body,{requireAck=false}={}){
+  const movementId='inventory-supplier-return-'+String(body?.returnId||'');
+  if(!body?.returnId||!Array.isArray(body.lines)||!body.lines.length||!Array.isArray(snapshot?.supplierClaims))return false;
+  const claims=snapshot.supplierClaims.filter(row=>row.movementId===movementId&&row.orderId===orderId&&row.sourceKind==='supplier-return');
+  if(claims.length!==body.lines.length)return false;
+  const unused=[...claims];
+  for(const line of body.lines){
+    const index=unused.findIndex(row=>row.itemId===line.itemId&&(!line.lineId||row.orderLineId===line.lineId)&&Number(row.packages)===Number(line.packages)&&String(row.reason||'').trim()===String(line.reason||'').trim());
+    if(index<0)return false;unused.splice(index,1);
+  }
+  const ack=snapshot.supplierReturn;
+  if(ack)return ack.orderId===orderId&&ack.returnId===body.returnId&&ack.movementId===movementId&&ack.storageLocationId===body.storageLocationId&&typeof ack.applied==='boolean'&&Array.isArray(ack.claimIds)&&ack.claimIds.length===claims.length&&new Set(ack.claimIds).size===claims.length&&claims.every(row=>ack.claimIds.includes(row.claimId));
+  if(requireAck)return false;
+  const movement=snapshot.movements?.find(row=>row.movementId===movementId);
+  return !!movement&&movement.kind==='SUPPLIER_RETURN'&&movement.sourceId===orderId&&Array.isArray(movement.lines)&&movement.lines.length>0&&movement.lines.every(line=>line.direction==='OUT'&&(line.storageLocationId||'primary')===body.storageLocationId);
+}
+export function inventorySupplierRefundConfirmed(snapshot,claimId,body){
+  const row=snapshot?.supplierClaimSettlements?.find(row=>row.claimId===claimId&&row.settlementId===body?.settlementId);
+  return !!row&&row.kind==='refund'&&Number(row.amount)===Number(body.amount)&&row.walletId===body.walletId&&!!row.financeOperationId&&(!body.occurredAt||Date.parse(row.occurredAt)===Date.parse(body.occurredAt));
+}
+
 export function returnInventoryPurchaseOrderToSupplier(orderId, value) {
   return inventoryRequest(`${purchaseOrderPath(orderId)}/supplier-returns`, {
     method: 'POST', body: JSON.stringify(value),
     verifySnapshot: payload => {
-      const movementId = 'inventory-supplier-return-' + value.returnId;
-      if (!Array.isArray(payload?.movements) ||
-          !payload.movements.some(movement => movement.movementId === movementId))
-        throw new Error('Сервер не подтвердил возврат поставщику.');
+      if(!inventorySupplierReturnConfirmed(payload,orderId,value,{requireAck:true}))throw Error('Сервер не подтвердил возврат поставщику. Проверьте заказ перед повтором.');
     },
   });
 }
@@ -742,10 +815,7 @@ export function refundInventorySupplierClaim(claimId, value) {
   return inventoryRequest('/supplier-claims/' + encodeURIComponent(claimId) + '/refund', {
     method: 'POST', body: JSON.stringify(value),
     verifySnapshot: payload => {
-      if (!Array.isArray(payload?.supplierClaimSettlements) ||
-          !payload.supplierClaimSettlements.some(row =>
-            row.claimId === claimId && row.settlementId === value.settlementId))
-        throw new Error('Сервер не подтвердил возврат денег.');
+      if(!inventorySupplierRefundConfirmed(payload,claimId,value))throw Error('Сервер не подтвердил возврат денег. Проверьте заказ перед повтором.');
     },
   });
 }
@@ -753,61 +823,102 @@ export function refundInventorySupplierClaim(claimId, value) {
 // Offers are persisted only by Core. A successful response refreshes the same inventory snapshot.
 const itemOffersPath = (itemId) => `/items/${encodeURIComponent(String(itemId || ''))}/offers`;
 
-export async function createInventorySupplierOffer(itemId, value = {}) {
-  return inventoryRequest(itemOffersPath(itemId), { method: 'POST', body: JSON.stringify(value) });
+const offerFields=['supplier','supplierSku','note','listPrice','discountPercent','actualPrice','unitsPerOffer'];
+const offerText=new Set(['supplier','supplierSku','note']);
+function supplierOfferMatches(row,value,creating=false){
+  if(!row)return false;
+  return offerFields.every(key=>{
+    if(!creating&&!Object.hasOwn(value,key))return true;
+    const raw=value[key];
+    if(offerText.has(key))return String(row[key]??'')===String(raw??'').trim();
+    if(raw==null||String(raw).trim()==='')return row[key]===null;
+    if(row[key]==null||row[key]==='')return false;
+    const expected=Number(String(raw).replace(',','.')),actual=Number(row[key]),tolerance=key==='unitsPerOffer'?0.0005:0.00005;
+    return Number.isFinite(expected)&&Number.isFinite(actual)&&Math.abs(actual-expected)<=tolerance+1e-10;
+  });
 }
-
+function confirmedOffers(payload,itemId){
+  const item=snapshotItem(payload,itemId);
+  if(!item||!Array.isArray(item.supplierOffers))throw Error('Сервер не подтвердил предложения поставщика.');
+  return item;
+}
+export async function createInventorySupplierOffer(itemId, value = {}) {
+  const previous=new Set((snapshotItem(getInventorySnapshot(),itemId)?.supplierOffers||[]).map(row=>row.offerId));
+  return inventoryRequest(itemOffersPath(itemId), {method:'POST',body:JSON.stringify(value),verifySnapshot(payload){
+    const matches=confirmedOffers(payload,itemId).supplierOffers.filter(row=>row.offerId&&!previous.has(row.offerId)&&supplierOfferMatches(row,value,true));
+    if(matches.length!==1)throw Error('Сервер не подтвердил новое предложение поставщика.');
+  }});
+}
 export async function updateInventorySupplierOffer(itemId, offerId, value = {}) {
   return inventoryRequest(`${itemOffersPath(itemId)}/${encodeURIComponent(String(offerId || ''))}`, {
-    method: 'PUT', body: JSON.stringify(value),
+    method:'PUT',body:JSON.stringify(value),verifySnapshot(payload){
+      if(!supplierOfferMatches(confirmedOffers(payload,itemId).supplierOffers.find(row=>row.offerId===offerId),value))throw Error('Сервер не подтвердил изменение предложения поставщика.');
+    }
   });
 }
-
 export async function archiveInventorySupplierOffer(itemId, offerId) {
   return inventoryRequest(`${itemOffersPath(itemId)}/${encodeURIComponent(String(offerId || ''))}`, {
-    method: 'DELETE',
+    method:'DELETE',verifySnapshot(payload){
+      const item=confirmedOffers(payload,itemId);
+      if(item.supplierOffers.some(row=>row.offerId===offerId)||item.primaryOfferId===offerId)throw Error('Сервер не подтвердил удаление предложения поставщика.');
+    }
+  });
+}
+export async function setInventoryPrimarySupplierOffer(itemId, offerId = '') {
+  return inventoryRequest(`${itemOffersPath(itemId)}/primary`, {
+    method:'PUT',body:JSON.stringify({offerId:String(offerId||'')}),verifySnapshot(payload){
+      const item=confirmedOffers(payload,itemId);
+      if(!Object.hasOwn(item,'primaryOfferId')||String(item.primaryOfferId||'')!==String(offerId||'')||(offerId&&!item.supplierOffers.some(row=>row.offerId===offerId)))throw Error('Сервер не подтвердил основное предложение поставщика.');
+    }
   });
 }
 
-export async function setInventoryPrimarySupplierOffer(itemId, offerId = '') {
-  return inventoryRequest(`/items/${encodeURIComponent(String(itemId || ''))}/primary-offer`, {
-    method: 'PUT', body: JSON.stringify({ offerId: String(offerId || '') }),
-  });
-}
 
 
 // Classification is a tenant-owned Core dictionary. Mutations return the
 // dictionary, so refresh the canonical Inventory snapshot after every write.
-async function inventoryGroupMutation(path, method, value = {}) {
-  const response = await apiRequest('/inventory' + path, {
-    method, body: JSON.stringify(value),
-  });
-  const payload = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    const reason = Array.isArray(payload?.message) ? payload.message.join('; ')
-      : typeof payload?.message === 'string' ? payload.message : '';
-    throw new Error(reason || 'Не удалось изменить группы (HTTP ' + response.status + ')');
+async function inventoryGroupMutation(path, method, value = {}, groupId='') {
+  const token=getAuthToken(),epoch=inventorySubmissionEpoch;
+  const previous=new Set((getInventorySnapshot()?.classificationGroups||[]).map(g=>g.groupId));
+  const response=await apiRequest('/inventory'+path,{method,body:JSON.stringify(value)});
+  const payload=await response.json().catch(()=>({}));
+  if(token!==getAuthToken()||epoch!==inventorySubmissionEpoch)throw Error('Сеанс изменился. Откройте группы заново.');
+  if(!response.ok)throw Error(Array.isArray(payload?.message)?payload.message.join('; '):payload?.message||'Не удалось изменить группы (HTTP '+response.status+')');
+  if(!Array.isArray(payload)||!payload.every(g=>g&&typeof g.groupId==='string'&&g.groupId&&typeof g.name==='string'&&Number.isSafeInteger(g.position))||new Set(payload.map(g=>g.groupId)).size!==payload.length)throw Error('Сервер не подтвердил сохранение группы.');
+  const parent=v=>String(v||'').trim();
+  if(method==='POST'){
+    const added=payload.filter(g=>!previous.has(g.groupId)&&parent(g.parentGroupId)===parent(value.parentGroupId)&&g.name.localeCompare(String(value.name||'').trim(),'ru',{sensitivity:'accent'})===0);
+    if(added.length!==1)throw Error('Сервер не подтвердил создание группы.');
+  }else{
+    const g=payload.find(g=>g.groupId===groupId);
+    if(value.archived===true?!!g:!g||Object.hasOwn(value,'name')&&g.name!==String(value.name||'').trim()||Object.hasOwn(value,'parentGroupId')&&parent(g.parentGroupId)!==parent(value.parentGroupId)||Object.hasOwn(value,'position')&&g.position!==Number(value.position))throw Error('Сервер не подтвердил изменение группы.');
   }
-  if (!Array.isArray(payload)) throw new Error('Сервер не подтвердил сохранение группы.');
-  return loadInventory();
+  applyInventoryClassificationGroups(payload);
+  invalidateInventoryNavigationCache();
+  try{return await loadInventory({force:true});}
+  catch(error){if(token!==getAuthToken()||epoch!==inventorySubmissionEpoch)throw error;return {...getInventorySnapshot(),classificationRefreshPending:true};}
 }
-
 export function createInventoryClassificationGroup(value) {
-  return inventoryGroupMutation('/classification-groups', 'POST', value);
+  return inventoryGroupMutation('/classification-groups','POST',value);
+}
+export function updateInventoryClassificationGroup(groupId,value) {
+  return inventoryGroupMutation('/classification-groups/'+encodeURIComponent(String(groupId)),'PUT',value,String(groupId));
 }
 
-export function updateInventoryClassificationGroup(groupId, value) {
-  return inventoryGroupMutation('/classification-groups/' + encodeURIComponent(String(groupId)), 'PUT', value);
-}
-
+function confirmedLocations(payload){if(!Array.isArray(payload?.storageLocations)||!payload.storageLocations.some(row=>row.locationId==='primary'&&row.isPrimary===true))throw Error('Сервер не подтвердил места хранения.');return payload.storageLocations;}
 export function createInventoryStorageLocation(value) {
-  return inventoryRequest('/storage-locations', { method: 'POST', body: JSON.stringify(value) });
+  const previous=new Set((getInventorySnapshot()?.storageLocations||[]).map(row=>row.locationId));
+  return inventoryRequest('/storage-locations',{method:'POST',body:JSON.stringify(value),verifySnapshot(payload){
+    const matches=confirmedLocations(payload).filter(row=>row.locationId&&!previous.has(row.locationId)&&!row.archivedAt&&String(row.name||'')===String(value.name||'').trim());
+    if(matches.length!==1)throw Error('Сервер не подтвердил создание места хранения.');
+  }});
 }
-
-export function updateInventoryStorageLocation(locationId, value) {
-  return inventoryRequest('/storage-locations/' + encodeURIComponent(String(locationId)), {
-    method: 'PUT', body: JSON.stringify(value),
-  });
+export function updateInventoryStorageLocation(locationId,value) {
+  return inventoryRequest('/storage-locations/'+encodeURIComponent(String(locationId)),{method:'PUT',body:JSON.stringify(value),verifySnapshot(payload){
+    const row=confirmedLocations(payload).find(row=>row.locationId===locationId);
+    if(value.archived===true){if(row&&!row.archivedAt)throw Error('Сервер не подтвердил закрытие места хранения.');}
+    else if(!row||row.archivedAt||String(row.name||'')!==String(value.name||'').trim())throw Error('Сервер не подтвердил изменение места хранения.');
+  }});
 }
 
 export function transferInventoryStock(value) {
@@ -835,37 +946,38 @@ export function transferInventoryStock(value) {
 }
 
 // Desired quantities are a separate planning operation; never create a physical movement.
-export function updateInventoryStockTargets(itemId, value) {
-  return inventoryRequest('/items/' + encodeURIComponent(String(itemId)) + '/targets', {
-    method: 'PUT', body: JSON.stringify(value),
-  });
+export function updateInventoryStockTargets(itemId,value) {
+  return inventoryRequest('/items/'+encodeURIComponent(String(itemId))+'/targets',{method:'PUT',body:JSON.stringify(value),verifySnapshot(payload){
+    const item=snapshotItem(payload,itemId);
+    if(!item||!Array.isArray(item.locationTargets))throw Error('Сервер не подтвердил желаемый остаток.');
+    const planned=planStockTargets({input:value,minStock:item.minStock});
+    const targets=rows=>JSON.stringify(rows.map(row=>[String(row.locationId),Number(row.targetStock)]).sort(([a],[b])=>a.localeCompare(b)));
+    if(item.targetStockMode!==planned.mode||(planned.targetStock===null?item.targetStock!==null:item.targetStock==null||Number(item.targetStock)!==planned.targetStock)||item.locationTargets.some(row=>row.targetStock==null||row.targetStock==='')||targets(item.locationTargets)!==targets(planned.locations))throw Error('Сервер не подтвердил желаемый остаток.');
+  }});
 }
 
-async function criteriaRequest(path = '', method = 'GET', data = null) {
-  const response = await apiRequest('/inventory/criteria' + path, {
-    method,
-    ...(data === null ? {} : { body: JSON.stringify(data) }),
-  });
-  const payload = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    const message = Array.isArray(payload.message) ? payload.message.join('; ')
-      : typeof payload.message === 'string' ? payload.message : '';
-    throw new Error(message || 'Не удалось сохранить классификацию склада.');
-  }
-  if (!Array.isArray(payload)) throw new Error('Сервер не вернул справочник групп.');
-  return setInventoryCriteriaCatalog(payload);
+let criteriaRevision=0;
+function criteriaShape(rows){return Array.isArray(rows)&&rows.every(group=>group&&typeof group.id==='string'&&group.id&&typeof group.name==='string'&&Array.isArray(group.values)&&group.values.every(v=>v&&typeof v.id==='string'&&v.id&&typeof v.name==='string')&&new Set(group.values.map(v=>v.id)).size===group.values.length)&&new Set(rows.map(g=>g.id)).size===rows.length;}
+const criterionColor=value=>value==null?null:value==='none'?'none':String(value).toUpperCase();
+const criteriaName=value=>String(value??'').trim();
+async function criteriaRequest(path='',method='GET',data=null,verify=null,{archiveManufacturer=false}={}){
+ const token=getAuthToken(),epoch=inventorySubmissionEpoch,revision=criteriaRevision;
+ const previous=getInventoryCriteria()||[];
+ const response=await apiRequest('/inventory/criteria'+path,{method,...(data===null?{}:{body:JSON.stringify(data)})});
+ const payload=await response.json().catch(()=>({}));
+ if(token!==getAuthToken()||epoch!==inventorySubmissionEpoch)throw Error('Сеанс изменился. Откройте группы заново.');
+ if(!response.ok)throw Error(Array.isArray(payload.message)?payload.message.join('; '):payload.message||'Не удалось сохранить классификацию склада.');
+ if(method==='GET'&&revision!==criteriaRevision)return getInventoryCriteria();
+ if(!criteriaShape(payload)||(!archiveManufacturer&&(!payload.length||previous.some(g=>g.id==='manufacturer')&&!payload.some(g=>g.id==='manufacturer'))))throw Error('Сервер не подтвердил справочник групп.');
+ verify?.(payload);if(method!=='GET')criteriaRevision++;return setInventoryCriteriaCatalog(payload);
 }
-export const loadInventoryCriteria = () => criteriaRequest();
-export const createInventoryCriterion = (name, color) => criteriaRequest('', 'POST', { name, ...(color?{color}:{}) });
-export const updateInventoryCriterion = (id, patch) => criteriaRequest('/' + encodeURIComponent(id), 'PUT', patch);
-export const createInventoryCriterionValue = (id, name) =>
-  criteriaRequest('/' + encodeURIComponent(id) + '/values', 'POST', { name });
-export const updateInventoryCriterionValue = (id, valueId, patch) =>
-  criteriaRequest('/' + encodeURIComponent(id) + '/values/' + encodeURIComponent(valueId), 'PUT', patch);
-
-
-export const reorderInventoryCriterionValues = (groupId, valueIds) =>
-  criteriaRequest('/' + encodeURIComponent(groupId) + '/values/order', 'PUT', { valueIds });
+const requireCriterion=(rows,id)=>{const group=rows.find(g=>g.id===id);if(!group)throw Error('Сервер не подтвердил группу.');return group;};
+export const loadInventoryCriteria=()=>criteriaRequest();
+export const createInventoryCriterion=(name,color)=>{const ids=new Set((getInventoryCriteria()||[]).map(g=>g.id));return criteriaRequest('','POST',{name,...(color?{color}:{})},rows=>{const added=rows.filter(g=>!ids.has(g.id)&&g.name===criteriaName(name)&&criterionColor(g.color)===criterionColor(color));if(added.length!==1)throw Error('Сервер не подтвердил создание группы.');});};
+export const updateInventoryCriterion=(id,patch)=>criteriaRequest('/'+encodeURIComponent(id),'PUT',patch,rows=>{const group=rows.find(g=>g.id===id);if(patch.archived===true){if(group)throw Error('Сервер не подтвердил удаление группы.');return;}if(!group||Object.hasOwn(patch,'name')&&group.name!==criteriaName(patch.name)||Object.hasOwn(patch,'position')&&Number(group.position)!==Number(patch.position)||Object.hasOwn(patch,'color')&&criterionColor(group.color)!==criterionColor(patch.color))throw Error('Сервер не подтвердил изменение группы.');},{archiveManufacturer:id==='manufacturer'&&patch.archived===true});
+export const createInventoryCriterionValue=(id,name)=>{const ids=new Set((getInventoryCriteria()||[]).find(g=>g.id===id)?.values?.map(v=>v.id)||[]);return criteriaRequest('/'+encodeURIComponent(id)+'/values','POST',{name},rows=>{const added=requireCriterion(rows,id).values.filter(v=>!ids.has(v.id)&&v.name.localeCompare(criteriaName(name),'ru',{sensitivity:'accent'})===0);if(added.length!==1)throw Error('Сервер не подтвердил создание значения.');});};
+export const updateInventoryCriterionValue=(id,valueId,patch)=>criteriaRequest('/'+encodeURIComponent(id)+'/values/'+encodeURIComponent(valueId),'PUT',patch,rows=>{const value=requireCriterion(rows,id).values.find(v=>v.id===valueId);if(patch.archived===true){if(value)throw Error('Сервер не подтвердил удаление значения.');return;}if(!value||Object.hasOwn(patch,'name')&&value.name!==criteriaName(patch.name))throw Error('Сервер не подтвердил изменение значения.');});
+export const reorderInventoryCriterionValues=(id,valueIds)=>criteriaRequest('/'+encodeURIComponent(id)+'/values/order','PUT',{valueIds},rows=>{const actual=requireCriterion(rows,id).values.map(v=>v.id);if(!valueIds.every((v,index)=>actual[index]===v))throw Error('Сервер не подтвердил порядок значений.');});
 
 /**
  * Remove a criterion value and release its assignments through the existing
@@ -878,7 +990,10 @@ export const reorderInventoryCriterionValues = (groupId, valueIds) =>
  */
 export async function removeInventoryCriterionValueAndAssignments(group, value) {
   if (!group?.id || !value?.id) throw new Error('Значение не найдено.');
-  await Promise.all([loadInventory(), loadInventoryCriteria()]);
+  const token=getAuthToken(),epoch=inventorySubmissionEpoch;
+  const ensureSession=()=>{if(token!==getAuthToken()||epoch!==inventorySubmissionEpoch)throw Error('Сеанс изменился. Откройте группы заново.');};
+  await Promise.all([loadInventory({force:true}), loadInventoryCriteria()]);
+  ensureSession();
   const liveGroup = (getInventoryCriteria() || []).find(entry => entry.id === group.id);
   const liveValue = liveGroup?.values?.find(entry => entry.id === value.id);
   if (!liveValue || liveValue.name !== value.name) {
@@ -897,6 +1012,7 @@ export async function removeInventoryCriterionValueAndAssignments(group, value) 
       await updateInventoryItem(itemId, field
         ? { [field]: '' }
         : { criteriaValues: { [liveGroup.id]: '' } });
+      ensureSession();
       released++;
     } catch (error) {
       const detail = error instanceof Error ? error.message : 'Ошибка сохранения.';
@@ -905,7 +1021,8 @@ export async function removeInventoryCriterionValueAndAssignments(group, value) 
     }
   }
   // Recheck the canonical Core snapshot before archiving the dictionary value.
-  await loadInventory();
+  await loadInventory({force:true});
+  ensureSession();
   if (getInventoryItems().some(assigned)) {
     throw new Error('Часть назначений ещё используется. Обновите список и повторите удаление.');
   }

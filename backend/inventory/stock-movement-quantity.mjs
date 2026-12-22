@@ -1,1 +1,1 @@
-export { canonicalInventoryUnit, stockQuantityForUnit } from '../../core/inventory/stock-movement-quantity.js';
+export { canonicalInventoryUnit, stockQuantityForUnit, planStockTargets } from '../../core/inventory/stock-movement-quantity.js';

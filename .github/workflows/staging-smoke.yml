@@ -40,6 +40,8 @@ jobs:
           node scripts/ci/person-record-confirmation-ack-smoke.mjs
           node scripts/ci/inventory-api-order-compat-smoke.mjs
           node scripts/ci/inventory-movement-ack-smoke.mjs
+          node scripts/ci/inventory-submission-scope-smoke.mjs
+          node scripts/ci/inventory-catalogue-ack-smoke.mjs
           node scripts/ci/movement-correction-chain-smoke.mjs
           node scripts/ci/notification-routing-ack-smoke.mjs
           node scripts/ci/business-session-queue-smoke.mjs

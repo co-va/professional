@@ -1,5 +1,6 @@
 import { planPhysicalMovement } from '../backend/inventory/physical-movement-plan.mjs';
 import { planStockTransfer } from '../backend/inventory/stock-transfer-plan.mjs';
+import { planSupplierReturn } from '../backend/inventory/purchase-order-plan.mjs';
 import { planOrderDisposition } from '../backend/inventory/order-disposition.mjs';
 import './ci/desktop-table-enter-smoke.mjs';
 import assert from 'node:assert/strict';
@@ -355,7 +356,7 @@ try {
     ...(desktopCounterFixture?[{id:'desktop-closing-event',recordId:'desktop-journal-a',type:'completed',createdAt:'2026-01-05T11:00:00Z'}]:[]),
   ];
   let journalPriceFixture=false, journalPriceSettlement=null, journalPrepaymentFixture=false, prepaymentWrites=0, journalPaidFixture=0, journalSplitAdvance=false, twoReceiptAt='', receiptCorrectionWrites=[];
-  let movementWrite=null,orderAssociationWrite=null,smokeCriteria=[],counterpartyCreated=null,bulkStockWrites=[];
+  let movementWrite=null,orderAssociationWrite=null,smokeCriteria=[{id:'manufacturer',legacyField:'manufacturer',name:'Производитель',position:0,color:null,values:[]},{id:'category',legacyField:'category',name:'Группа',position:1,color:null,values:[]},{id:'productType',legacyField:'productType',name:'Значение',position:2,color:null,values:[]}],counterpartyCreated=null,bulkStockWrites=[];
   const massWrites=[], stockUnitWrites=[];
   const hiddenFixture={id:'smoke-hidden-catalog',name:'Скрытый краситель',brand:'Марка А',category:'Красители',unit:'г',listPrice:100,supplierAvailable:false};
   const untouchedHidden={id:'smoke-hidden-other',name:'Скрытый контроль',brand:'Марка А',category:'Красители',unit:'г',listPrice:200};
@@ -555,7 +556,7 @@ try {
         return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({records:previewRecords(),recordEvents:priceRecordEvents()})});
       }
       if(groupPickerFixture&&url.pathname.endsWith('/inventory/criteria')&&r.request().method()==='GET')
-        return r.fulfill({status:200,json:[{id:'manufacturer',name:'Производитель',legacyField:'manufacturer'},{id:'category',name:'Группа',legacyField:'category',values:[{id:'Краситель',name:'Краситель'}]}]});
+        return r.fulfill({status:200,json:[{id:'manufacturer',name:'Производитель',legacyField:'manufacturer',values:[]},{id:'category',name:'Группа',legacyField:'category',values:[{id:'Краситель',name:'Краситель'}]}]});
       if(url.pathname.includes('/inventory/criteria')&&r.request().method()!=='GET')criteriaWrites.push(r.request().method());
       if(url.pathname.endsWith('/inventory/counterparties/smoke-company/catalog/link-codes')&&r.request().method()==='POST'){
         const {links}=r.request().postDataJSON();supplierCodeWrites.push(...links);
@@ -712,16 +713,19 @@ try {
             orderId:order.orderId,orderLineId:row.lineId,outstanding:row.amount,settledAmount:0,sourceKind:'receipt-shortage'}));
         }
         const movementId='mock-receipt-'+order.orderId+'-'+orderReceiptWrites.length;
-        Object.assign(order,{status:'received',receiptMovementId:movementId,receivedAt:body.receivedAt});
-        return r.fulfill({status:200,json:smokeStock});
+        Object.assign(order,{status:'received',receiptMovementId:movementId,receivedAt:body.receivedAt,receiptCommandSignature:JSON.stringify([String(body.receivedAt||'').trim(),String(body.storageLocationId||'').trim(),body.allocations??null,body.rejections??null,body.discrepancies??null])});
+        return r.fulfill({status:200,json:{...smokeStock,receipt:{orderId:order.orderId,stage:body.stage??null,receivedAt:body.receivedAt,movementId,applied:true}}});
       }
       if(combinedFixture&&/\/inventory\/orders\/77881234-9abc-4def-8123-123456789ab\d+\/supplier-returns$/.test(url.pathname)&&r.request().method()==='POST'){
         const order=smokeStock.orders.find(row=>row.orderId===url.pathname.split('/').at(-2));
         const body=r.request().postDataJSON();orderReturnWrites.push(body);
         assert.equal(order.status,'received');
-        return r.fulfill({status:200,json:{...smokeStock,movements:[...smokeStock.movements,{movementId:'inventory-supplier-return-'+body.returnId,
-          kind:'WRITE_OFF',sourceType:'inventory-supplier-return',sourceId:order.orderId,occurredAt:'2026-01-03T11:00:00Z',
-          lines:[{itemId:'smoke-stock-a',direction:'OUT',quantity:1}]}]}});
+        const plan=planSupplierReturn({order:{...order,lines:(order.receiptDetails?.actual||order.lines).map(l=>({...l,id:l.lineId||l.id}))},items:smokeStock.items,claims:(smokeStock.supplierClaims||[]).filter(c=>c.orderId===order.orderId&&c.sourceKind!=='receipt-shortage'),balances:body.lines.map(l=>({itemId:l.itemId,direction:'IN',quantity:10000,containerDelta:100})),command:body,clock:'2026-01-03T11:00:00Z'});
+        const movementId='inventory-supplier-return-'+body.returnId;
+        const movement={movementId,kind:'SUPPLIER_RETURN',sourceType:'inventory-supplier-return',sourceId:order.orderId,occurredAt:plan.occurredAt,note:plan.note,lines:plan.lines};
+        const claims=plan.claims.map((row,i)=>({...row,claimId:'mock-return-'+body.returnId+'-'+i,orderId:order.orderId,sourceKind:'supplier-return',movementId,settledAmount:0,outstanding:row.amount}));
+        smokeStock.movements.push(movement);smokeStock.supplierClaims=[...(smokeStock.supplierClaims||[]),...claims];
+        return r.fulfill({status:200,json:{...smokeStock,supplierReturn:{orderId:order.orderId,returnId:body.returnId,movementId,storageLocationId:body.storageLocationId,claimIds:claims.map(c=>c.claimId),applied:true}}});
       }
       if(combinedFixture&&/\/inventory\/orders\/77881234-9abc-4def-8123-123456789ab\d+\/cancel-receipt-and-payment$/.test(url.pathname)&&r.request().method()==='POST'){
         const id=url.pathname.split('/').at(-2),order=smokeStock.orders.find(row=>row.orderId===id);
@@ -1047,7 +1051,7 @@ try {
     await checkBounds(before);
     await close(q);
     assert.deepEqual(criteriaWrites,[],'Draft additions and closing do not write to Core');
-    smokeCriteria=[];
+    smokeCriteria=[{id:'manufacturer',legacyField:'manufacturer',name:'Производитель',position:0,color:null,values:[]},{id:'category',legacyField:'category',name:'Группа',position:1,color:null,values:[]},{id:'productType',legacyField:'productType',name:'Значение',position:2,color:null,values:[]}];
     console.log('PASS: actual inventory group and value additions, stable outer geometry, repeated additions preserve DOM, no implicit writes '+(mobile?'mobile':'desktop'));
   };
   await checkGroupAdds(false);
@@ -3034,6 +3038,7 @@ try {
   await formedDocument.waitFor({state:'detached'});
   console.log('PASS: mobile linked order uses the same table without an extra origin button or a false Save action');
   smokeStock.supplierClaims=[];
+  smokeStock.movements=smokeStock.movements.filter(m=>!m.movementId.startsWith('inventory-supplier-return-'));
   smokeStock.orders=smokeStock.orders.filter(row=>row.orderId!==reconciliationId&&row.parentOrderId!==reconciliationId);
   assert.deepEqual(desktopErrors,[]);
   await desktopPage.close();
