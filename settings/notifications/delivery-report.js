@@ -19,7 +19,7 @@ export function deliveryReportButton() {
   return notificationIconButton(HISTORY_ICON,'data-notification-delivery-report','Журнал доставки уведомлений');
 }
 
-const CHANNELS = {PUSH:'Push',TELEGRAM:'Telegram',EMAIL:'Email',SMS:'СМС',IN_APP:'В приложении'};
+const CHANNELS = {PUSH:'Пуш',TELEGRAM:'Telegram',EMAIL:'Почта',SMS:'СМС',IN_APP:'В приложении'};
 const STATUSES = {
   pending:'Ожидает отправки', processing:'Отправляется', sent:'Отправлено',
   delivered:'Доставлено', read:'Прочитано', failed:'Ошибка отправки',
@@ -49,7 +49,13 @@ const formatTime = value => {
 };
 const eventName = row => displayText(row.eventLabel || row.title || row.eventType);
 const channelName = row => CHANNELS[key(row.channel)] || displayText(row.channel);
-const clientName = row => displayText(row.recipientName);
+const clientPhone = row => displayText(row.recipientPhone || (/^•••/.test(String(row.recipientName || '')) ? row.recipientName : ''));
+const clientName = row => row.recipientResolved === false || !row.recipientName || /^•••/.test(row.recipientName) ? 'Не определён' : displayText(row.recipientName);
+const shortStatus = row => {
+  const status=String(row.status || '').toLowerCase();
+  if(status==='pending' && Date.parse(row.scheduledAt)>Date.now())return 'Запланировано';
+  return ({pending:'Ожидает',processing:'В процессе',sent:'Отправлено',delivered:'Доставлено',read:'Прочитано',failed:'Ошибка',skipped:'Не отправлено'})[status] || 'Неизвестно';
+};
 function deliveryDestination(row) {
   const channel=key(row.channel);
   const label=DESTINATION_LABELS[channel] || '—';
@@ -65,40 +71,50 @@ function deliveryStatus(row) {
     ? 'Отправлено (без подтверждения)' : text;
 }
 
-function primaryTime(row) {
-  const field = row.readAt || row.deliveredAt || row.failedAt || row.sentAt || row.scheduledAt || row.createdAt;
-  return formatTime(field);
+const clientTitle = row => [row.recipientCode,clientName(row)].filter(Boolean).join(' ');
+const clientContact = row => displayText(row.recipientContact || (key(row.channel)==='EMAIL' ? row.destination : '') || clientPhone(row));
+const reportTime = row => {
+  const status=String(row.status || '').toLowerCase();
+  const value=({read:row.readAt,delivered:row.deliveredAt,sent:row.sentAt,failed:row.failedAt,skipped:row.createdAt,pending:row.scheduledAt || row.createdAt,processing:row.scheduledAt || row.createdAt})[status] || null;
+  const date=new Date(value || '');
+  if(Number.isNaN(date.getTime()))return '—';
+  const format=new Intl.DateTimeFormat('ru-RU',{day:'2-digit',month:'2-digit',...(date.getFullYear()!==new Date().getFullYear()?{year:'2-digit'}:{}),hour:'2-digit',minute:'2-digit'});
+  return format.format(date).replace(/, /g,' ');
+};
+function twoLines(primary,secondary,attributes='') {
+  return '<div class="stock-mobile-identity" '+attributes+'><strong title="'+escapeHtml(displayText(primary))+'">'+escapeHtml(displayText(primary))+'</strong><span title="'+escapeHtml(displayText(secondary))+'">'+escapeHtml(displayText(secondary))+'</span></div>';
 }
-const cell = value => '<span data-table-cell-single-line title="'+escapeHtml(displayText(value))+'">'+escapeHtml(displayText(value))+'</span>';
 
 export function deliveryReportTable(rows = []) {
   return mobileInlineTableMarkup(dataTable({
-    caption:'Журнал доставки уведомлений',
+    caption:'Журнал доставки',
     compact:true,
     columnLayout:true,
     columns:[
-      {key:'identity',label:'Клиент',render:r=>'<button type="button" class="stock-mobile-identity" data-delivery-log-detail="'+escapeHtml(r.id)+'" aria-label="Подробнее: '+escapeHtml(clientName(r))+'">'+cell(clientName(r))+'</button>'},
-      {key:'title',label:'Уведомление',render:r=>cell(eventName(r))},
-      {key:'channel',label:'Канал',render:r=>cell(channelName(r))},
-      {key:'status',label:'Статус',render:r=>cell(deliveryStatus(r))},
-      {key:'time',label:'Время',render:r=>cell(primaryTime(r))},
-      {key:'destination',label:'Адресат',render:r=>cell(deliveryDestination(r))},
-      {key:'reason',label:'Причина',render:r=>cell(displayText(r.reason))},
+      {key:'identity',label:'Клиент',render:r=>'<button type="button" class="stock-mobile-identity" data-delivery-log-detail="'+escapeHtml(r.id)+'" aria-label="Подробнее: '+escapeHtml(clientTitle(r))+'"><strong title="'+escapeHtml(clientTitle(r))+'">'+escapeHtml(clientTitle(r))+'</strong><span title="'+escapeHtml(clientContact(r))+'">'+escapeHtml(clientContact(r))+'</span></button>'},
+      {key:'title',label:'Уведомление',render:r=>twoLines(eventName(r),channelName(r))},
+      {key:'status',label:'Доставка',render:r=>twoLines(shortStatus(r),reportTime(r))},
     ].map(column=>({...column,sortable:false})),
     rows,
   })).replace('data-stock-mobile-table-scroll ', 'data-stock-mobile-table-scroll data-table-readonly ');
 }
 
-// Use the existing table rail; identity stays visible, no selection column is added.
-const REPORT_WIDTHS = {identity:124,title:184,channel:112,status:236,time:152,destination:200,reason:260};
+// Three existing composite table cells: 2 deliberate lines within 44px,
+// never natural line wrapping. On narrow viewports retain readable minimums.
+const REPORT_WIDTHS = available => {
+  const width=Math.max(322,available);
+  const identity=Math.round(width*.33), title=Math.round(width*.36);
+  return {identity,title,status:width-identity-title};
+};
 
 function openDeliveryDetail(row) {
   const details = [
-    ['Клиент',clientName(row)],
-    ...(/^•••/.test(clientName(row)) ? [['Идентификация','Имя клиента не подтверждено; показаны последние цифры телефона.']] : []),
+    ['Клиент',clientTitle(row)],
+    ...(clientContact(row)!=='—' ? [['Контакт',clientContact(row)]] : []),
+    ...(clientName(row)==='Не определён' ? [['Идентификация','Нет однозначной связи с карточкой клиента.']] : []),
     ['Уведомление',eventName(row)],
     ...(row.title && row.title !== eventName(row) ? [['Текст',row.title]] : []),
-    ['Канал',channelName(row)],['Адресат',deliveryDestination(row)],
+    ['Канал',channelName(row)],['Адресат',key(row.channel)==='EMAIL' || key(row.channel)==='SMS' ? clientContact(row) : deliveryDestination(row)],
     ['Статус',deliveryStatus(row)],
     ...(row.reason ? [['Причина',row.reason]] : []),
     ...DATE_FIELDS.filter(([field])=>row[field]).map(([field,label])=>[label,formatTime(row[field])]),
@@ -159,7 +175,7 @@ export function openDeliveryReport() {
   const content='<div data-delivery-log>'
     +'<div data-delivery-log-status role="status" aria-live="polite"></div>'
     +'<div data-delivery-log-table data-v2-layer-gesture-ignore style="min-width:0;max-width:100%"></div>'
-    +'<div class="people-overview-footer" data-delivery-log-pagination></div></div>';
+    +'</div>';
   const layer=mountModal(document.body,modal(content,{title:'Журнал доставки',variant:'q',surface:'app'}));
   if(!layer)return null;
   layer.querySelector('[data-v2-q-header-content]').insertAdjacentHTML('beforeend',deliveryReportQuery());
@@ -168,45 +184,60 @@ export function openDeliveryReport() {
   const filterControl=layer.querySelector('[data-delivery-log-filter]');
   const sortControl=layer.querySelector('[data-delivery-log-sort]');
   const table=layer.querySelector('[data-delivery-log-table]');
-  const pagination=layer.querySelector('[data-delivery-log-pagination]');
   const status=layer.querySelector('[data-delivery-log-status]');
   const state={channel:'',status:'',sort:'newest'};
-  let rows=[], cursor='', request=0, pending=false, changeTimer=0;
+  let rows=[], cursor='', request=0, pending=false, changeTimer=0, pageFailed=false;
+  const scrollBody=layer.querySelector('[data-v2-q-body]');
+  const nearEnd=event=>{
+    const scroller=event.currentTarget;
+    if(!layer.isConnected || pending || pageFailed || !cursor || scroller.scrollHeight<=scroller.clientHeight)return;
+    if(scroller.scrollHeight-scroller.clientHeight-scroller.scrollTop<=88)void load();
+  };
+  scrollBody?.addEventListener('scroll',nearEnd,{passive:true});
 
   async function load({reset=false}={}) {
     if(!layer.isConnected || (!reset && (pending || !cursor)))return;
-    if(reset){rows=[];cursor='';table.replaceChildren();}
+    if(reset){rows=[];cursor='';pageFailed=false;table.replaceChildren();}
     const token=++request;
     const usedCursor=cursor;
     const q=search.value.trim();
     const filters={...state};
     pending=true;
-    pagination.replaceChildren();
-    status.textContent='Загрузка…';
+    pageFailed=false;
+    if(reset || !rows.length)status.textContent='Загрузка…';
     try {
       const result=await getNotificationDeliveryLog({cursor:usedCursor,q,...filters});
       if(token!==request || !layer.isConnected)return;
       if(!Array.isArray(result?.items))throw new Error('Сервер не вернул журнал доставки.');
       const seen=new Set(rows.map(row=>String(row.id || '')));
+      const appended=[];
       for(const row of result.items){
         const id=String(row?.id || '');
         if(!id || seen.has(id))continue;
-        seen.add(id);rows.push(row);
+        seen.add(id);rows.push(row);appended.push(row);
       }
       cursor=typeof result.nextCursor==='string' && result.nextCursor!==usedCursor ? result.nextCursor : '';
-      const oldRail=table.querySelector('[data-stock-mobile-table-scroll]');
-      const left=oldRail?.scrollLeft||0, top=oldRail?.scrollTop||0;
-      table.innerHTML=rows.length ? deliveryReportTable(rows)
-        : emptyState(q || filters.channel || filters.status ? 'Ничего не найдено' : 'Пока нет уведомлений',
-          q || filters.channel || filters.status ? 'Измените запрос или фильтр.' : 'Здесь появятся запланированные и отправленные уведомления.');
-      if(rows.length)syncMobileInlineTableScroll(table,left,top,{columnWidths:REPORT_WIDTHS});
-      status.textContent='';
-      if(cursor){
-        pagination.innerHTML=button('Показать ещё',{data:'data-delivery-log-next',variant:'secondary'});
-        pagination.querySelector('[data-delivery-log-next]').addEventListener('click',()=>void load());
+      const rail=table.querySelector('[data-stock-mobile-table-scroll]');
+      if(rail && !reset){
+        // Keep scroll position and the existing header. Only append returned rows.
+        if(appended.length){
+          const fragment=document.createElement('template');
+          fragment.innerHTML=deliveryReportTable(appended);
+          rail.querySelector('tbody').append(...fragment.content.querySelectorAll('tbody tr'));
+        }
+      } else {
+        table.innerHTML=rows.length ? deliveryReportTable(rows)
+          : emptyState(q || filters.channel || filters.status ? 'Ничего не найдено' : 'Пока нет уведомлений',
+            q || filters.channel || filters.status ? 'Измените запрос или фильтр.' : 'Здесь появятся запланированные и отправленные уведомления.');
+        if(rows.length){
+          syncMobileInlineTableScroll(table,0,0,{columnWidths:REPORT_WIDTHS});
+          table.querySelector('[data-stock-mobile-table-scroll]').addEventListener('scroll',nearEnd,{passive:true});
+        }
       }
+      status.textContent='';
     } catch(error) {
       if(token!==request || !layer.isConnected)return;
+      pageFailed=true;
       const message=error.status===404 ? 'Этот сервер пока не поддерживает журнал уведомлений.'
         : error.status===403 ? 'Журнал уведомлений доступен владельцу.'
           : 'Не удалось загрузить журнал.';
@@ -232,7 +263,7 @@ export function openDeliveryReport() {
   });
   form.addEventListener('input',()=>{
     clearTimeout(changeTimer);
-    ++request;pending=true;pagination.replaceChildren();
+    ++request;pending=true;
     changeTimer=setTimeout(refresh,250);
   });
   form.addEventListener('submit',event=>{event.preventDefault();refresh();});
