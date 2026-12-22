@@ -153,27 +153,59 @@ export function deliveryDetailMarkup(row) {
     if(!byChannel.has(channel))byChannel.set(channel,[]);
     byChannel.get(channel).push(attempt);
   }
+  const createdTime=row.createdAt ? formatTime(row.createdAt) : '';
+  const timeFor=value=>{
+    if(!value)return '';
+    const formatted=formatTime(value);
+    if(formatted==='—'||formatted===createdTime)return '';
+    // Date is already displayed once in the notification header.
+    const [day,clock]=formatted.split(', ');
+    return day===createdTime.split(', ')[0] && clock ? clock : formatted;
+  };
+  const stagesFor=(attempt,channel)=>{
+    const status=String(attempt.status||'').toLowerCase();
+    const stages=[];
+    const add=(label,value)=>stages.push({label,time:timeFor(value)});
+    // The in-app notice becomes available immediately; no separate send exists.
+    const inApp=channel==='IN_APP' && (attempt.deliveredAt || ['delivered','read'].includes(status));
+    if(attempt.scheduledAt && ['pending','processing'].includes(status))add('Запланировано',attempt.scheduledAt);
+    if(inApp){
+      add('Размещено',attempt.deliveredAt);
+      if(attempt.readAt||status==='read')add('Прочитано',attempt.readAt);
+      else add('Чтение не подтверждено',null);
+    }else{
+      const sent=Boolean(attempt.sentAt)||status==='sent';
+      const delivered=Boolean(attempt.deliveredAt)||status==='delivered';
+      const read=Boolean(attempt.readAt)||status==='read';
+      if(sent)add('Отправлено',attempt.sentAt);
+      if(delivered)add('Доставлено',attempt.deliveredAt);
+      if(read)add('Прочитано',attempt.readAt);
+      if(sent&&!delivered&&!read&&status!=='failed')add('Доставка не подтверждена',null);
+      if(status==='failed'||attempt.failedAt)add('Ошибка отправки',attempt.failedAt);
+      if(status==='skipped')add('Не отправлено',null);
+      if(status==='processing')add('Отправляется',null);
+      if(status==='pending')add('Ожидает отправки',null);
+      if(!stages.length)add(deliveryStatus(attempt),null);
+    }
+    // Multiple stages at one actual minute share a single time label.
+    const groups=[];
+    for(const stage of stages){
+      const previous=groups.at(-1);
+      if(stage.time && previous?.time===stage.time)previous.labels.push(stage.label);
+      else groups.push({labels:[stage.label],time:stage.time});
+    }
+    return groups.map(({labels,time})=>'<div>'+clean(labels.join(' · '))+(time?' · '+clean(time):'')+'</div>').join('');
+  };
   const groups=[...byChannel.entries()].map(([channel,items])=>{
     const title=channel ? channelName(items[0]) : 'Без канала';
     const deliveries=items.map((attempt,index)=>{
       const address=clientContact(attempt);
       const destination=['EMAIL','SMS'].includes(channel) ? address : deliveryDestination(attempt);
-      const label=items.length>1 ? 'Доставка '+(index+1)+': ' : '';
-      const sent=attempt.sentAt ? formatTime(attempt.sentAt)
-        : ['sent','delivered','read'].includes(attempt.status) ? 'Время не указано' : 'Не зафиксировано';
-      const delivered=attempt.deliveredAt ? formatTime(attempt.deliveredAt)
-        : ['delivered','read'].includes(attempt.status) ? 'Время не указано' : 'Не подтверждено';
-      // IN_APP is made available in the same transaction that creates the notice.
-      // There is no separate send operation or device-delivery acknowledgement.
-      const inApp=channel==='IN_APP' && (attempt.deliveredAt || ['delivered','read'].includes(attempt.status));
-      const dates=(attempt.scheduledAt ? line('Запланировано',formatTime(attempt.scheduledAt)) : '')+
-        (inApp
-          ? line('Размещено',delivered)+line('Прочитано',attempt.readAt ? formatTime(attempt.readAt) : 'Не подтверждено')
-          : line('Отправлено',sent)+line('Доставлено',delivered)+(attempt.readAt ? line('Прочитано',formatTime(attempt.readAt)) : ''))+
-        (attempt.failedAt ? line('Ошибка',formatTime(attempt.failedAt)) : '');
-      return '<div><strong>'+clean(label+(inApp && attempt.status==='delivered' ? 'Доступно клиенту' : deliveryStatus(attempt)))+'</strong>'+
-        (channel!=='IN_APP' && destination!=='—' && destination!==contact ? '<br>'+clean(destination) : '')+
-        (attempt.reason ? '<br>'+clean(attempt.reason) : '')+dates+
+      return '<div>'+
+        (items.length>1 ? '<div>Доставка '+(index+1)+'</div>' : '')+
+        (channel!=='IN_APP' && destination!=='—' && destination!==contact ? '<div>'+clean(destination)+'</div>' : '')+
+        stagesFor(attempt,channel)+
+        (attempt.reason ? '<div>'+clean(attempt.reason)+'</div>' : '')+
         (actionForReason(attempt.reason) ? '<div>'+clean(actionForReason(attempt.reason))+'</div>' : '')+'</div>';
     }).join('');
     return '<div><strong>'+clean(title)+'</strong>'+deliveries+'</div>';
