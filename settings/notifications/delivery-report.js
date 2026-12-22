@@ -49,12 +49,17 @@ const formatTime = value => {
 };
 const eventName = row => displayText(row.eventLabel || row.title || row.eventType);
 const channelName = row => CHANNELS[key(row.channel)] || displayText(row.channel);
+const channelLine = row => {
+  const values=Array.isArray(row.channels) && row.channels.length ? row.channels : row.channel ? [row.channel] : [];
+  const short={PUSH:'Пуш',TELEGRAM:'ТГ',EMAIL:'Почта',SMS:'СМС',IN_APP:'Прил.'};
+  return [...new Set(values.map(value=>short[key(value)] || displayText(value)))].join('/') || '—';
+};
 const clientPhone = row => displayText(row.recipientPhone || (/^•••/.test(String(row.recipientName || '')) ? row.recipientName : ''));
 const clientName = row => row.recipientResolved === false || !row.recipientName || /^•••/.test(row.recipientName) ? 'Не определён' : displayText(row.recipientName);
 const shortStatus = row => {
   const status=String(row.status || '').toLowerCase();
   if(status==='pending' && Date.parse(row.scheduledAt)>Date.now())return 'Запланировано';
-  return ({pending:'Ожидает',processing:'В процессе',sent:'Отправлено',delivered:'Доставлено',read:'Прочитано',failed:'Ошибка',skipped:'Не отправлено'})[status] || 'Неизвестно';
+  return ({pending:'Ожидает',processing:'В процессе',sent:'Отправлено',delivered:'Доставлено',read:'Прочитано',failed:'Ошибка',skipped:'Не отправлено',mixed:'Разные статусы'})[status] || 'Неизвестно';
 };
 function deliveryDestination(row) {
   const channel=key(row.channel);
@@ -66,7 +71,7 @@ function deliveryDestination(row) {
 function deliveryStatus(row) {
   const status=String(row.status || '').toLowerCase();
   if (status === 'pending' && Date.parse(row.scheduledAt) > Date.now()) return 'Запланировано';
-  const text=STATUSES[status] || 'Неизвестно';
+  const text=status==='mixed' ? 'Разные результаты доставки' : STATUSES[status] || 'Неизвестно';
   return status === 'sent' && UNCONFIRMED_CHANNELS.has(key(row.channel)) && !row.deliveredAt && !row.readAt
     ? 'Отправлено (без подтверждения)' : text;
 }
@@ -75,7 +80,7 @@ const clientTitle = row => [row.recipientCode,clientName(row)].filter(Boolean).j
 const clientContact = row => displayText(row.recipientContact || (key(row.channel)==='EMAIL' ? row.destination : '') || clientPhone(row));
 const reportTime = row => {
   const status=String(row.status || '').toLowerCase();
-  const value=({read:row.readAt,delivered:row.deliveredAt,sent:row.sentAt,failed:row.failedAt,skipped:row.createdAt,pending:row.scheduledAt || row.createdAt,processing:row.scheduledAt || row.createdAt})[status] || null;
+  const value=row.statusAt || ({read:row.readAt,delivered:row.deliveredAt,sent:row.sentAt,failed:row.failedAt,skipped:row.createdAt,pending:row.scheduledAt || row.createdAt,processing:row.scheduledAt || row.createdAt})[status] || null;
   const date=new Date(value || '');
   if(Number.isNaN(date.getTime()))return '—';
   const format=new Intl.DateTimeFormat('ru-RU',{day:'2-digit',month:'2-digit',...(date.getFullYear()!==new Date().getFullYear()?{year:'2-digit'}:{}),hour:'2-digit',minute:'2-digit'});
@@ -92,7 +97,7 @@ export function deliveryReportTable(rows = []) {
     columnLayout:true,
     columns:[
       {key:'identity',label:'Клиент',render:r=>'<button type="button" class="stock-mobile-identity" data-delivery-log-detail="'+escapeHtml(r.id)+'" aria-label="Подробнее: '+escapeHtml(clientTitle(r))+'"><strong title="'+escapeHtml(clientTitle(r))+'">'+escapeHtml(clientTitle(r))+'</strong><span title="'+escapeHtml(clientContact(r))+'">'+escapeHtml(clientContact(r))+'</span></button>'},
-      {key:'title',label:'Уведомление',render:r=>twoLines(eventName(r),channelName(r))},
+      {key:'title',label:'Уведомление',render:r=>twoLines(eventName(r),channelLine(r))},
       {key:'status',label:'Доставка',render:r=>twoLines(shortStatus(r),reportTime(r))},
     ].map(column=>({...column,sortable:false})),
     rows,
@@ -109,23 +114,36 @@ const REPORT_WIDTHS = available => {
 
 // Read-only S: continuous information, not an editor or a bordered data grid.
 export function deliveryDetailMarkup(row) {
-  const clean = value => escapeHtml(displayText(value));
+  const clean=value=>escapeHtml(displayText(value));
   const contact=clientContact(row);
-  const channel=key(row.channel);
-  const destination=['EMAIL','SMS'].includes(channel) ? contact : deliveryDestination(row);
   const line=(label,value)=>'<div>'+escapeHtml(label)+': '+clean(value)+'</div>';
-  const dates=DATE_FIELDS.filter(([field])=>row[field]).map(([field,label])=>line(label,formatTime(row[field]))).join('');
+  const attempts=Array.isArray(row.deliveries) && row.deliveries.length ? row.deliveries : [row];
+  const byChannel=new Map();
+  for(const attempt of attempts){
+    const channel=key(attempt.channel);
+    if(!byChannel.has(channel))byChannel.set(channel,[]);
+    byChannel.get(channel).push(attempt);
+  }
+  const groups=[...byChannel.entries()].map(([channel,items])=>{
+    const title=channel ? channelName(items[0]) : 'Без канала';
+    const deliveries=items.map((attempt,index)=>{
+      const address=clientContact(attempt);
+      const destination=['EMAIL','SMS'].includes(channel) ? address : deliveryDestination(attempt);
+      const label=items.length>1 ? 'Доставка '+(index+1)+': ' : '';
+      const dates=DATE_FIELDS.filter(([field])=>attempt[field]).map(([field,name])=>line(name,formatTime(attempt[field]))).join('');
+      return '<div><strong>'+clean(label+deliveryStatus(attempt))+'</strong>'+
+        (destination!=='—' && destination!==contact ? '<br>'+clean(destination) : '')+
+        (attempt.reason ? '<br>'+clean(attempt.reason) : '')+dates+'</div>';
+    }).join('');
+    return '<div><strong>'+clean(title)+'</strong>'+deliveries+'</div>';
+  }).join('');
   return '<div class="modal-title"><h2>Доставка уведомления</h2></div>'+
     '<div class="compact-form" data-delivery-log-detail-content>'+
     '<div><strong>'+clean(clientTitle(row))+'</strong>'+
       (contact!=='—' ? '<br>'+clean(contact) : '')+'</div>'+
     '<div><strong>'+clean(eventName(row))+'</strong>'+
-      (row.title && row.title!==eventName(row) ? '<br>'+clean(row.title) : '')+
-      '<br>'+clean(channelName(row))+
-      (destination!=='—' && destination!==contact ? ' · '+clean(destination) : '')+'</div>'+
-    '<div><strong>'+clean(deliveryStatus(row))+'</strong>'+
-      (row.reason ? '<br>'+clean(row.reason) : '')+'</div>'+
-    (dates ? '<div>'+dates+'</div>' : '')+'</div>';
+      (row.title && row.title!==eventName(row) ? '<br>'+clean(row.title) : '')+'</div>'+
+    groups+'</div>';
 }
 
 function openDeliveryDetail(row) {
