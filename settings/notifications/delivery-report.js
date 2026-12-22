@@ -1,7 +1,9 @@
 import { getNotificationDeliveryLog } from '../../core/notifications/routing.js';
-import { button, dataTable, emptyState, escapeHtml, field, modal, mountModal, select } from '../../ui/ui.js';
+import { button, dataTable, datePicker, emptyState, escapeHtml, field, initDatePickers, modal, mountModal, select } from '../../ui/ui.js';
 import { mobileInlineTableMarkup, syncMobileInlineTableScroll } from '../../ui/lists/inline-editor.js';
 import { compactButton, HISTORY_ICON } from '../../ui/buttons/index.js';
+import { getPeople } from '../../core/people/data.js';
+import { personDisplay } from '../../core/people/presentation.js';
 
 // Same outline geometry as the appointment reminder control in User.
 export const NOTIFICATION_BELL = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 6-3 6-3 8h18c0-2-3-2-3-8Zm-8 12a2 2 0 0 0 4 0"/></svg>';
@@ -191,58 +193,127 @@ const REPORT_SORTS = [['newest','Сначала новые'],['oldest','Снач
 function deliveryReportQuery() {
   return `<form class="ui-header-query" role="search" data-delivery-log-query>
     <div class="ui-search-field">${field({name:'q',type:'search',placeholder:'Поиск',autocomplete:'off',maxlength:100,data:'data-delivery-log-search aria-label="Поиск по журналу уведомлений"'})}</div>
-    ${compactButton({kind:'filter',data:'data-delivery-log-filter title="Фильтр" aria-haspopup="dialog" aria-pressed="false"',aria:'Фильтр'})}
+    ${compactButton({kind:'filter',data:'data-delivery-log-filter data-v2-anchor-width="340" title="Фильтр" aria-haspopup="dialog" aria-pressed="false"',aria:'Фильтр'})}
     ${compactButton({kind:'sort',data:'data-delivery-log-sort title="Сортировка" aria-haspopup="dialog" aria-pressed="false"',aria:'Сортировка'})}
   </form>`;
 }
 
-const FILTER_KEYS=['client','eventType','dateFrom','dateTo','channel','status'];
+const FILTER_KEYS=['client','eventType','period','dateFrom','dateTo','channel','status'];
 const hasDeliveryFilters=state=>FILTER_KEYS.some(name=>Boolean(state[name]));
 // Date controls use local calendar days. API boundaries are UTC and exclusive at the end.
 export function deliveryReportFilters(state) {
-  const {client='',eventType='',dateFrom='',dateTo='',channel='',status='',sort='newest'}=state;
+  const {client='',eventType='',period='',channel='',status='',sort='newest'}=state;
+  let {dateFrom='',dateTo=''}=state;
   const boundary=(day,end=false)=>{
     if(!day)return '';
     const date=new Date(day+'T00:00:00');
     if(end)date.setDate(date.getDate()+1);
     return date.toISOString();
   };
+  if(period==='recent'){
+    const start=new Date();
+    start.setHours(0,0,0,0);start.setDate(start.getDate()-29);
+    return {client:client.trim(),eventType,dateFrom:start.toISOString(),dateTo:'',channel,status,sort};
+  }
   return {client:client.trim(),eventType,dateFrom:boundary(dateFrom),dateTo:boundary(dateTo,true),channel,status,sort};
 }
-function openDeliveryFilters(anchor,state,refresh,eventOptions) {
+// The standard contact picker uses canonical Professional contacts. Historical
+// report contacts augment it without extra requests, and custom search is still
+// sent to Core so unseen pages and older recipients remain discoverable.
+function deliveryClientOptions(rows) {
+  const values=new Map();
+  const normalizeContact=value=>{
+    const text=String(value||'').trim();
+    if(/^[+\d\s().-]+$/.test(text)){
+      const digits=text.replace(/\D/g,'');
+      if(digits.length>=10)return digits.length===11 && digits[0]==='8' ? '7'+digits.slice(1) : digits;
+    }
+    return text.toLowerCase();
+  };
+  const contactOwners=new Map();
+  const add=({label,value,meta=''})=>{
+    const key=normalizeContact(value);
+    if(key && label && !values.has(key))values.set(key,{value,label,meta});
+  };
+  for(const person of getPeople()){
+    const display=personDisplay(person);
+    const code=display.uei && display.uei!=='0000' ? display.uei : '';
+    const phone=String(person.phones?.[0] || person.phone || '').replace(/\D/g,'');
+    const label=[code,display.name].filter(Boolean).join(' ');
+    const value=code ? label : phone.length>=10 ? phone : display.name==='Без имени' ? '' : display.name;
+    add({value,label,meta:display.phone});
+    for(const contact of [...(person.phones||[]),...(person.emails||[])]){
+      const key=normalizeContact(contact);
+      if(!key)continue;
+      if(contactOwners.has(key) && contactOwners.get(key)!==value)contactOwners.set(key,'');
+      else if(!contactOwners.has(key))contactOwners.set(key,value);
+    }
+  }
+  for(const row of rows){
+    const contact=clientContact(row);
+    const label=clientTitle(row);
+    const code=String(row.recipientCode||'').trim();
+    const actualContacts=[contact,...(row.deliveries||[]).map(attempt=>attempt.recipientContact)].map(normalizeContact);
+    // Only collapse into a known contact when a resolved row has the same
+    // unique stored contact; never merge different clients by display name.
+    const known=row.recipientResolved!==false ? [...new Set(actualContacts.map(key=>contactOwners.get(key)).filter(Boolean))] : [];
+    if(!code && known.length===1 && values.has(normalizeContact(known[0])))continue;
+    const phone=actualContacts.find(value=>/^\d{10,15}$/.test(value));
+    const value=code && row.recipientResolved!==false ? label : phone || (contact!=='—' ? contact : row.recipientResolved!==false ? clientName(row) : '');
+    if(label!=='Не определён' || contact!=='—')add({value,label,meta:contact==='—'?'':contact});
+  }
+  return [{value:'',label:'Все клиенты'},...Array.from(values.values()).sort((a,b)=>a.label.localeCompare(b.label,'ru',{numeric:true}))];
+}
+function openDeliveryFilters(anchor,state,refresh,eventOptions,rows) {
+  const draft={...state};
+  const clients=deliveryClientOptions(rows);
   const fields = () => '<div class="form-grid">'
-    +(eventOptions ? field({label:'Клиент',name:'client',value:state.client,placeholder:'Имя, код или контакт',maxlength:100,autocomplete:'off'})
-    +field({label:'С даты',name:'dateFrom',type:'date',value:state.dateFrom,max:state.dateTo})
-    +field({label:'По дату',name:'dateTo',type:'date',value:state.dateTo,min:state.dateFrom})
-    +select({label:'Уведомление',name:'eventType',value:state.eventType,options:[{value:'',label:'Все уведомления'},...eventOptions],searchable:true}) : '')
-    +select({label:'Канал',name:'channel',value:state.channel,options:options(CHANNELS,'Все каналы')})
-    +select({label:'Статус',name:'status',value:state.status,options:options(STATUSES,'Все статусы')})
+    +(eventOptions ? select({label:'Клиент',name:'client',value:draft.client,options:clients,searchable:true,allowCustom:true,placeholder:'Имя, код или контакт'})
+    +select({label:'Уведомление',name:'eventType',value:draft.eventType,options:[{value:'',label:'Все уведомления'},...eventOptions],searchable:true}) : '')
+    +select({label:'Канал',name:'channel',value:draft.channel,options:options(CHANNELS,'Все каналы')})
+    +select({label:'Статус',name:'status',value:draft.status,options:options(STATUSES,'Все статусы')})
+    +(eventOptions ? select({label:'Период',name:'period',value:draft.period,options:[
+      {value:'',label:'За всё время'},
+      {value:'recent',label:'Последние 30 дней и будущие'},
+      {value:'range',label:'Выбрать даты'},
+    ]})
+    +'<div class="form-grid form-grid--two" data-delivery-filter-date-range'+(draft.period==='range'?'':' hidden')+'>'
+    +datePicker({name:'dateFrom',value:draft.dateFrom,placeholder:'С даты',anchored:true,allowClear:true,modalSurface:'app'})
+    +datePicker({name:'dateTo',value:draft.dateTo,placeholder:'По дату',anchored:true,allowClear:true,modalSurface:'app'})
+    +'</div>' : '')
     +'</div>';
   const popup=mountModal(anchor,modal('<div data-delivery-filter-fields>'+fields()+'</div>'
-    +'<div class="modal-actions" data-people-filter-actions'+(hasDeliveryFilters(state) ? '' : ' hidden')+'>'
+    +'<p class="form-error" data-delivery-filter-period-error hidden></p>'
+    +'<div class="modal-actions" data-people-filter-actions'+(hasDeliveryFilters(draft) ? '' : ' hidden')+'>'
     +button('Сбросить',{variant:'secondary',data:'data-people-filter-action data-delivery-filter-reset'})+'</div>',
     {title:'Фильтр',variant:'x',surface:'app',className:'people-action-popup people-filter-popup'}));
   if(!popup)return;
+  const host=popup.querySelector('[data-delivery-filter-fields]');
   const actions=popup.querySelector('[data-people-filter-actions]');
+  const error=popup.querySelector('[data-delivery-filter-period-error]');
+  initDatePickers(host);
   popup.addEventListener('change',event=>{
     const name=event.target?.name;
     if(!FILTER_KEYS.includes(name))return;
-    state[name]=event.target.value;
-    if(name==='dateFrom' || name==='dateTo'){
-      const from=popup.querySelector('[name="dateFrom"]'),to=popup.querySelector('[name="dateTo"]');
-      if(state.dateFrom && state.dateTo && state.dateFrom>state.dateTo){
-        const other=name==='dateFrom'?'dateTo':'dateFrom';
-        state[other]=state[name];
-        popup.querySelector('[name="'+other+'"]').value=state[name];
-      }
-      from.max=state.dateTo;to.min=state.dateFrom;
+    draft[name]=String(event.target.value||'');
+    if(name==='period'){
+      if(draft.period!=='range')draft.dateFrom=draft.dateTo='';
+      host.innerHTML=fields();
+      initDatePickers(host);
     }
-    actions.hidden=!hasDeliveryFilters(state);
+    actions.hidden=!hasDeliveryFilters(draft);
+    const invalid=Boolean(draft.dateFrom && draft.dateTo && draft.dateFrom>draft.dateTo);
+    error.hidden=!invalid;
+    error.textContent=invalid?'Начальная дата позже конечной.':'';
+    if(invalid)return;
+    for(const key of FILTER_KEYS)state[key]=draft[key];
     refresh();
   });
   popup.querySelector('[data-delivery-filter-reset]').addEventListener('click',()=>{
-    for(const name of FILTER_KEYS)state[name]='';
-    popup.querySelector('[data-delivery-filter-fields]').innerHTML=fields();
+    for(const name of FILTER_KEYS)state[name]=draft[name]='';
+    host.innerHTML=fields();
+    initDatePickers(host);
+    error.hidden=true;error.textContent='';
     actions.hidden=true;refresh();
   });
 }
@@ -273,7 +344,7 @@ export function openDeliveryReport() {
   const sortControl=layer.querySelector('[data-delivery-log-sort]');
   const table=layer.querySelector('[data-delivery-log-table]');
   const status=layer.querySelector('[data-delivery-log-status]');
-  const state={client:'',eventType:'',dateFrom:'',dateTo:'',channel:'',status:'',sort:'newest'};
+  const state={client:'',eventType:'',period:'',dateFrom:'',dateTo:'',channel:'',status:'',sort:'newest'};
   let eventOptions=null;
   let rows=[], cursor='', request=0, pending=false, changeTimer=0, pageFailed=false;
   const scrollBody=layer.querySelector('[data-v2-q-body]');
@@ -357,7 +428,7 @@ export function openDeliveryReport() {
     changeTimer=setTimeout(refresh,250);
   });
   form.addEventListener('submit',event=>{event.preventDefault();refresh();});
-  filterControl.addEventListener('click',()=>openDeliveryFilters(filterControl,state,refresh,eventOptions));
+  filterControl.addEventListener('click',()=>openDeliveryFilters(filterControl,state,refresh,eventOptions,rows));
   sortControl.addEventListener('click',()=>openDeliverySort(sortControl,state,refresh));
   refresh();
   return layer;
