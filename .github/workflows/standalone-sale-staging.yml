@@ -36,9 +36,9 @@ jobs:
           export PROFESSIONAL_PAYMENT_TEST_ROOT="$GITHUB_WORKSPACE"
           core="$RUNNER_TEMP/standalone-sale-core"
           git init -q "$core"
-          git -C "$core" fetch --no-tags --depth=1 https://github.com/co-va/core.git 59bc781b86fe0b6ac16152d9422bcbb839c21de0
+          git -C "$core" fetch --no-tags --depth=1 https://github.com/co-va/core.git ee587382d9664409ab340f1e4089c6f0d2a19371
           git -C "$core" checkout --detach -q FETCH_HEAD
-          test "$(git -C "$core" rev-parse HEAD)" = "59bc781b86fe0b6ac16152d9422bcbb839c21de0"
+          test "$(git -C "$core" rev-parse HEAD)" = "ee587382d9664409ab340f1e4089c6f0d2a19371"
           cd "$core"
           npm install --prefix server
           (cd server && npm run prisma:generate && npm run build)
