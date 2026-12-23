@@ -4699,26 +4699,21 @@ try {
   const personalTools=personalQ.locator('[data-personal-account-desktop-tools]');
   await personalTools.waitFor({timeout:10000});
   assert.equal(await personalQ.locator('[data-v2-q-header] .v2-q-title').textContent(),'Личный счёт','Desktop account heading does not duplicate the client name');
-  for(const selector of ['[data-personal-account-fund]','[data-personal-account-limit]']) assert.equal(await personalTools.locator(selector).count(),1);
-  assert.equal(await personalQ.locator('[data-desktop-q-secondary-tools] [data-personal-account-q-visible]').count(),1,'Visibility on second row');
-  assert.equal(await personalQ.locator('[data-personal-account-info]').count(),1,'One help button in account Q');
+  const accountHeading=personalQ.locator('.desktop-q-heading');
   const helpButton=personalTools.locator('[data-personal-account-info]');
-  assert.equal(await helpButton.count(),1,'Help is a direct Q tool alongside settings');
-  assert.ok(await helpButton.evaluate(node=>{const a=node.getBoundingClientRect();const b=node.parentElement.querySelector('[data-personal-account-limit]').getBoundingClientRect();return a.right<=b.left && Math.abs((a.top+a.height/2)-(b.top+b.height/2))<2;}),'Help and settings in the same row');
-  const compactTools=await personalTools.evaluate(row=>['[data-personal-account-info]','[data-personal-account-limit]'].map(selector=>{const el=row.querySelector(selector);const rect=el.getBoundingClientRect();const style=getComputedStyle(el);return {width:rect.width,height:rect.height,border:style.borderTopWidth,background:style.backgroundColor,color:style.color};}));
-  for(const tool of compactTools){assert.ok(Math.abs(tool.width-28)<0.1,'Q compact width');assert.ok(Math.abs(tool.height-28)<0.1,'Q compact height');assert.equal(tool.border,'0px','Unframed Q icon');assert.equal(tool.background,'rgba(0, 0, 0, 0)','Transparent Q icon');}
-  for(const key of ['width','height'])assert.ok(Math.abs(compactTools[0][key]-compactTools[1][key])<0.1,'Help and settings share '+key);
-  for(const key of ['border','background','color'])assert.equal(compactTools[0][key],compactTools[1][key],'Help and settings share '+key);
-  const glyphs=await personalTools.evaluate(row=>['[data-personal-account-info]','[data-personal-account-limit]'].map(selector=>{const el=row.querySelector(selector);const glyph=el.firstElementChild;const a=el.getBoundingClientRect();const b=glyph.getBoundingClientRect();const s=getComputedStyle(glyph);return {width:b.width,height:b.height,dx:(b.left+b.width/2)-(a.left+a.width/2),dy:(b.top+b.height/2)-(a.top+a.height/2),border:parseFloat(s.borderTopWidth),radius:parseFloat(s.borderTopLeftRadius),color:s.color};}));
-  assert.ok(Math.abs(glyphs[0].width-20)<0.1,'Info outline matches visible gear contour: width, subpixel tolerance');
-  assert.ok(Math.abs(glyphs[0].height-20)<0.1,'Info outline matches visible gear contour: height, subpixel tolerance');
-  assert.ok(Math.abs(glyphs[1].width-23)<0.1,'Existing gear SVG viewport unchanged: width, subpixel tolerance');
-  assert.ok(Math.abs(glyphs[1].height-23)<0.1,'Existing gear SVG viewport unchanged: height, subpixel tolerance');
-  for(const glyph of glyphs)assert.ok(Math.abs(glyph.dx)<1&&Math.abs(glyph.dy)<1,'Centered glyph');
-  assert.ok(glyphs[0].border>0&&glyphs[0].radius>0,'Info rounded outline');
-  assert.equal(glyphs[0].color,glyphs[1].color,'Matching glyph color');
-  const centerY=await personalTools.evaluate(row=>['[data-personal-account-info] > .small-action-button__info','[data-personal-account-limit] > svg','[data-personal-account-fund]'].map(selector=>{const r=row.querySelector(selector).getBoundingClientRect();return r.top+r.height/2;}));
-  assert.ok(Math.max(...centerY)-Math.min(...centerY)<0.5,'Info, gear and top-up share one horizontal center axis');
+  assert.equal(await helpButton.count(),1,'One help symbol in action row');
+  assert.equal(await accountHeading.locator('[data-personal-account-fund]').count(),1,'Top-up in title row');
+  assert.equal(await personalTools.locator('[data-personal-account-q-visible]').count(),1,'Visibility in action row');
+  assert.equal(await personalTools.locator('[data-personal-account-limit] svg circle').count(),3,'Standard ellipsis glyph');
+  assert.equal(await helpButton.evaluate(node=>getComputedStyle(node).borderTopWidth),'0px','Unframed information symbol');
+  assert.equal(await helpButton.evaluate(node=>getComputedStyle(node).backgroundColor),'rgba(0, 0, 0, 0)');
+  assert.ok(await personalTools.evaluate(row=>{
+    const v=row.querySelector('.ui-compact-check').getBoundingClientRect();
+    const i=row.querySelector('[data-personal-account-info]').getBoundingClientRect();
+    const m=row.querySelector('[data-personal-account-limit]').getBoundingClientRect();
+    const r=row.getBoundingClientRect();
+    return Math.abs(v.left-r.left)<2&&v.right<=i.left&&i.right<=m.left&&Math.abs(m.right-r.right)<2&&Math.abs((v.top+v.bottom)-(m.top+m.bottom))<2&&Math.abs((i.top+i.bottom)-(m.top+m.bottom))<2;
+  }),'Checkbox left, i and ellipsis right, same row');
   await helpButton.click();
   const accountHelp=page.getByRole('dialog',{name:'Как работает Личный счёт',exact:true});
   await accountHelp.waitFor({timeout:10000});
@@ -4730,8 +4725,7 @@ try {
   await accountHelp.getByRole('button',{name:'Закрыть'}).click();
   await accountHelp.waitFor({state:'detached'});
   assert.equal(await personalQ.isVisible(),true,'Closing help preserves account Q');
-  assert.equal(await personalTools.locator('[data-personal-account-limit]').evaluate(node=>getComputedStyle(node).borderTopWidth),'0px','Unframed shared settings icon');
-  assert.ok(await personalTools.locator('[data-personal-account-limit]').evaluate(node=>node.getBoundingClientRect().left<node.parentElement.querySelector('[data-personal-account-fund]').getBoundingClientRect().left));
+  assert.ok(await personalTools.locator('[data-personal-account-limit]').evaluate(node=>parseFloat(getComputedStyle(node).borderTopWidth)>0),'Standard outline menu');
   assert.equal(await personalTools.locator('[data-personal-account-withdraw]').count(),0,'Refund never in header');
   assert.equal(await personalQ.locator('[data-personal-account-withdraw]').count(),0,'Zero balance has no refund action');
   assert.equal(await personalQ.locator('[data-personal-account-summary]').count(),1,'Saved visual card in account Q');
@@ -4746,7 +4740,7 @@ try {
   const accountSettings=page.locator('[data-personal-account-settings-form]');
   assert.equal(await accountSettings.locator('[data-personal-account-info]').count(),0,'No help hidden inside settings');
   await page.locator('[data-personal-account-settings-form]').evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
-  await personalTools.locator('[data-personal-account-fund]').click();
+  await accountHeading.locator('[data-personal-account-fund]').click();
   await page.locator('[data-personal-account-money-form]').waitFor({timeout:10000});
   await page.locator('[data-personal-account-money-form]').evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await personalQ.locator('[data-v2-q-close]').click();
@@ -6869,21 +6863,33 @@ try {
   assert.equal(await accountHeader.getAttribute('data-smoke-initial-heading'),'','The original title node remains in place');
   assert.ok(Math.abs((await headingOffset())-loadingHeadingOffset)<2,'Title does not move after the account response');
   console.log('PASS: Personal account starts with the final title in the Back row while the request is held');
-  const accountRows=await accountDetail.evaluate(q=>{
-    const rect=selector=>q.querySelector(selector)?.getBoundingClientRect().toJSON();
-    return {back:rect('[data-v2-z-dismiss]'),title:rect('.v2-q-title'),
-      tools:rect('[data-q-primary-leading]'),help:rect('[data-personal-account-info]'),
-      limit:rect('[data-personal-account-limit]'),fund:rect('[data-personal-account-fund]'),
-      visibility:rect('[data-personal-account-q-visible]'),card:rect('[data-personal-account-summary]')};
-  });
   assert.equal(await accountDetail.locator('[data-v2-q-header] .v2-q-title').textContent(),'Личный счёт','Mobile account heading does not duplicate the client name');
   assert.equal(await accountDetail.locator('[data-personal-account-actions]').count(),0,'No floating account triangle on Mobile');
   assert.equal(await accountDetail.locator('[data-personal-account-withdraw]').count(),0,'Debt alone cannot be withdrawn');
-  const {back:paBack,title:paTitle,tools:paTools,help:paHelp,limit:paLimit,fund:paFund,visibility:paVisible,card:paCard}=accountRows;
-  assert.ok(Math.abs((paBack.top+paBack.bottom)-(paTitle.top+paTitle.bottom))<12 &&
-    paTools.top>=Math.max(paTitle.bottom,paBack.bottom) && paHelp.right<=paLimit.left && paLimit.right<paFund.left &&
-    Math.abs(paFund.right-paTools.right)<2 && paVisible.top>=paTools.bottom && paCard.top>=paVisible.bottom,
-    'Mobile personal account uses title with Back, help/settings/fund on row two and visibility on row three: '+JSON.stringify(accountRows));
+  const accountViewport=page.viewportSize();
+  for(const viewport of [{width:320,height:568},{width:375,height:667},{width:390,height:844}]){
+    await page.setViewportSize(viewport);
+    const rows=await accountDetail.evaluate(q=>{
+      const rect=selector=>q.querySelector(selector)?.getBoundingClientRect().toJSON();
+      const info=q.querySelector('[data-personal-account-info]');
+      const menu=q.querySelector('[data-personal-account-limit]');
+      return {back:rect('[data-v2-z-dismiss]'),title:rect('.v2-q-title'),heading:rect('.desktop-q-heading'),
+        tools:rect('[data-personal-account-desktop-tools]'),help:rect('[data-personal-account-info]'),
+        limit:rect('[data-personal-account-limit]'),fund:rect('[data-personal-account-fund]'),
+        visibility:rect('[data-personal-account-desktop-tools] .ui-compact-check'),card:rect('[data-personal-account-summary]'),
+        infoBorder:getComputedStyle(info).borderTopWidth,infoBg:getComputedStyle(info).backgroundColor,
+        dots:menu.querySelectorAll('svg circle').length, menuBorder:parseFloat(getComputedStyle(menu).borderTopWidth)};
+    });
+    const {back,title,heading,tools,help,limit,fund,visibility,card}=rows;
+    const center=r=>(r.top+r.bottom)/2;
+    assert.ok(Math.max(...[back,title,fund].map(center))-Math.min(...[back,title,fund].map(center))<3 &&
+      title.right<=fund.left+1 && Math.abs(fund.right-heading.right)<2 &&
+      Math.max(...[visibility,help,limit].map(center))-Math.min(...[visibility,help,limit].map(center))<2 && visibility.right<=help.left+1 && help.right<=limit.left+1 && Math.abs(visibility.left-tools.left)<2 && Math.abs(limit.right-tools.right)<2 &&
+      tools.top>=fund.bottom && card.top>=tools.bottom,
+      'Mobile title and top-up, checkbox left and info/ellipsis right in second row: '+JSON.stringify(rows));
+    assert.equal(rows.infoBorder,'0px');assert.equal(rows.infoBg,'rgba(0, 0, 0, 0)');assert.equal(rows.dots,3);assert.ok(rows.menuBorder>0);
+  }
+  await page.setViewportSize(accountViewport);
   await accountDetail.locator('[data-personal-account-fund]').click();
   const fundAccountX=page.getByRole('dialog',{name:'Пополнить Личный счёт',exact:true});
   await fundAccountX.locator('[data-personal-account-money-form]').waitFor({state:'visible'});

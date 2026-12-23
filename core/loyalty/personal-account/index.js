@@ -1,4 +1,4 @@
-import { VIEW_ICON } from '../../../ui/buttons/index.js';
+import { OPERATIONS_MENU_ICON, VIEW_ICON } from '../../../ui/buttons/index.js';
 import {
   actionBlock,
   button,
@@ -499,8 +499,8 @@ function bindAccountVisibility(control, person, onSaved = () => {}) {
   });
 }
 
-function personalAccountInfoButton({ desktop = false } = {}) {
-  return compactButton({ kind: 'info', className: desktop ? 'desktop-q-action-slot desktop-q-leading-icon' : '', data: 'data-personal-account-info', aria: 'Как работает Личный счёт' });
+function personalAccountInfoButton() {
+  return compactButton({ kind: 'info', data: 'data-personal-account-info', aria: 'Как работает Личный счёт' });
 }
 
 function openPersonalAccountInfo(root) {
@@ -536,21 +536,19 @@ function bindAccountTools(layer, person, account, refresh, { loading = false } =
     heading.className = 'desktop-q-heading';
     title.replaceWith(heading);
     heading.append(title);
-    header.insertAdjacentHTML('beforeend', `
-      <div class="desktop-q-toolbar" data-personal-account-desktop-tools data-q-primary-leading data-v2-layer-gesture-ignore></div>
-      <div class="desktop-q-toolbar" data-desktop-q-secondary-tools data-personal-account-secondary-tools data-v2-layer-gesture-ignore></div>`);
+    header.insertAdjacentHTML('beforeend', `<div class="desktop-q-toolbar" data-personal-account-desktop-tools data-v2-layer-gesture-ignore></div>`);
   }
   if (loading) return;
+  const heading = header.querySelector('.desktop-q-heading');
+  if (!heading.querySelector('[data-personal-account-fund]')) heading.insertAdjacentHTML('beforeend', button('Пополнить', { className: 'ui-button--content-width', data: 'data-personal-account-fund' }));
   header.querySelector('[data-personal-account-desktop-tools]').innerHTML = [
-    personalAccountInfoButton({ desktop: true }),
-    compactButton({ kind: 'settings', className: 'desktop-q-action-slot desktop-q-leading-icon', data: 'data-personal-account-limit title="Лимит оплаты"', aria: 'Лимит оплаты' }),
-    button('Пополнить', { className: 'desktop-q-action-slot desktop-q-h-action', data: 'data-personal-account-fund' }),
+    compactCheck({ label: 'Показать', checked: account?.visibleToEndUser !== false, data: 'data-personal-account-q-visible', aria: 'Показать карту клиенту' }),
+    personalAccountInfoButton(),
+    button(OPERATIONS_MENU_ICON, { variant: 'secondary', className: 'desktop-q-action-slot', data: 'data-personal-account-limit title="Лимит оплаты"', aria: 'Лимит оплаты' }),
   ].join('');
-  header.querySelector('[data-personal-account-secondary-tools]').innerHTML =
-    compactCheck({ label: 'Показать', checked: account?.visibleToEndUser !== false, data: 'data-personal-account-q-visible', aria: 'Показать карту клиенту' });
   header.querySelector('[data-personal-account-info]')?.addEventListener('click', () => openPersonalAccountInfo(layer));
   bindAccountVisibility(header.querySelector('[data-personal-account-q-visible]'), person, refresh);
-  header.querySelector('[data-personal-account-fund]')?.addEventListener('click', () => openMoneyX(layer, person, account, 'fund', refresh, { desktop: true }));
+  heading.querySelector('[data-personal-account-fund]').onclick = () => openMoneyX(layer, person, account, 'fund', refresh, { desktop: true });
   header.querySelector('[data-personal-account-limit]')?.addEventListener('click', () => openSettingsX(layer, person, account, refresh, { desktop: true }));
 }
 
