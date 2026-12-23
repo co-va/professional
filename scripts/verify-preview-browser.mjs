@@ -6939,9 +6939,17 @@ try {
   assert.equal(await accountFundForm.locator('button[type="submit"]').isVisible(),false,'Empty funding form has no action');
   await accountFundForm.locator('[name="amount"]').fill('125');
   assert.equal(await accountFundForm.locator('button[type="submit"]').isVisible(),false,'Funding still needs wallet');
+  let selectedAccountWalletId='';
   const selectAccountWallet=async form=>{
     await form.locator('.ui-select').filter({has:page.locator('[name="walletId"]')}).locator('[data-ui-select-trigger]').click();
-    await page.locator('[data-ui-select-option][data-value="smoke-wallet-0"]').click();
+    const available=page.locator('[data-ui-select-option][data-value]:not([data-value=""]):visible');
+    await available.first().waitFor({state:'visible',timeout:5000});
+    if(!selectedAccountWalletId){
+      const ids=await available.evaluateAll(nodes=>nodes.map(node=>node.dataset.value));
+      selectedAccountWalletId=ids.includes('smoke-wallet-0')?'smoke-wallet-0':ids[0];
+    }
+    await page.locator('[data-ui-select-option][data-value="'+selectedAccountWalletId+'"]:visible').click();
+    assert.equal(await form.locator('[name="walletId"]').inputValue(),selectedAccountWalletId);
   };
   await selectAccountWallet(accountFundForm);
   await assertCompactAccountAction(accountFundForm);
@@ -7002,7 +7010,7 @@ try {
   await refundForm.locator('button[type="submit"]').click();
   await refundForm.waitFor({state:'detached'});
   assert.equal(journalAccountBalance,2400);
-  assert.deepEqual(journalAccountWrites.filter(x=>['fund','withdraw'].includes(x.operation)).map(x=>[x.operation,x.values.amount,x.values.walletId]),[['fund',125,'smoke-wallet-0'],['withdraw',125,'smoke-wallet-0']]);
+  assert.deepEqual(journalAccountWrites.filter(x=>['fund','withdraw'].includes(x.operation)).map(x=>[x.operation,x.values.amount,x.values.walletId]),[['fund',125,selectedAccountWalletId],['withdraw',125,selectedAccountWalletId]]);
   await accountDetail.evaluate(node=>node.v2Close?.());
   journalAccountDebt=750;
   await openPriceRecord();
@@ -7021,7 +7029,7 @@ try {
   await debtForm.locator('button[type="submit"]').click();
   await debtForm.waitFor({state:'detached'});
   assert.equal(journalAccountDebt,450);
-  assert.deepEqual(journalAccountWrites.filter(x=>x.operation==='settle').map(x=>[x.values.amount,x.values.walletId]),[[300,'smoke-wallet-0']]);
+  assert.deepEqual(journalAccountWrites.filter(x=>x.operation==='settle').map(x=>[x.values.amount,x.values.walletId]),[[300,selectedAccountWalletId]]);
   await accountDetail.evaluate(node=>node.v2Close?.());
   journalAccountDebt=0; journalAccountLimit=100;
   console.log('PASS: Personal-account editors show only compact right-aligned valid actions; exact limit, funding, refund and debt settlement writes');
