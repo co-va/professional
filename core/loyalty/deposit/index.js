@@ -1,6 +1,6 @@
 import { dataTable, setSharedActionVisible } from '../../../ui/page/page.js';
 import { DATA_EXCHANGE_ICON, VIEW_ICON, PROGRAM_DUPLICATE_ICON } from '../../../ui/buttons/index.js';
-import { moveDesktopQTool } from '../../../ui/v2/z-layout.js';
+import { moveDesktopQTool, moveQFooterEnd, placeQTitleWithBack } from '../../../ui/v2/z-layout.js';
 import { isV2DesktopWorkspace } from '../../../ui/v2/geometry.js';
 import { compactCheck } from '../../../ui/selection/check-list.js';
 import {
@@ -426,10 +426,10 @@ function issuedList(items = [], desktop = false, program = {}) {
     rightBottom: deposit?.status === 'active' && depositFundingProgress(deposit).fixed
       ? (depositFundingProgress(deposit).paid ? 'Оплачено' : 'К оплате ' + money(depositFundingProgress(deposit).due))
       : depositStatusLabel(deposit?.status),
-    interactive: true,
+    interactive: false,
     initial: '',
-    data: `data-deposit-instance="${escapeHtml(deposit.depositId)}"`,
-    aria: `Открыть депозит ${contactLabel(depositPerson(deposit))}`,
+    mainAction: { data: `data-deposit-instance="${escapeHtml(deposit.depositId)}"`, aria: `Открыть депозит ${contactLabel(depositPerson(deposit))}` },
+    selectionControl: compactCheck({ checked: effectiveDepositVisibility(deposit, program), data: `data-deposit-row-visible="${escapeHtml(deposit.depositId)}"`, aria: `Показать карту клиенту ${contactLabel(depositPerson(deposit))}` }),
   })));
 }
 
@@ -451,14 +451,27 @@ function openProgramCodeX(program, onSaved = () => {}, { desktop = false } = {})
   const current = programUei(program);
   const layer = mountModal(document.body, modal(`<form class="form-grid" data-deposit-code-form>
     ${ueiField({ value: current, required: true })}
-    ${button('Сохранить', { type: 'submit' })}
     <div class="form-error" data-deposit-code-error></div>
+    ${actionBlock(button('Сохранить', { type: 'submit', className: 'ui-button--content-width' }))}
   </form>`, { title: desktop ? 'Код программы' : 'UEI программы', variant: 'x', surface: 'app', className: desktop ? 'deposit-program-code-x' : '' }));
   if (!layer) return null;
   bindUeiInput(layer);
   const form = layer.querySelector('[data-deposit-code-form]');
+  const submit = form?.querySelector('[type="submit"]');
+  const actions = submit?.closest('.modal-actions');
+  const sync = () => {
+    const value = normalizeUEI(form?.elements.uei?.value);
+    const changed = Boolean(value && value !== '0000' && value !== current);
+    if (actions) actions.hidden = !changed;
+    if (submit) submit.disabled = !changed;
+    return changed;
+  };
+  form?.addEventListener('input', sync);
+  form?.addEventListener('change', sync);
+  sync();
   form?.addEventListener('submit', async (event) => {
     event.preventDefault();
+    if (!sync()) return;
     const errorNode = layer.querySelector('[data-deposit-code-error]');
     try {
       const value = ensureUeiAvailable(new FormData(form).get('uei'), current);
@@ -587,25 +600,32 @@ export async function openCreateProgramQ(root, onSaved = () => {}, sourceProgram
   initDepositProgramConstructor(layer);
   const form = layer.querySelector('[data-deposit-program-form]');
   const primary = layer.querySelector('[data-deposit-program-save]');
-  const actions = primary?.closest('.modal-actions');
   const desktop = moveDesktopQTool(primary);
+  if (!desktop) placeQTitleWithBack(layer);
+  const actions = desktop ? primary?.closest('.modal-actions') : moveQFooterEnd(primary);
   const signature = () => JSON.stringify(formObject(form));
   const baseline = signature();
   let saving = false;
   const syncDirty = () => {
     const changed = signature() !== baseline;
+    const values = formObject(form);
+    const ready = changed && Boolean(String(values.name || '').trim() && normalizeUEI(values.programUei) && normalizeUEI(values.programUei) !== '0000')
+      && (values.amountMode === 'free' || Number(values.amount) > 0)
+      && (values.termMode !== 'dated' || (values.termStartDate && values.termEndDate && values.termStartDate <= values.termEndDate))
+      && (values.benefitType === 'none' || Boolean(depositBenefit(values)));
     if (desktop) {
       setSharedActionVisible(actions, changed);
       setSharedProfilePrimary(primary, { visible: changed, label: 'Сохранить', disabled: saving });
-    } else if (primary) primary.disabled = saving;
-    return changed;
+    } else {
+      if (actions) actions.hidden = !ready;
+      if (primary) primary.disabled = saving || !ready;
+    }
+    return desktop ? changed : ready;
   };
-  if (desktop) {
-    form.addEventListener('input', syncDirty);
-    form.addEventListener('change', syncDirty);
-  }
+  form.addEventListener('input', syncDirty);
+  form.addEventListener('change', syncDirty);
   primary?.addEventListener('click', async () => {
-    if (saving || (desktop && !syncDirty())) return;
+    if (saving || !syncDirty()) return;
     const errorNode = layer.querySelector('[data-deposit-program-error]');
     const validationError = formValidationMessage(form);
     if (validationError) {
@@ -717,8 +737,23 @@ async function openFundQ(root, program, { person = null, onSaved = () => {} } = 
   initDatePickers(layer);
   const form = layer.querySelector('[data-deposit-fund-form]');
   const save = layer.querySelector('[data-deposit-fund-save]');
+  const desktop = isV2DesktopWorkspace(layer.closest('[data-v2-app]'));
+  if (!desktop) placeQTitleWithBack(layer);
+  const actions = desktop ? save?.closest('.modal-actions') : moveQFooterEnd(save);
+  let saving = false;
+  const syncReady = () => {
+    const values = formObject(form);
+    const ready = Boolean((selectedPerson || people.some(item => String(item?.key || item?.id || '') === String(values.personKey || ''))) &&
+      wallets.some(wallet => String(wallet.id) === String(values.walletId || '')) && Number(values.amount) > 0 && values.occurredAt);
+    if (actions) actions.hidden = !ready;
+    if (save) save.disabled = saving || !ready;
+    return ready;
+  };
+  form.addEventListener('input', syncReady);
+  form.addEventListener('change', syncReady);
+  syncReady();
   save?.addEventListener('click', async () => {
-    if(save.disabled)return;
+    if (saving || !syncReady()) return;
     const errorNode = layer.querySelector('[data-deposit-fund-error]');
     const validationError = formValidationMessage(form);
     if (validationError) {
@@ -733,7 +768,8 @@ async function openFundQ(root, program, { person = null, onSaved = () => {} } = 
       if (errorNode) errorNode.textContent = 'Укажите контакт, сумму и кошелёк';
       return;
     }
-    save.disabled=true;
+    saving = true;
+    syncReady();
     let committed=false;
     try {
       const display = personDisplay(owner);
@@ -756,7 +792,10 @@ async function openFundQ(root, program, { person = null, onSaved = () => {} } = 
       openNotice({ title: 'Депозит оформлен', message: message+(deposit.financeRefreshPending?' Данные кассы пока не обновились. Откройте кассу заново.':'') });
       await onSaved?.(deposit);
     } catch (error) {
-      if(!committed&&save.isConnected)save.disabled=false;
+      if (!committed && save.isConnected) {
+        saving = false;
+        syncReady();
+      }
       if (errorNode) errorNode.textContent = error instanceof Error ? error.message : 'Не удалось оформить депозит';
     }
   });
@@ -946,14 +985,19 @@ async function openWithdrawX(root, deposit, onSaved = () => {}) {
   return layer;
 }
 
-function programSettings(root, program, { person = null, rerender = async () => {}, onChanged = () => {}, desktop = false } = {}) {
+function programSettings(root, program, { person = null, rerender = async () => {}, onChanged = () => {}, desktop = false, issued = [] } = {}) {
   return {
     title: program.name || 'Депозит',
     checked: program?.showToAll !== false,
     onToggle: async (checked) => {
       await setProgramVisibility(program.id, checked);
+      // A master change applies to every issued card, including previous
+      // individual overrides. Null restores the program's canonical default.
+      const writes = await Promise.allSettled(issued.filter(deposit => typeof deposit.visibleToPersonOverride === 'boolean')
+        .map(deposit => updateDepositSettings(deposit.depositId, { visibleToPerson: null })));
       await rerender();
       await onChanged?.();
+      if (writes.some(result => result.status === 'rejected')) throw new Error('Не все карты обновлены. Проверьте флажки.');
       return checked;
     },
     actions: [
@@ -1251,7 +1295,7 @@ async function openProgramLayer(root, programId, { person = null, onChanged = ()
     }
     const desktop = isV2DesktopWorkspace(layer.closest('[data-v2-app]'));
     const visibility = new Map(issued.map(deposit => [String(deposit.depositId), effectiveDepositVisibility(deposit, program)]));
-    const settings = programSettings(layer, program, { person, rerender: render, onChanged, desktop });
+    const settings = programSettings(layer, program, { person, rerender: render, onChanged, desktop, issued });
     layer.innerHTML = page([
       depositHeaderContext({ title: program.name || 'Депозит' }),
       '<div class="ui-table-stack"><div class="ui-table-totals" data-table-totals-align="edges">'+
@@ -1270,21 +1314,32 @@ async function openProgramLayer(root, programId, { person = null, onChanged = ()
       const shown = [...visibility.values()].filter(Boolean).length;
       counter.textContent = `${total} / ${shown}`;
       counter.setAttribute('aria-label', `Оформлено депозитов: ${total}. Показано клиентам: ${shown}`);
+      const master = layer.querySelector('[data-deposit-program-visible]');
+      if (master) {
+        master.checked = total ? shown === total : settings.checked;
+        master.indeterminate = shown > 0 && shown < total;
+      }
     };
+    const controls = [...layer.querySelectorAll('[data-deposit-row-visible],[data-deposit-program-visible]')];
+    const withVisibilityWrite = async fn => {
+      controls.forEach(control => { control.disabled = true; });
+      try { return await fn(); }
+      finally { controls.forEach(control => { if (control.isConnected) control.disabled = false; }); }
+    };
+    const onToggle = settings.onToggle;
+    settings.onToggle = checked => withVisibilityWrite(() => onToggle(checked));
     updateCount();
     bindProgramTools(layer, program, settings, desktop);
-    if (desktop) {
-      layer.querySelectorAll('[data-deposit-row-visible]').forEach(control => {
-        bindProgramVisibility(control, async checked => {
-          const id = control.dataset.depositRowVisible;
-          const saved = await updateDepositSettings(id, { visibleToPerson: checked });
-          const resolved = saved ? effectiveDepositVisibility(saved, program) : checked;
-          visibility.set(id, resolved);
-          updateCount();
-          return resolved;
-        }, 'Настройки карты');
-      });
-    }
+    layer.querySelectorAll('[data-deposit-row-visible]').forEach(control => {
+      bindProgramVisibility(control, checked => withVisibilityWrite(async () => {
+        const id = control.dataset.depositRowVisible;
+        const saved = await updateDepositSettings(id, { visibleToPerson: checked });
+        const resolved = saved ? effectiveDepositVisibility(saved, program) : checked;
+        visibility.set(id, resolved);
+        updateCount();
+        return resolved;
+      }), 'Настройки карты');
+    });
     let openingDeposit = false;
     layer.querySelectorAll('[data-deposit-instance]').forEach((node) => {
       const open = async () => {

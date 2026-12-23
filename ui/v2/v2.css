@@ -2689,6 +2689,7 @@ html.keyboard-open{--ui-order-end-clearance:var(--v2-z-body-section-gap,20px)}
 .v2-app--workspace :is(.v2-layer--standard,.v2-z)>:is([data-q-footer-end],[data-z-footer-end]){flex:0 0 auto;display:grid;grid-template-columns:minmax(0,1fr);justify-items:end;align-items:center}
 .v2-app--workspace :is([data-q-footer-end],[data-z-footer-end])>:is([data-q-footer-end-action],[data-z-footer-end-action]){display:flex;justify-self:end;width:max-content;max-width:100%}
 .v2-app--workspace .v2-z>[data-z-footer-end]{margin-inline-end:var(--v2-z-viewport-overscan,0px)}
+.v2-app--workspace :is([data-q-footer-end],[data-z-footer-end])[hidden]{display:none!important}
 
 /* Optional compact action in the shared Q navigation row. */
 [data-v2-q-header]>[data-v2-q-navigation-action]{display:flex;align-items:center;justify-content:flex-end;min-width:0}

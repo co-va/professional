@@ -322,6 +322,28 @@ export function moveQFormSave(form, control) {
   return true;
 }
 
+// Move an existing single form action outside the scrolling Q body, using
+// the same end-aligned footer as the card detail. Keep native form ownership.
+export function moveQFooterEnd(control) {
+  const sheet = control?.closest('.v2-layer--standard');
+  const actions = control?.closest('.modal-actions');
+  if (!sheet || !actions || actions.children.length !== 1) return null;
+  const form = control.form;
+  if (form && control.type === 'submit') {
+    form.id ||= 'q-form-'+crypto.randomUUID();
+    control.setAttribute('form', form.id);
+  }
+  actions.classList.remove('profile-actions', 'modal-actions');
+  actions.setAttribute('data-q-footer-end', '');
+  const slot = actions.ownerDocument.createElement('div');
+  slot.setAttribute('data-q-footer-end-action', '');
+  slot.append(control);
+  actions.append(slot);
+  sheet.append(actions);
+  control.classList.add('ui-button--content-width');
+  return actions;
+}
+
 export function placeQTitleWithBack(layer) {
   const title = layer?.querySelector('[data-v2-q-header-content] > .v2-q-title');
   const sheet = title?.closest('.v2-layer--standard');

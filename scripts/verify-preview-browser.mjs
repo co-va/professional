@@ -330,7 +330,10 @@ try {
   let holdJournalAccount=null;
   let journalMorePrograms=false;
   let journalTestEventDeleted=false;
-  let journalTestPeople=[];
+  let journalTestPeople=[{key:'smoke-person',name:'Тестовый клиент',uei:'T001',phones:[]}];
+  let previewDepositPrograms=Array.from({length:4},(_,i)=>({id:'smoke-program-'+i,name:'Тестовый депозит '+(i+1),amount:10000,amountMode:'fixed',status:'active',termMode:'indefinite'}));
+  const previewIssuedDeposits=[{depositId:'smoke-issued-1',programId:'smoke-program-0',programName:'Тестовый депозит 1',person:{key:'smoke-person',name:'Тестовый клиент',uei:'T001'},status:'active',balance:10000,fundedAmount:10000,cardSequence:1,fundedAt:'2026-01-01T10:00:00Z',terms:{amount:10000,amountMode:'fixed',termMode:'indefinite'},history:[{operationId:'smoke-funding',kind:'deposit-funding',direction:'in',amount:10000,occurredAt:'2026-01-01T10:00:00Z',recordedAt:'2026-01-02T10:00:00Z',origin:'application',walletName:'Наличные',recordId:'smoke-record'}]},{depositId:'smoke-issued-debt',programId:'smoke-program-0',programName:'Тестовый депозит 1',person:{key:'smoke-debt-person',name:'Долг'},status:'active',balance:20000,fundedAmount:20000,cardSequence:2,fundedAt:'2025-01-01T10:00:00Z',terms:{amount:50000,amountMode:'fixed',termMode:'dated',termStartDate:'2025-01-01',termEndDate:'2099-12-31'},history:[]},{depositId:'smoke-issued-future',programId:'smoke-program-0',programName:'Тестовый депозит 1',person:{key:'smoke-future-person',name:'Будущая карта'},status:'active',balance:20000,fundedAmount:20000,cardSequence:3,fundedAt:'2025-01-01T10:00:00Z',terms:{amount:50000,amountMode:'fixed',termMode:'dated',termStartDate:'2099-01-01',termEndDate:'2099-12-31'},history:[]}];
+  let previewFundingWrite=null;
   let registrySource=null,registryOverride=null;
   const journalRegistry=()=>{
     if(registrySource!==journalTestPeople){registrySource=journalTestPeople;registryOverride=null;}
@@ -909,12 +912,22 @@ try {
         /^(?:\/api)?\/finance$/.test(url.pathname)?{articles:[],settlements:[],operations:[],ledger:[]}:
         url.pathname.endsWith('/auxiliary-state/wallets/recover')?{wallets:smokeWallets,recovered:[]}:
         url.pathname.endsWith('/auxiliary-state/finance')||url.pathname.endsWith('/auxiliary-state')?{wallets:smokeWallets,investments:[],loans:[]}:
-        url.pathname.endsWith('/auxiliary-state/loyalty')?{wallets:smokeWallets,depositPrograms:Array.from({length:4},(_,i)=>({id:'smoke-program-'+i,name:'Тестовый депозит '+(i+1),amount:10000,amountMode:'fixed',status:'active',termMode:'indefinite'}))}:
-        url.pathname.endsWith('/loyalty/deposits/smoke-issued-1/settings')?{...{depositId:'smoke-issued-1',programId:'smoke-program-0',programName:'Тестовый депозит 1',person:{key:'smoke-person',name:'Тестовый клиент',uei:'T001'},status:'active',balance:10000,fundedAmount:10000,cardSequence:1,fundedAt:'2026-01-01T10:00:00Z',terms:{amount:10000,amountMode:'fixed',termMode:'indefinite'},history:[{operationId:'smoke-funding',kind:'deposit-funding',direction:'in',amount:10000,occurredAt:'2026-01-01T10:00:00Z',recordedAt:'2026-01-02T10:00:00Z',origin:'application',walletName:'Наличные',recordId:'smoke-record'}]},visibleToPersonOverride:r.request().postDataJSON()?.visibleToPerson}:
+        url.pathname.endsWith('/auxiliary-state/loyalty')?{wallets:smokeWallets,depositPrograms:previewDepositPrograms}:
+        /\/loyalty\/deposits\/smoke-issued-[^/]+\/settings$/.test(url.pathname)?(()=>{
+          const item=previewIssuedDeposits.find(deposit=>deposit.depositId===url.pathname.split('/').at(-2));
+          item.visibleToPersonOverride=r.request().postDataJSON().visibleToPerson;
+          return item;
+        })():
         /\/loyalty\/deposits\/person\/[^/]+$/.test(url.pathname)?[]:
         /\/loyalty\/personal-accounts\/person\/[^/]+$/.test(url.pathname)?{personKey:decodeURIComponent(url.pathname.split('/').at(-1)),memberKeys:[],balance:0,debtTotal:0,movements:[],debts:[]}:
-        url.pathname.endsWith('/auxiliary-state/depositPrograms')?{depositPrograms:r.request().postDataJSON()?.value||[]}:
-        url.pathname.endsWith('/loyalty/deposits')?[{depositId:'smoke-issued-1',programId:'smoke-program-0',programName:'Тестовый депозит 1',person:{key:'smoke-person',name:'Тестовый клиент',uei:'T001'},status:'active',balance:10000,fundedAmount:10000,cardSequence:1,fundedAt:'2026-01-01T10:00:00Z',terms:{amount:10000,amountMode:'fixed',termMode:'indefinite'},history:[{operationId:'smoke-funding',kind:'deposit-funding',direction:'in',amount:10000,occurredAt:'2026-01-01T10:00:00Z',recordedAt:'2026-01-02T10:00:00Z',origin:'application',walletName:'Наличные',recordId:'smoke-record'}]},{depositId:'smoke-issued-debt',programId:'smoke-program-0',programName:'Тестовый депозит 1',person:{key:'smoke-debt-person',name:'Долг'},status:'active',balance:20000,fundedAmount:20000,cardSequence:2,fundedAt:'2025-01-01T10:00:00Z',terms:{amount:50000,amountMode:'fixed',termMode:'dated',termStartDate:'2025-01-01',termEndDate:'2099-12-31'},history:[]},{depositId:'smoke-issued-future',programId:'smoke-program-0',programName:'Тестовый депозит 1',person:{key:'smoke-future-person',name:'Будущая карта'},status:'active',balance:20000,fundedAmount:20000,cardSequence:3,fundedAt:'2025-01-01T10:00:00Z',terms:{amount:50000,amountMode:'fixed',termMode:'dated',termStartDate:'2099-01-01',termEndDate:'2099-12-31'},history:[]}]:
+        url.pathname.endsWith('/auxiliary-state/depositPrograms')?{depositPrograms:(previewDepositPrograms=r.request().postDataJSON()?.value||previewDepositPrograms)}:
+        url.pathname.endsWith('/loyalty/deposits/fund')&&r.request().method()==='POST'?(()=>{
+          previewFundingWrite=r.request().postDataJSON();
+          const item={depositId:'smoke-issued-new',programId:previewFundingWrite.programId,programName:'Тестовый депозит 1',person:previewFundingWrite.person,status:'active',balance:previewFundingWrite.amount,fundedAmount:previewFundingWrite.amount,cardSequence:4,fundedAt:previewFundingWrite.occurredAt,terms:{amount:10000,amountMode:'fixed',termMode:'indefinite'},history:[]};
+          previewIssuedDeposits.push(item);
+          return item;
+        })():
+        url.pathname.endsWith('/loyalty/deposits')?previewIssuedDeposits:
         url.pathname.endsWith('/loyalty/personal-accounts')?[{personKey:'smoke-person',hasActivity:true,balance:0,debtTotal:0,movements:[{id:'smoke-event',kind:'funding',amount:100,occurredAt:'2026-01-01T10:00:00Z'}],debts:[]}]:
         (url.pathname.endsWith('/business-state/journal') || (enableJournalList && (journalTestEvents.length || journalTestEventDeleted) && url.pathname.endsWith('/business-state')))?{records:previewRecords(),recordEvents:priceRecordEvents(),events:journalTestEvents,notes:journalTestNotes,people:journalTestPeople,uei:journalRegistry()}:
         url.pathname.endsWith('/business-state/operational')?{procedures:[{id:'smoke-movement-procedure',name:'Тестовая процедура'},...journalTestProcedures],days:journalDays}:
@@ -4462,13 +4475,81 @@ try {
     assert.equal(subtitle,0,'No issued deposits subtitle on phone');
   }
   console.log('PASS: Mobile deposit program has one compact header row and bottom-right delete at 320, 375 and 390 CSS pixels; no subtitle');
-  for(const [action,form] of [['code','[data-deposit-code-form]'],['copy','[data-deposit-program-form]'],['fund','[data-deposit-fund-form]']]) {
-    await programMobileTools.locator(`[data-deposit-program-action="${action}"]`).click();
-    const editor=page.locator(form);
-    await editor.waitFor({state:'visible'});
-    await editor.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
-    await editor.waitFor({state:'detached'});
+  const mobileVisibility=programDetail.locator('[data-deposit-row-visible]');
+  const master=programDetail.locator('[data-deposit-program-visible]');
+  assert.equal(await mobileVisibility.count(),3);
+  assert.equal(await master.isChecked(),true);
+  await mobileVisibility.first().uncheck();
+  await page.waitForFunction(()=>document.querySelector('[data-deposit-count]')?.textContent==='3 / 2');
+  assert.equal(await master.evaluate(node=>node.indeterminate),true);
+  assert.equal(await page.locator('.loyalty-deposit-instance-q').count(),0,'Visibility click does not open a deposit');
+  await master.check();
+  await page.waitForFunction(()=>document.querySelector('[data-deposit-count]')?.textContent==='3 / 3');
+  await master.uncheck();
+  await page.waitForFunction(()=>document.querySelector('[data-deposit-count]')?.textContent==='3 / 0');
+  await mobileVisibility.first().check();
+  await page.waitForFunction(()=>document.querySelector('[data-deposit-count]')?.textContent==='3 / 1');
+  await master.check();
+  await page.waitForFunction(()=>document.querySelector('[data-deposit-count]')?.textContent==='3 / 3');
+  assert.ok(previewIssuedDeposits.every(item=>item.visibleToPersonOverride==null),'Master restores default even after individual override');
+  console.log('PASS: Mobile individual visibility, mixed master, all/none and live counter are persisted without opening cards');
+
+  const assertDepositEditorFooter=async (form,action,title)=>{
+    const sheet=page.locator('.v2-layer--standard').filter({has:form});
+    await action.waitFor({state:'visible'});
+    const m=await sheet.evaluate(q=>{
+      const rect=selector=>q.querySelector(selector).getBoundingClientRect().toJSON();
+      return {title:q.querySelector('.v2-q-title').textContent,heading:rect('.v2-q-title'),back:rect('[data-v2-z-dismiss]'),footer:rect('[data-q-footer-end]'),button:rect('[data-q-footer-end] .ui-button'),body:rect('[data-v2-q-body]')};
+    });
+    const center=r=>(r.top+r.bottom)/2;
+    assert.equal(m.title,title);
+    assert.ok(Math.abs(center(m.heading)-center(m.back))<2&&m.heading.left>=m.back.right&&Math.abs(m.button.right-m.footer.right)<2&&m.button.width<m.footer.width/1.5&&Math.abs(m.footer.height-36)<0.1&&m.body.bottom<=m.footer.top+2,'Q heading beside Back, compact lower right action outside content: '+JSON.stringify(m));
+  };
+  await programMobileTools.locator('[data-deposit-program-action="code"]').click();
+  const codeForm=page.locator('[data-deposit-code-form]');
+  const codeSave=codeForm.locator('[type="submit"]');
+  await codeForm.waitFor({state:'visible'});
+  assert.equal(await codeSave.isVisible(),false,'Unchanged code has no Save');
+  await codeForm.locator('[name="uei"]').fill('P001');
+  await codeSave.waitFor({state:'visible'});
+  assert.ok(await codeSave.evaluate(node=>{const a=node.getBoundingClientRect(),b=node.closest('.modal-actions').getBoundingClientRect();return Math.abs(a.right-b.right)<2&&a.width<b.width/1.5;}),'X Save at bottom right');
+  await codeSave.click();
+  await codeForm.waitFor({state:'detached'});
+  await page.waitForFunction(()=>document.querySelector('[data-deposit-program-action="code"]')?.textContent==='P001');
+
+  await programMobileTools.locator('[data-deposit-program-action="copy"]').click();
+  const mobileCopy=page.locator('[data-deposit-program-form]');
+  const copySave=page.locator('[data-deposit-program-save]');
+  await mobileCopy.waitFor({state:'visible'});
+  assert.equal(await copySave.isVisible(),false,'Unchanged copy has no Save');
+  await mobileCopy.locator('[name="name"]').fill('Копия программы UI');
+  assert.equal(await copySave.isVisible(),false,'Copy with missing code has no Save');
+  await mobileCopy.locator('[name="programUei"]').fill('P002');
+  await assertDepositEditorFooter(mobileCopy,copySave,'Создать копию');
+  await copySave.click();
+  await mobileCopy.waitFor({state:'detached'});
+  assert.ok(previewDepositPrograms.some(program=>program.name==='Копия программы UI'),'Copy saved through actual form');
+
+  await programMobileTools.locator('[data-deposit-program-action="fund"]').click();
+  const mobileFund=page.locator('[data-deposit-fund-form]');
+  const fundSave=page.locator('[data-deposit-fund-save]');
+  await mobileFund.waitFor({state:'visible'});
+  assert.equal(await fundSave.isVisible(),false,'Missing contact and wallet: no Fund');
+  for(const [name,value] of [['personKey','smoke-person'],['walletId','smoke-wallet-0']]) {
+    await mobileFund.locator('.ui-select').filter({has:page.locator('[name="'+name+'"]')}).locator('[data-ui-select-trigger]').click();
+    await page.locator('[data-ui-select-option][data-value="'+value+'"]').click();
   }
+  await assertDepositEditorFooter(mobileFund,fundSave,'Оформить депозит');
+  await fundSave.click();
+  await mobileFund.waitFor({state:'detached'});
+  assert.equal(previewFundingWrite?.person?.key,'smoke-person');
+  assert.equal(previewFundingWrite?.walletId,'smoke-wallet-0');
+  assert.equal(previewFundingWrite?.amount,10000);
+  const fundedNotice=page.getByText('Депозит оформлен',{exact:true});
+  await fundedNotice.waitFor({state:'visible'});
+  await fundedNotice.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await page.waitForFunction(()=>document.querySelector('[data-deposit-count]')?.textContent==='4 / 4');
+  console.log('PASS: Mobile code, copy and funding: correct footer readiness and actual saved result');
   const mobileProgramDelete=programDetail.locator('[data-deposit-program-action="delete"]');
   assert.ok(await mobileProgramDelete.isVisible());
   assert.equal(await programMobileTools.locator('[data-deposit-program-action="delete"]').count(),0);
