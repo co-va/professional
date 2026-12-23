@@ -4395,7 +4395,7 @@ try {
   assert.equal(await programDelete.textContent(),'Удалить','Delete uses the approved text action');
   assert.equal(await programDetail.locator('[data-v2-z-header] [data-deposit-program-action="delete"]').count(),0,'No delete in the top toolbar');
   assert.equal(await programDetail.locator('[data-deposit-program-action="delete"]').getAttribute('aria-label'),'Удалить программу');
-  assert.equal(await programDetail.locator('.v2-section__title').evaluate(node=>getComputedStyle(node).color),await shell.locator('.v2-desktop-toolbar-context>span').first().evaluate(node=>getComputedStyle(node).color),'Section caption uses H secondary ink');
+  assert.equal(await programDetail.locator('.v2-section__title').count(),0,'No duplicate issued deposits subtitle');
   const issuedHeaders=programDetail.locator('.ui-data-table th');
   assert.ok(await issuedHeaders.count(),'Synthetic issued deposit table exists');
   assert.equal(await issuedHeaders.first().evaluate(node=>getComputedStyle(node).backgroundColor),'rgb(224, 214, 214)');
@@ -4439,6 +4439,28 @@ try {
     assert.deepEqual(await control.evaluate(node=>[node.getBoundingClientRect().width,node.getBoundingClientRect().height]),[36,36]);
   }
   assert.ok(await programMobileTools.locator('[data-deposit-program-visible]').isVisible());
+  for(const viewport of [{width:320,height:568},{width:375,height:667},{width:390,height:844}]) {
+    await page.setViewportSize(viewport);
+    const geometry=await programDetail.evaluate(z=>{
+      const rect=selector=>z.querySelector(selector).getBoundingClientRect().toJSON();
+      const code=z.querySelector('[data-deposit-program-action="code"]');
+      const style=getComputedStyle(code), range=document.createRange();
+      range.selectNodeContents(code);
+      const naturalWidth=range.getBoundingClientRect().width+parseFloat(style.paddingLeft)+parseFloat(style.paddingRight)+parseFloat(style.borderLeftWidth)+parseFloat(style.borderRightWidth);
+      return {back:rect('[data-v2-z-dismiss]'),copy:rect('[data-deposit-program-action="copy"]'),code:rect('[data-deposit-program-action="code"]'),fund:rect('[data-deposit-program-action="fund"]'),remove:rect('[data-deposit-program-action="delete"]'),footer:rect('[data-z-footer-end]'),body:rect('[data-v2-z-body]'),layer:z.getBoundingClientRect().toJSON(),naturalWidth,subtitle:z.querySelectorAll('.v2-section__title').length};
+    });
+    const center=rect=>(rect.top+rect.bottom)/2;
+    const {back,copy,code,fund,remove,footer,body,layer,naturalWidth,subtitle}=geometry;
+    assert.ok(Math.max(...[back,copy,code,fund].map(center))-Math.min(...[back,copy,code,fund].map(center))<2 &&
+      back.right<=copy.left&&copy.right<=code.left&&code.right<=fund.left&&
+      Math.abs(code.width-naturalWidth)<2&&code.height===36&&copy.width===36&&fund.width===36,
+      'Mobile program: Back, copy, natural-width code and add on exactly one axis at '+viewport.width+': '+JSON.stringify(geometry));
+    assert.ok(Math.abs(remove.right-footer.right)<2&&Math.abs(remove.right-body.right)<2&&
+      remove.width<footer.width&&body.bottom<=footer.top+2&&Math.abs(layer.bottom-footer.bottom-parseFloat(await programDetail.evaluate(z=>getComputedStyle(z).paddingBottom)))<2,
+      'Mobile program: separate bottom-right delete aligned to body at '+viewport.width+': '+JSON.stringify(geometry));
+    assert.equal(subtitle,0,'No issued deposits subtitle on phone');
+  }
+  console.log('PASS: Mobile deposit program has one compact header row and bottom-right delete at 320, 375 and 390 CSS pixels; no subtitle');
   for(const [action,form] of [['code','[data-deposit-code-form]'],['copy','[data-deposit-program-form]'],['fund','[data-deposit-fund-form]']]) {
     await programMobileTools.locator(`[data-deposit-program-action="${action}"]`).click();
     const editor=page.locator(form);

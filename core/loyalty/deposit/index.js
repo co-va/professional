@@ -1007,7 +1007,7 @@ function bindProgramTools(layer, program, settings, desktop) {
   const toolsMarkup = `<div class="${desktop?'v2-desktop-tool-row':'ui-header-action-stack'}" data-deposit-program-toolbar>
     <div class="${desktop?'v2-desktop-tool-actions':'ui-header-actions'}">
       ${button(PROGRAM_DUPLICATE_ICON, { variant: 'secondary', className: 'v2-desktop-tool-icon v2-desktop-tool-icon--unfilled', data: 'data-deposit-program-action="copy" title="Дублирование программы"', aria: 'Дублирование программы' })}
-      ${button(escapeHtml(programUei(program) || 'Код'), { variant: 'secondary', data: 'data-deposit-program-action="code"', aria: 'Изменить код программы' })}
+      ${button(escapeHtml(programUei(program) || 'Код'), { variant: 'secondary', className: 'ui-button--content-width', data: 'data-deposit-program-action="code"', aria: 'Изменить код программы' })}
       ${button('+', { variant: desktop?'secondary':'primary', className: 'v2-desktop-tool-primary', data: 'data-deposit-program-action="fund" title="Оформить карту"', aria: 'Оформить карту' })}
     </div>
     ${desktop ? '' : compactCheck({ label: 'Показать', checked: settings.checked, data: 'data-deposit-program-visible', aria: 'Показать программу' })}
@@ -1254,14 +1254,13 @@ async function openProgramLayer(root, programId, { person = null, onChanged = ()
     const visibility = new Map(issued.map(deposit => [String(deposit.depositId), effectiveDepositVisibility(deposit, program)]));
     layer.innerHTML = page([
       depositHeaderContext({ title: program.name || 'Депозит' }),
-      v2Section('Оформленные депозиты',
-        '<div class="ui-table-stack"><div class="ui-table-totals" data-table-totals-align="edges"><output data-deposit-count aria-live="polite"></output></div>'+
-        '<div data-v2-body-scrollport>'+issuedList(issued, desktop, program)+'</div></div>'),
-      actionBlock(
-        button('Удалить', { variant: 'danger', className: desktop ? '' : 'ui-button--content-width', data: 'data-deposit-program-action="delete" data-ui-keyboard-action="auxiliary" title="Удалить программу"', aria: 'Удалить программу' }),
-        { className: 'v2-desktop-danger-footer' },
-      ),
+      '<div class="ui-table-stack"><div class="ui-table-totals" data-table-totals-align="edges"><output data-deposit-count aria-live="polite"></output></div>'+
+        '<div data-v2-body-scrollport>'+issuedList(issued, desktop, program)+'</div></div>',
     ]);
+    const remove = button('Удалить', { variant: 'danger', className: 'ui-button--content-width', data: 'data-deposit-program-action="delete" data-ui-keyboard-action="auxiliary" title="Удалить программу"', aria: 'Удалить программу' });
+    layer.querySelector(':scope > [data-z-footer-end]')?.remove();
+    if (desktop) layer.querySelector('[data-v2-z-body]')?.insertAdjacentHTML('beforeend', actionBlock(remove, { className: 'v2-desktop-danger-footer' }));
+    else layer.insertAdjacentHTML('beforeend', `<div data-z-footer-end><div data-z-footer-end-action>${remove}</div></div>`);
     const counter = layer.querySelector('[data-deposit-count]');
     const updateCount = () => {
       if (!counter?.isConnected) return;
