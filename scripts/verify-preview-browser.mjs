@@ -4430,6 +4430,31 @@ try {
   await programDetail.locator('[data-h-back]').click();
   await page.setViewportSize({width:390,height:844});
   await programs.locator('[data-deposit-program]').first().click();
+  const programMobileTools=programDetail.locator('[data-v2-z-header] [data-deposit-program-toolbar]');
+  await programMobileTools.waitFor({state:'visible'});
+  assert.equal(await programDetail.locator('[data-deposit-program-settings]').count(),0,'No floating program menu on iPhone');
+  for(const action of ['copy','fund']) {
+    const control=programMobileTools.locator(`[data-deposit-program-action="${action}"]`);
+    assert.equal(await control.locator('svg').count(),1);
+    assert.deepEqual(await control.evaluate(node=>[node.getBoundingClientRect().width,node.getBoundingClientRect().height]),[36,36]);
+  }
+  assert.ok(await programMobileTools.locator('[data-deposit-program-visible]').isVisible());
+  for(const [action,form] of [['code','[data-deposit-code-form]'],['copy','[data-deposit-program-form]'],['fund','[data-deposit-fund-form]']]) {
+    await programMobileTools.locator(`[data-deposit-program-action="${action}"]`).click();
+    const editor=page.locator(form);
+    await editor.waitFor({state:'visible'});
+    await editor.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+    await editor.waitFor({state:'detached'});
+  }
+  const mobileProgramDelete=programDetail.locator('[data-deposit-program-action="delete"]');
+  assert.ok(await mobileProgramDelete.isVisible());
+  assert.equal(await programMobileTools.locator('[data-deposit-program-action="delete"]').count(),0);
+  await mobileProgramDelete.click();
+  const deleteProgramConfirm=page.locator('[data-cancel-program-delete]');
+  await deleteProgramConfirm.waitFor({state:'visible'});
+  await deleteProgramConfirm.click();
+  await deleteProgramConfirm.waitFor({state:'detached'});
+  console.log('PASS: Mobile deposit program uses approved header pictograms, code, visibility and separate confirmed deletion instead of legacy V');
   await programDetail.locator('[data-deposit-instance]').first().click();
   await issuedQ.locator('.entity-visual-card').waitFor({timeout:15000});
   await issuedQ.locator('[data-deposit-history-entry]').first().waitFor({timeout:10000});
@@ -4547,6 +4572,7 @@ try {
   await shell.locator('[data-v2-secondary-item="personal-account"]').click({timeout:10000});
   await surface.locator('[data-personal-account-person]').first().waitFor({timeout:15000});
   assert.equal(await surface.locator('[data-personal-account-person]').count(),1,'Paid-off account with history remains visible');
+  assert.equal(await surface.locator('[data-personal-account-audit]').count(),0,'Technical reconciliation is not an operator action');
   assert.equal(await surface.locator('[data-personal-account-row-visible]').count(),1,'Per-account visibility control');
   await surface.locator('[data-personal-account-open-row] [data-table-column="balance"]').click();
   const personalQ=page.locator('.loyalty-personal-account-q');

@@ -21,7 +21,6 @@ import {
   mountV2ZLayer,
   openEntityCardAppearanceQ,
   openNotice,
-  openSharedProfileSettingsMenu,
   page,
   select,
   setSharedProfilePrimary,
@@ -44,7 +43,7 @@ import { personDisplay } from '../../people/presentation.js';
 import { getCardAppearanceTemplate, saveCardAppearanceTemplate } from '../../card-appearance-templates.js';
 import { flushBusinessPersistence, isBusinessServerReady } from '../../business-persistence.js';
 import { createUEI, getUEI, listUEIs, normalizeUEI, releaseUEI, replaceUEI } from '../../uei.js';
-import { crop, formObject, personOption as contactOption, openLoyaltySettingsMenu, renderDesktopProgramSection } from '../shared.js';
+import { crop, formObject, personOption as contactOption, renderDesktopProgramSection } from '../shared.js';
 import { openDepositExcelQ } from './excel.js';
 import {
   assignDepositProgram,
@@ -85,7 +84,7 @@ function notifyContext() {
   window.dispatchEvent(new CustomEvent('va-tools:v2-context-changed'));
 }
 
-function depositHeaderContext({ title = 'Депозит', settingsData = '', settingsAria = 'Настройки депозита', c = null } = {}) {
+function depositHeaderContext({ title = 'Депозит' } = {}) {
   const profile = getProfile();
   const profileName = [profile?.name, profile?.surname].filter(Boolean).join(' ').trim() || 'Профиль';
   return workspaceHeaderContext({
@@ -96,11 +95,7 @@ function depositHeaderContext({ title = 'Депозит', settingsData = '', set
       imagePosition: `${crop(profile?.photoCropX)}% ${crop(profile?.photoCropY)}%`,
       initials: profileName.slice(0, 1).toUpperCase() || '?',
     },
-    v: settingsData ? {
-      data: settingsData,
-      aria: settingsAria,
-    } : null,
-    c,
+    v: null,
   });
 }
 
@@ -951,20 +946,6 @@ async function openWithdrawX(root, deposit, onSaved = () => {}) {
   return layer;
 }
 
-function openRootSettings(root, rerender) {
-  return openSharedProfileSettingsMenu({
-    title: 'Депозит',
-    actions: [
-      { id: 'appearance', label: 'Вид', onSelect: () => openAppearanceQ(root, rerender) },
-      { id: 'excel', label: 'Excel', onSelect: () => openDepositExcelQ(root, rerender) },
-    ],
-  });
-}
-
-function openDepositSettingsMenu(options = {}) {
-  return openLoyaltySettingsMenu(options);
-}
-
 function programSettings(root, program, { person = null, rerender = async () => {}, onChanged = () => {}, desktop = false } = {}) {
   return {
     title: program.name || 'Депозит',
@@ -1006,10 +987,6 @@ function programSettings(root, program, { person = null, rerender = async () => 
   };
 }
 
-function openProgramSettings(root, program, options) {
-  return openDepositSettingsMenu(programSettings(root, program, options));
-}
-
 function bindProgramVisibility(control, save, title) {
   control?.addEventListener('change', async () => {
     const requested = Boolean(control.checked);
@@ -1026,15 +1003,17 @@ function bindProgramVisibility(control, save, title) {
   });
 }
 
-function bindDesktopProgramTools(layer, program, settings) {
-  const toolsMarkup = `<div class="v2-desktop-tool-row" data-deposit-program-toolbar>
-    <div class="v2-desktop-tool-actions">
+function bindProgramTools(layer, program, settings, desktop) {
+  const toolsMarkup = `<div class="${desktop?'v2-desktop-tool-row':'ui-header-action-stack'}" data-deposit-program-toolbar>
+    <div class="${desktop?'v2-desktop-tool-actions':'ui-header-actions'}">
       ${button(PROGRAM_DUPLICATE_ICON, { variant: 'secondary', className: 'v2-desktop-tool-icon v2-desktop-tool-icon--unfilled', data: 'data-deposit-program-action="copy" title="Дублирование программы"', aria: 'Дублирование программы' })}
       ${button(escapeHtml(programUei(program) || 'Код'), { variant: 'secondary', data: 'data-deposit-program-action="code"', aria: 'Изменить код программы' })}
-      ${button('+', { variant: 'secondary', className: 'v2-desktop-tool-primary', data: 'data-deposit-program-action="fund" title="Оформить карту"', aria: 'Оформить карту' })}
+      ${button('+', { variant: desktop?'secondary':'primary', className: 'v2-desktop-tool-primary', data: 'data-deposit-program-action="fund" title="Оформить карту"', aria: 'Оформить карту' })}
     </div>
+    ${desktop ? '' : compactCheck({ label: 'Показать', checked: settings.checked, data: 'data-deposit-program-visible', aria: 'Показать программу' })}
   </div>`;
   const [tools] = setV2ZHeaderRows(layer, [toolsMarkup], { desktopTitle: settings.title });
+  bindProgramVisibility(tools?.querySelector('[data-deposit-program-visible]'), settings.onToggle, 'Настройки программы');
   const controls = [...(tools?.querySelectorAll('[data-deposit-program-action]') || [])];
   const remove = layer.querySelector('[data-deposit-program-action="delete"]');
   if (remove) controls.push(remove);
@@ -1274,18 +1253,14 @@ async function openProgramLayer(root, programId, { person = null, onChanged = ()
     const desktop = isV2DesktopWorkspace(layer.closest('[data-v2-app]'));
     const visibility = new Map(issued.map(deposit => [String(deposit.depositId), effectiveDepositVisibility(deposit, program)]));
     layer.innerHTML = page([
-      depositHeaderContext({
-        title: program.name || 'Депозит',
-        settingsData: desktop ? '' : 'data-deposit-program-settings',
-        settingsAria: 'Настройки депозитной программы',
-      }),
+      depositHeaderContext({ title: program.name || 'Депозит' }),
       v2Section('Оформленные депозиты',
         '<div class="ui-table-stack"><div class="ui-table-totals" data-table-totals-align="edges"><output data-deposit-count aria-live="polite"></output></div>'+
         '<div data-v2-body-scrollport>'+issuedList(issued, desktop, program)+'</div></div>'),
-      desktop ? actionBlock(
-        button('Удалить', { variant: 'danger', data: 'data-deposit-program-action="delete" data-ui-keyboard-action="auxiliary" title="Удалить программу"', aria: 'Удалить программу' }),
+      actionBlock(
+        button('Удалить', { variant: 'danger', className: desktop ? '' : 'ui-button--content-width', data: 'data-deposit-program-action="delete" data-ui-keyboard-action="auxiliary" title="Удалить программу"', aria: 'Удалить программу' }),
         { className: 'v2-desktop-danger-footer' },
-      ) : '',
+      ),
     ]);
     const counter = layer.querySelector('[data-deposit-count]');
     const updateCount = () => {
@@ -1296,8 +1271,8 @@ async function openProgramLayer(root, programId, { person = null, onChanged = ()
       counter.setAttribute('aria-label', `Оформлено депозитов: ${total}. Показано клиентам: ${shown}`);
     };
     updateCount();
+    bindProgramTools(layer, program, programSettings(layer, program, { person, rerender: render, onChanged, desktop }), desktop);
     if (desktop) {
-      bindDesktopProgramTools(layer, program, programSettings(layer, program, { person, rerender: render, onChanged, desktop: true }));
       layer.querySelectorAll('[data-deposit-row-visible]').forEach(control => {
         bindProgramVisibility(control, async checked => {
           const id = control.dataset.depositRowVisible;
@@ -1308,13 +1283,6 @@ async function openProgramLayer(root, programId, { person = null, onChanged = ()
           return resolved;
         }, 'Настройки карты');
       });
-    } else {
-      setV2ZHeaderRows(layer, []);
-      layer.querySelector('[data-deposit-program-settings]')?.addEventListener('click', () => openProgramSettings(root, program, {
-        person,
-        rerender: render,
-        onChanged,
-      }));
     }
     let openingDeposit = false;
     layer.querySelectorAll('[data-deposit-instance]').forEach((node) => {
@@ -1442,16 +1410,10 @@ export async function openDepositForPerson(root, person = null) {
         })))
       : emptyState('Депозитных программ пока нет', 'Создайте первую программу кнопкой «+».');
     layer.innerHTML = page([
-      depositHeaderContext({
-        title: 'Депозит',
-        settingsData: 'data-deposit-settings',
-        settingsAria: 'Настройки депозита',
-        c: { label: '+', data: 'data-deposit-program-add', aria: 'Создать депозитную программу' },
-      }),
+      depositHeaderContext(),
       cards,
     ]);
-    layer.querySelector('[data-deposit-settings]')?.addEventListener('click', () => openRootSettings(root, render));
-    layer.querySelector('[data-deposit-program-add]')?.addEventListener('click', () => openCreateProgramQ(root, render));
+    bindDepositRootTools(layer, render, isV2DesktopWorkspace(layer.closest('[data-v2-app]')));
     layer.querySelectorAll('[data-deposit-program]').forEach((node) => {
       node.addEventListener('click', () => openProgramLayer(root, node.dataset.depositProgram, { person, onChanged: render }));
     });
@@ -1513,6 +1475,24 @@ export async function openPersonProgramChoice(root, person, programId, onChanged
   return issueDepositForPerson(root, person, programId, onChanged);
 }
 
+function bindDepositRootTools(root, rerender, desktop) {
+    const toolbar = `<div class="${desktop?'v2-desktop-tool-row':'ui-header-action-stack'}" data-deposit-desktop-toolbar>
+      <div class="${desktop?'v2-desktop-tool-actions':'ui-header-actions'}">
+        ${button(DATA_EXCHANGE_ICON, { variant: 'secondary', className: 'v2-desktop-tool-icon', data: 'data-deposit-desktop-excel title="Обмен данными" aria-haspopup="dialog"', aria: 'Обмен данными' })}
+        ${button(VIEW_ICON, { variant: 'secondary', className: 'v2-desktop-tool-icon', data: 'data-deposit-desktop-view title="Вид"', aria: 'Вид' })}
+        ${button('+', { variant: desktop?'secondary':'primary', className: 'v2-desktop-tool-primary', data: 'data-deposit-program-add title="Создать депозитную программу" aria-haspopup="dialog"', aria: 'Создать депозитную программу' })}
+      </div>
+    </div>`;
+    const [row] = setV2ZHeaderRows(root, [toolbar], {
+      desktopTitle: 'Депозит',
+    });
+    if (!row) root.insertAdjacentHTML('afterbegin', toolbar);
+    const tools = row || root;
+    tools.querySelector('[data-deposit-desktop-view]')?.addEventListener('click', () => openAppearanceQ(root, rerender));
+    tools.querySelector('[data-deposit-desktop-excel]')?.addEventListener('click', event => openDepositExcelQ(root, rerender, { anchor: desktop?event.currentTarget:null }));
+    tools.querySelector('[data-deposit-program-add]')?.addEventListener('click', () => openCreateProgramQ(root, rerender));
+}
+
 export async function renderDeposit(root) {
   await loadDepositPrograms();
   if (!root.isConnected) return;
@@ -1531,35 +1511,13 @@ export async function renderDeposit(root) {
     return;
   }
   root.innerHTML = page([
-    depositHeaderContext({
-      title: 'Депозит',
-      settingsData: '',
-      settingsAria: 'Настройки депозита',
-      c: null,
-    }),
+    depositHeaderContext(),
     '<div class="ui-table-stack"><div class="ui-table-totals" data-table-totals-align="edges"><output data-deposit-program-count aria-label="Количество депозитных программ">'+programs.length+'</output></div>'+
     '<div data-deposit-program-cards data-loyalty-program-section="deposit" data-v2-body-scrollport>' + (cards.length
       ? (desktop ? entityCardRail(cards) : entityCardStack(cards))
       : emptyState('Депозитных программ пока нет', 'Создайте первую программу кнопкой «+».')) + '</div></div>',
   ]);
-  let tools = root;
-  {
-    const toolbar = `<div class="${desktop?'v2-desktop-tool-row':'ui-header-action-stack'}" data-deposit-desktop-toolbar>
-      <div class="${desktop?'v2-desktop-tool-actions':'ui-header-actions'}">
-        ${button(DATA_EXCHANGE_ICON, { variant: 'secondary', className: 'v2-desktop-tool-icon', data: 'data-deposit-desktop-excel title="Обмен данными" aria-haspopup="dialog"', aria: 'Обмен данными' })}
-        ${button(VIEW_ICON, { variant: 'secondary', className: 'v2-desktop-tool-icon', data: 'data-deposit-desktop-view title="Вид"', aria: 'Вид' })}
-        ${button('+', { variant: desktop?'secondary':'primary', className: 'v2-desktop-tool-primary', data: 'data-deposit-program-add title="Создать депозитную программу" aria-haspopup="dialog"', aria: 'Создать депозитную программу' })}
-      </div>
-    </div>`;
-    const [row] = setV2ZHeaderRows(root, [toolbar], {
-      desktopTitle: 'Депозит',
-    });
-    if (!row) root.querySelector('[data-deposit-program-cards]')?.insertAdjacentHTML('beforebegin', toolbar);
-    tools = row || root;
-    tools.querySelector('[data-deposit-desktop-view]')?.addEventListener('click', () => openAppearanceQ(root, rerender));
-    tools.querySelector('[data-deposit-desktop-excel]')?.addEventListener('click', event => openDepositExcelQ(root, rerender, { anchor: desktop?event.currentTarget:null }));
-  }
-  tools.querySelector('[data-deposit-program-add]')?.addEventListener('click', () => openCreateProgramQ(root, rerender));
+  bindDepositRootTools(root, rerender, desktop);
   root.querySelectorAll('[data-deposit-program]').forEach((node) => node.addEventListener('click', () => openProgramLayer(root, node.dataset.depositProgram, { onChanged: rerender })));
   notifyContext();
 }

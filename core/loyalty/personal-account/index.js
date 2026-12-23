@@ -653,17 +653,6 @@ export function getPersonLoyaltyCards(person = {}, { refresh = true, surface = '
     refreshPromise: refresh && key ? loadPersonalAccount(key) : null,
   };
 }
-function openPersonalAccountAudit(root, rows) {
-  const title='Сверка Личных счетов';
-  return mountModal(root, modal('<p class="ui-list__secondary">Это сверка учётных строк. Здесь нельзя создать или повторить платёж.</p>'+
-    v2ListEntries(rows.map(({ person, entry }) => v2ListEntry({
-      title: personLabel(person),
-      subtitle: 'Проводка: '+shortDateTime(entry.occurredAt,'—'),
-      rightTop: money(entry.amount),
-      rightBottom: entry.active ? 'Источник не подтверждён' : 'Не входит в долг',
-    }))), { title,variant:'q',surface:'app' }));
-}
-
 export async function renderPersonalAccount(root) {
   const people = availablePeople([]);
   let accounts = [];
@@ -680,8 +669,6 @@ export async function renderPersonalAccount(root) {
 
   if (!root.isConnected) return;
   const desktop = isV2DesktopWorkspace(root.closest('[data-v2-app]'));
-  const audit = accounts.flatMap(account => (account.debtAudit || []).map(entry => ({ entry, person:accountPerson(account,people) })));
-  const auditButton = audit.length ? button('Сверка', { variant:'secondary', className:'ui-button--content-width', data:'data-personal-account-audit' }) : '';
   const values = accounts.filter(shouldShowPersonalAccount)
     .map((account) => ({ account, person: accountPerson(account, people) }));
   let openingAccount = false;
@@ -715,8 +702,7 @@ export async function renderPersonalAccount(root) {
       ], rows,
     }) : emptyState('Личных счетов с движениями пока нет', 'Здесь появятся клиенты после операций по личному счёту.');
     root.innerHTML = page([loyaltyHeader('Личный счёт'), `<div data-personal-account-list-host>${table}</div>`]);
-    const [toolbar] = setV2ZHeaderRows(root, ['<div class="v2-desktop-tool-row"><div class="v2-desktop-tool-actions">' + auditButton + button(VIEW_ICON, { variant: 'secondary', className: 'v2-desktop-tool-icon', data: 'data-personal-account-view title="Вид"', aria: 'Вид' }) + '</div></div>'], { desktopTitle: 'Личный счёт' });
-    toolbar?.querySelector('[data-personal-account-audit]')?.addEventListener('click', () => openPersonalAccountAudit(root,audit));
+    const [toolbar] = setV2ZHeaderRows(root, ['<div class="v2-desktop-tool-row"><div class="v2-desktop-tool-actions">' + button(VIEW_ICON, { variant: 'secondary', className: 'v2-desktop-tool-icon', data: 'data-personal-account-view title="Вид"', aria: 'Вид' }) + '</div></div>'], { desktopTitle: 'Личный счёт' });
     toolbar?.querySelector('[data-personal-account-view]')?.addEventListener('click', () => {
       const first = values[0];
       openLoyaltyAppearanceQ(root, { type: 'personal-account', fields: () => personalAccountCardFields({ person: first?.person || people[0] || {}, balance: first?.account?.balance || 0, debt: first?.account?.debtTotal || 0 }), onSaved: () => renderPersonalAccount(root) });
@@ -754,10 +740,9 @@ export async function renderPersonalAccount(root) {
     cards,
   ]);
 
-  const viewMarkup='<div class="ui-header-actions">'+auditButton+button(VIEW_ICON,{variant:'secondary',data:'data-personal-account-view',aria:'Вид'})+'</div>';
+  const viewMarkup='<div class="ui-header-actions">'+button(VIEW_ICON,{variant:'secondary',data:'data-personal-account-view',aria:'Вид'})+'</div>';
   let [viewRow]=setV2ZHeaderRows(root,[viewMarkup]);
   if(!viewRow){root.insertAdjacentHTML('afterbegin',viewMarkup);viewRow=root;}
-  viewRow.querySelector('[data-personal-account-audit]')?.addEventListener('click', () => openPersonalAccountAudit(root,audit));
   viewRow.querySelector('[data-personal-account-view]')?.addEventListener('click',()=>openLoyaltyAppearanceQ(root, {
     type: 'personal-account',
     fields: () => {
