@@ -459,11 +459,12 @@ function openProgramCodeX(program, onSaved = () => {}, { desktop = false } = {})
   const form = layer.querySelector('[data-deposit-code-form]');
   const submit = form?.querySelector('[type="submit"]');
   const actions = submit?.closest('.modal-actions');
+  let saving = false;
   const sync = () => {
     const value = normalizeUEI(form?.elements.uei?.value);
     const changed = Boolean(value && value !== '0000' && value !== current);
     if (actions) actions.hidden = !changed;
-    if (submit) submit.disabled = !changed;
+    if (submit) submit.disabled = saving || !changed;
     return changed;
   };
   form?.addEventListener('input', sync);
@@ -471,15 +472,21 @@ function openProgramCodeX(program, onSaved = () => {}, { desktop = false } = {})
   sync();
   form?.addEventListener('submit', async (event) => {
     event.preventDefault();
-    if (!sync()) return;
+    if (saving || !sync()) return;
     const errorNode = layer.querySelector('[data-deposit-code-error]');
+    saving = true;
+    sync();
     try {
-      const value = ensureUeiAvailable(new FormData(form).get('uei'), current);
+      const value = ensureUeiAvailable(new FormData(form).get('uei'), programUei(program));
       replaceUEI({ entityType: PROGRAM_UEI_TYPE, entityId: program.id, value });
+      await flushBusinessPersistence();
       layer.v2Close?.();
       await onSaved?.();
     } catch (error) {
-      if (errorNode) errorNode.textContent = error instanceof Error ? error.message : 'Не удалось сохранить UEI';
+      if (errorNode) errorNode.textContent = error instanceof Error ? error.message : 'Не удалось сохранить код';
+    } finally {
+      saving = false;
+      if (form.isConnected) sync();
     }
   });
   return layer;
@@ -605,7 +612,7 @@ export async function openCreateProgramQ(root, onSaved = () => {}, sourceProgram
   const actions = desktop ? primary?.closest('.modal-actions') : moveQFooterEnd(primary);
   const signature = () => JSON.stringify(formObject(form));
   const baseline = signature();
-  let saving = false;
+  let saving = false, committedProgramId = '';
   const syncDirty = () => {
     const changed = signature() !== baseline;
     const values = formObject(form);
@@ -665,11 +672,12 @@ export async function openCreateProgramQ(root, onSaved = () => {}, sourceProgram
       if (errorNode) errorNode.textContent = 'Укажите размер выгоды';
       return;
     }
-    const id = uid();
+    const id = committedProgramId || uid();
     saving = true;
     syncDirty();
     try {
-      const code = ensureUeiAvailable(values.programUei);
+      const previousCode = getUEI(PROGRAM_UEI_TYPE, id) || '';
+      const code = ensureUeiAvailable(values.programUei, previousCode);
       const now = new Date().toISOString();
       const program = {
         ...(sourceProgram || {}),
@@ -694,8 +702,11 @@ export async function openCreateProgramQ(root, onSaved = () => {}, sourceProgram
         createdAt: now,
         updatedAt: now,
       };
-      await saveDepositPrograms([...getDepositPrograms(), program]);
-      createUEI({ entityType: PROGRAM_UEI_TYPE, entityId: id, value: code });
+      await saveDepositPrograms([...getDepositPrograms().filter(item => item.id !== id), program]);
+      committedProgramId = id;
+      if (previousCode) replaceUEI({ entityType: PROGRAM_UEI_TYPE, entityId: id, value: code });
+      else createUEI({ entityType: PROGRAM_UEI_TYPE, entityId: id, value: code });
+      await flushBusinessPersistence();
       layer.v2Close?.();
       await onSaved?.();
     } catch (error) {
