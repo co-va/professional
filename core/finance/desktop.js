@@ -2,6 +2,7 @@ import { button, dataTable, escapeHtml, modal, mountModal, openNotice, setV2ZHea
 import { isV2DesktopWorkspace } from '../../ui/v2/geometry.js';
 import { moveDesktopQTool } from '../../ui/v2/z-layout.js';
 import { formatPhone } from '../phone/index.js';
+import { getIdentityMemberKeys } from '../people/data.js';
 
 export function financeDesktop(root) {
   return isV2DesktopWorkspace(root?.closest('[data-v2-app]'));
@@ -65,6 +66,16 @@ export function financeTableContact(item = {}, people = []) {
   const name = [person.name, person.surname].filter(Boolean).join(' ').trim() || partyName;
   const phone = person.phones?.[0] || person.phone || (name && !person.name ? counterparty?.phone || item.counterpartyPhone : '') || linked?.phones?.[0] || linked?.phone || '';
   return { code: code || linked?.uei || '', person: name, contact: phone ? formatPhone(phone) : '' };
+}
+
+// Filtering follows stored identity, never just display name.
+export function financeTablePersonFilter(item={},contact={},knownKeys){
+  const person=item.person||{},party=item.counterparty||{};
+  const key=String(item.personKey||person.key||person.personKey||person.id||'');
+  const partyKey=String(item.counterpartyId||party.id||party.key||'');
+  const label=[contact.code,contact.person].filter(Boolean).join(' · ');
+  return {personFilter:key?'person:'+(getIdentityMemberKeys(key,{knownKeys})[0]||key):contact.code?'code:'+contact.code:partyKey?'counterparty:'+partyKey:label?[label,contact.contact].filter(Boolean).join(' · '):'',
+    personFilterLabel:label,personFilterContact:contact.contact||''};
 }
 
 function twoLineCell(top, bottom = '', { contact = false } = {}) {

@@ -36,7 +36,7 @@ export function inventoryDesktopFilter(anchor,values,fields,onChange){
  const host=popup.querySelector('[data-inventory-filter-fields]');
  initDatePickers(host);
  const error=popup.querySelector('[data-inventory-filter-error]');
- const sync=()=>{reset.hidden=!Object.values(state).some(Boolean);const invalid=Boolean(state.from&&state.to&&state.from>state.to);error.hidden=!invalid;error.textContent=invalid?'Начальная дата позже конечной.':'';if(invalid)return;anchor.setAttribute('aria-pressed',String(!reset.hidden));onChange({...state});};
+ const sync=()=>{reset.hidden=!Object.values(state).some(Boolean);const invalidDate=Boolean(state.from&&state.to&&state.from>state.to);const invalidRange=[['priceMin','priceMax'],['amountMin','amountMax'],['min','max']].some(([lo,hi])=>state[lo]!=null&&state[lo]!==''&&state[hi]!=null&&state[hi]!==''&&Number(state[lo])>Number(state[hi]));const invalid=invalidDate||invalidRange;error.hidden=!invalid;error.textContent=invalidDate?'Начальная дата позже конечной.':invalidRange?'Минимальное значение больше максимального.':'';if(invalid)return;anchor.setAttribute('aria-pressed',String(!reset.hidden));onChange({...state});};
  popup.addEventListener('change',event=>{
   const key=event.target?.name;
   if(!Object.prototype.hasOwnProperty.call(state,key))return;

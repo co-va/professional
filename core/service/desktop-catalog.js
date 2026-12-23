@@ -34,7 +34,7 @@ const priceNumber=item=>{
   return numberOrMissing(cost.mode==='from'||cost.mode==='from-to'?(cost.from!==''&&cost.from!=null?cost.from:cost.amount):(cost.amount!==''&&cost.amount!=null?cost.amount:cost.from));
 };
 const labels={name:'Наименование',price:'Цена',duration:'Время работы',workplaces:'Число рабочих пространств',count:'Количество выполненных услуг',minutes:'Итог времени',revenue:'Доход'};
-const rangeKeys=['price','duration','count','minutes','revenue'];
+const rangeKeys=['price','duration','workplaces','count','minutes','revenue'];
 const hasRange=range=>Boolean(range&&(key(range.min)!==''||key(range.max)!==''));
 const filtersActive=state=>Boolean(state.group||state.value||state.workplace||rangeKeys.some(k=>hasRange(state.ranges?.[k])));
 export function matchesServiceRanges(data,ranges={}){
@@ -466,11 +466,11 @@ export function renderDesktopServiceCatalog(host,{root,toolbar,onChanged,state,k
   toolbar.querySelector('[data-service-filter]')?.addEventListener('click',e=>{
     const anchor=e.currentTarget;anchor.dataset.v2AnchorWidth='360';
     const none={value:'',label:'Без фильтра'};
-    const rangeLabels={price:'Цена, ₽',duration:'Время работы, мин',count:isServiceKind?'Количество выполненных услуг':'Количество визитов с товаром',minutes:'Итог времени, мин',revenue:'Доход, ₽'};
+    const rangeLabels={price:'Цена, ₽',duration:'Время работы, мин',workplaces:'Число рабочих пространств',count:isServiceKind?'Количество выполненных услуг':'Количество визитов с товаром',minutes:'Итог времени, мин',revenue:'Доход, ₽'};
     const rangeFields=()=>{
       const k=st.rangeMetric||'';
       const range=st.ranges[k]||{};
-      const integer=k==='count'||k==='duration'||k==='minutes';
+      const integer=['count','duration','minutes','workplaces'].includes(k);
       const bound=(side,label)=>field({name:'range_'+side,type:'number',inputmode:integer?'numeric':'decimal',placeholder:label,value:key(range[side]),disabled:!k,step:integer?'1':'0.01',min:k==='revenue'?'':'0',data:'data-service-range="'+escapeHtml(k)+'" data-service-bound="'+side+'" aria-label="'+escapeHtml((rangeLabels[k]||'Показатель')+' '+label.toLowerCase())+'"'});
       return select({name:'rangeMetric',value:k,options:[{value:'',label:'Выбрать показатель'},...activeRangeKeys.map(value=>({value,label:rangeLabels[value]}))]})+
         '<div class="service-filter-range">'+bound('min','От')+bound('max','До')+'</div>';
@@ -491,7 +491,7 @@ export function renderDesktopServiceCatalog(host,{root,toolbar,onChanged,state,k
       if(ev.target.name==='rangeMetric'){
         const metric=ev.target.value;
         if(!activeRangeKeys.includes(metric)&&metric!=='')return;
-        if(metric!==st.rangeMetric){st.rangeMetric=metric;st.ranges={};}
+        if(metric!==st.rangeMetric)st.rangeMetric=metric;
         layer.querySelector('[data-service-range-fields]').innerHTML=rangeFields();
         apply();return;
       }
@@ -504,9 +504,11 @@ export function renderDesktopServiceCatalog(host,{root,toolbar,onChanged,state,k
     layer.addEventListener('input',ev=>{
       const input=ev.target;
       const k=input.dataset.serviceRange,side=input.dataset.serviceBound;
-      if(!activeRangeKeys.includes(k)||!['min','max'].includes(side)||!input.validity.valid)return;
+      if(!activeRangeKeys.includes(k)||!['min','max'].includes(side))return;
+      input.setCustomValidity('');if(!input.validity.valid)return;
       const next={...(st.ranges[k]||{}),[side]:input.value};
-      st.ranges[k]=next;
+      if(key(next.min)!==''&&key(next.max)!==''&&Number(next.min)>Number(next.max)){input.setCustomValidity('Минимальное значение больше максимального.');input.reportValidity();return;}
+      input.setCustomValidity('');st.ranges[k]=next;
       apply();
     });
     layer.querySelector('[data-people-filter-action]')?.addEventListener('click',()=>{

@@ -342,6 +342,7 @@ function matchesSearch(record, query) {
     client.firstName, client.surname, client.uei, person.phone, phone, person.email,
     record.date, shortDate(record.date),
     ...(Array.isArray(record.procedures) ? record.procedures : []).map(item => item.name || item.title),
+    ...(Array.isArray(record.products) ? record.products : []).map(item=>item.name||item.title),
   ].join(' '));
   return words.every(word => searchable.includes(word)
     || (/^[+\d().-]+$/.test(word) && /\d/.test(word) && phone.includes(word.replace(/\D/g, ''))));
@@ -376,20 +377,22 @@ export function renderJournalList(root, { mode = 'flow', combined = false, workp
     root.innerHTML = '<p role="status">Выберите рабочие пространства в домике.</p>';
     return;
   }
-  const { kind, action, visit, payment, client, procedure, from, to } = filters;
+  const { kind, action, visit, payment, client, procedure, product, workplace, amountMin='', amountMax='', from, to } = filters;
   const allTime = filters.period === 'all';
   const records = kind === 'event' ? [] : getJournalListRecords({ workplaceId, from, to, allTime }).filter(record => {
-    if (!inScope(record.workplaceId) || !matchesSearch(record, query)) return false;
+    if (!inScope(record.workplaceId) || (workplace&&String(record.workplaceId)!==workplace) || !matchesSearch(record, query)) return false;
     if(client&&journalClientKey(record)!==client)return false;
     if(procedure&&!(record.procedures||[]).some(item=>String(item.id||'')===procedure))return false;
+    if(product&&!(record.products||[]).some(item=>String(item.id||item.productId||'')===product))return false;
+    if(amountMin!==''||amountMax!==''){const total=paymentFor(record).total;if(total==null||!Number.isFinite(Number(total))||amountMin!==''&&Number(total)<Number(amountMin)||amountMax!==''&&Number(total)>Number(amountMax))return false;}
     if (!action && !visit && !payment) return true;
     const status = recordCriteria(record);
     return (!action || status.action === action) && (!visit || status.visit === visit) && (!payment || status.payment === payment);
   });
   onRecords(records);
   const period = listPeriod({ from, to, allTime });
-  const events = kind === 'record' || action || visit || payment || client || procedure ? [] : getEvents().filter(event =>
-    event.date && inScope(event.workplaceId) && (workplaceId === ALL_WORKPLACES_ID || event.workplaceId === workplaceId)
+  const events = kind === 'record' || action || visit || payment || client || procedure || product || amountMin!=='' || amountMax!=='' ? [] : getEvents().filter(event =>
+    event.date && inScope(event.workplaceId) && (!workplace||String(event.workplaceId)===workplace) && (workplaceId === ALL_WORKPLACES_ID || event.workplaceId === workplaceId)
     && (!period.from || event.date >= period.from) && (!period.to || event.date <= period.to)
     && eventMatchesSearch(event, query));
   const narrowed = Boolean(query.trim() || Object.values(filters).some(Boolean));

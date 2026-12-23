@@ -174,8 +174,10 @@ const PERSON_HISTORY_SORTS = [
   ['dateAsc','По дате — сначала ранние'],
   ['nameAsc','Наименование — от А до Я'],
   ['nameDesc','Наименование — от Я до А'],
+  ['amountAsc','Сумма — по возрастанию'],['amountDesc','Сумма — по убыванию'],
+  ['durationAsc','Длительность — по возрастанию'],['durationDesc','Длительность — по убыванию'],
 ];
-const emptyPersonHistoryFilters = () => ({kind:'',from:'',to:''});
+const emptyPersonHistoryFilters = () => ({kind:'',procedure:'',product:'',status:'',coverage:'',amountMin:'',amountMax:'',from:'',to:''});
 function personHistoryDate(item) {
   if(item.kind==='record' && item.appointmentDate) return String(item.appointmentDate).slice(0,10);
   if(!item.occurredAt) return '';
@@ -188,24 +190,31 @@ function personHistoryKindLabel(item, selectedKind = '') {
   return types.includes('record') ? 'Запись' : 'Операция';
 }
 function historyItems(items = [], query = '', filters = {}, sort = 'dateDesc') {
-  const needle = String(query || '').trim().toLocaleLowerCase('ru');
+  const normalized=value=>String(value??'').toLocaleLowerCase('ru').replace(/ё/g,'е');
+  const words=normalized(query).trim().split(/\s+/).filter(Boolean);
   const filtered=items.filter((item) => {
     const date=personHistoryDate(item);
     if(filters.kind&&!personHistoryTypes(item).includes(filters.kind))return false;
     if(filters.from&&(!date||date<filters.from))return false;
     if(filters.to&&(!date||date>filters.to))return false;
-    if(!needle)return true;
+    if(filters.procedure&&!(item.procedures||[]).includes(filters.procedure))return false;
+    if(filters.product&&!(item.products||[]).includes(filters.product))return false;
+    if(filters.status&&(item.kind!=='record'||(item.subtitle||'Ожидает')!==filters.status))return false;
+    if(filters.coverage&&item.consumptionCoverage!==filters.coverage)return false;
+    if(filters.amountMin!==''&&filters.amountMin!=null&&(item.amount==null||Number(item.amount)<Number(filters.amountMin)))return false;
+    if(filters.amountMax!==''&&filters.amountMax!=null&&(item.amount==null||Number(item.amount)>Number(filters.amountMax)))return false;
+    if(!words.length)return true;
     const kind = personHistoryTypes(item).map(type=>({record:'Запись',sale:'Продажа',operation:'Операция'})[type]).join(' ');
     const amount = item.amount == null ? '' : money(item.amount);
     const moment = shortDateTime(item.occurredAt, '');
-    return [kind, item.title || '', item.subtitle || '', amount, moment]
-      .join(' ')
-      .toLocaleLowerCase('ru')
-      .includes(needle);
+    const haystack=normalized([kind,item.title,item.subtitle,amount,moment,...(item.procedures||[]),...(item.products||[])].join(' '));
+    return words.every(word=>haystack.includes(word));
   });
   const direction=sort.endsWith('Asc')?1:-1;
   const time=item=>{const parsed=Date.parse(item.occurredAt||'');return Number.isFinite(parsed)?parsed:0;};
   return filtered.sort((a,b)=>{
+    const metric=sort.startsWith('amount')?'amount':sort.startsWith('duration')?'durationMinutes':'';
+    if(metric){const x=a[metric],y=b[metric];if(x==null||y==null)return Number(x==null)-Number(y==null)||time(b)-time(a);return (Number(x)-Number(y))*direction||time(b)-time(a);}
     const comparison=sort.startsWith('name')
       ? String(a.title||'').localeCompare(String(b.title||''),'ru',{numeric:true})
       : time(a)-time(b);
@@ -213,11 +222,17 @@ function historyItems(items = [], query = '', filters = {}, sort = 'dateDesc') {
   });
 }
 
-function openPersonHistoryFilters(anchor, state, refresh) {
+function openPersonHistoryFilters(anchor, state, refresh, items) {
+  const options=values=>[{value:'',label:'Все'},...[...new Set(values.filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ru',{numeric:true})).map(value=>({value,label:value}))];
   const fields = filters => '<div class="form-grid">'
     +select({label:'Тип',name:'kind',value:filters.kind,options:[
       {value:'',label:'Все'},{value:'record',label:'Записи'},{value:'sale',label:'Продажи'},{value:'operation',label:'Операции'},
     ]})
+    +select({label:'Услуга',name:'procedure',value:filters.procedure,options:options(items.flatMap(item=>item.procedures||[])),searchable:true})
+    +select({label:'Товар',name:'product',value:filters.product,options:options(items.flatMap(item=>item.products||[])),searchable:true})
+    +select({label:'Статус записи',name:'status',value:filters.status,options:options(items.filter(item=>item.kind==='record').map(item=>item.subtitle||'Ожидает'))})
+    +select({label:'Расход',name:'coverage',value:filters.coverage,options:[{value:'',label:'Все'},{value:'all',label:'Внесён'},{value:'partial',label:'Частично'},{value:'none',label:'Не внесён'}]})
+    +'<div class="form-grid form-grid--two">'+field({name:'amountMin',value:filters.amountMin,label:'Сумма от',type:'number'})+field({name:'amountMax',value:filters.amountMax,label:'Сумма до',type:'number'})+'</div>'
     +'<div class="form-grid form-grid--two">'
     +datePicker({name:'from',value:filters.from,placeholder:'С даты',anchored:true,allowClear:true,modalSurface:'app'})
     +datePicker({name:'to',value:filters.to,placeholder:'По дату',anchored:true,allowClear:true,modalSurface:'app'})
@@ -237,9 +252,11 @@ function openPersonHistoryFilters(anchor, state, refresh) {
     if(!Object.prototype.hasOwnProperty.call(draft,key))return;
     draft[key]=String(event.target.value||'');
     actions.hidden=!Object.values(draft).some(Boolean);
-    const invalid=Boolean(draft.from&&draft.to&&draft.from>draft.to);
+    const invalidPeriod=Boolean(draft.from&&draft.to&&draft.from>draft.to);
+    const invalidAmount=Boolean(draft.amountMin!==''&&draft.amountMax!==''&&Number(draft.amountMin)>Number(draft.amountMax));
+    const invalid=invalidPeriod||invalidAmount;
     error.hidden=!invalid;
-    error.textContent=invalid?'Начальная дата позже конечной.':'';
+    error.textContent=invalidPeriod?'Начальная дата позже конечной.':invalidAmount?'Минимальная сумма больше максимальной.':'';
     if(invalid)return;
     state.filters={...draft};refresh();
   });
@@ -409,7 +426,7 @@ export async function openPersonHistoryQ(root, person, options = {}) {
     });
   };
   search?.addEventListener('input', render);
-  filterControl?.addEventListener('click',event=>openPersonHistoryFilters(event.currentTarget,viewState,render));
+  filterControl?.addEventListener('click',event=>openPersonHistoryFilters(event.currentTarget,viewState,render,sourceItems));
   sortControl?.addEventListener('click',event=>openPersonHistorySort(event.currentTarget,viewState,render));
   bindPersonContext(layer, person, options);
   // Paint Q and its controls before projecting the hydrated Journal, on both devices.

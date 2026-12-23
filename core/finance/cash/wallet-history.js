@@ -6,7 +6,7 @@ import { mobileInlineTableMarkup,syncMobileInlineTableScroll } from '../../../ui
 import { checkControl, sortGroupingSection } from '../../../ui/selection/check-list.js';
 import { bindMobileQTableLayout, moveDesktopQTool } from '../../../ui/v2/z-layout.js';
 import { DATA_EXPORT_ICON } from '../../../ui/buttons/index.js';
-import { financeHistoryTable, financeTableContact } from '../desktop.js';
+import { financeHistoryTable, financeTableContact, financeTablePersonFilter } from '../desktop.js';
 import { getFinanceOperation, getFinanceArticles, getFinanceArticleCatalog } from '../data.js';
 import { desktopDocumentArticles, desktopOperationDirection } from '../dds/classification.js';
 import { registeredArticle } from '../dds/article-view.js';
@@ -58,12 +58,13 @@ export function walletOperationClassification(item, catalog = getFinanceArticles
 }
 
 export function walletHistoryRows(operations, people, { operationName, operationMoment, catalog = getFinanceArticles(), canonical = getFinanceArticleCatalog(), lookup=getFinanceOperation }) {
+  const knownKeys=new Set(people.map(person=>String(person.key||'')));
   return operations.map(item => {
     const value = Number(item.total)||0;
     const occurredAt = String(item.occurredAt||'');
     const contact=financeTableContact(item,people);
     const classification=walletOperationClassification(item,catalog,canonical,lookup(item.operationId));
-    return {id:String(item.operationId),documentId:String(item.operationId),date:operationMoment(item),occurredAt,localDate:localDate(occurredAt),operationLabel:operationName(item),...contact,personFilter:[contact.code,contact.person].filter(Boolean).join(' · '),personKey:item.personKey||item.person?.key||item.person?.id||'',workplace:String(item.workplace||''),workplaceKey:item.workplaceKey||'',item,...classification,amount:money(value),value};
+    return {id:String(item.operationId),documentId:String(item.operationId),date:operationMoment(item),occurredAt,localDate:localDate(occurredAt),operationLabel:operationName(item),...contact,...financeTablePersonFilter(item,contact,knownKeys),personKey:item.personKey||item.person?.key||item.person?.id||'',workplace:String(item.workplace||''),workplaceKey:item.workplaceKey||'',item,...classification,amount:money(value),value};
   });
 }
 
@@ -133,11 +134,21 @@ function choices(rows,key) {
   return [{value:'',label:'Без фильтра'},...[...new Set(rows.map(row=>row[key]).filter(Boolean))]
     .sort((a,b)=>a.localeCompare(b,'ru',{numeric:true})).map(value=>({value,label:value}))];
 }
+function walletPersonChoices(rows){
+  const people=new Map();
+  for(const row of rows)if(row.personFilter){
+    const label=row.personFilterLabel||row.personFilter,meta=row.personFilterContact||'';
+    const current=people.get(row.personFilter);
+    if(!current)people.set(row.personFilter,{value:row.personFilter,label,meta});
+    else current.meta=[...new Set([current.meta,meta,label!==current.label?label:''].filter(Boolean))].join(' · ');
+  }
+  return [{value:'',label:'Без фильтра'},...[...people.values()].sort((a,b)=>a.label.localeCompare(b.label,'ru',{numeric:true})||a.meta.localeCompare(b.meta,'ru'))];
+}
 function filterFields(rows, filters, dds = false) {
   const values = key => [{value:'',label:'Без фильтра'},...[...new Set(rows.flatMap(row=>key==='positions'?(row.positions||[row.position]):key==='articleValues'?(row.articleValues||[row.articleValue]):row[key]||[]).filter(Boolean))]
     .sort((a,b)=>a.localeCompare(b,'ru',{numeric:true})).map(value=>({value,label:value}))];
   return '<div class="form-grid">'
-    +select({label:'Клиент / контрагент',name:'person',value:filters.person,options:choices(rows,'personFilter'),searchable:true,placeholder:'Имя или код'})
+    +select({label:'Клиент / контрагент',name:'person',value:filters.person,options:walletPersonChoices(rows),searchable:true,placeholder:'Имя или код'})
     +select({label:'Рабочее пространство',name:'workplace',value:filters.workplace,options:choices(rows,'workplace')})
     +select({label:'Операция',name:'direction',value:filters.direction,options:[{value:'',label:'Без фильтра'},{value:'in',label:'Приход'},{value:'out',label:'Расход'},{value:'transfer',label:'Транзакция'}]})
     +(dds?select({label:'Кошелёк',name:'wallet',value:filters.wallet,options:values('wallets')}):'')
@@ -168,6 +179,7 @@ function openFilters(anchor,rows,state,refresh,dds=false) {
     const next={...draft};
     // Keep the last valid period while an invalid range is being edited.
     if(next.from&&next.to&&next.from>next.to){next.from=state.filters.from;next.to=state.filters.to;}
+    if(next.amountMin!==''&&next.amountMax!==''&&Number(next.amountMin)>Number(next.amountMax)){next.amountMin=state.filters.amountMin;next.amountMax=state.filters.amountMax;}
     state.filters=next;
     actions.hidden=!Object.values(draft).some(Boolean)&&!Object.values(next).some(Boolean);
     refresh();

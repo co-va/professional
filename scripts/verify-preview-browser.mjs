@@ -3179,6 +3179,28 @@ try {
   await supplierGroup.locator('summary').click();
   assert.equal(await supplierGroup.evaluate(node=>node.open),false,'Manufacturer collapses in place');
   await supplierGroup.locator('summary').click();
+  const verifySupplierCriteria=async catalogLayer=>{
+    const ids=()=>catalogLayer.locator('[data-company-product-check]').evaluateAll(nodes=>nodes.map(node=>node.dataset.companyProductCheck).sort());
+    await catalogLayer.locator('[data-stock-supplier-filter]').click();
+    const fields=page.locator('[data-inventory-filter-fields]');
+    const choose=async(key,value)=>{
+      await fields.locator('[name="'+key+'"]').locator('..').locator('[data-ui-select-trigger]').click();
+      await page.locator('[data-ui-selector] [data-ui-select-option][data-value="'+value+'"]').click();
+    };
+    await choose('manufacturer','Марка А');
+    assert.deepEqual(await ids(),['smoke-catalog-a','smoke-catalog-b']);
+    await choose('productType','Гель для ухода');
+    assert.deepEqual(await ids(),['smoke-catalog-b']);
+    await fields.locator('[name="priceMin"]').fill('99999');
+    await fields.locator('[name="priceMin"]').dispatchEvent('change');
+    assert.deepEqual(await ids(),[]);
+    await page.locator('[data-inventory-filter-clear]').click();
+    assert.equal((await ids()).length,3);
+    await fields.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+    await fields.waitFor({state:'detached'});
+    console.log('PASS supplier exact manufacturer, item type, price, combination and reset '+(await page.viewportSize()).width);
+  };
+  await verifySupplierCriteria(mobileCatalog);
   await mobileCatalogSearch.fill('Гель');
   const mobileCatalogRow=mobileCatalog.locator('tbody tr:not([data-table-group-level]):visible');
   await mobileCatalogRow.waitFor({state:'visible',timeout:5000}).catch(async cause=>{
@@ -3417,6 +3439,7 @@ try {
   }
   assert.equal(await catalog.locator('[data-stock-supplier-products] table').count(),1);
   assert.equal(await catalog.locator('[data-company-product-check]').count(),3);
+  await verifySupplierCriteria(catalog);
   assert.deepEqual(await catalog.locator('tr[data-table-group-level="system"] summary').allTextContents(),['Марка А','Марка Б']);
   assert.deepEqual(await catalog.locator('tr[data-table-group-level="group"] summary').allTextContents(),['Красители','Уход','Красители']);
   assert.deepEqual(await catalog.locator('tr[data-table-group-level="value"] summary').allTextContents(),['Гель для ухода']);
@@ -3991,6 +4014,11 @@ try {
     await picker.locator('[data-ui-selector-search]').fill('Стрижка');
     await picker.locator('[data-ui-select-option]:visible').click();
     assert.deepEqual(await ids(),['smoke-record-movement'],'Nested procedure stays in one business document');
+    for(const [key,value] of [['status','Запись'],['item','smoke-stock-a'],['count','3'],['store','Не распределено']]){
+      await open(key);
+      await picker.locator('[data-ui-select-option][data-value="'+value+'"]').click();
+      assert.deepEqual(await ids(),['smoke-record-movement'],key+' combines with the exact client');
+    }
     await open('kind');
     await picker.locator('[data-ui-select-option][data-value="Приход"]').click();
     assert.deepEqual(await ids(),[],'Independent criteria combine');
@@ -5148,6 +5176,8 @@ try {
   const personOrder=()=>directRecord.locator('[data-records-person]').evaluateAll(nodes=>nodes.map(node=>node.dataset.recordsPerson));
   await personSearch.fill('R002');
   assert.deepEqual(await personOrder(),['smoke-picker-b']);
+  await personSearch.fill('Борис R002');
+  assert.deepEqual(await personOrder(),['smoke-picker-b']);
   await personSearch.fill('');
   await personFilter.click();
   const personChoice=value=>page.locator(`[data-records-person-query-choice="${value}"]`);
@@ -5789,9 +5819,22 @@ try {
       assert.ok(await dot.isVisible());
     }
   };
-  await checkCoverage();
+  const verifyHistoryFilters=async()=>{
+    await personHistoryQ.locator('[data-person-history-filter]').click();
+    const fields=page.locator('[data-person-history-filter-fields]');
+    await fields.locator('[name="coverage"]').locator('..').locator('[data-ui-select-trigger]').click();
+    await page.locator('[data-ui-selector] [data-ui-select-option][data-value="partial"]').click();
+    assert.equal(await coverageRows.count(),1);
+    assert.equal(await personHistoryQ.locator('[data-record-consumption-coverage="partial"]').count(),1);
+    await page.locator('[data-person-history-filter-reset]').click();
+    assert.equal(await coverageRows.count(),3);
+    await fields.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+    await fields.waitFor({state:'detached'});
+    console.log('PASS person history actual consumption filter and reset '+(await page.viewportSize()).width);
+  };
+  await checkCoverage();await verifyHistoryFilters();
   await page.setViewportSize({width:390,height:844});
-  await checkCoverage();
+  await checkCoverage();await verifyHistoryFilters();
   assert.deepEqual([costReads,quoteReads],readsBeforeCoverage,'History coverage does not request expense prices');
   console.log('PASS: one shared gray/orange/green visit history indicator on Desktop and iPhone width; independent of price, posting and norms');
   // Reproduce the owner's exact stale unpaid Finance snapshot on a fresh synthetic visit.
@@ -6583,6 +6626,15 @@ try {
   assert.equal(await listFilter.getAttribute('aria-pressed'),'true');
   await page.locator('[data-journal-list-filter-reset]').click();
   await assertListRecords(['smoke-journal-record-b1', 'smoke-journal-record-b2']);
+  await listFilterFields.locator('[name="procedure"]').locator('..').locator('[data-ui-select-trigger]').click();
+  await page.locator('[data-ui-selector] [data-ui-select-option][data-value="smoke-journal-service"]').click();
+  await assertListRecords(['smoke-journal-record-b1','smoke-journal-record-b2']);
+  await listFilterFields.locator('[name="amountMin"]').fill('999999');
+  await listFilterFields.locator('[name="amountMin"]').dispatchEvent('change');
+  await assertListRecords([]);
+  await page.locator('[data-journal-list-filter-reset]').click();
+  await assertListRecords(['smoke-journal-record-b1','smoke-journal-record-b2']);
+  console.log('PASS Journal combined actual service/amount criteria and reset');
   await listFilterFields.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await listFilterFields.waitFor({state:'detached'});
   const listSortChoice = page.locator('[data-journal-list-sort-choice]');
@@ -8287,6 +8339,22 @@ try {
     }
     await select.click();
     assert.equal(await count.textContent(),before);
+    await page.locator('[data-service-filter]').click();
+    const filters=page.locator('[data-people-filter-fields]');
+    const metric=async value=>{
+      await filters.locator('[name="rangeMetric"]').locator('..').locator('[data-ui-select-trigger]').click();
+      await page.locator('[data-ui-selector] [data-ui-select-option][data-value="'+value+'"]').click();
+    };
+    await metric('price');
+    await filters.locator('[name="range_min"]').fill('999999999');
+    assert.equal(await count.textContent(),'0');
+    await metric('workplaces');
+    assert.equal(await count.textContent(),'0','Changing metric must not discard the active price filter');
+    await page.locator('[data-people-filter-action]').click();
+    assert.equal(await count.textContent(),before);
+    await filters.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+    await filters.waitFor({state:'detached'});
+    console.log('PASS Service multiple numeric ranges and reset '+viewport.width);
     await procedureRow.click();
     await page.locator('[data-procedure-open-editor]').click();
     await checkServiceEditor(page.locator('.service-procedure-editor-layer'),'[name="procedureName"]','[data-procedure-editor-primary]',viewport.width<768);
