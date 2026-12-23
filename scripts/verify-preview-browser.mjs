@@ -4436,7 +4436,7 @@ try {
   for(const action of ['copy','fund']) {
     const control=programMobileTools.locator(`[data-deposit-program-action="${action}"]`);
     assert.equal(await control.locator('svg').count(),1);
-    assert.deepEqual(await control.evaluate(node=>[node.getBoundingClientRect().width,node.getBoundingClientRect().height]),[36,36]);
+    assert.ok(await control.evaluate(node=>{const r=node.getBoundingClientRect();return Math.abs(r.width-36)<0.1&&Math.abs(r.height-36)<0.1;}),'Icon remains 36×36, allowing subpixel rounding');
   }
   assert.ok(await programDetail.locator('.ui-table-totals [data-deposit-program-visible]').isVisible());
   for(const viewport of [{width:320,height:568},{width:375,height:667},{width:390,height:844}]) {
@@ -4453,12 +4453,12 @@ try {
     const {back,copy,code,fund,remove,footer,body,layer,naturalWidth,subtitle}=geometry;
     assert.ok(Math.max(...[back,copy,code,fund].map(center))-Math.min(...[back,copy,code,fund].map(center))<2 &&
       back.right<=copy.left&&copy.right<=code.left&&code.right<=fund.left&&
-      Math.abs(code.width-naturalWidth)<2&&code.height===36&&copy.width===36&&fund.width===36,
+      Math.abs(code.width-naturalWidth)<2&&[code.height,copy.width,fund.width].every(size=>Math.abs(size-36)<0.1),
       'Mobile program: Back, copy, natural-width code and add on exactly one axis at '+viewport.width+': '+JSON.stringify(geometry));
     assert.ok(Math.abs(remove.right-footer.right)<2&&Math.abs(remove.right-body.right)<2&&
       remove.width<footer.width&&body.bottom<=footer.top+2&&Math.abs(layer.bottom-footer.bottom-parseFloat(await programDetail.evaluate(z=>getComputedStyle(z).paddingBottom)))<2,
       'Mobile program: separate bottom-right delete aligned to body at '+viewport.width+': '+JSON.stringify(geometry));
-    assert.ok(geometry.header.height<=62&&footer.height===36&&Math.abs(center(geometry.check)-center(geometry.count))<2&&geometry.check.right<=geometry.count.left,'No extra header/footer height or extra visibility row: '+JSON.stringify(geometry));
+    assert.ok(geometry.header.height<=62&&Math.abs(footer.height-36)<0.1&&Math.abs(center(geometry.check)-center(geometry.count))<2&&geometry.check.right<=geometry.count.left,'No extra header/footer height or extra visibility row: '+JSON.stringify(geometry));
     assert.equal(subtitle,0,'No issued deposits subtitle on phone');
   }
   console.log('PASS: Mobile deposit program has one compact header row and bottom-right delete at 320, 375 and 390 CSS pixels; no subtitle');
