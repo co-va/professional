@@ -158,10 +158,10 @@ export function openInventoryTransfer(onSaved = () => {}, {
   let fromSource=()=>fromDefault;
   // The initial selection is the pool, never permission to transfer from another warehouse.
   const sourceRows=()=>selected.map((row,index)=>({item:liveItem(row),index})).filter(({item})=>item&&matchesSource(item));
+  const cleanQuery=v=>String(v??'').toLocaleLowerCase('ru').replace(/ё/g,'е');
+  const matchesQuery=item=>cleanQuery(query).trim().split(/\s+/).filter(Boolean).every(word=>cleanQuery([item.name,...stockIdentitySearchValues(item),item.manufacturer,item.category,item.productType].join(' ')).includes(word));
   const visibleRows=()=>{
-    const clean=v=>String(v??'').toLocaleLowerCase('ru').replace(/ё/g,'е');
-    const words=clean(query).trim().split(/\s+/).filter(Boolean);
-    const rows=sourceRows().filter(({item})=>words.every(word=>clean([item.name,...stockIdentitySearchValues(item),item.manufacturer,item.category,item.productType].join(' ')).includes(word))&&(!filters.unit||displayUnit(item.unit)===filters.unit)&&(!filters.category||item.category===filters.category)&&(!filters.productType||item.productType===filters.productType)&&(!filters.manufacturer||item.manufacturer===filters.manufacturer)&&(!filters.item||String(item.itemId)===filters.item));
+    const rows=sourceRows().filter(({item})=>matchesQuery(item)&&(!filters.unit||displayUnit(item.unit)===filters.unit)&&(!filters.category||item.category===filters.category)&&(!filters.productType||item.productType===filters.productType)&&(!filters.manufacturer||item.manufacturer===filters.manufacturer)&&(!filters.item||String(item.itemId)===filters.item));
     if(sort==='name-asc'||sort==='name-desc')rows.sort((a,b)=>a.item.name.localeCompare(b.item.name,'ru',{numeric:true})*(sort==='name-asc'?1:-1));
     if(sort==='balance-asc'||sort==='balance-desc')rows.sort((a,b)=>(stockAt(a.item,fromSource())-stockAt(b.item,fromSource()))*(sort==='balance-asc'?1:-1));
     return rows;
@@ -291,7 +291,7 @@ export function openInventoryTransfer(onSaved = () => {}, {
         const needle=query.trim().toLocaleLowerCase('ru');
         const noStockMatch=selected.some(original=>{
           const item=liveItem(original);
-          return item&&!matchesSource(item)&&(!needle||[item.name,item.sku,item.barcode,item.manufacturer,item.category,item.productType].some(value=>String(value||'').toLocaleLowerCase('ru').includes(needle)));
+          return item&&!matchesSource(item)&&matchesQuery(item);
         });
         missing.hidden=!(noStockMatch&&(needle||!visible.length));
         missing.textContent=missing.hidden?'':(visible.length?'Часть найденных позиций отсутствует на исходном складе. '+transferRecountHint:transferMissingHint);

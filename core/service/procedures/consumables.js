@@ -287,7 +287,7 @@ export function openConsumablePicker(selected, onPick, { anchor = null, multiple
       if (grouped && visible.length) membership = applyInventoryTableHierarchy(
         host, visible.map(row => row.source), levels, expanded, chosen,
         { rowSelector: '[data-consumable-check]', rowId: control => control.dataset.consumableCheck,
-          groupAttribute: 'data-consumable-stock-group', openAll: Boolean(needle) });
+          groupAttribute: 'data-consumable-stock-group', openAll: words.length>0 });
       host.querySelectorAll('[data-consumable-stock-group]').forEach(control =>
         control.addEventListener('change', () => {
           const ids = membership.get(control.dataset.consumableStockGroup) || [];
