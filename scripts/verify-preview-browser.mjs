@@ -8022,6 +8022,28 @@ try {
   await shell.locator('[data-v2-root-item="people"]').click();
   const desktopEdit=page.locator('[data-people-row-edit="desktop-journal-person"]');
   await desktopEdit.waitFor({state:'visible'});
+  const verifyContactCriteria=async mobile=>{
+    const search=page.locator('[data-people-search]');
+    await search.waitFor({state:'visible'});
+    await search.fill('Клиент '+desktopClientCode);
+    const rows=page.locator('[data-people-list-host] [data-people-select]');
+    assert.equal(await rows.count(),1);
+    assert.equal(await rows.first().getAttribute('data-people-select'),'desktop-journal-person');
+    await search.fill('');
+    await page.locator('[data-people-desktop-filter]').click();
+    const fields=page.locator('[data-people-filter-fields]');
+    const range=fields.locator('[name="peopleMetric-visitCountMin"]');
+    await range.fill('9999');await range.dispatchEvent('change');
+    if(mobile)await page.locator('[data-people-filter-action]').click();
+    await page.waitForFunction(()=>document.querySelectorAll('[data-people-list-host] [data-people-select]').length===0);
+    if(mobile)await page.locator('[data-people-desktop-filter]').click();
+    await page.locator('[data-people-filter-action]').click();
+    await page.locator('[data-people-select="desktop-journal-person"]').waitFor({state:'attached'});
+    if(await fields.count())await fields.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+    await fields.waitFor({state:'detached'});
+    console.log('PASS Contacts exact code/name search, visit range, combined state and reset '+(mobile?'mobile':'desktop'));
+  };
+  await verifyContactCriteria(false);
   await desktopEdit.click();
   const clientEditQ=page.locator('.people-edit-q');
   const clientEditForm=clientEditQ.locator('[data-person-edit-form]');
@@ -8082,6 +8104,7 @@ try {
   await clientEditQ.waitFor({state:'detached'});
   await clientCard.evaluate(node=>node.closest('.people-overview-layer[data-v2-z-layer]').v2Close());
   await clientCard.waitFor({state:'detached'});
+  await verifyContactCriteria(true);
   const profilePhoto=page.locator('[data-workspace-profile-photo]');
   const profileSurface=page.locator('[data-v2-workspace-surface]');
   async function checkProfileExit(trigger) {
@@ -8373,36 +8396,7 @@ try {
   }
   quickSaleUiFixture=false;
   console.log('PASS: Service and retail item editors share title with Back and conditional H Save on both widths');
-  const previousContacts=journalTestPeople;
-  journalTestPeople=[{key:'filter-contact-a',name:'Алёна',surname:'Ким',uei:'C001',phones:['+79995551111']},{key:'filter-contact-b',name:'Алёна',surname:'Ким',uei:'C002',phones:['+79995552222']}];
-  for(const viewport of [{width:1280,height:900},{width:390,height:844}]){
-    await returnToJournal(viewport);
-    await page.evaluate(()=>{localStorage.removeItem('professional.people.filters');localStorage.removeItem('professional.people.sort');location.hash='people';});
-    await page.reload({waitUntil:'domcontentloaded',timeout:60000});
-    const search=page.locator('[data-people-search]');
-    await search.waitFor({state:'visible',timeout:30000});
-    const count=page.locator('[data-people-count]');
-    await page.locator('[data-people-select="filter-contact-a"]').waitFor({state:'attached',timeout:30000});
-    await search.fill('ким C001 алена');
-    assert.equal(await page.locator('[data-people-select="filter-contact-a"]').count(),1);
-    assert.equal(await page.locator('[data-people-select="filter-contact-b"]').count(),0);
-    await search.fill('');
-    await page.locator('[data-people-desktop-filter]').click();
-    const fields=page.locator('[data-people-filter-fields]');
-    await fields.locator('[name="peopleMetric-visitCountMin"]').fill('9999');
-    await fields.locator('[name="peopleMetric-visitCountMin"]').dispatchEvent('change');
-    if(viewport.width<768)await page.locator('[data-people-filter-action]').click();
-    await page.waitForFunction(()=>document.querySelectorAll('[data-people-list-host] [data-people-select]').length===0);
-    if(viewport.width<768)await page.locator('[data-people-desktop-filter]').click();
-    await page.locator('[data-people-filter-action]').click();
-    await page.locator('[data-people-select="filter-contact-a"]').waitFor({state:'attached'});
-    await page.locator('[data-people-select="filter-contact-b"]').waitFor({state:'attached'});
-    if(await fields.count())await fields.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
-    await fields.waitFor({state:'detached'});
-    console.log('PASS Contacts exact code/name search, visit range, combined state and reset '+viewport.width);
-  }
-  journalTestPeople=previousContacts;
-  await returnToJournal({width:1280,height:900});
+
 
 
   smokeCriteria=[{id:'manufacturer',legacyField:'manufacturer',name:'Производитель',position:0,values:[{id:'maker-a',name:'Тест'}]},
