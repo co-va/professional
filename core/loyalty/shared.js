@@ -11,6 +11,7 @@ import {
   modal,
   mountModal,
   openEntityCardAppearanceQ,
+  openNotice,
   openSharedProfileSettingsMenu,
   shortDateTime,
   select,
@@ -27,6 +28,8 @@ import { getCardAppearanceTemplate, saveCardAppearanceTemplate } from '../card-a
 import { getAllPeople } from '../people/data.js';
 import { personDisplay } from '../people/presentation.js';
 import { getProfile } from '../profile/data.js';
+import { getWallets } from '../finance/index.js';
+import { loadWalletCatalog } from '../runtime/auxiliary-state.js';
 import { getProcedures } from '../service/procedures/data.js';
 import {
   loyaltyCardAppearance,
@@ -368,6 +371,19 @@ export function loyaltyTermData(values = {}, prefix = 'term') {
 
 export function formObject(form) {
   return Object.fromEntries([...new FormData(form).entries()].map(([key, value]) => [key, typeof value === 'string' ? value.trim() : value]));
+}
+
+// Journey from Journal can reach a card before Cash has loaded the catalog.
+// Reuse the canonical cached loader only when the catalog is not available.
+export async function loyaltyWallets(root) {
+  try {
+    const current = getWallets();
+    const wallets = current.length ? current : await loadWalletCatalog();
+    return root?.isConnected === false ? null : wallets;
+  } catch (error) {
+    if (root?.isConnected !== false) openNotice({ title: 'Кошельки', message: error instanceof Error ? error.message : 'Не удалось загрузить кошельки.' });
+    return null;
+  }
 }
 
 // Shared loyalty form action: no empty/unchanged or duplicate writes.

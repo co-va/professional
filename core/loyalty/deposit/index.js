@@ -43,7 +43,7 @@ import { personDisplay } from '../../people/presentation.js';
 import { getCardAppearanceTemplate, saveCardAppearanceTemplate } from '../../card-appearance-templates.js';
 import { flushBusinessPersistence, isBusinessServerReady } from '../../business-persistence.js';
 import { createUEI, getUEI, listUEIs, normalizeUEI, releaseUEI, replaceUEI } from '../../uei.js';
-import { bindLoyaltyFormAction, crop, formObject, personOption as contactOption, renderDesktopProgramSection } from '../shared.js';
+import { bindLoyaltyFormAction, crop, formObject, loyaltyWallets, personOption as contactOption, renderDesktopProgramSection } from '../shared.js';
 import { openDepositExcelQ } from './excel.js';
 import {
   assignDepositProgram,
@@ -722,7 +722,8 @@ export async function openCreateProgramQ(root, onSaved = () => {}, sourceProgram
 }
 
 async function openFundQ(root, program, { person = null, onSaved = () => {} } = {}) {
-  const wallets = getWallets();
+  const wallets = await loyaltyWallets(root);
+  if (!wallets) return null;
   const people = getAllPeople();
   const fixedPersonKey = String(person?.key || person?.id || '');
   const selectedPerson = fixedPersonKey ? person : null;
@@ -830,6 +831,7 @@ function paymentForm(entry, wallets, { amount = '', max = null } = {}) {
 }
 
 async function openPaymentsQ(root, deposit, { onSaved = () => {}, operationId: selectedOperationId = '' } = {}) {
+  if (!await loyaltyWallets(root)) return null;
   const layer = mountModal(root, modal('<div data-deposit-payment-host></div>', {
     variant: 'q',
     surface: 'app',
@@ -944,7 +946,8 @@ async function openPaymentsQ(root, deposit, { onSaved = () => {}, operationId: s
 }
 
 async function openWithdrawX(root, deposit, onSaved = () => {}) {
-  const wallets = getWallets();
+  const wallets = await loyaltyWallets(root);
+  if (!wallets) return null;
   const refundable = Math.max(0, Number(deposit?.refundableAmount ?? deposit?.principalBalance ?? 0));
   if (!deposit?.canRefund || refundable <= 0.009) {
     openNotice({ title: 'Возврат недоступен', message: deposit?.accountingComplete===false?'Денежная и бонусная части исторических операций не подтверждены. Возврат заблокирован до сверки.':'У этого депозита нет возвратного остатка.' });

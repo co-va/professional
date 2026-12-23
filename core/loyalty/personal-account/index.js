@@ -42,6 +42,7 @@ import {
   loyaltyCardFields,
   loyaltyHeader,
   loyaltyVisualCard,
+  loyaltyWallets,
   money,
   notifyLoyaltyContext,
   personLabel,
@@ -392,7 +393,8 @@ function openSettingsX(root, person, account, onSaved, { desktop = false } = {})
   return layer;
 }
 
-function openMoneyX(root, person, account, mode, onSaved, { desktop = false } = {}) {
+async function openMoneyX(root, person, account, mode, onSaved, { desktop = false } = {}) {
+  if (!await loyaltyWallets(root)) return null;
   const funding = mode === 'fund';
   const title = funding ? 'Пополнить Личный счёт' : desktop ? 'Возврат' : 'Вернуть деньги';
   const layer = mountModal(root, modal(`<form class="form-grid" data-personal-account-money-form>
@@ -437,7 +439,8 @@ function openMoneyX(root, person, account, mode, onSaved, { desktop = false } = 
   return layer;
 }
 
-function openDebtSettleX(root, debt, onSaved) {
+async function openDebtSettleX(root, debt, onSaved) {
+  if (!await loyaltyWallets(root)) return null;
   const outstanding = Math.max(0, Number(debt?.outstandingAmount || 0));
   const layer = mountModal(root, modal(`<form class="form-grid" data-personal-account-debt-form>
     ${field({ label: 'Задолженность', name: 'debtAmount', value: money(outstanding), disabled: true })}
