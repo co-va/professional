@@ -326,11 +326,16 @@ try {
   let desktopJournalReadFailure=false;
   let depositDeleteFixture=null;
   let journalCreditTransfer=null;
-  let journalAccountBalance=0;
+  let journalAccountBalance=0, journalAccountLimit=100, journalAccountDebt=0;
+  const journalAccountWrites=[];
   let holdJournalAccount=null;
   let journalMorePrograms=false;
   let journalTestEventDeleted=false;
-  let journalTestPeople=[];
+  let journalTestPeople=[{key:'smoke-deposit-form-person',name:'Клиент оформления',uei:'DP01',phones:[]}];
+  let depositEditorFixture=true;
+  let previewDepositPrograms=Array.from({length:4},(_,i)=>({id:'smoke-program-'+i,name:'Тестовый депозит '+(i+1),amount:10000,amountMode:'fixed',status:'active',termMode:'indefinite'}));
+  const previewIssuedDeposits=[{depositId:'smoke-issued-1',programId:'smoke-program-0',programName:'Тестовый депозит 1',person:{key:'smoke-person',name:'Тестовый клиент',uei:'T001'},status:'active',balance:10000,fundedAmount:10000,canRefund:true,refundableAmount:10000,principalBalance:10000,cardSequence:1,fundedAt:'2026-01-01T10:00:00Z',terms:{amount:10000,amountMode:'fixed',termMode:'indefinite'},history:[{operationId:'smoke-funding',kind:'deposit-funding',direction:'in',amount:10000,occurredAt:'2026-01-01T10:00:00Z',recordedAt:'2026-01-02T10:00:00Z',origin:'application',walletId:'smoke-wallet-0',walletName:'Наличные',recordId:'smoke-record'}]},{depositId:'smoke-issued-debt',programId:'smoke-program-0',programName:'Тестовый депозит 1',person:{key:'smoke-debt-person',name:'Долг'},status:'active',balance:20000,fundedAmount:20000,cardSequence:2,fundedAt:'2025-01-01T10:00:00Z',terms:{amount:50000,amountMode:'fixed',termMode:'dated',termStartDate:'2025-01-01',termEndDate:'2099-12-31'},history:[]},{depositId:'smoke-issued-future',programId:'smoke-program-0',programName:'Тестовый депозит 1',person:{key:'smoke-future-person',name:'Будущая карта'},status:'active',balance:20000,fundedAmount:20000,cardSequence:3,fundedAt:'2025-01-01T10:00:00Z',terms:{amount:50000,amountMode:'fixed',termMode:'dated',termStartDate:'2099-01-01',termEndDate:'2099-12-31'},history:[]}];
+  let previewFundingWrite=null;
   let registrySource=null,registryOverride=null;
   const journalRegistry=()=>{
     if(registrySource!==journalTestPeople){registrySource=journalTestPeople;registryOverride=null;}
@@ -596,9 +601,19 @@ try {
             journalPriceSettlement={...journalPriceSettlement,items:[...journalPriceSettlement.items.filter(item=>item.sourceType!=='product'),...items],serviceTotal:19000+total,planTotal:15200+total};
           }
           return reply(journalTestRecords[0]);}
-        if(url.pathname.endsWith('/loyalty/personal-accounts/person/smoke-journal-person')){
+        if(/\/loyalty\/personal-accounts\/(?:person\/smoke-journal-person(?:\/(?:fund|withdraw))?|debts\/smoke-account-debt\/settle)$/.test(url.pathname)){
           if(holdJournalAccount) await holdJournalAccount;
-          return reply({personKey:'smoke-journal-person',balance:journalAccountBalance,debtTotal:0,movements:[],debts:[]});
+          const method=r.request().method();
+          if(method==='PUT'||method==='POST'){
+            const values=r.request().postDataJSON(); const operation=url.pathname.split('/').at(-1);
+            journalAccountWrites.push({operation,values});
+            if(method==='PUT') journalAccountLimit=values.spendLimitPercent;
+            else if(operation==='fund') journalAccountBalance+=values.amount;
+            else if(operation==='withdraw') journalAccountBalance-=values.amount;
+            else if(operation==='settle') journalAccountDebt-=values.amount;
+          }
+          return reply({personKey:'smoke-journal-person',balance:journalAccountBalance,spendLimitPercent:journalAccountLimit,debtTotal:journalAccountDebt,movements:[],
+            debts:journalAccountDebt>0?[{id:'smoke-account-debt',sourceType:'sale',originalAmount:750,outstandingAmount:journalAccountDebt,occurredAt:'2026-01-05T12:00:00Z'}]:[]});
         }
         if(url.pathname.endsWith('/loyalty/deposits/person/smoke-journal-person')){
           const deposit={depositId:'smoke-price-deposit',programId:'smoke-price-program',programName:'Тестовая скидка 20%',person:{key:'smoke-journal-person'},status:'active',balance:journalCreditTransfer?.destination ? 36000 : 35000,fundedAt:'2026-01-01T10:00:00Z',terms:{termMode:'indefinite',benefitType:'discount',benefitValue:20},history:[]};
@@ -909,14 +924,25 @@ try {
         /^(?:\/api)?\/finance$/.test(url.pathname)?{articles:[],settlements:[],operations:[],ledger:[]}:
         url.pathname.endsWith('/auxiliary-state/wallets/recover')?{wallets:smokeWallets,recovered:[]}:
         url.pathname.endsWith('/auxiliary-state/finance')||url.pathname.endsWith('/auxiliary-state')?{wallets:smokeWallets,investments:[],loans:[]}:
-        url.pathname.endsWith('/auxiliary-state/loyalty')?{wallets:smokeWallets,depositPrograms:Array.from({length:4},(_,i)=>({id:'smoke-program-'+i,name:'Тестовый депозит '+(i+1),amount:10000,amountMode:'fixed',status:'active',termMode:'indefinite'}))}:
-        url.pathname.endsWith('/loyalty/deposits/smoke-issued-1/settings')?{...{depositId:'smoke-issued-1',programId:'smoke-program-0',programName:'Тестовый депозит 1',person:{key:'smoke-person',name:'Тестовый клиент',uei:'T001'},status:'active',balance:10000,fundedAmount:10000,cardSequence:1,fundedAt:'2026-01-01T10:00:00Z',terms:{amount:10000,amountMode:'fixed',termMode:'indefinite'},history:[{operationId:'smoke-funding',kind:'deposit-funding',direction:'in',amount:10000,occurredAt:'2026-01-01T10:00:00Z',recordedAt:'2026-01-02T10:00:00Z',origin:'application',walletName:'Наличные',recordId:'smoke-record'}]},visibleToPersonOverride:r.request().postDataJSON()?.visibleToPerson}:
+        url.pathname.endsWith('/auxiliary-state/loyalty')?{wallets:smokeWallets,depositPrograms:previewDepositPrograms}:
+        /\/loyalty\/deposits\/smoke-issued-[^/]+\/settings$/.test(url.pathname)?(()=>{
+          const item=previewIssuedDeposits.find(deposit=>deposit.depositId===url.pathname.split('/').at(-2));
+          item.visibleToPersonOverride=r.request().postDataJSON().visibleToPerson;
+          return item;
+        })():
         /\/loyalty\/deposits\/person\/[^/]+$/.test(url.pathname)?[]:
         /\/loyalty\/personal-accounts\/person\/[^/]+$/.test(url.pathname)?{personKey:decodeURIComponent(url.pathname.split('/').at(-1)),memberKeys:[],balance:0,debtTotal:0,movements:[],debts:[]}:
-        url.pathname.endsWith('/auxiliary-state/depositPrograms')?{depositPrograms:r.request().postDataJSON()?.value||[]}:
-        url.pathname.endsWith('/loyalty/deposits')?[{depositId:'smoke-issued-1',programId:'smoke-program-0',programName:'Тестовый депозит 1',person:{key:'smoke-person',name:'Тестовый клиент',uei:'T001'},status:'active',balance:10000,fundedAmount:10000,cardSequence:1,fundedAt:'2026-01-01T10:00:00Z',terms:{amount:10000,amountMode:'fixed',termMode:'indefinite'},history:[{operationId:'smoke-funding',kind:'deposit-funding',direction:'in',amount:10000,occurredAt:'2026-01-01T10:00:00Z',recordedAt:'2026-01-02T10:00:00Z',origin:'application',walletName:'Наличные',recordId:'smoke-record'}]},{depositId:'smoke-issued-debt',programId:'smoke-program-0',programName:'Тестовый депозит 1',person:{key:'smoke-debt-person',name:'Долг'},status:'active',balance:20000,fundedAmount:20000,cardSequence:2,fundedAt:'2025-01-01T10:00:00Z',terms:{amount:50000,amountMode:'fixed',termMode:'dated',termStartDate:'2025-01-01',termEndDate:'2099-12-31'},history:[]},{depositId:'smoke-issued-future',programId:'smoke-program-0',programName:'Тестовый депозит 1',person:{key:'smoke-future-person',name:'Будущая карта'},status:'active',balance:20000,fundedAmount:20000,cardSequence:3,fundedAt:'2025-01-01T10:00:00Z',terms:{amount:50000,amountMode:'fixed',termMode:'dated',termStartDate:'2099-01-01',termEndDate:'2099-12-31'},history:[]}]:
+        url.pathname.endsWith('/auxiliary-state/depositPrograms')?{depositPrograms:(previewDepositPrograms=r.request().postDataJSON()?.value||previewDepositPrograms)}:
+        url.pathname.endsWith('/loyalty/deposits/fund')&&r.request().method()==='POST'?(()=>{
+          previewFundingWrite=r.request().postDataJSON();
+          const item={depositId:'smoke-issued-new',programId:previewFundingWrite.programId,programName:'Тестовый депозит 1',person:previewFundingWrite.person,status:'active',balance:previewFundingWrite.amount,fundedAmount:previewFundingWrite.amount,cardSequence:4,fundedAt:previewFundingWrite.occurredAt,terms:{amount:10000,amountMode:'fixed',termMode:'indefinite'},history:[]};
+          previewIssuedDeposits.push(item);
+          return item;
+        })():
+        url.pathname.endsWith('/loyalty/deposits')?previewIssuedDeposits:
         url.pathname.endsWith('/loyalty/personal-accounts')?[{personKey:'smoke-person',hasActivity:true,balance:0,debtTotal:0,movements:[{id:'smoke-event',kind:'funding',amount:100,occurredAt:'2026-01-01T10:00:00Z'}],debts:[]}]:
         (url.pathname.endsWith('/business-state/journal') || (enableJournalList && (journalTestEvents.length || journalTestEventDeleted) && url.pathname.endsWith('/business-state')))?{records:previewRecords(),recordEvents:priceRecordEvents(),events:journalTestEvents,notes:journalTestNotes,people:journalTestPeople,uei:journalRegistry()}:
+        depositEditorFixture&&url.pathname.endsWith('/business-state')?{people:journalTestPeople,uei:journalRegistry()}:
         url.pathname.endsWith('/business-state/operational')?{procedures:[{id:'smoke-movement-procedure',name:'Тестовая процедура'},...journalTestProcedures],days:journalDays}:
         url.pathname.endsWith('/auth/email-verification/status')?{email:'preview@example.invalid',verified:true}:{};
       if (url.pathname.endsWith('/business-state/operational')) await operationalReady;
@@ -4395,7 +4421,7 @@ try {
   assert.equal(await programDelete.textContent(),'Удалить','Delete uses the approved text action');
   assert.equal(await programDetail.locator('[data-v2-z-header] [data-deposit-program-action="delete"]').count(),0,'No delete in the top toolbar');
   assert.equal(await programDetail.locator('[data-deposit-program-action="delete"]').getAttribute('aria-label'),'Удалить программу');
-  assert.equal(await programDetail.locator('.v2-section__title').evaluate(node=>getComputedStyle(node).color),await shell.locator('.v2-desktop-toolbar-context>span').first().evaluate(node=>getComputedStyle(node).color),'Section caption uses H secondary ink');
+  assert.equal(await programDetail.locator('.v2-section__title').count(),0,'No duplicate issued deposits subtitle');
   const issuedHeaders=programDetail.locator('.ui-data-table th');
   assert.ok(await issuedHeaders.count(),'Synthetic issued deposit table exists');
   assert.equal(await issuedHeaders.first().evaluate(node=>getComputedStyle(node).backgroundColor),'rgb(224, 214, 214)');
@@ -4430,6 +4456,136 @@ try {
   await programDetail.locator('[data-h-back]').click();
   await page.setViewportSize({width:390,height:844});
   await programs.locator('[data-deposit-program]').first().click();
+  const programMobileTools=programDetail.locator('[data-v2-z-header] [data-deposit-program-toolbar]');
+  await programMobileTools.waitFor({state:'visible'});
+  assert.equal(await programDetail.locator('[data-deposit-program-settings]').count(),0,'No floating program menu on iPhone');
+  for(const action of ['copy','fund']) {
+    const control=programMobileTools.locator(`[data-deposit-program-action="${action}"]`);
+    assert.equal(await control.locator('svg').count(),1);
+    assert.ok(await control.evaluate(node=>{const r=node.getBoundingClientRect();return Math.abs(r.width-36)<0.1&&Math.abs(r.height-36)<0.1;}),'Icon remains 36×36, allowing subpixel rounding');
+  }
+  assert.ok(await programDetail.locator('.ui-table-totals [data-deposit-program-visible]').isVisible());
+  for(const viewport of [{width:320,height:568},{width:375,height:667},{width:390,height:844}]) {
+    await page.setViewportSize(viewport);
+    const geometry=await programDetail.evaluate(z=>{
+      const rect=selector=>z.querySelector(selector).getBoundingClientRect().toJSON();
+      const code=z.querySelector('[data-deposit-program-action="code"]');
+      const style=getComputedStyle(code), range=document.createRange();
+      range.selectNodeContents(code);
+      const naturalWidth=range.getBoundingClientRect().width+parseFloat(style.paddingLeft)+parseFloat(style.paddingRight)+parseFloat(style.borderLeftWidth)+parseFloat(style.borderRightWidth);
+      return {back:rect('[data-v2-z-dismiss]'),copy:rect('[data-deposit-program-action="copy"]'),code:rect('[data-deposit-program-action="code"]'),fund:rect('[data-deposit-program-action="fund"]'),remove:rect('[data-deposit-program-action="delete"]'),footer:rect('[data-z-footer-end]'),body:rect('[data-v2-z-body]'),layer:z.getBoundingClientRect().toJSON(),header:rect('[data-v2-z-header]'),check:rect('.ui-table-totals .ui-compact-check'),count:rect('[data-deposit-count]'),naturalWidth,subtitle:z.querySelectorAll('.v2-section__title').length};
+    });
+    const center=rect=>(rect.top+rect.bottom)/2;
+    const {back,copy,code,fund,remove,footer,body,layer,naturalWidth,subtitle}=geometry;
+    assert.ok(Math.max(...[back,copy,code,fund].map(center))-Math.min(...[back,copy,code,fund].map(center))<2 &&
+      back.right<=copy.left&&copy.right<=code.left&&code.right<=fund.left&&
+      Math.abs(code.width-naturalWidth)<2&&[code.height,copy.width,fund.width].every(size=>Math.abs(size-36)<0.1),
+      'Mobile program: Back, copy, natural-width code and add on exactly one axis at '+viewport.width+': '+JSON.stringify(geometry));
+    assert.ok(Math.abs(remove.right-footer.right)<2&&Math.abs(remove.right-body.right)<2&&
+      remove.width<footer.width&&body.bottom<=footer.top+2&&Math.abs(layer.bottom-footer.bottom-parseFloat(await programDetail.evaluate(z=>getComputedStyle(z).paddingBottom)))<2,
+      'Mobile program: separate bottom-right delete aligned to body at '+viewport.width+': '+JSON.stringify(geometry));
+    assert.ok(geometry.header.height<=62&&Math.abs(footer.height-36)<0.1&&Math.abs(center(geometry.check)-center(geometry.count))<2&&geometry.check.right<=geometry.count.left,'No extra header/footer height or extra visibility row: '+JSON.stringify(geometry));
+    assert.equal(subtitle,0,'No issued deposits subtitle on phone');
+  }
+  console.log('PASS: Mobile deposit program has one compact header row and bottom-right delete at 320, 375 and 390 CSS pixels; no subtitle');
+  const mobileVisibility=programDetail.locator('[data-deposit-row-visible]');
+  const master=programDetail.locator('[data-deposit-program-visible]');
+  assert.equal(await mobileVisibility.count(),3);
+  assert.equal(await master.isChecked(),true);
+  await mobileVisibility.first().uncheck();
+  await page.waitForFunction(()=>document.querySelector('[data-deposit-count]')?.textContent==='3 / 2');
+  assert.equal(await master.evaluate(node=>node.indeterminate),true);
+  assert.equal(await page.locator('.loyalty-deposit-instance-q').count(),0,'Visibility click does not open a deposit');
+  await master.check();
+  await page.waitForFunction(()=>document.querySelector('[data-deposit-count]')?.textContent==='3 / 3');
+  await master.uncheck();
+  await page.waitForFunction(()=>document.querySelector('[data-deposit-count]')?.textContent==='3 / 0');
+  await mobileVisibility.first().check();
+  await page.waitForFunction(()=>document.querySelector('[data-deposit-count]')?.textContent==='3 / 1');
+  await master.check();
+  await page.waitForFunction(()=>document.querySelector('[data-deposit-count]')?.textContent==='3 / 3');
+  assert.ok(previewIssuedDeposits.every(item=>item.visibleToPersonOverride==null),'Master restores default even after individual override');
+  console.log('PASS: Mobile individual visibility, mixed master, all/none and live counter are persisted without opening cards');
+
+  const assertDepositEditorFooter=async (form,action,title)=>{
+    const sheet=page.locator('.v2-layer--standard').filter({has:form});
+    await action.waitFor({state:'visible'});
+    const m=await sheet.evaluate(q=>{
+      const rect=selector=>q.querySelector(selector).getBoundingClientRect().toJSON();
+      return {title:q.querySelector('.v2-q-title').textContent,heading:rect('.v2-q-title'),back:rect('[data-v2-z-dismiss]'),footer:rect('[data-q-footer-end]'),button:rect('[data-q-footer-end] .ui-button'),body:rect('[data-v2-q-body]')};
+    });
+    const center=r=>(r.top+r.bottom)/2;
+    assert.equal(m.title,title);
+    assert.ok(Math.abs(center(m.heading)-center(m.back))<2&&m.heading.left>=m.back.right&&Math.abs(m.button.right-m.footer.right)<2&&m.button.width<m.footer.width/1.5&&Math.abs(m.footer.height-36)<0.1&&m.body.bottom<=m.footer.top+2,'Q heading beside Back, compact lower right action outside content: '+JSON.stringify(m));
+  };
+  await programMobileTools.locator('[data-deposit-program-action="code"]').click();
+  const codeForm=page.locator('[data-deposit-code-form]');
+  const codeSave=codeForm.locator('[type="submit"]');
+  await codeForm.waitFor({state:'visible'});
+  assert.equal(await codeSave.isVisible(),false,'Unchanged code has no Save');
+  await codeForm.locator('[name="uei"]').fill('P001');
+  await codeSave.waitFor({state:'visible'});
+  assert.ok(await codeSave.evaluate(node=>{const a=node.getBoundingClientRect(),b=node.closest('.modal-actions').getBoundingClientRect();return Math.abs(a.right-b.right)<2&&a.width<b.width/1.5;}),'X Save at bottom right');
+  await codeSave.click();
+  await codeForm.waitFor({state:'detached'});
+  await page.waitForFunction(()=>document.querySelector('[data-deposit-program-action="code"]')?.textContent==='P001');
+
+  await programMobileTools.locator('[data-deposit-program-action="copy"]').click();
+  const mobileCopy=page.locator('[data-deposit-program-form]');
+  const copySave=page.locator('[data-deposit-program-save]');
+  await mobileCopy.waitFor({state:'visible'});
+  assert.equal(await copySave.isVisible(),false,'Unchanged copy has no Save');
+  await mobileCopy.locator('[name="name"]').fill('Копия программы UI');
+  assert.equal(await copySave.isVisible(),false,'Copy with missing code has no Save');
+  await mobileCopy.locator('[name="programUei"]').fill('P002');
+  await assertDepositEditorFooter(mobileCopy,copySave,'Создать копию');
+  await copySave.click();
+  await mobileCopy.waitFor({state:'detached'});
+  assert.ok(previewDepositPrograms.some(program=>program.name==='Копия программы UI'),'Copy saved through actual form');
+
+  await programMobileTools.locator('[data-deposit-program-action="fund"]').click();
+  const mobileFund=page.locator('[data-deposit-fund-form]');
+  const fundSave=page.locator('[data-deposit-fund-save]');
+  await mobileFund.waitFor({state:'visible'});
+  assert.equal(await fundSave.isVisible(),false,'Missing contact and wallet: no Fund');
+  for(const [name,value] of [['personKey','smoke-deposit-form-person'],['walletId','smoke-wallet-0']]) {
+    await mobileFund.locator('.ui-select').filter({has:page.locator('[name="'+name+'"]')}).locator('[data-ui-select-trigger]').click();
+    if (name==='personKey') {
+      const search=page.locator('[data-ui-selector-search]:visible');
+      const contact=page.locator('[data-ui-select-option][data-value="'+value+'"]');
+      await search.waitFor({state:'visible'});
+      for(const query of ['dp01','КЛИЕНТ ОФОРМЛЕНИЯ']) {
+        await search.fill(query);
+        assert.ok(await contact.isVisible(),'Existing contact found by '+query);
+      }
+      await search.fill('несуществующий контакт');
+      assert.equal(await contact.isVisible(),false,'Nonmatching contact hidden');
+      assert.equal(await mobileFund.locator('[name="personKey"]').inputValue(),'','Searching never creates a contact');
+      await search.fill('DP01');
+      assert.ok(await contact.isVisible());
+    }
+    await page.locator('[data-ui-select-option][data-value="'+value+'"]').click();
+  }
+  await assertDepositEditorFooter(mobileFund,fundSave,'Оформить депозит');
+  await fundSave.click();
+  await mobileFund.waitFor({state:'detached'});
+  assert.equal(previewFundingWrite?.person?.key,'smoke-deposit-form-person');
+  assert.equal(previewFundingWrite?.walletId,'smoke-wallet-0');
+  assert.equal(previewFundingWrite?.amount,10000);
+  const fundedNotice=page.getByText('Депозит оформлен',{exact:true});
+  await fundedNotice.waitFor({state:'visible'});
+  await fundedNotice.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await page.waitForFunction(()=>document.querySelector('[data-deposit-count]')?.textContent==='4 / 4');
+  console.log('PASS: Mobile code, copy and funding: correct footer readiness and actual saved result');
+  const mobileProgramDelete=programDetail.locator('[data-deposit-program-action="delete"]');
+  assert.ok(await mobileProgramDelete.isVisible());
+  assert.equal(await programMobileTools.locator('[data-deposit-program-action="delete"]').count(),0);
+  await mobileProgramDelete.click();
+  const deleteProgramConfirm=page.locator('[data-cancel-program-delete]');
+  await deleteProgramConfirm.waitFor({state:'visible'});
+  await deleteProgramConfirm.click();
+  await deleteProgramConfirm.waitFor({state:'detached'});
+  console.log('PASS: Mobile deposit program uses approved header pictograms, code, visibility and separate confirmed deletion instead of legacy V');
   await programDetail.locator('[data-deposit-instance]').first().click();
   await issuedQ.locator('.entity-visual-card').waitFor({timeout:15000});
   await issuedQ.locator('[data-deposit-history-entry]').first().waitFor({timeout:10000});
@@ -4473,8 +4629,29 @@ try {
   await page.locator('[data-deposit-desktop-operation="payment"]').click();
   const mobileDepositPaymentForm=page.locator('[data-deposit-payment-host] [data-deposit-payment-form]').first();
   await mobileDepositPaymentForm.waitFor({state:'visible'});
+  const depositPaymentSave=mobileDepositPaymentForm.locator('[type="submit"]');
+  assert.equal(await depositPaymentSave.isVisible(),false,'Unchanged deposit payment has no Save');
+  await mobileDepositPaymentForm.locator('[name="amount"]').fill('9500');
+  await depositPaymentSave.waitFor({state:'visible'});
+  const loyaltyPaymentActionGeometry=await depositPaymentSave.evaluate(node=>{const a=node.getBoundingClientRect(),b=node.closest('[data-inline-editor-actions]').getBoundingClientRect(),f=node.closest('form').getBoundingClientRect();return {button:a.toJSON(),actions:b.toJSON(),form:f.toJSON(),position:getComputedStyle(node.closest('[data-inline-editor-actions]')).position,align:getComputedStyle(node).justifySelf,width:getComputedStyle(node).width};});
+  assert.ok(Math.abs(loyaltyPaymentActionGeometry.button.right-loyaltyPaymentActionGeometry.form.right)<2&&loyaltyPaymentActionGeometry.button.width<loyaltyPaymentActionGeometry.form.width/1.5,'Compact right-aligned payment action: '+JSON.stringify(loyaltyPaymentActionGeometry));
+  await mobileDepositPaymentForm.locator('[name="amount"]').fill('10000');
+  assert.equal(await depositPaymentSave.isVisible(),false,'Reverted deposit payment has no Save');
   await mobileDepositPaymentForm.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await mobileDepositPaymentForm.waitFor({state:'detached'});
+  await mobileDepositPayment.click();
+  await page.locator('[data-deposit-desktop-operation="refund"]').click();
+  const depositRefundForm=page.locator('[data-deposit-withdraw-form]');
+  await depositRefundForm.waitFor({state:'visible'});
+  const depositRefundAction=depositRefundForm.locator('[type="submit"]');
+  assert.equal(await depositRefundAction.isVisible(),false,'Deposit refund needs wallet');
+  await depositRefundForm.locator('.ui-select').filter({has:page.locator('[name="walletId"]')}).locator('[data-ui-select-trigger]').click();
+  await page.locator('[data-ui-select-option][data-value="smoke-wallet-0"]').click();
+  await depositRefundAction.waitFor({state:'visible'});
+  assert.ok(await depositRefundAction.evaluate(node=>{const a=node.getBoundingClientRect(),b=node.closest('.modal-actions').getBoundingClientRect();return Math.abs(a.right-b.right)<2&&a.width<b.width/1.5;}),'Compact right-aligned deposit refund action');
+  await depositRefundForm.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await depositRefundForm.waitFor({state:'detached'});
+  console.log('PASS: Deposit payment correction and refund have compact actions only after changes and valid input');
   assert.equal(await page.locator('[data-v2-q="true"]').count(),1,'One Mobile Q for card and history');
   await issuedQ.locator('[data-deposit-summary]').click();
   const summaryS=page.getByRole('dialog',{name:'Оформление депозита',exact:true});
@@ -4547,32 +4724,28 @@ try {
   await shell.locator('[data-v2-secondary-item="personal-account"]').click({timeout:10000});
   await surface.locator('[data-personal-account-person]').first().waitFor({timeout:15000});
   assert.equal(await surface.locator('[data-personal-account-person]').count(),1,'Paid-off account with history remains visible');
+  assert.equal(await surface.locator('[data-personal-account-audit]').count(),0,'Technical reconciliation is not an operator action');
   assert.equal(await surface.locator('[data-personal-account-row-visible]').count(),1,'Per-account visibility control');
   await surface.locator('[data-personal-account-open-row] [data-table-column="balance"]').click();
   const personalQ=page.locator('.loyalty-personal-account-q');
   const personalTools=personalQ.locator('[data-personal-account-desktop-tools]');
   await personalTools.waitFor({timeout:10000});
   assert.equal(await personalQ.locator('[data-v2-q-header] .v2-q-title').textContent(),'Личный счёт','Desktop account heading does not duplicate the client name');
-  for(const selector of ['[data-personal-account-fund]','[data-personal-account-limit]']) assert.equal(await personalTools.locator(selector).count(),1);
-  assert.equal(await personalQ.locator('[data-desktop-q-secondary-tools] [data-personal-account-q-visible]').count(),1,'Visibility on second row');
-  assert.equal(await personalQ.locator('[data-personal-account-info]').count(),1,'One help button in account Q');
+  const accountHeading=personalQ.locator('.desktop-q-heading');
   const helpButton=personalTools.locator('[data-personal-account-info]');
-  assert.equal(await helpButton.count(),1,'Help is a direct Q tool alongside settings');
-  assert.ok(await helpButton.evaluate(node=>{const a=node.getBoundingClientRect();const b=node.parentElement.querySelector('[data-personal-account-limit]').getBoundingClientRect();return a.right<=b.left && Math.abs((a.top+a.height/2)-(b.top+b.height/2))<2;}),'Help and settings in the same row');
-  const compactTools=await personalTools.evaluate(row=>['[data-personal-account-info]','[data-personal-account-limit]'].map(selector=>{const el=row.querySelector(selector);const rect=el.getBoundingClientRect();const style=getComputedStyle(el);return {width:rect.width,height:rect.height,border:style.borderTopWidth,background:style.backgroundColor,color:style.color};}));
-  for(const tool of compactTools){assert.ok(Math.abs(tool.width-28)<0.1,'Q compact width');assert.ok(Math.abs(tool.height-28)<0.1,'Q compact height');assert.equal(tool.border,'0px','Unframed Q icon');assert.equal(tool.background,'rgba(0, 0, 0, 0)','Transparent Q icon');}
-  for(const key of ['width','height'])assert.ok(Math.abs(compactTools[0][key]-compactTools[1][key])<0.1,'Help and settings share '+key);
-  for(const key of ['border','background','color'])assert.equal(compactTools[0][key],compactTools[1][key],'Help and settings share '+key);
-  const glyphs=await personalTools.evaluate(row=>['[data-personal-account-info]','[data-personal-account-limit]'].map(selector=>{const el=row.querySelector(selector);const glyph=el.firstElementChild;const a=el.getBoundingClientRect();const b=glyph.getBoundingClientRect();const s=getComputedStyle(glyph);return {width:b.width,height:b.height,dx:(b.left+b.width/2)-(a.left+a.width/2),dy:(b.top+b.height/2)-(a.top+a.height/2),border:parseFloat(s.borderTopWidth),radius:parseFloat(s.borderTopLeftRadius),color:s.color};}));
-  assert.ok(Math.abs(glyphs[0].width-20)<0.1,'Info outline matches visible gear contour: width, subpixel tolerance');
-  assert.ok(Math.abs(glyphs[0].height-20)<0.1,'Info outline matches visible gear contour: height, subpixel tolerance');
-  assert.ok(Math.abs(glyphs[1].width-23)<0.1,'Existing gear SVG viewport unchanged: width, subpixel tolerance');
-  assert.ok(Math.abs(glyphs[1].height-23)<0.1,'Existing gear SVG viewport unchanged: height, subpixel tolerance');
-  for(const glyph of glyphs)assert.ok(Math.abs(glyph.dx)<1&&Math.abs(glyph.dy)<1,'Centered glyph');
-  assert.ok(glyphs[0].border>0&&glyphs[0].radius>0,'Info rounded outline');
-  assert.equal(glyphs[0].color,glyphs[1].color,'Matching glyph color');
-  const centerY=await personalTools.evaluate(row=>['[data-personal-account-info] > .small-action-button__info','[data-personal-account-limit] > svg','[data-personal-account-fund]'].map(selector=>{const r=row.querySelector(selector).getBoundingClientRect();return r.top+r.height/2;}));
-  assert.ok(Math.max(...centerY)-Math.min(...centerY)<0.5,'Info, gear and top-up share one horizontal center axis');
+  assert.equal(await helpButton.count(),1,'One help symbol in action row');
+  assert.equal(await accountHeading.locator('[data-personal-account-fund]').count(),1,'Top-up in title row');
+  assert.equal(await personalTools.locator('[data-personal-account-q-visible]').count(),1,'Visibility in action row');
+  assert.equal(await personalTools.locator('[data-personal-account-limit] svg circle').count(),3,'Standard ellipsis glyph');
+  assert.equal(await helpButton.evaluate(node=>getComputedStyle(node).borderTopWidth),'0px','Unframed information symbol');
+  assert.equal(await helpButton.evaluate(node=>getComputedStyle(node).backgroundColor),'rgba(0, 0, 0, 0)');
+  assert.ok(await personalTools.evaluate(row=>{
+    const v=row.querySelector('.ui-compact-check').getBoundingClientRect();
+    const i=row.querySelector('[data-personal-account-info]').getBoundingClientRect();
+    const m=row.querySelector('[data-personal-account-limit]').getBoundingClientRect();
+    const r=row.getBoundingClientRect();
+    return Math.abs(v.left-r.left)<2&&v.right<=i.left&&i.right<=m.left&&Math.abs(m.right-r.right)<2&&Math.abs((v.top+v.bottom)-(m.top+m.bottom))<2&&Math.abs((i.top+i.bottom)-(m.top+m.bottom))<2;
+  }),'Checkbox left, i and ellipsis right, same row');
   await helpButton.click();
   const accountHelp=page.getByRole('dialog',{name:'Как работает Личный счёт',exact:true});
   await accountHelp.waitFor({timeout:10000});
@@ -4584,8 +4757,7 @@ try {
   await accountHelp.getByRole('button',{name:'Закрыть'}).click();
   await accountHelp.waitFor({state:'detached'});
   assert.equal(await personalQ.isVisible(),true,'Closing help preserves account Q');
-  assert.equal(await personalTools.locator('[data-personal-account-limit]').evaluate(node=>getComputedStyle(node).borderTopWidth),'0px','Unframed shared settings icon');
-  assert.ok(await personalTools.locator('[data-personal-account-limit]').evaluate(node=>node.getBoundingClientRect().left<node.parentElement.querySelector('[data-personal-account-fund]').getBoundingClientRect().left));
+  assert.ok(await personalTools.locator('[data-personal-account-limit]').evaluate(node=>parseFloat(getComputedStyle(node).borderTopWidth)>0),'Standard outline menu');
   assert.equal(await personalTools.locator('[data-personal-account-withdraw]').count(),0,'Refund never in header');
   assert.equal(await personalQ.locator('[data-personal-account-withdraw]').count(),0,'Zero balance has no refund action');
   assert.equal(await personalQ.locator('[data-personal-account-summary]').count(),1,'Saved visual card in account Q');
@@ -4599,8 +4771,18 @@ try {
   await page.locator('[data-personal-account-settings-form]').waitFor({timeout:10000});
   const accountSettings=page.locator('[data-personal-account-settings-form]');
   assert.equal(await accountSettings.locator('[data-personal-account-info]').count(),0,'No help hidden inside settings');
-  await page.locator('[data-personal-account-settings-form]').evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
-  await personalTools.locator('[data-personal-account-fund]').click();
+  const assertCompactAccountAction=async form=>{
+    const action=form.locator('button[type="submit"]');
+    await action.waitFor({state:'visible'});
+    assert.ok(await action.evaluate(node=>{const a=node.getBoundingClientRect(),b=node.closest('.modal-actions').getBoundingClientRect();return Math.abs(a.right-b.right)<2&&a.width<b.width/1.5;}),'Compact right-aligned X action');
+  };
+  assert.equal(await accountSettings.locator('button[type="submit"]').isVisible(),false,'Unchanged limit has no Save');
+  await accountSettings.locator('[name="spendLimitPercent"]').fill('75');
+  await assertCompactAccountAction(accountSettings);
+  await accountSettings.locator('[name="spendLimitPercent"]').fill('100');
+  assert.equal(await accountSettings.locator('button[type="submit"]').isVisible(),false,'Restored limit hides Save');
+  await accountSettings.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await accountHeading.locator('[data-personal-account-fund]').click();
   await page.locator('[data-personal-account-money-form]').waitFor({timeout:10000});
   await page.locator('[data-personal-account-money-form]').evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await personalQ.locator('[data-v2-q-close]').click();
@@ -4612,6 +4794,7 @@ try {
   assert.ok(!assets.some(p=>p==='/professional.js'||p==='/professional/workspace.js'||p.startsWith('/core/')));
   assert.equal(errors.length,0,errors.join('\n'));
   console.log('PASS: authenticated workspace shell rendered with synthetic account; no raw module requests');
+  depositEditorFixture=false;
   // Run schedule mutations after unrelated regression scenarios, with a fresh
   // synthetic fixture, so mutation-driven hydration cannot affect their data.
   journalWorkplaces=journalWorkplaceFixture;
@@ -6722,29 +6905,79 @@ try {
   assert.equal(await accountHeader.getAttribute('data-smoke-initial-heading'),'','The original title node remains in place');
   assert.ok(Math.abs((await headingOffset())-loadingHeadingOffset)<2,'Title does not move after the account response');
   console.log('PASS: Personal account starts with the final title in the Back row while the request is held');
-  const accountRows=await accountDetail.evaluate(q=>{
-    const rect=selector=>q.querySelector(selector)?.getBoundingClientRect().toJSON();
-    return {back:rect('[data-v2-z-dismiss]'),title:rect('.v2-q-title'),
-      tools:rect('[data-q-primary-leading]'),help:rect('[data-personal-account-info]'),
-      limit:rect('[data-personal-account-limit]'),fund:rect('[data-personal-account-fund]'),
-      visibility:rect('[data-personal-account-q-visible]'),card:rect('[data-personal-account-summary]')};
-  });
   assert.equal(await accountDetail.locator('[data-v2-q-header] .v2-q-title').textContent(),'Личный счёт','Mobile account heading does not duplicate the client name');
   assert.equal(await accountDetail.locator('[data-personal-account-actions]').count(),0,'No floating account triangle on Mobile');
   assert.equal(await accountDetail.locator('[data-personal-account-withdraw]').count(),0,'Debt alone cannot be withdrawn');
-  const {back:paBack,title:paTitle,tools:paTools,help:paHelp,limit:paLimit,fund:paFund,visibility:paVisible,card:paCard}=accountRows;
-  assert.ok(Math.abs((paBack.top+paBack.bottom)-(paTitle.top+paTitle.bottom))<12 &&
-    paTools.top>=Math.max(paTitle.bottom,paBack.bottom) && paHelp.right<=paLimit.left && paLimit.right<paFund.left &&
-    Math.abs(paFund.right-paTools.right)<2 && paVisible.top>=paTools.bottom && paCard.top>=paVisible.bottom,
-    'Mobile personal account uses title with Back, help/settings/fund on row two and visibility on row three: '+JSON.stringify(accountRows));
+  const accountViewport=page.viewportSize();
+  for(const viewport of [{width:320,height:568},{width:375,height:667},{width:390,height:844}]){
+    await page.setViewportSize(viewport);
+    const rows=await accountDetail.evaluate(q=>{
+      const rect=selector=>q.querySelector(selector)?.getBoundingClientRect().toJSON();
+      const info=q.querySelector('[data-personal-account-info]');
+      const menu=q.querySelector('[data-personal-account-limit]');
+      return {back:rect('[data-v2-z-dismiss]'),title:rect('.v2-q-title'),heading:rect('.desktop-q-heading'),
+        tools:rect('[data-personal-account-desktop-tools]'),help:rect('[data-personal-account-info]'),
+        limit:rect('[data-personal-account-limit]'),fund:rect('[data-personal-account-fund]'),
+        visibility:rect('[data-personal-account-desktop-tools] .ui-compact-check'),card:rect('[data-personal-account-summary]'),
+        infoBorder:getComputedStyle(info).borderTopWidth,infoBg:getComputedStyle(info).backgroundColor,
+        dots:menu.querySelectorAll('svg circle').length, menuBorder:parseFloat(getComputedStyle(menu).borderTopWidth)};
+    });
+    const {back,title,heading,tools,help,limit,fund,visibility,card}=rows;
+    const center=r=>(r.top+r.bottom)/2;
+    assert.ok(Math.max(...[back,title,fund].map(center))-Math.min(...[back,title,fund].map(center))<3 &&
+      title.right<=fund.left+1 && Math.abs(fund.right-heading.right)<2 &&
+      Math.max(...[visibility,help,limit].map(center))-Math.min(...[visibility,help,limit].map(center))<2 && visibility.right<=help.left+1 && help.right<=limit.left+1 && Math.abs(visibility.left-tools.left)<2 && Math.abs(limit.right-tools.right)<2 &&
+      tools.top>=fund.bottom && card.top>=tools.bottom,
+      'Mobile title and top-up, checkbox left and info/ellipsis right in second row: '+JSON.stringify(rows));
+    assert.equal(rows.infoBorder,'0px');assert.equal(rows.infoBg,'rgba(0, 0, 0, 0)');assert.equal(rows.dots,3);assert.ok(rows.menuBorder>0);
+  }
+  await page.setViewportSize(accountViewport);
   await accountDetail.locator('[data-personal-account-fund]').click();
   const fundAccountX=page.getByRole('dialog',{name:'Пополнить Личный счёт',exact:true});
-  await fundAccountX.locator('[data-personal-account-money-form]').waitFor({state:'visible'});
+  const accountFundForm=fundAccountX.locator('[data-personal-account-money-form]');
+  await accountFundForm.waitFor({state:'visible'});
+  assert.equal(await accountFundForm.locator('button[type="submit"]').isVisible(),false,'Empty funding form has no action');
+  await accountFundForm.locator('[name="amount"]').fill('125');
+  assert.equal(await accountFundForm.locator('button[type="submit"]').isVisible(),false,'Funding still needs wallet');
+  let selectedAccountWalletId='';
+  const selectAccountWallet=async form=>{
+    await form.locator('.ui-select').filter({has:page.locator('[name="walletId"]')}).locator('[data-ui-select-trigger]').click();
+    const available=page.locator('[data-ui-select-option][data-value]:not([data-value=""]):visible');
+    await available.first().waitFor({state:'visible',timeout:5000});
+    if(!selectedAccountWalletId){
+      const ids=await available.evaluateAll(nodes=>nodes.map(node=>node.dataset.value));
+      selectedAccountWalletId=ids.includes('smoke-wallet-0')?'smoke-wallet-0':ids[0];
+    }
+    await page.locator('[data-ui-select-option][data-value="'+selectedAccountWalletId+'"]:visible').click();
+    assert.equal(await form.locator('[name="walletId"]').inputValue(),selectedAccountWalletId);
+  };
+  await selectAccountWallet(accountFundForm);
+  await assertCompactAccountAction(accountFundForm);
+  await accountFundForm.locator('[name="amount"]').fill('0');
+  assert.equal(await accountFundForm.locator('button[type="submit"]').isVisible(),false,'Zero is not a funding amount');
   await fundAccountX.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await fundAccountX.waitFor({state:'detached'});
   await accountDetail.locator('[data-personal-account-limit]').click();
   const limitAccountX=page.getByRole('dialog',{name:'Лимит оплаты',exact:true});
-  await limitAccountX.locator('[data-personal-account-settings-form]').waitFor({state:'visible'});
+  const mobileLimit=limitAccountX.locator('[data-personal-account-settings-form]');
+  await mobileLimit.waitFor({state:'visible'});
+  const limitSave=mobileLimit.locator('button[type="submit"]');
+  assert.equal(await limitSave.isVisible(),false,'Unchanged limit has no Save on mobile');
+  await mobileLimit.locator('[name="spendLimitPercent"]').fill('101');
+  assert.equal(await limitSave.isVisible(),false,'Invalid limit has no Save');
+  await mobileLimit.locator('[name="spendLimitPercent"]').fill('70');
+  await assertCompactAccountAction(mobileLimit);
+  await mobileLimit.locator('[name="spendLimitPercent"]').fill('100');
+  assert.equal(await limitSave.isVisible(),false,'Reverting a limit removes Save');
+  await mobileLimit.locator('[name="spendLimitPercent"]').fill('65');
+  await limitSave.click();
+  await limitAccountX.waitFor({state:'detached'});
+  assert.equal(journalAccountLimit,65);
+  assert.equal(journalAccountWrites.filter(x=>x.operation==='smoke-journal-person').length,1,'One exact limit write');
+  await accountDetail.locator('[data-personal-account-limit]').click();
+  await mobileLimit.waitFor({state:'visible'});
+  assert.equal(await mobileLimit.locator('[name="spendLimitPercent"]').inputValue(),'65');
+  assert.equal(await limitSave.isVisible(),false,'Persisted limit is clean on reopening');
   await limitAccountX.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await limitAccountX.waitFor({state:'detached'});
   await accountDetail.evaluate(node=>node.v2Close?.());
@@ -6757,7 +6990,49 @@ try {
   const mobileAccountRefund=accountDetail.locator(':scope > [data-q-footer-end] [data-personal-account-withdraw]');
   await mobileAccountRefund.waitFor({state:'visible'});
   assert.equal(await accountDetail.locator('[data-v2-q-header] [data-personal-account-withdraw]').count(),0);
+  await accountDetail.locator('[data-personal-account-fund]').click();
+  await accountFundForm.waitFor({state:'visible'});
+  await accountFundForm.locator('[name="amount"]').fill('125');
+  await selectAccountWallet(accountFundForm);
+  await assertCompactAccountAction(accountFundForm);
+  await accountFundForm.locator('button[type="submit"]').click();
+  await fundAccountX.waitFor({state:'detached'});
+  assert.equal(journalAccountBalance,2525);
+  await mobileAccountRefund.click();
+  const refundForm=page.locator('[data-personal-account-money-form]');
+  await refundForm.waitFor({state:'visible'});
+  assert.equal(await refundForm.locator('button[type="submit"]').isVisible(),false,'No refund action before valid data');
+  await refundForm.locator('[name="amount"]').fill('3000');
+  await selectAccountWallet(refundForm);
+  assert.equal(await refundForm.locator('button[type="submit"]').isVisible(),false,'Refund cannot exceed balance');
+  await refundForm.locator('[name="amount"]').fill('125');
+  await assertCompactAccountAction(refundForm);
+  await refundForm.locator('button[type="submit"]').click();
+  await refundForm.waitFor({state:'detached'});
+  assert.equal(journalAccountBalance,2400);
+  assert.deepEqual(journalAccountWrites.filter(x=>['fund','withdraw'].includes(x.operation)).map(x=>[x.operation,x.values.amount,x.values.walletId]),[['fund',125,selectedAccountWalletId],['withdraw',125,selectedAccountWalletId]]);
   await accountDetail.evaluate(node=>node.v2Close?.());
+  journalAccountDebt=750;
+  await openPriceRecord();
+  await recordAccount.scrollIntoViewIfNeeded();
+  await recordAccount.click();
+  await accountDetail.locator('[data-personal-account-debt="smoke-account-debt"]').click();
+  const debtForm=page.locator('[data-personal-account-debt-form]');
+  await debtForm.waitFor({state:'visible'});
+  assert.equal(await debtForm.locator('button[type="submit"]').isVisible(),false,'Debt needs wallet');
+  await selectAccountWallet(debtForm);
+  await assertCompactAccountAction(debtForm);
+  await debtForm.locator('[name="amount"]').fill('751');
+  assert.equal(await debtForm.locator('button[type="submit"]').isVisible(),false,'Debt payment cannot exceed outstanding');
+  await debtForm.locator('[name="amount"]').fill('300');
+  await assertCompactAccountAction(debtForm);
+  await debtForm.locator('button[type="submit"]').click();
+  await debtForm.waitFor({state:'detached'});
+  assert.equal(journalAccountDebt,450);
+  assert.deepEqual(journalAccountWrites.filter(x=>x.operation==='settle').map(x=>[x.values.amount,x.values.walletId]),[[300,selectedAccountWalletId]]);
+  await accountDetail.evaluate(node=>node.v2Close?.());
+  journalAccountDebt=0; journalAccountLimit=100;
+  console.log('PASS: Personal-account editors show only compact right-aligned valid actions; exact limit, funding, refund and debt settlement writes');
   console.log('PASS: Mobile personal account displays stable action rows, opens the existing top-up form and offers refund only for credit');
   console.log('PASS: Journal shows a horizontal rail, active cards only, hides zero accounts and opens the standard Q for debt or credit');
   journalMorePrograms=false;

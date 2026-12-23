@@ -1,4 +1,4 @@
-import { VIEW_ICON } from '../../../ui/buttons/index.js';
+import { OPERATIONS_MENU_ICON, VIEW_ICON } from '../../../ui/buttons/index.js';
 import {
   actionBlock,
   button,
@@ -37,10 +37,12 @@ import { openLoyaltyAppearanceQ } from '../shared.js';
 import { getWallets } from '../../finance/index.js';
 import {
   availablePeople,
+  bindLoyaltyFormAction,
   formObject,
   loyaltyCardFields,
   loyaltyHeader,
   loyaltyVisualCard,
+  loyaltyWallets,
   money,
   notifyLoyaltyContext,
   personLabel,
@@ -355,17 +357,21 @@ function accountInfo(person = {}, account = {}) {
   ]] });
 }
 
+function accountMoneyReady(values, maximum = Infinity) {
+  const amount = Number(values.amount);
+  return Boolean(values.occurredAt && selectedWallet(values.walletId) && amount > 0 && amount <= maximum);
+}
+
 function openSettingsX(root, person, account, onSaved, { desktop = false } = {}) {
   const layer = mountModal(root, modal(`<form class="form-grid" data-personal-account-settings-form>
     ${desktop ? '' : `<div data-personal-account-help-row>${personalAccountInfoButton()}</div>`}
     ${field({ label: 'Лимит оплаты, %', name: 'spendLimitPercent', type: 'number', min: '0', max: '100', step: '1', inputmode: 'decimal', value: account?.spendLimitPercent ?? 100, required: true })}
-    ${button('Сохранить', { type: 'submit' })}
     <div class="form-error" data-personal-account-settings-error></div>
+    ${actionBlock(button('Сохранить', { type: 'submit', className: 'ui-button--content-width' }))}
   </form>`, { title: desktop ? 'Лимит оплаты' : 'Настройки Личного счёта', variant: 'x', surface: 'app' }));
   const form = layer?.querySelector?.('[data-personal-account-settings-form]');
   if (!desktop) form?.querySelector('[data-personal-account-info]')?.addEventListener('click', () => openPersonalAccountInfo(layer));
-  form?.addEventListener('submit', async (event) => {
-    event.preventDefault();
+  bindLoyaltyFormAction(form, values => values.spendLimitPercent !== '' && Number(values.spendLimitPercent) !== Number(account?.spendLimitPercent ?? 100), async () => {
     const errorNode = layer.querySelector('[data-personal-account-settings-error]');
     const validationError = formValidationMessage(form);
     if (validationError) {
@@ -387,7 +393,8 @@ function openSettingsX(root, person, account, onSaved, { desktop = false } = {})
   return layer;
 }
 
-function openMoneyX(root, person, account, mode, onSaved, { desktop = false } = {}) {
+async function openMoneyX(root, person, account, mode, onSaved, { desktop = false } = {}) {
+  if (!await loyaltyWallets(root)) return null;
   const funding = mode === 'fund';
   const title = funding ? 'Пополнить Личный счёт' : desktop ? 'Возврат' : 'Вернуть деньги';
   const layer = mountModal(root, modal(`<form class="form-grid" data-personal-account-money-form>
@@ -395,14 +402,13 @@ function openMoneyX(root, person, account, mode, onSaved, { desktop = false } = 
     ${select({ label: funding ? 'Кошелёк приёма денег' : 'Кошелёк возврата', name: 'walletId', value: '', options: walletOptions() })}
     ${datePicker({ label: 'Дата операции', name: 'occurredAt', value: new Date().toISOString().slice(0, 10), showYear: true, modalVariant: 'q', modalSurface: 'app', allowClear: false })}
     ${field({ label: funding ? 'Комментарий' : 'Причина', name: funding ? 'note' : 'reason', value: '' })}
-    ${button(funding ? 'Пополнить' : desktop ? 'Возврат' : 'Вернуть', { type: 'submit' })}
     <div class="form-error" data-personal-account-money-error></div>
+    ${actionBlock(button(funding ? 'Пополнить' : desktop ? 'Возврат' : 'Вернуть', { type: 'submit', className: 'ui-button--content-width' }))}
   </form>`, { title, variant: 'x', surface: 'app' }));
   if (!layer) return null;
   initDatePickers(layer);
   const form = layer.querySelector('[data-personal-account-money-form]');
-  form?.addEventListener('submit', async (event) => {
-    event.preventDefault();
+  bindLoyaltyFormAction(form, values => accountMoneyReady(values, funding ? Infinity : Number(account?.balance || 0)), async () => {
     const errorNode = layer.querySelector('[data-personal-account-money-error]');
     const validationError = formValidationMessage(form);
     if (validationError) {
@@ -433,21 +439,21 @@ function openMoneyX(root, person, account, mode, onSaved, { desktop = false } = 
   return layer;
 }
 
-function openDebtSettleX(root, debt, onSaved) {
+async function openDebtSettleX(root, debt, onSaved) {
+  if (!await loyaltyWallets(root)) return null;
   const outstanding = Math.max(0, Number(debt?.outstandingAmount || 0));
   const layer = mountModal(root, modal(`<form class="form-grid" data-personal-account-debt-form>
     ${field({ label: 'Задолженность', name: 'debtAmount', value: money(outstanding), disabled: true })}
     ${field({ label: 'Сумма оплаты', name: 'amount', type: 'number', min: '0.01', max: String(outstanding), step: '0.01', inputmode: 'decimal', value: outstanding, required: true })}
     ${select({ label: 'Кошелёк', name: 'walletId', value: '', options: walletOptions() })}
     ${datePicker({ label: 'Дата оплаты', name: 'occurredAt', value: new Date().toISOString().slice(0, 10), showYear: true, modalVariant: 'q', modalSurface: 'app', allowClear: false })}
-    ${button('Погасить', { type: 'submit' })}
     <div class="form-error" data-personal-account-debt-error></div>
+    ${actionBlock(button('Погасить', { type: 'submit', className: 'ui-button--content-width' }))}
   </form>`, { title: 'Погасить задолженность', variant: 'x', surface: 'app' }));
   if (!layer) return null;
   initDatePickers(layer);
   const form = layer.querySelector('[data-personal-account-debt-form]');
-  form?.addEventListener('submit', async (event) => {
-    event.preventDefault();
+  bindLoyaltyFormAction(form, values => accountMoneyReady(values, outstanding), async () => {
     const errorNode = layer.querySelector('[data-personal-account-debt-error]');
     const validationError = formValidationMessage(form);
     if (validationError) {
@@ -499,8 +505,8 @@ function bindAccountVisibility(control, person, onSaved = () => {}) {
   });
 }
 
-function personalAccountInfoButton({ desktop = false } = {}) {
-  return compactButton({ kind: 'info', className: desktop ? 'desktop-q-action-slot desktop-q-leading-icon' : '', data: 'data-personal-account-info', aria: 'Как работает Личный счёт' });
+function personalAccountInfoButton() {
+  return compactButton({ kind: 'info', data: 'data-personal-account-info', aria: 'Как работает Личный счёт' });
 }
 
 function openPersonalAccountInfo(root) {
@@ -536,21 +542,19 @@ function bindAccountTools(layer, person, account, refresh, { loading = false } =
     heading.className = 'desktop-q-heading';
     title.replaceWith(heading);
     heading.append(title);
-    header.insertAdjacentHTML('beforeend', `
-      <div class="desktop-q-toolbar" data-personal-account-desktop-tools data-q-primary-leading data-v2-layer-gesture-ignore></div>
-      <div class="desktop-q-toolbar" data-desktop-q-secondary-tools data-personal-account-secondary-tools data-v2-layer-gesture-ignore></div>`);
+    header.insertAdjacentHTML('beforeend', `<div class="desktop-q-toolbar" data-personal-account-desktop-tools data-v2-layer-gesture-ignore></div>`);
   }
   if (loading) return;
+  const heading = header.querySelector('.desktop-q-heading');
+  if (!heading.querySelector('[data-personal-account-fund]')) heading.insertAdjacentHTML('beforeend', button('Пополнить', { className: 'ui-button--content-width', data: 'data-personal-account-fund' }));
   header.querySelector('[data-personal-account-desktop-tools]').innerHTML = [
-    personalAccountInfoButton({ desktop: true }),
-    compactButton({ kind: 'settings', className: 'desktop-q-action-slot desktop-q-leading-icon', data: 'data-personal-account-limit title="Лимит оплаты"', aria: 'Лимит оплаты' }),
-    button('Пополнить', { className: 'desktop-q-action-slot desktop-q-h-action', data: 'data-personal-account-fund' }),
+    compactCheck({ label: 'Показать', checked: account?.visibleToEndUser !== false, data: 'data-personal-account-q-visible', aria: 'Показать карту клиенту' }),
+    personalAccountInfoButton(),
+    button(OPERATIONS_MENU_ICON, { variant: 'secondary', className: 'desktop-q-action-slot', data: 'data-personal-account-limit title="Лимит оплаты"', aria: 'Лимит оплаты' }),
   ].join('');
-  header.querySelector('[data-personal-account-secondary-tools]').innerHTML =
-    compactCheck({ label: 'Показать', checked: account?.visibleToEndUser !== false, data: 'data-personal-account-q-visible', aria: 'Показать карту клиенту' });
   header.querySelector('[data-personal-account-info]')?.addEventListener('click', () => openPersonalAccountInfo(layer));
   bindAccountVisibility(header.querySelector('[data-personal-account-q-visible]'), person, refresh);
-  header.querySelector('[data-personal-account-fund]')?.addEventListener('click', () => openMoneyX(layer, person, account, 'fund', refresh, { desktop: true }));
+  heading.querySelector('[data-personal-account-fund]').onclick = () => openMoneyX(layer, person, account, 'fund', refresh, { desktop: true });
   header.querySelector('[data-personal-account-limit]')?.addEventListener('click', () => openSettingsX(layer, person, account, refresh, { desktop: true }));
 }
 
@@ -653,17 +657,6 @@ export function getPersonLoyaltyCards(person = {}, { refresh = true, surface = '
     refreshPromise: refresh && key ? loadPersonalAccount(key) : null,
   };
 }
-function openPersonalAccountAudit(root, rows) {
-  const title='Сверка Личных счетов';
-  return mountModal(root, modal('<p class="ui-list__secondary">Это сверка учётных строк. Здесь нельзя создать или повторить платёж.</p>'+
-    v2ListEntries(rows.map(({ person, entry }) => v2ListEntry({
-      title: personLabel(person),
-      subtitle: 'Проводка: '+shortDateTime(entry.occurredAt,'—'),
-      rightTop: money(entry.amount),
-      rightBottom: entry.active ? 'Источник не подтверждён' : 'Не входит в долг',
-    }))), { title,variant:'q',surface:'app' }));
-}
-
 export async function renderPersonalAccount(root) {
   const people = availablePeople([]);
   let accounts = [];
@@ -680,8 +673,6 @@ export async function renderPersonalAccount(root) {
 
   if (!root.isConnected) return;
   const desktop = isV2DesktopWorkspace(root.closest('[data-v2-app]'));
-  const audit = accounts.flatMap(account => (account.debtAudit || []).map(entry => ({ entry, person:accountPerson(account,people) })));
-  const auditButton = audit.length ? button('Сверка', { variant:'secondary', className:'ui-button--content-width', data:'data-personal-account-audit' }) : '';
   const values = accounts.filter(shouldShowPersonalAccount)
     .map((account) => ({ account, person: accountPerson(account, people) }));
   let openingAccount = false;
@@ -715,8 +706,7 @@ export async function renderPersonalAccount(root) {
       ], rows,
     }) : emptyState('Личных счетов с движениями пока нет', 'Здесь появятся клиенты после операций по личному счёту.');
     root.innerHTML = page([loyaltyHeader('Личный счёт'), `<div data-personal-account-list-host>${table}</div>`]);
-    const [toolbar] = setV2ZHeaderRows(root, ['<div class="v2-desktop-tool-row"><div class="v2-desktop-tool-actions">' + auditButton + button(VIEW_ICON, { variant: 'secondary', className: 'v2-desktop-tool-icon', data: 'data-personal-account-view title="Вид"', aria: 'Вид' }) + '</div></div>'], { desktopTitle: 'Личный счёт' });
-    toolbar?.querySelector('[data-personal-account-audit]')?.addEventListener('click', () => openPersonalAccountAudit(root,audit));
+    const [toolbar] = setV2ZHeaderRows(root, ['<div class="v2-desktop-tool-row"><div class="v2-desktop-tool-actions">' + button(VIEW_ICON, { variant: 'secondary', className: 'v2-desktop-tool-icon', data: 'data-personal-account-view title="Вид"', aria: 'Вид' }) + '</div></div>'], { desktopTitle: 'Личный счёт' });
     toolbar?.querySelector('[data-personal-account-view]')?.addEventListener('click', () => {
       const first = values[0];
       openLoyaltyAppearanceQ(root, { type: 'personal-account', fields: () => personalAccountCardFields({ person: first?.person || people[0] || {}, balance: first?.account?.balance || 0, debt: first?.account?.debtTotal || 0 }), onSaved: () => renderPersonalAccount(root) });
@@ -754,10 +744,9 @@ export async function renderPersonalAccount(root) {
     cards,
   ]);
 
-  const viewMarkup='<div class="ui-header-actions">'+auditButton+button(VIEW_ICON,{variant:'secondary',data:'data-personal-account-view',aria:'Вид'})+'</div>';
+  const viewMarkup='<div class="ui-header-actions">'+button(VIEW_ICON,{variant:'secondary',data:'data-personal-account-view',aria:'Вид'})+'</div>';
   let [viewRow]=setV2ZHeaderRows(root,[viewMarkup]);
   if(!viewRow){root.insertAdjacentHTML('afterbegin',viewMarkup);viewRow=root;}
-  viewRow.querySelector('[data-personal-account-audit]')?.addEventListener('click', () => openPersonalAccountAudit(root,audit));
   viewRow.querySelector('[data-personal-account-view]')?.addEventListener('click',()=>openLoyaltyAppearanceQ(root, {
     type: 'personal-account',
     fields: () => {

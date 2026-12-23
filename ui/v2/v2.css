@@ -1227,7 +1227,6 @@
  .v2-app--workspace .desktop-q-toolbar>.desktop-q-leading-icon.ui-compact-button--info>.small-action-button__info::before{top:3.5px;width:2px;height:2px}
  .v2-app--workspace .desktop-q-toolbar>.desktop-q-leading-icon.ui-compact-button--info>.small-action-button__info::after{top:7.5px;width:1.7px;height:6px}
  .v2-app--workspace .desktop-q-toolbar>.desktop-q-h-action.ui-button{background:var(--v2-base);border-color:var(--v2-base);color:var(--white)}
- .v2-app--workspace [data-personal-account-desktop-tools]+[data-personal-account-secondary-tools]{justify-content:flex-start}
  .v2-app--workspace .desktop-q-toolbar:is([data-desktop-q-secondary-tools],[data-graph-q-tools])::before{display:none}
 }
 
@@ -2670,6 +2669,15 @@ html.keyboard-open{--ui-order-end-clearance:var(--v2-z-body-section-gap,20px)}
  }
 }
 
+.v2-app--workspace .loyalty-personal-account-q .desktop-q-heading>.v2-q-title{width:auto;flex:0 1 auto}
+.v2-app--workspace .loyalty-personal-account-q [data-personal-account-info]{border:0;background:transparent;color:var(--text)}
+.v2-app--workspace [data-personal-account-desktop-tools]>.ui-compact-check{order:-1;margin-inline-end:auto;flex-shrink:0}
+.v2-app--workspace .loyalty-personal-account-q .desktop-q-heading{display:flex;align-items:center}
+.v2-app--workspace .loyalty-personal-account-q .desktop-q-heading>[data-personal-account-fund]{margin-inline-start:auto;flex:0 0 auto;padding-inline:12px;font-size:13px}
+@media (max-width:350px){
+ .v2-app--workspace .loyalty-personal-account-q .desktop-q-heading>[data-personal-account-fund]{padding-inline:6px}
+}
+
 /* Keep the existing Q heading next to Back, with a separate right action row. */
 @media (max-width:767px), (max-height:599px){
  .v2-app--workspace [data-q-compact-header][data-q-title-with-back]>[data-v2-q-header]>[data-v2-q-header-content]{display:contents!important}
@@ -2686,8 +2694,10 @@ html.keyboard-open{--ui-order-end-clearance:var(--v2-z-body-section-gap,20px)}
  .v2-app--workspace [data-q-compact-header][data-q-title-with-back]>[data-v2-q-header] [data-desktop-q-secondary-tools]{grid-row:3;justify-content:flex-start}
 }
 
-.v2-app--workspace .v2-layer--standard>[data-q-footer-end]{flex:0 0 auto;display:grid;grid-template-columns:minmax(0,1fr);justify-items:end;align-items:center}
-.v2-app--workspace .v2-layer--standard>[data-q-footer-end]>[data-q-footer-end-action]{display:flex;justify-self:end;width:max-content;max-width:100%}
+.v2-app--workspace :is(.v2-layer--standard,.v2-z)>:is([data-q-footer-end],[data-z-footer-end]){flex:0 0 auto;display:grid;grid-template-columns:minmax(0,1fr);justify-items:end;align-items:center}
+.v2-app--workspace :is([data-q-footer-end],[data-z-footer-end])>:is([data-q-footer-end-action],[data-z-footer-end-action]){display:flex;justify-self:end;width:max-content;max-width:100%}
+.v2-app--workspace .v2-z>[data-z-footer-end]{margin-inline-end:var(--v2-z-viewport-overscan,0px)}
+.v2-app--workspace :is([data-q-footer-end],[data-z-footer-end])[hidden]{display:none!important}
 
 /* Optional compact action in the shared Q navigation row. */
 [data-v2-q-header]>[data-v2-q-navigation-action]{display:flex;align-items:center;justify-content:flex-end;min-width:0}
