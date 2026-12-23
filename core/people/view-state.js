@@ -8,7 +8,7 @@ const DEFAULT_FILTERS = Object.freeze({
   tag: '',
   procedure: '',
   workplace: '',
-  noEmail: '',
+  noEmail: '', phone:'', telegram:'', link:'', note:'', account:'',
   loyaltyMode: '',
   loyaltyProgram: '',
   recordPeriod: '',

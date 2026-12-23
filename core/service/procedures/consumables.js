@@ -203,10 +203,10 @@ export function openConsumablePicker(selected, onPick, { anchor = null, multiple
     id: String(item.itemId), title: item.name || 'Позиция',
     secondary: [item.manufacturer, item.sku].filter(Boolean).join(' · '),
     payload: { itemId: String(item.itemId), quantity: null, unit: procedureConsumableUnit(item) },
-    search: [item.name, item.manufacturer, item.sku, ...levels.map(level => stockGroupValue(item, level))], source: item,
+    search: [item.name, item.manufacturer, item.sku,item.barcode,item.category,item.productType,item.unit, ...levels.map(level => stockGroupValue(item, level))], source: item,
   }));
   const filterDefinitions = (groupMode ? [['unit', 'Единица']] : [
-    ['manufacturer', 'Производитель'], ['category', 'Группа'], ['productType', 'Значение'], ['unit', 'Единица'],
+    ['manufacturer', 'Производитель'], ['category', 'Группа'], ['productType', 'Значение'], ['unit', 'Единица'], ['sku','Артикул'],['barcode','Штрихкод'],
   ]).map(([key, label]) => ({
     key, label, options: [{ value: '', label: 'Все' }, ...stockFilterOptions(
       choices().filter(row => !selected.has(row.id)), row => row.source[key]
@@ -246,7 +246,7 @@ export function openConsumablePicker(selected, onPick, { anchor = null, multiple
   const render = () => {
     const needle = String(search?.value || '').trim().toLocaleLowerCase('ru-RU');
     const items = choices().filter(item => !selected.has(item.id) &&
-      item.search.some(value => String(value || '').toLocaleLowerCase('ru-RU').includes(needle)) &&
+      needle.split(/\s+/).every(word => item.search.some(value => String(value || '').toLocaleLowerCase('ru-RU').includes(word))) &&
       Object.entries(filters).every(([key, value]) => !value || String(item.source[key] ?? '').trim() === value));
     if (sort !== 'manual') items.sort((a, b) =>
       a.title.localeCompare(b.title, 'ru', { numeric: true, sensitivity: 'base' }) * (sort === 'name-desc' ? -1 : 1));

@@ -493,6 +493,9 @@ function recordFilterPersonKeys({ procedure = '', workplace = '', recordPeriod =
 function applyPeopleFilters(items = [], filters = currentPeopleFilters()) {
   const selectedMonth = Number(filters.birthday);
   const recordKeys = recordFilterPersonKeys(filters);
+  const presenceKeys=['phone','telegram','link','note','account'];
+  const presenceActive=presenceKeys.some(key=>filters[key]);
+  const all=presenceActive?getAllPeople():[];
   return items.filter((person) => {
     if (filters.gender === 'none' && person.gender) return false;
     if (filters.gender && filters.gender !== 'none' && person.gender !== filters.gender) return false;
@@ -512,6 +515,10 @@ function applyPeopleFilters(items = [], filters = currentPeopleFilters()) {
     const emailSpecified = (person.emails || []).some((value) => String(value || '').trim());
     if (filters.noEmail === 'yes' && emailSpecified) return false;
     if (filters.noEmail === 'has' && !emailSpecified) return false;
+    if(presenceActive){const linked=[person,...memberPeople(person,all)];
+      const present={phone:linked.some(p=>(p.phones||[]).some(Boolean)),telegram:linked.some(p=>(p.telegrams||[]).some(Boolean)),link:linked.some(p=>(p.links||[]).some(Boolean)),note:linked.some(p=>Boolean(String(p.note||'').trim())),account:linked.some(p=>p.accounts?.length||p.contactStatus==='registered')};
+      if(presenceKeys.some(key=>filters[key]&&(filters[key]==='has')!==present[key]))return false;
+    }
     return true;
   });
 }
@@ -1367,6 +1374,7 @@ function peopleFilterFields(filters = {}) {
       ${filters.loyaltyMode==='program'?peopleProgramSelect(filters):''}
     </div>
     ${select({ label: 'Email', name: 'peopleNoEmailFilter', value: filters.noEmail, options: [{ value: '', label: 'Без фильтра' }, { value: 'has', label: 'Указан' }, { value: 'yes', label: 'Не указан' }] })}
+    ${[['phone','Телефон'],['telegram','Telegram'],['link','Ссылка'],['note','Примечание'],['account','Аккаунт']].map(([key,label])=>select({label,name:'peoplePresence-'+key,value:filters[key],options:[{value:'',label:'Без фильтра'},{value:'has',label:'Есть'},{value:'none',label:'Нет'}]})).join('')}
     ${select({ label: 'Посещения', name: 'peopleRecordPeriodFilter', value: filters.recordPeriod, options: [
       { value: '', label: 'Без фильтра' },
       { value: '1', label: 'За 1 месяц' },
@@ -1460,7 +1468,7 @@ function openFilterSettings(root, anchor = null) {
       peopleRecordFromFilter: 'recordFrom',
       peopleRecordToFilter: 'recordTo',
     };
-    const key = keyByName[event.target?.name];
+    const key = keyByName[event.target?.name]||(['phone','telegram','link','note','account'].find(key=>event.target?.name==='peoplePresence-'+key));
     if (!key) return;
     draft[key] = String(event.target.value || '');
     if (key === 'loyaltyMode') {

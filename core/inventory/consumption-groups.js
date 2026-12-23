@@ -361,14 +361,19 @@ export function renderConsumptionGroups(root) {
       compactButton({kind:'sort',data:'data-consumption-groups-sort',aria:'Сортировка'})+
     '</div></div>',
   ])[0];
-  let allGroups=[],summaries=new Map(),filters={unit:'',balance:''},sort='name-asc';
+  let allGroups=[],summaries=new Map(),filters={unit:'',balance:'',count:'',cost:'',item:''},sort='name-asc';
   const search=header?.querySelector('[data-consumption-groups-search]');
   const render=()=>{
       if(disposed||!host.isConnected)return;
       const query=text(search?.value).toLocaleLowerCase('ru');
-      const groups=allGroups.filter(group=>(!query||text(group.name).toLocaleLowerCase('ru').includes(query))&&(!filters.unit||group.unit===filters.unit)&&(!filters.balance||(filters.balance==='positive'?summaries.get(group.groupId).quantity>0:summaries.get(group.groupId).quantity!=null&&summaries.get(group.groupId).quantity<=0))).sort((a,b)=>{
+      const items=new Map(getInventoryItems().map(item=>[String(item.itemId),item]));
+      const groups=allGroups.filter(group=>{const summary=summaries.get(group.groupId);return (!query||[group.name,group.unit,...group.itemIds.flatMap(id=>[items.get(String(id))?.name,items.get(String(id))?.sku])].join(' ').toLocaleLowerCase('ru').includes(query))&&(!filters.unit||group.unit===filters.unit)&&(!filters.balance||(filters.balance==='positive'?summary.quantity>0:summary.quantity!=null&&summary.quantity<=0))&&(!filters.count||String(group.itemIds.length)===filters.count)&&(!filters.item||group.itemIds.some(id=>String(id)===filters.item))&&(!filters.cost||(filters.cost==='known'?summary.averageUnitCost!=null:summary.averageUnitCost==null));}).sort((a,b)=>{
         const byName=text(a.name).localeCompare(text(b.name),'ru',{numeric:true});
-        return sort==='name-desc'?-byName:sort==='count-desc'?(b.itemIds||[]).length-(a.itemIds||[]).length||byName:byName;
+        if(sort==='name-desc')return -byName;
+        if(sort.startsWith('count-'))return (a.itemIds.length-b.itemIds.length)*(sort.endsWith('desc')?-1:1)||byName;
+        const metric=sort.startsWith('balance-')?'quantity':sort.startsWith('cost-')?'averageUnitCost':'';
+        if(metric){const x=summaries.get(a.groupId)[metric],y=summaries.get(b.groupId)[metric];return x==null||y==null?(x==null?(y==null?byName:1):-1):(x-y)*(sort.endsWith('desc')?-1:1)||byName;}
+        return byName;
       });
       if(mobileCount)mobileCount.textContent=countLabel(groups.length,{one:'группа',few:'группы',many:'групп'});
       const desktopColumns=[
@@ -415,10 +420,13 @@ export function renderConsumptionGroups(root) {
     }
   };
   search?.addEventListener('input',render);
-  header?.querySelector('[data-consumption-groups-sort]')?.addEventListener('click',event=>inventoryDesktopSort(event.currentTarget,[{value:'name-asc',label:'Название А—Я'},{value:'name-desc',label:'Название Я—А'},{value:'count-desc',label:'Больше позиций сначала'}],sort,value=>{sort=value;render();}));
+  header?.querySelector('[data-consumption-groups-sort]')?.addEventListener('click',event=>inventoryDesktopSort(event.currentTarget,[{value:'name-asc',label:'Название А—Я'},{value:'name-desc',label:'Название Я—А'},{value:'count-desc',label:'Больше позиций сначала'},{value:'count-asc',label:'Меньше позиций сначала'},{value:'balance-asc',label:'Остаток: по возрастанию'},{value:'balance-desc',label:'Остаток: по убыванию'},{value:'cost-asc',label:'Себестоимость: по возрастанию'},{value:'cost-desc',label:'Себестоимость: по убыванию'}],sort,value=>{sort=value;render();}));
   header?.querySelector('[data-consumption-groups-filter]')?.addEventListener('click',event=>inventoryDesktopFilter(event.currentTarget,filters,state=>'<div class="form-grid">'+
     select({label:'Единица',name:'unit',value:state.unit,options:[{value:'',label:'Все'},...[...new Set(allGroups.map(g=>g.unit).filter(Boolean))].map(value=>({value,label:value}))]})+
-    select({label:'Остаток',name:'balance',value:state.balance,options:[{value:'',label:'Все'},{value:'positive',label:'Есть остаток'},{value:'zero',label:'Нет остатка'}]})+'</div>',value=>{filters=value;render();}));
+    select({label:'Остаток',name:'balance',value:state.balance,options:[{value:'',label:'Все'},{value:'positive',label:'Есть остаток'},{value:'zero',label:'Нет остатка'}]})+
+    select({label:'Количество позиций',name:'count',value:state.count,options:[{value:'',label:'Все'},...[...new Set(allGroups.map(g=>String(g.itemIds.length)))].sort((a,b)=>Number(a)-Number(b)).map(value=>({value,label:value}))]})+
+    select({label:'Позиция',name:'item',value:state.item,options:[{value:'',label:'Все'},...getInventoryItems().filter(i=>allGroups.some(g=>g.itemIds.some(id=>String(id)===String(i.itemId)))).map(i=>({value:String(i.itemId),label:[i.name,i.sku].filter(Boolean).join(' · ')}))],searchable:true})+
+    select({label:'Себестоимость',name:'cost',value:state.cost,options:[{value:'',label:'Все'},{value:'known',label:'Рассчитана'},{value:'unknown',label:'Не рассчитана'}]})+'</div>',value=>{filters=value;render();}));
   (header?.querySelector('[data-consumption-group-add]')||root.querySelector('[data-consumption-group-add]'))?.addEventListener('click',
     () => openGroupEditor(null, () => { if (!disposed) void refresh(); },allGroups));
   void refresh();

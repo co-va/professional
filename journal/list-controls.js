@@ -1,13 +1,16 @@
 import { button, compactButton, datePicker, field, initDatePickers, modal, mountModal, select } from '../ui/ui.js';
-import { actionLabels, visitLabels, paymentLabels } from './record-criteria.js';
+import { actionLabels, visitLabels, paymentLabels, journalClientKey } from './record-criteria.js';
+import { getRecords } from '../core/record/index.js';
+import { recordPersonDisplay } from '../core/people/presentation.js';
 
 const sortOptions = [
   ['flow', 'Поток'],
   ['time', 'По времени: сначала ранние'],
   ['time-desc', 'По времени: сначала поздние'],
+  ['name-asc','Клиент / событие: А–Я'],['name-desc','Клиент / событие: Я–А'],['code-asc','Код: по возрастанию'],['code-desc','Код: по убыванию'],['service-asc','Услуга: А–Я'],['service-desc','Услуга: Я–А'],['amount-asc','Сумма: по возрастанию'],['amount-desc','Сумма: по убыванию'],
 ];
 
-const emptyFilters = () => ({ kind: '', action: '', visit: '', payment: '', period: '', from: '', to: '' });
+const emptyFilters = () => ({ kind: '', action: '', visit: '', payment: '', client:'', procedure:'', period: '', from: '', to: '' });
 export const newJournalListView = () => ({ query: '', filters: emptyFilters(), sort: 'flow', combined: false });
 
 export function journalListQuery(view, { desktop = false } = {}) {
@@ -29,13 +32,22 @@ function filterOptions(entries) {
   return [{ value: '', label: 'Все' }, ...entries.map(([value, label]) => ({ value, label }))];
 }
 
-function filterFields({ kind, action, visit, payment, period, from, to }) {
+function filterFields({ kind, action, visit, payment, client, procedure, period, from, to }) {
+  const clients=new Map(),procedures=new Map();
+  for(const record of getRecords()){
+    const key=journalClientKey(record),display=recordPersonDisplay(record);
+    if(key&&!clients.has(key))clients.set(key,display.title);
+    for(const item of record.procedures||[]){const id=String(item.id||''),label=String(item.name||item.title||'');if(id&&label)procedures.set(id,label);}
+  }
+  const choices=map=>filterOptions([...map].sort((a,b)=>a[1].localeCompare(b[1],'ru',{numeric:true})));
   return '<div class="form-grid">'
     + select({ label: 'Тип', name: 'kind', value: kind, options: filterOptions([['record', 'Записи'], ['event', 'События']]) })
     + '<div class="form-grid" data-journal-record-only-filters' + (kind === 'event' ? ' hidden' : '') + '>'
     + select({ label: 'Запись', name: 'action', value: action, options: filterOptions(Object.entries(actionLabels)) })
     + select({ label: 'Посещение', name: 'visit', value: visit, options: filterOptions(Object.entries(visitLabels)) })
     + select({ label: 'Оплата', name: 'payment', value: payment, options: filterOptions(paymentLabels.map(value => [value, value])) })
+    + select({label:'Клиент',name:'client',value:client,options:choices(clients),searchable:true,placeholder:'Имя или код'})
+    + select({label:'Услуга',name:'procedure',value:procedure,options:choices(procedures),searchable:true})
     + '</div>'
     + select({ label:'Период', name:'period', value:period, options:[
       {value:'',label:'Последние 30 дней и будущие'},
@@ -68,7 +80,7 @@ function openFilters(anchor, view, update) {
     draft[key] = String(event.target.value || '');
     if (key === 'kind') {
       if (draft.kind === 'event') {
-        draft.action = draft.visit = draft.payment = '';
+        draft.action = draft.visit = draft.payment = draft.client = draft.procedure = '';
         host.innerHTML = filterFields(draft);
         initDatePickers(host);
       } else {

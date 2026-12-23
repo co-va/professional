@@ -57,6 +57,7 @@ const HISTORY_SORT_OPTIONS = [
   { value: 'date', label: 'По дате' },
   { value: 'name', label: 'По имени (А–Я)' },
   { value: 'version', label: 'По версии' },
+  {value:'date-asc',label:'Сначала ранние'},{value:'name-desc',label:'По имени (Я–А)'},{value:'version-asc',label:'Версия: по возрастанию'},{value:'document',label:'По документу'},{value:'status',label:'По статусу'},
 ];
 
 const HISTORY_FILTER_OPTIONS = [
@@ -313,7 +314,7 @@ function historyCard(item, people, index) {
     meta: date,
     status: consentStateText(item.status),
     statusState: consentStateKind(item.status),
-    data: `data-signing-event="${escapeHtml(String(item.id || ''))}" data-history-person="${escapeHtml(name)}" data-history-phone="${escapeHtml(phone)}" data-history-version="${escapeHtml(String(item.documentVersion || snapshot?.version || 1))}" data-history-order="${index}" data-history-status="${escapeHtml(item.status)}"`,
+    data: `data-signing-event="${escapeHtml(String(item.id || ''))}" data-history-person="${escapeHtml(name)}" data-history-phone="${escapeHtml(phone)}" data-history-version="${escapeHtml(String(item.documentVersion || snapshot?.version || 1))}" data-history-order="${index}" data-history-title="${escapeHtml(title)}" data-history-date="${escapeHtml(shortDateTime(item.eventAt||item.acceptedAt||item.revokedAt||item.createdAt,''))}" data-history-status="${escapeHtml(item.status)}"`,
     aria: `Открыть факт подписания ${title}: ${name || 'Имя не указано'}${phone ? ', ' + phone : ''}`,
   });
 }
@@ -367,7 +368,7 @@ function bindDocumentHistory(root, tools) {
         const value = Number(node.dataset.historyVersion);
         return Number.isFinite(value) && value > 0 ? value : 0;
       };
-      const primary = mode === 'name' ? byName() : mode === 'version' ? version(b) - version(a) : 0;
+      const primary = mode === 'name' ? byName() : mode==='name-desc'?-byName():mode === 'version' ? version(b) - version(a) : mode==='version-asc'?version(a)-version(b):mode==='date-asc'?Number(b.dataset.historyOrder)-Number(a.dataset.historyOrder):mode==='document'?String(a.dataset.historyTitle||'').localeCompare(String(b.dataset.historyTitle||''),'ru'):mode==='status'?String(a.dataset.historyStatus||'').localeCompare(String(b.dataset.historyStatus||''),'ru'):0;
       return primary || Number(a.dataset.historyOrder) - Number(b.dataset.historyOrder);
     });
     for (const card of cards) host.append(card);
@@ -378,9 +379,9 @@ function bindDocumentHistory(root, tools) {
     const tokens = value.split(/\s+/).filter(Boolean);
     let count = 0;
     for (const card of cards) {
-      const subject = normalizeHistoryQuery(card.dataset.historyPerson);
+      const subject = normalizeHistoryQuery([card.dataset.historyPerson,card.dataset.historyTitle,card.dataset.historyVersion,card.dataset.historyDate,card.innerText].join(' '));
       const phone = String(card.dataset.historyPhone || '').replace(/\D/g, '');
-      const matchesQuery = phoneQuery ? phone.includes(phoneQuery) : tokens.every(token => subject.includes(token));
+      const matchesQuery = (phoneQuery&&phone.includes(phoneQuery)) || tokens.every(token => subject.includes(token));
       const matchesStatus = !statusFilter || statusFilter.value === 'all' || card.dataset.historyStatus === statusFilter.value;
       card.hidden = !matchesQuery || !matchesStatus;
       if (!card.hidden) count++;
@@ -415,7 +416,7 @@ function desktopDocumentList() {
         title,subtitle:[shortDateTime(item.eventAt||item.acceptedAt||item.revokedAt||item.createdAt,''),signingHistoryEventLabel(item)].filter(Boolean).join(' · '),
         rightTop:String(item.documentVersion||snapshot?.version||1),
         statusMark:{symbol:item.status==='revoked'?'×':item.status==='declined'?'—':'✓',label:consentStateText(item.status)},
-        data:`data-signing-event="${escapeHtml(item.id)}" data-history-person="${escapeHtml(name)}" data-history-phone="${escapeHtml(phone)}" data-history-version="${escapeHtml(String(item.documentVersion || snapshot?.version || 1))}" data-history-order="${index}"`,
+        data:`data-signing-event="${escapeHtml(item.id)}" data-history-person="${escapeHtml(name)}" data-history-phone="${escapeHtml(phone)}" data-history-version="${escapeHtml(String(item.documentVersion || snapshot?.version || 1))}" data-history-order="${index}" data-history-title="${escapeHtml(title)}" data-history-date="${escapeHtml(shortDateTime(item.eventAt||item.acceptedAt||item.revokedAt||item.createdAt,''))}" data-history-status="${escapeHtml(item.status)}"`,
       });
     });
     return '<div class="settings-document-table settings-document-table--history"><div class="settings-document-list-heading settings-document-list-heading--history"><span class="settings-history-heading-main"><span aria-hidden="true"></span><span>Имя / Телефон</span><span>Наименование / Дата</span></span><span>Версия</span><span>Статус</span></div>'

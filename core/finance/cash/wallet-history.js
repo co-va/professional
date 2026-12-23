@@ -21,7 +21,7 @@ import {getPeopleSortMode} from '../../people/view-state.js';
 import {sortItems} from '../../people/sort.js';
 import { exportScopedWorkbook, reportExcelError } from '../../excel/scoped.js';
 
-const emptyFilters = () => ({ title:'', workplace:'', person:'', direction:'', article:'', from:'', to:'' });
+const emptyFilters = () => ({ title:'', workplace:'', person:'', direction:'', article:'', articleValue:'', position:'', amountMin:'', amountMax:'', from:'', to:'' });
 const ddsFilters = () => ({ ...emptyFilters(), wallet:'', status:'' });
 const money = value => new Intl.NumberFormat('ru-RU',{maximumFractionDigits:2}).format(value) + ' ₽';
 const clean = value => String(value ?? '').toLocaleLowerCase('ru').replace(/ё/g,'е').replace(/\s+/g,' ').trim();
@@ -54,7 +54,7 @@ export function walletOperationClassification(item, catalog = getFinanceArticles
   const articles=[...new Set(classes.map(a=>a.articleName))];
   const values=[...new Set(classes.map(a=>a.valueName).filter(Boolean))];
   const tips=entries.filter(e=>e.component==='tips'||e.economicType==='TIPS'||e.economicType==='TIPS_REFUND').reduce((n,e)=>n+Math.round(Number(e.amount||0)*100),0)/100;
-  return {direction,title:desktopOperationDirection(direction),articles,article:articles.join(' · '),articleValue:articles.length===1&&values.length===1?values[0]:'',positions,positionList:positions.join(' · '),tips,canonicalArticle:true};
+  return {direction,title:desktopOperationDirection(direction),articles,article:articles.join(' · '),articleValues:values,articleValue:articles.length===1&&values.length===1?values[0]:'',positions,positionList:positions.join(' · '),tips,canonicalArticle:true};
 }
 
 export function walletHistoryRows(operations, people, { operationName, operationMoment, catalog = getFinanceArticles(), canonical = getFinanceArticleCatalog(), lookup=getFinanceOperation }) {
@@ -82,6 +82,9 @@ export function visibleWalletRows(rows, query='', filters=emptyFilters(), sort='
       &&(!filters.direction||(row.direction ? (row.direction===filters.direction||(filters.direction==='transfer'&&row.direction==='mixed')) : (filters.direction==='in'?row.value>0:row.value<0)))
       &&(!filters.wallet||row.wallets?.includes(filters.wallet))
       &&(!filters.article||row.articles?.includes(filters.article))
+      &&(!filters.articleValue||row.articleValue===filters.articleValue||row.articleValues?.includes(filters.articleValue))
+      &&(!filters.position||row.position===filters.position||row.positions?.includes(filters.position))
+      &&(!filters.amountMin||Math.abs(row.value)>=Number(filters.amountMin))&&(!filters.amountMax||Math.abs(row.value)<=Number(filters.amountMax))
       &&(!filters.status||row.status===filters.status)
       &&(!filters.from||(row.localDate&&row.localDate>=filters.from))
       &&(!filters.to||(row.localDate&&row.localDate<=filters.to));
@@ -131,14 +134,17 @@ function choices(rows,key) {
     .sort((a,b)=>a.localeCompare(b,'ru',{numeric:true})).map(value=>({value,label:value}))];
 }
 function filterFields(rows, filters, dds = false) {
-  const values = key => [{value:'',label:'Без фильтра'},...[...new Set(rows.flatMap(row=>row[key]||[]).filter(Boolean))]
+  const values = key => [{value:'',label:'Без фильтра'},...[...new Set(rows.flatMap(row=>key==='positions'?(row.positions||[row.position]):key==='articleValues'?(row.articleValues||[row.articleValue]):row[key]||[]).filter(Boolean))]
     .sort((a,b)=>a.localeCompare(b,'ru',{numeric:true})).map(value=>({value,label:value}))];
   return '<div class="form-grid">'
-    +select({label:'Клиент / контрагент',name:'person',value:filters.person,options:choices(rows,'personFilter')})
+    +select({label:'Клиент / контрагент',name:'person',value:filters.person,options:choices(rows,'personFilter'),searchable:true,placeholder:'Имя или код'})
     +select({label:'Рабочее пространство',name:'workplace',value:filters.workplace,options:choices(rows,'workplace')})
     +select({label:'Операция',name:'direction',value:filters.direction,options:[{value:'',label:'Без фильтра'},{value:'in',label:'Приход'},{value:'out',label:'Расход'},{value:'transfer',label:'Транзакция'}]})
     +(dds?select({label:'Кошелёк',name:'wallet',value:filters.wallet,options:values('wallets')}):'')
-    +select({label:'Группа',name:'article',value:filters.article,options:values('articles')})
+    +select({label:'Группа',name:'article',value:filters.article,options:values('articles'),searchable:true})
+    +select({label:'Значение',name:'articleValue',value:filters.articleValue,options:values('articleValues'),searchable:true})
+    +select({label:'Позиция',name:'position',value:filters.position,options:values('positions'),searchable:true})
+    +'<div class="form-grid form-grid--two">'+field({name:'amountMin',value:filters.amountMin,label:'Сумма от',type:'number',min:0})+field({name:'amountMax',value:filters.amountMax,label:'Сумма до',type:'number',min:0})+'</div>'
     +(dds?select({label:'Статус',name:'status',value:filters.status,options:choices(rows,'status')}):'')
     +'<div class="form-grid form-grid--two">'
     +datePicker({name:'from',label:'',placeholder:'С даты',value:filters.from,allowClear:true,modalSurface:'app'})

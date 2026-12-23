@@ -4,10 +4,10 @@ export const DDS_SORTS=[
  ['dateDesc','Дата — сначала новые'],['dateAsc','Дата — сначала ранние'],
  ['code','Код клиента'],['person','Клиент / контрагент'],
  ['workplace','Рабочее пространство'],['wallet','Кошелёк'],
- ['amount','Сумма'],['bonus','Бонусы']
+ ['amount','Сумма'],['amount-low','Сумма: по возрастанию'],['bonus','Бонусы'],['direction','Операция'],['article','Группа'],['articleValue','Значение'],['position','Позиция'],['status','Статус']
 ];
 // A single wallet has neither a wallet-selection sort nor a bonus column.
-export const WALLET_SORTS=DDS_SORTS.filter(([mode])=>mode!=='wallet'&&mode!=='bonus');
+export const WALLET_SORTS=DDS_SORTS.filter(([mode])=>mode!=='wallet'&&mode!=='bonus'&&mode!=='status');
 export function normalizeWalletSort(mode){
  const legacy={personAsc:'person',personDesc:'person',workplaceAsc:'workplace',workplaceDesc:'workplace',amountAsc:'amount',amountDesc:'amount',codeAsc:'code',codeDesc:'code'};
  const next=legacy[mode]||mode;
@@ -46,6 +46,8 @@ export function sortDDSRows(rows,mode,{wallets=[],workplaces=[],people=[]}={}){
   if(mode==='person')n=clientRank(a)-clientRank(b);
   if(mode==='amount')n=Math.abs(Number(b.value)||0)-Math.abs(Number(a.value)||0);
   if(mode==='bonus')n=Number(Boolean(Number(b.bonusValue)))-Number(Boolean(Number(a.bonusValue)));
+  if(mode==='amount-low')n=Math.abs(Number(a.value)||0)-Math.abs(Number(b.value)||0);
+  if(['direction','article','articleValue','position','status'].includes(mode)){const field=mode==='position'?'positionList':mode==='direction'?'title':mode;n=compare(a[field]||a[mode],b[field]||b[mode]);}
   return n||dateCompare(a,b);
  });
 }

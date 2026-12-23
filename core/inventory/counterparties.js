@@ -2736,11 +2736,12 @@ export async function renderCounterparties(root) {
   const state = currentCompanyCache();
   const catalogCache = sharedCatalogCache;
   let currentCompanies = [];
-  let kindFilter='', sort='original';
+  let kindFilter='', sort='original',companyFilters={counterpartyListKind:'',files:'',positions:'',contactName:'',phone:'',email:'',website:'',discountPercent:''};
   const sortOptions=[
     {value:'original',label:'По умолчанию'},
     {value:'name-asc',label:'По названию: А–Я'},
     {value:'name-desc',label:'По названию: Я–А'},
+    ...['kind','files','positions','contactName','phone','email','website','discountPercent'].flatMap((key,i)=>['asc','desc'].map(dir=>({value:key+'-'+dir,label:['Тип','Файлы','Позиции','Представитель','Телефон','Email','Сайт','Скидка'][i]+(dir==='asc'?': по возрастанию':': по убыванию')}))),
   ];
   const search=header?.querySelector('[data-inventory-counterparty-search]');
   const renderCards = () => {
@@ -2755,12 +2756,13 @@ export async function renderCounterparties(root) {
     });
     const visible=currentCompanies.filter(company=>{
       const kind=TYPES.some(type=>type.value===company.kind)?company.kind:'OTHER';
-      return (!kindFilter||kind===kindFilter)&&(!query||String(company.name||'').toLocaleLowerCase('ru').includes(query));
+      const fields=Object.fromEntries(counterpartyCardFields(company).map(f=>[f.value,f.text]));
+      return (!kindFilter||kind===kindFilter)&&(!query||Object.values(fields).join(' ').toLocaleLowerCase('ru').includes(query))&&Object.entries(companyFilters).every(([key,value])=>!value||key==='counterpartyListKind'||(value==='__present__'?Boolean(fields[key]):value==='__absent__'?!fields[key]:String(fields[key])===value));
     });
-    if(sort!=='original')visible.sort((a,b)=>(sort==='name-desc'?-1:1)*String(a.name||'').localeCompare(String(b.name||''),'ru',{sensitivity:'base',numeric:true}));
+    if(sort!=='original')visible.sort((a,b)=>{const [key,dir]=sort.split('-');const value=company=>counterpartyCardFields(company).find(f=>f.value===key)?.text||'';const av=value(a),bv=value(b);return (['files','positions','discountPercent'].includes(key)?(parseFloat(av.replace(',','.'))||0)-(parseFloat(bv.replace(',','.'))||0):av.localeCompare(bv,'ru',{sensitivity:'base',numeric:true}))*(dir==='desc'?-1:1);});
     host.innerHTML=visible.length
       ?(desktop?cards=>entityCardRail(cards,{className:'inventory-counterparty-rail'}):entityCardStack)(visible.map(makeCard))
-      :(query||kindFilter)?emptyState('Контрагенты не найдены'):emptyState('Контрагентов пока нет','Нажмите +, чтобы создать компанию.');
+      :(query||Object.values(companyFilters).some(Boolean))?emptyState('Контрагенты не найдены'):emptyState('Контрагентов пока нет','Нажмите +, чтобы создать компанию.');
     if(desktop)bindDesktopRailControls(host.querySelector('.inventory-counterparty-rail'),{prefix:'inventory-counterparty-rail',label:'контрагент'});
     host.querySelectorAll('[data-counterparty-open]').forEach(node => {
       node.addEventListener('click', () => {
@@ -2792,10 +2794,10 @@ export async function renderCounterparties(root) {
   (header?.querySelector('[data-counterparty-add]')||root.querySelector('[data-counterparty-add]'))?.addEventListener('click',create);
   search?.addEventListener('input',renderCards);
   header?.querySelector('[data-counterparty-list-filter]')?.addEventListener('click',event=>{
-    inventoryDesktopFilter(event.currentTarget,{counterpartyListKind:kindFilter},values=>select({
+    inventoryDesktopFilter(event.currentTarget,companyFilters,values=>'<div class="form-grid">'+select({
       label:'Тип контрагента',name:'counterpartyListKind',value:values.counterpartyListKind,
       options:[{value:'',label:'Все типы'},...TYPES],
-    }),values=>{kindFilter=values.counterpartyListKind;renderCards();});
+    })+['files','positions','contactName','phone','email','website','discountPercent'].map((key,i)=>select({label:['Файлы','Позиции','Представитель','Телефон','Email','Сайт','Скидка по договору'][i],name:key,value:values[key],options:[{value:'',label:'Все'},{value:'__present__',label:'Указано'},{value:'__absent__',label:'Не указано'},...[...new Set(currentCompanies.map(company=>counterpartyCardFields(company).find(f=>f.value===key)?.text).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ru',{numeric:true})).map(value=>({value,label:value}))],searchable:true})).join('')+'</div>',values=>{companyFilters=values;kindFilter=values.counterpartyListKind;renderCards();});
   });
   header?.querySelector('[data-counterparty-list-sort]')?.addEventListener('click',event=>{
     inventoryDesktopSort(event.currentTarget,sortOptions,sort,value=>{sort=value;renderCards();});
