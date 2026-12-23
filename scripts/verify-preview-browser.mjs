@@ -2873,7 +2873,7 @@ try {
   await addSearch.waitFor({state:'visible'});
   await desktopPicker.locator('[data-order-stock-filter]').click();
   const pickerFilter=desktopPage.locator('.people-filter-popup').last();
-  await pickerFilter.locator('[data-ui-select-trigger]').click();
+  await pickerFilter.locator('[name="manufacturer"]').locator('..').locator('[data-ui-select-trigger]').click();
   await desktopPage.locator('[data-ui-select-option]:not([data-value=""]):visible').first().click();
   const pickerReset=pickerFilter.locator('[data-inventory-filter-clear]');
   await pickerReset.waitFor({state:'visible'});

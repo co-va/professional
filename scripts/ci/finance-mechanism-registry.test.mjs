@@ -68,10 +68,10 @@ assert.deepEqual(orderDDSArticleRows([{id:'s1',articleId:'services'},{id:'r',art
 console.log('PASS article display order and section boundaries');
 
 const viewRows=[
-{id:'old2',code:'2',articleId:'services',article:'Услуги',articleValueId:'pay',articleValue:'Оплата',occurredAt:'2026-01-01',walletId:'bank',workplace:'B',value:100,bonusValue:0},
-{id:'new10',code:'10',articleId:'services',article:'Услуги',articleValueId:'tip',articleValue:'Чаевые',occurredAt:'2026-01-03',walletId:'cash',workplace:'A',value:-300,bonusValue:0},
-{id:'new2',code:'2',articleId:'services',article:'Услуги',articleValueId:'pay',articleValue:'Оплата',occurredAt:'2026-01-02',walletId:'cash',workplace:'B',value:200,bonusValue:-4},
-{id:'unknown',code:'',articleId:'purchase',article:'Закупка',articleValueId:'purchase-pay',articleValue:'Оплата',occurredAt:'2026-01-04',walletId:'bank',workplace:'A',value:1,bonusValue:0}
+{id:'old2',direction:'in',position:'Шампунь',status:'Активна',code:'2',articleId:'services',article:'Услуги',articleValueId:'pay',articleValue:'Оплата',occurredAt:'2026-01-01',walletId:'bank',workplace:'B',value:100,bonusValue:0},
+{id:'new10',direction:'out',position:'Стрижка',status:'Отменена',code:'10',articleId:'services',article:'Услуги',articleValueId:'tip',articleValue:'Чаевые',occurredAt:'2026-01-03',walletId:'cash',workplace:'A',value:-300,bonusValue:0},
+{id:'new2',direction:'in',position:'Окраска',status:'Активна',code:'2',articleId:'services',article:'Услуги',articleValueId:'pay',articleValue:'Оплата',occurredAt:'2026-01-02',walletId:'cash',workplace:'B',value:200,bonusValue:-4},
+{id:'unknown',direction:'out',position:'Бальзам',status:'Активна',code:'',articleId:'purchase',article:'Закупка',articleValueId:'purchase-pay',articleValue:'Оплата',occurredAt:'2026-01-04',walletId:'bank',workplace:'A',value:1,bonusValue:0}
 ];
 const viewCatalog=[{articleId:'services',systemKey:'s',values:[{valueId:'pay'},{valueId:'tip'}]},{articleId:'purchase',systemKey:'p',values:[{valueId:'purchase-pay'}]}];
 assert.deepEqual(sortDDSRows(viewRows,'code').map(r=>r.id),['new2','old2','new10','unknown']);
@@ -87,13 +87,13 @@ assert.equal(grouped.length,2);assert.equal(grouped[1].children.length,2);
 assert.deepEqual(flattenDDSGroups(grouped).map(r=>r.id),['unknown','new2','old2','new10']);
 assert.equal(buildDDSGroups(viewRows,{groupValues:true,catalog:viewCatalog}).length,3);
 assert.equal(buildDDSGroups(viewRows,{}).length,0);
-assert.deepEqual(DDS_SORTS.map(x=>x[0]),['dateDesc','dateAsc','code','person','workplace','wallet','amount','bonus']);
+assert.deepEqual(DDS_SORTS.map(x=>x[0]),['dateDesc','dateAsc','code','person','workplace','wallet','amount','amount-low','bonus','direction','article','articleValue','position','status']);
 console.log('PASS independent DDS grouping and simplified sorting');
 
 // Full matrix: each sort, both independent grouping switches, every leaf
 // preserved once, and the same sort inside each leaf group.
 const matrixOptions={wallets:[{id:'cash'},{id:'bank'}],workplaces:[{name:'B'},{name:'A'}],people:[{uei:'10'},{uei:'2'}]};
-const expectedSort={dateDesc:['unknown','new10','new2','old2'],dateAsc:['old2','new2','new10','unknown'],code:['new2','old2','new10','unknown'],person:['new10','new2','old2','unknown'],workplace:['new2','old2','unknown','new10'],wallet:['new10','new2','unknown','old2'],amount:['new10','new2','old2','unknown'],bonus:['new2','unknown','new10','old2']};
+const expectedSort={dateDesc:['unknown','new10','new2','old2'],dateAsc:['old2','new2','new10','unknown'],code:['new2','old2','new10','unknown'],person:['new10','new2','old2','unknown'],workplace:['new2','old2','unknown','new10'],wallet:['new10','new2','unknown','old2'],amount:['new10','new2','old2','unknown'],bonus:['new2','unknown','new10','old2'],'amount-low':["unknown","old2","new2","new10"],direction:["new2","old2","unknown","new10"],article:["unknown","new10","new2","old2"],articleValue:["unknown","new2","old2","new10"],position:["unknown","new2","new10","old2"],status:["unknown","new2","old2","new10"]};
 let matrixCount=0;
 for(const [mode] of DDS_SORTS){
  const sorted=sortDDSRows(viewRows,mode,matrixOptions);
@@ -108,11 +108,11 @@ for(const [mode] of DDS_SORTS){
   groups.forEach(inspect);matrixCount++;
  }
 }
-assert.equal(matrixCount,32);
-console.log('PASS 32 DDS sorting/grouping combinations');
+assert.equal(matrixCount,DDS_SORTS.length*4);
+console.log('PASS '+matrixCount+' DDS sorting/grouping combinations');
 
-assert.deepEqual(WALLET_SORTS.map(([mode])=>mode),['dateDesc','dateAsc','code','person','workplace','amount']);
+assert.deepEqual(WALLET_SORTS.map(([mode])=>mode),['dateDesc','dateAsc','code','person','workplace','amount','amount-low','direction','article','articleValue','position']);
 for(const [mode] of WALLET_SORTS){assert.equal(normalizeWalletSort(mode),mode);assert.deepEqual(sortDDSRows(viewRows,mode,matrixOptions).map(r=>r.id),expectedSort[mode]);}
 for(const mode of ['titleAsc','titleDesc','articleAsc','articleDesc','wallet','bonus'])assert.equal(normalizeWalletSort(mode),'dateDesc');
 assert.equal(normalizeWalletSort('personDesc'),'person');assert.equal(normalizeWalletSort('workplaceAsc'),'workplace');assert.equal(normalizeWalletSort('amountAsc'),'amount');
-console.log('PASS six Cash sorts use shared DDS sorting rules');
+console.log('PASS Cash sorts use shared DDS sorting rules');
