@@ -732,6 +732,8 @@ async function openFundQ(root, program, { person = null, onSaved = () => {} } = 
         label: 'Контакт',
         name: 'personKey',
         value: '',
+        searchable: true,
+        placeholder: 'Поиск по коду и имени',
         options: [{ value: '', label: 'Выберите контакт' }, ...people.map(contactOption).filter((item) => item.value)],
       });
   const layer = mountModal(root, modal(`${depositHeaderContext({ title: 'Оформить депозит' })}

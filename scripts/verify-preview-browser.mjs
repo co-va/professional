@@ -4539,6 +4539,20 @@ try {
   assert.equal(await fundSave.isVisible(),false,'Missing contact and wallet: no Fund');
   for(const [name,value] of [['personKey','smoke-deposit-form-person'],['walletId','smoke-wallet-0']]) {
     await mobileFund.locator('.ui-select').filter({has:page.locator('[name="'+name+'"]')}).locator('[data-ui-select-trigger]').click();
+    if (name==='personKey') {
+      const search=page.locator('[data-ui-selector-search]:visible');
+      const contact=page.locator('[data-ui-select-option][data-value="'+value+'"]');
+      await search.waitFor({state:'visible'});
+      for(const query of ['dp01','КЛИЕНТ ОФОРМЛЕНИЯ']) {
+        await search.fill(query);
+        assert.ok(await contact.isVisible(),'Existing contact found by '+query);
+      }
+      await search.fill('несуществующий контакт');
+      assert.equal(await contact.isVisible(),false,'Nonmatching contact hidden');
+      assert.equal(await mobileFund.locator('[name="personKey"]').inputValue(),'','Searching never creates a contact');
+      await search.fill('DP01');
+      assert.ok(await contact.isVisible());
+    }
     await page.locator('[data-ui-select-option][data-value="'+value+'"]').click();
   }
   await assertDepositEditorFooter(mobileFund,fundSave,'Оформить депозит');
