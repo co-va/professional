@@ -4633,8 +4633,8 @@ try {
   assert.equal(await depositPaymentSave.isVisible(),false,'Unchanged deposit payment has no Save');
   await mobileDepositPaymentForm.locator('[name="amount"]').fill('9500');
   await depositPaymentSave.waitFor({state:'visible'});
-  const paymentGeometry=await depositPaymentSave.evaluate(node=>{const a=node.getBoundingClientRect(),b=node.closest('[data-inline-editor-actions]').getBoundingClientRect(),f=node.closest('form').getBoundingClientRect();return {button:a.toJSON(),actions:b.toJSON(),form:f.toJSON(),position:getComputedStyle(node.closest('[data-inline-editor-actions]')).position,align:getComputedStyle(node).justifySelf,width:getComputedStyle(node).width};});
-  assert.ok(Math.abs(paymentGeometry.button.right-paymentGeometry.form.right)<2&&paymentGeometry.button.width<paymentGeometry.form.width/1.5,'Compact right-aligned payment action: '+JSON.stringify(paymentGeometry));
+  const loyaltyPaymentActionGeometry=await depositPaymentSave.evaluate(node=>{const a=node.getBoundingClientRect(),b=node.closest('[data-inline-editor-actions]').getBoundingClientRect(),f=node.closest('form').getBoundingClientRect();return {button:a.toJSON(),actions:b.toJSON(),form:f.toJSON(),position:getComputedStyle(node.closest('[data-inline-editor-actions]')).position,align:getComputedStyle(node).justifySelf,width:getComputedStyle(node).width};});
+  assert.ok(Math.abs(loyaltyPaymentActionGeometry.button.right-loyaltyPaymentActionGeometry.form.right)<2&&loyaltyPaymentActionGeometry.button.width<loyaltyPaymentActionGeometry.form.width/1.5,'Compact right-aligned payment action: '+JSON.stringify(loyaltyPaymentActionGeometry));
   await mobileDepositPaymentForm.locator('[name="amount"]').fill('10000');
   assert.equal(await depositPaymentSave.isVisible(),false,'Reverted deposit payment has no Save');
   await mobileDepositPaymentForm.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
