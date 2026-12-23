@@ -43,7 +43,7 @@ import { personDisplay } from '../../people/presentation.js';
 import { getCardAppearanceTemplate, saveCardAppearanceTemplate } from '../../card-appearance-templates.js';
 import { flushBusinessPersistence, isBusinessServerReady } from '../../business-persistence.js';
 import { createUEI, getUEI, listUEIs, normalizeUEI, releaseUEI, replaceUEI } from '../../uei.js';
-import { crop, formObject, personOption as contactOption, renderDesktopProgramSection } from '../shared.js';
+import { bindLoyaltyFormAction, crop, formObject, personOption as contactOption, renderDesktopProgramSection } from '../shared.js';
 import { openDepositExcelQ } from './excel.js';
 import {
   assignDepositProgram,
@@ -825,7 +825,7 @@ function paymentForm(entry, wallets, { amount = '', max = null } = {}) {
     ${select({ label: 'Кошелёк', name: 'walletId', value: selectedWallet, options: [{ value: '', label: 'Выберите кошелёк' }, ...wallets.map((wallet) => ({ value: wallet.id, label: wallet.name }))] })}
     ${datePicker({ label: 'Дата', name: 'occurredAt', value: occurredAt, showYear: true, modalVariant: 'q', modalSurface: 'app', allowClear: false })}
     <div class="form-error" data-deposit-payment-error></div>
-    ${actionBlock(button(operationId ? 'Сохранить' : 'Внести', { type: 'submit' }))}
+    ${actionBlock(button(operationId ? 'Сохранить' : 'Внести', { type: 'submit', className: 'ui-button--content-width' }))}
   </form>`;
 }
 
@@ -870,8 +870,15 @@ async function openPaymentsQ(root, deposit, { onSaved = () => {}, operationId: s
     initDatePickers(host);
     host.querySelectorAll('[data-deposit-payment-form]').forEach((form) => {
       const submit = form.querySelector('button[type="submit"]');
-      form.addEventListener('submit', async (event) => {
-        event.preventDefault();
+      const initial = formObject(form);
+      const operationId = String(form.dataset.operationId || '');
+      const maximum = progress.fixed ? progress.due + (operationId
+        ? Math.max(0, Number(entries.find((item) => String(item.operationId) === operationId)?.amount || 0))
+        : 0) : null;
+      if (selectedOperationId) financeQSubmit(layer, form);
+      bindLoyaltyFormAction(form, values => Boolean(values.occurredAt && wallets.some(wallet => String(wallet.id) === String(values.walletId)) &&
+        Number(values.amount) > 0 && (maximum === null || Number(values.amount) <= maximum) &&
+        (!operationId || Number(values.amount) !== Number(initial.amount) || values.walletId !== initial.walletId || values.occurredAt !== initial.occurredAt)), async () => {
         const values = formObject(form);
         const errorNode = form.querySelector('[data-deposit-payment-error]');
         const wallet = wallets.find((item) => String(item?.id) === String(values.walletId));
@@ -880,16 +887,10 @@ async function openPaymentsQ(root, deposit, { onSaved = () => {}, operationId: s
           if (errorNode) errorNode.textContent = 'Укажите сумму и кошелёк';
           return;
         }
-        const operationId = String(form.dataset.operationId || '');
-        const maximum = progress.fixed ? progress.due + (operationId
-          ? Math.max(0, Number(entries.find((item) => String(item.operationId) === operationId)?.amount || 0))
-          : 0) : null;
         if (maximum !== null && amount > maximum + 0.009) {
           if (errorNode) errorNode.textContent = 'Сумма превышает остаток по программе';
           return;
         }
-        if (submit?.disabled) return;
-        if (submit) submit.disabled = true;
         if (errorNode) errorNode.textContent = '';
         let savedDeposit;
         try {
@@ -913,7 +914,6 @@ async function openPaymentsQ(root, deposit, { onSaved = () => {}, operationId: s
           }
         } catch (error) {
           if (errorNode) errorNode.textContent = error instanceof Error ? error.message : 'Не удалось сохранить платёж';
-          if (submit) submit.disabled = false;
           return;
         }
         // Payment is already recorded at this point: never offer to submit it
@@ -935,9 +935,7 @@ async function openPaymentsQ(root, deposit, { onSaved = () => {}, operationId: s
           layer.v2Close?.();
         }
         if(savedDeposit?.financeRefreshPending)openNotice({title:'Платёж сохранён',message:'Данные кассы пока не обновились. Откройте кассу заново.'});
-      });
-      // Keep the original submit control and its in-flight lock in Q H.
-      if (selectedOperationId) financeQSubmit(layer, form);
+      }, submit);
     });
   };
 
@@ -958,16 +956,13 @@ async function openWithdrawX(root, deposit, onSaved = () => {}) {
     ${select({ label: 'Кошелёк возврата', name: 'walletId', value: '', options: [{ value: '', label: 'Выберите кошелёк' }, ...wallets.map((wallet) => ({ value: wallet.id, label: wallet.name }))] })}
     ${datePicker({ label: 'Дата возврата', name: 'occurredAt', value: new Date().toISOString().slice(0, 10), showYear: true, modalVariant: 'q', modalSurface: 'app', allowClear: false })}
     ${textareaField({ label: 'Комментарий', name: 'reason' })}
-    ${button('Вернуть', { type: 'submit', variant: 'danger' })}
     <div class="form-error" data-deposit-withdraw-error></div>
+    ${actionBlock(button('Вернуть', { type: 'submit', variant: 'danger', className: 'ui-button--content-width' }))}
   </form>`, { variant: 'x', surface: 'app', title: 'Возврат депозита' }));
   if (!layer) return null;
   initDatePickers(layer);
   const form = layer.querySelector('[data-deposit-withdraw-form]');
-  form?.addEventListener('submit', async (event) => {
-    event.preventDefault();
-    const submit=form.querySelector('button[type="submit"]');
-    if(submit?.disabled)return;
+  bindLoyaltyFormAction(form, values => Boolean(values.occurredAt && wallets.some(wallet => String(wallet.id) === String(values.walletId))), async () => {
     const values = formObject(form);
     const errorNode = layer.querySelector('[data-deposit-withdraw-error]');
     const wallet = wallets.find((item) => String(item?.id) === String(values.walletId));
@@ -975,8 +970,6 @@ async function openWithdrawX(root, deposit, onSaved = () => {}) {
       if (errorNode) errorNode.textContent = 'Выберите кошелёк';
       return;
     }
-    if(submit)submit.disabled=true;
-    let committed=false;
     try {
       const savedDeposit=await withdrawDeposit({
         depositId: deposit.depositId,
@@ -986,12 +979,10 @@ async function openWithdrawX(root, deposit, onSaved = () => {}) {
         reason: values.reason || '',
         occurredAt: new Date(`${values.occurredAt}T12:00:00`),
       });
-      committed=true;
       layer.v2Close?.();
       try { await onSaved?.(); } catch { openNotice({title:'Возврат сохранён',message:'Не удалось обновить данные. Откройте депозит заново.'}); }
       if(savedDeposit?.financeRefreshPending)openNotice({title:'Возврат сохранён',message:'Данные кассы пока не обновились. Откройте кассу заново.'});
     } catch (error) {
-      if(!committed&&submit?.isConnected)submit.disabled=false;
       if (errorNode) errorNode.textContent = error instanceof Error ? error.message : 'Не удалось вернуть депозит';
     }
   });

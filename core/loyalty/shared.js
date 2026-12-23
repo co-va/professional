@@ -370,6 +370,31 @@ export function formObject(form) {
   return Object.fromEntries([...new FormData(form).entries()].map(([key, value]) => [key, typeof value === 'string' ? value.trim() : value]));
 }
 
+// Shared loyalty form action: no empty/unchanged or duplicate writes.
+export function bindLoyaltyFormAction(form, isReady, submit, control = form?.querySelector('button[type="submit"]')) {
+  if (!form || !control) return;
+  const actions = control.closest('.modal-actions');
+  let saving = false;
+  const sync = () => {
+    const ready = form.checkValidity() && isReady(formObject(form));
+    if (actions) actions.hidden = !ready;
+    else control.hidden = !ready;
+    control.disabled = saving || !ready;
+    return ready;
+  };
+  form.addEventListener('input', sync);
+  form.addEventListener('change', sync);
+  sync();
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (saving || !sync()) return;
+    saving = true;
+    sync();
+    try { await submit(); }
+    finally { saving = false; if (form.isConnected) sync(); }
+  });
+}
+
 export function people() {
   return getAllPeople();
 }

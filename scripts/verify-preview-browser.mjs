@@ -326,14 +326,15 @@ try {
   let desktopJournalReadFailure=false;
   let depositDeleteFixture=null;
   let journalCreditTransfer=null;
-  let journalAccountBalance=0;
+  let journalAccountBalance=0, journalAccountLimit=100, journalAccountDebt=0;
+  const journalAccountWrites=[];
   let holdJournalAccount=null;
   let journalMorePrograms=false;
   let journalTestEventDeleted=false;
   let journalTestPeople=[{key:'smoke-deposit-form-person',name:'Клиент оформления',uei:'DP01',phones:[]}];
   let depositEditorFixture=true;
   let previewDepositPrograms=Array.from({length:4},(_,i)=>({id:'smoke-program-'+i,name:'Тестовый депозит '+(i+1),amount:10000,amountMode:'fixed',status:'active',termMode:'indefinite'}));
-  const previewIssuedDeposits=[{depositId:'smoke-issued-1',programId:'smoke-program-0',programName:'Тестовый депозит 1',person:{key:'smoke-person',name:'Тестовый клиент',uei:'T001'},status:'active',balance:10000,fundedAmount:10000,cardSequence:1,fundedAt:'2026-01-01T10:00:00Z',terms:{amount:10000,amountMode:'fixed',termMode:'indefinite'},history:[{operationId:'smoke-funding',kind:'deposit-funding',direction:'in',amount:10000,occurredAt:'2026-01-01T10:00:00Z',recordedAt:'2026-01-02T10:00:00Z',origin:'application',walletName:'Наличные',recordId:'smoke-record'}]},{depositId:'smoke-issued-debt',programId:'smoke-program-0',programName:'Тестовый депозит 1',person:{key:'smoke-debt-person',name:'Долг'},status:'active',balance:20000,fundedAmount:20000,cardSequence:2,fundedAt:'2025-01-01T10:00:00Z',terms:{amount:50000,amountMode:'fixed',termMode:'dated',termStartDate:'2025-01-01',termEndDate:'2099-12-31'},history:[]},{depositId:'smoke-issued-future',programId:'smoke-program-0',programName:'Тестовый депозит 1',person:{key:'smoke-future-person',name:'Будущая карта'},status:'active',balance:20000,fundedAmount:20000,cardSequence:3,fundedAt:'2025-01-01T10:00:00Z',terms:{amount:50000,amountMode:'fixed',termMode:'dated',termStartDate:'2099-01-01',termEndDate:'2099-12-31'},history:[]}];
+  const previewIssuedDeposits=[{depositId:'smoke-issued-1',programId:'smoke-program-0',programName:'Тестовый депозит 1',person:{key:'smoke-person',name:'Тестовый клиент',uei:'T001'},status:'active',balance:10000,fundedAmount:10000,canRefund:true,refundableAmount:10000,principalBalance:10000,cardSequence:1,fundedAt:'2026-01-01T10:00:00Z',terms:{amount:10000,amountMode:'fixed',termMode:'indefinite'},history:[{operationId:'smoke-funding',kind:'deposit-funding',direction:'in',amount:10000,occurredAt:'2026-01-01T10:00:00Z',recordedAt:'2026-01-02T10:00:00Z',origin:'application',walletId:'smoke-wallet-0',walletName:'Наличные',recordId:'smoke-record'}]},{depositId:'smoke-issued-debt',programId:'smoke-program-0',programName:'Тестовый депозит 1',person:{key:'smoke-debt-person',name:'Долг'},status:'active',balance:20000,fundedAmount:20000,cardSequence:2,fundedAt:'2025-01-01T10:00:00Z',terms:{amount:50000,amountMode:'fixed',termMode:'dated',termStartDate:'2025-01-01',termEndDate:'2099-12-31'},history:[]},{depositId:'smoke-issued-future',programId:'smoke-program-0',programName:'Тестовый депозит 1',person:{key:'smoke-future-person',name:'Будущая карта'},status:'active',balance:20000,fundedAmount:20000,cardSequence:3,fundedAt:'2025-01-01T10:00:00Z',terms:{amount:50000,amountMode:'fixed',termMode:'dated',termStartDate:'2099-01-01',termEndDate:'2099-12-31'},history:[]}];
   let previewFundingWrite=null;
   let registrySource=null,registryOverride=null;
   const journalRegistry=()=>{
@@ -600,9 +601,19 @@ try {
             journalPriceSettlement={...journalPriceSettlement,items:[...journalPriceSettlement.items.filter(item=>item.sourceType!=='product'),...items],serviceTotal:19000+total,planTotal:15200+total};
           }
           return reply(journalTestRecords[0]);}
-        if(url.pathname.endsWith('/loyalty/personal-accounts/person/smoke-journal-person')){
+        if(/\/loyalty\/personal-accounts\/(?:person\/smoke-journal-person(?:\/(?:fund|withdraw))?|debts\/smoke-account-debt\/settle)$/.test(url.pathname)){
           if(holdJournalAccount) await holdJournalAccount;
-          return reply({personKey:'smoke-journal-person',balance:journalAccountBalance,debtTotal:0,movements:[],debts:[]});
+          const method=r.request().method();
+          if(method==='PUT'||method==='POST'){
+            const values=r.request().postDataJSON(); const operation=url.pathname.split('/').at(-1);
+            journalAccountWrites.push({operation,values});
+            if(method==='PUT') journalAccountLimit=values.spendLimitPercent;
+            else if(operation==='fund') journalAccountBalance+=values.amount;
+            else if(operation==='withdraw') journalAccountBalance-=values.amount;
+            else if(operation==='settle') journalAccountDebt-=values.amount;
+          }
+          return reply({personKey:'smoke-journal-person',balance:journalAccountBalance,spendLimitPercent:journalAccountLimit,debtTotal:journalAccountDebt,movements:[],
+            debts:journalAccountDebt>0?[{id:'smoke-account-debt',sourceType:'sale',originalAmount:750,outstandingAmount:journalAccountDebt,occurredAt:'2026-01-05T12:00:00Z'}]:[]});
         }
         if(url.pathname.endsWith('/loyalty/deposits/person/smoke-journal-person')){
           const deposit={depositId:'smoke-price-deposit',programId:'smoke-price-program',programName:'Тестовая скидка 20%',person:{key:'smoke-journal-person'},status:'active',balance:journalCreditTransfer?.destination ? 36000 : 35000,fundedAt:'2026-01-01T10:00:00Z',terms:{termMode:'indefinite',benefitType:'discount',benefitValue:20},history:[]};
@@ -4618,8 +4629,28 @@ try {
   await page.locator('[data-deposit-desktop-operation="payment"]').click();
   const mobileDepositPaymentForm=page.locator('[data-deposit-payment-host] [data-deposit-payment-form]').first();
   await mobileDepositPaymentForm.waitFor({state:'visible'});
+  const depositPaymentSave=mobileDepositPaymentForm.locator('[type="submit"]');
+  assert.equal(await depositPaymentSave.isVisible(),false,'Unchanged deposit payment has no Save');
+  await mobileDepositPaymentForm.locator('[name="amount"]').fill('9500');
+  await depositPaymentSave.waitFor({state:'visible'});
+  assert.ok(await depositPaymentSave.evaluate(node=>{const a=node.getBoundingClientRect(),b=node.closest('.modal-actions').getBoundingClientRect();return Math.abs(a.right-b.right)<2&&a.width<b.width/1.5;}),'Compact right-aligned payment action');
+  await mobileDepositPaymentForm.locator('[name="amount"]').fill('10000');
+  assert.equal(await depositPaymentSave.isVisible(),false,'Reverted deposit payment has no Save');
   await mobileDepositPaymentForm.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await mobileDepositPaymentForm.waitFor({state:'detached'});
+  await mobileDepositPayment.click();
+  await page.locator('[data-deposit-desktop-operation="refund"]').click();
+  const depositRefundForm=page.locator('[data-deposit-withdraw-form]');
+  await depositRefundForm.waitFor({state:'visible'});
+  const depositRefundAction=depositRefundForm.locator('[type="submit"]');
+  assert.equal(await depositRefundAction.isVisible(),false,'Deposit refund needs wallet');
+  await depositRefundForm.locator('.ui-select').filter({has:page.locator('[name="walletId"]')}).locator('[data-ui-select-trigger]').click();
+  await page.locator('[data-ui-select-option][data-value="smoke-wallet-0"]').click();
+  await depositRefundAction.waitFor({state:'visible'});
+  assert.ok(await depositRefundAction.evaluate(node=>{const a=node.getBoundingClientRect(),b=node.closest('.modal-actions').getBoundingClientRect();return Math.abs(a.right-b.right)<2&&a.width<b.width/1.5;}),'Compact right-aligned deposit refund action');
+  await depositRefundForm.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  await depositRefundForm.waitFor({state:'detached'});
+  console.log('PASS: Deposit payment correction and refund have compact actions only after changes and valid input');
   assert.equal(await page.locator('[data-v2-q="true"]').count(),1,'One Mobile Q for card and history');
   await issuedQ.locator('[data-deposit-summary]').click();
   const summaryS=page.getByRole('dialog',{name:'Оформление депозита',exact:true});
@@ -4739,7 +4770,17 @@ try {
   await page.locator('[data-personal-account-settings-form]').waitFor({timeout:10000});
   const accountSettings=page.locator('[data-personal-account-settings-form]');
   assert.equal(await accountSettings.locator('[data-personal-account-info]').count(),0,'No help hidden inside settings');
-  await page.locator('[data-personal-account-settings-form]').evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
+  const assertCompactAccountAction=async form=>{
+    const action=form.locator('button[type="submit"]');
+    await action.waitFor({state:'visible'});
+    assert.ok(await action.evaluate(node=>{const a=node.getBoundingClientRect(),b=node.closest('.modal-actions').getBoundingClientRect();return Math.abs(a.right-b.right)<2&&a.width<b.width/1.5;}),'Compact right-aligned X action');
+  };
+  assert.equal(await accountSettings.locator('button[type="submit"]').isVisible(),false,'Unchanged limit has no Save');
+  await accountSettings.locator('[name="spendLimitPercent"]').fill('75');
+  await assertCompactAccountAction(accountSettings);
+  await accountSettings.locator('[name="spendLimitPercent"]').fill('100');
+  assert.equal(await accountSettings.locator('button[type="submit"]').isVisible(),false,'Restored limit hides Save');
+  await accountSettings.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await accountHeading.locator('[data-personal-account-fund]').click();
   await page.locator('[data-personal-account-money-form]').waitFor({timeout:10000});
   await page.locator('[data-personal-account-money-form]').evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
@@ -6892,12 +6933,42 @@ try {
   await page.setViewportSize(accountViewport);
   await accountDetail.locator('[data-personal-account-fund]').click();
   const fundAccountX=page.getByRole('dialog',{name:'Пополнить Личный счёт',exact:true});
-  await fundAccountX.locator('[data-personal-account-money-form]').waitFor({state:'visible'});
+  const accountFundForm=fundAccountX.locator('[data-personal-account-money-form]');
+  await accountFundForm.waitFor({state:'visible'});
+  assert.equal(await accountFundForm.locator('button[type="submit"]').isVisible(),false,'Empty funding form has no action');
+  await accountFundForm.locator('[name="amount"]').fill('125');
+  assert.equal(await accountFundForm.locator('button[type="submit"]').isVisible(),false,'Funding still needs wallet');
+  const selectAccountWallet=async form=>{
+    await form.locator('.ui-select').filter({has:page.locator('[name="walletId"]')}).locator('[data-ui-select-trigger]').click();
+    await page.locator('[data-ui-select-option][data-value="smoke-wallet-0"]').click();
+  };
+  await selectAccountWallet(accountFundForm);
+  await assertCompactAccountAction(accountFundForm);
+  await accountFundForm.locator('[name="amount"]').fill('0');
+  assert.equal(await accountFundForm.locator('button[type="submit"]').isVisible(),false,'Zero is not a funding amount');
   await fundAccountX.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await fundAccountX.waitFor({state:'detached'});
   await accountDetail.locator('[data-personal-account-limit]').click();
   const limitAccountX=page.getByRole('dialog',{name:'Лимит оплаты',exact:true});
-  await limitAccountX.locator('[data-personal-account-settings-form]').waitFor({state:'visible'});
+  const mobileLimit=limitAccountX.locator('[data-personal-account-settings-form]');
+  await mobileLimit.waitFor({state:'visible'});
+  const limitSave=mobileLimit.locator('button[type="submit"]');
+  assert.equal(await limitSave.isVisible(),false,'Unchanged limit has no Save on mobile');
+  await mobileLimit.locator('[name="spendLimitPercent"]').fill('101');
+  assert.equal(await limitSave.isVisible(),false,'Invalid limit has no Save');
+  await mobileLimit.locator('[name="spendLimitPercent"]').fill('70');
+  await assertCompactAccountAction(mobileLimit);
+  await mobileLimit.locator('[name="spendLimitPercent"]').fill('100');
+  assert.equal(await limitSave.isVisible(),false,'Reverting a limit removes Save');
+  await mobileLimit.locator('[name="spendLimitPercent"]').fill('65');
+  await limitSave.click();
+  await limitAccountX.waitFor({state:'detached'});
+  assert.equal(journalAccountLimit,65);
+  assert.equal(journalAccountWrites.filter(x=>x.operation==='smoke-journal-person').length,1,'One exact limit write');
+  await accountDetail.locator('[data-personal-account-limit]').click();
+  await mobileLimit.waitFor({state:'visible'});
+  assert.equal(await mobileLimit.locator('[name="spendLimitPercent"]').inputValue(),'65');
+  assert.equal(await limitSave.isVisible(),false,'Persisted limit is clean on reopening');
   await limitAccountX.evaluate(node=>node.closest('[data-v2-layer]')?.v2Close?.());
   await limitAccountX.waitFor({state:'detached'});
   await accountDetail.evaluate(node=>node.v2Close?.());
@@ -6910,7 +6981,49 @@ try {
   const mobileAccountRefund=accountDetail.locator(':scope > [data-q-footer-end] [data-personal-account-withdraw]');
   await mobileAccountRefund.waitFor({state:'visible'});
   assert.equal(await accountDetail.locator('[data-v2-q-header] [data-personal-account-withdraw]').count(),0);
+  await accountDetail.locator('[data-personal-account-fund]').click();
+  await accountFundForm.waitFor({state:'visible'});
+  await accountFundForm.locator('[name="amount"]').fill('125');
+  await selectAccountWallet(accountFundForm);
+  await assertCompactAccountAction(accountFundForm);
+  await accountFundForm.locator('button[type="submit"]').click();
+  await fundAccountX.waitFor({state:'detached'});
+  assert.equal(journalAccountBalance,2525);
+  await mobileAccountRefund.click();
+  const refundForm=page.locator('[data-personal-account-money-form]');
+  await refundForm.waitFor({state:'visible'});
+  assert.equal(await refundForm.locator('button[type="submit"]').isVisible(),false,'No refund action before valid data');
+  await refundForm.locator('[name="amount"]').fill('3000');
+  await selectAccountWallet(refundForm);
+  assert.equal(await refundForm.locator('button[type="submit"]').isVisible(),false,'Refund cannot exceed balance');
+  await refundForm.locator('[name="amount"]').fill('125');
+  await assertCompactAccountAction(refundForm);
+  await refundForm.locator('button[type="submit"]').click();
+  await refundForm.waitFor({state:'detached'});
+  assert.equal(journalAccountBalance,2400);
+  assert.deepEqual(journalAccountWrites.filter(x=>['fund','withdraw'].includes(x.operation)).map(x=>[x.operation,x.values.amount,x.values.walletId]),[['fund',125,'smoke-wallet-0'],['withdraw',125,'smoke-wallet-0']]);
   await accountDetail.evaluate(node=>node.v2Close?.());
+  journalAccountDebt=750;
+  await openPriceRecord();
+  await recordAccount.scrollIntoViewIfNeeded();
+  await recordAccount.click();
+  await accountDetail.locator('[data-personal-account-debt="smoke-account-debt"]').click();
+  const debtForm=page.locator('[data-personal-account-debt-form]');
+  await debtForm.waitFor({state:'visible'});
+  assert.equal(await debtForm.locator('button[type="submit"]').isVisible(),false,'Debt needs wallet');
+  await selectAccountWallet(debtForm);
+  await assertCompactAccountAction(debtForm);
+  await debtForm.locator('[name="amount"]').fill('751');
+  assert.equal(await debtForm.locator('button[type="submit"]').isVisible(),false,'Debt payment cannot exceed outstanding');
+  await debtForm.locator('[name="amount"]').fill('300');
+  await assertCompactAccountAction(debtForm);
+  await debtForm.locator('button[type="submit"]').click();
+  await debtForm.waitFor({state:'detached'});
+  assert.equal(journalAccountDebt,450);
+  assert.deepEqual(journalAccountWrites.filter(x=>x.operation==='settle').map(x=>[x.values.amount,x.values.walletId]),[[300,'smoke-wallet-0']]);
+  await accountDetail.evaluate(node=>node.v2Close?.());
+  journalAccountDebt=0; journalAccountLimit=100;
+  console.log('PASS: Personal-account editors show only compact right-aligned valid actions; exact limit, funding, refund and debt settlement writes');
   console.log('PASS: Mobile personal account displays stable action rows, opens the existing top-up form and offers refund only for credit');
   console.log('PASS: Journal shows a horizontal rail, active cards only, hides zero accounts and opens the standard Q for debt or credit');
   journalMorePrograms=false;

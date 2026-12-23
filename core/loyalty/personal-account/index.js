@@ -37,6 +37,7 @@ import { openLoyaltyAppearanceQ } from '../shared.js';
 import { getWallets } from '../../finance/index.js';
 import {
   availablePeople,
+  bindLoyaltyFormAction,
   formObject,
   loyaltyCardFields,
   loyaltyHeader,
@@ -355,17 +356,21 @@ function accountInfo(person = {}, account = {}) {
   ]] });
 }
 
+function accountMoneyReady(values, maximum = Infinity) {
+  const amount = Number(values.amount);
+  return Boolean(values.occurredAt && selectedWallet(values.walletId) && amount > 0 && amount <= maximum);
+}
+
 function openSettingsX(root, person, account, onSaved, { desktop = false } = {}) {
   const layer = mountModal(root, modal(`<form class="form-grid" data-personal-account-settings-form>
     ${desktop ? '' : `<div data-personal-account-help-row>${personalAccountInfoButton()}</div>`}
     ${field({ label: 'Лимит оплаты, %', name: 'spendLimitPercent', type: 'number', min: '0', max: '100', step: '1', inputmode: 'decimal', value: account?.spendLimitPercent ?? 100, required: true })}
-    ${button('Сохранить', { type: 'submit' })}
     <div class="form-error" data-personal-account-settings-error></div>
+    ${actionBlock(button('Сохранить', { type: 'submit', className: 'ui-button--content-width' }))}
   </form>`, { title: desktop ? 'Лимит оплаты' : 'Настройки Личного счёта', variant: 'x', surface: 'app' }));
   const form = layer?.querySelector?.('[data-personal-account-settings-form]');
   if (!desktop) form?.querySelector('[data-personal-account-info]')?.addEventListener('click', () => openPersonalAccountInfo(layer));
-  form?.addEventListener('submit', async (event) => {
-    event.preventDefault();
+  bindLoyaltyFormAction(form, values => values.spendLimitPercent !== '' && Number(values.spendLimitPercent) !== Number(account?.spendLimitPercent ?? 100), async () => {
     const errorNode = layer.querySelector('[data-personal-account-settings-error]');
     const validationError = formValidationMessage(form);
     if (validationError) {
@@ -395,14 +400,13 @@ function openMoneyX(root, person, account, mode, onSaved, { desktop = false } = 
     ${select({ label: funding ? 'Кошелёк приёма денег' : 'Кошелёк возврата', name: 'walletId', value: '', options: walletOptions() })}
     ${datePicker({ label: 'Дата операции', name: 'occurredAt', value: new Date().toISOString().slice(0, 10), showYear: true, modalVariant: 'q', modalSurface: 'app', allowClear: false })}
     ${field({ label: funding ? 'Комментарий' : 'Причина', name: funding ? 'note' : 'reason', value: '' })}
-    ${button(funding ? 'Пополнить' : desktop ? 'Возврат' : 'Вернуть', { type: 'submit' })}
     <div class="form-error" data-personal-account-money-error></div>
+    ${actionBlock(button(funding ? 'Пополнить' : desktop ? 'Возврат' : 'Вернуть', { type: 'submit', className: 'ui-button--content-width' }))}
   </form>`, { title, variant: 'x', surface: 'app' }));
   if (!layer) return null;
   initDatePickers(layer);
   const form = layer.querySelector('[data-personal-account-money-form]');
-  form?.addEventListener('submit', async (event) => {
-    event.preventDefault();
+  bindLoyaltyFormAction(form, values => accountMoneyReady(values, funding ? Infinity : Number(account?.balance || 0)), async () => {
     const errorNode = layer.querySelector('[data-personal-account-money-error]');
     const validationError = formValidationMessage(form);
     if (validationError) {
@@ -440,14 +444,13 @@ function openDebtSettleX(root, debt, onSaved) {
     ${field({ label: 'Сумма оплаты', name: 'amount', type: 'number', min: '0.01', max: String(outstanding), step: '0.01', inputmode: 'decimal', value: outstanding, required: true })}
     ${select({ label: 'Кошелёк', name: 'walletId', value: '', options: walletOptions() })}
     ${datePicker({ label: 'Дата оплаты', name: 'occurredAt', value: new Date().toISOString().slice(0, 10), showYear: true, modalVariant: 'q', modalSurface: 'app', allowClear: false })}
-    ${button('Погасить', { type: 'submit' })}
     <div class="form-error" data-personal-account-debt-error></div>
+    ${actionBlock(button('Погасить', { type: 'submit', className: 'ui-button--content-width' }))}
   </form>`, { title: 'Погасить задолженность', variant: 'x', surface: 'app' }));
   if (!layer) return null;
   initDatePickers(layer);
   const form = layer.querySelector('[data-personal-account-debt-form]');
-  form?.addEventListener('submit', async (event) => {
-    event.preventDefault();
+  bindLoyaltyFormAction(form, values => accountMoneyReady(values, outstanding), async () => {
     const errorNode = layer.querySelector('[data-personal-account-debt-error]');
     const validationError = formValidationMessage(form);
     if (validationError) {
