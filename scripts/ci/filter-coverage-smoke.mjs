@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {sortItems} from '../../core/people/sort.js';
 import {queryPeople} from '../../core/records/person-query.js';
 import {personHistoryTypes} from '../../core/people/history.js';
 import {matchesServiceRanges} from '../../core/service/desktop-catalog.js';
@@ -11,6 +12,14 @@ const section=(p,a,b)=>{const s=source(p),start=s.indexOf(a),end=s.indexOf(b,sta
 const ids=rows=>rows.map(r=>r.id);
 const people=[{key:'a',uei:'0018',name:'Алёна',surname:'Ким',phone:'+79995550123'},{key:'b',uei:'0920',name:'Алёна',surname:'Ким',phone:'+79995550124'},{key:'c',name:'Борис'}];
 for(const [text,filter,sort,expected] of [['ким 0018 алена','all','default',['a']],['0920','all','name',['b']],['95550124','phone','code',['b']],['','no-code','name',['c']],['','code','code',['a','b']],['','no-phone','name',['c']]])assert.deepEqual(queryPeople(people,{text,filter,sort}).map(p=>p.key),expected);
+const linkedPeople=[...people,{key:'old-a',name:'Старое имя',emails:['old@example.invalid'],phones:['+79995550888']}];
+const linkedKeys=key=>['a','old-a'].includes(key)?['a','old-a']:[key];
+const searchContacts=new Function('getAllPeople','getIdentityMemberKeys','personDisplay',section('core/people/people.js','function filterPeople(items','const PEOPLE_EDIT_COLUMNS')+'\nreturn filterPeople;')(()=>linkedPeople,linkedKeys,p=>({name:[p.name,p.surname].filter(Boolean).join(' '),uei:p.uei,phone:p.phone}));
+assert.deepEqual(searchContacts(people,'ким 0018 алена').map(p=>p.key),['a']);
+assert.deepEqual(searchContacts(people,'old@example.invalid').map(p=>p.key),['a']);
+assert.deepEqual(searchContacts(people,'95550888').map(p=>p.key),['a']);
+const metrics=new Map([['a',{visitCount:2,paidTotal:100,debt:200,lastAttended:'2026-01-03'}],['b',{visitCount:10,paidTotal:1000,debt:0,lastAttended:'2026-01-01'}],['c',{visitCount:0,paidTotal:null,debt:null}]]);
+for(const [mode,want] of [['visitCountDesc',['b','a','c']],['paidTotalAsc',['a','b','c']],['debtDesc',['a','b','c']],['lastDesc',['a','b','c']]])assert.deepEqual(sortItems(people,mode,metrics).map(p=>p.key),want);
 const history=new Function('personHistoryTypes','money','shortDateTime',section('core/people/people.js','const PERSON_HISTORY_SORTS','function openPersonHistoryFilters')+'\nreturn {historyItems,emptyPersonHistoryFilters};')(personHistoryTypes,String,String);
 const visits=[
  {id:'a',kind:'record',title:'Окраска, Стрижка',procedures:['Окраска','Стрижка'],products:[],subtitle:'Завершена',consumptionCoverage:'all',occurredAt:'2026-01-03T11:00:00Z',appointmentDate:'2026-01-03',durationMinutes:90,amount:5000},

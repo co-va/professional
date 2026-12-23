@@ -69,7 +69,7 @@ const pick=({name='',label='',options=[]})=>
     '<option value="'+option.value+'">'+option.label+'</option>').join('')+'</select>';
 const peopleUI=runInNewContext(sourceBetween('function peopleProgramSelect(','function openFilterSettings(')
   +'\n({peopleFilterFields})',{
-  select:pick, peopleProgramOptions:helper.peopleProgramOptions,
+  select:pick,field:({name})=>'<input name="'+name+'">', peopleProgramOptions:helper.peopleProgramOptions,
   getPeople:()=>[{key:'program-person'}],tagFilterOptions:()=>[],
   hasCurrentProceduresSnapshot:()=>true,procedureFilterOptions:()=>[],
   workplaceFilterOptions:()=>[],datePicker:()=>'',BIRTH_MONTH_OPTIONS:[],
@@ -78,6 +78,7 @@ const basic=peopleUI.peopleFilterFields({loyaltyMode:''});
 const discounted=peopleUI.peopleFilterFields({loyaltyMode:'discount'});
 const specific=peopleUI.peopleFilterFields({loyaltyMode:'program',loyaltyProgram:'deposit:hand'});
 assert.match(basic,/name="peopleLoyaltyFilter"/);
+for(const key of ['visitCount','paidTotal','debt'])for(const bound of ['Min','Max'])assert.ok(basic.includes('name="peopleMetric-'+key+bound+'"'));
 for(const label of ['Без фильтра','Скидка','Программа'])assert.ok(basic.includes('>'+label+'</option>'));
 assert.ok(!basic.includes('name="peopleLoyaltyProgramFilter"'));
 assert.ok(!discounted.includes('name="peopleLoyaltyProgramFilter"'));
@@ -102,6 +103,8 @@ assert.deepEqual(Array.from(filterPeople(persons,{loyaltyMode:'program'}),p=>p.k
   ['program-person']);
 assert.deepEqual(Array.from(filterPeople(persons,{loyaltyMode:'program',loyaltyProgram:'deposit:hand'}),p=>p.key),
   ['program-person']);
+const metrics=new Map([['manual-person',{visitCount:2,paidTotal:2000,debt:500}],['program-person',{visitCount:10,paidTotal:10000,debt:0}],['other-person',{visitCount:0,paidTotal:null,debt:null}]]);
+for(const [criteria,want] of [[{visitCountMin:'5'},['program-person']],[{paidTotalMin:'1000',paidTotalMax:'3000'},['manual-person']],[{debtMax:'0'},['program-person']],[{visitCountMin:'1',debtMin:'100'},['manual-person']],[{paidTotalMin:'0'},['manual-person','program-person']]])assert.deepEqual(Array.from(filterPeople(persons,criteria,metrics),p=>p.key),want);
 await helper.refreshPeopleLoyaltyData();
 console.log('People loyalty filter PASS: one selector, conditional program, real assignments and discounts.');
 

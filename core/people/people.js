@@ -99,6 +99,7 @@ function sortOptions() {
     ['ueiDesc', 'UEI ↓'],
     ['lastAsc', 'Последнее посещение ↑'],
     ['lastDesc', 'Последнее посещение ↓'],
+    ...[['first','Первое посещение'],['visitCount','Количество посещений'],['paidTotal','Оплачено'],['debt','Задолженность']].flatMap(([key,label])=>[[key+'Asc',label+' ↑'],[key+'Desc',label+' ↓']]),
   ].map(([value, label]) => ({ value, label }));
 }
 
@@ -507,11 +508,11 @@ function recordFilterPersonKeys({ procedure = '', workplace = '', recordPeriod =
   return matched;
 }
 
-function applyPeopleFilters(items = [], filters = currentPeopleFilters()) {
+function applyPeopleFilters(items = [], filters = currentPeopleFilters(),visitIndex=null) {
   const selectedMonth = Number(filters.birthday);
   const recordKeys = recordFilterPersonKeys(filters);
   const presenceKeys=['phone','telegram','link','note','account'];
-  const presenceActive=presenceKeys.some(key=>filters[key]);
+  const presenceActive=Boolean(filters.noEmail)||presenceKeys.some(key=>filters[key]);
   const all=presenceActive?getAllPeople():[];
   return items.filter((person) => {
     if (filters.gender === 'none' && person.gender) return false;
@@ -529,10 +530,17 @@ function applyPeopleFilters(items = [], filters = currentPeopleFilters()) {
       const matched = getIdentityMemberKeys(person.key).some((key) => recordKeys.has(String(key)));
       if (filters.recordPeriod === 'none' ? matched : !matched) return false;
     }
-    const emailSpecified = (person.emails || []).some((value) => String(value || '').trim());
+    const linked=presenceActive?[person,...memberPeople(person,all)]:[person];
+    const emailSpecified=linked.some(p=>(p.emails||[]).some(value=>String(value||'').trim()));
     if (filters.noEmail === 'yes' && emailSpecified) return false;
     if (filters.noEmail === 'has' && !emailSpecified) return false;
-    if(presenceActive){const linked=[person,...memberPeople(person,all)];
+    if(['visitCount','paidTotal','debt'].some(key=>{
+      const min=filters[key+'Min'],max=filters[key+'Max'];
+      if(!min&&!max)return false;
+      const value=visitIndex?.get(String(person.key))?.[key];
+      return value==null||min&&Number(value)<Number(min)||max&&Number(value)>Number(max);
+    }))return false;
+    if(presenceActive){
       const present={phone:linked.some(p=>(p.phones||[]).some(Boolean)),telegram:linked.some(p=>(p.telegrams||[]).some(Boolean)),link:linked.some(p=>(p.links||[]).some(Boolean)),note:linked.some(p=>Boolean(String(p.note||'').trim())),account:linked.some(p=>p.accounts?.length||p.contactStatus==='registered')};
       if(presenceKeys.some(key=>filters[key]&&(filters[key]==='has')!==present[key]))return false;
     }
@@ -564,12 +572,15 @@ const BIRTH_MONTH_OPTIONS = [
 ].map((label, index) => ({ value: String(index + 1), label }));
 
 function filterPeople(items, query = '') {
-  const needle = String(query || '').trim().toLocaleLowerCase('ru');
-  if (!needle) return items;
-  return items.filter((person) => {
-    const display = personDisplay(person);
-    return display.name.toLocaleLowerCase('ru').includes(needle)
-      || String(display.uei || '').toLocaleLowerCase('ru').includes(needle);
+  const clean=value=>String(value??'').toLocaleLowerCase('ru').replace(/ё/g,'е');
+  const words=clean(query).trim().split(/\s+/).filter(Boolean);
+  if (!words.length) return items;
+  const all=getAllPeople(),byKey=new Map(all.map(p=>[String(p.key),p])),knownKeys=new Set(byKey.keys());
+  return items.filter(person=>{
+    const linked=[person,...getIdentityMemberKeys(person.key,{knownKeys}).map(key=>byKey.get(key)).filter(Boolean)];
+    const haystack=clean(linked.flatMap(p=>{const display=personDisplay(p);return [display.name,display.uei,display.phone,...(p.phones||[]),...(p.emails||[]),...(p.telegrams||[]),...(p.links||[]),p.note];}).join(' '));
+    const phones=linked.flatMap(p=>[p.phone,...(p.phones||[])]).map(value=>String(value||'').replace(/\D/g,''));
+    return words.every(word=>haystack.includes(word)||(/^[+\d().-]+$/.test(word)&&/\d/.test(word)&&phones.some(phone=>phone.includes(word.replace(/\D/g,'')))));
   });
 }
 
@@ -624,7 +635,7 @@ function mobilePeopleValue(person,key,all,metadata,financeReady){
   return peopleFieldText(key,peoplePrimaryValue(person,key,all));
 }
 function mobilePeopleList(root,items,query,visitIndex){
-  if(!items.length)return query?emptyState('Ничего не найдено','Проверьте имя или UEI.'):emptyState('Клиентов пока нет','Добавьте человека кнопкой «+».');
+  if(!items.length)return query||Object.values(currentPeopleFilters()).some(Boolean)?emptyState('Ничего не найдено','Измените запрос или фильтр.'):emptyState('Клиентов пока нет','Добавьте человека кнопкой «+».');
   const edit=peopleTableState(root),all=getAllPeople(),selected=root.peopleSelectedKeys||=new Set();
   const field=edit.active&&edit.mobileField?mobilePeopleEditFields(edit).find(c=>c.key===edit.mobileField):null;
   return v2ListEntries(items.map(person=>{
@@ -1109,7 +1120,7 @@ function bindDesktopPeopleTable(root, host, items) {
 
 function visiblePeople(root, visitIndex = null) {
   const query = root.peopleSearchInput?.value || '';
-  return filterPeople(applyPeopleFilters(sortItems(getPeople(), getPeopleSortMode(), visitIndex)), query);
+  return filterPeople(applyPeopleFilters(sortItems(getPeople(), getPeopleSortMode(), visitIndex),currentPeopleFilters(),visitIndex), query);
 }
 
 function bindPeopleInlineControls(root,host,items){
@@ -1144,6 +1155,11 @@ function refreshPeopleList(root) {
     host.textContent=root.peopleLoyaltyError;
     updatePeopleCount(root,null);
     return;
+  }
+  const filters=currentPeopleFilters(),sort=getPeopleSortMode();
+  const needsFinance=['paidTotal','debt'].some(key=>sort.startsWith(key)||filters[key+'Min']||filters[key+'Max']);
+  if(needsFinance&&!root.peopleFinanceReady){
+    closePeopleBulkActions(root);host.textContent=root.peopleFinanceError?'Не удалось загрузить показатели оплат.':'Загружаем показатели оплат…';updatePeopleCount(root,null);return;
   }
   const query = root.peopleSearchInput?.value || '';
   const desktop = isV2DesktopWorkspace(root.closest('[data-v2-app]'));
@@ -1212,7 +1228,7 @@ export function renderPeople(root, options = {}) {
   root.peopleOptions = options;
   const wide = isV2DesktopWorkspace(root.closest('[data-v2-app]'));
   root.peopleVisitIndex = null;
-  root.peopleFinanceReady = false;
+  root.peopleFinanceReady = false;root.peopleFinanceError=false;
   root.peopleMetricsDispose?.();
   root.innerHTML = page([
     workspaceHeaderContext({title:'Клиенты'}),
@@ -1321,7 +1337,7 @@ export function renderPeople(root, options = {}) {
       root.peopleFinanceReady = true;
       invalidate();
     }).catch(error=>{
-      if (current()) console.error('Не удалось загрузить показатели оплат клиентов',error);
+      if(current()){root.peopleFinanceError=true;if(!peopleTableState(root).active)refreshPeopleList(root);console.error('Не удалось загрузить показатели оплат клиентов',error);}
     });
     return () => root.peopleMetricsDispose?.();
   }
@@ -1400,6 +1416,7 @@ function peopleFilterFields(filters = {}) {
       { value: 'range', label: 'За период' },
       { value: 'none', label: 'Без посещений' },
     ] })}
+    ${[['visitCount','Количество посещений'],['paidTotal','Оплачено, ₽'],['debt','Задолженность, ₽']].map(([key,label])=>'<div class="form-grid form-grid--two">'+field({name:'peopleMetric-'+key+'Min',label:label+' от',value:filters[key+'Min'],type:'number',min:0})+field({name:'peopleMetric-'+key+'Max',label:label+' до',value:filters[key+'Max'],type:'number',min:0})+'</div>').join('')}
     <div data-people-record-range${filters.recordPeriod === 'range' ? '' : ' hidden'}>
       <div class="form-grid form-grid--two">
         ${datePicker({ name: 'peopleRecordFromFilter', value: filters.recordFrom || '', label: '', placeholder: 'С даты', allowClear: true, modalSurface: 'app' })}
@@ -1435,6 +1452,7 @@ function openFilterSettings(root, anchor = null) {
     /^\d{4}-\d{2}-\d{2}$/.test(filters.recordFrom)
     && /^\d{4}-\d{2}-\d{2}$/.test(filters.recordTo)
     && filters.recordFrom <= filters.recordTo);
+  const validMetrics=filters=>['visitCount','paidTotal','debt'].every(key=>!filters[key+'Min']||!filters[key+'Max']||Number(filters[key+'Min'])<=Number(filters[key+'Max']));
   const applyDesktopFilters = () => {
     if (!desktopMenu) return;
     // Incomplete date edits must not create an empty or invalid result.
@@ -1444,6 +1462,7 @@ function openFilterSettings(root, anchor = null) {
       next.recordFrom = applied.recordFrom;
       next.recordTo = applied.recordTo;
     }
+    if(!validMetrics(next))return;
     if (sameFilters(next, applied)) return;
     applied = setPeopleFilters(next);
     root.peopleLoyaltyLoading = Boolean(applied.loyaltyMode) && !loyaltyReady && !loyaltyError;
@@ -1463,7 +1482,7 @@ function openFilterSettings(root, anchor = null) {
       /^\d{4}-\d{2}-\d{2}$/.test(draft.recordFrom)
       && /^\d{4}-\d{2}-\d{2}$/.test(draft.recordTo)
       && draft.recordFrom <= draft.recordTo);
-    action.disabled = changed && (!datesValid || (Boolean(draft.loyaltyMode) && (!loyaltyReady || Boolean(loyaltyError))));
+    action.disabled = changed && (!datesValid || !validMetrics(draft) || (Boolean(draft.loyaltyMode) && (!loyaltyReady || Boolean(loyaltyError))));
     const reset = !changed && hasFilters(applied);
     actions.hidden = !changed && !reset;
     action.textContent = changed ? 'Применить' : 'Сбросить';
@@ -1485,7 +1504,7 @@ function openFilterSettings(root, anchor = null) {
       peopleRecordFromFilter: 'recordFrom',
       peopleRecordToFilter: 'recordTo',
     };
-    const key = keyByName[event.target?.name]||(['phone','telegram','link','note','account'].find(key=>event.target?.name==='peoplePresence-'+key));
+    const key = keyByName[event.target?.name]||(['phone','telegram','link','note','account'].find(key=>event.target?.name==='peoplePresence-'+key))||(['visitCount','paidTotal','debt'].flatMap(key=>[key+'Min',key+'Max']).find(key=>event.target?.name==='peopleMetric-'+key));
     if (!key) return;
     draft[key] = String(event.target.value || '');
     if (key === 'loyaltyMode') {

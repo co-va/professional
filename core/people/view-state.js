@@ -1,7 +1,7 @@
 const SORT_KEY = 'professional.people.sort';
 const FILTER_KEY = 'professional.people.filters';
 const DEFAULT_SORT = 'nameAsc';
-const SORT_MODES = new Set(['nameAsc', 'nameDesc', 'ueiAsc', 'ueiDesc', 'lastAsc', 'lastDesc']);
+const SORT_MODES = new Set(['nameAsc', 'nameDesc', 'ueiAsc', 'ueiDesc', 'lastAsc', 'lastDesc','firstAsc','firstDesc','visitCountAsc','visitCountDesc','paidTotalAsc','paidTotalDesc','debtAsc','debtDesc']);
 const DEFAULT_FILTERS = Object.freeze({
   gender: '',
   birthday: '',
@@ -14,6 +14,7 @@ const DEFAULT_FILTERS = Object.freeze({
   recordPeriod: '',
   recordFrom: '',
   recordTo: '',
+  visitCountMin:'',visitCountMax:'',paidTotalMin:'',paidTotalMax:'',debtMin:'',debtMax:'',
 });
 
 export function getPeopleSortMode() {

@@ -12,6 +12,7 @@ import { createStockSelectionControls } from './inventory.js';
 import { inventoryDisplayBalance } from './stock-targets.js';
 import { canonicalInventoryUnit } from './stock-movement-quantity.js';
 import { consumptionGroupTotals } from './consumption-group-totals.js';
+import { stockIdentitySearchValues } from './stock-identity.js';
 import { stockTableStockUnitCost } from './stock-table-values.js';
 import { compactCheck } from '../../ui/selection/check-list.js';
 import { moveDesktopQTool } from '../../ui/v2/z-layout.js';
@@ -365,9 +366,10 @@ export function renderConsumptionGroups(root) {
   const search=header?.querySelector('[data-consumption-groups-search]');
   const render=()=>{
       if(disposed||!host.isConnected)return;
-      const query=text(search?.value).toLocaleLowerCase('ru');
+      const clean=v=>String(v??'').toLocaleLowerCase('ru').replace(/ё/g,'е');
+      const words=clean(search?.value).trim().split(/\s+/).filter(Boolean);
       const items=new Map(getInventoryItems().map(item=>[String(item.itemId),item]));
-      const groups=allGroups.filter(group=>{const summary=summaries.get(group.groupId);return (!query||[group.name,group.unit,...group.itemIds.flatMap(id=>[items.get(String(id))?.name,items.get(String(id))?.sku])].join(' ').toLocaleLowerCase('ru').includes(query))&&(!filters.unit||group.unit===filters.unit)&&(!filters.balance||(filters.balance==='positive'?summary.quantity>0:summary.quantity!=null&&summary.quantity<=0))&&(!filters.count||String(group.itemIds.length)===filters.count)&&(!filters.item||group.itemIds.some(id=>String(id)===filters.item))&&(!filters.cost||(filters.cost==='known'?summary.averageUnitCost!=null:summary.averageUnitCost==null));}).sort((a,b)=>{
+      const groups=allGroups.filter(group=>{const summary=summaries.get(group.groupId);return words.every(word=>clean([group.name,group.unit,...group.itemIds.flatMap(id=>{const item=items.get(String(id))||{};return [item.name,...stockIdentitySearchValues(item)];})].join(' ')).includes(word))&&(!filters.unit||group.unit===filters.unit)&&(!filters.balance||(filters.balance==='positive'?summary.quantity>0:summary.quantity!=null&&summary.quantity<=0))&&(!filters.count||String(group.itemIds.length)===filters.count)&&(!filters.item||group.itemIds.some(id=>String(id)===filters.item))&&(!filters.cost||(filters.cost==='known'?summary.averageUnitCost!=null:summary.averageUnitCost==null));}).sort((a,b)=>{
         const byName=text(a.name).localeCompare(text(b.name),'ru',{numeric:true});
         if(sort==='name-desc')return -byName;
         if(sort.startsWith('count-'))return (a.itemIds.length-b.itemIds.length)*(sort.endsWith('desc')?-1:1)||byName;
@@ -425,7 +427,7 @@ export function renderConsumptionGroups(root) {
     select({label:'Единица',name:'unit',value:state.unit,options:[{value:'',label:'Все'},...[...new Set(allGroups.map(g=>g.unit).filter(Boolean))].map(value=>({value,label:value}))]})+
     select({label:'Остаток',name:'balance',value:state.balance,options:[{value:'',label:'Все'},{value:'positive',label:'Есть остаток'},{value:'zero',label:'Нет остатка'}]})+
     select({label:'Количество позиций',name:'count',value:state.count,options:[{value:'',label:'Все'},...[...new Set(allGroups.map(g=>String(g.itemIds.length)))].sort((a,b)=>Number(a)-Number(b)).map(value=>({value,label:value}))]})+
-    select({label:'Позиция',name:'item',value:state.item,options:[{value:'',label:'Все'},...getInventoryItems().filter(i=>allGroups.some(g=>g.itemIds.some(id=>String(id)===String(i.itemId)))).map(i=>({value:String(i.itemId),label:[i.name,i.sku].filter(Boolean).join(' · ')}))],searchable:true})+
+    select({label:'Позиция',name:'item',value:state.item,options:[{value:'',label:'Все'},...getInventoryItems().filter(i=>allGroups.some(g=>g.itemIds.some(id=>String(id)===String(i.itemId)))).map(i=>({value:String(i.itemId),label:[i.name,i.code,i.sku].filter(Boolean).join(' · ')}))],searchable:true})+
     select({label:'Себестоимость',name:'cost',value:state.cost,options:[{value:'',label:'Все'},{value:'known',label:'Рассчитана'},{value:'unknown',label:'Не рассчитана'}]})+'</div>',value=>{filters=value;render();}));
   (header?.querySelector('[data-consumption-group-add]')||root.querySelector('[data-consumption-group-add]'))?.addEventListener('click',
     () => openGroupEditor(null, () => { if (!disposed) void refresh(); },allGroups));

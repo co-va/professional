@@ -11,6 +11,7 @@ import { inventoryCriterionGroups } from '../../inventory/classification.js';
 import { stockRootCriterion, stockNestedCriteria } from '../../inventory/stock-catalog.js';
 import { stockGroupValue } from '../../inventory/grouping.js';
 import { tableGroupSection as catalogDisclosure } from '../../../ui/page/page.js';
+import { stockIdentitySearchValues } from '../../inventory/stock-identity.js';
 import { stockFilterOptions } from '../../inventory/stock-filters.js';
 import { stockTableStockUnitCost, stockTablePricingUnitFactor, stockTablePackPriceConflict } from '../../inventory/stock-table-values.js';
 import { loadConsumptionGroups } from '../../inventory/consumption-groups.js';
@@ -203,7 +204,7 @@ export function openConsumablePicker(selected, onPick, { anchor = null, multiple
     id: String(item.itemId), title: item.name || 'Позиция',
     secondary: [item.manufacturer, item.sku].filter(Boolean).join(' · '),
     payload: { itemId: String(item.itemId), quantity: null, unit: procedureConsumableUnit(item) },
-    search: [item.name, item.manufacturer, item.sku,item.barcode,item.category,item.productType,item.unit, ...levels.map(level => stockGroupValue(item, level))], source: item,
+    search: [item.name, item.manufacturer,...stockIdentitySearchValues(item),item.category,item.productType,item.unit, ...levels.map(level => stockGroupValue(item, level))], source: item,
   }));
   const filterDefinitions = (groupMode ? [['unit', 'Единица']] : [
     ['manufacturer', 'Производитель'], ['category', 'Группа'], ['productType', 'Значение'], ['unit', 'Единица'], ['sku','Артикул'],['barcode','Штрихкод'],
@@ -244,9 +245,10 @@ export function openConsumablePicker(selected, onPick, { anchor = null, multiple
     onPick(result);
   });
   const render = () => {
-    const needle = String(search?.value || '').trim().toLocaleLowerCase('ru-RU');
+    const clean=v=>String(v??'').toLocaleLowerCase('ru').replace(/ё/g,'е');
+    const words=clean(search?.value).trim().split(/\s+/).filter(Boolean);
     const items = choices().filter(item => !selected.has(item.id) &&
-      needle.split(/\s+/).every(word => item.search.some(value => String(value || '').toLocaleLowerCase('ru-RU').includes(word))) &&
+      words.every(word => item.search.some(value => clean(value).includes(word))) &&
       Object.entries(filters).every(([key, value]) => !value || String(item.source[key] ?? '').trim() === value));
     if (sort !== 'manual') items.sort((a, b) =>
       a.title.localeCompare(b.title, 'ru', { numeric: true, sensitivity: 'base' }) * (sort === 'name-desc' ? -1 : 1));
