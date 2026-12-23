@@ -4438,7 +4438,7 @@ try {
     assert.equal(await control.locator('svg').count(),1);
     assert.deepEqual(await control.evaluate(node=>[node.getBoundingClientRect().width,node.getBoundingClientRect().height]),[36,36]);
   }
-  assert.ok(await programMobileTools.locator('[data-deposit-program-visible]').isVisible());
+  assert.ok(await programDetail.locator('.ui-table-totals [data-deposit-program-visible]').isVisible());
   for(const viewport of [{width:320,height:568},{width:375,height:667},{width:390,height:844}]) {
     await page.setViewportSize(viewport);
     const geometry=await programDetail.evaluate(z=>{
@@ -4447,7 +4447,7 @@ try {
       const style=getComputedStyle(code), range=document.createRange();
       range.selectNodeContents(code);
       const naturalWidth=range.getBoundingClientRect().width+parseFloat(style.paddingLeft)+parseFloat(style.paddingRight)+parseFloat(style.borderLeftWidth)+parseFloat(style.borderRightWidth);
-      return {back:rect('[data-v2-z-dismiss]'),copy:rect('[data-deposit-program-action="copy"]'),code:rect('[data-deposit-program-action="code"]'),fund:rect('[data-deposit-program-action="fund"]'),remove:rect('[data-deposit-program-action="delete"]'),footer:rect('[data-z-footer-end]'),body:rect('[data-v2-z-body]'),layer:z.getBoundingClientRect().toJSON(),naturalWidth,subtitle:z.querySelectorAll('.v2-section__title').length};
+      return {back:rect('[data-v2-z-dismiss]'),copy:rect('[data-deposit-program-action="copy"]'),code:rect('[data-deposit-program-action="code"]'),fund:rect('[data-deposit-program-action="fund"]'),remove:rect('[data-deposit-program-action="delete"]'),footer:rect('[data-z-footer-end]'),body:rect('[data-v2-z-body]'),layer:z.getBoundingClientRect().toJSON(),header:rect('[data-v2-z-header]'),check:rect('.ui-table-totals .ui-compact-check'),count:rect('[data-deposit-count]'),naturalWidth,subtitle:z.querySelectorAll('.v2-section__title').length};
     });
     const center=rect=>(rect.top+rect.bottom)/2;
     const {back,copy,code,fund,remove,footer,body,layer,naturalWidth,subtitle}=geometry;
@@ -4458,6 +4458,7 @@ try {
     assert.ok(Math.abs(remove.right-footer.right)<2&&Math.abs(remove.right-body.right)<2&&
       remove.width<footer.width&&body.bottom<=footer.top+2&&Math.abs(layer.bottom-footer.bottom-parseFloat(await programDetail.evaluate(z=>getComputedStyle(z).paddingBottom)))<2,
       'Mobile program: separate bottom-right delete aligned to body at '+viewport.width+': '+JSON.stringify(geometry));
+    assert.ok(geometry.header.height<=62&&footer.height===36&&Math.abs(center(geometry.check)-center(geometry.count))<2&&geometry.check.right<=geometry.count.left,'No extra header/footer height or extra visibility row: '+JSON.stringify(geometry));
     assert.equal(subtitle,0,'No issued deposits subtitle on phone');
   }
   console.log('PASS: Mobile deposit program has one compact header row and bottom-right delete at 320, 375 and 390 CSS pixels; no subtitle');

@@ -1004,16 +1004,15 @@ function bindProgramVisibility(control, save, title) {
 }
 
 function bindProgramTools(layer, program, settings, desktop) {
-  const toolsMarkup = `<div class="${desktop?'v2-desktop-tool-row':'ui-header-action-stack'}" data-deposit-program-toolbar>
-    <div class="${desktop?'v2-desktop-tool-actions':'ui-header-actions'}">
+  const toolsMarkup = `<div class="${desktop?'v2-desktop-tool-row':'ui-header-actions'}" data-deposit-program-toolbar>
+    ${desktop?'<div class="v2-desktop-tool-actions">':''}
       ${button(PROGRAM_DUPLICATE_ICON, { variant: 'secondary', className: 'v2-desktop-tool-icon v2-desktop-tool-icon--unfilled', data: 'data-deposit-program-action="copy" title="Дублирование программы"', aria: 'Дублирование программы' })}
       ${button(escapeHtml(programUei(program) || 'Код'), { variant: 'secondary', className: 'ui-button--content-width', data: 'data-deposit-program-action="code"', aria: 'Изменить код программы' })}
       ${button('+', { variant: desktop?'secondary':'primary', className: 'v2-desktop-tool-primary', data: 'data-deposit-program-action="fund" title="Оформить карту"', aria: 'Оформить карту' })}
-    </div>
-    ${desktop ? '' : compactCheck({ label: 'Показать', checked: settings.checked, data: 'data-deposit-program-visible', aria: 'Показать программу' })}
+    ${desktop?'</div>':''}
   </div>`;
   const [tools] = setV2ZHeaderRows(layer, [toolsMarkup], { desktopTitle: settings.title });
-  bindProgramVisibility(tools?.querySelector('[data-deposit-program-visible]'), settings.onToggle, 'Настройки программы');
+  bindProgramVisibility(layer.querySelector('[data-deposit-program-visible]'), settings.onToggle, 'Настройки программы');
   const controls = [...(tools?.querySelectorAll('[data-deposit-program-action]') || [])];
   const remove = layer.querySelector('[data-deposit-program-action="delete"]');
   if (remove) controls.push(remove);
@@ -1252,9 +1251,12 @@ async function openProgramLayer(root, programId, { person = null, onChanged = ()
     }
     const desktop = isV2DesktopWorkspace(layer.closest('[data-v2-app]'));
     const visibility = new Map(issued.map(deposit => [String(deposit.depositId), effectiveDepositVisibility(deposit, program)]));
+    const settings = programSettings(layer, program, { person, rerender: render, onChanged, desktop });
     layer.innerHTML = page([
       depositHeaderContext({ title: program.name || 'Депозит' }),
-      '<div class="ui-table-stack"><div class="ui-table-totals" data-table-totals-align="edges"><output data-deposit-count aria-live="polite"></output></div>'+
+      '<div class="ui-table-stack"><div class="ui-table-totals" data-table-totals-align="edges">'+
+        (desktop ? '' : compactCheck({ label: 'Показать', checked: settings.checked, data: 'data-deposit-program-visible', aria: 'Показать программу' }))+
+        '<output data-deposit-count aria-live="polite"></output></div>'+
         '<div data-v2-body-scrollport>'+issuedList(issued, desktop, program)+'</div></div>',
     ]);
     const remove = button('Удалить', { variant: 'danger', className: 'ui-button--content-width', data: 'data-deposit-program-action="delete" data-ui-keyboard-action="auxiliary" title="Удалить программу"', aria: 'Удалить программу' });
@@ -1270,7 +1272,7 @@ async function openProgramLayer(root, programId, { person = null, onChanged = ()
       counter.setAttribute('aria-label', `Оформлено депозитов: ${total}. Показано клиентам: ${shown}`);
     };
     updateCount();
-    bindProgramTools(layer, program, programSettings(layer, program, { person, rerender: render, onChanged, desktop }), desktop);
+    bindProgramTools(layer, program, settings, desktop);
     if (desktop) {
       layer.querySelectorAll('[data-deposit-row-visible]').forEach(control => {
         bindProgramVisibility(control, async checked => {
