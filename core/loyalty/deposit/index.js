@@ -1335,6 +1335,8 @@ async function openProgramLayer(root, programId, { person = null, onChanged = ()
         const id = control.dataset.depositRowVisible;
         const saved = await updateDepositSettings(id, { visibleToPerson: checked });
         const resolved = saved ? effectiveDepositVisibility(saved, program) : checked;
+        const issuedCard = issued.find(deposit => String(deposit.depositId) === id);
+        if (saved && issuedCard) issuedCard.visibleToPersonOverride = saved.visibleToPersonOverride;
         visibility.set(id, resolved);
         updateCount();
         return resolved;
