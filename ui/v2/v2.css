@@ -2678,10 +2678,6 @@ html.keyboard-open{--ui-order-end-clearance:var(--v2-z-body-section-gap,20px)}
  .v2-app--workspace .loyalty-personal-account-q .desktop-q-heading>[data-personal-account-fund]{padding-inline:6px}
 }
 
-/* Payment forms can coexist in one Q; each action belongs to its own form. */
-[data-deposit-payment-form]>.modal-actions{position:static;width:100%;justify-items:end}
-[data-deposit-payment-form]>.modal-actions>.ui-button--content-width{width:max-content;justify-self:end}
-
 /* Keep the existing Q heading next to Back, with a separate right action row. */
 @media (max-width:767px), (max-height:599px){
  .v2-app--workspace [data-q-compact-header][data-q-title-with-back]>[data-v2-q-header]>[data-v2-q-header-content]{display:contents!important}

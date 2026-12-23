@@ -825,7 +825,7 @@ function paymentForm(entry, wallets, { amount = '', max = null } = {}) {
     ${select({ label: 'Кошелёк', name: 'walletId', value: selectedWallet, options: [{ value: '', label: 'Выберите кошелёк' }, ...wallets.map((wallet) => ({ value: wallet.id, label: wallet.name }))] })}
     ${datePicker({ label: 'Дата', name: 'occurredAt', value: occurredAt, showYear: true, modalVariant: 'q', modalSurface: 'app', allowClear: false })}
     <div class="form-error" data-deposit-payment-error></div>
-    ${actionBlock(button(operationId ? 'Сохранить' : 'Внести', { type: 'submit', className: 'ui-button--content-width' }))}
+    <div data-inline-editor-actions>${button(operationId ? 'Сохранить' : 'Внести', { type: 'submit', className: 'ui-button--content-width' })}</div>
   </form>`;
 }
 
