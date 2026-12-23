@@ -330,7 +330,7 @@ try {
   let holdJournalAccount=null;
   let journalMorePrograms=false;
   let journalTestEventDeleted=false;
-  let journalTestPeople=[{key:'smoke-person',name:'Тестовый клиент',uei:'T001',phones:[]}];
+  let journalTestPeople=[{key:'smoke-deposit-form-person',name:'Клиент оформления',uei:'DP01',phones:[]}];
   let previewDepositPrograms=Array.from({length:4},(_,i)=>({id:'smoke-program-'+i,name:'Тестовый депозит '+(i+1),amount:10000,amountMode:'fixed',status:'active',termMode:'indefinite'}));
   const previewIssuedDeposits=[{depositId:'smoke-issued-1',programId:'smoke-program-0',programName:'Тестовый депозит 1',person:{key:'smoke-person',name:'Тестовый клиент',uei:'T001'},status:'active',balance:10000,fundedAmount:10000,cardSequence:1,fundedAt:'2026-01-01T10:00:00Z',terms:{amount:10000,amountMode:'fixed',termMode:'indefinite'},history:[{operationId:'smoke-funding',kind:'deposit-funding',direction:'in',amount:10000,occurredAt:'2026-01-01T10:00:00Z',recordedAt:'2026-01-02T10:00:00Z',origin:'application',walletName:'Наличные',recordId:'smoke-record'}]},{depositId:'smoke-issued-debt',programId:'smoke-program-0',programName:'Тестовый депозит 1',person:{key:'smoke-debt-person',name:'Долг'},status:'active',balance:20000,fundedAmount:20000,cardSequence:2,fundedAt:'2025-01-01T10:00:00Z',terms:{amount:50000,amountMode:'fixed',termMode:'dated',termStartDate:'2025-01-01',termEndDate:'2099-12-31'},history:[]},{depositId:'smoke-issued-future',programId:'smoke-program-0',programName:'Тестовый депозит 1',person:{key:'smoke-future-person',name:'Будущая карта'},status:'active',balance:20000,fundedAmount:20000,cardSequence:3,fundedAt:'2025-01-01T10:00:00Z',terms:{amount:50000,amountMode:'fixed',termMode:'dated',termStartDate:'2099-01-01',termEndDate:'2099-12-31'},history:[]}];
   let previewFundingWrite=null;
@@ -4535,14 +4535,14 @@ try {
   const fundSave=page.locator('[data-deposit-fund-save]');
   await mobileFund.waitFor({state:'visible'});
   assert.equal(await fundSave.isVisible(),false,'Missing contact and wallet: no Fund');
-  for(const [name,value] of [['personKey','smoke-person'],['walletId','smoke-wallet-0']]) {
+  for(const [name,value] of [['personKey','smoke-deposit-form-person'],['walletId','smoke-wallet-0']]) {
     await mobileFund.locator('.ui-select').filter({has:page.locator('[name="'+name+'"]')}).locator('[data-ui-select-trigger]').click();
     await page.locator('[data-ui-select-option][data-value="'+value+'"]').click();
   }
   await assertDepositEditorFooter(mobileFund,fundSave,'Оформить депозит');
   await fundSave.click();
   await mobileFund.waitFor({state:'detached'});
-  assert.equal(previewFundingWrite?.person?.key,'smoke-person');
+  assert.equal(previewFundingWrite?.person?.key,'smoke-deposit-form-person');
   assert.equal(previewFundingWrite?.walletId,'smoke-wallet-0');
   assert.equal(previewFundingWrite?.amount,10000);
   const fundedNotice=page.getByText('Депозит оформлен',{exact:true});
