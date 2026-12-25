@@ -123,7 +123,7 @@
 .settings-notification-delivery-form>.ui-select{margin:0;min-width:0}
 .settings-notification-delivery-form [data-notification-delivery-status]:empty{display:none}
 .notification-desktop-master{display:flex;align-items:center;margin-bottom:12px}
-.notification-desktop-master .ui-compact-check__label{font-size:20px;font-weight:730}
+.notification-desktop-master .ui-compact-check__label{min-width:0;font-size:clamp(13px,3.8vw,16px);font-weight:730;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .notification-desktop-master .ui-check-input:indeterminate+.ui-compact-check__mark::after{content:'−';font-size:19px;font-weight:800;color:var(--text)}
 .notification-desktop-group{margin-top:16px;min-width:0}
 .notification-desktop-group h3{margin:0;padding:9px 12px;background:#E0D6D6;color:#41484F;font-size:14px;font-weight:650;border-radius:10px 10px 0 0}
@@ -291,11 +291,12 @@
 .settings-notification-grouped tr:has(>th[data-table-column]){display:none}
 .settings-notification-grouped tr[data-table-group-level]>th{
   box-sizing:border-box;height:var(--h-list-group-row,30px);padding:0;vertical-align:middle;
-  background:var(--desktop-table-header-bg);color:var(--desktop-table-header-ink);
+  background:var(--desktop-table-header-bg,#E0D6D6);color:var(--desktop-table-header-ink,#41484F);
 }
 .settings-notification-grouped tr[data-table-group-level] .inventory-editor-summary{
-  display:list-item;color:inherit;font:inherit;line-height:calc(var(--h-list-group-row,30px) - 1px);cursor:pointer;
+  display:list-item;color:inherit;font-size:clamp(12px,3.6vw,15px);font-weight:700;line-height:calc(var(--h-list-group-row,30px) - 1px);cursor:pointer;white-space:nowrap;padding-right:10px;
 }
+.settings-notification-grouped .notification-group-count{float:right;margin-left:6px;font-variant-numeric:tabular-nums}
 .settings-notification-grouped td[data-table-column="event"]{padding:0;min-width:0}
 .settings-notification-grouped .notification-desktop-entry.list-entry{
   min-height:var(--h-list-row,44px);transform:none;

@@ -575,9 +575,13 @@ function bindNotificationGroups(host) {
   if (!table) return;
   const entries=[...table.querySelectorAll('tr[data-table-group-level]')].map((tr,index)=>{
     const cell=tr.cells[0];
-    const {details}=createTableGroupDisclosure(cell.ownerDocument,{label:cell.textContent,open:true});
-    cell.replaceChildren(details);
+    const {details,summary}=createTableGroupDisclosure(cell.ownerDocument,{label:cell.textContent});
     const leaves=[...table.tBodies[index].rows].filter(row=>row.firstElementChild?.matches('td[data-table-column="event"]'));
+    const count=cell.ownerDocument.createElement('span');
+    count.className='notification-group-count';
+    count.textContent=String(leaves.length);
+    summary.append(count);
+    cell.replaceChildren(details);
     return {details,tr,leaves,ancestors:[]};
   });
   const sync=()=>syncTableGroupVisibility(entries);
