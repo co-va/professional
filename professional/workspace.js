@@ -836,12 +836,21 @@ function startRegularPlatformNotices() {
   disposePlatformNotices();
   disposePlatformNotices = startPlatformNotices({
     onAccessChanged: async () => {
+      const before=JSON.stringify(getAccess());
       await loadAccess();
+      const supportOpen=Boolean(app.querySelector('[data-platform-support-active]'));
+      // A receipt for an already-current technical notice does not interrupt
+      // the support conversation. Real entitlement changes still update H.
+      if(supportOpen&&before===JSON.stringify(getAccess()))return;
       if (getAccess().status === 'SUSPENDED') {
         renderSuspended();
+        if(supportOpen)openPlatformSupportScreen(app);
         return;
       }
-      if (workspaceReady) renderWorkspace();
+      if (workspaceReady) {
+        renderWorkspace();
+        if(supportOpen)openPlatformSupportScreen(app);
+      }
     },
   });
 }
