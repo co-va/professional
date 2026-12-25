@@ -9046,7 +9046,8 @@ try {
   const supportLink=new URL(target);supportLink.searchParams.set('support','1');
   await restricted.goto(supportLink.toString(),{waitUntil:'domcontentloaded'});
   const restrictedChat=restricted.locator('[data-platform-support-active]');
-  await restrictedChat.getByRole('heading',{name:'Поддержка'}).waitFor();
+  try {await restrictedChat.getByRole('heading',{name:'Поддержка'}).waitFor();}
+  catch(error){console.error('Support deep-link entry diagnostics',await restricted.evaluate(()=>({url:location.href,heading:document.querySelector('h1')?.textContent,app:document.querySelector('#app')?.innerText.slice(0,800),screens:[...document.querySelectorAll('[data-professional-chat-screen]')].map(el=>el.outerHTML.slice(0,500))})));throw error;}
   await restrictedChat.locator('[data-message-id="support-sent"]').waitFor();
   assert.equal(await restricted.locator('[data-v2-workspace-chat]').count(),0);
   assert.equal(await restricted.evaluate(()=>new URL(location.href).searchParams.has('support')),false);
