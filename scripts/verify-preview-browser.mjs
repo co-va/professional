@@ -911,13 +911,15 @@ try {
         url.pathname.endsWith('/notifications/catalog')?[
           {type:'booking.smoke',title:'Тестовая запись',group:'Запись',defaultTitle:'Запись',defaultBody:'Подтверждена'},
           {type:'finance.smoke',title:'Тестовая оплата',group:'Финансы',defaultTitle:'Оплата',defaultBody:'Получена'},
-          {type:'deposit.smoke',title:'Тестовый депозит',group:'Лояльность',defaultTitle:'Депозит',defaultBody:'Пополнен'},
+          {type:'deposit.smoke',title:'Личный счёт или задолженность изменены',description:'После изменения личного счёта или задолженности клиента',group:'Лояльность',defaultTitle:'Депозит',defaultBody:'Пополнен'},
+          {type:'investment.smoke',title:'Участие в инвестиции',description:'После предложения участия или решения участника',group:'Лояльность',defaultTitle:'Инвестиция',defaultBody:'Участие изменено'},
           {type:'documents.smoke',title:'Тестовый документ',group:'Документы и согласия',defaultTitle:'Документ',defaultBody:'Готов'},
         ]:
         url.pathname.endsWith('/notifications/routing')?[
           {eventType:'booking.smoke',enabled:false,mode:'always',channels:['PUSH'],titleTemplate:'Запись',bodyTemplate:'Подтверждена',delayMinutes:0},
           {eventType:'finance.smoke',enabled:false,mode:'always',channels:['PUSH'],titleTemplate:'Оплата',bodyTemplate:'Получена',delayMinutes:0},
           {eventType:'deposit.smoke',enabled:false,mode:'always',channels:['PUSH'],titleTemplate:'Депозит',bodyTemplate:'Пополнен',delayMinutes:0},
+          {eventType:'investment.smoke',enabled:false,mode:'always',channels:['PUSH'],titleTemplate:'Инвестиция',bodyTemplate:'Участие изменено',delayMinutes:0},
           {eventType:'documents.smoke',enabled:false,mode:'always',channels:['PUSH'],titleTemplate:'Документ',bodyTemplate:'Готов',delayMinutes:0},
         ]:
         url.pathname.endsWith('/notifications/routing/__delivery__')?{eventType:'__delivery__',mode:'always',channels:['PUSH']}:
@@ -8589,6 +8591,22 @@ try {
   await bookingGroup.click();
   await firstNotice.waitFor({state:'visible'});
   assert.ok(!await financeNotice.isVisible());
+  await groupSummaries.filter({hasText:'Лояльность'}).click();
+  const longNotice=noticeTable.locator('[data-notification-item="deposit.smoke"]');
+  const nextNotice=noticeTable.locator('[data-notification-item="investment.smoke"]');
+  await longNotice.waitFor({state:'visible'});
+  assert.ok(await longNotice.evaluate(node=>{
+    const row=node.querySelector('.notification-desktop-row').getBoundingClientRect();
+    return [...node.querySelectorAll('.list-entry__main strong,.list-entry__main small')].every(el=>{
+      const rect=el.getBoundingClientRect();
+      return getComputedStyle(el).whiteSpace==='nowrap'&&rect.top>=row.top&&rect.bottom<=row.bottom&&rect.right<=row.right;
+    });
+  }),'Long notification title and description are contained within the row');
+  await longNotice.locator('[data-notification-open]').click();
+  const longEditor=longNotice.locator('[data-notification-editor]');
+  await longEditor.waitFor({state:'visible'});
+  const editorBox=await longEditor.boundingBox(),nextBox=await nextNotice.boundingBox();
+  assert.ok(editorBox.y+editorBox.height<=nextBox.y+1,'Expanded editor cannot overlap the next notification');
   await notificationScreen.locator('[data-chat-back]').click();
   await notificationScreen.locator('[data-chat-settings]').waitFor({state:'visible'});
   await notificationScreen.locator('[data-chat-back]').click();
