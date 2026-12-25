@@ -8830,6 +8830,7 @@ try {
     await chatMenu.getByText(label,{exact:true}).click();
     await chatMenu.waitFor({state:'detached'});
   };
+  assert.equal(await chatScreen.locator('[data-chat-settings] svg circle').count(),3,'Shared ellipsis, not account settings');
   await chatScreen.locator('[data-chat-settings]').click();
   await chatMenu.waitFor({state:'visible'});
   assert.deepEqual(await chatMenu.getByRole('menuitem').allTextContents(),['Рассылка','Группы людей','Шаблоны сообщений']);
@@ -8865,6 +8866,14 @@ try {
   await chatScreen.locator('[data-chat-thread]').filter({hasText:'Тестовый контакт'}).click();
   await chatScreen.locator('[data-message-composer]').waitFor({state:'visible'});
   assert.equal(await chatScreen.locator('[name="messageChannel"]').inputValue(),'PUSH');
+  assert.equal(await chatScreen.locator('[data-chat-settings]').count(),0,'No global menu inside personal conversation');
+  const switcher=chatScreen.locator('[data-chat-channel-header]>.segment-control');
+  assert.ok(await switcher.evaluate(el=>{const style=getComputedStyle(el);return style.backgroundColor==='rgba(0, 0, 0, 0)'&&style.borderColor==='rgb(224, 214, 214)'&&style.borderTopWidth==='1px'&&getComputedStyle(el.querySelector('.is-active')).backgroundColor==='rgb(224, 214, 214)';}));
+  await switcher.getByRole('button',{name:'Email',exact:true}).click();
+  assert.equal(await chatScreen.locator('[name="messageChannel"]').inputValue(),'EMAIL');
+  assert.equal(await switcher.getByRole('button',{name:'Email',exact:true}).evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(224, 214, 214)');
+  assert.ok(await chatScreen.locator('.professional-chat-body--thread').evaluate(el=>{const s=getComputedStyle(el);return s.borderTopLeftRadius===s.borderBottomLeftRadius&&s.borderTopRightRadius===s.borderBottomRightRadius&&parseFloat(s.borderBottomLeftRadius)>0;}));
+  assert.equal(await chatScreen.locator('[data-message-attachment] svg').count(),1);
   await chatScreen.locator('[data-chat-back]').click();
   await chatScreen.locator('[data-chat-thread]').first().waitFor({state:'visible'});
   await chatScreen.locator('[data-chat-back]').click();
