@@ -153,7 +153,7 @@ async function fileAttachment(file) {
   return { name: file.name || 'Файл', type: file.type || '', size: file.size || 0, dataUrl };
 }
 
-export function bindMessageAttachments(form,{supportImages=false}={}) {
+export function bindMessageAttachments(form,{supportFiles=false}={}) {
   const selected = [];
   let selectionReady=Promise.resolve(true),selectionVersion=0;
   const input = form?.querySelector('[data-message-attachment-input]');
@@ -170,9 +170,8 @@ export function bindMessageAttachments(form,{supportImages=false}={}) {
     const files = selectedFiles.slice(0, 3);
     selectionReady=(async()=>{
     try {
-      if(supportImages&&(selectedFiles.length>3||files.reduce((sum,file)=>sum+file.size,0)>8*1024*1024
-        ||files.some(file=>!['image/png','image/jpeg','image/webp','image/gif'].includes(String(file.type).toLowerCase())))){
-        throw new Error('В поддержку можно прикрепить до 3 изображений PNG, JPEG, WebP или GIF, всего до 8 МБ');
+      if(supportFiles&&(selectedFiles.length>3||files.some(file=>!['image/png','image/jpeg','image/webp','image/gif','application/pdf','video/mp4','video/quicktime','video/webm'].includes(String(file.type).toLowerCase())))){
+        throw new Error('В поддержку можно прикрепить до 3 файлов PNG, JPEG, WebP, GIF, PDF, MP4, MOV или WebM, до 8 МБ каждый');
       }
       const next = (await Promise.all(files.map(fileAttachment))).filter(Boolean);
       if(version!==selectionVersion)return false;
@@ -219,12 +218,12 @@ export function messageComposer({
   sendData = 'data-message-send',
   attachments = false,
   attachmentTrigger = 'composer',
-  supportImages = false,
+  supportFiles = false,
 } = {}) {
   const externalAttachmentTrigger = attachments && attachmentTrigger === 'external';
   const classes = [
     'message-composer',
     attachments && !externalAttachmentTrigger ? 'message-composer--with-attachments' : 'message-composer--plain',
   ].filter(Boolean).join(' ');
-  return `<form class="${classes}" ${data}>${attachments ? `<input class="sr-only" type="file" accept="${supportImages?'image/png,image/jpeg,image/webp,image/gif':'image/*,video/*,application/pdf,.pdf'}" multiple data-message-attachment-input><button type="button" class="message-composer__attach${externalAttachmentTrigger ? ' sr-only' : ''}" data-message-attachment aria-label="Прикрепить файл"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m8.5 12.5 6.2-6.2a3.2 3.2 0 0 1 4.5 4.5l-8.3 8.3a5 5 0 0 1-7.1-7.1l8.1-8.1"></path></svg></button>` : ''}<textarea class="message-composer__input" name="message" rows="1" placeholder="${text(placeholder)}" aria-label="${text(placeholder)}"></textarea>${button('➤', { className: 'message-composer__send', type: 'submit', data: sendData, aria: 'Отправить' })}${attachments ? '<div class="message-composer__attachments" data-message-attachment-preview></div>' : ''}</form>`;
+  return `<form class="${classes}" ${data}>${attachments ? `<input class="sr-only" type="file" accept="${supportFiles?'image/png,image/jpeg,image/webp,image/gif,application/pdf,video/mp4,video/quicktime,video/webm':'image/*,video/*,application/pdf,.pdf'}" multiple data-message-attachment-input><button type="button" class="message-composer__attach${externalAttachmentTrigger ? ' sr-only' : ''}" data-message-attachment aria-label="Прикрепить файл"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m8.5 12.5 6.2-6.2a3.2 3.2 0 0 1 4.5 4.5l-8.3 8.3a5 5 0 0 1-7.1-7.1l8.1-8.1"></path></svg></button>` : ''}<textarea class="message-composer__input" name="message" rows="1" placeholder="${text(placeholder)}" aria-label="${text(placeholder)}"></textarea>${button('➤', { className: 'message-composer__send', type: 'submit', data: sendData, aria: 'Отправить' })}${attachments ? '<div class="message-composer__attachments" data-message-attachment-preview></div>' : ''}</form>`;
 }
