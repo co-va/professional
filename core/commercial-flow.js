@@ -176,7 +176,7 @@ export function openCommercialLiveFlow({required = false,manage = false} = {}) {
     if(required&&new URL(location.href).searchParams.get('support')==='1'){
       await new Promise(resolve=>requestAnimationFrame(resolve));
     }
-    if(required&&document.querySelector('[data-platform-support-active]')){
+    while(required&&document.querySelector('[data-platform-support-active]')){
       await new Promise(resolve=>window.addEventListener('va-tools:platform-support-closed',resolve,{once:true}));
     }
     return new Promise(resolve => {
