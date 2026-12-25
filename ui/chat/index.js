@@ -168,7 +168,7 @@ export function bindMessageAttachments(form,{supportFiles=false}={}) {
     const version=++selectionVersion;
     const selectedFiles=[...(input.files||[])];
     const files = selectedFiles.slice(0, 3);
-    selectionReady=(async()=>{
+    const preparation=(async()=>{
     try {
       if(supportFiles&&(selectedFiles.length>3||files.some(file=>!['image/png','image/jpeg','image/webp','image/gif','application/pdf','video/mp4','video/quicktime','video/webm'].includes(String(file.type).toLowerCase())))){
         throw new Error('В поддержку можно прикрепить до 3 файлов PNG, JPEG, WebP, GIF, PDF, MP4, MOV или WebM, до 8 МБ каждый');
@@ -191,6 +191,8 @@ export function bindMessageAttachments(form,{supportFiles=false}={}) {
       return false;
     }
     })();
+    selectionReady=preparation;
+    void preparation.finally(()=>{if(selectionReady===preparation)selectionReady=Promise.resolve(true);});
   });
   const attachments=()=>[...selected];
   attachments.waitForReady=()=>selectionReady;
