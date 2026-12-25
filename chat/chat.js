@@ -56,17 +56,19 @@ function threadAccountId(thread = {}) {
   return key.startsWith('account:') ? key.slice(8) : String(thread.accountId||'');
 }
 
-function threadTitle(thread = {}) {
-  const people=getAllPeople();
-  const accountId=threadAccountId(thread);
-  const local=thread.personKey ? people.find(person=>String(person.key)===String(thread.personKey))
-    : accountId ? people.find(person=>(person.accounts||[]).includes(accountId)) : null;
-  if(local)return personName(local);
-  if(thread.display)return String(thread.display);
+function threadPerson(thread = {}) {
+  const people=getAllPeople(),accountId=threadAccountId(thread);
   const phone=String(thread.personPhone||''),uei=String(thread.uei||'');
-  const matches=people.filter(person=>phone&&uei&&phoneOf(person)===phone&&String(person.uei||'')===uei);
-  if(matches.length===1)return personName(matches[0]);
-  return phone || (thread.externalThreadId ? 'Telegram' : 'Человек');
+  const matches=people.filter(person=>thread.personKey ? String(person.key)===String(thread.personKey)
+    : accountId ? (person.accounts||[]).includes(accountId)
+    : !thread.externalThreadId&&phone&&uei&&phoneOf(person)===phone&&String(person.uei||'')===uei);
+  return matches.length===1?matches[0]:null;
+}
+
+function threadTitle(thread = {}) {
+  const local=threadPerson(thread);
+  if(local)return personName(local);
+  return String(thread.display||thread.personPhone||(thread.externalThreadId?'Telegram':'Человек'));
 }
 
 function personName(person = {}) {
@@ -99,6 +101,7 @@ const CHAT_SEARCH_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentCo
 
 function renderChatSurface(root, {
   title = 'Чат',
+  photo = '',
   a = { kind: 'settings', data: 'data-chat-settings', aria: 'Настройки чата' },
   body = '',
   mode = '',
@@ -106,7 +109,7 @@ function renderChatSurface(root, {
   const action = (slot, icon) => slot ? `<button type="button" class="professional-chat-action" ${slot.data} aria-label="${escapeHtml(slot.aria || '')}">${icon}</button>` : '';
   root.innerHTML = `<header class="professional-chat-header">
     <button type="button" class="professional-chat-action" data-chat-back aria-label="Назад">${v2BackIcon()}</button>
-    <h1>${escapeHtml(title)}</h1>${action(a, a?.kind==='search' ? CHAT_SEARCH_ICON : OPERATIONS_MENU_ICON)}
+    ${photo?`<img class="professional-chat-avatar" src="${escapeHtml(photo)}" alt="">`:'' }<h1>${escapeHtml(title)}</h1>${action(a, a?.kind==='search' ? CHAT_SEARCH_ICON : OPERATIONS_MENU_ICON)}
   </header><div data-chat-channel-header></div>
   ${a?.kind==='search'?'<div data-chat-thread-search hidden><input type="search" class="professional-chat-search" placeholder="Поиск по переписке" aria-label="Поиск по переписке"></div>':''}
   <main class="professional-chat-body${mode === 'thread' ? ' professional-chat-body--thread' : ''}">${body}</main>`;
@@ -413,15 +416,15 @@ async function openThread(root, state, thread) {
   const phone = String(thread?.personPhone || '').trim();
   const uei = String(thread?.uei || '').trim();
   const externalThreadId = String(thread?.externalThreadId || '').trim();
-  const title = threadTitle(thread);
+  const title = threadTitle(thread),photo=threadPerson(thread)?.photo||'';
   if ((!phone&&!uei&&!externalThreadId)||targetIsAmbiguous(thread,phone,uei)) {
-    renderChatSurface(root,{title,a:null,body:emptyState('Чат недоступен',!phone&&!uei&&!externalThreadId
+    renderChatSurface(root,{title,photo,a:null,body:emptyState('Чат недоступен',!phone&&!uei&&!externalThreadId
       ? 'У контакта нет доступных данных для связи.' : 'Контакт связан с несколькими аккаунтами. Нельзя выбрать получателя однозначно.')});
     return;
   }
 
   renderChatSurface(root, {
-    title,
+    title,photo,
     a: null,
     body: emptyState('Загрузка', 'Получаем переписку.'),
   });
@@ -441,7 +444,7 @@ async function openThread(root, state, thread) {
       title,
       messages,
       viewer: 'profile',
-      surface: (surface) => renderChatSurface(root, {...surface,a:{kind:'search',data:'data-chat-find',aria:'Поиск по переписке'}}),
+      surface: (surface) => renderChatSurface(root, {...surface,photo,a:{kind:'search',data:'data-chat-find',aria:'Поиск по переписке'}}),
       channelOptions,
       channel,
       onSend: async ({ body, attachments, channel: selectedChannel }) => {
@@ -453,7 +456,7 @@ async function openThread(root, state, thread) {
   } catch (error) {
     if (!root.isConnected || request !== state.request) return;
     renderChatSurface(root, {
-      title,
+      title,photo,
       a: null,
       body: emptyState('Чат недоступен', 'Не удалось загрузить переписку.'),
     });
