@@ -366,7 +366,7 @@ function bindThreadSearch(root, load) {
   const input=wrapper?.querySelector('input');
   const log=root.querySelector('[data-chat-log]');
   if(!toggle||!input||!log)return;
-  const initial=log.innerHTML,originalIds=new Set([...log.querySelectorAll('[data-message-id]')].map(el=>el.dataset.messageId));
+  let initial=log.innerHTML,originalIds=new Set([...log.querySelectorAll('[data-message-id]')].map(el=>el.dataset.messageId));
   let revision=0,timer=0,scroll=log.scrollTop;
   const restore=()=>{log.innerHTML=initial;log.scrollTop=scroll;};
   const close=(id='')=>{
@@ -407,9 +407,17 @@ function bindThreadSearch(root, load) {
       }
     },250);
   });
+  return (messages,error=null)=>{
+    const rows=normalizeChatMessages(messages);
+    initial=rows.length?messageThread(rows,{viewer:'profile'}):error?emptyState('Переписка недоступна','Откройте диалог ещё раз.'):emptyState('Сообщений пока нет','Напишите первое сообщение.');
+    originalIds=new Set(rows.map(row=>String(row.id||'')));
+    log.setAttribute('aria-busy','false');
+    scroll=Number.MAX_SAFE_INTEGER;
+    if(!input.value.trim())restore();
+  };
 }
 
-async function openThread(root, state, thread) {
+async function openThread(root, state, thread, previousMessages=[]) {
   const request = ++state.request;
   state.view = 'thread';
   state.thread = thread;
@@ -423,50 +431,32 @@ async function openThread(root, state, thread) {
     return;
   }
 
-  renderChatSurface(root, {
-    title,photo,
-    a: null,
-    body: emptyState('Загрузка', 'Получаем переписку.'),
+  let messages=previousMessages;
+  const target={phone,uei,externalThreadId},valid=()=>root.isConnected&&request===state.request;
+  const {setChannels}=mountChatThread(root,{
+    title,messages,viewer:'profile',pending:true,
+    surface:surface=>renderChatSurface(root,{...surface,photo,a:{kind:'search',data:'data-chat-find',aria:'Поиск по переписке'}}),
+    onSend:async({body,attachments,channel})=>{
+      await sendCommunicationMessage({channel,...target,body,attachments});
+      if(valid())await openThread(root,state,thread,messages);
+    },
   });
-
-  try {
-    const [messages, channelState] = await Promise.all([
-      getCommunicationThread({ phone, uei, externalThreadId }),
-      getCommunicationChannels({ phone, uei, externalThreadId }).catch(() => ({ channels: [] })),
-    ]);
-    if (!root.isConnected || request !== state.request) return;
-    const channelOptions = directChannelOptions(channelState?.channels, { defaultPush: false });
-    const previousChannel = lastDirectChannel(messages);
-    const channel = channelOptions.some((option) => option.value === 'PUSH') ? 'PUSH'
-      : channelOptions.some((option) => option.value === previousChannel) ? previousChannel
-      : (channelOptions[0]?.value || '');
-    mountChatThread(root, {
-      title,
-      messages,
-      viewer: 'profile',
-      surface: (surface) => renderChatSurface(root, {...surface,photo,a:{kind:'search',data:'data-chat-find',aria:'Поиск по переписке'}}),
-      channelOptions,
-      channel,
-      onSend: async ({ body, attachments, channel: selectedChannel }) => {
-        await sendCommunicationMessage({ channel: selectedChannel, phone, uei, externalThreadId, body, attachments });
-        if (root.isConnected && request === state.request) await openThread(root, state, thread);
-      },
-    });
-    bindThreadSearch(root,q=>getCommunicationThread({phone,uei,externalThreadId,q,limit:1000}));
-  } catch (error) {
-    if (!root.isConnected || request !== state.request) return;
-    renderChatSurface(root, {
-      title,photo,
-      a: null,
-      body: emptyState('Чат недоступен', 'Не удалось загрузить переписку.'),
-    });
-    openNotice({
-      title: 'Чат недоступен',
-      message: error instanceof Error && error.message ? error.message : 'Не удалось загрузить переписку',
-      action: 'Закрыть',
-      variant: 'technical',
-    });
-  }
+  const updateHistory=bindThreadSearch(root,q=>getCommunicationThread({...target,q,limit:1000}));
+  // Show the actual conversation panel immediately. History does not wait for
+  // channel discovery, and the composer cannot send to an unverified channel.
+  await Promise.all([
+    getCommunicationThread(target).then(rows=>{
+      if(!valid())return;
+      messages=rows;updateHistory?.(rows);
+    }).catch(error=>{if(valid())updateHistory?.(messages,error);}),
+    getCommunicationChannels(target).then(result=>{
+      if(!valid())return;
+      const options=directChannelOptions(result?.channels,{defaultPush:false});
+      const previousChannel=lastDirectChannel(messages);
+      const channel=options.some(option=>option.value==='PUSH')?'PUSH':options.some(option=>option.value===previousChannel)?previousChannel:(options[0]?.value||'');
+      setChannels(options,channel);
+    }).catch(()=>{if(valid())setChannels([],'');}),
+  ]);
 }
 
 async function renderThreads(root, state) {
