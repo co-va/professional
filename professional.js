@@ -8,6 +8,7 @@ const app = document.querySelector('#app');
 let workspaceModule = null;
 
 async function enterWorkspace(account) {
+  const supportRequested=new URL(location.href).searchParams.get('support')==='1';
   if (!workspaceModule) {
     workspaceModule = import('./professional/workspace.js').catch((error) => {
       workspaceModule = null;
@@ -33,7 +34,7 @@ async function enterWorkspace(account) {
       .then(({ offerAccountEmailVerificationReminder }) => offerAccountEmailVerificationReminder(account))
       .catch(() => undefined);
   };
-  if(new URL(location.href).searchParams.get('support')==='1'&&await openSupport(account,true)){
+  if(supportRequested&&await openSupport(account,true)){
     // Do not lose actionable prompts or cover the support conversation.
     window.addEventListener('va-tools:platform-support-closed',afterEntry,{once:true});
     return;
