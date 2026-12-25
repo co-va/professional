@@ -66,7 +66,7 @@
 .professional-chat-toolbar{display:grid;grid-template-columns:minmax(0,1fr) var(--ui-button-height) var(--ui-button-height);align-items:center;gap:8px;flex-shrink:0}
 .professional-chat-toolbar .ui-compact-button{border:0;background:transparent;color:#E0D6D6;box-shadow:none}
 .professional-chat-toolbar .ui-compact-button[aria-pressed="true"]{background:#ffffff1a}
-.professional-chat-search{width:100%;min-width:0;height:36px;flex-shrink:0;padding:0 12px;border:1px solid var(--border);border-radius:10px;background:white;color:var(--text);font:inherit}
+.professional-chat-search{box-sizing:border-box;width:100%;min-width:0;height:36px;flex-shrink:0;padding:0 12px;border:1px solid var(--border);border-radius:10px;background:white;color:var(--text);font:inherit}
 .professional-chat-screen .message-composer{position:static;width:100%;transform:none;background:transparent;padding:0;flex-shrink:0}
 .professional-chat-screen .message-composer__attach{background:transparent}
 .professional-chat-screen .message-composer .message-composer__send{border-radius:10px;background:#2f3338;color:white}

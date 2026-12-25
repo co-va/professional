@@ -8813,12 +8813,14 @@ try {
   assert.equal(await chatScreen.locator('[data-chat-thread]').count(),4,'Actual history plus all local contacts, exact account deduplication');
   assert.equal(await chatScreen.locator('[data-chat-contacts],[data-chat-create]').count(),0,'No duplicate contact picker');
   const chatToolbar=chatScreen.locator('.professional-chat-toolbar');
-  assert.ok(await chatToolbar.evaluate(node=>{
+  const toolbarGeometry=await chatToolbar.evaluate(node=>{
     const [search,filter,sort]=[...node.children].map(el=>el.getBoundingClientRect());
-    const input=node.firstElementChild,style=getComputedStyle(input);
-    return search.right<=filter.left&&filter.right<=sort.left&&Math.abs(search.top-filter.top)<2&&Math.abs(filter.top-sort.top)<2
-      &&style.backgroundColor==='rgb(255, 255, 255)'&&parseFloat(style.borderRadius)>=10;
-  }));
+    const style=getComputedStyle(node.firstElementChild),center=r=>r.top+r.height/2;
+    return {inline:search.right<=filter.left&&filter.right<=sort.left,
+      aligned:Math.abs(center(search)-center(filter))<2&&Math.abs(center(filter)-center(sort))<2,
+      color:style.backgroundColor,radius:parseFloat(style.borderRadius),rects:[search.toJSON(),filter.toJSON(),sort.toJSON()]};
+  });
+  assert.ok(toolbarGeometry.inline&&toolbarGeometry.aligned&&toolbarGeometry.color==='rgb(255, 255, 255)'&&toolbarGeometry.radius>=10,JSON.stringify(toolbarGeometry));
   for(const control of ['[data-chat-back]','[data-chat-settings]','[data-chat-filter]','[data-chat-sort]'])
     assert.equal(await chatScreen.locator(control).evaluate(el=>getComputedStyle(el).color),'rgb(224, 214, 214)');
   const chatMenu=chatPhone.locator('.ui-action-dropdown[role="menu"]');
@@ -8895,7 +8897,7 @@ try {
   await wideChat.locator('[data-chat-thread]').first().waitFor({state:'visible'});
   assert.ok(await wideChat.locator('.professional-chat-toolbar').evaluate(node=>{
     const [search,filter,sort]=[...node.children].map(el=>el.getBoundingClientRect());
-    return search.right<=filter.left&&filter.right<=sort.left&&Math.abs(search.top-sort.top)<2;
+    return search.right<=filter.left&&filter.right<=sort.left&&Math.abs((search.top+search.height/2)-(sort.top+sort.height/2))<2;
   }));
   await wideChat.locator('[data-chat-settings]').click();
   await chatDesktop.locator('.ui-action-dropdown[role="menu"]').waitFor({state:'visible'});
