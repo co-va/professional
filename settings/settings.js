@@ -2,12 +2,10 @@ import { canUseCapability } from '../core/access.js';
 import { button, compactButton, columnLayout, emptyState, folderList, pageHeader, workspaceHeaderContext } from '../ui/ui.js';
 import { isV2DesktopWorkspace } from '../ui/v2/geometry.js';
 import { loadTenantDocumentArchive } from '../core/runtime/tenant-document-archive.js';
-import { deliveryReportButton } from './notifications/delivery-report.js';
 
 const folders = [
   ['data-transfer', 'Перенос данных', '◫', () => import('./data-transfer/data-transfer.js'), 'data_transfer.access'],
   ['online-booking', 'Онлайн-запись', '◫', () => import('./online-booking/online-booking.js'), 'online_booking.access'],
-  ['notifications', 'Уведомления', '◫', () => import('./notifications/notifications.js'), 'notifications.access'],
   ['integrations', 'Интеграции', '◫', () => import('./integrations/integrations.js'), 'integrations.access'],
   ['documents', 'Документы', '◫', () => import('./documents/documents.js'), 'documents.access'],
   ['tags', 'Ярлыки', '◫', () => import('./tags/tags.js'), 'tags.access'],
@@ -26,6 +24,11 @@ export function settingsNavigationItems() {
 }
 
 export async function renderSettingsSection(root, key = '', { onBack = () => {} } = {}) {
+  if (key === 'notifications' && canUseCapability('notifications.access')) {
+    const {openChatNotificationsScreen}=await import('../chat/chat.js');
+    const app=root.closest('#app');
+    if(app&&openChatNotificationsScreen(app))return;
+  }
   if (isV2DesktopWorkspace(root.closest('[data-v2-app]'))) return renderDesktopSettings(root);
   if (root.hasAttribute('data-v2-settings-h')) return renderDesktopSettings(root,{mobile:true});
   const visible = workspaceFolders();
@@ -100,40 +103,37 @@ export function setSettingsDetailOpen(panel, open) {
 export function settingsOverviewMarkup(visible, {mobile=false}={}) {
   const available = new Map(visible.map(folder => [folder[0], folder[1]]));
   const top = ['online-booking','integrations','data-transfer'].filter(id => available.has(id));
-  const middle = ['notifications','tags'].filter(id => available.has(id));
+  const middle = ['tags'].filter(id => available.has(id));
   const summaries = {
     'online-booking': 'Ссылки, приветствие и правила',
     integrations: 'Telegram и Email',
     'data-transfer': 'Импорт из Excel и история переносов',
-    notifications: 'События и способы доставки',
     tags: 'Создание и назначение ярлыков',
     documents: 'Документы, шаблоны и история подписаний',
   };
   const card = id => {
     if (['online-booking','integrations','tags','documents'].includes(id)) return '<section class="settings-overview-card settings-overview-card--inline" data-settings-inline="'+id+'" data-settings-section-owner="'+id+'"><div data-settings-embedded></div></section>';
-    if (id === 'notifications') return '<section class="settings-overview-card settings-notification-card" data-settings-section-owner="notifications"><div class="settings-inline-heading settings-notification-card-heading"><button type="button" class="settings-notification-title" data-settings-tile="notifications" aria-expanded="false" aria-controls="settings-panel-notifications"><span>Уведомления</span><span class="settings-notification-chevron" aria-hidden="true">⌄</span></button><div class="settings-notification-card-actions">'+button('Сохранить',{type:'submit',className:'settings-h-action',data:'data-notification-card-save form="settings-notification-delivery-form" hidden'})+deliveryReportButton()+compactButton({kind:'info',data:'data-notification-card-info',aria:'О доставке уведомлений'})+'</div></div><div data-notification-delivery-card></div>'+(mobile?panel(id):'')+'</section>';
     const trigger = '<button type="button" class="settings-overview-trigger" data-settings-tile="'+id+'" aria-expanded="false" aria-controls="settings-panel-'+id+'"><strong class="settings-overview-card-title">'+available.get(id)+'</strong><span class="settings-overview-card-summary">'+summaries[id]+'</span><span aria-hidden="true" class="settings-overview-arrow">⌄</span></button>';
     return '<section class="settings-overview-card" data-settings-section-owner="'+id+'">'+trigger+'</section>';
   };
   const panel = id => {
     if (['online-booking','integrations','tags','documents'].includes(id)) return '';
-    const inline = mobile && id === 'notifications';
-    return '<section id="settings-panel-'+id+'" class="'+(inline?'settings-notification-inline-detail':'settings-overview-panel')+'" data-settings-panel="'+id+'" data-settings-detail data-settings-section-owner="'+id+'" hidden>'+
-      (inline?'':settingsDetailHeading(available.get(id),'settings-panel-'+id))+'<div data-settings-embedded></div></section>';
+    return '<section id="settings-panel-'+id+'" class="settings-overview-panel" data-settings-panel="'+id+'" data-settings-detail data-settings-section-owner="'+id+'" hidden>'+
+      settingsDetailHeading(available.get(id),'settings-panel-'+id)+'<div data-settings-embedded></div></section>';
   };
   const welcomePanel = available.has('online-booking')
     ? '<section id="settings-online-welcome" class="settings-overview-panel" data-settings-welcome-panel data-settings-detail data-settings-section-owner="online-booking" hidden></section>'
     : '';
   if(mobile){
-    const order=['online-booking','integrations','notifications','tags','documents','data-transfer'].filter(id=>available.has(id));
+    const order=['online-booking','integrations','tags','documents','data-transfer'].filter(id=>available.has(id));
     const sections=order.map(id=>'<div class="settings-overview-section">'+
-      card(id)+(id==='online-booking'?welcomePanel:'')+(id==='notifications'?'':panel(id))+'</div>').join('');
+      card(id)+(id==='online-booking'?welcomePanel:'')+panel(id)+'</div>').join('');
     return workspaceHeaderContext({title:'Настройки'})+
       '<div class="settings-overview settings-overview--mobile" data-settings-h-scroll>'+sections+'</div>';
   }
   return workspaceHeaderContext({title:'Настройки'})+'<div class="settings-overview">'+
     (top.length ? '<div class="settings-overview-section">'+columnLayout(top.map(card),{columns:top.length,ariaLabel:'Онлайн-запись, интеграции и перенос данных'})+welcomePanel+top.map(panel).join('')+'</div>' : '')+
-    (middle.length ? '<div class="settings-overview-section">'+columnLayout(middle.map(card),{columns:middle.length,ariaLabel:'Уведомления и ярлыки'})+middle.map(panel).join('')+'</div>' : '')+
+    (middle.length ? '<div class="settings-overview-section">'+columnLayout(middle.map(card),{columns:middle.length,ariaLabel:'Ярлыки'})+middle.map(panel).join('')+'</div>' : '')+
     (available.has('documents') ? '<div class="settings-overview-section"><div data-desktop-document-history-toolbar data-settings-section-owner="documents" hidden></div>'+card('documents')+panel('documents')+'</div>' : '')+
     '</div>';
 }
@@ -197,32 +197,6 @@ function renderDesktopSettings(root,{mobile=false}={}) {
     }
   };
   for (const card of cards) card.addEventListener('click', () => void open(card.dataset.settingsTile));
-  const notificationCard = overview.querySelector('.settings-notification-card');
-  if (notificationCard) {
-    // The card opens the list; its independent form controls must never toggle it.
-    notificationCard.addEventListener('click', event => {
-      if (event.target.closest('button, input, select, textarea, label, [data-settings-detail], [data-notification-delivery-status]')) return;
-      void open('notifications');
-    });
-    const host = notificationCard.querySelector('[data-notification-delivery-card]');
-    const folder = visible.find(item => item[0] === 'notifications');
-    notificationCard.querySelector('[data-notification-delivery-report]')?.addEventListener('click', () => {
-      void import('./notifications/delivery-report.js').then(module => module.openDeliveryReport());
-    });
-    const loadDelivery = async () => {
-      host.innerHTML = emptyState('Загрузка', 'Загружаем настройки доставки.');
-      try {
-        const module = await folder[3]();
-        if (host.isConnected) await module.renderDeliveryCard(host);
-      } catch (error) {
-        if (!host.isConnected) return;
-        host.innerHTML = emptyState('Доставка недоступна',error?.message||'Повторите попытку.')+
-          button('Повторить',{data:'data-delivery-retry'});
-        host.querySelector('[data-delivery-retry]')?.addEventListener('click',()=>void loadDelivery());
-      }
-    };
-    void loadDelivery();
-  }
   for (const inline of overview.querySelectorAll('[data-settings-inline]')) {
     const id = inline.dataset.settingsInline;
     const folder = visible.find(item => item[0] === id);
