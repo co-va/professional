@@ -220,7 +220,7 @@ export function mountChatThread(root, {
   channel = '',
   pending = false,
   showChannelHeader = true,
-  supportImages = false,
+  supportFiles = false,
 } = {}) {
   if (typeof surface !== 'function') throw new Error('Chat surface owner is required');
   if (typeof onSend !== 'function') throw new Error('Chat send owner is required');
@@ -231,7 +231,7 @@ export function mountChatThread(root, {
   const d = standalone ? null : { kind: 'attachment', data: 'data-chat-attachment', aria: 'Вложения' };
   const composer = standalone && !pending && !channelOptions.length
     ? '<p role="status">Нет доступных каналов связи.</p>'
-    : messageComposer({ attachments: true, attachmentTrigger: standalone ? 'composer' : 'external', supportImages });
+    : messageComposer({ attachments: true, attachmentTrigger: standalone ? 'composer' : 'external', supportFiles });
   const log = normalized.length ? messageThread(normalized, { viewer }) : pending ? '' : emptyState('Сообщений пока нет', 'Напишите первое сообщение.');
   const body = standalone ? `<div data-chat-log role="log" aria-busy="${pending}">${log}</div>${pending?'<p role="status" data-chat-channel-status hidden></p>':''}${composer}` : `${log}${composer}`;
   surface({
@@ -271,7 +271,7 @@ export function mountChatThread(root, {
     }
     form?.querySelector('[data-message-attachment]')?.click();
   });
-  const getAttachments = bindMessageAttachments(form,{supportImages});
+  const getAttachments = bindMessageAttachments(form,{supportFiles});
 
   let replyTo = null;
   const setReply = (message = null) => {
@@ -324,12 +324,17 @@ export function mountChatThread(root, {
     if(sending)return;
     const input = form.querySelector('[name="message"]');
     const bodyValue = String(input?.value || '').trim();
-    const attachments = getAttachments();
-    if (!channelReady || (!bodyValue && !attachments.length)) return;
+    if(!channelReady)return;
     const submit = form.querySelector('button[type="submit"]');
+    const attach = form.querySelector('[data-message-attachment]');
     sending=true;
     if (submit) submit.disabled = true;
+    if(supportFiles&&attach)attach.disabled=true;
+    const reset=()=>{sending=false;if(submit)submit.disabled=false;if(supportFiles&&attach)attach.disabled=false;};
     try {
+      if(supportFiles&&!await getAttachments.waitForReady()){reset();return;}
+      const attachments = getAttachments();
+      if(!bodyValue&&!attachments.length){reset();return;}
       await onSend({
         body: bodyValue,
         attachments,
@@ -337,8 +342,7 @@ export function mountChatThread(root, {
         channel: selectedChannel() || String(channel || 'CHAT').trim().toUpperCase(),
       });
     } catch (error) {
-      sending=false;
-      if (submit) submit.disabled = false;
+      reset();
       openNotice({
         title: 'Сообщение не отправлено',
         message: error instanceof Error && error.message ? error.message : sendErrorMessage,
