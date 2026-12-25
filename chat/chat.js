@@ -367,9 +367,11 @@ async function manageTemplates() {
 
 function openProfileChatSettings(root, state) {
   openChatDropdown(root.querySelector('[data-chat-settings]'), 'Настройки сообщений', [
-    { label: 'Рассылка', data: 'data-chat-new-message', action: () => recipientOptions(root, state) },
-    { label: 'Группы людей', data: 'data-chat-groups', action: () => void manageGroups() },
-    { label: 'Шаблоны сообщений', data: 'data-chat-templates', action: () => void manageTemplates() },
+    ...(state.restricted?[]:[
+      { label: 'Рассылка', data: 'data-chat-new-message', action: () => recipientOptions(root, state) },
+      { label: 'Группы людей', data: 'data-chat-groups', action: () => void manageGroups() },
+      { label: 'Шаблоны сообщений', data: 'data-chat-templates', action: () => void manageTemplates() },
+    ]),
     ...(canUseCapability('notifications.access')?[{label:'Уведомления',data:'data-chat-notifications-open',action:()=>void renderNotifications(root,state)}]:[]),
   ], item=>item.action());
 }
@@ -583,7 +585,7 @@ async function renderThreads(root,state) {
   state.view='threads';state.thread=null;
   let normalThreads=state.normalThreads||[],normalLoaded=Boolean(state.normalThreads),normalFailed=false,supportFailed=false;
   const valid=()=>root.isConnected&&request===state.request;
-  const rows=()=>[supportThread(state.supportSummary,supportFailed),...mergeContactThreads(normalThreads)];
+  const rows=()=>[supportThread(state.supportSummary,supportFailed),...(state.restricted?[]:mergeContactThreads(normalThreads))];
   const list=mountChatList(root,{
     title:'Чат',threads:rows(),query:state.listQuery||={},
     surface:surface=>renderChatSurface(root,surface),
@@ -607,7 +609,7 @@ async function renderThreads(root,state) {
   window.addEventListener('va-tools:platform-support-summary',onSummary);
   state.stopUpdates=()=>window.removeEventListener('va-tools:platform-support-summary',onSummary);
   await Promise.all([
-    getCommunicationThreads().then(threads=>{
+    (state.restricted?Promise.resolve([]):getCommunicationThreads()).then(threads=>{
       if(!valid())return;
       normalThreads=Array.isArray(threads)?threads:[];state.normalThreads=normalThreads;normalLoaded=true;redraw();
     }).catch(()=>{if(valid()){normalFailed=true;redraw();}}),
@@ -620,8 +622,8 @@ export function closeChatScreen(app) {
   root?.chatClose?.();
 }
 
-export function openChatScreen(app, { personKey = '', personKeys = [], supportOnly = false, notificationsOnly = false, onClose = null } = {}) {
-  if((supportOnly||notificationsOnly)&&!getAuthToken())return false;
+export function openChatScreen(app, { personKey = '', personKeys = [], supportOnly = false, notificationsOnly = false, restricted = false, onClose = null } = {}) {
+  if((supportOnly||notificationsOnly||restricted)&&!getAuthToken())return false;
   if(notificationsOnly&&!canUseCapability('notifications.access'))return false;
   closeChatScreen(app);
   const workspace = app.querySelector(':scope > [data-v2-app].v2-app--workspace') || (supportOnly?app.firstElementChild:null);
@@ -634,9 +636,9 @@ export function openChatScreen(app, { personKey = '', personKeys = [], supportOn
   root.setAttribute('aria-label', 'Чат');
   app.append(root);
   workspace.inert = true;
-  const state = { view: 'threads', thread: null, recipient: null, request: 0 };
-  const keys = supportOnly?[]:normalizedPersonKeys(personKeys);
-  const person = supportOnly?null:personByKey(personKey || keys[0]);
+  const state = { view: 'threads', thread: null, recipient: null, request: 0, restricted };
+  const keys = supportOnly||restricted?[]:normalizedPersonKeys(personKeys);
+  const person = supportOnly||restricted?null:personByKey(personKey || keys[0]);
   const direct = supportOnly||notificationsOnly||keys.length > 1 || Boolean(person);
   root.chatClose = () => {
     ++state.request;
