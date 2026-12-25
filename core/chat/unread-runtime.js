@@ -1,4 +1,5 @@
-import { apiRequest } from '../auth.js';
+import { apiRequest, getAuthToken } from '../auth.js';
+import { getPlatformSupportSummary } from '../communications/platform-support.js';
 import { publishChatUnreadCount, syncApplicationBadge } from '../notifications/app-badge.js';
 import { refreshServiceUnseen } from '../notifications/service-unseen.js';
 
@@ -8,6 +9,7 @@ let refreshQueued = false;
 let pendingReadRow = null;
 let timer = null;
 let appReadyRefreshDone = false;
+let badgeToken=null,clientUnread=0,supportUnread=0;
 
 function normalizedCount(value) {
   return Math.max(0, Math.trunc(Number(value) || 0));
@@ -20,8 +22,9 @@ function professionalUnread(conversations = []) {
 
 function syncHeaderBadges(total) {
   if (typeof document === 'undefined') return;
-  const count = normalizedCount(total);
+  const combined = normalizedCount(total);
   document.querySelectorAll('.v2-header__control--chat').forEach((button) => {
+    const count=button.hasAttribute('data-v2-workspace-support')?supportUnread:combined;
     let badge = button.querySelector(':scope > .v2-header__badge');
     if (count <= 0) {
       badge?.remove();
@@ -61,10 +64,25 @@ function publish(total) {
 }
 
 async function loadTotal() {
-  const response = await apiRequest('/communications/messenger/conversations');
-  const conversations = await response.json().catch(() => []);
-  if (!response.ok) throw new Error('Не удалось загрузить Messenger');
-  return professionalUnread(conversations);
+  const token=getAuthToken();
+  if(token!==badgeToken){badgeToken=token;clientUnread=0;supportUnread=0;}
+  if(!token)return 0;
+  const [client,support]=await Promise.allSettled([
+    apiRequest('/communications/messenger/conversations').then(async response=>{
+      if(response.status===403)return 0; // client chat is not entitled
+      const conversations=await response.json();
+      if(!response.ok||!Array.isArray(conversations))throw new Error('Не удалось загрузить Messenger');
+      return professionalUnread(conversations);
+    }),
+    getPlatformSupportSummary(),
+  ]);
+  if(getAuthToken()!==token||badgeToken!==token)return null;
+  if(client.status==='fulfilled')clientUnread=client.value;
+  if(support.status==='fulfilled'){
+    supportUnread=normalizedCount(support.value?.unreadCount);
+    window.dispatchEvent(new CustomEvent('va-tools:platform-support-summary',{detail:support.value}));
+  }
+  return clientUnread+supportUnread;
 }
 
 export async function refreshChatUnread() {
@@ -74,7 +92,8 @@ export async function refreshChatUnread() {
   }
   refreshBusy = true;
   try {
-    publish(await loadTotal());
+    const total=await loadTotal();
+    if(total!==null)publish(total);
   } catch {
     // Authentication and network readiness are owned by their runtimes.
   } finally {
@@ -131,6 +150,7 @@ if (typeof window !== 'undefined') {
     void refreshChatUnread();
   });
   window.addEventListener('va-tools:chat-unread-refresh', () => void refreshChatUnread());
+  window.addEventListener('professional:auth-logout',()=>{badgeToken=null;clientUnread=0;supportUnread=0;publish(0);});
   window.addEventListener('focus', () => void refreshChatUnread());
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) void refreshChatUnread();
