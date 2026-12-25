@@ -8841,7 +8841,7 @@ try {
   await chatPhone.locator('[data-journal-view]').first().waitFor({state:'visible',timeout:20000});
   const chatWorkspace=chatPhone.locator('.v2-app--workspace');
   const chatScreen=chatPhone.locator('[data-professional-chat-screen]');
-  await chatWorkspace.locator('.v2-header__control--chat .v2-header__badge').getByText('5',{exact:true}).waitFor();
+  await chatWorkspace.locator('.v2-header__control--chat .v2-header__badge').filter({hasText:/^5$/}).waitFor();
   await chatWorkspace.locator('[data-v2-workspace-chat]').click();
   await chatScreen.locator('[data-chat-thread]').nth(4).waitFor({state:'visible'});
   await chatScreen.locator('[data-chat-thread]').first().getByText(/2 новых/).waitFor();
@@ -8973,10 +8973,10 @@ try {
   assert.equal(supportPosts[0].body,'Снимок ошибки платформы');
   assert.equal(supportPosts[0].attachments[0].dataUrl,'data:image/png;base64,'+png.toString('base64'));
   await chatScreen.locator('[data-chat-back]').click();
-  await chatScreen.getByRole('button',{name:'Открыть диалог Поддержка',exact:true}).waitFor();
+  await chatScreen.getByRole('button',{name:'Открыть диалог Поддержка',exact:true}).getByText('Снимок ошибки платформы',{exact:true}).waitFor();
   assert.equal(await chatScreen.getByRole('button',{name:'Открыть диалог Поддержка',exact:true}).getByText(/новых/).count(),0);
   assert.equal(legacyNoticeReads,0,'Support notice is acknowledged only through its exact original ID');
-  await chatWorkspace.locator('.v2-header__control--chat .v2-header__badge').getByText('3',{exact:true}).waitFor();
+  await chatWorkspace.locator('.v2-header__control--chat .v2-header__badge').filter({hasText:/^3$/}).waitFor();
   await chatScreen.locator('[data-chat-back]').click();
   await chatScreen.waitFor({state:'detached'});
   assert.equal(await chatWorkspace.evaluate(node=>node.inert),false);
