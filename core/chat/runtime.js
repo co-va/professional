@@ -113,6 +113,7 @@ export function mountChatList(root, {
     subtitle: threadSubtitle(thread),
     rightTop: threadTime(thread),
     rightBottom: threadUnread(thread),
+    className: 'list-entry--chat',
     data: `data-chat-thread="${index}"`,
     aria: `Открыть диалог ${threadTitle(thread)}`,
   }));
